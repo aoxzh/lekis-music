@@ -2,6 +2,15 @@
 
 格式参照 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号用语义化版本；只记用户看得见的变化和影响发布的工程变更，内部重构和测试不列。
 
+## [0.7.0] - 2026-12-02
+
+### 架构与工程改进
+
+- **核心按领域分层拆分**：将 `lekis-core` 单体门面拆分为共享基础设施服务（`SourceService`、`SyncService`、`CastService`、`PluginService`）、音乐域服务（`LibraryService`、`PlaybackService`）与播客域服务（`PodcastService`），`LekisCore` 仅负责运行时装配与生命周期，为未来演进跨平台全能影音播放器打好底座。
+- **FFI 桥接按域解耦**：将 `lekis-bridge` 的 DTO 与核心接口按业务域拆分并重新生成绑定，前端引入稳定的 `bridge/core_api.dart` 与 `bridge/dto.dart` 导出层。
+- **前端 UI 统一与尺寸守卫**：统一「正在播放」与「资料库」的曲目多源详情面板（在正在播放页也能直接拆分或管理多源副本）；将全部 8 个超千行页面/面板拆分为职责清晰的子文件，并加入自动化架构守卫测试，防止巨型文件与重复组件回流。
+- **文档精简**：清理历史过时版本说明与旧 ADR，新增权威架构文档 `docs/ARCHITECTURE.md` 并同步更新 `README.md` 与 `CONTRIBUTING.md`。
+
 ## [0.6.4] - 2026-11-28
 
 ### 新增
