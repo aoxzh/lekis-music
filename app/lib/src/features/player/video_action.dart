@@ -8,8 +8,8 @@ import 'package:lekis/src/features/settings/settings_providers.dart';
 import 'package:lekis/src/l10n/app_l10n.dart';
 import 'package:lekis/src/platform/external_url.dart';
 import 'package:lekis/src/platform/video_player.dart';
-import 'package:lekis/src/rust/api/core.dart' as core;
-import 'package:lekis/src/rust/api/dto.dart';
+import 'package:lekis/src/bridge/core_api.dart' as core;
+import 'package:lekis/src/bridge/dto.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'bilibili_video_ref.dart';

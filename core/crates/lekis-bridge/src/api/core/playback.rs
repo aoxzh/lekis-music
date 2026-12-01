@@ -1,0 +1,329 @@
+//! 播放控制、队列、会话恢复、输出设备、均衡器、电台与听歌上报桥接接口。
+
+#[allow(unused_imports)]
+use flutter_rust_bridge::frb;
+
+#[allow(unused_imports)]
+use crate::api::dto::*;
+use crate::api::error::CoreError;
+use crate::internal::core;
+
+// ---- 网络电台（SRC-11）----
+
+/// 浏览 / 搜索 Radio Browser。`country_code` 用 ISO 3166-1（`CN`），
+/// `language` / `tag` 用 Radio Browser 的原始值。结果会缓存到本地，返回带本机 ID。
+#[allow(clippy::too_many_arguments)]
+pub async fn radio_browse(
+    search: String,
+    country_code: Option<String>,
+    language: Option<String>,
+    tag: Option<String>,
+    sort: RadioSortDto,
+    offset: u32,
+    limit: u32,
+) -> Result<RadioPageDto, CoreError> {
+    let page = core()
+        .radio_browse(lekis_core::RadioQuery {
+            search,
+            country_code,
+            language,
+            tag,
+            sort: sort.into(),
+            offset,
+            limit: limit.clamp(1, lekis_core::RADIO_PAGE_MAX),
+        })
+        .await?;
+    Ok(RadioPageDto {
+        stations: page.stations.into_iter().map(Into::into).collect(),
+        has_more: page.has_more,
+    })
+}
+
+/// 国家 / 语言 / 标签筛选选项。
+pub async fn radio_filter_options() -> Result<RadioFilterOptionsDto, CoreError> {
+    Ok(core().playback().radio_filter_options().await?.into())
+}
+
+/// 收藏的电台。
+pub async fn radio_favorites(limit: u32) -> Result<Vec<RadioStationDto>, CoreError> {
+    Ok(core()
+        .radio_favorites(limit)
+        .await?
+        .into_iter()
+        .map(Into::into)
+        .collect())
+}
+
+/// 最近播放过的电台。
+pub async fn radio_recent(limit: u32) -> Result<Vec<RadioStationDto>, CoreError> {
+    Ok(core()
+        .radio_recent(limit)
+        .await?
+        .into_iter()
+        .map(Into::into)
+        .collect())
+}
+
+/// 用户自定义的电台。
+pub async fn radio_custom(limit: u32) -> Result<Vec<RadioStationDto>, CoreError> {
+    Ok(core()
+        .radio_custom(limit)
+        .await?
+        .into_iter()
+        .map(Into::into)
+        .collect())
+}
+
+/// 添加自定义电台。`address` 可以是流地址，也可以是粘贴的 M3U / PLS 文本。
+pub async fn radio_add_custom(
+    name: String,
+    address: String,
+    homepage: Option<String>,
+) -> Result<RadioStationDto, CoreError> {
+    Ok(core()
+        .radio_add_custom(name, address, homepage)
+        .await?
+        .into())
+}
+
+/// 删除自定义电台。
+pub async fn radio_delete_custom(station_id: i64) -> Result<(), CoreError> {
+    Ok(core()
+        .radio_delete_custom(lekis_types::RadioStationId(station_id))
+        .await?)
+}
+
+/// 收藏 / 取消收藏电台。
+pub async fn radio_set_favorite(station_id: i64, favorite: bool) -> Result<(), CoreError> {
+    Ok(core()
+        .radio_set_favorite(lekis_types::RadioStationId(station_id), favorite)
+        .await?)
+}
+
+/// 用一组电台替换播放队列并从 `start` 开始播放。
+pub async fn radio_play(station_ids: Vec<i64>, start: u32) -> Result<u32, CoreError> {
+    Ok(core()
+        .radio_play(
+            station_ids
+                .into_iter()
+                .map(lekis_types::RadioStationId)
+                .collect(),
+            start,
+        )
+        .await?)
+}
+
+// ---- 均衡器（PLY-04） ----
+
+/// 读取 10 段均衡器设置；缺省为关闭、平直曲线。
+pub async fn equalizer() -> Result<EqualizerDto, CoreError> {
+    Ok(core().playback().equalizer().await?.into())
+}
+
+/// 保存并立即应用均衡器设置。输入会被钳制到合法范围。
+pub async fn set_equalizer(settings: EqualizerDto) -> Result<(), CoreError> {
+    Ok(core().playback().set_equalizer(settings.into()).await?)
+}
+
+/// 内置的 AutoEQ 风格预设（近似曲线，不是官方测量数据）。
+#[frb(sync)]
+pub fn equalizer_presets() -> Vec<EqualizerPresetDto> {
+    lekis_core::equalizer::presets()
+        .iter()
+        .map(EqualizerPresetDto::from)
+        .collect()
+}
+
+// ---- 播放（非阻塞）----
+
+#[frb(sync)]
+pub fn play_tracks(track_ids: Vec<i64>, start: u32) -> Result<(), CoreError> {
+    let ids = track_ids.into_iter().map(lekis_types::TrackId).collect();
+    Ok(core().playback().play_tracks(ids, start)?)
+}
+
+/// 把整个浏览上下文放进队列，从列表第 `start_index` 行开始播放。返回队列长度。
+pub async fn play_context(context: PlayContextDto, start_index: u32) -> Result<u32, CoreError> {
+    Ok(core()
+        .playback()
+        .play_context(context.into(), start_index)
+        .await?)
+}
+
+/// 追加到队尾（队列为空时直接开始播放）。
+#[frb(sync)]
+pub fn add_to_queue(track_ids: Vec<i64>) -> Result<(), CoreError> {
+    let ids = track_ids.into_iter().map(lekis_types::TrackId).collect();
+    Ok(core().playback().add_to_queue(ids)?)
+}
+
+/// 插到当前曲目之后（"下一首播放"）。
+#[frb(sync)]
+pub fn play_next(track_ids: Vec<i64>) -> Result<(), CoreError> {
+    let ids = track_ids.into_iter().map(lekis_types::TrackId).collect();
+    Ok(core().playback().play_next(ids)?)
+}
+
+/// 删除队列里（播放顺序）第 `index` 首。
+#[frb(sync)]
+pub fn queue_remove(index: u32) -> Result<(), CoreError> {
+    Ok(core().playback().queue_remove(index)?)
+}
+
+/// 在队列里移动一首（播放顺序下标）。
+#[frb(sync)]
+pub fn queue_move(from: u32, to: u32) -> Result<(), CoreError> {
+    Ok(core().playback().queue_move(from, to)?)
+}
+
+/// 队列的一页（播放顺序）。`PlaybackSnapshotDto.queue_version` 变了就重新拉。
+pub async fn queue_items(offset: u32, limit: u32) -> Result<Vec<TrackRowDto>, CoreError> {
+    Ok(core()
+        .queue_items(offset, limit)
+        .await?
+        .into_iter()
+        .map(Into::into)
+        .collect())
+}
+
+#[frb(sync)]
+pub fn play() -> Result<(), CoreError> {
+    Ok(core().playback().play()?)
+}
+
+#[frb(sync)]
+pub fn pause() -> Result<(), CoreError> {
+    Ok(core().playback().pause()?)
+}
+
+#[frb(sync)]
+pub fn next() -> Result<(), CoreError> {
+    Ok(core().playback().next()?)
+}
+
+#[frb(sync)]
+pub fn previous() -> Result<(), CoreError> {
+    Ok(core().playback().previous()?)
+}
+
+#[frb(sync)]
+pub fn seek(position_ms: u64) -> Result<(), CoreError> {
+    Ok(core().playback().seek(position_ms)?)
+}
+
+#[frb(sync)]
+pub fn set_repeat(mode: RepeatModeDto) -> Result<(), CoreError> {
+    Ok(core().playback().set_repeat(mode.into())?)
+}
+
+#[frb(sync)]
+pub fn set_shuffle(mode: ShuffleModeDto) -> Result<(), CoreError> {
+    Ok(core().playback().set_shuffle(mode.into())?)
+}
+
+#[frb(sync)]
+pub fn set_volume(volume: f32) -> Result<(), CoreError> {
+    Ok(core().playback().set_volume(volume)?)
+}
+
+/// 系统音频焦点闪避（压低到 30% / 恢复），不改用户音量。
+#[frb(sync)]
+pub fn set_ducked(ducked: bool) -> Result<(), CoreError> {
+    Ok(core().playback().set_ducked(ducked)?)
+}
+
+#[frb(sync)]
+pub fn playback_snapshot() -> PlaybackSnapshotDto {
+    core().playback().playback_snapshot().into()
+}
+
+// ---- 播放会话持久化（重启后接着听）----
+
+/// 保存当前播放会话（队列、游标、进度、随机 / 循环模式、音量）。
+///
+/// 队列为空时清除旧记录。暂停、跳转、队列变化和退到后台时调用；
+/// 播放中请节流（例如每 10 秒一次），不要每个进度 tick 都写库。
+pub async fn save_playback_state() -> Result<(), CoreError> {
+    Ok(core().playback().save_playback_state().await?)
+}
+
+/// 上次保存的播放会话；没有可恢复的会话时为 `null`。
+pub async fn playback_state() -> Result<Option<PlaybackSessionDto>, CoreError> {
+    Ok(core().playback().playback_state().await?.map(Into::into))
+}
+
+/// 清除已保存的播放会话。
+pub async fn clear_playback_state() -> Result<(), CoreError> {
+    Ok(core().playback().clear_playback_state().await?)
+}
+
+/// 恢复上次的播放会话（暂停在保存的进度上，不自动播放）。返回是否恢复出队列。
+pub async fn restore_playback_state() -> Result<bool, CoreError> {
+    Ok(core().playback().restore_playback_state().await?)
+}
+
+// ---- 输出设备（PLY-05/PLY-12）----
+
+/// 列出所有可用的音频输出设备。
+#[frb(sync)]
+pub fn list_output_devices() -> Result<Vec<OutputDeviceDto>, CoreError> {
+    Ok(core()
+        .list_output_devices()?
+        .into_iter()
+        .map(Into::into)
+        .collect())
+}
+
+/// 切换输出设备；`None` 表示跟随系统默认。播放中切换会从当前位置续播。
+#[frb(sync)]
+pub fn set_output_device(device_id: Option<String>) -> Result<(), CoreError> {
+    Ok(core().playback().set_output_device(device_id)?)
+}
+
+/// 切换输出模式（共享 / 独占）。播放中切换会从当前位置续播。
+///
+/// 返回引擎实际使用的模式：Android 上模式由 USB DAC 直出开关决定（见 `usb_output`），
+/// 请求与之矛盾时会被忽略，界面应以返回值为准。
+#[frb(sync)]
+pub fn set_output_mode(mode: OutputModeDto) -> Result<OutputModeDto, CoreError> {
+    let effective = crate::usb_audio::effective_output_mode(mode.into());
+    core().playback().set_output_mode(effective)?;
+    Ok(effective.into())
+}
+
+// ---- 听歌记录上报（DIS-07）----
+
+/// 当前上报设置（不含明文凭据）。
+#[frb(sync)]
+pub fn scrobble_settings() -> ScrobbleSettingsDto {
+    core().playback().scrobble_settings().into()
+}
+
+/// 保存上报设置。凭据字段传 `null` 表示保留已保存的值。
+pub async fn set_scrobble_settings(
+    settings: ScrobbleSettingsInputDto,
+) -> Result<ScrobbleSettingsDto, CoreError> {
+    Ok(core()
+        .playback()
+        .set_scrobble_settings(settings.into())
+        .await?
+        .into())
+}
+
+/// 上报状态（队列条数、最近错误 / 成功时间）。
+#[frb(sync)]
+pub fn scrobble_status() -> ScrobbleStatusDto {
+    core().playback().scrobble_status().into()
+}
+
+/// 测试当前上报配置：只做只读校验，不会产生 scrobble / now-playing。
+pub async fn test_scrobble() -> Result<(), CoreError> {
+    Ok(core().playback().test_scrobble().await?)
+}
+
+/// 记一次播放（写播放历史 + 累加播放次数）。
+pub async fn record_play(track_id: i64, ms_played: u64) -> Result<(), CoreError> {
+    Ok(core()
+        .record_play(lekis_types::TrackId(track_id), ms_played)
+        .await?)
+}

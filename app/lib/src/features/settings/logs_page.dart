@@ -3,7 +3,7 @@
 import 'package:flutter/services.dart';
 import 'package:lekis/src/features/library/widgets/page_gutter.dart';
 import 'package:lekis/src/l10n/app_l10n.dart';
-import 'package:lekis/src/rust/api/core.dart' as core;
+import 'package:lekis/src/bridge/core_api.dart' as core;
 import 'package:lekis/src/theme/tokens.dart';
 import 'package:material_ui/material_ui.dart';
 

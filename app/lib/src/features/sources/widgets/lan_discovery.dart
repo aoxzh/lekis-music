@@ -6,7 +6,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../rust/api/dto.dart';
+import '../../../bridge/dto.dart';
 import '../../../theme/tokens.dart';
 import '../../settings/widgets/settings_widgets.dart';
 import '../common.dart';

@@ -19,8 +19,8 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge.dart' show Int64List;
 import 'package:lekis/src/bridge/core_events.dart';
 import 'package:lekis/src/features/library/library_providers.dart';
 import 'package:lekis/src/features/player/playback_session.dart';
-import 'package:lekis/src/rust/api/core.dart' as core;
-import 'package:lekis/src/rust/api/dto.dart';
+import 'package:lekis/src/bridge/core_api.dart' as core;
+import 'package:lekis/src/bridge/dto.dart';
 import 'package:lekis/src/rust/api/error.dart';
 
 /// UI updates for progress bars happen at most this often.

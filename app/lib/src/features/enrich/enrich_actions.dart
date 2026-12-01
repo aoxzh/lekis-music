@@ -9,8 +9,8 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge.dart' show Int64List;
 import 'package:lekis/src/features/library/library_actions.dart'
     show describeCoreError;
 import 'package:lekis/src/l10n/app_l10n.dart';
-import 'package:lekis/src/rust/api/core.dart' as core;
-import 'package:lekis/src/rust/api/dto.dart';
+import 'package:lekis/src/bridge/core_api.dart' as core;
+import 'package:lekis/src/bridge/dto.dart';
 import 'package:lekis/src/shell/routes.dart';
 import 'package:lekis/src/widgets/action_menu.dart';
 import 'package:material_ui/material_ui.dart';

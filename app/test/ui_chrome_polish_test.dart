@@ -15,7 +15,7 @@ import 'package:lekis/src/features/now_playing/lyrics_editor_sheet.dart';
 import 'package:lekis/src/features/player/mini_player.dart';
 import 'package:lekis/src/features/player/player_bar.dart';
 import 'package:lekis/src/features/player/player_providers.dart';
-import 'package:lekis/src/rust/api/dto.dart';
+import 'package:lekis/src/bridge/dto.dart';
 import 'package:lekis/src/shell/tab_bar_style.dart';
 import 'package:lekis/src/theme/theme.dart';
 import 'package:lekis/src/widgets/adaptive_panel.dart';

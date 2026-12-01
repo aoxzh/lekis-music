@@ -8,8 +8,23 @@ import 'api/artwork_search.dart';
 import 'api/cast.dart';
 import 'api/connect.dart';
 import 'api/core.dart';
+import 'api/core/enrich.dart';
+import 'api/core/library.dart';
+import 'api/core/playback.dart';
+import 'api/core/playlists.dart';
+import 'api/core/plugins.dart';
+import 'api/core/sources.dart';
+import 'api/core/sync.dart';
 import 'api/desktop_lyrics.dart';
-import 'api/dto.dart';
+import 'api/dto/connect.dart';
+import 'api/dto/enrich.dart';
+import 'api/dto/events.dart';
+import 'api/dto/library.dart';
+import 'api/dto/playback.dart';
+import 'api/dto/playlist.dart';
+import 'api/dto/plugin.dart';
+import 'api/dto/radio.dart';
+import 'api/dto/source.dart';
 import 'api/error.dart';
 import 'api/lyric_search.dart';
 import 'api/media_controls.dart';
@@ -83,7 +98,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => -1765794702;
+  int get rustContentHash => 268866845;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -95,92 +110,97 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
 }
 
 abstract class RustLibApi extends BaseApi {
-  Future<BigInt> crateApiCoreAcceptAllCandidates();
+  Future<BigInt> crateApiCoreEnrichAcceptAllCandidates();
 
-  Future<void> crateApiCoreAcceptCandidate({
+  Future<void> crateApiCoreEnrichAcceptCandidate({
     required PlatformInt64 candidateId,
   });
 
-  Future<void> crateApiCoreActivateLyrics({
+  Future<void> crateApiCoreEnrichActivateLyrics({
     required PlatformInt64 trackId,
     required PlatformInt64 lyricsId,
   });
 
-  Future<PlatformInt64> crateApiCoreAddSource({
+  Future<PlatformInt64> crateApiCoreSourcesAddSource({
     required SourceConfigDto source,
   });
 
-  Future<String> crateApiCoreAddToPlaylist({
+  Future<String> crateApiCorePlaylistsAddToPlaylist({
     required PlatformInt64 playlistId,
     required String trackUid,
     String? beforeKey,
     String? afterKey,
   });
 
-  void crateApiCoreAddToQueue({required Int64List trackIds});
+  void crateApiCorePlaybackAddToQueue({required Int64List trackIds});
 
-  Future<List<ArtistDto>> crateApiCoreAlbumArtists({
+  Future<List<ArtistDto>> crateApiCoreLibraryAlbumArtists({
     required PlatformInt64 albumId,
   });
 
-  Future<ArtworkDto?> crateApiCoreAlbumArtwork({
+  Future<ArtworkDto?> crateApiCoreLibraryAlbumArtwork({
     required PlatformInt64 albumId,
   });
 
-  Future<AlbumListeningDto> crateApiDtoAlbumListeningDtoDefault();
+  Future<AlbumListeningDto> crateApiDtoLibraryAlbumListeningDtoDefault();
 
-  Future<List<TrackRowDto>> crateApiCoreAlbumTracks({
+  Future<List<TrackRowDto>> crateApiCoreLibraryAlbumTracks({
     required PlatformInt64 albumId,
     required int offset,
     required int limit,
   });
 
-  Future<List<TrackRowDto>> crateApiCoreAlbumTracksBySource({
+  Future<List<TrackRowDto>> crateApiCoreLibraryAlbumTracksBySource({
     required TrackSourceScopeDto scope,
     required PlatformInt64 albumId,
     required int offset,
     required int limit,
   });
 
-  Future<List<AlbumDto>> crateApiCoreArtistAlbums({
+  Future<List<AlbumDto>> crateApiCoreLibraryArtistAlbums({
     required PlatformInt64 artistId,
     required int offset,
     required int limit,
   });
 
-  Future<ArtworkDto?> crateApiCoreArtistArtwork({
+  Future<ArtworkDto?> crateApiCoreLibraryArtistArtwork({
     required PlatformInt64 artistId,
   });
 
-  Future<List<LetterOffsetDto>> crateApiCoreArtistIndexOffsets();
+  Future<List<LetterOffsetDto>> crateApiCoreLibraryArtistIndexOffsets();
 
-  Future<ArtistListeningDto> crateApiDtoArtistListeningDtoDefault();
+  Future<ArtistListeningDto> crateApiDtoLibraryArtistListeningDtoDefault();
 
-  Future<List<TrackRowDto>> crateApiCoreArtistTracks({
+  Future<List<TrackRowDto>> crateApiCoreLibraryArtistTracks({
     required PlatformInt64 artistId,
     required int offset,
     required int limit,
   });
 
-  Future<ArtworkDto?> crateApiCoreArtwork({required PlatformInt64 trackId});
+  Future<ArtworkDto?> crateApiCoreEnrichArtwork({
+    required PlatformInt64 trackId,
+  });
 
-  String crateApiCoreArtworkPath({required String hash, required int width});
+  String crateApiCoreEnrichArtworkPath({
+    required String hash,
+    required int width,
+  });
 
   Future<UnifiedMergeReportDto> crateApiStorageAutoMergeUnifiedLibrary({
     required bool useFingerprints,
   });
 
-  Future<List<BatchTagWriteItemDto>> crateApiCoreBatchWriteTrackTags({
+  Future<List<BatchTagWriteItemDto>> crateApiCoreLibraryBatchWriteTrackTags({
     required Int64List trackIds,
   });
 
-  Future<PluginBrowsePageDto> crateApiCoreBrowsePlugin({
+  Future<PluginBrowsePageDto> crateApiCorePluginsBrowsePlugin({
     required String pluginId,
     required String path,
     String? cursor,
   });
 
-  Future<SourceListingDto> crateApiCoreBrowseSource({
+  Future<SourceListingDto> crateApiCoreSourcesBrowseSource({
     required SourceConfigDto source,
     required String path,
   });
@@ -209,13 +229,13 @@ abstract class RustLibApi extends BaseApi {
 
   void crateApiCoreClearLogs();
 
-  Future<void> crateApiCoreClearPlaybackState();
+  Future<void> crateApiCorePlaybackClearPlaybackState();
 
   Future<BigInt> crateApiStorageClearStorage({
     required StorageCategoryDto category,
   });
 
-  Future<void> crateApiCoreClearTrackTagOverrides({
+  Future<void> crateApiCoreLibraryClearTrackTagOverrides({
     required PlatformInt64 trackId,
   });
 
@@ -294,29 +314,37 @@ abstract class RustLibApi extends BaseApi {
 
   String crateApiCoreCoreVersion();
 
-  Future<BigInt> crateApiCoreCountAlbums();
+  Future<BigInt> crateApiCoreLibraryCountAlbums();
 
-  Future<BigInt> crateApiCoreCountArtists();
+  Future<BigInt> crateApiCoreLibraryCountArtists();
 
-  Future<BigInt> crateApiCoreCountGenreTracks({required String name});
+  Future<BigInt> crateApiCoreLibraryCountGenreTracks({required String name});
 
-  Future<BigInt> crateApiCoreCountLoved();
+  Future<BigInt> crateApiCoreLibraryCountLoved();
 
-  Future<BigInt> crateApiCoreCountSmartRules({required SmartRulesDto rules});
+  Future<BigInt> crateApiCorePlaylistsCountSmartRules({
+    required SmartRulesDto rules,
+  });
 
-  Future<BigInt> crateApiCoreCountTracks();
+  Future<BigInt> crateApiCoreLibraryCountTracks();
 
-  Future<PlatformInt64> crateApiCoreCreatePlaylist({required String name});
+  Future<PlatformInt64> crateApiCorePlaylistsCreatePlaylist({
+    required String name,
+  });
 
-  Future<void> crateApiCoreDeleteCredential({required String credentialRef});
+  Future<void> crateApiCoreSourcesDeleteCredential({
+    required String credentialRef,
+  });
 
-  Future<bool> crateApiCoreDeleteDuplicateFile({
+  Future<bool> crateApiCoreSourcesDeleteDuplicateFile({
     required PlatformInt64 sourceId,
     required String path,
     required bool deleteSourceFile,
   });
 
-  Future<void> crateApiCoreDeletePlaylist({required PlatformInt64 playlistId});
+  Future<void> crateApiCorePlaylistsDeletePlaylist({
+    required PlatformInt64 playlistId,
+  });
 
   Stream<DesktopLyricsEventDto> crateApiDesktopLyricsDesktopLyricsEvents();
 
@@ -354,36 +382,38 @@ abstract class RustLibApi extends BaseApi {
 
   String crateApiCoreDeviceId();
 
-  Future<List<DiscoveredServiceDto>> crateApiCoreDiscoverLan({
+  Future<List<DiscoveredServiceDto>> crateApiCoreSourcesDiscoverLan({
     required int timeoutMs,
   });
 
-  Future<void> crateApiCoreDownloadTrack({required PlatformInt64 trackId});
+  Future<void> crateApiCoreLibraryDownloadTrack({
+    required PlatformInt64 trackId,
+  });
 
-  Future<int> crateApiCoreDownloadTracks({required Int64List trackIds});
+  Future<int> crateApiCoreLibraryDownloadTracks({required Int64List trackIds});
 
-  Future<BigInt> crateApiCoreDuplicateGroupCount();
+  Future<BigInt> crateApiCoreLibraryDuplicateGroupCount();
 
-  Future<List<DuplicateGroupDto>> crateApiCoreDuplicateGroups({
+  Future<List<DuplicateGroupDto>> crateApiCoreLibraryDuplicateGroups({
     required int offset,
     required int limit,
   });
 
   bool crateApiMediaControlsEnableSystemMediaControls();
 
-  Future<EnrichReportDto> crateApiDtoEnrichReportDtoDefault();
+  Future<EnrichReportDto> crateApiDtoEnrichEnrichReportDtoDefault();
 
-  Future<EnrichReportDto> crateApiCoreEnrichTrack({
+  Future<EnrichReportDto> crateApiCoreEnrichEnrichTrack({
     required PlatformInt64 trackId,
   });
 
-  Future<EnrichReportDto> crateApiCoreEnrichTracks({
+  Future<EnrichReportDto> crateApiCoreEnrichEnrichTracks({
     required Int64List trackIds,
   });
 
-  Future<EqualizerDto> crateApiCoreEqualizer();
+  Future<EqualizerDto> crateApiCorePlaybackEqualizer();
 
-  List<EqualizerPresetDto> crateApiCoreEqualizerPresets();
+  List<EqualizerPresetDto> crateApiCorePlaybackEqualizerPresets();
 
   Future<List<MusicExportItemDto>> crateApiMusicExportExportMusic({
     PlatformInt64? trackId,
@@ -394,15 +424,15 @@ abstract class RustLibApi extends BaseApi {
     required bool includeLyrics,
   });
 
-  Future<String> crateApiCoreExportPlaylistM3U({
+  Future<String> crateApiCorePlaylistsExportPlaylistM3U({
     required PlatformInt64 playlistId,
   });
 
-  Future<String> crateApiCoreExportPlaylistXspf({
+  Future<String> crateApiCorePlaylistsExportPlaylistXspf({
     required PlatformInt64 playlistId,
   });
 
-  Future<Int64List> crateApiCoreFilterTrackIdsBySource({
+  Future<Int64List> crateApiCoreLibraryFilterTrackIdsBySource({
     required TrackSourceScopeDto scope,
     required Int64List trackIds,
   });
@@ -412,53 +442,63 @@ abstract class RustLibApi extends BaseApi {
     required bool remember,
   });
 
-  Future<List<FolderRootDto>> crateApiCoreFolderRoots();
+  Future<List<FolderRootDto>> crateApiCoreSourcesFolderRoots();
 
-  Future<List<TrackRowDto>> crateApiCoreFolderTracks({
+  Future<List<TrackRowDto>> crateApiCoreSourcesFolderTracks({
     required PlatformInt64 sourceId,
     required String path,
     required int offset,
     required int limit,
   });
 
-  Future<List<TrackRowDto>> crateApiCoreGenreTracks({
+  Future<List<TrackRowDto>> crateApiCoreLibraryGenreTracks({
     required String name,
     required int offset,
     required int limit,
   });
 
-  Future<AlbumDto> crateApiCoreGetAlbum({required PlatformInt64 albumId});
+  Future<AlbumDto> crateApiCoreLibraryGetAlbum({
+    required PlatformInt64 albumId,
+  });
 
   Future<AlternateSourceDto?> crateApiAlternateSourceGetAlternateSource({
     required PlatformInt64 trackId,
   });
 
-  Future<ArtistDto> crateApiCoreGetArtist({required PlatformInt64 artistId});
+  Future<ArtistDto> crateApiCoreLibraryGetArtist({
+    required PlatformInt64 artistId,
+  });
 
-  Future<ArtworkDto> crateApiCoreGetArtwork({required PlatformInt64 artworkId});
+  Future<ArtworkDto> crateApiCoreLibraryGetArtwork({
+    required PlatformInt64 artworkId,
+  });
 
-  Future<PlaylistDto> crateApiCoreGetPlaylist({
+  Future<PlaylistDto> crateApiCorePlaylistsGetPlaylist({
     required PlatformInt64 playlistId,
   });
 
-  Future<SmartRulesDto?> crateApiCoreGetPlaylistRules({
+  Future<SmartRulesDto?> crateApiCorePlaylistsGetPlaylistRules({
     required PlatformInt64 playlistId,
   });
 
-  Future<String?> crateApiCoreGetSetting({required String key});
+  Future<String?> crateApiCoreLibraryGetSetting({required String key});
 
-  Future<TrackDto> crateApiCoreGetTrack({required PlatformInt64 trackId});
+  Future<TrackDto> crateApiCoreLibraryGetTrack({
+    required PlatformInt64 trackId,
+  });
 
-  bool crateApiCoreHasCredential({required String credentialRef});
+  bool crateApiCoreSourcesHasCredential({required String credentialRef});
 
-  Future<PlatformInt64> crateApiCoreImportArtwork({required List<int> image});
+  Future<PlatformInt64> crateApiCoreEnrichImportArtwork({
+    required List<int> image,
+  });
 
-  Future<PlaylistImportReportDto> crateApiCoreImportPlaylistM3U({
+  Future<PlaylistImportReportDto> crateApiCorePlaylistsImportPlaylistM3U({
     required String name,
     required String content,
   });
 
-  Future<PlaylistImportReportDto> crateApiCoreImportPlaylistXspf({
+  Future<PlaylistImportReportDto> crateApiCorePlaylistsImportPlaylistXspf({
     required String name,
     required String content,
   });
@@ -467,89 +507,92 @@ abstract class RustLibApi extends BaseApi {
 
   Future<void> crateApiCoreInitCore({required CoreConfigDto config});
 
-  Future<PluginInfoDto> crateApiCoreInstallPluginFromPath({
+  Future<PluginInfoDto> crateApiCorePluginsInstallPluginFromPath({
     required String path,
   });
 
-  Future<BigInt> crateApiCoreLibraryHealthCount({
+  Future<BigInt> crateApiCoreLibraryLibraryHealthCount({
     required HealthIssueKindDto kind,
   });
 
-  Future<List<LibraryHealthEntryDto>> crateApiCoreLibraryHealthPage({
+  Future<List<LibraryHealthEntryDto>> crateApiCoreLibraryLibraryHealthPage({
     required HealthIssueKindDto kind,
     required int offset,
     required int limit,
   });
 
   Future<LibraryHealthScanReportDto>
-  crateApiDtoLibraryHealthScanReportDtoDefault();
+  crateApiDtoLibraryLibraryHealthScanReportDtoDefault();
 
-  Future<LibraryHealthSummaryDto> crateApiCoreLibraryHealthSummary();
+  Future<LibraryHealthSummaryDto> crateApiCoreLibraryLibraryHealthSummary();
 
-  Future<LibraryHealthSummaryDto> crateApiDtoLibraryHealthSummaryDtoDefault();
+  Future<LibraryHealthSummaryDto>
+  crateApiDtoLibraryLibraryHealthSummaryDtoDefault();
 
-  Future<List<AlbumDto>> crateApiCoreListAlbums({
+  Future<List<AlbumDto>> crateApiCoreLibraryListAlbums({
     required TrackSortDto sort,
     required int offset,
     required int limit,
   });
 
-  Future<List<AlbumDto>> crateApiCoreListAlbumsBySource({
+  Future<List<AlbumDto>> crateApiCoreLibraryListAlbumsBySource({
     required TrackSourceScopeDto scope,
     required TrackSortDto sort,
     required int offset,
     required int limit,
   });
 
-  Future<List<ArtistDto>> crateApiCoreListArtists({
+  Future<List<ArtistDto>> crateApiCoreLibraryListArtists({
     required int offset,
     required int limit,
   });
 
-  Future<FolderListingDto> crateApiCoreListFolder({
+  Future<FolderListingDto> crateApiCoreSourcesListFolder({
     required PlatformInt64 sourceId,
     required String path,
   });
 
-  Future<List<GenreCountDto>> crateApiCoreListGenres({required int limit});
+  Future<List<GenreCountDto>> crateApiCoreLibraryListGenres({
+    required int limit,
+  });
 
-  List<OutputDeviceDto> crateApiCoreListOutputDevices();
+  List<OutputDeviceDto> crateApiCorePlaybackListOutputDevices();
 
-  Future<List<PlaylistDto>> crateApiCoreListPlaylists();
+  Future<List<PlaylistDto>> crateApiCorePlaylistsListPlaylists();
 
-  Future<List<ShareDto>> crateApiCoreListShares({
+  Future<List<ShareDto>> crateApiCoreSourcesListShares({
     required SourceConfigDto source,
   });
 
-  Future<List<SourceInfoDto>> crateApiCoreListSourceInfos();
+  Future<List<SourceInfoDto>> crateApiCoreSourcesListSourceInfos();
 
-  Future<List<SourceConfigDto>> crateApiCoreListSources();
+  Future<List<SourceConfigDto>> crateApiCoreSourcesListSources();
 
-  Future<List<TrackRowDto>> crateApiCoreListTracks({
+  Future<List<TrackRowDto>> crateApiCoreLibraryListTracks({
     required TrackSortDto sort,
     required int offset,
     required int limit,
   });
 
-  Future<List<TrackRowDto>> crateApiCoreListTracksBySource({
+  Future<List<TrackRowDto>> crateApiCoreLibraryListTracksBySource({
     required TrackSourceScopeDto scope,
     required TrackSortDto sort,
     required int offset,
     required int limit,
   });
 
-  Future<ListeningBucketDto> crateApiDtoListeningBucketDtoDefault();
+  Future<ListeningBucketDto> crateApiDtoLibraryListeningBucketDtoDefault();
 
-  Future<ListeningSummaryDto> crateApiCoreListeningSummary({
+  Future<ListeningSummaryDto> crateApiCoreLibraryListeningSummary({
     int? year,
     required int topLimit,
   });
 
-  Future<ListeningSummaryDto> crateApiDtoListeningSummaryDtoDefault();
+  Future<ListeningSummaryDto> crateApiDtoLibraryListeningSummaryDtoDefault();
 
-  Future<Int32List> crateApiCoreListeningYears();
+  Future<Int32List> crateApiCoreLibraryListeningYears();
 
-  Future<List<TrackRowDto>> crateApiCoreLovedTracks({
+  Future<List<TrackRowDto>> crateApiCoreLibraryLovedTracks({
     required int offset,
     required int limit,
   });
@@ -566,71 +609,71 @@ abstract class RustLibApi extends BaseApi {
     required PinyinStyleDto style,
   });
 
-  Future<LyricsDto?> crateApiCoreLyrics({required PlatformInt64 trackId});
+  Future<LyricsDto?> crateApiCoreEnrichLyrics({required PlatformInt64 trackId});
 
-  Future<List<LyricsRowDto>> crateApiCoreLyricsVersions({
+  Future<List<LyricsRowDto>> crateApiCoreEnrichLyricsVersions({
     required PlatformInt64 trackId,
   });
 
-  Future<BigInt> crateApiCoreMergeTracks({
+  Future<BigInt> crateApiCoreSourcesMergeTracks({
     required PlatformInt64 keepId,
     required Int64List absorbIds,
   });
 
-  Future<List<TrackRowDto>> crateApiCoreMostPlayed({required int limit});
+  Future<List<TrackRowDto>> crateApiCoreLibraryMostPlayed({required int limit});
 
-  Future<void> crateApiCoreMovePlaylistItem({
+  Future<void> crateApiCorePlaylistsMovePlaylistItem({
     required PlatformInt64 playlistId,
     required String positionKey,
     String? beforeKey,
     String? afterKey,
   });
 
-  void crateApiCoreNext();
+  void crateApiCorePlaybackNext();
 
-  Future<List<OfflineDownloadDto>> crateApiCoreOfflineDownloads();
+  Future<List<OfflineDownloadDto>> crateApiCoreLibraryOfflineDownloads();
 
-  Future<OfflineStatsDto> crateApiCoreOfflineStats();
+  Future<OfflineStatsDto> crateApiCoreLibraryOfflineStats();
 
-  Future<OfflineStatsDto> crateApiDtoOfflineStatsDtoDefault();
+  Future<OfflineStatsDto> crateApiDtoLibraryOfflineStatsDtoDefault();
 
-  Future<OfflineDownloadDto?> crateApiCoreOfflineStatus({
+  Future<OfflineDownloadDto?> crateApiCoreLibraryOfflineStatus({
     required PlatformInt64 trackId,
   });
 
-  void crateApiCorePause();
+  void crateApiCorePlaybackPause();
 
-  Future<BigInt> crateApiCorePendingCandidateCount();
+  Future<BigInt> crateApiCoreEnrichPendingCandidateCount();
 
-  Future<List<EnrichCandidateDto>> crateApiCorePendingCandidates({
+  Future<List<EnrichCandidateDto>> crateApiCoreEnrichPendingCandidates({
     required int limit,
   });
 
-  void crateApiCorePlay();
+  void crateApiCorePlaybackPlay();
 
-  Future<int> crateApiCorePlayContext({
+  Future<int> crateApiCorePlaybackPlayContext({
     required PlayContextDto context,
     required int startIndex,
   });
 
-  void crateApiCorePlayNext({required Int64List trackIds});
+  void crateApiCorePlaybackPlayNext({required Int64List trackIds});
 
-  void crateApiCorePlayTracks({
+  void crateApiCorePlaybackPlayTracks({
     required Int64List trackIds,
     required int start,
   });
 
-  PlaybackSnapshotDto crateApiCorePlaybackSnapshot();
+  PlaybackSnapshotDto crateApiCorePlaybackPlaybackSnapshot();
 
-  Future<PlaybackSessionDto?> crateApiCorePlaybackState();
+  Future<PlaybackSessionDto?> crateApiCorePlaybackPlaybackState();
 
-  Future<List<PlaylistEntryDto>> crateApiCorePlaylistItems({
+  Future<List<PlaylistEntryDto>> crateApiCorePlaylistsPlaylistItems({
     required PlatformInt64 playlistId,
     required int offset,
     required int limit,
   });
 
-  Future<VideoTargetDto> crateApiCorePluginResolveVideo({
+  Future<VideoTargetDto> crateApiCorePluginsPluginResolveVideo({
     required String resolverId,
     required String sourcePluginId,
     required String externalId,
@@ -638,18 +681,18 @@ abstract class RustLibApi extends BaseApi {
     required List<String> artists,
   });
 
-  Future<List<PluginSettingDto>> crateApiCorePluginSettings({
+  Future<List<PluginSettingDto>> crateApiCorePluginsPluginSettings({
     required String pluginId,
   });
 
-  Future<VideoTargetDto> crateApiCorePluginVideo({
+  Future<VideoTargetDto> crateApiCorePluginsPluginVideo({
     required String pluginId,
     required String externalId,
   });
 
-  Future<List<PluginInfoDto>> crateApiCorePlugins();
+  Future<List<PluginInfoDto>> crateApiCorePluginsPlugins();
 
-  String crateApiCorePluginsDir();
+  String crateApiCorePluginsPluginsDir();
 
   Future<List<PodcastEpisodeDto>> crateApiPodcastPodcastEpisodes({
     required PlatformInt64 podcastId,
@@ -726,32 +769,32 @@ abstract class RustLibApi extends BaseApi {
     required AlternateSourceDto candidate,
   });
 
-  Future<List<TrackRowDto>> crateApiCorePreviewSmartRules({
+  Future<List<TrackRowDto>> crateApiCorePlaylistsPreviewSmartRules({
     required SmartRulesDto rules,
     required int offset,
     required int limit,
   });
 
-  void crateApiCorePrevious();
+  void crateApiCorePlaybackPrevious();
 
-  Future<List<TrackRowDto>> crateApiCoreQueueItems({
+  Future<List<TrackRowDto>> crateApiCorePlaybackQueueItems({
     required int offset,
     required int limit,
   });
 
-  void crateApiCoreQueueMove({required int from, required int to});
+  void crateApiCorePlaybackQueueMove({required int from, required int to});
 
-  void crateApiCoreQueueRemove({required int index});
+  void crateApiCorePlaybackQueueRemove({required int index});
 
-  Future<QueueReportDto> crateApiDtoQueueReportDtoDefault();
+  Future<QueueReportDto> crateApiDtoConnectQueueReportDtoDefault();
 
-  Future<RadioStationDto> crateApiCoreRadioAddCustom({
+  Future<RadioStationDto> crateApiCorePlaybackRadioAddCustom({
     required String name,
     required String address,
     String? homepage,
   });
 
-  Future<RadioPageDto> crateApiCoreRadioBrowse({
+  Future<RadioPageDto> crateApiCorePlaybackRadioBrowse({
     required String search,
     String? countryCode,
     String? language,
@@ -761,69 +804,81 @@ abstract class RustLibApi extends BaseApi {
     required int limit,
   });
 
-  Future<List<RadioStationDto>> crateApiCoreRadioCustom({required int limit});
-
-  Future<void> crateApiCoreRadioDeleteCustom({
-    required PlatformInt64 stationId,
-  });
-
-  Future<List<RadioStationDto>> crateApiCoreRadioFavorites({
+  Future<List<RadioStationDto>> crateApiCorePlaybackRadioCustom({
     required int limit,
   });
 
-  Future<RadioFilterOptionsDto> crateApiCoreRadioFilterOptions();
+  Future<void> crateApiCorePlaybackRadioDeleteCustom({
+    required PlatformInt64 stationId,
+  });
 
-  Future<int> crateApiCoreRadioPlay({
+  Future<List<RadioStationDto>> crateApiCorePlaybackRadioFavorites({
+    required int limit,
+  });
+
+  Future<RadioFilterOptionsDto> crateApiCorePlaybackRadioFilterOptions();
+
+  Future<int> crateApiCorePlaybackRadioPlay({
     required Int64List stationIds,
     required int start,
   });
 
-  Future<List<RadioStationDto>> crateApiCoreRadioRecent({required int limit});
+  Future<List<RadioStationDto>> crateApiCorePlaybackRadioRecent({
+    required int limit,
+  });
 
-  Future<void> crateApiCoreRadioSetFavorite({
+  Future<void> crateApiCorePlaybackRadioSetFavorite({
     required PlatformInt64 stationId,
     required bool favorite,
   });
 
-  Future<TrackTagOverridesDto> crateApiCoreReadTrackFileTags({
+  Future<TrackTagOverridesDto> crateApiCoreLibraryReadTrackFileTags({
     required PlatformInt64 trackId,
   });
 
   List<String> crateApiCoreRecentLogs({required int limit});
 
-  Future<List<TrackRowDto>> crateApiCoreRecentlyAdded({required int limit});
+  Future<List<TrackRowDto>> crateApiCoreLibraryRecentlyAdded({
+    required int limit,
+  });
 
-  Future<List<TrackRowDto>> crateApiCoreRecentlyPlayed({required int limit});
+  Future<List<TrackRowDto>> crateApiCoreLibraryRecentlyPlayed({
+    required int limit,
+  });
 
-  Future<void> crateApiCoreRecordPlay({
+  Future<void> crateApiCorePlaybackRecordPlay({
     required PlatformInt64 trackId,
     required BigInt msPlayed,
   });
 
   UsbBitPerfectStatusDto crateApiUsbOutputRefreshUsbBitPerfect();
 
-  Future<void> crateApiCoreRejectCandidate({
+  Future<void> crateApiCoreEnrichRejectCandidate({
     required PlatformInt64 candidateId,
   });
 
-  Future<void> crateApiCoreRemoveDownload({required PlatformInt64 trackId});
+  Future<void> crateApiCoreLibraryRemoveDownload({
+    required PlatformInt64 trackId,
+  });
 
-  Future<void> crateApiCoreRemoveFromPlaylist({
+  Future<void> crateApiCorePlaylistsRemoveFromPlaylist({
     required PlatformInt64 playlistId,
     required String positionKey,
     String? expectedTrackUid,
   });
 
-  Future<void> crateApiCoreRemovePlugin({required String pluginId});
+  Future<void> crateApiCorePluginsRemovePlugin({required String pluginId});
 
-  Future<void> crateApiCoreRemoveSource({required PlatformInt64 sourceId});
+  Future<void> crateApiCoreSourcesRemoveSource({
+    required PlatformInt64 sourceId,
+  });
 
-  Future<void> crateApiCoreRenamePlaylist({
+  Future<void> crateApiCorePlaylistsRenamePlaylist({
     required PlatformInt64 playlistId,
     required String name,
   });
 
-  void crateApiCoreReportSourceReachability({
+  void crateApiCoreSourcesReportSourceReachability({
     required PlatformInt64 sourceId,
     required bool reachable,
   });
@@ -832,27 +887,32 @@ abstract class RustLibApi extends BaseApi {
     required PlatformInt64 trackId,
   });
 
-  Future<void> crateApiCoreRestoreArtwork({required ArtworkChangeDto change});
+  Future<void> crateApiCoreEnrichRestoreArtwork({
+    required ArtworkChangeDto change,
+  });
 
-  Future<bool> crateApiCoreRestorePlaybackState();
+  Future<bool> crateApiCorePlaybackRestorePlaybackState();
 
-  Future<TagWriteResultDto> crateApiCoreRestoreTrackTags({
+  Future<TagWriteResultDto> crateApiCoreLibraryRestoreTrackTags({
     required PlatformInt64 trackId,
   });
 
-  Future<LyricsDto?> crateApiCoreRetryLyrics({required PlatformInt64 trackId});
+  Future<LyricsDto?> crateApiCoreEnrichRetryLyrics({
+    required PlatformInt64 trackId,
+  });
 
-  Future<void> crateApiCoreSavePlaybackState();
+  Future<void> crateApiCorePlaybackSavePlaybackState();
 
-  Future<LibraryHealthScanReportDto> crateApiCoreScanLibraryHealth();
+  Future<LibraryHealthScanReportDto> crateApiCoreLibraryScanLibraryHealth();
 
-  ScrobbleSettingsDto crateApiCoreScrobbleSettings();
+  ScrobbleSettingsDto crateApiCorePlaybackScrobbleSettings();
 
-  Future<ScrobbleSettingsInputDto> crateApiDtoScrobbleSettingsInputDtoDefault();
+  Future<ScrobbleSettingsInputDto>
+  crateApiDtoPlaybackScrobbleSettingsInputDtoDefault();
 
-  ScrobbleStatusDto crateApiCoreScrobbleStatus();
+  ScrobbleStatusDto crateApiCorePlaybackScrobbleStatus();
 
-  Future<SearchResultsDto> crateApiCoreSearch({
+  Future<SearchResultsDto> crateApiCoreLibrarySearch({
     required String text,
     required int limit,
   });
@@ -864,13 +924,13 @@ abstract class RustLibApi extends BaseApi {
     required String query,
   });
 
-  Future<List<SpotifyAlbumDto>> crateApiCoreSearchAppleAlbums({
+  Future<List<SpotifyAlbumDto>> crateApiCoreEnrichSearchAppleAlbums({
     required String album,
     required String artist,
     required String market,
   });
 
-  Future<List<SpotifyAlbumDto>> crateApiCoreSearchAppleAlbumsSession({
+  Future<List<SpotifyAlbumDto>> crateApiCoreEnrichSearchAppleAlbumsSession({
     required String album,
     required String artist,
     required String market,
@@ -891,28 +951,28 @@ abstract class RustLibApi extends BaseApi {
     required String artist,
   });
 
-  Future<SearchResultsDto> crateApiCoreSearchPlugin({
+  Future<SearchResultsDto> crateApiCorePluginsSearchPlugin({
     required String pluginId,
     required String query,
     required int limit,
   });
 
-  Future<List<SpotifyAlbumDto>> crateApiCoreSearchSpotifyAlbums({
+  Future<List<SpotifyAlbumDto>> crateApiCoreEnrichSearchSpotifyAlbums({
     required String album,
     required String artist,
     required String market,
   });
 
-  Future<List<SpotifyAlbumDto>> crateApiCoreSearchSpotifyAlbumsSession({
+  Future<List<SpotifyAlbumDto>> crateApiCoreEnrichSearchSpotifyAlbumsSession({
     required String album,
     required String artist,
     required String market,
     required String token,
   });
 
-  void crateApiCoreSeek({required BigInt positionMs});
+  void crateApiCorePlaybackSeek({required BigInt positionMs});
 
-  Future<ArtworkChangeDto> crateApiCoreSetArtworkFromImage({
+  Future<ArtworkChangeDto> crateApiCoreEnrichSetArtworkFromImage({
     required List<int> image,
     required Int64List trackIds,
     PlatformInt64? albumId,
@@ -924,91 +984,95 @@ abstract class RustLibApi extends BaseApi {
     PlatformInt64? albumId,
   });
 
-  Future<void> crateApiCoreSetCredential({
+  Future<void> crateApiCoreSourcesSetCredential({
     required String credentialRef,
     required String secret,
   });
 
-  void crateApiCoreSetDucked({required bool ducked});
+  void crateApiCorePlaybackSetDucked({required bool ducked});
 
-  Future<void> crateApiCoreSetEqualizer({required EqualizerDto settings});
+  Future<void> crateApiCorePlaybackSetEqualizer({
+    required EqualizerDto settings,
+  });
 
-  Future<void> crateApiCoreSetLoved({
+  Future<void> crateApiCoreLibrarySetLoved({
     required PlatformInt64 trackId,
     required bool loved,
   });
 
-  Future<PlatformInt64> crateApiCoreSetLyrics({
+  Future<PlatformInt64> crateApiCoreEnrichSetLyrics({
     required PlatformInt64 trackId,
     required LyricsDto lyrics,
   });
 
-  Future<void> crateApiCoreSetLyricsOffset({
+  Future<void> crateApiCoreEnrichSetLyricsOffset({
     required PlatformInt64 trackId,
     required int offsetMs,
   });
 
-  void crateApiCoreSetNetworkAway({required bool away});
+  void crateApiCoreSourcesSetNetworkAway({required bool away});
 
-  void crateApiCoreSetOutputDevice({String? deviceId});
+  void crateApiCorePlaybackSetOutputDevice({String? deviceId});
 
-  OutputModeDto crateApiCoreSetOutputMode({required OutputModeDto mode});
+  OutputModeDto crateApiCorePlaybackSetOutputMode({
+    required OutputModeDto mode,
+  });
 
-  Future<void> crateApiCoreSetPlaylistArtwork({
+  Future<void> crateApiCorePlaylistsSetPlaylistArtwork({
     required PlatformInt64 playlistId,
     PlatformInt64? artworkId,
   });
 
-  Future<void> crateApiCoreSetPlaylistRules({
+  Future<void> crateApiCorePlaylistsSetPlaylistRules({
     required PlatformInt64 playlistId,
     SmartRulesDto? rules,
   });
 
-  Future<void> crateApiCoreSetPluginEnabled({
+  Future<void> crateApiCorePluginsSetPluginEnabled({
     required String pluginId,
     required bool enabled,
   });
 
-  Future<void> crateApiCoreSetPluginNativeAndroidAllowed({
+  Future<void> crateApiCorePluginsSetPluginNativeAndroidAllowed({
     required String pluginId,
     required bool allowed,
   });
 
-  Future<void> crateApiCoreSetPluginSetting({
+  Future<void> crateApiCorePluginsSetPluginSetting({
     required String pluginId,
     required String key,
     required String value,
   });
 
-  Future<void> crateApiCoreSetRating({
+  Future<void> crateApiCoreLibrarySetRating({
     required PlatformInt64 trackId,
     required PlatformInt64 rating,
   });
 
-  void crateApiCoreSetRepeat({required RepeatModeDto mode});
+  void crateApiCorePlaybackSetRepeat({required RepeatModeDto mode});
 
-  Future<ScrobbleSettingsDto> crateApiCoreSetScrobbleSettings({
+  Future<ScrobbleSettingsDto> crateApiCorePlaybackSetScrobbleSettings({
     required ScrobbleSettingsInputDto settings,
   });
 
-  Future<void> crateApiCoreSetSetting({
+  Future<void> crateApiCoreLibrarySetSetting({
     required String key,
     required String value,
   });
 
-  void crateApiCoreSetShuffle({required ShuffleModeDto mode});
+  void crateApiCorePlaybackSetShuffle({required ShuffleModeDto mode});
 
-  Future<void> crateApiCoreSetTrackArtwork({
+  Future<void> crateApiCoreEnrichSetTrackArtwork({
     required PlatformInt64 trackId,
     PlatformInt64? artworkId,
   });
 
-  Future<void> crateApiCoreSetTrackOverlay({
+  Future<void> crateApiCoreLibrarySetTrackOverlay({
     required PlatformInt64 trackId,
     TrackOverlayDto? overlay,
   });
 
-  Future<void> crateApiCoreSetTrackTagOverrides({
+  Future<void> crateApiCoreLibrarySetTrackTagOverrides({
     required PlatformInt64 trackId,
     required TrackTagOverridesDto fields,
   });
@@ -1019,24 +1083,24 @@ abstract class RustLibApi extends BaseApi {
     required bool enabled,
   });
 
-  void crateApiCoreSetVolume({required double volume});
+  void crateApiCorePlaybackSetVolume({required double volume});
 
-  Future<List<TrackRowDto>> crateApiCoreSmartPlaylistTracks({
+  Future<List<TrackRowDto>> crateApiCorePlaylistsSmartPlaylistTracks({
     required PlatformInt64 playlistId,
     required int offset,
     required int limit,
   });
 
-  Future<List<PlaylistDto>> crateApiCoreSmartPlaylists();
+  Future<List<PlaylistDto>> crateApiCorePlaylistsSmartPlaylists();
 
-  Future<PlatformInt64> crateApiCoreSplitTrackSource({
+  Future<PlatformInt64> crateApiCoreSourcesSplitTrackSource({
     required PlatformInt64 trackId,
     required PlatformInt64 sourceId,
     PlatformInt64? fileId,
     String? externalId,
   });
 
-  Future<void> crateApiCoreStartScan({required PlatformInt64 sourceId});
+  Future<void> crateApiCoreSourcesStartScan({required PlatformInt64 sourceId});
 
   Future<StorageUsageDto> crateApiStorageStorageUsage();
 
@@ -1044,38 +1108,43 @@ abstract class RustLibApi extends BaseApi {
     required PlatformInt64 trackId,
   });
 
-  Future<SyncReportDto> crateApiCoreSyncNow({required PlatformInt64 sourceId});
+  Future<SyncReportDto> crateApiCoreSyncSyncNow({
+    required PlatformInt64 sourceId,
+  });
 
-  Future<SyncReportDto> crateApiDtoSyncReportDtoDefault();
+  Future<SyncReportDto> crateApiDtoPlaybackSyncReportDtoDefault();
 
-  Future<void> crateApiCoreTestScrobble();
+  Future<void> crateApiCorePlaybackTestScrobble();
 
-  Future<void> crateApiCoreTestSource({required SourceConfigDto source});
+  Future<void> crateApiCoreSourcesTestSource({required SourceConfigDto source});
 
-  Future<List<LetterOffsetDto>> crateApiCoreTrackIndexOffsets();
+  Future<List<LetterOffsetDto>> crateApiCoreLibraryTrackIndexOffsets();
 
-  Future<List<ScopedTrackMetadataDto>> crateApiCoreTrackMetadataBySource({
+  Future<List<ScopedTrackMetadataDto>>
+  crateApiCoreLibraryTrackMetadataBySource({
     required TrackSourceScopeDto scope,
     required Int64List trackIds,
   });
 
-  Future<TrackOverlayDto> crateApiDtoTrackOverlayDtoDefault();
+  Future<TrackOverlayDto> crateApiDtoLibraryTrackOverlayDtoDefault();
 
-  Future<List<TrackSourceInfoDto>> crateApiCoreTrackSources({
+  Future<List<TrackSourceInfoDto>> crateApiCoreSourcesTrackSources({
     required PlatformInt64 trackId,
   });
 
-  Future<TrackTagOverridesDto?> crateApiCoreTrackTagOverrides({
+  Future<TrackTagOverridesDto?> crateApiCoreLibraryTrackTagOverrides({
     required PlatformInt64 trackId,
   });
 
-  Future<TrackTagOverridesDto> crateApiDtoTrackTagOverridesDtoDefault();
+  Future<TrackTagOverridesDto> crateApiDtoLibraryTrackTagOverridesDtoDefault();
 
-  Future<void> crateApiCoreUpdateSource({required SourceConfigDto source});
+  Future<void> crateApiCoreSourcesUpdateSource({
+    required SourceConfigDto source,
+  });
 
   UsbBitPerfectStatusDto crateApiUsbOutputUsbBitPerfectStatus();
 
-  Future<TagWriteResultDto> crateApiCoreWriteTrackTags({
+  Future<TagWriteResultDto> crateApiCoreLibraryWriteTrackTags({
     required PlatformInt64 trackId,
   });
 }
@@ -1089,7 +1158,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   });
 
   @override
-  Future<BigInt> crateApiCoreAcceptAllCandidates() {
+  Future<BigInt> crateApiCoreEnrichAcceptAllCandidates() {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
@@ -1105,18 +1174,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_u_64,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreAcceptAllCandidatesConstMeta,
+        constMeta: kCrateApiCoreEnrichAcceptAllCandidatesConstMeta,
         argValues: [],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreAcceptAllCandidatesConstMeta =>
+  TaskConstMeta get kCrateApiCoreEnrichAcceptAllCandidatesConstMeta =>
       const TaskConstMeta(debugName: "accept_all_candidates", argNames: []);
 
   @override
-  Future<void> crateApiCoreAcceptCandidate({
+  Future<void> crateApiCoreEnrichAcceptCandidate({
     required PlatformInt64 candidateId,
   }) {
     return handler.executeNormal(
@@ -1135,21 +1204,21 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_unit,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreAcceptCandidateConstMeta,
+        constMeta: kCrateApiCoreEnrichAcceptCandidateConstMeta,
         argValues: [candidateId],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreAcceptCandidateConstMeta =>
+  TaskConstMeta get kCrateApiCoreEnrichAcceptCandidateConstMeta =>
       const TaskConstMeta(
         debugName: "accept_candidate",
         argNames: ["candidateId"],
       );
 
   @override
-  Future<void> crateApiCoreActivateLyrics({
+  Future<void> crateApiCoreEnrichActivateLyrics({
     required PlatformInt64 trackId,
     required PlatformInt64 lyricsId,
   }) {
@@ -1170,20 +1239,21 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_unit,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreActivateLyricsConstMeta,
+        constMeta: kCrateApiCoreEnrichActivateLyricsConstMeta,
         argValues: [trackId, lyricsId],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreActivateLyricsConstMeta => const TaskConstMeta(
-    debugName: "activate_lyrics",
-    argNames: ["trackId", "lyricsId"],
-  );
+  TaskConstMeta get kCrateApiCoreEnrichActivateLyricsConstMeta =>
+      const TaskConstMeta(
+        debugName: "activate_lyrics",
+        argNames: ["trackId", "lyricsId"],
+      );
 
   @override
-  Future<PlatformInt64> crateApiCoreAddSource({
+  Future<PlatformInt64> crateApiCoreSourcesAddSource({
     required SourceConfigDto source,
   }) {
     return handler.executeNormal(
@@ -1202,18 +1272,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_i_64,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreAddSourceConstMeta,
+        constMeta: kCrateApiCoreSourcesAddSourceConstMeta,
         argValues: [source],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreAddSourceConstMeta =>
+  TaskConstMeta get kCrateApiCoreSourcesAddSourceConstMeta =>
       const TaskConstMeta(debugName: "add_source", argNames: ["source"]);
 
   @override
-  Future<String> crateApiCoreAddToPlaylist({
+  Future<String> crateApiCorePlaylistsAddToPlaylist({
     required PlatformInt64 playlistId,
     required String trackUid,
     String? beforeKey,
@@ -1238,20 +1308,21 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_String,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreAddToPlaylistConstMeta,
+        constMeta: kCrateApiCorePlaylistsAddToPlaylistConstMeta,
         argValues: [playlistId, trackUid, beforeKey, afterKey],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreAddToPlaylistConstMeta => const TaskConstMeta(
-    debugName: "add_to_playlist",
-    argNames: ["playlistId", "trackUid", "beforeKey", "afterKey"],
-  );
+  TaskConstMeta get kCrateApiCorePlaylistsAddToPlaylistConstMeta =>
+      const TaskConstMeta(
+        debugName: "add_to_playlist",
+        argNames: ["playlistId", "trackUid", "beforeKey", "afterKey"],
+      );
 
   @override
-  void crateApiCoreAddToQueue({required Int64List trackIds}) {
+  void crateApiCorePlaybackAddToQueue({required Int64List trackIds}) {
     return handler.executeSync(
       SyncTask(
         callFfi: () {
@@ -1263,18 +1334,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_unit,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreAddToQueueConstMeta,
+        constMeta: kCrateApiCorePlaybackAddToQueueConstMeta,
         argValues: [trackIds],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreAddToQueueConstMeta =>
+  TaskConstMeta get kCrateApiCorePlaybackAddToQueueConstMeta =>
       const TaskConstMeta(debugName: "add_to_queue", argNames: ["trackIds"]);
 
   @override
-  Future<List<ArtistDto>> crateApiCoreAlbumArtists({
+  Future<List<ArtistDto>> crateApiCoreLibraryAlbumArtists({
     required PlatformInt64 albumId,
   }) {
     return handler.executeNormal(
@@ -1293,18 +1364,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_list_artist_dto,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreAlbumArtistsConstMeta,
+        constMeta: kCrateApiCoreLibraryAlbumArtistsConstMeta,
         argValues: [albumId],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreAlbumArtistsConstMeta =>
+  TaskConstMeta get kCrateApiCoreLibraryAlbumArtistsConstMeta =>
       const TaskConstMeta(debugName: "album_artists", argNames: ["albumId"]);
 
   @override
-  Future<ArtworkDto?> crateApiCoreAlbumArtwork({
+  Future<ArtworkDto?> crateApiCoreLibraryAlbumArtwork({
     required PlatformInt64 albumId,
   }) {
     return handler.executeNormal(
@@ -1323,18 +1394,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_opt_box_autoadd_artwork_dto,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreAlbumArtworkConstMeta,
+        constMeta: kCrateApiCoreLibraryAlbumArtworkConstMeta,
         argValues: [albumId],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreAlbumArtworkConstMeta =>
+  TaskConstMeta get kCrateApiCoreLibraryAlbumArtworkConstMeta =>
       const TaskConstMeta(debugName: "album_artwork", argNames: ["albumId"]);
 
   @override
-  Future<AlbumListeningDto> crateApiDtoAlbumListeningDtoDefault() {
+  Future<AlbumListeningDto> crateApiDtoLibraryAlbumListeningDtoDefault() {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
@@ -1350,21 +1421,21 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_album_listening_dto,
           decodeErrorData: null,
         ),
-        constMeta: kCrateApiDtoAlbumListeningDtoDefaultConstMeta,
+        constMeta: kCrateApiDtoLibraryAlbumListeningDtoDefaultConstMeta,
         argValues: [],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiDtoAlbumListeningDtoDefaultConstMeta =>
+  TaskConstMeta get kCrateApiDtoLibraryAlbumListeningDtoDefaultConstMeta =>
       const TaskConstMeta(
         debugName: "album_listening_dto_default",
         argNames: [],
       );
 
   @override
-  Future<List<TrackRowDto>> crateApiCoreAlbumTracks({
+  Future<List<TrackRowDto>> crateApiCoreLibraryAlbumTracks({
     required PlatformInt64 albumId,
     required int offset,
     required int limit,
@@ -1387,20 +1458,21 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_list_track_row_dto,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreAlbumTracksConstMeta,
+        constMeta: kCrateApiCoreLibraryAlbumTracksConstMeta,
         argValues: [albumId, offset, limit],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreAlbumTracksConstMeta => const TaskConstMeta(
-    debugName: "album_tracks",
-    argNames: ["albumId", "offset", "limit"],
-  );
+  TaskConstMeta get kCrateApiCoreLibraryAlbumTracksConstMeta =>
+      const TaskConstMeta(
+        debugName: "album_tracks",
+        argNames: ["albumId", "offset", "limit"],
+      );
 
   @override
-  Future<List<TrackRowDto>> crateApiCoreAlbumTracksBySource({
+  Future<List<TrackRowDto>> crateApiCoreLibraryAlbumTracksBySource({
     required TrackSourceScopeDto scope,
     required PlatformInt64 albumId,
     required int offset,
@@ -1425,21 +1497,21 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_list_track_row_dto,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreAlbumTracksBySourceConstMeta,
+        constMeta: kCrateApiCoreLibraryAlbumTracksBySourceConstMeta,
         argValues: [scope, albumId, offset, limit],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreAlbumTracksBySourceConstMeta =>
+  TaskConstMeta get kCrateApiCoreLibraryAlbumTracksBySourceConstMeta =>
       const TaskConstMeta(
         debugName: "album_tracks_by_source",
         argNames: ["scope", "albumId", "offset", "limit"],
       );
 
   @override
-  Future<List<AlbumDto>> crateApiCoreArtistAlbums({
+  Future<List<AlbumDto>> crateApiCoreLibraryArtistAlbums({
     required PlatformInt64 artistId,
     required int offset,
     required int limit,
@@ -1462,20 +1534,21 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_list_album_dto,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreArtistAlbumsConstMeta,
+        constMeta: kCrateApiCoreLibraryArtistAlbumsConstMeta,
         argValues: [artistId, offset, limit],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreArtistAlbumsConstMeta => const TaskConstMeta(
-    debugName: "artist_albums",
-    argNames: ["artistId", "offset", "limit"],
-  );
+  TaskConstMeta get kCrateApiCoreLibraryArtistAlbumsConstMeta =>
+      const TaskConstMeta(
+        debugName: "artist_albums",
+        argNames: ["artistId", "offset", "limit"],
+      );
 
   @override
-  Future<ArtworkDto?> crateApiCoreArtistArtwork({
+  Future<ArtworkDto?> crateApiCoreLibraryArtistArtwork({
     required PlatformInt64 artistId,
   }) {
     return handler.executeNormal(
@@ -1494,18 +1567,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_opt_box_autoadd_artwork_dto,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreArtistArtworkConstMeta,
+        constMeta: kCrateApiCoreLibraryArtistArtworkConstMeta,
         argValues: [artistId],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreArtistArtworkConstMeta =>
+  TaskConstMeta get kCrateApiCoreLibraryArtistArtworkConstMeta =>
       const TaskConstMeta(debugName: "artist_artwork", argNames: ["artistId"]);
 
   @override
-  Future<List<LetterOffsetDto>> crateApiCoreArtistIndexOffsets() {
+  Future<List<LetterOffsetDto>> crateApiCoreLibraryArtistIndexOffsets() {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
@@ -1521,18 +1594,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_list_letter_offset_dto,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreArtistIndexOffsetsConstMeta,
+        constMeta: kCrateApiCoreLibraryArtistIndexOffsetsConstMeta,
         argValues: [],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreArtistIndexOffsetsConstMeta =>
+  TaskConstMeta get kCrateApiCoreLibraryArtistIndexOffsetsConstMeta =>
       const TaskConstMeta(debugName: "artist_index_offsets", argNames: []);
 
   @override
-  Future<ArtistListeningDto> crateApiDtoArtistListeningDtoDefault() {
+  Future<ArtistListeningDto> crateApiDtoLibraryArtistListeningDtoDefault() {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
@@ -1548,21 +1621,21 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_artist_listening_dto,
           decodeErrorData: null,
         ),
-        constMeta: kCrateApiDtoArtistListeningDtoDefaultConstMeta,
+        constMeta: kCrateApiDtoLibraryArtistListeningDtoDefaultConstMeta,
         argValues: [],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiDtoArtistListeningDtoDefaultConstMeta =>
+  TaskConstMeta get kCrateApiDtoLibraryArtistListeningDtoDefaultConstMeta =>
       const TaskConstMeta(
         debugName: "artist_listening_dto_default",
         argNames: [],
       );
 
   @override
-  Future<List<TrackRowDto>> crateApiCoreArtistTracks({
+  Future<List<TrackRowDto>> crateApiCoreLibraryArtistTracks({
     required PlatformInt64 artistId,
     required int offset,
     required int limit,
@@ -1585,20 +1658,23 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_list_track_row_dto,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreArtistTracksConstMeta,
+        constMeta: kCrateApiCoreLibraryArtistTracksConstMeta,
         argValues: [artistId, offset, limit],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreArtistTracksConstMeta => const TaskConstMeta(
-    debugName: "artist_tracks",
-    argNames: ["artistId", "offset", "limit"],
-  );
+  TaskConstMeta get kCrateApiCoreLibraryArtistTracksConstMeta =>
+      const TaskConstMeta(
+        debugName: "artist_tracks",
+        argNames: ["artistId", "offset", "limit"],
+      );
 
   @override
-  Future<ArtworkDto?> crateApiCoreArtwork({required PlatformInt64 trackId}) {
+  Future<ArtworkDto?> crateApiCoreEnrichArtwork({
+    required PlatformInt64 trackId,
+  }) {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
@@ -1615,18 +1691,21 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_opt_box_autoadd_artwork_dto,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreArtworkConstMeta,
+        constMeta: kCrateApiCoreEnrichArtworkConstMeta,
         argValues: [trackId],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreArtworkConstMeta =>
+  TaskConstMeta get kCrateApiCoreEnrichArtworkConstMeta =>
       const TaskConstMeta(debugName: "artwork", argNames: ["trackId"]);
 
   @override
-  String crateApiCoreArtworkPath({required String hash, required int width}) {
+  String crateApiCoreEnrichArtworkPath({
+    required String hash,
+    required int width,
+  }) {
     return handler.executeSync(
       SyncTask(
         callFfi: () {
@@ -1639,17 +1718,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_String,
           decodeErrorData: null,
         ),
-        constMeta: kCrateApiCoreArtworkPathConstMeta,
+        constMeta: kCrateApiCoreEnrichArtworkPathConstMeta,
         argValues: [hash, width],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreArtworkPathConstMeta => const TaskConstMeta(
-    debugName: "artwork_path",
-    argNames: ["hash", "width"],
-  );
+  TaskConstMeta get kCrateApiCoreEnrichArtworkPathConstMeta =>
+      const TaskConstMeta(
+        debugName: "artwork_path",
+        argNames: ["hash", "width"],
+      );
 
   @override
   Future<UnifiedMergeReportDto> crateApiStorageAutoMergeUnifiedLibrary({
@@ -1685,7 +1765,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
-  Future<List<BatchTagWriteItemDto>> crateApiCoreBatchWriteTrackTags({
+  Future<List<BatchTagWriteItemDto>> crateApiCoreLibraryBatchWriteTrackTags({
     required Int64List trackIds,
   }) {
     return handler.executeNormal(
@@ -1704,21 +1784,21 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_list_batch_tag_write_item_dto,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreBatchWriteTrackTagsConstMeta,
+        constMeta: kCrateApiCoreLibraryBatchWriteTrackTagsConstMeta,
         argValues: [trackIds],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreBatchWriteTrackTagsConstMeta =>
+  TaskConstMeta get kCrateApiCoreLibraryBatchWriteTrackTagsConstMeta =>
       const TaskConstMeta(
         debugName: "batch_write_track_tags",
         argNames: ["trackIds"],
       );
 
   @override
-  Future<PluginBrowsePageDto> crateApiCoreBrowsePlugin({
+  Future<PluginBrowsePageDto> crateApiCorePluginsBrowsePlugin({
     required String pluginId,
     required String path,
     String? cursor,
@@ -1741,20 +1821,21 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_plugin_browse_page_dto,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreBrowsePluginConstMeta,
+        constMeta: kCrateApiCorePluginsBrowsePluginConstMeta,
         argValues: [pluginId, path, cursor],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreBrowsePluginConstMeta => const TaskConstMeta(
-    debugName: "browse_plugin",
-    argNames: ["pluginId", "path", "cursor"],
-  );
+  TaskConstMeta get kCrateApiCorePluginsBrowsePluginConstMeta =>
+      const TaskConstMeta(
+        debugName: "browse_plugin",
+        argNames: ["pluginId", "path", "cursor"],
+      );
 
   @override
-  Future<SourceListingDto> crateApiCoreBrowseSource({
+  Future<SourceListingDto> crateApiCoreSourcesBrowseSource({
     required SourceConfigDto source,
     required String path,
   }) {
@@ -1775,17 +1856,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_source_listing_dto,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreBrowseSourceConstMeta,
+        constMeta: kCrateApiCoreSourcesBrowseSourceConstMeta,
         argValues: [source, path],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreBrowseSourceConstMeta => const TaskConstMeta(
-    debugName: "browse_source",
-    argNames: ["source", "path"],
-  );
+  TaskConstMeta get kCrateApiCoreSourcesBrowseSourceConstMeta =>
+      const TaskConstMeta(
+        debugName: "browse_source",
+        argNames: ["source", "path"],
+      );
 
   @override
   Future<List<CastDeviceDto>> crateApiCastCastDiscover({
@@ -2040,7 +2122,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "clear_logs", argNames: []);
 
   @override
-  Future<void> crateApiCoreClearPlaybackState() {
+  Future<void> crateApiCorePlaybackClearPlaybackState() {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
@@ -2056,14 +2138,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_unit,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreClearPlaybackStateConstMeta,
+        constMeta: kCrateApiCorePlaybackClearPlaybackStateConstMeta,
         argValues: [],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreClearPlaybackStateConstMeta =>
+  TaskConstMeta get kCrateApiCorePlaybackClearPlaybackStateConstMeta =>
       const TaskConstMeta(debugName: "clear_playback_state", argNames: []);
 
   @override
@@ -2097,7 +2179,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "clear_storage", argNames: ["category"]);
 
   @override
-  Future<void> crateApiCoreClearTrackTagOverrides({
+  Future<void> crateApiCoreLibraryClearTrackTagOverrides({
     required PlatformInt64 trackId,
   }) {
     return handler.executeNormal(
@@ -2116,14 +2198,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_unit,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreClearTrackTagOverridesConstMeta,
+        constMeta: kCrateApiCoreLibraryClearTrackTagOverridesConstMeta,
         argValues: [trackId],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreClearTrackTagOverridesConstMeta =>
+  TaskConstMeta get kCrateApiCoreLibraryClearTrackTagOverridesConstMeta =>
       const TaskConstMeta(
         debugName: "clear_track_tag_overrides",
         argNames: ["trackId"],
@@ -2804,7 +2886,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "core_version", argNames: []);
 
   @override
-  Future<BigInt> crateApiCoreCountAlbums() {
+  Future<BigInt> crateApiCoreLibraryCountAlbums() {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
@@ -2820,18 +2902,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_u_64,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreCountAlbumsConstMeta,
+        constMeta: kCrateApiCoreLibraryCountAlbumsConstMeta,
         argValues: [],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreCountAlbumsConstMeta =>
+  TaskConstMeta get kCrateApiCoreLibraryCountAlbumsConstMeta =>
       const TaskConstMeta(debugName: "count_albums", argNames: []);
 
   @override
-  Future<BigInt> crateApiCoreCountArtists() {
+  Future<BigInt> crateApiCoreLibraryCountArtists() {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
@@ -2847,18 +2929,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_u_64,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreCountArtistsConstMeta,
+        constMeta: kCrateApiCoreLibraryCountArtistsConstMeta,
         argValues: [],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreCountArtistsConstMeta =>
+  TaskConstMeta get kCrateApiCoreLibraryCountArtistsConstMeta =>
       const TaskConstMeta(debugName: "count_artists", argNames: []);
 
   @override
-  Future<BigInt> crateApiCoreCountGenreTracks({required String name}) {
+  Future<BigInt> crateApiCoreLibraryCountGenreTracks({required String name}) {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
@@ -2875,18 +2957,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_u_64,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreCountGenreTracksConstMeta,
+        constMeta: kCrateApiCoreLibraryCountGenreTracksConstMeta,
         argValues: [name],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreCountGenreTracksConstMeta =>
+  TaskConstMeta get kCrateApiCoreLibraryCountGenreTracksConstMeta =>
       const TaskConstMeta(debugName: "count_genre_tracks", argNames: ["name"]);
 
   @override
-  Future<BigInt> crateApiCoreCountLoved() {
+  Future<BigInt> crateApiCoreLibraryCountLoved() {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
@@ -2902,18 +2984,20 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_u_64,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreCountLovedConstMeta,
+        constMeta: kCrateApiCoreLibraryCountLovedConstMeta,
         argValues: [],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreCountLovedConstMeta =>
+  TaskConstMeta get kCrateApiCoreLibraryCountLovedConstMeta =>
       const TaskConstMeta(debugName: "count_loved", argNames: []);
 
   @override
-  Future<BigInt> crateApiCoreCountSmartRules({required SmartRulesDto rules}) {
+  Future<BigInt> crateApiCorePlaylistsCountSmartRules({
+    required SmartRulesDto rules,
+  }) {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
@@ -2930,18 +3014,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_u_64,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreCountSmartRulesConstMeta,
+        constMeta: kCrateApiCorePlaylistsCountSmartRulesConstMeta,
         argValues: [rules],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreCountSmartRulesConstMeta =>
+  TaskConstMeta get kCrateApiCorePlaylistsCountSmartRulesConstMeta =>
       const TaskConstMeta(debugName: "count_smart_rules", argNames: ["rules"]);
 
   @override
-  Future<BigInt> crateApiCoreCountTracks() {
+  Future<BigInt> crateApiCoreLibraryCountTracks() {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
@@ -2957,18 +3041,20 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_u_64,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreCountTracksConstMeta,
+        constMeta: kCrateApiCoreLibraryCountTracksConstMeta,
         argValues: [],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreCountTracksConstMeta =>
+  TaskConstMeta get kCrateApiCoreLibraryCountTracksConstMeta =>
       const TaskConstMeta(debugName: "count_tracks", argNames: []);
 
   @override
-  Future<PlatformInt64> crateApiCoreCreatePlaylist({required String name}) {
+  Future<PlatformInt64> crateApiCorePlaylistsCreatePlaylist({
+    required String name,
+  }) {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
@@ -2985,18 +3071,20 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_i_64,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreCreatePlaylistConstMeta,
+        constMeta: kCrateApiCorePlaylistsCreatePlaylistConstMeta,
         argValues: [name],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreCreatePlaylistConstMeta =>
+  TaskConstMeta get kCrateApiCorePlaylistsCreatePlaylistConstMeta =>
       const TaskConstMeta(debugName: "create_playlist", argNames: ["name"]);
 
   @override
-  Future<void> crateApiCoreDeleteCredential({required String credentialRef}) {
+  Future<void> crateApiCoreSourcesDeleteCredential({
+    required String credentialRef,
+  }) {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
@@ -3013,21 +3101,21 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_unit,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreDeleteCredentialConstMeta,
+        constMeta: kCrateApiCoreSourcesDeleteCredentialConstMeta,
         argValues: [credentialRef],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreDeleteCredentialConstMeta =>
+  TaskConstMeta get kCrateApiCoreSourcesDeleteCredentialConstMeta =>
       const TaskConstMeta(
         debugName: "delete_credential",
         argNames: ["credentialRef"],
       );
 
   @override
-  Future<bool> crateApiCoreDeleteDuplicateFile({
+  Future<bool> crateApiCoreSourcesDeleteDuplicateFile({
     required PlatformInt64 sourceId,
     required String path,
     required bool deleteSourceFile,
@@ -3050,21 +3138,23 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_bool,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreDeleteDuplicateFileConstMeta,
+        constMeta: kCrateApiCoreSourcesDeleteDuplicateFileConstMeta,
         argValues: [sourceId, path, deleteSourceFile],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreDeleteDuplicateFileConstMeta =>
+  TaskConstMeta get kCrateApiCoreSourcesDeleteDuplicateFileConstMeta =>
       const TaskConstMeta(
         debugName: "delete_duplicate_file",
         argNames: ["sourceId", "path", "deleteSourceFile"],
       );
 
   @override
-  Future<void> crateApiCoreDeletePlaylist({required PlatformInt64 playlistId}) {
+  Future<void> crateApiCorePlaylistsDeletePlaylist({
+    required PlatformInt64 playlistId,
+  }) {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
@@ -3081,17 +3171,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_unit,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreDeletePlaylistConstMeta,
+        constMeta: kCrateApiCorePlaylistsDeletePlaylistConstMeta,
         argValues: [playlistId],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreDeletePlaylistConstMeta => const TaskConstMeta(
-    debugName: "delete_playlist",
-    argNames: ["playlistId"],
-  );
+  TaskConstMeta get kCrateApiCorePlaylistsDeletePlaylistConstMeta =>
+      const TaskConstMeta(
+        debugName: "delete_playlist",
+        argNames: ["playlistId"],
+      );
 
   @override
   Stream<DesktopLyricsEventDto> crateApiDesktopLyricsDesktopLyricsEvents() {
@@ -3460,7 +3551,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "device_id", argNames: []);
 
   @override
-  Future<List<DiscoveredServiceDto>> crateApiCoreDiscoverLan({
+  Future<List<DiscoveredServiceDto>> crateApiCoreSourcesDiscoverLan({
     required int timeoutMs,
   }) {
     return handler.executeNormal(
@@ -3479,18 +3570,20 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_list_discovered_service_dto,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreDiscoverLanConstMeta,
+        constMeta: kCrateApiCoreSourcesDiscoverLanConstMeta,
         argValues: [timeoutMs],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreDiscoverLanConstMeta =>
+  TaskConstMeta get kCrateApiCoreSourcesDiscoverLanConstMeta =>
       const TaskConstMeta(debugName: "discover_lan", argNames: ["timeoutMs"]);
 
   @override
-  Future<void> crateApiCoreDownloadTrack({required PlatformInt64 trackId}) {
+  Future<void> crateApiCoreLibraryDownloadTrack({
+    required PlatformInt64 trackId,
+  }) {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
@@ -3507,18 +3600,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_unit,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreDownloadTrackConstMeta,
+        constMeta: kCrateApiCoreLibraryDownloadTrackConstMeta,
         argValues: [trackId],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreDownloadTrackConstMeta =>
+  TaskConstMeta get kCrateApiCoreLibraryDownloadTrackConstMeta =>
       const TaskConstMeta(debugName: "download_track", argNames: ["trackId"]);
 
   @override
-  Future<int> crateApiCoreDownloadTracks({required Int64List trackIds}) {
+  Future<int> crateApiCoreLibraryDownloadTracks({required Int64List trackIds}) {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
@@ -3535,18 +3628,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_u_32,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreDownloadTracksConstMeta,
+        constMeta: kCrateApiCoreLibraryDownloadTracksConstMeta,
         argValues: [trackIds],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreDownloadTracksConstMeta =>
+  TaskConstMeta get kCrateApiCoreLibraryDownloadTracksConstMeta =>
       const TaskConstMeta(debugName: "download_tracks", argNames: ["trackIds"]);
 
   @override
-  Future<BigInt> crateApiCoreDuplicateGroupCount() {
+  Future<BigInt> crateApiCoreLibraryDuplicateGroupCount() {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
@@ -3562,18 +3655,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_u_64,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreDuplicateGroupCountConstMeta,
+        constMeta: kCrateApiCoreLibraryDuplicateGroupCountConstMeta,
         argValues: [],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreDuplicateGroupCountConstMeta =>
+  TaskConstMeta get kCrateApiCoreLibraryDuplicateGroupCountConstMeta =>
       const TaskConstMeta(debugName: "duplicate_group_count", argNames: []);
 
   @override
-  Future<List<DuplicateGroupDto>> crateApiCoreDuplicateGroups({
+  Future<List<DuplicateGroupDto>> crateApiCoreLibraryDuplicateGroups({
     required int offset,
     required int limit,
   }) {
@@ -3594,14 +3687,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_list_duplicate_group_dto,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreDuplicateGroupsConstMeta,
+        constMeta: kCrateApiCoreLibraryDuplicateGroupsConstMeta,
         argValues: [offset, limit],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreDuplicateGroupsConstMeta =>
+  TaskConstMeta get kCrateApiCoreLibraryDuplicateGroupsConstMeta =>
       const TaskConstMeta(
         debugName: "duplicate_groups",
         argNames: ["offset", "limit"],
@@ -3633,7 +3726,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
-  Future<EnrichReportDto> crateApiDtoEnrichReportDtoDefault() {
+  Future<EnrichReportDto> crateApiDtoEnrichEnrichReportDtoDefault() {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
@@ -3649,18 +3742,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_enrich_report_dto,
           decodeErrorData: null,
         ),
-        constMeta: kCrateApiDtoEnrichReportDtoDefaultConstMeta,
+        constMeta: kCrateApiDtoEnrichEnrichReportDtoDefaultConstMeta,
         argValues: [],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiDtoEnrichReportDtoDefaultConstMeta =>
+  TaskConstMeta get kCrateApiDtoEnrichEnrichReportDtoDefaultConstMeta =>
       const TaskConstMeta(debugName: "enrich_report_dto_default", argNames: []);
 
   @override
-  Future<EnrichReportDto> crateApiCoreEnrichTrack({
+  Future<EnrichReportDto> crateApiCoreEnrichEnrichTrack({
     required PlatformInt64 trackId,
   }) {
     return handler.executeNormal(
@@ -3679,18 +3772,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_enrich_report_dto,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreEnrichTrackConstMeta,
+        constMeta: kCrateApiCoreEnrichEnrichTrackConstMeta,
         argValues: [trackId],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreEnrichTrackConstMeta =>
+  TaskConstMeta get kCrateApiCoreEnrichEnrichTrackConstMeta =>
       const TaskConstMeta(debugName: "enrich_track", argNames: ["trackId"]);
 
   @override
-  Future<EnrichReportDto> crateApiCoreEnrichTracks({
+  Future<EnrichReportDto> crateApiCoreEnrichEnrichTracks({
     required Int64List trackIds,
   }) {
     return handler.executeNormal(
@@ -3709,18 +3802,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_enrich_report_dto,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreEnrichTracksConstMeta,
+        constMeta: kCrateApiCoreEnrichEnrichTracksConstMeta,
         argValues: [trackIds],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreEnrichTracksConstMeta =>
+  TaskConstMeta get kCrateApiCoreEnrichEnrichTracksConstMeta =>
       const TaskConstMeta(debugName: "enrich_tracks", argNames: ["trackIds"]);
 
   @override
-  Future<EqualizerDto> crateApiCoreEqualizer() {
+  Future<EqualizerDto> crateApiCorePlaybackEqualizer() {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
@@ -3736,18 +3829,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_equalizer_dto,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreEqualizerConstMeta,
+        constMeta: kCrateApiCorePlaybackEqualizerConstMeta,
         argValues: [],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreEqualizerConstMeta =>
+  TaskConstMeta get kCrateApiCorePlaybackEqualizerConstMeta =>
       const TaskConstMeta(debugName: "equalizer", argNames: []);
 
   @override
-  List<EqualizerPresetDto> crateApiCoreEqualizerPresets() {
+  List<EqualizerPresetDto> crateApiCorePlaybackEqualizerPresets() {
     return handler.executeSync(
       SyncTask(
         callFfi: () {
@@ -3758,14 +3851,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_list_equalizer_preset_dto,
           decodeErrorData: null,
         ),
-        constMeta: kCrateApiCoreEqualizerPresetsConstMeta,
+        constMeta: kCrateApiCorePlaybackEqualizerPresetsConstMeta,
         argValues: [],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreEqualizerPresetsConstMeta =>
+  TaskConstMeta get kCrateApiCorePlaybackEqualizerPresetsConstMeta =>
       const TaskConstMeta(debugName: "equalizer_presets", argNames: []);
 
   @override
@@ -3826,7 +3919,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
-  Future<String> crateApiCoreExportPlaylistM3U({
+  Future<String> crateApiCorePlaylistsExportPlaylistM3U({
     required PlatformInt64 playlistId,
   }) {
     return handler.executeNormal(
@@ -3845,21 +3938,21 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_String,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreExportPlaylistM3UConstMeta,
+        constMeta: kCrateApiCorePlaylistsExportPlaylistM3UConstMeta,
         argValues: [playlistId],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreExportPlaylistM3UConstMeta =>
+  TaskConstMeta get kCrateApiCorePlaylistsExportPlaylistM3UConstMeta =>
       const TaskConstMeta(
         debugName: "export_playlist_m3u",
         argNames: ["playlistId"],
       );
 
   @override
-  Future<String> crateApiCoreExportPlaylistXspf({
+  Future<String> crateApiCorePlaylistsExportPlaylistXspf({
     required PlatformInt64 playlistId,
   }) {
     return handler.executeNormal(
@@ -3878,21 +3971,21 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_String,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreExportPlaylistXspfConstMeta,
+        constMeta: kCrateApiCorePlaylistsExportPlaylistXspfConstMeta,
         argValues: [playlistId],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreExportPlaylistXspfConstMeta =>
+  TaskConstMeta get kCrateApiCorePlaylistsExportPlaylistXspfConstMeta =>
       const TaskConstMeta(
         debugName: "export_playlist_xspf",
         argNames: ["playlistId"],
       );
 
   @override
-  Future<Int64List> crateApiCoreFilterTrackIdsBySource({
+  Future<Int64List> crateApiCoreLibraryFilterTrackIdsBySource({
     required TrackSourceScopeDto scope,
     required Int64List trackIds,
   }) {
@@ -3913,14 +4006,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_list_prim_i_64_strict,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreFilterTrackIdsBySourceConstMeta,
+        constMeta: kCrateApiCoreLibraryFilterTrackIdsBySourceConstMeta,
         argValues: [scope, trackIds],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreFilterTrackIdsBySourceConstMeta =>
+  TaskConstMeta get kCrateApiCoreLibraryFilterTrackIdsBySourceConstMeta =>
       const TaskConstMeta(
         debugName: "filter_track_ids_by_source",
         argNames: ["scope", "trackIds"],
@@ -3964,7 +4057,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
-  Future<List<FolderRootDto>> crateApiCoreFolderRoots() {
+  Future<List<FolderRootDto>> crateApiCoreSourcesFolderRoots() {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
@@ -3980,18 +4073,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_list_folder_root_dto,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreFolderRootsConstMeta,
+        constMeta: kCrateApiCoreSourcesFolderRootsConstMeta,
         argValues: [],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreFolderRootsConstMeta =>
+  TaskConstMeta get kCrateApiCoreSourcesFolderRootsConstMeta =>
       const TaskConstMeta(debugName: "folder_roots", argNames: []);
 
   @override
-  Future<List<TrackRowDto>> crateApiCoreFolderTracks({
+  Future<List<TrackRowDto>> crateApiCoreSourcesFolderTracks({
     required PlatformInt64 sourceId,
     required String path,
     required int offset,
@@ -4016,20 +4109,21 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_list_track_row_dto,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreFolderTracksConstMeta,
+        constMeta: kCrateApiCoreSourcesFolderTracksConstMeta,
         argValues: [sourceId, path, offset, limit],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreFolderTracksConstMeta => const TaskConstMeta(
-    debugName: "folder_tracks",
-    argNames: ["sourceId", "path", "offset", "limit"],
-  );
+  TaskConstMeta get kCrateApiCoreSourcesFolderTracksConstMeta =>
+      const TaskConstMeta(
+        debugName: "folder_tracks",
+        argNames: ["sourceId", "path", "offset", "limit"],
+      );
 
   @override
-  Future<List<TrackRowDto>> crateApiCoreGenreTracks({
+  Future<List<TrackRowDto>> crateApiCoreLibraryGenreTracks({
     required String name,
     required int offset,
     required int limit,
@@ -4052,20 +4146,23 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_list_track_row_dto,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreGenreTracksConstMeta,
+        constMeta: kCrateApiCoreLibraryGenreTracksConstMeta,
         argValues: [name, offset, limit],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreGenreTracksConstMeta => const TaskConstMeta(
-    debugName: "genre_tracks",
-    argNames: ["name", "offset", "limit"],
-  );
+  TaskConstMeta get kCrateApiCoreLibraryGenreTracksConstMeta =>
+      const TaskConstMeta(
+        debugName: "genre_tracks",
+        argNames: ["name", "offset", "limit"],
+      );
 
   @override
-  Future<AlbumDto> crateApiCoreGetAlbum({required PlatformInt64 albumId}) {
+  Future<AlbumDto> crateApiCoreLibraryGetAlbum({
+    required PlatformInt64 albumId,
+  }) {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
@@ -4082,14 +4179,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_album_dto,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreGetAlbumConstMeta,
+        constMeta: kCrateApiCoreLibraryGetAlbumConstMeta,
         argValues: [albumId],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreGetAlbumConstMeta =>
+  TaskConstMeta get kCrateApiCoreLibraryGetAlbumConstMeta =>
       const TaskConstMeta(debugName: "get_album", argNames: ["albumId"]);
 
   @override
@@ -4126,7 +4223,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
-  Future<ArtistDto> crateApiCoreGetArtist({required PlatformInt64 artistId}) {
+  Future<ArtistDto> crateApiCoreLibraryGetArtist({
+    required PlatformInt64 artistId,
+  }) {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
@@ -4143,18 +4242,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_artist_dto,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreGetArtistConstMeta,
+        constMeta: kCrateApiCoreLibraryGetArtistConstMeta,
         argValues: [artistId],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreGetArtistConstMeta =>
+  TaskConstMeta get kCrateApiCoreLibraryGetArtistConstMeta =>
       const TaskConstMeta(debugName: "get_artist", argNames: ["artistId"]);
 
   @override
-  Future<ArtworkDto> crateApiCoreGetArtwork({
+  Future<ArtworkDto> crateApiCoreLibraryGetArtwork({
     required PlatformInt64 artworkId,
   }) {
     return handler.executeNormal(
@@ -4173,18 +4272,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_artwork_dto,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreGetArtworkConstMeta,
+        constMeta: kCrateApiCoreLibraryGetArtworkConstMeta,
         argValues: [artworkId],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreGetArtworkConstMeta =>
+  TaskConstMeta get kCrateApiCoreLibraryGetArtworkConstMeta =>
       const TaskConstMeta(debugName: "get_artwork", argNames: ["artworkId"]);
 
   @override
-  Future<PlaylistDto> crateApiCoreGetPlaylist({
+  Future<PlaylistDto> crateApiCorePlaylistsGetPlaylist({
     required PlatformInt64 playlistId,
   }) {
     return handler.executeNormal(
@@ -4203,18 +4302,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_playlist_dto,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreGetPlaylistConstMeta,
+        constMeta: kCrateApiCorePlaylistsGetPlaylistConstMeta,
         argValues: [playlistId],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreGetPlaylistConstMeta =>
+  TaskConstMeta get kCrateApiCorePlaylistsGetPlaylistConstMeta =>
       const TaskConstMeta(debugName: "get_playlist", argNames: ["playlistId"]);
 
   @override
-  Future<SmartRulesDto?> crateApiCoreGetPlaylistRules({
+  Future<SmartRulesDto?> crateApiCorePlaylistsGetPlaylistRules({
     required PlatformInt64 playlistId,
   }) {
     return handler.executeNormal(
@@ -4233,21 +4332,21 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_opt_box_autoadd_smart_rules_dto,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreGetPlaylistRulesConstMeta,
+        constMeta: kCrateApiCorePlaylistsGetPlaylistRulesConstMeta,
         argValues: [playlistId],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreGetPlaylistRulesConstMeta =>
+  TaskConstMeta get kCrateApiCorePlaylistsGetPlaylistRulesConstMeta =>
       const TaskConstMeta(
         debugName: "get_playlist_rules",
         argNames: ["playlistId"],
       );
 
   @override
-  Future<String?> crateApiCoreGetSetting({required String key}) {
+  Future<String?> crateApiCoreLibraryGetSetting({required String key}) {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
@@ -4264,18 +4363,20 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_opt_String,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreGetSettingConstMeta,
+        constMeta: kCrateApiCoreLibraryGetSettingConstMeta,
         argValues: [key],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreGetSettingConstMeta =>
+  TaskConstMeta get kCrateApiCoreLibraryGetSettingConstMeta =>
       const TaskConstMeta(debugName: "get_setting", argNames: ["key"]);
 
   @override
-  Future<TrackDto> crateApiCoreGetTrack({required PlatformInt64 trackId}) {
+  Future<TrackDto> crateApiCoreLibraryGetTrack({
+    required PlatformInt64 trackId,
+  }) {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
@@ -4292,18 +4393,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_track_dto,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreGetTrackConstMeta,
+        constMeta: kCrateApiCoreLibraryGetTrackConstMeta,
         argValues: [trackId],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreGetTrackConstMeta =>
+  TaskConstMeta get kCrateApiCoreLibraryGetTrackConstMeta =>
       const TaskConstMeta(debugName: "get_track", argNames: ["trackId"]);
 
   @override
-  bool crateApiCoreHasCredential({required String credentialRef}) {
+  bool crateApiCoreSourcesHasCredential({required String credentialRef}) {
     return handler.executeSync(
       SyncTask(
         callFfi: () {
@@ -4319,20 +4420,23 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_bool,
           decodeErrorData: null,
         ),
-        constMeta: kCrateApiCoreHasCredentialConstMeta,
+        constMeta: kCrateApiCoreSourcesHasCredentialConstMeta,
         argValues: [credentialRef],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreHasCredentialConstMeta => const TaskConstMeta(
-    debugName: "has_credential",
-    argNames: ["credentialRef"],
-  );
+  TaskConstMeta get kCrateApiCoreSourcesHasCredentialConstMeta =>
+      const TaskConstMeta(
+        debugName: "has_credential",
+        argNames: ["credentialRef"],
+      );
 
   @override
-  Future<PlatformInt64> crateApiCoreImportArtwork({required List<int> image}) {
+  Future<PlatformInt64> crateApiCoreEnrichImportArtwork({
+    required List<int> image,
+  }) {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
@@ -4349,18 +4453,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_i_64,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreImportArtworkConstMeta,
+        constMeta: kCrateApiCoreEnrichImportArtworkConstMeta,
         argValues: [image],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreImportArtworkConstMeta =>
+  TaskConstMeta get kCrateApiCoreEnrichImportArtworkConstMeta =>
       const TaskConstMeta(debugName: "import_artwork", argNames: ["image"]);
 
   @override
-  Future<PlaylistImportReportDto> crateApiCoreImportPlaylistM3U({
+  Future<PlaylistImportReportDto> crateApiCorePlaylistsImportPlaylistM3U({
     required String name,
     required String content,
   }) {
@@ -4381,21 +4485,21 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_playlist_import_report_dto,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreImportPlaylistM3UConstMeta,
+        constMeta: kCrateApiCorePlaylistsImportPlaylistM3UConstMeta,
         argValues: [name, content],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreImportPlaylistM3UConstMeta =>
+  TaskConstMeta get kCrateApiCorePlaylistsImportPlaylistM3UConstMeta =>
       const TaskConstMeta(
         debugName: "import_playlist_m3u",
         argNames: ["name", "content"],
       );
 
   @override
-  Future<PlaylistImportReportDto> crateApiCoreImportPlaylistXspf({
+  Future<PlaylistImportReportDto> crateApiCorePlaylistsImportPlaylistXspf({
     required String name,
     required String content,
   }) {
@@ -4416,14 +4520,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_playlist_import_report_dto,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreImportPlaylistXspfConstMeta,
+        constMeta: kCrateApiCorePlaylistsImportPlaylistXspfConstMeta,
         argValues: [name, content],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreImportPlaylistXspfConstMeta =>
+  TaskConstMeta get kCrateApiCorePlaylistsImportPlaylistXspfConstMeta =>
       const TaskConstMeta(
         debugName: "import_playlist_xspf",
         argNames: ["name", "content"],
@@ -4485,7 +4589,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "init_core", argNames: ["config"]);
 
   @override
-  Future<PluginInfoDto> crateApiCoreInstallPluginFromPath({
+  Future<PluginInfoDto> crateApiCorePluginsInstallPluginFromPath({
     required String path,
   }) {
     return handler.executeNormal(
@@ -4504,21 +4608,21 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_plugin_info_dto,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreInstallPluginFromPathConstMeta,
+        constMeta: kCrateApiCorePluginsInstallPluginFromPathConstMeta,
         argValues: [path],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreInstallPluginFromPathConstMeta =>
+  TaskConstMeta get kCrateApiCorePluginsInstallPluginFromPathConstMeta =>
       const TaskConstMeta(
         debugName: "install_plugin_from_path",
         argNames: ["path"],
       );
 
   @override
-  Future<BigInt> crateApiCoreLibraryHealthCount({
+  Future<BigInt> crateApiCoreLibraryLibraryHealthCount({
     required HealthIssueKindDto kind,
   }) {
     return handler.executeNormal(
@@ -4537,21 +4641,21 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_u_64,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreLibraryHealthCountConstMeta,
+        constMeta: kCrateApiCoreLibraryLibraryHealthCountConstMeta,
         argValues: [kind],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreLibraryHealthCountConstMeta =>
+  TaskConstMeta get kCrateApiCoreLibraryLibraryHealthCountConstMeta =>
       const TaskConstMeta(
         debugName: "library_health_count",
         argNames: ["kind"],
       );
 
   @override
-  Future<List<LibraryHealthEntryDto>> crateApiCoreLibraryHealthPage({
+  Future<List<LibraryHealthEntryDto>> crateApiCoreLibraryLibraryHealthPage({
     required HealthIssueKindDto kind,
     required int offset,
     required int limit,
@@ -4574,14 +4678,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_list_library_health_entry_dto,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreLibraryHealthPageConstMeta,
+        constMeta: kCrateApiCoreLibraryLibraryHealthPageConstMeta,
         argValues: [kind, offset, limit],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreLibraryHealthPageConstMeta =>
+  TaskConstMeta get kCrateApiCoreLibraryLibraryHealthPageConstMeta =>
       const TaskConstMeta(
         debugName: "library_health_page",
         argNames: ["kind", "offset", "limit"],
@@ -4589,7 +4693,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @override
   Future<LibraryHealthScanReportDto>
-  crateApiDtoLibraryHealthScanReportDtoDefault() {
+  crateApiDtoLibraryLibraryHealthScanReportDtoDefault() {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
@@ -4605,21 +4709,23 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_library_health_scan_report_dto,
           decodeErrorData: null,
         ),
-        constMeta: kCrateApiDtoLibraryHealthScanReportDtoDefaultConstMeta,
+        constMeta:
+            kCrateApiDtoLibraryLibraryHealthScanReportDtoDefaultConstMeta,
         argValues: [],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiDtoLibraryHealthScanReportDtoDefaultConstMeta =>
+  TaskConstMeta
+  get kCrateApiDtoLibraryLibraryHealthScanReportDtoDefaultConstMeta =>
       const TaskConstMeta(
         debugName: "library_health_scan_report_dto_default",
         argNames: [],
       );
 
   @override
-  Future<LibraryHealthSummaryDto> crateApiCoreLibraryHealthSummary() {
+  Future<LibraryHealthSummaryDto> crateApiCoreLibraryLibraryHealthSummary() {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
@@ -4635,18 +4741,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_library_health_summary_dto,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreLibraryHealthSummaryConstMeta,
+        constMeta: kCrateApiCoreLibraryLibraryHealthSummaryConstMeta,
         argValues: [],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreLibraryHealthSummaryConstMeta =>
+  TaskConstMeta get kCrateApiCoreLibraryLibraryHealthSummaryConstMeta =>
       const TaskConstMeta(debugName: "library_health_summary", argNames: []);
 
   @override
-  Future<LibraryHealthSummaryDto> crateApiDtoLibraryHealthSummaryDtoDefault() {
+  Future<LibraryHealthSummaryDto>
+  crateApiDtoLibraryLibraryHealthSummaryDtoDefault() {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
@@ -4662,21 +4769,22 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_library_health_summary_dto,
           decodeErrorData: null,
         ),
-        constMeta: kCrateApiDtoLibraryHealthSummaryDtoDefaultConstMeta,
+        constMeta: kCrateApiDtoLibraryLibraryHealthSummaryDtoDefaultConstMeta,
         argValues: [],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiDtoLibraryHealthSummaryDtoDefaultConstMeta =>
+  TaskConstMeta
+  get kCrateApiDtoLibraryLibraryHealthSummaryDtoDefaultConstMeta =>
       const TaskConstMeta(
         debugName: "library_health_summary_dto_default",
         argNames: [],
       );
 
   @override
-  Future<List<AlbumDto>> crateApiCoreListAlbums({
+  Future<List<AlbumDto>> crateApiCoreLibraryListAlbums({
     required TrackSortDto sort,
     required int offset,
     required int limit,
@@ -4699,20 +4807,21 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_list_album_dto,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreListAlbumsConstMeta,
+        constMeta: kCrateApiCoreLibraryListAlbumsConstMeta,
         argValues: [sort, offset, limit],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreListAlbumsConstMeta => const TaskConstMeta(
-    debugName: "list_albums",
-    argNames: ["sort", "offset", "limit"],
-  );
+  TaskConstMeta get kCrateApiCoreLibraryListAlbumsConstMeta =>
+      const TaskConstMeta(
+        debugName: "list_albums",
+        argNames: ["sort", "offset", "limit"],
+      );
 
   @override
-  Future<List<AlbumDto>> crateApiCoreListAlbumsBySource({
+  Future<List<AlbumDto>> crateApiCoreLibraryListAlbumsBySource({
     required TrackSourceScopeDto scope,
     required TrackSortDto sort,
     required int offset,
@@ -4737,21 +4846,21 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_list_album_dto,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreListAlbumsBySourceConstMeta,
+        constMeta: kCrateApiCoreLibraryListAlbumsBySourceConstMeta,
         argValues: [scope, sort, offset, limit],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreListAlbumsBySourceConstMeta =>
+  TaskConstMeta get kCrateApiCoreLibraryListAlbumsBySourceConstMeta =>
       const TaskConstMeta(
         debugName: "list_albums_by_source",
         argNames: ["scope", "sort", "offset", "limit"],
       );
 
   @override
-  Future<List<ArtistDto>> crateApiCoreListArtists({
+  Future<List<ArtistDto>> crateApiCoreLibraryListArtists({
     required int offset,
     required int limit,
   }) {
@@ -4772,20 +4881,21 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_list_artist_dto,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreListArtistsConstMeta,
+        constMeta: kCrateApiCoreLibraryListArtistsConstMeta,
         argValues: [offset, limit],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreListArtistsConstMeta => const TaskConstMeta(
-    debugName: "list_artists",
-    argNames: ["offset", "limit"],
-  );
+  TaskConstMeta get kCrateApiCoreLibraryListArtistsConstMeta =>
+      const TaskConstMeta(
+        debugName: "list_artists",
+        argNames: ["offset", "limit"],
+      );
 
   @override
-  Future<FolderListingDto> crateApiCoreListFolder({
+  Future<FolderListingDto> crateApiCoreSourcesListFolder({
     required PlatformInt64 sourceId,
     required String path,
   }) {
@@ -4806,20 +4916,23 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_folder_listing_dto,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreListFolderConstMeta,
+        constMeta: kCrateApiCoreSourcesListFolderConstMeta,
         argValues: [sourceId, path],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreListFolderConstMeta => const TaskConstMeta(
-    debugName: "list_folder",
-    argNames: ["sourceId", "path"],
-  );
+  TaskConstMeta get kCrateApiCoreSourcesListFolderConstMeta =>
+      const TaskConstMeta(
+        debugName: "list_folder",
+        argNames: ["sourceId", "path"],
+      );
 
   @override
-  Future<List<GenreCountDto>> crateApiCoreListGenres({required int limit}) {
+  Future<List<GenreCountDto>> crateApiCoreLibraryListGenres({
+    required int limit,
+  }) {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
@@ -4836,18 +4949,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_list_genre_count_dto,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreListGenresConstMeta,
+        constMeta: kCrateApiCoreLibraryListGenresConstMeta,
         argValues: [limit],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreListGenresConstMeta =>
+  TaskConstMeta get kCrateApiCoreLibraryListGenresConstMeta =>
       const TaskConstMeta(debugName: "list_genres", argNames: ["limit"]);
 
   @override
-  List<OutputDeviceDto> crateApiCoreListOutputDevices() {
+  List<OutputDeviceDto> crateApiCorePlaybackListOutputDevices() {
     return handler.executeSync(
       SyncTask(
         callFfi: () {
@@ -4862,18 +4975,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_list_output_device_dto,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreListOutputDevicesConstMeta,
+        constMeta: kCrateApiCorePlaybackListOutputDevicesConstMeta,
         argValues: [],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreListOutputDevicesConstMeta =>
+  TaskConstMeta get kCrateApiCorePlaybackListOutputDevicesConstMeta =>
       const TaskConstMeta(debugName: "list_output_devices", argNames: []);
 
   @override
-  Future<List<PlaylistDto>> crateApiCoreListPlaylists() {
+  Future<List<PlaylistDto>> crateApiCorePlaylistsListPlaylists() {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
@@ -4889,18 +5002,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_list_playlist_dto,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreListPlaylistsConstMeta,
+        constMeta: kCrateApiCorePlaylistsListPlaylistsConstMeta,
         argValues: [],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreListPlaylistsConstMeta =>
+  TaskConstMeta get kCrateApiCorePlaylistsListPlaylistsConstMeta =>
       const TaskConstMeta(debugName: "list_playlists", argNames: []);
 
   @override
-  Future<List<ShareDto>> crateApiCoreListShares({
+  Future<List<ShareDto>> crateApiCoreSourcesListShares({
     required SourceConfigDto source,
   }) {
     return handler.executeNormal(
@@ -4919,18 +5032,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_list_share_dto,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreListSharesConstMeta,
+        constMeta: kCrateApiCoreSourcesListSharesConstMeta,
         argValues: [source],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreListSharesConstMeta =>
+  TaskConstMeta get kCrateApiCoreSourcesListSharesConstMeta =>
       const TaskConstMeta(debugName: "list_shares", argNames: ["source"]);
 
   @override
-  Future<List<SourceInfoDto>> crateApiCoreListSourceInfos() {
+  Future<List<SourceInfoDto>> crateApiCoreSourcesListSourceInfos() {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
@@ -4946,18 +5059,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_list_source_info_dto,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreListSourceInfosConstMeta,
+        constMeta: kCrateApiCoreSourcesListSourceInfosConstMeta,
         argValues: [],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreListSourceInfosConstMeta =>
+  TaskConstMeta get kCrateApiCoreSourcesListSourceInfosConstMeta =>
       const TaskConstMeta(debugName: "list_source_infos", argNames: []);
 
   @override
-  Future<List<SourceConfigDto>> crateApiCoreListSources() {
+  Future<List<SourceConfigDto>> crateApiCoreSourcesListSources() {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
@@ -4973,18 +5086,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_list_source_config_dto,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreListSourcesConstMeta,
+        constMeta: kCrateApiCoreSourcesListSourcesConstMeta,
         argValues: [],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreListSourcesConstMeta =>
+  TaskConstMeta get kCrateApiCoreSourcesListSourcesConstMeta =>
       const TaskConstMeta(debugName: "list_sources", argNames: []);
 
   @override
-  Future<List<TrackRowDto>> crateApiCoreListTracks({
+  Future<List<TrackRowDto>> crateApiCoreLibraryListTracks({
     required TrackSortDto sort,
     required int offset,
     required int limit,
@@ -5007,20 +5120,21 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_list_track_row_dto,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreListTracksConstMeta,
+        constMeta: kCrateApiCoreLibraryListTracksConstMeta,
         argValues: [sort, offset, limit],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreListTracksConstMeta => const TaskConstMeta(
-    debugName: "list_tracks",
-    argNames: ["sort", "offset", "limit"],
-  );
+  TaskConstMeta get kCrateApiCoreLibraryListTracksConstMeta =>
+      const TaskConstMeta(
+        debugName: "list_tracks",
+        argNames: ["sort", "offset", "limit"],
+      );
 
   @override
-  Future<List<TrackRowDto>> crateApiCoreListTracksBySource({
+  Future<List<TrackRowDto>> crateApiCoreLibraryListTracksBySource({
     required TrackSourceScopeDto scope,
     required TrackSortDto sort,
     required int offset,
@@ -5045,21 +5159,21 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_list_track_row_dto,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreListTracksBySourceConstMeta,
+        constMeta: kCrateApiCoreLibraryListTracksBySourceConstMeta,
         argValues: [scope, sort, offset, limit],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreListTracksBySourceConstMeta =>
+  TaskConstMeta get kCrateApiCoreLibraryListTracksBySourceConstMeta =>
       const TaskConstMeta(
         debugName: "list_tracks_by_source",
         argNames: ["scope", "sort", "offset", "limit"],
       );
 
   @override
-  Future<ListeningBucketDto> crateApiDtoListeningBucketDtoDefault() {
+  Future<ListeningBucketDto> crateApiDtoLibraryListeningBucketDtoDefault() {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
@@ -5075,21 +5189,21 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_listening_bucket_dto,
           decodeErrorData: null,
         ),
-        constMeta: kCrateApiDtoListeningBucketDtoDefaultConstMeta,
+        constMeta: kCrateApiDtoLibraryListeningBucketDtoDefaultConstMeta,
         argValues: [],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiDtoListeningBucketDtoDefaultConstMeta =>
+  TaskConstMeta get kCrateApiDtoLibraryListeningBucketDtoDefaultConstMeta =>
       const TaskConstMeta(
         debugName: "listening_bucket_dto_default",
         argNames: [],
       );
 
   @override
-  Future<ListeningSummaryDto> crateApiCoreListeningSummary({
+  Future<ListeningSummaryDto> crateApiCoreLibraryListeningSummary({
     int? year,
     required int topLimit,
   }) {
@@ -5110,21 +5224,21 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_listening_summary_dto,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreListeningSummaryConstMeta,
+        constMeta: kCrateApiCoreLibraryListeningSummaryConstMeta,
         argValues: [year, topLimit],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreListeningSummaryConstMeta =>
+  TaskConstMeta get kCrateApiCoreLibraryListeningSummaryConstMeta =>
       const TaskConstMeta(
         debugName: "listening_summary",
         argNames: ["year", "topLimit"],
       );
 
   @override
-  Future<ListeningSummaryDto> crateApiDtoListeningSummaryDtoDefault() {
+  Future<ListeningSummaryDto> crateApiDtoLibraryListeningSummaryDtoDefault() {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
@@ -5140,21 +5254,21 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_listening_summary_dto,
           decodeErrorData: null,
         ),
-        constMeta: kCrateApiDtoListeningSummaryDtoDefaultConstMeta,
+        constMeta: kCrateApiDtoLibraryListeningSummaryDtoDefaultConstMeta,
         argValues: [],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiDtoListeningSummaryDtoDefaultConstMeta =>
+  TaskConstMeta get kCrateApiDtoLibraryListeningSummaryDtoDefaultConstMeta =>
       const TaskConstMeta(
         debugName: "listening_summary_dto_default",
         argNames: [],
       );
 
   @override
-  Future<Int32List> crateApiCoreListeningYears() {
+  Future<Int32List> crateApiCoreLibraryListeningYears() {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
@@ -5170,18 +5284,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_list_prim_i_32_strict,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreListeningYearsConstMeta,
+        constMeta: kCrateApiCoreLibraryListeningYearsConstMeta,
         argValues: [],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreListeningYearsConstMeta =>
+  TaskConstMeta get kCrateApiCoreLibraryListeningYearsConstMeta =>
       const TaskConstMeta(debugName: "listening_years", argNames: []);
 
   @override
-  Future<List<TrackRowDto>> crateApiCoreLovedTracks({
+  Future<List<TrackRowDto>> crateApiCoreLibraryLovedTracks({
     required int offset,
     required int limit,
   }) {
@@ -5202,17 +5316,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_list_track_row_dto,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreLovedTracksConstMeta,
+        constMeta: kCrateApiCoreLibraryLovedTracksConstMeta,
         argValues: [offset, limit],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreLovedTracksConstMeta => const TaskConstMeta(
-    debugName: "loved_tracks",
-    argNames: ["offset", "limit"],
-  );
+  TaskConstMeta get kCrateApiCoreLibraryLovedTracksConstMeta =>
+      const TaskConstMeta(
+        debugName: "loved_tracks",
+        argNames: ["offset", "limit"],
+      );
 
   @override
   bool crateApiRubyLyricHasHan({required String text}) {
@@ -5309,7 +5424,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   );
 
   @override
-  Future<LyricsDto?> crateApiCoreLyrics({required PlatformInt64 trackId}) {
+  Future<LyricsDto?> crateApiCoreEnrichLyrics({
+    required PlatformInt64 trackId,
+  }) {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
@@ -5326,18 +5443,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_opt_box_autoadd_lyrics_dto,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreLyricsConstMeta,
+        constMeta: kCrateApiCoreEnrichLyricsConstMeta,
         argValues: [trackId],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreLyricsConstMeta =>
+  TaskConstMeta get kCrateApiCoreEnrichLyricsConstMeta =>
       const TaskConstMeta(debugName: "lyrics", argNames: ["trackId"]);
 
   @override
-  Future<List<LyricsRowDto>> crateApiCoreLyricsVersions({
+  Future<List<LyricsRowDto>> crateApiCoreEnrichLyricsVersions({
     required PlatformInt64 trackId,
   }) {
     return handler.executeNormal(
@@ -5356,18 +5473,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_list_lyrics_row_dto,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreLyricsVersionsConstMeta,
+        constMeta: kCrateApiCoreEnrichLyricsVersionsConstMeta,
         argValues: [trackId],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreLyricsVersionsConstMeta =>
+  TaskConstMeta get kCrateApiCoreEnrichLyricsVersionsConstMeta =>
       const TaskConstMeta(debugName: "lyrics_versions", argNames: ["trackId"]);
 
   @override
-  Future<BigInt> crateApiCoreMergeTracks({
+  Future<BigInt> crateApiCoreSourcesMergeTracks({
     required PlatformInt64 keepId,
     required Int64List absorbIds,
   }) {
@@ -5388,20 +5505,23 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_u_64,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreMergeTracksConstMeta,
+        constMeta: kCrateApiCoreSourcesMergeTracksConstMeta,
         argValues: [keepId, absorbIds],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreMergeTracksConstMeta => const TaskConstMeta(
-    debugName: "merge_tracks",
-    argNames: ["keepId", "absorbIds"],
-  );
+  TaskConstMeta get kCrateApiCoreSourcesMergeTracksConstMeta =>
+      const TaskConstMeta(
+        debugName: "merge_tracks",
+        argNames: ["keepId", "absorbIds"],
+      );
 
   @override
-  Future<List<TrackRowDto>> crateApiCoreMostPlayed({required int limit}) {
+  Future<List<TrackRowDto>> crateApiCoreLibraryMostPlayed({
+    required int limit,
+  }) {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
@@ -5418,18 +5538,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_list_track_row_dto,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreMostPlayedConstMeta,
+        constMeta: kCrateApiCoreLibraryMostPlayedConstMeta,
         argValues: [limit],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreMostPlayedConstMeta =>
+  TaskConstMeta get kCrateApiCoreLibraryMostPlayedConstMeta =>
       const TaskConstMeta(debugName: "most_played", argNames: ["limit"]);
 
   @override
-  Future<void> crateApiCoreMovePlaylistItem({
+  Future<void> crateApiCorePlaylistsMovePlaylistItem({
     required PlatformInt64 playlistId,
     required String positionKey,
     String? beforeKey,
@@ -5454,21 +5574,21 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_unit,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreMovePlaylistItemConstMeta,
+        constMeta: kCrateApiCorePlaylistsMovePlaylistItemConstMeta,
         argValues: [playlistId, positionKey, beforeKey, afterKey],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreMovePlaylistItemConstMeta =>
+  TaskConstMeta get kCrateApiCorePlaylistsMovePlaylistItemConstMeta =>
       const TaskConstMeta(
         debugName: "move_playlist_item",
         argNames: ["playlistId", "positionKey", "beforeKey", "afterKey"],
       );
 
   @override
-  void crateApiCoreNext() {
+  void crateApiCorePlaybackNext() {
     return handler.executeSync(
       SyncTask(
         callFfi: () {
@@ -5483,18 +5603,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_unit,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreNextConstMeta,
+        constMeta: kCrateApiCorePlaybackNextConstMeta,
         argValues: [],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreNextConstMeta =>
+  TaskConstMeta get kCrateApiCorePlaybackNextConstMeta =>
       const TaskConstMeta(debugName: "next", argNames: []);
 
   @override
-  Future<List<OfflineDownloadDto>> crateApiCoreOfflineDownloads() {
+  Future<List<OfflineDownloadDto>> crateApiCoreLibraryOfflineDownloads() {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
@@ -5510,18 +5630,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_list_offline_download_dto,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreOfflineDownloadsConstMeta,
+        constMeta: kCrateApiCoreLibraryOfflineDownloadsConstMeta,
         argValues: [],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreOfflineDownloadsConstMeta =>
+  TaskConstMeta get kCrateApiCoreLibraryOfflineDownloadsConstMeta =>
       const TaskConstMeta(debugName: "offline_downloads", argNames: []);
 
   @override
-  Future<OfflineStatsDto> crateApiCoreOfflineStats() {
+  Future<OfflineStatsDto> crateApiCoreLibraryOfflineStats() {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
@@ -5537,18 +5657,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_offline_stats_dto,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreOfflineStatsConstMeta,
+        constMeta: kCrateApiCoreLibraryOfflineStatsConstMeta,
         argValues: [],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreOfflineStatsConstMeta =>
+  TaskConstMeta get kCrateApiCoreLibraryOfflineStatsConstMeta =>
       const TaskConstMeta(debugName: "offline_stats", argNames: []);
 
   @override
-  Future<OfflineStatsDto> crateApiDtoOfflineStatsDtoDefault() {
+  Future<OfflineStatsDto> crateApiDtoLibraryOfflineStatsDtoDefault() {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
@@ -5564,18 +5684,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_offline_stats_dto,
           decodeErrorData: null,
         ),
-        constMeta: kCrateApiDtoOfflineStatsDtoDefaultConstMeta,
+        constMeta: kCrateApiDtoLibraryOfflineStatsDtoDefaultConstMeta,
         argValues: [],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiDtoOfflineStatsDtoDefaultConstMeta =>
+  TaskConstMeta get kCrateApiDtoLibraryOfflineStatsDtoDefaultConstMeta =>
       const TaskConstMeta(debugName: "offline_stats_dto_default", argNames: []);
 
   @override
-  Future<OfflineDownloadDto?> crateApiCoreOfflineStatus({
+  Future<OfflineDownloadDto?> crateApiCoreLibraryOfflineStatus({
     required PlatformInt64 trackId,
   }) {
     return handler.executeNormal(
@@ -5594,18 +5714,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_opt_box_autoadd_offline_download_dto,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreOfflineStatusConstMeta,
+        constMeta: kCrateApiCoreLibraryOfflineStatusConstMeta,
         argValues: [trackId],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreOfflineStatusConstMeta =>
+  TaskConstMeta get kCrateApiCoreLibraryOfflineStatusConstMeta =>
       const TaskConstMeta(debugName: "offline_status", argNames: ["trackId"]);
 
   @override
-  void crateApiCorePause() {
+  void crateApiCorePlaybackPause() {
     return handler.executeSync(
       SyncTask(
         callFfi: () {
@@ -5620,18 +5740,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_unit,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCorePauseConstMeta,
+        constMeta: kCrateApiCorePlaybackPauseConstMeta,
         argValues: [],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCorePauseConstMeta =>
+  TaskConstMeta get kCrateApiCorePlaybackPauseConstMeta =>
       const TaskConstMeta(debugName: "pause", argNames: []);
 
   @override
-  Future<BigInt> crateApiCorePendingCandidateCount() {
+  Future<BigInt> crateApiCoreEnrichPendingCandidateCount() {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
@@ -5647,18 +5767,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_u_64,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCorePendingCandidateCountConstMeta,
+        constMeta: kCrateApiCoreEnrichPendingCandidateCountConstMeta,
         argValues: [],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCorePendingCandidateCountConstMeta =>
+  TaskConstMeta get kCrateApiCoreEnrichPendingCandidateCountConstMeta =>
       const TaskConstMeta(debugName: "pending_candidate_count", argNames: []);
 
   @override
-  Future<List<EnrichCandidateDto>> crateApiCorePendingCandidates({
+  Future<List<EnrichCandidateDto>> crateApiCoreEnrichPendingCandidates({
     required int limit,
   }) {
     return handler.executeNormal(
@@ -5677,18 +5797,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_list_enrich_candidate_dto,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCorePendingCandidatesConstMeta,
+        constMeta: kCrateApiCoreEnrichPendingCandidatesConstMeta,
         argValues: [limit],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCorePendingCandidatesConstMeta =>
+  TaskConstMeta get kCrateApiCoreEnrichPendingCandidatesConstMeta =>
       const TaskConstMeta(debugName: "pending_candidates", argNames: ["limit"]);
 
   @override
-  void crateApiCorePlay() {
+  void crateApiCorePlaybackPlay() {
     return handler.executeSync(
       SyncTask(
         callFfi: () {
@@ -5703,18 +5823,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_unit,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCorePlayConstMeta,
+        constMeta: kCrateApiCorePlaybackPlayConstMeta,
         argValues: [],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCorePlayConstMeta =>
+  TaskConstMeta get kCrateApiCorePlaybackPlayConstMeta =>
       const TaskConstMeta(debugName: "play", argNames: []);
 
   @override
-  Future<int> crateApiCorePlayContext({
+  Future<int> crateApiCorePlaybackPlayContext({
     required PlayContextDto context,
     required int startIndex,
   }) {
@@ -5735,20 +5855,21 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_u_32,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCorePlayContextConstMeta,
+        constMeta: kCrateApiCorePlaybackPlayContextConstMeta,
         argValues: [context, startIndex],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCorePlayContextConstMeta => const TaskConstMeta(
-    debugName: "play_context",
-    argNames: ["context", "startIndex"],
-  );
+  TaskConstMeta get kCrateApiCorePlaybackPlayContextConstMeta =>
+      const TaskConstMeta(
+        debugName: "play_context",
+        argNames: ["context", "startIndex"],
+      );
 
   @override
-  void crateApiCorePlayNext({required Int64List trackIds}) {
+  void crateApiCorePlaybackPlayNext({required Int64List trackIds}) {
     return handler.executeSync(
       SyncTask(
         callFfi: () {
@@ -5764,18 +5885,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_unit,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCorePlayNextConstMeta,
+        constMeta: kCrateApiCorePlaybackPlayNextConstMeta,
         argValues: [trackIds],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCorePlayNextConstMeta =>
+  TaskConstMeta get kCrateApiCorePlaybackPlayNextConstMeta =>
       const TaskConstMeta(debugName: "play_next", argNames: ["trackIds"]);
 
   @override
-  void crateApiCorePlayTracks({
+  void crateApiCorePlaybackPlayTracks({
     required Int64List trackIds,
     required int start,
   }) {
@@ -5795,20 +5916,21 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_unit,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCorePlayTracksConstMeta,
+        constMeta: kCrateApiCorePlaybackPlayTracksConstMeta,
         argValues: [trackIds, start],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCorePlayTracksConstMeta => const TaskConstMeta(
-    debugName: "play_tracks",
-    argNames: ["trackIds", "start"],
-  );
+  TaskConstMeta get kCrateApiCorePlaybackPlayTracksConstMeta =>
+      const TaskConstMeta(
+        debugName: "play_tracks",
+        argNames: ["trackIds", "start"],
+      );
 
   @override
-  PlaybackSnapshotDto crateApiCorePlaybackSnapshot() {
+  PlaybackSnapshotDto crateApiCorePlaybackPlaybackSnapshot() {
     return handler.executeSync(
       SyncTask(
         callFfi: () {
@@ -5823,18 +5945,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_playback_snapshot_dto,
           decodeErrorData: null,
         ),
-        constMeta: kCrateApiCorePlaybackSnapshotConstMeta,
+        constMeta: kCrateApiCorePlaybackPlaybackSnapshotConstMeta,
         argValues: [],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCorePlaybackSnapshotConstMeta =>
+  TaskConstMeta get kCrateApiCorePlaybackPlaybackSnapshotConstMeta =>
       const TaskConstMeta(debugName: "playback_snapshot", argNames: []);
 
   @override
-  Future<PlaybackSessionDto?> crateApiCorePlaybackState() {
+  Future<PlaybackSessionDto?> crateApiCorePlaybackPlaybackState() {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
@@ -5850,18 +5972,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_opt_box_autoadd_playback_session_dto,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCorePlaybackStateConstMeta,
+        constMeta: kCrateApiCorePlaybackPlaybackStateConstMeta,
         argValues: [],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCorePlaybackStateConstMeta =>
+  TaskConstMeta get kCrateApiCorePlaybackPlaybackStateConstMeta =>
       const TaskConstMeta(debugName: "playback_state", argNames: []);
 
   @override
-  Future<List<PlaylistEntryDto>> crateApiCorePlaylistItems({
+  Future<List<PlaylistEntryDto>> crateApiCorePlaylistsPlaylistItems({
     required PlatformInt64 playlistId,
     required int offset,
     required int limit,
@@ -5884,20 +6006,21 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_list_playlist_entry_dto,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCorePlaylistItemsConstMeta,
+        constMeta: kCrateApiCorePlaylistsPlaylistItemsConstMeta,
         argValues: [playlistId, offset, limit],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCorePlaylistItemsConstMeta => const TaskConstMeta(
-    debugName: "playlist_items",
-    argNames: ["playlistId", "offset", "limit"],
-  );
+  TaskConstMeta get kCrateApiCorePlaylistsPlaylistItemsConstMeta =>
+      const TaskConstMeta(
+        debugName: "playlist_items",
+        argNames: ["playlistId", "offset", "limit"],
+      );
 
   @override
-  Future<VideoTargetDto> crateApiCorePluginResolveVideo({
+  Future<VideoTargetDto> crateApiCorePluginsPluginResolveVideo({
     required String resolverId,
     required String sourcePluginId,
     required String externalId,
@@ -5924,14 +6047,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_video_target_dto,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCorePluginResolveVideoConstMeta,
+        constMeta: kCrateApiCorePluginsPluginResolveVideoConstMeta,
         argValues: [resolverId, sourcePluginId, externalId, title, artists],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCorePluginResolveVideoConstMeta =>
+  TaskConstMeta get kCrateApiCorePluginsPluginResolveVideoConstMeta =>
       const TaskConstMeta(
         debugName: "plugin_resolve_video",
         argNames: [
@@ -5944,7 +6067,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
-  Future<List<PluginSettingDto>> crateApiCorePluginSettings({
+  Future<List<PluginSettingDto>> crateApiCorePluginsPluginSettings({
     required String pluginId,
   }) {
     return handler.executeNormal(
@@ -5963,18 +6086,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_list_plugin_setting_dto,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCorePluginSettingsConstMeta,
+        constMeta: kCrateApiCorePluginsPluginSettingsConstMeta,
         argValues: [pluginId],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCorePluginSettingsConstMeta =>
+  TaskConstMeta get kCrateApiCorePluginsPluginSettingsConstMeta =>
       const TaskConstMeta(debugName: "plugin_settings", argNames: ["pluginId"]);
 
   @override
-  Future<VideoTargetDto> crateApiCorePluginVideo({
+  Future<VideoTargetDto> crateApiCorePluginsPluginVideo({
     required String pluginId,
     required String externalId,
   }) {
@@ -5995,20 +6118,21 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_video_target_dto,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCorePluginVideoConstMeta,
+        constMeta: kCrateApiCorePluginsPluginVideoConstMeta,
         argValues: [pluginId, externalId],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCorePluginVideoConstMeta => const TaskConstMeta(
-    debugName: "plugin_video",
-    argNames: ["pluginId", "externalId"],
-  );
+  TaskConstMeta get kCrateApiCorePluginsPluginVideoConstMeta =>
+      const TaskConstMeta(
+        debugName: "plugin_video",
+        argNames: ["pluginId", "externalId"],
+      );
 
   @override
-  Future<List<PluginInfoDto>> crateApiCorePlugins() {
+  Future<List<PluginInfoDto>> crateApiCorePluginsPlugins() {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
@@ -6024,18 +6148,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_list_plugin_info_dto,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCorePluginsConstMeta,
+        constMeta: kCrateApiCorePluginsPluginsConstMeta,
         argValues: [],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCorePluginsConstMeta =>
+  TaskConstMeta get kCrateApiCorePluginsPluginsConstMeta =>
       const TaskConstMeta(debugName: "plugins", argNames: []);
 
   @override
-  String crateApiCorePluginsDir() {
+  String crateApiCorePluginsPluginsDir() {
     return handler.executeSync(
       SyncTask(
         callFfi: () {
@@ -6050,14 +6174,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_String,
           decodeErrorData: null,
         ),
-        constMeta: kCrateApiCorePluginsDirConstMeta,
+        constMeta: kCrateApiCorePluginsPluginsDirConstMeta,
         argValues: [],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCorePluginsDirConstMeta =>
+  TaskConstMeta get kCrateApiCorePluginsPluginsDirConstMeta =>
       const TaskConstMeta(debugName: "plugins_dir", argNames: []);
 
   @override
@@ -6649,7 +6773,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
-  Future<List<TrackRowDto>> crateApiCorePreviewSmartRules({
+  Future<List<TrackRowDto>> crateApiCorePlaylistsPreviewSmartRules({
     required SmartRulesDto rules,
     required int offset,
     required int limit,
@@ -6672,21 +6796,21 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_list_track_row_dto,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCorePreviewSmartRulesConstMeta,
+        constMeta: kCrateApiCorePlaylistsPreviewSmartRulesConstMeta,
         argValues: [rules, offset, limit],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCorePreviewSmartRulesConstMeta =>
+  TaskConstMeta get kCrateApiCorePlaylistsPreviewSmartRulesConstMeta =>
       const TaskConstMeta(
         debugName: "preview_smart_rules",
         argNames: ["rules", "offset", "limit"],
       );
 
   @override
-  void crateApiCorePrevious() {
+  void crateApiCorePlaybackPrevious() {
     return handler.executeSync(
       SyncTask(
         callFfi: () {
@@ -6701,18 +6825,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_unit,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCorePreviousConstMeta,
+        constMeta: kCrateApiCorePlaybackPreviousConstMeta,
         argValues: [],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCorePreviousConstMeta =>
+  TaskConstMeta get kCrateApiCorePlaybackPreviousConstMeta =>
       const TaskConstMeta(debugName: "previous", argNames: []);
 
   @override
-  Future<List<TrackRowDto>> crateApiCoreQueueItems({
+  Future<List<TrackRowDto>> crateApiCorePlaybackQueueItems({
     required int offset,
     required int limit,
   }) {
@@ -6733,20 +6857,21 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_list_track_row_dto,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreQueueItemsConstMeta,
+        constMeta: kCrateApiCorePlaybackQueueItemsConstMeta,
         argValues: [offset, limit],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreQueueItemsConstMeta => const TaskConstMeta(
-    debugName: "queue_items",
-    argNames: ["offset", "limit"],
-  );
+  TaskConstMeta get kCrateApiCorePlaybackQueueItemsConstMeta =>
+      const TaskConstMeta(
+        debugName: "queue_items",
+        argNames: ["offset", "limit"],
+      );
 
   @override
-  void crateApiCoreQueueMove({required int from, required int to}) {
+  void crateApiCorePlaybackQueueMove({required int from, required int to}) {
     return handler.executeSync(
       SyncTask(
         callFfi: () {
@@ -6763,18 +6888,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_unit,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreQueueMoveConstMeta,
+        constMeta: kCrateApiCorePlaybackQueueMoveConstMeta,
         argValues: [from, to],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreQueueMoveConstMeta =>
+  TaskConstMeta get kCrateApiCorePlaybackQueueMoveConstMeta =>
       const TaskConstMeta(debugName: "queue_move", argNames: ["from", "to"]);
 
   @override
-  void crateApiCoreQueueRemove({required int index}) {
+  void crateApiCorePlaybackQueueRemove({required int index}) {
     return handler.executeSync(
       SyncTask(
         callFfi: () {
@@ -6790,18 +6915,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_unit,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreQueueRemoveConstMeta,
+        constMeta: kCrateApiCorePlaybackQueueRemoveConstMeta,
         argValues: [index],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreQueueRemoveConstMeta =>
+  TaskConstMeta get kCrateApiCorePlaybackQueueRemoveConstMeta =>
       const TaskConstMeta(debugName: "queue_remove", argNames: ["index"]);
 
   @override
-  Future<QueueReportDto> crateApiDtoQueueReportDtoDefault() {
+  Future<QueueReportDto> crateApiDtoConnectQueueReportDtoDefault() {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
@@ -6817,18 +6942,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_queue_report_dto,
           decodeErrorData: null,
         ),
-        constMeta: kCrateApiDtoQueueReportDtoDefaultConstMeta,
+        constMeta: kCrateApiDtoConnectQueueReportDtoDefaultConstMeta,
         argValues: [],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiDtoQueueReportDtoDefaultConstMeta =>
+  TaskConstMeta get kCrateApiDtoConnectQueueReportDtoDefaultConstMeta =>
       const TaskConstMeta(debugName: "queue_report_dto_default", argNames: []);
 
   @override
-  Future<RadioStationDto> crateApiCoreRadioAddCustom({
+  Future<RadioStationDto> crateApiCorePlaybackRadioAddCustom({
     required String name,
     required String address,
     String? homepage,
@@ -6851,20 +6976,21 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_radio_station_dto,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreRadioAddCustomConstMeta,
+        constMeta: kCrateApiCorePlaybackRadioAddCustomConstMeta,
         argValues: [name, address, homepage],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreRadioAddCustomConstMeta => const TaskConstMeta(
-    debugName: "radio_add_custom",
-    argNames: ["name", "address", "homepage"],
-  );
+  TaskConstMeta get kCrateApiCorePlaybackRadioAddCustomConstMeta =>
+      const TaskConstMeta(
+        debugName: "radio_add_custom",
+        argNames: ["name", "address", "homepage"],
+      );
 
   @override
-  Future<RadioPageDto> crateApiCoreRadioBrowse({
+  Future<RadioPageDto> crateApiCorePlaybackRadioBrowse({
     required String search,
     String? countryCode,
     String? language,
@@ -6895,28 +7021,31 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_radio_page_dto,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreRadioBrowseConstMeta,
+        constMeta: kCrateApiCorePlaybackRadioBrowseConstMeta,
         argValues: [search, countryCode, language, tag, sort, offset, limit],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreRadioBrowseConstMeta => const TaskConstMeta(
-    debugName: "radio_browse",
-    argNames: [
-      "search",
-      "countryCode",
-      "language",
-      "tag",
-      "sort",
-      "offset",
-      "limit",
-    ],
-  );
+  TaskConstMeta get kCrateApiCorePlaybackRadioBrowseConstMeta =>
+      const TaskConstMeta(
+        debugName: "radio_browse",
+        argNames: [
+          "search",
+          "countryCode",
+          "language",
+          "tag",
+          "sort",
+          "offset",
+          "limit",
+        ],
+      );
 
   @override
-  Future<List<RadioStationDto>> crateApiCoreRadioCustom({required int limit}) {
+  Future<List<RadioStationDto>> crateApiCorePlaybackRadioCustom({
+    required int limit,
+  }) {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
@@ -6933,18 +7062,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_list_radio_station_dto,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreRadioCustomConstMeta,
+        constMeta: kCrateApiCorePlaybackRadioCustomConstMeta,
         argValues: [limit],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreRadioCustomConstMeta =>
+  TaskConstMeta get kCrateApiCorePlaybackRadioCustomConstMeta =>
       const TaskConstMeta(debugName: "radio_custom", argNames: ["limit"]);
 
   @override
-  Future<void> crateApiCoreRadioDeleteCustom({
+  Future<void> crateApiCorePlaybackRadioDeleteCustom({
     required PlatformInt64 stationId,
   }) {
     return handler.executeNormal(
@@ -6963,21 +7092,21 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_unit,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreRadioDeleteCustomConstMeta,
+        constMeta: kCrateApiCorePlaybackRadioDeleteCustomConstMeta,
         argValues: [stationId],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreRadioDeleteCustomConstMeta =>
+  TaskConstMeta get kCrateApiCorePlaybackRadioDeleteCustomConstMeta =>
       const TaskConstMeta(
         debugName: "radio_delete_custom",
         argNames: ["stationId"],
       );
 
   @override
-  Future<List<RadioStationDto>> crateApiCoreRadioFavorites({
+  Future<List<RadioStationDto>> crateApiCorePlaybackRadioFavorites({
     required int limit,
   }) {
     return handler.executeNormal(
@@ -6996,18 +7125,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_list_radio_station_dto,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreRadioFavoritesConstMeta,
+        constMeta: kCrateApiCorePlaybackRadioFavoritesConstMeta,
         argValues: [limit],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreRadioFavoritesConstMeta =>
+  TaskConstMeta get kCrateApiCorePlaybackRadioFavoritesConstMeta =>
       const TaskConstMeta(debugName: "radio_favorites", argNames: ["limit"]);
 
   @override
-  Future<RadioFilterOptionsDto> crateApiCoreRadioFilterOptions() {
+  Future<RadioFilterOptionsDto> crateApiCorePlaybackRadioFilterOptions() {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
@@ -7023,18 +7152,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_radio_filter_options_dto,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreRadioFilterOptionsConstMeta,
+        constMeta: kCrateApiCorePlaybackRadioFilterOptionsConstMeta,
         argValues: [],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreRadioFilterOptionsConstMeta =>
+  TaskConstMeta get kCrateApiCorePlaybackRadioFilterOptionsConstMeta =>
       const TaskConstMeta(debugName: "radio_filter_options", argNames: []);
 
   @override
-  Future<int> crateApiCoreRadioPlay({
+  Future<int> crateApiCorePlaybackRadioPlay({
     required Int64List stationIds,
     required int start,
   }) {
@@ -7055,20 +7184,23 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_u_32,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreRadioPlayConstMeta,
+        constMeta: kCrateApiCorePlaybackRadioPlayConstMeta,
         argValues: [stationIds, start],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreRadioPlayConstMeta => const TaskConstMeta(
-    debugName: "radio_play",
-    argNames: ["stationIds", "start"],
-  );
+  TaskConstMeta get kCrateApiCorePlaybackRadioPlayConstMeta =>
+      const TaskConstMeta(
+        debugName: "radio_play",
+        argNames: ["stationIds", "start"],
+      );
 
   @override
-  Future<List<RadioStationDto>> crateApiCoreRadioRecent({required int limit}) {
+  Future<List<RadioStationDto>> crateApiCorePlaybackRadioRecent({
+    required int limit,
+  }) {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
@@ -7085,18 +7217,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_list_radio_station_dto,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreRadioRecentConstMeta,
+        constMeta: kCrateApiCorePlaybackRadioRecentConstMeta,
         argValues: [limit],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreRadioRecentConstMeta =>
+  TaskConstMeta get kCrateApiCorePlaybackRadioRecentConstMeta =>
       const TaskConstMeta(debugName: "radio_recent", argNames: ["limit"]);
 
   @override
-  Future<void> crateApiCoreRadioSetFavorite({
+  Future<void> crateApiCorePlaybackRadioSetFavorite({
     required PlatformInt64 stationId,
     required bool favorite,
   }) {
@@ -7117,21 +7249,21 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_unit,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreRadioSetFavoriteConstMeta,
+        constMeta: kCrateApiCorePlaybackRadioSetFavoriteConstMeta,
         argValues: [stationId, favorite],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreRadioSetFavoriteConstMeta =>
+  TaskConstMeta get kCrateApiCorePlaybackRadioSetFavoriteConstMeta =>
       const TaskConstMeta(
         debugName: "radio_set_favorite",
         argNames: ["stationId", "favorite"],
       );
 
   @override
-  Future<TrackTagOverridesDto> crateApiCoreReadTrackFileTags({
+  Future<TrackTagOverridesDto> crateApiCoreLibraryReadTrackFileTags({
     required PlatformInt64 trackId,
   }) {
     return handler.executeNormal(
@@ -7150,14 +7282,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_track_tag_overrides_dto,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreReadTrackFileTagsConstMeta,
+        constMeta: kCrateApiCoreLibraryReadTrackFileTagsConstMeta,
         argValues: [trackId],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreReadTrackFileTagsConstMeta =>
+  TaskConstMeta get kCrateApiCoreLibraryReadTrackFileTagsConstMeta =>
       const TaskConstMeta(
         debugName: "read_track_file_tags",
         argNames: ["trackId"],
@@ -7191,7 +7323,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "recent_logs", argNames: ["limit"]);
 
   @override
-  Future<List<TrackRowDto>> crateApiCoreRecentlyAdded({required int limit}) {
+  Future<List<TrackRowDto>> crateApiCoreLibraryRecentlyAdded({
+    required int limit,
+  }) {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
@@ -7208,18 +7342,20 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_list_track_row_dto,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreRecentlyAddedConstMeta,
+        constMeta: kCrateApiCoreLibraryRecentlyAddedConstMeta,
         argValues: [limit],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreRecentlyAddedConstMeta =>
+  TaskConstMeta get kCrateApiCoreLibraryRecentlyAddedConstMeta =>
       const TaskConstMeta(debugName: "recently_added", argNames: ["limit"]);
 
   @override
-  Future<List<TrackRowDto>> crateApiCoreRecentlyPlayed({required int limit}) {
+  Future<List<TrackRowDto>> crateApiCoreLibraryRecentlyPlayed({
+    required int limit,
+  }) {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
@@ -7236,18 +7372,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_list_track_row_dto,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreRecentlyPlayedConstMeta,
+        constMeta: kCrateApiCoreLibraryRecentlyPlayedConstMeta,
         argValues: [limit],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreRecentlyPlayedConstMeta =>
+  TaskConstMeta get kCrateApiCoreLibraryRecentlyPlayedConstMeta =>
       const TaskConstMeta(debugName: "recently_played", argNames: ["limit"]);
 
   @override
-  Future<void> crateApiCoreRecordPlay({
+  Future<void> crateApiCorePlaybackRecordPlay({
     required PlatformInt64 trackId,
     required BigInt msPlayed,
   }) {
@@ -7268,17 +7404,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_unit,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreRecordPlayConstMeta,
+        constMeta: kCrateApiCorePlaybackRecordPlayConstMeta,
         argValues: [trackId, msPlayed],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreRecordPlayConstMeta => const TaskConstMeta(
-    debugName: "record_play",
-    argNames: ["trackId", "msPlayed"],
-  );
+  TaskConstMeta get kCrateApiCorePlaybackRecordPlayConstMeta =>
+      const TaskConstMeta(
+        debugName: "record_play",
+        argNames: ["trackId", "msPlayed"],
+      );
 
   @override
   UsbBitPerfectStatusDto crateApiUsbOutputRefreshUsbBitPerfect() {
@@ -7307,7 +7444,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "refresh_usb_bit_perfect", argNames: []);
 
   @override
-  Future<void> crateApiCoreRejectCandidate({
+  Future<void> crateApiCoreEnrichRejectCandidate({
     required PlatformInt64 candidateId,
   }) {
     return handler.executeNormal(
@@ -7326,21 +7463,23 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_unit,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreRejectCandidateConstMeta,
+        constMeta: kCrateApiCoreEnrichRejectCandidateConstMeta,
         argValues: [candidateId],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreRejectCandidateConstMeta =>
+  TaskConstMeta get kCrateApiCoreEnrichRejectCandidateConstMeta =>
       const TaskConstMeta(
         debugName: "reject_candidate",
         argNames: ["candidateId"],
       );
 
   @override
-  Future<void> crateApiCoreRemoveDownload({required PlatformInt64 trackId}) {
+  Future<void> crateApiCoreLibraryRemoveDownload({
+    required PlatformInt64 trackId,
+  }) {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
@@ -7357,18 +7496,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_unit,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreRemoveDownloadConstMeta,
+        constMeta: kCrateApiCoreLibraryRemoveDownloadConstMeta,
         argValues: [trackId],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreRemoveDownloadConstMeta =>
+  TaskConstMeta get kCrateApiCoreLibraryRemoveDownloadConstMeta =>
       const TaskConstMeta(debugName: "remove_download", argNames: ["trackId"]);
 
   @override
-  Future<void> crateApiCoreRemoveFromPlaylist({
+  Future<void> crateApiCorePlaylistsRemoveFromPlaylist({
     required PlatformInt64 playlistId,
     required String positionKey,
     String? expectedTrackUid,
@@ -7391,21 +7530,21 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_unit,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreRemoveFromPlaylistConstMeta,
+        constMeta: kCrateApiCorePlaylistsRemoveFromPlaylistConstMeta,
         argValues: [playlistId, positionKey, expectedTrackUid],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreRemoveFromPlaylistConstMeta =>
+  TaskConstMeta get kCrateApiCorePlaylistsRemoveFromPlaylistConstMeta =>
       const TaskConstMeta(
         debugName: "remove_from_playlist",
         argNames: ["playlistId", "positionKey", "expectedTrackUid"],
       );
 
   @override
-  Future<void> crateApiCoreRemovePlugin({required String pluginId}) {
+  Future<void> crateApiCorePluginsRemovePlugin({required String pluginId}) {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
@@ -7422,18 +7561,20 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_unit,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreRemovePluginConstMeta,
+        constMeta: kCrateApiCorePluginsRemovePluginConstMeta,
         argValues: [pluginId],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreRemovePluginConstMeta =>
+  TaskConstMeta get kCrateApiCorePluginsRemovePluginConstMeta =>
       const TaskConstMeta(debugName: "remove_plugin", argNames: ["pluginId"]);
 
   @override
-  Future<void> crateApiCoreRemoveSource({required PlatformInt64 sourceId}) {
+  Future<void> crateApiCoreSourcesRemoveSource({
+    required PlatformInt64 sourceId,
+  }) {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
@@ -7450,18 +7591,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_unit,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreRemoveSourceConstMeta,
+        constMeta: kCrateApiCoreSourcesRemoveSourceConstMeta,
         argValues: [sourceId],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreRemoveSourceConstMeta =>
+  TaskConstMeta get kCrateApiCoreSourcesRemoveSourceConstMeta =>
       const TaskConstMeta(debugName: "remove_source", argNames: ["sourceId"]);
 
   @override
-  Future<void> crateApiCoreRenamePlaylist({
+  Future<void> crateApiCorePlaylistsRenamePlaylist({
     required PlatformInt64 playlistId,
     required String name,
   }) {
@@ -7482,20 +7623,21 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_unit,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreRenamePlaylistConstMeta,
+        constMeta: kCrateApiCorePlaylistsRenamePlaylistConstMeta,
         argValues: [playlistId, name],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreRenamePlaylistConstMeta => const TaskConstMeta(
-    debugName: "rename_playlist",
-    argNames: ["playlistId", "name"],
-  );
+  TaskConstMeta get kCrateApiCorePlaylistsRenamePlaylistConstMeta =>
+      const TaskConstMeta(
+        debugName: "rename_playlist",
+        argNames: ["playlistId", "name"],
+      );
 
   @override
-  void crateApiCoreReportSourceReachability({
+  void crateApiCoreSourcesReportSourceReachability({
     required PlatformInt64 sourceId,
     required bool reachable,
   }) {
@@ -7515,14 +7657,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_unit,
           decodeErrorData: null,
         ),
-        constMeta: kCrateApiCoreReportSourceReachabilityConstMeta,
+        constMeta: kCrateApiCoreSourcesReportSourceReachabilityConstMeta,
         argValues: [sourceId, reachable],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreReportSourceReachabilityConstMeta =>
+  TaskConstMeta get kCrateApiCoreSourcesReportSourceReachabilityConstMeta =>
       const TaskConstMeta(
         debugName: "report_source_reachability",
         argNames: ["sourceId", "reachable"],
@@ -7562,7 +7704,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
-  Future<void> crateApiCoreRestoreArtwork({required ArtworkChangeDto change}) {
+  Future<void> crateApiCoreEnrichRestoreArtwork({
+    required ArtworkChangeDto change,
+  }) {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
@@ -7579,18 +7723,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_unit,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreRestoreArtworkConstMeta,
+        constMeta: kCrateApiCoreEnrichRestoreArtworkConstMeta,
         argValues: [change],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreRestoreArtworkConstMeta =>
+  TaskConstMeta get kCrateApiCoreEnrichRestoreArtworkConstMeta =>
       const TaskConstMeta(debugName: "restore_artwork", argNames: ["change"]);
 
   @override
-  Future<bool> crateApiCoreRestorePlaybackState() {
+  Future<bool> crateApiCorePlaybackRestorePlaybackState() {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
@@ -7606,18 +7750,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_bool,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreRestorePlaybackStateConstMeta,
+        constMeta: kCrateApiCorePlaybackRestorePlaybackStateConstMeta,
         argValues: [],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreRestorePlaybackStateConstMeta =>
+  TaskConstMeta get kCrateApiCorePlaybackRestorePlaybackStateConstMeta =>
       const TaskConstMeta(debugName: "restore_playback_state", argNames: []);
 
   @override
-  Future<TagWriteResultDto> crateApiCoreRestoreTrackTags({
+  Future<TagWriteResultDto> crateApiCoreLibraryRestoreTrackTags({
     required PlatformInt64 trackId,
   }) {
     return handler.executeNormal(
@@ -7636,21 +7780,23 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_tag_write_result_dto,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreRestoreTrackTagsConstMeta,
+        constMeta: kCrateApiCoreLibraryRestoreTrackTagsConstMeta,
         argValues: [trackId],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreRestoreTrackTagsConstMeta =>
+  TaskConstMeta get kCrateApiCoreLibraryRestoreTrackTagsConstMeta =>
       const TaskConstMeta(
         debugName: "restore_track_tags",
         argNames: ["trackId"],
       );
 
   @override
-  Future<LyricsDto?> crateApiCoreRetryLyrics({required PlatformInt64 trackId}) {
+  Future<LyricsDto?> crateApiCoreEnrichRetryLyrics({
+    required PlatformInt64 trackId,
+  }) {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
@@ -7667,18 +7813,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_opt_box_autoadd_lyrics_dto,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreRetryLyricsConstMeta,
+        constMeta: kCrateApiCoreEnrichRetryLyricsConstMeta,
         argValues: [trackId],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreRetryLyricsConstMeta =>
+  TaskConstMeta get kCrateApiCoreEnrichRetryLyricsConstMeta =>
       const TaskConstMeta(debugName: "retry_lyrics", argNames: ["trackId"]);
 
   @override
-  Future<void> crateApiCoreSavePlaybackState() {
+  Future<void> crateApiCorePlaybackSavePlaybackState() {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
@@ -7694,18 +7840,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_unit,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreSavePlaybackStateConstMeta,
+        constMeta: kCrateApiCorePlaybackSavePlaybackStateConstMeta,
         argValues: [],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreSavePlaybackStateConstMeta =>
+  TaskConstMeta get kCrateApiCorePlaybackSavePlaybackStateConstMeta =>
       const TaskConstMeta(debugName: "save_playback_state", argNames: []);
 
   @override
-  Future<LibraryHealthScanReportDto> crateApiCoreScanLibraryHealth() {
+  Future<LibraryHealthScanReportDto> crateApiCoreLibraryScanLibraryHealth() {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
@@ -7721,18 +7867,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_library_health_scan_report_dto,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreScanLibraryHealthConstMeta,
+        constMeta: kCrateApiCoreLibraryScanLibraryHealthConstMeta,
         argValues: [],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreScanLibraryHealthConstMeta =>
+  TaskConstMeta get kCrateApiCoreLibraryScanLibraryHealthConstMeta =>
       const TaskConstMeta(debugName: "scan_library_health", argNames: []);
 
   @override
-  ScrobbleSettingsDto crateApiCoreScrobbleSettings() {
+  ScrobbleSettingsDto crateApiCorePlaybackScrobbleSettings() {
     return handler.executeSync(
       SyncTask(
         callFfi: () {
@@ -7747,19 +7893,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_scrobble_settings_dto,
           decodeErrorData: null,
         ),
-        constMeta: kCrateApiCoreScrobbleSettingsConstMeta,
+        constMeta: kCrateApiCorePlaybackScrobbleSettingsConstMeta,
         argValues: [],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreScrobbleSettingsConstMeta =>
+  TaskConstMeta get kCrateApiCorePlaybackScrobbleSettingsConstMeta =>
       const TaskConstMeta(debugName: "scrobble_settings", argNames: []);
 
   @override
   Future<ScrobbleSettingsInputDto>
-  crateApiDtoScrobbleSettingsInputDtoDefault() {
+  crateApiDtoPlaybackScrobbleSettingsInputDtoDefault() {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
@@ -7775,21 +7921,22 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_scrobble_settings_input_dto,
           decodeErrorData: null,
         ),
-        constMeta: kCrateApiDtoScrobbleSettingsInputDtoDefaultConstMeta,
+        constMeta: kCrateApiDtoPlaybackScrobbleSettingsInputDtoDefaultConstMeta,
         argValues: [],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiDtoScrobbleSettingsInputDtoDefaultConstMeta =>
+  TaskConstMeta
+  get kCrateApiDtoPlaybackScrobbleSettingsInputDtoDefaultConstMeta =>
       const TaskConstMeta(
         debugName: "scrobble_settings_input_dto_default",
         argNames: [],
       );
 
   @override
-  ScrobbleStatusDto crateApiCoreScrobbleStatus() {
+  ScrobbleStatusDto crateApiCorePlaybackScrobbleStatus() {
     return handler.executeSync(
       SyncTask(
         callFfi: () {
@@ -7804,18 +7951,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_scrobble_status_dto,
           decodeErrorData: null,
         ),
-        constMeta: kCrateApiCoreScrobbleStatusConstMeta,
+        constMeta: kCrateApiCorePlaybackScrobbleStatusConstMeta,
         argValues: [],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreScrobbleStatusConstMeta =>
+  TaskConstMeta get kCrateApiCorePlaybackScrobbleStatusConstMeta =>
       const TaskConstMeta(debugName: "scrobble_status", argNames: []);
 
   @override
-  Future<SearchResultsDto> crateApiCoreSearch({
+  Future<SearchResultsDto> crateApiCoreLibrarySearch({
     required String text,
     required int limit,
   }) {
@@ -7836,14 +7983,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_search_results_dto,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreSearchConstMeta,
+        constMeta: kCrateApiCoreLibrarySearchConstMeta,
         argValues: [text, limit],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreSearchConstMeta =>
+  TaskConstMeta get kCrateApiCoreLibrarySearchConstMeta =>
       const TaskConstMeta(debugName: "search", argNames: ["text", "limit"]);
 
   @override
@@ -7885,7 +8032,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
-  Future<List<SpotifyAlbumDto>> crateApiCoreSearchAppleAlbums({
+  Future<List<SpotifyAlbumDto>> crateApiCoreEnrichSearchAppleAlbums({
     required String album,
     required String artist,
     required String market,
@@ -7908,21 +8055,21 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_list_spotify_album_dto,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreSearchAppleAlbumsConstMeta,
+        constMeta: kCrateApiCoreEnrichSearchAppleAlbumsConstMeta,
         argValues: [album, artist, market],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreSearchAppleAlbumsConstMeta =>
+  TaskConstMeta get kCrateApiCoreEnrichSearchAppleAlbumsConstMeta =>
       const TaskConstMeta(
         debugName: "search_apple_albums",
         argNames: ["album", "artist", "market"],
       );
 
   @override
-  Future<List<SpotifyAlbumDto>> crateApiCoreSearchAppleAlbumsSession({
+  Future<List<SpotifyAlbumDto>> crateApiCoreEnrichSearchAppleAlbumsSession({
     required String album,
     required String artist,
     required String market,
@@ -7947,14 +8094,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_list_spotify_album_dto,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreSearchAppleAlbumsSessionConstMeta,
+        constMeta: kCrateApiCoreEnrichSearchAppleAlbumsSessionConstMeta,
         argValues: [album, artist, market, token],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreSearchAppleAlbumsSessionConstMeta =>
+  TaskConstMeta get kCrateApiCoreEnrichSearchAppleAlbumsSessionConstMeta =>
       const TaskConstMeta(
         debugName: "search_apple_albums_session",
         argNames: ["album", "artist", "market", "token"],
@@ -8038,7 +8185,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
-  Future<SearchResultsDto> crateApiCoreSearchPlugin({
+  Future<SearchResultsDto> crateApiCorePluginsSearchPlugin({
     required String pluginId,
     required String query,
     required int limit,
@@ -8061,20 +8208,21 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_search_results_dto,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreSearchPluginConstMeta,
+        constMeta: kCrateApiCorePluginsSearchPluginConstMeta,
         argValues: [pluginId, query, limit],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreSearchPluginConstMeta => const TaskConstMeta(
-    debugName: "search_plugin",
-    argNames: ["pluginId", "query", "limit"],
-  );
+  TaskConstMeta get kCrateApiCorePluginsSearchPluginConstMeta =>
+      const TaskConstMeta(
+        debugName: "search_plugin",
+        argNames: ["pluginId", "query", "limit"],
+      );
 
   @override
-  Future<List<SpotifyAlbumDto>> crateApiCoreSearchSpotifyAlbums({
+  Future<List<SpotifyAlbumDto>> crateApiCoreEnrichSearchSpotifyAlbums({
     required String album,
     required String artist,
     required String market,
@@ -8097,21 +8245,21 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_list_spotify_album_dto,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreSearchSpotifyAlbumsConstMeta,
+        constMeta: kCrateApiCoreEnrichSearchSpotifyAlbumsConstMeta,
         argValues: [album, artist, market],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreSearchSpotifyAlbumsConstMeta =>
+  TaskConstMeta get kCrateApiCoreEnrichSearchSpotifyAlbumsConstMeta =>
       const TaskConstMeta(
         debugName: "search_spotify_albums",
         argNames: ["album", "artist", "market"],
       );
 
   @override
-  Future<List<SpotifyAlbumDto>> crateApiCoreSearchSpotifyAlbumsSession({
+  Future<List<SpotifyAlbumDto>> crateApiCoreEnrichSearchSpotifyAlbumsSession({
     required String album,
     required String artist,
     required String market,
@@ -8136,21 +8284,21 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_list_spotify_album_dto,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreSearchSpotifyAlbumsSessionConstMeta,
+        constMeta: kCrateApiCoreEnrichSearchSpotifyAlbumsSessionConstMeta,
         argValues: [album, artist, market, token],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreSearchSpotifyAlbumsSessionConstMeta =>
+  TaskConstMeta get kCrateApiCoreEnrichSearchSpotifyAlbumsSessionConstMeta =>
       const TaskConstMeta(
         debugName: "search_spotify_albums_session",
         argNames: ["album", "artist", "market", "token"],
       );
 
   @override
-  void crateApiCoreSeek({required BigInt positionMs}) {
+  void crateApiCorePlaybackSeek({required BigInt positionMs}) {
     return handler.executeSync(
       SyncTask(
         callFfi: () {
@@ -8166,18 +8314,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_unit,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreSeekConstMeta,
+        constMeta: kCrateApiCorePlaybackSeekConstMeta,
         argValues: [positionMs],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreSeekConstMeta =>
+  TaskConstMeta get kCrateApiCorePlaybackSeekConstMeta =>
       const TaskConstMeta(debugName: "seek", argNames: ["positionMs"]);
 
   @override
-  Future<ArtworkChangeDto> crateApiCoreSetArtworkFromImage({
+  Future<ArtworkChangeDto> crateApiCoreEnrichSetArtworkFromImage({
     required List<int> image,
     required Int64List trackIds,
     PlatformInt64? albumId,
@@ -8200,14 +8348,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_artwork_change_dto,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreSetArtworkFromImageConstMeta,
+        constMeta: kCrateApiCoreEnrichSetArtworkFromImageConstMeta,
         argValues: [image, trackIds, albumId],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreSetArtworkFromImageConstMeta =>
+  TaskConstMeta get kCrateApiCoreEnrichSetArtworkFromImageConstMeta =>
       const TaskConstMeta(
         debugName: "set_artwork_from_image",
         argNames: ["image", "trackIds", "albumId"],
@@ -8251,7 +8399,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
-  Future<void> crateApiCoreSetCredential({
+  Future<void> crateApiCoreSourcesSetCredential({
     required String credentialRef,
     required String secret,
   }) {
@@ -8272,20 +8420,21 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_unit,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreSetCredentialConstMeta,
+        constMeta: kCrateApiCoreSourcesSetCredentialConstMeta,
         argValues: [credentialRef, secret],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreSetCredentialConstMeta => const TaskConstMeta(
-    debugName: "set_credential",
-    argNames: ["credentialRef", "secret"],
-  );
+  TaskConstMeta get kCrateApiCoreSourcesSetCredentialConstMeta =>
+      const TaskConstMeta(
+        debugName: "set_credential",
+        argNames: ["credentialRef", "secret"],
+      );
 
   @override
-  void crateApiCoreSetDucked({required bool ducked}) {
+  void crateApiCorePlaybackSetDucked({required bool ducked}) {
     return handler.executeSync(
       SyncTask(
         callFfi: () {
@@ -8301,18 +8450,20 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_unit,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreSetDuckedConstMeta,
+        constMeta: kCrateApiCorePlaybackSetDuckedConstMeta,
         argValues: [ducked],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreSetDuckedConstMeta =>
+  TaskConstMeta get kCrateApiCorePlaybackSetDuckedConstMeta =>
       const TaskConstMeta(debugName: "set_ducked", argNames: ["ducked"]);
 
   @override
-  Future<void> crateApiCoreSetEqualizer({required EqualizerDto settings}) {
+  Future<void> crateApiCorePlaybackSetEqualizer({
+    required EqualizerDto settings,
+  }) {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
@@ -8329,18 +8480,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_unit,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreSetEqualizerConstMeta,
+        constMeta: kCrateApiCorePlaybackSetEqualizerConstMeta,
         argValues: [settings],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreSetEqualizerConstMeta =>
+  TaskConstMeta get kCrateApiCorePlaybackSetEqualizerConstMeta =>
       const TaskConstMeta(debugName: "set_equalizer", argNames: ["settings"]);
 
   @override
-  Future<void> crateApiCoreSetLoved({
+  Future<void> crateApiCoreLibrarySetLoved({
     required PlatformInt64 trackId,
     required bool loved,
   }) {
@@ -8361,20 +8512,21 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_unit,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreSetLovedConstMeta,
+        constMeta: kCrateApiCoreLibrarySetLovedConstMeta,
         argValues: [trackId, loved],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreSetLovedConstMeta => const TaskConstMeta(
-    debugName: "set_loved",
-    argNames: ["trackId", "loved"],
-  );
+  TaskConstMeta get kCrateApiCoreLibrarySetLovedConstMeta =>
+      const TaskConstMeta(
+        debugName: "set_loved",
+        argNames: ["trackId", "loved"],
+      );
 
   @override
-  Future<PlatformInt64> crateApiCoreSetLyrics({
+  Future<PlatformInt64> crateApiCoreEnrichSetLyrics({
     required PlatformInt64 trackId,
     required LyricsDto lyrics,
   }) {
@@ -8395,20 +8547,21 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_i_64,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreSetLyricsConstMeta,
+        constMeta: kCrateApiCoreEnrichSetLyricsConstMeta,
         argValues: [trackId, lyrics],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreSetLyricsConstMeta => const TaskConstMeta(
-    debugName: "set_lyrics",
-    argNames: ["trackId", "lyrics"],
-  );
+  TaskConstMeta get kCrateApiCoreEnrichSetLyricsConstMeta =>
+      const TaskConstMeta(
+        debugName: "set_lyrics",
+        argNames: ["trackId", "lyrics"],
+      );
 
   @override
-  Future<void> crateApiCoreSetLyricsOffset({
+  Future<void> crateApiCoreEnrichSetLyricsOffset({
     required PlatformInt64 trackId,
     required int offsetMs,
   }) {
@@ -8429,21 +8582,21 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_unit,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreSetLyricsOffsetConstMeta,
+        constMeta: kCrateApiCoreEnrichSetLyricsOffsetConstMeta,
         argValues: [trackId, offsetMs],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreSetLyricsOffsetConstMeta =>
+  TaskConstMeta get kCrateApiCoreEnrichSetLyricsOffsetConstMeta =>
       const TaskConstMeta(
         debugName: "set_lyrics_offset",
         argNames: ["trackId", "offsetMs"],
       );
 
   @override
-  void crateApiCoreSetNetworkAway({required bool away}) {
+  void crateApiCoreSourcesSetNetworkAway({required bool away}) {
     return handler.executeSync(
       SyncTask(
         callFfi: () {
@@ -8459,18 +8612,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_unit,
           decodeErrorData: null,
         ),
-        constMeta: kCrateApiCoreSetNetworkAwayConstMeta,
+        constMeta: kCrateApiCoreSourcesSetNetworkAwayConstMeta,
         argValues: [away],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreSetNetworkAwayConstMeta =>
+  TaskConstMeta get kCrateApiCoreSourcesSetNetworkAwayConstMeta =>
       const TaskConstMeta(debugName: "set_network_away", argNames: ["away"]);
 
   @override
-  void crateApiCoreSetOutputDevice({String? deviceId}) {
+  void crateApiCorePlaybackSetOutputDevice({String? deviceId}) {
     return handler.executeSync(
       SyncTask(
         callFfi: () {
@@ -8486,21 +8639,23 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_unit,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreSetOutputDeviceConstMeta,
+        constMeta: kCrateApiCorePlaybackSetOutputDeviceConstMeta,
         argValues: [deviceId],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreSetOutputDeviceConstMeta =>
+  TaskConstMeta get kCrateApiCorePlaybackSetOutputDeviceConstMeta =>
       const TaskConstMeta(
         debugName: "set_output_device",
         argNames: ["deviceId"],
       );
 
   @override
-  OutputModeDto crateApiCoreSetOutputMode({required OutputModeDto mode}) {
+  OutputModeDto crateApiCorePlaybackSetOutputMode({
+    required OutputModeDto mode,
+  }) {
     return handler.executeSync(
       SyncTask(
         callFfi: () {
@@ -8516,18 +8671,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_output_mode_dto,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreSetOutputModeConstMeta,
+        constMeta: kCrateApiCorePlaybackSetOutputModeConstMeta,
         argValues: [mode],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreSetOutputModeConstMeta =>
+  TaskConstMeta get kCrateApiCorePlaybackSetOutputModeConstMeta =>
       const TaskConstMeta(debugName: "set_output_mode", argNames: ["mode"]);
 
   @override
-  Future<void> crateApiCoreSetPlaylistArtwork({
+  Future<void> crateApiCorePlaylistsSetPlaylistArtwork({
     required PlatformInt64 playlistId,
     PlatformInt64? artworkId,
   }) {
@@ -8548,21 +8703,21 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_unit,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreSetPlaylistArtworkConstMeta,
+        constMeta: kCrateApiCorePlaylistsSetPlaylistArtworkConstMeta,
         argValues: [playlistId, artworkId],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreSetPlaylistArtworkConstMeta =>
+  TaskConstMeta get kCrateApiCorePlaylistsSetPlaylistArtworkConstMeta =>
       const TaskConstMeta(
         debugName: "set_playlist_artwork",
         argNames: ["playlistId", "artworkId"],
       );
 
   @override
-  Future<void> crateApiCoreSetPlaylistRules({
+  Future<void> crateApiCorePlaylistsSetPlaylistRules({
     required PlatformInt64 playlistId,
     SmartRulesDto? rules,
   }) {
@@ -8583,21 +8738,21 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_unit,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreSetPlaylistRulesConstMeta,
+        constMeta: kCrateApiCorePlaylistsSetPlaylistRulesConstMeta,
         argValues: [playlistId, rules],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreSetPlaylistRulesConstMeta =>
+  TaskConstMeta get kCrateApiCorePlaylistsSetPlaylistRulesConstMeta =>
       const TaskConstMeta(
         debugName: "set_playlist_rules",
         argNames: ["playlistId", "rules"],
       );
 
   @override
-  Future<void> crateApiCoreSetPluginEnabled({
+  Future<void> crateApiCorePluginsSetPluginEnabled({
     required String pluginId,
     required bool enabled,
   }) {
@@ -8618,21 +8773,21 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_unit,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreSetPluginEnabledConstMeta,
+        constMeta: kCrateApiCorePluginsSetPluginEnabledConstMeta,
         argValues: [pluginId, enabled],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreSetPluginEnabledConstMeta =>
+  TaskConstMeta get kCrateApiCorePluginsSetPluginEnabledConstMeta =>
       const TaskConstMeta(
         debugName: "set_plugin_enabled",
         argNames: ["pluginId", "enabled"],
       );
 
   @override
-  Future<void> crateApiCoreSetPluginNativeAndroidAllowed({
+  Future<void> crateApiCorePluginsSetPluginNativeAndroidAllowed({
     required String pluginId,
     required bool allowed,
   }) {
@@ -8653,21 +8808,22 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_unit,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreSetPluginNativeAndroidAllowedConstMeta,
+        constMeta: kCrateApiCorePluginsSetPluginNativeAndroidAllowedConstMeta,
         argValues: [pluginId, allowed],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreSetPluginNativeAndroidAllowedConstMeta =>
+  TaskConstMeta
+  get kCrateApiCorePluginsSetPluginNativeAndroidAllowedConstMeta =>
       const TaskConstMeta(
         debugName: "set_plugin_native_android_allowed",
         argNames: ["pluginId", "allowed"],
       );
 
   @override
-  Future<void> crateApiCoreSetPluginSetting({
+  Future<void> crateApiCorePluginsSetPluginSetting({
     required String pluginId,
     required String key,
     required String value,
@@ -8690,21 +8846,21 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_unit,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreSetPluginSettingConstMeta,
+        constMeta: kCrateApiCorePluginsSetPluginSettingConstMeta,
         argValues: [pluginId, key, value],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreSetPluginSettingConstMeta =>
+  TaskConstMeta get kCrateApiCorePluginsSetPluginSettingConstMeta =>
       const TaskConstMeta(
         debugName: "set_plugin_setting",
         argNames: ["pluginId", "key", "value"],
       );
 
   @override
-  Future<void> crateApiCoreSetRating({
+  Future<void> crateApiCoreLibrarySetRating({
     required PlatformInt64 trackId,
     required PlatformInt64 rating,
   }) {
@@ -8725,20 +8881,21 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_unit,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreSetRatingConstMeta,
+        constMeta: kCrateApiCoreLibrarySetRatingConstMeta,
         argValues: [trackId, rating],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreSetRatingConstMeta => const TaskConstMeta(
-    debugName: "set_rating",
-    argNames: ["trackId", "rating"],
-  );
+  TaskConstMeta get kCrateApiCoreLibrarySetRatingConstMeta =>
+      const TaskConstMeta(
+        debugName: "set_rating",
+        argNames: ["trackId", "rating"],
+      );
 
   @override
-  void crateApiCoreSetRepeat({required RepeatModeDto mode}) {
+  void crateApiCorePlaybackSetRepeat({required RepeatModeDto mode}) {
     return handler.executeSync(
       SyncTask(
         callFfi: () {
@@ -8754,18 +8911,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_unit,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreSetRepeatConstMeta,
+        constMeta: kCrateApiCorePlaybackSetRepeatConstMeta,
         argValues: [mode],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreSetRepeatConstMeta =>
+  TaskConstMeta get kCrateApiCorePlaybackSetRepeatConstMeta =>
       const TaskConstMeta(debugName: "set_repeat", argNames: ["mode"]);
 
   @override
-  Future<ScrobbleSettingsDto> crateApiCoreSetScrobbleSettings({
+  Future<ScrobbleSettingsDto> crateApiCorePlaybackSetScrobbleSettings({
     required ScrobbleSettingsInputDto settings,
   }) {
     return handler.executeNormal(
@@ -8787,21 +8944,21 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_scrobble_settings_dto,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreSetScrobbleSettingsConstMeta,
+        constMeta: kCrateApiCorePlaybackSetScrobbleSettingsConstMeta,
         argValues: [settings],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreSetScrobbleSettingsConstMeta =>
+  TaskConstMeta get kCrateApiCorePlaybackSetScrobbleSettingsConstMeta =>
       const TaskConstMeta(
         debugName: "set_scrobble_settings",
         argNames: ["settings"],
       );
 
   @override
-  Future<void> crateApiCoreSetSetting({
+  Future<void> crateApiCoreLibrarySetSetting({
     required String key,
     required String value,
   }) {
@@ -8822,18 +8979,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_unit,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreSetSettingConstMeta,
+        constMeta: kCrateApiCoreLibrarySetSettingConstMeta,
         argValues: [key, value],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreSetSettingConstMeta =>
+  TaskConstMeta get kCrateApiCoreLibrarySetSettingConstMeta =>
       const TaskConstMeta(debugName: "set_setting", argNames: ["key", "value"]);
 
   @override
-  void crateApiCoreSetShuffle({required ShuffleModeDto mode}) {
+  void crateApiCorePlaybackSetShuffle({required ShuffleModeDto mode}) {
     return handler.executeSync(
       SyncTask(
         callFfi: () {
@@ -8849,18 +9006,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_unit,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreSetShuffleConstMeta,
+        constMeta: kCrateApiCorePlaybackSetShuffleConstMeta,
         argValues: [mode],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreSetShuffleConstMeta =>
+  TaskConstMeta get kCrateApiCorePlaybackSetShuffleConstMeta =>
       const TaskConstMeta(debugName: "set_shuffle", argNames: ["mode"]);
 
   @override
-  Future<void> crateApiCoreSetTrackArtwork({
+  Future<void> crateApiCoreEnrichSetTrackArtwork({
     required PlatformInt64 trackId,
     PlatformInt64? artworkId,
   }) {
@@ -8881,21 +9038,21 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_unit,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreSetTrackArtworkConstMeta,
+        constMeta: kCrateApiCoreEnrichSetTrackArtworkConstMeta,
         argValues: [trackId, artworkId],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreSetTrackArtworkConstMeta =>
+  TaskConstMeta get kCrateApiCoreEnrichSetTrackArtworkConstMeta =>
       const TaskConstMeta(
         debugName: "set_track_artwork",
         argNames: ["trackId", "artworkId"],
       );
 
   @override
-  Future<void> crateApiCoreSetTrackOverlay({
+  Future<void> crateApiCoreLibrarySetTrackOverlay({
     required PlatformInt64 trackId,
     TrackOverlayDto? overlay,
   }) {
@@ -8916,21 +9073,21 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_unit,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreSetTrackOverlayConstMeta,
+        constMeta: kCrateApiCoreLibrarySetTrackOverlayConstMeta,
         argValues: [trackId, overlay],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreSetTrackOverlayConstMeta =>
+  TaskConstMeta get kCrateApiCoreLibrarySetTrackOverlayConstMeta =>
       const TaskConstMeta(
         debugName: "set_track_overlay",
         argNames: ["trackId", "overlay"],
       );
 
   @override
-  Future<void> crateApiCoreSetTrackTagOverrides({
+  Future<void> crateApiCoreLibrarySetTrackTagOverrides({
     required PlatformInt64 trackId,
     required TrackTagOverridesDto fields,
   }) {
@@ -8951,14 +9108,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_unit,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreSetTrackTagOverridesConstMeta,
+        constMeta: kCrateApiCoreLibrarySetTrackTagOverridesConstMeta,
         argValues: [trackId, fields],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreSetTrackTagOverridesConstMeta =>
+  TaskConstMeta get kCrateApiCoreLibrarySetTrackTagOverridesConstMeta =>
       const TaskConstMeta(
         debugName: "set_track_tag_overrides",
         argNames: ["trackId", "fields"],
@@ -9025,7 +9182,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
-  void crateApiCoreSetVolume({required double volume}) {
+  void crateApiCorePlaybackSetVolume({required double volume}) {
     return handler.executeSync(
       SyncTask(
         callFfi: () {
@@ -9041,18 +9198,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_unit,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreSetVolumeConstMeta,
+        constMeta: kCrateApiCorePlaybackSetVolumeConstMeta,
         argValues: [volume],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreSetVolumeConstMeta =>
+  TaskConstMeta get kCrateApiCorePlaybackSetVolumeConstMeta =>
       const TaskConstMeta(debugName: "set_volume", argNames: ["volume"]);
 
   @override
-  Future<List<TrackRowDto>> crateApiCoreSmartPlaylistTracks({
+  Future<List<TrackRowDto>> crateApiCorePlaylistsSmartPlaylistTracks({
     required PlatformInt64 playlistId,
     required int offset,
     required int limit,
@@ -9075,21 +9232,21 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_list_track_row_dto,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreSmartPlaylistTracksConstMeta,
+        constMeta: kCrateApiCorePlaylistsSmartPlaylistTracksConstMeta,
         argValues: [playlistId, offset, limit],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreSmartPlaylistTracksConstMeta =>
+  TaskConstMeta get kCrateApiCorePlaylistsSmartPlaylistTracksConstMeta =>
       const TaskConstMeta(
         debugName: "smart_playlist_tracks",
         argNames: ["playlistId", "offset", "limit"],
       );
 
   @override
-  Future<List<PlaylistDto>> crateApiCoreSmartPlaylists() {
+  Future<List<PlaylistDto>> crateApiCorePlaylistsSmartPlaylists() {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
@@ -9105,18 +9262,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_list_playlist_dto,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreSmartPlaylistsConstMeta,
+        constMeta: kCrateApiCorePlaylistsSmartPlaylistsConstMeta,
         argValues: [],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreSmartPlaylistsConstMeta =>
+  TaskConstMeta get kCrateApiCorePlaylistsSmartPlaylistsConstMeta =>
       const TaskConstMeta(debugName: "smart_playlists", argNames: []);
 
   @override
-  Future<PlatformInt64> crateApiCoreSplitTrackSource({
+  Future<PlatformInt64> crateApiCoreSourcesSplitTrackSource({
     required PlatformInt64 trackId,
     required PlatformInt64 sourceId,
     PlatformInt64? fileId,
@@ -9141,21 +9298,21 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_i_64,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreSplitTrackSourceConstMeta,
+        constMeta: kCrateApiCoreSourcesSplitTrackSourceConstMeta,
         argValues: [trackId, sourceId, fileId, externalId],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreSplitTrackSourceConstMeta =>
+  TaskConstMeta get kCrateApiCoreSourcesSplitTrackSourceConstMeta =>
       const TaskConstMeta(
         debugName: "split_track_source",
         argNames: ["trackId", "sourceId", "fileId", "externalId"],
       );
 
   @override
-  Future<void> crateApiCoreStartScan({required PlatformInt64 sourceId}) {
+  Future<void> crateApiCoreSourcesStartScan({required PlatformInt64 sourceId}) {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
@@ -9172,14 +9329,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_unit,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreStartScanConstMeta,
+        constMeta: kCrateApiCoreSourcesStartScanConstMeta,
         argValues: [sourceId],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreStartScanConstMeta =>
+  TaskConstMeta get kCrateApiCoreSourcesStartScanConstMeta =>
       const TaskConstMeta(debugName: "start_scan", argNames: ["sourceId"]);
 
   @override
@@ -9243,7 +9400,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
-  Future<SyncReportDto> crateApiCoreSyncNow({required PlatformInt64 sourceId}) {
+  Future<SyncReportDto> crateApiCoreSyncSyncNow({
+    required PlatformInt64 sourceId,
+  }) {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
@@ -9260,18 +9419,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_sync_report_dto,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreSyncNowConstMeta,
+        constMeta: kCrateApiCoreSyncSyncNowConstMeta,
         argValues: [sourceId],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreSyncNowConstMeta =>
+  TaskConstMeta get kCrateApiCoreSyncSyncNowConstMeta =>
       const TaskConstMeta(debugName: "sync_now", argNames: ["sourceId"]);
 
   @override
-  Future<SyncReportDto> crateApiDtoSyncReportDtoDefault() {
+  Future<SyncReportDto> crateApiDtoPlaybackSyncReportDtoDefault() {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
@@ -9287,18 +9446,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_sync_report_dto,
           decodeErrorData: null,
         ),
-        constMeta: kCrateApiDtoSyncReportDtoDefaultConstMeta,
+        constMeta: kCrateApiDtoPlaybackSyncReportDtoDefaultConstMeta,
         argValues: [],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiDtoSyncReportDtoDefaultConstMeta =>
+  TaskConstMeta get kCrateApiDtoPlaybackSyncReportDtoDefaultConstMeta =>
       const TaskConstMeta(debugName: "sync_report_dto_default", argNames: []);
 
   @override
-  Future<void> crateApiCoreTestScrobble() {
+  Future<void> crateApiCorePlaybackTestScrobble() {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
@@ -9314,18 +9473,20 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_unit,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreTestScrobbleConstMeta,
+        constMeta: kCrateApiCorePlaybackTestScrobbleConstMeta,
         argValues: [],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreTestScrobbleConstMeta =>
+  TaskConstMeta get kCrateApiCorePlaybackTestScrobbleConstMeta =>
       const TaskConstMeta(debugName: "test_scrobble", argNames: []);
 
   @override
-  Future<void> crateApiCoreTestSource({required SourceConfigDto source}) {
+  Future<void> crateApiCoreSourcesTestSource({
+    required SourceConfigDto source,
+  }) {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
@@ -9342,18 +9503,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_unit,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreTestSourceConstMeta,
+        constMeta: kCrateApiCoreSourcesTestSourceConstMeta,
         argValues: [source],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreTestSourceConstMeta =>
+  TaskConstMeta get kCrateApiCoreSourcesTestSourceConstMeta =>
       const TaskConstMeta(debugName: "test_source", argNames: ["source"]);
 
   @override
-  Future<List<LetterOffsetDto>> crateApiCoreTrackIndexOffsets() {
+  Future<List<LetterOffsetDto>> crateApiCoreLibraryTrackIndexOffsets() {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
@@ -9369,18 +9530,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_list_letter_offset_dto,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreTrackIndexOffsetsConstMeta,
+        constMeta: kCrateApiCoreLibraryTrackIndexOffsetsConstMeta,
         argValues: [],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreTrackIndexOffsetsConstMeta =>
+  TaskConstMeta get kCrateApiCoreLibraryTrackIndexOffsetsConstMeta =>
       const TaskConstMeta(debugName: "track_index_offsets", argNames: []);
 
   @override
-  Future<List<ScopedTrackMetadataDto>> crateApiCoreTrackMetadataBySource({
+  Future<List<ScopedTrackMetadataDto>>
+  crateApiCoreLibraryTrackMetadataBySource({
     required TrackSourceScopeDto scope,
     required Int64List trackIds,
   }) {
@@ -9401,21 +9563,21 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_list_scoped_track_metadata_dto,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreTrackMetadataBySourceConstMeta,
+        constMeta: kCrateApiCoreLibraryTrackMetadataBySourceConstMeta,
         argValues: [scope, trackIds],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreTrackMetadataBySourceConstMeta =>
+  TaskConstMeta get kCrateApiCoreLibraryTrackMetadataBySourceConstMeta =>
       const TaskConstMeta(
         debugName: "track_metadata_by_source",
         argNames: ["scope", "trackIds"],
       );
 
   @override
-  Future<TrackOverlayDto> crateApiDtoTrackOverlayDtoDefault() {
+  Future<TrackOverlayDto> crateApiDtoLibraryTrackOverlayDtoDefault() {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
@@ -9431,18 +9593,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_track_overlay_dto,
           decodeErrorData: null,
         ),
-        constMeta: kCrateApiDtoTrackOverlayDtoDefaultConstMeta,
+        constMeta: kCrateApiDtoLibraryTrackOverlayDtoDefaultConstMeta,
         argValues: [],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiDtoTrackOverlayDtoDefaultConstMeta =>
+  TaskConstMeta get kCrateApiDtoLibraryTrackOverlayDtoDefaultConstMeta =>
       const TaskConstMeta(debugName: "track_overlay_dto_default", argNames: []);
 
   @override
-  Future<List<TrackSourceInfoDto>> crateApiCoreTrackSources({
+  Future<List<TrackSourceInfoDto>> crateApiCoreSourcesTrackSources({
     required PlatformInt64 trackId,
   }) {
     return handler.executeNormal(
@@ -9461,18 +9623,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_list_track_source_info_dto,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreTrackSourcesConstMeta,
+        constMeta: kCrateApiCoreSourcesTrackSourcesConstMeta,
         argValues: [trackId],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreTrackSourcesConstMeta =>
+  TaskConstMeta get kCrateApiCoreSourcesTrackSourcesConstMeta =>
       const TaskConstMeta(debugName: "track_sources", argNames: ["trackId"]);
 
   @override
-  Future<TrackTagOverridesDto?> crateApiCoreTrackTagOverrides({
+  Future<TrackTagOverridesDto?> crateApiCoreLibraryTrackTagOverrides({
     required PlatformInt64 trackId,
   }) {
     return handler.executeNormal(
@@ -9491,21 +9653,21 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_opt_box_autoadd_track_tag_overrides_dto,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreTrackTagOverridesConstMeta,
+        constMeta: kCrateApiCoreLibraryTrackTagOverridesConstMeta,
         argValues: [trackId],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreTrackTagOverridesConstMeta =>
+  TaskConstMeta get kCrateApiCoreLibraryTrackTagOverridesConstMeta =>
       const TaskConstMeta(
         debugName: "track_tag_overrides",
         argNames: ["trackId"],
       );
 
   @override
-  Future<TrackTagOverridesDto> crateApiDtoTrackTagOverridesDtoDefault() {
+  Future<TrackTagOverridesDto> crateApiDtoLibraryTrackTagOverridesDtoDefault() {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
@@ -9521,21 +9683,23 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_track_tag_overrides_dto,
           decodeErrorData: null,
         ),
-        constMeta: kCrateApiDtoTrackTagOverridesDtoDefaultConstMeta,
+        constMeta: kCrateApiDtoLibraryTrackTagOverridesDtoDefaultConstMeta,
         argValues: [],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiDtoTrackTagOverridesDtoDefaultConstMeta =>
+  TaskConstMeta get kCrateApiDtoLibraryTrackTagOverridesDtoDefaultConstMeta =>
       const TaskConstMeta(
         debugName: "track_tag_overrides_dto_default",
         argNames: [],
       );
 
   @override
-  Future<void> crateApiCoreUpdateSource({required SourceConfigDto source}) {
+  Future<void> crateApiCoreSourcesUpdateSource({
+    required SourceConfigDto source,
+  }) {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
@@ -9552,14 +9716,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_unit,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreUpdateSourceConstMeta,
+        constMeta: kCrateApiCoreSourcesUpdateSourceConstMeta,
         argValues: [source],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreUpdateSourceConstMeta =>
+  TaskConstMeta get kCrateApiCoreSourcesUpdateSourceConstMeta =>
       const TaskConstMeta(debugName: "update_source", argNames: ["source"]);
 
   @override
@@ -9589,7 +9753,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "usb_bit_perfect_status", argNames: []);
 
   @override
-  Future<TagWriteResultDto> crateApiCoreWriteTrackTags({
+  Future<TagWriteResultDto> crateApiCoreLibraryWriteTrackTags({
     required PlatformInt64 trackId,
   }) {
     return handler.executeNormal(
@@ -9608,14 +9772,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_tag_write_result_dto,
           decodeErrorData: sse_decode_core_error,
         ),
-        constMeta: kCrateApiCoreWriteTrackTagsConstMeta,
+        constMeta: kCrateApiCoreLibraryWriteTrackTagsConstMeta,
         argValues: [trackId],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreWriteTrackTagsConstMeta =>
+  TaskConstMeta get kCrateApiCoreLibraryWriteTrackTagsConstMeta =>
       const TaskConstMeta(debugName: "write_track_tags", argNames: ["trackId"]);
 
   @protected

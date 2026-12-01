@@ -13,7 +13,7 @@ import 'package:lekis/src/features/library/library_providers.dart';
 import 'package:lekis/src/features/library/scoped_library_view.dart';
 import 'package:lekis/src/features/library/widgets/artwork.dart';
 import 'package:lekis/src/features/player/player_providers.dart';
-import 'package:lekis/src/rust/api/dto.dart';
+import 'package:lekis/src/bridge/dto.dart';
 import 'package:lekis/src/rust/frb_generated.dart';
 import 'package:lekis/src/theme/theme.dart';
 import 'package:material_ui/material_ui.dart';
@@ -88,7 +88,7 @@ class _CapturePlayer extends PlayerActions {
 
 class _CoverApi implements RustLibApi {
   @override
-  String crateApiCoreArtworkPath({required String hash, required int width}) =>
+  String crateApiCoreEnrichArtworkPath({required String hash, required int width}) =>
       'assets/brand/mark.png';
 
   @override

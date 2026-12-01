@@ -1,0 +1,433 @@
+//! 歌单与智能歌单领域服务。
+
+use super::LibraryService;
+use crate::LekisCore;
+use lekis_library::PlaylistEntry;
+use lekis_types::*;
+
+impl LibraryService {
+    /// 新建歌单。
+    pub async fn create_playlist(&self, name: String) -> Result<PlaylistId> {
+        let s = self.services.clone();
+        let id = self
+            .run(async move { s.library.create_playlist(&name, None).await })
+            .await?;
+        self.services.events.emit(CoreEvent::LibraryChanged {
+            scope: LibraryScope::Playlists,
+        });
+        Ok(id)
+    }
+
+    /// 重命名歌单。
+    pub async fn rename_playlist(&self, id: PlaylistId, name: String) -> Result<()> {
+        let s = self.services.clone();
+        self.run(async move { s.library.rename_playlist(id, &name).await })
+            .await?;
+        self.services.events.emit(CoreEvent::LibraryChanged {
+            scope: LibraryScope::Playlists,
+        });
+        Ok(())
+    }
+
+    /// 删除歌单（墓碑，可通过同步恢复）。
+    pub async fn delete_playlist(&self, id: PlaylistId) -> Result<()> {
+        let s = self.services.clone();
+        self.run(async move { s.library.delete_playlist(id).await })
+            .await?;
+        self.services.events.emit(CoreEvent::LibraryChanged {
+            scope: LibraryScope::Playlists,
+        });
+        Ok(())
+    }
+
+    /// 所有歌单。
+    pub async fn list_playlists(&self) -> Result<Vec<lekis_library::Playlist>> {
+        let s = self.services.clone();
+        self.run(async move { s.library.list_playlists().await })
+            .await
+    }
+
+    /// 一个歌单的元数据。
+    pub async fn get_playlist(&self, id: PlaylistId) -> Result<lekis_library::Playlist> {
+        let s = self.services.clone();
+        self.run(async move { s.library.get_playlist(id).await })
+            .await
+    }
+
+    /// 歌单里的一页条目（占位曲目用 `track: None` 表示，PL-05）。
+    pub async fn playlist_items(
+        &self,
+        id: PlaylistId,
+        offset: u32,
+        limit: u32,
+    ) -> Result<Vec<PlaylistEntry>> {
+        let s = self.services.clone();
+        self.run(async move { s.library.playlist_items(id, offset, limit).await })
+            .await
+    }
+
+    /// 往歌单加曲目，返回新的位置键。
+    pub async fn add_to_playlist(
+        &self,
+        id: PlaylistId,
+        track_uid: String,
+        before_key: Option<String>,
+        after_key: Option<String>,
+    ) -> Result<String> {
+        let s = self.services.clone();
+        let key = self
+            .run(async move {
+                s.library
+                    .add_to_playlist(
+                        id,
+                        TrackUid(track_uid),
+                        before_key.as_deref(),
+                        after_key.as_deref(),
+                    )
+                    .await
+            })
+            .await?;
+        self.services.events.emit(CoreEvent::LibraryChanged {
+            scope: LibraryScope::Playlists,
+        });
+        Ok(key)
+    }
+
+    /// 从歌单移除一条。
+    pub async fn remove_from_playlist(
+        &self,
+        id: PlaylistId,
+        position_key: String,
+        expected_track_uid: Option<String>,
+    ) -> Result<()> {
+        let s = self.services.clone();
+        self.run(async move {
+            s.library
+                .remove_from_playlist(id, &position_key, expected_track_uid.as_deref())
+                .await
+        })
+        .await?;
+        self.services.events.emit(CoreEvent::LibraryChanged {
+            scope: LibraryScope::Playlists,
+        });
+        Ok(())
+    }
+
+    /// 在歌单里移动一条。
+    pub async fn move_playlist_item(
+        &self,
+        id: PlaylistId,
+        position_key: String,
+        before_key: Option<String>,
+        after_key: Option<String>,
+    ) -> Result<()> {
+        let s = self.services.clone();
+        self.run(async move {
+            s.library
+                .move_playlist_item(
+                    id,
+                    &position_key,
+                    before_key.as_deref(),
+                    after_key.as_deref(),
+                )
+                .await
+        })
+        .await?;
+        self.services.events.emit(CoreEvent::LibraryChanged {
+            scope: LibraryScope::Playlists,
+        });
+        Ok(())
+    }
+
+    /// 给歌单设封面。
+    pub async fn set_playlist_artwork(
+        &self,
+        id: PlaylistId,
+        artwork_id: Option<ArtworkId>,
+    ) -> Result<()> {
+        let s = self.services.clone();
+        self.run(async move { s.library.set_playlist_artwork(id, artwork_id).await })
+            .await?;
+        self.services.events.emit(CoreEvent::LibraryChanged {
+            scope: LibraryScope::Playlists,
+        });
+        Ok(())
+    }
+
+    /// 把普通歌单导出成 M3U8 文本。智能歌单没有固定条目，返回 `invalid`。
+    pub async fn export_playlist_m3u(&self, id: PlaylistId) -> Result<String> {
+        let s = self.services.clone();
+        self.run(async move { s.library.export_playlist_m3u(id).await })
+            .await
+    }
+
+    /// 从 M3U / M3U8 文本新建一个普通歌单，返回匹配统计和缺失路径。
+    pub async fn import_playlist_m3u(
+        &self,
+        name: String,
+        content: String,
+    ) -> Result<lekis_library::PlaylistImportReport> {
+        let s = self.services.clone();
+        let report = self
+            .run(async move { s.library.import_playlist_m3u(&name, &content).await })
+            .await?;
+        self.services.events.emit(CoreEvent::LibraryChanged {
+            scope: LibraryScope::Playlists,
+        });
+        Ok(report)
+    }
+
+    /// 把普通歌单导出成 XSPF 文本；智能歌单没有固定条目，返回 `invalid`。
+    pub async fn export_playlist_xspf(&self, id: PlaylistId) -> Result<String> {
+        let s = self.services.clone();
+        self.run(async move { s.library.export_playlist_xspf(id).await })
+            .await
+    }
+
+    /// 从 XSPF 文本新建一个普通歌单，返回匹配统计和缺失路径。
+    pub async fn import_playlist_xspf(
+        &self,
+        name: String,
+        content: String,
+    ) -> Result<lekis_library::PlaylistImportReport> {
+        let s = self.services.clone();
+        let report = self
+            .run(async move { s.library.import_playlist_xspf(&name, &content).await })
+            .await?;
+        self.services.events.emit(CoreEvent::LibraryChanged {
+            scope: LibraryScope::Playlists,
+        });
+        Ok(report)
+    }
+
+    /// 所有智能歌单（`kind = smart`）。
+    pub async fn smart_playlists(&self) -> Result<Vec<lekis_library::Playlist>> {
+        let s = self.services.clone();
+        let all = self
+            .run(async move { s.library.list_playlists().await })
+            .await?;
+        Ok(all
+            .into_iter()
+            .filter(|p| p.kind == lekis_library::PlaylistKind::Smart)
+            .collect())
+    }
+
+    /// 求值一个智能歌单，返回一页曲目。
+    pub async fn smart_playlist_tracks(
+        &self,
+        id: PlaylistId,
+        offset: u32,
+        limit: u32,
+    ) -> Result<Vec<TrackRow>> {
+        let s = self.services.clone();
+        self.run(async move { s.library.smart_playlist_tracks(id, offset, limit).await })
+            .await
+    }
+
+    /// 读歌单规则（普通歌单返回 `None`）。
+    pub async fn playlist_rules(
+        &self,
+        id: PlaylistId,
+    ) -> Result<Option<lekis_library::SmartRules>> {
+        let s = self.services.clone();
+        self.run(async move { s.library.playlist_rules(id).await })
+            .await
+    }
+
+    /// 设置 / 清除歌单规则；有规则时歌单自动变成智能歌单。
+    pub async fn set_playlist_rules(
+        &self,
+        id: PlaylistId,
+        rules: Option<lekis_library::SmartRules>,
+    ) -> Result<()> {
+        let s = self.services.clone();
+        self.run(async move { s.library.set_playlist_rules(id, rules.as_ref()).await })
+            .await?;
+        self.services.events.emit(CoreEvent::LibraryChanged {
+            scope: LibraryScope::Playlists,
+        });
+        Ok(())
+    }
+
+    /// 按规则预览曲目（不落库；规则编辑器用）。
+    pub async fn evaluate_smart_rules(
+        &self,
+        rules: lekis_library::SmartRules,
+        offset: u32,
+        limit: u32,
+    ) -> Result<Vec<TrackRow>> {
+        let s = self.services.clone();
+        self.run(async move { s.library.evaluate_smart_rules(&rules, offset, limit).await })
+            .await
+    }
+
+    /// 按规则统计匹配曲目数（规则编辑器预览用）。
+    pub async fn count_smart_rules(&self, rules: lekis_library::SmartRules) -> Result<u64> {
+        let s = self.services.clone();
+        self.run(async move { s.library.count_smart_rules(&rules).await })
+            .await
+    }
+}
+
+impl LekisCore {
+    /// 新建歌单。
+    pub async fn create_playlist(&self, name: String) -> Result<PlaylistId> {
+        self.library().create_playlist(name).await
+    }
+
+    /// 重命名歌单。
+    pub async fn rename_playlist(&self, id: PlaylistId, name: String) -> Result<()> {
+        self.library().rename_playlist(id, name).await
+    }
+
+    /// 删除歌单（墓碑，可通过同步恢复）。
+    pub async fn delete_playlist(&self, id: PlaylistId) -> Result<()> {
+        self.library().delete_playlist(id).await
+    }
+
+    /// 所有歌单。
+    pub async fn list_playlists(&self) -> Result<Vec<lekis_library::Playlist>> {
+        self.library().list_playlists().await
+    }
+
+    /// 一个歌单的元数据。
+    pub async fn get_playlist(&self, id: PlaylistId) -> Result<lekis_library::Playlist> {
+        self.library().get_playlist(id).await
+    }
+
+    /// 歌单里的一页条目（占位曲目用 `track: None` 表示，PL-05）。
+    pub async fn playlist_items(
+        &self,
+        id: PlaylistId,
+        offset: u32,
+        limit: u32,
+    ) -> Result<Vec<PlaylistEntry>> {
+        self.library().playlist_items(id, offset, limit).await
+    }
+
+    /// 往歌单加曲目，返回新的位置键。
+    pub async fn add_to_playlist(
+        &self,
+        id: PlaylistId,
+        track_uid: String,
+        before_key: Option<String>,
+        after_key: Option<String>,
+    ) -> Result<String> {
+        self.library()
+            .add_to_playlist(id, track_uid, before_key, after_key)
+            .await
+    }
+
+    /// 从歌单移除一条。
+    pub async fn remove_from_playlist(
+        &self,
+        id: PlaylistId,
+        position_key: String,
+        expected_track_uid: Option<String>,
+    ) -> Result<()> {
+        self.library()
+            .remove_from_playlist(id, position_key, expected_track_uid)
+            .await
+    }
+
+    /// 在歌单里移动一条。
+    pub async fn move_playlist_item(
+        &self,
+        id: PlaylistId,
+        position_key: String,
+        before_key: Option<String>,
+        after_key: Option<String>,
+    ) -> Result<()> {
+        self.library()
+            .move_playlist_item(id, position_key, before_key, after_key)
+            .await
+    }
+
+    /// 给歌单设封面。
+    pub async fn set_playlist_artwork(
+        &self,
+        id: PlaylistId,
+        artwork_id: Option<ArtworkId>,
+    ) -> Result<()> {
+        self.library().set_playlist_artwork(id, artwork_id).await
+    }
+
+    /// 把普通歌单导出成 M3U8 文本。智能歌单没有固定条目，返回 `invalid`。
+    pub async fn export_playlist_m3u(&self, id: PlaylistId) -> Result<String> {
+        self.library().export_playlist_m3u(id).await
+    }
+
+    /// 从 M3U / M3U8 文本新建一个普通歌单，返回匹配统计和缺失路径。
+    pub async fn import_playlist_m3u(
+        &self,
+        name: String,
+        content: String,
+    ) -> Result<lekis_library::PlaylistImportReport> {
+        self.library().import_playlist_m3u(name, content).await
+    }
+
+    /// 把普通歌单导出成 XSPF 文本；智能歌单没有固定条目，返回 `invalid`。
+    pub async fn export_playlist_xspf(&self, id: PlaylistId) -> Result<String> {
+        self.library().export_playlist_xspf(id).await
+    }
+
+    /// 从 XSPF 文本新建一个普通歌单，返回匹配统计和缺失路径。
+    pub async fn import_playlist_xspf(
+        &self,
+        name: String,
+        content: String,
+    ) -> Result<lekis_library::PlaylistImportReport> {
+        self.library().import_playlist_xspf(name, content).await
+    }
+
+    /// 所有智能歌单（`kind = smart`）。
+    pub async fn smart_playlists(&self) -> Result<Vec<lekis_library::Playlist>> {
+        self.library().smart_playlists().await
+    }
+
+    /// 求值一个智能歌单，返回一页曲目。
+    pub async fn smart_playlist_tracks(
+        &self,
+        id: PlaylistId,
+        offset: u32,
+        limit: u32,
+    ) -> Result<Vec<TrackRow>> {
+        self.library()
+            .smart_playlist_tracks(id, offset, limit)
+            .await
+    }
+
+    /// 读歌单规则（普通歌单返回 `None`）。
+    pub async fn playlist_rules(
+        &self,
+        id: PlaylistId,
+    ) -> Result<Option<lekis_library::SmartRules>> {
+        self.library().playlist_rules(id).await
+    }
+
+    /// 设置 / 清除歌单规则；有规则时歌单自动变成智能歌单。
+    pub async fn set_playlist_rules(
+        &self,
+        id: PlaylistId,
+        rules: Option<lekis_library::SmartRules>,
+    ) -> Result<()> {
+        self.library().set_playlist_rules(id, rules).await
+    }
+
+    /// 按规则预览曲目（不落库；规则编辑器用）。
+    pub async fn evaluate_smart_rules(
+        &self,
+        rules: lekis_library::SmartRules,
+        offset: u32,
+        limit: u32,
+    ) -> Result<Vec<TrackRow>> {
+        self.library()
+            .evaluate_smart_rules(rules, offset, limit)
+            .await
+    }
+
+    /// 按规则统计匹配曲目数（规则编辑器预览用）。
+    pub async fn count_smart_rules(&self, rules: lekis_library::SmartRules) -> Result<u64> {
+        self.library().count_smart_rules(rules).await
+    }
+}

@@ -1,8 +1,8 @@
 // 音源 / 凭据操作的核心门面。单独抽出来是为了在单测里替换成内存实现，
 // 不需要启动 Flutter 引擎或 Rust 核心。
 
-import '../../rust/api/core.dart' as core;
-import '../../rust/api/dto.dart';
+import '../../bridge/core_api.dart' as core;
+import '../../bridge/dto.dart';
 
 abstract interface class SourceGateway {
   Future<int> addSource(SourceConfigDto source);

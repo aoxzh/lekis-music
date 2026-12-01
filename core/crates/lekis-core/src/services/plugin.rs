@@ -1,0 +1,283 @@
+//! 插件管理、权限与插件扩展能力服务（共享基础设施层）。
+
+use crate::{
+    plugins,
+    runtime::{run_on, Services},
+    LekisCore, VideoTarget,
+};
+use lekis_types::*;
+use std::future::Future;
+use std::sync::Arc;
+use tokio::runtime::Handle;
+
+/// 插件生命周期、权限与扩展能力领域服务。
+#[derive(Clone)]
+pub struct PluginService {
+    handle: Handle,
+    services: Arc<Services>,
+}
+
+impl PluginService {
+    pub(crate) fn new(handle: Handle, services: Arc<Services>) -> Self {
+        Self { handle, services }
+    }
+
+    async fn run<F, T>(&self, fut: F) -> Result<T>
+    where
+        F: Future<Output = Result<T>> + Send + 'static,
+        T: Send + 'static,
+    {
+        run_on(&self.handle, fut).await
+    }
+
+    /// Search a specific enabled source plugin; results use ordinary queue-compatible IDs.
+    pub async fn search_plugin(
+        &self,
+        plugin_id: String,
+        query: String,
+        limit: u32,
+    ) -> Result<SearchResults> {
+        let s = self.services.clone();
+        self.run(async move {
+            let results = s.plugins.search(&plugin_id, &query, limit).await?;
+            if !results.tracks.is_empty() {
+                s.events.emit(CoreEvent::LibraryChanged {
+                    scope: LibraryScope::Catalog,
+                });
+                s.events.emit(CoreEvent::LibraryChanged {
+                    scope: LibraryScope::Sources,
+                });
+            }
+            Ok(results)
+        })
+        .await
+    }
+
+    /// 打开某首源曲目的官方视频页；插件只返回页面地址，不返回视频流。
+    pub async fn plugin_video(
+        &self,
+        plugin_id: String,
+        external_id: String,
+    ) -> Result<VideoTarget> {
+        let s = self.services.clone();
+        self.run(async move { s.plugins.video(&plugin_id, &external_id).await })
+            .await
+    }
+
+    /// 让可选的视频提供方插件把其他音源的曲目映射到官方视频页。
+    pub async fn plugin_resolve_video(
+        &self,
+        resolver_id: String,
+        source_plugin_id: String,
+        external_id: String,
+        title: Option<String>,
+        artists: Vec<String>,
+    ) -> Result<VideoTarget> {
+        let s = self.services.clone();
+        self.run(async move {
+            s.plugins
+                .resolve_video(
+                    &resolver_id,
+                    &source_plugin_id,
+                    &external_id,
+                    title.as_deref(),
+                    &artists,
+                )
+                .await
+        })
+        .await
+    }
+
+    /// Browse a source plugin's home, folders and collections.
+    pub async fn browse_plugin(
+        &self,
+        plugin_id: String,
+        path: String,
+        cursor: Option<String>,
+    ) -> Result<plugins::PluginBrowsePage> {
+        let s = self.services.clone();
+        self.run(async move {
+            let page = s
+                .plugins
+                .browse(&plugin_id, &path, cursor.as_deref())
+                .await?;
+            if !page.tracks.is_empty() {
+                s.events.emit(CoreEvent::LibraryChanged {
+                    scope: LibraryScope::Catalog,
+                });
+            }
+            Ok(page)
+        })
+        .await
+    }
+
+    /// 本地插件目录（`<data_dir>/plugins`）。设置页可以展示或复制这个路径。
+    pub fn plugins_dir(&self) -> String {
+        self.services.plugins.root().to_string_lossy().into_owned()
+    }
+
+    /// 已安装插件列表。清单损坏的插件也会返回，错误放在 `error` 字段。
+    pub async fn plugins(&self) -> Result<Vec<plugins::PluginInfo>> {
+        self.services.plugins.list().await
+    }
+
+    /// 从本地文件夹或 `.zip` 安装插件。
+    pub async fn install_plugin_from_path(&self, path: String) -> Result<plugins::PluginInfo> {
+        self.services
+            .plugins
+            .install(std::path::Path::new(&path))
+            .await
+    }
+
+    /// 启用 / 停用插件。状态持久化在资料库设置里。
+    pub async fn set_plugin_enabled(&self, plugin_id: String, enabled: bool) -> Result<()> {
+        self.services.plugins.set_enabled(&plugin_id, enabled).await
+    }
+
+    /// Grant or revoke execution of a plugin's declared Android native extension.
+    pub async fn set_plugin_native_android_allowed(
+        &self,
+        plugin_id: String,
+        allowed: bool,
+    ) -> Result<()> {
+        self.services
+            .plugins
+            .set_native_android_allowed(&plugin_id, allowed)
+            .await
+    }
+
+    /// 移除插件目录、插件数据和相关设置。
+    pub async fn remove_plugin(&self, plugin_id: String) -> Result<()> {
+        self.services.plugins.remove(&plugin_id).await
+    }
+
+    /// 插件声明的设置项及当前值（密码项不回传值）。
+    pub async fn plugin_settings(
+        &self,
+        plugin_id: String,
+    ) -> Result<Vec<plugins::PluginSettingView>> {
+        self.services.plugins.settings(&plugin_id).await
+    }
+
+    /// 保存一个插件设置项。
+    pub async fn set_plugin_setting(
+        &self,
+        plugin_id: String,
+        key: String,
+        value: String,
+    ) -> Result<()> {
+        self.services
+            .plugins
+            .set_setting(&plugin_id, &key, &value)
+            .await
+    }
+}
+
+impl LekisCore {
+    /// Search a specific enabled source plugin; results use ordinary queue-compatible IDs.
+    pub async fn search_plugin(
+        &self,
+        plugin_id: String,
+        query: String,
+        limit: u32,
+    ) -> Result<SearchResults> {
+        self.plugin_service()
+            .search_plugin(plugin_id, query, limit)
+            .await
+    }
+
+    /// 打开某首源曲目的官方视频页；插件只返回页面地址，不返回视频流。
+    pub async fn plugin_video(
+        &self,
+        plugin_id: String,
+        external_id: String,
+    ) -> Result<VideoTarget> {
+        self.plugin_service()
+            .plugin_video(plugin_id, external_id)
+            .await
+    }
+
+    /// 让可选的视频提供方插件把其他音源的曲目映射到官方视频页。
+    pub async fn plugin_resolve_video(
+        &self,
+        resolver_id: String,
+        source_plugin_id: String,
+        external_id: String,
+        title: Option<String>,
+        artists: Vec<String>,
+    ) -> Result<VideoTarget> {
+        self.plugin_service()
+            .plugin_resolve_video(resolver_id, source_plugin_id, external_id, title, artists)
+            .await
+    }
+
+    /// Browse a source plugin's home, folders and collections.
+    pub async fn browse_plugin(
+        &self,
+        plugin_id: String,
+        path: String,
+        cursor: Option<String>,
+    ) -> Result<plugins::PluginBrowsePage> {
+        self.plugin_service()
+            .browse_plugin(plugin_id, path, cursor)
+            .await
+    }
+
+    /// 本地插件目录（`<data_dir>/plugins`）。设置页可以展示或复制这个路径。
+    pub fn plugins_dir(&self) -> String {
+        self.plugin_service().plugins_dir()
+    }
+
+    /// 已安装插件列表。清单损坏的插件也会返回，错误放在 `error` 字段。
+    pub async fn plugins(&self) -> Result<Vec<plugins::PluginInfo>> {
+        self.plugin_service().plugins().await
+    }
+
+    /// 从本地文件夹或 `.zip` 安装插件。
+    pub async fn install_plugin_from_path(&self, path: String) -> Result<plugins::PluginInfo> {
+        self.plugin_service().install_plugin_from_path(path).await
+    }
+
+    /// 启用 / 停用插件。状态持久化在资料库设置里。
+    pub async fn set_plugin_enabled(&self, plugin_id: String, enabled: bool) -> Result<()> {
+        self.plugin_service()
+            .set_plugin_enabled(plugin_id, enabled)
+            .await
+    }
+
+    /// Grant or revoke execution of a plugin's declared Android native extension.
+    pub async fn set_plugin_native_android_allowed(
+        &self,
+        plugin_id: String,
+        allowed: bool,
+    ) -> Result<()> {
+        self.plugin_service()
+            .set_plugin_native_android_allowed(plugin_id, allowed)
+            .await
+    }
+
+    /// 移除插件目录、插件数据和相关设置。
+    pub async fn remove_plugin(&self, plugin_id: String) -> Result<()> {
+        self.plugin_service().remove_plugin(plugin_id).await
+    }
+
+    /// 插件声明的设置项及当前值（密码项不回传值）。
+    pub async fn plugin_settings(
+        &self,
+        plugin_id: String,
+    ) -> Result<Vec<plugins::PluginSettingView>> {
+        self.plugin_service().plugin_settings(plugin_id).await
+    }
+
+    /// 保存一个插件设置项。
+    pub async fn set_plugin_setting(
+        &self,
+        plugin_id: String,
+        key: String,
+        value: String,
+    ) -> Result<()> {
+        self.plugin_service()
+            .set_plugin_setting(plugin_id, key, value)
+            .await
+    }
+}

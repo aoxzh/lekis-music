@@ -6,8 +6,8 @@ import 'dart:typed_data';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../rust/api/core.dart' as core;
-import '../../rust/api/dto.dart';
+import '../../bridge/core_api.dart' as core;
+import '../../bridge/dto.dart';
 
 /// 10 段中心频率（Hz），顺序必须和 Rust 侧一致。
 const equalizerBandFrequenciesHz = <double>[

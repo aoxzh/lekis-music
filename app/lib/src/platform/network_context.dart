@@ -9,7 +9,7 @@ import 'dart:async';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:lekis/src/rust/api/core.dart' as core;
+import 'package:lekis/src/bridge/core_api.dart' as core;
 
 /// 根据当前连接判断是否在外；断网（或拿不到信息）时返回 `null`，表示不改。
 @visibleForTesting

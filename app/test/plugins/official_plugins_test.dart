@@ -3,7 +3,7 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lekis/src/features/plugins/official_plugins.dart';
-import 'package:lekis/src/rust/api/dto.dart';
+import 'package:lekis/src/bridge/dto.dart';
 import 'package:lekis/src/rust/frb_generated.dart';
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
 
@@ -14,10 +14,10 @@ class _Api implements RustLibApi {
   bool? enabled;
 
   @override
-  Future<List<PluginInfoDto>> crateApiCorePlugins() async => const [];
+  Future<List<PluginInfoDto>> crateApiCorePluginsPlugins() async => const [];
 
   @override
-  Future<PluginInfoDto> crateApiCoreInstallPluginFromPath({
+  Future<PluginInfoDto> crateApiCorePluginsInstallPluginFromPath({
     required String path,
   }) async {
     installedPath = path;
@@ -49,7 +49,7 @@ class _Api implements RustLibApi {
   }
 
   @override
-  Future<void> crateApiCoreSetPluginEnabled({
+  Future<void> crateApiCorePluginsSetPluginEnabled({
     required String pluginId,
     required bool enabled,
   }) async {

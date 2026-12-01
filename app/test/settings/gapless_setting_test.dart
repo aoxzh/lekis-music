@@ -13,7 +13,7 @@ import 'package:lekis/src/features/settings/usb_bit_perfect_providers.dart';
 import 'package:lekis/src/features/settings/widgets/settings_widgets.dart';
 import 'package:lekis/src/features/sources/sources_providers.dart';
 import 'package:lekis/src/platform/ui_profile.dart';
-import 'package:lekis/src/rust/api/dto.dart';
+import 'package:lekis/src/bridge/dto.dart';
 import 'package:lekis/src/rust/frb_generated.dart';
 import 'package:lekis/src/theme/theme.dart';
 import 'package:material_ui/material_ui.dart';
@@ -27,11 +27,11 @@ class _CoreSettings implements RustLibApi {
   final writes = <(String, String)>[];
 
   @override
-  Future<String?> crateApiCoreGetSetting({required String key}) async =>
+  Future<String?> crateApiCoreLibraryGetSetting({required String key}) async =>
       values[key];
 
   @override
-  Future<void> crateApiCoreSetSetting({
+  Future<void> crateApiCoreLibrarySetSetting({
     required String key,
     required String value,
   }) async {

@@ -11,7 +11,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:home_widget/home_widget.dart';
 
-import 'package:lekis/src/rust/api/core.dart' as core;
+import 'package:lekis/src/bridge/core_api.dart' as core;
 
 const _provider = 'dev.lekis.lekis.LekisPlayerWidget';
 

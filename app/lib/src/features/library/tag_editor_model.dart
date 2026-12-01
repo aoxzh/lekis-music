@@ -4,7 +4,7 @@
 // 批量编辑：字段留空表示"保持每首歌原来的值"，只把用户填写的字段合并进各自覆盖层。
 
 import 'package:lekis/src/l10n/app_l10n.dart';
-import 'package:lekis/src/rust/api/dto.dart';
+import 'package:lekis/src/bridge/dto.dart';
 
 /// 一次标签编辑表单的文本值。数字字段也用字符串保存，便于"留空 = 不修改"。
 class TagEditDraft {

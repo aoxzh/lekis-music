@@ -19,14 +19,14 @@ import 'package:lekis/src/features/now_playing/artwork_editor_sheet.dart';
 import 'package:lekis/src/features/now_playing/lyrics_editor_sheet.dart';
 import 'package:lekis/src/features/now_playing/lyrics_parser.dart';
 import 'package:lekis/src/features/now_playing/now_playing_providers.dart';
-import 'package:lekis/src/features/now_playing/track_sources_sheet.dart';
+import 'package:lekis/src/features/library/track_sources_sheet.dart';
 import 'package:lekis/src/features/player/player_providers.dart';
 import 'package:lekis/src/features/player/video_action.dart';
 import 'package:lekis/src/features/player/video_target.dart';
 import 'package:lekis/src/features/playlists/add_to_playlist_sheet.dart';
 import 'package:lekis/src/l10n/app_l10n.dart';
-import 'package:lekis/src/rust/api/core.dart' as core;
-import 'package:lekis/src/rust/api/dto.dart';
+import 'package:lekis/src/bridge/core_api.dart' as core;
+import 'package:lekis/src/bridge/dto.dart';
 import 'package:lekis/src/theme/theme.dart';
 import 'package:lekis/src/widgets/action_menu.dart';
 import 'package:material_ui/material_ui.dart';
@@ -394,7 +394,7 @@ class _MoreButton extends ConsumerWidget {
             showTrackSourcesSheet(
               context,
               trackId: track.id,
-              title: track.title,
+              trackTitle: track.title,
             );
           case _MoreAction.copyInfo:
             unawaited(_copyInfo(context));

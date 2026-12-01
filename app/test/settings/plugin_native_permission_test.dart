@@ -4,7 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lekis/src/features/plugins/plugin_detail_sheet.dart';
 import 'package:lekis/src/features/settings/widgets/settings_widgets.dart';
-import 'package:lekis/src/rust/api/dto.dart';
+import 'package:lekis/src/bridge/dto.dart';
 import 'package:lekis/src/rust/frb_generated.dart';
 import 'package:lekis/src/theme/theme.dart';
 import 'package:material_ui/material_ui.dart';
@@ -14,11 +14,11 @@ class _Api implements RustLibApi {
   Completer<void>? pending;
   bool fail = false;
   @override
-  Future<List<PluginSettingDto>> crateApiCorePluginSettings({
+  Future<List<PluginSettingDto>> crateApiCorePluginsPluginSettings({
     required String pluginId,
   }) async => [];
   @override
-  Future<void> crateApiCoreSetPluginNativeAndroidAllowed({
+  Future<void> crateApiCorePluginsSetPluginNativeAndroidAllowed({
     required String pluginId,
     required bool allowed,
   }) async {

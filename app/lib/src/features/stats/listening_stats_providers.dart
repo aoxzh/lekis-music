@@ -1,7 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lekis/src/features/library/library_providers.dart';
-import 'package:lekis/src/rust/api/core.dart' as core;
-import 'package:lekis/src/rust/api/dto.dart';
+import 'package:lekis/src/bridge/core_api.dart' as core;
+import 'package:lekis/src/bridge/dto.dart';
 
 /// Years that contain at least one play event, newest first (DIS-06).
 final listeningYearsProvider = FutureProvider.autoDispose<List<int>>((

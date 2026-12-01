@@ -13,7 +13,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge.dart' show Int64List;
 
 import '../../rust/api/connect.dart' as core;
-import '../../rust/api/dto.dart' as dto;
+import '../../bridge/dto.dart' as dto;
 
 /// 局域网里的一台 Lekis（mDNS 看到的或手动添加的）。
 @immutable

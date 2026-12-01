@@ -14,7 +14,7 @@ import 'package:archive/archive.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
-import '../../rust/api/dto.dart';
+import '../../bridge/dto.dart';
 import 'app_updater.dart';
 
 /// The project repository (About, issues, releases).

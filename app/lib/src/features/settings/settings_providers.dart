@@ -3,8 +3,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../rust/api/core.dart' as core;
-import '../../rust/api/dto.dart';
+import '../../bridge/core_api.dart' as core;
+import '../../bridge/dto.dart';
 
 /// 核心设置项键名。
 abstract final class SettingKeys {

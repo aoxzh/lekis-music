@@ -1,0 +1,145 @@
+//! 曲目覆盖层与音频文件标签写回领域服务。
+
+use super::LibraryService;
+use crate::LekisCore;
+use lekis_library::{BatchTagWriteItem, TagWriteResult};
+use lekis_types::*;
+
+impl LibraryService {
+    /// 给曲目写覆盖层（补全结果 / 手动修正，不改原文件）。
+    pub async fn set_track_overlay(
+        &self,
+        id: TrackId,
+        overlay: Option<TrackOverlay>,
+    ) -> Result<()> {
+        let s = self.services.clone();
+        self.run(async move { s.library.set_track_overlay(id, overlay).await })
+            .await?;
+        self.emit_library_changed();
+        Ok(())
+    }
+
+    /// 读手工标签覆盖层（LIB-13）。没有覆盖层返回 `None`。
+    pub async fn track_tag_overrides(&self, id: TrackId) -> Result<Option<TrackTagOverrides>> {
+        let s = self.services.clone();
+        self.run(async move { s.library.track_tag_overrides(id).await })
+            .await
+    }
+
+    /// 读本地文件里的现有标签（编辑对话框预填用，不读覆盖层）。
+    pub async fn read_track_file_tags(&self, id: TrackId) -> Result<TrackTagOverrides> {
+        let s = self.services.clone();
+        self.run(async move { s.library.read_track_file_tags(id).await })
+            .await
+    }
+
+    /// 保存手工标签覆盖层（只改资料库，不碰文件）。
+    pub async fn set_track_tag_overrides(
+        &self,
+        id: TrackId,
+        fields: TrackTagOverrides,
+    ) -> Result<()> {
+        let s = self.services.clone();
+        self.run(async move { s.library.set_track_tag_overrides(id, fields).await })
+            .await?;
+        self.emit_library_changed();
+        Ok(())
+    }
+
+    /// 清除手工标签覆盖层。
+    pub async fn clear_track_tag_overrides(&self, id: TrackId) -> Result<()> {
+        let s = self.services.clone();
+        self.run(async move { s.library.clear_track_tag_overrides(id).await })
+            .await?;
+        self.emit_library_changed();
+        Ok(())
+    }
+
+    /// 把当前覆盖层写回音频文件（先备份，失败时尝试自动恢复）。
+    pub async fn write_track_tags(&self, id: TrackId) -> Result<TagWriteResult> {
+        let s = self.services.clone();
+        let result = self
+            .run(async move { s.library.write_track_tags(id).await })
+            .await?;
+        self.emit_library_changed();
+        Ok(result)
+    }
+
+    /// 从备份恢复上一份原标签；成功后清除覆盖层。
+    pub async fn restore_track_tags(&self, id: TrackId) -> Result<TagWriteResult> {
+        let s = self.services.clone();
+        let result = self
+            .run(async move { s.library.restore_track_tags(id).await })
+            .await?;
+        self.emit_library_changed();
+        Ok(result)
+    }
+
+    /// 批量写回，逐项返回；单首失败不影响其余曲目。
+    pub async fn batch_write_track_tags(
+        &self,
+        ids: Vec<TrackId>,
+    ) -> Result<Vec<BatchTagWriteItem>> {
+        let s = self.services.clone();
+        let results = self
+            .run(async move { s.library.batch_write_track_tags(ids).await })
+            .await?;
+        if results.iter().any(|item| item.result.is_some()) {
+            self.emit_library_changed();
+        }
+        Ok(results)
+    }
+}
+
+impl LekisCore {
+    /// 给曲目写覆盖层（补全结果 / 手动修正，不改原文件）。
+    pub async fn set_track_overlay(
+        &self,
+        id: TrackId,
+        overlay: Option<TrackOverlay>,
+    ) -> Result<()> {
+        self.library().set_track_overlay(id, overlay).await
+    }
+
+    /// 读手工标签覆盖层（LIB-13）。没有覆盖层返回 `None`。
+    pub async fn track_tag_overrides(&self, id: TrackId) -> Result<Option<TrackTagOverrides>> {
+        self.library().track_tag_overrides(id).await
+    }
+
+    /// 读本地文件里的现有标签（编辑对话框预填用，不读覆盖层）。
+    pub async fn read_track_file_tags(&self, id: TrackId) -> Result<TrackTagOverrides> {
+        self.library().read_track_file_tags(id).await
+    }
+
+    /// 保存手工标签覆盖层（只改资料库，不碰文件）。
+    pub async fn set_track_tag_overrides(
+        &self,
+        id: TrackId,
+        fields: TrackTagOverrides,
+    ) -> Result<()> {
+        self.library().set_track_tag_overrides(id, fields).await
+    }
+
+    /// 清除手工标签覆盖层。
+    pub async fn clear_track_tag_overrides(&self, id: TrackId) -> Result<()> {
+        self.library().clear_track_tag_overrides(id).await
+    }
+
+    /// 把当前覆盖层写回音频文件（先备份，失败时尝试自动恢复）。
+    pub async fn write_track_tags(&self, id: TrackId) -> Result<TagWriteResult> {
+        self.library().write_track_tags(id).await
+    }
+
+    /// 从备份恢复上一份原标签；成功后清除覆盖层。
+    pub async fn restore_track_tags(&self, id: TrackId) -> Result<TagWriteResult> {
+        self.library().restore_track_tags(id).await
+    }
+
+    /// 批量写回，逐项返回；单首失败不影响其余曲目。
+    pub async fn batch_write_track_tags(
+        &self,
+        ids: Vec<TrackId>,
+    ) -> Result<Vec<BatchTagWriteItem>> {
+        self.library().batch_write_track_tags(ids).await
+    }
+}

@@ -6,7 +6,7 @@
 
 import 'package:material_ui/material_ui.dart';
 
-import '../rust/api/core.dart' as core;
+import '../bridge/core_api.dart' as core;
 
 class LekisLocale extends StatefulWidget {
   const LekisLocale({super.key, required this.locale, required this.child});

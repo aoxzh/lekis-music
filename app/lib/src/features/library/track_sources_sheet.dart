@@ -6,8 +6,8 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart'
 import 'package:material_ui/material_ui.dart';
 
 import '../../l10n/app_l10n.dart';
-import '../../rust/api/core.dart' as core;
-import '../../rust/api/dto.dart';
+import '../../bridge/core_api.dart' as core;
+import '../../bridge/dto.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/adaptive_panel.dart';
 import '../downloads/downloads_models.dart' show formatBytes;

@@ -12,7 +12,7 @@ import 'package:lekis/src/features/library/library_providers.dart';
 import 'package:lekis/src/features/now_playing/now_playing_artwork.dart';
 import 'package:lekis/src/features/player/player_providers.dart';
 import 'package:lekis/src/features/player/widgets/current_track.dart';
-import 'package:lekis/src/rust/api/dto.dart';
+import 'package:lekis/src/bridge/dto.dart';
 import 'package:lekis/src/rust/frb_generated.dart';
 import 'package:lekis/src/theme/theme.dart';
 import 'package:material_ui/material_ui.dart';
@@ -29,13 +29,13 @@ class _Api implements RustLibApi {
   bool smallBucketMissing = false;
 
   @override
-  Future<ArtworkDto?> crateApiCoreArtwork({required int trackId}) async {
+  Future<ArtworkDto?> crateApiCoreEnrichArtwork({required int trackId}) async {
     requests.add(trackId);
     return pending == null ? result : pending!.future;
   }
 
   @override
-  String crateApiCoreArtworkPath({required String hash, required int width}) {
+  String crateApiCoreEnrichArtworkPath({required String hash, required int width}) {
     expect(hash, _cover.hash);
     widths.add(width);
     return smallBucketMissing && width < 1024 ? '$file.missing' : file;

@@ -8,7 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge.dart' show Int64List;
 import 'package:lekis/src/features/player/player_providers.dart';
 import 'package:lekis/src/features/podcasts/podcast_strings.dart';
-import 'package:lekis/src/rust/api/core.dart' as core;
+import 'package:lekis/src/bridge/core_api.dart' as core;
 import 'package:lekis/src/rust/api/podcast.dart' as rust;
 
 export 'package:lekis/src/rust/api/podcast.dart'

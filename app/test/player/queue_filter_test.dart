@@ -7,7 +7,7 @@ import 'package:lekis/src/features/library/library_providers.dart';
 import 'package:lekis/src/features/player/player_providers.dart';
 import 'package:lekis/src/features/player/queue_panel.dart';
 import 'package:lekis/src/features/player/queue_view.dart';
-import 'package:lekis/src/rust/api/dto.dart';
+import 'package:lekis/src/bridge/dto.dart';
 import 'package:lekis/src/rust/frb_generated.dart';
 import 'package:lekis/src/theme/theme.dart';
 import 'package:material_ui/material_ui.dart';
@@ -29,7 +29,7 @@ class _QueueApi implements RustLibApi {
   Completer<void>? gate;
 
   @override
-  Future<List<TrackRowDto>> crateApiCoreQueueItems({
+  Future<List<TrackRowDto>> crateApiCorePlaybackQueueItems({
     required int offset,
     required int limit,
   }) async {
@@ -50,7 +50,7 @@ class _QueueApi implements RustLibApi {
   }
 
   @override
-  void crateApiCorePlayTracks({
+  void crateApiCorePlaybackPlayTracks({
     required Int64List trackIds,
     required int start,
   }) {
@@ -59,13 +59,13 @@ class _QueueApi implements RustLibApi {
   }
 
   @override
-  void crateApiCoreQueueMove({required int from, required int to}) {
+  void crateApiCorePlaybackQueueMove({required int from, required int to}) {
     moves.add((from, to));
     ids.insert(to, ids.removeAt(from));
   }
 
   @override
-  PlaybackSnapshotDto crateApiCorePlaybackSnapshot() => PlaybackSnapshotDto(
+  PlaybackSnapshotDto crateApiCorePlaybackPlaybackSnapshot() => PlaybackSnapshotDto(
     state: PlaybackStateDto.playing,
     positionMs: BigInt.zero,
     durationMs: BigInt.zero,

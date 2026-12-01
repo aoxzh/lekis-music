@@ -12,7 +12,7 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../rust/api/dto.dart';
+import '../../bridge/dto.dart';
 import 'connect_gateway.dart';
 
 /// 这一层看到的全部 Connect 状态。

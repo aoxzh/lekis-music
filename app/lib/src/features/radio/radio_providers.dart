@@ -4,8 +4,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 // Bridge's own Int64List wrapper (not dart:typed_data's).
 import 'package:flutter_rust_bridge/flutter_rust_bridge.dart' show Int64List;
-import 'package:lekis/src/rust/api/core.dart' as core;
-import 'package:lekis/src/rust/api/dto.dart';
+import 'package:lekis/src/bridge/core_api.dart' as core;
+import 'package:lekis/src/bridge/dto.dart';
 
 /// 浏览一页电台。
 const int radioPageSize = 50;

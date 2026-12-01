@@ -7,7 +7,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../rust/api/core.dart' as core;
+import '../../bridge/core_api.dart' as core;
 
 abstract final class DesktopTraySettingKeys {
   static const trayEnabled = 'desktop.tray.enabled';

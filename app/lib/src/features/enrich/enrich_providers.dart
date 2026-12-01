@@ -4,8 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../bridge/core_events.dart';
-import '../../rust/api/core.dart' as core;
-import '../../rust/api/dto.dart';
+import '../../bridge/core_api.dart' as core;
+import '../../bridge/dto.dart';
 import 'enrich_models.dart';
 
 /// 一次最多拉多少条候选进页面。

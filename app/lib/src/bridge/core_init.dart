@@ -6,8 +6,8 @@ import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 
 import 'package:lekis/src/l10n/app_l10n.dart';
-import 'package:lekis/src/rust/api/core.dart';
-import 'package:lekis/src/rust/api/dto.dart';
+import 'package:lekis/src/bridge/core_api.dart';
+import 'package:lekis/src/bridge/dto.dart';
 
 /// Dev / screenshot overrides: `--dart-define=LEKIS_DATA_DIR=<dir>` swaps the
 /// database and `LEKIS_CACHE_DIR=<dir>` keeps its artwork cache self-contained.

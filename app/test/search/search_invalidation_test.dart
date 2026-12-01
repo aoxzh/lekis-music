@@ -4,7 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lekis/src/bridge/core_events.dart';
 import 'package:lekis/src/features/search/search_providers.dart';
-import 'package:lekis/src/rust/api/dto.dart';
+import 'package:lekis/src/bridge/dto.dart';
 import 'package:lekis/src/rust/frb_generated.dart';
 
 final _results = SearchResultsDto(
@@ -30,7 +30,7 @@ class _Api implements RustLibApi {
   var libraryCalls = 0;
 
   @override
-  Future<SearchResultsDto> crateApiCoreSearch({
+  Future<SearchResultsDto> crateApiCoreLibrarySearch({
     required String text,
     required int limit,
   }) async {
@@ -39,7 +39,7 @@ class _Api implements RustLibApi {
   }
 
   @override
-  Future<SearchResultsDto> crateApiCoreSearchPlugin({
+  Future<SearchResultsDto> crateApiCorePluginsSearchPlugin({
     required String pluginId,
     required String query,
     required int limit,

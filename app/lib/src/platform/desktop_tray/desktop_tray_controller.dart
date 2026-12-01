@@ -21,7 +21,7 @@ import '../../features/player/player_providers.dart';
 import '../../features/settings/desktop_tray_settings.dart';
 import '../../l10n/app_l10n.dart';
 import '../../l10n/app_locale.dart';
-import '../../rust/api/core.dart' as core;
+import '../../bridge/core_api.dart' as core;
 import 'desktop_tray_menu_state.dart';
 
 const String _trayIconAsset = 'assets/brand/tray_icon.ico';

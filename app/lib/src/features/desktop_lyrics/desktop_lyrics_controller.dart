@@ -10,9 +10,9 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../rust/api/core.dart' as core;
+import '../../bridge/core_api.dart' as core;
 import '../../rust/api/desktop_lyrics.dart' as bridge;
-import '../../rust/api/dto.dart';
+import '../../bridge/dto.dart';
 import '../now_playing/lyrics_parser.dart';
 import '../now_playing/now_playing_providers.dart';
 import '../player/player_providers.dart';

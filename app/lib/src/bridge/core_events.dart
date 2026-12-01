@@ -2,8 +2,8 @@
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import 'package:lekis/src/rust/api/core.dart';
-import 'package:lekis/src/rust/api/dto.dart';
+import 'package:lekis/src/bridge/core_api.dart';
+import 'package:lekis/src/bridge/dto.dart';
 
 /// The one subscription to the core's event stream for this process.
 /// Created lazily on first access and never cancelled, so late listeners

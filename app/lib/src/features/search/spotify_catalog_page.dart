@@ -4,7 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../l10n/app_l10n.dart';
 import '../../platform/external_url.dart';
-import '../../rust/api/core.dart' as core;
+import '../../bridge/core_api.dart' as core;
 
 const _spotifyCredential = 'lekis.spotify.access_token';
 const _appleCredential = 'lekis.apple_music.developer_token';

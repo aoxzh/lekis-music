@@ -5,7 +5,7 @@
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../rust/api/core.dart' as core;
+import '../bridge/core_api.dart' as core;
 
 /// 核心设置键：导航栏位置。
 const String navBarPositionSettingKey = 'ui.nav_position';

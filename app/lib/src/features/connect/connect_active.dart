@@ -6,7 +6,7 @@
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../rust/api/dto.dart';
+import '../../bridge/dto.dart';
 import 'connect_gateway.dart';
 import 'connect_providers.dart';
 

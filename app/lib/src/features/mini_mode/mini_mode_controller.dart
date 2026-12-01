@@ -20,7 +20,7 @@ import 'package:nativeapi/nativeapi.dart' as na show DisplayManager;
 import 'package:window_manager/window_manager.dart';
 
 import '../../platform/ui_profile.dart';
-import '../../rust/api/core.dart' as core;
+import '../../bridge/core_api.dart' as core;
 
 abstract final class MiniModeSettingKeys {
   /// `x,y` of the mini window's top-left corner, in logical screen pixels.

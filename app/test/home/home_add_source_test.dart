@@ -10,7 +10,7 @@ import 'package:lekis/src/features/sources/widgets/add_source.dart';
 import 'package:lekis/src/features/sources/widgets/source_list.dart';
 import 'package:lekis/src/features/sync/sync_providers.dart';
 import 'package:lekis/src/platform/ui_profile.dart';
-import 'package:lekis/src/rust/api/dto.dart';
+import 'package:lekis/src/bridge/dto.dart';
 import 'package:lekis/src/shell/app_shell.dart';
 import 'package:lekis/src/shell/nav_icon.dart';
 import 'package:lekis/src/theme/theme.dart';

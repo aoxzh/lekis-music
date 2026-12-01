@@ -7,7 +7,7 @@
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:lekis/src/rust/api/core.dart' as core;
+import 'package:lekis/src/bridge/core_api.dart' as core;
 import 'package:lekis/src/rust/api/error.dart';
 
 class LovedOverridesController extends Notifier<Map<int, bool>> {

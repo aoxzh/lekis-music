@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lekis/src/features/player/player_providers.dart';
 import 'package:lekis/src/platform/desktop_tray/desktop_tray_menu_state.dart';
-import 'package:lekis/src/rust/api/dto.dart';
+import 'package:lekis/src/bridge/dto.dart';
 
 void main() {
   group('DesktopTrayMenuState.fromPlayback', () {

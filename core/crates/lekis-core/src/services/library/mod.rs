@@ -1,0 +1,951 @@
+//! 音乐资料库领域服务（目录查询、搜索、歌单、补全、标签、离线缓存与统计）。
+
+pub mod enrich;
+pub mod playlists;
+pub mod tags;
+
+use crate::{
+    connect, health, offline, podcast, radio,
+    runtime::{op_json, run_on, Services},
+    sync_engine, HealthScanReport, LekisCore,
+};
+use lekis_library::{
+    DuplicateGroup, HealthIssueKind, LetterOffset, LibraryHealthEntry, LibraryHealthSummary,
+    ListeningSummary, OfflineDownload, OfflineStats, TrackUserState,
+};
+use lekis_types::*;
+use std::future::Future;
+use std::sync::Arc;
+use tokio::runtime::Handle;
+
+/// 音乐资料库领域服务。
+#[derive(Clone)]
+pub struct LibraryService {
+    pub(crate) handle: Handle,
+    pub(crate) services: Arc<Services>,
+}
+
+impl LibraryService {
+    pub(crate) fn new(handle: Handle, services: Arc<Services>) -> Self {
+        Self { handle, services }
+    }
+
+    pub(crate) async fn run<F, T>(&self, fut: F) -> Result<T>
+    where
+        F: Future<Output = Result<T>> + Send + 'static,
+        T: Send + 'static,
+    {
+        run_on(&self.handle, fut).await
+    }
+
+    pub(crate) fn emit_library_changed(&self) {
+        self.services.emit_library_changed();
+    }
+
+    /// 分页列出曲目。
+    pub async fn list_tracks(&self, query: TrackQuery) -> Result<Vec<TrackRow>> {
+        let s = self.services.clone();
+        self.run(async move { s.library.list_track_rows(query).await })
+            .await
+    }
+
+    /// Page through the library IDs carried by one group of sources.
+    pub async fn list_tracks_by_source(
+        &self,
+        scope: TrackSourceScope,
+        query: TrackQuery,
+    ) -> Result<Vec<TrackRow>> {
+        let s = self.services.clone();
+        self.run(async move { s.library.list_tracks_by_source(scope, query).await })
+            .await
+    }
+
+    /// List albums using only tracks belonging to the selected source.
+    pub async fn list_albums_by_source(
+        &self,
+        scope: TrackSourceScope,
+        sort: TrackSort,
+        offset: u32,
+        limit: u32,
+    ) -> Result<Vec<Album>> {
+        let s = self.services.clone();
+        self.run(async move {
+            s.library
+                .list_albums_by_source(scope, sort, offset, limit)
+                .await
+        })
+        .await
+    }
+
+    /// Fetch category metadata for the matching input tracks in one batch.
+    pub async fn track_metadata_by_source(
+        &self,
+        scope: TrackSourceScope,
+        ids: Vec<TrackId>,
+    ) -> Result<Vec<ScopedTrackMetadata>> {
+        let s = self.services.clone();
+        self.run(async move { s.library.track_metadata_by_source(scope, ids).await })
+            .await
+    }
+
+    /// Keep matching input IDs in their original order.
+    pub async fn filter_track_ids_by_source(
+        &self,
+        scope: TrackSourceScope,
+        ids: Vec<TrackId>,
+    ) -> Result<Vec<TrackId>> {
+        let s = self.services.clone();
+        self.run(async move { s.library.filter_track_ids_by_source(scope, ids).await })
+            .await
+    }
+
+    /// 曲目详情。
+    ///
+    /// 负数的合成 `TrackId` 表示网络电台（SRC-11），返回一个时长 0 的虚拟曲目，
+    /// 让「正在播放」和播放队列不需要为电台单独做 UI。
+    pub async fn get_track(&self, id: TrackId) -> Result<Track> {
+        let s = self.services.clone();
+        self.run(async move {
+            if let Some(station_id) = RadioStationId::from_track_id(id) {
+                let station = s.library.radio_station(station_id).await?;
+                return Ok(radio::station_track(&station));
+            }
+            if let Some(episode_id) = PodcastEpisodeId::from_track_id(id) {
+                let episode = s.library.podcast_episode(episode_id).await?;
+                return Ok(podcast::episode_track(&episode));
+            }
+            if let Some(media) = connect::media::remote_media(&s, id) {
+                return Ok(media.as_track(id));
+            }
+            if ConnectMediaId::from_track_id(id).is_some() {
+                return Err(LekisError::not_found("远端曲目已失效"));
+            }
+            s.library.get_track(id).await
+        })
+        .await
+    }
+
+    /// 曲目详情 + 用户状态（收藏、评分、播放次数）。
+    pub async fn get_track_with_state(&self, id: TrackId) -> Result<(Track, TrackUserState)> {
+        let s = self.services.clone();
+        self.run(async move {
+            if let Some(station_id) = RadioStationId::from_track_id(id) {
+                let station = s.library.radio_station(station_id).await?;
+                let state = TrackUserState {
+                    loved: station.favorite,
+                    rating: None,
+                    play_count: 0,
+                    updated_hlc: None,
+                };
+                return Ok((radio::station_track(&station), state));
+            }
+            if let Some(episode_id) = PodcastEpisodeId::from_track_id(id) {
+                let episode = s.library.podcast_episode(episode_id).await?;
+                let state = TrackUserState {
+                    loved: false,
+                    rating: None,
+                    play_count: 0,
+                    updated_hlc: None,
+                };
+                return Ok((podcast::episode_track(&episode), state));
+            }
+            if let Some(media) = connect::media::remote_media(&s, id) {
+                let state = TrackUserState {
+                    loved: false,
+                    rating: None,
+                    play_count: 0,
+                    updated_hlc: None,
+                };
+                return Ok((media.as_track(id), state));
+            }
+            if ConnectMediaId::from_track_id(id).is_some() {
+                return Err(LekisError::not_found("远端曲目已失效"));
+            }
+            let track = s.library.get_track(id).await?;
+            let state = s.library.user_state(track.uid.clone()).await?;
+            Ok((track, state))
+        })
+        .await
+    }
+
+    /// 曲目总数。
+    pub async fn count_tracks(&self) -> Result<u64> {
+        let s = self.services.clone();
+        self.run(async move { s.library.track_count().await }).await
+    }
+
+    /// 专辑总数。
+    pub async fn count_albums(&self) -> Result<u64> {
+        let s = self.services.clone();
+        self.run(async move { s.library.album_count().await }).await
+    }
+
+    /// 艺人总数。
+    pub async fn count_artists(&self) -> Result<u64> {
+        let s = self.services.clone();
+        self.run(async move { s.library.artist_count().await })
+            .await
+    }
+
+    /// 某个流派的曲目数。
+    pub async fn count_genre_tracks(&self, name: String) -> Result<u64> {
+        let s = self.services.clone();
+        self.run(async move { s.library.genre_track_count(&name).await })
+            .await
+    }
+
+    /// 收藏的曲目数。
+    pub async fn count_loved(&self) -> Result<u64> {
+        let s = self.services.clone();
+        self.run(async move { s.library.loved_count().await }).await
+    }
+
+    /// 最近播放过的曲目（首页"继续收听"）。
+    pub async fn recently_played(&self, limit: u32) -> Result<Vec<TrackRow>> {
+        let s = self.services.clone();
+        self.run(async move { s.library.recently_played(limit).await })
+            .await
+    }
+
+    /// 搜索。
+    pub async fn search(&self, text: String, limit: u32) -> Result<SearchResults> {
+        let s = self.services.clone();
+        self.run(async move { s.library.search(&text, limit.min(100)).await })
+            .await
+    }
+
+    /// 分页列出重复组。每组的保留版本按无损 / 音质 / 文件大小挑选。
+    pub async fn duplicate_groups(&self, offset: u32, limit: u32) -> Result<Vec<DuplicateGroup>> {
+        let s = self.services.clone();
+        self.run(async move { s.library.duplicate_groups(offset, limit).await })
+            .await
+    }
+
+    /// 重复组总数。
+    pub async fn duplicate_group_count(&self) -> Result<u64> {
+        let s = self.services.clone();
+        self.run(async move { s.library.duplicate_group_count().await })
+            .await
+    }
+
+    /// 库健康汇总。
+    pub async fn library_health_summary(&self) -> Result<LibraryHealthSummary> {
+        let s = self.services.clone();
+        self.run(async move { s.library.library_health_summary().await })
+            .await
+    }
+
+    /// 某一类健康问题的条目数。
+    pub async fn library_health_count(&self, kind: HealthIssueKind) -> Result<u64> {
+        let s = self.services.clone();
+        self.run(async move { s.library.library_health_count(kind).await })
+            .await
+    }
+
+    /// 某一类健康问题的一页条目。
+    pub async fn library_health_page(
+        &self,
+        kind: HealthIssueKind,
+        offset: u32,
+        limit: u32,
+    ) -> Result<Vec<LibraryHealthEntry>> {
+        let s = self.services.clone();
+        self.run(async move { s.library.library_health_page(kind, offset, limit).await })
+            .await
+    }
+
+    /// 扫描所有文件系统音源的可读性，写入"损坏 / 不可读"状态。
+    ///
+    /// 一次性返回；每个文件只读 1 个字节，不解析标签，也不做频谱分析。
+    /// 某个音源整体打不开时只记录音源级错误，不会把它的所有文件都标成损坏。
+    pub async fn scan_library_health(&self) -> Result<HealthScanReport> {
+        let s = self.services.clone();
+        self.run(async move { health::scan(&s).await }).await
+    }
+
+    /// 专辑列表。`TrackSort::Artist` 按专辑艺人排序，其余维度同曲目列表。
+    pub async fn list_albums(
+        &self,
+        sort: TrackSort,
+        offset: u32,
+        limit: u32,
+    ) -> Result<Vec<Album>> {
+        let s = self.services.clone();
+        self.run(async move { s.library.list_albums(sort, offset, limit).await })
+            .await
+    }
+
+    /// 专辑详情。
+    pub async fn get_album(&self, id: AlbumId) -> Result<Album> {
+        let s = self.services.clone();
+        self.run(async move { s.library.get_album(id).await }).await
+    }
+
+    /// 专辑的生效封面（专辑自己没有时取它第一首有封面的曲目）。
+    pub async fn album_artwork(&self, id: AlbumId) -> Result<Option<lekis_library::ArtworkRow>> {
+        let s = self.services.clone();
+        self.run(async move {
+            let album = s.library.get_album(id).await?;
+            if let Some(hash) = album.artwork_hash {
+                return s.library.artwork_by_hash(&hash).await;
+            }
+            for (source_id, external_id) in s.library.remote_album_sources(id).await? {
+                let Ok(server) = s.resolver.server_for(source_id).await else {
+                    continue;
+                };
+                let mut candidates = vec![external_id];
+                candidates.extend(s.library.remote_album_track_ids(id, source_id).await?);
+                for candidate in candidates {
+                    let Ok(Some(bytes)) = server.album_artwork(&candidate).await else {
+                        continue;
+                    };
+                    let target = crate::enrich::ArtworkTarget {
+                        track_id: None,
+                        album_id: Some(id),
+                        replace_album: false,
+                    };
+                    if crate::enrich::store_artwork_bytes(
+                        &s.config.cache_dir,
+                        &s.library,
+                        target,
+                        bytes,
+                        "server",
+                    )
+                    .await
+                    .is_ok()
+                    {
+                        if let Some(hash) = s.library.get_album(id).await?.artwork_hash {
+                            return s.library.artwork_by_hash(&hash).await;
+                        }
+                    }
+                }
+            }
+            Ok(None)
+        })
+        .await
+    }
+
+    /// 艺人头像。没有时在线查一次（免 Key，名字须完全一致），查到就存下来。
+    pub async fn artist_artwork(&self, id: ArtistId) -> Result<Option<lekis_library::ArtworkRow>> {
+        let s = self.services.clone();
+        self.run(async move { s.enrich.artist_artwork(&s.library, id).await })
+            .await
+    }
+
+    /// 按 ID 取封面元数据。
+    pub async fn get_artwork(&self, id: ArtworkId) -> Result<lekis_library::ArtworkRow> {
+        let s = self.services.clone();
+        self.run(async move { s.library.get_artwork(id).await })
+            .await
+    }
+
+    /// 专辑里的曲目（按碟号 + 曲号）。
+    pub async fn album_tracks(
+        &self,
+        id: AlbumId,
+        offset: u32,
+        limit: u32,
+    ) -> Result<Vec<TrackRow>> {
+        let s = self.services.clone();
+        self.run(async move { s.library.album_tracks(id, offset, limit).await })
+            .await
+    }
+
+    /// Page through one album in disc order within the selected library source.
+    pub async fn album_tracks_by_source(
+        &self,
+        scope: TrackSourceScope,
+        id: AlbumId,
+        offset: u32,
+        limit: u32,
+    ) -> Result<Vec<TrackRow>> {
+        let s = self.services.clone();
+        self.run(async move {
+            s.library
+                .album_tracks_by_source(scope, id, offset, limit)
+                .await
+        })
+        .await
+    }
+
+    /// 专辑的艺人署名。
+    pub async fn album_artists(&self, id: AlbumId) -> Result<Vec<Artist>> {
+        let s = self.services.clone();
+        self.run(async move { s.library.album_artists(id).await })
+            .await
+    }
+
+    /// 艺人列表。
+    pub async fn list_artists(&self, offset: u32, limit: u32) -> Result<Vec<Artist>> {
+        let s = self.services.clone();
+        self.run(async move { s.library.list_artists(offset, limit).await })
+            .await
+    }
+
+    /// 艺人详情。
+    pub async fn get_artist(&self, id: ArtistId) -> Result<Artist> {
+        let s = self.services.clone();
+        self.run(async move { s.library.get_artist(id).await })
+            .await
+    }
+
+    /// 艺人参与的曲目。
+    pub async fn artist_tracks(
+        &self,
+        id: ArtistId,
+        offset: u32,
+        limit: u32,
+    ) -> Result<Vec<TrackRow>> {
+        let s = self.services.clone();
+        self.run(async move { s.library.artist_tracks(id, offset, limit).await })
+            .await
+    }
+
+    /// 艺人的专辑。
+    pub async fn artist_albums(&self, id: ArtistId, offset: u32, limit: u32) -> Result<Vec<Album>> {
+        let s = self.services.clone();
+        self.run(async move { s.library.artist_albums(id, offset, limit).await })
+            .await
+    }
+
+    /// 流派列表（名称 + 曲目数）。
+    pub async fn list_genres(&self, limit: u32) -> Result<Vec<GenreCount>> {
+        let s = self.services.clone();
+        self.run(async move { s.library.list_genres(limit).await })
+            .await
+    }
+
+    /// 某个流派的曲目。
+    pub async fn genre_tracks(
+        &self,
+        name: String,
+        offset: u32,
+        limit: u32,
+    ) -> Result<Vec<TrackRow>> {
+        let s = self.services.clone();
+        self.run(async move { s.library.genre_tracks(&name, offset, limit).await })
+            .await
+    }
+
+    /// 最近添加的曲目（首页用）。
+    pub async fn recently_added(&self, limit: u32) -> Result<Vec<TrackRow>> {
+        let s = self.services.clone();
+        self.run(async move { s.library.recently_added(limit).await })
+            .await
+    }
+
+    /// 收藏 / 取消收藏。
+    ///
+    /// 电台的负合成 ID 映射到电台收藏；普通曲目走原有 `user_state` 和同步日志。
+    pub async fn set_loved(&self, id: TrackId, loved: bool) -> Result<()> {
+        if let Some(station_id) = RadioStationId::from_track_id(id) {
+            crate::services::PlaybackService::new(self.handle.clone(), self.services.clone())
+                .radio_set_favorite(station_id, loved)
+                .await?;
+            return Ok(());
+        }
+        // 播客单集没有收藏（订阅在节目级别）；远端曲目不在本机资料库里。
+        if PodcastEpisodeId::from_track_id(id).is_some()
+            || ConnectMediaId::from_track_id(id).is_some()
+        {
+            return Ok(());
+        }
+        let s = self.services.clone();
+        self.run(async move {
+            let track = s.library.get_track(id).await?;
+            s.library.set_loved(track.uid.clone(), loved).await?;
+            // SYN-01：同时记一条同步操作，等同步时推给其他设备。
+            let op = sync_engine::track_state_op(
+                &s.clock,
+                &track.uid,
+                "loved",
+                Some(serde_json::json!(loved)),
+            );
+            s.library
+                .enqueue_sync_op(op.hlc.to_string(), op_json(&op)?)
+                .await?;
+            s.events.emit(CoreEvent::LibraryChanged {
+                scope: LibraryScope::UserState,
+            });
+            Ok(())
+        })
+        .await
+    }
+
+    /// 给一首歌打分（1~5；0 表示清除评分）。
+    pub async fn set_rating(&self, id: TrackId, rating: i64) -> Result<()> {
+        let s = self.services.clone();
+        self.run(async move {
+            let track = s.library.get_track(id).await?;
+            s.library.set_rating(track.uid.clone(), rating).await?;
+            let op = sync_engine::track_state_op(
+                &s.clock,
+                &track.uid,
+                "rating",
+                Some(serde_json::json!(rating)),
+            );
+            s.library
+                .enqueue_sync_op(op.hlc.to_string(), op_json(&op)?)
+                .await?;
+            s.events.emit(CoreEvent::LibraryChanged {
+                scope: LibraryScope::UserState,
+            });
+            Ok(())
+        })
+        .await
+    }
+
+    /// 读一个设置项（SET-01~04）。
+    pub async fn get_setting(&self, key: String) -> Result<Option<String>> {
+        let s = self.services.clone();
+        self.run(async move { s.library.get_setting(&key).await })
+            .await
+    }
+
+    /// 写一个设置项。
+    pub async fn set_setting(&self, key: String, value: String) -> Result<()> {
+        let s = self.services.clone();
+        self.run(async move {
+            s.library.set_setting(&key, &value).await?;
+            s.apply_setting(&key, Some(&value));
+            // 只有 `sync.` 前缀的设置项才跨设备同步（本机设置不同步）。
+            if key.starts_with("sync.") {
+                let op = sync_engine::setting_op(&s.clock, &key, &value);
+                s.library
+                    .enqueue_sync_op(op.hlc.to_string(), op_json(&op)?)
+                    .await?;
+            }
+            Ok(())
+        })
+        .await
+    }
+
+    /// 歌曲按标题排序时的首字母索引表（UIX-05）。
+    pub async fn track_index_offsets(&self) -> Result<Vec<LetterOffset>> {
+        let s = self.services.clone();
+        self.run(async move { s.library.track_title_index_offsets().await })
+            .await
+    }
+
+    /// 艺人列表的首字母索引表（UIX-05）。
+    pub async fn artist_index_offsets(&self) -> Result<Vec<LetterOffset>> {
+        let s = self.services.clone();
+        self.run(async move { s.library.artist_index_offsets().await })
+            .await
+    }
+
+    /// 把一首歌加入离线下载队列。立即返回，进度靠 `OfflineProgress` / `OfflineChanged` 事件。
+    ///
+    /// 已下载且缓存文件还在时不重复下载；可重复调用。
+    pub async fn download_track(&self, id: TrackId) -> Result<()> {
+        let s = self.services.clone();
+        self.run(async move { offline::schedule(&s, id).await })
+            .await
+    }
+
+    /// 批量加入下载队列，返回成功入队 / 已在下载的条数。
+    pub async fn download_tracks(&self, ids: Vec<TrackId>) -> Result<u32> {
+        let s = self.services.clone();
+        self.run(async move {
+            let mut count = 0u32;
+            for id in ids {
+                match offline::schedule(&s, id).await {
+                    Ok(()) => count += 1,
+                    Err(e) => tracing::warn!(
+                        target: "core::offline",
+                        %id,
+                        error = %e,
+                        "cannot schedule offline download"
+                    ),
+                }
+            }
+            Ok(count)
+        })
+        .await
+    }
+
+    /// 全部离线记录（下载中 / 排队 / 已完成 / 失败）。
+    pub async fn offline_downloads(&self) -> Result<Vec<OfflineDownload>> {
+        let s = self.services.clone();
+        self.run(async move { s.library.offline_downloads().await })
+            .await
+    }
+
+    /// 已下载曲目数 + 缓存总字节数。
+    pub async fn offline_stats(&self) -> Result<OfflineStats> {
+        let s = self.services.clone();
+        self.run(async move { s.library.offline_stats().await })
+            .await
+    }
+
+    /// 某首歌的离线状态；没有记录时为 `None`。
+    pub async fn offline_status(&self, id: TrackId) -> Result<Option<OfflineDownload>> {
+        let s = self.services.clone();
+        self.run(async move { s.library.offline_download(id).await })
+            .await
+    }
+
+    /// 删除离线记录和缓存文件；正在下载时同时取消。
+    pub async fn remove_download(&self, id: TrackId) -> Result<()> {
+        let s = self.services.clone();
+        self.run(async move { offline::remove(&s, id).await }).await
+    }
+
+    /// 收藏列表。
+    pub async fn loved_tracks(&self, offset: u32, limit: u32) -> Result<Vec<TrackRow>> {
+        let s = self.services.clone();
+        self.run(async move { s.library.list_loved(offset, limit).await })
+            .await
+    }
+
+    /// 播放最多的曲目。
+    pub async fn most_played(&self, limit: u32) -> Result<Vec<TrackRow>> {
+        let s = self.services.clone();
+        self.run(async move { s.library.most_played(limit).await })
+            .await
+    }
+
+    /// 有听歌记录的年份，新的在前（DIS-06）。
+    pub async fn listening_years(&self) -> Result<Vec<i32>> {
+        let s = self.services.clone();
+        self.run(async move { s.library.listening_years().await })
+            .await
+    }
+
+    /// 某年/全部时间的听歌统计（DIS-06）。
+    pub async fn listening_summary(
+        &self,
+        year: Option<i32>,
+        top_limit: u32,
+    ) -> Result<ListeningSummary> {
+        let s = self.services.clone();
+        self.run(async move { s.library.listening_summary(year, top_limit).await })
+            .await
+    }
+}
+
+impl LekisCore {
+    /// 分页列出曲目。
+    pub async fn list_tracks(&self, query: TrackQuery) -> Result<Vec<TrackRow>> {
+        self.library().list_tracks(query).await
+    }
+
+    /// Page through the library IDs carried by one group of sources.
+    pub async fn list_tracks_by_source(
+        &self,
+        scope: TrackSourceScope,
+        query: TrackQuery,
+    ) -> Result<Vec<TrackRow>> {
+        self.library().list_tracks_by_source(scope, query).await
+    }
+
+    /// List albums using only tracks belonging to the selected source.
+    pub async fn list_albums_by_source(
+        &self,
+        scope: TrackSourceScope,
+        sort: TrackSort,
+        offset: u32,
+        limit: u32,
+    ) -> Result<Vec<Album>> {
+        self.library()
+            .list_albums_by_source(scope, sort, offset, limit)
+            .await
+    }
+
+    /// Fetch category metadata for the matching input tracks in one batch.
+    pub async fn track_metadata_by_source(
+        &self,
+        scope: TrackSourceScope,
+        ids: Vec<TrackId>,
+    ) -> Result<Vec<ScopedTrackMetadata>> {
+        self.library().track_metadata_by_source(scope, ids).await
+    }
+
+    /// Keep matching input IDs in their original order.
+    pub async fn filter_track_ids_by_source(
+        &self,
+        scope: TrackSourceScope,
+        ids: Vec<TrackId>,
+    ) -> Result<Vec<TrackId>> {
+        self.library().filter_track_ids_by_source(scope, ids).await
+    }
+
+    /// 曲目详情。
+    ///
+    /// 负数的合成 `TrackId` 表示网络电台（SRC-11），返回一个时长 0 的虚拟曲目，
+    /// 让「正在播放」和播放队列不需要为电台单独做 UI。
+    pub async fn get_track(&self, id: TrackId) -> Result<Track> {
+        self.library().get_track(id).await
+    }
+
+    /// 曲目详情 + 用户状态（收藏、评分、播放次数）。
+    pub async fn get_track_with_state(&self, id: TrackId) -> Result<(Track, TrackUserState)> {
+        self.library().get_track_with_state(id).await
+    }
+
+    /// 曲目总数。
+    pub async fn count_tracks(&self) -> Result<u64> {
+        self.library().count_tracks().await
+    }
+
+    /// 专辑总数。
+    pub async fn count_albums(&self) -> Result<u64> {
+        self.library().count_albums().await
+    }
+
+    /// 艺人总数。
+    pub async fn count_artists(&self) -> Result<u64> {
+        self.library().count_artists().await
+    }
+
+    /// 某个流派的曲目数。
+    pub async fn count_genre_tracks(&self, name: String) -> Result<u64> {
+        self.library().count_genre_tracks(name).await
+    }
+
+    /// 收藏的曲目数。
+    pub async fn count_loved(&self) -> Result<u64> {
+        self.library().count_loved().await
+    }
+
+    /// 最近播放过的曲目（首页"继续收听"）。
+    pub async fn recently_played(&self, limit: u32) -> Result<Vec<TrackRow>> {
+        self.library().recently_played(limit).await
+    }
+
+    /// 搜索。
+    pub async fn search(&self, text: String, limit: u32) -> Result<SearchResults> {
+        self.library().search(text, limit).await
+    }
+
+    /// 分页列出重复组。每组的保留版本按无损 / 音质 / 文件大小挑选。
+    pub async fn duplicate_groups(&self, offset: u32, limit: u32) -> Result<Vec<DuplicateGroup>> {
+        self.library().duplicate_groups(offset, limit).await
+    }
+
+    /// 重复组总数。
+    pub async fn duplicate_group_count(&self) -> Result<u64> {
+        self.library().duplicate_group_count().await
+    }
+
+    /// 库健康汇总。
+    pub async fn library_health_summary(&self) -> Result<LibraryHealthSummary> {
+        self.library().library_health_summary().await
+    }
+
+    /// 某一类健康问题的条目数。
+    pub async fn library_health_count(&self, kind: HealthIssueKind) -> Result<u64> {
+        self.library().library_health_count(kind).await
+    }
+
+    /// 某一类健康问题的一页条目。
+    pub async fn library_health_page(
+        &self,
+        kind: HealthIssueKind,
+        offset: u32,
+        limit: u32,
+    ) -> Result<Vec<LibraryHealthEntry>> {
+        self.library()
+            .library_health_page(kind, offset, limit)
+            .await
+    }
+
+    /// 扫描所有文件系统音源的可读性，写入"损坏 / 不可读"状态。
+    ///
+    /// 一次性返回；每个文件只读 1 个字节，不解析标签，也不做频谱分析。
+    /// 某个音源整体打不开时只记录音源级错误，不会把它的所有文件都标成损坏。
+    pub async fn scan_library_health(&self) -> Result<HealthScanReport> {
+        self.library().scan_library_health().await
+    }
+
+    /// 专辑列表。`TrackSort::Artist` 按专辑艺人排序，其余维度同曲目列表。
+    pub async fn list_albums(
+        &self,
+        sort: TrackSort,
+        offset: u32,
+        limit: u32,
+    ) -> Result<Vec<Album>> {
+        self.library().list_albums(sort, offset, limit).await
+    }
+
+    /// 专辑详情。
+    pub async fn get_album(&self, id: AlbumId) -> Result<Album> {
+        self.library().get_album(id).await
+    }
+
+    /// 专辑的生效封面（专辑自己没有时取它第一首有封面的曲目）。
+    pub async fn album_artwork(&self, id: AlbumId) -> Result<Option<lekis_library::ArtworkRow>> {
+        self.library().album_artwork(id).await
+    }
+
+    /// 艺人头像。没有时在线查一次（免 Key，名字须完全一致），查到就存下来。
+    pub async fn artist_artwork(&self, id: ArtistId) -> Result<Option<lekis_library::ArtworkRow>> {
+        self.library().artist_artwork(id).await
+    }
+
+    /// 按 ID 取封面元数据。
+    pub async fn get_artwork(&self, id: ArtworkId) -> Result<lekis_library::ArtworkRow> {
+        self.library().get_artwork(id).await
+    }
+
+    /// 专辑里的曲目（按碟号 + 曲号）。
+    pub async fn album_tracks(
+        &self,
+        id: AlbumId,
+        offset: u32,
+        limit: u32,
+    ) -> Result<Vec<TrackRow>> {
+        self.library().album_tracks(id, offset, limit).await
+    }
+
+    /// Page through one album in disc order within the selected library source.
+    pub async fn album_tracks_by_source(
+        &self,
+        scope: TrackSourceScope,
+        id: AlbumId,
+        offset: u32,
+        limit: u32,
+    ) -> Result<Vec<TrackRow>> {
+        self.library()
+            .album_tracks_by_source(scope, id, offset, limit)
+            .await
+    }
+
+    /// 专辑的艺人署名。
+    pub async fn album_artists(&self, id: AlbumId) -> Result<Vec<Artist>> {
+        self.library().album_artists(id).await
+    }
+
+    /// 艺人列表。
+    pub async fn list_artists(&self, offset: u32, limit: u32) -> Result<Vec<Artist>> {
+        self.library().list_artists(offset, limit).await
+    }
+
+    /// 艺人详情。
+    pub async fn get_artist(&self, id: ArtistId) -> Result<Artist> {
+        self.library().get_artist(id).await
+    }
+
+    /// 艺人参与的曲目。
+    pub async fn artist_tracks(
+        &self,
+        id: ArtistId,
+        offset: u32,
+        limit: u32,
+    ) -> Result<Vec<TrackRow>> {
+        self.library().artist_tracks(id, offset, limit).await
+    }
+
+    /// 艺人的专辑。
+    pub async fn artist_albums(&self, id: ArtistId, offset: u32, limit: u32) -> Result<Vec<Album>> {
+        self.library().artist_albums(id, offset, limit).await
+    }
+
+    /// 流派列表（名称 + 曲目数）。
+    pub async fn list_genres(&self, limit: u32) -> Result<Vec<GenreCount>> {
+        self.library().list_genres(limit).await
+    }
+
+    /// 某个流派的曲目。
+    pub async fn genre_tracks(
+        &self,
+        name: String,
+        offset: u32,
+        limit: u32,
+    ) -> Result<Vec<TrackRow>> {
+        self.library().genre_tracks(name, offset, limit).await
+    }
+
+    /// 最近添加的曲目（首页用）。
+    pub async fn recently_added(&self, limit: u32) -> Result<Vec<TrackRow>> {
+        self.library().recently_added(limit).await
+    }
+
+    /// 收藏 / 取消收藏。
+    ///
+    /// 电台的负合成 ID 映射到电台收藏；普通曲目走原有 `user_state` 和同步日志。
+    pub async fn set_loved(&self, id: TrackId, loved: bool) -> Result<()> {
+        self.library().set_loved(id, loved).await
+    }
+
+    /// 给一首歌打分（1~5；0 表示清除评分）。
+    pub async fn set_rating(&self, id: TrackId, rating: i64) -> Result<()> {
+        self.library().set_rating(id, rating).await
+    }
+
+    /// 读一个设置项（SET-01~04）。
+    pub async fn get_setting(&self, key: String) -> Result<Option<String>> {
+        self.library().get_setting(key).await
+    }
+
+    /// 写一个设置项。
+    pub async fn set_setting(&self, key: String, value: String) -> Result<()> {
+        self.library().set_setting(key, value).await
+    }
+
+    /// 歌曲按标题排序时的首字母索引表（UIX-05）。
+    pub async fn track_index_offsets(&self) -> Result<Vec<LetterOffset>> {
+        self.library().track_index_offsets().await
+    }
+
+    /// 艺人列表的首字母索引表（UIX-05）。
+    pub async fn artist_index_offsets(&self) -> Result<Vec<LetterOffset>> {
+        self.library().artist_index_offsets().await
+    }
+
+    /// 把一首歌加入离线下载队列。立即返回，进度靠 `OfflineProgress` / `OfflineChanged` 事件。
+    ///
+    /// 已下载且缓存文件还在时不重复下载；可重复调用。
+    pub async fn download_track(&self, id: TrackId) -> Result<()> {
+        self.library().download_track(id).await
+    }
+
+    /// 批量加入下载队列，返回成功入队 / 已在下载的条数。
+    pub async fn download_tracks(&self, ids: Vec<TrackId>) -> Result<u32> {
+        self.library().download_tracks(ids).await
+    }
+
+    /// 全部离线记录（下载中 / 排队 / 已完成 / 失败）。
+    pub async fn offline_downloads(&self) -> Result<Vec<OfflineDownload>> {
+        self.library().offline_downloads().await
+    }
+
+    /// 已下载曲目数 + 缓存总字节数。
+    pub async fn offline_stats(&self) -> Result<OfflineStats> {
+        self.library().offline_stats().await
+    }
+
+    /// 某首歌的离线状态；没有记录时为 `None`。
+    pub async fn offline_status(&self, id: TrackId) -> Result<Option<OfflineDownload>> {
+        self.library().offline_status(id).await
+    }
+
+    /// 删除离线记录和缓存文件；正在下载时同时取消。
+    pub async fn remove_download(&self, id: TrackId) -> Result<()> {
+        self.library().remove_download(id).await
+    }
+
+    /// 收藏列表。
+    pub async fn loved_tracks(&self, offset: u32, limit: u32) -> Result<Vec<TrackRow>> {
+        self.library().loved_tracks(offset, limit).await
+    }
+
+    /// 播放最多的曲目。
+    pub async fn most_played(&self, limit: u32) -> Result<Vec<TrackRow>> {
+        self.library().most_played(limit).await
+    }
+
+    /// 有听歌记录的年份，新的在前（DIS-06）。
+    pub async fn listening_years(&self) -> Result<Vec<i32>> {
+        self.library().listening_years().await
+    }
+
+    /// 某年/全部时间的听歌统计（DIS-06）。
+    pub async fn listening_summary(
+        &self,
+        year: Option<i32>,
+        top_limit: u32,
+    ) -> Result<ListeningSummary> {
+        self.library().listening_summary(year, top_limit).await
+    }
+}

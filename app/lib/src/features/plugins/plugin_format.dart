@@ -1,7 +1,7 @@
 // 插件清单字段的展示文案。放在单独文件里，设置页和测试都可以直接用。
 
 import '../../l10n/app_l10n.dart';
-import '../../rust/api/dto.dart';
+import '../../bridge/dto.dart';
 import 'strings.dart';
 
 /// 插件类型的本地化名称。

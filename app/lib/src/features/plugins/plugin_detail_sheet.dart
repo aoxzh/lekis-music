@@ -6,8 +6,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/foundation.dart';
 
 import '../../platform/ui_profile.dart';
-import '../../rust/api/core.dart' as core;
-import '../../rust/api/dto.dart';
+import '../../bridge/core_api.dart' as core;
+import '../../bridge/dto.dart';
 import '../../theme/tokens.dart';
 import '../library/widgets/page_gutter.dart';
 import '../settings/widgets/settings_widgets.dart';

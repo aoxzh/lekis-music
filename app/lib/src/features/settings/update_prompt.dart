@@ -13,7 +13,7 @@ import 'package:lekis/src/widgets/adaptive_panel.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../platform/external_url.dart';
-import '../../rust/api/core.dart' as core;
+import '../../bridge/core_api.dart' as core;
 import '../mini_mode/mini_mode_controller.dart';
 import 'app_updater_provider.dart';
 import 'strings.dart';

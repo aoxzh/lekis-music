@@ -5,7 +5,7 @@ import 'package:lekis/src/features/player/player_providers.dart';
 import 'package:lekis/src/features/plugins/plugins_providers.dart';
 import 'package:lekis/src/l10n/app_l10n.dart';
 import 'package:lekis/src/rust/api/alternate_source.dart' as api;
-import 'package:lekis/src/rust/api/dto.dart';
+import 'package:lekis/src/bridge/dto.dart';
 import 'package:lekis/src/widgets/adaptive_panel.dart';
 import 'package:lekis/src/theme/tokens.dart';
 import 'package:material_ui/material_ui.dart';

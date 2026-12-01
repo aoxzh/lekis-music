@@ -18,7 +18,7 @@ import 'package:lekis/src/features/player/widgets/player_controls.dart';
 import 'package:lekis/src/features/sources/sources_providers.dart';
 import 'package:lekis/src/features/stats/listening_stats_page.dart';
 import 'package:lekis/src/l10n/app_l10n.dart';
-import 'package:lekis/src/rust/api/dto.dart';
+import 'package:lekis/src/bridge/dto.dart';
 import 'package:lekis/src/shell/routes.dart';
 import 'package:lekis/src/shell/shell_chrome.dart';
 import 'package:lekis/src/shell/tab_bar_style.dart';

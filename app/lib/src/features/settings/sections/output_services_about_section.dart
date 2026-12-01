@@ -1,0 +1,586 @@
+part of '../settings_categories.dart';
+
+// ---------------------------------------------------------------------------
+// 高级：独占输出、ReplayGain 细节、听歌记录、插件、托盘、备份、日志
+// ---------------------------------------------------------------------------
+
+class _AudioOutputSection extends ConsumerWidget {
+  const _AudioOutputSection();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final output = ref.watch(playbackOutputProvider);
+    final notifier = ref.read(playbackOutputProvider.notifier);
+    final replayGain = ReplayGainMode.fromStorage(
+      ref.watch(settingProvider(SettingKeys.replayGain)).value,
+    );
+    // Android：独占输出就是 USB DAC 直出，输出模式完全由那个开关决定（核心也这样约束），
+    // 所以不再单独提供「共享 / 独占」选择，免得两处互相矛盾。
+    final usbTiles = usbBitPerfectTiles(ref);
+    final usbOwnsMode = usbTiles.isNotEmpty;
+    if (UiProfile.current.desktopSettings) {
+      return SettingsSection(
+        title: SettingsStrings.audioOutput,
+        children: [
+          ...usbTiles,
+          if (!usbOwnsMode)
+            SettingsDropdownTile<OutputModeDto>(
+              key: const ValueKey('audio.mode'),
+              icon: Icons.graphic_eq_rounded,
+              title: SettingsStrings.outputMode,
+              subtitle: output.mode == OutputModeDto.exclusive
+                  ? SettingsStrings.modeExclusiveHint
+                  : output.exclusiveSupported
+                  ? SettingsStrings.modeSharedHint
+                  : '${SettingsStrings.modeSharedHint}${SettingsStrings.exclusiveUnsupported}。',
+              value: output.mode,
+              choices: [
+                SettingsChoice(
+                  OutputModeDto.shared,
+                  SettingsStrings.modeShared,
+                ),
+                SettingsChoice(
+                  OutputModeDto.exclusive,
+                  SettingsStrings.modeExclusive,
+                  enabled: output.exclusiveSupported,
+                ),
+              ],
+              onChanged: (m) =>
+                  settingsGuard(context, () => notifier.setMode(m)),
+            ),
+          SettingsDropdownTile<ReplayGainMode>(
+            key: const ValueKey('audio.replaygain'),
+            icon: Icons.equalizer_rounded,
+            title: SettingsStrings.replayGain,
+            subtitle: SettingsStrings.replayGainHint,
+            value: replayGain,
+            choices: [
+              SettingsChoice(ReplayGainMode.track, SettingsStrings.rgTrack),
+              SettingsChoice(ReplayGainMode.album, SettingsStrings.rgAlbum),
+              SettingsChoice(ReplayGainMode.off, SettingsStrings.rgOff),
+            ],
+            onChanged: (m) => settingsGuard(
+              context,
+              () => ref
+                  .read(settingProvider(SettingKeys.replayGain).notifier)
+                  .set(m.storageValue),
+            ),
+          ),
+        ],
+      );
+    }
+    return SettingsSection(
+      title: SettingsStrings.audioOutput,
+      children: [
+        ...usbTiles,
+        if (!usbOwnsMode)
+          SettingsBlockTile(
+            key: const ValueKey('audio.mode'),
+            icon: Icons.graphic_eq_rounded,
+            title: SettingsStrings.outputMode,
+            hint: output.mode == OutputModeDto.exclusive
+                ? SettingsStrings.modeExclusiveHint
+                : output.exclusiveSupported
+                ? '${SettingsStrings.modeSharedHint}\n${SettingsStrings.modeExclusiveHint}'
+                : '${SettingsStrings.modeSharedHint}\n${SettingsStrings.exclusiveUnsupported}',
+            child: SegmentedButton<OutputModeDto>(
+              showSelectedIcon: false,
+              segments: [
+                ButtonSegment(
+                  value: OutputModeDto.shared,
+                  label: Text(SettingsStrings.modeShared),
+                  icon: Icon(Icons.speaker_group_outlined),
+                ),
+                ButtonSegment(
+                  value: OutputModeDto.exclusive,
+                  label: Text(SettingsStrings.modeExclusive),
+                  icon: const Icon(Icons.graphic_eq),
+                  enabled: output.exclusiveSupported,
+                ),
+              ],
+              selected: {output.mode},
+              onSelectionChanged: (s) =>
+                  settingsGuard(context, () => notifier.setMode(s.first)),
+            ),
+          ),
+        SettingsBlockTile(
+          key: const ValueKey('audio.replaygain'),
+          icon: Icons.equalizer_rounded,
+          title: SettingsStrings.replayGain,
+          hint: SettingsStrings.replayGainHint,
+          child: SegmentedButton<ReplayGainMode>(
+            showSelectedIcon: false,
+            segments: [
+              ButtonSegment(
+                value: ReplayGainMode.track,
+                label: Text(SettingsStrings.rgTrack),
+              ),
+              ButtonSegment(
+                value: ReplayGainMode.album,
+                label: Text(SettingsStrings.rgAlbum),
+              ),
+              ButtonSegment(
+                value: ReplayGainMode.off,
+                label: Text(SettingsStrings.rgOff),
+              ),
+            ],
+            selected: {replayGain},
+            onSelectionChanged: (s) => settingsGuard(
+              context,
+              () => ref
+                  .read(settingProvider(SettingKeys.replayGain).notifier)
+                  .set(s.first.storageValue),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _ServicesSection extends StatelessWidget {
+  const _ServicesSection();
+
+  @override
+  Widget build(BuildContext context) => SettingsSection(
+    title: SettingsStrings.servicesGroup,
+    children: [ScrobbleSettingsTile()],
+  );
+}
+
+/// 设置 › 插件：进入插件管理页的入口和默认社区目录开关。
+/// 标题与页面标题相同，桌面详情里不会重复显示。
+class _PluginsSection extends StatelessWidget {
+  const _PluginsSection();
+
+  @override
+  Widget build(BuildContext context) => SettingsSection(
+    title: SettingsStrings.plugins,
+    children: const [
+      PluginsSettingsTile(key: ValueKey('plugins.entry')),
+      PluginBuiltinSourceTile(key: ValueKey('plugins.builtin-source')),
+    ],
+  );
+}
+
+/// 插件入口。放在这里方便单独测试列表摘要状态。
+class PluginsSettingsTile extends ConsumerWidget {
+  const PluginsSettingsTile({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final plugins = ref.watch(pluginListProvider);
+    final count = plugins.value?.length;
+    final subtitle = plugins.hasError
+        ? SettingsStrings.pluginLoadFailed
+        : count == null
+        ? SettingsStrings.unavailable
+        : count == 0
+        ? SettingsStrings.pluginsEmpty
+        : SettingsStrings.pluginsInstalled(count);
+    return SettingsTile(
+      icon: Icons.extension_outlined,
+      title: SettingsStrings.pluginsManage,
+      subtitle: Text(subtitle),
+      chevron: true,
+      onTap: () => openPlugins(context),
+    );
+  }
+}
+
+class _StorageSection extends StatelessWidget {
+  const _StorageSection();
+
+  @override
+  Widget build(BuildContext context) => SettingsSection(
+    title: SettingsStrings.storageSection,
+    children: const [StorageSettingsTile()],
+  );
+}
+
+class _ShortcutsSection extends StatelessWidget {
+  const _ShortcutsSection();
+
+  Future<void> _showShortcuts(BuildContext context) async {
+    final l10n = context.l10n;
+    await showLekisPanel<void>(
+      context,
+      builder: (dialog) {
+        final theme = Theme.of(dialog);
+        Widget row(String keys, String label) => Padding(
+          padding: const EdgeInsets.symmetric(vertical: 6),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Text(
+                  keys,
+                  style: theme.textTheme.labelLarge?.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              Expanded(child: Text(label)),
+            ],
+          ),
+        );
+        return LekisPanel(
+          title: l10n.pick('播放快捷键', 'Playback Shortcuts'),
+          body: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              row('Space', l10n.pick('播放 / 暂停', 'Play / pause')),
+              row(
+                'Ctrl/Cmd + ← / →',
+                l10n.pick('上一首 / 下一首', 'Previous / next'),
+              ),
+              row(
+                'Ctrl/Cmd + ↑ / ↓',
+                l10n.pick('音量 +5% / -5%', 'Volume +5% / -5%'),
+              ),
+              row(
+                'Shift + ← / →',
+                l10n.pick('后退 / 前进 10 秒', 'Seek -10s / +10s'),
+              ),
+              row(
+                'Media keys',
+                l10n.pick('播放/暂停、上一首、下一首', 'Play/pause, previous, next'),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialog).pop(),
+              child: Text(l10n.pick('关闭', 'Close')),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    return SettingsSection(
+      title: l10n.pick('键盘快捷键', 'Keyboard Shortcuts'),
+      children: [
+        SettingsTile(
+          icon: Icons.keyboard_outlined,
+          title: l10n.pick('查看播放快捷键', 'View playback shortcuts'),
+          subtitle: Text(
+            l10n.pick(
+              '空格播放/暂停，Ctrl+方向键切换或调节音量',
+              'Space to play/pause, Ctrl+arrows to skip or change volume',
+            ),
+          ),
+          chevron: true,
+          onTap: () => _showShortcuts(context),
+        ),
+      ],
+    );
+  }
+}
+
+class _DiagnosticsSection extends StatelessWidget {
+  const _DiagnosticsSection();
+
+  @override
+  Widget build(BuildContext context) => SettingsSection(
+    title: SettingsStrings.diagnostics,
+    children: [
+      SettingsTile(
+        icon: Icons.receipt_long_outlined,
+        title: SettingsStrings.diagnosticLogs,
+        subtitle: Text(SettingsStrings.diagnosticLogsHint),
+        chevron: true,
+        onTap: () => Navigator.of(context).push(
+          MaterialPageRoute<void>(builder: (_) => const DiagnosticLogsPage()),
+        ),
+      ),
+    ],
+  );
+}
+
+// ---------------------------------------------------------------------------
+// 关于
+// ---------------------------------------------------------------------------
+
+const String _kAuthorHandle = '@aoxzh';
+const String _kAuthorUrl = 'https://x.com/aoxzh';
+const String _kRepoUrl = 'https://github.com/aoxzh/lekis-music';
+
+class _AboutSection extends ConsumerStatefulWidget {
+  const _AboutSection();
+
+  @override
+  ConsumerState<_AboutSection> createState() => _AboutSectionState();
+}
+
+class _AboutSectionState extends ConsumerState<_AboutSection> {
+  Future<void> _openLink(BuildContext context, String url) async {
+    final launched = await openExternalUrl(url);
+    if (!launched) {
+      await Clipboard.setData(ClipboardData(text: url));
+      if (context.mounted) {
+        showFeatureSnack(context, SettingsStrings.linkCopiedFallback);
+      }
+    }
+  }
+
+  Future<void> _handleUpdateTileTap() async {
+    final current = ref.read(appUpdaterProvider);
+    if (current.phase == AppUpdaterPhase.available ||
+        current.phase == AppUpdaterPhase.downloading ||
+        current.phase == AppUpdaterPhase.ready) {
+      await _showUpdateDialog();
+      return;
+    }
+
+    final result = await ref
+        .read(appUpdaterProvider.notifier)
+        .checkForUpdates();
+    if (!mounted || result == null) return;
+
+    switch (result) {
+      case AppUpdateUpToDate(:final currentVersion):
+        showFeatureSnack(context, SettingsStrings.upToDate(currentVersion));
+      case AppUpdateError():
+        showFeatureSnack(context, SettingsStrings.updateCheckFailed);
+      case AppUpdateAvailable():
+        await _showUpdateDialog();
+    }
+  }
+
+  Future<void> _showUpdateDialog() async {
+    // The manual dialog replaces the proactive prompt for this session.
+    ref.read(appUpdaterProvider.notifier).clearPromptPending();
+    await showLekisPanel<void>(
+      context,
+      builder: (dialogContext) =>
+          AppUpdateDialog(onOpenLink: (url) => _openLink(context, url)),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final info = ref.watch(aboutInfoProvider);
+    final deviceId = info.deviceId;
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final appName = L10n.tr('月兔音乐', 'Lekis Music');
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(
+            LekisSpacing.lg,
+            LekisSpacing.sm,
+            LekisSpacing.lg,
+            LekisSpacing.lg,
+          ),
+          child: Container(
+            padding: const EdgeInsets.all(LekisSpacing.lg),
+            decoration: BoxDecoration(
+              color: scheme.surfaceContainerHigh.withValues(alpha: 0.72),
+              borderRadius: BorderRadius.circular(LekisRadius.lg),
+              border: Border.all(
+                color: scheme.outlineVariant.withValues(alpha: 0.55),
+              ),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(14),
+                      child: Image.asset(
+                        'assets/brand/mark.png',
+                        width: 52,
+                        height: 52,
+                        fit: BoxFit.cover,
+                      ),
+                    ),
+                    const SizedBox(width: LekisSpacing.md),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            appName,
+                            style: theme.textTheme.titleMedium?.copyWith(
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            'v$kLekisAppVersion · MPL-2.0',
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: scheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: LekisSpacing.md),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            SettingsStrings.nameOriginTitle,
+                            style: theme.textTheme.labelMedium?.copyWith(
+                              color: scheme.primary,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            SettingsStrings.nameOriginBody,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: scheme.onSurfaceVariant,
+                              height: 1.5,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: LekisSpacing.md),
+                    const LekisMascot(
+                      key: ValueKey('about.mascot'),
+                      pose: LekisMascotPose.standing,
+                      size: 96,
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+        SettingsSection(
+          title: SettingsStrings.about,
+          children: [
+            _buildUpdateTile(ref.watch(appUpdaterProvider), scheme),
+            SettingsTile(
+              icon: Icons.person_outline_rounded,
+              title: SettingsStrings.author,
+              subtitle: const Text('$_kAuthorHandle · $_kAuthorUrl'),
+              trailing: const Icon(Icons.open_in_new_rounded, size: 18),
+              onTap: () => _openLink(context, _kAuthorUrl),
+            ),
+            SettingsTile(
+              icon: Icons.bug_report_outlined,
+              title: SettingsStrings.reportBug,
+              subtitle: Text(SettingsStrings.reportBugHint),
+              chevron: true,
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => const ReportProblemPage(),
+                ),
+              ),
+            ),
+            SettingsTile(
+              icon: Icons.code_rounded,
+              title: SettingsStrings.githubRepo,
+              subtitle: const Text('github.com/aoxzh/lekis-music'),
+              trailing: const Icon(Icons.open_in_new_rounded, size: 18),
+              onTap: () => _openLink(context, _kRepoUrl),
+            ),
+            SettingsTile(
+              icon: Icons.tag_rounded,
+              title: SettingsStrings.appVersion,
+              trailing: const Text(kLekisAppVersion),
+            ),
+            SettingsTile(
+              icon: Icons.memory_outlined,
+              title: SettingsStrings.coreVersion,
+              trailing: Text(info.coreVersion ?? SettingsStrings.unavailable),
+            ),
+            SettingsTile(
+              icon: Icons.gavel_outlined,
+              title: SettingsStrings.license,
+              trailing: const Text('MPL-2.0'),
+            ),
+            SettingsTile(
+              icon: Icons.fingerprint_rounded,
+              title: SettingsStrings.deviceId,
+              subtitle: SelectableText(deviceId ?? SettingsStrings.unavailable),
+              trailing: deviceId == null
+                  ? null
+                  : IconButton(
+                      tooltip: SettingsStrings.copy,
+                      icon: const Icon(Icons.copy_outlined),
+                      onPressed: () async {
+                        await Clipboard.setData(ClipboardData(text: deviceId));
+                        if (context.mounted) {
+                          showFeatureSnack(context, SettingsStrings.copied);
+                        }
+                      },
+                    ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _buildUpdateTile(AppUpdaterState update, ColorScheme scheme) {
+    final busy =
+        update.phase == AppUpdaterPhase.checking ||
+        update.phase == AppUpdaterPhase.restarting;
+    final subtitle = switch (update.phase) {
+      AppUpdaterPhase.checking => SettingsStrings.checkingUpdates,
+      AppUpdaterPhase.available when update.info != null =>
+        SettingsStrings.updateAvailableSubtitle(update.info!.version),
+      AppUpdaterPhase.downloading => formatUpdateProgressLine(update.progress),
+      AppUpdaterPhase.ready when update.info != null =>
+        SettingsStrings.updateReadySubtitle(update.info!.version),
+      AppUpdaterPhase.restarting => SettingsStrings.restartingToUpdate,
+      _ => SettingsStrings.checkUpdatesHint,
+    };
+
+    Widget trailing;
+    if (busy) {
+      trailing = const SizedBox(
+        width: 18,
+        height: 18,
+        child: CircularProgressIndicator(strokeWidth: 2),
+      );
+    } else if (update.phase == AppUpdaterPhase.downloading) {
+      trailing = SizedBox(
+        width: 18,
+        height: 18,
+        child: CircularProgressIndicator(
+          strokeWidth: 2,
+          value: update.progress?.fraction,
+        ),
+      );
+    } else if (update.phase == AppUpdaterPhase.ready ||
+        update.phase == AppUpdaterPhase.available) {
+      trailing = Icon(
+        update.phase == AppUpdaterPhase.ready
+            ? Icons.restart_alt_rounded
+            : Icons.download_rounded,
+        size: 20,
+        color: scheme.primary,
+      );
+    } else {
+      trailing = const Icon(Icons.chevron_right_rounded, size: 20);
+    }
+
+    return SettingsTile(
+      icon: Icons.system_update_outlined,
+      title: SettingsStrings.checkUpdates,
+      subtitle: Text(subtitle),
+      trailing: trailing,
+      onTap: busy ? null : _handleUpdateTileTap,
+    );
+  }
+}

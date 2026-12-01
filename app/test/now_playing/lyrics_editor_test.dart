@@ -9,7 +9,7 @@ import 'package:lekis/src/features/now_playing/lyrics_editor_sheet.dart';
 import 'package:lekis/src/features/now_playing/lyrics_view.dart';
 import 'package:lekis/src/features/settings/settings_providers.dart';
 import 'package:lekis/src/l10n/app_l10n.dart';
-import 'package:lekis/src/rust/api/dto.dart';
+import 'package:lekis/src/bridge/dto.dart';
 import 'package:lekis/src/rust/api/error.dart';
 import 'package:lekis/src/rust/api/lyric_search.dart';
 import 'package:lekis/src/rust/frb_generated.dart';
@@ -56,7 +56,7 @@ class _Api implements RustLibApi {
   Object? searchError;
 
   @override
-  Future<TrackDto> crateApiCoreGetTrack({required int trackId}) async =>
+  Future<TrackDto> crateApiCoreLibraryGetTrack({required int trackId}) async =>
       TrackDto(
         id: trackId,
         uid: 'fixture',
@@ -73,7 +73,7 @@ class _Api implements RustLibApi {
   Future<List<LyricSearchVersionDto>> crateApiLyricSearchStoredLyricVersions({
     required int trackId,
   }) async => [
-    for (final row in await crateApiCoreLyricsVersions(trackId: trackId))
+    for (final row in await crateApiCoreEnrichLyricsVersions(trackId: trackId))
       LyricSearchVersionDto(row: row, artists: const []),
     if (searches.isNotEmpty && !emptySearch) _live(trackId),
   ];
@@ -103,7 +103,7 @@ class _Api implements RustLibApi {
   }
 
   @override
-  Future<LyricsDto?> crateApiCoreLyrics({required int trackId}) async {
+  Future<LyricsDto?> crateApiCoreEnrichLyrics({required int trackId}) async {
     lookups++;
     return active == 10
         ? embedded
@@ -113,7 +113,7 @@ class _Api implements RustLibApi {
   }
 
   @override
-  Future<List<LyricsRowDto>> crateApiCoreLyricsVersions({
+  Future<List<LyricsRowDto>> crateApiCoreEnrichLyricsVersions({
     required int trackId,
   }) async => [
     LyricsRowDto(
@@ -130,7 +130,7 @@ class _Api implements RustLibApi {
     ),
   ];
   @override
-  Future<void> crateApiCoreActivateLyrics({
+  Future<void> crateApiCoreEnrichActivateLyrics({
     required int trackId,
     required int lyricsId,
   }) async {
@@ -142,7 +142,7 @@ class _Api implements RustLibApi {
   }
 
   @override
-  Future<LyricsDto?> crateApiCoreRetryLyrics({required int trackId}) async {
+  Future<LyricsDto?> crateApiCoreEnrichRetryLyrics({required int trackId}) async {
     expect(trackId, 7);
     retries += 1;
     if (retryError != null) throw retryError!;
@@ -150,7 +150,7 @@ class _Api implements RustLibApi {
   }
 
   @override
-  Future<int> crateApiCoreSetLyrics({
+  Future<int> crateApiCoreEnrichSetLyrics({
     required int trackId,
     required LyricsDto lyrics,
   }) async {
@@ -159,7 +159,7 @@ class _Api implements RustLibApi {
   }
 
   @override
-  Future<void> crateApiCoreSetLyricsOffset({
+  Future<void> crateApiCoreEnrichSetLyricsOffset({
     required int trackId,
     required int offsetMs,
   }) async {}

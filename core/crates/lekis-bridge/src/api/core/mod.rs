@@ -1,0 +1,111 @@
+//! 核心生命周期、事件流、诊断日志与按领域拆分的桥接入口。
+//!
+//! 业务函数分别放在同目录的子模块中，并在本模块统一重导出。
+
+pub mod enrich;
+pub mod library;
+pub mod playback;
+pub mod playlists;
+pub mod plugins;
+pub mod sources;
+pub mod sync;
+
+pub use enrich::*;
+pub use library::*;
+pub use playback::*;
+pub use playlists::*;
+pub use plugins::*;
+pub use sources::*;
+pub use sync::*;
+
+use std::sync::Arc;
+
+use flutter_rust_bridge::frb;
+
+use crate::api::dto::*;
+use crate::api::error::CoreError;
+use crate::frb_generated::StreamSink;
+
+use crate::credentials::FileCredentials;
+use crate::internal::{core, SinkListener, CORE};
+
+#[frb(init)]
+pub fn init_app() {
+    flutter_rust_bridge::setup_default_user_utils();
+
+    #[cfg(target_os = "android")]
+    {
+        use std::sync::Once;
+        static INIT: Once = Once::new();
+        INIT.call_once(|| {
+            android_logger::init_once(
+                android_logger::Config::default()
+                    .with_max_level(log::LevelFilter::Debug)
+                    // mdns-sd 在 debug 级别每个包都打一行，会把 logcat 刷满。
+                    .with_filter(
+                        android_logger::FilterBuilder::new()
+                            .parse("debug,mdns_sd=warn")
+                            .build(),
+                    )
+                    .with_tag("lekis"),
+            );
+            std::panic::set_hook(Box::new(|info| {
+                log::error!("RUST PANIC: {info}");
+            }));
+        });
+    }
+}
+
+/// 创建核心（打开数据库、启动后台运行时）。重复调用直接返回。
+pub fn init_core(config: CoreConfigDto) -> Result<(), CoreError> {
+    if CORE.get().is_some() {
+        return Ok(());
+    }
+    // 凭据按引用存在数据目录的 credentials.json 里（Windows 用 DPAPI 加密，见 credentials.rs）。
+    let platform = lekis_core::PlatformServices {
+        credentials: Arc::new(FileCredentials::open(std::path::Path::new(
+            &config.data_dir,
+        ))),
+    };
+    let inner = lekis_core::LekisCore::new(config.into(), platform)?;
+    let _ = CORE.set(inner);
+    // PLY-05：Android USB DAC 直出的平台层 + 恢复上次的开关。
+    #[cfg(target_os = "android")]
+    crate::usb_audio::init_after_core();
+    Ok(())
+}
+
+/// 核心事件流（播放状态、进度、扫描进度、资料库变化……）。
+pub fn core_events(sink: StreamSink<CoreEventDto>) {
+    core().add_listener(Arc::new(SinkListener(sink)));
+}
+
+#[frb(sync)]
+pub fn device_id() -> String {
+    core().device_id().0
+}
+
+#[frb(sync)]
+pub fn core_version() -> String {
+    env!("CARGO_PKG_VERSION").to_string()
+}
+
+/// 同步界面语言到核心，让核心返回给界面的默认名称与提示跟随切换。
+#[frb(sync)]
+pub fn set_ui_language(english: bool) {
+    lekis_types::i18n::set_english(english);
+}
+
+// ---- 诊断日志（SET-03）----
+
+/// 最近的核心日志（最多 2000 行，已做简单脱敏）。
+#[frb(sync)]
+pub fn recent_logs(limit: u32) -> Vec<String> {
+    lekis_core::logs::recent(limit as usize)
+}
+
+/// 清空诊断日志缓冲。
+#[frb(sync)]
+pub fn clear_logs() {
+    lekis_core::logs::clear();
+}

@@ -6,7 +6,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../rust/api/core.dart' as core;
+import '../../bridge/core_api.dart' as core;
 import '../../theme/theme_settings.dart';
 
 /// 设置项键名。值：`system` / `light` / `dark` / `oled`。

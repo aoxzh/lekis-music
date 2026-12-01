@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lekis/src/features/now_playing/lyrics_parser.dart';
-import 'package:lekis/src/rust/api/dto.dart';
+import 'package:lekis/src/bridge/dto.dart';
 
 ParsedLyrics parse(String content, LyricsFormatDto format, {int offset = 0}) =>
     ParsedLyrics.parse(

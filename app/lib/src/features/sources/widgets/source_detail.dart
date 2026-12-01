@@ -6,8 +6,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lekis/src/widgets/adaptive_panel.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../rust/api/core.dart' as core;
-import '../../../rust/api/dto.dart';
+import '../../../bridge/core_api.dart' as core;
+import '../../../bridge/dto.dart';
 import '../../../rust/api/error.dart';
 import '../../../theme/tokens.dart';
 import '../common.dart';

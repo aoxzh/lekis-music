@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:lekis/src/features/search/spotify_catalog_page.dart';
-import 'package:lekis/src/rust/api/core.dart';
+import 'package:lekis/src/bridge/core_api.dart';
 
 void main() {
   testWidgets('saves a token, searches and opens an attributed result', (

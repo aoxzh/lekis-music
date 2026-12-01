@@ -9,7 +9,7 @@ import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../rust/api/core.dart' as core;
+import '../../bridge/core_api.dart' as core;
 import 'plugin_download.dart';
 import 'plugin_registry.dart';
 

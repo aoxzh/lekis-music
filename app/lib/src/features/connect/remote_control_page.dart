@@ -13,7 +13,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../l10n/app_l10n.dart';
 import '../../layout/adaptive_two_pane.dart';
 import '../../layout/fold.dart';
-import '../../rust/api/dto.dart';
+import '../../bridge/dto.dart';
 import '../../theme/theme.dart';
 import '../../widgets/lekis_slider.dart';
 import 'connect_active.dart';

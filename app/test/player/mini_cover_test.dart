@@ -15,7 +15,7 @@ import 'package:lekis/src/features/player/sleep_timer.dart';
 import 'package:lekis/src/features/player/widgets/player_controls.dart';
 import 'package:lekis/src/l10n/app_l10n.dart';
 import 'package:lekis/src/platform/ui_profile.dart';
-import 'package:lekis/src/rust/api/dto.dart';
+import 'package:lekis/src/bridge/dto.dart';
 import 'package:lekis/src/rust/frb_generated.dart';
 import 'package:lekis/src/theme/theme.dart';
 import 'package:material_ui/material_ui.dart';
@@ -88,7 +88,7 @@ class _ArtworkApi implements RustLibApi {
   _ArtworkApi(this.path);
   final String path;
   @override
-  String crateApiCoreArtworkPath({required String hash, required int width}) =>
+  String crateApiCoreEnrichArtworkPath({required String hash, required int width}) =>
       path;
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);

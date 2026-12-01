@@ -4,7 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../l10n/app_l10n.dart';
-import '../../../rust/api/dto.dart';
+import '../../../bridge/dto.dart';
 import '../../../theme/tokens.dart';
 import '../../library/widgets/empty_state.dart';
 import '../../library/widgets/page_gutter.dart';

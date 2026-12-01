@@ -6,7 +6,7 @@ import 'package:lekis/src/features/settings/strings.dart';
 import 'package:lekis/src/features/settings/usb_bit_perfect_providers.dart';
 import 'package:lekis/src/features/settings/usb_bit_perfect_settings.dart';
 import 'package:lekis/src/features/settings/widgets/settings_widgets.dart';
-import 'package:lekis/src/rust/api/dto.dart';
+import 'package:lekis/src/bridge/dto.dart';
 import 'package:lekis/src/rust/api/usb_output.dart';
 import 'package:lekis/src/theme/theme.dart';
 import 'package:material_ui/material_ui.dart';

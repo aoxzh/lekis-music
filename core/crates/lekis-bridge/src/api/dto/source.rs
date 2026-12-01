@@ -1,0 +1,281 @@
+//! 配置、音源、局域网发现、VFS 浏览与统一曲源 DTO。
+
+#[allow(unused_imports)]
+use super::*;
+#[allow(unused_imports)]
+use lekis_types as t;
+#[allow(unused_imports)]
+use lekis_types::{
+    LibraryScope, PlaybackState, RepeatMode, ScanPhase, ShuffleMode, SourceKind, SyncState,
+    TrackSort,
+};
+#[allow(unused_imports)]
+use std::collections::HashMap;
+#[allow(unused_imports)]
+use std::path::PathBuf;
+
+// ---------------------------------------------------------------------------
+// 配置
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PlatformDto {
+    Android,
+    Windows,
+    Linux,
+}
+
+#[derive(Debug, Clone)]
+pub struct CoreConfigDto {
+    pub data_dir: String,
+    pub cache_dir: String,
+    pub device_name: String,
+    pub platform: PlatformDto,
+}
+
+impl From<CoreConfigDto> for lekis_core::CoreConfig {
+    fn from(c: CoreConfigDto) -> Self {
+        Self {
+            data_dir: PathBuf::from(c.data_dir),
+            cache_dir: PathBuf::from(c.cache_dir),
+            device_name: c.device_name,
+            platform: match c.platform {
+                PlatformDto::Android => lekis_core::PlatformKind::Android,
+                PlatformDto::Windows => lekis_core::PlatformKind::Windows,
+                PlatformDto::Linux => lekis_core::PlatformKind::Linux,
+            },
+            worker_threads: None,
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 音源
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SourceKindDto {
+    Local,
+    Smb,
+    WebDav,
+    Nfs,
+    Sftp,
+    OpenSubsonic,
+    Jellyfin,
+    Emby,
+    Plex,
+    Radio,
+    Plugin,
+}
+
+mirror_enum!(SourceKindDto <=> SourceKind {
+    Local, Smb, WebDav, Nfs, Sftp, OpenSubsonic, Jellyfin, Emby, Plex, Radio, Plugin
+});
+
+#[derive(Debug, Clone)]
+pub struct SourceConfigDto {
+    pub id: Option<i64>,
+    pub kind: SourceKindDto,
+    pub name: String,
+    pub addresses: Vec<String>,
+    pub root_path: String,
+    pub credential_ref: Option<String>,
+    pub options: HashMap<String, String>,
+    pub enabled: bool,
+}
+
+impl From<SourceConfigDto> for t::SourceConfig {
+    fn from(s: SourceConfigDto) -> Self {
+        Self {
+            id: s.id.map(t::SourceId),
+            kind: s.kind.into(),
+            name: s.name,
+            addresses: s.addresses,
+            root_path: s.root_path,
+            credential_ref: s.credential_ref,
+            options: s.options.into_iter().collect(),
+            enabled: s.enabled,
+        }
+    }
+}
+
+impl From<t::SourceConfig> for SourceConfigDto {
+    fn from(s: t::SourceConfig) -> Self {
+        Self {
+            id: s.id.map(|i| i.0),
+            kind: s.kind.into(),
+            name: s.name,
+            addresses: s.addresses,
+            root_path: s.root_path,
+            credential_ref: s.credential_ref,
+            options: s.options.into_iter().collect(),
+            enabled: s.enabled,
+        }
+    }
+}
+
+/// 音源 + 最近一次扫描的状态（音源列表页用）。
+#[derive(Debug, Clone)]
+pub struct SourceInfoDto {
+    pub config: SourceConfigDto,
+    /// 最近一次扫描结束的时间（Unix 毫秒），不论成功失败；从没扫过为 `None`。
+    pub last_scan_at: Option<i64>,
+    /// 最近一次扫描失败的错误类别；成功或从没扫过为 `None`。
+    pub last_scan_error_kind: Option<crate::api::error::ErrorKind>,
+    /// 最近一次扫描失败的详情（给开发者看，不直接展示）；成功或从没扫过为 `None`。
+    pub last_scan_error: Option<String>,
+}
+
+impl From<lekis_core::SourceInfo> for SourceInfoDto {
+    fn from(i: lekis_core::SourceInfo) -> Self {
+        Self {
+            config: i.config.into(),
+            last_scan_at: i.last_scan_at,
+            last_scan_error_kind: i.last_scan_error_code.map(Into::into),
+            last_scan_error: i.last_scan_error,
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 局域网发现（SRC-01~03）
+// ---------------------------------------------------------------------------
+
+/// 发现到的服务类型。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DiscoveredKindDto {
+    /// SMB 文件共享（mDNS `_smb._tcp` 或 WS-Discovery）。
+    Smb,
+    /// WebDAV（http）。
+    WebDav,
+    /// WebDAV（https）。
+    WebDavs,
+    /// UPnP / DLNA 媒体服务器。Lekis 不直接把它当音源，只提示"可能提供 SMB 共享"。
+    MediaServer,
+}
+
+mirror_enum!(DiscoveredKindDto <=> lekis_core::discovery::DiscoveredKind {
+    Smb, WebDav, WebDavs, MediaServer
+});
+
+/// 通过哪种协议发现的。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DiscoveryProtocolDto {
+    /// mDNS / DNS-SD。
+    Mdns,
+    /// WS-Discovery。
+    WsDiscovery,
+    /// SSDP（UPnP / DLNA）。
+    Ssdp,
+}
+
+mirror_enum!(DiscoveryProtocolDto <=> lekis_core::discovery::DiscoveryProtocol {
+    Mdns, WsDiscovery, Ssdp
+});
+
+/// 一条局域网发现结果。
+#[derive(Debug, Clone)]
+pub struct DiscoveredServiceDto {
+    /// 服务类型。
+    pub kind: DiscoveredKindDto,
+    /// 显示名称（mDNS 实例名 / DLNA friendlyName；拿不到时是主机地址）。
+    pub name: String,
+    /// 连接用的主机（优先 IPv4 字面量）。
+    pub host: String,
+    /// mDNS 主机名（`nas.local`），没有时为 `None`。
+    pub hostname: Option<String>,
+    /// 端口。
+    pub port: u16,
+    /// WebDAV 的 TXT `path`（如 `/music`），其他类型为 `None`。
+    pub path: Option<String>,
+    /// 发现途径。
+    pub via: DiscoveryProtocolDto,
+}
+
+impl From<lekis_core::discovery::DiscoveredService> for DiscoveredServiceDto {
+    fn from(s: lekis_core::discovery::DiscoveredService) -> Self {
+        Self {
+            kind: s.kind.into(),
+            name: s.name,
+            host: s.host,
+            hostname: s.hostname,
+            port: s.port,
+            path: s.path,
+            via: s.via.into(),
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 添加音源时的共享列表 / 目录浏览
+// ---------------------------------------------------------------------------
+
+/// 服务器上的一个 SMB 共享或 NFS 导出。
+#[derive(Debug, Clone)]
+pub struct ShareDto {
+    /// 共享名（SMB）或导出路径（NFS）。
+    pub name: String,
+    /// 服务器给的备注，没有时为空串。
+    pub comment: String,
+}
+
+impl From<lekis_core::ShareInfo> for ShareDto {
+    fn from(s: lekis_core::ShareInfo) -> Self {
+        Self {
+            name: s.name,
+            comment: s.comment,
+        }
+    }
+}
+
+/// 远端一层目录的浏览结果。
+#[derive(Debug, Clone)]
+pub struct SourceListingDto {
+    /// 子文件夹名（已去掉隐藏 / 系统目录，按名称排序）。
+    pub folders: Vec<String>,
+    /// 这一层直接包含的音频文件数。
+    pub audio_files: u32,
+}
+
+impl From<lekis_core::SourceListing> for SourceListingDto {
+    fn from(l: lekis_core::SourceListing) -> Self {
+        Self {
+            folders: l.folders,
+            audio_files: l.audio_files,
+        }
+    }
+}
+
+/// 统一资料库里一首歌的某个来源（SRC-13）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TrackSourceInfoDto {
+    pub source_id: i64,
+    pub source_name: String,
+    pub source_kind: SourceKindDto,
+    pub file_id: Option<i64>,
+    pub path: String,
+    pub external_id: Option<String>,
+    pub size_bytes: u64,
+    pub format: Option<String>,
+    pub quality_score: i64,
+    pub reachable: Option<bool>,
+    pub preferred: bool,
+}
+
+impl From<lekis_core::TrackSourceInfo> for TrackSourceInfoDto {
+    fn from(s: lekis_core::TrackSourceInfo) -> Self {
+        Self {
+            source_id: s.source_id.0,
+            source_name: s.source_name,
+            source_kind: s.source_kind.into(),
+            file_id: s.file_id,
+            path: s.path,
+            external_id: s.external_id,
+            size_bytes: s.size_bytes,
+            format: s.format,
+            quality_score: s.quality_score,
+            reachable: s.reachable,
+            preferred: s.preferred,
+        }
+    }
+}

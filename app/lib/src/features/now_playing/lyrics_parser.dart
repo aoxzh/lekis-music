@@ -5,7 +5,7 @@
 
 import 'package:flutter/foundation.dart';
 import 'package:xml/xml.dart';
-import 'package:lekis/src/rust/api/dto.dart';
+import 'package:lekis/src/bridge/dto.dart';
 
 /// One word (or character) of an enhanced-LRC line.
 ///

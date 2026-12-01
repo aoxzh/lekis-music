@@ -4,7 +4,7 @@
 // `SmartRulesDto`，保存时由 Rust 侧转成规范 JSON（SmartRules::to_json）。
 
 import 'package:lekis/src/l10n/app_l10n.dart';
-import 'package:lekis/src/rust/api/dto.dart';
+import 'package:lekis/src/bridge/dto.dart';
 
 enum SmartFieldKind { text, number, boolean }
 

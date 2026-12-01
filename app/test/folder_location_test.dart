@@ -5,9 +5,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lekis/src/features/library/folders_view.dart';
 import 'package:lekis/src/features/library/library_providers.dart';
 import 'package:lekis/src/features/sources/sources_providers.dart';
-import 'package:lekis/src/rust/api/core.dart'
+import 'package:lekis/src/bridge/core_api.dart'
     show FolderRootDto, FolderListingDto, FolderEntryDto;
-import 'package:lekis/src/rust/api/dto.dart';
+import 'package:lekis/src/bridge/dto.dart';
 
 class _Sources extends SourcesNotifier {
   @override

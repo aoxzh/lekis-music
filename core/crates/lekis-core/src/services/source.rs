@@ -1,0 +1,835 @@
+//! 音源、凭据、扫描与统一曲源服务（共享基础设施层）。
+
+use crate::{
+    artwork_local, discovery, remote_scan, resolver,
+    runtime::{run_on, Services},
+    selection::{NetworkContext, Reachability},
+    source_browse::SourceListing,
+    unified, LekisCore,
+};
+use lekis_library::SourceInfo;
+use lekis_types::*;
+use lekis_vfs::ShareInfo;
+use std::future::Future;
+use std::sync::Arc;
+use tokio::runtime::Handle;
+
+/// `test_source` 的整体超时。
+const TEST_SOURCE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(20);
+
+/// 统一资料库里一首歌对应的某个可播放来源（含当前选源状态，SRC-13/SRC-14）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TrackSourceInfo {
+    /// 所属音源 ID。
+    pub source_id: SourceId,
+    /// 音源名称。
+    pub source_name: String,
+    /// 音源类型。
+    pub source_kind: SourceKind,
+    /// 文件系统类音源的文件 ID；服务器源为 `None`。
+    pub file_id: Option<i64>,
+    /// 源内相对路径（服务器源为空串）。
+    pub path: String,
+    /// 服务器源的曲目 ID（文件系统源为 `None`）。
+    pub external_id: Option<String>,
+    /// 文件大小（字节；未知或服务器源为 0）。
+    pub size_bytes: u64,
+    /// 音质徽章（如 `FLAC 24/96`）。
+    pub format: Option<String>,
+    /// 音质分（越大越好）。
+    pub quality_score: i64,
+    /// 最近探测的可达性（`None` = 尚未探测）。
+    pub reachable: Option<bool>,
+    /// 按当前网络环境与可达性，现在点击播放是否会优先选中这一份。
+    pub preferred: bool,
+}
+
+/// 音源、凭据、VFS 浏览、扫描与统一曲源领域服务。
+#[derive(Clone)]
+pub struct SourceService {
+    handle: Handle,
+    services: Arc<Services>,
+}
+
+impl SourceService {
+    pub(crate) fn new(handle: Handle, services: Arc<Services>) -> Self {
+        Self { handle, services }
+    }
+
+    async fn run<F, T>(&self, fut: F) -> Result<T>
+    where
+        F: Future<Output = Result<T>> + Send + 'static,
+        T: Send + 'static,
+    {
+        run_on(&self.handle, fut).await
+    }
+
+    /// 添加音源。
+    pub async fn add_source(&self, config: SourceConfig) -> Result<SourceId> {
+        let s = self.services.clone();
+        self.run(async move {
+            if config.addresses.is_empty() {
+                return Err(LekisError::invalid("source must have at least one address"));
+            }
+            reject_inline_secrets(&config)?;
+            let mut stored = config.clone();
+            let id = s.library.add_source(config).await?;
+            stored.id = Some(id);
+            s.register_vfs(&stored);
+            s.events.emit(CoreEvent::LibraryChanged {
+                scope: LibraryScope::Sources,
+            });
+            Ok(id)
+        })
+        .await
+    }
+
+    /// 修改音源（`config.id` 必须有值）。旧的连接 / 客户端会被丢掉，下次按新配置重建。
+    pub async fn update_source(&self, config: SourceConfig) -> Result<()> {
+        let s = self.services.clone();
+        self.run(async move {
+            let id = config
+                .id
+                .ok_or_else(|| LekisError::invalid("update_source needs a source id"))?;
+            if config.addresses.is_empty() {
+                return Err(LekisError::invalid("source must have at least one address"));
+            }
+            reject_inline_secrets(&config)?;
+            s.library.update_source(config.clone()).await?;
+            s.forget_source(id);
+            s.register_vfs(&config);
+            s.events.emit(CoreEvent::LibraryChanged {
+                scope: LibraryScope::Sources,
+            });
+            Ok(())
+        })
+        .await
+    }
+
+    /// 删除音源以及它的曲目、索引行。不会删除钥匙串里的凭据（多个源可能共用一个引用），
+    /// 需要时 UI 再调 [`Self::delete_credential`]。
+    pub async fn remove_source(&self, source_id: SourceId) -> Result<()> {
+        let s = self.services.clone();
+        self.run(async move {
+            s.library.remove_source(source_id).await?;
+            s.forget_source(source_id);
+            s.health.record(source_id, Reachability::Unknown);
+            s.events.emit(CoreEvent::LibraryChanged {
+                scope: LibraryScope::Sources,
+            });
+            s.events.emit(CoreEvent::LibraryChanged {
+                scope: LibraryScope::Catalog,
+            });
+            Ok(())
+        })
+        .await
+    }
+
+    /// 试连一个音源（不保存）：文件系统源列根目录，服务器源 ping 并取一首曲目。
+    ///
+    /// 密码 / token 走 `credential_ref`：还没保存的源也可以先 [`Self::set_credential`] 再测试。
+    pub async fn test_source(&self, config: SourceConfig) -> Result<()> {
+        let s = self.services.clone();
+        self.run(async move {
+            if config.addresses.is_empty() {
+                return Err(LekisError::invalid("source must have at least one address"));
+            }
+            let probe = async {
+                if config.kind.is_filesystem() {
+                    let vfs = s.open_vfs(&config)?;
+                    vfs.list_dir(&lekis_vfs::VfsPath::root()).await.map(|_| ())
+                } else {
+                    let server = resolver::build_server(&config, s.platform.credentials.as_ref())?;
+                    server.ping().await?;
+                    server.list_tracks(0, 1, None).await.map(|_| ())
+                }
+            };
+            tokio::time::timeout(TEST_SOURCE_TIMEOUT, probe)
+                .await
+                .map_err(|_| LekisError::new(ErrorCode::Network, "source test timed out"))?
+        })
+        .await
+    }
+
+    /// 列出一个**未保存**音源配置里某个目录下的子文件夹（「添加音源」时选子目录用）。
+    ///
+    /// `path` 相对于配置的根目录（SMB 是共享根，NFS 是导出根，WebDAV 是 URL，
+    /// SFTP 是地址里的路径），`/` 分隔，空串是根。不包含 `..`。密码按
+    /// `credential_ref` 读取，和 [`test_source`](Self::test_source) 一样。
+    pub async fn browse_source(&self, config: SourceConfig, path: String) -> Result<SourceListing> {
+        let s = self.services.clone();
+        self.run(async move {
+            if !config.kind.is_filesystem() || config.kind == SourceKind::Local {
+                return Err(LekisError::new(
+                    ErrorCode::Unsupported,
+                    "only network filesystem sources can be browsed",
+                ));
+            }
+            let dir = lekis_vfs::VfsPath::parse(&path)
+                .ok_or_else(|| LekisError::invalid("browse path must not contain .."))?;
+            let probe = async {
+                let vfs = s.open_vfs(&config)?;
+                vfs.list_dir(&dir).await
+            };
+            let entries = tokio::time::timeout(TEST_SOURCE_TIMEOUT, probe)
+                .await
+                .map_err(|_| LekisError::new(ErrorCode::Network, "browse timed out"))??;
+            Ok(SourceListing::from_entries(entries))
+        })
+        .await
+    }
+
+    /// 列出服务器上的 SMB 共享 / NFS 导出（只用配置第一个地址的主机部分）。
+    pub async fn list_shares(&self, config: SourceConfig) -> Result<Vec<ShareInfo>> {
+        let s = self.services.clone();
+        self.run(async move {
+            let password = config
+                .credential_ref
+                .as_deref()
+                .filter(|r| !r.is_empty())
+                .and_then(|r| s.platform.credentials.get(r));
+            tokio::time::timeout(
+                TEST_SOURCE_TIMEOUT,
+                lekis_vfs::list_shares(&config, password),
+            )
+            .await
+            .map_err(|_| LekisError::new(ErrorCode::Network, "listing shares timed out"))?
+        })
+        .await
+    }
+
+    /// 局域网自动发现 SMB / WebDAV / DLNA 服务（一次性，`timeout` 后返回）。
+    ///
+    /// Android 上调用方要先拿到 `MulticastLock`，否则收不到 mDNS 应答。
+    pub async fn discover_lan(
+        &self,
+        timeout: std::time::Duration,
+    ) -> Vec<discovery::DiscoveredService> {
+        self.run(async move { Ok(discovery::discover(timeout).await) })
+            .await
+            .unwrap_or_default()
+    }
+
+    /// 音源列表，带每个源最近一次扫描的时间和失败信息。
+    pub async fn list_source_infos(&self) -> Result<Vec<SourceInfo>> {
+        self.migrate_embedded_credentials().await;
+        let s = self.services.clone();
+        self.run(async move { s.library.list_source_infos().await })
+            .await
+    }
+
+    /// 按引用保存一个密码 / token（`SourceConfig.credential_ref` 指向它）。
+    ///
+    /// 用到这个引用的源会丢掉旧连接，下次访问时用新密码重连。
+    pub async fn set_credential(&self, credential_ref: String, secret: String) -> Result<()> {
+        if credential_ref.trim().is_empty() {
+            return Err(LekisError::invalid("credential_ref must not be empty"));
+        }
+        let s = self.services.clone();
+        self.run(async move {
+            s.platform.credentials.set(&credential_ref, &secret)?;
+            forget_sources_using(&s, &credential_ref).await;
+            Ok(())
+        })
+        .await
+    }
+
+    /// 删除一个凭据。
+    pub async fn delete_credential(&self, credential_ref: String) -> Result<()> {
+        let s = self.services.clone();
+        self.run(async move {
+            s.platform.credentials.delete(&credential_ref)?;
+            forget_sources_using(&s, &credential_ref).await;
+            Ok(())
+        })
+        .await
+    }
+
+    /// 某个引用当前有没有保存密码（UI 显示"已保存"用；不返回密码本身）。
+    pub fn has_credential(&self, credential_ref: &str) -> bool {
+        self.services
+            .platform
+            .credentials
+            .get(credential_ref)
+            .is_some()
+    }
+
+    /// 列出音源。
+    pub async fn list_sources(&self) -> Result<Vec<SourceConfig>> {
+        self.migrate_embedded_credentials().await;
+        let s = self.services.clone();
+        self.run(async move { s.library.list_sources().await })
+            .await
+    }
+
+    /// 把旧版本直接写在地址 / options 里的密码迁到凭据库（SRC-15）。
+    ///
+    /// 这是尽力而为的兼容步骤：失败时只记日志，仍然返回原有列表，避免一个旧音源
+    /// 让整个列表打不开。迁移成功后数据库里只剩 `credential_ref`。
+    async fn migrate_embedded_credentials(&self) {
+        let sources = match self.services.library.list_sources().await {
+            Ok(s) => s,
+            Err(e) => {
+                tracing::warn!(target: "core", error = %e, "cannot inspect sources for embedded credentials");
+                return;
+            }
+        };
+        for mut config in sources {
+            if config
+                .credential_ref
+                .as_deref()
+                .is_some_and(|r| !r.trim().is_empty())
+            {
+                continue;
+            }
+            let Some(secret) = take_embedded_secret(&mut config) else {
+                continue;
+            };
+            let Some(id) = config.id else { continue };
+            let reference = format!("lekis.source.{}", id.0);
+            if let Err(e) = self.services.platform.credentials.set(&reference, &secret) {
+                tracing::warn!(target: "core", %id, error = %e, "cannot migrate embedded source credential");
+                continue;
+            }
+            config.credential_ref = Some(reference.clone());
+            if let Err(e) = self.services.library.update_source(config.clone()).await {
+                let _ = self.services.platform.credentials.delete(&reference);
+                tracing::warn!(target: "core", %id, error = %e, "cannot store migrated source credential");
+                continue;
+            }
+            self.services.forget_source(id);
+            self.services.register_vfs(&config);
+            tracing::info!(target: "core", %id, "migrated embedded source credential");
+        }
+    }
+
+    /// 在后台开始扫描一个音源，立即返回。进度通过 `ScanProgress` / `ScanFinished` 事件推送。
+    pub async fn start_scan(&self, source_id: SourceId) -> Result<()> {
+        let s = self.services.clone();
+        let source = self
+            .run({
+                let s = s.clone();
+                async move { s.library.get_source(source_id).await }
+            })
+            .await?;
+
+        if !source.kind.is_filesystem() {
+            // 服务器源（SRC-04~06）：没有文件和目录可遍历，直接拉曲目列表入库。
+            let server = match self.server_for(&source) {
+                Ok(server) => server,
+                Err(e) => {
+                    s.scan_failed(source_id, &e).await;
+                    return Err(e);
+                }
+            };
+            self.handle.spawn(async move {
+                match remote_scan::sync_source(server, s.library.clone(), source_id, s.events.clone())
+                    .await
+                {
+                    Ok(total) => {
+                        tracing::info!(target: "core", %source_id, total, "media server sync finished");
+                        s.events.emit(CoreEvent::LibraryChanged {
+                            scope: LibraryScope::Catalog,
+                        });
+                    }
+                    Err(e) => {
+                        if matches!(e.code, ErrorCode::Network) {
+                            s.health.record(source_id, Reachability::Unreachable);
+                            s.events.emit(CoreEvent::SourceReachability {
+                                source_id,
+                                reachable: false,
+                            });
+                        }
+                        s.scan_failed(source_id, &e).await;
+                    }
+                }
+            });
+            return Ok(());
+        }
+
+        // 本地目录被删除/移动后要明确报错并落库，而不是把空目录当成“扫描成功”
+        // （把资料库清空）。`content://` 等非路径地址交给平台 VFS 处理。
+        if source.kind == SourceKind::Local {
+            if let Some(address) = source.addresses.first() {
+                let path = address.strip_prefix("file://").unwrap_or(address);
+                if !path.contains("://") && !std::path::Path::new(path).is_dir() {
+                    let e = LekisError::new(
+                        ErrorCode::NotFound,
+                        format!("local source folder is missing: {path}"),
+                    );
+                    s.scan_failed(source_id, &e).await;
+                    return Err(e);
+                }
+            }
+        }
+
+        let vfs = match s.open_vfs(&source) {
+            Ok(vfs) => vfs,
+            Err(e) => {
+                s.scan_failed(source_id, &e).await;
+                return Err(e);
+            }
+        };
+        // 播放引擎要按 Range 读这个音源里的音频文件，先登记进去。
+        s.vfs_put(source_id, vfs.clone());
+        self.handle.spawn(async move {
+            let events = s.events.clone();
+            let progress: lekis_scanner::ProgressFn = Arc::new(move |e| events.emit(e));
+            // LIB-05：先看共享索引里有没有别的设备写好的扫描摘要，有就复用它做增量剪枝。
+            let previous = match lekis_scanner::shared_index::load_previous_scan(vfs.as_ref()).await {
+                Ok(prev) => prev,
+                Err(e) => {
+                    tracing::warn!(target: "core", %source_id, error = %e, "shared index unreadable, falling back to full walk");
+                    None
+                }
+            };
+            if previous.is_some() {
+                tracing::info!(target: "core", %source_id, "reusing shared scan index");
+            }
+            let incremental = previous.is_some();
+            let report = s
+                .scanner
+                .scan_incremental(source_id, vfs.clone(), progress, previous.as_ref())
+                .await;
+            match report {
+                Ok(report) => {
+                    tracing::info!(target: "core", %source_id, ?report, incremental, "scan finished");
+                    unified::run_auto_merge_if_enabled(&s).await;
+                    // LIB-05：写回共享索引，供别的设备下次扫描时复用。
+                    // 默认开着；用户可在设置里用 `scan.write_shared_index = "false"` 关掉
+                    // （只读共享、或不想让别的设备看到本机的标签解析结果时）。
+                    let write_index = s
+                        .library
+                        .get_setting("scan.write_shared_index")
+                        .await
+                        .ok()
+                        .flatten()
+                        .map(|v| v != "false")
+                        .unwrap_or(true);
+                    if write_index {
+                        match s.scanner.write_shared_index(source_id, vfs.clone()).await {
+                            Ok(n) if n > 0 => {
+                                tracing::debug!(target: "core", %source_id, shards = n, "shared index written");
+                            }
+                            Ok(_) => {}
+                            Err(e) => {
+                                tracing::warn!(target: "core", %source_id, error = %e, "shared index write failed")
+                            }
+                        }
+                    }
+                    s.events.emit(CoreEvent::LibraryChanged {
+                        scope: LibraryScope::Catalog,
+                    });
+
+                    // ENR-01 本地部分：扫描先把曲目显示出来，再在后台补封面。
+                    // 只在本地磁盘上跑；网络共享的大块读取留给补全管线。
+                    if source.kind == SourceKind::Local {
+                        if let Err(e) = artwork_local::ingest_missing(
+                            s.clone(),
+                            source_id,
+                            vfs.clone(),
+                        )
+                        .await
+                        {
+                            tracing::warn!(
+                                target: "core",
+                                %source_id,
+                                error = %e,
+                                "local artwork ingest failed"
+                            );
+                        }
+                    }
+                }
+                Err(e) => s.scan_failed(source_id, &e).await,
+            }
+        });
+        Ok(())
+    }
+
+    /// 取（或构造）某个服务器源的客户端，并按可达性发事件。
+    fn server_for(&self, source: &SourceConfig) -> Result<Arc<dyn lekis_providers::MediaServer>> {
+        let s = &self.services;
+        if let Ok(map) = s.servers.lock() {
+            if let Some(id) = source.id {
+                if let Some(server) = map.get(&id) {
+                    return Ok(server.clone());
+                }
+            }
+        }
+        let server: Arc<dyn lekis_providers::MediaServer> = Arc::from(resolver::build_server(
+            source,
+            s.platform.credentials.as_ref(),
+        )?);
+        if let (Ok(mut map), Some(id)) = (s.servers.lock(), source.id) {
+            map.insert(id, server.clone());
+        }
+        Ok(server)
+    }
+
+    /// 当前网络环境（SRC-14）。平台层在 Wi-Fi 切换时调用。
+    pub fn set_network_context(&self, net: NetworkContext) {
+        self.services.health.set_network(net);
+    }
+
+    /// 记录一次源可达性探测结果（SRC-14）。
+    pub fn report_source_reachability(&self, source_id: SourceId, reachable: bool) {
+        let reach = if reachable {
+            Reachability::Reachable
+        } else {
+            Reachability::Unreachable
+        };
+        self.services.health.record(source_id, reach);
+        self.services.events.emit(CoreEvent::SourceReachability {
+            source_id,
+            reachable,
+        });
+    }
+
+    /// 列出 `track_id` 关联的全部音源文件，并标注每个源的当前可达性以及
+    /// 按当前网络环境（Home / Away）会优先播放哪一份。
+    pub async fn track_sources(&self, track_id: TrackId) -> Result<Vec<TrackSourceInfo>> {
+        let s = self.services.clone();
+        self.run(async move {
+            let entries = s.library.track_source_entries(track_id).await?;
+            let files = s.library.track_files(track_id).await?;
+            let chosen = s.health.pick(&files);
+            let out = entries
+                .into_iter()
+                .map(|e| {
+                    let reachable = match s.health.get(e.source_id) {
+                        Reachability::Reachable => Some(true),
+                        Reachability::Unreachable => Some(false),
+                        Reachability::Unknown => None,
+                    };
+                    let preferred = chosen.is_some_and(|best| {
+                        best.source_id == e.source_id
+                            && best.path == e.path
+                            && best.external_id == e.external_id
+                    });
+                    TrackSourceInfo {
+                        source_id: e.source_id,
+                        source_name: e.source_name,
+                        source_kind: e.source_kind,
+                        file_id: e.file_id,
+                        path: e.path,
+                        external_id: e.external_id,
+                        size_bytes: e.size_bytes,
+                        format: e.format,
+                        quality_score: e.quality_score,
+                        reachable,
+                        preferred,
+                    }
+                })
+                .collect();
+            Ok(out)
+        })
+        .await
+    }
+
+    /// 把 `absorb_ids` 合并到 `keep_id` 下（SRC-13 手动合并），不删除磁盘文件。
+    pub async fn merge_tracks(&self, keep_id: TrackId, absorb_ids: Vec<TrackId>) -> Result<u64> {
+        let s = self.services.clone();
+        self.run(async move {
+            let n = s.library.merge_tracks(keep_id, absorb_ids).await?;
+            if n > 0 {
+                s.events.emit(CoreEvent::LibraryChanged {
+                    scope: LibraryScope::Catalog,
+                });
+            }
+            Ok(n)
+        })
+        .await
+    }
+
+    /// 删除重复歌曲中的一个低音质文件副本（可选同时删除磁盘 / NAS 源文件）。
+    pub async fn delete_duplicate_file(
+        &self,
+        source_id: SourceId,
+        path: String,
+        delete_source_file: bool,
+    ) -> Result<bool> {
+        let s = self.services.clone();
+        self.run(async move {
+            if delete_source_file {
+                let source = s
+                    .library
+                    .list_sources()
+                    .await?
+                    .into_iter()
+                    .find(|src| src.id == Some(source_id))
+                    .ok_or_else(|| LekisError::not_found(format!("source {source_id}")))?;
+                if !matches!(
+                    source.kind,
+                    SourceKind::Local
+                        | SourceKind::Smb
+                        | SourceKind::WebDav
+                        | SourceKind::Nfs
+                        | SourceKind::Sftp
+                ) {
+                    return Err(LekisError::unsupported(
+                        "媒体服务器来源不支持直接删除源文件，请取消勾选磁盘删除，仅从资料库移除",
+                    ));
+                }
+                let vfs = match s.vfs_get(source_id) {
+                    Some(v) => v,
+                    None => {
+                        let v = s.open_vfs(&source)?;
+                        s.vfs_put(source_id, v.clone());
+                        v
+                    }
+                };
+                let vfs_path = lekis_vfs::VfsPath::parse(&path)
+                    .ok_or_else(|| LekisError::invalid("文件路径非法"))?;
+                vfs.delete_file(&vfs_path).await?;
+            }
+
+            let removed = s.library.remove_file_copy(source_id, path).await?;
+            if removed {
+                s.events.emit(CoreEvent::LibraryChanged {
+                    scope: LibraryScope::Catalog,
+                });
+            }
+            Ok(removed)
+        })
+        .await
+    }
+
+    /// 把 `track_id` 下的某一个来源拆成独立曲目（SRC-13 手动拆分）。
+    pub async fn split_track_source(
+        &self,
+        track_id: TrackId,
+        source_id: SourceId,
+        file_id: Option<i64>,
+        external_id: Option<String>,
+    ) -> Result<TrackId> {
+        let s = self.services.clone();
+        self.run(async move {
+            let new_id = s
+                .library
+                .split_track_source(track_id, source_id, file_id, external_id)
+                .await?;
+            s.events.emit(CoreEvent::LibraryChanged {
+                scope: LibraryScope::Catalog,
+            });
+            Ok(new_id)
+        })
+        .await
+    }
+}
+
+impl LekisCore {
+    /// 添加音源。
+    pub async fn add_source(&self, config: SourceConfig) -> Result<SourceId> {
+        self.sources().add_source(config).await
+    }
+
+    /// 修改音源（`config.id` 必须有值）。旧的连接 / 客户端会被丢掉，下次按新配置重建。
+    pub async fn update_source(&self, config: SourceConfig) -> Result<()> {
+        self.sources().update_source(config).await
+    }
+
+    /// 删除音源以及它的曲目、索引行。不会删除钥匙串里的凭据（多个源可能共用一个引用），
+    /// 需要时 UI 再调 [`Self::delete_credential`]。
+    pub async fn remove_source(&self, source_id: SourceId) -> Result<()> {
+        self.sources().remove_source(source_id).await
+    }
+
+    /// 试连一个音源（不保存）：文件系统源列根目录，服务器源 ping 并取一首曲目。
+    ///
+    /// 密码 / token 走 `credential_ref`：还没保存的源也可以先 [`Self::set_credential`] 再测试。
+    pub async fn test_source(&self, config: SourceConfig) -> Result<()> {
+        self.sources().test_source(config).await
+    }
+
+    /// 列出一个**未保存**音源配置里某个目录下的子文件夹（「添加音源」时选子目录用）。
+    ///
+    /// `path` 相对于配置的根目录（SMB 是共享根，NFS 是导出根，WebDAV 是 URL，
+    /// SFTP 是地址里的路径），`/` 分隔，空串是根。不包含 `..`。密码按
+    /// `credential_ref` 读取，和 [`test_source`](Self::test_source) 一样。
+    pub async fn browse_source(&self, config: SourceConfig, path: String) -> Result<SourceListing> {
+        self.sources().browse_source(config, path).await
+    }
+
+    /// 列出服务器上的 SMB 共享 / NFS 导出（只用配置第一个地址的主机部分）。
+    pub async fn list_shares(&self, config: SourceConfig) -> Result<Vec<ShareInfo>> {
+        self.sources().list_shares(config).await
+    }
+
+    /// 局域网自动发现 SMB / WebDAV / DLNA 服务（一次性，`timeout` 后返回）。
+    ///
+    /// Android 上调用方要先拿到 `MulticastLock`，否则收不到 mDNS 应答。
+    pub async fn discover_lan(
+        &self,
+        timeout: std::time::Duration,
+    ) -> Vec<discovery::DiscoveredService> {
+        self.sources().discover_lan(timeout).await
+    }
+
+    /// 音源列表，带每个源最近一次扫描的时间和失败信息。
+    pub async fn list_source_infos(&self) -> Result<Vec<SourceInfo>> {
+        self.sources().list_source_infos().await
+    }
+
+    /// 按引用保存一个密码 / token（`SourceConfig.credential_ref` 指向它）。
+    ///
+    /// 用到这个引用的源会丢掉旧连接，下次访问时用新密码重连。
+    pub async fn set_credential(&self, credential_ref: String, secret: String) -> Result<()> {
+        self.sources().set_credential(credential_ref, secret).await
+    }
+
+    /// 删除一个凭据。
+    pub async fn delete_credential(&self, credential_ref: String) -> Result<()> {
+        self.sources().delete_credential(credential_ref).await
+    }
+
+    /// 某个引用当前有没有保存密码（UI 显示"已保存"用；不返回密码本身）。
+    pub fn has_credential(&self, credential_ref: &str) -> bool {
+        self.sources().has_credential(credential_ref)
+    }
+
+    /// 列出音源。
+    pub async fn list_sources(&self) -> Result<Vec<SourceConfig>> {
+        self.sources().list_sources().await
+    }
+
+    /// 在后台开始扫描一个音源，立即返回。进度通过 `ScanProgress` / `ScanFinished` 事件推送。
+    pub async fn start_scan(&self, source_id: SourceId) -> Result<()> {
+        self.sources().start_scan(source_id).await
+    }
+
+    /// 当前网络环境（SRC-14）。平台层在 Wi-Fi 切换时调用。
+    pub fn set_network_context(&self, net: NetworkContext) {
+        self.sources().set_network_context(net)
+    }
+
+    /// 记录一次源可达性探测结果（SRC-14）。
+    pub fn report_source_reachability(&self, source_id: SourceId, reachable: bool) {
+        self.sources()
+            .report_source_reachability(source_id, reachable)
+    }
+
+    /// 列出 `track_id` 关联的全部音源文件，并标注每个源的当前可达性以及
+    /// 按当前网络环境（Home / Away）会优先播放哪一份。
+    pub async fn track_sources(&self, track_id: TrackId) -> Result<Vec<TrackSourceInfo>> {
+        self.sources().track_sources(track_id).await
+    }
+
+    /// 把 `absorb_ids` 合并到 `keep_id` 下（SRC-13 手动合并），不删除磁盘文件。
+    pub async fn merge_tracks(&self, keep_id: TrackId, absorb_ids: Vec<TrackId>) -> Result<u64> {
+        self.sources().merge_tracks(keep_id, absorb_ids).await
+    }
+
+    /// 删除重复歌曲中的一个低音质文件副本（可选同时删除磁盘 / NAS 源文件）。
+    pub async fn delete_duplicate_file(
+        &self,
+        source_id: SourceId,
+        path: String,
+        delete_source_file: bool,
+    ) -> Result<bool> {
+        self.sources()
+            .delete_duplicate_file(source_id, path, delete_source_file)
+            .await
+    }
+
+    /// 把 `track_id` 下的某一个来源拆成独立曲目（SRC-13 手动拆分）。
+    pub async fn split_track_source(
+        &self,
+        track_id: TrackId,
+        source_id: SourceId,
+        file_id: Option<i64>,
+        external_id: Option<String>,
+    ) -> Result<TrackId> {
+        self.sources()
+            .split_track_source(track_id, source_id, file_id, external_id)
+            .await
+    }
+}
+
+/// 从旧配置里剥出内嵌密码：地址 userinfo 优先，其次是 options 里的
+/// `api_key` / `token`。会就地清理地址和 options，返回找到的明文。
+fn take_embedded_secret(config: &mut SourceConfig) -> Option<String> {
+    let mut secret = None;
+    for address in &mut config.addresses {
+        let Ok(mut url) = url::Url::parse(address) else {
+            continue;
+        };
+        let Some(password) = url.password().map(str::to_string) else {
+            continue;
+        };
+        if !password.is_empty() {
+            secret = Some(password);
+        }
+        let _ = url.set_password(None);
+        *address = url.to_string();
+        if secret.is_some() {
+            break;
+        }
+    }
+    // SFTP 私钥文件的 passphrase（`?key_passphrase=`）：同样搬进凭据库，
+    // SFTP 用私钥文件登录时把凭据当成 passphrase。
+    for address in &mut config.addresses {
+        let Ok(mut url) = url::Url::parse(address) else {
+            continue;
+        };
+        let mut found = None;
+        let kept: Vec<(String, String)> = url
+            .query_pairs()
+            .filter_map(|(k, v)| {
+                if matches!(k.as_ref(), "key_passphrase" | "passphrase") {
+                    found = Some(v.into_owned());
+                    None
+                } else {
+                    Some((k.into_owned(), v.into_owned()))
+                }
+            })
+            .collect();
+        let Some(passphrase) = found else { continue };
+        if kept.is_empty() {
+            url.set_query(None);
+        } else {
+            url.query_pairs_mut().clear().extend_pairs(kept);
+        }
+        *address = url.to_string();
+        if secret.is_none() && !passphrase.is_empty() {
+            secret = Some(passphrase);
+        }
+    }
+    // 地址里已经有密码时也把 options 里的旧 token 清掉，避免数据库里残留明文。
+    for key in ["api_key", "token"] {
+        if let Some(value) = config.options.remove(key) {
+            if secret.is_none() && !value.trim().is_empty() {
+                secret = Some(value);
+            }
+        }
+    }
+    secret
+}
+
+/// 凭据变了：丢掉所有引用它的源的连接。
+async fn forget_sources_using(s: &Services, credential_ref: &str) {
+    if let Ok(sources) = s.library.list_sources().await {
+        for src in sources {
+            if src.credential_ref.as_deref() == Some(credential_ref) {
+                if let Some(id) = src.id {
+                    s.forget_source(id);
+                    s.register_vfs(&src);
+                }
+            }
+        }
+    }
+}
+
+/// 保存音源前把关：地址里不能带密码一类的秘密（会原样进 `library.sqlite`）。
+/// 界面总是把秘密放进凭据库；这里防的是手填 / 粘贴的地址。
+fn reject_inline_secrets(config: &SourceConfig) -> Result<()> {
+    if config
+        .addresses
+        .iter()
+        .any(|a| lekis_vfs::address_has_secret(a))
+    {
+        return Err(LekisError::invalid(
+            "密码 / 私钥密码不能写在地址里，请填到对应的密码栏（会加密保存）",
+        ));
+    }
+    Ok(())
+}

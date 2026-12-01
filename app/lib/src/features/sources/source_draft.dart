@@ -5,7 +5,7 @@ import 'dart:convert';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-import '../../rust/api/dto.dart';
+import '../../bridge/dto.dart';
 import 'strings.dart';
 
 /// 表单里能填的全部字段。不同类型只用其中一部分。

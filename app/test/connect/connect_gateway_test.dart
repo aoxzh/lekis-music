@@ -2,7 +2,7 @@
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lekis/src/features/connect/connect_gateway.dart';
-import 'package:lekis/src/rust/api/dto.dart' as dto;
+import 'package:lekis/src/bridge/dto.dart' as dto;
 
 dto.ConnectDeviceDto _device({
   String deviceId = 'dev-1',

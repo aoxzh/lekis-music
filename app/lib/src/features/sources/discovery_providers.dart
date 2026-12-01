@@ -9,8 +9,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../platform/lan_discovery_lock.dart';
-import '../../rust/api/core.dart' as core;
-import '../../rust/api/dto.dart';
+import '../../bridge/core_api.dart' as core;
+import '../../bridge/dto.dart';
 
 /// 一次扫描最多等多久。核心会把超时限制在 0.5~30 秒。
 const Duration lanDiscoveryTimeout = Duration(seconds: 6);

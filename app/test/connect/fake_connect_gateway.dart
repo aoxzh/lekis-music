@@ -4,7 +4,7 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:lekis/src/features/connect/connect_gateway.dart';
-import 'package:lekis/src/rust/api/dto.dart' as dto;
+import 'package:lekis/src/bridge/dto.dart' as dto;
 
 ConnectDeviceInfo fakeDevice({
   String id = 'pc',

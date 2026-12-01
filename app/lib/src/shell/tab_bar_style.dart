@@ -11,7 +11,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../platform/ui_profile.dart';
-import '../rust/api/core.dart' as core;
+import '../bridge/core_api.dart' as core;
 
 /// Core setting key for the tab bar style.
 const String tabBarStyleSettingKey = 'ui.tabbar_style';

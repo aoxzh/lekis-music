@@ -6,7 +6,7 @@
 
 import 'dart:convert';
 
-import '../../rust/api/dto.dart';
+import '../../bridge/dto.dart';
 import 'strings.dart';
 
 sealed class EnrichProposal {

@@ -79,11 +79,11 @@
 | **Package ID (Android)** | `dev.lekis.music` |
 | **License** | [MPL-2.0](LICENSE) (Open Source, FOSS) |
 | **Architecture** | Rust core (`core/`) + `flutter_rust_bridge` v2 + Flutter UI (`app/`) |
-| **Current Platforms** | Android 8.0+ (arm64-v8a), Windows 10/11 (x64) — macOS / iOS / Linux planned for Beta |
+| **Current Platforms** | Android 8.0+ (arm64-v8a), Windows 10/11 (x64), macOS (Apple Silicon arm64), Linux (x64) |
 | **Local & NAS Protocols** | Local folders, SMB, WebDAV, NFSv3, SFTP (password & OpenSSH key) |
 | **Media Servers** | OpenSubsonic (Navidrome, Gonic, Airsonic), Jellyfin, Emby, Plex |
-| **Audio Formats** | FLAC, ALAC, WAV, AIFF, Opus, Ogg Vorbis, MP3, AAC / M4A |
-| **Audio Features** | Sample-accurate gapless, Windows WASAPI exclusive (bit-perfect), ReplayGain, 10-band EQ + headphone presets, sleep timer (incl. end-of-track), Last.fm / ListenBrainz / Libre.fm scrobbling |
+| **Audio Formats** | FLAC, ALAC, WAV, AIFF, Opus, Ogg Vorbis, MP3, AAC / M4A, APE, TTA, DSD (DSF / DFF), CUE sheets |
+| **Audio Features** | Sample-accurate gapless, equal-power crossfade, Windows WASAPI exclusive & Android 14+ USB DAC bit-perfect, ReplayGain, 10-band EQ + headphone presets, sleep timer (incl. end-of-track), Chromecast / DLNA casting, Last.fm / ListenBrainz / Libre.fm scrobbling |
 | **Telemetry / Tracking** | None (100% local data; network used only for your configured sources, metadata enrichment, podcasts/radio, and optional scrobbling) |
 
 ---
@@ -197,16 +197,16 @@ See [CHANGELOG.md](CHANGELOG.md) for detailed release history.
 │   │   ├── lekis-playback     Audio engine: decode → DSP → output
 │   │   ├── lekis-sync         Sync op-log & HLC primitives (internal)
 │   │   ├── lekis-plugin-host  Plugin manifest, permissions, JS runtime
-│   │   ├── lekis-desktop-lyrics  Windows native layered floating lyrics
-│   │   ├── lekis-core         Facade assembling all services
-│   │   └── lekis-bridge       flutter_rust_bridge v2 bindings
+│   │   ├── lekis-desktop-lyrics  Windows & macOS native floating / menu bar lyrics
+│   │   ├── lekis-core         Layered runtime assembly & domain services (sources/library/playback/sync/cast/plugins/podcasts)
+│   │   └── lekis-bridge       Domain-split flutter_rust_bridge v2 bindings
 │   └── bins/lekis-node        Optional headless NAS node
 ├── app/                   Flutter client (Rust compiled automatically via Cargokit)
 ├── fastlane/              Android Fastlane store metadata (en-US, zh-CN)
 ├── plugin-sdk/            Plugin protocol (JSON Schema / TS SDK / WIT / examples)
 ├── design/                Design tokens
 ├── tools/                 Build, packaging, privacy check & icon scripts
-└── docs/                  Release notes, screenshots, ADRs
+└── docs/                  Architecture guide, screenshots & current release notes
 ```
 
 </details>
@@ -261,9 +261,9 @@ Windows packaging: `tools/package-windows.ps1` (portable ZIP) and `tools/lekis-i
 <details>
 <summary><strong>Does it support bit-perfect & gapless lossless playback? / 支持无损、无缝播放和比特完美输出吗？</strong></summary>
 
-**Yes.** The Rust playback engine decodes FLAC, ALAC, WAV, AIFF, Opus, Ogg, MP3, and AAC natively with sample-accurate gapless transitions (stripping MP3/AAC encoder delay/padding). On Windows, WASAPI Exclusive Mode delivers bit-perfect output to your DAC/audio interface.
+**Yes.** The Rust playback engine decodes FLAC, ALAC, WAV, AIFF, Opus, Ogg, MP3, AAC, APE, TTA, DSD (DSF/DFF), and CUE sheets natively with sample-accurate gapless transitions (stripping MP3/AAC encoder delay/padding) and equal-power crossfade. Windows WASAPI Exclusive Mode and Android 14+ USB DAC direct output deliver bit-perfect audio.
 
-**支持。** Rust 播放引擎原生解码 FLAC / ALAC / WAV / AIFF / Opus / Ogg / MP3 / AAC，支持样本级无缝播放（自动去除 MP3/AAC 编码器延迟与填充）；Windows 端支持 WASAPI 独占比特完美输出。
+**支持。** Rust 播放引擎原生解码 FLAC / ALAC / WAV / AIFF / Opus / Ogg / MP3 / AAC / APE / TTA / DSD（DSF/DFF）与 CUE 分轨，支持样本级无缝播放（自动去除 MP3/AAC 编码器延迟与填充）与等功率交叉淡入淡出；Windows 支持 WASAPI 独占、Android 14+ 支持 USB DAC 比特完美直出。
 
 </details>
 
@@ -305,6 +305,7 @@ On **vivo / iQOO OriginOS**, however, SystemUI disables AOSP's standard `MediaDa
 | Document | Description |
 |---|---|
 | [https://lekis.aoxzh.org](https://lekis.aoxzh.org) | Official website & downloads / 官方网站与下载 |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Layered architecture & UI guidelines / 架构分层与前端规范 |
 | [`plugin-sdk/`](plugin-sdk/) | Plugin protocol, TypeScript SDK & examples / 插件开发协议与示例 |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Contribution & PR guidelines / 贡献指南 |
 | [CHANGELOG.md](CHANGELOG.md) | Version changelog / 更新日志 |

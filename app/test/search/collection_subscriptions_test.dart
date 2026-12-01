@@ -7,10 +7,10 @@ class _Settings implements RustLibApi {
   String? value;
 
   @override
-  Future<String?> crateApiCoreGetSetting({required String key}) async => value;
+  Future<String?> crateApiCoreLibraryGetSetting({required String key}) async => value;
 
   @override
-  Future<void> crateApiCoreSetSetting({
+  Future<void> crateApiCoreLibrarySetSetting({
     required String key,
     required String value,
   }) async {

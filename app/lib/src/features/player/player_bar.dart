@@ -18,7 +18,7 @@ import 'package:lekis/src/features/player/widgets/current_track.dart';
 import 'package:lekis/src/features/player/widgets/player_controls.dart';
 import 'package:lekis/src/features/settings/settings_providers.dart'
     show playbackOutputProvider;
-import 'package:lekis/src/rust/api/dto.dart' show OutputModeDto;
+import 'package:lekis/src/bridge/dto.dart' show OutputModeDto;
 import 'package:lekis/src/l10n/app_l10n.dart';
 import 'package:lekis/src/shell/routes.dart';
 import 'package:lekis/src/theme/theme.dart';

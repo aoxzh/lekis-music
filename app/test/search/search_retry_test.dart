@@ -1,7 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lekis/src/features/search/search_providers.dart';
-import 'package:lekis/src/rust/api/dto.dart';
+import 'package:lekis/src/bridge/dto.dart';
 import 'package:lekis/src/rust/api/error.dart';
 import 'package:lekis/src/rust/frb_generated.dart';
 
@@ -9,7 +9,7 @@ class _UnavailableSource implements RustLibApi {
   var calls = 0;
 
   @override
-  Future<SearchResultsDto> crateApiCoreSearchPlugin({
+  Future<SearchResultsDto> crateApiCorePluginsSearchPlugin({
     required String pluginId,
     required String query,
     required int limit,

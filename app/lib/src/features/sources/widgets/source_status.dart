@@ -2,7 +2,7 @@
 
 import 'package:material_ui/material_ui.dart';
 
-import '../../../rust/api/dto.dart';
+import '../../../bridge/dto.dart';
 import '../../../theme/tokens.dart';
 import '../common.dart';
 import '../sources_providers.dart';

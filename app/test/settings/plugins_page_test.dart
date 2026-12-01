@@ -8,7 +8,7 @@ import 'package:lekis/src/features/plugins/plugins_page.dart';
 import 'package:lekis/src/features/plugins/plugins_providers.dart';
 import 'package:lekis/src/features/plugins/strings.dart';
 import 'package:lekis/src/features/settings/settings_page.dart';
-import 'package:lekis/src/rust/api/dto.dart';
+import 'package:lekis/src/bridge/dto.dart';
 import 'package:lekis/src/theme/theme.dart';
 import 'package:lekis/src/widgets/adaptive_panel.dart';
 import 'package:material_ui/material_ui.dart';

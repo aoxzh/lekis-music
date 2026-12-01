@@ -2,7 +2,7 @@
 
 import 'package:material_ui/material_ui.dart';
 
-import '../../rust/api/dto.dart';
+import '../../bridge/dto.dart';
 import 'strings.dart';
 
 extension SourceKindInfo on SourceKindDto {

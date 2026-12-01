@@ -1,7 +1,7 @@
 // 「在其他设备上播放」（Lekis Connect）的界面文案（中英双语）。
 
 import '../../l10n/app_l10n.dart';
-import '../../rust/api/dto.dart' show MediaViaDto;
+import '../../bridge/dto.dart' show MediaViaDto;
 
 abstract final class ConnectStrings {
   static String get title => L10n.tr('在其他设备上播放', 'Play on Other Devices');

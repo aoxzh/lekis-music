@@ -1603,40 +1603,49 @@ impl LekisCore {
     }
 
     /// 保存播放会话时顺带写回播客进度（由 `save_playback_state` 调用）。
+    #[allow(dead_code)]
     pub(crate) async fn podcast_save_progress(&self, snap: &crate::PlaybackSnapshot) -> Result<()> {
-        let Some(episode_id) = snap.track_id.and_then(PodcastEpisodeId::from_track_id) else {
-            return Ok(());
-        };
-        let position = snap.position_ms;
-        let ended = snap.state == lekis_types::PlaybackState::Ended;
-        let duration = snap.duration_ms;
-        let s = self.services.clone();
-        let finished = self
-            .run(async move {
-                let episode = s.library.podcast_episode(episode_id).await?;
-                let duration = if duration > 0 {
-                    duration
-                } else {
-                    episode.duration_ms
-                };
-                let finished = ended || is_finished(position, duration);
-                if finished {
-                    s.library
-                        .podcast_update_progress(episode_id, 0, Some(true), now_ms())
-                        .await?;
-                } else if position > 0 {
-                    s.library
-                        .podcast_update_progress(episode_id, position, None, now_ms())
-                        .await?;
-                }
-                Ok(finished && !episode.played)
-            })
-            .await?;
-        if finished {
-            self.services.events.emit(user_state_event());
-        }
-        Ok(())
+        save_progress(&self.handle, &self.services, snap).await
     }
+}
+
+/// 保存播放会话时顺带写回播客进度（供 `PlaybackService` 调用）。
+pub(crate) async fn save_progress(
+    handle: &tokio::runtime::Handle,
+    services: &std::sync::Arc<crate::Services>,
+    snap: &crate::PlaybackSnapshot,
+) -> Result<()> {
+    let Some(episode_id) = snap.track_id.and_then(PodcastEpisodeId::from_track_id) else {
+        return Ok(());
+    };
+    let position = snap.position_ms;
+    let ended = snap.state == lekis_types::PlaybackState::Ended;
+    let duration = snap.duration_ms;
+    let s = services.clone();
+    let finished = crate::run_on(handle, async move {
+        let episode = s.library.podcast_episode(episode_id).await?;
+        let duration = if duration > 0 {
+            duration
+        } else {
+            episode.duration_ms
+        };
+        let finished = ended || is_finished(position, duration);
+        if finished {
+            s.library
+                .podcast_update_progress(episode_id, 0, Some(true), now_ms())
+                .await?;
+        } else if position > 0 {
+            s.library
+                .podcast_update_progress(episode_id, position, None, now_ms())
+                .await?;
+        }
+        Ok(finished && !episode.played)
+    })
+    .await?;
+    if finished {
+        services.events.emit(user_state_event());
+    }
+    Ok(())
 }
 
 /// 标注目录结果是否已经在本地 / 已订阅。

@@ -6,7 +6,7 @@
 
 import 'dart:math';
 
-import '../../rust/api/dto.dart';
+import '../../bridge/dto.dart';
 import 'source_draft.dart';
 import 'source_gateway.dart';
 

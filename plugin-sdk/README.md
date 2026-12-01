@@ -53,7 +53,7 @@ export async function video({ id }: VideoParams): Promise<VideoResult> {
 }
 ```
 
-`url` 必须是 HTTPS，主机名必须出现在 `permissions.network` 里。宿主只打开这个页面（macOS / Android / Windows / Linux 都优先内嵌受限 WebView，运行时不完整时退回系统浏览器），不会解析、下载或转存视频流。App 附带官方“视频播放”插件并默认开启，插件本身有启用开关；用户也可以在设置里关闭整个视频入口。详细边界见 [ADR-0011](../docs/adr/0011-video-playback.md)。
+`url` 必须是 HTTPS，主机名必须出现在 `permissions.network` 里。宿主只打开这个页面（macOS / Android / Windows / Linux 都优先内嵌受限 WebView，运行时不完整时退回系统浏览器），不会解析、下载或转存视频流。App 附带官方“视频播放”插件并默认开启，插件本身有启用开关；用户也可以在设置里关闭整个视频入口。
 
 独立视频插件（`kinds: ["video"]`、不包含 `source`）作为兼容层时，同一个 `video` 能力收到的参数是 `{sourcePluginId, externalId, title?, artists?}`，返回同样的 `{url, title?}`。App 先问音源插件，再问已启用的独立视频插件，最后才用内置 B 站兜底。参考实现见 [`examples/video-playback/`](examples/video-playback/)。
 

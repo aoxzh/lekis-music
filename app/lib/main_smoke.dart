@@ -13,8 +13,8 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'package:lekis/src/bridge/core_init.dart';
-import 'package:lekis/src/rust/api/core.dart';
-import 'package:lekis/src/rust/api/dto.dart';
+import 'package:lekis/src/bridge/core_api.dart';
+import 'package:lekis/src/bridge/dto.dart';
 import 'package:lekis/src/rust/frb_generated.dart';
 
 /// 必须是顶层 const，否则 release 下 `fromEnvironment` 读不到 `--dart-define`。

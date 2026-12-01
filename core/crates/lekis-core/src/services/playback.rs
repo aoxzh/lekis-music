@@ -1,0 +1,802 @@
+//! 播放控制、队列、均衡器、电台、听歌上报与会话恢复领域服务。
+
+use crate::{
+    connect, equalizer,
+    equalizer::EqualizerSettings,
+    podcast, radio,
+    radio::{RadioFilterOptions, RadioPage, RadioQuery},
+    runtime::{run_on, Services},
+    scrobble::{ScrobbleSettings, ScrobbleSettingsInput, ScrobbleStatus},
+    settings, LekisCore,
+};
+use lekis_library::{PlaybackStateRow, TrackContext};
+use lekis_playback::{EngineCommand, OutputDevice, OutputMode, PlaybackSnapshot};
+use lekis_types::*;
+use std::future::Future;
+use std::sync::Arc;
+use tokio::runtime::Handle;
+
+/// 闪避时的音量系数（和常见播放器一致，压到 30%）。
+const DUCK_GAIN: f32 = 0.3;
+
+/// 上下文行（`None` 是歌单占位）→ 可播放的队列 + 起始下标。没有任何可播放曲目时返回 `None`。
+pub(crate) fn queue_from_rows(
+    rows: Vec<Option<TrackId>>,
+    start_row: usize,
+) -> Option<(Vec<TrackId>, usize)> {
+    let start_row = start_row.min(rows.len().saturating_sub(1));
+    // 起始行之前有几首可播放的，就是队列里的起始下标（起始行是占位时自然落到它后面那首）。
+    let start = rows[..start_row].iter().filter(|r| r.is_some()).count();
+    let tracks: Vec<TrackId> = rows.into_iter().flatten().collect();
+    if tracks.is_empty() {
+        return None;
+    }
+    let last = tracks.len() - 1;
+    Some((tracks, start.min(last)))
+}
+
+/// 音乐播放引擎、队列、EQ、电台与听歌上报领域服务。
+#[derive(Clone)]
+pub struct PlaybackService {
+    handle: Handle,
+    services: Arc<Services>,
+}
+
+impl PlaybackService {
+    pub(crate) fn new(handle: Handle, services: Arc<Services>) -> Self {
+        Self { handle, services }
+    }
+
+    async fn run<F, T>(&self, fut: F) -> Result<T>
+    where
+        F: Future<Output = Result<T>> + Send + 'static,
+        T: Send + 'static,
+    {
+        run_on(&self.handle, fut).await
+    }
+
+    /// 浏览 / 搜索 Radio Browser，并把结果缓存到本地（返回带本机 ID 的电台）。
+    pub async fn radio_browse(&self, query: RadioQuery) -> Result<RadioPage> {
+        let s = self.services.clone();
+        self.run(async move {
+            let page = s.radio.browse(&query).await?;
+            let stations = s.library.radio_upsert_many(page.stations).await?;
+            Ok(RadioPage {
+                stations,
+                has_more: page.has_more,
+            })
+        })
+        .await
+    }
+
+    /// 国家 / 语言 / 标签筛选选项（失败时 UI 可以用本地兜底列表）。
+    pub async fn radio_filter_options(&self) -> Result<RadioFilterOptions> {
+        let s = self.services.clone();
+        self.run(async move { s.radio.filter_options().await })
+            .await
+    }
+
+    /// 收藏的电台，最近播放的排前面。
+    pub async fn radio_favorites(&self, limit: u32) -> Result<Vec<RadioStation>> {
+        let s = self.services.clone();
+        self.run(async move { s.library.radio_favorites(limit).await })
+            .await
+    }
+
+    /// 最近播放过的电台。
+    pub async fn radio_recent(&self, limit: u32) -> Result<Vec<RadioStation>> {
+        let s = self.services.clone();
+        self.run(async move { s.library.radio_recent(limit).await })
+            .await
+    }
+
+    /// 用户自定义的电台。
+    pub async fn radio_custom(&self, limit: u32) -> Result<Vec<RadioStation>> {
+        let s = self.services.clone();
+        self.run(async move { s.library.radio_custom(limit).await })
+            .await
+    }
+
+    /// 添加自定义电台；`address` 可以是流地址，也可以是粘贴的 M3U / PLS 文本。
+    ///
+    /// 只接受 http/https。名称留空时用主机名。同一个流地址重复添加会更新名称和主页。
+    pub async fn radio_add_custom(
+        &self,
+        name: String,
+        address: String,
+        homepage: Option<String>,
+    ) -> Result<RadioStation> {
+        let url = radio::parse_stream_address(&address)?;
+        let homepage = radio::validate_homepage(homepage.as_deref())?;
+        let mut name = name.trim().to_string();
+        if name.is_empty() {
+            name = url::Url::parse(&url)
+                .ok()
+                .and_then(|u| u.host_str().map(str::to_string))
+                .unwrap_or_else(|| lekis_types::tr!("自定义电台", "Custom Radio"));
+        }
+        let s = self.services.clone();
+        self.run(async move {
+            let station = s
+                .library
+                .radio_add_custom(&name, &url, homepage.as_deref())
+                .await?;
+            s.events.emit(CoreEvent::LibraryChanged {
+                scope: LibraryScope::UserState,
+            });
+            Ok(station)
+        })
+        .await
+    }
+
+    /// 删除自定义电台（浏览缓存不能通过这个入口删除）。
+    pub async fn radio_delete_custom(&self, id: RadioStationId) -> Result<()> {
+        let s = self.services.clone();
+        self.run(async move { s.library.radio_delete_custom(id).await })
+            .await?;
+        self.services.events.emit(CoreEvent::LibraryChanged {
+            scope: LibraryScope::UserState,
+        });
+        Ok(())
+    }
+
+    /// 收藏 / 取消收藏电台。
+    pub async fn radio_set_favorite(&self, id: RadioStationId, favorite: bool) -> Result<()> {
+        let s = self.services.clone();
+        self.run(async move { s.library.radio_set_favorite(id, favorite).await })
+            .await?;
+        self.services.events.emit(radio::favorite_event());
+        Ok(())
+    }
+
+    /// 用一组电台替换播放队列并开始播放，返回队列长度。
+    ///
+    /// 电台映射成负数合成 `TrackId`，播放器把它当成时长未知的网络流：
+    /// 不扫描、不 seek，进度条只显示已播放时间。
+    pub async fn radio_play(&self, stations: Vec<RadioStationId>, start: u32) -> Result<u32> {
+        if stations.is_empty() {
+            return Err(LekisError::invalid("radio queue must not be empty"));
+        }
+        let s = self.services.clone();
+        let (tracks, start, first) = self
+            .run(async move {
+                let mut tracks = Vec::with_capacity(stations.len());
+                for id in &stations {
+                    let station = s.library.radio_station(*id).await?;
+                    tracks.push(station.id.track_id());
+                }
+                let start = (start as usize).min(tracks.len() - 1);
+                let first = stations[start];
+                s.library
+                    .radio_mark_played(first, radio::played_at_now())
+                    .await?;
+                Ok((tracks, start, first))
+            })
+            .await?;
+        let len = tracks.len() as u32;
+        self.services
+            .engine
+            .send(EngineCommand::SetQueue { tracks, start })?;
+        self.services.events.emit(CoreEvent::LibraryChanged {
+            scope: LibraryScope::UserState,
+        });
+        tracing::info!(target: "core::radio", station = %first, queue = len, "radio queue started");
+        Ok(len)
+    }
+
+    /// 读取 10 段均衡器设置（PLY-04）。缺省值是关闭、平直曲线。
+    pub async fn equalizer(&self) -> Result<EqualizerSettings> {
+        let s = self.services.clone();
+        self.run(async move {
+            let enabled = s.library.get_setting(settings::EQ_ENABLED).await?;
+            let preamp = s.library.get_setting(settings::EQ_PREAMP).await?;
+            let bands = s.library.get_setting(settings::EQ_BANDS).await?;
+            let preset = s.library.get_setting(settings::EQ_PRESET).await?;
+            Ok(equalizer::from_values(
+                enabled.as_deref(),
+                preamp.as_deref(),
+                bands.as_deref(),
+                preset.as_deref(),
+            ))
+        })
+        .await
+    }
+
+    /// 保存并立即应用 10 段均衡器设置。
+    ///
+    /// 输入会先钳制到合法范围；正在播放的共享输出会话会在下一个解码块使用新参数。
+    /// 比特完美独占输出不经过 DSP，因此不受影响（UI 会提示）。
+    pub async fn set_equalizer(&self, settings: EqualizerSettings) -> Result<()> {
+        let settings = settings.sanitized();
+        let s = self.services.clone();
+        self.run(async move {
+            let bands = serde_json::to_string(&settings.bands_db)
+                .map_err(|e| LekisError::internal(format!("serialize eq bands: {e}")))?;
+            s.library
+                .set_setting(
+                    settings::EQ_ENABLED,
+                    if settings.enabled { "true" } else { "false" },
+                )
+                .await?;
+            s.library
+                .set_setting(settings::EQ_PREAMP, &settings.preamp_db.to_string())
+                .await?;
+            s.library.set_setting(settings::EQ_BANDS, &bands).await?;
+            s.library
+                .set_setting(
+                    settings::EQ_PRESET,
+                    settings.preset.as_deref().unwrap_or(""),
+                )
+                .await?;
+            // 全部写完后一次性更新共享参数，避免解码线程看到半套设置。
+            s.eq.set(settings.to_playback());
+            Ok(())
+        })
+        .await
+    }
+
+    /// 用一组曲目替换队列，从 `start` 开始播放；空列表表示清空队列并停止播放。
+    pub fn play_tracks(&self, tracks: Vec<TrackId>, start: u32) -> Result<()> {
+        self.services.engine.send(EngineCommand::SetQueue {
+            tracks,
+            start: start as usize,
+        })
+    }
+
+    /// 把一个浏览上下文（整个曲库、专辑、艺人、流派、歌单、收藏）整体放进队列，
+    /// 从 UI 列表里的第 `start_index` 行开始播放。
+    ///
+    /// 队列在核心里按上下文完整生成，不依赖 UI 已经加载了哪些行。歌单里的占位条目会被跳过，
+    /// `start_index` 指向占位时从它后面第一首可播放的开始。
+    pub async fn play_context(&self, context: TrackContext, start_index: u32) -> Result<u32> {
+        let s = self.services.clone();
+        let rows = self
+            .run(async move { s.library.context_track_ids(context).await })
+            .await?;
+        let (tracks, start) = queue_from_rows(rows, start_index as usize)
+            .ok_or_else(|| LekisError::invalid("nothing playable in this context"))?;
+        let len = tracks.len() as u32;
+        self.services
+            .engine
+            .send(EngineCommand::SetQueue { tracks, start })?;
+        Ok(len)
+    }
+
+    /// 追加到队尾（队列为空时直接开始播放）。
+    pub fn add_to_queue(&self, tracks: Vec<TrackId>) -> Result<()> {
+        if tracks.is_empty() {
+            return Ok(());
+        }
+        self.services.engine.send(EngineCommand::AddToQueue(tracks))
+    }
+
+    /// 插到当前曲目之后（"下一首播放"）。
+    pub fn play_next(&self, tracks: Vec<TrackId>) -> Result<()> {
+        if tracks.is_empty() {
+            return Ok(());
+        }
+        self.services.engine.send(EngineCommand::PlayNext(tracks))
+    }
+
+    /// 从队列删除播放顺序里的第 `index` 首。
+    pub fn queue_remove(&self, index: u32) -> Result<()> {
+        self.services
+            .engine
+            .send(EngineCommand::RemoveFromQueue(index as usize))
+    }
+
+    /// 在队列里移动一首（播放顺序下标）。
+    pub fn queue_move(&self, from: u32, to: u32) -> Result<()> {
+        self.services.engine.send(EngineCommand::MoveInQueue {
+            from: from as usize,
+            to: to as usize,
+        })
+    }
+
+    /// 队列的一页（按播放顺序；`PlaybackSnapshot.queue_index` 是这个顺序里的下标）。
+    pub async fn queue_items(&self, offset: u32, limit: u32) -> Result<Vec<TrackRow>> {
+        let limit = limit.clamp(1, TrackQuery::MAX_LIMIT) as usize;
+        let ids: Vec<TrackId> = self
+            .services
+            .engine
+            .snapshot()
+            .queue
+            .iter()
+            .skip(offset as usize)
+            .take(limit)
+            .copied()
+            .collect();
+        let s = self.services.clone();
+        self.run(async move {
+            let mut rows = Vec::with_capacity(ids.len());
+            for id in ids {
+                if let Some(station_id) = RadioStationId::from_track_id(id) {
+                    match s.library.radio_station(station_id).await {
+                        Ok(station) => {
+                            rows.push(radio::station_track_row(&station));
+                            continue;
+                        }
+                        Err(e) if e.code == ErrorCode::NotFound => {}
+                        Err(e) => return Err(e),
+                    }
+                } else if let Some(episode_id) = PodcastEpisodeId::from_track_id(id) {
+                    match s.library.podcast_episode(episode_id).await {
+                        Ok(episode) => {
+                            rows.push(podcast::episode_track_row(&episode));
+                            continue;
+                        }
+                        Err(e) if e.code == ErrorCode::NotFound => {}
+                        Err(e) => return Err(e),
+                    }
+                } else if ConnectMediaId::from_track_id(id).is_some() {
+                    if let Some(media) = connect::media::remote_media(&s, id) {
+                        rows.push(media.as_row(id));
+                        continue;
+                    }
+                } else {
+                    match s.library.track_row(id).await {
+                        Ok(row) => {
+                            rows.push(row);
+                            continue;
+                        }
+                        // 曲目在队列里但已经被删（源被移除）：给一行占位，保持下标对齐。
+                        Err(e) if e.code != ErrorCode::NotFound => return Err(e),
+                        Err(_) => {}
+                    }
+                }
+                rows.push(TrackRow {
+                    id,
+                    title: String::new(),
+                    artist_line: String::new(),
+                    album_title: None,
+                    duration_ms: 0,
+                    artwork_id: None,
+                    quality_badge: None,
+                    loved: false,
+                    is_local: false,
+                });
+            }
+            Ok(rows)
+        })
+        .await
+    }
+
+    /// 播放 / 继续。
+    pub fn play(&self) -> Result<()> {
+        self.services.engine.send(EngineCommand::Play)
+    }
+
+    /// 暂停。
+    pub fn pause(&self) -> Result<()> {
+        self.services.engine.send(EngineCommand::Pause)
+    }
+
+    /// 下一首。
+    pub fn next(&self) -> Result<()> {
+        self.services.engine.send(EngineCommand::Next)
+    }
+
+    /// 上一首。
+    pub fn previous(&self) -> Result<()> {
+        self.services.engine.send(EngineCommand::Previous)
+    }
+
+    /// 跳转。
+    pub fn seek(&self, position_ms: u64) -> Result<()> {
+        self.services.engine.send(EngineCommand::Seek(position_ms))
+    }
+
+    /// 循环模式。
+    pub fn set_repeat(&self, mode: RepeatMode) -> Result<()> {
+        self.services.engine.send(EngineCommand::SetRepeat(mode))
+    }
+
+    /// 随机模式。
+    pub fn set_shuffle(&self, mode: ShuffleMode) -> Result<()> {
+        self.services.engine.send(EngineCommand::SetShuffle(mode))
+    }
+
+    /// 音量（0..=1）。
+    pub fn set_volume(&self, volume: f32) -> Result<()> {
+        self.services.engine.send(EngineCommand::SetVolume(volume))
+    }
+
+    /// 系统音频焦点"闪避"：`true` 时临时压到 30%，`false` 恢复。
+    /// 不改用户音量（快照、遥控端、保存的会话都不受影响）。
+    pub fn set_ducked(&self, ducked: bool) -> Result<()> {
+        self.services
+            .engine
+            .send(EngineCommand::SetDuck(if ducked { DUCK_GAIN } else { 1.0 }))
+    }
+
+    /// 切输出设备（PLY-05/PLY-12）。`None` 表示跟随系统默认。
+    pub fn set_output_device(&self, device_id: Option<String>) -> Result<()> {
+        self.services
+            .engine
+            .send(EngineCommand::SetOutputDevice(device_id))
+    }
+
+    /// 切输出模式：共享 / 独占（PLY-05）。
+    pub fn set_output_mode(&self, mode: OutputMode) -> Result<()> {
+        self.services
+            .engine
+            .send(EngineCommand::SetOutputMode(mode))
+    }
+
+    /// 列出本机可用的输出设备（PLY-12 热插拔时重新拉一次）。
+    pub fn list_output_devices(&self) -> Result<Vec<OutputDevice>> {
+        lekis_playback::list_output_devices()
+    }
+
+    /// 当前播放状态（UI 首次显示时用；之后靠事件更新）。
+    pub fn playback_snapshot(&self) -> PlaybackSnapshot {
+        self.services.engine.snapshot()
+    }
+
+    /// 保存当前播放会话：队列、游标、进度、随机 / 循环模式和音量。
+    ///
+    /// 队列为空时清除旧记录。这是给 App 在暂停、跳转、队列变化和退到后台时调用的；
+    /// 播放中由 App 节流调用，不要每个进度 tick 都写库。
+    pub async fn save_playback_state(&self) -> Result<()> {
+        let snap = self.services.engine.snapshot();
+        // SRC-12：正在播的是播客单集时顺带记住进度（失败不影响会话保存）。
+        if let Err(e) = podcast::save_progress(&self.handle, &self.services, &snap).await {
+            tracing::debug!(target: "core::podcast", error = %e.message, "save podcast progress failed");
+        }
+        let s = self.services.clone();
+        if snap.queue.is_empty() {
+            return self
+                .run(async move { s.library.clear_playback_state().await })
+                .await;
+        }
+        let state = PlaybackStateRow {
+            queue: snap.queue.to_vec(),
+            current_index: snap.queue_index.unwrap_or(0),
+            position_ms: snap.position_ms,
+            shuffle: snap.shuffle,
+            repeat: snap.repeat,
+            volume: snap.volume,
+            updated_at: now_ms(),
+        };
+        self.run(async move { s.library.save_playback_state(state).await })
+            .await
+    }
+
+    /// 上次保存的播放会话（不恢复、不自动播放）。
+    pub async fn playback_state(&self) -> Result<Option<PlaybackStateRow>> {
+        let s = self.services.clone();
+        self.run(async move { s.library.load_playback_state().await })
+            .await
+    }
+
+    /// 清除保存的播放会话。
+    pub async fn clear_playback_state(&self) -> Result<()> {
+        let s = self.services.clone();
+        self.run(async move { s.library.clear_playback_state().await })
+            .await
+    }
+
+    /// 恢复上次的播放会话：队列、游标、进度、模式和音量，**暂停**在保存的位置。
+    ///
+    /// 返回是否恢复出了队列。曲目已被删除时由资料库过滤并修正游标；
+    /// 队列全部失效时返回 `false`，不会自动开始播放。
+    pub async fn restore_playback_state(&self) -> Result<bool> {
+        let s = self.services.clone();
+        let Some(state) = self
+            .run(async move { s.library.load_playback_state().await })
+            .await?
+        else {
+            return Ok(false);
+        };
+        let engine = &self.services.engine;
+        // 先把音量压到 0 再装队列：SetQueue 会照常打开输出流，压低音量保证
+        // 恢复过程不会漏出一小段声音；暂停后再把用户音量还回去。
+        engine.send(EngineCommand::SetVolume(0.0))?;
+        engine.send(EngineCommand::SetShuffle(state.shuffle))?;
+        engine.send(EngineCommand::SetRepeat(state.repeat))?;
+        engine.send(EngineCommand::SetQueue {
+            tracks: state.queue,
+            start: state.current_index as usize,
+        })?;
+        // 引擎按命令顺序处理：SetQueue 打开输出后立刻暂停，不会继续出声。
+        engine.send(EngineCommand::Pause)?;
+        if state.position_ms > 0 {
+            engine.send(EngineCommand::Seek(state.position_ms))?;
+        }
+        engine.send(EngineCommand::SetVolume(state.volume))?;
+        Ok(true)
+    }
+
+    /// 记一次播放（DIS-06；scrobble 判定也用这条记录）。
+    ///
+    /// 电台只更新最近播放时间，不写曲目播放统计，也不产生 scrobble。
+    pub async fn record_play(&self, id: TrackId, ms_played: u64) -> Result<()> {
+        // 播客单集的进度由 save_playback_state 写回，不进曲目播放统计；
+        // 远端曲目的播放记在控制端。
+        if PodcastEpisodeId::from_track_id(id).is_some()
+            || ConnectMediaId::from_track_id(id).is_some()
+        {
+            return Ok(());
+        }
+        if let Some(station_id) = RadioStationId::from_track_id(id) {
+            let s = self.services.clone();
+            self.run(async move {
+                s.library
+                    .radio_mark_played(station_id, radio::played_at_now())
+                    .await
+            })
+            .await?;
+            self.services.events.emit(CoreEvent::LibraryChanged {
+                scope: LibraryScope::UserState,
+            });
+            return Ok(());
+        }
+        let s = self.services.clone();
+        self.run(async move {
+            let track = s.library.get_track(id).await?;
+            s.library
+                .record_play(track.uid, s.device_id.0.clone(), ms_played, now_ms())
+                .await
+        })
+        .await
+    }
+
+    /// 当前上报设置（不含明文凭据）。
+    pub fn scrobble_settings(&self) -> ScrobbleSettings {
+        self.services.scrobble.settings()
+    }
+
+    /// 已保存的上报设置：`None` 字段保留原凭据，`Some("")` 删除，`Some(v)` 覆盖。
+    pub async fn set_scrobble_settings(
+        &self,
+        input: ScrobbleSettingsInput,
+    ) -> Result<ScrobbleSettings> {
+        let s = self.services.clone();
+        self.run(async move { s.scrobble.update(input).await })
+            .await
+    }
+
+    /// 上报状态：是否配置完整、队列条数、最近错误 / 成功时间。
+    pub fn scrobble_status(&self) -> ScrobbleStatus {
+        self.services.scrobble.status()
+    }
+
+    /// 测试连接（只读接口，不会产生 scrobble / now-playing）。
+    pub async fn test_scrobble(&self) -> Result<()> {
+        let s = self.services.clone();
+        self.run(async move { s.scrobble.test().await }).await
+    }
+}
+
+impl LekisCore {
+    /// 浏览 / 搜索 Radio Browser，并把结果缓存到本地（返回带本机 ID 的电台）。
+    pub async fn radio_browse(&self, query: RadioQuery) -> Result<RadioPage> {
+        self.playback().radio_browse(query).await
+    }
+
+    /// 国家 / 语言 / 标签筛选选项（失败时 UI 可以用本地兜底列表）。
+    pub async fn radio_filter_options(&self) -> Result<RadioFilterOptions> {
+        self.playback().radio_filter_options().await
+    }
+
+    /// 收藏的电台，最近播放的排前面。
+    pub async fn radio_favorites(&self, limit: u32) -> Result<Vec<RadioStation>> {
+        self.playback().radio_favorites(limit).await
+    }
+
+    /// 最近播放过的电台。
+    pub async fn radio_recent(&self, limit: u32) -> Result<Vec<RadioStation>> {
+        self.playback().radio_recent(limit).await
+    }
+
+    /// 用户自定义的电台。
+    pub async fn radio_custom(&self, limit: u32) -> Result<Vec<RadioStation>> {
+        self.playback().radio_custom(limit).await
+    }
+
+    /// 添加自定义电台；`address` 可以是流地址，也可以是粘贴的 M3U / PLS 文本。
+    ///
+    /// 只接受 http/https。名称留空时用主机名。同一个流地址重复添加会更新名称和主页。
+    pub async fn radio_add_custom(
+        &self,
+        name: String,
+        address: String,
+        homepage: Option<String>,
+    ) -> Result<RadioStation> {
+        self.playback()
+            .radio_add_custom(name, address, homepage)
+            .await
+    }
+
+    /// 删除自定义电台（浏览缓存不能通过这个入口删除）。
+    pub async fn radio_delete_custom(&self, id: RadioStationId) -> Result<()> {
+        self.playback().radio_delete_custom(id).await
+    }
+
+    /// 收藏 / 取消收藏电台。
+    pub async fn radio_set_favorite(&self, id: RadioStationId, favorite: bool) -> Result<()> {
+        self.playback().radio_set_favorite(id, favorite).await
+    }
+
+    /// 用一组电台替换播放队列并开始播放，返回队列长度。
+    ///
+    /// 电台映射成负数合成 `TrackId`，播放器把它当成时长未知的网络流：
+    /// 不扫描、不 seek，进度条只显示已播放时间。
+    pub async fn radio_play(&self, stations: Vec<RadioStationId>, start: u32) -> Result<u32> {
+        self.playback().radio_play(stations, start).await
+    }
+
+    /// 读取 10 段均衡器设置（PLY-04）。缺省值是关闭、平直曲线。
+    pub async fn equalizer(&self) -> Result<EqualizerSettings> {
+        self.playback().equalizer().await
+    }
+
+    /// 保存并立即应用 10 段均衡器设置。
+    ///
+    /// 输入会先钳制到合法范围；正在播放的共享输出会话会在下一个解码块使用新参数。
+    /// 比特完美独占输出不经过 DSP，因此不受影响（UI 会提示）。
+    pub async fn set_equalizer(&self, settings: EqualizerSettings) -> Result<()> {
+        self.playback().set_equalizer(settings).await
+    }
+
+    /// 用一组曲目替换队列，从 `start` 开始播放；空列表表示清空队列并停止播放。
+    pub fn play_tracks(&self, tracks: Vec<TrackId>, start: u32) -> Result<()> {
+        self.playback().play_tracks(tracks, start)
+    }
+
+    /// 把一个浏览上下文（整个曲库、专辑、艺人、流派、歌单、收藏）整体放进队列，
+    /// 从 UI 列表里的第 `start_index` 行开始播放。
+    ///
+    /// 队列在核心里按上下文完整生成，不依赖 UI 已经加载了哪些行。歌单里的占位条目会被跳过，
+    /// `start_index` 指向占位时从它后面第一首可播放的开始。
+    pub async fn play_context(&self, context: TrackContext, start_index: u32) -> Result<u32> {
+        self.playback().play_context(context, start_index).await
+    }
+
+    /// 追加到队尾（队列为空时直接开始播放）。
+    pub fn add_to_queue(&self, tracks: Vec<TrackId>) -> Result<()> {
+        self.playback().add_to_queue(tracks)
+    }
+
+    /// 插到当前曲目之后（"下一首播放"）。
+    pub fn play_next(&self, tracks: Vec<TrackId>) -> Result<()> {
+        self.playback().play_next(tracks)
+    }
+
+    /// 从队列删除播放顺序里的第 `index` 首。
+    pub fn queue_remove(&self, index: u32) -> Result<()> {
+        self.playback().queue_remove(index)
+    }
+
+    /// 在队列里移动一首（播放顺序下标）。
+    pub fn queue_move(&self, from: u32, to: u32) -> Result<()> {
+        self.playback().queue_move(from, to)
+    }
+
+    /// 队列的一页（按播放顺序；`PlaybackSnapshot.queue_index` 是这个顺序里的下标）。
+    pub async fn queue_items(&self, offset: u32, limit: u32) -> Result<Vec<TrackRow>> {
+        self.playback().queue_items(offset, limit).await
+    }
+
+    /// 播放 / 继续。
+    pub fn play(&self) -> Result<()> {
+        self.playback().play()
+    }
+
+    /// 暂停。
+    pub fn pause(&self) -> Result<()> {
+        self.playback().pause()
+    }
+
+    /// 下一首。
+    pub fn next(&self) -> Result<()> {
+        self.playback().next()
+    }
+
+    /// 上一首。
+    pub fn previous(&self) -> Result<()> {
+        self.playback().previous()
+    }
+
+    /// 跳转。
+    pub fn seek(&self, position_ms: u64) -> Result<()> {
+        self.playback().seek(position_ms)
+    }
+
+    /// 循环模式。
+    pub fn set_repeat(&self, mode: RepeatMode) -> Result<()> {
+        self.playback().set_repeat(mode)
+    }
+
+    /// 随机模式。
+    pub fn set_shuffle(&self, mode: ShuffleMode) -> Result<()> {
+        self.playback().set_shuffle(mode)
+    }
+
+    /// 音量（0..=1）。
+    pub fn set_volume(&self, volume: f32) -> Result<()> {
+        self.playback().set_volume(volume)
+    }
+
+    /// 系统音频焦点"闪避"：`true` 时临时压到 30%，`false` 恢复。
+    /// 不改用户音量（快照、遥控端、保存的会话都不受影响）。
+    pub fn set_ducked(&self, ducked: bool) -> Result<()> {
+        self.playback().set_ducked(ducked)
+    }
+
+    /// 切输出设备（PLY-05/PLY-12）。`None` 表示跟随系统默认。
+    pub fn set_output_device(&self, device_id: Option<String>) -> Result<()> {
+        self.playback().set_output_device(device_id)
+    }
+
+    /// 切输出模式：共享 / 独占（PLY-05）。
+    pub fn set_output_mode(&self, mode: OutputMode) -> Result<()> {
+        self.playback().set_output_mode(mode)
+    }
+
+    /// 列出本机可用的输出设备（PLY-12 热插拔时重新拉一次）。
+    pub fn list_output_devices(&self) -> Result<Vec<OutputDevice>> {
+        self.playback().list_output_devices()
+    }
+
+    /// 当前播放状态（UI 首次显示时用；之后靠事件更新）。
+    pub fn playback_snapshot(&self) -> PlaybackSnapshot {
+        self.playback().playback_snapshot()
+    }
+
+    /// 保存当前播放会话：队列、游标、进度、随机 / 循环模式和音量。
+    ///
+    /// 队列为空时清除旧记录。这是给 App 在暂停、跳转、队列变化和退到后台时调用的；
+    /// 播放中由 App 节流调用，不要每个进度 tick 都写库。
+    pub async fn save_playback_state(&self) -> Result<()> {
+        self.playback().save_playback_state().await
+    }
+
+    /// 上次保存的播放会话（不恢复、不自动播放）。
+    pub async fn playback_state(&self) -> Result<Option<PlaybackStateRow>> {
+        self.playback().playback_state().await
+    }
+
+    /// 清除保存的播放会话。
+    pub async fn clear_playback_state(&self) -> Result<()> {
+        self.playback().clear_playback_state().await
+    }
+
+    /// 恢复上次的播放会话：队列、游标、进度、模式和音量，**暂停**在保存的位置。
+    ///
+    /// 返回是否恢复出了队列。曲目已被删除时由资料库过滤并修正游标；
+    /// 队列全部失效时返回 `false`，不会自动开始播放。
+    pub async fn restore_playback_state(&self) -> Result<bool> {
+        self.playback().restore_playback_state().await
+    }
+
+    /// 记一次播放（DIS-06；scrobble 判定也用这条记录）。
+    ///
+    /// 电台只更新最近播放时间，不写曲目播放统计，也不产生 scrobble。
+    pub async fn record_play(&self, id: TrackId, ms_played: u64) -> Result<()> {
+        self.playback().record_play(id, ms_played).await
+    }
+
+    /// 当前上报设置（不含明文凭据）。
+    pub fn scrobble_settings(&self) -> ScrobbleSettings {
+        self.playback().scrobble_settings()
+    }
+
+    /// 已保存的上报设置：`None` 字段保留原凭据，`Some("")` 删除，`Some(v)` 覆盖。
+    pub async fn set_scrobble_settings(
+        &self,
+        input: ScrobbleSettingsInput,
+    ) -> Result<ScrobbleSettings> {
+        self.playback().set_scrobble_settings(input).await
+    }
+
+    /// 上报状态：是否配置完整、队列条数、最近错误 / 成功时间。
+    pub fn scrobble_status(&self) -> ScrobbleStatus {
+        self.playback().scrobble_status()
+    }
+
+    /// 测试连接（只读接口，不会产生 scrobble / now-playing）。
+    pub async fn test_scrobble(&self) -> Result<()> {
+        self.playback().test_scrobble().await
+    }
+}

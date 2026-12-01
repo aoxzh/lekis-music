@@ -5,7 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:lekis/src/features/now_playing/alternate_source_sheet.dart';
 import 'package:lekis/src/features/player/player_providers.dart';
 import 'package:lekis/src/rust/api/alternate_source.dart';
-import 'package:lekis/src/rust/api/dto.dart';
+import 'package:lekis/src/bridge/dto.dart';
 import 'package:lekis/src/rust/frb_generated.dart';
 import 'package:lekis/src/theme/theme.dart';
 import 'package:material_ui/material_ui.dart';
@@ -60,7 +60,7 @@ class _Api implements RustLibApi {
   AlternateSourceDto? saved;
   Completer<int>? opening;
   @override
-  Future<List<PluginInfoDto>> crateApiCorePlugins() async => [_plugin];
+  Future<List<PluginInfoDto>> crateApiCorePluginsPlugins() async => [_plugin];
   @override
   Future<List<AlternateSourceDto>>
   crateApiAlternateSourceSearchAlternateSources({

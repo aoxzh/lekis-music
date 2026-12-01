@@ -8,8 +8,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../bridge/core_events.dart';
 import '../../l10n/app_l10n.dart';
-import '../../rust/api/core.dart' as core;
-import '../../rust/api/dto.dart';
+import '../../bridge/core_api.dart' as core;
+import '../../bridge/dto.dart';
 
 /// 同步设置键名（保存在核心设置表里）。
 abstract final class SyncSettingKeys {

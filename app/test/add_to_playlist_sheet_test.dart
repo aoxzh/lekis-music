@@ -2,7 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lekis/src/features/playlists/add_to_playlist_sheet.dart';
 import 'package:lekis/src/features/playlists/playlist_strings.dart';
-import 'package:lekis/src/rust/api/dto.dart';
+import 'package:lekis/src/bridge/dto.dart';
 import 'package:lekis/src/rust/frb_generated.dart';
 import 'package:lekis/src/theme/theme.dart';
 import 'package:material_ui/material_ui.dart';
@@ -12,7 +12,7 @@ class _Playlists implements RustLibApi {
   final added = <(int, String)>[];
 
   @override
-  Future<TrackDto> crateApiCoreGetTrack({required int trackId}) async =>
+  Future<TrackDto> crateApiCoreLibraryGetTrack({required int trackId}) async =>
       TrackDto(
         id: trackId,
         uid: 'track',
@@ -26,16 +26,16 @@ class _Playlists implements RustLibApi {
       );
 
   @override
-  Future<List<PlaylistDto>> crateApiCoreListPlaylists() async => [];
+  Future<List<PlaylistDto>> crateApiCorePlaylistsListPlaylists() async => [];
 
   @override
-  Future<int> crateApiCoreCreatePlaylist({required String name}) async {
+  Future<int> crateApiCorePlaylistsCreatePlaylist({required String name}) async {
     names.add(name);
     return 3;
   }
 
   @override
-  Future<String> crateApiCoreAddToPlaylist({
+  Future<String> crateApiCorePlaylistsAddToPlaylist({
     required int playlistId,
     required String trackUid,
     String? beforeKey,

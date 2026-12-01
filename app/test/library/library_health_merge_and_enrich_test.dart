@@ -13,7 +13,7 @@ import 'package:lekis/src/features/settings/strings.dart';
 import 'package:lekis/src/features/sources/strings.dart';
 import 'package:lekis/src/features/sync/sync_strings.dart';
 import 'package:lekis/src/l10n/app_l10n.dart';
-import 'package:lekis/src/rust/api/dto.dart';
+import 'package:lekis/src/bridge/dto.dart';
 import 'package:lekis/src/shell/destinations.dart';
 import 'package:lekis/src/shell/tab_bar.dart';
 import 'package:lekis/src/shell/tab_bar_style.dart';

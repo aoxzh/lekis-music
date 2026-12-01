@@ -9,7 +9,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../rust/api/dto.dart';
+import '../../bridge/dto.dart';
 import '../../rust/api/usb_output.dart';
 import 'settings_providers.dart';
 

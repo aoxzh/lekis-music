@@ -4,7 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 
-import '../../rust/api/core.dart' as core;
+import '../../bridge/core_api.dart' as core;
 
 /// Official "视频播放" compatibility plugin bundled with the app.
 const officialVideoPluginId = 'dev.lekis.video-playback';

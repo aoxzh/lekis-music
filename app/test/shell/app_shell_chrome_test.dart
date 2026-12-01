@@ -14,7 +14,7 @@ import 'package:lekis/src/features/sources/discovery_providers.dart';
 import 'package:lekis/src/features/sources/sources_providers.dart';
 import 'package:lekis/src/features/sync/sync_providers.dart';
 import 'package:lekis/src/platform/ui_profile.dart';
-import 'package:lekis/src/rust/api/dto.dart';
+import 'package:lekis/src/bridge/dto.dart';
 import 'package:lekis/src/shell/app_shell.dart';
 import 'package:lekis/src/shell/nav_bar_position.dart';
 import 'package:lekis/src/shell/now_playing_context.dart';
