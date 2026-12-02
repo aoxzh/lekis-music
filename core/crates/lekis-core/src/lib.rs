@@ -86,8 +86,8 @@ pub use lekis_library::{
     TrackContext, TrackUserState,
 };
 pub use lekis_playback::{
-    CrossfadeControl, EngineCommand, EqControl, OutputDevice, OutputMode, PlaybackEngine,
-    PlaybackSnapshot,
+    AudioLevels, CrossfadeControl, EngineCommand, EqControl, MechSoundKind, OutputDevice,
+    OutputMode, PlaybackEngine, PlaybackSnapshot,
 };
 pub use lekis_plugin_host::{
     register_native_plugin_executor, AndroidNativeSpec, NativePluginExecutor, NativePluginRequest,

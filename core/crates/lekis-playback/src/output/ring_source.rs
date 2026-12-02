@@ -14,6 +14,7 @@
 //! ```
 
 use crate::dsp::{FadeControl, FadeRamp, DEFAULT_FADE_MS};
+use crate::meter::AudioLevelMeter;
 use crate::output::{NativeSampleSource, SampleSource};
 use ringbuf::traits::{Consumer, Observer, Producer, Split};
 use ringbuf::{HeapCons, HeapProd, HeapRb};
@@ -154,6 +155,8 @@ pub struct RingSource<T = f32> {
     channels: u16,
     /// 共享模式的淡入淡出包络；比特完美 i32 链路永远是 `None`。
     fade: Option<SourceFade>,
+    /// 可选的实时立体声电平表（只读观测，不改写样本）。
+    meter: Option<Arc<AudioLevelMeter>>,
 }
 
 /// 输出回调侧的淡入淡出状态（包络 + 跨线程目标）。
@@ -181,6 +184,23 @@ impl FadeSamples for i32 {
     fn apply_fade(_samples: &mut [Self], _fade: &mut Option<SourceFade>, _channels: u16) {}
 }
 
+/// 实时电平表只读观测特征：共享 `f32` 与比特完美 `i32` 均不改写样本。
+trait MeterSamples: Sized {
+    fn observe_meter(samples: &[Self], meter: &AudioLevelMeter, channels: u16);
+}
+
+impl MeterSamples for f32 {
+    fn observe_meter(samples: &[Self], meter: &AudioLevelMeter, channels: u16) {
+        meter.observe_f32(samples, channels);
+    }
+}
+
+impl MeterSamples for i32 {
+    fn observe_meter(samples: &[Self], meter: &AudioLevelMeter, channels: u16) {
+        meter.observe_i32(samples, channels);
+    }
+}
+
 #[allow(private_bounds)]
 impl<T: Copy + Default + FadeSamples> RingSource<T> {
     /// 当前淡入淡出目标（测试 / 诊断用）；比特完美链路恒为 1.0。
@@ -193,7 +213,13 @@ impl<T: Copy + Default + FadeSamples> RingSource<T> {
 }
 
 #[allow(private_bounds)]
-impl<T: Copy + Default + FadeSamples> RingSource<T> {
+impl<T: Copy + Default + FadeSamples + MeterSamples> RingSource<T> {
+    /// 挂接实时立体声电平表，在回调拉取样本后只读更新左右声道 RMS。
+    pub fn with_meter(mut self, meter: Arc<AudioLevelMeter>) -> Self {
+        self.meter = Some(meter);
+        self
+    }
+
     /// 欠载次数。
     pub fn underruns(&self) -> u64 {
         self.progress.underruns()
@@ -213,6 +239,9 @@ impl<T: Copy + Default + FadeSamples> RingSource<T> {
             if let Some(fade) = self.fade.as_mut() {
                 fade.ramp.reset();
             }
+            if let Some(meter) = self.meter.as_ref() {
+                meter.reset();
+            }
             self.progress.on_flushed(current_flush);
         }
         let n = self.cons.pop_slice(out);
@@ -230,6 +259,13 @@ impl<T: Copy + Default + FadeSamples> RingSource<T> {
             }
             for s in &mut out[n..end.max(n)] {
                 *s = T::default();
+            }
+        }
+        if let Some(meter) = self.meter.as_ref() {
+            if n > 0 {
+                T::observe_meter(&out[..n], meter, self.channels);
+            } else {
+                meter.reset();
             }
         }
         self.progress.add_played(n);
@@ -310,6 +346,7 @@ pub fn ring_buffer_of<T: Copy>(
             seen_flush: 0,
             channels,
             fade: None,
+            meter: None,
         },
         progress,
     )
@@ -477,5 +514,37 @@ mod tests {
         assert_eq!(NativeSampleSource::fill(&mut source, &mut out), 4);
         assert_eq!(out, samples);
         assert!(progress.drained());
+    }
+
+    #[test]
+    fn meter_observes_f32_and_i32_without_mutating_bits() {
+        let meter = Arc::new(AudioLevelMeter::new());
+        let (mut writer, source, progress) = ring_buffer(64 * 2, 2);
+        let mut source = source.with_meter(meter.clone());
+
+        assert_eq!(writer.push(&[0.5, 0.25, -0.5, -0.25]), 4);
+        progress.add_pushed(4);
+        let mut out = [0.0f32; 4];
+        assert_eq!(source.fill(&mut out), 4);
+        let levels = meter.read();
+        assert!((levels.left - 0.5).abs() < 1e-5);
+        assert!((levels.right - 0.25).abs() < 1e-5);
+
+        // 欠载空缓冲时复位电平为静音。
+        assert_eq!(source.fill(&mut out), 0);
+        assert_eq!(meter.read(), crate::meter::AudioLevels::default());
+
+        // 比特完美 i32 链路：观测电平但绝不改写任何一位。
+        let (mut w_i32, s_i32, p_i32) = ring_buffer_of::<i32>(1024, 2);
+        let mut s_i32 = s_i32.with_meter(meter.clone());
+        let raw = [0x40_00_00_00, 0x20_00_00_00, -0x40_00_00_00, -0x20_00_00_00];
+        assert_eq!(w_i32.push(&raw), 4);
+        p_i32.add_pushed(4);
+        let mut out_i32 = [0i32; 4];
+        assert_eq!(NativeSampleSource::fill(&mut s_i32, &mut out_i32), 4);
+        assert_eq!(out_i32, raw);
+        let lv = meter.read();
+        assert!((lv.left - 0.5).abs() < 1e-3);
+        assert!((lv.right - 0.25).abs() < 1e-3);
     }
 }

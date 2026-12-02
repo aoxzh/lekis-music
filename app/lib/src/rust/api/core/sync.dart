@@ -9,6 +9,9 @@ import '../error.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
+/// 用某个文件系统音源指向的共享目录跑一轮同步（SYN-01/02）。
+///
+/// 返回推上去 / 拉下来 / 应用的操作数。`source_id` 必须是可写的文件系统音源
 /// （本地目录、SMB 共享、WebDAV 等），核心会在它下面建 `.lekis/sync/`。
 Future<SyncReportDto> syncNow({required PlatformInt64 sourceId}) =>
     RustLib.instance.api.crateApiCoreSyncSyncNow(sourceId: sourceId);

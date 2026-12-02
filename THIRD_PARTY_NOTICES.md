@@ -49,6 +49,19 @@ with each package. The Rust dependency graph is checked in CI with
 | Unihan database readings, generated into `core/crates/lekis-enrich/src/ruby_ja_data.rs` (Copyright © Unicode, Inc.) | Unicode License v3 |
 | Lekis rabbit mascot artwork (`app/app_icon.png`, launcher icons) | original project asset, MPL-2.0 |
 | Liquid glass lens shader (`app/shaders/liquid_glass_lens.frag`) and tab bar glass parameters — from Kyant's Backdrop / AndroidLiquidGlass (Copyright 2025 Kyant) via CYLTabBarController's Android port (ChenYilong) | Apache-2.0 (Backdrop), MIT (CYLTabBarController) |
+| Walkman cassette deck UI physics, gauges, layout concepts (`app/lib/src/features/now_playing/walkman/*`) and procedural mechanical key click synthesis parameters (`core/crates/lekis-playback/src/mech_sfx.rs`) — adapted from [Foldman](https://github.com/deveshrai/Foldman) (Copyright 2026 Devesh Rai) | Apache-2.0 |
+
+### Foldman notice (Apache License 2.0)
+
+In accordance with Section 4(d) of the Apache License, Version 2.0, the following notice from Foldman is retained:
+
+> Foldman
+> Copyright 2026 Devesh Rai
+>
+> This product includes software developed by Devesh Rai (https://github.com/deveshrai/Foldman).
+>
+> Foldman is not affiliated with, endorsed by, or sponsored by Sony, Apple, Google, or Samsung.
+> "Walkman" is a trademark of Sony Group Corporation.
 
 ### Unicode data license
 

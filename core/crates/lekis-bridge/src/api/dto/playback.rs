@@ -91,6 +91,45 @@ impl From<lekis_core::PlaybackSnapshot> for PlaybackSnapshotDto {
     }
 }
 
+/// 实时立体声输出电平（归一化 RMS，`0.0..=1.0`），供随身听双 VU 表驱动。
+#[derive(Debug, Clone, Copy, Default)]
+pub struct AudioLevelsDto {
+    /// 左声道电平。
+    pub left: f32,
+    /// 右声道电平。
+    pub right: f32,
+}
+
+impl From<lekis_core::AudioLevels> for AudioLevelsDto {
+    fn from(v: lekis_core::AudioLevels) -> Self {
+        Self {
+            left: v.left,
+            right: v.right,
+        }
+    }
+}
+
+/// 随身听机械按键音效种类。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MechSoundKindDto {
+    /// 琴键按下锁止。
+    KeyDown,
+    /// 琴键回弹 / 小按钮轻触。
+    KeyUp,
+    /// 自动停止 / 弹仓落锁。
+    AutoStop,
+}
+
+impl From<MechSoundKindDto> for lekis_core::MechSoundKind {
+    fn from(v: MechSoundKindDto) -> Self {
+        match v {
+            MechSoundKindDto::KeyDown => Self::KeyDown,
+            MechSoundKindDto::KeyUp => Self::KeyUp,
+            MechSoundKindDto::AutoStop => Self::AutoStop,
+        }
+    }
+}
+
 /// 10 段均衡器设置（PLY-04）。
 #[derive(Debug, Clone)]
 pub struct EqualizerDto {

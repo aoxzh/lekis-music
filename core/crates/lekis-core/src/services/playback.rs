@@ -10,7 +10,10 @@ use crate::{
     settings, LekisCore,
 };
 use lekis_library::{PlaybackStateRow, TrackContext};
-use lekis_playback::{EngineCommand, OutputDevice, OutputMode, PlaybackSnapshot};
+use lekis_playback::{
+    AudioLevels, EngineCommand, MechSoundKind, MechSoundPlayer, OutputDevice, OutputMode,
+    PlaybackSnapshot,
+};
 use lekis_types::*;
 use std::future::Future;
 use std::sync::Arc;
@@ -433,6 +436,21 @@ impl PlaybackService {
         self.services.engine.snapshot()
     }
 
+    /// 读取实时立体声输出电平（归一化 RMS，`0.0..=1.0`，供随身听 VU 表驱动）。
+    pub fn audio_levels(&self) -> AudioLevels {
+        self.services.engine.audio_levels()
+    }
+
+    /// 触发一次过程式合成的随身听机械按键音效。
+    ///
+    /// 当前处于比特完美独占模式时自动跳过，避免干扰独占音频设备。
+    pub fn play_mech_sound(&self, kind: MechSoundKind) {
+        if self.services.engine.snapshot().output_mode == OutputMode::Exclusive {
+            return;
+        }
+        MechSoundPlayer::global().play(kind);
+    }
+
     /// 保存当前播放会话：队列、游标、进度、随机 / 循环模式和音量。
     ///
     /// 队列为空时清除旧记录。这是给 App 在暂停、跳转、队列变化和退到后台时调用的；
@@ -742,6 +760,16 @@ impl LekisCore {
     /// 当前播放状态（UI 首次显示时用；之后靠事件更新）。
     pub fn playback_snapshot(&self) -> PlaybackSnapshot {
         self.playback().playback_snapshot()
+    }
+
+    /// 读取实时立体声输出电平（归一化 RMS，`0.0..=1.0`）。
+    pub fn audio_levels(&self) -> AudioLevels {
+        self.playback().audio_levels()
+    }
+
+    /// 触发一次过程式合成的随身听机械按键音效（独占模式下自动跳过）。
+    pub fn play_mech_sound(&self, kind: MechSoundKind) {
+        self.playback().play_mech_sound(kind);
     }
 
     /// 保存当前播放会话：队列、游标、进度、随机 / 循环模式和音量。

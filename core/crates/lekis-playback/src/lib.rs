@@ -18,6 +18,8 @@ pub mod dsp;
 pub mod engine;
 pub mod eq;
 pub mod gapless;
+pub mod mech_sfx;
+pub mod meter;
 pub mod output;
 pub mod queue;
 pub mod resample;
@@ -41,6 +43,8 @@ pub use eq::{
     BAND_FREQUENCIES_HZ, DEFAULT_Q, MAX_GAIN_DB, MIN_GAIN_DB, PRESETS as EQ_PRESETS,
 };
 pub use gapless::{AudibleTrack, TrackTimeline};
+pub use mech_sfx::{synthesize_mech_sound, MechSoundKind, MechSoundPlayer, MECH_SAMPLE_RATE};
+pub use meter::{AudioLevelMeter, AudioLevels};
 pub use output::{
     AudioOutput, CpalOutput, NativePacking, NativePlan, NativeSampleSource, OutputDevice,
     OutputMode, SampleSource,

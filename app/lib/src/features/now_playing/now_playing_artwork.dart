@@ -192,7 +192,7 @@ class _NowPlayingArtworkState extends ConsumerState<NowPlayingArtwork>
         reducedMotion: reducedMotion,
         accent: accent,
       ),
-      NowPlayingStyle.cassette => CassetteArtwork(
+      NowPlayingStyle.cassette || NowPlayingStyle.walkman => CassetteArtwork(
         cover: coverDeck,
         title: track?.title ?? 'Lekis',
         isPlaying: isPlaying,

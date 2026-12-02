@@ -7,7 +7,32 @@ import '../../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
+
+/// 实时立体声输出电平（归一化 RMS，`0.0..=1.0`），供随身听双 VU 表驱动。
+class AudioLevelsDto {
+  /// 左声道电平。
+  final double left;
+
+  /// 右声道电平。
+  final double right;
+
+  const AudioLevelsDto({required this.left, required this.right});
+
+  static Future<AudioLevelsDto> default_() =>
+      RustLib.instance.api.crateApiDtoPlaybackAudioLevelsDtoDefault();
+
+  @override
+  int get hashCode => left.hashCode ^ right.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is AudioLevelsDto &&
+          runtimeType == other.runtimeType &&
+          left == other.left &&
+          right == other.right;
+}
 
 /// 10 段均衡器设置（PLY-04）。
 class EqualizerDto {
@@ -88,6 +113,18 @@ class EqualizerPresetDto {
           description == other.description &&
           preampDb == other.preampDb &&
           bandsDb == other.bandsDb;
+}
+
+/// 随身听机械按键音效种类。
+enum MechSoundKindDto {
+  /// 琴键按下锁止。
+  keyDown,
+
+  /// 琴键回弹 / 小按钮轻触。
+  keyUp,
+
+  /// 自动停止 / 弹仓落锁。
+  autoStop,
 }
 
 /// 一个音频输出设备（PLY-12）。

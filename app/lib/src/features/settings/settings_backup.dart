@@ -27,6 +27,8 @@ const _backupKeys = [
   themeSettingKey,
   appLocaleSettingKey,
   nowPlayingStyleSettingKey,
+  walkmanKeySoundsSettingKey,
+  walkmanHapticsSettingKey,
   tabBarStyleSettingKey,
   navBarPositionSettingKey,
   'ui.lyrics_stage',
@@ -196,6 +198,18 @@ class SettingsBackupSection extends ConsumerWidget {
         await ref
             .read(nowPlayingStyleProvider.notifier)
             .set(NowPlayingStyle.fromStorage(npStyle));
+      }
+      final wmSounds = decoded[walkmanKeySoundsSettingKey];
+      if (wmSounds is String) {
+        await ref
+            .read(walkmanKeySoundsProvider.notifier)
+            .set(wmSounds != 'false');
+      }
+      final wmHaptics = decoded[walkmanHapticsSettingKey];
+      if (wmHaptics is String) {
+        await ref
+            .read(walkmanHapticsProvider.notifier)
+            .set(wmHaptics != 'false');
       }
       if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(

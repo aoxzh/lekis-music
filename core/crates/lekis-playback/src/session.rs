@@ -38,6 +38,7 @@ use crate::decode::{open_decoder, Decoder, NativeSampleFormat, PcmFormat};
 use crate::dsp::{db_to_linear, DspNode, FadeControl, SoftClipper, DEFAULT_FADE_MS};
 use crate::eq::{EqControl, ParametricEq};
 use crate::gapless::{AudibleTrack, TrackTimeline};
+use crate::meter::AudioLevelMeter;
 use crate::output::bitperfect::{choose_decode_path, DecodePath, NativePlan};
 use crate::output::ring_source::{
     ring_buffer_faded, ring_buffer_of, RingProgress, RingSourceWriter,
@@ -200,6 +201,8 @@ pub struct Session {
     paused: bool,
     /// 输出流已经关掉（`stop()` 幂等）。
     output_stopped: bool,
+    /// 可选的实时立体声电平表（暂停/停止时复位为静音）。
+    meter: Option<Arc<AudioLevelMeter>>,
 }
 
 impl Session {
@@ -288,6 +291,33 @@ impl Session {
         handle: Handle,
         eq: Arc<EqControl>,
         crossfade: Arc<CrossfadeControl>,
+        output_factory: Arc<dyn OutputFactory>,
+    ) -> Result<Self> {
+        Self::start_with_controls_and_meter(
+            media,
+            device_id,
+            mode,
+            volume,
+            handle,
+            eq,
+            crossfade,
+            None,
+            output_factory,
+        )
+        .await
+    }
+
+    /// 完整装配入口（含实时立体声 VU 电平表句柄）。
+    #[allow(clippy::too_many_arguments)]
+    pub async fn start_with_controls_and_meter(
+        media: &MediaSource,
+        device_id: Option<&str>,
+        mode: OutputMode,
+        volume: f32,
+        handle: Handle,
+        eq: Arc<EqControl>,
+        crossfade: Arc<CrossfadeControl>,
+        meter: Option<Arc<AudioLevelMeter>>,
         output_factory: Arc<dyn OutputFactory>,
     ) -> Result<Self> {
         let stop = Arc::new(AtomicBool::new(false));
@@ -501,6 +531,7 @@ impl Session {
                     native,
                     plan,
                     timeline.clone(),
+                    meter.clone(),
                 ) {
                     Ok((actual, progress, wire)) => {
                         if actual != plan.format {
@@ -548,6 +579,7 @@ impl Session {
                             device_id,
                             format,
                             timeline.clone(),
+                            meter.clone(),
                         ) {
                             Ok((actual, progress, wire, fade)) => {
                                 (actual, progress, wire, false, Some(fade))
@@ -568,6 +600,7 @@ impl Session {
                 device_id,
                 format,
                 timeline.clone(),
+                meter.clone(),
             ) {
                 Ok((actual, progress, wire, fade)) => (actual, progress, wire, false, Some(fade)),
                 Err(e) => {
@@ -642,6 +675,7 @@ impl Session {
             fade,
             paused: false,
             output_stopped: false,
+            meter,
         })
     }
 
@@ -808,6 +842,9 @@ impl Session {
         match self.output.pause() {
             Ok(()) => {
                 self.paused = true;
+                if let Some(meter) = self.meter.as_ref() {
+                    meter.reset();
+                }
                 Ok(())
             }
             Err(e) => {
@@ -929,6 +966,9 @@ impl Session {
             let _ = handle.join();
         }
         let _ = self.output.stop();
+        if let Some(meter) = self.meter.as_ref() {
+            meter.reset();
+        }
     }
 }
 
@@ -945,17 +985,21 @@ fn setup_shared_output(
     device_id: Option<&str>,
     content_format: PcmFormat,
     timeline: TrackTimeline,
+    meter: Option<Arc<AudioLevelMeter>>,
 ) -> Result<(PcmFormat, RingProgress, WorkerWire, FadeControl)> {
     let planned = factory.plan_format(device_id, content_format)?;
     if planned.sample_rate == 0 || planned.channels == 0 {
         return Err(LekisError::invalid("output reported an empty pcm format"));
     }
     // 20 ms 淡入淡出在输出回调里执行；ReplayGain / 音量仍然只在解码线程算一次。
-    let (writer, source, progress, fade) = ring_buffer_faded(
+    let (writer, mut source, progress, fade) = ring_buffer_faded(
         buffer_capacity(planned),
         planned.channels,
         planned.sample_rate,
     );
+    if let Some(meter) = meter {
+        source = source.with_meter(meter);
+    }
     let actual = output.start(
         device_id,
         content_format,
@@ -979,14 +1023,18 @@ fn setup_native_output(
     native: NativeSampleFormat,
     plan: NativePlan,
     timeline: TrackTimeline,
+    meter: Option<Arc<AudioLevelMeter>>,
 ) -> Result<(PcmFormat, RingProgress, WorkerWire)> {
     if plan.format.sample_rate == 0 || plan.format.channels == 0 {
         return Err(LekisError::invalid(
             "exclusive output reported an empty pcm format",
         ));
     }
-    let (writer, source, progress) =
+    let (writer, mut source, progress) =
         ring_buffer_of::<i32>(buffer_capacity(plan.format), plan.format.channels);
+    if let Some(meter) = meter {
+        source = source.with_meter(meter);
+    }
     let actual = output.start_native(device_id, content_format, native, Box::new(source))?;
     let wire = WorkerWire::Native {
         writer,

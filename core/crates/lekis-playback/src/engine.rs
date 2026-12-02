@@ -19,6 +19,7 @@
 use crate::crossfade::CrossfadeControl;
 use crate::eq::EqControl;
 use crate::gapless::AudibleTrack;
+use crate::meter::{AudioLevelMeter, AudioLevels};
 use crate::output::{AudioOutput, CpalOutput, OutputDevice, OutputMode};
 use crate::queue::Queue;
 use crate::session::{CpalOutputFactory, OutputFactory, Session};
@@ -198,6 +199,7 @@ pub type ResolveRequest = (TrackId, oneshot::Sender<Result<MediaSource>>);
 pub struct PlaybackEngine {
     commands: mpsc::UnboundedSender<EngineCommand>,
     snapshot: watch::Receiver<PlaybackSnapshot>,
+    meter: Arc<AudioLevelMeter>,
 }
 
 impl PlaybackEngine {
@@ -243,17 +245,20 @@ impl PlaybackEngine {
     ) -> Self {
         let (cmd_tx, cmd_rx) = mpsc::unbounded_channel();
         let (snap_tx, snap_rx) = watch::channel(PlaybackSnapshot::default());
+        let meter = Arc::new(AudioLevelMeter::new());
         tokio::spawn(run(
             cmd_rx,
             snap_tx,
             resolver,
             eq,
             crossfade,
+            meter.clone(),
             output_factory,
         ));
         Self {
             commands: cmd_tx,
             snapshot: snap_rx,
+            meter,
         }
     }
 
@@ -286,6 +291,16 @@ impl PlaybackEngine {
     /// 订阅快照变化。
     pub fn subscribe(&self) -> watch::Receiver<PlaybackSnapshot> {
         self.snapshot.clone()
+    }
+
+    /// 读取当前实时左右声道电平（归一化 RMS，`0.0..=1.0`）。
+    ///
+    /// 非播放状态自动返回 `(0.0, 0.0)`，避免指针停在旧读数上。
+    pub fn audio_levels(&self) -> AudioLevels {
+        if self.snapshot.borrow().state != PlaybackState::Playing {
+            return AudioLevels::default();
+        }
+        self.meter.read()
     }
 }
 
@@ -324,6 +339,8 @@ struct State {
     eq: Arc<EqControl>,
     /// 交叉淡入淡出参数（所有会话共享，运行中修改对下一首切歌立即生效）。
     crossfade: Arc<CrossfadeControl>,
+    /// 实时立体声电平表（挂接到每条输出会话的环形缓冲回调中）。
+    meter: Arc<AudioLevelMeter>,
     /// 用户选定的输出设备（PLY-05），`None` = 跟随系统默认。
     device_id: Option<String>,
     /// 输出模式（PLY-12）。
@@ -361,6 +378,7 @@ impl State {
         snap: PlaybackSnapshot,
         eq: Arc<EqControl>,
         crossfade: Arc<CrossfadeControl>,
+        meter: Arc<AudioLevelMeter>,
         output_factory: Arc<dyn OutputFactory>,
         inbox: mpsc::UnboundedReceiver<EngineCommand>,
         snapshot_tx: watch::Sender<PlaybackSnapshot>,
@@ -385,6 +403,7 @@ impl State {
             output_factory,
             eq,
             crossfade,
+            meter,
             device_id: None,
             mode: OutputMode::Shared,
             gapless: true,
@@ -412,6 +431,7 @@ impl State {
         if let Some(mut session) = self.session.take() {
             session.stop();
         }
+        self.meter.reset();
     }
 
     /// 处理一条命令（不含 Shutdown）。
@@ -1017,7 +1037,7 @@ impl State {
         // 快照立刻更新，会话开好后再补上；其余命令排队等加载结束。
         let device_id = self.device_id.clone();
         let start_media = media.clone();
-        let start = Session::start_with_controls(
+        let start = Session::start_with_controls_and_meter(
             &start_media,
             device_id.as_deref(),
             self.mode,
@@ -1025,6 +1045,7 @@ impl State {
             self.handle.clone(),
             self.eq.clone(),
             self.crossfade.clone(),
+            Some(self.meter.clone()),
             self.output_factory.clone(),
         );
         tokio::pin!(start);
@@ -1344,6 +1365,7 @@ async fn run(
     resolver: mpsc::Sender<ResolveRequest>,
     eq: Arc<EqControl>,
     crossfade: Arc<CrossfadeControl>,
+    meter: Arc<AudioLevelMeter>,
     output_factory: Arc<dyn OutputFactory>,
 ) {
     let mut state = State::new(
@@ -1352,6 +1374,7 @@ async fn run(
         PlaybackSnapshot::default(),
         eq,
         crossfade,
+        meter,
         output_factory,
         commands,
         snapshot,
@@ -1740,6 +1763,7 @@ mod tests {
             wav_resolver(original.clone(), original),
             Handle::current(),
             PlaybackSnapshot::default(),
+            Arc::default(),
             Arc::default(),
             Arc::default(),
             factory.clone(),

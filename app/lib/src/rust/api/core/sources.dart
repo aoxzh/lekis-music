@@ -203,9 +203,6 @@ class FolderListingDto {
           trackCount == other.trackCount;
 }
 
-/// 用某个文件系统音源指向的共享目录跑一轮同步（SYN-01/02）。
-///
-/// 返回推上去 / 拉下来 / 应用的操作数。`source_id` 必须是可写的文件系统音源
 /// 文件夹视图的第一层：一个有曲目的音源。
 class FolderRootDto {
   final PlatformInt64 sourceId;

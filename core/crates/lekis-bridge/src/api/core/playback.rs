@@ -237,6 +237,18 @@ pub fn playback_snapshot() -> PlaybackSnapshotDto {
     core().playback().playback_snapshot().into()
 }
 
+/// 读取当前实时左右声道电平（归一化 RMS，`0.0..=1.0`），供随身听 VU 表轮询。
+#[frb(sync)]
+pub fn audio_levels() -> AudioLevelsDto {
+    core().playback().audio_levels().into()
+}
+
+/// 播放一次过程式合成的随身听机械按键音效（独占模式下自动跳过）。
+#[frb(sync)]
+pub fn play_mech_sound(kind: MechSoundKindDto) {
+    core().playback().play_mech_sound(kind.into());
+}
+
 // ---- 播放会话持久化（重启后接着听）----
 
 /// 保存当前播放会话（队列、游标、进度、随机 / 循环模式、音量）。

@@ -13,6 +13,8 @@ class _AppearanceSection extends ConsumerWidget {
     final pref = ref.watch(themePreferenceProvider);
     final localePref = ref.watch(appLocaleProvider);
     final npStyle = ref.watch(nowPlayingStyleProvider);
+    final walkmanKeySounds = ref.watch(walkmanKeySoundsProvider);
+    final walkmanHaptics = ref.watch(walkmanHapticsProvider);
     final tabBarStyle = ref.watch(tabBarStyleProvider);
     final navBarPosition = ref.watch(navBarPositionProvider);
     final accent = ref.watch(accentProvider);
@@ -73,6 +75,7 @@ class _AppearanceSection extends ConsumerWidget {
               SettingsChoice(NowPlayingStyle.cover, l10n.styleCover),
               SettingsChoice(NowPlayingStyle.vinyl, l10n.styleVinyl),
               SettingsChoice(NowPlayingStyle.cassette, l10n.styleCassette),
+              SettingsChoice(NowPlayingStyle.walkman, l10n.styleWalkman),
             ],
             onChanged: setNowPlayingStyle,
           ),
@@ -162,25 +165,75 @@ class _AppearanceSection extends ConsumerWidget {
             hint: l10n.nowPlayingStyleHint,
             child: SegmentedButton<NowPlayingStyle>(
               showSelectedIcon: false,
+              style: const ButtonStyle(
+                padding: WidgetStatePropertyAll(
+                  EdgeInsets.symmetric(horizontal: 6),
+                ),
+              ),
               segments: [
                 ButtonSegment(
                   value: NowPlayingStyle.cover,
-                  label: Text(l10n.styleCover),
-                  icon: const Icon(Icons.image_outlined),
+                  label: Text(
+                    l10n.styleCover,
+                    maxLines: 1,
+                    softWrap: false,
+                    overflow: TextOverflow.fade,
+                  ),
                 ),
                 ButtonSegment(
                   value: NowPlayingStyle.vinyl,
-                  label: Text(l10n.styleVinyl),
-                  icon: const Icon(Icons.album_outlined),
+                  label: Text(
+                    l10n.styleVinyl,
+                    maxLines: 1,
+                    softWrap: false,
+                    overflow: TextOverflow.fade,
+                  ),
                 ),
                 ButtonSegment(
                   value: NowPlayingStyle.cassette,
-                  label: Text(l10n.styleCassette),
-                  icon: const Icon(Icons.voicemail_rounded),
+                  label: Text(
+                    l10n.styleCassette,
+                    maxLines: 1,
+                    softWrap: false,
+                    overflow: TextOverflow.fade,
+                  ),
+                ),
+                ButtonSegment(
+                  value: NowPlayingStyle.walkman,
+                  label: Text(
+                    l10n.styleWalkman,
+                    maxLines: 1,
+                    softWrap: false,
+                    overflow: TextOverflow.fade,
+                  ),
                 ),
               ],
               selected: {npStyle},
               onSelectionChanged: (s) => setNowPlayingStyle(s.first),
+            ),
+          ),
+        ],
+        if (npStyle == NowPlayingStyle.walkman) ...[
+          SettingsSwitchTile(
+            key: const ValueKey('settings-walkman-key-sounds'),
+            icon: Icons.touch_app_outlined,
+            title: l10n.walkmanKeySounds,
+            subtitle: l10n.walkmanKeySoundsHint,
+            value: walkmanKeySounds,
+            onChanged: (on) => settingsGuard(
+              context,
+              () => ref.read(walkmanKeySoundsProvider.notifier).set(on),
+            ),
+          ),
+          SettingsSwitchTile(
+            key: const ValueKey('settings-walkman-haptics'),
+            icon: Icons.vibration_rounded,
+            title: l10n.walkmanHaptics,
+            subtitle: l10n.walkmanHapticsHint,
+            value: walkmanHaptics,
+            onChanged: (on) => settingsGuard(
+              context,
+              () => ref.read(walkmanHapticsProvider.notifier).set(on),
             ),
           ),
         ],

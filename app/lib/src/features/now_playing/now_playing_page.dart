@@ -15,7 +15,9 @@ import 'package:lekis/src/features/now_playing/now_playing_library_actions.dart'
 import 'package:lekis/src/features/now_playing/now_playing_layout.dart';
 import 'package:lekis/src/features/now_playing/now_playing_providers.dart';
 import 'package:lekis/src/features/now_playing/now_playing_route.dart';
+import 'package:lekis/src/features/now_playing/now_playing_style.dart';
 import 'package:lekis/src/features/now_playing/now_playing_tint.dart';
+import 'package:lekis/src/features/now_playing/walkman/walkman_deck_view.dart';
 import 'package:lekis/src/features/library/track_sources_sheet.dart';
 import 'package:lekis/src/features/player/player_providers.dart';
 import 'package:lekis/src/features/player/queue_panel.dart';
@@ -281,6 +283,14 @@ class _NowPlayingLayoutState extends ConsumerState<_NowPlayingLayout>
 
   @override
   Widget build(BuildContext context) {
+    final style = ref.watch(nowPlayingStyleProvider);
+    if (style == NowPlayingStyle.walkman) {
+      return WalkmanDeckView(
+        lowPower: widget.lowPower,
+        onClose: widget.onClose,
+      );
+    }
+
     final trackId = ref.watch(playbackProvider.select((s) => s.trackId));
     final pane = ref.watch(nowPlayingPaneProvider);
     final fold = context.fold;

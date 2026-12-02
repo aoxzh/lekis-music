@@ -98,6 +98,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ArtworkSearchResultDto dco_decode_artwork_search_result_dto(dynamic raw);
 
   @protected
+  AudioLevelsDto dco_decode_audio_levels_dto(dynamic raw);
+
+  @protected
   BatchTagWriteItemDto dco_decode_batch_tag_write_item_dto(dynamic raw);
 
   @protected
@@ -581,6 +584,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   LyricsRowDto dco_decode_lyrics_row_dto(dynamic raw);
 
   @protected
+  MechSoundKindDto dco_decode_mech_sound_kind_dto(dynamic raw);
+
+  @protected
   MediaViaDto dco_decode_media_via_dto(dynamic raw);
 
   @protected
@@ -983,6 +989,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ArtworkSearchResultDto sse_decode_artwork_search_result_dto(
     SseDeserializer deserializer,
   );
+
+  @protected
+  AudioLevelsDto sse_decode_audio_levels_dto(SseDeserializer deserializer);
 
   @protected
   BatchTagWriteItemDto sse_decode_batch_tag_write_item_dto(
@@ -1626,6 +1635,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   LyricsRowDto sse_decode_lyrics_row_dto(SseDeserializer deserializer);
 
   @protected
+  MechSoundKindDto sse_decode_mech_sound_kind_dto(SseDeserializer deserializer);
+
+  @protected
   MediaViaDto sse_decode_media_via_dto(SseDeserializer deserializer);
 
   @protected
@@ -2115,6 +2127,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_artwork_search_result_dto(
     ArtworkSearchResultDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_audio_levels_dto(
+    AudioLevelsDto self,
     SseSerializer serializer,
   );
 
@@ -2930,6 +2948,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_lyrics_row_dto(LyricsRowDto self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_mech_sound_kind_dto(
+    MechSoundKindDto self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_media_via_dto(MediaViaDto self, SseSerializer serializer);

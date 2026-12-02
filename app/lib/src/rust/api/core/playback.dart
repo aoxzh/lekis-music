@@ -158,6 +158,14 @@ void setDucked({required bool ducked}) =>
 PlaybackSnapshotDto playbackSnapshot() =>
     RustLib.instance.api.crateApiCorePlaybackPlaybackSnapshot();
 
+/// 读取当前实时左右声道电平（归一化 RMS，`0.0..=1.0`），供随身听 VU 表轮询。
+AudioLevelsDto audioLevels() =>
+    RustLib.instance.api.crateApiCorePlaybackAudioLevels();
+
+/// 播放一次过程式合成的随身听机械按键音效（独占模式下自动跳过）。
+void playMechSound({required MechSoundKindDto kind}) =>
+    RustLib.instance.api.crateApiCorePlaybackPlayMechSound(kind: kind);
+
 /// 保存当前播放会话（队列、游标、进度、随机 / 循环模式、音量）。
 ///
 /// 队列为空时清除旧记录。暂停、跳转、队列变化和退到后台时调用；

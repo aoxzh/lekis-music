@@ -1,17 +1,21 @@
-// 正在播放页视觉样式：封面（默认）/ 黑胶唱片 / 磁带。
+// 正在播放页视觉样式：封面（默认）/ 黑胶唱片 / 磁带 / 随身听卡座（折叠屏专属优化）。
 //
-// 持久化在核心设置库（`ui.now_playing_style`），首帧前恢复，支持导入导出备份。
+// 持久化在核心设置库（`ui.now_playing_style`、`ui.walkman_key_sounds`、
+// `ui.walkman_haptics`），首帧前恢复，支持导入导出备份。
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../bridge/core_api.dart' as core;
 
 const String nowPlayingStyleSettingKey = 'ui.now_playing_style';
+const String walkmanKeySoundsSettingKey = 'ui.walkman_key_sounds';
+const String walkmanHapticsSettingKey = 'ui.walkman_haptics';
 
 enum NowPlayingStyle {
   cover('cover'),
   vinyl('vinyl'),
-  cassette('cassette');
+  cassette('cassette'),
+  walkman('walkman');
 
   const NowPlayingStyle(this.storageValue);
 
@@ -50,12 +54,70 @@ class NowPlayingStyleNotifier extends Notifier<NowPlayingStyle> {
   void restore(NowPlayingStyle value) => state = value;
 }
 
+/// 随身听机械按键音效开关（默认开启，独占比特完美模式下由核心自动静音跳过）。
+final walkmanKeySoundsProvider =
+    NotifierProvider<WalkmanBoolSettingNotifier, bool>(
+      () => WalkmanBoolSettingNotifier(
+        settingKey: walkmanKeySoundsSettingKey,
+        defaultValue: true,
+      ),
+    );
+
+/// 随身听机械按键震动反馈开关（默认开启）。
+final walkmanHapticsProvider =
+    NotifierProvider<WalkmanBoolSettingNotifier, bool>(
+      () => WalkmanBoolSettingNotifier(
+        settingKey: walkmanHapticsSettingKey,
+        defaultValue: true,
+      ),
+    );
+
+class WalkmanBoolSettingNotifier extends Notifier<bool> {
+  WalkmanBoolSettingNotifier({
+    required this.settingKey,
+    required this.defaultValue,
+  });
+
+  final String settingKey;
+  final bool defaultValue;
+
+  @override
+  bool build() => defaultValue;
+
+  Future<void> set(bool value) async {
+    if (state == value) return;
+    final previous = state;
+    state = value;
+    try {
+      await core.setSetting(key: settingKey, value: value ? 'true' : 'false');
+    } catch (_) {
+      state = previous;
+      rethrow;
+    }
+  }
+
+  void restore(bool value) => state = value;
+}
+
 Future<void> restoreNowPlayingStyle(ProviderContainer container) async {
   try {
     final raw = await core.getSetting(key: nowPlayingStyleSettingKey);
-    if (raw == null) return;
-    container
-        .read(nowPlayingStyleProvider.notifier)
-        .restore(NowPlayingStyle.fromStorage(raw));
+    if (raw != null) {
+      container
+          .read(nowPlayingStyleProvider.notifier)
+          .restore(NowPlayingStyle.fromStorage(raw));
+    }
+  } catch (_) {}
+  try {
+    final raw = await core.getSetting(key: walkmanKeySoundsSettingKey);
+    if (raw != null) {
+      container.read(walkmanKeySoundsProvider.notifier).restore(raw != 'false');
+    }
+  } catch (_) {}
+  try {
+    final raw = await core.getSetting(key: walkmanHapticsSettingKey);
+    if (raw != null) {
+      container.read(walkmanHapticsProvider.notifier).restore(raw != 'false');
+    }
   } catch (_) {}
 }

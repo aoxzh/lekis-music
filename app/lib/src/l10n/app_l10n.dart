@@ -171,12 +171,24 @@ class L10n {
 
   String get nowPlayingStyle => pick('播放页样式', 'Now Playing Style');
   String get nowPlayingStyleHint => pick(
-    '切换正在播放页的主视觉呈现：经典封面、黑胶唱片（带旋转与唱臂）或复古磁带。',
-    'Choose the Now Playing visual: classic cover, spinning vinyl with tonearm, or cassette.',
+    '切换正在播放页的主视觉呈现：经典封面、黑胶唱片、复古磁带或折叠屏随身听卡座（带真实双 VU 表与机械按键音）。',
+    'Choose the Now Playing visual: classic cover, spinning vinyl, cassette, or foldable Walkman deck with real stereo VU meters and mechanical key sounds.',
   );
   String get styleCover => pick('封面', 'Cover');
   String get styleVinyl => pick('黑胶唱片', 'Vinyl');
   String get styleCassette => pick('磁带', 'Cassette');
+  String get styleWalkman => pick('随身听卡座', 'Walkman');
+  String get walkmanKeySounds =>
+      pick('随身听机械按键音', 'Walkman Mechanical Key Sounds');
+  String get walkmanKeySoundsHint => pick(
+    '按下卡座琴键时播放合成机械卡扣声（独占比特完美模式下自动静音）。',
+    'Play synthesized mechanical click sounds on Walkman keys (muted automatically in bit-perfect exclusive mode).',
+  );
+  String get walkmanHaptics => pick('随身听按键触觉反馈', 'Walkman Key Haptics');
+  String get walkmanHapticsHint => pick(
+    '按压随身听卡座琴键与拨动开关时触发震动反馈。',
+    'Trigger tactile haptic feedback on Walkman transport keys and switches.',
+  );
 
   String get appearance => pick('外观', 'Appearance');
   String get playback => pick('播放', 'Playback');
