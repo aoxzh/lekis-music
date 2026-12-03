@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Lekis Music · 月兔音乐 — Open-Source Local &amp; NAS Lossless Music Player</title>
   <meta name="description" content="Lekis Music (月兔音乐) is an open-source (MPL-2.0), cross-platform local &amp; NAS lossless music player built with Rust and Flutter. Zero-server SMB/WebDAV/NFS/SFTP, Navidrome/Jellyfin/Plex, WASAPI bit-perfect, gapless playback, zero-key lyrics, community plugin catalog, LAN Connect." />
-  <meta name="keywords" content="Lekis Music, 月兔音乐, NAS music player, lossless music player, SMB music player, WebDAV, NFS, SFTP, Navidrome, OpenSubsonic, Jellyfin, Plex, WASAPI bit-perfect, gapless playback, FLAC player, Rust Flutter, community plugins, Liquid Glass" />
+  <meta name="keywords" content="Lekis Music, 月兔音乐, NAS music player, lossless music player, SMB music player, WebDAV, NFS, SFTP, Navidrome, OpenSubsonic, Jellyfin, Plex, WASAPI bit-perfect, gapless playback, FLAC player, Rust Flutter, community plugins" />
   <meta name="theme-color" content="#060711" />
   <meta name="color-scheme" content="dark light" />
   <link rel="canonical" href="https://lekis.aoxzh.org/" />
@@ -35,8 +35,8 @@
     "operatingSystem": "Android, Windows, macOS, Linux",
     "license": "https://www.mozilla.org/en-US/MPL/2.0/",
     "url": "https://lekis.aoxzh.org/",
-    "downloadUrl": "https://github.com/aoxzh/lekis-music/releases/tag/v0.7.4",
-    "softwareVersion": "0.7.4",
+    "downloadUrl": "https://github.com/aoxzh/lekis-music/releases/tag/v0.7.5",
+    "softwareVersion": "0.7.5",
     "isAccessibleForFree": true,
     "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
     "author": { "@type": "Person", "name": "aoxzh", "url": "https://x.com/aoxzh" },
@@ -544,71 +544,25 @@
       box-shadow: 0 0 8px var(--violet-2);
     }
 
-    /* Hero Interactive Liquid Glass Orb Stage */
+    /* Hero Moonlit Mascot Stage */
     .hero-art {
       position: relative;
       aspect-ratio: 1;
       width: 100%;
-      max-width: 500px;
+      max-width: 480px;
       justify-self: center;
-      border-radius: 36px;
-      overflow: hidden;
-      cursor: grab;
-      user-select: none;
-      -webkit-user-select: none;
-      touch-action: none;
+      display: grid;
+      place-items: center;
+    }
+    .hero-art::before {
+      content: "";
+      position: absolute;
+      inset: 4%;
+      border-radius: 50%;
       background:
-        radial-gradient(circle at 72% 22%, rgba(245, 207, 125, 0.24), transparent 40%),
-        radial-gradient(circle at 46% 58%, rgba(124, 108, 246, 0.34), transparent 64%),
-        rgba(14, 16, 36, 0.42);
-      border: 1px solid var(--glass-border-strong);
-      box-shadow: var(--glass-shadow), var(--glass-inset);
-    }
-    .hero-art:active { cursor: grabbing; }
-    .hero-art-layer {
-      position: absolute;
-      inset: 0;
-      width: 100%;
-      height: 100%;
-    }
-    .hero-art-refract {
-      pointer-events: none;
-      z-index: 3;
-      will-change: clip-path, filter;
-      filter: url(#lg-hero-lens);
-      clip-path: inset(32% 32% 32% 32% round 999px);
-    }
-    .hero-lens-rim {
-      position: absolute;
-      z-index: 4;
-      pointer-events: none;
-      border-radius: 999px;
-      box-shadow:
-        0 24px 54px rgba(0, 0, 0, 0.42),
-        inset 0 1.5px 1px rgba(255, 255, 255, 0.72),
-        inset 0 -1.5px 1px rgba(255, 255, 255, 0.18),
-        inset 0 0 18px rgba(185, 195, 255, 0.16);
-      border: 1px solid rgba(255, 255, 255, 0.26);
-      will-change: left, top, width, height;
-    }
-    .hero-lens-hint {
-      position: absolute;
-      left: 50%;
-      bottom: 14px;
-      transform: translateX(-50%);
-      z-index: 5;
-      padding: 5px 13px;
-      border-radius: 999px;
-      font-size: 0.75rem;
-      font-weight: 600;
-      letter-spacing: 0.02em;
-      color: rgba(255, 255, 255, 0.88);
-      background: rgba(14, 15, 28, 0.56);
-      border: 1px solid rgba(255, 255, 255, 0.2);
-      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25);
-      backdrop-filter: blur(18px) saturate(180%);
-      -webkit-backdrop-filter: blur(18px) saturate(180%);
-      white-space: nowrap;
+        radial-gradient(circle at 72% 24%, rgba(245, 207, 125, 0.24), transparent 42%),
+        radial-gradient(circle at 46% 56%, rgba(124, 108, 246, 0.34), transparent 68%);
+      filter: blur(26px);
       pointer-events: none;
     }
     .orbit {
@@ -689,7 +643,7 @@
       display: flex;
       flex-wrap: wrap;
       align-items: center;
-      justify-content: space-between;
+      justify-content: center;
       gap: 12px;
       margin-bottom: 14px;
     }
@@ -740,45 +694,6 @@
     .shot-tab:hover { color: var(--text); }
     .shot-tab.active { color: var(--text); }
 
-    /* macOS-style Glass Optics Control Pill (inspired by glass.samasante.com) */
-    .optics-bar {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      padding: 4px 6px;
-      border-radius: 999px;
-      background: var(--glass-pill-bg);
-      border: 1px solid var(--glass-border);
-      box-shadow: inset 0 1px 0 var(--glass-rim-top);
-      font-size: 0.78rem;
-    }
-    .optics-label {
-      font-family: var(--mono);
-      font-size: 0.72rem;
-      color: var(--faint);
-      padding: 0 6px 0 8px;
-      letter-spacing: 0.04em;
-    }
-    .optics-preset {
-      font: inherit;
-      font-size: 0.76rem;
-      font-weight: 600;
-      color: var(--muted);
-      background: transparent;
-      border: 1px solid transparent;
-      padding: 5px 11px;
-      border-radius: 999px;
-      cursor: pointer;
-      transition: background 0.18s ease, border-color 0.18s ease;
-    }
-    .optics-preset:hover { color: var(--text); }
-    .optics-preset.active {
-      color: var(--text);
-      background: rgba(124, 108, 246, 0.26);
-      border-color: rgba(165, 148, 255, 0.45);
-      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35);
-    }
-
     .shot-stage {
       position: relative;
       display: flex;
@@ -791,16 +706,6 @@
         radial-gradient(65% 85% at 50% 100%, rgba(112, 92, 235, 0.34), transparent 72%),
         var(--stage-bg);
       padding: 16px;
-      cursor: crosshair;
-      touch-action: pan-y;
-    }
-    .shot-stage-layer {
-      position: absolute;
-      inset: 0;
-      display: flex;
-      justify-content: center;
-      align-items: center;
-      padding: 16px;
     }
     .shot-stage img {
       max-width: 100%;
@@ -810,46 +715,6 @@
       border-radius: 14px;
       object-fit: contain;
       box-shadow: 0 22px 60px rgba(0, 0, 0, 0.62);
-    }
-    .shot-stage-refract {
-      pointer-events: none;
-      z-index: 3;
-      will-change: clip-path, filter;
-      filter: url(#lg-shot-lens);
-      opacity: 0;
-      transition: opacity 0.22s ease;
-    }
-    .shot-stage.lens-active .shot-stage-refract { opacity: 1; }
-    .shot-lens-rim {
-      position: absolute;
-      z-index: 4;
-      pointer-events: none;
-      border-radius: 28px;
-      border: 1px solid rgba(255, 255, 255, 0.32);
-      box-shadow:
-        0 20px 48px rgba(0, 0, 0, 0.45),
-        inset 0 1.5px 1px rgba(255, 255, 255, 0.72),
-        inset 0 -1px 1px rgba(255, 255, 255, 0.16);
-      opacity: 0;
-      transition: opacity 0.22s ease;
-      will-change: left, top, width, height;
-    }
-    .shot-stage.lens-active .shot-lens-rim { opacity: 1; }
-    .shot-stage-hint {
-      position: absolute;
-      right: 14px;
-      bottom: 14px;
-      z-index: 5;
-      padding: 5px 12px;
-      border-radius: 999px;
-      font-size: 0.73rem;
-      font-family: var(--mono);
-      color: rgba(255, 255, 255, 0.78);
-      background: rgba(12, 13, 24, 0.56);
-      border: 1px solid rgba(255, 255, 255, 0.18);
-      backdrop-filter: blur(18px);
-      -webkit-backdrop-filter: blur(18px);
-      pointer-events: none;
     }
 
     /* ---------- Bento Features ---------- */
@@ -1148,7 +1013,7 @@
       header { top: 8px; padding: 0 10px; }
       .announce { font-size: 0.77rem; padding: 7px 14px; }
       .hero { padding-top: 24px; }
-      .hero-art { max-width: 300px; border-radius: 28px; }
+      .hero-art { max-width: 300px; }
       .pill { padding-right: 12px; text-align: left; }
       .bento, .dl-grid { grid-template-columns: minmax(0, 1fr); }
       .cta-row .btn { width: 100%; }
@@ -1159,8 +1024,6 @@
       .shot-tabs::-webkit-scrollbar { display: none; }
       .shot-tab { flex: none; }
       .shot-stage { padding: 10px; height: auto; min-height: 240px; }
-      .shot-stage-layer { position: relative; padding: 0; }
-      .shot-stage-refract, .shot-lens-rim, .shot-stage-hint { display: none; }
       .shot-stage img { max-height: min(72vh, 600px); }
       summary { padding: 18px; }
       details p { padding: 0 18px 20px; }
@@ -1205,7 +1068,7 @@
       <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="2"/><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></symbol>
       <symbol id="i-moon" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79Z"/></symbol>
 
-      <!-- 1. Floating Navbar Capsule Refraction Filter -->
+      <!-- Floating Navbar Capsule Subtle Edge Refraction Filter -->
       <filter id="lg-nav-filter" x="0%" y="0%" width="100%" height="100%" color-interpolation-filters="sRGB">
         <feFlood flood-color="rgb(128,128,128)" result="neutral"/>
         <feImage id="lg-nav-map" href="" x="0" y="0" width="100%" height="100%" preserveAspectRatio="none" result="mapRaw"/>
@@ -1214,48 +1077,12 @@
         <feColorMatrix in="map" type="matrix" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 2 0 -1.004" result="sheen"/>
         <feComposite in="disp" in2="sheen" operator="arithmetic" k1="0" k2="1" k3="0.32" k4="0"/>
       </filter>
-
-      <!-- 2. Hero Interactive Circular Liquid Lens (3-pass RGB Chromatic Dispersion + Specular Rim) -->
-      <filter id="lg-hero-lens" x="-5%" y="-5%" width="110%" height="110%" color-interpolation-filters="sRGB">
-        <feFlood flood-color="rgb(128,128,128)" result="neutral"/>
-        <feImage id="lg-hero-map" href="" x="0" y="0" width="100%" height="100%" preserveAspectRatio="none" result="mapRaw"/>
-        <feComposite in="mapRaw" in2="neutral" operator="over" result="map"/>
-        <feGaussianBlur id="lg-hero-frost" in="SourceGraphic" stdDeviation="0.6" result="blurred"/>
-        <feDisplacementMap id="lg-hero-disp-r" in="blurred" in2="map" scale="40" xChannelSelector="R" yChannelSelector="G" result="dispR"/>
-        <feColorMatrix in="dispR" type="matrix" values="1 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0" result="rCh"/>
-        <feDisplacementMap id="lg-hero-disp-g" in="blurred" in2="map" scale="34" xChannelSelector="R" yChannelSelector="G" result="dispG"/>
-        <feColorMatrix in="dispG" type="matrix" values="0 0 0 0 0  0 1 0 0 0  0 0 0 0 0  0 0 0 1 0" result="gCh"/>
-        <feDisplacementMap id="lg-hero-disp-b" in="blurred" in2="map" scale="28" xChannelSelector="R" yChannelSelector="G" result="dispB"/>
-        <feColorMatrix in="dispB" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 1 0 0  0 0 0 1 0" result="bCh"/>
-        <feComposite in="rCh" in2="gCh" operator="arithmetic" k1="0" k2="1" k3="1" k4="0" result="rg"/>
-        <feComposite in="rg" in2="bCh" operator="arithmetic" k1="0" k2="1" k3="1" k4="0" result="refracted"/>
-        <feColorMatrix in="map" type="matrix" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 2 0 -1.004" result="sheen"/>
-        <feComposite id="lg-hero-spec" in="refracted" in2="sheen" operator="arithmetic" k1="0" k2="1" k3="0.58" k4="0"/>
-      </filter>
-
-      <!-- 3. Showcase Interactive Rounded-Rect Liquid Lens (Tunable Optics Presets) -->
-      <filter id="lg-shot-lens" x="-5%" y="-5%" width="110%" height="110%" color-interpolation-filters="sRGB">
-        <feFlood flood-color="rgb(128,128,128)" result="neutral"/>
-        <feImage id="lg-shot-map" href="" x="0" y="0" width="100%" height="100%" preserveAspectRatio="none" result="mapRaw"/>
-        <feComposite in="mapRaw" in2="neutral" operator="over" result="map"/>
-        <feGaussianBlur id="lg-shot-frost" in="SourceGraphic" stdDeviation="1.0" result="blurred"/>
-        <feDisplacementMap id="lg-shot-disp-r" in="blurred" in2="map" scale="38" xChannelSelector="R" yChannelSelector="G" result="dispR"/>
-        <feColorMatrix in="dispR" type="matrix" values="1 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0" result="rCh"/>
-        <feDisplacementMap id="lg-shot-disp-g" in="blurred" in2="map" scale="32" xChannelSelector="R" yChannelSelector="G" result="dispG"/>
-        <feColorMatrix in="dispG" type="matrix" values="0 0 0 0 0  0 1 0 0 0  0 0 0 0 0  0 0 0 1 0" result="gCh"/>
-        <feDisplacementMap id="lg-shot-disp-b" in="blurred" in2="map" scale="26" xChannelSelector="R" yChannelSelector="G" result="dispB"/>
-        <feColorMatrix in="dispB" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 1 0 0  0 0 0 1 0" result="bCh"/>
-        <feComposite in="rCh" in2="gCh" operator="arithmetic" k1="0" k2="1" k3="1" k4="0" result="rg"/>
-        <feComposite in="rg" in2="bCh" operator="arithmetic" k1="0" k2="1" k3="1" k4="0" result="refracted"/>
-        <feColorMatrix in="map" type="matrix" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 2 0 -1.004" result="sheen"/>
-        <feComposite id="lg-shot-spec" in="refracted" in2="sheen" operator="arithmetic" k1="0" k2="1" k3="0.62" k4="0"/>
-      </filter>
     </defs>
   </svg>
 
   <div class="announce">
-    <span class="en">Lekis Music 0.7.4 is out — full app-wide official liquid_glass_widgets iOS 27 controls and slab phone landscape Walkman fix.</span>
-    <span class="zh">月兔音乐 0.7.4 已发布——全站统一采用官方 liquid_glass_widgets iOS 27 液态组件，并修复直板手机横屏卡座崩溃。</span>
+    <span class="en">Lekis Music 0.7.5 is out — clean unified Material 3 chrome on Android, Moonrise purple Walkman Deck, and landscape stability fixes.</span>
+    <span class="zh">月兔音乐 0.7.5 已发布——安卓端回归纯粹统一的 Material 3 扁平界面、月色紫随身听卡座与横屏稳定性修复。</span>
     <a href="#download"><span class="en">Download →</span><span class="zh">立即下载 →</span></a>
   </div>
 
@@ -1287,8 +1114,8 @@
         <div class="hero-copy">
           <div class="pill">
             <b>MPL-2.0</b>
-            <span class="en">Open source · Rust core + Flutter UI · iOS 27 Liquid Glass</span>
-            <span class="zh">开源免费 · Rust 音频核心 + Flutter 界面 · 液态玻璃美学</span>
+            <span class="en">Open source · Rust audio core + Flutter UI · Zero telemetry</span>
+            <span class="zh">开源免费 · Rust 音频核心 + Flutter 界面 · 零遥测零广告</span>
           </div>
           <h1>
             <span class="en"><span class="grad-text">Your Local &amp; NAS Lossless Music.</span><br/><span class="soft">Zero Server Required.</span></span>
@@ -1301,8 +1128,8 @@
           <div class="cta-row">
             <a class="btn btn-moon" href="#download">
               <svg aria-hidden="true"><use href="#i-download"/></svg>
-              <span class="en">Download v0.7.4</span>
-              <span class="zh">立即下载 v0.7.4</span>
+              <span class="en">Download v0.7.5</span>
+              <span class="zh">立即下载 v0.7.5</span>
             </a>
             <a class="btn btn-glass" href="https://github.com/aoxzh/lekis-music" target="_blank" rel="noopener">
               <svg aria-hidden="true"><use href="#i-github"/></svg>
@@ -1320,38 +1147,18 @@
           </div>
         </div>
 
-        <!-- Interactive Draggable Liquid Glass Orb Stage (Refracts Live DOM in Every Browser) -->
-        <div class="hero-art" id="heroStage" aria-label="Interactive Liquid Glass preview over Lekis mascot">
-          <div class="hero-art-layer">
-            <span class="orbit one" aria-hidden="true"></span>
-            <span class="orbit two" aria-hidden="true"></span>
-            <img class="hero-mascot" src="assets/kit/standing-640.webp"
-                 srcset="assets/kit/standing-640.webp 640w, assets/kit/standing-1080.webp 1080w"
-                 sizes="(max-width: 900px) 78vw, 500px"
-                 width="640" height="640"
-                 alt="Lekis rabbit mascot wearing headphones" fetchpriority="high" />
-            <span class="crescent" aria-hidden="true"></span>
-            <svg class="spark s1" aria-hidden="true"><use href="#i-spark"/></svg>
-            <svg class="spark s2" aria-hidden="true"><use href="#i-spark"/></svg>
-            <svg class="spark s3" aria-hidden="true"><use href="#i-spark"/></svg>
-          </div>
-          <div class="hero-art-layer hero-art-refract" id="heroRefract" aria-hidden="true">
-            <span class="orbit one"></span>
-            <span class="orbit two"></span>
-            <img class="hero-mascot" src="assets/kit/standing-640.webp"
-                 srcset="assets/kit/standing-640.webp 640w, assets/kit/standing-1080.webp 1080w"
-                 sizes="(max-width: 900px) 78vw, 500px"
-                 width="640" height="640" alt="" />
-            <span class="crescent"></span>
-            <svg class="spark s1"><use href="#i-spark"/></svg>
-            <svg class="spark s2"><use href="#i-spark"/></svg>
-            <svg class="spark s3"><use href="#i-spark"/></svg>
-          </div>
-          <div class="hero-lens-rim" id="heroLensRim" aria-hidden="true"></div>
-          <div class="hero-lens-hint">
-            <span class="en">Drag or hover · Live Liquid Glass</span>
-            <span class="zh">拖动或悬停 · 实时液态玻璃折射</span>
-          </div>
+        <div class="hero-art">
+          <span class="orbit one" aria-hidden="true"></span>
+          <span class="orbit two" aria-hidden="true"></span>
+          <img class="hero-mascot" src="assets/kit/standing-640.webp"
+               srcset="assets/kit/standing-640.webp 640w, assets/kit/standing-1080.webp 1080w"
+               sizes="(max-width: 900px) 78vw, 480px"
+               width="640" height="640"
+               alt="Lekis rabbit mascot wearing headphones" fetchpriority="high" />
+          <span class="crescent" aria-hidden="true"></span>
+          <svg class="spark s1" aria-hidden="true"><use href="#i-spark"/></svg>
+          <svg class="spark s2" aria-hidden="true"><use href="#i-spark"/></svg>
+          <svg class="spark s3" aria-hidden="true"><use href="#i-spark"/></svg>
         </div>
       </div>
 
@@ -1377,25 +1184,9 @@
               <button type="button" class="shot-tab" role="tab" aria-selected="false" aria-controls="shotImg" data-src="assets/shots/mobile-now-playing.webp" data-w="640" data-h="1386"><span class="en">Mobile Now Playing</span><span class="zh">手机播放页</span></button>
               <button type="button" class="shot-tab" role="tab" aria-selected="false" aria-controls="shotImg" data-src="assets/shots/mobile-vinyl.webp" data-w="640" data-h="1386"><span class="en">Mobile Vinyl</span><span class="zh">手机黑胶</span></button>
             </div>
-            <div class="optics-bar" id="opticsBar" aria-label="Liquid Glass optics preset">
-              <span class="optics-label">OPTICS</span>
-              <button type="button" class="optics-preset active" data-preset="regular"><span class="en">Regular</span><span class="zh">标准</span></button>
-              <button type="button" class="optics-preset" data-preset="prism"><span class="en">Prism</span><span class="zh">棱镜色散</span></button>
-              <button type="button" class="optics-preset" data-preset="frost"><span class="en">Frosted</span><span class="zh">磨砂</span></button>
-            </div>
           </div>
-          <div class="shot-stage" id="shotStage">
-            <div class="shot-stage-layer">
-              <img id="shotImg" role="tabpanel" src="assets/shots/desktop-now-playing-vinyl.webp" width="1600" height="965" alt="Lekis Music UI Preview" decoding="async" />
-            </div>
-            <div class="shot-stage-layer shot-stage-refract" id="shotRefract" aria-hidden="true">
-              <img id="shotImgClone" src="assets/shots/desktop-now-playing-vinyl.webp" width="1600" height="965" alt="" decoding="async" />
-            </div>
-            <div class="shot-lens-rim" id="shotLensRim" aria-hidden="true"></div>
-            <div class="shot-stage-hint">
-              <span class="en">Move pointer to inspect through Liquid Glass</span>
-              <span class="zh">移动鼠标透过液态玻璃透镜查看细节</span>
-            </div>
+          <div class="shot-stage">
+            <img id="shotImg" role="tabpanel" src="assets/shots/desktop-now-playing-vinyl.webp" width="1600" height="965" alt="Lekis Music UI Preview" decoding="async" />
           </div>
         </div>
       </div>
@@ -1437,8 +1228,8 @@
           </div>
           <div class="card lg-surface">
             <div class="card-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 4.5 6v5.5c0 4.5 3.2 8.2 7.5 9.5 4.3-1.3 7.5-5 7.5-9.5V6L12 3Z"/><path d="m9 12 2 2 4-4"/></svg></div>
-            <h3><span class="en">Privacy-First &amp; Liquid Glass</span><span class="zh">隐私优先与液态玻璃美学</span></h3>
-            <p><span class="en">MPL-2.0 open source, zero accounts, zero tracking, zero ads, no Google Play Services. Features Vinyl, Cassette &amp; foldable Walkman deck styles, authentic iOS 27 Liquid Glass UI, and a local JS plugin host.</span><span class="zh">MPL-2.0 开源，无账号、无遥测、无广告、无 Google 服务依赖；支持黑胶 / 磁带 / 折叠屏随身听卡座、iOS 27 液态玻璃组件体系与本地 JS 插件宿主。</span></p>
+            <h3><span class="en">Privacy-First &amp; Craft</span><span class="zh">隐私优先与细节打磨</span></h3>
+            <p><span class="en">MPL-2.0 open source, zero accounts, zero tracking, zero ads, no Google Play Services. Features Vinyl, Cassette &amp; foldable Walkman deck styles, crisp unified Material 3 UI, and a local JS plugin host.</span><span class="zh">MPL-2.0 开源，无账号、无遥测、无广告、无 Google 服务依赖；支持黑胶 / 磁带 / 折叠屏随身听卡座、纯粹统一的 Material 3 界面与本地 JS 插件宿主。</span></p>
           </div>
           <div class="card lg-surface">
             <div class="card-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5 5-2Z"/></svg></div>
@@ -1458,8 +1249,8 @@
         </div>
         <div class="new-strip lg-surface">
           <span class="label"><span class="en">Highlights</span><span class="zh">近期亮点</span></span>
-          <span class="chip"><span class="en">iOS 27 Liquid Glass UI</span><span class="zh">iOS 27 液态玻璃组件体系</span></span>
-          <span class="chip"><span class="en">Foldable Walkman Deck &amp; Real Stereo VU</span><span class="zh">折叠屏随身听卡座与真双针 VU 表</span></span>
+          <span class="chip"><span class="en">Moonrise Purple Walkman Deck &amp; Stereo VU</span><span class="zh">月色紫随身听卡座与真双针 VU 表</span></span>
+          <span class="chip"><span class="en">Crisp Unified Material 3 Android UI</span><span class="zh">纯粹统一的 Material 3 安卓界面</span></span>
           <span class="chip"><span class="en">Chromecast &amp; DLNA / UPnP casting</span><span class="zh">Chromecast 与 DLNA / UPnP 投放</span></span>
           <span class="chip"><span class="en">Native APE / TTA / DSD decoding</span><span class="zh">APE / TTA / DSD 原生解码</span></span>
           <span class="chip"><span class="en">CUE sheet splitting</span><span class="zh">CUE 整轨拆分</span></span>
@@ -1521,33 +1312,33 @@
           <div class="sec-head">
             <div class="eyebrow"><span class="en">Download</span><span class="zh">下载</span></div>
             <h2><span class="en">Download Lekis Music</span><span class="zh">下载月兔音乐</span></h2>
-            <p><span class="en">Latest: <strong>v0.7.4</strong> (Preview, 2026-12-03). Built by GitHub Actions with SHA-256 checksums.</span><span class="zh">最新版本：<strong>v0.7.4</strong>（预览版，2026-12-03），由 GitHub Actions 自动构建并附带 SHA-256 校验和。</span></p>
+            <p><span class="en">Latest: <strong>v0.7.5</strong> (Preview, 2026-12-03). Built by GitHub Actions with SHA-256 checksums.</span><span class="zh">最新版本：<strong>v0.7.5</strong>（预览版，2026-12-03），由 GitHub Actions 自动构建并附带 SHA-256 校验和。</span></p>
           </div>
-          <p class="whats-new lg-surface"><span class="en">0.7.4 adopts official liquid_glass_widgets iOS 27 components across the entire app (GlassTabBar, GlassSwitch, GlassSegmentedControl, GlassToggle, GlassButton) and fixes the Walkman Deck crash on landscape slab phones.</span><span class="zh">0.7.4 全站统一接入官方 liquid_glass_widgets iOS 27 组件体系（底栏、开关、分段控制、筛选胶囊与操作按钮），并修复直板手机横屏随身听卡座崩溃问题。</span></p>
+          <p class="whats-new lg-surface"><span class="en">0.7.5 removes Liquid Glass on Android in favor of crisp, unified Material 3 controls with zero shader overhead, while keeping the Moonrise purple Walkman Deck, one-tap deck toggle, and landscape stability fix.</span><span class="zh">0.7.5 移除了安卓端液态玻璃并回归纯粹统一的 Material 3 扁平控件（零着色器开销、启动更快），完整保留月色紫随身听卡座、一键切卡座与直板横屏稳定性修复。</span></p>
           <div class="dl-grid">
-            <a class="dl-card lg-surface" href="https://github.com/aoxzh/lekis-music/releases/download/v0.7.4/lekis-0.7.4-android-arm64.apk" rel="noopener">
+            <a class="dl-card lg-surface" href="https://github.com/aoxzh/lekis-music/releases/download/v0.7.5/lekis-0.7.5-android-arm64.apk" rel="noopener">
               <div class="plat"><svg aria-hidden="true"><use href="#i-android"/></svg>Android</div>
               <div class="sub"><span class="en">Android 8.0+ (arm64-v8a APK)</span><span class="zh">Android 8.0+（arm64-v8a 正式签名 APK）</span></div>
               <div class="tag"><span class="en">Get APK →</span><span class="zh">下载 APK →</span></div>
             </a>
-            <a class="dl-card lg-surface" href="https://github.com/aoxzh/lekis-music/releases/download/v0.7.4/lekis-0.7.4-windows-x64-setup.exe" rel="noopener">
+            <a class="dl-card lg-surface" href="https://github.com/aoxzh/lekis-music/releases/download/v0.7.5/lekis-0.7.5-windows-x64-setup.exe" rel="noopener">
               <div class="plat"><svg aria-hidden="true"><use href="#i-windows"/></svg>Windows</div>
               <div class="sub"><span class="en">Windows 10/11 x64 Installer · Portable ZIP also available</span><span class="zh">Windows 10/11 x64 安装器 · 另提供免安装 ZIP</span></div>
               <div class="tag"><span class="en">Get Windows Setup →</span><span class="zh">下载 Windows 安装器 →</span></div>
             </a>
-            <a class="dl-card lg-surface" href="https://github.com/aoxzh/lekis-music/releases/download/v0.7.4/lekis-0.7.4-macos-arm64.dmg" rel="noopener">
+            <a class="dl-card lg-surface" href="https://github.com/aoxzh/lekis-music/releases/download/v0.7.5/lekis-0.7.5-macos-arm64.dmg" rel="noopener">
               <div class="plat"><svg aria-hidden="true"><use href="#i-apple"/></svg>macOS</div>
               <div class="sub"><span class="en">Apple Silicon (arm64) · DMG</span><span class="zh">Apple Silicon（arm64）· DMG</span></div>
               <div class="note"><span class="en">Drag Lekis into Applications. Unsigned: right-click → Open the first time.</span><span class="zh">打开后拖入 Applications。未签名：首次请右键 → 打开。</span></div>
               <div class="tag"><span class="en">Get macOS DMG →</span><span class="zh">下载 macOS DMG →</span></div>
             </a>
-            <a class="dl-card lg-surface" href="https://github.com/aoxzh/lekis-music/releases/download/v0.7.4/lekis-0.7.4-linux-x64.AppImage" rel="noopener">
+            <a class="dl-card lg-surface" href="https://github.com/aoxzh/lekis-music/releases/download/v0.7.5/lekis-0.7.5-linux-x64.AppImage" rel="noopener">
               <div class="plat"><svg aria-hidden="true"><use href="#i-linux"/></svg>Linux</div>
               <div class="sub"><span class="en">x64 AppImage · tar.gz also available</span><span class="zh">x64 AppImage · 另提供 tar.gz</span></div>
               <div class="tag"><span class="en">Get AppImage →</span><span class="zh">下载 AppImage →</span></div>
             </a>
           </div>
-          <p class="dl-meta"><a href="https://github.com/aoxzh/lekis-music/releases/download/v0.7.4/lekis-0.7.4-windows-x64.zip">Windows Portable ZIP</a> <span class="sep">·</span> <a href="https://github.com/aoxzh/lekis-music/releases/download/v0.7.4/lekis-0.7.4-macos-arm64.zip">macOS ZIP</a> <span class="sep">·</span> <a href="https://github.com/aoxzh/lekis-music/releases/download/v0.7.4/lekis-0.7.4-linux-x64.tar.gz">Linux tar.gz</a> <span class="sep">·</span> <a href="https://github.com/aoxzh/lekis-music/releases/tag/v0.7.4" target="_blank" rel="noopener"><span class="en">Release notes &amp; SHA256SUMS →</span><span class="zh">更新说明与校验和 →</span></a> <span class="sep">·</span> <a href="https://github.com/aoxzh/lekis-music/releases" target="_blank" rel="noopener"><span class="en">All releases</span><span class="zh">全部版本</span></a></p>
+          <p class="dl-meta"><a href="https://github.com/aoxzh/lekis-music/releases/download/v0.7.5/lekis-0.7.5-windows-x64.zip">Windows Portable ZIP</a> <span class="sep">·</span> <a href="https://github.com/aoxzh/lekis-music/releases/download/v0.7.5/lekis-0.7.5-macos-arm64.zip">macOS ZIP</a> <span class="sep">·</span> <a href="https://github.com/aoxzh/lekis-music/releases/download/v0.7.5/lekis-0.7.5-linux-x64.tar.gz">Linux tar.gz</a> <span class="sep">·</span> <a href="https://github.com/aoxzh/lekis-music/releases/tag/v0.7.5" target="_blank" rel="noopener"><span class="en">Release notes &amp; SHA256SUMS →</span><span class="zh">更新说明与校验和 →</span></a> <span class="sep">·</span> <a href="https://github.com/aoxzh/lekis-music/releases" target="_blank" rel="noopener"><span class="en">All releases</span><span class="zh">全部版本</span></a></p>
         </div>
       </div>
     </section>
@@ -1724,211 +1515,16 @@
         return canvas.toDataURL('image/png');
       }
 
-      // Generate and inject the 3 optical SDF maps once at startup (< 6 ms total)
+      // Generate and inject the subtle navbar edge refraction map once at startup (< 2 ms)
       const navMapEl = document.getElementById('lg-nav-map');
-      const heroMapEl = document.getElementById('lg-hero-map');
-      const shotMapEl = document.getElementById('lg-shot-map');
-
       if (navMapEl) {
         navMapEl.setAttribute('href', buildSdfGlassMap({
           width: 240, height: 52, radius: 26, bendWidth: 16, domeStrength: 0.04, sheenWidth: 5,
         }));
       }
-      if (heroMapEl) {
-        heroMapEl.setAttribute('href', buildSdfGlassMap({
-          width: 180, height: 180, radius: 90, bendWidth: 42, domeStrength: 0.22, sheenWidth: 11,
-        }));
-      }
-      if (shotMapEl) {
-        shotMapEl.setAttribute('href', buildSdfGlassMap({
-          width: 200, height: 140, radius: 28, bendWidth: 34, domeStrength: 0.14, sheenWidth: 9,
-        }));
-      }
 
       /* =====================================================================
-       * 1. Interactive Hero Circular Liquid Glass Orb (Draggable + Hover)
-       * ===================================================================== */
-      const heroStage = document.getElementById('heroStage');
-      const heroRefract = document.getElementById('heroRefract');
-      const heroLensRim = document.getElementById('heroLensRim');
-      if (heroStage && heroRefract && heroLensRim) {
-        const state = {
-          cx: 0.66, cy: 0.38,
-          tx: 0.66, ty: 0.38,
-          dragging: false,
-          hovering: false,
-          t: 0,
-        };
-
-        function updateHeroLens() {
-          const rect = heroStage.getBoundingClientRect();
-          if (rect.width <= 0 || rect.height <= 0) return;
-          const size = Math.min(rect.width, rect.height) * 0.38;
-          const half = size * 0.5;
-          const x = Math.max(half + 10, Math.min(rect.width - half - 10, state.cx * rect.width));
-          const y = Math.max(half + 10, Math.min(rect.height - half - 10, state.cy * rect.height));
-          const top = y - half;
-          const left = x - half;
-          const right = rect.width - (x + half);
-          const bottom = rect.height - (y + half);
-
-          heroRefract.style.clipPath = `inset(${top.toFixed(1)}px ${right.toFixed(1)}px ${bottom.toFixed(1)}px ${left.toFixed(1)}px round 999px)`;
-          heroLensRim.style.left = `${left.toFixed(1)}px`;
-          heroLensRim.style.top = `${top.toFixed(1)}px`;
-          heroLensRim.style.width = `${size.toFixed(1)}px`;
-          heroLensRim.style.height = `${size.toFixed(1)}px`;
-        }
-
-        function setTargetFromPointer(e) {
-          const rect = heroStage.getBoundingClientRect();
-          state.tx = Math.max(0.16, Math.min(0.84, (e.clientX - rect.left) / rect.width));
-          state.ty = Math.max(0.16, Math.min(0.84, (e.clientY - rect.top) / rect.height));
-        }
-
-        heroStage.addEventListener('pointerenter', (e) => {
-          state.hovering = true;
-          setTargetFromPointer(e);
-        });
-        heroStage.addEventListener('pointermove', (e) => {
-          if (state.hovering || state.dragging) setTargetFromPointer(e);
-        });
-        heroStage.addEventListener('pointerleave', () => {
-          state.hovering = false;
-          state.dragging = false;
-        });
-        heroStage.addEventListener('pointerdown', (e) => {
-          state.dragging = true;
-          heroStage.setPointerCapture(e.pointerId);
-          setTargetFromPointer(e);
-        });
-        heroStage.addEventListener('pointerup', () => { state.dragging = false; });
-
-        updateHeroLens();
-        window.addEventListener('resize', updateHeroLens);
-
-        if (!reducedMotion) {
-          function tickHero() {
-            state.t += 0.012;
-            if (!state.hovering && !state.dragging) {
-              state.tx = 0.56 + Math.cos(state.t * 0.9) * 0.16;
-              state.ty = 0.44 + Math.sin(state.t * 1.15) * 0.13;
-            }
-            const k = state.dragging ? 0.28 : 0.12;
-            state.cx += (state.tx - state.cx) * k;
-            state.cy += (state.ty - state.cy) * k;
-            updateHeroLens();
-            requestAnimationFrame(tickHero);
-          }
-          requestAnimationFrame(tickHero);
-        }
-      }
-
-      /* =====================================================================
-       * 2. Interactive Showcase Lens + Optics Presets (Regular / Prism / Frosted)
-       * ===================================================================== */
-      const shotStage = document.getElementById('shotStage');
-      const shotRefract = document.getElementById('shotRefract');
-      const shotLensRim = document.getElementById('shotLensRim');
-      const shotImg = document.getElementById('shotImg');
-      const shotImgClone = document.getElementById('shotImgClone');
-      const opticsBar = document.getElementById('opticsBar');
-
-      const OPTICS_PRESETS = {
-        regular: { frost: 0.7, scale: 30, disp: 4, spec: 0.58 },
-        prism:   { frost: 0.2, scale: 42, disp: 12, spec: 0.76 },
-        frost:   { frost: 4.5, scale: 24, disp: 2, spec: 0.48 },
-      };
-
-      function applyOpticsPreset(name) {
-        const p = OPTICS_PRESETS[name] || OPTICS_PRESETS.regular;
-        const frost = document.getElementById('lg-shot-frost');
-        const dr = document.getElementById('lg-shot-disp-r');
-        const dg = document.getElementById('lg-shot-disp-g');
-        const db = document.getElementById('lg-shot-disp-b');
-        const sp = document.getElementById('lg-shot-spec');
-        if (frost) frost.setAttribute('stdDeviation', String(p.frost));
-        if (dr) dr.setAttribute('scale', String(p.scale + p.disp));
-        if (dg) dg.setAttribute('scale', String(p.scale));
-        if (db) db.setAttribute('scale', String(Math.max(4, p.scale - p.disp)));
-        if (sp) sp.setAttribute('k3', String(p.spec));
-        // Also mirror dispersion feel onto hero orb
-        const hFrost = document.getElementById('lg-hero-frost');
-        const hr = document.getElementById('lg-hero-disp-r');
-        const hg = document.getElementById('lg-hero-disp-g');
-        const hb = document.getElementById('lg-hero-disp-b');
-        if (hFrost) hFrost.setAttribute('stdDeviation', String(p.frost * 0.85));
-        if (hr) hr.setAttribute('scale', String(p.scale + p.disp + 4));
-        if (hg) hg.setAttribute('scale', String(p.scale + 4));
-        if (hb) hb.setAttribute('scale', String(Math.max(6, p.scale - p.disp + 4)));
-      }
-
-      if (opticsBar) {
-        const presetBtns = Array.from(opticsBar.querySelectorAll('.optics-preset'));
-        presetBtns.forEach((btn) => {
-          btn.addEventListener('click', () => {
-            presetBtns.forEach((b) => b.classList.toggle('active', b === btn));
-            applyOpticsPreset(btn.dataset.preset);
-          });
-        });
-      }
-
-      if (shotStage && shotRefract && shotLensRim) {
-        const lensW = 240;
-        const lensH = 160;
-        let sx = 0, sy = 0, stx = 0, sty = 0, active = false, raf = 0;
-
-        function renderShotLens() {
-          const rect = shotStage.getBoundingClientRect();
-          const hw = lensW * 0.5;
-          const hh = lensH * 0.5;
-          const cx = Math.max(hw + 8, Math.min(rect.width - hw - 8, sx));
-          const cy = Math.max(hh + 8, Math.min(rect.height - hh - 8, sy));
-          const left = cx - hw;
-          const top = cy - hh;
-          const right = rect.width - (cx + hw);
-          const bottom = rect.height - (cy + hh);
-
-          shotRefract.style.clipPath = `inset(${top.toFixed(1)}px ${right.toFixed(1)}px ${bottom.toFixed(1)}px ${left.toFixed(1)}px round 28px)`;
-          shotLensRim.style.left = `${left.toFixed(1)}px`;
-          shotLensRim.style.top = `${top.toFixed(1)}px`;
-          shotLensRim.style.width = `${lensW}px`;
-          shotLensRim.style.height = `${lensH}px`;
-        }
-
-        function loopShot() {
-          sx += (stx - sx) * 0.2;
-          sy += (sty - sy) * 0.2;
-          renderShotLens();
-          if (active || Math.hypot(stx - sx, sty - sy) > 0.5) {
-            raf = requestAnimationFrame(loopShot);
-          } else {
-            raf = 0;
-          }
-        }
-
-        shotStage.addEventListener('pointerenter', (e) => {
-          const rect = shotStage.getBoundingClientRect();
-          stx = sx = e.clientX - rect.left;
-          sty = sy = e.clientY - rect.top;
-          active = true;
-          shotStage.classList.add('lens-active');
-          renderShotLens();
-          if (!raf) raf = requestAnimationFrame(loopShot);
-        });
-        shotStage.addEventListener('pointermove', (e) => {
-          const rect = shotStage.getBoundingClientRect();
-          stx = e.clientX - rect.left;
-          sty = e.clientY - rect.top;
-          if (!raf) raf = requestAnimationFrame(loopShot);
-        });
-        shotStage.addEventListener('pointerleave', () => {
-          active = false;
-          shotStage.classList.remove('lens-active');
-        });
-      }
-
-      /* =====================================================================
-       * 3. Pointer-Tracking Specular Rim Highlight on Glass Cards
+       * 1. Pointer-Tracking Specular Rim Highlight on Glass Cards
        * ===================================================================== */
       if (!reducedMotion) {
         const cards = document.querySelectorAll('.lg-surface');
@@ -1944,8 +1540,9 @@
       }
 
       /* =====================================================================
-       * 4. Sliding Glass Segmented Tabs + Screenshot Sync + Theme + Language
+       * 2. Sliding Glass Segmented Tabs + Screenshot Sync + Theme + Language
        * ===================================================================== */
+      const shotImg = document.getElementById('shotImg');
       const tabs = Array.from(document.querySelectorAll('.shot-tab'));
       const tabIndicator = document.getElementById('shotTabIndicator');
       const langToggle = document.getElementById('langToggle');
@@ -2002,11 +1599,6 @@
           shotImg.width = Number(tab.dataset.w);
           shotImg.height = Number(tab.dataset.h);
           shotImg.src = tab.dataset.src;
-          if (shotImgClone) {
-            shotImgClone.width = Number(tab.dataset.w);
-            shotImgClone.height = Number(tab.dataset.h);
-            shotImgClone.src = tab.dataset.src;
-          }
         }
         shotImg?.setAttribute('aria-labelledby', tab.id || '');
         syncShotAlt();
