@@ -26,25 +26,25 @@ enum TabBarStyle {
 
   static TabBarStyle fromStorage(String? value) => values.firstWhere(
     (style) => style.storageValue == value,
-    orElse: () => TabBarStyle.liquid,
+    orElse: () => TabBarStyle.flat,
   );
 }
 
 extension TabBarStyleResolve on TabBarStyle {
   /// The style actually drawn on this device: flat wherever the profile
-  /// has no glass materials.
+  /// does not offer a tab bar style choice.
   TabBarStyle get resolved =>
       UiProfile.current.offersTabBarStyle ? this : TabBarStyle.flat;
 }
 
-/// Live tab bar style. Defaults to liquid glass until restored.
+/// Live tab bar style. Defaults to flat Material 3 chrome.
 final tabBarStyleProvider = NotifierProvider<TabBarStyleNotifier, TabBarStyle>(
   TabBarStyleNotifier.new,
 );
 
 class TabBarStyleNotifier extends Notifier<TabBarStyle> {
   @override
-  TabBarStyle build() => TabBarStyle.liquid;
+  TabBarStyle build() => TabBarStyle.flat;
 
   /// Applies the style optimistically, then persists it. A failed write
   /// rolls the UI back so the bar never claims a style the core rejected.

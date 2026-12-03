@@ -16,7 +16,6 @@ import 'package:lekis/src/features/player/mini_player.dart';
 import 'package:lekis/src/features/player/player_bar.dart';
 import 'package:lekis/src/features/player/player_providers.dart';
 import 'package:lekis/src/bridge/dto.dart';
-import 'package:lekis/src/shell/tab_bar_style.dart';
 import 'package:lekis/src/theme/theme.dart';
 import 'package:lekis/src/widgets/adaptive_panel.dart';
 import 'package:lekis/src/widgets/brand_mark.dart';
@@ -94,30 +93,22 @@ void main() {
     expect(find.byIcon(Icons.nightlight_round), findsNothing);
   });
 
-  for (final style in TabBarStyle.values) {
-    testWidgets('mini player matches the ${style.name} tab bar', (
+  testWidgets('mini player uses the flat elevated capsule', (tester) async {
+    final container = _container();
+    addTearDown(container.dispose);
+    await _pump(
       tester,
-    ) async {
-      final container = _container();
-      addTearDown(container.dispose);
-      container.read(tabBarStyleProvider.notifier).restore(style);
-      await _pump(
-        tester,
-        container,
-        const Align(alignment: Alignment.bottomCenter, child: MiniPlayer()),
-        size: const Size(400, 800),
-      );
-      final capsule = tester.widget<LekisGlassCapsule>(
-        find.byKey(MiniPlayerFace.cardKey),
-      );
-      expect(capsule.flat, style == TabBarStyle.flat);
-      expect(capsule.radius, LekisRadius.miniPlayer);
-      expect(
-        find.byType(LiquidGlass),
-        style == TabBarStyle.flat ? findsNothing : findsOneWidget,
-      );
-    });
-  }
+      container,
+      const Align(alignment: Alignment.bottomCenter, child: MiniPlayer()),
+      size: const Size(400, 800),
+    );
+    final capsule = tester.widget<LekisGlassCapsule>(
+      find.byKey(MiniPlayerFace.cardKey),
+    );
+    expect(capsule.flat, isTrue);
+    expect(capsule.radius, LekisRadius.miniPlayer);
+    expect(find.byType(BackdropFilter), findsNothing);
+  });
 
   testWidgets('player bar: lyrics / queue / devices sit right, toggle panel', (
     tester,

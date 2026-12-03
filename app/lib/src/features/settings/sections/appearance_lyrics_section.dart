@@ -212,9 +212,8 @@ class _AppearanceSection extends ConsumerWidget {
             ],
           ),
         ),
-        // Liquid glass vs flat only exists where the glass tab bar does;
-        // desktop always draws flat chrome, so the choice is not offered.
-        if (profile.offersTabBarStyle) ...[
+        // Liquid glass vs flat is hidden on platforms that do not offer it.
+        if (profile.offersTabBarStyle)
           SettingsBlockTile(
             icon: Icons.space_dashboard_outlined,
             title: SettingsStrings.tabBarStyle,
@@ -227,8 +226,10 @@ class _AppearanceSection extends ConsumerWidget {
               ),
             ),
           ),
+        // Mobile keeps the bottom / left / right floating navigation bar choice.
+        if (profile.isMobile)
           SettingsBlockTile(
-            key: ValueKey('settings-nav-bar-position'),
+            key: const ValueKey('settings-nav-bar-position'),
             icon: Icons.view_quilt_outlined,
             title: SettingsStrings.navBarPosition,
             hint: SettingsStrings.navBarPositionHint,
@@ -257,7 +258,6 @@ class _AppearanceSection extends ConsumerWidget {
               ),
             ),
           ),
-        ],
         if (defaultTargetPlatform == TargetPlatform.android && !kIsWeb)
           const HomeWidgetSettingsTile(key: ValueKey('settings-home-widget')),
       ],

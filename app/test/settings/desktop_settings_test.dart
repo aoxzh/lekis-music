@@ -421,7 +421,7 @@ void main() {
       );
       expect(find.widgetWithText(SettingsSearchRow, '桌面歌词'), findsNothing);
     });
-    testWidgets('phone keeps the tab bar style and segmented theme picker', (
+    testWidgets('phone hides tab bar style and keeps segmented theme picker', (
       tester,
     ) async {
       _profile(UiProfile.mobile);
@@ -432,8 +432,8 @@ void main() {
       await tester.tap(_category('appearance'));
       await tester.pumpAndSettle();
 
-      expect(find.text(SettingsStrings.tabBarStyle), findsOneWidget);
-      expect(find.byType(TabBarStylePicker), findsOneWidget);
+      expect(find.text(SettingsStrings.tabBarStyle), findsNothing);
+      expect(find.byType(TabBarStylePicker), findsNothing);
       expect(find.text(SettingsStrings.navBarPosition), findsOneWidget);
       expect(
         find.byWidgetPredicate(

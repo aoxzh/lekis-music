@@ -3,7 +3,6 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as lgw;
 import 'package:material_ui/material_ui.dart';
 
 import 'dev/perf_probe.dart';
@@ -18,10 +17,8 @@ import 'platform/network_context.dart';
 import 'platform/ui_profile.dart';
 import 'platform/window_caption.dart';
 import 'shell/app_shell.dart';
-import 'shell/tab_bar_style.dart';
 import 'theme/theme.dart';
 import 'theme/theme_settings.dart';
-import 'widgets/liquid_glass.dart';
 
 class LekisApp extends ConsumerWidget {
   const LekisApp({super.key});
@@ -42,8 +39,6 @@ class LekisApp extends ConsumerWidget {
     final oled = ref.watch(oledBlackProvider);
     final accent = ref.watch(accentProvider);
     final appLocale = ref.watch(appLocaleProvider);
-    final isLiquidGlass =
-        ref.watch(tabBarStyleProvider).resolved == TabBarStyle.liquid;
 
     ref.listen<PlaybackFailure?>(playbackErrorProvider, (previous, next) {
       if (next == null || next.message.isEmpty) return;
@@ -67,14 +62,9 @@ class LekisApp extends ConsumerWidget {
       });
     });
 
-    return lgw.LiquidGlassWidgets.wrap(
-      theme: const lgw.GlassThemeData.ios27(),
-      brightnessResolver: Theme.maybeBrightnessOf,
-      child: LekisGlassStyleScope(
-        liquid: isLiquidGlass,
-        child: MaterialApp(
-        title: L10n.tr('月兔音乐', 'Lekis Music'),
-        scaffoldMessengerKey: messengerKey,
+    return MaterialApp(
+      title: L10n.tr('月兔音乐', 'Lekis Music'),
+      scaffoldMessengerKey: messengerKey,
       onGenerateTitle: (context) =>
           Localizations.maybeLocaleOf(context)?.languageCode == 'zh'
           ? '月兔音乐'
@@ -118,11 +108,9 @@ class LekisApp extends ConsumerWidget {
           ),
         );
       },
-        // 空格播放/暂停、媒体键等快捷键在整个应用里生效。
-        home: const UpdatePromptHost(
-          child: PerfProbe(child: PlayerShortcuts(child: AppShell())),
-        ),
-      ),
+      // 空格播放/暂停、媒体键等快捷键在整个应用里生效。
+      home: const UpdatePromptHost(
+        child: PerfProbe(child: PlayerShortcuts(child: AppShell())),
       ),
     );
   }

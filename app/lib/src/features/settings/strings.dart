@@ -12,8 +12,8 @@ abstract final class SettingsStrings {
   static String get playbackHint =>
       L10n.tr('输出设备、无缝播放、均衡器、睡眠定时', 'Output device, gapless, EQ, sleep timer');
   static String get appearanceHint => L10n.tr(
-    '主题、语言、播放页、显示样式与歌词',
-    'Theme, language, Now Playing, chrome & lyrics',
+    '主题、语言、播放页样式与歌词',
+    'Theme, language, Now Playing style & lyrics',
   );
   static String get appearanceHintDesktop =>
       L10n.tr('主题、语言、播放页样式与歌词', 'Theme, language, Now Playing style & lyrics');

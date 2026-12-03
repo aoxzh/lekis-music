@@ -151,13 +151,7 @@ void main() {
     _expectMobileChrome();
 
     // Wide screens: a roomier capsule, still centred and compact.
-    final capsule = tester.getRect(
-      find.byWidgetPredicate(
-        (w) =>
-            w.key == LekisTabBar.liquidSurfaceKey ||
-            w.key == LekisTabBar.flatSurfaceKey,
-      ),
-    );
+    final capsule = tester.getRect(find.byKey(LekisTabBar.flatSurfaceKey));
     expect(
       capsule.width,
       LekisTabBar.wideSlotWidth * LekisDestination.values.length +

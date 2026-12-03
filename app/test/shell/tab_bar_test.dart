@@ -1,5 +1,5 @@
-// Floating tab bar: both materials, live style switching, selection
-// semantics, reduced-motion fallback and a narrow phone width.
+// Floating tab bar: flat opaque capsule, selection semantics, reduced-motion
+// fallback, and a narrow phone width.
 
 import 'dart:ui' show Tristate;
 
@@ -10,13 +10,12 @@ import 'package:lekis/src/shell/destinations.dart';
 import 'package:lekis/src/shell/tab_bar.dart';
 import 'package:lekis/src/shell/tab_bar_style.dart';
 import 'package:lekis/src/theme/theme.dart';
-import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as lgw;
 import 'package:material_ui/material_ui.dart';
 
 class _TabHarness extends StatefulWidget {
   const _TabHarness({
     required this.reducedMotion,
-    this.style = TabBarStyle.liquid,
+    this.style = TabBarStyle.flat,
   });
 
   final bool reducedMotion;
@@ -36,8 +35,9 @@ class _TabHarnessState extends State<_TabHarness> {
       darkTheme: lekisDarkTheme(),
       themeMode: ThemeMode.dark,
       builder: (context, child) => MediaQuery(
-        data: MediaQuery.of(context)
-            .copyWith(disableAnimations: widget.reducedMotion),
+        data: MediaQuery.of(
+          context,
+        ).copyWith(disableAnimations: widget.reducedMotion),
         child: child!,
       ),
       home: Scaffold(
@@ -52,38 +52,6 @@ class _TabHarnessState extends State<_TabHarness> {
   }
 }
 
-class _StyleProviderHarness extends ConsumerWidget {
-  const _StyleProviderHarness();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final style = ref.watch(tabBarStyleProvider);
-    return MaterialApp(
-      theme: lekisDarkTheme(),
-      home: Scaffold(
-        body: const SizedBox.expand(),
-        bottomNavigationBar: LekisTabBar(
-          selected: LekisDestination.home,
-          onSelected: (_) {},
-          style: style,
-        ),
-      ),
-    );
-  }
-}
-
-/// Avoids touching the Rust core while still exercising provider-driven
-/// live restyling.
-class _TestStyleNotifier extends TabBarStyleNotifier {
-  @override
-  TabBarStyle build() => TabBarStyle.liquid;
-
-  @override
-  Future<void> set(TabBarStyle value) async {
-    state = value;
-  }
-}
-
 void main() {
   bool isSelected(WidgetTester tester, LekisDestination destination) =>
       tester
@@ -92,15 +60,16 @@ void main() {
           .isSelected ==
       Tristate.isTrue;
 
-  test('style storage defaults to liquid and parses flat', () {
-    expect(TabBarStyle.fromStorage(null), TabBarStyle.liquid);
-    expect(TabBarStyle.fromStorage('unknown'), TabBarStyle.liquid);
+  test('style storage defaults to flat and parses legacy values', () {
+    expect(TabBarStyle.fromStorage(null), TabBarStyle.flat);
+    expect(TabBarStyle.fromStorage('unknown'), TabBarStyle.flat);
     expect(TabBarStyle.fromStorage('liquid'), TabBarStyle.liquid);
     expect(TabBarStyle.fromStorage('flat'), TabBarStyle.flat);
+    expect(TabBarStyle.liquid.resolved, TabBarStyle.flat);
 
     final container = ProviderContainer();
     addTearDown(container.dispose);
-    expect(container.read(tabBarStyleProvider), TabBarStyle.liquid);
+    expect(container.read(tabBarStyleProvider), TabBarStyle.flat);
   });
 
   testWidgets('exposes five destinations with selected semantics', (
@@ -124,72 +93,38 @@ void main() {
     semantics.dispose();
   });
 
-  testWidgets('liquid uses GlassTabBar; flat stays opaque and hairline-only', (
+  testWidgets('renders clean flat opaque capsule without backdrop blur', (
     tester,
   ) async {
-    await tester.pumpWidget(const _TabHarness(reducedMotion: false));
-
-    expect(find.byKey(LekisTabBar.liquidSurfaceKey), findsOneWidget);
-    expect(find.byType(lgw.GlassTabBar), findsOneWidget);
-
     await tester.pumpWidget(
-      const _TabHarness(reducedMotion: false, style: TabBarStyle.flat),
+      const _TabHarness(reducedMotion: false, style: TabBarStyle.liquid),
     );
     await tester.pumpAndSettle();
 
     expect(find.byKey(LekisTabBar.flatSurfaceKey), findsOneWidget);
-    expect(find.byType(lgw.GlassTabBar), findsNothing);
+    expect(find.byType(BackdropFilter), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('switching the provider restyles the bar live', (tester) async {
-    final container = ProviderContainer(
-      overrides: [tabBarStyleProvider.overrideWith(_TestStyleNotifier.new)],
-    );
-    addTearDown(container.dispose);
+  testWidgets('reduced motion jumps the selection pill cleanly', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
 
-    await tester.pumpWidget(
-      UncontrolledProviderScope(
-        container: container,
-        child: const _StyleProviderHarness(),
-      ),
-    );
-    expect(find.byType(lgw.GlassTabBar), findsOneWidget);
+    await tester.pumpWidget(const _TabHarness(reducedMotion: true));
 
-    await container.read(tabBarStyleProvider.notifier).set(TabBarStyle.flat);
-    await tester.pumpAndSettle();
+    final before = tester.getRect(find.byKey(LekisTabBar.selectionKey));
+    await tester.tap(find.byKey(LekisTabBar.tabKey(LekisDestination.search)));
+    await tester.pump();
 
-    expect(find.byType(lgw.GlassTabBar), findsNothing);
-    expect(find.byKey(LekisTabBar.flatSurfaceKey), findsOneWidget);
+    final after = tester.getRect(find.byKey(LekisTabBar.selectionKey));
+    expect(after.left, greaterThan(before.left));
+    expect(isSelected(tester, LekisDestination.search), isTrue);
+
+    await tester.pump(LekisMotion.fast);
     expect(tester.takeException(), isNull);
+    semantics.dispose();
   });
-
-  for (final style in TabBarStyle.values) {
-    testWidgets('reduced motion jumps the pill (${style.name})', (
-      tester,
-    ) async {
-      final semantics = tester.ensureSemantics();
-
-      await tester.pumpWidget(_TabHarness(reducedMotion: true, style: style));
-
-      Rect? before;
-      if (style == TabBarStyle.flat) {
-        before = tester.getRect(find.byKey(LekisTabBar.selectionKey));
-      }
-      await tester.tap(find.byKey(LekisTabBar.tabKey(LekisDestination.search)));
-      await tester.pump();
-
-      if (style == TabBarStyle.flat) {
-        final after = tester.getRect(find.byKey(LekisTabBar.selectionKey));
-        expect(after.left, greaterThan(before!.left));
-      }
-      expect(isSelected(tester, LekisDestination.search), isTrue);
-
-      await tester.pump(LekisMotion.fast);
-      expect(tester.takeException(), isNull);
-      semantics.dispose();
-    });
-  }
 
   testWidgets('fits a 320 dp phone and sends a selection haptic', (
     tester,

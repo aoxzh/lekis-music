@@ -346,13 +346,13 @@ void main() {
     expect(rect.bottom, 600 - LekisSizes.miniPlayerMargin);
     expect(rect.height, LekisSizes.miniPlayerHeight);
 
-    // Same capsule material as the tab bar (liquid glass by default).
+    // Same flat elevated capsule material as the tab bar.
     final capsule = tester.widget<LekisGlassCapsule>(card);
     expect(capsule.radius, LekisRadius.miniPlayer);
-    expect(capsule.flat, isFalse);
+    expect(capsule.flat, isTrue);
     expect(
-      find.descendant(of: card, matching: find.byType(LiquidGlass)),
-      findsOneWidget,
+      find.descendant(of: card, matching: find.byType(BackdropFilter)),
+      findsNothing,
     );
 
     final node = tester.getSemantics(

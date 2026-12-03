@@ -78,12 +78,13 @@ class UiProfile {
   bool get isDesktop => formFactor == UiFormFactor.desktop;
   bool get isMobile => formFactor == UiFormFactor.mobile;
 
-  /// Translucent blurred ("liquid glass") materials: tab bar, mini player,
-  /// sheets and menus over artwork. Desktop uses flat opaque surfaces.
+  /// Translucent blurred sheets over Now Playing artwork on mobile.
+  /// Desktop uses flat opaque surfaces everywhere.
   bool get supportsGlass => isMobile;
 
-  /// The liquid / flat tab bar choice only exists where the glass bar does.
-  bool get offersTabBarStyle => supportsGlass;
+  /// Liquid Glass tab bar style is no longer offered; every platform renders
+  /// crisp flat Material 3 navigation chrome.
+  bool get offersTabBarStyle => false;
 
   /// Transient choices and editors open as bottom sheets (mobile) or as
   /// dialogs, popup and context menus (desktop).

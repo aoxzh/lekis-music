@@ -38,7 +38,7 @@ void main() {
       final profile = UiProfile.forPlatform(p);
       expect(profile.isMobile, isTrue, reason: '$p');
       expect(profile.supportsGlass, isTrue, reason: '$p');
-      expect(profile.offersTabBarStyle, isTrue, reason: '$p');
+      expect(profile.offersTabBarStyle, isFalse, reason: '$p');
       expect(profile.prefersSheets, isTrue, reason: '$p');
       expect(profile.hasSystemVolume, isTrue, reason: '$p');
     }
@@ -47,42 +47,29 @@ void main() {
     expect(UiProfile.forPlatform(TargetPlatform.linux).supportsTray, isFalse);
   });
 
-  test('desktop always resolves the tab bar to flat', () {
+  test('tab bar always resolves to flat on every profile', () {
     _profile(UiProfile.desktop);
     expect(TabBarStyle.liquid.resolved, TabBarStyle.flat);
     UiProfile.debugOverride = UiProfile.mobile;
-    expect(TabBarStyle.liquid.resolved, TabBarStyle.liquid);
+    expect(TabBarStyle.liquid.resolved, TabBarStyle.flat);
   });
 
-  testWidgets('desktop glass capsule is flat and opaque (no backdrop blur)', (
+  testWidgets('glass capsule renders flat opaque surface (no backdrop blur)', (
     tester,
   ) async {
-    _profile(UiProfile.desktop);
-    await tester.pumpWidget(
-      _host(
-        const SizedBox(
-          width: 200,
-          height: 56,
-          child: LekisGlassCapsule(radius: 28, child: SizedBox.expand()),
+    for (final profile in [UiProfile.desktop, UiProfile.mobile]) {
+      _profile(profile);
+      await tester.pumpWidget(
+        _host(
+          const SizedBox(
+            width: 200,
+            height: 56,
+            child: LekisGlassCapsule(radius: 28, child: SizedBox.expand()),
+          ),
         ),
-      ),
-    );
-    expect(find.byType(LiquidGlass), findsNothing);
-    expect(find.byType(BackdropFilter), findsNothing);
-  });
-
-  testWidgets('mobile glass capsule keeps the liquid glass', (tester) async {
-    _profile(UiProfile.mobile);
-    await tester.pumpWidget(
-      _host(
-        const SizedBox(
-          width: 200,
-          height: 56,
-          child: LekisGlassCapsule(radius: 28, child: SizedBox.expand()),
-        ),
-      ),
-    );
-    expect(find.byType(LiquidGlass), findsOneWidget);
+      );
+      expect(find.byType(BackdropFilter), findsNothing);
+    }
   });
 
   testWidgets('desktop: sheets open as dialogs, even in a narrow window', (

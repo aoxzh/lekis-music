@@ -1,6 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:lekis/src/shell/tab_bar.dart';
 import 'package:lekis/src/bridge/core_events.dart';
 import 'package:lekis/src/features/home/home_page.dart';
 import 'package:lekis/src/features/library/library_providers.dart';
@@ -102,9 +101,8 @@ void main() {
       await tester.tap(
         find.byWidgetPredicate(
           (widget) =>
-              widget.key == LekisTabBar.tabKey(LekisDestination.sources) ||
-              (widget is LekisNavIcon &&
-                  widget.destination == LekisDestination.sources),
+              widget is LekisNavIcon &&
+              widget.destination == LekisDestination.sources,
         ),
       );
       await tester.pumpAndSettle();

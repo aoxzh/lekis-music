@@ -183,7 +183,6 @@ enum SettingsCategory {
       SettingsStrings.nowPlayingStyle,
       SettingsStrings.nowPlayingVinyl,
       SettingsStrings.nowPlayingCassette,
-      SettingsStrings.tabBarStyle,
       SettingsStrings.navBarPosition,
       SettingsStrings.lyrics,
       SettingsStrings.lyricsStage,

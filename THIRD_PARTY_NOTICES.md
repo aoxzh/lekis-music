@@ -37,7 +37,6 @@ with each package. The Rust dependency graph is checked in CI with
 | Microsoft Edge WebView2 (Windows runtime) | Microsoft proprietary runtime, redistributed by Microsoft |
 | WebKitGTK (Linux runtime, dynamically linked) | LGPL-2.1-or-later |
 | file_picker, audio_service, audio_session, permission_handler, tray_manager, window_manager | MIT |
-| liquid_glass_widgets | MIT |
 | cupertino_icons | MIT |
 
 ## Vendored code and assets
