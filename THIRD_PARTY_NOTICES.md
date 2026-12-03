@@ -50,6 +50,7 @@ with each package. The Rust dependency graph is checked in CI with
 | Unihan database readings, generated into `core/crates/lekis-enrich/src/ruby_ja_data.rs` (Copyright © Unicode, Inc.) | Unicode License v3 |
 | Lekis rabbit mascot artwork (`app/app_icon.png`, launcher icons) | original project asset, MPL-2.0 |
 | Walkman cassette deck UI physics, gauges, layout concepts (`app/lib/src/features/now_playing/walkman/*`) and procedural mechanical key click synthesis parameters (`core/crates/lekis-playback/src/mech_sfx.rs`) — adapted from [Foldman](https://github.com/deveshrai/Foldman) (Copyright 2026 Devesh Rai) | Apache-2.0 |
+| Website real-time SVG SDF displacement, 3-pass RGB chromatic dispersion, and specular rim Liquid Glass technique (`website/index.html`) — inspired by [@samasante/liquid-glass](https://github.com/samasante/liquid-glass) | MIT |
 
 ### Foldman notice (Apache License 2.0)
 

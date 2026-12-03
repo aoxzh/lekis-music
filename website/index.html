@@ -5,9 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Lekis Music · 月兔音乐 — Open-Source Local &amp; NAS Lossless Music Player</title>
   <meta name="description" content="Lekis Music (月兔音乐) is an open-source (MPL-2.0), cross-platform local &amp; NAS lossless music player built with Rust and Flutter. Zero-server SMB/WebDAV/NFS/SFTP, Navidrome/Jellyfin/Plex, WASAPI bit-perfect, gapless playback, zero-key lyrics, community plugin catalog, LAN Connect." />
-  <meta name="keywords" content="Lekis Music, 月兔音乐, NAS music player, lossless music player, SMB music player, WebDAV, NFS, SFTP, Navidrome, OpenSubsonic, Jellyfin, Plex, WASAPI bit-perfect, gapless playback, FLAC player, Rust Flutter, community plugins" />
-  <meta name="theme-color" content="#0d0f2e" />
-  <meta name="color-scheme" content="dark" />
+  <meta name="keywords" content="Lekis Music, 月兔音乐, NAS music player, lossless music player, SMB music player, WebDAV, NFS, SFTP, Navidrome, OpenSubsonic, Jellyfin, Plex, WASAPI bit-perfect, gapless playback, FLAC player, Rust Flutter, community plugins, Liquid Glass" />
+  <meta name="theme-color" content="#060711" />
+  <meta name="color-scheme" content="dark light" />
   <link rel="canonical" href="https://lekis.aoxzh.org/" />
   <link rel="icon" type="image/png" href="assets/mark.png" />
   <link rel="apple-touch-icon" href="assets/mark.png" />
@@ -52,37 +52,76 @@
   <style>
     :root {
       color-scheme: dark;
-      --night-0: #090b22;
-      --night-1: #0d0f2e;
-      --night-2: #151840;
-      --night-3: #1b1f4b;
-      --indigo: #2a2770;
+      --bg-0: #06060b;
+      --bg-1: #0a0b16;
+      --bg-2: #121429;
       --violet: #7c6cf6;
-      --violet-2: #9d8cff;
-      --lavender: #cfc6ff;
+      --violet-2: #a594ff;
+      --lavender: #d6ceff;
       --moon: #f5cf7d;
-      --moon-deep: #e6b24f;
-      --text: #f4f2ff;
-      --muted: #aeaad3;
-      --faint: #8581b3;
-      --line: rgba(207, 198, 255, 0.12);
-      --line-strong: rgba(207, 198, 255, 0.24);
-      --card: linear-gradient(180deg, rgba(38, 36, 96, 0.55), rgba(22, 22, 62, 0.55));
-      --card-solid: #171a45;
-      --radius: 22px;
+      --moon-deep: #e4ae47;
+      --text: #f7f6ff;
+      --muted: rgba(226, 224, 248, 0.72);
+      --faint: rgba(196, 194, 232, 0.52);
+      --dot-color: rgba(214, 222, 248, 0.14);
+
+      /* Apple iOS 27 / glass.samasante.com Liquid Glass tokens */
+      --glass-bg: rgba(24, 25, 42, 0.44);
+      --glass-bg-hover: rgba(34, 36, 62, 0.56);
+      --glass-pill-bg: rgba(255, 255, 255, 0.06);
+      --glass-pill-hover: rgba(255, 255, 255, 0.12);
+      --glass-border: rgba(255, 255, 255, 0.14);
+      --glass-border-strong: rgba(255, 255, 255, 0.24);
+      --glass-rim-top: rgba(255, 255, 255, 0.28);
+      --glass-rim-bottom: rgba(255, 255, 255, 0.06);
+      --glass-shadow: 0 28px 70px rgba(0, 0, 0, 0.52), 0 8px 22px rgba(0, 0, 0, 0.34);
+      --glass-inset: inset 0 1px 0 var(--glass-rim-top), inset 0 -1px 0 var(--glass-rim-bottom);
+      --glass-blur: blur(32px) saturate(190%);
+      --stage-bg: #05060f;
+      --footer-bg: rgba(5, 6, 14, 0.55);
+
+      --radius: 26px;
       --max: 1180px;
-      --font: "Plus Jakarta Sans", "Noto Sans SC", -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif;
+      --font: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Plus Jakarta Sans", "Noto Sans SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif;
+      --mono: ui-monospace, SFMono-Regular, "SF Mono", "Cascadia Code", Menlo, Consolas, monospace;
+    }
+
+    [data-theme="light"] {
+      color-scheme: light;
+      --bg-0: #eef0f6;
+      --bg-1: #e8ebf4;
+      --bg-2: #dde2f0;
+      --violet: #5e4ae3;
+      --violet-2: #6d58f0;
+      --lavender: #4e3dc4;
+      --moon: #d18e1f;
+      --moon-deep: #b5730e;
+      --text: #0b0c14;
+      --muted: rgba(20, 22, 38, 0.72);
+      --faint: rgba(34, 38, 64, 0.54);
+      --dot-color: rgba(45, 55, 95, 0.14);
+
+      --glass-bg: rgba(255, 255, 255, 0.56);
+      --glass-bg-hover: rgba(255, 255, 255, 0.74);
+      --glass-pill-bg: rgba(255, 255, 255, 0.52);
+      --glass-pill-hover: rgba(255, 255, 255, 0.76);
+      --glass-border: rgba(255, 255, 255, 0.78);
+      --glass-border-strong: rgba(255, 255, 255, 0.94);
+      --glass-rim-top: rgba(255, 255, 255, 0.98);
+      --glass-rim-bottom: rgba(30, 35, 70, 0.08);
+      --glass-shadow: 0 24px 60px rgba(24, 28, 60, 0.12), 0 6px 18px rgba(24, 28, 60, 0.07);
+      --glass-inset: inset 0 1.5px 0 var(--glass-rim-top), inset 0 -1px 0 var(--glass-rim-bottom);
+      --glass-blur: blur(30px) saturate(210%);
+      --stage-bg: #111326;
+      --footer-bg: rgba(226, 230, 244, 0.6);
     }
 
     *, *::before, *::after { box-sizing: border-box; }
     * { margin: 0; padding: 0; }
-    html { scroll-behavior: smooth; scroll-padding-top: 84px; }
+    html { scroll-behavior: smooth; scroll-padding-top: 96px; }
     body {
       font-family: var(--font);
-      background-color: var(--night-1);
-      background-image:
-        radial-gradient(120% 70% at 50% -10%, #241f63 0%, rgba(36, 31, 99, 0) 60%),
-        linear-gradient(180deg, var(--night-1) 0%, var(--night-0) 45%, #120f35 75%, var(--night-1) 100%);
+      background-color: var(--bg-0);
       color: var(--text);
       line-height: 1.65;
       overflow-x: hidden;
@@ -92,150 +131,300 @@
     img { display: block; max-width: 100%; }
     a { color: inherit; text-decoration: none; }
     strong { font-weight: 700; }
-    code { font-family: ui-monospace, "Cascadia Code", Consolas, monospace; font-size: 0.9em; }
-    a:focus-visible, button:focus-visible, summary:focus-visible {
-      outline: 2px solid var(--moon);
+    code { font-family: var(--mono); font-size: 0.9em; }
+    a:focus-visible, button:focus-visible, summary:focus-visible, input:focus-visible {
+      outline: 2px solid var(--violet-2);
       outline-offset: 3px;
-      border-radius: 8px;
+      border-radius: 10px;
     }
     .container { width: 100%; max-width: var(--max); margin: 0 auto; padding: 0 24px; }
     [data-lang="zh"] .en { display: none; }
     [data-lang="en"] .zh { display: none; }
 
-    /* ---------- Night sky ---------- */
+    /* ---------- Optical Backdrop (dot grid + luminous refraction orbs) ---------- */
     .sky {
       position: fixed;
       inset: 0;
       z-index: -1;
       pointer-events: none;
       overflow: hidden;
-    }
-    .sky::before, .sky::after {
-      content: "";
-      position: absolute;
-      inset: -50%;
-      background-repeat: repeat;
-    }
-    .sky::before {
+      background-color: var(--bg-0);
       background-image:
-        radial-gradient(1px 1px at 20px 30px, rgba(255, 255, 255, 0.75), transparent 60%),
-        radial-gradient(1px 1px at 120px 90px, rgba(255, 255, 255, 0.55), transparent 60%),
-        radial-gradient(1.4px 1.4px at 60px 150px, rgba(255, 240, 210, 0.7), transparent 60%),
-        radial-gradient(1px 1px at 150px 20px, rgba(207, 198, 255, 0.7), transparent 60%),
-        radial-gradient(1px 1px at 230px 170px, rgba(255, 255, 255, 0.5), transparent 60%);
-      background-size: 263px 211px;
-      opacity: 0.55;
+        radial-gradient(var(--dot-color) 1.1px, transparent 1.1px);
+      background-size: 24px 24px;
     }
-    .sky::after {
-      background-image:
-        radial-gradient(1.6px 1.6px at 40px 60px, rgba(255, 236, 190, 0.95), transparent 60%),
-        radial-gradient(1.2px 1.2px at 310px 240px, rgba(207, 198, 255, 0.9), transparent 60%),
-        radial-gradient(1.8px 1.8px at 200px 380px, rgba(255, 255, 255, 0.85), transparent 60%);
-      background-size: 397px 433px;
-      animation: twinkle 7s ease-in-out infinite alternate;
-    }
-    .sky .glow {
+    .sky .orb {
       position: absolute;
       border-radius: 50%;
-      filter: blur(70px);
+      filter: blur(88px);
+      will-change: transform;
     }
-    .sky .glow.a { width: 46vw; height: 46vw; left: -12vw; top: 30vh; background: rgba(92, 72, 214, 0.18); }
-    .sky .glow.b { width: 38vw; height: 38vw; right: -10vw; top: -8vw; background: rgba(245, 207, 125, 0.09); }
-    @keyframes twinkle { from { opacity: 0.35; } to { opacity: 1; } }
+    .sky .orb.a {
+      width: 52vw;
+      height: 52vw;
+      left: -14vw;
+      top: -12vw;
+      background: radial-gradient(circle, rgba(124, 108, 246, 0.34), rgba(84, 62, 220, 0) 70%);
+      animation: driftA 22s ease-in-out infinite alternate;
+    }
+    .sky .orb.b {
+      width: 44vw;
+      height: 44vw;
+      right: -12vw;
+      top: 12vh;
+      background: radial-gradient(circle, rgba(245, 207, 125, 0.22), rgba(245, 207, 125, 0) 68%);
+      animation: driftB 26s ease-in-out infinite alternate;
+    }
+    .sky .orb.c {
+      width: 48vw;
+      height: 48vw;
+      left: 24vw;
+      bottom: -20vh;
+      background: radial-gradient(circle, rgba(78, 174, 255, 0.20), rgba(124, 108, 246, 0.14) 45%, transparent 72%);
+      animation: driftA 30s ease-in-out infinite alternate-reverse;
+    }
+    [data-theme="light"] .sky .orb.a { background: radial-gradient(circle, rgba(114, 96, 245, 0.26), transparent 70%); }
+    [data-theme="light"] .sky .orb.b { background: radial-gradient(circle, rgba(255, 196, 92, 0.28), transparent 68%); }
+    [data-theme="light"] .sky .orb.c { background: radial-gradient(circle, rgba(84, 186, 255, 0.22), transparent 72%); }
 
-    /* ---------- Announcement + Nav ---------- */
+    @keyframes driftA {
+      from { transform: translate3d(0, 0, 0) scale(1); }
+      to { transform: translate3d(4vw, 3vh, 0) scale(1.06); }
+    }
+    @keyframes driftB {
+      from { transform: translate3d(0, 0, 0) scale(1); }
+      to { transform: translate3d(-4vw, 5vh, 0) scale(1.08); }
+    }
+
+    /* ---------- Shared Liquid Glass Surface Primitives ---------- */
+    .lg-surface {
+      position: relative;
+      background: var(--glass-bg);
+      border: 1px solid var(--glass-border);
+      box-shadow: var(--glass-shadow), var(--glass-inset);
+      backdrop-filter: var(--glass-blur);
+      -webkit-backdrop-filter: var(--glass-blur);
+      isolation: isolate;
+    }
+    /* Specular pointer-tracking rim highlight */
+    .lg-surface::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      pointer-events: none;
+      background: radial-gradient(
+        420px circle at var(--mx, 28%) var(--my, 12%),
+        rgba(255, 255, 255, 0.14),
+        rgba(255, 255, 255, 0.03) 36%,
+        transparent 68%
+      );
+      opacity: 0.72;
+      transition: opacity 0.25s ease;
+      z-index: 0;
+    }
+    [data-theme="light"] .lg-surface::before {
+      background: radial-gradient(
+        420px circle at var(--mx, 28%) var(--my, 12%),
+        rgba(255, 255, 255, 0.85),
+        rgba(255, 255, 255, 0.18) 38%,
+        transparent 68%
+      );
+    }
+    .lg-surface > * { position: relative; z-index: 1; }
+
+    /* Live SVG SDF refraction hook (Chromium supports backdrop-filter: url(#...)) */
+    .lg-refract-nav {
+      backdrop-filter: url(#lg-nav-filter) blur(18px) saturate(195%);
+      -webkit-backdrop-filter: blur(28px) saturate(195%);
+    }
+    @supports not (backdrop-filter: url(#lg-nav-filter)) {
+      .lg-refract-nav {
+        backdrop-filter: var(--glass-blur);
+      }
+    }
+
+    /* ---------- Top Announcement Pill Strip ---------- */
     .announce {
       position: relative;
       text-align: center;
-      padding: 9px 20px;
-      font-size: 0.84rem;
-      color: var(--lavender);
-      background: linear-gradient(90deg, rgba(124, 108, 246, 0.16), rgba(245, 207, 125, 0.12), rgba(124, 108, 246, 0.16));
-      border-bottom: 1px solid var(--line);
+      padding: 8px 20px;
+      font-size: 0.82rem;
+      color: var(--muted);
+      background: rgba(124, 108, 246, 0.09);
+      border-bottom: 1px solid var(--glass-border);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
     }
-    .announce a { color: var(--moon); font-weight: 700; margin-left: 8px; white-space: nowrap; }
-    .announce a:hover { text-decoration: underline; text-underline-offset: 3px; }
-
-    header {
-      position: sticky;
-      top: 0;
-      z-index: 50;
-      backdrop-filter: blur(18px) saturate(140%);
-      -webkit-backdrop-filter: blur(18px) saturate(140%);
-      background: rgba(11, 12, 38, 0.72);
-      border-bottom: 1px solid var(--line);
-    }
-    .nav { display: flex; align-items: center; justify-content: space-between; height: 68px; gap: 16px; }
-    .brand { display: flex; align-items: center; gap: 12px; font-weight: 800; font-size: 1.06rem; letter-spacing: -0.01em; white-space: nowrap; }
-    .brand img { width: 36px; height: 36px; border-radius: 10px; box-shadow: 0 0 0 1px var(--line-strong), 0 6px 20px rgba(124, 108, 246, 0.45); }
-    .brand .dot { color: var(--moon); }
-    .nav-links { display: flex; align-items: center; gap: 6px; font-size: 0.92rem; color: var(--muted); }
-    .nav-links a { padding: 7px 12px; border-radius: 999px; transition: color 0.2s ease, background 0.2s ease; }
-    .nav-links a:hover { color: var(--text); background: rgba(207, 198, 255, 0.08); }
-    .nav-links .gh { display: inline-flex; align-items: center; gap: 7px; color: var(--text); }
-    .nav-links .gh svg { width: 17px; height: 17px; }
-    .lang-btn {
-      margin-left: 6px;
-      font: inherit;
-      font-size: 0.84rem;
-      font-weight: 600;
-      color: var(--text);
-      background: rgba(207, 198, 255, 0.07);
-      border: 1px solid var(--line-strong);
-      padding: 6px 14px;
-      border-radius: 999px;
-      cursor: pointer;
-      transition: border-color 0.2s ease, background 0.2s ease;
+    .announce a {
+      color: var(--moon);
+      font-weight: 700;
+      margin-left: 8px;
       white-space: nowrap;
     }
-    .lang-btn:hover { border-color: var(--moon); background: rgba(245, 207, 125, 0.1); }
+    .announce a:hover { text-decoration: underline; text-underline-offset: 3px; }
 
-    /* ---------- Shared bits ---------- */
-    section { padding: 96px 0; position: relative; }
+    /* ---------- Floating Liquid Glass Capsule Header ---------- */
+    header {
+      position: sticky;
+      top: 12px;
+      z-index: 60;
+      padding: 0 16px;
+      pointer-events: none;
+    }
+    .nav-shell {
+      pointer-events: auto;
+      max-width: var(--max);
+      margin: 0 auto;
+      padding: 8px 10px 8px 14px;
+      border-radius: 999px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      background: var(--glass-bg);
+      border: 1px solid var(--glass-border-strong);
+      box-shadow:
+        0 18px 46px rgba(0, 0, 0, 0.34),
+        inset 0 1px 0 var(--glass-rim-top),
+        inset 0 -1px 0 var(--glass-rim-bottom);
+    }
+    [data-theme="light"] .nav-shell {
+      box-shadow:
+        0 14px 36px rgba(20, 26, 56, 0.10),
+        inset 0 1.5px 0 rgba(255, 255, 255, 0.98),
+        inset 0 -1px 0 rgba(30, 35, 70, 0.08);
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 800;
+      font-size: 1rem;
+      letter-spacing: -0.02em;
+      white-space: nowrap;
+    }
+    .brand img {
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      box-shadow: 0 0 0 1px var(--glass-border-strong), 0 6px 18px rgba(124, 108, 246, 0.42);
+    }
+    .brand .dot { color: var(--moon); }
+    .nav-links { display: flex; align-items: center; gap: 4px; font-size: 0.88rem; color: var(--muted); }
+    .nav-links a {
+      padding: 7px 13px;
+      border-radius: 999px;
+      font-weight: 500;
+      transition: background 0.18s ease, box-shadow 0.18s ease;
+    }
+    .nav-links a:hover {
+      color: var(--text);
+      background: var(--glass-pill-hover);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2);
+    }
+    .nav-links .gh {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      color: var(--text);
+      background: var(--glass-pill-bg);
+      border: 1px solid var(--glass-border);
+      box-shadow: inset 0 1px 0 var(--glass-rim-top);
+    }
+    .nav-links .gh svg { width: 16px; height: 16px; }
+    .icon-pill-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      height: 34px;
+      padding: 0 13px;
+      font: inherit;
+      font-size: 0.82rem;
+      font-weight: 600;
+      color: var(--text);
+      background: var(--glass-pill-bg);
+      border: 1px solid var(--glass-border);
+      box-shadow: inset 0 1px 0 var(--glass-rim-top);
+      border-radius: 999px;
+      cursor: pointer;
+      transition: transform 0.2s cubic-bezier(.22,1,.36,1), background 0.2s ease, border-color 0.2s ease;
+      white-space: nowrap;
+    }
+    .icon-pill-btn:hover {
+      background: var(--glass-pill-hover);
+      border-color: var(--glass-border-strong);
+      transform: translateY(-1px);
+    }
+    .icon-pill-btn:active { transform: scale(0.96); }
+    .theme-btn { width: 34px; padding: 0; }
+    .theme-btn svg { width: 16px; height: 16px; }
+    [data-theme="dark"] .icon-sun, :root:not([data-theme="light"]) .icon-sun { display: block; }
+    [data-theme="dark"] .icon-moon, :root:not([data-theme="light"]) .icon-moon { display: none; }
+    [data-theme="light"] .icon-sun { display: none; }
+    [data-theme="light"] .icon-moon { display: block; }
+
+    /* ---------- Shared Section Styling ---------- */
+    section { padding: 92px 0; position: relative; }
     .eyebrow {
       display: inline-flex;
       align-items: center;
       gap: 8px;
-      font-size: 0.78rem;
+      padding: 5px 14px;
+      border-radius: 999px;
+      font-size: 0.74rem;
       font-weight: 700;
       letter-spacing: 0.14em;
       text-transform: uppercase;
       color: var(--moon);
-      margin-bottom: 14px;
+      background: var(--glass-pill-bg);
+      border: 1px solid var(--glass-border);
+      box-shadow: inset 0 1px 0 var(--glass-rim-top);
+      margin-bottom: 16px;
     }
     .eyebrow::before {
       content: "";
-      width: 14px;
-      height: 14px;
+      width: 11px;
+      height: 11px;
       background: radial-gradient(circle at 30% 40%, transparent 46%, var(--moon) 48%);
       border-radius: 50%;
       transform: rotate(-20deg);
     }
-    .sec-head { text-align: center; max-width: 720px; margin: 0 auto 52px; display: flex; flex-direction: column; align-items: center; }
+    .sec-head {
+      text-align: center;
+      max-width: 740px;
+      margin: 0 auto 52px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
     .sec-head h2 {
-      font-size: clamp(1.75rem, 3.6vw, 2.6rem);
-      line-height: 1.2;
-      letter-spacing: -0.025em;
+      font-size: clamp(1.8rem, 3.6vw, 2.7rem);
+      line-height: 1.18;
+      letter-spacing: -0.03em;
       font-weight: 800;
       margin-bottom: 14px;
       text-wrap: balance;
     }
     .sec-head p { color: var(--muted); font-size: 1.02rem; text-wrap: pretty; }
     .badge-mascot {
-      width: 96px;
-      height: 96px;
+      width: 92px;
+      height: 92px;
       border-radius: 30%;
-      margin-bottom: 20px;
-      box-shadow: 0 0 0 1px var(--line-strong), 0 0 0 6px rgba(124, 108, 246, 0.1), 0 18px 40px rgba(0, 0, 0, 0.45);
+      margin-bottom: 18px;
+      box-shadow: 0 0 0 1px var(--glass-border-strong), 0 18px 40px rgba(0, 0, 0, 0.36);
     }
     .grad-text {
-      background: linear-gradient(100deg, #ffffff 0%, var(--lavender) 45%, var(--moon) 100%);
+      background: linear-gradient(102deg, var(--text) 0%, var(--lavender) 48%, var(--moon) 100%);
       -webkit-background-clip: text;
       background-clip: text;
       -webkit-text-fill-color: transparent;
     }
 
+    /* ---------- Liquid Glass Buttons ---------- */
     .btn {
+      position: relative;
       display: inline-flex;
       align-items: center;
       justify-content: center;
@@ -243,31 +432,47 @@
       padding: 13px 24px;
       border-radius: 999px;
       font-weight: 700;
-      font-size: 0.96rem;
+      font-size: 0.94rem;
       line-height: 1.2;
-      transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease, background 0.2s ease;
+      transition: transform 0.24s cubic-bezier(.22,1,.36,1), box-shadow 0.24s ease, border-color 0.24s ease, background 0.24s ease;
     }
     .btn svg { width: 18px; height: 18px; flex: none; }
-    .btn:hover { transform: translateY(-2px); }
+    .btn:hover { transform: translateY(-2px) scale(1.015); }
+    .btn:active { transform: scale(0.975); }
     .btn-moon {
-      color: #1d1636;
-      background: linear-gradient(135deg, #ffe3a3 0%, var(--moon) 45%, var(--moon-deep) 100%);
-      box-shadow: 0 10px 34px rgba(245, 207, 125, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.6);
+      color: #1b1433;
+      background: linear-gradient(135deg, #ffe7ae 0%, #f5cf7d 48%, #e4ae47 100%);
+      border: 1px solid rgba(255, 246, 214, 0.72);
+      box-shadow:
+        0 12px 34px rgba(245, 207, 125, 0.34),
+        inset 0 1.5px 0 rgba(255, 255, 255, 0.8),
+        inset 0 -1px 0 rgba(160, 108, 20, 0.25);
     }
-    .btn-moon:hover { box-shadow: 0 14px 40px rgba(245, 207, 125, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.6); }
-    .btn-ghost {
+    .btn-moon:hover {
+      box-shadow:
+        0 18px 44px rgba(245, 207, 125, 0.45),
+        inset 0 1.5px 0 rgba(255, 255, 255, 0.9);
+    }
+    .btn-glass {
       color: var(--text);
-      background: rgba(207, 198, 255, 0.06);
-      border: 1px solid var(--line-strong);
+      background: var(--glass-pill-bg);
+      border: 1px solid var(--glass-border-strong);
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.22), var(--glass-inset);
+      backdrop-filter: blur(24px) saturate(180%);
+      -webkit-backdrop-filter: blur(24px) saturate(180%);
     }
-    .btn-ghost:hover { border-color: rgba(207, 198, 255, 0.5); background: rgba(207, 198, 255, 0.1); }
+    .btn-glass:hover {
+      background: var(--glass-pill-hover);
+      border-color: var(--glass-rim-top);
+      box-shadow: 0 16px 36px rgba(0, 0, 0, 0.3), var(--glass-inset);
+    }
 
     /* ---------- Hero ---------- */
-    .hero { padding: 72px 0 40px; }
+    .hero { padding: 66px 0 36px; }
     .hero-grid {
       display: grid;
       grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr);
-      gap: 56px;
+      gap: 52px;
       align-items: center;
     }
     .pill {
@@ -276,44 +481,48 @@
       gap: 10px;
       padding: 6px 16px 6px 6px;
       border-radius: 999px;
-      font-size: 0.83rem;
-      color: var(--lavender);
-      background: rgba(124, 108, 246, 0.12);
-      border: 1px solid rgba(157, 140, 255, 0.3);
-      margin-bottom: 26px;
+      font-size: 0.82rem;
+      color: var(--text);
+      background: var(--glass-pill-bg);
+      border: 1px solid var(--glass-border-strong);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22), var(--glass-inset);
+      backdrop-filter: blur(22px) saturate(180%);
+      -webkit-backdrop-filter: blur(22px) saturate(180%);
+      margin-bottom: 24px;
       max-width: 100%;
     }
     .pill b {
       flex: none;
-      font-size: 0.72rem;
+      font-size: 0.71rem;
       letter-spacing: 0.06em;
-      color: #1d1636;
-      background: var(--moon);
-      padding: 3px 9px;
+      color: #1b1433;
+      background: linear-gradient(135deg, #ffe7ae, #f5cf7d);
+      padding: 3px 10px;
       border-radius: 999px;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8);
     }
     .hero h1 {
-      font-size: clamp(2.1rem, 4.6vw, 3.5rem);
-      line-height: 1.1;
-      letter-spacing: -0.035em;
+      font-size: clamp(2.15rem, 4.7vw, 3.6rem);
+      line-height: 1.08;
+      letter-spacing: -0.04em;
       font-weight: 800;
       margin-bottom: 22px;
       text-wrap: balance;
     }
     :lang(zh-CN) .hero h1 {
-      font-size: clamp(2rem, 4.2vw, 3.2rem);
-      letter-spacing: 0;
-      line-height: 1.25;
+      font-size: clamp(2rem, 4.2vw, 3.25rem);
+      letter-spacing: -0.01em;
+      line-height: 1.24;
       word-break: keep-all;
       overflow-wrap: break-word;
     }
     :lang(zh-CN) .sec-head h2 { letter-spacing: 0; word-break: keep-all; overflow-wrap: break-word; }
     .hero h1 .soft { color: var(--lavender); }
     .hero .lead {
-      font-size: clamp(1rem, 1.6vw, 1.14rem);
+      font-size: clamp(1rem, 1.5vw, 1.12rem);
       color: var(--muted);
-      max-width: 620px;
-      margin-bottom: 34px;
+      max-width: 610px;
+      margin-bottom: 32px;
       text-wrap: pretty;
     }
     .cta-row { display: flex; flex-wrap: wrap; gap: 12px; }
@@ -321,31 +530,94 @@
       display: flex;
       flex-wrap: wrap;
       gap: 8px 18px;
-      margin-top: 28px;
-      font-size: 0.86rem;
+      margin-top: 26px;
+      font-size: 0.84rem;
       color: var(--faint);
     }
     .hero-platforms span { display: inline-flex; align-items: center; gap: 7px; }
-    .hero-platforms span::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--violet-2); box-shadow: 0 0 8px var(--violet-2); }
-
-    .hero-art { position: relative; aspect-ratio: 1; width: 100%; max-width: 520px; justify-self: center; }
-    .hero-art::before {
+    .hero-platforms span::before {
       content: "";
-      position: absolute;
-      inset: -6%;
+      width: 6px;
+      height: 6px;
       border-radius: 50%;
+      background: var(--violet-2);
+      box-shadow: 0 0 8px var(--violet-2);
+    }
+
+    /* Hero Interactive Liquid Glass Orb Stage */
+    .hero-art {
+      position: relative;
+      aspect-ratio: 1;
+      width: 100%;
+      max-width: 500px;
+      justify-self: center;
+      border-radius: 36px;
+      overflow: hidden;
+      cursor: grab;
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: none;
       background:
-        radial-gradient(circle at 70% 22%, rgba(245, 207, 125, 0.32), transparent 34%),
-        radial-gradient(circle at 50% 55%, rgba(98, 78, 210, 0.55), transparent 62%);
-      filter: blur(10px);
+        radial-gradient(circle at 72% 22%, rgba(245, 207, 125, 0.24), transparent 40%),
+        radial-gradient(circle at 46% 58%, rgba(124, 108, 246, 0.34), transparent 64%),
+        rgba(14, 16, 36, 0.42);
+      border: 1px solid var(--glass-border-strong);
+      box-shadow: var(--glass-shadow), var(--glass-inset);
+    }
+    .hero-art:active { cursor: grabbing; }
+    .hero-art-layer {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+    }
+    .hero-art-refract {
+      pointer-events: none;
+      z-index: 3;
+      will-change: clip-path, filter;
+      filter: url(#lg-hero-lens);
+      clip-path: inset(32% 32% 32% 32% round 999px);
+    }
+    .hero-lens-rim {
+      position: absolute;
+      z-index: 4;
+      pointer-events: none;
+      border-radius: 999px;
+      box-shadow:
+        0 24px 54px rgba(0, 0, 0, 0.42),
+        inset 0 1.5px 1px rgba(255, 255, 255, 0.72),
+        inset 0 -1.5px 1px rgba(255, 255, 255, 0.18),
+        inset 0 0 18px rgba(185, 195, 255, 0.16);
+      border: 1px solid rgba(255, 255, 255, 0.26);
+      will-change: left, top, width, height;
+    }
+    .hero-lens-hint {
+      position: absolute;
+      left: 50%;
+      bottom: 14px;
+      transform: translateX(-50%);
+      z-index: 5;
+      padding: 5px 13px;
+      border-radius: 999px;
+      font-size: 0.75rem;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+      color: rgba(255, 255, 255, 0.88);
+      background: rgba(14, 15, 28, 0.56);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25);
+      backdrop-filter: blur(18px) saturate(180%);
+      -webkit-backdrop-filter: blur(18px) saturate(180%);
+      white-space: nowrap;
+      pointer-events: none;
     }
     .orbit {
       position: absolute;
-      inset: 2%;
+      inset: 5%;
       border-radius: 50%;
-      border: 1px solid rgba(207, 198, 255, 0.16);
+      border: 1px solid rgba(207, 198, 255, 0.18);
     }
-    .orbit.two { inset: 12%; border-style: dashed; border-color: rgba(245, 207, 125, 0.16); animation: spin 90s linear infinite; }
+    .orbit.two { inset: 15%; border-style: dashed; border-color: rgba(245, 207, 125, 0.22); animation: spin 90s linear infinite; }
     .orbit.one { animation: spin 140s linear infinite reverse; }
     .orbit::after {
       content: "";
@@ -356,197 +628,310 @@
       height: 9px;
       border-radius: 50%;
       background: var(--moon);
-      box-shadow: 0 0 14px 3px rgba(245, 207, 125, 0.7);
+      box-shadow: 0 0 14px 3px rgba(245, 207, 125, 0.75);
     }
-    .orbit.two::after { top: 8%; left: 76%; width: 6px; height: 6px; background: var(--lavender); box-shadow: 0 0 12px 2px rgba(207, 198, 255, 0.8); }
+    .orbit.two::after { top: 8%; left: 76%; width: 6px; height: 6px; background: var(--lavender); box-shadow: 0 0 12px 2px rgba(207, 198, 255, 0.85); }
     @keyframes spin { to { transform: rotate(360deg); } }
     .hero-mascot {
       position: absolute;
-      inset: 6%;
-      width: 88%;
-      height: 88%;
+      inset: 7%;
+      width: 86%;
+      height: 86%;
       object-fit: cover;
-      -webkit-mask-image: radial-gradient(closest-side, #000 72%, rgba(0, 0, 0, 0.75) 84%, transparent 100%);
-      mask-image: radial-gradient(closest-side, #000 72%, rgba(0, 0, 0, 0.75) 84%, transparent 100%);
-      animation: float 7s ease-in-out infinite;
+      border-radius: 50%;
+      -webkit-mask-image: radial-gradient(closest-side, #000 72%, rgba(0, 0, 0, 0.78) 85%, transparent 100%);
+      mask-image: radial-gradient(closest-side, #000 72%, rgba(0, 0, 0, 0.78) 85%, transparent 100%);
     }
-    @keyframes float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-10px); } }
     .crescent {
       position: absolute;
-      top: 3%;
-      right: 6%;
-      width: 18%;
+      top: 6%;
+      right: 8%;
+      width: 16%;
       aspect-ratio: 1;
       border-radius: 50%;
-      box-shadow: inset -14px 8px 0 0 var(--moon);
+      box-shadow: inset -13px 7px 0 0 var(--moon);
       transform: rotate(-18deg);
       filter: drop-shadow(0 0 18px rgba(245, 207, 125, 0.55));
     }
-    .spark { position: absolute; color: var(--moon); width: 18px; height: 18px; animation: twinkle 3.6s ease-in-out infinite alternate; }
-    .spark.s1 { left: 4%; top: 22%; }
-    .spark.s2 { right: 2%; bottom: 24%; width: 12px; height: 12px; color: var(--lavender); animation-delay: 1.2s; }
-    .spark.s3 { left: 16%; bottom: 6%; width: 10px; height: 10px; animation-delay: 2.1s; }
+    .spark { position: absolute; color: var(--moon); width: 16px; height: 16px; animation: twinkle 3.6s ease-in-out infinite alternate; }
+    .spark.s1 { left: 7%; top: 22%; }
+    .spark.s2 { right: 6%; bottom: 26%; width: 12px; height: 12px; color: var(--lavender); animation-delay: 1.2s; }
+    .spark.s3 { left: 16%; bottom: 12%; width: 10px; height: 10px; animation-delay: 2.1s; }
+    @keyframes twinkle { from { opacity: 0.35; } to { opacity: 1; } }
 
+    /* ---------- Stats Liquid Glass Bar ---------- */
     .stats {
       display: grid;
       grid-template-columns: repeat(4, minmax(0, 1fr));
-      margin-top: 64px;
-      border: 1px solid var(--line);
+      margin-top: 60px;
       border-radius: var(--radius);
-      background: rgba(21, 24, 64, 0.5);
-      backdrop-filter: blur(12px);
-      -webkit-backdrop-filter: blur(12px);
       overflow: hidden;
     }
-    .stat { padding: 22px 16px; text-align: center; }
-    .stat + .stat { border-left: 1px solid var(--line); }
+    .stat { padding: 24px 16px; text-align: center; }
+    .stat + .stat { border-left: 1px solid var(--glass-border); }
     .stat strong {
       display: block;
-      font-size: clamp(1.5rem, 3vw, 2.1rem);
+      font-size: clamp(1.5rem, 3vw, 2.15rem);
       font-weight: 800;
       letter-spacing: -0.03em;
       line-height: 1.2;
     }
-    .stat span { font-size: 0.85rem; color: var(--muted); }
+    .stat span { font-size: 0.84rem; color: var(--muted); }
 
-    /* ---------- Showcase ---------- */
-    .showcase { padding-top: 40px; }
+    /* ---------- Interactive Liquid Glass Showcase ---------- */
+    .showcase { padding-top: 34px; }
     .showcase-wrap {
-      position: relative;
-      background: linear-gradient(180deg, rgba(40, 37, 100, 0.55), rgba(16, 17, 48, 0.75));
-      border: 1px solid var(--line-strong);
-      border-radius: 28px;
-      padding: 16px;
-      box-shadow: 0 40px 120px rgba(4, 4, 20, 0.7), 0 0 0 1px rgba(0, 0, 0, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+      border-radius: 32px;
+      padding: 18px;
+      overflow: hidden;
     }
-    .showcase-wrap::before {
-      content: "";
-      position: absolute;
-      left: 10%;
-      right: 10%;
-      top: -1px;
-      height: 1px;
-      background: linear-gradient(90deg, transparent, var(--moon), transparent);
-      opacity: 0.7;
-    }
-    .shot-tabs {
+    .showcase-bar {
       display: flex;
       flex-wrap: wrap;
-      justify-content: center;
-      gap: 6px;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
       margin-bottom: 14px;
     }
+    /* Sliding Liquid Glass Segmented Control */
+    .shot-tabs {
+      position: relative;
+      display: inline-flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 2px;
+      padding: 4px;
+      border-radius: 999px;
+      background: var(--glass-pill-bg);
+      border: 1px solid var(--glass-border);
+      box-shadow: inset 0 1px 0 var(--glass-rim-top);
+    }
+    .shot-tab-indicator {
+      position: absolute;
+      top: 4px;
+      left: 4px;
+      height: calc(100% - 8px);
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.16);
+      border: 1px solid rgba(255, 255, 255, 0.28);
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.42);
+      transition: transform 0.34s cubic-bezier(.22,1,.36,1), width 0.34s cubic-bezier(.22,1,.36,1);
+      pointer-events: none;
+      z-index: 0;
+    }
+    [data-theme="light"] .shot-tab-indicator {
+      background: rgba(255, 255, 255, 0.88);
+      border-color: rgba(255, 255, 255, 0.98);
+      box-shadow: 0 6px 16px rgba(24, 28, 60, 0.12), inset 0 1px 0 #fff;
+    }
     .shot-tab {
+      position: relative;
+      z-index: 1;
       font: inherit;
-      font-size: 0.84rem;
+      font-size: 0.83rem;
+      font-weight: 600;
+      color: var(--muted);
+      background: transparent;
+      border: 0;
+      padding: 7px 14px;
+      border-radius: 999px;
+      cursor: pointer;
+    }
+    .shot-tab:hover { color: var(--text); }
+    .shot-tab.active { color: var(--text); }
+
+    /* macOS-style Glass Optics Control Pill (inspired by glass.samasante.com) */
+    .optics-bar {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 6px;
+      border-radius: 999px;
+      background: var(--glass-pill-bg);
+      border: 1px solid var(--glass-border);
+      box-shadow: inset 0 1px 0 var(--glass-rim-top);
+      font-size: 0.78rem;
+    }
+    .optics-label {
+      font-family: var(--mono);
+      font-size: 0.72rem;
+      color: var(--faint);
+      padding: 0 6px 0 8px;
+      letter-spacing: 0.04em;
+    }
+    .optics-preset {
+      font: inherit;
+      font-size: 0.76rem;
       font-weight: 600;
       color: var(--muted);
       background: transparent;
       border: 1px solid transparent;
-      padding: 7px 14px;
+      padding: 5px 11px;
       border-radius: 999px;
       cursor: pointer;
-      transition: color 0.18s ease, background 0.18s ease, border-color 0.18s ease;
+      transition: background 0.18s ease, border-color 0.18s ease;
     }
-    .shot-tab:hover { color: var(--text); background: rgba(207, 198, 255, 0.07); }
-    .shot-tab.active { color: #1d1636; background: var(--lavender); }
+    .optics-preset:hover { color: var(--text); }
+    .optics-preset.active {
+      color: var(--text);
+      background: rgba(124, 108, 246, 0.26);
+      border-color: rgba(165, 148, 255, 0.45);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35);
+    }
+
     .shot-stage {
+      position: relative;
       display: flex;
       justify-content: center;
       align-items: center;
-      height: clamp(380px, 58vw, 660px);
+      height: clamp(380px, 56vw, 650px);
       overflow: hidden;
-      border-radius: 18px;
+      border-radius: 22px;
       background:
-        radial-gradient(60% 80% at 50% 100%, rgba(98, 78, 210, 0.35), transparent 70%),
-        #07081c;
-      padding: 14px;
+        radial-gradient(65% 85% at 50% 100%, rgba(112, 92, 235, 0.34), transparent 72%),
+        var(--stage-bg);
+      padding: 16px;
+      cursor: crosshair;
+      touch-action: pan-y;
+    }
+    .shot-stage-layer {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      padding: 16px;
     }
     .shot-stage img {
       max-width: 100%;
       max-height: 100%;
       width: auto;
       height: auto;
-      border-radius: 12px;
+      border-radius: 14px;
       object-fit: contain;
-      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.6);
+      box-shadow: 0 22px 60px rgba(0, 0, 0, 0.62);
+    }
+    .shot-stage-refract {
+      pointer-events: none;
+      z-index: 3;
+      will-change: clip-path, filter;
+      filter: url(#lg-shot-lens);
+      opacity: 0;
+      transition: opacity 0.22s ease;
+    }
+    .shot-stage.lens-active .shot-stage-refract { opacity: 1; }
+    .shot-lens-rim {
+      position: absolute;
+      z-index: 4;
+      pointer-events: none;
+      border-radius: 28px;
+      border: 1px solid rgba(255, 255, 255, 0.32);
+      box-shadow:
+        0 20px 48px rgba(0, 0, 0, 0.45),
+        inset 0 1.5px 1px rgba(255, 255, 255, 0.72),
+        inset 0 -1px 1px rgba(255, 255, 255, 0.16);
+      opacity: 0;
+      transition: opacity 0.22s ease;
+      will-change: left, top, width, height;
+    }
+    .shot-stage.lens-active .shot-lens-rim { opacity: 1; }
+    .shot-stage-hint {
+      position: absolute;
+      right: 14px;
+      bottom: 14px;
+      z-index: 5;
+      padding: 5px 12px;
+      border-radius: 999px;
+      font-size: 0.73rem;
+      font-family: var(--mono);
+      color: rgba(255, 255, 255, 0.78);
+      background: rgba(12, 13, 24, 0.56);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      pointer-events: none;
     }
 
-    /* ---------- Features ---------- */
+    /* ---------- Bento Features ---------- */
     .bento {
       display: grid;
       grid-template-columns: repeat(3, minmax(0, 1fr));
       gap: 18px;
     }
     .card {
-      position: relative;
-      background: var(--card);
-      border: 1px solid var(--line);
       border-radius: var(--radius);
       padding: 28px 26px 26px;
-      transition: border-color 0.25s ease, transform 0.25s ease, box-shadow 0.25s ease;
+      transition: border-color 0.26s ease, transform 0.26s cubic-bezier(.22,1,.36,1), box-shadow 0.26s ease, background 0.26s ease;
       overflow: hidden;
     }
-    .card::after {
-      content: "";
-      position: absolute;
-      inset: 0;
-      border-radius: inherit;
-      background: radial-gradient(120% 60% at 0% 0%, rgba(157, 140, 255, 0.12), transparent 60%);
-      pointer-events: none;
+    .card:hover {
+      background: var(--glass-bg-hover);
+      border-color: var(--glass-border-strong);
+      transform: translateY(-4px);
     }
-    .card:hover { border-color: rgba(157, 140, 255, 0.45); transform: translateY(-3px); box-shadow: 0 24px 60px rgba(4, 4, 20, 0.5); }
     .card-icon {
       display: grid;
       place-items: center;
       width: 46px;
       height: 46px;
-      border-radius: 14px;
+      border-radius: 15px;
       color: var(--moon);
-      background: linear-gradient(145deg, rgba(124, 108, 246, 0.35), rgba(42, 39, 112, 0.6));
-      box-shadow: inset 0 0 0 1px rgba(207, 198, 255, 0.18);
+      background: linear-gradient(145deg, rgba(124, 108, 246, 0.28), rgba(255, 255, 255, 0.08));
+      border: 1px solid var(--glass-border-strong);
+      box-shadow: inset 0 1px 0 var(--glass-rim-top), 0 8px 20px rgba(0, 0, 0, 0.2);
       margin-bottom: 18px;
     }
     .card-icon svg { width: 22px; height: 22px; }
-    .card h3 { font-size: 1.12rem; font-weight: 700; line-height: 1.35; margin-bottom: 10px; letter-spacing: -0.01em; }
-    .card p { font-size: 0.93rem; color: var(--muted); }
+    .card h3 { font-size: 1.12rem; font-weight: 700; line-height: 1.35; margin-bottom: 10px; letter-spacing: -0.015em; }
+    .card p { font-size: 0.92rem; color: var(--muted); }
 
     .new-strip {
-      margin-top: 28px;
+      margin-top: 26px;
       display: flex;
       flex-wrap: wrap;
       align-items: center;
       justify-content: center;
       gap: 10px;
-      padding: 18px 20px;
+      padding: 18px 22px;
       border-radius: var(--radius);
-      border: 1px dashed rgba(245, 207, 125, 0.3);
-      background: rgba(245, 207, 125, 0.04);
     }
-    .new-strip .label { font-size: 0.82rem; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: var(--moon); margin-right: 6px; }
+    .new-strip .label {
+      font-size: 0.78rem;
+      font-weight: 800;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--moon);
+      margin-right: 4px;
+    }
     .chip {
-      font-size: 0.84rem;
-      color: var(--lavender);
-      padding: 5px 12px;
+      font-size: 0.82rem;
+      color: var(--text);
+      padding: 6px 13px;
       border-radius: 999px;
-      background: rgba(124, 108, 246, 0.14);
-      border: 1px solid rgba(157, 140, 255, 0.22);
+      background: var(--glass-pill-bg);
+      border: 1px solid var(--glass-border);
+      box-shadow: inset 0 1px 0 var(--glass-rim-top);
     }
 
     /* ---------- Plugins ---------- */
     .plugin-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
     .plugin-card {
-      background: var(--card);
-      border: 1px solid var(--line);
       border-radius: var(--radius);
       padding: 30px;
       display: flex;
       flex-direction: column;
       gap: 16px;
+      overflow: hidden;
     }
-    .plugin-card p { color: var(--muted); font-size: 0.95rem; }
+    .plugin-card p { color: var(--muted); font-size: 0.94rem; }
     .plugin-head { display: flex; gap: 18px; align-items: center; }
-    .plugin-head img { width: 76px; height: 76px; border-radius: 26%; flex: none; box-shadow: 0 0 0 1px var(--line-strong), 0 14px 32px rgba(0, 0, 0, 0.45); }
+    .plugin-head img {
+      width: 74px;
+      height: 74px;
+      border-radius: 26%;
+      flex: none;
+      box-shadow: 0 0 0 1px var(--glass-border-strong), 0 14px 32px rgba(0, 0, 0, 0.36);
+    }
     .plugin-head h3, .plugin-disclaimer h3 { font-size: 1.2rem; font-weight: 700; line-height: 1.35; }
     .badge {
       display: inline-flex;
@@ -554,25 +939,25 @@
       padding: 3px 10px;
       margin-bottom: 6px;
       border-radius: 999px;
-      font-size: 0.7rem;
+      font-size: 0.69rem;
       font-weight: 800;
       letter-spacing: 0.08em;
       text-transform: uppercase;
       color: var(--moon);
-      background: rgba(245, 207, 125, 0.1);
-      border: 1px solid rgba(245, 207, 125, 0.3);
+      background: rgba(245, 207, 125, 0.12);
+      border: 1px solid rgba(245, 207, 125, 0.34);
     }
     .plugin-card .plugin-note {
       font-size: 0.86rem;
       color: var(--lavender);
-      padding: 12px 14px;
-      border-radius: 14px;
-      background: rgba(124, 108, 246, 0.1);
-      border: 1px solid rgba(157, 140, 255, 0.18);
+      padding: 12px 15px;
+      border-radius: 16px;
+      background: var(--glass-pill-bg);
+      border: 1px solid var(--glass-border);
+      box-shadow: inset 0 1px 0 var(--glass-rim-top);
       margin-top: auto;
     }
-    .plugin-disclaimer { background: rgba(13, 15, 46, 0.6); }
-    .plugin-disclaimer ul { list-style: none; display: flex; flex-direction: column; gap: 14px; color: var(--muted); font-size: 0.93rem; }
+    .plugin-disclaimer ul { list-style: none; display: flex; flex-direction: column; gap: 14px; color: var(--muted); font-size: 0.92rem; }
     .plugin-disclaimer li { position: relative; padding-left: 26px; }
     .plugin-disclaimer li::before {
       content: "";
@@ -588,9 +973,6 @@
     .plugin-disclaimer strong { color: var(--text); }
 
     /* ---------- Download ---------- */
-    .download {
-      background: linear-gradient(180deg, transparent, rgba(42, 39, 112, 0.28) 30%, rgba(42, 39, 112, 0.28) 70%, transparent);
-    }
     .dl-layout {
       display: grid;
       grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
@@ -600,111 +982,96 @@
     .night-art { position: relative; }
     .night-art figure {
       position: relative;
-      border-radius: 28px;
+      border-radius: 30px;
       overflow: hidden;
-      box-shadow: 0 0 0 1px var(--line-strong), 0 40px 100px rgba(4, 4, 20, 0.7);
-      transform: rotate(-1.5deg);
+      border: 1px solid var(--glass-border-strong);
+      box-shadow: var(--glass-shadow), var(--glass-inset);
+      transform: rotate(-1.4deg);
+      transition: transform 0.35s cubic-bezier(.22,1,.36,1);
     }
+    .night-art figure:hover { transform: rotate(0deg) scale(1.01); }
     .night-art img { width: 100%; height: auto; aspect-ratio: 1; object-fit: cover; }
     .night-art figcaption {
       position: absolute;
-      left: 0;
-      right: 0;
-      bottom: 0;
-      padding: 56px 24px 20px;
-      font-size: 0.95rem;
+      left: 14px;
+      right: 14px;
+      bottom: 14px;
+      padding: 14px 18px;
+      border-radius: 20px;
+      font-size: 0.94rem;
       font-weight: 600;
       color: #fff;
-      background: linear-gradient(180deg, transparent, rgba(9, 11, 34, 0.88));
+      background: rgba(14, 16, 34, 0.56);
+      border: 1px solid rgba(255, 255, 255, 0.24);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.36);
+      backdrop-filter: blur(26px) saturate(190%);
+      -webkit-backdrop-filter: blur(26px) saturate(190%);
     }
-    .night-art figcaption small { display: block; font-weight: 400; font-size: 0.82rem; color: var(--lavender); }
-    .night-art::after {
-      content: "";
-      position: absolute;
-      inset: auto 0 -10% 10%;
-      height: 40%;
-      background: radial-gradient(closest-side, rgba(245, 207, 125, 0.18), transparent);
-      z-index: -1;
-      filter: blur(20px);
-    }
-    .dl-copy .sec-head { text-align: left; align-items: flex-start; margin: 0 0 22px; }
-    .version {
-      display: inline-flex;
-      align-items: center;
-      gap: 10px;
-      flex-wrap: wrap;
-      font-size: 0.9rem;
-      color: var(--muted);
-      margin-bottom: 8px;
-    }
-    .version b {
-      font-size: 0.85rem;
-      color: #1d1636;
-      background: var(--moon);
-      padding: 2px 10px;
-      border-radius: 999px;
-    }
+    .night-art figcaption small { display: block; font-weight: 400; font-size: 0.8rem; color: rgba(235, 232, 255, 0.78); }
+    .dl-copy .sec-head { text-align: left; align-items: flex-start; margin: 0 0 20px; }
     .whats-new {
-      font-size: 0.92rem;
-      color: var(--lavender);
-      padding: 14px 16px;
-      border-radius: 14px;
-      background: rgba(124, 108, 246, 0.1);
+      font-size: 0.9rem;
+      color: var(--text);
+      padding: 14px 18px;
+      border-radius: 18px;
       border-left: 3px solid var(--moon);
-      margin-bottom: 22px;
+      margin-bottom: 20px;
     }
     .dl-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
     .dl-card {
-      position: relative;
       display: flex;
       flex-direction: column;
       gap: 6px;
       padding: 20px 20px 18px;
-      border-radius: 18px;
-      background: var(--card);
-      border: 1px solid var(--line-strong);
-      transition: border-color 0.2s ease, transform 0.2s ease, box-shadow 0.2s ease;
+      border-radius: 22px;
+      overflow: hidden;
+      transition: border-color 0.22s ease, transform 0.24s cubic-bezier(.22,1,.36,1), background 0.22s ease;
     }
-    .dl-card:hover { border-color: var(--moon); transform: translateY(-3px); box-shadow: 0 18px 44px rgba(4, 4, 20, 0.55), 0 0 0 1px rgba(245, 207, 125, 0.2); }
-    .dl-card .plat { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 1.08rem; }
-    .dl-card .plat svg { width: 22px; height: 22px; color: var(--lavender); flex: none; }
-    .dl-card .sub { font-size: 0.85rem; color: var(--muted); }
-    .dl-card .note { font-size: 0.79rem; color: var(--faint); }
-    .dl-card .tag { margin-top: auto; padding-top: 8px; font-size: 0.86rem; font-weight: 700; color: var(--moon); }
-    .dl-meta { margin-top: 20px; font-size: 0.88rem; color: var(--muted); line-height: 2; }
+    .dl-card:hover {
+      background: var(--glass-bg-hover);
+      border-color: var(--moon);
+      transform: translateY(-3px);
+    }
+    .dl-card .plat { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 1.06rem; }
+    .dl-card .plat svg { width: 22px; height: 22px; color: var(--violet-2); flex: none; }
+    .dl-card .sub { font-size: 0.84rem; color: var(--muted); }
+    .dl-card .note { font-size: 0.78rem; color: var(--faint); }
+    .dl-card .tag { margin-top: auto; padding-top: 8px; font-size: 0.85rem; font-weight: 700; color: var(--moon); }
+    .dl-meta { margin-top: 20px; font-size: 0.86rem; color: var(--muted); line-height: 2; }
     .dl-meta a { color: var(--moon); font-weight: 600; white-space: nowrap; }
     .dl-meta a:hover { text-decoration: underline; text-underline-offset: 3px; }
     .dl-meta .sep { margin: 0 4px; color: var(--faint); }
 
     /* ---------- Origin ---------- */
-    .origin { padding-top: 40px; padding-bottom: 40px; }
+    .origin { padding-top: 36px; padding-bottom: 36px; }
     .origin-box {
-      position: relative;
       display: flex;
       align-items: center;
       gap: 32px;
       padding: 34px 38px;
-      border-radius: 28px;
-      background:
-        radial-gradient(80% 140% at 100% 0%, rgba(245, 207, 125, 0.12), transparent 60%),
-        linear-gradient(135deg, rgba(124, 108, 246, 0.2), rgba(42, 39, 112, 0.35));
-      border: 1px solid rgba(157, 140, 255, 0.3);
+      border-radius: 30px;
       overflow: hidden;
     }
-    .origin-box img { width: 132px; height: 132px; border-radius: 30%; flex: none; box-shadow: 0 0 0 1px var(--line-strong), 0 18px 40px rgba(0, 0, 0, 0.45); transform: rotate(-4deg); }
-    .origin-box h3 { font-size: 1.35rem; font-weight: 800; margin-bottom: 8px; letter-spacing: -0.01em; }
+    .origin-box img {
+      width: 128px;
+      height: 128px;
+      border-radius: 30%;
+      flex: none;
+      box-shadow: 0 0 0 1px var(--glass-border-strong), 0 18px 40px rgba(0, 0, 0, 0.36);
+      transform: rotate(-4deg);
+    }
+    .origin-box h3 { font-size: 1.35rem; font-weight: 800; margin-bottom: 8px; letter-spacing: -0.015em; }
     .origin-box p { color: var(--muted); max-width: 760px; }
     .origin-box strong { color: var(--lavender); }
 
     /* ---------- FAQ ---------- */
     .faq { max-width: 840px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
     details {
-      background: var(--card);
-      border: 1px solid var(--line);
-      border-radius: 18px;
-      transition: border-color 0.2s ease, background 0.2s ease;
+      border-radius: 22px;
+      overflow: hidden;
+      transition: border-color 0.22s ease, background 0.22s ease;
     }
-    details[open] { border-color: rgba(157, 140, 255, 0.4); }
+    details[open] { border-color: var(--glass-border-strong); background: var(--glass-bg-hover); }
     summary {
       display: flex;
       align-items: center;
@@ -713,7 +1080,7 @@
       padding: 20px 24px;
       cursor: pointer;
       font-weight: 700;
-      font-size: 1.02rem;
+      font-size: 1.01rem;
       list-style: none;
     }
     summary::-webkit-details-marker { display: none; }
@@ -725,28 +1092,30 @@
       border-right: 2px solid var(--moon);
       border-bottom: 2px solid var(--moon);
       transform: rotate(45deg) translate(-2px, -2px);
-      transition: transform 0.2s ease;
+      transition: transform 0.22s ease;
     }
     details[open] summary::after { transform: rotate(-135deg) translate(-2px, -2px); }
-    details p { padding: 0 24px 22px; color: var(--muted); font-size: 0.95rem; }
+    details p { padding: 0 24px 22px; color: var(--muted); font-size: 0.94rem; }
     details p a { color: var(--moon); font-weight: 600; }
     details p a:hover { text-decoration: underline; text-underline-offset: 3px; }
 
     /* ---------- Footer ---------- */
     footer {
       margin-top: 40px;
-      border-top: 1px solid var(--line);
-      padding: 48px 0 56px;
+      border-top: 1px solid var(--glass-border);
+      padding: 46px 0 54px;
       color: var(--muted);
-      font-size: 0.9rem;
-      background: linear-gradient(180deg, transparent, rgba(5, 6, 20, 0.6));
+      font-size: 0.88rem;
+      background: var(--footer-bg);
+      backdrop-filter: blur(22px);
+      -webkit-backdrop-filter: blur(22px);
     }
     .footer-inner { display: flex; align-items: center; justify-content: space-between; gap: 24px; flex-wrap: wrap; }
     .footer-brand { display: flex; align-items: center; gap: 12px; color: var(--text); font-weight: 700; }
     .footer-brand img { width: 32px; height: 32px; border-radius: 9px; }
     .footer-links { display: flex; flex-wrap: wrap; gap: 6px 20px; }
     .footer-links a:hover { color: var(--text); }
-    .footer-note { margin-top: 22px; font-size: 0.85rem; color: var(--faint); }
+    .footer-note { margin-top: 22px; font-size: 0.83rem; color: var(--faint); }
     .footer-note a { color: var(--lavender); }
 
     /* ---------- Responsive ---------- */
@@ -755,12 +1124,11 @@
       .dl-layout { grid-template-columns: minmax(0, 1fr); gap: 36px; }
       .night-art { max-width: 460px; width: 100%; margin: 0 auto; }
       .dl-copy .sec-head { text-align: center; align-items: center; margin-left: auto; margin-right: auto; }
-      .dl-copy .version { justify-content: center; width: 100%; }
       .dl-meta { text-align: center; }
     }
     @media (max-width: 900px) {
-      .hero { padding-top: 40px; }
-      .hero-grid { grid-template-columns: minmax(0, 1fr); gap: 24px; text-align: center; }
+      .hero { padding-top: 38px; }
+      .hero-grid { grid-template-columns: minmax(0, 1fr); gap: 28px; text-align: center; }
       .hero-art { order: -1; max-width: 360px; }
       .hero .lead { margin-left: auto; margin-right: auto; }
       .cta-row, .hero-platforms { justify-content: center; }
@@ -771,26 +1139,30 @@
       section { padding: 72px 0; }
       .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: 44px; }
       .stat:nth-child(3) { border-left: 0; }
-      .stat:nth-child(n + 3) { border-top: 1px solid var(--line); }
+      .stat:nth-child(n + 3) { border-top: 1px solid var(--glass-border); }
       .origin-box { flex-direction: column; text-align: center; padding: 30px 22px; gap: 20px; }
+      .showcase-bar { justify-content: center; }
     }
     @media (max-width: 620px) {
       .container { padding: 0 16px; }
-      .announce { font-size: 0.78rem; padding: 8px 16px; }
+      header { top: 8px; padding: 0 10px; }
+      .announce { font-size: 0.77rem; padding: 7px 14px; }
       .hero { padding-top: 24px; }
-      .hero-art { max-width: 290px; }
+      .hero-art { max-width: 300px; border-radius: 28px; }
       .pill { padding-right: 12px; text-align: left; }
       .bento, .dl-grid { grid-template-columns: minmax(0, 1fr); }
       .cta-row .btn { width: 100%; }
       .card { padding: 24px 22px 22px; }
       .plugin-card { padding: 24px 20px; }
-      .showcase-wrap { padding: 10px; border-radius: 22px; }
-      .shot-tabs { flex-wrap: nowrap; justify-content: flex-start; overflow-x: auto; padding-bottom: 4px; scrollbar-width: none; }
+      .showcase-wrap { padding: 12px; border-radius: 24px; }
+      .shot-tabs { max-width: 100%; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
       .shot-tabs::-webkit-scrollbar { display: none; }
       .shot-tab { flex: none; }
-      .shot-stage { padding: 10px; height: auto; min-height: 220px; }
+      .shot-stage { padding: 10px; height: auto; min-height: 240px; }
+      .shot-stage-layer { position: relative; padding: 0; }
+      .shot-stage-refract, .shot-lens-rim, .shot-stage-hint { display: none; }
       .shot-stage img { max-height: min(72vh, 600px); }
-      summary { padding: 18px 18px; }
+      summary { padding: 18px; }
       details p { padding: 0 18px 20px; }
       .footer-inner { flex-direction: column; align-items: flex-start; }
     }
@@ -798,11 +1170,9 @@
       .brand .name-long { display: none; }
       .nav-links .gh span { display: none; }
       .pill { font-size: 0.78rem; }
-      .badge-mascot { width: 84px; height: 84px; }
+      .badge-mascot { width: 82px; height: 82px; }
     }
 
-    /* Respect the OS "reduce motion" setting: no smooth scrolling, no
-       decorative transitions. Content is identical, it just holds still. */
     @media (prefers-reduced-motion: reduce) {
       html { scroll-behavior: auto; }
       *, *::before, *::after {
@@ -814,10 +1184,15 @@
     }
   </style>
 </head>
-<body data-lang="en">
-  <div class="sky" aria-hidden="true"><span class="glow a"></span><span class="glow b"></span></div>
+<body data-lang="en" data-theme="dark">
+  <div class="sky" aria-hidden="true">
+    <span class="orb a"></span>
+    <span class="orb b"></span>
+    <span class="orb c"></span>
+  </div>
 
-  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <!-- SVG Icon Symbols + Real-Time SDF Liquid Glass Optical Filter Pipelines -->
+  <svg width="0" height="0" style="position:absolute;pointer-events:none" aria-hidden="true">
     <defs>
       <symbol id="i-spark" viewBox="0 0 24 24"><path fill="currentColor" d="M12 0c.6 6.4 5.6 11.4 12 12-6.4.6-11.4 5.6-12 12-.6-6.4-5.6-11.4-12-12C6.4 11.4 11.4 6.4 12 0Z"/></symbol>
       <symbol id="i-github" viewBox="0 0 24 24"><path fill="currentColor" d="M12 .5a11.5 11.5 0 0 0-3.64 22.41c.58.1.79-.25.79-.56v-2c-3.2.7-3.88-1.36-3.88-1.36-.52-1.33-1.28-1.69-1.28-1.69-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.55-.29-5.24-1.28-5.24-5.69 0-1.26.45-2.29 1.19-3.1-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.77 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.84 1.19 3.1 0 4.42-2.7 5.4-5.26 5.68.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 12 .5Z"/></symbol>
@@ -827,6 +1202,54 @@
       <symbol id="i-windows" viewBox="0 0 24 24"><path fill="currentColor" d="M3 5.5 10.5 4.4v7.1H3Zm8.5-1.25L21 3v8.5h-9.5ZM3 12.5h7.5v7.1L3 18.5Zm8.5 0H21V21l-9.5-1.35Z"/></symbol>
       <symbol id="i-apple" viewBox="0 0 24 24"><path fill="currentColor" d="M16.37 12.6c-.02-2.3 1.88-3.4 1.96-3.46a4.24 4.24 0 0 0-3.33-1.8c-1.42-.15-2.77.83-3.49.83-.72 0-1.83-.81-3.01-.79a4.46 4.46 0 0 0-3.77 2.29c-1.61 2.79-.41 6.92 1.16 9.18.77 1.1 1.68 2.35 2.88 2.3 1.16-.05 1.6-.75 3-.75s1.79.75 3.01.72c1.25-.02 2.04-1.12 2.8-2.23a9.9 9.9 0 0 0 1.27-2.6 4.05 4.05 0 0 1-2.48-3.69ZM14.07 5.85A4.03 4.03 0 0 0 15.03 3a4.1 4.1 0 0 0-2.66 1.37 3.83 3.83 0 0 0-.98 2.77 3.39 3.39 0 0 0 2.68-1.29Z"/></symbol>
       <symbol id="i-linux" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M9.5 21c-2 0-4.5-.6-4.5-2 0-1 1.2-1.6 1.2-3 0-2.2 1.8-3.6 1.8-6.5C8 6 9.6 3 12 3s4 3 4 6.5c0 2.9 1.8 4.3 1.8 6.5 0 1.4 1.2 2 1.2 3 0 1.4-2.5 2-4.5 2-1 0-1.6-.6-2.5-.6s-1.5.6-2.5.6ZM10.5 8.5h.01M13.5 8.5h.01M11 11h2"/></symbol>
+      <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="2"/><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></symbol>
+      <symbol id="i-moon" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79Z"/></symbol>
+
+      <!-- 1. Floating Navbar Capsule Refraction Filter -->
+      <filter id="lg-nav-filter" x="0%" y="0%" width="100%" height="100%" color-interpolation-filters="sRGB">
+        <feFlood flood-color="rgb(128,128,128)" result="neutral"/>
+        <feImage id="lg-nav-map" href="" x="0" y="0" width="100%" height="100%" preserveAspectRatio="none" result="mapRaw"/>
+        <feComposite in="mapRaw" in2="neutral" operator="over" result="map"/>
+        <feDisplacementMap in="SourceGraphic" in2="map" scale="16" xChannelSelector="R" yChannelSelector="G" result="disp"/>
+        <feColorMatrix in="map" type="matrix" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 2 0 -1.004" result="sheen"/>
+        <feComposite in="disp" in2="sheen" operator="arithmetic" k1="0" k2="1" k3="0.32" k4="0"/>
+      </filter>
+
+      <!-- 2. Hero Interactive Circular Liquid Lens (3-pass RGB Chromatic Dispersion + Specular Rim) -->
+      <filter id="lg-hero-lens" x="-5%" y="-5%" width="110%" height="110%" color-interpolation-filters="sRGB">
+        <feFlood flood-color="rgb(128,128,128)" result="neutral"/>
+        <feImage id="lg-hero-map" href="" x="0" y="0" width="100%" height="100%" preserveAspectRatio="none" result="mapRaw"/>
+        <feComposite in="mapRaw" in2="neutral" operator="over" result="map"/>
+        <feGaussianBlur id="lg-hero-frost" in="SourceGraphic" stdDeviation="0.6" result="blurred"/>
+        <feDisplacementMap id="lg-hero-disp-r" in="blurred" in2="map" scale="40" xChannelSelector="R" yChannelSelector="G" result="dispR"/>
+        <feColorMatrix in="dispR" type="matrix" values="1 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0" result="rCh"/>
+        <feDisplacementMap id="lg-hero-disp-g" in="blurred" in2="map" scale="34" xChannelSelector="R" yChannelSelector="G" result="dispG"/>
+        <feColorMatrix in="dispG" type="matrix" values="0 0 0 0 0  0 1 0 0 0  0 0 0 0 0  0 0 0 1 0" result="gCh"/>
+        <feDisplacementMap id="lg-hero-disp-b" in="blurred" in2="map" scale="28" xChannelSelector="R" yChannelSelector="G" result="dispB"/>
+        <feColorMatrix in="dispB" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 1 0 0  0 0 0 1 0" result="bCh"/>
+        <feComposite in="rCh" in2="gCh" operator="arithmetic" k1="0" k2="1" k3="1" k4="0" result="rg"/>
+        <feComposite in="rg" in2="bCh" operator="arithmetic" k1="0" k2="1" k3="1" k4="0" result="refracted"/>
+        <feColorMatrix in="map" type="matrix" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 2 0 -1.004" result="sheen"/>
+        <feComposite id="lg-hero-spec" in="refracted" in2="sheen" operator="arithmetic" k1="0" k2="1" k3="0.58" k4="0"/>
+      </filter>
+
+      <!-- 3. Showcase Interactive Rounded-Rect Liquid Lens (Tunable Optics Presets) -->
+      <filter id="lg-shot-lens" x="-5%" y="-5%" width="110%" height="110%" color-interpolation-filters="sRGB">
+        <feFlood flood-color="rgb(128,128,128)" result="neutral"/>
+        <feImage id="lg-shot-map" href="" x="0" y="0" width="100%" height="100%" preserveAspectRatio="none" result="mapRaw"/>
+        <feComposite in="mapRaw" in2="neutral" operator="over" result="map"/>
+        <feGaussianBlur id="lg-shot-frost" in="SourceGraphic" stdDeviation="1.0" result="blurred"/>
+        <feDisplacementMap id="lg-shot-disp-r" in="blurred" in2="map" scale="38" xChannelSelector="R" yChannelSelector="G" result="dispR"/>
+        <feColorMatrix in="dispR" type="matrix" values="1 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0" result="rCh"/>
+        <feDisplacementMap id="lg-shot-disp-g" in="blurred" in2="map" scale="32" xChannelSelector="R" yChannelSelector="G" result="dispG"/>
+        <feColorMatrix in="dispG" type="matrix" values="0 0 0 0 0  0 1 0 0 0  0 0 0 0 0  0 0 0 1 0" result="gCh"/>
+        <feDisplacementMap id="lg-shot-disp-b" in="blurred" in2="map" scale="26" xChannelSelector="R" yChannelSelector="G" result="dispB"/>
+        <feColorMatrix in="dispB" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 1 0 0  0 0 0 1 0" result="bCh"/>
+        <feComposite in="rCh" in2="gCh" operator="arithmetic" k1="0" k2="1" k3="1" k4="0" result="rg"/>
+        <feComposite in="rg" in2="bCh" operator="arithmetic" k1="0" k2="1" k3="1" k4="0" result="refracted"/>
+        <feColorMatrix in="map" type="matrix" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 2 0 -1.004" result="sheen"/>
+        <feComposite id="lg-shot-spec" in="refracted" in2="sheen" operator="arithmetic" k1="0" k2="1" k3="0.62" k4="0"/>
+      </filter>
     </defs>
   </svg>
 
@@ -837,9 +1260,9 @@
   </div>
 
   <header>
-    <div class="container nav">
+    <div class="nav-shell lg-refract-nav">
       <a class="brand" href="#top" aria-label="Lekis Music · 月兔音乐">
-        <img src="assets/mark.png" alt="" width="36" height="36" />
+        <img src="assets/mark.png" alt="" width="34" height="34" />
         <span class="en">Lekis Music</span>
         <span class="zh">月兔音乐<span class="name-long"> <span class="dot">·</span> Lekis</span></span>
       </a>
@@ -849,7 +1272,11 @@
         <a class="hide-sm" href="#download"><span class="en">Download</span><span class="zh">下载</span></a>
         <a class="hide-sm" href="#faq"><span class="en">FAQ</span><span class="zh">常见问题</span></a>
         <a class="gh" href="https://github.com/aoxzh/lekis-music" target="_blank" rel="noopener" aria-label="GitHub"><svg aria-hidden="true"><use href="#i-github"/></svg><span>GitHub</span></a>
-        <button class="lang-btn" id="langToggle" type="button" aria-label="Switch language · 中文 / EN">中文 / EN</button>
+        <button class="icon-pill-btn theme-btn" id="themeToggle" type="button" aria-label="Toggle dark / light theme">
+          <svg class="icon-sun" aria-hidden="true"><use href="#i-sun"/></svg>
+          <svg class="icon-moon" aria-hidden="true"><use href="#i-moon"/></svg>
+        </button>
+        <button class="icon-pill-btn" id="langToggle" type="button" aria-label="Switch language · 中文 / EN">中文 / EN</button>
       </nav>
     </div>
   </header>
@@ -860,8 +1287,8 @@
         <div class="hero-copy">
           <div class="pill">
             <b>MPL-2.0</b>
-            <span class="en">Open source · Rust core + Flutter UI · Zero telemetry</span>
-            <span class="zh">开源免费 · Rust 音频核心 + Flutter 界面 · 零遥测无广告</span>
+            <span class="en">Open source · Rust core + Flutter UI · iOS 27 Liquid Glass</span>
+            <span class="zh">开源免费 · Rust 音频核心 + Flutter 界面 · 液态玻璃美学</span>
           </div>
           <h1>
             <span class="en"><span class="grad-text">Your Local &amp; NAS Lossless Music.</span><br/><span class="soft">Zero Server Required.</span></span>
@@ -874,15 +1301,15 @@
           <div class="cta-row">
             <a class="btn btn-moon" href="#download">
               <svg aria-hidden="true"><use href="#i-download"/></svg>
-              <span class="en">Download Alpha Preview</span>
-              <span class="zh">立即下载预览版</span>
+              <span class="en">Download v0.7.4</span>
+              <span class="zh">立即下载 v0.7.4</span>
             </a>
-            <a class="btn btn-ghost" href="https://github.com/aoxzh/lekis-music" target="_blank" rel="noopener">
+            <a class="btn btn-glass" href="https://github.com/aoxzh/lekis-music" target="_blank" rel="noopener">
               <svg aria-hidden="true"><use href="#i-github"/></svg>
               <span class="en">View on GitHub</span>
               <span class="zh">访问 GitHub 仓库</span>
             </a>
-            <a class="btn btn-ghost" href="https://x.com/aoxzh" target="_blank" rel="noopener">
+            <a class="btn btn-glass" href="https://x.com/aoxzh" target="_blank" rel="noopener">
               <svg aria-hidden="true"><use href="#i-x"/></svg>
               <span class="en">Follow @aoxzh</span>
               <span class="zh">关注作者 @aoxzh</span>
@@ -893,23 +1320,43 @@
           </div>
         </div>
 
-        <div class="hero-art">
-          <span class="orbit one" aria-hidden="true"></span>
-          <span class="orbit two" aria-hidden="true"></span>
-          <img class="hero-mascot" src="assets/kit/standing-640.webp"
-               srcset="assets/kit/standing-640.webp 640w, assets/kit/standing-1080.webp 1080w"
-               sizes="(max-width: 900px) 78vw, 500px"
-               width="640" height="640"
-               alt="Lekis rabbit mascot wearing headphones" fetchpriority="high" />
-          <span class="crescent" aria-hidden="true"></span>
-          <svg class="spark s1" aria-hidden="true"><use href="#i-spark"/></svg>
-          <svg class="spark s2" aria-hidden="true"><use href="#i-spark"/></svg>
-          <svg class="spark s3" aria-hidden="true"><use href="#i-spark"/></svg>
+        <!-- Interactive Draggable Liquid Glass Orb Stage (Refracts Live DOM in Every Browser) -->
+        <div class="hero-art" id="heroStage" aria-label="Interactive Liquid Glass preview over Lekis mascot">
+          <div class="hero-art-layer">
+            <span class="orbit one" aria-hidden="true"></span>
+            <span class="orbit two" aria-hidden="true"></span>
+            <img class="hero-mascot" src="assets/kit/standing-640.webp"
+                 srcset="assets/kit/standing-640.webp 640w, assets/kit/standing-1080.webp 1080w"
+                 sizes="(max-width: 900px) 78vw, 500px"
+                 width="640" height="640"
+                 alt="Lekis rabbit mascot wearing headphones" fetchpriority="high" />
+            <span class="crescent" aria-hidden="true"></span>
+            <svg class="spark s1" aria-hidden="true"><use href="#i-spark"/></svg>
+            <svg class="spark s2" aria-hidden="true"><use href="#i-spark"/></svg>
+            <svg class="spark s3" aria-hidden="true"><use href="#i-spark"/></svg>
+          </div>
+          <div class="hero-art-layer hero-art-refract" id="heroRefract" aria-hidden="true">
+            <span class="orbit one"></span>
+            <span class="orbit two"></span>
+            <img class="hero-mascot" src="assets/kit/standing-640.webp"
+                 srcset="assets/kit/standing-640.webp 640w, assets/kit/standing-1080.webp 1080w"
+                 sizes="(max-width: 900px) 78vw, 500px"
+                 width="640" height="640" alt="" />
+            <span class="crescent"></span>
+            <svg class="spark s1"><use href="#i-spark"/></svg>
+            <svg class="spark s2"><use href="#i-spark"/></svg>
+            <svg class="spark s3"><use href="#i-spark"/></svg>
+          </div>
+          <div class="hero-lens-rim" id="heroLensRim" aria-hidden="true"></div>
+          <div class="hero-lens-hint">
+            <span class="en">Drag or hover · Live Liquid Glass</span>
+            <span class="zh">拖动或悬停 · 实时液态玻璃折射</span>
+          </div>
         </div>
       </div>
 
       <div class="container">
-        <div class="stats">
+        <div class="stats lg-surface">
           <div class="stat"><strong class="grad-text">100k+</strong><span class="en">tracks, instant scroll</span><span class="zh">曲库流畅滚动</span></div>
           <div class="stat"><strong class="grad-text">0.3s</strong><span class="en">cold start</span><span class="zh">冷启动</span></div>
           <div class="stat"><strong class="grad-text">4</strong><span class="en">platforms</span><span class="zh">桌面与移动端</span></div>
@@ -920,16 +1367,35 @@
 
     <section class="showcase" aria-label="Interface previews">
       <div class="container">
-        <div class="showcase-wrap">
-          <div class="shot-tabs" id="shotTabs" role="tablist" aria-label="Interface previews">
-            <button type="button" class="shot-tab active" role="tab" aria-selected="true" aria-controls="shotImg" data-src="assets/shots/desktop-now-playing-vinyl.webp" data-w="1600" data-h="965"><span class="en">Desktop Vinyl</span><span class="zh">桌面黑胶</span></button>
-            <button type="button" class="shot-tab" role="tab" aria-selected="false" aria-controls="shotImg" data-src="assets/shots/desktop-home.webp" data-w="1600" data-h="965"><span class="en">Desktop Library</span><span class="zh">桌面资料库</span></button>
-            <button type="button" class="shot-tab" role="tab" aria-selected="false" aria-controls="shotImg" data-src="assets/shots/desktop-now-playing-lyrics.webp" data-w="1600" data-h="965"><span class="en">Dual-Column Lyrics</span><span class="zh">宽屏双栏歌词</span></button>
-            <button type="button" class="shot-tab" role="tab" aria-selected="false" aria-controls="shotImg" data-src="assets/shots/mobile-now-playing.webp" data-w="640" data-h="1386"><span class="en">Mobile Now Playing</span><span class="zh">手机播放页</span></button>
-            <button type="button" class="shot-tab" role="tab" aria-selected="false" aria-controls="shotImg" data-src="assets/shots/mobile-vinyl.webp" data-w="640" data-h="1386"><span class="en">Mobile Vinyl</span><span class="zh">手机黑胶</span></button>
+        <div class="showcase-wrap lg-surface">
+          <div class="showcase-bar">
+            <div class="shot-tabs" id="shotTabs" role="tablist" aria-label="Interface previews">
+              <span class="shot-tab-indicator" id="shotTabIndicator" aria-hidden="true"></span>
+              <button type="button" class="shot-tab active" role="tab" aria-selected="true" aria-controls="shotImg" data-src="assets/shots/desktop-now-playing-vinyl.webp" data-w="1600" data-h="965"><span class="en">Desktop Vinyl</span><span class="zh">桌面黑胶</span></button>
+              <button type="button" class="shot-tab" role="tab" aria-selected="false" aria-controls="shotImg" data-src="assets/shots/desktop-home.webp" data-w="1600" data-h="965"><span class="en">Desktop Library</span><span class="zh">桌面资料库</span></button>
+              <button type="button" class="shot-tab" role="tab" aria-selected="false" aria-controls="shotImg" data-src="assets/shots/desktop-now-playing-lyrics.webp" data-w="1600" data-h="965"><span class="en">Dual-Column Lyrics</span><span class="zh">宽屏双栏歌词</span></button>
+              <button type="button" class="shot-tab" role="tab" aria-selected="false" aria-controls="shotImg" data-src="assets/shots/mobile-now-playing.webp" data-w="640" data-h="1386"><span class="en">Mobile Now Playing</span><span class="zh">手机播放页</span></button>
+              <button type="button" class="shot-tab" role="tab" aria-selected="false" aria-controls="shotImg" data-src="assets/shots/mobile-vinyl.webp" data-w="640" data-h="1386"><span class="en">Mobile Vinyl</span><span class="zh">手机黑胶</span></button>
+            </div>
+            <div class="optics-bar" id="opticsBar" aria-label="Liquid Glass optics preset">
+              <span class="optics-label">OPTICS</span>
+              <button type="button" class="optics-preset active" data-preset="regular"><span class="en">Regular</span><span class="zh">标准</span></button>
+              <button type="button" class="optics-preset" data-preset="prism"><span class="en">Prism</span><span class="zh">棱镜色散</span></button>
+              <button type="button" class="optics-preset" data-preset="frost"><span class="en">Frosted</span><span class="zh">磨砂</span></button>
+            </div>
           </div>
-          <div class="shot-stage">
-            <img id="shotImg" role="tabpanel" src="assets/shots/desktop-now-playing-vinyl.webp" width="1600" height="965" alt="Lekis Music UI Preview" decoding="async" />
+          <div class="shot-stage" id="shotStage">
+            <div class="shot-stage-layer">
+              <img id="shotImg" role="tabpanel" src="assets/shots/desktop-now-playing-vinyl.webp" width="1600" height="965" alt="Lekis Music UI Preview" decoding="async" />
+            </div>
+            <div class="shot-stage-layer shot-stage-refract" id="shotRefract" aria-hidden="true">
+              <img id="shotImgClone" src="assets/shots/desktop-now-playing-vinyl.webp" width="1600" height="965" alt="" decoding="async" />
+            </div>
+            <div class="shot-lens-rim" id="shotLensRim" aria-hidden="true"></div>
+            <div class="shot-stage-hint">
+              <span class="en">Move pointer to inspect through Liquid Glass</span>
+              <span class="zh">移动鼠标透过液态玻璃透镜查看细节</span>
+            </div>
           </div>
         </div>
       </div>
@@ -938,67 +1404,68 @@
     <section id="features">
       <div class="container">
         <div class="sec-head">
-          <img class="badge-mascot" src="assets/kit/running.webp" width="96" height="96" alt="" loading="lazy" />
+          <img class="badge-mascot" src="assets/kit/running.webp" width="92" height="92" alt="" loading="lazy" />
           <div class="eyebrow"><span class="en">Features</span><span class="zh">核心特性</span></div>
           <h2><span class="en">Built for Listeners Who Own Their Music</span><span class="zh">为真正拥有音乐库的人而生</span></h2>
           <p><span class="en">Everything you expect from a modern flagship player — without cloud lock-in or mandatory server maintenance.</span><span class="zh">兼顾发烧级音质、十万级曲库性能与精致跨端体验，无需被任何云服务绑定。</span></p>
         </div>
         <div class="bento">
-          <div class="card">
+          <div class="card lg-surface">
             <div class="card-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01M11 7.5h6M11 16.5h6"/></svg></div>
             <h3><span class="en">Zero-Server NAS Direct Play</span><span class="zh">免部署直连 NAS 与媒体服务器</span></h3>
             <p><span class="en">Play directly from Local folders, SMB, WebDAV, NFSv3, and SFTP with LAN auto-discovery (mDNS / WS-Discovery / SSDP) and automatic Home/Away failover — plus native OpenSubsonic, Jellyfin, Emby, and Plex support.</span><span class="zh">原生直连本机、SMB、WebDAV、NFSv3、SFTP，内置局域网自动发现与内外网故障切换，同时支持 OpenSubsonic（Navidrome）、Jellyfin、Emby 与 Plex。</span></p>
           </div>
-          <div class="card">
+          <div class="card lg-surface">
             <div class="card-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12h2l2-6 3 14 3-10 2 5 2-3h6"/></svg></div>
             <h3><span class="en">Audiophile Rust Core</span><span class="zh">发烧级 Rust 音频引擎</span></h3>
             <p><span class="en">100,000+ tracks cold start in ~0.3s at 120 fps. Sample-accurate gapless playback, Windows WASAPI bit-perfect exclusive mode, ReplayGain, 10-band EQ with headphone presets, and Last.fm / ListenBrainz scrobbling.</span><span class="zh">10 万首大曲库 ~0.3 秒冷启动、120 fps 流畅滚动；样本级无缝播放、Windows WASAPI 独占逐位一致输出、ReplayGain、10 段均衡器与耳机预设。</span></p>
           </div>
-          <div class="card">
+          <div class="card lg-surface">
             <div class="card-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r="0.6" fill="currentColor"/></svg></div>
             <h3><span class="en">Zero-Key Artwork &amp; Lyrics</span><span class="zh">免 API Key 封面与双语歌词</span></h3>
             <p><span class="en">Cascading 5 artwork sources (Cover Art Archive, iTunes JP/Global, Deezer, VocaDB, MusicBrainz) &amp; 4 lyrics sources (LRCLIB, etc.), CJK per-locale font fallback, word-by-word karaoke, and Windows native floating desktop lyrics.</span><span class="zh">内置 5 封面源 + 4 歌词源（含日区 iTunes、VocaDB 与翻译歌词），支持中日韩分语种字体回退、逐字卡拉 OK 与 Windows 原生桌面悬浮歌词。</span></p>
           </div>
-          <div class="card">
+          <div class="card lg-surface">
             <div class="card-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 9 5-9 5-9-5 9-5Z"/><path d="m3 13 9 5 9-5"/></svg></div>
             <h3><span class="en">Unified Library &amp; Dedup</span><span class="zh">统一资料库与低音质去重</span></h3>
             <p><span class="en">Automatically merges identical tracks across local files, NAS shares, and media servers, always picking the highest quality — with one-click cleanup of lower-quality duplicates.</span><span class="zh">同一首歌在本地、NAS 与多个服务器上的副本自动合并择优；支持在重复歌曲检查中一键删除低音质版本并释放空间。</span></p>
           </div>
-          <div class="card">
+          <div class="card lg-surface">
             <div class="card-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0"/><circle cx="12" cy="19.5" r="0.9" fill="currentColor"/><path d="M1.5 9a15 15 0 0 1 21 0"/></svg></div>
             <h3><span class="en">LAN Connect</span><span class="zh">局域网遥控与接力</span></h3>
             <p><span class="en">Discover and pair devices on your LAN to remote-control playback, hand off queues, and stream tracks the other device doesn't have.</span><span class="zh">局域网设备配对后可互相遥控播放、一键接力队列，对方缺失的曲目自动从本机串流。</span></p>
           </div>
-          <div class="card">
+          <div class="card lg-surface">
             <div class="card-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 4.5 6v5.5c0 4.5 3.2 8.2 7.5 9.5 4.3-1.3 7.5-5 7.5-9.5V6L12 3Z"/><path d="m9 12 2 2 4-4"/></svg></div>
-            <h3><span class="en">Privacy-First &amp; Extensible</span><span class="zh">隐私优先与开放插件</span></h3>
-            <p><span class="en">MPL-2.0 open source, zero accounts, zero tracking, zero ads, no Google Play Services. Includes Vinyl &amp; Cassette now-playing styles, Liquid Glass UI, and a local JS plugin host with a community catalog.</span><span class="zh">MPL-2.0 开源，无账号、无遥测、无广告、无 Google 服务依赖；支持黑胶/磁带播放页、液态玻璃风格与本地 JS 插件宿主，可浏览社区插件目录。</span></p>
+            <h3><span class="en">Privacy-First &amp; Liquid Glass</span><span class="zh">隐私优先与液态玻璃美学</span></h3>
+            <p><span class="en">MPL-2.0 open source, zero accounts, zero tracking, zero ads, no Google Play Services. Features Vinyl, Cassette &amp; foldable Walkman deck styles, authentic iOS 27 Liquid Glass UI, and a local JS plugin host.</span><span class="zh">MPL-2.0 开源，无账号、无遥测、无广告、无 Google 服务依赖；支持黑胶 / 磁带 / 折叠屏随身听卡座、iOS 27 液态玻璃组件体系与本地 JS 插件宿主。</span></p>
           </div>
-          <div class="card">
+          <div class="card lg-surface">
             <div class="card-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5 5-2Z"/></svg></div>
             <h3><span class="en">Source-First Library</span><span class="zh">按音源浏览资料库</span></h3>
             <p><span class="en">Tap the Library title to switch between local storage, NAS shares, and plugins. Album and artist pages, folders, and playback queues follow the selected source — and the home or library empty state adds one in a single tap.</span><span class="zh">点击资料库标题即可在本地存储、NAS 共享与插件之间切换；专辑/艺人页、文件夹和播放队列都跟随当前音源。首页或曲库空状态可一键进入添加流程。</span></p>
           </div>
-          <div class="card">
+          <div class="card lg-surface">
             <div class="card-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg></div>
             <h3><span class="en">Filters, Search &amp; Queue Control</span><span class="zh">筛选、搜索与队列控制</span></h3>
             <p><span class="en">Filter the queue, play a match, or move it to play next; clear duplicates and upcoming tracks. When local search is empty, search enabled online sources with the same keyword; settings search jumps straight to the control you need.</span><span class="zh">播放队列可筛选、播放匹配项或下一首播放，也能清理重复与未播放曲目。本地搜索无结果时可沿用关键词搜索已启用的在线音源；设置搜索会直接滚动并高亮目标控件。</span></p>
           </div>
-          <div class="card">
+          <div class="card lg-surface">
             <div class="card-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="m10 9.5 5 2.5-5 2.5v-5Z"/></svg></div>
             <h3><span class="en">Lyrics, Exports &amp; Video</span><span class="zh">歌词、导出与视频</span></h3>
             <p><span class="en">Read local WebVTT, QRC, YRC, and KRC lyrics with word timing, QQ Music lookup, duet stages, and facing pages. Export tracks or albums with artwork and lyrics, and open an official video page for supported source tracks in a restricted in-app WebView on macOS, Android, Windows and Linux, with a one-tap fallback to the system browser. The bundled Video Playback plugin is on by default.</span><span class="zh">支持带逐字时间的 WebVTT、QRC、YRC、KRC 歌词，内置 QQ 音乐源、对唱舞台与对开页；曲目/专辑可按模板导出封面与歌词，并可为支持的在线音源曲目在受限的内嵌 WebView 中打开官方视频页（macOS、Android、Windows、Linux），也可一键改用系统浏览器。官方「视频播放」插件默认开启。</span></p>
           </div>
         </div>
-        <div class="new-strip">
-          <span class="label"><span class="en">New in 0.6</span><span class="zh">0.6 新增</span></span>
+        <div class="new-strip lg-surface">
+          <span class="label"><span class="en">Highlights</span><span class="zh">近期亮点</span></span>
+          <span class="chip"><span class="en">iOS 27 Liquid Glass UI</span><span class="zh">iOS 27 液态玻璃组件体系</span></span>
+          <span class="chip"><span class="en">Foldable Walkman Deck &amp; Real Stereo VU</span><span class="zh">折叠屏随身听卡座与真双针 VU 表</span></span>
           <span class="chip"><span class="en">Chromecast &amp; DLNA / UPnP casting</span><span class="zh">Chromecast 与 DLNA / UPnP 投放</span></span>
           <span class="chip"><span class="en">Native APE / TTA / DSD decoding</span><span class="zh">APE / TTA / DSD 原生解码</span></span>
           <span class="chip"><span class="en">CUE sheet splitting</span><span class="zh">CUE 整轨拆分</span></span>
           <span class="chip"><span class="en">Equal-power crossfade</span><span class="zh">等功率交叉淡入淡出</span></span>
           <span class="chip"><span class="en">NAS stream cache</span><span class="zh">NAS 流媒体播放缓存</span></span>
           <span class="chip"><span class="en">Android home-screen widget</span><span class="zh">Android 桌面小组件</span></span>
-          <span class="chip"><span class="en">Grid / compact / list album views</span><span class="zh">专辑标准 / 紧凑 / 列表视图</span></span>
         </div>
       </div>
     </section>
@@ -1011,9 +1478,9 @@
           <p><span class="en">Lekis Music supports a rich and diverse plugin ecosystem. Local JavaScript plugins can extend online sources, lyrics, artwork and exports — install from a .zip or an HTTPS link and manage permissions in Settings.</span><span class="zh">月兔音乐支持丰富多样的插件生态。本地 JavaScript 插件可以扩展在线音源、歌词、封面与导出能力——支持从 .zip 或 HTTPS 链接安装，并在设置里管理权限。</span></p>
         </div>
         <div class="plugin-grid">
-          <div class="plugin-card">
+          <div class="plugin-card lg-surface">
             <div class="plugin-head">
-              <img src="assets/kit/thumbs-up.webp" width="76" height="76" alt="" loading="lazy" />
+              <img src="assets/kit/thumbs-up.webp" width="74" height="74" alt="" loading="lazy" />
               <div>
                 <div class="badge">Community</div>
                 <h3><span class="en">A plugin host, not a walled garden</span><span class="zh">开放的插件宿主</span></h3>
@@ -1022,7 +1489,7 @@
             <p><span class="en">Plugins run in a permissioned local JavaScript sandbox and can add new online sources, lyric providers, artwork lookups and export helpers. Browse the built-in catalog, add your own HTTPS catalog sources, or install a package from .zip or an HTTPS link — nothing is installed unless you confirm it.</span><span class="zh">插件运行在带权限控制的本地 JavaScript 沙箱中，可扩展在线音源、歌词来源、封面查询与导出能力。可以浏览内置社区目录、添加自己的 HTTPS 插件源，也可以从 .zip 或 HTTPS 链接安装——未经确认不会安装任何内容。</span></p>
             <p class="plugin-note"><span class="en">Plugins are optional: local folders, NAS shares and media servers work without any plugin.</span><span class="zh">插件是可选的：本地文件夹、NAS 共享和媒体服务器无需插件即可播放。</span></p>
           </div>
-          <div class="plugin-card plugin-disclaimer">
+          <div class="plugin-card plugin-disclaimer lg-surface">
             <h3><span class="en">Please read before installing</span><span class="zh">安装前请知悉</span></h3>
             <ul>
               <li><span class="en"><strong>Made by the community.</strong> Plugins are not official Lekis Music features and are not provided, reviewed, or supported by the project.</span><span class="zh"><strong>均由社区制作。</strong>插件不是月兔音乐官方功能，也不由本项目提供、审核或提供支持。</span></li>
@@ -1056,25 +1523,25 @@
             <h2><span class="en">Download Lekis Music</span><span class="zh">下载月兔音乐</span></h2>
             <p><span class="en">Latest: <strong>v0.7.4</strong> (Preview, 2026-12-03). Built by GitHub Actions with SHA-256 checksums.</span><span class="zh">最新版本：<strong>v0.7.4</strong>（预览版，2026-12-03），由 GitHub Actions 自动构建并附带 SHA-256 校验和。</span></p>
           </div>
-          <p class="whats-new"><span class="en">0.7.4 adopts official liquid_glass_widgets iOS 27 components across the entire app (GlassTabBar, GlassSwitch, GlassSegmentedControl, GlassToggle, GlassButton) and fixes the Walkman Deck crash on landscape slab phones.</span><span class="zh">0.7.4 全站统一接入官方 liquid_glass_widgets iOS 27 组件体系（底栏、开关、分段控制、筛选胶囊与操作按钮），并修复直板手机横屏随身听卡座崩溃问题。</span></p>
+          <p class="whats-new lg-surface"><span class="en">0.7.4 adopts official liquid_glass_widgets iOS 27 components across the entire app (GlassTabBar, GlassSwitch, GlassSegmentedControl, GlassToggle, GlassButton) and fixes the Walkman Deck crash on landscape slab phones.</span><span class="zh">0.7.4 全站统一接入官方 liquid_glass_widgets iOS 27 组件体系（底栏、开关、分段控制、筛选胶囊与操作按钮），并修复直板手机横屏随身听卡座崩溃问题。</span></p>
           <div class="dl-grid">
-            <a class="dl-card" href="https://github.com/aoxzh/lekis-music/releases/download/v0.7.4/lekis-0.7.4-android-arm64.apk" rel="noopener">
+            <a class="dl-card lg-surface" href="https://github.com/aoxzh/lekis-music/releases/download/v0.7.4/lekis-0.7.4-android-arm64.apk" rel="noopener">
               <div class="plat"><svg aria-hidden="true"><use href="#i-android"/></svg>Android</div>
               <div class="sub"><span class="en">Android 8.0+ (arm64-v8a APK)</span><span class="zh">Android 8.0+（arm64-v8a 正式签名 APK）</span></div>
               <div class="tag"><span class="en">Get APK →</span><span class="zh">下载 APK →</span></div>
             </a>
-            <a class="dl-card" href="https://github.com/aoxzh/lekis-music/releases/download/v0.7.4/lekis-0.7.4-windows-x64-setup.exe" rel="noopener">
+            <a class="dl-card lg-surface" href="https://github.com/aoxzh/lekis-music/releases/download/v0.7.4/lekis-0.7.4-windows-x64-setup.exe" rel="noopener">
               <div class="plat"><svg aria-hidden="true"><use href="#i-windows"/></svg>Windows</div>
               <div class="sub"><span class="en">Windows 10/11 x64 Installer · Portable ZIP also available</span><span class="zh">Windows 10/11 x64 安装器 · 另提供免安装 ZIP</span></div>
               <div class="tag"><span class="en">Get Windows Setup →</span><span class="zh">下载 Windows 安装器 →</span></div>
             </a>
-            <a class="dl-card" href="https://github.com/aoxzh/lekis-music/releases/download/v0.7.4/lekis-0.7.4-macos-arm64.dmg" rel="noopener">
+            <a class="dl-card lg-surface" href="https://github.com/aoxzh/lekis-music/releases/download/v0.7.4/lekis-0.7.4-macos-arm64.dmg" rel="noopener">
               <div class="plat"><svg aria-hidden="true"><use href="#i-apple"/></svg>macOS</div>
               <div class="sub"><span class="en">Apple Silicon (arm64) · DMG</span><span class="zh">Apple Silicon（arm64）· DMG</span></div>
               <div class="note"><span class="en">Drag Lekis into Applications. Unsigned: right-click → Open the first time.</span><span class="zh">打开后拖入 Applications。未签名：首次请右键 → 打开。</span></div>
               <div class="tag"><span class="en">Get macOS DMG →</span><span class="zh">下载 macOS DMG →</span></div>
             </a>
-            <a class="dl-card" href="https://github.com/aoxzh/lekis-music/releases/download/v0.7.4/lekis-0.7.4-linux-x64.AppImage" rel="noopener">
+            <a class="dl-card lg-surface" href="https://github.com/aoxzh/lekis-music/releases/download/v0.7.4/lekis-0.7.4-linux-x64.AppImage" rel="noopener">
               <div class="plat"><svg aria-hidden="true"><use href="#i-linux"/></svg>Linux</div>
               <div class="sub"><span class="en">x64 AppImage · tar.gz also available</span><span class="zh">x64 AppImage · 另提供 tar.gz</span></div>
               <div class="tag"><span class="en">Get AppImage →</span><span class="zh">下载 AppImage →</span></div>
@@ -1087,8 +1554,8 @@
 
     <section class="origin">
       <div class="container">
-        <div class="origin-box">
-          <img src="assets/kit/jumping.webp" width="132" height="132" alt="Lekis rabbit mascot jumping with joy" loading="lazy" />
+        <div class="origin-box lg-surface">
+          <img src="assets/kit/jumping.webp" width="128" height="128" alt="Lekis rabbit mascot jumping with joy" loading="lazy" />
           <div>
             <h3><span class="en">Why "Lekis" (月兔音乐)?</span><span class="zh">为什么叫「月兔音乐 / Lekis」？</span></h3>
             <p>
@@ -1103,28 +1570,28 @@
     <section id="faq">
       <div class="container">
         <div class="sec-head">
-          <img class="badge-mascot" src="assets/kit/thinking.webp" width="96" height="96" alt="" loading="lazy" />
+          <img class="badge-mascot" src="assets/kit/thinking.webp" width="92" height="92" alt="" loading="lazy" />
           <div class="eyebrow">FAQ</div>
           <h2><span class="en">Frequently Asked Questions</span><span class="zh">常见问题</span></h2>
         </div>
         <div class="faq">
-          <details open>
+          <details class="lg-surface" open>
             <summary><span class="en">Do I need to deploy a server like Navidrome or Plex?</span><span class="zh">使用月兔音乐必须在 NAS 上部署服务端吗？</span></summary>
             <p><span class="en">No. Lekis Music plays directly from local folders or NAS shares over SMB, WebDAV, NFS, and SFTP with zero server software. If you already run Navidrome (OpenSubsonic), Jellyfin, Emby, or Plex, it connects to them natively too.</span><span class="zh">不需要。你可以直接通过 SMB / WebDAV / NFS / SFTP 播放 NAS 或本机曲库；如果你已经部署了 Navidrome、Jellyfin、Emby 或 Plex，也能原生接入并与本地曲库统一管理。</span></p>
           </details>
-          <details>
+          <details class="lg-surface">
             <summary><span class="en">Is Lekis Music free, open-source, and private?</span><span class="zh">是免费开源的吗？会收集我的数据吗？</span></summary>
             <p><span class="en">Yes. Licensed under MPL-2.0 with zero ads, zero accounts, and zero telemetry. All library data stays on your device, and credentials are stored in your OS keystore.</span><span class="zh">是的，采用 MPL-2.0 开源协议，无广告、无账号、无遥测。所有曲库数据与设置均保存在本地，凭据由系统钥匙串加密存储。</span></p>
           </details>
-          <details>
+          <details class="lg-surface">
             <summary><span class="en">How do I report bugs or follow updates?</span><span class="zh">遇到 Bug 怎么反馈？怎么关注后续更新？</span></summary>
             <p><span class="en">Open an issue on GitHub (<a href="https://github.com/aoxzh/lekis-music/issues">aoxzh/lekis-music/issues</a>) or follow <a href="https://x.com/aoxzh">@aoxzh on X</a>. You can also check for updates right inside Settings → About.</span><span class="zh">欢迎前往 <a href="https://github.com/aoxzh/lekis-music/issues">GitHub Issues</a> 反馈问题或提建议，也欢迎关注作者的 X（<a href="https://x.com/aoxzh">@aoxzh</a>），应用内「设置 → 关于」也内置了检查更新。</span></p>
           </details>
-          <details>
+          <details class="lg-surface">
             <summary><span class="en">Are the plugins official? Who is responsible for them?</span><span class="zh">插件是官方的吗？由谁负责？</span></summary>
             <p><span class="en">No. Plugins are made and maintained by third-party community contributors and are not provided or supported by Lekis Music. Neither Lekis Music nor any content rights holder is affiliated with, endorses, or is connected to them; the plugin author and the respective providers are responsible for the content and services.</span><span class="zh">不是。插件均由社区第三方制作和维护，不由月兔音乐提供或支持。月兔音乐与任何内容权益方均与插件没有隶属、合作或背书关系；插件的内容与服务由插件作者和相应提供方负责。</span></p>
           </details>
-          <details>
+          <details class="lg-surface">
             <summary><span class="en">Do I need plugins to play my music?</span><span class="zh">不装插件就不能播放音乐吗？</span></summary>
             <p><span class="en">No. Local folders, NAS shares, and media servers work without any plugin. Plugins are optional and only add online sources; install them from Settings → Advanced → Plugins or Add Source → Import an online source.</span><span class="zh">不需要。本地文件夹、NAS 共享和媒体服务器无需插件即可播放；插件是可选的，只用于增加在线音源。可在「设置 → 高级 → 插件」或「添加音源 → 导入在线音源」中安装。</span></p>
           </details>
@@ -1159,40 +1626,361 @@
 
   <script>
     (function () {
-      const STORAGE_KEY = 'lekis-lang';
-      const tabs = Array.from(document.querySelectorAll('.shot-tab'));
-      const shotImg = document.getElementById('shotImg');
-      const langToggle = document.getElementById('langToggle');
+      const LANG_KEY = 'lekis-lang';
+      const THEME_KEY = 'lekis-theme';
+      const reducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-      function storedLang() {
-        try {
-          return localStorage.getItem(STORAGE_KEY);
-        } catch (_) {
-          return null;
+      /* =====================================================================
+       * Real-Time SDF Liquid Glass Map Generator
+       * Inspired by @samasante/liquid-glass (MIT): encodes X/Y convex bevel
+       * displacement into R/G channels and directional specular rim sheen into
+       * B (>128), feeding a 3-pass RGB chromatic dispersion SVG filter.
+       * ===================================================================== */
+      function buildSdfGlassMap({
+        width,
+        height,
+        radius,
+        bendWidth = 28,
+        domeStrength = 0.14,
+        sheenWidth = 8,
+        sheenAngle = -Math.PI * 0.72,
+      }) {
+        const w = Math.max(16, Math.round(width));
+        const h = Math.max(16, Math.round(height));
+        const r = Math.min(radius, Math.min(w, h) * 0.5);
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        const img = ctx.createImageData(w, h);
+        const data = img.data;
+
+        const hx = w * 0.5;
+        const hy = h * 0.5;
+        const lx = Math.cos(sheenAngle);
+        const ly = Math.sin(sheenAngle);
+        const maxR = Math.hypot(hx, hy) || 1;
+
+        for (let y = 0; y < h; y++) {
+          const py = y + 0.5 - hy;
+          const absY = Math.abs(py);
+          const qy = absY - (hy - r);
+          const sy = py < 0 ? -1 : 1;
+
+          for (let x = 0; x < w; x++) {
+            const px = x + 0.5 - hx;
+            const absX = Math.abs(px);
+            const qx = absX - (hx - r);
+            const sx = px < 0 ? -1 : 1;
+
+            const ax = Math.max(qx, 0);
+            const ay = Math.max(qy, 0);
+            const dist = Math.hypot(ax, ay) + Math.min(Math.max(qx, qy), 0) - r;
+            const idx = (y * w + x) * 4;
+
+            if (dist > 0) {
+              data[idx] = 128;
+              data[idx + 1] = 128;
+              data[idx + 2] = 128;
+              data[idx + 3] = 255;
+              continue;
+            }
+
+            const d = -dist;
+            let nx = 0;
+            let ny = 0;
+            if (qx > 0 || qy > 0) {
+              const len = Math.hypot(ax, ay) || 1;
+              nx = (sx * ax) / len;
+              ny = (sy * ay) / len;
+            } else if (qx > qy) {
+              nx = sx;
+            } else {
+              ny = sy;
+            }
+
+            // Paraxial convex bevel slope + gentle center magnification dome
+            const edgeT = Math.max(0, 1 - d / bendWidth);
+            const bevel = Math.pow(edgeT, 1.85);
+            const domeX = (px / maxR) * domeStrength;
+            const domeY = (py / maxR) * domeStrength;
+
+            const dispX = Math.max(-1, Math.min(1, -(nx * bevel + domeX)));
+            const dispY = Math.max(-1, Math.min(1, -(ny * bevel + domeY)));
+
+            // Directional specular rim highlight + subtle opposite bounce + ambient fresnel
+            const rimBand = Math.exp(-Math.pow(d / sheenWidth, 1.7));
+            const key = Math.max(0, nx * lx + ny * ly);
+            const back = Math.max(0, -(nx * lx + ny * ly)) * 0.45;
+            const sheen = rimBand * Math.min(1, 0.22 + key * 0.96 + back);
+
+            data[idx] = Math.round(128 + dispX * 127);
+            data[idx + 1] = Math.round(128 + dispY * 127);
+            data[idx + 2] = Math.round(128 + sheen * 127);
+            data[idx + 3] = 255;
+          }
+        }
+        ctx.putImageData(img, 0, 0);
+        return canvas.toDataURL('image/png');
+      }
+
+      // Generate and inject the 3 optical SDF maps once at startup (< 6 ms total)
+      const navMapEl = document.getElementById('lg-nav-map');
+      const heroMapEl = document.getElementById('lg-hero-map');
+      const shotMapEl = document.getElementById('lg-shot-map');
+
+      if (navMapEl) {
+        navMapEl.setAttribute('href', buildSdfGlassMap({
+          width: 240, height: 52, radius: 26, bendWidth: 16, domeStrength: 0.04, sheenWidth: 5,
+        }));
+      }
+      if (heroMapEl) {
+        heroMapEl.setAttribute('href', buildSdfGlassMap({
+          width: 180, height: 180, radius: 90, bendWidth: 42, domeStrength: 0.22, sheenWidth: 11,
+        }));
+      }
+      if (shotMapEl) {
+        shotMapEl.setAttribute('href', buildSdfGlassMap({
+          width: 200, height: 140, radius: 28, bendWidth: 34, domeStrength: 0.14, sheenWidth: 9,
+        }));
+      }
+
+      /* =====================================================================
+       * 1. Interactive Hero Circular Liquid Glass Orb (Draggable + Hover)
+       * ===================================================================== */
+      const heroStage = document.getElementById('heroStage');
+      const heroRefract = document.getElementById('heroRefract');
+      const heroLensRim = document.getElementById('heroLensRim');
+      if (heroStage && heroRefract && heroLensRim) {
+        const state = {
+          cx: 0.66, cy: 0.38,
+          tx: 0.66, ty: 0.38,
+          dragging: false,
+          hovering: false,
+          t: 0,
+        };
+
+        function updateHeroLens() {
+          const rect = heroStage.getBoundingClientRect();
+          if (rect.width <= 0 || rect.height <= 0) return;
+          const size = Math.min(rect.width, rect.height) * 0.38;
+          const half = size * 0.5;
+          const x = Math.max(half + 10, Math.min(rect.width - half - 10, state.cx * rect.width));
+          const y = Math.max(half + 10, Math.min(rect.height - half - 10, state.cy * rect.height));
+          const top = y - half;
+          const left = x - half;
+          const right = rect.width - (x + half);
+          const bottom = rect.height - (y + half);
+
+          heroRefract.style.clipPath = `inset(${top.toFixed(1)}px ${right.toFixed(1)}px ${bottom.toFixed(1)}px ${left.toFixed(1)}px round 999px)`;
+          heroLensRim.style.left = `${left.toFixed(1)}px`;
+          heroLensRim.style.top = `${top.toFixed(1)}px`;
+          heroLensRim.style.width = `${size.toFixed(1)}px`;
+          heroLensRim.style.height = `${size.toFixed(1)}px`;
+        }
+
+        function setTargetFromPointer(e) {
+          const rect = heroStage.getBoundingClientRect();
+          state.tx = Math.max(0.16, Math.min(0.84, (e.clientX - rect.left) / rect.width));
+          state.ty = Math.max(0.16, Math.min(0.84, (e.clientY - rect.top) / rect.height));
+        }
+
+        heroStage.addEventListener('pointerenter', (e) => {
+          state.hovering = true;
+          setTargetFromPointer(e);
+        });
+        heroStage.addEventListener('pointermove', (e) => {
+          if (state.hovering || state.dragging) setTargetFromPointer(e);
+        });
+        heroStage.addEventListener('pointerleave', () => {
+          state.hovering = false;
+          state.dragging = false;
+        });
+        heroStage.addEventListener('pointerdown', (e) => {
+          state.dragging = true;
+          heroStage.setPointerCapture(e.pointerId);
+          setTargetFromPointer(e);
+        });
+        heroStage.addEventListener('pointerup', () => { state.dragging = false; });
+
+        updateHeroLens();
+        window.addEventListener('resize', updateHeroLens);
+
+        if (!reducedMotion) {
+          function tickHero() {
+            state.t += 0.012;
+            if (!state.hovering && !state.dragging) {
+              state.tx = 0.56 + Math.cos(state.t * 0.9) * 0.16;
+              state.ty = 0.44 + Math.sin(state.t * 1.15) * 0.13;
+            }
+            const k = state.dragging ? 0.28 : 0.12;
+            state.cx += (state.tx - state.cx) * k;
+            state.cy += (state.ty - state.cy) * k;
+            updateHeroLens();
+            requestAnimationFrame(tickHero);
+          }
+          requestAnimationFrame(tickHero);
         }
       }
 
-      function persistLang(lang) {
-        try {
-          localStorage.setItem(STORAGE_KEY, lang);
-        } catch (_) {
-          /* Private mode: the choice just does not survive a reload. */
+      /* =====================================================================
+       * 2. Interactive Showcase Lens + Optics Presets (Regular / Prism / Frosted)
+       * ===================================================================== */
+      const shotStage = document.getElementById('shotStage');
+      const shotRefract = document.getElementById('shotRefract');
+      const shotLensRim = document.getElementById('shotLensRim');
+      const shotImg = document.getElementById('shotImg');
+      const shotImgClone = document.getElementById('shotImgClone');
+      const opticsBar = document.getElementById('opticsBar');
+
+      const OPTICS_PRESETS = {
+        regular: { frost: 0.7, scale: 30, disp: 4, spec: 0.58 },
+        prism:   { frost: 0.2, scale: 42, disp: 12, spec: 0.76 },
+        frost:   { frost: 4.5, scale: 24, disp: 2, spec: 0.48 },
+      };
+
+      function applyOpticsPreset(name) {
+        const p = OPTICS_PRESETS[name] || OPTICS_PRESETS.regular;
+        const frost = document.getElementById('lg-shot-frost');
+        const dr = document.getElementById('lg-shot-disp-r');
+        const dg = document.getElementById('lg-shot-disp-g');
+        const db = document.getElementById('lg-shot-disp-b');
+        const sp = document.getElementById('lg-shot-spec');
+        if (frost) frost.setAttribute('stdDeviation', String(p.frost));
+        if (dr) dr.setAttribute('scale', String(p.scale + p.disp));
+        if (dg) dg.setAttribute('scale', String(p.scale));
+        if (db) db.setAttribute('scale', String(Math.max(4, p.scale - p.disp)));
+        if (sp) sp.setAttribute('k3', String(p.spec));
+        // Also mirror dispersion feel onto hero orb
+        const hFrost = document.getElementById('lg-hero-frost');
+        const hr = document.getElementById('lg-hero-disp-r');
+        const hg = document.getElementById('lg-hero-disp-g');
+        const hb = document.getElementById('lg-hero-disp-b');
+        if (hFrost) hFrost.setAttribute('stdDeviation', String(p.frost * 0.85));
+        if (hr) hr.setAttribute('scale', String(p.scale + p.disp + 4));
+        if (hg) hg.setAttribute('scale', String(p.scale + 4));
+        if (hb) hb.setAttribute('scale', String(Math.max(6, p.scale - p.disp + 4)));
+      }
+
+      if (opticsBar) {
+        const presetBtns = Array.from(opticsBar.querySelectorAll('.optics-preset'));
+        presetBtns.forEach((btn) => {
+          btn.addEventListener('click', () => {
+            presetBtns.forEach((b) => b.classList.toggle('active', b === btn));
+            applyOpticsPreset(btn.dataset.preset);
+          });
+        });
+      }
+
+      if (shotStage && shotRefract && shotLensRim) {
+        const lensW = 240;
+        const lensH = 160;
+        let sx = 0, sy = 0, stx = 0, sty = 0, active = false, raf = 0;
+
+        function renderShotLens() {
+          const rect = shotStage.getBoundingClientRect();
+          const hw = lensW * 0.5;
+          const hh = lensH * 0.5;
+          const cx = Math.max(hw + 8, Math.min(rect.width - hw - 8, sx));
+          const cy = Math.max(hh + 8, Math.min(rect.height - hh - 8, sy));
+          const left = cx - hw;
+          const top = cy - hh;
+          const right = rect.width - (cx + hw);
+          const bottom = rect.height - (cy + hh);
+
+          shotRefract.style.clipPath = `inset(${top.toFixed(1)}px ${right.toFixed(1)}px ${bottom.toFixed(1)}px ${left.toFixed(1)}px round 28px)`;
+          shotLensRim.style.left = `${left.toFixed(1)}px`;
+          shotLensRim.style.top = `${top.toFixed(1)}px`;
+          shotLensRim.style.width = `${lensW}px`;
+          shotLensRim.style.height = `${lensH}px`;
         }
+
+        function loopShot() {
+          sx += (stx - sx) * 0.2;
+          sy += (sty - sy) * 0.2;
+          renderShotLens();
+          if (active || Math.hypot(stx - sx, sty - sy) > 0.5) {
+            raf = requestAnimationFrame(loopShot);
+          } else {
+            raf = 0;
+          }
+        }
+
+        shotStage.addEventListener('pointerenter', (e) => {
+          const rect = shotStage.getBoundingClientRect();
+          stx = sx = e.clientX - rect.left;
+          sty = sy = e.clientY - rect.top;
+          active = true;
+          shotStage.classList.add('lens-active');
+          renderShotLens();
+          if (!raf) raf = requestAnimationFrame(loopShot);
+        });
+        shotStage.addEventListener('pointermove', (e) => {
+          const rect = shotStage.getBoundingClientRect();
+          stx = e.clientX - rect.left;
+          sty = e.clientY - rect.top;
+          if (!raf) raf = requestAnimationFrame(loopShot);
+        });
+        shotStage.addEventListener('pointerleave', () => {
+          active = false;
+          shotStage.classList.remove('lens-active');
+        });
+      }
+
+      /* =====================================================================
+       * 3. Pointer-Tracking Specular Rim Highlight on Glass Cards
+       * ===================================================================== */
+      if (!reducedMotion) {
+        const cards = document.querySelectorAll('.lg-surface');
+        cards.forEach((card) => {
+          card.addEventListener('pointermove', (e) => {
+            const r = card.getBoundingClientRect();
+            const px = ((e.clientX - r.left) / r.width) * 100;
+            const py = ((e.clientY - r.top) / r.height) * 100;
+            card.style.setProperty('--mx', `${px.toFixed(1)}%`);
+            card.style.setProperty('--my', `${py.toFixed(1)}%`);
+          });
+        });
+      }
+
+      /* =====================================================================
+       * 4. Sliding Glass Segmented Tabs + Screenshot Sync + Theme + Language
+       * ===================================================================== */
+      const tabs = Array.from(document.querySelectorAll('.shot-tab'));
+      const tabIndicator = document.getElementById('shotTabIndicator');
+      const langToggle = document.getElementById('langToggle');
+      const themeToggle = document.getElementById('themeToggle');
+
+      function readStorage(key) {
+        try { return localStorage.getItem(key); } catch (_) { return null; }
+      }
+      function writeStorage(key, val) {
+        try { localStorage.setItem(key, val); } catch (_) {}
       }
 
       function activeTab() {
         return tabs.find((tab) => tab.classList.contains('active')) || tabs[0];
       }
 
-      // The screenshot alt follows the visible label of the selected tab, so
-      // screen-reader users hear which preview is on screen (not a stale
-      // generic "UI Preview").
+      function syncTabIndicator() {
+        if (!tabIndicator) return;
+        const tab = activeTab();
+        if (!tab) return;
+        tabIndicator.style.width = `${tab.offsetWidth}px`;
+        tabIndicator.style.transform = `translateX(${tab.offsetLeft - 4}px)`;
+      }
+
       function syncShotAlt() {
         if (!shotImg) return;
-        const label = activeTab()
-          .querySelector('.en')
-          ?.textContent.trim();
+        const label = activeTab()?.querySelector('.en')?.textContent.trim();
         if (label) shotImg.alt = `Lekis Music — ${label}`;
+      }
+
+      function applyTheme(theme) {
+        document.documentElement.setAttribute('data-theme', theme);
+        document.body.setAttribute('data-theme', theme);
+        const meta = document.querySelector('meta[name="theme-color"]');
+        if (meta) meta.setAttribute('content', theme === 'light' ? '#eef0f6' : '#060711');
       }
 
       function applyLang(lang) {
@@ -1200,6 +1988,7 @@
         document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en';
         langToggle.setAttribute('aria-pressed', lang === 'zh' ? 'true' : 'false');
         syncShotAlt();
+        requestAnimationFrame(syncTabIndicator);
       }
 
       function selectTab(tab, { focus = false } = {}) {
@@ -1209,13 +1998,19 @@
           candidate.setAttribute('aria-selected', selected ? 'true' : 'false');
           candidate.tabIndex = selected ? 0 : -1;
         });
-        if (shotImg.getAttribute('src') !== tab.dataset.src) {
+        if (shotImg && shotImg.getAttribute('src') !== tab.dataset.src) {
           shotImg.width = Number(tab.dataset.w);
           shotImg.height = Number(tab.dataset.h);
           shotImg.src = tab.dataset.src;
+          if (shotImgClone) {
+            shotImgClone.width = Number(tab.dataset.w);
+            shotImgClone.height = Number(tab.dataset.h);
+            shotImgClone.src = tab.dataset.src;
+          }
         }
-        shotImg.setAttribute('aria-labelledby', tab.id || '');
+        shotImg?.setAttribute('aria-labelledby', tab.id || '');
         syncShotAlt();
+        syncTabIndicator();
         if (focus) {
           tab.focus();
           tab.scrollIntoView({ block: 'nearest', inline: 'nearest' });
@@ -1239,23 +2034,31 @@
           selectTab(next, { focus: true });
         });
       });
+
+      const initialTheme = readStorage(THEME_KEY) || 'dark';
+      applyTheme(initialTheme);
+      themeToggle?.addEventListener('click', () => {
+        const next = document.body.getAttribute('data-theme') === 'light' ? 'dark' : 'light';
+        applyTheme(next);
+        writeStorage(THEME_KEY, next);
+      });
+
+      const initialLang =
+        readStorage(LANG_KEY) || ((navigator.language || '').toLowerCase().startsWith('zh') ? 'zh' : 'en');
+      applyLang(initialLang);
+      langToggle?.addEventListener('click', () => {
+        const next = document.body.getAttribute('data-lang') === 'zh' ? 'en' : 'zh';
+        applyLang(next);
+        writeStorage(LANG_KEY, next);
+      });
+
       const initialTab = activeTab();
       if (initialTab) selectTab(initialTab);
+      window.addEventListener('resize', syncTabIndicator);
 
-      // Warm the other previews once the page is idle so switching tabs is instant.
       const warm = () => tabs.forEach((tab) => { const i = new Image(); i.src = tab.dataset.src; });
       if ('requestIdleCallback' in window) requestIdleCallback(warm, { timeout: 4000 });
       else window.addEventListener('load', () => setTimeout(warm, 1500));
-
-      const initialLang =
-        storedLang() || ((navigator.language || '').toLowerCase().startsWith('zh') ? 'zh' : 'en');
-      applyLang(initialLang);
-      langToggle.addEventListener('click', () => {
-        const next =
-          document.body.getAttribute('data-lang') === 'zh' ? 'en' : 'zh';
-        applyLang(next);
-        persistLang(next);
-      });
     })();
   </script>
 </body>
