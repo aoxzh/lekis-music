@@ -468,7 +468,35 @@ impl SourceService {
 
     /// 当前网络环境（SRC-14）。平台层在 Wi-Fi 切换时调用。
     pub fn set_network_context(&self, net: NetworkContext) {
+        if let Ok(mut env) = self.services.network_env.write() {
+            env.away = net == NetworkContext::Away;
+        }
         self.services.health.set_network(net);
+    }
+
+    /// 精细网络与电量环境上报（SRC-14：结合家庭 SSID、计费网络、低电量判断在家/在外）。
+    pub async fn set_network_environment(&self, env: crate::NetworkEnvironment) {
+        let s = self.services.clone();
+        let _ = self
+            .run(async move {
+                if let Ok(mut slot) = s.network_env.write() {
+                    *slot = env.clone();
+                }
+                let home_ssids = s
+                    .library
+                    .get_setting(crate::settings::HOME_SSIDS)
+                    .await
+                    .ok()
+                    .flatten();
+                let away = crate::platform::evaluate_network_away(&env, home_ssids.as_deref());
+                s.health.set_network(if away {
+                    NetworkContext::Away
+                } else {
+                    NetworkContext::Home
+                });
+                Ok::<(), LekisError>(())
+            })
+            .await;
     }
 
     /// 记录一次源可达性探测结果（SRC-14）。
@@ -700,6 +728,11 @@ impl LekisCore {
     /// 当前网络环境（SRC-14）。平台层在 Wi-Fi 切换时调用。
     pub fn set_network_context(&self, net: NetworkContext) {
         self.sources().set_network_context(net)
+    }
+
+    /// 精细网络与电量环境上报（含家庭 SSID / 计费网络 / 低电量）。
+    pub async fn set_network_environment(&self, env: crate::NetworkEnvironment) {
+        self.sources().set_network_environment(env).await
     }
 
     /// 记录一次源可达性探测结果（SRC-14）。

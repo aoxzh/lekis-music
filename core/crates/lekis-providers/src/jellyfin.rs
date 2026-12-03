@@ -12,7 +12,7 @@
 
 use crate::datetime::format_iso8601_ms;
 use crate::http;
-use crate::{MediaServer, RemoteTrack, StreamQuality, StreamTarget};
+use crate::{MediaServer, RemotePlaylist, RemoteTrack, StreamQuality, StreamTarget};
 use async_trait::async_trait;
 use lekis_types::{ErrorCode, LekisError, Lyrics, LyricsFormat, Result, SourceKind};
 use serde::Deserialize;
@@ -393,6 +393,227 @@ impl MediaServer for Jellyfin {
             .map_err(http::network)?;
         http::ensure_status(&response, "jellyfin PlayedItems")
     }
+
+    async fn set_loved(&self, external_id: &str, loved: bool) -> Result<()> {
+        if external_id.trim().is_empty() {
+            return Err(LekisError::invalid("empty item ID"));
+        }
+        let user_id = self
+            .user_id()
+            .await
+            .ok_or_else(|| LekisError::new(ErrorCode::Auth, "jellyfin user id unavailable"))?;
+        let url = self.url(
+            &format!(
+                "/Users/{}/FavoriteItems/{}",
+                encode_path_segment(&user_id),
+                encode_path_segment(external_id)
+            ),
+            &[],
+        )?;
+        let builder = if loved {
+            self.client.post(url)
+        } else {
+            self.client.delete(url)
+        };
+        let response = builder
+            .header(self.auth_header_name(), &self.api_key)
+            .send()
+            .await
+            .map_err(http::network)?;
+        http::ensure_status(
+            &response,
+            if loved {
+                "jellyfin favorite"
+            } else {
+                "jellyfin unfavorite"
+            },
+        )
+    }
+
+    async fn list_playlists(&self) -> Result<Vec<RemotePlaylist>> {
+        let user_id = self
+            .user_id()
+            .await
+            .ok_or_else(|| LekisError::new(ErrorCode::Auth, "jellyfin user id unavailable"))?;
+        let url = self.url(
+            &format!("/Users/{}/Items", encode_path_segment(&user_id)),
+            &[
+                ("IncludeItemTypes", "Playlist".to_string()),
+                ("Recursive", "true".to_string()),
+                ("Fields", "ChildCount,Overview".to_string()),
+            ],
+        )?;
+        let body = self.get_text(url, "jellyfin list playlists").await?;
+        let parsed: ItemsResponse = serde_json::from_str(&body)
+            .map_err(|e| LekisError::internal(format!("jellyfin list playlists: {e}")))?;
+        Ok(parsed
+            .items
+            .into_iter()
+            .map(|item| RemotePlaylist {
+                external_id: item.id,
+                name: item.name,
+                comment: item.overview.filter(|s| !s.trim().is_empty()),
+                track_count: item.child_count.unwrap_or(0),
+                track_external_ids: Vec::new(),
+            })
+            .collect())
+    }
+
+    async fn get_playlist(&self, playlist_id: &str) -> Result<RemotePlaylist> {
+        if playlist_id.trim().is_empty() {
+            return Err(LekisError::invalid("empty playlist ID"));
+        }
+        let user_id = self
+            .user_id()
+            .await
+            .ok_or_else(|| LekisError::new(ErrorCode::Auth, "jellyfin user id unavailable"))?;
+        let url = self.url(
+            &format!("/Playlists/{}/Items", encode_path_segment(playlist_id)),
+            &[
+                ("UserId", user_id),
+                ("Fields", "PlaylistItemId".to_string()),
+            ],
+        )?;
+        let body = self.get_text(url, "jellyfin get playlist").await?;
+        let parsed: ItemsResponse = serde_json::from_str(&body)
+            .map_err(|e| LekisError::internal(format!("jellyfin get playlist: {e}")))?;
+        let track_external_ids: Vec<String> = parsed.items.into_iter().map(|i| i.id).collect();
+        Ok(RemotePlaylist {
+            external_id: playlist_id.to_string(),
+            name: String::new(),
+            comment: None,
+            track_count: track_external_ids.len() as u32,
+            track_external_ids,
+        })
+    }
+
+    async fn create_playlist(
+        &self,
+        name: &str,
+        track_external_ids: &[String],
+    ) -> Result<RemotePlaylist> {
+        let name = name.trim();
+        if name.is_empty() {
+            return Err(LekisError::invalid("empty playlist name"));
+        }
+        let user_id = self
+            .user_id()
+            .await
+            .ok_or_else(|| LekisError::new(ErrorCode::Auth, "jellyfin user id unavailable"))?;
+        let url = self.url("/Playlists", &[])?;
+        let body = serde_json::json!({
+            "Name": name,
+            "Ids": track_external_ids,
+            "UserId": user_id,
+            "MediaType": "Audio",
+        });
+        let response = self
+            .client
+            .post(url)
+            .header(self.auth_header_name(), &self.api_key)
+            .json(&body)
+            .send()
+            .await
+            .map_err(http::network)?;
+        http::ensure_status(&response, "jellyfin create playlist")?;
+        let text = response.text().await.map_err(http::network)?;
+        let created: CreatePlaylistResponse = serde_json::from_str(&text).unwrap_or_default();
+        Ok(RemotePlaylist {
+            external_id: created.id,
+            name: name.to_string(),
+            comment: None,
+            track_count: track_external_ids.len() as u32,
+            track_external_ids: track_external_ids.to_vec(),
+        })
+    }
+
+    async fn add_to_playlist(
+        &self,
+        playlist_id: &str,
+        track_external_ids: &[String],
+    ) -> Result<()> {
+        if playlist_id.trim().is_empty() || track_external_ids.is_empty() {
+            return Ok(());
+        }
+        let user_id = self
+            .user_id()
+            .await
+            .ok_or_else(|| LekisError::new(ErrorCode::Auth, "jellyfin user id unavailable"))?;
+        let url = self.url(
+            &format!("/Playlists/{}/Items", encode_path_segment(playlist_id)),
+            &[
+                ("Ids", track_external_ids.join(",")),
+                ("UserId", user_id),
+            ],
+        )?;
+        let response = self
+            .client
+            .post(url)
+            .header(self.auth_header_name(), &self.api_key)
+            .send()
+            .await
+            .map_err(http::network)?;
+        http::ensure_status(&response, "jellyfin add to playlist")
+    }
+
+    async fn remove_from_playlist(
+        &self,
+        playlist_id: &str,
+        track_external_id: &str,
+        index: Option<usize>,
+    ) -> Result<()> {
+        if playlist_id.trim().is_empty() {
+            return Err(LekisError::invalid("empty playlist ID"));
+        }
+        let user_id = self
+            .user_id()
+            .await
+            .ok_or_else(|| LekisError::new(ErrorCode::Auth, "jellyfin user id unavailable"))?;
+        let list_url = self.url(
+            &format!("/Playlists/{}/Items", encode_path_segment(playlist_id)),
+            &[
+                ("UserId", user_id),
+                ("Fields", "PlaylistItemId".to_string()),
+            ],
+        )?;
+        let body = self.get_text(list_url, "jellyfin playlist entries").await?;
+        let parsed: ItemsResponse = serde_json::from_str(&body)
+            .map_err(|e| LekisError::internal(format!("jellyfin playlist entries: {e}")))?;
+        let entry_id = index
+            .and_then(|idx| parsed.items.get(idx))
+            .or_else(|| parsed.items.iter().find(|item| item.id == track_external_id))
+            .and_then(|item| item.playlist_item_id.clone().or_else(|| Some(item.id.clone())));
+        let Some(entry_id) = entry_id else {
+            return Ok(());
+        };
+        let url = self.url(
+            &format!("/Playlists/{}/Items", encode_path_segment(playlist_id)),
+            &[("EntryIds", entry_id)],
+        )?;
+        let response = self
+            .client
+            .delete(url)
+            .header(self.auth_header_name(), &self.api_key)
+            .send()
+            .await
+            .map_err(http::network)?;
+        http::ensure_status(&response, "jellyfin remove from playlist")
+    }
+
+    async fn delete_playlist(&self, playlist_id: &str) -> Result<()> {
+        if playlist_id.trim().is_empty() {
+            return Err(LekisError::invalid("empty playlist ID"));
+        }
+        let url = self.url(&format!("/Items/{}", encode_path_segment(playlist_id)), &[])?;
+        let response = self
+            .client
+            .delete(url)
+            .header(self.auth_header_name(), &self.api_key)
+            .send()
+            .await
+            .map_err(http::network)?;
+        http::ensure_status(&response, "jellyfin delete playlist")
+    }
 }
 
 /// 把 ID 放进路径里（Jellyfin 的 ID 一般是 32 位十六进制，但仍然按通用规则编码）。
@@ -444,6 +665,18 @@ pub(crate) struct Item {
     pub(crate) provider_ids: Option<ProviderIds>,
     /// 图片标签（`ImageTags.Primary` 就是封面 ID）。
     pub(crate) image_tags: Option<std::collections::BTreeMap<String, String>>,
+    /// 歌单内条目 ID（用于 `DELETE /Playlists/{id}/Items?EntryIds=...`）。
+    pub(crate) playlist_item_id: Option<String>,
+    /// 歌单包含的子条目数。
+    pub(crate) child_count: Option<u32>,
+    /// 简介 / 备注。
+    pub(crate) overview: Option<String>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "PascalCase", default)]
+struct CreatePlaylistResponse {
+    id: String,
 }
 
 /// 只带名字的艺人引用。

@@ -6,8 +6,149 @@
 use crate::events::EventBus;
 use lekis_library::{Library, RemoteTrackRow};
 use lekis_providers::{MediaServer, RemoteTrack};
-use lekis_types::{CoreEvent, LekisError, Result, ScanPhase, SourceId};
+use lekis_types::{CoreEvent, LekisError, LibraryScope, PlaylistId, Result, ScanPhase, SourceId};
+use serde::{Deserialize, Serialize};
+use std::collections::HashSet;
 use std::sync::Arc;
+
+/// 本地歌单与媒体服务器远端歌单的双向绑定信息（保存在 `setting` 表里，零表结构变更）。
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub(crate) struct RemotePlaylistLink {
+    pub(crate) source_id: i64,
+    pub(crate) remote_id: String,
+}
+
+/// 本地歌单 ID 对应的远端绑定键。
+pub(crate) fn remote_playlist_link_key(playlist_id: PlaylistId) -> String {
+    format!("remote_playlist.link.{}", playlist_id.0)
+}
+
+/// 读取本地歌单关联的远端服务器歌单。
+pub(crate) async fn load_remote_playlist_link(
+    library: &Library,
+    playlist_id: PlaylistId,
+) -> Option<RemotePlaylistLink> {
+    let raw = library
+        .get_setting(&remote_playlist_link_key(playlist_id))
+        .await
+        .ok()
+        .flatten()?;
+    serde_json::from_str::<RemotePlaylistLink>(&raw).ok()
+}
+
+/// 写入本地歌单与远端服务器歌单的绑定关系。
+pub(crate) async fn save_remote_playlist_link(
+    library: &Library,
+    playlist_id: PlaylistId,
+    link: &RemotePlaylistLink,
+) -> Result<()> {
+    let raw = serde_json::to_string(link)
+        .map_err(|e| LekisError::internal(format!("serialize remote playlist link: {e}")))?;
+    library
+        .set_setting(&remote_playlist_link_key(playlist_id), &raw)
+        .await
+}
+
+/// 从媒体服务器拉取歌单并双向关联到本地歌单（幂等：同一远端歌单重复拉取原地增量补齐）。
+pub(crate) async fn sync_remote_playlists(
+    server: Arc<dyn MediaServer>,
+    library: Library,
+    source_id: SourceId,
+    events: EventBus,
+) -> Result<u32> {
+    let summaries = server.list_playlists().await?;
+    if summaries.is_empty() {
+        return Ok(0);
+    }
+    let existing = library.list_playlists().await?;
+    let mut synced = 0u32;
+
+    for summary in summaries {
+        if summary.external_id.trim().is_empty() || summary.name.trim().is_empty() {
+            continue;
+        }
+        let detail = match server.get_playlist(&summary.external_id).await {
+            Ok(mut p) => {
+                if p.name.trim().is_empty() {
+                    p.name = summary.name.clone();
+                }
+                p
+            }
+            Err(e) => {
+                tracing::debug!(
+                    target: "core::remote_playlist",
+                    %source_id,
+                    remote_id = %summary.external_id,
+                    error = %e,
+                    "跳过读取失败的远端歌单"
+                );
+                continue;
+            }
+        };
+
+        let deterministic_uid = format!("remote:{}:{}", source_id.0, detail.external_id);
+        let local_id = if let Some(found) = existing.iter().find(|p| p.uid == deterministic_uid) {
+            if found.name != detail.name {
+                let _ = library.rename_playlist(found.id, &detail.name).await;
+            }
+            found.id
+        } else {
+            match library
+                .create_playlist(&detail.name, Some(deterministic_uid))
+                .await
+            {
+                Ok(id) => id,
+                Err(e) => {
+                    tracing::warn!(
+                        target: "core::remote_playlist",
+                        %source_id,
+                        remote_id = %detail.external_id,
+                        error = %e,
+                        "创建本地关联歌单失败"
+                    );
+                    continue;
+                }
+            }
+        };
+
+        let _ = save_remote_playlist_link(
+            &library,
+            local_id,
+            &RemotePlaylistLink {
+                source_id: source_id.0,
+                remote_id: detail.external_id.clone(),
+            },
+        )
+        .await;
+
+        let mut existing_uids: HashSet<String> = HashSet::new();
+        if let Ok(items) = library.playlist_items(local_id, 0, 1000).await {
+            for item in items {
+                existing_uids.insert(item.item.track_uid);
+            }
+        }
+
+        for ext_id in &detail.track_external_ids {
+            if let Ok(Some(track_id)) = library.find_track_by_external(source_id, ext_id).await {
+                if let Ok(track) = library.get_track(track_id).await {
+                    if existing_uids.insert(track.uid.0.clone()) {
+                        let _ = library
+                            .add_to_playlist(local_id, track.uid, None, None)
+                            .await;
+                    }
+                }
+            }
+        }
+        synced += 1;
+    }
+
+    if synced > 0 {
+        events.emit(CoreEvent::LibraryChanged {
+            scope: LibraryScope::Playlists,
+        });
+    }
+    Ok(synced)
+}
 
 /// 每页拉多少首。
 pub(crate) const PAGE_SIZE: u32 = 500;
@@ -79,6 +220,16 @@ pub(crate) async fn sync_source(
         if let Err(e) = library.auto_merge_cross_source_tracks().await {
             tracing::warn!(target: "core::unified", %source_id, error = %e, "unified auto-merge after remote sync failed");
         }
+    }
+    if let Err(e) =
+        sync_remote_playlists(server.clone(), library.clone(), source_id, events.clone()).await
+    {
+        tracing::debug!(
+            target: "core::remote_playlist",
+            %source_id,
+            error = %e,
+            "media server playlist sync skipped or failed"
+        );
     }
     events.emit(CoreEvent::ScanFinished {
         source_id,

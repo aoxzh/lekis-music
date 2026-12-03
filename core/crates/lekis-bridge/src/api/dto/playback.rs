@@ -69,6 +69,14 @@ pub struct PlaybackSnapshotDto {
     pub gapless: bool,
     /// 队列内容版本号：变了就重新调 `queue_items`。`queue_index` 是播放顺序里的下标。
     pub queue_version: u64,
+    /// 当前倍速（`0.5..=3.0`，默认 `1.0`）。
+    pub playback_speed: f32,
+    /// 是否开启跳过静音。
+    pub skip_silence: bool,
+    /// A-B 复读起点（毫秒）。
+    pub ab_loop_a_ms: Option<u64>,
+    /// A-B 复读终点（毫秒）。
+    pub ab_loop_b_ms: Option<u64>,
 }
 
 impl From<lekis_core::PlaybackSnapshot> for PlaybackSnapshotDto {
@@ -87,6 +95,10 @@ impl From<lekis_core::PlaybackSnapshot> for PlaybackSnapshotDto {
             shuffle: s.shuffle.into(),
             gapless: s.gapless,
             queue_version: s.queue_version,
+            playback_speed: s.playback_speed,
+            skip_silence: s.skip_silence,
+            ab_loop_a_ms: s.ab_loop_a_ms,
+            ab_loop_b_ms: s.ab_loop_b_ms,
         }
     }
 }

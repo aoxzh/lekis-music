@@ -59,6 +59,15 @@ abstract final class SettingKeys {
 
   /// 旧补全结果迁移标记；核心完成后写 `done`。
   static const sidecarBackfill = 'enrich.sidecars_backfill';
+
+  /// 队列播完后自动漫游续播：`true` / `false`（默认关）。
+  static const autoContinue = 'playback.auto_continue';
+
+  /// 播客听完自动删除已离线单集：`true`（默认）/ `false`。
+  static const podcastAutoDeletePlayed = 'podcast.auto_delete_played';
+
+  /// 家庭 Wi-Fi SSID 列表（逗号分隔；留空时所有 Wi-Fi 均视作在家）。
+  static const homeSsids = 'network.home_ssids';
 }
 
 enum ReplayGainMode {

@@ -8,6 +8,7 @@
 mod android_context;
 pub mod api;
 mod credentials;
+mod global_hotkeys;
 mod internal;
 mod media_controls;
 #[cfg(any(target_os = "android", test))]

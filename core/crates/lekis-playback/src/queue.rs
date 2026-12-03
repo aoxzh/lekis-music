@@ -1,6 +1,25 @@
 //! 播放队列（PLY-09）。纯数据结构，不涉及音频。
 
 use lekis_types::{RepeatMode, ShuffleMode, TrackId};
+use std::collections::HashMap;
+
+/// 智能随机（PLY-09）的曲目画像提示：按艺人打散、按听歌偏好轻度加权。
+#[derive(Debug, Clone, PartialEq)]
+pub struct ShuffleHint {
+    /// 归一化艺人标识（相同艺人尽量不连续出现）。
+    pub artist_key: String,
+    /// 偏好权重（默认 `1.0`；红心 / 高分 / 久未听可大于 `1.0`）。
+    pub weight: f32,
+}
+
+impl Default for ShuffleHint {
+    fn default() -> Self {
+        Self {
+            artist_key: String::new(),
+            weight: 1.0,
+        }
+    }
+}
 
 /// 播放队列。
 ///
@@ -15,6 +34,8 @@ pub struct Queue {
     repeat: RepeatMode,
     shuffle: ShuffleMode,
     seed: u64,
+    /// 智能随机的艺人 / 偏好提示。
+    smart_hints: HashMap<TrackId, ShuffleHint>,
 }
 
 impl Queue {
@@ -205,9 +226,19 @@ impl Queue {
         self.repeat = mode;
     }
 
+    /// 更新智能随机的艺人 / 偏好提示；如果当前正处于 `ShuffleMode::Smart` 则立即重排后续队列。
+    pub fn set_smart_hints(&mut self, hints: HashMap<TrackId, ShuffleHint>) {
+        self.smart_hints = hints;
+        if self.shuffle == ShuffleMode::Smart {
+            let current = self.current_index();
+            self.rebuild_order(current);
+        }
+    }
+
     /// 设置随机模式。当前曲目保持不变。
     ///
-    /// TODO(PLY-09)：智能随机——避免同一艺人连续出现（需要 core 传入艺人信息）。
+    /// - `ShuffleMode::Random`：标准 Fisher-Yates 随机；
+    /// - `ShuffleMode::Smart`（PLY-09）：按艺人打散避免连播，并按偏好权重轻度提权。
     pub fn set_shuffle(&mut self, mode: ShuffleMode, seed: u64) {
         self.shuffle = mode;
         self.seed = seed;
@@ -235,22 +266,25 @@ impl Queue {
     /// 重建播放顺序，并把游标放到 `current`（`items` 下标）对应的位置。
     fn rebuild_order(&mut self, current: Option<usize>) {
         self.order = (0..self.items.len()).collect();
-        if self.shuffle != ShuffleMode::Off {
-            // Fisher–Yates + xorshift，结果由 seed 决定，便于测试和多设备接力时复现。
-            let mut state = self.seed | 1;
-            for i in (1..self.order.len()).rev() {
-                state ^= state << 13;
-                state ^= state >> 7;
-                state ^= state << 17;
-                let j = (state % (i as u64 + 1)) as usize;
-                self.order.swap(i, j);
-            }
-            // 当前曲目放到最前面，随机的是"之后的"顺序。
-            if let Some(cur) = current {
-                if let Some(pos) = self.order.iter().position(|&x| x == cur) {
-                    self.order.remove(pos);
-                    self.order.insert(0, cur);
+        match self.shuffle {
+            ShuffleMode::Off => {}
+            ShuffleMode::Random => {
+                // Fisher–Yates + xorshift，结果由 seed 决定，便于测试和多设备接力时复现。
+                let mut state = self.seed | 1;
+                for i in (1..self.order.len()).rev() {
+                    state = xorshift64(state);
+                    let j = (state % (i as u64 + 1)) as usize;
+                    self.order.swap(i, j);
                 }
+                if let Some(cur) = current {
+                    if let Some(pos) = self.order.iter().position(|&x| x == cur) {
+                        self.order.remove(pos);
+                        self.order.insert(0, cur);
+                    }
+                }
+            }
+            ShuffleMode::Smart => {
+                self.order = self.build_smart_order(current);
             }
         }
         self.cursor = match current {
@@ -259,6 +293,118 @@ impl Queue {
             _ => Some(0),
         };
     }
+
+    /// PLY-09 智能随机：按艺人分桶并按偏好加权打散，尽量消除同一艺人连续出现。
+    fn build_smart_order(&self, current: Option<usize>) -> Vec<usize> {
+        let n = self.items.len();
+        if n <= 1 {
+            return (0..n).collect();
+        }
+        let mut state = self.seed | 1;
+        let mut result = Vec::with_capacity(n);
+        let mut last_artist: Option<String> = None;
+
+        if let Some(cur) = current.filter(|&c| c < n) {
+            result.push(cur);
+            let k = self.artist_bucket_key(cur);
+            if !k.starts_with("__anon_") {
+                last_artist = Some(k);
+            }
+        }
+
+        let mut buckets_map: HashMap<String, Vec<(f64, usize)>> = HashMap::new();
+        for idx in 0..n {
+            if Some(idx) == current {
+                continue;
+            }
+            let key = self.artist_bucket_key(idx);
+            let weight = self
+                .smart_hints
+                .get(&self.items[idx])
+                .map(|h| h.weight.clamp(0.25, 4.0))
+                .unwrap_or(1.0);
+            state = xorshift64(state);
+            let u = ((state >> 11) as f64 + 0.5) / ((1u64 << 53) as f64);
+            let priority = u.powf(1.0 / f64::from(weight));
+            buckets_map.entry(key).or_default().push((priority, idx));
+        }
+
+        struct Bucket {
+            key: String,
+            items: Vec<usize>,
+            initial_len: usize,
+        }
+        let mut buckets: Vec<Bucket> = buckets_map
+            .into_iter()
+            .map(|(key, mut list)| {
+                list.sort_by(|a, b| b.0.total_cmp(&a.0));
+                let initial_len = list.len();
+                let items = list.into_iter().map(|(_, idx)| idx).collect();
+                Bucket {
+                    key,
+                    items,
+                    initial_len,
+                }
+            })
+            .collect();
+        buckets.sort_by(|a, b| a.key.cmp(&b.key));
+
+        while result.len() < n {
+            let mut best_i: Option<usize> = None;
+            let mut best_score = f64::NEG_INFINITY;
+            for pass in 0..2 {
+                for (i, b) in buckets.iter().enumerate() {
+                    if b.items.is_empty() {
+                        continue;
+                    }
+                    if pass == 0 && last_artist.as_deref() == Some(b.key.as_str()) {
+                        continue;
+                    }
+                    state = xorshift64(state);
+                    let jitter = ((state >> 11) as f64 / ((1u64 << 53) as f64)) * 0.25;
+                    let frac = (b.items.len() as f64) / (b.initial_len.max(1) as f64);
+                    let size_bias = (b.items.len() as f64) / (n as f64);
+                    let score = frac + size_bias + jitter;
+                    if score > best_score {
+                        best_score = score;
+                        best_i = Some(i);
+                    }
+                }
+                if best_i.is_some() {
+                    break;
+                }
+            }
+            let Some(chosen) = best_i else {
+                break;
+            };
+            let idx = buckets[chosen].items.remove(0);
+            result.push(idx);
+            let k = &buckets[chosen].key;
+            last_artist = if k.starts_with("__anon_") {
+                None
+            } else {
+                Some(k.clone())
+            };
+        }
+        result
+    }
+
+    fn artist_bucket_key(&self, idx: usize) -> String {
+        if let Some(hint) = self.smart_hints.get(&self.items[idx]) {
+            let norm = hint.artist_key.trim().to_lowercase();
+            if !norm.is_empty() {
+                return norm;
+            }
+        }
+        format!("__anon_{idx}")
+    }
+}
+
+fn xorshift64(mut state: u64) -> u64 {
+    state ^= state << 13;
+    state ^= state >> 7;
+    state ^= state << 17;
+    state
 }
 
 #[cfg(test)]
@@ -419,5 +565,37 @@ mod tests {
         assert_eq!(after[1], before[5]);
         assert_eq!(q.current(), Some(before[0]));
         assert_eq!(after.len(), 6);
+    }
+
+    #[test]
+    fn smart_shuffle_spreads_same_artist_tracks() {
+        let mut q = Queue::default();
+        let tracks = ids(12);
+        let mut hints = HashMap::new();
+        for (i, id) in tracks.iter().enumerate() {
+            let artist = match i / 4 {
+                0 => "Artist A",
+                1 => "Artist B",
+                _ => "Artist C",
+            };
+            hints.insert(
+                *id,
+                ShuffleHint {
+                    artist_key: artist.to_string(),
+                    weight: 1.0,
+                },
+            );
+        }
+        q.set(tracks, 0);
+        q.set_smart_hints(hints.clone());
+        q.set_shuffle(ShuffleMode::Smart, 42);
+        let ordered = q.ordered();
+        assert_eq!(ordered.len(), 12);
+        assert_eq!(ordered[0], TrackId(1));
+        for pair in ordered.windows(2) {
+            let a = &hints[&pair[0]].artist_key;
+            let b = &hints[&pair[1]].artist_key;
+            assert_ne!(a, b, "same artist appeared back-to-back in {ordered:?}");
+        }
     }
 }

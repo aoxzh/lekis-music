@@ -1,6 +1,10 @@
 //! 歌单与智能歌单领域服务。
 
 use super::LibraryService;
+use crate::remote_scan::{
+    load_remote_playlist_link, save_remote_playlist_link, sync_remote_playlists,
+    RemotePlaylistLink,
+};
 use crate::LekisCore;
 use lekis_library::PlaylistEntry;
 use lekis_types::*;
@@ -29,11 +33,30 @@ impl LibraryService {
         Ok(())
     }
 
-    /// 删除歌单（墓碑，可通过同步恢复）。
+    /// 删除歌单（墓碑，可通过同步恢复；若关联了媒体服务器歌单则同步删除远端）。
     pub async fn delete_playlist(&self, id: PlaylistId) -> Result<()> {
         let s = self.services.clone();
-        self.run(async move { s.library.delete_playlist(id).await })
-            .await?;
+        self.run(async move {
+            let link = load_remote_playlist_link(&s.library, id).await;
+            s.library.delete_playlist(id).await?;
+            if let Some(link) = link {
+                let resolver = s.resolver.clone();
+                tokio::spawn(async move {
+                    if let Ok(server) = resolver.server_for(SourceId(link.source_id)).await {
+                        if let Err(e) = server.delete_playlist(&link.remote_id).await {
+                            tracing::debug!(
+                                target: "core::remote_writeback",
+                                source_id = link.source_id,
+                                error = %e,
+                                "media server delete_playlist write-back failed"
+                            );
+                        }
+                    }
+                });
+            }
+            Ok(())
+        })
+        .await?;
         self.services.events.emit(CoreEvent::LibraryChanged {
             scope: LibraryScope::Playlists,
         });
@@ -66,7 +89,7 @@ impl LibraryService {
             .await
     }
 
-    /// 往歌单加曲目，返回新的位置键。
+    /// 往歌单加曲目，返回新的位置键；若关联了媒体服务器歌单则异步写回。
     pub async fn add_to_playlist(
         &self,
         id: PlaylistId,
@@ -75,16 +98,43 @@ impl LibraryService {
         after_key: Option<String>,
     ) -> Result<String> {
         let s = self.services.clone();
+        let uid_copy = track_uid.clone();
         let key = self
             .run(async move {
-                s.library
+                let pos = s
+                    .library
                     .add_to_playlist(
                         id,
                         TrackUid(track_uid),
                         before_key.as_deref(),
                         after_key.as_deref(),
                     )
-                    .await
+                    .await?;
+                if let Some(link) = load_remote_playlist_link(&s.library, id).await {
+                    let source_id = SourceId(link.source_id);
+                    if let Ok(Some(ext_id)) = s
+                        .library
+                        .find_external_id_by_uid(source_id, &uid_copy)
+                        .await
+                    {
+                        let resolver = s.resolver.clone();
+                        tokio::spawn(async move {
+                            if let Ok(server) = resolver.server_for(source_id).await {
+                                if let Err(e) =
+                                    server.add_to_playlist(&link.remote_id, &[ext_id]).await
+                                {
+                                    tracing::debug!(
+                                        target: "core::remote_writeback",
+                                        %source_id,
+                                        error = %e,
+                                        "media server add_to_playlist write-back failed"
+                                    );
+                                }
+                            }
+                        });
+                    }
+                }
+                Ok(pos)
             })
             .await?;
         self.services.events.emit(CoreEvent::LibraryChanged {
@@ -93,7 +143,7 @@ impl LibraryService {
         Ok(key)
     }
 
-    /// 从歌单移除一条。
+    /// 从歌单移除一条；若关联了媒体服务器歌单则异步写回。
     pub async fn remove_from_playlist(
         &self,
         id: PlaylistId,
@@ -102,15 +152,104 @@ impl LibraryService {
     ) -> Result<()> {
         let s = self.services.clone();
         self.run(async move {
+            let link = load_remote_playlist_link(&s.library, id).await;
+            let removed_uid = if link.is_some() {
+                if let Some(uid) = expected_track_uid.clone() {
+                    Some(uid)
+                } else {
+                    s.library
+                        .playlist_items(id, 0, 1000)
+                        .await
+                        .ok()
+                        .and_then(|items| {
+                            items
+                                .into_iter()
+                                .find(|e| e.item.position_key == position_key)
+                                .map(|e| e.item.track_uid)
+                        })
+                }
+            } else {
+                None
+            };
             s.library
                 .remove_from_playlist(id, &position_key, expected_track_uid.as_deref())
-                .await
+                .await?;
+            if let (Some(link), Some(uid)) = (link, removed_uid) {
+                let source_id = SourceId(link.source_id);
+                if let Ok(Some(ext_id)) = s.library.find_external_id_by_uid(source_id, &uid).await {
+                    let resolver = s.resolver.clone();
+                    tokio::spawn(async move {
+                        if let Ok(server) = resolver.server_for(source_id).await {
+                            if let Err(e) = server
+                                .remove_from_playlist(&link.remote_id, &ext_id, None)
+                                .await
+                            {
+                                tracing::debug!(
+                                    target: "core::remote_writeback",
+                                    %source_id,
+                                    error = %e,
+                                    "media server remove_from_playlist write-back failed"
+                                );
+                            }
+                        }
+                    });
+                }
+            }
+            Ok(())
         })
         .await?;
         self.services.events.emit(CoreEvent::LibraryChanged {
             scope: LibraryScope::Playlists,
         });
         Ok(())
+    }
+
+    /// 主动从指定媒体服务器拉取并关联全部远端歌单，返回同步的歌单数。
+    pub async fn sync_source_playlists(&self, source_id: SourceId) -> Result<u32> {
+        let s = self.services.clone();
+        self.run(async move {
+            let server = s.resolver.server_for(source_id).await?;
+            sync_remote_playlists(server, s.library.clone(), source_id, s.events.clone()).await
+        })
+        .await
+    }
+
+    /// 把本地歌单推送创建到指定媒体服务器，并建立双向写回绑定，返回服务器歌单 ID。
+    pub async fn push_playlist_to_source(
+        &self,
+        id: PlaylistId,
+        source_id: SourceId,
+    ) -> Result<String> {
+        let s = self.services.clone();
+        self.run(async move {
+            let playlist = s.library.get_playlist(id).await?;
+            let items = s.library.playlist_items(id, 0, 1000).await?;
+            let mut ext_ids = Vec::new();
+            for item in items {
+                if let Ok(Some(ext)) = s
+                    .library
+                    .find_external_id_by_uid(source_id, &item.item.track_uid)
+                    .await
+                {
+                    ext_ids.push(ext);
+                }
+            }
+            let server = s.resolver.server_for(source_id).await?;
+            let created = server.create_playlist(&playlist.name, &ext_ids).await?;
+            if !created.external_id.trim().is_empty() {
+                save_remote_playlist_link(
+                    &s.library,
+                    id,
+                    &RemotePlaylistLink {
+                        source_id: source_id.0,
+                        remote_id: created.external_id.clone(),
+                    },
+                )
+                .await?;
+            }
+            Ok(created.external_id)
+        })
+        .await
     }
 
     /// 在歌单里移动一条。
@@ -270,6 +409,20 @@ impl LibraryService {
 }
 
 impl LekisCore {
+    /// 主动从指定媒体服务器拉取并关联全部远端歌单，返回同步的歌单数。
+    pub async fn sync_source_playlists(&self, source_id: SourceId) -> Result<u32> {
+        self.library().sync_source_playlists(source_id).await
+    }
+
+    /// 把本地歌单推送创建到指定媒体服务器，并建立双向写回绑定，返回服务器歌单 ID。
+    pub async fn push_playlist_to_source(
+        &self,
+        id: PlaylistId,
+        source_id: SourceId,
+    ) -> Result<String> {
+        self.library().push_playlist_to_source(id, source_id).await
+    }
+
     /// 新建歌单。
     pub async fn create_playlist(&self, name: String) -> Result<PlaylistId> {
         self.library().create_playlist(name).await

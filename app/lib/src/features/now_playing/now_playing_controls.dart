@@ -177,6 +177,21 @@ class NowPlayingActions extends ConsumerWidget {
         ),
         // Pick another Lekis device to play on / control.
         action(
+          key: const ValueKey('now-playing.actions.tools'),
+          tooltip: l10n.pick('倍速 / A-B 复读 / 章节', 'Speed, A-B Loop & Chapters'),
+          selected: ref.watch(
+            playbackProvider.select(
+              (s) =>
+                  (s.playbackSpeed - 1.0).abs() > 0.03 ||
+                  s.skipSilence ||
+                  s.abLoopAMs != null,
+            ),
+          ),
+          icon: Icons.speed_rounded,
+          selectedIcon: Icons.speed_rounded,
+          onPressed: hasTrack ? () => showPlaybackToolsSheet(context) : null,
+        ),
+        action(
           key: equalizerKey,
           tooltip: l10n.pick('均衡器', 'Equalizer'),
           selected: false,

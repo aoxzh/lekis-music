@@ -24,6 +24,7 @@ pub mod output;
 pub mod queue;
 pub mod resample;
 pub mod session;
+pub mod tempo;
 pub mod vfs_access;
 
 #[cfg(test)]

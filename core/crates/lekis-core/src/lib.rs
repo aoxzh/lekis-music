@@ -93,12 +93,15 @@ pub use lekis_plugin_host::{
     register_native_plugin_executor, AndroidNativeSpec, NativePluginExecutor, NativePluginRequest,
 };
 pub use lekis_vfs::ShareInfo;
-pub use platform::{CredentialStore, MemoryCredentialStore, PlatformServices};
+pub use platform::{
+    evaluate_network_away, CredentialStore, MemoryCredentialStore, NetworkEnvironment,
+    PlatformServices,
+};
 pub use plugins::{
     PluginBrowsePage, PluginFolder, PluginInfo, PluginPermissions, PluginSettingView, VideoTarget,
 };
 pub use podcast::{
-    DirectoryPodcast, OpmlImportReport, PodcastRefreshReport, PODCAST_DIRECTORY_MAX,
+    DirectoryPodcast, OpmlImportReport, PodcastChapter, PodcastRefreshReport, PODCAST_DIRECTORY_MAX,
 };
 pub use radio::{
     RadioFilterOption, RadioFilterOptions, RadioPage, RadioQuery, RadioSort, RADIO_PAGE_MAX,
@@ -144,6 +147,18 @@ pub mod settings {
     pub const STREAM_CACHE_LIMIT_MB: &str = "cache.stream_limit_mb";
     /// 自动统一资料库合并开关（`"true"` / `"false"`，默认开，SRC-13）。
     pub const UNIFIED_AUTO_MERGE: &str = "library.unified_auto_merge";
+    /// 播放倍速（`"0.5"`..`"3.0"`，默认 `"1.0"`）。
+    pub const PLAYBACK_SPEED: &str = "playback.speed";
+    /// 跳过静音开关（`"true"` / `"false"`，默认关）。
+    pub const SKIP_SILENCE: &str = "playback.skip_silence";
+    /// 队列播完自动漫游续播（`"true"` / `"false"`，默认关）。
+    pub const AUTO_CONTINUE: &str = "playback.auto_continue";
+    /// 播客听完自动清理离线单集文件（`"true"` / `"false"`，默认开）。
+    pub const PODCAST_AUTO_DELETE_PLAYED: &str = "podcast.auto_delete_played";
+    /// 家庭 Wi-Fi SSID 列表（逗号或换行分隔；留空时所有 Wi-Fi 均视作在家）。
+    pub const HOME_SSIDS: &str = "network.home_ssids";
+    /// 计费网络 / 低电量下暂停后台扫描与离线下载（`"true"` / `"false"`，默认开）。
+    pub const PAUSE_ON_METERED: &str = "network.pause_on_metered";
 }
 
 /// Search Spotify without persisting a short-lived user-provided token.

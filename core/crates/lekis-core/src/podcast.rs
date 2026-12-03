@@ -20,7 +20,7 @@ use lekis_types::{
 };
 use quick_xml::events::{BytesStart, Event};
 use quick_xml::{Reader, XmlVersion};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use std::time::Duration;
 use url::Url;
 
@@ -74,6 +74,41 @@ pub struct DirectoryPodcast {
     pub subscribed: bool,
 }
 
+/// 播客单集章节（来自 Podlove Simple Chapters `psc:chapters` 或 Podcasting 2.0 JSON chapters）。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PodcastChapter {
+    /// 章节起始时间（毫秒）。
+    pub start_ms: u64,
+    /// 章节标题。
+    pub title: String,
+    /// 可选外链。
+    pub url: Option<String>,
+    /// 可选章节配图。
+    pub img: Option<String>,
+}
+
+/// 播客离线单集本地路径在 `setting` 表中的键。
+pub(crate) fn podcast_offline_key(id: PodcastEpisodeId) -> String {
+    format!("podcast.offline.{}", id.0)
+}
+
+fn fnv1a_hex(input: &str) -> String {
+    let mut hash: u64 = 0xcbf29ce484222325;
+    for b in input.as_bytes() {
+        hash ^= u64::from(*b);
+        hash = hash.wrapping_mul(0x100000001b3);
+    }
+    format!("{hash:016x}")
+}
+
+fn podcast_chapters_key(guid: &str) -> String {
+    format!("podcast.chapters.{}", fnv1a_hex(guid))
+}
+
+fn podcast_chapters_url_key(guid: &str) -> String {
+    format!("podcast.chapters_url.{}", fnv1a_hex(guid))
+}
+
 /// 解析后的 RSS。
 #[derive(Debug, Clone, PartialEq)]
 pub struct ParsedFeed {
@@ -81,6 +116,10 @@ pub struct ParsedFeed {
     pub podcast: Podcast,
     /// 单集（新的在前，`id` 为 0）。
     pub episodes: Vec<PodcastEpisode>,
+    /// 按单集 `guid` 索引的内嵌章节列表（Podlove Simple Chapters）。
+    pub chapters: std::collections::HashMap<String, Vec<PodcastChapter>>,
+    /// 按单集 `guid` 索引的外部 JSON 章节 URL（`podcast:chapters`）。
+    pub chapters_urls: std::collections::HashMap<String, String>,
 }
 
 /// OPML 里的一条订阅。
@@ -658,11 +697,55 @@ fn parse_rss_channel(channel: &Node, feed_url: &str, base: Option<&Url>) -> Pars
     collect_categories(channel, &mut categories);
     podcast.categories = categories;
 
-    let episodes = channel
-        .children("item")
-        .filter_map(|item| parse_rss_item(item, base))
+    let mut episodes = Vec::new();
+    let mut chapters = std::collections::HashMap::new();
+    let mut chapters_urls = std::collections::HashMap::new();
+    for item in channel.children("item") {
+        let Some(ep) = parse_rss_item(item, base) else {
+            continue;
+        };
+        let item_chapters = parse_psc_chapters(item);
+        if !item_chapters.is_empty() {
+            chapters.insert(ep.guid.clone(), item_chapters);
+        } else if let Some(url) = item
+            .child("podcast:chapters")
+            .and_then(|c| c.attr("url"))
+            .and_then(|u| resolve_url(base, u))
+        {
+            chapters_urls.insert(ep.guid.clone(), url);
+        }
+        episodes.push(ep);
+    }
+    ParsedFeed {
+        podcast,
+        episodes,
+        chapters,
+        chapters_urls,
+    }
+}
+
+fn parse_psc_chapters(item: &Node) -> Vec<PodcastChapter> {
+    let Some(container) = item.child("psc:chapters") else {
+        return Vec::new();
+    };
+    let mut out: Vec<PodcastChapter> = container
+        .children("psc:chapter")
+        .filter_map(|ch| {
+            let start = ch.attr("start").and_then(parse_duration_ms)?;
+            let title = ch.attr("title")?.trim().to_string();
+            if title.is_empty() {
+                return None;
+            }
+            Some(PodcastChapter {
+                start_ms: start,
+                title,
+                url: ch.attr("href").map(str::to_string),
+                img: ch.attr("image").map(str::to_string),
+            })
+        })
         .collect();
-    ParsedFeed { podcast, episodes }
+    out.sort_by_key(|c| c.start_ms);
+    out
 }
 
 fn collect_categories(node: &Node, out: &mut Vec<String>) {
@@ -840,7 +923,12 @@ fn parse_atom(feed: &Node, feed_url: &str, base: Option<&Url>) -> ParsedFeed {
             Some(episode)
         })
         .collect();
-    ParsedFeed { podcast, episodes }
+    ParsedFeed {
+        podcast,
+        episodes,
+        chapters: std::collections::HashMap::new(),
+        chapters_urls: std::collections::HashMap::new(),
+    }
 }
 
 fn is_audio_or_video(mime: Option<&str>) -> bool {
@@ -1602,6 +1690,186 @@ impl LekisCore {
         Ok(export_opml(&subs))
     }
 
+    /// 读取播客单集的章节列表（优先返回 RSS 内嵌 Podlove 章节，否则按需拉取 `podcast:chapters` JSON 并缓存）。
+    pub async fn podcast_episode_chapters(
+        &self,
+        episode_id: PodcastEpisodeId,
+    ) -> Result<Vec<PodcastChapter>> {
+        let s = self.services.clone();
+        self.run(async move {
+            let ep = s.library.podcast_episode(episode_id).await?;
+            let key = podcast_chapters_key(&ep.guid);
+            if let Ok(Some(raw)) = s.library.get_setting(&key).await {
+                if let Ok(list) = serde_json::from_str::<Vec<PodcastChapter>>(&raw) {
+                    return Ok(list);
+                }
+            }
+            let url_key = podcast_chapters_url_key(&ep.guid);
+            let Some(url) = s.library.get_setting(&url_key).await.ok().flatten() else {
+                return Ok(Vec::new());
+            };
+            let resp = s
+                .podcast
+                .client
+                .get(&url)
+                .send()
+                .await
+                .map_err(|e| LekisError::new(ErrorCode::Network, format!("fetch podcast chapters: {e}")))?;
+            if !resp.status().is_success() {
+                return Ok(Vec::new());
+            }
+            let body = resp
+                .text()
+                .await
+                .map_err(|e| LekisError::new(ErrorCode::Network, format!("read podcast chapters: {e}")))?;
+            #[derive(Deserialize)]
+            struct JsonChaptersDoc {
+                #[serde(default)]
+                chapters: Vec<JsonChapterItem>,
+            }
+            #[derive(Deserialize)]
+            #[serde(rename_all = "camelCase")]
+            struct JsonChapterItem {
+                start_time: f64,
+                #[serde(default)]
+                title: String,
+                url: Option<String>,
+                img: Option<String>,
+            }
+            let parsed: JsonChaptersDoc = match serde_json::from_str(&body) {
+                Ok(doc) => doc,
+                Err(_) => return Ok(Vec::new()),
+            };
+            let mut chapters: Vec<PodcastChapter> = parsed
+                .chapters
+                .into_iter()
+                .filter(|c| !c.title.trim().is_empty() && c.start_time.is_finite() && c.start_time >= 0.0)
+                .map(|c| PodcastChapter {
+                    start_ms: (c.start_time * 1_000.0) as u64,
+                    title: c.title.trim().to_string(),
+                    url: c.url,
+                    img: c.img,
+                })
+                .collect();
+            chapters.sort_by_key(|c| c.start_ms);
+            if let Ok(raw) = serde_json::to_string(&chapters) {
+                let _ = s.library.set_setting(&key, &raw).await;
+            }
+            Ok(chapters)
+        })
+        .await
+    }
+
+    /// 离线下载播客单集音频到本地目录（原子 `.part` 写入，播放时优先本地零流量播放）。
+    pub async fn podcast_download_episode(&self, episode_id: PodcastEpisodeId) -> Result<String> {
+        let s = self.services.clone();
+        let path = self
+            .run(async move {
+                let ep = s.library.podcast_episode(episode_id).await?;
+                let dir = s.config.data_dir.join("podcast_offline");
+                tokio::fs::create_dir_all(&dir).await?;
+                let ext = Url::parse(&ep.audio_url)
+                    .ok()
+                    .and_then(|u| {
+                        u.path_segments()
+                            .and_then(|mut segs| segs.next_back().map(str::to_string))
+                    })
+                    .and_then(|name| {
+                        std::path::Path::new(&name)
+                            .extension()
+                            .and_then(|e| e.to_str())
+                            .map(|e| e.to_ascii_lowercase())
+                    })
+                    .filter(|e| matches!(e.as_str(), "mp3" | "m4a" | "aac" | "ogg" | "opus" | "flac" | "wav"))
+                    .unwrap_or_else(|| "mp3".to_string());
+                let final_path = dir.join(format!("ep-{}.{}", episode_id.0, ext));
+                let part_path = dir.join(format!("ep-{}.{}.part", episode_id.0, now_ms()));
+
+                let mut resp = s
+                    .podcast
+                    .client
+                    .get(&ep.audio_url)
+                    .send()
+                    .await
+                    .map_err(|e| LekisError::new(ErrorCode::Network, format!("podcast download: {e}")))?;
+                if !resp.status().is_success() {
+                    return Err(LekisError::new(
+                        ErrorCode::Network,
+                        format!("podcast download HTTP {}", resp.status().as_u16()),
+                    ));
+                }
+                use tokio::io::AsyncWriteExt;
+                let mut file = tokio::fs::File::create(&part_path).await?;
+                loop {
+                    match resp.chunk().await {
+                        Ok(Some(bytes)) => {
+                            if let Err(e) = file.write_all(&bytes).await {
+                                let _ = tokio::fs::remove_file(&part_path).await;
+                                return Err(e.into());
+                            }
+                        }
+                        Ok(None) => break,
+                        Err(e) => {
+                            let _ = tokio::fs::remove_file(&part_path).await;
+                            return Err(LekisError::new(
+                                ErrorCode::Network,
+                                format!("podcast download stream: {e}"),
+                            ));
+                        }
+                    }
+                }
+                file.flush().await?;
+                drop(file);
+                tokio::fs::rename(&part_path, &final_path).await?;
+                let path_str = final_path.to_string_lossy().to_string();
+                s.library
+                    .set_setting(&podcast_offline_key(episode_id), &path_str)
+                    .await?;
+                Ok(path_str)
+            })
+            .await?;
+        self.services.events.emit(user_state_event());
+        Ok(path)
+    }
+
+    /// 删除已离线下载的播客单集本地文件。
+    pub async fn podcast_delete_episode_download(
+        &self,
+        episode_id: PodcastEpisodeId,
+    ) -> Result<()> {
+        let s = self.services.clone();
+        self.run(async move {
+            let key = podcast_offline_key(episode_id);
+            if let Ok(Some(path)) = s.library.get_setting(&key).await {
+                let _ = tokio::fs::remove_file(&path).await;
+            }
+            let _ = s.library.set_setting(&key, "").await;
+            Ok(())
+        })
+        .await?;
+        self.services.events.emit(user_state_event());
+        Ok(())
+    }
+
+    /// 查询播客单集是否已有本地离线文件（文件存在时返回绝对路径）。
+    pub async fn podcast_episode_local_path(
+        &self,
+        episode_id: PodcastEpisodeId,
+    ) -> Result<Option<String>> {
+        let s = self.services.clone();
+        self.run(async move {
+            let key = podcast_offline_key(episode_id);
+            let Some(path) = s.library.get_setting(&key).await? else {
+                return Ok(None);
+            };
+            if path.trim().is_empty() || !std::path::Path::new(&path).is_file() {
+                return Ok(None);
+            }
+            Ok(Some(path))
+        })
+        .await
+    }
+
     /// 保存播放会话时顺带写回播客进度（由 `save_playback_state` 调用）。
     #[allow(dead_code)]
     pub(crate) async fn podcast_save_progress(&self, snap: &crate::PlaybackSnapshot) -> Result<()> {
@@ -1634,6 +1902,24 @@ pub(crate) async fn save_progress(
             s.library
                 .podcast_update_progress(episode_id, 0, Some(true), now_ms())
                 .await?;
+            // 播客已听单集自动清理离线文件（默认开启，节省存储空间）。
+            let auto_clean = s
+                .library
+                .get_setting(crate::settings::PODCAST_AUTO_DELETE_PLAYED)
+                .await
+                .ok()
+                .flatten()
+                .map(|v| v.trim() != "false" && v.trim() != "0")
+                .unwrap_or(true);
+            if auto_clean {
+                let key = podcast_offline_key(episode_id);
+                if let Ok(Some(path)) = s.library.get_setting(&key).await {
+                    if !path.trim().is_empty() {
+                        let _ = tokio::fs::remove_file(&path).await;
+                        let _ = s.library.set_setting(&key, "").await;
+                    }
+                }
+            }
         } else if position > 0 {
             s.library
                 .podcast_update_progress(episode_id, position, None, now_ms())
@@ -1679,9 +1965,27 @@ async fn fetch_and_store(
     match s.podcast.fetch_feed(feed_url).await {
         Ok(mut parsed) => {
             parsed.podcast.itunes_id = itunes_id;
-            s.library
+            let chapters = std::mem::take(&mut parsed.chapters);
+            let chapters_urls = std::mem::take(&mut parsed.chapters_urls);
+            let stored = s
+                .library
                 .podcast_store_feed(parsed.podcast, parsed.episodes)
-                .await
+                .await?;
+            for (guid, list) in chapters {
+                if let Ok(raw) = serde_json::to_string(&list) {
+                    let _ = s
+                        .library
+                        .set_setting(&podcast_chapters_key(&guid), &raw)
+                        .await;
+                }
+            }
+            for (guid, url) in chapters_urls {
+                let _ = s
+                    .library
+                    .set_setting(&podcast_chapters_url_key(&guid), &url)
+                    .await;
+            }
+            Ok(stored)
         }
         Err(e) => {
             if let Some(p) = s.library.podcast_by_feed_url(feed_url).await? {

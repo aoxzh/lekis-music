@@ -27,7 +27,22 @@ mod md5;
 mod xml;
 
 use async_trait::async_trait;
-use lekis_types::{Lyrics, Result, SourceKind};
+use lekis_types::{LekisError, Lyrics, Result, SourceKind};
+
+/// 媒体服务器上的一个歌单（支持双向同步）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RemotePlaylist {
+    /// 服务器上的歌单 ID。
+    pub external_id: String,
+    /// 歌单名称。
+    pub name: String,
+    /// 歌单简介 / 备注（可选）。
+    pub comment: Option<String>,
+    /// 曲目数（列表接口可能不返回明细，仅给总数）。
+    pub track_count: u32,
+    /// 歌单内曲目的服务器 `external_id` 列表（按顺序）。
+    pub track_external_ids: Vec<String>,
+}
 
 /// 服务器上的一首歌（同步到本地资料库前的中间形式）。
 #[derive(Debug, Clone, PartialEq)]
@@ -111,4 +126,60 @@ pub trait MediaServer: Send + Sync {
 
     /// 上报播放（服务器自己的播放统计）。
     async fn scrobble(&self, external_id: &str, played_at_ms: i64) -> Result<()>;
+
+    /// 双向写回收藏 / 红心状态。
+    async fn set_loved(&self, _external_id: &str, _loved: bool) -> Result<()> {
+        Err(LekisError::unsupported("server set_loved not supported"))
+    }
+
+    /// 列出服务器上的歌单摘要。
+    async fn list_playlists(&self) -> Result<Vec<RemotePlaylist>> {
+        Ok(Vec::new())
+    }
+
+    /// 读取服务器上单个歌单的完整曲目列表。
+    async fn get_playlist(&self, _playlist_id: &str) -> Result<RemotePlaylist> {
+        Err(LekisError::unsupported("server get_playlist not supported"))
+    }
+
+    /// 在服务器上创建新歌单。
+    async fn create_playlist(
+        &self,
+        _name: &str,
+        _track_external_ids: &[String],
+    ) -> Result<RemotePlaylist> {
+        Err(LekisError::unsupported(
+            "server create_playlist not supported",
+        ))
+    }
+
+    /// 往服务器歌单追加曲目。
+    async fn add_to_playlist(
+        &self,
+        _playlist_id: &str,
+        _track_external_ids: &[String],
+    ) -> Result<()> {
+        Err(LekisError::unsupported(
+            "server add_to_playlist not supported",
+        ))
+    }
+
+    /// 从服务器歌单移除曲目（优先按 `index`，否则按 `track_external_id` 定位）。
+    async fn remove_from_playlist(
+        &self,
+        _playlist_id: &str,
+        _track_external_id: &str,
+        _index: Option<usize>,
+    ) -> Result<()> {
+        Err(LekisError::unsupported(
+            "server remove_from_playlist not supported",
+        ))
+    }
+
+    /// 删除服务器上的歌单。
+    async fn delete_playlist(&self, _playlist_id: &str) -> Result<()> {
+        Err(LekisError::unsupported(
+            "server delete_playlist not supported",
+        ))
+    }
 }

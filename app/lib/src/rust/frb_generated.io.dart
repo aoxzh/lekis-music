@@ -26,6 +26,7 @@ import 'api/dto/plugin.dart';
 import 'api/dto/radio.dart';
 import 'api/dto/source.dart';
 import 'api/error.dart';
+import 'api/global_hotkeys.dart';
 import 'api/lyric_search.dart';
 import 'api/media_controls.dart';
 import 'api/music_export.dart';
@@ -55,6 +56,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   Map<String, String> dco_decode_Map_String_String_None(dynamic raw);
+
+  @protected
+  RustStreamSink<String> dco_decode_StreamSink_String_Sse(dynamic raw);
 
   @protected
   RustStreamSink<ConnectEventDto> dco_decode_StreamSink_connect_event_dto_Sse(
@@ -488,6 +492,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<PluginSettingDto> dco_decode_list_plugin_setting_dto(dynamic raw);
 
   @protected
+  List<PodcastChapterDto> dco_decode_list_podcast_chapter_dto(dynamic raw);
+
+  @protected
   List<PodcastDto> dco_decode_list_podcast_dto(dynamic raw);
 
   @protected
@@ -758,6 +765,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PluginSettingDto dco_decode_plugin_setting_dto(dynamic raw);
 
   @protected
+  PodcastChapterDto dco_decode_podcast_chapter_dto(dynamic raw);
+
+  @protected
   PodcastDto dco_decode_podcast_dto(dynamic raw);
 
   @protected
@@ -936,6 +946,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   Map<String, String> sse_decode_Map_String_String_None(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  RustStreamSink<String> sse_decode_StreamSink_String_Sse(
     SseDeserializer deserializer,
   );
 
@@ -1513,6 +1528,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<PodcastChapterDto> sse_decode_list_podcast_chapter_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<PodcastDto> sse_decode_list_podcast_dto(SseDeserializer deserializer);
 
   @protected
@@ -1847,6 +1867,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PluginSettingDto sse_decode_plugin_setting_dto(SseDeserializer deserializer);
 
   @protected
+  PodcastChapterDto sse_decode_podcast_chapter_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   PodcastDto sse_decode_podcast_dto(SseDeserializer deserializer);
 
   @protected
@@ -2067,6 +2092,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_Map_String_String_None(
     Map<String, String> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_StreamSink_String_Sse(
+    RustStreamSink<String> self,
     SseSerializer serializer,
   );
 
@@ -2782,6 +2813,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_podcast_chapter_dto(
+    List<PodcastChapterDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_podcast_dto(
     List<PodcastDto> self,
     SseSerializer serializer,
@@ -3225,6 +3262,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_plugin_setting_dto(
     PluginSettingDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_podcast_chapter_dto(
+    PodcastChapterDto self,
     SseSerializer serializer,
   );
 

@@ -261,3 +261,21 @@ pub async fn split_track_source(
         .await?
         .0)
 }
+
+/// 上报精细网络与电量环境（结合家庭 SSID 列表决定 Home/Away）。
+pub async fn set_network_environment(
+    away: bool,
+    metered: bool,
+    low_battery: bool,
+    current_ssid: Option<String>,
+) -> Result<(), CoreError> {
+    core()
+        .set_network_environment(lekis_core::NetworkEnvironment {
+            away,
+            metered,
+            low_battery,
+            current_ssid,
+        })
+        .await;
+    Ok(())
+}

@@ -221,6 +221,22 @@ pub fn set_shuffle(mode: ShuffleModeDto) -> Result<(), CoreError> {
     Ok(core().playback().set_shuffle(mode.into())?)
 }
 
+/// 设置播放倍速（`0.5..=3.0`，WSOLA 变速不变调）。
+pub async fn set_playback_speed(speed: f32) -> Result<(), CoreError> {
+    Ok(core().playback().set_playback_speed(speed).await?)
+}
+
+/// 开关跳过静音。
+pub async fn set_skip_silence(enabled: bool) -> Result<(), CoreError> {
+    Ok(core().playback().set_skip_silence(enabled).await?)
+}
+
+/// 设置或清除 A-B 复读区间（毫秒）。
+#[frb(sync)]
+pub fn set_ab_loop(a_ms: Option<u64>, b_ms: Option<u64>) -> Result<(), CoreError> {
+    Ok(core().playback().set_ab_loop(a_ms, b_ms)?)
+}
+
 #[frb(sync)]
 pub fn set_volume(volume: f32) -> Result<(), CoreError> {
     Ok(core().playback().set_volume(volume)?)

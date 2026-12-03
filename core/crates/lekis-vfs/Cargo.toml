@@ -20,6 +20,8 @@ percent-encoding.workspace = true
 url.workspace = true
 # SFTP 私钥凭据（`{"private_key": ..., "passphrase": ...}`）
 serde_json.workspace = true
+# 本地文件夹实时监听（LIB-04）
+notify.workspace = true
 
 # WebDAV（SRC-03）
 reqwest.workspace = true

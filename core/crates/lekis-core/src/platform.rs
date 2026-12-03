@@ -46,9 +46,58 @@ impl CredentialStore for MemoryCredentialStore {
     }
 }
 
-/// 平台注入的全部能力。
+/// 平台注入的精细网络与电量状态（SRC-14）。
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct NetworkEnvironment {
+    /// 基础连接是否处于移动网络 / 在外。
+    pub away: bool,
+    /// 当前是否计费网络（蜂窝或热点）。
+    pub metered: bool,
+    /// 设备是否处于低电量且未充电状态。
+    pub low_battery: bool,
+    /// 当前连接的 Wi-Fi SSID（拿不到或非 Wi-Fi 时为 `None`）。
+    pub current_ssid: Option<String>,
+}
+
+impl NetworkEnvironment {
+    /// 当前是否应暂停重型后台任务（扫描 / 自动下载）。
+    pub fn should_throttle_background(&self, pause_on_metered: bool) -> bool {
+        self.low_battery || (pause_on_metered && self.metered)
+    }
+}
+
+/// 结合用户配置的家庭 SSID 列表，综合判定当前是否属于「在外」网络。
 ///
-/// TODO：网络状态（是否计费网络、当前 SSID，用于 SRC-14）、电量与充电状态（后台任务调度）。
+/// - 移动网络（`env.away == true`）直接判定为在外；
+/// - 若用户配置了非空 `home_ssids` 且当前能拿到 `current_ssid`，则仅当 SSID 命中列表（不区分大小写、去首尾引号）才视作在家；
+/// - 其余情况（未配置 SSID 列表或有线/无 SSID）沿用 `env.away`。
+pub fn evaluate_network_away(env: &NetworkEnvironment, home_ssids_raw: Option<&str>) -> bool {
+    if env.away {
+        return true;
+    }
+    let Some(raw) = home_ssids_raw else {
+        return false;
+    };
+    let configured: Vec<String> = raw
+        .split([',', ';', '\n', '\r'])
+        .map(|s| s.trim().trim_matches('"').to_lowercase())
+        .filter(|s| !s.is_empty())
+        .collect();
+    if configured.is_empty() {
+        return false;
+    }
+    let Some(ssid) = env
+        .current_ssid
+        .as_deref()
+        .map(|s| s.trim().trim_matches('"').to_lowercase())
+        .filter(|s| !s.is_empty() && s != "<unknown ssid>")
+    else {
+        return false;
+    };
+    !configured.iter().any(|home| home == &ssid)
+}
+
+/// 平台注入的全部能力。
 #[derive(Clone)]
 pub struct PlatformServices {
     /// 凭据存储。
@@ -61,5 +110,28 @@ impl PlatformServices {
         Self {
             credentials: Arc::new(MemoryCredentialStore::default()),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn evaluate_network_away_respects_home_ssids() {
+        let cafe = NetworkEnvironment {
+            away: false,
+            metered: false,
+            low_battery: false,
+            current_ssid: Some("\"Starbucks-WiFi\"".into()),
+        };
+        assert!(!evaluate_network_away(&cafe, None));
+        assert!(evaluate_network_away(&cafe, Some("Home5G, Home2.4G")));
+
+        let home = NetworkEnvironment {
+            current_ssid: Some("home5g".into()),
+            ..cafe
+        };
+        assert!(!evaluate_network_away(&home, Some("Home5G, Home2.4G")));
     }
 }

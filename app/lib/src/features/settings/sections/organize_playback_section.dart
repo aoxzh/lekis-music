@@ -196,6 +196,11 @@ class _PlaybackSection extends ConsumerWidget {
         ? SettingsStrings.crossfadeOff
         : SettingsStrings.crossfadeSeconds(ms ~/ 1000);
     final video = ref.watch(settingProvider(SettingKeys.video));
+    final autoContinue = ref.watch(settingProvider(SettingKeys.autoContinue));
+    final podcastAutoDelete = ref.watch(
+      settingProvider(SettingKeys.podcastAutoDeletePlayed),
+    );
+    final homeSsids = ref.watch(settingProvider(SettingKeys.homeSsids));
     final replayGain = ref.watch(settingProvider(SettingKeys.replayGain));
     final rgMode = ReplayGainMode.fromStorage(replayGain.value);
     final colors = context.lekisColors;
@@ -421,6 +426,96 @@ class _PlaybackSection extends ConsumerWidget {
               ],
             ),
           ),
+        SettingsSwitchTile(
+          key: const ValueKey('playback.auto-continue'),
+          icon: Icons.all_inclusive_rounded,
+          title: L10n.tr('队列播完自动漫游续播', 'Auto-continue radio'),
+          subtitle: L10n.tr(
+            '列表播完且未开循环时，自动从曲库续播相似 / 未听曲目',
+            'Append unplayed library tracks when queue finishes',
+          ),
+          value: autoContinue.value == 'true',
+          onChanged: autoContinue.isLoading
+              ? null
+              : (v) => settingsGuard(
+                  context,
+                  () => ref
+                      .read(settingProvider(SettingKeys.autoContinue).notifier)
+                      .set(v ? 'true' : 'false'),
+                ),
+        ),
+        SettingsSwitchTile(
+          key: const ValueKey('podcast.auto-delete-played'),
+          icon: Icons.auto_delete_outlined,
+          title: L10n.tr('播客听完自动清理离线文件', 'Auto-delete played podcasts'),
+          subtitle: L10n.tr(
+            '播客单集播完后自动删除已下载的离线音频以释放空间',
+            'Remove downloaded episode files once finished',
+          ),
+          value: podcastAutoDelete.value != 'false',
+          onChanged: podcastAutoDelete.isLoading
+              ? null
+              : (v) => settingsGuard(
+                  context,
+                  () => ref
+                      .read(
+                        settingProvider(
+                          SettingKeys.podcastAutoDeletePlayed,
+                        ).notifier,
+                      )
+                      .set(v ? 'true' : 'false'),
+                ),
+        ),
+        SettingsTile(
+          key: const ValueKey('network.home-ssids'),
+          icon: Icons.wifi_find_rounded,
+          title: L10n.tr('家庭 Wi-Fi 名称（SSID）', 'Home Wi-Fi SSIDs'),
+          subtitle: Text(
+            (homeSsids.value ?? '').trim().isEmpty
+                ? L10n.tr(
+                    '未设置（任意 Wi-Fi 均视作在家）；填入后仅命中家庭 Wi-Fi 才优先局域网 NAS',
+                    'Not set (all Wi-Fi treated as Home); set comma-separated SSIDs for accurate LAN failover',
+                  )
+                : homeSsids.value!.trim(),
+          ),
+          chevron: true,
+          onTap: () async {
+            final ctrl = TextEditingController(text: homeSsids.value ?? '');
+            final saved = await showLekisPanel<String>(
+              context,
+              builder: (dialog) => LekisPanel(
+                title: L10n.tr('家庭 Wi-Fi 名称（SSID）', 'Home Wi-Fi SSIDs'),
+                body: TextField(
+                  controller: ctrl,
+                  decoration: InputDecoration(
+                    hintText: L10n.tr(
+                      '多个名称用逗号分隔，例如：Home_5G, Home_2.4G',
+                      'Comma-separated, e.g. Home_5G, Home_2.4G',
+                    ),
+                  ),
+                ),
+                actions: [
+                  TextButton(
+                    onPressed: () => Navigator.of(dialog).pop(),
+                    child: Text(SettingsStrings.cancel),
+                  ),
+                  FilledButton(
+                    onPressed: () => Navigator.of(dialog).pop(ctrl.text.trim()),
+                    child: Text(L10n.tr('保存', 'Save')),
+                  ),
+                ],
+              ),
+            );
+            ctrl.dispose();
+            if (saved == null || !context.mounted) return;
+            await settingsGuard(
+              context,
+              () => ref
+                  .read(settingProvider(SettingKeys.homeSsids).notifier)
+                  .set(saved),
+            );
+          },
+        ),
       ],
     );
   }

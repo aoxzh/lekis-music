@@ -148,6 +148,18 @@ void setRepeat({required RepeatModeDto mode}) =>
 void setShuffle({required ShuffleModeDto mode}) =>
     RustLib.instance.api.crateApiCorePlaybackSetShuffle(mode: mode);
 
+/// 设置播放倍速（`0.5..=3.0`，WSOLA 变速不变调）。
+Future<void> setPlaybackSpeed({required double speed}) =>
+    RustLib.instance.api.crateApiCorePlaybackSetPlaybackSpeed(speed: speed);
+
+/// 开关跳过静音。
+Future<void> setSkipSilence({required bool enabled}) =>
+    RustLib.instance.api.crateApiCorePlaybackSetSkipSilence(enabled: enabled);
+
+/// 设置或清除 A-B 复读区间（毫秒）。
+void setAbLoop({BigInt? aMs, BigInt? bMs}) =>
+    RustLib.instance.api.crateApiCorePlaybackSetAbLoop(aMs: aMs, bMs: bMs);
+
 void setVolume({required double volume}) =>
     RustLib.instance.api.crateApiCorePlaybackSetVolume(volume: volume);
 

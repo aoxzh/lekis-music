@@ -14,7 +14,7 @@
 //! Plex 只给 XML（`Accept: application/xml`），解析用 `crate::xml` 里的小树。
 
 use crate::xml::{self, XmlElement};
-use crate::{http, MediaServer, RemoteTrack, StreamQuality, StreamTarget};
+use crate::{http, MediaServer, RemotePlaylist, RemoteTrack, StreamQuality, StreamTarget};
 use async_trait::async_trait;
 use lekis_types::{ErrorCode, LekisError, Lyrics, LyricsFormat, Result, SourceKind};
 use reqwest::Url;
@@ -381,9 +381,239 @@ impl MediaServer for Plex {
         let response = request.send().await.map_err(http::network)?;
         http::ensure_status(&response, "plex scrobble")
     }
+
+    async fn set_loved(&self, external_id: &str, loved: bool) -> Result<()> {
+        if external_id.trim().is_empty() {
+            return Err(LekisError::invalid("empty ratingKey"));
+        }
+        let url = self.url(
+            "/:/rate",
+            &[
+                ("key", external_id.to_string()),
+                ("identifier", "com.plexapp.plugins.library".to_string()),
+                ("rating", if loved { "10" } else { "-1" }.to_string()),
+            ],
+        )?;
+        let mut request = self.client.put(url);
+        for (name, value) in self.headers() {
+            request = request.header(name, value);
+        }
+        let response = request.send().await.map_err(http::network)?;
+        http::ensure_status(&response, "plex rate")
+    }
+
+    async fn list_playlists(&self) -> Result<Vec<RemotePlaylist>> {
+        let root = self
+            .container(
+                "/playlists",
+                &[("playlistType", "audio".to_string())],
+                "plex list playlists",
+            )
+            .await?;
+        Ok(root
+            .children
+            .iter()
+            .filter(|el| el.local_name().eq_ignore_ascii_case("Playlist"))
+            .filter_map(|el| {
+                let id = el.attr("ratingKey")?.trim().to_string();
+                let name = el.attr("title")?.trim().to_string();
+                if id.is_empty() || name.is_empty() {
+                    return None;
+                }
+                let comment = el
+                    .attr("summary")
+                    .map(|s| s.trim().to_string())
+                    .filter(|s| !s.is_empty());
+                let track_count = el
+                    .attr("leafCount")
+                    .and_then(|s| s.parse::<u32>().ok())
+                    .unwrap_or(0);
+                Some(RemotePlaylist {
+                    external_id: id,
+                    name,
+                    comment,
+                    track_count,
+                    track_external_ids: Vec::new(),
+                })
+            })
+            .collect())
+    }
+
+    async fn get_playlist(&self, playlist_id: &str) -> Result<RemotePlaylist> {
+        if playlist_id.trim().is_empty() {
+            return Err(LekisError::invalid("empty playlist ID"));
+        }
+        let root = self
+            .container(
+                &format!("/playlists/{}/items", encode_path_segment(playlist_id)),
+                &[],
+                "plex get playlist",
+            )
+            .await?;
+        let name = root.attr("title").unwrap_or_default().to_string();
+        let track_external_ids: Vec<String> = root
+            .children
+            .iter()
+            .filter(|el| el.local_name().eq_ignore_ascii_case("Track"))
+            .filter_map(|el| el.attr("ratingKey").map(|s| s.to_string()))
+            .collect();
+        Ok(RemotePlaylist {
+            external_id: playlist_id.to_string(),
+            name,
+            comment: None,
+            track_count: track_external_ids.len() as u32,
+            track_external_ids,
+        })
+    }
+
+    async fn create_playlist(
+        &self,
+        name: &str,
+        track_external_ids: &[String],
+    ) -> Result<RemotePlaylist> {
+        let name = name.trim();
+        if name.is_empty() {
+            return Err(LekisError::invalid("empty playlist name"));
+        }
+        let machine_id = self.machine_identifier().await?;
+        let uri = format!(
+            "server://{machine_id}/com.plexapp.plugins.library/library/metadata/{}",
+            track_external_ids.join(",")
+        );
+        let url = self.url(
+            "/playlists",
+            &[
+                ("type", "audio".to_string()),
+                ("title", name.to_string()),
+                ("smart", "0".to_string()),
+                ("uri", uri),
+            ],
+        )?;
+        let mut request = self.client.post(url);
+        for (name, value) in self.headers() {
+            request = request.header(name, value);
+        }
+        let response = request.send().await.map_err(http::network)?;
+        http::ensure_status(&response, "plex create playlist")?;
+        let body = response.text().await.map_err(http::network)?;
+        let external_id = xml::parse(&body)
+            .ok()
+            .and_then(|root| {
+                root.children
+                    .iter()
+                    .find(|el| el.local_name().eq_ignore_ascii_case("Playlist"))
+                    .and_then(|el| el.attr("ratingKey").map(|s| s.to_string()))
+            })
+            .unwrap_or_default();
+        Ok(RemotePlaylist {
+            external_id,
+            name: name.to_string(),
+            comment: None,
+            track_count: track_external_ids.len() as u32,
+            track_external_ids: track_external_ids.to_vec(),
+        })
+    }
+
+    async fn add_to_playlist(
+        &self,
+        playlist_id: &str,
+        track_external_ids: &[String],
+    ) -> Result<()> {
+        if playlist_id.trim().is_empty() || track_external_ids.is_empty() {
+            return Ok(());
+        }
+        let machine_id = self.machine_identifier().await?;
+        let uri = format!(
+            "server://{machine_id}/com.plexapp.plugins.library/library/metadata/{}",
+            track_external_ids.join(",")
+        );
+        let url = self.url(
+            &format!("/playlists/{}/items", encode_path_segment(playlist_id)),
+            &[("uri", uri)],
+        )?;
+        let mut request = self.client.put(url);
+        for (name, value) in self.headers() {
+            request = request.header(name, value);
+        }
+        let response = request.send().await.map_err(http::network)?;
+        http::ensure_status(&response, "plex add to playlist")
+    }
+
+    async fn remove_from_playlist(
+        &self,
+        playlist_id: &str,
+        track_external_id: &str,
+        index: Option<usize>,
+    ) -> Result<()> {
+        if playlist_id.trim().is_empty() {
+            return Err(LekisError::invalid("empty playlist ID"));
+        }
+        let root = self
+            .container(
+                &format!("/playlists/{}/items", encode_path_segment(playlist_id)),
+                &[],
+                "plex playlist items",
+            )
+            .await?;
+        let tracks: Vec<&XmlElement> = root
+            .children
+            .iter()
+            .filter(|el| el.local_name().eq_ignore_ascii_case("Track"))
+            .collect();
+        let playlist_item_id = index
+            .and_then(|i| tracks.get(i).copied())
+            .or_else(|| {
+                tracks
+                    .iter()
+                    .copied()
+                    .find(|el| el.attr("ratingKey") == Some(track_external_id))
+            })
+            .and_then(|el| el.attr("playlistItemID").map(|s| s.to_string()));
+        let Some(item_id) = playlist_item_id else {
+            return Ok(());
+        };
+        let url = self.url(
+            &format!(
+                "/playlists/{}/items/{}",
+                encode_path_segment(playlist_id),
+                encode_path_segment(&item_id)
+            ),
+            &[],
+        )?;
+        let mut request = self.client.delete(url);
+        for (name, value) in self.headers() {
+            request = request.header(name, value);
+        }
+        let response = request.send().await.map_err(http::network)?;
+        http::ensure_status(&response, "plex remove from playlist")
+    }
+
+    async fn delete_playlist(&self, playlist_id: &str) -> Result<()> {
+        if playlist_id.trim().is_empty() {
+            return Err(LekisError::invalid("empty playlist ID"));
+        }
+        let url = self.url(
+            &format!("/playlists/{}", encode_path_segment(playlist_id)),
+            &[],
+        )?;
+        let mut request = self.client.delete(url);
+        for (name, value) in self.headers() {
+            request = request.header(name, value);
+        }
+        let response = request.send().await.map_err(http::network)?;
+        http::ensure_status(&response, "plex delete playlist")
+    }
 }
 
 impl Plex {
+    /// 获取服务器的 `machineIdentifier`（用于创建/更新 Plex 歌单 URI）。
+    async fn machine_identifier(&self) -> Result<String> {
+        let root = self.container("/", &[], "plex identity").await?;
+        root.attr("machineIdentifier")
+            .map(|s| s.to_string())
+            .filter(|s| !s.is_empty())
+            .ok_or_else(|| LekisError::internal("plex server missing machineIdentifier"))
+    }
     /// 取曲目的 `Part.key`（真正的文件路径）。
     async fn part_key(&self, external_id: &str) -> Result<String> {
         let root = self

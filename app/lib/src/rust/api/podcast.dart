@@ -9,7 +9,7 @@ import 'error.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // These functions are ignored because they are not marked as `pub`: `episodes`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `clone`, `clone`, `clone`, `clone`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`
 
 /// 搜索 Apple 播客目录。`country` 是 ISO 3166-1 二位代码（`CN`、`US`）。
 /// 也可以直接传 Apple Podcasts 网页链接。
@@ -121,6 +121,31 @@ Future<OpmlImportReportDto> podcastImportOpml({required String text}) =>
 Future<String> podcastExportOpml() =>
     RustLib.instance.api.crateApiPodcastPodcastExportOpml();
 
+/// 读取播客单集章节列表。
+Future<List<PodcastChapterDto>> podcastEpisodeChapters({
+  required PlatformInt64 episodeId,
+}) => RustLib.instance.api.crateApiPodcastPodcastEpisodeChapters(
+  episodeId: episodeId,
+);
+
+/// 离线下载播客单集，返回本地文件路径。
+Future<String> podcastDownloadEpisode({required PlatformInt64 episodeId}) =>
+    RustLib.instance.api.crateApiPodcastPodcastDownloadEpisode(
+      episodeId: episodeId,
+    );
+
+/// 删除播客单集本地离线文件。
+Future<void> podcastDeleteEpisodeDownload({required PlatformInt64 episodeId}) =>
+    RustLib.instance.api.crateApiPodcastPodcastDeleteEpisodeDownload(
+      episodeId: episodeId,
+    );
+
+/// 查询播客单集是否已离线下载，返回本地路径。
+Future<String?> podcastEpisodeLocalPath({required PlatformInt64 episodeId}) =>
+    RustLib.instance.api.crateApiPodcastPodcastEpisodeLocalPath(
+      episodeId: episodeId,
+    );
+
 /// 目录（搜索 / 排行榜）里的一档节目。
 class DirectoryPodcastDto {
   /// Apple 目录 ID。
@@ -227,6 +252,42 @@ class OpmlImportReportDto {
           added == other.added &&
           alreadySubscribed == other.alreadySubscribed &&
           failed == other.failed;
+}
+
+/// 播客单集章节 DTO。
+class PodcastChapterDto {
+  /// 章节起始时间（毫秒）。
+  final BigInt startMs;
+
+  /// 章节标题。
+  final String title;
+
+  /// 可选外链。
+  final String? url;
+
+  /// 可选章节配图。
+  final String? img;
+
+  const PodcastChapterDto({
+    required this.startMs,
+    required this.title,
+    this.url,
+    this.img,
+  });
+
+  @override
+  int get hashCode =>
+      startMs.hashCode ^ title.hashCode ^ url.hashCode ^ img.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is PodcastChapterDto &&
+          runtimeType == other.runtimeType &&
+          startMs == other.startMs &&
+          title == other.title &&
+          url == other.url &&
+          img == other.img;
 }
 
 /// 一档节目（本地缓存）。

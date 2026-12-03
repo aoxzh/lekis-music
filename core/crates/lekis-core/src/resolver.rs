@@ -180,9 +180,22 @@ impl Resolver {
                 range_ms: None,
             });
         }
-        // SRC-12：播客单集同样是合成 TrackId，直接打开 enclosure 地址（支持 Range 时可 seek）。
+        // SRC-12：播客单集同样是合成 TrackId；若已离线下载则优先播本地文件，否则播 enclosure 地址。
         if let Some(episode_id) = lekis_types::PodcastEpisodeId::from_track_id(track_id) {
             let episode = self.library.podcast_episode(episode_id).await?;
+            let local_key = crate::podcast::podcast_offline_key(episode_id);
+            if let Ok(Some(local_path)) = self.library.get_setting(&local_key).await {
+                let path = std::path::PathBuf::from(&local_path);
+                if path.is_file() {
+                    return Ok(MediaSource {
+                        track_id,
+                        location: MediaLocation::CachedFile { path: local_path },
+                        duration_hint_ms: episode.duration_ms,
+                        gain_db: None,
+                        range_ms: None,
+                    });
+                }
+            }
             return Ok(MediaSource {
                 track_id,
                 location: MediaLocation::Url {

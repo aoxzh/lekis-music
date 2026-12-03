@@ -1,10 +1,10 @@
-// 网络环境（SRC-14）：在家（Wi-Fi / 有线）还是在外（只有移动网络）。
+// 网络环境（SRC-14）：结合连接类型与家庭 Wi-Fi SSID 精准判定在家 / 在外与计费网络。
 //
-// 核心据此调整选源顺序：在外时局域网地址降权、优先公网地址，媒体服务器
-// 转码到 320 kbps 省流量。判断很朴素：有 Wi-Fi 或有线就算在家；只有
-// 移动网络才算在外；完全断网时保持上一次的判断（断网时选什么源都一样）。
+// 仅靠 Wi-Fi 会在公司 / 咖啡馆误判为「在家」而先试局域网 NAS 地址；
+// 配置 `network.home_ssids` 后，只有命中家庭 SSID 才算在家，未命中时自动降权局域网地址并启用转码。
 
 import 'dart:async';
+import 'dart:io';
 
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/foundation.dart';
@@ -22,32 +22,80 @@ bool? awayFromConnectivity(List<ConnectivityResult> results) {
   return null;
 }
 
-/// 常驻服务：监听连接变化并告诉核心。在 `LekisApp` 里 watch。
+/// 解析 Windows `netsh wlan show interfaces` 输出中的当前 Wi-Fi SSID。
+@visibleForTesting
+String? parseWindowsWlanSsid(String output) {
+  for (final rawLine in output.split('\n')) {
+    final line = rawLine.trim();
+    if (line.startsWith('BSSID')) continue;
+    final idx = line.indexOf(':');
+    if (idx <= 0) continue;
+    final key = line.substring(0, idx).trim();
+    if (key.toUpperCase() == 'SSID') {
+      final val = line.substring(idx + 1).trim();
+      if (val.isNotEmpty) return val;
+    }
+  }
+  return null;
+}
+
+Future<String?> _detectCurrentWifiSsid(List<ConnectivityResult> results) async {
+  if (kIsWeb || !results.contains(ConnectivityResult.wifi)) return null;
+  if (!Platform.isWindows) return null;
+  try {
+    final res = await Process.run(
+      'netsh',
+      const ['wlan', 'show', 'interfaces'],
+      runInShell: false,
+    ).timeout(const Duration(seconds: 2));
+    if (res.exitCode != 0) return null;
+    return parseWindowsWlanSsid(res.stdout.toString());
+  } catch (_) {
+    return null;
+  }
+}
+
+/// 常驻服务：监听连接变化与 SSID 并上报核心。在 `LekisApp` 里 watch。
 final networkContextProvider = Provider<void>((ref) {
   final connectivity = Connectivity();
-  bool? last;
+  String? lastSignature;
 
-  void apply(List<ConnectivityResult> results) {
+  Future<void> apply(List<ConnectivityResult> results) async {
     final away = awayFromConnectivity(results);
-    if (away == null || away == last) return;
-    last = away;
-    debugPrint('network context: ${away ? 'away' : 'home'} ($results)');
-    core.setNetworkAway(away: away);
+    if (away == null) return;
+    final metered = results.contains(ConnectivityResult.mobile);
+    final ssid = await _detectCurrentWifiSsid(results);
+    final signature = '$away|$metered|${ssid ?? ''}';
+    if (signature == lastSignature) return;
+    lastSignature = signature;
+    debugPrint(
+      'network context: ${away ? 'away' : 'home'} metered=$metered ssid=${ssid ?? '-'} ($results)',
+    );
+    try {
+      await core.setNetworkEnvironment(
+        away: away,
+        metered: metered,
+        lowBattery: false,
+        currentSsid: ssid,
+      );
+    } catch (_) {
+      core.setNetworkAway(away: away);
+    }
   }
 
   StreamSubscription<List<ConnectivityResult>>? sub;
   try {
     sub = connectivity.onConnectivityChanged.listen(
-      apply,
+      (results) => unawaited(apply(results)),
       onError: (Object e) => debugPrint('connectivity: $e'),
     );
     unawaited(
-      connectivity.checkConnectivity().then(apply).catchError((Object e) {
-        debugPrint('connectivity: $e');
-      }),
+      connectivity
+          .checkConnectivity()
+          .then(apply)
+          .catchError((Object e) => debugPrint('connectivity: $e')),
     );
   } catch (e) {
-    // 平台不支持时（测试环境、少见的桌面配置）就保持核心默认的"在家"。
     debugPrint('connectivity unavailable: $e');
   }
   ref.onDispose(() => sub?.cancel());

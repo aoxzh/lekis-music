@@ -17,7 +17,7 @@
 use crate::datetime::parse_iso8601_ms;
 use crate::http;
 use crate::md5;
-use crate::{MediaServer, RemoteTrack, StreamQuality, StreamTarget};
+use crate::{MediaServer, RemotePlaylist, RemoteTrack, StreamQuality, StreamTarget};
 use async_trait::async_trait;
 use lekis_types::{ErrorCode, LekisError, Lyrics, LyricsFormat, Result, SourceKind};
 use reqwest::Url;
@@ -229,6 +229,152 @@ impl MediaServer for OpenSubsonic {
             .await?;
         Ok(())
     }
+
+    async fn set_loved(&self, external_id: &str, loved: bool) -> Result<()> {
+        if external_id.trim().is_empty() {
+            return Err(LekisError::invalid("empty song ID"));
+        }
+        let endpoint = if loved { "star" } else { "unstar" };
+        self.call(
+            endpoint,
+            &[("id", external_id.to_string())],
+            if loved {
+                "opensubsonic star"
+            } else {
+                "opensubsonic unstar"
+            },
+        )
+        .await?;
+        Ok(())
+    }
+
+    async fn list_playlists(&self) -> Result<Vec<RemotePlaylist>> {
+        let envelope = self
+            .call("getPlaylists", &[], "opensubsonic getPlaylists")
+            .await?;
+        let playlists = envelope
+            .playlists
+            .map(|p| p.playlist)
+            .unwrap_or_default()
+            .into_iter()
+            .map(subsonic_playlist_to_remote)
+            .collect();
+        Ok(playlists)
+    }
+
+    async fn get_playlist(&self, playlist_id: &str) -> Result<RemotePlaylist> {
+        if playlist_id.trim().is_empty() {
+            return Err(LekisError::invalid("empty playlist ID"));
+        }
+        let envelope = self
+            .call(
+                "getPlaylist",
+                &[("id", playlist_id.to_string())],
+                "opensubsonic getPlaylist",
+            )
+            .await?;
+        let playlist = envelope
+            .playlist
+            .ok_or_else(|| LekisError::not_found(format!("playlist {playlist_id}")))?;
+        Ok(subsonic_playlist_to_remote(playlist))
+    }
+
+    async fn create_playlist(
+        &self,
+        name: &str,
+        track_external_ids: &[String],
+    ) -> Result<RemotePlaylist> {
+        let name = name.trim();
+        if name.is_empty() {
+            return Err(LekisError::invalid("empty playlist name"));
+        }
+        let mut extra: Vec<(&str, String)> = vec![("name", name.to_string())];
+        for id in track_external_ids {
+            extra.push(("songId", id.clone()));
+        }
+        let envelope = self
+            .call("createPlaylist", &extra, "opensubsonic createPlaylist")
+            .await?;
+        if let Some(playlist) = envelope.playlist {
+            return Ok(subsonic_playlist_to_remote(playlist));
+        }
+        let listed = self.list_playlists().await?;
+        if let Some(found) = listed.into_iter().rev().find(|p| p.name == name) {
+            return Ok(found);
+        }
+        Ok(RemotePlaylist {
+            external_id: String::new(),
+            name: name.to_string(),
+            comment: None,
+            track_count: track_external_ids.len() as u32,
+            track_external_ids: track_external_ids.to_vec(),
+        })
+    }
+
+    async fn add_to_playlist(
+        &self,
+        playlist_id: &str,
+        track_external_ids: &[String],
+    ) -> Result<()> {
+        if playlist_id.trim().is_empty() || track_external_ids.is_empty() {
+            return Ok(());
+        }
+        let mut extra: Vec<(&str, String)> = vec![("playlistId", playlist_id.to_string())];
+        for id in track_external_ids {
+            extra.push(("songIdToAdd", id.clone()));
+        }
+        self.call("updatePlaylist", &extra, "opensubsonic updatePlaylist")
+            .await?;
+        Ok(())
+    }
+
+    async fn remove_from_playlist(
+        &self,
+        playlist_id: &str,
+        track_external_id: &str,
+        index: Option<usize>,
+    ) -> Result<()> {
+        if playlist_id.trim().is_empty() {
+            return Err(LekisError::invalid("empty playlist ID"));
+        }
+        let remove_index = match index {
+            Some(i) => i,
+            None => {
+                let pl = self.get_playlist(playlist_id).await?;
+                match pl
+                    .track_external_ids
+                    .iter()
+                    .position(|id| id == track_external_id)
+                {
+                    Some(pos) => pos,
+                    None => return Ok(()),
+                }
+            }
+        };
+        self.call(
+            "updatePlaylist",
+            &[
+                ("playlistId", playlist_id.to_string()),
+                ("songIndexToRemove", remove_index.to_string()),
+            ],
+            "opensubsonic updatePlaylist remove",
+        )
+        .await?;
+        Ok(())
+    }
+
+    async fn delete_playlist(&self, playlist_id: &str) -> Result<()> {
+        if playlist_id.trim().is_empty() {
+            return Err(LekisError::invalid("empty playlist ID"));
+        }
+        self.call(
+            "deletePlaylist",
+            &[("id", playlist_id.to_string())],
+            "opensubsonic deletePlaylist",
+        )
+        .await?;
+        Ok(())
+    }
 }
 
 impl OpenSubsonic {
@@ -328,7 +474,39 @@ pub(crate) struct Envelope {
     pub(crate) album_list2: Option<AlbumList2>,
     /// `getAlbum` 的结果。
     pub(crate) album: Option<Album>,
+    /// `getPlaylists` 的结果。
+    pub(crate) playlists: Option<PlaylistsResponse>,
+    /// `getPlaylist` / `createPlaylist` 的结果。
+    pub(crate) playlist: Option<SubsonicPlaylist>,
     lyrics_list: Option<LyricsList>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub(crate) struct PlaylistsResponse {
+    pub(crate) playlist: Vec<SubsonicPlaylist>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub(crate) struct SubsonicPlaylist {
+    pub(crate) id: String,
+    pub(crate) name: String,
+    pub(crate) comment: Option<String>,
+    pub(crate) song_count: Option<u32>,
+    pub(crate) entry: Vec<Song>,
+}
+
+fn subsonic_playlist_to_remote(p: SubsonicPlaylist) -> RemotePlaylist {
+    let track_external_ids: Vec<String> = p.entry.into_iter().map(|s| s.id).collect();
+    let track_count = p.song_count.unwrap_or(track_external_ids.len() as u32);
+    RemotePlaylist {
+        external_id: p.id,
+        name: p.name,
+        comment: p.comment.filter(|c| !c.trim().is_empty()),
+        track_count,
+        track_external_ids,
+    }
 }
 
 #[derive(Debug, Default, Deserialize)]

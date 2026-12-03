@@ -38,6 +38,10 @@ class PlaybackUiState {
     this.volume = 1,
     this.repeat = RepeatModeDto.off,
     this.shuffle = ShuffleModeDto.off,
+    this.playbackSpeed = 1.0,
+    this.skipSilence = false,
+    this.abLoopAMs,
+    this.abLoopBMs,
   });
 
   final PlaybackStateDto state;
@@ -51,6 +55,10 @@ class PlaybackUiState {
   final double volume;
   final RepeatModeDto repeat;
   final ShuffleModeDto shuffle;
+  final double playbackSpeed;
+  final bool skipSilence;
+  final int? abLoopAMs;
+  final int? abLoopBMs;
 
   bool get hasTrack => trackId != null;
 
@@ -80,6 +88,10 @@ class PlaybackUiState {
     double? volume,
     RepeatModeDto? repeat,
     ShuffleModeDto? shuffle,
+    double? playbackSpeed,
+    bool? skipSilence,
+    int? Function()? abLoopAMs,
+    int? Function()? abLoopBMs,
   }) {
     return PlaybackUiState(
       state: state ?? this.state,
@@ -91,6 +103,10 @@ class PlaybackUiState {
       volume: volume ?? this.volume,
       repeat: repeat ?? this.repeat,
       shuffle: shuffle ?? this.shuffle,
+      playbackSpeed: playbackSpeed ?? this.playbackSpeed,
+      skipSilence: skipSilence ?? this.skipSilence,
+      abLoopAMs: abLoopAMs != null ? abLoopAMs() : this.abLoopAMs,
+      abLoopBMs: abLoopBMs != null ? abLoopBMs() : this.abLoopBMs,
     );
   }
 
@@ -105,7 +121,11 @@ class PlaybackUiState {
       other.queueVersion == queueVersion &&
       other.volume == volume &&
       other.repeat == repeat &&
-      other.shuffle == shuffle;
+      other.shuffle == shuffle &&
+      other.playbackSpeed == playbackSpeed &&
+      other.skipSilence == skipSilence &&
+      other.abLoopAMs == abLoopAMs &&
+      other.abLoopBMs == abLoopBMs;
 
   @override
   int get hashCode => Object.hash(
@@ -118,6 +138,10 @@ class PlaybackUiState {
     volume,
     repeat,
     shuffle,
+    playbackSpeed,
+    skipSilence,
+    abLoopAMs,
+    abLoopBMs,
   );
 }
 
@@ -167,6 +191,10 @@ class PlaybackController extends Notifier<PlaybackUiState> {
       volume: snap.volume,
       repeat: snap.repeat,
       shuffle: snap.shuffle,
+      playbackSpeed: snap.playbackSpeed,
+      skipSilence: snap.skipSilence,
+      abLoopAMs: snap.abLoopAMs?.toInt(),
+      abLoopBMs: snap.abLoopBMs?.toInt(),
     );
   }
 
@@ -174,6 +202,10 @@ class PlaybackController extends Notifier<PlaybackUiState> {
   void _setVolume(double v) => state = state.copyWith(volume: v);
   void _setRepeat(RepeatModeDto m) => state = state.copyWith(repeat: m);
   void _setShuffle(ShuffleModeDto m) => state = state.copyWith(shuffle: m);
+  void _setPlaybackSpeed(double s) => state = state.copyWith(playbackSpeed: s);
+  void _setSkipSilence(bool v) => state = state.copyWith(skipSilence: v);
+  void _setAbLoop(int? a, int? b) =>
+      state = state.copyWith(abLoopAMs: () => a, abLoopBMs: () => b);
 }
 
 final playbackProvider = NotifierProvider<PlaybackController, PlaybackUiState>(
@@ -487,11 +519,47 @@ class PlayerActions {
   }
 
   void toggleShuffle() {
-    final on = _ref.read(playbackProvider).shuffle != ShuffleModeDto.off;
-    final next = on ? ShuffleModeDto.off : ShuffleModeDto.random;
+    final next = switch (_ref.read(playbackProvider).shuffle) {
+      ShuffleModeDto.off => ShuffleModeDto.smart,
+      ShuffleModeDto.smart => ShuffleModeDto.random,
+      ShuffleModeDto.random => ShuffleModeDto.off,
+    };
     _playback._setShuffle(next);
     _guard('setShuffle', () => core.setShuffle(mode: next));
     _ref.read(playbackSessionProvider).scheduleSave();
+  }
+
+  /// 设置播放倍速（0.5..=3.0，WSOLA 变速不变调）。
+  Future<void> setPlaybackSpeed(double speed) async {
+    final clamped = speed.clamp(0.5, 3.0);
+    _playback._setPlaybackSpeed(clamped);
+    try {
+      await core.setPlaybackSpeed(speed: clamped);
+    } catch (e) {
+      debugPrint('setPlaybackSpeed failed: $e');
+    }
+  }
+
+  /// 开关跳过静音。
+  Future<void> setSkipSilence(bool enabled) async {
+    _playback._setSkipSilence(enabled);
+    try {
+      await core.setSkipSilence(enabled: enabled);
+    } catch (e) {
+      debugPrint('setSkipSilence failed: $e');
+    }
+  }
+
+  /// 设置或清除 A-B 复读区间（毫秒）。
+  void setAbLoop(int? aMs, int? bMs) {
+    _playback._setAbLoop(aMs, bMs);
+    _guard(
+      'setAbLoop',
+      () => core.setAbLoop(
+        aMs: aMs != null ? BigInt.from(aMs) : null,
+        bMs: bMs != null ? BigInt.from(bMs) : null,
+      ),
+    );
   }
 
   /// Replace the queue with [trackIds] and start at [start].

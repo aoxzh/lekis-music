@@ -83,4 +83,27 @@ impl Library {
         })
         .await
     }
+
+    /// 按曲目 UID 反查它在指定服务器源上的 `external_id`（用于歌单/收藏双向写回）。
+    pub async fn find_external_id_by_uid(
+        &self,
+        source_id: SourceId,
+        track_uid: &str,
+    ) -> Result<Option<String>> {
+        let track_uid = track_uid.to_string();
+        self.read(move |c| {
+            c.query_row(
+                "SELECT tf.external_id FROM track_file tf
+                 JOIN track t ON t.id = tf.track_id
+                 WHERE tf.source_id = ?1 AND t.uid = ?2
+                   AND tf.external_id IS NOT NULL AND length(trim(tf.external_id)) > 0
+                 LIMIT 1",
+                params![source_id.0, track_uid],
+                |r| r.get::<_, String>(0),
+            )
+            .optional()
+            .db()
+        })
+        .await
+    }
 }

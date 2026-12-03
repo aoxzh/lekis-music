@@ -77,6 +77,8 @@ class _QueueApi implements RustLibApi {
     shuffle: ShuffleModeDto.off,
     gapless: false,
     queueVersion: BigInt.from(moves.length),
+    playbackSpeed: 1.0,
+    skipSilence: false,
   );
 
   @override

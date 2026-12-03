@@ -243,7 +243,11 @@ impl PlaybackService {
         self.services.engine.send(EngineCommand::SetQueue {
             tracks,
             start: start as usize,
-        })
+        })?;
+        if self.services.engine.snapshot().shuffle == ShuffleMode::Smart {
+            self.refresh_smart_shuffle_hints();
+        }
+        Ok(())
     }
 
     /// 把一个浏览上下文（整个曲库、专辑、艺人、流派、歌单、收藏）整体放进队列，
@@ -394,9 +398,105 @@ impl PlaybackService {
         self.services.engine.send(EngineCommand::SetRepeat(mode))
     }
 
-    /// 随机模式。
+    /// 随机模式（切到 `ShuffleMode::Smart` 时自动加载艺人 / 偏好权重进行智能打散）。
     pub fn set_shuffle(&self, mode: ShuffleMode) -> Result<()> {
-        self.services.engine.send(EngineCommand::SetShuffle(mode))
+        self.services.engine.send(EngineCommand::SetShuffle(mode))?;
+        if mode == ShuffleMode::Smart {
+            self.refresh_smart_shuffle_hints();
+        }
+        Ok(())
+    }
+
+    /// 设置播放倍速（`0.5..=3.0`，WSOLA 变速不变调）并持久化。
+    pub async fn set_playback_speed(&self, speed: f32) -> Result<()> {
+        let clamped = if speed.is_finite() {
+            speed.clamp(0.5, 3.0)
+        } else {
+            1.0
+        };
+        let skip = self.services.engine.snapshot().skip_silence;
+        self.services.engine.send(EngineCommand::SetTempo {
+            speed: clamped,
+            skip_silence: skip,
+        })?;
+        let s = self.services.clone();
+        self.run(async move {
+            s.library
+                .set_setting(crate::settings::PLAYBACK_SPEED, &format!("{clamped:.2}"))
+                .await
+        })
+        .await
+    }
+
+    /// 开关跳过静音（播客长停顿平滑提速跳过）并持久化。
+    pub async fn set_skip_silence(&self, enabled: bool) -> Result<()> {
+        let speed = self.services.engine.snapshot().playback_speed;
+        self.services.engine.send(EngineCommand::SetTempo {
+            speed,
+            skip_silence: enabled,
+        })?;
+        let s = self.services.clone();
+        self.run(async move {
+            s.library
+                .set_setting(
+                    crate::settings::SKIP_SILENCE,
+                    if enabled { "true" } else { "false" },
+                )
+                .await
+        })
+        .await
+    }
+
+    /// 设置或清除 A-B 复读区间（毫秒）。
+    pub fn set_ab_loop(&self, a_ms: Option<u64>, b_ms: Option<u64>) -> Result<()> {
+        self.services
+            .engine
+            .send(EngineCommand::SetAbLoop { a_ms, b_ms })
+    }
+
+    /// 异步收集当前队列曲目的艺人信息与红心/评分偏好，喂给播放引擎做智能随机打散（PLY-09）。
+    fn refresh_smart_shuffle_hints(&self) {
+        let snap = self.services.engine.snapshot();
+        if snap.queue.is_empty() {
+            return;
+        }
+        let ids: Vec<TrackId> = snap.queue.iter().copied().collect();
+        let s = self.services.clone();
+        self.handle.spawn(async move {
+            let mut hints = std::collections::HashMap::with_capacity(ids.len());
+            for id in ids {
+                if id.0 <= 0 {
+                    continue;
+                }
+                if let Ok(track) = s.library.get_track(id).await {
+                    let artist_key = track
+                        .artists
+                        .first()
+                        .map(|a| a.name.clone())
+                        .unwrap_or_default();
+                    let mut weight = 1.0f32;
+                    if let Ok(state) = s.library.user_state(track.uid).await {
+                        if state.loved {
+                            weight += 0.6;
+                        }
+                        if let Some(r) = state.rating {
+                            if r >= 4 {
+                                weight += 0.35;
+                            } else if r <= 2 && r > 0 {
+                                weight = (weight - 0.35).max(0.35);
+                            }
+                        }
+                    }
+                    hints.insert(
+                        id,
+                        lekis_playback::queue::ShuffleHint { artist_key, weight },
+                    );
+                }
+            }
+            if !hints.is_empty() {
+                let _ = s.engine.send(EngineCommand::SetShuffleHints(hints));
+            }
+        });
     }
 
     /// 音量（0..=1）。
@@ -729,6 +829,21 @@ impl LekisCore {
     /// 随机模式。
     pub fn set_shuffle(&self, mode: ShuffleMode) -> Result<()> {
         self.playback().set_shuffle(mode)
+    }
+
+    /// 设置播放倍速（`0.5..=3.0`，WSOLA 变速不变调）。
+    pub async fn set_playback_speed(&self, speed: f32) -> Result<()> {
+        self.playback().set_playback_speed(speed).await
+    }
+
+    /// 开关跳过静音。
+    pub async fn set_skip_silence(&self, enabled: bool) -> Result<()> {
+        self.playback().set_skip_silence(enabled).await
+    }
+
+    /// 设置或清除 A-B 复读区间（毫秒）。
+    pub fn set_ab_loop(&self, a_ms: Option<u64>, b_ms: Option<u64>) -> Result<()> {
+        self.playback().set_ab_loop(a_ms, b_ms)
     }
 
     /// 音量（0..=1）。

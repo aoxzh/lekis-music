@@ -24,6 +24,7 @@ use lekis_types::{LekisError, Result, SourceConfig, SourceKind};
 use std::ops::Range;
 use std::sync::Arc;
 
+pub use local::{LocalFolderWatcher, LocalVfs};
 pub use path::VfsPath;
 
 /// 目录项类型。

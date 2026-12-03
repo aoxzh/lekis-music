@@ -259,6 +259,18 @@ class PlaybackSnapshotDto {
   /// 队列内容版本号：变了就重新调 `queue_items`。`queue_index` 是播放顺序里的下标。
   final BigInt queueVersion;
 
+  /// 当前倍速（`0.5..=3.0`，默认 `1.0`）。
+  final double playbackSpeed;
+
+  /// 是否开启跳过静音。
+  final bool skipSilence;
+
+  /// A-B 复读起点（毫秒）。
+  final BigInt? abLoopAMs;
+
+  /// A-B 复读终点（毫秒）。
+  final BigInt? abLoopBMs;
+
   const PlaybackSnapshotDto({
     required this.state,
     this.trackId,
@@ -273,6 +285,10 @@ class PlaybackSnapshotDto {
     required this.shuffle,
     required this.gapless,
     required this.queueVersion,
+    required this.playbackSpeed,
+    required this.skipSilence,
+    this.abLoopAMs,
+    this.abLoopBMs,
   });
 
   @override
@@ -289,7 +305,11 @@ class PlaybackSnapshotDto {
       repeat.hashCode ^
       shuffle.hashCode ^
       gapless.hashCode ^
-      queueVersion.hashCode;
+      queueVersion.hashCode ^
+      playbackSpeed.hashCode ^
+      skipSilence.hashCode ^
+      abLoopAMs.hashCode ^
+      abLoopBMs.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -308,7 +328,11 @@ class PlaybackSnapshotDto {
           repeat == other.repeat &&
           shuffle == other.shuffle &&
           gapless == other.gapless &&
-          queueVersion == other.queueVersion;
+          queueVersion == other.queueVersion &&
+          playbackSpeed == other.playbackSpeed &&
+          skipSilence == other.skipSilence &&
+          abLoopAMs == other.abLoopAMs &&
+          abLoopBMs == other.abLoopBMs;
 }
 
 enum PlaybackStateDto { idle, loading, playing, paused, buffering, ended }

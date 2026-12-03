@@ -467,6 +467,48 @@ impl LibraryService {
             s.events.emit(CoreEvent::LibraryChanged {
                 scope: LibraryScope::UserState,
             });
+            // 媒体服务器红心双向写回（OpenSubsonic / Jellyfin / Emby / Plex），
+            // 在后台尽力投递，不阻塞本地点击也不因断网报错。
+            if let Ok(files) = s.library.track_files(id).await {
+                let targets: Vec<(SourceId, String)> = files
+                    .into_iter()
+                    .filter(|f| {
+                        matches!(
+                            f.source_kind,
+                            SourceKind::OpenSubsonic
+                                | SourceKind::Jellyfin
+                                | SourceKind::Emby
+                                | SourceKind::Plex
+                        )
+                    })
+                    .filter_map(|f| {
+                        let ext = f.external_id?.trim().to_string();
+                        if ext.is_empty() {
+                            None
+                        } else {
+                            Some((f.source_id, ext))
+                        }
+                    })
+                    .collect();
+                if !targets.is_empty() {
+                    let resolver = s.resolver.clone();
+                    tokio::spawn(async move {
+                        for (source_id, external_id) in targets {
+                            if let Ok(server) = resolver.server_for(source_id).await {
+                                if let Err(e) = server.set_loved(&external_id, loved).await {
+                                    tracing::debug!(
+                                        target: "core::remote_writeback",
+                                        %source_id,
+                                        loved,
+                                        error = %e,
+                                        "media server set_loved write-back failed"
+                                    );
+                                }
+                            }
+                        }
+                    });
+                }
+            }
             Ok(())
         })
         .await

@@ -6,6 +6,7 @@ pub mod core;
 pub mod desktop_lyrics;
 pub mod dto;
 pub mod error;
+pub mod global_hotkeys;
 pub mod lyric_search;
 pub mod media_controls;
 pub mod music_export;

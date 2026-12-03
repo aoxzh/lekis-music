@@ -90,6 +90,21 @@ Future<void> setPlaylistArtwork({
   artworkId: artworkId,
 );
 
+/// 主动同步指定媒体服务器上的全部歌单到本地（建立双向写回关联），返回同步歌单数。
+Future<int> syncSourcePlaylists({required PlatformInt64 sourceId}) => RustLib
+    .instance
+    .api
+    .crateApiCorePlaylistsSyncSourcePlaylists(sourceId: sourceId);
+
+/// 将本地歌单推送创建到指定媒体服务器，并建立双向写回关联，返回远端歌单 ID。
+Future<String> pushPlaylistToSource({
+  required PlatformInt64 playlistId,
+  required PlatformInt64 sourceId,
+}) => RustLib.instance.api.crateApiCorePlaylistsPushPlaylistToSource(
+  playlistId: playlistId,
+  sourceId: sourceId,
+);
+
 /// 把普通歌单导出成 M3U8 文本（UTF-8）。智能歌单会返回参数错误。
 Future<String> exportPlaylistM3U({required PlatformInt64 playlistId}) => RustLib
     .instance

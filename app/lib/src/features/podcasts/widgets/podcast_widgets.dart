@@ -3,6 +3,12 @@
 import 'package:lekis/src/features/podcasts/podcast_providers.dart';
 import 'package:lekis/src/features/podcasts/podcast_strings.dart';
 import 'package:lekis/src/l10n/app_l10n.dart';
+import 'package:lekis/src/rust/api/podcast.dart'
+    as podcast_api
+    show
+        podcastDeleteEpisodeDownload,
+        podcastDownloadEpisode,
+        podcastEpisodeLocalPath;
 import 'package:lekis/src/theme/tokens.dart';
 import 'package:lekis/src/widgets/action_menu.dart';
 import 'package:material_ui/material_ui.dart';
@@ -327,8 +333,55 @@ class PodcastEpisodeTile extends StatelessWidget {
           title: episode.title,
           subtitle: episode.podcastTitle,
           tooltip: PodcastStrings.more,
-          onSelected: (value) {
-            if (value == 'played') onTogglePlayed();
+          onSelected: (value) async {
+            if (value == 'played') {
+              onTogglePlayed();
+            } else if (value == 'download') {
+              final messenger = ScaffoldMessenger.maybeOf(context);
+              try {
+                final existing = await podcast_api.podcastEpisodeLocalPath(
+                  episodeId: episode.id,
+                );
+                if (existing != null) {
+                  await podcast_api.podcastDeleteEpisodeDownload(
+                    episodeId: episode.id,
+                  );
+                  messenger?.showSnackBar(
+                    SnackBar(
+                      content: Text(
+                        L10n.tr('已删除离线音频文件', 'Offline episode removed'),
+                      ),
+                    ),
+                  );
+                } else {
+                  messenger?.showSnackBar(
+                    SnackBar(
+                      content: Text(
+                        L10n.tr('开始离线下载单集…', 'Downloading episode…'),
+                      ),
+                    ),
+                  );
+                  await podcast_api.podcastDownloadEpisode(
+                    episodeId: episode.id,
+                  );
+                  messenger?.showSnackBar(
+                    SnackBar(
+                      content: Text(
+                        L10n.tr('单集离线下载完成', 'Episode downloaded for offline play'),
+                      ),
+                    ),
+                  );
+                }
+              } catch (e) {
+                messenger?.showSnackBar(
+                  SnackBar(
+                    content: Text(
+                      L10n.tr('单集离线操作失败：$e', 'Episode download failed: $e'),
+                    ),
+                  ),
+                );
+              }
+            }
           },
           actions: () => [
             LekisMenuAction(
@@ -339,6 +392,11 @@ class PodcastEpisodeTile extends StatelessWidget {
               episode.played
                   ? PodcastStrings.markUnplayed
                   : PodcastStrings.markPlayed,
+            ),
+            LekisMenuAction(
+              'download',
+              Icons.download_for_offline_outlined,
+              L10n.tr('离线下载 / 清理缓存', 'Download / Remove offline'),
             ),
           ],
         ),

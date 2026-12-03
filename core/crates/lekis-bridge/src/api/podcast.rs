@@ -358,3 +358,52 @@ pub async fn podcast_import_opml(text: String) -> Result<OpmlImportReportDto, Co
 pub async fn podcast_export_opml() -> Result<String, CoreError> {
     Ok(core().podcast_export_opml().await?)
 }
+
+/// 播客单集章节 DTO。
+#[derive(Debug, Clone)]
+pub struct PodcastChapterDto {
+    /// 章节起始时间（毫秒）。
+    pub start_ms: u64,
+    /// 章节标题。
+    pub title: String,
+    /// 可选外链。
+    pub url: Option<String>,
+    /// 可选章节配图。
+    pub img: Option<String>,
+}
+
+/// 读取播客单集章节列表。
+pub async fn podcast_episode_chapters(episode_id: i64) -> Result<Vec<PodcastChapterDto>, CoreError> {
+    Ok(core()
+        .podcast_episode_chapters(t::PodcastEpisodeId(episode_id))
+        .await?
+        .into_iter()
+        .map(|c| PodcastChapterDto {
+            start_ms: c.start_ms,
+            title: c.title,
+            url: c.url,
+            img: c.img,
+        })
+        .collect())
+}
+
+/// 离线下载播客单集，返回本地文件路径。
+pub async fn podcast_download_episode(episode_id: i64) -> Result<String, CoreError> {
+    Ok(core()
+        .podcast_download_episode(t::PodcastEpisodeId(episode_id))
+        .await?)
+}
+
+/// 删除播客单集本地离线文件。
+pub async fn podcast_delete_episode_download(episode_id: i64) -> Result<(), CoreError> {
+    Ok(core()
+        .podcast_delete_episode_download(t::PodcastEpisodeId(episode_id))
+        .await?)
+}
+
+/// 查询播客单集是否已离线下载，返回本地路径。
+pub async fn podcast_episode_local_path(episode_id: i64) -> Result<Option<String>, CoreError> {
+    Ok(core()
+        .podcast_episode_local_path(t::PodcastEpisodeId(episode_id))
+        .await?)
+}

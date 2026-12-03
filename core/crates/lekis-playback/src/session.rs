@@ -40,6 +40,7 @@ use crate::eq::{EqControl, ParametricEq};
 use crate::gapless::{AudibleTrack, TrackTimeline};
 use crate::meter::AudioLevelMeter;
 use crate::output::bitperfect::{choose_decode_path, DecodePath, NativePlan};
+use crate::tempo::{TempoControl, TempoProcessor};
 use crate::output::ring_source::{
     ring_buffer_faded, ring_buffer_of, RingProgress, RingSourceWriter,
 };
@@ -203,6 +204,12 @@ pub struct Session {
     output_stopped: bool,
     /// 可选的实时立体声电平表（暂停/停止时复位为静音）。
     meter: Option<Arc<AudioLevelMeter>>,
+    /// 倍速不变调 / 跳过静音控制句柄。
+    tempo: Arc<TempoControl>,
+    /// 供变速播放平滑累计内容位置的单调锚点（微秒）。
+    pos_last_played: AtomicU64,
+    pos_accum_us: AtomicU64,
+    pos_last_gen: AtomicU64,
 }
 
 impl Session {
@@ -320,6 +327,35 @@ impl Session {
         meter: Option<Arc<AudioLevelMeter>>,
         output_factory: Arc<dyn OutputFactory>,
     ) -> Result<Self> {
+        Self::start_with_all_controls(
+            media,
+            device_id,
+            mode,
+            volume,
+            handle,
+            eq,
+            crossfade,
+            Arc::new(TempoControl::default()),
+            meter,
+            output_factory,
+        )
+        .await
+    }
+
+    /// 完整装配入口（含均衡器、交叉淡入淡出、倍速/跳过静音与实时 VU 表）。
+    #[allow(clippy::too_many_arguments)]
+    pub async fn start_with_all_controls(
+        media: &MediaSource,
+        device_id: Option<&str>,
+        mode: OutputMode,
+        volume: f32,
+        handle: Handle,
+        eq: Arc<EqControl>,
+        crossfade: Arc<CrossfadeControl>,
+        tempo: Arc<TempoControl>,
+        meter: Option<Arc<AudioLevelMeter>>,
+        output_factory: Arc<dyn OutputFactory>,
+    ) -> Result<Self> {
         let stop = Arc::new(AtomicBool::new(false));
         let volume_atom = Arc::new(AtomicU32::new(volume.clamp(0.0, 1.0).to_bits()));
         let eof = Arc::new(AtomicBool::new(false));
@@ -354,6 +390,7 @@ impl Session {
         let t_next_token = next_token.clone();
         let t_eq = eq.clone();
         let t_crossfade = crossfade.clone();
+        let t_tempo = tempo.clone();
         let join = std::thread::Builder::new()
             .name("lekis-decode".to_string())
             .spawn(move || {
@@ -431,6 +468,7 @@ impl Session {
                             prepare_rx,
                             &mut equalizer,
                             &t_crossfade,
+                            &t_tempo,
                         );
                     }
                     WorkerWire::Native {
@@ -676,6 +714,10 @@ impl Session {
             paused: false,
             output_stopped: false,
             meter,
+            tempo,
+            pos_last_played: AtomicU64::new(0),
+            pos_accum_us: AtomicU64::new(0),
+            pos_last_gen: AtomicU64::new(0),
         })
     }
 
@@ -714,17 +756,41 @@ impl Session {
     /// 上一首尾巴不算下一首的时间）。
     pub fn position_ms(&self) -> u64 {
         let track = self.audible_track();
-        let base = self.base_ms.load(Ordering::Acquire) as f64;
+        let base = self.base_ms.load(Ordering::Acquire);
         if self.samples_per_ms <= 0.0 {
-            return base as u64;
+            return base;
         }
         let played = self.progress.played_samples();
         let start = track.as_ref().map(|t| t.start_sample).unwrap_or(0);
-        let in_track = played.saturating_sub(start) as f64;
-        let pos = (base + in_track / self.samples_per_ms).max(0.0);
+        let gen = track.as_ref().map(|t| t.generation).unwrap_or(0);
+        let prev_gen = self.pos_last_gen.load(Ordering::Acquire);
+        if gen != prev_gen {
+            self.pos_last_gen.store(gen, Ordering::Release);
+            self.pos_last_played.store(start, Ordering::Release);
+            self.pos_accum_us
+                .store(base.saturating_mul(1_000), Ordering::Release);
+        }
+        let last_played = self.pos_last_played.load(Ordering::Acquire);
+        if played < last_played {
+            // seek 刷新了播放计数，重置锚点到 base_ms
+            self.pos_last_played.store(played, Ordering::Release);
+            self.pos_accum_us
+                .store(base.saturating_mul(1_000), Ordering::Release);
+        } else if played > last_played {
+            let delta = (played - last_played) as f64;
+            let rate = if self.native_bit_perfect {
+                1.0
+            } else {
+                f64::from(self.tempo.effective_speed())
+            };
+            let delta_us = (delta / self.samples_per_ms * rate * 1_000.0).max(0.0) as u64;
+            self.pos_last_played.store(played, Ordering::Release);
+            self.pos_accum_us.fetch_add(delta_us, Ordering::AcqRel);
+        }
+        let pos = self.pos_accum_us.load(Ordering::Acquire) / 1_000;
         match track.and_then(|t| t.duration_ms.or(self.duration_ms)) {
-            Some(duration) if duration > 0 => (pos as u64).min(duration),
-            _ => pos as u64,
+            Some(duration) if duration > 0 => pos.min(duration),
+            _ => pos,
         }
     }
 
@@ -785,6 +851,10 @@ impl Session {
     /// 共享模式先让输出回调把 20 ms 淡出走完，再投递 seek；flush 会把包络重置到
     /// 静音，等新位置的第一块样本到达后再淡入。比特完美链路不淡入淡出。
     pub fn seek(&mut self, position_ms: u64) -> Result<()> {
+        self.pos_accum_us
+            .store(position_ms.saturating_mul(1_000), Ordering::Release);
+        self.pos_last_played
+            .store(self.progress.played_samples(), Ordering::Release);
         if self.native_bit_perfect {
             tracing::debug!(
                 target: "playback",
@@ -1120,12 +1190,15 @@ fn decode_loop(
     prepare_rx: Receiver<PreparedResult>,
     equalizer: &mut ParametricEq,
     crossfade: &CrossfadeControl,
+    tempo: &TempoControl,
 ) {
     let device_channels = usize::from(device_format.channels.max(1));
     let mut buffer: Vec<f32> = Vec::with_capacity(device_channels * 4_096);
     let mut converted: Vec<f32> = Vec::with_capacity(device_channels * 8_192);
+    let mut stretched: Vec<f32> = Vec::with_capacity(device_channels * 8_192);
     let mut mixed: Vec<f32> = Vec::with_capacity(device_channels * 8_192);
     let mut clipper = SoftClipper;
+    let mut tempo_proc = TempoProcessor::new(device_format.sample_rate, device_format.channels);
     let mut loudness = LoudnessDetector::new(device_format.sample_rate, device_format.channels);
     let pump_threshold = device_channels * 1_024;
 
@@ -1192,6 +1265,7 @@ fn decode_loop(
                     }
                     // 滤波器历史同样属于上一段音频，清掉避免 seek 后的爆音。
                     equalizer.reset();
+                    tempo_proc.reset();
                     loudness.reset();
                 }
                 Ok(WorkerCmd::QueueNext { media, token }) => {
@@ -1536,9 +1610,19 @@ fn decode_loop(
         }
 
         // EQ 必须按设备采样率运行，所以放在重采样 / 声道映射之后；
+        // 倍速不变调 / 跳过静音在 EQ 前运行（1.0× 且关闭跳过静音时完全旁路零开销）；
         // 限幅也放在 EQ 之后，才能拦住均衡器带来的正增益削波。
-        process_output(to_push, device_format.channels, equalizer, &mut clipper);
-        let written = ctx.writer.push_blocking(to_push, &ctx.stop);
+        let final_push: &mut [f32] = if tempo.is_bypass() && !tempo_proc.has_buffered() {
+            to_push
+        } else {
+            tempo_proc.process(to_push, &mut stretched, tempo);
+            if stretched.is_empty() {
+                continue;
+            }
+            &mut stretched
+        };
+        process_output(final_push, device_format.channels, equalizer, &mut clipper);
+        let written = ctx.writer.push_blocking(final_push, &ctx.stop);
         ctx.progress.add_pushed(written as u64);
     }
 }

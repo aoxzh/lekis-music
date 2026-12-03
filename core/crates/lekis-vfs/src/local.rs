@@ -4,15 +4,21 @@ use crate::{DirEntry, EntryKind, FileMeta, Vfs, VfsCapabilities, VfsPath};
 use async_trait::async_trait;
 use bytes::Bytes;
 use lekis_types::{LekisError, Result, SourceKind};
+use notify::{EventKind, RecommendedWatcher, RecursiveMode, Watcher};
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 use tokio::io::{AsyncReadExt, AsyncSeekExt};
+use tokio::sync::mpsc;
+
+/// 本地文件夹实时监听句柄（LIB-04）：drop 时自动停止监听。
+pub struct LocalFolderWatcher {
+    _watcher: RecommendedWatcher,
+}
 
 /// 本地文件系统。
 ///
 /// TODO(SRC-01)：按卷 ID 识别移动硬盘（盘符变了也能认出来）。
-/// TODO(LIB-04)：文件监听（notify crate）。
 pub struct LocalVfs {
     root: PathBuf,
 }
@@ -27,6 +33,35 @@ impl LocalVfs {
             ));
         }
         Ok(Self { root })
+    }
+
+    /// 递归监听本地根目录下的文件增删改事件（LIB-04）。
+    ///
+    /// 只推送可能改变曲库的 Create / Modify / Remove 事件；调用方负责防抖并触发增量扫描。
+    pub fn watch(&self) -> Result<(LocalFolderWatcher, mpsc::UnboundedReceiver<Vec<PathBuf>>)> {
+        let (tx, rx) = mpsc::unbounded_channel();
+        let mut watcher =
+            notify::recommended_watcher(move |res: notify::Result<notify::Event>| match res {
+                Ok(event) => {
+                    let relevant = matches!(
+                        event.kind,
+                        EventKind::Create(_) | EventKind::Modify(_) | EventKind::Remove(_)
+                    );
+                    if relevant && !event.paths.is_empty() {
+                        let _ = tx.send(event.paths);
+                    }
+                }
+                Err(e) => {
+                    tracing::debug!(target: "vfs::local::watch", error = %e, "fs watch error");
+                }
+            })
+            .map_err(|e| LekisError::internal(format!("init local watcher: {e}")))?;
+
+        watcher
+            .watch(&self.root, RecursiveMode::Recursive)
+            .map_err(|e| LekisError::internal(format!("watch {}: {e}", self.root.display())))?;
+
+        Ok((LocalFolderWatcher { _watcher: watcher }, rx))
     }
 
     fn resolve(&self, path: &VfsPath) -> PathBuf {
@@ -68,7 +103,7 @@ impl Vfs for LocalVfs {
     fn capabilities(&self) -> VfsCapabilities {
         VfsCapabilities {
             writable: true,
-            watch: false, // 实现文件监听后改为 true
+            watch: true,
             reliable_dir_mtime: true,
             suggested_concurrency: 16,
         }
@@ -162,6 +197,25 @@ mod tests {
         assert_eq!(&tail[..], b"89");
 
         std::fs::remove_dir_all(&dir)?;
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn watch_detects_new_audio_file() -> Result<()> {
+        let dir = std::env::temp_dir().join(format!("lekis-vfs-watch-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir)?;
+        let vfs = LocalVfs::new(&dir)?;
+        assert!(vfs.capabilities().watch);
+        let (_guard, mut rx) = vfs.watch()?;
+        let target = dir.join("track.flac");
+        tokio::fs::write(&target, b"fLaC").await?;
+        let got = tokio::time::timeout(std::time::Duration::from_secs(3), rx.recv()).await;
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(
+            got.ok().flatten().is_some(),
+            "expected fs watcher to emit event on file creation"
+        );
         Ok(())
     }
 }

@@ -117,6 +117,23 @@ pub async fn set_playlist_artwork(
         .await?)
 }
 
+/// 主动同步指定媒体服务器上的全部歌单到本地（建立双向写回关联），返回同步歌单数。
+pub async fn sync_source_playlists(source_id: i64) -> Result<u32, CoreError> {
+    Ok(core()
+        .sync_source_playlists(lekis_types::SourceId(source_id))
+        .await?)
+}
+
+/// 将本地歌单推送创建到指定媒体服务器，并建立双向写回关联，返回远端歌单 ID。
+pub async fn push_playlist_to_source(playlist_id: i64, source_id: i64) -> Result<String, CoreError> {
+    Ok(core()
+        .push_playlist_to_source(
+            lekis_types::PlaylistId(playlist_id),
+            lekis_types::SourceId(source_id),
+        )
+        .await?)
+}
+
 // ---- M3U / M3U8 导入导出（PL-03）----
 
 /// 把普通歌单导出成 M3U8 文本（UTF-8）。智能歌单会返回参数错误。

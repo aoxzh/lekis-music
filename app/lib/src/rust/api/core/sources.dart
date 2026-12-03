@@ -159,6 +159,19 @@ Future<PlatformInt64> splitTrackSource({
   externalId: externalId,
 );
 
+/// 上报精细网络与电量环境（结合家庭 SSID 列表决定 Home/Away）。
+Future<void> setNetworkEnvironment({
+  required bool away,
+  required bool metered,
+  required bool lowBattery,
+  String? currentSsid,
+}) => RustLib.instance.api.crateApiCoreSourcesSetNetworkEnvironment(
+  away: away,
+  metered: metered,
+  lowBattery: lowBattery,
+  currentSsid: currentSsid,
+);
+
 /// 一个子文件夹。`path` 相对音源根目录，用 `/` 分隔，传回 [`list_folder`] 继续往下走。
 class FolderEntryDto {
   final String name;

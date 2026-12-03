@@ -21,11 +21,12 @@ use crate::eq::EqControl;
 use crate::gapless::AudibleTrack;
 use crate::meter::{AudioLevelMeter, AudioLevels};
 use crate::output::{AudioOutput, CpalOutput, OutputDevice, OutputMode};
-use crate::queue::Queue;
+use crate::queue::{Queue, ShuffleHint};
 use crate::session::{CpalOutputFactory, OutputFactory, Session};
+use crate::tempo::TempoControl;
 use crate::MediaSource;
 use lekis_types::{LekisError, PlaybackState, RepeatMode, Result, ShuffleMode, TrackId};
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tokio::runtime::Handle;
@@ -133,6 +134,22 @@ pub enum EngineCommand {
         /// 是否启用 EBU R128 尾段静音检测提前过渡。
         smart_silence: bool,
     },
+    /// 设置变速不变调倍速（0.5..=3.0）与跳过静音（播客 / 练歌）。
+    SetTempo {
+        /// 目标倍速。
+        speed: f32,
+        /// 是否自动加速跳过静音段。
+        skip_silence: bool,
+    },
+    /// 设置或清除 A-B 复读区间（毫秒；任一为 `None` 表示关闭或仅打点 A）。
+    SetAbLoop {
+        /// 起点 A（毫秒）。
+        a_ms: Option<u64>,
+        /// 终点 B（毫秒）。
+        b_ms: Option<u64>,
+    },
+    /// 注入智能随机（PLY-09）的曲目艺人 / 偏好提示。
+    SetShuffleHints(HashMap<TrackId, ShuffleHint>),
     /// 停止并退出引擎任务。
     Shutdown,
 }
@@ -168,6 +185,14 @@ pub struct PlaybackSnapshot {
     pub queue: std::sync::Arc<[TrackId]>,
     /// 队列内容每变一次加一（增删、移动、替换），UI 据此决定要不要重新拉队列。
     pub queue_version: u64,
+    /// 当前倍速（`0.5..=3.0`，默认 `1.0`）。
+    pub playback_speed: f32,
+    /// 是否开启跳过静音。
+    pub skip_silence: bool,
+    /// A-B 复读起点（毫秒）。
+    pub ab_loop_a_ms: Option<u64>,
+    /// A-B 复读终点（毫秒）。
+    pub ab_loop_b_ms: Option<u64>,
 }
 
 impl Default for PlaybackSnapshot {
@@ -187,6 +212,10 @@ impl Default for PlaybackSnapshot {
             gapless: true,
             queue: std::sync::Arc::from(Vec::<TrackId>::new()),
             queue_version: 0,
+            playback_speed: 1.0,
+            skip_silence: false,
+            ab_loop_a_ms: None,
+            ab_loop_b_ms: None,
         }
     }
 }
@@ -339,6 +368,11 @@ struct State {
     eq: Arc<EqControl>,
     /// 交叉淡入淡出参数（所有会话共享，运行中修改对下一首切歌立即生效）。
     crossfade: Arc<CrossfadeControl>,
+    /// 倍速不变调 / 跳过静音参数（所有会话共享，运行中立即生效）。
+    tempo: Arc<TempoControl>,
+    /// A-B 复读区间（换曲自动清空）。
+    ab_loop_a_ms: Option<u64>,
+    ab_loop_b_ms: Option<u64>,
     /// 实时立体声电平表（挂接到每条输出会话的环形缓冲回调中）。
     meter: Arc<AudioLevelMeter>,
     /// 用户选定的输出设备（PLY-05），`None` = 跟随系统默认。
@@ -403,6 +437,9 @@ impl State {
             output_factory,
             eq,
             crossfade,
+            tempo: Arc::new(TempoControl::default()),
+            ab_loop_a_ms: None,
+            ab_loop_b_ms: None,
             meter,
             device_id: None,
             mode: OutputMode::Shared,
@@ -649,6 +686,34 @@ impl State {
                     self.invalidate_gapless_next();
                 }
             }
+            EngineCommand::SetTempo {
+                speed,
+                skip_silence,
+            } => {
+                self.tempo.set_speed(speed);
+                self.tempo.set_skip_silence(skip_silence);
+                self.snap.playback_speed = self.tempo.speed();
+                self.snap.skip_silence = self.tempo.skip_silence();
+            }
+            EngineCommand::SetAbLoop { a_ms, b_ms } => {
+                let (a, b) = match (a_ms, b_ms) {
+                    (Some(a), Some(b)) if b <= a => (Some(b), Some(a)),
+                    pair => pair,
+                };
+                self.ab_loop_a_ms = a;
+                self.ab_loop_b_ms = b;
+                self.snap.ab_loop_a_ms = a;
+                self.snap.ab_loop_b_ms = b;
+            }
+            EngineCommand::SetShuffleHints(hints) => {
+                let before = self.queue.ordered();
+                self.queue.set_smart_hints(hints);
+                if self.queue.ordered() != before {
+                    self.queue_dirty = true;
+                    self.invalidate_gapless_next();
+                    self.spawn_prefetch();
+                }
+            }
             EngineCommand::SetVolume(v) => {
                 let v = v.clamp(0.0, 1.0);
                 self.snap.volume = v;
@@ -787,6 +852,20 @@ impl State {
         let audible = session.audible_track();
         let decoded_splices = session.splice_count();
         self.snap.position_ms = position;
+
+        // A-B 复读：播到 B 点后无缝跳回 A 点。
+        if self.snap.state == PlaybackState::Playing {
+            if let (Some(a), Some(b)) = (self.ab_loop_a_ms, self.ab_loop_b_ms) {
+                if b > a.saturating_add(200) && position >= b {
+                    if let Some(session) = self.session.as_mut() {
+                        if session.seek(a).is_ok() {
+                            self.snap.position_ms = a;
+                            return;
+                        }
+                    }
+                }
+            }
+        }
 
         // 0) 解码侧已经接上的下一首（可能还领先可听位置 300 ms）：先把内部媒体状态
         //    前移，才能马上预装「下下首」，避免短曲在队列推进前又 EOF。
@@ -953,6 +1032,10 @@ impl State {
 
     /// 可听曲目变了：只有**自然拼接**才推进队列；seek 重建只同步曲目信息。
     fn handle_audible_boundary(&mut self, track: &AudibleTrack, decoded_splices: u64) {
+        self.ab_loop_a_ms = None;
+        self.ab_loop_b_ms = None;
+        self.snap.ab_loop_a_ms = None;
+        self.snap.ab_loop_b_ms = None;
         let natural = track
             .splice_count
             .saturating_sub(self.last_audible_splice_count);
@@ -997,6 +1080,10 @@ impl State {
     /// 解析当前曲目并开始播放。
     async fn load_current(&mut self) {
         self.close_session();
+        self.ab_loop_a_ms = None;
+        self.ab_loop_b_ms = None;
+        self.snap.ab_loop_a_ms = None;
+        self.snap.ab_loop_b_ms = None;
         self.current_media = None;
         self.queued_next = None;
         self.gapless_next_invalidated = false;
@@ -1037,7 +1124,7 @@ impl State {
         // 快照立刻更新，会话开好后再补上；其余命令排队等加载结束。
         let device_id = self.device_id.clone();
         let start_media = media.clone();
-        let start = Session::start_with_controls_and_meter(
+        let start = Session::start_with_all_controls(
             &start_media,
             device_id.as_deref(),
             self.mode,
@@ -1045,6 +1132,7 @@ impl State {
             self.handle.clone(),
             self.eq.clone(),
             self.crossfade.clone(),
+            self.tempo.clone(),
             Some(self.meter.clone()),
             self.output_factory.clone(),
         );

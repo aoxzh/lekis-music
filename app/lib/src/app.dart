@@ -13,6 +13,7 @@ import 'features/player/widgets/player_controls.dart';
 import 'features/settings/update_prompt.dart';
 import 'l10n/app_l10n.dart';
 import 'l10n/app_locale.dart';
+import 'platform/global_hotkeys.dart';
 import 'platform/network_context.dart';
 import 'platform/ui_profile.dart';
 import 'platform/window_caption.dart';
@@ -34,6 +35,7 @@ class LekisApp extends ConsumerWidget {
     ref.watch(playbackSessionProvider);
     ref.watch(playHistoryProvider);
     ref.watch(networkContextProvider);
+    ref.watch(globalHotkeysProvider);
     ref.watch(artworkPrefetchProvider);
     final themeMode = ref.watch(themeModeProvider);
     final oled = ref.watch(oledBlackProvider);

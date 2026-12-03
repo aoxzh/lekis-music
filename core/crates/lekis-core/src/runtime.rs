@@ -60,6 +60,15 @@ pub(crate) struct Services {
     pub(crate) connect: connect::ConnectHub,
     /// 媒体投放：Chromecast 与 DLNA 音箱/功放。
     pub(crate) cast: cast::CastHub,
+    /// 本地文件夹实时监听句柄（LIB-04）：音源更新 / 删除时自动停止。
+    pub(crate) watchers: std::sync::Mutex<
+        std::collections::HashMap<
+            SourceId,
+            (lekis_vfs::LocalFolderWatcher, tokio::task::JoinHandle<()>),
+        >,
+    >,
+    /// 精细网络与电量环境状态（SRC-14）。
+    pub(crate) network_env: std::sync::RwLock<crate::platform::NetworkEnvironment>,
 }
 
 impl Services {
@@ -83,8 +92,13 @@ impl Services {
         lekis_vfs::open(source, password)
     }
 
-    /// 源配置或凭据变了：丢掉所有按旧配置构造的客户端，下次用到时重建。
+    /// 源配置或凭据变了：丢掉所有按旧配置构造的客户端与文件监听，下次用到时重建。
     pub(crate) fn forget_source(&self, source_id: SourceId) {
+        if let Ok(mut map) = self.watchers.lock() {
+            if let Some((_guard, task)) = map.remove(&source_id) {
+                task.abort();
+            }
+        }
         if let Ok(mut map) = self.vfs.lock() {
             map.remove(&source_id);
         }
@@ -94,16 +108,108 @@ impl Services {
         self.resolver.forget(source_id);
     }
 
-    /// 文件系统源：预先登记 VFS（不发网络请求），这样重启后不扫描也能直接播放。
+    /// 文件系统源：预先登记 VFS（不发网络请求），并为本地源启动实时文件监听（LIB-04）。
     pub(crate) fn register_vfs(&self, source: &SourceConfig) {
         let Some(id) = source.id else { return };
         if !source.kind.is_filesystem() || !source.enabled {
             return;
         }
         match self.open_vfs(source) {
-            Ok(vfs) => self.vfs_put(id, vfs),
+            Ok(vfs) => {
+                self.vfs_put(id, vfs.clone());
+                if source.kind == SourceKind::Local {
+                    self.start_local_watcher(id, source, vfs);
+                }
+            }
             Err(e) => {
                 tracing::debug!(target: "core", %id, code = %e.code.as_str(), "cannot pre-open source")
+            }
+        }
+    }
+
+    /// LIB-04：启动本地文件夹防抖监听，音频文件增删改后自动执行增量扫描。
+    fn start_local_watcher(
+        &self,
+        source_id: SourceId,
+        source: &SourceConfig,
+        vfs: Arc<dyn lekis_vfs::Vfs>,
+    ) {
+        let Ok(local) = lekis_vfs::LocalVfs::new(&source.root_path) else {
+            return;
+        };
+        let Ok((guard, mut rx)) = local.watch() else {
+            return;
+        };
+        let events = self.events.clone();
+        let library = self.library.clone();
+        let scanner = Scanner::new(library.clone(), Arc::new(LoftyTagReader));
+        let handle = match Handle::try_current() {
+            Ok(h) => h,
+            Err(_) => return,
+        };
+        let task = handle.spawn(async move {
+            let debounce = std::time::Duration::from_millis(1_500);
+            while let Some(_first) = rx.recv().await {
+                // 防抖：把批量拷入专辑产生的连续事件合并成一次增量扫描。
+                let deadline = tokio::time::Instant::now() + debounce;
+                loop {
+                    let remain = deadline.saturating_duration_since(tokio::time::Instant::now());
+                    if remain.is_zero() {
+                        break;
+                    }
+                    match tokio::time::timeout(remain, rx.recv()).await {
+                        Ok(Some(_)) => continue,
+                        Ok(None) => return,
+                        Err(_) => break,
+                    }
+                }
+                let emit_ev = events.clone();
+                match scanner
+                    .scan_incremental(
+                        source_id,
+                        vfs.clone(),
+                        Arc::new(move |ev| emit_ev.emit(ev)),
+                        None,
+                    )
+                    .await
+                {
+                    Ok(stats)
+                        if stats.added > 0 || stats.updated > 0 || stats.removed > 0 =>
+                    {
+                        let _ = library.mark_scanned(source_id).await;
+                        events.emit(CoreEvent::ScanFinished {
+                            source_id,
+                            added: stats.added,
+                            updated: stats.updated,
+                            removed: stats.removed,
+                        });
+                        events.emit(CoreEvent::LibraryChanged {
+                            scope: LibraryScope::Catalog,
+                        });
+                        tracing::info!(
+                            target: "core::watch",
+                            %source_id,
+                            added = stats.added,
+                            updated = stats.updated,
+                            removed = stats.removed,
+                            "local watcher incremental scan completed"
+                        );
+                    }
+                    Ok(_) => {}
+                    Err(e) => {
+                        tracing::debug!(
+                            target: "core::watch",
+                            %source_id,
+                            error = %e,
+                            "local watcher incremental scan failed"
+                        );
+                    }
+                }
+            }
+        });
+        if let Ok(mut map) = self.watchers.lock() {
+            if let Some((_old_guard, old_task)) = map.insert(source_id, (guard, task)) {
+                old_task.abort();
             }
         }
     }
@@ -170,6 +276,36 @@ impl Services {
                     .and_then(|v| v.trim().parse::<u64>().ok())
                     .unwrap_or(stream_cache::DEFAULT_STREAM_CACHE_LIMIT_MB);
                 self.stream_cache.set_limit_mb(mb);
+            }
+            settings::PLAYBACK_SPEED => {
+                let speed = value
+                    .and_then(|v| v.trim().parse::<f32>().ok())
+                    .unwrap_or(1.0);
+                let skip = self.engine.snapshot().skip_silence;
+                let _ = self.engine.send(EngineCommand::SetTempo {
+                    speed,
+                    skip_silence: skip,
+                });
+            }
+            settings::SKIP_SILENCE => {
+                let enabled = value
+                    .map(|v| v.trim() == "true" || v.trim() == "1")
+                    .unwrap_or(false);
+                let speed = self.engine.snapshot().playback_speed;
+                let _ = self.engine.send(EngineCommand::SetTempo {
+                    speed,
+                    skip_silence: enabled,
+                });
+            }
+            settings::HOME_SSIDS => {
+                if let Ok(env) = self.network_env.read() {
+                    let away = crate::platform::evaluate_network_away(&env, value);
+                    self.health.set_network(if away {
+                        crate::selection::NetworkContext::Away
+                    } else {
+                        crate::selection::NetworkContext::Home
+                    });
+                }
             }
             _ => {}
         }
@@ -300,6 +436,8 @@ pub(crate) fn build_services(
         crossfade,
         connect,
         cast,
+        watchers: std::sync::Mutex::new(std::collections::HashMap::new()),
+        network_env: std::sync::RwLock::new(crate::platform::NetworkEnvironment::default()),
     });
 
     // 启动时：让播放相关设置生效，并给文件系统源预先登记 VFS（不发网络请求）。
@@ -315,6 +453,9 @@ pub(crate) fn build_services(
                 settings::CROSSFADE_SMART_SILENCE,
                 settings::CROSSFADE_MS,
                 settings::STREAM_CACHE_LIMIT_MB,
+                settings::PLAYBACK_SPEED,
+                settings::SKIP_SILENCE,
+                settings::HOME_SSIDS,
             ] {
                 let value = s.library.get_setting(key).await.ok().flatten();
                 s.apply_setting(key, value.as_deref());
@@ -347,6 +488,8 @@ pub(crate) fn build_services(
         services.scrobble.clone(),
         services.library.clone(),
     ));
+    // 队列播完自动漫游续播（`playback.auto_continue = true` 时生效）。
+    handle.spawn(auto_continue_watcher(services.clone()));
 
     // 播放引擎要按 Range 读音频文件，但「哪个 source_id 对应哪个 Vfs」只有 core 知道。
     // 用弱引用注册一个回调，避免 Services ↔ 注册表之间形成引用环（drop 时不泄漏）。
@@ -356,4 +499,78 @@ pub(crate) fn build_services(
     }));
 
     Ok(services)
+}
+
+/// 当队列在 `RepeatMode::Off` 下自然播完，且用户开启了 `playback.auto_continue` 时，
+/// 从本地/NAS 曲库自动挑选最多 12 首相关或未听过的曲目接续播放。
+async fn auto_continue_watcher(services: Arc<Services>) {
+    let mut rx = services.engine.subscribe();
+    let mut last_state = rx.borrow().state;
+    let mut last_track: Option<TrackId> = rx.borrow().track_id;
+
+    while rx.changed().await.is_ok() {
+        let snap = rx.borrow().clone();
+        let transitioned_to_ended =
+            last_state == PlaybackState::Playing && snap.state == PlaybackState::Ended;
+        let prev_track = last_track;
+        last_state = snap.state;
+        if snap.track_id.is_some() {
+            last_track = snap.track_id;
+        }
+
+        if !transitioned_to_ended || snap.repeat != RepeatMode::Off {
+            continue;
+        }
+        let enabled = services
+            .library
+            .get_setting(settings::AUTO_CONTINUE)
+            .await
+            .ok()
+            .flatten()
+            .map(|v| v.trim() == "true" || v.trim() == "1")
+            .unwrap_or(false);
+        if !enabled {
+            continue;
+        }
+        // 只对音乐曲库漫游，跳过播客单集/电台
+        if let Some(tid) = prev_track {
+            if PodcastEpisodeId::from_track_id(tid).is_some()
+                || RadioStationId::from_track_id(tid).is_some()
+            {
+                continue;
+            }
+        }
+        let existing: std::collections::HashSet<TrackId> = snap.queue.iter().copied().collect();
+        let candidates = services
+            .library
+            .list_track_rows(TrackQuery {
+                sort: TrackSort::RecentlyAdded,
+                offset: 0,
+                limit: 120,
+            })
+            .await
+            .unwrap_or_default();
+        let mut next_tracks: Vec<TrackId> = candidates
+            .into_iter()
+            .map(|t| t.id)
+            .filter(|id| !existing.contains(id))
+            .take(12)
+            .collect();
+        if next_tracks.is_empty() {
+            continue;
+        }
+        // 简单打散避免每次漫游都完全相同
+        let seed = (now_ms() as usize) % next_tracks.len();
+        next_tracks.rotate_left(seed);
+        if services
+            .engine
+            .send(EngineCommand::SetQueue {
+                tracks: next_tracks,
+                start: 0,
+            })
+            .is_ok()
+        {
+            tracing::info!(target: "core::auto_continue", "appended roaming radio tracks");
+        }
+    }
 }
