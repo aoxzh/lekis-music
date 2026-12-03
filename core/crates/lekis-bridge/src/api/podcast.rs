@@ -373,7 +373,9 @@ pub struct PodcastChapterDto {
 }
 
 /// 读取播客单集章节列表。
-pub async fn podcast_episode_chapters(episode_id: i64) -> Result<Vec<PodcastChapterDto>, CoreError> {
+pub async fn podcast_episode_chapters(
+    episode_id: i64,
+) -> Result<Vec<PodcastChapterDto>, CoreError> {
     Ok(core()
         .podcast_episode_chapters(t::PodcastEpisodeId(episode_id))
         .await?

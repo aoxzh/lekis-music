@@ -40,12 +40,12 @@ use crate::eq::{EqControl, ParametricEq};
 use crate::gapless::{AudibleTrack, TrackTimeline};
 use crate::meter::AudioLevelMeter;
 use crate::output::bitperfect::{choose_decode_path, DecodePath, NativePlan};
-use crate::tempo::{TempoControl, TempoProcessor};
 use crate::output::ring_source::{
     ring_buffer_faded, ring_buffer_of, RingProgress, RingSourceWriter,
 };
 use crate::output::{AudioOutput, CpalOutput, OutputMode};
 use crate::resample::FormatConverter;
+use crate::tempo::{TempoControl, TempoProcessor};
 use crate::MediaSource;
 use lekis_types::{AudioProps, LekisError, Result, TrackId};
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};

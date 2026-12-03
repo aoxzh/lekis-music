@@ -541,10 +541,7 @@ impl MediaServer for Jellyfin {
             .ok_or_else(|| LekisError::new(ErrorCode::Auth, "jellyfin user id unavailable"))?;
         let url = self.url(
             &format!("/Playlists/{}/Items", encode_path_segment(playlist_id)),
-            &[
-                ("Ids", track_external_ids.join(",")),
-                ("UserId", user_id),
-            ],
+            &[("Ids", track_external_ids.join(",")), ("UserId", user_id)],
         )?;
         let response = self
             .client
@@ -581,8 +578,17 @@ impl MediaServer for Jellyfin {
             .map_err(|e| LekisError::internal(format!("jellyfin playlist entries: {e}")))?;
         let entry_id = index
             .and_then(|idx| parsed.items.get(idx))
-            .or_else(|| parsed.items.iter().find(|item| item.id == track_external_id))
-            .and_then(|item| item.playlist_item_id.clone().or_else(|| Some(item.id.clone())));
+            .or_else(|| {
+                parsed
+                    .items
+                    .iter()
+                    .find(|item| item.id == track_external_id)
+            })
+            .and_then(|item| {
+                item.playlist_item_id
+                    .clone()
+                    .or_else(|| Some(item.id.clone()))
+            });
         let Some(entry_id) = entry_id else {
             return Ok(());
         };

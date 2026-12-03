@@ -173,9 +173,7 @@ impl Services {
                     )
                     .await
                 {
-                    Ok(stats)
-                        if stats.added > 0 || stats.updated > 0 || stats.removed > 0 =>
-                    {
+                    Ok(stats) if stats.added > 0 || stats.updated > 0 || stats.removed > 0 => {
                         let _ = library.mark_scanned(source_id).await;
                         events.emit(CoreEvent::ScanFinished {
                             source_id,

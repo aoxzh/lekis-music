@@ -125,7 +125,10 @@ pub async fn sync_source_playlists(source_id: i64) -> Result<u32, CoreError> {
 }
 
 /// 将本地歌单推送创建到指定媒体服务器，并建立双向写回关联，返回远端歌单 ID。
-pub async fn push_playlist_to_source(playlist_id: i64, source_id: i64) -> Result<String, CoreError> {
+pub async fn push_playlist_to_source(
+    playlist_id: i64,
+    source_id: i64,
+) -> Result<String, CoreError> {
     Ok(core()
         .push_playlist_to_source(
             lekis_types::PlaylistId(playlist_id),

@@ -2,8 +2,7 @@
 
 use super::LibraryService;
 use crate::remote_scan::{
-    load_remote_playlist_link, save_remote_playlist_link, sync_remote_playlists,
-    RemotePlaylistLink,
+    load_remote_playlist_link, save_remote_playlist_link, sync_remote_playlists, RemotePlaylistLink,
 };
 use crate::LekisCore;
 use lekis_library::PlaylistEntry;

@@ -212,7 +212,7 @@ impl TempoProcessor {
             let effective_speed = if skip_silence && rms < SILENCE_RMS_THRESHOLD {
                 self.silent_frames = self.silent_frames.saturating_add(half);
                 if self.silent_frames >= self.silence_hold_frames {
-                    (target_speed * 2.2).max(2.5).min(3.5)
+                    (target_speed * 2.2).clamp(2.5, 3.5)
                 } else {
                     target_speed
                 }
@@ -224,13 +224,7 @@ impl TempoProcessor {
 
             // 2) 搜索与上一段尾巴波形最契合的起点（WSOLA），消除重叠相位抵消。
             let best_offset = if self.has_prev {
-                find_best_offset(
-                    &self.in_buf,
-                    &self.prev_tail,
-                    half,
-                    delta,
-                    ch,
-                )
+                find_best_offset(&self.in_buf, &self.prev_tail, half, delta, ch)
             } else {
                 0
             };

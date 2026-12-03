@@ -1708,20 +1708,15 @@ impl LekisCore {
             let Some(url) = s.library.get_setting(&url_key).await.ok().flatten() else {
                 return Ok(Vec::new());
             };
-            let resp = s
-                .podcast
-                .client
-                .get(&url)
-                .send()
-                .await
-                .map_err(|e| LekisError::new(ErrorCode::Network, format!("fetch podcast chapters: {e}")))?;
+            let resp = s.podcast.client.get(&url).send().await.map_err(|e| {
+                LekisError::new(ErrorCode::Network, format!("fetch podcast chapters: {e}"))
+            })?;
             if !resp.status().is_success() {
                 return Ok(Vec::new());
             }
-            let body = resp
-                .text()
-                .await
-                .map_err(|e| LekisError::new(ErrorCode::Network, format!("read podcast chapters: {e}")))?;
+            let body = resp.text().await.map_err(|e| {
+                LekisError::new(ErrorCode::Network, format!("read podcast chapters: {e}"))
+            })?;
             #[derive(Deserialize)]
             struct JsonChaptersDoc {
                 #[serde(default)]
@@ -1743,7 +1738,9 @@ impl LekisCore {
             let mut chapters: Vec<PodcastChapter> = parsed
                 .chapters
                 .into_iter()
-                .filter(|c| !c.title.trim().is_empty() && c.start_time.is_finite() && c.start_time >= 0.0)
+                .filter(|c| {
+                    !c.title.trim().is_empty() && c.start_time.is_finite() && c.start_time >= 0.0
+                })
                 .map(|c| PodcastChapter {
                     start_ms: (c.start_time * 1_000.0) as u64,
                     title: c.title.trim().to_string(),
@@ -1780,7 +1777,12 @@ impl LekisCore {
                             .and_then(|e| e.to_str())
                             .map(|e| e.to_ascii_lowercase())
                     })
-                    .filter(|e| matches!(e.as_str(), "mp3" | "m4a" | "aac" | "ogg" | "opus" | "flac" | "wav"))
+                    .filter(|e| {
+                        matches!(
+                            e.as_str(),
+                            "mp3" | "m4a" | "aac" | "ogg" | "opus" | "flac" | "wav"
+                        )
+                    })
                     .unwrap_or_else(|| "mp3".to_string());
                 let final_path = dir.join(format!("ep-{}.{}", episode_id.0, ext));
                 let part_path = dir.join(format!("ep-{}.{}.part", episode_id.0, now_ms()));
@@ -1791,7 +1793,9 @@ impl LekisCore {
                     .get(&ep.audio_url)
                     .send()
                     .await
-                    .map_err(|e| LekisError::new(ErrorCode::Network, format!("podcast download: {e}")))?;
+                    .map_err(|e| {
+                        LekisError::new(ErrorCode::Network, format!("podcast download: {e}"))
+                    })?;
                 if !resp.status().is_success() {
                     return Err(LekisError::new(
                         ErrorCode::Network,
