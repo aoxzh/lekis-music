@@ -164,108 +164,143 @@ class _MiniTabBar extends StatelessWidget {
     final radius = BorderRadius.circular(LekisRadius.pill);
 
     return SizedBox(
-      height: _miniBarHeight,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          borderRadius: radius,
-          color: liquid ? null : colors.surfaceElevated,
-          gradient: liquid
-              ? LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [
-                    Color.alphaBlend(
-                      colors.accent.withValues(alpha: 0.10),
-                      colors.surfaceElevated,
-                    ),
-                    colors.surfaceVariant,
-                  ],
-                )
-              : null,
-          border: Border.all(
-            color: liquid
-                ? colors.outline.withValues(alpha: 0.9)
-                : colors.outline,
-          ),
-          boxShadow: liquid
-              ? [
-                  BoxShadow(
-                    color: colors.accent.withValues(alpha: 0.12),
-                    blurRadius: LekisSpacing.sm,
-                    offset: const Offset(0, LekisSpacing.xxs),
-                  ),
-                ]
-              : null,
-        ),
-        child: ClipRRect(
-          borderRadius: radius,
-          child: Stack(
-            alignment: Alignment.center,
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                children: [
-                  for (var i = 0; i < 5; i++)
-                    Container(
-                      width: LekisSpacing.xs,
-                      height: LekisSpacing.xs,
-                      decoration: BoxDecoration(
-                        color: colors.onSurfaceVariant.withValues(alpha: 0.45),
-                        shape: BoxShape.circle,
-                      ),
-                    ),
-                ],
-              ),
-              Align(
-                alignment: const Alignment(-0.5, 0),
-                child: Container(
-                  width: _miniPillSize,
-                  height: _miniPillSize,
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(LekisRadius.pill),
-                    color: liquid ? null : colors.accentSoft,
-                    gradient: liquid
-                        ? LinearGradient(
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
-                            colors: [
-                              Color.alphaBlend(
-                                colors.accent.withValues(alpha: 0.30),
-                                colors.surfaceElevated,
-                              ),
-                              colors.accentSoft,
-                            ],
-                          )
-                        : null,
-                    border: liquid
-                        ? Border.all(
-                            color: colors.accent.withValues(alpha: 0.35),
-                          )
-                        : null,
-                    boxShadow: liquid
-                        ? [
-                            BoxShadow(
-                              color: colors.accent.withValues(alpha: 0.18),
-                              blurRadius: LekisSpacing.sm,
-                            ),
-                          ]
-                        : null,
-                  ),
-                  child: Center(
-                    child: Container(
-                      width: LekisSpacing.xs,
-                      height: LekisSpacing.xs,
-                      decoration: BoxDecoration(
-                        color: colors.accent,
-                        shape: BoxShape.circle,
-                      ),
-                    ),
+      height: _miniBarHeight + 12,
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          // 底部彩色内容带，让用户在设置页一眼看出「透光折射液态玻璃」与「实心扁平」的差别。
+          Positioned.fill(
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(LekisRadius.sm),
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.centerLeft,
+                    end: Alignment.centerRight,
+                    colors: [
+                      colors.accent.withValues(alpha: 0.35),
+                      colors.aurora.withValues(alpha: 0.32),
+                      colors.moon.withValues(alpha: 0.36),
+                    ],
                   ),
                 ),
               ),
-            ],
+            ),
           ),
-        ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 6),
+            child: SizedBox(
+              height: _miniBarHeight,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  borderRadius: radius,
+                  color: liquid
+                      ? colors.surfaceElevated.withValues(alpha: 0.22)
+                      : colors.surfaceElevated,
+                  gradient: liquid
+                      ? LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [
+                            Colors.white.withValues(alpha: 0.42),
+                            colors.surfaceElevated.withValues(alpha: 0.18),
+                            Colors.white.withValues(alpha: 0.20),
+                          ],
+                        )
+                      : null,
+                  border: Border.all(
+                    color: liquid
+                        ? Colors.white.withValues(alpha: 0.65)
+                        : colors.outline,
+                    width: liquid ? 1.2 : 1.0,
+                  ),
+                  boxShadow: liquid
+                      ? [
+                          BoxShadow(
+                            color: Colors.black.withValues(alpha: 0.25),
+                            blurRadius: 8,
+                            offset: const Offset(0, 3),
+                          ),
+                        ]
+                      : null,
+                ),
+                child: ClipRRect(
+                  borderRadius: radius,
+                  child: Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                        children: [
+                          for (var i = 0; i < 5; i++)
+                            Container(
+                              width: LekisSpacing.xs,
+                              height: LekisSpacing.xs,
+                              decoration: BoxDecoration(
+                                color: colors.onSurfaceVariant.withValues(
+                                  alpha: 0.55,
+                                ),
+                                shape: BoxShape.circle,
+                              ),
+                            ),
+                        ],
+                      ),
+                      Align(
+                        alignment: const Alignment(-0.5, 0),
+                        child: Container(
+                          width: _miniPillSize + 4,
+                          height: _miniPillSize,
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(
+                              LekisRadius.pill,
+                            ),
+                            color: liquid ? null : colors.accentSoft,
+                            gradient: liquid
+                                ? LinearGradient(
+                                    begin: Alignment.topCenter,
+                                    end: Alignment.bottomCenter,
+                                    colors: [
+                                      Colors.white.withValues(alpha: 0.72),
+                                      colors.accent.withValues(alpha: 0.28),
+                                    ],
+                                  )
+                                : null,
+                            border: liquid
+                                ? Border.all(
+                                    color: Colors.white.withValues(alpha: 0.8),
+                                    width: 1.0,
+                                  )
+                                : null,
+                            boxShadow: liquid
+                                ? [
+                                    BoxShadow(
+                                      color: colors.accent.withValues(
+                                        alpha: 0.35,
+                                      ),
+                                      blurRadius: 6,
+                                    ),
+                                  ]
+                                : null,
+                          ),
+                          child: Center(
+                            child: Container(
+                              width: LekisSpacing.xs,
+                              height: LekisSpacing.xs,
+                              decoration: BoxDecoration(
+                                color: colors.accent,
+                                shape: BoxShape.circle,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

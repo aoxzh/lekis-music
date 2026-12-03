@@ -64,7 +64,7 @@ class WalkmanViewModel {
     required this.onHapticsChanged,
     required this.onOpenQueue,
     required this.onToggleLyrics,
-    required this.onCycleStyle,
+    required this.onExitWalkman,
     required this.lyricsBuilder,
   });
 
@@ -99,7 +99,7 @@ class WalkmanViewModel {
   final ValueChanged<bool> onHapticsChanged;
   final VoidCallback onOpenQueue;
   final VoidCallback onToggleLyrics;
-  final VoidCallback onCycleStyle;
+  final VoidCallback onExitWalkman;
   final Widget Function({required bool compact}) lyricsBuilder;
 
   String get displayLabel {
@@ -178,10 +178,14 @@ class CoverWalkmanLayout extends StatelessWidget {
                                 ),
                               ),
                               IconButton(
-                                tooltip: l10n.nowPlayingStyle,
-                                onPressed: vm.onCycleStyle,
+                                key: const ValueKey('walkman.exit'),
+                                tooltip: l10n.pick(
+                                  '返回常规播放页',
+                                  'Back to standard player',
+                                ),
+                                onPressed: vm.onExitWalkman,
                                 color: WalkmanColors.engrave,
-                                icon: const Icon(Icons.style_outlined, size: 19),
+                                icon: const Icon(Icons.album_outlined, size: 19),
                               ),
                             ],
                           ),

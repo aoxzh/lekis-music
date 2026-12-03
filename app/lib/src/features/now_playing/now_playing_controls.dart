@@ -26,26 +26,49 @@ class _TopBar extends ConsumerWidget {
             onPressed: onClose,
             icon: const Icon(Icons.keyboard_arrow_down_rounded),
           ),
-          if (showDial)
-            Flexible(
-              child: TextButton.icon(
-                key: const ValueKey('now-playing.top-bar.dial'),
-                style: TextButton.styleFrom(
-                  foregroundColor: Theme.of(context).colorScheme.onSurface,
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (showDial)
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 160),
+                  child: TextButton.icon(
+                    key: const ValueKey('now-playing.top-bar.dial'),
+                    style: TextButton.styleFrom(
+                      foregroundColor: Theme.of(context).colorScheme.onSurface,
+                    ),
+                    icon: Icon(
+                      dial ? Icons.image_outlined : Icons.speed_rounded,
+                    ),
+                    label: Text(
+                      dial
+                          ? context.l10n.pick('返回封面', 'Back to artwork')
+                          : context.l10n.pick('曲目刻度', 'Track dial'),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    onPressed: () => ref
+                        .read(nowPlayingPaneProvider.notifier)
+                        .set(dial ? NowPlayingPane.cover : NowPlayingPane.dial),
+                  ),
                 ),
-                icon: Icon(dial ? Icons.image_outlined : Icons.speed_rounded),
-                label: Text(
-                  dial
-                      ? context.l10n.pick('返回封面', 'Back to artwork')
-                      : context.l10n.pick('曲目刻度', 'Track dial'),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+              IconButton(
+                key: const ValueKey('now-playing.top-bar.walkman'),
+                tooltip: context.l10n.styleWalkman,
+                constraints: const BoxConstraints(
+                  minWidth: LekisSizes.touchTargetMin,
+                  minHeight: LekisSizes.touchTargetMin,
                 ),
-                onPressed: () => ref
-                    .read(nowPlayingPaneProvider.notifier)
-                    .set(dial ? NowPlayingPane.cover : NowPlayingPane.dial),
+                onPressed: () {
+                  ref
+                      .read(nowPlayingStyleProvider.notifier)
+                      .enterWalkman()
+                      .catchError((_) {});
+                },
+                icon: const Icon(Icons.voicemail_rounded),
               ),
-            ),
+            ],
+          ),
         ],
       ),
     );

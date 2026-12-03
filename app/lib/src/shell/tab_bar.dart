@@ -191,20 +191,28 @@ class _LekisTabBarState extends State<LekisTabBar> {
       builder: (context, constraints) {
         final main = vertical ? constraints.maxHeight : constraints.maxWidth;
         final rects = _selectionRects(main);
+        final resolved = widget.style.resolved;
         return Stack(
           fit: StackFit.expand,
           children: [
-            for (final destination in LekisDestination.values)
-              Positioned.fromRect(
-                rect: rects[destination.index],
-                child: IgnorePointer(
-                  child: _SelectionBackdrop(
-                    selected: destination == widget.selected,
-                    style: widget.style.resolved,
-                    reducedMotion: reduced,
+            if (resolved == TabBarStyle.liquid)
+              _LiquidSelectionDroplet(
+                targetRect: rects[widget.selected.index],
+                vertical: vertical,
+                reducedMotion: reduced,
+              )
+            else
+              for (final destination in LekisDestination.values)
+                Positioned.fromRect(
+                  rect: rects[destination.index],
+                  child: IgnorePointer(
+                    child: _SelectionBackdrop(
+                      selected: destination == widget.selected,
+                      style: resolved,
+                      reducedMotion: reduced,
+                    ),
                   ),
                 ),
-              ),
             row,
           ],
         );
@@ -349,10 +357,130 @@ class _TabItem extends StatelessWidget {
   }
 }
 
-/// A slot's tinted selection block, laid out by
-/// [_LekisTabBarState._selectionRects]. It cross-fades in place: no travelling
-/// pill and no shadow, so the bar reads as one calm surface while the icon
-/// and label carry the selection.
+/// 液态玻璃模式下的可滑动变形「晶莹液滴」选中胶囊：
+/// 切换 Tab 时沿导轨以弹性回弹平滑滑行，并在运动中段微微拉长变形（仿 iOS 26
+/// 液态玻璃聚焦透镜），自带顶部凸面镜高光与 45° 菲涅尔亮边。
+class _LiquidSelectionDroplet extends StatefulWidget {
+  const _LiquidSelectionDroplet({
+    required this.targetRect,
+    required this.vertical,
+    required this.reducedMotion,
+  });
+
+  final Rect targetRect;
+  final bool vertical;
+  final bool reducedMotion;
+
+  @override
+  State<_LiquidSelectionDroplet> createState() =>
+      _LiquidSelectionDropletState();
+}
+
+class _LiquidSelectionDropletState extends State<_LiquidSelectionDroplet>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 340),
+  );
+  late Rect _fromRect = widget.targetRect;
+  late Rect _toRect = widget.targetRect;
+
+  @override
+  void didUpdateWidget(_LiquidSelectionDroplet oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.targetRect == widget.targetRect) return;
+    if (widget.reducedMotion) {
+      _controller.stop();
+      _fromRect = widget.targetRect;
+      _toRect = widget.targetRect;
+      _controller.value = 1.0;
+      return;
+    }
+    final cur = _currentRect();
+    _fromRect = cur;
+    _toRect = widget.targetRect;
+    _controller.forward(from: 0.0);
+  }
+
+  Rect _currentRect() {
+    if (!_controller.isAnimating) return _toRect;
+    final t = Curves.easeOutBack.transform(_controller.value);
+    return Rect.lerp(_fromRect, _toRect, t) ?? _toRect;
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.lekisColors;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
+    return AnimatedBuilder(
+      animation: _controller,
+      builder: (context, _) {
+        final rect = _currentRect();
+        // 滑行中段液滴沿运动方向轻微拉长、垂直方向微收，模拟液态表面张力。
+        final motion = _controller.isAnimating
+            ? math.sin(_controller.value * math.pi).clamp(0.0, 1.0)
+            : 0.0;
+        final sx = widget.vertical ? 1.0 - 0.04 * motion : 1.0 + 0.11 * motion;
+        final sy = widget.vertical ? 1.0 + 0.11 * motion : 1.0 - 0.04 * motion;
+        final radius = math.min(rect.width, rect.height) / 2;
+
+        return Positioned.fromRect(
+          rect: rect,
+          child: IgnorePointer(
+            child: Transform.scale(
+              scaleX: sx,
+              scaleY: sy,
+              child: Container(
+                key: LekisTabBar.selectionKey,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(radius),
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    stops: const [0.0, 0.45, 1.0],
+                    colors: isDark
+                        ? [
+                            Colors.white.withValues(alpha: 0.28),
+                            colors.accent.withValues(alpha: 0.24),
+                            colors.accent.withValues(alpha: 0.14),
+                          ]
+                        : [
+                            Colors.white.withValues(alpha: 0.88),
+                            colors.accent.withValues(alpha: 0.18),
+                            Colors.white.withValues(alpha: 0.48),
+                          ],
+                  ),
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: isDark ? 0.45 : 0.85),
+                    width: 1.15,
+                  ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: colors.accent.withValues(
+                        alpha: isDark ? 0.28 : 0.18,
+                      ),
+                      blurRadius: 10,
+                      offset: const Offset(0, 2),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// Flat 模式下的静止实心选中色块。
 class _SelectionBackdrop extends StatelessWidget {
   const _SelectionBackdrop({
     required this.selected,

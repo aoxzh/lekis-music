@@ -33,10 +33,17 @@ final nowPlayingStyleProvider =
     );
 
 class NowPlayingStyleNotifier extends Notifier<NowPlayingStyle> {
+  NowPlayingStyle _lastStandardStyle = NowPlayingStyle.cover;
+
   @override
   NowPlayingStyle build() => NowPlayingStyle.cover;
 
   Future<void> set(NowPlayingStyle value) async {
+    if (value != NowPlayingStyle.walkman) {
+      _lastStandardStyle = value;
+    } else if (state != NowPlayingStyle.walkman) {
+      _lastStandardStyle = state;
+    }
     if (state == value) return;
     final previous = state;
     state = value;
@@ -51,7 +58,18 @@ class NowPlayingStyleNotifier extends Notifier<NowPlayingStyle> {
     }
   }
 
-  void restore(NowPlayingStyle value) => state = value;
+  /// 一键进入随身听卡座，同时记住当前的常规播放页样式以便一键返回。
+  Future<void> enterWalkman() => set(NowPlayingStyle.walkman);
+
+  /// 一键返回进入卡座之前的常规播放页样式（默认封面）。
+  Future<void> exitWalkman() => set(_lastStandardStyle);
+
+  void restore(NowPlayingStyle value) {
+    if (value != NowPlayingStyle.walkman) {
+      _lastStandardStyle = value;
+    }
+    state = value;
+  }
 }
 
 /// 随身听机械按键音效开关（默认开启，独占比特完美模式下由核心自动静音跳过）。

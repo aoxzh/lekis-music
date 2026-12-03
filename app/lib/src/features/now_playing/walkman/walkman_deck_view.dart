@@ -72,7 +72,23 @@ class _WalkmanDeckViewState extends ConsumerState<WalkmanDeckView>
   void initState() {
     super.initState();
     _ticker = createTicker(_onTick);
-    _ticker.start();
+    if (!widget.lowPower) {
+      _ticker.start();
+    }
+  }
+
+  @override
+  void didUpdateWidget(WalkmanDeckView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.lowPower != widget.lowPower) {
+      if (widget.lowPower) {
+        _ticker.stop();
+        _vu.snapToZero();
+      } else if (!_ticker.isActive) {
+        _lastElapsed = Duration.zero;
+        _ticker.start();
+      }
+    }
   }
 
   @override
@@ -263,11 +279,10 @@ class _WalkmanDeckViewState extends ConsumerState<WalkmanDeckView>
     }
   }
 
-  void _cycleStyle() {
-    const styles = NowPlayingStyle.values;
-    final cur = ref.read(nowPlayingStyleProvider);
-    final next = styles[(cur.index + 1) % styles.length];
-    unawaited(ref.read(nowPlayingStyleProvider.notifier).set(next));
+  void _exitWalkman() {
+    unawaited(
+      ref.read(nowPlayingStyleProvider.notifier).exitWalkman().catchError((_) {}),
+    );
   }
 
   @override
@@ -369,7 +384,7 @@ class _WalkmanDeckViewState extends ConsumerState<WalkmanDeckView>
                   : NowPlayingPane.lyrics;
               ref.read(nowPlayingPaneProvider.notifier).set(next);
             },
-            onCycleStyle: _cycleStyle,
+            onExitWalkman: _exitWalkman,
             lyricsBuilder: ({required bool compact}) => LyricsView(
               key: ValueKey('walkman-lyrics-${playback.trackId}'),
               trackId: playback.trackId,

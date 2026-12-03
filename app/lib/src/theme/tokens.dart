@@ -108,21 +108,23 @@ abstract final class LekisTabBarTokens {
   /// How much wider than its slot the selection block is (half each side).
   static const double lensOverhang = 8;
 
-  /// Accent wash behind the active slot. Telegram's glass tabs use 9 % of the
-  /// selected colour; dark glass needs a touch more to read.
-  static const double selectionTintLight = 0.10;
-  static const double selectionTintDark = 0.16;
+  /// Accent wash behind the active slot in liquid mode.
+  static const double selectionTintLight = 0.18;
+  static const double selectionTintDark = 0.28;
 
   /// Backdrop blur of the capsule where there is no lens (Skia backends):
   /// frosted glass.
-  static const double blurSigma = 22;
+  static const double blurSigma = 24;
 
-  /// Blur under the lens (CYL / Backdrop: 8 dp blur radius ≈ sigma 5).
-  static const double lensBlurSigma = 5;
+  /// Light blur under the lens so refracted shapes and colours stay crisp
+  /// enough to visibly bend through the glass lip.
+  static const double lensBlurSigma = 3.0;
 
-  /// Lens reach in from the rim and how far it bends content (24 / 24 dp).
-  static const double refractionHeight = 24;
-  static const double refractionAmount = 24;
+  /// Lens reach in from the rim, bend distance, and RGB chromatic dispersion
+  /// spread (in logical pixels).
+  static const double refractionHeight = 26;
+  static const double refractionAmount = 28;
+  static const double dispersionAmount = 3.2;
 
   /// Widest a slot gets. The capsule hugs its slots and centres instead of
   /// stretching across wide phones / tablets in portrait.
@@ -131,17 +133,18 @@ abstract final class LekisTabBarTokens {
   /// Slot length of the vertical (side) capsule.
   static const double verticalSlot = 60;
 
-  /// Surface tint over the blurred backdrop. Low enough that content
-  /// scrolling underneath shows through as colour.
-  static const double glassTintDark = 0.40;
-  static const double glassTintLight = 0.40;
+  /// Surface tint over the refracted backdrop. Kept crystal-clear so content
+  /// scrolling underneath shines and bends through as vivid liquid glass,
+  /// clearly separated from the opaque flat material.
+  static const double glassTintDark = 0.18;
+  static const double glassTintLight = 0.24;
 
   /// Saturation boost applied to the backdrop before blurring (vibrancy).
-  static const double glassSaturation = 1.5;
+  static const double glassSaturation = 1.75;
 
   /// Opacity of the film grain laid over the capsule (keeps the gradient
   /// from banding on large soft areas, like Now Playing does).
-  static const double noiseOpacity = 0.035;
+  static const double noiseOpacity = 0.028;
 }
 
 /// Motion tokens. Springs use mass 1 and are defined by stiffness and

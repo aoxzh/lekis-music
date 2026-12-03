@@ -47,25 +47,31 @@ class LiquidGlass extends StatefulWidget {
     super.key,
     required this.radius,
     required this.child,
-    this.blurSigma = 5,
-    this.fallbackBlurSigma = 22,
-    this.refractionHeight = 24,
-    this.refractionAmount = 24,
+    this.blurSigma = 3.0,
+    this.fallbackBlurSigma = 24,
+    this.refractionHeight = 26,
+    this.refractionAmount = 28,
+    this.dispersionAmount = 3.2,
+    this.specularStrength = 0.45,
     this.enableLens = true,
   });
 
   final double radius;
   final Widget child;
 
-  /// Blur under the lens (Android's 8 dp blur radius ≈ sigma 5).
+  /// Light blur under the lens so background colours stay crisp enough to refract.
   final double blurSigma;
 
   /// Blur when there is no lens: frosted rather than clear glass.
   final double fallbackBlurSigma;
 
-  /// Lens reach in from the rim and bend, in logical pixels.
+  /// Lens reach in from the rim, bend strength, and chromatic dispersion in dp.
   final double refractionHeight;
   final double refractionAmount;
+  final double dispersionAmount;
+
+  /// Directional Fresnel specular rim strength inside the shader (0..1).
+  final double specularStrength;
 
   /// Turn the lens off (reduced motion / low power keeps a plain blur).
   final bool enableLens;
@@ -108,6 +114,8 @@ class _LiquidGlassState extends State<LiquidGlass> {
         blurSigma: lens == null ? widget.fallbackBlurSigma : widget.blurSigma,
         refractionHeight: widget.refractionHeight,
         refractionAmount: widget.refractionAmount,
+        dispersionAmount: widget.dispersionAmount,
+        specularStrength: widget.specularStrength,
         devicePixelRatio: MediaQuery.devicePixelRatioOf(context),
         child: widget.child,
       ),
@@ -122,6 +130,8 @@ class _LiquidBackdrop extends SingleChildRenderObjectWidget {
     required this.blurSigma,
     required this.refractionHeight,
     required this.refractionAmount,
+    required this.dispersionAmount,
+    required this.specularStrength,
     required this.devicePixelRatio,
     super.child,
   });
@@ -131,6 +141,8 @@ class _LiquidBackdrop extends SingleChildRenderObjectWidget {
   final double blurSigma;
   final double refractionHeight;
   final double refractionAmount;
+  final double dispersionAmount;
+  final double specularStrength;
   final double devicePixelRatio;
 
   @override
@@ -141,6 +153,8 @@ class _LiquidBackdrop extends SingleChildRenderObjectWidget {
         ..blurSigma = blurSigma
         ..refractionHeight = refractionHeight
         ..refractionAmount = refractionAmount
+        ..dispersionAmount = dispersionAmount
+        ..specularStrength = specularStrength
         ..devicePixelRatio = devicePixelRatio;
 
   @override
@@ -154,6 +168,8 @@ class _LiquidBackdrop extends SingleChildRenderObjectWidget {
       ..blurSigma = blurSigma
       ..refractionHeight = refractionHeight
       ..refractionAmount = refractionAmount
+      ..dispersionAmount = dispersionAmount
+      ..specularStrength = specularStrength
       ..devicePixelRatio = devicePixelRatio;
   }
 }
@@ -179,6 +195,14 @@ class _RenderLiquidBackdrop extends RenderProxyBox {
   double _refractionAmount = 0;
   set refractionAmount(double value) =>
       _set(_refractionAmount, value, (v) => _refractionAmount = v);
+
+  double _dispersionAmount = 0;
+  set dispersionAmount(double value) =>
+      _set(_dispersionAmount, value, (v) => _dispersionAmount = v);
+
+  double _specularStrength = 0;
+  set specularStrength(double value) =>
+      _set(_specularStrength, value, (v) => _specularStrength = v);
 
   double _dpr = 1;
   set devicePixelRatio(double value) => _set(_dpr, value, (v) => _dpr = v);
@@ -211,11 +235,18 @@ class _RenderLiquidBackdrop extends RenderProxyBox {
         ..setFloat(5, size.height * _dpr)
         ..setFloat(6, _radius * _dpr)
         ..setFloat(7, _refractionHeight * _dpr)
-        ..setFloat(8, _refractionAmount * _dpr);
-      // Lens on the sharp backdrop, then vibrancy + blur on top.
+        ..setFloat(8, _refractionAmount * _dpr)
+        ..setFloat(9, _dispersionAmount * _dpr)
+        ..setFloat(10, _specularStrength);
+      // Vibrancy + light blur FIRST (inner), then crisp optical lens refraction
+      // + chromatic dispersion + Fresnel specular on top (outer) so the bevel
+      // optics are never smeared out by blur.
       filter = ui.ImageFilter.compose(
-        outer: frost,
-        inner: ui.ImageFilter.shader(shader, filterQuality: FilterQuality.low),
+        outer: ui.ImageFilter.shader(
+          shader,
+          filterQuality: FilterQuality.medium,
+        ),
+        inner: frost,
       );
     }
     layer ??= BackdropFilterLayer();
@@ -290,21 +321,26 @@ class LekisGlassCapsule extends StatelessWidget {
           fallbackBlurSigma: LekisTabBarTokens.blurSigma,
           refractionHeight: LekisTabBarTokens.refractionHeight,
           refractionAmount: LekisTabBarTokens.refractionAmount,
+          dispersionAmount: LekisTabBarTokens.dispersionAmount,
+          specularStrength: isDark ? 0.42 : 0.56,
           child: Stack(
             fit: StackFit.passthrough,
             children: [
               Positioned.fill(child: ColoredBox(color: tint)),
-              // Top-lit body: a little brighter at the top edge, a touch of
-              // accent / moonlight across the capsule.
+              // Convex glass dome sheen: bright translucent upper arc fading into
+              // crystal clarity and a gentle bottom-edge internal bounce.
               Positioned.fill(
                 child: DecoratedBox(
                   decoration: BoxDecoration(
                     gradient: LinearGradient(
                       begin: Alignment.topCenter,
                       end: Alignment.bottomCenter,
+                      stops: const [0.0, 0.28, 0.72, 1.0],
                       colors: [
-                        Colors.white.withValues(alpha: isDark ? 0.07 : 0.30),
-                        Colors.white.withValues(alpha: 0),
+                        Colors.white.withValues(alpha: isDark ? 0.20 : 0.56),
+                        Colors.white.withValues(alpha: isDark ? 0.03 : 0.14),
+                        Colors.transparent,
+                        Colors.white.withValues(alpha: isDark ? 0.08 : 0.24),
                       ],
                     ),
                   ),
@@ -317,9 +353,9 @@ class LekisGlassCapsule extends StatelessWidget {
                       begin: Alignment.topLeft,
                       end: Alignment.bottomRight,
                       colors: [
-                        colors.accent.withValues(alpha: isDark ? 0.10 : 0.06),
+                        colors.accent.withValues(alpha: isDark ? 0.16 : 0.10),
                         Colors.transparent,
-                        colors.moon.withValues(alpha: isDark ? 0.06 : 0.04),
+                        colors.moon.withValues(alpha: isDark ? 0.11 : 0.08),
                       ],
                     ),
                   ),
@@ -497,40 +533,56 @@ class _GlassRimPainter extends BoxPainter {
     final rect = (offset & size).deflate(0.5);
     final rrect = decoration.radius.toRRect(rect);
     final isDark = decoration.isDark;
-    // Telegram's hairline: lighter at the top, a little darker at the bottom
-    // (black on light, white on dark). It defines the edge, so the shadow
-    // can stay tight.
+    // Outer defining hairline so the floating glass edge never dissolves into
+    // matching backgrounds.
     canvas.drawRRect(
-      decoration.radius.toRRect((offset & size).deflate(0.25)),
+      decoration.radius.toRRect((offset & size).deflate(0.3)),
       Paint()
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 0.5
+        ..strokeWidth = 0.75
         ..shader = LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
           colors: isDark
-              ? const [Color(0x0FFFFFFF), Color(0x1CFFFFFF)]
-              : const [Color(0x11000000), Color(0x20000000)],
+              ? const [Color(0x38FFFFFF), Color(0x18FFFFFF)]
+              : const [Color(0x28000000), Color(0x32000000)],
         ).createShader(rect),
     );
-    // Backdrop's `Highlight.Default`: a thin rim, brightest where the edge
-    // faces 45 degrees (top-left / bottom-right), added over the glass.
+    // Crisp 45° Fresnel specular catchlight along the bevel (top-left key +
+    // bottom-right rim bounce), added optically over the glass.
     final paint = Paint()
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 1
+      ..strokeWidth = 1.4
       ..blendMode = BlendMode.plus
       ..shader = LinearGradient(
         begin: Alignment.topLeft,
         end: Alignment.bottomRight,
         colors: [
-          Colors.white.withValues(alpha: isDark ? 0.30 : 0.55),
-          Colors.white.withValues(alpha: isDark ? 0.04 : 0.10),
-          Colors.white.withValues(alpha: isDark ? 0.04 : 0.10),
-          Colors.white.withValues(alpha: isDark ? 0.20 : 0.40),
+          Colors.white.withValues(alpha: isDark ? 0.62 : 0.88),
+          Colors.white.withValues(alpha: isDark ? 0.08 : 0.16),
+          Colors.white.withValues(alpha: isDark ? 0.06 : 0.14),
+          Colors.white.withValues(alpha: isDark ? 0.42 : 0.68),
         ],
-        stops: const [0, 0.35, 0.65, 1],
+        stops: const [0, 0.34, 0.66, 1],
       ).createShader(rect);
     canvas.drawRRect(rrect, paint);
+    // Soft inner bevel catchlight just inside the upper glass lip.
+    canvas.drawRRect(
+      decoration.radius.toRRect((offset & size).deflate(1.8)),
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.2
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          stops: const [0.0, 0.42, 1.0],
+          colors: [
+            Colors.white.withValues(alpha: isDark ? 0.22 : 0.50),
+            Colors.transparent,
+            Colors.white.withValues(alpha: isDark ? 0.07 : 0.18),
+          ],
+        ).createShader(rect),
+    );
   }
 }
 
@@ -567,14 +619,23 @@ class _OutsideShadowPainter extends BoxPainter {
     canvas
       ..save()
       ..clipPath(outside)
+      // Ambient floating drop shadow (strictly outside the transparent glass).
       ..drawRRect(
-        rrect.shift(const Offset(0, 0.85)),
+        rrect.shift(const Offset(0, 6)),
         Paint()
           ..color = decoration.isDark
-              ? const Color(0x04FFFFFF)
-              : const Color(0x20000000)
-          // Android shadow radius 2.667 dp ≈ blur sigma 2.
-          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2),
+              ? const Color(0x66000000)
+              : const Color(0x24000000)
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 12),
+      )
+      // Tight contact rim shadow.
+      ..drawRRect(
+        rrect.shift(const Offset(0, 1.2)),
+        Paint()
+          ..color = decoration.isDark
+              ? const Color(0x38000000)
+              : const Color(0x1E000000)
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2.5),
       )
       ..restore();
   }

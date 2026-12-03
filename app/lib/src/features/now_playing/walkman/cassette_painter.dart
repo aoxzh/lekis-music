@@ -7,29 +7,29 @@ import 'reel_motion.dart';
 
 part 'walkman_chassis.dart';
 
-/// 经典随身听卡座配色（蓝色烤漆机身 + 拉丝铝合金饰板 + 暖米色纸质标签）。
+/// 月兔随身听卡座配色（月升紫烤漆机身 + 拉丝铝合金饰板 + 暖米色纸质标签）。
 abstract final class WalkmanColors {
-  static const Color backdrop = Color(0xFF141210);
-  static const Color backdropGlow = Color(0xFF2A2420);
-  static const Color enamel = Color(0xFF2F6FB5);
-  static const Color enamelHi = Color(0xFF4285CE);
-  static const Color enamelLo = Color(0xFF1E5089);
+  static const Color backdrop = Color(0xFF0E0C18);
+  static const Color backdropGlow = Color(0xFF231E3A);
+  static const Color enamel = Color(0xFF5345B8);
+  static const Color enamelHi = Color(0xFF6E5BF0);
+  static const Color enamelLo = Color(0xFF362B80);
   static const Color metalHi = Color(0xFFE4E5E7);
   static const Color metal = Color(0xFFC3C5C9);
   static const Color metalMid = Color(0xFFB6B8BC);
   static const Color metalLo = Color(0xFF8F9297);
-  static const Color recess = Color(0xFF1C1C1F);
+  static const Color recess = Color(0xFF1A1726);
   static const Color engrave = Color(0xFF3A3C41);
   static const Color engraveLight = Color(0xFF6B6E74);
-  static const Color onEnamel = Color(0xFFDCE6F2);
+  static const Color onEnamel = Color(0xFFEAE6FF);
   static const Color accent = Color(0xFFF0722B);
   static const Color accentDeep = Color(0xFFC4501A);
   static const Color led = Color(0xFFFF4A26);
   static const Color paper = Color(0xFFF2EBDC);
-  static const Color paperLine = Color(0xFFB9CFE0);
+  static const Color paperLine = Color(0xFFC7BFE2);
   static const Color ink = Color(0xFF2A2522);
   static const Color tape = Color(0xFF3D2618);
-  static const Color shellDefault = Color(0xFF35383F);
+  static const Color shellDefault = Color(0xFF332F44);
 
   static TextStyle engravedCaps({
     Color color = engrave,

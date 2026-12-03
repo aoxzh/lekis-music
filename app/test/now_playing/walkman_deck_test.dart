@@ -34,9 +34,29 @@ class _FakePosition extends PositionController {
 class _FixedStyle extends NowPlayingStyleNotifier {
   _FixedStyle(this.initial);
   final NowPlayingStyle initial;
+  NowPlayingStyle _prev = NowPlayingStyle.cover;
 
   @override
-  NowPlayingStyle build() => initial;
+  NowPlayingStyle build() {
+    if (initial != NowPlayingStyle.walkman) _prev = initial;
+    return initial;
+  }
+
+  @override
+  Future<void> set(NowPlayingStyle value) async {
+    if (value != NowPlayingStyle.walkman) {
+      _prev = value;
+    } else if (state != NowPlayingStyle.walkman) {
+      _prev = state;
+    }
+    state = value;
+  }
+
+  @override
+  Future<void> enterWalkman() => set(NowPlayingStyle.walkman);
+
+  @override
+  Future<void> exitWalkman() => set(_prev);
 }
 
 class _FixedWalkmanBool extends WalkmanBoolSettingNotifier {
@@ -61,7 +81,9 @@ final _sampleTrack = TrackDto(
   isLocal: true,
 );
 
-ProviderContainer _walkmanContainer() => ProviderContainer(
+ProviderContainer _walkmanContainer({
+  NowPlayingStyle style = NowPlayingStyle.walkman,
+}) => ProviderContainer(
   overrides: [
     coreEventSourceProvider.overrideWithValue(const Stream.empty()),
     playbackProvider.overrideWith(_FakePlayback.new),
@@ -69,9 +91,7 @@ ProviderContainer _walkmanContainer() => ProviderContainer(
     currentTrackProvider.overrideWith((ref) async => _sampleTrack),
     currentArtworkProvider.overrideWith((ref) async => null),
     lyricsProvider.overrideWith((ref, id) async => null),
-    nowPlayingStyleProvider.overrideWith(
-      () => _FixedStyle(NowPlayingStyle.walkman),
-    ),
+    nowPlayingStyleProvider.overrideWith(() => _FixedStyle(style)),
     walkmanKeySoundsProvider.overrideWith(() => _FixedWalkmanBool(false)),
     walkmanHapticsProvider.overrideWith(() => _FixedWalkmanBool(false)),
   ],
@@ -262,6 +282,41 @@ void main() {
           findsOneWidget,
         );
         expect(find.byKey(const ValueKey('walkman.key.stop')), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'switches one-tap from standard Now Playing into Walkman and back',
+      (tester) async {
+        final container = _walkmanContainer(style: NowPlayingStyle.vinyl);
+        addTearDown(container.dispose);
+
+        await tester.pumpWidget(
+          _pumpableHost(container: container, size: const Size(390, 844)),
+        );
+        await tester.pump();
+
+        expect(
+          find.byKey(const ValueKey('now-playing.top-bar.walkman')),
+          findsOneWidget,
+        );
+        await tester.tap(
+          find.byKey(const ValueKey('now-playing.top-bar.walkman')),
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 50));
+
+        expect(
+          container.read(nowPlayingStyleProvider),
+          NowPlayingStyle.walkman,
+        );
+        expect(find.byKey(const ValueKey('walkman.exit')), findsOneWidget);
+
+        await tester.tap(find.byKey(const ValueKey('walkman.exit')));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 50));
+
+        expect(container.read(nowPlayingStyleProvider), NowPlayingStyle.vinyl);
       },
     );
   });
