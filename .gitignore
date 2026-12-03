@@ -41,3 +41,4 @@ __pycache__/
 
 # Local scratch output (screenshots, run logs, acceptance notes)
 logs/
+private/
