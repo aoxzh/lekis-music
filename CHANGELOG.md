@@ -2,6 +2,17 @@
 
 格式参照 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号用语义化版本；只记用户看得见的变化和影响发布的工程变更，内部重构和测试不列。
 
+## [0.7.4] - 2026-12-03
+
+### 修复与改进
+
+- **全站统一采用官方 `liquid_glass_widgets`（iOS 27 组件体系）**：
+  - 彻底告别手写液态与扁平混排问题：底部导航栏直接使用官方 `GlassTabBar.bottom`，全应用的开关（`GlassSwitch`）、分段选择器（`GlassSegmentedControl`）、筛选胶囊（`GlassToggle.button`）以及首页与专辑详情主操作按钮（`GlassButton.custom`）统一通过 `LekisGlassStyleScope` 随全局「液态玻璃 / 扁平」样式同步切换；
+  - 切换到「扁平」或桌面端时全站组件原子回落为一致的 Material 3 扁平控件。
+- **修复直板手机横屏进入随身听卡座崩溃问题**：
+  - 修正 `UnfoldedWalkmanLayout` 在短横屏高度（< 348 dp，如常规直板机横屏）下 `deckHeight.clamp(240, maxHeight - 108)` 触发 `ArgumentError` 导致红屏崩溃的缺陷；
+  - 新增直板横屏紧凑布局：自适应主舱与琴键高度、紧凑单行进度操控底条、自动隐藏溢出装饰件，歌词模式下按屏幕宽度自动切为左右分屏或独立歌词视窗。
+
 ## [0.7.3] - 2026-12-03
 
 ### 改进
