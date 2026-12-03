@@ -160,6 +160,7 @@ class _MiniTabBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.lekisColors;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final liquid = style == TabBarStyle.liquid;
     final radius = BorderRadius.circular(LekisRadius.pill);
 
@@ -195,31 +196,26 @@ class _MiniTabBar extends StatelessWidget {
                 decoration: BoxDecoration(
                   borderRadius: radius,
                   color: liquid
-                      ? colors.surfaceElevated.withValues(alpha: 0.22)
+                      ? (isDark
+                            ? const Color(0x5218181F)
+                            : const Color(0xA6F8F8FA))
                       : colors.surfaceElevated,
-                  gradient: liquid
-                      ? LinearGradient(
-                          begin: Alignment.topCenter,
-                          end: Alignment.bottomCenter,
-                          colors: [
-                            Colors.white.withValues(alpha: 0.42),
-                            colors.surfaceElevated.withValues(alpha: 0.18),
-                            Colors.white.withValues(alpha: 0.20),
-                          ],
-                        )
-                      : null,
                   border: Border.all(
                     color: liquid
-                        ? Colors.white.withValues(alpha: 0.65)
+                        ? (isDark
+                              ? Colors.white.withValues(alpha: 0.22)
+                              : Colors.white.withValues(alpha: 0.85))
                         : colors.outline,
-                    width: liquid ? 1.2 : 1.0,
+                    width: liquid ? 0.85 : 1.0,
                   ),
                   boxShadow: liquid
                       ? [
                           BoxShadow(
-                            color: Colors.black.withValues(alpha: 0.25),
-                            blurRadius: 8,
-                            offset: const Offset(0, 3),
+                            color: Colors.black.withValues(
+                              alpha: isDark ? 0.28 : 0.10,
+                            ),
+                            blurRadius: 10,
+                            offset: const Offset(0, 4),
                           ),
                         ]
                       : null,
@@ -254,33 +250,11 @@ class _MiniTabBar extends StatelessWidget {
                             borderRadius: BorderRadius.circular(
                               LekisRadius.pill,
                             ),
-                            color: liquid ? null : colors.accentSoft,
-                            gradient: liquid
-                                ? LinearGradient(
-                                    begin: Alignment.topCenter,
-                                    end: Alignment.bottomCenter,
-                                    colors: [
-                                      Colors.white.withValues(alpha: 0.72),
-                                      colors.accent.withValues(alpha: 0.28),
-                                    ],
-                                  )
-                                : null,
-                            border: liquid
-                                ? Border.all(
-                                    color: Colors.white.withValues(alpha: 0.8),
-                                    width: 1.0,
-                                  )
-                                : null,
-                            boxShadow: liquid
-                                ? [
-                                    BoxShadow(
-                                      color: colors.accent.withValues(
-                                        alpha: 0.35,
-                                      ),
-                                      blurRadius: 6,
-                                    ),
-                                  ]
-                                : null,
+                            color: liquid
+                                ? (isDark
+                                      ? Colors.white.withValues(alpha: 0.16)
+                                      : Colors.black.withValues(alpha: 0.08))
+                                : colors.accentSoft,
                           ),
                           child: Center(
                             child: Container(

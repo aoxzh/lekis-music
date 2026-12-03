@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as lgw;
 import 'package:material_ui/material_ui.dart';
 
 import 'package:lekis/src/app.dart';
@@ -57,6 +58,9 @@ Future<void> main() async {
   // 播放输出和媒体会话不阻塞首帧，runApp 之后再初始化。
   final container = ProviderContainer();
   await Future.wait([
+    lgw.LiquidGlassWidgets.initialize(
+      enablePerformanceMonitor: false,
+    ).catchError((Object _) {}),
     restoreThemePreference(container),
     restoreAppLocale(container),
     restoreNowPlayingStyle(container),

@@ -295,6 +295,7 @@ class _BottomBarLayout extends ConsumerWidget {
       extendBody: true,
       body: content,
       bottomNavigationBar: _BottomChromeFade(
+        liquid: style.resolved == TabBarStyle.liquid,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -328,14 +329,17 @@ class _BottomBarLayout extends ConsumerWidget {
   }
 }
 
-/// Telegram's main-tabs fade: the page dissolves into its own background
-/// over [_fade] dp above the floating chrome, so scrolling content never
-/// collides with the capsules' edges and no big drop shadow is needed to
-/// separate them.
+/// Soft edge fade beneath the floating chrome.
+///
+/// In flat mode, fades the list into the scaffold background so opaque cards
+/// separate cleanly without heavy drop shadows. In liquid mode, stays nearly
+/// transparent so scrolling artwork and colours pass vividly behind both the
+/// floating mini player and tab bar for real paraxial refraction.
 class _BottomChromeFade extends StatelessWidget {
-  const _BottomChromeFade({required this.child});
+  const _BottomChromeFade({required this.child, required this.liquid});
 
   final Widget child;
+  final bool liquid;
 
   static const double _fade = 60;
 
@@ -348,7 +352,7 @@ class _BottomChromeFade extends StatelessWidget {
         Positioned(
           left: 0,
           right: 0,
-          top: -_fade / 2,
+          top: liquid ? 0 : -_fade / 2,
           bottom: 0,
           child: IgnorePointer(
             child: LayoutBuilder(
@@ -359,12 +363,18 @@ class _BottomChromeFade extends StatelessWidget {
                     gradient: LinearGradient(
                       begin: Alignment.topCenter,
                       end: Alignment.bottomCenter,
-                      colors: [
-                        bg.withValues(alpha: 0),
-                        bg.withValues(alpha: 0.72),
-                        bg.withValues(alpha: 0.88),
-                      ],
-                      stops: [0, solid, 1],
+                      colors: liquid
+                          ? [
+                              bg.withValues(alpha: 0),
+                              bg.withValues(alpha: 0.06),
+                              bg.withValues(alpha: 0.22),
+                            ]
+                          : [
+                              bg.withValues(alpha: 0),
+                              bg.withValues(alpha: 0.72),
+                              bg.withValues(alpha: 0.88),
+                            ],
+                      stops: liquid ? const [0, 0.55, 1] : [0, solid, 1],
                     ),
                   ),
                 );

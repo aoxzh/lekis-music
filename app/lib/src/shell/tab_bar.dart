@@ -22,6 +22,7 @@ import 'package:lekis/src/l10n/app_l10n.dart';
 import 'package:lekis/src/layout/window_size.dart';
 import 'package:lekis/src/theme/theme.dart';
 import 'package:lekis/src/widgets/liquid_glass.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as lgw;
 import 'package:material_ui/material_ui.dart';
 
 import 'destinations.dart';
@@ -192,27 +193,29 @@ class _LekisTabBarState extends State<LekisTabBar> {
         final main = vertical ? constraints.maxHeight : constraints.maxWidth;
         final rects = _selectionRects(main);
         final resolved = widget.style.resolved;
+        if (resolved == TabBarStyle.liquid) {
+          return _LiquidSlots(
+            selectedIndex: widget.selected.index,
+            targetRect: rects[widget.selected.index],
+            vertical: vertical,
+            reducedMotion: reduced,
+            row: row,
+          );
+        }
         return Stack(
           fit: StackFit.expand,
           children: [
-            if (resolved == TabBarStyle.liquid)
-              _LiquidSelectionDroplet(
-                targetRect: rects[widget.selected.index],
-                vertical: vertical,
-                reducedMotion: reduced,
-              )
-            else
-              for (final destination in LekisDestination.values)
-                Positioned.fromRect(
-                  rect: rects[destination.index],
-                  child: IgnorePointer(
-                    child: _SelectionBackdrop(
-                      selected: destination == widget.selected,
-                      style: resolved,
-                      reducedMotion: reduced,
-                    ),
+            for (final destination in LekisDestination.values)
+              Positioned.fromRect(
+                rect: rects[destination.index],
+                child: IgnorePointer(
+                  child: _SelectionBackdrop(
+                    selected: destination == widget.selected,
+                    style: resolved,
+                    reducedMotion: reduced,
                   ),
                 ),
+              ),
             row,
           ],
         );
@@ -357,54 +360,66 @@ class _TabItem extends StatelessWidget {
   }
 }
 
-/// 液态玻璃模式下的可滑动变形「晶莹液滴」选中胶囊：
-/// 切换 Tab 时沿导轨以弹性回弹平滑滑行，并在运动中段微微拉长变形（仿 iOS 26
-/// 液态玻璃聚焦透镜），自带顶部凸面镜高光与 45° 菲涅尔亮边。
-class _LiquidSelectionDroplet extends StatefulWidget {
-  const _LiquidSelectionDroplet({
+/// Apple iOS 27 style Liquid Glass tab indicator powered by
+/// `liquid_glass_widgets`'s [lgw.AnimatedGlassIndicator]:
+///
+/// * At rest: a clean, restrained translucent pill behind the active tab (zero
+///   heavy border or drop shadow, matching the floating MiniPlayer's optical
+///   material above it).
+/// * In motion: lifts into a refractive crystal lens (`ios27Indicator`) above
+///   the icons with paraxial edge bending and gentle jelly stretch, then
+///   settles back into the resting pill.
+class _LiquidSlots extends StatefulWidget {
+  const _LiquidSlots({
+    required this.selectedIndex,
     required this.targetRect,
     required this.vertical,
     required this.reducedMotion,
+    required this.row,
   });
 
+  final int selectedIndex;
   final Rect targetRect;
   final bool vertical;
   final bool reducedMotion;
+  final Widget row;
 
   @override
-  State<_LiquidSelectionDroplet> createState() =>
-      _LiquidSelectionDropletState();
+  State<_LiquidSlots> createState() => _LiquidSlotsState();
 }
 
-class _LiquidSelectionDropletState extends State<_LiquidSelectionDroplet>
+class _LiquidSlotsState extends State<_LiquidSlots>
     with SingleTickerProviderStateMixin {
   late final AnimationController _controller = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 340),
+    duration: const Duration(milliseconds: 320),
   );
   late Rect _fromRect = widget.targetRect;
   late Rect _toRect = widget.targetRect;
 
   @override
-  void didUpdateWidget(_LiquidSelectionDroplet oldWidget) {
+  void didUpdateWidget(_LiquidSlots oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.targetRect == widget.targetRect) return;
-    if (widget.reducedMotion) {
+    if (oldWidget.targetRect == widget.targetRect &&
+        oldWidget.selectedIndex == widget.selectedIndex) {
+      return;
+    }
+    if (widget.reducedMotion ||
+        oldWidget.selectedIndex == widget.selectedIndex) {
       _controller.stop();
       _fromRect = widget.targetRect;
       _toRect = widget.targetRect;
       _controller.value = 1.0;
       return;
     }
-    final cur = _currentRect();
-    _fromRect = cur;
+    _fromRect = _currentRect();
     _toRect = widget.targetRect;
     _controller.forward(from: 0.0);
   }
 
   Rect _currentRect() {
     if (!_controller.isAnimating) return _toRect;
-    final t = Curves.easeOutBack.transform(_controller.value);
+    final t = Curves.easeOutCubic.transform(_controller.value);
     return Rect.lerp(_fromRect, _toRect, t) ?? _toRect;
   }
 
@@ -416,64 +431,94 @@ class _LiquidSelectionDropletState extends State<_LiquidSelectionDroplet>
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.lekisColors;
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    // Calibrated resting fill matching iOS 27 `secondarySystemFill` inside
+    // dark/light regular glass — clean, understated, and unified with MiniPlayer.
+    final indicatorColor = isDark
+        ? Colors.white.withValues(alpha: 0.14)
+        : Colors.black.withValues(alpha: 0.075);
+    final direction = widget.vertical ? Axis.vertical : Axis.horizontal;
 
     return AnimatedBuilder(
       animation: _controller,
-      builder: (context, _) {
+      child: widget.row,
+      builder: (context, rowChild) {
         final rect = _currentRect();
-        // 滑行中段液滴沿运动方向轻微拉长、垂直方向微收，模拟液态表面张力。
-        final motion = _controller.isAnimating
+        final isMoving = _controller.isAnimating && !widget.reducedMotion;
+        final lift = isMoving
             ? math.sin(_controller.value * math.pi).clamp(0.0, 1.0)
             : 0.0;
-        final sx = widget.vertical ? 1.0 - 0.04 * motion : 1.0 + 0.11 * motion;
-        final sy = widget.vertical ? 1.0 + 0.11 * motion : 1.0 - 0.04 * motion;
-        final radius = math.min(rect.width, rect.height) / 2;
+        final delta = widget.vertical
+            ? (_toRect.top - _fromRect.top)
+            : (_toRect.left - _fromRect.left);
+        final velocity = isMoving ? delta.sign * lift * 14.0 : 0.0;
+        final quality = widget.reducedMotion
+            ? lgw.GlassQuality.minimal
+            : lgw.GlassQuality.premium;
 
-        return Positioned.fromRect(
-          rect: rect,
-          child: IgnorePointer(
-            child: Transform.scale(
-              scaleX: sx,
-              scaleY: sy,
-              child: Container(
-                key: LekisTabBar.selectionKey,
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(radius),
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    stops: const [0.0, 0.45, 1.0],
-                    colors: isDark
-                        ? [
-                            Colors.white.withValues(alpha: 0.28),
-                            colors.accent.withValues(alpha: 0.24),
-                            colors.accent.withValues(alpha: 0.14),
-                          ]
-                        : [
-                            Colors.white.withValues(alpha: 0.88),
-                            colors.accent.withValues(alpha: 0.18),
-                            Colors.white.withValues(alpha: 0.48),
-                          ],
-                  ),
-                  border: Border.all(
-                    color: Colors.white.withValues(alpha: isDark ? 0.45 : 0.85),
-                    width: 1.15,
-                  ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: colors.accent.withValues(
-                        alpha: isDark ? 0.28 : 0.18,
+        return Stack(
+          fit: StackFit.expand,
+          clipBehavior: Clip.none,
+          children: [
+            Positioned.fromRect(
+              rect: rect,
+              child: IgnorePointer(
+                child: KeyedSubtree(
+                  key: LekisTabBar.selectionKey,
+                  child: Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      lgw.AnimatedGlassIndicator(
+                        velocity: velocity,
+                        itemCount: 1,
+                        alignment: Alignment.center,
+                        direction: direction,
+                        thickness: lift,
+                        quality: quality,
+                        indicatorColor: indicatorColor,
+                        isBackgroundIndicator: false,
+                        paintBackground: true,
+                        paintGlass: false,
+                        borderRadius: lgw.GlassDefaults.capsuleRadius,
+                        padding: EdgeInsets.zero,
+                        expansion: EdgeInsets.zero,
+                        pinchStrength: 0.75,
                       ),
-                      blurRadius: 10,
-                      offset: const Offset(0, 2),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),
-          ),
+            rowChild!,
+            if (!widget.reducedMotion && lift > 0.02)
+              Positioned.fromRect(
+                rect: rect,
+                child: IgnorePointer(
+                  child: Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      lgw.AnimatedGlassIndicator(
+                        velocity: velocity,
+                        itemCount: 1,
+                        alignment: Alignment.center,
+                        direction: direction,
+                        thickness: lift,
+                        quality: quality,
+                        indicatorColor: indicatorColor,
+                        isBackgroundIndicator: false,
+                        paintBackground: false,
+                        paintGlass: true,
+                        settings: lgw.LiquidGlassSettings.ios27Indicator,
+                        borderRadius: lgw.GlassDefaults.capsuleRadius,
+                        padding: EdgeInsets.zero,
+                        expansion: EdgeInsets.zero,
+                        pinchStrength: 0.75,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+          ],
         );
       },
     );

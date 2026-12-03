@@ -57,6 +57,7 @@ dependencies:
   home_widget: ^0.10.0
   share_plus: ^13.3.1
   archive: ^4.7.1
+  liquid_glass_widgets: ^1.25.0
 
 dev_dependencies:
   flutter_test:
@@ -92,11 +93,6 @@ flutter:
     - assets/brand/mascot/
     - assets/plugins/video-playback/plugin.json
     - assets/plugins/video-playback/index.js
-
-  # Liquid glass lens for the floating tab bar (Impeller only; see
-  # lib/src/widgets/liquid_glass.dart).
-  shaders:
-    - shaders/liquid_glass_lens.frag
 
   # To add assets to your application, add an assets section, like this:
   # assets:

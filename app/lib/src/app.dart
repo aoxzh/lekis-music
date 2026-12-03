@@ -3,6 +3,7 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as lgw;
 import 'package:material_ui/material_ui.dart';
 
 import 'dev/perf_probe.dart';
@@ -62,9 +63,12 @@ class LekisApp extends ConsumerWidget {
       });
     });
 
-    return MaterialApp(
-      title: L10n.tr('月兔音乐', 'Lekis Music'),
-      scaffoldMessengerKey: messengerKey,
+    return lgw.LiquidGlassWidgets.wrap(
+      theme: const lgw.GlassThemeData.ios27(),
+      brightnessResolver: Theme.maybeBrightnessOf,
+      child: MaterialApp(
+        title: L10n.tr('月兔音乐', 'Lekis Music'),
+        scaffoldMessengerKey: messengerKey,
       onGenerateTitle: (context) =>
           Localizations.maybeLocaleOf(context)?.languageCode == 'zh'
           ? '月兔音乐'
@@ -108,9 +112,10 @@ class LekisApp extends ConsumerWidget {
           ),
         );
       },
-      // 空格播放/暂停、媒体键等快捷键在整个应用里生效。
-      home: const UpdatePromptHost(
-        child: PerfProbe(child: PlayerShortcuts(child: AppShell())),
+        // 空格播放/暂停、媒体键等快捷键在整个应用里生效。
+        home: const UpdatePromptHost(
+          child: PerfProbe(child: PlayerShortcuts(child: AppShell())),
+        ),
       ),
     );
   }

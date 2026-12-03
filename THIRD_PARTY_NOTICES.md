@@ -37,6 +37,7 @@ with each package. The Rust dependency graph is checked in CI with
 | Microsoft Edge WebView2 (Windows runtime) | Microsoft proprietary runtime, redistributed by Microsoft |
 | WebKitGTK (Linux runtime, dynamically linked) | LGPL-2.1-or-later |
 | file_picker, audio_service, audio_session, permission_handler, tray_manager, window_manager | MIT |
+| liquid_glass_widgets | MIT |
 | cupertino_icons | MIT |
 
 ## Vendored code and assets
@@ -48,7 +49,6 @@ with each package. The Rust dependency graph is checked in CI with
 | Cargokit (`app/rust_builder/cargokit`) | MIT |
 | Unihan database readings, generated into `core/crates/lekis-enrich/src/ruby_ja_data.rs` (Copyright © Unicode, Inc.) | Unicode License v3 |
 | Lekis rabbit mascot artwork (`app/app_icon.png`, launcher icons) | original project asset, MPL-2.0 |
-| Liquid glass lens shader (`app/shaders/liquid_glass_lens.frag`) and tab bar glass parameters — from Kyant's Backdrop / AndroidLiquidGlass (Copyright 2025 Kyant) via CYLTabBarController's Android port (ChenYilong) | Apache-2.0 (Backdrop), MIT (CYLTabBarController) |
 | Walkman cassette deck UI physics, gauges, layout concepts (`app/lib/src/features/now_playing/walkman/*`) and procedural mechanical key click synthesis parameters (`core/crates/lekis-playback/src/mech_sfx.rs`) — adapted from [Foldman](https://github.com/deveshrai/Foldman) (Copyright 2026 Devesh Rai) | Apache-2.0 |
 
 ### Foldman notice (Apache License 2.0)
