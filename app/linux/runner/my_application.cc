@@ -16,6 +16,50 @@ static void first_frame_cb(MyApplication* self, FlView* view) {
   gtk_widget_show(gtk_widget_get_toplevel(GTK_WIDGET(view)));
 }
 
+// Workaround for upstream Flutter 3.50 Linux/Wayland mixed-DPI bug
+// (flutter/flutter#196476): FlViewRendererSubsurface caches the Wayland
+// buffer scale once on subsurface creation and does not update it on
+// notify::scale-factor, causing content to render at 1/4 window area on an
+// external monitor with a different scale. Re-realizing the internal renderer
+// recreates the subsurface at the current scale while blocking FlView's own
+// "realize" handler so the engine is not started a second time. No-op on X11
+// or non-subsurface renderers.
+static void find_subsurface_renderer(GtkWidget* widget, gpointer found) {
+  auto** target = static_cast<GtkWidget**>(found);
+  if (*target != nullptr) {
+    return;
+  }
+  if (g_strcmp0(G_OBJECT_TYPE_NAME(widget), "FlViewRendererSubsurface") == 0) {
+    *target = widget;
+  } else if (GTK_IS_CONTAINER(widget)) {
+    gtk_container_forall(GTK_CONTAINER(widget), find_subsurface_renderer,
+                         found);
+  }
+}
+
+static void view_scale_changed_cb(GObject* view,
+                                  GParamSpec* /*pspec*/,
+                                  gpointer /*user_data*/) {
+  GtkWidget* renderer = nullptr;
+  find_subsurface_renderer(GTK_WIDGET(view), &renderer);
+  if (renderer == nullptr || !gtk_widget_get_realized(renderer)) {
+    return;
+  }
+  const GSignalMatchType match =
+      static_cast<GSignalMatchType>(G_SIGNAL_MATCH_ID | G_SIGNAL_MATCH_DATA);
+  const guint realize = g_signal_lookup("realize", GTK_TYPE_WIDGET);
+  const gboolean mapped = gtk_widget_get_mapped(renderer);
+  g_signal_handlers_block_matched(renderer, match, realize, 0, nullptr, nullptr,
+                                  view);
+  gtk_widget_unrealize(renderer);
+  gtk_widget_realize(renderer);
+  g_signal_handlers_unblock_matched(renderer, match, realize, 0, nullptr,
+                                    nullptr, view);
+  if (mapped) {
+    gtk_widget_map(renderer);
+  }
+}
+
 // Picks the initial window title from the desktop locale so Chinese desktops
 // see "月兔音乐" and English / other desktops see "Lekis Music".
 static const char* localized_app_title() {
@@ -64,6 +108,9 @@ static void my_application_activate(GApplication* application) {
   fl_view_set_background_color(view, &background_color);
   gtk_widget_show(GTK_WIDGET(view));
   gtk_container_add(GTK_CONTAINER(window), GTK_WIDGET(view));
+
+  g_signal_connect_after(view, "notify::scale-factor",
+                         G_CALLBACK(view_scale_changed_cb), nullptr);
 
   // Show the window when Flutter renders.
   // Requires the view to be realized so we can start rendering.

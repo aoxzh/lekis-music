@@ -14,6 +14,7 @@ class _PlaylistHeader extends ConsumerWidget {
     this.onDedupe,
     this.onCleanMissing,
     this.onMerge,
+    this.onPushToServer,
     this.onSelect,
     this.queueTrackIds = const [],
   });
@@ -30,6 +31,7 @@ class _PlaylistHeader extends ConsumerWidget {
   final VoidCallback? onDedupe;
   final VoidCallback? onCleanMissing;
   final VoidCallback? onMerge;
+  final VoidCallback? onPushToServer;
   final VoidCallback? onSelect;
 
   /// 歌单里能播放的曲目，给"下一首播放 / 加入播放队列"用。
@@ -172,6 +174,8 @@ class _PlaylistHeader extends ConsumerWidget {
                         onCleanMissing?.call();
                       case 'merge':
                         onMerge?.call();
+                      case 'push-server':
+                        onPushToServer?.call();
                       case 'select':
                         onSelect?.call();
                       case 'delete':
@@ -243,6 +247,12 @@ class _PlaylistHeader extends ConsumerWidget {
                         'merge',
                         Icons.merge,
                         PlaylistStrings.mergePlaylist,
+                      ),
+                    if (onPushToServer != null)
+                      LekisMenuAction(
+                        'push-server',
+                        Icons.cloud_upload_outlined,
+                        PlaylistStrings.pushToServer,
                       ),
                     if (onSelect != null)
                       LekisMenuAction(

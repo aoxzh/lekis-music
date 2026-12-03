@@ -110,15 +110,19 @@ object UsbAudioBridge {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
                 val am = audioManager
                 if (am != null) {
-                    for (m in am.getSupportedMixerAttributes(d)) {
-                        val f = m.format
-                        mixers.put(
-                            JSONObject()
-                                .put("encoding", f.encoding)
-                                .put("rate", f.sampleRate)
-                                .put("mask", f.channelMask)
-                                .put("behavior", m.mixerBehavior),
-                        )
+                    try {
+                        for (m in am.getSupportedMixerAttributes(d)) {
+                            val f = m.format
+                            mixers.put(
+                                JSONObject()
+                                    .put("encoding", f.encoding)
+                                    .put("rate", f.sampleRate)
+                                    .put("mask", f.channelMask)
+                                    .put("behavior", m.mixerBehavior),
+                            )
+                        }
+                    } catch (e: Throwable) {
+                        Log.w(TAG, "getSupportedMixerAttributes(${d.id}) failed", e)
                     }
                 }
             }

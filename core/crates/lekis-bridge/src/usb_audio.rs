@@ -268,6 +268,15 @@ mod jni_platform {
                 return Err(internal("cannot get the JNI environment"));
             }
             let result = call_with_env(env, class, &cmd);
+            // 无论上面哪一步出错，DetachCurrentThread 前都不能留挂起的 Java 异常，否则 ART 会直接 abort。
+            if !env.is_null() && !(*env).is_null() {
+                let efns = &**env;
+                if let (Some(check), Some(clear)) = (efns.ExceptionCheck, efns.ExceptionClear) {
+                    if check(env) != 0 {
+                        clear(env);
+                    }
+                }
+            }
             if attached {
                 if let Some(detach) = fns.DetachCurrentThread {
                     detach(vm);
@@ -324,11 +333,18 @@ mod jni_platform {
                 METHOD.as_ptr().cast(),
                 SIGNATURE.as_ptr().cast(),
             );
-            if method.is_null() || clear(env) {
+            // 先清异常再判空：用 `method.is_null() || clear(env)` 会因短路漏清 NoSuchMethodError，
+            // 导致随后 DetachCurrentThread 触发 ART SIGABRT。
+            let method_threw = clear(env);
+            if method_threw || method.is_null() {
                 return Err(internal("UsbAudioBridge.call is missing"));
             }
             let arg = new_string(env, cmd.as_ptr());
-            if arg.is_null() || clear(env) {
+            let arg_threw = clear(env);
+            if arg_threw || arg.is_null() {
+                if !arg.is_null() {
+                    delete_local_ref(env, arg as jobject);
+                }
                 return Err(internal("cannot create the JNI string"));
             }
             let args = [jvalue { l: arg as jobject }];

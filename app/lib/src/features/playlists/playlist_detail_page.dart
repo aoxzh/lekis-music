@@ -18,6 +18,7 @@ import 'package:lekis/src/features/playlists/playlist_actions.dart';
 import 'package:lekis/src/features/playlists/playlist_cover.dart';
 import 'package:lekis/src/features/playlists/playlist_m3u.dart';
 import 'package:lekis/src/features/playlists/playlist_providers.dart';
+import 'package:lekis/src/features/playlists/playlist_server_sync.dart';
 import 'package:lekis/src/features/playlists/smart_playlist_editor_page.dart';
 import 'package:lekis/src/l10n/app_l10n.dart';
 import 'package:lekis/src/bridge/core_api.dart' as core;
@@ -424,6 +425,7 @@ class _StaticPlaylistBodyState extends ConsumerState<_StaticPlaylistBody> {
     final entries = ref.watch(playlistEntriesProvider(playlist.id));
     final playlists =
         ref.watch(playlistsProvider).value ?? const <PlaylistDto>[];
+    final mediaServers = ref.watch(mediaServerSourcesProvider);
     final gutter = pageGutterOf(context);
     final rows = entries.value ?? const <PlaylistEntryDto>[];
     final totalDuration = ref.watch(playlistTotalDurationProvider(playlist.id));
@@ -507,6 +509,11 @@ class _StaticPlaylistBodyState extends ConsumerState<_StaticPlaylistBody> {
                   : null,
               onMerge: playlist.kind == PlaylistKindDto.static_
                   ? () => mergePlaylistFlow(context, ref, playlist, playlists)
+                  : null,
+              onPushToServer:
+                  playlist.kind == PlaylistKindDto.static_ &&
+                      mediaServers.isNotEmpty
+                  ? () => pushPlaylistToServerFlow(context, ref, playlist)
                   : null,
               onSelect: rows.isEmpty
                   ? null

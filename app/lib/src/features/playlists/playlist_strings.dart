@@ -383,4 +383,57 @@ abstract final class PlaylistStrings {
   static String get previewing => L10n.tr('正在预览…', 'Previewing…');
   static String previewCount(int n) =>
       L10n.tr('预览：匹配 $n 首', 'Preview: ${n == 1 ? '1 match' : '$n matches'}');
+
+  // 媒体服务器歌单双向同步
+  static String get syncFromServer =>
+      L10n.tr('同步服务器歌单', 'Sync Server Playlists');
+  static String get syncFromServerTitle =>
+      L10n.tr('选择要同步的媒体服务器', 'Sync Playlists from Server');
+  static String get syncFromServerHint => L10n.tr(
+    '拉取服务器上的歌单并在本地建立双向同步关联。',
+    'Pull playlists from your media server and link them for two-way sync.',
+  );
+  static String get syncAllServers =>
+      L10n.tr('同步全部媒体服务器', 'Sync All Media Servers');
+  static String serverCount(int n) =>
+      L10n.tr('$n 个媒体服务器', n == 1 ? '1 media server' : '$n media servers');
+  static String get noMediaServers => L10n.tr(
+    '尚未添加 OpenSubsonic / Jellyfin / Emby / Plex 媒体服务器',
+    'No OpenSubsonic, Jellyfin, Emby, or Plex media server configured',
+  );
+  static String syncedServerPlaylists(
+    int count, {
+    String? serverName,
+    int failedServers = 0,
+  }) {
+    if (serverName != null) {
+      return L10n.tr(
+        '已从「$serverName」同步 $count 个歌单',
+        'Synced $count ${count == 1 ? 'playlist' : 'playlists'} from "$serverName"',
+      );
+    }
+    if (failedServers > 0) {
+      return L10n.tr(
+        '已同步 $count 个歌单，$failedServers 个服务器失败',
+        'Synced $count ${count == 1 ? 'playlist' : 'playlists'} ($failedServers failed)',
+      );
+    }
+    return L10n.tr(
+      '已从服务器同步 $count 个歌单',
+      'Synced $count ${count == 1 ? 'playlist' : 'playlists'} from servers',
+    );
+  }
+
+  static String get pushToServer =>
+      L10n.tr('推送到媒体服务器', 'Push to Media Server');
+  static String get pushToServerTitle =>
+      L10n.tr('推送歌单到媒体服务器', 'Push Playlist to Server');
+  static String pushToServerHint(String name) => L10n.tr(
+    '将在所选媒体服务器上创建「$name」并建立双向写回绑定（仅包含属于该服务器的曲目）。',
+    'Creates "$name" on the selected server and links it for two-way sync (tracks from that server only).',
+  );
+  static String pushedPlaylistToServer(String name, String server) => L10n.tr(
+    '已将「$name」推送至「$server」并建立双向同步',
+    'Pushed "$name" to "$server" with two-way sync enabled',
+  );
 }

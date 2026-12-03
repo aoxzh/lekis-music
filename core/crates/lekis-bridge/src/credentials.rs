@@ -317,7 +317,8 @@ mod android_keystore {
                     SIGNATURE.as_ptr().cast(),
                 )
             };
-            if method.is_null() || clear_pending(env, exception_check, exception_clear) {
+            let method_threw = clear_pending(env, exception_check, exception_clear);
+            if method_threw || method.is_null() {
                 delete_local_ref(env, input);
                 return Err(internal("CredentialCipher method is missing"));
             }
