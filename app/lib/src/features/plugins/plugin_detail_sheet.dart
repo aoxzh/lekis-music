@@ -2,6 +2,7 @@ import '../../l10n/app_l10n.dart';
 // 插件详情 / 设置面板。设置项由清单声明，密码值永远不回显。
 
 import 'package:lekis/src/widgets/adaptive_panel.dart';
+import 'package:lekis/src/widgets/lekis_glass_controls.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/foundation.dart';
 
@@ -347,7 +348,7 @@ class _SettingsEditorState extends State<_SettingsEditor> {
                   const SizedBox(height: LekisSpacing.sm),
                 ],
                 switch (setting.kind) {
-                  'boolean' => SwitchListTile(
+                  'boolean' => LekisSwitchListTile(
                     contentPadding: EdgeInsets.zero,
                     title: Text(
                       setting.label,

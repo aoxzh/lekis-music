@@ -83,24 +83,23 @@ class _AudioOutputSection extends ConsumerWidget {
                 : output.exclusiveSupported
                 ? '${SettingsStrings.modeSharedHint}\n${SettingsStrings.modeExclusiveHint}'
                 : '${SettingsStrings.modeSharedHint}\n${SettingsStrings.exclusiveUnsupported}',
-            child: SegmentedButton<OutputModeDto>(
-              showSelectedIcon: false,
+            child: LekisSegmentedControl<OutputModeDto>(
               segments: [
-                ButtonSegment(
+                LekisSegmentItem(
                   value: OutputModeDto.shared,
-                  label: Text(SettingsStrings.modeShared),
-                  icon: Icon(Icons.speaker_group_outlined),
+                  label: SettingsStrings.modeShared,
+                  icon: Icons.speaker_group_outlined,
                 ),
-                ButtonSegment(
+                LekisSegmentItem(
                   value: OutputModeDto.exclusive,
-                  label: Text(SettingsStrings.modeExclusive),
-                  icon: const Icon(Icons.graphic_eq),
+                  label: SettingsStrings.modeExclusive,
+                  icon: Icons.graphic_eq,
                   enabled: output.exclusiveSupported,
                 ),
               ],
-              selected: {output.mode},
-              onSelectionChanged: (s) =>
-                  settingsGuard(context, () => notifier.setMode(s.first)),
+              selected: output.mode,
+              onSelected: (mode) =>
+                  settingsGuard(context, () => notifier.setMode(mode)),
             ),
           ),
         SettingsBlockTile(
@@ -108,28 +107,27 @@ class _AudioOutputSection extends ConsumerWidget {
           icon: Icons.equalizer_rounded,
           title: SettingsStrings.replayGain,
           hint: SettingsStrings.replayGainHint,
-          child: SegmentedButton<ReplayGainMode>(
-            showSelectedIcon: false,
+          child: LekisSegmentedControl<ReplayGainMode>(
             segments: [
-              ButtonSegment(
+              LekisSegmentItem(
                 value: ReplayGainMode.track,
-                label: Text(SettingsStrings.rgTrack),
+                label: SettingsStrings.rgTrack,
               ),
-              ButtonSegment(
+              LekisSegmentItem(
                 value: ReplayGainMode.album,
-                label: Text(SettingsStrings.rgAlbum),
+                label: SettingsStrings.rgAlbum,
               ),
-              ButtonSegment(
+              LekisSegmentItem(
                 value: ReplayGainMode.off,
-                label: Text(SettingsStrings.rgOff),
+                label: SettingsStrings.rgOff,
               ),
             ],
-            selected: {replayGain},
-            onSelectionChanged: (s) => settingsGuard(
+            selected: replayGain,
+            onSelected: (mode) => settingsGuard(
               context,
               () => ref
                   .read(settingProvider(SettingKeys.replayGain).notifier)
-                  .set(s.first.storageValue),
+                  .set(mode.storageValue),
             ),
           ),
         ),

@@ -319,5 +319,41 @@ void main() {
         expect(container.read(nowPlayingStyleProvider), NowPlayingStyle.vinyl);
       },
     );
+
+    for (final viewport in const [
+      Size(844, 390),
+      Size(800, 360),
+      Size(667, 340),
+    ]) {
+      testWidgets(
+        'slab phone landscape ${viewport.width.toInt()}x${viewport.height.toInt()} renders without crash or overflow',
+        (tester) async {
+          tester.view.physicalSize = viewport;
+          tester.view.devicePixelRatio = 1;
+          addTearDown(tester.view.reset);
+
+          final container = _walkmanContainer();
+          addTearDown(container.dispose);
+
+          await tester.pumpWidget(
+            _pumpableHost(container: container, size: viewport),
+          );
+          await tester.pump();
+          expect(tester.takeException(), isNull);
+          expect(
+            find.byKey(const ValueKey('walkman.posture.unfolded')),
+            findsOneWidget,
+          );
+          expect(find.byKey(const ValueKey('walkman.key.play')), findsOneWidget);
+
+          // Toggle lyrics on in compact landscape (side-by-side split).
+          container.read(nowPlayingPaneProvider.notifier).state =
+              NowPlayingPane.lyrics;
+          await tester.pump();
+          expect(tester.takeException(), isNull);
+          expect(find.byKey(const ValueKey('walkman.exit')), findsOneWidget);
+        },
+      );
+    }
   });
 }

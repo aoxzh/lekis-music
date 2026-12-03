@@ -4,6 +4,7 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lekis/src/widgets/lekis_glass_controls.dart';
 import 'package:lekis/src/features/desktop_lyrics/desktop_lyrics_controller.dart';
 import 'package:lekis/src/features/downloads/downloads_providers.dart';
 import 'package:lekis/src/features/enrich/enrich_providers.dart';
@@ -435,11 +436,15 @@ void main() {
       expect(find.byType(TabBarStylePicker), findsOneWidget);
       expect(find.text(SettingsStrings.navBarPosition), findsOneWidget);
       expect(
-        find.byWidgetPredicate((w) => w is SegmentedButton<ThemePreference>),
+        find.byWidgetPredicate(
+          (w) => w is LekisSegmentedControl<ThemePreference>,
+        ),
         findsOneWidget,
       );
       expect(
-        find.byWidgetPredicate((w) => w is SegmentedButton<NavBarPosition>),
+        find.byWidgetPredicate(
+          (w) => w is LekisSegmentedControl<NavBarPosition>,
+        ),
         findsOneWidget,
       );
       expect(find.byKey(const ValueKey('settings-theme')), findsNothing);
@@ -455,7 +460,7 @@ void main() {
       await tester.pump();
 
       expect(find.byType(DesktopSettingsView), findsNothing);
-      expect(find.byType(ChoiceChip), findsWidgets);
+      expect(find.byType(LekisChoiceChip), findsWidgets);
       expect(find.byKey(DesktopSettingsView.searchKey), findsNothing);
     });
   });

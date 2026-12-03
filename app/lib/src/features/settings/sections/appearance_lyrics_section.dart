@@ -84,53 +84,27 @@ class _AppearanceSection extends ConsumerWidget {
             icon: Icons.palette_outlined,
             title: SettingsStrings.theme,
             hint: SettingsStrings.themeOledHint,
-            child: SegmentedButton<ThemePreference>(
-              showSelectedIcon: false,
-              style: const ButtonStyle(
-                padding: WidgetStatePropertyAll(
-                  EdgeInsets.symmetric(horizontal: 6),
-                ),
-              ),
+            child: LekisSegmentedControl<ThemePreference>(
               segments: [
-                ButtonSegment(
+                LekisSegmentItem(
                   value: ThemePreference.system,
-                  label: Text(
-                    SettingsStrings.themeSystem,
-                    maxLines: 1,
-                    softWrap: false,
-                    overflow: TextOverflow.fade,
-                  ),
+                  label: SettingsStrings.themeSystem,
                 ),
-                ButtonSegment(
+                LekisSegmentItem(
                   value: ThemePreference.light,
-                  label: Text(
-                    SettingsStrings.themeLight,
-                    maxLines: 1,
-                    softWrap: false,
-                    overflow: TextOverflow.fade,
-                  ),
+                  label: SettingsStrings.themeLight,
                 ),
-                ButtonSegment(
+                LekisSegmentItem(
                   value: ThemePreference.dark,
-                  label: Text(
-                    SettingsStrings.themeDark,
-                    maxLines: 1,
-                    softWrap: false,
-                    overflow: TextOverflow.fade,
-                  ),
+                  label: SettingsStrings.themeDark,
                 ),
-                ButtonSegment(
+                LekisSegmentItem(
                   value: ThemePreference.oledBlack,
-                  label: Text(
-                    SettingsStrings.themeOled,
-                    maxLines: 1,
-                    softWrap: false,
-                    overflow: TextOverflow.fade,
-                  ),
+                  label: SettingsStrings.themeOled,
                 ),
               ],
-              selected: {pref},
-              onSelectionChanged: (s) => setTheme(s.first),
+              selected: pref,
+              onSelected: setTheme,
             ),
           ),
           SettingsBlockTile(
@@ -138,24 +112,23 @@ class _AppearanceSection extends ConsumerWidget {
             icon: Icons.language_rounded,
             title: l10n.language,
             hint: l10n.languageHint,
-            child: SegmentedButton<AppLocalePreference>(
-              showSelectedIcon: false,
+            child: LekisSegmentedControl<AppLocalePreference>(
               segments: [
-                ButtonSegment(
+                LekisSegmentItem(
                   value: AppLocalePreference.system,
-                  label: Text(l10n.languageSystem),
+                  label: l10n.languageSystem,
                 ),
-                ButtonSegment(
+                LekisSegmentItem(
                   value: AppLocalePreference.zh,
-                  label: Text(l10n.languageZh),
+                  label: l10n.languageZh,
                 ),
-                ButtonSegment(
+                LekisSegmentItem(
                   value: AppLocalePreference.en,
-                  label: Text(l10n.languageEn),
+                  label: l10n.languageEn,
                 ),
               ],
-              selected: {localePref},
-              onSelectionChanged: (s) => setLocale(s.first),
+              selected: localePref,
+              onSelected: setLocale,
             ),
           ),
           SettingsBlockTile(
@@ -163,53 +136,27 @@ class _AppearanceSection extends ConsumerWidget {
             icon: Icons.album_outlined,
             title: l10n.nowPlayingStyle,
             hint: l10n.nowPlayingStyleHint,
-            child: SegmentedButton<NowPlayingStyle>(
-              showSelectedIcon: false,
-              style: const ButtonStyle(
-                padding: WidgetStatePropertyAll(
-                  EdgeInsets.symmetric(horizontal: 6),
-                ),
-              ),
+            child: LekisSegmentedControl<NowPlayingStyle>(
               segments: [
-                ButtonSegment(
+                LekisSegmentItem(
                   value: NowPlayingStyle.cover,
-                  label: Text(
-                    l10n.styleCover,
-                    maxLines: 1,
-                    softWrap: false,
-                    overflow: TextOverflow.fade,
-                  ),
+                  label: l10n.styleCover,
                 ),
-                ButtonSegment(
+                LekisSegmentItem(
                   value: NowPlayingStyle.vinyl,
-                  label: Text(
-                    l10n.styleVinyl,
-                    maxLines: 1,
-                    softWrap: false,
-                    overflow: TextOverflow.fade,
-                  ),
+                  label: l10n.styleVinyl,
                 ),
-                ButtonSegment(
+                LekisSegmentItem(
                   value: NowPlayingStyle.cassette,
-                  label: Text(
-                    l10n.styleCassette,
-                    maxLines: 1,
-                    softWrap: false,
-                    overflow: TextOverflow.fade,
-                  ),
+                  label: l10n.styleCassette,
                 ),
-                ButtonSegment(
+                LekisSegmentItem(
                   value: NowPlayingStyle.walkman,
-                  label: Text(
-                    l10n.styleWalkman,
-                    maxLines: 1,
-                    softWrap: false,
-                    overflow: TextOverflow.fade,
-                  ),
+                  label: l10n.styleWalkman,
                 ),
               ],
-              selected: {npStyle},
-              onSelectionChanged: (s) => setNowPlayingStyle(s.first),
+              selected: npStyle,
+              onSelected: setNowPlayingStyle,
             ),
           ),
         ],
@@ -247,7 +194,7 @@ class _AppearanceSection extends ConsumerWidget {
             runSpacing: LekisSpacing.xs,
             children: [
               for (final option in LekisAccent.values)
-                ChoiceChip(
+                LekisChoiceChip(
                   key: ValueKey('settings-accent-${option.id}'),
                   avatar: CircleAvatar(
                     backgroundColor: option.colorFor(
@@ -255,7 +202,7 @@ class _AppearanceSection extends ConsumerWidget {
                     ),
                     radius: 8,
                   ),
-                  label: Text(_accentLabel(l10n, option)),
+                  label: _accentLabel(l10n, option),
                   selected: accent == option,
                   onSelected: (_) => settingsGuard(
                     context,
@@ -285,29 +232,28 @@ class _AppearanceSection extends ConsumerWidget {
             icon: Icons.view_quilt_outlined,
             title: SettingsStrings.navBarPosition,
             hint: SettingsStrings.navBarPositionHint,
-            child: SegmentedButton<NavBarPosition>(
-              showSelectedIcon: false,
+            child: LekisSegmentedControl<NavBarPosition>(
               segments: [
-                ButtonSegment(
+                LekisSegmentItem(
                   value: NavBarPosition.bottom,
-                  label: Text(SettingsStrings.navBarBottom),
-                  icon: Icon(Icons.border_bottom_rounded),
+                  label: SettingsStrings.navBarBottom,
+                  icon: Icons.border_bottom_rounded,
                 ),
-                ButtonSegment(
+                LekisSegmentItem(
                   value: NavBarPosition.left,
-                  label: Text(SettingsStrings.navBarLeft),
-                  icon: Icon(Icons.align_horizontal_left_rounded),
+                  label: SettingsStrings.navBarLeft,
+                  icon: Icons.align_horizontal_left_rounded,
                 ),
-                ButtonSegment(
+                LekisSegmentItem(
                   value: NavBarPosition.right,
-                  label: Text(SettingsStrings.navBarRight),
-                  icon: Icon(Icons.align_horizontal_right_rounded),
+                  label: SettingsStrings.navBarRight,
+                  icon: Icons.align_horizontal_right_rounded,
                 ),
               ],
-              selected: {navBarPosition},
-              onSelectionChanged: (s) => settingsGuard(
+              selected: navBarPosition,
+              onSelected: (pos) => settingsGuard(
                 context,
-                () => ref.read(navBarPositionProvider.notifier).set(s.first),
+                () => ref.read(navBarPositionProvider.notifier).set(pos),
               ),
             ),
           ),

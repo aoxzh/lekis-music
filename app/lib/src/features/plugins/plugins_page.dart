@@ -6,6 +6,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lekis/src/widgets/adaptive_panel.dart';
+import 'package:lekis/src/widgets/lekis_glass_controls.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../bridge/core_api.dart' as core;
@@ -857,7 +858,7 @@ class _PluginRow extends StatelessWidget {
                 ),
               )
             else
-              Switch(
+              LekisSwitch(
                 value: plugin.enabled,
                 onChanged: hasError ? null : onToggle,
               ),

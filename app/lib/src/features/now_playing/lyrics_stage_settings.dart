@@ -1,6 +1,7 @@
 // 歌词视图样式：设置页和播放页共用同一份持久化状态。
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lekis/src/widgets/lekis_glass_controls.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../settings/settings_providers.dart';
@@ -99,10 +100,10 @@ class LyricsStyleSelector extends StatelessWidget {
       runSpacing: 4,
       children: [
         for (final style in LyricsStyle.values)
-          ChoiceChip(
+          LekisChoiceChip(
             selected: style == selected,
-            avatar: Icon(style.icon, size: 16),
-            label: Text(style.label, overflow: TextOverflow.ellipsis),
+            icon: style.icon,
+            label: style.label,
             onSelected: (_) => onChanged(style),
           ),
       ],

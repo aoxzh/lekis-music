@@ -16,6 +16,7 @@ import '../../../l10n/app_l10n.dart';
 import '../../../platform/ui_profile.dart';
 import '../../../theme/theme.dart';
 import '../../../widgets/action_menu.dart';
+import '../../../widgets/lekis_glass_controls.dart';
 import '../../library/widgets/page_gutter.dart';
 import '../../sources/common.dart';
 import 'settings_reveal.dart';
@@ -584,7 +585,7 @@ class SettingsSwitchTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final toggle = Switch(value: value, onChanged: onChanged);
+    final toggle = LekisSwitch(value: value, onChanged: onChanged);
     return MergeSemantics(
       child: SettingsTile(
         icon: icon,

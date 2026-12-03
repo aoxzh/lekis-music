@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lekis/src/widgets/lekis_glass_controls.dart';
 import 'package:lekis/src/features/library/widgets/page_gutter.dart';
 import 'package:lekis/src/features/settings/widgets/settings_widgets.dart';
 import 'package:lekis/src/features/sources/common.dart';
@@ -175,6 +176,6 @@ void main() {
     await tester.tap(find.text('无缝播放'));
     await tester.pump();
     expect(value, isTrue);
-    expect(tester.widget<Switch>(find.byType(Switch)).value, isTrue);
+    expect(tester.widget<LekisSwitch>(find.byType(LekisSwitch)).value, isTrue);
   });
 }

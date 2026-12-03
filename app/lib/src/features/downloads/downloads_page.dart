@@ -20,6 +20,7 @@ import 'package:lekis/src/platform/reveal_file.dart';
 import 'package:lekis/src/bridge/core_api.dart' as core;
 import 'package:lekis/src/theme/tokens.dart';
 import 'package:lekis/src/widgets/action_menu.dart';
+import 'package:lekis/src/widgets/lekis_glass_controls.dart';
 import 'package:material_ui/material_ui.dart';
 
 part 'downloads_tile.dart';
@@ -555,11 +556,12 @@ class _DownloadsBodyState extends ConsumerState<_DownloadsBody> {
         (showFailed && failed.isNotEmpty) ||
         (showReady && ready.isNotEmpty);
 
-    Widget chip(String label, _DownloadFilter value, int count) => ChoiceChip(
-      label: Text('$label $count'),
-      selected: _filter == value,
-      onSelected: (_) => setState(() => _filter = value),
-    );
+    Widget chip(String label, _DownloadFilter value, int count) =>
+        LekisChoiceChip(
+          label: '$label $count',
+          selected: _filter == value,
+          onSelected: (_) => setState(() => _filter = value),
+        );
 
     return RefreshIndicator(
       onRefresh: () => ref.read(downloadsProvider.notifier).refresh(),

@@ -20,6 +20,7 @@ import 'package:lekis/src/theme/theme.dart';
 import 'package:lekis/src/widgets/skeleton.dart';
 import 'package:lekis/src/widgets/route_entrance.dart';
 import 'package:lekis/src/widgets/action_menu.dart';
+import 'package:lekis/src/widgets/lekis_glass_controls.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Album detail as its own page (compact windows).
@@ -422,27 +423,23 @@ class PlayShuffleButtons extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final buttonStyle = FilledButton.styleFrom(
-      minimumSize: const Size(0, LekisSizes.touchTargetMin),
-      padding: const EdgeInsets.symmetric(horizontal: LekisSpacing.md),
-    );
     return Wrap(
       spacing: LekisSpacing.sm,
       runSpacing: LekisSpacing.sm,
       alignment: alignment,
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
-        FilledButton.icon(
-          style: buttonStyle,
+        LekisActionButton(
+          prominent: true,
           onPressed: onPlay,
-          icon: const Icon(Icons.play_arrow_rounded),
-          label: Text(context.l10n.pick('播放', 'Play')),
+          icon: Icons.play_arrow_rounded,
+          label: context.l10n.pick('播放', 'Play'),
         ),
-        FilledButton.tonalIcon(
-          style: buttonStyle,
+        LekisActionButton(
+          prominent: false,
           onPressed: onShuffle,
-          icon: const Icon(Icons.shuffle_rounded),
-          label: Text(context.l10n.pick('随机播放', 'Shuffle')),
+          icon: Icons.shuffle_rounded,
+          label: context.l10n.pick('随机播放', 'Shuffle'),
         ),
         if (queueTrackIds.isNotEmpty || moreActions.isNotEmpty)
           LekisActionMenuButton<VoidCallback>(

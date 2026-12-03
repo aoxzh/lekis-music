@@ -15,6 +15,7 @@ import 'package:lekis/src/bridge/dto.dart';
 import 'package:lekis/src/theme/tokens.dart';
 import 'package:lekis/src/widgets/action_menu.dart';
 import 'package:lekis/src/widgets/adaptive_panel.dart';
+import 'package:lekis/src/widgets/lekis_glass_controls.dart';
 import 'package:material_ui/material_ui.dart';
 
 enum _RadioTab { popular, favorites, custom, recent }
@@ -236,34 +237,31 @@ class _RadioPageState extends ConsumerState<RadioPage> {
                 ),
                 child: SingleChildScrollView(
                   scrollDirection: Axis.horizontal,
-                  child: SegmentedButton<_RadioTab>(
-                    showSelectedIcon: false,
+                  child: LekisSegmentedControl<_RadioTab>(
                     segments: [
-                      ButtonSegment(
+                      LekisSegmentItem(
                         value: _RadioTab.popular,
-                        label: Text(RadioStrings.tabPopular),
-                        icon: Icon(Icons.local_fire_department_rounded),
+                        label: RadioStrings.tabPopular,
+                        icon: Icons.local_fire_department_rounded,
                       ),
-                      ButtonSegment(
+                      LekisSegmentItem(
                         value: _RadioTab.favorites,
-                        label: Text(RadioStrings.tabFavorites),
-                        icon: Icon(Icons.favorite_rounded),
+                        label: RadioStrings.tabFavorites,
+                        icon: Icons.favorite_rounded,
                       ),
-                      ButtonSegment(
+                      LekisSegmentItem(
                         value: _RadioTab.custom,
-                        label: Text(RadioStrings.tabCustom),
-                        icon: Icon(Icons.radio_rounded),
+                        label: RadioStrings.tabCustom,
+                        icon: Icons.radio_rounded,
                       ),
-                      ButtonSegment(
+                      LekisSegmentItem(
                         value: _RadioTab.recent,
-                        label: Text(RadioStrings.tabRecent),
-                        icon: Icon(Icons.history_rounded),
+                        label: RadioStrings.tabRecent,
+                        icon: Icons.history_rounded,
                       ),
                     ],
-                    selected: {_tab},
-                    onSelectionChanged: (selection) {
-                      setState(() => _tab = selection.first);
-                    },
+                    selected: _tab,
+                    onSelected: (tab) => setState(() => _tab = tab),
                   ),
                 ),
               ),

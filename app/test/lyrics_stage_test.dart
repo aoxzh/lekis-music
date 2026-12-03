@@ -8,6 +8,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lekis/src/widgets/lekis_glass_controls.dart';
 import 'package:lekis/src/features/now_playing/lyrics_parser.dart';
 import 'package:lekis/src/features/now_playing/lyrics_stage.dart';
 import 'package:lekis/src/features/now_playing/lyrics_stage_settings.dart';
@@ -345,16 +346,18 @@ void main() {
         ),
       ),
     );
-    final chips = tester.widgetList<ChoiceChip>(find.byType(ChoiceChip));
-    expect(chips.where((chip) => chip.selected).single.label, isA<Text>());
-    expect((chips.first.label as Text).data, '经典');
+    final chips = tester.widgetList<LekisChoiceChip>(
+      find.byType(LekisChoiceChip),
+    );
+    expect(chips.where((chip) => chip.selected).single.label, '经典');
+    expect(chips.first.label, '经典');
     expect(chips.first.selected, isTrue);
     expect(
-      [for (final chip in chips) (chip.label as Text).data],
+      [for (final chip in chips) chip.label],
       ['经典', '流动', '阶梯', '倾斜', '对页', '声部'],
     );
 
-    await tester.tap(find.widgetWithText(ChoiceChip, '对页'));
+    await tester.tap(find.widgetWithText(LekisChoiceChip, '对页'));
     await tester.pump();
     expect(chosen, LyricsStyle.facing);
     expect(tester.takeException(), isNull);
@@ -399,7 +402,7 @@ void main() {
       await mount(
         const SettingsCategoryPage(category: SettingsCategory.appearance),
       );
-      final chip = find.widgetWithText(ChoiceChip, '对页');
+      final chip = find.widgetWithText(LekisChoiceChip, '对页');
       await tester.scrollUntilVisible(
         chip,
         300,

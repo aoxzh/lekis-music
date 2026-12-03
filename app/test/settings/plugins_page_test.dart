@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lekis/src/widgets/lekis_glass_controls.dart';
 import 'package:lekis/src/features/plugins/plugin_format.dart';
 import 'package:lekis/src/features/plugins/plugin_registry.dart';
 import 'package:lekis/src/features/plugins/plugins_page.dart';
@@ -105,7 +106,7 @@ void main() {
     final summary = tester.widget<Text>(find.text('网络：lrclib.net · 存储 2 MB'));
     expect(summary.maxLines, 2);
     expect(summary.overflow, TextOverflow.ellipsis);
-    expect(find.byType(Switch), findsOneWidget);
+    expect(find.byType(LekisSwitch), findsOneWidget);
   });
 
   testWidgets('plugins page surfaces manifest errors', (tester) async {
@@ -120,7 +121,7 @@ void main() {
 
     expect(find.text('清单错误'), findsOneWidget);
     expect(find.textContaining('missing field'), findsOneWidget);
-    expect(tester.widget<Switch>(find.byType(Switch)).onChanged, isNull);
+    expect(tester.widget<LekisSwitch>(find.byType(LekisSwitch)).onChanged, isNull);
   });
 
   testWidgets('plugins page shows the empty state', (tester) async {
@@ -353,8 +354,8 @@ void main() {
     expect(toggle, findsOneWidget);
     expect(
       tester
-          .widget<Switch>(
-            find.descendant(of: toggle, matching: find.byType(Switch)),
+          .widget<LekisSwitch>(
+            find.descendant(of: toggle, matching: find.byType(LekisSwitch)),
           )
           .value,
       isTrue,
@@ -363,8 +364,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(
       tester
-          .widget<Switch>(
-            find.descendant(of: toggle, matching: find.byType(Switch)),
+          .widget<LekisSwitch>(
+            find.descendant(of: toggle, matching: find.byType(LekisSwitch)),
           )
           .value,
       isFalse,

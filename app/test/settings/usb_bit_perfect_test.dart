@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lekis/src/widgets/lekis_glass_controls.dart';
 import 'package:lekis/src/features/settings/settings_categories.dart';
 import 'package:lekis/src/features/settings/settings_providers.dart';
 import 'package:lekis/src/features/settings/strings.dart';
@@ -115,7 +116,7 @@ void main() {
 
     expect(find.text(SettingsStrings.usbBitPerfect), findsOneWidget);
     expect(find.text(SettingsStrings.usbBitPerfectHint), findsOneWidget);
-    expect(tester.widget<Switch>(find.byType(Switch)).value, isFalse);
+    expect(tester.widget<LekisSwitch>(find.byType(LekisSwitch)).value, isFalse);
     // 没开时不显示状态行。
     expect(find.byKey(UsbBitPerfectStatusTile.statusKey), findsNothing);
 
@@ -124,7 +125,7 @@ void main() {
     await tester.pump();
 
     expect(api.calls, [true]);
-    expect(tester.widget<Switch>(find.byType(Switch)).value, isTrue);
+    expect(tester.widget<LekisSwitch>(find.byType(LekisSwitch)).value, isTrue);
     expect(find.byKey(UsbBitPerfectStatusTile.statusKey), findsOneWidget);
     expect(
       find.text(

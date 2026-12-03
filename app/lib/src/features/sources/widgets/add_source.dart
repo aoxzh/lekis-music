@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../bridge/dto.dart';
 import '../../../theme/tokens.dart';
 import '../../../widgets/adaptive_panel.dart';
+import '../../../widgets/lekis_glass_controls.dart';
 import '../../plugins/plugins_page.dart';
 import '../../plugins/strings.dart';
 import '../../settings/widgets/settings_widgets.dart';

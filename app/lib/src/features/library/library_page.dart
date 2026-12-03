@@ -8,6 +8,7 @@ import 'package:lekis/src/l10n/app_l10n.dart';
 import 'package:lekis/src/bridge/dto.dart';
 import 'package:lekis/src/theme/theme.dart';
 import 'package:lekis/src/widgets/action_menu.dart';
+import 'package:lekis/src/widgets/lekis_glass_controls.dart';
 import 'package:material_ui/material_ui.dart';
 
 class LibraryPage extends ConsumerWidget {
@@ -157,23 +158,17 @@ class LibraryHeader extends ConsumerWidget {
                     ),
                   ),
                   const SizedBox(width: LekisSpacing.lg),
-                  SegmentedButton<LibrarySegment>(
+                  LekisSegmentedControl<LibrarySegment>(
                     key: const ValueKey('library-segments'),
-                    showSelectedIcon: false,
-                    style: SegmentedButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: LekisSpacing.sm,
-                      ),
-                    ),
                     segments: [
                       for (final entry in categories.entries)
-                        ButtonSegment(
+                        LekisSegmentItem(
                           value: entry.key,
-                          label: Text(entry.value),
+                          label: entry.value,
                         ),
                     ],
-                    selected: {segment},
-                    onSelectionChanged: (values) => select(values.first),
+                    selected: segment,
+                    onSelected: select,
                   ),
                   const SizedBox(width: LekisSpacing.sm),
                   tools,
@@ -332,9 +327,9 @@ class _CategoryStripState extends State<_CategoryStrip> {
         children: [
           for (final (index, entry) in widget.categories.entries.indexed) ...[
             if (index > 0) const SizedBox(width: LekisSpacing.sm),
-            ChoiceChip(
+            LekisChoiceChip(
               key: _keys[entry.key],
-              label: Text(entry.value),
+              label: entry.value,
               selected: entry.key == widget.selected,
               onSelected: (_) => widget.onSelected(entry.key),
             ),

@@ -6,11 +6,11 @@ import 'dart:ui' show Tristate;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:lekis/src/widgets/liquid_glass.dart';
 import 'package:lekis/src/shell/destinations.dart';
 import 'package:lekis/src/shell/tab_bar.dart';
 import 'package:lekis/src/shell/tab_bar_style.dart';
 import 'package:lekis/src/theme/theme.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as lgw;
 import 'package:material_ui/material_ui.dart';
 
 class _TabHarness extends StatefulWidget {
@@ -124,13 +124,13 @@ void main() {
     semantics.dispose();
   });
 
-  testWidgets('liquid blurs; flat stays opaque and hairline-only', (
+  testWidgets('liquid uses GlassTabBar; flat stays opaque and hairline-only', (
     tester,
   ) async {
     await tester.pumpWidget(const _TabHarness(reducedMotion: false));
 
     expect(find.byKey(LekisTabBar.liquidSurfaceKey), findsOneWidget);
-    expect(find.byType(LiquidGlass), findsOneWidget);
+    expect(find.byType(lgw.GlassTabBar), findsOneWidget);
 
     await tester.pumpWidget(
       const _TabHarness(reducedMotion: false, style: TabBarStyle.flat),
@@ -138,7 +138,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byKey(LekisTabBar.flatSurfaceKey), findsOneWidget);
-    expect(find.byType(LiquidGlass), findsNothing);
+    expect(find.byType(lgw.GlassTabBar), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
@@ -154,12 +154,12 @@ void main() {
         child: const _StyleProviderHarness(),
       ),
     );
-    expect(find.byType(LiquidGlass), findsOneWidget);
+    expect(find.byType(lgw.GlassTabBar), findsOneWidget);
 
     await container.read(tabBarStyleProvider.notifier).set(TabBarStyle.flat);
     await tester.pumpAndSettle();
 
-    expect(find.byType(LiquidGlass), findsNothing);
+    expect(find.byType(lgw.GlassTabBar), findsNothing);
     expect(find.byKey(LekisTabBar.flatSurfaceKey), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
@@ -172,12 +172,17 @@ void main() {
 
       await tester.pumpWidget(_TabHarness(reducedMotion: true, style: style));
 
-      final before = tester.getRect(find.byKey(LekisTabBar.selectionKey));
+      Rect? before;
+      if (style == TabBarStyle.flat) {
+        before = tester.getRect(find.byKey(LekisTabBar.selectionKey));
+      }
       await tester.tap(find.byKey(LekisTabBar.tabKey(LekisDestination.search)));
       await tester.pump();
 
-      final after = tester.getRect(find.byKey(LekisTabBar.selectionKey));
-      expect(after.left, greaterThan(before.left));
+      if (style == TabBarStyle.flat) {
+        final after = tester.getRect(find.byKey(LekisTabBar.selectionKey));
+        expect(after.left, greaterThan(before!.left));
+      }
       expect(isSelected(tester, LekisDestination.search), isTrue);
 
       await tester.pump(LekisMotion.fast);

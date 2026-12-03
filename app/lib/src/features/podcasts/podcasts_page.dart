@@ -21,6 +21,7 @@ import 'package:lekis/src/theme/tokens.dart';
 import 'package:lekis/src/widgets/skeleton.dart';
 import 'package:lekis/src/widgets/action_menu.dart';
 import 'package:lekis/src/widgets/adaptive_panel.dart';
+import 'package:lekis/src/widgets/lekis_glass_controls.dart';
 import 'package:material_ui/material_ui.dart';
 
 enum PodcastTab { subscriptions, discover }
@@ -212,22 +213,21 @@ class _PodcastsPageState extends ConsumerState<PodcastsPage> {
                 ),
                 child: Align(
                   alignment: Alignment.centerLeft,
-                  child: SegmentedButton<PodcastTab>(
-                    showSelectedIcon: false,
+                  child: LekisSegmentedControl<PodcastTab>(
                     segments: [
-                      ButtonSegment(
+                      LekisSegmentItem(
                         value: PodcastTab.subscriptions,
-                        label: Text(PodcastStrings.tabSubscriptions),
-                        icon: Icon(Icons.subscriptions_outlined),
+                        label: PodcastStrings.tabSubscriptions,
+                        icon: Icons.subscriptions_outlined,
                       ),
-                      ButtonSegment(
+                      LekisSegmentItem(
                         value: PodcastTab.discover,
-                        label: Text(PodcastStrings.tabDiscover),
-                        icon: Icon(Icons.explore_outlined),
+                        label: PodcastStrings.tabDiscover,
+                        icon: Icons.explore_outlined,
                       ),
                     ],
-                    selected: {_tab},
-                    onSelectionChanged: (s) => setState(() => _tab = s.first),
+                    selected: _tab,
+                    onSelected: (tab) => setState(() => _tab = tab),
                   ),
                 ),
               ),
@@ -512,8 +512,8 @@ class _DiscoverView extends ConsumerWidget {
                 ])
                   Padding(
                     padding: const EdgeInsets.only(right: LekisSpacing.xs),
-                    child: ChoiceChip(
-                      label: Text(label),
+                    child: LekisChoiceChip(
+                      label: label,
                       selected: genre == id,
                       onSelected: (_) =>
                           ref.read(podcastGenreProvider.notifier).set(id),

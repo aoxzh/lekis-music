@@ -28,6 +28,7 @@ import 'package:lekis/src/bridge/core_api.dart' as core;
 import 'package:lekis/src/theme/theme.dart';
 import 'package:lekis/src/widgets/skeleton.dart';
 import 'package:lekis/src/widgets/action_menu.dart';
+import 'package:lekis/src/widgets/lekis_glass_controls.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Which search result group is shown. The chips only appear when more than
@@ -652,26 +653,26 @@ class _Results extends ConsumerWidget {
                 spacing: LekisSpacing.sm,
                 runSpacing: LekisSpacing.xs,
                 children: [
-                  ChoiceChip(
-                    label: Text(l10n.pick('全部', 'All')),
+                  LekisChoiceChip(
+                    label: l10n.pick('全部', 'All'),
                     selected: filter == _SearchFilter.all,
                     onSelected: (_) => onFilter(_SearchFilter.all),
                   ),
                   if (tracks.isNotEmpty)
-                    ChoiceChip(
-                      label: Text('${l10n.segSongs} ${tracks.length}'),
+                    LekisChoiceChip(
+                      label: '${l10n.segSongs} ${tracks.length}',
                       selected: filter == _SearchFilter.tracks,
                       onSelected: (_) => onFilter(_SearchFilter.tracks),
                     ),
                   if (albums.isNotEmpty)
-                    ChoiceChip(
-                      label: Text('${l10n.segAlbums} ${albums.length}'),
+                    LekisChoiceChip(
+                      label: '${l10n.segAlbums} ${albums.length}',
                       selected: filter == _SearchFilter.albums,
                       onSelected: (_) => onFilter(_SearchFilter.albums),
                     ),
                   if (artists.isNotEmpty)
-                    ChoiceChip(
-                      label: Text('${l10n.segArtists} ${artists.length}'),
+                    LekisChoiceChip(
+                      label: '${l10n.segArtists} ${artists.length}',
                       selected: filter == _SearchFilter.artists,
                       onSelected: (_) => onFilter(_SearchFilter.artists),
                     ),

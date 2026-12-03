@@ -15,6 +15,7 @@ import 'package:lekis/src/features/library/widgets/artwork.dart';
 import 'package:lekis/src/bridge/core_api.dart' as core;
 import 'package:lekis/src/bridge/dto.dart';
 import 'package:lekis/src/theme/theme.dart';
+import 'package:lekis/src/widgets/lekis_glass_controls.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:lekis/src/features/playlists/playlist_strings.dart';
 
@@ -319,23 +320,22 @@ class _GroupEditor extends StatelessWidget {
                 )
               else
                 Expanded(
-                  child: SegmentedButton<RuleGroupKindDto>(
-                    showSelectedIcon: false,
+                  child: LekisSegmentedControl<RuleGroupKindDto>(
                     segments: [
-                      ButtonSegment(
+                      LekisSegmentItem(
                         value: RuleGroupKindDto.all,
-                        label: Text(PlaylistStrings.matchAll),
+                        label: PlaylistStrings.matchAll,
                       ),
-                      ButtonSegment(
+                      LekisSegmentItem(
                         value: RuleGroupKindDto.any,
-                        label: Text(PlaylistStrings.matchAny),
+                        label: PlaylistStrings.matchAny,
                       ),
                     ],
-                    selected: {group.kind},
-                    onSelectionChanged: (selection) {
+                    selected: group.kind,
+                    onSelected: (kind) {
                       onUpdate(
                         RuleGroupDto(
-                          kind: selection.first,
+                          kind: kind,
                           rules: group.rules,
                           rule: null,
                         ),
@@ -819,9 +819,8 @@ class _SettingsCard extends StatelessWidget {
             onChanged: onSortChanged,
           ),
           if (sort != null)
-            SwitchListTile(
+            LekisSwitchListTile(
               contentPadding: EdgeInsets.zero,
-              dense: true,
               title: Text(PlaylistStrings.descending),
               value: sortDesc,
               onChanged: onSortDescChanged,

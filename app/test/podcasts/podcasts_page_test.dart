@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lekis/src/widgets/lekis_glass_controls.dart';
 import 'package:lekis/src/features/podcasts/podcast_detail_page.dart';
 import 'package:lekis/src/features/podcasts/podcast_providers.dart';
 import 'package:lekis/src/features/podcasts/podcast_strings.dart';
@@ -214,7 +215,7 @@ void main() {
     expect(find.text('1'), findsOneWidget);
     expect(find.byIcon(Icons.check_circle_rounded), findsOneWidget);
 
-    await tester.tap(find.widgetWithText(ChoiceChip, '科技'));
+    await tester.tap(find.widgetWithText(LekisChoiceChip, '科技'));
     await tester.pumpAndSettle();
     expect(api.calls, contains('top:JP:1318'));
 

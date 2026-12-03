@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lekis/src/widgets/lekis_glass_controls.dart';
 import 'package:lekis/src/features/plugins/plugin_detail_sheet.dart';
 import 'package:lekis/src/features/settings/widgets/settings_widgets.dart';
 import 'package:lekis/src/bridge/dto.dart';
@@ -98,7 +99,7 @@ void main() {
       isFalse,
     );
     api.pending = Completer<void>();
-    await tester.tap(find.byType(Switch));
+    await tester.tap(find.byType(LekisSwitch));
     await tester.pump();
     expect(api.calls, [true]);
     expect(
@@ -113,7 +114,7 @@ void main() {
       tester.widget<SettingsSwitchTile>(find.byType(SettingsSwitchTile)).value,
       isTrue,
     );
-    await tester.tap(find.byType(Switch));
+    await tester.tap(find.byType(LekisSwitch));
     await tester.pumpAndSettle();
     expect(api.calls, [true, false]);
     expect(
@@ -126,7 +127,7 @@ void main() {
   ) async {
     api.fail = true;
     await mount(tester);
-    await tester.tap(find.byType(Switch));
+    await tester.tap(find.byType(LekisSwitch));
     await tester.pumpAndSettle();
     expect(
       tester.widget<SettingsSwitchTile>(find.byType(SettingsSwitchTile)).value,
@@ -139,7 +140,7 @@ void main() {
       isNotNull,
     );
     api.fail = false;
-    await tester.tap(find.byType(Switch));
+    await tester.tap(find.byType(LekisSwitch));
     await tester.pumpAndSettle();
     expect(
       tester.widget<SettingsSwitchTile>(find.byType(SettingsSwitchTile)).value,

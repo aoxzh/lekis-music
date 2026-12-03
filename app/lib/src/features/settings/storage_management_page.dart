@@ -5,6 +5,7 @@
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lekis/src/widgets/adaptive_panel.dart';
+import 'package:lekis/src/widgets/lekis_glass_controls.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../rust/api/storage.dart' as storage_api;
@@ -266,8 +267,8 @@ class _StorageManagementPageState extends ConsumerState<StorageManagementPage> {
                       runSpacing: LekisSpacing.xs,
                       children: [
                         for (final mb in kStreamCacheLimitOptionsMb)
-                          ChoiceChip(
-                            label: Text(_formatLimitMb(mb)),
+                          LekisChoiceChip(
+                            label: _formatLimitMb(mb),
                             selected: selectedLimit == mb,
                             onSelected: _busy ? null : (_) => _setLimitMb(mb),
                           ),

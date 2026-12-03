@@ -311,8 +311,8 @@ class _PlaybackSection extends ConsumerWidget {
               runSpacing: LekisSpacing.xs,
               children: [
                 for (final ms in crossfadeOptionsMs)
-                  ChoiceChip(
-                    label: Text(crossfadeLabel(ms)),
+                  LekisChoiceChip(
+                    label: crossfadeLabel(ms),
                     selected: crossfadeMs == ms,
                     onSelected: (_) => settingsGuard(
                       context,
@@ -412,8 +412,8 @@ class _PlaybackSection extends ConsumerWidget {
               runSpacing: LekisSpacing.xs,
               children: [
                 for (final kind in SleepTimerKind.values)
-                  ChoiceChip(
-                    label: Text(kind.label),
+                  LekisChoiceChip(
+                    label: kind.label,
                     selected: sleep == kind,
                     onSelected: (_) =>
                         ref.read(sleepTimerProvider.notifier).set(kind),

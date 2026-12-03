@@ -268,7 +268,7 @@ extension _SourceFormFieldBuilders on _SourceFormState {
     ),
     _gap,
     // 先填账号，再列共享：枚举共享本身就要登录。
-    SwitchListTile(
+    LekisSwitchListTile(
       contentPadding: EdgeInsets.zero,
       title: Text(SourcesStrings.guest),
       subtitle: Text(SourcesStrings.guestHint),
@@ -378,28 +378,28 @@ extension _SourceFormFieldBuilders on _SourceFormState {
     _gap,
     Align(
       alignment: Alignment.centerLeft,
-      child: SegmentedButton<bool>(
-        key: ValueKey('sftp-auth-mode'),
+      child: LekisSegmentedControl<bool>(
+        key: const ValueKey('sftp-auth-mode'),
         segments: [
-          ButtonSegment(
+          LekisSegmentItem(
             value: false,
-            icon: Icon(Icons.password),
-            label: Text(SourcesStrings.authPassword),
+            icon: Icons.password,
+            label: SourcesStrings.authPassword,
+            enabled: !(_busy || _testing),
           ),
-          ButtonSegment(
+          LekisSegmentItem(
             value: true,
-            icon: Icon(Icons.key),
-            label: Text(SourcesStrings.authKey),
+            icon: Icons.key,
+            label: SourcesStrings.authKey,
+            enabled: !(_busy || _testing),
           ),
         ],
-        selected: {_useKey},
-        onSelectionChanged: _busy || _testing
-            ? null
-            : (v) => _updateState(() {
-                _useKey = v.first;
-                _secret.clear();
-                _passphrase.clear();
-              }),
+        selected: _useKey,
+        onSelected: (useKey) => _updateState(() {
+          _useKey = useKey;
+          _secret.clear();
+          _passphrase.clear();
+        }),
       ),
     ),
     if (_useKey)
@@ -535,10 +535,10 @@ extension _SourceFormFieldBuilders on _SourceFormState {
             for (final share in shares)
               Tooltip(
                 message: share.comment,
-                child: ChoiceChip(
+                child: LekisChoiceChip(
                   key: ValueKey('share:${share.name}'),
-                  avatar: const Icon(Icons.folder_shared_outlined),
-                  label: Text(share.name),
+                  icon: Icons.folder_shared_outlined,
+                  label: share.name,
                   selected: current == share.name,
                   onSelected: _busy || _testing
                       ? null

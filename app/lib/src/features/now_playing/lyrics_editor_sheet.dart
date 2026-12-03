@@ -9,6 +9,7 @@ import 'package:lekis/src/rust/api/error.dart';
 import 'package:lekis/src/rust/api/lyric_search.dart' as search;
 import 'package:lekis/src/theme/tokens.dart';
 import 'package:lekis/src/widgets/adaptive_panel.dart';
+import 'package:lekis/src/widgets/lekis_glass_controls.dart';
 import 'package:lekis/src/widgets/lekis_slider.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -431,30 +432,31 @@ class _LyricsEditorSheetState extends ConsumerState<_LyricsEditorSheet> {
                   theme: theme,
                   colors: colors,
                 ),
-                SegmentedButton<LyricsFormatDto>(
-                  showSelectedIcon: false,
+                LekisSegmentedControl<LyricsFormatDto>(
                   segments: [
-                    const ButtonSegment(
+                    LekisSegmentItem(
                       value: LyricsFormatDto.lrc,
-                      label: Text('LRC'),
+                      label: 'LRC',
+                      enabled: !_saving,
                     ),
-                    ButtonSegment(
+                    LekisSegmentItem(
                       value: LyricsFormatDto.enhancedLrc,
-                      label: Text(context.l10n.pick('逐字', 'Word-by-word')),
+                      label: context.l10n.pick('逐字', 'Word-by-word'),
+                      enabled: !_saving,
                     ),
-                    const ButtonSegment(
+                    LekisSegmentItem(
                       value: LyricsFormatDto.ttml,
-                      label: Text('TTML'),
+                      label: 'TTML',
+                      enabled: !_saving,
                     ),
-                    ButtonSegment(
+                    LekisSegmentItem(
                       value: LyricsFormatDto.plain,
-                      label: Text(context.l10n.pick('纯文本', 'Plain text')),
+                      label: context.l10n.pick('纯文本', 'Plain text'),
+                      enabled: !_saving,
                     ),
                   ],
-                  selected: {_format},
-                  onSelectionChanged: _saving
-                      ? null
-                      : (s) => setState(() => _format = s.first),
+                  selected: _format,
+                  onSelected: (fmt) => setState(() => _format = fmt),
                 ),
                 const SizedBox(height: LekisSpacing.lg),
                 TextField(

@@ -1,17 +1,44 @@
-// Unified Apple iOS 27 Liquid Glass surface for floating chrome (bottom tab
-// bar, side tab capsule, mini player, floating index pills).
+// Unified Apple iOS 27 Liquid Glass surface & scope backed exclusively by
+// `liquid_glass_widgets` (`AdaptiveGlass`, `GlassButton`, `GlassTabBar`, etc.).
 //
-// Backed by `liquid_glass_widgets` (`AdaptiveGlass` + `ios27Light`/`ios27Dark`
-// presets): real paraxial edge refraction, chromatic-free optical rim light,
-// superellipse geometry and calibrated frost on Impeller (Android / iOS /
-// macOS), with an automatic lightweight/frosted fallback elsewhere and a crisp
-// opaque flat surface when flat mode or desktop profile is active.
+// In liquid mode (mobile default), floating chrome and interactive controls
+// delegate directly to `liquid_glass_widgets`'s Apple iOS 27 optical presets
+// (`ios27Light` / `ios27Dark`). In flat mode (or desktop profiles), everything
+// renders crisp opaque Material 3 surfaces with zero backdrop shaders.
 
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as lgw;
 import 'package:material_ui/material_ui.dart';
 
 import '../platform/ui_profile.dart';
-import '../theme/tokens.dart';
+import '../shell/nav_icon.dart' show lekisReduceMotion;
+import '../theme/theme.dart';
+
+/// Broadcasts whether the app is currently in Liquid Glass mode (as opposed to
+/// Flat / Desktop mode) so every widget—including stateless controls—uses the
+/// exact same design system without mixed flat/glass styling.
+class LekisGlassStyleScope extends InheritedWidget {
+  const LekisGlassStyleScope({
+    super.key,
+    required this.liquid,
+    required super.child,
+  });
+
+  final bool liquid;
+
+  /// Returns `true` when the active profile supports glass AND the user has
+  /// selected Liquid Glass style (defaults to `true` on mobile when no scope
+  /// is mounted, matching `TabBarStyle.liquid`).
+  static bool isLiquidOf(BuildContext context) {
+    if (!UiProfile.current.supportsGlass) return false;
+    final scope = context
+        .dependOnInheritedWidgetOfExactType<LekisGlassStyleScope>();
+    return scope?.liquid ?? true;
+  }
+
+  @override
+  bool updateShouldNotify(LekisGlassStyleScope oldWidget) =>
+      oldWidget.liquid != liquid;
+}
 
 /// A superellipse Liquid Glass surface powered by `liquid_glass_widgets`
 /// using Apple iOS 27 optical presets (`ios27Light` / `ios27Dark`).
@@ -56,14 +83,10 @@ class LiquidGlass extends StatelessWidget {
   }
 }
 
-/// The single shared surface for floating chrome: the bottom tab bar, the side
-/// tab capsule, the mini player, and floating overlay pills all paint this
-/// exact widget so they always read as one unified material family.
-///
-/// * liquid ([flat] false, mobile profile): iOS 27 calibrated [LiquidGlass]
-///   with real superellipse paraxial refraction and subtle optical rim light;
-/// * flat (or desktop profile): an opaque elevated surface with a 1 px outline
-///   and zero backdrop blur.
+/// The single shared surface for floating chrome: the side tab capsule, the
+/// mini player, remote playback bar, and floating overlay pills all paint this
+/// exact widget so they share the exact same `liquid_glass_widgets` iOS 27
+/// material as [lgw.GlassTabBar.bottom].
 class LekisGlassCapsule extends StatelessWidget {
   const LekisGlassCapsule({
     super.key,
@@ -104,10 +127,8 @@ class LekisGlassCapsule extends StatelessWidget {
   }
 }
 
-/// Lightweight translucent pill for scrolling content (zero `BackdropFilter`
-/// cost, keeping long lists at 120 fps): matches the restrained translucency
-/// and fine hairline of iOS 27 glass in liquid mode, and drops cleanly to a
-/// solid flat chip in flat mode or on desktop.
+/// Pill action button backed by official [lgw.GlassButton.custom] in Liquid
+/// Glass mode, and a clean flat outlined pill in Flat or Desktop mode.
 class LekisGlassPill extends StatelessWidget {
   const LekisGlassPill({
     super.key,
@@ -127,35 +148,43 @@ class LekisGlassPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.lekisColors;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final useGlass = !flat && UiProfile.current.supportsGlass;
+    final useGlass = !flat && LekisGlassStyleScope.isLiquidOf(context);
     final shape = BorderRadius.circular(radius);
 
-    final Color bg = accent
-        ? colors.accentSoft.withValues(alpha: useGlass ? 0.68 : 1.0)
-        : colors.surfaceElevated.withValues(
-            alpha: useGlass ? (isDark ? 0.52 : 0.72) : 1.0,
-          );
-    final Color borderColor = accent
-        ? colors.accent.withValues(alpha: useGlass ? 0.35 : 0.45)
-        : (useGlass
-              ? (isDark
-                    ? Colors.white.withValues(alpha: 0.14)
-                    : Colors.black.withValues(alpha: 0.08))
-              : colors.outline);
+    if (!useGlass) {
+      final Color bg = accent ? colors.accentSoft : colors.surfaceElevated;
+      final Color borderColor = accent
+          ? colors.accent.withValues(alpha: 0.45)
+          : colors.outline;
+      return DecoratedBox(
+        decoration: BoxDecoration(
+          color: bg,
+          borderRadius: shape,
+          border: Border.all(color: borderColor),
+        ),
+        child: ClipRRect(
+          borderRadius: shape,
+          child: Material(
+            type: MaterialType.transparency,
+            child: InkWell(borderRadius: shape, onTap: onTap, child: child),
+          ),
+        ),
+      );
+    }
 
-    final body = Material(
-      type: MaterialType.transparency,
-      child: InkWell(borderRadius: shape, onTap: onTap, child: child),
-    );
-
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: bg,
-        borderRadius: shape,
-        border: Border.all(color: borderColor, width: useGlass ? 0.75 : 1.0),
-      ),
-      child: ClipRRect(borderRadius: shape, child: body),
+    final reduced = lekisReduceMotion(context);
+    return lgw.GlassButton.custom(
+      onTap: onTap ?? () {},
+      enabled: onTap != null,
+      useOwnLayer: true,
+      shape: lgw.LiquidRoundedSuperellipse(borderRadius: radius),
+      style: accent
+          ? lgw.GlassButtonStyle.prominent
+          : lgw.GlassButtonStyle.filled,
+      tintColor: accent ? colors.accent.withValues(alpha: 0.24) : null,
+      quality: reduced ? lgw.GlassQuality.minimal : lgw.GlassQuality.premium,
+      stretch: 0.25,
+      child: child,
     );
   }
 }

@@ -1,6 +1,7 @@
 import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lekis/src/widgets/lekis_glass_controls.dart';
 import 'package:lekis/src/features/library/library_page.dart';
 import 'package:lekis/src/features/library/library_providers.dart';
 import 'package:lekis/src/l10n/app_l10n.dart';
@@ -91,25 +92,25 @@ void main() {
           tester.getRect(selector).top,
           greaterThanOrEqualTo(tools.bottom),
         );
-        expect(find.byType(SegmentedButton<LibrarySegment>), findsNothing);
+        expect(find.byType(LekisSegmentedControl<LibrarySegment>), findsNothing);
         expect(find.byIcon(Icons.sort_rounded), findsOneWidget);
         expect(find.byIcon(Icons.view_carousel_rounded), findsOneWidget);
         final labels = language == 'en' ? _english : _chinese;
         for (final label in labels) {
-          final chip = find.widgetWithText(ChoiceChip, label);
+          final chip = find.widgetWithText(LekisChoiceChip, label);
           expect(chip, findsOneWidget, reason: label);
           final paragraph = tester.renderObject<RenderParagraph>(
             find.descendant(of: chip, matching: find.text(label)),
           );
           expect(paragraph.didExceedMaxLines, isFalse, reason: label);
         }
-        final genres = find.widgetWithText(ChoiceChip, labels[3]);
+        final genres = find.widgetWithText(LekisChoiceChip, labels[3]);
         await tester.ensureVisible(genres);
         await tester.pumpAndSettle();
         await tester.tap(genres);
         await tester.pumpAndSettle();
         expect(container.read(librarySegmentProvider), LibrarySegment.genres);
-        expect(tester.widget<ChoiceChip>(genres).selected, isTrue);
+        expect(tester.widget<LekisChoiceChip>(genres).selected, isTrue);
         // The selected chip is scrolled into the visible strip.
         final strip = tester.getRect(selector);
         final chipRect = tester.getRect(genres);
@@ -127,7 +128,7 @@ void main() {
       tester,
     ) async {
       final container = await _mount(tester, width: width);
-      final segments = find.byType(SegmentedButton<LibrarySegment>);
+      final segments = find.byType(LekisSegmentedControl<LibrarySegment>);
       expect(segments, findsOneWidget);
       expect(
         find.byKey(const ValueKey('library-category-select')),
@@ -148,8 +149,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(container.read(librarySegmentProvider), LibrarySegment.songs);
       expect(
-        tester.widget<SegmentedButton<LibrarySegment>>(segments).selected,
-        {LibrarySegment.songs},
+        tester.widget<LekisSegmentedControl<LibrarySegment>>(segments).selected,
+        LibrarySegment.songs,
       );
       await tester.tap(find.byIcon(Icons.sort_rounded));
       await tester.pumpAndSettle();
@@ -177,7 +178,7 @@ void main() {
       find.byKey(const ValueKey('library-category-select')),
       findsOneWidget,
     );
-    expect(find.byType(SegmentedButton<LibrarySegment>), findsNothing);
+    expect(find.byType(LekisSegmentedControl<LibrarySegment>), findsNothing);
     expect(tester.takeException(), isNull);
   });
 }

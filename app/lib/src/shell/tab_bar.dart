@@ -134,15 +134,53 @@ class _LekisTabBarState extends State<LekisTabBar> {
   }
 
   Widget _liquidBar(BuildContext context, bool reduced) {
+    if (_vertical) {
+      return Semantics(
+        container: true,
+        explicitChildNodes: true,
+        label: context.l10n.pick('主导航', 'Main navigation'),
+        child: LekisGlassCapsule(
+          key: LekisTabBar.liquidSurfaceKey,
+          radius: LekisTabBarTokens.height / 2,
+          enableLens: !reduced,
+          child: _slots(context, reduced),
+        ),
+      );
+    }
+
+    final colors = context.lekisColors;
+    final activeColor = lekisNavForeground(context);
     return Semantics(
       container: true,
       explicitChildNodes: true,
       label: context.l10n.pick('主导航', 'Main navigation'),
-      child: LekisGlassCapsule(
+      child: lgw.GlassTabBar.bottom(
         key: LekisTabBar.liquidSurfaceKey,
-        radius: LekisTabBarTokens.height / 2,
-        enableLens: !reduced,
-        child: _slots(context, reduced),
+        tabs: [
+          for (final d in LekisDestination.values)
+            lgw.GlassTab(
+              icon: KeyedSubtree(
+                key: LekisTabBar.tabKey(d),
+                child: Icon(d.icon),
+              ),
+              activeIcon: Icon(d.selectedIcon),
+              label: d.labelOf(context),
+              semanticLabel: d.labelOf(context),
+            ),
+        ],
+        selectedIndex: widget.selected.index,
+        onTabSelected: (index) => _onTap(LekisDestination.values[index]),
+        horizontalPadding: 0,
+        verticalPadding: 0,
+        barHeight: _thickness,
+        barBorderRadius: lgw.GlassDefaults.capsuleRadius,
+        selectedIconColor: activeColor,
+        selectedLabelColor: activeColor,
+        unselectedIconColor: colors.onSurfaceVariant,
+        unselectedLabelColor: colors.onSurfaceVariant,
+        labelFontSize: 11,
+        iconSize: 22,
+        quality: reduced ? lgw.GlassQuality.minimal : lgw.GlassQuality.premium,
       ),
     );
   }
