@@ -1,3 +1,5 @@
+# Unpublished draft for a future homebrew/homebrew-cask submission.
+# Not a supported install path. Do not publish this from a personal tap.
 cask "lekis" do
   arch arm: "arm64"
 

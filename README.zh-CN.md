@@ -16,10 +16,6 @@
 
 </div>
 
-<p align="center">
-  <img src="docs/screenshots/hero-showcase.png" alt="月兔音乐桌面端与移动端总览" width="100%" />
-</p>
-
 > **月兔音乐（Lekis Music）** 是一款隐私优先、开源免费（MPL-2.0）的高解析音乐播放器，由 **Rust 音频与曲库核心** + **Flutter 跨平台界面** 驱动。**无需在 NAS 上部署任何服务端**，直接局域网自动发现并播放本机和 **SMB / WebDAV / NFS / SFTP** 无损曲库；同时也原生接入 **Navidrome / OpenSubsonic、Jellyfin、Emby、Plex** 并支持双向写回与歌单同步。专为 **10 万首级大曲库**（~0.3 秒冷启动）、**样本级无缝播放** 与 **比特完美输出** 打造。
 
 ---
@@ -73,31 +69,13 @@
 
 ---
 
-## 界面一览
+## 宣传片
 
-### 宽屏双栏逐字歌词与 Windows 原生桌面悬浮歌词
-<p align="center">
-  <img src="docs/screenshots/desktop-now-playing-lyrics.png" alt="双栏逐字歌词与桌面歌词" width="100%" />
-</p>
-
-### 黑胶唱盘与月升紫随身听卡座（实时立体声双 VU 表）
-<p align="center">
-  <img src="docs/screenshots/desktop-now-playing-vinyl.png" alt="黑胶唱盘与随身听卡座" width="100%" />
-</p>
-
-### 移动端：多音源统一曲库、USB DAC 比特完美、10 段均衡器、播客与局域网接力
-<p align="center">
-  <img src="docs/screenshots/mobile-showcase.png" alt="移动端核心功能一览" width="100%" />
-</p>
-
-<details>
-<summary><strong>▶ 观看 60 秒 16:9 宣传片</strong></summary>
 <p align="center">
   <a href="https://lekis.aoxzh.org/assets/video/lekis-60s-16x9.mp4">
     <img src="website/assets/video/lekis-60s-16x9-poster.webp" alt="月兔音乐 60 秒宣传片" width="100%" />
   </a>
 </p>
-</details>
 
 ---
 
@@ -109,21 +87,16 @@
 
 | 平台 | 当前阶段 | 下载与包管理器 |
 |---|---|---|
-| **Windows**（10/11 x64） | Alpha 预览版 | [安装器 EXE / 便携 ZIP](https://github.com/aoxzh/lekis-music/releases/latest) · **Scoop**（`aoxzh/scoop-bucket`） |
-| **macOS**（Apple Silicon） | 实验性预览版 | [DMG / ZIP](https://github.com/aoxzh/lekis-music/releases/latest) · **Homebrew Tap**（`aoxzh/tap/lekis`） |
-| **Linux**（x86_64） | 实验性预览版 | [自包含 `x86_64.AppImage`](https://github.com/aoxzh/lekis-music/releases/latest)（glibc 2.35+）· `.tar.gz` · [AUR / Flathub 清单](packaging/README.md) |
+| **Windows**（10/11 x64） | Alpha 预览版 | [安装器 EXE / 便携 ZIP](https://github.com/aoxzh/lekis-music/releases/latest) · **WinGet**（`aoxzh.LekisMusic`） |
+| **macOS**（Apple Silicon） | 实验性预览版 | [DMG / ZIP](https://github.com/aoxzh/lekis-music/releases/latest) |
+| **Linux**（x86_64） | 实验性预览版 | [自包含 `x86_64.AppImage`](https://github.com/aoxzh/lekis-music/releases/latest)（glibc 2.35+）· `.tar.gz` |
 | **Android**（8.0+ arm64） | Alpha 预览版 | [正式签名 APK](https://github.com/aoxzh/lekis-music/releases/latest)（无需 Google Play 服务） |
 
-```bash
-# macOS（Apple Silicon）通过 Homebrew 安装
-brew install --cask aoxzh/tap/lekis
-
-# Windows（x64）通过 Scoop 安装
-scoop bucket add aoxzh https://github.com/aoxzh/scoop-bucket
-scoop install aoxzh/lekis
+```powershell
+winget install aoxzh.LekisMusic
 ```
 
-> 更多软件源清单（AUR `lekis-bin`、Flathub、WinGet、AppImageHub）见 [`packaging/README.md`](packaging/README.md)。
+> WinGet 正在审核：[microsoft/winget-pkgs#496948](https://github.com/microsoft/winget-pkgs/pull/496948)。合并之后上面的命令才能用。macOS 和 Linux 先用上面的 GitHub Release 安装包。不提供自建 Homebrew Tap 或 Scoop bucket。
 
 ---
 
@@ -157,7 +130,7 @@ scoop install aoxzh/lekis
 core/                 Rust 工作区（lekis-types / vfs / library / scanner / providers /
                       enrich / playback / desktop-lyrics / plugin-host / core / bridge / node）
 app/                  Flutter 客户端（Android / Windows / macOS / Linux，Cargokit 自动编 Rust）
-packaging/            Homebrew、Scoop、WinGet、AUR 与 Flathub 分发清单
+packaging/            WinGet 与 AUR 分发清单
 plugin-sdk/           社区 JS 插件协议、Schema 与示例
 design/               跨平台设计 Token
 docs/                 架构文档、界面截图与更新说明

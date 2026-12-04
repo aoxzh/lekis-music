@@ -1,75 +1,45 @@
-# 软件源与商店分发指南（Windows / macOS / Linux）
+# 软件源分发
 
-本目录保存月兔音乐（Lekis Music）在各大软件源 / 应用目录的打包清单与发布指南。以下渠道**全部免费（\$0）**。
+只走官方目录。不维护、也不在安装说明里提供自建 Homebrew Tap 或 Scoop bucket。
 
-## 1. Windows — Scoop & WinGet
+## Windows — WinGet
 
-### Scoop（`aoxzh/scoop-bucket`，零门槛、立即生效）
-文件：[scoop/lekis.json](scoop/lekis.json)
+包标识：`aoxzh.LekisMusic`  
+清单：[winget/](winget/)（0.8.12，已用 `winget validate --manifest` 通过）
+
+提交：[microsoft/winget-pkgs#496948](https://github.com/microsoft/winget-pkgs/pull/496948)
+
+合并之后：
 
 ```powershell
-scoop bucket add aoxzh https://github.com/aoxzh/scoop-bucket
-scoop install aoxzh/lekis
+winget install aoxzh.LekisMusic
 ```
 
-清单内置 `checkver` 与 `autoupdate`，可直接根据 GitHub Releases 的 `SHA256SUMS.txt` 自动检测并更新版本。
+安装器是 Inno Setup、当前用户安装，对应 `lekis-<version>-windows-x64-setup.exe`。发布者字段与安装包里的 `Lekis Music` 一致。
 
-### WinGet（`microsoft/winget-pkgs`）
-文件：[winget/](winget/)（`aoxzh.LekisMusic` 四件套清单）
+## Linux — AUR `lekis-bin`
 
-提交到微软官方 WinGet 仓库后，Windows 10/11 用户无需任何第三方包管理器即可运行 `winget install aoxzh.LekisMusic`：
-```powershell
-# 用官方 wingetcreate 工具一键提交 PR 到 microsoft/winget-pkgs：
-wingetcreate submit packaging/winget
-```
+清单：[aur/PKGBUILD](aur/PKGBUILD)、[aur/.SRCINFO](aur/.SRCINFO)
 
-## 2. macOS — Homebrew（Apple Silicon）
+这是 Arch 社区源上的二进制包，安装的是 GitHub Release 的 `lekis-<version>-linux-x64.tar.gz`，并带上桌面项、AppStream 元数据和图标。校验和已对过 v0.8.12 的 `SHA256SUMS.txt` 和标签上的附属文件。运行依赖按二进制的 `DT_NEEDED` 写：GTK3、WebKitGTK 4.1、libsoup3、ALSA、fontconfig、X11，托盘图标另依赖 `libayatana-appindicator`。
 
-文件：[homebrew/Casks/lekis.rb](homebrew/Casks/lekis.rb)
+包名 `lekis-bin` 目前没被占用，但本机没有登录 AUR 的 SSH 密钥，所以还没推上去。账号就绪后：
 
-### 方案 A：自建 Homebrew Tap（`aoxzh/homebrew-tap`，零门槛、免费、无需 Apple 公证）
 ```bash
-brew install --cask aoxzh/tap/lekis
+git clone ssh://aur@aur.archlinux.org/lekis-bin.git
+cp packaging/aur/PKGBUILD packaging/aur/.SRCINFO lekis-bin/
+cd lekis-bin
+git add PKGBUILD .SRCINFO
+git commit -m "lekis-bin: add version 0.8.12"
+git push -u origin master
 ```
 
-### 方案 B：提交到官方 `homebrew/homebrew-cask` 主源（同样免费）
-- 进入官方主源后用户可直接 `brew install --cask lekis`（无需 `brew tap`）。
-- 官方主源有知名度要求（GitHub 满足以下其一：75+ stars / 30+ forks / 30+ watchers）且近期对 macOS 应用签名公证要求较严（Apple Developer Program 签名公证需 \$99/年）；在满足条件前建议先用方案 A 的自建 Tap。
+上架后：`yay -S lekis-bin` 或 `paru -S lekis-bin`。
 
-## 3. Linux — AppImageHub / AUR / Flathub
+## 先不发布
 
-### AppImageHub（Linux 通用 AppImage 目录）
-- 目录仓库：`https://github.com/AppImage/appimage.github.io`（自动发现 PR #13010）
-- 每次 GitHub Release 发布 `lekis-<version>-x86_64.AppImage` 后，AppImageHub 会自动跟踪最新 Release；在 PR 下评论 `/retest` 即可重新触发校验。
+这些清单还在仓库里，只作为以后进官方源的草稿，不是现在的安装方式。
 
-### AUR — `lekis-bin`（Arch / Manjaro / EndeavourOS / Hyprland）
-文件：[aur/PKGBUILD](aur/PKGBUILD)
-
-1. 在 https://aur.archlinux.org 注册免费账号并上传 SSH 公钥。
-2. 克隆空包仓库并推送：
-   ```bash
-   git clone ssh://aur@aur.archlinux.org/lekis-bin.git
-   cp packaging/aur/PKGBUILD lekis-bin/
-   cd lekis-bin
-   makepkg --printsrcinfo > .SRCINFO
-   git add PKGBUILD .SRCINFO
-   git commit -m "Initial upload: lekis-bin 0.8.12"
-   git push
-   ```
-3. 上架后，Arch 系用户可直接安装：
-   ```bash
-   yay -S lekis-bin
-   # 或
-   paru -S lekis-bin
-   ```
-
-### Flathub — `dev.lekis.lekis`（GNOME Software / KDE Discover 等主流 Linux 软件商店）
-文件：[flathub/dev.lekis.lekis.yml](flathub/dev.lekis.lekis.yml)
-
-1. 在 `dev.lekis.lekis.appdata.xml` 中补充指向 `docs/screenshots/` 稳定 tag 的 `<screenshots>` 节点。
-2. 在 Linux 上验证构建：
-   ```bash
-   flatpak-builder --force-clean --user --install build-dir packaging/flathub/dev.lekis.lekis.yml
-   flatpak run dev.lekis.lekis
-   ```
-3. Fork `https://github.com/flathub/flathub`，切出 `new-pr` 分支并按 [Flathub Submission Guide](https://docs.flathub.org/docs/for-app-authors/submission) 提交审核 PR。审核通过后内置的 `x-checker-data` 会由 Flathub 机器人自动跟踪新版本。
+- Homebrew 官方 cask：仓库所有者自交的门槛是 225 star，或 90 fork，或 90 watcher，而且仓库未满 30 天。见 [homebrew/Casks/lekis.rb](homebrew/Casks/lekis.rb)。
+- Scoop 官方 extras：大约要 100 star，并且是稳定版。见 [scoop/lekis.json](scoop/lekis.json)。
+- Flathub：现有清单是预编译包解压，开源应用要改成沙箱内源码构建后才能交。见 [flathub/dev.lekis.lekis.yml](flathub/dev.lekis.lekis.yml)。

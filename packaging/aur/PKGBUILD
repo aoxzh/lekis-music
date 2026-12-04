@@ -8,13 +8,14 @@ url="https://github.com/aoxzh/lekis-music"
 license=('MPL-2.0')
 depends=(
   'alsa-lib'
+  'fontconfig'
   'gtk3'
+  'hicolor-icon-theme'
   'libayatana-appindicator'
   'libsoup3'
   'libx11'
   'libxi'
   'webkit2gtk-4.1'
-  'xz'
 )
 provides=('lekis')
 conflicts=('lekis')

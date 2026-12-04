@@ -16,10 +16,6 @@
 
 </div>
 
-<p align="center">
-  <img src="docs/screenshots/hero-showcase.png" alt="Lekis Music Desktop & Mobile Showcase" width="100%" />
-</p>
-
 > **Lekis Music** (*月兔音乐*) is a privacy-first, open-source music player powered by a **Rust audio & library core** and a **Flutter UI**. Stream lossless audio directly from local folders or your NAS (**SMB / WebDAV / NFS / SFTP**) with **zero server setup** — or connect **Navidrome / OpenSubsonic, Jellyfin, Emby, and Plex** with two-way sync. Built for **100,000+ track libraries** (~0.3 s cold start), **sample-accurate gapless playback**, **bit-perfect output**, and **zero telemetry**.
 
 ---
@@ -73,31 +69,13 @@ Licensed under **MPL-2.0**. No accounts, no ads, no telemetry, no Google Play Se
 
 ---
 
-## Interface Gallery
+## Showcase
 
-### Dual-Column Karaoke Lyrics & Native Desktop Lyrics
-<p align="center">
-  <img src="docs/screenshots/desktop-now-playing-lyrics.png" alt="Dual-Column Karaoke Lyrics & Desktop Lyrics" width="100%" />
-</p>
-
-### Vinyl Turntable & Moonrise Violet Walkman Deck (Live Dual VU Meters)
-<p align="center">
-  <img src="docs/screenshots/desktop-now-playing-vinyl.png" alt="Vinyl Turntable and Moonrise Walkman Cassette Deck" width="100%" />
-</p>
-
-### Mobile: Unified Sources, USB DAC Bit-Perfect, 10-Band EQ, Podcasts & LAN Connect
-<p align="center">
-  <img src="docs/screenshots/mobile-showcase.png" alt="Mobile Features Showcase" width="100%" />
-</p>
-
-<details>
-<summary><strong>▶ Watch the 60-second showcase video</strong></summary>
 <p align="center">
   <a href="https://lekis.aoxzh.org/assets/video/lekis-60s-16x9.mp4">
-    <img src="website/assets/video/lekis-60s-16x9-poster.webp" alt="Lekis Music 60s Showcase Video" width="100%" />
+    <img src="website/assets/video/lekis-60s-16x9-poster.webp" alt="Lekis Music 60-second showcase" width="100%" />
   </a>
 </p>
-</details>
 
 ---
 
@@ -110,21 +88,16 @@ All release artifacts are built automatically by GitHub Actions with verifiable 
 
 | Platform | Status | Download / Package Manager |
 |---|---|---|
-| **Windows** (10/11 x64) | Alpha Preview | [Installer EXE / Portable ZIP](https://github.com/aoxzh/lekis-music/releases/latest) · **Scoop** (`aoxzh/scoop-bucket`) |
-| **macOS** (Apple Silicon) | Experimental Preview | [DMG / ZIP](https://github.com/aoxzh/lekis-music/releases/latest) · **Homebrew Tap** (`aoxzh/tap/lekis`) |
-| **Linux** (x86_64) | Experimental Preview | [Self-contained `x86_64.AppImage`](https://github.com/aoxzh/lekis-music/releases/latest) (glibc 2.35+) · `.tar.gz` · [AUR / Flathub manifests](packaging/README.md) |
+| **Windows** (10/11 x64) | Alpha Preview | [Installer EXE / Portable ZIP](https://github.com/aoxzh/lekis-music/releases/latest) · **WinGet** (`aoxzh.LekisMusic`) |
+| **macOS** (Apple Silicon) | Experimental Preview | [DMG / ZIP](https://github.com/aoxzh/lekis-music/releases/latest) |
+| **Linux** (x86_64) | Experimental Preview | [Self-contained `x86_64.AppImage`](https://github.com/aoxzh/lekis-music/releases/latest) (glibc 2.35+) · `.tar.gz` |
 | **Android** (8.0+, arm64) | Alpha Preview | [Signed APK](https://github.com/aoxzh/lekis-music/releases/latest) (no Google Play Services required) |
 
-```bash
-# macOS (Apple Silicon) via Homebrew
-brew install --cask aoxzh/tap/lekis
-
-# Windows (x64) via Scoop
-scoop bucket add aoxzh https://github.com/aoxzh/scoop-bucket
-scoop install aoxzh/lekis
+```powershell
+winget install aoxzh.LekisMusic
 ```
 
-> See [`packaging/README.md`](packaging/README.md) for AUR (`lekis-bin`), Flathub, WinGet, and AppImageHub packaging guides.
+> WinGet is in review at [microsoft/winget-pkgs#496948](https://github.com/microsoft/winget-pkgs/pull/496948). The command works after that pull request merges. macOS and Linux installs are the GitHub release files above. Personal Homebrew taps and Scoop buckets are not offered.
 
 ---
 
@@ -159,7 +132,7 @@ core/                 Rust workspace (lekis-types, lekis-vfs, lekis-library, lek
                       lekis-providers, lekis-enrich, lekis-playback, lekis-desktop-lyrics,
                       lekis-plugin-host, lekis-core, lekis-bridge, lekis-node)
 app/                  Flutter client (Android / Windows / macOS / Linux; Cargokit builds Rust)
-packaging/            Homebrew, Scoop, WinGet, AUR, and Flathub manifests
+packaging/            WinGet and AUR manifests
 plugin-sdk/           Community JS plugin protocol, schema & examples
 design/               Cross-platform design tokens
 docs/                 Architecture guide, screenshots & release notes
