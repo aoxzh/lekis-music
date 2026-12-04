@@ -128,82 +128,81 @@ class NowPlayingActions extends ConsumerWidget {
     }
 
     final l10n = context.l10n;
-    return Wrap(
-      key: const ValueKey('now-playing.actions'),
-      alignment: WrapAlignment.spaceBetween,
-      crossAxisAlignment: WrapCrossAlignment.center,
-      children: [
-        action(
-          key: lyricsKey,
-          tooltip: pane == NowPlayingPane.lyrics
-              ? l10n.hideLyrics
-              : l10n.lyrics,
-          selected: pane == NowPlayingPane.lyrics,
-          icon: Icons.lyrics_outlined,
-          selectedIcon: Icons.lyrics_rounded,
-          onPressed: hasTrack
-              ? () => _toggle(ref, NowPlayingPane.lyrics)
-              : null,
-        ),
-        action(
-          key: wallKey,
-          tooltip: pane == NowPlayingPane.wall
-              ? l10n.pick('隐藏封面墙', 'Hide Cover Wall')
-              : l10n.pick('封面墙', 'Cover Wall'),
-          selected: pane == NowPlayingPane.wall,
-          icon: Icons.grid_view_outlined,
-          selectedIcon: Icons.grid_view_rounded,
-          onPressed: () => _toggle(ref, NowPlayingPane.wall),
-        ),
-        action(
-          key: queueKey,
-          // No count badge: the number on the icon read as a sticker on the
-          // artwork. The queue itself shows the count in its header.
-          tooltip: queueLength == 0
-              ? l10n.queue
-              : l10n.pick('播放队列（$queueLength 首）', 'Queue ($queueLength)'),
-          selected: desktopPanels && pane == NowPlayingPane.queue,
-          icon: Icons.queue_music_rounded,
-          selectedIcon: Icons.queue_music_rounded,
-          onPressed: hasTrack
-              ? () {
-                  if (desktopPanels) {
-                    _toggle(ref, NowPlayingPane.queue);
-                  } else {
-                    showQueueSheet(context);
-                  }
+    final buttons = <Widget>[
+      action(
+        key: lyricsKey,
+        tooltip: pane == NowPlayingPane.lyrics ? l10n.hideLyrics : l10n.lyrics,
+        selected: pane == NowPlayingPane.lyrics,
+        icon: Icons.lyrics_outlined,
+        selectedIcon: Icons.lyrics_rounded,
+        onPressed: hasTrack
+            ? () => _toggle(ref, NowPlayingPane.lyrics)
+            : null,
+      ),
+      action(
+        key: wallKey,
+        tooltip: pane == NowPlayingPane.wall
+            ? l10n.pick('隐藏封面墙', 'Hide Cover Wall')
+            : l10n.pick('封面墙', 'Cover Wall'),
+        selected: pane == NowPlayingPane.wall,
+        icon: Icons.grid_view_outlined,
+        selectedIcon: Icons.grid_view_rounded,
+        onPressed: () => _toggle(ref, NowPlayingPane.wall),
+      ),
+      action(
+        key: queueKey,
+        // No count badge: the number on the icon read as a sticker on the
+        // artwork. The queue itself shows the count in its header.
+        tooltip: queueLength == 0
+            ? l10n.queue
+            : l10n.pick('播放队列（$queueLength 首）', 'Queue ($queueLength)'),
+        selected: desktopPanels && pane == NowPlayingPane.queue,
+        icon: Icons.queue_music_rounded,
+        selectedIcon: Icons.queue_music_rounded,
+        onPressed: hasTrack
+            ? () {
+                if (desktopPanels) {
+                  _toggle(ref, NowPlayingPane.queue);
+                } else {
+                  showQueueSheet(context);
                 }
-              : null,
+              }
+            : null,
+      ),
+      action(
+        key: equalizerKey,
+        tooltip: l10n.pick('均衡器', 'Equalizer'),
+        selected: false,
+        icon: Icons.graphic_eq_rounded,
+        selectedIcon: Icons.graphic_eq_rounded,
+        onPressed: () => Navigator.of(context).push(
+          MaterialPageRoute<void>(builder: (_) => const EqualizerPage()),
         ),
-        // Pick another Lekis device to play on / control.
-        action(
-          key: const ValueKey('now-playing.actions.tools'),
-          tooltip: l10n.pick('倍速 / A-B 复读 / 章节', 'Speed, A-B Loop & Chapters'),
-          selected: ref.watch(
-            playbackProvider.select(
-              (s) =>
-                  (s.playbackSpeed - 1.0).abs() > 0.03 ||
-                  s.skipSilence ||
-                  s.abLoopAMs != null,
-            ),
+      ),
+      const SleepTimerButton(key: ValueKey('now-playing.sleep-timer')),
+      // Pick another Lekis device to play on / control.
+      const ConnectDeviceButton(alwaysShow: true),
+    ];
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final minWidth = buttons.length * LekisSizes.touchTargetMin;
+        if (constraints.maxWidth >= minWidth) {
+          return Row(
+            key: const ValueKey('now-playing.actions'),
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: buttons,
+          );
+        }
+        return FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Row(
+            key: const ValueKey('now-playing.actions'),
+            mainAxisSize: MainAxisSize.min,
+            children: buttons,
           ),
-          icon: Icons.speed_rounded,
-          selectedIcon: Icons.speed_rounded,
-          onPressed: hasTrack ? () => showPlaybackToolsSheet(context) : null,
-        ),
-        action(
-          key: equalizerKey,
-          tooltip: l10n.pick('均衡器', 'Equalizer'),
-          selected: false,
-          icon: Icons.graphic_eq_rounded,
-          selectedIcon: Icons.graphic_eq_rounded,
-          onPressed: () => Navigator.of(context).push(
-            MaterialPageRoute<void>(builder: (_) => const EqualizerPage()),
-          ),
-        ),
-        const SleepTimerButton(key: ValueKey('now-playing.sleep-timer')),
-        const ConnectDeviceButton(alwaysShow: true),
-      ],
+        );
+      },
     );
   }
 }

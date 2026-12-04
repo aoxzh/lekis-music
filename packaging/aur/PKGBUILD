@@ -1,0 +1,47 @@
+# Maintainer: aoxzh <aoxzh@users.noreply.github.com>
+pkgname=lekis-bin
+pkgver=0.8.12
+pkgrel=1
+pkgdesc="Hi-Fi music player for local libraries, NAS shares, and media servers (Rust core + Flutter UI)"
+arch=('x86_64')
+url="https://github.com/aoxzh/lekis-music"
+license=('MPL-2.0')
+depends=(
+  'alsa-lib'
+  'gtk3'
+  'libayatana-appindicator'
+  'libsoup3'
+  'libx11'
+  'libxi'
+  'webkit2gtk-4.1'
+  'xz'
+)
+provides=('lekis')
+conflicts=('lekis')
+options=('!strip')
+source=(
+  "${pkgname}-${pkgver}.tar.gz::https://github.com/aoxzh/lekis-music/releases/download/v${pkgver}/lekis-${pkgver}-linux-x64.tar.gz"
+  "dev.lekis.lekis.desktop::https://raw.githubusercontent.com/aoxzh/lekis-music/v${pkgver}/packaging/linux/dev.lekis.lekis.desktop"
+  "dev.lekis.lekis.appdata.xml::https://raw.githubusercontent.com/aoxzh/lekis-music/v${pkgver}/packaging/linux/dev.lekis.lekis.appdata.xml"
+  "dev.lekis.lekis.png::https://raw.githubusercontent.com/aoxzh/lekis-music/v${pkgver}/app/assets/brand/mark.png"
+)
+# 发布前执行 `updpkgsums` 或用 GitHub Release 的 SHA256SUMS.txt 替换下方校验和。
+sha256sums=(
+  'SKIP'
+  'SKIP'
+  'SKIP'
+  'SKIP'
+)
+
+package() {
+  install -dm755 "${pkgdir}/opt/lekis" "${pkgdir}/usr/bin"
+  cp -a "${srcdir}/lekis-${pkgver}-linux-x64/." "${pkgdir}/opt/lekis/"
+  ln -s /opt/lekis/lekis "${pkgdir}/usr/bin/lekis"
+
+  install -Dm644 "${srcdir}/dev.lekis.lekis.desktop" \
+    "${pkgdir}/usr/share/applications/dev.lekis.lekis.desktop"
+  install -Dm644 "${srcdir}/dev.lekis.lekis.appdata.xml" \
+    "${pkgdir}/usr/share/metainfo/dev.lekis.lekis.appdata.xml"
+  install -Dm644 "${srcdir}/dev.lekis.lekis.png" \
+    "${pkgdir}/usr/share/icons/hicolor/256x256/apps/dev.lekis.lekis.png"
+}

@@ -2,10 +2,15 @@
 
 格式参照 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号用语义化版本；只记用户看得见的变化和影响发布的工程变更，内部重构和测试不列。
 
-## [0.8.1] - 2026-12-04
+## [0.8.12] - 2026-12-04
 
 ### 修复与改进
 
+- **播放详情页与播控细节打磨**：
+  - 重新排布正在播放页底部功能栏：将「倍速 / A-B 复读 / 章节」移入喜欢按钮旁的「⋯ 更多操作」菜单（非 1.0× 时菜单项直接标出当前倍速），底部精简为 6 个核心按钮并锁定单行等距排布（极窄屏自动缩放不换行）；
+  - 修复随机播放按钮未区分「智能随机 / 纯随机」图标与提示、以及循环按钮在「列表循环 / 单曲循环」选中态图标错位的问题；
+  - 打磨倍速与播放工具面板：增加一键「重置 1.0×」、修复章节加载期间误显空态、高亮当前播放章节、超 1 小时时间格式化为 `H:MM:SS`，并保护 A-B 复读区间不被反向设定；
+  - 补充歌单列表页顶部操作按钮换行的纵向间距（`runSpacing`），家庭 Wi-Fi SSID 弹窗自动聚焦输入框。
 - **Linux AppImage 完整自包含打包与兼容性修复**：
   - 使用 `linuxdeploy` 按官方 AppImage excludelist 将 `libwebkit2gtk-4.1`、`libsoup-3.0`、`libayatana-appindicator3`、GTK3、GSettings schemas 与 `gdk-pixbuf` loaders 完整打入 AppImage，修复在未预装 WebKitGTK/AppIndicator 的 Linux 发行版与 AppImageHub 沙箱中启动报 `libwebkit2gtk-4.1.so.0: cannot open shared object file` 闪退的问题；
   - 改用 `ubuntu-22.04`（glibc 2.35）构建 Linux 产物，提升对 Ubuntu 22.04+、Debian 12+ 等主流发行版的兼容性，并保留原生 Wayland 缩放修复；
@@ -13,6 +18,7 @@
 - **Android USB DAC 多端点优先选择与诊断增强（#15 后续）**：
   - 当设备同时暴露多个 USB 输出端点（例如同时存在 `TYPE_USB_HEADSET` 与 `TYPE_USB_DEVICE`）时，优先选择声明支持 `MIXER_BEHAVIOR_BIT_PERFECT` 的端点而非盲取列表首项；
   - 诊断日志中的 `USB audio probe` 补充输出设备原生采样率与编码能力，方便排查不同手机厂商 Audio HAL 的比特完美支持情况。
+- **跨平台软件源分发清单**：新增 `packaging/` 目录，内置 macOS Homebrew Cask、Windows Scoop / WinGet 与 Linux AUR / Flathub 分发清单，并更新 `README.md` 安装说明。
 
 ## [0.8.0] - 2026-12-04
 

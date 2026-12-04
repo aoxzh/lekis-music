@@ -17,7 +17,6 @@ import 'package:lekis/src/features/now_playing/now_playing_providers.dart';
 import 'package:lekis/src/features/now_playing/now_playing_route.dart';
 import 'package:lekis/src/features/now_playing/now_playing_style.dart';
 import 'package:lekis/src/features/now_playing/now_playing_tint.dart';
-import 'package:lekis/src/features/now_playing/playback_tools_sheet.dart';
 import 'package:lekis/src/features/now_playing/walkman/walkman_deck_view.dart';
 import 'package:lekis/src/features/library/track_sources_sheet.dart';
 import 'package:lekis/src/features/player/player_providers.dart';

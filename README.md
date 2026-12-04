@@ -121,16 +121,27 @@
   - **Lekis Connect**: discover and pair devices on your LAN to remote-control playback, transfer queues, and stream local tracks between PC and mobile.
   - **Plugin Host**: install and manage local JavaScript plugins with explicit permissions (see [`plugin-sdk/`](plugin-sdk/)).
 
-### Platforms
+<a id="platforms"></a>
 
-| Platform | Status | Notes |
+### Platforms & Installation
+
+| Platform | Status | Downloads & Package Managers |
 |---|---|---|
-| **Android** (8.0+, arm64-v8a) | **Alpha Preview** | Signed APK via GitHub Releases |
-| **Windows** (10/11 x64) | **Alpha Preview** | Installer EXE or portable ZIP via GitHub Releases; WASAPI exclusive, system tray, SMTC, floating desktop lyrics |
-| **macOS** (Apple Silicon, arm64) | **Experimental Preview** | DMG (drag to Applications) or ZIP via GitHub Releases; Intel builds discontinued |
-| **Linux** (x64) | **Experimental Preview** | AppImage or `.tar.gz` bundle via GitHub Releases |
+| **Android** (8.0+, arm64-v8a) | **Alpha Preview** | Signed APK via [GitHub Releases](https://github.com/aoxzh/lekis-music/releases) |
+| **Windows** (10/11 x64) | **Alpha Preview** | Installer EXE / Portable ZIP via [GitHub Releases](https://github.com/aoxzh/lekis-music/releases), or **Scoop** (`scoop bucket add aoxzh https://github.com/aoxzh/scoop-bucket && scoop install aoxzh/lekis`); WASAPI exclusive, system tray, SMTC, floating desktop lyrics |
+| **macOS** (Apple Silicon, arm64) | **Experimental Preview** | DMG / ZIP via [GitHub Releases](https://github.com/aoxzh/lekis-music/releases), or **Homebrew** (`brew install --cask aoxzh/tap/lekis`); Intel builds discontinued |
+| **Linux** (x86_64) | **Experimental Preview** | Self-contained `x86_64.AppImage` (glibc 2.35+) or `.tar.gz` via [GitHub Releases](https://github.com/aoxzh/lekis-music/releases); AUR (`lekis-bin`) & Flathub manifests in [`packaging/`](packaging/) |
 
-See [CHANGELOG.md](CHANGELOG.md) for detailed release history.
+```bash
+# macOS (Apple Silicon) via Homebrew Tap
+brew install --cask aoxzh/tap/lekis
+
+# Windows (x64) via Scoop
+scoop bucket add aoxzh https://github.com/aoxzh/scoop-bucket
+scoop install aoxzh/lekis
+```
+
+See [CHANGELOG.md](CHANGELOG.md) for detailed release history and [`packaging/README.md`](packaging/README.md) for package manager distribution details.
 
 ---
 
@@ -167,6 +178,13 @@ See [CHANGELOG.md](CHANGELOG.md) for detailed release history.
 - **跨设备体验与插件生态**
   - **局域网遥控与接力（Connect）**：局域网设备互相发现并配对后，支持遥控播放/音量/进度/队列，并将当前队列一键转移至另一台设备（对方缺失的曲目自动从本机串流）。
   - **本地 JS 插件宿主**：支持社区插件安装、启用、权限管理与配置（协议见 [`plugin-sdk/`](plugin-sdk/)）。
+
+### 下载与包管理器安装
+
+- **官网与安装包直链**：[lekis.aoxzh.org](https://lekis.aoxzh.org) / [GitHub Releases](https://github.com/aoxzh/lekis-music/releases)（提供 Android APK、Windows 安装器/便携 ZIP、macOS Apple Silicon DMG/ZIP、Linux 自包含 `x86_64.AppImage`/tar.gz 及 `SHA256SUMS.txt`）
+- **macOS（Homebrew）**：`brew install --cask aoxzh/tap/lekis`
+- **Windows（Scoop）**：`scoop bucket add aoxzh https://github.com/aoxzh/scoop-bucket && scoop install aoxzh/lekis`
+- **Linux 软件源清单**：AUR（`lekis-bin`）、Flathub 与 WinGet 清单见 [`packaging/`](packaging/README.md)
 
 ---
 

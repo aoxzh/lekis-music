@@ -188,20 +188,29 @@ class ShuffleButton extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final on = ref.watch(
-      playbackProvider.select((s) => s.shuffle != ShuffleModeDto.off),
-    );
-    // Same on/off rule as [RepeatButton]: the theme paints the disc and the
-    // selected colour, the widget only swaps the glyph.
+    final mode = ref.watch(playbackProvider.select((s) => s.shuffle));
+    final on = mode != ShuffleModeDto.off;
+    final (selectedIcon, tip) = switch (mode) {
+      ShuffleModeDto.off => (
+        Icons.shuffle_on_rounded,
+        context.l10n.pick('开启智能随机', 'Enable smart shuffle'),
+      ),
+      ShuffleModeDto.smart => (
+        Icons.auto_awesome_rounded,
+        context.l10n.pick('智能随机（点击切纯随机）', 'Smart shuffle (tap for random)'),
+      ),
+      ShuffleModeDto.random => (
+        Icons.shuffle_on_rounded,
+        context.l10n.pick('纯随机（点击关闭）', 'Random shuffle (tap to turn off)'),
+      ),
+    };
     return IconButton(
-      tooltip: on
-          ? context.l10n.pick('关闭随机播放', 'Disable shuffle')
-          : context.l10n.pick('随机播放', 'Shuffle'),
+      tooltip: tip,
       isSelected: on,
       constraints: _touchTarget,
       onPressed: ref.read(playerActionsProvider).toggleShuffle,
       icon: const Icon(Icons.shuffle_rounded),
-      selectedIcon: const Icon(Icons.shuffle_on_rounded),
+      selectedIcon: Icon(selectedIcon),
     );
   }
 }
@@ -220,14 +229,14 @@ class RepeatButton extends ConsumerWidget {
         context.l10n.pick('列表循环', 'Repeat all'),
       ),
       RepeatModeDto.all => (
+        Icons.repeat_rounded,
         Icons.repeat_on_rounded,
-        Icons.repeat_one_on_rounded,
-        context.l10n.pick('单曲循环', 'Repeat one'),
+        context.l10n.pick('列表循环（点击切单曲循环）', 'Repeat all (tap for repeat one)'),
       ),
       RepeatModeDto.one => (
+        Icons.repeat_one_rounded,
         Icons.repeat_one_on_rounded,
-        Icons.repeat_rounded,
-        context.l10n.pick('关闭循环', 'Repeat off'),
+        context.l10n.pick('单曲循环（点击关闭）', 'Repeat one (tap to turn off)'),
       ),
     };
     return IconButton(

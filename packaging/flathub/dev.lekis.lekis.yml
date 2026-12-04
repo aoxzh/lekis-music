@@ -1,0 +1,52 @@
+# Flathub Flatpak 清单模板（dev.lekis.lekis）
+# 说明：
+# - 适合本地验证 `flatpak-builder --force-clean build-dir packaging/flathub/dev.lekis.lekis.yml`；
+# - 正式提交到 Flathub（https://github.com/flathub/flathub）前：
+#   1) 将下方 archive 的 sha256 替换为对应 GitHub Release 的真实 SHA-256；
+#   2) 补充 <screenshots>（PNG/WebP 直链，指向 docs/screenshots/ 稳定 tag 链接）到 dev.lekis.lekis.appdata.xml；
+#   3) 如 Flathub 审核要求纯源码离线构建，可切换为 org.freedesktop.Sdk.Extension.rust-stable +
+#      flatpak-cargo-generator 生成 cargo-sources.json，并在沙箱中执行 flutter build linux --release。
+app-id: dev.lekis.lekis
+runtime: org.gnome.Platform
+runtime-version: '47'
+sdk: org.gnome.Sdk
+command: lekis
+
+finish-args:
+  - --share=ipc
+  - --share=network
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --socket=pulseaudio
+  - --device=dri
+  - --filesystem=xdg-music:ro
+  - --talk-name=org.kde.StatusNotifierWatcher
+  - --talk-name=org.freedesktop.secrets
+  - --own-name=org.mpris.MediaPlayer2.lekis
+
+modules:
+  - name: lekis
+    buildsystem: simple
+    build-commands:
+      - mkdir -p /app/lekis /app/bin
+      - cp -a ./* /app/lekis/
+      - ln -s /app/lekis/lekis /app/bin/lekis
+      - install -Dm644 dev.lekis.lekis.desktop /app/share/applications/dev.lekis.lekis.desktop
+      - install -Dm644 dev.lekis.lekis.appdata.xml /app/share/metainfo/dev.lekis.lekis.appdata.xml
+      - install -Dm644 dev.lekis.lekis.png /app/share/icons/hicolor/256x256/apps/dev.lekis.lekis.png
+    sources:
+      - type: archive
+        url: https://github.com/aoxzh/lekis-music/releases/download/v0.8.12/lekis-0.8.12-linux-x64.tar.gz
+        sha256: REPLACE_WITH_RELEASE_TAR_GZ_SHA256
+        x-checker-data:
+          type: json
+          url: https://api.github.com/repos/aoxzh/lekis-music/releases/latest
+          version-query: .tag_name | sub("^v"; "")
+          url-query: .assets[] | select(.name | endswith("-linux-x64.tar.gz")) | .browser_download_url
+      - type: file
+        path: ../linux/dev.lekis.lekis.desktop
+      - type: file
+        path: ../linux/dev.lekis.lekis.appdata.xml
+      - type: file
+        path: ../../app/assets/brand/mark.png
+        dest-filename: dev.lekis.lekis.png

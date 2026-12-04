@@ -521,7 +521,7 @@ jobs:
             export DEBIAN_FRONTEND=noninteractive
             apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 update -qq
             apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 install -y -qq --no-install-recommends \
-              xvfb xauth libgl1 libgl1-mesa-dri libegl1 libasound2 \
+              xvfb xauth libgl1 libgl1-mesa-dri libegl1 libgles2 libasound2 \
               libx11-6 libx11-xcb1 libxext6 libxrender1 libxfixes3 libxdamage1 \
               libxcomposite1 libxcursor1 libxi6 libxrandr2 libxinerama1 libxcb1 libdrm2 \
               libfontconfig1 libfreetype6 libharfbuzz0b libfribidi0 libthai0 \

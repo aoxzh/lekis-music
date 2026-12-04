@@ -97,6 +97,7 @@ class PlaylistsView extends ConsumerWidget {
               ),
               Wrap(
                 spacing: LekisSpacing.sm,
+                runSpacing: LekisSpacing.xs,
                 children: [
                   OutlinedButton.icon(
                     onPressed: () => Navigator.of(context).push(

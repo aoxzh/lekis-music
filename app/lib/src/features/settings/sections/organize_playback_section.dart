@@ -487,6 +487,7 @@ class _PlaybackSection extends ConsumerWidget {
                 title: L10n.tr('家庭 Wi-Fi 名称（SSID）', 'Home Wi-Fi SSIDs'),
                 body: TextField(
                   controller: ctrl,
+                  autofocus: true,
                   decoration: InputDecoration(
                     hintText: L10n.tr(
                       '多个名称用逗号分隔，例如：Home_5G, Home_2.4G',

@@ -19,6 +19,7 @@ import 'package:lekis/src/features/now_playing/artwork_editor_sheet.dart';
 import 'package:lekis/src/features/now_playing/lyrics_editor_sheet.dart';
 import 'package:lekis/src/features/now_playing/lyrics_parser.dart';
 import 'package:lekis/src/features/now_playing/now_playing_providers.dart';
+import 'package:lekis/src/features/now_playing/playback_tools_sheet.dart';
 import 'package:lekis/src/features/library/track_sources_sheet.dart';
 import 'package:lekis/src/features/player/player_providers.dart';
 import 'package:lekis/src/features/player/video_action.dart';
@@ -49,6 +50,7 @@ enum _MoreAction {
   viewAlbum,
   viewArtist,
   playOnDevice,
+  playbackTools,
   editArtwork,
   editLyrics,
   sources,
@@ -331,6 +333,13 @@ class _MoreButton extends ConsumerWidget {
         videoEnabled(ref);
     final rating = ratingOf(ref, track.id, track.rating?.toInt()) ?? 0;
     final missingCover = track.artworkId == null;
+    final playbackSpeed = ref.watch(
+      playbackProvider.select((s) => s.playbackSpeed),
+    );
+    final speedChanged = (playbackSpeed - 1.0).abs() > 0.03;
+    final speedTag = playbackSpeed.toStringAsFixed(
+      (playbackSpeed * 10).roundToDouble() == playbackSpeed * 10 ? 1 : 2,
+    );
     return LekisActionMenuButton<_MoreAction>(
       key: const ValueKey('now-playing.more'),
       tooltip: context.l10n.pick('更多操作', 'More actions'),
@@ -386,6 +395,8 @@ class _MoreButton extends ConsumerWidget {
             unawaited(openNowPlayingArtist(context, ref, artists));
           case _MoreAction.playOnDevice:
             showPlayOnDeviceSheet(context, ref);
+          case _MoreAction.playbackTools:
+            showPlaybackToolsSheet(context);
           case _MoreAction.editArtwork:
             showArtworkEditor(context, ref, track);
           case _MoreAction.editLyrics:
@@ -465,6 +476,19 @@ class _MoreButton extends ConsumerWidget {
           _MoreAction.playOnDevice,
           Icons.cast_rounded,
           ConnectStrings.playHere,
+        ),
+        LekisMenuAction(
+          _MoreAction.playbackTools,
+          Icons.speed_rounded,
+          speedChanged
+              ? context.l10n.pick(
+                  '倍速（$speedTag×）/ A-B 复读 / 章节',
+                  'Speed ($speedTag×), A-B Loop & Chapters',
+                )
+              : context.l10n.pick(
+                  '倍速 / A-B 复读 / 章节',
+                  'Speed, A-B Loop & Chapters',
+                ),
         ),
         // Editors live in the menu, not as a floating button over the lyrics
         // (iOS 26 puts them with the rest of the lyric controls).
