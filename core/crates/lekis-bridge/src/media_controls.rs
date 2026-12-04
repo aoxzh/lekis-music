@@ -93,7 +93,36 @@ mod desktop {
         true
     }
 
+    /// Linux 上 `souvlaki::MediaControls::new` 底层通过 zbus 连接会话总线；
+    /// 在无 D-Bus 会话总线环境（如容器、firejail 沙箱、精简桌面）里该调用会直接 panic，
+    /// 进而触发 `libflutter_linux_gtk.so` 与 `libgcc_s` 的 unwinder 符号冲突导致 SIGSEGV。
+    /// 因此先探测可连通的 D-Bus session socket，缺失时安静降级禁用 MPRIS。
+    #[cfg(target_os = "linux")]
+    fn has_session_dbus() -> bool {
+        if let Ok(addr) = std::env::var("DBUS_SESSION_BUS_ADDRESS") {
+            let addr = addr.trim();
+            if addr.is_empty() {
+                return false;
+            }
+            if let Some(rest) = addr.strip_prefix("unix:path=") {
+                let path = rest.split_once(',').map_or(rest, |(p, _)| p);
+                return !path.is_empty() && std::os::unix::net::UnixStream::connect(path).is_ok();
+            }
+            return true;
+        }
+        if let Ok(runtime_dir) = std::env::var("XDG_RUNTIME_DIR") {
+            let bus = std::path::Path::new(&runtime_dir).join("bus");
+            return std::os::unix::net::UnixStream::connect(bus).is_ok();
+        }
+        false
+    }
+
     fn run(tx: Sender<Msg>, rx: Receiver<Msg>) -> Result<(), String> {
+        #[cfg(target_os = "linux")]
+        if !has_session_dbus() {
+            return Err("D-Bus session bus unavailable".into());
+        }
+
         #[cfg(target_os = "windows")]
         win::init_winrt();
 
