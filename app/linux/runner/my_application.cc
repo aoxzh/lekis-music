@@ -77,6 +77,38 @@ static const char* localized_app_title() {
   return "Lekis Music";
 }
 
+// Impeller's OpenGLESSDF backend segfaults under software rendering (Mesa
+// llvmpipe / Xvfb / headless sandboxes). Fall back to Skia when software
+// rendering is active or no hardware GPU render node is available, while
+// keeping Impeller enabled on hardware-accelerated Linux desktops.
+static gboolean should_enable_impeller() {
+  const char* force_disable = g_getenv("LEKIS_DISABLE_IMPELLER");
+  if (force_disable != nullptr && g_strcmp0(force_disable, "1") == 0) {
+    return FALSE;
+  }
+  const char* sw = g_getenv("LIBGL_ALWAYS_SOFTWARE");
+  if (sw != nullptr && g_strcmp0(sw, "0") != 0 && sw[0] != '\0') {
+    return FALSE;
+  }
+  if (g_file_test("/dev/nvidia0", G_FILE_TEST_EXISTS)) {
+    return TRUE;
+  }
+  GDir* dri = g_dir_open("/dev/dri", 0, nullptr);
+  if (dri == nullptr) {
+    return FALSE;
+  }
+  gboolean has_render_node = FALSE;
+  const char* entry = nullptr;
+  while ((entry = g_dir_read_name(dri)) != nullptr) {
+    if (g_str_has_prefix(entry, "renderD")) {
+      has_render_node = TRUE;
+      break;
+    }
+  }
+  g_dir_close(dri);
+  return has_render_node;
+}
+
 // Implements GApplication::activate.
 static void my_application_activate(GApplication* application) {
   MyApplication* self = MY_APPLICATION(application);
@@ -97,6 +129,7 @@ static void my_application_activate(GApplication* application) {
   gtk_window_set_title(window, localized_app_title());
 
   g_autoptr(FlDartProject) project = fl_dart_project_new();
+  fl_dart_project_set_enable_impeller(project, should_enable_impeller());
   fl_dart_project_set_dart_entrypoint_arguments(
       project, self->dart_entrypoint_arguments);
 

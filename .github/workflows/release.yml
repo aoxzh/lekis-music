@@ -544,7 +544,7 @@ jobs:
             export HOME=/tmp/sandbox XDG_CONFIG_HOME=/tmp/sandbox/.config XDG_DATA_HOME=/tmp/sandbox/.local/share
             export LIBGL_ALWAYS_SOFTWARE=1
             mkdir -p "$HOME"
-            xvfb-run -a "$root/AppRun" >/tmp/app.log 2>&1 &
+            xvfb-run -a -s "-screen 0 1280x720x24" "$root/AppRun" >/tmp/app.log 2>&1 &
             pid=$!
             sleep 6
             if ! kill -0 "$pid" 2>/dev/null; then
