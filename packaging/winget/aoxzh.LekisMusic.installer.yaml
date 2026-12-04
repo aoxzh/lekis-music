@@ -15,6 +15,6 @@ AppsAndFeaturesEntries:
 Installers:
   - Architecture: x64
     InstallerUrl: https://github.com/aoxzh/lekis-music/releases/download/v0.8.12/lekis-0.8.12-windows-x64-setup.exe
-    InstallerSha256: REPLACE_WITH_WINDOWS_SETUP_SHA256
+    InstallerSha256: C609E6F2F185909BBAC943B9074A180A667F89287B34E2CD7E0F1009A60BA13E
 ManifestType: installer
 ManifestVersion: 1.6.0

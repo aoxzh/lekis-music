@@ -6,7 +6,7 @@
     "architecture": {
         "64bit": {
             "url": "https://github.com/aoxzh/lekis-music/releases/download/v0.8.12/lekis-0.8.12-windows-x64.zip",
-            "hash": "REPLACE_WITH_WINDOWS_ZIP_SHA256",
+            "hash": "9a83f7d70067631d173ca3be8846a76787b281b2022074f8e1264756b93bc9c2",
             "extract_dir": "lekis-0.8.12-windows-x64"
         }
     },

@@ -37,7 +37,7 @@ modules:
     sources:
       - type: archive
         url: https://github.com/aoxzh/lekis-music/releases/download/v0.8.12/lekis-0.8.12-linux-x64.tar.gz
-        sha256: REPLACE_WITH_RELEASE_TAR_GZ_SHA256
+        sha256: 263bbae0ea4967cf200a276fdd48ce71ed2a4fda8208a7f270033f0242902549
         x-checker-data:
           type: json
           url: https://api.github.com/repos/aoxzh/lekis-music/releases/latest
