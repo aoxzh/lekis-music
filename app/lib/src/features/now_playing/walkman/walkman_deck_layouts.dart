@@ -449,6 +449,8 @@ class _HorizontalDeckBand extends StatelessWidget {
                                             tight ? 3 : 5,
                                           ),
                                           child: Row(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.stretch,
                                             children: [
                                               Expanded(
                                                 child: WalkmanVuMeter(

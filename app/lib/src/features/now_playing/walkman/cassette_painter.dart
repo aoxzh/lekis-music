@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../../theme/theme.dart';
 import 'reel_motion.dart';
 
 part 'walkman_chassis.dart';
@@ -279,11 +280,14 @@ class _TapeWindowPainter extends CustomPainter {
 
     // 曲名与艺人手写风印刷文字
     final displayTitle = title.trim().isEmpty ? 'LEKIS TAPE' : title.trim();
+    final titleFont = LekisText.body;
     _drawSingleLineText(
       canvas,
       displayTitle,
       Rect.fromLTRB(textLeftMm * u, 15.8 * u, 74.5 * u, 19.0 * u),
       TextStyle(
+        fontFamily: titleFont.fontFamily,
+        fontFamilyFallback: titleFont.fontFamilyFallback,
         fontWeight: FontWeight.w700,
         fontSize: math.max(6.5, 2.55 * u),
         color: WalkmanColors.ink,

@@ -523,7 +523,7 @@ jobs:
             export DEBIAN_FRONTEND=noninteractive
             apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 update -qq
             apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 install -y -qq --no-install-recommends \
-              xvfb xauth libgl1 libgl1-mesa-dri libegl1 libgles2 libasound2 \
+              xvfb xauth fontconfig fonts-dejavu-core gdb libgl1 libgl1-mesa-dri libegl1 libgles2 libasound2 \
               libx11-6 libx11-xcb1 libxext6 libxrender1 libxfixes3 libxdamage1 \
               libxcomposite1 libxcursor1 libxi6 libxrandr2 libxinerama1 libxcb1 libdrm2 \
               libfontconfig1 libfreetype6 libharfbuzz0b libfribidi0 libthai0 \
@@ -552,6 +552,13 @@ jobs:
             if ! kill -0 "$pid" 2>/dev/null; then
               echo "::error::AppImage exited prematurely during headless startup:"
               cat /tmp/app.log
+              echo "--- Capturing gdb backtrace ---"
+              export XDG_DATA_DIRS="$root/usr/share:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
+              export GSETTINGS_SCHEMA_DIR="$root/usr/share/glib-2.0/schemas"
+              export GDK_PIXBUF_MODULE_FILE="$root/usr/lib/gdk-pixbuf-2.0/2.10.0/loaders.cache"
+              timeout 15 xvfb-run -a -s "-screen 0 1280x720x24" \
+                gdb -batch -ex "set pagination off" -ex "run" -ex "thread apply all bt 25" \
+                --args "$root/usr/bin/lekis" || true
               exit 1
             fi
             kill "$pid" 2>/dev/null || true

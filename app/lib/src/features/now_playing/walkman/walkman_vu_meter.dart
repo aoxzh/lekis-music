@@ -52,6 +52,7 @@ class WalkmanVuMeter extends StatelessWidget {
   Widget build(BuildContext context) {
     return RepaintBoundary(
       child: CustomPaint(
+        size: Size.infinite,
         painter: _VuMeterPainter(
           controller: controller,
           backlit: backlit,
