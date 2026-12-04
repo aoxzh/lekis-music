@@ -424,15 +424,18 @@ jobs:
             https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-x86_64.AppImage
           chmod +x "$linuxdeploy"
 
+          # 先用 $STAGE 里的二进制作为输入让 linuxdeploy 收集非基础系统共享库到 usr/lib/，
+          # 刻意跳过 libapp.so（Flutter AOT 快照 ELF 经 patchelf 修改 RPATH 会破坏段布局导致启动 SIGSEGV！）。
           ld_args=(
             --appdir "$appdir"
-            --executable "$appdir/usr/bin/lekis"
+            --executable "$STAGE/lekis"
             --desktop-file "$appdir/dev.lekis.lekis.desktop"
             --icon-file "app/assets/brand/mark.png"
             --icon-filename lekis
           )
-          for so in "$appdir"/usr/bin/lib/*.so "$appdir"/usr/bin/lib/*.so.*; do
+          for so in "$STAGE"/lib/*.so "$STAGE"/lib/*.so.*; do
             [ -e "$so" ] || continue
+            [ "$(basename "$so")" = "libapp.so" ] && continue
             ld_args+=(--library "$so")
           done
           APPIMAGE_EXTRACT_AND_RUN=1 "$linuxdeploy" "${ld_args[@]}"
@@ -461,15 +464,14 @@ jobs:
             fi
           fi
 
-          # 删除 linuxdeploy 复制到 usr/lib 的 Flutter 私有库重复副本，保留 usr/bin/lib 并修复 RPATH。
+          # 用未经 patchelf 改动的原始 Flutter bundle 覆盖 usr/bin/，并删掉 usr/lib/ 中的重复 Flutter 私有库；
+          # 全部运行时库路径由 AppRun 的 LD_LIBRARY_PATH 统一解析，保证 libapp.so 与引擎二进制字节级完好。
+          rm -rf "$appdir/usr/bin"
+          mkdir -p "$appdir/usr/bin"
+          cp -a "$bundle/." "$appdir/usr/bin/"
           for so in "$appdir"/usr/bin/lib/*.so "$appdir"/usr/bin/lib/*.so.*; do
             [ -e "$so" ] || continue
             rm -f "$appdir/usr/lib/$(basename "$so")"
-          done
-          patchelf --set-rpath '$ORIGIN/lib:$ORIGIN/../lib' "$appdir/usr/bin/lekis"
-          for so in "$appdir"/usr/bin/lib/*.so "$appdir"/usr/bin/lib/*.so.*; do
-            [ -f "$so" ] && [ ! -L "$so" ] || continue
-            patchelf --set-rpath '$ORIGIN:$ORIGIN/../../lib' "$so" || true
           done
 
           # 自定义 AppRun：先删除 linuxdeploy 创建的 AppRun 符号链接（否则重定向会覆盖 usr/bin/lekis！），
