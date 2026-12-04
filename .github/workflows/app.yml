@@ -36,8 +36,10 @@ jobs:
 
       - name: Install Linux desktop headers for native-asset test hooks
         run: |
-          sudo apt-get update
-          sudo apt-get install -y pkg-config libgtk-3-dev libx11-dev libxi-dev \
+          export DEBIAN_FRONTEND=noninteractive
+          sudo -E apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 update
+          sudo -E apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 install -y \
+            pkg-config libgtk-3-dev libx11-dev libxi-dev \
             libwebkit2gtk-4.1-dev libsoup-3.0-dev
 
       - uses: subosito/flutter-action@v2

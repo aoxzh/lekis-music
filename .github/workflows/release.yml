@@ -308,7 +308,9 @@ jobs:
 
   linux:
     name: linux x64
-    runs-on: ubuntu-latest
+    # 用 ubuntu-22.04（glibc 2.35）构建，保证 AppImage / tar.gz 兼容 Ubuntu 22.04+、Debian 12+
+    # 及 AppImageHub 沙箱（Ubuntu 22.04），不会引用过高的 glibc 2.39+ 符号。
+    runs-on: ubuntu-22.04
     needs: version
     env:
       VERSION: ${{ needs.version.outputs.version }}
@@ -317,12 +319,14 @@ jobs:
 
       - name: Install Linux desktop & audio build dependencies
         run: |
-          sudo apt-get update
-          sudo apt-get install -y \
-            clang cmake ninja-build pkg-config \
+          export DEBIAN_FRONTEND=noninteractive
+          sudo -E apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 update
+          sudo -E apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 install -y \
+            clang cmake ninja-build pkg-config patchelf \
             libgtk-3-dev liblzma-dev libasound2-dev \
             libx11-dev libxi-dev libayatana-appindicator3-dev \
-            libwebkit2gtk-4.1-dev libsoup-3.0-dev
+            libwebkit2gtk-4.1-dev libsoup-3.0-dev \
+            libglib2.0-bin libgdk-pixbuf-2.0-dev desktop-file-utils appstream
 
       - uses: dtolnay/rust-toolchain@stable
         with:
@@ -336,7 +340,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: core
-          key: release-linux
+          key: release-linux-u22
 
       - name: Build Linux release
         working-directory: app
@@ -352,15 +356,21 @@ jobs:
           cp -a "$bundle" "$STAGE"
           tar -C dist -czf "dist/lekis-$VERSION-linux-x64.tar.gz" "lekis-$VERSION-linux-x64"
 
-          # AppImage：单文件、双击即用；tar.gz 仍保留给应用内更新解压替换。
-          appdir="dist/lekis-$VERSION-linux-x64.AppDir"
+          # AppImage：单文件、双击即用；遵循 AppImage 命名规范（不含 "linux"，用 x86_64）。
+          # 通过 linuxdeploy 按官方 AppImage excludelist 打包所有非基础系统共享库
+          # （如 libwebkit2gtk-4.1、libsoup-3.0、libayatana-appindicator3、GTK3 等），
+          # 避免在未预装这些库的发行版或 AppImageHub 沙箱中启动报 shared library missing。
+          appdir="dist/lekis-$VERSION-x86_64.AppDir"
           rm -rf "$appdir"
-          mkdir -p "$appdir/usr/bin" "$appdir/usr/share/applications" \
-            "$appdir/usr/share/icons/hicolor/256x256/apps"
+          mkdir -p "$appdir/usr/bin" "$appdir/usr/lib" \
+            "$appdir/usr/share/applications" \
+            "$appdir/usr/share/icons/hicolor/256x256/apps" \
+            "$appdir/usr/share/metainfo"
           cp -a "$bundle/." "$appdir/usr/bin/"
           cp app/assets/brand/mark.png "$appdir/lekis.png"
           cp app/assets/brand/mark.png "$appdir/usr/share/icons/hicolor/256x256/apps/lekis.png"
-          cat > "$appdir/lekis.desktop" <<'EOF'
+
+          cat > "$appdir/dev.lekis.lekis.desktop" <<'EOF'
           [Desktop Entry]
           Name=Lekis Music
           Name[zh_CN]=月兔音乐
@@ -368,28 +378,180 @@ jobs:
           Name[zh_HK]=月兔音乐
           GenericName=Music Player
           GenericName[zh_CN]=音乐播放器
+          Comment=Hi-Fi music player for local libraries and media servers
+          Comment[zh_CN]=本地与媒体服务器高解析音乐播放器
           Keywords=music;audio;player;lekis;音乐;播放器;月兔;
           Exec=lekis %U
           Icon=lekis
           Type=Application
           Categories=AudioVideo;Audio;Player;
+          StartupWMClass=dev.lekis.lekis
           Terminal=false
           EOF
-          cp "$appdir/lekis.desktop" "$appdir/usr/share/applications/lekis.desktop"
+          cp "$appdir/dev.lekis.lekis.desktop" "$appdir/usr/share/applications/dev.lekis.lekis.desktop"
+          desktop-file-validate "$appdir/dev.lekis.lekis.desktop"
+
+          RELEASE_DATE=$(date -u +%Y-%m-%d)
+          cat > "$appdir/usr/share/metainfo/dev.lekis.lekis.appdata.xml" <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <component type="desktop-application">
+            <id>dev.lekis.lekis</id>
+            <metadata_license>CC0-1.0</metadata_license>
+            <project_license>MPL-2.0</project_license>
+            <name>Lekis Music</name>
+            <name xml:lang="zh-CN">月兔音乐</name>
+            <summary>Hi-Fi music player for local libraries and media servers</summary>
+            <summary xml:lang="zh-CN">本地与媒体服务器高解析音乐播放器</summary>
+            <description>
+              <p>Lekis Music is a cross-platform music player with a Rust audio core for local libraries, SMB/WebDAV/SFTP/NFS shares, and OpenSubsonic/Jellyfin/Emby/Plex media servers.</p>
+            </description>
+            <launchable type="desktop-id">dev.lekis.lekis.desktop</launchable>
+            <url type="homepage">https://github.com/aoxzh/lekis-music</url>
+            <developer_name>aoxzh</developer_name>
+            <provides>
+              <binary>lekis</binary>
+            </provides>
+            <releases>
+              <release version="$VERSION" date="$RELEASE_DATE"/>
+            </releases>
+            <content_rating type="oars-1.1"/>
+          </component>
+          EOF
+          appstreamcli validate --no-net "$appdir/usr/share/metainfo/dev.lekis.lekis.appdata.xml"
+
+          linuxdeploy=$(mktemp)
+          curl -fsSL -o "$linuxdeploy" \
+            https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-x86_64.AppImage
+          chmod +x "$linuxdeploy"
+
+          ld_args=(
+            --appdir "$appdir"
+            --executable "$appdir/usr/bin/lekis"
+            --desktop-file "$appdir/dev.lekis.lekis.desktop"
+            --icon-file "app/assets/brand/mark.png"
+            --icon-filename lekis
+          )
+          for so in "$appdir"/usr/bin/lib/*.so "$appdir"/usr/bin/lib/*.so.*; do
+            [ -e "$so" ] || continue
+            ld_args+=(--library "$so")
+          done
+          APPIMAGE_EXTRACT_AND_RUN=1 "$linuxdeploy" "${ld_args[@]}"
+
+          # 打包 GLib GSettings schemas，避免最小化系统上 GTK3 启动崩溃。
+          if [ -d /usr/share/glib-2.0/schemas ]; then
+            mkdir -p "$appdir/usr/share/glib-2.0/schemas"
+            cp -a /usr/share/glib-2.0/schemas/. "$appdir/usr/share/glib-2.0/schemas/"
+            glib-compile-schemas "$appdir/usr/share/glib-2.0/schemas"
+          fi
+
+          # 打包 gdk-pixbuf loaders 并生成可重定位的 loaders.cache（bare 文件名通过 LD_LIBRARY_PATH 命中 usr/lib）。
+          pixbuf_dir="/usr/lib/x86_64-linux-gnu/gdk-pixbuf-2.0/2.10.0"
+          pixbuf_query="/usr/lib/x86_64-linux-gnu/gdk-pixbuf-2.0/gdk-pixbuf-query-loaders"
+          if [ -d "$pixbuf_dir/loaders" ] && [ -x "$pixbuf_query" ]; then
+            mkdir -p "$appdir/usr/lib/gdk-pixbuf-2.0/2.10.0"
+            "$pixbuf_query" > "$appdir/usr/lib/gdk-pixbuf-2.0/2.10.0/loaders.cache"
+            sed -i "s|$pixbuf_dir/loaders/||g" "$appdir/usr/lib/gdk-pixbuf-2.0/2.10.0/loaders.cache"
+            pixbuf_libs=()
+            for loader in "$pixbuf_dir"/loaders/*.so; do
+              [ -e "$loader" ] || continue
+              pixbuf_libs+=(--library "$loader")
+            done
+            if [ "${#pixbuf_libs[@]}" -gt 0 ]; then
+              APPIMAGE_EXTRACT_AND_RUN=1 "$linuxdeploy" --appdir "$appdir" "${pixbuf_libs[@]}"
+            fi
+          fi
+
+          # 删除 linuxdeploy 复制到 usr/lib 的 Flutter 私有库重复副本，保留 usr/bin/lib 并修复 RPATH。
+          for so in "$appdir"/usr/bin/lib/*.so "$appdir"/usr/bin/lib/*.so.*; do
+            [ -e "$so" ] || continue
+            rm -f "$appdir/usr/lib/$(basename "$so")"
+          done
+          patchelf --set-rpath '$ORIGIN/lib:$ORIGIN/../lib' "$appdir/usr/bin/lekis"
+          for so in "$appdir"/usr/bin/lib/*.so "$appdir"/usr/bin/lib/*.so.*; do
+            [ -f "$so" ] && [ ! -L "$so" ] || continue
+            patchelf --set-rpath '$ORIGIN:$ORIGIN/../../lib' "$so" || true
+          done
+
+          # 自定义 AppRun：不强制 GDK_BACKEND=x11，保留原生 Wayland 与混合 DPI 缩放修复（#14）。
           cat > "$appdir/AppRun" <<'EOF'
           #!/bin/sh
           HERE="$(dirname "$(readlink -f "$0")")"
+          export LD_LIBRARY_PATH="$HERE/usr/bin/lib:$HERE/usr/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+          export XDG_DATA_DIRS="$HERE/usr/share:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
+          if [ -d "$HERE/usr/share/glib-2.0/schemas" ]; then
+            export GSETTINGS_SCHEMA_DIR="$HERE/usr/share/glib-2.0/schemas${GSETTINGS_SCHEMA_DIR:+:$GSETTINGS_SCHEMA_DIR}"
+          fi
+          if [ -f "$HERE/usr/lib/gdk-pixbuf-2.0/2.10.0/loaders.cache" ]; then
+            export GDK_PIXBUF_MODULE_FILE="$HERE/usr/lib/gdk-pixbuf-2.0/2.10.0/loaders.cache"
+          fi
           exec "$HERE/usr/bin/lekis" "$@"
           EOF
           chmod +x "$appdir/AppRun"
+
           tool=$(mktemp)
           curl -fsSL -o "$tool" \
             https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
           chmod +x "$tool"
           ARCH=x86_64 APPIMAGE_EXTRACT_AND_RUN=1 "$tool" "$appdir" \
-            "dist/lekis-$VERSION-linux-x64.AppImage"
-          rm -f "$tool"
+            "dist/lekis-$VERSION-x86_64.AppImage"
+          rm -f "$tool" "$linuxdeploy"
           rm -rf "$appdir" "$STAGE"
+
+      - name: Verify AppImage self-containedness (glibc & clean Ubuntu 22.04)
+        run: |
+          set -euo pipefail
+          appimage="$(realpath "dist/lekis-$VERSION-x86_64.AppImage")"
+          # 1) 在宿主机检查 AppImage 解包后的最高 GLIBC 符号版本 <= 2.35。
+          tmpdir=$(mktemp -d)
+          (cd "$tmpdir" && "$appimage" --appimage-extract >/dev/null)
+          bad_glibc=$(objdump -T "$tmpdir/squashfs-root/usr/bin/lekis" "$tmpdir"/squashfs-root/usr/bin/lib/*.so 2>/dev/null \
+            | grep -oE 'GLIBC_2\.[0-9]+' | sort -Vu \
+            | awk -F. '$2 > 35 { print }' || true)
+          rm -rf "$tmpdir"
+          if [ -n "$bad_glibc" ]; then
+            echo "::error::AppImage references GLIBC > 2.35: $bad_glibc"
+            exit 1
+          fi
+
+          # 2) 在干净的 ubuntu:22.04 容器中（不装 libwebkit2gtk / libsoup-3.0 / libayatana-appindicator3 / libgtk-3）
+          #    校验所有共享库均可解析，并在无网络环境下启动 Xvfb 确认不闪退。
+          docker run --rm -v "$appimage:/tmp/lekis.AppImage:ro" ubuntu:22.04 bash -euo pipefail -c '
+            export DEBIAN_FRONTEND=noninteractive
+            apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 update -qq
+            apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 install -y -qq --no-install-recommends \
+              xvfb xauth libgl1 libgl1-mesa-dri libegl1 libasound2 \
+              libx11-6 libx11-xcb1 libxext6 libxrender1 libxfixes3 libxdamage1 \
+              libxcomposite1 libxcursor1 libxi6 libxrandr2 libxinerama1 libxcb1 libdrm2 \
+              libfontconfig1 libfreetype6 libharfbuzz0b libfribidi0 libthai0 \
+              libwayland-client0 libwayland-egl1 libwayland-cursor0 libepoxy0 >/dev/null
+            if dpkg -s libwebkit2gtk-4.1-0 >/dev/null 2>&1 || dpkg -s libgtk-3-0 >/dev/null 2>&1; then
+              echo "::error::Clean test container unexpectedly has GTK3/WebKitGTK installed"
+              exit 1
+            fi
+            mkdir -p /tmp/test && cd /tmp/test
+            /tmp/lekis.AppImage --appimage-extract >/dev/null
+            root=/tmp/test/squashfs-root
+            export LD_LIBRARY_PATH="$root/usr/bin/lib:$root/usr/lib"
+            missing=$(ldd "$root/usr/bin/lekis" "$root"/usr/bin/lib/*.so | grep "=> not found" || true)
+            if [ -n "$missing" ]; then
+              echo "::error::Missing shared libraries inside AppImage:"
+              echo "$missing"
+              exit 1
+            fi
+            export HOME=/tmp/sandbox XDG_CONFIG_HOME=/tmp/sandbox/.config XDG_DATA_HOME=/tmp/sandbox/.local/share
+            export LIBGL_ALWAYS_SOFTWARE=1
+            mkdir -p "$HOME"
+            xvfb-run -a "$root/AppRun" >/tmp/app.log 2>&1 &
+            pid=$!
+            sleep 6
+            if ! kill -0 "$pid" 2>/dev/null; then
+              echo "::error::AppImage exited prematurely during headless startup:"
+              cat /tmp/app.log
+              exit 1
+            fi
+            kill "$pid" 2>/dev/null || true
+            echo "AppImage clean-container verification passed!"
+          '
 
       - name: Upload Linux artifacts
         uses: actions/upload-artifact@v7

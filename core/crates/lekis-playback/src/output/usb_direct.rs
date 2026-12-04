@@ -266,6 +266,16 @@ fn source_bits(native: NativeSampleFormat) -> (u8, bool) {
     }
 }
 
+/// 多个 USB 输出端点共存时（如部分手机 / DAC 同时报 `TYPE_USB_HEADSET` 与 `TYPE_USB_DEVICE`），
+/// 优先选声明支持比特完美的端点，其次选报出混音器属性的端点，最后退回第一个。
+fn preferred_device(devices: &[UsbAudioDevice]) -> Option<&UsbAudioDevice> {
+    devices
+        .iter()
+        .find(|d| d.supports_bit_perfect())
+        .or_else(|| devices.iter().find(|d| !d.mixer_formats.is_empty()))
+        .or_else(|| devices.first())
+}
+
 /// USB 直出控制器：记住开关、已经设置的首选混音器属性和 UI 状态。
 ///
 /// 所有平台调用都经过 [`UsbAudioPlatform`]，所以回退逻辑可以用假设备测试。
@@ -371,7 +381,7 @@ impl UsbDirectController {
             }
         };
         let sdk = probe.sdk_int;
-        let Some(device) = probe.devices.first().cloned() else {
+        let Some(device) = preferred_device(&probe.devices).cloned() else {
             self.status = UsbDirectStatus {
                 enabled: true,
                 state: UsbDirectState::NoDevice,
@@ -526,7 +536,7 @@ impl UsbDirectController {
             return;
         };
         let sdk = probe.sdk_int;
-        match probe.devices.first() {
+        match preferred_device(&probe.devices) {
             None => {
                 self.status = UsbDirectStatus {
                     enabled: true,
@@ -1008,5 +1018,33 @@ mod tests {
         c.set_enabled(false);
         assert_eq!(platform.calls().last().unwrap(), "clear 42");
         assert_eq!(c.status().state, UsbDirectState::Disabled);
+    }
+
+    #[test]
+    fn prefers_bit_perfect_device_when_multiple_usb_endpoints_exist() {
+        let headset_without_bp = UsbAudioDevice {
+            id: 10,
+            name: "USB Headset".into(),
+            mixer_formats: vec![MixerFormat {
+                encoding: encoding::PCM_32BIT,
+                sample_rate: 384_000,
+                channel_mask: STEREO,
+                behavior: 0,
+            }],
+        };
+        let dac_with_bp = UsbAudioDevice {
+            id: 42,
+            name: "USB DAC".into(),
+            mixer_formats: vec![bp(encoding::PCM_24BIT_PACKED, 96_000)],
+        };
+        let platform = FakePlatform::with(36, vec![headset_without_bp, dac_with_bp]);
+        let mut c = controller(platform);
+        assert_eq!(c.status().state, UsbDirectState::Ready);
+        assert_eq!(c.status().device_name.as_deref(), Some("USB DAC"));
+        let plan = c
+            .plan(fmt(96_000, 2), NativeSampleFormat::Int { bits: 24 })
+            .unwrap()
+            .unwrap();
+        assert_eq!(plan.device_id, 42);
     }
 }

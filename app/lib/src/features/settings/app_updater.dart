@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 /// Current application version (kept in sync with `app/pubspec.yaml`).
-const String kLekisAppVersion = '0.8.0';
+const String kLekisAppVersion = '0.8.1';
 
 const String kLekisReleasesApiUrl =
     'https://api.github.com/repos/aoxzh/lekis-music/releases?per_page=10';
@@ -181,12 +181,14 @@ ReleaseAssetMatch pickReleaseAsset(
           ),
     // Same rule on Linux: tar.gz is the in-place update payload; AppImage and
     // deb are install formats and only used when no tar.gz was published.
+    // AppImage names omit "linux" per AppImage naming conventions (e.g.
+    // `lekis-0.8.1-x86_64.AppImage`).
     'linux' =>
       firstMatch((n) => n.contains('linux') && n.endsWith('.tar.gz')) ??
           firstMatch(
             (n) =>
-                n.contains('linux') &&
-                (n.endsWith('.appimage') || n.endsWith('.deb')),
+                n.endsWith('.appimage') ||
+                (n.contains('linux') && n.endsWith('.deb')),
           ),
     _ => null,
   };

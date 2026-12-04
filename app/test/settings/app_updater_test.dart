@@ -83,11 +83,11 @@ void main() {
 
       const linuxAssets = [
         {
-          'name': 'lekis-0.3.0-linux-x64.AppImage',
+          'name': 'lekis-0.8.1-x86_64.AppImage',
           'browser_download_url': 'https://example.com/lekis.AppImage',
         },
         {
-          'name': 'lekis-0.3.0-linux-x64.tar.gz',
+          'name': 'lekis-0.8.1-linux-x64.tar.gz',
           'browser_download_url': 'https://example.com/lekis.tar.gz',
         },
       ];
@@ -98,6 +98,14 @@ void main() {
           platformOverride: 'linux',
         ),
         'https://example.com/lekis.tar.gz',
+      );
+      expect(
+        pickReleaseDownloadUrl(
+          [linuxAssets.first],
+          'https://example.com/release',
+          platformOverride: 'linux',
+        ),
+        'https://example.com/lekis.AppImage',
       );
     });
 

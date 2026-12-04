@@ -106,6 +106,12 @@ object UsbAudioBridge {
             obj.put("id", d.id)
             obj.put("name", d.productName?.toString() ?: "USB audio")
             obj.put("type", d.type)
+            val rates = JSONArray()
+            for (r in d.sampleRates) rates.put(r)
+            obj.put("rates", rates)
+            val encodings = JSONArray()
+            for (e in d.encodings) encodings.put(e)
+            obj.put("encodings", encodings)
             val mixers = JSONArray()
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
                 val am = audioManager

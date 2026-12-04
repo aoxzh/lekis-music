@@ -2,6 +2,18 @@
 
 格式参照 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号用语义化版本；只记用户看得见的变化和影响发布的工程变更，内部重构和测试不列。
 
+## [0.8.1] - 2026-12-04
+
+### 修复与改进
+
+- **Linux AppImage 完整自包含打包与兼容性修复**：
+  - 使用 `linuxdeploy` 按官方 AppImage excludelist 将 `libwebkit2gtk-4.1`、`libsoup-3.0`、`libayatana-appindicator3`、GTK3、GSettings schemas 与 `gdk-pixbuf` loaders 完整打入 AppImage，修复在未预装 WebKitGTK/AppIndicator 的 Linux 发行版与 AppImageHub 沙箱中启动报 `libwebkit2gtk-4.1.so.0: cannot open shared object file` 闪退的问题；
+  - 改用 `ubuntu-22.04`（glibc 2.35）构建 Linux 产物，提升对 Ubuntu 22.04+、Debian 12+ 等主流发行版的兼容性，并保留原生 Wayland 缩放修复；
+  - 补齐 AppStream 元数据（`dev.lekis.lekis.appdata.xml`）与 `StartupWMClass`，并将 AppImage 文件名规范为 `lekis-<版本>-x86_64.AppImage`（同步适配桌面端更新器回退匹配规则）。
+- **Android USB DAC 多端点优先选择与诊断增强（#15 后续）**：
+  - 当设备同时暴露多个 USB 输出端点（例如同时存在 `TYPE_USB_HEADSET` 与 `TYPE_USB_DEVICE`）时，优先选择声明支持 `MIXER_BEHAVIOR_BIT_PERFECT` 的端点而非盲取列表首项；
+  - 诊断日志中的 `USB audio probe` 补充输出设备原生采样率与编码能力，方便排查不同手机厂商 Audio HAL 的比特完美支持情况。
+
 ## [0.8.0] - 2026-12-04
 
 ### 新增
