@@ -472,7 +472,9 @@ jobs:
             patchelf --set-rpath '$ORIGIN:$ORIGIN/../../lib' "$so" || true
           done
 
-          # 自定义 AppRun：不强制 GDK_BACKEND=x11，保留原生 Wayland 与混合 DPI 缩放修复（#14）。
+          # 自定义 AppRun：先删除 linuxdeploy 创建的 AppRun 符号链接（否则重定向会覆盖 usr/bin/lekis！），
+          # 且不强制 GDK_BACKEND=x11，保留原生 Wayland 与混合 DPI 缩放修复（#14）。
+          rm -f "$appdir/AppRun"
           cat > "$appdir/AppRun" <<'EOF'
           #!/bin/sh
           HERE="$(dirname "$(readlink -f "$0")")"
@@ -532,6 +534,7 @@ jobs:
             /tmp/lekis.AppImage --appimage-extract >/dev/null
             root=/tmp/test/squashfs-root
             export LD_LIBRARY_PATH="$root/usr/bin/lib:$root/usr/lib"
+            ldd "$root/usr/bin/lekis" >/dev/null
             missing=$(ldd "$root/usr/bin/lekis" "$root"/usr/bin/lib/*.so | grep "=> not found" || true)
             if [ -n "$missing" ]; then
               echo "::error::Missing shared libraries inside AppImage:"
