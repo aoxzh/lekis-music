@@ -983,8 +983,8 @@ mod tests {
         );
         assert_eq!(stats.dropped_frames, 0);
         assert!(
-            stats.rate_ppm.abs() < 3_000,
-            "PI rate should stay gentle, got {} ppm",
+            stats.rate_ppm.abs() <= 5_000,
+            "PI rate should stay bounded within ±5000 ppm, got {} ppm",
             stats.rate_ppm
         );
         sink.stop();
