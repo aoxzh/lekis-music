@@ -41,14 +41,17 @@ pub fn init_app() {
             android_logger::init_once(
                 android_logger::Config::default()
                     .with_max_level(log::LevelFilter::Debug)
-                    // mdns-sd 在 debug 级别每个包都打一行，会把 logcat 刷满。
+                    // mdns-sd 与 mio 在 debug/trace 级别会把 logcat 刷满。
                     .with_filter(
                         android_logger::FilterBuilder::new()
-                            .parse("debug,mdns_sd=warn")
+                            .parse("debug,mdns_sd=warn,mio=warn,polling=warn")
                             .build(),
                     )
                     .with_tag("lekis"),
             );
+            lekis_core::logs::set_mirror(Arc::new(|line| {
+                log::info!(target: "lekis", "{line}");
+            }));
             std::panic::set_hook(Box::new(|info| {
                 log::error!("RUST PANIC: {info}");
             }));

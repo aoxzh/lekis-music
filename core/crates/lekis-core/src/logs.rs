@@ -12,6 +12,13 @@ const CAPACITY: usize = 2000;
 type Buffer = Arc<Mutex<VecDeque<String>>>;
 
 static LOGS: OnceLock<Buffer> = OnceLock::new();
+type MirrorFn = Arc<dyn Fn(&str) + Send + Sync>;
+static MIRROR: OnceLock<MirrorFn> = OnceLock::new();
+
+/// 注册可选的实时日志镜像回调（例如 Android 端同步输出到 logcat 便于真机排查）。
+pub fn set_mirror(mirror: MirrorFn) {
+    let _ = MIRROR.set(mirror);
+}
 
 fn buffer() -> &'static Buffer {
     LOGS.get_or_init(|| Arc::new(Mutex::new(VecDeque::with_capacity(CAPACITY))))
@@ -30,6 +37,12 @@ pub fn init() -> bool {
                     continue;
                 }
                 let line = redact(line);
+                if let Some(mirror) = MIRROR.get() {
+                    mirror(&line);
+                }
+                if std::env::var_os("LEKIS_LOG_STDERR").is_some() {
+                    eprintln!("{line}");
+                }
                 if let Ok(mut logs) = self.0.lock() {
                     if logs.len() >= CAPACITY {
                         logs.pop_front();

@@ -516,12 +516,22 @@ class _SpatialGroupSheetState extends ConsumerState<_SpatialGroupSheet> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      ConnectStrings.spatialTitle,
-                      style: theme.textTheme.titleMedium,
+                    Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            ConnectStrings.spatialTitle,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.titleMedium,
+                          ),
+                        ),
+                        const SizedBox(width: LekisSpacing.xs),
+                        const _BetaBadge(),
+                      ],
                     ),
                     const SizedBox(height: 2),
-                    Text(ConnectStrings.spatialStageHint, style: mutedStyle),
+                    Text(ConnectStrings.spatialBetaNotice, style: mutedStyle),
                   ],
                 ),
               ),

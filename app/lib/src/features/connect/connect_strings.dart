@@ -149,6 +149,11 @@ abstract final class ConnectStrings {
 
   // 多设备空间声场（Spatial Soundfield）
   static String get spatialTitle => L10n.tr('多设备空间声场', 'Multi-Device Spatial Audio');
+  static String get spatialBetaBadge => 'Beta';
+  static String get spatialBetaNotice => L10n.tr(
+    'Beta 测试功能：局域网多设备同步仍在持续优化，若略有回声可用下方延迟滑块微调。',
+    'Beta feature: LAN multi-device sync is still being tuned. Use delay sliders below to fine-tune.',
+  );
   static String get spatialSubtitle => L10n.tr(
     '把多台设备组合成左右声道、2.1 或空间环绕音箱阵',
     'Combine devices into stereo pairs, 2.1, or surround soundfields',

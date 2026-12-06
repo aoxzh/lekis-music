@@ -60,15 +60,17 @@ void main() {
     );
     await _pumpHost(tester, gateway);
 
-    // 1. 打开设备选择器 -> 点击多设备空间声场入口
+    // 1. 打开设备选择器 -> 点击多设备空间声场入口（带 Beta 标记）
     await tester.tap(find.byKey(ConnectDeviceButton.buttonKey));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('connect.pick.spatial')), findsOneWidget);
+    expect(find.text('Beta'), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('connect.pick.spatial')));
     await tester.pumpAndSettle();
 
-    // 2. 2D 声场画布渲染出本机 + 两台已配对局域网设备
+    // 2. 2D 声场画布与 Beta 徽标渲染出本机 + 两台已配对局域网设备
+    expect(find.byKey(const ValueKey('spatial.beta-badge')), findsOneWidget);
     expect(find.byKey(const ValueKey('spatial.stage-canvas')), findsOneWidget);
     expect(find.byKey(const ValueKey('spatial.node.self')), findsOneWidget);
     expect(find.byKey(const ValueKey('spatial.node.pc')), findsOneWidget);

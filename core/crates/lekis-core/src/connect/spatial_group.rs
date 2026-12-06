@@ -40,16 +40,20 @@ const PACKET_HEADER_LEN: usize = 24;
 const FLAG_FLUSH: u16 = 1 << 0;
 /// 标志位：暂停静音。
 const FLAG_PAUSED: u16 = 1 << 1;
-/// 单包目标音频帧时长（10 ms）。
-const PACKET_MS: u32 = 10;
-/// 每个远端成员的发送通道容量（约 280 ms，满时非阻塞丢旧防卡死主机）。
-const MEMBER_QUEUE_CAP: usize = 28;
+/// 单包目标音频帧时长（20 ms，50 包/秒，大幅降低局域网 Wi-Fi 调度开销与抖动）。
+const PACKET_MS: u32 = 20;
+/// 每个远端成员的发送通道容量（约 2.56 秒 @ 20ms/包，彻底杜绝起播/跳转突发射包或短暂 Wi-Fi 抖动丢包）。
+const MEMBER_QUEUE_CAP: usize = 128;
 /// 周期时钟同步间隔。
 const CLOCK_SYNC_INTERVAL: Duration = Duration::from_millis(2_500);
-/// 每次时钟同步连续探测次数（取最小 RTT 滤除 Wi-Fi 排队毛刺）。
-const CLOCK_PROBES: usize = 3;
+/// 每次时钟同步连续探测次数（首包唤醒 Android Wi-Fi 省电，取最小 RTT 滤除排队毛刺）。
+const CLOCK_PROBES: usize = 5;
+/// 单次周期时钟同步允许的最大偏移步进（微秒，±3 ms/2.5s 足以覆盖硬件晶振漂移且免疫 Wi-Fi 尖峰）。
+const MAX_CLOCK_STEP_US: i64 = 3_000;
 /// 同步校准点击音提前预约时长（微秒，确保全部设备准时同时响起）。
 const SYNC_CLICK_LEAD_US: i64 = 350_000;
+/// 主控/从机运行统计日志间隔。
+const TELEMETRY_INTERVAL: Duration = Duration::from_secs(5);
 
 /// 封装一包实时 PCM 二进制帧（24 字节头 + s16le 负载）。
 pub(crate) fn encode_packet(
@@ -124,6 +128,10 @@ struct RemoteStreamSlot {
     rx: Option<mpsc::Receiver<Bytes>>,
     push_task: Option<tokio::task::AbortHandle>,
     connected: Arc<AtomicBool>,
+    /// 该远端刚建连后的首包需要带 `FLAG_FLUSH`，避免消费掉建连前的旧缓存。
+    needs_flush: bool,
+    sent_packets: u64,
+    dropped_packets: u64,
     extract_buf: Vec<f32>,
     wire_buf: Vec<u8>,
 }
@@ -138,6 +146,7 @@ struct HostRouterState {
     /// 平滑锁相的时间轴锚点，防止相邻两块时间戳因系统调度产生微抖动。
     timeline_play_us: Option<i64>,
     last_sample_rate: u32,
+    last_telemetry: std::time::Instant,
 }
 
 impl Default for HostRouterState {
@@ -151,6 +160,7 @@ impl Default for HostRouterState {
             pending_flush: false,
             timeline_play_us: None,
             last_sample_rate: 48_000,
+            last_telemetry: std::time::Instant::now(),
         }
     }
 }
@@ -241,10 +251,10 @@ impl AudioTap for SpatialAudioTap {
             Some(expected)
                 if r.last_sample_rate == sr
                     && !r.pending_flush
-                    && (measured_start_us - expected).abs() < 25_000 =>
+                    && (measured_start_us - expected).abs() < 150_000 =>
             {
-                // 轻微锁相跟随主机真实消耗节拍，保持时间戳单调无毛刺。
-                expected + (measured_start_us - expected) / 16
+                // 极柔和锁相跟随主机真实消耗节拍，避免突发调度抖动打断从机连续时间轴。
+                expected + (measured_start_us - expected) / 32
             }
             _ => measured_start_us,
         };
@@ -252,7 +262,7 @@ impl AudioTap for SpatialAudioTap {
 
         let packet_frames = ((sr * PACKET_MS) / 1_000).max(128) as usize;
         let mut frame_offset = 0usize;
-        let mut flush_first = r.pending_flush;
+        let mut flush_all = r.pending_flush;
         r.pending_flush = false;
 
         while frame_offset < total_frames {
@@ -260,12 +270,23 @@ impl AudioTap for SpatialAudioTap {
             let slice = &samples[frame_offset * ch..(frame_offset + take) * ch];
             let play_at_us = chunk_start_us
                 .saturating_add(((frame_offset as u64) * 1_000_000 / u64::from(sr)) as i64);
-            let flags = if flush_first { FLAG_FLUSH } else { 0 };
-            flush_first = false;
+            let global_flush = flush_all;
+            flush_all = false;
             r.seq = r.seq.wrapping_add(1);
             let seq = r.seq;
 
             for remote in &mut r.remotes {
+                // 未建连前绝不往发送通道灌入陈旧包，防止建连瞬间把过期音频倾倒给从机。
+                if !remote.connected.load(Ordering::Acquire) {
+                    remote.needs_flush = true;
+                    continue;
+                }
+                let flags = if global_flush || remote.needs_flush {
+                    remote.needs_flush = false;
+                    FLAG_FLUSH
+                } else {
+                    0
+                };
                 remote.extractor.ensure_sample_rate(sr);
                 let out_ch =
                     remote
@@ -273,9 +294,29 @@ impl AudioTap for SpatialAudioTap {
                         .extract_into(slice, channels, &mut remote.extract_buf);
                 encode_s16le(&remote.extract_buf, &mut remote.wire_buf);
                 let pkt = encode_packet(flags, seq, play_at_us, sr, out_ch, &remote.wire_buf);
-                let _ = remote.tx.try_send(pkt);
+                if remote.tx.try_send(pkt).is_ok() {
+                    remote.sent_packets = remote.sent_packets.saturating_add(1);
+                } else {
+                    remote.dropped_packets = remote.dropped_packets.saturating_add(1);
+                }
             }
             frame_offset += take;
+        }
+
+        if r.last_telemetry.elapsed() >= TELEMETRY_INTERVAL && !r.remotes.is_empty() {
+            r.last_telemetry = std::time::Instant::now();
+            for remote in &r.remotes {
+                tracing::info!(
+                    target: "connect::spatial",
+                    device_id = %remote.device_id,
+                    connected = remote.connected.load(Ordering::Relaxed),
+                    sent_packets = remote.sent_packets,
+                    dropped_packets = remote.dropped_packets,
+                    host_queued_ms = queued_us / 1_000,
+                    sample_rate = sr,
+                    "host spatial stream telemetry"
+                );
+            }
         }
 
         r.timeline_play_us = Some(
@@ -353,8 +394,8 @@ struct HostRuntime {
     group_id: String,
     preset: SpatialPreset,
     members: Vec<SpatialMemberStatus>,
-    /// device_id -> (clock_offset_us, rtt_ms)
-    clock_stats: HashMap<String, (i64, u32)>,
+    /// device_id -> (clock_offset_us, rtt_ms, baseline_rtt_us)
+    clock_stats: HashMap<String, (i64, u32, i64)>,
     sync_task: Option<tokio::task::AbortHandle>,
 }
 
@@ -429,7 +470,7 @@ impl SpatialCoordinator {
                         let mut m = m.clone();
                         if !m.is_local {
                             m.connected = conn_map.get(&m.device_id).copied().unwrap_or(false);
-                            if let Some(&(_, rtt)) = host.clock_stats.get(&m.device_id) {
+                            if let Some(&(_, rtt, _)) = host.clock_stats.get(&m.device_id) {
                                 m.rtt_ms = Some(rtt);
                             }
                         }
@@ -514,10 +555,10 @@ pub(crate) async fn serve_stream(mut stream: TcpStream, token: &str, s: Arc<Serv
     tracing::info!(target: "connect::spatial", %device_id, "spatial pcm stream closed");
 }
 
-/// 通过 `ClockPing/ClockPong` 做多次探测，取最小 RTT 算出稳健的 `(clock_offset_us, rtt_ms)`。
+/// 通过 `ClockPing/ClockPong` 做多次探测，取最小 RTT 算出稳健的 `(clock_offset_us, rtt_ms, best_rtt_us)`。
 ///
 /// 定义：`slave_us ≈ master_us + clock_offset_us`。
-async fn measure_clock_offset(session: &super::client::Session) -> Result<(i64, u32)> {
+async fn measure_clock_offset(session: &super::client::Session) -> Result<(i64, u32, i64)> {
     let mut best_rtt: Option<i64> = None;
     let mut best_offset: i64 = 0;
 
@@ -543,7 +584,7 @@ async fn measure_clock_offset(session: &super::client::Session) -> Result<(i64, 
     }
 
     let rtt_us = best_rtt.ok_or_else(|| LekisError::invalid("unexpected clock pong reply"))?;
-    Ok((best_offset, ((rtt_us + 500) / 1_000).max(0) as u32))
+    Ok((best_offset, ((rtt_us + 500) / 1_000).max(0) as u32, rtt_us))
 }
 
 fn is_local_id(s: &Services, device_id: &str) -> bool {
@@ -771,8 +812,11 @@ pub(crate) async fn start_or_update_group(
                     rx: Some(rx),
                     push_task: None,
                     connected: Arc::new(AtomicBool::new(false)),
-                    extract_buf: Vec::with_capacity(1_024),
-                    wire_buf: Vec::with_capacity(2_048),
+                    needs_flush: true,
+                    sent_packets: 0,
+                    dropped_packets: 0,
+                    extract_buf: Vec::with_capacity(2_048),
+                    wire_buf: Vec::with_capacity(4_096),
                 });
             }
         }
@@ -788,8 +832,8 @@ pub(crate) async fn start_or_update_group(
     let mut clock_stats = HashMap::new();
     for (cfg, _, _, already_joined) in &remote_updates {
         let session = session_for(&s, &cfg.device_id).await?;
-        let (offset_us, rtt_ms) = measure_clock_offset(&session).await.unwrap_or((0, 0));
-        clock_stats.insert(cfg.device_id.clone(), (offset_us, rtt_ms));
+        let (offset_us, rtt_ms, rtt_us) = measure_clock_offset(&session).await.unwrap_or((0, 0, 0));
+        clock_stats.insert(cfg.device_id.clone(), (offset_us, rtt_ms, rtt_us));
 
         if let Some(token) = newly_created_tokens.get(&cfg.device_id) {
             let sample_rate = s
@@ -925,7 +969,9 @@ async fn clock_sync_loop(weak: std::sync::Weak<Services>, group_id: String) {
             let Ok(session) = session_for(&s, &m.device_id).await else {
                 continue;
             };
-            let Ok((measured_offset, rtt_ms)) = measure_clock_offset(&session).await else {
+            let Ok((measured_offset, rtt_ms, measured_rtt_us)) =
+                measure_clock_offset(&session).await
+            else {
                 continue;
             };
             let smoothed_offset = {
@@ -934,16 +980,31 @@ async fn clock_sync_loop(weak: std::sync::Weak<Services>, group_id: String) {
                 };
                 match &mut *guard {
                     GroupRuntime::Host(h) if h.group_id == group_id => {
-                        let prev = h.clock_stats.get(&m.device_id).map(|v| v.0);
-                        let next = match prev {
-                            Some(p) if (measured_offset - p).abs() < 50_000 => {
-                                (p * 3 + measured_offset) / 4
+                        let prev = h.clock_stats.get(&m.device_id).copied();
+                        let (next_offset, next_base_rtt) = match prev {
+                            Some((prev_offset, _, prev_base_rtt)) => {
+                                // 若本次探测 RTT 明显劣于历史局域网基线（+20 ms 以上），多半是 Android Wi-Fi 省电
+                                // 或非对称排队尖峰，丢弃本次偏移更新，仅缓慢放宽基线防网络切换锁死。
+                                if prev_base_rtt > 0 && measured_rtt_us > prev_base_rtt + 20_000 {
+                                    (prev_offset, prev_base_rtt.saturating_add(500))
+                                } else {
+                                    let target = (prev_offset * 7 + measured_offset) / 8;
+                                    let delta = (target - prev_offset)
+                                        .clamp(-MAX_CLOCK_STEP_US, MAX_CLOCK_STEP_US);
+                                    let base_rtt = if prev_base_rtt == 0 {
+                                        measured_rtt_us
+                                    } else {
+                                        prev_base_rtt.min(measured_rtt_us)
+                                    };
+                                    (prev_offset + delta, base_rtt)
+                                }
                             }
-                            _ => measured_offset,
+                            None => (measured_offset, measured_rtt_us),
                         };
-                        h.clock_stats.insert(m.device_id.clone(), (next, rtt_ms));
+                        h.clock_stats
+                            .insert(m.device_id.clone(), (next_offset, rtt_ms, next_base_rtt));
                         any_changed = true;
-                        next
+                        next_offset
                     }
                     _ => return,
                 }
@@ -1581,6 +1642,9 @@ mod tests {
                 rx: None,
                 push_task: None,
                 connected: Arc::new(AtomicBool::new(true)),
+                needs_flush: true,
+                sent_packets: 0,
+                dropped_packets: 0,
                 extract_buf: Vec::new(),
                 wire_buf: Vec::new(),
             });

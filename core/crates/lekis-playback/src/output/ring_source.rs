@@ -18,9 +18,12 @@ use crate::meter::AudioLevelMeter;
 use crate::output::{NativeSampleSource, SampleSource};
 use ringbuf::traits::{Consumer, Observer, Producer, Split};
 use ringbuf::{HeapCons, HeapProd, HeapRb};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
+
+/// 哨兵值：尚未收到首次完整音频回调，还没有稳定的声卡播放原点。
+const NO_PLAYOUT_ORIGIN: i64 = i64::MIN;
 
 /// 解码侧：往环形缓冲区里写样本。
 ///
@@ -73,6 +76,12 @@ pub struct RingProgress {
     flush: Arc<AtomicU64>,
     flush_ack: Arc<AtomicU64>,
     underruns: Arc<AtomicU64>,
+    /// 最近一次满帧音频回调测得的「第 0 号样本播放时刻」（单调微秒，`NO_PLAYOUT_ORIGIN` 表示未就绪）。
+    ///
+    /// 声卡回调按设备块大小（Windows 10–20 ms、Android deep-buffer 可达 40–80 ms）成批拉取，
+    /// 直接用 `now + (pushed - played)` 会产生与块时长相等的锯齿抖动；用此原点加 `pushed_us`
+    /// 可消除回调块大小带来的锯齿，实时线程里只需一次无锁原子写。
+    playout_origin_us: Arc<AtomicI64>,
 }
 
 impl RingProgress {
@@ -107,6 +116,22 @@ impl RingProgress {
     pub fn reset_samples(&self) {
         self.played.store(0, Ordering::Release);
         self.pushed.store(0, Ordering::Release);
+        self.clear_playout_origin();
+    }
+
+    /// 返回最近一次满帧音频回调锁定的「第 0 号样本播放时刻」（单调微秒）。
+    pub fn playout_origin_us(&self) -> Option<i64> {
+        let v = self.playout_origin_us.load(Ordering::Acquire);
+        (v != NO_PLAYOUT_ORIGIN).then_some(v)
+    }
+
+    fn set_playout_origin_us(&self, origin_us: i64) {
+        self.playout_origin_us.store(origin_us, Ordering::Release);
+    }
+
+    fn clear_playout_origin(&self) {
+        self.playout_origin_us
+            .store(NO_PLAYOUT_ORIGIN, Ordering::Release);
     }
 
     /// 请求消费者丢弃缓冲里的旧数据（seek / 换曲），返回握手序号。
@@ -153,6 +178,8 @@ pub struct RingSource<T = f32> {
     seen_flush: u64,
     /// 声道数，用于把欠载的尾部补成整帧静音。
     channels: u16,
+    /// 设备采样率（用于记录无锯齿的声卡播放原点；0 表示未配置）。
+    sample_rate: u32,
     /// 共享模式的淡入淡出包络；比特完美 i32 链路永远是 `None`。
     fade: Option<SourceFade>,
     /// 可选的实时立体声电平表（只读观测，不改写样本）。
@@ -235,6 +262,7 @@ impl<T: Copy + Default + FadeSamples + MeterSamples> RingSource<T> {
         if current_flush != self.seen_flush {
             self.seen_flush = current_flush;
             self.cons.clear();
+            self.progress.clear_playout_origin();
             // seek / 切歌：旧斜坡作废，等新数据到了再从静音淡入。
             if let Some(fade) = self.fade.as_mut() {
                 fade.ramp.reset();
@@ -244,7 +272,17 @@ impl<T: Copy + Default + FadeSamples + MeterSamples> RingSource<T> {
             }
             self.progress.on_flushed(current_flush);
         }
+        let played_before = self.progress.played_samples();
         let n = self.cons.pop_slice(out);
+        if n == out.len() && n > 0 && self.sample_rate > 0 {
+            let ch = u64::from(self.channels.max(1));
+            let played_before_frames = played_before / ch;
+            let played_before_us = (played_before_frames.saturating_mul(1_000_000)
+                / u64::from(self.sample_rate)) as i64;
+            let cb_now_us = crate::sync_sink::monotonic_us();
+            self.progress
+                .set_playout_origin_us(cb_now_us.saturating_sub(played_before_us));
+        }
         // 淡入淡出只作用于真实取到的样本；欠载补的静音不消耗斜坡。
         if n > 0 {
             T::apply_fade(&mut out[..n], &mut self.fade, self.channels);
@@ -313,6 +351,7 @@ pub fn ring_buffer_faded_with(
     fade_ms: u32,
 ) -> (RingSourceWriter, RingSource, RingProgress, FadeControl) {
     let (writer, mut source, progress) = ring_buffer_of::<f32>(capacity, channels);
+    source.sample_rate = sample_rate;
     let control = FadeControl::new(1.0);
     source.fade = Some(SourceFade {
         ramp: FadeRamp::new(sample_rate, fade_ms),
@@ -337,6 +376,7 @@ pub fn ring_buffer_of<T: Copy>(
         flush: Arc::new(AtomicU64::new(0)),
         flush_ack: Arc::new(AtomicU64::new(0)),
         underruns: Arc::new(AtomicU64::new(0)),
+        playout_origin_us: Arc::new(AtomicI64::new(NO_PLAYOUT_ORIGIN)),
     };
     (
         RingSourceWriter { prod },
@@ -345,6 +385,7 @@ pub fn ring_buffer_of<T: Copy>(
             progress: progress.clone(),
             seen_flush: 0,
             channels,
+            sample_rate: 0,
             fade: None,
             meter: None,
         },

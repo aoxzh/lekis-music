@@ -105,6 +105,10 @@ impl OutputFactory for CpalOutputFactory {
 
 /// 环形缓冲目标时长（毫秒）。解码线程领先输出这么多，够抵消调度抖动。
 const BUFFER_MS: u64 = 300;
+/// 开启多设备空间声场时扩大主机环形缓冲（毫秒），给局域网 Wi-Fi 与 Android 音频缓冲留足余量。
+const SPATIAL_BUFFER_MS: u64 = 450;
+/// 空间声场起播 / seek 首块前在主机侧预填的引导静音（毫秒），避免首包送达从机时已经过期。
+const SPATIAL_LEAD_SILENCE_MS: u64 = 240;
 
 /// 解码线程等待缓冲腾地方时的轮询间隔。
 const PUMP_INTERVAL: Duration = Duration::from_millis(3);
@@ -654,6 +658,11 @@ impl Session {
                             format,
                             timeline.clone(),
                             meter.clone(),
+                            if tap.as_ref().is_some_and(|t| t.is_active()) {
+                                SPATIAL_BUFFER_MS
+                            } else {
+                                BUFFER_MS
+                            },
                         ) {
                             Ok((actual, progress, wire, fade)) => {
                                 (actual, progress, wire, false, Some(fade))
@@ -675,6 +684,11 @@ impl Session {
                 format,
                 timeline.clone(),
                 meter.clone(),
+                if tap.as_ref().is_some_and(|t| t.is_active()) {
+                    SPATIAL_BUFFER_MS
+                } else {
+                    BUFFER_MS
+                },
             ) {
                 Ok((actual, progress, wire, fade)) => (actual, progress, wire, false, Some(fade)),
                 Err(e) => {
@@ -1101,9 +1115,9 @@ impl Session {
     }
 }
 
-/// 环形缓冲按 300 ms 容量建（设备格式）。
-fn buffer_capacity(format: PcmFormat) -> usize {
-    let samples = u64::from(format.sample_rate) * u64::from(format.channels) / 1_000 * BUFFER_MS;
+/// 环形缓冲按指定毫秒容量建（设备格式）。
+fn buffer_capacity(format: PcmFormat, buffer_ms: u64) -> usize {
+    let samples = u64::from(format.sample_rate) * u64::from(format.channels) / 1_000 * buffer_ms;
     usize::try_from(samples.max(4_096)).unwrap_or(4_096)
 }
 
@@ -1115,6 +1129,7 @@ fn setup_shared_output(
     content_format: PcmFormat,
     timeline: TrackTimeline,
     meter: Option<Arc<AudioLevelMeter>>,
+    buffer_ms: u64,
 ) -> Result<(PcmFormat, RingProgress, WorkerWire, FadeControl)> {
     let planned = factory.plan_format(device_id, content_format)?;
     if planned.sample_rate == 0 || planned.channels == 0 {
@@ -1122,7 +1137,7 @@ fn setup_shared_output(
     }
     // 20 ms 淡入淡出在输出回调里执行；ReplayGain / 音量仍然只在解码线程算一次。
     let (writer, mut source, progress, fade) = ring_buffer_faded(
-        buffer_capacity(planned),
+        buffer_capacity(planned, buffer_ms),
         planned.channels,
         planned.sample_rate,
     );
@@ -1159,8 +1174,10 @@ fn setup_native_output(
             "exclusive output reported an empty pcm format",
         ));
     }
-    let (writer, mut source, progress) =
-        ring_buffer_of::<i32>(buffer_capacity(plan.format), plan.format.channels);
+    let (writer, mut source, progress) = ring_buffer_of::<i32>(
+        buffer_capacity(plan.format, BUFFER_MS),
+        plan.format.channels,
+    );
     if let Some(meter) = meter {
         source = source.with_meter(meter);
     }
@@ -1905,11 +1922,32 @@ fn emit_pcm_chunk(
     if let Some(tap) = tap {
         if tap.is_active() {
             let channels = u64::from(device_format.channels.max(1));
-            let queued_frames = ctx
-                .progress
-                .pushed_samples()
-                .saturating_sub(ctx.progress.played_samples())
-                / channels;
+            let sr = u64::from(device_format.sample_rate.max(8_000));
+            // 刚起播或刚 seek 清空缓冲时，先在本机缓冲头压入一小段引导静音，
+            // 让主机和远端从机都能带着充裕提前量准时同步起播、不丢前奏首帧。
+            if ctx.writer.occupied_len() == 0 {
+                let lead_samples =
+                    ((sr.saturating_mul(SPATIAL_LEAD_SILENCE_MS) / 1_000) * channels) as usize;
+                let max_lead = ctx.writer.vacant_len() * 2 / 3;
+                let pad_samples = lead_samples.min(max_lead);
+                if pad_samples > 0 {
+                    let zeros = vec![0.0f32; pad_samples];
+                    let pushed = ctx.writer.push_blocking(&zeros, &ctx.stop);
+                    ctx.progress.add_pushed(pushed as u64);
+                }
+            }
+            let queued_frames = match ctx.progress.playout_origin_us() {
+                Some(origin_us) => {
+                    let pushed_frames = ctx.progress.pushed_samples() / channels;
+                    let pushed_us = (pushed_frames.saturating_mul(1_000_000) / sr) as i64;
+                    let play_us = origin_us.saturating_add(pushed_us);
+                    let lead_us = play_us
+                        .saturating_sub(crate::sync_sink::monotonic_us())
+                        .max(0);
+                    (lead_us as u64).saturating_mul(sr) / 1_000_000
+                }
+                None => (ctx.writer.occupied_len() as u64) / channels,
+            };
             tap.on_pcm(
                 samples,
                 device_format.sample_rate,

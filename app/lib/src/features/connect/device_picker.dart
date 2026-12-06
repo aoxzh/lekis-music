@@ -575,7 +575,19 @@ class _SpatialEntryTile extends StatelessWidget {
       return ListTile(
         key: const ValueKey('connect.pick.spatial'),
         leading: Icon(Icons.surround_sound_rounded, color: colors.accent),
-        title: Text(ConnectStrings.spatialTitle),
+        title: Row(
+          children: [
+            Flexible(
+              child: Text(
+                ConnectStrings.spatialTitle,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+            const SizedBox(width: LekisSpacing.xs),
+            const _SpatialBetaTag(),
+          ],
+        ),
         subtitle: Text(ConnectStrings.spatialSubtitle),
         trailing: const Icon(Icons.chevron_right_rounded),
         onTap: onOpen,
@@ -622,11 +634,21 @@ class _SpatialEntryTile extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      title,
-                      style: theme.textTheme.titleSmall?.copyWith(
-                        color: colors.accent,
-                      ),
+                    Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.titleSmall?.copyWith(
+                              color: colors.accent,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: LekisSpacing.xs),
+                        const _SpatialBetaTag(),
+                      ],
                     ),
                     if (isHost && roleBadges.isNotEmpty) ...[
                       const SizedBox(height: 2),
@@ -655,6 +677,32 @@ class _SpatialEntryTile extends StatelessWidget {
               ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SpatialBetaTag extends StatelessWidget {
+  const _SpatialBetaTag();
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.lekisColors;
+    final theme = Theme.of(context);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
+      decoration: BoxDecoration(
+        color: colors.accent.withValues(alpha: 0.14),
+        borderRadius: BorderRadius.circular(LekisRadius.pill),
+        border: Border.all(color: colors.accent.withValues(alpha: 0.45)),
+      ),
+      child: Text(
+        ConnectStrings.spatialBetaBadge,
+        style: theme.textTheme.labelSmall?.copyWith(
+          color: colors.accent,
+          fontWeight: FontWeight.w600,
+          height: 1.2,
         ),
       ),
     );

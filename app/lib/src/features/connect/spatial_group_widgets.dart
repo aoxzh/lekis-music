@@ -1,5 +1,32 @@
 part of 'spatial_group_sheet.dart';
 
+class _BetaBadge extends StatelessWidget {
+  const _BetaBadge();
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.lekisColors;
+    final theme = Theme.of(context);
+    return Container(
+      key: const ValueKey('spatial.beta-badge'),
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+      decoration: BoxDecoration(
+        color: colors.accent.withValues(alpha: 0.14),
+        borderRadius: BorderRadius.circular(LekisRadius.pill),
+        border: Border.all(color: colors.accent.withValues(alpha: 0.45)),
+      ),
+      child: Text(
+        ConnectStrings.spatialBetaBadge,
+        style: theme.textTheme.labelSmall?.copyWith(
+          color: colors.accent,
+          fontWeight: FontWeight.w600,
+          height: 1.2,
+        ),
+      ),
+    );
+  }
+}
+
 class _DeviceTuningCard extends StatelessWidget {
   const _DeviceTuningCard({
     required this.deviceId,
