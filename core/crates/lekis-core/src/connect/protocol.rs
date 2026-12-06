@@ -182,14 +182,18 @@ pub enum Request {
         /// 主控端发送时刻（微秒）。
         client_tx_us: i64,
     },
-    /// 邀请被控端加入多设备空间声场编组并拉取实时 PCM 流。
+    /// 邀请被控端加入多设备空间声场编组并接收实时 PCM 流。
     JoinSpatialGroup {
         /// 编组 ID。
         group_id: String,
         /// 主控设备名称（给从设备界面提示用）。
         host_name: String,
-        /// 实时二进制 PCM 流地址（`http://<host>:<port>/spatial/<token>`）。
+        /// 兼容旧版的拉流地址（新版主推模式下为空字符串）。
         stream_url: String,
+        /// 新版主推模式流令牌：主控端随后直接连接从设备的 `PUT /spatial-in/<token>` 推流，
+        /// 完全避开 Tailscale / VPN / 防火墙导致的反向建连失败。
+        #[serde(default)]
+        stream_token: Option<String>,
         /// 音频采样率。
         sample_rate: u32,
         /// 声道数（`1` 或 `2`）。
@@ -204,6 +208,12 @@ pub enum Request {
         muted: bool,
         /// 初始估算的主从时钟偏移（`slave_us - master_us`）。
         initial_clock_offset_us: i64,
+        /// 主控端当前播放曲目标题（给从设备展示用）。
+        #[serde(default)]
+        now_playing_title: Option<String>,
+        /// 主控端当前播放曲目艺人（给从设备展示用）。
+        #[serde(default)]
+        now_playing_artist: Option<String>,
     },
     /// 热更新从设备的声场参数或时钟偏移（不中断音频流）。
     UpdateSpatialMember {
@@ -220,6 +230,12 @@ pub enum Request {
         /// 最新估算的主从时钟偏移（微秒）。
         #[serde(default)]
         clock_offset_us: Option<i64>,
+        /// 主控端当前播放曲目标题。
+        #[serde(default)]
+        now_playing_title: Option<String>,
+        /// 主控端当前播放曲目艺人。
+        #[serde(default)]
+        now_playing_artist: Option<String>,
     },
     /// 通知从设备退出当前声场编组并停止同步输出。
     LeaveSpatialGroup {
@@ -588,6 +604,12 @@ pub struct SpatialGroupState {
     pub preset: SpatialPreset,
     /// 当本机是成员端时，分配给本机的角色。
     pub local_role: Option<SpatialRole>,
+    /// 主控端正在播放的曲目标题（成员端展示用）。
+    #[serde(default)]
+    pub now_playing_title: Option<String>,
+    /// 主控端正在播放的艺人名称（成员端展示用）。
+    #[serde(default)]
+    pub now_playing_artist: Option<String>,
     /// 所有成员（含本机）。
     pub members: Vec<SpatialMemberStatus>,
 }

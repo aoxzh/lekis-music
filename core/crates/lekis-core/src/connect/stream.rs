@@ -95,25 +95,28 @@ struct HttpRequest {
     method: String,
     path: String,
     range: Option<String>,
+    /// 紧跟在 `\r\n\r\n` 后被 `read_head` 一并读入的多余字节（实时流建连时保留）。
+    extra: Vec<u8>,
 }
 
 async fn read_head(stream: &mut TcpStream) -> Result<HttpRequest> {
     let mut buf = Vec::with_capacity(1024);
     let mut chunk = [0u8; 1024];
-    loop {
+    let head_end = loop {
         let n = stream.read(&mut chunk).await?;
         if n == 0 {
             return Err(LekisError::invalid("connection closed"));
         }
         buf.extend_from_slice(&chunk[..n]);
-        if buf.windows(4).any(|w| w == b"\r\n\r\n") {
-            break;
+        if let Some(pos) = buf.windows(4).position(|w| w == b"\r\n\r\n") {
+            break pos + 4;
         }
         if buf.len() > 16 * 1024 {
             return Err(LekisError::invalid("request head too large"));
         }
-    }
-    let text = String::from_utf8_lossy(&buf);
+    };
+    let extra = buf[head_end..].to_vec();
+    let text = String::from_utf8_lossy(&buf[..head_end]);
     let mut lines = text.split("\r\n");
     let mut first = lines.next().unwrap_or_default().split_whitespace();
     let method = first.next().unwrap_or_default().to_string();
@@ -130,6 +133,7 @@ async fn read_head(stream: &mut TcpStream) -> Result<HttpRequest> {
         method,
         path,
         range,
+        extra,
     })
 }
 
@@ -148,6 +152,13 @@ pub(crate) async fn serve(mut stream: TcpStream, s: Arc<Services>) {
         Ok(Ok(req)) => req,
         _ => return,
     };
+    if req.method == "PUT" {
+        if let Some(rest) = req.path.strip_prefix("/spatial-in/") {
+            let token = rest.split(['.', '?']).next().unwrap_or_default();
+            super::spatial_group::accept_inbound_stream(stream, token, req.extra, s).await;
+            return;
+        }
+    }
     if req.method != "GET" && req.method != "HEAD" {
         respond_status(&mut stream, "405 Method Not Allowed").await;
         return;

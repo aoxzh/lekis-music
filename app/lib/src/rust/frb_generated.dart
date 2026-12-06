@@ -13177,15 +13177,17 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   SpatialGroupStateDto dco_decode_spatial_group_state_dto(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 6)
-      throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
+    if (arr.length != 8)
+      throw Exception('unexpected arr length: expect 8 but see ${arr.length}');
     return SpatialGroupStateDto(
       mode: dco_decode_spatial_group_mode_dto(arr[0]),
       groupId: dco_decode_opt_String(arr[1]),
       hostName: dco_decode_opt_String(arr[2]),
       preset: dco_decode_spatial_preset_dto(arr[3]),
       localRole: dco_decode_opt_box_autoadd_spatial_role_dto(arr[4]),
-      members: dco_decode_list_spatial_member_status_dto(arr[5]),
+      nowPlayingTitle: dco_decode_opt_String(arr[5]),
+      nowPlayingArtist: dco_decode_opt_String(arr[6]),
+      members: dco_decode_list_spatial_member_status_dto(arr[7]),
     );
   }
 
@@ -17258,6 +17260,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_localRole = sse_decode_opt_box_autoadd_spatial_role_dto(
       deserializer,
     );
+    var var_nowPlayingTitle = sse_decode_opt_String(deserializer);
+    var var_nowPlayingArtist = sse_decode_opt_String(deserializer);
     var var_members = sse_decode_list_spatial_member_status_dto(deserializer);
     return SpatialGroupStateDto(
       mode: var_mode,
@@ -17265,6 +17269,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       hostName: var_hostName,
       preset: var_preset,
       localRole: var_localRole,
+      nowPlayingTitle: var_nowPlayingTitle,
+      nowPlayingArtist: var_nowPlayingArtist,
       members: var_members,
     );
   }
@@ -20926,6 +20932,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_opt_String(self.hostName, serializer);
     sse_encode_spatial_preset_dto(self.preset, serializer);
     sse_encode_opt_box_autoadd_spatial_role_dto(self.localRole, serializer);
+    sse_encode_opt_String(self.nowPlayingTitle, serializer);
+    sse_encode_opt_String(self.nowPlayingArtist, serializer);
     sse_encode_list_spatial_member_status_dto(self.members, serializer);
   }
 

@@ -21,7 +21,7 @@ use lekis_playback::{
     AudioTap, EngineCommand, SpatialChannelConfig, SpatialChannelExtractor, SyncAudioSink,
     SyncPcmFrame,
 };
-use lekis_types::{ErrorCode, LekisError, PlaybackState, Result};
+use lekis_types::{ErrorCode, LekisError, Result};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -122,6 +122,7 @@ struct RemoteStreamSlot {
     extractor: SpatialChannelExtractor,
     tx: mpsc::Sender<Bytes>,
     rx: Option<mpsc::Receiver<Bytes>>,
+    push_task: Option<tokio::task::AbortHandle>,
     connected: Arc<AtomicBool>,
     extract_buf: Vec<f32>,
     wire_buf: Vec<u8>,
@@ -186,10 +187,25 @@ impl SpatialAudioTap {
     fn clear_router(&self) {
         self.set_active(false);
         if let Ok(mut r) = self.router.lock() {
+            for slot in &mut r.remotes {
+                if let Some(task) = slot.push_task.take() {
+                    task.abort();
+                }
+            }
             r.host_included = false;
             r.remotes.clear();
             r.pending_flush = false;
             r.timeline_play_us = None;
+        }
+    }
+
+    fn set_push_task(&self, token: &str, handle: tokio::task::AbortHandle) {
+        if let Ok(mut r) = self.router.lock() {
+            if let Some(slot) = r.remotes.iter_mut().find(|s| s.token == token) {
+                if let Some(old) = slot.push_task.replace(handle) {
+                    old.abort();
+                }
+            }
         }
     }
 }
@@ -349,8 +365,10 @@ struct SlaveRuntime {
     gain: f32,
     delay_ms: i32,
     muted: bool,
+    now_playing_title: Option<String>,
+    now_playing_artist: Option<String>,
     sink: Arc<Mutex<SyncAudioSink>>,
-    reader_task: tokio::task::AbortHandle,
+    reader_task: Option<tokio::task::AbortHandle>,
 }
 
 enum GroupRuntime {
@@ -359,9 +377,13 @@ enum GroupRuntime {
     Member(SlaveRuntime),
 }
 
+type InboundEntry = (String, Arc<Mutex<SyncAudioSink>>);
+
 /// 挂在 [`super::ConnectHub`] 里的空间声场协调器。
 pub(crate) struct SpatialCoordinator {
     pub(crate) tap: Arc<SpatialAudioTap>,
+    member_active: AtomicBool,
+    pending_inbound: Mutex<HashMap<String, InboundEntry>>,
     state: Mutex<GroupRuntime>,
 }
 
@@ -369,8 +391,15 @@ impl SpatialCoordinator {
     pub(crate) fn new() -> Self {
         Self {
             tap: Arc::new(SpatialAudioTap::new()),
+            member_active: AtomicBool::new(false),
+            pending_inbound: Mutex::new(HashMap::new()),
             state: Mutex::new(GroupRuntime::Inactive),
         }
+    }
+
+    /// 本机当前是否作为空间声场的从设备（音箱端）同步播放。
+    pub(crate) fn is_member(&self) -> bool {
+        self.member_active.load(Ordering::Acquire)
     }
 
     /// 获取前端展示用的空间声场状态快照。
@@ -413,6 +442,8 @@ impl SpatialCoordinator {
                     host_name: Some(local_name.to_string()),
                     preset: host.preset,
                     local_role: host.members.iter().find(|m| m.is_local).map(|m| m.role),
+                    now_playing_title: None,
+                    now_playing_artist: None,
                     members,
                 }
             }
@@ -422,6 +453,8 @@ impl SpatialCoordinator {
                 host_name: Some(slave.host_name.clone()),
                 preset: SpatialPreset::Custom,
                 local_role: Some(slave.role),
+                now_playing_title: slave.now_playing_title.clone(),
+                now_playing_artist: slave.now_playing_artist.clone(),
                 members: vec![SpatialMemberStatus {
                     device_id: LOCAL_DEVICE_ID.to_string(),
                     name: local_name.to_string(),
@@ -699,10 +732,16 @@ pub(crate) async fn start_or_update_group(
         router.host_delay_ms = host_delay_ms;
         router.host_extractor.set_config(host_cfg);
 
-        // 移除不在新列表中的远端槽位。
-        router
-            .remotes
-            .retain(|slot| new_remote_ids.contains(&slot.device_id));
+        // 移除不在新列表中的远端槽位（同时中止其推流任务）。
+        router.remotes.retain_mut(|slot| {
+            let keep = new_remote_ids.contains(&slot.device_id);
+            if !keep {
+                if let Some(task) = slot.push_task.take() {
+                    task.abort();
+                }
+            }
+            keep
+        });
 
         for (cfg, _, _, _) in &remote_updates {
             let ch_cfg = SpatialChannelConfig {
@@ -730,6 +769,7 @@ pub(crate) async fn start_or_update_group(
                     extractor: SpatialChannelExtractor::new(sr, ch_cfg),
                     tx,
                     rx: Some(rx),
+                    push_task: None,
                     connected: Arc::new(AtomicBool::new(false)),
                     extract_buf: Vec::with_capacity(1_024),
                     wire_buf: Vec::with_capacity(2_048),
@@ -742,7 +782,9 @@ pub(crate) async fn start_or_update_group(
     s.connect.spatial.tap.set_active(true);
     let _ = s.engine.send(EngineCommand::RefreshOutputMode);
 
-    // 逐台远端设备做时钟测距并下发 Join / Update。
+    let (now_title, now_artist) = host_now_playing(&s).await;
+
+    // 逐台远端设备做时钟测距、下发 Join / Update，并采用主控直推模式建流（彻底避开反向建连/Tailscale/防火墙问题）。
     let mut clock_stats = HashMap::new();
     for (cfg, _, _, already_joined) in &remote_updates {
         let session = session_for(&s, &cfg.device_id).await?;
@@ -750,11 +792,6 @@ pub(crate) async fn start_or_update_group(
         clock_stats.insert(cfg.device_id.clone(), (offset_us, rtt_ms));
 
         if let Some(token) = newly_created_tokens.get(&cfg.device_id) {
-            let ip = match session.local_ip() {
-                std::net::IpAddr::V4(v4) => v4.to_string(),
-                std::net::IpAddr::V6(v6) => format!("[{v6}]"),
-            };
-            let stream_url = format!("http://{ip}:{port}/spatial/{token}");
             let sample_rate = s
                 .connect
                 .spatial
@@ -768,7 +805,8 @@ pub(crate) async fn start_or_update_group(
                 .request(Request::JoinSpatialGroup {
                     group_id: group_id.clone(),
                     host_name: local_name.clone(),
-                    stream_url,
+                    stream_url: String::new(),
+                    stream_token: Some(token.clone()),
                     sample_rate,
                     channels,
                     role: cfg.role,
@@ -776,8 +814,41 @@ pub(crate) async fn start_or_update_group(
                     delay_ms: cfg.delay_ms.clamp(-500, 500),
                     muted: cfg.muted,
                     initial_clock_offset_us: offset_us,
+                    now_playing_title: now_title.clone(),
+                    now_playing_artist: now_artist.clone(),
                 })
                 .await?;
+
+            // 主控端沿同一条已验证可达的 `(peer_host, peer_port)` 主动推流到从设备的 `PUT /spatial-in/<token>`。
+            let (peer_host, peer_port) = s
+                .connect
+                .device_addr(&cfg.device_id)
+                .ok_or_else(|| LekisError::not_found("spatial peer address not found"))?;
+            let push_socket = match connect_host_push_stream(&peer_host, peer_port, token).await {
+                Ok(sock) => sock,
+                Err(e) => {
+                    let _ = session
+                        .request(Request::LeaveSpatialGroup {
+                            group_id: group_id.clone(),
+                        })
+                        .await;
+                    return Err(e);
+                }
+            };
+            if let Some((dev_id, rx, connected)) = s.connect.spatial.tap.take_stream_receiver(token)
+            {
+                connected.store(true, Ordering::Release);
+                let weak_s = Arc::downgrade(&s);
+                let handle = tokio::spawn(host_push_stream_writer(
+                    push_socket,
+                    rx,
+                    connected,
+                    weak_s,
+                    dev_id,
+                ))
+                .abort_handle();
+                s.connect.spatial.tap.set_push_task(token, handle);
+            }
         } else if *already_joined {
             session
                 .request(Request::UpdateSpatialMember {
@@ -787,6 +858,8 @@ pub(crate) async fn start_or_update_group(
                     delay_ms: cfg.delay_ms.clamp(-500, 500),
                     muted: cfg.muted,
                     clock_offset_us: Some(offset_us),
+                    now_playing_title: now_title.clone(),
+                    now_playing_artist: now_artist.clone(),
                 })
                 .await?;
         }
@@ -846,6 +919,7 @@ async fn clock_sync_loop(weak: std::sync::Weak<Services>, group_id: String) {
         if remote_members.is_empty() {
             continue;
         }
+        let (now_title, now_artist) = host_now_playing(&s).await;
         let mut any_changed = false;
         for m in remote_members {
             let Ok(session) = session_for(&s, &m.device_id).await else {
@@ -882,6 +956,8 @@ async fn clock_sync_loop(weak: std::sync::Weak<Services>, group_id: String) {
                     delay_ms: m.delay_ms,
                     muted: m.muted,
                     clock_offset_us: Some(smoothed_offset),
+                    now_playing_title: now_title.clone(),
+                    now_playing_artist: now_artist.clone(),
                 })
                 .await;
         }
@@ -922,7 +998,16 @@ pub(crate) async fn stop_group(s: Arc<Services>) -> Result<()> {
             let _ = s.engine.send(EngineCommand::RefreshOutputMode);
         }
         GroupRuntime::Member(slave) => {
-            slave.reader_task.abort();
+            s.connect
+                .spatial
+                .member_active
+                .store(false, Ordering::Release);
+            if let Ok(mut map) = s.connect.spatial.pending_inbound.lock() {
+                map.clear();
+            }
+            if let Some(task) = slave.reader_task {
+                task.abort();
+            }
             if let Ok(mut sink) = slave.sink.lock() {
                 sink.stop();
             }
@@ -1040,33 +1125,45 @@ pub(crate) async fn handle_join(
     group_id: String,
     host_name: String,
     stream_url: String,
+    stream_token: Option<String>,
     sample_rate: u32,
     role: SpatialRole,
     gain: f32,
     delay_ms: i32,
     muted: bool,
     initial_clock_offset_us: i64,
+    now_playing_title: Option<String>,
+    now_playing_artist: Option<String>,
 ) -> Result<Reply> {
-    // 若正在播本地音乐，先暂停避免混音冲突。
-    if matches!(
-        s.engine.snapshot().state,
-        PlaybackState::Playing | PlaybackState::Buffering
-    ) {
-        let _ = s.engine.send(EngineCommand::Pause);
-    }
+    // 无论当前是否正在播放或缓冲，一律先暂停本地播放引擎避免双轨混音。
+    let _ = s.engine.send(EngineCommand::Pause);
 
     // 停掉旧编组（无论是旧 Host 还是旧 Member）。
     stop_group(s.clone()).await?;
 
     let sink = SyncAudioSink::start(sample_rate, initial_clock_offset_us, delay_ms, gain, muted)?;
     let sink = Arc::new(Mutex::new(sink));
-    let reader_task = tokio::spawn(slave_stream_reader(
-        Arc::downgrade(&s),
-        group_id.clone(),
-        stream_url,
-        sink.clone(),
-    ))
-    .abort_handle();
+
+    let reader_task = if let Some(token) = stream_token {
+        // 新版主推模式：登记入站令牌，等待主控端立刻 `PUT /spatial-in/<token>` 推流。
+        if let Ok(mut map) = s.connect.spatial.pending_inbound.lock() {
+            map.insert(token, (group_id.clone(), sink.clone()));
+        }
+        None
+    } else if !stream_url.is_empty() {
+        // 兼容旧版拉流模式。
+        Some(
+            tokio::spawn(slave_stream_reader(
+                Arc::downgrade(&s),
+                group_id.clone(),
+                stream_url,
+                sink.clone(),
+            ))
+            .abort_handle(),
+        )
+    } else {
+        return Err(LekisError::invalid("missing spatial stream token or url"));
+    };
 
     {
         let mut guard = s
@@ -1082,14 +1179,21 @@ pub(crate) async fn handle_join(
             gain: gain.clamp(0.0, 2.0),
             delay_ms: delay_ms.clamp(-500, 500),
             muted,
+            now_playing_title,
+            now_playing_artist,
             sink,
             reader_task,
         });
     }
+    s.connect
+        .spatial
+        .member_active
+        .store(true, Ordering::Release);
     s.connect.spatial.emit_state(&s);
     Ok(Reply::Ok)
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn handle_update(
     s: &Services,
     group_id: &str,
@@ -1098,6 +1202,8 @@ pub(crate) fn handle_update(
     delay_ms: i32,
     muted: bool,
     clock_offset_us: Option<i64>,
+    now_playing_title: Option<String>,
+    now_playing_artist: Option<String>,
 ) -> Result<Reply> {
     let mut role_changed = false;
     {
@@ -1117,6 +1223,8 @@ pub(crate) fn handle_update(
             || (slave.gain - gain).abs() > 0.001
             || slave.delay_ms != delay_ms
             || slave.muted != muted
+            || slave.now_playing_title != now_playing_title
+            || slave.now_playing_artist != now_playing_artist
         {
             role_changed = true;
         }
@@ -1124,6 +1232,8 @@ pub(crate) fn handle_update(
         slave.gain = gain.clamp(0.0, 2.0);
         slave.delay_ms = delay_ms.clamp(-500, 500);
         slave.muted = muted;
+        slave.now_playing_title = now_playing_title;
+        slave.now_playing_artist = now_playing_artist;
         if let Ok(sink) = slave.sink.lock() {
             sink.set_gain_and_mute(slave.gain, slave.muted);
             sink.set_calibration_ms(slave.delay_ms);
@@ -1273,11 +1383,145 @@ fn cleanup_disconnected_slave(weak: &std::sync::Weak<Services>, group_id: &str) 
         }
     });
     if let Some(GroupRuntime::Member(slave)) = taken {
+        s.connect
+            .spatial
+            .member_active
+            .store(false, Ordering::Release);
+        if let Ok(mut map) = s.connect.spatial.pending_inbound.lock() {
+            map.clear();
+        }
         if let Ok(mut sink) = slave.sink.lock() {
             sink.stop();
         }
         s.connect.spatial.emit_state(&s);
     }
+}
+
+/// 读取主控端当前播放曲目标题与艺人（供从设备界面展示同步状态）。
+async fn host_now_playing(s: &Services) -> (Option<String>, Option<String>) {
+    let Some(track_id) = s.engine.snapshot().track_id else {
+        return (None, None);
+    };
+    let track = super::media::remote_track(s, track_id).await;
+    let title = (!track.title.trim().is_empty()).then_some(track.title);
+    let artist = (!track.artist.trim().is_empty()).then_some(track.artist);
+    (title, artist)
+}
+
+/// 主控端主动连接从设备的 `PUT /spatial-in/<token>` 推流通道并等待 `200 OK`。
+async fn connect_host_push_stream(host: &str, port: u16, token: &str) -> Result<TcpStream> {
+    let addr = if host.contains(':') && !host.starts_with('[') {
+        format!("[{host}]:{port}")
+    } else {
+        format!("{host}:{port}")
+    };
+    let mut socket = tokio::time::timeout(Duration::from_secs(5), TcpStream::connect(&addr))
+        .await
+        .map_err(|_| LekisError::new(ErrorCode::Network, "spatial stream connect timed out"))?
+        .map_err(|e| LekisError::new(ErrorCode::Network, format!("spatial stream connect: {e}")))?;
+    let _ = socket.set_nodelay(true);
+    let head =
+        format!("PUT /spatial-in/{token} HTTP/1.1\r\nHost: {addr}\r\nConnection: close\r\n\r\n");
+    socket.write_all(head.as_bytes()).await?;
+    socket.flush().await?;
+
+    // 等从设备回 `HTTP/1.1 200 OK\r\n\r\n` 后再发二进制 PCM 包。
+    let mut resp = Vec::with_capacity(128);
+    let mut byte = [0u8; 1];
+    tokio::time::timeout(Duration::from_secs(5), async {
+        loop {
+            socket.read_exact(&mut byte).await?;
+            resp.push(byte[0]);
+            if resp.ends_with(b"\r\n\r\n") || resp.len() > 2_048 {
+                break;
+            }
+        }
+        Ok::<(), std::io::Error>(())
+    })
+    .await
+    .map_err(|_| LekisError::new(ErrorCode::Network, "spatial stream handshake timed out"))??;
+
+    let resp_str = String::from_utf8_lossy(&resp);
+    if !resp_str.starts_with("HTTP/1.1 200") {
+        return Err(LekisError::new(
+            ErrorCode::Network,
+            format!(
+                "spatial peer rejected stream: {}",
+                resp_str.lines().next().unwrap_or("")
+            ),
+        ));
+    }
+    Ok(socket)
+}
+
+/// 主控端后台推流协程：把 `SpatialAudioTap` 分出来的 PCM 帧写进从设备套接字。
+async fn host_push_stream_writer(
+    mut socket: TcpStream,
+    mut rx: mpsc::Receiver<Bytes>,
+    connected: Arc<AtomicBool>,
+    weak: std::sync::Weak<Services>,
+    device_id: String,
+) {
+    tracing::info!(target: "connect::spatial", %device_id, "host push spatial stream connected");
+    while let Some(packet) = rx.recv().await {
+        if socket.write_all(&packet).await.is_err() {
+            break;
+        }
+    }
+    connected.store(false, Ordering::Release);
+    if let Some(s) = weak.upgrade() {
+        s.connect.spatial.emit_state(&s);
+    }
+    tracing::info!(target: "connect::spatial", %device_id, "host push spatial stream closed");
+}
+
+/// 从设备端处理主控推过来的 `PUT /spatial-in/<token>` 实时 PCM 流。
+pub(crate) async fn accept_inbound_stream(
+    mut stream: TcpStream,
+    token: &str,
+    extra: Vec<u8>,
+    s: Arc<Services>,
+) {
+    let entry = s
+        .connect
+        .spatial
+        .pending_inbound
+        .lock()
+        .ok()
+        .and_then(|mut map| map.remove(token));
+    let Some((group_id, sink)) = entry else {
+        let _ = stream
+            .write_all(b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+            .await;
+        return;
+    };
+    let _ = stream.set_nodelay(true);
+    let ok_head =
+        "HTTP/1.1 200 OK\r\nContent-Type: application/x-lekis-pcm\r\nConnection: close\r\n\r\n";
+    if stream.write_all(ok_head.as_bytes()).await.is_err() || stream.flush().await.is_err() {
+        cleanup_disconnected_slave(&Arc::downgrade(&s), &group_id);
+        return;
+    }
+    tracing::info!(target: "connect::spatial", %group_id, "accepted inbound spatial pcm stream");
+
+    let mut chained = std::io::Cursor::new(extra).chain(stream);
+    let mut pcm_buf = Vec::with_capacity(4_096);
+    let mut f32_buf = Vec::with_capacity(2_048);
+    loop {
+        match read_packet(&mut chained, &mut pcm_buf, &mut f32_buf).await {
+            Ok(Some(frame)) => {
+                if let Ok(sink) = sink.lock() {
+                    sink.push_frame(frame);
+                }
+            }
+            Ok(None) => break,
+            Err(e) => {
+                tracing::debug!(target: "connect::spatial", error = %e, "inbound spatial stream ended");
+                break;
+            }
+        }
+    }
+    cleanup_disconnected_slave(&Arc::downgrade(&s), &group_id);
 }
 
 #[cfg(test)]
@@ -1335,6 +1579,7 @@ mod tests {
                 ),
                 tx: tx_r,
                 rx: None,
+                push_task: None,
                 connected: Arc::new(AtomicBool::new(true)),
                 extract_buf: Vec::new(),
                 wire_buf: Vec::new(),

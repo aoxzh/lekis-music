@@ -3,7 +3,9 @@ import 'dart:math' as math;
 import 'package:flutter/physics.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lekis/src/bridge/dto.dart' show SpatialGroupModeDto;
 import 'package:lekis/src/features/connect/connect_active.dart';
+import 'package:lekis/src/features/connect/connect_providers.dart';
 import 'package:lekis/src/features/connect/device_picker.dart';
 import 'package:lekis/src/features/connect/remote_now_playing_bar.dart';
 import 'package:lekis/src/features/mini_mode/mini_mode_controller.dart';
@@ -182,14 +184,18 @@ class _MiniPlayerState extends ConsumerState<MiniPlayer>
   Widget build(BuildContext context) {
     final hasTrack = ref.watch(playbackProvider.select((s) => s.hasTrack));
     final remote = ref.watch(activeRemoteProvider);
+    final isSpatialMember = ref.watch(
+      spatialGroupProvider.select((s) => s.mode == SpatialGroupModeDto.member),
+    );
     final mq = MediaQuery.of(context);
     // Keep clear of the home indicator / gesture handle even where the
     // system reports no padding for it (hidden gesture hint).
     final edgeInset = widget.atBottomEdge
         ? math.max(mq.padding.bottom, mq.systemGestureInsets.bottom)
         : 0.0;
-    // Controlling another device (Connect): same capsule, its track.
-    if (remote != null) {
+    // Controlling another device (Connect) or acting as a spatial speaker member:
+    // replace the local mini player so the user sees the active host & can leave.
+    if (remote != null || isSpatialMember) {
       return Padding(
         padding: EdgeInsets.fromLTRB(
           LekisSizes.miniPlayerMargin,

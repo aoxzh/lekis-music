@@ -238,8 +238,21 @@ impl PlaybackService {
         .await
     }
 
+    /// 若本机正作为多设备空间声场的从设备（音箱端）同步播放，禁止同时启动独立的本地播放。
+    fn ensure_not_spatial_member(&self) -> Result<()> {
+        if self.services.connect.spatial.is_member() {
+            return Err(LekisError::invalid(
+                "spatial_member_active: leave the spatial soundfield before playing locally",
+            ));
+        }
+        Ok(())
+    }
+
     /// 用一组曲目替换队列，从 `start` 开始播放；空列表表示清空队列并停止播放。
     pub fn play_tracks(&self, tracks: Vec<TrackId>, start: u32) -> Result<()> {
+        if !tracks.is_empty() {
+            self.ensure_not_spatial_member()?;
+        }
         self.services.engine.send(EngineCommand::SetQueue {
             tracks,
             start: start as usize,
@@ -256,6 +269,7 @@ impl PlaybackService {
     /// 队列在核心里按上下文完整生成，不依赖 UI 已经加载了哪些行。歌单里的占位条目会被跳过，
     /// `start_index` 指向占位时从它后面第一首可播放的开始。
     pub async fn play_context(&self, context: TrackContext, start_index: u32) -> Result<u32> {
+        self.ensure_not_spatial_member()?;
         let s = self.services.clone();
         let rows = self
             .run(async move { s.library.context_track_ids(context).await })
@@ -370,6 +384,7 @@ impl PlaybackService {
 
     /// 播放 / 继续。
     pub fn play(&self) -> Result<()> {
+        self.ensure_not_spatial_member()?;
         self.services.engine.send(EngineCommand::Play)
     }
 
@@ -380,16 +395,19 @@ impl PlaybackService {
 
     /// 下一首。
     pub fn next(&self) -> Result<()> {
+        self.ensure_not_spatial_member()?;
         self.services.engine.send(EngineCommand::Next)
     }
 
     /// 上一首。
     pub fn previous(&self) -> Result<()> {
+        self.ensure_not_spatial_member()?;
         self.services.engine.send(EngineCommand::Previous)
     }
 
     /// 跳转。
     pub fn seek(&self, position_ms: u64) -> Result<()> {
+        self.ensure_not_spatial_member()?;
         self.services.engine.send(EngineCommand::Seek(position_ms))
     }
 

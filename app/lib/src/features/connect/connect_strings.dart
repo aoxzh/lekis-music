@@ -170,6 +170,13 @@ abstract final class ConnectStrings {
         '正在作为「${spatialRoleLabel(role)}」参与 $hostName 的声场',
         'Playing ${spatialRoleLabel(role)} in $hostName\'s soundfield',
       );
+  static String spatialMemberFollowing(String hostName, SpatialRoleDto role) =>
+      L10n.tr(
+        '${spatialRoleLabel(role)} · 跟随 $hostName 同步播放',
+        '${spatialRoleLabel(role)} · Synced to $hostName',
+      );
+  static String get spatialMemberWaiting =>
+      L10n.tr('等待主控设备播放…', 'Waiting for host playback…');
   static String get spatialAdjust => L10n.tr('调整声场', 'Configure');
   static String get spatialDisband => L10n.tr('解散声场', 'Stop Group');
   static String get spatialLeave => L10n.tr('退出声场', 'Leave Group');

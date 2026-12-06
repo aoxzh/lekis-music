@@ -113,6 +113,8 @@ void main() {
           hostName: 'MacBook Pro',
           preset: SpatialPresetDto.stereoPair,
           localRole: SpatialRoleDto.right,
+          nowPlayingTitle: '初恋',
+          nowPlayingArtist: '宇多田光',
           members: [],
         ),
       ),

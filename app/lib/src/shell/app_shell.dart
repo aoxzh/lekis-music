@@ -17,7 +17,9 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'package:lekis/src/bridge/dto.dart' show SpatialGroupModeDto;
 import 'package:lekis/src/features/connect/connect_active.dart';
+import 'package:lekis/src/features/connect/connect_providers.dart';
 import 'package:lekis/src/features/connect/connect_runtime_host.dart';
 import 'package:lekis/src/features/desktop_lyrics/desktop_lyrics_controller.dart';
 import 'package:lekis/src/features/now_playing/now_playing_route.dart';
@@ -415,10 +417,13 @@ class _SideTabsLayout extends ConsumerWidget {
     final style = ref.watch(tabBarStyleProvider);
     final hasTrack = ref.watch(playbackProvider.select((s) => s.hasTrack));
     final hasRemote = ref.watch(activeRemoteProvider) != null;
+    final isSpatialMember = ref.watch(
+      spatialGroupProvider.select((s) => s.mode == SpatialGroupModeDto.member),
+    );
     final mq = MediaQuery.of(context);
     // Reserve the band the floating mini player really occupies (card +
     // margin + gesture inset), not just the card.
-    final mini = (hasTrack || hasRemote)
+    final mini = (hasTrack || hasRemote || isSpatialMember)
         ? MiniPlayer.bottomBandHeight(context)
         : 0.0;
     final isLeft = position == NavBarPosition.left;

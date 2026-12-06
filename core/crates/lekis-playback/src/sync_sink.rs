@@ -23,8 +23,8 @@ use std::time::{Duration, Instant};
 const HARD_SYNC_THRESHOLD_US: i64 = 35_000;
 /// 稳态微调速率上限（`±0.004` = ±4000 ppm，远低于人耳音高辨识阈）。
 const MAX_RATE_ADJUST: f64 = 0.004;
-/// 本机环形缓冲时长（毫秒）。
-const SINK_BUFFER_MS: u64 = 240;
+/// 本机环形缓冲时长（毫秒，需大于主机约 250–300 ms 预读缓冲，确保首帧补静音不阻塞）。
+const SINK_BUFFER_MS: u64 = 500;
 /// 帧通道最大容量（约 600 ms 缓冲余量）。
 const FRAME_QUEUE_CAP: usize = 64;
 

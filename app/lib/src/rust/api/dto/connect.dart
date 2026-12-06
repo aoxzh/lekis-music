@@ -470,6 +470,12 @@ class SpatialGroupStateDto {
   /// 成员模式下分配给本机的角色。
   final SpatialRoleDto? localRole;
 
+  /// 主控端正在播放的曲目标题（成员端展示用）。
+  final String? nowPlayingTitle;
+
+  /// 主控端正在播放的艺人名称（成员端展示用）。
+  final String? nowPlayingArtist;
+
   /// 编组内全部成员。
   final List<SpatialMemberStatusDto> members;
 
@@ -479,6 +485,8 @@ class SpatialGroupStateDto {
     this.hostName,
     required this.preset,
     this.localRole,
+    this.nowPlayingTitle,
+    this.nowPlayingArtist,
     required this.members,
   });
 
@@ -489,6 +497,8 @@ class SpatialGroupStateDto {
       hostName.hashCode ^
       preset.hashCode ^
       localRole.hashCode ^
+      nowPlayingTitle.hashCode ^
+      nowPlayingArtist.hashCode ^
       members.hashCode;
 
   @override
@@ -501,6 +511,8 @@ class SpatialGroupStateDto {
           hostName == other.hostName &&
           preset == other.preset &&
           localRole == other.localRole &&
+          nowPlayingTitle == other.nowPlayingTitle &&
+          nowPlayingArtist == other.nowPlayingArtist &&
           members == other.members;
 }
 

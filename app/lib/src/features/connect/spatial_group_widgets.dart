@@ -202,12 +202,14 @@ class _MemberActiveView extends StatelessWidget {
   const _MemberActiveView({
     required this.hostName,
     required this.role,
+    this.nowPlayingTitle,
     required this.busy,
     required this.onLeave,
   });
 
   final String hostName;
   final SpatialRoleDto role;
+  final String? nowPlayingTitle;
   final bool busy;
   final VoidCallback onLeave;
 
@@ -222,7 +224,12 @@ class _MemberActiveView extends StatelessWidget {
         children: [
           Icon(Icons.surround_sound_rounded, size: 42, color: colors.accent),
           const SizedBox(height: LekisSpacing.sm),
-          Text(ConnectStrings.spatialTitle, style: theme.textTheme.titleMedium),
+          Text(
+            (nowPlayingTitle ?? '').trim().isNotEmpty
+                ? nowPlayingTitle!
+                : ConnectStrings.spatialTitle,
+            style: theme.textTheme.titleMedium,
+          ),
           const SizedBox(height: LekisSpacing.xs),
           Text(
             ConnectStrings.spatialActiveMember(hostName, role),

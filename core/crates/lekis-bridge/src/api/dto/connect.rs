@@ -498,6 +498,10 @@ pub struct SpatialGroupStateDto {
     pub preset: SpatialPresetDto,
     /// 成员模式下分配给本机的角色。
     pub local_role: Option<SpatialRoleDto>,
+    /// 主控端正在播放的曲目标题（成员端展示用）。
+    pub now_playing_title: Option<String>,
+    /// 主控端正在播放的艺人名称（成员端展示用）。
+    pub now_playing_artist: Option<String>,
     /// 编组内全部成员。
     pub members: Vec<SpatialMemberStatusDto>,
 }
@@ -510,6 +514,8 @@ impl From<lekis_core::connect::SpatialGroupState> for SpatialGroupStateDto {
             host_name: s.host_name,
             preset: s.preset.into(),
             local_role: s.local_role.map(Into::into),
+            now_playing_title: s.now_playing_title,
+            now_playing_artist: s.now_playing_artist,
             members: s.members.into_iter().map(Into::into).collect(),
         }
     }

@@ -468,6 +468,7 @@ class _SpatialGroupSheetState extends ConsumerState<_SpatialGroupSheet> {
       return _MemberActiveView(
         hostName: spatial.hostName ?? 'Lekis',
         role: spatial.localRole ?? SpatialRoleDto.fullStereo,
+        nowPlayingTitle: spatial.nowPlayingTitle,
         busy: _busy,
         onLeave: _stopGroup,
       );

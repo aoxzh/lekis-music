@@ -236,6 +236,11 @@ impl ConnectHub {
         self.with_state(|s| s.port).unwrap_or(0)
     }
 
+    pub(crate) fn device_addr(&self, device_id: &str) -> Option<(String, u16)> {
+        self.with_state(|s| s.devices.get(device_id).map(|d| (d.host.clone(), d.port)))
+            .flatten()
+    }
+
     pub(crate) fn devices(&self) -> Vec<ConnectDevice> {
         let paired: std::collections::HashSet<String> =
             self.peers.list().into_iter().map(|p| p.device_id).collect();

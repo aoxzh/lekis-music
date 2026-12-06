@@ -475,6 +475,7 @@ async fn handle_request(s: &Arc<Services>, req: Request) -> Result<Reply> {
             group_id,
             host_name,
             stream_url,
+            stream_token,
             sample_rate,
             channels: _,
             role,
@@ -482,18 +483,23 @@ async fn handle_request(s: &Arc<Services>, req: Request) -> Result<Reply> {
             delay_ms,
             muted,
             initial_clock_offset_us,
+            now_playing_title,
+            now_playing_artist,
         } => {
             super::spatial_group::handle_join(
                 s.clone(),
                 group_id,
                 host_name,
                 stream_url,
+                stream_token,
                 sample_rate,
                 role,
                 gain,
                 delay_ms,
                 muted,
                 initial_clock_offset_us,
+                now_playing_title,
+                now_playing_artist,
             )
             .await
         }
@@ -504,6 +510,8 @@ async fn handle_request(s: &Arc<Services>, req: Request) -> Result<Reply> {
             delay_ms,
             muted,
             clock_offset_us,
+            now_playing_title,
+            now_playing_artist,
         } => super::spatial_group::handle_update(
             s,
             &group_id,
@@ -512,6 +520,8 @@ async fn handle_request(s: &Arc<Services>, req: Request) -> Result<Reply> {
             delay_ms,
             muted,
             clock_offset_us,
+            now_playing_title,
+            now_playing_artist,
         ),
         Request::LeaveSpatialGroup { group_id } => {
             super::spatial_group::handle_leave(s.clone(), &group_id).await
@@ -977,6 +987,8 @@ mod tests {
                     slave.connect_spatial_state().local_role,
                     Some(SpatialRole::Right)
                 );
+                // 成员端锁定本地播放，防止两端各自播放不同步
+                assert!(slave.playback().play().is_err());
                 assert_eq!(
                     rt.block_on(host.connect_spatial_calibration(slave_id.clone()))
                         .expect("saved cal"),

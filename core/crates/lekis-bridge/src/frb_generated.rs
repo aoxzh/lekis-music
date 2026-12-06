@@ -14673,6 +14673,8 @@ impl SseDecode for crate::api::dto::connect::SpatialGroupStateDto {
         let mut var_preset = <crate::api::dto::connect::SpatialPresetDto>::sse_decode(deserializer);
         let mut var_localRole =
             <Option<crate::api::dto::connect::SpatialRoleDto>>::sse_decode(deserializer);
+        let mut var_nowPlayingTitle = <Option<String>>::sse_decode(deserializer);
+        let mut var_nowPlayingArtist = <Option<String>>::sse_decode(deserializer);
         let mut var_members =
             <Vec<crate::api::dto::connect::SpatialMemberStatusDto>>::sse_decode(deserializer);
         return crate::api::dto::connect::SpatialGroupStateDto {
@@ -14681,6 +14683,8 @@ impl SseDecode for crate::api::dto::connect::SpatialGroupStateDto {
             host_name: var_hostName,
             preset: var_preset,
             local_role: var_localRole,
+            now_playing_title: var_nowPlayingTitle,
+            now_playing_artist: var_nowPlayingArtist,
             members: var_members,
         };
     }
@@ -19371,6 +19375,8 @@ impl flutter_rust_bridge::IntoDart for crate::api::dto::connect::SpatialGroupSta
             self.host_name.into_into_dart().into_dart(),
             self.preset.into_into_dart().into_dart(),
             self.local_role.into_into_dart().into_dart(),
+            self.now_playing_title.into_into_dart().into_dart(),
+            self.now_playing_artist.into_into_dart().into_dart(),
             self.members.into_into_dart().into_dart(),
         ]
         .into_dart()
@@ -22833,6 +22839,8 @@ impl SseEncode for crate::api::dto::connect::SpatialGroupStateDto {
         <Option<String>>::sse_encode(self.host_name, serializer);
         <crate::api::dto::connect::SpatialPresetDto>::sse_encode(self.preset, serializer);
         <Option<crate::api::dto::connect::SpatialRoleDto>>::sse_encode(self.local_role, serializer);
+        <Option<String>>::sse_encode(self.now_playing_title, serializer);
+        <Option<String>>::sse_encode(self.now_playing_artist, serializer);
         <Vec<crate::api::dto::connect::SpatialMemberStatusDto>>::sse_encode(
             self.members,
             serializer,
