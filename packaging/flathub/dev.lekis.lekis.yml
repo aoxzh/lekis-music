@@ -36,8 +36,8 @@ modules:
       - install -Dm644 dev.lekis.lekis.png /app/share/icons/hicolor/256x256/apps/dev.lekis.lekis.png
     sources:
       - type: archive
-        url: https://github.com/aoxzh/lekis-music/releases/download/v0.9.0/lekis-0.9.0-linux-x64.tar.gz
-        sha256: 08a9ee37e7555c1bb110d33bb4544602b7057c1b66a24ebad011504e8a16d084
+        url: https://github.com/aoxzh/lekis-music/releases/download/v0.9.1/lekis-0.9.1-linux-x64.tar.gz
+        sha256: aab151ca7ddc78b60db07591c7d306b5573555710c813ef682ea38ab8d736f55
         x-checker-data:
           type: json
           url: https://api.github.com/repos/aoxzh/lekis-music/releases/latest

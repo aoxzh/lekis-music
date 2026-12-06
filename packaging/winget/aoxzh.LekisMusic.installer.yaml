@@ -1,6 +1,6 @@
 # yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.6.0.schema.json
 PackageIdentifier: aoxzh.LekisMusic
-PackageVersion: 0.9.0
+PackageVersion: 0.9.1
 InstallerLocale: en-US
 Platform:
   - Windows.Desktop
@@ -14,7 +14,7 @@ AppsAndFeaturesEntries:
     ProductCode: '{8E4C2E7A-3B1D-4A6F-9C5E-2D7B1F0A6C93}_is1'
 Installers:
   - Architecture: x64
-    InstallerUrl: https://github.com/aoxzh/lekis-music/releases/download/v0.9.0/lekis-0.9.0-windows-x64-setup.exe
-    InstallerSha256: D5F03AE2416E71E409FFCD822855C35E136D62B9F0F430C0B08722675B1BB8DA
+    InstallerUrl: https://github.com/aoxzh/lekis-music/releases/download/v0.9.1/lekis-0.9.1-windows-x64-setup.exe
+    InstallerSha256: 055B9EF5A1E92562045D1B0637F951B28FE8F999B170BDF2E16CAA14530D745C
 ManifestType: installer
 ManifestVersion: 1.6.0
