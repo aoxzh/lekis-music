@@ -948,7 +948,8 @@ mod tests {
             SyncAudioSink::start_with_factory(48_000, 0, 0, 1.0, false, factory).unwrap();
 
         // 模拟 360 ms 连续 20 ms 帧流，中途触发一次 flush（模拟暂停恢复 / seek）。
-        let mut base = monotonic_us() + 260_000;
+        // 使用充足提前量（420 ms）与非阻塞快推，确保高负载 CI 虚拟机上 sleep 抖动不会把测试自身喂过期。
+        let mut base = monotonic_us() + 420_000;
         for i in 0..12u32 {
             sink.push_frame(SyncPcmFrame {
                 seq: i,
@@ -959,10 +960,12 @@ mod tests {
                 paused: false,
                 samples: vec![0.2; 960],
             });
-            std::thread::sleep(Duration::from_millis(20));
+            std::thread::sleep(Duration::from_millis(8));
         }
+        // 让 80 ms 大块回调至少触发 2 轮，验证稳态不会误触发硬重同步。
+        std::thread::sleep(Duration::from_millis(180));
         // 中途 seek flush：旧进度必须被干净清零，后续帧不得被误判迟到而丢弃。
-        base = monotonic_us() + 260_000;
+        base = monotonic_us() + 420_000;
         for i in 0..10u32 {
             sink.push_frame(SyncPcmFrame {
                 seq: 100 + i,
@@ -973,8 +976,9 @@ mod tests {
                 paused: false,
                 samples: vec![0.3; 960],
             });
-            std::thread::sleep(Duration::from_millis(20));
+            std::thread::sleep(Duration::from_millis(8));
         }
+        std::thread::sleep(Duration::from_millis(180));
 
         let stats = sink.stats();
         assert_eq!(
