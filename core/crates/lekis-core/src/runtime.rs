@@ -376,7 +376,13 @@ pub(crate) fn build_services(
     let (resolve_tx, resolve_rx) = tokio::sync::mpsc::channel(16);
     let eq = Arc::new(EqControl::default());
     let crossfade = Arc::new(CrossfadeControl::default());
-    let engine = PlaybackEngine::spawn_with_controls(resolve_tx, eq.clone(), crossfade.clone());
+    let connect = connect::ConnectHub::new(&config.data_dir, platform.credentials.clone());
+    let engine = PlaybackEngine::spawn_with_controls_and_tap(
+        resolve_tx,
+        eq.clone(),
+        crossfade.clone(),
+        Some(connect.spatial_tap()),
+    );
     plugins::PluginManager::recover_interrupted_installs(&config.data_dir)?;
     let plugins = Arc::new(
         plugins::PluginManager::new(&config.data_dir, library.clone())
@@ -405,7 +411,6 @@ pub(crate) fn build_services(
     ));
     let radio = radio::RadioBrowser::new()?;
     let podcast = podcast::PodcastClient::new()?;
-    let connect = connect::ConnectHub::new(&config.data_dir, platform.credentials.clone());
     let cast = cast::CastHub::new();
 
     let services = Arc::new(Services {

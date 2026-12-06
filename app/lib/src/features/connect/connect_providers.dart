@@ -29,6 +29,11 @@ class ConnectState {
     this.pairing,
     this.controllers = const [],
     this.remoteStates = const {},
+    this.spatialGroup = const SpatialGroupStateDto(
+      mode: SpatialGroupModeDto.inactive,
+      preset: SpatialPresetDto.stereoPair,
+      members: [],
+    ),
     this.lastClosed,
     this.lastError,
   });
@@ -56,6 +61,9 @@ class ConnectState {
   /// 各台设备最近一次的远端状态（遥控页用）。
   final Map<String, RemoteStateDto> remoteStates;
 
+  /// 多设备空间声场编组状态（主控端或成员端）。
+  final SpatialGroupStateDto spatialGroup;
+
   /// 最近一次被对方断开（给一句提示用）。
   final ({String deviceId, String reason})? lastClosed;
 
@@ -72,6 +80,7 @@ class ConnectState {
     bool clearPairing = false,
     List<String>? controllers,
     Map<String, RemoteStateDto>? remoteStates,
+    SpatialGroupStateDto? spatialGroup,
     ({String deviceId, String reason})? lastClosed,
     Object? lastError,
     bool clearError = false,
@@ -84,6 +93,7 @@ class ConnectState {
     pairing: clearPairing ? null : (pairing ?? this.pairing),
     controllers: controllers ?? this.controllers,
     remoteStates: remoteStates ?? this.remoteStates,
+    spatialGroup: spatialGroup ?? this.spatialGroup,
     lastClosed: lastClosed ?? this.lastClosed,
     lastError: clearError ? null : (lastError ?? this.lastError),
   );
@@ -135,6 +145,7 @@ class ConnectNotifier extends AsyncNotifier<ConnectState> {
         settings: settings,
         devices: gateway.devices(),
         peers: gateway.pairedDevices(),
+        spatialGroup: gateway.spatialState(),
       );
     } catch (e) {
       return ConnectState(lastError: e);
@@ -180,6 +191,8 @@ class ConnectNotifier extends AsyncNotifier<ConnectState> {
         );
       case ConnectControllersChanged(:final names):
         state = AsyncData(current.copyWith(controllers: names));
+      case ConnectSpatialGroupChanged(:final state):
+        this.state = AsyncData(current.copyWith(spatialGroup: state));
     }
   }
 
@@ -279,6 +292,39 @@ class ConnectNotifier extends AsyncNotifier<ConnectState> {
     );
   }
 
+  /// 启动或热更新多设备空间声场编组。
+  Future<SpatialGroupStateDto> startSpatialGroup({
+    required List<SpatialMemberConfigDto> members,
+    required SpatialPresetDto preset,
+  }) async {
+    final next = await _gateway.spatialStart(members: members, preset: preset);
+    final current = state.value;
+    if (current != null) {
+      state = AsyncData(current.copyWith(spatialGroup: next));
+    }
+    return next;
+  }
+
+  /// 停止或退出当前多设备空间声场编组。
+  Future<void> stopSpatialGroup() async {
+    await _gateway.spatialStop();
+    final current = state.value;
+    if (current != null) {
+      state = AsyncData(current.copyWith(spatialGroup: _gateway.spatialState()));
+    }
+  }
+
+  /// 播放单台设备的辨位提示音（`"self"` 表示本机）。
+  Future<void> locateSpatialDevice(String deviceId) =>
+      _gateway.spatialLocate(deviceId);
+
+  /// 触发全员同步校准节拍音。
+  Future<void> triggerSpatialSyncClick() => _gateway.spatialSyncClick();
+
+  /// 读取上次保存的某台设备延迟校准偏移（毫秒）。
+  Future<int> savedSpatialCalibration(String deviceId) =>
+      _gateway.spatialCalibration(deviceId);
+
   /// 收起配对码（用户点了关闭）。
   void dismissPairing() {
     final current = state.value;
@@ -295,6 +341,17 @@ final incomingPairingProvider = Provider<ConnectPairingCode?>(
 /// 当前连着本机的控制端名字。
 final connectControllersProvider = Provider<List<String>>(
   (ref) => ref.watch(connectProvider).value?.controllers ?? const [],
+);
+
+/// 当前多设备空间声场状态。
+final spatialGroupProvider = Provider<SpatialGroupStateDto>(
+  (ref) =>
+      ref.watch(connectProvider.select((s) => s.value?.spatialGroup)) ??
+      const SpatialGroupStateDto(
+        mode: SpatialGroupModeDto.inactive,
+        preset: SpatialPresetDto.stereoPair,
+        members: [],
+      ),
 );
 
 /// 开始接收某台设备的状态推送（遥控页打开时调一次）。

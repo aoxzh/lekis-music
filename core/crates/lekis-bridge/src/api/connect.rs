@@ -167,7 +167,44 @@ pub async fn connect_play_on(
         .into())
 }
 
-/// Connect 事件流（设备列表、配对码、远端状态……）。
+/// Connect 事件流（设备列表、配对码、远端状态、多设备空间声场……）。
 pub fn connect_events(sink: StreamSink<ConnectEventDto>) {
     core().add_connect_listener(Arc::new(SinkConnectListener(sink)));
+}
+
+/// 当前多设备空间声场编组状态。
+#[frb(sync)]
+pub fn connect_spatial_state() -> SpatialGroupStateDto {
+    core().connect_spatial_state().into()
+}
+
+/// 启动或热更新多设备空间声场编组（本机作为主控端）。
+pub async fn connect_spatial_start(
+    members: Vec<SpatialMemberConfigDto>,
+    preset: SpatialPresetDto,
+) -> Result<SpatialGroupStateDto, CoreError> {
+    Ok(core()
+        .connect_spatial_start(members.into_iter().map(Into::into).collect(), preset.into())
+        .await?
+        .into())
+}
+
+/// 停止或退出当前多设备空间声场编组（主控解散或成员退出）。
+pub async fn connect_spatial_stop() -> Result<(), CoreError> {
+    Ok(core().connect_spatial_stop().await?)
+}
+
+/// 在指定设备上播放一声辨位提示音（`"self"` 表示本机）。
+pub async fn connect_spatial_locate(device_id: String) -> Result<(), CoreError> {
+    Ok(core().connect_spatial_locate(device_id).await?)
+}
+
+/// 让当前声场内全部设备在同一主控时刻同时发出清脆校准节拍音。
+pub async fn connect_spatial_sync_click() -> Result<(), CoreError> {
+    Ok(core().connect_spatial_sync_click().await?)
+}
+
+/// 读取上次保存的某台设备延迟校准偏移（毫秒）。
+pub async fn connect_spatial_calibration(device_id: String) -> Result<i32, CoreError> {
+    Ok(core().connect_spatial_calibration(device_id).await?)
 }

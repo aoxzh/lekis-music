@@ -136,6 +136,39 @@ Future<QueueReportDto> connectPlayOn({
   play: play,
 );
 
-/// Connect 事件流（设备列表、配对码、远端状态……）。
+/// Connect 事件流（设备列表、配对码、远端状态、多设备空间声场……）。
 Stream<ConnectEventDto> connectEvents() =>
     RustLib.instance.api.crateApiConnectConnectEvents();
+
+/// 当前多设备空间声场编组状态。
+SpatialGroupStateDto connectSpatialState() =>
+    RustLib.instance.api.crateApiConnectConnectSpatialState();
+
+/// 启动或热更新多设备空间声场编组（本机作为主控端）。
+Future<SpatialGroupStateDto> connectSpatialStart({
+  required List<SpatialMemberConfigDto> members,
+  required SpatialPresetDto preset,
+}) => RustLib.instance.api.crateApiConnectConnectSpatialStart(
+  members: members,
+  preset: preset,
+);
+
+/// 停止或退出当前多设备空间声场编组（主控解散或成员退出）。
+Future<void> connectSpatialStop() =>
+    RustLib.instance.api.crateApiConnectConnectSpatialStop();
+
+/// 在指定设备上播放一声辨位提示音（`"self"` 表示本机）。
+Future<void> connectSpatialLocate({required String deviceId}) => RustLib
+    .instance
+    .api
+    .crateApiConnectConnectSpatialLocate(deviceId: deviceId);
+
+/// 让当前声场内全部设备在同一主控时刻同时发出清脆校准节拍音。
+Future<void> connectSpatialSyncClick() =>
+    RustLib.instance.api.crateApiConnectConnectSpatialSyncClick();
+
+/// 读取上次保存的某台设备延迟校准偏移（毫秒）。
+Future<int> connectSpatialCalibration({required String deviceId}) => RustLib
+    .instance
+    .api
+    .crateApiConnectConnectSpatialCalibration(deviceId: deviceId);

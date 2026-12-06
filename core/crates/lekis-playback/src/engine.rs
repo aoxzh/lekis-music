@@ -23,6 +23,7 @@ use crate::meter::{AudioLevelMeter, AudioLevels};
 use crate::output::{AudioOutput, CpalOutput, OutputDevice, OutputMode};
 use crate::queue::{Queue, ShuffleHint};
 use crate::session::{CpalOutputFactory, OutputFactory, Session};
+use crate::spatial::AudioTap;
 use crate::tempo::TempoControl;
 use crate::MediaSource;
 use lekis_types::{LekisError, PlaybackState, RepeatMode, Result, ShuffleMode, TrackId};
@@ -150,6 +151,8 @@ pub enum EngineCommand {
     },
     /// 注入智能随机（PLY-09）的曲目艺人 / 偏好提示。
     SetShuffleHints(HashMap<TrackId, ShuffleHint>),
+    /// 声场编组开关切换时，按需重建输出流（例如独占比特完美切到共享模式以激活 PCM 分流）。
+    RefreshOutputMode,
     /// 停止并退出引擎任务。
     Shutdown,
 }
@@ -240,6 +243,7 @@ impl PlaybackEngine {
             resolver,
             Arc::new(EqControl::default()),
             Arc::new(CrossfadeControl::default()),
+            None,
             Arc::new(CpalOutputFactory),
         )
     }
@@ -252,6 +256,7 @@ impl PlaybackEngine {
             resolver,
             eq,
             Arc::new(CrossfadeControl::default()),
+            None,
             Arc::new(CpalOutputFactory),
         )
     }
@@ -262,7 +267,17 @@ impl PlaybackEngine {
         eq: Arc<EqControl>,
         crossfade: Arc<CrossfadeControl>,
     ) -> Self {
-        Self::spawn_with_output(resolver, eq, crossfade, Arc::new(CpalOutputFactory))
+        Self::spawn_with_output(resolver, eq, crossfade, None, Arc::new(CpalOutputFactory))
+    }
+
+    /// 同时接入均衡器、交叉淡入淡出与可选多设备声场 PCM 分流钩子。
+    pub fn spawn_with_controls_and_tap(
+        resolver: mpsc::Sender<ResolveRequest>,
+        eq: Arc<EqControl>,
+        crossfade: Arc<CrossfadeControl>,
+        tap: Option<Arc<dyn AudioTap>>,
+    ) -> Self {
+        Self::spawn_with_output(resolver, eq, crossfade, tap, Arc::new(CpalOutputFactory))
     }
 
     /// 和 [`Self::spawn`] 一样，但使用指定的输出后端工厂（测试注入空输出）。
@@ -270,6 +285,7 @@ impl PlaybackEngine {
         resolver: mpsc::Sender<ResolveRequest>,
         eq: Arc<EqControl>,
         crossfade: Arc<CrossfadeControl>,
+        tap: Option<Arc<dyn AudioTap>>,
         output_factory: Arc<dyn OutputFactory>,
     ) -> Self {
         let (cmd_tx, cmd_rx) = mpsc::unbounded_channel();
@@ -282,6 +298,7 @@ impl PlaybackEngine {
             eq,
             crossfade,
             meter.clone(),
+            tap,
             output_factory,
         ));
         Self {
@@ -301,6 +318,7 @@ impl PlaybackEngine {
             resolver,
             Arc::new(EqControl::default()),
             Arc::new(CrossfadeControl::default()),
+            None,
             output_factory,
         )
     }
@@ -375,6 +393,8 @@ struct State {
     ab_loop_b_ms: Option<u64>,
     /// 实时立体声电平表（挂接到每条输出会话的环形缓冲回调中）。
     meter: Arc<AudioLevelMeter>,
+    /// 可选的多设备声场实时 PCM 分流钩子。
+    tap: Option<Arc<dyn AudioTap>>,
     /// 用户选定的输出设备（PLY-05），`None` = 跟随系统默认。
     device_id: Option<String>,
     /// 输出模式（PLY-12）。
@@ -413,6 +433,7 @@ impl State {
         eq: Arc<EqControl>,
         crossfade: Arc<CrossfadeControl>,
         meter: Arc<AudioLevelMeter>,
+        tap: Option<Arc<dyn AudioTap>>,
         output_factory: Arc<dyn OutputFactory>,
         inbox: mpsc::UnboundedReceiver<EngineCommand>,
         snapshot_tx: watch::Sender<PlaybackSnapshot>,
@@ -441,6 +462,7 @@ impl State {
             ab_loop_a_ms: None,
             ab_loop_b_ms: None,
             meter,
+            tap,
             device_id: None,
             mode: OutputMode::Shared,
             gapless: true,
@@ -761,6 +783,17 @@ impl State {
                 self.mode = mode;
                 self.snap.output_mode = mode;
                 self.reopen_session().await;
+            }
+            EngineCommand::RefreshOutputMode => {
+                let tap_active = self.tap.as_ref().is_some_and(|t| t.is_active());
+                let want_shared = tap_active || self.mode == OutputMode::Shared;
+                let is_native = self
+                    .session
+                    .as_ref()
+                    .is_some_and(|s| s.native_bit_perfect());
+                if (want_shared && is_native) || (!want_shared && !is_native) {
+                    self.reopen_session().await;
+                }
             }
             EngineCommand::Shutdown => {}
         }
@@ -1124,16 +1157,22 @@ impl State {
         // 快照立刻更新，会话开好后再补上；其余命令排队等加载结束。
         let device_id = self.device_id.clone();
         let start_media = media.clone();
-        let start = Session::start_with_all_controls(
+        let effective_mode = if self.tap.as_ref().is_some_and(|t| t.is_active()) {
+            OutputMode::Shared
+        } else {
+            self.mode
+        };
+        let start = Session::start_with_all_controls_and_tap(
             &start_media,
             device_id.as_deref(),
-            self.mode,
+            effective_mode,
             self.effective_volume(),
             self.handle.clone(),
             self.eq.clone(),
             self.crossfade.clone(),
             self.tempo.clone(),
             Some(self.meter.clone()),
+            self.tap.clone(),
             self.output_factory.clone(),
         );
         tokio::pin!(start);
@@ -1447,6 +1486,7 @@ impl State {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn run(
     commands: mpsc::UnboundedReceiver<EngineCommand>,
     snapshot: watch::Sender<PlaybackSnapshot>,
@@ -1454,6 +1494,7 @@ async fn run(
     eq: Arc<EqControl>,
     crossfade: Arc<CrossfadeControl>,
     meter: Arc<AudioLevelMeter>,
+    tap: Option<Arc<dyn AudioTap>>,
     output_factory: Arc<dyn OutputFactory>,
 ) {
     let mut state = State::new(
@@ -1463,6 +1504,7 @@ async fn run(
         eq,
         crossfade,
         meter,
+        tap,
         output_factory,
         commands,
         snapshot,
@@ -1854,6 +1896,7 @@ mod tests {
             Arc::default(),
             Arc::default(),
             Arc::default(),
+            None,
             factory.clone(),
             inbox,
             snapshots,

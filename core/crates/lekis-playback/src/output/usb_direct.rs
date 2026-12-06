@@ -4,13 +4,17 @@
 //! 混音器属性；其中 `MIXER_BEHAVIOR_BIT_PERFECT` 的条目表示「混音器按这个格式原样透传」。
 //! 播放每一首前：
 //!
-//! 1. 通过 [`UsbAudioPlatform`]（桥接层用 JNI 实现）列出 USB 输出设备和它们的比特完美格式；
-//! 2. 按当前曲目的采样率 / 声道 / 位深挑一个格式（[`match_mixer`]，只接受无损容器）；
-//! 3. `setPreferredMixerAttributes(USAGE_MEDIA, device, attrs)`，再按**完全相同**的格式打开 AAudio 流
-//!    （`aaudio_direct`，只在 Android 上编译）。
+//! 1. 通过 [`UsbAudioPlatform`]（桥接层用 JNI 实现）列出 USB 输出设备和它们的混音器格式；
+//! 2. 按当前曲目的采样率 / 声道 / 位深挑一个格式（[`match_mixer`] 优先比特完美；
+//!    HAL 只报 `MIXER_BEHAVIOR_DEFAULT` 时仍锁定到列表里的同一采样率）；
+//! 3. `setPreferredMixerAttributes(USAGE_MEDIA + CONTENT_TYPE_MUSIC, device, attrs)`，
+//!    再按**完全相同**的格式打开 AAudio 流（`aaudio_direct`，只在 Android 上编译）。
 //!
-//! 任何一步不满足（没 USB 设备、系统 < 14、HAL 不支持比特完美、格式不匹配）都返回原因，
-//! 会话层退回普通共享输出，状态里写清楚原因给 UI 显示。
+//! 曲目采样率不在列表里时，不让 HAL 自己跳到设备最高采样率（常见是 384 kHz）。
+//! 共享输出改锁到最小的整数倍（44.1 kHz → 88.2 kHz），重采样发生在解码线程。
+//! 这种锁定不会被标成比特完美。
+//!
+//! 没 USB 设备、系统 < 14、或设备一个混音器格式都不报时，返回原因，会话层退回普通共享输出。
 //!
 //! 这一层不依赖 Android：平台能力抽象成 trait，单元测试用假的设备。
 
@@ -38,10 +42,20 @@ pub mod encoding {
 pub const CHANNEL_OUT_MONO: i32 = 0x4;
 /// `AudioFormat.CHANNEL_OUT_STEREO`
 pub const CHANNEL_OUT_STEREO: i32 = 0xC;
+/// `AudioMixerAttributes.MIXER_BEHAVIOR_DEFAULT`
+pub const MIXER_BEHAVIOR_DEFAULT: i32 = 0;
 /// `AudioMixerAttributes.MIXER_BEHAVIOR_BIT_PERFECT`
 pub const MIXER_BEHAVIOR_BIT_PERFECT: i32 = 1;
 /// `getSupportedMixerAttributes` 从 Android 14 开始才有。
 pub const MIN_SDK_BIT_PERFECT: i32 = 34;
+
+/// UI 状态码（放在 [`UsbDirectStatus::message`] 里）。Dart 按同样的字符串换成翻译，不要直接显示。
+/// 原生直出锁在文件采样率上，但 HAL 这条属性不是比特完美。
+pub const STATUS_MIXER_DEFAULT: &str = "mixer-default";
+/// 共享输出锁在列表里的另一个采样率上，解码线程重采样。
+pub const STATUS_RESAMPLED: &str = "resampled";
+/// 共享输出锁在文件采样率上，样本仍经过 f32 混音。
+pub const STATUS_RATE_LOCKED: &str = "rate-locked";
 
 /// 一条 `AudioMixerAttributes`（设备支持的混音器格式）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -109,13 +123,13 @@ pub enum UsbDirectState {
     Unavailable,
     /// 开了，但没有连接 USB 音频设备。
     NoDevice,
-    /// 系统版本低于 Android 14，或设备 HAL 不支持比特完美混音器。
+    /// 系统版本低于 Android 14，或设备没有报告任何混音器属性。
     Unsupported,
     /// 设备支持比特完美，但不支持当前曲目的格式，本曲已回退普通输出。
     FormatFallback,
     /// 设备支持比特完美，等待下一次播放。
     Ready,
-    /// 正在比特完美输出。
+    /// 正在把 USB 设备锁在选定的采样率上。
     Active,
     /// 设置混音器属性或打开流失败，本曲已回退普通输出。
     Failed,
@@ -259,6 +273,99 @@ pub fn match_mixer(
         })
 }
 
+/// 采样率、声道和无损容器都对得上的混音器条目。
+///
+/// 比特完美优先；没有时接受 `MIXER_BEHAVIOR_DEFAULT`。声道掩码优先精确匹配，
+/// 掩码 0（HAL 没写声道）也可以。不接受把 24 bit 塞进 16 bit 这类有损容器。
+pub fn match_listed(
+    requested: PcmFormat,
+    native: NativeSampleFormat,
+    formats: &[MixerFormat],
+) -> Option<(MixerFormat, NativePacking)> {
+    let mask = channel_mask_for(requested.channels)?;
+    let mut best: Option<(u8, u8, usize, MixerFormat, NativePacking)> = None;
+    for (pack_rank, &packing) in android_packing_candidates(native).iter().enumerate() {
+        let enc = encoding_for(packing);
+        for format in formats {
+            if format.sample_rate != requested.sample_rate || format.encoding != enc {
+                continue;
+            }
+            let behavior_rank = if format.is_bit_perfect() {
+                0u8
+            } else if format.behavior == MIXER_BEHAVIOR_DEFAULT {
+                1
+            } else {
+                continue;
+            };
+            let mask_rank = if format.channel_mask == mask {
+                0u8
+            } else if format.channel_mask == 0 {
+                1
+            } else {
+                continue;
+            };
+            let rank = (behavior_rank, mask_rank, pack_rank);
+            if best
+                .as_ref()
+                .map(|item| rank < (item.0, item.1, item.2))
+                .unwrap_or(true)
+            {
+                best = Some((behavior_rank, mask_rank, pack_rank, *format, packing));
+            }
+        }
+    }
+    best.map(|(_, _, _, format, packing)| (format, packing))
+}
+
+/// 共享输出（f32）要锁到 `rate` 时，挑一个能装下转换结果的容器。
+///
+/// 越宽越好：32 bit、24 bit、16 bit，最后才是 float。同一宽度里比特完美优先，
+/// 声道掩码优先精确匹配。重采样之后的样本本来就不是比特完美，宽容器只是少丢精度。
+fn match_shared_container(
+    rate: u32,
+    channels: u16,
+    formats: &[MixerFormat],
+) -> Option<(MixerFormat, NativePacking)> {
+    let mask = channel_mask_for(channels)?;
+    const ORDER: [(i32, NativePacking); 4] = [
+        (encoding::PCM_32BIT, NativePacking::Int32),
+        (encoding::PCM_24BIT_PACKED, NativePacking::Int24Packed),
+        (encoding::PCM_16BIT, NativePacking::Int16),
+        (encoding::PCM_FLOAT, NativePacking::Float32),
+    ];
+    let mut best: Option<(usize, u8, u8, MixerFormat, NativePacking)> = None;
+    for (enc_rank, &(encoding, packing)) in ORDER.iter().enumerate() {
+        for format in formats {
+            if format.sample_rate != rate || format.encoding != encoding {
+                continue;
+            }
+            let behavior_rank = if format.is_bit_perfect() {
+                0u8
+            } else if format.behavior == MIXER_BEHAVIOR_DEFAULT {
+                1
+            } else {
+                continue;
+            };
+            let mask_rank = if format.channel_mask == mask {
+                0u8
+            } else if format.channel_mask == 0 {
+                1
+            } else {
+                continue;
+            };
+            let rank = (enc_rank, behavior_rank, mask_rank);
+            if best
+                .as_ref()
+                .map(|item| rank < (item.0, item.1, item.2))
+                .unwrap_or(true)
+            {
+                best = Some((enc_rank, behavior_rank, mask_rank, *format, packing));
+            }
+        }
+    }
+    best.map(|(_, _, _, format, packing)| (format, packing))
+}
+
 fn source_bits(native: NativeSampleFormat) -> (u8, bool) {
     match native {
         NativeSampleFormat::Int { bits } => (bits, false),
@@ -396,24 +503,30 @@ impl UsbDirectController {
             self.set_device_status(UsbDirectState::Unsupported, &device, sdk, None, &msg);
             return Err(LekisError::new(ErrorCode::Unsupported, msg));
         }
-        if !device.supports_bit_perfect() {
-            let msg = format!(
-                "USB device {} reports no bit-perfect mixer attributes",
-                device.name
-            );
+        if device.mixer_formats.is_empty() {
+            let msg = format!("USB device {} reports no mixer attributes", device.name);
             self.set_device_status(UsbDirectState::Unsupported, &device, sdk, None, &msg);
             return Err(LekisError::new(ErrorCode::Unsupported, msg));
         }
-        match match_mixer(requested, native, &device.mixer_formats) {
+        // 比特完美优先。HAL 只给了默认行为时，只要采样率和容器对得上，仍然锁定，
+        // 否则共享模式会让 DAC 停在它自己的最高采样率（例如 384 kHz）。
+        let matched = match_mixer(requested, native, &device.mixer_formats)
+            .or_else(|| match_listed(requested, native, &device.mixer_formats));
+        match matched {
             Some((mixer, packing)) => {
+                let advertised = mixer.is_bit_perfect();
                 self.status = UsbDirectStatus {
                     enabled: true,
                     state: UsbDirectState::Ready,
                     device_name: name,
-                    device_supports_bit_perfect: true,
+                    device_supports_bit_perfect: advertised,
                     sdk_int: sdk,
                     format: Some(ActiveFormat { packing, ..wanted }),
-                    message: None,
+                    message: if advertised {
+                        None
+                    } else {
+                        Some(STATUS_MIXER_DEFAULT.to_string())
+                    },
                 };
                 Ok(Some(UsbPlan {
                     device_id: device.id,
@@ -468,10 +581,9 @@ impl UsbDirectController {
         Ok(())
     }
 
-    /// AAudio 流已经按计划打开：状态切到「比特完美」。
+    /// AAudio 流已经按计划打开。`plan` / `prepare_shared_lock` 写好的说明保留给 UI。
     pub fn mark_active(&mut self) {
         self.status.state = UsbDirectState::Active;
-        self.status.message = None;
     }
 
     /// 设置属性或开流失败：清掉首选属性，状态写失败原因（会话随后退回普通输出）。
@@ -511,6 +623,113 @@ impl UsbDirectController {
         self.applied
     }
 
+    /// 原生直出接不住这首歌时，共享输出该锁到的设备格式。
+    ///
+    /// 文件采样率在混音器列表里就用它；否则用最小的整数倍（44.1 kHz → 88.2 kHz），
+    /// 再没有整数倍就用最接近的列出采样率。返回 `None` 表示不该改普通输出的采样率。
+    pub fn shared_lock_plan(&mut self, content: PcmFormat) -> Option<UsbPlan> {
+        if !self.enabled || content.sample_rate == 0 || channel_mask_for(content.channels).is_none()
+        {
+            return None;
+        }
+        let probe = self.probe_cached()?;
+        if probe.sdk_int != 0 && probe.sdk_int < MIN_SDK_BIT_PERFECT {
+            return None;
+        }
+        let device = preferred_device(&probe.devices)?;
+        if device.mixer_formats.is_empty() {
+            return None;
+        }
+        let formats = &device.mixer_formats;
+        if let Some((mixer, packing)) =
+            match_shared_container(content.sample_rate, content.channels, formats)
+        {
+            return Some(UsbPlan {
+                device_id: device.id,
+                mixer,
+                packing,
+                format: content,
+            });
+        }
+        let mut rates: Vec<u32> = formats
+            .iter()
+            .map(|format| format.sample_rate)
+            .filter(|rate| *rate > 0)
+            .collect();
+        rates.sort_unstable();
+        rates.dedup();
+        let multiples = rates.iter().copied().filter(|rate| {
+            *rate > content.sample_rate
+                && content.sample_rate != 0
+                && rate % content.sample_rate == 0
+        });
+        for rate in multiples {
+            if let Some((mixer, packing)) = match_shared_container(rate, content.channels, formats)
+            {
+                return Some(UsbPlan {
+                    device_id: device.id,
+                    mixer,
+                    packing,
+                    format: PcmFormat {
+                        sample_rate: rate,
+                        channels: content.channels,
+                    },
+                });
+            }
+        }
+        rates.sort_by_key(|rate| {
+            (
+                rate.abs_diff(content.sample_rate),
+                if *rate >= content.sample_rate { 0 } else { 1 },
+            )
+        });
+        for rate in rates {
+            if let Some((mixer, packing)) = match_shared_container(rate, content.channels, formats)
+            {
+                return Some(UsbPlan {
+                    device_id: device.id,
+                    mixer,
+                    packing,
+                    format: PcmFormat {
+                        sample_rate: rate,
+                        channels: content.channels,
+                    },
+                });
+            }
+        }
+        None
+    }
+
+    /// 把共享输出的采样率锁到 [`Self::shared_lock_plan`] 选出的格式上。
+    ///
+    /// 设置失败时返回 `None`（状态已写成失败）。调用方再退回设备默认采样率。
+    pub fn prepare_shared_lock(&mut self, content: PcmFormat) -> Option<UsbPlan> {
+        let plan = self.shared_lock_plan(content)?;
+        if self.activate(&plan).is_err() {
+            return None;
+        }
+        let (bits, float) = match plan.packing {
+            NativePacking::Float32 => (32, true),
+            other => (other.valid_bits(), false),
+        };
+        let code = if plan.format.sample_rate == content.sample_rate {
+            STATUS_RATE_LOCKED
+        } else {
+            STATUS_RESAMPLED
+        };
+        self.status.format = Some(ActiveFormat {
+            sample_rate: plan.format.sample_rate,
+            channels: plan.format.channels,
+            source_bits: bits,
+            source_float: float,
+            packing: plan.packing,
+        });
+        self.status.message = Some(code.to_string());
+        self.status.device_supports_bit_perfect = false;
+        self.status.state = UsbDirectState::Ready;
+        Some(plan)
+    }
+
     fn probe_cached(&mut self) -> Option<UsbProbe> {
         if self.probe.is_none() {
             let platform = self.platform.as_ref()?;
@@ -547,8 +766,10 @@ impl UsbDirectController {
             }
             Some(device) => {
                 let device = device.clone();
-                let ok = (sdk == 0 || sdk >= MIN_SDK_BIT_PERFECT) && device.supports_bit_perfect();
-                let state = if ok {
+                // 有混音器列表就能锁定采样率。比特完美只决定 UI 怎么称呼这次直出。
+                let can_lock =
+                    (sdk == 0 || sdk >= MIN_SDK_BIT_PERFECT) && !device.mixer_formats.is_empty();
+                let state = if can_lock {
                     UsbDirectState::Ready
                 } else {
                     UsbDirectState::Unsupported
@@ -700,6 +921,18 @@ pub(crate) fn mark_failed_global(reason: &str) {
 #[cfg_attr(not(target_os = "android"), allow(dead_code))]
 pub(crate) fn on_shared_output_global() {
     with_global(UsbDirectController::on_shared_output);
+}
+
+/// 共享输出开流前要锁定的设备格式。没有可锁的 USB 混音器时返回 `None`。
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+pub(crate) fn shared_lock_format(content: PcmFormat) -> Option<PcmFormat> {
+    with_global(|controller| controller.shared_lock_plan(content).map(|plan| plan.format))
+}
+
+/// 见 [`UsbDirectController::prepare_shared_lock`]。
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+pub(crate) fn prepare_shared_lock(content: PcmFormat) -> Option<UsbPlan> {
+    with_global(|controller| controller.prepare_shared_lock(content))
 }
 
 #[cfg(test)]
@@ -1046,5 +1279,98 @@ mod tests {
             .unwrap()
             .unwrap();
         assert_eq!(plan.device_id, 42);
+    }
+
+    fn onix_formats() -> Vec<MixerFormat> {
+        // ColorOS 上 ONIX XI1 的形状：每个采样率都有，但 behavior 全是 DEFAULT，没有 44.1 / 48。
+        let rates = [64_000, 88_200, 96_000, 176_400, 192_000, 352_800, 384_000];
+        let encodings = [
+            encoding::PCM_16BIT,
+            encoding::PCM_24BIT_PACKED,
+            encoding::PCM_32BIT,
+        ];
+        rates
+            .into_iter()
+            .flat_map(|rate| {
+                encodings.into_iter().map(move |encoding| MixerFormat {
+                    encoding,
+                    sample_rate: rate,
+                    channel_mask: STEREO,
+                    behavior: MIXER_BEHAVIOR_DEFAULT,
+                })
+            })
+            .collect()
+    }
+
+    #[test]
+    fn default_mixer_behavior_locks_exact_rate_and_does_not_claim_bit_perfect() {
+        let platform = FakePlatform::with(36, vec![dac(onix_formats())]);
+        let mut c = controller(platform.clone());
+        assert_eq!(c.status().state, UsbDirectState::Ready);
+        assert!(!c.status().device_supports_bit_perfect);
+
+        let plan = c
+            .plan(fmt(96_000, 2), NativeSampleFormat::Int { bits: 24 })
+            .unwrap()
+            .unwrap();
+        assert_eq!(plan.mixer.sample_rate, 96_000);
+        assert_eq!(plan.mixer.behavior, MIXER_BEHAVIOR_DEFAULT);
+        assert_eq!(plan.packing, NativePacking::Int24Packed);
+        assert!(!c.status().device_supports_bit_perfect);
+        assert_eq!(c.status().message.as_deref(), Some(STATUS_MIXER_DEFAULT));
+        c.activate(&plan).unwrap();
+        c.mark_active();
+        assert_eq!(c.status().state, UsbDirectState::Active);
+        assert_eq!(c.status().message.as_deref(), Some(STATUS_MIXER_DEFAULT));
+        assert_eq!(platform.calls(), vec!["set 42 21 96000"]);
+
+        // 44.1 / 48 不在列表里，原生直出拒绝，共享输出锁到最小整数倍，而不是 384 kHz。
+        assert!(c
+            .plan(fmt(44_100, 2), NativeSampleFormat::Int { bits: 16 })
+            .is_err());
+        let locked = c.prepare_shared_lock(fmt(44_100, 2)).unwrap();
+        assert_eq!(locked.format.sample_rate, 88_200);
+        assert_eq!(locked.packing, NativePacking::Int32);
+        assert_eq!(c.status().message.as_deref(), Some(STATUS_RESAMPLED));
+        assert!(!c.status().device_supports_bit_perfect);
+        assert_eq!(platform.calls().last().unwrap(), "set 42 22 88200");
+
+        let locked = c.shared_lock_plan(fmt(48_000, 2)).unwrap();
+        assert_eq!(locked.format.sample_rate, 96_000);
+    }
+
+    #[test]
+    fn bit_perfect_entry_wins_and_unspecified_mask_can_lock() {
+        let formats = vec![
+            MixerFormat {
+                encoding: encoding::PCM_24BIT_PACKED,
+                sample_rate: 96_000,
+                channel_mask: STEREO,
+                behavior: MIXER_BEHAVIOR_DEFAULT,
+            },
+            bp(encoding::PCM_24BIT_PACKED, 96_000),
+        ];
+        let mut c = controller(FakePlatform::with(36, vec![dac(formats)]));
+        let plan = c
+            .plan(fmt(96_000, 2), NativeSampleFormat::Int { bits: 24 })
+            .unwrap()
+            .unwrap();
+        assert!(plan.mixer.is_bit_perfect());
+        assert!(c.status().device_supports_bit_perfect);
+        assert!(c.status().message.is_none());
+
+        let mask_unset = vec![MixerFormat {
+            encoding: encoding::PCM_16BIT,
+            sample_rate: 48_000,
+            channel_mask: 0,
+            behavior: MIXER_BEHAVIOR_DEFAULT,
+        }];
+        let mut c = controller(FakePlatform::with(36, vec![dac(mask_unset)]));
+        let plan = c
+            .plan(fmt(48_000, 2), NativeSampleFormat::Int { bits: 16 })
+            .unwrap()
+            .unwrap();
+        assert_eq!(plan.mixer.channel_mask, 0);
+        assert_eq!(c.status().message.as_deref(), Some(STATUS_MIXER_DEFAULT));
     }
 }

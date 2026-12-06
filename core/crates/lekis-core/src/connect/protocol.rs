@@ -177,6 +177,63 @@ pub enum Request {
         /// 被控端的曲目 ID。
         track_id: i64,
     },
+    /// 主从单调时钟探测（用于多设备空间声场毫秒级同步）。
+    ClockPing {
+        /// 主控端发送时刻（微秒）。
+        client_tx_us: i64,
+    },
+    /// 邀请被控端加入多设备空间声场编组并拉取实时 PCM 流。
+    JoinSpatialGroup {
+        /// 编组 ID。
+        group_id: String,
+        /// 主控设备名称（给从设备界面提示用）。
+        host_name: String,
+        /// 实时二进制 PCM 流地址（`http://<host>:<port>/spatial/<token>`）。
+        stream_url: String,
+        /// 音频采样率。
+        sample_rate: u32,
+        /// 声道数（`1` 或 `2`）。
+        channels: u16,
+        /// 分配给该设备的声道角色。
+        role: SpatialRole,
+        /// 线性增益（`0.0..=2.0`）。
+        gain: f32,
+        /// 延迟校准偏移（毫秒，`-500..=500`）。
+        delay_ms: i32,
+        /// 是否静音。
+        muted: bool,
+        /// 初始估算的主从时钟偏移（`slave_us - master_us`）。
+        initial_clock_offset_us: i64,
+    },
+    /// 热更新从设备的声场参数或时钟偏移（不中断音频流）。
+    UpdateSpatialMember {
+        /// 编组 ID。
+        group_id: String,
+        /// 声道角色。
+        role: SpatialRole,
+        /// 线性增益。
+        gain: f32,
+        /// 延迟校准偏移（毫秒）。
+        delay_ms: i32,
+        /// 是否静音。
+        muted: bool,
+        /// 最新估算的主从时钟偏移（微秒）。
+        #[serde(default)]
+        clock_offset_us: Option<i64>,
+    },
+    /// 通知从设备退出当前声场编组并停止同步输出。
+    LeaveSpatialGroup {
+        /// 编组 ID。
+        group_id: String,
+    },
+    /// 在从设备上播放定位提示音或全员同步校准节拍音。
+    SpatialLocateTone {
+        /// 提示音类型。
+        kind: SpatialLocateKind,
+        /// 可选的主控同步播放时间戳（微秒）。
+        #[serde(default)]
+        play_at_master_us: Option<i64>,
+    },
 }
 
 /// 播放控制动作。
@@ -245,6 +302,15 @@ pub enum Reply {
     Artwork {
         /// 封面字节的 base64；被控端也没有封面时为 `None`。
         data_base64: Option<String>,
+    },
+    /// 时钟探测回复（带被控端单调收发时间戳）。
+    ClockPong {
+        /// 原样带回主控端发送时刻（微秒）。
+        client_tx_us: i64,
+        /// 被控端收到请求时刻（微秒）。
+        server_rx_us: i64,
+        /// 被控端发出回复时刻（微秒）。
+        server_tx_us: i64,
     },
 }
 
@@ -362,6 +428,168 @@ pub struct RemoteState {
     pub shuffle: ShuffleMode,
     /// 队列版本（变了就说明队列内容变了）。
     pub queue_version: u64,
+}
+
+/// 声场成员声道角色（与 [`lekis_playback::SpatialRole`] 一一对应）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SpatialRole {
+    /// 全频立体声（全屋同步）。
+    #[default]
+    FullStereo,
+    /// 前左 / 左声道。
+    Left,
+    /// 前右 / 右声道。
+    Right,
+    /// 中置人声。
+    Center,
+    /// 低音炮（LFE）。
+    Subwoofer,
+    /// 后左环绕。
+    SurroundLeft,
+    /// 后右环绕。
+    SurroundRight,
+    /// 自定义 2D 房间方位。
+    CustomPosition,
+}
+
+impl From<SpatialRole> for lekis_playback::SpatialRole {
+    fn from(role: SpatialRole) -> Self {
+        match role {
+            SpatialRole::FullStereo => Self::FullStereo,
+            SpatialRole::Left => Self::Left,
+            SpatialRole::Right => Self::Right,
+            SpatialRole::Center => Self::Center,
+            SpatialRole::Subwoofer => Self::Subwoofer,
+            SpatialRole::SurroundLeft => Self::SurroundLeft,
+            SpatialRole::SurroundRight => Self::SurroundRight,
+            SpatialRole::CustomPosition => Self::CustomPosition,
+        }
+    }
+}
+
+impl From<lekis_playback::SpatialRole> for SpatialRole {
+    fn from(role: lekis_playback::SpatialRole) -> Self {
+        match role {
+            lekis_playback::SpatialRole::FullStereo => Self::FullStereo,
+            lekis_playback::SpatialRole::Left => Self::Left,
+            lekis_playback::SpatialRole::Right => Self::Right,
+            lekis_playback::SpatialRole::Center => Self::Center,
+            lekis_playback::SpatialRole::Subwoofer => Self::Subwoofer,
+            lekis_playback::SpatialRole::SurroundLeft => Self::SurroundLeft,
+            lekis_playback::SpatialRole::SurroundRight => Self::SurroundRight,
+            lekis_playback::SpatialRole::CustomPosition => Self::CustomPosition,
+        }
+    }
+}
+
+/// 声场编组预设。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SpatialPreset {
+    /// 双设备真立体声（左 / 右）。
+    #[default]
+    StereoPair,
+    /// 2.1（左 / 右 + 低音炮）。
+    Surround21,
+    /// 3.0（左 / 中 / 右）。
+    Surround30,
+    /// 4.0（前左 / 前右 / 后左 / 后右）。
+    Surround40,
+    /// 5.1 虚拟环绕（前左 / 前右 / 中 / 后左 / 后右 + 低音）。
+    Surround51,
+    /// 全屋立体声同步。
+    FullSync,
+    /// 用户自定义 2D 摆位。
+    Custom,
+}
+
+/// 定位 / 校准提示音类型。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SpatialLocateKind {
+    /// 单台设备辨位提示音。
+    Chime,
+    /// 全员同步延迟校准节拍音。
+    SyncClick,
+}
+
+/// 本机在空间声场中的当前角色。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SpatialGroupMode {
+    /// 未启用多设备声场。
+    #[default]
+    Inactive,
+    /// 本机为主控广播端。
+    Host,
+    /// 本机作为从设备接收主控端的空间声道流。
+    Member,
+}
+
+/// 前端提交的单个声场成员配置。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SpatialMemberConfig {
+    /// 设备 ID；`"self"` 或与本机 `device_id` 相同代表本机。
+    pub device_id: String,
+    /// 声道角色。
+    pub role: SpatialRole,
+    /// 房间 X 坐标（`-1.0..=1.0`）。
+    pub x: f32,
+    /// 房间 Y 坐标（`-1.0..=1.0`）。
+    pub y: f32,
+    /// 线性音量增益（`0.0..=2.0`）。
+    pub gain: f32,
+    /// 延迟校准偏移（毫秒，`-500..=500`）。
+    pub delay_ms: i32,
+    /// 是否静音。
+    pub muted: bool,
+}
+
+/// 声场成员实时状态（供前端画布与列表展示）。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SpatialMemberStatus {
+    /// 设备 ID（本机为 `"self"`）。
+    pub device_id: String,
+    /// 设备显示名称。
+    pub name: String,
+    /// 平台标识。
+    pub platform: String,
+    /// 是否为本机。
+    pub is_local: bool,
+    /// 声道角色。
+    pub role: SpatialRole,
+    /// 房间 X 坐标（`-1.0..=1.0`）。
+    pub x: f32,
+    /// 房间 Y 坐标（`-1.0..=1.0`）。
+    pub y: f32,
+    /// 线性音量增益。
+    pub gain: f32,
+    /// 延迟校准偏移（毫秒）。
+    pub delay_ms: i32,
+    /// 是否静音。
+    pub muted: bool,
+    /// 实时音频流是否已连通。
+    pub connected: bool,
+    /// 最近测得的网络往返延迟（毫秒）。
+    pub rtt_ms: Option<u32>,
+}
+
+/// 多设备空间声场整体状态快照。
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct SpatialGroupState {
+    /// 当前模式（未激活 / 主控端 / 成员端）。
+    pub mode: SpatialGroupMode,
+    /// 编组 ID。
+    pub group_id: Option<String>,
+    /// 主控设备名称。
+    pub host_name: Option<String>,
+    /// 当前声场预设。
+    pub preset: SpatialPreset,
+    /// 当本机是成员端时，分配给本机的角色。
+    pub local_role: Option<SpatialRole>,
+    /// 所有成员（含本机）。
+    pub members: Vec<SpatialMemberStatus>,
 }
 
 /// 写一条消息。

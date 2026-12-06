@@ -173,6 +173,8 @@ sealed class ConnectEventInfo {
           ConnectSessionClosed(deviceId: deviceId, reason: reason),
         dto.ConnectEventDto_ControllersChanged(:final names) =>
           ConnectControllersChanged(names),
+        dto.ConnectEventDto_SpatialGroupChanged(:final state) =>
+          ConnectSpatialGroupChanged(state),
       };
 }
 
@@ -244,6 +246,13 @@ final class ConnectControllersChanged extends ConnectEventInfo {
 
   /// 当前连着本机的控制端名字。
   final List<String> names;
+}
+
+/// 多设备空间声场编组状态变化。
+final class ConnectSpatialGroupChanged extends ConnectEventInfo {
+  const ConnectSpatialGroupChanged(this.state);
+
+  final dto.SpatialGroupStateDto state;
 }
 
 abstract interface class ConnectGateway {
@@ -323,6 +332,27 @@ abstract interface class ConnectGateway {
     required int positionMs,
     required bool play,
   });
+
+  /// 当前多设备空间声场状态。
+  dto.SpatialGroupStateDto spatialState();
+
+  /// 启动或热更新多设备空间声场编组。
+  Future<dto.SpatialGroupStateDto> spatialStart({
+    required List<dto.SpatialMemberConfigDto> members,
+    required dto.SpatialPresetDto preset,
+  });
+
+  /// 停止或退出当前空间声场编组。
+  Future<void> spatialStop();
+
+  /// 在某台设备上播一声辨位提示音（`"self"` 表示本机）。
+  Future<void> spatialLocate(String deviceId);
+
+  /// 向全部声场成员发送同一主控时刻的同步校准节拍音。
+  Future<void> spatialSyncClick();
+
+  /// 读取某台设备上次保存的延迟校准偏移（毫秒）。
+  Future<int> spatialCalibration(String deviceId);
 
   /// Connect 事件流（设备列表、配对码、远端状态……）。
   Stream<ConnectEventInfo> get events;
@@ -444,6 +474,29 @@ class CoreConnectGateway implements ConnectGateway {
       play: play,
     ),
   );
+
+  @override
+  dto.SpatialGroupStateDto spatialState() => core.connectSpatialState();
+
+  @override
+  Future<dto.SpatialGroupStateDto> spatialStart({
+    required List<dto.SpatialMemberConfigDto> members,
+    required dto.SpatialPresetDto preset,
+  }) => core.connectSpatialStart(members: members, preset: preset);
+
+  @override
+  Future<void> spatialStop() => core.connectSpatialStop();
+
+  @override
+  Future<void> spatialLocate(String deviceId) =>
+      core.connectSpatialLocate(deviceId: deviceId);
+
+  @override
+  Future<void> spatialSyncClick() => core.connectSpatialSyncClick();
+
+  @override
+  Future<int> spatialCalibration(String deviceId) =>
+      core.connectSpatialCalibration(deviceId: deviceId);
 
   @override
   Stream<ConnectEventInfo> get events {

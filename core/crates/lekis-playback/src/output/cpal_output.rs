@@ -96,6 +96,12 @@ impl CpalOutput {
     /// 所以把协商拆出来单独可用。挑设备与协商都和 [`AudioOutput::start`] 走同一条路径，
     /// 因此这里的结果与真正 `start` 时返回的格式一致。
     pub fn plan_format(&self, device_id: Option<&str>, requested: PcmFormat) -> Result<PcmFormat> {
+        // 采样率不在 USB 混音器列表里时，先告诉会话层要重采样到哪个整数倍，
+        // 环形缓冲必须按这个率建，不能等开流之后才发现。
+        #[cfg(target_os = "android")]
+        if let Some(locked) = super::usb_direct::shared_lock_format(requested) {
+            return Ok(locked);
+        }
         let device = self.find_device(device_id)?;
         let cfg = Self::negotiate(&device, requested)?;
         Ok(PcmFormat {
@@ -476,6 +482,11 @@ impl AudioOutput for CpalOutput {
         }
         // 换设备/换歌时先干净地关掉旧流。
         self.stop()?;
+        // 只在 Android 的速率锁定失败时把样本源换回来，其它平台这份绑定不会再赋值。
+        #[cfg(target_os = "android")]
+        let mut source = source;
+        #[cfg(not(target_os = "android"))]
+        let source = source;
 
         // 这个入口只接收 f32 样本源，没有原生格式可直送；独占请求在这里没有意义。
         // 会话层会在有原生格式时先走 `start_native`。走到这里说明必须降级。
@@ -489,9 +500,41 @@ impl AudioOutput for CpalOutput {
             mode
         };
 
-        // Android：普通输出不能停在 USB 比特完美混音器上（否则别的声音会被静音、格式被锁住）。
+        // Android：文件采样率不在混音器列表里时，锁到最小整数倍并自己开 AAudio，
+        // 避免 HAL 把 DAC 开到它的最高采样率。锁不上才清掉首选属性，走普通共享流。
         #[cfg(target_os = "android")]
-        super::usb_direct::on_shared_output_global();
+        if let Some(plan) = super::usb_direct::prepare_shared_lock(requested) {
+            match super::aaudio_direct::AaudioDirectStream::start_f32(
+                plan.device_id,
+                plan.format,
+                plan.packing,
+                source,
+            ) {
+                Ok(stream) => {
+                    let format = stream.format();
+                    self.usb = Some(stream);
+                    self.playing = true;
+                    self.format = Some(format);
+                    self.mode = OutputMode::Shared;
+                    super::usb_direct::mark_active_global();
+                    return Ok(format);
+                }
+                Err(failure) => {
+                    tracing::warn!(
+                        target: "playback::usb",
+                        error = %failure.error,
+                        "USB sample-rate lock was rejected; opening the normal shared stream"
+                    );
+                    super::usb_direct::mark_failed_global(&failure.error.message);
+                    match failure.source {
+                        Some(recovered) => source = recovered,
+                        None => return Err(failure.error),
+                    }
+                }
+            }
+        } else {
+            super::usb_direct::on_shared_output_global();
+        }
 
         let device = self.find_device(device_id)?;
         let cfg = Self::negotiate(&device, requested)?;

@@ -13,6 +13,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lekis/src/widgets/adaptive_panel.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../bridge/dto.dart'
+    show SpatialGroupModeDto, SpatialGroupStateDto, SpatialRoleDto;
 import '../../rust/api/cast.dart' show CastDeviceDto, CastKindDto, CastPlaybackStateDto;
 import '../../theme/theme.dart';
 import '../player/player_providers.dart';
@@ -23,6 +25,7 @@ import 'connect_providers.dart';
 import 'connect_strings.dart';
 import 'connect_ui.dart';
 import 'remote_control_page.dart';
+import 'spatial_group_sheet.dart';
 
 /// 设备按钮：局域网里有其他 Lekis 或正在投放时高亮；`alwaysShow` 为 true 时常驻。
 class ConnectDeviceButton extends ConsumerWidget {
@@ -38,14 +41,28 @@ class ConnectDeviceButton extends ConsumerWidget {
     final any = ref.watch(hasConnectDevicesProvider);
     final active = ref.watch(activeRemoteDeviceProvider);
     final castActive = ref.watch(castProvider.select((s) => s.active));
-    final isActive = active != null || castActive != null;
+    final spatial = ref.watch(spatialGroupProvider);
+    final spatialActive = spatial.mode != SpatialGroupModeDto.inactive;
+    final isActive = active != null || castActive != null || spatialActive;
     if (!any && !alwaysShow && !isActive) return const SizedBox.shrink();
     final colors = context.lekisColors;
-    final tooltip = castActive != null
+    final tooltip = spatialActive
+        ? (spatial.mode == SpatialGroupModeDto.host
+              ? ConnectStrings.spatialActiveHost(spatial.members.length)
+              : ConnectStrings.spatialActiveMember(
+                  spatial.hostName ?? 'Lekis',
+                  spatial.localRole ?? SpatialRoleDto.fullStereo,
+                ))
+        : castActive != null
         ? ConnectStrings.castActiveOn(castActive.deviceName)
         : active != null
         ? ConnectStrings.playingOnDevice(active.name)
         : ConnectStrings.pickerTooltip;
+    final iconData = spatialActive
+        ? Icons.surround_sound_rounded
+        : castActive != null
+        ? Icons.cast_connected_rounded
+        : Icons.devices_rounded;
     return IconButton(
       key: buttonKey,
       tooltip: tooltip,
@@ -54,11 +71,8 @@ class ConnectDeviceButton extends ConsumerWidget {
         minWidth: LekisSizes.touchTargetMin,
         minHeight: LekisSizes.touchTargetMin,
       ),
-      icon: Icon(castActive != null ? Icons.cast_connected_rounded : Icons.devices_rounded),
-      selectedIcon: Icon(
-        castActive != null ? Icons.cast_connected_rounded : Icons.devices_rounded,
-        color: colors.accent,
-      ),
+      icon: Icon(iconData),
+      selectedIcon: Icon(iconData, color: colors.accent),
       onPressed: () => showConnectDevicePicker(context, ref),
     );
   }
@@ -86,6 +100,10 @@ final class _PickCastDevice extends _Pick {
   final CastDeviceDto device;
 }
 
+final class _PickSpatialGroup extends _Pick {
+  const _PickSpatialGroup();
+}
+
 /// 打开设备列表，并执行用户的选择。
 Future<void> showConnectDevicePicker(
   BuildContext context,
@@ -110,6 +128,8 @@ Future<void> showConnectDevicePicker(
       await _useDevice(context, ref, device, transfer: transfer);
     case _PickCastDevice(:final device):
       await _castToDevice(context, ref, device);
+    case _PickSpatialGroup():
+      await showSpatialGroupSheet(context, ref);
   }
 }
 
@@ -250,6 +270,12 @@ class _DeviceListState extends ConsumerState<_DeviceList> {
                 : ConnectStrings.backToThisDevice,
           ),
           onTap: () => Navigator.of(context).pop(const _PickThisDevice()),
+        ),
+        _SpatialEntryTile(
+          spatial: ref.watch(spatialGroupProvider),
+          onOpen: () => Navigator.of(context).pop(const _PickSpatialGroup()),
+          onStop: () =>
+              unawaited(ref.read(connectProvider.notifier).stopSpatialGroup()),
         ),
         Flexible(
           child: ListView(
@@ -522,6 +548,115 @@ class _DeviceTile extends StatelessWidget {
       ),
       onTap: () =>
           Navigator.of(context).pop(_PickDevice(device, transfer: true)),
+    );
+  }
+}
+
+class _SpatialEntryTile extends StatelessWidget {
+  const _SpatialEntryTile({
+    required this.spatial,
+    required this.onOpen,
+    required this.onStop,
+  });
+
+  final SpatialGroupStateDto spatial;
+  final VoidCallback onOpen;
+  final VoidCallback onStop;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.lekisColors;
+    final theme = Theme.of(context);
+    final isHost = spatial.mode == SpatialGroupModeDto.host;
+    final isMember = spatial.mode == SpatialGroupModeDto.member;
+    final active = isHost || isMember;
+
+    if (!active) {
+      return ListTile(
+        key: const ValueKey('connect.pick.spatial'),
+        leading: Icon(Icons.surround_sound_rounded, color: colors.accent),
+        title: Text(ConnectStrings.spatialTitle),
+        subtitle: Text(ConnectStrings.spatialSubtitle),
+        trailing: const Icon(Icons.chevron_right_rounded),
+        onTap: onOpen,
+      );
+    }
+
+    final title = isHost
+        ? ConnectStrings.spatialActiveHost(spatial.members.length)
+        : ConnectStrings.spatialActiveMember(
+            spatial.hostName ?? 'Lekis',
+            spatial.localRole ?? SpatialRoleDto.fullStereo,
+          );
+    final roleBadges = [
+      for (final m in spatial.members)
+        '${m.name} (${ConnectStrings.spatialRoleShort(m.role)})',
+    ].join(' · ');
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        LekisSpacing.md,
+        LekisSpacing.xxs,
+        LekisSpacing.md,
+        LekisSpacing.xs,
+      ),
+      child: DecoratedBox(
+        key: const ValueKey('connect.pick.spatial.active'),
+        decoration: BoxDecoration(
+          color: colors.accentSoft,
+          borderRadius: BorderRadius.circular(LekisRadius.button),
+          border: Border.all(color: colors.accent.withValues(alpha: 0.45)),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(
+            LekisSpacing.md,
+            LekisSpacing.sm,
+            LekisSpacing.sm,
+            LekisSpacing.sm,
+          ),
+          child: Row(
+            children: [
+              Icon(Icons.surround_sound_rounded, color: colors.accent),
+              const SizedBox(width: LekisSpacing.sm),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        color: colors.accent,
+                      ),
+                    ),
+                    if (isHost && roleBadges.isNotEmpty) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        roleBadges,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: colors.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              TextButton(
+                onPressed: onOpen,
+                child: Text(ConnectStrings.spatialAdjust),
+              ),
+              IconButton(
+                tooltip: isHost
+                    ? ConnectStrings.spatialDisband
+                    : ConnectStrings.spatialLeave,
+                icon: const Icon(Icons.close_rounded, size: 18),
+                onPressed: onStop,
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

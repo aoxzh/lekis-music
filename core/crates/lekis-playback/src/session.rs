@@ -45,6 +45,7 @@ use crate::output::ring_source::{
 };
 use crate::output::{AudioOutput, CpalOutput, OutputMode};
 use crate::resample::FormatConverter;
+use crate::spatial::AudioTap;
 use crate::tempo::{TempoControl, TempoProcessor};
 use crate::MediaSource;
 use lekis_types::{AudioProps, LekisError, Result, TrackId};
@@ -204,6 +205,8 @@ pub struct Session {
     output_stopped: bool,
     /// 可选的实时立体声电平表（暂停/停止时复位为静音）。
     meter: Option<Arc<AudioLevelMeter>>,
+    /// 可选的多设备声场实时 PCM 分流钩子。
+    tap: Option<Arc<dyn AudioTap>>,
     /// 倍速不变调 / 跳过静音控制句柄。
     tempo: Arc<TempoControl>,
     /// 供变速播放平滑累计内容位置的单调锚点（微秒）。
@@ -356,6 +359,37 @@ impl Session {
         meter: Option<Arc<AudioLevelMeter>>,
         output_factory: Arc<dyn OutputFactory>,
     ) -> Result<Self> {
+        Self::start_with_all_controls_and_tap(
+            media,
+            device_id,
+            mode,
+            volume,
+            handle,
+            eq,
+            crossfade,
+            tempo,
+            meter,
+            None,
+            output_factory,
+        )
+        .await
+    }
+
+    /// 完整装配入口（额外接入可选的实时 PCM 分流钩子 [`AudioTap`]）。
+    #[allow(clippy::too_many_arguments)]
+    pub async fn start_with_all_controls_and_tap(
+        media: &MediaSource,
+        device_id: Option<&str>,
+        mode: OutputMode,
+        volume: f32,
+        handle: Handle,
+        eq: Arc<EqControl>,
+        crossfade: Arc<CrossfadeControl>,
+        tempo: Arc<TempoControl>,
+        meter: Option<Arc<AudioLevelMeter>>,
+        tap: Option<Arc<dyn AudioTap>>,
+        output_factory: Arc<dyn OutputFactory>,
+    ) -> Result<Self> {
         let stop = Arc::new(AtomicBool::new(false));
         let volume_atom = Arc::new(AtomicU32::new(volume.clamp(0.0, 1.0).to_bits()));
         let eof = Arc::new(AtomicBool::new(false));
@@ -391,6 +425,7 @@ impl Session {
         let t_eq = eq.clone();
         let t_crossfade = crossfade.clone();
         let t_tempo = tempo.clone();
+        let t_tap = tap.clone();
         let join = std::thread::Builder::new()
             .name("lekis-decode".to_string())
             .spawn(move || {
@@ -469,6 +504,7 @@ impl Session {
                             &mut equalizer,
                             &t_crossfade,
                             &t_tempo,
+                            t_tap.as_ref(),
                         );
                     }
                     WorkerWire::Native {
@@ -714,6 +750,7 @@ impl Session {
             paused: false,
             output_stopped: false,
             meter,
+            tap,
             tempo,
             pos_last_played: AtomicU64::new(0),
             pos_accum_us: AtomicU64::new(0),
@@ -868,6 +905,13 @@ impl Session {
             .commands
             .send(WorkerCmd::Seek(position_ms))
             .map_err(|_| LekisError::internal("decode thread has stopped"));
+        if result.is_ok() {
+            if let Some(tap) = self.tap.as_ref() {
+                if tap.is_active() {
+                    tap.on_seek();
+                }
+            }
+        }
         if !self.native_bit_perfect {
             // flush 在回调里还会再 reset 一次；这里保证暂停中 seek 之后恢复能淡入。
             self.fade_in();
@@ -915,6 +959,11 @@ impl Session {
                 if let Some(meter) = self.meter.as_ref() {
                     meter.reset();
                 }
+                if let Some(tap) = self.tap.as_ref() {
+                    if tap.is_active() {
+                        tap.on_pause(true);
+                    }
+                }
                 Ok(())
             }
             Err(e) => {
@@ -942,6 +991,11 @@ impl Session {
         match self.output.resume() {
             Ok(()) => {
                 self.paused = false;
+                if let Some(tap) = self.tap.as_ref() {
+                    if tap.is_active() {
+                        tap.on_pause(false);
+                    }
+                }
                 Ok(())
             }
             Err(e) => {
@@ -1038,6 +1092,11 @@ impl Session {
         let _ = self.output.stop();
         if let Some(meter) = self.meter.as_ref() {
             meter.reset();
+        }
+        if let Some(tap) = self.tap.as_ref() {
+            if tap.is_active() {
+                tap.on_stop();
+            }
         }
     }
 }
@@ -1191,6 +1250,7 @@ fn decode_loop(
     equalizer: &mut ParametricEq,
     crossfade: &CrossfadeControl,
     tempo: &TempoControl,
+    tap: Option<&Arc<dyn AudioTap>>,
 ) {
     let device_channels = usize::from(device_format.channels.max(1));
     let mut buffer: Vec<f32> = Vec::with_capacity(device_channels * 4_096);
@@ -1403,9 +1463,7 @@ fn decode_loop(
                     ctx.eof.store(false, Ordering::Release);
                     cf.boundary_pushed = true;
                 }
-                process_output(&mut mixed, device_format.channels, equalizer, &mut clipper);
-                let written = ctx.writer.push_blocking(&mixed, &ctx.stop);
-                ctx.progress.add_pushed(written as u64);
+                emit_pcm_chunk(&mut mixed, device_format, equalizer, &mut clipper, ctx, tap);
                 if ctx.stop.load(Ordering::Relaxed) {
                     return;
                 }
@@ -1429,9 +1487,7 @@ fn decode_loop(
                 // 把 incoming_queue 里已经多解出来的部分原样推出去，保证下一首逐样本连续。
                 if !cf.incoming_queue.is_empty() {
                     let mut rem = std::mem::take(&mut cf.incoming_queue);
-                    process_output(&mut rem, device_format.channels, equalizer, &mut clipper);
-                    let written = ctx.writer.push_blocking(&rem, &ctx.stop);
-                    ctx.progress.add_pushed(written as u64);
+                    emit_pcm_chunk(&mut rem, device_format, equalizer, &mut clipper, ctx, tap);
                     if ctx.stop.load(Ordering::Relaxed) {
                         return;
                     }
@@ -1492,6 +1548,7 @@ fn decode_loop(
                         &mut converted,
                         equalizer,
                         &mut clipper,
+                        tap,
                     ) {
                         active_device_frames = 0;
                         loudness.reset();
@@ -1505,9 +1562,10 @@ fn decode_loop(
             flush_converter_tail(
                 &mut active,
                 ctx,
-                device_format.channels,
+                device_format,
                 equalizer,
                 &mut clipper,
+                tap,
             );
             ctx.eof.store(true, Ordering::Release);
             return;
@@ -1621,9 +1679,7 @@ fn decode_loop(
             }
             &mut stretched
         };
-        process_output(final_push, device_format.channels, equalizer, &mut clipper);
-        let written = ctx.writer.push_blocking(final_push, &ctx.stop);
-        ctx.progress.add_pushed(written as u64);
+        emit_pcm_chunk(final_push, device_format, equalizer, &mut clipper, ctx, tap);
     }
 }
 
@@ -1730,6 +1786,7 @@ fn prepare_next(
 }
 
 /// 把预装好的下一首接进同一条环形缓冲。返回 `false` 表示播放正在停止。
+#[allow(clippy::too_many_arguments)]
 fn splice_next(
     active: &mut ActiveTrack,
     next: PreparedTrack,
@@ -1738,6 +1795,7 @@ fn splice_next(
     converted: &mut Vec<f32>,
     equalizer: &mut ParametricEq,
     clipper: &mut SoftClipper,
+    tap: Option<&Arc<dyn AudioTap>>,
 ) -> bool {
     let format_changed = next.format != active.format;
     let (converter, mut flushed) = match next.converter {
@@ -1762,9 +1820,7 @@ fn splice_next(
     if let Some(tail) = flushed.as_mut() {
         if !tail.is_empty() {
             // 尾巴也是设备格式，必须走同一级 EQ + 限幅，否则拼接点会不一致。
-            process_output(tail, device_format.channels, equalizer, clipper);
-            let written = ctx.writer.push_blocking(tail, &ctx.stop);
-            ctx.progress.add_pushed(written as u64);
+            emit_pcm_chunk(tail, device_format, equalizer, clipper, ctx, tap);
             if ctx.stop.load(Ordering::Relaxed) {
                 return false;
             }
@@ -1821,9 +1877,10 @@ fn splice_next(
 fn flush_converter_tail(
     active: &mut ActiveTrack,
     ctx: &mut WorkerCtx,
-    device_channels: u16,
+    device_format: PcmFormat,
     equalizer: &mut ParametricEq,
     clipper: &mut SoftClipper,
+    tap: Option<&Arc<dyn AudioTap>>,
 ) {
     let Some(mut converter) = active.converter.take() else {
         return;
@@ -1831,10 +1888,38 @@ fn flush_converter_tail(
     let mut tail = Vec::new();
     converter.finish(&mut tail);
     if !tail.is_empty() {
-        process_output(&mut tail, device_channels, equalizer, clipper);
-        let written = ctx.writer.push_blocking(&tail, &ctx.stop);
-        ctx.progress.add_pushed(written as u64);
+        emit_pcm_chunk(&mut tail, device_format, equalizer, clipper, ctx, tap);
     }
+}
+
+/// 共享链路统一出口：EQ + 软限幅 → 可选声场分流钩子 → 推入本机环形缓冲。
+fn emit_pcm_chunk(
+    samples: &mut [f32],
+    device_format: PcmFormat,
+    equalizer: &mut ParametricEq,
+    clipper: &mut SoftClipper,
+    ctx: &mut WorkerCtx,
+    tap: Option<&Arc<dyn AudioTap>>,
+) {
+    process_output(samples, device_format.channels, equalizer, clipper);
+    if let Some(tap) = tap {
+        if tap.is_active() {
+            let channels = u64::from(device_format.channels.max(1));
+            let queued_frames = ctx
+                .progress
+                .pushed_samples()
+                .saturating_sub(ctx.progress.played_samples())
+                / channels;
+            tap.on_pcm(
+                samples,
+                device_format.sample_rate,
+                device_format.channels,
+                queued_frames,
+            );
+        }
+    }
+    let written = ctx.writer.push_blocking(samples, &ctx.stop);
+    ctx.progress.add_pushed(written as u64);
 }
 
 /// 每毫秒的样本数（采样率 × 声道数 / 1000），用于把「已播放样本数」换算成毫秒。

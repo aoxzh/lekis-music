@@ -11,7 +11,7 @@ import 'package:freezed_annotation/freezed_annotation.dart' hide protected;
 import 'playback.dart';
 part 'connect.freezed.dart';
 
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
 
 /// 局域网里的一台 Lekis（mDNS 看到的或手动添加的）。
 class ConnectDeviceDto {
@@ -127,6 +127,12 @@ sealed class ConnectEventDto with _$ConnectEventDto {
     /// 当前连着本机的控制端名字。
     required List<String> names,
   }) = ConnectEventDto_ControllersChanged;
+
+  /// 多设备空间声场编组状态变化（主控端或成员端）。
+  const factory ConnectEventDto.spatialGroupChanged({
+    /// 最新声场编组状态。
+    required SpatialGroupStateDto state,
+  }) = ConnectEventDto_SpatialGroupChanged;
 }
 
 /// 「在其他设备上播放」的设置。
@@ -433,4 +439,262 @@ class RemoteTrackDto {
           album == other.album &&
           durationMs == other.durationMs &&
           via == other.via;
+}
+
+/// 本机在空间声场中的角色。
+enum SpatialGroupModeDto {
+  /// 未启用。
+  inactive,
+
+  /// 本机为主控广播端。
+  host,
+
+  /// 本机作为成员端接收主控空间流。
+  member,
+}
+
+/// 多设备空间声场整体状态快照。
+class SpatialGroupStateDto {
+  /// 当前模式。
+  final SpatialGroupModeDto mode;
+
+  /// 编组 ID。
+  final String? groupId;
+
+  /// 主控设备名称。
+  final String? hostName;
+
+  /// 当前声场预设。
+  final SpatialPresetDto preset;
+
+  /// 成员模式下分配给本机的角色。
+  final SpatialRoleDto? localRole;
+
+  /// 编组内全部成员。
+  final List<SpatialMemberStatusDto> members;
+
+  const SpatialGroupStateDto({
+    required this.mode,
+    this.groupId,
+    this.hostName,
+    required this.preset,
+    this.localRole,
+    required this.members,
+  });
+
+  @override
+  int get hashCode =>
+      mode.hashCode ^
+      groupId.hashCode ^
+      hostName.hashCode ^
+      preset.hashCode ^
+      localRole.hashCode ^
+      members.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is SpatialGroupStateDto &&
+          runtimeType == other.runtimeType &&
+          mode == other.mode &&
+          groupId == other.groupId &&
+          hostName == other.hostName &&
+          preset == other.preset &&
+          localRole == other.localRole &&
+          members == other.members;
+}
+
+/// 单个声场成员的配置参数（前端传给核心）。
+class SpatialMemberConfigDto {
+  /// 设备 ID（`"self"` 表示本机）。
+  final String deviceId;
+
+  /// 声道角色。
+  final SpatialRoleDto role;
+
+  /// 房间 X 坐标（`-1.0..=1.0`）。
+  final double x;
+
+  /// 房间 Y 坐标（`-1.0..=1.0`）。
+  final double y;
+
+  /// 线性音量增益（`0.0..=2.0`）。
+  final double gain;
+
+  /// 延迟校准偏移（毫秒，`-500..=500`）。
+  final int delayMs;
+
+  /// 是否静音。
+  final bool muted;
+
+  const SpatialMemberConfigDto({
+    required this.deviceId,
+    required this.role,
+    required this.x,
+    required this.y,
+    required this.gain,
+    required this.delayMs,
+    required this.muted,
+  });
+
+  @override
+  int get hashCode =>
+      deviceId.hashCode ^
+      role.hashCode ^
+      x.hashCode ^
+      y.hashCode ^
+      gain.hashCode ^
+      delayMs.hashCode ^
+      muted.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is SpatialMemberConfigDto &&
+          runtimeType == other.runtimeType &&
+          deviceId == other.deviceId &&
+          role == other.role &&
+          x == other.x &&
+          y == other.y &&
+          gain == other.gain &&
+          delayMs == other.delayMs &&
+          muted == other.muted;
+}
+
+/// 声场成员实时状态（核心推给前端）。
+class SpatialMemberStatusDto {
+  /// 设备 ID（本机为 `"self"`）。
+  final String deviceId;
+
+  /// 设备显示名称。
+  final String name;
+
+  /// 平台标识。
+  final String platform;
+
+  /// 是否本机。
+  final bool isLocal;
+
+  /// 声道角色。
+  final SpatialRoleDto role;
+
+  /// 房间 X 坐标。
+  final double x;
+
+  /// 房间 Y 坐标。
+  final double y;
+
+  /// 线性音量增益。
+  final double gain;
+
+  /// 延迟校准偏移（毫秒）。
+  final int delayMs;
+
+  /// 是否静音。
+  final bool muted;
+
+  /// 实时音频流是否已连通。
+  final bool connected;
+
+  /// 最近测得的网络往返延迟（毫秒）。
+  final int? rttMs;
+
+  const SpatialMemberStatusDto({
+    required this.deviceId,
+    required this.name,
+    required this.platform,
+    required this.isLocal,
+    required this.role,
+    required this.x,
+    required this.y,
+    required this.gain,
+    required this.delayMs,
+    required this.muted,
+    required this.connected,
+    this.rttMs,
+  });
+
+  @override
+  int get hashCode =>
+      deviceId.hashCode ^
+      name.hashCode ^
+      platform.hashCode ^
+      isLocal.hashCode ^
+      role.hashCode ^
+      x.hashCode ^
+      y.hashCode ^
+      gain.hashCode ^
+      delayMs.hashCode ^
+      muted.hashCode ^
+      connected.hashCode ^
+      rttMs.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is SpatialMemberStatusDto &&
+          runtimeType == other.runtimeType &&
+          deviceId == other.deviceId &&
+          name == other.name &&
+          platform == other.platform &&
+          isLocal == other.isLocal &&
+          role == other.role &&
+          x == other.x &&
+          y == other.y &&
+          gain == other.gain &&
+          delayMs == other.delayMs &&
+          muted == other.muted &&
+          connected == other.connected &&
+          rttMs == other.rttMs;
+}
+
+/// 声场编组预设。
+enum SpatialPresetDto {
+  /// 双设备真立体声（左 / 右）。
+  stereoPair,
+
+  /// 2.1（左 / 右 + 低音炮）。
+  surround21,
+
+  /// 3.0（左 / 中 / 右）。
+  surround30,
+
+  /// 4.0（前左 / 前右 / 后左 / 后右）。
+  surround40,
+
+  /// 5.1 虚拟环绕。
+  surround51,
+
+  /// 全屋立体声同步。
+  fullSync,
+
+  /// 自定义 2D 摆位。
+  custom,
+}
+
+/// 声场成员声道角色。
+enum SpatialRoleDto {
+  /// 全频立体声（全屋同步）。
+  fullStereo,
+
+  /// 前左 / 左声道。
+  left,
+
+  /// 前右 / 右声道。
+  right,
+
+  /// 中置人声。
+  center,
+
+  /// 低音炮（LFE）。
+  subwoofer,
+
+  /// 后左环绕。
+  surroundLeft,
+
+  /// 后右环绕。
+  surroundRight,
+
+  /// 自定义 2D 房间方位。
+  customPosition,
 }

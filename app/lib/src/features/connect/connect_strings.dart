@@ -1,7 +1,8 @@
 // 「在其他设备上播放」（Lekis Connect）的界面文案（中英双语）。
 
 import '../../l10n/app_l10n.dart';
-import '../../bridge/dto.dart' show MediaViaDto;
+import '../../bridge/dto.dart'
+    show MediaViaDto, SpatialPresetDto, SpatialRoleDto;
 
 abstract final class ConnectStrings {
   static String get title => L10n.tr('在其他设备上播放', 'Play on Other Devices');
@@ -145,4 +146,87 @@ abstract final class ConnectStrings {
   static String get castNothingPlaying =>
       L10n.tr('请先选择一首歌曲开始播放，再投放到音箱', 'Start playing a track before casting');
   static String get castFailed => L10n.tr('投放失败', 'Casting failed');
+
+  // 多设备空间声场（Spatial Soundfield）
+  static String get spatialTitle => L10n.tr('多设备空间声场', 'Multi-Device Spatial Audio');
+  static String get spatialSubtitle => L10n.tr(
+    '把多台设备组合成左右声道、2.1 或空间环绕音箱阵',
+    'Combine devices into stereo pairs, 2.1, or surround soundfields',
+  );
+  static String get spatialStageHint => L10n.tr(
+    '拖动节点调整方位，点击节点发定位测试音',
+    'Drag nodes to place speakers; tap a node to play a locate chime',
+  );
+  static String get spatialFront => L10n.tr('前', 'F');
+  static String get spatialRear => L10n.tr('后', 'B');
+  static String get spatialLeft => L10n.tr('左', 'L');
+  static String get spatialRight => L10n.tr('右', 'R');
+  static String spatialActiveHost(int count) => L10n.tr(
+    '空间声场运行中 · $count 台设备',
+    'Spatial soundfield active · $count devices',
+  );
+  static String spatialActiveMember(String hostName, SpatialRoleDto role) =>
+      L10n.tr(
+        '正在作为「${spatialRoleLabel(role)}」参与 $hostName 的声场',
+        'Playing ${spatialRoleLabel(role)} in $hostName\'s soundfield',
+      );
+  static String get spatialAdjust => L10n.tr('调整声场', 'Configure');
+  static String get spatialDisband => L10n.tr('解散声场', 'Stop Group');
+  static String get spatialLeave => L10n.tr('退出声场', 'Leave Group');
+  static String spatialStartWithCount(int count) =>
+      L10n.tr('启动声场（$count 台设备）', 'Start Soundfield ($count)');
+  static String get spatialApply => L10n.tr('应用更改', 'Apply');
+  static String get spatialLocate => L10n.tr('定位音', 'Locate');
+  static String get spatialSyncClick => L10n.tr('同步校准音', 'Sync Click');
+  static String get spatialSyncClickHint => L10n.tr(
+    '已向全部设备发送同步节拍音，若听到重音可微调下方延迟滑块',
+    'Sync click sent to all devices; adjust delay sliders until clicks align',
+  );
+  static String get spatialGain => L10n.tr('声道音量', 'Gain');
+  static String get spatialDelay => L10n.tr('延迟校准', 'Delay Offset');
+  static String get spatialDevicesHeader =>
+      L10n.tr('参与设备与声道微调', 'Participating Devices');
+  static String get spatialEmptyHint => L10n.tr(
+    '在另一台设备上打开同一局域网下的 Lekis，即可勾选组建立体声或空间环绕。',
+    'Open Lekis on another device on the same LAN to build a stereo or surround group.',
+  );
+  static String get spatialNeedDevices =>
+      L10n.tr('请至少勾选一台设备参与声场', 'Select at least one device');
+  static String get spatialFailed =>
+      L10n.tr('声场编组操作失败', 'Spatial group action failed');
+  static String get spatialConnecting => L10n.tr('连接流中…', 'Connecting…');
+  static String get spatialSynced => L10n.tr('已同步', 'Synced');
+  static String get spatialRoleLabelTitle => L10n.tr('声道角色', 'Channel Role');
+
+  static String spatialPresetLabel(SpatialPresetDto preset) => switch (preset) {
+    SpatialPresetDto.stereoPair => L10n.tr('立体声 2.0', 'Stereo 2.0'),
+    SpatialPresetDto.surround21 => L10n.tr('2.1 低音', '2.1 Sub'),
+    SpatialPresetDto.surround30 => L10n.tr('3.0 声场', '3.0 Stage'),
+    SpatialPresetDto.surround40 => L10n.tr('4.0 环绕', '4.0 Quad'),
+    SpatialPresetDto.surround51 => L10n.tr('5.1 空间', '5.1 Spatial'),
+    SpatialPresetDto.fullSync => L10n.tr('全屋同步', 'Full Sync'),
+    SpatialPresetDto.custom => L10n.tr('自由摆位', 'Custom 2D'),
+  };
+
+  static String spatialRoleLabel(SpatialRoleDto role) => switch (role) {
+    SpatialRoleDto.fullStereo => L10n.tr('全频立体声', 'Full Stereo'),
+    SpatialRoleDto.left => L10n.tr('左声道', 'Left (FL)'),
+    SpatialRoleDto.right => L10n.tr('右声道', 'Right (FR)'),
+    SpatialRoleDto.center => L10n.tr('中置人声', 'Center (C)'),
+    SpatialRoleDto.subwoofer => L10n.tr('低音炮', 'Subwoofer'),
+    SpatialRoleDto.surroundLeft => L10n.tr('后左环绕', 'Rear Left'),
+    SpatialRoleDto.surroundRight => L10n.tr('后右环绕', 'Rear Right'),
+    SpatialRoleDto.customPosition => L10n.tr('自由方位', '2D Position'),
+  };
+
+  static String spatialRoleShort(SpatialRoleDto role) => switch (role) {
+    SpatialRoleDto.fullStereo => '2.0',
+    SpatialRoleDto.left => 'L',
+    SpatialRoleDto.right => 'R',
+    SpatialRoleDto.center => 'C',
+    SpatialRoleDto.subwoofer => 'LFE',
+    SpatialRoleDto.surroundLeft => 'SL',
+    SpatialRoleDto.surroundRight => 'SR',
+    SpatialRoleDto.customPosition => '3D',
+  };
 }

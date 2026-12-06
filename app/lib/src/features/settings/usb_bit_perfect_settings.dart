@@ -66,9 +66,22 @@ class UsbBitPerfectStatusTile extends ConsumerWidget {
             describeUsbBitPerfectStatus(status),
             style: failed ? TextStyle(color: colors.danger) : null,
           ),
-          // 真正直出（或已就绪）时，把被旁路的东西说清楚。
-          if (active || status.state == UsbBitPerfectStateDto.ready)
+          // 只有 HAL 声明了比特完美时，才说播放器里的处理被旁路。
+          // 默认混音器行为只是把采样率锁住，不能叫比特完美。
+          if ((active || status.state == UsbBitPerfectStateDto.ready) &&
+              status.deviceSupportsBitPerfect &&
+              status.message == null)
             Text(SettingsStrings.usbBypassedNote),
+          if (status.message == 'mixer-default')
+            Text(SettingsStrings.usbMixerDefaultNote),
+          if (status.message == 'resampled')
+            Text(SettingsStrings.usbResampledNote),
+          if (status.message == 'rate-locked')
+            Text(SettingsStrings.usbRateLockedNote),
+          if (status.state == UsbBitPerfectStateDto.ready &&
+              !status.deviceSupportsBitPerfect &&
+              status.message == null)
+            Text(SettingsStrings.usbRateLockReadyNote),
         ],
       ),
       trailing: IconButton(

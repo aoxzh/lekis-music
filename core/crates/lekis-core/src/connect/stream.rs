@@ -157,6 +157,11 @@ pub(crate) async fn serve(mut stream: TcpStream, s: Arc<Services>) {
         serve_artwork(&mut stream, &s, token, req.method == "HEAD").await;
         return;
     }
+    if let Some(rest) = req.path.strip_prefix("/spatial/") {
+        let token = rest.split(['.', '?']).next().unwrap_or_default();
+        super::spatial_group::serve_stream(stream, token, s).await;
+        return;
+    }
     let token = req
         .path
         .strip_prefix("/stream/")

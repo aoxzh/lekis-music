@@ -181,6 +181,79 @@ class FakeConnectGateway implements ConnectGateway {
     skipped: 0,
   );
 
+  dto.SpatialGroupStateDto _spatial = const dto.SpatialGroupStateDto(
+    mode: dto.SpatialGroupModeDto.inactive,
+    preset: dto.SpatialPresetDto.stereoPair,
+    members: [],
+  );
+
+  @override
+  dto.SpatialGroupStateDto spatialState() => _spatial;
+
+  @override
+  Future<dto.SpatialGroupStateDto> spatialStart({
+    required List<dto.SpatialMemberConfigDto> members,
+    required dto.SpatialPresetDto preset,
+  }) async {
+    calls.add('spatialStart:${members.length}:${preset.name}');
+    _spatial = dto.SpatialGroupStateDto(
+      mode: dto.SpatialGroupModeDto.host,
+      groupId: 'fake-group',
+      hostName: '我的手机',
+      preset: preset,
+      localRole: members
+          .where((m) => m.deviceId == 'self')
+          .map((m) => m.role)
+          .firstOrNull,
+      members: [
+        for (final m in members)
+          dto.SpatialMemberStatusDto(
+            deviceId: m.deviceId,
+            name: m.deviceId == 'self'
+                ? '我的手机'
+                : _devices
+                      .where((d) => d.deviceId == m.deviceId)
+                      .map((d) => d.name)
+                      .firstOrNull ??
+                    m.deviceId,
+            platform: 'windows',
+            isLocal: m.deviceId == 'self',
+            role: m.role,
+            x: m.x,
+            y: m.y,
+            gain: m.gain,
+            delayMs: m.delayMs,
+            muted: m.muted,
+            connected: true,
+            rttMs: m.deviceId == 'self' ? 0 : 4,
+          ),
+      ],
+    );
+    emit(ConnectSpatialGroupChanged(_spatial));
+    return _spatial;
+  }
+
+  @override
+  Future<void> spatialStop() async {
+    calls.add('spatialStop');
+    _spatial = const dto.SpatialGroupStateDto(
+      mode: dto.SpatialGroupModeDto.inactive,
+      preset: dto.SpatialPresetDto.stereoPair,
+      members: [],
+    );
+    emit(ConnectSpatialGroupChanged(_spatial));
+  }
+
+  @override
+  Future<void> spatialLocate(String deviceId) async =>
+      calls.add('spatialLocate:$deviceId');
+
+  @override
+  Future<void> spatialSyncClick() async => calls.add('spatialSyncClick');
+
+  @override
+  Future<int> spatialCalibration(String deviceId) async => 0;
+
   @override
   Stream<ConnectEventInfo> get events => _events.stream;
 

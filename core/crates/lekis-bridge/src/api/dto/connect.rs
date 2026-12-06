@@ -319,6 +319,200 @@ pub enum ConnectEventDto {
         /// 当前连着本机的控制端名字。
         names: Vec<String>,
     },
+    /// 多设备空间声场编组状态变化（主控端或成员端）。
+    SpatialGroupChanged {
+        /// 最新声场编组状态。
+        state: SpatialGroupStateDto,
+    },
+}
+
+/// 声场成员声道角色。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SpatialRoleDto {
+    /// 全频立体声（全屋同步）。
+    FullStereo,
+    /// 前左 / 左声道。
+    Left,
+    /// 前右 / 右声道。
+    Right,
+    /// 中置人声。
+    Center,
+    /// 低音炮（LFE）。
+    Subwoofer,
+    /// 后左环绕。
+    SurroundLeft,
+    /// 后右环绕。
+    SurroundRight,
+    /// 自定义 2D 房间方位。
+    CustomPosition,
+}
+
+mirror_enum!(SpatialRoleDto <=> lekis_core::connect::SpatialRole {
+    FullStereo,
+    Left,
+    Right,
+    Center,
+    Subwoofer,
+    SurroundLeft,
+    SurroundRight,
+    CustomPosition
+});
+
+/// 声场编组预设。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SpatialPresetDto {
+    /// 双设备真立体声（左 / 右）。
+    StereoPair,
+    /// 2.1（左 / 右 + 低音炮）。
+    Surround21,
+    /// 3.0（左 / 中 / 右）。
+    Surround30,
+    /// 4.0（前左 / 前右 / 后左 / 后右）。
+    Surround40,
+    /// 5.1 虚拟环绕。
+    Surround51,
+    /// 全屋立体声同步。
+    FullSync,
+    /// 自定义 2D 摆位。
+    Custom,
+}
+
+mirror_enum!(SpatialPresetDto <=> lekis_core::connect::SpatialPreset {
+    StereoPair,
+    Surround21,
+    Surround30,
+    Surround40,
+    Surround51,
+    FullSync,
+    Custom
+});
+
+/// 本机在空间声场中的角色。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SpatialGroupModeDto {
+    /// 未启用。
+    Inactive,
+    /// 本机为主控广播端。
+    Host,
+    /// 本机作为成员端接收主控空间流。
+    Member,
+}
+
+mirror_enum!(SpatialGroupModeDto <=> lekis_core::connect::SpatialGroupMode {
+    Inactive,
+    Host,
+    Member
+});
+
+/// 单个声场成员的配置参数（前端传给核心）。
+#[derive(Debug, Clone, PartialEq)]
+pub struct SpatialMemberConfigDto {
+    /// 设备 ID（`"self"` 表示本机）。
+    pub device_id: String,
+    /// 声道角色。
+    pub role: SpatialRoleDto,
+    /// 房间 X 坐标（`-1.0..=1.0`）。
+    pub x: f32,
+    /// 房间 Y 坐标（`-1.0..=1.0`）。
+    pub y: f32,
+    /// 线性音量增益（`0.0..=2.0`）。
+    pub gain: f32,
+    /// 延迟校准偏移（毫秒，`-500..=500`）。
+    pub delay_ms: i32,
+    /// 是否静音。
+    pub muted: bool,
+}
+
+impl From<SpatialMemberConfigDto> for lekis_core::connect::SpatialMemberConfig {
+    fn from(m: SpatialMemberConfigDto) -> Self {
+        Self {
+            device_id: m.device_id,
+            role: m.role.into(),
+            x: m.x,
+            y: m.y,
+            gain: m.gain,
+            delay_ms: m.delay_ms,
+            muted: m.muted,
+        }
+    }
+}
+
+/// 声场成员实时状态（核心推给前端）。
+#[derive(Debug, Clone, PartialEq)]
+pub struct SpatialMemberStatusDto {
+    /// 设备 ID（本机为 `"self"`）。
+    pub device_id: String,
+    /// 设备显示名称。
+    pub name: String,
+    /// 平台标识。
+    pub platform: String,
+    /// 是否本机。
+    pub is_local: bool,
+    /// 声道角色。
+    pub role: SpatialRoleDto,
+    /// 房间 X 坐标。
+    pub x: f32,
+    /// 房间 Y 坐标。
+    pub y: f32,
+    /// 线性音量增益。
+    pub gain: f32,
+    /// 延迟校准偏移（毫秒）。
+    pub delay_ms: i32,
+    /// 是否静音。
+    pub muted: bool,
+    /// 实时音频流是否已连通。
+    pub connected: bool,
+    /// 最近测得的网络往返延迟（毫秒）。
+    pub rtt_ms: Option<u32>,
+}
+
+impl From<lekis_core::connect::SpatialMemberStatus> for SpatialMemberStatusDto {
+    fn from(m: lekis_core::connect::SpatialMemberStatus) -> Self {
+        Self {
+            device_id: m.device_id,
+            name: m.name,
+            platform: m.platform,
+            is_local: m.is_local,
+            role: m.role.into(),
+            x: m.x,
+            y: m.y,
+            gain: m.gain,
+            delay_ms: m.delay_ms,
+            muted: m.muted,
+            connected: m.connected,
+            rtt_ms: m.rtt_ms,
+        }
+    }
+}
+
+/// 多设备空间声场整体状态快照。
+#[derive(Debug, Clone, PartialEq)]
+pub struct SpatialGroupStateDto {
+    /// 当前模式。
+    pub mode: SpatialGroupModeDto,
+    /// 编组 ID。
+    pub group_id: Option<String>,
+    /// 主控设备名称。
+    pub host_name: Option<String>,
+    /// 当前声场预设。
+    pub preset: SpatialPresetDto,
+    /// 成员模式下分配给本机的角色。
+    pub local_role: Option<SpatialRoleDto>,
+    /// 编组内全部成员。
+    pub members: Vec<SpatialMemberStatusDto>,
+}
+
+impl From<lekis_core::connect::SpatialGroupState> for SpatialGroupStateDto {
+    fn from(s: lekis_core::connect::SpatialGroupState) -> Self {
+        Self {
+            mode: s.mode.into(),
+            group_id: s.group_id,
+            host_name: s.host_name,
+            preset: s.preset.into(),
+            local_role: s.local_role.map(Into::into),
+            members: s.members.into_iter().map(Into::into).collect(),
+        }
+    }
 }
 
 impl From<lekis_core::connect::ConnectEvent> for ConnectEventDto {
@@ -352,6 +546,9 @@ impl From<lekis_core::connect::ConnectEvent> for ConnectEventDto {
             },
             E::SessionClosed { device_id, reason } => Self::SessionClosed { device_id, reason },
             E::ControllersChanged { names } => Self::ControllersChanged { names },
+            E::SpatialGroupChanged { state } => Self::SpatialGroupChanged {
+                state: state.into(),
+            },
         }
     }
 }

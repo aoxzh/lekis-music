@@ -22,12 +22,13 @@ UsbBitPerfectStatusDto _status({
   int? container,
   bool float = false,
   String? message,
+  bool bitPerfect = true,
 }) => UsbBitPerfectStatusDto(
   available: true,
   enabled: enabled,
   state: state,
   deviceName: device,
-  deviceSupportsBitPerfect: device != null,
+  deviceSupportsBitPerfect: device != null && bitPerfect,
   sdkInt: sdk,
   sampleRate: rate,
   channels: rate == null ? null : 2,
@@ -262,6 +263,40 @@ void main() {
         SettingsStrings.usbStatusFailed('AAudio open failed'),
       );
     });
+  });
+
+  testWidgets('default mixer lock is not described as bit-perfect', (tester) async {
+    final api = _FakeUsbApi(
+      _status(
+        enabled: true,
+        state: UsbBitPerfectStateDto.active,
+        device: 'USB-Audio - ONIX XI1',
+        rate: 96000,
+        bits: 24,
+        container: 24,
+        bitPerfect: false,
+        message: 'mixer-default',
+      ),
+    );
+    await tester.pumpWidget(_section(supported: true, api: api));
+    await tester.pump();
+    expect(find.text(SettingsStrings.usbMixerDefaultNote), findsOneWidget);
+    expect(find.text(SettingsStrings.usbBypassedNote), findsNothing);
+
+    api.current = _status(
+      enabled: true,
+      state: UsbBitPerfectStateDto.active,
+      device: 'USB-Audio - ONIX XI1',
+      rate: 88200,
+      bits: 32,
+      container: 32,
+      bitPerfect: false,
+      message: 'resampled',
+    );
+    await tester.pump(UsbBitPerfectNotifier.pollInterval);
+    await tester.pump();
+    expect(find.text(SettingsStrings.usbResampledNote), findsOneWidget);
+    expect(find.text(SettingsStrings.usbBypassedNote), findsNothing);
   });
 }
 

@@ -380,7 +380,7 @@ async fn confirm_pairing(
 
 /// 已认证：处理请求，并把状态推给订阅过的控制端。
 async fn control(
-    s: &Services,
+    s: &Arc<Services>,
     peer: &Peer,
     incoming: &mut mpsc::Receiver<Result<Msg>>,
     out: &mpsc::Sender<Msg>,
@@ -445,7 +445,7 @@ async fn respond(out: &mpsc::Sender<Msg>, id: u64, reply: Result<Reply>) -> Resu
         .map_err(|_| LekisError::new(ErrorCode::Network, "connection closed"))
 }
 
-async fn handle_request(s: &Services, req: Request) -> Result<Reply> {
+async fn handle_request(s: &Arc<Services>, req: Request) -> Result<Reply> {
     match req {
         Request::GetState => Ok(Reply::State {
             state: remote_state(s, &s.engine.snapshot()).await,
@@ -468,6 +468,58 @@ async fn handle_request(s: &Services, req: Request) -> Result<Reply> {
                 .await
                 .map(|bytes| base64::engine::general_purpose::STANDARD.encode(bytes)),
         }),
+        Request::ClockPing { client_tx_us } => {
+            Ok(super::spatial_group::handle_clock_ping(client_tx_us))
+        }
+        Request::JoinSpatialGroup {
+            group_id,
+            host_name,
+            stream_url,
+            sample_rate,
+            channels: _,
+            role,
+            gain,
+            delay_ms,
+            muted,
+            initial_clock_offset_us,
+        } => {
+            super::spatial_group::handle_join(
+                s.clone(),
+                group_id,
+                host_name,
+                stream_url,
+                sample_rate,
+                role,
+                gain,
+                delay_ms,
+                muted,
+                initial_clock_offset_us,
+            )
+            .await
+        }
+        Request::UpdateSpatialMember {
+            group_id,
+            role,
+            gain,
+            delay_ms,
+            muted,
+            clock_offset_us,
+        } => super::spatial_group::handle_update(
+            s,
+            &group_id,
+            role,
+            gain,
+            delay_ms,
+            muted,
+            clock_offset_us,
+        ),
+        Request::LeaveSpatialGroup { group_id } => {
+            super::spatial_group::handle_leave(s.clone(), &group_id).await
+        }
+        Request::SpatialLocateTone {
+            kind,
+            play_at_master_us,
+        } => super::spatial_group::handle_locate_tone(s, kind, play_at_master_us),
     }
 }
 
@@ -851,5 +903,129 @@ mod tests {
         assert!(text.ends_with("not "), "{text}");
 
         rt.block_on(core.connect_stop()).expect("stop");
+    }
+
+    /// 主控与从设备通过真实回环套接字完成配对、时钟测距、声场编组与持久化延迟校准。
+    #[test]
+    fn spatial_group_lifecycle_and_calibration_over_real_socket() {
+        use crate::connect::{SpatialGroupMode, SpatialMemberConfig, SpatialPreset, SpatialRole};
+        let rt = tokio::runtime::Builder::new_multi_thread()
+            .enable_all()
+            .build()
+            .expect("runtime");
+        let slave = core("spatial_slave");
+        let host = core("spatial_host");
+        let events = Arc::new(Events(Mutex::new(Vec::new())));
+        slave.add_connect_listener(events.clone());
+
+        let slave_port = rt
+            .block_on(slave.connect_start(ConnectStartOptions {
+                port: Some(0),
+                mdns: false,
+            }))
+            .expect("slave listen");
+        rt.block_on(host.connect_start(ConnectStartOptions {
+            port: Some(0),
+            mdns: false,
+        }))
+        .expect("host listen");
+
+        let slave_id = rt
+            .block_on(host.connect_add_device("127.0.0.1".into(), slave_port))
+            .expect("probe slave")
+            .device_id;
+
+        // 配对
+        assert_eq!(
+            rt.block_on(host.connect_pair(slave_id.clone()))
+                .expect("pair"),
+            PairStart::NeedsCode
+        );
+        let code = wait_for_code(&events, Duration::from_secs(5)).expect("code");
+        rt.block_on(host.connect_pair_confirm(slave_id.clone(), code))
+            .expect("confirm");
+
+        // 启动双设备立体声场（主机左声道 + 从机右声道 + 延迟校准 +15ms）
+        let members = vec![
+            SpatialMemberConfig {
+                device_id: "self".into(),
+                role: SpatialRole::Left,
+                x: -0.72,
+                y: 0.58,
+                gain: 1.0,
+                delay_ms: 0,
+                muted: false,
+            },
+            SpatialMemberConfig {
+                device_id: slave_id.clone(),
+                role: SpatialRole::Right,
+                x: 0.72,
+                y: 0.58,
+                gain: 1.1,
+                delay_ms: 15,
+                muted: false,
+            },
+        ];
+
+        // 在无声卡 CI 环境下 `SyncAudioSink::start` 可能返回错误；有声卡环境下验证完整闭环。
+        match rt.block_on(host.connect_spatial_start(members.clone(), SpatialPreset::StereoPair)) {
+            Ok(state) => {
+                assert_eq!(state.mode, SpatialGroupMode::Host);
+                assert_eq!(state.members.len(), 2);
+                assert_eq!(slave.connect_spatial_state().mode, SpatialGroupMode::Member);
+                assert_eq!(
+                    slave.connect_spatial_state().local_role,
+                    Some(SpatialRole::Right)
+                );
+                assert_eq!(
+                    rt.block_on(host.connect_spatial_calibration(slave_id.clone()))
+                        .expect("saved cal"),
+                    15
+                );
+
+                // 热更新角色与校准值
+                let mut updated = members;
+                updated[1].role = SpatialRole::SurroundRight;
+                updated[1].delay_ms = -20;
+                let state2 = rt
+                    .block_on(host.connect_spatial_start(updated, SpatialPreset::Custom))
+                    .expect("hot update");
+                assert_eq!(state2.preset, SpatialPreset::Custom);
+                assert_eq!(
+                    slave.connect_spatial_state().local_role,
+                    Some(SpatialRole::SurroundRight)
+                );
+                assert_eq!(
+                    rt.block_on(host.connect_spatial_calibration(slave_id.clone()))
+                        .expect("updated cal"),
+                    -20
+                );
+
+                // 解散声场，双方均回到 Inactive
+                rt.block_on(host.connect_spatial_stop())
+                    .expect("stop group");
+                assert_eq!(
+                    host.connect_spatial_state().mode,
+                    SpatialGroupMode::Inactive
+                );
+                assert_eq!(
+                    slave.connect_spatial_state().mode,
+                    SpatialGroupMode::Inactive
+                );
+            }
+            Err(e) => {
+                // 无音频设备的 headless 环境兜底：至少确认持久化延迟已生效。
+                tracing::warn!("skipping live audio sink assertions on headless host: {e}");
+                assert_eq!(
+                    rt.block_on(host.connect_spatial_calibration(slave_id.clone()))
+                        .expect("saved cal"),
+                    15
+                );
+                let _ = rt.block_on(host.connect_spatial_stop());
+            }
+        }
+
+        rt.block_on(host.connect_stop()).expect("stop host");
+        rt.block_on(slave.connect_stop()).expect("stop slave");
     }
 }

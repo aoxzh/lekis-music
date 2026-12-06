@@ -27,7 +27,16 @@ object UsbAudioBridge {
     private var audioManager: AudioManager? = null
     private var callbackRegistered = false
 
+    // 必须和 AAudio 流的 usage / content type 是同一组属性，首选混音器才会挂上。
     private val mediaAttributes: AudioAttributes by lazy {
+        AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_MEDIA)
+            .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+            .build()
+    }
+
+    // 0.8.12 及更早只设置了 USAGE_MEDIA。升级后清掉那条，避免和上面的属性各锁一次。
+    private val legacyMediaAttributes: AudioAttributes by lazy {
         AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).build()
     }
 
@@ -146,18 +155,31 @@ object UsbAudioBridge {
         val am = audioManager ?: return "error: no AudioManager"
         val device = usbOutputs().firstOrNull { it.id == deviceId }
             ?: return "error: device $deviceId is gone"
-        val format = AudioFormat.Builder()
-            .setEncoding(encoding)
-            .setSampleRate(rate)
-            .setChannelMask(mask)
-            .build()
-        val attrs = AudioMixerAttributes.Builder(format)
-            .setMixerBehavior(AudioMixerAttributes.MIXER_BEHAVIOR_BIT_PERFECT)
-            .build()
+        // 用 HAL 自己返回的那条属性。ColorOS 这类系统只给 MIXER_BEHAVIOR_DEFAULT，
+        // 自己造一条 BIT_PERFECT 会被拒绝，DAC 就停在最高采样率。
+        val supported = am.getSupportedMixerAttributes(device)
+        fun formatMatches(attr: AudioMixerAttributes): Boolean {
+            val format = attr.format
+            if (format.encoding != encoding || format.sampleRate != rate) return false
+            val channelMask = format.channelMask
+            return channelMask == mask || channelMask == 0 || mask == 0
+        }
+        val matched = supported.filter { formatMatches(it) }
+        val chosen = matched.firstOrNull { it.mixerBehavior == AudioMixerAttributes.MIXER_BEHAVIOR_BIT_PERFECT }
+            ?: matched.firstOrNull { it.mixerBehavior == AudioMixerAttributes.MIXER_BEHAVIOR_DEFAULT }
+            ?: matched.firstOrNull()
+        am.clearPreferredMixerAttributes(legacyMediaAttributes, device)
+        val attrs = chosen ?: AudioMixerAttributes.Builder(
+            AudioFormat.Builder()
+                .setEncoding(encoding)
+                .setSampleRate(rate)
+                .setChannelMask(mask)
+                .build(),
+        ).setMixerBehavior(AudioMixerAttributes.MIXER_BEHAVIOR_DEFAULT).build()
         return if (am.setPreferredMixerAttributes(mediaAttributes, device, attrs)) {
             "ok"
         } else {
-            "error: setPreferredMixerAttributes rejected $encoding/$rate/$mask"
+            "error: setPreferredMixerAttributes rejected $encoding/$rate/$mask behavior ${attrs.mixerBehavior}"
         }
     }
 
@@ -166,7 +188,9 @@ object UsbAudioBridge {
         val am = audioManager ?: return "error: no AudioManager"
         // 设备已经拔掉时系统会自己清掉首选属性。
         val device = usbOutputs().firstOrNull { it.id == deviceId } ?: return "ok"
-        return if (am.clearPreferredMixerAttributes(mediaAttributes, device)) "ok" else "error: clear rejected"
+        val cleared = am.clearPreferredMixerAttributes(mediaAttributes, device)
+        val clearedLegacy = am.clearPreferredMixerAttributes(legacyMediaAttributes, device)
+        return if (cleared || clearedLegacy) "ok" else "error: clear rejected"
     }
 
     @JvmStatic

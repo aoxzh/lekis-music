@@ -207,6 +207,14 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   SourceConfigDto dco_decode_box_autoadd_source_config_dto(dynamic raw);
 
   @protected
+  SpatialGroupStateDto dco_decode_box_autoadd_spatial_group_state_dto(
+    dynamic raw,
+  );
+
+  @protected
+  SpatialRoleDto dco_decode_box_autoadd_spatial_role_dto(dynamic raw);
+
+  @protected
   TagWriteResultDto dco_decode_box_autoadd_tag_write_result_dto(dynamic raw);
 
   @protected
@@ -563,6 +571,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<SourceInfoDto> dco_decode_list_source_info_dto(dynamic raw);
 
   @protected
+  List<SpatialMemberConfigDto> dco_decode_list_spatial_member_config_dto(
+    dynamic raw,
+  );
+
+  @protected
+  List<SpatialMemberStatusDto> dco_decode_list_spatial_member_status_dto(
+    dynamic raw,
+  );
+
+  @protected
   List<SpotifyAlbumDto> dco_decode_list_spotify_album_dto(dynamic raw);
 
   @protected
@@ -671,6 +689,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   SmartRulesDto? dco_decode_opt_box_autoadd_smart_rules_dto(dynamic raw);
+
+  @protected
+  SpatialRoleDto? dco_decode_opt_box_autoadd_spatial_role_dto(dynamic raw);
 
   @protected
   TagWriteResultDto? dco_decode_opt_box_autoadd_tag_write_result_dto(
@@ -873,6 +894,24 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   SourceListingDto dco_decode_source_listing_dto(dynamic raw);
+
+  @protected
+  SpatialGroupModeDto dco_decode_spatial_group_mode_dto(dynamic raw);
+
+  @protected
+  SpatialGroupStateDto dco_decode_spatial_group_state_dto(dynamic raw);
+
+  @protected
+  SpatialMemberConfigDto dco_decode_spatial_member_config_dto(dynamic raw);
+
+  @protected
+  SpatialMemberStatusDto dco_decode_spatial_member_status_dto(dynamic raw);
+
+  @protected
+  SpatialPresetDto dco_decode_spatial_preset_dto(dynamic raw);
+
+  @protected
+  SpatialRoleDto dco_decode_spatial_role_dto(dynamic raw);
 
   @protected
   SpotifyAlbumDto dco_decode_spotify_album_dto(dynamic raw);
@@ -1139,6 +1178,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   SourceConfigDto sse_decode_box_autoadd_source_config_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  SpatialGroupStateDto sse_decode_box_autoadd_spatial_group_state_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  SpatialRoleDto sse_decode_box_autoadd_spatial_role_dto(
     SseDeserializer deserializer,
   );
 
@@ -1615,6 +1664,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<SpatialMemberConfigDto> sse_decode_list_spatial_member_config_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<SpatialMemberStatusDto> sse_decode_list_spatial_member_status_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<SpotifyAlbumDto> sse_decode_list_spotify_album_dto(
     SseDeserializer deserializer,
   );
@@ -1755,6 +1814,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   SmartRulesDto? sse_decode_opt_box_autoadd_smart_rules_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  SpatialRoleDto? sse_decode_opt_box_autoadd_spatial_role_dto(
     SseDeserializer deserializer,
   );
 
@@ -1997,6 +2061,32 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   SourceListingDto sse_decode_source_listing_dto(SseDeserializer deserializer);
+
+  @protected
+  SpatialGroupModeDto sse_decode_spatial_group_mode_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  SpatialGroupStateDto sse_decode_spatial_group_state_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  SpatialMemberConfigDto sse_decode_spatial_member_config_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  SpatialMemberStatusDto sse_decode_spatial_member_status_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  SpatialPresetDto sse_decode_spatial_preset_dto(SseDeserializer deserializer);
+
+  @protected
+  SpatialRoleDto sse_decode_spatial_role_dto(SseDeserializer deserializer);
 
   @protected
   SpotifyAlbumDto sse_decode_spotify_album_dto(SseDeserializer deserializer);
@@ -2334,6 +2424,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_source_config_dto(
     SourceConfigDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_spatial_group_state_dto(
+    SpatialGroupStateDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_spatial_role_dto(
+    SpatialRoleDto self,
     SseSerializer serializer,
   );
 
@@ -2935,6 +3037,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_spatial_member_config_dto(
+    List<SpatialMemberConfigDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_spatial_member_status_dto(
+    List<SpatialMemberStatusDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_spotify_album_dto(
     List<SpotifyAlbumDto> self,
     SseSerializer serializer,
@@ -3117,6 +3231,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_smart_rules_dto(
     SmartRulesDto? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_spatial_role_dto(
+    SpatialRoleDto? self,
     SseSerializer serializer,
   );
 
@@ -3432,6 +3552,42 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_source_listing_dto(
     SourceListingDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_spatial_group_mode_dto(
+    SpatialGroupModeDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_spatial_group_state_dto(
+    SpatialGroupStateDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_spatial_member_config_dto(
+    SpatialMemberConfigDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_spatial_member_status_dto(
+    SpatialMemberStatusDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_spatial_preset_dto(
+    SpatialPresetDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_spatial_role_dto(
+    SpatialRoleDto self,
     SseSerializer serializer,
   );
 

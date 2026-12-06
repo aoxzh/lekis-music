@@ -24,6 +24,8 @@ pub mod output;
 pub mod queue;
 pub mod resample;
 pub mod session;
+pub mod spatial;
+pub mod sync_sink;
 pub mod tempo;
 pub mod vfs_access;
 
@@ -53,6 +55,11 @@ pub use output::{
 pub use queue::Queue;
 pub use resample::FormatConverter;
 pub use session::{CpalOutputFactory, OutputFactory, Session};
+pub use spatial::{
+    decode_s16le, encode_s16le, synthesize_locate_chime, synthesize_sync_click, AudioTap,
+    SpatialChannelConfig, SpatialChannelExtractor, SpatialRole,
+};
+pub use sync_sink::{monotonic_us, SyncAudioSink, SyncPcmFrame, SyncSinkStats};
 
 use lekis_types::TrackId;
 

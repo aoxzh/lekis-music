@@ -56,7 +56,7 @@ extension ConnectEventDtoPatterns on ConnectEventDto {
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeMap<TResult extends Object?>({TResult Function( ConnectEventDto_DevicesChanged value)?  devicesChanged,TResult Function( ConnectEventDto_PairingCode value)?  pairingCode,TResult Function( ConnectEventDto_PairingFinished value)?  pairingFinished,TResult Function( ConnectEventDto_RemoteState value)?  remoteState,TResult Function( ConnectEventDto_SessionClosed value)?  sessionClosed,TResult Function( ConnectEventDto_ControllersChanged value)?  controllersChanged,required TResult orElse(),}){
+@optionalTypeArgs TResult maybeMap<TResult extends Object?>({TResult Function( ConnectEventDto_DevicesChanged value)?  devicesChanged,TResult Function( ConnectEventDto_PairingCode value)?  pairingCode,TResult Function( ConnectEventDto_PairingFinished value)?  pairingFinished,TResult Function( ConnectEventDto_RemoteState value)?  remoteState,TResult Function( ConnectEventDto_SessionClosed value)?  sessionClosed,TResult Function( ConnectEventDto_ControllersChanged value)?  controllersChanged,TResult Function( ConnectEventDto_SpatialGroupChanged value)?  spatialGroupChanged,required TResult orElse(),}){
 final _that = this;
 switch (_that) {
 case ConnectEventDto_DevicesChanged() when devicesChanged != null:
@@ -65,7 +65,8 @@ return pairingCode(_that);case ConnectEventDto_PairingFinished() when pairingFin
 return pairingFinished(_that);case ConnectEventDto_RemoteState() when remoteState != null:
 return remoteState(_that);case ConnectEventDto_SessionClosed() when sessionClosed != null:
 return sessionClosed(_that);case ConnectEventDto_ControllersChanged() when controllersChanged != null:
-return controllersChanged(_that);case _:
+return controllersChanged(_that);case ConnectEventDto_SpatialGroupChanged() when spatialGroupChanged != null:
+return spatialGroupChanged(_that);case _:
   return orElse();
 
 }
@@ -83,7 +84,7 @@ return controllersChanged(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult map<TResult extends Object?>({required TResult Function( ConnectEventDto_DevicesChanged value)  devicesChanged,required TResult Function( ConnectEventDto_PairingCode value)  pairingCode,required TResult Function( ConnectEventDto_PairingFinished value)  pairingFinished,required TResult Function( ConnectEventDto_RemoteState value)  remoteState,required TResult Function( ConnectEventDto_SessionClosed value)  sessionClosed,required TResult Function( ConnectEventDto_ControllersChanged value)  controllersChanged,}){
+@optionalTypeArgs TResult map<TResult extends Object?>({required TResult Function( ConnectEventDto_DevicesChanged value)  devicesChanged,required TResult Function( ConnectEventDto_PairingCode value)  pairingCode,required TResult Function( ConnectEventDto_PairingFinished value)  pairingFinished,required TResult Function( ConnectEventDto_RemoteState value)  remoteState,required TResult Function( ConnectEventDto_SessionClosed value)  sessionClosed,required TResult Function( ConnectEventDto_ControllersChanged value)  controllersChanged,required TResult Function( ConnectEventDto_SpatialGroupChanged value)  spatialGroupChanged,}){
 final _that = this;
 switch (_that) {
 case ConnectEventDto_DevicesChanged():
@@ -92,7 +93,8 @@ return pairingCode(_that);case ConnectEventDto_PairingFinished():
 return pairingFinished(_that);case ConnectEventDto_RemoteState():
 return remoteState(_that);case ConnectEventDto_SessionClosed():
 return sessionClosed(_that);case ConnectEventDto_ControllersChanged():
-return controllersChanged(_that);}
+return controllersChanged(_that);case ConnectEventDto_SpatialGroupChanged():
+return spatialGroupChanged(_that);}
 }
 /// A variant of `map` that fallback to returning `null`.
 ///
@@ -106,7 +108,7 @@ return controllersChanged(_that);}
 /// }
 /// ```
 
-@optionalTypeArgs TResult? mapOrNull<TResult extends Object?>({TResult? Function( ConnectEventDto_DevicesChanged value)?  devicesChanged,TResult? Function( ConnectEventDto_PairingCode value)?  pairingCode,TResult? Function( ConnectEventDto_PairingFinished value)?  pairingFinished,TResult? Function( ConnectEventDto_RemoteState value)?  remoteState,TResult? Function( ConnectEventDto_SessionClosed value)?  sessionClosed,TResult? Function( ConnectEventDto_ControllersChanged value)?  controllersChanged,}){
+@optionalTypeArgs TResult? mapOrNull<TResult extends Object?>({TResult? Function( ConnectEventDto_DevicesChanged value)?  devicesChanged,TResult? Function( ConnectEventDto_PairingCode value)?  pairingCode,TResult? Function( ConnectEventDto_PairingFinished value)?  pairingFinished,TResult? Function( ConnectEventDto_RemoteState value)?  remoteState,TResult? Function( ConnectEventDto_SessionClosed value)?  sessionClosed,TResult? Function( ConnectEventDto_ControllersChanged value)?  controllersChanged,TResult? Function( ConnectEventDto_SpatialGroupChanged value)?  spatialGroupChanged,}){
 final _that = this;
 switch (_that) {
 case ConnectEventDto_DevicesChanged() when devicesChanged != null:
@@ -115,7 +117,8 @@ return pairingCode(_that);case ConnectEventDto_PairingFinished() when pairingFin
 return pairingFinished(_that);case ConnectEventDto_RemoteState() when remoteState != null:
 return remoteState(_that);case ConnectEventDto_SessionClosed() when sessionClosed != null:
 return sessionClosed(_that);case ConnectEventDto_ControllersChanged() when controllersChanged != null:
-return controllersChanged(_that);case _:
+return controllersChanged(_that);case ConnectEventDto_SpatialGroupChanged() when spatialGroupChanged != null:
+return spatialGroupChanged(_that);case _:
   return null;
 
 }
@@ -132,7 +135,7 @@ return controllersChanged(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>({TResult Function( List<ConnectDeviceDto> devices)?  devicesChanged,TResult Function( String peerId,  String peerName,  String code)?  pairingCode,TResult Function( String peerId,  String peerName,  bool success)?  pairingFinished,TResult Function( String deviceId,  RemoteStateDto state)?  remoteState,TResult Function( String deviceId,  String reason)?  sessionClosed,TResult Function( List<String> names)?  controllersChanged,required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>({TResult Function( List<ConnectDeviceDto> devices)?  devicesChanged,TResult Function( String peerId,  String peerName,  String code)?  pairingCode,TResult Function( String peerId,  String peerName,  bool success)?  pairingFinished,TResult Function( String deviceId,  RemoteStateDto state)?  remoteState,TResult Function( String deviceId,  String reason)?  sessionClosed,TResult Function( List<String> names)?  controllersChanged,TResult Function( SpatialGroupStateDto state)?  spatialGroupChanged,required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case ConnectEventDto_DevicesChanged() when devicesChanged != null:
 return devicesChanged(_that.devices);case ConnectEventDto_PairingCode() when pairingCode != null:
@@ -140,7 +143,8 @@ return pairingCode(_that.peerId,_that.peerName,_that.code);case ConnectEventDto_
 return pairingFinished(_that.peerId,_that.peerName,_that.success);case ConnectEventDto_RemoteState() when remoteState != null:
 return remoteState(_that.deviceId,_that.state);case ConnectEventDto_SessionClosed() when sessionClosed != null:
 return sessionClosed(_that.deviceId,_that.reason);case ConnectEventDto_ControllersChanged() when controllersChanged != null:
-return controllersChanged(_that.names);case _:
+return controllersChanged(_that.names);case ConnectEventDto_SpatialGroupChanged() when spatialGroupChanged != null:
+return spatialGroupChanged(_that.state);case _:
   return orElse();
 
 }
@@ -158,7 +162,7 @@ return controllersChanged(_that.names);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>({required TResult Function( List<ConnectDeviceDto> devices)  devicesChanged,required TResult Function( String peerId,  String peerName,  String code)  pairingCode,required TResult Function( String peerId,  String peerName,  bool success)  pairingFinished,required TResult Function( String deviceId,  RemoteStateDto state)  remoteState,required TResult Function( String deviceId,  String reason)  sessionClosed,required TResult Function( List<String> names)  controllersChanged,}) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>({required TResult Function( List<ConnectDeviceDto> devices)  devicesChanged,required TResult Function( String peerId,  String peerName,  String code)  pairingCode,required TResult Function( String peerId,  String peerName,  bool success)  pairingFinished,required TResult Function( String deviceId,  RemoteStateDto state)  remoteState,required TResult Function( String deviceId,  String reason)  sessionClosed,required TResult Function( List<String> names)  controllersChanged,required TResult Function( SpatialGroupStateDto state)  spatialGroupChanged,}) {final _that = this;
 switch (_that) {
 case ConnectEventDto_DevicesChanged():
 return devicesChanged(_that.devices);case ConnectEventDto_PairingCode():
@@ -166,7 +170,8 @@ return pairingCode(_that.peerId,_that.peerName,_that.code);case ConnectEventDto_
 return pairingFinished(_that.peerId,_that.peerName,_that.success);case ConnectEventDto_RemoteState():
 return remoteState(_that.deviceId,_that.state);case ConnectEventDto_SessionClosed():
 return sessionClosed(_that.deviceId,_that.reason);case ConnectEventDto_ControllersChanged():
-return controllersChanged(_that.names);}
+return controllersChanged(_that.names);case ConnectEventDto_SpatialGroupChanged():
+return spatialGroupChanged(_that.state);}
 }
 /// A variant of `when` that fallback to returning `null`
 ///
@@ -180,7 +185,7 @@ return controllersChanged(_that.names);}
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>({TResult? Function( List<ConnectDeviceDto> devices)?  devicesChanged,TResult? Function( String peerId,  String peerName,  String code)?  pairingCode,TResult? Function( String peerId,  String peerName,  bool success)?  pairingFinished,TResult? Function( String deviceId,  RemoteStateDto state)?  remoteState,TResult? Function( String deviceId,  String reason)?  sessionClosed,TResult? Function( List<String> names)?  controllersChanged,}) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>({TResult? Function( List<ConnectDeviceDto> devices)?  devicesChanged,TResult? Function( String peerId,  String peerName,  String code)?  pairingCode,TResult? Function( String peerId,  String peerName,  bool success)?  pairingFinished,TResult? Function( String deviceId,  RemoteStateDto state)?  remoteState,TResult? Function( String deviceId,  String reason)?  sessionClosed,TResult? Function( List<String> names)?  controllersChanged,TResult? Function( SpatialGroupStateDto state)?  spatialGroupChanged,}) {final _that = this;
 switch (_that) {
 case ConnectEventDto_DevicesChanged() when devicesChanged != null:
 return devicesChanged(_that.devices);case ConnectEventDto_PairingCode() when pairingCode != null:
@@ -188,7 +193,8 @@ return pairingCode(_that.peerId,_that.peerName,_that.code);case ConnectEventDto_
 return pairingFinished(_that.peerId,_that.peerName,_that.success);case ConnectEventDto_RemoteState() when remoteState != null:
 return remoteState(_that.deviceId,_that.state);case ConnectEventDto_SessionClosed() when sessionClosed != null:
 return sessionClosed(_that.deviceId,_that.reason);case ConnectEventDto_ControllersChanged() when controllersChanged != null:
-return controllersChanged(_that.names);case _:
+return controllersChanged(_that.names);case ConnectEventDto_SpatialGroupChanged() when spatialGroupChanged != null:
+return spatialGroupChanged(_that.state);case _:
   return null;
 
 }
@@ -636,6 +642,75 @@ class _$ConnectEventDto_ControllersChangedCopyWithImpl<$Res>
   return _then(ConnectEventDto_ControllersChanged(
 names: null == names ? _self._names : names // ignore: cast_nullable_to_non_nullable
 as List<String>,
+  ));
+}
+
+
+}
+
+/// @nodoc
+
+
+class ConnectEventDto_SpatialGroupChanged extends ConnectEventDto {
+  const ConnectEventDto_SpatialGroupChanged({required this.state}): super._();
+  
+
+/// 最新声场编组状态。
+ final  SpatialGroupStateDto state;
+
+/// Create a copy of ConnectEventDto
+/// with the given fields replaced by the non-null parameter values.
+@JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+$ConnectEventDto_SpatialGroupChangedCopyWith<ConnectEventDto_SpatialGroupChanged> get copyWith => _$ConnectEventDto_SpatialGroupChangedCopyWithImpl<ConnectEventDto_SpatialGroupChanged>(this, _$identity);
+
+
+
+@override
+bool operator ==(Object other) {
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is ConnectEventDto_SpatialGroupChanged&&(identical(other.state, state) || other.state == state));
+}
+
+
+@override
+int get hashCode {
+    return Object.hash(runtimeType,state);
+}
+
+@override
+String toString() {
+    return 'ConnectEventDto.spatialGroupChanged(state: $state)';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class $ConnectEventDto_SpatialGroupChangedCopyWith<$Res> implements $ConnectEventDtoCopyWith<$Res> {
+  factory $ConnectEventDto_SpatialGroupChangedCopyWith(ConnectEventDto_SpatialGroupChanged value, $Res Function(ConnectEventDto_SpatialGroupChanged) _then) = _$ConnectEventDto_SpatialGroupChangedCopyWithImpl;
+@useResult
+$Res call({
+ SpatialGroupStateDto state
+});
+
+
+
+
+}
+/// @nodoc
+class _$ConnectEventDto_SpatialGroupChangedCopyWithImpl<$Res>
+    implements $ConnectEventDto_SpatialGroupChangedCopyWith<$Res> {
+  _$ConnectEventDto_SpatialGroupChangedCopyWithImpl(this._self, this._then);
+
+  final ConnectEventDto_SpatialGroupChanged _self;
+  final $Res Function(ConnectEventDto_SpatialGroupChanged) _then;
+
+/// Create a copy of ConnectEventDto
+/// with the given fields replaced by the non-null parameter values.
+@pragma('vm:prefer-inline') $Res call({Object? state = null,}) {
+  return _then(ConnectEventDto_SpatialGroupChanged(
+state: null == state ? _self.state : state // ignore: cast_nullable_to_non_nullable
+as SpatialGroupStateDto,
   ));
 }
 

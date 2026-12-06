@@ -16,10 +16,14 @@ pub(crate) mod media;
 mod peers;
 pub mod protocol;
 mod server;
+pub(crate) mod spatial_group;
 pub(crate) mod stream;
 
 pub use peers::PairedPeer;
-pub use protocol::{Control, MediaVia, QueueReport, RemoteState, RemoteTrack};
+pub use protocol::{
+    Control, MediaVia, QueueReport, RemoteState, RemoteTrack, SpatialGroupMode, SpatialGroupState,
+    SpatialLocateKind, SpatialMemberConfig, SpatialMemberStatus, SpatialPreset, SpatialRole,
+};
 
 use crate::{LekisCore, Services};
 use lekis_types::{ErrorCode, LekisError, Result, TrackId};
@@ -135,6 +139,11 @@ pub enum ConnectEvent {
         /// 当前连着本机的控制端名字。
         names: Vec<String>,
     },
+    /// 多设备空间声场编组状态变化（主控或从设备）。
+    SpatialGroupChanged {
+        /// 最新声场编组状态。
+        state: SpatialGroupState,
+    },
 }
 
 /// Connect 事件监听者（回调在核心线程上，不能阻塞）。
@@ -172,6 +181,7 @@ struct HubState {
 /// 核心里 Connect 的全部状态。
 pub(crate) struct ConnectHub {
     pub(crate) tokens: stream::StreamTokens,
+    pub(crate) spatial: spatial_group::SpatialCoordinator,
     peers: peers::PeerStore,
     listeners: RwLock<Vec<Arc<dyn ConnectListener>>>,
     state: Mutex<HubState>,
@@ -187,12 +197,17 @@ impl ConnectHub {
     ) -> Self {
         Self {
             tokens: stream::StreamTokens::default(),
+            spatial: spatial_group::SpatialCoordinator::new(),
             peers: peers::PeerStore::open(data_dir.join("connect_peers.json"), credentials),
             listeners: RwLock::new(Vec::new()),
             state: Mutex::new(HubState::default()),
             pair_attempts: Mutex::new(Vec::new()),
             next_conn: std::sync::atomic::AtomicU64::new(1),
         }
+    }
+
+    pub(crate) fn spatial_tap(&self) -> Arc<dyn lekis_playback::AudioTap> {
+        self.spatial.tap.clone()
     }
 
     pub(crate) fn emit(&self, event: ConnectEvent) {
@@ -449,6 +464,7 @@ impl LekisCore {
     pub async fn connect_stop(&self) -> Result<()> {
         let s = self.services.clone();
         self.run(async move {
+            let _ = spatial_group::stop_group(s.clone()).await;
             let (mdns, task, sessions) = s
                 .connect
                 .with_state(|st| {
@@ -776,6 +792,60 @@ impl LekisCore {
             }
         })
         .await
+    }
+
+    /// 当前多设备空间声场编组状态。
+    pub fn connect_spatial_state(&self) -> SpatialGroupState {
+        let local_name = self
+            .services
+            .connect
+            .settings()
+            .map(|st| st.device_name)
+            .unwrap_or_else(|| "Lekis".to_string());
+        let platform = platform_name(&self.services);
+        self.services
+            .connect
+            .spatial
+            .snapshot(&local_name, &platform)
+    }
+
+    /// 启动或热更新多设备空间声场编组（本机作为主控端）。
+    pub async fn connect_spatial_start(
+        &self,
+        members: Vec<SpatialMemberConfig>,
+        preset: SpatialPreset,
+    ) -> Result<SpatialGroupState> {
+        let s = self.services.clone();
+        self.run(async move { spatial_group::start_or_update_group(s, members, preset).await })
+            .await
+    }
+
+    /// 停止或退出当前多设备空间声场编组（主控解散或从设备退出）。
+    pub async fn connect_spatial_stop(&self) -> Result<()> {
+        let s = self.services.clone();
+        self.run(async move { spatial_group::stop_group(s).await })
+            .await
+    }
+
+    /// 在指定设备上播放一声辨位提示音（`"self"` 表示本机）。
+    pub async fn connect_spatial_locate(&self, device_id: String) -> Result<()> {
+        let s = self.services.clone();
+        self.run(async move { spatial_group::locate_device(s, device_id).await })
+            .await
+    }
+
+    /// 让当前声场内全部设备在同一主控时刻同时发出清脆校准节拍音。
+    pub async fn connect_spatial_sync_click(&self) -> Result<()> {
+        let s = self.services.clone();
+        self.run(async move { spatial_group::trigger_sync_click(s).await })
+            .await
+    }
+
+    /// 读取上次保存的某台设备延迟校准偏移（毫秒）。
+    pub async fn connect_spatial_calibration(&self, device_id: String) -> Result<i32> {
+        let s = self.services.clone();
+        self.run(async move { Ok(spatial_group::saved_calibration_ms(&s, &device_id).await) })
+            .await
     }
 }
 

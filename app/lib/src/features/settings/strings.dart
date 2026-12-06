@@ -127,6 +127,22 @@ abstract final class SettingsStrings {
     '音量、ReplayGain、均衡器、淡入淡出已旁路；无缝播放不可用。',
     'Volume, ReplayGain, EQ and crossfade are bypassed; gapless is unavailable.',
   );
+  static String get usbMixerDefaultNote => L10n.tr(
+    '已按文件采样率锁定 USB 混音器。播放器里的音量、ReplayGain、均衡器和淡入淡出被旁路。手机没有声明比特完美透传，系统音量可能仍然生效。',
+    'Locked to the file sample rate. Volume, ReplayGain, EQ and crossfade are bypassed in the player. This phone did not advertise bit-perfect passthrough, so system volume may still apply.',
+  );
+  static String get usbResampledNote => L10n.tr(
+    '这首的采样率不在设备列表里，已锁定到列表中的整数倍并在解码时重采样。音量和均衡器仍然生效。这不是比特完美。',
+    'This track\'s sample rate is not in the device list, so playback is locked to an integer multiple and resampled. Volume and EQ still apply. This is not bit-perfect.',
+  );
+  static String get usbRateLockedNote => L10n.tr(
+    '已锁定到设备列出的采样率，样本仍经过普通混音。音量和均衡器仍然生效。这不是比特完美。',
+    'Locked to a sample rate the device lists, through the normal mixer. Volume and EQ still apply. This is not bit-perfect.',
+  );
+  static String get usbRateLockReadyNote => L10n.tr(
+    '这台设备没有声明比特完美混音器。播放时仍会把 DAC 锁到曲目采样率，或锁到它的整数倍。',
+    'This device did not advertise a bit-perfect mixer. Playback still locks the DAC to the track rate, or to an integer multiple of it.',
+  );
   static String get gapless => L10n.tr('无缝播放', 'Gapless Playback');
   static String get video => L10n.tr('视频播放', 'Video Playback');
   static String get videoHint => L10n.tr(
