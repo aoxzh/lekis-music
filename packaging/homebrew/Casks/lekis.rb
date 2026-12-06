@@ -3,8 +3,8 @@
 cask "lekis" do
   arch arm: "arm64"
 
-  version "0.8.12"
-  sha256 "c40f32a5828875bea69de8958b34286e094eea1be1bcb4eb9329f30e43b0a4f8"
+  version "0.9.0"
+  sha256 "cf36164d28783eb3e6aafb686ff7d2d4c047dbacd3ca45e45f68c6b893b1f7f4"
 
   url "https://github.com/aoxzh/lekis-music/releases/download/v#{version}/lekis-#{version}-macos-#{arch}.dmg"
   name "Lekis Music"
