@@ -261,6 +261,12 @@ pub struct PluginManifest {
     /// 更新检查地址。
     #[serde(default)]
     pub update_url: Option<String>,
+    /// 可选 Ed25519 清单签名（base64，签在规范化后的 `plugin.json`（不含本字段）上）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub signature: Option<String>,
+    /// 可选发布者 Ed25519 公钥（base64，32 字节原始公钥）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub public_key: Option<String>,
 }
 
 impl PluginManifest {

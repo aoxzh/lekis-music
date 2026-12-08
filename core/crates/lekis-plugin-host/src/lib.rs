@@ -10,13 +10,18 @@ mod mygo;
 pub mod native;
 pub mod permission;
 pub mod runtime;
+pub mod signing;
 
 pub use js_host::{HostBridge, HttpRequest, HttpResponse, HttpTransport, ReqwestTransport};
 pub use manifest::{
     AndroidNativeSpec, Capability, Compatibility, NativeSpec, PluginKind, PluginManifest,
 };
 pub use permission::Permissions;
-pub use runtime::{JsRuntime, PluginError, PluginRuntime};
+pub use runtime::{JsPoolConfig, JsRuntime, PluginError, PluginRuntime};
+pub use signing::{
+    canonical_manifest_bytes, find_available_updates, is_newer_semver, parse_semver,
+    verify_manifest_signature, CatalogPluginEntry, PluginUpdateInfo,
+};
 
 /// 当前宿主实现的插件 API 版本。插件清单的 `apiVersion` 主版本号必须相同。
 pub const PLUGIN_API_VERSION: (u32, u32) = (1, 2);

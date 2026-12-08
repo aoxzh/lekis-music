@@ -36,9 +36,39 @@ use rquickjs::context::EvalOptions;
 use rquickjs::{CaughtError, Context, Ctx, Function, Module, Object, Promise, Runtime, Value};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{mpsc as std_mpsc, Arc, Mutex as StdMutex};
 use std::time::{Duration, Instant};
+
+/// QuickJS 工作线程复用池配置（阶段 C2）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct JsPoolConfig {
+    /// 单个 QuickJS `Runtime` 最多连续复用的调用次数，达到后自动销毁重建以防堆碎片。
+    pub max_calls: u64,
+    /// 工作线程空闲超过此时长后自动退出，释放 QuickJS 堆与线程资源。
+    pub idle_ttl: Duration,
+}
+
+impl Default for JsPoolConfig {
+    fn default() -> Self {
+        Self {
+            max_calls: 64,
+            idle_ttl: Duration::from_secs(120),
+        }
+    }
+}
+
+struct WorkerRequest {
+    capability: Capability,
+    params_json: String,
+    timeout: Duration,
+    reply: tokio::sync::oneshot::Sender<Result<serde_json::Value>>,
+}
+
+struct PooledWorker {
+    tx: std_mpsc::SyncSender<WorkerRequest>,
+    remaining: u64,
+}
 
 /// 默认调用超时。
 pub const DEFAULT_CALL_TIMEOUT: Duration = Duration::from_secs(15);
@@ -257,6 +287,14 @@ pub struct JsRuntime {
     call_timeout: Duration,
     /// 串行化同一插件的调用：一个插件实例同一时刻只跑一个 JS 调用。
     gate: Arc<tokio::sync::Mutex<()>>,
+    /// 有界复用池配置（调用次数上限与空闲 TTL）。
+    pool_config: JsPoolConfig,
+    /// 懒启动的 QuickJS 复用工作线程；出错、超时、到达上限或空闲过期后自动回收重建。
+    worker: StdMutex<Option<PooledWorker>>,
+    /// 累计创建过的 QuickJS 工作线程代数（观测与测试用）。
+    worker_generations: Arc<AtomicU64>,
+    /// 累计在已有工作线程上复用的调用次数（观测与测试用）。
+    worker_reuses: Arc<AtomicU64>,
 }
 
 impl std::fmt::Debug for JsRuntime {
@@ -351,6 +389,128 @@ impl JsRuntime {
             host,
             call_timeout,
             gate: Arc::new(tokio::sync::Mutex::new(())),
+            pool_config: JsPoolConfig::default(),
+            worker: StdMutex::new(None),
+            worker_generations: Arc::new(AtomicU64::new(0)),
+            worker_reuses: Arc::new(AtomicU64::new(0)),
+        })
+    }
+
+    /// 配置 QuickJS 复用池参数（调用次数上限 / 空闲 TTL），并清理旧工作线程使其立即生效。
+    pub fn set_pool_config(&mut self, config: JsPoolConfig) {
+        self.pool_config = JsPoolConfig {
+            max_calls: config.max_calls.max(1),
+            idle_ttl: config.idle_ttl,
+        };
+        if let Ok(mut slot) = self.worker.lock() {
+            *slot = None;
+        }
+    }
+
+    /// 返回 `(worker_generations, worker_reuses)` 复用池统计，便于观测与测试。
+    pub fn pool_stats(&self) -> (u64, u64) {
+        (
+            self.worker_generations.load(Ordering::Relaxed),
+            self.worker_reuses.load(Ordering::Relaxed),
+        )
+    }
+
+    fn spawn_worker(&self) -> Result<PooledWorker> {
+        let (tx, rx) = std_mpsc::sync_channel::<WorkerRequest>(0);
+        let host = self.host.clone();
+        let source = self.source.clone();
+        let manifest_id = self.manifest.id.clone();
+        let max_calls = self.pool_config.max_calls.max(1);
+        let idle_ttl = self.pool_config.idle_ttl;
+        let reuses = self.worker_reuses.clone();
+        let generation = self.worker_generations.fetch_add(1, Ordering::Relaxed) + 1;
+
+        std::thread::Builder::new()
+            .name(format!("lekis-js-{}", manifest_id))
+            .spawn(move || {
+                let Ok(runtime) = Runtime::new() else {
+                    return;
+                };
+                runtime.set_memory_limit(MEMORY_LIMIT);
+                runtime.set_max_stack_size(MAX_STACK_SIZE);
+                let mut handled = 0u64;
+
+                while handled < max_calls {
+                    let req = match rx.recv_timeout(idle_ttl) {
+                        Ok(req) => req,
+                        Err(_) => break,
+                    };
+                    if handled > 0 {
+                        reuses.fetch_add(1, Ordering::Relaxed);
+                    }
+                    let timed_out = Arc::new(AtomicBool::new(false));
+                    let flag = timed_out.clone();
+                    let deadline = Instant::now() + req.timeout;
+                    runtime.set_interrupt_handler(Some(Box::new(move || {
+                        if Instant::now() >= deadline {
+                            flag.store(true, Ordering::SeqCst);
+                            true
+                        } else {
+                            false
+                        }
+                    })));
+
+                    let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                        execute_on_runtime(
+                            &runtime,
+                            &host,
+                            &manifest_id,
+                            &source,
+                            req.timeout,
+                            &timed_out,
+                            req.capability,
+                            &req.params_json,
+                        )
+                    }));
+                    runtime.set_interrupt_handler(None);
+
+                    let should_discard = match outcome {
+                        Ok(Ok(val)) => {
+                            let _ = req.reply.send(Ok(val));
+                            timed_out.load(Ordering::SeqCst)
+                        }
+                        Ok(Err(err)) => {
+                            let _ = req.reply.send(Err(err));
+                            true
+                        }
+                        Err(_) => {
+                            let _ = req.reply.send(Err(LekisError::new(
+                                ErrorCode::Plugin,
+                                format!(
+                                    "插件 {} 的 {} 调用让 QuickJS 崩溃了（宿主已隔离）",
+                                    manifest_id,
+                                    capability_name(req.capability)
+                                ),
+                            )));
+                            true
+                        }
+                    };
+                    handled += 1;
+                    if should_discard {
+                        tracing::debug!(
+                            target: "plugin",
+                            id = %manifest_id,
+                            generation,
+                            handled,
+                            "recycling QuickJS worker after error/timeout"
+                        );
+                        break;
+                    }
+                    runtime.run_gc();
+                }
+            })
+            .map_err(|e| {
+                LekisError::new(ErrorCode::Plugin, format!("启动 QuickJS 工作线程失败：{e}"))
+            })?;
+
+        Ok(PooledWorker {
+            tx,
+            remaining: max_calls,
         })
     }
 
@@ -413,32 +573,87 @@ impl PluginRuntime for JsRuntime {
         let params_json = serde_json::to_string(&params)
             .map_err(|e| LekisError::invalid(format!("插件参数无法序列化：{e}")))?;
 
-        // 同一插件串行执行（见类型文档）。
-        let guard = self.gate.clone().lock_owned().await;
+        // 同一插件串行执行（复用有界隔离的 QuickJS 工作线程，每次调用仍使用全新 Context）。
+        let _guard = self.gate.lock().await;
+        let mut last_send: Option<WorkerRequest> = None;
 
-        let host = self.host.clone();
-        let source = self.source.clone();
-        let manifest_id = self.manifest.id.clone();
-        let timeout = self.call_timeout;
+        for attempt in 0..2 {
+            let (reply_tx, reply_rx) = tokio::sync::oneshot::channel();
+            let req = match last_send.take() {
+                Some(mut prev) => {
+                    prev.reply = reply_tx;
+                    prev
+                }
+                None => WorkerRequest {
+                    capability,
+                    params_json: params_json.clone(),
+                    timeout: self.call_timeout,
+                    reply: reply_tx,
+                },
+            };
 
-        // JS 执行是同步阻塞的，放到 blocking 线程，别占住异步执行器。
-        let join = tokio::task::spawn_blocking(move || {
-            let _guard = guard;
-            execute(host, manifest_id, source, timeout, capability, params_json)
-        })
-        .await;
+            let tx = {
+                let mut slot = self
+                    .worker
+                    .lock()
+                    .map_err(|_| LekisError::internal("plugin worker lock poisoned"))?;
+                let needs_fresh = attempt > 0 || slot.as_ref().is_none_or(|w| w.remaining == 0);
+                if needs_fresh {
+                    *slot = Some(self.spawn_worker()?);
+                }
+                let worker = slot
+                    .as_mut()
+                    .ok_or_else(|| LekisError::internal("plugin worker missing"))?;
+                worker.remaining = worker.remaining.saturating_sub(1);
+                let tx = worker.tx.clone();
+                if worker.remaining == 0 {
+                    *slot = None;
+                }
+                tx
+            };
 
-        match join {
-            Ok(result) => result,
-            Err(e) => Err(LekisError::new(
-                ErrorCode::Plugin,
-                format!(
-                    "插件 {} 的 {} 调用线程异常退出：{e}",
-                    self.manifest.id,
-                    capability_name(capability)
-                ),
-            )),
+            match tx.send(req) {
+                Ok(()) => match reply_rx.await {
+                    Ok(result) => {
+                        if result.is_err() {
+                            if let Ok(mut slot) = self.worker.lock() {
+                                *slot = None;
+                            }
+                        }
+                        return result;
+                    }
+                    Err(_) => {
+                        if let Ok(mut slot) = self.worker.lock() {
+                            *slot = None;
+                        }
+                        return Err(LekisError::new(
+                            ErrorCode::Plugin,
+                            format!(
+                                "插件 {} 的 {} 调用线程异常退出",
+                                self.manifest.id,
+                                capability_name(capability)
+                            ),
+                        ));
+                    }
+                },
+                Err(std_mpsc::SendError(returned)) => {
+                    // 旧工作线程已达到 max_calls 或空闲 TTL 退出，自动重建重试一次。
+                    if let Ok(mut slot) = self.worker.lock() {
+                        *slot = None;
+                    }
+                    last_send = Some(returned);
+                }
+            }
         }
+
+        Err(LekisError::new(
+            ErrorCode::Plugin,
+            format!(
+                "插件 {} 的 {} 工作线程无法就绪",
+                self.manifest.id,
+                capability_name(capability)
+            ),
+        ))
     }
 }
 
@@ -498,73 +713,37 @@ fn probe_capabilities(
     result
 }
 
-/// 在全新的运行时里真正执行一次能力调用。
-///
-/// 注意：这个函数跑在 `spawn_blocking` 的线程上，里面的值（`Runtime` / `Context` / `Ctx`）
-/// 都不跨线程。整体再包一层 `catch_unwind`，保证即使 rquickjs 内部断言失败（panic）
-/// 也不会把宿主进程带走。
-fn execute(
-    host: Arc<HostBridge>,
-    manifest_id: String,
-    source: Arc<str>,
-    timeout: Duration,
-    capability: Capability,
-    params_json: String,
-) -> Result<serde_json::Value> {
-    let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        execute_inner(
-            &host,
-            &manifest_id,
-            &source,
-            timeout,
-            capability,
-            &params_json,
-        )
-    }));
-
-    match outcome {
-        Ok(result) => result,
-        Err(_) => Err(LekisError::new(
-            ErrorCode::Plugin,
-            format!(
-                "插件 {} 的 {} 调用让 QuickJS 崩溃了（宿主已隔离）",
-                manifest_id,
-                capability_name(capability)
-            ),
-        )),
-    }
-}
-
-/// [`execute`] 的实际内容，单独拆出来便于 `catch_unwind` 包住。
-fn execute_inner(
+/// 在已预热的 QuickJS `Runtime` 上使用全新 `Context` 执行单次能力调用（保持全局状态隔离）。
+#[allow(clippy::too_many_arguments)]
+fn execute_on_runtime(
+    runtime: &Runtime,
     host: &Arc<HostBridge>,
     manifest_id: &str,
     source: &str,
     timeout: Duration,
+    timed_out: &Arc<AtomicBool>,
     capability: Capability,
     params_json: &str,
 ) -> Result<serde_json::Value> {
-    let timed_out = Arc::new(AtomicBool::new(false));
-    let runtime = new_runtime(timeout, &timed_out)?;
-    let context = Context::full(&runtime)
+    let context = Context::full(runtime)
         .map_err(|e| LekisError::new(ErrorCode::Plugin, format!("创建 JS 上下文失败：{e}")))?;
 
     let result = context.with(
-        |ctx| match prepare(&ctx, host, source, timeout, &timed_out) {
+        |ctx| match prepare(&ctx, host, source, timeout, timed_out) {
             Ok(plugin) => call_capability(
                 &ctx,
                 &plugin,
                 capability,
                 params_json,
                 manifest_id,
-                &timed_out,
+                timed_out,
             ),
             Err(caught) => Err(caught_to_leki_error(
                 &ctx,
                 manifest_id,
                 "加载",
                 caught,
-                &timed_out,
+                timed_out,
             )),
         },
     );
@@ -1069,6 +1248,52 @@ mod tests {
         // 第二次调用是全新的 JS 堆，但 host.storage 里的值还在。
         let result = runtime.call(Capability::Lyrics, json!({})).await.unwrap();
         assert_eq!(result, json!({ "format": "plain", "content": "七里香" }));
+    }
+
+    #[tokio::test]
+    async fn worker_pool_reuses_runtime_and_recycles_on_limit_and_error() {
+        let mut rt = runtime(
+            &[],
+            r#"
+            function search(p) {
+                if (p.fail) throw new Error("boom");
+                globalThis.__counter = (globalThis.__counter || 0) + 1;
+                return { c: globalThis.__counter };
+            }
+            "#,
+        );
+        rt.set_pool_config(JsPoolConfig {
+            max_calls: 2,
+            idle_ttl: Duration::from_secs(30),
+        });
+        // 前两次复用同一个 QuickJS Runtime，但每次 Context 全局变量依然隔离。
+        assert_eq!(
+            rt.call(Capability::Search, json!({})).await.unwrap(),
+            json!({ "c": 1 })
+        );
+        assert_eq!(
+            rt.call(Capability::Search, json!({})).await.unwrap(),
+            json!({ "c": 1 })
+        );
+        assert_eq!(rt.pool_stats(), (1, 1));
+
+        // 第 3 次到达 max_calls=2 后自动重建第 2 代工作线程。
+        assert_eq!(
+            rt.call(Capability::Search, json!({})).await.unwrap(),
+            json!({ "c": 1 })
+        );
+        assert_eq!(rt.pool_stats().0, 2);
+
+        // 抛错后立即丢弃当前工作线程，下次调用启用第 3 代干净线程。
+        assert!(rt
+            .call(Capability::Search, json!({ "fail": true }))
+            .await
+            .is_err());
+        assert_eq!(
+            rt.call(Capability::Search, json!({})).await.unwrap(),
+            json!({ "c": 1 })
+        );
+        assert_eq!(rt.pool_stats().0, 3);
     }
 
     #[tokio::test]

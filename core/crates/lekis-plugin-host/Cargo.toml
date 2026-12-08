@@ -13,6 +13,9 @@ serde.workspace = true
 serde_json.workspace = true
 # MyGO public WBI signing contract (not used for security).
 md-5 = "0.10"
+# Ed25519 插件清单签名校验（阶段 C2）。
+ring.workspace = true
+base64.workspace = true
 tracing.workspace = true
 # JS 运行时（PLG-02）。只用默认 feature（不需要 futures / parallel，见 runtime.rs 的说明）。
 rquickjs.workspace = true
