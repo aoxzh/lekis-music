@@ -1,0 +1,18 @@
+{
+  "@@locale": "zh",
+  "appTitle": "Lekis Music",
+  "navHome": "首页",
+  "navLibrary": "资料库",
+  "navPlaylists": "歌单",
+  "navSearch": "搜索",
+  "navSources": "音源",
+  "navSettings": "设置",
+  "actionPlay": "播放",
+  "actionPause": "暂停",
+  "actionCancel": "取消",
+  "actionSave": "保存",
+  "actionRetry": "重试",
+  "settingsWriteSharedIndex": "写入共享扫描索引",
+  "settingsWriteEnrichSidecars": "补全结果写入音源目录",
+  "settingsSidecarBackfillNow": "立即写回已有封面与歌词到目录"
+}

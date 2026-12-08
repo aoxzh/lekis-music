@@ -13,6 +13,7 @@ import 'features/player/widgets/player_controls.dart';
 import 'features/settings/update_prompt.dart';
 import 'l10n/app_l10n.dart';
 import 'l10n/app_locale.dart';
+import 'l10n/generated/app_localizations.dart';
 import 'platform/global_hotkeys.dart';
 import 'platform/network_context.dart';
 import 'platform/ui_profile.dart';
@@ -78,7 +79,10 @@ class LekisApp extends ConsumerWidget {
           locale?.languageCode == 'zh'
           ? const Locale('zh', 'CN')
           : const Locale('en', 'US'),
-      localizationsDelegates: GlobalMaterialLocalizations.delegates,
+      localizationsDelegates: const [
+        AppLocalizations.delegate,
+        ...GlobalMaterialLocalizations.delegates,
+      ],
       theme: lekisLightTheme(accent: accent),
       darkTheme: lekisDarkTheme(oled: oled, accent: accent),
       themeMode: themeMode,
@@ -152,7 +156,10 @@ class LekisStartupErrorApp extends StatelessWidget {
           locale?.languageCode == 'zh'
           ? const Locale('zh', 'CN')
           : const Locale('en', 'US'),
-      localizationsDelegates: GlobalMaterialLocalizations.delegates,
+      localizationsDelegates: const [
+        AppLocalizations.delegate,
+        ...GlobalMaterialLocalizations.delegates,
+      ],
       debugShowCheckedModeBanner: false,
       theme: lekisLightTheme(),
       darkTheme: lekisDarkTheme(),

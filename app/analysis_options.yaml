@@ -19,6 +19,8 @@ analyzer:
     - linux/**
     # Cargokit 是 vendored 构建工具，有自己的 pubspec；不要用 app 的依赖图分析它。
     - rust_builder/cargokit/**
+    # Flutter gen-l10n 自动生成的 ARB 绑定。
+    - lib/src/l10n/generated/**
 
 linter:
   # The lint rules applied to this project can be customized in the

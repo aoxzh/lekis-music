@@ -1,0 +1,63 @@
+{
+  "@@locale": "en",
+  "appTitle": "Lekis Music",
+  "@appTitle": {
+    "description": "Application display title."
+  },
+  "navHome": "Home",
+  "@navHome": {
+    "description": "Navigation label for the Home screen."
+  },
+  "navLibrary": "Library",
+  "@navLibrary": {
+    "description": "Navigation label for the Library screen."
+  },
+  "navPlaylists": "Playlists",
+  "@navPlaylists": {
+    "description": "Navigation label for the Playlists screen."
+  },
+  "navSearch": "Search",
+  "@navSearch": {
+    "description": "Navigation label for the Search screen."
+  },
+  "navSources": "Sources",
+  "@navSources": {
+    "description": "Navigation label for the Sources screen."
+  },
+  "navSettings": "Settings",
+  "@navSettings": {
+    "description": "Navigation label for the Settings screen."
+  },
+  "actionPlay": "Play",
+  "@actionPlay": {
+    "description": "Play action button label."
+  },
+  "actionPause": "Pause",
+  "@actionPause": {
+    "description": "Pause action button label."
+  },
+  "actionCancel": "Cancel",
+  "@actionCancel": {
+    "description": "Cancel action button label."
+  },
+  "actionSave": "Save",
+  "@actionSave": {
+    "description": "Save action button label."
+  },
+  "actionRetry": "Retry",
+  "@actionRetry": {
+    "description": "Retry action button label."
+  },
+  "settingsWriteSharedIndex": "Write Shared Scan Index",
+  "@settingsWriteSharedIndex": {
+    "description": "Setting title for writing .lekis/index/ scan cache."
+  },
+  "settingsWriteEnrichSidecars": "Save Enrichment to Source Folders",
+  "@settingsWriteEnrichSidecars": {
+    "description": "Setting title for saving covers, lyrics, and .lekis-meta.json beside audio files."
+  },
+  "settingsSidecarBackfillNow": "Export Existing Enrichment to Folders Now",
+  "@settingsSidecarBackfillNow": {
+    "description": "Action tile to export already-fetched covers and lyrics to source folders."
+  }
+}
