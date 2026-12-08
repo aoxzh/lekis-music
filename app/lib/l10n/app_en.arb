@@ -59,5 +59,1627 @@
   "settingsSidecarBackfillNow": "Export Existing Enrichment to Folders Now",
   "@settingsSidecarBackfillNow": {
     "description": "Action tile to export already-fetched covers and lyrics to source folders."
-  }
+  },
+  "desktopLyricsTitle": "Desktop Lyrics",
+  "desktopLyricsToggleTooltip": "Desktop Lyrics",
+  "desktopLyricsShow": "Show Desktop Lyrics",
+  "desktopLyricsMenuBarShow": "Show Menu Bar Lyrics",
+  "desktopLyricsMenuBarHint": "Show the current line in the macOS menu bar; click for playback controls. Works independently of the desktop overlay.",
+  "desktopLyricsShowHint": "A compact lyrics panel, independent of menu bar lyrics",
+  "desktopLyricsLocked": "Lock Overlay (Click-Through)",
+  "desktopLyricsLockedHint": "Clicks pass through when locked; hover the lock icon to unlock anytime",
+  "desktopLyricsTwoLine": "Two-Line Display",
+  "desktopLyricsTwoLineHint": "Show translation or next lyric line",
+  "desktopLyricsFontSize": "Font Size",
+  "desktopLyricsOpacity": "Opacity",
+  "syncTitle": "Multi-Device Sync",
+  "syncHint": "Sync favorites, playlists & history via NAS or shared folder",
+  "syncSectionChannel": "Sync Folder",
+  "syncChannelHint": "Pick a filesystem source reachable by all devices (e.g. NAS SMB / WebDAV). Lekis stores incremental operation logs in .lekis/sync/ with no server or account.",
+  "syncSourceLabel": "Sync Source",
+  "syncSourceNone": "Sync Disabled",
+  "syncNoFilesystemSources": "No filesystem sources available yet (Local / SMB / WebDAV / NFS / SFTP).",
+  "syncAddSourceHint": "Add a shared folder in Sources first, then select it here.",
+  "syncSectionStatus": "Sync Status",
+  "syncSyncNow": "Sync Now",
+  "syncSyncing": "Syncing…",
+  "syncIdle": "Ready",
+  "syncUnavailable": "Last sync failed or folder unreachable",
+  "syncAutoOnLaunch": "Auto-Sync on Launch",
+  "syncAutoOnLaunchHint": "Sync automatically when Lekis starts",
+  "syncNeverSynced": "Never synced",
+  "syncWhatIsSyncedTitle": "What Gets Synced",
+  "syncWhatIsSyncedBody": "Favorites, 1–5 star ratings, playlists, play counts, lyrics offsets & tag overrides; audio files and local settings stay per-device.",
+  "syncReport": "Pushed {pushed} · Pulled {pulled} · Applied {applied}",
+  "@syncReport": {
+    "placeholders": {
+      "pushed": {
+        "type": "int"
+      },
+      "pulled": {
+        "type": "int"
+      },
+      "applied": {
+        "type": "int"
+      }
+    }
+  },
+  "syncLastSynced": "Last sync: {summary}",
+  "@syncLastSynced": {
+    "placeholders": {
+      "summary": {
+        "type": "String"
+      }
+    }
+  },
+  "syncFailed": "Sync failed: {detail}",
+  "@syncFailed": {
+    "placeholders": {
+      "detail": {
+        "type": "String"
+      }
+    }
+  },
+  "enrichTitle": "Metadata Review",
+  "enrichTitleWithCount": "Metadata Review ({n})",
+  "@enrichTitleWithCount": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "enrichAcceptAll": "Accept All",
+  "enrichAcceptAllConfirmTitle": "Accept All?",
+  "enrichAcceptAllConfirmBody": "Apply all {n} auto-matched artwork, lyrics, and tag updates. You can still edit them manually later.",
+  "@enrichAcceptAllConfirmBody": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "enrichCancel": "Cancel",
+  "enrichConfirm": "Accept All",
+  "enrichAcceptedAll": "Accepted {n}",
+  "@enrichAcceptedAll": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "enrichAccept": "Accept",
+  "enrichReject": "Reject",
+  "enrichAccepted": "Accepted",
+  "enrichRejected": "Rejected",
+  "enrichEmptyTitle": "Nothing to Review",
+  "enrichEmptyBody": "Low-confidence artwork, lyrics, and tag matches appear here for your approval.",
+  "enrichLoadFailed": "Failed to load review queue",
+  "enrichRetry": "Retry",
+  "enrichKindArtwork": "Artwork",
+  "enrichKindLyrics": "Lyrics",
+  "enrichKindTags": "Tags",
+  "enrichKindOther": "Other",
+  "enrichCurrent": "Current",
+  "enrichProposed": "Proposed",
+  "enrichNone": "None",
+  "enrichUnknownTrack": "Unknown Track",
+  "enrichScore": "Match {percent}%",
+  "@enrichScore": {
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "enrichFromSource": "From {source}",
+  "@enrichFromSource": {
+    "placeholders": {
+      "source": {
+        "type": "String"
+      }
+    }
+  },
+  "enrichUnreadablePayload": "This suggestion cannot be parsed and can be rejected.",
+  "enrichTagTitle": "Title",
+  "enrichTagArtists": "Artists",
+  "enrichTagAlbum": "Album",
+  "enrichTagYear": "Year",
+  "enrichTagTrackNo": "Track #",
+  "enrichTagDiscNo": "Disc #",
+  "enrichTagGenres": "Genres",
+  "enrichListSeparator": ", ",
+  "radioTitle": "Internet Radio",
+  "radioIntro": "Public stations from Radio Browser. Favorites are saved locally, or add your own stream URL.",
+  "radioTabPopular": "Popular",
+  "radioTabFavorites": "Favorites",
+  "radioTabCustom": "Custom",
+  "radioTabRecent": "Recent",
+  "radioSearchHint": "Search stations, e.g. Jazz, News, BBC",
+  "radioLocalSearchHint": "Search name, country, or tag",
+  "radioSortBy": "Sort",
+  "radioSortDefault": "Default Order",
+  "radioSortNameAsc": "Name A–Z",
+  "radioSortNameDesc": "Name Z–A",
+  "radioNoMatch": "No Matching Stations",
+  "radioNoMatchBody": "Try another name, country, language, or tag.",
+  "radioClearSearch": "Clear Search",
+  "radioSearch": "Search",
+  "radioClear": "Clear",
+  "radioRefresh": "Refresh",
+  "radioRetry": "Retry",
+  "radioAllCountries": "All Countries",
+  "radioAllLanguages": "All Languages",
+  "radioAllTags": "All Tags",
+  "radioCountry": "Country",
+  "radioLanguage": "Language",
+  "radioTag": "Tag / Genre",
+  "radioFilterFailed": "Failed to load filters; showing common list",
+  "radioPopularEmpty": "No Stations Found",
+  "radioPopularEmptyBody": "Try another keyword or broaden country / language / tag filters.",
+  "radioFavoritesEmpty": "No Favorite Stations",
+  "radioFavoritesEmptyBody": "Tap the heart on any station to save it here.",
+  "radioCustomEmpty": "No Custom Stations",
+  "radioCustomEmptyBody": "Add an http/https stream URL or paste an M3U / PLS playlist.",
+  "radioRecentEmpty": "No Recent Stations",
+  "radioRecentEmptyBody": "Play any station and it will appear here.",
+  "radioLoadFailed": "Failed to load stations",
+  "radioLoadMore": "Load More",
+  "radioLoadingMore": "Loading…",
+  "radioNoMore": "No more stations",
+  "radioPlay": "Play",
+  "radioPause": "Pause",
+  "radioFavorite": "Favorite",
+  "radioUnfavorite": "Unfavorite",
+  "radioDeleteCustom": "Delete Station",
+  "radioDeleteTitle": "Delete this station?",
+  "radioDeleteBody": "\"{name}\" will be removed from this device and your favorites.",
+  "@radioDeleteBody": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "radioDelete": "Delete",
+  "radioCancel": "Cancel",
+  "radioAddCustom": "Add Custom Station",
+  "radioAddCustomShort": "Add Station",
+  "radioFieldName": "Name",
+  "radioFieldNameHint": "e.g. My Jazz Radio",
+  "radioFieldAddress": "Stream URL / M3U / PLS",
+  "radioFieldAddressHint": "Starts with http:// or https://, or paste M3U/PLS playlist text.",
+  "radioFieldHomepage": "Homepage (Optional)",
+  "radioParseAndSave": "Parse & Save",
+  "radioSaving": "Saving…",
+  "radioAddressRequired": "Please enter a stream URL or M3U/PLS",
+  "radioAdded": "Custom station added",
+  "radioDeleted": "Custom station deleted",
+  "radioStarted": "Now playing",
+  "radioPlayed": "Playback started",
+  "radioFavoriteDone": "Added to favorites",
+  "radioUnfavoriteDone": "Removed from favorites",
+  "radioActionFailed": "Action failed",
+  "radioNetworkHint": "Public API mirrors rotate automatically if blocked.",
+  "pluginTitle": "Plugins",
+  "pluginManageTitle": "Local Plugins",
+  "pluginInstall": "Install Plugin",
+  "pluginInstallFolder": "Install from Folder",
+  "pluginInstallZip": "Install from .zip",
+  "pluginImportSource": "Import an online source",
+  "pluginInstallLink": "Install from link",
+  "pluginBrowse": "Browse plugin catalog",
+  "pluginCatalogTitle": "Plugin catalog",
+  "pluginDefaultSource": "Default community catalog",
+  "pluginBuiltinSourceToggle": "Use the default community catalog",
+  "pluginBuiltinSourceHint": "When off, the built-in community catalog is not loaded or shown. Your own plugin sources and installed plugins keep working.",
+  "pluginAddSource": "Add plugin source",
+  "pluginSourceUrlLabel": "Plugin catalog HTTPS URL",
+  "pluginSourceUrlHint": "https://example.com/catalog.json",
+  "pluginSourceInvalid": "Invalid plugin source URL, or it is already added",
+  "pluginSourceAdded": "Plugin source added",
+  "pluginSourceRemoved": "Plugin source removed",
+  "pluginRemoveSource": "Remove plugin source",
+  "pluginSourceLoadFailed": "Could not load plugin source",
+  "pluginSourceEmpty": "This plugin source has no plugins",
+  "pluginCatalogLoading": "Loading plugin catalog…",
+  "pluginCatalogFailed": "Could not load the plugin catalog",
+  "pluginCatalogEmpty": "The catalog is empty",
+  "pluginDownloadInstall": "Download and install",
+  "pluginChecksumMismatch": "The package SHA-256 does not match the catalog. Installation stopped.",
+  "pluginProviderNotice": "Plugins are made and maintained by third-party community contributors, not by Lekis Music. Neither Lekis Music nor any content rights holder (such as Bilibili) is affiliated with, endorses, or is connected to these plugins; the plugin author and the respective rights holders are responsible for the content and services they provide.",
+  "pluginSourceHint": "After installing a source plugin, select it in Search. You can also install a ZIP or use an HTTPS link from the plugin author.",
+  "pluginInstallHint": "The package must contain plugin.json at its root or inside a single top-level folder.",
+  "pluginInstallCancel": "Cancel",
+  "pluginInstalled": "Plugin installed",
+  "pluginInstallFailed": "Failed to install plugin",
+  "pluginInstallInvalid": "Invalid plugin package or already installed",
+  "pluginInstallNoPath": "No file path selected",
+  "pluginInstallFolderUnsupported": "On Android, zip the plugin folder and install from .zip.",
+  "pluginEmptyTitle": "No Plugins Installed",
+  "pluginEmptyHint": "Plugins add extra lyrics, artwork, or source providers.",
+  "pluginLoadFailed": "Failed to load plugins",
+  "pluginRetry": "Retry",
+  "pluginRefresh": "Refresh",
+  "pluginEnabled": "Enabled",
+  "pluginDisabled": "Disabled",
+  "pluginRemove": "Remove Plugin",
+  "pluginRemoveTitle": "Remove Plugin?",
+  "pluginRemoveBody": "\"{name}\" and its data will be removed. This cannot be undone.",
+  "@pluginRemoveBody": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "pluginCancel": "Cancel",
+  "pluginConfirmRemove": "Remove",
+  "pluginRemoved": "Plugin removed",
+  "pluginRemoveFailed": "Failed to remove plugin",
+  "pluginActionFailed": "Action failed",
+  "pluginManifestError": "Manifest Error",
+  "pluginInvalidManifest": "Invalid Manifest",
+  "pluginDetails": "Details & Settings",
+  "pluginInfo": "Info",
+  "pluginVersion": "Version",
+  "pluginKind": "Type",
+  "pluginRuntime": "Runtime",
+  "pluginAuthor": "Author",
+  "pluginHomepage": "Homepage",
+  "pluginDirectory": "Directory",
+  "pluginEntry": "Entry",
+  "pluginPermissions": "Permissions",
+  "pluginNoPermissions": "No extra permissions",
+  "pluginNetwork": "Network",
+  "pluginRequestHeaders": "Request Headers",
+  "pluginProcess": "External Process",
+  "pluginWebSignIn": "Web Sign-In",
+  "pluginStorage": "Storage",
+  "pluginSettings": "Plugin Settings",
+  "pluginNoSettings": "This plugin has no configurable settings.",
+  "pluginSettingsLoadFailed": "Failed to load plugin settings",
+  "pluginSaveSettings": "Save Settings",
+  "pluginSettingsSaved": "Plugin settings saved",
+  "pluginSettingsFailed": "Failed to save plugin settings",
+  "pluginSecretKept": "Leave blank to keep saved value",
+  "pluginSecretSaved": "Saved (hidden)",
+  "pluginSettingKey": "Key",
+  "pluginHelp": "Help",
+  "pluginPluginDir": "Local plugins folder",
+  "pluginPluginDirHint": "You can also drop plugin folders or .zip files here for next launch.",
+  "pluginCopyPath": "Copy Path",
+  "pluginCopied": "Copied",
+  "pluginOpenInExplorer": "Open in Explorer",
+  "pluginClose": "Close",
+  "pluginSettingsEmpty": "No settings declared",
+  "pluginCheckUpdates": "Check for Updates",
+  "pluginSignature": "Manifest Signature",
+  "pluginVerifySignature": "Verify with Trusted Key",
+  "podcastTitle": "Podcasts",
+  "podcastEyebrow": "PODCASTS",
+  "podcastTabSubscriptions": "Subscriptions",
+  "podcastTabDiscover": "Discover",
+  "podcastSearchHint": "Search podcasts or paste an RSS URL",
+  "podcastClear": "Clear",
+  "podcastRefresh": "Refresh",
+  "podcastRefreshAll": "Refresh All",
+  "podcastRetry": "Retry",
+  "podcastRegion": "Region",
+  "podcastAllGenres": "All",
+  "podcastTopCharts": "Top Charts",
+  "podcastSearchResults": "Search Results",
+  "podcastAddByUrl": "Add by RSS URL",
+  "podcastAddByUrlBody": "Supports RSS / Atom and feed:// URLs.",
+  "podcastAdd": "Add",
+  "podcastCancel": "Cancel",
+  "podcastImportOpml": "Import OPML",
+  "podcastExportOpml": "Export OPML",
+  "podcastRadio": "Internet Radio",
+  "podcastMore": "More",
+  "podcastSubscribe": "Subscribe",
+  "podcastSubscribed": "Subscribed",
+  "podcastUnsubscribe": "Unsubscribe",
+  "podcastSubscribedDone": "Subscribed",
+  "podcastUnsubscribedDone": "Unsubscribed",
+  "podcastMarkPlayed": "Mark as Played",
+  "podcastMarkUnplayed": "Mark as Unplayed",
+  "podcastMarkAllPlayed": "Mark All Played",
+  "podcastPlayed": "Played",
+  "podcastPlay": "Play",
+  "podcastResume": "Resume",
+  "podcastOpenLink": "Copy Episode Link",
+  "podcastLinkCopied": "Link copied",
+  "podcastContinueListening": "Continue Listening",
+  "podcastLatestEpisodes": "Latest Episodes",
+  "podcastMySubscriptions": "My Subscriptions",
+  "podcastEpisodes": "Episodes",
+  "podcastLoadMore": "Load More",
+  "podcastSubscriptionsEmpty": "No Subscriptions Yet",
+  "podcastSubscriptionsEmptyBody": "Explore charts in Discover, search, paste an RSS feed URL, or import an OPML file.",
+  "podcastGoDiscover": "Explore Discover",
+  "podcastSearchEmpty": "No Shows Found",
+  "podcastSearchEmptyBody": "Try another keyword or paste an RSS URL.",
+  "podcastChartEmpty": "No chart data for this region",
+  "podcastEpisodesEmpty": "No playable episodes yet",
+  "podcastLoadFailed": "Failed to load podcasts",
+  "podcastNetworkHint": "Check your network connection; episodes are fetched directly from their RSS feeds.",
+  "podcastActionFailed": "Action failed",
+  "podcastOpening": "Loading show…",
+  "podcastExported": "Saved {name}",
+  "@podcastExported": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "podcastUnplayedCount": "{n} unplayed",
+  "@podcastUnplayedCount": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "podcastEpisodeCount": "{n} episodes",
+  "@podcastEpisodeCount": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "podcastLastError": "Last refresh failed: {e}",
+  "@podcastLastError": {
+    "placeholders": {
+      "e": {
+        "type": "String"
+      }
+    }
+  },
+  "podcastRegionCn": "China",
+  "podcastRegionHk": "Hong Kong",
+  "podcastRegionTw": "Taiwan",
+  "podcastRegionSg": "Singapore",
+  "podcastRegionMy": "Malaysia",
+  "podcastRegionUs": "United States",
+  "podcastRegionGb": "United Kingdom",
+  "podcastRegionCa": "Canada",
+  "podcastRegionAu": "Australia",
+  "podcastRegionJp": "Japan",
+  "podcastRegionKr": "South Korea",
+  "podcastRegionDe": "Germany",
+  "podcastRegionFr": "France",
+  "podcastRegionEs": "Spain",
+  "podcastRegionIt": "Italy",
+  "podcastRegionBr": "Brazil",
+  "podcastRegionIn": "India",
+  "podcastGenre1321": "Business",
+  "podcastGenre1318": "Technology",
+  "podcastGenre1324": "Society & Culture",
+  "podcastGenre1303": "Comedy",
+  "podcastGenre1489": "News",
+  "podcastGenre1304": "Education",
+  "podcastGenre1487": "History",
+  "podcastGenre1301": "Arts",
+  "podcastGenre1309": "TV & Film",
+  "podcastGenre1310": "Music",
+  "podcastGenre1533": "Science",
+  "podcastGenre1512": "Health",
+  "podcastGenre1502": "Leisure",
+  "podcastGenre1305": "Kids & Family",
+  "podcastGenre1488": "True Crime",
+  "podcastGenre1483": "Fiction",
+  "podcastGenre1545": "Sports",
+  "podcastGenre1314": "Religion & Spirituality",
+  "connectTitle": "Play on Other Devices",
+  "connectThisDevice": "This Device",
+  "connectListening": "Listening — devices on your LAN can connect",
+  "connectNotListening": "Not listening",
+  "connectPortLabel": "Port",
+  "connectRenamed": "Rename",
+  "connectRenameTitle": "Device Name",
+  "connectRenameHint": "Shown on other devices",
+  "connectAllowControl": "Allow Remote Control",
+  "connectAllowControlHint": "Turning off stops discovery and disconnects active remotes",
+  "connectControlledBy": "Controlled Remotely",
+  "connectIncomingPairing": "Pairing Request",
+  "connectIncomingPairingBody": "Enter this pairing code on the other device:",
+  "connectPairingCode": "Pairing Code",
+  "connectClose": "Close",
+  "connectPaired": "Paired",
+  "connectNearby": "Devices on LAN",
+  "connectNearbyHint": "Open Lekis on both devices on the same network",
+  "connectNoDevices": "No devices found yet. Open Lekis on another device or add by IP address.",
+  "connectSearching": "Searching…",
+  "connectPair": "Pair",
+  "connectConnect": "Connect",
+  "connectDisconnect": "Disconnect",
+  "connectForget": "Forget",
+  "connectConnected": "Connected",
+  "connectOffline": "Offline",
+  "connectPlayHere": "Play on This Device",
+  "connectRemote": "Remote",
+  "connectAddByAddress": "Add by Address",
+  "connectAddByAddressHint": "Enter IP and port manually if multicast is blocked",
+  "connectHost": "Host",
+  "connectHostHint": "e.g. 192.168.1.20",
+  "connectPort": "Port",
+  "connectAdd": "Add",
+  "connectCancel": "Cancel",
+  "connectPairTitle": "Pair Device",
+  "connectPairBody": "Enter the 6-digit pairing code shown on the other device:",
+  "connectPairCodeLabel": "Pairing Code",
+  "connectPairConfirm": "Pair",
+  "connectPairRetry": "Wrong code, try again",
+  "connectPairFailed": "Pairing failed",
+  "connectUnreachable": "Unable to reach device: keep Lekis open on the same network",
+  "connectTransferTitle": "Transfer Playback",
+  "connectTransferBody": "Hand off the current queue and position, pausing here.",
+  "connectNothingPlaying": "Nothing playing",
+  "connectTransferDone": "Playing on the other device",
+  "connectTransferPartial": "Some tracks were unavailable and skipped",
+  "connectTransferFailed": "Transfer failed",
+  "connectNoDevicesToPlay": "No paired devices yet",
+  "connectDevices": "Devices",
+  "connectPickerTooltip": "Play on Other Devices",
+  "connectPickerTitle": "Choose Playback Device",
+  "connectPickerHint": "Tap a device to transfer playback, or tap Remote to control it without transferring.",
+  "connectPickerEmpty": "No other Lekis devices found on your LAN yet.",
+  "connectThisDeviceNow": "Playing on This Device",
+  "connectBackToThisDevice": "Switch Back Here",
+  "connectControlOnly": "Remote",
+  "connectNotPaired": "Not paired",
+  "connectPlayingOn": "Playing on",
+  "connectNothingOnRemote": "Nothing playing on that device",
+  "connectUpNext": "Up Next",
+  "connectVolume": "Volume",
+  "connectStopControlling": "Stop Controlling",
+  "connectRemoteOffline": "Disconnected from remote device",
+  "connectPlayingOnDevice": "Playing on {name}",
+  "@connectPlayingOnDevice": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "connectCastSectionTitle": "Chromecast & DLNA Speakers",
+  "connectCastRefresh": "Scan cast devices",
+  "connectCastScanning": "Scanning LAN for Chromecast & DLNA devices…",
+  "connectCastEmpty": "No Chromecast or DLNA speakers found on your LAN. Tap refresh to scan again.",
+  "connectCastActiveOn": "Casting to {name}",
+  "@connectCastActiveOn": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "connectCastStop": "Stop Casting",
+  "connectCastNothingPlaying": "Start playing a track before casting",
+  "connectCastFailed": "Casting failed",
+  "connectSpatialTitle": "Multi-Device Spatial Audio",
+  "connectSpatialBetaNotice": "Beta feature: LAN multi-device sync is still being tuned. Use delay sliders below to fine-tune.",
+  "connectSpatialSubtitle": "Combine devices into stereo pairs, 2.1, or surround soundfields",
+  "connectSpatialStageHint": "Drag nodes to place speakers; tap a node to play a locate chime",
+  "connectSpatialFront": "F",
+  "connectSpatialRear": "B",
+  "connectSpatialLeft": "L",
+  "connectSpatialRight": "R",
+  "connectSpatialActiveHost": "Spatial soundfield active · {count} devices",
+  "@connectSpatialActiveHost": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "connectSpatialMemberWaiting": "Waiting for host playback…",
+  "connectSpatialAdjust": "Configure",
+  "connectSpatialDisband": "Stop Group",
+  "connectSpatialLeave": "Leave Group",
+  "connectSpatialStartWithCount": "Start Soundfield ({count})",
+  "@connectSpatialStartWithCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "connectSpatialApply": "Apply",
+  "connectSpatialLocate": "Locate",
+  "connectSpatialSyncClick": "Sync Click",
+  "connectSpatialSyncClickHint": "Sync click sent to all devices; adjust delay sliders until clicks align",
+  "connectSpatialGain": "Gain",
+  "connectSpatialDelay": "Delay Offset",
+  "connectSpatialDevicesHeader": "Participating Devices",
+  "connectSpatialEmptyHint": "Open Lekis on another device on the same LAN to build a stereo or surround group.",
+  "connectSpatialNeedDevices": "Select at least one device",
+  "connectSpatialFailed": "Spatial group action failed",
+  "connectSpatialConnecting": "Connecting…",
+  "connectSpatialSynced": "Synced",
+  "connectSpatialRoleLabelTitle": "Channel Role",
+  "playlistOk": "OK",
+  "playlistCancel": "Cancel",
+  "playlistSave": "Save",
+  "playlistDelete": "Delete",
+  "playlistCreate": "Create",
+  "playlistClose": "Close",
+  "playlistOpen": "Open",
+  "playlistRename": "Rename",
+  "playlistRetry": "Retry",
+  "playlistPlay": "Play",
+  "playlistNameLabel": "Playlist name",
+  "playlistNameEmpty": "Name can't be empty",
+  "playlistDeleteTitle": "Delete playlist?",
+  "playlistDeleteSmartBody": "\"{name}\" and its rules will be deleted. Your music files are not affected.",
+  "@playlistDeleteSmartBody": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "playlistDeleteBody": "\"{name}\" will be deleted. Your music files are not affected.",
+  "@playlistDeleteBody": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "playlistActionFailed": "Action failed: {e}",
+  "@playlistActionFailed": {
+    "placeholders": {
+      "e": {
+        "type": "String"
+      }
+    }
+  },
+  "playlistDeleted": "Deleted \"{name}\"",
+  "@playlistDeleted": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "playlistRenameTitle": "Rename Playlist",
+  "playlistDuplicate": "Duplicate Playlist",
+  "playlistDuplicateTitle": "Duplicate as Playlist",
+  "playlistDuplicateName": "{name} copy",
+  "@playlistDuplicateName": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "playlistDuplicating": "Duplicating Playlist",
+  "playlistDuplicated": "Copied {count} tracks to \"{name}\"",
+  "@playlistDuplicated": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "playlistDuplicatedSmart": "Copied smart playlist \"{name}\"",
+  "@playlistDuplicatedSmart": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "playlistDuplicateSmartUnsupported": "Smart playlists cannot be duplicated as regular playlists",
+  "playlistMergePlaylist": "Merge Playlist",
+  "playlistMergePickTitle": "Choose a Playlist to Merge",
+  "playlistMergeBody": "Append the {count} tracks from \"{name}\" to the end of this playlist.",
+  "@playlistMergeBody": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "playlistMergeAction": "Merge",
+  "playlistMergeNoOthers": "No other playlists to merge",
+  "playlistMergeSmartTarget": "Smart playlists cannot receive merged tracks",
+  "playlistMergingPlaylist": "Merging Playlist",
+  "playlistCopyPlaylist": "Copy Playlist",
+  "playlistCopiedPlaylist": "Copied {n} playlist tracks",
+  "@playlistCopiedPlaylist": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "playlistNothingToCopy": "No tracks to copy",
+  "playlistCopyPlaylistFailed": "Failed to copy playlist: {e}",
+  "@playlistCopyPlaylistFailed": {
+    "placeholders": {
+      "e": {
+        "type": "String"
+      }
+    }
+  },
+  "playlistCopyTrackList": "Copy Track List",
+  "playlistCopiedTrackList": "Copied {n} tracks",
+  "@playlistCopiedTrackList": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "playlistNoTracksToCopy": "No tracks to copy",
+  "playlistCopyTracksFailed": "Failed to copy: {e}",
+  "@playlistCopyTracksFailed": {
+    "placeholders": {
+      "e": {
+        "type": "String"
+      }
+    }
+  },
+  "playlistSaveAsPlaylist": "Save as Playlist",
+  "playlistSavingPlaylist": "Saving Playlist",
+  "playlistNoTracksToSave": "No tracks to save",
+  "playlistSavePlaylistEmpty": "No tracks were saved",
+  "playlistRemoveDuplicates": "Remove Duplicates",
+  "playlistRemoveDuplicatesTitle": "Remove Duplicate Tracks?",
+  "playlistRemoveDuplicatesBody": "This removes {count} duplicate entries, keeping the first occurrence of each track.",
+  "@playlistRemoveDuplicatesBody": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "playlistRemovingDuplicates": "Removing Duplicates",
+  "playlistNoDuplicates": "No duplicate tracks",
+  "playlistRemoveMissing": "Remove Missing Tracks",
+  "playlistRemoveMissingTitle": "Remove Missing Tracks?",
+  "playlistRemoveMissingBody": "This removes {count} unavailable entries; other tracks stay.",
+  "@playlistRemoveMissingBody": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "playlistRemovingMissing": "Removing Missing Tracks",
+  "playlistNoMissing": "No missing tracks",
+  "playlistSelectEntries": "Select Tracks",
+  "playlistRemoveSelected": "Remove Selected",
+  "playlistRemoveSelectedTitle": "Remove {count} selected tracks?",
+  "@playlistRemoveSelectedTitle": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "playlistRemoveSelectedBody": "This removes {count} entries from the playlist; your music files are not affected.",
+  "@playlistRemoveSelectedBody": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "playlistSelectionExpired": "The selection changed; please select the tracks again",
+  "playlistRemovingSelected": "Removing Selected Tracks",
+  "playlistSortPlaylist": "Sort Playlist",
+  "playlistSortByTitle": "By Title",
+  "playlistSortByArtist": "By Artist",
+  "playlistSortByAlbum": "By Album",
+  "playlistSortByAdded": "By Date Added",
+  "playlistSortByDuration": "By Duration",
+  "playlistReverseOrder": "Reverse Order",
+  "playlistShuffleOrder": "Shuffle Order",
+  "playlistShufflePlay": "Shuffle",
+  "playlistSearchPlaylist": "Search playlist",
+  "playlistClearSearch": "Clear",
+  "playlistNoMatchingTracks": "No matching songs",
+  "playlistSortConfirmTitle": "Sort Playlist?",
+  "playlistSortConfirmBody": "This reorders and saves the playlist by {label}.",
+  "@playlistSortConfirmBody": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "playlistSortingPlaylist": "Sorting Playlist",
+  "playlistSortedPlaylist": "Playlist sorted",
+  "playlistSortPartial": "Sorted with {failed} failed moves",
+  "@playlistSortPartial": {
+    "placeholders": {
+      "failed": {
+        "type": "int"
+      }
+    }
+  },
+  "playlistNothingToSort": "No tracks to sort",
+  "playlistAlreadySorted": "Playlist is already in this order",
+  "playlistSmartSubtitle": "Smart playlist · live rules",
+  "playlistKindSmart": "Smart",
+  "playlistKindPlaylist": "Playlist",
+  "playlistCreatedAndAdded": "Created \"{name}\" and added",
+  "@playlistCreatedAndAdded": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "playlistAddedTo": "Added to \"{name}\"",
+  "@playlistAddedTo": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "playlistAlreadyIn": "Already in \"{name}\"",
+  "@playlistAlreadyIn": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "playlistAddFailed": "Couldn't add: {e}",
+  "@playlistAddFailed": {
+    "placeholders": {
+      "e": {
+        "type": "String"
+      }
+    }
+  },
+  "playlistCreateFailed": "Couldn't create: {e}",
+  "@playlistCreateFailed": {
+    "placeholders": {
+      "e": {
+        "type": "String"
+      }
+    }
+  },
+  "playlistLoadFailed": "Couldn't load: {e}",
+  "@playlistLoadFailed": {
+    "placeholders": {
+      "e": {
+        "type": "String"
+      }
+    }
+  },
+  "playlistNewPlaylist": "New Playlist",
+  "playlistNewSmartPlaylist": "New Smart Playlist",
+  "playlistCreateAndAdd": "Create & Add",
+  "playlistAddToPlaylist": "Add to Playlist",
+  "playlistAddingTracks": "Adding to Playlist",
+  "playlistNewShort": "New",
+  "playlistNoPlaylistsCreate": "No playlists yet — create one first",
+  "playlistSmartNotAddable": "Smart playlists are rule-based; can't add manually",
+  "playlistMyPlaylists": "My Playlists",
+  "playlistImportPlaylist": "Import Playlist",
+  "playlistListLoadFailed": "Couldn't load playlists",
+  "playlistPlaylistActions": "Playlist actions",
+  "playlistEditRules": "Edit Rules",
+  "playlistEmptyTitle": "No playlists yet",
+  "playlistEmptyMessage": "Create a playlist, or build a smart one from rules",
+  "playlistPlaylistLoadFailed": "Couldn't load playlist: {e}",
+  "@playlistPlaylistLoadFailed": {
+    "placeholders": {
+      "e": {
+        "type": "String"
+      }
+    }
+  },
+  "playlistEntriesLoadFailed": "Couldn't load entries: {e}",
+  "@playlistEntriesLoadFailed": {
+    "placeholders": {
+      "e": {
+        "type": "String"
+      }
+    }
+  },
+  "playlistRulesEvalFailed": "Couldn't evaluate rules: {e}",
+  "@playlistRulesEvalFailed": {
+    "placeholders": {
+      "e": {
+        "type": "String"
+      }
+    }
+  },
+  "playlistDownloadPlaylist": "Download",
+  "playlistExportPlaylist": "Export Playlist",
+  "playlistDeletePlaylist": "Delete Playlist",
+  "playlistTrackUnavailable": "(Track unavailable)",
+  "playlistMoveUp": "Move Up",
+  "playlistMoveDown": "Move Down",
+  "playlistMoveToTop": "Move to Top",
+  "playlistMoveToBottom": "Move to Bottom",
+  "playlistEntryActions": "Entry actions",
+  "playlistRemoveFromPlaylist": "Remove from Playlist",
+  "playlistSmartEmpty": "No songs match these rules yet",
+  "playlistStaticEmpty": "This playlist is empty — add songs from a song's menu",
+  "playlistImportSummaryEmpty": "No entries in the file; created an empty playlist.",
+  "playlistImportedName": "Imported Playlist",
+  "playlistSmartNotExportable": "Smart playlists have no fixed entries and can't be exported",
+  "playlistM3uSubtitle": "Works with most players, cars and NAS",
+  "playlistXspfSubtitle": "XML format; keeps artist and title metadata",
+  "playlistExportFormat": "Export {format}",
+  "@playlistExportFormat": {
+    "placeholders": {
+      "format": {
+        "type": "String"
+      }
+    }
+  },
+  "playlistM3uExportHint": "A UTF-8 .m3u8 file. Copy and paste it elsewhere, or save it to this device.",
+  "playlistXspfExportHint": "A UTF-8 .xspf (XML) file that keeps artist/title for importing into other players.",
+  "playlistCopy": "Copy",
+  "playlistSaveFile": "Save File",
+  "playlistSaved": "Saved {fileName}",
+  "@playlistSaved": {
+    "placeholders": {
+      "fileName": {
+        "type": "String"
+      }
+    }
+  },
+  "playlistPickPlaylistFile": "Choose a playlist file",
+  "playlistImportNoContent": "Choose a playlist file or paste its contents",
+  "playlistChooseFile": "Choose File",
+  "playlistPasteFromClipboard": "Paste from Clipboard",
+  "playlistImportHint": "Paste .m3u / .m3u8 / .xspf contents here, or tap \"Choose File\" above",
+  "playlistImporting": "Importing…",
+  "playlistImport": "Import",
+  "playlistImportDone": "Import Complete",
+  "playlistImportCounts": "{matched} matched · {unmatched} unmatched",
+  "@playlistImportCounts": {
+    "placeholders": {
+      "matched": {
+        "type": "int"
+      },
+      "unmatched": {
+        "type": "int"
+      }
+    }
+  },
+  "playlistUnmatchedPaths": "Unmatched paths",
+  "playlistOpenPlaylist": "Open Playlist",
+  "playlistSmartRulesTitle": "Smart Playlist Rules",
+  "playlistRulesIntro": "Rules are evaluated live. AND / OR groups can be nested freely.",
+  "playlistSaveRules": "Save Rules",
+  "playlistCondition": "Condition",
+  "playlistNot": "Negate (NOT)",
+  "playlistMatchAll": "Match all (AND)",
+  "playlistMatchAny": "Match any (OR)",
+  "playlistDeleteGroup": "Delete group",
+  "playlistEmptyOr": "An empty OR group matches nothing",
+  "playlistEmptyAnd": "An empty AND group matches all songs",
+  "playlistAddCondition": "Add Condition",
+  "playlistAddOrGroup": "Add OR Group",
+  "playlistAnyHolds": "Any condition in the group must match",
+  "playlistAllHold": "All conditions in the group must match",
+  "playlistField": "Field",
+  "playlistDeleteCondition": "Delete condition",
+  "playlistValue": "Value",
+  "playlistValueList": "Values (comma-separated)",
+  "playlistYes": "Yes",
+  "playlistNo": "No",
+  "playlistMin": "Min",
+  "playlistMax": "Max",
+  "playlistOtherSettings": "Other Settings",
+  "playlistLimitLabel": "Max songs (blank = no limit, up to 5000)",
+  "playlistSort": "Sort",
+  "playlistSortDefault": "Default",
+  "playlistDescending": "Descending",
+  "playlistRulesInvalid": "Invalid rules: {e}",
+  "@playlistRulesInvalid": {
+    "placeholders": {
+      "e": {
+        "type": "String"
+      }
+    }
+  },
+  "playlistPreviewing": "Previewing…",
+  "playlistSyncFromServer": "Sync Server Playlists",
+  "playlistSyncFromServerTitle": "Sync Playlists from Server",
+  "playlistSyncFromServerHint": "Pull playlists from your media server and link them for two-way sync.",
+  "playlistSyncAllServers": "Sync All Media Servers",
+  "playlistNoMediaServers": "No OpenSubsonic, Jellyfin, Emby, or Plex media server configured",
+  "playlistPushToServer": "Push to Media Server",
+  "playlistPushToServerTitle": "Push Playlist to Server",
+  "playlistPushToServerHint": "Creates \"{name}\" on the selected server and links it for two-way sync (tracks from that server only).",
+  "@playlistPushToServerHint": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "playlistPushedPlaylistToServer": "Pushed \"{name}\" to \"{server}\" with two-way sync enabled",
+  "@playlistPushedPlaylistToServer": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "server": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsTitle": "Settings",
+  "settingsGroupMusic": "Music",
+  "settingsGroupGeneral": "General",
+  "settingsGroupMore": "More",
+  "settingsPlaybackHint": "Output device, gapless, EQ, sleep timer",
+  "settingsAppearanceHint": "Theme, language, Now Playing style & lyrics",
+  "settingsAppearanceHintDesktop": "Theme, language, Now Playing style & lyrics",
+  "settingsSearchHint": "Search settings",
+  "settingsSearchEmpty": "No matching settings",
+  "settingsLyrics": "Lyrics",
+  "settingsLyricsHint": "Lyrics layout and word-by-word stage",
+  "settingsOrganize": "Library Tools",
+  "settingsOrganizeHint": "Library health checks and metadata review",
+  "settingsAdvanced": "Advanced",
+  "settingsAdvancedHint": "Exclusive audio, ReplayGain, scrobbling, backup & logs",
+  "settingsPluginsHint": "Manage plugins, community catalog & sources",
+  "settingsAboutHint": "Version, author, bug reports & project info",
+  "settingsSourcesNone": "No sources yet — add a music folder here",
+  "settingsSetupTitle": "Add your music first",
+  "settingsSetupBody": "Add a local folder on this device, or connect a NAS / media server. Lekis scans and organizes automatically.",
+  "settingsSetupAction": "Add Music",
+  "settingsNormalize": "Volume Normalization",
+  "settingsNormalizeHint": "Keep track loudness consistent (ReplayGain)",
+  "settingsAudioOutput": "Audio Output",
+  "settingsServicesGroup": "Services & Extensions",
+  "settingsScrobbleHint": "Scrobble played tracks to Last.fm / ListenBrainz",
+  "settingsDataGroup": "Data",
+  "settingsPlayback": "Playback",
+  "settingsOutputDevice": "Output Device",
+  "settingsSystemDefault": "System Default",
+  "settingsDefaultSuffix": "{name} (Default)",
+  "@settingsDefaultSuffix": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsNoDevices": "No available output devices",
+  "settingsRefreshDevices": "Refresh devices",
+  "settingsOutputMode": "Output Mode",
+  "settingsModeShared": "Shared",
+  "settingsModeExclusive": "Exclusive",
+  "settingsModeSharedHint": "Mixes with other apps via the system mixer; resampling may occur.",
+  "settingsModeExclusiveHint": "Bypasses the system mixer for bit-perfect output. Volume & ReplayGain are bypassed and other apps cannot play audio.",
+  "settingsExclusiveUnsupported": "Exclusive mode is not supported on this device",
+  "settingsUsbBitPerfect": "USB DAC bit-perfect output",
+  "settingsUsbBitPerfectHint": "Android 14+: bypasses the system mixer and sends the original sample rate and bit depth to the USB DAC. While active, volume, ReplayGain, EQ and crossfade are bypassed and gapless playback is unavailable.",
+  "settingsUsbStatus": "Direct output status",
+  "settingsUsbStatusUnavailable": "Not available on this platform",
+  "settingsUsbStatusNoDevice": "No USB audio device connected; using normal output",
+  "settingsUsbStatusOldAndroid": "Requires Android 14 or later (this device is API {sdk}); using normal output",
+  "@settingsUsbStatusOldAndroid": {
+    "placeholders": {
+      "sdk": {
+        "type": "int"
+      }
+    }
+  },
+  "settingsUsbStatusUnsupported": "{device} does not support bit-perfect output; using normal output",
+  "@settingsUsbStatusUnsupported": {
+    "placeholders": {
+      "device": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsUsbStatusReady": "Ready: {device} — direct output starts with the next track",
+  "@settingsUsbStatusReady": {
+    "placeholders": {
+      "device": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsUsbStatusActive": "Direct to {device} · {format}",
+  "@settingsUsbStatusActive": {
+    "placeholders": {
+      "device": {
+        "type": "String"
+      },
+      "format": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsUsbStatusFailed": "Direct output failed, using normal output for this track: {reason}",
+  "@settingsUsbStatusFailed": {
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsUsbUnknownDevice": "USB device",
+  "settingsUsbContainer": "{bits}-bit container",
+  "@settingsUsbContainer": {
+    "placeholders": {
+      "bits": {
+        "type": "int"
+      }
+    }
+  },
+  "settingsUsbBypassedNote": "Volume, ReplayGain, EQ and crossfade are bypassed; gapless is unavailable.",
+  "settingsUsbMixerDefaultNote": "Locked to the file sample rate. Volume, ReplayGain, EQ and crossfade are bypassed in the player. This phone did not advertise bit-perfect passthrough, so system volume may still apply.",
+  "settingsUsbResampledNote": "This track's sample rate is not in the device list, so playback is locked to an integer multiple and resampled. Volume and EQ still apply. This is not bit-perfect.",
+  "settingsUsbRateLockedNote": "Locked to a sample rate the device lists, through the normal mixer. Volume and EQ still apply. This is not bit-perfect.",
+  "settingsUsbRateLockReadyNote": "This device did not advertise a bit-perfect mixer. Playback still locks the DAC to the track rate, or to an integer multiple of it.",
+  "settingsGapless": "Gapless Playback",
+  "settingsVideo": "Video Playback",
+  "settingsVideoHint": "Show “Watch video” in track menus. The official Video Playback plugin is on by default; turn it off to hide the entry.",
+  "settingsGaplessHint": "Remove silence between consecutive tracks for live and classical albums",
+  "settingsCrossfade": "Crossfade",
+  "settingsCrossfadeHint": "Blend between tracks with equal-power crossfade; consecutive album tracks stay gapless",
+  "settingsCrossfadeOff": "Off",
+  "settingsCrossfadeSeconds": "{s}s",
+  "@settingsCrossfadeSeconds": {
+    "placeholders": {
+      "s": {
+        "type": "int"
+      }
+    }
+  },
+  "settingsCrossfadeSmartSilence": "Smart Trailing Silence",
+  "settingsCrossfadeSmartSilenceHint": "Use EBU R128 loudness detection to trigger crossfade early over trailing silence",
+  "settingsReplayGain": "ReplayGain Mode",
+  "settingsReplayGainHint": "Normalize loudness using ReplayGain tags: Track levels every song, Album preserves dynamics",
+  "settingsRgTrack": "Track",
+  "settingsRgAlbum": "Album",
+  "settingsRgOff": "Off",
+  "settingsSleepTimer": "Sleep Timer",
+  "settingsSleepTimerHint": "Automatically pause playback when time is up (this device only).",
+  "settingsAppearance": "Appearance",
+  "settingsTheme": "Theme",
+  "settingsThemeSystem": "System",
+  "settingsThemeLight": "Light",
+  "settingsThemeDark": "Dark",
+  "settingsThemeOled": "OLED",
+  "settingsAccentColor": "Accent color",
+  "settingsAccentColorHint": "Pick the highlight color used by buttons, progress bars and selected states",
+  "settingsThemeOledHint": "True black saves power on OLED displays",
+  "settingsLanguage": "Language",
+  "settingsLanguageHint": "Switch interface language immediately (Chinese / English)",
+  "settingsLanguageSystem": "System",
+  "settingsNowPlayingStyle": "Now Playing Style",
+  "settingsNowPlayingStyleHint": "Choose the Now Playing visual: classic cover, spinning vinyl with tonearm, or cassette",
+  "settingsNowPlayingCover": "Cover",
+  "settingsNowPlayingVinyl": "Vinyl",
+  "settingsNowPlayingCassette": "Cassette",
+  "settingsTabBarStyle": "Display Style",
+  "settingsTabBarStyleHint": "Liquid Glass gives floating chrome translucent highlights and spring motion; Flat is crisp and lighter.",
+  "settingsTabBarLiquid": "Liquid Glass",
+  "settingsTabBarLiquidHint": "Blur · Fluid · Spring",
+  "settingsTabBarFlat": "Flat",
+  "settingsTabBarFlatHint": "Solid · Crisp · Light",
+  "settingsNavBarPosition": "Navigation Position",
+  "settingsNavBarPositionHint": "Bottom floating by default; left or right docks vertically while static controls stay clear.",
+  "settingsNavBarBottom": "Bottom",
+  "settingsNavBarLeft": "Left",
+  "settingsNavBarRight": "Right",
+  "settingsLyricsStage": "Lyrics Style",
+  "settingsStyleEnsemble": "Vocal parts",
+  "settingsLyricsPresets": "Lyric stage presets",
+  "settingsLyricsStageHint": "Classic scrolls by line. Facing Pages pairs adjacent lines. Vocal parts follows the singers and backing voices identified in the lyrics.",
+  "settingsStyleClassic": "Classic",
+  "settingsStyleFlow": "Flow",
+  "settingsStyleSteps": "Steps",
+  "settingsStyleTilt": "Tilt",
+  "settingsStyleFacing": "Facing Pages",
+  "settingsLyricsSparks": "Sparks",
+  "settingsLyricsSparksHint": "Emit subtle light sparks on each sung word in stage modes",
+  "settingsLyricsRuby": "Ruby Lyrics",
+  "settingsLyricsRubyHint": "Show pinyin above Chinese characters, or kana / romaji above Japanese lines. Computed on device. Classic lyrics view.",
+  "settingsLyricsFontSize": "Lyrics text size",
+  "settingsLyricsFontSizeHint": "Adjust the lyric size in both the classic and stage views",
+  "settingsLyricsFontSmall": "Small",
+  "settingsLyricsFontNormal": "Normal",
+  "settingsLyricsFontLarge": "Large",
+  "settingsLyricsFontXLarge": "Extra large",
+  "settingsLyricsTranslation": "Show lyric translations",
+  "settingsLyricsTranslationHint": "Show translations / romanisation under the original lines when present; turn off to show only the original text",
+  "settingsLyricsDialButton": "Show track dial button",
+  "settingsLyricsDialButtonHint": "Show the track dial entry in the top-right corner of Now Playing (hidden by default)",
+  "settingsLyricsSourceBadge": "Show lyrics source",
+  "settingsLyricsSourceBadgeHint": "Show the source and format at the bottom-left of the lyrics, e.g. “Online · LRC” (hidden by default)",
+  "settingsLyricsOffsetBar": "Show lyrics offset bar",
+  "settingsLyricsOffsetBarHint": "Show earlier / later / reset buttons at the bottom-right of the lyrics (hidden by default; the More menu still works)",
+  "settingsRubyOff": "Off",
+  "settingsRubyPlain": "Pinyin",
+  "settingsRubyTone": "With Tones",
+  "settingsRubyToneNum": "Tone Numbers",
+  "settingsRubyKana": "Japanese Kana",
+  "settingsRubyRomaji": "Japanese Romaji",
+  "settingsSystem": "System",
+  "settingsDesktopTrayEnabled": "Show Tray Icon",
+  "settingsDesktopTrayEnabledHint": "Show Lekis in the Windows notification area with playback controls.",
+  "settingsDesktopTrayCloseToTray": "Minimize to Tray on Close",
+  "settingsDesktopTrayCloseToTrayHint": "Closing the window hides it while music keeps playing; quit from the tray menu.",
+  "settingsDesktopTrayNeedsIcon": "Enable the tray icon first so you can reopen the window after hiding it.",
+  "settingsLibrary": "Library",
+  "settingsSources": "Sources",
+  "settingsSourcesHint": "Manage local folders, NAS & media servers",
+  "settingsEnrichReview": "Metadata Review",
+  "settingsEnrichReviewHint": "Review auto-matched artwork, lyrics & tags",
+  "settingsLibraryHealth": "Library Health",
+  "settingsLibraryHealthHint": "Find duplicates, missing tags / artwork / lyrics, and unreadable files",
+  "settingsUnifiedAutoMerge": "Auto-Merge Unified Library",
+  "settingsUnifiedAutoMergeHint": "Automatically merge matching songs across sources after scans and prefer the best source",
+  "settingsUnifiedMergeNow": "Merge Duplicate Sources Now",
+  "settingsUnifiedMergeNowHint": "Match identical songs across sources by metadata or Chromaprint audio fingerprint",
+  "settingsUnifiedMergeDialogTitle": "Unified Library Merge",
+  "settingsUnifiedMergeDialogBody": "Combine identical songs from different sources into one entry (manually split tracks stay separate).",
+  "settingsUnifiedMergeQuick": "Quick Metadata Merge",
+  "settingsUnifiedMergeQuickHint": "Matches by title, artist, duration, and MusicBrainz ID in seconds",
+  "settingsUnifiedMergeFingerprint": "Deep Audio Fingerprint Merge",
+  "settingsUnifiedMergeFingerprintHint": "Computes Chromaprint acoustic fingerprints to match recordings even with different tags",
+  "settingsUnifiedMergeRunning": "Scanning and merging…",
+  "settingsUnifiedMergeNone": "No cross-source duplicates found to merge",
+  "settingsStorageSection": "Storage & Cache",
+  "settingsStorage": "Storage Management",
+  "settingsStorageHint": "View space by category, set NAS streaming cache limit, and clear caches",
+  "settingsStorageTotalUsed": "Total Storage Used",
+  "settingsStorageBreakdown": "Breakdown",
+  "settingsStorageStreamCacheSection": "NAS Streaming Cache",
+  "settingsStorageStreamCacheLimit": "Streaming Cache Limit",
+  "settingsStorageStreamCacheLimitHint": "Cache remote/NAS tracks as you play and prefer cached copies offline; oldest entries evict automatically",
+  "settingsStorageLimitOff": "Off",
+  "settingsStorageCategoryArtwork": "Artwork & Image Cache",
+  "settingsStorageCategoryStreamCache": "Streaming Playback Cache",
+  "settingsStorageCategoryOffline": "Offline Downloads",
+  "settingsStorageCategoryOther": "Other Temporary Cache",
+  "settingsStorageCategoryDatabase": "Library Database",
+  "settingsStorageDatabaseHint": "Stores library index, playlists, and settings",
+  "settingsStorageClear": "Clear",
+  "settingsStorageClearAllCaches": "Clear All Caches",
+  "settingsStorageClearAllCachesHint": "Clears artwork, streaming cache, and temporary files; keeps offline downloads and library",
+  "settingsStorageCleared": "Freed {size}",
+  "@settingsStorageCleared": {
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsStorageConfirmOfflineTitle": "Clear All Offline Downloads?",
+  "settingsStorageConfirmOfflineBody": "This deletes all manually downloaded offline audio copies. You can re-download them while online.",
+  "settingsStorageMemoryCacheHint": "Includes {mem} in-memory images",
+  "@settingsStorageMemoryCacheHint": {
+    "placeholders": {
+      "mem": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsStorageRefresh": "Refresh storage usage",
+  "settingsWriteEnrichSidecarsHint": "Save cover.jpg, matching .lrc, and .lekis-meta.json (tag overrides, lyrics offset & miss cache) beside files so other devices reuse them. Read-only shares and media servers are skipped",
+  "settingsSidecarBackfillDone": "Enabled · Covers, lyrics & .lekis-meta.json save beside files automatically; existing items exported",
+  "settingsSidecarBackfillPending": "Enabled · Existing enrichment will be exported in the background (offline NAS retries next launch)",
+  "settingsSidecarBackfillNowHint": "Write already-fetched covers, lyrics, and tag overrides to writable local and NAS folders for other devices",
+  "settingsSidecarBackfillStarted": "Background sidecar export started; read-only shares are skipped automatically",
+  "settingsWriteSharedIndexHint": "Save parsed tags in .lekis/index/ at the source root so other devices skip re-reading audio files on NAS or external drives",
+  "settingsPendingCount": "{n} pending",
+  "@settingsPendingCount": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "settingsDownloads": "Downloads",
+  "settingsDownloadsHint": "Offline cache, download queue & retries",
+  "settingsPlugins": "Plugins",
+  "settingsPluginsManage": "Manage Plugins",
+  "settingsPluginsEmpty": "No plugins installed",
+  "settingsPluginLoadFailed": "Failed to load plugins",
+  "settingsScrobbling": "Scrobbling",
+  "settingsScrobbleEnable": "Enable Scrobbling",
+  "settingsScrobbleEnableHint": "Automatically scrobble after 30s and half or 4 min played; queued offline.",
+  "settingsScrobbleService": "Service",
+  "settingsScrobbleAccount": "Account & Credentials",
+  "settingsScrobbleUsername": "Username",
+  "settingsScrobbleNowPlaying": "Send \"Now Playing\"",
+  "settingsScrobbleNowPlayingHint": "Update your profile with the currently playing track",
+  "settingsScrobbleSave": "Save",
+  "settingsScrobbleTest": "Test Connection",
+  "settingsScrobbleTesting": "Testing…",
+  "settingsScrobbleSaved": "Scrobbling settings saved",
+  "settingsScrobbleTestOk": "Connection OK",
+  "settingsScrobbleTestFailed": "Connection failed",
+  "settingsScrobbleClearSecrets": "Clear Saved Credentials",
+  "settingsScrobbleSecretKept": "Leave blank to keep saved value",
+  "settingsScrobbleNotConfigured": "Missing credentials",
+  "settingsScrobbleDisabled": "Disabled",
+  "settingsScrobbleReady": "Ready",
+  "settingsScrobbleLastSuccess": "Last Success",
+  "settingsBackup": "Backup & Restore",
+  "settingsDiagnostics": "Diagnostics",
+  "settingsDiagnosticLogs": "Diagnostic Logs",
+  "settingsDiagnosticLogsHint": "View and copy recent core logs (secrets automatically redacted)",
+  "settingsAbout": "About",
+  "settingsAppVersion": "App Version",
+  "settingsCoreVersion": "Core Version",
+  "settingsAuthor": "Author",
+  "settingsGithubRepo": "GitHub Repository",
+  "settingsReportBug": "Report a Bug",
+  "settingsReportBugHint": "Attach diagnostics and open a prefilled GitHub issue",
+  "settingsReportProblem": "Report a Problem",
+  "settingsReportProblemIntro": "The bundle only contains versions, UI settings and redacted recent logs. Nothing is uploaded automatically; save and inspect it before you decide to submit.",
+  "settingsReportProblemDescription": "What happened? (optional)",
+  "settingsReportProblemDescriptionHint": "For example: lyrics do not appear for a track. This text goes into the bundle and the issue.",
+  "settingsReportProblemIncludeDeviceId": "Include device ID",
+  "settingsReportProblemIncludeDeviceIdHint": "Off by default. The device ID only links reports from the same device.",
+  "settingsReportProblemEnvironment": "Environment included",
+  "settingsReportProblemSaveBundle": "Save diagnostics bundle",
+  "settingsReportProblemOpenIssue": "Open a GitHub issue",
+  "settingsReportProblemSaveHint": "Save the zip, then drag it into the GitHub issue attachment box.",
+  "settingsReportProblemSaved": "Diagnostics bundle saved",
+  "settingsReportProblemSaveFailed": "Could not save the diagnostics bundle",
+  "settingsReportProblemIssueFallback": "Could not open the browser; the issue link was copied",
+  "settingsReportProblemCopyEnvironment": "Copy environment",
+  "settingsReportProblemCopied": "Environment copied",
+  "settingsCheckUpdates": "Check for Updates",
+  "settingsCheckUpdatesHint": "Check GitHub Releases for a newer version",
+  "settingsCheckingUpdates": "Checking for updates…",
+  "settingsUpToDate": "You are up to date (v{v})",
+  "@settingsUpToDate": {
+    "placeholders": {
+      "v": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsUpdateAvailableTitle": "Update Available: v{v}",
+  "@settingsUpdateAvailableTitle": {
+    "placeholders": {
+      "v": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsUpdateAvailableSubtitle": "Version v{v} is available — tap to update",
+  "@settingsUpdateAvailableSubtitle": {
+    "placeholders": {
+      "v": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsUpdateReadySubtitle": "v{v} is ready — tap to restart and update",
+  "@settingsUpdateReadySubtitle": {
+    "placeholders": {
+      "v": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsDownloadUpdate": "Download Update",
+  "settingsDownloadAndUpdate": "Download & Update",
+  "settingsRestartToUpdate": "Restart to Update",
+  "settingsRestartingToUpdate": "Restarting to apply update…",
+  "settingsUpdateReadyHint": "Verified and unpacked. Restart Lekis to finish updating.",
+  "settingsVerifyingUpdate": "Verifying SHA-256…",
+  "settingsExtractingUpdate": "Extracting update…",
+  "settingsDownloadingUpdate": "Downloading update…",
+  "settingsLater": "Later",
+  "settingsIgnoreUpdate": "Ignore this version",
+  "settingsRetry": "Retry",
+  "settingsCancel": "Cancel",
+  "settingsViewReleasePage": "Release Notes",
+  "settingsUpdateCheckFailed": "Update check failed. Please try again later.",
+  "settingsLicense": "License",
+  "settingsNameOriginTitle": "Why \"Lekis\"?",
+  "settingsNameOriginBody": "Inspired by Lekismon (レキスモン) and the Rex rabbit — crafted to feel swift, lightweight, and luminous.",
+  "settingsLinkCopiedFallback": "Could not open browser; link copied to clipboard",
+  "settingsDeviceId": "Device ID",
+  "settingsCopy": "Copy",
+  "settingsCopied": "Copied",
+  "settingsUnavailable": "Unavailable",
+  "settingsSaveFailed": "Failed to save setting",
+  "sourcesTitle": "Sources",
+  "sourcesAddSource": "Add Source",
+  "sourcesEditSource": "Edit Source",
+  "sourcesEmptyTitle": "No Sources Yet",
+  "sourcesEmptyBody": "Add a local folder, NAS share, or media server and Lekis will organize your music automatically.",
+  "sourcesLoadFailed": "Failed to load sources",
+  "sourcesRetry": "Retry",
+  "sourcesSelectHint": "Select a source on the left to inspect, or add a new one.",
+  "sourcesReachable": "Online",
+  "sourcesUnreachable": "Unreachable",
+  "sourcesReachabilityUnknown": "Unknown",
+  "sourcesDisabled": "Disabled",
+  "sourcesNeverScanned": "Never scanned",
+  "sourcesLastScanOk": "Scanned {when}",
+  "@sourcesLastScanOk": {
+    "placeholders": {
+      "when": {
+        "type": "String"
+      }
+    }
+  },
+  "sourcesLastScanFailed": "Scan failed {when}: {why}",
+  "@sourcesLastScanFailed": {
+    "placeholders": {
+      "when": {
+        "type": "String"
+      },
+      "why": {
+        "type": "String"
+      }
+    }
+  },
+  "sourcesLastScan": "Scanned {when}: +{added}, ~{updated}, -{removed}",
+  "@sourcesLastScan": {
+    "placeholders": {
+      "when": {
+        "type": "String"
+      },
+      "added": {
+        "type": "int"
+      },
+      "updated": {
+        "type": "int"
+      },
+      "removed": {
+        "type": "int"
+      }
+    }
+  },
+  "sourcesJustNow": "just now",
+  "sourcesMinutesAgo": "{m}m ago",
+  "@sourcesMinutesAgo": {
+    "placeholders": {
+      "m": {
+        "type": "int"
+      }
+    }
+  },
+  "sourcesHoursAgo": "{h}h ago",
+  "@sourcesHoursAgo": {
+    "placeholders": {
+      "h": {
+        "type": "int"
+      }
+    }
+  },
+  "sourcesDaysAgo": "{d}d ago",
+  "@sourcesDaysAgo": {
+    "placeholders": {
+      "d": {
+        "type": "int"
+      }
+    }
+  },
+  "sourcesScanStarting": "Starting scan…",
+  "sourcesPhaseWalking": "Scanning files",
+  "sourcesPhaseReadingTags": "Reading tags",
+  "sourcesPhaseArtwork": "Processing artwork",
+  "sourcesPhaseWritingSharedIndex": "Writing shared index",
+  "sourcesRescan": "Rescan",
+  "sourcesScanAll": "Scan All Sources",
+  "sourcesNoEnabledSources": "No enabled sources",
+  "sourcesScanAllStarted": "Scanning {count} sources",
+  "@sourcesScanAllStarted": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "sourcesSyncNow": "Sync Now",
+  "sourcesSyncDone": "Sync complete: pushed {pushed}, pulled {pulled}, applied {applied}",
+  "@sourcesSyncDone": {
+    "placeholders": {
+      "pushed": {
+        "type": "int"
+      },
+      "pulled": {
+        "type": "int"
+      },
+      "applied": {
+        "type": "int"
+      }
+    }
+  },
+  "sourcesScanStarted": "Scan started",
+  "sourcesDetailKind": "Type",
+  "sourcesDetailAddress": "Address",
+  "sourcesDetailPath": "Path",
+  "sourcesDetailStatus": "Status",
+  "sourcesDetailLastScan": "Last Scan",
+  "sourcesDetailCredential": "Password",
+  "sourcesDetailUsername": "Username",
+  "sourcesCredentialSaved": "Saved",
+  "sourcesCredentialNotSet": "Not set",
+  "sourcesCredentialGuest": "Guest (no password)",
+  "sourcesCredentialAnonymous": "Anonymous (no password)",
+  "sourcesTestConnection": "Test Connection",
+  "sourcesTesting": "Testing…",
+  "sourcesTestSuccess": "Connection succeeded",
+  "sourcesEdit": "Edit",
+  "sourcesDeleteSource": "Delete Source",
+  "sourcesDeleteTitle": "Delete this source?",
+  "sourcesDeleteBody": "\"{name}\", its indexed tracks, and saved credentials will be removed. This cannot be undone.",
+  "@sourcesDeleteBody": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "sourcesDelete": "Delete",
+  "sourcesDeleted": "Source deleted",
+  "sourcesDeletedCredentialLeft": "Source deleted, but credentials could not be cleared",
+  "sourcesKindLocal": "Local Folder",
+  "sourcesKindSmb": "SMB Share",
+  "sourcesKindRadio": "Internet Radio",
+  "sourcesKindPlugin": "Plugin",
+  "sourcesKindLocalHint": "A music folder on this device",
+  "sourcesKindSmbHint": "Windows shares, Synology / QNAP NAS",
+  "sourcesKindWebDavHint": "NAS, cloud drive, or any WebDAV server",
+  "sourcesKindOpenSubsonicHint": "Navidrome, Gonic, Airsonic, etc.",
+  "sourcesKindJellyfinHint": "Connect to Jellyfin with an API key",
+  "sourcesKindPlexHint": "Connect with a Plex Token",
+  "sourcesKindNfsHint": "Linux NAS, Synology / TrueNAS NFS exports",
+  "sourcesKindSftpHint": "Access folders over SSH",
+  "sourcesChooseKind": "Where is your music?",
+  "sourcesChooseKindBody": "Start with a local folder on this device, or connect a NAS / media server anytime.",
+  "sourcesRecommended": "Recommended",
+  "sourcesKindLocalFeaturedHint": "Pick a folder and Lekis will scan all subfolders",
+  "sourcesGroupThisDevice": "This Device",
+  "sourcesGroupNetwork": "Network Libraries",
+  "sourcesGroupNetworkBody": "Home NAS, computer shares, or Navidrome / Jellyfin / Plex servers.",
+  "sourcesGroupNetworkShare": "Network Shares",
+  "sourcesGroupMediaServer": "Media Servers",
+  "sourcesLocalFormBody": "Pick a music folder and Lekis will scan and organize all subfolders.",
+  "sourcesAddAndScan": "Add & Scan",
+  "sourcesAdding": "Adding…",
+  "sourcesMoreOptions": "More Options",
+  "sourcesMoreOptionsHint": "Alternate addresses and optional settings",
+  "sourcesFieldAlternates": "Alternate Addresses (Optional)",
+  "sourcesFieldAlternatesHint": "One per line, e.g. Tailscale or public URL",
+  "sourcesFieldAlternatesHelper": "Tried in order if the primary address fails",
+  "sourcesDetailAlternate": "Alternate Addresses",
+  "sourcesDiscoveryTitle": "Discover on Your Network",
+  "sourcesDiscoveryBody": "Search for SMB, WebDAV, and DLNA servers on your LAN.",
+  "sourcesDiscoveryNothingYet": "No devices discovered yet. You can also add manually below.",
+  "sourcesScanLan": "Scan LAN",
+  "sourcesScanningLan": "Scanning…",
+  "sourcesScanAgain": "Scan Again",
+  "sourcesDiscoveryScanningBody": "Searching mDNS, WS-Discovery & DLNA…",
+  "sourcesDiscoveryEmpty": "No devices found. Ensure your NAS is on the same network or enter details manually.",
+  "sourcesDiscoveryError": "Scan failed",
+  "sourcesDiscoveryDlnaNote": "DLNA server, may also offer SMB shares",
+  "sourcesDiscoveryPickHint": "Tap a device to prefill its address",
+  "sourcesBack": "Back",
+  "sourcesCancel": "Cancel",
+  "sourcesTestAndSave": "Connect & Save",
+  "sourcesSaveChanges": "Save Changes",
+  "sourcesSaving": "Connecting…",
+  "sourcesSavingChanges": "Saving…",
+  "sourcesSaved": "Added — scanning now",
+  "sourcesSavedChanges": "Saved",
+  "sourcesSavedButScanFailed": "Source saved, but initial scan failed to start",
+  "sourcesFieldName": "Name",
+  "sourcesFieldNameHint": "Leave blank to auto-name",
+  "sourcesFieldHost": "Host",
+  "sourcesFieldHostHint": "e.g. 192.168.1.10 or nas.local",
+  "sourcesFieldShare": "Share",
+  "sourcesFieldShareHint": "e.g. music",
+  "sourcesFieldPath": "Subfolder (Optional)",
+  "sourcesFieldPathHint": "e.g. FLAC/Classical",
+  "sourcesFieldExport": "Export Path",
+  "sourcesFieldExportHint": "e.g. /volume1/music",
+  "sourcesFieldNfsHostHint": "e.g. 192.168.1.10 (NFSv3 required)",
+  "sourcesNfsNotice": "NFS connects anonymously; allow this device IP in your NAS NFS rules.",
+  "sourcesFieldPort": "Port (Optional)",
+  "sourcesFieldSftpPath": "Folder (Optional)",
+  "sourcesFieldSftpPathHint": "e.g. volume1/music, blank for root",
+  "sourcesAuthPassword": "Password",
+  "sourcesAuthKey": "Private Key",
+  "sourcesFieldPrivateKey": "Private Key",
+  "sourcesFieldPrivateKeyHint": "Paste full OpenSSH private key (Ed25519 / ECDSA)",
+  "sourcesFieldKeyPassphrase": "Key Passphrase (Optional)",
+  "sourcesNewPrivateKey": "New Private Key",
+  "sourcesKeySavedNotice": "Private key is saved. Click \"Replace Key\" to update.",
+  "sourcesReplaceKey": "Replace Key",
+  "sourcesKeepKey": "Keep Saved Key",
+  "sourcesListShares": "List Shares",
+  "sourcesListExports": "List Exports",
+  "sourcesListingShares": "Loading…",
+  "sourcesSharesHint": "Enter host & credentials (or Guest), then tap \"List Shares\" to pick.",
+  "sourcesExportsHint": "Enter host, then tap \"List Exports\" to pick.",
+  "sourcesNoShares": "No shares returned; enter manually.",
+  "sourcesSharesFailed": "Failed to list shares",
+  "sourcesBrowseFolders": "Browse Folders",
+  "sourcesBrowseTitle": "Choose Folder",
+  "sourcesBrowseRoot": "Root",
+  "sourcesBrowseUp": "Up",
+  "sourcesBrowseEmpty": "No subfolders here",
+  "sourcesBrowseFailed": "Failed to read folder",
+  "sourcesBrowseUseThis": "Use This Folder",
+  "sourcesBrowseNeedsHost": "Enter host first",
+  "sourcesBrowseNeedsShare": "Select a share first",
+  "sourcesBrowseNeedsExport": "Enter export path first",
+  "sourcesBrowseNeedsUrl": "Enter URL first",
+  "sourcesFieldUrl": "URL",
+  "sourcesFieldWebDavUrlHint": "e.g. https://nas.local:5006/music",
+  "sourcesFieldServerUrlHint": "e.g. http://192.168.1.10:4533",
+  "sourcesFieldUsername": "Username",
+  "sourcesFieldPassword": "Password",
+  "sourcesFieldApiKey": "API Key",
+  "sourcesFieldApiKeyHint": "Create in Jellyfin Dashboard → API Keys",
+  "sourcesFieldPlexTokenHint": "Found in Plex Web → Get Info → View XML",
+  "sourcesGuest": "Connect as Guest",
+  "sourcesGuestHint": "Enable if the share requires no login",
+  "sourcesShowPassword": "Show Password",
+  "sourcesHidePassword": "Hide Password",
+  "sourcesCredentialNotice": "Credentials are stored securely in the core, never in UI files.",
+  "sourcesCredentialSavedNotice": "Password is saved. Click \"Replace Password\" to change it.",
+  "sourcesReplacePassword": "Replace Password",
+  "sourcesKeepPassword": "Keep Saved Password",
+  "sourcesNewPassword": "New Password",
+  "sourcesErrHostRequired": "Host is required",
+  "sourcesErrHostInvalid": "Host cannot contain spaces or slashes",
+  "sourcesErrShareRequired": "Share name is required",
+  "sourcesErrExportRequired": "Export path is required",
+  "sourcesErrPortInvalid": "Port must be between 1 and 65535",
+  "sourcesErrPrivateKeyRequired": "Private key is required",
+  "sourcesErrPrivateKeyInvalid": "Does not look like a private key (missing PRIVATE KEY)",
+  "sourcesErrUrlRequired": "URL is required",
+  "sourcesErrUrlInvalid": "URL must start with http:// or https://",
+  "sourcesErrUsernameRequired": "Username is required",
+  "sourcesErrPasswordRequired": "Password is required",
+  "sourcesErrApiKeyRequired": "API key is required",
+  "sourcesErrTokenRequired": "Token is required",
+  "sourcesErrPathInvalid": "Path cannot contain ..",
+  "sourcesPickFolder": "Choose Folder",
+  "sourcesPickingFolder": "Opening folder picker…",
+  "sourcesFolderPickFailed": "Could not open folder picker",
+  "sourcesAudioPermissionDenied": "Audio permission is required to read local music. Enable it in System Settings.",
+  "sourcesAndroidContentUri": "Please choose a standard folder under Internal Storage (such as Music).",
+  "sourcesAndroidPermissionTitle": "Audio Permission Needed",
+  "sourcesAndroidPermissionBody": "Allow Music & Audio permission in System Settings → Apps → Lekis → Permissions, then rescan.",
+  "sourcesOk": "OK",
+  "sourcesErrNotFound": "Resource not found; check address or path",
+  "sourcesErrInvalidArgument": "Invalid input; please review and try again",
+  "sourcesErrUnsupported": "Unsupported source type",
+  "sourcesErrNotImplemented": "Not implemented yet",
+  "sourcesErrIo": "File I/O error",
+  "sourcesErrNetwork": "Connection failed; check host, port, and network",
+  "sourcesErrAuth": "Invalid username, password, or key",
+  "sourcesErrDatabase": "Database error; please restart Lekis",
+  "sourcesErrDecode": "Unrecognized response from server",
+  "sourcesErrPlugin": "Plugin error",
+  "sourcesErrPermissionDenied": "Permission denied",
+  "sourcesErrCancelled": "Cancelled",
+  "sourcesErrRateLimited": "Rate limited; try again later",
+  "sourcesErrInternal": "Unexpected internal error",
+  "sourcesErrUnknown": "Operation failed"
 }

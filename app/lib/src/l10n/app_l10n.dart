@@ -7,6 +7,9 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../bridge/core_api.dart' as core;
+import 'generated/app_localizations.dart';
+import 'generated/app_localizations_en.dart';
+import 'generated/app_localizations_zh.dart';
 
 class LekisLocale extends StatefulWidget {
   const LekisLocale({super.key, required this.locale, required this.child});
@@ -73,11 +76,16 @@ class L10n {
   const L10n({required this.isEnglish});
 
   static Locale? _activeLocale;
+  static final AppLocalizations _zhArb = AppLocalizationsZh();
+  static final AppLocalizations _enArb = AppLocalizationsEn();
 
   final bool isEnglish;
 
   /// 当前生效语种是否为英文（供静态文案表与枚举 label 使用）。
   static bool get isEnglishActive => _activeLocale?.languageCode == 'en';
+
+  /// 当前生效语种对应的 `gen-l10n` ARB 文案实例（支持无 `BuildContext` 静态文案表与测试环境）。
+  static AppLocalizations get arb => isEnglishActive ? _enArb : _zhArb;
 
   /// 静态中英双语选择，配合 [LekisLocale] 实时切换。
   static String tr(String zh, String en) => isEnglishActive ? en : zh;

@@ -3,41 +3,32 @@
 import '../../l10n/app_l10n.dart';
 
 abstract final class SourcesStrings {
-  static String get title => L10n.tr('音源', 'Sources');
-  static String get addSource => L10n.tr('添加音源', 'Add Source');
-  static String get editSource => L10n.tr('编辑音源', 'Edit Source');
-  static String get emptyTitle => L10n.tr('还没有音源', 'No Sources Yet');
-  static String get emptyBody => L10n.tr(
-    '添加一个本地文件夹、NAS 共享或媒体服务器，Lekis 会自动整理你的音乐。',
-    'Add a local folder, NAS share, or media server and Lekis will organize your music automatically.',
-  );
-  static String get loadFailed => L10n.tr('读取音源列表失败', 'Failed to load sources');
-  static String get retry => L10n.tr('重试', 'Retry');
-  static String get selectHint => L10n.tr(
-    '选择左侧的音源查看详情，或添加一个新的音源。',
-    'Select a source on the left to inspect, or add a new one.',
-  );
+  static String get title => L10n.arb.sourcesTitle;
+  static String get addSource => L10n.arb.sourcesAddSource;
+  static String get editSource => L10n.arb.sourcesEditSource;
+  static String get emptyTitle => L10n.arb.sourcesEmptyTitle;
+  static String get emptyBody => L10n.arb.sourcesEmptyBody;
+  static String get loadFailed => L10n.arb.sourcesLoadFailed;
+  static String get retry => L10n.arb.sourcesRetry;
+  static String get selectHint => L10n.arb.sourcesSelectHint;
 
   // 状态
-  static String get reachable => L10n.tr('在线', 'Online');
-  static String get unreachable => L10n.tr('无法连接', 'Unreachable');
-  static String get reachabilityUnknown => L10n.tr('未检测', 'Unknown');
-  static String get disabled => L10n.tr('已停用', 'Disabled');
-  static String get neverScanned => L10n.tr('尚未扫描', 'Never scanned');
+  static String get reachable => L10n.arb.sourcesReachable;
+  static String get unreachable => L10n.arb.sourcesUnreachable;
+  static String get reachabilityUnknown => L10n.arb.sourcesReachabilityUnknown;
+  static String get disabled => L10n.arb.sourcesDisabled;
+  static String get neverScanned => L10n.arb.sourcesNeverScanned;
   static String lastScanOk(String when) =>
-      L10n.tr('$when 扫描完成', 'Scanned $when');
+      L10n.arb.sourcesLastScanOk(when);
   static String lastScanFailed(String when, String why) =>
-      L10n.tr('$when 扫描失败：$why', 'Scan failed $when: $why');
+      L10n.arb.sourcesLastScanFailed(when, why);
   static String lastScan(String when, int added, int updated, int removed) =>
-      L10n.tr(
-        '$when 扫描完成：新增 $added，更新 $updated，移除 $removed',
-        'Scanned $when: +$added, ~$updated, -$removed',
-      );
-  static String get justNow => L10n.tr('刚刚', 'just now');
-  static String minutesAgo(int m) => L10n.tr('$m 分钟前', '${m}m ago');
-  static String hoursAgo(int h) => L10n.tr('$h 小时前', '${h}h ago');
-  static String daysAgo(int d) => L10n.tr('$d 天前', '${d}d ago');
-  static String get scanStarting => L10n.tr('准备扫描…', 'Starting scan…');
+      L10n.arb.sourcesLastScan(when, added, updated, removed);
+  static String get justNow => L10n.arb.sourcesJustNow;
+  static String minutesAgo(int m) => L10n.arb.sourcesMinutesAgo(m);
+  static String hoursAgo(int h) => L10n.arb.sourcesHoursAgo(h);
+  static String daysAgo(int d) => L10n.arb.sourcesDaysAgo(d);
+  static String get scanStarting => L10n.arb.sourcesScanStarting;
   static String scanCount(int done, int? total) => total == null
       ? L10n.tr('已处理 $done', 'Processed $done')
       : '$done / $total';
@@ -55,66 +46,57 @@ abstract final class SourcesStrings {
     return L10n.tr('剩余约 $hours 小时 $rest 分钟', 'About ${hours}h ${rest}m left');
   }
 
-  static String get phaseWalking => L10n.tr('正在查找文件', 'Scanning files');
-  static String get phaseReadingTags => L10n.tr('正在读取标签', 'Reading tags');
-  static String get phaseArtwork => L10n.tr('正在处理封面', 'Processing artwork');
+  static String get phaseWalking => L10n.arb.sourcesPhaseWalking;
+  static String get phaseReadingTags => L10n.arb.sourcesPhaseReadingTags;
+  static String get phaseArtwork => L10n.arb.sourcesPhaseArtwork;
   static String get phaseWritingSharedIndex =>
-      L10n.tr('正在写入共享索引', 'Writing shared index');
-  static String get rescan => L10n.tr('重新扫描', 'Rescan');
-  static String get scanAll => L10n.tr('扫描全部音源', 'Scan All Sources');
+      L10n.arb.sourcesPhaseWritingSharedIndex;
+  static String get rescan => L10n.arb.sourcesRescan;
+  static String get scanAll => L10n.arb.sourcesScanAll;
   static String get noEnabledSources =>
-      L10n.tr('没有已启用的音源', 'No enabled sources');
+      L10n.arb.sourcesNoEnabledSources;
   static String scanAllStarted(int count) =>
-      L10n.tr('开始扫描 $count 个音源', 'Scanning $count sources');
+      L10n.arb.sourcesScanAllStarted(count);
   static String scanAllDone(int count, int failed) => failed == 0
       ? L10n.tr('已开始扫描 $count 个音源', 'Scanning $count sources')
       : L10n.tr(
           '已开始扫描 $count 个音源，$failed 个启动失败',
           'Scanning $count sources, $failed failed to start',
         );
-  static String get syncNow => L10n.tr('立即同步', 'Sync Now');
-  static String syncDone(int pushed, int pulled, int applied) => L10n.tr(
-    '同步完成：推送 $pushed，拉取 $pulled，应用 $applied',
-    'Sync complete: pushed $pushed, pulled $pulled, applied $applied',
-  );
-  static String get scanStarted => L10n.tr('已开始扫描', 'Scan started');
+  static String get syncNow => L10n.arb.sourcesSyncNow;
+  static String syncDone(int pushed, int pulled, int applied) => L10n.arb.sourcesSyncDone(pushed, pulled, applied);
+  static String get scanStarted => L10n.arb.sourcesScanStarted;
 
   // 详情
-  static String get detailKind => L10n.tr('类型', 'Type');
-  static String get detailAddress => L10n.tr('地址', 'Address');
-  static String get detailPath => L10n.tr('路径', 'Path');
-  static String get detailStatus => L10n.tr('状态', 'Status');
-  static String get detailLastScan => L10n.tr('上次扫描', 'Last Scan');
-  static String get detailCredential => L10n.tr('密码', 'Password');
-  static String get detailUsername => L10n.tr('用户名', 'Username');
-  static String get credentialSaved => L10n.tr('已保存', 'Saved');
-  static String get credentialNotSet => L10n.tr('未保存', 'Not set');
+  static String get detailKind => L10n.arb.sourcesDetailKind;
+  static String get detailAddress => L10n.arb.sourcesDetailAddress;
+  static String get detailPath => L10n.arb.sourcesDetailPath;
+  static String get detailStatus => L10n.arb.sourcesDetailStatus;
+  static String get detailLastScan => L10n.arb.sourcesDetailLastScan;
+  static String get detailCredential => L10n.arb.sourcesDetailCredential;
+  static String get detailUsername => L10n.arb.sourcesDetailUsername;
+  static String get credentialSaved => L10n.arb.sourcesCredentialSaved;
+  static String get credentialNotSet => L10n.arb.sourcesCredentialNotSet;
   static String get credentialGuest =>
-      L10n.tr('访客连接，无需密码', 'Guest (no password)');
+      L10n.arb.sourcesCredentialGuest;
   static String get credentialAnonymous =>
-      L10n.tr('匿名访问，无需密码', 'Anonymous (no password)');
+      L10n.arb.sourcesCredentialAnonymous;
 
   // 详情页操作
-  static String get testConnection => L10n.tr('测试连接', 'Test Connection');
-  static String get testing => L10n.tr('正在测试…', 'Testing…');
-  static String get testSuccess => L10n.tr('连接成功', 'Connection succeeded');
-  static String get edit => L10n.tr('编辑', 'Edit');
-  static String get deleteSource => L10n.tr('删除音源', 'Delete Source');
-  static String get deleteTitle => L10n.tr('删除这个音源？', 'Delete this source?');
-  static String deleteBody(String name) => L10n.tr(
-    '“$name”和它的曲目索引会被删除，已保存的密码也会一并清掉。这个操作不能撤销。',
-    '"$name", its indexed tracks, and saved credentials will be removed. This cannot be undone.',
-  );
-  static String get delete => L10n.tr('删除', 'Delete');
-  static String get deleted => L10n.tr('音源已删除', 'Source deleted');
-  static String get deletedCredentialLeft => L10n.tr(
-    '音源已删除，但凭据没能清理干净',
-    'Source deleted, but credentials could not be cleared',
-  );
+  static String get testConnection => L10n.arb.sourcesTestConnection;
+  static String get testing => L10n.arb.sourcesTesting;
+  static String get testSuccess => L10n.arb.sourcesTestSuccess;
+  static String get edit => L10n.arb.sourcesEdit;
+  static String get deleteSource => L10n.arb.sourcesDeleteSource;
+  static String get deleteTitle => L10n.arb.sourcesDeleteTitle;
+  static String deleteBody(String name) => L10n.arb.sourcesDeleteBody(name);
+  static String get delete => L10n.arb.sourcesDelete;
+  static String get deleted => L10n.arb.sourcesDeleted;
+  static String get deletedCredentialLeft => L10n.arb.sourcesDeletedCredentialLeft;
 
   // 类型
-  static String get kindLocal => L10n.tr('本地文件夹', 'Local Folder');
-  static String get kindSmb => L10n.tr('SMB 共享', 'SMB Share');
+  static String get kindLocal => L10n.arb.sourcesKindLocal;
+  static String get kindSmb => L10n.arb.sourcesKindSmb;
   static const kindWebDav = 'WebDAV';
   static const kindNfs = 'NFS';
   static const kindSftp = 'SFTP';
@@ -122,309 +104,219 @@ abstract final class SourcesStrings {
   static const kindJellyfin = 'Jellyfin';
   static const kindEmby = 'Emby';
   static const kindPlex = 'Plex';
-  static String get kindRadio => L10n.tr('网络电台', 'Internet Radio');
-  static String get kindPlugin => L10n.tr('插件', 'Plugin');
+  static String get kindRadio => L10n.arb.sourcesKindRadio;
+  static String get kindPlugin => L10n.arb.sourcesKindPlugin;
 
   static String get kindLocalHint =>
-      L10n.tr('这台设备上的音乐文件夹', 'A music folder on this device');
-  static String get kindSmbHint => L10n.tr(
-    'Windows 共享、群晖 / 威联通等 NAS',
-    'Windows shares, Synology / QNAP NAS',
-  );
+      L10n.arb.sourcesKindLocalHint;
+  static String get kindSmbHint => L10n.arb.sourcesKindSmbHint;
   static String get kindWebDavHint =>
-      L10n.tr('NAS、网盘或任何 WebDAV 服务', 'NAS, cloud drive, or any WebDAV server');
+      L10n.arb.sourcesKindWebDavHint;
   static String get kindOpenSubsonicHint =>
-      L10n.tr('Navidrome、Gonic、Airsonic 等', 'Navidrome, Gonic, Airsonic, etc.');
+      L10n.arb.sourcesKindOpenSubsonicHint;
   static String get kindJellyfinHint =>
-      L10n.tr('用 API 密钥连接 Jellyfin 服务器', 'Connect to Jellyfin with an API key');
+      L10n.arb.sourcesKindJellyfinHint;
   static String get kindPlexHint =>
-      L10n.tr('用 Plex Token 连接', 'Connect with a Plex Token');
-  static String get kindNfsHint => L10n.tr(
-    'Linux NAS、群晖 / TrueNAS 的 NFS 导出',
-    'Linux NAS, Synology / TrueNAS NFS exports',
-  );
+      L10n.arb.sourcesKindPlexHint;
+  static String get kindNfsHint => L10n.arb.sourcesKindNfsHint;
   static String get kindSftpHint =>
-      L10n.tr('通过 SSH 访问 NAS 或服务器上的文件夹', 'Access folders over SSH');
+      L10n.arb.sourcesKindSftpHint;
 
   // 添加流程
-  static String get chooseKind => L10n.tr('你的音乐放在哪里？', 'Where is your music?');
-  static String get chooseKindBody => L10n.tr(
-    '大多数人从这台设备上的音乐文件夹开始。以后随时可以再添加 NAS 或媒体服务器。',
-    'Start with a local folder on this device, or connect a NAS / media server anytime.',
-  );
-  static String get recommended => L10n.tr('推荐', 'Recommended');
-  static String get kindLocalFeaturedHint => L10n.tr(
-    '选一个放音乐的文件夹，Lekis 会扫描里面所有的子文件夹',
-    'Pick a folder and Lekis will scan all subfolders',
-  );
-  static String get groupThisDevice => L10n.tr('这台设备', 'This Device');
-  static String get groupNetwork => L10n.tr('网络上的音乐库', 'Network Libraries');
-  static String get groupNetworkBody => L10n.tr(
-    '家里的 NAS、电脑共享或 Navidrome / Jellyfin / Plex 服务器，需要地址和账号。',
-    'Home NAS, computer shares, or Navidrome / Jellyfin / Plex servers.',
-  );
-  static String get groupNetworkShare => L10n.tr('网络共享', 'Network Shares');
-  static String get groupMediaServer => L10n.tr('媒体服务器', 'Media Servers');
-  static String get localFormBody => L10n.tr(
-    '选一个放音乐的文件夹，Lekis 会扫描里面所有的子文件夹并自动整理。',
-    'Pick a music folder and Lekis will scan and organize all subfolders.',
-  );
-  static String get addAndScan => L10n.tr('添加并扫描', 'Add & Scan');
-  static String get adding => L10n.tr('正在添加…', 'Adding…');
-  static String get moreOptions => L10n.tr('更多选项', 'More Options');
+  static String get chooseKind => L10n.arb.sourcesChooseKind;
+  static String get chooseKindBody => L10n.arb.sourcesChooseKindBody;
+  static String get recommended => L10n.arb.sourcesRecommended;
+  static String get kindLocalFeaturedHint => L10n.arb.sourcesKindLocalFeaturedHint;
+  static String get groupThisDevice => L10n.arb.sourcesGroupThisDevice;
+  static String get groupNetwork => L10n.arb.sourcesGroupNetwork;
+  static String get groupNetworkBody => L10n.arb.sourcesGroupNetworkBody;
+  static String get groupNetworkShare => L10n.arb.sourcesGroupNetworkShare;
+  static String get groupMediaServer => L10n.arb.sourcesGroupMediaServer;
+  static String get localFormBody => L10n.arb.sourcesLocalFormBody;
+  static String get addAndScan => L10n.arb.sourcesAddAndScan;
+  static String get adding => L10n.arb.sourcesAdding;
+  static String get moreOptions => L10n.arb.sourcesMoreOptions;
   static String get moreOptionsHint =>
-      L10n.tr('备用地址等，不改也能正常使用', 'Alternate addresses and optional settings');
+      L10n.arb.sourcesMoreOptionsHint;
   static String get fieldAlternates =>
-      L10n.tr('备用地址（可选）', 'Alternate Addresses (Optional)');
-  static String get fieldAlternatesHint => L10n.tr(
-    '每行一个，例如 Tailscale 或外网地址',
-    'One per line, e.g. Tailscale or public URL',
-  );
+      L10n.arb.sourcesFieldAlternates;
+  static String get fieldAlternatesHint => L10n.arb.sourcesFieldAlternatesHint;
   static String get fieldAlternatesHelper =>
-      L10n.tr('主地址连不上时按顺序尝试', 'Tried in order if the primary address fails');
-  static String get detailAlternate => L10n.tr('备用地址', 'Alternate Addresses');
+      L10n.arb.sourcesFieldAlternatesHelper;
+  static String get detailAlternate => L10n.arb.sourcesDetailAlternate;
   static String get discoveryTitle =>
-      L10n.tr('在你的网络上发现', 'Discover on Your Network');
-  static String get discoveryBody => L10n.tr(
-    '在同一网络里搜索 SMB、WebDAV 和 DLNA 设备。点一下结果就能预填表单。',
-    'Search for SMB, WebDAV, and DLNA servers on your LAN.',
-  );
-  static String get discoveryNothingYet => L10n.tr(
-    '没有发现设备。也可以在下面手动添加。',
-    'No devices discovered yet. You can also add manually below.',
-  );
-  static String get scanLan => L10n.tr('扫描局域网', 'Scan LAN');
-  static String get scanningLan => L10n.tr('正在扫描…', 'Scanning…');
-  static String get scanAgain => L10n.tr('重新扫描', 'Scan Again');
-  static String get discoveryScanningBody => L10n.tr(
-    '正在搜索 mDNS、WS-Discovery 和 DLNA，最多需要几秒。',
-    'Searching mDNS, WS-Discovery & DLNA…',
-  );
-  static String get discoveryEmpty => L10n.tr(
-    '没有发现设备。确认 NAS 已开机、和这台设备在同一网络，或手动填写地址。',
-    'No devices found. Ensure your NAS is on the same network or enter details manually.',
-  );
-  static String get discoveryError => L10n.tr('扫描失败', 'Scan failed');
-  static String get discoveryDlnaNote => L10n.tr(
-    'DLNA 媒体服务器，可能提供 SMB 共享',
-    'DLNA server, may also offer SMB shares',
-  );
+      L10n.arb.sourcesDiscoveryTitle;
+  static String get discoveryBody => L10n.arb.sourcesDiscoveryBody;
+  static String get discoveryNothingYet => L10n.arb.sourcesDiscoveryNothingYet;
+  static String get scanLan => L10n.arb.sourcesScanLan;
+  static String get scanningLan => L10n.arb.sourcesScanningLan;
+  static String get scanAgain => L10n.arb.sourcesScanAgain;
+  static String get discoveryScanningBody => L10n.arb.sourcesDiscoveryScanningBody;
+  static String get discoveryEmpty => L10n.arb.sourcesDiscoveryEmpty;
+  static String get discoveryError => L10n.arb.sourcesDiscoveryError;
+  static String get discoveryDlnaNote => L10n.arb.sourcesDiscoveryDlnaNote;
   static String get discoveryPickHint =>
-      L10n.tr('点一下结果，填好账号就能选共享', 'Tap a device to prefill its address');
+      L10n.arb.sourcesDiscoveryPickHint;
   static String discoveryFoundCount(int n) =>
       L10n.tr('发现 $n 台设备', n == 1 ? 'Found 1 device' : 'Found $n devices');
   static const viaMdns = 'mDNS';
   static const viaWsDiscovery = 'WS-Discovery';
   static const viaSsdp = 'DLNA / SSDP';
   static const kindDlna = 'DLNA';
-  static String get back => L10n.tr('返回', 'Back');
-  static String get cancel => L10n.tr('取消', 'Cancel');
-  static String get testAndSave => L10n.tr('连接并保存', 'Connect & Save');
-  static String get saveChanges => L10n.tr('保存修改', 'Save Changes');
-  static String get saving => L10n.tr('正在连接…', 'Connecting…');
-  static String get savingChanges => L10n.tr('正在保存…', 'Saving…');
-  static String get saved => L10n.tr('已添加，正在扫描', 'Added — scanning now');
-  static String get savedChanges => L10n.tr('已保存', 'Saved');
-  static String get savedButScanFailed => L10n.tr(
-    '音源已保存，但第一次扫描没能开始',
-    'Source saved, but initial scan failed to start',
-  );
+  static String get back => L10n.arb.sourcesBack;
+  static String get cancel => L10n.arb.sourcesCancel;
+  static String get testAndSave => L10n.arb.sourcesTestAndSave;
+  static String get saveChanges => L10n.arb.sourcesSaveChanges;
+  static String get saving => L10n.arb.sourcesSaving;
+  static String get savingChanges => L10n.arb.sourcesSavingChanges;
+  static String get saved => L10n.arb.sourcesSaved;
+  static String get savedChanges => L10n.arb.sourcesSavedChanges;
+  static String get savedButScanFailed => L10n.arb.sourcesSavedButScanFailed;
 
   // 表单
-  static String get fieldName => L10n.tr('名称', 'Name');
+  static String get fieldName => L10n.arb.sourcesFieldName;
   static String get fieldNameHint =>
-      L10n.tr('留空则自动命名', 'Leave blank to auto-name');
-  static String get fieldHost => L10n.tr('主机', 'Host');
+      L10n.arb.sourcesFieldNameHint;
+  static String get fieldHost => L10n.arb.sourcesFieldHost;
   static String get fieldHostHint =>
-      L10n.tr('例如 192.168.1.10 或 nas.local', 'e.g. 192.168.1.10 or nas.local');
-  static String get fieldShare => L10n.tr('共享名', 'Share');
-  static String get fieldShareHint => L10n.tr('例如 music', 'e.g. music');
-  static String get fieldPath => L10n.tr('子文件夹（可选）', 'Subfolder (Optional)');
+      L10n.arb.sourcesFieldHostHint;
+  static String get fieldShare => L10n.arb.sourcesFieldShare;
+  static String get fieldShareHint => L10n.arb.sourcesFieldShareHint;
+  static String get fieldPath => L10n.arb.sourcesFieldPath;
   static String get fieldPathHint =>
-      L10n.tr('例如 FLAC/古典', 'e.g. FLAC/Classical');
-  static String get fieldExport => L10n.tr('导出路径', 'Export Path');
+      L10n.arb.sourcesFieldPathHint;
+  static String get fieldExport => L10n.arb.sourcesFieldExport;
   static String get fieldExportHint =>
-      L10n.tr('例如 /volume1/music', 'e.g. /volume1/music');
-  static String get fieldNfsHostHint => L10n.tr(
-    '例如 192.168.1.10（需要 NFSv3）',
-    'e.g. 192.168.1.10 (NFSv3 required)',
-  );
-  static String get nfsNotice => L10n.tr(
-    'NFS 以匿名方式连接，需要在 NAS 的 NFS 权限里允许这台设备的 IP。',
-    'NFS connects anonymously; allow this device IP in your NAS NFS rules.',
-  );
-  static String get fieldPort => L10n.tr('端口（可选）', 'Port (Optional)');
+      L10n.arb.sourcesFieldExportHint;
+  static String get fieldNfsHostHint => L10n.arb.sourcesFieldNfsHostHint;
+  static String get nfsNotice => L10n.arb.sourcesNfsNotice;
+  static String get fieldPort => L10n.arb.sourcesFieldPort;
   static const fieldPortHint = '22';
-  static String get fieldSftpPath => L10n.tr('文件夹（可选）', 'Folder (Optional)');
+  static String get fieldSftpPath => L10n.arb.sourcesFieldSftpPath;
   static String get fieldSftpPathHint =>
-      L10n.tr('例如 volume1/music，留空为根目录', 'e.g. volume1/music, blank for root');
-  static String get authPassword => L10n.tr('密码', 'Password');
-  static String get authKey => L10n.tr('私钥', 'Private Key');
-  static String get fieldPrivateKey => L10n.tr('私钥', 'Private Key');
-  static String get fieldPrivateKeyHint => L10n.tr(
-    '粘贴 OpenSSH 格式的私钥全文，支持 Ed25519 / ECDSA',
-    'Paste full OpenSSH private key (Ed25519 / ECDSA)',
-  );
+      L10n.arb.sourcesFieldSftpPathHint;
+  static String get authPassword => L10n.arb.sourcesAuthPassword;
+  static String get authKey => L10n.arb.sourcesAuthKey;
+  static String get fieldPrivateKey => L10n.arb.sourcesFieldPrivateKey;
+  static String get fieldPrivateKeyHint => L10n.arb.sourcesFieldPrivateKeyHint;
   static String get fieldKeyPassphrase =>
-      L10n.tr('私钥密码（可选）', 'Key Passphrase (Optional)');
-  static String get newPrivateKey => L10n.tr('新私钥', 'New Private Key');
-  static String get keySavedNotice => L10n.tr(
-    '私钥已保存，不需要重新粘贴。需要修改时点“替换私钥”。',
-    'Private key is saved. Click "Replace Key" to update.',
-  );
-  static String get replaceKey => L10n.tr('替换私钥', 'Replace Key');
-  static String get keepKey => L10n.tr('保留已保存的私钥', 'Keep Saved Key');
+      L10n.arb.sourcesFieldKeyPassphrase;
+  static String get newPrivateKey => L10n.arb.sourcesNewPrivateKey;
+  static String get keySavedNotice => L10n.arb.sourcesKeySavedNotice;
+  static String get replaceKey => L10n.arb.sourcesReplaceKey;
+  static String get keepKey => L10n.arb.sourcesKeepKey;
 
   // 共享列表 / 文件夹浏览
-  static String get listShares => L10n.tr('列出共享', 'List Shares');
-  static String get listExports => L10n.tr('列出导出', 'List Exports');
-  static String get listingShares => L10n.tr('正在读取…', 'Loading…');
-  static String get sharesHint => L10n.tr(
-    '填好主机和账号（或打开访客）后，点“列出共享”直接选，不用手打。',
-    'Enter host & credentials (or Guest), then tap "List Shares" to pick.',
-  );
-  static String get exportsHint => L10n.tr(
-    '填好主机后，点“列出导出”直接选。',
-    'Enter host, then tap "List Exports" to pick.',
-  );
+  static String get listShares => L10n.arb.sourcesListShares;
+  static String get listExports => L10n.arb.sourcesListExports;
+  static String get listingShares => L10n.arb.sourcesListingShares;
+  static String get sharesHint => L10n.arb.sourcesSharesHint;
+  static String get exportsHint => L10n.arb.sourcesExportsHint;
   static String get noShares =>
-      L10n.tr('服务器没有返回可用的共享，请手动填写。', 'No shares returned; enter manually.');
+      L10n.arb.sourcesNoShares;
   static String get sharesFailed =>
-      L10n.tr('读取共享列表失败', 'Failed to list shares');
-  static String get browseFolders => L10n.tr('浏览文件夹', 'Browse Folders');
-  static String get browseTitle => L10n.tr('选择文件夹', 'Choose Folder');
-  static String get browseRoot => L10n.tr('根目录', 'Root');
-  static String get browseUp => L10n.tr('上一级', 'Up');
-  static String get browseEmpty => L10n.tr('这里没有子文件夹', 'No subfolders here');
-  static String get browseFailed => L10n.tr('读取文件夹失败', 'Failed to read folder');
-  static String get browseUseThis => L10n.tr('选这个文件夹', 'Use This Folder');
+      L10n.arb.sourcesSharesFailed;
+  static String get browseFolders => L10n.arb.sourcesBrowseFolders;
+  static String get browseTitle => L10n.arb.sourcesBrowseTitle;
+  static String get browseRoot => L10n.arb.sourcesBrowseRoot;
+  static String get browseUp => L10n.arb.sourcesBrowseUp;
+  static String get browseEmpty => L10n.arb.sourcesBrowseEmpty;
+  static String get browseFailed => L10n.arb.sourcesBrowseFailed;
+  static String get browseUseThis => L10n.arb.sourcesBrowseUseThis;
   static String browseAudioCount(int n) => L10n.tr(
     n == 0 ? '这一层没有音乐文件' : '这一层有 $n 个音乐文件',
     n == 0 ? 'No audio files here' : '$n audio files here',
   );
-  static String get browseNeedsHost => L10n.tr('先填好主机地址', 'Enter host first');
+  static String get browseNeedsHost => L10n.arb.sourcesBrowseNeedsHost;
   static String get browseNeedsShare =>
-      L10n.tr('先选好共享', 'Select a share first');
+      L10n.arb.sourcesBrowseNeedsShare;
   static String get browseNeedsExport =>
-      L10n.tr('先填好导出路径', 'Enter export path first');
-  static String get browseNeedsUrl => L10n.tr('先填好地址', 'Enter URL first');
-  static String get fieldUrl => L10n.tr('地址', 'URL');
-  static String get fieldWebDavUrlHint => L10n.tr(
-    '例如 https://nas.local:5006/music',
-    'e.g. https://nas.local:5006/music',
-  );
+      L10n.arb.sourcesBrowseNeedsExport;
+  static String get browseNeedsUrl => L10n.arb.sourcesBrowseNeedsUrl;
+  static String get fieldUrl => L10n.arb.sourcesFieldUrl;
+  static String get fieldWebDavUrlHint => L10n.arb.sourcesFieldWebDavUrlHint;
   static String get fieldServerUrlHint =>
-      L10n.tr('例如 http://192.168.1.10:4533', 'e.g. http://192.168.1.10:4533');
-  static String get fieldUsername => L10n.tr('用户名', 'Username');
-  static String get fieldPassword => L10n.tr('密码', 'Password');
-  static String get fieldApiKey => L10n.tr('API 密钥', 'API Key');
-  static String get fieldApiKeyHint => L10n.tr(
-    '在 Jellyfin 控制台 → API 密钥 中创建',
-    'Create in Jellyfin Dashboard → API Keys',
-  );
+      L10n.arb.sourcesFieldServerUrlHint;
+  static String get fieldUsername => L10n.arb.sourcesFieldUsername;
+  static String get fieldPassword => L10n.arb.sourcesFieldPassword;
+  static String get fieldApiKey => L10n.arb.sourcesFieldApiKey;
+  static String get fieldApiKeyHint => L10n.arb.sourcesFieldApiKeyHint;
   static const fieldPlexToken = 'Plex Token';
-  static String get fieldPlexTokenHint => L10n.tr(
-    '在 Plex 网页版的媒体信息 → 查看 XML 中可以找到',
-    'Found in Plex Web → Get Info → View XML',
-  );
-  static String get guest => L10n.tr('以访客身份连接', 'Connect as Guest');
+  static String get fieldPlexTokenHint => L10n.arb.sourcesFieldPlexTokenHint;
+  static String get guest => L10n.arb.sourcesGuest;
   static String get guestHint =>
-      L10n.tr('共享不需要账号密码时打开', 'Enable if the share requires no login');
-  static String get showPassword => L10n.tr('显示密码', 'Show Password');
-  static String get hidePassword => L10n.tr('隐藏密码', 'Hide Password');
-  static String get credentialNotice => L10n.tr(
-    '密码只交给 Lekis 核心保存，不会写进界面层的任何文件。',
-    'Credentials are stored securely in the core, never in UI files.',
-  );
-  static String get credentialSavedNotice => L10n.tr(
-    '密码已保存，不需要重新输入。需要修改时点“替换密码”。',
-    'Password is saved. Click "Replace Password" to change it.',
-  );
-  static String get replacePassword => L10n.tr('替换密码', 'Replace Password');
-  static String get keepPassword => L10n.tr('保留已保存的密码', 'Keep Saved Password');
-  static String get newPassword => L10n.tr('新密码', 'New Password');
+      L10n.arb.sourcesGuestHint;
+  static String get showPassword => L10n.arb.sourcesShowPassword;
+  static String get hidePassword => L10n.arb.sourcesHidePassword;
+  static String get credentialNotice => L10n.arb.sourcesCredentialNotice;
+  static String get credentialSavedNotice => L10n.arb.sourcesCredentialSavedNotice;
+  static String get replacePassword => L10n.arb.sourcesReplacePassword;
+  static String get keepPassword => L10n.arb.sourcesKeepPassword;
+  static String get newPassword => L10n.arb.sourcesNewPassword;
 
   // 校验
-  static String get errHostRequired => L10n.tr('请填写主机地址', 'Host is required');
+  static String get errHostRequired => L10n.arb.sourcesErrHostRequired;
   static String get errHostInvalid =>
-      L10n.tr('主机地址里不能有空格或斜杠', 'Host cannot contain spaces or slashes');
+      L10n.arb.sourcesErrHostInvalid;
   static String get errShareRequired =>
-      L10n.tr('请填写共享名', 'Share name is required');
+      L10n.arb.sourcesErrShareRequired;
   static String get errExportRequired =>
-      L10n.tr('请填写导出路径', 'Export path is required');
+      L10n.arb.sourcesErrExportRequired;
   static String get errPortInvalid =>
-      L10n.tr('端口需要是 1~65535 之间的数字', 'Port must be between 1 and 65535');
+      L10n.arb.sourcesErrPortInvalid;
   static String get errPrivateKeyRequired =>
-      L10n.tr('请粘贴私钥', 'Private key is required');
-  static String get errPrivateKeyInvalid => L10n.tr(
-    '这看起来不是私钥（应包含 PRIVATE KEY）',
-    'Does not look like a private key (missing PRIVATE KEY)',
-  );
-  static String get errUrlRequired => L10n.tr('请填写地址', 'URL is required');
-  static String get errUrlInvalid => L10n.tr(
-    '地址需要以 http:// 或 https:// 开头',
-    'URL must start with http:// or https://',
-  );
+      L10n.arb.sourcesErrPrivateKeyRequired;
+  static String get errPrivateKeyInvalid => L10n.arb.sourcesErrPrivateKeyInvalid;
+  static String get errUrlRequired => L10n.arb.sourcesErrUrlRequired;
+  static String get errUrlInvalid => L10n.arb.sourcesErrUrlInvalid;
   static String get errUsernameRequired =>
-      L10n.tr('请填写用户名', 'Username is required');
+      L10n.arb.sourcesErrUsernameRequired;
   static String get errPasswordRequired =>
-      L10n.tr('请填写密码', 'Password is required');
+      L10n.arb.sourcesErrPasswordRequired;
   static String get errApiKeyRequired =>
-      L10n.tr('请填写 API 密钥', 'API key is required');
+      L10n.arb.sourcesErrApiKeyRequired;
   static String get errTokenRequired =>
-      L10n.tr('请填写 Token', 'Token is required');
+      L10n.arb.sourcesErrTokenRequired;
   static String get errPathInvalid =>
-      L10n.tr('路径里不能包含 ..', 'Path cannot contain ..');
+      L10n.arb.sourcesErrPathInvalid;
 
   // 本地文件夹
-  static String get pickFolder => L10n.tr('选择文件夹', 'Choose Folder');
+  static String get pickFolder => L10n.arb.sourcesPickFolder;
   static String get pickingFolder =>
-      L10n.tr('正在打开文件夹选择器…', 'Opening folder picker…');
+      L10n.arb.sourcesPickingFolder;
   static String get folderPickFailed =>
-      L10n.tr('无法打开文件夹选择器', 'Could not open folder picker');
-  static String get audioPermissionDenied => L10n.tr(
-    '需要“音乐和音频”权限才能读取本机音乐。请在系统设置里允许后再试。',
-    'Audio permission is required to read local music. Enable it in System Settings.',
-  );
-  static String get androidContentUri => L10n.tr(
-    '这个文件夹是通过系统存储框架选择的，Lekis 暂时还不能直接读取。请选择“内部存储”下的普通文件夹，例如 Music。',
-    'Please choose a standard folder under Internal Storage (such as Music).',
-  );
+      L10n.arb.sourcesFolderPickFailed;
+  static String get audioPermissionDenied => L10n.arb.sourcesAudioPermissionDenied;
+  static String get androidContentUri => L10n.arb.sourcesAndroidContentUri;
   static String get androidPermissionTitle =>
-      L10n.tr('需要访问音乐文件', 'Audio Permission Needed');
-  static String get androidPermissionBody => L10n.tr(
-    'Lekis 需要“音乐和音频”权限才能读取这个文件夹。请在系统设置 → 应用 → Lekis → 权限 中允许，然后回来重新扫描。',
-    'Allow Music & Audio permission in System Settings → Apps → Lekis → Permissions, then rescan.',
-  );
-  static String get ok => L10n.tr('知道了', 'OK');
+      L10n.arb.sourcesAndroidPermissionTitle;
+  static String get androidPermissionBody => L10n.arb.sourcesAndroidPermissionBody;
+  static String get ok => L10n.arb.sourcesOk;
 
   // 错误（按 CoreError.kind）
   static String get errNotFound =>
-      L10n.tr('找不到对应的资源，请检查地址或路径', 'Resource not found; check address or path');
+      L10n.arb.sourcesErrNotFound;
   static String get errInvalidArgument =>
-      L10n.tr('填写的内容有误，请检查后再试', 'Invalid input; please review and try again');
+      L10n.arb.sourcesErrInvalidArgument;
   static String get errUnsupported =>
-      L10n.tr('暂不支持这种音源', 'Unsupported source type');
+      L10n.arb.sourcesErrUnsupported;
   static String get errNotImplemented =>
-      L10n.tr('这个功能还没做好', 'Not implemented yet');
-  static String get errIo => L10n.tr('读写文件时出错', 'File I/O error');
-  static String get errNetwork => L10n.tr(
-    '连不上，请检查地址、端口和网络',
-    'Connection failed; check host, port, and network',
-  );
+      L10n.arb.sourcesErrNotImplemented;
+  static String get errIo => L10n.arb.sourcesErrIo;
+  static String get errNetwork => L10n.arb.sourcesErrNetwork;
   static String get errAuth =>
-      L10n.tr('用户名、密码或密钥不正确', 'Invalid username, password, or key');
+      L10n.arb.sourcesErrAuth;
   static String get errDatabase =>
-      L10n.tr('资料库出错，请重启应用后再试', 'Database error; please restart Lekis');
+      L10n.arb.sourcesErrDatabase;
   static String get errDecode =>
-      L10n.tr('服务器返回了无法识别的内容', 'Unrecognized response from server');
-  static String get errPlugin => L10n.tr('插件出错', 'Plugin error');
+      L10n.arb.sourcesErrDecode;
+  static String get errPlugin => L10n.arb.sourcesErrPlugin;
   static String get errPermissionDenied =>
-      L10n.tr('没有访问权限', 'Permission denied');
-  static String get errCancelled => L10n.tr('已取消', 'Cancelled');
+      L10n.arb.sourcesErrPermissionDenied;
+  static String get errCancelled => L10n.arb.sourcesErrCancelled;
   static String get errRateLimited =>
-      L10n.tr('请求太频繁，请稍后再试', 'Rate limited; try again later');
+      L10n.arb.sourcesErrRateLimited;
   static String get errInternal =>
-      L10n.tr('出现了意外错误', 'Unexpected internal error');
-  static String get errUnknown => L10n.tr('操作失败', 'Operation failed');
+      L10n.arb.sourcesErrInternal;
+  static String get errUnknown => L10n.arb.sourcesErrUnknown;
 }

@@ -9,80 +9,68 @@ String _paths(int n) => n == 1 ? '1 path' : '$n paths';
 
 abstract final class PlaylistStrings {
   // 通用按钮
-  static String get ok => L10n.tr('确定', 'OK');
-  static String get cancel => L10n.tr('取消', 'Cancel');
-  static String get save => L10n.tr('保存', 'Save');
-  static String get delete => L10n.tr('删除', 'Delete');
-  static String get create => L10n.tr('创建', 'Create');
-  static String get close => L10n.tr('关闭', 'Close');
-  static String get open => L10n.tr('打开', 'Open');
-  static String get rename => L10n.tr('重命名', 'Rename');
-  static String get retry => L10n.tr('重试', 'Retry');
-  static String get play => L10n.tr('播放', 'Play');
+  static String get ok => L10n.arb.playlistOk;
+  static String get cancel => L10n.arb.playlistCancel;
+  static String get save => L10n.arb.playlistSave;
+  static String get delete => L10n.arb.playlistDelete;
+  static String get create => L10n.arb.playlistCreate;
+  static String get close => L10n.arb.playlistClose;
+  static String get open => L10n.arb.playlistOpen;
+  static String get rename => L10n.arb.playlistRename;
+  static String get retry => L10n.arb.playlistRetry;
+  static String get play => L10n.arb.playlistPlay;
 
   // 名称对话框 / 增删改
-  static String get nameLabel => L10n.tr('歌单名称', 'Playlist name');
-  static String get nameEmpty => L10n.tr('名称不能为空', 'Name can\'t be empty');
-  static String get deleteTitle => L10n.tr('删除歌单？', 'Delete playlist?');
-  static String deleteSmartBody(String name) => L10n.tr(
-    '“$name”和它的规则会被删除，曲目文件不受影响。',
-    '"$name" and its rules will be deleted. Your music files are not affected.',
-  );
-  static String deleteBody(String name) => L10n.tr(
-    '“$name”会被删除，曲目文件不受影响。',
-    '"$name" will be deleted. Your music files are not affected.',
-  );
+  static String get nameLabel => L10n.arb.playlistNameLabel;
+  static String get nameEmpty => L10n.arb.playlistNameEmpty;
+  static String get deleteTitle => L10n.arb.playlistDeleteTitle;
+  static String deleteSmartBody(String name) => L10n.arb.playlistDeleteSmartBody(name);
+  static String deleteBody(String name) => L10n.arb.playlistDeleteBody(name);
   static String actionFailed(String e) =>
-      L10n.tr('操作失败：$e', 'Action failed: $e');
+      L10n.arb.playlistActionFailed(e);
   static String deleted(String name) =>
-      L10n.tr('已删除“$name”', 'Deleted "$name"');
-  static String get renameTitle => L10n.tr('重命名歌单', 'Rename Playlist');
-  static String get duplicate => L10n.tr('复制歌单', 'Duplicate Playlist');
-  static String get duplicateTitle => L10n.tr('复制为歌单', 'Duplicate as Playlist');
-  static String duplicateName(String name) => L10n.tr('$name 副本', '$name copy');
-  static String get duplicating => L10n.tr('正在复制歌单', 'Duplicating Playlist');
+      L10n.arb.playlistDeleted(name);
+  static String get renameTitle => L10n.arb.playlistRenameTitle;
+  static String get duplicate => L10n.arb.playlistDuplicate;
+  static String get duplicateTitle => L10n.arb.playlistDuplicateTitle;
+  static String duplicateName(String name) => L10n.arb.playlistDuplicateName(name);
+  static String get duplicating => L10n.arb.playlistDuplicating;
   static String duplicated(String name, int count) =>
-      L10n.tr('已复制 $count 首到「$name」', 'Copied $count tracks to "$name"');
+      L10n.arb.playlistDuplicated(name, count);
   static String duplicatedSmart(String name) =>
-      L10n.tr('已复制智能歌单「$name」', 'Copied smart playlist "$name"');
-  static String get duplicateSmartUnsupported => L10n.tr(
-    '智能歌单不能直接复制为普通歌单',
-    'Smart playlists cannot be duplicated as regular playlists',
-  );
-  static String get mergePlaylist => L10n.tr('合并其他歌单', 'Merge Playlist');
+      L10n.arb.playlistDuplicatedSmart(name);
+  static String get duplicateSmartUnsupported => L10n.arb.playlistDuplicateSmartUnsupported;
+  static String get mergePlaylist => L10n.arb.playlistMergePlaylist;
   static String get mergePickTitle =>
-      L10n.tr('选择要合并的歌单', 'Choose a Playlist to Merge');
-  static String mergeBody(String name, int count) => L10n.tr(
-    '把「$name」的 $count 首曲目追加到当前歌单末尾。',
-    'Append the $count tracks from "$name" to the end of this playlist.',
-  );
-  static String get mergeAction => L10n.tr('合并', 'Merge');
+      L10n.arb.playlistMergePickTitle;
+  static String mergeBody(String name, int count) => L10n.arb.playlistMergeBody(name, count);
+  static String get mergeAction => L10n.arb.playlistMergeAction;
   static String get mergeNoOthers =>
-      L10n.tr('没有其他可合并的歌单', 'No other playlists to merge');
+      L10n.arb.playlistMergeNoOthers;
   static String get mergeSmartTarget =>
-      L10n.tr('智能歌单不能直接合并曲目', 'Smart playlists cannot receive merged tracks');
-  static String get mergingPlaylist => L10n.tr('正在合并歌单', 'Merging Playlist');
+      L10n.arb.playlistMergeSmartTarget;
+  static String get mergingPlaylist => L10n.arb.playlistMergingPlaylist;
   static String mergedPlaylist(int added, int failed) => failed == 0
       ? L10n.tr('已合并 $added 首曲目', 'Merged $added tracks')
       : L10n.tr('已合并 $added 首，$failed 首失败', 'Merged $added; $failed failed');
-  static String get copyPlaylist => L10n.tr('复制歌单', 'Copy Playlist');
+  static String get copyPlaylist => L10n.arb.playlistCopyPlaylist;
   static String copiedPlaylist(int n) =>
-      L10n.tr('已复制歌单（$n 首）', 'Copied $n playlist tracks');
+      L10n.arb.playlistCopiedPlaylist(n);
   static String get nothingToCopy =>
-      L10n.tr('歌单里没有可复制的曲目', 'No tracks to copy');
+      L10n.arb.playlistNothingToCopy;
   static String copyPlaylistFailed(String e) =>
-      L10n.tr('复制歌单失败：$e', 'Failed to copy playlist: $e');
-  static String get copyTrackList => L10n.tr('复制曲目列表', 'Copy Track List');
+      L10n.arb.playlistCopyPlaylistFailed(e);
+  static String get copyTrackList => L10n.arb.playlistCopyTrackList;
   static String copiedTrackList(int n) =>
-      L10n.tr('已复制曲目列表（$n 首）', 'Copied $n tracks');
-  static String get noTracksToCopy => L10n.tr('没有可复制的曲目', 'No tracks to copy');
+      L10n.arb.playlistCopiedTrackList(n);
+  static String get noTracksToCopy => L10n.arb.playlistNoTracksToCopy;
   static String copyTracksFailed(String e) =>
-      L10n.tr('复制失败：$e', 'Failed to copy: $e');
-  static String get saveAsPlaylist => L10n.tr('保存为歌单', 'Save as Playlist');
-  static String get savingPlaylist => L10n.tr('正在保存歌单', 'Saving Playlist');
-  static String get noTracksToSave => L10n.tr('没有可保存的曲目', 'No tracks to save');
+      L10n.arb.playlistCopyTracksFailed(e);
+  static String get saveAsPlaylist => L10n.arb.playlistSaveAsPlaylist;
+  static String get savingPlaylist => L10n.arb.playlistSavingPlaylist;
+  static String get noTracksToSave => L10n.arb.playlistNoTracksToSave;
   static String get savePlaylistEmpty =>
-      L10n.tr('没有曲目保存成功', 'No tracks were saved');
+      L10n.arb.playlistSavePlaylistEmpty;
   static String savedPlaylistTracks(int saved, int failed, String name) =>
       failed == 0
       ? L10n.tr('已保存 $saved 首到「$name」', 'Saved $saved tracks to "$name"')
@@ -90,105 +78,90 @@ abstract final class PlaylistStrings {
           '已保存 $saved 首到「$name」，$failed 首失败',
           'Saved $saved tracks to "$name"; $failed failed',
         );
-  static String get removeDuplicates => L10n.tr('移除重复曲目', 'Remove Duplicates');
+  static String get removeDuplicates => L10n.arb.playlistRemoveDuplicates;
   static String get removeDuplicatesTitle =>
-      L10n.tr('移除重复曲目？', 'Remove Duplicate Tracks?');
-  static String removeDuplicatesBody(int count) => L10n.tr(
-    '将移除 $count 个重复条目，每个曲目保留第一次出现。',
-    'This removes $count duplicate entries, keeping the first occurrence of each track.',
-  );
+      L10n.arb.playlistRemoveDuplicatesTitle;
+  static String removeDuplicatesBody(int count) => L10n.arb.playlistRemoveDuplicatesBody(count);
   static String get removingDuplicates =>
-      L10n.tr('正在移除重复曲目', 'Removing Duplicates');
+      L10n.arb.playlistRemovingDuplicates;
   static String duplicatesRemoved(int removed, int failed) => failed == 0
       ? L10n.tr('已移除 $removed 个重复条目', 'Removed $removed duplicate entries')
       : L10n.tr(
           '已移除 $removed 个，$failed 个失败',
           'Removed $removed; $failed failed',
         );
-  static String get noDuplicates => L10n.tr('没有重复曲目', 'No duplicate tracks');
-  static String get removeMissing => L10n.tr('清理缺失曲目', 'Remove Missing Tracks');
+  static String get noDuplicates => L10n.arb.playlistNoDuplicates;
+  static String get removeMissing => L10n.arb.playlistRemoveMissing;
   static String get removeMissingTitle =>
-      L10n.tr('清理缺失曲目？', 'Remove Missing Tracks?');
-  static String removeMissingBody(int count) => L10n.tr(
-    '将移除 $count 个无法解析的条目，其他曲目保持不变。',
-    'This removes $count unavailable entries; other tracks stay.',
-  );
+      L10n.arb.playlistRemoveMissingTitle;
+  static String removeMissingBody(int count) => L10n.arb.playlistRemoveMissingBody(count);
   static String get removingMissing =>
-      L10n.tr('正在清理缺失曲目', 'Removing Missing Tracks');
+      L10n.arb.playlistRemovingMissing;
   static String missingRemoved(int removed, int failed) => failed == 0
       ? L10n.tr('已移除 $removed 个缺失条目', 'Removed $removed missing entries')
       : L10n.tr(
           '已移除 $removed 个，$failed 个失败',
           'Removed $removed; $failed failed',
         );
-  static String get noMissing => L10n.tr('没有缺失曲目', 'No missing tracks');
-  static String get selectEntries => L10n.tr('批量选择', 'Select Tracks');
-  static String get removeSelected => L10n.tr('移除选中', 'Remove Selected');
+  static String get noMissing => L10n.arb.playlistNoMissing;
+  static String get selectEntries => L10n.arb.playlistSelectEntries;
+  static String get removeSelected => L10n.arb.playlistRemoveSelected;
   static String removeSelectedTitle(int count) =>
-      L10n.tr('移除选中的 $count 首？', 'Remove $count selected tracks?');
-  static String removeSelectedBody(int count) => L10n.tr(
-    '将从歌单移除 $count 个条目，曲目文件不受影响。',
-    'This removes $count entries from the playlist; your music files are not affected.',
-  );
-  static String get selectionExpired => L10n.tr(
-    '选中的条目已经变化，请重新选择',
-    'The selection changed; please select the tracks again',
-  );
+      L10n.arb.playlistRemoveSelectedTitle(count);
+  static String removeSelectedBody(int count) => L10n.arb.playlistRemoveSelectedBody(count);
+  static String get selectionExpired => L10n.arb.playlistSelectionExpired;
   static String get removingSelected =>
-      L10n.tr('正在移除选中曲目', 'Removing Selected Tracks');
+      L10n.arb.playlistRemovingSelected;
   static String removedSelected(int removed, int failed) => failed == 0
       ? L10n.tr('已移除 $removed 个条目', 'Removed $removed entries')
       : L10n.tr(
           '已移除 $removed 个，$failed 个失败',
           'Removed $removed; $failed failed',
         );
-  static String get sortPlaylist => L10n.tr('排序歌单', 'Sort Playlist');
-  static String get sortByTitle => L10n.tr('按标题', 'By Title');
-  static String get sortByArtist => L10n.tr('按艺人', 'By Artist');
-  static String get sortByAlbum => L10n.tr('按专辑', 'By Album');
-  static String get sortByAdded => L10n.tr('按添加时间', 'By Date Added');
-  static String get sortByDuration => L10n.tr('按时长', 'By Duration');
-  static String get reverseOrder => L10n.tr('反转顺序', 'Reverse Order');
-  static String get shuffleOrder => L10n.tr('随机顺序', 'Shuffle Order');
-  static String get shufflePlay => L10n.tr('随机播放', 'Shuffle');
-  static String get searchPlaylist => L10n.tr('搜索歌单', 'Search playlist');
-  static String get clearSearch => L10n.tr('清除', 'Clear');
-  static String get noMatchingTracks => L10n.tr('没有匹配的歌曲', 'No matching songs');
-  static String get sortConfirmTitle => L10n.tr('排序歌单？', 'Sort Playlist?');
-  static String sortConfirmBody(String label) => L10n.tr(
-    '将按「$label」重新排列并保存顺序。',
-    'This reorders and saves the playlist by $label.',
-  );
-  static String get sortingPlaylist => L10n.tr('正在排序歌单', 'Sorting Playlist');
-  static String get sortedPlaylist => L10n.tr('歌单已排序', 'Playlist sorted');
+  static String get sortPlaylist => L10n.arb.playlistSortPlaylist;
+  static String get sortByTitle => L10n.arb.playlistSortByTitle;
+  static String get sortByArtist => L10n.arb.playlistSortByArtist;
+  static String get sortByAlbum => L10n.arb.playlistSortByAlbum;
+  static String get sortByAdded => L10n.arb.playlistSortByAdded;
+  static String get sortByDuration => L10n.arb.playlistSortByDuration;
+  static String get reverseOrder => L10n.arb.playlistReverseOrder;
+  static String get shuffleOrder => L10n.arb.playlistShuffleOrder;
+  static String get shufflePlay => L10n.arb.playlistShufflePlay;
+  static String get searchPlaylist => L10n.arb.playlistSearchPlaylist;
+  static String get clearSearch => L10n.arb.playlistClearSearch;
+  static String get noMatchingTracks => L10n.arb.playlistNoMatchingTracks;
+  static String get sortConfirmTitle => L10n.arb.playlistSortConfirmTitle;
+  static String sortConfirmBody(String label) => L10n.arb.playlistSortConfirmBody(label);
+  static String get sortingPlaylist => L10n.arb.playlistSortingPlaylist;
+  static String get sortedPlaylist => L10n.arb.playlistSortedPlaylist;
   static String sortPartial(int failed) =>
-      L10n.tr('排序完成，$failed 首移动失败', 'Sorted with $failed failed moves');
-  static String get nothingToSort => L10n.tr('没有可排序的曲目', 'No tracks to sort');
+      L10n.arb.playlistSortPartial(failed);
+  static String get nothingToSort => L10n.arb.playlistNothingToSort;
   static String get alreadySorted =>
-      L10n.tr('歌单已经是这个顺序', 'Playlist is already in this order');
+      L10n.arb.playlistAlreadySorted;
   static String get smartSubtitle =>
-      L10n.tr('智能歌单 · 规则实时求值', 'Smart playlist · live rules');
+      L10n.arb.playlistSmartSubtitle;
   static String songCount(int n) => L10n.tr('$n 首歌曲', _songs(n));
-  static String get kindSmart => L10n.tr('智能', 'Smart');
-  static String get kindPlaylist => L10n.tr('歌单', 'Playlist');
+  static String get kindSmart => L10n.arb.playlistKindSmart;
+  static String get kindPlaylist => L10n.arb.playlistKindPlaylist;
 
   // 添加到歌单
   static String createdAndAdded(String name) =>
-      L10n.tr('已新建“$name”并添加', 'Created "$name" and added');
+      L10n.arb.playlistCreatedAndAdded(name);
   static String addedTo(String name) =>
-      L10n.tr('已添加到“$name”', 'Added to "$name"');
+      L10n.arb.playlistAddedTo(name);
   static String alreadyIn(String name) =>
-      L10n.tr('“$name”里已经有这首歌了', 'Already in "$name"');
-  static String addFailed(String e) => L10n.tr('添加失败：$e', 'Couldn\'t add: $e');
+      L10n.arb.playlistAlreadyIn(name);
+  static String addFailed(String e) => L10n.arb.playlistAddFailed(e);
   static String createFailed(String e) =>
-      L10n.tr('创建失败：$e', 'Couldn\'t create: $e');
+      L10n.arb.playlistCreateFailed(e);
   static String loadFailed(String e) =>
-      L10n.tr('加载失败：$e', 'Couldn\'t load: $e');
-  static String get newPlaylist => L10n.tr('新建歌单', 'New Playlist');
-  static String get newSmartPlaylist => L10n.tr('新建智能歌单', 'New Smart Playlist');
-  static String get createAndAdd => L10n.tr('创建并添加', 'Create & Add');
-  static String get addToPlaylist => L10n.tr('添加到歌单', 'Add to Playlist');
-  static String get addingTracks => L10n.tr('正在添加到歌单', 'Adding to Playlist');
+      L10n.arb.playlistLoadFailed(e);
+  static String get newPlaylist => L10n.arb.playlistNewPlaylist;
+  static String get newSmartPlaylist => L10n.arb.playlistNewSmartPlaylist;
+  static String get createAndAdd => L10n.arb.playlistCreateAndAdd;
+  static String get addToPlaylist => L10n.arb.playlistAddToPlaylist;
+  static String get addingTracks => L10n.arb.playlistAddingTracks;
   static String addedTracksTo(
     int added,
     int already,
@@ -207,30 +180,24 @@ abstract final class PlaylistStrings {
     }
     return L10n.tr(zh.toString(), en.toString());
   }
-  static String get newShort => L10n.tr('新建', 'New');
+  static String get newShort => L10n.arb.playlistNewShort;
   static String get noPlaylistsCreate =>
-      L10n.tr('还没有歌单，先新建一个吧', 'No playlists yet — create one first');
-  static String get smartNotAddable => L10n.tr(
-    '智能歌单由规则管理，不能手动添加',
-    'Smart playlists are rule-based; can\'t add manually',
-  );
+      L10n.arb.playlistNoPlaylistsCreate;
+  static String get smartNotAddable => L10n.arb.playlistSmartNotAddable;
 
   // 歌单列表
-  static String get myPlaylists => L10n.tr('我的歌单', 'My Playlists');
-  static String get importPlaylist => L10n.tr('导入歌单', 'Import Playlist');
+  static String get myPlaylists => L10n.arb.playlistMyPlaylists;
+  static String get importPlaylist => L10n.arb.playlistImportPlaylist;
   static String get listLoadFailed =>
-      L10n.tr('歌单加载失败', 'Couldn\'t load playlists');
-  static String get playlistActions => L10n.tr('歌单操作', 'Playlist actions');
-  static String get editRules => L10n.tr('编辑规则', 'Edit Rules');
-  static String get emptyTitle => L10n.tr('还没有歌单', 'No playlists yet');
-  static String get emptyMessage => L10n.tr(
-    '新建普通歌单，或者用规则建一个智能歌单',
-    'Create a playlist, or build a smart one from rules',
-  );
+      L10n.arb.playlistListLoadFailed;
+  static String get playlistActions => L10n.arb.playlistPlaylistActions;
+  static String get editRules => L10n.arb.playlistEditRules;
+  static String get emptyTitle => L10n.arb.playlistEmptyTitle;
+  static String get emptyMessage => L10n.arb.playlistEmptyMessage;
 
   // 歌单详情
   static String playlistLoadFailed(String e) =>
-      L10n.tr('歌单加载失败：$e', 'Couldn\'t load playlist: $e');
+      L10n.arb.playlistPlaylistLoadFailed(e);
   static String detailSubtitle(int n, {Duration? total}) {
     if (total == null || total.inSeconds <= 0) {
       return L10n.tr('$n 首 · 可上下移动条目', '${_songs(n)} · reorder with up/down');
@@ -239,37 +206,31 @@ abstract final class PlaylistStrings {
   }
 
   static String entriesLoadFailed(String e) =>
-      L10n.tr('条目加载失败：$e', 'Couldn\'t load entries: $e');
+      L10n.arb.playlistEntriesLoadFailed(e);
   static String smartMatched(int n, bool capped) => L10n.tr(
     '智能歌单 · 已匹配 $n${capped ? '+' : ''} 首',
     'Smart playlist · $n${capped ? '+' : ''} ${n == 1 && !capped ? 'match' : 'matches'}',
   );
   static String rulesEvalFailed(String e) =>
-      L10n.tr('规则求值失败：$e', 'Couldn\'t evaluate rules: $e');
-  static String get downloadPlaylist => L10n.tr('下载歌单', 'Download');
-  static String get exportPlaylist => L10n.tr('导出歌单', 'Export Playlist');
-  static String get deletePlaylist => L10n.tr('删除歌单', 'Delete Playlist');
+      L10n.arb.playlistRulesEvalFailed(e);
+  static String get downloadPlaylist => L10n.arb.playlistDownloadPlaylist;
+  static String get exportPlaylist => L10n.arb.playlistExportPlaylist;
+  static String get deletePlaylist => L10n.arb.playlistDeletePlaylist;
   static String get trackUnavailable =>
-      L10n.tr('（曲目暂时不可用）', '(Track unavailable)');
-  static String get moveUp => L10n.tr('上移', 'Move Up');
-  static String get moveDown => L10n.tr('下移', 'Move Down');
-  static String get moveToTop => L10n.tr('移到顶部', 'Move to Top');
-  static String get moveToBottom => L10n.tr('移到底部', 'Move to Bottom');
-  static String get entryActions => L10n.tr('条目操作', 'Entry actions');
+      L10n.arb.playlistTrackUnavailable;
+  static String get moveUp => L10n.arb.playlistMoveUp;
+  static String get moveDown => L10n.arb.playlistMoveDown;
+  static String get moveToTop => L10n.arb.playlistMoveToTop;
+  static String get moveToBottom => L10n.arb.playlistMoveToBottom;
+  static String get entryActions => L10n.arb.playlistEntryActions;
   static String get removeFromPlaylist =>
-      L10n.tr('从歌单移除', 'Remove from Playlist');
+      L10n.arb.playlistRemoveFromPlaylist;
   static String get smartEmpty =>
-      L10n.tr('规则还没有匹配到歌曲', 'No songs match these rules yet');
-  static String get staticEmpty => L10n.tr(
-    '歌单是空的，从歌曲行菜单里添加',
-    'This playlist is empty — add songs from a song\'s menu',
-  );
+      L10n.arb.playlistSmartEmpty;
+  static String get staticEmpty => L10n.arb.playlistStaticEmpty;
 
   // M3U / XSPF 导入导出
-  static String importSummaryEmpty() => L10n.tr(
-    '文件里没有条目，已创建空歌单。',
-    'No entries in the file; created an empty playlist.',
-  );
+  static String importSummaryEmpty() => L10n.arb.playlistImportSummaryEmpty;
   static String importSummaryAll(int matched, int total) => L10n.tr(
     '已导入 $matched 首歌曲（共 $total 条）。',
     'Imported ${_songs(matched)} (of ${_entries(total)}).',
@@ -282,125 +243,95 @@ abstract final class PlaylistStrings {
     '已导入 $matched 首歌曲，$missing 个路径未匹配（共 $total 条）。',
     'Imported ${_songs(matched)}; ${_paths(missing)} not matched (of ${_entries(total)}).',
   );
-  static String get importedName => L10n.tr('导入的歌单', 'Imported Playlist');
-  static String get smartNotExportable => L10n.tr(
-    '智能歌单没有固定条目，不能导出',
-    'Smart playlists have no fixed entries and can\'t be exported',
-  );
+  static String get importedName => L10n.arb.playlistImportedName;
+  static String get smartNotExportable => L10n.arb.playlistSmartNotExportable;
   static String get m3uSubtitle =>
-      L10n.tr('兼容大多数播放器、车载和 NAS', 'Works with most players, cars and NAS');
-  static String get xspfSubtitle => L10n.tr(
-    'XML 格式，保留艺人和标题元数据',
-    'XML format; keeps artist and title metadata',
-  );
+      L10n.arb.playlistM3uSubtitle;
+  static String get xspfSubtitle => L10n.arb.playlistXspfSubtitle;
   static String exportFormat(String format) =>
-      L10n.tr('导出 $format', 'Export $format');
+      L10n.arb.playlistExportFormat(format);
   static String exportCount(String name, int n) =>
       L10n.tr('“$name”共 $n 个条目。', '"$name" has ${_entries(n)}.');
-  static String get m3uExportHint => L10n.tr(
-    '文件是 UTF-8 编码的 .m3u8，可以复制后粘贴到别处，或直接保存到设备。',
-    'A UTF-8 .m3u8 file. Copy and paste it elsewhere, or save it to this device.',
-  );
-  static String get xspfExportHint => L10n.tr(
-    '文件是 UTF-8 编码的 .xspf（XML），适合保留艺人/标题并导入其他播放器。',
-    'A UTF-8 .xspf (XML) file that keeps artist/title for importing into other players.',
-  );
-  static String get copy => L10n.tr('复制', 'Copy');
-  static String get saveFile => L10n.tr('保存文件', 'Save File');
+  static String get m3uExportHint => L10n.arb.playlistM3uExportHint;
+  static String get xspfExportHint => L10n.arb.playlistXspfExportHint;
+  static String get copy => L10n.arb.playlistCopy;
+  static String get saveFile => L10n.arb.playlistSaveFile;
   static String copied(String format, int n) =>
       L10n.tr('已复制 $format 文本（$n 个条目）', 'Copied $format text (${_entries(n)})');
   static String saved(String fileName) =>
-      L10n.tr('已保存 $fileName', 'Saved $fileName');
+      L10n.arb.playlistSaved(fileName);
   static String saveFailed(Object e) => L10n.tr('保存失败：$e', 'Save failed: $e');
   static String get pickPlaylistFile =>
-      L10n.tr('选择播放列表', 'Choose a playlist file');
+      L10n.arb.playlistPickPlaylistFile;
   static String readFileFailed(Object e) =>
       L10n.tr('读取文件失败：$e', 'Couldn\'t read file: $e');
   static String get importNoContent =>
-      L10n.tr('请选择歌单文件或粘贴内容', 'Choose a playlist file or paste its contents');
-  static String get chooseFile => L10n.tr('选择文件', 'Choose File');
+      L10n.arb.playlistImportNoContent;
+  static String get chooseFile => L10n.arb.playlistChooseFile;
   static String get pasteFromClipboard =>
-      L10n.tr('从剪贴板粘贴', 'Paste from Clipboard');
-  static String get importHint => L10n.tr(
-    '把 .m3u / .m3u8 / .xspf 的内容粘贴到这里，或者点上面的“选择文件”',
-    'Paste .m3u / .m3u8 / .xspf contents here, or tap "Choose File" above',
-  );
-  static String get importing => L10n.tr('导入中…', 'Importing…');
-  static String get import => L10n.tr('导入', 'Import');
-  static String get importDone => L10n.tr('导入完成', 'Import Complete');
-  static String importCounts(int matched, int unmatched) => L10n.tr(
-    '匹配 $matched 首 · 未匹配 $unmatched 个',
-    '$matched matched · $unmatched unmatched',
-  );
-  static String get unmatchedPaths => L10n.tr('未匹配的路径', 'Unmatched paths');
-  static String get openPlaylist => L10n.tr('打开歌单', 'Open Playlist');
+      L10n.arb.playlistPasteFromClipboard;
+  static String get importHint => L10n.arb.playlistImportHint;
+  static String get importing => L10n.arb.playlistImporting;
+  static String get import => L10n.arb.playlistImport;
+  static String get importDone => L10n.arb.playlistImportDone;
+  static String importCounts(int matched, int unmatched) => L10n.arb.playlistImportCounts(matched, unmatched);
+  static String get unmatchedPaths => L10n.arb.playlistUnmatchedPaths;
+  static String get openPlaylist => L10n.arb.playlistOpenPlaylist;
 
   // 智能歌单编辑器
   static String get smartRulesTitle =>
-      L10n.tr('智能歌单规则', 'Smart Playlist Rules');
+      L10n.arb.playlistSmartRulesTitle;
   static String rulesLoadFailed(Object e) =>
       L10n.tr('规则加载失败：$e', 'Couldn\'t load rules: $e');
-  static String get rulesIntro => L10n.tr(
-    '条件在核心里实时求值；同一分组内 AND / OR 可以任意嵌套。',
-    'Rules are evaluated live. AND / OR groups can be nested freely.',
-  );
-  static String get saveRules => L10n.tr('保存规则', 'Save Rules');
-  static String get condition => L10n.tr('条件', 'Condition');
-  static String get not => L10n.tr('取反（NOT）', 'Negate (NOT)');
-  static String get matchAll => L10n.tr('全部满足 AND', 'Match all (AND)');
-  static String get matchAny => L10n.tr('任意满足 OR', 'Match any (OR)');
-  static String get deleteGroup => L10n.tr('删除分组', 'Delete group');
+  static String get rulesIntro => L10n.arb.playlistRulesIntro;
+  static String get saveRules => L10n.arb.playlistSaveRules;
+  static String get condition => L10n.arb.playlistCondition;
+  static String get not => L10n.arb.playlistNot;
+  static String get matchAll => L10n.arb.playlistMatchAll;
+  static String get matchAny => L10n.arb.playlistMatchAny;
+  static String get deleteGroup => L10n.arb.playlistDeleteGroup;
   static String get emptyOr =>
-      L10n.tr('空 OR 组匹配不到任何歌曲', 'An empty OR group matches nothing');
+      L10n.arb.playlistEmptyOr;
   static String get emptyAnd =>
-      L10n.tr('空 AND 组不过滤（匹配全部歌曲）', 'An empty AND group matches all songs');
-  static String get addCondition => L10n.tr('添加条件', 'Add Condition');
-  static String get addOrGroup => L10n.tr('添加 OR 分组', 'Add OR Group');
+      L10n.arb.playlistEmptyAnd;
+  static String get addCondition => L10n.arb.playlistAddCondition;
+  static String get addOrGroup => L10n.arb.playlistAddOrGroup;
   static String get anyHolds =>
-      L10n.tr('组内任意一条成立即可', 'Any condition in the group must match');
+      L10n.arb.playlistAnyHolds;
   static String get allHold =>
-      L10n.tr('组内全部条件都要成立', 'All conditions in the group must match');
-  static String get field => L10n.tr('字段', 'Field');
-  static String get deleteCondition => L10n.tr('删除条件', 'Delete condition');
-  static String get value => L10n.tr('值', 'Value');
-  static String get valueList => L10n.tr('值（逗号分隔）', 'Values (comma-separated)');
-  static String get yes => L10n.tr('是', 'Yes');
-  static String get no => L10n.tr('否', 'No');
-  static String get min => L10n.tr('最小值', 'Min');
-  static String get max => L10n.tr('最大值', 'Max');
-  static String get otherSettings => L10n.tr('其他设置', 'Other Settings');
-  static String get limitLabel => L10n.tr(
-    '最多多少首（留空 = 不限，最大 5000）',
-    'Max songs (blank = no limit, up to 5000)',
-  );
-  static String get sort => L10n.tr('排序', 'Sort');
-  static String get sortDefault => L10n.tr('默认', 'Default');
-  static String get descending => L10n.tr('倒序', 'Descending');
+      L10n.arb.playlistAllHold;
+  static String get field => L10n.arb.playlistField;
+  static String get deleteCondition => L10n.arb.playlistDeleteCondition;
+  static String get value => L10n.arb.playlistValue;
+  static String get valueList => L10n.arb.playlistValueList;
+  static String get yes => L10n.arb.playlistYes;
+  static String get no => L10n.arb.playlistNo;
+  static String get min => L10n.arb.playlistMin;
+  static String get max => L10n.arb.playlistMax;
+  static String get otherSettings => L10n.arb.playlistOtherSettings;
+  static String get limitLabel => L10n.arb.playlistLimitLabel;
+  static String get sort => L10n.arb.playlistSort;
+  static String get sortDefault => L10n.arb.playlistSortDefault;
+  static String get descending => L10n.arb.playlistDescending;
   static String moreSongs(int n) =>
       L10n.tr('还有 $n 首…', n == 1 ? '1 more song…' : '$n more songs…');
   static String rulesInvalid(String e) =>
-      L10n.tr('规则无效：$e', 'Invalid rules: $e');
-  static String get previewing => L10n.tr('正在预览…', 'Previewing…');
+      L10n.arb.playlistRulesInvalid(e);
+  static String get previewing => L10n.arb.playlistPreviewing;
   static String previewCount(int n) =>
       L10n.tr('预览：匹配 $n 首', 'Preview: ${n == 1 ? '1 match' : '$n matches'}');
 
   // 媒体服务器歌单双向同步
   static String get syncFromServer =>
-      L10n.tr('同步服务器歌单', 'Sync Server Playlists');
+      L10n.arb.playlistSyncFromServer;
   static String get syncFromServerTitle =>
-      L10n.tr('选择要同步的媒体服务器', 'Sync Playlists from Server');
-  static String get syncFromServerHint => L10n.tr(
-    '拉取服务器上的歌单并在本地建立双向同步关联。',
-    'Pull playlists from your media server and link them for two-way sync.',
-  );
+      L10n.arb.playlistSyncFromServerTitle;
+  static String get syncFromServerHint => L10n.arb.playlistSyncFromServerHint;
   static String get syncAllServers =>
-      L10n.tr('同步全部媒体服务器', 'Sync All Media Servers');
+      L10n.arb.playlistSyncAllServers;
   static String serverCount(int n) =>
       L10n.tr('$n 个媒体服务器', n == 1 ? '1 media server' : '$n media servers');
-  static String get noMediaServers => L10n.tr(
-    '尚未添加 OpenSubsonic / Jellyfin / Emby / Plex 媒体服务器',
-    'No OpenSubsonic, Jellyfin, Emby, or Plex media server configured',
-  );
+  static String get noMediaServers => L10n.arb.playlistNoMediaServers;
   static String syncedServerPlaylists(
     int count, {
     String? serverName,
@@ -425,15 +356,9 @@ abstract final class PlaylistStrings {
   }
 
   static String get pushToServer =>
-      L10n.tr('推送到媒体服务器', 'Push to Media Server');
+      L10n.arb.playlistPushToServer;
   static String get pushToServerTitle =>
-      L10n.tr('推送歌单到媒体服务器', 'Push Playlist to Server');
-  static String pushToServerHint(String name) => L10n.tr(
-    '将在所选媒体服务器上创建「$name」并建立双向写回绑定（仅包含属于该服务器的曲目）。',
-    'Creates "$name" on the selected server and links it for two-way sync (tracks from that server only).',
-  );
-  static String pushedPlaylistToServer(String name, String server) => L10n.tr(
-    '已将「$name」推送至「$server」并建立双向同步',
-    'Pushed "$name" to "$server" with two-way sync enabled',
-  );
+      L10n.arb.playlistPushToServerTitle;
+  static String pushToServerHint(String name) => L10n.arb.playlistPushToServerHint(name);
+  static String pushedPlaylistToServer(String name, String server) => L10n.arb.playlistPushedPlaylistToServer(name, server);
 }
