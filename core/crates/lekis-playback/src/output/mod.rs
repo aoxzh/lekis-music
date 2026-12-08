@@ -18,6 +18,7 @@ pub mod bitperfect;
 pub mod cpal_output;
 pub mod ring_source;
 pub mod usb_direct;
+pub mod usb_uac;
 #[cfg(windows)]
 pub mod wasapi_exclusive;
 

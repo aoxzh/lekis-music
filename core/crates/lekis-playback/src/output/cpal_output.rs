@@ -20,6 +20,44 @@ use lekis_types::{ErrorCode, LekisError, Result};
 /// 默认的 scratch 缓冲区帧数（约 8192 帧 ≈ 170 ms @48k，足够覆盖任何合理的回调块大小）。
 const SCRATCH_FRAMES: usize = 8_192;
 
+/// Android USB DAC 直出流（官方 `AAudio` + `setPreferredMixerAttributes`，或底层纯 Rust `usbfs`）。
+#[cfg(target_os = "android")]
+enum AndroidUsbStream {
+    Aaudio(super::aaudio_direct::AaudioDirectStream),
+    Usbfs(super::usb_uac::stream::UsbUacStream),
+}
+
+#[cfg(target_os = "android")]
+impl AndroidUsbStream {
+    fn packing(&self) -> super::NativePacking {
+        match self {
+            Self::Aaudio(s) => s.packing(),
+            Self::Usbfs(s) => s.packing(),
+        }
+    }
+
+    fn pause(&self) {
+        match self {
+            Self::Aaudio(s) => s.pause(),
+            Self::Usbfs(s) => s.pause(),
+        }
+    }
+
+    fn resume(&self) {
+        match self {
+            Self::Aaudio(s) => s.resume(),
+            Self::Usbfs(s) => s.resume(),
+        }
+    }
+
+    fn stop(&mut self) {
+        match self {
+            Self::Aaudio(s) => s.stop(),
+            Self::Usbfs(s) => s.stop(),
+        }
+    }
+}
+
 /// cpal 输出后端。
 pub struct CpalOutput {
     host: cpal::Host,
@@ -27,9 +65,9 @@ pub struct CpalOutput {
     /// Windows 独占流（PLY-05）。COM 对象在它自己的音频线程里。
     #[cfg(windows)]
     wasapi: Option<super::wasapi_exclusive::WasapiExclusiveStream>,
-    /// Android USB DAC 直出流（PLY-05，`usb_direct` 已设好比特完美混音器属性）。
+    /// Android USB DAC 直出流（PLY-05：AAudio 混音器直出或纯 Rust `usbfs` UAC1/UAC2 直出）。
     #[cfg(target_os = "android")]
-    usb: Option<super::aaudio_direct::AaudioDirectStream>,
+    usb: Option<AndroidUsbStream>,
     playing: bool,
     /// 当前流实际使用的格式。
     format: Option<PcmFormat>,
@@ -167,8 +205,8 @@ impl CpalOutput {
         Ok(format)
     }
 
-    /// Android：设置首选混音器属性，再按同一格式把 AAudio 流开到 USB 设备上。
-    /// 任何一步失败都清掉首选属性并返回错误，会话层随后退回普通输出。
+    /// Android：按协商结果走纯 Rust `usbfs` UAC1/UAC2 直出，或设置首选混音器属性并开 AAudio 流。
+    /// 任何一步失败都清理状态并返回错误，会话层随后退回普通输出。
     #[cfg(target_os = "android")]
     pub fn start_native(
         &mut self,
@@ -179,24 +217,59 @@ impl CpalOutput {
     ) -> Result<PcmFormat> {
         self.stop()?;
         let plan = super::usb_direct::prepare_global(requested, native)?;
-        match super::aaudio_direct::AaudioDirectStream::start(
-            plan.device_id,
-            plan.format,
-            plan.packing,
-            source,
-        ) {
-            Ok(stream) => {
-                let format = stream.format();
-                self.usb = Some(stream);
-                self.playing = true;
-                self.format = Some(format);
-                self.mode = OutputMode::Exclusive;
-                super::usb_direct::mark_active_global();
-                Ok(format)
+        match plan.transport {
+            super::usb_direct::UsbTransport::UsbHost {
+                usb_device_id,
+                stream_index,
+            } => {
+                let lease = super::usb_direct::current_uac_session_global()
+                    .filter(|l| l.usb_device_id == usb_device_id)
+                    .map(Ok)
+                    .unwrap_or_else(|| {
+                        super::usb_direct::ensure_uac_session_global(usb_device_id)
+                    })?;
+                let lease_arc: std::sync::Arc<dyn Send + Sync> = lease.clone();
+                let started = {
+                    let mut guard = lease.session.lock().unwrap_or_else(|p| p.into_inner());
+                    guard.start_native(stream_index, plan.format.sample_rate, source, lease_arc)
+                };
+                match started {
+                    Ok(stream) => {
+                        let format = stream.format();
+                        self.usb = Some(AndroidUsbStream::Usbfs(stream));
+                        self.playing = true;
+                        self.format = Some(format);
+                        self.mode = OutputMode::Exclusive;
+                        super::usb_direct::mark_active_global();
+                        Ok(format)
+                    }
+                    Err(e) => {
+                        super::usb_direct::mark_uac_failed_global(usb_device_id, &e.message);
+                        Err(e)
+                    }
+                }
             }
-            Err(e) => {
-                super::usb_direct::mark_failed_global(&e.message);
-                Err(e)
+            super::usb_direct::UsbTransport::AudioMixer => {
+                match super::aaudio_direct::AaudioDirectStream::start(
+                    plan.device_id,
+                    plan.format,
+                    plan.packing,
+                    source,
+                ) {
+                    Ok(stream) => {
+                        let format = stream.format();
+                        self.usb = Some(AndroidUsbStream::Aaudio(stream));
+                        self.playing = true;
+                        self.format = Some(format);
+                        self.mode = OutputMode::Exclusive;
+                        super::usb_direct::mark_active_global();
+                        Ok(format)
+                    }
+                    Err(e) => {
+                        super::usb_direct::mark_failed_global(&e.message);
+                        Err(e)
+                    }
+                }
             }
         }
     }
@@ -517,14 +590,49 @@ impl AudioOutput for CpalOutput {
                         last_error = Some(err);
                         continue;
                     }
-                    match super::aaudio_direct::AaudioDirectStream::start_f32(
-                        plan.device_id,
-                        plan.format,
-                        plan.packing,
-                        source,
-                    ) {
-                        Ok(stream) => {
-                            let format = stream.format();
+                    let opened = match plan.transport {
+                        super::usb_direct::UsbTransport::UsbHost {
+                            usb_device_id,
+                            stream_index,
+                        } => {
+                            let lease_res = super::usb_direct::current_uac_session_global()
+                                .filter(|l| l.usb_device_id == usb_device_id)
+                                .map(Ok)
+                                .unwrap_or_else(|| {
+                                    super::usb_direct::ensure_uac_session_global(usb_device_id)
+                                });
+                            match lease_res {
+                                Ok(lease) => {
+                                    let lease_arc: std::sync::Arc<dyn Send + Sync> = lease.clone();
+                                    let mut guard =
+                                        lease.session.lock().unwrap_or_else(|p| p.into_inner());
+                                    guard
+                                        .start_f32(
+                                            stream_index,
+                                            plan.format.sample_rate,
+                                            source,
+                                            lease_arc,
+                                        )
+                                        .map(|s| (s.format(), AndroidUsbStream::Usbfs(s)))
+                                }
+                                Err(error) => Err(super::aaudio_direct::RateLockError {
+                                    error,
+                                    source: Some(source),
+                                }),
+                            }
+                        }
+                        super::usb_direct::UsbTransport::AudioMixer => {
+                            super::aaudio_direct::AaudioDirectStream::start_f32(
+                                plan.device_id,
+                                plan.format,
+                                plan.packing,
+                                source,
+                            )
+                            .map(|s| (s.format(), AndroidUsbStream::Aaudio(s)))
+                        }
+                    };
+                    match opened {
+                        Ok((format, stream)) => {
                             self.usb = Some(stream);
                             self.playing = true;
                             self.format = Some(format);
@@ -533,6 +641,15 @@ impl AudioOutput for CpalOutput {
                             return Ok(format);
                         }
                         Err(failure) => {
+                            if let super::usb_direct::UsbTransport::UsbHost {
+                                usb_device_id, ..
+                            } = plan.transport
+                            {
+                                super::usb_direct::mark_uac_failed_global(
+                                    usb_device_id,
+                                    &failure.error.message,
+                                );
+                            }
                             tracing::warn!(
                                 target: "playback::usb",
                                 rate = plan.format.sample_rate,
@@ -545,9 +662,7 @@ impl AudioOutput for CpalOutput {
                                 Some(recovered) => source = recovered,
                                 None => {
                                     let err = last_error.unwrap_or_else(|| {
-                                        LekisError::internal(
-                                            "AAudio rate-lock dropped sample source",
-                                        )
+                                        LekisError::internal("USB rate-lock dropped sample source")
                                     });
                                     super::usb_direct::mark_failed_global(&err.message);
                                     return Err(err);
@@ -675,9 +790,9 @@ impl AudioOutput for CpalOutput {
         if let Some(mut stream) = self.wasapi.take() {
             stream.stop();
         }
-        // 只关流；首选混音器属性留着，下一首同格式时不用重新切路由（关闭开关 / 改走普通输出时才清）。
+        // 只关流；首选混音器属性与 usbfs 会话留着，下一首可直接切换采样率（关闭开关 / 改走普通输出时才归还）。
         #[cfg(target_os = "android")]
-        if let Some(stream) = self.usb.take() {
+        if let Some(mut stream) = self.usb.take() {
             stream.stop();
         }
         self.playing = false;

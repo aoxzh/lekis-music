@@ -16,6 +16,11 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"/>
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+    <!-- Android 14+ AudioManager.setPreferredMixerAttributes / clearPreferredMixerAttributes 必需权限；
+         缺少时 AudioService 会静默返回 PERMISSION_DENIED（转为 false），不抛 SecurityException。 -->
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/>
+    <!-- USB DAC 底层直通（usbfs UAC1/UAC2，可选特性，不限制无 USB Host 的设备安装）。 -->
+    <uses-feature android:name="android.hardware.usb.host" android:required="false"/>
     <!-- 明文 HTTP 只对「某些电台流」和「电台 logo」有意义，而这两条路径都不走 Java 网络栈：
          电台流由 Rust reqwest 抓取（core/crates/lekis-playback/src/decode/url_source.rs），
          logo 由 Flutter Image.network（dart:io）加载，Android 的 usesCleartextTraffic /

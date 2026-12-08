@@ -22,7 +22,8 @@ UsbBitPerfectStatusDto usbBitPerfectStatus() =>
 Future<OutputModeDto?> setUsbBitPerfect({required bool enabled}) =>
     RustLib.instance.api.crateApiUsbOutputSetUsbBitPerfect(enabled: enabled);
 
-/// 重新探测 USB 设备（设置页打开时调用，拿到最新的设备和支持情况）。
+/// 重新探测 USB 设备（设置页打开或点刷新时调用，拿到最新的设备和支持情况；
+/// 若存在未授权的 USB Host DAC 且用户未拒绝，则触发一次系统 USB 授权弹窗）。
 UsbBitPerfectStatusDto refreshUsbBitPerfect() =>
     RustLib.instance.api.crateApiUsbOutputRefreshUsbBitPerfect();
 

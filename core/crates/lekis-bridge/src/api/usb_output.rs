@@ -112,9 +112,10 @@ pub async fn set_usb_bit_perfect(enabled: bool) -> Result<Option<OutputModeDto>,
     Ok(mode.map(Into::into))
 }
 
-/// 重新探测 USB 设备（设置页打开时调用，拿到最新的设备和支持情况）。
+/// 重新探测 USB 设备（设置页打开或点刷新时调用，拿到最新的设备和支持情况；
+/// 若存在未授权的 USB Host DAC 且用户未拒绝，则触发一次系统 USB 授权弹窗）。
 #[frb(sync)]
 pub fn refresh_usb_bit_perfect() -> UsbBitPerfectStatusDto {
-    usb_direct::usb_devices_changed();
+    usb_direct::refresh_usb_direct();
     usb_direct::usb_direct_status().into()
 }

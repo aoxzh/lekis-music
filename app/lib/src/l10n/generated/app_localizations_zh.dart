@@ -2065,7 +2065,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get settingsUsbBitPerfectHint =>
-      'Android 14+：绕过系统混音器，按原始采样率和位深直送 USB DAC。直出时音量、ReplayGain、均衡器和淡入淡出不生效，也没有无缝播放。';
+      '绕过系统混音器，按原始采样率和位深直送 USB DAC（优先使用 Android 14+ 原生比特完美混音器，系统未提供时自动启用底层 USB Audio UAC1/UAC2 直出驱动）。直出时播放器音量、ReplayGain、均衡器和淡入淡出不生效，也没有无缝播放。';
 
   @override
   String get settingsUsbStatus => '直出状态';
@@ -2127,6 +2127,10 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String get settingsUsbRateLockReadyNote =>
       '这台设备没有声明比特完美混音器。播放时仍会把 DAC 锁到曲目采样率，或锁到它的整数倍。';
+
+  @override
+  String get settingsUsbPermissionNote =>
+      '请在系统弹窗中授予 USB 访问权限以启用底层比特完美直出（保留 DAC 自身硬件音量；若此前取消过，可重新开关或拔插再次弹窗）。授权前会先回退到系统锁频输出。';
 
   @override
   String get settingsGapless => '无缝播放';

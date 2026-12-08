@@ -78,6 +78,8 @@ class UsbBitPerfectStatusTile extends ConsumerWidget {
             Text(SettingsStrings.usbResampledNote),
           if (status.message == 'rate-locked')
             Text(SettingsStrings.usbRateLockedNote),
+          if (status.message == 'usb-permission')
+            Text(SettingsStrings.usbPermissionNote),
           if (status.state == UsbBitPerfectStateDto.ready &&
               !status.deviceSupportsBitPerfect &&
               status.message == null)

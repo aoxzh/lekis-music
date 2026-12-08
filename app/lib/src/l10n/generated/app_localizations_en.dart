@@ -2121,7 +2121,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsUsbBitPerfectHint =>
-      'Android 14+: bypasses the system mixer and sends the original sample rate and bit depth to the USB DAC. While active, volume, ReplayGain, EQ and crossfade are bypassed and gapless playback is unavailable.';
+      'Bypasses the system mixer and sends the original sample rate and bit depth to the USB DAC (uses Android 14+ bit-perfect mixer when available, or direct USB Audio UAC1/UAC2 driver). While active, player volume, ReplayGain, EQ and crossfade are bypassed and gapless playback is unavailable.';
 
   @override
   String get settingsUsbStatus => 'Direct output status';
@@ -2185,6 +2185,10 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get settingsUsbRateLockReadyNote =>
       'This device did not advertise a bit-perfect mixer. Playback still locks the DAC to the track rate, or to an integer multiple of it.';
+
+  @override
+  String get settingsUsbPermissionNote =>
+      'Grant USB access in the system prompt for direct bit-perfect output (uses your DAC\'s hardware volume; toggle off and on again to re-prompt if dismissed). While waiting, rate-locked system output is used as fallback.';
 
   @override
   String get settingsGapless => 'Gapless Playback';

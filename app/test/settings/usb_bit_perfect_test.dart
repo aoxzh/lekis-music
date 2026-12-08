@@ -297,6 +297,18 @@ void main() {
     await tester.pump();
     expect(find.text(SettingsStrings.usbResampledNote), findsOneWidget);
     expect(find.text(SettingsStrings.usbBypassedNote), findsNothing);
+
+    api.current = _status(
+      enabled: true,
+      state: UsbBitPerfectStateDto.ready,
+      device: 'iBasso DC04U',
+      bitPerfect: false,
+      message: 'usb-permission',
+    );
+    await tester.pump(UsbBitPerfectNotifier.pollInterval);
+    await tester.pump();
+    expect(find.text(SettingsStrings.usbPermissionNote), findsOneWidget);
+    expect(find.text(SettingsStrings.usbRateLockReadyNote), findsNothing);
   });
 }
 

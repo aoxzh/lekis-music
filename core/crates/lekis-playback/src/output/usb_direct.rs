@@ -56,6 +56,8 @@ pub const STATUS_MIXER_DEFAULT: &str = "mixer-default";
 pub const STATUS_RESAMPLED: &str = "resampled";
 /// 共享输出锁在文件采样率上，样本仍经过 f32 混音。
 pub const STATUS_RATE_LOCKED: &str = "rate-locked";
+/// 已检测到 USB DAC，等待用户在系统弹窗中授予 USB Host 访问权限以启用底层 usbfs 比特完美直出。
+pub const STATUS_USB_PERMISSION: &str = "usb-permission";
 
 /// 一条 `AudioMixerAttributes`（设备支持的混音器格式）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -95,23 +97,80 @@ impl UsbAudioDevice {
     }
 }
 
+/// Android `UsbManager` 发现的一个 USB Audio Class（UAC1 / UAC2）播放设备。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UsbHostDevice {
+    /// `UsbDevice.getDeviceId()`。
+    pub device_id: i32,
+    /// 产品 / 厂商显示名。
+    pub name: String,
+    /// USB Vendor ID。
+    pub vendor_id: u16,
+    /// USB Product ID。
+    pub product_id: u16,
+    /// 是否已拿到 `UsbManager.requestPermission` 授权。
+    pub has_permission: bool,
+    /// 授权弹窗是否正在等待用户确认。
+    pub permission_pending: bool,
+    /// 本次插拔周期用户是否拒绝了授权。
+    pub permission_denied: bool,
+    /// Kotlin 侧是否已持有打开的 `UsbDeviceConnection`。
+    pub opened: bool,
+}
+
+/// Kotlin `UsbManager.openDevice` 返回的借用文件描述符与原始 USB 描述符字节。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OpenedUsbHost {
+    /// `UsbDevice.getDeviceId()`。
+    pub device_id: i32,
+    /// 由 Kotlin `UsbDeviceConnection` 拥有的 `usbfs` 文件描述符（Rust 绝不 `close`）。
+    pub fd: i32,
+    /// 显示名。
+    pub name: String,
+    /// 原始 USB 描述符（设备 + 配置描述符）。
+    pub raw_descriptors: Vec<u8>,
+}
+
 /// 一次设备探测的结果。
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct UsbProbe {
     /// `Build.VERSION.SDK_INT`
     pub sdk_int: i32,
-    /// 当前连接的 USB 音频输出设备。
+    /// 是否已授予 `android.permission.MODIFY_AUDIO_SETTINGS`（`setPreferredMixerAttributes` 必需）。
+    pub modify_audio_settings: bool,
+    /// 当前连接的 USB 音频输出设备（`AudioManager` 视角）。
     pub devices: Vec<UsbAudioDevice>,
+    /// 当前连接的 USB Audio Class 播放设备（`UsbManager` Host 视角，用于底层 `usbfs` 直出）。
+    pub host_devices: Vec<UsbHostDevice>,
 }
 
-/// 平台能力（Android 上由桥接层通过 JNI 调 `AudioManager` 实现；测试里用假的）。
+/// 平台能力（Android 上由桥接层通过 JNI 调 `AudioManager` / `UsbManager` 实现；测试里用假的）。
 pub trait UsbAudioPlatform: Send + Sync {
-    /// 列出 USB 输出设备及其支持的混音器属性。
+    /// 列出 USB 输出设备及其支持的混音器属性与 USB Host 设备。
     fn probe(&self) -> Result<UsbProbe>;
     /// `setPreferredMixerAttributes(USAGE_MEDIA, device, format)`。
     fn set_preferred(&self, device_id: i32, format: &MixerFormat) -> Result<()>;
     /// `clearPreferredMixerAttributes(USAGE_MEDIA, device)`。
     fn clear_preferred(&self, device_id: i32) -> Result<()>;
+    /// 触发系统 USB Host 权限弹窗。返回 `"granted" | "requested" | "pending" | "denied" | ...`。
+    fn request_usb_permission(&self, _usb_device_id: i32, _force: bool) -> Result<String> {
+        Ok("unsupported".to_string())
+    }
+    /// 打开（或复用）`UsbDeviceConnection`，返回借用 `fd` 与原始描述符字节。
+    fn open_usb_host(&self, _usb_device_id: i32) -> Result<OpenedUsbHost> {
+        Err(LekisError::new(
+            ErrorCode::Unsupported,
+            "USB host direct output is unavailable on this platform",
+        ))
+    }
+    /// 关闭 Kotlin 侧 `UsbDeviceConnection`（仅在 Rust 流线程已退出且接口已归还后调用）。
+    fn close_usb_host(&self, _usb_device_id: Option<i32>) -> Result<()> {
+        Ok(())
+    }
+    /// 清除「本周期已拒绝 USB 权限」标记，允许重新弹窗。
+    fn reset_usb_permission_denied(&self) -> Result<()> {
+        Ok(())
+    }
 }
 
 /// USB 直出当前状态（给 UI 的状态行）。
@@ -183,16 +242,32 @@ impl Default for UsbDirectStatus {
     }
 }
 
+/// 直出计划采用的底层传输路径。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UsbTransport {
+    /// Android 14+ 官方 `AudioManager.setPreferredMixerAttributes` + `AAudio`。
+    AudioMixer,
+    /// 纯 Rust `usbfs`（`UsbManager` 授权 + Linux `usbdevfs` UAC1 / UAC2 等时直出）。
+    UsbHost {
+        /// `UsbDevice.getDeviceId()`。
+        usb_device_id: i32,
+        /// `UsbUacSession` 中的输出流索引。
+        stream_index: usize,
+    },
+}
+
 /// 一次匹配成功的直出计划。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct UsbPlan {
-    /// USB 设备 id（AAudio device id）。
+    /// 传输路径（官方混音器 API 或底层 `usbfs`）。
+    pub transport: UsbTransport,
+    /// USB 设备 id（`AudioMixer` 为 AAudio device id，`UsbHost` 为 `UsbDevice.getDeviceId()`）。
     pub device_id: i32,
-    /// 要设成首选的混音器格式。
+    /// 要设成首选的混音器格式（`UsbHost` 路径下为占位值，不调 `AudioManager`）。
     pub mixer: MixerFormat,
     /// 设备容器。
     pub packing: NativePacking,
-    /// 流的采样率 / 声道（与源完全一致）。
+    /// 流的采样率 / 声道。
     pub format: PcmFormat,
 }
 
@@ -404,7 +479,35 @@ fn preferred_device(devices: &[UsbAudioDevice]) -> Option<&UsbAudioDevice> {
         .or_else(|| devices.first())
 }
 
-/// USB 直出控制器：记住开关、已经设置的首选混音器属性和 UI 状态。
+fn preferred_host_device(devices: &[UsbHostDevice]) -> Option<&UsbHostDevice> {
+    devices
+        .iter()
+        .find(|d| d.opened)
+        .or_else(|| devices.iter().find(|d| d.has_permission))
+        .or_else(|| devices.first())
+}
+
+/// 持有 `UsbUacSession` 与 `UsbAudioPlatform` 的 RAII 租约：
+/// 只有当控制器与所有借用该 `fd` 的 `UsbUacStream`（流线程已 `join`）全部释放后，
+/// 才会归还接口给 `snd-usb-audio` 并关闭 Kotlin `UsbDeviceConnection`，彻底杜绝 fd 复用竞态。
+#[cfg(target_os = "android")]
+pub(crate) struct OwnedUsbHostSession {
+    pub(crate) usb_device_id: i32,
+    pub(crate) session: Mutex<super::usb_uac::stream::UsbUacSession>,
+    platform: Arc<dyn UsbAudioPlatform>,
+}
+
+#[cfg(target_os = "android")]
+impl Drop for OwnedUsbHostSession {
+    fn drop(&mut self) {
+        let mut guard = self.session.lock().unwrap_or_else(|p| p.into_inner());
+        guard.release_interfaces();
+        drop(guard);
+        let _ = self.platform.close_usb_host(Some(self.usb_device_id));
+    }
+}
+
+/// USB 直出控制器：记住开关、已经设置的首选混音器属性、可复用的 `usbfs` 会话和 UI 状态。
 ///
 /// 所有平台调用都经过 [`UsbAudioPlatform`]，所以回退逻辑可以用假设备测试。
 pub struct UsbDirectController {
@@ -412,6 +515,11 @@ pub struct UsbDirectController {
     enabled: bool,
     /// 已经调过 `setPreferredMixerAttributes` 的 (设备, 格式)。
     applied: Option<(i32, MixerFormat)>,
+    /// 跨曲目复用的 Android `usbfs` 会话（`Arc` 同时借给活动中的 `UsbUacStream`）。
+    #[cfg(target_os = "android")]
+    uac_session: Option<Arc<OwnedUsbHostSession>>,
+    /// 本次设备连接里 `usbfs` 探测失败的 `usb_device_id`，避免每首歌重复 open/fail。
+    uac_failed_ids: Vec<i32>,
     /// 设备探测缓存（热插拔时失效）。
     probe: Option<UsbProbe>,
     status: UsbDirectStatus,
@@ -430,6 +538,9 @@ impl UsbDirectController {
             platform,
             enabled: false,
             applied: None,
+            #[cfg(target_os = "android")]
+            uac_session: None,
+            uac_failed_ids: Vec::new(),
             probe: None,
             status: UsbDirectStatus::default(),
         }
@@ -439,7 +550,8 @@ impl UsbDirectController {
     pub fn set_platform(&mut self, platform: Arc<dyn UsbAudioPlatform>) {
         self.platform = Some(platform);
         self.probe = None;
-        self.refresh_idle_status();
+        self.uac_failed_ids.clear();
+        self.refresh_idle_status_inner(false);
     }
 
     /// 是否打开了 USB 直出。
@@ -452,30 +564,150 @@ impl UsbDirectController {
         self.status.clone()
     }
 
-    /// 打开 / 关闭。关闭时立刻清掉首选混音器属性，让系统恢复普通混音。
+    /// 打开 / 关闭。关闭时立刻清掉首选混音器属性并释放 `usbfs` 会话租约，让系统恢复普通混音。
+    /// 重新打开时清除「已拒绝 USB 权限」标记，允许用户在需要时重新授权。
     pub fn set_enabled(&mut self, enabled: bool) {
         self.enabled = enabled;
+        self.uac_failed_ids.clear();
         if !enabled {
             self.release();
+        } else {
+            if let Some(platform) = &self.platform {
+                let _ = platform.reset_usb_permission_denied();
+            }
+            self.probe = None;
         }
-        self.refresh_idle_status();
+        self.refresh_idle_status_inner(enabled);
     }
 
-    /// 设备列表变了（USB 插拔）：丢掉缓存；已经设置的设备不在了就清掉记录。
-    pub fn devices_changed(&mut self) {
+    /// 设备列表变了（USB 插拔 / 权限授权结果）：丢掉缓存并同步会话。
+    ///
+    /// 返回 `true` 表示引擎应重建输出流；若当前正通过 `usbfs` 独占同一台仍在场的 DAC，
+    /// 返回 `false` 以避免因剥离 `snd-usb-audio` 导致的 `AudioManager` 抖动打断播放。
+    pub fn devices_changed(&mut self) -> bool {
         self.probe = None;
-        if let Some((device_id, _)) = self.applied {
-            let still_there = self
-                .probe_cached()
-                .map(|p| p.devices.iter().any(|d| d.id == device_id))
-                .unwrap_or(false);
-            if !still_there {
-                // 设备拔掉后系统会自己丢掉首选属性；这里再清一次，失败也无所谓。
-                self.release();
+        let current_probe = self.probe_cached();
+        if let Some(ref p) = current_probe {
+            self.uac_failed_ids
+                .retain(|id| p.host_devices.iter().any(|h| h.device_id == *id));
+        } else {
+            self.uac_failed_ids.clear();
+        }
+        #[cfg(target_os = "android")]
+        if let Some(ref lease) = self.uac_session {
+            let still_attached = current_probe.as_ref().is_some_and(|p| {
+                p.host_devices
+                    .iter()
+                    .any(|h| h.device_id == lease.usb_device_id && h.has_permission)
+            });
+            if still_attached && self.status.state == UsbDirectState::Active {
+                return false;
+            }
+            if !still_attached {
+                self.uac_session = None;
             }
         }
-        if self.status.state != UsbDirectState::Active || self.applied.is_none() {
-            self.refresh_idle_status();
+        if let Some((device_id, _)) = self.applied {
+            let still_there = current_probe
+                .as_ref()
+                .is_some_and(|p| p.devices.iter().any(|d| d.id == device_id));
+            if !still_there {
+                // 设备拔掉后系统会自己丢掉首选属性；这里再清一次，失败也无所谓。
+                self.release_mixer_only();
+            }
+        }
+        if self.status.state != UsbDirectState::Active || !self.has_active_binding() {
+            self.refresh_idle_status_inner(false);
+        }
+        true
+    }
+
+    /// 手动刷新（设置页进入或点击刷新按钮）。若未授权且未被拒绝则触发一次 USB 权限弹窗。
+    pub fn manual_refresh(&mut self) {
+        self.probe = None;
+        self.uac_failed_ids.clear();
+        if self.status.state != UsbDirectState::Active || !self.has_active_binding() {
+            self.refresh_idle_status_inner(true);
+        }
+    }
+
+    fn has_active_binding(&self) -> bool {
+        #[cfg(target_os = "android")]
+        if self.uac_session.is_some() {
+            return true;
+        }
+        self.applied.is_some()
+    }
+
+    /// 打开或复用 `UsbUacSession`（仅 Android 有效）。
+    #[cfg(target_os = "android")]
+    pub(crate) fn ensure_uac_session(
+        &mut self,
+        usb_device_id: i32,
+    ) -> Result<Arc<OwnedUsbHostSession>> {
+        if let Some(ref existing) = self.uac_session {
+            if existing.usb_device_id == usb_device_id {
+                return Ok(Arc::clone(existing));
+            }
+        }
+        if self.uac_failed_ids.contains(&usb_device_id) {
+            return Err(LekisError::new(
+                ErrorCode::Unsupported,
+                "usbfs inspection previously failed for this USB device",
+            ));
+        }
+        let platform = self
+            .platform
+            .clone()
+            .ok_or_else(|| LekisError::new(ErrorCode::Unsupported, "no USB platform registered"))?;
+        // 切换设备前先释放旧租约。
+        self.uac_session = None;
+        let opened = platform.open_usb_host(usb_device_id)?;
+        match super::usb_uac::stream::UsbUacSession::inspect(
+            opened.device_id,
+            opened.name,
+            opened.fd,
+            &opened.raw_descriptors,
+        ) {
+            Ok(session) => {
+                let arc = Arc::new(OwnedUsbHostSession {
+                    usb_device_id: opened.device_id,
+                    session: Mutex::new(session),
+                    platform,
+                });
+                self.uac_session = Some(Arc::clone(&arc));
+                Ok(arc)
+            }
+            Err(err) => {
+                let _ = platform.close_usb_host(Some(opened.device_id));
+                self.uac_failed_ids.push(usb_device_id);
+                tracing::warn!(
+                    target: "playback::usb",
+                    usb_device_id,
+                    error = %err,
+                    "usbfs UAC inspect failed; falling back to AudioManager mixer path"
+                );
+                Err(err)
+            }
+        }
+    }
+
+    #[cfg(target_os = "android")]
+    pub(crate) fn current_uac_session(&self) -> Option<Arc<OwnedUsbHostSession>> {
+        self.uac_session.clone()
+    }
+
+    #[cfg(target_os = "android")]
+    pub(crate) fn drop_uac_session_and_mark_failed(&mut self, usb_device_id: i32) {
+        if self
+            .uac_session
+            .as_ref()
+            .is_some_and(|s| s.usb_device_id == usb_device_id)
+        {
+            self.uac_session = None;
+        }
+        if !self.uac_failed_ids.contains(&usb_device_id) {
+            self.uac_failed_ids.push(usb_device_id);
         }
     }
 
@@ -509,7 +741,126 @@ impl UsbDirectController {
             }
         };
         let sdk = probe.sdk_int;
-        let Some(device) = preferred_device(&probe.devices).cloned() else {
+        let audio_device = preferred_device(&probe.devices).cloned();
+        let host_device = preferred_host_device(&probe.host_devices).cloned();
+
+        // 判断 Android 14+ 官方 AudioManager 是否为本曲目原生声明了真正的 MIXER_BEHAVIOR_BIT_PERFECT。
+        let hal_has_exact_bp = probe.modify_audio_settings
+            && audio_device.as_ref().is_some_and(|d| {
+                (sdk == 0 || sdk >= MIN_SDK_BIT_PERFECT)
+                    && match_mixer(requested, native, &d.mixer_formats).is_some()
+            });
+        #[cfg(target_os = "android")]
+        let uac_already_open = self.uac_session.is_some();
+        #[cfg(not(target_os = "android"))]
+        let uac_already_open = false;
+
+        // 优先策略：
+        // 1. 若 Android 14+ HAL 原生支持 MIXER_BEHAVIOR_BIT_PERFECT 且尚未接管 usbfs，优先走官方路径（免弹窗）；
+        // 2. 否则（ColorOS 等 OEM HAL 缺少 BIT_PERFECT 或隐藏 44.1/48 kHz，或 Android < 14），
+        //    若存在 USB Audio Host 设备：已授权则走纯 Rust usbfs UAC1/UAC2 真比特完美直出；
+        //    未授权且未拒绝则弹一次系统授权窗，等待期间先回退到 AudioManager 锁频继续出声。
+        if let Some(ref host) = host_device {
+            if uac_already_open || !hal_has_exact_bp {
+                if host.has_permission && !self.uac_failed_ids.contains(&host.device_id) {
+                    #[cfg(target_os = "android")]
+                    if let Ok(lease) = self.ensure_uac_session(host.device_id) {
+                        let matched = lease
+                            .session
+                            .lock()
+                            .unwrap_or_else(|p| p.into_inner())
+                            .match_native(requested, native);
+                        if let Some((stream_index, packing)) = matched {
+                            self.release_mixer_only();
+                            let mixer = MixerFormat {
+                                encoding: encoding_for(packing),
+                                sample_rate: requested.sample_rate,
+                                channel_mask: channel_mask_for(requested.channels).unwrap_or(0),
+                                behavior: MIXER_BEHAVIOR_BIT_PERFECT,
+                            };
+                            self.status = UsbDirectStatus {
+                                enabled: true,
+                                state: UsbDirectState::Ready,
+                                device_name: Some(host.name.clone()),
+                                device_supports_bit_perfect: true,
+                                sdk_int: sdk,
+                                format: Some(ActiveFormat { packing, ..wanted }),
+                                message: None,
+                            };
+                            return Ok(Some(UsbPlan {
+                                transport: UsbTransport::UsbHost {
+                                    usb_device_id: host.device_id,
+                                    stream_index,
+                                },
+                                device_id: host.device_id,
+                                mixer,
+                                packing,
+                                format: requested,
+                            }));
+                        }
+                        // 曲目采样率/格式不在 DAC 硬件支持列表里（如 32 kHz 或 Float32）：
+                        // 保留 usbfs 会话，交给 shared_lock_candidates 在同一会话上重采样锁频输出。
+                        let msg = format!(
+                            "{} has no native USB audio stream for {} Hz / {} ch / {}{}",
+                            host.name,
+                            requested.sample_rate,
+                            requested.channels,
+                            bits,
+                            if float { "-bit float" } else { "-bit" }
+                        );
+                        tracing::warn!(target: "playback::usb", state = ?UsbDirectState::FormatFallback, "{msg}");
+                        self.status = UsbDirectStatus {
+                            enabled: true,
+                            state: UsbDirectState::FormatFallback,
+                            device_name: Some(host.name.clone()),
+                            device_supports_bit_perfect: true,
+                            sdk_int: sdk,
+                            format: Some(wanted),
+                            message: Some(msg.clone()),
+                        };
+                        return Err(LekisError::new(ErrorCode::Unsupported, msg));
+                    }
+                } else if !host.has_permission
+                    && !host.permission_denied
+                    && !host.permission_pending
+                {
+                    if let Some(ref platform) = self.platform {
+                        let reply = platform.request_usb_permission(host.device_id, false);
+                        tracing::info!(
+                            target: "playback::usb",
+                            usb_device_id = host.device_id,
+                            name = %host.name,
+                            ?reply,
+                            "requested USB host permission for direct bit-perfect playback"
+                        );
+                        self.probe = None;
+                    }
+                }
+            }
+        }
+
+        let Some(device) = audio_device else {
+            if let Some(host) = host_device {
+                let msg = if !host.has_permission {
+                    STATUS_USB_PERMISSION.to_string()
+                } else {
+                    format!("USB device {} could not be opened directly", host.name)
+                };
+                self.status = UsbDirectStatus {
+                    enabled: true,
+                    state: if !host.has_permission {
+                        UsbDirectState::Ready
+                    } else {
+                        UsbDirectState::Unsupported
+                    },
+                    device_name: Some(host.name),
+                    device_supports_bit_perfect: false,
+                    sdk_int: sdk,
+                    format: Some(wanted),
+                    message: Some(msg.clone()),
+                };
+                return Err(LekisError::new(ErrorCode::Unsupported, msg));
+            }
             self.status = UsbDirectStatus {
                 enabled: true,
                 state: UsbDirectState::NoDevice,
@@ -520,6 +871,23 @@ impl UsbDirectController {
         };
         let name = Some(device.name.clone());
         if sdk != 0 && sdk < MIN_SDK_BIT_PERFECT {
+            if let Some(ref host) = host_device {
+                if !host.has_permission {
+                    self.status = UsbDirectStatus {
+                        enabled: true,
+                        state: UsbDirectState::Ready,
+                        device_name: Some(host.name.clone()),
+                        device_supports_bit_perfect: false,
+                        sdk_int: sdk,
+                        format: Some(wanted),
+                        message: Some(STATUS_USB_PERMISSION.to_string()),
+                    };
+                    return Err(LekisError::new(
+                        ErrorCode::Unsupported,
+                        STATUS_USB_PERMISSION,
+                    ));
+                }
+            }
             let msg = format!("Android SDK {sdk} < 34: no bit-perfect mixer API");
             self.set_device_status(UsbDirectState::Unsupported, &device, sdk, None, &msg);
             return Err(LekisError::new(ErrorCode::Unsupported, msg));
@@ -550,6 +918,7 @@ impl UsbDirectController {
                     },
                 };
                 Ok(Some(UsbPlan {
+                    transport: UsbTransport::AudioMixer,
                     device_id: device.id,
                     mixer,
                     packing,
@@ -558,7 +927,7 @@ impl UsbDirectController {
             }
             None => {
                 // 这首歌的格式不能直出：清掉上一首设的首选属性，让普通输出不被锁在旧格式上。
-                self.release();
+                self.release_mixer_only();
                 let kind = if device.supports_bit_perfect() {
                     "bit-perfect mixer"
                 } else {
@@ -585,7 +954,12 @@ impl UsbDirectController {
     }
 
     /// 把计划的格式设成首选混音器属性（同一设备同一格式不重复设置，避免路由抖动）。
+    /// `UsbHost` 计划由 `UsbUacSession` 自己切换硬件时钟，不调 `AudioManager`。
     pub fn activate(&mut self, plan: &UsbPlan) -> Result<()> {
+        if matches!(plan.transport, UsbTransport::UsbHost { .. }) {
+            self.release_mixer_only();
+            return Ok(());
+        }
         let Some(platform) = self.platform.clone() else {
             return Err(LekisError::new(
                 ErrorCode::Unsupported,
@@ -619,18 +993,17 @@ impl UsbDirectController {
         self.status.message = Some(reason.to_string());
     }
 
-    /// 普通输出要开流了：不能让系统停在比特完美混音器上（否则其他声音会被静音）。
+    /// 普通输出要开流了：不能让系统停在比特完美混音器或 `usbfs` 独占上（否则其他声音会被静音）。
     pub fn on_shared_output(&mut self) {
-        if self.applied.is_some() {
+        if self.has_active_binding() {
             self.release();
         }
         if self.status.state == UsbDirectState::Active {
-            self.refresh_idle_status();
+            self.refresh_idle_status_inner(false);
         }
     }
 
-    /// 清掉已设置的首选混音器属性（关闭开关、拔出设备、退出时）。
-    pub fn release(&mut self) {
+    fn release_mixer_only(&mut self) {
         if let Some((device_id, _)) = self.applied.take() {
             if let Some(platform) = &self.platform {
                 if let Err(e) = platform.clear_preferred(device_id) {
@@ -641,6 +1014,16 @@ impl UsbDirectController {
                     );
                 }
             }
+        }
+    }
+
+    /// 清掉已设置的首选混音器属性并释放 `usbfs` 会话租约（关闭开关、拔出设备、退出时）。
+    pub fn release(&mut self) {
+        self.release_mixer_only();
+        #[cfg(target_os = "android")]
+        {
+            // 若仍有 UsbUacStream 线程在运行，其持有的 Arc 租约会推迟到 join() 后再归还接口并关闭 fd。
+            self.uac_session = None;
         }
     }
 
@@ -659,6 +1042,47 @@ impl UsbDirectController {
             return None;
         }
         let probe = self.probe_cached()?;
+        // 若已通过 usbfs 打开（或已授权且没有 HAL BIT_PERFECT），优先在 usbfs 上做共享锁频，
+        // 避免播放单个非标准采样率曲目（如 32 kHz）时反复剥离/重绑 snd-usb-audio。
+        #[cfg(target_os = "android")]
+        if let Some(host) = preferred_host_device(&probe.host_devices).cloned() {
+            let hal_bp = preferred_device(&probe.devices).is_some_and(|d| {
+                (probe.sdk_int == 0 || probe.sdk_int >= MIN_SDK_BIT_PERFECT)
+                    && d.supports_bit_perfect()
+            });
+            if (self.uac_session.is_some() || !hal_bp)
+                && host.has_permission
+                && !self.uac_failed_ids.contains(&host.device_id)
+            {
+                if let Ok(lease) = self.ensure_uac_session(host.device_id) {
+                    let matched = lease
+                        .session
+                        .lock()
+                        .unwrap_or_else(|p| p.into_inner())
+                        .match_shared(content);
+                    if let Some((stream_index, rate, packing)) = matched {
+                        return Some(UsbPlan {
+                            transport: UsbTransport::UsbHost {
+                                usb_device_id: host.device_id,
+                                stream_index,
+                            },
+                            device_id: host.device_id,
+                            mixer: MixerFormat {
+                                encoding: encoding_for(packing),
+                                sample_rate: rate,
+                                channel_mask: channel_mask_for(content.channels).unwrap_or(0),
+                                behavior: MIXER_BEHAVIOR_DEFAULT,
+                            },
+                            packing,
+                            format: PcmFormat {
+                                sample_rate: rate,
+                                channels: content.channels,
+                            },
+                        });
+                    }
+                }
+            }
+        }
         if probe.sdk_int != 0 && probe.sdk_int < MIN_SDK_BIT_PERFECT {
             return None;
         }
@@ -671,6 +1095,7 @@ impl UsbDirectController {
             match_shared_container(content.sample_rate, content.channels, formats)
         {
             return Some(UsbPlan {
+                transport: UsbTransport::AudioMixer,
                 device_id: device.id,
                 mixer,
                 packing,
@@ -693,6 +1118,7 @@ impl UsbDirectController {
             if let Some((mixer, packing)) = match_shared_container(rate, content.channels, formats)
             {
                 return Some(UsbPlan {
+                    transport: UsbTransport::AudioMixer,
                     device_id: device.id,
                     mixer,
                     packing,
@@ -713,6 +1139,7 @@ impl UsbDirectController {
             if let Some((mixer, packing)) = match_shared_container(rate, content.channels, formats)
             {
                 return Some(UsbPlan {
+                    transport: UsbTransport::AudioMixer,
                     device_id: device.id,
                     mixer,
                     packing,
@@ -733,6 +1160,9 @@ impl UsbDirectController {
         let Some(primary) = self.shared_lock_plan(content) else {
             return Vec::new();
         };
+        if matches!(primary.transport, UsbTransport::UsbHost { .. }) {
+            return vec![primary];
+        }
         let Some(probe) = self.probe_cached() else {
             return vec![primary];
         };
@@ -749,6 +1179,7 @@ impl UsbDirectController {
         }
         list.into_iter()
             .map(|(mixer, packing)| UsbPlan {
+                transport: UsbTransport::AudioMixer,
                 device_id: primary.device_id,
                 mixer,
                 packing,
@@ -805,8 +1236,8 @@ impl UsbDirectController {
         self.probe.clone()
     }
 
-    /// 不在播放时的状态：根据开关和设备情况给出「就绪 / 无设备 / 不支持」。
-    fn refresh_idle_status(&mut self) {
+    /// 不在播放时的状态：根据开关和设备情况给出「就绪 / 等待授权 / 无设备 / 不支持」。
+    fn refresh_idle_status_inner(&mut self, prompt_permission: bool) {
         if !self.enabled {
             self.status = UsbDirectStatus::default();
             return;
@@ -816,7 +1247,62 @@ impl UsbDirectController {
             return;
         };
         let sdk = probe.sdk_int;
-        match preferred_device(&probe.devices) {
+        let audio_device = preferred_device(&probe.devices).cloned();
+        let host_device = preferred_host_device(&probe.host_devices).cloned();
+
+        // Android 14+ HAL 已原生声明 BIT_PERFECT 且具备 MODIFY_AUDIO_SETTINGS 权限时直接就绪（免弹窗）。
+        if probe.modify_audio_settings {
+            if let Some(ref device) = audio_device {
+                if (sdk == 0 || sdk >= MIN_SDK_BIT_PERFECT) && device.supports_bit_perfect() {
+                    self.status = UsbDirectStatus {
+                        enabled: true,
+                        state: UsbDirectState::Ready,
+                        device_name: Some(device.name.clone()),
+                        device_supports_bit_perfect: true,
+                        sdk_int: sdk,
+                        format: None,
+                        message: None,
+                    };
+                    return;
+                }
+            }
+        }
+
+        // 否则检查 USB Host UAC1/UAC2 设备（支持 Android 8.0+ 与缺少 BIT_PERFECT 的 OEM ROM）。
+        if let Some(host) = host_device {
+            if !self.uac_failed_ids.contains(&host.device_id) {
+                if host.has_permission {
+                    self.status = UsbDirectStatus {
+                        enabled: true,
+                        state: UsbDirectState::Ready,
+                        device_name: Some(host.name),
+                        device_supports_bit_perfect: true,
+                        sdk_int: sdk,
+                        format: None,
+                        message: None,
+                    };
+                    return;
+                }
+                if prompt_permission && !host.permission_denied && !host.permission_pending {
+                    if let Some(ref platform) = self.platform {
+                        let _ = platform.request_usb_permission(host.device_id, false);
+                        self.probe = None;
+                    }
+                }
+                self.status = UsbDirectStatus {
+                    enabled: true,
+                    state: UsbDirectState::Ready,
+                    device_name: Some(host.name),
+                    device_supports_bit_perfect: false,
+                    sdk_int: sdk,
+                    format: None,
+                    message: Some(STATUS_USB_PERMISSION.to_string()),
+                };
+                return;
+            }
+        }
+
+        match audio_device {
             None => {
                 self.status = UsbDirectStatus {
                     enabled: true,
@@ -826,7 +1312,6 @@ impl UsbDirectController {
                 };
             }
             Some(device) => {
-                let device = device.clone();
                 // 有混音器列表就能锁定采样率。比特完美只决定 UI 怎么称呼这次直出。
                 let can_lock =
                     (sdk == 0 || sdk >= MIN_SDK_BIT_PERFECT) && !device.mixer_formats.is_empty();
@@ -835,11 +1320,12 @@ impl UsbDirectController {
                 } else {
                     UsbDirectState::Unsupported
                 };
+                let supports_bp = device.supports_bit_perfect();
                 self.status = UsbDirectStatus {
                     enabled: true,
                     state,
-                    device_name: Some(device.name.clone()),
-                    device_supports_bit_perfect: device.supports_bit_perfect(),
+                    device_name: Some(device.name),
+                    device_supports_bit_perfect: supports_bp,
                     sdk_int: sdk,
                     format: None,
                     message: None,
@@ -924,9 +1410,32 @@ pub fn usb_direct_status() -> UsbDirectStatus {
     with_global(|c| c.status())
 }
 
-/// USB 设备插拔通知。
-pub fn usb_devices_changed() {
-    with_global(UsbDirectController::devices_changed);
+/// USB 设备插拔 / 权限变更通知。返回 `true` 表示引擎应重建输出流。
+pub fn usb_devices_changed() -> bool {
+    with_global(UsbDirectController::devices_changed)
+}
+
+/// 手动刷新 USB 设备状态（若存在未授权 USB Host DAC 且未拒绝，触发一次系统权限弹窗）。
+pub fn refresh_usb_direct() {
+    with_global(UsbDirectController::manual_refresh);
+}
+
+#[cfg(target_os = "android")]
+pub(crate) fn current_uac_session_global() -> Option<Arc<OwnedUsbHostSession>> {
+    with_global(|c| c.current_uac_session())
+}
+
+#[cfg(target_os = "android")]
+pub(crate) fn ensure_uac_session_global(usb_device_id: i32) -> Result<Arc<OwnedUsbHostSession>> {
+    with_global(|c| c.ensure_uac_session(usb_device_id))
+}
+
+#[cfg(target_os = "android")]
+pub(crate) fn mark_uac_failed_global(usb_device_id: i32, reason: &str) {
+    with_global(|c| {
+        c.drop_uac_session_and_mark_failed(usb_device_id);
+        c.mark_failed(reason);
+    });
 }
 
 /// 清掉首选混音器属性（退出时）。
@@ -1038,7 +1547,9 @@ mod tests {
             Arc::new(Self {
                 probe: Mutex::new(UsbProbe {
                     sdk_int: sdk,
+                    modify_audio_settings: true,
                     devices,
+                    host_devices: Vec::new(),
                 }),
                 ..Self::default()
             })
@@ -1068,6 +1579,20 @@ mod tests {
                 .lock()
                 .unwrap()
                 .push(format!("clear {device_id}"));
+            Ok(())
+        }
+        fn request_usb_permission(&self, usb_device_id: i32, force: bool) -> Result<String> {
+            self.calls
+                .lock()
+                .unwrap()
+                .push(format!("usb_request {usb_device_id} {force}"));
+            Ok("requested".to_string())
+        }
+        fn reset_usb_permission_denied(&self) -> Result<()> {
+            self.calls
+                .lock()
+                .unwrap()
+                .push("usb_reset_denied".to_string());
             Ok(())
         }
     }
@@ -1202,7 +1727,7 @@ mod tests {
         assert_eq!(c.status().state, UsbDirectState::NoDevice);
         assert_eq!(c.plan(fmt(44_100, 2), native).unwrap(), None);
         assert_eq!(c.status().state, UsbDirectState::NoDevice);
-        assert!(platform.calls().is_empty());
+        assert_eq!(platform.calls(), vec!["usb_reset_denied"]);
     }
 
     #[test]
@@ -1254,7 +1779,7 @@ mod tests {
         // 同一格式的下一首：不重复设置（避免路由切换的爆音）。
         let plan2 = c.plan(fmt(44_100, 2), cd).unwrap().unwrap();
         c.activate(&plan2).unwrap();
-        assert_eq!(platform.calls(), vec!["set 42 2 44100"]);
+        assert_eq!(platform.calls(), vec!["usb_reset_denied", "set 42 2 44100"]);
 
         // 格式变了：重新设置。
         let plan3 = c.plan(fmt(96_000, 2), hires).unwrap().unwrap();
@@ -1275,7 +1800,9 @@ mod tests {
         let platform = Arc::new(FakePlatform {
             probe: Mutex::new(UsbProbe {
                 sdk_int: 36,
+                modify_audio_settings: true,
                 devices: vec![dac(vec![bp(encoding::PCM_16BIT, 44_100)])],
+                host_devices: Vec::new(),
             }),
             fail_set: true,
             calls: Mutex::new(vec![]),
@@ -1389,7 +1916,10 @@ mod tests {
         c.mark_active();
         assert_eq!(c.status().state, UsbDirectState::Active);
         assert_eq!(c.status().message.as_deref(), Some(STATUS_MIXER_DEFAULT));
-        assert_eq!(platform.calls(), vec!["set 42 21 96000"]);
+        assert_eq!(
+            platform.calls(),
+            vec!["usb_reset_denied", "set 42 21 96000"]
+        );
 
         // 44.1 / 48 不在列表里，原生直出拒绝，共享输出锁到最小整数倍，而不是 384 kHz。
         assert!(c
@@ -1486,5 +2016,55 @@ mod tests {
             c.status().format.unwrap().packing,
             NativePacking::Int24Packed
         );
+    }
+
+    #[test]
+    fn prompts_usb_host_permission_when_oem_hal_lacks_bit_perfect_and_falls_back() {
+        let host = UsbHostDevice {
+            device_id: 1002,
+            name: "iBasso DC04U".into(),
+            vendor_id: 0x1234,
+            product_id: 0x5678,
+            has_permission: false,
+            permission_pending: false,
+            permission_denied: false,
+            opened: false,
+        };
+        let platform = Arc::new(FakePlatform {
+            probe: Mutex::new(UsbProbe {
+                sdk_int: 37,
+                modify_audio_settings: true,
+                devices: vec![dac(onix_formats())],
+                host_devices: vec![host],
+            }),
+            fail_set: false,
+            calls: Mutex::new(vec![]),
+        });
+        let mut c = controller(platform.clone());
+        assert_eq!(c.status().state, UsbDirectState::Ready);
+        assert_eq!(c.status().message.as_deref(), Some(STATUS_USB_PERMISSION));
+        assert!(platform
+            .calls()
+            .iter()
+            .any(|call| call == "usb_request 1002 false"));
+
+        // 授权前仍可退回到 AudioManager 默认混音器锁频（不静音）。
+        let plan = c
+            .plan(fmt(96_000, 2), NativeSampleFormat::Int { bits: 24 })
+            .unwrap()
+            .unwrap();
+        assert_eq!(plan.transport, UsbTransport::AudioMixer);
+        assert_eq!(plan.mixer.sample_rate, 96_000);
+
+        // 授权后状态立即显示真正支持比特完美（即使 Android < 14 也可用）。
+        {
+            let mut p = platform.probe.lock().unwrap();
+            p.sdk_int = 31;
+            p.host_devices[0].has_permission = true;
+        }
+        c.devices_changed();
+        assert_eq!(c.status().state, UsbDirectState::Ready);
+        assert!(c.status().device_supports_bit_perfect);
+        assert!(c.status().message.is_none());
     }
 }

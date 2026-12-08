@@ -2520,6 +2520,7 @@ dependencies = [
  "ebur128",
  "lekis-types",
  "lekis-vfs",
+ "libc",
  "ndk",
  "oxideav-tta",
  "reqwest",

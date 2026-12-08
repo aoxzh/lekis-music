@@ -86,6 +86,7 @@ abstract final class SettingsStrings {
   static String get usbResampledNote => L10n.arb.settingsUsbResampledNote;
   static String get usbRateLockedNote => L10n.arb.settingsUsbRateLockedNote;
   static String get usbRateLockReadyNote => L10n.arb.settingsUsbRateLockReadyNote;
+  static String get usbPermissionNote => L10n.arb.settingsUsbPermissionNote;
   static String get gapless => L10n.arb.settingsGapless;
   static String get video => L10n.arb.settingsVideo;
   static String get videoHint => L10n.arb.settingsVideoHint;

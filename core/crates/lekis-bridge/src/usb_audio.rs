@@ -51,11 +51,11 @@ fn resolve_output_mode(requested: OutputMode, android: bool, usb_enabled: bool) 
     }
 }
 
-/// USB 设备插拔后：开关打开时让引擎重建输出流（按新设备重新协商；拔掉时回到普通输出）。
+/// USB 设备插拔 / 权限授权后：开关打开且设备状态确实变化时，让引擎重建输出流。
 #[cfg_attr(not(target_os = "android"), allow(dead_code))]
 pub(crate) fn on_devices_changed() {
-    usb_direct::usb_devices_changed();
-    if !usb_direct::usb_direct_enabled() || CORE.get().is_none() {
+    let should_rebuild = usb_direct::usb_devices_changed();
+    if !should_rebuild || !usb_direct::usb_direct_enabled() || CORE.get().is_none() {
         return;
     }
     // 引擎只在模式变化时重建流：先切共享再切回独占（命令按顺序排队，不阻塞调用线程）。
@@ -135,25 +135,42 @@ pub unsafe extern "system" fn Java_dev_lekis_lekis_UsbAudioBridge_nativeRelease(
 mod jni_platform {
     use std::ffi::{c_void, CStr, CString};
     use std::ptr;
+    use std::sync::{Mutex, OnceLock};
 
+    use base64::Engine as _;
     use jni_sys::{
         jclass, jobject, jstring, jvalue, JNIEnv, JavaVM, JNI_EDETACHED, JNI_OK, JNI_VERSION_1_6,
     };
     use lekis_playback::output::usb_direct::{
-        MixerFormat, UsbAudioDevice, UsbAudioPlatform, UsbProbe,
+        MixerFormat, OpenedUsbHost, UsbAudioDevice, UsbAudioPlatform, UsbHostDevice, UsbProbe,
     };
     use lekis_types::{ErrorCode, LekisError, Result};
 
     const METHOD: &[u8] = b"call\0";
     const SIGNATURE: &[u8] = b"(Ljava/lang/String;)Ljava/lang/String;\0";
 
+    /// 避免设置页轮询/刷新把完全相同的数 KB `USB audio probe` JSON 重复刷满诊断日志。
+    fn log_probe_if_changed(raw: &str) {
+        static LAST: OnceLock<Mutex<String>> = OnceLock::new();
+        let slot = LAST.get_or_init(|| Mutex::new(String::new()));
+        let mut prev = slot.lock().unwrap_or_else(|p| p.into_inner());
+        if *prev != raw {
+            *prev = raw.to_string();
+            tracing::info!(target: "bridge::usb", probe = %raw, "USB audio probe");
+        }
+    }
+
     pub(super) struct JniUsbPlatform;
 
     #[derive(serde::Deserialize)]
     struct ProbeJson {
         sdk: i32,
+        #[serde(default, rename = "modifyAudioSettings")]
+        modify_audio_settings: bool,
         #[serde(default)]
         devices: Vec<DeviceJson>,
+        #[serde(default, rename = "usbHost")]
+        usb_host: Vec<HostDeviceJson>,
     }
 
     #[derive(serde::Deserialize)]
@@ -172,14 +189,44 @@ mod jni_platform {
         behavior: i32,
     }
 
+    #[derive(serde::Deserialize)]
+    struct HostDeviceJson {
+        #[serde(rename = "deviceId")]
+        device_id: i32,
+        name: String,
+        #[serde(default)]
+        vid: u16,
+        #[serde(default)]
+        pid: u16,
+        #[serde(default, rename = "hasPermission")]
+        has_permission: bool,
+        #[serde(default, rename = "permissionPending")]
+        permission_pending: bool,
+        #[serde(default, rename = "permissionDenied")]
+        permission_denied: bool,
+        #[serde(default)]
+        opened: bool,
+    }
+
+    #[derive(serde::Deserialize)]
+    struct OpenedHostJson {
+        #[serde(rename = "deviceId")]
+        device_id: i32,
+        fd: i32,
+        name: String,
+        #[serde(default, rename = "rawDescriptors")]
+        raw_descriptors: String,
+    }
+
     impl UsbAudioPlatform for JniUsbPlatform {
         fn probe(&self) -> Result<UsbProbe> {
             let raw = call("probe")?;
-            tracing::info!(target: "bridge::usb", probe = %raw, "USB audio probe");
+            log_probe_if_changed(&raw);
             let parsed: ProbeJson = serde_json::from_str(&raw)
                 .map_err(|e| LekisError::internal(format!("bad USB probe JSON: {e}")))?;
             Ok(UsbProbe {
                 sdk_int: parsed.sdk,
+                modify_audio_settings: parsed.modify_audio_settings,
                 devices: parsed
                     .devices
                     .into_iter()
@@ -198,6 +245,20 @@ mod jni_platform {
                             .collect(),
                     })
                     .collect(),
+                host_devices: parsed
+                    .usb_host
+                    .into_iter()
+                    .map(|h| UsbHostDevice {
+                        device_id: h.device_id,
+                        name: h.name,
+                        vendor_id: h.vid,
+                        product_id: h.pid,
+                        has_permission: h.has_permission,
+                        permission_pending: h.permission_pending,
+                        permission_denied: h.permission_denied,
+                        opened: h.opened,
+                    })
+                    .collect(),
             })
         }
 
@@ -214,6 +275,62 @@ mod jni_platform {
             let reply = call(&format!("clear {device_id}"))?;
             tracing::info!(target: "bridge::usb", device_id, %reply, "clearPreferredMixerAttributes");
             check(reply)
+        }
+
+        fn request_usb_permission(&self, usb_device_id: i32, force: bool) -> Result<String> {
+            let cmd = if force {
+                format!("usb_request {usb_device_id} force")
+            } else {
+                format!("usb_request {usb_device_id}")
+            };
+            let reply = call(&cmd)?;
+            tracing::info!(target: "bridge::usb", usb_device_id, force, %reply, "requestUsbPermission");
+            if reply.starts_with("error:") {
+                Err(LekisError::new(ErrorCode::Unsupported, reply))
+            } else {
+                Ok(reply)
+            }
+        }
+
+        fn open_usb_host(&self, usb_device_id: i32) -> Result<OpenedUsbHost> {
+            let reply = call(&format!("usb_open {usb_device_id}"))?;
+            if reply.starts_with("error:") {
+                tracing::warn!(target: "bridge::usb", usb_device_id, %reply, "openUsbHost failed");
+                return Err(LekisError::new(ErrorCode::Unsupported, reply));
+            }
+            let parsed: OpenedHostJson = serde_json::from_str(&reply)
+                .map_err(|e| LekisError::internal(format!("bad usb_open JSON: {e}")))?;
+            let raw_descriptors = base64::engine::general_purpose::STANDARD
+                .decode(parsed.raw_descriptors.as_bytes())
+                .map_err(|e| LekisError::internal(format!("bad USB rawDescriptors base64: {e}")))?;
+            tracing::info!(
+                target: "bridge::usb",
+                usb_device_id = parsed.device_id,
+                fd = parsed.fd,
+                name = %parsed.name,
+                desc_bytes = raw_descriptors.len(),
+                "opened Android USB host device"
+            );
+            Ok(OpenedUsbHost {
+                device_id: parsed.device_id,
+                fd: parsed.fd,
+                name: parsed.name,
+                raw_descriptors,
+            })
+        }
+
+        fn close_usb_host(&self, usb_device_id: Option<i32>) -> Result<()> {
+            let cmd = match usb_device_id {
+                Some(id) => format!("usb_close {id}"),
+                None => "usb_close".to_string(),
+            };
+            let reply = call(&cmd)?;
+            tracing::info!(target: "bridge::usb", ?usb_device_id, %reply, "closeUsbHost");
+            check(reply)
+        }
+
+        fn reset_usb_permission_denied(&self) -> Result<()> {
+            check(call("usb_reset_denied")?)
         }
     }
 
