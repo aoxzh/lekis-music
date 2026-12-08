@@ -2,6 +2,24 @@
 
 格式参照 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号用语义化版本；只记用户看得见的变化和影响发布的工程变更，内部重构和测试不列。
 
+## [0.11.1] - 2026-12-09
+
+### 新增与改进
+
+- **Android 纯 Rust `usbfs` USB DAC 比特完美直出驱动（UAC1 / UAC2，#15）**：
+  - 当设备运行 Android < 14 或厂商 Audio HAL（如 OnePlus / ColorOS）未声明 `MIXER_BEHAVIOR_BIT_PERFECT`、隐藏 44.1 / 48 kHz 采样率时，经由 Android `UsbManager` 授权直接通过 Linux `usbdevfs` 等时 URB 向 USB DAC 输出原生无损 PCM（无需 root 与 `libusb`）。
+  - 支持 UAC1/UAC2 描述符解析（严格过滤原生 DSD raw alt、遍历 `Clock Source` / `Clock Selector` / `Clock Multiplier`、追踪播放通路 `Feature Unit`）、无爆音切频序列（`alt 0 → SET_CUR → CLOCK_VALID → alt N`）、精确有理数节拍 + 连续显式异步反馈跟踪（High-Speed Q16.16 / Full-Speed Q10.14，±2% 护栏与移位自校准）、ARM64 MTE 标签安全 URB 索引环与异常泄漏防 UAF、以及释放时通过 `USBDEVFS_CONNECT` 归还 `snd-usb-audio`。
+  - **听力安全**：仅在播放通路明确静音（`mute == 1`）时解除静音，绝不改写 DAC 硬件音量；通过 RAII 租约确保流线程完全退出后再归还接口与关闭 `fd`。
+  - 设置页新增 `usb-permission` 授权引导状态说明，并对重复相同的 `USB audio probe` 诊断日志去重。
+- **AI 歌词翻译体验与模型目录优化**：
+  - 精选离线推荐模型升级为单一最新 `Hy-MT3 1.8B (Q4_K_M · 2026-11)`（Apache-2.0、102 语种，内置 SHA-256 校验）。
+  - 新增 `lyrics.translator.enabled` 总开关（默认关闭，关闭时隐藏歌词页右下角快捷翻译按钮），并将入口迁至「设置 → 高级 → 服务」（带实时后端状态副标题）。
+  - 新增本地 `llama-server` 可用性检测与手动立即启动操作（`start_hymt_server`）。
+
+### 修复
+
+- **修复 Android 14+ `AudioManager.setPreferredMixerAttributes()` 始终被静默拒绝的问题（#15）**：补齐 `AndroidManifest.xml` 缺失的 `android.permission.MODIFY_AUDIO_SETTINGS` 权限（AOSP `AudioService` 缺失该权限时不抛异常而直接返回 `PERMISSION_DENIED` → `false`），并在 `UsbAudioBridge` 探测与报错中显式上报权限状态及候选属性回退（`mask=0` / 纯 `USAGE_MEDIA`）。
+
 ## [0.11.0] - 2026-12-08
 
 ### 新增
