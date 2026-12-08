@@ -1,5 +1,6 @@
 //! 统一歌词翻译层（阶段 C1）：支持 OpenAI 兼容 / Ollama 接口与按需下载的本地
-//! 腾讯混元 `HY-MT 1.8B` GGUF（Apache-2.0，不内置于主安装包）。
+//! 第三方开源 `Hy-MT3 1.8B` GGUF（Apache-2.0，2026-11 发布，不内置于主安装包，
+//! 与模型提供方无任何商业或利益关系）。
 //!
 //! - 整首歌作为上下文一次翻译，保证人称、意象与副歌译法一致；
 //! - 严格提取并回填原始 `[mm:ss.xx]`（含多时间戳行如 `[00:12.00][01:02.00]`）与
@@ -304,7 +305,7 @@ fn parse_numbered_prefix(s: &str) -> Option<(usize, &str)> {
 pub struct OpenAiTranslatorConfig {
     /// 基础 URL（例如 `http://127.0.0.1:11434/v1` 或 `https://api.openai.com/v1`）。
     pub base_url: String,
-    /// 模型名称（例如 `qwen2.5:3b`、`hy-mt1.5-1.8b`、`gpt-4o-mini`）。
+    /// 模型名称（例如 `hy-mt3-1.8b`、`qwen3:4b`、`gpt-4o-mini`）。
     pub model: String,
     /// 可选 API Key（本地 Ollama / llama-server 可留空）。
     pub api_key: Option<String>,
@@ -316,7 +317,7 @@ impl Default for OpenAiTranslatorConfig {
     fn default() -> Self {
         Self {
             base_url: "http://127.0.0.1:11434/v1".into(),
-            model: "hy-mt1.5-1.8b".into(),
+            model: "hy-mt3-1.8b".into(),
             api_key: None,
             timeout_secs: 90,
         }
@@ -507,46 +508,27 @@ pub struct HyMtModelSpec {
     pub sha256: Option<String>,
 }
 
-/// 返回推荐的腾讯混元 `HY-MT 1.8B` Apache-2.0 离线模型规格列表。
+/// 默认推荐的 2026 轻量离线翻译模型 ID（`Hy-MT3 1.8B Q4_K_M`，Apache-2.0）。
+pub const DEFAULT_HYMT_MODEL_ID: &str = "hy-mt3-1.8b-q4_k_m";
+
+/// 返回精选的 2026 轻量开源离线翻译模型（单一推荐，避免冗余选择）。
+///
+/// 本项目及开发者与第三方模型提供方无任何商业或利益关系，仅基于体积、翻译质量、
+/// 102 语种覆盖与 Apache-2.0 协议兼容性进行客观筛选；用户可随时替换自定义镜像 URL
+/// 或改用 Ollama / OpenAI 兼容接口。
 pub fn known_hymt_models() -> Vec<HyMtModelSpec> {
-    vec![
-        HyMtModelSpec {
-            id: "hy-mt1.5-1.8b-q4_k_m".into(),
-            display_name: "Hunyuan HY-MT1.5 1.8B (Q4_K_M · 均衡)".into(),
-            file_name: "HY-MT1.5-1.8B-Q4_K_M.gguf".into(),
-            license: "Apache-2.0".into(),
-            approx_size_mb: 1120,
-            min_ram_mb: 6144,
-            default_url:
-                "https://huggingface.co/tencent/HY-MT1.5-1.8B-GGUF/resolve/main/HY-MT1.5-1.8B-Q4_K_M.gguf"
-                    .into(),
-            sha256: None,
-        },
-        HyMtModelSpec {
-            id: "hy-mt1.5-1.8b-iq2_xxs".into(),
-            display_name: "Hunyuan HY-MT1.5 1.8B (IQ2_XXS · 轻量)".into(),
-            file_name: "HY-MT1.5-1.8B-IQ2_XXS.gguf".into(),
-            license: "Apache-2.0".into(),
-            approx_size_mb: 560,
-            min_ram_mb: 4096,
-            default_url:
-                "https://huggingface.co/tencent/HY-MT1.5-1.8B-GGUF/resolve/main/HY-MT1.5-1.8B-IQ2_XXS.gguf"
-                    .into(),
-            sha256: None,
-        },
-        HyMtModelSpec {
-            id: "hy-mt2-1.8b-q4_k_m".into(),
-            display_name: "Hunyuan HY-MT2 1.8B (Q4_K_M · 新版)".into(),
-            file_name: "HY-MT2-1.8B-Q4_K_M.gguf".into(),
-            license: "Apache-2.0".into(),
-            approx_size_mb: 1150,
-            min_ram_mb: 6144,
-            default_url:
-                "https://huggingface.co/tencent/HY-MT2-1.8B-GGUF/resolve/main/HY-MT2-1.8B-Q4_K_M.gguf"
-                    .into(),
-            sha256: None,
-        },
-    ]
+    vec![HyMtModelSpec {
+        id: DEFAULT_HYMT_MODEL_ID.into(),
+        display_name: "Hy-MT3 1.8B (Q4_K_M · 2026-11)".into(),
+        file_name: "Hy-MT3-1.8B-Q4_K_M.gguf".into(),
+        license: "Apache-2.0".into(),
+        approx_size_mb: 1286,
+        min_ram_mb: 4096,
+        default_url:
+            "https://huggingface.co/tencent/Hy-MT3-1.8B-GGUF/resolve/main/Hy-MT3-1.8B-Q4_K_M.gguf"
+                .into(),
+        sha256: Some("bae6e591103654ff43ef0de7d1492f6e6df1f955505f6bb2cc52e86fc399a942".into()),
+    }]
 }
 
 /// 离线 GGUF 模型本地存储与下载管理器（按需下载、SHA-256 校验、删除释放空间）。
@@ -845,5 +827,15 @@ mod tests {
         assert!(!mgr.is_installed("test.gguf"));
         let _ = std::fs::remove_dir_all(&root);
         server.await.unwrap();
+    }
+
+    #[test]
+    fn curated_catalog_exposes_single_latest_apache_model() {
+        let models = known_hymt_models();
+        assert_eq!(models.len(), 1);
+        let m = &models[0];
+        assert_eq!(m.id, DEFAULT_HYMT_MODEL_ID);
+        assert_eq!(m.license, "Apache-2.0");
+        assert!(m.sha256.as_deref().is_some_and(|s| s.len() == 64));
     }
 }

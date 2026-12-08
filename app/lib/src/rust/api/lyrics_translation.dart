@@ -57,6 +57,10 @@ Future<HyMtModelStatusDto> downloadHymtModel({
 Future<void> deleteHymtModel({required String modelId}) => RustLib.instance.api
     .crateApiLyricsTranslationDeleteHymtModel(modelId: modelId);
 
+/// 立即启动本地 `llama-server` 加载已下载的离线翻译模型并返回最新状态。
+Future<LyricsTranslationStatusDto> startHymtServer() =>
+    RustLib.instance.api.crateApiLyricsTranslationStartHymtServer();
+
 /// 立即卸载本地 `llama-server` 释放内存，返回之前是否在运行。
 Future<bool> stopHymtServer() =>
     RustLib.instance.api.crateApiLyricsTranslationStopHymtServer();
@@ -186,6 +190,9 @@ class LyricsTranslationStatusDto {
   /// 已下载 `.gguf` 模型总占用字节数。
   final PlatformInt64 installedModelsBytes;
 
+  /// 是否已检测到可用的本地 `llama-server` 可执行文件。
+  final bool llamaServerAvailable;
+
   const LyricsTranslationStatusDto({
     required this.cacheCount,
     required this.hasApiKey,
@@ -197,6 +204,7 @@ class LyricsTranslationStatusDto {
     required this.lowMemoryWarning,
     required this.modelsDir,
     required this.installedModelsBytes,
+    required this.llamaServerAvailable,
   });
 
   @override
@@ -210,7 +218,8 @@ class LyricsTranslationStatusDto {
       systemRamMb.hashCode ^
       lowMemoryWarning.hashCode ^
       modelsDir.hashCode ^
-      installedModelsBytes.hashCode;
+      installedModelsBytes.hashCode ^
+      llamaServerAvailable.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -226,7 +235,8 @@ class LyricsTranslationStatusDto {
           systemRamMb == other.systemRamMb &&
           lowMemoryWarning == other.lowMemoryWarning &&
           modelsDir == other.modelsDir &&
-          installedModelsBytes == other.installedModelsBytes;
+          installedModelsBytes == other.installedModelsBytes &&
+          llamaServerAvailable == other.llamaServerAvailable;
 }
 
 /// 曲目歌词翻译结果。

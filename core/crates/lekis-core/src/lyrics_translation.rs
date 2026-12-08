@@ -8,9 +8,9 @@
 use crate::runtime::Services;
 use crate::{LekisCore, LibraryService};
 use lekis_enrich::{
-    known_hymt_models, lyrics_content_hash, HyMtModelManager, HyMtServerConfig, LyricsTranslator,
-    OpenAiCompatibleTranslator, OpenAiTranslatorConfig, TranslationRequest,
-    DEFAULT_IDLE_UNLOAD_SECS,
+    known_hymt_models, lyrics_content_hash, resolve_llama_server_binary, HyMtModelManager,
+    HyMtModelSpec, HyMtServerConfig, LyricsTranslator, OpenAiCompatibleTranslator,
+    OpenAiTranslatorConfig, TranslationRequest, DEFAULT_HYMT_MODEL_ID, DEFAULT_IDLE_UNLOAD_SECS,
 };
 use lekis_types::{LekisError, Result, TrackId};
 use serde::{Deserialize, Serialize};
@@ -22,6 +22,8 @@ pub const TRANSLATOR_API_KEY_REF: &str = "lyrics.translator.api_key";
 
 /// 翻译相关 SQLite 设置键。
 pub mod setting_keys {
+    /// AI 歌词翻译总开关（`"true"` / `"false"`，默认 `"false"`）。
+    pub const ENABLED: &str = "lyrics.translator.enabled";
     /// 后端模式：`ollama`（默认）/ `openai_compatible` / `hy_mt_local`。
     pub const PROVIDER: &str = "lyrics.translator.provider";
     /// OpenAI 兼容或 Ollama 接口基地址。
@@ -95,6 +97,8 @@ pub struct LyricsTranslationStatus {
     pub models_dir: String,
     /// 已下载 `.gguf` 模型总占用字节数。
     pub installed_models_bytes: u64,
+    /// 是否已检测到可用的本地 `llama-server` 可执行文件。
+    pub llama_server_available: bool,
 }
 
 /// 单个可选离线 `HY-MT 1.8B` GGUF 模型的安装与下载状态。
@@ -206,6 +210,53 @@ async fn cached_translation(
     }))
 }
 
+async fn read_llama_server_path(services: &Services) -> Option<PathBuf> {
+    services
+        .library
+        .get_setting(setting_keys::LLAMA_SERVER_PATH)
+        .await
+        .ok()
+        .flatten()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .map(PathBuf::from)
+}
+
+fn resolve_hymt_spec(model_id: &str) -> Result<HyMtModelSpec> {
+    let models = known_hymt_models();
+    if let Some(found) = models.iter().find(|m| m.id == model_id) {
+        return Ok(found.clone());
+    }
+    models
+        .into_iter()
+        .next()
+        .ok_or_else(|| LekisError::invalid(format!("未知离线模型 ID：{model_id}")))
+}
+
+async fn build_hymt_server_config(
+    services: &Services,
+    spec: &HyMtModelSpec,
+) -> Result<HyMtServerConfig> {
+    let mgr = HyMtModelManager::new(models_dir_for(&services.config.data_dir));
+    let model_path = mgr.model_path(&spec.file_name)?;
+    let binary_path = read_llama_server_path(services).await;
+    let idle_unload_secs = services
+        .library
+        .get_setting(setting_keys::IDLE_UNLOAD_SECS)
+        .await
+        .ok()
+        .flatten()
+        .and_then(|s| s.trim().parse::<u64>().ok())
+        .unwrap_or(DEFAULT_IDLE_UNLOAD_SECS);
+    Ok(HyMtServerConfig {
+        binary_path,
+        model_path,
+        idle_unload_secs,
+        ctx_size: 4096,
+        threads: None,
+    })
+}
+
 async fn translate_track(
     services: Arc<Services>,
     track_id: TrackId,
@@ -268,39 +319,11 @@ async fn translate_track(
         let model_id = read_setting_or(
             &services,
             setting_keys::HYMT_MODEL_ID,
-            "hy-mt1.5-1.8b-q4_k_m",
+            DEFAULT_HYMT_MODEL_ID,
         )
         .await;
-        let spec = known_hymt_models()
-            .into_iter()
-            .find(|m| m.id == model_id)
-            .ok_or_else(|| LekisError::invalid(format!("未知离线模型 ID：{model_id}")))?;
-        let mgr = HyMtModelManager::new(models_dir_for(&services.config.data_dir));
-        let model_path = mgr.model_path(&spec.file_name)?;
-        let binary_path = services
-            .library
-            .get_setting(setting_keys::LLAMA_SERVER_PATH)
-            .await
-            .ok()
-            .flatten()
-            .map(|s| s.trim().to_string())
-            .filter(|s| !s.is_empty())
-            .map(PathBuf::from);
-        let idle_unload_secs = services
-            .library
-            .get_setting(setting_keys::IDLE_UNLOAD_SECS)
-            .await
-            .ok()
-            .flatten()
-            .and_then(|s| s.trim().parse::<u64>().ok())
-            .unwrap_or(DEFAULT_IDLE_UNLOAD_SECS);
-        let cfg = HyMtServerConfig {
-            binary_path,
-            model_path,
-            idle_unload_secs,
-            ctx_size: 4096,
-            threads: None,
-        };
+        let spec = resolve_hymt_spec(&model_id)?;
+        let cfg = build_hymt_server_config(&services, &spec).await?;
         let base_url = services.hymt_server.ensure_running(&cfg).await?;
         let translator = OpenAiCompatibleTranslator::with_backend_label(
             OpenAiTranslatorConfig {
@@ -323,7 +346,7 @@ async fn translate_track(
         let default_model = if provider == "openai_compatible" {
             "gpt-4o-mini"
         } else {
-            "hy-mt1.5-1.8b"
+            "hy-mt3-1.8b"
         };
         let base_url = read_setting_or(&services, setting_keys::BASE_URL, default_url).await;
         let model = read_setting_or(&services, setting_keys::MODEL, default_model).await;
@@ -380,6 +403,9 @@ async fn status_snapshot(services: Arc<Services>) -> Result<LyricsTranslationSta
     let dir = models_dir_for(&services.config.data_dir);
     let mgr = HyMtModelManager::new(&dir);
     let installed_models_bytes = mgr.installed_bytes();
+    let binary_path = read_llama_server_path(&services).await;
+    let llama_server_available =
+        resolve_llama_server_binary(binary_path.as_deref(), Some(&dir)).is_ok();
     Ok(LyricsTranslationStatus {
         cache_count,
         has_api_key,
@@ -391,7 +417,21 @@ async fn status_snapshot(services: Arc<Services>) -> Result<LyricsTranslationSta
         low_memory_warning: server.low_memory_warning,
         models_dir: dir.to_string_lossy().into_owned(),
         installed_models_bytes,
+        llama_server_available,
     })
+}
+
+async fn start_server(services: Arc<Services>) -> Result<LyricsTranslationStatus> {
+    let model_id = read_setting_or(
+        &services,
+        setting_keys::HYMT_MODEL_ID,
+        DEFAULT_HYMT_MODEL_ID,
+    )
+    .await;
+    let spec = resolve_hymt_spec(&model_id)?;
+    let cfg = build_hymt_server_config(&services, &spec).await?;
+    services.hymt_server.ensure_running(&cfg).await?;
+    status_snapshot(services).await
 }
 
 async fn list_models(services: Arc<Services>) -> Result<Vec<HyMtModelStatus>> {
@@ -436,10 +476,15 @@ async fn download_model(
         .into_iter()
         .find(|m| m.id == model_id)
         .ok_or_else(|| LekisError::invalid(format!("未知离线模型 ID：{model_id}")))?;
-    let url = custom_url
+    let custom_override = custom_url
         .map(|s| s.trim().to_string())
-        .filter(|s| !s.is_empty())
-        .unwrap_or_else(|| spec.default_url.clone());
+        .filter(|s| !s.is_empty() && s.as_str() != spec.default_url);
+    let expected_sha256 = if custom_override.is_some() {
+        None
+    } else {
+        spec.sha256.as_deref()
+    };
+    let url = custom_override.unwrap_or_else(|| spec.default_url.clone());
 
     {
         let mut map = services.hymt_downloads.lock().await;
@@ -464,19 +509,14 @@ async fn download_model(
     let progress_ref = Arc::clone(&services.hymt_downloads);
     let id_for_cb = spec.id.clone();
     let res = mgr
-        .download_model(
-            &url,
-            &spec.file_name,
-            spec.sha256.as_deref(),
-            |dl, total| {
-                if let Ok(mut map) = progress_ref.try_lock() {
-                    if let Some(entry) = map.get_mut(&id_for_cb) {
-                        entry.downloaded_bytes = dl;
-                        entry.total_bytes = total;
-                    }
+        .download_model(&url, &spec.file_name, expected_sha256, |dl, total| {
+            if let Ok(mut map) = progress_ref.try_lock() {
+                if let Some(entry) = map.get_mut(&id_for_cb) {
+                    entry.downloaded_bytes = dl;
+                    entry.total_bytes = total;
                 }
-            },
-        )
+            }
+        })
         .await;
 
     match res {
@@ -591,6 +631,12 @@ impl LibraryService {
         self.run(delete_model(s, model_id)).await
     }
 
+    /// 立即启动本地 `llama-server` 并加载已下载的离线翻译模型，返回最新状态快照。
+    pub async fn start_hymt_server(&self) -> Result<LyricsTranslationStatus> {
+        let s = self.services.clone();
+        self.run(start_server(s)).await
+    }
+
     /// 立即卸载本地 `llama-server` 释放内存，返回之前是否在运行。
     pub async fn stop_hymt_server(&self) -> Result<bool> {
         let s = self.services.clone();
@@ -651,6 +697,11 @@ impl LekisCore {
     /// 见 [`LibraryService::delete_hymt_model`]。
     pub async fn delete_hymt_model(&self, model_id: String) -> Result<()> {
         self.library().delete_hymt_model(model_id).await
+    }
+
+    /// 见 [`LibraryService::start_hymt_server`]。
+    pub async fn start_hymt_server(&self) -> Result<LyricsTranslationStatus> {
+        self.library().start_hymt_server().await
     }
 
     /// 见 [`LibraryService::stop_hymt_server`]。

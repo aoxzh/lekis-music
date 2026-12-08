@@ -72,6 +72,9 @@ abstract final class SettingKeys {
   /// 家庭 Wi-Fi SSID 列表（逗号分隔；留空时所有 Wi-Fi 均视作在家）。
   static const homeSsids = 'network.home_ssids';
 
+  /// AI 歌词翻译总开关（`true` / `false`，默认 `false`）。
+  static const lyricsTranslatorEnabled = 'lyrics.translator.enabled';
+
   /// AI 歌词翻译后端：`ollama` / `openai_compatible` / `hy_mt_local`。
   static const lyricsTranslatorProvider = 'lyrics.translator.provider';
 
@@ -87,7 +90,7 @@ abstract final class SettingKeys {
   /// AI 歌词翻译是否输出双语交错 LRC（`true` / `false`，默认 `true`）。
   static const lyricsTranslatorBilingual = 'lyrics.translator.bilingual';
 
-  /// 本地离线 `HY-MT 1.8B` 选中的模型 ID。
+  /// 本地离线 `Hy-MT3 1.8B` 选中的模型 ID。
   static const lyricsTranslatorHymtModelId = 'lyrics.translator.hymt_model_id';
 
   /// 可选自定义 `llama-server` 可执行文件路径。

@@ -62,7 +62,7 @@ pub use scrobble::{
 pub use translator::{
     known_hymt_models, lyrics_content_hash, HyMtModelManager, HyMtModelSpec, LrcTemplate,
     LyricsTranslator, OpenAiCompatibleTranslator, OpenAiTranslatorConfig, TranslationRequest,
-    TranslationResult,
+    TranslationResult, DEFAULT_HYMT_MODEL_ID,
 };
 
 /// 分数达到这个值就自动应用。

@@ -6,6 +6,7 @@ import 'package:lekis/src/features/now_playing/lyrics_ai_translate.dart';
 import 'package:lekis/src/features/now_playing/lyrics_parser.dart';
 import 'package:lekis/src/features/plugins/plugin_updates_sheet.dart';
 import 'package:lekis/src/features/settings/lyrics_translation_page.dart';
+import 'package:lekis/src/features/settings/settings_categories.dart';
 import 'package:lekis/src/features/settings/settings_providers.dart';
 import 'package:lekis/src/theme/theme.dart';
 import 'package:material_ui/material_ui.dart';
@@ -30,8 +31,10 @@ class _FakeGateway extends LyricsTranslationGateway {
 
   core.LyricsTranslationStatusDto fakeStatus;
   List<core.HyMtModelStatusDto> fakeModels;
+  int startCalls = 0;
   int stopCalls = 0;
   int clearCalls = 0;
+  final List<String> downloadedModels = [];
   final List<String> deletedModels = [];
 
   @override
@@ -39,6 +42,54 @@ class _FakeGateway extends LyricsTranslationGateway {
 
   @override
   Future<List<core.HyMtModelStatusDto>> listModels() async => fakeModels;
+
+  @override
+  Future<core.HyMtModelStatusDto> downloadModel(
+    String modelId, {
+    String? customUrl,
+  }) async {
+    downloadedModels.add(modelId);
+    fakeModels = [
+      for (final m in fakeModels)
+        if (m.id == modelId)
+          core.HyMtModelStatusDto(
+            id: m.id,
+            displayName: m.displayName,
+            fileName: m.fileName,
+            license: m.license,
+            approxSizeMb: m.approxSizeMb,
+            minRamMb: m.minRamMb,
+            defaultUrl: m.defaultUrl,
+            installed: true,
+            localBytes: 1286 * 1024 * 1024,
+            downloading: false,
+            downloadedBytes: 1286 * 1024 * 1024,
+            totalBytes: 1286 * 1024 * 1024,
+          )
+        else
+          m,
+    ];
+    return fakeModels.firstWhere((m) => m.id == modelId);
+  }
+
+  @override
+  Future<core.LyricsTranslationStatusDto> startServer() async {
+    startCalls += 1;
+    fakeStatus = core.LyricsTranslationStatusDto(
+      cacheCount: fakeStatus.cacheCount,
+      hasApiKey: fakeStatus.hasApiKey,
+      serverRunning: true,
+      serverPort: 41234,
+      serverModelPath: '/data/Hy-MT3-1.8B-Q4_K_M.gguf',
+      serverIdleSecs: 0,
+      systemRamMb: fakeStatus.systemRamMb,
+      lowMemoryWarning: fakeStatus.lowMemoryWarning,
+      modelsDir: fakeStatus.modelsDir,
+      installedModelsBytes: 1286 * 1024 * 1024,
+      llamaServerAvailable: true,
+    );
+    return fakeStatus;
+  }
 
   @override
   Future<bool> stopServer() async {
@@ -51,6 +102,7 @@ class _FakeGateway extends LyricsTranslationGateway {
       lowMemoryWarning: fakeStatus.lowMemoryWarning,
       modelsDir: fakeStatus.modelsDir,
       installedModelsBytes: fakeStatus.installedModelsBytes,
+      llamaServerAvailable: fakeStatus.llamaServerAvailable,
     );
     return true;
   }
@@ -69,6 +121,7 @@ class _FakeGateway extends LyricsTranslationGateway {
       lowMemoryWarning: fakeStatus.lowMemoryWarning,
       modelsDir: fakeStatus.modelsDir,
       installedModelsBytes: fakeStatus.installedModelsBytes,
+      llamaServerAvailable: fakeStatus.llamaServerAvailable,
     );
     return prev;
   }
@@ -79,11 +132,24 @@ class _FakeGateway extends LyricsTranslationGateway {
   }
 }
 
+const _watchedKeys = [
+  SettingKeys.lyricsTranslatorEnabled,
+  SettingKeys.lyricsTranslatorProvider,
+  SettingKeys.lyricsTranslatorBaseUrl,
+  SettingKeys.lyricsTranslatorModel,
+  SettingKeys.lyricsTranslatorTargetLang,
+  SettingKeys.lyricsTranslatorBilingual,
+  SettingKeys.lyricsTranslatorHymtModelId,
+  SettingKeys.lyricsTranslatorLlamaServerPath,
+  SettingKeys.lyricsTranslatorIdleUnloadSecs,
+];
+
 void main() {
   testWidgets(
-    'LyricsTranslationPage renders low-RAM warning, running server stop, write-only API key and cache clear',
+    'LyricsTranslationPage renders master switch, local server switch, disclaimer, low-RAM warning, write-only API key and cache clear',
     (tester) async {
       final store = <String, String>{
+        SettingKeys.lyricsTranslatorEnabled: 'true',
         SettingKeys.lyricsTranslatorProvider: 'openai_compatible',
         SettingKeys.lyricsTranslatorTargetLang: 'zh-CN',
         SettingKeys.lyricsTranslatorBilingual: 'true',
@@ -94,46 +160,36 @@ void main() {
           hasApiKey: true,
           serverRunning: true,
           serverPort: 41234,
-          serverModelPath: '/data/HY-MT1.5-1.8B-IQ2_XXS.gguf',
+          serverModelPath: '/data/Hy-MT3-1.8B-Q4_K_M.gguf',
           serverIdleSecs: 42,
           systemRamMb: 3888,
           lowMemoryWarning: true,
           modelsDir: '/data/models/lyrics-translator',
-          installedModelsBytes: 560 * 1024 * 1024,
+          installedModelsBytes: 1286 * 1024 * 1024,
+          llamaServerAvailable: true,
         ),
         fakeModels: const [
           core.HyMtModelStatusDto(
-            id: 'hy-mt1.5-1.8b-iq2_xxs',
-            displayName: 'Hunyuan HY-MT1.5 1.8B (IQ2_XXS · 轻量)',
-            fileName: 'HY-MT1.5-1.8B-IQ2_XXS.gguf',
+            id: 'hy-mt3-1.8b-q4_k_m',
+            displayName: 'Hy-MT3 1.8B (Q4_K_M · 2026-11)',
+            fileName: 'Hy-MT3-1.8B-Q4_K_M.gguf',
             license: 'Apache-2.0',
-            approxSizeMb: 560,
+            approxSizeMb: 1286,
             minRamMb: 4096,
-            defaultUrl: 'https://example.com/model.gguf',
+            defaultUrl: 'https://example.com/Hy-MT3-1.8B-Q4_K_M.gguf',
             installed: true,
-            localBytes: 560 * 1024 * 1024,
+            localBytes: 1286 * 1024 * 1024,
             downloading: false,
             downloadedBytes: 0,
           ),
         ],
       );
 
-      const watchedKeys = [
-        SettingKeys.lyricsTranslatorProvider,
-        SettingKeys.lyricsTranslatorBaseUrl,
-        SettingKeys.lyricsTranslatorModel,
-        SettingKeys.lyricsTranslatorTargetLang,
-        SettingKeys.lyricsTranslatorBilingual,
-        SettingKeys.lyricsTranslatorHymtModelId,
-        SettingKeys.lyricsTranslatorLlamaServerPath,
-        SettingKeys.lyricsTranslatorIdleUnloadSecs,
-      ];
-
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
             lyricsTranslationGatewayProvider.overrideWithValue(gw),
-            for (final key in watchedKeys)
+            for (final key in _watchedKeys)
               settingProvider(key).overrideWith(
                 () => _FakeSettingNotifier(key, store),
               ),
@@ -146,10 +202,13 @@ void main() {
       );
       await tester.pumpAndSettle();
 
+      // Master switch is visible at the top.
+      expect(find.byKey(const ValueKey('lyrics-tr.enabled')), findsOneWidget);
+
       // Write-only API key indicator never exposes plaintext.
       expect(find.textContaining('已加密保存'), findsOneWidget);
 
-      // Scroll down to low-RAM notice, server status, and cache tile.
+      // Scroll down to low-RAM notice, server switch, disclaimer, and cache tile.
       final list = find.byType(Scrollable).first;
       await tester.scrollUntilVisible(
         find.byKey(const ValueKey('lyrics-tr.low-ram-warning')),
@@ -165,11 +224,26 @@ void main() {
         scrollable: list,
       );
       expect(find.textContaining('41234'), findsOneWidget);
-      await tester.ensureVisible(find.text('卸载'));
+      final serverSwitch = find.byKey(const ValueKey('lyrics-tr.server-switch'));
+      await tester.ensureVisible(serverSwitch);
       await tester.pumpAndSettle();
-      await tester.tap(find.text('卸载'));
+      // Toggle off -> stops local server.
+      await tester.tap(serverSwitch);
       await tester.pumpAndSettle();
       expect(gw.stopCalls, 1);
+      // Toggle back on -> starts local server & switches to hy_mt_local.
+      await tester.tap(serverSwitch);
+      await tester.pumpAndSettle();
+      expect(gw.startCalls, 1);
+      expect(store[SettingKeys.lyricsTranslatorProvider], 'hy_mt_local');
+
+      await tester.scrollUntilVisible(
+        find.byKey(const ValueKey('lyrics-tr.disclaimer')),
+        200,
+        scrollable: list,
+      );
+      expect(find.byKey(const ValueKey('lyrics-tr.disclaimer')), findsOneWidget);
+      expect(find.textContaining('无任何商业合作'), findsOneWidget);
 
       await tester.scrollUntilVisible(
         find.byKey(const ValueKey('lyrics-tr.cache')),
@@ -186,6 +260,83 @@ void main() {
     },
   );
 
+  testWidgets(
+    'Downloading Hy-MT3 model auto-enables AI lyrics, switches to local backend, and starts server',
+    (tester) async {
+      final store = <String, String>{
+        SettingKeys.lyricsTranslatorEnabled: 'false',
+        SettingKeys.lyricsTranslatorProvider: 'ollama',
+      };
+      final gw = _FakeGateway(
+        fakeStatus: const core.LyricsTranslationStatusDto(
+          cacheCount: 0,
+          hasApiKey: false,
+          serverRunning: false,
+          systemRamMb: 16384,
+          lowMemoryWarning: false,
+          modelsDir: '/data/models/lyrics-translator',
+          installedModelsBytes: 0,
+          llamaServerAvailable: true,
+        ),
+        fakeModels: const [
+          core.HyMtModelStatusDto(
+            id: 'hy-mt3-1.8b-q4_k_m',
+            displayName: 'Hy-MT3 1.8B (Q4_K_M · 2026-11)',
+            fileName: 'Hy-MT3-1.8B-Q4_K_M.gguf',
+            license: 'Apache-2.0',
+            approxSizeMb: 1286,
+            minRamMb: 4096,
+            defaultUrl: 'https://example.com/Hy-MT3-1.8B-Q4_K_M.gguf',
+            installed: false,
+            localBytes: 0,
+            downloading: false,
+            downloadedBytes: 0,
+          ),
+        ],
+      );
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            lyricsTranslationGatewayProvider.overrideWithValue(gw),
+            for (final key in _watchedKeys)
+              settingProvider(key).overrideWith(
+                () => _FakeSettingNotifier(key, store),
+              ),
+          ],
+          child: MaterialApp(
+            theme: lekisLightTheme(),
+            home: const LyricsTranslationPage(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final list = find.byType(Scrollable).first;
+      await tester.scrollUntilVisible(
+        find.byKey(const ValueKey('lyrics-tr.model.hy-mt3-1.8b-q4_k_m')),
+        200,
+        scrollable: list,
+      );
+      await tester.tap(find.text('下载并启动'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('开始下载'));
+      await tester.pumpAndSettle();
+
+      expect(gw.downloadedModels, ['hy-mt3-1.8b-q4_k_m']);
+      expect(gw.startCalls, 1);
+      expect(store[SettingKeys.lyricsTranslatorEnabled], 'true');
+      expect(store[SettingKeys.lyricsTranslatorProvider], 'hy_mt_local');
+      expect(store[SettingKeys.lyricsTranslatorHymtModelId], 'hy-mt3-1.8b-q4_k_m');
+    },
+  );
+
+  test('AI lyrics translation belongs to Advanced category, not Appearance', () {
+    expect(SettingsCategory.advanced.matches('ai 歌词翻译'), isTrue);
+    expect(SettingsCategory.advanced.matches('hy-mt3'), isTrue);
+    expect(SettingsCategory.appearance.matches('hy-mt3'), isFalse);
+  });
+
   test('parseAiTranslatedLyrics folds interleaved bilingual LRC timestamps', () {
     const original = ParsedLyrics(
       lines: [LyricLine(1000, 'Hello world')],
@@ -199,7 +350,7 @@ void main() {
       targetLang: 'zh-CN',
       bilingual: true,
       backend: 'openai_compatible',
-      model: 'hy-mt1.5-1.8b',
+      model: 'hy-mt3-1.8b',
       translatedLrc: '[00:01.00]Hello world\n[00:01.00]你好世界',
       fromCache: true,
       alignedLines: 1,

@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../l10n/app_l10n.dart';
 import '../desktop_lyrics/desktop_lyrics_controller.dart';
 import '../desktop_lyrics/desktop_lyrics_strings.dart';
 import '../now_playing/lyrics_stage_settings.dart';
@@ -17,6 +18,10 @@ enum _Group {
   overlay(SettingsCategory.appearance, '桌面歌词 悬浮 desktop lyrics overlay'),
   playback(SettingsCategory.playback, '音频输出 audio output'),
   audio(SettingsCategory.advanced, '音频输出 audio output'),
+  services(
+    SettingsCategory.advanced,
+    '服务 扩展 AI 歌词翻译 services ai lyrics translation',
+  ),
   storage(SettingsCategory.advanced, '存储 storage'),
   pluginSettings(SettingsCategory.plugins, '插件 扩展 plugins extensions'),
   // Rows on the Plugins page itself (opened as a pushed page).
@@ -30,6 +35,7 @@ enum _Group {
     _Group.lyrics => SettingsStrings.lyrics,
     _Group.overlay => DesktopLyricsStrings.title,
     _Group.audio => SettingsStrings.audioOutput,
+    _Group.services => SettingsStrings.servicesGroup,
     _ => null,
   };
 
@@ -163,6 +169,11 @@ List<SettingsSearchItem> searchSettings(WidgetRef ref, String query) {
       'audio.replaygain',
       SettingsStrings.replayGain,
       'ReplayGain 模式 响度 音量增益 mode album track',
+    ),
+    _Group.services.item(
+      'lyrics.ai-translation',
+      L10n.tr('AI 歌词翻译', 'AI Lyrics Translation'),
+      'AI 歌词翻译 离线模型 Hy-MT3 Ollama OpenAI llama-server translation model',
     ),
     _Group.pluginSettings.item(
       'plugins.entry',

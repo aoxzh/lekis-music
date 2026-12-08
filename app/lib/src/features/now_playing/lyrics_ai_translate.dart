@@ -115,8 +115,8 @@ class _LyricsAiTranslateButtonState
         showFeatureSnack(
           context,
           L10n.tr(
-            'AI 翻译失败（可在设置 → 外观 → AI 歌词翻译 中配置）：$e',
-            'AI translation failed (configure in Settings → Appearance → AI Lyrics Translation): $e',
+            'AI 翻译失败（可在设置 → 高级 → AI 歌词翻译 中配置）：$e',
+            'AI translation failed (configure in Settings → Advanced → AI Lyrics Translation): $e',
           ),
         );
       }

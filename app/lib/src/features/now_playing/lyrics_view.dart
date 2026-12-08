@@ -63,7 +63,12 @@ class LyricsView extends ConsumerWidget {
         'true';
     final showOffsetBar =
         ref.watch(settingProvider(SettingKeys.lyricsOffsetBar)).value == 'true';
-    final aiTranslation = ref.watch(lyricsAiTranslationProvider(trackId)).value;
+    final aiTranslateEnabled =
+        ref.watch(settingProvider(SettingKeys.lyricsTranslatorEnabled)).value ==
+        'true';
+    final aiTranslation = aiTranslateEnabled
+        ? ref.watch(lyricsAiTranslationProvider(trackId)).value
+        : null;
     final aiHidden = ref.watch(lyricsAiHiddenTracksProvider).contains(trackId);
     final theme = Theme.of(context);
     var synced = false;
@@ -200,20 +205,22 @@ class LyricsView extends ConsumerWidget {
               format: lyricsFormat,
             ),
           ),
-        if (hasLyrics)
+        if (hasLyrics && (aiTranslateEnabled || (showOffsetBar && synced)))
           Positioned(
             right: LekisSpacing.md,
             bottom: LekisSpacing.md,
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                LyricsAiTranslateButton(
-                  trackId: trackId,
-                  hasCached: aiTranslation != null,
-                  active: aiActive,
-                ),
+                if (aiTranslateEnabled)
+                  LyricsAiTranslateButton(
+                    trackId: trackId,
+                    hasCached: aiTranslation != null,
+                    active: aiActive,
+                  ),
                 if (showOffsetBar && synced) ...[
-                  const SizedBox(width: LekisSpacing.xs),
+                  if (aiTranslateEnabled)
+                    const SizedBox(width: LekisSpacing.xs),
                   _LyricsOffsetBar(trackId: trackId, offsetMs: offsetMs),
                 ],
               ],

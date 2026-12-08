@@ -73,6 +73,8 @@ pub struct LyricsTranslationStatusDto {
     pub models_dir: String,
     /// 已下载 `.gguf` 模型总占用字节数。
     pub installed_models_bytes: i64,
+    /// 是否已检测到可用的本地 `llama-server` 可执行文件。
+    pub llama_server_available: bool,
 }
 
 impl From<lekis_core::LyricsTranslationStatus> for LyricsTranslationStatusDto {
@@ -88,6 +90,7 @@ impl From<lekis_core::LyricsTranslationStatus> for LyricsTranslationStatusDto {
             low_memory_warning: v.low_memory_warning,
             models_dir: v.models_dir,
             installed_models_bytes: sat_i64(v.installed_models_bytes),
+            llama_server_available: v.llama_server_available,
         }
     }
 }
@@ -200,6 +203,11 @@ pub async fn download_hymt_model(
 /// 删除已下载的指定 `HY-MT 1.8B` GGUF 模型释放磁盘空间。
 pub async fn delete_hymt_model(model_id: String) -> Result<(), CoreError> {
     Ok(core().delete_hymt_model(model_id).await?)
+}
+
+/// 立即启动本地 `llama-server` 加载已下载的离线翻译模型并返回最新状态。
+pub async fn start_hymt_server() -> Result<LyricsTranslationStatusDto, CoreError> {
+    Ok(core().start_hymt_server().await?.into())
 }
 
 /// 立即卸载本地 `llama-server` 释放内存，返回之前是否在运行。

@@ -1,4 +1,4 @@
-// AI 歌词翻译设置页（OpenAI 兼容 / Ollama / 本地离线 HY-MT 1.8B GGUF）。
+// AI 歌词翻译设置页（OpenAI 兼容 / Ollama / 本地离线 Hy-MT3 1.8B GGUF）。
 //
 // API Key 仅通过 `setCredential` 写入系统加密凭据库，绝不存入明文设置表或回显。
 
@@ -47,6 +47,9 @@ class LyricsTranslationGateway {
   Future<void> deleteModel(String modelId) =>
       core.deleteHymtModel(modelId: modelId);
 
+  Future<core.LyricsTranslationStatusDto> startServer() =>
+      core.startHymtServer();
+
   Future<bool> stopServer() => core.stopHymtServer();
 
   Future<int> clearCache() => core.clearLyricsTranslationCache();
@@ -88,6 +91,8 @@ class LyricsTranslationPage extends ConsumerStatefulWidget {
 
 class _LyricsTranslationPageState extends ConsumerState<LyricsTranslationPage> {
   final Set<String> _busyModels = {};
+  bool _serverBusy = false;
+  String? _serverError;
   Timer? _pollTimer;
 
   @override
@@ -210,6 +215,113 @@ class _LyricsTranslationPageState extends ConsumerState<LyricsTranslationPage> {
     });
   }
 
+  Future<void> _startLocalServer({String? afterDownloadName}) async {
+    if (_serverBusy) return;
+    setState(() {
+      _serverBusy = true;
+      _serverError = null;
+    });
+    try {
+      final started = await ref
+          .read(lyricsTranslationGatewayProvider)
+          .startServer();
+      if (!mounted) return;
+      final port = started.serverPort;
+      final msg = afterDownloadName != null
+          ? L10n.tr(
+              '模型已下载并启动：$afterDownloadName${port != null ? ' (127.0.0.1:$port)' : ''}',
+              'Downloaded & started $afterDownloadName${port != null ? ' (127.0.0.1:$port)' : ''}',
+            )
+          : L10n.tr(
+              '本地推理服务已启动${port != null ? '（127.0.0.1:$port）' : ''}',
+              'Local inference server started${port != null ? ' (127.0.0.1:$port)' : ''}',
+            );
+      showFeatureSnack(context, msg);
+    } catch (e) {
+      if (!mounted) return;
+      final errText = '$e';
+      setState(() => _serverError = errText);
+      final msg = afterDownloadName != null
+          ? L10n.tr(
+              '模型已下载并切换为本地模式，但未能启动：$errText',
+              'Model downloaded and selected, but failed to start: $errText',
+            )
+          : L10n.tr('启动本地模型失败：$errText', 'Failed to start local model: $errText');
+      showFeatureSnack(context, msg);
+    } finally {
+      if (mounted) {
+        setState(() => _serverBusy = false);
+        _refreshAll();
+      }
+    }
+  }
+
+  Future<void> _stopLocalServer({bool silent = false}) async {
+    if (_serverBusy) return;
+    setState(() {
+      _serverBusy = true;
+      _serverError = null;
+    });
+    try {
+      await ref.read(lyricsTranslationGatewayProvider).stopServer();
+      if (mounted && !silent) {
+        showFeatureSnack(
+          context,
+          L10n.tr('本地推理服务已停止，已释放内存', 'Local server stopped and memory freed'),
+        );
+      }
+    } catch (e) {
+      if (mounted && !silent) {
+        showFeatureSnack(
+          context,
+          L10n.tr('停止本地模型失败：$e', 'Failed to stop local server: $e'),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _serverBusy = false);
+        _refreshAll();
+      }
+    }
+  }
+
+  Future<void> _toggleEnabled(
+    bool on, {
+    required String provider,
+    required bool anyInstalled,
+    required bool serverRunning,
+  }) async {
+    await settingsGuard(
+      context,
+      () => ref
+          .read(settingProvider(SettingKeys.lyricsTranslatorEnabled).notifier)
+          .set(on ? 'true' : 'false'),
+    );
+    if (!mounted) return;
+    if (!on && serverRunning) {
+      await _stopLocalServer(silent: true);
+    } else if (on && provider == 'hy_mt_local' && anyInstalled && !serverRunning) {
+      await _startLocalServer();
+    }
+  }
+
+  Future<void> _toggleLocalServer(bool on) async {
+    if (!on) {
+      await _stopLocalServer();
+      return;
+    }
+    await settingsGuard(context, () async {
+      await ref
+          .read(settingProvider(SettingKeys.lyricsTranslatorProvider).notifier)
+          .set('hy_mt_local');
+      await ref
+          .read(settingProvider(SettingKeys.lyricsTranslatorEnabled).notifier)
+          .set('true');
+    });
+    if (!mounted) return;
+    await _startLocalServer();
+  }
+
   Future<void> _downloadModel(core.HyMtModelStatusDto spec) async {
     final urlCtrl = TextEditingController(text: spec.defaultUrl);
     final chosenUrl = await showLekisPanel<String>(
@@ -224,8 +336,8 @@ class _LyricsTranslationPageState extends ConsumerState<LyricsTranslationPage> {
           children: [
             Text(
               L10n.tr(
-                '模型不内置于安装包，仅按需下载到本机数据目录；可替换为自定义镜像链接。',
-                'Models are downloaded on demand into app data. You may replace the URL with a mirror.',
+                '模型不内置于安装包，仅按需下载到本机数据目录；下载完成后将自动启用并启动本地推理服务。可替换为自定义镜像链接。',
+                'Models are never bundled and are downloaded on demand. After download, local mode will be enabled and started automatically. You may replace the URL with a mirror.',
               ),
               style: Theme.of(context).textTheme.bodySmall,
             ),
@@ -254,8 +366,12 @@ class _LyricsTranslationPageState extends ConsumerState<LyricsTranslationPage> {
     );
     urlCtrl.dispose();
     if (chosenUrl == null || !mounted) return;
-    setState(() => _busyModels.add(spec.id));
+    setState(() {
+      _busyModels.add(spec.id);
+      _serverError = null;
+    });
     _syncPolling(true);
+    var downloadedOk = false;
     try {
       final custom = chosenUrl == spec.defaultUrl || chosenUrl.isEmpty
           ? null
@@ -266,12 +382,13 @@ class _LyricsTranslationPageState extends ConsumerState<LyricsTranslationPage> {
       await ref
           .read(settingProvider(SettingKeys.lyricsTranslatorHymtModelId).notifier)
           .set(spec.id);
-      if (mounted) {
-        showFeatureSnack(
-          context,
-          L10n.tr('模型下载完成：${spec.fileName}', 'Downloaded ${spec.fileName}'),
-        );
-      }
+      await ref
+          .read(settingProvider(SettingKeys.lyricsTranslatorProvider).notifier)
+          .set('hy_mt_local');
+      await ref
+          .read(settingProvider(SettingKeys.lyricsTranslatorEnabled).notifier)
+          .set('true');
+      downloadedOk = true;
     } catch (e) {
       if (mounted) {
         showFeatureSnack(
@@ -284,6 +401,9 @@ class _LyricsTranslationPageState extends ConsumerState<LyricsTranslationPage> {
         setState(() => _busyModels.remove(spec.id));
         _refreshAll();
       }
+    }
+    if (downloadedOk && mounted) {
+      await _startLocalServer(afterDownloadName: spec.displayName);
     }
   }
 
@@ -319,6 +439,9 @@ class _LyricsTranslationPageState extends ConsumerState<LyricsTranslationPage> {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final colors = context.lekisColors;
+    final enabled =
+        ref.watch(settingProvider(SettingKeys.lyricsTranslatorEnabled)).value ==
+        'true';
     final provider =
         ref.watch(settingProvider(SettingKeys.lyricsTranslatorProvider)).value ??
         'ollama';
@@ -326,7 +449,7 @@ class _LyricsTranslationPageState extends ConsumerState<LyricsTranslationPage> {
         ? 'https://api.openai.com/v1'
         : 'http://127.0.0.1:11434/v1';
     final defaultModel =
-        provider == 'openai_compatible' ? 'gpt-4o-mini' : 'hy-mt1.5-1.8b';
+        provider == 'openai_compatible' ? 'gpt-4o-mini' : 'hy-mt3-1.8b';
     final baseUrl =
         ref.watch(settingProvider(SettingKeys.lyricsTranslatorBaseUrl)).value;
     final model =
@@ -339,7 +462,7 @@ class _LyricsTranslationPageState extends ConsumerState<LyricsTranslationPage> {
         'false';
     final selectedHymt =
         ref.watch(settingProvider(SettingKeys.lyricsTranslatorHymtModelId)).value ??
-        'hy-mt1.5-1.8b-q4_k_m';
+        'hy-mt3-1.8b-q4_k_m';
     final llamaPath = ref
         .watch(settingProvider(SettingKeys.lyricsTranslatorLlamaServerPath))
         .value;
@@ -352,6 +475,7 @@ class _LyricsTranslationPageState extends ConsumerState<LyricsTranslationPage> {
     final modelsAsync = ref.watch(hymtModelsProvider);
     final status = statusAsync.value;
     final models = modelsAsync.value ?? const <core.HyMtModelStatusDto>[];
+    final anyInstalled = models.any((m) => m.installed);
     final anyDownloading =
         _busyModels.isNotEmpty || models.any((m) => m.downloading);
     _syncPolling(anyDownloading);
@@ -359,6 +483,9 @@ class _LyricsTranslationPageState extends ConsumerState<LyricsTranslationPage> {
     final isAndroid = !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
     final showRamWarning = (status?.lowMemoryWarning ?? false) ||
         (isAndroid && (status?.systemRamMb ?? 4096) <= 4096);
+    final serverRunning = status?.serverRunning == true;
+    final llamaMissing =
+        status != null && !status.llamaServerAvailable && !serverRunning;
 
     return SettingsScaffold(
       title: l10n.pick('AI 歌词翻译', 'AI Lyrics Translation'),
@@ -372,8 +499,24 @@ class _LyricsTranslationPageState extends ConsumerState<LyricsTranslationPage> {
       body: SettingsListView(
         children: [
           SettingsSection(
-            title: l10n.pick('翻译后端', 'Translation Backend'),
+            title: l10n.pick('功能开关与翻译后端', 'Switch & Translation Backend'),
             children: [
+              SettingsSwitchTile(
+                key: const ValueKey('lyrics-tr.enabled'),
+                icon: Icons.auto_awesome_outlined,
+                title: l10n.pick('启用 AI 歌词翻译', 'Enable AI Lyrics Translation'),
+                subtitle: l10n.pick(
+                  '开启后在播放页歌词视图显示 AI 翻译按钮；关闭时同时释放本地推理进程。',
+                  'Show the AI translate button on Now Playing lyrics; turning off also unloads the local server.',
+                ),
+                value: enabled,
+                onChanged: (on) => _toggleEnabled(
+                  on,
+                  provider: provider,
+                  anyInstalled: anyInstalled,
+                  serverRunning: serverRunning,
+                ),
+              ),
               SettingsDropdownTile<String>(
                 key: const ValueKey('lyrics-tr.provider'),
                 icon: Icons.smart_toy_outlined,
@@ -394,7 +537,7 @@ class _LyricsTranslationPageState extends ConsumerState<LyricsTranslationPage> {
                   ),
                   SettingsChoice(
                     'hy_mt_local',
-                    l10n.pick('本地 HY-MT 1.8B (GGUF)', 'Local HY-MT 1.8B (GGUF)'),
+                    l10n.pick('本地 Hy-MT3 1.8B (GGUF)', 'Local Hy-MT3 1.8B (GGUF)'),
                   ),
                 ],
                 onChanged: (next) => settingsGuard(
@@ -496,7 +639,7 @@ class _LyricsTranslationPageState extends ConsumerState<LyricsTranslationPage> {
             ],
           ),
           SettingsSection(
-            title: l10n.pick('离线模型 · 混元 HY-MT 1.8B', 'Offline Models · HY-MT 1.8B'),
+            title: l10n.pick('离线模型 · Hy-MT3 1.8B（2026）', 'Offline Model · Hy-MT3 1.8B (2026)'),
             children: [
               if (showRamWarning)
                 SettingsTile(
@@ -505,91 +648,69 @@ class _LyricsTranslationPageState extends ConsumerState<LyricsTranslationPage> {
                   title: l10n.pick('低内存设备提示（≤ 4 GB）', 'Low-Memory Notice (≤ 4 GB)'),
                   subtitle: Text(
                     l10n.pick(
-                      '检测到当前设备内存偏小${status?.systemRamMb != null ? '（${status!.systemRamMb} MB）' : ''}。建议优先选择 IQ2_XXS 轻量量化或改用远端 OpenAI 兼容 / Ollama 接口，避免后台 OOM。',
-                      'Device memory is limited${status?.systemRamMb != null ? ' (${status!.systemRamMb} MB)' : ''}. Prefer IQ2_XXS or a remote OpenAI-compatible / Ollama endpoint to avoid OOM.',
+                      '检测到当前设备内存偏小${status?.systemRamMb != null ? '（${status!.systemRamMb} MB）' : ''}。本地运行 Hy-MT3 1.8B (Q4_K_M) 建议 4 GB 以上可用内存，低配设备建议改用远端 OpenAI 兼容或局域网 Ollama 接口以避免 OOM。',
+                      'Device memory is limited${status?.systemRamMb != null ? ' (${status!.systemRamMb} MB)' : ''}. Running Hy-MT3 1.8B locally recommends > 4 GB RAM; consider a remote OpenAI-compatible or LAN Ollama endpoint to avoid OOM.',
                     ),
                     style: TextStyle(color: colors.danger),
                   ),
                 ),
               SettingsTile(
-                key: const ValueKey('lyrics-tr.llama-path'),
-                icon: Icons.terminal_rounded,
-                title: l10n.pick('llama-server 路径', 'llama-server Binary Path'),
-                subtitle: Text(
-                  (llamaPath == null || llamaPath.isEmpty)
-                      ? l10n.pick('自动检测（模型目录 / 程序目录 / PATH）', 'Auto-detect (models dir / app dir / PATH)')
-                      : llamaPath,
-                ),
-                chevron: true,
-                onTap: () => _editTextSetting(
-                  title: l10n.pick('llama-server 可执行文件路径', 'llama-server Path'),
-                  key: SettingKeys.lyricsTranslatorLlamaServerPath,
-                  initialValue: llamaPath ?? '',
-                  hint: 'llama-server',
-                ),
-              ),
-              SettingsDropdownTile<String>(
-                key: const ValueKey('lyrics-tr.idle-unload'),
-                icon: Icons.timer_outlined,
-                title: l10n.pick('空闲自动卸载', 'Idle Auto-Unload'),
-                subtitle: l10n.pick(
-                  '翻译完成后超过设定时间自动关闭 llama-server 释放内存。',
-                  'Stop llama-server automatically after inactivity to reclaim RAM.',
-                ),
-                value: const {'60', '180', '300', '900', '1800', '0'}
-                        .contains(idleSecs)
-                    ? idleSecs
-                    : '300',
-                choices: [
-                  SettingsChoice('60', l10n.pick('1 分钟', '1 minute')),
-                  SettingsChoice('180', l10n.pick('3 分钟', '3 minutes')),
-                  SettingsChoice('300', l10n.pick('5 分钟（默认）', '5 minutes (default)')),
-                  SettingsChoice('900', l10n.pick('15 分钟', '15 minutes')),
-                  SettingsChoice('1800', l10n.pick('30 分钟', '30 minutes')),
-                  SettingsChoice('0', l10n.pick('不自动卸载', 'Never')),
-                ],
-                onChanged: (next) => settingsGuard(
-                  context,
-                  () => ref
-                      .read(
-                        settingProvider(
-                          SettingKeys.lyricsTranslatorIdleUnloadSecs,
-                        ).notifier,
-                      )
-                      .set(next),
-                ),
-              ),
-              SettingsTile(
                 key: const ValueKey('lyrics-tr.server-status'),
-                icon: status?.serverRunning == true
+                icon: serverRunning
                     ? Icons.play_circle_outline_rounded
                     : Icons.stop_circle_outlined,
-                title: l10n.pick('本地推理进程状态', 'Local Server Status'),
-                subtitle: Text(
-                  status?.serverRunning == true
-                      ? l10n.pick(
-                          '运行中 · 127.0.0.1:${status!.serverPort ?? 0} · 已空闲 ${status.serverIdleSecs ?? 0} 秒',
-                          'Running · 127.0.0.1:${status.serverPort ?? 0} · idle ${status.serverIdleSecs ?? 0}s',
-                        )
-                      : l10n.pick('未启动（翻译时按需拉起）', 'Stopped (launches on demand)'),
+                title: l10n.pick('本地推理服务开关', 'Local Inference Server'),
+                subtitle: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      _serverBusy
+                          ? l10n.pick('正在切换本地推理服务状态…', 'Updating local server state…')
+                          : serverRunning
+                          ? l10n.pick(
+                              '运行中 · 127.0.0.1:${status!.serverPort ?? 0} · 已空闲 ${status.serverIdleSecs ?? 0} 秒',
+                              'Running · 127.0.0.1:${status.serverPort ?? 0} · idle ${status.serverIdleSecs ?? 0}s',
+                            )
+                          : anyInstalled
+                          ? l10n.pick(
+                              '已停止（打开开关立即启动，或翻译时自动按需拉起）',
+                              'Stopped (toggle on to start now, or auto-starts on demand)',
+                            )
+                          : l10n.pick(
+                              '未下载离线模型（下载下方模型后自动启动）',
+                              'No offline model installed (auto-starts after download)',
+                            ),
+                    ),
+                    if (_serverError != null && _serverError!.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(top: LekisSpacing.xxs),
+                        child: Text(
+                          _serverError!,
+                          style: TextStyle(color: colors.danger),
+                        ),
+                      ),
+                  ],
                 ),
-                trailing: status?.serverRunning == true
-                    ? TextButton(
-                        onPressed: () => settingsGuard(context, () async {
-                          await ref
-                              .read(lyricsTranslationGatewayProvider)
-                              .stopServer();
-                          _refreshAll();
-                        }),
-                        child: Text(l10n.pick('卸载', 'Stop')),
+                trailing: _serverBusy
+                    ? const SizedBox.square(
+                        dimension: LekisSpacing.lg,
+                        child: CircularProgressIndicator(strokeWidth: 2),
                       )
-                    : null,
+                    : Switch.adaptive(
+                        key: const ValueKey('lyrics-tr.server-switch'),
+                        value: serverRunning,
+                        onChanged: (serverRunning || anyInstalled)
+                            ? _toggleLocalServer
+                            : null,
+                      ),
               ),
               for (final spec in models)
                 SettingsTile(
                   key: ValueKey('lyrics-tr.model.${spec.id}'),
-                  icon: selectedHymt == spec.id
-                      ? Icons.radio_button_checked_rounded
+                  icon: (selectedHymt == spec.id || models.length == 1) &&
+                          spec.installed
+                      ? Icons.check_circle_outline_rounded
                       : Icons.download_for_offline_outlined,
                   title: spec.displayName,
                   subtitle: Column(
@@ -598,7 +719,7 @@ class _LyricsTranslationPageState extends ConsumerState<LyricsTranslationPage> {
                     children: [
                       Text(
                         '${spec.license} · ~${spec.approxSizeMb} MB · '
-                        '${l10n.pick('建议内存 ≥ ${spec.minRamMb ~/ 1024} GB', 'Rec. RAM ≥ ${spec.minRamMb ~/ 1024} GB')}'
+                        '${l10n.pick('102 种语言 · 建议内存 ≥ ${spec.minRamMb ~/ 1024} GB', '102 languages · Rec. RAM ≥ ${spec.minRamMb ~/ 1024} GB')}'
                         '${spec.installed ? ' · ${_formatBytes(spec.localBytes)}' : ''}',
                       ),
                       if (spec.downloading)
@@ -643,9 +764,74 @@ class _LyricsTranslationPageState extends ConsumerState<LyricsTranslationPage> {
                             )
                           : TextButton(
                               onPressed: () => _downloadModel(spec),
-                              child: Text(l10n.pick('下载', 'Download')),
+                              child: Text(l10n.pick('下载并启动', 'Download & Start')),
                             ),
                 ),
+              SettingsTile(
+                key: const ValueKey('lyrics-tr.llama-path'),
+                icon: Icons.terminal_rounded,
+                title: l10n.pick('llama-server 路径', 'llama-server Binary Path'),
+                subtitle: Text(
+                  (llamaPath != null && llamaPath.isNotEmpty)
+                      ? llamaPath
+                      : llamaMissing
+                      ? l10n.pick(
+                          '未检测到 llama-server，请安装 llama.cpp 并在此指定可执行文件路径',
+                          'llama-server not detected — install llama.cpp and set its binary path here',
+                        )
+                      : status?.llamaServerAvailable == true
+                      ? l10n.pick(
+                          '已自动检测到 llama-server（点此自定义路径）',
+                          'llama-server auto-detected (tap to override)',
+                        )
+                      : l10n.pick(
+                          '自动检测（模型目录 / 程序目录 / PATH）',
+                          'Auto-detect (models dir / app dir / PATH)',
+                        ),
+                  style: llamaMissing ? TextStyle(color: colors.danger) : null,
+                ),
+                chevron: true,
+                onTap: () async {
+                  await _editTextSetting(
+                    title: l10n.pick('llama-server 可执行文件路径', 'llama-server Path'),
+                    key: SettingKeys.lyricsTranslatorLlamaServerPath,
+                    initialValue: llamaPath ?? '',
+                    hint: 'llama-server',
+                  );
+                  if (mounted) _refreshAll();
+                },
+              ),
+              SettingsDropdownTile<String>(
+                key: const ValueKey('lyrics-tr.idle-unload'),
+                icon: Icons.timer_outlined,
+                title: l10n.pick('空闲自动卸载', 'Idle Auto-Unload'),
+                subtitle: l10n.pick(
+                  '翻译完成后超过设定时间自动关闭 llama-server 释放内存。',
+                  'Stop llama-server automatically after inactivity to reclaim RAM.',
+                ),
+                value: const {'60', '180', '300', '900', '1800', '0'}
+                        .contains(idleSecs)
+                    ? idleSecs
+                    : '300',
+                choices: [
+                  SettingsChoice('60', l10n.pick('1 分钟', '1 minute')),
+                  SettingsChoice('180', l10n.pick('3 分钟', '3 minutes')),
+                  SettingsChoice('300', l10n.pick('5 分钟（默认）', '5 minutes (default)')),
+                  SettingsChoice('900', l10n.pick('15 分钟', '15 minutes')),
+                  SettingsChoice('1800', l10n.pick('30 分钟', '30 minutes')),
+                  SettingsChoice('0', l10n.pick('不自动卸载', 'Never')),
+                ],
+                onChanged: (next) => settingsGuard(
+                  context,
+                  () => ref
+                      .read(
+                        settingProvider(
+                          SettingKeys.lyricsTranslatorIdleUnloadSecs,
+                        ).notifier,
+                      )
+                      .set(next),
+                ),
+              ),
               if (status != null)
                 SettingsTile(
                   icon: Icons.folder_outlined,
@@ -669,6 +855,17 @@ class _LyricsTranslationPageState extends ConsumerState<LyricsTranslationPage> {
                     },
                   ),
                 ),
+              SettingsTile(
+                key: const ValueKey('lyrics-tr.disclaimer'),
+                icon: Icons.verified_user_outlined,
+                title: l10n.pick('第三方模型声明', 'Third-Party Model Notice'),
+                subtitle: Text(
+                  l10n.pick(
+                    '推荐的 Hy-MT3 1.8B（Apache-2.0，2026 年 11 月发布）为第三方开源模型。本项目及开发者与模型提供方（腾讯混元等）无任何商业合作、赞助、推广或利益关系；仅出于轻量化体积、翻译质量与开源协议兼容性的客观评估提供快捷下载。模型绝不内置于安装包，您可随时替换为自定义镜像地址，或改用 Ollama / 任意 OpenAI 兼容接口。',
+                    'The recommended Hy-MT3 1.8B (Apache-2.0, Nov 2026) is an independent third-party open-source model. This project and its developers have no commercial partnership, sponsorship, endorsement, or financial affiliation with the model provider (Tencent Hunyuan); it is offered solely for its lightweight size, translation quality, and permissive license. Models are never bundled, and you may use any custom mirror URL, Ollama, or any OpenAI-compatible API instead.',
+                  ),
+                ),
+              ),
             ],
           ),
           SettingsSection(

@@ -142,8 +142,45 @@ class _ServicesSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) => SettingsSection(
     title: SettingsStrings.servicesGroup,
-    children: [ScrobbleSettingsTile()],
+    children: [
+      ScrobbleSettingsTile(),
+      const _AiLyricsTranslationTile(key: ValueKey('lyrics.ai-translation')),
+    ],
   );
+}
+
+class _AiLyricsTranslationTile extends ConsumerWidget {
+  const _AiLyricsTranslationTile({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = context.l10n;
+    final enabled =
+        ref.watch(settingProvider(SettingKeys.lyricsTranslatorEnabled)).value ==
+        'true';
+    final provider =
+        ref.watch(settingProvider(SettingKeys.lyricsTranslatorProvider)).value ??
+        'ollama';
+    final backendLabel = switch (provider) {
+      'hy_mt_local' => l10n.pick('本地 Hy-MT3 1.8B', 'Local Hy-MT3 1.8B'),
+      'openai_compatible' => l10n.pick('OpenAI 兼容接口', 'OpenAI-Compatible API'),
+      _ => l10n.pick('Ollama（本地）', 'Ollama (Local)'),
+    };
+    return SettingsTile(
+      icon: Icons.smart_toy_outlined,
+      title: l10n.pick('AI 歌词翻译', 'AI Lyrics Translation'),
+      subtitle: Text(
+        enabled
+            ? l10n.pick('已开启 · $backendLabel', 'Enabled · $backendLabel')
+            : l10n.pick(
+                '已关闭 · 支持本地离线 Hy-MT3 1.8B、Ollama 或 OpenAI 兼容接口',
+                'Off · Local Hy-MT3 1.8B, Ollama, or OpenAI-compatible API',
+              ),
+      ),
+      chevron: true,
+      onTap: () => Navigator.of(context).push(LyricsTranslationPage.route()),
+    );
+  }
 }
 
 /// 设置 › 插件：进入插件管理页的入口和默认社区目录开关。
