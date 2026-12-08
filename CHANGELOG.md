@@ -2,6 +2,26 @@
 
 格式参照 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号用语义化版本；只记用户看得见的变化和影响发布的工程变更，内部重构和测试不列。
 
+## [0.10.0] - 2026-12-08
+
+### 新增
+
+- **跨设备本地 / NAS 共享索引与类 Jellyfin 目录侧车**：
+  - **共享扫描索引零音频复用**：`lekis-scanner` 真正解码并复用 `.lekis/index/*.cbor.zst` 中的 `tags_blob`，其他设备挂载同一本地/NAS 目录时按 `(source_id, path, size, mtime_ms)` 精确命中并直接批量入库，免去重复读取音频头尾；增量扫描自动合并本机库索引并排除 CUE 虚拟分轨重复入片。
+  - **目录级 `.lekis-meta.json` 侧车闭环**：持久化曲目元信息覆盖层、标签覆盖（支持 NAS 源导入恢复）、歌词时间偏移与 30 天在线补全无匹配负缓存（version 1，前向兼容高版本不覆盖、空文件自动清理）。
+  - **高速目录列表缓存与防串封面**：引入 `DirListingCache`（每目录仅列一次，替代单曲数十次 `stat` 往返），支持大小写不敏感匹配与 `.webp` 封面；本地与 NAS 扫描完成后自动回填 `cover.jpg` / 同名 `.lrc` / `.lekis-meta.json`；混合多专辑目录改写 `<歌曲>.jpg` 避免串封面；在线与插件歌词自动写回 `.lrc`（媒体服务器瞬态歌词不写本地）；离线 NAS 写回失败不再永久标记完成；本地监听忽略 `.lekis`、`@eaDir`、`.lekis-meta.json` 与临时文件。
+  - **设置页入口**：公开「写入共享扫描索引」开关与「立即写回已有封面与歌词到目录」操作按钮。
+- **核心引擎与无头服务端（`lekis-node`）升级**：
+  - **离线 AI 歌词翻译核心与缓存**：新增 SQLite 永久翻译缓存（迁移 `0017`）、严格保留 `[mm:ss.xx]` 时间戳的双语 LRC 模板 `LrcTemplate`、OpenAI/Ollama 兼容翻译器与混元 `HY-MT 1.8B` GGUF 按需下载校验管理器（前端 UI 将在后续版本接入）。
+  - **插件宿主升级**：`JsRuntime` 升级为带调用上限、空闲回收与出错自动重建的懒启动 QuickJS 工作线程复用池（保持单次 `Context` 全局隔离）；新增基于 `ring` 的 Ed25519 规范化清单验签与 SemVer 目录更新检测。
+  - **`lekis-node` OpenSubsonic 补齐与无 NAS 同步中枢**：实现分块流式 `stream` / `download`（HTTP `Range` `200`/`206`/`416`）、`getAlbumList2`（`starred` / `highest` / `byYear` / `byGenre`）、`getStarred2` 与 `POST` 表单参数合并；新增 `/api/sync/v1/{status,push,pull}` 同步中枢与 `lekis-sync::HttpSyncChannel`；完善 `Dockerfile` 构建依赖与健康检查。
+- **多语言 ARB 底座与 CI 烟雾测试**：接入 Flutter 标准 `gen-l10n`（`app_en.arb` / `app_zh.arb`，兼容现有 `L10n.tr`）；新增应用启动烟雾测试并接入 CI。
+
+### 安全与工程改进
+
+- **macOS / Linux 凭据加密（SRC-15）**：淘汰明文 base64 存储，改用 `ring` AES-256-GCM 随机 96-bit nonce 信封加密；macOS 主密钥通过 `/usr/bin/security -i` stdin 管道存入系统 Keychain，Linux 优先通过 `secret-tool` / `kwallet-query` stdin 管道存入系统钥匙串，headless 无钥匙串环境回退 `0600` + HKDF 本机绑定密钥文件；自动无缝迁移旧版 `plain` 与 `keyfile`，钥匙串锁定时保护原密文不降级。
+- **发布说明归档与模块拆分**：历史 `docs/release-notes-*.md` 统一归档至 `docs/releases/` 并同步更新发布流水线。
+
 ## [0.9.2] - 2026-12-07
 
 ### 修复与改进
