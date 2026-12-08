@@ -47,6 +47,8 @@ PluginInfoDto source({
     storageKb: 1024,
   ),
   settings: const [],
+  signatureStatus: 'unsigned',
+  hasPublicKey: false,
 );
 
 class IdlePlayback extends PlaybackController {

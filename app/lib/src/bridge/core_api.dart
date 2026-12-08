@@ -13,3 +13,4 @@ export '../rust/api/core/playlists.dart';
 export '../rust/api/core/plugins.dart';
 export '../rust/api/core/sources.dart';
 export '../rust/api/core/sync.dart';
+export '../rust/api/lyrics_translation.dart';

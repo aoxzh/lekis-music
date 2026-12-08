@@ -103,3 +103,19 @@ Future<void> setPluginSetting({
 
 /// 本地插件目录（设置页可以复制路径）。
 String pluginsDir() => RustLib.instance.api.crateApiCorePluginsPluginsDir();
+
+/// 从社区目录 JSON 检查已安装插件的 SemVer 新版本。
+Future<List<PluginUpdateInfoDto>> checkPluginUpdates({
+  required String catalogUrl,
+}) => RustLib.instance.api.crateApiCorePluginsCheckPluginUpdates(
+  catalogUrl: catalogUrl,
+);
+
+/// 使用受信 Ed25519 公钥（base64，32 字节）校验已安装插件清单的签名。
+Future<bool> verifyPluginManifestSignature({
+  required String pluginId,
+  required String trustedPublicKeyB64,
+}) => RustLib.instance.api.crateApiCorePluginsVerifyPluginManifestSignature(
+  pluginId: pluginId,
+  trustedPublicKeyB64: trustedPublicKeyB64,
+);

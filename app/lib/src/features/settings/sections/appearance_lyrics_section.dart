@@ -372,6 +372,19 @@ class _LyricsSection extends ConsumerWidget {
                 .set(on ? 'true' : 'false'),
           ),
         ),
+        SettingsTile(
+          key: const ValueKey('lyrics.ai-translation'),
+          icon: Icons.smart_toy_outlined,
+          title: context.l10n.pick('AI 歌词翻译', 'AI Lyrics Translation'),
+          subtitle: Text(
+            context.l10n.pick(
+              '配置 OpenAI 兼容 / Ollama 或离线混元 HY-MT 1.8B 模型与翻译缓存',
+              'Configure OpenAI-compatible, Ollama, or offline HY-MT 1.8B models and cache',
+            ),
+          ),
+          chevron: true,
+          onTap: () => Navigator.of(context).push(LyricsTranslationPage.route()),
+        ),
         SettingsSwitchTile(
           key: const ValueKey('lyrics.dial-button'),
           icon: Icons.speed_rounded,

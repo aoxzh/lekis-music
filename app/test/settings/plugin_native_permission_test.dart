@@ -52,6 +52,8 @@ const _plugin = PluginInfoDto(
     storageKb: 64,
   ),
   settings: [],
+  signatureStatus: 'unsigned',
+  hasPublicKey: false,
 );
 void main() {
   late _Api api;

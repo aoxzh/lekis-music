@@ -45,6 +45,8 @@ class _Api implements RustLibApi {
         storageKb: 1024,
       ),
       settings: const [],
+      signatureStatus: 'unsigned',
+      hasPublicKey: false,
     );
   }
 

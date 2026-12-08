@@ -129,6 +129,10 @@ pub struct PluginInfo {
     pub permissions: PluginPermissions,
     /// 清单声明的设置项。
     pub settings: Vec<PluginSettingView>,
+    /// Ed25519 清单签名状态：`unsigned` / `signed_valid` / `signed_invalid` / `signed_unverified`。
+    pub signature_status: String,
+    /// 是否在清单中声明了发布者公钥。
+    pub has_public_key: bool,
 }
 
 #[derive(Deserialize)]
@@ -1189,8 +1193,10 @@ impl PluginManager {
         if journal.exists() {
             fs::remove_file(&journal)?;
         }
+        let raw_json = fs::read_to_string(final_dir.join("plugin.json")).ok();
         Ok(info_from_manifest(
             &manifest,
+            raw_json.as_deref(),
             &manifest.id,
             &BTreeMap::new(),
             &BTreeMap::new(),
@@ -1231,8 +1237,10 @@ impl PluginManager {
         enabled: &BTreeMap<String, String>,
         values: &BTreeMap<String, String>,
     ) -> PluginInfo {
-        match read_manifest(path) {
-            Ok(manifest) => info_from_manifest(&manifest, directory, enabled, values),
+        match read_manifest_with_raw(path) {
+            Ok((manifest, raw)) => {
+                info_from_manifest(&manifest, Some(&raw), directory, enabled, values)
+            }
             Err(error) => PluginInfo {
                 id: directory.to_string(),
                 name: directory.to_string(),
@@ -1250,9 +1258,143 @@ impl PluginManager {
                 homepage: None,
                 permissions: PluginPermissions::default(),
                 settings: Vec::new(),
+                signature_status: "unsigned".to_string(),
+                has_public_key: false,
             },
         }
     }
+
+    /// 使用调用方指定的受信 Ed25519 公钥（base64，32 字节）校验已安装插件的 `plugin.json` 签名。
+    pub fn verify_manifest_signature(
+        &self,
+        plugin_id: &str,
+        trusted_public_key_b64: &str,
+    ) -> Result<bool> {
+        let (dir, manifest) = self.find_installed(plugin_id)?;
+        let manifest = manifest.ok_or_else(|| LekisError::invalid("插件清单损坏"))?;
+        let Some(sig) = manifest
+            .signature
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        else {
+            return Ok(false);
+        };
+        let raw = fs::read_to_string(dir.join("plugin.json"))?;
+        match lekis_plugin_host::verify_manifest_signature(&raw, sig, trusted_public_key_b64) {
+            Ok(()) => Ok(true),
+            Err(err) if err.code == ErrorCode::PermissionDenied => Ok(false),
+            Err(err) => Err(err),
+        }
+    }
+
+    /// 拉取远端插件目录 JSON（HTTPS），使用 SemVer 规则比对已安装插件并返回可用更新。
+    pub async fn check_updates(
+        &self,
+        catalog_url: &str,
+    ) -> Result<Vec<lekis_plugin_host::PluginUpdateInfo>> {
+        let parsed = url::Url::parse(catalog_url.trim())
+            .map_err(|e| LekisError::invalid(format!("插件目录地址无效：{e}")))?;
+        if !matches!(parsed.scheme(), "https" | "http") {
+            return Err(LekisError::invalid("插件目录地址仅支持 http / https"));
+        }
+        let client = reqwest::Client::builder()
+            .timeout(std::time::Duration::from_secs(20))
+            .build()
+            .map_err(|e| LekisError::internal(format!("创建 HTTP 客户端失败：{e}")))?;
+        let resp =
+            client.get(parsed.clone()).send().await.map_err(|e| {
+                LekisError::new(ErrorCode::Network, format!("获取插件目录失败：{e}"))
+            })?;
+        if !resp.status().is_success() {
+            return Err(LekisError::new(
+                ErrorCode::Network,
+                format!("插件目录返回 HTTP {}", resp.status().as_u16()),
+            ));
+        }
+        let bytes = resp
+            .bytes()
+            .await
+            .map_err(|e| LekisError::new(ErrorCode::Network, format!("读取插件目录失败：{e}")))?;
+        if bytes.len() > 2 * 1024 * 1024 {
+            return Err(LekisError::invalid("插件目录文件超过 2 MiB 上限"));
+        }
+        let entries = parse_catalog_entries(&bytes, &parsed)?;
+        let installed: Vec<(String, String)> = self
+            .list()
+            .await?
+            .into_iter()
+            .filter(|p| p.error.is_none() && !p.version.is_empty())
+            .map(|p| (p.id, p.version))
+            .collect();
+        Ok(lekis_plugin_host::find_available_updates(
+            &installed, &entries,
+        ))
+    }
+}
+
+/// 兼容 `{ "plugins": [...] }`（字段 `package` / `downloadUrl`）与顶层 `[...]` 目录格式。
+fn parse_catalog_entries(
+    raw: &[u8],
+    base_url: &url::Url,
+) -> Result<Vec<lekis_plugin_host::CatalogPluginEntry>> {
+    let doc: Value = serde_json::from_slice(raw)
+        .map_err(|e| LekisError::invalid(format!("插件目录 JSON 无效：{e}")))?;
+    let items = if let Some(arr) = doc.as_array() {
+        arr
+    } else if let Some(arr) = doc.get("plugins").and_then(Value::as_array) {
+        arr
+    } else {
+        return Err(LekisError::invalid("插件目录缺少 plugins 数组"));
+    };
+    let mut out = Vec::with_capacity(items.len());
+    for item in items {
+        let Some(obj) = item.as_object() else {
+            continue;
+        };
+        let Some(id) = obj.get("id").and_then(Value::as_str).map(str::trim) else {
+            continue;
+        };
+        let Some(version) = obj.get("version").and_then(Value::as_str).map(str::trim) else {
+            continue;
+        };
+        let raw_url = obj
+            .get("downloadUrl")
+            .or_else(|| obj.get("download_url"))
+            .or_else(|| obj.get("package"))
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .unwrap_or("");
+        if id.is_empty() || version.is_empty() || raw_url.is_empty() {
+            continue;
+        }
+        let download_url = base_url
+            .join(raw_url)
+            .map(|u| u.to_string())
+            .unwrap_or_else(|_| raw_url.to_string());
+        out.push(lekis_plugin_host::CatalogPluginEntry {
+            id: id.to_string(),
+            version: version.to_string(),
+            download_url,
+            sha256: obj
+                .get("sha256")
+                .and_then(Value::as_str)
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty()),
+            signature: obj
+                .get("signature")
+                .and_then(Value::as_str)
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty()),
+            changelog: obj
+                .get("changelog")
+                .or_else(|| obj.get("description"))
+                .and_then(Value::as_str)
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty()),
+        });
+    }
+    Ok(out)
 }
 
 /// Trim and validate a plugin video result.
@@ -1300,8 +1442,33 @@ fn not_installed(plugin_id: &str) -> LekisError {
     LekisError::not_found(format!("plugin {plugin_id} is not installed"))
 }
 
+fn evaluate_signature_status(manifest: &PluginManifest, raw_json: Option<&str>) -> String {
+    let sig = manifest
+        .signature
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+    let pk = manifest
+        .public_key
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+    match (sig, pk, raw_json) {
+        (None, _, _) => "unsigned".to_string(),
+        (Some(_), None, _) | (Some(_), Some(_), None) => "signed_unverified".to_string(),
+        (Some(sig), Some(pk), Some(raw)) => {
+            if lekis_plugin_host::verify_manifest_signature(raw, sig, pk).is_ok() {
+                "signed_valid".to_string()
+            } else {
+                "signed_invalid".to_string()
+            }
+        }
+    }
+}
+
 fn info_from_manifest(
     manifest: &PluginManifest,
+    raw_json: Option<&str>,
     directory: &str,
     enabled: &BTreeMap<String, String>,
     values: &BTreeMap<String, String>,
@@ -1311,6 +1478,11 @@ fn info_from_manifest(
         .map(|value| value != "false")
         .unwrap_or(true);
     let storage_kb = manifest.permissions.storage_kb.unwrap_or(1024);
+    let signature_status = evaluate_signature_status(manifest, raw_json);
+    let has_public_key = manifest
+        .public_key
+        .as_deref()
+        .is_some_and(|s| !s.trim().is_empty());
     PluginInfo {
         id: manifest.id.clone(),
         name: manifest.name.clone(),
@@ -1354,6 +1526,8 @@ fn info_from_manifest(
             .iter()
             .map(|spec| setting_view(&manifest.id, spec, values))
             .collect(),
+        signature_status,
+        has_public_key,
     }
 }
 
@@ -1427,11 +1601,16 @@ fn is_zip(path: &Path) -> bool {
         .is_some_and(|extension| extension.eq_ignore_ascii_case("zip"))
 }
 
-fn read_manifest(plugin_root: &Path) -> Result<PluginManifest> {
+fn read_manifest_with_raw(plugin_root: &Path) -> Result<(PluginManifest, String)> {
     let file = plugin_root.join("plugin.json");
     let json = fs::read_to_string(&file)
         .map_err(|error| LekisError::invalid(format!("无法读取 {}：{error}", file.display())))?;
-    PluginManifest::parse(&json)
+    let manifest = PluginManifest::parse(&json)?;
+    Ok((manifest, json))
+}
+
+fn read_manifest(plugin_root: &Path) -> Result<PluginManifest> {
+    read_manifest_with_raw(plugin_root).map(|(m, _)| m)
 }
 
 fn locate_plugin_root(staging: &Path) -> Result<PathBuf> {

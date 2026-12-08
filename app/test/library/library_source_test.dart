@@ -34,6 +34,8 @@ PluginInfoDto source(String name, {bool enabled = true}) => PluginInfoDto(
     storageKb: 1024,
   ),
   settings: const [],
+  signatureStatus: 'unsigned',
+  hasPublicKey: false,
 );
 
 class Sources extends PluginListNotifier {

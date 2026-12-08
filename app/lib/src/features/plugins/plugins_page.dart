@@ -23,6 +23,7 @@ import 'plugin_download.dart';
 import 'plugin_format.dart';
 import 'plugin_registry.dart';
 import 'plugin_sources.dart';
+import 'plugin_updates_sheet.dart';
 import 'plugins_providers.dart';
 import 'strings.dart';
 
@@ -588,6 +589,25 @@ class _PluginsPageState extends ConsumerState<PluginsPage> {
                         chevron: true,
                         onTap: () => setState(() => _browsing = true),
                       ),
+                    SettingsTile(
+                      key: const ValueKey('plugins.check-updates'),
+                      icon: Icons.system_update_alt_rounded,
+                      title: PluginStrings.checkUpdates,
+                      chevron: true,
+                      onTap: () {
+                        final sources = ref.read(pluginSourcesProvider).value;
+                        final urls = [
+                          if (builtinEnabled) defaultPluginSourceUrl,
+                          for (final s in sources ?? const <PluginSource>[])
+                            if (!s.builtIn) s.url,
+                        ];
+                        showPluginUpdatesPanel(
+                          context,
+                          catalogUrls: urls,
+                          onUpdate: _installRemote,
+                        );
+                      },
+                    ),
                     SettingsTile(
                       key: const ValueKey('plugins.directory'),
                       icon: Icons.folder_outlined,

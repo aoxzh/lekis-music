@@ -162,6 +162,10 @@ pub struct PluginInfoDto {
     pub permissions: PluginPermissionsDto,
     /// 设置项。
     pub settings: Vec<PluginSettingDto>,
+    /// Ed25519 清单签名状态：`unsigned` / `signed_valid` / `signed_invalid` / `signed_unverified`。
+    pub signature_status: String,
+    /// 是否在清单中声明了发布者 Ed25519 公钥。
+    pub has_public_key: bool,
 }
 
 impl From<lekis_core::PluginInfo> for PluginInfoDto {
@@ -183,6 +187,38 @@ impl From<lekis_core::PluginInfo> for PluginInfoDto {
             homepage: p.homepage,
             permissions: p.permissions.into(),
             settings: p.settings.into_iter().map(Into::into).collect(),
+            signature_status: p.signature_status,
+            has_public_key: p.has_public_key,
+        }
+    }
+}
+
+/// 从远端社区目录比对得到的可用插件更新（SemVer）。
+#[derive(Debug, Clone)]
+pub struct PluginUpdateInfoDto {
+    /// 插件反向域名 ID。
+    pub id: String,
+    /// 当前已安装版本。
+    pub current_version: String,
+    /// 远端最新版本。
+    pub latest_version: String,
+    /// `.zip` 下载地址。
+    pub download_url: String,
+    /// 可选 SHA-256 校验和。
+    pub sha256: Option<String>,
+    /// 可选更新说明。
+    pub changelog: Option<String>,
+}
+
+impl From<lekis_core::PluginUpdateInfo> for PluginUpdateInfoDto {
+    fn from(u: lekis_core::PluginUpdateInfo) -> Self {
+        Self {
+            id: u.id,
+            current_version: u.current_version,
+            latest_version: u.latest_version,
+            download_url: u.download_url,
+            sha256: u.sha256,
+            changelog: u.changelog,
         }
     }
 }

@@ -16,8 +16,8 @@ url.workspace = true
 httpdate.workspace = true
 serde.workspace = true
 serde_json.workspace = true
-# 令牌桶（[`throttle::RateLimiter`]）的等待和互斥用 tokio 的 time / sync。
-tokio.workspace = true
+# 令牌桶（[`throttle::RateLimiter`]）的等待/互斥与本地 HY-MT llama-server 子进程管理。
+tokio = { workspace = true, features = ["process"] }
 tracing.workspace = true
 # ENR-05 的中英文名互查：把中文标题/艺人转成拼音再和拉丁字母一侧比较。
 pinyin.workspace = true

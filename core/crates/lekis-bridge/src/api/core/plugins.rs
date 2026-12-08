@@ -131,3 +131,27 @@ pub async fn set_plugin_setting(
 pub fn plugins_dir() -> String {
     core().plugin_service().plugins_dir()
 }
+
+/// 从社区目录 JSON 检查已安装插件的 SemVer 新版本。
+pub async fn check_plugin_updates(
+    catalog_url: String,
+) -> Result<Vec<PluginUpdateInfoDto>, CoreError> {
+    Ok(core()
+        .plugin_service()
+        .check_plugin_updates(catalog_url)
+        .await?
+        .into_iter()
+        .map(Into::into)
+        .collect())
+}
+
+/// 使用受信 Ed25519 公钥（base64，32 字节）校验已安装插件清单的签名。
+pub async fn verify_plugin_manifest_signature(
+    plugin_id: String,
+    trusted_public_key_b64: String,
+) -> Result<bool, CoreError> {
+    Ok(core()
+        .plugin_service()
+        .verify_plugin_manifest_signature(plugin_id, trusted_public_key_b64)
+        .await?)
+}

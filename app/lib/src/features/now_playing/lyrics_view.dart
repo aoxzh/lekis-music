@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lekis/src/features/now_playing/lyric_typography.dart';
+import 'package:lekis/src/features/now_playing/lyrics_ai_translate.dart';
 import 'package:lekis/src/features/now_playing/lyrics_classic.dart';
 import 'package:lekis/src/features/now_playing/lyrics_editor_sheet.dart';
 import 'package:lekis/src/features/now_playing/lyrics_parser.dart';
@@ -62,8 +63,12 @@ class LyricsView extends ConsumerWidget {
         'true';
     final showOffsetBar =
         ref.watch(settingProvider(SettingKeys.lyricsOffsetBar)).value == 'true';
+    final aiTranslation = ref.watch(lyricsAiTranslationProvider(trackId)).value;
+    final aiHidden = ref.watch(lyricsAiHiddenTracksProvider).contains(trackId);
     final theme = Theme.of(context);
     var synced = false;
+    var hasLyrics = false;
+    var aiActive = false;
     var offsetMs = 0;
     var lyricsSource = '';
     LyricsFormatDto? lyricsFormat;
@@ -96,6 +101,7 @@ class LyricsView extends ConsumerWidget {
             onSearch: () => showLyricsEditor(context, ref, trackId),
           );
         }
+        hasLyrics = true;
         synced = parsed.synced;
         offsetMs = parsed.offsetMs;
         lyricsSource = parsed.source;
@@ -103,19 +109,24 @@ class LyricsView extends ConsumerWidget {
         final showTranslation =
             ref.watch(settingProvider(SettingKeys.lyricsTranslation)).value !=
             'false';
+        final effectiveParsed =
+            (showTranslation && aiTranslation != null && !aiHidden)
+                ? parseAiTranslatedLyrics(parsed, aiTranslation)
+                : parsed;
+        aiActive = showTranslation && aiTranslation != null && !aiHidden;
         final display =
             showTranslation ||
-                lyricsStyle == LyricsStyle.ensemble && parsed.synced
-            ? parsed
+                lyricsStyle == LyricsStyle.ensemble && effectiveParsed.synced
+            ? effectiveParsed
             : ParsedLyrics(
                 lines: [
-                  for (final line in parsed.lines)
+                  for (final line in effectiveParsed.lines)
                     LyricLine(line.startMs, line.text, words: line.words),
                 ],
-                synced: parsed.synced,
-                offsetMs: parsed.offsetMs,
-                source: parsed.source,
-                format: parsed.format,
+                synced: effectiveParsed.synced,
+                offsetMs: effectiveParsed.offsetMs,
+                source: effectiveParsed.source,
+                format: effectiveParsed.format,
               );
         final base = LekisText.lyricsActive.copyWith(
           color: theme.colorScheme.onSurface,
@@ -137,7 +148,7 @@ class LyricsView extends ConsumerWidget {
         if (lyricsStyle == LyricsStyle.ensemble) {
           return EnsembleLyrics(
             key: ValueKey('ensemble-$trackId'),
-            lyrics: parsed,
+            lyrics: effectiveParsed,
             style: style,
             translation: showTranslation,
             reduceMotion: lowPower,
@@ -189,11 +200,24 @@ class LyricsView extends ConsumerWidget {
               format: lyricsFormat,
             ),
           ),
-        if (showOffsetBar && synced)
+        if (hasLyrics)
           Positioned(
             right: LekisSpacing.md,
             bottom: LekisSpacing.md,
-            child: _LyricsOffsetBar(trackId: trackId, offsetMs: offsetMs),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                LyricsAiTranslateButton(
+                  trackId: trackId,
+                  hasCached: aiTranslation != null,
+                  active: aiActive,
+                ),
+                if (showOffsetBar && synced) ...[
+                  const SizedBox(width: LekisSpacing.xs),
+                  _LyricsOffsetBar(trackId: trackId, offsetMs: offsetMs),
+                ],
+              ],
+            ),
           ),
       ],
     );

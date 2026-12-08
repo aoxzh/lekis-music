@@ -39,6 +39,7 @@ import 'equalizer_page.dart';
 import 'home_widget_tile.dart';
 import 'logs_page.dart';
 import 'lyrics_presets.dart';
+import 'lyrics_translation_page.dart';
 import 'scrobble_page.dart';
 import 'report_problem_page.dart';
 import 'settings_backup.dart';

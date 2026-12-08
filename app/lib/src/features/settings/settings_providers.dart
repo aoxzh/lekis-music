@@ -71,6 +71,35 @@ abstract final class SettingKeys {
 
   /// 家庭 Wi-Fi SSID 列表（逗号分隔；留空时所有 Wi-Fi 均视作在家）。
   static const homeSsids = 'network.home_ssids';
+
+  /// AI 歌词翻译后端：`ollama` / `openai_compatible` / `hy_mt_local`。
+  static const lyricsTranslatorProvider = 'lyrics.translator.provider';
+
+  /// AI 歌词翻译 OpenAI 兼容 / Ollama 接口地址。
+  static const lyricsTranslatorBaseUrl = 'lyrics.translator.base_url';
+
+  /// AI 歌词翻译模型名称。
+  static const lyricsTranslatorModel = 'lyrics.translator.model';
+
+  /// AI 歌词翻译目标语言（如 `zh-CN`、`en`、`ja`）。
+  static const lyricsTranslatorTargetLang = 'lyrics.translator.target_lang';
+
+  /// AI 歌词翻译是否输出双语交错 LRC（`true` / `false`，默认 `true`）。
+  static const lyricsTranslatorBilingual = 'lyrics.translator.bilingual';
+
+  /// 本地离线 `HY-MT 1.8B` 选中的模型 ID。
+  static const lyricsTranslatorHymtModelId = 'lyrics.translator.hymt_model_id';
+
+  /// 可选自定义 `llama-server` 可执行文件路径。
+  static const lyricsTranslatorLlamaServerPath =
+      'lyrics.translator.llama_server_path';
+
+  /// 本地 `llama-server` 空闲自动卸载秒数（默认 `300`，`0` 表示不自动卸载）。
+  static const lyricsTranslatorIdleUnloadSecs =
+      'lyrics.translator.idle_unload_secs';
+
+  /// 翻译 API Key 在系统加密凭据库中的固定引用键（仅写不回传明文）。
+  static const lyricsTranslatorApiKeyRef = 'lyrics.translator.api_key';
 }
 
 enum ReplayGainMode {

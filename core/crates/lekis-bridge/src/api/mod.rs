@@ -8,6 +8,7 @@ pub mod dto;
 pub mod error;
 pub mod global_hotkeys;
 pub mod lyric_search;
+pub mod lyrics_translation;
 pub mod media_controls;
 pub mod music_export;
 pub mod podcast;

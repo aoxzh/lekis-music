@@ -171,6 +171,30 @@ impl PluginService {
             .set_setting(&plugin_id, &key, &value)
             .await
     }
+
+    /// 检查社区目录中是否有已安装插件的 SemVer 新版本。
+    pub async fn check_plugin_updates(
+        &self,
+        catalog_url: String,
+    ) -> Result<Vec<lekis_plugin_host::PluginUpdateInfo>> {
+        let s = self.services.clone();
+        self.run(async move { s.plugins.check_updates(&catalog_url).await })
+            .await
+    }
+
+    /// 使用受信 Ed25519 公钥（base64，32 字节）校验已安装插件的清单签名。
+    pub async fn verify_plugin_manifest_signature(
+        &self,
+        plugin_id: String,
+        trusted_public_key_b64: String,
+    ) -> Result<bool> {
+        let s = self.services.clone();
+        self.run(async move {
+            s.plugins
+                .verify_manifest_signature(&plugin_id, &trusted_public_key_b64)
+        })
+        .await
+    }
 }
 
 impl LekisCore {
@@ -278,6 +302,27 @@ impl LekisCore {
     ) -> Result<()> {
         self.plugin_service()
             .set_plugin_setting(plugin_id, key, value)
+            .await
+    }
+
+    /// 检查社区目录中是否有已安装插件的 SemVer 新版本。
+    pub async fn check_plugin_updates(
+        &self,
+        catalog_url: String,
+    ) -> Result<Vec<lekis_plugin_host::PluginUpdateInfo>> {
+        self.plugin_service()
+            .check_plugin_updates(catalog_url)
+            .await
+    }
+
+    /// 使用受信 Ed25519 公钥（base64，32 字节）校验已安装插件的清单签名。
+    pub async fn verify_plugin_manifest_signature(
+        &self,
+        plugin_id: String,
+        trusted_public_key_b64: String,
+    ) -> Result<bool> {
+        self.plugin_service()
+            .verify_plugin_manifest_signature(plugin_id, trusted_public_key_b64)
             .await
     }
 }

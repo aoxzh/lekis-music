@@ -15,6 +15,7 @@ import '../settings/widgets/settings_widgets.dart';
 import '../sources/common.dart';
 import 'plugin_format.dart';
 import 'plugin_browse_page.dart';
+import 'plugin_updates_sheet.dart';
 import 'strings.dart';
 
 /// A settings page on mobile, a centred detail window on desktop.
@@ -124,6 +125,10 @@ class _PluginDetailSheetState extends State<_PluginDetailSheet> {
                     : PluginStrings.disabled,
                 emphasised: plugin.enabled,
               ),
+              _InfoChip(
+                label: describePluginSignature(plugin.signatureStatus).label,
+                emphasised: describePluginSignature(plugin.signatureStatus).isValid,
+              ),
             ],
           ),
           if (plugin.compatibility == 'mygo') ...[
@@ -159,6 +164,10 @@ class _PluginDetailSheetState extends State<_PluginDetailSheet> {
                 (PluginStrings.author, plugin.author!),
               if (plugin.homepage != null && plugin.homepage!.isNotEmpty)
                 (PluginStrings.homepage, plugin.homepage!),
+              (
+                PluginStrings.signature,
+                describePluginSignature(plugin.signatureStatus).label,
+              ),
               (PluginStrings.directory, plugin.directory),
               (
                 PluginStrings.permissions,
@@ -166,6 +175,17 @@ class _PluginDetailSheetState extends State<_PluginDetailSheet> {
               ),
             ],
           ),
+          if (plugin.error == null)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                key: const ValueKey('plugin.verify-signature'),
+                icon: const Icon(Icons.verified_user_outlined, size: 18),
+                label: Text(PluginStrings.verifySignature),
+                onPressed: () =>
+                    showVerifyPluginSignatureDialog(context, plugin),
+              ),
+            ),
           const SizedBox(height: LekisSpacing.xl),
           if (plugin.error == null &&
               plugin.permissions.nativeAndroid &&

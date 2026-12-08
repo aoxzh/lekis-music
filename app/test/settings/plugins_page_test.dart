@@ -42,6 +42,8 @@ PluginInfoDto _plugin({
     storageKb: 2048,
   ),
   settings: const [],
+  signatureStatus: 'unsigned',
+  hasPublicKey: false,
 );
 
 class _FakePluginListNotifier extends PluginListNotifier {

@@ -8,7 +8,7 @@ import 'library.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`
 
 /// One source-plugin browse page, using ordinary playback track IDs.
 class PluginBrowsePageDto {
@@ -116,6 +116,12 @@ class PluginInfoDto {
   /// 设置项。
   final List<PluginSettingDto> settings;
 
+  /// Ed25519 清单签名状态：`unsigned` / `signed_valid` / `signed_invalid` / `signed_unverified`。
+  final String signatureStatus;
+
+  /// 是否在清单中声明了发布者 Ed25519 公钥。
+  final bool hasPublicKey;
+
   const PluginInfoDto({
     required this.id,
     required this.name,
@@ -133,6 +139,8 @@ class PluginInfoDto {
     this.homepage,
     required this.permissions,
     required this.settings,
+    required this.signatureStatus,
+    required this.hasPublicKey,
   });
 
   @override
@@ -152,7 +160,9 @@ class PluginInfoDto {
       author.hashCode ^
       homepage.hashCode ^
       permissions.hashCode ^
-      settings.hashCode;
+      settings.hashCode ^
+      signatureStatus.hashCode ^
+      hasPublicKey.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -174,7 +184,9 @@ class PluginInfoDto {
           author == other.author &&
           homepage == other.homepage &&
           permissions == other.permissions &&
-          settings == other.settings;
+          settings == other.settings &&
+          signatureStatus == other.signatureStatus &&
+          hasPublicKey == other.hasPublicKey;
 }
 
 /// 插件声明的权限摘要。
@@ -295,6 +307,57 @@ class PluginSettingDto {
           value == other.value &&
           hasValue == other.hasValue &&
           secret == other.secret;
+}
+
+/// 从远端社区目录比对得到的可用插件更新（SemVer）。
+class PluginUpdateInfoDto {
+  /// 插件反向域名 ID。
+  final String id;
+
+  /// 当前已安装版本。
+  final String currentVersion;
+
+  /// 远端最新版本。
+  final String latestVersion;
+
+  /// `.zip` 下载地址。
+  final String downloadUrl;
+
+  /// 可选 SHA-256 校验和。
+  final String? sha256;
+
+  /// 可选更新说明。
+  final String? changelog;
+
+  const PluginUpdateInfoDto({
+    required this.id,
+    required this.currentVersion,
+    required this.latestVersion,
+    required this.downloadUrl,
+    this.sha256,
+    this.changelog,
+  });
+
+  @override
+  int get hashCode =>
+      id.hashCode ^
+      currentVersion.hashCode ^
+      latestVersion.hashCode ^
+      downloadUrl.hashCode ^
+      sha256.hashCode ^
+      changelog.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is PluginUpdateInfoDto &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          currentVersion == other.currentVersion &&
+          latestVersion == other.latestVersion &&
+          downloadUrl == other.downloadUrl &&
+          sha256 == other.sha256 &&
+          changelog == other.changelog;
 }
 
 /// 插件返回的官方视频页。

@@ -47,6 +47,8 @@ const _plugin = PluginInfoDto(
     storageKb: 0,
   ),
   settings: [],
+  signatureStatus: 'unsigned',
+  hasPublicKey: false,
 );
 
 class _Playback extends PlaybackController {

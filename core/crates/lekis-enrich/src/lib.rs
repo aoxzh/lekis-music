@@ -27,6 +27,8 @@ pub mod artwork_ingest;
 pub mod bangumi;
 pub mod cache;
 pub mod http;
+/// 本地离线 `HY-MT` `llama-server` 子进程拉起与空闲自动卸载管理。
+pub mod hymt_server;
 pub mod providers;
 pub mod providers_extra;
 /// 注音歌词（UIX-11）：给中文歌词逐字标拼音，渲染成 ruby。
@@ -47,6 +49,10 @@ mod ruby_ja_data;
 use async_trait::async_trait;
 use lekis_types::{LyricsFormat, Result};
 
+pub use hymt_server::{
+    detect_system_ram_mb, parse_proc_meminfo_mb, resolve_llama_server_binary, HyMtServerConfig,
+    HyMtServerManager, HyMtServerStatus, DEFAULT_IDLE_UNLOAD_SECS, LOW_MEMORY_THRESHOLD_MB,
+};
 pub use qq_lyrics::QqLyrics;
 pub use scoring::{score_match, similarity, Explanation};
 pub use scrobble::{

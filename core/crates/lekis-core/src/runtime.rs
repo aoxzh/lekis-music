@@ -69,6 +69,14 @@ pub(crate) struct Services {
     >,
     /// 精细网络与电量环境状态（SRC-14）。
     pub(crate) network_env: std::sync::RwLock<crate::platform::NetworkEnvironment>,
+    /// 本地离线 `HY-MT 1.8B` `llama-server` 进程管理器（阶段 C1）。
+    pub(crate) hymt_server: Arc<lekis_enrich::HyMtServerManager>,
+    /// 正在进行的 `HY-MT` 模型下载进度表。
+    pub(crate) hymt_downloads: Arc<
+        tokio::sync::Mutex<
+            std::collections::BTreeMap<String, crate::lyrics_translation::HyMtDownloadProgress>,
+        >,
+    >,
 }
 
 impl Services {
@@ -451,6 +459,8 @@ pub(crate) fn build_services(
         cast,
         watchers: std::sync::Mutex::new(std::collections::HashMap::new()),
         network_env: std::sync::RwLock::new(crate::platform::NetworkEnvironment::default()),
+        hymt_server: Arc::new(lekis_enrich::HyMtServerManager::new()),
+        hymt_downloads: Arc::default(),
     });
 
     // 启动时：让播放相关设置生效，并给文件系统源预先登记 VFS（不发网络请求）。

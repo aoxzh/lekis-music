@@ -28,6 +28,7 @@ import 'api/dto/source.dart';
 import 'api/error.dart';
 import 'api/global_hotkeys.dart';
 import 'api/lyric_search.dart';
+import 'api/lyrics_translation.dart';
 import 'api/media_controls.dart';
 import 'api/music_export.dart';
 import 'api/podcast.dart';
@@ -216,6 +217,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   TagWriteResultDto dco_decode_box_autoadd_tag_write_result_dto(dynamic raw);
 
   @protected
+  TrackLyricsTranslationDto dco_decode_box_autoadd_track_lyrics_translation_dto(
+    dynamic raw,
+  );
+
+  @protected
   TrackOverlayDto dco_decode_box_autoadd_track_overlay_dto(dynamic raw);
 
   @protected
@@ -352,6 +358,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   HealthIssueKindDto dco_decode_health_issue_kind_dto(dynamic raw);
 
   @protected
+  HyMtModelStatusDto dco_decode_hy_mt_model_status_dto(dynamic raw);
+
+  @protected
   int dco_decode_i_32(dynamic raw);
 
   @protected
@@ -451,6 +460,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<GenreCountDto> dco_decode_list_genre_count_dto(dynamic raw);
 
   @protected
+  List<HyMtModelStatusDto> dco_decode_list_hy_mt_model_status_dto(dynamic raw);
+
+  @protected
   List<LetterOffsetDto> dco_decode_list_letter_offset_dto(dynamic raw);
 
   @protected
@@ -498,6 +510,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<PluginSettingDto> dco_decode_list_plugin_setting_dto(dynamic raw);
+
+  @protected
+  List<PluginUpdateInfoDto> dco_decode_list_plugin_update_info_dto(dynamic raw);
 
   @protected
   List<PodcastChapterDto> dco_decode_list_podcast_chapter_dto(dynamic raw);
@@ -609,6 +624,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   LyricsRowDto dco_decode_lyrics_row_dto(dynamic raw);
 
   @protected
+  LyricsTranslationStatusDto dco_decode_lyrics_translation_status_dto(
+    dynamic raw,
+  );
+
+  @protected
   MechSoundKindDto dco_decode_mech_sound_kind_dto(dynamic raw);
 
   @protected
@@ -695,6 +715,10 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   TagWriteResultDto? dco_decode_opt_box_autoadd_tag_write_result_dto(
     dynamic raw,
   );
+
+  @protected
+  TrackLyricsTranslationDto?
+  dco_decode_opt_box_autoadd_track_lyrics_translation_dto(dynamic raw);
 
   @protected
   TrackOverlayDto? dco_decode_opt_box_autoadd_track_overlay_dto(dynamic raw);
@@ -784,6 +808,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PluginSettingDto dco_decode_plugin_setting_dto(dynamic raw);
+
+  @protected
+  PluginUpdateInfoDto dco_decode_plugin_update_info_dto(dynamic raw);
 
   @protected
   PodcastChapterDto dco_decode_podcast_chapter_dto(dynamic raw);
@@ -934,6 +961,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   TrackListeningDto dco_decode_track_listening_dto(dynamic raw);
+
+  @protected
+  TrackLyricsTranslationDto dco_decode_track_lyrics_translation_dto(
+    dynamic raw,
+  );
 
   @protected
   TrackOverlayDto dco_decode_track_overlay_dto(dynamic raw);
@@ -1195,6 +1227,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  TrackLyricsTranslationDto sse_decode_box_autoadd_track_lyrics_translation_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   TrackOverlayDto sse_decode_box_autoadd_track_overlay_dto(
     SseDeserializer deserializer,
   );
@@ -1373,6 +1410,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  HyMtModelStatusDto sse_decode_hy_mt_model_status_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   int sse_decode_i_32(SseDeserializer deserializer);
 
   @protected
@@ -1504,6 +1546,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<HyMtModelStatusDto> sse_decode_list_hy_mt_model_status_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<LetterOffsetDto> sse_decode_list_letter_offset_dto(
     SseDeserializer deserializer,
   );
@@ -1573,6 +1620,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<PluginSettingDto> sse_decode_list_plugin_setting_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<PluginUpdateInfoDto> sse_decode_list_plugin_update_info_dto(
     SseDeserializer deserializer,
   );
 
@@ -1714,6 +1766,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   LyricsRowDto sse_decode_lyrics_row_dto(SseDeserializer deserializer);
 
   @protected
+  LyricsTranslationStatusDto sse_decode_lyrics_translation_status_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   MechSoundKindDto sse_decode_mech_sound_kind_dto(SseDeserializer deserializer);
 
   @protected
@@ -1826,6 +1883,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  TrackLyricsTranslationDto?
+  sse_decode_opt_box_autoadd_track_lyrics_translation_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   TrackOverlayDto? sse_decode_opt_box_autoadd_track_overlay_dto(
     SseDeserializer deserializer,
   );
@@ -1929,6 +1992,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PluginSettingDto sse_decode_plugin_setting_dto(SseDeserializer deserializer);
+
+  @protected
+  PluginUpdateInfoDto sse_decode_plugin_update_info_dto(
+    SseDeserializer deserializer,
+  );
 
   @protected
   PodcastChapterDto sse_decode_podcast_chapter_dto(
@@ -2113,6 +2181,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   TrackListeningDto sse_decode_track_listening_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  TrackLyricsTranslationDto sse_decode_track_lyrics_translation_dto(
     SseDeserializer deserializer,
   );
 
@@ -2444,6 +2517,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_track_lyrics_translation_dto(
+    TrackLyricsTranslationDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_track_overlay_dto(
     TrackOverlayDto self,
     SseSerializer serializer,
@@ -2663,6 +2742,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_hy_mt_model_status_dto(
+    HyMtModelStatusDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_i_32(int self, SseSerializer serializer);
 
   @protected
@@ -2825,6 +2910,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_hy_mt_model_status_dto(
+    List<HyMtModelStatusDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_letter_offset_dto(
     List<LetterOffsetDto> self,
     SseSerializer serializer,
@@ -2911,6 +3002,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_plugin_setting_dto(
     List<PluginSettingDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_plugin_update_info_dto(
+    List<PluginUpdateInfoDto> self,
     SseSerializer serializer,
   );
 
@@ -3101,6 +3198,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_lyrics_row_dto(LyricsRowDto self, SseSerializer serializer);
 
   @protected
+  void sse_encode_lyrics_translation_status_dto(
+    LyricsTranslationStatusDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_mech_sound_kind_dto(
     MechSoundKindDto self,
     SseSerializer serializer,
@@ -3245,6 +3348,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_opt_box_autoadd_track_lyrics_translation_dto(
+    TrackLyricsTranslationDto? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_track_overlay_dto(
     TrackOverlayDto? self,
     SseSerializer serializer,
@@ -3382,6 +3491,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_plugin_setting_dto(
     PluginSettingDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_plugin_update_info_dto(
+    PluginUpdateInfoDto self,
     SseSerializer serializer,
   );
 
@@ -3625,6 +3740,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_track_listening_dto(
     TrackListeningDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_track_lyrics_translation_dto(
+    TrackLyricsTranslationDto self,
     SseSerializer serializer,
   );
 

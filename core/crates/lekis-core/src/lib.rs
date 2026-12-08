@@ -53,6 +53,7 @@ mod folders;
 mod health;
 mod lyrics_local;
 mod lyrics_lookup;
+pub mod lyrics_translation;
 pub mod music_export;
 mod offline;
 pub mod radio;
@@ -91,8 +92,12 @@ pub use lekis_playback::{
 };
 pub use lekis_plugin_host::{
     register_native_plugin_executor, AndroidNativeSpec, NativePluginExecutor, NativePluginRequest,
+    PluginUpdateInfo,
 };
 pub use lekis_vfs::ShareInfo;
+pub use lyrics_translation::{
+    HyMtModelStatus, LyricsTranslationStatus, TrackLyricsTranslation, TRANSLATOR_API_KEY_REF,
+};
 pub use platform::{
     evaluate_network_away, CredentialStore, MemoryCredentialStore, NetworkEnvironment,
     PlatformServices,
@@ -298,6 +303,7 @@ impl LekisCore {
 
 impl Drop for LekisCore {
     fn drop(&mut self) {
+        self.services.hymt_server.stop_best_effort();
         let _ = self.services.engine.send(EngineCommand::Shutdown);
         // shutdown_background 在任何上下文里都可以安全调用（包括 async 上下文）。
         if let Some(rt) = self.runtime.take() {
