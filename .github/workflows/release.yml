@@ -616,7 +616,10 @@ jobs:
             while IFS= read -r file; do sha256sum "$file"; done > SHA256SUMS.txt
           cat SHA256SUMS.txt
           cd ..
-          notes="docs/release-notes-$VERSION.md"
+          notes="docs/releases/release-notes-$VERSION.md"
+          if [ ! -f "$notes" ]; then
+            notes="docs/release-notes-$VERSION.md"
+          fi
           if [ ! -f "$notes" ]; then
             notes=dist/release-notes.md
             printf 'Lekis %s\n\nSee [CHANGELOG.md](CHANGELOG.md).\n' "$VERSION" > "$notes"
