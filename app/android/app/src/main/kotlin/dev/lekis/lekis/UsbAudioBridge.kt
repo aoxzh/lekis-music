@@ -121,6 +121,27 @@ object UsbAudioBridge {
             val encodings = JSONArray()
             for (e in d.encodings) encodings.put(e)
             obj.put("encodings", encodings)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                try {
+                    val profiles = JSONArray()
+                    for (p in d.audioProfiles) {
+                        val pRates = JSONArray()
+                        for (r in p.sampleRates) pRates.put(r)
+                        val pMasks = JSONArray()
+                        for (cm in p.channelMasks) pMasks.put(cm)
+                        profiles.put(
+                            JSONObject()
+                                .put("format", p.format)
+                                .put("encapsulation", p.encapsulationType)
+                                .put("rates", pRates)
+                                .put("masks", pMasks),
+                        )
+                    }
+                    obj.put("profiles", profiles)
+                } catch (e: Throwable) {
+                    Log.w(TAG, "getAudioProfiles(${d.id}) failed", e)
+                }
+            }
             val mixers = JSONArray()
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
                 val am = audioManager
@@ -136,6 +157,18 @@ object UsbAudioBridge {
                                     .put("behavior", m.mixerBehavior),
                             )
                         }
+                        val pref = am.getPreferredMixerAttributes(mediaAttributes, d)
+                        if (pref != null) {
+                            val pf = pref.format
+                            obj.put(
+                                "preferred",
+                                JSONObject()
+                                    .put("encoding", pf.encoding)
+                                    .put("rate", pf.sampleRate)
+                                    .put("mask", pf.channelMask)
+                                    .put("behavior", pref.mixerBehavior),
+                            )
+                        }
                     } catch (e: Throwable) {
                         Log.w(TAG, "getSupportedMixerAttributes(${d.id}) failed", e)
                     }
@@ -145,6 +178,30 @@ object UsbAudioBridge {
             devices.put(obj)
         }
         root.put("devices", devices)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val am = audioManager
+            if (am != null) {
+                try {
+                    val direct = JSONArray()
+                    for (p in am.getDirectProfilesForAttributes(mediaAttributes)) {
+                        val pRates = JSONArray()
+                        for (r in p.sampleRates) pRates.put(r)
+                        val pMasks = JSONArray()
+                        for (cm in p.channelMasks) pMasks.put(cm)
+                        direct.put(
+                            JSONObject()
+                                .put("format", p.format)
+                                .put("encapsulation", p.encapsulationType)
+                                .put("rates", pRates)
+                                .put("masks", pMasks),
+                        )
+                    }
+                    root.put("directProfiles", direct)
+                } catch (e: Throwable) {
+                    Log.w(TAG, "getDirectProfilesForAttributes failed", e)
+                }
+            }
+        }
         return root.toString()
     }
 
@@ -165,9 +222,20 @@ object UsbAudioBridge {
             return channelMask == mask || channelMask == 0 || mask == 0
         }
         val matched = supported.filter { formatMatches(it) }
-        val chosen = matched.firstOrNull { it.mixerBehavior == AudioMixerAttributes.MIXER_BEHAVIOR_BIT_PERFECT }
-            ?: matched.firstOrNull { it.mixerBehavior == AudioMixerAttributes.MIXER_BEHAVIOR_DEFAULT }
-            ?: matched.firstOrNull()
+        // 与 Rust 侧 match_listed 保持同一优先级：先看 behavior（BIT_PERFECT > DEFAULT），
+        // 再优先精确 channelMask（避免 HAL 把 mask=0 排在 mask=12 前面时误选 mask=0）。
+        val chosen = matched.minWithOrNull(
+            compareBy<AudioMixerAttributes>(
+                {
+                    when (it.mixerBehavior) {
+                        AudioMixerAttributes.MIXER_BEHAVIOR_BIT_PERFECT -> 0
+                        AudioMixerAttributes.MIXER_BEHAVIOR_DEFAULT -> 1
+                        else -> 2
+                    }
+                },
+                { if (it.format.channelMask == mask) 0 else 1 },
+            ),
+        )
         am.clearPreferredMixerAttributes(legacyMediaAttributes, device)
         val attrs = chosen ?: AudioMixerAttributes.Builder(
             AudioFormat.Builder()
@@ -177,6 +245,18 @@ object UsbAudioBridge {
                 .build(),
         ).setMixerBehavior(AudioMixerAttributes.MIXER_BEHAVIOR_DEFAULT).build()
         return if (am.setPreferredMixerAttributes(mediaAttributes, device, attrs)) {
+            val active = try {
+                am.getPreferredMixerAttributes(mediaAttributes, device)
+            } catch (_: Throwable) {
+                null
+            }
+            if (active != null) {
+                val af = active.format
+                Log.i(
+                    TAG,
+                    "preferred mixer active on $deviceId: enc=${af.encoding} rate=${af.sampleRate} mask=${af.channelMask} behavior=${active.mixerBehavior}",
+                )
+            }
             "ok"
         } else {
             "error: setPreferredMixerAttributes rejected $encoding/$rate/$mask behavior ${attrs.mixerBehavior}"

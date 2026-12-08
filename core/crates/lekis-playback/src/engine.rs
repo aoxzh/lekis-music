@@ -1366,12 +1366,14 @@ impl State {
         if !self.needs_preopen() || self.session.is_none() {
             return;
         }
-        // 独占 / 比特完美会话暂不支持样本级拼接：预装没有意义，让引擎在 EOF 时
-        // 走普通路径（queue.advance + 重建会话）。
-        if self
-            .session
-            .as_ref()
-            .is_some_and(Session::native_bit_perfect)
+        // 独占 / USB 直出模式（含回退到共享采样率锁定的曲目）不做样本级拼接：
+        // 避免上一首 44.1→88.2 kHz 的共享流把下一首 96/192 kHz 原生曲目锁死在旧采样率上，
+        // 让引擎在 EOF 时重启会话重新协商。
+        if self.mode == OutputMode::Exclusive
+            || self
+                .session
+                .as_ref()
+                .is_some_and(Session::native_bit_perfect)
         {
             return;
         }

@@ -501,39 +501,70 @@ impl AudioOutput for CpalOutput {
         };
 
         // Android：文件采样率不在混音器列表里时，锁到最小整数倍并自己开 AAudio，
-        // 避免 HAL 把 DAC 开到它的最高采样率。锁不上才清掉首选属性，走普通共享流。
+        // 避免 HAL 把 DAC 开到它的最高采样率。若某个容器（如 PCM_I32）被 AAudio 拒绝，
+        // 在同一锁定采样率上顺次重试更窄容器，全部失败才清掉首选属性走普通共享流。
         #[cfg(target_os = "android")]
-        if let Some(plan) = super::usb_direct::prepare_shared_lock(requested) {
-            match super::aaudio_direct::AaudioDirectStream::start_f32(
-                plan.device_id,
-                plan.format,
-                plan.packing,
-                source,
-            ) {
-                Ok(stream) => {
-                    let format = stream.format();
-                    self.usb = Some(stream);
-                    self.playing = true;
-                    self.format = Some(format);
-                    self.mode = OutputMode::Shared;
-                    super::usb_direct::mark_active_global();
-                    return Ok(format);
-                }
-                Err(failure) => {
-                    tracing::warn!(
-                        target: "playback::usb",
-                        error = %failure.error,
-                        "USB sample-rate lock was rejected; opening the normal shared stream"
-                    );
-                    super::usb_direct::mark_failed_global(&failure.error.message);
-                    match failure.source {
-                        Some(recovered) => source = recovered,
-                        None => return Err(failure.error),
+        {
+            let candidates = super::usb_direct::shared_lock_candidates_global(requested);
+            if candidates.is_empty() {
+                super::usb_direct::on_shared_output_global();
+            } else {
+                let mut last_error: Option<LekisError> = None;
+                for plan in candidates {
+                    if let Err(err) =
+                        super::usb_direct::activate_shared_lock_global(requested, &plan)
+                    {
+                        last_error = Some(err);
+                        continue;
+                    }
+                    match super::aaudio_direct::AaudioDirectStream::start_f32(
+                        plan.device_id,
+                        plan.format,
+                        plan.packing,
+                        source,
+                    ) {
+                        Ok(stream) => {
+                            let format = stream.format();
+                            self.usb = Some(stream);
+                            self.playing = true;
+                            self.format = Some(format);
+                            self.mode = OutputMode::Shared;
+                            super::usb_direct::mark_active_global();
+                            return Ok(format);
+                        }
+                        Err(failure) => {
+                            tracing::warn!(
+                                target: "playback::usb",
+                                rate = plan.format.sample_rate,
+                                packing = ?plan.packing,
+                                error = %failure.error,
+                                "USB sample-rate lock container rejected; trying next candidate"
+                            );
+                            last_error = Some(failure.error);
+                            match failure.source {
+                                Some(recovered) => source = recovered,
+                                None => {
+                                    let err = last_error.unwrap_or_else(|| {
+                                        LekisError::internal(
+                                            "AAudio rate-lock dropped sample source",
+                                        )
+                                    });
+                                    super::usb_direct::mark_failed_global(&err.message);
+                                    return Err(err);
+                                }
+                            }
+                        }
                     }
                 }
+                if let Some(err) = last_error {
+                    tracing::warn!(
+                        target: "playback::usb",
+                        error = %err,
+                        "all USB sample-rate lock containers rejected; opening normal shared stream"
+                    );
+                    super::usb_direct::mark_failed_global(&err.message);
+                }
             }
-        } else {
-            super::usb_direct::on_shared_output_global();
         }
 
         let device = self.find_device(device_id)?;

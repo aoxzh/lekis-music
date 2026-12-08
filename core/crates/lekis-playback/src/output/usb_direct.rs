@@ -317,24 +317,29 @@ pub fn match_listed(
     best.map(|(_, _, _, format, packing)| (format, packing))
 }
 
-/// 共享输出（f32）要锁到 `rate` 时，挑一个能装下转换结果的容器。
+/// 共享输出（f32）要锁到 `rate` 时，按优先级列出所有能装下转换结果的容器。
 ///
 /// 越宽越好：32 bit、24 bit、16 bit，最后才是 float。同一宽度里比特完美优先，
-/// 声道掩码优先精确匹配。重采样之后的样本本来就不是比特完美，宽容器只是少丢精度。
-fn match_shared_container(
+/// 声道掩码优先精确匹配。当 AAudio 拒绝某个容器（例如部分 ROM 拒绝 `PCM_I32` 或
+/// `PCM_I24_PACKED`）时，调用方可以在**同一锁定采样率**上顺次重试下一个容器，
+/// 避免直接退回系统默认混音率（常见 384 kHz）。
+fn match_shared_containers(
     rate: u32,
     channels: u16,
     formats: &[MixerFormat],
-) -> Option<(MixerFormat, NativePacking)> {
-    let mask = channel_mask_for(channels)?;
+) -> Vec<(MixerFormat, NativePacking)> {
+    let Some(mask) = channel_mask_for(channels) else {
+        return Vec::new();
+    };
     const ORDER: [(i32, NativePacking); 4] = [
         (encoding::PCM_32BIT, NativePacking::Int32),
         (encoding::PCM_24BIT_PACKED, NativePacking::Int24Packed),
         (encoding::PCM_16BIT, NativePacking::Int16),
         (encoding::PCM_FLOAT, NativePacking::Float32),
     ];
-    let mut best: Option<(usize, u8, u8, MixerFormat, NativePacking)> = None;
+    let mut ranked: Vec<(usize, u8, u8, MixerFormat, NativePacking)> = Vec::new();
     for (enc_rank, &(encoding, packing)) in ORDER.iter().enumerate() {
+        let mut best_for_enc: Option<(u8, u8, MixerFormat)> = None;
         for format in formats {
             if format.sample_rate != rate || format.encoding != encoding {
                 continue;
@@ -353,17 +358,33 @@ fn match_shared_container(
             } else {
                 continue;
             };
-            let rank = (enc_rank, behavior_rank, mask_rank);
-            if best
+            if best_for_enc
                 .as_ref()
-                .map(|item| rank < (item.0, item.1, item.2))
+                .map(|item| (behavior_rank, mask_rank) < (item.0, item.1))
                 .unwrap_or(true)
             {
-                best = Some((enc_rank, behavior_rank, mask_rank, *format, packing));
+                best_for_enc = Some((behavior_rank, mask_rank, *format));
             }
         }
+        if let Some((behavior_rank, mask_rank, format)) = best_for_enc {
+            ranked.push((enc_rank, behavior_rank, mask_rank, format, packing));
+        }
     }
-    best.map(|(_, _, _, format, packing)| (format, packing))
+    ranked.sort_by_key(|item| (item.0, item.1, item.2));
+    ranked
+        .into_iter()
+        .map(|(_, _, _, format, packing)| (format, packing))
+        .collect()
+}
+
+fn match_shared_container(
+    rate: u32,
+    channels: u16,
+    formats: &[MixerFormat],
+) -> Option<(MixerFormat, NativePacking)> {
+    match_shared_containers(rate, channels, formats)
+        .into_iter()
+        .next()
 }
 
 fn source_bits(native: NativeSampleFormat) -> (u8, bool) {
@@ -538,8 +559,13 @@ impl UsbDirectController {
             None => {
                 // 这首歌的格式不能直出：清掉上一首设的首选属性，让普通输出不被锁在旧格式上。
                 self.release();
+                let kind = if device.supports_bit_perfect() {
+                    "bit-perfect mixer"
+                } else {
+                    "matching USB mixer"
+                };
                 let msg = format!(
-                    "{} has no bit-perfect mixer for {} Hz / {} ch / {}{}",
+                    "{} has no {kind} for {} Hz / {} ch / {}{}",
                     device.name,
                     requested.sample_rate,
                     requested.channels,
@@ -700,14 +726,40 @@ impl UsbDirectController {
         None
     }
 
-    /// 把共享输出的采样率锁到 [`Self::shared_lock_plan`] 选出的格式上。
+    /// 与 [`Self::shared_lock_plan`] 选出的**同一个目标采样率**对应的所有候选容器（按位宽降序）。
     ///
-    /// 设置失败时返回 `None`（状态已写成失败）。调用方再退回设备默认采样率。
-    pub fn prepare_shared_lock(&mut self, content: PcmFormat) -> Option<UsbPlan> {
-        let plan = self.shared_lock_plan(content)?;
-        if self.activate(&plan).is_err() {
-            return None;
+    /// 调用方可以在 AAudio 拒绝首选容器时顺次重试下一个容器，保持已规划好的采样率不变。
+    pub fn shared_lock_candidates(&mut self, content: PcmFormat) -> Vec<UsbPlan> {
+        let Some(primary) = self.shared_lock_plan(content) else {
+            return Vec::new();
+        };
+        let Some(probe) = self.probe_cached() else {
+            return vec![primary];
+        };
+        let Some(device) = probe.devices.iter().find(|d| d.id == primary.device_id) else {
+            return vec![primary];
+        };
+        let list = match_shared_containers(
+            primary.format.sample_rate,
+            primary.format.channels,
+            &device.mixer_formats,
+        );
+        if list.is_empty() {
+            return vec![primary];
         }
+        list.into_iter()
+            .map(|(mixer, packing)| UsbPlan {
+                device_id: primary.device_id,
+                mixer,
+                packing,
+                format: primary.format,
+            })
+            .collect()
+    }
+
+    /// 激活一个共享速率锁定候选方案，并更新 UI 状态。
+    pub fn activate_shared_lock(&mut self, content: PcmFormat, plan: &UsbPlan) -> Result<()> {
+        self.activate(plan)?;
         let (bits, float) = match plan.packing {
             NativePacking::Float32 => (32, true),
             other => (other.valid_bits(), false),
@@ -727,6 +779,15 @@ impl UsbDirectController {
         self.status.message = Some(code.to_string());
         self.status.device_supports_bit_perfect = false;
         self.status.state = UsbDirectState::Ready;
+        Ok(())
+    }
+
+    /// 把共享输出的采样率锁到 [`Self::shared_lock_plan`] 选出的格式上。
+    ///
+    /// 设置失败时返回 `None`（状态已写成失败）。调用方再退回设备默认采样率。
+    pub fn prepare_shared_lock(&mut self, content: PcmFormat) -> Option<UsbPlan> {
+        let plan = self.shared_lock_plan(content)?;
+        self.activate_shared_lock(content, &plan).ok()?;
         Some(plan)
     }
 
@@ -929,10 +990,16 @@ pub(crate) fn shared_lock_format(content: PcmFormat) -> Option<PcmFormat> {
     with_global(|controller| controller.shared_lock_plan(content).map(|plan| plan.format))
 }
 
-/// 见 [`UsbDirectController::prepare_shared_lock`]。
+/// 见 [`UsbDirectController::shared_lock_candidates`]。
 #[cfg_attr(not(target_os = "android"), allow(dead_code))]
-pub(crate) fn prepare_shared_lock(content: PcmFormat) -> Option<UsbPlan> {
-    with_global(|controller| controller.prepare_shared_lock(content))
+pub(crate) fn shared_lock_candidates_global(content: PcmFormat) -> Vec<UsbPlan> {
+    with_global(|controller| controller.shared_lock_candidates(content))
+}
+
+/// 见 [`UsbDirectController::activate_shared_lock`]。
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+pub(crate) fn activate_shared_lock_global(content: PcmFormat, plan: &UsbPlan) -> Result<()> {
+    with_global(|controller| controller.activate_shared_lock(content, plan))
 }
 
 #[cfg(test)]
@@ -1372,5 +1439,52 @@ mod tests {
             .unwrap();
         assert_eq!(plan.mixer.channel_mask, 0);
         assert_eq!(c.status().message.as_deref(), Some(STATUS_MIXER_DEFAULT));
+    }
+
+    #[test]
+    fn shared_lock_candidates_order_all_containers_at_locked_rate_and_prefer_exact_mask() {
+        // ONIX XI1 在 ColorOS 17 上每个采样率/编码同时报 mask=0 与 mask=12（behavior=0）。
+        let mut formats = Vec::new();
+        for encoding in [
+            encoding::PCM_16BIT,
+            encoding::PCM_24BIT_PACKED,
+            encoding::PCM_32BIT,
+        ] {
+            // 故意把 mask=0 放在前面，确认仍优先选精确的 STEREO (12)。
+            formats.push(MixerFormat {
+                encoding,
+                sample_rate: 88_200,
+                channel_mask: 0,
+                behavior: MIXER_BEHAVIOR_DEFAULT,
+            });
+            formats.push(MixerFormat {
+                encoding,
+                sample_rate: 88_200,
+                channel_mask: STEREO,
+                behavior: MIXER_BEHAVIOR_DEFAULT,
+            });
+        }
+        let mut c = controller(FakePlatform::with(37, vec![dac(formats)]));
+        let candidates = c.shared_lock_candidates(fmt(44_100, 2));
+        let packings: Vec<NativePacking> = candidates.iter().map(|p| p.packing).collect();
+        assert_eq!(
+            packings,
+            vec![
+                NativePacking::Int32,
+                NativePacking::Int24Packed,
+                NativePacking::Int16,
+            ]
+        );
+        assert!(candidates.iter().all(|p| p.format.sample_rate == 88_200));
+        assert!(candidates.iter().all(|p| p.mixer.channel_mask == STEREO));
+
+        // 若首个容器被 AAudio 拒绝，可激活次选容器并保持 STATUS_RESAMPLED。
+        c.activate_shared_lock(fmt(44_100, 2), &candidates[1])
+            .unwrap();
+        assert_eq!(c.status().message.as_deref(), Some(STATUS_RESAMPLED));
+        assert_eq!(
+            c.status().format.unwrap().packing,
+            NativePacking::Int24Packed
+        );
     }
 }
