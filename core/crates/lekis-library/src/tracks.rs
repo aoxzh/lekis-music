@@ -705,6 +705,27 @@ impl Library {
         .await
     }
 
+    /// 读取曲目覆盖层（没有覆盖层返回 `None`）。
+    pub async fn track_overlay(&self, id: TrackId) -> Result<Option<lekis_types::TrackOverlay>> {
+        self.read(move |conn| {
+            let raw: Option<Option<String>> = conn
+                .query_row(
+                    "SELECT overlay_json FROM track WHERE id = ?1",
+                    params![id.0],
+                    |r| r.get(0),
+                )
+                .optional()
+                .db()?;
+            let Some(raw) = raw else {
+                return Err(LekisError::not_found(format!("track {id}")));
+            };
+            Ok(raw
+                .and_then(|s| serde_json::from_str::<lekis_types::TrackOverlay>(&s).ok())
+                .filter(|o| !o.is_empty()))
+        })
+        .await
+    }
+
     /// 写入（或清除）曲目覆盖层（LIB-13 / ENR）。
     ///
     /// 覆盖层只改库里的显示与排序，**不动原始文件**；传 `None` 或空覆盖层等于清除。

@@ -17,7 +17,7 @@ pub mod sync;
 
 pub use cast::CastService;
 pub use library::enrich::ArtworkChange;
-pub use library::LibraryService;
+pub use library::{LibraryService, TrackStreamMeta};
 pub use playback::PlaybackService;
 pub use plugin::PluginService;
 pub use podcast::PodcastService;

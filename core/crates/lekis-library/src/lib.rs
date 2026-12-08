@@ -51,14 +51,16 @@ pub use library_health::{
 pub use listening::{
     AlbumListening, ArtistListening, ListeningBucket, ListeningSummary, TrackListening,
 };
-pub use lyrics::{LyricSearchVersion, LyricsRow};
+pub use lyrics::{LyricSearchVersion, LyricsRow, LyricsTranslationRow};
 pub use offline::{OfflineDownload, OfflineStats};
 pub use playback_state::PlaybackStateRow;
 pub use playlist_io::{parse_m3u, M3uEntry, PlaylistImportReport};
 pub use playlists::{Playlist, PlaylistEntry, PlaylistItem, PlaylistKind};
 pub use podcast::MAX_EPISODES_PER_FEED;
 pub use remote::{RemoteTrackRow, RemoteUpsertStats};
-pub use scanned::{quality_score, CueTrackSlice, ScannedFile, ScannedTags, UpsertStats};
+pub use scanned::{
+    quality_score, CueTrackSlice, ScannedFile, ScannedTags, SidecarHydrateTarget, UpsertStats,
+};
 pub use smart::{AllowedColumns, Rule, RuleField, RuleGroup, RuleOp, RuleValue, SmartRules};
 pub use sources::SourceInfo;
 pub use stream_cache::{StreamCacheEntry, StreamCacheStats};

@@ -299,14 +299,57 @@ pub(crate) async fn require_api_token(
         .into_response()
 }
 
-/// `/rest/*` 中间件：Subsonic 认证。失败时仍然是 HTTP 200 + `status: "failed"`，
+/// `/rest/*` 中间件：Subsonic 认证 + `POST` `application/x-www-form-urlencoded` 表单与
+/// query 参数统一合并。失败时仍然是 HTTP 200 + `status: "failed"`，
 /// 因为 Subsonic 客户端只看响应体（见 `opensubsonic` 模块头部的说明）。
 pub(crate) async fn subsonic_auth(
     State(state): State<AppState>,
     request: Request,
     next: Next,
 ) -> Response {
-    let params = Params::parse(request.uri().query().unwrap_or_default());
+    const MAX_FORM_BODY: usize = 64 * 1024;
+    let (mut parts, body) = request.into_parts();
+    let is_form_post = parts.method == axum::http::Method::POST
+        && parts
+            .headers
+            .get(axum::http::header::CONTENT_TYPE)
+            .and_then(|v| v.to_str().ok())
+            .is_some_and(|ct| {
+                ct.to_ascii_lowercase()
+                    .starts_with("application/x-www-form-urlencoded")
+            });
+
+    let body = if is_form_post {
+        match axum::body::to_bytes(body, MAX_FORM_BODY).await {
+            Ok(bytes) => {
+                let form_str = String::from_utf8_lossy(&bytes);
+                let form_str = form_str.trim();
+                if !form_str.is_empty() {
+                    let existing = parts.uri.query().unwrap_or_default();
+                    let merged = if existing.is_empty() {
+                        form_str.to_string()
+                    } else {
+                        format!("{existing}&{form_str}")
+                    };
+                    let path = parts.uri.path();
+                    if let Ok(uri) = format!("{path}?{merged}").parse::<axum::http::Uri>() {
+                        parts.uri = uri;
+                    }
+                }
+                axum::body::Body::empty()
+            }
+            Err(_) => {
+                return opensubsonic::error_response(&LekisError::invalid(
+                    "POST form body exceeds 64 KiB limit",
+                ));
+            }
+        }
+    } else {
+        body
+    };
+
+    let params = Params::parse(parts.uri.query().unwrap_or_default());
+    let request = Request::from_parts(parts, body);
     match state.auth.check_subsonic(&params, request.headers()) {
         Ok(()) => next.run(request).await,
         Err(e) => opensubsonic::error_response(&e),

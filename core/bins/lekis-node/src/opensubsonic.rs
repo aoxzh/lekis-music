@@ -46,8 +46,9 @@ use crate::datetime::{iso8601_ms, now_ms};
 use crate::params::Params;
 use crate::scan;
 use crate::AppState;
+use axum::body::Body;
 use axum::extract::{RawQuery, State};
-use axum::http::StatusCode;
+use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use axum::{Json, Router};
@@ -148,11 +149,6 @@ impl IntoResponse for SubsonicError {
     fn into_response(self) -> Response {
         error_response(&self.0)
     }
-}
-
-/// 未实现的接口：真 HTTP 状态码 + Subsonic 失败体（见模块头部「图片 / 音频流」）。
-fn not_implemented(status: StatusCode, message: &str) -> Response {
-    failed_response(status, 60, message)
 }
 
 /// 指定 HTTP 状态码 + Subsonic 错误码的响应。
@@ -674,13 +670,102 @@ async fn get_album_list2(
         "frequent" => TrackSort::MostPlayed,
         "alphabeticalByName" => TrackSort::Title,
         "alphabeticalByArtist" => TrackSort::Artist,
-        "starred" | "highest" | "byYear" | "byGenre" => {
-            // TODO(LIB-07)：`starred` 需要「列出收藏」查询，`byYear`/`byGenre` 需要 library 支持过滤。
-            let mut payload = json!({ "albumList2": { "album": [] } });
-            payload["note"] = json!(format!(
-                "album list type {kind:?} is not supported yet; returning an empty list"
-            ));
-            return Ok(ok(payload));
+        "starred" | "highest" => {
+            let loved = state.core.loved_tracks(0, MAX_PAGE).await?;
+            let mut seen = std::collections::HashSet::new();
+            let mut albums = Vec::new();
+            for row in loved {
+                if let Ok(track) = state.core.get_track(row.id).await {
+                    if let Some(aid) = track.album_id {
+                        if seen.insert(aid) {
+                            if let Ok(alb) = state.core.get_album(aid).await {
+                                albums.push(alb);
+                            }
+                        }
+                    }
+                }
+            }
+            let page: Vec<Value> = albums
+                .iter()
+                .skip(paging.offset as usize)
+                .take(paging.size as usize)
+                .map(album)
+                .collect();
+            return Ok(ok(json!({ "albumList2": { "album": page } })));
+        }
+        "byYear" => {
+            let from_year = params.get("fromYear").and_then(|s| s.parse::<i32>().ok());
+            let to_year = params.get("toYear").and_then(|s| s.parse::<i32>().ok());
+            let (Some(from_y), Some(to_y)) = (from_year, to_year) else {
+                return Err(LekisError::invalid(
+                    "byYear requires integer fromYear and toYear parameters",
+                )
+                .into());
+            };
+            let (lo, hi, desc) = if from_y <= to_y {
+                (from_y, to_y, false)
+            } else {
+                (to_y, from_y, true)
+            };
+            let mut all = Vec::new();
+            let mut scan_offset = 0u32;
+            loop {
+                let batch = state
+                    .core
+                    .list_albums(TrackSort::Title, scan_offset, MAX_PAGE)
+                    .await?;
+                let n = batch.len() as u32;
+                all.extend(
+                    batch
+                        .into_iter()
+                        .filter(|a| a.year.is_some_and(|y| y >= lo && y <= hi)),
+                );
+                if n < MAX_PAGE {
+                    break;
+                }
+                scan_offset = scan_offset.saturating_add(n);
+            }
+            all.sort_by(|a, b| {
+                let cmp = a.year.cmp(&b.year);
+                let cmp = if desc { cmp.reverse() } else { cmp };
+                cmp.then_with(|| a.title.cmp(&b.title))
+            });
+            let page: Vec<Value> = all
+                .iter()
+                .skip(paging.offset as usize)
+                .take(paging.size as usize)
+                .map(album)
+                .collect();
+            return Ok(ok(json!({ "albumList2": { "album": page } })));
+        }
+        "byGenre" => {
+            let Some(genre) = params.get("genre").map(str::trim).filter(|s| !s.is_empty()) else {
+                return Err(LekisError::invalid("missing parameter: genre").into());
+            };
+            let tracks = state
+                .core
+                .genre_tracks(genre.to_string(), 0, MAX_PAGE)
+                .await?;
+            let mut seen = std::collections::HashSet::new();
+            let mut albums = Vec::new();
+            for row in tracks {
+                if let Ok(track) = state.core.get_track(row.id).await {
+                    if let Some(aid) = track.album_id {
+                        if seen.insert(aid) {
+                            if let Ok(alb) = state.core.get_album(aid).await {
+                                albums.push(alb);
+                            }
+                        }
+                    }
+                }
+            }
+            let page: Vec<Value> = albums
+                .iter()
+                .skip(paging.offset as usize)
+                .take(paging.size as usize)
+                .map(album)
+                .collect();
+            return Ok(ok(json!({ "albumList2": { "album": page } })));
         }
         other => {
             return Err(LekisError::invalid(format!(
@@ -927,10 +1012,34 @@ async fn get_starred2(
     let paging = Paging::new(&params, MAX_PAGE);
     // `list_loved` 要求 limit 在 1..=500，`Paging` 已经夹过了。
     let rows = state.core.loved_tracks(paging.offset, paging.size).await?;
+    let mut seen_albums = std::collections::HashSet::new();
+    let mut seen_artists = std::collections::HashSet::new();
+    let mut starred_albums = Vec::new();
+    let mut starred_artists = Vec::new();
+    for row in &rows {
+        if let Ok(track) = state.core.get_track(row.id).await {
+            if let Some(aid) = track.album_id {
+                if seen_albums.insert(aid) {
+                    if let Ok(alb) = state.core.get_album(aid).await {
+                        starred_albums.push(album(&alb));
+                    }
+                }
+            }
+            for credit in &track.artists {
+                if let Some(arid) = credit.artist_id {
+                    if seen_artists.insert(arid) {
+                        if let Ok(ar) = state.core.get_artist(arid).await {
+                            starred_artists.push(artist(&ar));
+                        }
+                    }
+                }
+            }
+        }
+    }
     Ok(ok(json!({
         "starred2": {
-            "artist": [],
-            "album": [],
+            "artist": starred_artists,
+            "album": starred_albums,
             "song": songs(&state, &rows, true).await,
         }
     })))
@@ -1304,35 +1413,189 @@ async fn get_cover_art(State(state): State<AppState>, RawQuery(raw): RawQuery) -
     }
 }
 
-/// `stream` / `download`：音频流（未实现，见模块头部 TODO(NOD-06)）。
-async fn stream(State(state): State<AppState>, RawQuery(raw): RawQuery) -> Response {
+/// 解析单个 HTTP `Range: bytes=...` 请求头，返回闭区间 `(start, end_inclusive)`。
+///
+/// 不合法或超出 `total` 时返回 `Err(())`（调用方回 HTTP 416）。
+fn parse_byte_range(header_val: &str, total: u64) -> std::result::Result<(u64, u64), ()> {
+    if total == 0 {
+        return Err(());
+    }
+    let spec = header_val.trim().strip_prefix("bytes=").ok_or(())?.trim();
+    // 多区间请求不展开，取首段失败直接按 416 处理。
+    if spec.contains(',') {
+        return Err(());
+    }
+    let (start_s, end_s) = spec.split_once('-').ok_or(())?;
+    let start_s = start_s.trim();
+    let end_s = end_s.trim();
+    if start_s.is_empty() {
+        let suffix = end_s.parse::<u64>().map_err(|_| ())?;
+        if suffix == 0 {
+            return Err(());
+        }
+        let start = total.saturating_sub(suffix);
+        return Ok((start, total - 1));
+    }
+    let start = start_s.parse::<u64>().map_err(|_| ())?;
+    if start >= total {
+        return Err(());
+    }
+    let end = if end_s.is_empty() {
+        total - 1
+    } else {
+        let parsed = end_s.parse::<u64>().map_err(|_| ())?;
+        if parsed < start {
+            return Err(());
+        }
+        parsed.min(total - 1)
+    };
+    Ok((start, end))
+}
+
+fn content_type_for_track<'a>(track: &'a Track, file_name: &str) -> &'a str {
+    if let Some(audio) = &track.audio {
+        let ct = codec_content_type(&audio.codec);
+        if ct != "application/octet-stream" {
+            return ct;
+        }
+    }
+    let ext = file_name
+        .rsplit_once('.')
+        .map(|(_, e)| e.to_ascii_lowercase())
+        .unwrap_or_default();
+    match ext.as_str() {
+        "flac" => "audio/flac",
+        "mp3" => "audio/mpeg",
+        "m4a" | "mp4" | "aac" => "audio/mp4",
+        "ogg" | "oga" => "audio/ogg",
+        "opus" => "audio/opus",
+        "wav" => "audio/wav",
+        "wv" => "audio/x-wavpack",
+        "aif" | "aiff" => "audio/aiff",
+        "dsf" | "dff" => "audio/dsd",
+        _ => "application/octet-stream",
+    }
+}
+
+async fn serve_audio(
+    state: AppState,
+    raw: Option<String>,
+    headers: HeaderMap,
+    as_attachment: bool,
+) -> Response {
+    const CHUNK_SIZE: u64 = 256 * 1024;
     let params = Params::from_raw(&raw);
     let id = match required_id(&params, "id") {
         Ok(id) => id,
         Err(error) => return error_response(&error),
     };
-    // 曲目不存在就直接回 70，让客户端把这条记录标坏，而不是对 501 做无限重试。
-    match state.core.get_track(lekis_types::TrackId(id)).await {
-        Ok(_) => not_implemented(
-            StatusCode::NOT_IMPLEMENTED,
-            "stream is not implemented yet: LekisCore must expose Library::track_files so the node \
-             can resolve a track to a local path (Range streaming) or an upstream URL (302) \
-             (see TODO(NOD-06) in core/bins/lekis-node/src/opensubsonic.rs)",
-        ),
-        Err(error) => error_response(&error),
+    let track_id = lekis_types::TrackId(id);
+    let track = match state.core.get_track(track_id).await {
+        Ok(track) => track,
+        Err(error) => return error_response(&error),
+    };
+    let meta = match state.core.stat_track_stream(track_id).await {
+        Ok(meta) => meta,
+        Err(error) if error.code == ErrorCode::NotFound => {
+            return failed_response(StatusCode::NOT_FOUND, 70, &error.message);
+        }
+        Err(error) => {
+            return failed_response(StatusCode::NOT_IMPLEMENTED, 60, &error.message);
+        }
+    };
+
+    let range_hdr = headers.get(header::RANGE).and_then(|v| v.to_str().ok());
+    let (status, start, end_exclusive) = if let Some(raw_range) = range_hdr {
+        match parse_byte_range(raw_range, meta.size) {
+            Ok((s, e_incl)) => (StatusCode::PARTIAL_CONTENT, s, e_incl + 1),
+            Err(()) => {
+                let mut resp = StatusCode::RANGE_NOT_SATISFIABLE.into_response();
+                if let Ok(v) = HeaderValue::from_str(&format!("bytes */{}", meta.size)) {
+                    resp.headers_mut().insert(header::CONTENT_RANGE, v);
+                }
+                return resp;
+            }
+        }
+    } else {
+        (StatusCode::OK, 0, meta.size)
+    };
+
+    let length = end_exclusive.saturating_sub(start);
+    let core = state.core.clone();
+    let source_id = meta.source_id;
+    let path = meta.path.clone();
+    let body_stream = futures_util::stream::unfold(start, move |pos| {
+        let core = core.clone();
+        let path = path.clone();
+        async move {
+            if pos >= end_exclusive {
+                return None;
+            }
+            let next = (pos + CHUNK_SIZE).min(end_exclusive);
+            match core.read_track_range(source_id, path, pos..next).await {
+                Ok(chunk) if chunk.is_empty() => None,
+                Ok(chunk) => {
+                    let advanced = pos + chunk.len() as u64;
+                    Some((Ok::<bytes::Bytes, std::io::Error>(chunk), advanced))
+                }
+                Err(err) => Some((Err(std::io::Error::other(err.message)), end_exclusive)),
+            }
+        }
+    });
+
+    let mut resp = Response::builder()
+        .status(status)
+        .header(
+            header::CONTENT_TYPE,
+            content_type_for_track(&track, &meta.file_name),
+        )
+        .header(header::ACCEPT_RANGES, "bytes")
+        .header(header::CONTENT_LENGTH, length.to_string());
+    if status == StatusCode::PARTIAL_CONTENT {
+        resp = resp.header(
+            header::CONTENT_RANGE,
+            format!("bytes {start}-{}/{}", end_exclusive - 1, meta.size),
+        );
     }
+    if as_attachment {
+        let safe_name = meta.file_name.replace(['"', '\r', '\n', '\\'], "_");
+        resp = resp.header(
+            header::CONTENT_DISPOSITION,
+            format!("attachment; filename=\"{safe_name}\""),
+        );
+    }
+    resp.body(Body::from_stream(body_stream))
+        .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response())
+}
+
+/// `stream?id=`：按字节流式输出音频（支持 HTTP `Range` / `206 Partial Content`，NOD-06）。
+async fn stream(
+    State(state): State<AppState>,
+    RawQuery(raw): RawQuery,
+    headers: HeaderMap,
+) -> Response {
+    serve_audio(state, raw, headers, false).await
+}
+
+/// `download?id=`：带 `Content-Disposition: attachment` 的原文件下载（同样支持 `Range`）。
+async fn download(
+    State(state): State<AppState>,
+    RawQuery(raw): RawQuery,
+    headers: HeaderMap,
+) -> Response {
+    serve_audio(state, raw, headers, true).await
 }
 
 // ---------------------------------------------------------------------------
 // 路由
 // ---------------------------------------------------------------------------
 
-/// 注册一个接口的两个路径变体：`/xxx` 和 `/xxx.view`。
+/// 注册一个接口的两个路径变体（`/xxx` 与 `/xxx.view`），同时支持 `GET` 与 `POST` 表单。
 macro_rules! route_pair {
     ($router:expr, $path:literal, $handler:expr) => {
         $router
-            .route($path, get($handler))
-            .route(concat!($path, ".view"), get($handler))
+            .route($path, get($handler).post($handler))
+            .route(concat!($path, ".view"), get($handler).post($handler))
     };
 }
 
@@ -1374,6 +1637,7 @@ pub fn router() -> Router<AppState> {
     let router = route_pair!(router, "/startScan", start_scan);
 
     let router = route_pair!(router, "/getCoverArt", get_cover_art);
+    let router = route_pair!(router, "/download", download);
     route_pair!(router, "/stream", stream)
 }
 
@@ -1750,10 +2014,162 @@ mod tests {
         assert_eq!(status, StatusCode::OK);
         assert_eq!(payload(&body)["error"]["code"], 10);
 
-        // 音频流：不存在的曲目先回 70，存在的才会是 501。
+        // 音频流：不存在的曲目先回 70。
         let (status, body) = rest(&app, "stream?id=9999").await;
         assert_eq!(status, StatusCode::OK, "不存在的曲目先回 70");
         assert_eq!(payload(&body)["error"]["code"], 70);
+    }
+
+    #[test]
+    fn byte_range_parser_handles_open_closed_suffix_and_invalid() {
+        assert_eq!(parse_byte_range("bytes=0-9", 100), Ok((0, 9)));
+        assert_eq!(parse_byte_range("bytes=90-999", 100), Ok((90, 99)));
+        assert_eq!(parse_byte_range("bytes=50-", 100), Ok((50, 99)));
+        assert_eq!(parse_byte_range("bytes=-10", 100), Ok((90, 99)));
+        assert!(parse_byte_range("bytes=100-110", 100).is_err());
+        assert!(parse_byte_range("bytes=20-10", 100).is_err());
+        assert!(parse_byte_range("bytes=0-1,2-3", 100).is_err());
+        assert!(parse_byte_range("bytes=0-0", 0).is_err());
+    }
+
+    #[tokio::test]
+    async fn post_form_urlencoded_works_for_auth_and_params() {
+        let app = crate::test_support::test_app("os-post-form");
+        let form = format!(
+            "u=admin&p={}&v=1.16.1&c=test&f=json",
+            app.auth.subsonic_password()
+        );
+        let resp = app
+            .router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/rest/ping.view")
+                    .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+                    .body(Body::from(form))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), StatusCode::OK);
+        let bytes = to_bytes(resp.into_body(), 1 << 20).await.unwrap();
+        let body: JsonValue = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(payload(&body)["status"], "ok");
+    }
+
+    #[tokio::test]
+    async fn stream_and_download_serve_full_and_range_responses() {
+        let app = crate::test_support::test_app("os-stream-range");
+        let music = app.root.join("music");
+        std::fs::create_dir_all(&music).unwrap();
+        let audio_bytes = b"0123456789abcdefghijklmnopqrstuvwxyz";
+        std::fs::write(music.join("demo.mp3"), audio_bytes).unwrap();
+
+        let source_id = app
+            .core
+            .add_source(lekis_types::SourceConfig {
+                id: None,
+                kind: lekis_types::SourceKind::Local,
+                name: "local".into(),
+                addresses: vec![music.to_string_lossy().into_owned()],
+                root_path: String::new(),
+                credential_ref: None,
+                options: Default::default(),
+                enabled: true,
+            })
+            .await
+            .unwrap();
+        app.core.start_scan(source_id).await.unwrap();
+        let mut tracks = Vec::new();
+        for _ in 0..40 {
+            tracks = app
+                .core
+                .list_tracks(lekis_types::TrackQuery {
+                    sort: TrackSort::Title,
+                    offset: 0,
+                    limit: 10,
+                })
+                .await
+                .unwrap();
+            if !tracks.is_empty() {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
+        let id = tracks[0].id.0;
+
+        // 200 完整流
+        let resp = app
+            .router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri(app.rest_uri(&format!("stream?id={id}"), ""))
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), StatusCode::OK);
+        assert_eq!(resp.headers()[header::ACCEPT_RANGES], "bytes");
+        assert_eq!(resp.headers()[header::CONTENT_TYPE], "audio/mpeg");
+        let full = to_bytes(resp.into_body(), 1 << 20).await.unwrap();
+        assert_eq!(&full[..], audio_bytes);
+
+        // 206 Range 片段
+        let resp = app
+            .router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri(app.rest_uri(&format!("stream?id={id}"), ""))
+                    .header(header::RANGE, "bytes=10-19")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), StatusCode::PARTIAL_CONTENT);
+        assert_eq!(
+            resp.headers()[header::CONTENT_RANGE],
+            format!("bytes 10-19/{}", audio_bytes.len())
+        );
+        let part = to_bytes(resp.into_body(), 1 << 20).await.unwrap();
+        assert_eq!(&part[..], b"abcdefghij");
+
+        // 416 越界 Range
+        let resp = app
+            .router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri(app.rest_uri(&format!("stream?id={id}"), ""))
+                    .header(header::RANGE, "bytes=999-")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), StatusCode::RANGE_NOT_SATISFIABLE);
+
+        // download 带 Content-Disposition
+        let resp = app
+            .router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri(app.rest_uri(&format!("download?id={id}"), ""))
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), StatusCode::OK);
+        assert!(resp.headers()[header::CONTENT_DISPOSITION]
+            .to_str()
+            .unwrap()
+            .contains("demo.mp3"));
     }
 
     #[test]

@@ -311,6 +311,40 @@ impl Library {
         .await
     }
 
+    /// 从目录侧车（`.lekis-meta.json`）恢复手工标签覆盖层，不要求本地磁盘文件
+    /// （适用于通过 SMB / WebDAV / SFTP / NFS 挂载的共享目录）。
+    pub async fn apply_sidecar_tag_overrides(
+        &self,
+        id: TrackId,
+        fields: TrackTagOverrides,
+    ) -> Result<()> {
+        let fields = normalize_overrides(fields)?;
+        let json = if fields.is_empty() {
+            None
+        } else {
+            Some(
+                serde_json::to_string(&fields)
+                    .map_err(|e| LekisError::internal(format!("serialize tag overrides: {e}")))?,
+            )
+        };
+        self.write(move |conn| {
+            let tx = conn.transaction().db()?;
+            let n = tx
+                .execute(
+                    "UPDATE track SET tag_overrides_json = ?2, updated_at = ?3 WHERE id = ?1",
+                    params![id.0, json, now_ms()],
+                )
+                .db()?;
+            if n == 0 {
+                return Err(LekisError::not_found(format!("track {id}")));
+            }
+            crate::browse::refresh_track_index(&tx, id.0)?;
+            tx.commit().db()?;
+            Ok(())
+        })
+        .await
+    }
+
     /// 清除手工标签覆盖层。文件本身不变。
     pub async fn clear_track_tag_overrides(&self, id: TrackId) -> Result<()> {
         self.write(move |conn| {

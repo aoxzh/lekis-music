@@ -1,7 +1,7 @@
 //! 曲目覆盖层与音频文件标签写回领域服务。
 
 use super::LibraryService;
-use crate::LekisCore;
+use crate::{sidecars, LekisCore};
 use lekis_library::{BatchTagWriteItem, TagWriteResult};
 use lekis_types::*;
 
@@ -13,8 +13,18 @@ impl LibraryService {
         overlay: Option<TrackOverlay>,
     ) -> Result<()> {
         let s = self.services.clone();
-        self.run(async move { s.library.set_track_overlay(id, overlay).await })
-            .await?;
+        self.run(async move {
+            s.library.set_track_overlay(id, overlay).await?;
+            if let Err(error) = sidecars::persist_metadata_for_track(&s, id).await {
+                tracing::debug!(
+                    target: "core::sidecars",
+                    code = %error.code.as_str(),
+                    "persisting track overlay sidecar failed"
+                );
+            }
+            Ok(())
+        })
+        .await?;
         self.emit_library_changed();
         Ok(())
     }
@@ -33,15 +43,25 @@ impl LibraryService {
             .await
     }
 
-    /// 保存手工标签覆盖层（只改资料库，不碰文件）。
+    /// 保存手工标签覆盖层（只改资料库与目录 `.lekis-meta.json`，不碰原音频文件）。
     pub async fn set_track_tag_overrides(
         &self,
         id: TrackId,
         fields: TrackTagOverrides,
     ) -> Result<()> {
         let s = self.services.clone();
-        self.run(async move { s.library.set_track_tag_overrides(id, fields).await })
-            .await?;
+        self.run(async move {
+            s.library.set_track_tag_overrides(id, fields).await?;
+            if let Err(error) = sidecars::persist_metadata_for_track(&s, id).await {
+                tracing::debug!(
+                    target: "core::sidecars",
+                    code = %error.code.as_str(),
+                    "persisting tag overrides sidecar failed"
+                );
+            }
+            Ok(())
+        })
+        .await?;
         self.emit_library_changed();
         Ok(())
     }
@@ -49,8 +69,18 @@ impl LibraryService {
     /// 清除手工标签覆盖层。
     pub async fn clear_track_tag_overrides(&self, id: TrackId) -> Result<()> {
         let s = self.services.clone();
-        self.run(async move { s.library.clear_track_tag_overrides(id).await })
-            .await?;
+        self.run(async move {
+            s.library.clear_track_tag_overrides(id).await?;
+            if let Err(error) = sidecars::persist_metadata_for_track(&s, id).await {
+                tracing::debug!(
+                    target: "core::sidecars",
+                    code = %error.code.as_str(),
+                    "clearing tag overrides sidecar failed"
+                );
+            }
+            Ok(())
+        })
+        .await?;
         self.emit_library_changed();
         Ok(())
     }

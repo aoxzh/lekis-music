@@ -79,9 +79,13 @@ class _OrganizeSectionState extends ConsumerState<_OrganizeSection> {
     final writeSidecars = ref.watch(
       settingProvider(SettingKeys.writeEnrichSidecars),
     );
+    final writeSharedIndex = ref.watch(
+      settingProvider(SettingKeys.writeSharedIndex),
+    );
     final backfill = ref.watch(settingProvider(SettingKeys.sidecarBackfill));
     final autoMerge = ref.watch(settingProvider(SettingKeys.unifiedAutoMerge));
     final sidecarEnabled = writeSidecars.value != 'false';
+    final sharedIndexEnabled = writeSharedIndex.value != 'false';
     final sidecarHint = !sidecarEnabled
         ? SettingsStrings.writeEnrichSidecarsHint
         : backfill.value == 'done'
@@ -134,6 +138,23 @@ class _OrganizeSectionState extends ConsumerState<_OrganizeSection> {
           onTap: _merging ? null : _showMergeDialog,
         ),
         SettingsSwitchTile(
+          key: const ValueKey('scan.write-shared-index'),
+          icon: Icons.folder_copy_outlined,
+          title: SettingsStrings.writeSharedIndex,
+          subtitle: SettingsStrings.writeSharedIndexHint,
+          value: sharedIndexEnabled,
+          onChanged: writeSharedIndex.isLoading
+              ? null
+              : (v) => settingsGuard(
+                  context,
+                  () => ref
+                      .read(
+                        settingProvider(SettingKeys.writeSharedIndex).notifier,
+                      )
+                      .set(v ? 'true' : 'false'),
+                ),
+        ),
+        SettingsSwitchTile(
           icon: Icons.save_alt_rounded,
           title: SettingsStrings.writeEnrichSidecars,
           subtitle: sidecarHint,
@@ -150,6 +171,33 @@ class _OrganizeSectionState extends ConsumerState<_OrganizeSection> {
                       .set(v ? 'true' : 'false'),
                 ),
         ),
+        if (sidecarEnabled)
+          SettingsTile(
+            key: const ValueKey('enrich.sidecar-backfill-now'),
+            icon: Icons.drive_file_move_outlined,
+            title: SettingsStrings.sidecarBackfillNow,
+            subtitle: Text(SettingsStrings.sidecarBackfillNowHint),
+            onTap: backfill.isLoading
+                ? null
+                : () async {
+                    await settingsGuard(
+                      context,
+                      () => ref
+                          .read(
+                            settingProvider(
+                              SettingKeys.sidecarBackfill,
+                            ).notifier,
+                          )
+                          .set('pending'),
+                    );
+                    if (context.mounted) {
+                      showFeatureSnack(
+                        context,
+                        SettingsStrings.sidecarBackfillStarted,
+                      );
+                    }
+                  },
+          ),
         SettingsTile(
           icon: Icons.auto_fix_high_outlined,
           title: SettingsStrings.enrichReview,

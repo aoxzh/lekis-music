@@ -47,8 +47,15 @@ impl LocalVfs {
                         event.kind,
                         EventKind::Create(_) | EventKind::Modify(_) | EventKind::Remove(_)
                     );
-                    if relevant && !event.paths.is_empty() {
-                        let _ = tx.send(event.paths);
+                    if relevant {
+                        let paths: Vec<PathBuf> = event
+                            .paths
+                            .into_iter()
+                            .filter(|p| !is_ignored_watch_path(p))
+                            .collect();
+                        if !paths.is_empty() {
+                            let _ = tx.send(paths);
+                        }
                     }
                 }
                 Err(e) => {
@@ -71,6 +78,23 @@ impl LocalVfs {
         }
         full
     }
+}
+
+fn is_ignored_watch_path(path: &Path) -> bool {
+    for component in path.components() {
+        if let std::path::Component::Normal(name) = component {
+            let name = name.to_string_lossy();
+            if name == ".lekis"
+                || name == "@eaDir"
+                || name == ".lekis-meta.json"
+                || name.ends_with(".lekis-tmp")
+                || name.ends_with(".lekis-tags-backup.json")
+            {
+                return true;
+            }
+        }
+    }
+    false
 }
 
 fn to_meta(m: &std::fs::Metadata) -> FileMeta {
@@ -217,5 +241,23 @@ mod tests {
             "expected fs watcher to emit event on file creation"
         );
         Ok(())
+    }
+
+    #[test]
+    fn watch_filter_skips_internal_lekis_paths() {
+        assert!(is_ignored_watch_path(Path::new(
+            "/music/.lekis/index/abc.cbor.zst"
+        )));
+        assert!(is_ignored_watch_path(Path::new(
+            "/music/album/cover.lekis-tmp"
+        )));
+        assert!(is_ignored_watch_path(Path::new(
+            "/music/album/.lekis-meta.json"
+        )));
+        assert!(is_ignored_watch_path(Path::new(
+            "/music/album/a.flac.lekis-tags-backup.json"
+        )));
+        assert!(!is_ignored_watch_path(Path::new("/music/album/a.flac")));
+        assert!(!is_ignored_watch_path(Path::new("/music/album/cover.jpg")));
     }
 }

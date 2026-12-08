@@ -163,13 +163,23 @@ impl Services {
                         Err(_) => break,
                     }
                 }
+                let previous = match library.source_file_index(source_id).await {
+                    Ok(rows) if !rows.is_empty() => {
+                        let mut prev = lekis_scanner::PreviousScan::new();
+                        for (path, size, mtime_ms) in rows {
+                            prev.insert_file(path, size, mtime_ms);
+                        }
+                        Some(prev)
+                    }
+                    _ => None,
+                };
                 let emit_ev = events.clone();
                 match scanner
                     .scan_incremental(
                         source_id,
                         vfs.clone(),
                         Arc::new(move |ev| emit_ev.emit(ev)),
-                        None,
+                        previous.as_ref(),
                     )
                     .await
                 {

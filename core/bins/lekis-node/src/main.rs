@@ -25,6 +25,7 @@ mod md5;
 mod opensubsonic;
 mod params;
 mod scan;
+mod sync_hub;
 
 use axum::extract::{Query, State};
 use axum::http::StatusCode;
@@ -47,6 +48,8 @@ pub(crate) struct AppState {
     pub(crate) auth: Arc<auth::AuthConfig>,
     /// 扫描状态（`getScanStatus` / `startScan` 用）。
     pub(crate) scan: Arc<scan::ScanTracker>,
+    /// 无 NAS 多设备同步中枢日志根目录（`<data_dir>/sync-hub`）。
+    pub(crate) sync_dir: PathBuf,
 }
 
 #[tokio::main]
@@ -58,8 +61,10 @@ async fn main() -> anyhow::Result<()> {
         .init();
 
     let env = |k: &str, d: &str| std::env::var(k).unwrap_or_else(|_| d.to_string());
+    let data_dir = PathBuf::from(env("LEKIS_DATA_DIR", "/data"));
+    let sync_dir = data_dir.join("sync-hub");
     let config = CoreConfig {
-        data_dir: PathBuf::from(env("LEKIS_DATA_DIR", "/data")),
+        data_dir,
         cache_dir: PathBuf::from(env("LEKIS_CACHE_DIR", "/cache")),
         device_name: env("LEKIS_DEVICE_NAME", "lekis-node"),
         platform: PlatformKind::Node,
@@ -82,6 +87,7 @@ async fn main() -> anyhow::Result<()> {
         core: Arc::new(core),
         auth: Arc::new(auth::AuthConfig::from_env()),
         scan,
+        sync_dir,
     };
 
     let app = app(state);
@@ -107,7 +113,13 @@ fn app(state: AppState) -> Router {
             auth::require_api_token,
         ));
 
-    // `/rest` 走 Subsonic 自己的认证（u + t/s 或 apiKey）。
+    // `/api/sync/v1` 复用设备配对 token，提供无 NAS 场景的轻量多设备同步中枢。
+    let sync_api = sync_hub::router().route_layer(middleware::from_fn_with_state(
+        state.clone(),
+        auth::require_api_token,
+    ));
+
+    // `/rest` 走 Subsonic 自己的认证（u + t/s 或 apiKey），支持 GET 与 POST 表单。
     let rest = opensubsonic::router().route_layer(middleware::from_fn_with_state(
         state.clone(),
         auth::subsonic_auth,
@@ -117,6 +129,7 @@ fn app(state: AppState) -> Router {
         .route("/health", get(health))
         .nest("/rest", rest)
         .nest("/api/v1", api)
+        .nest("/api/sync/v1", sync_api)
         .with_state(state)
 }
 
@@ -199,12 +212,17 @@ pub(crate) mod test_support {
 
     /// 一个临时数据目录 + 指向它的 `Router`。
     pub(crate) struct TestApp {
-        /// 组装好的路由（`/health`、`/rest`、`/api/v1`）。
+        /// 组装好的路由（`/health`、`/rest`、`/api/v1`、`/api/sync/v1`）。
         pub(crate) router: Router,
+        /// 核心实例（供测试写入音源 / 曲目）。
+        #[allow(dead_code)]
+        pub(crate) core: Arc<LekisCore>,
         /// 认证配置（测试要知道 token 和密码来拼请求）。
         pub(crate) auth: Arc<auth::AuthConfig>,
+        /// `/api/v1` 与 `/api/sync/v1` 使用的测试 API token。
+        pub(crate) api_token: String,
         /// 临时数据目录，drop 时删掉。
-        root: PathBuf,
+        pub(crate) root: PathBuf,
     }
 
     impl TestApp {
@@ -279,14 +297,18 @@ pub(crate) mod test_support {
             "admin",
             "hunter2",
         ));
+        let core = Arc::new(core);
         let state = AppState {
-            core: Arc::new(core),
+            core: core.clone(),
             auth: auth.clone(),
             scan,
+            sync_dir: root.join("data").join("sync-hub"),
         };
         TestApp {
             router: app(state),
+            core,
             auth,
+            api_token: "test-token".into(),
             root,
         }
     }

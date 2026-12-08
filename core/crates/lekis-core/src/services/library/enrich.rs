@@ -2,8 +2,8 @@
 
 use super::LibraryService;
 use crate::{
-    connect, enrich,
-    enrich::{ArtworkSearchResult, EnrichReport},
+    artwork_local, connect, enrich,
+    enrich::{ArtworkSearchResult, EnrichReport, EnrichSkip},
     lyrics_local,
     runtime::Services,
     search_apple_albums_with_token, sidecars, LekisCore,
@@ -79,6 +79,7 @@ async fn lookup_online_lyrics(
             }
             if !force {
                 if let Some(active) = s.library.active_lyrics(id).await? {
+                    let _ = sidecars::persist_for_track(s, id, false).await;
                     return Ok(Some(active));
                 }
             }
@@ -89,12 +90,94 @@ async fn lookup_online_lyrics(
             .await
             .map_err(|_| LekisError::new(ErrorCode::Network, "lyrics lookup timed out"))??;
             if found {
-                s.library.active_lyrics(id).await
+                let active = s.library.active_lyrics(id).await?;
+                if active.is_some() {
+                    let _ = sidecars::persist_for_track(s, id, false).await;
+                }
+                Ok(active)
             } else {
                 Ok(None)
             }
         })
         .await
+}
+
+/// 先尝试从本地/NAS 目录侧车复用已存在的歌词和封面，再决定是否联网查询，
+/// 并在查询结束后写回侧车文件与 `.lekis-meta.json` 负缓存标记。
+async fn enrich_one_with_sidecars(s: &Arc<Services>, id: TrackId) -> Result<EnrichReport> {
+    let scope = s
+        .library
+        .get_setting("enrich.scope")
+        .await
+        .ok()
+        .flatten()
+        .unwrap_or_else(|| "all".to_string());
+    let want_lyrics = scope != "artwork";
+    let want_artwork = scope != "lyrics";
+
+    let mut report = EnrichReport::default();
+
+    if want_lyrics && s.library.active_lyrics(id).await?.is_none() {
+        match lyrics_local::find_and_store_for_enrich(s, id).await {
+            Ok(Some(_)) => report.auto_applied += 1,
+            Ok(None) => {}
+            Err(error) => tracing::debug!(
+                target: "lekis_core::enrich",
+                code = %error.code.as_str(),
+                "sidecar lyrics reuse failed before online enrich"
+            ),
+        }
+    }
+    if want_artwork && s.library.effective_artwork_id(id).await?.is_none() {
+        match artwork_local::find_and_store_for_track(s, id).await {
+            Ok(true) => report.auto_applied += 1,
+            Ok(false) => {}
+            Err(error) => tracing::debug!(
+                target: "lekis_core::enrich",
+                code = %error.code.as_str(),
+                "sidecar artwork reuse failed before online enrich"
+            ),
+        }
+    }
+
+    let need_online_lyrics = want_lyrics && s.library.active_lyrics(id).await?.is_none();
+    let need_online_artwork = want_artwork && s.library.effective_artwork_id(id).await?.is_none();
+    if !need_online_lyrics && !need_online_artwork {
+        return Ok(report);
+    }
+
+    let (miss_lyrics, miss_artwork) = sidecars::recent_enrich_misses(s, id).await;
+    let skip = EnrichSkip {
+        skip_lyrics: miss_lyrics,
+        skip_artwork: miss_artwork,
+    };
+    let (online, misses) = s
+        .enrich
+        .enrich_track_with_skip(&s.library, id, skip)
+        .await?;
+    report.auto_applied += online.auto_applied;
+    report.queued += online.queued;
+    report.discarded += online.discarded;
+
+    if let Err(error) = sidecars::persist_for_track(s, id, false).await {
+        tracing::debug!(
+            target: "lekis_core::enrich",
+            code = %error.code.as_str(),
+            "persisting sidecars failed"
+        );
+    }
+    if misses.lyrics_missed || misses.artwork_missed {
+        if let Err(error) =
+            sidecars::record_enrich_miss(s, id, misses.lyrics_missed, misses.artwork_missed).await
+        {
+            tracing::debug!(
+                target: "lekis_core::enrich",
+                code = %error.code.as_str(),
+                "persisting enrich miss marker failed"
+            );
+        }
+    }
+    Ok(report)
 }
 
 impl LibraryService {
@@ -149,12 +232,12 @@ impl LibraryService {
 
     /// 对单曲跑一次补全（歌词 + 封面）。
     ///
-    /// 分数 ≥ 0.85 的直接应用（写覆盖层 / 封面 / 歌词，不动原文件），
-    /// 0.5~0.85 的进待确认队列，< 0.5 丢弃。返回本次的处理统计。
+    /// 先复用同目录已有侧车（`cover.jpg` / 同名 `.lrc`）与 `.lekis-meta.json` 近期无匹配标记；
+    /// 仍缺失时再联网查询：分数 ≥ 0.85 的直接应用并写回侧车，0.5~0.85 进待确认队列，< 0.5 丢弃。
     pub async fn enrich_track(&self, id: TrackId) -> Result<EnrichReport> {
         let s = self.services.clone();
         let report = self
-            .run(async move { s.enrich.enrich_track(&s.library, id).await })
+            .run(async move { enrich_one_with_sidecars(&s, id).await })
             .await?;
         if report.queued > 0 {
             let s2 = self.services.clone();
@@ -168,13 +251,6 @@ impl LibraryService {
         self.services.events.emit(CoreEvent::LibraryChanged {
             scope: LibraryScope::Catalog,
         });
-        let s3 = self.services.clone();
-        if let Err(error) = self
-            .run(async move { sidecars::persist_for_track(&s3, id, false).await })
-            .await
-        {
-            tracing::debug!(target: "lekis_core::enrich", code = %error.code.as_str(), "persisting sidecars failed");
-        }
         Ok(report)
     }
 
@@ -185,7 +261,7 @@ impl LibraryService {
             .run(async move {
                 let mut total = EnrichReport::default();
                 for id in ids {
-                    match s.enrich.enrich_track(&s.library, id).await {
+                    match enrich_one_with_sidecars(&s, id).await {
                         Ok(r) => {
                             total.auto_applied += r.auto_applied;
                             total.queued += r.queued;
@@ -196,13 +272,6 @@ impl LibraryService {
                             code = %e.code.as_str(),
                             "补全单曲失败，继续下一首"
                         ),
-                    }
-                    if let Err(e) = sidecars::persist_for_track(&s, id, false).await {
-                        tracing::debug!(
-                            target: "lekis_core::enrich",
-                            code = %e.code.as_str(),
-                            "persisting sidecars failed"
-                        );
                     }
                 }
                 Ok(total)
@@ -438,11 +507,21 @@ impl LibraryService {
         Ok(created)
     }
 
-    /// 调整歌词整体偏移（ENR-07）。
+    /// 调整歌词整体偏移（ENR-07），并同步到目录 `.lekis-meta.json`。
     pub async fn set_lyrics_offset(&self, id: TrackId, offset_ms: i32) -> Result<()> {
         let s = self.services.clone();
-        self.run(async move { s.library.set_lyrics_offset(id, offset_ms).await })
-            .await
+        self.run(async move {
+            s.library.set_lyrics_offset(id, offset_ms).await?;
+            if let Err(error) = sidecars::persist_metadata_for_track(&s, id).await {
+                tracing::debug!(
+                    target: "core::sidecars",
+                    code = %error.code.as_str(),
+                    "persisting lyrics offset sidecar failed"
+                );
+            }
+            Ok(())
+        })
+        .await
     }
 
     /// 曲目的生效封面（曲目级优先，回落专辑级）。电台没有本地封面。

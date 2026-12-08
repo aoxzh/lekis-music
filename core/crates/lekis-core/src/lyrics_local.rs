@@ -2,18 +2,18 @@
 //!
 //! 按需调用（打开"正在播放"时），找到就写进 `lyrics` 表，下次直接命中。
 
+use crate::artwork_local::{find_file_ci, DirFile, DirListingCache};
 use crate::Services;
-use lekis_types::{Lyrics, LyricsFormat, Result, SourceId, TrackId};
+use lekis_types::{Lyrics, LyricsFormat, Result, SourceId, SourceKind, TrackId};
 use lekis_vfs::{partial, EntryKind, Vfs, VfsPath};
 use std::sync::Arc;
 
 mod karaoke;
 mod webvtt;
 
-pub(super) const LYRICS_EXTS: &[&str] = &[
-    "elrc", "ELRC", "qrc", "QRC", "yrc", "YRC", "krc", "KRC", "lrc", "LRC", "ttml", "vtt", "VTT",
-    "txt",
-];
+/// 侧车歌词扩展名（按优先级排序，匹配时忽略 ASCII 大小写）。
+pub(super) const LYRICS_EXTS_LOWER: &[&str] =
+    &["elrc", "qrc", "yrc", "krc", "lrc", "ttml", "vtt", "txt"];
 
 /// 侧车歌词的大小上限（正常 LRC 只有几 KB）。
 const MAX_SIDECAR_BYTES: u64 = 1024 * 1024;
@@ -21,12 +21,29 @@ const MAX_SIDECAR_BYTES: u64 = 1024 * 1024;
 const HEAD_WINDOW: u64 = 2 * 1024 * 1024;
 const TAIL_WINDOW: u64 = 1024 * 1024;
 
-/// 找一首歌的本地歌词并入库。找到返回 `Some`。
+/// 找一首歌的本地歌词并入库（按需播放时调用：侧车优先，再读内嵌标签）。
 pub(crate) async fn find_and_store(
     services: &Arc<Services>,
     id: TrackId,
 ) -> Result<Option<Lyrics>> {
+    find_and_store_inner(services, id, true).await
+}
+
+/// 批量补全前快速检查侧车歌词（本地磁盘同时检查内嵌歌词，NAS 只检查侧车避免大块头尾读取）。
+pub(crate) async fn find_and_store_for_enrich(
+    services: &Arc<Services>,
+    id: TrackId,
+) -> Result<Option<Lyrics>> {
+    find_and_store_inner(services, id, false).await
+}
+
+async fn find_and_store_inner(
+    services: &Arc<Services>,
+    id: TrackId,
+    embedded_on_remote: bool,
+) -> Result<Option<Lyrics>> {
     let files = services.library.track_files(id).await?;
+    let mut cache = DirListingCache::new();
     for file in files {
         if !file.source_kind.is_filesystem() || file.path.is_empty() {
             continue;
@@ -37,9 +54,23 @@ pub(crate) async fn find_and_store(
         let Some(vfs) = vfs_for(services, file.source_id).await else {
             continue;
         };
-        if let Some(lyrics) = load(vfs.as_ref(), &path).await {
+        let dir = path.parent().unwrap_or_else(VfsPath::root);
+        let sidecar = if let Some(listing) = cache.get(vfs.as_ref(), &dir).await {
+            read_sidecar_from_listing(vfs.as_ref(), &path, listing).await
+        } else {
+            read_sidecar(vfs.as_ref(), &path).await
+        };
+        if let Some(text) = sidecar {
+            let lyrics = make(text, "sidecar");
             services.library.save_lyrics(id, lyrics.clone()).await?;
             return Ok(Some(lyrics));
+        }
+        if embedded_on_remote || file.source_kind == SourceKind::Local {
+            if let Some(text) = read_embedded(vfs.as_ref(), &path).await {
+                let lyrics = make(text, "embedded");
+                services.library.save_lyrics(id, lyrics.clone()).await?;
+                return Ok(Some(lyrics));
+            }
         }
     }
     Ok(None)
@@ -55,6 +86,7 @@ pub(crate) async fn vfs_for(services: &Arc<Services>, source_id: SourceId) -> Op
     Some(vfs)
 }
 
+#[cfg(test)]
 async fn load(vfs: &dyn Vfs, path: &VfsPath) -> Option<Lyrics> {
     if let Some(text) = read_sidecar(vfs, path).await {
         return Some(make(text, "sidecar"));
@@ -64,7 +96,7 @@ async fn load(vfs: &dyn Vfs, path: &VfsPath) -> Option<Lyrics> {
         .map(|text| make(text, "embedded"))
 }
 
-fn make(content: String, source: &str) -> Lyrics {
+pub(super) fn make(content: String, source: &str) -> Lyrics {
     Lyrics {
         format: detect_format(&content),
         content,
@@ -106,31 +138,78 @@ pub(crate) fn detect_format(content: &str) -> LyricsFormat {
     }
 }
 
-pub(super) async fn read_sidecar(vfs: &dyn Vfs, audio: &VfsPath) -> Option<String> {
+/// 复用已缓存的目录文件列表读取同名侧车歌词（零多余 `stat` 请求，不区分大小写）。
+pub(super) async fn read_sidecar_from_listing(
+    vfs: &dyn Vfs,
+    audio: &VfsPath,
+    files: &[DirFile],
+) -> Option<String> {
+    let dir = audio.parent().unwrap_or_else(VfsPath::root);
     let stem_path = audio.as_str().rsplit_once('.').map(|(s, _)| s)?;
-    for &ext in LYRICS_EXTS {
+    let file_name = audio.file_name()?;
+    let (stem, _) = file_name.rsplit_once('.')?;
+    let stem_lower = stem.to_ascii_lowercase();
+    for &ext in LYRICS_EXTS_LOWER {
+        let candidate_lower = format!("{stem_lower}.{ext}");
+        let Some(found) = find_file_ci(files, &candidate_lower) else {
+            continue;
+        };
+        if !(1..=MAX_SIDECAR_BYTES).contains(&found.size) {
+            continue;
+        }
+        let path = dir.join(&found.name);
+        let Ok(bytes) = vfs.read_range(&path, 0..found.size).await else {
+            continue;
+        };
+        if bytes.len() as u64 != found.size {
+            continue;
+        }
+        let actual_ext = found.name.rsplit_once('.').map(|(_, e)| e).unwrap_or(ext);
+        if let Some(parsed) = parse_sidecar_bytes(vfs, stem_path, actual_ext, &bytes).await {
+            return Some(parsed);
+        }
+    }
+    None
+}
+
+pub(super) async fn read_sidecar(vfs: &dyn Vfs, audio: &VfsPath) -> Option<String> {
+    let mut cache = DirListingCache::new();
+    let dir = audio.parent().unwrap_or_else(VfsPath::root);
+    if let Some(files) = cache.get(vfs, &dir).await {
+        return read_sidecar_from_listing(vfs, audio, files).await;
+    }
+    let stem_path = audio.as_str().rsplit_once('.').map(|(s, _)| s)?;
+    for &ext in LYRICS_EXTS_LOWER {
         let Some(path) = VfsPath::parse(&format!("{stem_path}.{ext}")) else {
             continue;
         };
         let Some(bytes) = sidecar_bytes(vfs, &path).await else {
             continue;
         };
-        if let Some(format) = karaoke::Format::from_ext(ext) {
-            if let Some(ttml) = karaoke::read(format, &bytes, vfs, stem_path, ext).await {
-                return Some(ttml);
-            }
-            continue;
-        }
-        let text = decode_text(&bytes);
-        if ext.eq_ignore_ascii_case("vtt") {
-            if let Some(ttml) = webvtt::to_ttml(&text) {
-                return Some(ttml);
-            }
-        } else if !text.trim().is_empty() {
-            return Some(text);
+        if let Some(parsed) = parse_sidecar_bytes(vfs, stem_path, ext, &bytes).await {
+            return Some(parsed);
         }
     }
     None
+}
+
+async fn parse_sidecar_bytes(
+    vfs: &dyn Vfs,
+    stem_path: &str,
+    ext: &str,
+    bytes: &[u8],
+) -> Option<String> {
+    if let Some(format) = karaoke::Format::from_ext(ext) {
+        return karaoke::read(format, bytes, vfs, stem_path, ext).await;
+    }
+    let text = decode_text(bytes);
+    if ext.eq_ignore_ascii_case("vtt") {
+        webvtt::to_ttml(&text)
+    } else if !text.trim().is_empty() {
+        Some(text)
+    } else {
+        None
+    }
 }
 
 async fn sidecar_bytes(vfs: &dyn Vfs, path: &VfsPath) -> Option<bytes::Bytes> {

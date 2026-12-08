@@ -60,6 +60,8 @@ pub struct PreviousScan {
     pub files: HashMap<String, (u64, i64)>,
     /// 目录 → 目录 mtime（只对 `reliable_dir_mtime` 的 Vfs 有效）。
     pub dirs: HashMap<String, i64>,
+    /// 路径 → 共享索引里缓存好的解析标签（其它设备首次扫库时直接入库，不再重读音频头尾）。
+    pub tags: HashMap<String, ScannedTags>,
 }
 
 impl PreviousScan {
@@ -71,6 +73,19 @@ impl PreviousScan {
     /// 记录一个文件。
     pub fn insert_file(&mut self, path: impl Into<String>, size: u64, mtime_ms: i64) {
         self.files.insert(path.into(), (size, mtime_ms));
+    }
+
+    /// 记录一个文件及其解析好的标签。
+    pub fn insert_file_with_tags(
+        &mut self,
+        path: impl Into<String>,
+        size: u64,
+        mtime_ms: i64,
+        tags: ScannedTags,
+    ) {
+        let path = path.into();
+        self.files.insert(path.clone(), (size, mtime_ms));
+        self.tags.insert(path, tags);
     }
 
     /// 记录一个目录的 mtime。
@@ -209,15 +224,21 @@ impl Scanner {
             }
         }
 
-        // 复用上一次的标签：只 refresh last_seen_at，不读文件。
+        // 复用上一次的标签：
+        // 1. 本地库已有同 size + mtime 行 → 只 refresh last_seen_at；
+        // 2. 本地库缺失但共享索引携带有效标签 → 直接批量入库，零音频头尾 IO；
+        // 3. 两者都没有 → 退回读取音频标签。
+        let mut batch = Vec::with_capacity(BATCH_SIZE);
+        let mut hydrated_from_index = 0u64;
         if !outcome_unchanged.is_empty() {
             let reuse: Vec<(String, u64, i64)> = outcome_unchanged
                 .iter()
                 .map(|f| (f.path.as_str().to_string(), f.size, f.mtime_ms))
                 .collect();
             let expected = reuse.len() as u64;
-            let touched = self.library.touch_files(source_id, reuse).await?;
-            if touched == expected {
+            let missing_paths = self.library.touch_files_missing(source_id, reuse).await?;
+            let touched = expected.saturating_sub(missing_paths.len() as u64);
+            if missing_paths.is_empty() {
                 tracing::debug!(
                     target: "scanner",
                     %source_id,
@@ -225,17 +246,61 @@ impl Scanner {
                     "reused tags for unchanged files"
                 );
             } else {
-                // 库里没有这些文件（共享索引来自别的设备、或者本地库被重建过）：
-                // 必须真读一次标签，否则它们永远进不了库。
+                let missing_set: std::collections::HashSet<String> =
+                    missing_paths.into_iter().collect();
+                let mut need_read = 0u64;
+                for found in outcome_unchanged {
+                    let key = found.path.as_str();
+                    if !missing_set.contains(key) {
+                        continue;
+                    }
+                    if let Some(tags) = previous
+                        .and_then(|p| p.tags.get(key))
+                        .filter(|t| t.duration_ms > 0 && !t.title.trim().is_empty())
+                        .cloned()
+                    {
+                        batch.push(ScannedFile {
+                            source_id,
+                            path: key.to_string(),
+                            size: found.size,
+                            mtime_ms: found.mtime_ms,
+                            tags,
+                        });
+                        hydrated_from_index += 1;
+                        if batch.len() >= BATCH_SIZE {
+                            self.flush(&mut batch, &mut report).await?;
+                            progress(CoreEvent::ScanProgress {
+                                source_id,
+                                phase: ScanPhase::ReadingTags,
+                                done: touched + hydrated_from_index,
+                                total: Some(total),
+                            });
+                        }
+                    } else {
+                        files.push(found);
+                        need_read += 1;
+                    }
+                }
+                if !batch.is_empty() {
+                    self.flush(&mut batch, &mut report).await?;
+                    progress(CoreEvent::ScanProgress {
+                        source_id,
+                        phase: ScanPhase::ReadingTags,
+                        done: touched + hydrated_from_index,
+                        total: Some(total),
+                    });
+                }
+                if need_read > 0 {
+                    files.sort_by(|a, b| a.path.cmp(&b.path));
+                }
                 tracing::info!(
                     target: "scanner",
                     %source_id,
-                    expected,
                     touched,
-                    "some unchanged files have no row in the library, reading their tags"
+                    hydrated_from_index,
+                    need_read,
+                    "resolved unchanged files against local library and shared index"
                 );
-                files.extend(outcome_unchanged);
-                files.sort_by(|a, b| a.path.cmp(&b.path));
             }
         }
 
@@ -250,7 +315,7 @@ impl Scanner {
             }
         };
         tracing::debug!(target: "scanner", %source_id, concurrency, "reading tags");
-        let mut batch = Vec::with_capacity(BATCH_SIZE);
+        let progress_base = total.saturating_sub(files.len() as u64);
         // `buffered` keeps the input order (progress stays monotonic and
         // batches are deterministic) while allowing several head/tail reads
         // and tag parses to overlap. This is the slow part of a NAS scan.
@@ -290,7 +355,7 @@ impl Scanner {
                 progress(CoreEvent::ScanProgress {
                     source_id,
                     phase: ScanPhase::ReadingTags,
-                    done: i as u64 + 1,
+                    done: (progress_base + i as u64 + 1).min(total),
                     total: Some(total),
                 });
             }
@@ -854,6 +919,74 @@ mod tests {
             .unwrap();
         assert_eq!(report.added, 1);
         assert_eq!(reader.calls(), 1);
+    }
+
+    /// B 设备拿着 A 设备写的共享索引首次扫库：直接复用分片里的标签，零次音频标签读取。
+    #[tokio::test]
+    async fn second_device_hydrates_tags_from_shared_index_without_reading_audio() {
+        let tmp_a = TempLibrary::new("shared-device-a");
+        let source_a = tmp_a.add_source().await;
+        let reader_a = Arc::new(CountingTagReader::new());
+        let scanner_a =
+            Scanner::new(tmp_a.library.clone(), reader_a.clone()).with_device_id("device-a");
+
+        let vfs = FakeVfs::local_like();
+        vfs.add_file("Music/A/one.flac", 10, 100);
+        vfs.add_file("Music/A/two.flac", 20, 200);
+        vfs.add_file("Music/B/three.flac", 30, 300);
+        scanner_a
+            .scan(source_a, Arc::new(vfs.clone()), noop_progress())
+            .await
+            .unwrap();
+        assert_eq!(reader_a.calls(), 3);
+
+        let share_dir = tmp_a.dir.join("share");
+        std::fs::create_dir_all(&share_dir).unwrap();
+        let share = Arc::new(lekis_vfs::local::LocalVfs::new(&share_dir).unwrap());
+        let shards = scanner_a
+            .write_shared_index(source_a, share.clone())
+            .await
+            .unwrap();
+        assert_eq!(shards, 2);
+
+        // B 设备：全新空库，只加载共享索引。
+        let previous = shared_index::load_previous_scan(share.as_ref())
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(previous.tags.len(), 3);
+
+        let tmp_b = TempLibrary::new("shared-device-b");
+        let source_b = tmp_b.add_source().await;
+        let reader_b = Arc::new(CountingTagReader::new());
+        let scanner_b =
+            Scanner::new(tmp_b.library.clone(), reader_b.clone()).with_device_id("device-b");
+
+        let report_b = scanner_b
+            .scan_incremental(
+                source_b,
+                Arc::new(vfs.clone()),
+                noop_progress(),
+                Some(&previous),
+            )
+            .await
+            .unwrap();
+        assert_eq!(report_b.added, 3);
+        assert_eq!(
+            reader_b.calls(),
+            0,
+            "second device should reuse tags_blob from shared index without reading audio"
+        );
+        assert_eq!(tmp_b.library.track_count().await.unwrap(), 3);
+
+        // 新增一首歌时只读那一首，已有三首不重读。
+        vfs.add_file("Music/B/four.flac", 40, 400);
+        let report_b2 = scanner_b
+            .scan_incremental(source_b, Arc::new(vfs), noop_progress(), Some(&previous))
+            .await
+            .unwrap();
+        assert_eq!(report_b2.added, 1);
+        assert_eq!(reader_b.calls(), 1);
     }
 
     /// 进度事件顺序：先 Walking，最后 ScanFinished。

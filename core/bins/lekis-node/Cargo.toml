@@ -11,9 +11,13 @@ lekis-core.workspace = true
 # `LekisCore` 的歌单 / 封面接口直接返回 `lekis_library` 的类型（`Playlist`、`ArtworkRow`），
 # 核心没有 re-export，所以这里直接依赖它（本来就是 lekis-core 的依赖，不会多编一遍）。
 lekis-library.workspace = true
+lekis-sync.workspace = true
 lekis-types.workspace = true
+lekis-vfs.workspace = true
 anyhow.workspace = true
 axum.workspace = true
+bytes.workspace = true
+futures-util.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 # `fs`：`getCoverArt` 要把封面缓存文件读出来。

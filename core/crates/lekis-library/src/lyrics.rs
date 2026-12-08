@@ -38,6 +38,23 @@ pub struct LyricsRow {
     pub created_at: i64,
 }
 
+/// 永久缓存的歌词翻译结果（按 `lyrics_hash + target_lang` 键控）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LyricsTranslationRow {
+    /// 原歌词规范化文本的 SHA-256 十六进制摘要。
+    pub lyrics_hash: String,
+    /// 目标语言代码（如 `zh-CN`、`en`、`ja`）。
+    pub target_lang: String,
+    /// 翻译后端标识（如 `openai_compatible`、`hy_mt_local`）。
+    pub backend: String,
+    /// 使用的模型名称。
+    pub model: String,
+    /// 保留 `[mm:ss.xx]` 时间轴的翻译后 LRC/纯文本。
+    pub translated_lrc: String,
+    /// 写入时间（Unix 毫秒）。
+    pub created_at: i64,
+}
+
 /// Stored version with optional provider-supplied recording metadata.
 #[derive(Debug, Clone)]
 pub struct LyricSearchVersion {
@@ -361,6 +378,102 @@ impl Library {
                 .execute("DELETE FROM lyrics WHERE track_id = ?1", params![track.0])
                 .db()?;
             Ok(n as u64)
+        })
+        .await
+    }
+
+    /// 查询永久缓存的歌词翻译（命中直接离线复用）。
+    pub async fn get_lyrics_translation(
+        &self,
+        lyrics_hash: &str,
+        target_lang: &str,
+    ) -> Result<Option<LyricsTranslationRow>> {
+        let lyrics_hash = lyrics_hash.to_string();
+        let target_lang = target_lang.trim().to_ascii_lowercase();
+        self.read(move |c| {
+            c.query_row(
+                "SELECT lyrics_hash, target_lang, backend, model, translated_lrc, created_at
+                   FROM lyrics_translation_cache
+                  WHERE lyrics_hash = ?1 AND target_lang = ?2",
+                params![lyrics_hash, target_lang],
+                |r| {
+                    Ok(LyricsTranslationRow {
+                        lyrics_hash: r.get(0)?,
+                        target_lang: r.get(1)?,
+                        backend: r.get(2)?,
+                        model: r.get(3)?,
+                        translated_lrc: r.get(4)?,
+                        created_at: r.get(5)?,
+                    })
+                },
+            )
+            .optional()
+            .db()
+        })
+        .await
+    }
+
+    /// 写入或覆盖一条永久歌词翻译缓存。
+    pub async fn save_lyrics_translation(
+        &self,
+        lyrics_hash: &str,
+        target_lang: &str,
+        backend: &str,
+        model: &str,
+        translated_lrc: &str,
+    ) -> Result<()> {
+        if lyrics_hash.trim().is_empty() || target_lang.trim().is_empty() {
+            return Err(lekis_types::LekisError::invalid(
+                "lyrics_hash and target_lang must not be empty",
+            ));
+        }
+        let lyrics_hash = lyrics_hash.to_string();
+        let target_lang = target_lang.trim().to_ascii_lowercase();
+        let backend = backend.to_string();
+        let model = model.to_string();
+        let translated_lrc = translated_lrc.to_string();
+        self.write(move |c| {
+            c.execute(
+                "INSERT INTO lyrics_translation_cache
+                   (lyrics_hash, target_lang, backend, model, translated_lrc, created_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+                 ON CONFLICT (lyrics_hash, target_lang) DO UPDATE SET
+                   backend = excluded.backend,
+                   model = excluded.model,
+                   translated_lrc = excluded.translated_lrc,
+                   created_at = excluded.created_at",
+                params![
+                    lyrics_hash,
+                    target_lang,
+                    backend,
+                    model,
+                    translated_lrc,
+                    now_ms()
+                ],
+            )
+            .db()?;
+            Ok(())
+        })
+        .await
+    }
+
+    /// 清空全部已缓存的 AI 歌词翻译，返回删除条数。
+    pub async fn clear_lyrics_translations(&self) -> Result<u64> {
+        self.write(move |c| {
+            let n = c.execute("DELETE FROM lyrics_translation_cache", []).db()?;
+            Ok(n as u64)
+        })
+        .await
+    }
+
+    /// 已缓存的 AI 歌词翻译总条数。
+    pub async fn lyrics_translation_cache_count(&self) -> Result<u64> {
+        self.read(move |c| {
+            c.query_row("SELECT COUNT(*) FROM lyrics_translation_cache", [], |r| {
+                r.get::<_, i64>(0)
+            })
+            .db()
+            .map(|n| n.max(0) as u64)
         })
         .await
     }

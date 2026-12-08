@@ -414,16 +414,32 @@ abstract final class SettingsStrings {
   static String get writeEnrichSidecars =>
       L10n.tr('补全结果写入音源目录', 'Save Enrichment to Source Folders');
   static String get writeEnrichSidecarsHint => L10n.tr(
-    '封面写成 cover.jpg / 同名图片，歌词写成同名 .lrc；升级后会后台把已有结果写回一次，只读共享和媒体服务器会跳过',
-    'Write covers as cover.jpg / track images and lyrics as matching .lrc files; existing results are migrated once in the background. Read-only shares and media servers are skipped',
+    '在专辑/歌曲目录保存 cover.jpg、同名 .lrc 与 .lekis-meta.json（标签覆盖、歌词偏移与无匹配缓存），供其它设备直接复用；只读共享与媒体服务器自动跳过',
+    'Save cover.jpg, matching .lrc, and .lekis-meta.json (tag overrides, lyrics offset & miss cache) beside files so other devices reuse them. Read-only shares and media servers are skipped',
   );
   static String get sidecarBackfillDone => L10n.tr(
-    '已有补全结果已写回音源目录',
-    'Existing enrichment has been written to source folders',
+    '已开启 · 封面/歌词与 .lekis-meta.json 会在补全和编辑后自动写入目录，已有结果已写回',
+    'Enabled · Covers, lyrics & .lekis-meta.json save beside files automatically; existing items exported',
   );
   static String get sidecarBackfillPending => L10n.tr(
-    '启动后会在后台把已有补全结果写回一次',
-    'Existing enrichment will be migrated once in the background after startup',
+    '已开启 · 正在或将在后台把已有补全结果写回目录（离线 NAS 会在下次启动自动重试）',
+    'Enabled · Existing enrichment will be exported in the background (offline NAS retries next launch)',
+  );
+  static String get sidecarBackfillNow =>
+      L10n.tr('立即写回已有封面与歌词到目录', 'Export Existing Enrichment to Folders Now');
+  static String get sidecarBackfillNowHint => L10n.tr(
+    '把本机已补全的封面、歌词与标签修改补写到可写的本地和 NAS 目录，方便其它设备直接复用',
+    'Write already-fetched covers, lyrics, and tag overrides to writable local and NAS folders for other devices',
+  );
+  static String get sidecarBackfillStarted => L10n.tr(
+    '已开始在后台写回侧车文件，只读共享会自动跳过',
+    'Background sidecar export started; read-only shares are skipped automatically',
+  );
+  static String get writeSharedIndex =>
+      L10n.tr('写入共享扫描索引', 'Write Shared Scan Index');
+  static String get writeSharedIndexHint => L10n.tr(
+    '扫完后在音源根目录保存 .lekis/index/ 标签缓存，其它设备首次扫同一 NAS 或移动硬盘时免重读音频文件',
+    'Save parsed tags in .lekis/index/ at the source root so other devices skip re-reading audio files on NAS or external drives',
   );
   static String pendingCount(int n) => L10n.tr('$n 条待确认', '$n pending');
   static String get downloads => L10n.tr('下载', 'Downloads');

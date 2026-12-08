@@ -57,7 +57,10 @@ abstract final class SettingKeys {
   /// 补全结果写入音源目录：`false` 关闭；缺省开启。
   static const writeEnrichSidecars = 'enrich.write_sidecars';
 
-  /// 旧补全结果迁移标记；核心完成后写 `done`。
+  /// 扫描后在音源根目录写入 `.lekis/index/` 共享索引：`false` 关闭；缺省开启。
+  static const writeSharedIndex = 'scan.write_shared_index';
+
+  /// 旧补全结果迁移标记；核心完成后写 `done`，设为 `pending` 可立即重新写回。
   static const sidecarBackfill = 'enrich.sidecars_backfill';
 
   /// 队列播完后自动漫游续播：`true` / `false`（默认关）。

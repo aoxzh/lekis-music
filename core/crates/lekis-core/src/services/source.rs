@@ -1,7 +1,7 @@
 //! 音源、凭据、扫描与统一曲源服务（共享基础设施层）。
 
 use crate::{
-    artwork_local, discovery, remote_scan, resolver,
+    discovery, remote_scan, resolver,
     runtime::{run_on, Services},
     selection::{NetworkContext, Reachability},
     source_browse::SourceListing,
@@ -375,16 +375,25 @@ impl SourceService {
         self.handle.spawn(async move {
             let events = s.events.clone();
             let progress: lekis_scanner::ProgressFn = Arc::new(move |e| events.emit(e));
-            // LIB-05：先看共享索引里有没有别的设备写好的扫描摘要，有就复用它做增量剪枝。
-            let previous = match lekis_scanner::shared_index::load_previous_scan(vfs.as_ref()).await {
+            // LIB-05：先看共享索引里有没有别的设备写好的扫描摘要（含 tags_blob），
+            // 再合并本地库已有文件记录（即使共享只读或关闭共享索引，同设备重复扫描也走增量）。
+            let mut previous = match lekis_scanner::shared_index::load_previous_scan(vfs.as_ref()).await {
                 Ok(prev) => prev,
                 Err(e) => {
-                    tracing::warn!(target: "core", %source_id, error = %e, "shared index unreadable, falling back to full walk");
+                    tracing::warn!(target: "core", %source_id, error = %e, "shared index unreadable, falling back to local index");
                     None
                 }
             };
             if previous.is_some() {
                 tracing::info!(target: "core", %source_id, "reusing shared scan index");
+            }
+            if let Ok(local_files) = s.library.source_file_index(source_id).await {
+                if !local_files.is_empty() {
+                    let prev = previous.get_or_insert_with(lekis_scanner::PreviousScan::new);
+                    for (path, size, mtime_ms) in local_files {
+                        prev.files.entry(path).or_insert((size, mtime_ms));
+                    }
+                }
             }
             let incremental = previous.is_some();
             let report = s
@@ -421,23 +430,24 @@ impl SourceService {
                         scope: LibraryScope::Catalog,
                     });
 
-                    // ENR-01 本地部分：扫描先把曲目显示出来，再在后台补封面。
-                    // 只在本地磁盘上跑；网络共享的大块读取留给补全管线。
-                    if source.kind == SourceKind::Local {
-                        if let Err(e) = artwork_local::ingest_missing(
-                            s.clone(),
-                            source_id,
-                            vfs.clone(),
-                        )
-                        .await
-                        {
-                            tracing::warn!(
-                                target: "core",
-                                %source_id,
-                                error = %e,
-                                "local artwork ingest failed"
-                            );
-                        }
+                    // ENR-01 / 侧车复用：扫描先把曲目显示出来，再在后台复用目录里的侧车封面、
+                    // 同名歌词与 `.lekis-meta.json`（共享一次 `list_dir` 缓存）。
+                    // 本地磁盘同时回退读取音频内嵌封面；NAS 仅读轻量侧车，避免大块头尾读取。
+                    let include_embedded = source.kind == SourceKind::Local;
+                    if let Err(e) = crate::sidecars::hydrate_source_after_scan(
+                        s.clone(),
+                        source_id,
+                        vfs.clone(),
+                        include_embedded,
+                    )
+                    .await
+                    {
+                        tracing::warn!(
+                            target: "core",
+                            %source_id,
+                            error = %e,
+                            "post-scan sidecar hydration failed"
+                        );
                     }
                 }
                 Err(e) => s.scan_failed(source_id, &e).await,

@@ -37,6 +37,8 @@ pub mod scoring;
 pub mod scrobble;
 pub mod spotify;
 pub mod throttle;
+/// 统一歌词翻译层（OpenAI 兼容 / Ollama + 可选离线混元 `HY-MT 1.8B` GGUF 管理）。
+pub mod translator;
 
 mod md5;
 mod qq_lyrics;
@@ -50,6 +52,11 @@ pub use scoring::{score_match, similarity, Explanation};
 pub use scrobble::{
     api_signature, should_scrobble, AuthRequest, NowPlaying, Scrobble, ScrobbleClient,
     ScrobbleConfig, ScrobbleQueue, ScrobbleService,
+};
+pub use translator::{
+    known_hymt_models, lyrics_content_hash, HyMtModelManager, HyMtModelSpec, LrcTemplate,
+    LyricsTranslator, OpenAiCompatibleTranslator, OpenAiTranslatorConfig, TranslationRequest,
+    TranslationResult,
 };
 
 /// 分数达到这个值就自动应用。

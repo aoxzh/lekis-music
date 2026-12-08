@@ -260,9 +260,26 @@ pub async fn load_previous_scan(vfs: &dyn Vfs) -> Result<Option<PreviousScan>> {
                 );
                 continue;
             };
+            let key = path.as_str().to_string();
             previous
                 .files
-                .insert(path.as_str().to_string(), (entry.size, entry.mtime_ms));
+                .insert(key.clone(), (entry.size, entry.mtime_ms));
+            if !entry.tags_blob.is_empty() {
+                match tags_from_blob(&entry.tags_blob) {
+                    Ok(tags) if tags.duration_ms > 0 && !tags.title.trim().is_empty() => {
+                        previous.tags.insert(key, tags);
+                    }
+                    Ok(_) => {}
+                    Err(e) => {
+                        tracing::debug!(
+                            target: "scanner::shared_index",
+                            path = %path,
+                            error = %e,
+                            "ignoring corrupt shared index tags blob"
+                        );
+                    }
+                }
+            }
         }
     }
 

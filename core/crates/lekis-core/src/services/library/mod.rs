@@ -18,6 +18,19 @@ use std::future::Future;
 use std::sync::Arc;
 use tokio::runtime::Handle;
 
+/// `lekis-node` 等服务端按 Range 流式输出曲目文件时返回的元数据摘要。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TrackStreamMeta {
+    /// 音源 ID。
+    pub source_id: SourceId,
+    /// 相对音源根目录的文件路径。
+    pub path: String,
+    /// 文件名（用于 `Content-Disposition` 下载文件名）。
+    pub file_name: String,
+    /// 音频文件总字节数。
+    pub size: u64,
+}
+
 /// 音乐资料库领域服务。
 #[derive(Clone)]
 pub struct LibraryService {
@@ -332,6 +345,54 @@ impl LibraryService {
             .await
     }
 
+    /// 查询曲目最佳可流式读取的文件系统副本元数据（供 `lekis-node` `stream` / `download` 使用，NOD-06）。
+    pub async fn stat_track_stream(&self, id: TrackId) -> Result<TrackStreamMeta> {
+        let s = self.services.clone();
+        self.run(async move {
+            let files = s.library.track_files(id).await?;
+            let chosen = files
+                .into_iter()
+                .filter(|f| f.source_kind.is_filesystem() && !f.path.is_empty())
+                .max_by_key(|f| f.quality_score)
+                .ok_or_else(|| {
+                    LekisError::unsupported("track has no streamable filesystem source")
+                })?;
+            let vfs_path = lekis_vfs::VfsPath::parse(&chosen.path)
+                .ok_or_else(|| LekisError::invalid("invalid track file path"))?;
+            let vfs = crate::lyrics_local::vfs_for(&s, chosen.source_id)
+                .await
+                .ok_or_else(|| LekisError::not_found("track source VFS unavailable"))?;
+            let meta = vfs.stat(&vfs_path).await?;
+            let file_name = vfs_path.file_name().unwrap_or("audio").to_string();
+            Ok(TrackStreamMeta {
+                source_id: chosen.source_id,
+                path: chosen.path,
+                file_name,
+                size: meta.size,
+            })
+        })
+        .await
+    }
+
+    /// 按字节区间读取曲目文件（`start..end`，半开区间，供 HTTP Range 流式传输）。
+    pub async fn read_track_range(
+        &self,
+        source_id: SourceId,
+        path: String,
+        range: std::ops::Range<u64>,
+    ) -> Result<bytes::Bytes> {
+        let s = self.services.clone();
+        self.run(async move {
+            let vfs_path = lekis_vfs::VfsPath::parse(&path)
+                .ok_or_else(|| LekisError::invalid("invalid track file path"))?;
+            let vfs = crate::lyrics_local::vfs_for(&s, source_id)
+                .await
+                .ok_or_else(|| LekisError::not_found("track source VFS unavailable"))?;
+            vfs.read_range(&vfs_path, range).await
+        })
+        .await
+    }
+
     /// 按 ID 取封面元数据。
     pub async fn get_artwork(&self, id: ArtworkId) -> Result<lekis_library::ArtworkRow> {
         let s = self.services.clone();
@@ -550,6 +611,18 @@ impl LibraryService {
         self.run(async move {
             s.library.set_setting(&key, &value).await?;
             s.apply_setting(&key, Some(&value));
+            if key == crate::sidecars::SIDECAR_BACKFILL_SETTING && value == "pending" {
+                let s_bg = s.clone();
+                tokio::spawn(async move {
+                    if let Err(error) = crate::sidecars::backfill_now(&s_bg).await {
+                        tracing::debug!(
+                            target: "core::sidecars",
+                            code = %error.code.as_str(),
+                            "manual sidecar backfill skipped"
+                        );
+                    }
+                });
+            }
             // 只有 `sync.` 前缀的设置项才跨设备同步（本机设置不同步）。
             if key.starts_with("sync.") {
                 let op = sync_engine::setting_op(&s.clock, &key, &value);
@@ -723,6 +796,23 @@ impl LekisCore {
     /// 曲目详情 + 用户状态（收藏、评分、播放次数）。
     pub async fn get_track_with_state(&self, id: TrackId) -> Result<(Track, TrackUserState)> {
         self.library().get_track_with_state(id).await
+    }
+
+    /// 查询曲目最佳可流式读取的文件系统副本元数据（NOD-06）。
+    pub async fn stat_track_stream(&self, id: TrackId) -> Result<TrackStreamMeta> {
+        self.library().stat_track_stream(id).await
+    }
+
+    /// 按字节区间读取曲目文件（`start..end`，供 HTTP Range 流式传输）。
+    pub async fn read_track_range(
+        &self,
+        source_id: SourceId,
+        path: String,
+        range: std::ops::Range<u64>,
+    ) -> Result<bytes::Bytes> {
+        self.library()
+            .read_track_range(source_id, path, range)
+            .await
     }
 
     /// 曲目总数。

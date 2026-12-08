@@ -9,11 +9,15 @@
 
 pub mod channel;
 pub mod hlc;
+pub mod http_channel;
 pub mod merge;
 pub mod position;
 
 pub use channel::{NasFolderChannel, SyncChannel};
 pub use hlc::{Hlc, HlcClock};
+pub use http_channel::{
+    HttpPullRequest, HttpPullResponse, HttpPushRequest, HttpPushResponse, HttpSyncChannel,
+};
 pub use merge::{merge, FieldKey, FieldState};
 
 use serde::{Deserialize, Serialize};

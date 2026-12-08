@@ -78,6 +78,20 @@ const ENRICH_SCOPE_SETTING_KEY: &str = "enrich.scope";
 /// 缓存里为每张封面生成的尺寸档位（ENR-12：列表 128/256、网格 512、正在播放页 1024）。
 const ARTWORK_TIERS: [u32; 4] = artwork_ingest::THUMBNAIL_WIDTHS;
 
+/// 单曲在线补全的“确实无匹配”标记（仅当所有提供方正常返回且既无自动应用也无待确认候选时置为 `true`）。
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) struct EnrichMisses {
+    pub(crate) lyrics_missed: bool,
+    pub(crate) artwork_missed: bool,
+}
+
+/// 控制单曲在线补全跳过哪些已被其它设备标记为近期无匹配的维度。
+#[derive(Debug, Clone, Copy, Default)]
+pub(crate) struct EnrichSkip {
+    pub(crate) skip_lyrics: bool,
+    pub(crate) skip_artwork: bool,
+}
+
 /// 一次补全的结果统计。
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct EnrichReport {
@@ -328,8 +342,9 @@ impl EnrichPipeline {
         library: &Library,
         track: &Track,
         hint: &TrackHint,
-    ) -> Result<EnrichReport> {
+    ) -> Result<(EnrichReport, bool)> {
         let mut report = EnrichReport::default();
+        let mut any_error = false;
         for provider in &self.artwork_providers {
             match provider.find_artwork(hint).await {
                 Ok(candidates) => {
@@ -341,11 +356,12 @@ impl EnrichPipeline {
                     }
                 }
                 Err(error) => {
+                    any_error = true;
                     tracing::warn!(target: "lekis_core::enrich", provider=provider.name(), code=%error.code.as_str(), "封面来源暂不可用，继续下一个")
                 }
             }
         }
-        Ok(report)
+        Ok((report, any_error))
     }
 
     pub(crate) async fn fetch_plugin_lyrics(
@@ -401,31 +417,51 @@ impl EnrichPipeline {
     }
 
     /// 对一首歌跑一次补全（遵守 `enrich.scope`：`all` / `artwork` / `lyrics`）。
+    #[allow(dead_code)]
     pub(crate) async fn enrich_track(
         &self,
         library: &Library,
         track_id: TrackId,
     ) -> Result<EnrichReport> {
+        let (report, _) = self
+            .enrich_track_with_skip(library, track_id, EnrichSkip::default())
+            .await?;
+        Ok(report)
+    }
+
+    /// 对一首歌跑一次补全，同时支持跳过 `.lekis-meta.json` 近期负缓存并返回本次是否确无匹配。
+    pub(crate) async fn enrich_track_with_skip(
+        &self,
+        library: &Library,
+        track_id: TrackId,
+        skip: EnrichSkip,
+    ) -> Result<(EnrichReport, EnrichMisses)> {
         let scope = library
             .get_setting(ENRICH_SCOPE_SETTING_KEY)
             .await
             .ok()
             .flatten()
             .unwrap_or_else(|| "all".to_string());
-        let want_lyrics = scope != "artwork";
-        let want_artwork = scope != "lyrics";
+        let want_lyrics = scope != "artwork" && !skip.skip_lyrics;
+        let want_artwork = scope != "lyrics" && !skip.skip_artwork;
 
         let track = library.get_track(track_id).await?;
         let hint = hint_for(&track, library).await?;
         let mut report = EnrichReport::default();
+        let mut misses = EnrichMisses::default();
 
         // ---- 歌词（ENR-03）----
         if want_lyrics && library.active_lyrics(track_id).await?.is_none() {
             match self.query_lyrics_cascade(&hint).await {
-                Ok(candidates) => report.absorb(
-                    self.apply_lyrics(library, track_id, &hint, candidates, false)
-                        .await?,
-                ),
+                Ok(candidates) => {
+                    let r = self
+                        .apply_lyrics(library, track_id, &hint, candidates, false)
+                        .await?;
+                    if r.auto_applied == 0 && r.queued == 0 && !self.lyrics_providers.is_empty() {
+                        misses.lyrics_missed = true;
+                    }
+                    report.absorb(r);
+                }
                 // Batch enrichment should still fetch artwork when every lyrics
                 // source is unavailable. Explicit fetch/retry keeps typed errors.
                 Err(error) => {
@@ -439,10 +475,18 @@ impl EnrichPipeline {
             && track_allows_auto_artwork_enrich(library, track_id).await?
             && library.effective_artwork_id(track_id).await?.is_none()
         {
-            report.absorb(self.fill_artwork(library, &track, &hint).await?);
+            let (r, any_error) = self.fill_artwork(library, &track, &hint).await?;
+            if !any_error
+                && r.auto_applied == 0
+                && r.queued == 0
+                && !self.artwork_providers.is_empty()
+            {
+                misses.artwork_missed = true;
+            }
+            report.absorb(r);
         }
 
-        Ok(report)
+        Ok((report, misses))
     }
 
     /// 逐条处理歌词候选。

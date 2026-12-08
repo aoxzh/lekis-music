@@ -98,6 +98,23 @@ pub struct UpsertStats {
     pub updated: u64,
 }
 
+/// 扫描后侧车歌词 / `.lekis-meta.json` 回填目标。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SidecarHydrateTarget {
+    /// 曲目 ID。
+    pub track_id: lekis_types::TrackId,
+    /// 相对音源根目录的文件路径。
+    pub path: String,
+    /// 是否已有生效歌词。
+    pub has_active_lyrics: bool,
+    /// 当前生效歌词的偏移（毫秒）。
+    pub lyrics_offset_ms: i32,
+    /// 是否已有补全覆盖层。
+    pub has_overlay: bool,
+    /// 是否已有手工标签覆盖层。
+    pub has_tag_overrides: bool,
+}
+
 /// 一张 CUE 分轨表拆出来的单首分轨。
 #[derive(Debug, Clone)]
 pub struct CueTrackSlice {
@@ -328,6 +345,162 @@ impl Library {
         .await
     }
 
+    /// 刷新已匹配 `(source_id, path, size, mtime_ms)` 的 `last_seen_at`，返回本地库里
+    /// 缺失或版本不一致的路径列表（供扫描器按需从共享索引导入或重新读标签）。
+    pub async fn touch_files_missing(
+        &self,
+        source_id: SourceId,
+        files: Vec<(String, u64, i64)>,
+    ) -> Result<Vec<String>> {
+        if files.is_empty() {
+            return Ok(Vec::new());
+        }
+        self.write(move |conn| {
+            let tx = conn.transaction().db()?;
+            let now = now_ms();
+            let mut missing = Vec::new();
+            {
+                let mut stmt = tx
+                    .prepare_cached(
+                        "UPDATE file SET last_seen_at = ?5
+                         WHERE source_id = ?1 AND path = ?2 AND size = ?3 AND mtime_ms = ?4",
+                    )
+                    .db()?;
+                for (path, size, mtime_ms) in files {
+                    let updated = stmt
+                        .execute(params![source_id.0, &path, size as i64, mtime_ms, now])
+                        .db()?;
+                    if updated == 0 {
+                        missing.push(path);
+                    }
+                }
+            }
+            tx.commit().db()?;
+            Ok(missing)
+        })
+        .await
+    }
+
+    /// 列出某个音源在本地库中已记录的 `(path, size, mtime_ms)`（增量扫描兜底用，
+    /// 即使共享目录只读或关闭了共享索引，同设备重复扫描也无需重读标签）。
+    pub async fn source_file_index(&self, source_id: SourceId) -> Result<Vec<(String, u64, i64)>> {
+        self.read(move |conn| {
+            let mut stmt = conn
+                .prepare_cached("SELECT path, size, mtime_ms FROM file WHERE source_id = ?1")
+                .db()?;
+            let rows = stmt
+                .query_map(params![source_id.0], |r| {
+                    Ok((
+                        r.get::<_, String>(0)?,
+                        r.get::<_, i64>(1)?.max(0) as u64,
+                        r.get::<_, i64>(2)?,
+                    ))
+                })
+                .db()?;
+            rows.collect::<std::result::Result<Vec<_>, _>>().db()
+        })
+        .await
+    }
+
+    /// 检查 `source_id` 的 `dir` 目录（不含子目录）中是否存在不属于 `album_id` 的曲目。
+    ///
+    /// 用于避免把某首歌的专辑封面写成 `cover.jpg` 污染混合单曲/下载目录。
+    pub async fn dir_has_other_album(
+        &self,
+        source_id: SourceId,
+        dir: &str,
+        album_id: lekis_types::AlbumId,
+    ) -> Result<bool> {
+        let dir = dir.trim_matches('/').to_string();
+        self.read(move |conn| {
+            let exists: bool = if dir.is_empty() {
+                conn.query_row(
+                    "SELECT EXISTS(
+                       SELECT 1
+                         FROM file f
+                         JOIN track_file tf ON tf.file_id = f.id
+                         JOIN track t ON t.id = tf.track_id
+                        WHERE f.source_id = ?1
+                          AND instr(f.path, '/') = 0
+                          AND (t.album_id IS NULL OR t.album_id != ?2)
+                     )",
+                    params![source_id.0, album_id.0],
+                    |r| r.get(0),
+                )
+                .db()?
+            } else {
+                let prefix = format!("{dir}/");
+                conn.query_row(
+                    "SELECT EXISTS(
+                       SELECT 1
+                         FROM file f
+                         JOIN track_file tf ON tf.file_id = f.id
+                         JOIN track t ON t.id = tf.track_id
+                        WHERE f.source_id = ?1
+                          AND substr(f.path, 1, length(?2)) = ?2
+                          AND instr(substr(f.path, length(?2) + 1), '/') = 0
+                          AND (t.album_id IS NULL OR t.album_id != ?3)
+                     )",
+                    params![source_id.0, prefix, album_id.0],
+                    |r| r.get(0),
+                )
+                .db()?
+            };
+            Ok(exists)
+        })
+        .await
+    }
+
+    /// 列出某文件系统源下需要检查侧车歌词 / `.lekis-meta.json` 的普通曲目文件（排除 CUE 分轨）。
+    pub async fn sidecar_hydrate_targets(
+        &self,
+        source_id: SourceId,
+        limit: usize,
+    ) -> Result<Vec<SidecarHydrateTarget>> {
+        self.read(move |conn| {
+            let mut stmt = conn
+                .prepare_cached(
+                    "SELECT t.id,
+                            f.path,
+                            EXISTS(
+                              SELECT 1 FROM lyrics l
+                               WHERE l.track_id = t.id AND l.is_active = 1
+                            ) AS has_lyrics,
+                            COALESCE(
+                              (SELECT l.offset_ms FROM lyrics l
+                                WHERE l.track_id = t.id AND l.is_active = 1
+                                ORDER BY l.created_at DESC, l.id DESC LIMIT 1),
+                              0
+                            ) AS lyrics_offset_ms,
+                            (t.overlay_json IS NOT NULL AND t.overlay_json != '') AS has_overlay,
+                            (t.tag_overrides_json IS NOT NULL AND t.tag_overrides_json != '') AS has_tag_overrides
+                       FROM file f
+                       JOIN track_file tf ON tf.file_id = f.id
+                       JOIN track t ON t.id = tf.track_id
+                      WHERE tf.source_id = ?1
+                        AND (tf.cue_path IS NULL OR tf.cue_path = '')
+                        AND f.path != ''
+                      ORDER BY f.path, t.id
+                      LIMIT ?2",
+                )
+                .db()?;
+            let rows = stmt
+                .query_map(params![source_id.0, limit as i64], |r| {
+                    Ok(SidecarHydrateTarget {
+                        track_id: lekis_types::TrackId(r.get(0)?),
+                        path: r.get(1)?,
+                        has_active_lyrics: r.get(2)?,
+                        lyrics_offset_ms: r.get::<_, i64>(3)? as i32,
+                        has_overlay: r.get(4)?,
+                        has_tag_overrides: r.get(5)?,
+                    })
+                })
+                .db()?;
+            rows.collect::<std::result::Result<Vec<_>, _>>().db()
+        })
+        .await
+    }
+
     /// 刷新一批文件的 `last_seen_at`，不动标签（增量扫描用，LIB-04）。
     ///
     /// `files` 是 `(path, size, mtime_ms)`；`size` / `mtime_ms` 只用于日志和将来的校验，
@@ -432,6 +605,7 @@ impl Library {
                      LEFT JOIN track t ON t.id = tf.track_id
                      LEFT JOIN album a ON a.id = t.album_id
                      WHERE f.source_id = ?1
+                       AND (tf.cue_path IS NULL OR tf.cue_path = '')
                      ORDER BY f.path",
                 )
                 .db()?;

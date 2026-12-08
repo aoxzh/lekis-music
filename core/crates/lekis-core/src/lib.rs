@@ -110,7 +110,7 @@ pub use scrobble::{ScrobbleSettings, ScrobbleSettingsInput, ScrobbleStatus};
 pub use selection::{NetworkContext, Reachability, SourceHealth};
 pub use services::{
     ArtworkChange, CastService, LibraryService, PlaybackService, PluginService, PodcastService,
-    SourceService, SyncService, TrackSourceInfo,
+    SourceService, SyncService, TrackSourceInfo, TrackStreamMeta,
 };
 pub use source_browse::SourceListing;
 pub use storage::{StorageCategory, StorageUsage};
