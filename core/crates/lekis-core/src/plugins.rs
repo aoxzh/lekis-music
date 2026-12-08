@@ -17,7 +17,9 @@ mod lyrics;
 
 use lekis_library::{DbResultExt, Library};
 use lekis_plugin_host::manifest::{PluginManifest, SettingSpec, SettingType};
-use lekis_plugin_host::{Capability, JsRuntime, Permissions, PluginRuntime};
+use lekis_plugin_host::{
+    Capability, JsRuntime, Permissions, PluginRuntime, RuntimeKind, WasmRuntime,
+};
 use lekis_types::{ErrorCode, LekisError, Result};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -183,8 +185,47 @@ pub struct PluginBrowsePage {
     pub next: Option<String>,
 }
 
+enum LoadedRuntime {
+    Js(JsRuntime),
+    Wasm(WasmRuntime),
+}
+
+impl LoadedRuntime {
+    fn restore_storage(&self, entries: BTreeMap<String, String>) -> Result<()> {
+        match self {
+            Self::Js(r) => r.restore_storage(entries),
+            Self::Wasm(r) => r.restore_storage(entries),
+        }
+    }
+
+    fn storage_snapshot(&self) -> Result<BTreeMap<String, String>> {
+        match self {
+            Self::Js(r) => r.storage_snapshot(),
+            Self::Wasm(r) => r.storage_snapshot(),
+        }
+    }
+
+    fn set_translations(&self, values: BTreeMap<String, String>) -> Result<()> {
+        match self {
+            Self::Js(r) => r.set_translations(values),
+            Self::Wasm(r) => r.set_translations(values),
+        }
+    }
+
+    async fn call(
+        &self,
+        capability: Capability,
+        params: serde_json::Value,
+    ) -> Result<serde_json::Value> {
+        match self {
+            Self::Js(r) => r.call(capability, params).await,
+            Self::Wasm(r) => r.call(capability, params).await,
+        }
+    }
+}
+
 type CallGates = BTreeMap<String, Arc<tokio::sync::Mutex<()>>>;
-type RuntimeCache = BTreeMap<String, (String, Arc<JsRuntime>)>;
+type RuntimeCache = BTreeMap<String, (String, Arc<LoadedRuntime>)>;
 type ArtworkGates = BTreeMap<lekis_types::TrackId, std::sync::Weak<tokio::sync::Mutex<()>>>;
 
 /// 文件系统插件管理器。可以廉价克隆，共享路径、资料库和运行时缓存。
@@ -395,9 +436,11 @@ impl PluginManager {
             .entry
             .as_deref()
             .ok_or_else(|| LekisError::unsupported("插件没有入口"))?;
-        let source = fs::read_to_string(directory.join(entry))?;
+        let entry_path = directory.join(entry);
+        let entry_bytes = fs::read(&entry_path)?;
         // Keep host.storage between calls. Rebuild on code/settings/grant changes.
-        let signature = serde_json::to_string(&(&manifest, &source, &allowed, native_granted))
+        let code_hash = hex::encode(ring::digest::digest(&ring::digest::SHA256, &entry_bytes));
+        let signature = serde_json::to_string(&(&manifest, &code_hash, &allowed, native_granted))
             .map_err(|e| LekisError::internal(e.to_string()))?;
         let runtime = {
             let mut cache = self.runtimes.lock().await;
@@ -406,16 +449,30 @@ impl PluginManager {
             } else {
                 let native_root = directory.clone();
                 let runtime = Arc::new(
-                    tokio::task::spawn_blocking(move || {
-                        let mut runtime = JsRuntime::load_with_native(
-                            manifest,
-                            permissions,
-                            &source,
-                            native_root,
-                            native_granted,
-                        )?;
-                        runtime.set_call_timeout(std::time::Duration::from_secs(60));
-                        Ok::<_, LekisError>(runtime)
+                    tokio::task::spawn_blocking(move || match manifest.runtime {
+                        RuntimeKind::Js => {
+                            let source = String::from_utf8(entry_bytes).map_err(|e| {
+                                LekisError::invalid(format!("JS 插件入口不是有效 UTF-8：{e}"))
+                            })?;
+                            let mut runtime = JsRuntime::load_with_native(
+                                manifest,
+                                permissions,
+                                &source,
+                                native_root,
+                                native_granted,
+                            )?;
+                            runtime.set_call_timeout(std::time::Duration::from_secs(60));
+                            Ok::<_, LekisError>(LoadedRuntime::Js(runtime))
+                        }
+                        RuntimeKind::Wasm => {
+                            let mut runtime =
+                                WasmRuntime::load(manifest, permissions, &entry_bytes)?;
+                            runtime.set_call_timeout(std::time::Duration::from_secs(60));
+                            Ok::<_, LekisError>(LoadedRuntime::Wasm(runtime))
+                        }
+                        RuntimeKind::None => {
+                            Err(LekisError::unsupported("主题/静态插件不支持执行代码"))
+                        }
                     })
                     .await
                     .map_err(|e| LekisError::internal(e.to_string()))??,

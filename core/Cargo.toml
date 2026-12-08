@@ -19,7 +19,7 @@ members = [
 [workspace.package]
 version = "0.1.0"
 edition = "2021"
-rust-version = "1.85"
+rust-version = "1.86"
 publish = false
 # 暂不发布任何 crate 到 crates.io。
 
@@ -105,6 +105,7 @@ ferrous-opencc = "0.4"
 notify = "8"
 image = { version = "0.25", default-features = false, features = ["webp", "jpeg", "png"] }
 rquickjs = "0.14"
+wasmi = { version = "2.0", default-features = false, features = ["std", "validate", "portable-dispatch"] }
 axum = "0.8"
 anyhow = "1"
 

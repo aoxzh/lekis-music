@@ -83,7 +83,7 @@ pub const MAX_STACK_SIZE: usize = 1024 * 1024;
 const MODULE_NAME: &str = "plugin.js";
 
 /// 全部能力，按声明顺序排列（`capabilities()` 返回时按这个顺序，便于测试和展示稳定）。
-const ALL_CAPABILITIES: [Capability; 11] = [
+pub(crate) const ALL_CAPABILITIES: [Capability; 11] = [
     Capability::Search,
     Capability::Browse,
     Capability::Stream,
@@ -130,7 +130,7 @@ impl From<PluginError> for LekisError {
 ///
 /// 这些字符串和 `plugin-sdk/js/src/index.ts` 里的 `PluginErrorCode` 一致，
 /// 宿主自己的 API 抛的也是同一组字符串，所以插件可以统一 `catch`。
-fn plugin_error_from_code(code: &str) -> Option<PluginError> {
+pub(crate) fn plugin_error_from_code(code: &str) -> Option<PluginError> {
     match code {
         "signIn" => Some(PluginError::SignIn),
         "setup" => Some(PluginError::Setup),
@@ -141,8 +141,8 @@ fn plugin_error_from_code(code: &str) -> Option<PluginError> {
     }
 }
 
-/// 能力对应的 JS 导出函数名。
-fn capability_name(capability: Capability) -> &'static str {
+/// 能力对应的导出函数名。
+pub(crate) fn capability_name(capability: Capability) -> &'static str {
     match capability {
         Capability::Search => "search",
         Capability::Browse => "browse",

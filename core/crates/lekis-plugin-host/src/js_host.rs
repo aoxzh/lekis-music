@@ -622,7 +622,7 @@ impl HostBridge {
         Ok(())
     }
 
-    fn translate(&self, text: &str) -> String {
+    pub(crate) fn translate(&self, text: &str) -> String {
         self.translations
             .lock()
             .ok()
@@ -764,7 +764,7 @@ impl HostBridge {
     }
 
     /// `host.setting(key)` 的读路径。
-    fn setting_get(&self, key: &str) -> Option<String> {
+    pub(crate) fn setting_get(&self, key: &str) -> Option<String> {
         let settings = self.settings.lock().ok()?;
         settings
             .get(key)
@@ -772,7 +772,7 @@ impl HostBridge {
     }
 
     /// `host.setting(key, value)` 的写路径。
-    fn setting_set(&self, key: &str, json: &str) -> std::result::Result<(), HostError> {
+    pub(crate) fn setting_set(&self, key: &str, json: &str) -> std::result::Result<(), HostError> {
         let value: serde_json::Value = serde_json::from_str(json)
             .map_err(|e| HostError::setup(format!("设置项 {key} 的值不是合法 JSON：{e}")))?;
         let mut settings = self
@@ -784,13 +784,13 @@ impl HostBridge {
     }
 
     /// `host.storage.get`。
-    fn storage_get(&self, key: &str) -> Option<String> {
+    pub(crate) fn storage_get(&self, key: &str) -> Option<String> {
         let storage = self.storage.lock().ok()?;
         storage.entries.get(key).cloned()
     }
 
     /// `host.storage.set`：检查配额，超了报 `unsupported`。
-    fn storage_set(&self, key: &str, value: &str) -> std::result::Result<(), HostError> {
+    pub(crate) fn storage_set(&self, key: &str, value: &str) -> std::result::Result<(), HostError> {
         let mut storage = self
             .storage
             .lock()
@@ -819,7 +819,7 @@ impl HostBridge {
     }
 
     /// `host.storage.delete`。
-    fn storage_delete(&self, key: &str) {
+    pub(crate) fn storage_delete(&self, key: &str) {
         if let Ok(mut storage) = self.storage.lock() {
             if let Some(old) = storage.entries.remove(key) {
                 storage.used = storage.used.saturating_sub((key.len() + old.len()) as u64);
@@ -828,7 +828,7 @@ impl HostBridge {
     }
 
     /// `host.storage.keys` 用：返回 JSON 数组字符串。
-    fn storage_keys(&self) -> String {
+    pub(crate) fn storage_keys(&self) -> String {
         let keys: Vec<String> = self
             .storage
             .lock()
@@ -838,7 +838,7 @@ impl HostBridge {
     }
 
     /// `host.app` 用：宿主信息。
-    fn app_info(&self) -> String {
+    pub(crate) fn app_info(&self) -> String {
         let platform = if cfg!(target_os = "windows") {
             "windows"
         } else if cfg!(target_os = "android") {
