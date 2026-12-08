@@ -2,6 +2,25 @@
 
 格式参照 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号用语义化版本；只记用户看得见的变化和影响发布的工程变更，内部重构和测试不列。
 
+## [0.11.0] - 2026-12-08
+
+### 新增
+
+- **AI 歌词翻译全链路与本地 `HY-MT 1.8B` 进程管理**：
+  - 新增本地 `llama-server` 生命周期管理器（`HyMtServerManager`）：翻译时按需绑定 `127.0.0.1` 随机端口拉起、`/health` 就绪轮询、可配置空闲自动卸载（默认 5 分钟）、退出时自动清理，并从 Linux / Android `/proc/meminfo` 检测内存（≤ 4 GB 低内存预警）。
+  - 完整暴露 FRB FFI 并在「设置 → 外观 → AI 歌词翻译」接入配置页：支持 Ollama、OpenAI 兼容接口与本地混元 `HY-MT 1.8B` GGUF（按需下载/自定义镜像/进度条/删除）；API Key 仅通过系统加密凭据库单向保存，绝不回传明文；支持查看与清空 SQLite 永久翻译缓存。
+  - 播放页歌词视图右下角新增 AI 翻译快捷按钮：自动复用 SQLite 离线缓存的双语交错 LRC，单击翻译或切换原/译文，长按/右键可强制重译、切换目标语言或跳转翻译设置。
+- **沙箱 WebAssembly 插件运行时（`wasmi`）与插件更新/验签 UI**：
+  - 引入纯 Rust `wasmi 2.0`（`portable-dispatch`）实现 `RuntimeKind::Wasm`：fuel 指令配额防死循环、64 MiB 线性内存硬上限、每调用独立 `Store` 隔离、结构化 `__lekis_error` 映射以及受 `HostBridge` 权限约束的 `lekis.*` 宿主导入。
+  - 插件管理页新增「检查插件更新」（按 SemVer 对比默认及自定义目录并一键 HTTPS + SHA-256 更新）；插件详情页新增 Ed25519 签名状态徽标与「使用受信公钥验签」弹窗。
+- **`lekis-node` 多平台发布与 GHCR 镜像**：发布流水线新增 `linux-x64` / `linux-arm64` / `macos-arm64` / `windows-x64` 二进制归档（附 SHA-256 校验和）及 `ghcr.io/aoxzh/lekis-node` 多架构容器镜像（`linux/amd64`, `linux/arm64`）。
+- **多语言 ARB 批量迁移**：新增零 `BuildContext` 的 `L10n.arb` 访问器，将全部 10 个核心模块 `strings.dart` 共 **1,061 条**双语文案迁入标准 `app_{en,zh}.arb`（总计 1,073 个 ARB 键）。
+
+### 修复与安全
+
+- **Android USB DAC 采样率锁定加固（#15）**：`UsbAudioBridge.setPreferred()` 优先精确 `channelMask`（避免 HAL 把 `mask=0` 排在前面时误选）并回读日志；`probe()` 增补 `audioProfiles`（API 31+）、`directProfiles`（API 33+）与当前 `preferred`（API 34+）；当 AAudio 拒绝最宽容器时在同一锁定采样率上顺次重试更窄容器，避免回退到 384 kHz；独占 / 锁率模式下禁用无缝拼接，防止切歌锁死旧采样率。
+- **依赖安全更新**：`serde_json` 升级至 `1.0.157`，修复 `RUSTSEC-2026-0649`、`RUSTSEC-2026-0650`、`RUSTSEC-2026-0659`。
+
 ## [0.10.0] - 2026-12-08
 
 ### 新增
