@@ -26,28 +26,28 @@
 <tr>
 <td width="50%" valign="top">
 
-### Zero-Server NAS Direct Play
-Stream directly from **Local folders, SMB, WebDAV, NFSv3, and SFTP** with LAN auto-discovery (mDNS / WS-Discovery / SSDP), live local folder watching, and automatic **Home Wi-Fi SSID / Away** address failover.
+### Zero-Server NAS Direct Play & Shared Sidecars
+Stream directly from **Local folders, SMB, WebDAV, NFSv3, and SFTP** with LAN auto-discovery (mDNS / WS-Discovery / SSDP), live local folder watching, automatic **Home Wi-Fi SSID / Away** failover, and Jellyfin-style **`.lekis/index` shared scan indexes & `.lekis-meta.json` sidecars** so multiple devices reuse tags, artwork, and lyrics without re-reading audio files.
 
 </td>
 <td width="50%" valign="top">
 
-### Native Media Server Two-Way Sync
-First-class client for **OpenSubsonic (Navidrome, Gonic), Jellyfin, Emby, and Plex**. Favorites and playlist edits write back automatically, with one-click playlist push/pull and unified cross-source deduplication.
+### Native Media Server Sync & Optional `lekis-node`
+First-class client for **OpenSubsonic (Navidrome, Gonic), Jellyfin, Emby, and Plex** with two-way favorites/playlist write-back and unified cross-source deduplication. Need a headless NAS hub? Deploy the optional **`lekis-node`** (`ghcr.io/aoxzh/lekis-node`, `amd64`/`arm64`) for OpenSubsonic streaming and multi-device sync.
 
 </td>
 </tr>
 <tr>
 <td width="50%" valign="top">
 
-### Audiophile Rust Audio Engine
-Native Symphonia decoding (**FLAC, ALAC, WAV, AIFF, Opus, Ogg, MP3, AAC, APE, TTA, DSD, CUE**), sample-accurate **gapless**, **Windows WASAPI Exclusive** & **Android 14+ USB DAC bit-perfect**, ReplayGain, 10-band EQ + AutoEq presets, and smart-silence crossfade.
+### Audiophile Rust Audio Engine & Bit-Perfect DAC
+Native Symphonia decoding (**FLAC, ALAC, WAV, AIFF, Opus, Ogg, MP3, AAC, APE, TTA, DSD, CUE**), sample-accurate **gapless**, **Windows WASAPI Exclusive**, **Android USB DAC bit-perfect output** (Android 14+ HAL + pure-Rust `usbfs` UAC1/UAC2 driver with zero root / zero `libusb`), ReplayGain, 10-band EQ + AutoEq presets, and smart-silence crossfade.
 
 </td>
 <td width="50%" valign="top">
 
-### Zero-Key Lyrics, Artwork & Desktop Lyrics
-Cascading multi-source **artwork & word-by-word karaoke lyrics** enrichment (AMLL, LRCLIB, NetEase, QQ Music, KuGou, MusicBrainz, VocaDB) with CJK per-locale font fallback, local sidecar write-back, and **Windows native Direct2D floating lyrics**.
+### Zero-Key Lyrics, AI Translation & Desktop Lyrics
+Cascading multi-source **artwork & word-by-word karaoke lyrics** (AMLL, LRCLIB, NetEase, QQ Music, KuGou, MusicBrainz, VocaDB) with CJK font fallback, **Windows Direct2D / macOS native floating lyrics**, and opt-in **AI lyrics translation** (one-click offline `Hy-MT3 1.8B` with auto-installed `llama-server`, Ollama, or OpenAI-compatible APIs + permanent SQLite cache).
 
 </td>
 </tr>
@@ -60,8 +60,8 @@ Pure-Rust **WSOLA pitch-preserving speed** (0.5×–3.0×), smart silence skippi
 </td>
 <td width="50%" valign="top">
 
-### 100% Local, Private & Extensible
-Licensed under **MPL-2.0**. No accounts, no ads, no telemetry, no Google Play Services. Credentials stay encrypted in your OS keystore, and local **JavaScript plugins** extend sources with explicit permissions.
+### 100% Local, Private & Sandboxed Plugins
+Licensed under **MPL-2.0**. No accounts, no ads, no telemetry, no Google Play Services. Credentials stay encrypted in your OS keystore (AES-256-GCM / Keychain / Secret Service), and local **JavaScript + sandboxed `wasmi` WebAssembly plugins** extend sources with explicit permissions and Ed25519 signature verification.
 
 </td>
 </tr>
@@ -92,6 +92,7 @@ All release artifacts are built automatically by GitHub Actions with verifiable 
 | **macOS** (Apple Silicon) | Experimental Preview | [DMG / ZIP](https://github.com/aoxzh/lekis-music/releases/latest) |
 | **Linux** (x86_64) | Experimental Preview | [Self-contained `x86_64.AppImage`](https://github.com/aoxzh/lekis-music/releases/latest) (glibc 2.35+) · `.tar.gz` |
 | **Android** (8.0+, arm64) | Alpha Preview | [Signed APK](https://github.com/aoxzh/lekis-music/releases/latest) (no Google Play Services required) |
+| **`lekis-node`** (Headless NAS) | Optional Server | [Linux / macOS / Windows binaries](https://github.com/aoxzh/lekis-music/releases/latest) · `ghcr.io/aoxzh/lekis-node:latest` (`amd64` / `arm64`) |
 
 ```powershell
 winget install aoxzh.LekisMusic
@@ -108,9 +109,10 @@ winget install aoxzh.LekisMusic
 | **Audio Formats** | FLAC, ALAC, WAV, AIFF, Opus, Ogg Vorbis, MP3, AAC / M4A, APE, TTA, DSD (DSF / DFF), CUE sheets |
 | **Local & NAS** | Local folders (live watcher), SMB, WebDAV, NFSv3, SFTP (password & OpenSSH key) |
 | **Media Servers** | OpenSubsonic (Navidrome, Gonic, Airsonic), Jellyfin, Emby, Plex (two-way favorites & playlists) |
-| **Output & DSP** | Sample-accurate gapless, equal-power crossfade, Windows WASAPI Exclusive, Android 14+ USB DAC bit-perfect, ReplayGain, 10-band EQ, WSOLA 0.5×–3.0× speed + skip silence, A-B loop, Chromecast / DLNA |
-| **Library & Discovery** | 100k+ tracks (~0.3 s cold start), SQLite FTS + Pinyin/CJK search, Smart Playlists, M3U/XSPF, 1–5★ ratings, tag editor, low-quality duplicate cleanup, Last.fm / ListenBrainz / Libre.fm scrobbling |
-| **Privacy** | 100% local SQLite & OS keystore credentials; zero accounts, zero analytics, zero ads |
+| **Output & DSP** | Sample-accurate gapless, equal-power crossfade, Windows WASAPI Exclusive, Android USB DAC bit-perfect (Android 14+ HAL + pure-Rust `usbfs` UAC1/UAC2), ReplayGain, 10-band EQ, WSOLA 0.5×–3.0× speed + skip silence, A-B loop, Chromecast / DLNA, LAN Spatial Soundstage (Beta) |
+| **Lyrics & AI** | Multi-source synced & word-by-word lyrics, CJK furigana/pinyin, Windows Direct2D & macOS native floating lyrics, opt-in AI lyrics translation (`Hy-MT3 1.8B` local GGUF / Ollama / OpenAI-compatible) with permanent offline SQLite cache |
+| **Library & Discovery** | 100k+ tracks (~0.3 s cold start), shared `.lekis/index` & `.lekis-meta.json` sidecars, SQLite FTS + Pinyin/CJK search, Smart Playlists, M3U/XSPF, 1–5★ ratings, tag editor, low-quality duplicate cleanup, Last.fm / ListenBrainz / Libre.fm scrobbling |
+| **Plugins & Privacy** | Local JS + sandboxed `wasmi` WASM plugins (Ed25519 verification & SemVer updates); 100% local SQLite & OS keystore encrypted credentials; zero accounts, zero analytics, zero ads |
 
 ---
 
@@ -118,11 +120,12 @@ winget install aoxzh.LekisMusic
 
 | Layer | Technology | Path |
 |---|---|---|
-| **Audio & Domain Core** | Rust 2021, tokio, SQLite, Symphonia, cpal / WASAPI / AAudio | [`core/`](core/) |
+| **Audio & Domain Core** | Rust 2021, tokio, SQLite, Symphonia, cpal / WASAPI / AAudio / `usbfs` | [`core/`](core/) |
 | **FFI Bridge** | `flutter_rust_bridge` v2 | [`core/crates/lekis-bridge`](core/crates/lekis-bridge) |
-| **Cross-Platform UI** | Flutter + Riverpod | [`app/`](app/) |
+| **Cross-Platform UI** | Flutter + Riverpod (ARB l10n) | [`app/`](app/) |
 | **Desktop Lyrics** | Win32 Direct2D / DirectWrite & macOS native | [`core/crates/lekis-desktop-lyrics`](core/crates/lekis-desktop-lyrics) |
-| **Plugin SDK** | JSON Schema, TypeScript, WIT | [`plugin-sdk/`](plugin-sdk/) |
+| **Plugin Runtime & SDK** | QuickJS + `wasmi` WASM, JSON Schema, TypeScript, WIT | [`plugin-sdk/`](plugin-sdk/) |
+| **Headless NAS Node** | Axum OpenSubsonic + Sync Hub (`lekis-node`) | [`core/bins/lekis-node`](core/bins/lekis-node) |
 
 <details>
 <summary><strong>Repository Layout & Build Commands</strong></summary>
@@ -132,8 +135,8 @@ core/                 Rust workspace (lekis-types, lekis-vfs, lekis-library, lek
                       lekis-providers, lekis-enrich, lekis-playback, lekis-desktop-lyrics,
                       lekis-plugin-host, lekis-core, lekis-bridge, lekis-node)
 app/                  Flutter client (Android / Windows / macOS / Linux; Cargokit builds Rust)
-packaging/            WinGet and AUR manifests
-plugin-sdk/           Community JS plugin protocol, schema & examples
+packaging/            WinGet manifests (official registry)
+plugin-sdk/           Community JS / WASM plugin protocol, schema & examples
 design/               Cross-platform design tokens
 docs/                 Architecture guide, screenshots & release notes
 ```
@@ -171,7 +174,7 @@ cd app && flutter build linux --release
 <details>
 <summary><strong>Does it support bit-perfect and gapless lossless playback?</strong></summary>
 
-**Yes.** The Rust engine decodes lossless formats natively with sample-accurate gapless transitions (stripping MP3/AAC encoder delay & padding). Windows supports **WASAPI Exclusive Mode**, and Android 14+ supports **USB DAC bit-perfect output** on devices whose Audio HAL advertises `MIXER_BEHAVIOR_BIT_PERFECT`.
+**Yes.** The Rust engine decodes lossless formats natively with sample-accurate gapless transitions (stripping MP3/AAC encoder delay & padding). Windows supports **WASAPI Exclusive Mode**, and Android supports **USB DAC bit-perfect output** via both Android 14+ `MIXER_BEHAVIOR_BIT_PERFECT` and a built-in pure-Rust **`usbfs` UAC1/UAC2 driver** (zero root, zero `libusb`, bypassing restricted OEM Audio HALs).
 
 </details>
 

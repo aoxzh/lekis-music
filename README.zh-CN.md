@@ -26,28 +26,28 @@
 <tr>
 <td width="50%" valign="top">
 
-### 免服务端直连 NAS
-直接扫描并无损串流 **本地目录、SMB、WebDAV、NFSv3、SFTP**；支持局域网自动发现（mDNS / WS-Discovery / SSDP）、本地文件夹实时监听，以及基于 **家庭 Wi-Fi SSID** 的内外网自动切换。
+### 免服务端直连 NAS 与跨设备共享侧车
+直接扫描并无损串流 **本地目录、SMB、WebDAV、NFSv3、SFTP**；支持局域网自动发现（mDNS / WS-Discovery / SSDP）、本地文件夹实时监听、**家庭 Wi-Fi SSID** 内外网自动切换，以及类 Jellyfin 的 **`.lekis/index` 共享扫描索引与 `.lekis-meta.json` 侧车**，多设备共享标签/封面/歌词，免重复读音频。
 
 </td>
 <td width="50%" valign="top">
 
-### 媒体服务器原生双向同步
-完整支持 **OpenSubsonic（Navidrome 等）、Jellyfin、Emby、Plex**；红心收藏与歌单编辑自动异步写回服务器，支持一键同步/推送歌单，并与本地曲库自动合并去重、一键清理低音质副本。
+### 媒体服务器双向同步与可选 `lekis-node`
+完整支持 **OpenSubsonic（Navidrome 等）、Jellyfin、Emby、Plex**；红心收藏与歌单编辑自动双向写回，并与本地曲库自动合并去重。如需无头 NAS 中枢，亦可选配 **`lekis-node`**（`ghcr.io/aoxzh/lekis-node`，`amd64`/`arm64`）提供 OpenSubsonic 串流与多设备同步。
 
 </td>
 </tr>
 <tr>
 <td width="50%" valign="top">
 
-### 发烧级 Rust 播放引擎
-原生解码 **FLAC、ALAC、WAV、AIFF、Opus、Ogg、MP3、AAC、APE、TTA、DSD（DSF/DFF）与 CUE**；样本级无缝播放、**Windows WASAPI 独占** 与 **Android 14+ USB DAC 比特完美直出**、ReplayGain、10 段均衡器与耳机预设。
+### 发烧级 Rust 引擎与 USB DAC 比特完美直出
+原生解码 **FLAC、ALAC、WAV、AIFF、Opus、Ogg、MP3、AAC、APE、TTA、DSD（DSF/DFF）与 CUE**；样本级无缝播放、**Windows WASAPI 独占**、**Android USB DAC 比特完美直出**（Android 14+ HAL 与免 root / 免 `libusb` 纯 Rust `usbfs` UAC1/UAC2 驱动）、ReplayGain、10 段均衡器与耳机预设。
 
 </td>
 <td width="50%" valign="top">
 
-### 免 Key 封面歌词与原生桌面歌词
-内置多源级联补全封面与**逐字卡拉 OK 双语歌词**（AMLL / LRCLIB / 网易云 / QQ 音乐 / 酷狗 / VocaDB 等），支持中日韩分语种字体回退、自动写回曲目目录与 **Windows Direct2D 原生悬浮桌面歌词**。
+### 免 Key 封面歌词、AI 翻译与原生桌面歌词
+内置多源级联补全封面与**逐字卡拉 OK 双语歌词**（AMLL / LRCLIB / 网易云 / QQ 音乐 / 酷狗 / VocaDB 等），支持 **Windows Direct2D / macOS 原生悬浮歌词**，并在高级设置中可选开启 **AI 歌词翻译**（桌面端一键离线 `Hy-MT3 1.8B` 自动装 `llama-server`、Ollama 或 OpenAI 兼容接口 + SQLite 永久缓存）。
 
 </td>
 </tr>
@@ -60,8 +60,8 @@
 </td>
 <td width="50%" valign="top">
 
-### 纯粹本地、零遥测与插件生态
-采用 **MPL-2.0** 开源协议，**无账号、无广告、无统计追踪、无 Google 服务依赖**。所有数据留在本机，凭据由系统钥匙串加密保存，并支持基于显式权限的本地 JS 社区插件扩展。
+### 纯粹本地、零遥测与 JS / WASM 沙箱插件
+采用 **MPL-2.0** 开源协议，**无账号、无广告、无统计追踪、无 Google 服务依赖**。数据留在本机，凭据经系统钥匙串 / AES-256-GCM 加密保存；支持显式权限约束与 Ed25519 验签的 **JS + 沙箱 `wasmi` WebAssembly 插件**。
 
 </td>
 </tr>
@@ -91,6 +91,7 @@
 | **macOS**（Apple Silicon） | 实验性预览版 | [DMG / ZIP](https://github.com/aoxzh/lekis-music/releases/latest) |
 | **Linux**（x86_64） | 实验性预览版 | [自包含 `x86_64.AppImage`](https://github.com/aoxzh/lekis-music/releases/latest)（glibc 2.35+）· `.tar.gz` |
 | **Android**（8.0+ arm64） | Alpha 预览版 | [正式签名 APK](https://github.com/aoxzh/lekis-music/releases/latest)（无需 Google Play 服务） |
+| **`lekis-node`**（无头 NAS 节点） | 可选服务端 | [Linux / macOS / Windows 二进制](https://github.com/aoxzh/lekis-music/releases/latest) · `ghcr.io/aoxzh/lekis-node:latest`（`amd64` / `arm64`） |
 
 ```powershell
 winget install aoxzh.LekisMusic
@@ -107,9 +108,10 @@ winget install aoxzh.LekisMusic
 | **音频格式** | FLAC、ALAC、WAV、AIFF、Opus、Ogg Vorbis、MP3、AAC / M4A、APE、TTA、DSD（DSF / DFF）、CUE 分轨 |
 | **本地与 NAS** | 本地文件夹（实时监听变更）、SMB、WebDAV、NFSv3、SFTP（密码与 OpenSSH 私钥） |
 | **媒体服务器** | OpenSubsonic（Navidrome / Gonic / Airsonic）、Jellyfin、Emby、Plex（收藏与歌单双向写回） |
-| **音频输出与 DSP** | 样本级无缝播放、智能静音交叉淡入淡出、Windows WASAPI 独占、Android 14+ USB DAC 直出、ReplayGain、10 段均衡器、WSOLA 0.5×–3.0× 倍速与跳过静音、A-B 复读、Chromecast / DLNA |
-| **曲库与管理** | 10 万首 ~0.3 秒冷启动、SQLite FTS + 拼音/简繁搜索、智能歌单、M3U/XSPF 导入导出、1–5 星评分、标签编辑、统一曲库低音质去重、Last.fm / ListenBrainz / Libre.fm 上报 |
-| **隐私安全** | 100% 本地 SQLite 与系统钥匙串加密；零账号、零遥测、零广告 |
+| **音频输出与 DSP** | 样本级无缝播放、智能静音交叉淡入淡出、Windows WASAPI 独占、Android USB DAC 比特完美直出（Android 14+ HAL + 纯 Rust `usbfs` UAC1/UAC2）、ReplayGain、10 段均衡器、WSOLA 0.5×–3.0× 倍速与跳过静音、A-B 复读、Chromecast / DLNA、局域网空间声场（Beta） |
+| **歌词与 AI 翻译** | 多源逐字/双语歌词、中日韩注音、Windows Direct2D 与 macOS 原生悬浮歌词、可选 AI 歌词翻译（本地离线 `Hy-MT3 1.8B` / Ollama / OpenAI 兼容）+ SQLite 永久离线缓存 |
+| **曲库与管理** | 10 万首 ~0.3 秒冷启动、`.lekis/index` 共享索引与 `.lekis-meta.json` 侧车、SQLite FTS + 拼音/简繁搜索、智能歌单、M3U/XSPF 导入导出、1–5 星评分、标签编辑、统一曲库低音质去重、Last.fm / ListenBrainz / Libre.fm 上报 |
+| **插件与隐私安全** | 本地 JS + 沙箱 `wasmi` WASM 插件（Ed25519 验签与 SemVer 更新）；100% 本地 SQLite 与系统钥匙串加密；零账号、零遥测、零广告 |
 
 ---
 
@@ -117,11 +119,12 @@ winget install aoxzh.LekisMusic
 
 | 层级 | 技术栈 | 目录 |
 |---|---|---|
-| **音频与业务核心** | Rust 2021、tokio、SQLite、Symphonia、cpal / WASAPI / AAudio | [`core/`](core/) |
+| **音频与业务核心** | Rust 2021、tokio、SQLite、Symphonia、cpal / WASAPI / AAudio / `usbfs` | [`core/`](core/) |
 | **FFI 桥接层** | `flutter_rust_bridge` v2 | [`core/crates/lekis-bridge`](core/crates/lekis-bridge) |
-| **跨平台界面** | Flutter + Riverpod | [`app/`](app/) |
+| **跨平台界面** | Flutter + Riverpod（标准 ARB 本地化） | [`app/`](app/) |
 | **桌面悬浮歌词** | Win32 Direct2D / DirectWrite 与 macOS 原生 | [`core/crates/lekis-desktop-lyrics`](core/crates/lekis-desktop-lyrics) |
-| **插件 SDK** | JSON Schema、TypeScript、WIT | [`plugin-sdk/`](plugin-sdk/) |
+| **插件运行时与 SDK** | QuickJS + `wasmi` WASM、JSON Schema、TypeScript、WIT | [`plugin-sdk/`](plugin-sdk/) |
+| **无头 NAS 节点** | Axum OpenSubsonic + 同步中枢（`lekis-node`） | [`core/bins/lekis-node`](core/bins/lekis-node) |
 
 <details>
 <summary><strong>目录结构与常用构建命令</strong></summary>
@@ -130,8 +133,8 @@ winget install aoxzh.LekisMusic
 core/                 Rust 工作区（lekis-types / vfs / library / scanner / providers /
                       enrich / playback / desktop-lyrics / plugin-host / core / bridge / node）
 app/                  Flutter 客户端（Android / Windows / macOS / Linux，Cargokit 自动编 Rust）
-packaging/            WinGet 与 AUR 分发清单
-plugin-sdk/           社区 JS 插件协议、Schema 与示例
+packaging/            WinGet 官方源分发清单
+plugin-sdk/           社区 JS / WASM 插件协议、Schema 与示例
 design/               跨平台设计 Token
 docs/                 架构文档、界面截图与更新说明
 ```
@@ -167,7 +170,7 @@ cd app && flutter build linux --release
 <details>
 <summary><strong>支持无损、无缝播放和比特完美输出吗？</strong></summary>
 
-**支持。** Rust 引擎原生解码各类无损与 DSD/CUE 格式，支持样本级无缝过渡（自动去除 MP3/AAC 编码器延迟与填充）；Windows 支持 **WASAPI 独占模式**，Android 14+ 在系统 Audio HAL 支持 `MIXER_BEHAVIOR_BIT_PERFECT` 时支持 **USB DAC 比特完美直出**。
+**支持。** Rust 引擎原生解码各类无损与 DSD/CUE 格式，支持样本级无缝过渡（自动去除 MP3/AAC 编码器延迟与填充）；Windows 支持 **WASAPI 独占模式**，Android 同时支持 Android 14+ `MIXER_BEHAVIOR_BIT_PERFECT` 与内置的**纯 Rust `usbfs` UAC1/UAC2 USB DAC 比特完美直出驱动**（无需 root 与 `libusb`，可绕过受限的厂商 Audio HAL）。
 
 </details>
 
