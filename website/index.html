@@ -35,8 +35,8 @@
     "operatingSystem": "Android, Windows, macOS, Linux",
     "license": "https://www.mozilla.org/en-US/MPL/2.0/",
     "url": "https://lekis.aoxzh.org/",
-    "downloadUrl": "https://github.com/aoxzh/lekis-music/releases/tag/v0.11.1",
-    "softwareVersion": "0.11.1",
+    "downloadUrl": "https://github.com/aoxzh/lekis-music/releases/tag/v0.11.2",
+    "softwareVersion": "0.11.2",
     "isAccessibleForFree": true,
     "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
     "author": { "@type": "Person", "name": "aoxzh", "url": "https://x.com/aoxzh" },
@@ -1081,8 +1081,8 @@
   </svg>
 
   <div class="announce">
-    <span class="en">Lekis Music 0.11.1 is out — Pure-Rust Android usbfs UAC1/UAC2 bit-perfect USB DAC driver &amp; MODIFY_AUDIO_SETTINGS fix (#15), plus AI lyrics translation upgraded to Hy-MT3 1.8B.</span>
-    <span class="zh">月兔音乐 0.11.1 已发布——新增 Android 纯 Rust usbfs UAC1/UAC2 USB DAC 比特完美直出驱动并修复混音器权限问题（#15），AI 歌词翻译升级至 Hy-MT3 1.8B。</span>
+    <span class="en">Lekis Music 0.11.2 is out — Auto-installs official llama-server runtime for one-click Hy-MT3 1.8B AI lyrics translation, fixes CoreError diagnostics, and speeds up lekis-node multi-arch Docker builds.</span>
+    <span class="zh">月兔音乐 0.11.2 已发布——桌面端自动按需安装官方 llama-server 运行时以一键启动 Hy-MT3 1.8B 离线歌词翻译，修复 CoreError 报错展示，并大幅提速 lekis-node 多架构镜像构建。</span>
     <a href="#download"><span class="en">Download →</span><span class="zh">立即下载 →</span></a>
   </div>
 
@@ -1128,8 +1128,8 @@
           <div class="cta-row">
             <a class="btn btn-moon" href="#download">
               <svg aria-hidden="true"><use href="#i-download"/></svg>
-              <span class="en">Download v0.11.1</span>
-              <span class="zh">立即下载 v0.11.1</span>
+              <span class="en">Download v0.11.2</span>
+              <span class="zh">立即下载 v0.11.2</span>
             </a>
             <a class="btn btn-glass" href="https://github.com/aoxzh/lekis-music" target="_blank" rel="noopener">
               <svg aria-hidden="true"><use href="#i-github"/></svg>
@@ -1312,33 +1312,33 @@
           <div class="sec-head">
             <div class="eyebrow"><span class="en">Download</span><span class="zh">下载</span></div>
             <h2><span class="en">Download Lekis Music</span><span class="zh">下载月兔音乐</span></h2>
-            <p><span class="en">Latest: <strong>v0.11.1</strong> (Preview, 2026-12-09). Built by GitHub Actions with SHA-256 checksums.</span><span class="zh">最新版本：<strong>v0.11.1</strong>（预览版，2026-12-09），由 GitHub Actions 自动构建并附带 SHA-256 校验和。</span></p>
+            <p><span class="en">Latest: <strong>v0.11.2</strong> (Preview, 2026-12-09). Built by GitHub Actions with SHA-256 checksums.</span><span class="zh">最新版本：<strong>v0.11.2</strong>（预览版，2026-12-09），由 GitHub Actions 自动构建并附带 SHA-256 校验和。</span></p>
           </div>
-          <p class="whats-new lg-surface"><span class="en">0.11.1 adds a pure-Rust Android usbfs UAC1/UAC2 bit-perfect USB DAC driver with async feedback &amp; MTE-safe URB ring, fixes missing MODIFY_AUDIO_SETTINGS for Android 14+ mixer attributes (#15), and refines AI lyrics translation with Hy-MT3 1.8B (SHA-256 verified), a master toggle, and local llama-server detection.</span><span class="zh">0.11.1 新增 Android 纯 Rust usbfs UAC1/UAC2 比特完美 USB DAC 驱动（支持异步显式反馈与 ARM64 MTE 安全环），修复 Android 14+ 混音器属性缺少 MODIFY_AUDIO_SETTINGS 静默被拒问题（#15），并将离线 AI 歌词翻译升级至 Hy-MT3 1.8B（含 SHA-256 校验、总开关与本地 llama-server 检测）。</span></p>
+          <p class="whats-new lg-surface"><span class="en">0.11.2 fixes out-of-the-box local Hy-MT3 1.8B AI lyrics translation by auto-downloading the official prebuilt llama-server runtime on desktop with stderr diagnostics, surfaces real CoreError details instead of generic error text, and packages prebuilt native lekis-node binaries in GHCR Docker releases.</span><span class="zh">0.11.2 修复离线 Hy-MT3 1.8B 歌词翻译无法直接启动的问题（桌面端自动按需下载官方 llama-server 运行时并记录启动日志），完整展示 CoreError 真实报错原因，并将 lekis-node 多架构 Docker 镜像改为直接打包原生预编译二进制。</span></p>
           <div class="dl-grid">
-            <a class="dl-card lg-surface" href="https://github.com/aoxzh/lekis-music/releases/download/v0.11.1/lekis-0.11.1-android-arm64.apk" rel="noopener">
+            <a class="dl-card lg-surface" href="https://github.com/aoxzh/lekis-music/releases/download/v0.11.2/lekis-0.11.2-android-arm64.apk" rel="noopener">
               <div class="plat"><svg aria-hidden="true"><use href="#i-android"/></svg>Android</div>
               <div class="sub"><span class="en">Android 8.0+ (arm64-v8a APK)</span><span class="zh">Android 8.0+（arm64-v8a 正式签名 APK）</span></div>
               <div class="tag"><span class="en">Get APK →</span><span class="zh">下载 APK →</span></div>
             </a>
-            <a class="dl-card lg-surface" href="https://github.com/aoxzh/lekis-music/releases/download/v0.11.1/lekis-0.11.1-windows-x64-setup.exe" rel="noopener">
+            <a class="dl-card lg-surface" href="https://github.com/aoxzh/lekis-music/releases/download/v0.11.2/lekis-0.11.2-windows-x64-setup.exe" rel="noopener">
               <div class="plat"><svg aria-hidden="true"><use href="#i-windows"/></svg>Windows</div>
               <div class="sub"><span class="en">Windows 10/11 x64 Installer · Portable ZIP also available</span><span class="zh">Windows 10/11 x64 安装器 · 另提供免安装 ZIP</span></div>
               <div class="tag"><span class="en">Get Windows Setup →</span><span class="zh">下载 Windows 安装器 →</span></div>
             </a>
-            <a class="dl-card lg-surface" href="https://github.com/aoxzh/lekis-music/releases/download/v0.11.1/lekis-0.11.1-macos-arm64.dmg" rel="noopener">
+            <a class="dl-card lg-surface" href="https://github.com/aoxzh/lekis-music/releases/download/v0.11.2/lekis-0.11.2-macos-arm64.dmg" rel="noopener">
               <div class="plat"><svg aria-hidden="true"><use href="#i-apple"/></svg>macOS</div>
               <div class="sub"><span class="en">Apple Silicon (arm64) · DMG</span><span class="zh">Apple Silicon（arm64）· DMG</span></div>
               <div class="note"><span class="en">Drag Lekis into Applications. Unsigned: right-click → Open the first time.</span><span class="zh">打开后拖入 Applications。未签名：首次请右键 → 打开。</span></div>
               <div class="tag"><span class="en">Get macOS DMG →</span><span class="zh">下载 macOS DMG →</span></div>
             </a>
-            <a class="dl-card lg-surface" href="https://github.com/aoxzh/lekis-music/releases/download/v0.11.1/lekis-0.11.1-x86_64.AppImage" rel="noopener">
+            <a class="dl-card lg-surface" href="https://github.com/aoxzh/lekis-music/releases/download/v0.11.2/lekis-0.11.2-x86_64.AppImage" rel="noopener">
               <div class="plat"><svg aria-hidden="true"><use href="#i-linux"/></svg>Linux</div>
               <div class="sub"><span class="en">x86_64 AppImage · tar.gz also available</span><span class="zh">x86_64 AppImage · 另提供 tar.gz</span></div>
               <div class="tag"><span class="en">Get AppImage →</span><span class="zh">下载 AppImage →</span></div>
             </a>
           </div>
-          <p class="dl-meta"><a href="https://github.com/aoxzh/lekis-music/releases/download/v0.11.1/lekis-0.11.1-windows-x64.zip">Windows Portable ZIP</a> <span class="sep">·</span> <a href="https://github.com/aoxzh/lekis-music/releases/download/v0.11.1/lekis-0.11.1-macos-arm64.zip">macOS ZIP</a> <span class="sep">·</span> <a href="https://github.com/aoxzh/lekis-music/releases/download/v0.11.1/lekis-0.11.1-linux-x64.tar.gz">Linux tar.gz</a> <span class="sep">·</span> <a href="https://github.com/aoxzh/lekis-music/releases/tag/v0.11.1" target="_blank" rel="noopener"><span class="en">Release notes &amp; SHA256SUMS →</span><span class="zh">更新说明与校验和 →</span></a> <span class="sep">·</span> <a href="https://github.com/aoxzh/lekis-music/releases" target="_blank" rel="noopener"><span class="en">All releases</span><span class="zh">全部版本</span></a></p>
+          <p class="dl-meta"><a href="https://github.com/aoxzh/lekis-music/releases/download/v0.11.2/lekis-0.11.2-windows-x64.zip">Windows Portable ZIP</a> <span class="sep">·</span> <a href="https://github.com/aoxzh/lekis-music/releases/download/v0.11.2/lekis-0.11.2-macos-arm64.zip">macOS ZIP</a> <span class="sep">·</span> <a href="https://github.com/aoxzh/lekis-music/releases/download/v0.11.2/lekis-0.11.2-linux-x64.tar.gz">Linux tar.gz</a> <span class="sep">·</span> <a href="https://github.com/aoxzh/lekis-music/releases/tag/v0.11.2" target="_blank" rel="noopener"><span class="en">Release notes &amp; SHA256SUMS →</span><span class="zh">更新说明与校验和 →</span></a> <span class="sep">·</span> <a href="https://github.com/aoxzh/lekis-music/releases" target="_blank" rel="noopener"><span class="en">All releases</span><span class="zh">全部版本</span></a></p>
         </div>
       </div>
     </section>

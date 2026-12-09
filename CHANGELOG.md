@@ -2,6 +2,15 @@
 
 格式参照 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号用语义化版本；只记用户看得见的变化和影响发布的工程变更，内部重构和测试不列。
 
+## [0.11.2] - 2026-12-09
+
+### 修复与改进
+
+- **AI 歌词翻译本地 `Hy-MT3 1.8B` 开箱即用启动与真实报错提示**：
+  - **桌面端自动按需安装 `llama-server` 运行时**：未检测到本机 `llama-server` 时，自动下载官方 MIT 协议的 `ggml-org/llama.cpp`（`b13084`）预编译 CPU 运行时（约 12–25 MB）并原子解压至 `<models_dir>/llama-runtime/`，自动配置工作目录与动态库搜索路径，解决下载 GGUF 模型后因缺少运行时无法启动的问题；同时将 `stderr` 写入 `llama-server.log`，启动失败或超时时直接附带尾部日志便于定位。
+  - **修复 `Instance of 'CoreError'` 报错展示**：新增 `describeCoreErrorDetail` 提取 Rust 核心真实错误详情（含 HTTP 非 2xx 响应体片段及可空 `message.content` 兼容），覆盖歌词页 AI 翻译按钮、AI 歌词翻译设置页与歌词偏移提示；Android 端明确提示改用局域网 Ollama 或 OpenAI 兼容接口。
+- **CI 发布提速（`lekis-node` 多架构 Docker 镜像）**：新增基于 `ubuntu:24.04`（保留 UID/GID 1000 `lekis` 用户）的 `Dockerfile.release`，`release.yml` 直接打包前置原生 `lekis-node` job 产出的 `linux-x64` / `linux-arm64` 二进制，消除在 QEMU 内编译 Rust 约 3 小时的耗时瓶颈。
+
 ## [0.11.1] - 2026-12-09
 
 ### 新增与改进
