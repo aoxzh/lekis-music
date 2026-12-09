@@ -176,8 +176,13 @@ impl HyMtServerManager {
             *slot = pid;
         }
 
-        if let Err(err) =
-            wait_for_health(&mut child, port, Duration::from_secs(60), log_path.as_deref()).await
+        if let Err(err) = wait_for_health(
+            &mut child,
+            port,
+            Duration::from_secs(60),
+            log_path.as_deref(),
+        )
+        .await
         {
             let _ = child.kill().await;
             let _ = child.wait().await;
@@ -615,7 +620,9 @@ async fn download_and_extract_llama_runtime(
     let resp = client.get(url).send().await.map_err(|e| {
         LekisError::new(
             ErrorCode::Network,
-            format!("自动下载 llama-server 运行时失败（请检查网络或手动指定 llama-server 路径）：{e}"),
+            format!(
+                "自动下载 llama-server 运行时失败（请检查网络或手动指定 llama-server 路径）：{e}"
+            ),
         )
     })?;
     if !resp.status().is_success() {
@@ -632,7 +639,10 @@ async fn download_and_extract_llama_runtime(
     let mut stream = resp.bytes_stream();
     while let Some(chunk) = stream.next().await {
         let chunk = chunk.map_err(|e| {
-            LekisError::new(ErrorCode::Network, format!("下载 llama-server 运行时中断：{e}"))
+            LekisError::new(
+                ErrorCode::Network,
+                format!("下载 llama-server 运行时中断：{e}"),
+            )
         })?;
         use tokio::io::AsyncWriteExt;
         file.write_all(&chunk).await?;
@@ -688,8 +698,12 @@ async fn download_and_extract_llama_runtime(
 
 fn extract_zip_runtime(archive_path: &Path, dst_dir: &Path) -> Result<()> {
     let file = std::fs::File::open(archive_path)?;
-    let mut zip = zip::ZipArchive::new(file)
-        .map_err(|e| LekisError::new(ErrorCode::Decode, format!("解压 llama-server zip 失败：{e}")))?;
+    let mut zip = zip::ZipArchive::new(file).map_err(|e| {
+        LekisError::new(
+            ErrorCode::Decode,
+            format!("解压 llama-server zip 失败：{e}"),
+        )
+    })?;
     for i in 0..zip.len() {
         let mut entry = zip
             .by_index(i)
@@ -697,13 +711,15 @@ fn extract_zip_runtime(archive_path: &Path, dst_dir: &Path) -> Result<()> {
         if entry.is_dir() {
             continue;
         }
-        let Some(name) = entry.enclosed_name().and_then(|p| p.file_name().map(std::ffi::OsStr::to_os_string)) else {
+        let Some(name) = entry
+            .enclosed_name()
+            .and_then(|p| p.file_name().map(std::ffi::OsStr::to_os_string))
+        else {
             continue;
         };
         let lower = name.to_string_lossy().to_ascii_lowercase();
-        let needed = lower == "llama-server.exe"
-            || lower == "llama-server"
-            || lower.ends_with(".dll");
+        let needed =
+            lower == "llama-server.exe" || lower == "llama-server" || lower.ends_with(".dll");
         if !needed {
             continue;
         }
@@ -725,11 +741,19 @@ async fn extract_tar_gz_runtime(archive_path: &Path, dst_dir: &Path) -> Result<(
         .stderr(std::process::Stdio::null())
         .status()
         .await
-        .map_err(|e| LekisError::new(ErrorCode::Io, format!("调用 tar 解压 llama-server 失败：{e}")))?;
+        .map_err(|e| {
+            LekisError::new(
+                ErrorCode::Io,
+                format!("调用 tar 解压 llama-server 失败：{e}"),
+            )
+        })?;
     if !status.success() {
         return Err(LekisError::new(
             ErrorCode::Io,
-            format!("tar 解压 llama-server 运行时失败（退出码 {:?}）", status.code()),
+            format!(
+                "tar 解压 llama-server 运行时失败（退出码 {:?}）",
+                status.code()
+            ),
         ));
     }
     Ok(())
