@@ -18,6 +18,17 @@ String describeCoreError(Object error) {
   return describeErrorKind(kind);
 }
 
+/// 优先提取 `CoreError.detail` 给需要具体诊断原因的高级功能（如 AI 翻译 / 本地推理）；
+/// 避免直接 `'$e'` 打印出 `Instance of 'CoreError'`。
+String describeCoreErrorDetail(Object error) {
+  if (error is CoreError) {
+    final detail = error.detail.trim();
+    if (detail.isNotEmpty) return detail;
+    return describeErrorKind(error.kind);
+  }
+  return '$error';
+}
+
 /// 错误类别对应的说明文字。
 String describeErrorKind(ErrorKind kind) {
   return switch (kind) {

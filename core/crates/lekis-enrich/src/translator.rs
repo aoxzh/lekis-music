@@ -385,7 +385,8 @@ struct ChatChoice {
 
 #[derive(Deserialize)]
 struct ChatMessage {
-    content: String,
+    #[serde(default)]
+    content: Option<String>,
 }
 
 #[async_trait]
@@ -455,9 +456,16 @@ impl LyricsTranslator for OpenAiCompatibleTranslator {
             ));
         }
         if !status.is_success() {
+            let err_body = resp.text().await.unwrap_or_default();
+            let snippet: String = err_body.trim().chars().take(240).collect();
+            let suffix = if snippet.is_empty() {
+                String::new()
+            } else {
+                format!("：{snippet}")
+            };
             return Err(LekisError::new(
                 ErrorCode::Network,
-                format!("翻译接口返回 HTTP {}", status.as_u16()),
+                format!("翻译接口返回 HTTP {}{suffix}", status.as_u16()),
             ));
         }
         let payload: ChatCompletionResponse = resp
@@ -468,8 +476,9 @@ impl LyricsTranslator for OpenAiCompatibleTranslator {
             .choices
             .into_iter()
             .next()
-            .map(|c| c.message.content)
-            .ok_or_else(|| LekisError::new(ErrorCode::Decode, "翻译响应缺少 choices"))?;
+            .and_then(|c| c.message.content)
+            .filter(|s| !s.trim().is_empty())
+            .ok_or_else(|| LekisError::new(ErrorCode::Decode, "翻译响应缺少有效文本内容"))?;
         let (translated_lrc, aligned_lines) = template.render(&content, request.bilingual);
         if aligned_lines == 0 {
             return Err(LekisError::new(

@@ -6,6 +6,7 @@
 //! - 每次调用刷新最近活跃时间，后台回收任务在空闲超过 `idle_unload_secs`（默认 300 秒）后自动终止进程释放内存；
 //! - 读取系统总内存（Linux / Android `/proc/meminfo`），低于 [`LOW_MEMORY_THRESHOLD_MB`]（4 GB）时向 UI 返回低内存预警。
 
+use futures_util::StreamExt;
 use lekis_types::{ErrorCode, LekisError, Result};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -13,6 +14,12 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex as StdMutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tokio::sync::Mutex;
+
+/// 自动下载的官方 `llama.cpp` 预编译运行时版本号（MIT 协议）。
+pub const LLAMA_CPP_RELEASE_TAG: &str = "b13084";
+
+/// 存放在模型目录下的本地 `llama-server` 运行时子目录名。
+pub const LLAMA_RUNTIME_SUBDIR: &str = "llama-runtime";
 
 /// 安卓 / 低端机低内存提醒阈值（4 GB）。
 pub const LOW_MEMORY_THRESHOLD_MB: u64 = 4096;
@@ -117,9 +124,18 @@ impl HyMtServerManager {
         }
 
         let models_dir = config.model_path.parent();
-        let binary = resolve_llama_server_binary(config.binary_path.as_deref(), models_dir)?;
+        let binary = match models_dir {
+            Some(dir) => ensure_llama_server_binary(config.binary_path.as_deref(), dir).await?,
+            None => resolve_llama_server_binary(config.binary_path.as_deref(), None)?,
+        };
         let port = pick_loopback_port()?;
         let ctx_size = config.ctx_size.clamp(512, 16_384);
+        let log_path = models_dir.map(|d| d.join("llama-server.log"));
+        let stderr_stdio = log_path
+            .as_deref()
+            .and_then(|p| std::fs::File::create(p).ok())
+            .map(std::process::Stdio::from)
+            .unwrap_or_else(std::process::Stdio::null);
 
         let mut cmd = tokio::process::Command::new(&binary);
         cmd.arg("-m")
@@ -133,8 +149,12 @@ impl HyMtServerManager {
             .arg("--no-webui")
             .stdin(std::process::Stdio::null())
             .stdout(std::process::Stdio::null())
-            .stderr(std::process::Stdio::null())
+            .stderr(stderr_stdio)
             .kill_on_drop(true);
+        if let Some(bin_dir) = binary.parent() {
+            cmd.current_dir(bin_dir);
+            configure_library_search_path(&mut cmd, bin_dir);
+        }
         if let Some(threads) = config.threads.filter(|t| *t > 0) {
             cmd.arg("-t").arg(threads.to_string());
         }
@@ -156,7 +176,9 @@ impl HyMtServerManager {
             *slot = pid;
         }
 
-        if let Err(err) = wait_for_health(&mut child, port, Duration::from_secs(45)).await {
+        if let Err(err) =
+            wait_for_health(&mut child, port, Duration::from_secs(60), log_path.as_deref()).await
+        {
             let _ = child.kill().await;
             let _ = child.wait().await;
             if let Ok(mut slot) = self.active_pid.lock() {
@@ -318,10 +340,54 @@ fn pick_loopback_port() -> Result<u16> {
     Ok(port)
 }
 
+fn configure_library_search_path(cmd: &mut tokio::process::Command, bin_dir: &Path) {
+    #[cfg(target_os = "linux")]
+    {
+        let mut paths = vec![bin_dir.to_path_buf()];
+        if let Some(existing) = std::env::var_os("LD_LIBRARY_PATH") {
+            paths.extend(std::env::split_paths(&existing));
+        }
+        if let Ok(joined) = std::env::join_paths(paths) {
+            cmd.env("LD_LIBRARY_PATH", joined);
+        }
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let mut paths = vec![bin_dir.to_path_buf()];
+        if let Some(existing) = std::env::var_os("DYLD_LIBRARY_PATH") {
+            paths.extend(std::env::split_paths(&existing));
+        }
+        if let Ok(joined) = std::env::join_paths(paths) {
+            cmd.env("DYLD_LIBRARY_PATH", joined);
+        }
+    }
+    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+    {
+        let _ = (cmd, bin_dir);
+    }
+}
+
+fn read_log_tail(log_path: Option<&Path>) -> Option<String> {
+    let raw = std::fs::read_to_string(log_path?).ok()?;
+    let lines: Vec<&str> = raw
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .collect();
+    if lines.is_empty() {
+        return None;
+    }
+    let start = lines.len().saturating_sub(6);
+    let snippet = lines[start..].join(" | ");
+    let clipped: String = snippet.chars().take(360).collect();
+    Some(clipped)
+}
+
 async fn wait_for_health(
     child: &mut tokio::process::Child,
     port: u16,
     timeout: Duration,
+    log_path: Option<&Path>,
 ) -> Result<()> {
     let client = reqwest::Client::builder()
         .timeout(Duration::from_secs(2))
@@ -331,9 +397,15 @@ async fn wait_for_health(
     let deadline = Instant::now() + timeout;
     loop {
         if let Ok(Some(status)) = child.try_wait() {
+            let tail = read_log_tail(log_path)
+                .map(|s| format!("；日志：{s}"))
+                .unwrap_or_default();
             return Err(LekisError::new(
                 ErrorCode::Io,
-                format!("llama-server 启动后提前退出（退出码 {:?}）", status.code()),
+                format!(
+                    "llama-server 启动后提前退出（退出码 {:?}）{tail}",
+                    status.code()
+                ),
             ));
         }
         if let Ok(resp) = client.get(&url).send().await {
@@ -342,16 +414,42 @@ async fn wait_for_health(
             }
         }
         if Instant::now() >= deadline {
+            let tail = read_log_tail(log_path)
+                .map(|s| format!("；日志：{s}"))
+                .unwrap_or_default();
             return Err(LekisError::new(
                 ErrorCode::Network,
-                format!("等待本地 llama-server 就绪超时（{}s）", timeout.as_secs()),
+                format!(
+                    "等待本地 llama-server 就绪超时（{}s）{tail}",
+                    timeout.as_secs()
+                ),
             ));
         }
         tokio::time::sleep(Duration::from_millis(250)).await;
     }
 }
 
-/// 按顺序定位 `llama-server` 可执行文件：显式配置 → 模型目录 → 当前程序目录 → `PATH`。
+fn find_binary_recursive(dir: &Path, binary_name: &str, max_depth: usize) -> Option<PathBuf> {
+    let direct = dir.join(binary_name);
+    if direct.is_file() {
+        return Some(direct);
+    }
+    if max_depth == 0 {
+        return None;
+    }
+    let rd = std::fs::read_dir(dir).ok()?;
+    for entry in rd.flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            if let Some(found) = find_binary_recursive(&path, binary_name, max_depth - 1) {
+                return Some(found);
+            }
+        }
+    }
+    None
+}
+
+/// 按顺序定位 `llama-server` 可执行文件：显式配置 → 模型目录及 `llama-runtime/` → 当前程序目录 → `PATH`。
 pub fn resolve_llama_server_binary(
     configured: Option<&Path>,
     models_dir: Option<&Path>,
@@ -374,6 +472,10 @@ pub fn resolve_llama_server_binary(
         let candidate = dir.join(binary_name);
         if candidate.is_file() {
             return Ok(candidate);
+        }
+        let runtime_dir = dir.join(LLAMA_RUNTIME_SUBDIR);
+        if let Some(found) = find_binary_recursive(&runtime_dir, binary_name, 3) {
+            return Ok(found);
         }
     }
     if let Ok(exe) = std::env::current_exe() {
@@ -398,6 +500,239 @@ pub fn resolve_llama_server_binary(
             "未检测到本地 {binary_name}。请在设置中指定 llama.cpp 的 {binary_name} 路径，或改用 Ollama / OpenAI 兼容接口。"
         ),
     ))
+}
+
+/// 返回当前桌面平台对应的官方 `ggml-org/llama.cpp` 预编译运行时下载地址与格式标志（`is_zip`）。
+pub fn default_llama_runtime_archive() -> Option<(&'static str, bool)> {
+    #[cfg(all(target_os = "windows", target_arch = "x86_64"))]
+    {
+        Some((
+            "https://github.com/ggml-org/llama.cpp/releases/download/b13084/llama-b13084-bin-win-cpu-x64.zip",
+            true,
+        ))
+    }
+    #[cfg(all(target_os = "windows", target_arch = "aarch64"))]
+    {
+        Some((
+            "https://github.com/ggml-org/llama.cpp/releases/download/b13084/llama-b13084-bin-win-cpu-arm64.zip",
+            true,
+        ))
+    }
+    #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+    {
+        Some((
+            "https://github.com/ggml-org/llama.cpp/releases/download/b13084/llama-b13084-bin-macos-arm64.tar.gz",
+            false,
+        ))
+    }
+    #[cfg(all(target_os = "macos", target_arch = "x86_64"))]
+    {
+        Some((
+            "https://github.com/ggml-org/llama.cpp/releases/download/b13084/llama-b13084-bin-macos-x64.tar.gz",
+            false,
+        ))
+    }
+    #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+    {
+        Some((
+            "https://github.com/ggml-org/llama.cpp/releases/download/b13084/llama-b13084-bin-ubuntu-x64.tar.gz",
+            false,
+        ))
+    }
+    #[cfg(all(target_os = "linux", target_arch = "aarch64"))]
+    {
+        Some((
+            "https://github.com/ggml-org/llama.cpp/releases/download/b13084/llama-b13084-bin-ubuntu-arm64.tar.gz",
+            false,
+        ))
+    }
+    #[cfg(not(any(
+        all(target_os = "windows", target_arch = "x86_64"),
+        all(target_os = "windows", target_arch = "aarch64"),
+        all(target_os = "macos", target_arch = "aarch64"),
+        all(target_os = "macos", target_arch = "x86_64"),
+        all(target_os = "linux", target_arch = "x86_64"),
+        all(target_os = "linux", target_arch = "aarch64"),
+    )))]
+    {
+        None
+    }
+}
+
+/// 确保本地 `llama-server` 可用：已存在时直接返回；桌面端缺失且未指定自定义路径时自动下载官方预编译运行时。
+pub async fn ensure_llama_server_binary(
+    configured: Option<&Path>,
+    models_dir: &Path,
+) -> Result<PathBuf> {
+    if let Ok(existing) = resolve_llama_server_binary(configured, Some(models_dir)) {
+        return Ok(existing);
+    }
+    if configured.is_some_and(|p| !p.as_os_str().is_empty()) {
+        return resolve_llama_server_binary(configured, Some(models_dir));
+    }
+    if cfg!(target_os = "android") {
+        return Err(LekisError::new(
+            ErrorCode::Unsupported,
+            "Android 暂不支持在应用数据目录直接运行外部 llama-server 子进程，请改用局域网 Ollama 或 OpenAI 兼容接口。",
+        ));
+    }
+    let Some((url, is_zip)) = default_llama_runtime_archive() else {
+        return resolve_llama_server_binary(None, Some(models_dir));
+    };
+
+    tracing::info!(
+        target: "enrich::hymt",
+        tag = LLAMA_CPP_RELEASE_TAG,
+        url,
+        "llama-server not found locally; downloading official prebuilt llama.cpp runtime"
+    );
+    download_and_extract_llama_runtime(url, is_zip, models_dir).await?;
+    resolve_llama_server_binary(None, Some(models_dir))
+}
+
+async fn download_and_extract_llama_runtime(
+    url: &str,
+    is_zip: bool,
+    models_dir: &Path,
+) -> Result<()> {
+    tokio::fs::create_dir_all(models_dir).await?;
+    let archive_path = models_dir.join(if is_zip {
+        "llama-runtime.zip.part"
+    } else {
+        "llama-runtime.tar.gz.part"
+    });
+    let staging_dir = models_dir.join("llama-runtime.staging");
+    let final_dir = models_dir.join(LLAMA_RUNTIME_SUBDIR);
+
+    let _ = tokio::fs::remove_file(&archive_path).await;
+    let _ = tokio::fs::remove_dir_all(&staging_dir).await;
+
+    let client = reqwest::Client::builder()
+        .connect_timeout(Duration::from_secs(20))
+        .timeout(Duration::from_secs(300))
+        .build()
+        .map_err(|e| LekisError::internal(format!("创建运行时下载客户端失败：{e}")))?;
+    let resp = client.get(url).send().await.map_err(|e| {
+        LekisError::new(
+            ErrorCode::Network,
+            format!("自动下载 llama-server 运行时失败（请检查网络或手动指定 llama-server 路径）：{e}"),
+        )
+    })?;
+    if !resp.status().is_success() {
+        return Err(LekisError::new(
+            ErrorCode::Network,
+            format!(
+                "自动下载 llama-server 运行时返回 HTTP {}（可手动指定 llama-server 路径或改用 Ollama）",
+                resp.status().as_u16()
+            ),
+        ));
+    }
+
+    let mut file = tokio::fs::File::create(&archive_path).await?;
+    let mut stream = resp.bytes_stream();
+    while let Some(chunk) = stream.next().await {
+        let chunk = chunk.map_err(|e| {
+            LekisError::new(ErrorCode::Network, format!("下载 llama-server 运行时中断：{e}"))
+        })?;
+        use tokio::io::AsyncWriteExt;
+        file.write_all(&chunk).await?;
+    }
+    use tokio::io::AsyncWriteExt;
+    file.flush().await?;
+    drop(file);
+
+    tokio::fs::create_dir_all(&staging_dir).await?;
+    let extract_res = if is_zip {
+        let src = archive_path.clone();
+        let dst = staging_dir.clone();
+        tokio::task::spawn_blocking(move || extract_zip_runtime(&src, &dst))
+            .await
+            .map_err(|e| LekisError::internal(format!("解压任务异常：{e}")))?
+    } else {
+        extract_tar_gz_runtime(&archive_path, &staging_dir).await
+    };
+    let _ = tokio::fs::remove_file(&archive_path).await;
+    if let Err(err) = extract_res {
+        let _ = tokio::fs::remove_dir_all(&staging_dir).await;
+        return Err(err);
+    }
+
+    let binary_name = if cfg!(windows) {
+        "llama-server.exe"
+    } else {
+        "llama-server"
+    };
+    let Some(extracted_bin) = find_binary_recursive(&staging_dir, binary_name, 3) else {
+        let _ = tokio::fs::remove_dir_all(&staging_dir).await;
+        return Err(LekisError::new(
+            ErrorCode::Io,
+            format!("下载的 llama.cpp 压缩包中未找到 {binary_name}"),
+        ));
+    };
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        if let Ok(meta) = std::fs::metadata(&extracted_bin) {
+            let mut perms = meta.permissions();
+            perms.set_mode(perms.mode() | 0o755);
+            let _ = std::fs::set_permissions(&extracted_bin, perms);
+        }
+    }
+    #[cfg(not(unix))]
+    let _ = extracted_bin;
+
+    let _ = tokio::fs::remove_dir_all(&final_dir).await;
+    tokio::fs::rename(&staging_dir, &final_dir).await?;
+    Ok(())
+}
+
+fn extract_zip_runtime(archive_path: &Path, dst_dir: &Path) -> Result<()> {
+    let file = std::fs::File::open(archive_path)?;
+    let mut zip = zip::ZipArchive::new(file)
+        .map_err(|e| LekisError::new(ErrorCode::Decode, format!("解压 llama-server zip 失败：{e}")))?;
+    for i in 0..zip.len() {
+        let mut entry = zip
+            .by_index(i)
+            .map_err(|e| LekisError::new(ErrorCode::Decode, format!("读取 zip 条目失败：{e}")))?;
+        if entry.is_dir() {
+            continue;
+        }
+        let Some(name) = entry.enclosed_name().and_then(|p| p.file_name().map(std::ffi::OsStr::to_os_string)) else {
+            continue;
+        };
+        let lower = name.to_string_lossy().to_ascii_lowercase();
+        let needed = lower == "llama-server.exe"
+            || lower == "llama-server"
+            || lower.ends_with(".dll");
+        if !needed {
+            continue;
+        }
+        let out_path = dst_dir.join(name);
+        let mut out = std::fs::File::create(&out_path)?;
+        std::io::copy(&mut entry, &mut out)?;
+    }
+    Ok(())
+}
+
+async fn extract_tar_gz_runtime(archive_path: &Path, dst_dir: &Path) -> Result<()> {
+    let status = tokio::process::Command::new("tar")
+        .arg("-xzf")
+        .arg(archive_path)
+        .arg("-C")
+        .arg(dst_dir)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status()
+        .await
+        .map_err(|e| LekisError::new(ErrorCode::Io, format!("调用 tar 解压 llama-server 失败：{e}")))?;
+    if !status.success() {
+        return Err(LekisError::new(
+            ErrorCode::Io,
+            format!("tar 解压 llama-server 运行时失败（退出码 {:?}）", status.code()),
+        ));
+    }
+    Ok(())
 }
 
 /// 解析 Linux / Android `/proc/meminfo` 中的 `MemTotal` 并换算为 MB。
@@ -466,5 +801,42 @@ mod tests {
         let cfg = HyMtServerConfig::new("/definitely/missing/model.gguf");
         let err = mgr.ensure_running(&cfg).await.unwrap_err();
         assert_eq!(err.code, ErrorCode::NotFound);
+    }
+
+    #[test]
+    fn resolves_nested_llama_runtime_binary_and_extracts_zip() {
+        let root = std::env::temp_dir().join(format!(
+            "lekis-llama-rt-test-{}",
+            std::time::SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let zip_path = root.join("runtime.zip");
+        let runtime_dir = root.join(LLAMA_RUNTIME_SUBDIR);
+        std::fs::create_dir_all(&runtime_dir).unwrap();
+
+        {
+            let f = std::fs::File::create(&zip_path).unwrap();
+            let mut w = zip::ZipWriter::new(f);
+            let opts = zip::write::SimpleFileOptions::default();
+            w.start_file("build/bin/llama-server.exe", opts).unwrap();
+            std::io::Write::write_all(&mut w, b"bin").unwrap();
+            w.start_file("build/bin/ggml.dll", opts).unwrap();
+            std::io::Write::write_all(&mut w, b"dll").unwrap();
+            w.start_file("build/bin/unrelated.txt", opts).unwrap();
+            std::io::Write::write_all(&mut w, b"skip").unwrap();
+            w.finish().unwrap();
+        }
+
+        extract_zip_runtime(&zip_path, &runtime_dir).unwrap();
+        assert!(runtime_dir.join("llama-server.exe").is_file());
+        assert!(runtime_dir.join("ggml.dll").is_file());
+        assert!(!runtime_dir.join("unrelated.txt").exists());
+        if cfg!(windows) {
+            let resolved = resolve_llama_server_binary(None, Some(&root)).unwrap();
+            assert_eq!(resolved, runtime_dir.join("llama-server.exe"));
+        }
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

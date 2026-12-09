@@ -8,6 +8,8 @@ import 'package:lekis/src/features/plugins/plugin_updates_sheet.dart';
 import 'package:lekis/src/features/settings/lyrics_translation_page.dart';
 import 'package:lekis/src/features/settings/settings_categories.dart';
 import 'package:lekis/src/features/settings/settings_providers.dart';
+import 'package:lekis/src/features/sources/common.dart';
+import 'package:lekis/src/rust/api/error.dart';
 import 'package:lekis/src/theme/theme.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -330,6 +332,18 @@ void main() {
       expect(store[SettingKeys.lyricsTranslatorHymtModelId], 'hy-mt3-1.8b-q4_k_m');
     },
   );
+
+  test('describeCoreErrorDetail surfaces CoreError.detail instead of Instance of CoreError', () {
+    const err = CoreError(
+      kind: ErrorKind.unsupported,
+      detail: '未检测到本地 llama-server.exe',
+    );
+    expect(describeCoreErrorDetail(err), '未检测到本地 llama-server.exe');
+    expect(
+      describeCoreErrorDetail(const CoreError(kind: ErrorKind.network, detail: '   ')),
+      isNot(contains('Instance of')),
+    );
+  });
 
   test('AI lyrics translation belongs to Advanced category, not Appearance', () {
     expect(SettingsCategory.advanced.matches('ai 歌词翻译'), isTrue);

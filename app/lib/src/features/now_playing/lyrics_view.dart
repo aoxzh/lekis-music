@@ -11,6 +11,7 @@ import 'package:lekis/src/features/now_playing/lyrics_ensemble.dart';
 import 'package:lekis/src/features/now_playing/lyrics_stage_settings.dart';
 import 'package:lekis/src/features/now_playing/now_playing_providers.dart';
 import 'package:lekis/src/features/settings/settings_providers.dart';
+import 'package:lekis/src/features/sources/common.dart';
 import 'package:lekis/src/l10n/app_l10n.dart';
 import 'package:lekis/src/bridge/core_api.dart' as core;
 import 'package:lekis/src/bridge/dto.dart' show LyricsFormatDto;
@@ -306,8 +307,8 @@ class _LyricsOffsetBar extends ConsumerWidget {
           SnackBar(
             content: Text(
               context.l10n.pick(
-                '调整歌词偏移失败：$e',
-                'Failed to adjust lyrics offset: $e',
+                '调整歌词偏移失败：${describeCoreErrorDetail(e)}',
+                'Failed to adjust lyrics offset: ${describeCoreErrorDetail(e)}',
               ),
             ),
           ),

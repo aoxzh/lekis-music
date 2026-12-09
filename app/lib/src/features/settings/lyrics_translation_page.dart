@@ -239,7 +239,7 @@ class _LyricsTranslationPageState extends ConsumerState<LyricsTranslationPage> {
       showFeatureSnack(context, msg);
     } catch (e) {
       if (!mounted) return;
-      final errText = '$e';
+      final errText = describeCoreErrorDetail(e);
       setState(() => _serverError = errText);
       final msg = afterDownloadName != null
           ? L10n.tr(
@@ -272,9 +272,10 @@ class _LyricsTranslationPageState extends ConsumerState<LyricsTranslationPage> {
       }
     } catch (e) {
       if (mounted && !silent) {
+        final errText = describeCoreErrorDetail(e);
         showFeatureSnack(
           context,
-          L10n.tr('停止本地模型失败：$e', 'Failed to stop local server: $e'),
+          L10n.tr('停止本地模型失败：$errText', 'Failed to stop local server: $errText'),
         );
       }
     } finally {
@@ -391,9 +392,10 @@ class _LyricsTranslationPageState extends ConsumerState<LyricsTranslationPage> {
       downloadedOk = true;
     } catch (e) {
       if (mounted) {
+        final errText = describeCoreErrorDetail(e);
         showFeatureSnack(
           context,
-          L10n.tr('模型下载失败：$e', 'Download failed: $e'),
+          L10n.tr('模型下载失败：$errText', 'Download failed: $errText'),
         );
       }
     } finally {
@@ -666,7 +668,10 @@ class _LyricsTranslationPageState extends ConsumerState<LyricsTranslationPage> {
                   children: [
                     Text(
                       _serverBusy
-                          ? l10n.pick('正在切换本地推理服务状态…', 'Updating local server state…')
+                          ? l10n.pick(
+                              '正在准备本地运行时并启动模型（首次将自动下载 llama-server）…',
+                              'Preparing runtime and starting local model (auto-downloads llama-server on first start)…',
+                            )
                           : serverRunning
                           ? l10n.pick(
                               '运行中 · 127.0.0.1:${status!.serverPort ?? 0} · 已空闲 ${status.serverIdleSecs ?? 0} 秒',
@@ -774,21 +779,25 @@ class _LyricsTranslationPageState extends ConsumerState<LyricsTranslationPage> {
                 subtitle: Text(
                   (llamaPath != null && llamaPath.isNotEmpty)
                       ? llamaPath
+                      : isAndroid
+                      ? l10n.pick(
+                          'Android 暂不支持直接运行外部 llama-server，建议使用局域网 Ollama 或 OpenAI 兼容接口',
+                          'Android cannot execute external llama-server binaries; use LAN Ollama or an OpenAI-compatible API',
+                        )
                       : llamaMissing
                       ? l10n.pick(
-                          '未检测到 llama-server，请安装 llama.cpp 并在此指定可执行文件路径',
-                          'llama-server not detected — install llama.cpp and set its binary path here',
+                          '未检测到本地 llama-server；首次启动将自动下载官方预编译运行时（约 16–25 MB），也可点此自定义路径',
+                          'No local llama-server found; first start auto-downloads the official prebuilt runtime (~16–25 MB), or tap to override',
                         )
                       : status?.llamaServerAvailable == true
                       ? l10n.pick(
-                          '已自动检测到 llama-server（点此自定义路径）',
-                          'llama-server auto-detected (tap to override)',
+                          '已检测到 llama-server（点此自定义路径）',
+                          'llama-server ready (tap to override)',
                         )
                       : l10n.pick(
                           '自动检测（模型目录 / 程序目录 / PATH）',
                           'Auto-detect (models dir / app dir / PATH)',
                         ),
-                  style: llamaMissing ? TextStyle(color: colors.danger) : null,
                 ),
                 chevron: true,
                 onTap: () async {
