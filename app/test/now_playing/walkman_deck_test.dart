@@ -355,5 +355,38 @@ void main() {
         },
       );
     }
+
+    for (final viewport in const [Size(1280, 800), Size(1024, 680)]) {
+      testWidgets(
+        'desktop ${viewport.width.toInt()}x${viewport.height.toInt()} renders single-chassis deck and lyrics split cleanly',
+        (tester) async {
+          tester.view.physicalSize = viewport;
+          tester.view.devicePixelRatio = 1;
+          addTearDown(tester.view.reset);
+
+          final container = _walkmanContainer();
+          addTearDown(container.dispose);
+
+          await tester.pumpWidget(
+            _pumpableHost(container: container, size: viewport),
+          );
+          await tester.pump();
+          expect(tester.takeException(), isNull);
+          expect(
+            find.byKey(const ValueKey('walkman.posture.unfolded')),
+            findsOneWidget,
+          );
+          expect(find.text('LEKIS'), findsOneWidget);
+          expect(find.byKey(const ValueKey('walkman.key.play')), findsOneWidget);
+          expect(find.byKey(const ValueKey('walkman.exit')), findsOneWidget);
+
+          container.read(nowPlayingPaneProvider.notifier).state =
+              NowPlayingPane.lyrics;
+          await tester.pump();
+          expect(tester.takeException(), isNull);
+          expect(find.byKey(const ValueKey('walkman.exit')), findsOneWidget);
+        },
+      );
+    }
   });
 }

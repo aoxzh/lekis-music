@@ -8,12 +8,12 @@ import 'reel_motion.dart';
 
 part 'walkman_vu_meter.dart';
 
-/// 3 位机械滚轮式磁带计数器（黑底白字，逢 9 进位同步滚动）。
+/// 3 位机械滚轮式磁带计数器（黑底象牙白数字，逢 9 进位同步滚动）。
 class WalkmanTapeCounter extends StatelessWidget {
   const WalkmanTapeCounter({
     super.key,
     required this.reels,
-    this.digitWidth = 17,
+    this.digitWidth = 16,
   });
 
   final ReelMotion reels;
@@ -24,7 +24,7 @@ class WalkmanTapeCounter extends StatelessWidget {
     return RepaintBoundary(
       child: SizedBox(
         width: digitWidth * 3 + 10,
-        height: digitWidth * 1.45,
+        height: digitWidth * 1.42,
         child: CustomPaint(painter: _TapeCounterPainter(reels)),
       ),
     );
@@ -39,27 +39,20 @@ class _TapeCounterPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final v = ((reels.counter % 1000.0) + 1000.0) % 1000.0;
-    const pad = 3.0;
+    const pad = 2.5;
     final dw = (size.width - pad * 2) / 3.0;
     final dh = size.height - pad * 2;
     final r = RRect.fromRectAndRadius(
       Offset.zero & size,
-      const Radius.circular(3),
+      const Radius.circular(3.5),
     );
-    canvas.drawRRect(r, Paint()..color = const Color(0xFF070707));
-    canvas.drawRRect(
-      r,
-      Paint()
-        ..color = Colors.white.withValues(alpha: 0.22)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 0.9,
-    );
+    canvas.drawRRect(r, Paint()..color = const Color(0xFF060709));
 
     final style = TextStyle(
       fontFamily: 'monospace',
       fontWeight: FontWeight.w700,
       fontSize: dh * 0.62,
-      color: const Color(0xFFF3EFE6),
+      color: const Color(0xFFF0EBE0),
     );
     final units = v % 10.0;
     for (int place = 0; place < 3; place++) {
@@ -74,10 +67,10 @@ class _TapeCounterPainter extends CustomPainter {
               : 0.0,
       };
       final x = pad + place * dw;
-      final drumRect = Rect.fromLTWH(x + 1, pad, dw - 2, dh);
+      final drumRect = Rect.fromLTWH(x + 0.8, pad, dw - 1.6, dh);
       canvas.save();
       canvas.clipRect(drumRect);
-      canvas.drawRect(drumRect, Paint()..color = const Color(0xFF151515));
+      canvas.drawRect(drumRect, Paint()..color = const Color(0xFF14161B));
       for (int k = 0; k <= 1; k++) {
         final digit = '${(whole + k) % 10}';
         final tp = TextPainter(
@@ -87,42 +80,60 @@ class _TapeCounterPainter extends CustomPainter {
         final dy = pad + (dh - tp.height) / 2 + (k - roll) * dh;
         tp.paint(canvas, Offset(x + (dw - tp.width) / 2, dy));
       }
-      // 滚轮圆柱明暗弧度
+      // 滚轮圆柱上下明暗弧度
       canvas.drawRect(
         drumRect,
         Paint()
           ..shader = LinearGradient(
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
-            stops: const [0.0, 0.3, 0.7, 1.0],
+            stops: const [0.0, 0.28, 0.72, 1.0],
             colors: [
-              Colors.black.withValues(alpha: 0.85),
+              Colors.black.withValues(alpha: 0.86),
               Colors.transparent,
               Colors.transparent,
-              Colors.black.withValues(alpha: 0.85),
+              Colors.black.withValues(alpha: 0.86),
             ],
           ).createShader(drumRect),
       );
       canvas.restore();
     }
+
+    // 顶部玻璃反光条与金属细边框
+    canvas.drawLine(
+      Offset(pad, pad + 0.6),
+      Offset(size.width - pad, pad + 0.6),
+      Paint()
+        ..color = Colors.white.withValues(alpha: 0.12)
+        ..strokeWidth = 0.8,
+    );
+    canvas.drawRRect(
+      r.deflate(0.45),
+      Paint()
+        ..color = Colors.white.withValues(alpha: 0.14)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 0.85,
+    );
   }
 
   @override
   bool shouldRepaint(_TapeCounterPainter old) => old.reels != reels;
 }
 
-/// 机身运行指示红灯（播放常亮、暂停慢闪、快进/快退快闪、停止熄灭）。
+/// 机身运行状态微灯（播放常亮暖橙红、暂停呼吸慢闪、快进/快退快闪、停止熄灭）。
 class WalkmanStatusLed extends StatefulWidget {
   const WalkmanStatusLed({
     super.key,
     required this.transport,
     this.caption = 'OPERATE',
-    this.captionColor = WalkmanColors.engrave,
+    this.captionColor = WalkmanColors.engraveLight,
+    this.inline = false,
   });
 
   final WalkmanTransport transport;
   final String caption;
   final Color captionColor;
+  final bool inline;
 
   @override
   State<WalkmanStatusLed> createState() => _WalkmanStatusLedState();
@@ -148,7 +159,8 @@ class _WalkmanStatusLedState extends State<WalkmanStatusLed>
   }
 
   void _syncBlink() {
-    final needsBlink = widget.transport == WalkmanTransport.paused ||
+    final needsBlink =
+        widget.transport == WalkmanTransport.paused ||
         widget.transport == WalkmanTransport.rewinding ||
         widget.transport == WalkmanTransport.fastForwarding;
     if (needsBlink) {
@@ -167,36 +179,41 @@ class _WalkmanStatusLedState extends State<WalkmanStatusLed>
 
   @override
   Widget build(BuildContext context) {
+    final lamp = AnimatedBuilder(
+      animation: _blink,
+      builder: (context, _) {
+        final on = switch (widget.transport) {
+          WalkmanTransport.playing => 1.0,
+          WalkmanTransport.paused => _blink.value < 0.5 ? 1.0 : 0.15,
+          WalkmanTransport.rewinding ||
+          WalkmanTransport.fastForwarding =>
+            ((_blink.value * 6).floor().isEven) ? 1.0 : 0.25,
+          WalkmanTransport.stopped => 0.0,
+        };
+        return SizedBox.square(
+          dimension: 12,
+          child: CustomPaint(painter: _LedPainter(on)),
+        );
+      },
+    );
+    final label = Text(
+      widget.caption,
+      textScaler: TextScaler.noScaling,
+      style: WalkmanColors.engravedCaps(
+        color: widget.captionColor,
+        fontSize: 6.5,
+        letterSpacing: 1.0,
+      ),
+    );
+    if (widget.inline) {
+      return Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [lamp, const SizedBox(width: 4), label],
+      );
+    }
     return Column(
       mainAxisSize: MainAxisSize.min,
-      children: [
-        AnimatedBuilder(
-          animation: _blink,
-          builder: (context, _) {
-            final on = switch (widget.transport) {
-              WalkmanTransport.playing => 1.0,
-              WalkmanTransport.paused => _blink.value < 0.5 ? 1.0 : 0.1,
-              WalkmanTransport.rewinding ||
-              WalkmanTransport.fastForwarding =>
-                ((_blink.value * 6).floor().isEven) ? 1.0 : 0.25,
-              WalkmanTransport.stopped => 0.0,
-            };
-            return SizedBox.square(
-              dimension: 14,
-              child: CustomPaint(painter: _LedPainter(on)),
-            );
-          },
-        ),
-        Text(
-          widget.caption,
-          textScaler: TextScaler.noScaling,
-          style: WalkmanColors.engravedCaps(
-            color: widget.captionColor,
-            fontSize: 6.5,
-            letterSpacing: 0.9,
-          ),
-        ),
-      ],
+      children: [lamp, const SizedBox(height: 1), label],
     );
   }
 }
@@ -216,13 +233,13 @@ class _LedPainter extends CustomPainter {
         Paint()
           ..shader = RadialGradient(
             colors: [
-              WalkmanColors.led.withValues(alpha: 0.55 * on),
+              WalkmanColors.led.withValues(alpha: 0.65 * on),
               Colors.transparent,
             ],
           ).createShader(Rect.fromCircle(center: c, radius: r)),
       );
     }
-    canvas.drawCircle(c, r * 0.5, Paint()..color = const Color(0xFF2A0D08));
+    canvas.drawCircle(c, r * 0.54, Paint()..color = const Color(0xFF1A0A07));
     canvas.drawCircle(
       c,
       r * 0.42,
@@ -230,8 +247,8 @@ class _LedPainter extends CustomPainter {
     );
     canvas.drawCircle(
       c - Offset(r * 0.14, r * 0.14),
-      r * 0.14,
-      Paint()..color = Colors.white.withValues(alpha: 0.25 + 0.5 * on),
+      r * 0.13,
+      Paint()..color = Colors.white.withValues(alpha: 0.2 + 0.55 * on),
     );
   }
 
@@ -239,18 +256,27 @@ class _LedPainter extends CustomPainter {
   bool shouldRepaint(_LedPainter old) => old.on != on;
 }
 
-/// 垂直拉丝推子式音量滑杆。
+/// 精密 CNC 推子式输出电平滑杆（支持横向桌面卡座与纵向便携两种方向）。
 class WalkmanVolumeSlider extends StatelessWidget {
   const WalkmanVolumeSlider({
     super.key,
     required this.value,
     required this.onChanged,
+    this.axis = Axis.vertical,
   });
 
   final double value;
   final ValueChanged<double> onChanged;
+  final Axis axis;
 
-  void _updateFromLocalY(double y, double height) {
+  void _updateHorizontal(double x, double width) {
+    if (width <= 28) return;
+    const pad = 14.0;
+    final frac = ((x - pad) / (width - pad * 2)).clamp(0.0, 1.0);
+    onChanged(frac);
+  }
+
+  void _updateVertical(double y, double height) {
     if (height <= 24) return;
     const pad = 12.0;
     final frac = 1.0 - ((y - pad) / (height - pad * 2)).clamp(0.0, 1.0);
@@ -261,7 +287,9 @@ class WalkmanVolumeSlider extends StatelessWidget {
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
+        final w = constraints.maxWidth;
         final h = constraints.maxHeight;
+        final horizontal = axis == Axis.horizontal;
         return Semantics(
           slider: true,
           label: 'Volume',
@@ -272,12 +300,21 @@ class WalkmanVolumeSlider extends StatelessWidget {
           onDecrease: () => onChanged((value - 0.05).clamp(0.0, 1.0)),
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
-            onTapDown: (d) => _updateFromLocalY(d.localPosition.dy, h),
-            onVerticalDragUpdate: (d) =>
-                _updateFromLocalY(d.localPosition.dy, h),
+            onTapDown: (d) => horizontal
+                ? _updateHorizontal(d.localPosition.dx, w)
+                : _updateVertical(d.localPosition.dy, h),
+            onHorizontalDragUpdate: horizontal
+                ? (d) => _updateHorizontal(d.localPosition.dx, w)
+                : null,
+            onVerticalDragUpdate: horizontal
+                ? null
+                : (d) => _updateVertical(d.localPosition.dy, h),
             child: CustomPaint(
-              size: Size(constraints.maxWidth, h),
-              painter: _VolumeSliderPainter(value.clamp(0.0, 1.0)),
+              size: Size(w, h),
+              painter: _VolumeSliderPainter(
+                value.clamp(0.0, 1.0),
+                horizontal: horizontal,
+              ),
             ),
           ),
         );
@@ -287,54 +324,78 @@ class WalkmanVolumeSlider extends StatelessWidget {
 }
 
 class _VolumeSliderPainter extends CustomPainter {
-  const _VolumeSliderPainter(this.value);
+  const _VolumeSliderPainter(this.value, {required this.horizontal});
   final double value;
+  final bool horizontal;
 
   @override
   void paint(Canvas canvas, Size size) {
-    if (size.height < 28) return;
-    final cx = size.width / 2;
-    const pad = 12.0;
-    final trackTop = pad;
-    final trackBot = size.height - pad;
-    final trackH = trackBot - trackTop;
+    if (horizontal) {
+      _paintHorizontal(canvas, size);
+    } else {
+      _paintVertical(canvas, size);
+    }
+  }
 
-    // 刻度线
+  void _paintHorizontal(Canvas canvas, Size size) {
+    if (size.width < 32) return;
+    final cy = size.height * 0.56;
+    const pad = 14.0;
+    final left = pad;
+    final right = size.width - pad;
+    final span = right - left;
+
+    // 精密刻度线
     final tickPaint = Paint()
-      ..color = WalkmanColors.engrave.withValues(alpha: 0.45)
-      ..strokeWidth = 1.0;
+      ..color = WalkmanColors.engraveLight.withValues(alpha: 0.45)
+      ..strokeWidth = 0.9;
     for (int i = 0; i <= 10; i++) {
-      final y = trackTop + trackH * (i / 10.0);
-      final len = i % 5 == 0 ? 7.0 : 4.0;
-      canvas.drawLine(Offset(cx - 8 - len, y), Offset(cx - 8, y), tickPaint);
-      canvas.drawLine(Offset(cx + 8, y), Offset(cx + 8 + len, y), tickPaint);
+      final x = left + span * (i / 10.0);
+      final major = i % 5 == 0;
+      final len = major ? 5.0 : 3.0;
+      canvas.drawLine(
+        Offset(x, cy - 8.5 - len),
+        Offset(x, cy - 8.5),
+        tickPaint,
+      );
     }
 
-    // 凹槽轨道
+    // 铣削凹槽轨道
     final slot = RRect.fromRectAndRadius(
-      Rect.fromLTRB(cx - 2.5, trackTop, cx + 2.5, trackBot),
-      const Radius.circular(2.5),
+      Rect.fromLTRB(left, cy - 2.2, right, cy + 2.2),
+      const Radius.circular(2.2),
     );
-    canvas.drawRRect(slot, Paint()..color = const Color(0xFF1D1E21));
+    canvas.drawRRect(slot, Paint()..color = const Color(0xFF090A0D));
+
+    // 电平微光指示条
+    final thumbX = left + span * value;
+    if (value > 0.01) {
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromLTRB(left + 1, cy - 1.2, thumbX, cy + 1.2),
+          const Radius.circular(1.2),
+        ),
+        Paint()..color = WalkmanColors.accent.withValues(alpha: 0.78),
+      );
+    }
     canvas.drawRRect(
       slot,
       Paint()
-        ..color = Colors.white.withValues(alpha: 0.3)
+        ..color = Colors.white.withValues(alpha: 0.14)
         ..style = PaintingStyle.stroke
         ..strokeWidth = 0.8,
     );
 
-    // 金属推子键帽
-    final thumbY = trackBot - trackH * value;
+    // 阳极氧化滚花金属推子帽
     final thumbRect = Rect.fromCenter(
-      center: Offset(cx, thumbY),
-      width: math.min(size.width * 0.74, 28.0),
-      height: 18,
+      center: Offset(thumbX, cy),
+      width: 22,
+      height: math.min(size.height * 0.72, 20.0),
     );
     final thumbR = RRect.fromRectAndRadius(thumbRect, const Radius.circular(3));
     canvas.drawRRect(
       thumbR.shift(const Offset(0, 2)),
-      Paint()..color = Colors.black.withValues(alpha: 0.42),
+      Paint()..color = Colors.black.withValues(alpha: 0.62),
     );
     canvas.drawRRect(
       thumbR,
@@ -342,33 +403,118 @@ class _VolumeSliderPainter extends CustomPainter {
         ..shader = const LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: [Color(0xFFF3F4F6), Color(0xFFC5C7CB), Color(0xFF8C9096)],
+          colors: [Color(0xFF565C68), Color(0xFF2F333C), Color(0xFF1D2027)],
         ).createShader(thumbRect),
     );
-    // 防滑刻槽与橙色中线
-    for (final dy in [-4.5, 4.5]) {
+    canvas.drawRRect(
+      thumbR.deflate(0.5),
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 0.85
+        ..color = Colors.white.withValues(alpha: 0.24),
+    );
+    // 防滑刻槽与橙色精准中线
+    for (final dx in [-5.0, 5.0]) {
       canvas.drawLine(
-        Offset(thumbRect.left + 4, thumbY + dy),
-        Offset(thumbRect.right - 4, thumbY + dy),
+        Offset(thumbX + dx, thumbRect.top + 3.5),
+        Offset(thumbX + dx, thumbRect.bottom - 3.5),
         Paint()
-          ..color = Colors.black.withValues(alpha: 0.25)
-          ..strokeWidth = 1,
+          ..color = Colors.black.withValues(alpha: 0.45)
+          ..strokeWidth = 1.0,
       );
     }
+    canvas.drawLine(
+      Offset(thumbX, thumbRect.top + 2.5),
+      Offset(thumbX, thumbRect.bottom - 2.5),
+      Paint()
+        ..color = WalkmanColors.accent
+        ..strokeWidth = 1.8,
+    );
+  }
+
+  void _paintVertical(Canvas canvas, Size size) {
+    if (size.height < 28) return;
+    final cx = size.width / 2;
+    const pad = 12.0;
+    final trackTop = pad;
+    final trackBot = size.height - pad;
+    final trackH = trackBot - trackTop;
+
+    final tickPaint = Paint()
+      ..color = WalkmanColors.engraveLight.withValues(alpha: 0.45)
+      ..strokeWidth = 0.9;
+    for (int i = 0; i <= 10; i++) {
+      final y = trackTop + trackH * (i / 10.0);
+      final len = i % 5 == 0 ? 6.0 : 3.5;
+      canvas.drawLine(Offset(cx - 8 - len, y), Offset(cx - 8, y), tickPaint);
+      canvas.drawLine(Offset(cx + 8, y), Offset(cx + 8 + len, y), tickPaint);
+    }
+
+    final slot = RRect.fromRectAndRadius(
+      Rect.fromLTRB(cx - 2.2, trackTop, cx + 2.2, trackBot),
+      const Radius.circular(2.2),
+    );
+    canvas.drawRRect(slot, Paint()..color = const Color(0xFF090A0D));
+
+    final thumbY = trackBot - trackH * value;
+    if (value > 0.01) {
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromLTRB(cx - 1.1, thumbY, cx + 1.1, trackBot - 1),
+          const Radius.circular(1.1),
+        ),
+        Paint()..color = WalkmanColors.accent.withValues(alpha: 0.78),
+      );
+    }
+    canvas.drawRRect(
+      slot,
+      Paint()
+        ..color = Colors.white.withValues(alpha: 0.14)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 0.8,
+    );
+
+    final thumbRect = Rect.fromCenter(
+      center: Offset(cx, thumbY),
+      width: math.min(size.width * 0.72, 26.0),
+      height: 16,
+    );
+    final thumbR = RRect.fromRectAndRadius(thumbRect, const Radius.circular(3));
+    canvas.drawRRect(
+      thumbR.shift(const Offset(0, 2)),
+      Paint()..color = Colors.black.withValues(alpha: 0.62),
+    );
+    canvas.drawRRect(
+      thumbR,
+      Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color(0xFF565C68), Color(0xFF2F333C), Color(0xFF1D2027)],
+        ).createShader(thumbRect),
+    );
+    canvas.drawRRect(
+      thumbR.deflate(0.5),
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 0.85
+        ..color = Colors.white.withValues(alpha: 0.24),
+    );
     canvas.drawLine(
       Offset(thumbRect.left + 3, thumbY),
       Offset(thumbRect.right - 3, thumbY),
       Paint()
         ..color = WalkmanColors.accent
-        ..strokeWidth = 2.0,
+        ..strokeWidth = 1.8,
     );
   }
 
   @override
-  bool shouldRepaint(_VolumeSliderPainter old) => old.value != value;
+  bool shouldRepaint(_VolumeSliderPainter old) =>
+      old.value != value || old.horizontal != horizontal;
 }
 
-/// 机械两段式拨动开关（用于 CLICK 音效 / HAPTIC 震动）。
+/// 精简阳极金属微型开关（顶栏机械音效 / 震动触感，不抢占前主面板）。
 class WalkmanSlideSwitch extends StatelessWidget {
   const WalkmanSlideSwitch({
     super.key,
@@ -388,166 +534,77 @@ class WalkmanSlideSwitch extends StatelessWidget {
     return Semantics(
       toggled: value,
       label: label,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
+      child: InkWell(
         onTap: () {
           if (haptics) HapticFeedback.selectionClick();
           onChanged(!value);
         },
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              label,
-              textScaler: TextScaler.noScaling,
-              style: WalkmanColors.engravedCaps(fontSize: 6.5),
-              maxLines: 1,
+        borderRadius: BorderRadius.circular(5),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
+          decoration: BoxDecoration(
+            color: WalkmanColors.recess,
+            borderRadius: BorderRadius.circular(5),
+            border: Border.all(
+              color: value
+                  ? WalkmanColors.accent.withValues(alpha: 0.48)
+                  : Colors.white.withValues(alpha: 0.12),
+              width: 0.9,
             ),
-            const SizedBox(height: 3),
-            SizedBox(
-              width: 22,
-              height: 36,
-              child: DecoratedBox(
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 5,
+                height: 5,
                 decoration: BoxDecoration(
-                  color: const Color(0xFF1A1B1E),
-                  borderRadius: BorderRadius.circular(5),
-                  border: Border.all(
-                    color: Colors.white.withValues(alpha: 0.35),
-                    width: 0.8,
-                  ),
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.all(2.5),
-                  child: AnimatedAlign(
-                    duration: const Duration(milliseconds: 120),
-                    curve: Curves.easeOutCubic,
-                    alignment: value
-                        ? Alignment.topCenter
-                        : Alignment.bottomCenter,
-                    child: Container(
-                      width: double.infinity,
-                      height: 15,
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(3),
-                        gradient: const LinearGradient(
-                          begin: Alignment.topCenter,
-                          end: Alignment.bottomCenter,
-                          colors: [Color(0xFFF2F3F5), Color(0xFF9C9FA5)],
-                        ),
-                      ),
-                      child: Center(
-                        child: Container(
-                          width: 10,
-                          height: 2,
-                          color: value
-                              ? WalkmanColors.accent
-                              : WalkmanColors.engraveLight,
-                        ),
-                      ),
-                    ),
-                  ),
+                  shape: BoxShape.circle,
+                  color: value
+                      ? WalkmanColors.accent
+                      : WalkmanColors.engraveMuted,
+                  boxShadow: value
+                      ? [
+                          BoxShadow(
+                            color: WalkmanColors.accent.withValues(alpha: 0.7),
+                            blurRadius: 4,
+                          ),
+                        ]
+                      : null,
                 ),
               ),
-            ),
-            const SizedBox(height: 2),
-            Text(
-              value ? 'ON' : 'OFF',
-              textScaler: TextScaler.noScaling,
-              style: WalkmanColors.engravedCaps(
-                color: value
-                    ? WalkmanColors.accentDeep
-                    : WalkmanColors.engraveLight,
-                fontSize: 6,
+              const SizedBox(width: 5),
+              Text(
+                label,
+                textScaler: TextScaler.noScaling,
+                style: WalkmanColors.engravedCaps(
+                  color: value
+                      ? WalkmanColors.engrave
+                      : WalkmanColors.engraveLight,
+                  fontSize: 7,
+                  letterSpacing: 1.0,
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
   }
 }
 
-/// 机身话筒蜂窝网孔装饰。
-class MicGrille extends StatelessWidget {
-  const MicGrille({super.key, this.height = 22});
-  final double height;
-
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      width: double.infinity,
-      height: height,
-      child: CustomPaint(painter: _MicGrillePainter()),
-    );
-  }
-}
-
-class _MicGrillePainter extends CustomPainter {
-  @override
-  void paint(Canvas canvas, Size size) {
-    final p = Paint()..color = const Color(0xFF2B2D31);
-    const cols = 7;
-    const rows = 3;
-    final dx = size.width / (cols + 1);
-    final dy = size.height / (rows + 1);
-    for (int r = 1; r <= rows; r++) {
-      for (int c = 1; c <= cols; c++) {
-        canvas.drawCircle(Offset(c * dx, r * dy), 1.35, p);
-      }
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
-}
-
-/// 3.5 mm 耳机孔装饰。
-class PhonesJack extends StatelessWidget {
-  const PhonesJack({super.key, this.size = 18});
-  final double size;
-
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox.square(
-      dimension: size,
-      child: CustomPaint(painter: _PhonesJackPainter()),
-    );
-  }
-}
-
-class _PhonesJackPainter extends CustomPainter {
-  @override
-  void paint(Canvas canvas, Size size) {
-    final c = size.center(Offset.zero);
-    final r = size.shortestSide / 2;
-    canvas.drawCircle(
-      c,
-      r,
-      Paint()
-        ..shader = const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xFFF0F1F3), Color(0xFF6B6E74)],
-        ).createShader(Offset.zero & size),
-    );
-    canvas.drawCircle(c, r * 0.72, Paint()..color = const Color(0xFF141517));
-    canvas.drawCircle(c, r * 0.45, Paint()..color = Colors.black);
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
-}
-
-/// 金属压印弹仓三角按钮。
+/// 精密阳极金属弹仓键（与磁带仓门齐平整合）。
 class EjectArrowButton extends StatelessWidget {
   const EjectArrowButton({
     super.key,
     required this.onTap,
     this.tooltip = 'Eject / Queue',
+    this.compact = false,
   });
 
   final VoidCallback onTap;
   final String tooltip;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
@@ -556,22 +613,45 @@ class EjectArrowButton extends StatelessWidget {
       child: InkWell(
         onTap: onTap,
         borderRadius: BorderRadius.circular(6),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
-          child: Column(
+        child: Container(
+          padding: EdgeInsets.symmetric(
+            horizontal: compact ? 6 : 8,
+            vertical: compact ? 4 : 5,
+          ),
+          decoration: BoxDecoration(
+            gradient: const LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [Color(0xFF31353F), Color(0xFF1F222A)],
+            ),
+            borderRadius: BorderRadius.circular(6),
+            border: Border.all(
+              color: Colors.white.withValues(alpha: 0.14),
+              width: 0.85,
+            ),
+            boxShadow: const [
+              BoxShadow(
+                color: Color(0x80000000),
+                blurRadius: 3,
+                offset: Offset(0, 1.5),
+              ),
+            ],
+          ),
+          child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
               CustomPaint(
-                size: const Size(16, 16),
+                size: Size(compact ? 10 : 11, compact ? 10 : 11),
                 painter: _EjectIconPainter(),
               ),
-              const SizedBox(height: 3),
+              const SizedBox(width: 4),
               Text(
                 'EJECT',
                 textScaler: TextScaler.noScaling,
                 style: WalkmanColors.engravedCaps(
-                  color: WalkmanColors.onEnamel.withValues(alpha: 0.85),
-                  fontSize: 6.5,
+                  color: WalkmanColors.engrave,
+                  fontSize: compact ? 6.5 : 7.0,
+                  letterSpacing: 1.0,
                 ),
               ),
             ],
@@ -585,15 +665,15 @@ class EjectArrowButton extends StatelessWidget {
 class _EjectIconPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
-    final paint = Paint()..color = WalkmanColors.onEnamel;
+    final paint = Paint()..color = WalkmanColors.engrave;
     final tri = Path()
-      ..moveTo(size.width / 2, 1)
-      ..lineTo(size.width - 1, size.height * 0.62)
-      ..lineTo(1, size.height * 0.62)
+      ..moveTo(size.width / 2, 0.8)
+      ..lineTo(size.width - 0.8, size.height * 0.62)
+      ..lineTo(0.8, size.height * 0.62)
       ..close();
     canvas.drawPath(tri, paint);
     canvas.drawRect(
-      Rect.fromLTWH(1, size.height * 0.76, size.width - 2, size.height * 0.18),
+      Rect.fromLTWH(0.8, size.height * 0.76, size.width - 1.6, size.height * 0.18),
       paint,
     );
   }
@@ -602,12 +682,12 @@ class _EjectIconPainter extends CustomPainter {
   bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
 
-/// 机身丝印品牌字标（LEKIS）。
+/// 机身精密激光蚀刻品牌铭牌（LEKIS）。
 class WalkmanWordmark extends StatelessWidget {
   const WalkmanWordmark({
     super.key,
     this.text = 'LEKIS',
-    this.fontSize = 24,
+    this.fontSize = 16,
   });
 
   final String text;
@@ -620,16 +700,16 @@ class WalkmanWordmark extends StatelessWidget {
       textScaler: TextScaler.noScaling,
       style: TextStyle(
         fontFamily: 'serif',
-        fontWeight: FontWeight.w900,
-        fontStyle: FontStyle.italic,
+        fontWeight: FontWeight.w800,
         fontSize: fontSize,
-        letterSpacing: 2.2,
-        color: const Color(0xFFF1F3F6),
+        letterSpacing: fontSize * 0.24,
+        color: WalkmanColors.chromeHi,
+        height: 1.0,
         shadows: [
           Shadow(
-            color: Colors.black.withValues(alpha: 0.35),
-            offset: const Offset(0, 1.5),
-            blurRadius: 2,
+            color: Colors.black.withValues(alpha: 0.7),
+            offset: const Offset(0, 1.2),
+            blurRadius: 1.5,
           ),
         ],
       ),

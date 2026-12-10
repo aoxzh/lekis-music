@@ -11,6 +11,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../layout/adaptive_two_pane.dart';
 import '../../theme/tokens.dart';
 import '../library/widgets/page_gutter.dart';
+import '../player/widgets/player_controls.dart' show focusedEditableText;
 import 'common.dart';
 import 'sources_providers.dart';
 import 'strings.dart';
@@ -145,12 +146,34 @@ class SourcesPageState extends ConsumerState<SourcesPage> {
             },
           );
 
-    return CallbackShortcuts(
-      bindings: {
-        const SingleActivator(LogicalKeyboardKey.keyN, control: true):
-            addSource,
-        const SingleActivator(LogicalKeyboardKey.f5): _rescanSelected,
-        const SingleActivator(LogicalKeyboardKey.f5, shift: true): _scanAll,
+    return Focus(
+      canRequestFocus: false,
+      skipTraversal: true,
+      includeSemantics: false,
+      onKeyEvent: (_, event) {
+        final keyboard = HardwareKeyboard.instance;
+        if (const SingleActivator(
+          LogicalKeyboardKey.f5,
+          shift: true,
+        ).accepts(event, keyboard)) {
+          _scanAll();
+          return KeyEventResult.handled;
+        }
+        if (const SingleActivator(
+          LogicalKeyboardKey.f5,
+        ).accepts(event, keyboard)) {
+          _rescanSelected();
+          return KeyEventResult.handled;
+        }
+        if (focusedEditableText() == null &&
+            const SingleActivator(
+              LogicalKeyboardKey.keyN,
+              control: true,
+            ).accepts(event, keyboard)) {
+          addSource();
+          return KeyEventResult.handled;
+        }
+        return KeyEventResult.ignored;
       },
       child: FocusScope(
         autofocus: true,

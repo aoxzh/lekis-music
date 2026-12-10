@@ -38,10 +38,10 @@ abstract final class WalkmanFeedback {
   }
 }
 
-/// 机械锁止式琴键传输排键（REW / PLAY / FF / PAUSE / STOP·EJECT）。
+/// Hi-Fi 卡座轻触式精密金属传输键排（REW / PLAY / FF / PAUSE / STOP·EJECT）。
 ///
-/// 按下时 PLAY / PAUSE / REW / FF 会保持锁止下沉，松手或切换状态时带弹性回弹与机械音效；
-/// [vertical] 为 `true` 时沿右侧银色饰条纵向排布（折叠屏 Cover 形态）。
+/// 按下时 PLAY / PAUSE / REW / FF 保持锁止下沉并点亮键帽微光 LED 缝灯，
+/// 松手或切换状态时带阻尼回弹与机械卡扣音效。
 class WalkmanTransportKeys extends StatelessWidget {
   const WalkmanTransportKeys({
     super.key,
@@ -53,7 +53,7 @@ class WalkmanTransportKeys extends StatelessWidget {
     required this.onPause,
     this.keySounds = true,
     this.haptics = true,
-    this.keyHeight = 58,
+    this.keyHeight = 46,
     this.vertical = false,
   });
 
@@ -70,7 +70,6 @@ class WalkmanTransportKeys extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final cc = vertical ? WalkmanColors.engrave : const Color(0xFF9EA1A7);
     final keys = <Widget>[
       WalkmanDeckKey(
         key: const ValueKey('walkman.key.rew'),
@@ -79,7 +78,7 @@ class WalkmanTransportKeys extends StatelessWidget {
         latched: transport == WalkmanTransport.rewinding,
         onPress: onRewind,
         height: keyHeight,
-        captionColor: cc,
+        mark: WalkmanColors.amberGlow,
         keySounds: keySounds,
         haptics: haptics,
       ),
@@ -92,8 +91,8 @@ class WalkmanTransportKeys extends StatelessWidget {
             transport == WalkmanTransport.paused,
         onPress: onPlay,
         height: keyHeight,
-        captionColor: cc,
         accent: true,
+        mark: WalkmanColors.accent,
         keySounds: keySounds,
         haptics: haptics,
       ),
@@ -104,7 +103,7 @@ class WalkmanTransportKeys extends StatelessWidget {
         latched: transport == WalkmanTransport.fastForwarding,
         onPress: onFastForward,
         height: keyHeight,
-        captionColor: cc,
+        mark: WalkmanColors.amberGlow,
         keySounds: keySounds,
         haptics: haptics,
       ),
@@ -115,8 +114,7 @@ class WalkmanTransportKeys extends StatelessWidget {
         latched: transport == WalkmanTransport.paused,
         onPress: onPause,
         height: keyHeight,
-        captionColor: cc,
-        mark: const Color(0xFF3E9C5A),
+        mark: WalkmanColors.ledGreen,
         keySounds: keySounds,
         haptics: haptics,
       ),
@@ -127,33 +125,37 @@ class WalkmanTransportKeys extends StatelessWidget {
         latched: false,
         onPress: onStop,
         height: keyHeight,
-        captionColor: cc,
-        mark: const Color(0xFFC8352B),
+        mark: WalkmanColors.stopRed,
+        permanentMark: true,
         keySounds: keySounds,
         haptics: haptics,
       ),
     ];
 
     if (vertical) {
-      return Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          for (int i = 0; i < keys.length; i++) ...[
-            if (i > 0) const SizedBox(height: 5),
-            SizedBox(width: double.infinity, child: keys[i]),
+      return RecessedBezel(
+        borderRadius: 10,
+        padding: const EdgeInsets.all(4),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (int i = 0; i < keys.length; i++) ...[
+              if (i > 0) const SizedBox(height: 4),
+              SizedBox(width: double.infinity, child: keys[i]),
+            ],
           ],
-        ],
+        ),
       );
     }
 
     return RecessedBezel(
-      borderRadius: 14,
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
+      borderRadius: 10,
+      padding: const EdgeInsets.fromLTRB(5, 5, 5, 5),
       child: Row(
         children: [
           for (int i = 0; i < keys.length; i++) ...[
-            if (i > 0) const SizedBox(width: 6),
-            Expanded(flex: i == 1 ? 135 : 100, child: keys[i]),
+            if (i > 0) const SizedBox(width: 4),
+            Expanded(flex: i == 1 ? 132 : 100, child: keys[i]),
           ],
         ],
       ),
@@ -161,7 +163,7 @@ class WalkmanTransportKeys extends StatelessWidget {
   }
 }
 
-/// 单个金属琴键：按下瞬间即触发动作、震动与机械卡扣声，锁止态保持下压。
+/// 单个阳极氧化深灰金属键帽（CNC 倒角 + 柔和凹面反光 + 嵌入式微光 LED 缝灯）。
 class WalkmanDeckKey extends StatefulWidget {
   const WalkmanDeckKey({
     super.key,
@@ -169,10 +171,11 @@ class WalkmanDeckKey extends StatefulWidget {
     required this.caption,
     required this.latched,
     required this.onPress,
-    this.height = 58,
+    this.height = 46,
     this.accent = false,
     this.mark,
-    this.captionColor = const Color(0xFF9EA1A7),
+    this.permanentMark = false,
+    this.captionColor = WalkmanColors.engraveLight,
     this.keySounds = true,
     this.haptics = true,
   });
@@ -184,6 +187,7 @@ class WalkmanDeckKey extends StatefulWidget {
   final double height;
   final bool accent;
   final Color? mark;
+  final bool permanentMark;
   final Color captionColor;
   final bool keySounds;
   final bool haptics;
@@ -219,7 +223,7 @@ class _WalkmanDeckKeyState extends State<WalkmanDeckKey> {
 
   @override
   Widget build(BuildContext context) {
-    final targetDepth = _pressed ? 1.0 : (widget.latched ? 0.72 : 0.0);
+    final targetDepth = _pressed ? 1.0 : (widget.latched ? 0.68 : 0.0);
     return Semantics(
       button: true,
       label: widget.caption,
@@ -228,49 +232,33 @@ class _WalkmanDeckKeyState extends State<WalkmanDeckKey> {
         _handleDown();
         _handleUp();
       },
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            widget.caption,
-            textScaler: TextScaler.noScaling,
-            style: WalkmanColors.engravedCaps(
-              color: widget.captionColor,
-              fontSize: 7.5,
-              letterSpacing: 0.9,
-            ),
-            maxLines: 1,
-            overflow: TextOverflow.fade,
-            softWrap: false,
-          ),
-          const SizedBox(height: 3),
-          GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTapDown: (_) => _handleDown(),
-            onTapUp: (_) => _handleUp(),
-            onTapCancel: _handleUp,
-            child: TweenAnimationBuilder<double>(
-              tween: Tween(end: targetDepth),
-              duration: const Duration(milliseconds: 90),
-              curve: Curves.easeOutBack,
-              builder: (context, depth, _) {
-                return SizedBox(
-                  width: double.infinity,
-                  height: widget.height,
-                  child: CustomPaint(
-                    painter: _DeckKeyPainter(
-                      symbol: widget.symbol,
-                      depth: depth.clamp(0.0, 1.0),
-                      accent: widget.accent,
-                      latched: widget.latched,
-                      mark: widget.mark,
-                    ),
-                  ),
-                );
-              },
-            ),
-          ),
-        ],
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTapDown: (_) => _handleDown(),
+        onTapUp: (_) => _handleUp(),
+        onTapCancel: _handleUp,
+        child: TweenAnimationBuilder<double>(
+          tween: Tween(end: targetDepth),
+          duration: const Duration(milliseconds: 95),
+          curve: Curves.easeOutCubic,
+          builder: (context, depth, _) {
+            return SizedBox(
+              width: double.infinity,
+              height: widget.height,
+              child: CustomPaint(
+                painter: _DeckKeyPainter(
+                  symbol: widget.symbol,
+                  caption: widget.caption,
+                  depth: depth.clamp(0.0, 1.0),
+                  accent: widget.accent,
+                  latched: widget.latched,
+                  mark: widget.mark,
+                  permanentMark: widget.permanentMark,
+                ),
+              ),
+            );
+          },
+        ),
       ),
     );
   }
@@ -279,59 +267,65 @@ class _WalkmanDeckKeyState extends State<WalkmanDeckKey> {
 class _DeckKeyPainter extends CustomPainter {
   const _DeckKeyPainter({
     required this.symbol,
+    required this.caption,
     required this.depth,
     required this.accent,
     required this.latched,
     required this.mark,
+    required this.permanentMark,
   });
 
   final WalkmanKeySymbol symbol;
+  final String caption;
   final double depth;
   final bool accent;
   final bool latched;
   final Color? mark;
+  final bool permanentMark;
 
   @override
   void paint(Canvas canvas, Size size) {
     final w = size.width;
     final h = size.height;
-    final travel = h * 0.16;
-    final front = h * 0.17 * (1.0 - depth * 0.85);
+    final travel = math.min(3.5, h * 0.09);
+    final skirt = math.min(5.0, h * 0.12) * (1.0 - depth * 0.78);
     final top = travel * depth;
-    final faceH = h - travel - h * 0.17;
-    final rad = Radius.circular((w * 0.09).clamp(3.0, 8.0));
+    final faceH = math.max(18.0, h - travel - math.min(5.0, h * 0.12));
+    final rad = Radius.circular((math.min(w, h) * 0.11).clamp(3.0, 6.0));
 
-    // 键槽阴影
+    // 键槽底影
     canvas.drawRRect(
       RRect.fromRectAndRadius(
-        Rect.fromLTWH(-1, top + 2, w + 2, faceH + front + 2),
+        Rect.fromLTWH(0, top + 1.5, w, faceH + skirt + 1.0),
         rad,
       ),
-      Paint()..color = Colors.black.withValues(alpha: 0.7),
+      Paint()..color = Colors.black.withValues(alpha: 0.78),
     );
 
-    // 凸出前立面
-    final frontRect = Rect.fromLTWH(
+    // 金属键帽前立面裙边
+    final skirtRect = Rect.fromLTWH(
       0,
       top + faceH - rad.x,
       w,
-      front + rad.x,
+      skirt + rad.x,
     );
     canvas.drawRRect(
-      RRect.fromRectAndRadius(frontRect, rad),
+      RRect.fromRectAndRadius(skirtRect, rad),
       Paint()
         ..shader = const LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: [Color(0xFF8D9095), Color(0xFF55585C)],
-        ).createShader(frontRect),
+          colors: [Color(0xFF1A1D24), Color(0xFF0E1014)],
+        ).createShader(skirtRect),
     );
 
-    // 金属顶面
+    // 阳极氧化暗金属键帽顶面（按下时略暗，模拟沉入键槽阴影）
     final faceRect = Rect.fromLTWH(0, top, w, faceH);
     final faceR = RRect.fromRectAndRadius(faceRect, rad);
-    final base = accent ? const Color(0xFFD9DBDE) : const Color(0xFFCFD1D5);
-    final shade = 0.12 * depth;
+    final shade = 0.18 * depth;
+    final topCol = accent ? const Color(0xFF3C414D) : const Color(0xFF333741);
+    final midCol = accent ? const Color(0xFF2B2F39) : const Color(0xFF262932);
+    final botCol = accent ? const Color(0xFF21242C) : const Color(0xFF1D2027);
     canvas.drawRRect(
       faceR,
       Paint()
@@ -339,64 +333,102 @@ class _DeckKeyPainter extends CustomPainter {
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
           colors: [
-            Color.lerp(const Color(0xFFF7F8F9), Colors.black, shade)!,
-            Color.lerp(base, Colors.black, shade)!,
-            Color.lerp(const Color(0xFFA9ACB1), Colors.black, shade)!,
+            Color.lerp(topCol, Colors.black, shade)!,
+            Color.lerp(midCol, Colors.black, shade)!,
+            Color.lerp(botCol, Colors.black, shade)!,
           ],
         ).createShader(faceRect),
     );
 
-    // 键帽顶部防滑细棱纹
-    final ribPaint = Paint()
-      ..color = Colors.black.withValues(alpha: 0.07)
-      ..strokeWidth = 1.0;
-    for (int i = 1; i <= 4; i++) {
-      final y = top + faceH * 0.08 * i;
-      canvas.drawLine(Offset(w * 0.12, y), Offset(w * 0.88, y), ribPaint);
-    }
-
-    // 键帽高光边框
+    // CNC 顶部切边微高光
     canvas.drawRRect(
-      faceR.deflate(0.8),
+      faceR.deflate(0.55),
       Paint()
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.1
-        ..color = Colors.white.withValues(alpha: 0.78),
+        ..strokeWidth = 0.9
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            Colors.white.withValues(alpha: 0.22 * (1.0 - depth * 0.4)),
+            Colors.white.withValues(alpha: 0.04),
+            Colors.black.withValues(alpha: 0.45),
+          ],
+        ).createShader(faceRect),
     );
 
-    // 彩色标识条（PLAY 橙色 / PAUSE 绿色 / STOP 红色）
-    if (accent || mark != null) {
-      final barRect = Rect.fromLTWH(
-        w * 0.18,
-        top + faceH - h * 0.10,
-        w * 0.64,
-        math.max(2.0, h * 0.036),
+    // 顶部细长微光 LED 状态缝灯（或 STOP 经典暗红丝印条）
+    if (mark != null) {
+      final pipW = math.min(w * 0.28, 16.0);
+      final pipH = 2.2;
+      final pipRect = Rect.fromCenter(
+        center: Offset(w / 2, top + math.max(5.0, faceH * 0.17)),
+        width: pipW,
+        height: pipH,
       );
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(barRect, Radius.circular(h)),
-        Paint()..color = mark ?? WalkmanColors.accent,
-      );
+      final pipR = RRect.fromRectAndRadius(pipRect, const Radius.circular(1.5));
+      if (latched) {
+        canvas.drawRRect(
+          pipR.inflate(2.5),
+          Paint()
+            ..color = mark!.withValues(alpha: 0.35)
+            ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4),
+        );
+        canvas.drawRRect(pipR, Paint()..color = mark!);
+      } else if (permanentMark) {
+        canvas.drawRRect(
+          pipR,
+          Paint()..color = mark!.withValues(alpha: 0.65),
+        );
+      } else {
+        canvas.drawRRect(pipR, Paint()..color = const Color(0xFF13151A));
+      }
     }
 
-    // 键面符号
-    final center = Offset(w / 2, top + faceH * 0.48);
-    final s = math.min(w, faceH) * 0.17;
-    final ink = (accent && latched)
-        ? WalkmanColors.accentDeep
-        : WalkmanColors.engrave;
-    _drawKeySymbol(canvas, symbol, center, s, ink);
+    // 激光蚀刻功能符号
+    final showCaption = faceH >= 34 && w >= 42;
+    final symbolY = top + faceH * (showCaption ? 0.50 : 0.58);
+    final s = math.min(w, faceH) * (showCaption ? 0.15 : 0.18);
+    final ink = latched
+        ? (mark ?? WalkmanColors.chromeHi)
+        : (accent ? WalkmanColors.chromeHi : WalkmanColors.engrave);
+    _drawKeySymbol(canvas, symbol, Offset(w / 2, symbolY), s, ink);
+
+    // 键帽下方激光蚀刻微字标（如 PLAY / REW / STOP·EJECT）
+    if (showCaption) {
+      final tp = TextPainter(
+        text: TextSpan(
+          text: caption,
+          style: WalkmanColors.engravedCaps(
+            color: latched
+                ? WalkmanColors.chromeHi.withValues(alpha: 0.9)
+                : WalkmanColors.engraveLight,
+            fontSize: (faceH * 0.15).clamp(6.0, 7.2),
+            letterSpacing: 0.8,
+          ),
+        ),
+        maxLines: 1,
+        textDirection: TextDirection.ltr,
+      )..layout(maxWidth: w - 6);
+      tp.paint(
+        canvas,
+        Offset((w - tp.width) / 2, top + faceH - tp.height - 4.0),
+      );
+    }
   }
 
   @override
   bool shouldRepaint(_DeckKeyPainter old) =>
       old.symbol != symbol ||
+      old.caption != caption ||
       old.depth != depth ||
       old.accent != accent ||
       old.latched != latched ||
-      old.mark != mark;
+      old.mark != mark ||
+      old.permanentMark != permanentMark;
 }
 
-/// 圆形镀铬微型点按按钮（AMS 切歌、计数器复位、曲目面板切换）。
+/// 圆形阳极氧化微型点按按钮（AMS 切歌、计数器复位、顶栏功能键）。
 class WalkmanMiniButton extends StatefulWidget {
   const WalkmanMiniButton({
     super.key,
@@ -407,7 +439,8 @@ class WalkmanMiniButton extends StatefulWidget {
     this.diameter = 30,
     this.enabled = true,
     this.active = false,
-    this.captionColor = WalkmanColors.engrave,
+    this.captionColor = WalkmanColors.engraveLight,
+    this.showCaption = true,
     this.keySounds = true,
     this.haptics = true,
   });
@@ -420,6 +453,7 @@ class WalkmanMiniButton extends StatefulWidget {
   final bool enabled;
   final bool active;
   final Color captionColor;
+  final bool showCaption;
   final bool keySounds;
   final bool haptics;
 
@@ -448,6 +482,36 @@ class _WalkmanMiniButtonState extends State<WalkmanMiniButton> {
 
   @override
   Widget build(BuildContext context) {
+    final btn = GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTapDown: (_) => _triggerDown(),
+      onTapUp: (_) => _triggerUp(),
+      onTapCancel: _triggerUp,
+      child: SizedBox.square(
+        dimension: widget.diameter,
+        child: CustomPaint(
+          painter: _MiniButtonPainter(
+            depth: _pressed ? 1.0 : 0.0,
+            symbol: widget.symbol,
+            enabled: widget.enabled,
+            active: widget.active,
+          ),
+          child: widget.icon == null
+              ? null
+              : Center(
+                  child: Icon(
+                    widget.icon,
+                    size: widget.diameter * 0.46,
+                    color: !widget.enabled
+                        ? WalkmanColors.engraveMuted
+                        : (widget.active
+                              ? WalkmanColors.accent
+                              : WalkmanColors.engrave),
+                  ),
+                ),
+        ),
+      ),
+    );
     return Semantics(
       button: true,
       enabled: widget.enabled,
@@ -458,52 +522,27 @@ class _WalkmanMiniButtonState extends State<WalkmanMiniButton> {
               _triggerUp();
             }
           : null,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTapDown: (_) => _triggerDown(),
-            onTapUp: (_) => _triggerUp(),
-            onTapCancel: _triggerUp,
-            child: SizedBox.square(
-              dimension: widget.diameter,
-              child: CustomPaint(
-                painter: _MiniButtonPainter(
-                  depth: _pressed ? 1.0 : 0.0,
-                  symbol: widget.symbol,
-                  enabled: widget.enabled,
-                  active: widget.active,
+      child: widget.showCaption
+          ? Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                btn,
+                const SizedBox(height: 2.5),
+                Text(
+                  widget.caption,
+                  textScaler: TextScaler.noScaling,
+                  style: WalkmanColors.engravedCaps(
+                    color: widget.active
+                        ? WalkmanColors.accent
+                        : widget.captionColor,
+                    fontSize: 6.5,
+                    letterSpacing: 0.9,
+                  ),
+                  maxLines: 1,
                 ),
-                child: widget.icon == null
-                    ? null
-                    : Center(
-                        child: Icon(
-                          widget.icon,
-                          size: widget.diameter * 0.46,
-                          color: !widget.enabled
-                              ? WalkmanColors.engraveLight
-                              : (widget.active
-                                    ? WalkmanColors.accentDeep
-                                    : WalkmanColors.engrave),
-                        ),
-                      ),
-              ),
-            ),
-          ),
-          const SizedBox(height: 2.5),
-          Text(
-            widget.caption,
-            textScaler: TextScaler.noScaling,
-            style: WalkmanColors.engravedCaps(
-              color: widget.captionColor,
-              fontSize: 6.5,
-              letterSpacing: 0.9,
-            ),
-            maxLines: 1,
-          ),
-        ],
-      ),
+              ],
+            )
+          : Tooltip(message: widget.caption, child: btn),
     );
   }
 }
@@ -525,38 +564,49 @@ class _MiniButtonPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final c = size.center(Offset.zero);
     final r = size.shortestSide / 2;
+
+    // 圆形沉孔暗环
+    canvas.drawCircle(c, r, Paint()..color = const Color(0xFF0A0B0E));
     canvas.drawCircle(
-      c,
-      r,
-      Paint()..color = Colors.black.withValues(alpha: 0.6),
-    );
-    canvas.drawCircle(
-      c + const Offset(0, 1.1),
-      r,
+      c + const Offset(0, 0.7),
+      r - 0.5,
       Paint()
-        ..color = Colors.white.withValues(alpha: 0.45)
+        ..color = Colors.white.withValues(alpha: 0.14)
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 0.9,
+        ..strokeWidth = 0.8,
     );
-    final capR = r * (0.84 - depth * 0.05);
-    final capC = c + Offset(0, depth * 1.4);
+
+    final capR = r * (0.86 - depth * 0.04);
+    final capC = c + Offset(0, depth * 1.1);
     canvas.drawCircle(
       capC,
       capR,
       Paint()
         ..shader = RadialGradient(
-          center: const Alignment(-0.35, -0.45),
-          radius: 1.3,
+          center: const Alignment(-0.3, -0.45),
+          radius: 1.25,
           colors: [
-            Color.lerp(const Color(0xFFF2F3F5), Colors.black, depth * 0.15)!,
-            const Color(0xFF9B9EA3),
+            Color.lerp(const Color(0xFF434855), Colors.black, depth * 0.2)!,
+            const Color(0xFF23262F),
+            const Color(0xFF171920),
           ],
         ).createShader(Rect.fromCircle(center: capC, radius: capR)),
     );
+    canvas.drawCircle(
+      capC,
+      capR - 0.5,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 0.85
+        ..color = active
+            ? WalkmanColors.accent.withValues(alpha: 0.65)
+            : Colors.white.withValues(alpha: 0.18),
+    );
+
     if (symbol != null) {
       final ink = !enabled
-          ? WalkmanColors.engraveLight
-          : (active ? WalkmanColors.accentDeep : WalkmanColors.engrave);
+          ? WalkmanColors.engraveMuted
+          : (active ? WalkmanColors.accent : WalkmanColors.engrave);
       _drawKeySymbol(canvas, symbol!, capC, capR * 0.30, ink);
     }
   }
@@ -586,7 +636,7 @@ void _drawKeySymbol(
   switch (symbol) {
     case WalkmanKeySymbol.stop:
       canvas.drawRect(
-        Rect.fromLTWH(c.dx - s * 0.85, c.dy - s * 0.85, s * 1.7, s * 1.7),
+        Rect.fromLTWH(c.dx - s * 0.82, c.dy - s * 0.82, s * 1.64, s * 1.64),
         paint,
       );
     case WalkmanKeySymbol.play:
@@ -599,16 +649,16 @@ void _drawKeySymbol(
       canvas.drawPath(tri(c.dx + s * 0.7, -1), paint);
     case WalkmanKeySymbol.pause:
       canvas.drawRect(
-        Rect.fromLTWH(c.dx - s * 0.8, c.dy - s, s * 0.55, s * 2),
+        Rect.fromLTWH(c.dx - s * 0.8, c.dy - s, s * 0.52, s * 2),
         paint,
       );
       canvas.drawRect(
-        Rect.fromLTWH(c.dx + s * 0.25, c.dy - s, s * 0.55, s * 2),
+        Rect.fromLTWH(c.dx + s * 0.28, c.dy - s, s * 0.52, s * 2),
         paint,
       );
     case WalkmanKeySymbol.prev:
       canvas.drawRect(
-        Rect.fromLTWH(c.dx - s * 1.25, c.dy - s, s * 0.3, s * 2),
+        Rect.fromLTWH(c.dx - s * 1.25, c.dy - s, s * 0.28, s * 2),
         paint,
       );
       canvas.drawPath(tri(c.dx - s * 0.15, -1), paint);
@@ -617,7 +667,7 @@ void _drawKeySymbol(
       canvas.drawPath(tri(c.dx - s * 1.0, 1), paint);
       canvas.drawPath(tri(c.dx + s * 0.15, 1), paint);
       canvas.drawRect(
-        Rect.fromLTWH(c.dx + s * 0.95, c.dy - s, s * 0.3, s * 2),
+        Rect.fromLTWH(c.dx + s * 0.97, c.dy - s, s * 0.28, s * 2),
         paint,
       );
   }

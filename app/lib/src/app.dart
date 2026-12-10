@@ -114,9 +114,14 @@ class LekisApp extends ConsumerWidget {
           ),
         );
       },
-      // 空格播放/暂停、媒体键等快捷键在整个应用里生效。
+      // 空格播放/暂停、媒体键等快捷键在整个应用里生效；内部包裹 FocusScope
+      // 确保输入框失焦或切页后焦点落回 PlayerShortcuts 内部，快捷键仍可立即响应。
       home: const UpdatePromptHost(
-        child: PerfProbe(child: PlayerShortcuts(child: AppShell())),
+        child: PerfProbe(
+          child: PlayerShortcuts(
+            child: FocusScope(autofocus: true, child: AppShell()),
+          ),
+        ),
       ),
     );
   }

@@ -319,7 +319,7 @@ class _WalkmanDeckViewState extends ConsumerState<WalkmanDeckView>
     final shellColor = Color.lerp(
       WalkmanColors.shellDefault,
       accent,
-      0.16,
+      0.10,
     )!;
     final showLyrics = pane == NowPlayingPane.lyrics;
 

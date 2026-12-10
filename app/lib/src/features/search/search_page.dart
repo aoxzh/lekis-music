@@ -222,9 +222,12 @@ class _SearchPageState extends ConsumerState<SearchPage> {
       onKeyEvent: (_, event) {
         if (event is KeyDownEvent &&
             event.logicalKey == LogicalKeyboardKey.escape &&
-            _text.text.isNotEmpty &&
             _text.value.composing.isCollapsed) {
-          _clearQuery();
+          if (_text.text.isNotEmpty) {
+            _clearQuery();
+          } else {
+            _searchFocus.unfocus();
+          }
           return KeyEventResult.handled;
         }
         return KeyEventResult.ignored;

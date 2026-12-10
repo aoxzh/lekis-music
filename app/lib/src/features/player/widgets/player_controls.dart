@@ -24,11 +24,29 @@ const BoxConstraints _touchTarget = BoxConstraints(
 // Keyboard
 // ---------------------------------------------------------------------------
 
+/// Returns the [EditableTextState] owning [FocusManager.primaryFocus], if any.
+///
+/// Flutter dispatches key events up the focus tree before handing unhandled
+/// keys to [WidgetsApp]'s [DefaultTextEditingShortcuts] and the platform
+/// text-input / IME pipeline. Ancestor shortcuts must check this and return
+/// [KeyEventResult.ignored] while a text field is focused; otherwise keys like
+/// Space (including CJK IME candidate confirmation) and arrow navigation are
+/// swallowed before reaching the editor or OS IME.
+EditableTextState? focusedEditableText() {
+  final ctx = FocusManager.instance.primaryFocus?.context;
+  if (ctx == null || !ctx.mounted) return null;
+  if (ctx is StatefulElement && ctx.state is EditableTextState) {
+    return ctx.state as EditableTextState;
+  }
+  return ctx.findAncestorStateOfType<EditableTextState>();
+}
+
 /// Media keys for a subtree: Space = play/pause, Ctrl/⌘+←/→ = previous/next,
 /// Shift+←/→ = seek ∓10 s, Ctrl/⌘+↑/↓ = volume.
 ///
-/// Text fields swallow Space themselves, so this is safe around search boxes.
-/// The shell can wrap its whole body with this for app-wide shortcuts.
+/// Yields Space and arrow-based shortcuts while a text field has focus so the
+/// editor and platform IME (Windows / macOS / Linux) receive them untouched.
+/// Dedicated hardware media keys remain active even while typing.
 class PlayerShortcuts extends ConsumerWidget {
   const PlayerShortcuts({
     super.key,
@@ -47,22 +65,52 @@ class PlayerShortcuts extends ConsumerWidget {
     final mod = defaultTargetPlatform == TargetPlatform.macOS
         ? (LogicalKeyboardKey k) => SingleActivator(k, meta: true)
         : (LogicalKeyboardKey k) => SingleActivator(k, control: true);
-    return CallbackShortcuts(
-      bindings: {
-        const SingleActivator(LogicalKeyboardKey.space): actions.playPause,
-        const SingleActivator(LogicalKeyboardKey.mediaPlayPause):
-            actions.playPause,
-        const SingleActivator(LogicalKeyboardKey.mediaTrackNext): actions.next,
-        const SingleActivator(LogicalKeyboardKey.mediaTrackPrevious):
-            actions.previous,
-        mod(LogicalKeyboardKey.arrowRight): actions.next,
-        mod(LogicalKeyboardKey.arrowLeft): actions.previous,
-        mod(LogicalKeyboardKey.arrowUp): () => volume(0.05),
-        mod(LogicalKeyboardKey.arrowDown): () => volume(-0.05),
-        const SingleActivator(LogicalKeyboardKey.arrowRight, shift: true): () =>
-            actions.seekRelative(const Duration(seconds: 10)),
-        const SingleActivator(LogicalKeyboardKey.arrowLeft, shift: true): () =>
-            actions.seekRelative(const Duration(seconds: -10)),
+
+    final mediaBindings = <ShortcutActivator, VoidCallback>{
+      const SingleActivator(LogicalKeyboardKey.mediaPlayPause):
+          actions.playPause,
+      const SingleActivator(LogicalKeyboardKey.mediaTrackNext): actions.next,
+      const SingleActivator(LogicalKeyboardKey.mediaTrackPrevious):
+          actions.previous,
+    };
+    final navigationBindings = <ShortcutActivator, VoidCallback>{
+      mod(LogicalKeyboardKey.arrowRight): actions.next,
+      mod(LogicalKeyboardKey.arrowLeft): actions.previous,
+      mod(LogicalKeyboardKey.arrowUp): () => volume(0.05),
+      mod(LogicalKeyboardKey.arrowDown): () => volume(-0.05),
+      const SingleActivator(LogicalKeyboardKey.arrowRight, shift: true): () =>
+          actions.seekRelative(const Duration(seconds: 10)),
+      const SingleActivator(LogicalKeyboardKey.arrowLeft, shift: true): () =>
+          actions.seekRelative(const Duration(seconds: -10)),
+    };
+    const spaceActivator = SingleActivator(LogicalKeyboardKey.space);
+
+    return Focus(
+      canRequestFocus: false,
+      skipTraversal: true,
+      includeSemantics: false,
+      onKeyEvent: (_, event) {
+        final keyboard = HardwareKeyboard.instance;
+        for (final entry in mediaBindings.entries) {
+          if (entry.key.accepts(event, keyboard)) {
+            entry.value();
+            return KeyEventResult.handled;
+          }
+        }
+        final editable = focusedEditableText();
+        final isTextInput = editable != null && !editable.widget.readOnly;
+        if (!isTextInput && spaceActivator.accepts(event, keyboard)) {
+          actions.playPause();
+          return KeyEventResult.handled;
+        }
+        if (editable != null) return KeyEventResult.ignored;
+        for (final entry in navigationBindings.entries) {
+          if (entry.key.accepts(event, keyboard)) {
+            entry.value();
+            return KeyEventResult.handled;
+          }
+        }
+        return KeyEventResult.ignored;
       },
       child: Focus(autofocus: autofocus, child: child),
     );

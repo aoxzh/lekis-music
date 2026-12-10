@@ -105,8 +105,25 @@ class _NowPlayingPageState extends ConsumerState<NowPlayingPage> {
         value: lightForeground
             ? SystemUiOverlayStyle.light
             : SystemUiOverlayStyle.dark,
-        child: CallbackShortcuts(
-          bindings: {const SingleActivator(LogicalKeyboardKey.escape): _close},
+        child: Focus(
+          canRequestFocus: false,
+          skipTraversal: true,
+          includeSemantics: false,
+          onKeyEvent: (_, event) {
+            if (!const SingleActivator(
+              LogicalKeyboardKey.escape,
+            ).accepts(event, HardwareKeyboard.instance)) {
+              return KeyEventResult.ignored;
+            }
+            final editable = focusedEditableText();
+            if (editable != null &&
+                !editable.widget.readOnly &&
+                !editable.textEditingValue.composing.isCollapsed) {
+              return KeyEventResult.ignored;
+            }
+            _close();
+            return KeyEventResult.handled;
+          },
           child: PlayerShortcuts(
             autofocus: true,
             child: GestureDetector(

@@ -11,11 +11,12 @@ import 'walkman_gauges.dart';
 import 'walkman_keys.dart';
 
 part 'walkman_deck_layouts.dart';
+part 'walkman_deck_sections.dart';
 
 /// 随身听卡座三形态（针对折叠屏与宽屏自适应）：
-/// - [cover]：折叠外屏 / 竖屏单手握持，经典蓝色立式随身听 + 右侧银色键条；
-/// - [unfolded]：折叠展开 / 平板 / 桌面，横置立体声卡座主机 + 曲目/歌词/队列区；
-/// - [tabletop]：悬停半开（水平折痕 Flex 模式），上半屏卡座主机，下半屏琴键与歌词队列。
+/// - [cover]：折叠外屏 / 竖屏单手便携阳极金属随身听；
+/// - [unfolded]：折叠展开 / 平板 / 桌面一体式 Hi-Fi 横置立体声卡座；
+/// - [tabletop]：悬停半开（水平折痕 Flex 模式），上半屏卡座仪表与磁带仓，下半屏操控台。
 enum WalkmanPosture { cover, unfolded, tabletop }
 
 /// 根据当前窗口尺寸与折痕状态解析随身听形态。
@@ -104,11 +105,11 @@ class WalkmanViewModel {
 
   String get displayLabel {
     final parts = [title, artist].where((s) => s.trim().isNotEmpty).toList();
-    return parts.isEmpty ? 'NO TAPE' : parts.join('  —  ').toUpperCase();
+    return parts.isEmpty ? 'NO TAPE' : parts.join('  ·  ');
   }
 }
 
-/// 形态 1：折叠屏外屏 / 竖屏单手便携立式随身听。
+/// 形态 1：折叠屏外屏 / 竖屏单手便携阳极金属随身听。
 class CoverWalkmanLayout extends StatelessWidget {
   const CoverWalkmanLayout({super.key, required this.vm});
 
@@ -121,170 +122,199 @@ class CoverWalkmanLayout extends StatelessWidget {
       key: const ValueKey('walkman.posture.cover'),
       builder: (context, constraints) {
         final topPadding = MediaQuery.paddingOf(context).top;
-        final capH = (constraints.maxHeight * 0.11 + topPadding).clamp(
-          56.0,
-          104.0,
+        final capH = (topPadding + 48.0).clamp(52.0, 96.0);
+        final tight = constraints.maxHeight < 640;
+        final narrow = constraints.maxWidth < 360;
+        final btnStyle = IconButton.styleFrom(
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          minimumSize: const Size.square(36),
+          fixedSize: const Size.square(36),
+          padding: EdgeInsets.zero,
         );
+
         return EnamelBody(
           borderRadius: 0,
           topCapHeight: capH,
-          child: Row(
+          child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Expanded(
-                flex: 72,
-                child: Column(
-                  children: [
-                    // 顶部拉丝银端盖操作条
-                    SizedBox(
-                      height: capH,
-                      child: SafeArea(
-                        bottom: false,
-                        right: false,
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 8),
-                          child: Row(
-                            children: [
-                              IconButton(
-                                key: const ValueKey('now-playing.top-bar.close'),
-                                tooltip: l10n.pick('关闭', 'Close'),
-                                onPressed: vm.onClose,
-                                color: WalkmanColors.engrave,
-                                icon: const Icon(
-                                  Icons.keyboard_arrow_down_rounded,
-                                ),
-                              ),
-                              const Spacer(),
-                              IconButton(
-                                tooltip: l10n.queue,
-                                onPressed: vm.onOpenQueue,
-                                color: WalkmanColors.engrave,
-                                icon: const Icon(
-                                  Icons.queue_music_rounded,
-                                  size: 20,
-                                ),
-                              ),
-                              IconButton(
-                                tooltip: l10n.lyrics,
-                                onPressed: vm.onToggleLyrics,
-                                color: vm.showLyrics
-                                    ? WalkmanColors.accentDeep
-                                    : WalkmanColors.engrave,
-                                icon: Icon(
-                                  vm.showLyrics
-                                      ? Icons.lyrics_rounded
-                                      : Icons.lyrics_outlined,
-                                  size: 20,
-                                ),
-                              ),
-                              IconButton(
-                                key: const ValueKey('walkman.exit'),
-                                tooltip: l10n.pick(
-                                  '返回常规播放页',
-                                  'Back to standard player',
-                                ),
-                                onPressed: vm.onExitWalkman,
-                                color: WalkmanColors.engrave,
-                                icon: const Icon(Icons.album_outlined, size: 19),
-                              ),
-                            ],
+              // 顶部拉丝钛灰端盖操作栏
+              SizedBox(
+                height: capH,
+                child: SafeArea(
+                  bottom: false,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    child: Row(
+                      children: [
+                        IconButton(
+                          key: const ValueKey('now-playing.top-bar.close'),
+                          tooltip: l10n.pick('关闭', 'Close'),
+                          style: btnStyle,
+                          onPressed: vm.onClose,
+                          color: WalkmanColors.engrave,
+                          icon: const Icon(Icons.keyboard_arrow_down_rounded),
+                        ),
+                        const SizedBox(width: 4),
+                        const WalkmanWordmark(fontSize: 15),
+                        if (!narrow) ...[
+                          const SizedBox(width: 8),
+                          WalkmanStatusLed(
+                            transport: vm.transport,
+                            caption: 'ON',
+                            inline: true,
+                          ),
+                        ],
+                        const Spacer(),
+                        IconButton(
+                          tooltip: l10n.queue,
+                          style: btnStyle,
+                          onPressed: vm.onOpenQueue,
+                          color: WalkmanColors.engrave,
+                          icon: const Icon(Icons.queue_music_rounded, size: 20),
+                        ),
+                        IconButton(
+                          tooltip: l10n.lyrics,
+                          style: btnStyle,
+                          onPressed: vm.onToggleLyrics,
+                          color: vm.showLyrics
+                              ? WalkmanColors.accent
+                              : WalkmanColors.engrave,
+                          icon: Icon(
+                            vm.showLyrics
+                                ? Icons.lyrics_rounded
+                                : Icons.lyrics_outlined,
+                            size: 20,
                           ),
                         ),
-                      ),
+                        IconButton(
+                          key: const ValueKey('walkman.exit'),
+                          tooltip: l10n.pick(
+                            '返回常规播放页',
+                            'Back to standard player',
+                          ),
+                          style: btnStyle,
+                          onPressed: vm.onExitWalkman,
+                          color: WalkmanColors.engrave,
+                          icon: const Icon(Icons.album_outlined, size: 19),
+                        ),
+                      ],
                     ),
-                    // 主蓝色机身区域
-                    Expanded(
-                      child: SafeArea(
-                        top: false,
-                        right: false,
-                        child: Padding(
-                          padding: const EdgeInsets.fromLTRB(16, 10, 10, 14),
+                  ),
+                ),
+              ),
+
+              // 中部主仓与底部操控台
+              Expanded(
+                child: SafeArea(
+                  top: false,
+                  child: Padding(
+                    padding: EdgeInsets.fromLTRB(
+                      14,
+                      tight ? 8 : 12,
+                      14,
+                      tight ? 10 : 14,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        // 紧凑模拟仪表条：双针 VU 表 + 3 位滚轮计数器
+                        _CompactDeckStrip(vm: vm),
+                        SizedBox(height: tight ? 8 : 12),
+
+                        // 核心主视觉区：完整竖置磁带仓门 或 歌词凹窗
+                        Expanded(
                           child: vm.showLyrics
-                              ? Column(
-                                  children: [
-                                    Expanded(
-                                      child: RecessedBezel(
-                                        borderRadius: 14,
-                                        padding: const EdgeInsets.all(8),
-                                        child: vm.lyricsBuilder(compact: true),
-                                      ),
-                                    ),
-                                    const SizedBox(height: 10),
-                                    _CompactDeckStrip(vm: vm),
-                                  ],
+                              ? RecessedBezel(
+                                  borderRadius: 12,
+                                  padding: const EdgeInsets.all(10),
+                                  child: vm.lyricsBuilder(compact: true),
                                 )
-                              : Column(
+                              : Stack(
+                                  alignment: Alignment.center,
                                   children: [
-                                    const Text(
-                                      'STEREO',
-                                      textScaler: TextScaler.noScaling,
-                                      style: TextStyle(
-                                        fontFamily: 'serif',
-                                        fontWeight: FontWeight.w900,
-                                        fontSize: 26,
-                                        letterSpacing: 2.0,
-                                        color: Color(0xFFF1F3F6),
+                                    Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 8,
+                                      ),
+                                      child: WalkmanTapeWindow(
+                                        reels: vm.reels,
+                                        title: vm.title,
+                                        artist: vm.artist,
+                                        shellColor: vm.shellColor,
+                                        accentColor: vm.accentColor,
+                                        coverImage: vm.coverImage,
+                                        vertical: true,
+                                        backlit: vm.transport.isMoving,
+                                        insertProgress: vm.insertProgress,
+                                        popProgress: vm.popProgress,
                                       ),
                                     ),
-                                    const SizedBox(height: 8),
-                                    // 紧凑双针 VU 表 + 3 位里程表计数器
-                                    _CompactDeckStrip(vm: vm),
-                                    const SizedBox(height: 10),
-                                    // 立式磁带视窗 + 弹仓按钮
-                                    Expanded(
-                                      child: Row(
-                                        children: [
-                                          Expanded(
-                                            child: Center(
-                                              child: WalkmanTapeWindow(
-                                                reels: vm.reels,
-                                                title: vm.title,
-                                                artist: vm.artist,
-                                                shellColor: vm.shellColor,
-                                                accentColor: vm.accentColor,
-                                                coverImage: vm.coverImage,
-                                                vertical: true,
-                                                insertProgress:
-                                                    vm.insertProgress,
-                                                popProgress: vm.popProgress,
-                                              ),
-                                            ),
-                                          ),
-                                          const SizedBox(width: 6),
-                                          EjectArrowButton(
-                                            onTap: vm.onOpenQueue,
-                                            tooltip: l10n.queue,
-                                          ),
-                                        ],
+                                    Positioned(
+                                      right: 0,
+                                      bottom: 2,
+                                      child: EjectArrowButton(
+                                        onTap: vm.onOpenQueue,
+                                        tooltip: l10n.queue,
+                                        compact: true,
                                       ),
                                     ),
-                                    const SizedBox(height: 10),
-                                    _WalkmanScrubBar(vm: vm, onEnamel: true),
-                                    const SizedBox(height: 6),
-                                    Text(
-                                      vm.displayLabel,
-                                      style: WalkmanColors.engravedCaps(
-                                        color: WalkmanColors.onEnamel,
-                                        fontSize: 9,
-                                        letterSpacing: 1.2,
-                                      ),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                    const SizedBox(height: 6),
-                                    const WalkmanWordmark(fontSize: 30),
                                   ],
                                 ),
                         ),
-                      ),
+
+                        SizedBox(height: tight ? 8 : 12),
+                        const DeckSeam(),
+                        SizedBox(height: tight ? 8 : 10),
+
+                        // 曲目与进度条内嵌条
+                        _TrackScrubConsole(vm: vm, compact: tight),
+                        SizedBox(height: tight ? 8 : 10),
+
+                        // 底部精密金属传输键排（单手拇指区）
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.center,
+                          children: [
+                            WalkmanMiniButton(
+                              caption: 'PREV',
+                              symbol: WalkmanKeySymbol.prev,
+                              diameter: tight ? 28 : 32,
+                              showCaption: false,
+                              onPress: vm.onPrevious,
+                              keySounds: vm.keySounds,
+                              haptics: vm.haptics,
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: WalkmanTransportKeys(
+                                transport: vm.transport,
+                                onStop: vm.onStop,
+                                onRewind: vm.onRewind,
+                                onPlay: vm.onPlay,
+                                onFastForward: vm.onFastForward,
+                                onPause: vm.onPause,
+                                keySounds: vm.keySounds,
+                                haptics: vm.haptics,
+                                keyHeight: tight ? 40 : 48,
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            WalkmanMiniButton(
+                              caption: 'NEXT',
+                              symbol: WalkmanKeySymbol.next,
+                              diameter: tight ? 28 : 32,
+                              showCaption: false,
+                              enabled: vm.canGoNext,
+                              onPress: vm.onNext,
+                              keySounds: vm.keySounds,
+                              haptics: vm.haptics,
+                            ),
+                          ],
+                        ),
+                      ],
                     ),
-                  ],
+                  ),
                 ),
-              ),
-              // 右侧 28% 拉丝银机械操控条
-              Expanded(
-                flex: 28,
-                child: _CoverSideStrip(vm: vm),
               ),
             ],
           ),
@@ -293,107 +323,3 @@ class CoverWalkmanLayout extends StatelessWidget {
     );
   }
 }
-
-class _CoverSideStrip extends StatelessWidget {
-  const _CoverSideStrip({required this.vm});
-
-  final WalkmanViewModel vm;
-
-  @override
-  Widget build(BuildContext context) {
-    return BrushedChassis(
-      borderRadius: 0,
-      child: SafeArea(
-        left: false,
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final showVolume = constraints.maxHeight >= 590;
-            final reserved = showVolume ? 310.0 : 215.0;
-            final keyH = ((constraints.maxHeight - reserved) / 5).clamp(
-              28.0,
-              54.0,
-            );
-            return Padding(
-              padding: const EdgeInsets.fromLTRB(6, 10, 8, 10),
-              child: Column(
-                children: [
-                  const MicGrille(height: 16),
-                  Text(
-                    'MIC',
-                    textScaler: TextScaler.noScaling,
-                    style: WalkmanColors.engravedCaps(fontSize: 6.5),
-                  ),
-                  const SizedBox(height: 6),
-                  WalkmanStatusLed(transport: vm.transport),
-                  const SizedBox(height: 6),
-                  FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        WalkmanMiniButton(
-                          caption: 'AMS',
-                          symbol: WalkmanKeySymbol.prev,
-                          diameter: 24,
-                          onPress: vm.onPrevious,
-                          keySounds: vm.keySounds,
-                          haptics: vm.haptics,
-                        ),
-                        const SizedBox(width: 6),
-                        WalkmanMiniButton(
-                          caption: 'AMS',
-                          symbol: WalkmanKeySymbol.next,
-                          diameter: 24,
-                          enabled: vm.canGoNext,
-                          onPress: vm.onNext,
-                          keySounds: vm.keySounds,
-                          haptics: vm.haptics,
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  WalkmanTransportKeys(
-                    transport: vm.transport,
-                    onStop: vm.onStop,
-                    onRewind: vm.onRewind,
-                    onPlay: vm.onPlay,
-                    onFastForward: vm.onFastForward,
-                    onPause: vm.onPause,
-                    keySounds: vm.keySounds,
-                    haptics: vm.haptics,
-                    keyHeight: keyH,
-                    vertical: true,
-                  ),
-                  if (showVolume) ...[
-                    const SizedBox(height: 6),
-                    Text(
-                      'VOLUME',
-                      textScaler: TextScaler.noScaling,
-                      style: WalkmanColors.engravedCaps(fontSize: 6.5),
-                    ),
-                    Expanded(
-                      child: WalkmanVolumeSlider(
-                        value: vm.volume,
-                        onChanged: vm.onVolumeChanged,
-                      ),
-                    ),
-                  ] else
-                    const Spacer(),
-                  const SizedBox(height: 4),
-                  const PhonesJack(size: 16),
-                  Text(
-                    'PHONES',
-                    textScaler: TextScaler.noScaling,
-                    style: WalkmanColors.engravedCaps(fontSize: 6),
-                  ),
-                ],
-              ),
-            );
-          },
-        ),
-      ),
-    );
-  }
-}
-
