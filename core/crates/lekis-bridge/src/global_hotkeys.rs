@@ -80,6 +80,7 @@ pub fn subscribe(sink: StreamSink<String>) {
 
     #[repr(C)]
     #[derive(Clone, Copy)]
+    #[allow(dead_code)]
     struct EventTypeSpec {
         event_class: u32,
         event_kind: u32,
@@ -233,6 +234,7 @@ pub fn subscribe(sink: StreamSink<String>) {
     type FnNextEvent = unsafe extern "C" fn(*mut c_void, *mut c_void) -> c_int;
 
     #[repr(C)]
+    #[allow(dead_code)]
     struct XKeyEvent {
         kind: c_int,
         serial: c_ulong,

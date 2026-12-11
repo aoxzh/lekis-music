@@ -187,6 +187,17 @@ jobs:
         with:
           targets: x86_64-pc-windows-msvc
 
+      - name: Ensure unzip is available for flutter-action
+        shell: pwsh
+        run: |
+          if (-not (Get-Command unzip -ErrorAction SilentlyContinue)) {
+            if (Test-Path 'C:\Program Files\Git\usr\bin\unzip.exe') {
+              'C:\Program Files\Git\usr\bin' | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+            } else {
+              choco install unzip --yes --no-progress
+            }
+          }
+
       - uses: subosito/flutter-action@v2
         with:
           channel: stable

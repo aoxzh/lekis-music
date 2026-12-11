@@ -5,6 +5,7 @@
 //! > 退出或切回共享模式时由 [`SampleRateGuard`] 自动恢复原有采样率。
 
 #![cfg(target_os = "macos")]
+#![allow(unsafe_code)]
 
 use core::ffi::c_void;
 use lekis_types::{ErrorCode, LekisError, Result};

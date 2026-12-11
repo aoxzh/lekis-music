@@ -2,7 +2,7 @@ import Cocoa
 import FlutterMacOS
 import WebKit
 
-class MainFlutterWindow: NSWindow {
+class MainFlutterWindow: NSWindow, NSDraggingDestination {
   private var videoChannel: FlutterMethodChannel?
   private var dropChannel: FlutterMethodChannel?
   private let videoPlayer = VideoPlayerWindow()
@@ -50,14 +50,14 @@ class MainFlutterWindow: NSWindow {
     videoPlayer.close()
   }
 
-  override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
+  func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
     if sender.draggingPasteboard.canReadObject(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) {
       return .copy
     }
     return []
   }
 
-  override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+  func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
     guard let urls = sender.draggingPasteboard.readObjects(
       forClasses: [NSURL.self],
       options: [.urlReadingFileURLsOnly: true]

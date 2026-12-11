@@ -7,7 +7,7 @@
 #![cfg(target_os = "linux")]
 
 use crate::{Change, Platform, Shared};
-use std::ffi::{c_char, c_int, c_uint, c_void, CString};
+use std::ffi::{c_char, c_int, c_void, CString};
 use std::sync::mpsc;
 use std::sync::Arc;
 use std::time::Duration;
@@ -34,7 +34,7 @@ type FnLabelNew = unsafe extern "C" fn(*const c_char) -> *mut c_void;
 type FnLabelSetText = unsafe extern "C" fn(*mut c_void, *const c_char);
 type FnContainerAdd = unsafe extern "C" fn(*mut c_void, *mut c_void);
 type FnEventsPending = unsafe extern "C" fn() -> c_int;
-type FnMainIteration = unsafe extern "C" fn() -> c_int;
+type FnMainIteration = unsafe extern "C" fn(c_int) -> c_int;
 
 struct GtkApi {
     init_check: FnInitCheck,
@@ -140,30 +140,28 @@ pub(crate) fn start(shared: Arc<Shared>) -> Result<LinuxPlatform, String> {
 
             let mut last_rendered = String::new();
             let mut shown = false;
-            let _tick: c_uint = 0;
+            let mut interp = crate::timeline::Interpolator::default();
 
             loop {
                 while let Ok(_chg) = rx.try_recv() {}
                 let (visible, text) = {
                     let st = shared.state();
-                    let pos = st.clock.position_at(st.clock_at);
-                    let line = st
-                        .doc
-                        .as_ref()
-                        .and_then(|doc| {
-                            let idx = crate::timeline::active_line_index(doc, pos)?;
-                            let item = doc.lines.get(idx)?;
-                            let mut s = item.text.clone();
-                            if let Some(tr) = &item.translation {
-                                if !tr.trim().is_empty() {
-                                    s.push('\n');
-                                    s.push_str(tr);
-                                }
-                            }
-                            Some(s)
-                        })
-                        .or_else(|| st.doc.as_ref().map(|d| d.fallback_title.clone()))
-                        .unwrap_or_default();
+                    let elapsed =
+                        u64::try_from(st.clock_at.elapsed().as_millis()).unwrap_or(u64::MAX);
+                    let pos = interp.position(st.clock, elapsed);
+                    let view = crate::timeline::view(
+                        st.doc.as_deref(),
+                        st.clock.track_id,
+                        pos,
+                        st.style.two_line,
+                    );
+                    let mut line = view.primary.to_string();
+                    if let Some(sec) = view.secondary {
+                        if !sec.trim().is_empty() {
+                            line.push('\n');
+                            line.push_str(sec);
+                        }
+                    }
                     (st.visible, line)
                 };
                 if visible && !shown {
