@@ -61,7 +61,9 @@ class _AppearanceSection extends ConsumerWidget {
             choices: [
               SettingsChoice(AppLocalePreference.system, l10n.languageSystem),
               SettingsChoice(AppLocalePreference.zh, l10n.languageZh),
+              SettingsChoice(AppLocalePreference.zhTw, l10n.languageZhTw),
               SettingsChoice(AppLocalePreference.en, l10n.languageEn),
+              SettingsChoice(AppLocalePreference.ja, l10n.languageJa),
             ],
             onChanged: setLocale,
           ),
@@ -112,23 +114,23 @@ class _AppearanceSection extends ConsumerWidget {
             icon: Icons.language_rounded,
             title: l10n.language,
             hint: l10n.languageHint,
-            child: LekisSegmentedControl<AppLocalePreference>(
-              segments: [
-                LekisSegmentItem(
-                  value: AppLocalePreference.system,
-                  label: l10n.languageSystem,
-                ),
-                LekisSegmentItem(
-                  value: AppLocalePreference.zh,
-                  label: l10n.languageZh,
-                ),
-                LekisSegmentItem(
-                  value: AppLocalePreference.en,
-                  label: l10n.languageEn,
-                ),
+            child: Wrap(
+              spacing: LekisSpacing.sm,
+              runSpacing: LekisSpacing.xs,
+              children: [
+                for (final (prefValue, label) in [
+                  (AppLocalePreference.system, l10n.languageSystem),
+                  (AppLocalePreference.zh, l10n.languageZh),
+                  (AppLocalePreference.zhTw, l10n.languageZhTw),
+                  (AppLocalePreference.en, l10n.languageEn),
+                  (AppLocalePreference.ja, l10n.languageJa),
+                ])
+                  LekisChoiceChip(
+                    label: label,
+                    selected: localePref == prefValue,
+                    onSelected: (_) => setLocale(prefValue),
+                  ),
               ],
-              selected: localePref,
-              onSelected: setLocale,
             ),
           ),
           SettingsBlockTile(

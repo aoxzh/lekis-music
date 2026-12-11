@@ -1,10 +1,12 @@
 import '../../l10n/app_l10n.dart';
 // 插件详情 / 设置面板。设置项由清单声明，密码值永远不回显。
 
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lekis/src/widgets/adaptive_panel.dart';
 import 'package:lekis/src/widgets/lekis_glass_controls.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter/foundation.dart';
 
 import '../../platform/ui_profile.dart';
 import '../../bridge/core_api.dart' as core;
@@ -15,6 +17,8 @@ import '../settings/widgets/settings_widgets.dart';
 import '../sources/common.dart';
 import 'plugin_format.dart';
 import 'plugin_browse_page.dart';
+import 'plugin_rule_editor_sheet.dart';
+import 'plugin_test_sheet.dart';
 import 'plugin_updates_sheet.dart';
 import 'strings.dart';
 
@@ -37,18 +41,42 @@ Future<void> showPluginDetailSheet(BuildContext context, PluginInfoDto plugin) {
   );
 }
 
-class _PluginDetailSheet extends StatefulWidget {
+class _PluginDetailSheet extends ConsumerStatefulWidget {
   const _PluginDetailSheet({required this.plugin, this.fullPage = false});
   final bool fullPage;
 
   final PluginInfoDto plugin;
 
   @override
-  State<_PluginDetailSheet> createState() => _PluginDetailSheetState();
+  ConsumerState<_PluginDetailSheet> createState() => _PluginDetailSheetState();
 }
 
-class _PluginDetailSheetState extends State<_PluginDetailSheet> {
+class _PluginDetailSheetState extends ConsumerState<_PluginDetailSheet> {
   late Future<List<PluginSettingDto>> _settings;
+
+  Future<void> _copyShareCode() async {
+    try {
+      final code = await core.exportRuleShareCode(pluginId: widget.plugin.id);
+      await Clipboard.setData(ClipboardData(text: code));
+      if (mounted) showFeatureSnack(context, PluginStrings.ruleCodeCopied);
+    } catch (error) {
+      if (mounted) {
+        showFeatureSnack(context, describeCoreErrorDetail(error));
+      }
+    }
+  }
+
+  Future<void> _copyRuleJson() async {
+    try {
+      final json = await core.exportRuleJson(pluginId: widget.plugin.id);
+      await Clipboard.setData(ClipboardData(text: json));
+      if (mounted) showFeatureSnack(context, PluginStrings.ruleJsonCopied);
+    } catch (error) {
+      if (mounted) {
+        showFeatureSnack(context, describeCoreErrorDetail(error));
+      }
+    }
+  }
 
   @override
   void initState() {
@@ -139,14 +167,74 @@ class _PluginDetailSheetState extends State<_PluginDetailSheet> {
                 'MyGO compatibility: search, public collections and direct audio. Web sign-in, remote playback and background transcoding are unavailable.',
               ),
             ),
-            if (plugin.enabled && plugin.error == null)
-              TextButton.icon(
-                icon: const Icon(Icons.folder_outlined),
-                label: Text(context.l10n.pick('浏览音源', 'Browse source')),
-                onPressed: () =>
-                    Navigator.of(context)
-                        .push(PluginBrowsePage.route(plugin.id, plugin.name)),
+          ],
+          if (plugin.runtime == 'rule' && plugin.error == null) ...[
+            const SizedBox(height: LekisSpacing.md),
+            Text(
+              PluginStrings.ruleZeroCodeNotice,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: colors.onSurfaceVariant,
               ),
+            ),
+          ],
+          if (plugin.error == null &&
+              (plugin.kinds.contains('source') ||
+                  plugin.runtime == 'rule')) ...[
+            const SizedBox(height: LekisSpacing.sm),
+            Wrap(
+              spacing: LekisSpacing.xs,
+              runSpacing: LekisSpacing.xs,
+              children: [
+                if (plugin.enabled && plugin.kinds.contains('source'))
+                  TextButton.icon(
+                    icon: const Icon(Icons.folder_outlined, size: 18),
+                    label: Text(PluginStrings.browseSource),
+                    onPressed: () => Navigator.of(context).push(
+                      PluginBrowsePage.route(plugin.id, plugin.name),
+                    ),
+                  ),
+                if (plugin.enabled && plugin.kinds.contains('source'))
+                  TextButton.icon(
+                    key: const ValueKey('plugin.test-source'),
+                    icon: const Icon(Icons.science_outlined, size: 18),
+                    label: Text(PluginStrings.testSource),
+                    onPressed: () => showPluginTestSheet(
+                      context,
+                      pluginId: plugin.id,
+                      title: plugin.name,
+                    ),
+                  ),
+                if (plugin.runtime == 'rule') ...[
+                  TextButton.icon(
+                    key: const ValueKey('plugin.edit-rule'),
+                    icon: const Icon(Icons.edit_note_rounded, size: 18),
+                    label: Text(PluginStrings.editRule),
+                    onPressed: () async {
+                      final saved = await showRuleEditorSheet(
+                        context,
+                        ref,
+                        pluginId: plugin.id,
+                        pluginName: plugin.name,
+                      );
+                      if (saved == true && context.mounted) {
+                        showFeatureSnack(context, PluginStrings.settingsSaved);
+                      }
+                    },
+                  ),
+                  TextButton.icon(
+                    key: const ValueKey('plugin.share-rule'),
+                    icon: const Icon(Icons.share_outlined, size: 18),
+                    label: Text(PluginStrings.shareRuleCode),
+                    onPressed: _copyShareCode,
+                  ),
+                  TextButton.icon(
+                    icon: const Icon(Icons.copy_all_outlined, size: 18),
+                    label: Text(PluginStrings.copyRuleJson),
+                    onPressed: _copyRuleJson,
+                  ),
+                ],
+              ],
+            ),
           ],
           if (plugin.error != null) ...[
             const SizedBox(height: LekisSpacing.md),

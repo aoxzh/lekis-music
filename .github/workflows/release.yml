@@ -323,7 +323,7 @@ jobs:
           export DEBIAN_FRONTEND=noninteractive
           sudo -E apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 update
           sudo -E apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 install -y \
-            clang cmake ninja-build pkg-config patchelf \
+            clang cmake ninja-build pkg-config patchelf rpm \
             libgtk-3-dev liblzma-dev libasound2-dev \
             libx11-dev libxi-dev libayatana-appindicator3-dev \
             libwebkit2gtk-4.1-dev libsoup-3.0-dev \
@@ -500,7 +500,71 @@ jobs:
           ARCH=x86_64 APPIMAGE_EXTRACT_AND_RUN=1 "$tool" "$appdir" \
             "dist/lekis-$VERSION-x86_64.AppImage"
           rm -f "$tool" "$linuxdeploy"
-          rm -rf "$appdir" "$STAGE"
+
+          # Debian/Ubuntu .deb 安装包（安装到 /opt/lekis 并软链 /usr/bin/lekis）
+          debroot="dist/lekis_${VERSION}_amd64"
+          rm -rf "$debroot"
+          mkdir -p "$debroot/DEBIAN" "$debroot/opt/lekis" "$debroot/usr/bin" \
+            "$debroot/usr/share/applications" \
+            "$debroot/usr/share/icons/hicolor/256x256/apps" \
+            "$debroot/usr/share/metainfo"
+          cp -a "$bundle/." "$debroot/opt/lekis/"
+          ln -s /opt/lekis/lekis "$debroot/usr/bin/lekis"
+          cp "$appdir/dev.lekis.lekis.desktop" "$debroot/usr/share/applications/dev.lekis.lekis.desktop"
+          cp "$appdir/usr/share/metainfo/dev.lekis.lekis.appdata.xml" "$debroot/usr/share/metainfo/dev.lekis.lekis.appdata.xml"
+          cp app/assets/brand/mark.png "$debroot/usr/share/icons/hicolor/256x256/apps/lekis.png"
+          printf '%s\n' \
+            'Package: lekis-music' \
+            "Version: $VERSION" \
+            'Section: sound' \
+            'Priority: optional' \
+            'Architecture: amd64' \
+            'Maintainer: aoxzh <aoxzh@users.noreply.github.com>' \
+            'Depends: libgtk-3-0, libasound2, libx11-6, libxi6, libwebkit2gtk-4.1-0 | libwebkit2gtk-4.0-37, libsoup-3.0-0 | libsoup2.4-1' \
+            'Homepage: https://lekis.aoxzh.org' \
+            'Description: Lekis Music - Open-source local & NAS Hi-Fi music player' \
+            ' Cross-platform lossless music player built with a Rust audio core and Flutter UI.' \
+            > "$debroot/DEBIAN/control"
+          dpkg-deb --root-owner-group --build "$debroot" "dist/lekis-${VERSION}-linux-amd64.deb"
+          rm -rf "$debroot"
+
+          # Fedora/RHEL/openSUSE .rpm 安装包
+          rpmtop="$(pwd)/dist/rpmbuild"
+          rm -rf "$rpmtop"
+          mkdir -p "$rpmtop"/{BUILD,RPMS,SOURCES,SPECS,SRPMS}
+          rpm_ver="${VERSION//-/.}"
+          printf '%s\n' \
+            'Name:           lekis-music' \
+            "Version:        $rpm_ver" \
+            'Release:        1' \
+            'Summary:        Open-source local & NAS Hi-Fi music player' \
+            'License:        MPL-2.0' \
+            'URL:            https://lekis.aoxzh.org' \
+            'BuildArch:      x86_64' \
+            'AutoReqProv:    no' \
+            '' \
+            '%description' \
+            'Lekis Music is an open-source, cross-platform Hi-Fi music player powered by a Rust audio core and Flutter UI.' \
+            '' \
+            '%install' \
+            'mkdir -p %{buildroot}/opt/lekis %{buildroot}/usr/bin' \
+            'mkdir -p %{buildroot}/usr/share/applications %{buildroot}/usr/share/icons/hicolor/256x256/apps %{buildroot}/usr/share/metainfo' \
+            "cp -a $(pwd)/$bundle/. %{buildroot}/opt/lekis/" \
+            'ln -s /opt/lekis/lekis %{buildroot}/usr/bin/lekis' \
+            "cp $(pwd)/$appdir/dev.lekis.lekis.desktop %{buildroot}/usr/share/applications/dev.lekis.lekis.desktop" \
+            "cp $(pwd)/$appdir/usr/share/metainfo/dev.lekis.lekis.appdata.xml %{buildroot}/usr/share/metainfo/dev.lekis.lekis.appdata.xml" \
+            "cp $(pwd)/app/assets/brand/mark.png %{buildroot}/usr/share/icons/hicolor/256x256/apps/lekis.png" \
+            '' \
+            '%files' \
+            '/opt/lekis' \
+            '/usr/bin/lekis' \
+            '/usr/share/applications/dev.lekis.lekis.desktop' \
+            '/usr/share/icons/hicolor/256x256/apps/lekis.png' \
+            '/usr/share/metainfo/dev.lekis.lekis.appdata.xml' \
+            > "$rpmtop/SPECS/lekis-music.spec"
+          rpmbuild --define "_topdir $rpmtop" -bb "$rpmtop/SPECS/lekis-music.spec"
+          cp "$rpmtop/RPMS/x86_64/"*.rpm "dist/lekis-${VERSION}-1.x86_64.rpm"
+          rm -rf "$rpmtop" "$appdir" "$STAGE"
 
       - name: Verify AppImage self-containedness (glibc & clean Ubuntu 22.04)
         run: |
@@ -573,6 +637,8 @@ jobs:
           path: |
             dist/*.tar.gz
             dist/*.AppImage
+            dist/*.deb
+            dist/*.rpm
           if-no-files-found: error
 
   lekis-node:
@@ -809,4 +875,6 @@ jobs:
             dist/*.dmg
             dist/*-setup.exe
             dist/*.AppImage
+            dist/*.deb
+            dist/*.rpm
             dist/SHA256SUMS.txt

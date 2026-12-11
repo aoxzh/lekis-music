@@ -38,14 +38,25 @@ class SourceDraft {
           name: service.name,
           url: _webDavUrl(service),
         );
-      case DiscoveredKindDto.smb || DiscoveredKindDto.mediaServer:
+      case DiscoveredKindDto.mediaServer:
+        final loc = (service.path ?? '').trim();
+        if (loc.startsWith('http://') || loc.startsWith('https://')) {
+          return SourceDraft(
+            kind: SourceKindDto.dlna,
+            name: service.name,
+            url: loc,
+          );
+        }
         return SourceDraft(
           kind: SourceKindDto.smb,
           name: service.name,
-          // DLNA 的端口是媒体服务器端口，不是 SMB；只借它的主机地址。
-          host: service.kind == DiscoveredKindDto.mediaServer
-              ? _bracketHost(service.host)
-              : _discoveredHost(service, defaultPort: 445),
+          host: _bracketHost(service.host),
+        );
+      case DiscoveredKindDto.smb:
+        return SourceDraft(
+          kind: SourceKindDto.smb,
+          name: service.name,
+          host: _discoveredHost(service, defaultPort: 445),
         );
     }
   }
@@ -76,7 +87,8 @@ class SourceDraft {
           SourceKindDto.openSubsonic ||
           SourceKindDto.jellyfin ||
           SourceKindDto.emby ||
-          SourceKindDto.plex:
+          SourceKindDto.plex ||
+          SourceKindDto.dlna:
         final uri = Uri.tryParse(address);
         final user = optionUser.isNotEmpty ? optionUser : _userFromUri(uri);
         return SourceDraft(
@@ -171,7 +183,7 @@ class SourceDraft {
 
   /// 这个源需不需要凭据。WebDAV 允许匿名，所以用户名是开关。
   bool get usesCredential => switch (kind) {
-    SourceKindDto.local || SourceKindDto.nfs => false,
+    SourceKindDto.local || SourceKindDto.nfs || SourceKindDto.dlna => false,
     SourceKindDto.smb => !guest && username.trim().isNotEmpty,
     SourceKindDto.webDav => username.trim().isNotEmpty,
     _ => true,
@@ -222,7 +234,10 @@ class SourceDraft {
         if (username.trim().isNotEmpty) {
           options['username'] = username.trim();
         }
-      case SourceKindDto.jellyfin || SourceKindDto.emby || SourceKindDto.plex:
+      case SourceKindDto.jellyfin ||
+          SourceKindDto.emby ||
+          SourceKindDto.plex ||
+          SourceKindDto.dlna:
         address = normalizeHttpUrl(url);
       case SourceKindDto.nfs:
         address = _nfsUrl();
@@ -263,7 +278,8 @@ class SourceDraft {
       SourceKindDto.openSubsonic ||
       SourceKindDto.jellyfin ||
       SourceKindDto.emby ||
-      SourceKindDto.plex => normalizeHttpUrl(value),
+      SourceKindDto.plex ||
+      SourceKindDto.dlna => normalizeHttpUrl(value),
       SourceKindDto.smb => value.contains('://') ? value : 'smb://$value',
       SourceKindDto.nfs => value.contains('://') ? value : 'nfs://$value',
       SourceKindDto.sftp => value.contains('://') ? value : 'sftp://$value',

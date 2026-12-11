@@ -77,6 +77,35 @@ impl SyncService {
         s.vfs_put(source_id, vfs.clone());
         self.sync_now(vfs).await
     }
+
+    /// 连接无头节点 `lekis-node` 的 HTTP 同步中枢跑一轮同步（SYN-04）。
+    pub async fn sync_http(
+        &self,
+        base_url: String,
+        token: Option<String>,
+    ) -> Result<sync_engine::SyncReport> {
+        let s = self.services.clone();
+        let channel = sync_engine::http_channel_for(&base_url, token, &s.device_id.0)?;
+        self.run(async move {
+            let mut clock = match s.clock.lock() {
+                Ok(c) => c.clone(),
+                Err(_) => return Err(LekisError::internal("sync clock poisoned")),
+            };
+            let report = sync_engine::sync_once(
+                channel.as_ref(),
+                &s.library,
+                &s.device_id.0,
+                &mut clock,
+                &s.events,
+            )
+            .await?;
+            if let Ok(mut guard) = s.clock.lock() {
+                *guard = clock;
+            }
+            Ok(report)
+        })
+        .await
+    }
 }
 
 impl LekisCore {
@@ -93,5 +122,14 @@ impl LekisCore {
     /// 便利版 `sync_now`：音源必须在数据库里，凭据从平台钥匙串取。
     pub async fn sync_source(&self, source_id: SourceId) -> Result<sync_engine::SyncReport> {
         self.sync().sync_source(source_id).await
+    }
+
+    /// 连接 `lekis-node` HTTP 同步中枢跑一轮同步（SYN-04）。
+    pub async fn sync_http(
+        &self,
+        base_url: String,
+        token: Option<String>,
+    ) -> Result<sync_engine::SyncReport> {
+        self.sync().sync_http(base_url, token).await
     }
 }

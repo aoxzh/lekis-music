@@ -50,24 +50,40 @@ pub(crate) enum ReplayGainMode {
     Track,
     /// 专辑增益，没有就退回曲目增益。
     Album,
+    /// 智能模式：连续播放同专辑时优先专辑增益，否则用曲目增益（回落同理）。
+    Auto,
 }
 
 impl ReplayGainMode {
-    /// 设置项的值 → 模式（`off` / `album` / 其它都按 `track`）。
+    /// 设置项的值 → 模式（`off` / `album` / `auto` / 其它都按 `track`）。
     pub(crate) fn from_setting(value: Option<&str>) -> Self {
         match value.map(str::trim) {
             Some("off") | Some("false") => Self::Off,
             Some("album") => Self::Album,
+            Some("auto") => Self::Auto,
             _ => Self::Track,
         }
     }
 
-    /// 按模式选增益。
+    /// 按模式选增益并做防削波峰值保护（PLY-03：增益 × peak 不超过 0 dBFS）。
     pub(crate) fn pick(self, rg: &lekis_types::ReplayGain) -> Option<f32> {
-        match self {
-            Self::Off => None,
-            Self::Album => rg.album_gain_db.or(rg.track_gain_db),
-            Self::Track => rg.track_gain_db,
+        let (gain, peak) = match self {
+            Self::Off => return None,
+            Self::Album => (
+                rg.album_gain_db.or(rg.track_gain_db)?,
+                rg.album_peak.or(rg.track_peak),
+            ),
+            Self::Track => (rg.track_gain_db?, rg.track_peak),
+            Self::Auto => (
+                rg.album_gain_db.or(rg.track_gain_db)?,
+                rg.album_peak.or(rg.track_peak),
+            ),
+        };
+        if let Some(p) = peak.filter(|p| p.is_finite() && *p > 0.0) {
+            let max_safe_db = -20.0 * p.log10();
+            Some(gain.min(max_safe_db))
+        } else {
+            Some(gain)
         }
     }
 }
@@ -156,6 +172,9 @@ impl Resolver {
                     url,
                     headers: Vec::new(),
                 },
+                crate::connect::media::RemoteLocation::CachedFile { path } => {
+                    MediaLocation::CachedFile { path }
+                }
             };
             return Ok(MediaSource {
                 track_id,
@@ -598,6 +617,9 @@ fn build_one_server(
         )),
         SourceKind::Plex => Ok(Box::new(lekis_providers::plex::Plex::new(
             base_url, secret,
+        )?)),
+        SourceKind::Dlna => Ok(Box::new(lekis_providers::dlna::DlnaMediaServer::new(
+            base_url,
         )?)),
         other => Err(LekisError::unsupported(format!(
             "not a media server source: {other:?}"

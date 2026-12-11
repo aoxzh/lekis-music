@@ -239,3 +239,7 @@ Future<void> recordPlay({
   trackId: trackId,
   msPlayed: msPlayed,
 );
+
+/// 桌面端直接拖入本地音频文件或目录立即播放（不强制入库），返回入队曲目数。
+Future<int> playLocalFiles({required List<String> paths}) =>
+    RustLib.instance.api.crateApiCorePlaybackPlayLocalFiles(paths: paths);

@@ -86,4 +86,25 @@ void main() {
       );
     });
   });
+
+  group('resolveCommunitySourceInput', () {
+    test('expands GitHub shorthand and repo URLs to raw index.json', () {
+      expect(
+        resolveCommunitySourceInput('community/lekis-music-rules'),
+        'https://raw.githubusercontent.com/community/lekis-music-rules/main/index.json',
+      );
+      expect(
+        resolveCommunitySourceInput('https://github.com/community/rules-repo'),
+        'https://raw.githubusercontent.com/community/rules-repo/main/index.json',
+      );
+      expect(
+        resolveCommunitySourceInput('https://example.org/custom/index.json'),
+        'https://example.org/custom/index.json',
+      );
+      expect(
+        resolveCommunitySourceInput('http://insecure.example/index.json'),
+        isNull,
+      );
+    });
+  });
 }

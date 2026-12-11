@@ -142,6 +142,22 @@ impl Seek for SparseReader<'_> {
 /// 由扫描器决定怎么兜底。
 pub struct LoftyTagReader;
 
+/// 直接从本机文件路径读取音频标签与时长（桌面拖入即播等快捷场景使用）。
+pub fn read_tags_from_path(path: &std::path::Path) -> Result<ScannedTags> {
+    let tagged = Probe::open(path)
+        .map_err(|e| LekisError::new(ErrorCode::Io, format!("open audio file: {e}")))?
+        .options(ParseOptions::new().read_cover_art(false))
+        .read()
+        .map_err(|e| LekisError::new(ErrorCode::Decode, format!("read audio tags: {e}")))?;
+    let mut tags = ScannedTags::default();
+    if let Some(tag) = pick_tag(&tagged) {
+        apply_tag(&mut tags, tag);
+    }
+    let props = tagged.properties();
+    tags.duration_ms = u64::try_from(props.duration().as_millis()).unwrap_or(0);
+    Ok(tags)
+}
+
 impl TagReader for LoftyTagReader {
     fn read(&self, path: &VfsPath, data: &PartialFile) -> Result<ScannedTags> {
         if is_apple_double(data) {
@@ -521,6 +537,9 @@ fn apply_tag(tags: &mut ScannedTags, tag: &Tag) {
     tags.disc_no = number(tag, ItemKey::DiscNumber);
     tags.year = year(tag);
     tags.genres = genres(tag);
+    tags.composer = text(tag, ItemKey::Composer);
+    tags.work = text(tag, ItemKey::Work).or_else(|| text(tag, ItemKey::ContentGroup));
+    tags.movement = text(tag, ItemKey::Movement);
     tags.mbid_recording = music_brainz_recording_id(tag);
     tags.replaygain = replay_gain(tag);
 }
@@ -558,7 +577,7 @@ fn collect_strings(tag: &Tag, keys: &[ItemKey]) -> Vec<String> {
 fn split_artists(values: &[String]) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     for value in values {
-        for chunk in value.split(';') {
+        for chunk in value.split([';', '、']) {
             for part in split_artist_value(chunk) {
                 push_unique(&mut out, part);
             }

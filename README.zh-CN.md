@@ -6,11 +6,11 @@
 
 **开源跨平台本地 / NAS 无损音乐播放器 · 无需部署服务端，开箱即听**
 
-[![最新版本](https://img.shields.io/github/v/release/aoxzh/lekis-music?color=6E5BF0&label=Release)](https://github.com/aoxzh/lekis-music/releases/latest)
+[![最新版本](https://img.shields.io/badge/Release-v1.0.0-6E5BF0.svg)](https://github.com/aoxzh/lekis-music/releases/latest)
 [![开源协议: MPL-2.0](https://img.shields.io/badge/License-MPL--2.0-3B82F6.svg)](LICENSE)
 [![核心: Rust](https://img.shields.io/badge/Core-Rust-F97316.svg)](core/)
 [![界面: Flutter](https://img.shields.io/badge/UI-Flutter-02569B.svg)](app/)
-[![支持平台](https://img.shields.io/badge/Platforms-Android%20%7C%20Windows%20%7C%20macOS%20%7C%20Linux-10B981.svg)](#安装与下载)
+[![支持平台](https://img.shields.io/badge/Platforms-Windows%20%7C%20Android%20%E4%B8%8E%E8%BD%A6%E6%9C%BA%20%7C%20Linux%20%7C%20macOS%20Beta-10B981.svg)](#安装与下载)
 
 **[English](README.md)** · **简体中文** · **[🌐 官网](https://lekis.aoxzh.org)** · **[Releases 下载](https://github.com/aoxzh/lekis-music/releases)** · **[更新日志](CHANGELOG.md)** · **[插件 SDK](plugin-sdk/)**
 
@@ -26,42 +26,42 @@
 <tr>
 <td width="50%" valign="top">
 
-### 免服务端直连 NAS 与跨设备共享侧车
-直接扫描并无损串流 **本地目录、SMB、WebDAV、NFSv3、SFTP**；支持局域网自动发现（mDNS / WS-Discovery / SSDP）、本地文件夹实时监听、**家庭 Wi-Fi SSID** 内外网自动切换，以及类 Jellyfin 的 **`.lekis/index` 共享扫描索引与 `.lekis-meta.json` 侧车**，多设备共享标签/封面/歌词，免重复读音频。
+### 免服务端直连 NAS、DLNA 与桌面拖拽播放
+直接扫描并无损串流 **本地目录、SMB、WebDAV、NFSv3、SFTP 与 DLNA/UPnP 媒体服务器**；桌面端支持**直接拖拽音频文件或文件夹进窗口立即播放/入库**，配合局域网自动发现、**家庭 Wi-Fi SSID** 内外网切换及 **`.lekis/index` 共享索引与 `.lekis-meta.json` 侧车**，多设备免重复读音频。
 
 </td>
 <td width="50%" valign="top">
 
-### 媒体服务器双向同步与可选 `lekis-node`
-完整支持 **OpenSubsonic（Navidrome 等）、Jellyfin、Emby、Plex**；红心收藏与歌单编辑自动双向写回，并与本地曲库自动合并去重。如需无头 NAS 中枢，亦可选配 **`lekis-node`**（`ghcr.io/aoxzh/lekis-node`，`amd64`/`arm64`）提供 OpenSubsonic 串流与多设备同步。
-
-</td>
-</tr>
-<tr>
-<td width="50%" valign="top">
-
-### 发烧级 Rust 引擎与 USB DAC 比特完美直出
-原生解码 **FLAC、ALAC、WAV、AIFF、Opus、Ogg、MP3、AAC、APE、TTA、DSD（DSF/DFF）与 CUE**；样本级无缝播放、**Windows WASAPI 独占**、**Android USB DAC 比特完美直出**（Android 14+ HAL 与免 root / 免 `libusb` 纯 Rust `usbfs` UAC1/UAC2 驱动）、ReplayGain、10 段均衡器与耳机预设。
-
-</td>
-<td width="50%" valign="top">
-
-### 免 Key 封面歌词、AI 翻译与原生桌面歌词
-内置多源级联补全封面与**逐字卡拉 OK 双语歌词**（AMLL / LRCLIB / 网易云 / QQ 音乐 / 酷狗 / VocaDB 等），支持 **Windows Direct2D / macOS 原生悬浮歌词**，并在高级设置中可选开启 **AI 歌词翻译**（桌面端一键离线 `Hy-MT3 1.8B` 自动装 `llama-server`、Ollama 或 OpenAI 兼容接口 + SQLite 永久缓存）。
+### 媒体服务器、Plex PIN、外部导入与全量同步
+原生支持 **OpenSubsonic（Navidrome 等）、Jellyfin、Emby、Plex（4 位 PIN 码网页登录与服务器发现）**；支持 **iTunes XML / Spotify JSON & CSV** 歌单按元数据智能匹配导入、跨设备 **HLC 全量同步**（NAS 目录或 **`lekis-node`** HTTP 中枢）以及完整非敏感资料库 **JSON 备份恢复**。
 
 </td>
 </tr>
 <tr>
 <td width="50%" valign="top">
 
-### 播客、黑胶、随身听与局域网接力
-纯 Rust **WSOLA 变速不变调**（0.5×–3.0×）、智能跳过静音、Podlove/JSON 章节、A-B 复读、离线单集；内置**黑胶唱盘**与**月升紫双 VU 表随身听卡座**，支持 **Lekis Connect** 局域网遥控与队列串流。
+### 发烧级 Rust 引擎与多平台比特完美直出
+原生解码 **FLAC、ALAC、WAV、AIFF、Opus、Ogg、MP3、AAC、APE、TTA、DSD（DSF/DFF）与 CUE**；样本级无缝播放、**Windows WASAPI 独占**、**Linux ALSA 直出**、**macOS CoreAudio（Beta）**、**Android USB DAC 比特完美直出**（Android 14+ HAL + 纯 Rust `usbfs`）、**EBU R128 响度扫描**与防削波 ReplayGain Auto。
 
 </td>
 <td width="50%" valign="top">
 
-### 纯粹本地、零遥测与 JS / WASM 沙箱插件
-采用 **MPL-2.0** 开源协议，**无账号、无广告、无统计追踪、无 Google 服务依赖**。数据留在本机，凭据经系统钥匙串 / AES-256-GCM 加密保存；支持显式权限约束与 Ed25519 验签的 **JS + 沙箱 `wasmi` WebAssembly 插件**。
+### 免 Key 歌词、AI 翻译、全屏舞台与四语界面
+内置多源封面与**逐字卡拉 OK 双语歌词**（含 AcoustID 声学指纹与中日英艺人互认），支持 **Windows Direct2D / Linux GTK3 / macOS 悬浮歌词**、**`F11` 独立全屏舞台**、可选 **AI 歌词翻译**（`Hy-MT3 1.8B` / Ollama / OpenAI），以及完整 **四语言界面**（简体中文 / 繁體中文 / English / 日本語）。
+
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+
+### 安卓车机大屏、随身听卡座与本机 DLNA 接收端
+专为**小米澎湃车机、比亚迪 DiLink、AAOS** 打造的抗眩光横屏**车载大屏模式** + **Android Auto** 完整浏览树；内置**黑胶唱盘**与**阳极氧化 Hi-Fi 随身听双 VU 卡座**，支持 **Lekis Connect** 局域网遥控、Chromecast/DLNA 投屏与**本机 DLNA MediaRenderer 投屏接收端**。
+
+</td>
+<td width="50%" valign="top">
+
+### 纯粹本地、声明式社区音源规则与 JS / WASM 插件
+采用 **MPL-2.0** 开源协议，**无账号、无广告、无遥测**。支持类 Kazumi 思路的 **声明式 JSON 社区音源规则引擎（Plugin API 1.3）** 与 **JS + 沙箱 `wasmi` WASM 插件**（域名白名单 + Ed25519 验签，本体绝不内置任何侵权第三方音源）。
 
 </td>
 </tr>
@@ -69,29 +69,62 @@
 
 ---
 
-## 宣传片
+## 界面截图与 v1.0.0 宣传片
 
 <p align="center">
   <a href="https://lekis.aoxzh.org/assets/video/lekis-60s-16x9.mp4">
-    <img src="website/assets/video/lekis-60s-16x9-poster.webp" alt="月兔音乐 60 秒宣传片" width="100%" />
+    <img src="website/assets/video/lekis-60s-16x9-poster.webp" alt="月兔音乐 v1.0.0 60 秒宣传片" width="100%" />
   </a>
 </p>
+
+<table>
+<tr>
+<td width="50%" align="center">
+<img src="docs/screenshots/hero-showcase.png" alt="月兔音乐 v1.0.0 桌面资料库与跨端概览" width="100%" />
+<br /><sub><strong>v1.0.0 桌面资料库与多端概览</strong></sub>
+</td>
+<td width="50%" align="center">
+<img src="docs/screenshots/desktop-now-playing-walkman.png" alt="阳极氧化拉丝铝 Hi-Fi 随身听双 VU 卡座" width="100%" />
+<br /><sub><strong>阳极氧化拉丝铝 Hi-Fi 随身听双模拟 VU 卡座</strong></sub>
+</td>
+</tr>
+<tr>
+<td width="50%" align="center">
+<img src="docs/screenshots/desktop-now-playing-lyrics.png" alt="月兔音乐桌面宽屏双栏逐字歌词" width="100%" />
+<br /><sub><strong>宽屏双栏逐字与 AI 翻译歌词</strong></sub>
+</td>
+<td width="50%" align="center">
+<img src="docs/screenshots/car-mode-showcase.png" alt="月兔音乐安卓车机大屏模式" width="100%" />
+<br /><sub><strong>安卓车载大屏模式（小米澎湃 / 比亚迪 DiLink / AAOS）</strong></sub>
+</td>
+</tr>
+<tr>
+<td width="50%" align="center">
+<img src="docs/screenshots/desktop-now-playing-vinyl.png" alt="月兔音乐桌面黑胶唱盘模式" width="100%" />
+<br /><sub><strong>正在播放 · 黑胶唱盘视觉</strong></sub>
+</td>
+<td width="50%" align="center">
+<img src="docs/screenshots/mobile-showcase.png" alt="月兔音乐 Android 手机播放页、随身听与黑胶模式" width="100%" />
+<br /><sub><strong>Android 移动端 · 封面 / 随身听 / 黑胶卡座</strong></sub>
+</td>
+</tr>
+</table>
 
 ---
 
 <a id="安装与下载"></a>
 
-## 安装与下载
+## 安装与下载（v1.0.0 正式版）
 
 所有正式产物均由 GitHub Actions 自动构建并附带 `SHA256SUMS.txt` 校验和。
 
 | 平台 | 当前阶段 | 下载与包管理器 |
 |---|---|---|
-| **Windows**（10/11 x64） | Alpha 预览版 | [安装器 EXE / 便携 ZIP](https://github.com/aoxzh/lekis-music/releases/latest) · **WinGet**（`aoxzh.LekisMusic`） |
-| **macOS**（Apple Silicon） | 实验性预览版 | [DMG / ZIP](https://github.com/aoxzh/lekis-music/releases/latest) |
-| **Linux**（x86_64） | 实验性预览版 | [自包含 `x86_64.AppImage`](https://github.com/aoxzh/lekis-music/releases/latest)（glibc 2.35+）· `.tar.gz` |
-| **Android**（8.0+ arm64） | Alpha 预览版 | [正式签名 APK](https://github.com/aoxzh/lekis-music/releases/latest)（无需 Google Play 服务） |
-| **`lekis-node`**（无头 NAS 节点） | 可选服务端 | [Linux / macOS / Windows 二进制](https://github.com/aoxzh/lekis-music/releases/latest) · `ghcr.io/aoxzh/lekis-node:latest`（`amd64` / `arm64`） |
+| **Windows**（10/11 x64） | **v1.0.0 正式版** | [安装器 EXE / 便携 ZIP](https://github.com/aoxzh/lekis-music/releases/latest) · **WinGet**（`aoxzh.LekisMusic`） |
+| **Android**（8.0+ arm64 · 手机 / 平板 / 车机） | **v1.0.0 正式版** | [正式签名 APK](https://github.com/aoxzh/lekis-music/releases/latest)（含车载大屏模式与 Android Auto；无需 Google 服务） |
+| **Linux**（x86_64） | **v1.0.0 正式版** | [`x86_64.AppImage`](https://github.com/aoxzh/lekis-music/releases/latest) · **`.deb`** · **`.rpm`** · `.tar.gz` |
+| **macOS**（Apple Silicon） | **v1.0.0 Beta** | [DMG / ZIP](https://github.com/aoxzh/lekis-music/releases/latest) *(CoreAudio 自动切频与 Carbon 全局热键为 Beta)* |
+| **`lekis-node`**（无头 NAS 节点） | **v1.0.0 正式版** | [Linux / macOS / Windows 二进制](https://github.com/aoxzh/lekis-music/releases/latest) · `ghcr.io/aoxzh/lekis-node:latest`（`amd64` / `arm64`） |
 
 ```powershell
 winget install aoxzh.LekisMusic
@@ -106,12 +139,12 @@ winget install aoxzh.LekisMusic
 | 类别 | 支持详情 |
 |---|---|
 | **音频格式** | FLAC、ALAC、WAV、AIFF、Opus、Ogg Vorbis、MP3、AAC / M4A、APE、TTA、DSD（DSF / DFF）、CUE 分轨 |
-| **本地与 NAS** | 本地文件夹（实时监听变更）、SMB、WebDAV、NFSv3、SFTP（密码与 OpenSSH 私钥） |
-| **媒体服务器** | OpenSubsonic（Navidrome / Gonic / Airsonic）、Jellyfin、Emby、Plex（收藏与歌单双向写回） |
-| **音频输出与 DSP** | 样本级无缝播放、智能静音交叉淡入淡出、Windows WASAPI 独占、Android USB DAC 比特完美直出（Android 14+ HAL + 纯 Rust `usbfs` UAC1/UAC2）、ReplayGain、10 段均衡器、WSOLA 0.5×–3.0× 倍速与跳过静音、A-B 复读、Chromecast / DLNA、局域网空间声场（Beta） |
-| **歌词与 AI 翻译** | 多源逐字/双语歌词、中日韩注音、Windows Direct2D 与 macOS 原生悬浮歌词、可选 AI 歌词翻译（本地离线 `Hy-MT3 1.8B` / Ollama / OpenAI 兼容）+ SQLite 永久离线缓存 |
-| **曲库与管理** | 10 万首 ~0.3 秒冷启动、`.lekis/index` 共享索引与 `.lekis-meta.json` 侧车、SQLite FTS + 拼音/简繁搜索、智能歌单、M3U/XSPF 导入导出、1–5 星评分、标签编辑、统一曲库低音质去重、Last.fm / ListenBrainz / Libre.fm 上报 |
-| **插件与隐私安全** | 本地 JS + 沙箱 `wasmi` WASM 插件（Ed25519 验签与 SemVer 更新）；100% 本地 SQLite 与系统钥匙串加密；零账号、零遥测、零广告 |
+| **本地与 NAS** | 本地文件夹（实时监听 + 桌面直接拖拽播放/入库）、SMB、WebDAV、NFSv3、SFTP（密码与 OpenSSH 私钥）、DLNA/UPnP 媒体服务器 |
+| **媒体服务器** | OpenSubsonic（Navidrome / Gonic / Airsonic）、Jellyfin、Emby、Plex（4 位 PIN 网页登录 + 收藏与歌单双向写回） |
+| **音频输出与 DSP** | 样本级无缝播放、智能静音交叉淡入淡出、Windows WASAPI 独占、Linux ALSA 直出、macOS CoreAudio（Beta）、Android USB DAC 比特完美直出（Android 14+ HAL + 纯 Rust `usbfs`）、EBU R128 响度扫描与防削波 ReplayGain Auto、10 段均衡器、WSOLA 0.5×–3.0× 倍速与跳过静音、A-B 复读、Chromecast / DLNA 投屏与本机 DLNA MediaRenderer 接收端、局域网空间声场（Beta） |
+| **歌词、车机与桌面** | 多源逐字/双语歌词、中日韩注音、Windows Direct2D / Linux GTK3 / macOS 悬浮歌词、`F11` 全屏舞台、Windows 任务栏播控/Jump List/开机自启、Android Auto 与车载大屏模式（小米/比亚迪/AAOS）、可选 AI 歌词翻译（`Hy-MT3 1.8B` / Ollama / OpenAI） |
+| **曲库、歌单与同步** | 10 万首 ~0.3 秒冷启动、Composer/Work/Movement 标签、作曲家与年代浏览、专辑艺人筛选、日语假名/罗马音与容错搜索、歌单文件夹/四宫格拼贴/拖拽排序、iTunes XML / Spotify JSON & CSV 匹配导入、M3U/XSPF、全量 HLC 同步（NAS + `lekis-node` HTTP）、完整 JSON 备份恢复、AcoustID 指纹、离线下载转码档位 |
+| **插件、多语与隐私** | 声明式社区音源规则引擎（API 1.3）+ JS + 沙箱 `wasmi` WASM 插件（Ed25519 验签，绝不内置侵权规则）；**四语言界面**（简体中文 / 繁體中文 / English / 日本語）；100% 本地 SQLite 与系统钥匙串加密；零账号、零遥测、零广告 |
 
 ---
 

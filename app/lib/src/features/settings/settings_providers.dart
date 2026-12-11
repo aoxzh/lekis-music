@@ -27,8 +27,11 @@ abstract final class SettingKeys {
   /// `true` / `false`，默认开启。控制曲目菜单里的“观看视频”入口。
   static const video = 'video.enabled';
 
-  /// `track`（默认）/ `album` / `off`，核心的 resolver 会读取。
+  /// `track`（默认）/ `album` / `auto` / `off`，核心的 resolver 会读取。
   static const replayGain = 'playback.replaygain';
+
+  /// 离线下载转码档位（OFF-01）：`original` / `opus_128` / `opus_192` / `aac_256`。
+  static const offlineQuality = 'offline.quality';
 
   /// 上次选择的输出设备 ID；空字符串表示跟随系统默认。
   static const outputDevice = 'playback.output_device';
@@ -106,6 +109,7 @@ abstract final class SettingKeys {
 }
 
 enum ReplayGainMode {
+  auto('auto'),
   track('track'),
   album('album'),
   off('off');

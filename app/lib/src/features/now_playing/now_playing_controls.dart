@@ -352,97 +352,105 @@ class _NowPlayingSubtitle extends ConsumerWidget {
       color: theme.colorScheme.onSurfaceVariant,
     );
     return LayoutBuilder(
-      // The artist keeps its natural width (a name cut down to one
-      // character is useless as a link) and is capped at 45%; the album
-      // takes the rest of the line and ellipsises. Cap the system text
-      // scale so the three single-line segments (artist · album · quality)
-      // still fit one row at the largest accessibility sizes.
-      builder: (context, constraints) => MediaQuery.withClampedTextScaling(
-        maxScaleFactor: 1.5,
-        child: Row(
-          key: const ValueKey('now-playing.subtitle'),
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (hasArtist)
-              ConstrainedBox(
-                constraints: BoxConstraints(
-                  maxWidth: hasAlbum || hasQuality || exclusive
-                      ? constraints.maxWidth * 0.45
-                      : constraints.maxWidth,
-                ),
-                child: _SubtitleLink(
-                  label: artistNames,
-                  style: subtitleStyle,
-                  semanticsLabel: context.l10n.pick(
-                    '查看艺人 $artistNames',
-                    'View artist $artistNames',
+      // The artist keeps its natural width (capped so the codec/quality badge
+      // stays legible on narrow phones), the album takes remaining width and
+      // ellipsises, and the short audio format badge keeps priority so specs
+      // like "FLAC 24/96" never collapse to "FL...". Cap text scale so the
+      // single-line metadata row still fits at accessibility sizes.
+      builder: (context, constraints) {
+        final maxW = constraints.maxWidth;
+        final exclusiveW = exclusive ? (LekisSpacing.sm + 18.0) : 0.0;
+        final avail = math.max(0.0, maxW - exclusiveW);
+        final artistFraction = hasQuality
+            ? (hasAlbum ? 0.36 : 0.44)
+            : (hasAlbum || exclusive ? 0.45 : 1.0);
+        final qualityCap = hasQuality ? avail * 0.56 : 0.0;
+        return MediaQuery.withClampedTextScaling(
+          maxScaleFactor: 1.5,
+          child: Row(
+            key: const ValueKey('now-playing.subtitle'),
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (hasArtist)
+                ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxWidth: avail * artistFraction,
                   ),
-                  onTap: () => openNowPlayingArtist(context, ref, artists),
+                  child: _SubtitleLink(
+                    label: artistNames,
+                    style: subtitleStyle,
+                    semanticsLabel: context.l10n.pick(
+                      '查看艺人 $artistNames',
+                      'View artist $artistNames',
+                    ),
+                    onTap: () => openNowPlayingArtist(context, ref, artists),
+                  ),
+                )
+              else
+                Flexible(
+                  child: Text(context.l10n.unknownArtist, style: subtitleStyle),
                 ),
-              )
-            else
-              Flexible(
-                child: Text(context.l10n.unknownArtist, style: subtitleStyle),
-              ),
-            if (hasAlbum)
-              Flexible(
-                child: albumId == null
-                    ? Text(
-                        hasArtist ? ' · $album' : album,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: subtitleStyle,
-                      )
-                    : _SubtitleLink(
-                        label: album,
-                        prefix: hasArtist ? ' · ' : '',
-                        style: subtitleStyle,
-                        semanticsLabel: context.l10n.pick(
-                          '查看专辑 $album',
-                          'View album $album',
+              if (hasAlbum)
+                Flexible(
+                  child: albumId == null
+                      ? Text(
+                          hasArtist ? ' · $album' : album,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: subtitleStyle,
+                        )
+                      : _SubtitleLink(
+                          label: album,
+                          prefix: hasArtist ? ' · ' : '',
+                          style: subtitleStyle,
+                          semanticsLabel: context.l10n.pick(
+                            '查看专辑 $album',
+                            'View album $album',
+                          ),
+                          onTap: () => Navigator.of(
+                            context,
+                          ).push(AlbumDetailPage.route(albumId.toInt())),
                         ),
-                        onTap: () =>
-                            Navigator.of(context)
-                                .push(AlbumDetailPage.route(albumId.toInt())),
-                      ),
-              ),
-            if (hasQuality)
-              Flexible(
-                child: _SubtitleLink(
-                  label: quality,
-                  prefix: ' · ',
-                  style: subtitleStyle?.copyWith(
+                ),
+              if (hasQuality)
+                ConstrainedBox(
+                  constraints: BoxConstraints(maxWidth: qualityCap),
+                  child: _SubtitleLink(
+                    label: quality,
+                    prefix: ' · ',
+                    style: subtitleStyle?.copyWith(
+                      color: theme.colorScheme.primary,
+                      fontWeight: FontWeight.w600,
+                    ),
+                    semanticsLabel: context.l10n.pick(
+                      '查看曲目来源',
+                      'View track sources',
+                    ),
+                    onTap: () => showTrackSourcesSheet(
+                      context,
+                      trackId: track.id.toInt(),
+                      trackTitle: track.title,
+                    ),
+                  ),
+                ),
+              if (exclusive && maxW >= exclusiveW) ...[
+                const SizedBox(width: LekisSpacing.sm),
+                Tooltip(
+                  message: context.l10n.pick(
+                    '独占模式：绕过系统混音',
+                    'Exclusive mode: bypasses the system mixer',
+                  ),
+                  child: Icon(
+                    Icons.high_quality_rounded,
+                    size: 18,
                     color: theme.colorScheme.primary,
-                    fontWeight: FontWeight.w600,
-                  ),
-                  semanticsLabel: context.l10n.pick(
-                    '查看曲目来源',
-                    'View track sources',
-                  ),
-                  onTap: () => showTrackSourcesSheet(
-                    context,
-                    trackId: track.id.toInt(),
-                    trackTitle: track.title,
                   ),
                 ),
-              ),
-            if (exclusive) ...[
-              const SizedBox(width: LekisSpacing.sm),
-              Tooltip(
-                message: context.l10n.pick(
-                  '独占模式：绕过系统混音',
-                  'Exclusive mode: bypasses the system mixer',
-                ),
-                child: Icon(
-                  Icons.high_quality_rounded,
-                  size: 18,
-                  color: theme.colorScheme.primary,
-                ),
-              ),
+              ],
             ],
-          ],
-        ),
-      ),
+          ),
+        );
+      },
     );
   }
 }

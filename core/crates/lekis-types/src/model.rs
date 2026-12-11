@@ -30,6 +30,8 @@ pub enum SourceKind {
     Emby,
     /// Plex。
     Plex,
+    /// DLNA / UPnP MediaServer（`ContentDirectory:1`，SRC-09）。
+    Dlna,
     /// 网络电台。
     Radio,
     /// 插件提供的音源。

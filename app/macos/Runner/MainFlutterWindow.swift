@@ -4,6 +4,7 @@ import WebKit
 
 class MainFlutterWindow: NSWindow {
   private var videoChannel: FlutterMethodChannel?
+  private var dropChannel: FlutterMethodChannel?
   private let videoPlayer = VideoPlayerWindow()
 
   override func awakeFromNib() {
@@ -33,6 +34,10 @@ class MainFlutterWindow: NSWindow {
       self.videoPlayer.open(arguments: call.arguments, result: result)
     }
     videoChannel = channel
+    dropChannel = FlutterMethodChannel(
+      name: "lekis/drop",
+      binaryMessenger: flutterViewController.engine.binaryMessenger)
+    registerForDraggedTypes([.fileURL])
     let center = NotificationCenter.default
     center.addObserver(self, selector: #selector(closeVideo), name: NSWindow.willCloseNotification,
                        object: self)
@@ -43,6 +48,26 @@ class MainFlutterWindow: NSWindow {
 
   @objc private func closeVideo() {
     videoPlayer.close()
+  }
+
+  override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
+    if sender.draggingPasteboard.canReadObject(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) {
+      return .copy
+    }
+    return []
+  }
+
+  override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+    guard let urls = sender.draggingPasteboard.readObjects(
+      forClasses: [NSURL.self],
+      options: [.urlReadingFileURLsOnly: true]
+    ) as? [URL], !urls.isEmpty else {
+      return false
+    }
+    let paths = urls.map { $0.path }.filter { !$0.isEmpty }
+    guard !paths.isEmpty else { return false }
+    dropChannel?.invokeMethod("onFilesDropped", arguments: paths)
+    return true
   }
 }
 

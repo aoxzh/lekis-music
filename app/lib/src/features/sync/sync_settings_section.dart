@@ -4,7 +4,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../bridge/dto.dart';
+import '../../l10n/app_l10n.dart';
 import '../../theme/tokens.dart';
+import '../../widgets/adaptive_panel.dart';
 import '../settings/widgets/settings_widgets.dart';
 import '../sources/common.dart' show describeCoreError, showFeatureSnack;
 import '../sources/sources_providers.dart';
@@ -14,6 +16,7 @@ import 'sync_strings.dart';
 /// 多设备同步设置页的全部段落。
 List<Widget> buildSyncSettingsSections() => const [
   _SyncChannelSection(),
+  _HttpSyncSection(),
   _SyncStatusSection(),
 ];
 
@@ -69,6 +72,132 @@ class _SyncChannelSection extends ConsumerWidget {
                     .read(syncControllerProvider.notifier)
                     .setAutoOnLaunch(on),
         ),
+      ],
+    );
+  }
+}
+
+class _HttpSyncSection extends ConsumerWidget {
+  const _HttpSyncSection();
+
+  Future<void> _configure(
+    BuildContext context,
+    WidgetRef ref,
+    SyncUiState sync,
+  ) async {
+    final l10n = context.l10n;
+    final urlCtrl = TextEditingController(text: sync.httpUrl);
+    final tokenCtrl = TextEditingController(text: sync.httpToken);
+    final saved = await showLekisPanel<(String, String)>(
+      context,
+      builder: (dialog) => LekisPanel(
+        title: l10n.pick('配置 lekis-node HTTP 同步中枢', 'Configure lekis-node HTTP Hub'),
+        body: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: urlCtrl,
+              autofocus: true,
+              autocorrect: false,
+              keyboardType: TextInputType.url,
+              decoration: InputDecoration(
+                labelText: l10n.pick('服务地址', 'Server URL'),
+                hintText: 'https://sync.example.com',
+              ),
+            ),
+            const SizedBox(height: LekisSpacing.md),
+            TextField(
+              controller: tokenCtrl,
+              autocorrect: false,
+              obscureText: true,
+              decoration: InputDecoration(
+                labelText: l10n.pick('访问令牌 (Bearer Token，可选)', 'Bearer Token (optional)'),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialog).pop(),
+            child: Text(l10n.pick('取消', 'Cancel')),
+          ),
+          FilledButton(
+            onPressed: () =>
+                Navigator.of(dialog).pop((urlCtrl.text, tokenCtrl.text)),
+            child: Text(l10n.pick('保存', 'Save')),
+          ),
+        ],
+      ),
+    );
+    urlCtrl.dispose();
+    tokenCtrl.dispose();
+    if (saved == null) return;
+    await ref
+        .read(syncControllerProvider.notifier)
+        .setHttpConfig(url: saved.$1, token: saved.$2);
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = context.l10n;
+    final sync = ref.watch(syncControllerProvider).value ?? const SyncUiState();
+    return SettingsSection(
+      title: l10n.pick('自托管 HTTP 同步 (lekis-node)', 'Self-Hosted HTTP Sync (lekis-node)'),
+      children: [
+        SettingsTile(
+          key: const ValueKey('sync.http-config'),
+          icon: Icons.cloud_sync_outlined,
+          title: l10n.pick('lekis-node 同步中枢地址', 'lekis-node Sync Server'),
+          subtitle: Text(
+            sync.hasHttpServer
+                ? sync.httpUrl
+                : l10n.pick(
+                    '未配置 · 支持外网随时跨设备同步收藏、歌单、播放记录与标签覆盖层',
+                    'Not configured · Sync favorites, playlists, history & overlays over HTTPS',
+                  ),
+          ),
+          chevron: true,
+          onTap: () => _configure(context, ref, sync),
+        ),
+        if (sync.hasHttpServer)
+          SettingsTile(
+            key: const ValueKey('sync.http-now'),
+            icon: Icons.http_rounded,
+            title: l10n.pick('通过 HTTP 中枢同步', 'Sync via HTTP Hub'),
+            subtitle: Text(
+              l10n.pick(
+                '立即向 ${sync.httpUrl} 推送并拉取增量同步日志',
+                'Push and pull incremental HLC ops with ${sync.httpUrl}',
+              ),
+            ),
+            trailing: FilledButton.tonalIcon(
+              onPressed: sync.busy
+                  ? null
+                  : () async {
+                      final report = await ref
+                          .read(syncControllerProvider.notifier)
+                          .syncHttpNow();
+                      if (!context.mounted) return;
+                      if (report != null) {
+                        showFeatureSnack(
+                          context,
+                          SyncStrings.report(
+                            report.pushed.toInt(),
+                            report.pulled.toInt(),
+                            report.applied.toInt(),
+                          ),
+                        );
+                      }
+                    },
+              icon: sync.busy
+                  ? const SizedBox.square(
+                      dimension: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.sync_rounded, size: 18),
+              label: Text(l10n.pick('HTTP 同步', 'HTTP Sync')),
+            ),
+          ),
       ],
     );
   }

@@ -24,8 +24,10 @@ use std::sync::Mutex;
 pub(crate) enum RemoteLocation {
     /// 本机某个文件系统类音源里的路径。
     Vfs { source_id: SourceId, path: String },
-    /// HTTP 地址（控制端的局域网流、电台 / 播客的原始地址）。
+    /// HTTP 地址（控制端的局域网流、DLNA 推送流、电台 / 播客的原始地址）。
     Url { url: String },
+    /// 本机绝对路径（桌面拖拽临时播放本地音频文件）。
+    CachedFile { path: String },
 }
 
 /// 一首远端曲目。
@@ -59,7 +61,7 @@ impl RemoteMediaRegistry {
         self.vias.lock().ok()?.get(&track_id).copied()
     }
 
-    fn insert(&self, media: RemoteMedia) -> TrackId {
+    pub(crate) fn insert(&self, media: RemoteMedia) -> TrackId {
         let id = ConnectMediaId(self.next.fetch_add(1, Ordering::Relaxed) + 1);
         if let Ok(mut map) = self.media.lock() {
             map.insert(id, media);
@@ -68,7 +70,7 @@ impl RemoteMediaRegistry {
     }
 
     /// 新队列来了：丢掉旧的合成曲目（引擎已经不会再引用它们）。
-    fn reset(&self) {
+    pub(crate) fn reset(&self) {
         if let Ok(mut map) = self.media.lock() {
             map.clear();
         }

@@ -6,6 +6,9 @@
 
 pub mod chromecast;
 pub mod dlna;
+pub mod dlna_receiver;
+
+pub use dlna_receiver::DlnaReceiverStatus;
 
 use crate::{LekisCore, Services};
 use lekis_types::{ErrorCode, LekisError, Result, TrackId};
@@ -98,6 +101,7 @@ struct ActiveCast {
 #[derive(Default)]
 pub(crate) struct CastHub {
     active: Mutex<Option<ActiveCast>>,
+    dlna_receiver: Mutex<Option<dlna_receiver::RunningReceiver>>,
 }
 
 impl CastHub {
@@ -423,6 +427,54 @@ impl LekisCore {
                 }
             }
             Ok(Some(active.state.clone()))
+        })
+        .await
+    }
+
+    /// 启动本机 DLNA MediaRenderer 接收端（CST-04），让手机音乐 App 推送音频到本机播放。
+    pub async fn start_dlna_receiver(&self, friendly_name: String) -> Result<DlnaReceiverStatus> {
+        let s = self.services.clone();
+        self.run(async move {
+            let mut guard = s.cast.dlna_receiver.lock().await;
+            if let Some(old) = guard.take() {
+                old.stop();
+            }
+            let running = dlna_receiver::start(s.clone(), friendly_name).await?;
+            let status = running.status();
+            *guard = Some(running);
+            Ok(status)
+        })
+        .await
+    }
+
+    /// 停止本机 DLNA MediaRenderer 接收端（CST-04）。
+    pub async fn stop_dlna_receiver(&self) -> Result<()> {
+        let s = self.services.clone();
+        self.run(async move {
+            let mut guard = s.cast.dlna_receiver.lock().await;
+            if let Some(old) = guard.take() {
+                old.stop();
+            }
+            Ok(())
+        })
+        .await
+    }
+
+    /// 查询本机 DLNA MediaRenderer 接收端状态（CST-04）。
+    pub async fn dlna_receiver_status(&self) -> Result<DlnaReceiverStatus> {
+        let s = self.services.clone();
+        self.run(async move {
+            let guard = s.cast.dlna_receiver.lock().await;
+            Ok(guard
+                .as_ref()
+                .map(|r| r.status())
+                .unwrap_or_else(|| DlnaReceiverStatus {
+                    running: false,
+                    friendly_name: "Lekis Music".to_string(),
+                    port: 0,
+                    location_url: None,
+                    udn: format!("uuid:lekis-dmr-{}", s.device_id.0),
+                }))
         })
         .await
     }

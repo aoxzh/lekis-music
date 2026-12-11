@@ -546,3 +546,100 @@ pub async fn artist_index_offsets() -> Result<Vec<LetterOffsetDto>, CoreError> {
         .map(Into::into)
         .collect())
 }
+
+/// 按角色列出艺人（`album_artists_only = true` 仅专辑艺人，LIB-06）。
+pub async fn list_artists_by_role(
+    album_artists_only: bool,
+    offset: u32,
+    limit: u32,
+) -> Result<Vec<ArtistDto>, CoreError> {
+    Ok(core()
+        .list_artists_by_role(album_artists_only, offset, limit)
+        .await?
+        .into_iter()
+        .map(Into::into)
+        .collect())
+}
+
+/// 列出作曲家及曲目数（LIB-02 / LIB-06）。
+pub async fn list_composers(limit: u32) -> Result<Vec<ComposerCountDto>, CoreError> {
+    Ok(core()
+        .list_composers(limit)
+        .await?
+        .into_iter()
+        .map(Into::into)
+        .collect())
+}
+
+/// 某位作曲家的曲目。
+pub async fn list_composer_tracks(
+    composer: String,
+    offset: u32,
+    limit: u32,
+) -> Result<Vec<TrackRowDto>, CoreError> {
+    Ok(core()
+        .list_composer_tracks(composer, offset, limit)
+        .await?
+        .into_iter()
+        .map(Into::into)
+        .collect())
+}
+
+/// 列出所有年代及曲目数（LIB-06）。
+pub async fn list_decades() -> Result<Vec<DecadeCountDto>, CoreError> {
+    Ok(core()
+        .list_decades()
+        .await?
+        .into_iter()
+        .map(Into::into)
+        .collect())
+}
+
+/// 某个年代的曲目（如 `1990` 表示 1990..=1999）。
+pub async fn list_decade_tracks(
+    decade_start: i32,
+    offset: u32,
+    limit: u32,
+) -> Result<Vec<TrackRowDto>, CoreError> {
+    Ok(core()
+        .list_decade_tracks(decade_start, offset, limit)
+        .await?
+        .into_iter()
+        .map(Into::into)
+        .collect())
+}
+
+/// 导出完整资料库用户数据备份 JSON（SET-02，不含任何密码/凭据）。
+pub async fn export_full_backup() -> Result<String, CoreError> {
+    Ok(core().export_full_backup().await?)
+}
+
+/// 从全量备份 JSON 恢复资料库状态（SET-02）。
+pub async fn import_full_backup(raw_json: String) -> Result<BackupRestoreReportDto, CoreError> {
+    Ok(core().import_full_backup(raw_json).await?.into())
+}
+
+/// 批量导出全部普通歌单为 `<歌单名>.m3u8` 文本映射（SET-02）。
+pub async fn export_all_playlists_m3u(
+) -> Result<std::collections::HashMap<String, String>, CoreError> {
+    Ok(core()
+        .export_all_playlists_m3u()
+        .await?
+        .into_iter()
+        .collect())
+}
+
+/// 后台扫描尚未标记 ReplayGain 的本地曲目并写入 EBU R128 响度（PLY-03）。
+pub async fn scan_missing_loudness(limit: u32) -> Result<LoudnessScanReportDto, CoreError> {
+    Ok(core().scan_missing_loudness(limit).await?.into())
+}
+
+/// 通过 Chromaprint + AcoustID 声学指纹识别曲目 MBID（ENR-05）。
+pub async fn identify_track_by_fingerprint(
+    track_id: i64,
+) -> Result<Option<AcoustIdMatchDto>, CoreError> {
+    Ok(core()
+        .identify_track_by_fingerprint(lekis_types::TrackId(track_id))
+        .await?
+        .map(Into::into))
+}

@@ -2,8 +2,14 @@
 
 #include <dwmapi.h>
 #include <flutter/standard_method_codec.h>
+#include <propkey.h>
+#include <propvarutil.h>
+#include <shellapi.h>
+#include <shlobj.h>
 
 #include <optional>
+#include <string>
+#include <vector>
 
 #include "flutter/generated_plugin_registrant.h"
 
@@ -11,10 +17,139 @@
 #define DWMWA_USE_IMMERSIVE_DARK_MODE 20
 #endif
 
+namespace {
+
+constexpr UINT kThumbBtnPrev = 4001;
+constexpr UINT kThumbBtnPlayPause = 4002;
+constexpr UINT kThumbBtnNext = 4003;
+
+std::string WideToUtf8(const std::wstring& wide) {
+  if (wide.empty()) return {};
+  int len = ::WideCharToMultiByte(CP_UTF8, 0, wide.c_str(),
+                                  static_cast<int>(wide.size()), nullptr, 0,
+                                  nullptr, nullptr);
+  if (len <= 0) return {};
+  std::string utf8(static_cast<size_t>(len), '\0');
+  ::WideCharToMultiByte(CP_UTF8, 0, wide.c_str(), static_cast<int>(wide.size()),
+                        utf8.data(), len, nullptr, nullptr);
+  return utf8;
+}
+
+// Synthesizes crisp 16x16 white monochrome transport icons for the Windows
+// Taskbar thumbnail toolbar (zero external .ico resource files required).
+HICON CreateTransportIcon(int kind) {
+  constexpr int kSize = 16;
+  BITMAPV5HEADER bi = {};
+  bi.bV5Size = sizeof(BITMAPV5HEADER);
+  bi.bV5Width = kSize;
+  bi.bV5Height = -kSize;
+  bi.bV5Planes = 1;
+  bi.bV5BitCount = 32;
+  bi.bV5Compression = BI_BITFIELDS;
+  bi.bV5RedMask = 0x00FF0000;
+  bi.bV5GreenMask = 0x0000FF00;
+  bi.bV5BlueMask = 0x000000FF;
+  bi.bV5AlphaMask = 0xFF000000;
+
+  void* bits = nullptr;
+  HDC screen_dc = ::GetDC(nullptr);
+  HBITMAP color_bmp = ::CreateDIBSection(
+      screen_dc, reinterpret_cast<BITMAPINFO*>(&bi), DIB_RGB_COLORS, &bits,
+      nullptr, 0);
+  ::ReleaseDC(nullptr, screen_dc);
+  if (!color_bmp || !bits) {
+    if (color_bmp) ::DeleteObject(color_bmp);
+    return nullptr;
+  }
+
+  auto* px = static_cast<uint32_t*>(bits);
+  std::fill(px, px + kSize * kSize, 0x00000000u);
+  auto set_px = [&](int x, int y) {
+    if (x >= 0 && x < kSize && y >= 0 && y < kSize) {
+      px[y * kSize + x] = 0xFFFFFFFFu;
+    }
+  };
+  auto fill_rect = [&](int x0, int y0, int w, int h) {
+    for (int y = y0; y < y0 + h; ++y) {
+      for (int x = x0; x < x0 + w; ++x) set_px(x, y);
+    }
+  };
+  auto fill_tri_right = [&](int x0, int w) {
+    for (int dx = 0; dx < w; ++dx) {
+      int half = ((w - 1 - dx) * 5) / std::max(w - 1, 1);
+      for (int y = 8 - half; y <= 8 + half; ++y) set_px(x0 + dx, y);
+    }
+  };
+  auto fill_tri_left = [&](int x_right, int w) {
+    for (int dx = 0; dx < w; ++dx) {
+      int half = ((w - 1 - dx) * 5) / std::max(w - 1, 1);
+      for (int y = 8 - half; y <= 8 + half; ++y) set_px(x_right - dx, y);
+    }
+  };
+
+  if (kind == 0) {
+    // Previous: |<
+    fill_rect(3, 3, 2, 10);
+    fill_tri_left(12, 7);
+  } else if (kind == 1) {
+    // Play: >
+    fill_tri_right(5, 8);
+  } else if (kind == 2) {
+    // Pause: ||
+    fill_rect(4, 3, 3, 10);
+    fill_rect(9, 3, 3, 10);
+  } else {
+    // Next: >|
+    fill_tri_right(3, 7);
+    fill_rect(11, 3, 2, 10);
+  }
+
+  HBITMAP mask_bmp = ::CreateBitmap(kSize, kSize, 1, 1, nullptr);
+  ICONINFO ii = {};
+  ii.fIcon = TRUE;
+  ii.hbmMask = mask_bmp;
+  ii.hbmColor = color_bmp;
+  HICON icon = ::CreateIconIndirect(&ii);
+  ::DeleteObject(color_bmp);
+  if (mask_bmp) ::DeleteObject(mask_bmp);
+  return icon;
+}
+
+IShellLinkW* CreateJumpTask(const wchar_t* exe_path, const wchar_t* args,
+                            const wchar_t* title) {
+  IShellLinkW* link = nullptr;
+  if (FAILED(::CoCreateInstance(CLSID_ShellLink, nullptr, CLSCTX_INPROC_SERVER,
+                                IID_PPV_ARGS(&link)))) {
+    return nullptr;
+  }
+  link->SetPath(exe_path);
+  link->SetArguments(args);
+  link->SetIconLocation(exe_path, 0);
+  IPropertyStore* props = nullptr;
+  if (SUCCEEDED(link->QueryInterface(IID_PPV_ARGS(&props)))) {
+    PROPVARIANT pv;
+    if (SUCCEEDED(::InitPropVariantFromString(title, &pv))) {
+      props->SetValue(PKEY_Title, pv);
+      props->Commit();
+      ::PropVariantClear(&pv);
+    }
+    props->Release();
+  }
+  return link;
+}
+
+}  // namespace
+
 FlutterWindow::FlutterWindow(const flutter::DartProject& project)
     : project_(project) {}
 
-FlutterWindow::~FlutterWindow() {}
+FlutterWindow::~FlutterWindow() {
+  DestroyTaskbarIcons();
+  if (taskbar_list_) {
+    taskbar_list_->Release();
+    taskbar_list_ = nullptr;
+  }
+}
 
 bool FlutterWindow::OnCreate() {
   if (!Win32Window::OnCreate()) {
@@ -22,21 +157,26 @@ bool FlutterWindow::OnCreate() {
   }
 
   RECT frame = GetClientArea();
-
-  // The size here must match the window dimensions to avoid unnecessary surface
-  // creation / destruction in the startup path.
   flutter_controller_ = std::make_unique<flutter::FlutterViewController>(
       frame.right - frame.left, frame.bottom - frame.top, project_);
-  // Ensure that basic setup of the controller was successful.
   if (!flutter_controller_->engine() || !flutter_controller_->view()) {
     return false;
   }
   RegisterPlugins(flutter_controller_->engine());
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
 
-  // The app picks its own light / dark theme, which may differ from the
-  // Windows one; the caption follows the app so a dark window has no white
-  // strip on top.
+  // Enable native Win32 drag-and-drop for audio files & folders.
+  if (HWND hwnd = GetHandle(); hwnd != nullptr) {
+    ::DragAcceptFiles(hwnd, TRUE);
+  }
+  taskbar_created_msg_ = ::RegisterWindowMessageW(L"TaskbarButtonCreated");
+  InstallJumpList();
+
+  drop_channel_ =
+      std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
+          flutter_controller_->engine()->messenger(), "lekis/drop",
+          &flutter::StandardMethodCodec::GetInstance());
+
   window_channel_ =
       std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
           flutter_controller_->engine()->messenger(), "lekis/window",
@@ -76,6 +216,15 @@ bool FlutterWindow::OnCreate() {
           result->Success();
           return;
         }
+        if (call.method_name() == "updateTaskbarTransport") {
+          const auto* playing = std::get_if<bool>(call.arguments());
+          if (playing != nullptr) {
+            is_playing_ = *playing;
+            UpdateTaskbarToolbar();
+          }
+          result->Success();
+          return;
+        }
         if (call.method_name() != "setDarkCaption") {
           result->NotImplemented();
           return;
@@ -93,12 +242,7 @@ bool FlutterWindow::OnCreate() {
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
     this->Show();
   });
-
-  // Flutter can complete the first frame before the "show window" callback is
-  // registered. The following call ensures a frame is pending to ensure the
-  // window is shown. It is a no-op if the first frame hasn't completed yet.
   flutter_controller_->ForceRedraw();
-
   return true;
 }
 
@@ -110,12 +254,158 @@ void FlutterWindow::ApplyCaptionTheme() {
                         sizeof(dark));
 }
 
+void FlutterWindow::DestroyTaskbarIcons() {
+  if (icon_prev_) ::DestroyIcon(icon_prev_);
+  if (icon_play_) ::DestroyIcon(icon_play_);
+  if (icon_pause_) ::DestroyIcon(icon_pause_);
+  if (icon_next_) ::DestroyIcon(icon_next_);
+  icon_prev_ = icon_play_ = icon_pause_ = icon_next_ = nullptr;
+}
+
+void FlutterWindow::InitTaskbarToolbar() {
+  HWND hwnd = GetHandle();
+  if (hwnd == nullptr) return;
+  if (!taskbar_list_) {
+    if (FAILED(::CoCreateInstance(CLSID_TaskbarList, nullptr,
+                                  CLSCTX_INPROC_SERVER,
+                                  IID_PPV_ARGS(&taskbar_list_)))) {
+      return;
+    }
+    if (FAILED(taskbar_list_->HrInit())) {
+      taskbar_list_->Release();
+      taskbar_list_ = nullptr;
+      return;
+    }
+  }
+  if (!icon_prev_) {
+    icon_prev_ = CreateTransportIcon(0);
+    icon_play_ = CreateTransportIcon(1);
+    icon_pause_ = CreateTransportIcon(2);
+    icon_next_ = CreateTransportIcon(3);
+  }
+  THUMBBUTTON buttons[3] = {};
+  buttons[0].dwMask = THB_ICON | THB_TOOLTIP | THB_FLAGS;
+  buttons[0].iId = kThumbBtnPrev;
+  buttons[0].hIcon = icon_prev_;
+  wcscpy_s(buttons[0].szTip, L"Previous");
+  buttons[0].dwFlags = THBF_ENABLED;
+
+  buttons[1].dwMask = THB_ICON | THB_TOOLTIP | THB_FLAGS;
+  buttons[1].iId = kThumbBtnPlayPause;
+  buttons[1].hIcon = is_playing_ ? icon_pause_ : icon_play_;
+  wcscpy_s(buttons[1].szTip, is_playing_ ? L"Pause" : L"Play");
+  buttons[1].dwFlags = THBF_ENABLED;
+
+  buttons[2].dwMask = THB_ICON | THB_TOOLTIP | THB_FLAGS;
+  buttons[2].iId = kThumbBtnNext;
+  buttons[2].hIcon = icon_next_;
+  wcscpy_s(buttons[2].szTip, L"Next");
+  buttons[2].dwFlags = THBF_ENABLED;
+
+  if (!taskbar_buttons_added_) {
+    if (SUCCEEDED(taskbar_list_->ThumbBarAddButtons(hwnd, 3, buttons))) {
+      taskbar_buttons_added_ = true;
+    }
+  } else {
+    taskbar_list_->ThumbBarUpdateButtons(hwnd, 3, buttons);
+  }
+}
+
+void FlutterWindow::UpdateTaskbarToolbar() {
+  if (!taskbar_list_ || !taskbar_buttons_added_) return;
+  HWND hwnd = GetHandle();
+  if (hwnd == nullptr) return;
+  THUMBBUTTON btn = {};
+  btn.dwMask = THB_ICON | THB_TOOLTIP | THB_FLAGS;
+  btn.iId = kThumbBtnPlayPause;
+  btn.hIcon = is_playing_ ? icon_pause_ : icon_play_;
+  wcscpy_s(btn.szTip, is_playing_ ? L"Pause" : L"Play");
+  btn.dwFlags = THBF_ENABLED;
+  taskbar_list_->ThumbBarUpdateButtons(hwnd, 1, &btn);
+}
+
+void FlutterWindow::InstallJumpList() {
+  wchar_t exe_path[MAX_PATH] = {};
+  if (::GetModuleFileNameW(nullptr, exe_path, MAX_PATH) == 0) return;
+  ICustomDestinationList* cdl = nullptr;
+  if (FAILED(::CoCreateInstance(CLSID_DestinationList, nullptr,
+                                CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&cdl)))) {
+    return;
+  }
+  UINT max_slots = 0;
+  IObjectArray* removed = nullptr;
+  if (SUCCEEDED(cdl->BeginList(&max_slots, IID_PPV_ARGS(&removed)))) {
+    IObjectCollection* tasks = nullptr;
+    if (SUCCEEDED(::CoCreateInstance(CLSID_EnumerableObjectCollection, nullptr,
+                                     CLSCTX_INPROC_SERVER,
+                                     IID_PPV_ARGS(&tasks)))) {
+      if (auto* t1 = CreateJumpTask(exe_path, L"--action=play_pause",
+                                    L"Play / Pause")) {
+        tasks->AddObject(t1);
+        t1->Release();
+      }
+      if (auto* t2 = CreateJumpTask(exe_path, L"--action=next", L"Next Track")) {
+        tasks->AddObject(t2);
+        t2->Release();
+      }
+      if (auto* t3 = CreateJumpTask(exe_path, L"--action=fullscreen",
+                                    L"Now Playing Stage")) {
+        tasks->AddObject(t3);
+        t3->Release();
+      }
+      IObjectArray* array = nullptr;
+      if (SUCCEEDED(tasks->QueryInterface(IID_PPV_ARGS(&array)))) {
+        cdl->AddUserTasks(array);
+        array->Release();
+      }
+      tasks->Release();
+    }
+    cdl->CommitList();
+    if (removed) removed->Release();
+  }
+  cdl->Release();
+}
+
+void FlutterWindow::HandleDropFiles(HDROP hdrop) {
+  if (!drop_channel_) {
+    ::DragFinish(hdrop);
+    return;
+  }
+  UINT count = ::DragQueryFileW(hdrop, 0xFFFFFFFF, nullptr, 0);
+  flutter::EncodableList list;
+  list.reserve(count);
+  for (UINT i = 0; i < count; ++i) {
+    UINT len = ::DragQueryFileW(hdrop, i, nullptr, 0);
+    if (len == 0) continue;
+    std::wstring buf(len + 1, L'\0');
+    if (::DragQueryFileW(hdrop, i, buf.data(), len + 1) > 0) {
+      buf.resize(len);
+      std::string utf8 = WideToUtf8(buf);
+      if (!utf8.empty()) {
+        list.push_back(flutter::EncodableValue(std::move(utf8)));
+      }
+    }
+  }
+  ::DragFinish(hdrop);
+  if (!list.empty()) {
+    drop_channel_->InvokeMethod(
+        "onFilesDropped",
+        std::make_unique<flutter::EncodableValue>(std::move(list)));
+  }
+}
+
 void FlutterWindow::OnDestroy() {
+  DestroyTaskbarIcons();
+  if (taskbar_list_) {
+    taskbar_list_->Release();
+    taskbar_list_ = nullptr;
+  }
+  taskbar_buttons_added_ = false;
+  drop_channel_ = nullptr;
   window_channel_ = nullptr;
   if (flutter_controller_) {
     flutter_controller_ = nullptr;
   }
-
   Win32Window::OnDestroy();
 }
 
@@ -123,7 +413,36 @@ LRESULT
 FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
                               WPARAM const wparam,
                               LPARAM const lparam) noexcept {
-  // Give Flutter, including plugins, an opportunity to handle window messages.
+  if (taskbar_created_msg_ != 0 && message == taskbar_created_msg_) {
+    InitTaskbarToolbar();
+    return 0;
+  }
+  if (message == WM_DROPFILES) {
+    HandleDropFiles(reinterpret_cast<HDROP>(wparam));
+    return 0;
+  }
+  if (message == WM_COMMAND && HIWORD(wparam) == THBN_CLICKED &&
+      window_channel_) {
+    const char* action = nullptr;
+    switch (LOWORD(wparam)) {
+      case kThumbBtnPrev:
+        action = "previous";
+        break;
+      case kThumbBtnPlayPause:
+        action = "play_pause";
+        break;
+      case kThumbBtnNext:
+        action = "next";
+        break;
+    }
+    if (action != nullptr) {
+      window_channel_->InvokeMethod(
+          "taskbarAction",
+          std::make_unique<flutter::EncodableValue>(std::string(action)));
+      return 0;
+    }
+  }
+
   if (flutter_controller_) {
     std::optional<LRESULT> result =
         flutter_controller_->HandleTopLevelWindowProc(hwnd, message, wparam,
@@ -138,7 +457,6 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
       flutter_controller_->engine()->ReloadSystemFonts();
       break;
     case WM_DWMCOLORIZATIONCOLORCHANGED: {
-      // The base class re-reads the Windows theme; keep the app's choice.
       LRESULT handled =
           Win32Window::MessageHandler(hwnd, message, wparam, lparam);
       ApplyCaptionTheme();

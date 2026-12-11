@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://lekis.fm/schema/plugin.schema.json",
   "title": "Lekis plugin manifest (plugin.json)",
-  "description": "Lekis 插件清单 1.2。Rust 端 lekis-plugin-host::manifest::PluginManifest 必须与本文件保持一致。",
+  "description": "Lekis 插件清单 1.3。Rust 端 lekis-plugin-host::manifest::PluginManifest 必须与本文件保持一致。",
   "type": "object",
   "required": ["id", "name", "version", "apiVersion", "minAppVersion", "runtime", "kinds"],
   "properties": {
@@ -17,7 +17,7 @@
     "version": { "description": "插件版本（语义化版本）。", "type": "string", "pattern": "^\\d+\\.\\d+\\.\\d+([-+].*)?$" },
     "apiVersion": { "description": "插件 API 版本，例如 1.0。宿主只加载主版本号相同的插件。", "type": "string", "pattern": "^\\d+\\.\\d+$" },
     "minAppVersion": { "description": "最低 App 版本。", "type": "string" },
-    "runtime": { "enum": ["js", "wasm", "none"] },
+    "runtime": { "enum": ["js", "wasm", "rule", "none"] },
     "native": {
       "description": "Optional privileged native extensions; separate user grant required. API 1.2.",
       "type": "object",
@@ -90,12 +90,32 @@
     "locales": { "description": "多语言资源目录，里面是 <语言>.json。", "type": "string" },
     "author": { "type": "string" },
     "homepage": { "type": "string", "format": "uri" },
-    "updateUrl": { "type": "string", "format": "uri" }
+    "updateUrl": { "type": "string", "format": "uri" },
+    "signature": { "description": "可选 Ed25519 签名（Base64，签在规范化后的清单上）。", "type": "string" },
+    "publicKey": { "description": "可选发布者 Ed25519 公钥（Base64，32 字节）。", "type": "string" },
+    "rule": {
+      "description": "声明式社区音源规则（runtime 为 rule 时可内联于此，或通过 entry 指向同目录 JSON 文件）。零任意代码执行，所有网络与流地址均受 permissions.network 约束。",
+      "type": "object",
+      "properties": {
+        "baseUrl": { "type": "string", "format": "uri" },
+        "headers": { "type": "object", "additionalProperties": { "type": "string" } },
+        "qualityMap": { "type": "object", "additionalProperties": { "type": "string" } },
+        "search": { "type": "object" },
+        "stream": { "type": "object" },
+        "browse": { "type": "object" },
+        "lyrics": { "type": "object" },
+        "video": { "type": "object" }
+      }
+    }
   },
   "allOf": [
     {
       "if": { "properties": { "runtime": { "enum": ["js", "wasm"] } } },
       "then": { "required": ["entry"] }
+    },
+    {
+      "if": { "properties": { "runtime": { "const": "rule" } } },
+      "then": { "anyOf": [{ "required": ["rule"] }, { "required": ["entry"] }] }
     }
   ]
 }

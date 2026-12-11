@@ -584,6 +584,9 @@ impl Scanner {
                             mbid_recording: None,
                             audio: audio_props.clone(),
                             replaygain,
+                            composer: base_tags.as_ref().and_then(|t| t.composer.clone()),
+                            work: base_tags.as_ref().and_then(|t| t.work.clone()),
+                            movement: base_tags.as_ref().and_then(|t| t.movement.clone()),
                         },
                     });
                 }

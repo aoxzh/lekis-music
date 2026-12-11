@@ -119,3 +119,64 @@ Future<bool> verifyPluginManifestSignature({
   pluginId: pluginId,
   trustedPublicKeyB64: trustedPublicKeyB64,
 );
+
+/// 预解析单条/多条声明式规则 JSON 或 `lekis://rule/...` 分享码（不写入磁盘）。
+Future<List<RuleImportPreviewDto>> previewRuleImport({
+  required String rawInput,
+}) => RustLib.instance.api.crateApiCorePluginsPreviewRuleImport(
+  rawInput: rawInput,
+);
+
+/// 导入单条或多条声明式社区音源规则（JSON / 规则数组 / `lekis://rule/...` 分享码）。
+Future<List<PluginInfoDto>> installRuleText({required String rawInput}) =>
+    RustLib.instance.api.crateApiCorePluginsInstallRuleText(rawInput: rawInput);
+
+/// 导出已安装声明式规则插件的完整自包含 JSON。
+Future<String> exportRuleJson({required String pluginId}) =>
+    RustLib.instance.api.crateApiCorePluginsExportRuleJson(pluginId: pluginId);
+
+/// 导出已安装声明式规则插件的 `lekis://rule/...` 分享码。
+Future<String> exportRuleShareCode({required String pluginId}) => RustLib
+    .instance
+    .api
+    .crateApiCorePluginsExportRuleShareCode(pluginId: pluginId);
+
+/// 只读测试已安装音源插件的搜索能力（不写入资料库）。
+Future<PluginSearchTestResultDto> testPluginSearch({
+  required String pluginId,
+  required String query,
+  required int limit,
+}) => RustLib.instance.api.crateApiCorePluginsTestPluginSearch(
+  pluginId: pluginId,
+  query: query,
+  limit: limit,
+);
+
+/// 测试已安装音源插件的播放流解析与权限校验。
+Future<PluginStreamTestResultDto> testPluginStream({
+  required String pluginId,
+  required String trackId,
+}) => RustLib.instance.api.crateApiCorePluginsTestPluginStream(
+  pluginId: pluginId,
+  trackId: trackId,
+);
+
+/// 内存热测未保存的声明式规则草稿的搜索能力。
+Future<PluginSearchTestResultDto> testRuleDraftSearch({
+  required String rawRuleJson,
+  required String query,
+  required int limit,
+}) => RustLib.instance.api.crateApiCorePluginsTestRuleDraftSearch(
+  rawRuleJson: rawRuleJson,
+  query: query,
+  limit: limit,
+);
+
+/// 内存热测未保存的声明式规则草稿的播放流解析。
+Future<PluginStreamTestResultDto> testRuleDraftStream({
+  required String rawRuleJson,
+  required String trackId,
+}) => RustLib.instance.api.crateApiCorePluginsTestRuleDraftStream(
+  rawRuleJson: rawRuleJson,
+  trackId: trackId,
+);

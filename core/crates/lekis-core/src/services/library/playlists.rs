@@ -4,8 +4,11 @@ use super::LibraryService;
 use crate::remote_scan::{
     load_remote_playlist_link, save_remote_playlist_link, sync_remote_playlists, RemotePlaylistLink,
 };
-use crate::LekisCore;
-use lekis_library::PlaylistEntry;
+use crate::runtime::op_json;
+use crate::{sync_engine, LekisCore};
+use lekis_library::{
+    ExternalPlaylistFormat, ExternalPlaylistImportReport, PlaylistEntry, PlaylistFolder,
+};
 use lekis_types::*;
 
 impl LibraryService {
@@ -13,7 +16,22 @@ impl LibraryService {
     pub async fn create_playlist(&self, name: String) -> Result<PlaylistId> {
         let s = self.services.clone();
         let id = self
-            .run(async move { s.library.create_playlist(&name, None).await })
+            .run(async move {
+                let id = s.library.create_playlist(&name, None).await?;
+                if let Ok(pl) = s.library.get_playlist(id).await {
+                    let op = sync_engine::playlist_op(
+                        &s.clock,
+                        &pl.uid,
+                        "name",
+                        Some(serde_json::json!(pl.name)),
+                    );
+                    let _ = s
+                        .library
+                        .enqueue_sync_op(op.hlc.to_string(), op_json(&op)?)
+                        .await;
+                }
+                Ok(id)
+            })
             .await?;
         self.services.events.emit(CoreEvent::LibraryChanged {
             scope: LibraryScope::Playlists,
@@ -24,8 +42,23 @@ impl LibraryService {
     /// 重命名歌单。
     pub async fn rename_playlist(&self, id: PlaylistId, name: String) -> Result<()> {
         let s = self.services.clone();
-        self.run(async move { s.library.rename_playlist(id, &name).await })
-            .await?;
+        self.run(async move {
+            s.library.rename_playlist(id, &name).await?;
+            if let Ok(pl) = s.library.get_playlist(id).await {
+                let op = sync_engine::playlist_op(
+                    &s.clock,
+                    &pl.uid,
+                    "name",
+                    Some(serde_json::json!(pl.name)),
+                );
+                let _ = s
+                    .library
+                    .enqueue_sync_op(op.hlc.to_string(), op_json(&op)?)
+                    .await;
+            }
+            Ok(())
+        })
+        .await?;
         self.services.events.emit(CoreEvent::LibraryChanged {
             scope: LibraryScope::Playlists,
         });
@@ -37,7 +70,20 @@ impl LibraryService {
         let s = self.services.clone();
         self.run(async move {
             let link = load_remote_playlist_link(&s.library, id).await;
+            let pl_uid = s.library.get_playlist(id).await.ok().map(|p| p.uid);
             s.library.delete_playlist(id).await?;
+            if let Some(uid) = pl_uid {
+                let op = sync_engine::playlist_op(
+                    &s.clock,
+                    &uid,
+                    "deleted",
+                    Some(serde_json::json!(true)),
+                );
+                let _ = s
+                    .library
+                    .enqueue_sync_op(op.hlc.to_string(), op_json(&op)?)
+                    .await;
+            }
             if let Some(link) = link {
                 let resolver = s.resolver.clone();
                 tokio::spawn(async move {
@@ -109,6 +155,19 @@ impl LibraryService {
                         after_key.as_deref(),
                     )
                     .await?;
+                if let Ok(pl) = s.library.get_playlist(id).await {
+                    let op = sync_engine::playlist_item_op(
+                        &s.clock,
+                        &pl.uid,
+                        &pos,
+                        Some(&uid_copy),
+                        now_ms(),
+                    );
+                    let _ = s
+                        .library
+                        .enqueue_sync_op(op.hlc.to_string(), op_json(&op)?)
+                        .await;
+                }
                 if let Some(link) = load_remote_playlist_link(&s.library, id).await {
                     let source_id = SourceId(link.source_id);
                     if let Ok(Some(ext_id)) = s
@@ -173,6 +232,13 @@ impl LibraryService {
             s.library
                 .remove_from_playlist(id, &position_key, expected_track_uid.as_deref())
                 .await?;
+            if let Ok(pl) = s.library.get_playlist(id).await {
+                let op = sync_engine::playlist_item_op(&s.clock, &pl.uid, &position_key, None, 0);
+                let _ = s
+                    .library
+                    .enqueue_sync_op(op.hlc.to_string(), op_json(&op)?)
+                    .await;
+            }
             if let (Some(link), Some(uid)) = (link, removed_uid) {
                 let source_id = SourceId(link.source_id);
                 if let Ok(Some(ext_id)) = s.library.find_external_id_by_uid(source_id, &uid).await {
@@ -261,6 +327,17 @@ impl LibraryService {
     ) -> Result<()> {
         let s = self.services.clone();
         self.run(async move {
+            let moved_uid = s
+                .library
+                .playlist_items(id, 0, 5000)
+                .await
+                .ok()
+                .and_then(|items| {
+                    items
+                        .into_iter()
+                        .find(|e| e.item.position_key == position_key)
+                        .map(|e| e.item.track_uid)
+                });
             s.library
                 .move_playlist_item(
                     id,
@@ -268,7 +345,31 @@ impl LibraryService {
                     before_key.as_deref(),
                     after_key.as_deref(),
                 )
-                .await
+                .await?;
+            if let (Ok(pl), Some(tuid)) = (s.library.get_playlist(id).await, moved_uid) {
+                let del_op =
+                    sync_engine::playlist_item_op(&s.clock, &pl.uid, &position_key, None, 0);
+                let _ = s
+                    .library
+                    .enqueue_sync_op(del_op.hlc.to_string(), op_json(&del_op)?)
+                    .await;
+                if let Ok(items) = s.library.playlist_items(id, 0, 5000).await {
+                    if let Some(new_item) = items.into_iter().find(|e| e.item.track_uid == tuid) {
+                        let add_op = sync_engine::playlist_item_op(
+                            &s.clock,
+                            &pl.uid,
+                            &new_item.item.position_key,
+                            Some(&tuid),
+                            new_item.item.added_at,
+                        );
+                        let _ = s
+                            .library
+                            .enqueue_sync_op(add_op.hlc.to_string(), op_json(&add_op)?)
+                            .await;
+                    }
+                }
+            }
+            Ok(())
         })
         .await?;
         self.services.events.emit(CoreEvent::LibraryChanged {
@@ -379,8 +480,38 @@ impl LibraryService {
         rules: Option<lekis_library::SmartRules>,
     ) -> Result<()> {
         let s = self.services.clone();
-        self.run(async move { s.library.set_playlist_rules(id, rules.as_ref()).await })
-            .await?;
+        self.run(async move {
+            let rules_json = rules.as_ref().and_then(|r| serde_json::to_string(r).ok());
+            s.library.set_playlist_rules(id, rules.as_ref()).await?;
+            if let Ok(pl) = s.library.get_playlist(id).await {
+                let kind_op = sync_engine::playlist_op(
+                    &s.clock,
+                    &pl.uid,
+                    "kind",
+                    Some(serde_json::json!(if rules_json.is_some() {
+                        "smart"
+                    } else {
+                        "static"
+                    })),
+                );
+                let _ = s
+                    .library
+                    .enqueue_sync_op(kind_op.hlc.to_string(), op_json(&kind_op)?)
+                    .await;
+                let rule_op = sync_engine::playlist_op(
+                    &s.clock,
+                    &pl.uid,
+                    "rules_json",
+                    rules_json.map(|j| serde_json::json!(j)),
+                );
+                let _ = s
+                    .library
+                    .enqueue_sync_op(rule_op.hlc.to_string(), op_json(&rule_op)?)
+                    .await;
+            }
+            Ok(())
+        })
+        .await?;
         self.services.events.emit(CoreEvent::LibraryChanged {
             scope: LibraryScope::Playlists,
         });
@@ -404,6 +535,110 @@ impl LibraryService {
         let s = self.services.clone();
         self.run(async move { s.library.count_smart_rules(&rules).await })
             .await
+    }
+
+    /// 列出全部歌单文件夹（PL-01）。
+    pub async fn list_playlist_folders(&self) -> Result<Vec<PlaylistFolder>> {
+        let s = self.services.clone();
+        self.run(async move { s.library.list_playlist_folders().await })
+            .await
+    }
+
+    /// 创建歌单文件夹（PL-01），返回文件夹 UID。
+    pub async fn create_playlist_folder(&self, name: String) -> Result<String> {
+        let s = self.services.clone();
+        let uid = self
+            .run(async move { s.library.create_playlist_folder(&name).await })
+            .await?;
+        self.services.events.emit(CoreEvent::LibraryChanged {
+            scope: LibraryScope::Playlists,
+        });
+        Ok(uid)
+    }
+
+    /// 重命名歌单文件夹（PL-01）。
+    pub async fn rename_playlist_folder(&self, uid: String, name: String) -> Result<()> {
+        let s = self.services.clone();
+        self.run(async move { s.library.rename_playlist_folder(&uid, &name).await })
+            .await?;
+        self.services.events.emit(CoreEvent::LibraryChanged {
+            scope: LibraryScope::Playlists,
+        });
+        Ok(())
+    }
+
+    /// 删除歌单文件夹（其中的歌单会移回根目录，PL-01）。
+    pub async fn delete_playlist_folder(&self, uid: String) -> Result<()> {
+        let s = self.services.clone();
+        self.run(async move { s.library.delete_playlist_folder(&uid).await })
+            .await?;
+        self.services.events.emit(CoreEvent::LibraryChanged {
+            scope: LibraryScope::Playlists,
+        });
+        Ok(())
+    }
+
+    /// 把歌单移动到指定文件夹（`None` 表示根目录，PL-01）。
+    pub async fn set_playlist_folder(
+        &self,
+        id: PlaylistId,
+        folder_uid: Option<String>,
+    ) -> Result<()> {
+        let s = self.services.clone();
+        self.run(async move {
+            s.library
+                .set_playlist_folder(id, folder_uid.clone())
+                .await?;
+            if let Ok(pl) = s.library.get_playlist(id).await {
+                let op = sync_engine::playlist_op(
+                    &s.clock,
+                    &pl.uid,
+                    "folder_uid",
+                    folder_uid.map(|u| serde_json::json!(u)),
+                );
+                let _ = s
+                    .library
+                    .enqueue_sync_op(op.hlc.to_string(), op_json(&op)?)
+                    .await;
+            }
+            Ok(())
+        })
+        .await?;
+        self.services.events.emit(CoreEvent::LibraryChanged {
+            scope: LibraryScope::Playlists,
+        });
+        Ok(())
+    }
+
+    /// 获取歌单最多 4 张不重复封面 ID，用于 2×2 四宫格拼贴（PL-01）。
+    pub async fn playlist_collage_artwork_ids(&self, id: PlaylistId) -> Result<Vec<ArtworkId>> {
+        let s = self.services.clone();
+        self.run(async move { s.library.playlist_collage_artwork_ids(id).await })
+            .await
+    }
+
+    /// 从 iTunes XML / Spotify JSON / Spotify CSV 文本按元数据匹配导入歌单（PL-03）。
+    pub async fn import_external_playlists(
+        &self,
+        format: ExternalPlaylistFormat,
+        content: String,
+        fallback_name: Option<String>,
+    ) -> Result<Vec<ExternalPlaylistImportReport>> {
+        let s = self.services.clone();
+        let reports = self
+            .run(async move {
+                let default_name = fallback_name.unwrap_or_else(|| "Imported Playlist".to_string());
+                s.library
+                    .import_external_playlists(&content, format, &default_name)
+                    .await
+            })
+            .await?;
+        if !reports.is_empty() {
+            self.services.events.emit(CoreEvent::LibraryChanged {
+                scope: LibraryScope::Playlists,
+            });
+        }
+        Ok(reports)
     }
 }
 
@@ -581,5 +816,51 @@ impl LekisCore {
     /// 按规则统计匹配曲目数（规则编辑器预览用）。
     pub async fn count_smart_rules(&self, rules: lekis_library::SmartRules) -> Result<u64> {
         self.library().count_smart_rules(rules).await
+    }
+
+    /// 列出全部歌单文件夹（PL-01）。
+    pub async fn list_playlist_folders(&self) -> Result<Vec<PlaylistFolder>> {
+        self.library().list_playlist_folders().await
+    }
+
+    /// 创建歌单文件夹（PL-01）。
+    pub async fn create_playlist_folder(&self, name: String) -> Result<String> {
+        self.library().create_playlist_folder(name).await
+    }
+
+    /// 重命名歌单文件夹（PL-01）。
+    pub async fn rename_playlist_folder(&self, uid: String, name: String) -> Result<()> {
+        self.library().rename_playlist_folder(uid, name).await
+    }
+
+    /// 删除歌单文件夹（PL-01）。
+    pub async fn delete_playlist_folder(&self, uid: String) -> Result<()> {
+        self.library().delete_playlist_folder(uid).await
+    }
+
+    /// 把歌单移动到指定文件夹（PL-01）。
+    pub async fn set_playlist_folder(
+        &self,
+        id: PlaylistId,
+        folder_uid: Option<String>,
+    ) -> Result<()> {
+        self.library().set_playlist_folder(id, folder_uid).await
+    }
+
+    /// 获取歌单最多 4 张不重复封面 ID，用于 2×2 四宫格拼贴（PL-01）。
+    pub async fn playlist_collage_artwork_ids(&self, id: PlaylistId) -> Result<Vec<ArtworkId>> {
+        self.library().playlist_collage_artwork_ids(id).await
+    }
+
+    /// 从 iTunes XML / Spotify JSON / Spotify CSV 文本按元数据匹配导入歌单（PL-03）。
+    pub async fn import_external_playlists(
+        &self,
+        format: ExternalPlaylistFormat,
+        content: String,
+        fallback_name: Option<String>,
+    ) -> Result<Vec<ExternalPlaylistImportReport>> {
+        self.library()
+            .import_external_playlists(format, content, fallback_name)
+            .await
     }
 }

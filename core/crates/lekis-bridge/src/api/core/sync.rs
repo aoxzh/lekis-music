@@ -19,3 +19,11 @@ pub async fn sync_now(source_id: i64) -> Result<SyncReportDto, CoreError> {
         .await?
         .into())
 }
+
+/// 连接自托管 `lekis-node` HTTP 同步中枢跑一轮同步（SYN-04）。
+pub async fn sync_http(
+    base_url: String,
+    token: Option<String>,
+) -> Result<SyncReportDto, CoreError> {
+    Ok(core().sync().sync_http(base_url, token).await?.into())
+}

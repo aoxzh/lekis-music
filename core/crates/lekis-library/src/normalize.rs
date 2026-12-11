@@ -15,6 +15,7 @@ use std::sync::OnceLock;
 use ferrous_opencc::config::BuiltinConfig;
 use ferrous_opencc::OpenCC;
 use pinyin::ToPinyin;
+use wana_kana::ConvertJapanese;
 
 /// OpenCC 的词典初始化不便宜，进程内只建一次。
 fn converter() -> Option<&'static OpenCC> {
@@ -81,12 +82,33 @@ pub fn initials_of(s: &str) -> String {
     out
 }
 
+/// 日文假名转罗马字（Hepburn），以及片假名/平假名归一。非日文字符原样保留（LIB-07）。
+pub fn kana_romaji_of(s: &str) -> String {
+    if !contains_kana(s) {
+        return String::new();
+    }
+    s.to_romaji().to_lowercase()
+}
+
+/// 日文片假名统一转为平假名，方便平片假名互查。
+pub fn to_hiragana_norm(s: &str) -> String {
+    if !contains_kana(s) {
+        return String::new();
+    }
+    s.to_hiragana().to_lowercase()
+}
+
+fn contains_kana(s: &str) -> bool {
+    s.chars()
+        .any(|c| ('\u{3040}'..='\u{309F}').contains(&c) || ('\u{30A0}'..='\u{30FF}').contains(&c))
+}
+
 /// 写进全文索引 `keys` 列的搜索键（多个键用空格拼接）。
 ///
-/// 每个部分都会贡献：原文（简体化后）、拼音全拼、拼音首字母。空串被丢弃，
+/// 每个部分都会贡献：原文（简体化后）、拼音全拼、拼音首字母、日文平假名与罗马字。空串被丢弃，
 /// 重复的键只保留一次（例如纯英文标题的原文和全拼是一样的）。
 pub fn search_keys(parts: &[&str]) -> String {
-    let mut keys: Vec<String> = Vec::with_capacity(parts.len() * 3);
+    let mut keys: Vec<String> = Vec::with_capacity(parts.len() * 4);
     for part in parts {
         let text = norm_key(part);
         if text.is_empty() {
@@ -94,7 +116,9 @@ pub fn search_keys(parts: &[&str]) -> String {
         }
         let full = pinyin_of(&text).to_lowercase();
         let initials = initials_of(&text).to_lowercase();
-        for key in [text, full, initials] {
+        let hira = to_hiragana_norm(&text);
+        let romaji = kana_romaji_of(&text);
+        for key in [text, full, initials, hira, romaji] {
             if !key.is_empty() && !keys.iter().any(|k| k == &key) {
                 keys.push(key);
             }
@@ -105,7 +129,7 @@ pub fn search_keys(parts: &[&str]) -> String {
 
 /// 把用户输入展开成若干 FTS5 查询词。
 ///
-/// 用户输入原文、简繁归一后的文字、全拼、首字母都会成为候选——任一命中即可，
+/// 用户输入原文、简繁归一后的文字、全拼、首字母、日文平假名与罗马字都会成为候选——任一命中即可，
 /// 所以最后用 `OR` 连接。每个词做前缀匹配并转义引号。
 ///
 /// 返回 `None` 表示输入里没有可搜索的字符（例如只有空白或标点）。
@@ -113,10 +137,14 @@ pub fn fts_query(input: &str) -> Option<String> {
     let text = norm_key(input);
     let mut groups: Vec<String> = Vec::new();
     let mut seen: Vec<String> = Vec::new();
+    let hira = to_hiragana_norm(&text);
+    let romaji = kana_romaji_of(&text);
     for variant in [
         text.clone(),
         pinyin_of(&text).to_lowercase(),
         initials_of(&text).to_lowercase(),
+        hira,
+        romaji,
     ] {
         if variant.is_empty() || seen.iter().any(|v| v == &variant) {
             continue;
@@ -199,5 +227,15 @@ mod tests {
     fn punctuation_only_input_yields_no_query() {
         assert_eq!(fts_query("..."), None);
         assert_eq!(fts_query("  ，。 "), None);
+    }
+
+    #[test]
+    fn japanese_kana_and_romaji_are_searchable() {
+        let keys = search_keys(&["ヨアソビ", "アイドル"]);
+        assert!(keys.contains("よあそび"), "{keys}");
+        assert!(keys.contains("yoasobi"), "{keys}");
+        assert!(keys.contains("aidoru"), "{keys}");
+        let q = fts_query("アイドル").unwrap_or_default();
+        assert!(q.contains("あいどる") || q.contains("aidoru"), "{q}");
     }
 }

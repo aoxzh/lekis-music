@@ -279,3 +279,34 @@ pub async fn set_network_environment(
         .await;
     Ok(())
 }
+
+// ---- Plex PIN / 二维码授权与服务器发现（SRC-06）----
+
+/// 向 plex.tv 申请一个 4 位 PIN / 二维码授权会话。
+pub async fn plex_create_pin() -> Result<PlexPinDto, CoreError> {
+    Ok(core().plex_create_pin().await?.into())
+}
+
+/// 轮询 Plex PIN 是否已被用户授权确认。
+pub async fn plex_poll_pin(
+    pin_id: i64,
+    client_identifier: String,
+) -> Result<PlexPinStatusDto, CoreError> {
+    Ok(core()
+        .plex_poll_pin(pin_id, client_identifier)
+        .await?
+        .into())
+}
+
+/// 使用已授权的 Plex Token 发现用户账号下的所有 Plex Media Server。
+pub async fn plex_discover_resources(
+    auth_token: String,
+    client_identifier: String,
+) -> Result<Vec<PlexServerResourceDto>, CoreError> {
+    Ok(core()
+        .plex_discover_resources(auth_token, client_identifier)
+        .await?
+        .into_iter()
+        .map(Into::into)
+        .collect())
+}

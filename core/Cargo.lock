@@ -2368,7 +2368,7 @@ checksum = "09edd9e8b54e49e587e4f6295a7d29c3ea94d469cb40ab8ca70b288248a81db2"
 
 [[package]]
 name = "lekis-bridge"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "android_logger 0.14.1",
  "base64 0.22.1",
@@ -2394,12 +2394,13 @@ dependencies = [
 
 [[package]]
 name = "lekis-core"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "async-trait",
  "axum",
  "base64 0.22.1",
  "bytes",
+ "ebur128",
  "encoding_rs",
  "futures-util",
  "hex",
@@ -2436,7 +2437,7 @@ dependencies = [
 
 [[package]]
 name = "lekis-desktop-lyrics"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -2447,7 +2448,7 @@ dependencies = [
 
 [[package]]
 name = "lekis-enrich"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "async-trait",
  "base64 0.22.1",
@@ -2471,7 +2472,7 @@ dependencies = [
 
 [[package]]
 name = "lekis-library"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "ferrous-opencc",
  "lekis-types",
@@ -2485,11 +2486,12 @@ dependencies = [
  "strsim",
  "tokio",
  "tracing",
+ "wana_kana",
 ]
 
 [[package]]
 name = "lekis-node"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "axum",
@@ -2512,7 +2514,7 @@ dependencies = [
 
 [[package]]
 name = "lekis-playback"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "ape-decoder",
  "bytes",
@@ -2535,12 +2537,14 @@ dependencies = [
 
 [[package]]
 name = "lekis-plugin-host"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "async-trait",
  "base64 0.22.1",
  "lekis-types",
  "md-5 0.10.6",
+ "percent-encoding",
+ "regex",
  "reqwest",
  "ring",
  "rquickjs",
@@ -2548,13 +2552,14 @@ dependencies = [
  "serde_json",
  "tokio",
  "tracing",
+ "url",
  "wasmi",
  "wat",
 ]
 
 [[package]]
 name = "lekis-providers"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "async-trait",
  "lekis-types",
@@ -2570,7 +2575,7 @@ dependencies = [
 
 [[package]]
 name = "lekis-scanner"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "async-trait",
  "bytes",
@@ -2591,7 +2596,7 @@ dependencies = [
 
 [[package]]
 name = "lekis-sync"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "async-trait",
  "bytes",
@@ -2608,7 +2613,7 @@ dependencies = [
 
 [[package]]
 name = "lekis-types"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "serde",
  "thiserror 2.0.21",
@@ -2617,7 +2622,7 @@ dependencies = [
 
 [[package]]
 name = "lekis-vfs"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "async-trait",
  "bytes",

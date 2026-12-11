@@ -498,6 +498,7 @@ mod tests {
             mbid_recording: Some("mbid-1".into()),
             audio: None,
             replaygain: Default::default(),
+            ..Default::default()
         }
     }
 

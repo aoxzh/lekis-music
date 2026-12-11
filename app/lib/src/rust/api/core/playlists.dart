@@ -179,3 +179,51 @@ Future<List<TrackRowDto>> previewSmartRules({
 /// 按规则统计匹配曲目数（规则编辑器预览用）。
 Future<BigInt> countSmartRules({required SmartRulesDto rules}) =>
     RustLib.instance.api.crateApiCorePlaylistsCountSmartRules(rules: rules);
+
+/// 列出全部歌单文件夹。
+Future<List<PlaylistFolderDto>> listPlaylistFolders() =>
+    RustLib.instance.api.crateApiCorePlaylistsListPlaylistFolders();
+
+/// 创建歌单文件夹，返回文件夹 UID。
+Future<String> createPlaylistFolder({required String name}) =>
+    RustLib.instance.api.crateApiCorePlaylistsCreatePlaylistFolder(name: name);
+
+/// 重命名歌单文件夹。
+Future<void> renamePlaylistFolder({
+  required String uid,
+  required String name,
+}) => RustLib.instance.api.crateApiCorePlaylistsRenamePlaylistFolder(
+  uid: uid,
+  name: name,
+);
+
+/// 删除歌单文件夹（内部歌单退回根目录）。
+Future<void> deletePlaylistFolder({required String uid}) =>
+    RustLib.instance.api.crateApiCorePlaylistsDeletePlaylistFolder(uid: uid);
+
+/// 将歌单归入某个文件夹（`None` 移回根目录）。
+Future<void> setPlaylistFolder({
+  required PlatformInt64 playlistId,
+  String? folderUid,
+}) => RustLib.instance.api.crateApiCorePlaylistsSetPlaylistFolder(
+  playlistId: playlistId,
+  folderUid: folderUid,
+);
+
+/// 获取歌单最多 4 张不重复封面 ID，用于 2×2 四宫格拼贴。
+Future<Int64List> playlistCollageArtworkIds({
+  required PlatformInt64 playlistId,
+}) => RustLib.instance.api.crateApiCorePlaylistsPlaylistCollageArtworkIds(
+  playlistId: playlistId,
+);
+
+/// 从 iTunes XML / Spotify JSON / Spotify CSV 文本按元数据匹配导入歌单。
+Future<List<ExternalPlaylistImportReportDto>> importExternalPlaylists({
+  required ExternalPlaylistFormatDto format,
+  required String content,
+  String? fallbackName,
+}) => RustLib.instance.api.crateApiCorePlaylistsImportExternalPlaylists(
+  format: format,
+  content: content,
+  fallbackName: fallbackName,
+);

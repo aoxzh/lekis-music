@@ -16,6 +16,7 @@ extension SourceKindInfo on SourceKindDto {
     SourceKindDto.jellyfin => SourcesStrings.kindJellyfin,
     SourceKindDto.emby => SourcesStrings.kindEmby,
     SourceKindDto.plex => SourcesStrings.kindPlex,
+    SourceKindDto.dlna => SourcesStrings.kindDlna,
     SourceKindDto.radio => SourcesStrings.kindRadio,
     SourceKindDto.plugin => SourcesStrings.kindPlugin,
   };
@@ -29,6 +30,7 @@ extension SourceKindInfo on SourceKindDto {
     SourceKindDto.openSubsonic => SourcesStrings.kindOpenSubsonicHint,
     SourceKindDto.jellyfin => SourcesStrings.kindJellyfinHint,
     SourceKindDto.plex => SourcesStrings.kindPlexHint,
+    SourceKindDto.dlna => 'UPnP / DLNA MediaServer (ContentDirectory:1)',
     _ => null,
   };
 
@@ -42,6 +44,7 @@ extension SourceKindInfo on SourceKindDto {
     SourceKindDto.jellyfin ||
     SourceKindDto.emby ||
     SourceKindDto.plex => Icons.dns_outlined,
+    SourceKindDto.dlna => Icons.cast_connected_outlined,
     SourceKindDto.radio => Icons.radio_outlined,
     SourceKindDto.plugin => Icons.extension_outlined,
   };
@@ -56,7 +59,8 @@ extension SourceKindInfo on SourceKindDto {
     SourceKindDto.openSubsonic ||
     SourceKindDto.jellyfin ||
     SourceKindDto.emby ||
-    SourceKindDto.plex => true,
+    SourceKindDto.plex ||
+    SourceKindDto.dlna => true,
     SourceKindDto.local || SourceKindDto.radio || SourceKindDto.plugin => false,
   };
 

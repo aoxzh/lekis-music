@@ -22,12 +22,16 @@ import 'plugin_detail_sheet.dart';
 import 'plugin_download.dart';
 import 'plugin_format.dart';
 import 'plugin_registry.dart';
+import 'plugin_rule_editor_sheet.dart';
+import 'plugin_rule_import_sheet.dart';
 import 'plugin_sources.dart';
 import 'plugin_updates_sheet.dart';
 import 'plugins_providers.dart';
 import 'strings.dart';
 
-enum _InstallChoice { folder, zip, link }
+part 'plugins_page_rows.dart';
+
+enum _InstallChoice { rule, createRule, folder, zip, link }
 
 enum _DirectoryAction { copy, open }
 
@@ -156,6 +160,25 @@ class _PluginsPageState extends ConsumerState<PluginsPage> {
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           SettingsTile(
+                            key: const ValueKey('plugins.install-rule'),
+                            icon: Icons.data_object_rounded,
+                            title: PluginStrings.importRule,
+                            subtitle: Text(PluginStrings.importRuleSubtitle),
+                            chevron: true,
+                            onTap: () =>
+                                Navigator.pop(dialog, _InstallChoice.rule),
+                          ),
+                          SettingsTile(
+                            key: const ValueKey('plugins.create-rule'),
+                            icon: Icons.edit_note_rounded,
+                            title: PluginStrings.createRule,
+                            chevron: true,
+                            onTap: () => Navigator.pop(
+                              dialog,
+                              _InstallChoice.createRule,
+                            ),
+                          ),
+                          SettingsTile(
                             icon: Icons.link_rounded,
                             title: PluginStrings.installLink,
                             chevron: true,
@@ -198,6 +221,10 @@ class _PluginsPageState extends ConsumerState<PluginsPage> {
     );
     if (!mounted) return;
     switch (choice) {
+      case _InstallChoice.rule:
+        await _importRule();
+      case _InstallChoice.createRule:
+        await _createRule();
       case _InstallChoice.folder:
         await _installFolder();
       case _InstallChoice.zip:
@@ -209,7 +236,33 @@ class _PluginsPageState extends ConsumerState<PluginsPage> {
     }
   }
 
+  Future<void> _importRule({String? initialInput}) async {
+    final count = await showRuleImportSheet(
+      context,
+      ref,
+      initialInput: initialInput,
+    );
+    if (count != null && count > 0 && mounted) {
+      showFeatureSnack(context, PluginStrings.importedRulesCount(count));
+    }
+  }
+
+  Future<void> _createRule() async {
+    final saved = await showRuleEditorSheet(context, ref);
+    if (saved == true && mounted) {
+      showFeatureSnack(context, PluginStrings.importedRulesCount(1));
+    }
+  }
+
   Future<void> _confirmCatalogInstall(RegistryPlugin plugin) async {
+    if (plugin.isRule) {
+      final initial = plugin.inlineRuleJson ?? plugin.package?.toString();
+      if (initial == null || initial.isEmpty) return;
+      await _importRule(initialInput: initial);
+      return;
+    }
+    final package = plugin.package;
+    if (package == null) return;
     final confirmed = await showLekisPanel<bool>(
       context,
       builder: (dialog) => LekisPanel(
@@ -221,7 +274,7 @@ class _PluginsPageState extends ConsumerState<PluginsPage> {
             Text('${plugin.name} · v${plugin.version}'),
             Text(plugin.id),
             const SizedBox(height: LekisSpacing.sm),
-            SelectableText(plugin.package.toString()),
+            SelectableText(package.toString()),
             const SizedBox(height: LekisSpacing.md),
             Text(PluginStrings.providerNotice),
           ],
@@ -239,7 +292,7 @@ class _PluginsPageState extends ConsumerState<PluginsPage> {
       ),
     );
     if (confirmed != true || !mounted) return;
-    await _installRemote(plugin.package, expectedSha256: plugin.sha256);
+    await _installRemote(package, expectedSha256: plugin.sha256);
   }
 
   Future<void> _installRemote(Uri uri, {String? expectedSha256}) async {
@@ -416,6 +469,7 @@ class _PluginsPageState extends ConsumerState<PluginsPage> {
 
         return LekisPanel(
           title: PluginStrings.addSource,
+          subtitle: PluginStrings.repoHint,
           body: TextFormField(
             key: field,
             controller: controller,
@@ -424,7 +478,7 @@ class _PluginsPageState extends ConsumerState<PluginsPage> {
             autocorrect: false,
             autovalidateMode: AutovalidateMode.onUserInteractionIfError,
             validator: (value) {
-              final url = normalizePluginSourceUrl(value ?? '');
+              final url = resolveCommunitySourceInput(value ?? '');
               final sources = ref.read(pluginSourcesProvider).value ?? [];
               return url == null ||
                       url == defaultPluginSourceUrl ||
@@ -453,7 +507,8 @@ class _PluginsPageState extends ConsumerState<PluginsPage> {
     );
     controller.dispose();
     if (raw == null || !mounted) return;
-    final added = await ref.read(pluginSourcesProvider.notifier).add(raw);
+    final resolved = resolveCommunitySourceInput(raw) ?? raw;
+    final added = await ref.read(pluginSourcesProvider.notifier).add(resolved);
     if (!mounted) return;
     showFeatureSnack(
       context,
@@ -683,6 +738,15 @@ class _PluginsPageState extends ConsumerState<PluginsPage> {
                             SettingsGroup(
                               children: [
                                 SettingsTile(
+                                  icon: Icons.data_object_rounded,
+                                  title: PluginStrings.importRule,
+                                  subtitle: Text(
+                                    PluginStrings.importRuleSubtitle,
+                                  ),
+                                  chevron: true,
+                                  onTap: _installing ? null : _importRule,
+                                ),
+                                SettingsTile(
                                   icon: Icons.folder_zip_outlined,
                                   title: PluginStrings.installZip,
                                   chevron: true,
@@ -752,19 +816,34 @@ class _PluginsPageState extends ConsumerState<PluginsPage> {
     required bool available,
   }) {
     return SettingsTile(
-      icon: Icons.extension_outlined,
+      icon: plugin.isRule
+          ? Icons.data_object_rounded
+          : Icons.extension_outlined,
       title: plugin.name,
-      annotation: installed ? PluginStrings.installed : null,
+      annotation: installed
+          ? PluginStrings.installed
+          : (plugin.isRule ? PluginStrings.ruleBadge : null),
       subtitle: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'v${plugin.version}',
+            [
+              'v${plugin.version}',
+              if (plugin.author != null && plugin.author!.isNotEmpty)
+                plugin.author!,
+            ].join(' · '),
             style: Theme.of(context).textTheme.bodySmall,
           ),
           if (plugin.description.isNotEmpty) ...[
             const SizedBox(height: LekisSpacing.xs),
             Text(plugin.description),
+          ],
+          if (plugin.network.isNotEmpty) ...[
+            const SizedBox(height: LekisSpacing.xs),
+            Text(
+              '${PluginStrings.network}：${plugin.network.join('、')}',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
           ],
           if (!installed) ...[
             const SizedBox(height: LekisSpacing.sm),
@@ -776,148 +855,6 @@ class _PluginsPageState extends ConsumerState<PluginsPage> {
             ),
           ],
         ],
-      ),
-    );
-  }
-}
-
-/// 一个插件占分组里的一行：名称、版本 / 类型、ID、权限或清单错误；
-/// 右侧是启用开关和移除按钮。点整行打开详情与设置。
-class _PluginRow extends StatelessWidget {
-  const _PluginRow({
-    super.key,
-    required this.plugin,
-    required this.busy,
-    required this.onToggle,
-    required this.onRemove,
-    required this.onOpen,
-  });
-
-  final PluginInfoDto plugin;
-  final bool busy;
-  final ValueChanged<bool> onToggle;
-  final VoidCallback onRemove;
-  final VoidCallback onOpen;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = context.lekisColors;
-    final hasError = plugin.error != null;
-    return InkWell(
-      onTap: onOpen,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(
-          horizontal: LekisSpacing.lg,
-          vertical: LekisSpacing.md,
-        ),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            SettingsLeadingIcon(
-              hasError ? Icons.error_outline : Icons.extension_outlined,
-              color: hasError ? colors.danger : null,
-            ),
-            const SizedBox(width: LekisSpacing.lg),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Flexible(
-                        child: Text(
-                          plugin.name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.bodyLarge,
-                        ),
-                      ),
-                      if (hasError) ...[
-                        const SizedBox(width: LekisSpacing.xs),
-                        Text(
-                          PluginStrings.manifestError,
-                          style: theme.textTheme.labelSmall?.copyWith(
-                            color: colors.danger,
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                  const SizedBox(height: LekisSpacing.xxs),
-                  Text(
-                    pluginSummaryLine(plugin),
-                    style: theme.textTheme.bodySmall,
-                  ),
-                  Text(
-                    plugin.id,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodySmall,
-                  ),
-                  const SizedBox(height: LekisSpacing.xs),
-                  if (hasError)
-                    _InlineError(message: plugin.error!)
-                  else
-                    Text(
-                      pluginPermissionSummary(plugin.permissions),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.bodySmall,
-                    ),
-                ],
-              ),
-            ),
-            const SizedBox(width: LekisSpacing.sm),
-            if (busy)
-              const Padding(
-                padding: EdgeInsets.all(LekisSpacing.md),
-                child: SizedBox.square(
-                  dimension: LekisSpacing.lg,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                ),
-              )
-            else
-              LekisSwitch(
-                value: plugin.enabled,
-                onChanged: hasError ? null : onToggle,
-              ),
-            settingsAlignTrailing(
-              IconButton(
-                tooltip: PluginStrings.remove,
-                onPressed: busy ? null : onRemove,
-                color: colors.onSurfaceVariant,
-                icon: const Icon(Icons.delete_outline_rounded),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _InlineError extends StatelessWidget {
-  const _InlineError({required this.message});
-
-  final String message;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = context.lekisColors;
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(LekisSpacing.sm),
-      decoration: BoxDecoration(
-        color: colors.danger.withValues(alpha: 0.08),
-        borderRadius: BorderRadius.circular(LekisRadius.sm),
-      ),
-      child: Text(
-        message,
-        maxLines: 4,
-        overflow: TextOverflow.ellipsis,
-        style: theme.textTheme.bodySmall?.copyWith(color: colors.danger),
       ),
     );
   }

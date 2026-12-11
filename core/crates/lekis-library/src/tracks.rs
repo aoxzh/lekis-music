@@ -847,6 +847,89 @@ impl Library {
         })
         .await
     }
+
+    /// 列出尚未有 ReplayGain 响度信息的本地音频文件（PLY-03 后台 EBU R128 扫描用）。
+    ///
+    /// 返回 `(file_id, track_id, source_id, root_path, rel_path)`。
+    pub async fn list_local_files_missing_replaygain(
+        &self,
+        limit: u32,
+    ) -> Result<Vec<(i64, TrackId, lekis_types::SourceId, String, String)>> {
+        let limit = limit.clamp(1, 500);
+        self.read(move |c| {
+            let mut stmt = c
+                .prepare_cached(
+                    "SELECT f.id, tf.track_id, s.id, s.root_path, f.path
+                     FROM file f
+                     JOIN track_file tf ON tf.file_id = f.id
+                     JOIN source s ON s.id = f.source_id
+                     WHERE s.kind = 'local'
+                       AND f.unreadable = 0
+                       AND (f.replaygain_json IS NULL
+                            OR f.replaygain_json = ''
+                            OR f.replaygain_json = '{}'
+                            OR f.replaygain_json NOT LIKE '%track_gain_db%')
+                     GROUP BY f.id
+                     ORDER BY f.id
+                     LIMIT ?1",
+                )
+                .db()?;
+            let rows = stmt
+                .query_map(params![limit], |r| {
+                    Ok((
+                        r.get::<_, i64>(0)?,
+                        TrackId(r.get::<_, i64>(1)?),
+                        lekis_types::SourceId(r.get::<_, i64>(2)?),
+                        r.get::<_, String>(3)?,
+                        r.get::<_, String>(4)?,
+                    ))
+                })
+                .db()?;
+            rows.collect::<rusqlite::Result<Vec<_>>>().db()
+        })
+        .await
+    }
+
+    /// 写回单个文件的 EBU R128 / ReplayGain 响度测量结果（PLY-03）。
+    pub async fn update_file_replaygain(
+        &self,
+        file_id: i64,
+        rg: lekis_types::ReplayGain,
+    ) -> Result<()> {
+        let json = serde_json::to_string(&rg)
+            .map_err(|e| LekisError::internal(format!("serialize replaygain: {e}")))?;
+        self.write(move |c| {
+            c.execute(
+                "UPDATE file SET replaygain_json = ?2 WHERE id = ?1",
+                params![file_id, json],
+            )
+            .db()?;
+            Ok(())
+        })
+        .await
+    }
+
+    /// 写回曲目的 AcoustID 音频指纹与 MusicBrainz Recording ID（ENR-05）。
+    pub async fn update_track_acoustid_and_mbid(
+        &self,
+        track_id: TrackId,
+        acoustid: Option<String>,
+        mbid_recording: Option<String>,
+    ) -> Result<()> {
+        self.write(move |c| {
+            c.execute(
+                "UPDATE track
+                 SET acoustid = COALESCE(?2, acoustid),
+                     mbid_recording = COALESCE(?3, mbid_recording),
+                     updated_at = ?4
+                 WHERE id = ?1",
+                params![track_id.0, acoustid, mbid_recording, now_ms()],
+            )
+            .db()?;
+            Ok(())
+        })
+        .await
+    }
 }
 
 /// 一首歌的用户状态（跨设备同步的部分）。

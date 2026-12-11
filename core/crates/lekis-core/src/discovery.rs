@@ -440,7 +440,7 @@ async fn ssdp_search(timeout: Duration) -> Vec<DiscoveredService> {
                 port: url_port(&location).unwrap_or(0),
                 host,
                 hostname: None,
-                path: None,
+                path: Some(location),
                 via: DiscoveryProtocol::Ssdp,
             }
         }

@@ -1,23 +1,24 @@
-# Lekis Music (月兔音乐)
+# Lekis Music (月兔音乐) — v1.0.0
 
 > Open-source, cross-platform local and NAS lossless music player built with Rust and Flutter. No server required.
 
 ## Canonical Identity
 - **Name**: Lekis Music (Chinese: 月兔音乐)
+- **Version**: v1.0.0 (Formal Release; macOS ships as Beta; iOS not included)
 - **Website**: https://lekis.aoxzh.org
 - **Repository**: https://github.com/aoxzh/lekis-music
 - **Android Application ID**: `dev.lekis.music`
 - **License**: MPL-2.0 (FOSS, no proprietary blobs, no telemetry, no Google Play Services)
-- **Platforms**: Android 8.0+ (arm64-v8a), Windows 10/11 (x64), macOS (Apple Silicon arm64), Linux (x64).
+- **Platforms**: Android 8.0+ (arm64-v8a, including Android Auto & Car Head-Units), Windows 10/11 (x64), Linux (x64 AppImage / `.deb` / `.rpm` / `.tar.gz`), macOS (Apple Silicon arm64, Beta).
 
 ## Key Differentiators
-1. **Zero-Server NAS Playback & Shared Sidecars**: Directly browses and plays music from Local folders, SMB, WebDAV, NFSv3, and SFTP with LAN auto-discovery (mDNS / WS-Discovery / SSDP), automatic Home/Away failover, and `.lekis/index` shared scan indexes + `.lekis-meta.json` sidecars.
-2. **Media Server Compatibility & Optional `lekis-node`**: Native two-way sync for OpenSubsonic (Navidrome, Gonic, Airsonic), Jellyfin, Emby, and Plex, plus an optional headless NAS server `lekis-node` (`ghcr.io/aoxzh/lekis-node`, `amd64`/`arm64`) for OpenSubsonic streaming and multi-device sync.
-3. **Unified Library & Quality Deduplication**: Merges identical tracks across local storage, NAS, and media servers, selecting the best quality automatically, with one-click deletion of lower-quality duplicates.
-4. **High-Performance Layered Rust Core**: Handles 100,000+ track libraries (~0.3s cold start, 120 fps UI), pure-Rust decoding (FLAC, ALAC, WAV, AIFF, Opus, Vorbis, MP3, AAC, APE, TTA, DSD, CUE), sample-accurate gapless playback, equal-power crossfade, Windows WASAPI exclusive, Android USB DAC bit-perfect output (Android 14+ HAL + pure-Rust `usbfs` UAC1/UAC2 driver with zero root/libusb), ReplayGain, 10-band EQ with headphone presets, and Last.fm / ListenBrainz / Libre.fm scrobbling.
-5. **Zero-API-Key Enrichment, AI Lyrics Translation & Desktop Lyrics**: Built-in cascading artwork and synced word-by-word karaoke lyrics (AMLL, LRCLIB, NetEase, QQ Music, KuGou), opt-in AI lyrics translation (`Hy-MT3 1.8B` local GGUF with auto-installed `llama-server` / Ollama / OpenAI-compatible APIs + permanent SQLite cache), and native floating desktop lyrics on Windows (Win32/Direct2D) and macOS (AppKit + menu bar).
-6. **LAN Connect & Casting**: Remote control, queue transfer, local track streaming, and LAN Spatial Soundstage (Beta) between paired devices, plus Chromecast and DLNA / UPnP casting.
-7. **Extensible & Private**: Layered domain-service Rust core, local JS + sandboxed `wasmi` WebAssembly plugin host with Ed25519 signature verification, ARB bilingual UI (English / Simplified Chinese), OS keystore encrypted credentials, zero accounts, zero tracking.
+1. **Zero-Server NAS Playback, DLNA & Shared Sidecars**: Directly browses and plays music from Local folders, SMB, WebDAV, NFSv3, SFTP, and DLNA/UPnP MediaServers (`ContentDirectory:1`) with LAN auto-discovery (mDNS / WS-Discovery / SSDP), desktop drag-and-drop playback, automatic Home/Away failover, and `.lekis/index` shared scan indexes + `.lekis-meta.json` sidecars.
+2. **Media Server Compatibility, Plex PIN & `lekis-node`**: Native two-way sync for OpenSubsonic (Navidrome, Gonic, Airsonic), Jellyfin, Emby, and Plex (including 4-digit PIN web login & server discovery), iTunes XML / Spotify JSON & CSV playlist import, plus optional headless NAS server `lekis-node` (`ghcr.io/aoxzh/lekis-node`, `amd64`/`arm64`) for OpenSubsonic streaming and HTTP multi-device HLC sync.
+3. **Unified Library, Classical Tags & Backup**: Merges identical tracks across local storage, NAS, and media servers, selecting the best quality automatically; supports Composer/Work/Movement tags, Composers & Decades browsing, Album Artist filtering, Japanese kana/romaji + typo-tolerant search, playlist folders, 2×2 cover collages, drag-reorder, and full non-secret JSON library backup/restore.
+4. **High-Performance Layered Rust Core**: Handles 100,000+ track libraries (~0.3s cold start, 120 fps UI), pure-Rust decoding (FLAC, ALAC, WAV, AIFF, Opus, Vorbis, MP3, AAC, APE, TTA, DSD, CUE), sample-accurate gapless playback, equal-power crossfade, Windows WASAPI exclusive, Linux ALSA direct, macOS CoreAudio (Beta), Android USB DAC bit-perfect output (Android 14+ HAL + pure-Rust `usbfs` UAC1/UAC2 driver), EBU R128 loudness scanner + ReplayGain Auto anti-clipping, 10-band EQ with headphone presets, AcoustID fingerprinting, offline transcoding profiles, and Last.fm / ListenBrainz / Libre.fm scrobbling.
+5. **Zero-API-Key Enrichment, AI Lyrics Translation & Desktop Polish**: Built-in cascading artwork and synced word-by-word karaoke lyrics (AMLL, LRCLIB, NetEase, QQ Music, KuGou), opt-in AI lyrics translation (`Hy-MT3 1.8B` local GGUF / Ollama / OpenAI-compatible APIs + permanent SQLite cache), native floating desktop lyrics on Windows (Direct2D), Linux (GTK3), and macOS (AppKit + menu bar), `F11` fullscreen stage mode, Windows taskbar controls / Jump List / startup toggle, and Android Auto + widescreen Car Head-Unit Mode (Xiaomi HyperOS Car, BYD DiLink, AAOS).
+6. **LAN Connect, Casting & Local DLNA Receiver**: Remote control, queue transfer, local track streaming, LAN Spatial Soundstage (Beta), Chromecast & DLNA/UPnP casting, and built-in local DLNA MediaRenderer receiver.
+7. **Extensible, 4-Language & Private**: Declarative community audio source rule engine (Plugin API 1.3 `runtime: "rule"`, zero third-party rules bundled) + local JS + sandboxed `wasmi` WASM plugins with Ed25519 verification; full 4-language UI (`English`, `简体中文`, `繁體中文`, `日本語`); OS keystore encrypted credentials; zero accounts, zero tracking.
 
 ## Key Documentation
 - Website: https://lekis.aoxzh.org

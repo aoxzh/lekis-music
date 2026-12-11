@@ -1,0 +1,105 @@
+{
+  "$schema": "../../schema/plugin.schema.json",
+  "id": "dev.lekis.example.open-archive-rule",
+  "name": "Internet Archive Open Audio（规则示例）",
+  "version": "1.0.0",
+  "apiVersion": "1.3",
+  "minAppVersion": "0.11.4",
+  "runtime": "rule",
+  "kinds": ["source"],
+  "author": "Lekis",
+  "homepage": "https://archive.org/details/audio",
+  "permissions": {
+    "network": ["archive.org", "*.archive.org"]
+  },
+  "rule": {
+    "baseUrl": "https://archive.org",
+    "headers": {
+      "Accept": "application/json"
+    },
+    "search": {
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/advancedsearch.php",
+        "query": {
+          "q": "({{query}}) AND mediatype:audio",
+          "fl[]": "identifier,title,creator",
+          "rows": "{{limit}}",
+          "page": "{{page}}",
+          "output": "json"
+        }
+      },
+      "list": "$.response.docs[*]",
+      "fields": {
+        "id": "$.identifier",
+        "title": "$.title || $.identifier",
+        "artists": "$.creator",
+        "artworkUrl": {
+          "path": "$.identifier",
+          "template": "https://archive.org/services/img/{{value}}"
+        }
+      },
+      "pageParam": {
+        "start": 1,
+        "mode": "page"
+      }
+    },
+    "stream": {
+      "steps": [
+        {
+          "request": {
+            "url": "{{baseUrl}}/metadata/{{id}}/files"
+          },
+          "extract": {
+            "audioFile": {
+              "path": "$.result[*].name",
+              "regex": "([^\",\\[\\]]+\\.(?:flac|mp3|ogg|m4a|opus))",
+              "group": 1
+            }
+          }
+        }
+      ],
+      "url": "{{baseUrl}}/download/{{id}}/{{vars.audioFile}}"
+    },
+    "browse": {
+      "root": [
+        {
+          "kind": "folder",
+          "id": "collection:opensource_audio",
+          "title": "Community Audio",
+          "subtitle": "Public-domain & Creative Commons recordings on archive.org"
+        }
+      ],
+      "routes": [
+        {
+          "prefix": "collection:",
+          "request": {
+            "url": "{{baseUrl}}/advancedsearch.php",
+            "query": {
+              "q": "collection:{{param}} AND mediatype:audio",
+              "fl[]": "identifier,title,creator",
+              "rows": "{{limit}}",
+              "page": "{{page}}",
+              "output": "json"
+            }
+          },
+          "list": "$.response.docs[*]",
+          "itemKind": "track",
+          "trackFields": {
+            "id": "$.identifier",
+            "title": "$.title || $.identifier",
+            "artists": "$.creator",
+            "artworkUrl": {
+              "path": "$.identifier",
+              "template": "https://archive.org/services/img/{{value}}"
+            }
+          },
+          "pageParam": {
+            "start": 1,
+            "mode": "page"
+          }
+        }
+      ]
+    }
+  }
+}

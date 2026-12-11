@@ -49,11 +49,14 @@ regex = "1"
 zip.workspace = true
 # 多地址媒体服务器故障转移（SRC-14）实现 MediaServer trait。
 async-trait.workspace = true
+# 本机 DLNA MediaRenderer 接收端（CST-04）HTTP/SOAP 服务。
+axum.workspace = true
+# 后台 EBU R128 响度计算（PLY-03）。
+ebur128.workspace = true
 
 [dev-dependencies]
 # 测试里造 PNG 封面（缩略图按需生成、接受封面候选）。
 tokio = { workspace = true, features = ["rt-multi-thread", "macros"] }
-axum.workspace = true
 
 [lints]
 workspace = true

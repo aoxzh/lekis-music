@@ -10,6 +10,7 @@ import 'package:lekis/src/features/library/library_providers.dart'
 import 'package:lekis/src/features/mini_mode/mini_mode_controller.dart';
 import 'package:lekis/src/features/library/widgets/track_actions.dart'
     show LovedButton;
+import 'package:lekis/src/features/now_playing/fullscreen_stage_page.dart';
 import 'package:lekis/src/features/now_playing/now_playing_providers.dart';
 import 'package:lekis/src/features/player/player_providers.dart';
 import 'package:lekis/src/features/player/queue_view.dart';
@@ -194,6 +195,18 @@ class PlayerBar extends ConsumerWidget {
               onPressed: () => ref.read(miniModeProvider.notifier).enter(),
               icon: const Icon(Icons.picture_in_picture_alt_rounded),
             ),
+          IconButton(
+            key: const ValueKey('player-bar.fullscreen-stage'),
+            tooltip: context.l10n.pick('全屏舞台 (F11)', 'Fullscreen Stage (F11)'),
+            constraints: const BoxConstraints(minWidth: 38, minHeight: 38),
+            onPressed: !hasTrack
+                ? null
+                : () => Navigator.of(
+                    context,
+                    rootNavigator: true,
+                  ).push(FullscreenStagePage.route()),
+            icon: const Icon(Icons.fullscreen_rounded),
+          ),
         ],
       ),
     );

@@ -50,8 +50,12 @@ const LOCALITY_UNKNOWN: i64 = 5_000;
 fn locality(kind: SourceKind, net: NetworkContext) -> i64 {
     match kind {
         SourceKind::Local => LOCALITY_LOCAL,
-        // 局域网共享：在家最好，在外基本不可达。
-        SourceKind::Smb | SourceKind::WebDav | SourceKind::Nfs | SourceKind::Sftp => match net {
+        // 局域网共享与 DLNA：在家最好，在外基本不可达。
+        SourceKind::Smb
+        | SourceKind::WebDav
+        | SourceKind::Nfs
+        | SourceKind::Sftp
+        | SourceKind::Dlna => match net {
             NetworkContext::Home => LOCALITY_LAN,
             NetworkContext::Away => LOCALITY_LAN - PENALTY_LOCAL_NETWORK_AWAY,
         },

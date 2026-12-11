@@ -106,6 +106,15 @@ pub(crate) fn parse(xml: &str) -> Result<XmlElement> {
                     top.text.push_str(&raw);
                 }
             }
+            Event::GeneralRef(reference) => {
+                let raw = format!("&{};", reference.as_ref());
+                let decoded = quick_xml::escape::unescape(&raw)
+                    .map(|cow| cow.into_owned())
+                    .unwrap_or(raw);
+                if let Some(top) = stack.last_mut() {
+                    top.text.push_str(&decoded);
+                }
+            }
             Event::Eof => break,
             // 注释、声明、处理指令、DTD、未解析的实体引用都不影响取值。
             _ => {}

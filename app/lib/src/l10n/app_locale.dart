@@ -1,4 +1,4 @@
-// 应用语言偏好：跟随系统 / 简体中文 / English。
+// 应用语言偏好：跟随系统 / 简体中文 / 繁體中文 / English / 日本語。
 //
 // 持久化到核心设置库（`ui.locale`），首帧前恢复，切换后整套界面实时生效。
 
@@ -12,7 +12,9 @@ const String appLocaleSettingKey = 'ui.locale';
 enum AppLocalePreference {
   system('system'),
   zh('zh'),
-  en('en');
+  zhTw('zh_TW'),
+  en('en'),
+  ja('ja');
 
   const AppLocalePreference(this.storageValue);
 
@@ -21,7 +23,9 @@ enum AppLocalePreference {
   Locale? get locale => switch (this) {
     AppLocalePreference.system => null,
     AppLocalePreference.zh => const Locale('zh', 'CN'),
+    AppLocalePreference.zhTw => const Locale('zh', 'TW'),
     AppLocalePreference.en => const Locale('en', 'US'),
+    AppLocalePreference.ja => const Locale('ja', 'JP'),
   };
 
   static AppLocalePreference fromStorage(String? value) => values.firstWhere(
@@ -29,6 +33,30 @@ enum AppLocalePreference {
     orElse: () => AppLocalePreference.system,
   );
 }
+
+/// 将系统或用户请求的 [Locale] 归一化到月兔支持的四种界面语言。
+Locale resolveLekisLocale(Locale? locale) {
+  if (locale == null) return const Locale('en', 'US');
+  if (locale.languageCode == 'ja') return const Locale('ja', 'JP');
+  if (locale.languageCode == 'zh') {
+    final country = locale.countryCode?.toUpperCase();
+    if (locale.scriptCode == 'Hant' ||
+        country == 'TW' ||
+        country == 'HK' ||
+        country == 'MO') {
+      return const Locale('zh', 'TW');
+    }
+    return const Locale('zh', 'CN');
+  }
+  return const Locale('en', 'US');
+}
+
+const List<Locale> kLekisSupportedLocales = [
+  Locale('zh', 'CN'),
+  Locale('zh', 'TW'),
+  Locale('en', 'US'),
+  Locale('ja', 'JP'),
+];
 
 final appLocaleProvider =
     NotifierProvider<AppLocaleNotifier, AppLocalePreference>(

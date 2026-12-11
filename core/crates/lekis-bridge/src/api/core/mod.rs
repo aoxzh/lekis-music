@@ -112,3 +112,18 @@ pub fn recent_logs(limit: u32) -> Vec<String> {
 pub fn clear_logs() {
     lekis_core::logs::clear();
 }
+
+// ---- Windows 开机自启（PTF-01）----
+
+/// 查询是否已开启 Windows 开机自动启动。
+#[frb(sync)]
+pub fn is_launch_at_startup_enabled() -> bool {
+    crate::windows_startup::is_launch_at_startup_enabled()
+}
+
+/// 开关 Windows 开机自动启动。
+#[frb(sync)]
+pub fn set_launch_at_startup(enabled: bool) -> Result<(), CoreError> {
+    crate::windows_startup::set_launch_at_startup(enabled)
+        .map_err(|msg| lekis_types::LekisError::new(lekis_types::ErrorCode::Io, msg).into())
+}

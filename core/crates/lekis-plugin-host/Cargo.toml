@@ -23,6 +23,10 @@ rquickjs.workspace = true
 wasmi.workspace = true
 # 宿主 API host.http 的后端。
 reqwest.workspace = true
+# 声明式社区规则运行时（JSONPath-lite / 线性时间正则 / URL 编码与解析）。
+percent-encoding.workspace = true
+regex.workspace = true
+url.workspace = true
 # spawn_blocking（跑 JS/WASM）、Mutex（串行化调用）、current_thread 运行时（HTTP 工作线程）。
 tokio = { workspace = true, features = ["rt", "sync", "time", "process", "io-util"] }
 

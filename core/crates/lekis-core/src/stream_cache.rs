@@ -93,6 +93,7 @@ impl StreamCacheManager {
                 | SourceKind::Jellyfin
                 | SourceKind::Emby
                 | SourceKind::Plex
+                | SourceKind::Dlna
         ) {
             return;
         }

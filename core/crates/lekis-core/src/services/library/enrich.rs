@@ -5,8 +5,8 @@ use crate::{
     artwork_local, connect, enrich,
     enrich::{ArtworkSearchResult, EnrichReport, EnrichSkip},
     lyrics_local,
-    runtime::Services,
-    search_apple_albums_with_token, sidecars, LekisCore,
+    runtime::{op_json, Services},
+    search_apple_albums_with_token, sidecars, sync_engine, LekisCore,
 };
 use lekis_library::{EnrichCandidateRow, LyricsRow};
 use lekis_types::*;
@@ -512,6 +512,18 @@ impl LibraryService {
         let s = self.services.clone();
         self.run(async move {
             s.library.set_lyrics_offset(id, offset_ms).await?;
+            if let Ok(track) = s.library.get_track(id).await {
+                let op = sync_engine::track_overlay_op(
+                    &s.clock,
+                    &track.uid.0,
+                    "lyrics_offset_ms",
+                    Some(serde_json::json!(i64::from(offset_ms))),
+                );
+                let _ = s
+                    .library
+                    .enqueue_sync_op(op.hlc.to_string(), op_json(&op)?)
+                    .await;
+            }
             if let Err(error) = sidecars::persist_metadata_for_track(&s, id).await {
                 tracing::debug!(
                     target: "core::sidecars",

@@ -20,11 +20,18 @@ class PluginListNotifier extends AsyncNotifier<List<PluginInfoDto>> {
     state = await AsyncValue.guard(core.plugins);
   }
 
-  /// 从文件夹或 zip 安装，然后刷新列表。
+  /// 从文件夹或 zip 或 .json 规则文件安装，然后刷新列表。
   Future<PluginInfoDto> install(String path) async {
     final plugin = await core.installPluginFromPath(path: path);
     await _reloadData();
     return plugin;
+  }
+
+  /// 从文本导入单条或多条声明式社区规则（JSON / 数组 / `lekis://rule/...`），然后刷新列表。
+  Future<List<PluginInfoDto>> installRuleText(String rawInput) async {
+    final installed = await core.installRuleText(rawInput: rawInput);
+    await _reloadData();
+    return installed;
   }
 
   Future<void> setEnabled(String pluginId, bool enabled) async {

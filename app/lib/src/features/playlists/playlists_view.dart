@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lekis/src/features/library/library_actions.dart';
 import 'package:lekis/src/features/library/library_providers.dart';
 import 'package:lekis/src/features/library/widgets/page_gutter.dart';
+import 'package:lekis/src/features/playlists/external_playlist_import_sheet.dart';
 import 'package:lekis/src/features/playlists/playlist_actions.dart';
 import 'package:lekis/src/features/playlists/playlist_cover.dart';
 import 'package:lekis/src/features/playlists/playlist_detail_page.dart';
@@ -65,12 +66,106 @@ class PlaylistsView extends ConsumerWidget {
     await importPlaylistM3uFlow(context, ref, scope: scope);
   }
 
+  Future<void> _importExternal(BuildContext context, WidgetRef ref) async {
+    await showExternalPlaylistImportSheet(context, ref, scope: scope);
+  }
+
+  Future<void> _createFolder(BuildContext context, WidgetRef ref) async {
+    final name = await askPlaylistName(
+      context,
+      title: context.l10n.pick('新建歌单文件夹', 'New playlist folder'),
+      confirm: PlaylistStrings.create,
+    );
+    if (name == null || !context.mounted) return;
+    try {
+      await core.createPlaylistFolder(name: name);
+      ref.invalidate(playlistFoldersProvider);
+    } catch (e) {
+      if (context.mounted) showPlaylistError(context, e);
+    }
+  }
+
+  Future<void> _renameFolder(
+    BuildContext context,
+    WidgetRef ref,
+    PlaylistFolderDto folder,
+  ) async {
+    final name = await askPlaylistName(
+      context,
+      title: context.l10n.pick('重命名文件夹', 'Rename folder'),
+      initial: folder.name,
+      confirm: PlaylistStrings.save,
+    );
+    if (name == null || !context.mounted) return;
+    try {
+      await core.renamePlaylistFolder(uid: folder.uid, name: name);
+      ref.invalidate(playlistFoldersProvider);
+    } catch (e) {
+      if (context.mounted) showPlaylistError(context, e);
+    }
+  }
+
+  Future<void> _deleteFolder(
+    BuildContext context,
+    WidgetRef ref,
+    PlaylistFolderDto folder,
+  ) async {
+    try {
+      await core.deletePlaylistFolder(uid: folder.uid);
+      ref.invalidate(playlistFoldersProvider);
+      ref.invalidate(playlistsProvider);
+    } catch (e) {
+      if (context.mounted) showPlaylistError(context, e);
+    }
+  }
+
+  Future<void> _moveToFolder(
+    BuildContext context,
+    WidgetRef ref,
+    PlaylistDto playlist,
+    List<PlaylistFolderDto> folders,
+  ) async {
+    const rootSentinel = '__root__';
+    final picked = await showLekisActionList<String>(
+      context,
+      title: context.l10n.pick('移动到文件夹', 'Move to folder'),
+      actions: [
+        LekisMenuAction(
+          rootSentinel,
+          Icons.folder_off_outlined,
+          context.l10n.pick('根目录（移出文件夹）', 'Root (no folder)'),
+          enabled: playlist.folderUid != null,
+        ),
+        for (final folder in folders)
+          LekisMenuAction(
+            folder.uid,
+            Icons.folder_outlined,
+            folder.name,
+            enabled: playlist.folderUid != folder.uid,
+          ),
+      ],
+    );
+    if (picked == null || !context.mounted) return;
+    try {
+      await core.setPlaylistFolder(
+        playlistId: playlist.id,
+        folderUid: picked == rootSentinel ? null : picked,
+      );
+      ref.invalidate(playlistsProvider);
+      ref.invalidate(playlistFoldersProvider);
+    } catch (e) {
+      if (context.mounted) showPlaylistError(context, e);
+    }
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final colors = context.lekisColors;
     final gutter = pageGutterOf(context);
     final playlists = ref.watch(playlistsProvider);
+    final folders =
+        ref.watch(playlistFoldersProvider).value ?? const <PlaylistFolderDto>[];
     final mediaServers = ref.watch(mediaServerSourcesProvider);
 
     return Column(
@@ -122,9 +217,24 @@ class PlaylistsView extends ConsumerWidget {
                     label: Text(PlaylistStrings.newSmartPlaylist),
                   ),
                   OutlinedButton.icon(
+                    onPressed: () => _createFolder(context, ref),
+                    icon: const Icon(Icons.create_new_folder_outlined),
+                    label: Text(context.l10n.pick('新建文件夹', 'New folder')),
+                  ),
+                  OutlinedButton.icon(
                     onPressed: () => _import(context, ref),
                     icon: const Icon(Icons.file_open_rounded),
                     label: Text(PlaylistStrings.importPlaylist),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: () => _importExternal(context, ref),
+                    icon: const Icon(Icons.library_add_rounded),
+                    label: Text(
+                      context.l10n.pick(
+                        '导入 iTunes / Spotify',
+                        'Import iTunes / Spotify',
+                      ),
+                    ),
                   ),
                   if (mediaServers.isNotEmpty)
                     OutlinedButton.icon(
@@ -178,10 +288,59 @@ class PlaylistsView extends ConsumerWidget {
               ),
             ),
             data: (items) {
-              if (items.isEmpty) return const _EmptyPlaylists();
+              if (items.isEmpty && folders.isEmpty) {
+                return const _EmptyPlaylists();
+              }
+              final folderUids = {for (final f in folders) f.uid};
+              final byFolder = <String, List<PlaylistDto>>{
+                for (final f in folders) f.uid: <PlaylistDto>[],
+              };
+              final rootItems = <PlaylistDto>[];
+              for (final playlist in items) {
+                final fuid = playlist.folderUid;
+                if (fuid != null && folderUids.contains(fuid)) {
+                  byFolder[fuid]!.add(playlist);
+                } else {
+                  rootItems.add(playlist);
+                }
+              }
+
+              Widget buildTile(PlaylistDto playlist) => _PlaylistTile(
+                playlist: playlist,
+                onOpen: () => Navigator.of(
+                  context,
+                ).push(PlaylistDetailPage.route(playlist.id, scope: scope)),
+                onRename: () => renamePlaylistFlow(context, ref, playlist),
+                onMoveToFolder: folders.isNotEmpty || playlist.folderUid != null
+                    ? () => _moveToFolder(context, ref, playlist, folders)
+                    : null,
+                onDelete: () async {
+                  final deleted = await deletePlaylistFlow(
+                    context,
+                    ref,
+                    playlist,
+                  );
+                  if (deleted) {
+                    ref.invalidate(playlistsProvider);
+                    ref.invalidate(playlistFoldersProvider);
+                  }
+                },
+                onEditRules: playlist.kind == PlaylistKindDto.smart
+                    ? () => Navigator.of(context).push(
+                        SmartPlaylistEditorPage.route(
+                          playlist.id,
+                          name: playlist.name,
+                        ),
+                      )
+                    : null,
+              );
+
               return RefreshIndicator(
-                onRefresh: () async => ref.invalidate(playlistsProvider),
-                child: ListView.builder(
+                onRefresh: () async {
+                  ref.invalidate(playlistsProvider);
+                  ref.invalidate(playlistFoldersProvider);
+                },
+                child: ListView(
                   physics: const AlwaysScrollableScrollPhysics(),
                   padding: EdgeInsets.fromLTRB(
                     gutter - LekisSpacing.sm,
@@ -189,34 +348,17 @@ class PlaylistsView extends ConsumerWidget {
                     gutter - LekisSpacing.sm,
                     scrollEndPadding(context),
                   ),
-                  itemCount: items.length,
-                  itemBuilder: (context, i) {
-                    final playlist = items[i];
-                    return _PlaylistTile(
-                      playlist: playlist,
-                      onOpen: () => Navigator.of(context).push(
-                        PlaylistDetailPage.route(playlist.id, scope: scope),
+                  children: [
+                    for (final folder in folders)
+                      _PlaylistFolderGroup(
+                        folder: folder,
+                        playlists: byFolder[folder.uid] ?? const [],
+                        tileBuilder: buildTile,
+                        onRename: () => _renameFolder(context, ref, folder),
+                        onDelete: () => _deleteFolder(context, ref, folder),
                       ),
-                      onRename: () =>
-                          renamePlaylistFlow(context, ref, playlist),
-                      onDelete: () async {
-                        final deleted = await deletePlaylistFlow(
-                          context,
-                          ref,
-                          playlist,
-                        );
-                        if (deleted) ref.invalidate(playlistsProvider);
-                      },
-                      onEditRules: playlist.kind == PlaylistKindDto.smart
-                          ? () => Navigator.of(context).push(
-                              SmartPlaylistEditorPage.route(
-                                playlist.id,
-                                name: playlist.name,
-                              ),
-                            )
-                          : null,
-                    );
-                  },
+                    for (final playlist in rootItems) buildTile(playlist),
+                  ],
                 ),
               );
             },
@@ -227,12 +369,108 @@ class PlaylistsView extends ConsumerWidget {
   }
 }
 
+class _PlaylistFolderGroup extends StatelessWidget {
+  const _PlaylistFolderGroup({
+    required this.folder,
+    required this.playlists,
+    required this.tileBuilder,
+    required this.onRename,
+    required this.onDelete,
+  });
+
+  final PlaylistFolderDto folder;
+  final List<PlaylistDto> playlists;
+  final Widget Function(PlaylistDto) tileBuilder;
+  final VoidCallback onRename;
+  final VoidCallback onDelete;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = context.lekisColors;
+    return Card(
+      elevation: 0,
+      margin: const EdgeInsets.only(bottom: LekisSpacing.sm),
+      color: colors.surfaceVariant.withValues(alpha: 0.35),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(LekisRadius.md),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: ExpansionTile(
+        initiallyExpanded: true,
+        shape: const Border(),
+        collapsedShape: const Border(),
+        leading: Icon(Icons.folder_rounded, color: colors.accent),
+        title: Text(
+          '${folder.name} (${playlists.length})',
+          style: theme.textTheme.titleSmall?.copyWith(
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            LekisActionMenuButton<String>(
+              title: folder.name,
+              tooltip: context.l10n.pick('文件夹操作', 'Folder actions'),
+              compact: true,
+              onSelected: (value) {
+                switch (value) {
+                  case 'rename':
+                    onRename();
+                  case 'delete':
+                    onDelete();
+                }
+              },
+              actions: () => [
+                LekisMenuAction(
+                  'rename',
+                  Icons.edit_outlined,
+                  PlaylistStrings.rename,
+                ),
+                LekisMenuAction(
+                  'delete',
+                  Icons.delete_outline_rounded,
+                  PlaylistStrings.delete,
+                  startsGroup: true,
+                  destructive: true,
+                ),
+              ],
+            ),
+            const Icon(Icons.expand_more_rounded),
+          ],
+        ),
+        childrenPadding: const EdgeInsets.only(
+          left: LekisSpacing.md,
+          right: LekisSpacing.xs,
+          bottom: LekisSpacing.xs,
+        ),
+        children: [
+          if (playlists.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: LekisSpacing.sm),
+              child: Text(
+                context.l10n.pick('文件夹内暂无歌单', 'No playlists in this folder'),
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: colors.onSurfaceVariant,
+                ),
+              ),
+            )
+          else
+            for (final playlist in playlists) tileBuilder(playlist),
+        ],
+      ),
+    );
+  }
+}
+
 class _PlaylistTile extends StatelessWidget {
   const _PlaylistTile({
     required this.playlist,
     required this.onOpen,
     required this.onRename,
     required this.onDelete,
+    this.onMoveToFolder,
     this.onEditRules,
   });
 
@@ -240,6 +478,7 @@ class _PlaylistTile extends StatelessWidget {
   final VoidCallback onOpen;
   final VoidCallback onRename;
   final VoidCallback onDelete;
+  final VoidCallback? onMoveToFolder;
   final VoidCallback? onEditRules;
 
   @override
@@ -291,6 +530,8 @@ class _PlaylistTile extends StatelessWidget {
                 onOpen();
               case 'rename':
                 onRename();
+              case 'move-folder':
+                onMoveToFolder?.call();
               case 'rules':
                 onEditRules?.call();
               case 'delete':
@@ -308,6 +549,12 @@ class _PlaylistTile extends StatelessWidget {
               Icons.edit_outlined,
               PlaylistStrings.rename,
             ),
+            if (onMoveToFolder != null)
+              LekisMenuAction(
+                'move-folder',
+                Icons.drive_file_move_outlined,
+                context.l10n.pick('移动到文件夹', 'Move to folder'),
+              ),
             if (onEditRules != null)
               LekisMenuAction(
                 'rules',

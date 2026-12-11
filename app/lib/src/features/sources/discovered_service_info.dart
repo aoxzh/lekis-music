@@ -10,7 +10,11 @@ extension DiscoveredServiceInfo on DiscoveredServiceDto {
   SourceKindDto get targetKind => switch (kind) {
     DiscoveredKindDto.webDav ||
     DiscoveredKindDto.webDavs => SourceKindDto.webDav,
-    DiscoveredKindDto.smb || DiscoveredKindDto.mediaServer => SourceKindDto.smb,
+    DiscoveredKindDto.mediaServer =>
+      (path ?? '').trim().startsWith('http')
+          ? SourceKindDto.dlna
+          : SourceKindDto.smb,
+    DiscoveredKindDto.smb => SourceKindDto.smb,
   };
 
   String get kindLabel => switch (kind) {
@@ -35,17 +39,20 @@ extension DiscoveredServiceInfo on DiscoveredServiceDto {
 
   /// 展示给用户看的连接地址：`host:port`，WebDAV 带上路径。
   String get addressLine {
+    final path = (this.path ?? '').trim();
+    if (path.startsWith('http://') || path.startsWith('https://')) {
+      return path;
+    }
     final hostPart = host.contains(':') && !host.startsWith('[')
         ? '[$host]'
         : host;
     final port = this.port > 0 ? ':${this.port}' : '';
-    final path = (this.path ?? '').trim();
     final suffix = path.isEmpty ? '' : (path.startsWith('/') ? path : '/$path');
     return '$hostPart$port$suffix';
   }
 
-  /// DLNA 不是 Lekis 音源，只作为「可能提供 SMB 共享」的提示。
-  String? get note => kind == DiscoveredKindDto.mediaServer
+  String? get note => kind == DiscoveredKindDto.mediaServer &&
+          !(path ?? '').trim().startsWith('http')
       ? SourcesStrings.discoveryDlnaNote
       : null;
 }

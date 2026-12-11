@@ -8,7 +8,7 @@ import '../error.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
 
 class CoreConfigDto {
   final String dataDir;
@@ -127,6 +127,104 @@ enum DiscoveryProtocolDto {
 
 enum PlatformDto { android, windows, linux }
 
+/// Plex PIN / 二维码授权会话（SRC-06）。
+class PlexPinDto {
+  final PlatformInt64 id;
+  final String code;
+  final String clientIdentifier;
+  final String authUrl;
+  final PlatformInt64 expiresIn;
+
+  const PlexPinDto({
+    required this.id,
+    required this.code,
+    required this.clientIdentifier,
+    required this.authUrl,
+    required this.expiresIn,
+  });
+
+  @override
+  int get hashCode =>
+      id.hashCode ^
+      code.hashCode ^
+      clientIdentifier.hashCode ^
+      authUrl.hashCode ^
+      expiresIn.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is PlexPinDto &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          code == other.code &&
+          clientIdentifier == other.clientIdentifier &&
+          authUrl == other.authUrl &&
+          expiresIn == other.expiresIn;
+}
+
+/// Plex PIN 授权轮询状态（SRC-06）。
+class PlexPinStatusDto {
+  final bool authorized;
+  final String? authToken;
+  final PlatformInt64 expiresIn;
+
+  const PlexPinStatusDto({
+    required this.authorized,
+    this.authToken,
+    required this.expiresIn,
+  });
+
+  @override
+  int get hashCode =>
+      authorized.hashCode ^ authToken.hashCode ^ expiresIn.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is PlexPinStatusDto &&
+          runtimeType == other.runtimeType &&
+          authorized == other.authorized &&
+          authToken == other.authToken &&
+          expiresIn == other.expiresIn;
+}
+
+/// Plex 账号下自动发现的一台媒体服务器（SRC-06）。
+class PlexServerResourceDto {
+  final String name;
+  final String clientIdentifier;
+  final bool owned;
+  final List<String> connections;
+  final String? accessToken;
+
+  const PlexServerResourceDto({
+    required this.name,
+    required this.clientIdentifier,
+    required this.owned,
+    required this.connections,
+    this.accessToken,
+  });
+
+  @override
+  int get hashCode =>
+      name.hashCode ^
+      clientIdentifier.hashCode ^
+      owned.hashCode ^
+      connections.hashCode ^
+      accessToken.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is PlexServerResourceDto &&
+          runtimeType == other.runtimeType &&
+          name == other.name &&
+          clientIdentifier == other.clientIdentifier &&
+          owned == other.owned &&
+          connections == other.connections &&
+          accessToken == other.accessToken;
+}
+
 /// 服务器上的一个 SMB 共享或 NFS 导出。
 class ShareDto {
   /// 共享名（SMB）或导出路径（NFS）。
@@ -244,6 +342,7 @@ enum SourceKindDto {
   jellyfin,
   emby,
   plex,
+  dlna,
   radio,
   plugin,
 }

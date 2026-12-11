@@ -1,0 +1,60 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://lekis.fm/schema/rule-catalog.schema.json",
+  "title": "Lekis Community Plugin & Rule Catalog (index.json / catalog.json)",
+  "description": "社区维护的插件与声明式音源规则仓库索引格式。既兼容标准 { version: 1, plugins: [...] }（含 .zip 与 .json 规则），也兼容类 Kazumi 风格的扁平规则数组 index.json。",
+  "oneOf": [
+    {
+      "type": "object",
+      "required": ["version", "plugins"],
+      "properties": {
+        "version": { "const": 1 },
+        "name": { "type": "string", "description": "可选仓库展示名称。" },
+        "plugins": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/catalogEntry" }
+        }
+      }
+    },
+    {
+      "type": "array",
+      "description": "轻量扁平规则仓库索引（index.json），每项指向一个 .json 声明式规则文件或内联规则。",
+      "items": { "$ref": "#/$defs/catalogEntry" }
+    }
+  ],
+  "$defs": {
+    "catalogEntry": {
+      "type": "object",
+      "required": ["id", "name", "version"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "name": { "type": "string", "minLength": 1 },
+        "description": { "type": "string", "default": "" },
+        "version": { "type": "string", "minLength": 1 },
+        "author": { "type": "string" },
+        "runtime": { "enum": ["js", "wasm", "rule", "none"] },
+        "package": {
+          "type": "string",
+          "description": "相对或绝对 HTTPS 链接（.zip 插件包或 .json 规则文件）。"
+        },
+        "ruleUrl": {
+          "type": "string",
+          "description": "声明式规则 JSON 文件的相对或绝对 HTTPS 链接（等效于 runtime: rule 的 package）。"
+        },
+        "rule": {
+          "description": "可为相对/绝对 HTTPS .json 链接，或直接内联完整声明式规则对象。"
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-fA-F]{64}$",
+          "description": ".zip 可执行插件包必填；纯数据 .json 声明式规则可选。"
+        },
+        "network": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "可选预览域名提示（实际权限以规则文件内声明为准）。"
+        }
+      }
+    }
+  }
+}

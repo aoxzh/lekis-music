@@ -211,13 +211,82 @@ async fn run_download(s: Arc<Services>, track_id: TrackId, cancel: Arc<AtomicBoo
     result
 }
 
+/// 离线下载转码档位（OFF-01，读取 `offline.quality` 设置项）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum OfflineTranscodeProfile {
+    Original,
+    Opus128,
+    Opus192,
+    Aac256,
+}
+
+impl OfflineTranscodeProfile {
+    fn from_setting(raw: Option<&str>) -> Self {
+        match raw.map(str::trim) {
+            Some("opus_128") => Self::Opus128,
+            Some("opus_192") => Self::Opus192,
+            Some("aac_256") => Self::Aac256,
+            _ => Self::Original,
+        }
+    }
+
+    fn max_kbps(self) -> Option<u32> {
+        match self {
+            Self::Original => None,
+            Self::Opus128 => Some(128),
+            Self::Opus192 => Some(192),
+            Self::Aac256 => Some(256),
+        }
+    }
+
+    fn target_ext(self) -> Option<&'static str> {
+        match self {
+            Self::Original => None,
+            Self::Opus128 | Self::Opus192 => Some("opus"),
+            Self::Aac256 => Some("m4a"),
+        }
+    }
+}
+
 async fn run_download_inner(
     s: Arc<Services>,
     track_id: TrackId,
     cancel: Arc<AtomicBool>,
 ) -> Result<()> {
+    let quality_setting = s
+        .library
+        .get_setting(crate::settings::OFFLINE_QUALITY)
+        .await
+        .ok()
+        .flatten();
+    let profile = OfflineTranscodeProfile::from_setting(quality_setting.as_deref());
     let resolver = s.resolver.clone();
-    let (file, media) = resolver.resolve_file(track_id).await?;
+    let (file, mut media) = resolver.resolve_file(track_id).await?;
+    // 媒体服务器源在非原画档位时，直接请求服务端转码流（OFF-01）。
+    if let (Some(max_kbps), Some(ext_id)) = (profile.max_kbps(), file.external_id.as_deref()) {
+        if matches!(
+            file.source_kind,
+            lekis_types::SourceKind::OpenSubsonic
+                | lekis_types::SourceKind::Jellyfin
+                | lekis_types::SourceKind::Emby
+                | lekis_types::SourceKind::Plex
+        ) {
+            if let Ok(server) = resolver.server_for(file.source_id).await {
+                if let Ok(target) = server
+                    .stream(
+                        ext_id,
+                        lekis_providers::StreamQuality::Transcode { max_kbps },
+                    )
+                    .await
+                {
+                    media.location = MediaLocation::Url {
+                        url: target.url,
+                        headers: target.headers,
+                    };
+                }
+            }
+        }
+    }
     if cancel.load(Ordering::Relaxed) {
         return Err(LekisError::new(ErrorCode::Io, "cancelled"));
     }
@@ -277,17 +346,30 @@ async fn run_download_inner(
                 return Err(LekisError::new(ErrorCode::Io, "cancelled"));
             }
             writer.finish().await?;
-            progress.finish(bytes).await?;
+            let (stored_path, final_bytes) =
+                maybe_transcode_local(&final_path, profile, bytes).await;
+            progress.finish(final_bytes).await?;
             if current_row(&s.library, track_id).await?.is_none() {
                 // 下载完成前用户删除了记录：缓存文件也一起清掉。
-                remove_file_if_exists(&final_path).await;
+                remove_file_if_exists(&stored_path).await;
                 return Ok(());
             }
-            s.library.mark_offline_ready(track_id, bytes).await?;
+            if stored_path != final_path {
+                let _ = s
+                    .library
+                    .upsert_offline_queued(
+                        track_id,
+                        file.source_id,
+                        stored_path.to_string_lossy().into_owned(),
+                        final_bytes,
+                    )
+                    .await;
+            }
+            s.library.mark_offline_ready(track_id, final_bytes).await?;
             s.events.emit(lekis_types::CoreEvent::OfflineProgress {
                 track_id,
-                downloaded: bytes,
-                total: progress.total.or(Some(bytes)),
+                downloaded: final_bytes,
+                total: progress.total.or(Some(final_bytes)),
             });
             s.events.emit(lekis_types::CoreEvent::OfflineChanged {
                 track_id,
@@ -299,6 +381,68 @@ async fn run_download_inner(
         Err(e) => {
             writer.abort().await;
             Err(e)
+        }
+    }
+}
+
+/// 本机离线转码（OFF-01）：若用户选择了 Opus/AAC 档位且系统存在 `ffmpeg`，
+/// 将原文件转码为目标体积更小的离线副本；不可用时平滑回落保留原文件。
+async fn maybe_transcode_local(
+    source_path: &Path,
+    profile: OfflineTranscodeProfile,
+    original_bytes: u64,
+) -> (PathBuf, u64) {
+    let Some(target_ext) = profile.target_ext() else {
+        return (source_path.to_path_buf(), original_bytes);
+    };
+    if source_path
+        .extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| e.eq_ignore_ascii_case(target_ext))
+    {
+        return (source_path.to_path_buf(), original_bytes);
+    }
+    let out_path = source_path.with_extension(target_ext);
+    let tmp_out = source_path.with_extension(format!("transcode.{target_ext}"));
+    let args: Vec<&str> = match profile {
+        OfflineTranscodeProfile::Opus128 => {
+            vec![
+                "-y", "-v", "error", "-i", "", "-c:a", "libopus", "-b:a", "128k",
+            ]
+        }
+        OfflineTranscodeProfile::Opus192 => {
+            vec![
+                "-y", "-v", "error", "-i", "", "-c:a", "libopus", "-b:a", "192k",
+            ]
+        }
+        OfflineTranscodeProfile::Aac256 => {
+            vec!["-y", "-v", "error", "-i", "", "-c:a", "aac", "-b:a", "256k"]
+        }
+        OfflineTranscodeProfile::Original => return (source_path.to_path_buf(), original_bytes),
+    };
+    let mut cmd = tokio::process::Command::new("ffmpeg");
+    for (idx, a) in args.iter().enumerate() {
+        if idx == 4 {
+            cmd.arg(source_path);
+        } else {
+            cmd.arg(a);
+        }
+    }
+    cmd.arg(&tmp_out);
+    match cmd.status().await {
+        Ok(st) if st.success() => {
+            if let Ok(meta) = tokio::fs::metadata(&tmp_out).await {
+                if meta.len() > 0 && tokio::fs::rename(&tmp_out, &out_path).await.is_ok() {
+                    remove_file_if_exists(source_path).await;
+                    return (out_path, meta.len());
+                }
+            }
+            remove_file_if_exists(&tmp_out).await;
+            (source_path.to_path_buf(), original_bytes)
+        }
+        _ => {
+            remove_file_if_exists(&tmp_out).await;
+            (source_path.to_path_buf(), original_bytes)
         }
     }
 }

@@ -10,7 +10,7 @@
 use crate::events::EventBus;
 use lekis_library::Library;
 use lekis_sync::channel::NasFolderChannel;
-use lekis_sync::{merge, EntityKind, Hlc, SyncChannel, SyncOp};
+use lekis_sync::{merge, EntityKind, Hlc, HttpSyncChannel, SyncChannel, SyncOp};
 use lekis_types::{CoreEvent, Result, SyncState};
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -115,46 +115,249 @@ pub(crate) async fn pull_and_apply(
     })
 }
 
-/// 把合并后的字段写回数据库。目前只处理用户状态和设置（SYN-01 的 P0 部分）。
+/// 把合并后的全量实体字段写回数据库（SYN-01：收藏/评分/播放记录、歌单与条目、元数据覆盖层、设置）。
 async fn apply_merged(
     library: &Library,
     merged: &BTreeMap<lekis_sync::merge::FieldKey, lekis_sync::merge::FieldState>,
 ) -> Result<u64> {
-    // 按实体聚合，一个实体只写一次。
-    let mut track_states: BTreeMap<String, (Option<bool>, Option<i64>)> = BTreeMap::new();
+    #[derive(Default)]
+    struct TrackStatePatch {
+        loved: Option<bool>,
+        rating: Option<i64>,
+        play_count: Option<i64>,
+        last_played: Option<i64>,
+    }
+    #[derive(Default)]
+    struct PlaylistPatch {
+        name: Option<String>,
+        kind: Option<String>,
+        rules_json: Option<Option<String>>,
+        folder_uid: Option<Option<String>>,
+        deleted: Option<bool>,
+    }
+    #[derive(Default)]
+    struct OverlayPatch {
+        overlay_json: Option<String>,
+        tag_overrides_json: Option<String>,
+        lyrics_offset_ms: Option<i64>,
+    }
+
+    let mut track_states: BTreeMap<String, TrackStatePatch> = BTreeMap::new();
+    let mut playlists: BTreeMap<String, PlaylistPatch> = BTreeMap::new();
+    let mut playlist_items: BTreeMap<(String, String), Option<(String, i64)>> = BTreeMap::new();
+    let mut overlays: BTreeMap<String, OverlayPatch> = BTreeMap::new();
+    let mut play_events: Vec<serde_json::Value> = Vec::new();
     let mut settings: BTreeMap<String, Option<serde_json::Value>> = BTreeMap::new();
+
     for ((entity, entity_id, field), state) in merged {
         match entity {
             EntityKind::TrackState => {
                 let slot = track_states.entry(entity_id.clone()).or_default();
                 match field.as_str() {
-                    "loved" => slot.0 = state.value.as_ref().and_then(|v| v.as_bool()),
-                    "rating" => slot.1 = state.value.as_ref().and_then(|v| v.as_i64()),
+                    "loved" => slot.loved = state.value.as_ref().and_then(|v| v.as_bool()),
+                    "rating" => slot.rating = state.value.as_ref().and_then(|v| v.as_i64()),
+                    "play_count" => slot.play_count = state.value.as_ref().and_then(|v| v.as_i64()),
+                    "last_played" => {
+                        slot.last_played = state.value.as_ref().and_then(|v| v.as_i64())
+                    }
                     _ => {}
+                }
+            }
+            EntityKind::Playlist => {
+                let slot = playlists.entry(entity_id.clone()).or_default();
+                match field.as_str() {
+                    "name" => {
+                        slot.name = state
+                            .value
+                            .as_ref()
+                            .and_then(|v| v.as_str())
+                            .map(str::to_string);
+                    }
+                    "kind" => {
+                        slot.kind = state
+                            .value
+                            .as_ref()
+                            .and_then(|v| v.as_str())
+                            .map(str::to_string);
+                    }
+                    "rules_json" => {
+                        slot.rules_json = Some(
+                            state
+                                .value
+                                .as_ref()
+                                .and_then(|v| v.as_str())
+                                .map(str::to_string),
+                        );
+                    }
+                    "folder_uid" => {
+                        slot.folder_uid = Some(
+                            state
+                                .value
+                                .as_ref()
+                                .and_then(|v| v.as_str())
+                                .map(str::to_string),
+                        );
+                    }
+                    "deleted" => {
+                        slot.deleted = state.value.as_ref().and_then(|v| v.as_bool());
+                    }
+                    _ => {}
+                }
+            }
+            EntityKind::PlaylistItem => {
+                if let Some((pl_uid, pos_key)) = entity_id.split_once('/') {
+                    let parsed = state.value.as_ref().and_then(|v| {
+                        let tuid = v
+                            .get("trackUid")
+                            .or_else(|| v.get("track_uid"))
+                            .and_then(|x| x.as_str())
+                            .or_else(|| v.as_str())?;
+                        let added = v
+                            .get("addedAt")
+                            .or_else(|| v.get("added_at"))
+                            .and_then(|x| x.as_i64())
+                            .unwrap_or_else(lekis_types::now_ms);
+                        Some((tuid.to_string(), added))
+                    });
+                    playlist_items.insert((pl_uid.to_string(), pos_key.to_string()), parsed);
+                }
+            }
+            EntityKind::TrackOverlay => {
+                let slot = overlays.entry(entity_id.clone()).or_default();
+                match field.as_str() {
+                    "overlay_json" => {
+                        slot.overlay_json = state
+                            .value
+                            .as_ref()
+                            .and_then(|v| v.as_str())
+                            .map(str::to_string);
+                    }
+                    "tag_overrides_json" => {
+                        slot.tag_overrides_json = state
+                            .value
+                            .as_ref()
+                            .and_then(|v| v.as_str())
+                            .map(str::to_string);
+                    }
+                    "lyrics_offset_ms" => {
+                        slot.lyrics_offset_ms = state.value.as_ref().and_then(|v| v.as_i64());
+                    }
+                    _ => {}
+                }
+            }
+            EntityKind::PlayEvent => {
+                if let Some(val) = &state.value {
+                    play_events.push(val.clone());
                 }
             }
             EntityKind::Setting => {
                 settings.insert(entity_id.clone(), state.value.clone());
             }
-            // 歌单、播放记录、元数据覆盖层的物化留到后续（PL-01~05 / ENR）。
-            _ => {}
         }
     }
 
     let mut applied = 0u64;
-    for (uid, (loved, rating)) in track_states {
-        let uid = lekis_types::TrackUid(uid);
-        if let Some(loved) = loved {
-            library.set_loved(uid.clone(), loved).await?;
+    for (uid, patch) in track_states {
+        if patch.play_count.is_some() || patch.last_played.is_some() {
+            library
+                .merge_user_state(
+                    uid.clone(),
+                    patch.loved,
+                    patch.rating,
+                    patch.play_count,
+                    patch.last_played,
+                )
+                .await?;
+            applied += 1;
+        } else {
+            let uid = lekis_types::TrackUid(uid);
+            if let Some(loved) = patch.loved {
+                library.set_loved(uid.clone(), loved).await?;
+                applied += 1;
+            }
+            if let Some(rating) = patch.rating {
+                library.set_rating(uid.clone(), rating).await?;
+                applied += 1;
+            }
+        }
+    }
+    for (pl_uid, patch) in playlists {
+        library
+            .upsert_playlist_from_sync(
+                pl_uid,
+                patch.name,
+                patch.kind,
+                patch.rules_json,
+                patch.folder_uid,
+                patch.deleted,
+            )
+            .await?;
+        applied += 1;
+    }
+    for ((pl_uid, pos_key), item) in playlist_items {
+        let (track_uid, added_at) = match item {
+            Some((tuid, added)) => (Some(tuid), added),
+            None => (None, lekis_types::now_ms()),
+        };
+        library
+            .apply_playlist_item_from_sync(pl_uid, pos_key, track_uid, added_at)
+            .await?;
+        applied += 1;
+    }
+    for (track_uid, patch) in overlays {
+        if library
+            .apply_track_overlay_from_sync(
+                track_uid,
+                patch.overlay_json,
+                patch.tag_overrides_json,
+                patch.lyrics_offset_ms,
+            )
+            .await?
+        {
             applied += 1;
         }
-        if let Some(rating) = rating {
-            library.set_rating(uid.clone(), rating).await?;
+    }
+    for ev in play_events {
+        let Some(track_uid) = ev
+            .get("trackUid")
+            .or_else(|| ev.get("track_uid"))
+            .and_then(|v| v.as_str())
+        else {
+            continue;
+        };
+        let device_id = ev
+            .get("deviceId")
+            .or_else(|| ev.get("device_id"))
+            .and_then(|v| v.as_str())
+            .unwrap_or("remote");
+        let started_at = ev
+            .get("startedAt")
+            .or_else(|| ev.get("started_at"))
+            .and_then(|v| v.as_i64())
+            .unwrap_or_else(lekis_types::now_ms);
+        let played_ms = ev
+            .get("playedMs")
+            .or_else(|| ev.get("played_ms"))
+            .and_then(|v| v.as_i64())
+            .unwrap_or(0);
+        let completed = ev
+            .get("completed")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(true);
+        if library
+            .record_play_event_from_sync(
+                track_uid.to_string(),
+                device_id.to_string(),
+                started_at,
+                played_ms,
+                completed,
+            )
+            .await?
+        {
             applied += 1;
         }
     }
     for (key, value) in settings {
-        // 设置项本身是字符串：直接取原文，不要把它再序列化成带引号的 JSON 文本。
         let text = match value {
             Some(serde_json::Value::String(s)) => s,
             Some(v) => serde_json::to_string(&v).unwrap_or_default(),
@@ -207,6 +410,94 @@ pub(crate) async fn sync_once(
 /// 从"共享目录的 Vfs"造一个同步通道。
 pub(crate) fn channel_for(root: Arc<dyn lekis_vfs::Vfs>, device_id: &str) -> Arc<dyn SyncChannel> {
     Arc::new(NasFolderChannel::new(root, device_id))
+}
+
+/// 造一个对接 `lekis-node` 的 HTTP 同步通道（SYN-04）。
+pub(crate) fn http_channel_for(
+    base_url: &str,
+    token: Option<String>,
+    device_id: &str,
+) -> Result<Arc<dyn SyncChannel>> {
+    let channel = HttpSyncChannel::new(base_url, token.unwrap_or_default(), device_id)?;
+    Ok(Arc::new(channel))
+}
+
+/// 造一条歌单元数据同步操作（SYN-01）。
+pub(crate) fn playlist_op(
+    clock: &std::sync::Mutex<lekis_sync::HlcClock>,
+    playlist_uid: &str,
+    field: &str,
+    value: Option<serde_json::Value>,
+) -> SyncOp {
+    SyncOp {
+        hlc: next_hlc(clock),
+        entity: EntityKind::Playlist,
+        entity_id: playlist_uid.to_string(),
+        field: field.to_string(),
+        value,
+    }
+}
+
+/// 造一条歌单条目同步操作（`track_uid == None` 表示墓碑删除）。
+pub(crate) fn playlist_item_op(
+    clock: &std::sync::Mutex<lekis_sync::HlcClock>,
+    playlist_uid: &str,
+    position_key: &str,
+    track_uid: Option<&str>,
+    added_at: i64,
+) -> SyncOp {
+    SyncOp {
+        hlc: next_hlc(clock),
+        entity: EntityKind::PlaylistItem,
+        entity_id: format!("{playlist_uid}/{position_key}"),
+        field: "entry".to_string(),
+        value: track_uid.map(|uid| {
+            serde_json::json!({
+                "trackUid": uid,
+                "addedAt": added_at,
+            })
+        }),
+    }
+}
+
+/// 造一条播放事件同步操作（只追加不覆盖）。
+pub(crate) fn play_event_op(
+    clock: &std::sync::Mutex<lekis_sync::HlcClock>,
+    track_uid: &str,
+    device_id: &str,
+    started_at: i64,
+    played_ms: i64,
+    completed: bool,
+) -> SyncOp {
+    SyncOp {
+        hlc: next_hlc(clock),
+        entity: EntityKind::PlayEvent,
+        entity_id: format!("{device_id}:{started_at}:{track_uid}"),
+        field: "event".to_string(),
+        value: Some(serde_json::json!({
+            "trackUid": track_uid,
+            "deviceId": device_id,
+            "startedAt": started_at,
+            "playedMs": played_ms,
+            "completed": completed,
+        })),
+    }
+}
+
+/// 造一条曲目覆盖层同步操作（SYN-01）。
+pub(crate) fn track_overlay_op(
+    clock: &std::sync::Mutex<lekis_sync::HlcClock>,
+    track_uid: &str,
+    field: &str,
+    value: Option<serde_json::Value>,
+) -> SyncOp {
+    SyncOp {
+        hlc: next_hlc(clock),
+        entity: EntityKind::TrackOverlay,
+        entity_id: track_uid.to_string(),
+        field: field.to_string(),
+        value,
+    }
 }
 
 /// 造一条"曲目用户状态"的同步操作（SYN-01）。
@@ -404,6 +695,50 @@ mod tests {
         let r = sync_once(ch_b.as_ref(), &lib_b, "dev-b", &mut clock_b, &bus).await?;
         assert_eq!(r.applied, 1);
         assert_eq!(lib_b.get_setting("ui.theme").await?, Some("dark".into()));
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn playlists_items_and_play_events_sync_across_devices() -> Result<()> {
+        let share = temp_dir("share-full-sync");
+        let dir_a = temp_dir("a-full-sync");
+        let dir_b = temp_dir("b-full-sync");
+        let lib_a = lib(&dir_a);
+        let lib_b = lib(&dir_b);
+        let share_vfs = vfs(&share);
+        let ch_a = channel_for(share_vfs.clone(), "dev-a");
+        let ch_b = channel_for(share_vfs.clone(), "dev-b");
+        let clock_a_lock = std::sync::Mutex::new(lekis_sync::HlcClock::new("dev-a"));
+        let mut clock_a = lekis_sync::HlcClock::new("dev-a");
+        let mut clock_b = lekis_sync::HlcClock::new("dev-b");
+        let bus = EventBus::default();
+
+        let op1 = playlist_op(
+            &clock_a_lock,
+            "pl-uid-1",
+            "name",
+            Some(serde_json::json!("Drive Mix")),
+        );
+        let op2 = playlist_item_op(&clock_a_lock, "pl-uid-1", "a0", Some("mb:t1"), 12345);
+        let op3 = play_event_op(&clock_a_lock, "mb:t1", "dev-a", 99999, 180_000, true);
+        for op in [&op1, &op2, &op3] {
+            lib_a
+                .enqueue_sync_op(op.hlc.to_string(), serde_json::to_string(op).expect("ser"))
+                .await?;
+        }
+        sync_once(ch_a.as_ref(), &lib_a, "dev-a", &mut clock_a, &bus).await?;
+        let report = sync_once(ch_b.as_ref(), &lib_b, "dev-b", &mut clock_b, &bus).await?;
+        assert!(report.applied >= 3);
+        let playlists = lib_b.list_playlists().await?;
+        assert_eq!(playlists.len(), 1);
+        assert_eq!(playlists[0].name, "Drive Mix");
+        let items = lib_b.playlist_items(playlists[0].id, 0, 50).await?;
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0].item.track_uid, "mb:t1");
+        let st = lib_b
+            .user_state(lekis_types::TrackUid("mb:t1".into()))
+            .await?;
+        assert_eq!(st.play_count, 1);
         Ok(())
     }
 }

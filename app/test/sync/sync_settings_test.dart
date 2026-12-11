@@ -30,6 +30,9 @@ class _FakeSyncGateway implements SyncGateway {
     syncedSources.add(sourceId);
     return report;
   }
+
+  @override
+  Future<SyncReportDto> syncHttp(String baseUrl, String? token) async => report;
 }
 
 class _FakeSources extends SourcesNotifier {

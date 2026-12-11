@@ -127,8 +127,8 @@ class _VuMeterPainter extends CustomPainter {
     canvas.save();
     canvas.clipRRect(faceR);
 
-    final radius = math.min(h * 0.82, w * 0.49);
-    final pivot = Offset(w / 2, h * 0.27 + radius);
+    final radius = math.min(h * 0.72, w * 0.46);
+    final pivot = Offset(w / 2, h * 0.35 + radius);
 
     double angleAt(double d) => (_startDeg + _sweepDeg * d) * math.pi / 180.0;
     Offset point(double d, double r) {
@@ -306,7 +306,7 @@ class _VuMeterPainter extends CustomPainter {
     );
 
     // 顶部表框真实遮光内阴影（消除平面贴纸感）
-    final hoodH = math.min(12.0, h * 0.24);
+    final hoodH = math.min(9.0, h * 0.16);
     canvas.drawRect(
       Rect.fromLTWH(faceRect.left, faceRect.top, faceRect.width, hoodH),
       Paint()

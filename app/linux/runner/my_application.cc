@@ -7,7 +7,39 @@
 struct _MyApplication {
   GtkApplication parent_instance;
   char** dart_entrypoint_arguments;
+  FlMethodChannel* drop_channel;
 };
+
+static void on_drag_data_received(GtkWidget* /*widget*/,
+                                  GdkDragContext* context,
+                                  gint /*x*/,
+                                  gint /*y*/,
+                                  GtkSelectionData* selection_data,
+                                  guint /*info*/,
+                                  guint time,
+                                  gpointer user_data) {
+  auto* self = MY_APPLICATION(user_data);
+  gboolean success = FALSE;
+  if (self->drop_channel != nullptr && selection_data != nullptr) {
+    gchar** uris = gtk_selection_data_get_uris(selection_data);
+    if (uris != nullptr) {
+      g_autoptr(FlValue) list = fl_value_new_list();
+      for (int i = 0; uris[i] != nullptr; ++i) {
+        g_autofree gchar* path = g_filename_from_uri(uris[i], nullptr, nullptr);
+        if (path != nullptr && path[0] != '\0') {
+          fl_value_append_take(list, fl_value_new_string(path));
+        }
+      }
+      g_strfreev(uris);
+      if (fl_value_get_length(list) > 0) {
+        fl_method_channel_invoke_method(self->drop_channel, "onFilesDropped",
+                                        list, nullptr, nullptr, nullptr);
+        success = TRUE;
+      }
+    }
+  }
+  gtk_drag_finish(context, success, FALSE, time);
+}
 
 G_DEFINE_TYPE(MyApplication, my_application, GTK_TYPE_APPLICATION)
 
@@ -152,6 +184,18 @@ static void my_application_activate(GApplication* application) {
   gtk_widget_realize(GTK_WIDGET(view));
 
   fl_register_plugins(FL_PLUGIN_REGISTRY(view));
+
+  g_autoptr(FlStandardMethodCodec) drop_codec = fl_standard_method_codec_new();
+  self->drop_channel = fl_method_channel_new(
+      fl_engine_get_binary_messenger(fl_view_get_engine(view)),
+      "lekis/drop", FL_METHOD_CODEC(drop_codec));
+  static GtkTargetEntry drop_targets[] = {
+      {const_cast<gchar*>("text/uri-list"), 0, 0},
+  };
+  gtk_drag_dest_set(GTK_WIDGET(view), GTK_DEST_DEFAULT_ALL, drop_targets, 1,
+                    GDK_ACTION_COPY);
+  g_signal_connect(view, "drag-data-received",
+                   G_CALLBACK(on_drag_data_received), self);
 
   gtk_widget_grab_focus(GTK_WIDGET(view));
 }

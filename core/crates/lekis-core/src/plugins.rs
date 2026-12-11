@@ -14,11 +14,17 @@
 
 mod artwork;
 mod lyrics;
+mod rules;
+
+pub use rules::{
+    PluginSearchTestResult, PluginStreamTestResult, PluginTestTrack, RuleImportPreview,
+};
 
 use lekis_library::{DbResultExt, Library};
 use lekis_plugin_host::manifest::{PluginManifest, SettingSpec, SettingType};
 use lekis_plugin_host::{
-    Capability, JsRuntime, Permissions, PluginRuntime, RuntimeKind, WasmRuntime,
+    Capability, JsRuntime, Permissions, PluginRuntime, RuleRuntime, RuleSpec, RuntimeKind,
+    WasmRuntime,
 };
 use lekis_types::{ErrorCode, LekisError, Result};
 use serde::{Deserialize, Serialize};
@@ -163,6 +169,9 @@ pub struct PluginStream {
     /// Optional request headers, requiring a declared header host.
     #[serde(default)]
     pub headers: BTreeMap<String, String>,
+    /// Optional MIME type reported by the plugin.
+    #[serde(default)]
+    pub mime_type: Option<String>,
     /// Signed URL expiry in Unix milliseconds.
     pub expires_at: Option<u64>,
 }
@@ -192,6 +201,7 @@ pub struct PluginBrowsePage {
 enum LoadedRuntime {
     Js(JsRuntime),
     Wasm(WasmRuntime),
+    Rule(RuleRuntime),
 }
 
 impl LoadedRuntime {
@@ -199,6 +209,7 @@ impl LoadedRuntime {
         match self {
             Self::Js(r) => r.restore_storage(entries),
             Self::Wasm(r) => r.restore_storage(entries),
+            Self::Rule(r) => r.restore_storage(entries),
         }
     }
 
@@ -206,6 +217,7 @@ impl LoadedRuntime {
         match self {
             Self::Js(r) => r.storage_snapshot(),
             Self::Wasm(r) => r.storage_snapshot(),
+            Self::Rule(r) => r.storage_snapshot(),
         }
     }
 
@@ -213,6 +225,7 @@ impl LoadedRuntime {
         match self {
             Self::Js(r) => r.set_translations(values),
             Self::Wasm(r) => r.set_translations(values),
+            Self::Rule(r) => r.set_translations(values),
         }
     }
 
@@ -224,6 +237,7 @@ impl LoadedRuntime {
         match self {
             Self::Js(r) => r.call(capability, params).await,
             Self::Wasm(r) => r.call(capability, params).await,
+            Self::Rule(r) => r.call(capability, params).await,
         }
     }
 }
@@ -436,12 +450,29 @@ impl PluginManager {
         }
         let native_granted = self.native_android_allowed(plugin_id).await?;
         let permissions = Permissions::new(&manifest.permissions, &allowed);
-        let entry = manifest
-            .entry
-            .as_deref()
-            .ok_or_else(|| LekisError::unsupported("插件没有入口"))?;
-        let entry_path = directory.join(entry);
-        let entry_bytes = fs::read(&entry_path)?;
+        let entry_bytes = match manifest.runtime {
+            RuntimeKind::Rule => {
+                if let Some(inline_rule) = &manifest.rule {
+                    serde_json::to_vec(inline_rule)
+                        .map_err(|e| LekisError::invalid(format!("规则序列化失败：{e}")))?
+                } else {
+                    let entry = manifest.entry.as_deref().ok_or_else(|| {
+                        LekisError::unsupported("规则插件缺少 rule 定义与入口文件")
+                    })?;
+                    fs::read(directory.join(entry))?
+                }
+            }
+            RuntimeKind::Js | RuntimeKind::Wasm => {
+                let entry = manifest
+                    .entry
+                    .as_deref()
+                    .ok_or_else(|| LekisError::unsupported("插件没有入口"))?;
+                fs::read(directory.join(entry))?
+            }
+            RuntimeKind::None => {
+                return Err(LekisError::unsupported("主题/静态插件不支持执行代码"));
+            }
+        };
         // Keep host.storage between calls. Rebuild on code/settings/grant changes.
         let code_hash = hex::encode(ring::digest::digest(&ring::digest::SHA256, &entry_bytes));
         let signature = serde_json::to_string(&(&manifest, &code_hash, &allowed, native_granted))
@@ -473,6 +504,14 @@ impl PluginManager {
                                 WasmRuntime::load(manifest, permissions, &entry_bytes)?;
                             runtime.set_call_timeout(std::time::Duration::from_secs(60));
                             Ok::<_, LekisError>(LoadedRuntime::Wasm(runtime))
+                        }
+                        RuntimeKind::Rule => {
+                            let rule_val: Value = serde_json::from_slice(&entry_bytes)
+                                .map_err(|e| LekisError::invalid(format!("规则 JSON 无效：{e}")))?;
+                            let spec = RuleSpec::parse(&rule_val)?;
+                            let mut runtime = RuleRuntime::load(manifest, permissions, spec)?;
+                            runtime.set_call_timeout(std::time::Duration::from_secs(60));
+                            Ok::<_, LekisError>(LoadedRuntime::Rule(runtime))
                         }
                         RuntimeKind::None => {
                             Err(LekisError::unsupported("主题/静态插件不支持执行代码"))
@@ -799,34 +838,9 @@ impl PluginManager {
                 serde_json::json!({"id":id,"quality":"high"}),
             )
             .await?;
-        let stream: PluginStream = serde_json::from_value(result)
-            .map_err(|e| LekisError::invalid(format!("插件播放地址无效：{e}")))?;
         let (_, manifest) = self.find_installed(plugin_id)?;
         let manifest = manifest.ok_or_else(|| LekisError::invalid("插件清单无效"))?;
-        let permissions = Permissions::new(&manifest.permissions, &[]);
-        if !permissions.allows_url(&stream.url) {
-            return Err(LekisError::unsupported("播放地址超出插件声明的网络权限"));
-        }
-        if stream
-            .expires_at
-            .is_some_and(|expiry| expiry <= lekis_types::now_ms() as u64 + 5_000)
-        {
-            return Err(LekisError::not_found("插件返回的播放地址已过期，请重试"));
-        }
-        if !stream.headers.is_empty() {
-            let url =
-                url::Url::parse(&stream.url).map_err(|e| LekisError::invalid(e.to_string()))?;
-            let host = url.host_str().unwrap_or_default();
-            if !manifest.permissions.request_headers.keys().any(|pattern| {
-                pattern == host
-                    || pattern.strip_prefix("*.").is_some_and(|suffix| {
-                        host == suffix || host.ends_with(&format!(".{suffix}"))
-                    })
-            }) {
-                return Err(LekisError::unsupported("插件未声明播放请求头权限"));
-            }
-        }
-        Ok(stream)
+        validate_stream_result(result, &manifest)
     }
 
     /// 列出已安装插件。清单损坏的目录也会返回，错误放在 `error` 里，不会让整次扫描失败。
@@ -1075,8 +1089,20 @@ impl PluginManager {
             copy_tree(&source, staging)?;
         } else if is_zip(source) {
             extract_zip(source, staging)?;
+        } else if is_json(source) {
+            let raw = fs::read_to_string(source)?;
+            let mut bundle = lekis_plugin_host::decode_rule_import_bundle(&raw)?;
+            if bundle.len() != 1 {
+                return Err(LekisError::invalid(
+                    "单文件安装仅支持一条规则，多条规则包请使用「导入规则」",
+                ));
+            }
+            let (_, canonical_json) = bundle.remove(0);
+            fs::write(staging.join("plugin.json"), canonical_json)?;
         } else {
-            return Err(LekisError::invalid("插件来源必须是文件夹或 .zip 文件"));
+            return Err(LekisError::invalid(
+                "插件来源必须是文件夹、.zip 或 .json 规则文件",
+            ));
         }
 
         let plugin_root = locate_plugin_root(staging)?;
@@ -1362,6 +1388,8 @@ fn parse_catalog_entries(
             .get("downloadUrl")
             .or_else(|| obj.get("download_url"))
             .or_else(|| obj.get("package"))
+            .or_else(|| obj.get("ruleUrl"))
+            .or_else(|| obj.get("rule"))
             .and_then(Value::as_str)
             .map(str::trim)
             .unwrap_or("");
@@ -1599,6 +1627,43 @@ fn is_zip(path: &Path) -> bool {
     path.extension()
         .and_then(|extension| extension.to_str())
         .is_some_and(|extension| extension.eq_ignore_ascii_case("zip"))
+}
+
+fn is_json(path: &Path) -> bool {
+    path.extension()
+        .and_then(|extension| extension.to_str())
+        .is_some_and(|extension| extension.eq_ignore_ascii_case("json"))
+}
+
+pub(super) fn validate_stream_result(
+    result: Value,
+    manifest: &PluginManifest,
+) -> Result<PluginStream> {
+    let stream: PluginStream = serde_json::from_value(result)
+        .map_err(|e| LekisError::invalid(format!("插件播放地址无效：{e}")))?;
+    let permissions = Permissions::new(&manifest.permissions, &[]);
+    if !permissions.allows_url(&stream.url) {
+        return Err(LekisError::unsupported("播放地址超出插件声明的网络权限"));
+    }
+    if stream
+        .expires_at
+        .is_some_and(|expiry| expiry <= lekis_types::now_ms() as u64 + 5_000)
+    {
+        return Err(LekisError::not_found("插件返回的播放地址已过期，请重试"));
+    }
+    if !stream.headers.is_empty() {
+        let url = url::Url::parse(&stream.url).map_err(|e| LekisError::invalid(e.to_string()))?;
+        let host = url.host_str().unwrap_or_default();
+        if !manifest.permissions.request_headers.keys().any(|pattern| {
+            pattern == host
+                || pattern
+                    .strip_prefix("*.")
+                    .is_some_and(|suffix| host == suffix || host.ends_with(&format!(".{suffix}")))
+        }) {
+            return Err(LekisError::unsupported("插件未声明播放请求头权限"));
+        }
+    }
+    Ok(stream)
 }
 
 fn read_manifest_with_raw(plugin_root: &Path) -> Result<(PluginManifest, String)> {

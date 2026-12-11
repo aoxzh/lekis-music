@@ -51,6 +51,7 @@ mod enrich;
 pub mod equalizer;
 mod folders;
 mod health;
+pub mod loudness;
 mod lyrics_local;
 mod lyrics_lookup;
 pub mod lyrics_translation;
@@ -73,18 +74,20 @@ pub mod podcast;
 // ---------------------------------------------------------------------------
 pub mod services;
 
-pub use cast::{CastDevice, CastKind, CastPlaybackState};
+pub use cast::{CastDevice, CastKind, CastPlaybackState, DlnaReceiverStatus};
 pub use config::{CoreConfig, PlatformKind};
 pub use enrich::{ArtworkSearchResult, EnrichReport};
 pub use equalizer::EqualizerSettings;
 pub use events::EventListener;
 pub use folders::{FolderEntry, FolderListing, FolderRoot};
 pub use health::HealthScanReport;
+pub use lekis_enrich::AcoustIdMatch;
 pub use lekis_library::{
-    BatchTagWriteItem, DuplicateGroup, DuplicateTrack, EnrichCandidateRow, HealthIssueKind,
-    LetterOffset, Library, LibraryHealthEntry, LibraryHealthSummary, ListeningSummary, LyricsRow,
-    OfflineDownload, OfflineStats, PlaybackStateRow, PlaylistEntry, SourceInfo, TagWriteResult,
-    TrackContext, TrackUserState,
+    BackupRestoreReport, BatchTagWriteItem, ComposerCount, DecadeCount, DuplicateGroup,
+    DuplicateTrack, EnrichCandidateRow, ExternalPlaylistFormat, ExternalPlaylistImportReport,
+    HealthIssueKind, LetterOffset, Library, LibraryHealthEntry, LibraryHealthSummary,
+    ListeningSummary, LyricsRow, OfflineDownload, OfflineStats, PlaybackStateRow, PlaylistEntry,
+    PlaylistFolder, SourceInfo, TagWriteResult, TrackContext, TrackUserState,
 };
 pub use lekis_playback::{
     AudioLevels, CrossfadeControl, EngineCommand, EqControl, MechSoundKind, OutputDevice,
@@ -94,7 +97,9 @@ pub use lekis_plugin_host::{
     register_native_plugin_executor, AndroidNativeSpec, NativePluginExecutor, NativePluginRequest,
     PluginUpdateInfo,
 };
+pub use lekis_providers::plex::{PlexPin, PlexPinStatus, PlexServerResource};
 pub use lekis_vfs::ShareInfo;
+pub use loudness::LoudnessScanReport;
 pub use lyrics_translation::{
     HyMtModelStatus, LyricsTranslationStatus, TrackLyricsTranslation, TRANSLATOR_API_KEY_REF,
 };
@@ -103,7 +108,8 @@ pub use platform::{
     PlatformServices,
 };
 pub use plugins::{
-    PluginBrowsePage, PluginFolder, PluginInfo, PluginPermissions, PluginSettingView, VideoTarget,
+    PluginBrowsePage, PluginFolder, PluginInfo, PluginPermissions, PluginSearchTestResult,
+    PluginSettingView, PluginStreamTestResult, PluginTestTrack, RuleImportPreview, VideoTarget,
 };
 pub use podcast::{
     DirectoryPodcast, OpmlImportReport, PodcastChapter, PodcastRefreshReport, PODCAST_DIRECTORY_MAX,
@@ -164,6 +170,8 @@ pub mod settings {
     pub const HOME_SSIDS: &str = "network.home_ssids";
     /// 计费网络 / 低电量下暂停后台扫描与离线下载（`"true"` / `"false"`，默认开）。
     pub const PAUSE_ON_METERED: &str = "network.pause_on_metered";
+    /// 离线下载音质档位（OFF-01）：`original`（默认）/ `opus_128` / `opus_192` / `aac_256`。
+    pub const OFFLINE_QUALITY: &str = "offline.quality";
 }
 
 /// Search Spotify without persisting a short-lived user-provided token.

@@ -108,6 +108,31 @@ extension _SourceFormFieldBuilders on _SourceFormState {
       ),
     ],
     SourceKindDto.plex => [
+      Align(
+        alignment: Alignment.centerLeft,
+        child: FilledButton.tonalIcon(
+          key: const ValueKey('source.plex-pin-login'),
+          onPressed: _busy || _testing
+              ? null
+              : () async {
+                  final res = await showPlexPinLoginPanel(context);
+                  if (res == null || !mounted) return;
+                  _updateState(() {
+                    if (res.url.isNotEmpty) _url.text = res.url;
+                    _secret.text = res.token;
+                    _replaceSecret = true;
+                    if (_name.text.trim().isEmpty && res.name.isNotEmpty) {
+                      _name.text = res.name;
+                    }
+                  });
+                },
+          icon: const Icon(Icons.qr_code_2_rounded),
+          label: Text(
+            context.l10n.pick('通过 Plex PIN 网页授权并自动发现服务器', 'Sign in with Plex PIN'),
+          ),
+        ),
+      ),
+      _gap,
       _text(
         controller: _url,
         label: SourcesStrings.fieldUrl,
@@ -120,6 +145,16 @@ extension _SourceFormFieldBuilders on _SourceFormState {
         label: SourcesStrings.fieldPlexToken,
         validator: SourceValidators.token,
         hint: SourcesStrings.fieldPlexTokenHint,
+      ),
+    ],
+    SourceKindDto.dlna => [
+      _text(
+        controller: _url,
+        label: context.l10n.pick('DLNA 设备描述地址 (XML URL)', 'DLNA Device Description URL'),
+        hint: 'http://192.168.1.10:8200/rootDesc.xml',
+        keyboard: TextInputType.url,
+        validator: SourceValidators.httpUrl,
+        autofocus: true,
       ),
     ],
     _ => const [],

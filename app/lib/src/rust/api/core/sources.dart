@@ -172,6 +172,28 @@ Future<void> setNetworkEnvironment({
   currentSsid: currentSsid,
 );
 
+/// 向 plex.tv 申请一个 4 位 PIN / 二维码授权会话。
+Future<PlexPinDto> plexCreatePin() =>
+    RustLib.instance.api.crateApiCoreSourcesPlexCreatePin();
+
+/// 轮询 Plex PIN 是否已被用户授权确认。
+Future<PlexPinStatusDto> plexPollPin({
+  required PlatformInt64 pinId,
+  required String clientIdentifier,
+}) => RustLib.instance.api.crateApiCoreSourcesPlexPollPin(
+  pinId: pinId,
+  clientIdentifier: clientIdentifier,
+);
+
+/// 使用已授权的 Plex Token 发现用户账号下的所有 Plex Media Server。
+Future<List<PlexServerResourceDto>> plexDiscoverResources({
+  required String authToken,
+  required String clientIdentifier,
+}) => RustLib.instance.api.crateApiCoreSourcesPlexDiscoverResources(
+  authToken: authToken,
+  clientIdentifier: clientIdentifier,
+);
+
 /// 一个子文件夹。`path` 相对音源根目录，用 `/` 分隔，传回 [`list_folder`] 继续往下走。
 class FolderEntryDto {
   final String name;

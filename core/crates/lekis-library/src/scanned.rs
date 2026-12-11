@@ -64,6 +64,15 @@ pub struct ScannedTags {
     pub year: Option<i32>,
     /// 流派。
     pub genres: Vec<String>,
+    /// 作曲家（LIB-02 / 古典与原声）。
+    #[serde(default)]
+    pub composer: Option<String>,
+    /// 作品名（古典音乐 Work / ContentGroup）。
+    #[serde(default)]
+    pub work: Option<String>,
+    /// 乐章名（古典音乐 Movement）。
+    #[serde(default)]
+    pub movement: Option<String>,
     /// 时长（毫秒）。
     pub duration_ms: u64,
     /// MusicBrainz 录音 ID。
@@ -245,14 +254,18 @@ impl Library {
                     .query_row(
                         "INSERT INTO track (uid, title, title_sort_key, artist_line, album_id, track_no, disc_no,
                                             year, duration_ms, mbid_recording, replaygain_json, quality_badge,
-                                            created_at, updated_at)
-                         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?13)
+                                            composer, work, movement, created_at, updated_at)
+                         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?16)
                          ON CONFLICT (uid) DO UPDATE SET
                            title = excluded.title, title_sort_key = excluded.title_sort_key,
                            artist_line = excluded.artist_line, album_id = excluded.album_id,
                            track_no = excluded.track_no, disc_no = excluded.disc_no, year = excluded.year,
                            duration_ms = excluded.duration_ms, replaygain_json = excluded.replaygain_json,
-                           quality_badge = excluded.quality_badge, updated_at = excluded.updated_at
+                           quality_badge = excluded.quality_badge,
+                           composer = COALESCE(excluded.composer, track.composer),
+                           work = COALESCE(excluded.work, track.work),
+                           movement = COALESCE(excluded.movement, track.movement),
+                           updated_at = excluded.updated_at
                          RETURNING id",
                         params![
                             uid.0,
@@ -267,6 +280,9 @@ impl Library {
                             t.mbid_recording,
                             replaygain_json,
                             quality_badge,
+                            t.composer,
+                            t.work,
+                            t.movement,
                             now
                         ],
                         |r| r.get(0),
@@ -639,6 +655,7 @@ impl Library {
                             mbid_recording: r.get(11)?,
                             audio,
                             replaygain,
+                            ..Default::default()
                         },
                     })
                 })
@@ -951,14 +968,18 @@ fn upsert_one(tx: &Transaction<'_>, f: &ScannedFile) -> Result<UpsertOutcome> {
         .query_row(
             "INSERT INTO track (uid, title, title_sort_key, artist_line, album_id, track_no, disc_no,
                                 year, duration_ms, mbid_recording, replaygain_json, quality_badge,
-                                created_at, updated_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?13)
+                                composer, work, movement, created_at, updated_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?16)
              ON CONFLICT (uid) DO UPDATE SET
                title = excluded.title, title_sort_key = excluded.title_sort_key,
                artist_line = excluded.artist_line, album_id = excluded.album_id,
                track_no = excluded.track_no, disc_no = excluded.disc_no, year = excluded.year,
                duration_ms = excluded.duration_ms, replaygain_json = excluded.replaygain_json,
-               quality_badge = excluded.quality_badge, updated_at = excluded.updated_at
+               quality_badge = excluded.quality_badge,
+               composer = COALESCE(excluded.composer, track.composer),
+               work = COALESCE(excluded.work, track.work),
+               movement = COALESCE(excluded.movement, track.movement),
+               updated_at = excluded.updated_at
              RETURNING id",
             params![
                 uid.0,
@@ -973,6 +994,9 @@ fn upsert_one(tx: &Transaction<'_>, f: &ScannedFile) -> Result<UpsertOutcome> {
                 t.mbid_recording,
                 replaygain_json,
                 quality_badge,
+                t.composer,
+                t.work,
+                t.movement,
                 now
             ],
             |r| r.get(0),
@@ -1034,6 +1058,25 @@ fn upsert_one(tx: &Transaction<'_>, f: &ScannedFile) -> Result<UpsertOutcome> {
         .db()?;
         // 艺人是刚建的话，搜索索引里也要有一行（LIB-07 按艺人搜）。
         crate::browse::ensure_artist_index(tx, artist_id)?;
+    }
+
+    // 写入专辑艺人关联（LIB-06：区分专辑艺人 / 参与艺人）。
+    if let Some(aid) = album_id {
+        let album_artist_names = if t.album_artists.is_empty() {
+            &t.artists
+        } else {
+            &t.album_artists
+        };
+        for (pos, name) in album_artist_names.iter().enumerate() {
+            let artist_id = upsert_artist(tx, name)?;
+            tx.execute(
+                "INSERT OR IGNORE INTO album_artist (album_id, artist_id, position)
+                 VALUES (?1, ?2, ?3)",
+                params![aid, artist_id, pos as i64],
+            )
+            .db()?;
+            crate::browse::ensure_artist_index(tx, artist_id)?;
+        }
     }
 
     // 专辑是刚建的话补上索引行（专辑行只含标题 + 艺人，入库不会改它们）。

@@ -61,6 +61,19 @@ impl PlaylistKind {
     }
 }
 
+/// 歌单文件夹（PL-01）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PlaylistFolder {
+    /// 跨设备稳定 ID。
+    pub uid: String,
+    /// 显示名称。
+    pub name: String,
+    /// 排序权重。
+    pub sort_order: i32,
+    /// 归属该文件夹的歌单数量。
+    pub playlist_count: u32,
+}
+
 /// 一个歌单。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Playlist {
@@ -412,6 +425,411 @@ impl Library {
             .db()?;
             touch(&tx, id, now)?;
             tx.commit().db()?;
+            Ok(())
+        })
+        .await
+    }
+
+    // ---- 歌单文件夹（PL-01）与四图拼贴封面 ----
+
+    /// 列出所有歌单文件夹（不含已删除墓碑）。
+    pub async fn list_playlist_folders(&self) -> Result<Vec<PlaylistFolder>> {
+        self.read(|c| {
+            let mut stmt = c
+                .prepare_cached(
+                    "SELECT f.uid, f.name, f.sort_order,
+                            (SELECT COUNT(*) FROM playlist p WHERE p.folder_uid = f.uid AND p.deleted = 0)
+                     FROM playlist_folder f
+                     WHERE f.deleted = 0
+                     ORDER BY f.sort_order, f.name COLLATE NOCASE",
+                )
+                .db()?;
+            let rows = stmt
+                .query_map([], |r| {
+                    Ok(PlaylistFolder {
+                        uid: r.get(0)?,
+                        name: r.get(1)?,
+                        sort_order: r.get(2)?,
+                        playlist_count: r.get::<_, i64>(3)?.max(0) as u32,
+                    })
+                })
+                .db()?;
+            rows.collect::<rusqlite::Result<Vec<_>>>().db()
+        })
+        .await
+    }
+
+    /// 新建歌单文件夹，返回跨设备稳定 UID。
+    pub async fn create_playlist_folder(&self, name: &str) -> Result<String> {
+        let name = name.trim().to_string();
+        if name.is_empty() {
+            return Err(LekisError::invalid("folder name must not be empty"));
+        }
+        let uid = format!("pf-{}", new_playlist_uid());
+        self.write(move |conn| {
+            let now = now_ms();
+            conn.execute(
+                "INSERT INTO playlist_folder (uid, name, sort_order, created_at, updated_at, deleted)
+                 VALUES (?1, ?2, 0, ?3, ?3, 0)",
+                params![uid, name, now],
+            )
+            .db()?;
+            Ok(uid)
+        })
+        .await
+    }
+
+    /// 重命名歌单文件夹。
+    pub async fn rename_playlist_folder(&self, uid: &str, name: &str) -> Result<()> {
+        let name = name.trim().to_string();
+        if name.is_empty() {
+            return Err(LekisError::invalid("folder name must not be empty"));
+        }
+        let uid = uid.to_string();
+        self.write(move |conn| {
+            let n = conn
+                .execute(
+                    "UPDATE playlist_folder SET name = ?2, updated_at = ?3 WHERE uid = ?1 AND deleted = 0",
+                    params![uid, name, now_ms()],
+                )
+                .db()?;
+            if n == 0 {
+                return Err(LekisError::not_found("playlist folder not found"));
+            }
+            Ok(())
+        })
+        .await
+    }
+
+    /// 删除歌单文件夹（写墓碑，并将下属歌单移回根目录）。
+    pub async fn delete_playlist_folder(&self, uid: &str) -> Result<()> {
+        let uid = uid.to_string();
+        self.write(move |conn| {
+            let tx = conn.transaction().db()?;
+            let now = now_ms();
+            tx.execute(
+                "UPDATE playlist SET folder_uid = NULL, updated_at = ?2 WHERE folder_uid = ?1",
+                params![uid, now],
+            )
+            .db()?;
+            tx.execute(
+                "UPDATE playlist_folder SET deleted = 1, updated_at = ?2 WHERE uid = ?1",
+                params![uid, now],
+            )
+            .db()?;
+            tx.commit().db()?;
+            Ok(())
+        })
+        .await
+    }
+
+    /// 将歌单移动至指定文件夹（传 `None` 移回根目录）。
+    pub async fn set_playlist_folder(
+        &self,
+        id: PlaylistId,
+        folder_uid: Option<String>,
+    ) -> Result<()> {
+        self.write(move |conn| {
+            let n = conn
+                .execute(
+                    "UPDATE playlist SET folder_uid = ?2, updated_at = ?3 WHERE id = ?1 AND deleted = 0",
+                    params![id.0, folder_uid, now_ms()],
+                )
+                .db()?;
+            if n == 0 {
+                return Err(not_found(id));
+            }
+            Ok(())
+        })
+        .await
+    }
+
+    /// 返回歌单前 4 个不重复的曲目/专辑封面 ID（用于无自定义封面时的 2×2 四图拼贴，PL-01）。
+    pub async fn playlist_collage_artwork_ids(&self, id: PlaylistId) -> Result<Vec<ArtworkId>> {
+        self.read(move |c| {
+            let mut stmt = c
+                .prepare_cached(
+                    "SELECT DISTINCT COALESCE(t.artwork_id, a.artwork_id) AS art
+                     FROM playlist_item pi
+                     JOIN track t ON t.uid = pi.track_uid
+                     LEFT JOIN album a ON a.id = t.album_id
+                     WHERE pi.playlist_id = ?1 AND art IS NOT NULL
+                     ORDER BY pi.position_key
+                     LIMIT 4",
+                )
+                .db()?;
+            let rows = stmt
+                .query_map(params![id.0], |r| Ok(ArtworkId(r.get(0)?)))
+                .db()?;
+            rows.collect::<rusqlite::Result<Vec<_>>>().db()
+        })
+        .await
+    }
+
+    // ---- SYN-01 HLC 多设备同步物化辅助 ----
+
+    /// 从同步操作物化一条歌单元数据（不存在则创建，存在则增量更新字段）。
+    pub async fn upsert_playlist_from_sync(
+        &self,
+        uid: String,
+        name: Option<String>,
+        kind: Option<String>,
+        rules_json: Option<Option<String>>,
+        folder_uid: Option<Option<String>>,
+        deleted: Option<bool>,
+    ) -> Result<()> {
+        self.write(move |conn| {
+            let tx = conn.transaction().db()?;
+            let now = now_ms();
+            let existing: Option<i64> = tx
+                .query_row("SELECT id FROM playlist WHERE uid = ?1", params![uid], |r| {
+                    r.get(0)
+                })
+                .optional()
+                .db()?;
+            if let Some(id) = existing {
+                if let Some(n) = name {
+                    tx.execute(
+                        "UPDATE playlist SET name = ?2, updated_at = ?3 WHERE id = ?1",
+                        params![id, n, now],
+                    )
+                    .db()?;
+                }
+                if let Some(k) = kind {
+                    tx.execute(
+                        "UPDATE playlist SET kind = ?2, updated_at = ?3 WHERE id = ?1",
+                        params![id, k, now],
+                    )
+                    .db()?;
+                }
+                if let Some(rules) = rules_json {
+                    tx.execute(
+                        "UPDATE playlist SET rules_json = ?2, updated_at = ?3 WHERE id = ?1",
+                        params![id, rules, now],
+                    )
+                    .db()?;
+                }
+                if let Some(folder) = folder_uid {
+                    tx.execute(
+                        "UPDATE playlist SET folder_uid = ?2, updated_at = ?3 WHERE id = ?1",
+                        params![id, folder, now],
+                    )
+                    .db()?;
+                }
+                if let Some(del) = deleted {
+                    tx.execute(
+                        "UPDATE playlist SET deleted = ?2, updated_at = ?3 WHERE id = ?1",
+                        params![id, i64::from(del), now],
+                    )
+                    .db()?;
+                }
+            } else {
+                let final_name = name.unwrap_or_else(|| "Synced Playlist".to_string());
+                let final_kind = kind.unwrap_or_else(|| "static".to_string());
+                let final_rules = rules_json.flatten();
+                let final_folder = folder_uid.flatten();
+                let final_deleted = i64::from(deleted.unwrap_or(false));
+                tx.execute(
+                    "INSERT INTO playlist (uid, name, kind, rules_json, folder_uid, created_at, updated_at, deleted)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6, ?7)",
+                    params![
+                        uid,
+                        final_name,
+                        final_kind,
+                        final_rules,
+                        final_folder,
+                        now,
+                        final_deleted
+                    ],
+                )
+                .db()?;
+            }
+            tx.commit().db()?;
+            Ok(())
+        })
+        .await
+    }
+
+    /// 从同步操作物化一条歌单条目（新增/更新位置键，或 `track_uid == None` 墓碑删除）。
+    pub async fn apply_playlist_item_from_sync(
+        &self,
+        playlist_uid: String,
+        position_key: String,
+        track_uid: Option<String>,
+        added_at: i64,
+    ) -> Result<()> {
+        self.write(move |conn| {
+            let tx = conn.transaction().db()?;
+            let now = now_ms();
+            let pid: Option<i64> = tx
+                .query_row(
+                    "SELECT id FROM playlist WHERE uid = ?1",
+                    params![playlist_uid],
+                    |r| r.get(0),
+                )
+                .optional()
+                .db()?;
+            let pid = match pid {
+                Some(id) => id,
+                None => {
+                    tx.execute(
+                        "INSERT INTO playlist (uid, name, kind, created_at, updated_at, deleted)
+                         VALUES (?1, 'Synced Playlist', 'static', ?2, ?2, 0)",
+                        params![playlist_uid, now],
+                    )
+                    .db()?;
+                    tx.last_insert_rowid()
+                }
+            };
+            if let Some(tuid) = track_uid {
+                tx.execute(
+                    "INSERT INTO playlist_item (playlist_id, position_key, track_uid, added_at)
+                     VALUES (?1, ?2, ?3, ?4)
+                     ON CONFLICT (playlist_id, position_key) DO UPDATE SET
+                       track_uid = excluded.track_uid,
+                       added_at = excluded.added_at",
+                    params![pid, position_key, tuid, added_at],
+                )
+                .db()?;
+            } else {
+                tx.execute(
+                    "DELETE FROM playlist_item WHERE playlist_id = ?1 AND position_key = ?2",
+                    params![pid, position_key],
+                )
+                .db()?;
+            }
+            tx.execute(
+                "UPDATE playlist SET updated_at = ?2 WHERE id = ?1",
+                params![pid, now],
+            )
+            .db()?;
+            tx.commit().db()?;
+            Ok(())
+        })
+        .await
+    }
+
+    /// 从同步操作追加播放记录（按 `(track_uid, device_id, started_at)` 幂等去重，同步累计播放次数）。
+    pub async fn record_play_event_from_sync(
+        &self,
+        track_uid: String,
+        device_id: String,
+        started_at: i64,
+        played_ms: i64,
+        completed: bool,
+    ) -> Result<bool> {
+        self.write(move |conn| {
+            let tx = conn.transaction().db()?;
+            let exists: Option<i64> = tx
+                .query_row(
+                    "SELECT id FROM play_event WHERE track_uid = ?1 AND device_id = ?2 AND started_at = ?3",
+                    params![track_uid, device_id, started_at],
+                    |r| r.get(0),
+                )
+                .optional()
+                .db()?;
+            if exists.is_some() {
+                return Ok(false);
+            }
+            tx.execute(
+                "INSERT INTO play_event (track_uid, device_id, started_at, played_ms, completed, scrobbled)
+                 VALUES (?1, ?2, ?3, ?4, ?5, 1)",
+                params![track_uid, device_id, started_at, played_ms, i64::from(completed)],
+            )
+            .db()?;
+            if completed {
+                tx.execute(
+                    "INSERT INTO user_state (track_uid, play_count, last_played)
+                     VALUES (?1, 1, ?2)
+                     ON CONFLICT (track_uid) DO UPDATE SET
+                       play_count = user_state.play_count + 1,
+                       last_played = MAX(COALESCE(user_state.last_played, 0), excluded.last_played)",
+                    params![track_uid, started_at],
+                )
+                .db()?;
+            }
+            tx.commit().db()?;
+            Ok(true)
+        })
+        .await
+    }
+
+    /// 从同步操作应用曲目元数据覆盖层、手工标签覆盖层与歌词偏移。
+    pub async fn apply_track_overlay_from_sync(
+        &self,
+        track_uid: String,
+        overlay_json: Option<String>,
+        tag_overrides_json: Option<String>,
+        lyrics_offset_ms: Option<i64>,
+    ) -> Result<bool> {
+        self.write(move |conn| {
+            let tx = conn.transaction().db()?;
+            let track_id: Option<i64> = tx
+                .query_row(
+                    "SELECT id FROM track WHERE uid = ?1",
+                    params![track_uid],
+                    |r| r.get(0),
+                )
+                .optional()
+                .db()?;
+            let Some(tid) = track_id else {
+                return Ok(false);
+            };
+            if let Some(ov) = overlay_json {
+                tx.execute(
+                    "UPDATE track SET overlay_json = ?2, updated_at = ?3 WHERE id = ?1",
+                    params![tid, ov, now_ms()],
+                )
+                .db()?;
+            }
+            if let Some(tags) = tag_overrides_json {
+                tx.execute(
+                    "UPDATE track SET tag_overrides_json = ?2, updated_at = ?3 WHERE id = ?1",
+                    params![tid, tags, now_ms()],
+                )
+                .db()?;
+            }
+            if let Some(offset) = lyrics_offset_ms {
+                tx.execute(
+                    "UPDATE lyrics SET offset_ms = ?2 WHERE track_id = ?1 AND is_active = 1",
+                    params![tid, offset],
+                )
+                .db()?;
+            }
+            crate::browse::refresh_track_index(&tx, tid)?;
+            tx.commit().db()?;
+            Ok(true)
+        })
+        .await
+    }
+
+    /// 批量更新 `user_state`（同步或全量备份恢复使用，播放次数按较大值合并避免丢统计）。
+    pub async fn merge_user_state(
+        &self,
+        track_uid: String,
+        loved: Option<bool>,
+        rating: Option<i64>,
+        play_count: Option<i64>,
+        last_played: Option<i64>,
+    ) -> Result<()> {
+        self.write(move |conn| {
+            conn.execute(
+                "INSERT INTO user_state (track_uid, loved, rating, play_count, last_played)
+                 VALUES (?1, COALESCE(?2, 0), ?3, COALESCE(?4, 0), ?5)
+                 ON CONFLICT (track_uid) DO UPDATE SET
+                   loved = COALESCE(?2, user_state.loved),
+                   rating = COALESCE(?3, user_state.rating),
+                   play_count = MAX(user_state.play_count, COALESCE(?4, 0)),
+                   last_played = MAX(COALESCE(user_state.last_played, 0), COALESCE(?5, 0))",
+                params![
+                    track_uid,
+                    loved.map(i64::from),
+                    rating,
+                    play_count,
+                    last_played
+                ],
+            )
+            .db()?;
             Ok(())
         })
         .await

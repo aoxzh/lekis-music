@@ -64,12 +64,13 @@ pub enum SourceKindDto {
     Jellyfin,
     Emby,
     Plex,
+    Dlna,
     Radio,
     Plugin,
 }
 
 mirror_enum!(SourceKindDto <=> SourceKind {
-    Local, Smb, WebDav, Nfs, Sftp, OpenSubsonic, Jellyfin, Emby, Plex, Radio, Plugin
+    Local, Smb, WebDav, Nfs, Sftp, OpenSubsonic, Jellyfin, Emby, Plex, Dlna, Radio, Plugin
 });
 
 #[derive(Debug, Clone)]
@@ -276,6 +277,68 @@ impl From<lekis_core::TrackSourceInfo> for TrackSourceInfoDto {
             quality_score: s.quality_score,
             reachable: s.reachable,
             preferred: s.preferred,
+        }
+    }
+}
+
+/// Plex PIN / 二维码授权会话（SRC-06）。
+#[derive(Debug, Clone)]
+pub struct PlexPinDto {
+    pub id: i64,
+    pub code: String,
+    pub client_identifier: String,
+    pub auth_url: String,
+    pub expires_in: i64,
+}
+
+impl From<lekis_core::PlexPin> for PlexPinDto {
+    fn from(p: lekis_core::PlexPin) -> Self {
+        Self {
+            id: p.id,
+            code: p.code,
+            client_identifier: p.client_identifier,
+            auth_url: p.auth_url,
+            expires_in: p.expires_in,
+        }
+    }
+}
+
+/// Plex PIN 授权轮询状态（SRC-06）。
+#[derive(Debug, Clone)]
+pub struct PlexPinStatusDto {
+    pub authorized: bool,
+    pub auth_token: Option<String>,
+    pub expires_in: i64,
+}
+
+impl From<lekis_core::PlexPinStatus> for PlexPinStatusDto {
+    fn from(s: lekis_core::PlexPinStatus) -> Self {
+        Self {
+            authorized: s.authorized,
+            auth_token: s.auth_token,
+            expires_in: s.expires_in,
+        }
+    }
+}
+
+/// Plex 账号下自动发现的一台媒体服务器（SRC-06）。
+#[derive(Debug, Clone)]
+pub struct PlexServerResourceDto {
+    pub name: String,
+    pub client_identifier: String,
+    pub owned: bool,
+    pub connections: Vec<String>,
+    pub access_token: Option<String>,
+}
+
+impl From<lekis_core::PlexServerResource> for PlexServerResourceDto {
+    fn from(r: lekis_core::PlexServerResource) -> Self {
+        Self {
+            name: r.name,
+            client_identifier: r.client_identifier,
+            owned: r.owned,
+            connections: r.connections,
+            access_token: r.access_token,
         }
     }
 }

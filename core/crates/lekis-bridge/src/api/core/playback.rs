@@ -355,3 +355,8 @@ pub async fn record_play(track_id: i64, ms_played: u64) -> Result<(), CoreError>
         .record_play(lekis_types::TrackId(track_id), ms_played)
         .await?)
 }
+
+/// 桌面端直接拖入本地音频文件或目录立即播放（不强制入库），返回入队曲目数。
+pub async fn play_local_files(paths: Vec<String>) -> Result<u32, CoreError> {
+    Ok(core().play_local_files(paths).await?)
+}

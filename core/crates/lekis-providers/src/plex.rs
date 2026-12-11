@@ -968,3 +968,266 @@ mod server_lyrics_tests {
         task.join().unwrap();
     }
 }
+
+// ---------------------------------------------------------------------------
+// Plex PIN / QR 授权登录与自动发现（SRC-06）
+// ---------------------------------------------------------------------------
+
+/// `plex.tv/api/v2/pins` 生成的一次授权 PIN（用户打开网页或扫码输入 `code`）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PlexPin {
+    /// plex.tv 分配的 PIN ID（轮询授权状态用）。
+    pub id: i64,
+    /// 4 位短码（例如 `"ABCD"`）。
+    pub code: String,
+    /// 本次授权绑定的客户端标识符（轮询与后续发现服务器须复用同一个）。
+    pub client_identifier: String,
+    /// 供浏览器打开或生成二维码的授权页 URL。
+    pub auth_url: String,
+    /// 有效期（秒）。
+    pub expires_in: i64,
+}
+
+/// 轮询 PIN 状态的结果。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PlexPinStatus {
+    /// 是否已完成授权。
+    pub authorized: bool,
+    /// 授权成功后 plex.tv 下发的 `X-Plex-Token`（未授权时为 `None`）。
+    pub auth_token: Option<String>,
+    /// 剩余有效秒数（0 表示已过期）。
+    pub expires_in: i64,
+}
+
+/// 通过 `plex.tv/api/v2/resources` 发现的一台 Plex Media Server。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PlexServerResource {
+    /// 服务器显示名称。
+    pub name: String,
+    /// 客户端标识符（服务器机器 ID）。
+    pub client_identifier: String,
+    /// 是否由当前用户自有。
+    pub owned: bool,
+    /// 可用连接地址列表（局域网地址优先，随后是公网 / 中继地址）。
+    pub connections: Vec<String>,
+    /// 该服务器专用的访问令牌（若为共享服务器可能与账号主 token 不同）。
+    pub access_token: Option<String>,
+}
+
+fn plex_tv_headers(client_id: &str) -> [(&'static str, String); 4] {
+    [
+        ("Accept", "application/json".to_string()),
+        ("X-Plex-Product", "LekisMusic".to_string()),
+        ("X-Plex-Version", env!("CARGO_PKG_VERSION").to_string()),
+        (CLIENT_IDENTIFIER_HEADER, client_id.to_string()),
+    ]
+}
+
+/// 向 `https://plex.tv/api/v2/pins` 申请一个新的 4 位 PIN 授权码（SRC-06）。
+pub async fn create_pin() -> Result<PlexPin> {
+    create_pin_at("https://plex.tv").await
+}
+
+async fn create_pin_at(host: &str) -> Result<PlexPin> {
+    let client = http::client()?;
+    let client_id = uuid::Uuid::new_v4().simple().to_string();
+    let url = format!("{}/api/v2/pins?strong=true", host.trim_end_matches('/'));
+    let mut req = client.post(&url);
+    for (k, v) in plex_tv_headers(&client_id) {
+        req = req.header(k, v);
+    }
+    let resp = req.send().await.map_err(http::network)?;
+    http::ensure_status(&resp, "plex create pin")?;
+    let val: serde_json::Value = resp.json().await.map_err(http::network)?;
+    let id = val
+        .get("id")
+        .and_then(|v| v.as_i64())
+        .ok_or_else(|| LekisError::internal("plex pin response missing id"))?;
+    let code = val
+        .get("code")
+        .and_then(|v| v.as_str())
+        .ok_or_else(|| LekisError::internal("plex pin response missing code"))?
+        .to_string();
+    let expires_in = val
+        .get("expiresIn")
+        .and_then(|v| v.as_i64())
+        .unwrap_or(1800);
+    let auth_url = format!(
+        "https://app.plex.tv/auth#?clientID={client_id}&code={code}&context%5Bdevice%5D%5Bproduct%5D=LekisMusic"
+    );
+    Ok(PlexPin {
+        id,
+        code,
+        client_identifier: client_id,
+        auth_url,
+        expires_in,
+    })
+}
+
+/// 轮询某个 Plex PIN 是否已被用户在网页/扫码确认授权（SRC-06）。
+pub async fn poll_pin(pin_id: i64, client_identifier: &str) -> Result<PlexPinStatus> {
+    poll_pin_at("https://plex.tv", pin_id, client_identifier).await
+}
+
+async fn poll_pin_at(host: &str, pin_id: i64, client_identifier: &str) -> Result<PlexPinStatus> {
+    let client = http::client()?;
+    let url = format!("{}/api/v2/pins/{pin_id}", host.trim_end_matches('/'));
+    let mut req = client.get(&url);
+    for (k, v) in plex_tv_headers(client_identifier) {
+        req = req.header(k, v);
+    }
+    let resp = req.send().await.map_err(http::network)?;
+    http::ensure_status(&resp, "plex poll pin")?;
+    let val: serde_json::Value = resp.json().await.map_err(http::network)?;
+    let auth_token = val
+        .get("authToken")
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string);
+    let expires_in = val.get("expiresIn").and_then(|v| v.as_i64()).unwrap_or(0);
+    Ok(PlexPinStatus {
+        authorized: auth_token.is_some(),
+        auth_token,
+        expires_in,
+    })
+}
+
+/// 使用已获得的 `X-Plex-Token` 从 plex.tv 列出用户关联的 Plex Media Server 列表（SRC-06）。
+pub async fn discover_resources(
+    auth_token: &str,
+    client_identifier: &str,
+) -> Result<Vec<PlexServerResource>> {
+    discover_resources_at("https://plex.tv", auth_token, client_identifier).await
+}
+
+async fn discover_resources_at(
+    host: &str,
+    auth_token: &str,
+    client_identifier: &str,
+) -> Result<Vec<PlexServerResource>> {
+    if auth_token.trim().is_empty() {
+        return Err(LekisError::invalid("Plex auth token 不能为空"));
+    }
+    let client = http::client()?;
+    let url = format!(
+        "{}/api/v2/resources?includeHttps=1&includeRelay=1",
+        host.trim_end_matches('/')
+    );
+    let mut req = client.get(&url).header("X-Plex-Token", auth_token.trim());
+    for (k, v) in plex_tv_headers(client_identifier) {
+        req = req.header(k, v);
+    }
+    let resp = req.send().await.map_err(http::network)?;
+    http::ensure_status(&resp, "plex resources")?;
+    let arr: Vec<serde_json::Value> = resp.json().await.map_err(http::network)?;
+    let mut out = Vec::new();
+    for item in arr {
+        let provides = item
+            .get("provides")
+            .and_then(|v| v.as_str())
+            .unwrap_or_default();
+        if !provides.split(',').any(|p| p.trim() == "server") {
+            continue;
+        }
+        let name = item
+            .get("name")
+            .and_then(|v| v.as_str())
+            .unwrap_or("Plex Server")
+            .to_string();
+        let client_identifier = item
+            .get("clientIdentifier")
+            .and_then(|v| v.as_str())
+            .unwrap_or_default()
+            .to_string();
+        let owned = item.get("owned").and_then(|v| v.as_bool()).unwrap_or(false);
+        let access_token = item
+            .get("accessToken")
+            .and_then(|v| v.as_str())
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_string);
+        let mut local_urls = Vec::new();
+        let mut remote_urls = Vec::new();
+        if let Some(conns) = item.get("connections").and_then(|v| v.as_array()) {
+            for conn in conns {
+                let Some(uri) = conn
+                    .get("uri")
+                    .and_then(|v| v.as_str())
+                    .map(str::trim)
+                    .filter(|s| s.starts_with("http://") || s.starts_with("https://"))
+                else {
+                    continue;
+                };
+                let is_local = conn.get("local").and_then(|v| v.as_bool()).unwrap_or(false);
+                if is_local {
+                    local_urls.push(uri.to_string());
+                } else {
+                    remote_urls.push(uri.to_string());
+                }
+            }
+        }
+        let mut connections = local_urls;
+        connections.extend(remote_urls);
+        if !connections.is_empty() {
+            out.push(PlexServerResource {
+                name,
+                client_identifier,
+                owned,
+                connections,
+                access_token,
+            });
+        }
+    }
+    Ok(out)
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod pin_tests {
+    use super::*;
+    use std::io::{Read, Write};
+
+    #[tokio::test]
+    async fn pin_create_poll_and_discover_roundtrip() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        let responses = [
+            r#"{"id":991,"code":"WXYZ","expiresIn":1800}"#.to_string(),
+            r#"{"id":991,"code":"WXYZ","authToken":"tok-abc","expiresIn":1700}"#.to_string(),
+            r#"[{"name":"Home NAS","clientIdentifier":"srv-1","provides":"server","owned":true,"accessToken":"srv-tok","connections":[{"uri":"https://remote.example:32400","local":false},{"uri":"http://192.168.1.50:32400","local":true}]}]"#.to_string(),
+        ];
+        let server = std::thread::spawn(move || {
+            for body in responses {
+                let (mut stream, _) = listener.accept().unwrap();
+                let mut buf = [0u8; 4096];
+                let _ = stream.read(&mut buf).unwrap();
+                write!(
+                    stream,
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                )
+                .unwrap();
+            }
+        });
+        let host = format!("http://{addr}");
+        let pin = create_pin_at(&host).await.unwrap();
+        assert_eq!(pin.id, 991);
+        assert_eq!(pin.code, "WXYZ");
+        assert!(pin.auth_url.contains("WXYZ"));
+
+        let status = poll_pin_at(&host, pin.id, &pin.client_identifier)
+            .await
+            .unwrap();
+        assert!(status.authorized);
+        assert_eq!(status.auth_token.as_deref(), Some("tok-abc"));
+
+        let servers = discover_resources_at(&host, "tok-abc", &pin.client_identifier)
+            .await
+            .unwrap();
+        assert_eq!(servers.len(), 1);
+        assert_eq!(servers[0].name, "Home NAS");
+        assert_eq!(servers[0].connections[0], "http://192.168.1.50:32400");
+        server.join().unwrap();
+    }
+}

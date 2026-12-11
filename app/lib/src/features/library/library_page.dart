@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lekis/src/features/library/composers_decades_page.dart';
 import 'package:lekis/src/features/library/cover_flow_page.dart';
 import 'package:lekis/src/features/library/library_providers.dart';
 import 'package:lekis/src/features/library/scoped_library_view.dart';
@@ -105,6 +106,14 @@ class LibraryHeader extends ConsumerWidget {
             icon: const Icon(Icons.view_carousel_rounded),
             onPressed: () =>
                 Navigator.of(context).push(CoverFlowPage.route(scope: source)),
+          ),
+        if (pluginId == null && segment != LibrarySegment.albums)
+          IconButton(
+            key: const ValueKey('library-composers-decades'),
+            tooltip: l10n.pick('作曲家与年代', 'Composers & Decades'),
+            icon: const Icon(Icons.history_edu_rounded),
+            onPressed: () =>
+                Navigator.of(context).push(ComposersDecadesPage.route()),
           ),
       ],
     );

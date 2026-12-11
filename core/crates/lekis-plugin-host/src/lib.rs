@@ -9,6 +9,7 @@ pub mod manifest;
 mod mygo;
 pub mod native;
 pub mod permission;
+pub mod rule;
 pub mod runtime;
 pub mod signing;
 pub mod wasm;
@@ -19,6 +20,9 @@ pub use manifest::{
     RuntimeKind,
 };
 pub use permission::Permissions;
+pub use rule::{
+    decode_rule_import_bundle, encode_rule_share_code, RuleRuntime, RuleSpec, RULE_SHARE_PREFIX,
+};
 pub use runtime::{JsPoolConfig, JsRuntime, PluginError, PluginRuntime};
 pub use signing::{
     canonical_manifest_bytes, find_available_updates, is_newer_semver, parse_semver,
@@ -27,6 +31,6 @@ pub use signing::{
 pub use wasm::{WasmRuntime, DEFAULT_FUEL_LIMIT};
 
 /// 当前宿主实现的插件 API 版本。插件清单的 `apiVersion` 主版本号必须相同。
-pub const PLUGIN_API_VERSION: (u32, u32) = (1, 2);
+pub const PLUGIN_API_VERSION: (u32, u32) = (1, 3);
 
 pub use native::{register_native_plugin_executor, NativePluginExecutor, NativePluginRequest};

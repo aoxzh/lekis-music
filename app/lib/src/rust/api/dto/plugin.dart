@@ -8,7 +8,7 @@ import 'library.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
 
 /// One source-plugin browse page, using ordinary playback track IDs.
 class PluginBrowsePageDto {
@@ -240,6 +240,36 @@ class PluginPermissionsDto {
           storageKb == other.storageKb;
 }
 
+/// 音源测试台搜索结果。
+class PluginSearchTestResultDto {
+  /// 匹配到的曲目列表。
+  final List<PluginTestTrackDto> tracks;
+
+  /// 下一页游标（若有）。
+  final String? next;
+
+  /// 实测耗时（毫秒）。
+  final BigInt latencyMs;
+
+  const PluginSearchTestResultDto({
+    required this.tracks,
+    this.next,
+    required this.latencyMs,
+  });
+
+  @override
+  int get hashCode => tracks.hashCode ^ next.hashCode ^ latencyMs.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is PluginSearchTestResultDto &&
+          runtimeType == other.runtimeType &&
+          tracks == other.tracks &&
+          next == other.next &&
+          latencyMs == other.latencyMs;
+}
+
 /// 一个插件设置项及当前值。
 class PluginSettingDto {
   /// 设置 key。
@@ -309,6 +339,108 @@ class PluginSettingDto {
           secret == other.secret;
 }
 
+/// 音源测试台播放流解析结果。
+class PluginStreamTestResultDto {
+  /// 已通过网络权限校验的播放地址。
+  final String url;
+
+  /// 播放地址主机名。
+  final String host;
+
+  /// 附带的请求头键名（脱敏，不含值）。
+  final List<String> headerKeys;
+
+  /// MIME 类型（可选）。
+  final String? mimeType;
+
+  /// 过期时间戳（Unix 毫秒，可选）。
+  final BigInt? expiresAt;
+
+  /// 实测耗时（毫秒）。
+  final BigInt latencyMs;
+
+  const PluginStreamTestResultDto({
+    required this.url,
+    required this.host,
+    required this.headerKeys,
+    this.mimeType,
+    this.expiresAt,
+    required this.latencyMs,
+  });
+
+  @override
+  int get hashCode =>
+      url.hashCode ^
+      host.hashCode ^
+      headerKeys.hashCode ^
+      mimeType.hashCode ^
+      expiresAt.hashCode ^
+      latencyMs.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is PluginStreamTestResultDto &&
+          runtimeType == other.runtimeType &&
+          url == other.url &&
+          host == other.host &&
+          headerKeys == other.headerKeys &&
+          mimeType == other.mimeType &&
+          expiresAt == other.expiresAt &&
+          latencyMs == other.latencyMs;
+}
+
+/// 音源测试台返回的单条只读曲目。
+class PluginTestTrackDto {
+  /// 上游曲目 ID。
+  final String id;
+
+  /// 曲目标题。
+  final String title;
+
+  /// 艺人列表。
+  final List<String> artists;
+
+  /// 专辑名（可选）。
+  final String? album;
+
+  /// 时长（毫秒）。
+  final BigInt durationMs;
+
+  /// 封面地址（可选）。
+  final String? artworkUrl;
+
+  const PluginTestTrackDto({
+    required this.id,
+    required this.title,
+    required this.artists,
+    this.album,
+    required this.durationMs,
+    this.artworkUrl,
+  });
+
+  @override
+  int get hashCode =>
+      id.hashCode ^
+      title.hashCode ^
+      artists.hashCode ^
+      album.hashCode ^
+      durationMs.hashCode ^
+      artworkUrl.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is PluginTestTrackDto &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          title == other.title &&
+          artists == other.artists &&
+          album == other.album &&
+          durationMs == other.durationMs &&
+          artworkUrl == other.artworkUrl;
+}
+
 /// 从远端社区目录比对得到的可用插件更新（SemVer）。
 class PluginUpdateInfoDto {
   /// 插件反向域名 ID。
@@ -358,6 +490,69 @@ class PluginUpdateInfoDto {
           downloadUrl == other.downloadUrl &&
           sha256 == other.sha256 &&
           changelog == other.changelog;
+}
+
+/// 声明式规则导入前的权限预览摘要。
+class RuleImportPreviewDto {
+  /// 规范化后的插件反向域名 ID。
+  final String id;
+
+  /// 规则名称。
+  final String name;
+
+  /// 规则版本。
+  final String version;
+
+  /// 作者（可选）。
+  final String? author;
+
+  /// 插件类型列表。
+  final List<String> kinds;
+
+  /// 允许访问的 HTTPS 域名白名单。
+  final List<String> network;
+
+  /// 允许附加播放请求头的域名列表。
+  final List<String> requestHeaderHosts;
+
+  /// 是否已安装同 ID 插件（确认后覆盖更新）。
+  final bool alreadyInstalled;
+
+  const RuleImportPreviewDto({
+    required this.id,
+    required this.name,
+    required this.version,
+    this.author,
+    required this.kinds,
+    required this.network,
+    required this.requestHeaderHosts,
+    required this.alreadyInstalled,
+  });
+
+  @override
+  int get hashCode =>
+      id.hashCode ^
+      name.hashCode ^
+      version.hashCode ^
+      author.hashCode ^
+      kinds.hashCode ^
+      network.hashCode ^
+      requestHeaderHosts.hashCode ^
+      alreadyInstalled.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is RuleImportPreviewDto &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          name == other.name &&
+          version == other.version &&
+          author == other.author &&
+          kinds == other.kinds &&
+          network == other.network &&
+          requestHeaderHosts == other.requestHeaderHosts &&
+          alreadyInstalled == other.alreadyInstalled;
 }
 
 /// 插件返回的官方视频页。

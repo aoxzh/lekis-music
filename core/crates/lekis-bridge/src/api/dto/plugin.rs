@@ -240,3 +240,120 @@ impl From<lekis_core::VideoTarget> for VideoTargetDto {
         }
     }
 }
+
+/// 声明式规则导入前的权限预览摘要。
+#[derive(Debug, Clone)]
+pub struct RuleImportPreviewDto {
+    /// 规范化后的插件反向域名 ID。
+    pub id: String,
+    /// 规则名称。
+    pub name: String,
+    /// 规则版本。
+    pub version: String,
+    /// 作者（可选）。
+    pub author: Option<String>,
+    /// 插件类型列表。
+    pub kinds: Vec<String>,
+    /// 允许访问的 HTTPS 域名白名单。
+    pub network: Vec<String>,
+    /// 允许附加播放请求头的域名列表。
+    pub request_header_hosts: Vec<String>,
+    /// 是否已安装同 ID 插件（确认后覆盖更新）。
+    pub already_installed: bool,
+}
+
+impl From<lekis_core::RuleImportPreview> for RuleImportPreviewDto {
+    fn from(p: lekis_core::RuleImportPreview) -> Self {
+        Self {
+            id: p.id,
+            name: p.name,
+            version: p.version,
+            author: p.author,
+            kinds: p.kinds,
+            network: p.network,
+            request_header_hosts: p.request_header_hosts,
+            already_installed: p.already_installed,
+        }
+    }
+}
+
+/// 音源测试台返回的单条只读曲目。
+#[derive(Debug, Clone)]
+pub struct PluginTestTrackDto {
+    /// 上游曲目 ID。
+    pub id: String,
+    /// 曲目标题。
+    pub title: String,
+    /// 艺人列表。
+    pub artists: Vec<String>,
+    /// 专辑名（可选）。
+    pub album: Option<String>,
+    /// 时长（毫秒）。
+    pub duration_ms: u64,
+    /// 封面地址（可选）。
+    pub artwork_url: Option<String>,
+}
+
+impl From<lekis_core::PluginTestTrack> for PluginTestTrackDto {
+    fn from(t: lekis_core::PluginTestTrack) -> Self {
+        Self {
+            id: t.id,
+            title: t.title,
+            artists: t.artists,
+            album: t.album,
+            duration_ms: t.duration_ms,
+            artwork_url: t.artwork_url,
+        }
+    }
+}
+
+/// 音源测试台搜索结果。
+#[derive(Debug, Clone)]
+pub struct PluginSearchTestResultDto {
+    /// 匹配到的曲目列表。
+    pub tracks: Vec<PluginTestTrackDto>,
+    /// 下一页游标（若有）。
+    pub next: Option<String>,
+    /// 实测耗时（毫秒）。
+    pub latency_ms: u64,
+}
+
+impl From<lekis_core::PluginSearchTestResult> for PluginSearchTestResultDto {
+    fn from(r: lekis_core::PluginSearchTestResult) -> Self {
+        Self {
+            tracks: r.tracks.into_iter().map(Into::into).collect(),
+            next: r.next,
+            latency_ms: r.latency_ms,
+        }
+    }
+}
+
+/// 音源测试台播放流解析结果。
+#[derive(Debug, Clone)]
+pub struct PluginStreamTestResultDto {
+    /// 已通过网络权限校验的播放地址。
+    pub url: String,
+    /// 播放地址主机名。
+    pub host: String,
+    /// 附带的请求头键名（脱敏，不含值）。
+    pub header_keys: Vec<String>,
+    /// MIME 类型（可选）。
+    pub mime_type: Option<String>,
+    /// 过期时间戳（Unix 毫秒，可选）。
+    pub expires_at: Option<u64>,
+    /// 实测耗时（毫秒）。
+    pub latency_ms: u64,
+}
+
+impl From<lekis_core::PluginStreamTestResult> for PluginStreamTestResultDto {
+    fn from(r: lekis_core::PluginStreamTestResult) -> Self {
+        Self {
+            url: r.url,
+            host: r.host,
+            header_keys: r.header_keys,
+            mime_type: r.mime_type,
+            expires_at: r.expires_at,
+            latency_ms: r.latency_ms,
+        }
+    }
+}

@@ -105,6 +105,7 @@ class WalkmanTapeWindow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final baseText = Theme.of(context).textTheme.bodyMedium;
     final window = AspectRatio(
       aspectRatio: kTapeWindowAspect,
       child: RepaintBoundary(
@@ -119,6 +120,9 @@ class WalkmanTapeWindow extends StatelessWidget {
             backlit: backlit,
             insertProgress: insertProgress,
             popProgress: popProgress,
+            labelFontFamily: baseText?.fontFamily ?? LekisText.body.fontFamily,
+            labelFontFallback:
+                baseText?.fontFamilyFallback ?? LekisText.body.fontFamilyFallback,
           ),
         ),
       ),
@@ -139,6 +143,8 @@ class _TapeWindowPainter extends CustomPainter {
     required this.backlit,
     required this.insertProgress,
     required this.popProgress,
+    this.labelFontFamily,
+    this.labelFontFallback,
   }) : super(repaint: reels);
 
   final ReelMotion reels;
@@ -150,6 +156,8 @@ class _TapeWindowPainter extends CustomPainter {
   final bool backlit;
   final double insertProgress;
   final double popProgress;
+  final String? labelFontFamily;
+  final List<String>? labelFontFallback;
 
   // 完整 Compact Cassette 100.4 × 63.8 mm 放在 108 × 70 mm 仓门内
   static const double _bayW = 108.0;
@@ -465,14 +473,13 @@ class _TapeWindowPainter extends CustomPainter {
 
     // 曲名与艺人
     final displayTitle = title.trim().isEmpty ? 'LEKIS MASTER TAPE' : title.trim();
-    final titleFont = LekisText.body;
     _drawSingleLineText(
       canvas,
       displayTitle,
       Rect.fromLTRB(textLeftMm * u, 10.2 * u, 77.5 * u, 14.4 * u),
       TextStyle(
-        fontFamily: titleFont.fontFamily,
-        fontFamilyFallback: titleFont.fontFamilyFallback,
+        fontFamily: labelFontFamily,
+        fontFamilyFallback: labelFontFallback,
         fontWeight: FontWeight.w700,
         fontSize: math.max(6.8, 2.85 * u),
         color: WalkmanColors.ink,
@@ -484,8 +491,8 @@ class _TapeWindowPainter extends CustomPainter {
         artist.trim(),
         Rect.fromLTRB(textLeftMm * u, 14.8 * u, 77.5 * u, 18.6 * u),
         TextStyle(
-          fontFamily: titleFont.fontFamily,
-          fontFamilyFallback: titleFont.fontFamilyFallback,
+          fontFamily: labelFontFamily,
+          fontFamilyFallback: labelFontFallback,
           fontWeight: FontWeight.w500,
           fontSize: math.max(5.5, 2.15 * u),
           color: WalkmanColors.ink.withValues(alpha: 0.72),

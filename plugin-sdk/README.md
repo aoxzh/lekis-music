@@ -4,13 +4,15 @@
 
 | 目录 | 内容 | 状态 |
 |---|---|---|
-| [`schema/plugin.schema.json`](schema/plugin.schema.json) | `plugin.json` 清单的**唯一定义**（Rust 端 `PluginManifest` 必须和它一致）| 1.2 |
+| [`schema/plugin.schema.json`](schema/plugin.schema.json) | `plugin.json` 清单的**唯一定义**（Rust 端 `PluginManifest` 必须和它一致）| 1.3 |
+| [`schema/rule-catalog.schema.json`](schema/rule-catalog.schema.json) | 社区插件与规则仓库索引（`catalog.json` / `index.json`）| 1.3 |
 | [`js/`](js/) | `@lekis/plugin-sdk`：TypeScript 类型定义 | 1.2 |
 | [`wit/lekis-plugin.wit`](wit/lekis-plugin.wit) | WASM 插件接口 | 1.x 草案 |
 | [`examples/lrclib-lyrics/`](examples/lrclib-lyrics/) | 最小示例：LRCLIB 歌词 | 可读 |
 | [`examples/video-playback/`](examples/video-playback/) | 可选视频页兼容层：B 站 / YouTube | 可读 |
+| [`examples/open-rule-source/`](examples/open-rule-source/) | 声明式社区规则示例：Internet Archive 公开音频（零代码）| 可读 |
 
-宿主现状：JS 运行时（`lekis-plugin-host`，rquickjs）和 App 内本地插件管理（文件夹 / zip 安装、启用、权限、设置、删除）已经可用；WASM 运行时、GitHub topic 索引、脚手架 CLI 还没做（1.0 / 1.x）。
+宿主现状：JS 运行时（`lekis-plugin-host`，rquickjs）、沙箱 WASM 运行时（`wasmi`）、**声明式社区规则引擎（`runtime: "rule"`，零代码 JSON）**、App 内插件/规则管理（文件夹 / zip / `.json` / 剪贴板 / `lekis://rule/...` 分享码 / 社区规则仓库 `index.json`、音源测试台、Ed25519 验签与 SemVer 更新检查）已经可用；GitHub topic 自动索引、脚手架 CLI 还没做（1.x）。
 
 ## 一个插件长什么样
 
@@ -129,6 +131,14 @@ MyGO 根目录调用 `home()`，`page:<id>` 调用 `browse({page:id})`；两者�
 权限默认值与标头范围：未声明 `permissions.network` 时不能访问网络；允许显式域名及 `*.example.com`，不接受 `["*"]` 或动态域名。默认私有存储配额为 1024 KiB，按键和值的 UTF-8 字节数计费，`storageKb` 可覆盖。进程声明只接受精确程序名/路径，仍不提供 MyGO 后台进程句柄。MyGO 的网络域名会同时成为 `stream` 返回标头的允许域名，播放前仍校验实际媒体地址。原版 `requestHeaders` 规则只接受省略 `kinds`、hosts 与 network 声明完全一致、无设置/存储占位符的字符串规则；目前只用其域名授权，固定头值尚未自动注入播放请求，图片请求也未接入。依赖这些固定规则鉴权的插件尚不兼容，应由 `stream` 主动返回所需 `headers`。
 
 此外，AES、文件系统路径、二进制 fetch、interval timers、逐字歌词、动态请求头规则、按媒体类型区分的 `requestHeaders.kinds`、导航 actions 尚未适配。URL 的部分属性写入会明确报不支持。fetch 取消会及时拒绝 JS Promise，底层请求仍受超时和每插件 8 个并发请求上限约束。第三方插件的其他导出不一定有对应 App 界面。兼容不能保证绕过上游服务的地区限制、登录要求或风控。独立 Bilibili 包保留原始 MIT 代码与清单；公开搜索、首页/榜单和普通 AAC 音频为验证范围，需要网页登录或长驻 ffmpeg 的路径不在本次范围内。
+
+## 声明式社区音源规则（API 1.3，`runtime: "rule"`）
+
+社区维护第三方音源无需编写 JS / WASM 代码或打包 `.zip`：直接编写单个纯 JSON 规则文件即可由 Rust 内置规则引擎安全解释执行（零任意代码执行、无文件系统/子进程权限，所有 HTTP 请求与流地址均受 `permissions.network` 严格白名单约束）。
+
+- **提取能力**：支持链式 HTTP 请求（最多 4 步，支持 `{{vars.*}}` / `{{setting.*}}` / `{{baseUrl}}` / `{{query}}` / `{{id}}` / `{{quality}}` / `{{page}}`）、JSONPath-lite（含 `||` 回退、`[*]`、`[-1]`、`..field`）、线性时间正则（支持 `all: true` 从 HTML 抽取曲目列表与命名捕获组）与变换管道（`trim` / `htmlUnescape` / `secToMs` / `mmssToMs` / `absUrl` / `jsonParse` / `replace` / `regexReplace` / `split` / `join` / `prefix` / `suffix`）。
+- **导入与分享**：支持单文件 `.json`、批量 JSON 数组、剪贴板粘贴、`lekis://rule/<base64url>` 分享码，以及社区自定义规则仓库（`catalog.json` / 类 Kazumi 扁平 `index.json`，支持在「添加插件源」直接填 `owner/repo` 或 HTTPS 链接）。导入前自动预览每条规则允许访问的域名白名单。
+- **App 内规则编辑器与测试台**：可在插件管理页新建/编辑规则 JSON，点击「测试规则」或「测试音源」原地运行只读搜索和播放流权限校验（不污染资料库）。完整示例见 [`examples/open-rule-source/`](examples/open-rule-source/) 与 [`schema/rule-catalog.schema.json`](schema/rule-catalog.schema.json)。
 
 ## 红线
 

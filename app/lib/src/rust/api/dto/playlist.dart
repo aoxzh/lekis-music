@@ -11,7 +11,50 @@ import 'package:freezed_annotation/freezed_annotation.dart' hide protected;
 part 'playlist.freezed.dart';
 
 // These functions are ignored because they are not marked as `pub`: `into_rule_group`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `try_from`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `try_from`
+
+/// 外部歌单导入格式（PL-03）。
+enum ExternalPlaylistFormatDto { auto, itunesXml, spotifyJson, spotifyCsv }
+
+/// 单张外部歌单导入匹配报告（PL-03）。
+class ExternalPlaylistImportReportDto {
+  final PlatformInt64 playlistId;
+  final String name;
+  final int total;
+  final int matched;
+  final double matchRate;
+  final List<String> missing;
+
+  const ExternalPlaylistImportReportDto({
+    required this.playlistId,
+    required this.name,
+    required this.total,
+    required this.matched,
+    required this.matchRate,
+    required this.missing,
+  });
+
+  @override
+  int get hashCode =>
+      playlistId.hashCode ^
+      name.hashCode ^
+      total.hashCode ^
+      matched.hashCode ^
+      matchRate.hashCode ^
+      missing.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ExternalPlaylistImportReportDto &&
+          runtimeType == other.runtimeType &&
+          playlistId == other.playlistId &&
+          name == other.name &&
+          total == other.total &&
+          matched == other.matched &&
+          matchRate == other.matchRate &&
+          missing == other.missing;
+}
 
 /// 一个歌单。
 class PlaylistDto {
@@ -119,6 +162,38 @@ class PlaylistEntryDto {
           positionKey == other.positionKey &&
           addedAt == other.addedAt &&
           track == other.track;
+}
+
+/// 歌单文件夹（PL-01）。
+class PlaylistFolderDto {
+  final String uid;
+  final String name;
+  final int sortOrder;
+  final int playlistCount;
+
+  const PlaylistFolderDto({
+    required this.uid,
+    required this.name,
+    required this.sortOrder,
+    required this.playlistCount,
+  });
+
+  @override
+  int get hashCode =>
+      uid.hashCode ^
+      name.hashCode ^
+      sortOrder.hashCode ^
+      playlistCount.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is PlaylistFolderDto &&
+          runtimeType == other.runtimeType &&
+          uid == other.uid &&
+          name == other.name &&
+          sortOrder == other.sortOrder &&
+          playlistCount == other.playlistCount;
 }
 
 /// M3U / M3U8 导入结果。

@@ -81,6 +81,37 @@ String? normalizePluginSourceUrl(String raw) {
   return uri.toString();
 }
 
+/// 解析用户输入的社区规则/插件仓库地址：
+/// - 标准 HTTPS `index.json` / `catalog.json` URL 原样保留；
+/// - GitHub 仓库地址 `https://github.com/owner/repo` 自动展开为
+///   `https://raw.githubusercontent.com/owner/repo/main/index.json`；
+/// - 简写 `owner/repo` 自动展开为同上地址。
+String? resolveCommunitySourceInput(String raw) {
+  final trimmed = raw.trim();
+  if (trimmed.isEmpty) return null;
+  final shortRepo = RegExp(
+    r'^([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+)$',
+  ).firstMatch(trimmed);
+  if (shortRepo != null) {
+    final owner = shortRepo.group(1)!;
+    final repo = shortRepo.group(2)!.replaceFirst(RegExp(r'\.git$'), '');
+    return 'https://raw.githubusercontent.com/$owner/$repo/main/index.json';
+  }
+  final uri = Uri.tryParse(trimmed);
+  if (uri != null &&
+      uri.scheme == 'https' &&
+      uri.host.toLowerCase() == 'github.com' &&
+      uri.userInfo.isEmpty &&
+      uri.pathSegments.length == 2) {
+    final owner = uri.pathSegments[0];
+    final repo = uri.pathSegments[1].replaceFirst(RegExp(r'\.git$'), '');
+    if (owner.isNotEmpty && repo.isNotEmpty) {
+      return 'https://raw.githubusercontent.com/$owner/$repo/main/index.json';
+    }
+  }
+  return normalizePluginSourceUrl(trimmed);
+}
+
 /// Parses the persisted URL list, dropping malformed entries.
 List<String> parsePluginSourceUrls(String? raw) {
   if (raw == null || raw.trim().isEmpty) return const [];
@@ -105,16 +136,32 @@ final pluginSourcesProvider =
     );
 
 /// Catalog entries for one user-added source URL.
+/// 若指向 GitHub 仓库默认的 `/main/index.json` 返回 404，则自动回退尝试 `/main/catalog.json`。
 final pluginSourceCatalogProvider = FutureProvider.autoDispose
-    .family<List<RegistryPlugin>, String>(
-      (ref, url) => readPluginResource(
-        Uri.parse(url),
+    .family<List<RegistryPlugin>, String>((ref, url) async {
+      Future<List<RegistryPlugin>> fetch(Uri target) => readPluginResource(
+        target,
         byteLimit: 1024 * 1024,
         read: (uri, chunks) async =>
             parsePluginRegistry(await utf8.decoder.bind(chunks).join(), uri),
-      ),
-      retry: (_, _) => null,
-    );
+      );
+      final primary = Uri.parse(url);
+      try {
+        return await fetch(primary);
+      } catch (error) {
+        if (primary.host == 'raw.githubusercontent.com' &&
+            primary.path.endsWith('/main/index.json')) {
+          final fallback = primary.replace(
+            path: primary.path.replaceFirst(
+              RegExp(r'/main/index\.json$'),
+              '/main/catalog.json',
+            ),
+          );
+          return fetch(fallback);
+        }
+        rethrow;
+      }
+    }, retry: (_, _) => null);
 
 class PluginSourcesNotifier extends AsyncNotifier<List<PluginSource>> {
   var _builtinEnabled = true;

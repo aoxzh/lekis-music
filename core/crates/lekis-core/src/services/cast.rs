@@ -1,6 +1,6 @@
 //! 局域网遥控（Connect）与媒体投放（Chromecast / DLNA）领域服务（共享基础设施层）。
 
-use crate::cast::{CastDevice, CastPlaybackState};
+use crate::cast::{CastDevice, CastPlaybackState, DlnaReceiverStatus};
 use crate::connect::{
     ConnectDevice, ConnectListener, ConnectSettings, ConnectStartOptions, Control, PairStart,
     PairedPeer, QueueReport, RemoteState, RemoteTrack,
@@ -67,6 +67,21 @@ impl<'a> CastService<'a> {
     /// 查询当前投放会话状态。
     pub async fn status(&self) -> Result<Option<CastPlaybackState>> {
         self.core.cast_status().await
+    }
+
+    /// 启动本机 DLNA MediaRenderer 接收端（CST-04）。
+    pub async fn start_dlna_receiver(&self, friendly_name: String) -> Result<DlnaReceiverStatus> {
+        self.core.start_dlna_receiver(friendly_name).await
+    }
+
+    /// 停止本机 DLNA MediaRenderer 接收端（CST-04）。
+    pub async fn stop_dlna_receiver(&self) -> Result<()> {
+        self.core.stop_dlna_receiver().await
+    }
+
+    /// 查询本机 DLNA MediaRenderer 接收端状态（CST-04）。
+    pub async fn dlna_receiver_status(&self) -> Result<DlnaReceiverStatus> {
+        self.core.dlna_receiver_status().await
     }
 
     // ---- Lekis Connect 局域网互联 ----

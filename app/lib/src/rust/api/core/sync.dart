@@ -15,3 +15,10 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 /// （本地目录、SMB 共享、WebDAV 等），核心会在它下面建 `.lekis/sync/`。
 Future<SyncReportDto> syncNow({required PlatformInt64 sourceId}) =>
     RustLib.instance.api.crateApiCoreSyncSyncNow(sourceId: sourceId);
+
+/// 连接自托管 `lekis-node` HTTP 同步中枢跑一轮同步（SYN-04）。
+Future<SyncReportDto> syncHttp({required String baseUrl, String? token}) =>
+    RustLib.instance.api.crateApiCoreSyncSyncHttp(
+      baseUrl: baseUrl,
+      token: token,
+    );

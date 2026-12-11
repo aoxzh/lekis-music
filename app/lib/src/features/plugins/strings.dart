@@ -124,4 +124,56 @@ abstract final class PluginStrings {
   static String get signature => L10n.arb.pluginSignature;
   static String get verifySignature =>
       L10n.arb.pluginVerifySignature;
+
+  // 声明式社区规则与音源测试台（API 1.3）
+  static String get importRule =>
+      L10n.tr('导入社区规则', 'Import Community Rule');
+  static String get importRuleSubtitle => L10n.tr(
+    '粘贴 JSON、lekis://rule/ 分享码或选择 .json 文件',
+    'Paste JSON, lekis://rule/ share code, or pick a .json file',
+  );
+  static String get createRule => L10n.tr('新建声明式规则', 'Create Declarative Rule');
+  static String get editRule => L10n.tr('编辑规则', 'Edit Rule');
+  static String get shareRuleCode => L10n.tr('复制分享码', 'Copy Share Code');
+  static String get copyRuleJson => L10n.tr('复制规则 JSON', 'Copy Rule JSON');
+  static String get ruleCodeCopied =>
+      L10n.tr('已复制 lekis://rule/ 分享码', 'Copied lekis://rule/ share code');
+  static String get ruleJsonCopied =>
+      L10n.tr('已复制规则 JSON', 'Copied rule JSON');
+  static String get pasteClipboard =>
+      L10n.tr('从剪贴板读取', 'Paste from Clipboard');
+  static String get pickJsonFile => L10n.tr('选择 .json 文件', 'Pick .json File');
+  static String get clipboardEmpty =>
+      L10n.tr('剪贴板为空', 'Clipboard is empty');
+  static String get ruleInputLabel => L10n.tr(
+    '规则 JSON / lekis://rule/... 分享码 / HTTPS .json 链接',
+    'Rule JSON / lekis://rule/... share code / HTTPS .json URL',
+  );
+  static String get previewRule => L10n.tr('解析并预览权限', 'Preview Permissions');
+  static String get confirmImportRules => L10n.tr('确认导入', 'Confirm Import');
+  static String get ruleZeroCodeNotice => L10n.tr(
+    '声明式规则仅解析 JSON 与正则，不执行任意代码，所有请求严格受下方 HTTPS 域名白名单约束。',
+    'Declarative rules run zero arbitrary code and are strictly restricted to the HTTPS domains listed below.',
+  );
+  static String get ruleOverwriteHint =>
+      L10n.tr('已安装，导入将覆盖更新', 'Installed — import will overwrite');
+  static String get ruleBadge => L10n.tr('声明式规则', 'Rule');
+  static String get formatJson => L10n.tr('格式化 JSON', 'Format JSON');
+  static String get saveRule => L10n.tr('校验并保存', 'Validate & Save');
+  static String get testRuleDraft => L10n.tr('测试规则', 'Test Rule');
+  static String get testSource => L10n.tr('测试音源', 'Test Source');
+  static String get testSearchHint =>
+      L10n.tr('输入测试歌名或艺人…', 'Enter a song or artist to test…');
+  static String get runSearchTest => L10n.tr('运行搜索测试', 'Run Search Test');
+  static String get testStream => L10n.tr('测流', 'Test Stream');
+  static String get streamOk => L10n.tr('播放地址校验通过', 'Stream URL Verified');
+  static String get browseSource => L10n.tr('浏览音源', 'Browse Source');
+  static String get repoHint => L10n.tr(
+    '支持 HTTPS catalog.json / index.json，或直接填 GitHub 仓库 owner/repo',
+    'Supports HTTPS catalog.json / index.json, or GitHub shorthand owner/repo',
+  );
+  static String importedRulesCount(int count) => L10n.tr(
+    '已导入 $count 条社区规则',
+    count == 1 ? 'Imported 1 community rule' : 'Imported $count community rules',
+  );
 }

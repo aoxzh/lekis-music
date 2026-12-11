@@ -84,6 +84,8 @@ pub enum RuntimeKind {
     Js,
     /// WebAssembly 组件（1.x）。
     Wasm,
+    /// 声明式 JSON 社区规则（零任意代码执行，API 1.3）。
+    Rule,
     /// 不执行代码（主题）。
     None,
 }
@@ -94,6 +96,7 @@ impl RuntimeKind {
         match self {
             Self::Js => "js",
             Self::Wasm => "wasm",
+            Self::Rule => "rule",
             Self::None => "none",
         }
     }
@@ -267,6 +270,9 @@ pub struct PluginManifest {
     /// 可选发布者 Ed25519 公钥（base64，32 字节原始公钥）。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub public_key: Option<String>,
+    /// 声明式社区规则定义（`runtime == "rule"` 时可内联，也可省略并通过 `entry` 指向 JSON 文件）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rule: Option<serde_json::Value>,
 }
 
 impl PluginManifest {
@@ -276,6 +282,8 @@ impl PluginManifest {
             .map_err(|e| LekisError::invalid(format!("invalid plugin.json: {e}")))?;
         if value.get("apiVersion").is_none() && value.get("main").is_some() {
             normalize_mygo(&mut value)?;
+        } else if is_standalone_rule_json(&value) {
+            normalize_standalone_rule(&mut value)?;
         }
         let m: Self = serde_json::from_value(value)
             .map_err(|e| LekisError::invalid(format!("invalid plugin.json: {e}")))?;
@@ -345,16 +353,194 @@ impl PluginManifest {
                 crate::PLUGIN_API_VERSION.1
             )));
         }
-        if self.runtime != RuntimeKind::None && self.entry.is_none() {
-            return Err(LekisError::invalid(
-                "plugins with code must declare `entry`",
-            ));
+        match self.runtime {
+            RuntimeKind::Js | RuntimeKind::Wasm => {
+                if self.entry.is_none() {
+                    return Err(LekisError::invalid(
+                        "plugins with code must declare `entry`",
+                    ));
+                }
+            }
+            RuntimeKind::Rule => {
+                if self.rule.is_none() && self.entry.is_none() {
+                    return Err(LekisError::invalid(
+                        "rule plugins must declare inline `rule` or an `entry` JSON file",
+                    ));
+                }
+                if self.native.is_some() || !self.permissions.process.is_empty() {
+                    return Err(LekisError::unsupported(
+                        "declarative rule plugins cannot request process or native code permissions",
+                    ));
+                }
+                if self.permissions.network.iter().any(|h| h.trim() == "*") {
+                    return Err(LekisError::unsupported(
+                        "declarative rule plugins must declare explicit network domains, not `*`",
+                    ));
+                }
+            }
+            RuntimeKind::None => {}
         }
         if self.kinds.is_empty() {
             return Err(LekisError::invalid("`kinds` must not be empty"));
         }
         Ok(())
     }
+}
+
+fn is_standalone_rule_json(value: &serde_json::Value) -> bool {
+    let Some(obj) = value.as_object() else {
+        return false;
+    };
+    if obj.get("main").is_some() {
+        return false;
+    }
+    if let Some(rt) = obj.get("runtime").and_then(serde_json::Value::as_str) {
+        return rt == "rule" && obj.get("apiVersion").is_none();
+    }
+    if obj
+        .get("schema")
+        .and_then(serde_json::Value::as_str)
+        .is_some_and(|s| s.starts_with("lekis-rule/"))
+    {
+        return true;
+    }
+    obj.get("rule").is_some()
+        || (obj.get("baseUrl").is_some()
+            && (obj.get("search").is_some()
+                || obj.get("stream").is_some()
+                || obj.get("browse").is_some()
+                || obj.get("lyrics").is_some()
+                || obj.get("video").is_some()))
+}
+
+/// 将 Kazumi 风格的简洁单文件社区规则 JSON 规范化为标准 `PluginManifest`（`runtime: "rule"`）。
+fn normalize_standalone_rule(value: &mut serde_json::Value) -> Result<()> {
+    use serde_json::{json, Value};
+    let object = value
+        .as_object_mut()
+        .ok_or_else(|| LekisError::invalid("rule manifest must be a JSON object"))?;
+
+    // 允许单段 slug ID（如 `open-audio`），自动补齐反向域名前缀 `rule.<slug>`。
+    let raw_id = object
+        .get("id")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| LekisError::invalid("rule manifest requires `id`"))?
+        .to_ascii_lowercase();
+    let normalized_id = if raw_id.contains('.') {
+        raw_id
+    } else {
+        format!("rule.{raw_id}")
+    };
+    object.insert("id".into(), json!(normalized_id));
+    object.entry("version").or_insert(json!("1.0.0"));
+    object.entry("apiVersion").or_insert(json!("1.3"));
+    object.entry("minAppVersion").or_insert(json!("0.11.4"));
+    object.insert("runtime".into(), json!("rule"));
+
+    // 收集顶层简写字段进 `rule` 对象（若未显式嵌套在 `rule` 里）。
+    if !object.contains_key("rule") {
+        let mut rule_map = serde_json::Map::new();
+        for key in [
+            "baseUrl",
+            "headers",
+            "qualityMap",
+            "search",
+            "stream",
+            "browse",
+            "lyrics",
+            "video",
+        ] {
+            if let Some(v) = object.remove(key) {
+                rule_map.insert(key.to_string(), v);
+            }
+        }
+        object.insert("rule".into(), Value::Object(rule_map));
+    }
+
+    // 根据规则能力自动推导 `kinds`（如果未显式声明）。
+    if !object.contains_key("kinds") {
+        let mut kinds = Vec::new();
+        if let Some(rule_obj) = object.get("rule").and_then(Value::as_object) {
+            if rule_obj.contains_key("search")
+                || rule_obj.contains_key("stream")
+                || rule_obj.contains_key("browse")
+            {
+                kinds.push("source");
+            }
+            if rule_obj.contains_key("lyrics") {
+                kinds.push("lyrics");
+            }
+            if rule_obj.contains_key("video") {
+                kinds.push("video");
+            }
+        }
+        if kinds.is_empty() {
+            kinds.push("source");
+        }
+        object.insert("kinds".into(), json!(kinds));
+    }
+
+    // 合并 concise `allowedHosts` 或 `baseUrl` 主机名到 `permissions.network`（仅限显式域名，绝不放通 `*`）。
+    let base_host = object
+        .get("rule")
+        .and_then(|r| r.get("baseUrl"))
+        .and_then(Value::as_str)
+        .and_then(|raw| url::Url::parse(raw.trim()).ok())
+        .filter(|u| {
+            u.scheme() == "https"
+                || (u.scheme() == "http" && matches!(u.host_str(), Some("localhost" | "127.0.0.1")))
+        })
+        .and_then(|u| u.host_str().map(|h| h.to_ascii_lowercase()));
+
+    let extra_hosts: Vec<String> = object
+        .remove("allowedHosts")
+        .and_then(|v| serde_json::from_value::<Vec<String>>(v).ok())
+        .unwrap_or_default();
+
+    let has_stream_headers = object
+        .get("rule")
+        .and_then(|r| r.get("stream"))
+        .and_then(|s| s.get("headers"))
+        .and_then(Value::as_object)
+        .is_some_and(|m| !m.is_empty());
+
+    let permissions = object.entry("permissions").or_insert(json!({}));
+    let permissions = permissions
+        .as_object_mut()
+        .ok_or_else(|| LekisError::invalid("permissions must be an object"))?;
+
+    let mut network: Vec<String> = permissions
+        .get("network")
+        .cloned()
+        .map(serde_json::from_value)
+        .transpose()
+        .map_err(|_| LekisError::invalid("permissions.network must be string array"))?
+        .unwrap_or_default();
+    if let Some(host) = base_host {
+        if !network.iter().any(|h| h.eq_ignore_ascii_case(&host)) {
+            network.push(host);
+        }
+    }
+    for host in extra_hosts {
+        let trimmed = host.trim().to_ascii_lowercase();
+        if !trimmed.is_empty() && !network.iter().any(|h| h.eq_ignore_ascii_case(&trimmed)) {
+            network.push(trimmed);
+        }
+    }
+    permissions.insert("network".into(), json!(network));
+
+    if has_stream_headers && !permissions.contains_key("requestHeaders") {
+        let header_hosts: BTreeMap<String, BTreeMap<String, String>> = network
+            .iter()
+            .map(|h| (h.clone(), BTreeMap::new()))
+            .collect();
+        permissions.insert("requestHeaders".into(), json!(header_hosts));
+    }
+
+    object.remove("schema");
+    Ok(())
 }
 
 /// Normalize metadata only; the JavaScript adapter is independently implemented

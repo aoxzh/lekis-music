@@ -653,6 +653,34 @@ impl SourceService {
         })
         .await
     }
+
+    /// 向 plex.tv 申请一个 PIN / 二维码授权会话（SRC-06）。
+    pub async fn plex_create_pin(&self) -> Result<lekis_providers::plex::PlexPin> {
+        self.run(async move { lekis_providers::plex::create_pin().await })
+            .await
+    }
+
+    /// 轮询 Plex PIN 授权状态（SRC-06）。
+    pub async fn plex_poll_pin(
+        &self,
+        pin_id: i64,
+        client_identifier: String,
+    ) -> Result<lekis_providers::plex::PlexPinStatus> {
+        self.run(async move { lekis_providers::plex::poll_pin(pin_id, &client_identifier).await })
+            .await
+    }
+
+    /// 使用 Plex Token 发现用户账号下全部 Plex Media Server（SRC-06）。
+    pub async fn plex_discover_resources(
+        &self,
+        auth_token: String,
+        client_identifier: String,
+    ) -> Result<Vec<lekis_providers::plex::PlexServerResource>> {
+        self.run(async move {
+            lekis_providers::plex::discover_resources(&auth_token, &client_identifier).await
+        })
+        .await
+    }
 }
 
 impl LekisCore {
@@ -784,6 +812,33 @@ impl LekisCore {
     ) -> Result<TrackId> {
         self.sources()
             .split_track_source(track_id, source_id, file_id, external_id)
+            .await
+    }
+
+    /// 向 plex.tv 申请一个 PIN / 二维码授权会话（SRC-06）。
+    pub async fn plex_create_pin(&self) -> Result<lekis_providers::plex::PlexPin> {
+        self.sources().plex_create_pin().await
+    }
+
+    /// 轮询 Plex PIN 授权状态（SRC-06）。
+    pub async fn plex_poll_pin(
+        &self,
+        pin_id: i64,
+        client_identifier: String,
+    ) -> Result<lekis_providers::plex::PlexPinStatus> {
+        self.sources()
+            .plex_poll_pin(pin_id, client_identifier)
+            .await
+    }
+
+    /// 使用 Plex Token 发现用户账号下全部 Plex Media Server（SRC-06）。
+    pub async fn plex_discover_resources(
+        &self,
+        auth_token: String,
+        client_identifier: String,
+    ) -> Result<Vec<lekis_providers::plex::PlexServerResource>> {
+        self.sources()
+            .plex_discover_resources(auth_token, client_identifier)
             .await
     }
 }

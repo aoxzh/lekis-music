@@ -195,6 +195,95 @@ impl PluginService {
         })
         .await
     }
+
+    /// 预解析单条/多条声明式规则 JSON 或 `lekis://rule/...` 分享码（不写入磁盘）。
+    pub async fn preview_rule_import(
+        &self,
+        raw_input: String,
+    ) -> Result<Vec<plugins::RuleImportPreview>> {
+        let s = self.services.clone();
+        self.run(async move { s.plugins.preview_rule_import(&raw_input).await })
+            .await
+    }
+
+    /// 导入单条或多条声明式社区音源规则（JSON / 规则数组 / `lekis://rule/...` 分享码）。
+    pub async fn install_rule_text(&self, raw_input: String) -> Result<Vec<plugins::PluginInfo>> {
+        let s = self.services.clone();
+        self.run(async move { s.plugins.install_rule_text(&raw_input).await })
+            .await
+    }
+
+    /// 导出已安装声明式规则插件的完整自包含 JSON。
+    pub async fn export_rule_json(&self, plugin_id: String) -> Result<String> {
+        let s = self.services.clone();
+        self.run(async move { s.plugins.export_rule_json(&plugin_id) })
+            .await
+    }
+
+    /// 导出已安装声明式规则插件的 `lekis://rule/...` 分享码。
+    pub async fn export_rule_share_code(&self, plugin_id: String) -> Result<String> {
+        let s = self.services.clone();
+        self.run(async move { s.plugins.export_rule_share_code(&plugin_id) })
+            .await
+    }
+
+    /// 只读测试已安装音源插件的搜索能力（不污染资料库）。
+    pub async fn test_plugin_search(
+        &self,
+        plugin_id: String,
+        query: String,
+        limit: u32,
+    ) -> Result<plugins::PluginSearchTestResult> {
+        let s = self.services.clone();
+        self.run(async move {
+            s.plugins
+                .test_plugin_search(&plugin_id, &query, limit)
+                .await
+        })
+        .await
+    }
+
+    /// 测试已安装音源插件的播放流解析与域名权限校验。
+    pub async fn test_plugin_stream(
+        &self,
+        plugin_id: String,
+        track_id: String,
+    ) -> Result<plugins::PluginStreamTestResult> {
+        let s = self.services.clone();
+        self.run(async move { s.plugins.test_plugin_stream(&plugin_id, &track_id).await })
+            .await
+    }
+
+    /// 内存热测未保存的声明式规则草稿的搜索能力。
+    pub async fn test_rule_draft_search(
+        &self,
+        raw_rule_json: String,
+        query: String,
+        limit: u32,
+    ) -> Result<plugins::PluginSearchTestResult> {
+        let s = self.services.clone();
+        self.run(async move {
+            s.plugins
+                .test_rule_draft_search(&raw_rule_json, &query, limit)
+                .await
+        })
+        .await
+    }
+
+    /// 内存热测未保存的声明式规则草稿的播放流解析。
+    pub async fn test_rule_draft_stream(
+        &self,
+        raw_rule_json: String,
+        track_id: String,
+    ) -> Result<plugins::PluginStreamTestResult> {
+        let s = self.services.clone();
+        self.run(async move {
+            s.plugins
+                .test_rule_draft_stream(&raw_rule_json, &track_id)
+                .await
+        })
+        .await
+    }
 }
 
 impl LekisCore {
@@ -323,6 +412,77 @@ impl LekisCore {
     ) -> Result<bool> {
         self.plugin_service()
             .verify_plugin_manifest_signature(plugin_id, trusted_public_key_b64)
+            .await
+    }
+
+    /// 预解析单条/多条声明式规则 JSON 或 `lekis://rule/...` 分享码（不写入磁盘）。
+    pub async fn preview_rule_import(
+        &self,
+        raw_input: String,
+    ) -> Result<Vec<plugins::RuleImportPreview>> {
+        self.plugin_service().preview_rule_import(raw_input).await
+    }
+
+    /// 导入单条或多条声明式社区音源规则。
+    pub async fn install_rule_text(&self, raw_input: String) -> Result<Vec<plugins::PluginInfo>> {
+        self.plugin_service().install_rule_text(raw_input).await
+    }
+
+    /// 导出已安装声明式规则插件的完整自包含 JSON。
+    pub async fn export_rule_json(&self, plugin_id: String) -> Result<String> {
+        self.plugin_service().export_rule_json(plugin_id).await
+    }
+
+    /// 导出已安装声明式规则插件的 `lekis://rule/...` 分享码。
+    pub async fn export_rule_share_code(&self, plugin_id: String) -> Result<String> {
+        self.plugin_service()
+            .export_rule_share_code(plugin_id)
+            .await
+    }
+
+    /// 只读测试已安装音源插件的搜索能力。
+    pub async fn test_plugin_search(
+        &self,
+        plugin_id: String,
+        query: String,
+        limit: u32,
+    ) -> Result<plugins::PluginSearchTestResult> {
+        self.plugin_service()
+            .test_plugin_search(plugin_id, query, limit)
+            .await
+    }
+
+    /// 测试已安装音源插件的播放流解析。
+    pub async fn test_plugin_stream(
+        &self,
+        plugin_id: String,
+        track_id: String,
+    ) -> Result<plugins::PluginStreamTestResult> {
+        self.plugin_service()
+            .test_plugin_stream(plugin_id, track_id)
+            .await
+    }
+
+    /// 内存热测未保存的声明式规则草稿的搜索能力。
+    pub async fn test_rule_draft_search(
+        &self,
+        raw_rule_json: String,
+        query: String,
+        limit: u32,
+    ) -> Result<plugins::PluginSearchTestResult> {
+        self.plugin_service()
+            .test_rule_draft_search(raw_rule_json, query, limit)
+            .await
+    }
+
+    /// 内存热测未保存的声明式规则草稿的播放流解析。
+    pub async fn test_rule_draft_stream(
+        &self,
+        raw_rule_json: String,
+        track_id: String,
+    ) -> Result<plugins::PluginStreamTestResult> {
+        self.plugin_service()
+            .test_rule_draft_stream(raw_rule_json, track_id)
             .await
     }
 }

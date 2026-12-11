@@ -21,6 +21,7 @@
 //! | [`ruby_ja`] | UIX-11 的日语注音：振假名 / 罗马音（离线、静态汉字读音表）|
 //! | `md5` | Last.fm 签名要用的 MD5（RFC 1321），仅供 [`scrobble`] 内部使用 |
 
+pub mod acoustid;
 pub mod apple_music;
 pub mod artist_image;
 pub mod artwork_ingest;
@@ -49,6 +50,7 @@ mod ruby_ja_data;
 use async_trait::async_trait;
 use lekis_types::{LyricsFormat, Result};
 
+pub use acoustid::{AcoustIdClient, AcoustIdMatch};
 pub use hymt_server::{
     detect_system_ram_mb, parse_proc_meminfo_mb, resolve_llama_server_binary, HyMtServerConfig,
     HyMtServerManager, HyMtServerStatus, DEFAULT_IDLE_UNLOAD_SECS, LOW_MEMORY_THRESHOLD_MB,

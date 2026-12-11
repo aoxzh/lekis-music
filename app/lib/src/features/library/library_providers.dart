@@ -392,13 +392,48 @@ final albumsListProvider = Provider.autoDispose
       ),
     );
 
-final artistsListProvider = Provider.autoDispose<PagedList<ArtistDto>>(
-  (ref) => _pagedList(
+/// 艺人列表角色筛选：`false` 全部参与艺人，`true` 仅专辑艺人（LIB-06）。
+class ArtistRoleAlbumOnlyNotifier extends Notifier<bool> {
+  @override
+  bool build() => false;
+
+  void set(bool albumOnly) => state = albumOnly;
+}
+
+final artistRoleAlbumOnlyProvider =
+    NotifierProvider<ArtistRoleAlbumOnlyNotifier, bool>(
+      ArtistRoleAlbumOnlyNotifier.new,
+    );
+
+final artistsListProvider = Provider.autoDispose<PagedList<ArtistDto>>((ref) {
+  final albumOnly = ref.watch(artistRoleAlbumOnlyProvider);
+  return _pagedList(
     ref,
-    (o, l) => core.listArtists(offset: o, limit: l),
-    count: () => _count(core.countArtists),
-  ),
-);
+    (o, l) => core.listArtistsByRole(
+      albumArtistsOnly: albumOnly,
+      offset: o,
+      limit: l,
+    ),
+    count: albumOnly ? null : () => _count(core.countArtists),
+  );
+});
+
+/// 作曲家列表（LIB-02 / LIB-06）。
+final composersProvider =
+    FutureProvider.autoDispose<List<ComposerCountDto>>((ref) async {
+      ref.invalidateOnCatalogChange();
+      ref.cacheFor(const Duration(minutes: 2));
+      return core.listComposers(limit: 500);
+    });
+
+/// 年代列表（LIB-06）。
+final decadesProvider = FutureProvider.autoDispose<List<DecadeCountDto>>((
+  ref,
+) async {
+  ref.invalidateOnCatalogChange();
+  ref.cacheFor(const Duration(minutes: 2));
+  return core.listDecades();
+});
 
 /// 歌曲按标题排序时的首字母 / 拼音索引偏移（UIX-05）。
 final trackIndexOffsetsProvider =

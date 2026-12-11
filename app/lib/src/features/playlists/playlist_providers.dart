@@ -35,6 +35,23 @@ final playlistsProvider = FutureProvider.autoDispose<List<PlaylistDto>>((
   return core.listPlaylists();
 });
 
+/// 所有歌单文件夹（PL-01）。
+final playlistFoldersProvider =
+    FutureProvider.autoDispose<List<PlaylistFolderDto>>((ref) async {
+      _watchPlaylistChange(ref);
+      ref.cacheFor(const Duration(seconds: 30));
+      return core.listPlaylistFolders();
+    });
+
+/// 歌单最多 4 张不重复封面 ID，用于 2×2 四宫格拼贴（PL-01）。
+final playlistCollageProvider = FutureProvider.autoDispose
+    .family<List<int>, int>((ref, playlistId) async {
+      _watchPlaylistChange(ref);
+      ref.cacheFor(const Duration(minutes: 1));
+      final ids = await core.playlistCollageArtworkIds(playlistId: playlistId);
+      return [for (final id in ids) id.toInt()];
+    });
+
 /// 单个歌单元数据。
 final playlistProvider = FutureProvider.autoDispose.family<PlaylistDto, int>((
   ref,

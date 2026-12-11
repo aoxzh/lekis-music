@@ -74,11 +74,9 @@ class LekisApp extends ConsumerWidget {
           : 'Lekis Music',
       debugShowCheckedModeBanner: false,
       locale: appLocale.locale,
-      supportedLocales: const [Locale('zh', 'CN'), Locale('en', 'US')],
+      supportedLocales: kLekisSupportedLocales,
       localeResolutionCallback: (locale, supportedLocales) =>
-          locale?.languageCode == 'zh'
-          ? const Locale('zh', 'CN')
-          : const Locale('en', 'US'),
+          resolveLekisLocale(locale),
       localizationsDelegates: const [
         AppLocalizations.delegate,
         ...GlobalMaterialLocalizations.delegates,
@@ -106,10 +104,12 @@ class LekisApp extends ConsumerWidget {
           child: LekisLocale(
             locale: Localizations.localeOf(context),
             child: WindowCaptionSync(
-              // Desktop only: the window can shrink into the mini player.
-              child: UiProfile.current.isDesktop
-                  ? MiniModeHost(child: child ?? const SizedBox.shrink())
-                  : child ?? const SizedBox.shrink(),
+              child: WindowsTaskbarSync(
+                // Desktop only: the window can shrink into the mini player.
+                child: UiProfile.current.isDesktop
+                    ? MiniModeHost(child: child ?? const SizedBox.shrink())
+                    : child ?? const SizedBox.shrink(),
+              ),
             ),
           ),
         );
@@ -156,11 +156,9 @@ class LekisStartupErrorApp extends StatelessWidget {
           Localizations.maybeLocaleOf(context)?.languageCode == 'zh'
           ? '月兔音乐'
           : 'Lekis Music',
-      supportedLocales: const [Locale('zh', 'CN'), Locale('en', 'US')],
+      supportedLocales: kLekisSupportedLocales,
       localeResolutionCallback: (locale, supportedLocales) =>
-          locale?.languageCode == 'zh'
-          ? const Locale('zh', 'CN')
-          : const Locale('en', 'US'),
+          resolveLekisLocale(locale),
       localizationsDelegates: const [
         AppLocalizations.delegate,
         ...GlobalMaterialLocalizations.delegates,

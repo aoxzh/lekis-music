@@ -515,6 +515,22 @@ class _PlaybackSection extends ConsumerWidget {
                 ),
         ),
         SettingsTile(
+          key: const ValueKey('playback.car-mode'),
+          icon: Icons.directions_car_rounded,
+          title: L10n.tr('车载大屏模式', 'Car Head-Unit Mode'),
+          subtitle: Text(
+            L10n.tr(
+              '适配小米澎湃车机、比亚迪 DiLink、AAOS 等横屏车机大按钮抗眩光界面',
+              'Widescreen anti-glare UI for Android car head-units (Xiaomi, BYD DiLink, AAOS)',
+            ),
+          ),
+          chevron: true,
+          onTap: () => Navigator.of(
+            context,
+            rootNavigator: true,
+          ).push(CarModePage.route()),
+        ),
+        SettingsTile(
           key: const ValueKey('network.home-ssids'),
           icon: Icons.wifi_find_rounded,
           title: L10n.tr('家庭 Wi-Fi 名称（SSID）', 'Home Wi-Fi SSIDs'),

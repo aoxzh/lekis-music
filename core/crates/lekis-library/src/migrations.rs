@@ -35,6 +35,10 @@ const MIGRATIONS: &[(i64, &str)] = &[
         17,
         include_str!("../migrations/0017_lyrics_translation_cache.sql"),
     ),
+    (
+        18,
+        include_str!("../migrations/0018_v1_library_and_folders.sql"),
+    ),
 ];
 
 pub(crate) fn run(conn: &mut Connection) -> Result<bool> {
@@ -96,7 +100,7 @@ mod tests {
                 row.get(0)
             })
             .db()?;
-        assert_eq!(version, 17);
+        assert_eq!(version, 18);
         let has_translation_cache: i64 = conn
             .query_row(
                 "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='lyrics_translation_cache'",

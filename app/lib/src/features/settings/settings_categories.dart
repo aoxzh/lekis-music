@@ -13,6 +13,7 @@ import '../../l10n/app_l10n.dart';
 import '../../l10n/app_locale.dart';
 import '../../platform/external_url.dart';
 import '../../platform/ui_profile.dart';
+import '../../bridge/core_api.dart' as core;
 import '../../bridge/dto.dart';
 import '../../rust/api/storage.dart' as storage_api;
 import '../../shell/app_shell.dart';
@@ -22,6 +23,7 @@ import '../../theme/theme_settings.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/lekis_glass_controls.dart';
 import '../../widgets/mascot.dart';
+import '../car_mode/car_mode_page.dart';
 import '../enrich/enrich_providers.dart';
 import '../library/library_health_page.dart';
 import '../now_playing/lyrics_ruby.dart';
@@ -53,6 +55,7 @@ import '../sync/sync_settings_section.dart';
 import '../sync/sync_strings.dart';
 import 'app_updater.dart';
 import 'connect_settings_section.dart';
+import 'dlna_receiver_settings_section.dart';
 import 'storage_management_page.dart';
 import 'strings.dart';
 import 'tab_bar_style_picker.dart';
@@ -268,7 +271,10 @@ enum SettingsCategory {
 }
 
 List<Widget> _organizeSections() => const [_OrganizeSection()];
-List<Widget> _connectSections() => const [ConnectSettingsSection()];
+List<Widget> _connectSections() => const [
+  ConnectSettingsSection(),
+  DlnaReceiverSettingsSection(),
+];
 List<Widget> _playbackSections() => const [_PlaybackSection()];
 List<Widget> _appearanceSections() => const [
   _AppearanceSection(),

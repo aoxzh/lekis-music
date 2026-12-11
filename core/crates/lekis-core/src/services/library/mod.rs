@@ -10,8 +10,9 @@ use crate::{
     sync_engine, HealthScanReport, LekisCore,
 };
 use lekis_library::{
-    DuplicateGroup, HealthIssueKind, LetterOffset, LibraryHealthEntry, LibraryHealthSummary,
-    ListeningSummary, OfflineDownload, OfflineStats, TrackUserState,
+    BackupRestoreReport, ComposerCount, DecadeCount, DuplicateGroup, HealthIssueKind, LetterOffset,
+    LibraryHealthEntry, LibraryHealthSummary, ListeningSummary, OfflineDownload, OfflineStats,
+    TrackUserState,
 };
 use lekis_types::*;
 use std::future::Future;
@@ -737,6 +738,124 @@ impl LibraryService {
         self.run(async move { s.library.listening_summary(year, top_limit).await })
             .await
     }
+
+    /// 按角色列出艺人（`album_artists_only = true` 仅专辑主艺人，`false` 含参与艺人，LIB-06）。
+    pub async fn list_artists_by_role(
+        &self,
+        album_artists_only: bool,
+        offset: u32,
+        limit: u32,
+    ) -> Result<Vec<Artist>> {
+        let s = self.services.clone();
+        self.run(async move {
+            s.library
+                .list_artists_by_role(album_artists_only, offset, limit)
+                .await
+        })
+        .await
+    }
+
+    /// 列出所有作曲家及曲目数（LIB-02 / LIB-06）。
+    pub async fn list_composers(&self, limit: u32) -> Result<Vec<ComposerCount>> {
+        let s = self.services.clone();
+        self.run(async move {
+            let mut rows = s.library.list_composers().await?;
+            if limit > 0 {
+                rows.truncate(limit as usize);
+            }
+            Ok(rows)
+        })
+        .await
+    }
+
+    /// 某位作曲家的曲目（LIB-02 / LIB-06）。
+    pub async fn list_composer_tracks(
+        &self,
+        composer: String,
+        offset: u32,
+        limit: u32,
+    ) -> Result<Vec<TrackRow>> {
+        let s = self.services.clone();
+        self.run(async move {
+            s.library
+                .list_composer_tracks(&composer, offset, limit)
+                .await
+        })
+        .await
+    }
+
+    /// 列出所有年代（如 2020 / 2010 / 1990）及曲目数（LIB-06）。
+    pub async fn list_decades(&self) -> Result<Vec<DecadeCount>> {
+        let s = self.services.clone();
+        self.run(async move { s.library.list_decades().await })
+            .await
+    }
+
+    /// 某个年代的曲目（`decade_start = 1990` 表示 1990..=1999，LIB-06）。
+    pub async fn list_decade_tracks(
+        &self,
+        decade_start: i32,
+        offset: u32,
+        limit: u32,
+    ) -> Result<Vec<TrackRow>> {
+        let s = self.services.clone();
+        self.run(async move {
+            s.library
+                .list_decade_tracks(decade_start, offset, limit)
+                .await
+        })
+        .await
+    }
+
+    /// 导出完整资料库用户数据备份 JSON（SET-02，不含密码/Token/凭据）。
+    pub async fn export_full_backup(&self) -> Result<String> {
+        let s = self.services.clone();
+        self.run(async move { s.library.export_full_backup().await })
+            .await
+    }
+
+    /// 从全量备份 JSON 恢复设置、喜欢/评分/播放记录、歌单文件夹、歌单与元数据覆盖层（SET-02）。
+    pub async fn import_full_backup(&self, raw_json: String) -> Result<BackupRestoreReport> {
+        let s = self.services.clone();
+        let report = self
+            .run(async move { s.library.import_full_backup(&raw_json).await })
+            .await?;
+        self.services.events.emit(CoreEvent::LibraryChanged {
+            scope: LibraryScope::UserState,
+        });
+        self.services.events.emit(CoreEvent::LibraryChanged {
+            scope: LibraryScope::Playlists,
+        });
+        Ok(report)
+    }
+
+    /// 批量导出所有普通歌单为 `<名称>.m3u8` 文本映射（SET-02）。
+    pub async fn export_all_playlists_m3u(
+        &self,
+    ) -> Result<std::collections::BTreeMap<String, String>> {
+        let s = self.services.clone();
+        self.run(async move { s.library.export_all_playlists_m3u().await })
+            .await
+    }
+
+    /// 扫描未带 ReplayGain 标签的本地曲目并写入 EBU R128 响度值（PLY-03）。
+    pub async fn scan_missing_loudness(&self, limit: u32) -> Result<crate::LoudnessScanReport> {
+        let s = self.services.clone();
+        let h = self.handle.clone();
+        self.run(async move { crate::loudness::scan_missing_loudness(&s, limit, &h).await })
+            .await
+    }
+
+    /// 用声学指纹（Chromaprint + AcoustID）识别曲目的 MusicBrainz Recording ID（ENR-05）。
+    pub async fn identify_track_by_fingerprint(
+        &self,
+        id: TrackId,
+    ) -> Result<Option<lekis_enrich::AcoustIdMatch>> {
+        let s = self.services.clone();
+        let h = self.handle.clone();
+        self.run(async move { crate::loudness::identify_track_by_fingerprint(&s, id, &h).await })
+            .await
+    }
 }
 
 impl LekisCore {
@@ -1079,5 +1198,81 @@ impl LekisCore {
         top_limit: u32,
     ) -> Result<ListeningSummary> {
         self.library().listening_summary(year, top_limit).await
+    }
+
+    /// 按角色列出艺人（`album_artists_only = true` 仅专辑主艺人，LIB-06）。
+    pub async fn list_artists_by_role(
+        &self,
+        album_artists_only: bool,
+        offset: u32,
+        limit: u32,
+    ) -> Result<Vec<Artist>> {
+        self.library()
+            .list_artists_by_role(album_artists_only, offset, limit)
+            .await
+    }
+
+    /// 列出作曲家及曲目数（LIB-02 / LIB-06）。
+    pub async fn list_composers(&self, limit: u32) -> Result<Vec<ComposerCount>> {
+        self.library().list_composers(limit).await
+    }
+
+    /// 某位作曲家的曲目（LIB-02 / LIB-06）。
+    pub async fn list_composer_tracks(
+        &self,
+        composer: String,
+        offset: u32,
+        limit: u32,
+    ) -> Result<Vec<TrackRow>> {
+        self.library()
+            .list_composer_tracks(composer, offset, limit)
+            .await
+    }
+
+    /// 列出所有年代及曲目数（LIB-06）。
+    pub async fn list_decades(&self) -> Result<Vec<DecadeCount>> {
+        self.library().list_decades().await
+    }
+
+    /// 某个年代的曲目（LIB-06）。
+    pub async fn list_decade_tracks(
+        &self,
+        decade_start: i32,
+        offset: u32,
+        limit: u32,
+    ) -> Result<Vec<TrackRow>> {
+        self.library()
+            .list_decade_tracks(decade_start, offset, limit)
+            .await
+    }
+
+    /// 导出完整资料库用户数据备份 JSON（SET-02）。
+    pub async fn export_full_backup(&self) -> Result<String> {
+        self.library().export_full_backup().await
+    }
+
+    /// 从全量备份 JSON 恢复资料库用户数据（SET-02）。
+    pub async fn import_full_backup(&self, raw_json: String) -> Result<BackupRestoreReport> {
+        self.library().import_full_backup(raw_json).await
+    }
+
+    /// 批量导出所有普通歌单为 `<名称>.m3u8` 文本映射（SET-02）。
+    pub async fn export_all_playlists_m3u(
+        &self,
+    ) -> Result<std::collections::BTreeMap<String, String>> {
+        self.library().export_all_playlists_m3u().await
+    }
+
+    /// 扫描未带 ReplayGain 标签的本地曲目并写入 EBU R128 响度值（PLY-03）。
+    pub async fn scan_missing_loudness(&self, limit: u32) -> Result<crate::LoudnessScanReport> {
+        self.library().scan_missing_loudness(limit).await
+    }
+
+    /// 用声学指纹（Chromaprint + AcoustID）识别曲目的 MusicBrainz Recording ID（ENR-05）。
+    pub async fn identify_track_by_fingerprint(
+        &self,
+        id: TrackId,
+    ) -> Result<Option<lekis_enrich::AcoustIdMatch>> {
+        self.library().identify_track_by_fingerprint(id).await
     }
 }

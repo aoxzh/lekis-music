@@ -15,6 +15,8 @@ pub mod model;
 pub mod placement;
 pub mod timeline;
 
+#[cfg(target_os = "linux")]
+mod linux;
 #[cfg(target_os = "macos")]
 mod mac;
 #[cfg(target_os = "windows")]
@@ -114,7 +116,11 @@ impl DesktopLyrics {
 
     /// 当前平台是否有实现。
     pub fn is_supported() -> bool {
-        cfg!(any(target_os = "windows", target_os = "macos"))
+        cfg!(any(
+            target_os = "windows",
+            target_os = "macos",
+            target_os = "linux"
+        ))
     }
 
     /// 当前平台是否支持原生菜单栏歌词。
@@ -285,7 +291,12 @@ fn start_platform(shared: Arc<Shared>) -> Result<Box<dyn Platform>, String> {
     mac::start(shared).map(|platform| Box::new(platform) as Box<dyn Platform>)
 }
 
-#[cfg(not(any(target_os = "windows", target_os = "macos")))]
+#[cfg(target_os = "linux")]
+fn start_platform(shared: Arc<Shared>) -> Result<Box<dyn Platform>, String> {
+    linux::start(shared).map(|platform| Box::new(platform) as Box<dyn Platform>)
+}
+
+#[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "linux")))]
 fn start_platform(_shared: Arc<Shared>) -> Result<Box<dyn Platform>, String> {
     Err("desktop lyrics are not implemented on this platform yet".into())
 }

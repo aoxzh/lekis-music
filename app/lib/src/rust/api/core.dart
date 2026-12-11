@@ -34,3 +34,11 @@ List<String> recentLogs({required int limit}) =>
 
 /// 清空诊断日志缓冲。
 void clearLogs() => RustLib.instance.api.crateApiCoreClearLogs();
+
+/// 查询是否已开启 Windows 开机自动启动。
+bool isLaunchAtStartupEnabled() =>
+    RustLib.instance.api.crateApiCoreIsLaunchAtStartupEnabled();
+
+/// 开关 Windows 开机自动启动。
+void setLaunchAtStartup({required bool enabled}) =>
+    RustLib.instance.api.crateApiCoreSetLaunchAtStartup(enabled: enabled);

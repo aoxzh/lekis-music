@@ -883,3 +883,99 @@ impl From<lekis_core::LetterOffset> for LetterOffsetDto {
         }
     }
 }
+
+/// 作曲家浏览条目（LIB-02 / LIB-06）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ComposerCountDto {
+    pub name: String,
+    pub track_count: u32,
+}
+
+impl From<lekis_core::ComposerCount> for ComposerCountDto {
+    fn from(c: lekis_core::ComposerCount) -> Self {
+        Self {
+            name: c.name,
+            track_count: c.track_count,
+        }
+    }
+}
+
+/// 年代浏览条目（LIB-06）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DecadeCountDto {
+    pub decade: i32,
+    pub track_count: u32,
+}
+
+impl From<lekis_core::DecadeCount> for DecadeCountDto {
+    fn from(d: lekis_core::DecadeCount) -> Self {
+        Self {
+            decade: d.decade,
+            track_count: d.track_count,
+        }
+    }
+}
+
+/// 完整资料库备份恢复报告（SET-02）。
+#[derive(Debug, Clone, Default)]
+pub struct BackupRestoreReportDto {
+    pub settings_restored: u32,
+    pub user_states_restored: u32,
+    pub folders_restored: u32,
+    pub playlists_restored: u32,
+    pub playlist_items_restored: u32,
+    pub overlays_restored: u32,
+}
+
+impl From<lekis_core::BackupRestoreReport> for BackupRestoreReportDto {
+    fn from(r: lekis_core::BackupRestoreReport) -> Self {
+        Self {
+            settings_restored: r.settings_restored,
+            user_states_restored: r.user_states_restored,
+            folders_restored: r.folders_restored,
+            playlists_restored: r.playlists_restored,
+            playlist_items_restored: r.playlist_items_restored,
+            overlays_restored: r.overlays_restored,
+        }
+    }
+}
+
+/// EBU R128 响度扫描报告（PLY-03）。
+#[derive(Debug, Clone, Default)]
+pub struct LoudnessScanReportDto {
+    pub scanned: u32,
+    pub updated: u32,
+    pub failed: u32,
+}
+
+impl From<lekis_core::LoudnessScanReport> for LoudnessScanReportDto {
+    fn from(r: lekis_core::LoudnessScanReport) -> Self {
+        Self {
+            scanned: r.scanned,
+            updated: r.updated,
+            failed: r.failed,
+        }
+    }
+}
+
+/// AcoustID 声学指纹识别结果（ENR-05）。
+#[derive(Debug, Clone)]
+pub struct AcoustIdMatchDto {
+    pub score: f32,
+    pub recording_mbid: String,
+    pub title: Option<String>,
+    pub artists: Vec<String>,
+    pub duration_secs: Option<u32>,
+}
+
+impl From<lekis_core::AcoustIdMatch> for AcoustIdMatchDto {
+    fn from(m: lekis_core::AcoustIdMatch) -> Self {
+        Self {
+            score: m.score,
+            recording_mbid: m.recording_mbid,
+            title: m.title,
+            artists: m.artists,
+            duration_secs: m.duration_secs,
+        }
+    }
+}

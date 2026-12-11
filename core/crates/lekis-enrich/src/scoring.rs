@@ -220,16 +220,88 @@ fn pinyin_normalize(s: &str) -> Vec<char> {
     out.chars().collect()
 }
 
+/// 常见华语 / 日语艺人的中英日跨语种标准别名等价组（ENR-05 别名互查）。
+///
+/// 每一组内任意两个名字互相视为同一艺人（匹配相似度直接给 1.0）。
+const ARTIST_ALIAS_GROUPS: &[&[&str]] = &[
+    &["周杰伦", "周杰倫", "jay chou"],
+    &["陈奕迅", "陳奕迅", "eason chan"],
+    &["林俊杰", "林俊傑", "jj lin"],
+    &["王菲", "faye wong"],
+    &["张学友", "張學友", "jacky cheung"],
+    &["邓紫棋", "鄧紫棋", "g.e.m.", "gem"],
+    &["五月天", "mayday"],
+    &["陶喆", "david tao"],
+    &["孙燕姿", "孫燕姿", "stefanie sun"],
+    &["蔡依林", "jolin tsai"],
+    &["王力宏", "lee hom", "wang leehom", "leehom wang"],
+    &["李荣浩", "李榮浩", "ronghao li"],
+    &["薛之谦", "薛之謙", "joker xue"],
+    &["张国荣", "張國榮", "leslie cheung"],
+    &["刘德华", "劉德華", "andy lau"],
+    &["梁静茹", "梁靜茹", "fish leong"],
+    &["莫文蔚", "karen mok"],
+    &["田馥甄", "hebe tien", "hebe"],
+    &["久石让", "久石譲", "joe hisaishi"],
+    &["坂本龙一", "坂本龍一", "ryuichi sakamoto"],
+    &["米津玄师", "米津玄師", "kenshi yonezu"],
+    &["宇多田光", "宇多田ヒカル", "hikaru utada", "utada hikaru"],
+    &["泽野弘之", "澤野弘之", "hiroyuki sawano"],
+    &["中岛美嘉", "中島美嘉", "mika nakashima"],
+    &["滨崎步", "浜崎あゆみ", "ayumi hamasaki"],
+    &["椎名林檎", "sheena ringo", "ringo sheena"],
+    &["平井坚", "平井堅", "ken hirai"],
+    &["藤井风", "藤井風", "fujii kaze"],
+    &["yoasobi", "ヨアソビ"],
+    &["radwimps", "ラッドウィンプス"],
+    &["aimer", "エメ"],
+    &["lisa", "リサ"],
+];
+
+fn aliases_match(a: &str, b: &str) -> bool {
+    let na: String = normalize(a).into_iter().collect();
+    let nb: String = normalize(b).into_iter().collect();
+    if na.is_empty() || nb.is_empty() {
+        return false;
+    }
+    if na == nb {
+        return true;
+    }
+    ARTIST_ALIAS_GROUPS.iter().any(|group| {
+        let hit_a = group
+            .iter()
+            .any(|g| normalize(g).into_iter().collect::<String>() == na);
+        let hit_b = group
+            .iter()
+            .any(|g| normalize(g).into_iter().collect::<String>() == nb);
+        hit_a && hit_b
+    })
+}
+
 /// 字符串相似度（0..=1），基于字符 bigram 的 Dice 系数。对中文（没有空格分词）也适用。
 ///
-/// 除了直接比较，还会比较拼音形式，取两者较大的一个（ENR-05 的中英文名互查）。
+/// 除了直接比较，还会比较拼音、日文假名罗马音与跨语种艺人别名表（ENR-05 中英日名互查）。
 pub fn similarity(a: &str, b: &str) -> f32 {
+    if aliases_match(a, b) {
+        return 1.0;
+    }
     let direct = dice(&normalize(a), &normalize(b));
     if direct >= 1.0 {
         return 1.0;
     }
     let transliterated = dice(&pinyin_normalize(a), &pinyin_normalize(b));
-    direct.max(transliterated)
+    let romaji_a: Vec<char> = wana_kana::ConvertJapanese::to_romaji(a)
+        .chars()
+        .filter(|c| c.is_alphanumeric())
+        .flat_map(char::to_lowercase)
+        .collect();
+    let romaji_b: Vec<char> = wana_kana::ConvertJapanese::to_romaji(b)
+        .chars()
+        .filter(|c| c.is_alphanumeric())
+        .flat_map(char::to_lowercase)
+        .collect();
+    let kana_sim = dice(&romaji_a, &romaji_b);
+    direct.max(transliterated).max(kana_sim)
 }
 
 /// 两个有序字符序列的 Dice 系数。

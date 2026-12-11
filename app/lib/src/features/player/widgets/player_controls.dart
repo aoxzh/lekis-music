@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lekis/src/features/library/widgets/track_tile.dart'
     show formatDuration;
+import 'package:lekis/src/features/now_playing/fullscreen_stage_page.dart';
 import 'package:lekis/src/features/player/player_providers.dart';
 import 'package:lekis/src/l10n/app_l10n.dart';
 import 'package:lekis/src/platform/ui_profile.dart';
@@ -82,6 +83,13 @@ class PlayerShortcuts extends ConsumerWidget {
           actions.seekRelative(const Duration(seconds: 10)),
       const SingleActivator(LogicalKeyboardKey.arrowLeft, shift: true): () =>
           actions.seekRelative(const Duration(seconds: -10)),
+      if (UiProfile.current.isDesktop)
+        const SingleActivator(LogicalKeyboardKey.f11): () {
+          final nav = Navigator.maybeOf(context, rootNavigator: true);
+          if (nav != null) {
+            nav.push(FullscreenStagePage.route());
+          }
+        },
     };
     const spaceActivator = SingleActivator(LogicalKeyboardKey.space);
 

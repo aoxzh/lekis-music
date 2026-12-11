@@ -72,6 +72,7 @@ void main() {
     expect(pluginKindLabel('playlist_importer'), '歌单导入');
     expect(pluginKindsLabel(const ['lyrics', 'artwork']), '歌词 · 封面');
     expect(pluginRuntimeLabel('js'), 'JavaScript');
+    expect(pluginRuntimeLabel('rule'), '声明式规则');
 
     final plugin = _plugin();
     expect(
@@ -372,5 +373,43 @@ void main() {
           .value,
       isFalse,
     );
+  });
+
+  testWidgets('declarative rule plugin renders rule badge and import option', (
+    tester,
+  ) async {
+    final rulePlugin = PluginInfoDto(
+      id: 'rule.open-archive',
+      name: 'Open Archive Rule',
+      version: '1.0.0',
+      apiVersion: '1.3',
+      runtime: 'rule',
+      kinds: const ['source'],
+      enabled: true,
+      nativeAndroidGranted: false,
+      directory: 'rule.open-archive',
+      author: 'Community',
+      permissions: const PluginPermissionsDto(
+        network: ['archive.org'],
+        process: [],
+        requestHeaderHosts: [],
+        webSignIn: false,
+        nativeAndroid: false,
+        storageKb: 1024,
+      ),
+      settings: const [],
+      signatureStatus: 'unsigned',
+      hasPublicKey: false,
+    );
+    await tester.pumpWidget(_page([rulePlugin]));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Open Archive Rule'), findsOneWidget);
+    expect(find.text(PluginStrings.ruleBadge), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('plugins.install')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('plugins.install-rule')), findsOneWidget);
+    expect(find.byKey(const ValueKey('plugins.create-rule')), findsOneWidget);
   });
 }

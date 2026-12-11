@@ -28,6 +28,7 @@ String pluginKindsLabel(List<String> kinds) => kinds.isEmpty
 String pluginRuntimeLabel(String runtime) => switch (runtime) {
   'js' => 'JavaScript',
   'wasm' => 'WebAssembly',
+  'rule' => L10n.tr('声明式规则', 'Declarative Rule'),
   'none' => L10n.tr('无代码（主题）', 'No Code (Theme)'),
   _ => runtime.isEmpty ? PluginStrings.invalidManifest : runtime,
 };

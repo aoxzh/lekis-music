@@ -115,6 +115,36 @@ class _PlaylistDetailViewState extends ConsumerState<PlaylistDetailView> {
     });
   }
 
+  Future<void> _reorder(
+    PlaylistDto playlist,
+    List<PlaylistEntryDto> entries,
+    int oldIndex,
+    int newIndex,
+  ) async {
+    if (oldIndex < 0 || oldIndex >= entries.length) return;
+    if (newIndex == oldIndex || newIndex < 0 || newIndex >= entries.length) {
+      return;
+    }
+    final moved = entries[oldIndex];
+    final remaining = [
+      for (var i = 0; i < entries.length; i++)
+        if (i != oldIndex) entries[i],
+    ];
+    final before = newIndex > 0 ? remaining[newIndex - 1].positionKey : null;
+    final after = newIndex < remaining.length
+        ? remaining[newIndex].positionKey
+        : null;
+    await _run(() async {
+      await core.movePlaylistItem(
+        playlistId: playlist.id,
+        positionKey: moved.positionKey,
+        beforeKey: before,
+        afterKey: after,
+      );
+      _refresh();
+    });
+  }
+
   Future<void> _remove(PlaylistDto playlist, PlaylistEntryDto entry) async {
     await _run(() async {
       await core.removeFromPlaylist(
@@ -216,6 +246,8 @@ class _PlaylistDetailViewState extends ConsumerState<PlaylistDetailView> {
             busy: _busy,
             onMove: (entries, index, up) =>
                 _move(playlist, entries, index, up: up),
+            onReorder: (entries, oldIndex, newIndex) =>
+                _reorder(playlist, entries, oldIndex, newIndex),
             onRemove: (entry) => _remove(playlist, entry),
           );
   }
@@ -226,6 +258,7 @@ class _StaticPlaylistBody extends ConsumerStatefulWidget {
     required this.playlist,
     required this.busy,
     required this.onMove,
+    required this.onReorder,
     required this.onRemove,
   });
 
@@ -237,6 +270,12 @@ class _StaticPlaylistBody extends ConsumerStatefulWidget {
     bool up,
   )
   onMove;
+  final Future<void> Function(
+    List<PlaylistEntryDto> entries,
+    int oldIndex,
+    int newIndex,
+  )
+  onReorder;
   final Future<void> Function(PlaylistEntryDto entry) onRemove;
 
   @override
@@ -607,6 +646,7 @@ class _StaticPlaylistBodyState extends ConsumerState<_StaticPlaylistBody> {
               selectedKeys: selectedKeys,
               onToggleSelect: _toggleSelected,
               onMove: widget.onMove,
+              onReorder: widget.onReorder,
               onRemove: widget.onRemove,
               onMoveToTop: _moveToTop,
               onMoveToBottom: _moveToBottom,

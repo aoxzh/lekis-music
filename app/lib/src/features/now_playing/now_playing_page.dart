@@ -525,7 +525,7 @@ class _DesktopArtworkControlsColumn extends StatelessWidget {
             nowPlayingControlsMaxWidth - LekisSpacing.xxl,
           ),
         );
-        final maxArtHeight = math.max(180.0, constraints.maxHeight - 290.0);
+        final maxArtHeight = math.max(180.0, constraints.maxHeight - 360.0);
         final artSide = math.min(maxArtWidth, maxArtHeight).clamp(180.0, 380.0);
         return Center(
           child: SingleChildScrollView(

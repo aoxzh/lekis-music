@@ -10,7 +10,43 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'package:freezed_annotation/freezed_annotation.dart' hide protected;
 part 'library.freezed.dart';
 
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
+
+/// AcoustID 声学指纹识别结果（ENR-05）。
+class AcoustIdMatchDto {
+  final double score;
+  final String recordingMbid;
+  final String? title;
+  final List<String> artists;
+  final int? durationSecs;
+
+  const AcoustIdMatchDto({
+    required this.score,
+    required this.recordingMbid,
+    this.title,
+    required this.artists,
+    this.durationSecs,
+  });
+
+  @override
+  int get hashCode =>
+      score.hashCode ^
+      recordingMbid.hashCode ^
+      title.hashCode ^
+      artists.hashCode ^
+      durationSecs.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is AcoustIdMatchDto &&
+          runtimeType == other.runtimeType &&
+          score == other.score &&
+          recordingMbid == other.recordingMbid &&
+          title == other.title &&
+          artists == other.artists &&
+          durationSecs == other.durationSecs;
+}
 
 /// 专辑（LIB-06）。
 class AlbumDto {
@@ -162,6 +198,49 @@ class ArtistListeningDto {
           playedMs == other.playedMs;
 }
 
+/// 完整资料库备份恢复报告（SET-02）。
+class BackupRestoreReportDto {
+  final int settingsRestored;
+  final int userStatesRestored;
+  final int foldersRestored;
+  final int playlistsRestored;
+  final int playlistItemsRestored;
+  final int overlaysRestored;
+
+  const BackupRestoreReportDto({
+    required this.settingsRestored,
+    required this.userStatesRestored,
+    required this.foldersRestored,
+    required this.playlistsRestored,
+    required this.playlistItemsRestored,
+    required this.overlaysRestored,
+  });
+
+  static Future<BackupRestoreReportDto> default_() =>
+      RustLib.instance.api.crateApiDtoLibraryBackupRestoreReportDtoDefault();
+
+  @override
+  int get hashCode =>
+      settingsRestored.hashCode ^
+      userStatesRestored.hashCode ^
+      foldersRestored.hashCode ^
+      playlistsRestored.hashCode ^
+      playlistItemsRestored.hashCode ^
+      overlaysRestored.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BackupRestoreReportDto &&
+          runtimeType == other.runtimeType &&
+          settingsRestored == other.settingsRestored &&
+          userStatesRestored == other.userStatesRestored &&
+          foldersRestored == other.foldersRestored &&
+          playlistsRestored == other.playlistsRestored &&
+          playlistItemsRestored == other.playlistItemsRestored &&
+          overlaysRestored == other.overlaysRestored;
+}
+
 /// 批量写回的一项结果。
 class BatchTagWriteItemDto {
   final PlatformInt64 trackId;
@@ -189,6 +268,44 @@ class BatchTagWriteItemDto {
           result == other.result &&
           errorKind == other.errorKind &&
           error == other.error;
+}
+
+/// 作曲家浏览条目（LIB-02 / LIB-06）。
+class ComposerCountDto {
+  final String name;
+  final int trackCount;
+
+  const ComposerCountDto({required this.name, required this.trackCount});
+
+  @override
+  int get hashCode => name.hashCode ^ trackCount.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ComposerCountDto &&
+          runtimeType == other.runtimeType &&
+          name == other.name &&
+          trackCount == other.trackCount;
+}
+
+/// 年代浏览条目（LIB-06）。
+class DecadeCountDto {
+  final int decade;
+  final int trackCount;
+
+  const DecadeCountDto({required this.decade, required this.trackCount});
+
+  @override
+  int get hashCode => decade.hashCode ^ trackCount.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is DecadeCountDto &&
+          runtimeType == other.runtimeType &&
+          decade == other.decade &&
+          trackCount == other.trackCount;
 }
 
 /// 一组重复曲目。
@@ -743,6 +860,34 @@ class ListeningSummaryDto {
           topArtists == other.topArtists &&
           topAlbums == other.topAlbums &&
           topTracks == other.topTracks;
+}
+
+/// EBU R128 响度扫描报告（PLY-03）。
+class LoudnessScanReportDto {
+  final int scanned;
+  final int updated;
+  final int failed;
+
+  const LoudnessScanReportDto({
+    required this.scanned,
+    required this.updated,
+    required this.failed,
+  });
+
+  static Future<LoudnessScanReportDto> default_() =>
+      RustLib.instance.api.crateApiDtoLibraryLoudnessScanReportDtoDefault();
+
+  @override
+  int get hashCode => scanned.hashCode ^ updated.hashCode ^ failed.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is LoudnessScanReportDto &&
+          runtimeType == other.runtimeType &&
+          scanned == other.scanned &&
+          updated == other.updated &&
+          failed == other.failed;
 }
 
 /// 一条离线下载记录。

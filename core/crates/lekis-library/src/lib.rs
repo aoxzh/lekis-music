@@ -9,11 +9,13 @@
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
 
 mod artwork;
+mod backup;
 mod browse;
 mod catalog;
 mod connect_lookup;
 mod db;
 mod enrich_queue;
+mod external_playlist_import;
 mod folders;
 mod library_health;
 mod listening;
@@ -40,9 +42,18 @@ mod tracks;
 mod unified;
 
 pub use artwork::{cache_relative_path, ArtworkCandidate, ArtworkRow};
-pub use browse::LetterOffset;
+pub use backup::{
+    export_all_playlists_m3u, export_full_backup, import_full_backup, BackupPlaylist,
+    BackupPlaylistFolder, BackupPlaylistItem, BackupRestoreReport, BackupTrackOverlay,
+    BackupUserState, FullBackupDocument, FULL_BACKUP_VERSION,
+};
+pub use browse::{ComposerCount, DecadeCount, LetterOffset};
 pub use db::{DbResultExt, Library};
 pub use enrich_queue::{EnrichCandidateRow, NewEnrichCandidate};
+pub use external_playlist_import::{
+    parse_external_playlists, ExternalPlaylist, ExternalPlaylistFormat,
+    ExternalPlaylistImportReport, ExternalTrackItem,
+};
 pub use folders::{normalize_folder_path, FolderEntry, FolderListing, FolderRoot};
 pub use library_health::{
     DuplicateGroup, DuplicateTrack, FileHealthUpdate, HealthIssueKind, HealthScanFile,
@@ -55,7 +66,7 @@ pub use lyrics::{LyricSearchVersion, LyricsRow, LyricsTranslationRow};
 pub use offline::{OfflineDownload, OfflineStats};
 pub use playback_state::PlaybackStateRow;
 pub use playlist_io::{parse_m3u, M3uEntry, PlaylistImportReport};
-pub use playlists::{Playlist, PlaylistEntry, PlaylistItem, PlaylistKind};
+pub use playlists::{Playlist, PlaylistEntry, PlaylistFolder, PlaylistItem, PlaylistKind};
 pub use podcast::MAX_EPISODES_PER_FEED;
 pub use remote::{RemoteTrackRow, RemoteUpsertStats};
 pub use scanned::{

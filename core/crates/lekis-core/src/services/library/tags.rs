@@ -1,7 +1,7 @@
 //! 曲目覆盖层与音频文件标签写回领域服务。
 
 use super::LibraryService;
-use crate::{sidecars, LekisCore};
+use crate::{runtime::op_json, sidecars, sync_engine, LekisCore};
 use lekis_library::{BatchTagWriteItem, TagWriteResult};
 use lekis_types::*;
 
@@ -14,7 +14,19 @@ impl LibraryService {
     ) -> Result<()> {
         let s = self.services.clone();
         self.run(async move {
+            let sync_val = overlay
+                .as_ref()
+                .and_then(|o| serde_json::to_string(o).ok())
+                .map(|j| serde_json::json!(j));
             s.library.set_track_overlay(id, overlay).await?;
+            if let Ok(track) = s.library.get_track(id).await {
+                let op =
+                    sync_engine::track_overlay_op(&s.clock, &track.uid.0, "overlay_json", sync_val);
+                let _ = s
+                    .library
+                    .enqueue_sync_op(op.hlc.to_string(), op_json(&op)?)
+                    .await;
+            }
             if let Err(error) = sidecars::persist_metadata_for_track(&s, id).await {
                 tracing::debug!(
                     target: "core::sidecars",
@@ -51,7 +63,22 @@ impl LibraryService {
     ) -> Result<()> {
         let s = self.services.clone();
         self.run(async move {
+            let sync_val = serde_json::to_string(&fields)
+                .ok()
+                .map(|j| serde_json::json!(j));
             s.library.set_track_tag_overrides(id, fields).await?;
+            if let Ok(track) = s.library.get_track(id).await {
+                let op = sync_engine::track_overlay_op(
+                    &s.clock,
+                    &track.uid.0,
+                    "tag_overrides_json",
+                    sync_val,
+                );
+                let _ = s
+                    .library
+                    .enqueue_sync_op(op.hlc.to_string(), op_json(&op)?)
+                    .await;
+            }
             if let Err(error) = sidecars::persist_metadata_for_track(&s, id).await {
                 tracing::debug!(
                     target: "core::sidecars",
@@ -71,6 +98,18 @@ impl LibraryService {
         let s = self.services.clone();
         self.run(async move {
             s.library.clear_track_tag_overrides(id).await?;
+            if let Ok(track) = s.library.get_track(id).await {
+                let op = sync_engine::track_overlay_op(
+                    &s.clock,
+                    &track.uid.0,
+                    "tag_overrides_json",
+                    None,
+                );
+                let _ = s
+                    .library
+                    .enqueue_sync_op(op.hlc.to_string(), op_json(&op)?)
+                    .await;
+            }
             if let Err(error) = sidecars::persist_metadata_for_track(&s, id).await {
                 tracing::debug!(
                     target: "core::sidecars",

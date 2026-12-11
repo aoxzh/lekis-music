@@ -17,6 +17,7 @@
 //! - 凭据只放在请求头或 query 里，**永远不进日志**；错误信息里也只有动作名和状态码；
 //! - 错误统一映射到 [`lekis_types::ErrorCode`]（401 → `Auth`、404 → `NotFound`、429 → `RateLimited`……）。
 
+pub mod dlna;
 pub mod jellyfin;
 pub mod opensubsonic;
 pub mod plex;

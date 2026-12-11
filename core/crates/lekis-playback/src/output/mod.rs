@@ -16,6 +16,10 @@
 pub mod aaudio_direct;
 pub mod bitperfect;
 pub mod cpal_output;
+#[cfg(target_os = "linux")]
+pub mod linux_alsa;
+#[cfg(target_os = "macos")]
+pub mod macos_coreaudio;
 pub mod ring_source;
 pub mod usb_direct;
 pub mod usb_uac;

@@ -11,6 +11,7 @@ import 'dart:io';
 import 'package:audio_service/audio_service.dart';
 import 'package:audio_session/audio_session.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter_rust_bridge/flutter_rust_bridge.dart' show Int64List;
 import 'package:permission_handler/permission_handler.dart';
 
 import 'package:lekis/src/l10n/app_l10n.dart';
@@ -387,6 +388,259 @@ class LekisAudioHandler extends BaseAudioHandler with SeekHandler {
   Future<void> onTaskRemoved() async {
     // 划掉最近任务时停止播放（核心进程也会随之结束）。
     await stop();
+  }
+
+  // ---- Android Auto / 车机 MediaBrowserService 媒体浏览树与语音搜歌（PTF-03）----
+
+  static const _rootRecent = 'lekis:recent';
+  static const _rootLoved = 'lekis:loved';
+  static const _rootPlaylists = 'lekis:playlists';
+  static const _rootAlbums = 'lekis:albums';
+  static const _rootArtists = 'lekis:artists';
+
+  @override
+  Future<List<MediaItem>> getChildren(
+    String parentMediaId, [
+    Map<String, dynamic>? options,
+  ]) async {
+    try {
+      if (parentMediaId == AudioService.browsableRootId) {
+        return [
+          MediaItem(
+            id: _rootRecent,
+            title: L10n.tr('最近播放', 'Recently Played'),
+            playable: false,
+          ),
+          MediaItem(
+            id: _rootLoved,
+            title: L10n.tr('我喜欢的', 'Favorites'),
+            playable: false,
+          ),
+          MediaItem(
+            id: _rootPlaylists,
+            title: L10n.tr('歌单', 'Playlists'),
+            playable: false,
+          ),
+          MediaItem(
+            id: _rootAlbums,
+            title: L10n.tr('专辑', 'Albums'),
+            playable: false,
+          ),
+          MediaItem(
+            id: _rootArtists,
+            title: L10n.tr('艺人', 'Artists'),
+            playable: false,
+          ),
+        ];
+      }
+      if (parentMediaId == _rootRecent) {
+        final tracks = await core.recentlyPlayed(limit: 50);
+        return tracks.map((t) => _trackToMediaItem(t, 'recent')).toList();
+      }
+      if (parentMediaId == _rootLoved) {
+        final tracks = await core.lovedTracks(offset: 0, limit: 100);
+        return tracks.map((t) => _trackToMediaItem(t, 'loved')).toList();
+      }
+      if (parentMediaId == _rootPlaylists) {
+        final playlists = await core.listPlaylists();
+        return playlists
+            .map(
+              (p) => MediaItem(
+                id: 'lekis:playlist:${p.id}',
+                title: p.name,
+                playable: false,
+                displaySubtitle: '${p.trackCount}',
+              ),
+            )
+            .toList();
+      }
+      if (parentMediaId == _rootAlbums) {
+        final albums = await core.listAlbums(
+          sort: TrackSortDto.recentlyAdded,
+          offset: 0,
+          limit: 60,
+        );
+        return albums
+            .map(
+              (a) => MediaItem(
+                id: 'lekis:album:${a.id}',
+                title: a.title,
+                artist: a.artistLine,
+                playable: false,
+              ),
+            )
+            .toList();
+      }
+      if (parentMediaId == _rootArtists) {
+        final artists = await core.listArtists(offset: 0, limit: 80);
+        return artists
+            .map(
+              (a) => MediaItem(
+                id: 'lekis:artist:${a.id}',
+                title: a.name,
+                playable: false,
+              ),
+            )
+            .toList();
+      }
+      if (parentMediaId.startsWith('lekis:playlist:')) {
+        final id = int.tryParse(parentMediaId.substring('lekis:playlist:'.length));
+        if (id == null) return const [];
+        final entries = await core.playlistItems(
+          playlistId: id,
+          offset: 0,
+          limit: 200,
+        );
+        return entries
+            .where((e) => e.track != null)
+            .map((e) => _trackToMediaItem(e.track!, 'playlist:$id'))
+            .toList();
+      }
+      if (parentMediaId.startsWith('lekis:album:')) {
+        final id = int.tryParse(parentMediaId.substring('lekis:album:'.length));
+        if (id == null) return const [];
+        final tracks = await core.albumTracks(albumId: id, offset: 0, limit: 200);
+        return tracks.map((t) => _trackToMediaItem(t, 'album:$id')).toList();
+      }
+      if (parentMediaId.startsWith('lekis:artist:')) {
+        final id = int.tryParse(parentMediaId.substring('lekis:artist:'.length));
+        if (id == null) return const [];
+        final tracks = await core.artistTracks(artistId: id, offset: 0, limit: 150);
+        return tracks.map((t) => _trackToMediaItem(t, 'artist:$id')).toList();
+      }
+    } catch (e) {
+      debugPrint('media session: getChildren($parentMediaId) failed: $e');
+    }
+    return const [];
+  }
+
+  MediaItem _trackToMediaItem(TrackRowDto t, String scope) {
+    return MediaItem(
+      id: 'lekis:play:$scope:${t.id}',
+      title: t.title,
+      artist: t.artistLine,
+      album: t.albumTitle,
+      duration: Duration(milliseconds: t.durationMs.toInt()),
+      playable: true,
+    );
+  }
+
+  @override
+  Future<void> playFromMediaId(
+    String mediaId, [
+    Map<String, dynamic>? extras,
+  ]) async {
+    try {
+      if (!mediaId.startsWith('lekis:play:')) return;
+      final rest = mediaId.substring('lekis:play:'.length);
+      final lastColon = rest.lastIndexOf(':');
+      if (lastColon <= 0) return;
+      final scope = rest.substring(0, lastColon);
+      final trackId = int.tryParse(rest.substring(lastColon + 1));
+      if (trackId == null) return;
+
+      if (scope == 'recent') {
+        final rows = await core.recentlyPlayed(limit: 50);
+        final ids = rows.map((r) => r.id).toList();
+        final idx = ids.indexOf(trackId);
+        if (idx >= 0) {
+          core.playTracks(trackIds: Int64List.fromList(ids), start: idx);
+          return;
+        }
+      } else if (scope == 'loved') {
+        final rows = await core.lovedTracks(offset: 0, limit: 200);
+        final ids = rows.map((r) => r.id).toList();
+        final idx = ids.indexOf(trackId);
+        if (idx >= 0) {
+          core.playTracks(trackIds: Int64List.fromList(ids), start: idx);
+          return;
+        }
+      } else if (scope.startsWith('album:')) {
+        final albumId = int.tryParse(scope.substring('album:'.length));
+        if (albumId != null) {
+          final rows = await core.albumTracks(albumId: albumId, offset: 0, limit: 200);
+          final ids = rows.map((r) => r.id).toList();
+          final idx = ids.indexOf(trackId);
+          if (idx >= 0) {
+            core.playTracks(trackIds: Int64List.fromList(ids), start: idx);
+            return;
+          }
+        }
+      } else if (scope.startsWith('artist:')) {
+        final artistId = int.tryParse(scope.substring('artist:'.length));
+        if (artistId != null) {
+          final rows = await core.artistTracks(artistId: artistId, offset: 0, limit: 200);
+          final ids = rows.map((r) => r.id).toList();
+          final idx = ids.indexOf(trackId);
+          if (idx >= 0) {
+            core.playTracks(trackIds: Int64List.fromList(ids), start: idx);
+            return;
+          }
+        }
+      } else if (scope.startsWith('playlist:')) {
+        final plId = int.tryParse(scope.substring('playlist:'.length));
+        if (plId != null) {
+          final items = await core.playlistItems(playlistId: plId, offset: 0, limit: 300);
+          final ids = items
+              .where((e) => e.track != null)
+              .map((e) => e.track!.id)
+              .toList();
+          final idx = ids.indexOf(trackId);
+          if (idx >= 0) {
+            core.playTracks(trackIds: Int64List.fromList(ids), start: idx);
+            return;
+          }
+        }
+      }
+      core.playTracks(trackIds: Int64List.fromList([trackId]), start: 0);
+    } catch (e) {
+      debugPrint('media session: playFromMediaId($mediaId) failed: $e');
+    }
+  }
+
+  @override
+  Future<void> playFromSearch(
+    String query, [
+    Map<String, dynamic>? extras,
+  ]) async {
+    try {
+      final trimmed = query.trim();
+      if (trimmed.isEmpty) {
+        final recent = await core.recentlyPlayed(limit: 50);
+        if (recent.isNotEmpty) {
+          core.playTracks(
+            trackIds: Int64List.fromList(recent.map((t) => t.id).toList()),
+            start: 0,
+          );
+        }
+        return;
+      }
+      final results = await core.search(text: trimmed, limit: 30);
+      if (results.tracks.isNotEmpty) {
+        core.playTracks(
+          trackIds: Int64List.fromList(
+            results.tracks.map((t) => t.id).toList(),
+          ),
+          start: 0,
+        );
+        return;
+      }
+      if (results.albums.isNotEmpty) {
+        await core.playContext(
+          context: PlayContextDto.album(albumId: results.albums.first.id),
+          startIndex: 0,
+        );
+        return;
+      }
+      if (results.artists.isNotEmpty) {
+        await core.playContext(
+          context: PlayContextDto.artist(artistId: results.artists.first.id),
+          startIndex: 0,
+        );
+      }
+    } catch (e) {
+      debugPrint('media session: playFromSearch($query) failed: $e');
+    }
   }
 
   static bool _isPlaying(PlaybackStateDto s) =>

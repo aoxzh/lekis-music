@@ -8,7 +8,7 @@ import 'error.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `clone`, `clone`, `clone`, `eq`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`
 
 /// 扫描局域网内的 Chromecast 与 DLNA 音箱、功放。
 Future<List<CastDeviceDto>> castDiscover({required int timeoutMs}) =>
@@ -45,6 +45,21 @@ Future<void> castStop() => RustLib.instance.api.crateApiCastCastStop();
 /// 获取当前投放会话状态。
 Future<CastPlaybackStateDto?> castStatus() =>
     RustLib.instance.api.crateApiCastCastStatus();
+
+/// 启动本机 DLNA MediaRenderer 接收端（CST-04）。
+Future<DlnaReceiverStatusDto> startDlnaReceiver({
+  required String friendlyName,
+}) => RustLib.instance.api.crateApiCastStartDlnaReceiver(
+  friendlyName: friendlyName,
+);
+
+/// 停止本机 DLNA MediaRenderer 接收端（CST-04）。
+Future<void> stopDlnaReceiver() =>
+    RustLib.instance.api.crateApiCastStopDlnaReceiver();
+
+/// 查询本机 DLNA MediaRenderer 接收端状态（CST-04）。
+Future<DlnaReceiverStatusDto> dlnaReceiverStatus() =>
+    RustLib.instance.api.crateApiCastDlnaReceiverStatus();
 
 /// 发现的投放设备。
 class CastDeviceDto {
@@ -191,4 +206,40 @@ class CastPlaybackStateDto {
           title == other.title &&
           artist == other.artist &&
           album == other.album;
+}
+
+/// 本机 DLNA MediaRenderer 接收端运行状态（CST-04）。
+class DlnaReceiverStatusDto {
+  final bool running;
+  final String friendlyName;
+  final int port;
+  final String? locationUrl;
+  final String udn;
+
+  const DlnaReceiverStatusDto({
+    required this.running,
+    required this.friendlyName,
+    required this.port,
+    this.locationUrl,
+    required this.udn,
+  });
+
+  @override
+  int get hashCode =>
+      running.hashCode ^
+      friendlyName.hashCode ^
+      port.hashCode ^
+      locationUrl.hashCode ^
+      udn.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is DlnaReceiverStatusDto &&
+          runtimeType == other.runtimeType &&
+          running == other.running &&
+          friendlyName == other.friendlyName &&
+          port == other.port &&
+          locationUrl == other.locationUrl &&
+          udn == other.udn;
 }

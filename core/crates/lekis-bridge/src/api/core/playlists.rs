@@ -245,3 +245,64 @@ pub async fn count_smart_rules(rules: SmartRulesDto) -> Result<u64, CoreError> {
     let rules = lekis_library::SmartRules::try_from(rules)?;
     Ok(core().library().count_smart_rules(rules).await?)
 }
+
+// ---- 歌单文件夹、四宫格拼贴与外部歌单导入（PL-01 / PL-03）----
+
+/// 列出全部歌单文件夹。
+pub async fn list_playlist_folders() -> Result<Vec<PlaylistFolderDto>, CoreError> {
+    Ok(core()
+        .list_playlist_folders()
+        .await?
+        .into_iter()
+        .map(Into::into)
+        .collect())
+}
+
+/// 创建歌单文件夹，返回文件夹 UID。
+pub async fn create_playlist_folder(name: String) -> Result<String, CoreError> {
+    Ok(core().create_playlist_folder(name).await?)
+}
+
+/// 重命名歌单文件夹。
+pub async fn rename_playlist_folder(uid: String, name: String) -> Result<(), CoreError> {
+    Ok(core().rename_playlist_folder(uid, name).await?)
+}
+
+/// 删除歌单文件夹（内部歌单退回根目录）。
+pub async fn delete_playlist_folder(uid: String) -> Result<(), CoreError> {
+    Ok(core().delete_playlist_folder(uid).await?)
+}
+
+/// 将歌单归入某个文件夹（`None` 移回根目录）。
+pub async fn set_playlist_folder(
+    playlist_id: i64,
+    folder_uid: Option<String>,
+) -> Result<(), CoreError> {
+    Ok(core()
+        .set_playlist_folder(lekis_types::PlaylistId(playlist_id), folder_uid)
+        .await?)
+}
+
+/// 获取歌单最多 4 张不重复封面 ID，用于 2×2 四宫格拼贴。
+pub async fn playlist_collage_artwork_ids(playlist_id: i64) -> Result<Vec<i64>, CoreError> {
+    Ok(core()
+        .playlist_collage_artwork_ids(lekis_types::PlaylistId(playlist_id))
+        .await?
+        .into_iter()
+        .map(|a| a.0)
+        .collect())
+}
+
+/// 从 iTunes XML / Spotify JSON / Spotify CSV 文本按元数据匹配导入歌单。
+pub async fn import_external_playlists(
+    format: ExternalPlaylistFormatDto,
+    content: String,
+    fallback_name: Option<String>,
+) -> Result<Vec<ExternalPlaylistImportReportDto>, CoreError> {
+    Ok(core()
+        .import_external_playlists(format.into(), content, fallback_name)
+        .await?
+        .into_iter()
+        .map(Into::into)
+        .collect())
+}

@@ -128,7 +128,9 @@ class _SearchTools extends StatelessWidget {
                     style: theme.textTheme.labelLarge,
                   ),
                 ),
-              if (selected != null && selected.compatibility == 'mygo')
+              if (selected != null &&
+                  (selected.compatibility == 'mygo' ||
+                      selected.runtime == 'rule'))
                 TextButton.icon(
                   icon: const Icon(Icons.folder_outlined, size: 18),
                   label: Text(

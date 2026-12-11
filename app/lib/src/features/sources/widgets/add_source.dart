@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../bridge/dto.dart';
+import '../../../l10n/app_l10n.dart';
 import '../../../theme/tokens.dart';
 import '../../../widgets/adaptive_panel.dart';
 import '../../../widgets/lekis_glass_controls.dart';
@@ -18,6 +19,7 @@ import '../source_kind_info.dart';
 import '../sources_providers.dart';
 import '../strings.dart';
 import 'lan_discovery.dart';
+import 'plex_pin_dialog.dart';
 import 'remote_folder_picker.dart';
 import 'source_status.dart';
 
@@ -229,6 +231,7 @@ class SourceKindChooser extends StatelessWidget {
           SourceKindDto.openSubsonic,
           SourceKindDto.jellyfin,
           SourceKindDto.plex,
+          SourceKindDto.dlna,
         ]),
       ],
     );

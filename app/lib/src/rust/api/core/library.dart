@@ -355,3 +355,67 @@ Future<List<LetterOffsetDto>> trackIndexOffsets() =>
 /// 艺人列表的首字母索引偏移（UIX-05）。
 Future<List<LetterOffsetDto>> artistIndexOffsets() =>
     RustLib.instance.api.crateApiCoreLibraryArtistIndexOffsets();
+
+/// 按角色列出艺人（`album_artists_only = true` 仅专辑艺人，LIB-06）。
+Future<List<ArtistDto>> listArtistsByRole({
+  required bool albumArtistsOnly,
+  required int offset,
+  required int limit,
+}) => RustLib.instance.api.crateApiCoreLibraryListArtistsByRole(
+  albumArtistsOnly: albumArtistsOnly,
+  offset: offset,
+  limit: limit,
+);
+
+/// 列出作曲家及曲目数（LIB-02 / LIB-06）。
+Future<List<ComposerCountDto>> listComposers({required int limit}) =>
+    RustLib.instance.api.crateApiCoreLibraryListComposers(limit: limit);
+
+/// 某位作曲家的曲目。
+Future<List<TrackRowDto>> listComposerTracks({
+  required String composer,
+  required int offset,
+  required int limit,
+}) => RustLib.instance.api.crateApiCoreLibraryListComposerTracks(
+  composer: composer,
+  offset: offset,
+  limit: limit,
+);
+
+/// 列出所有年代及曲目数（LIB-06）。
+Future<List<DecadeCountDto>> listDecades() =>
+    RustLib.instance.api.crateApiCoreLibraryListDecades();
+
+/// 某个年代的曲目（如 `1990` 表示 1990..=1999）。
+Future<List<TrackRowDto>> listDecadeTracks({
+  required int decadeStart,
+  required int offset,
+  required int limit,
+}) => RustLib.instance.api.crateApiCoreLibraryListDecadeTracks(
+  decadeStart: decadeStart,
+  offset: offset,
+  limit: limit,
+);
+
+/// 导出完整资料库用户数据备份 JSON（SET-02，不含任何密码/凭据）。
+Future<String> exportFullBackup() =>
+    RustLib.instance.api.crateApiCoreLibraryExportFullBackup();
+
+/// 从全量备份 JSON 恢复资料库状态（SET-02）。
+Future<BackupRestoreReportDto> importFullBackup({required String rawJson}) =>
+    RustLib.instance.api.crateApiCoreLibraryImportFullBackup(rawJson: rawJson);
+
+/// 批量导出全部普通歌单为 `<歌单名>.m3u8` 文本映射（SET-02）。
+Future<Map<String, String>> exportAllPlaylistsM3U() =>
+    RustLib.instance.api.crateApiCoreLibraryExportAllPlaylistsM3U();
+
+/// 后台扫描尚未标记 ReplayGain 的本地曲目并写入 EBU R128 响度（PLY-03）。
+Future<LoudnessScanReportDto> scanMissingLoudness({required int limit}) =>
+    RustLib.instance.api.crateApiCoreLibraryScanMissingLoudness(limit: limit);
+
+/// 通过 Chromaprint + AcoustID 声学指纹识别曲目 MBID（ENR-05）。
+Future<AcoustIdMatchDto?> identifyTrackByFingerprint({
+  required PlatformInt64 trackId,
+}) => RustLib.instance.api.crateApiCoreLibraryIdentifyTrackByFingerprint(
+  trackId: trackId,
+);

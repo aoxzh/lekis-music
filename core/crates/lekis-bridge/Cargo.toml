@@ -45,8 +45,8 @@ ndk-context = "0.1"
 
 [target.'cfg(target_os = "windows")'.dependencies]
 windows = { version = "0.62", features = ["Win32_Foundation", "Win32_System_Threading", "Win32_System_WinRT", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging"] }
-# 凭据加密（credentials.rs，DPAPI CryptProtectData）。
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security_Cryptography"] }
+# 凭据加密（credentials.rs，DPAPI CryptProtectData）与开机自启注册表（PTF-01）。
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security_Cryptography", "Win32_System_Registry"] }
 
 # 生成的代码里有 unsafe 和没有文档的项。
 [lints.rust]

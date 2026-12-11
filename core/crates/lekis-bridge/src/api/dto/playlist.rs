@@ -116,6 +116,63 @@ impl From<lekis_library::PlaylistImportReport> for PlaylistImportReportDto {
     }
 }
 
+/// 歌单文件夹（PL-01）。
+#[derive(Debug, Clone)]
+pub struct PlaylistFolderDto {
+    pub uid: String,
+    pub name: String,
+    pub sort_order: i32,
+    pub playlist_count: u32,
+}
+
+impl From<lekis_core::PlaylistFolder> for PlaylistFolderDto {
+    fn from(f: lekis_core::PlaylistFolder) -> Self {
+        Self {
+            uid: f.uid,
+            name: f.name,
+            sort_order: f.sort_order,
+            playlist_count: f.playlist_count,
+        }
+    }
+}
+
+/// 外部歌单导入格式（PL-03）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ExternalPlaylistFormatDto {
+    Auto,
+    ItunesXml,
+    SpotifyJson,
+    SpotifyCsv,
+}
+
+mirror_enum!(ExternalPlaylistFormatDto <=> lekis_core::ExternalPlaylistFormat {
+    Auto, ItunesXml, SpotifyJson, SpotifyCsv
+});
+
+/// 单张外部歌单导入匹配报告（PL-03）。
+#[derive(Debug, Clone)]
+pub struct ExternalPlaylistImportReportDto {
+    pub playlist_id: i64,
+    pub name: String,
+    pub total: u32,
+    pub matched: u32,
+    pub match_rate: f32,
+    pub missing: Vec<String>,
+}
+
+impl From<lekis_core::ExternalPlaylistImportReport> for ExternalPlaylistImportReportDto {
+    fn from(r: lekis_core::ExternalPlaylistImportReport) -> Self {
+        Self {
+            playlist_id: r.playlist_id.0,
+            name: r.name,
+            total: r.total,
+            matched: r.matched,
+            match_rate: r.match_rate,
+            missing: r.missing,
+        }
+    }
+}
+
 // ---------------------------------------------------------------------------
 // 智能歌单规则（DIS-01）
 //

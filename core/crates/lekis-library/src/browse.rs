@@ -20,6 +20,24 @@ pub struct LetterOffset {
     pub offset: u32,
 }
 
+/// 作曲家聚合统计（LIB-06）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ComposerCount {
+    /// 作曲家名称。
+    pub name: String,
+    /// 曲目数。
+    pub track_count: u32,
+}
+
+/// 年代聚合统计（LIB-06，如 `2020` 表示 2020s）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DecadeCount {
+    /// 年代起始年份（10 的整数倍，如 1990、2000、2020）。
+    pub decade: i32,
+    /// 曲目数。
+    pub track_count: u32,
+}
+
 fn bucket_letter(sort_key: &str) -> char {
     match sort_key.trim().chars().next() {
         Some(c) if c.is_ascii_alphabetic() => c.to_ascii_uppercase(),
@@ -96,6 +114,150 @@ const ALBUM_COLUMNS: &str = "a.id, a.title, a.artist_line, a.year,
           ORDER BY t2.disc_no, t2.track_no LIMIT 1)))";
 
 impl Library {
+    /// 列出全部作曲家及其曲目数（LIB-06）。
+    pub async fn list_composers(&self) -> Result<Vec<ComposerCount>> {
+        self.read(|c| {
+            let mut stmt = c
+                .prepare_cached(&crate::catalog::query(
+                    "SELECT TRIM(t.composer) AS name, COUNT(*) AS cnt
+                     FROM catalog_track t
+                     WHERE t.composer IS NOT NULL AND TRIM(t.composer) != ''
+                     GROUP BY LOWER(TRIM(t.composer))
+                     ORDER BY cnt DESC, name COLLATE NOCASE",
+                ))
+                .db()?;
+            let rows = stmt
+                .query_map([], |r| {
+                    Ok(ComposerCount {
+                        name: r.get(0)?,
+                        track_count: r.get::<_, i64>(1)?.max(0) as u32,
+                    })
+                })
+                .db()?;
+            rows.collect::<rusqlite::Result<Vec<_>>>().db()
+        })
+        .await
+    }
+
+    /// 列出某位作曲家的曲目（LIB-06）。
+    pub async fn list_composer_tracks(
+        &self,
+        composer: &str,
+        offset: u32,
+        limit: u32,
+    ) -> Result<Vec<TrackRow>> {
+        check_limit(limit)?;
+        let composer = composer.trim().to_string();
+        let sql = crate::catalog::query(format!(
+            "SELECT {} FROM catalog_track t
+             LEFT JOIN album a ON a.id = t.album_id
+             LEFT JOIN user_state u ON u.track_uid = t.uid
+             WHERE LOWER(TRIM(COALESCE(t.composer, ''))) = LOWER(?1)
+             ORDER BY COALESCE(t.work, ''), t.title_sort_key, t.id
+             LIMIT ?2 OFFSET ?3",
+            crate::tracks::TRACK_ROW_COLUMNS
+        ));
+        self.read(move |c| {
+            let mut stmt = c.prepare_cached(&sql).db()?;
+            let rows = stmt
+                .query_map(
+                    params![composer, limit, offset],
+                    crate::tracks::map_track_row,
+                )
+                .db()?;
+            rows.collect::<rusqlite::Result<Vec<_>>>().db()
+        })
+        .await
+    }
+
+    /// 按年代（10 年一档）统计曲目数（LIB-06）。
+    pub async fn list_decades(&self) -> Result<Vec<DecadeCount>> {
+        self.read(|c| {
+            let mut stmt = c
+                .prepare_cached(&crate::catalog::query(
+                    "SELECT (t.year / 10) * 10 AS dec, COUNT(*) AS cnt
+                     FROM catalog_track t
+                     WHERE t.year IS NOT NULL AND t.year >= 1900 AND t.year <= 2200
+                     GROUP BY dec
+                     ORDER BY dec DESC",
+                ))
+                .db()?;
+            let rows = stmt
+                .query_map([], |r| {
+                    Ok(DecadeCount {
+                        decade: r.get(0)?,
+                        track_count: r.get::<_, i64>(1)?.max(0) as u32,
+                    })
+                })
+                .db()?;
+            rows.collect::<rusqlite::Result<Vec<_>>>().db()
+        })
+        .await
+    }
+
+    /// 列出某个年代（`decade..decade+10`）的曲目（LIB-06）。
+    pub async fn list_decade_tracks(
+        &self,
+        decade: i32,
+        offset: u32,
+        limit: u32,
+    ) -> Result<Vec<TrackRow>> {
+        check_limit(limit)?;
+        let sql = crate::catalog::query(format!(
+            "SELECT {} FROM catalog_track t
+             LEFT JOIN album a ON a.id = t.album_id
+             LEFT JOIN user_state u ON u.track_uid = t.uid
+             WHERE t.year >= ?1 AND t.year < ?2
+             ORDER BY t.year DESC, t.title_sort_key, t.id
+             LIMIT ?3 OFFSET ?4",
+            crate::tracks::TRACK_ROW_COLUMNS
+        ));
+        self.read(move |c| {
+            let mut stmt = c.prepare_cached(&sql).db()?;
+            let rows = stmt
+                .query_map(
+                    params![decade, decade + 10, limit, offset],
+                    crate::tracks::map_track_row,
+                )
+                .db()?;
+            rows.collect::<rusqlite::Result<Vec<_>>>().db()
+        })
+        .await
+    }
+
+    /// 按角色过滤艺人列表：`album_artists_only == true` 时仅返回专辑艺人（LIB-06）。
+    pub async fn list_artists_by_role(
+        &self,
+        album_artists_only: bool,
+        offset: u32,
+        limit: u32,
+    ) -> Result<Vec<Artist>> {
+        check_limit(limit)?;
+        let sql = if album_artists_only {
+            crate::catalog::query(
+                "SELECT ar.id, ar.name, ar.sort_name, ar.aliases_json, ar.artwork_id, ar.mbid
+                 FROM catalog_artist ar
+                 WHERE EXISTS (SELECT 1 FROM album_artist aa WHERE aa.artist_id = ar.id)
+                 ORDER BY ar.sort_name, ar.id
+                 LIMIT ?1 OFFSET ?2",
+            )
+        } else {
+            crate::catalog::query(
+                "SELECT ar.id, ar.name, ar.sort_name, ar.aliases_json, ar.artwork_id, ar.mbid
+                 FROM catalog_artist ar
+                 ORDER BY ar.sort_name, ar.id
+                 LIMIT ?1 OFFSET ?2",
+            )
+        };
+        self.read(move |c| {
+            let mut stmt = c.prepare_cached(&sql).db()?;
+            let rows = stmt
+                .query_map(params![limit, offset], map_artist_row)
+                .db()?;
+            rows.collect::<rusqlite::Result<Vec<_>>>().db()
+        })
+        .await
+    }
     /// 按维度列出专辑。
     ///
     /// 支持 `Title`（专辑名）、`Artist`（专辑艺人）、`RecentlyAdded`（入库时间）、

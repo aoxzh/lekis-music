@@ -5,9 +5,9 @@ use crate::{
     equalizer::EqualizerSettings,
     podcast, radio,
     radio::{RadioFilterOptions, RadioPage, RadioQuery},
-    runtime::{run_on, Services},
+    runtime::{op_json, run_on, Services},
     scrobble::{ScrobbleSettings, ScrobbleSettingsInput, ScrobbleStatus},
-    settings, LekisCore,
+    settings, sync_engine, LekisCore,
 };
 use lekis_library::{PlaybackStateRow, TrackContext};
 use lekis_playback::{
@@ -670,9 +670,28 @@ impl PlaybackService {
         let s = self.services.clone();
         self.run(async move {
             let track = s.library.get_track(id).await?;
+            let started_at = now_ms();
             s.library
-                .record_play(track.uid, s.device_id.0.clone(), ms_played, now_ms())
-                .await
+                .record_play(
+                    track.uid.clone(),
+                    s.device_id.0.clone(),
+                    ms_played,
+                    started_at,
+                )
+                .await?;
+            let op = sync_engine::play_event_op(
+                &s.clock,
+                &track.uid.0,
+                &s.device_id.0,
+                started_at,
+                ms_played as i64,
+                true,
+            );
+            let _ = s
+                .library
+                .enqueue_sync_op(op.hlc.to_string(), op_json(&op)?)
+                .await;
+            Ok(())
         })
         .await
     }
@@ -702,6 +721,121 @@ impl PlaybackService {
         let s = self.services.clone();
         self.run(async move { s.scrobble.test().await }).await
     }
+
+    /// 桌面端直接拖入本地音频文件或文件夹立即播放（不强制入库），返回成功加入队列的曲目数。
+    pub async fn play_local_files(&self, paths: Vec<String>) -> Result<u32> {
+        let s = self.services.clone();
+        self.run(async move {
+            let audio_files = collect_dropped_audio_files(&paths);
+            if audio_files.is_empty() {
+                return Err(LekisError::invalid("未在拖入内容中找到可播放的音频文件"));
+            }
+            let mut track_ids = Vec::with_capacity(audio_files.len());
+            for path in audio_files {
+                let path_str = path.to_string_lossy().into_owned();
+                let fallback_title = path
+                    .file_stem()
+                    .and_then(|s| s.to_str())
+                    .unwrap_or("Local Audio")
+                    .to_string();
+                let (title, artist, album, duration_ms) =
+                    match lekis_scanner::tags::read_tags_from_path(&path) {
+                        Ok(tags) => (
+                            if tags.title.trim().is_empty() {
+                                fallback_title
+                            } else {
+                                tags.title
+                            },
+                            if tags.artists.is_empty() {
+                                "Local File".to_string()
+                            } else {
+                                tags.artists.join(" / ")
+                            },
+                            tags.album,
+                            tags.duration_ms,
+                        ),
+                        Err(_) => (fallback_title, "Local File".to_string(), None, 0),
+                    };
+                let tid = s
+                    .resolver
+                    .connect()
+                    .insert(crate::connect::media::RemoteMedia {
+                        location: crate::connect::media::RemoteLocation::CachedFile {
+                            path: path_str.clone(),
+                        },
+                        via: crate::connect::protocol::MediaVia::Library,
+                        track: crate::connect::protocol::TrackRef {
+                            uid: format!("drop:{path_str}"),
+                            mbid: None,
+                            title,
+                            artist,
+                            album,
+                            duration_ms,
+                            files: Vec::new(),
+                            stream_url: None,
+                        },
+                    });
+                track_ids.push(tid);
+            }
+            let count = track_ids.len() as u32;
+            s.engine.send(EngineCommand::SetQueue {
+                tracks: track_ids,
+                start: 0,
+            })?;
+            Ok(count)
+        })
+        .await
+    }
+}
+
+fn collect_dropped_audio_files(paths: &[String]) -> Vec<std::path::PathBuf> {
+    const EXTS: &[&str] = &[
+        "flac", "mp3", "m4a", "aac", "alac", "ogg", "oga", "opus", "wav", "aiff", "aif", "ape",
+        "wv", "tta", "dsf", "dff", "wma", "mka",
+    ];
+    fn walk(dir: &std::path::Path, depth: u8, out: &mut Vec<std::path::PathBuf>) {
+        if depth > 6 || out.len() >= 1000 {
+            return;
+        }
+        let Ok(entries) = std::fs::read_dir(dir) else {
+            return;
+        };
+        let mut children: Vec<std::path::PathBuf> =
+            entries.filter_map(|e| e.ok().map(|e| e.path())).collect();
+        children.sort();
+        for child in children {
+            if out.len() >= 1000 {
+                break;
+            }
+            if child.is_dir() {
+                walk(&child, depth + 1, out);
+            } else if child.is_file() {
+                let is_audio = child
+                    .extension()
+                    .and_then(|e| e.to_str())
+                    .is_some_and(|ext| EXTS.contains(&ext.to_ascii_lowercase().as_str()));
+                if is_audio {
+                    out.push(child);
+                }
+            }
+        }
+    }
+    let mut out = Vec::new();
+    for raw in paths {
+        let p = std::path::PathBuf::from(raw.trim());
+        if p.is_dir() {
+            walk(&p, 0, &mut out);
+        } else if p.is_file() {
+            let is_audio = p
+                .extension()
+                .and_then(|e| e.to_str())
+                .is_some_and(|ext| EXTS.contains(&ext.to_ascii_lowercase().as_str()));
+            if is_audio {
+                out.push(p);
+            }
+        }
+    }
+    out
 }
 
 impl LekisCore {
@@ -959,5 +1093,10 @@ impl LekisCore {
     /// 测试连接（只读接口，不会产生 scrobble / now-playing）。
     pub async fn test_scrobble(&self) -> Result<()> {
         self.playback().test_scrobble().await
+    }
+
+    /// 桌面端直接拖入本地音频文件或文件夹立即播放（不强制入库），返回成功加入队列的曲目数。
+    pub async fn play_local_files(&self, paths: Vec<String>) -> Result<u32> {
+        self.playback().play_local_files(paths).await
     }
 }

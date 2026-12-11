@@ -381,6 +381,7 @@ class _PlaylistEntryList extends StatefulWidget {
     required this.selectedKeys,
     required this.onToggleSelect,
     required this.onMove,
+    required this.onReorder,
     required this.onRemove,
     required this.onMoveToTop,
     required this.onMoveToBottom,
@@ -399,6 +400,12 @@ class _PlaylistEntryList extends StatefulWidget {
     bool up,
   )
   onMove;
+  final Future<void> Function(
+    List<PlaylistEntryDto> entries,
+    int oldIndex,
+    int newIndex,
+  )
+  onReorder;
   final Future<void> Function(PlaylistEntryDto entry) onRemove;
   final Future<void> Function(PlaylistEntryDto entry) onMoveToTop;
   final Future<void> Function(PlaylistEntryDto entry) onMoveToBottom;
@@ -471,8 +478,20 @@ class _PlaylistEntryListState extends State<_PlaylistEntryList>
   Widget build(BuildContext context) {
     final rows = widget.rows;
     final busy = widget.busy;
-    return SliverList.builder(
+    final canReorder = !busy && !widget.selecting && rows.length > 1;
+    final colors = context.lekisColors;
+    return SliverReorderableList(
       itemCount: rows.length,
+      onReorderItem: (oldIndex, newIndex) {
+        if (!canReorder) return;
+        unawaited(widget.onReorder(rows, oldIndex, newIndex));
+      },
+      proxyDecorator: (child, index, animation) => Material(
+        elevation: 6,
+        color: colors.surfaceElevated,
+        borderRadius: BorderRadius.circular(LekisRadius.sm),
+        child: child,
+      ),
       itemBuilder: (context, i) {
         final key = _keys[i];
         return ListMotionRow(
@@ -486,6 +505,7 @@ class _PlaylistEntryListState extends State<_PlaylistEntryList>
               index: i,
               selecting: widget.selecting,
               selected: widget.selectedKeys.contains(rows[i].positionKey),
+              canReorder: canReorder,
               onToggleSelect: () => widget.onToggleSelect(rows[i]),
               canMoveUp: !busy && i > 0,
               canMoveDown: !busy && i < rows.length - 1,
@@ -519,6 +539,7 @@ class _PlaylistEntryTile extends StatelessWidget {
     required this.index,
     required this.selecting,
     required this.selected,
+    required this.canReorder,
     required this.onToggleSelect,
     required this.canMoveUp,
     required this.canMoveDown,
@@ -536,6 +557,7 @@ class _PlaylistEntryTile extends StatelessWidget {
   final int index;
   final bool selecting;
   final bool selected;
+  final bool canReorder;
   final VoidCallback onToggleSelect;
   final bool canMoveUp;
   final bool canMoveDown;
@@ -575,6 +597,24 @@ class _PlaylistEntryTile extends StatelessWidget {
                     child: Checkbox(
                       value: selected,
                       onChanged: (_) => onToggleSelect(),
+                    ),
+                  )
+                else if (canReorder)
+                  ReorderableDragStartListener(
+                    index: index,
+                    child: Padding(
+                      padding: const EdgeInsets.only(right: LekisSpacing.xs),
+                      child: Tooltip(
+                        message: context.l10n.pick(
+                          '拖拽排序',
+                          'Drag to reorder',
+                        ),
+                        child: Icon(
+                          Icons.drag_indicator_rounded,
+                          size: 18,
+                          color: colors.onSurfaceVariant.withValues(alpha: 0.7),
+                        ),
+                      ),
                     ),
                   ),
                 SizedBox.square(

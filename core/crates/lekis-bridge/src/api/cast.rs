@@ -173,3 +173,42 @@ pub async fn cast_stop() -> Result<(), CoreError> {
 pub async fn cast_status() -> Result<Option<CastPlaybackStateDto>, CoreError> {
     Ok(core().cast_status().await?.map(Into::into))
 }
+
+/// 本机 DLNA MediaRenderer 接收端运行状态（CST-04）。
+#[derive(Debug, Clone)]
+pub struct DlnaReceiverStatusDto {
+    pub running: bool,
+    pub friendly_name: String,
+    pub port: u16,
+    pub location_url: Option<String>,
+    pub udn: String,
+}
+
+impl From<lekis_core::DlnaReceiverStatus> for DlnaReceiverStatusDto {
+    fn from(s: lekis_core::DlnaReceiverStatus) -> Self {
+        Self {
+            running: s.running,
+            friendly_name: s.friendly_name,
+            port: s.port,
+            location_url: s.location_url,
+            udn: s.udn,
+        }
+    }
+}
+
+/// 启动本机 DLNA MediaRenderer 接收端（CST-04）。
+pub async fn start_dlna_receiver(
+    friendly_name: String,
+) -> Result<DlnaReceiverStatusDto, CoreError> {
+    Ok(core().start_dlna_receiver(friendly_name).await?.into())
+}
+
+/// 停止本机 DLNA MediaRenderer 接收端（CST-04）。
+pub async fn stop_dlna_receiver() -> Result<(), CoreError> {
+    Ok(core().stop_dlna_receiver().await?)
+}
+
+/// 查询本机 DLNA MediaRenderer 接收端状态（CST-04）。
+pub async fn dlna_receiver_status() -> Result<DlnaReceiverStatusDto, CoreError> {
+    Ok(core().dlna_receiver_status().await?.into())
+}

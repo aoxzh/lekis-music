@@ -18,6 +18,14 @@ class _AudioOutputSection extends ConsumerWidget {
     // 所以不再单独提供「共享 / 独占」选择，免得两处互相矛盾。
     final usbTiles = usbBitPerfectTiles(ref);
     final usbOwnsMode = usbTiles.isNotEmpty;
+    final isMac = defaultTargetPlatform == TargetPlatform.macOS;
+    final exclusiveLabel = isMac
+        ? '${SettingsStrings.modeExclusive} (Beta)'
+        : SettingsStrings.modeExclusive;
+    final exclusiveHint = isMac
+        ? '${SettingsStrings.modeExclusiveHint}（macOS CoreAudio 自动切换采样率当前为 Beta 实验特性）'
+        : SettingsStrings.modeExclusiveHint;
+    final rgAutoLabel = context.l10n.pick('智能 (Auto)', 'Auto');
     if (UiProfile.current.desktopSettings) {
       return SettingsSection(
         title: SettingsStrings.audioOutput,
@@ -27,9 +35,11 @@ class _AudioOutputSection extends ConsumerWidget {
             SettingsDropdownTile<OutputModeDto>(
               key: const ValueKey('audio.mode'),
               icon: Icons.graphic_eq_rounded,
-              title: SettingsStrings.outputMode,
+              title: isMac
+                  ? '${SettingsStrings.outputMode} (Beta)'
+                  : SettingsStrings.outputMode,
               subtitle: output.mode == OutputModeDto.exclusive
-                  ? SettingsStrings.modeExclusiveHint
+                  ? exclusiveHint
                   : output.exclusiveSupported
                   ? SettingsStrings.modeSharedHint
                   : '${SettingsStrings.modeSharedHint}${SettingsStrings.exclusiveUnsupported}。',
@@ -41,7 +51,7 @@ class _AudioOutputSection extends ConsumerWidget {
                 ),
                 SettingsChoice(
                   OutputModeDto.exclusive,
-                  SettingsStrings.modeExclusive,
+                  exclusiveLabel,
                   enabled: output.exclusiveSupported,
                 ),
               ],
@@ -55,6 +65,7 @@ class _AudioOutputSection extends ConsumerWidget {
             subtitle: SettingsStrings.replayGainHint,
             value: replayGain,
             choices: [
+              SettingsChoice(ReplayGainMode.auto, rgAutoLabel),
               SettingsChoice(ReplayGainMode.track, SettingsStrings.rgTrack),
               SettingsChoice(ReplayGainMode.album, SettingsStrings.rgAlbum),
               SettingsChoice(ReplayGainMode.off, SettingsStrings.rgOff),
@@ -66,6 +77,7 @@ class _AudioOutputSection extends ConsumerWidget {
                   .set(m.storageValue),
             ),
           ),
+          const _LoudnessScanTile(),
         ],
       );
     }
@@ -77,11 +89,13 @@ class _AudioOutputSection extends ConsumerWidget {
           SettingsBlockTile(
             key: const ValueKey('audio.mode'),
             icon: Icons.graphic_eq_rounded,
-            title: SettingsStrings.outputMode,
+            title: isMac
+                ? '${SettingsStrings.outputMode} (Beta)'
+                : SettingsStrings.outputMode,
             hint: output.mode == OutputModeDto.exclusive
-                ? SettingsStrings.modeExclusiveHint
+                ? exclusiveHint
                 : output.exclusiveSupported
-                ? '${SettingsStrings.modeSharedHint}\n${SettingsStrings.modeExclusiveHint}'
+                ? '${SettingsStrings.modeSharedHint}\n$exclusiveHint'
                 : '${SettingsStrings.modeSharedHint}\n${SettingsStrings.exclusiveUnsupported}',
             child: LekisSegmentedControl<OutputModeDto>(
               segments: [
@@ -92,7 +106,7 @@ class _AudioOutputSection extends ConsumerWidget {
                 ),
                 LekisSegmentItem(
                   value: OutputModeDto.exclusive,
-                  label: SettingsStrings.modeExclusive,
+                  label: exclusiveLabel,
                   icon: Icons.graphic_eq,
                   enabled: output.exclusiveSupported,
                 ),
@@ -109,6 +123,10 @@ class _AudioOutputSection extends ConsumerWidget {
           hint: SettingsStrings.replayGainHint,
           child: LekisSegmentedControl<ReplayGainMode>(
             segments: [
+              LekisSegmentItem(
+                value: ReplayGainMode.auto,
+                label: rgAutoLabel,
+              ),
               LekisSegmentItem(
                 value: ReplayGainMode.track,
                 label: SettingsStrings.rgTrack,
@@ -131,7 +149,66 @@ class _AudioOutputSection extends ConsumerWidget {
             ),
           ),
         ),
+        const _LoudnessScanTile(),
       ],
+    );
+  }
+}
+
+class _LoudnessScanTile extends StatefulWidget {
+  const _LoudnessScanTile();
+
+  @override
+  State<_LoudnessScanTile> createState() => _LoudnessScanTileState();
+}
+
+class _LoudnessScanTileState extends State<_LoudnessScanTile> {
+  bool _scanning = false;
+
+  Future<void> _scan() async {
+    if (_scanning) return;
+    setState(() => _scanning = true);
+    try {
+      final report = await core.scanMissingLoudness(limit: 200);
+      if (!mounted) return;
+      showFeatureSnack(
+        context,
+        context.l10n.pick(
+          'EBU R128 扫描完成：检查 ${report.scanned} 首 · 写入响度 ${report.updated} 首 · 跳过 ${report.failed} 首',
+          'EBU R128 scan done: ${report.scanned} scanned · ${report.updated} updated · ${report.failed} skipped',
+        ),
+      );
+    } catch (e) {
+      if (mounted) showFeatureSnack(context, describeCoreError(e));
+    } finally {
+      if (mounted) setState(() => _scanning = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    return SettingsTile(
+      key: const ValueKey('audio.scan-loudness'),
+      icon: Icons.graphic_eq_outlined,
+      title: l10n.pick('扫描本地曲目响度 (EBU R128)', 'Scan Local Loudness (EBU R128)'),
+      subtitle: Text(
+        _scanning
+            ? l10n.pick('正在分析音频响度与真峰值…', 'Analyzing loudness & true peak…')
+            : l10n.pick(
+                '为缺少 ReplayGain 标签的本地曲目后台计算 EBU R128 响度，配合防削波限幅使用',
+                'Compute EBU R128 loudness & peak for local tracks without ReplayGain tags',
+              ),
+      ),
+      trailing: _scanning
+          ? const SizedBox(
+              width: 18,
+              height: 18,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            )
+          : null,
+      chevron: !_scanning,
+      onTap: _scanning ? null : _scan,
     );
   }
 }
@@ -223,14 +300,48 @@ class PluginsSettingsTile extends ConsumerWidget {
   }
 }
 
-class _StorageSection extends StatelessWidget {
+class _StorageSection extends ConsumerWidget {
   const _StorageSection();
 
   @override
-  Widget build(BuildContext context) => SettingsSection(
-    title: SettingsStrings.storageSection,
-    children: const [StorageSettingsTile()],
-  );
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = context.l10n;
+    final quality =
+        ref.watch(settingProvider(SettingKeys.offlineQuality)).value ??
+        'original';
+    final effective = const ['original', 'opus_128', 'opus_192', 'aac_256']
+            .contains(quality)
+        ? quality
+        : 'original';
+    return SettingsSection(
+      title: SettingsStrings.storageSection,
+      children: [
+        const StorageSettingsTile(),
+        SettingsDropdownTile<String>(
+          key: const ValueKey('offline.quality'),
+          icon: Icons.high_quality_outlined,
+          title: l10n.pick('离线下载音质与转码', 'Offline Download Quality'),
+          subtitle: l10n.pick(
+            '媒体服务器支持服务器端按档位转码，桌面端安装 ffmpeg 时自动压缩离线文件以节省空间',
+            'Transcode downloads on compatible media servers or locally via ffmpeg to save storage',
+          ),
+          value: effective,
+          choices: [
+            SettingsChoice('original', l10n.pick('原画无损 (Original)', 'Original (Lossless)')),
+            const SettingsChoice('opus_128', 'Opus 128 kbps'),
+            const SettingsChoice('opus_192', 'Opus 192 kbps'),
+            const SettingsChoice('aac_256', 'AAC 256 kbps'),
+          ],
+          onChanged: (v) => settingsGuard(
+            context,
+            () => ref
+                .read(settingProvider(SettingKeys.offlineQuality).notifier)
+                .set(v),
+          ),
+        ),
+      ],
+    );
+  }
 }
 
 class _ShortcutsSection extends StatelessWidget {
@@ -278,6 +389,10 @@ class _ShortcutsSection extends StatelessWidget {
                 l10n.pick('后退 / 前进 10 秒', 'Seek -10s / +10s'),
               ),
               row(
+                'F11',
+                l10n.pick('进入 / 退出独立全屏播放舞台', 'Toggle fullscreen stage'),
+              ),
+              row(
                 'Media keys',
                 l10n.pick('播放/暂停、上一首、下一首', 'Play/pause, previous, next'),
               ),
@@ -297,17 +412,25 @@ class _ShortcutsSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
+    final isMac = defaultTargetPlatform == TargetPlatform.macOS;
     return SettingsSection(
-      title: l10n.pick('键盘快捷键', 'Keyboard Shortcuts'),
+      title: isMac
+          ? '${l10n.pick('键盘快捷键', 'Keyboard Shortcuts')} (Beta)'
+          : l10n.pick('键盘快捷键', 'Keyboard Shortcuts'),
       children: [
         SettingsTile(
           icon: Icons.keyboard_outlined,
           title: l10n.pick('查看播放快捷键', 'View playback shortcuts'),
           subtitle: Text(
-            l10n.pick(
-              '空格播放/暂停，Ctrl+方向键切换或调节音量',
-              'Space to play/pause, Ctrl+arrows to skip or change volume',
-            ),
+            isMac
+                ? l10n.pick(
+                    '空格播放/暂停，F11 全屏舞台；macOS 全局热键为 Beta 实验支持',
+                    'Space to play/pause, F11 fullscreen stage; macOS global hotkeys are Beta',
+                  )
+                : l10n.pick(
+                    '空格播放/暂停，Ctrl+方向键切换或调节音量，F11 独立全屏舞台',
+                    'Space play/pause, Ctrl+arrows skip/volume, F11 fullscreen stage',
+                  ),
           ),
           chevron: true,
           onTap: () => _showShortcuts(context),

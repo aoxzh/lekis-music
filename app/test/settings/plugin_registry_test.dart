@@ -126,4 +126,43 @@ void main() {
       expect(client.requests, [package, catalog.resolve('redirect'), package]);
     }, createHttpClient: (_) => client);
   });
+
+  test('flat Kazumi-style rule index.json and inline rules parse cleanly', () {
+    final flat = jsonEncode([
+      {
+        'id': 'rule.open-archive',
+        'name': 'Open Archive',
+        'version': '1.0.0',
+        'author': 'Community',
+        'ruleUrl': 'rules/open-archive.json',
+        'network': ['archive.org'],
+      },
+      {
+        'id': 'rule.inline-demo',
+        'name': 'Inline Demo',
+        'version': '0.2.0',
+        'rule': {
+          'schema': 'lekis-rule/1',
+          'id': 'inline-demo',
+          'name': 'Inline Demo',
+          'baseUrl': 'https://audio.example.org',
+          'stream': {'url': '{{baseUrl}}/{{id}}.flac'},
+        },
+      },
+    ]);
+    final entries = parsePluginRegistry(
+      flat,
+      Uri.parse('https://rules.test/repo/index.json'),
+    );
+    expect(entries, hasLength(2));
+    expect(entries[0].isRule, isTrue);
+    expect(entries[0].sha256, isNull);
+    expect(
+      entries[0].package.toString(),
+      'https://rules.test/repo/rules/open-archive.json',
+    );
+    expect(entries[0].network, ['archive.org']);
+    expect(entries[1].isRule, isTrue);
+    expect(entries[1].inlineRuleJson, contains('lekis-rule/1'));
+  });
 }

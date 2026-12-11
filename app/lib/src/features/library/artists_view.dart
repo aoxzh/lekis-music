@@ -5,9 +5,11 @@ import 'package:lekis/src/features/library/widgets/artwork.dart';
 import 'package:lekis/src/features/library/widgets/empty_state.dart';
 import 'package:lekis/src/features/library/widgets/page_gutter.dart';
 import 'package:lekis/src/features/library/widgets/press_feedback.dart';
+import 'package:lekis/src/l10n/app_l10n.dart';
 import 'package:lekis/src/shell/tab_bar_style.dart';
 import 'package:lekis/src/bridge/dto.dart';
 import 'package:lekis/src/theme/theme.dart';
+import 'package:lekis/src/widgets/lekis_glass_controls.dart';
 import 'package:lekis/src/widgets/skeleton.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -35,27 +37,62 @@ class _ArtistListState extends ConsumerState<ArtistList> {
 
   @override
   Widget build(BuildContext context) {
+    final albumOnly = ref.watch(artistRoleAlbumOnlyProvider);
     final list = ref.watch(artistsListProvider);
-    final offsets = ref.watch(artistIndexOffsetsProvider).value;
+    final offsets = albumOnly
+        ? null
+        : ref.watch(artistIndexOffsetsProvider).value;
     final gutter = pageGutterOf(context);
-    return ListenableBuilder(
-      listenable: list,
-      builder: (context, _) {
-        final loading =
-            list.isInitialLoading && list.error == null && !list.isEmpty;
-        return LekisLoadingSwitcher(
-          loading: loading,
-          skeleton: SkeletonListView(
-            padding: EdgeInsets.symmetric(horizontal: gutter - LekisSpacing.sm),
-            itemHeight: ArtistList.extent,
-            circle: true,
-            subtitle: false,
+    final l10n = context.l10n;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: EdgeInsets.fromLTRB(gutter, 0, gutter, LekisSpacing.sm),
+          child: Wrap(
+            spacing: LekisSpacing.sm,
+            children: [
+              LekisChoiceChip(
+                key: const ValueKey('artists.filter-all'),
+                label: l10n.pick('全部参与艺人', 'All artists'),
+                selected: !albumOnly,
+                onSelected: (_) =>
+                    ref.read(artistRoleAlbumOnlyProvider.notifier).set(false),
+              ),
+              LekisChoiceChip(
+                key: const ValueKey('artists.filter-album-only'),
+                label: l10n.pick('仅专辑艺人', 'Album artists'),
+                selected: albumOnly,
+                onSelected: (_) =>
+                    ref.read(artistRoleAlbumOnlyProvider.notifier).set(true),
+              ),
+            ],
           ),
-          child: loading
-              ? const SizedBox.shrink()
-              : _body(context, list, offsets, gutter),
-        );
-      },
+        ),
+        Expanded(
+          child: ListenableBuilder(
+            listenable: list,
+            builder: (context, _) {
+              final loading =
+                  list.isInitialLoading && list.error == null && !list.isEmpty;
+              return LekisLoadingSwitcher(
+                loading: loading,
+                skeleton: SkeletonListView(
+                  padding: EdgeInsets.symmetric(
+                    horizontal: gutter - LekisSpacing.sm,
+                  ),
+                  itemHeight: ArtistList.extent,
+                  circle: true,
+                  subtitle: false,
+                ),
+                child: loading
+                    ? const SizedBox.shrink()
+                    : _body(context, list, offsets, gutter),
+              );
+            },
+          ),
+        ),
+      ],
     );
   }
 
