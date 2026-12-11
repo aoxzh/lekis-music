@@ -18,10 +18,248 @@ pub async fn enrich_track(track_id: i64) -> Result<EnrichReportDto, CoreError> {
         .into())
 }
 
-/// 批量补全。`track_ids` 为空时补全所有缺封面/歌词的曲目。
+/// 批量补全（核心 4 路并发 + 专辑优先去重 + 实时推送 `EnrichProgress`）。
 pub async fn enrich_tracks(track_ids: Vec<i64>) -> Result<EnrichReportDto, CoreError> {
     let ids = track_ids.into_iter().map(lekis_types::TrackId).collect();
     Ok(core().library().enrich_tracks(ids).await?.into())
+}
+
+/// 取消正在进行的批量元数据补全。
+#[frb(sync)]
+pub fn cancel_enrich_batch() {
+    core().cancel_enrich_batch();
+}
+
+/// 元数据提供方状态（内置免 Key / 需 Key / 用户自定义 HTTP API）。
+pub struct EnrichProviderInfoDto {
+    pub id: String,
+    pub name: String,
+    pub kind: String,
+    pub enabled: bool,
+    pub priority: u32,
+    pub requires_key: bool,
+    pub optional_key: bool,
+    pub has_key: bool,
+    pub circuit_open: bool,
+    pub is_custom: bool,
+    pub description: String,
+}
+
+impl From<lekis_core::EnrichProviderInfo> for EnrichProviderInfoDto {
+    fn from(v: lekis_core::EnrichProviderInfo) -> Self {
+        Self {
+            id: v.id,
+            name: v.name,
+            kind: v.kind,
+            enabled: v.enabled,
+            priority: v.priority,
+            requires_key: v.requires_key,
+            optional_key: v.optional_key,
+            has_key: v.has_key,
+            circuit_open: v.circuit_open,
+            is_custom: v.is_custom,
+            description: v.description,
+        }
+    }
+}
+
+/// 元数据提供方连通性与匹配测试结果。
+pub struct EnrichProviderTestResultDto {
+    pub provider_id: String,
+    pub kind: String,
+    pub ok: bool,
+    pub elapsed_ms: u64,
+    pub match_count: u32,
+    pub preview: Option<String>,
+    pub error: Option<String>,
+}
+
+impl From<lekis_core::EnrichProviderTestResult> for EnrichProviderTestResultDto {
+    fn from(v: lekis_core::EnrichProviderTestResult) -> Self {
+        Self {
+            provider_id: v.provider_id,
+            kind: v.kind,
+            ok: v.ok,
+            elapsed_ms: v.elapsed_ms,
+            match_count: v.match_count,
+            preview: v.preview,
+            error: v.error,
+        }
+    }
+}
+
+/// 用户自定义 HTTP API 元数据提供方配置（不含明文密钥）。
+pub struct CustomEnrichApiDto {
+    pub id: String,
+    pub name: String,
+    /// `"artwork"` 或 `"lyrics"`。
+    pub kind: String,
+    pub enabled: bool,
+    /// `"GET"` 或 `"POST"`。
+    pub method: String,
+    pub url_template: String,
+    pub body_template: Option<String>,
+    /// `"none"` / `"bearer"` / `"header"` / `"query"`。
+    pub auth_mode: String,
+    pub auth_param_name: Option<String>,
+    /// 额外请求头（`"Key: Value"` 列表或空）。
+    pub extra_headers: Vec<(String, String)>,
+    /// `"json_path"` / `"direct_image"` / `"plain_text"`。
+    pub response_mode: String,
+    pub response_path: Option<String>,
+    pub confidence: f32,
+}
+
+impl From<lekis_core::CustomEnrichApiConfig> for CustomEnrichApiDto {
+    fn from(v: lekis_core::CustomEnrichApiConfig) -> Self {
+        Self {
+            id: v.id,
+            name: v.name,
+            kind: v.kind.as_str().to_string(),
+            enabled: v.enabled,
+            method: v.method,
+            url_template: v.url_template,
+            body_template: v.body_template,
+            auth_mode: match v.auth_mode {
+                lekis_core::CustomApiAuthMode::None => "none",
+                lekis_core::CustomApiAuthMode::Bearer => "bearer",
+                lekis_core::CustomApiAuthMode::Header => "header",
+                lekis_core::CustomApiAuthMode::Query => "query",
+            }
+            .to_string(),
+            auth_param_name: v.auth_param_name,
+            extra_headers: v.extra_headers.into_iter().collect(),
+            response_mode: match v.response_mode {
+                lekis_core::CustomApiResponseMode::JsonPath => "json_path",
+                lekis_core::CustomApiResponseMode::DirectImage => "direct_image",
+                lekis_core::CustomApiResponseMode::PlainText => "plain_text",
+            }
+            .to_string(),
+            response_path: v.response_path,
+            confidence: v.confidence,
+        }
+    }
+}
+
+impl TryFrom<CustomEnrichApiDto> for lekis_core::CustomEnrichApiConfig {
+    type Error = CoreError;
+
+    fn try_from(v: CustomEnrichApiDto) -> Result<Self, Self::Error> {
+        let kind = match v.kind.trim().to_ascii_lowercase().as_str() {
+            "artwork" => lekis_core::CustomApiKind::Artwork,
+            "lyrics" => lekis_core::CustomApiKind::Lyrics,
+            _ => {
+                return Err(lekis_types::LekisError::invalid(
+                    "自定义源类型必须是 artwork 或 lyrics",
+                )
+                .into());
+            }
+        };
+        let auth_mode = match v.auth_mode.trim().to_ascii_lowercase().as_str() {
+            "bearer" => lekis_core::CustomApiAuthMode::Bearer,
+            "header" => lekis_core::CustomApiAuthMode::Header,
+            "query" => lekis_core::CustomApiAuthMode::Query,
+            _ => lekis_core::CustomApiAuthMode::None,
+        };
+        let response_mode = match v.response_mode.trim().to_ascii_lowercase().as_str() {
+            "direct_image" => lekis_core::CustomApiResponseMode::DirectImage,
+            "plain_text" => lekis_core::CustomApiResponseMode::PlainText,
+            _ => lekis_core::CustomApiResponseMode::JsonPath,
+        };
+        Ok(Self {
+            id: v.id,
+            name: v.name,
+            kind,
+            enabled: v.enabled,
+            method: v.method,
+            url_template: v.url_template,
+            body_template: v.body_template,
+            auth_mode,
+            auth_param_name: v.auth_param_name,
+            extra_headers: v.extra_headers.into_iter().collect(),
+            response_mode,
+            response_path: v.response_path,
+            confidence: v.confidence,
+        })
+    }
+}
+
+/// 列出全部内置 + 自定义元数据提供方状态。
+pub async fn enrich_providers_status() -> Result<Vec<EnrichProviderInfoDto>, CoreError> {
+    Ok(core()
+        .enrich_providers_status()
+        .await?
+        .into_iter()
+        .map(Into::into)
+        .collect())
+}
+
+/// 保存内置/自定义提供方开关与排序。
+pub async fn save_enrich_provider_prefs(
+    kind: String,
+    disabled_ids: Vec<String>,
+    order_ids: Vec<String>,
+) -> Result<(), CoreError> {
+    Ok(core()
+        .save_enrich_provider_prefs(kind, disabled_ids, order_ids)
+        .await?)
+}
+
+/// 为内置需 Key 提供方保存加密 API Key / Token。
+pub async fn save_enrich_provider_key(
+    provider_id: String,
+    secret: String,
+) -> Result<(), CoreError> {
+    Ok(core().save_enrich_provider_key(provider_id, secret).await?)
+}
+
+/// 清除内置需 Key 提供方的加密 API Key / Token。
+pub async fn delete_enrich_provider_key(provider_id: String) -> Result<(), CoreError> {
+    Ok(core().delete_enrich_provider_key(provider_id).await?)
+}
+
+/// 列出用户自定义 HTTP API 元数据提供方配置。
+pub async fn list_custom_enrich_apis() -> Result<Vec<CustomEnrichApiDto>, CoreError> {
+    Ok(core()
+        .list_custom_enrich_apis()
+        .await?
+        .into_iter()
+        .map(Into::into)
+        .collect())
+}
+
+/// 新增或更新用户自定义 HTTP API 封面/歌词源（可选密钥写入系统加密钥匙串）。
+pub async fn upsert_custom_enrich_api(
+    config: CustomEnrichApiDto,
+    secret: Option<String>,
+) -> Result<CustomEnrichApiDto, CoreError> {
+    let cfg: lekis_core::CustomEnrichApiConfig = config.try_into()?;
+    Ok(core().upsert_custom_enrich_api(cfg, secret).await?.into())
+}
+
+/// 删除用户自定义 HTTP API 及其密钥。
+pub async fn delete_custom_enrich_api(id: String) -> Result<(), CoreError> {
+    Ok(core().delete_custom_enrich_api(id).await?)
+}
+
+/// 现场测试指定元数据提供方（内置或自定义）。
+pub async fn test_enrich_provider(
+    provider_id: String,
+    kind: String,
+    title: String,
+    artist: String,
+    album: Option<String>,
+) -> Result<EnrichProviderTestResultDto, CoreError> {
+    Ok(core()
+        .test_enrich_provider(provider_id, kind, title, artist, album)
+        .await?
+        .into())
+}
+
+/// 重置全部元数据提供方的熔断器。
+#[frb(sync)]
+pub fn reset_enrich_circuit_breakers() {
+    core().reset_enrich_circuit_breakers();
 }
 
 /// 待确认队列里的候选（ENR-06）。

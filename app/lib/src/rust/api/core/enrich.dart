@@ -9,13 +9,85 @@ import '../error.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `from`, `from`, `from`, `try_from`
+
 /// 给一首歌跑补全流水线（封面 + 歌词）。
 Future<EnrichReportDto> enrichTrack({required PlatformInt64 trackId}) =>
     RustLib.instance.api.crateApiCoreEnrichEnrichTrack(trackId: trackId);
 
-/// 批量补全。`track_ids` 为空时补全所有缺封面/歌词的曲目。
+/// 批量补全（核心 4 路并发 + 专辑优先去重 + 实时推送 `EnrichProgress`）。
 Future<EnrichReportDto> enrichTracks({required Int64List trackIds}) =>
     RustLib.instance.api.crateApiCoreEnrichEnrichTracks(trackIds: trackIds);
+
+/// 取消正在进行的批量元数据补全。
+void cancelEnrichBatch() =>
+    RustLib.instance.api.crateApiCoreEnrichCancelEnrichBatch();
+
+/// 列出全部内置 + 自定义元数据提供方状态。
+Future<List<EnrichProviderInfoDto>> enrichProvidersStatus() =>
+    RustLib.instance.api.crateApiCoreEnrichEnrichProvidersStatus();
+
+/// 保存内置/自定义提供方开关与排序。
+Future<void> saveEnrichProviderPrefs({
+  required String kind,
+  required List<String> disabledIds,
+  required List<String> orderIds,
+}) => RustLib.instance.api.crateApiCoreEnrichSaveEnrichProviderPrefs(
+  kind: kind,
+  disabledIds: disabledIds,
+  orderIds: orderIds,
+);
+
+/// 为内置需 Key 提供方保存加密 API Key / Token。
+Future<void> saveEnrichProviderKey({
+  required String providerId,
+  required String secret,
+}) => RustLib.instance.api.crateApiCoreEnrichSaveEnrichProviderKey(
+  providerId: providerId,
+  secret: secret,
+);
+
+/// 清除内置需 Key 提供方的加密 API Key / Token。
+Future<void> deleteEnrichProviderKey({required String providerId}) => RustLib
+    .instance
+    .api
+    .crateApiCoreEnrichDeleteEnrichProviderKey(providerId: providerId);
+
+/// 列出用户自定义 HTTP API 元数据提供方配置。
+Future<List<CustomEnrichApiDto>> listCustomEnrichApis() =>
+    RustLib.instance.api.crateApiCoreEnrichListCustomEnrichApis();
+
+/// 新增或更新用户自定义 HTTP API 封面/歌词源（可选密钥写入系统加密钥匙串）。
+Future<CustomEnrichApiDto> upsertCustomEnrichApi({
+  required CustomEnrichApiDto config,
+  String? secret,
+}) => RustLib.instance.api.crateApiCoreEnrichUpsertCustomEnrichApi(
+  config: config,
+  secret: secret,
+);
+
+/// 删除用户自定义 HTTP API 及其密钥。
+Future<void> deleteCustomEnrichApi({required String id}) =>
+    RustLib.instance.api.crateApiCoreEnrichDeleteCustomEnrichApi(id: id);
+
+/// 现场测试指定元数据提供方（内置或自定义）。
+Future<EnrichProviderTestResultDto> testEnrichProvider({
+  required String providerId,
+  required String kind,
+  required String title,
+  required String artist,
+  String? album,
+}) => RustLib.instance.api.crateApiCoreEnrichTestEnrichProvider(
+  providerId: providerId,
+  kind: kind,
+  title: title,
+  artist: artist,
+  album: album,
+);
+
+/// 重置全部元数据提供方的熔断器。
+void resetEnrichCircuitBreakers() =>
+    RustLib.instance.api.crateApiCoreEnrichResetEnrichCircuitBreakers();
 
 /// 待确认队列里的候选（ENR-06）。
 Future<List<EnrichCandidateDto>> pendingCandidates({required int limit}) =>
@@ -167,6 +239,188 @@ Future<List<SpotifyAlbumDto>> searchAppleAlbumsSession({
   market: market,
   token: token,
 );
+
+/// 用户自定义 HTTP API 元数据提供方配置（不含明文密钥）。
+class CustomEnrichApiDto {
+  final String id;
+  final String name;
+
+  /// `"artwork"` 或 `"lyrics"`。
+  final String kind;
+  final bool enabled;
+
+  /// `"GET"` 或 `"POST"`。
+  final String method;
+  final String urlTemplate;
+  final String? bodyTemplate;
+
+  /// `"none"` / `"bearer"` / `"header"` / `"query"`。
+  final String authMode;
+  final String? authParamName;
+
+  /// 额外请求头（`"Key: Value"` 列表或空）。
+  final List<(String, String)> extraHeaders;
+
+  /// `"json_path"` / `"direct_image"` / `"plain_text"`。
+  final String responseMode;
+  final String? responsePath;
+  final double confidence;
+
+  const CustomEnrichApiDto({
+    required this.id,
+    required this.name,
+    required this.kind,
+    required this.enabled,
+    required this.method,
+    required this.urlTemplate,
+    this.bodyTemplate,
+    required this.authMode,
+    this.authParamName,
+    required this.extraHeaders,
+    required this.responseMode,
+    this.responsePath,
+    required this.confidence,
+  });
+
+  @override
+  int get hashCode =>
+      id.hashCode ^
+      name.hashCode ^
+      kind.hashCode ^
+      enabled.hashCode ^
+      method.hashCode ^
+      urlTemplate.hashCode ^
+      bodyTemplate.hashCode ^
+      authMode.hashCode ^
+      authParamName.hashCode ^
+      extraHeaders.hashCode ^
+      responseMode.hashCode ^
+      responsePath.hashCode ^
+      confidence.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is CustomEnrichApiDto &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          name == other.name &&
+          kind == other.kind &&
+          enabled == other.enabled &&
+          method == other.method &&
+          urlTemplate == other.urlTemplate &&
+          bodyTemplate == other.bodyTemplate &&
+          authMode == other.authMode &&
+          authParamName == other.authParamName &&
+          extraHeaders == other.extraHeaders &&
+          responseMode == other.responseMode &&
+          responsePath == other.responsePath &&
+          confidence == other.confidence;
+}
+
+/// 元数据提供方状态（内置免 Key / 需 Key / 用户自定义 HTTP API）。
+class EnrichProviderInfoDto {
+  final String id;
+  final String name;
+  final String kind;
+  final bool enabled;
+  final int priority;
+  final bool requiresKey;
+  final bool optionalKey;
+  final bool hasKey;
+  final bool circuitOpen;
+  final bool isCustom;
+  final String description;
+
+  const EnrichProviderInfoDto({
+    required this.id,
+    required this.name,
+    required this.kind,
+    required this.enabled,
+    required this.priority,
+    required this.requiresKey,
+    required this.optionalKey,
+    required this.hasKey,
+    required this.circuitOpen,
+    required this.isCustom,
+    required this.description,
+  });
+
+  @override
+  int get hashCode =>
+      id.hashCode ^
+      name.hashCode ^
+      kind.hashCode ^
+      enabled.hashCode ^
+      priority.hashCode ^
+      requiresKey.hashCode ^
+      optionalKey.hashCode ^
+      hasKey.hashCode ^
+      circuitOpen.hashCode ^
+      isCustom.hashCode ^
+      description.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is EnrichProviderInfoDto &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          name == other.name &&
+          kind == other.kind &&
+          enabled == other.enabled &&
+          priority == other.priority &&
+          requiresKey == other.requiresKey &&
+          optionalKey == other.optionalKey &&
+          hasKey == other.hasKey &&
+          circuitOpen == other.circuitOpen &&
+          isCustom == other.isCustom &&
+          description == other.description;
+}
+
+/// 元数据提供方连通性与匹配测试结果。
+class EnrichProviderTestResultDto {
+  final String providerId;
+  final String kind;
+  final bool ok;
+  final BigInt elapsedMs;
+  final int matchCount;
+  final String? preview;
+  final String? error;
+
+  const EnrichProviderTestResultDto({
+    required this.providerId,
+    required this.kind,
+    required this.ok,
+    required this.elapsedMs,
+    required this.matchCount,
+    this.preview,
+    this.error,
+  });
+
+  @override
+  int get hashCode =>
+      providerId.hashCode ^
+      kind.hashCode ^
+      ok.hashCode ^
+      elapsedMs.hashCode ^
+      matchCount.hashCode ^
+      preview.hashCode ^
+      error.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is EnrichProviderTestResultDto &&
+          runtimeType == other.runtimeType &&
+          providerId == other.providerId &&
+          kind == other.kind &&
+          ok == other.ok &&
+          elapsedMs == other.elapsedMs &&
+          matchCount == other.matchCount &&
+          preview == other.preview &&
+          error == other.error;
+}
 
 /// A transient Spotify catalogue album, shown with Spotify attribution.
 class SpotifyAlbumDto {

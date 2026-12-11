@@ -34,6 +34,8 @@ pub(crate) struct Services {
     pub(crate) clock: std::sync::Mutex<lekis_sync::HlcClock>,
     /// 元数据补全流水线（ENR-01/03/06）。
     pub(crate) enrich: Arc<enrich::EnrichPipeline>,
+    /// 批量元数据补全取消标记。
+    pub(crate) enrich_cancel: Arc<std::sync::atomic::AtomicBool>,
     pub(crate) lyrics_lookup: lyrics_lookup::LyricsLookup,
     /// 已经打开的 VFS（播放引擎按 `source_id` 取回来分块读音频）。
     pub(crate) vfs: std::sync::Mutex<std::collections::HashMap<SourceId, Arc<dyn lekis_vfs::Vfs>>>,
@@ -387,7 +389,10 @@ pub(crate) fn build_services(
     let events = EventBus::default();
     let health = Arc::new(SourceHealth::new());
     let clock = std::sync::Mutex::new(lekis_sync::HlcClock::new(device_id.0.clone()));
-    let enrich = Arc::new(enrich::EnrichPipeline::new(&config));
+    let enrich = Arc::new(enrich::EnrichPipeline::new_with_credentials(
+        &config,
+        platform.credentials.clone(),
+    ));
 
     // 播放引擎和后台任务都要在运行时上下文里创建。
     let _guard = handle.enter();
@@ -444,6 +449,7 @@ pub(crate) fn build_services(
         servers: std::sync::Mutex::new(std::collections::HashMap::new()),
         clock,
         enrich,
+        enrich_cancel: Arc::new(std::sync::atomic::AtomicBool::new(false)),
         lyrics_lookup: lyrics_lookup::LyricsLookup::default(),
         vfs: std::sync::Mutex::new(std::collections::HashMap::new()),
         resolver,

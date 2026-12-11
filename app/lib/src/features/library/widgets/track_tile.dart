@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:lekis/src/bridge/core_api.dart' as core;
 import 'package:lekis/src/features/now_playing/now_playing_providers.dart';
 import 'package:lekis/src/features/library/library_actions.dart'
@@ -21,6 +23,7 @@ import 'package:lekis/src/bridge/dto.dart';
 import 'package:lekis/src/theme/tokens.dart';
 import 'package:lekis/src/features/library/widgets/press_feedback.dart';
 import 'package:lekis/src/widgets/action_menu.dart';
+import 'package:lekis/src/widgets/marquee_text.dart';
 import 'package:material_ui/material_ui.dart';
 
 String formatDuration(int ms) {
@@ -54,7 +57,7 @@ enum _TrackMenuAction {
 }
 
 /// Fixed-height song row (so long lists can use `itemExtent`).
-class TrackTile extends ConsumerWidget {
+class TrackTile extends ConsumerStatefulWidget {
   const TrackTile({
     super.key,
     required this.track,
@@ -90,7 +93,38 @@ class TrackTile extends ConsumerWidget {
   final String? pluginId;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<TrackTile> createState() => _TrackTileState();
+}
+
+class _TrackTileState extends ConsumerState<TrackTile> {
+  bool _hovered = false;
+  Timer? _hoverTimer;
+
+  @override
+  void dispose() {
+    _hoverTimer?.cancel();
+    super.dispose();
+  }
+
+  void _onHoverChange(bool entered) {
+    _hoverTimer?.cancel();
+    if (!entered) {
+      if (_hovered) setState(() => _hovered = false);
+      return;
+    }
+    _hoverTimer = Timer(const Duration(milliseconds: 260), () {
+      if (mounted && !_hovered) setState(() => _hovered = true);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final track = widget.track;
+    final leadingNumber = widget.leadingNumber;
+    final showArtwork = widget.showArtwork;
+    final selected = widget.selected;
+    final onlinePlugin = widget.onlinePlugin;
+    final pluginId = widget.pluginId;
     final theme = Theme.of(context);
     final colors = context.lekisColors;
     final isCurrent = ref.watch(
@@ -305,110 +339,123 @@ class TrackTile extends ConsumerWidget {
       // instead of clipping (the row height is also the list's itemExtent).
       child: MediaQuery.withClampedTextScaling(
         maxScaleFactor: 1.3,
-        child: PressFeedback(
-          child: InkWell(
-            onTap: onTap,
-            onLongPress: onLongPress,
-            onSecondaryTapUp: (details) =>
-                openContextMenu(details.globalPosition),
-            borderRadius: BorderRadius.circular(LekisRadius.sm),
-            child: ColoredBox(
-              color: selected ? colors.accentSoft : Colors.transparent,
-              child: SizedBox(
-                height: extent,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: LekisSpacing.sm,
-                  ),
-                  child: LayoutBuilder(
-                    builder: (context, constraints) {
-                      // Metadata is secondary: on phones show just the codec,
-                      // never a full-width badge that squeezes the title.
-                      final compact = constraints.maxWidth < 560;
-                      final quality = track.qualityBadge;
-                      final qualityLabel = quality == null
-                          ? null
-                          : compact
-                          ? _compactQualityLabel(quality)
-                          : quality;
-                      final hasSubtitle = subtitle.isNotEmpty;
-                      return Row(
-                        children: [
-                          leading,
-                          const SizedBox(width: LekisSpacing.md),
-                          Expanded(
-                            child: Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  track.title,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: theme.textTheme.bodyLarge?.copyWith(
-                                    color: isCurrent ? colors.accent : null,
-                                    fontWeight: isCurrent
-                                        ? FontWeight.w600
-                                        : null,
+        child: MouseRegion(
+          onEnter: (_) => _onHoverChange(true),
+          onExit: (_) => _onHoverChange(false),
+          child: PressFeedback(
+            child: InkWell(
+              onTap: widget.onTap,
+              onLongPress: widget.onLongPress,
+              onSecondaryTapUp: (details) =>
+                  openContextMenu(details.globalPosition),
+              borderRadius: BorderRadius.circular(LekisRadius.sm),
+              child: ColoredBox(
+                color: selected ? colors.accentSoft : Colors.transparent,
+                child: SizedBox(
+                  height: TrackTile.extent,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: LekisSpacing.sm,
+                    ),
+                    child: LayoutBuilder(
+                      builder: (context, constraints) {
+                        // Metadata is secondary: on phones show just the codec,
+                        // never a full-width badge that squeezes the title.
+                        final compact = constraints.maxWidth < 560;
+                        final quality = track.qualityBadge;
+                        final qualityLabel = quality == null
+                            ? null
+                            : compact
+                            ? _compactQualityLabel(quality)
+                            : quality;
+                        final hasSubtitle = subtitle.isNotEmpty;
+                        return Row(
+                          children: [
+                            leading,
+                            SizedBox(
+                              width: compact
+                                  ? LekisSpacing.sm
+                                  : LekisSpacing.md,
+                            ),
+                            Expanded(
+                              child: Column(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  LekisMarqueeText(
+                                    track.title,
+                                    active: isCurrent || _hovered,
+                                    style: theme.textTheme.bodyLarge?.copyWith(
+                                      color: isCurrent ? colors.accent : null,
+                                      fontWeight: isCurrent
+                                          ? FontWeight.w600
+                                          : null,
+                                    ),
                                   ),
-                                ),
-                                if (hasSubtitle || qualityLabel != null)
-                                  Row(
-                                    children: [
-                                      Expanded(
-                                        child: Text(
-                                          subtitle,
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: theme.textTheme.bodySmall
-                                              ?.copyWith(
-                                                color: colors.onSurfaceVariant,
-                                              ),
+                                  if (hasSubtitle || qualityLabel != null)
+                                    Row(
+                                      children: [
+                                        Expanded(
+                                          child: Text(
+                                            subtitle,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: theme.textTheme.bodySmall
+                                                ?.copyWith(
+                                                  color:
+                                                      colors.onSurfaceVariant,
+                                                ),
+                                          ),
                                         ),
-                                      ),
-                                      if (qualityLabel != null) ...[
-                                        const SizedBox(width: LekisSpacing.xs),
-                                        _QualityBadge(label: qualityLabel),
+                                        if (qualityLabel != null) ...[
+                                          const SizedBox(
+                                            width: LekisSpacing.xs,
+                                          ),
+                                          _QualityBadge(label: qualityLabel),
+                                        ],
                                       ],
-                                    ],
-                                  ),
-                              ],
+                                    ),
+                                ],
+                              ),
                             ),
-                          ),
-                          const SizedBox(width: LekisSpacing.xs),
-                          CompactDownloadProgress(trackId: track.id),
-                          LovedButton(
-                            trackId: track.id,
-                            initialLoved: track.loved,
-                            size: LekisSpacing.lg,
-                          ),
-                          LekisActionMenuButton<_TrackMenuAction>(
-                            tooltip: context.l10n.pick('更多操作', 'More Actions'),
-                            title: track.title,
-                            artwork: TrackArtwork(
+                            const SizedBox(width: LekisSpacing.xs),
+                            CompactDownloadProgress(trackId: track.id),
+                            LovedButton(
                               trackId: track.id,
-                              hasArtwork:
-                                  track.artworkId != null || !track.isLocal,
-                              placeholderLabel: track.title,
+                              initialLoved: track.loved,
+                              size: LekisSpacing.lg,
                             ),
-                            subtitle: track.artistLine,
-                            compact: true,
-                            actions: menuItems,
-                            onSelected: onMenu,
-                          ),
-                          const SizedBox(width: LekisSpacing.xs),
-                          Text(
-                            formatDuration(track.durationMs.toInt()),
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: colors.onSurfaceVariant,
-                              fontFeatures: const [
-                                FontFeature.tabularFigures(),
-                              ],
+                            LekisActionMenuButton<_TrackMenuAction>(
+                              tooltip: context.l10n.pick(
+                                '更多操作',
+                                'More Actions',
+                              ),
+                              title: track.title,
+                              artwork: TrackArtwork(
+                                trackId: track.id,
+                                hasArtwork:
+                                    track.artworkId != null || !track.isLocal,
+                                placeholderLabel: track.title,
+                              ),
+                              subtitle: track.artistLine,
+                              compact: true,
+                              actions: menuItems,
+                              onSelected: onMenu,
                             ),
-                          ),
-                        ],
-                      );
-                    },
+                            const SizedBox(width: LekisSpacing.xs),
+                            Text(
+                              formatDuration(track.durationMs.toInt()),
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: colors.onSurfaceVariant,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
+                              ),
+                            ),
+                          ],
+                        );
+                      },
+                    ),
                   ),
                 ),
               ),

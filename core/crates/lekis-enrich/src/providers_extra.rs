@@ -9,7 +9,7 @@
 //! | [`KugouLyrics`] | 歌词 | `https://lyrics.kugou.com` | 免 Key，逐行同步 LRC（Base64 解码并清洗头部噪声标签） |
 //! | [`LyricsOvh`] | 歌词 | `https://api.lyrics.ovh` | 免 Key，欧美纯文本歌词兜底 |
 
-use crate::cache::{cache_key, TtlCache};
+use crate::cache::{album_cache_key, cache_key, TtlCache};
 use crate::http;
 use crate::providers::{clean_acg_query, lyrics_matching};
 use crate::scoring::score_match;
@@ -24,7 +24,7 @@ use std::collections::BTreeMap;
 use std::time::Duration;
 
 const MAX_CANDIDATES: usize = 5;
-const INLINE_BACKOFF_CAP: Duration = Duration::from_secs(4);
+const INLINE_BACKOFF_CAP: Duration = Duration::from_millis(1500);
 const NETEASE_HEADERS: &[(&str, &str)] = &[("Referer", "https://music.163.com/")];
 
 fn decode(e: serde_json::Error) -> LekisError {
@@ -166,9 +166,7 @@ impl ArtworkProvider for DeezerArtwork {
         };
 
         let candidates = parse_deezer_artwork(self.name(), hint, &body)?;
-        if !candidates.is_empty() {
-            self.cache.insert(key, candidates.clone());
-        }
+        self.cache.insert(key, candidates.clone());
         Ok(candidates)
     }
 }
@@ -315,7 +313,7 @@ impl ArtworkProvider for NetEaseArtwork {
         if query.is_empty() {
             return Ok(Vec::new());
         }
-        let key = cache_key(&format!("{}/album", self.base_url), hint);
+        let key = album_cache_key(&format!("{}/album", self.base_url), hint);
         if let Some(cached) = self.cache.get(&key) {
             return Ok(cached);
         }
@@ -363,9 +361,7 @@ impl ArtworkProvider for NetEaseArtwork {
                 }
             }
         }
-        if !candidates.is_empty() {
-            self.cache.insert(key, candidates.clone());
-        }
+        self.cache.insert(key, candidates.clone());
         Ok(candidates)
     }
 }
@@ -517,7 +513,7 @@ impl ArtworkProvider for MusicBrainzCoverArt {
         if album.is_empty() {
             return Ok(Vec::new());
         }
-        let key = cache_key(&self.mb_base_url, hint);
+        let key = album_cache_key(&self.mb_base_url, hint);
         if let Some(cached) = self.cache.get(&key) {
             return Ok(cached);
         }
@@ -551,9 +547,7 @@ impl ArtworkProvider for MusicBrainzCoverArt {
         };
 
         let candidates = parse_musicbrainz_releases(self.name(), &self.caa_base_url, hint, &body)?;
-        if !candidates.is_empty() {
-            self.cache.insert(key, candidates.clone());
-        }
+        self.cache.insert(key, candidates.clone());
         Ok(candidates)
     }
 }
@@ -1351,7 +1345,7 @@ impl ArtworkProvider for VocaDbArtwork {
         if query.is_empty() {
             return Ok(Vec::new());
         }
-        let key = cache_key(&format!("{}/albums", self.base_url), hint);
+        let key = album_cache_key(&format!("{}/albums", self.base_url), hint);
         if let Some(cached) = self.cache.get(&key) {
             return Ok(cached);
         }
@@ -1376,9 +1370,7 @@ impl ArtworkProvider for VocaDbArtwork {
         };
 
         let candidates = parse_vocadb_artwork(self.name(), hint, &body)?;
-        if !candidates.is_empty() {
-            self.cache.insert(key, candidates.clone());
-        }
+        self.cache.insert(key, candidates.clone());
         Ok(candidates)
     }
 }

@@ -108,6 +108,23 @@ pub enum CoreEvent {
         /// 待确认数量。
         pending: u32,
     },
+    /// 批量元数据补全进度（并发核心调度，供进度横幅实时刷新）。
+    EnrichProgress {
+        /// 已完成数量（已按专辑去重后的目标数）。
+        completed: u32,
+        /// 总目标数量。
+        total: u32,
+        /// 已自动应用条数。
+        auto_applied: u32,
+        /// 已加入待确认队列条数。
+        queued: u32,
+        /// 当前刚完成或正在处理的曲目/专辑名。
+        current_title: Option<String>,
+        /// 是否整批结束。
+        done: bool,
+        /// 是否由用户取消。
+        cancelled: bool,
+    },
     /// 同步状态变了。
     SyncStatus {
         /// 状态。

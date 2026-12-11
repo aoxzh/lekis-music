@@ -16,20 +16,17 @@
 //! 所有网络失败都只记日志，不打断整批补全：一个提供方挂了不能影响另一个。
 
 use crate::config::CoreConfig;
+use crate::enrich_providers::{EnrichProviderInfo, EnrichProviderTestResult, ProviderRegistry};
+use crate::platform::{CredentialStore, MemoryCredentialStore};
 use lekis_enrich::artist_image::ArtistImages;
 use lekis_enrich::artwork_ingest;
-use lekis_enrich::bangumi::BangumiArtwork;
-use lekis_enrich::providers::{AmllLyrics, CoverArtArchive, ITunes, Lrclib};
-use lekis_enrich::providers_extra::{
-    DeezerArtwork, KugouLyrics, LyricsOvh, MusicBrainzCoverArt, NetEaseArtwork, NetEaseLyrics,
-    VocaDbArtwork,
-};
 use lekis_enrich::{
     decide, ArtworkPayload, ArtworkProvider, Candidate, Decision, LyricsPayload, LyricsProvider,
     QqLyrics, TrackHint, AUTO_APPLY_THRESHOLD,
 };
 use lekis_library::{cache_relative_path, Library, NewEnrichCandidate};
 use lekis_types::*;
+use std::sync::Arc;
 
 /// 在线查不到头像的艺人，隔多久再查一次（30 天）。
 const ARTIST_MISS_RETRY_MS: i64 = 30 * 24 * 60 * 60 * 1000;
@@ -112,10 +109,16 @@ impl EnrichReport {
     }
 }
 
-/// 补全流水线。持有所有免 Key 提供方实例（内部有连接池、限速器和缓存）。
+/// 补全流水线。持有所有免 Key 提供方实例（内部有连接池、限速器和缓存）以及动态注册表/熔断器。
 pub(crate) struct EnrichPipeline {
+    /// 测试注入用的歌词提供方列表；生产环境走 `registry`。
     lyrics_providers: Vec<Box<dyn LyricsProvider>>,
+    /// 测试注入用的封面提供方列表；生产环境走 `registry`。
     artwork_providers: Vec<Box<dyn ArtworkProvider>>,
+    /// 生产环境动态提供方注册表（含内置免 Key 源、用户 Key 源、自定义 HTTP API 与熔断器）。
+    registry: Option<Arc<ProviderRegistry>>,
+    /// 系统加密凭据库（读取用户配置的官方 API Key 与自定义源密钥）。
+    credentials: Arc<dyn CredentialStore>,
     cache_dir: std::path::PathBuf,
     /// 艺人头像检索（网易云 / Deezer）。
     artist_images: Option<ArtistImages>,
@@ -147,55 +150,22 @@ pub struct ArtworkSearchResult {
 }
 
 impl EnrichPipeline {
-    /// 构造流水线。某个提供方构造失败（比如 TLS 初始化不了）时跳过它，不影响其它。
+    /// 构造流水线（测试默认内存凭据库）。
+    #[allow(dead_code)]
     pub(crate) fn new(config: &CoreConfig) -> Self {
-        let mut lyrics_providers: Vec<Box<dyn LyricsProvider>> = Vec::new();
-        if let Ok(p) = AmllLyrics::new() {
-            lyrics_providers.push(Box::new(p));
-        }
-        if let Ok(p) = Lrclib::new() {
-            lyrics_providers.push(Box::new(p));
-        }
-        if let Ok(p) = NetEaseLyrics::new() {
-            lyrics_providers.push(Box::new(p));
-        }
-        if let Ok(p) = QqLyrics::new() {
-            lyrics_providers.push(Box::new(p));
-        }
-        if let Ok(p) = KugouLyrics::new() {
-            lyrics_providers.push(Box::new(p));
-        }
-        if let Ok(p) = LyricsOvh::new() {
-            lyrics_providers.push(Box::new(p));
-        }
+        Self::new_with_credentials(config, Arc::new(MemoryCredentialStore::default()))
+    }
 
-        let mut artwork_providers: Vec<Box<dyn ArtworkProvider>> = Vec::new();
-        if let Ok(p) = CoverArtArchive::new() {
-            artwork_providers.push(Box::new(p));
-        }
-        if let Ok(p) = ITunes::new() {
-            artwork_providers.push(Box::new(p));
-        }
-        if let Ok(p) = DeezerArtwork::new() {
-            artwork_providers.push(Box::new(p));
-        }
-        if let Ok(p) = NetEaseArtwork::new() {
-            artwork_providers.push(Box::new(p));
-        }
-        if let Ok(p) = MusicBrainzCoverArt::new() {
-            artwork_providers.push(Box::new(p));
-        }
-        if let Ok(p) = VocaDbArtwork::new() {
-            artwork_providers.push(Box::new(p));
-        }
-
-        if let Ok(p) = BangumiArtwork::new() {
-            artwork_providers.push(Box::new(p));
-        }
-
+    /// 构造流水线并注入系统加密凭据库（支持内置需 Key 源与用户自定义 HTTP API）。
+    pub(crate) fn new_with_credentials(
+        config: &CoreConfig,
+        credentials: Arc<dyn CredentialStore>,
+    ) -> Self {
         Self {
-            lyrics_providers,
-            artwork_providers,
+            lyrics_providers: Vec::new(),
+            artwork_providers: Vec::new(),
+            registry: Some(Arc::new(ProviderRegistry::new())),
+            credentials,
             cache_dir: config.cache_dir.clone(),
             artist_images: ArtistImages::new().ok(),
             artist_lock: tokio::sync::Mutex::new(()),
@@ -203,30 +173,134 @@ impl EnrichPipeline {
         }
     }
 
-    async fn query_lyrics_cascade(
+    /// 列出全部内置 + 自定义元数据提供方状态（供高级设置页展示）。
+    pub(crate) async fn providers_status(&self, library: &Library) -> Vec<EnrichProviderInfo> {
+        let Some(reg) = &self.registry else {
+            return Vec::new();
+        };
+        reg.list_providers_status(library, self.credentials.as_ref())
+            .await
+    }
+
+    /// 重置所有元数据提供方的熔断器。
+    pub(crate) fn reset_circuit_breakers(&self) {
+        if let Some(reg) = &self.registry {
+            reg.reset_circuit_breakers();
+        }
+    }
+
+    /// 现场测试指定封面或歌词提供方。
+    pub(crate) async fn test_provider(
         &self,
+        library: &Library,
+        provider_id: &str,
+        kind: &str,
+        title: String,
+        artist: String,
+        album: Option<String>,
+    ) -> Result<EnrichProviderTestResult> {
+        let Some(reg) = &self.registry else {
+            return Err(LekisError::unsupported("当前测试流水线不支持提供方检测"));
+        };
+        let hint = TrackHint {
+            title: title.trim().to_string(),
+            artists: if artist.trim().is_empty() {
+                Vec::new()
+            } else {
+                vec![artist.trim().to_string()]
+            },
+            album: album
+                .map(|a| a.trim().to_string())
+                .filter(|a| !a.is_empty()),
+            duration_ms: 0,
+            mbid_recording: None,
+            mbid_release: None,
+        };
+        Ok(reg
+            .test_provider(library, self.credentials.as_ref(), provider_id, kind, hint)
+            .await)
+    }
+
+    fn has_any_lyrics_provider(&self) -> bool {
+        self.registry.is_some() || !self.lyrics_providers.is_empty()
+    }
+
+    fn has_any_artwork_provider(&self) -> bool {
+        self.registry.is_some() || !self.artwork_providers.is_empty()
+    }
+
+    async fn query_lyrics_cascade_with_library(
+        &self,
+        library: Option<&Library>,
         hint: &TrackHint,
     ) -> Result<Vec<Candidate<LyricsPayload>>> {
         let mut all = Vec::new();
         let mut first_error = None;
-        for provider in &self.lyrics_providers {
-            match provider.find_lyrics(hint).await {
-                Ok(list) => {
-                    let has_synced_hit = list.iter().any(|c| {
-                        c.payload.format != LyricsFormat::Plain
-                            && c.provider_confidence >= AUTO_APPLY_THRESHOLD
-                    });
-                    all.extend(list);
-                    if has_synced_hit {
-                        break;
+
+        if let (Some(reg), Some(lib)) = (&self.registry, library) {
+            let chain = reg
+                .resolve_lyrics_chain(lib, self.credentials.as_ref())
+                .await;
+            for (id, provider) in chain {
+                let breaker = reg.breaker_for("lyrics", &id);
+                if !breaker.allow() {
+                    tracing::debug!(target: "lekis_core::enrich", provider = %id, "歌词提供方处于熔断冷却期，跳过");
+                    continue;
+                }
+                match tokio::time::timeout(
+                    std::time::Duration::from_secs(12),
+                    provider.find_lyrics(hint),
+                )
+                .await
+                {
+                    Ok(Ok(list)) => {
+                        breaker.record_success();
+                        let has_synced_hit = list.iter().any(|c| {
+                            c.payload.format != LyricsFormat::Plain
+                                && c.provider_confidence >= AUTO_APPLY_THRESHOLD
+                        });
+                        all.extend(list);
+                        if has_synced_hit {
+                            break;
+                        }
+                    }
+                    Ok(Err(error)) => {
+                        if matches!(error.code, ErrorCode::Network | ErrorCode::RateLimited) {
+                            breaker.record_failure();
+                        }
+                        tracing::warn!(target: "lekis_core::enrich", provider = %id, code = %error.code.as_str(), "歌词提供方查询失败，继续下一个");
+                        first_error.get_or_insert(error);
+                    }
+                    Err(_) => {
+                        breaker.record_failure();
+                        tracing::warn!(target: "lekis_core::enrich", provider = %id, "歌词提供方查询超时，继续下一个");
+                        first_error.get_or_insert_with(|| {
+                            LekisError::new(ErrorCode::Network, "lyric provider timeout")
+                        });
                     }
                 }
-                Err(error) => {
-                    tracing::warn!(target: "lekis_core::enrich", provider = provider.name(), code = %error.code.as_str(), "歌词提供方查询失败，继续下一个");
-                    first_error.get_or_insert(error);
+            }
+        } else {
+            for provider in &self.lyrics_providers {
+                match provider.find_lyrics(hint).await {
+                    Ok(list) => {
+                        let has_synced_hit = list.iter().any(|c| {
+                            c.payload.format != LyricsFormat::Plain
+                                && c.provider_confidence >= AUTO_APPLY_THRESHOLD
+                        });
+                        all.extend(list);
+                        if has_synced_hit {
+                            break;
+                        }
+                    }
+                    Err(error) => {
+                        tracing::warn!(target: "lekis_core::enrich", provider = provider.name(), code = %error.code.as_str(), "歌词提供方查询失败，继续下一个");
+                        first_error.get_or_insert(error);
+                    }
                 }
             }
         }
+
         all.sort_by(|a, b| {
             let rank = |c: &Candidate<LyricsPayload>| {
                 (
@@ -244,6 +318,14 @@ impl EnrichPipeline {
             }
         }
         Ok(all)
+    }
+
+    #[cfg(test)]
+    async fn query_lyrics_cascade(
+        &self,
+        hint: &TrackHint,
+    ) -> Result<Vec<Candidate<LyricsPayload>>> {
+        self.query_lyrics_cascade_with_library(None, hint).await
     }
 
     pub(crate) async fn manual_lyric_search(
@@ -271,26 +353,51 @@ impl EnrichPipeline {
             ..Default::default()
         };
         let hint = &hint;
-        let mut requests = Vec::new();
-        for (order, provider) in self.lyrics_providers.iter().enumerate() {
-            if provider.name() == "lyrics.ovh" {
-                continue;
-            }
-            requests.push(async move {
-                let result = tokio::time::timeout(
-                    std::time::Duration::from_secs(12),
-                    provider.search_lyrics(hint),
-                )
+        let responses = if let Some(reg) = &self.registry {
+            let chain = reg
+                .resolve_lyrics_chain(library, self.credentials.as_ref())
+                .await;
+            let requests = chain
+                .into_iter()
+                .enumerate()
+                .filter(|(_, (id, _))| id != "lyrics.ovh")
+                .map(|(order, (_, provider))| async move {
+                    let result = tokio::time::timeout(
+                        std::time::Duration::from_secs(12),
+                        provider.search_lyrics(hint),
+                    )
+                    .await
+                    .map_err(|_| LekisError::new(ErrorCode::Network, "lyric provider timeout"))
+                    .and_then(|r| r);
+                    (order, result)
+                })
+                .collect::<Vec<_>>();
+            stream::iter(requests)
+                .buffer_unordered(4)
+                .collect::<Vec<_>>()
                 .await
-                .map_err(|_| LekisError::new(ErrorCode::Network, "lyric provider timeout"))
-                .and_then(|r| r);
-                (order, result)
-            });
-        }
-        let responses = stream::iter(requests)
-            .buffer_unordered(3)
-            .collect::<Vec<_>>()
-            .await;
+        } else {
+            let mut requests = Vec::new();
+            for (order, provider) in self.lyrics_providers.iter().enumerate() {
+                if provider.name() == "lyrics.ovh" {
+                    continue;
+                }
+                requests.push(async move {
+                    let result = tokio::time::timeout(
+                        std::time::Duration::from_secs(12),
+                        provider.search_lyrics(hint),
+                    )
+                    .await
+                    .map_err(|_| LekisError::new(ErrorCode::Network, "lyric provider timeout"))
+                    .and_then(|r| r);
+                    (order, result)
+                });
+            }
+            stream::iter(requests)
+                .buffer_unordered(3)
+                .collect::<Vec<_>>()
+                .await
+        };
         let mut candidates = Vec::new();
         let mut error = None;
         for (order, result) in responses {
@@ -337,14 +444,109 @@ impl EnrichPipeline {
 
     // Stop only after an image has actually downloaded and decoded. A matching
     // MusicBrainz release can have no CAA image; its guessed URL is not success.
+    // 生产流水线按梯队并发竞速（Jellyfin 思路）：同一梯队快源并行查，任一高置信度成功落盘即立刻终止，
+    // 不可达源经熔断器快速跳过，并把识别出的 Release MBID 持久化回专辑供后续直连。
     async fn fill_artwork(
         &self,
         library: &Library,
         track: &Track,
         hint: &TrackHint,
     ) -> Result<(EnrichReport, bool)> {
+        use futures_util::{stream, StreamExt};
+
         let mut report = EnrichReport::default();
         let mut any_error = false;
+
+        if let Some(reg) = &self.registry {
+            let chain = reg
+                .resolve_artwork_chain(library, self.credentials.as_ref())
+                .await;
+            // 按 tier 顺序分组，每组内最多 4 路并发竞速。
+            let mut waves: Vec<Vec<(String, Arc<dyn ArtworkProvider>)>> = Vec::new();
+            let mut current_tier: Option<u8> = None;
+            for (id, tier, provider) in chain {
+                // 明确需要 MBID 的提供方在没有 MBID 时直接免调度。
+                if matches!(id.as_str(), "coverartarchive" | "fanarttv")
+                    && hint.mbid_release.is_none()
+                {
+                    continue;
+                }
+                if current_tier != Some(tier) {
+                    waves.push(Vec::new());
+                    current_tier = Some(tier);
+                }
+                if let Some(last) = waves.last_mut() {
+                    last.push((id, provider));
+                }
+            }
+
+            for wave in waves {
+                let mut tasks = Vec::new();
+                for (order, (id, provider)) in wave.into_iter().enumerate() {
+                    let breaker = reg.breaker_for("artwork", &id);
+                    if !breaker.allow() {
+                        tracing::debug!(target: "lekis_core::enrich", provider = %id, "封面提供方处于熔断冷却期，跳过");
+                        continue;
+                    }
+                    let hint_ref = hint;
+                    tasks.push(async move {
+                        let res = tokio::time::timeout(
+                            std::time::Duration::from_secs(12),
+                            provider.find_artwork(hint_ref),
+                        )
+                        .await;
+                        (order, id, breaker, res)
+                    });
+                }
+                if tasks.is_empty() {
+                    continue;
+                }
+                let mut results = stream::iter(tasks)
+                    .buffer_unordered(4)
+                    .collect::<Vec<_>>()
+                    .await;
+                results.sort_by_key(|(order, _, _, _)| *order);
+
+                let mut wave_candidates: Vec<Candidate<ArtworkPayload>> = Vec::new();
+                for (_, id, breaker, outcome) in results {
+                    match outcome {
+                        Ok(Ok(list)) => {
+                            breaker.record_success();
+                            wave_candidates.extend(list);
+                        }
+                        Ok(Err(error)) => {
+                            any_error = true;
+                            if matches!(error.code, ErrorCode::Network | ErrorCode::RateLimited) {
+                                breaker.record_failure();
+                            }
+                            tracing::warn!(target: "lekis_core::enrich", provider = %id, code = %error.code.as_str(), "封面来源暂不可用，继续下一个");
+                        }
+                        Err(_) => {
+                            any_error = true;
+                            breaker.record_failure();
+                            tracing::warn!(target: "lekis_core::enrich", provider = %id, "封面来源超时，继续下一个");
+                        }
+                    }
+                }
+
+                // 波次内按置信度优先排序，高把握的封面最先下载落盘。
+                wave_candidates
+                    .sort_by(|a, b| b.provider_confidence.total_cmp(&a.provider_confidence));
+                if !wave_candidates.is_empty() {
+                    let result = self
+                        .apply_artwork(library, track, hint, wave_candidates)
+                        .await?;
+                    let applied = result.auto_applied > 0;
+                    report.absorb(result);
+                    if applied {
+                        break;
+                    }
+                }
+            }
+            return Ok((report, any_error));
+        }
+
+        // 测试注入的确定性串行分支。
         for provider in &self.artwork_providers {
             match provider.find_artwork(hint).await {
                 Ok(candidates) => {
@@ -371,11 +573,12 @@ impl EnrichPipeline {
         track_id: TrackId,
     ) -> Result<()> {
         let mut available = manager.list().await?;
-        if self
-            .lyrics_providers
-            .iter()
-            .any(|p| p.name() == QqLyrics::NAME)
-        {
+        let has_builtin_qq = self.registry.is_some()
+            || self
+                .lyrics_providers
+                .iter()
+                .any(|p| p.name() == QqLyrics::NAME);
+        if has_builtin_qq {
             available.retain(|plugin| plugin.id != QQ_EXAMPLE_ID);
         }
         if !available
@@ -401,7 +604,7 @@ impl EnrichPipeline {
         track_id: TrackId,
         force: bool,
     ) -> Result<bool> {
-        if self.lyrics_providers.is_empty() {
+        if !self.has_any_lyrics_provider() {
             return Ok(false);
         }
         if !force && library.active_lyrics(track_id).await?.is_some() {
@@ -409,7 +612,9 @@ impl EnrichPipeline {
         }
         let track = library.get_track(track_id).await?;
         let hint = hint_for(&track, library).await?;
-        let candidates = self.query_lyrics_cascade(&hint).await?;
+        let candidates = self
+            .query_lyrics_cascade_with_library(Some(library), &hint)
+            .await?;
         let found = !candidates.is_empty();
         self.apply_lyrics(library, track_id, &hint, candidates, true)
             .await?;
@@ -452,12 +657,15 @@ impl EnrichPipeline {
 
         // ---- 歌词（ENR-03）----
         if want_lyrics && library.active_lyrics(track_id).await?.is_none() {
-            match self.query_lyrics_cascade(&hint).await {
+            match self
+                .query_lyrics_cascade_with_library(Some(library), &hint)
+                .await
+            {
                 Ok(candidates) => {
                     let r = self
                         .apply_lyrics(library, track_id, &hint, candidates, false)
                         .await?;
-                    if r.auto_applied == 0 && r.queued == 0 && !self.lyrics_providers.is_empty() {
+                    if r.auto_applied == 0 && r.queued == 0 && self.has_any_lyrics_provider() {
                         misses.lyrics_missed = true;
                     }
                     report.absorb(r);
@@ -476,10 +684,7 @@ impl EnrichPipeline {
             && library.effective_artwork_id(track_id).await?.is_none()
         {
             let (r, any_error) = self.fill_artwork(library, &track, &hint).await?;
-            if !any_error
-                && r.auto_applied == 0
-                && r.queued == 0
-                && !self.artwork_providers.is_empty()
+            if !any_error && r.auto_applied == 0 && r.queued == 0 && self.has_any_artwork_provider()
             {
                 misses.artwork_missed = true;
             }
@@ -629,6 +834,15 @@ impl EnrichPipeline {
                         {
                             report.auto_applied += 1;
                         }
+                        // Jellyfin ProviderIds 思路：命中时把识别出的 Release MBID 持久化回专辑，
+                        // 下次刷新或查高清封面（Cover Art Archive / fanart.tv）可直接直达。
+                        if let (Some(album_id), Some(mbid)) =
+                            (track.album_id, candidate.matched.mbid_release.as_ref())
+                        {
+                            let _ = library
+                                .set_album_mbid_release_if_missing(album_id, mbid.clone())
+                                .await;
+                        }
                         break;
                     }
                     Err(e) => {
@@ -775,25 +989,53 @@ impl EnrichPipeline {
             ..Default::default()
         };
         let hint = &hint;
-        let requests = self
-            .artwork_providers
-            .iter()
-            .enumerate()
-            .map(|(order, provider)| async move {
-                let result = tokio::time::timeout(
-                    std::time::Duration::from_secs(12),
-                    provider.find_artwork(hint),
-                )
+        let responses = if let Some(reg) = &self.registry {
+            let chain = reg
+                .resolve_artwork_chain(library, self.credentials.as_ref())
+                .await;
+            let requests = chain
+                .into_iter()
+                .enumerate()
+                .filter(|(_, (id, _, _))| {
+                    !matches!(id.as_str(), "coverartarchive" | "fanarttv")
+                        || hint.mbid_release.is_some()
+                })
+                .map(|(order, (_, _, provider))| async move {
+                    let result = tokio::time::timeout(
+                        std::time::Duration::from_secs(12),
+                        provider.find_artwork(hint),
+                    )
+                    .await
+                    .map_err(|_| LekisError::new(ErrorCode::Network, "artwork provider timeout"))
+                    .and_then(|r| r);
+                    (order, result)
+                })
+                .collect::<Vec<_>>();
+            stream::iter(requests)
+                .buffer_unordered(5)
+                .collect::<Vec<_>>()
                 .await
-                .map_err(|_| LekisError::new(ErrorCode::Network, "artwork provider timeout"))
-                .and_then(|r| r);
-                (order, result)
-            })
-            .collect::<Vec<_>>();
-        let responses = stream::iter(requests)
-            .buffer_unordered(4)
-            .collect::<Vec<_>>()
-            .await;
+        } else {
+            let requests = self
+                .artwork_providers
+                .iter()
+                .enumerate()
+                .map(|(order, provider)| async move {
+                    let result = tokio::time::timeout(
+                        std::time::Duration::from_secs(12),
+                        provider.find_artwork(hint),
+                    )
+                    .await
+                    .map_err(|_| LekisError::new(ErrorCode::Network, "artwork provider timeout"))
+                    .and_then(|r| r);
+                    (order, result)
+                })
+                .collect::<Vec<_>>();
+            stream::iter(requests)
+                .buffer_unordered(4)
+                .collect::<Vec<_>>()
+                .await
+        };
 
         let mut raw = Vec::new();
         let mut first_error = None;

@@ -3,6 +3,7 @@ import 'package:lekis/src/features/library/widgets/artwork.dart';
 import 'package:lekis/src/features/player/player_providers.dart';
 import 'package:lekis/src/l10n/app_l10n.dart';
 import 'package:lekis/src/theme/theme.dart';
+import 'package:lekis/src/widgets/marquee_text.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Artwork of the current track; cross-fades on track change.
@@ -56,10 +57,9 @@ class CurrentTrackText extends ConsumerWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: alignment,
       children: [
-        Text(
+        LekisMarqueeText(
           title,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
+          active: track != null,
           style: titleStyle ?? theme.textTheme.titleSmall,
         ),
         if (subtitle.isNotEmpty)

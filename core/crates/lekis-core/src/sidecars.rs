@@ -20,7 +20,7 @@ use crate::enrich::tier_for;
 use crate::lyrics_local::{self, vfs_for, LYRICS_EXTS_LOWER};
 use crate::Services;
 use bytes::Bytes;
-use lekis_library::{cache_relative_path, EnrichCandidateRow};
+use lekis_library::EnrichCandidateRow;
 use lekis_types::{
     now_ms, CoreEvent, ErrorCode, LekisError, LibraryScope, Lyrics, LyricsFormat, Result, SourceId,
     TrackId, TrackOverlay, TrackQuery, TrackSort, TrackTagOverrides,
@@ -969,10 +969,7 @@ async fn persist_cover(
         return Ok(());
     }
     let width = tier_for(artwork.width.unwrap_or(1024));
-    let cache_path = services
-        .config
-        .cache_dir
-        .join(cache_relative_path(&artwork.hash, width));
+    let cache_path = crate::enrich::artwork_file_path(&services.config, &artwork.hash, width);
     let bytes = match tokio::fs::read(&cache_path).await {
         Ok(bytes) => bytes,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),

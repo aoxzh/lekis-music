@@ -54,6 +54,8 @@ pub(super) fn pipeline(
         EnrichPipeline {
             lyrics_providers,
             artwork_providers: vec![],
+            registry: None,
+            credentials: Arc::new(crate::platform::MemoryCredentialStore::default()),
             cache_dir: std::env::temp_dir(),
             artist_images: None,
             artist_lock: Default::default(),

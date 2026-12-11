@@ -2,7 +2,7 @@
 //! The public search response has no reliable performer credit, so a matching
 //! album title must never be treated as enough evidence for automatic adoption.
 use crate::{
-    cache::{cache_key, TtlCache},
+    cache::{album_cache_key, TtlCache},
     http,
     throttle::RateLimiter,
     ArtworkPayload, ArtworkProvider, Candidate, TrackHint,
@@ -53,7 +53,7 @@ impl ArtworkProvider for BangumiArtwork {
         else {
             return Ok(Vec::new());
         };
-        let key = cache_key(&self.base_url, hint);
+        let key = album_cache_key(&self.base_url, hint);
         if let Some(cached) = self.cache.get(&key) {
             return Ok(cached);
         }

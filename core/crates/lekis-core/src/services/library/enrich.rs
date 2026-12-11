@@ -4,13 +4,20 @@ use super::LibraryService;
 use crate::{
     artwork_local, connect, enrich,
     enrich::{ArtworkSearchResult, EnrichReport, EnrichSkip},
+    enrich_providers::{
+        self, builtin_provider_credential_ref, EnrichProviderInfo, EnrichProviderTestResult,
+    },
     lyrics_local,
     runtime::{op_json, Services},
     search_apple_albums_with_token, sidecars, sync_engine, LekisCore,
 };
+use lekis_enrich::custom_api::CustomEnrichApiConfig;
 use lekis_library::{EnrichCandidateRow, LyricsRow};
 use lekis_types::*;
+use std::collections::HashSet;
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 /// 一次换封面的结果：新封面，以及换之前的状态（撤销用）。
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -104,7 +111,11 @@ async fn lookup_online_lyrics(
 
 /// 先尝试从本地/NAS 目录侧车复用已存在的歌词和封面，再决定是否联网查询，
 /// 并在查询结束后写回侧车文件与 `.lekis-meta.json` 负缓存标记。
-async fn enrich_one_with_sidecars(s: &Arc<Services>, id: TrackId) -> Result<EnrichReport> {
+async fn enrich_one_with_sidecars(
+    s: &Arc<Services>,
+    id: TrackId,
+    extra_skip: EnrichSkip,
+) -> Result<EnrichReport> {
     let scope = s
         .library
         .get_setting("enrich.scope")
@@ -112,8 +123,8 @@ async fn enrich_one_with_sidecars(s: &Arc<Services>, id: TrackId) -> Result<Enri
         .ok()
         .flatten()
         .unwrap_or_else(|| "all".to_string());
-    let want_lyrics = scope != "artwork";
-    let want_artwork = scope != "lyrics";
+    let want_lyrics = scope != "artwork" && !extra_skip.skip_lyrics;
+    let want_artwork = scope != "lyrics" && !extra_skip.skip_artwork;
 
     let mut report = EnrichReport::default();
 
@@ -148,8 +159,8 @@ async fn enrich_one_with_sidecars(s: &Arc<Services>, id: TrackId) -> Result<Enri
 
     let (miss_lyrics, miss_artwork) = sidecars::recent_enrich_misses(s, id).await;
     let skip = EnrichSkip {
-        skip_lyrics: miss_lyrics,
-        skip_artwork: miss_artwork,
+        skip_lyrics: extra_skip.skip_lyrics || miss_lyrics,
+        skip_artwork: extra_skip.skip_artwork || miss_artwork,
     };
     let (online, misses) = s
         .enrich
@@ -237,7 +248,7 @@ impl LibraryService {
     pub async fn enrich_track(&self, id: TrackId) -> Result<EnrichReport> {
         let s = self.services.clone();
         let report = self
-            .run(async move { enrich_one_with_sidecars(&s, id).await })
+            .run(async move { enrich_one_with_sidecars(&s, id, EnrichSkip::default()).await })
             .await?;
         if report.queued > 0 {
             let s2 = self.services.clone();
@@ -254,27 +265,176 @@ impl LibraryService {
         Ok(report)
     }
 
-    /// 后台补全一批曲目（合并成一次 `LibraryChanged` 事件，避免事件风暴）。
+    /// 取消正在运行的批量元数据补全。
+    pub fn cancel_enrich_batch(&self) {
+        self.services.enrich_cancel.store(true, Ordering::SeqCst);
+    }
+
+    /// 后台并发补全一批曲目（Jellyfin 专辑优先思路）：
+    /// - 封面维度按 `album_id` 去重，每张专辑只由 1 首代表曲查封面并挂到 `album.artwork_id`；
+    /// - 并发执行（4 路流水线重叠不同提供方与封面下载），实时节流推送 `EnrichProgress` 与 `LibraryChanged`；
+    /// - 支持随时调用 [`Self::cancel_enrich_batch`] 中止。
     pub async fn enrich_tracks(&self, ids: Vec<TrackId>) -> Result<EnrichReport> {
+        use futures_util::{stream, StreamExt};
+
+        self.services.enrich_cancel.store(false, Ordering::SeqCst);
         let s = self.services.clone();
         let report = self
             .run(async move {
-                let mut total = EnrichReport::default();
+                let scope = s
+                    .library
+                    .get_setting("enrich.scope")
+                    .await
+                    .ok()
+                    .flatten()
+                    .unwrap_or_else(|| "all".to_string());
+
+                // 阶段规划：先拆出每张专辑的封面代表曲（phase1），再处理同专辑其余曲目的歌词（phase2）。
+                let mut seen_albums: HashSet<AlbumId> = HashSet::new();
+                let mut seen_tracks: HashSet<TrackId> = HashSet::new();
+                let mut phase1: Vec<(TrackId, String, EnrichSkip)> = Vec::new();
+                let mut phase2: Vec<(TrackId, String, EnrichSkip)> = Vec::new();
+
                 for id in ids {
-                    match enrich_one_with_sidecars(&s, id).await {
-                        Ok(r) => {
-                            total.auto_applied += r.auto_applied;
-                            total.queued += r.queued;
-                            total.discarded += r.discarded;
+                    if !seen_tracks.insert(id) {
+                        continue;
+                    }
+                    let (album_id, title) = match s.library.get_track(id).await {
+                        Ok(t) => (t.album_id, t.title),
+                        Err(_) => (None, String::new()),
+                    };
+                    if scope == "lyrics" {
+                        phase1.push((
+                            id,
+                            title,
+                            EnrichSkip {
+                                skip_lyrics: false,
+                                skip_artwork: true,
+                            },
+                        ));
+                    } else if let Some(aid) = album_id {
+                        if seen_albums.insert(aid) {
+                            phase1.push((id, title, EnrichSkip::default()));
+                        } else if scope != "artwork" {
+                            // 同专辑后续曲目不再重复拉封面，仅补歌词。
+                            phase2.push((
+                                id,
+                                title,
+                                EnrichSkip {
+                                    skip_lyrics: false,
+                                    skip_artwork: true,
+                                },
+                            ));
                         }
-                        Err(e) => tracing::warn!(
-                            target: "lekis_core::enrich",
-                            code = %e.code.as_str(),
-                            "补全单曲失败，继续下一首"
-                        ),
+                    } else {
+                        phase1.push((id, title, EnrichSkip::default()));
                     }
                 }
-                Ok(total)
+
+                let total_count = (phase1.len() + phase2.len()) as u32;
+                if total_count == 0 {
+                    return Ok(EnrichReport::default());
+                }
+
+                let completed = Arc::new(AtomicU32::new(0));
+                let auto_applied = Arc::new(AtomicU32::new(0));
+                let queued = Arc::new(AtomicU32::new(0));
+                let discarded = Arc::new(AtomicU32::new(0));
+                let last_catalog_emit = Arc::new(std::sync::Mutex::new(
+                    Instant::now() - Duration::from_secs(10),
+                ));
+
+                s.events.emit(CoreEvent::EnrichProgress {
+                    completed: 0,
+                    total: total_count,
+                    auto_applied: 0,
+                    queued: 0,
+                    current_title: phase1
+                        .first()
+                        .map(|(_, t, _)| t.clone())
+                        .filter(|t| !t.is_empty()),
+                    done: false,
+                    cancelled: false,
+                });
+
+                for batch in [phase1, phase2] {
+                    if batch.is_empty() || s.enrich_cancel.load(Ordering::SeqCst) {
+                        continue;
+                    }
+                    let s_ref = &s;
+                    let completed_ref = &completed;
+                    let auto_ref = &auto_applied;
+                    let queued_ref = &queued;
+                    let discarded_ref = &discarded;
+                    let emit_ref = &last_catalog_emit;
+
+                    stream::iter(batch)
+                        .map(|(id, title, skip)| async move {
+                            if s_ref.enrich_cancel.load(Ordering::SeqCst) {
+                                return;
+                            }
+                            match enrich_one_with_sidecars(s_ref, id, skip).await {
+                                Ok(r) => {
+                                    auto_ref.fetch_add(r.auto_applied, Ordering::Relaxed);
+                                    queued_ref.fetch_add(r.queued, Ordering::Relaxed);
+                                    discarded_ref.fetch_add(r.discarded, Ordering::Relaxed);
+                                    if r.auto_applied > 0 {
+                                        let should_emit = emit_ref
+                                            .lock()
+                                            .map(|mut last| {
+                                                if last.elapsed() >= Duration::from_millis(1500) {
+                                                    *last = Instant::now();
+                                                    true
+                                                } else {
+                                                    false
+                                                }
+                                            })
+                                            .unwrap_or(false);
+                                        if should_emit {
+                                            s_ref.events.emit(CoreEvent::LibraryChanged {
+                                                scope: LibraryScope::Catalog,
+                                            });
+                                        }
+                                    }
+                                }
+                                Err(e) => tracing::warn!(
+                                    target: "lekis_core::enrich",
+                                    code = %e.code.as_str(),
+                                    "补全单曲失败，继续下一首"
+                                ),
+                            }
+                            let done_now = completed_ref.fetch_add(1, Ordering::Relaxed) + 1;
+                            s_ref.events.emit(CoreEvent::EnrichProgress {
+                                completed: done_now,
+                                total: total_count,
+                                auto_applied: auto_ref.load(Ordering::Relaxed),
+                                queued: queued_ref.load(Ordering::Relaxed),
+                                current_title: (!title.is_empty()).then_some(title),
+                                done: false,
+                                cancelled: false,
+                            });
+                        })
+                        .buffer_unordered(4)
+                        .collect::<Vec<()>>()
+                        .await;
+                }
+
+                let was_cancelled = s.enrich_cancel.load(Ordering::SeqCst);
+                let final_report = EnrichReport {
+                    auto_applied: auto_applied.load(Ordering::Relaxed),
+                    queued: queued.load(Ordering::Relaxed),
+                    discarded: discarded.load(Ordering::Relaxed),
+                };
+                s.events.emit(CoreEvent::EnrichProgress {
+                    completed: completed.load(Ordering::Relaxed),
+                    total: total_count,
+                    auto_applied: final_report.auto_applied,
+                    queued: final_report.queued,
+                    current_title: None,
+                    done: true,
+                    cancelled: was_cancelled,
+                });
+                Ok(final_report)
             })
             .await?;
         let s2 = self.services.clone();
@@ -288,6 +448,113 @@ impl LibraryService {
             scope: LibraryScope::Catalog,
         });
         Ok(report)
+    }
+
+    /// 列出全部内置 + 自定义元数据提供方状态（开关、优先级、API Key 与熔断状态）。
+    pub async fn enrich_providers_status(&self) -> Result<Vec<EnrichProviderInfo>> {
+        let s = self.services.clone();
+        self.run(async move { Ok(s.enrich.providers_status(&s.library).await) })
+            .await
+    }
+
+    /// 保存内置/自定义提供方的启停列表与顺序（`kind`: `"artwork"` 或 `"lyrics"`）。
+    pub async fn save_enrich_provider_prefs(
+        &self,
+        kind: String,
+        disabled_ids: Vec<String>,
+        order_ids: Vec<String>,
+    ) -> Result<()> {
+        let s = self.services.clone();
+        self.run(async move {
+            enrich_providers::save_provider_prefs(&s.library, &kind, disabled_ids, order_ids).await
+        })
+        .await
+    }
+
+    /// 为内置需 Key 提供方保存加密 API Key / Token（写入系统钥匙串，不落明文）。
+    pub async fn save_enrich_provider_key(
+        &self,
+        provider_id: String,
+        secret: String,
+    ) -> Result<()> {
+        let cred_ref = builtin_provider_credential_ref(provider_id.trim())
+            .ok_or_else(|| LekisError::invalid("该内置提供方不支持配置 API Key"))?;
+        let trimmed = secret.trim();
+        if trimmed.is_empty() {
+            return Err(LekisError::invalid("API Key 不能为空"));
+        }
+        self.services.platform.credentials.set(cred_ref, trimmed)?;
+        self.services.enrich.reset_circuit_breakers();
+        Ok(())
+    }
+
+    /// 清除内置需 Key 提供方的加密 API Key / Token。
+    pub async fn delete_enrich_provider_key(&self, provider_id: String) -> Result<()> {
+        let cred_ref = builtin_provider_credential_ref(provider_id.trim())
+            .ok_or_else(|| LekisError::invalid("该内置提供方不支持配置 API Key"))?;
+        self.services.platform.credentials.delete(cred_ref)?;
+        Ok(())
+    }
+
+    /// 列出用户自定义 HTTP API 元数据提供方配置（不含明文密钥）。
+    pub async fn list_custom_enrich_apis(&self) -> Result<Vec<CustomEnrichApiConfig>> {
+        let s = self.services.clone();
+        self.run(async move { Ok(enrich_providers::load_custom_apis(&s.library).await) })
+            .await
+    }
+
+    /// 新增或更新一条用户自定义 HTTP API 封面/歌词源（可选加密密钥写入系统钥匙串）。
+    pub async fn upsert_custom_enrich_api(
+        &self,
+        cfg: CustomEnrichApiConfig,
+        secret: Option<String>,
+    ) -> Result<CustomEnrichApiConfig> {
+        let s = self.services.clone();
+        self.run(async move {
+            let saved = enrich_providers::upsert_custom_api(
+                &s.library,
+                s.platform.credentials.as_ref(),
+                cfg,
+                secret,
+            )
+            .await?;
+            s.enrich.reset_circuit_breakers();
+            Ok(saved)
+        })
+        .await
+    }
+
+    /// 删除一条用户自定义 HTTP API 及其加密密钥。
+    pub async fn delete_custom_enrich_api(&self, id: String) -> Result<()> {
+        let s = self.services.clone();
+        self.run(async move {
+            enrich_providers::delete_custom_api(&s.library, s.platform.credentials.as_ref(), &id)
+                .await
+        })
+        .await
+    }
+
+    /// 现场测试指定封面或歌词提供方（内置或自定义），返回耗时与命中预览。
+    pub async fn test_enrich_provider(
+        &self,
+        provider_id: String,
+        kind: String,
+        title: String,
+        artist: String,
+        album: Option<String>,
+    ) -> Result<EnrichProviderTestResult> {
+        let s = self.services.clone();
+        self.run(async move {
+            s.enrich
+                .test_provider(&s.library, &provider_id, &kind, title, artist, album)
+                .await
+        })
+        .await
+    }
+
+    /// 手动重置全部元数据提供方的熔断器状态。
+    pub fn reset_enrich_circuit_breakers(&self) {
+        self.services.enrich.reset_circuit_breakers();
     }
 
     /// 待确认队列里的一页候选（拉取前先自动清理已有封面的过期封面候选）。
@@ -777,9 +1044,85 @@ impl LekisCore {
         self.library().enrich_track(id).await
     }
 
-    /// 后台补全一批曲目（合并成一次 `LibraryChanged` 事件，避免事件风暴）。
+    /// 后台并发补全一批曲目（按专辑去重 + 4 路并发 + 节流事件推送）。
     pub async fn enrich_tracks(&self, ids: Vec<TrackId>) -> Result<EnrichReport> {
         self.library().enrich_tracks(ids).await
+    }
+
+    /// 取消正在运行的批量元数据补全。
+    pub fn cancel_enrich_batch(&self) {
+        self.library().cancel_enrich_batch();
+    }
+
+    /// 列出全部内置 + 自定义元数据提供方状态。
+    pub async fn enrich_providers_status(&self) -> Result<Vec<EnrichProviderInfo>> {
+        self.library().enrich_providers_status().await
+    }
+
+    /// 保存内置/自定义提供方开关与顺序。
+    pub async fn save_enrich_provider_prefs(
+        &self,
+        kind: String,
+        disabled_ids: Vec<String>,
+        order_ids: Vec<String>,
+    ) -> Result<()> {
+        self.library()
+            .save_enrich_provider_prefs(kind, disabled_ids, order_ids)
+            .await
+    }
+
+    /// 为内置需 Key 提供方保存加密 API Key。
+    pub async fn save_enrich_provider_key(
+        &self,
+        provider_id: String,
+        secret: String,
+    ) -> Result<()> {
+        self.library()
+            .save_enrich_provider_key(provider_id, secret)
+            .await
+    }
+
+    /// 清除内置需 Key 提供方的加密 API Key。
+    pub async fn delete_enrich_provider_key(&self, provider_id: String) -> Result<()> {
+        self.library().delete_enrich_provider_key(provider_id).await
+    }
+
+    /// 列出用户自定义 HTTP API 元数据提供方配置。
+    pub async fn list_custom_enrich_apis(&self) -> Result<Vec<CustomEnrichApiConfig>> {
+        self.library().list_custom_enrich_apis().await
+    }
+
+    /// 新增或更新用户自定义 HTTP API 元数据提供方。
+    pub async fn upsert_custom_enrich_api(
+        &self,
+        cfg: CustomEnrichApiConfig,
+        secret: Option<String>,
+    ) -> Result<CustomEnrichApiConfig> {
+        self.library().upsert_custom_enrich_api(cfg, secret).await
+    }
+
+    /// 删除用户自定义 HTTP API 元数据提供方。
+    pub async fn delete_custom_enrich_api(&self, id: String) -> Result<()> {
+        self.library().delete_custom_enrich_api(id).await
+    }
+
+    /// 现场测试指定封面或歌词提供方。
+    pub async fn test_enrich_provider(
+        &self,
+        provider_id: String,
+        kind: String,
+        title: String,
+        artist: String,
+        album: Option<String>,
+    ) -> Result<EnrichProviderTestResult> {
+        self.library()
+            .test_enrich_provider(provider_id, kind, title, artist, album)
+            .await
+    }
+
+    /// 重置全部元数据提供方的熔断器。
+    pub fn reset_enrich_circuit_breakers(&self) {
+        self.library().reset_enrich_circuit_breakers();
     }
 
     /// 待确认队列里的一页候选（拉取前先自动清理已有封面的过期封面候选）。

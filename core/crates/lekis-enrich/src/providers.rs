@@ -29,7 +29,7 @@
 //!
 //! 日志里只出现提供方名、动作名和状态码，不出现标题/艺人/搜索词（隐私红线）。
 
-use crate::cache::{cache_key, TtlCache};
+use crate::cache::{album_cache_key, cache_key, TtlCache};
 use crate::http;
 use crate::scoring::score_match;
 use crate::throttle::{Backoff, RateLimiter};
@@ -42,8 +42,8 @@ use std::time::Duration;
 /// 单个提供方一次最多交回多少条候选（候选再多对 UI 也没意义，只会拖慢流水线）。
 const MAX_CANDIDATES: usize = 5;
 
-/// 失败退避在本进程内最多睡这么久；更长的等待交给补全队列的重试调度。
-const INLINE_BACKOFF_CAP: Duration = Duration::from_secs(4);
+/// 失败退避在本进程内最多睡这么久；连续失败会由流水线熔断器接管。
+const INLINE_BACKOFF_CAP: Duration = Duration::from_millis(1500);
 
 /// JSON 解析错误 → [`LekisError`]。
 fn decode(e: serde_json::Error) -> LekisError {
@@ -604,7 +604,7 @@ impl ArtworkProvider for CoverArtArchive {
             // 没有 Release MBID 就查不了，这是正常情况（ENR-01 的 ③ 只对 MusicBrainz 有数据的曲目有效）。
             return Ok(Vec::new());
         };
-        let key = cache_key(&self.base_url, hint);
+        let key = album_cache_key(&self.base_url, hint);
         if let Some(cached) = self.cache.get(&key) {
             return Ok(cached);
         }
@@ -620,14 +620,13 @@ impl ArtworkProvider for CoverArtArchive {
         )
         .await?
         else {
+            self.cache.insert(key, Vec::new());
             return Ok(Vec::new());
         };
 
         let images = parse_coverart_archive(&body)?;
         let candidates = artwork_candidates(self.name(), hint, images);
-        if !candidates.is_empty() {
-            self.cache.insert(key, candidates.clone());
-        }
+        self.cache.insert(key, candidates.clone());
         Ok(candidates)
     }
 }
@@ -913,7 +912,11 @@ impl ArtworkProvider for ITunes {
         if hint.title.trim().is_empty() && hint.album.is_none() {
             return Ok(Vec::new());
         }
-        let key = cache_key(&self.base_url, hint);
+        let key = if hint.album.as_deref().is_some_and(|a| !a.trim().is_empty()) {
+            album_cache_key(&self.base_url, hint)
+        } else {
+            cache_key(&self.base_url, hint)
+        };
         if let Some(cached) = self.cache.get(&key) {
             tracing::debug!(
                 target: "lekis_enrich::providers",
@@ -932,13 +935,30 @@ impl ArtworkProvider for ITunes {
         let is_cjk = contains_cjk_or_kana(&hint.title)
             || contains_cjk_or_kana(artist)
             || hint.album.as_deref().is_some_and(contains_cjk_or_kana);
-        // CJK / 日语曲目优先查日区商店（日区覆盖大量动漫 OST / Vocaloid / 角色歌），
-        // 未命中再回落到全局商店。
+        // CJK / 日语曲目优先查日区商店（日区覆盖大量动漫 OST / Vocaloid / 角色歌）。
         let primary_country = is_cjk.then_some("jp");
 
-        let song_term = format!("{} {}", hint.title.trim(), artist)
-            .trim()
-            .to_string();
+        // 限制每首曲目最多 2 次请求（旧逻辑最多串行 5 次 × 3s = 15s）：
+        // 1) 先用清洗后的歌曲名 + 艺人搜 `entity=song`（可直接拿到高置信度自动应用）；
+        // 2) 未命中时优先按专辑名搜 `entity=album`（有专辑时），否则对日区未命中再试一次全局区。
+        let cleaned_title = clean_acg_query(&hint.title);
+        let cleaned_artist = clean_acg_query(artist);
+        let song_term = format!(
+            "{} {}",
+            if cleaned_title.is_empty() {
+                hint.title.trim()
+            } else {
+                cleaned_title.as_str()
+            },
+            if cleaned_artist.is_empty() {
+                artist
+            } else {
+                cleaned_artist.as_str()
+            }
+        )
+        .trim()
+        .to_string();
+
         let mut candidates = if song_term.is_empty() {
             Vec::new()
         } else {
@@ -947,48 +967,28 @@ impl ArtworkProvider for ITunes {
         };
 
         if candidates.is_empty() {
-            let cleaned_title = clean_acg_query(&hint.title);
-            let cleaned_artist = clean_acg_query(artist);
-            let cleaned_song = format!("{cleaned_title} {cleaned_artist}")
-                .trim()
-                .to_string();
-            if !cleaned_song.is_empty() && cleaned_song != song_term {
-                let items = self.search(&cleaned_song, "song", primary_country).await?;
-                candidates = item_candidates(self.name(), hint, &items);
-            }
-        }
-
-        if candidates.is_empty() {
             if let Some(album) = hint
                 .album
                 .as_deref()
                 .map(str::trim)
                 .filter(|a| !a.is_empty())
             {
-                let album_term = format!("{album} {artist}").trim().to_string();
+                let cleaned_album = clean_acg_query(album);
+                let album_base = if cleaned_album.is_empty() {
+                    album
+                } else {
+                    cleaned_album.as_str()
+                };
+                let album_term = format!("{album_base} {cleaned_artist}").trim().to_string();
                 let items = self.search(&album_term, "album", primary_country).await?;
                 candidates = item_candidates(self.name(), hint, &items);
-                if candidates.is_empty() {
-                    let cleaned_album = clean_acg_query(album);
-                    if !cleaned_album.is_empty() && cleaned_album != album {
-                        let items = self
-                            .search(&cleaned_album, "album", primary_country)
-                            .await?;
-                        candidates = item_candidates(self.name(), hint, &items);
-                    }
-                }
+            } else if primary_country.is_some() && !song_term.is_empty() {
+                let items = self.search(&song_term, "song", None).await?;
+                candidates = item_candidates(self.name(), hint, &items);
             }
         }
 
-        // 日区没查到时，再退回默认全局区试一次（部分海外发行的双语/华语专辑不在 JP 区）。
-        if candidates.is_empty() && primary_country.is_some() && !song_term.is_empty() {
-            let items = self.search(&song_term, "song", None).await?;
-            candidates = item_candidates(self.name(), hint, &items);
-        }
-
-        if !candidates.is_empty() {
-            self.cache.insert(key, candidates.clone());
-        }
+        self.cache.insert(key, candidates.clone());
         Ok(candidates)
     }
 }

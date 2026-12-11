@@ -27,11 +27,13 @@ pub mod artist_image;
 pub mod artwork_ingest;
 pub mod bangumi;
 pub mod cache;
+pub mod custom_api;
 pub mod http;
 /// 本地离线 `HY-MT` `llama-server` 子进程拉起与空闲自动卸载管理。
 pub mod hymt_server;
 pub mod providers;
 pub mod providers_extra;
+pub mod providers_more;
 /// 注音歌词（UIX-11）：给中文歌词逐字标拼音，渲染成 ruby。
 pub mod ruby;
 /// 日语注音（UIX-11）：给日语歌词标振假名或罗马音。

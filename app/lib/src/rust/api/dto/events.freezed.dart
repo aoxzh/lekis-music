@@ -56,7 +56,7 @@ extension CoreEventDtoPatterns on CoreEventDto {
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeMap<TResult extends Object?>({TResult Function( CoreEventDto_PlaybackChanged value)?  playbackChanged,TResult Function( CoreEventDto_PositionTick value)?  positionTick,TResult Function( CoreEventDto_QueueChanged value)?  queueChanged,TResult Function( CoreEventDto_ScanProgress value)?  scanProgress,TResult Function( CoreEventDto_ScanFinished value)?  scanFinished,TResult Function( CoreEventDto_LibraryChanged value)?  libraryChanged,TResult Function( CoreEventDto_EnrichQueueChanged value)?  enrichQueueChanged,TResult Function( CoreEventDto_SyncStatus value)?  syncStatus,TResult Function( CoreEventDto_SourceReachability value)?  sourceReachability,TResult Function( CoreEventDto_ScanFailed value)?  scanFailed,TResult Function( CoreEventDto_PlaybackOptionsChanged value)?  playbackOptionsChanged,TResult Function( CoreEventDto_OfflineProgress value)?  offlineProgress,TResult Function( CoreEventDto_OfflineChanged value)?  offlineChanged,TResult Function( CoreEventDto_OfflineRemoved value)?  offlineRemoved,required TResult orElse(),}){
+@optionalTypeArgs TResult maybeMap<TResult extends Object?>({TResult Function( CoreEventDto_PlaybackChanged value)?  playbackChanged,TResult Function( CoreEventDto_PositionTick value)?  positionTick,TResult Function( CoreEventDto_QueueChanged value)?  queueChanged,TResult Function( CoreEventDto_ScanProgress value)?  scanProgress,TResult Function( CoreEventDto_ScanFinished value)?  scanFinished,TResult Function( CoreEventDto_LibraryChanged value)?  libraryChanged,TResult Function( CoreEventDto_EnrichQueueChanged value)?  enrichQueueChanged,TResult Function( CoreEventDto_EnrichProgress value)?  enrichProgress,TResult Function( CoreEventDto_SyncStatus value)?  syncStatus,TResult Function( CoreEventDto_SourceReachability value)?  sourceReachability,TResult Function( CoreEventDto_ScanFailed value)?  scanFailed,TResult Function( CoreEventDto_PlaybackOptionsChanged value)?  playbackOptionsChanged,TResult Function( CoreEventDto_OfflineProgress value)?  offlineProgress,TResult Function( CoreEventDto_OfflineChanged value)?  offlineChanged,TResult Function( CoreEventDto_OfflineRemoved value)?  offlineRemoved,required TResult orElse(),}){
 final _that = this;
 switch (_that) {
 case CoreEventDto_PlaybackChanged() when playbackChanged != null:
@@ -66,7 +66,8 @@ return queueChanged(_that);case CoreEventDto_ScanProgress() when scanProgress !=
 return scanProgress(_that);case CoreEventDto_ScanFinished() when scanFinished != null:
 return scanFinished(_that);case CoreEventDto_LibraryChanged() when libraryChanged != null:
 return libraryChanged(_that);case CoreEventDto_EnrichQueueChanged() when enrichQueueChanged != null:
-return enrichQueueChanged(_that);case CoreEventDto_SyncStatus() when syncStatus != null:
+return enrichQueueChanged(_that);case CoreEventDto_EnrichProgress() when enrichProgress != null:
+return enrichProgress(_that);case CoreEventDto_SyncStatus() when syncStatus != null:
 return syncStatus(_that);case CoreEventDto_SourceReachability() when sourceReachability != null:
 return sourceReachability(_that);case CoreEventDto_ScanFailed() when scanFailed != null:
 return scanFailed(_that);case CoreEventDto_PlaybackOptionsChanged() when playbackOptionsChanged != null:
@@ -91,7 +92,7 @@ return offlineRemoved(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult map<TResult extends Object?>({required TResult Function( CoreEventDto_PlaybackChanged value)  playbackChanged,required TResult Function( CoreEventDto_PositionTick value)  positionTick,required TResult Function( CoreEventDto_QueueChanged value)  queueChanged,required TResult Function( CoreEventDto_ScanProgress value)  scanProgress,required TResult Function( CoreEventDto_ScanFinished value)  scanFinished,required TResult Function( CoreEventDto_LibraryChanged value)  libraryChanged,required TResult Function( CoreEventDto_EnrichQueueChanged value)  enrichQueueChanged,required TResult Function( CoreEventDto_SyncStatus value)  syncStatus,required TResult Function( CoreEventDto_SourceReachability value)  sourceReachability,required TResult Function( CoreEventDto_ScanFailed value)  scanFailed,required TResult Function( CoreEventDto_PlaybackOptionsChanged value)  playbackOptionsChanged,required TResult Function( CoreEventDto_OfflineProgress value)  offlineProgress,required TResult Function( CoreEventDto_OfflineChanged value)  offlineChanged,required TResult Function( CoreEventDto_OfflineRemoved value)  offlineRemoved,}){
+@optionalTypeArgs TResult map<TResult extends Object?>({required TResult Function( CoreEventDto_PlaybackChanged value)  playbackChanged,required TResult Function( CoreEventDto_PositionTick value)  positionTick,required TResult Function( CoreEventDto_QueueChanged value)  queueChanged,required TResult Function( CoreEventDto_ScanProgress value)  scanProgress,required TResult Function( CoreEventDto_ScanFinished value)  scanFinished,required TResult Function( CoreEventDto_LibraryChanged value)  libraryChanged,required TResult Function( CoreEventDto_EnrichQueueChanged value)  enrichQueueChanged,required TResult Function( CoreEventDto_EnrichProgress value)  enrichProgress,required TResult Function( CoreEventDto_SyncStatus value)  syncStatus,required TResult Function( CoreEventDto_SourceReachability value)  sourceReachability,required TResult Function( CoreEventDto_ScanFailed value)  scanFailed,required TResult Function( CoreEventDto_PlaybackOptionsChanged value)  playbackOptionsChanged,required TResult Function( CoreEventDto_OfflineProgress value)  offlineProgress,required TResult Function( CoreEventDto_OfflineChanged value)  offlineChanged,required TResult Function( CoreEventDto_OfflineRemoved value)  offlineRemoved,}){
 final _that = this;
 switch (_that) {
 case CoreEventDto_PlaybackChanged():
@@ -101,7 +102,8 @@ return queueChanged(_that);case CoreEventDto_ScanProgress():
 return scanProgress(_that);case CoreEventDto_ScanFinished():
 return scanFinished(_that);case CoreEventDto_LibraryChanged():
 return libraryChanged(_that);case CoreEventDto_EnrichQueueChanged():
-return enrichQueueChanged(_that);case CoreEventDto_SyncStatus():
+return enrichQueueChanged(_that);case CoreEventDto_EnrichProgress():
+return enrichProgress(_that);case CoreEventDto_SyncStatus():
 return syncStatus(_that);case CoreEventDto_SourceReachability():
 return sourceReachability(_that);case CoreEventDto_ScanFailed():
 return scanFailed(_that);case CoreEventDto_PlaybackOptionsChanged():
@@ -122,7 +124,7 @@ return offlineRemoved(_that);}
 /// }
 /// ```
 
-@optionalTypeArgs TResult? mapOrNull<TResult extends Object?>({TResult? Function( CoreEventDto_PlaybackChanged value)?  playbackChanged,TResult? Function( CoreEventDto_PositionTick value)?  positionTick,TResult? Function( CoreEventDto_QueueChanged value)?  queueChanged,TResult? Function( CoreEventDto_ScanProgress value)?  scanProgress,TResult? Function( CoreEventDto_ScanFinished value)?  scanFinished,TResult? Function( CoreEventDto_LibraryChanged value)?  libraryChanged,TResult? Function( CoreEventDto_EnrichQueueChanged value)?  enrichQueueChanged,TResult? Function( CoreEventDto_SyncStatus value)?  syncStatus,TResult? Function( CoreEventDto_SourceReachability value)?  sourceReachability,TResult? Function( CoreEventDto_ScanFailed value)?  scanFailed,TResult? Function( CoreEventDto_PlaybackOptionsChanged value)?  playbackOptionsChanged,TResult? Function( CoreEventDto_OfflineProgress value)?  offlineProgress,TResult? Function( CoreEventDto_OfflineChanged value)?  offlineChanged,TResult? Function( CoreEventDto_OfflineRemoved value)?  offlineRemoved,}){
+@optionalTypeArgs TResult? mapOrNull<TResult extends Object?>({TResult? Function( CoreEventDto_PlaybackChanged value)?  playbackChanged,TResult? Function( CoreEventDto_PositionTick value)?  positionTick,TResult? Function( CoreEventDto_QueueChanged value)?  queueChanged,TResult? Function( CoreEventDto_ScanProgress value)?  scanProgress,TResult? Function( CoreEventDto_ScanFinished value)?  scanFinished,TResult? Function( CoreEventDto_LibraryChanged value)?  libraryChanged,TResult? Function( CoreEventDto_EnrichQueueChanged value)?  enrichQueueChanged,TResult? Function( CoreEventDto_EnrichProgress value)?  enrichProgress,TResult? Function( CoreEventDto_SyncStatus value)?  syncStatus,TResult? Function( CoreEventDto_SourceReachability value)?  sourceReachability,TResult? Function( CoreEventDto_ScanFailed value)?  scanFailed,TResult? Function( CoreEventDto_PlaybackOptionsChanged value)?  playbackOptionsChanged,TResult? Function( CoreEventDto_OfflineProgress value)?  offlineProgress,TResult? Function( CoreEventDto_OfflineChanged value)?  offlineChanged,TResult? Function( CoreEventDto_OfflineRemoved value)?  offlineRemoved,}){
 final _that = this;
 switch (_that) {
 case CoreEventDto_PlaybackChanged() when playbackChanged != null:
@@ -132,7 +134,8 @@ return queueChanged(_that);case CoreEventDto_ScanProgress() when scanProgress !=
 return scanProgress(_that);case CoreEventDto_ScanFinished() when scanFinished != null:
 return scanFinished(_that);case CoreEventDto_LibraryChanged() when libraryChanged != null:
 return libraryChanged(_that);case CoreEventDto_EnrichQueueChanged() when enrichQueueChanged != null:
-return enrichQueueChanged(_that);case CoreEventDto_SyncStatus() when syncStatus != null:
+return enrichQueueChanged(_that);case CoreEventDto_EnrichProgress() when enrichProgress != null:
+return enrichProgress(_that);case CoreEventDto_SyncStatus() when syncStatus != null:
 return syncStatus(_that);case CoreEventDto_SourceReachability() when sourceReachability != null:
 return sourceReachability(_that);case CoreEventDto_ScanFailed() when scanFailed != null:
 return scanFailed(_that);case CoreEventDto_PlaybackOptionsChanged() when playbackOptionsChanged != null:
@@ -156,7 +159,7 @@ return offlineRemoved(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>({TResult Function( PlaybackStateDto state,  PlatformInt64? trackId,  BigInt positionMs,  BigInt durationMs)?  playbackChanged,TResult Function( BigInt positionMs,  BigInt bufferedMs)?  positionTick,TResult Function( int length,  int? currentIndex)?  queueChanged,TResult Function( PlatformInt64 sourceId,  ScanPhaseDto phase,  BigInt done,  BigInt? total)?  scanProgress,TResult Function( PlatformInt64 sourceId,  BigInt added,  BigInt updated,  BigInt removed)?  scanFinished,TResult Function( LibraryScopeDto scope)?  libraryChanged,TResult Function( int pending)?  enrichQueueChanged,TResult Function( SyncStateDto state)?  syncStatus,TResult Function( PlatformInt64 sourceId,  bool reachable)?  sourceReachability,TResult Function( PlatformInt64 sourceId,  ErrorKind kind,  String detail)?  scanFailed,TResult Function( RepeatModeDto repeat,  ShuffleModeDto shuffle,  double volume,  bool gapless)?  playbackOptionsChanged,TResult Function( PlatformInt64 trackId,  BigInt downloaded,  BigInt? total)?  offlineProgress,TResult Function( PlatformInt64 trackId,  OfflineStateDto state,  String? error)?  offlineChanged,TResult Function( PlatformInt64 trackId)?  offlineRemoved,required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>({TResult Function( PlaybackStateDto state,  PlatformInt64? trackId,  BigInt positionMs,  BigInt durationMs)?  playbackChanged,TResult Function( BigInt positionMs,  BigInt bufferedMs)?  positionTick,TResult Function( int length,  int? currentIndex)?  queueChanged,TResult Function( PlatformInt64 sourceId,  ScanPhaseDto phase,  BigInt done,  BigInt? total)?  scanProgress,TResult Function( PlatformInt64 sourceId,  BigInt added,  BigInt updated,  BigInt removed)?  scanFinished,TResult Function( LibraryScopeDto scope)?  libraryChanged,TResult Function( int pending)?  enrichQueueChanged,TResult Function( int completed,  int total,  int autoApplied,  int queued,  String? currentTitle,  bool done,  bool cancelled)?  enrichProgress,TResult Function( SyncStateDto state)?  syncStatus,TResult Function( PlatformInt64 sourceId,  bool reachable)?  sourceReachability,TResult Function( PlatformInt64 sourceId,  ErrorKind kind,  String detail)?  scanFailed,TResult Function( RepeatModeDto repeat,  ShuffleModeDto shuffle,  double volume,  bool gapless)?  playbackOptionsChanged,TResult Function( PlatformInt64 trackId,  BigInt downloaded,  BigInt? total)?  offlineProgress,TResult Function( PlatformInt64 trackId,  OfflineStateDto state,  String? error)?  offlineChanged,TResult Function( PlatformInt64 trackId)?  offlineRemoved,required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case CoreEventDto_PlaybackChanged() when playbackChanged != null:
 return playbackChanged(_that.state,_that.trackId,_that.positionMs,_that.durationMs);case CoreEventDto_PositionTick() when positionTick != null:
@@ -165,7 +168,8 @@ return queueChanged(_that.length,_that.currentIndex);case CoreEventDto_ScanProgr
 return scanProgress(_that.sourceId,_that.phase,_that.done,_that.total);case CoreEventDto_ScanFinished() when scanFinished != null:
 return scanFinished(_that.sourceId,_that.added,_that.updated,_that.removed);case CoreEventDto_LibraryChanged() when libraryChanged != null:
 return libraryChanged(_that.scope);case CoreEventDto_EnrichQueueChanged() when enrichQueueChanged != null:
-return enrichQueueChanged(_that.pending);case CoreEventDto_SyncStatus() when syncStatus != null:
+return enrichQueueChanged(_that.pending);case CoreEventDto_EnrichProgress() when enrichProgress != null:
+return enrichProgress(_that.completed,_that.total,_that.autoApplied,_that.queued,_that.currentTitle,_that.done,_that.cancelled);case CoreEventDto_SyncStatus() when syncStatus != null:
 return syncStatus(_that.state);case CoreEventDto_SourceReachability() when sourceReachability != null:
 return sourceReachability(_that.sourceId,_that.reachable);case CoreEventDto_ScanFailed() when scanFailed != null:
 return scanFailed(_that.sourceId,_that.kind,_that.detail);case CoreEventDto_PlaybackOptionsChanged() when playbackOptionsChanged != null:
@@ -190,7 +194,7 @@ return offlineRemoved(_that.trackId);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>({required TResult Function( PlaybackStateDto state,  PlatformInt64? trackId,  BigInt positionMs,  BigInt durationMs)  playbackChanged,required TResult Function( BigInt positionMs,  BigInt bufferedMs)  positionTick,required TResult Function( int length,  int? currentIndex)  queueChanged,required TResult Function( PlatformInt64 sourceId,  ScanPhaseDto phase,  BigInt done,  BigInt? total)  scanProgress,required TResult Function( PlatformInt64 sourceId,  BigInt added,  BigInt updated,  BigInt removed)  scanFinished,required TResult Function( LibraryScopeDto scope)  libraryChanged,required TResult Function( int pending)  enrichQueueChanged,required TResult Function( SyncStateDto state)  syncStatus,required TResult Function( PlatformInt64 sourceId,  bool reachable)  sourceReachability,required TResult Function( PlatformInt64 sourceId,  ErrorKind kind,  String detail)  scanFailed,required TResult Function( RepeatModeDto repeat,  ShuffleModeDto shuffle,  double volume,  bool gapless)  playbackOptionsChanged,required TResult Function( PlatformInt64 trackId,  BigInt downloaded,  BigInt? total)  offlineProgress,required TResult Function( PlatformInt64 trackId,  OfflineStateDto state,  String? error)  offlineChanged,required TResult Function( PlatformInt64 trackId)  offlineRemoved,}) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>({required TResult Function( PlaybackStateDto state,  PlatformInt64? trackId,  BigInt positionMs,  BigInt durationMs)  playbackChanged,required TResult Function( BigInt positionMs,  BigInt bufferedMs)  positionTick,required TResult Function( int length,  int? currentIndex)  queueChanged,required TResult Function( PlatformInt64 sourceId,  ScanPhaseDto phase,  BigInt done,  BigInt? total)  scanProgress,required TResult Function( PlatformInt64 sourceId,  BigInt added,  BigInt updated,  BigInt removed)  scanFinished,required TResult Function( LibraryScopeDto scope)  libraryChanged,required TResult Function( int pending)  enrichQueueChanged,required TResult Function( int completed,  int total,  int autoApplied,  int queued,  String? currentTitle,  bool done,  bool cancelled)  enrichProgress,required TResult Function( SyncStateDto state)  syncStatus,required TResult Function( PlatformInt64 sourceId,  bool reachable)  sourceReachability,required TResult Function( PlatformInt64 sourceId,  ErrorKind kind,  String detail)  scanFailed,required TResult Function( RepeatModeDto repeat,  ShuffleModeDto shuffle,  double volume,  bool gapless)  playbackOptionsChanged,required TResult Function( PlatformInt64 trackId,  BigInt downloaded,  BigInt? total)  offlineProgress,required TResult Function( PlatformInt64 trackId,  OfflineStateDto state,  String? error)  offlineChanged,required TResult Function( PlatformInt64 trackId)  offlineRemoved,}) {final _that = this;
 switch (_that) {
 case CoreEventDto_PlaybackChanged():
 return playbackChanged(_that.state,_that.trackId,_that.positionMs,_that.durationMs);case CoreEventDto_PositionTick():
@@ -199,7 +203,8 @@ return queueChanged(_that.length,_that.currentIndex);case CoreEventDto_ScanProgr
 return scanProgress(_that.sourceId,_that.phase,_that.done,_that.total);case CoreEventDto_ScanFinished():
 return scanFinished(_that.sourceId,_that.added,_that.updated,_that.removed);case CoreEventDto_LibraryChanged():
 return libraryChanged(_that.scope);case CoreEventDto_EnrichQueueChanged():
-return enrichQueueChanged(_that.pending);case CoreEventDto_SyncStatus():
+return enrichQueueChanged(_that.pending);case CoreEventDto_EnrichProgress():
+return enrichProgress(_that.completed,_that.total,_that.autoApplied,_that.queued,_that.currentTitle,_that.done,_that.cancelled);case CoreEventDto_SyncStatus():
 return syncStatus(_that.state);case CoreEventDto_SourceReachability():
 return sourceReachability(_that.sourceId,_that.reachable);case CoreEventDto_ScanFailed():
 return scanFailed(_that.sourceId,_that.kind,_that.detail);case CoreEventDto_PlaybackOptionsChanged():
@@ -220,7 +225,7 @@ return offlineRemoved(_that.trackId);}
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>({TResult? Function( PlaybackStateDto state,  PlatformInt64? trackId,  BigInt positionMs,  BigInt durationMs)?  playbackChanged,TResult? Function( BigInt positionMs,  BigInt bufferedMs)?  positionTick,TResult? Function( int length,  int? currentIndex)?  queueChanged,TResult? Function( PlatformInt64 sourceId,  ScanPhaseDto phase,  BigInt done,  BigInt? total)?  scanProgress,TResult? Function( PlatformInt64 sourceId,  BigInt added,  BigInt updated,  BigInt removed)?  scanFinished,TResult? Function( LibraryScopeDto scope)?  libraryChanged,TResult? Function( int pending)?  enrichQueueChanged,TResult? Function( SyncStateDto state)?  syncStatus,TResult? Function( PlatformInt64 sourceId,  bool reachable)?  sourceReachability,TResult? Function( PlatformInt64 sourceId,  ErrorKind kind,  String detail)?  scanFailed,TResult? Function( RepeatModeDto repeat,  ShuffleModeDto shuffle,  double volume,  bool gapless)?  playbackOptionsChanged,TResult? Function( PlatformInt64 trackId,  BigInt downloaded,  BigInt? total)?  offlineProgress,TResult? Function( PlatformInt64 trackId,  OfflineStateDto state,  String? error)?  offlineChanged,TResult? Function( PlatformInt64 trackId)?  offlineRemoved,}) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>({TResult? Function( PlaybackStateDto state,  PlatformInt64? trackId,  BigInt positionMs,  BigInt durationMs)?  playbackChanged,TResult? Function( BigInt positionMs,  BigInt bufferedMs)?  positionTick,TResult? Function( int length,  int? currentIndex)?  queueChanged,TResult? Function( PlatformInt64 sourceId,  ScanPhaseDto phase,  BigInt done,  BigInt? total)?  scanProgress,TResult? Function( PlatformInt64 sourceId,  BigInt added,  BigInt updated,  BigInt removed)?  scanFinished,TResult? Function( LibraryScopeDto scope)?  libraryChanged,TResult? Function( int pending)?  enrichQueueChanged,TResult? Function( int completed,  int total,  int autoApplied,  int queued,  String? currentTitle,  bool done,  bool cancelled)?  enrichProgress,TResult? Function( SyncStateDto state)?  syncStatus,TResult? Function( PlatformInt64 sourceId,  bool reachable)?  sourceReachability,TResult? Function( PlatformInt64 sourceId,  ErrorKind kind,  String detail)?  scanFailed,TResult? Function( RepeatModeDto repeat,  ShuffleModeDto shuffle,  double volume,  bool gapless)?  playbackOptionsChanged,TResult? Function( PlatformInt64 trackId,  BigInt downloaded,  BigInt? total)?  offlineProgress,TResult? Function( PlatformInt64 trackId,  OfflineStateDto state,  String? error)?  offlineChanged,TResult? Function( PlatformInt64 trackId)?  offlineRemoved,}) {final _that = this;
 switch (_that) {
 case CoreEventDto_PlaybackChanged() when playbackChanged != null:
 return playbackChanged(_that.state,_that.trackId,_that.positionMs,_that.durationMs);case CoreEventDto_PositionTick() when positionTick != null:
@@ -229,7 +234,8 @@ return queueChanged(_that.length,_that.currentIndex);case CoreEventDto_ScanProgr
 return scanProgress(_that.sourceId,_that.phase,_that.done,_that.total);case CoreEventDto_ScanFinished() when scanFinished != null:
 return scanFinished(_that.sourceId,_that.added,_that.updated,_that.removed);case CoreEventDto_LibraryChanged() when libraryChanged != null:
 return libraryChanged(_that.scope);case CoreEventDto_EnrichQueueChanged() when enrichQueueChanged != null:
-return enrichQueueChanged(_that.pending);case CoreEventDto_SyncStatus() when syncStatus != null:
+return enrichQueueChanged(_that.pending);case CoreEventDto_EnrichProgress() when enrichProgress != null:
+return enrichProgress(_that.completed,_that.total,_that.autoApplied,_that.queued,_that.currentTitle,_that.done,_that.cancelled);case CoreEventDto_SyncStatus() when syncStatus != null:
 return syncStatus(_that.state);case CoreEventDto_SourceReachability() when sourceReachability != null:
 return sourceReachability(_that.sourceId,_that.reachable);case CoreEventDto_ScanFailed() when scanFailed != null:
 return scanFailed(_that.sourceId,_that.kind,_that.detail);case CoreEventDto_PlaybackOptionsChanged() when playbackOptionsChanged != null:
@@ -736,6 +742,86 @@ class _$CoreEventDto_EnrichQueueChangedCopyWithImpl<$Res>
   return _then(CoreEventDto_EnrichQueueChanged(
 pending: null == pending ? _self.pending : pending // ignore: cast_nullable_to_non_nullable
 as int,
+  ));
+}
+
+
+}
+
+/// @nodoc
+
+
+class CoreEventDto_EnrichProgress extends CoreEventDto {
+  const CoreEventDto_EnrichProgress({required this.completed, required this.total, required this.autoApplied, required this.queued, this.currentTitle, required this.done, required this.cancelled}): super._();
+  
+
+ final  int completed;
+ final  int total;
+ final  int autoApplied;
+ final  int queued;
+ final  String? currentTitle;
+ final  bool done;
+ final  bool cancelled;
+
+/// Create a copy of CoreEventDto
+/// with the given fields replaced by the non-null parameter values.
+@JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+$CoreEventDto_EnrichProgressCopyWith<CoreEventDto_EnrichProgress> get copyWith => _$CoreEventDto_EnrichProgressCopyWithImpl<CoreEventDto_EnrichProgress>(this, _$identity);
+
+
+
+@override
+bool operator ==(Object other) {
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is CoreEventDto_EnrichProgress&&(identical(other.completed, completed) || other.completed == completed)&&(identical(other.total, total) || other.total == total)&&(identical(other.autoApplied, autoApplied) || other.autoApplied == autoApplied)&&(identical(other.queued, queued) || other.queued == queued)&&(identical(other.currentTitle, currentTitle) || other.currentTitle == currentTitle)&&(identical(other.done, done) || other.done == done)&&(identical(other.cancelled, cancelled) || other.cancelled == cancelled));
+}
+
+
+@override
+int get hashCode {
+    return Object.hash(runtimeType,completed,total,autoApplied,queued,currentTitle,done,cancelled);
+}
+
+@override
+String toString() {
+    return 'CoreEventDto.enrichProgress(completed: $completed, total: $total, autoApplied: $autoApplied, queued: $queued, currentTitle: $currentTitle, done: $done, cancelled: $cancelled)';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class $CoreEventDto_EnrichProgressCopyWith<$Res> implements $CoreEventDtoCopyWith<$Res> {
+  factory $CoreEventDto_EnrichProgressCopyWith(CoreEventDto_EnrichProgress value, $Res Function(CoreEventDto_EnrichProgress) _then) = _$CoreEventDto_EnrichProgressCopyWithImpl;
+@useResult
+$Res call({
+ int completed, int total, int autoApplied, int queued, String? currentTitle, bool done, bool cancelled
+});
+
+
+
+
+}
+/// @nodoc
+class _$CoreEventDto_EnrichProgressCopyWithImpl<$Res>
+    implements $CoreEventDto_EnrichProgressCopyWith<$Res> {
+  _$CoreEventDto_EnrichProgressCopyWithImpl(this._self, this._then);
+
+  final CoreEventDto_EnrichProgress _self;
+  final $Res Function(CoreEventDto_EnrichProgress) _then;
+
+/// Create a copy of CoreEventDto
+/// with the given fields replaced by the non-null parameter values.
+@pragma('vm:prefer-inline') $Res call({Object? completed = null,Object? total = null,Object? autoApplied = null,Object? queued = null,Object? currentTitle = freezed,Object? done = null,Object? cancelled = null,}) {
+  return _then(CoreEventDto_EnrichProgress(
+completed: null == completed ? _self.completed : completed // ignore: cast_nullable_to_non_nullable
+as int,total: null == total ? _self.total : total // ignore: cast_nullable_to_non_nullable
+as int,autoApplied: null == autoApplied ? _self.autoApplied : autoApplied // ignore: cast_nullable_to_non_nullable
+as int,queued: null == queued ? _self.queued : queued // ignore: cast_nullable_to_non_nullable
+as int,currentTitle: freezed == currentTitle ? _self.currentTitle : currentTitle // ignore: cast_nullable_to_non_nullable
+as String?,done: null == done ? _self.done : done // ignore: cast_nullable_to_non_nullable
+as bool,cancelled: null == cancelled ? _self.cancelled : cancelled // ignore: cast_nullable_to_non_nullable
+as bool,
   ));
 }
 

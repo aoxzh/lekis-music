@@ -81,6 +81,16 @@ pub enum CoreEventDto {
     EnrichQueueChanged {
         pending: u32,
     },
+    /// 批量元数据补全实时进度。
+    EnrichProgress {
+        completed: u32,
+        total: u32,
+        auto_applied: u32,
+        queued: u32,
+        current_title: Option<String>,
+        done: bool,
+        cancelled: bool,
+    },
     SyncStatus {
         state: SyncStateDto,
     },
@@ -176,6 +186,23 @@ impl From<t::CoreEvent> for CoreEventDto {
                 scope: scope.into(),
             },
             E::EnrichQueueChanged { pending } => Self::EnrichQueueChanged { pending },
+            E::EnrichProgress {
+                completed,
+                total,
+                auto_applied,
+                queued,
+                current_title,
+                done,
+                cancelled,
+            } => Self::EnrichProgress {
+                completed,
+                total,
+                auto_applied,
+                queued,
+                current_title,
+                done,
+                cancelled,
+            },
             E::SyncStatus { state } => Self::SyncStatus {
                 state: state.into(),
             },

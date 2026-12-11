@@ -123,10 +123,7 @@ class _AudioOutputSection extends ConsumerWidget {
           hint: SettingsStrings.replayGainHint,
           child: LekisSegmentedControl<ReplayGainMode>(
             segments: [
-              LekisSegmentItem(
-                value: ReplayGainMode.auto,
-                label: rgAutoLabel,
-              ),
+              LekisSegmentItem(value: ReplayGainMode.auto, label: rgAutoLabel),
               LekisSegmentItem(
                 value: ReplayGainMode.track,
                 label: SettingsStrings.rgTrack,
@@ -220,10 +217,32 @@ class _ServicesSection extends StatelessWidget {
   Widget build(BuildContext context) => SettingsSection(
     title: SettingsStrings.servicesGroup,
     children: [
+      const _EnrichProvidersTile(key: ValueKey('enrich.providers')),
       ScrobbleSettingsTile(),
       const _AiLyricsTranslationTile(key: ValueKey('lyrics.ai-translation')),
     ],
   );
+}
+
+class _EnrichProvidersTile extends StatelessWidget {
+  const _EnrichProvidersTile({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    return SettingsTile(
+      icon: Icons.hub_outlined,
+      title: l10n.pick('元数据与自定义 API 源', 'Metadata & Custom APIs'),
+      subtitle: Text(
+        l10n.pick(
+          '管理专辑封面与歌词提供方优先级、配置 Discogs / Last.fm / fanart.tv / Musixmatch 或接入自己的 HTTP API',
+          'Configure artwork & lyrics provider priority, official API keys, or custom HTTP APIs',
+        ),
+      ),
+      chevron: true,
+      onTap: () => Navigator.of(context).push(EnrichProvidersPage.route()),
+    );
+  }
 }
 
 class _AiLyricsTranslationTile extends ConsumerWidget {
@@ -236,7 +255,9 @@ class _AiLyricsTranslationTile extends ConsumerWidget {
         ref.watch(settingProvider(SettingKeys.lyricsTranslatorEnabled)).value ==
         'true';
     final provider =
-        ref.watch(settingProvider(SettingKeys.lyricsTranslatorProvider)).value ??
+        ref
+            .watch(settingProvider(SettingKeys.lyricsTranslatorProvider))
+            .value ??
         'ollama';
     final backendLabel = switch (provider) {
       'hy_mt_local' => l10n.pick('本地 Hy-MT3 1.8B', 'Local Hy-MT3 1.8B'),
@@ -309,8 +330,8 @@ class _StorageSection extends ConsumerWidget {
     final quality =
         ref.watch(settingProvider(SettingKeys.offlineQuality)).value ??
         'original';
-    final effective = const ['original', 'opus_128', 'opus_192', 'aac_256']
-            .contains(quality)
+    final effective =
+        const ['original', 'opus_128', 'opus_192', 'aac_256'].contains(quality)
         ? quality
         : 'original';
     return SettingsSection(
@@ -327,7 +348,10 @@ class _StorageSection extends ConsumerWidget {
           ),
           value: effective,
           choices: [
-            SettingsChoice('original', l10n.pick('原画无损 (Original)', 'Original (Lossless)')),
+            SettingsChoice(
+              'original',
+              l10n.pick('原画无损 (Original)', 'Original (Lossless)'),
+            ),
             const SettingsChoice('opus_128', 'Opus 128 kbps'),
             const SettingsChoice('opus_192', 'Opus 192 kbps'),
             const SettingsChoice('aac_256', 'AAC 256 kbps'),

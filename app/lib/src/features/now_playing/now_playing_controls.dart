@@ -135,9 +135,7 @@ class NowPlayingActions extends ConsumerWidget {
         selected: pane == NowPlayingPane.lyrics,
         icon: Icons.lyrics_outlined,
         selectedIcon: Icons.lyrics_rounded,
-        onPressed: hasTrack
-            ? () => _toggle(ref, NowPlayingPane.lyrics)
-            : null,
+        onPressed: hasTrack ? () => _toggle(ref, NowPlayingPane.lyrics) : null,
       ),
       action(
         key: wallKey,
@@ -175,9 +173,9 @@ class NowPlayingActions extends ConsumerWidget {
         selected: false,
         icon: Icons.graphic_eq_rounded,
         selectedIcon: Icons.graphic_eq_rounded,
-        onPressed: () => Navigator.of(context).push(
-          MaterialPageRoute<void>(builder: (_) => const EqualizerPage()),
-        ),
+        onPressed: () => Navigator.of(
+          context,
+        ).push(MaterialPageRoute<void>(builder: (_) => const EqualizerPage())),
       ),
       const SleepTimerButton(key: ValueKey('now-playing.sleep-timer')),
       // Pick another Lekis device to play on / control.
@@ -296,14 +294,23 @@ class _NowPlayingTitle extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final track = ref.watch(currentTrackProvider).value;
-    final title = Text(
-      track?.title ?? context.l10n.notPlaying,
-      key: const ValueKey('now-playing.title'),
-      maxLines: compact ? 2 : 1,
-      overflow: TextOverflow.ellipsis,
-      style: Theme.of(context).textTheme.titleLarge
-          ?.copyWith(fontWeight: FontWeight.w700),
-    );
+    final titleStyle = Theme.of(context).textTheme.titleLarge
+        ?.copyWith(fontWeight: FontWeight.w700);
+    final titleText = track?.title ?? context.l10n.notPlaying;
+    final Widget title = compact
+        ? Text(
+            titleText,
+            key: const ValueKey('now-playing.title'),
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: titleStyle,
+          )
+        : LekisMarqueeText(
+            titleText,
+            key: const ValueKey('now-playing.title'),
+            active: track != null,
+            style: titleStyle,
+          );
     if (track == null) return title;
     final subtitle = _NowPlayingSubtitle(track: track);
     final actions = NowPlayingLibraryActions(showRating: showRating);
@@ -373,9 +380,7 @@ class _NowPlayingSubtitle extends ConsumerWidget {
             children: [
               if (hasArtist)
                 ConstrainedBox(
-                  constraints: BoxConstraints(
-                    maxWidth: avail * artistFraction,
-                  ),
+                  constraints: BoxConstraints(maxWidth: avail * artistFraction),
                   child: _SubtitleLink(
                     label: artistNames,
                     style: subtitleStyle,
@@ -407,9 +412,9 @@ class _NowPlayingSubtitle extends ConsumerWidget {
                             '查看专辑 $album',
                             'View album $album',
                           ),
-                          onTap: () => Navigator.of(
-                            context,
-                          ).push(AlbumDetailPage.route(albumId.toInt())),
+                          onTap: () =>
+                              Navigator.of(context)
+                                  .push(AlbumDetailPage.route(albumId.toInt())),
                         ),
                 ),
               if (hasQuality)

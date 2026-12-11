@@ -149,6 +149,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CoreConfigDto dco_decode_box_autoadd_core_config_dto(dynamic raw);
 
   @protected
+  CustomEnrichApiDto dco_decode_box_autoadd_custom_enrich_api_dto(dynamic raw);
+
+  @protected
   DesktopLyricsClockDto dco_decode_box_autoadd_desktop_lyrics_clock_dto(
     dynamic raw,
   );
@@ -297,6 +300,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CoreEventDto dco_decode_core_event_dto(dynamic raw);
 
   @protected
+  CustomEnrichApiDto dco_decode_custom_enrich_api_dto(dynamic raw);
+
+  @protected
   DecadeCountDto dco_decode_decade_count_dto(dynamic raw);
 
   @protected
@@ -343,6 +349,14 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   EnrichCandidateDto dco_decode_enrich_candidate_dto(dynamic raw);
+
+  @protected
+  EnrichProviderInfoDto dco_decode_enrich_provider_info_dto(dynamic raw);
+
+  @protected
+  EnrichProviderTestResultDto dco_decode_enrich_provider_test_result_dto(
+    dynamic raw,
+  );
 
   @protected
   EnrichReportDto dco_decode_enrich_report_dto(dynamic raw);
@@ -453,6 +467,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<ConnectDeviceDto> dco_decode_list_connect_device_dto(dynamic raw);
 
   @protected
+  List<CustomEnrichApiDto> dco_decode_list_custom_enrich_api_dto(dynamic raw);
+
+  @protected
   List<DecadeCountDto> dco_decode_list_decade_count_dto(dynamic raw);
 
   @protected
@@ -481,6 +498,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<EnrichCandidateDto> dco_decode_list_enrich_candidate_dto(dynamic raw);
+
+  @protected
+  List<EnrichProviderInfoDto> dco_decode_list_enrich_provider_info_dto(
+    dynamic raw,
+  );
 
   @protected
   List<EqualizerPresetDto> dco_decode_list_equalizer_preset_dto(dynamic raw);
@@ -1226,6 +1248,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  CustomEnrichApiDto sse_decode_box_autoadd_custom_enrich_api_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   DesktopLyricsClockDto sse_decode_box_autoadd_desktop_lyrics_clock_dto(
     SseDeserializer deserializer,
   );
@@ -1408,6 +1435,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CoreEventDto sse_decode_core_event_dto(SseDeserializer deserializer);
 
   @protected
+  CustomEnrichApiDto sse_decode_custom_enrich_api_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   DecadeCountDto sse_decode_decade_count_dto(SseDeserializer deserializer);
 
   @protected
@@ -1482,6 +1514,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   EnrichCandidateDto sse_decode_enrich_candidate_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  EnrichProviderInfoDto sse_decode_enrich_provider_info_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  EnrichProviderTestResultDto sse_decode_enrich_provider_test_result_dto(
     SseDeserializer deserializer,
   );
 
@@ -1618,6 +1660,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<CustomEnrichApiDto> sse_decode_list_custom_enrich_api_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<DecadeCountDto> sse_decode_list_decade_count_dto(
     SseDeserializer deserializer,
   );
@@ -1654,6 +1701,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<EnrichCandidateDto> sse_decode_list_enrich_candidate_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<EnrichProviderInfoDto> sse_decode_list_enrich_provider_info_dto(
     SseDeserializer deserializer,
   );
 
@@ -2607,6 +2659,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_custom_enrich_api_dto(
+    CustomEnrichApiDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_desktop_lyrics_clock_dto(
     DesktopLyricsClockDto self,
     SseSerializer serializer,
@@ -2838,6 +2896,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_core_event_dto(CoreEventDto self, SseSerializer serializer);
 
   @protected
+  void sse_encode_custom_enrich_api_dto(
+    CustomEnrichApiDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_decade_count_dto(
     DecadeCountDto self,
     SseSerializer serializer,
@@ -2930,6 +2994,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_enrich_candidate_dto(
     EnrichCandidateDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_enrich_provider_info_dto(
+    EnrichProviderInfoDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_enrich_provider_test_result_dto(
+    EnrichProviderTestResultDto self,
     SseSerializer serializer,
   );
 
@@ -3102,6 +3178,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_custom_enrich_api_dto(
+    List<CustomEnrichApiDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_decade_count_dto(
     List<DecadeCountDto> self,
     SseSerializer serializer,
@@ -3146,6 +3228,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_enrich_candidate_dto(
     List<EnrichCandidateDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_enrich_provider_info_dto(
+    List<EnrichProviderInfoDto> self,
     SseSerializer serializer,
   );
 

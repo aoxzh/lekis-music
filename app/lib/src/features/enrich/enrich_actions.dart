@@ -37,16 +37,16 @@ enum EnrichScope {
 
   String get hint => switch (this) {
     EnrichScope.all => L10n.tr(
-      '联网匹配缺失的专辑封面与同步歌词（免 API Key）',
-      'Fetch missing album artwork and synced lyrics (no API key needed)',
+      '按专辑去重并发匹配缺失封面与同步歌词（支持内置多源与自定义 API）',
+      'Album-first concurrent artwork & synced lyrics enrichment (built-in & custom APIs)',
     ),
     EnrichScope.artwork => L10n.tr(
-      '仅从 iTunes(含日区) / Deezer / 网易云 / VocaDB / Cover Art Archive 查找高清封面',
-      'Search iTunes (incl. JP), Deezer, NetEase, VocaDB & Cover Art Archive for covers',
+      '并发检索 QQ 音乐 / 网易云 / Deezer / 酷狗 / TheAudioDB / iTunes / CAA / 自定义 API',
+      'Concurrently search QQ Music, NetEase, Deezer, KuGou, TheAudioDB, iTunes, CAA & custom APIs',
     ),
     EnrichScope.lyrics => L10n.tr(
-      '从 AMLL、LRCLIB、网易云、QQ 音乐、酷狗和 Lyrics.ovh 查找歌词',
-      'Find lyrics from AMLL, LRCLIB, NetEase, QQ Music, KuGou and Lyrics.ovh',
+      '从 AMLL、LRCLIB、网易云、QQ、酷狗、酷我、VocaDB、Musixmatch 及自定义 API 查找歌词',
+      'Find lyrics from AMLL, LRCLIB, NetEase, QQ, KuGou, KuWo, VocaDB, Musixmatch & custom APIs',
     ),
   };
 

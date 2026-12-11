@@ -12,7 +12,8 @@
 //! 跨进程/跨设备共享配额要靠 ENR-10 的共享缓存，不在这一层。
 
 use std::sync::atomic::{AtomicU32, Ordering};
-use std::time::Duration;
+use std::sync::Mutex as StdMutex;
+use std::time::{Duration, Instant as StdInstant};
 use tokio::sync::Mutex;
 use tokio::time::Instant;
 
@@ -109,6 +110,91 @@ impl Backoff {
     }
 }
 
+/// 提供方级熔断器：连续网络/超时/限流失败达到阈值后进入冷却窗口，快速跳过不可达源。
+#[derive(Debug)]
+pub struct CircuitBreaker {
+    threshold: u32,
+    cooldown: Duration,
+    failures: AtomicU32,
+    open_until: StdMutex<Option<StdInstant>>,
+}
+
+impl CircuitBreaker {
+    /// 默认熔断策略：连续失败 3 次后熔断 5 分钟。
+    pub const DEFAULT_THRESHOLD: u32 = 3;
+    /// 默认冷却时长（5 分钟）。
+    pub const DEFAULT_COOLDOWN: Duration = Duration::from_secs(300);
+
+    /// 创建熔断器。
+    pub fn new(threshold: u32, cooldown: Duration) -> Self {
+        Self {
+            threshold: threshold.max(1),
+            cooldown,
+            failures: AtomicU32::new(0),
+            open_until: StdMutex::new(None),
+        }
+    }
+
+    /// 使用默认策略创建熔断器。
+    pub fn default_policy() -> Self {
+        Self::new(Self::DEFAULT_THRESHOLD, Self::DEFAULT_COOLDOWN)
+    }
+
+    /// 当前是否处于熔断打开状态（仍在冷却窗口内）。
+    pub fn is_open(&self) -> bool {
+        let Ok(mut guard) = self.open_until.lock() else {
+            return false;
+        };
+        if let Some(until) = *guard {
+            if StdInstant::now() < until {
+                return true;
+            }
+            // 冷却期已过，进入半开态，允许下一次探测。
+            *guard = None;
+        }
+        false
+    }
+
+    /// 是否允许本次发起请求（`!is_open()`）。
+    pub fn allow(&self) -> bool {
+        !self.is_open()
+    }
+
+    /// 记录一次成功：清零连续失败并关闭熔断。
+    pub fn record_success(&self) {
+        self.failures.store(0, Ordering::Relaxed);
+        if let Ok(mut guard) = self.open_until.lock() {
+            *guard = None;
+        }
+    }
+
+    /// 记录一次失败；若本次触发/保持熔断则返回 `true`。
+    pub fn record_failure(&self) -> bool {
+        let n = self
+            .failures
+            .fetch_add(1, Ordering::Relaxed)
+            .saturating_add(1);
+        if n >= self.threshold {
+            if let Ok(mut guard) = self.open_until.lock() {
+                *guard = Some(StdInstant::now() + self.cooldown);
+            }
+            true
+        } else {
+            false
+        }
+    }
+
+    /// 手动重置熔断状态（用户在设置页点击重置或修改网络环境后调用）。
+    pub fn reset(&self) {
+        self.record_success();
+    }
+
+    /// 当前连续失败次数。
+    pub fn consecutive_failures(&self) -> u32 {
+        self.failures.load(Ordering::Relaxed)
+    }
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
@@ -173,5 +259,22 @@ mod tests {
         }
         // 4 次调用：第一次立即，其余 3 次各等 ~20ms。
         assert!(start.elapsed() >= Duration::from_millis(45));
+    }
+
+    #[test]
+    fn circuit_breaker_opens_after_threshold_and_recovers() {
+        let cb = CircuitBreaker::new(3, Duration::from_millis(40));
+        assert!(cb.allow());
+        assert!(!cb.record_failure());
+        assert!(!cb.record_failure());
+        assert!(cb.allow());
+        assert!(cb.record_failure());
+        assert!(cb.is_open());
+        assert!(!cb.allow());
+        std::thread::sleep(Duration::from_millis(50));
+        assert!(!cb.is_open());
+        assert!(cb.allow());
+        cb.record_success();
+        assert_eq!(cb.consecutive_failures(), 0);
     }
 }

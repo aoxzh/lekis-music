@@ -22,8 +22,18 @@ use sha2::{Digest, Sha256};
 /// 单张封面的下载上限（16 MiB）。超过这个大小的图基本不是专辑封面。
 pub const MAX_IMAGE_BYTES: usize = 16 * 1024 * 1024;
 
-/// 缩放用的滤波：Lanczos3 在缩小时不容易出摩尔纹，代价是慢一点，但补全是后台任务。
-const FILTER: image::imageops::FilterType = image::imageops::FilterType::Lanczos3;
+/// 缩放用的滤波：Triangle 在缩略图场景清晰且比 Lanczos3 快数倍，大幅缩短批量封面处理耗时。
+const FILTER: image::imageops::FilterType = image::imageops::FilterType::Triangle;
+
+/// 进程内复用的封面下载 HTTP 客户端（复用连接池与 TLS 会话）。
+fn image_http_client() -> Result<&'static reqwest::Client> {
+    static CLIENT: std::sync::OnceLock<reqwest::Client> = std::sync::OnceLock::new();
+    if let Some(client) = CLIENT.get() {
+        return Ok(client);
+    }
+    let created = http::client()?;
+    Ok(CLIENT.get_or_init(|| created))
+}
 
 /// 处理好的封面：可以直接落盘 + 入库。
 #[derive(Debug, Clone, PartialEq)]
@@ -47,7 +57,7 @@ pub struct ProcessedArtwork {
 pub async fn fetch_image(url: &str) -> Result<Vec<u8>> {
     let parsed = reqwest::Url::parse(url)
         .map_err(|e| LekisError::invalid(format!("封面地址无法解析：{e}")))?;
-    let client = http::client()?;
+    let client = image_http_client()?;
     let response = client.get(parsed).send().await.map_err(http::network)?;
     let status = response.status();
     if !status.is_success() {
@@ -305,8 +315,16 @@ pub struct ArtworkTiers {
     pub files: Vec<(u32, Vec<u8>)>,
 }
 
-/// 把一张图缩放到长边不超过 `target`（不放大），编码成无损 WebP。
-fn encode_scaled(image: &image::DynamicImage, target: u32) -> Result<(u32, u32, Vec<u8>, Vec<u8>)> {
+struct ScaledTier {
+    image: image::DynamicImage,
+    width: u32,
+    height: u32,
+    rgb: Vec<u8>,
+    webp: Vec<u8>,
+}
+
+/// 把一张图缩放到长边不超过 `target`（不放大），返回缩放后的图与编码后的 WebP。
+fn scale_and_encode(image: &image::DynamicImage, target: u32) -> Result<ScaledTier> {
     let (src_w, src_h) = (image.width(), image.height());
     let longest = src_w.max(src_h);
     let scaled = if longest > target {
@@ -323,10 +341,18 @@ fn encode_scaled(image: &image::DynamicImage, target: u32) -> Result<(u32, u32, 
     image::codecs::webp::WebPEncoder::new_lossless(&mut out)
         .encode(rgb.as_raw(), width, height, image::ExtendedColorType::Rgb8)
         .map_err(|e| LekisError::new(ErrorCode::Internal, format!("编码 WebP 失败：{e}")))?;
-    Ok((width, height, rgb.into_raw(), out))
+    Ok(ScaledTier {
+        image: scaled,
+        width,
+        height,
+        rgb: rgb.into_raw(),
+        webp: out,
+    })
 }
 
 /// 解码一次，按 `tiers` 里的每个档位各出一份 WebP（ENR-12）。`tiers` 为空时用 [`THUMBNAIL_WIDTHS`]。
+///
+/// 从最大档位逐级向下缩放（如 `1024 → 512 → 256 → 128`），避免每次都对数千像素的原图做全量重采样。
 pub fn process_tiers(bytes: &[u8], tiers: &[u32]) -> Result<ArtworkTiers> {
     if bytes.is_empty() {
         return Err(LekisError::invalid("封面字节为空"));
@@ -347,13 +373,20 @@ pub fn process_tiers(bytes: &[u8], tiers: &[u32]) -> Result<ArtworkTiers> {
 
     let mut files = Vec::with_capacity(tiers.len());
     let mut largest = (0, 0, fallback_palette());
-    for (i, tier) in tiers.iter().enumerate() {
-        let (w, h, rgb, webp) = encode_scaled(&image, *tier)?;
-        if i + 1 == tiers.len() {
-            largest = (w, h, palette_from_rgb(&rgb, w, h));
+    let mut current = image;
+    for (idx, tier) in tiers.iter().rev().enumerate() {
+        let step = scale_and_encode(&current, *tier)?;
+        if idx == 0 {
+            largest = (
+                step.width,
+                step.height,
+                palette_from_rgb(&step.rgb, step.width, step.height),
+            );
         }
-        files.push((*tier, webp));
+        current = step.image;
+        files.push((*tier, step.webp));
     }
+    files.reverse();
     Ok(ArtworkTiers {
         hash,
         width: largest.0,
@@ -363,25 +396,29 @@ pub fn process_tiers(bytes: &[u8], tiers: &[u32]) -> Result<ArtworkTiers> {
     })
 }
 
-/// 所有封面图片下载共用的最小间隔（ENR-09）。图片来自各提供方的 CDN，限额比 API 宽，
-/// 但"全部接受"一次可能连下几十张，仍然要排队，不能并发打爆对方。
-static IMAGE_LIMITER: crate::throttle::RateLimiter =
-    crate::throttle::RateLimiter::new(std::time::Duration::from_millis(250));
+/// 封面图片下载并发上限：允许最多 4 张封面同时从 CDN 拉取，避免全局串行排队又不会打爆源站。
+static IMAGE_CONCURRENCY: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(4);
 
 /// 按 URL 缓存最近下载的原图字节（同一张专辑封面被多首歌的候选同时引用时只下载一次）。
 fn image_cache() -> &'static crate::cache::TtlCache<std::sync::Arc<[u8]>> {
     static CACHE: std::sync::OnceLock<crate::cache::TtlCache<std::sync::Arc<[u8]>>> =
         std::sync::OnceLock::new();
-    CACHE.get_or_init(|| crate::cache::TtlCache::with_policy(crate::cache::DEFAULT_TTL, 16))
+    CACHE.get_or_init(|| crate::cache::TtlCache::with_policy(crate::cache::DEFAULT_TTL, 64))
 }
 
-/// [`fetch_image`] 加上进程内节流（[`crate::throttle::RateLimiter`]）和结果缓存
-/// （[`crate::cache::TtlCache`]）。补全流水线和"接受候选"都应该走这个入口。
+/// [`fetch_image`] 加上并发控制和结果缓存（[`crate::cache::TtlCache`]）。
+/// 补全流水线和"接受候选"都应该走这个入口。
 pub async fn fetch_image_cached(url: &str) -> Result<std::sync::Arc<[u8]>> {
     if let Some(hit) = image_cache().get(url) {
         return Ok(hit);
     }
-    IMAGE_LIMITER.acquire().await;
+    let _permit = IMAGE_CONCURRENCY
+        .acquire()
+        .await
+        .map_err(|_| LekisError::internal("封面下载并发信号量已关闭"))?;
+    if let Some(hit) = image_cache().get(url) {
+        return Ok(hit);
+    }
     let bytes: std::sync::Arc<[u8]> = fetch_image(url).await?.into();
     image_cache().insert(url.to_string(), bytes.clone());
     Ok(bytes)

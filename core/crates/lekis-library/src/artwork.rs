@@ -308,6 +308,30 @@ impl Library {
         .await
     }
 
+    /// 仅当专辑还没有 `mbid_release` 时持久化补全阶段识别出的 MusicBrainz Release ID（Jellyfin ProviderIds 思路）。
+    pub async fn set_album_mbid_release_if_missing(
+        &self,
+        id: AlbumId,
+        mbid_release: String,
+    ) -> Result<bool> {
+        let mbid = mbid_release.trim().to_string();
+        if mbid.is_empty() {
+            return Ok(false);
+        }
+        self.write(move |c| {
+            let changed = c
+                .execute(
+                    "UPDATE album SET mbid_release = ?2
+                     WHERE id = ?1 AND (mbid_release IS NULL OR TRIM(mbid_release) = '')",
+                    params![id.0, mbid],
+                )
+                .db()?
+                > 0;
+            Ok(changed)
+        })
+        .await
+    }
+
     /// 给艺人设置头像 / 合影。
     pub async fn set_artist_artwork(
         &self,

@@ -26,6 +26,9 @@ const HEAD_WINDOW: u64 = 4 * 1024 * 1024;
 const TAIL_WINDOW: u64 = 4 * 1024 * 1024;
 const HEAD_WINDOW_RETRY: u64 = 12 * 1024 * 1024;
 const TAIL_WINDOW_RETRY: u64 = 12 * 1024 * 1024;
+/// NAS 源每张专辑只对首曲做一次轻量头尾试读（避免读整张专辑所有文件，也能省去联网补全）。
+const HEAD_WINDOW_NAS: u64 = 2 * 1024 * 1024;
+const TAIL_WINDOW_NAS: u64 = 512 * 1024;
 
 /// 常见侧车封面文件名（小写规范名，匹配时统一忽略 ASCII 大小写）。
 pub(crate) const SIDECAR_NAMES_LOWER: &[&str] = &[
@@ -236,6 +239,14 @@ pub(crate) async fn ingest_missing_with_cache(
         total: Some(total),
     });
 
+    let nas_embedded_enabled = services
+        .library
+        .get_setting(crate::enrich_providers::SETTING_NAS_EMBEDDED_ARTWORK)
+        .await
+        .ok()
+        .flatten()
+        .is_none_or(|v| v != "false");
+
     let mut ingested = 0usize;
     let mut seen = 0u64;
     // 同一张 `cover.jpg` 被多个候选（如多碟/单曲目录）命中时，只下载并解码一次。
@@ -266,9 +277,19 @@ pub(crate) async fn ingest_missing_with_cache(
                 loaded = Some((bytes, "sidecar", Some(key)));
             }
         }
-        if reused_id.is_none() && loaded.is_none() && mode == IngestMode::SidecarAndEmbedded {
-            if let Some(bytes) = read_embedded(vfs.as_ref(), &path).await {
-                loaded = Some((bytes, "embedded", None));
+        if reused_id.is_none() && loaded.is_none() {
+            if mode == IngestMode::SidecarAndEmbedded {
+                if let Some(bytes) = read_embedded(vfs.as_ref(), &path).await {
+                    loaded = Some((bytes, "embedded", None));
+                }
+            } else if nas_embedded_enabled && candidate.album_id.is_some() {
+                // Jellyfin 专辑优先思路：`artwork_candidates` 已按专辑去重为每专辑 1 首代表曲，
+                // 只对这 1 首做轻量头部试读就能为整张 NAS 专辑补上内嵌封面，省掉大量在线刮削。
+                if let Some(bytes) =
+                    read_embedded_once(vfs.as_ref(), &path, HEAD_WINDOW_NAS, TAIL_WINDOW_NAS).await
+                {
+                    loaded = Some((bytes, "embedded", None));
+                }
             }
         }
 
@@ -411,25 +432,37 @@ pub(crate) async fn find_and_store_for_track(
                 }
             }
         }
-        if file.source_kind == SourceKind::Local {
-            if let Some(bytes) = read_embedded(vfs.as_ref(), &path).await {
-                let target = ArtworkTarget {
-                    track_id: track.album_id.is_none().then_some(track_id),
-                    album_id: track.album_id,
-                    replace_album: false,
-                };
-                if enrich::store_artwork_bytes(
-                    &services.config.cache_dir,
-                    &services.library,
-                    target,
-                    bytes,
-                    "embedded",
-                )
-                .await
-                .is_ok()
-                {
-                    return Ok(true);
-                }
+        let nas_embedded_enabled = services
+            .library
+            .get_setting(crate::enrich_providers::SETTING_NAS_EMBEDDED_ARTWORK)
+            .await
+            .ok()
+            .flatten()
+            .is_none_or(|v| v != "false");
+        let embedded = if file.source_kind == SourceKind::Local {
+            read_embedded(vfs.as_ref(), &path).await
+        } else if nas_embedded_enabled {
+            read_embedded_once(vfs.as_ref(), &path, HEAD_WINDOW_NAS, TAIL_WINDOW_NAS).await
+        } else {
+            None
+        };
+        if let Some(bytes) = embedded {
+            let target = ArtworkTarget {
+                track_id: track.album_id.is_none().then_some(track_id),
+                album_id: track.album_id,
+                replace_album: false,
+            };
+            if enrich::store_artwork_bytes(
+                &services.config.cache_dir,
+                &services.library,
+                target,
+                bytes,
+                "embedded",
+            )
+            .await
+            .is_ok()
+            {
+                return Ok(true);
             }
         }
     }
@@ -452,6 +485,25 @@ async fn load_cover(vfs: &dyn Vfs, path: &VfsPath) -> Option<(Vec<u8>, &'static 
     read_embedded(vfs, path)
         .await
         .map(|bytes| (bytes, "embedded"))
+}
+
+async fn read_embedded_once(
+    vfs: &dyn Vfs,
+    path: &VfsPath,
+    head: u64,
+    tail: u64,
+) -> Option<Vec<u8>> {
+    let meta = vfs.stat(path).await.ok()?;
+    if !matches!(meta.kind, EntryKind::File) || meta.size == 0 {
+        return None;
+    }
+    let data = partial::read_head_tail(vfs, path, meta.size, head, tail)
+        .await
+        .ok()?;
+    match lekis_scanner::tags::read_cover_art(path, &data) {
+        Ok(Some(bytes)) if !bytes.is_empty() => Some(bytes),
+        _ => None,
+    }
 }
 
 async fn read_embedded(vfs: &dyn Vfs, path: &VfsPath) -> Option<Vec<u8>> {

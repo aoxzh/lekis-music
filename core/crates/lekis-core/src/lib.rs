@@ -48,6 +48,7 @@ mod sync_engine;
 pub mod alternate_source;
 mod artwork_local;
 mod enrich;
+mod enrich_providers;
 pub mod equalizer;
 mod folders;
 mod health;
@@ -77,10 +78,14 @@ pub mod services;
 pub use cast::{CastDevice, CastKind, CastPlaybackState, DlnaReceiverStatus};
 pub use config::{CoreConfig, PlatformKind};
 pub use enrich::{ArtworkSearchResult, EnrichReport};
+pub use enrich_providers::{EnrichProviderInfo, EnrichProviderTestResult};
 pub use equalizer::EqualizerSettings;
 pub use events::EventListener;
 pub use folders::{FolderEntry, FolderListing, FolderRoot};
 pub use health::HealthScanReport;
+pub use lekis_enrich::custom_api::{
+    CustomApiAuthMode, CustomApiKind, CustomApiResponseMode, CustomEnrichApiConfig,
+};
 pub use lekis_enrich::AcoustIdMatch;
 pub use lekis_library::{
     BackupRestoreReport, BatchTagWriteItem, ComposerCount, DecadeCount, DuplicateGroup,

@@ -37,6 +37,7 @@ import '../sources/common.dart';
 import 'app_updater_provider.dart';
 import 'update_dialog.dart';
 import 'desktop_tray_settings_section.dart';
+import 'enrich_providers_page.dart';
 import 'equalizer_page.dart';
 import 'home_widget_tile.dart';
 import 'logs_page.dart';
@@ -211,6 +212,13 @@ enum SettingsCategory {
       SettingsStrings.usbBitPerfect,
       SettingsStrings.replayGain,
       SettingsStrings.scrobbling,
+      '元数据与自定义 API 源',
+      'Metadata & Custom APIs',
+      'Discogs',
+      'Last.fm',
+      'fanart.tv',
+      'TheAudioDB',
+      'Musixmatch',
       'AI 歌词翻译',
       'AI Lyrics Translation',
       'Hy-MT3',
@@ -314,4 +322,3 @@ class SettingsCategoryPage extends StatelessWidget {
     body: category.detail(target),
   );
 }
-

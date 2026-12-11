@@ -1,11 +1,15 @@
 // 资料库补全任务进度状态与进度条组件（资料库检查页 + 待确认页共用）。
 
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_rust_bridge/flutter_rust_bridge.dart' show Int64List;
+import 'package:lekis/src/bridge/core_events.dart';
+import 'package:lekis/src/bridge/dto.dart' show CoreEventDto_EnrichProgress;
 import 'package:lekis/src/features/library/library_actions.dart'
     show describeCoreError;
 import 'package:lekis/src/l10n/app_l10n.dart';
 import 'package:lekis/src/bridge/core_api.dart' as core;
-import 'package:lekis/src/rust/api/error.dart' show CoreError, ErrorKind;
 import 'package:lekis/src/shell/routes.dart';
 import 'package:lekis/src/theme/tokens.dart';
 import 'package:lekis/src/widgets/mascot.dart';
@@ -13,10 +17,6 @@ import 'package:material_ui/material_ui.dart';
 
 import 'enrich_actions.dart'
     show EnrichActionStrings, EnrichScope, enrichScopeSettingKey;
-
-/// 每处理这么多首停一下，给各音源自己的 RateLimiter / 429 退避留点余量。
-const int _enrichBurst = 50;
-const Duration _enrichCooldown = Duration(seconds: 2);
 
 /// 待补全目标（曲目 ID + 可选展示标题）。
 @immutable
@@ -93,6 +93,9 @@ class EnrichProgressNotifier extends Notifier<EnrichTaskProgress?> {
   void cancel() {
     if (state?.running != true) return;
     _cancelRequested = true;
+    try {
+      core.cancelEnrichBatch();
+    } catch (_) {}
     state = state!.copyWith(cancelled: true);
   }
 
@@ -101,7 +104,7 @@ class EnrichProgressNotifier extends Notifier<EnrichTaskProgress?> {
     state = null;
   }
 
-  /// 逐首执行补全并实时更新进度条；支持随时取消。
+  /// 交由 Rust 核心按专辑去重 + 4 路并发执行补全，通过 `EnrichProgress` 事件流实时更新进度条。
   Future<EnrichTaskProgress?> run({
     required EnrichScope scope,
     required List<EnrichTarget> targets,
@@ -122,74 +125,60 @@ class EnrichProgressNotifier extends Notifier<EnrichTaskProgress?> {
     );
 
     var completed = 0;
+    var total = targets.length;
     var autoApplied = 0;
     var queued = 0;
     String? errorMessage;
+
+    final sub = ref.read(coreEventSourceProvider).listen((event) {
+      if (event is! CoreEventDto_EnrichProgress || !ref.mounted) return;
+      completed = event.completed;
+      if (event.total > 0) total = event.total;
+      autoApplied = event.autoApplied;
+      queued = event.queued;
+      if (event.cancelled) _cancelRequested = true;
+      state = EnrichTaskProgress(
+        scope: scope,
+        total: total,
+        completed: completed,
+        autoApplied: autoApplied,
+        queued: queued,
+        running: !event.done,
+        currentTitle: event.done ? null : event.currentTitle,
+        cancelled: _cancelRequested,
+      );
+    });
 
     try {
       await core.setSetting(
         key: enrichScopeSettingKey,
         value: scope.storageValue,
       );
-      for (var index = 0; index < targets.length; index++) {
-        final target = targets[index];
-        if (_cancelRequested) break;
-        if (index > 0 && index % _enrichBurst == 0) {
-          if (ref.mounted) {
-            state = state?.copyWith(
-              currentTitle: L10n.tr(
-                '暂停 2 秒，避免音源限流…',
-                'Pausing 2s to respect source rate limits…',
-              ),
-            );
-          }
-          await Future<void>.delayed(_enrichCooldown);
-          if (_cancelRequested) break;
-        }
-        if (ref.mounted) {
-          state = state?.copyWith(
-            completed: completed,
-            autoApplied: autoApplied,
-            queued: queued,
-            currentTitle: target.title,
-          );
-        }
-        try {
-          final report = await core.enrichTrack(trackId: target.trackId);
-          autoApplied += report.autoApplied;
-          queued += report.queued;
-        } catch (e) {
-          // 单首失败记录最近错误但不中断整批任务；被源头限流时多等一会儿。
-          errorMessage = describeCoreError(e);
-          if (e is CoreError && e.kind == ErrorKind.rateLimited) {
-            await Future<void>.delayed(const Duration(seconds: 10));
-          }
-        }
-        completed += 1;
-        if (ref.mounted) {
-          state = state?.copyWith(
-            completed: completed,
-            autoApplied: autoApplied,
-            queued: queued,
-          );
-        }
+      final ids = Int64List.fromList([for (final t in targets) t.trackId]);
+      final report = await core.enrichTracks(trackIds: ids);
+      autoApplied = report.autoApplied;
+      queued = report.queued;
+      if (!_cancelRequested) {
+        completed = total;
       }
     } catch (e) {
       errorMessage = describeCoreError(e);
     } finally {
+      await sub.cancel();
       try {
         await core.setSetting(key: enrichScopeSettingKey, value: 'all');
       } catch (_) {}
     }
 
     if (ref.mounted) {
-      state = state?.copyWith(
+      state = EnrichTaskProgress(
+        scope: scope,
+        total: total,
         completed: completed,
         autoApplied: autoApplied,
         queued: queued,
         running: false,
         cancelled: _cancelRequested,
-        clearCurrentTitle: true,
         error: completed == 0 ? errorMessage : null,
       );
     }

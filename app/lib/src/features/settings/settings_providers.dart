@@ -106,6 +106,12 @@ abstract final class SettingKeys {
 
   /// 翻译 API Key 在系统加密凭据库中的固定引用键（仅写不回传明文）。
   static const lyricsTranslatorApiKeyRef = 'lyrics.translator.api_key';
+
+  /// 可选自定义 LRCLIB 镜像地址。
+  static const lrclibBaseUrl = 'enrich.lrclib_base_url';
+
+  /// NAS 扫描时是否每专辑抽首曲提取内嵌封面（`true` 默认 / `false`）。
+  static const nasEmbeddedArtwork = 'scan.nas_embedded_artwork';
 }
 
 enum ReplayGainMode {

@@ -33,6 +33,7 @@ import 'package:lekis/src/layout/fold.dart';
 import 'package:lekis/src/layout/window_size.dart';
 import 'package:lekis/src/bridge/dto.dart';
 import 'package:lekis/src/theme/theme.dart';
+import 'package:lekis/src/widgets/marquee_text.dart';
 import 'package:material_ui/material_ui.dart';
 
 part 'now_playing_controls.dart';
@@ -110,9 +111,8 @@ class _NowPlayingPageState extends ConsumerState<NowPlayingPage> {
           skipTraversal: true,
           includeSemantics: false,
           onKeyEvent: (_, event) {
-            if (!const SingleActivator(
-              LogicalKeyboardKey.escape,
-            ).accepts(event, HardwareKeyboard.instance)) {
+            if (!const SingleActivator(LogicalKeyboardKey.escape)
+                .accepts(event, HardwareKeyboard.instance)) {
               return KeyEventResult.ignored;
             }
             final editable = focusedEditableText();

@@ -49,6 +49,17 @@ sealed class CoreEventDto with _$CoreEventDto {
       CoreEventDto_LibraryChanged;
   const factory CoreEventDto.enrichQueueChanged({required int pending}) =
       CoreEventDto_EnrichQueueChanged;
+
+  /// 批量元数据补全实时进度。
+  const factory CoreEventDto.enrichProgress({
+    required int completed,
+    required int total,
+    required int autoApplied,
+    required int queued,
+    String? currentTitle,
+    required bool done,
+    required bool cancelled,
+  }) = CoreEventDto_EnrichProgress;
   const factory CoreEventDto.syncStatus({required SyncStateDto state}) =
       CoreEventDto_SyncStatus;
   const factory CoreEventDto.sourceReachability({

@@ -21,8 +21,8 @@ use std::time::{Duration, Instant};
 /// TTL 主要防"用户在一分钟内反复点刷新"。
 pub const DEFAULT_TTL: Duration = Duration::from_secs(600);
 
-/// 默认容量：256 条（一张专辑最多十几首，够覆盖几十张专辑的批量补全）。
-pub const DEFAULT_CAPACITY: usize = 256;
+/// 默认容量：1024 条（批量补全大曲库时减少缓存淘汰抖动）。
+pub const DEFAULT_CAPACITY: usize = 1024;
 
 /// 带 TTL 的进程内缓存。
 #[derive(Debug)]
@@ -143,6 +143,31 @@ pub fn cache_key(base_url: &str, hint: &TrackHint) -> String {
     )
 }
 
+/// 由专辑级线索生成缓存键：`提供方地址 + 规范专辑名（无专辑时退回标题）+ 首位艺人 + Release MBID`。
+///
+/// 同一张专辑下的十几首歌共享同一封面；去掉单曲标题与时长后，同专辑曲目可以 100% 命中进程内缓存，
+/// 避免对网易云 / MusicBrainz / Cover Art Archive / VocaDB / Bangumi 重复发网。
+pub fn album_cache_key(base_url: &str, hint: &TrackHint) -> String {
+    let mbid = hint
+        .mbid_release
+        .as_deref()
+        .map(normalize_part)
+        .unwrap_or_default();
+    let album = hint
+        .album
+        .as_deref()
+        .map(normalize_part)
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| normalize_part(&hint.title));
+    let artist = hint
+        .artists
+        .iter()
+        .map(|a| normalize_part(a))
+        .find(|a| !a.is_empty())
+        .unwrap_or_default();
+    format!("{base_url}\u{1f}album\u{1f}{album}\u{1f}{artist}\u{1f}{mbid}")
+}
+
 /// 键的单个部分：去空白、转小写（大小写不同的同一首歌要命中同一条缓存）。
 fn normalize_part(value: &str) -> String {
     value.trim().to_lowercase()
@@ -230,5 +255,23 @@ mod tests {
         let mut b = hint("A");
         b.artists = vec!["BC".into()];
         assert_ne!(cache_key("x", &a), cache_key("x", &b));
+    }
+
+    #[test]
+    fn album_cache_key_deduplicates_tracks_in_same_album() {
+        let mut t1 = hint("以父之名");
+        t1.duration_ms = 342_000;
+        let mut t2 = hint("晴天");
+        t2.duration_ms = 269_000;
+        assert_eq!(
+            album_cache_key("https://api.example.com", &t1),
+            album_cache_key("https://api.example.com", &t2)
+        );
+        let mut other_album = t2.clone();
+        other_album.album = Some("范特西".into());
+        assert_ne!(
+            album_cache_key("https://api.example.com", &t1),
+            album_cache_key("https://api.example.com", &other_album)
+        );
     }
 }
