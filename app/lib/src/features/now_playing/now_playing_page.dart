@@ -17,6 +17,7 @@ import 'package:lekis/src/features/now_playing/now_playing_providers.dart';
 import 'package:lekis/src/features/now_playing/now_playing_route.dart';
 import 'package:lekis/src/features/now_playing/now_playing_style.dart';
 import 'package:lekis/src/features/now_playing/now_playing_tint.dart';
+import 'package:lekis/src/features/now_playing/cd_player/cd_player_deck_view.dart';
 import 'package:lekis/src/features/now_playing/walkman/walkman_deck_view.dart';
 import 'package:lekis/src/features/library/track_sources_sheet.dart';
 import 'package:lekis/src/features/player/player_providers.dart';
@@ -303,6 +304,12 @@ class _NowPlayingLayoutState extends ConsumerState<_NowPlayingLayout>
     final style = ref.watch(nowPlayingStyleProvider);
     if (style == NowPlayingStyle.walkman) {
       return WalkmanDeckView(
+        lowPower: widget.lowPower,
+        onClose: widget.onClose,
+      );
+    }
+    if (style == NowPlayingStyle.cdPlayer) {
+      return CdPlayerDeckView(
         lowPower: widget.lowPower,
         onClose: widget.onClose,
       );

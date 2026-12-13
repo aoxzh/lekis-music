@@ -15,11 +15,15 @@ enum NowPlayingStyle {
   cover('cover'),
   vinyl('vinyl'),
   cassette('cassette'),
-  walkman('walkman');
+  walkman('walkman'),
+  cdPlayer('cd_player');
 
   const NowPlayingStyle(this.storageValue);
 
   final String storageValue;
+
+  /// 是否为全屏独立实体机身模式（接管整个正在播放页布局）。
+  bool get isFullDeck => this == walkman || this == cdPlayer;
 
   static NowPlayingStyle fromStorage(String? value) => values.firstWhere(
     (s) => s.storageValue == value,
@@ -39,9 +43,9 @@ class NowPlayingStyleNotifier extends Notifier<NowPlayingStyle> {
   NowPlayingStyle build() => NowPlayingStyle.cover;
 
   Future<void> set(NowPlayingStyle value) async {
-    if (value != NowPlayingStyle.walkman) {
+    if (!value.isFullDeck) {
       _lastStandardStyle = value;
-    } else if (state != NowPlayingStyle.walkman) {
+    } else if (!state.isFullDeck) {
       _lastStandardStyle = state;
     }
     if (state == value) return;
@@ -61,11 +65,17 @@ class NowPlayingStyleNotifier extends Notifier<NowPlayingStyle> {
   /// 一键进入随身听卡座，同时记住当前的常规播放页样式以便一键返回。
   Future<void> enterWalkman() => set(NowPlayingStyle.walkman);
 
+  /// 一键进入全屏博朗风 CD 机，同时记住当前的常规播放页样式以便一键返回。
+  Future<void> enterCdPlayer() => set(NowPlayingStyle.cdPlayer);
+
+  /// 一键返回进入全屏机身模式之前的常规播放页样式（默认封面）。
+  Future<void> exitFullDeck() => set(_lastStandardStyle);
+
   /// 一键返回进入卡座之前的常规播放页样式（默认封面）。
-  Future<void> exitWalkman() => set(_lastStandardStyle);
+  Future<void> exitWalkman() => exitFullDeck();
 
   void restore(NowPlayingStyle value) {
-    if (value != NowPlayingStyle.walkman) {
+    if (!value.isFullDeck) {
       _lastStandardStyle = value;
     }
     state = value;

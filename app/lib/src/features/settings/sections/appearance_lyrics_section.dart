@@ -78,6 +78,7 @@ class _AppearanceSection extends ConsumerWidget {
               SettingsChoice(NowPlayingStyle.vinyl, l10n.styleVinyl),
               SettingsChoice(NowPlayingStyle.cassette, l10n.styleCassette),
               SettingsChoice(NowPlayingStyle.walkman, l10n.styleWalkman),
+              SettingsChoice(NowPlayingStyle.cdPlayer, l10n.styleCdPlayer),
             ],
             onChanged: setNowPlayingStyle,
           ),
@@ -138,31 +139,27 @@ class _AppearanceSection extends ConsumerWidget {
             icon: Icons.album_outlined,
             title: l10n.nowPlayingStyle,
             hint: l10n.nowPlayingStyleHint,
-            child: LekisSegmentedControl<NowPlayingStyle>(
-              segments: [
-                LekisSegmentItem(
-                  value: NowPlayingStyle.cover,
-                  label: l10n.styleCover,
-                ),
-                LekisSegmentItem(
-                  value: NowPlayingStyle.vinyl,
-                  label: l10n.styleVinyl,
-                ),
-                LekisSegmentItem(
-                  value: NowPlayingStyle.cassette,
-                  label: l10n.styleCassette,
-                ),
-                LekisSegmentItem(
-                  value: NowPlayingStyle.walkman,
-                  label: l10n.styleWalkman,
-                ),
+            child: Wrap(
+              spacing: LekisSpacing.sm,
+              runSpacing: LekisSpacing.xs,
+              children: [
+                for (final (styleValue, label) in [
+                  (NowPlayingStyle.cover, l10n.styleCover),
+                  (NowPlayingStyle.vinyl, l10n.styleVinyl),
+                  (NowPlayingStyle.cassette, l10n.styleCassette),
+                  (NowPlayingStyle.walkman, l10n.styleWalkman),
+                  (NowPlayingStyle.cdPlayer, l10n.styleCdPlayer),
+                ])
+                  LekisChoiceChip(
+                    label: label,
+                    selected: npStyle == styleValue,
+                    onSelected: (_) => setNowPlayingStyle(styleValue),
+                  ),
               ],
-              selected: npStyle,
-              onSelected: setNowPlayingStyle,
             ),
           ),
         ],
-        if (npStyle == NowPlayingStyle.walkman) ...[
+        if (npStyle.isFullDeck) ...[
           SettingsSwitchTile(
             key: const ValueKey('settings-walkman-key-sounds'),
             icon: Icons.touch_app_outlined,

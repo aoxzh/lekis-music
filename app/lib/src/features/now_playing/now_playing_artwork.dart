@@ -167,7 +167,9 @@ class _NowPlayingArtworkState extends ConsumerState<NowPlayingArtwork>
         ? NowPlayingStyle.cover
         : ref.watch(nowPlayingStyleProvider);
     final isPlaying = ref.watch(playbackProvider.select((s) => s.isPlaying));
-    final progress = artStyle == NowPlayingStyle.cassette
+    final progress =
+        artStyle == NowPlayingStyle.cassette ||
+            artStyle == NowPlayingStyle.vinyl
         ? ref.watch(progressProvider)
         : 0.0;
     final accent = Theme.of(context).colorScheme.primary;
@@ -191,8 +193,11 @@ class _NowPlayingArtworkState extends ConsumerState<NowPlayingArtwork>
         isPlaying: isPlaying,
         reducedMotion: reducedMotion,
         accent: accent,
+        progress: progress,
       ),
-      NowPlayingStyle.cassette || NowPlayingStyle.walkman => CassetteArtwork(
+      NowPlayingStyle.cassette ||
+      NowPlayingStyle.walkman ||
+      NowPlayingStyle.cdPlayer => CassetteArtwork(
         cover: coverDeck,
         title: track?.title ?? 'Lekis',
         isPlaying: isPlaying,
@@ -247,6 +252,10 @@ class _NowPlayingArtworkState extends ConsumerState<NowPlayingArtwork>
                     builder: (context, child) {
                       final dx = _swipe.value;
                       final away = (dx / _width).abs().clamp(0.0, 1.0);
+                      // 黑胶唱盘靠唱臂抬落和盘面惯性表达暂停，不做整盘缩放，保持物理锚定感。
+                      final baseScale = artStyle == NowPlayingStyle.vinyl
+                          ? 1.0
+                          : _scale.value;
                       return Opacity(
                         opacity: (1 - away * 0.55).clamp(0.0, 1.0),
                         child: Transform.translate(
@@ -255,7 +264,7 @@ class _NowPlayingArtworkState extends ConsumerState<NowPlayingArtwork>
                             // A slight tilt, like a card being flicked.
                             angle: dx / _width * 0.06,
                             child: Transform.scale(
-                              scale: _scale.value * (1 - away * 0.06),
+                              scale: baseScale * (1 - away * 0.06),
                               child: artStyle == NowPlayingStyle.cover
                                   ? ClipRRect(
                                       borderRadius: borderRadius,
