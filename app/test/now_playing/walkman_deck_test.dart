@@ -297,14 +297,19 @@ void main() {
         await tester.pump();
 
         expect(
-          find.byKey(const ValueKey('now-playing.top-bar.walkman')),
+          find.byKey(const ValueKey('now-playing.top-bar.style')),
           findsOneWidget,
         );
         await tester.tap(
-          find.byKey(const ValueKey('now-playing.top-bar.walkman')),
+          find.byKey(const ValueKey('now-playing.top-bar.style')),
         );
         await tester.pump();
-        await tester.pump(const Duration(milliseconds: 50));
+        await tester.pump(const Duration(milliseconds: 250));
+        await tester.tap(
+          find.byKey(const ValueKey('now-playing.style-menu.walkman')),
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 250));
 
         expect(
           container.read(nowPlayingStyleProvider),

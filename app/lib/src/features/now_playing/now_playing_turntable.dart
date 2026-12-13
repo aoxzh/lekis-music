@@ -1,15 +1,20 @@
-// 正在播放页可选复古载体样式：黑胶唱片（精密密纹 + 固定光源各向异性高光 + 物理启停惯性 + S 型唱臂）
-// 与磁带（双卷轴 + 进度带轮）。
+// 正在播放页可选复古载体样式：高拟真黑胶唱机（精密阳极氧化底座 + 银铝三排频闪转盘 +
+// BlendMode.colorDodge 双色温各向异性蝴蝶高光 + 36.5% 真实 LP 纸标 + 电机惯性 + S 型配重唱臂）
+// 与复古磁带（双卷轴 + 进度带轮）。
 //
-// 暂停时依靠转盘惯性平滑滑行停转并抬起唱臂；减少动态设置开启时不跑旋转 Ticker，节省电量。
+// 暂停时依靠转盘惯性平滑滑行停转并抬起唱臂归位卡扣；减少动态设置开启时不跑旋转 Ticker，节省电量。
 
 import 'dart:math' as math;
 
 import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// 黑胶唱片组件：铝制唱盘边缘 + 精密同心密纹/分轨带 + 世界空间静止蝴蝶高光 +
-/// 压痕纸标与拉丝金属中轴 + 随播放状态与曲目进度平滑落针/寻道的 S 型金属唱臂。
+/// 高拟真黑胶唱机组件：
+/// * 底层：阳极氧化哑光黑金属唱机底座（Plinth），带左下角暖橙 33⅓ 频闪指示灯与右侧唱臂停放卡扣；
+/// * 转盘：机加工银铝斜边转盘与三排 Technics 风格旋转频闪点，受频闪灯暖橙光映照；
+/// * 唱片：深邃漆黑 PVC 密纹 + 真实曲间静音黑带 + `BlendMode.colorDodge` 世界空间双色温蝴蝶高光 +
+///   36.5% 真实比例双压痕纸标 + 拉丝不锈钢中轴；
+/// * 唱臂：静止多级万向底座 + S 型不锈钢管身、配重锤与阳极黑唱头，随曲目进度平滑寻道。
 class VinylRecordArtwork extends StatefulWidget {
   const VinylRecordArtwork({
     super.key,
@@ -36,8 +41,8 @@ class VinylRecordArtwork extends StatefulWidget {
 
 class _VinylRecordArtworkState extends State<VinylRecordArtwork>
     with SingleTickerProviderStateMixin {
-  /// 目标角速度（约 16 RPM，约 3.75 秒/圈），兼顾真实转速感与封面辨识度。
-  static const double _targetOmega = 1.68;
+  /// 目标角速度（约 18 RPM，约 3.49 秒/圈），兼顾真实转速与频闪点视觉流动性。
+  static const double _targetOmega = 1.80;
 
   /// 电机启动时间常数（秒，约 750ms 达到稳态转速）。
   static const double _spinUpTau = 0.26;
@@ -122,123 +127,190 @@ class _VinylRecordArtworkState extends State<VinylRecordArtwork>
         final side = math.min(constraints.maxWidth, constraints.maxHeight);
         if (side <= 0) return const SizedBox.shrink();
 
-        final platterSize = side * 0.945;
-        final discSize = side * 0.90;
-        final labelSize = discSize * 0.425;
-        final spindleSize = math.max(9.0, discSize * 0.046);
-        final armWidth = side * 0.34;
-        final armHeight = side * 0.64;
+        // 转盘整体略微偏左，给右上角万向节唱臂与右侧停放卡扣留出真实唱机布局比例
+        final platterCenterX = side * 0.465;
+        final platterCenterY = side * 0.505;
+        final platterSize = side * 0.84;
+        final discSize = platterSize * 0.922;
+        final labelSize = discSize * 0.365;
+        final spindleSize = math.max(8.5, discSize * 0.044);
 
-        // 播放时唱针落在外圈沟槽并随进度微微内移；暂停时归位停放区。
+        final armWidth = side * 0.31;
+        final armHeight = side * 0.68;
+
+        // 播放时唱针落在外圈沟槽并随曲目进度向内移动；暂停时归位右侧停放卡扣。
         final trackProgress = widget.progress.clamp(0.0, 1.0);
         final armAngleRad = widget.isPlaying
-            ? (0.24 + trackProgress * 0.17)
-            : -0.22;
+            ? (0.27 + trackProgress * 0.19)
+            : -0.05;
 
         return SizedBox.square(
           dimension: side,
           child: Stack(
             clipBehavior: Clip.none,
-            alignment: Alignment.center,
             children: [
-              // 1. 静止层（底层）：世界空间多层方向阴影 + 精密铝制转盘底座外缘
-              RepaintBoundary(
-                child: CustomPaint(
-                  size: Size.square(platterSize),
-                  painter: _TurntablePlatterPainter(),
+              // 1. 精密阳极氧化唱机底座（Plinth）+ 凹槽转盘井 + 暖橙 33⅓ 频闪灯 + 停放卡扣
+              Positioned.fill(
+                child: RepaintBoundary(
+                  child: CustomPaint(
+                    painter: _TurntablePlinthPainter(
+                      platterCenter: Offset(platterCenterX, platterCenterY),
+                      platterRadius: platterSize * 0.5,
+                      isPlaying: widget.isPlaying,
+                      accent: widget.accent,
+                    ),
+                  ),
                 ),
               ),
 
-              // 2. 静止层（盘体）：黑胶 PVC 基底 + 极细密纹 + 分轨亮带 + Lead-in / Run-out 倒角
-              //    （由于密纹呈严格同心圆，静态缓存于 RepaintBoundary，零逐帧重绘开销）
-              RepaintBoundary(
-                child: CustomPaint(
-                  size: Size.square(discSize),
-                  painter: const _VinylGroovesPainter(),
-                ),
-              ),
-
-              // 3. 旋转层：极微弱表面旋转微纹理 + 压痕纸质封面标签
-              ValueListenableBuilder<double>(
-                valueListenable: _angle,
-                builder: (context, angle, child) => Transform.rotate(
-                  angle: angle,
-                  child: child,
-                ),
-                child: SizedBox.square(
-                  dimension: discSize,
-                  child: Stack(
-                    alignment: Alignment.center,
-                    children: [
-                      // 极微弱随盘转动的表面颗粒与径向微差，让肉眼自然感知黑胶盘面在旋转
-                      const RepaintBoundary(
-                        child: CustomPaint(
-                          size: Size.infinite,
-                          painter: _VinylRotatingGrainPainter(),
+              // 2. 机加工银铝斜边转盘（静止金属受光底座 + 随转盘同步旋转的三排频闪点）
+              Positioned(
+                left: platterCenterX - platterSize / 2,
+                top: platterCenterY - platterSize / 2,
+                width: platterSize,
+                height: platterSize,
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    RepaintBoundary(
+                      child: CustomPaint(
+                        size: Size.square(platterSize),
+                        painter: _TurntablePlatterBevelPainter(
+                          isPlaying: widget.isPlaying,
                         ),
                       ),
-                      // 中央纸质封面标签（带实感压痕环与柔和印刷质感）
-                      Container(
-                        width: labelSize,
-                        height: labelSize,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          boxShadow: [
-                            BoxShadow(
-                              color: Colors.black.withValues(alpha: 0.55),
-                              blurRadius: discSize * 0.014,
-                              spreadRadius: 0.5,
-                            ),
-                          ],
+                    ),
+                    // 旋转的三排 Technics 频闪点（播放时产生真实铝盘转动光点感）
+                    ValueListenableBuilder<double>(
+                      valueListenable: _angle,
+                      builder: (context, angle, child) => Transform.rotate(
+                        angle: angle,
+                        child: child,
+                      ),
+                      child: const RepaintBoundary(
+                        child: CustomPaint(
+                          size: Size.infinite,
+                          painter: _PlatterStrobeDotsPainter(),
                         ),
-                        child: ClipOval(
-                          child: Stack(
-                            fit: StackFit.expand,
-                            children: [
-                              ColorFiltered(
-                                colorFilter: const ColorFilter.matrix([
-                                  1.04, 0, 0, 0, -4,
-                                  0, 1.03, 0, 0, -4,
-                                  0, 0, 0.99, 0, -2,
-                                  0, 0, 0, 1, 0,
-                                ]),
-                                child: widget.cover,
-                              ),
-                              // 纸标压痕环（Pressing Ring）+ 边缘微微暗角
-                              const CustomPaint(
-                                painter: _VinylLabelOverlayPainter(),
-                              ),
-                            ],
+                      ),
+                    ),
+                    // 频闪灯投射在转盘左下沿的静止暖橙色反光
+                    if (widget.isPlaying)
+                      const IgnorePointer(
+                        child: RepaintBoundary(
+                          child: CustomPaint(
+                            size: Size.infinite,
+                            painter: _PlatterStrobeGlowPainter(),
                           ),
                         ),
                       ),
-                    ],
-                  ),
+                  ],
                 ),
               ),
 
-              // 4. 静止层（顶层光学）：世界空间固定左上主光源的双对称蝴蝶各向异性反光 + 外圈倒角高光
-              IgnorePointer(
-                child: RepaintBoundary(
-                  child: CustomPaint(
-                    size: Size.square(discSize),
-                    painter: _VinylOpticsOverlayPainter(accent: widget.accent),
-                  ),
-                ),
-              ),
-
-              // 5. 静止层：精密拉丝不锈钢中轴（带轴孔凹陷与右下投影）
-              IgnorePointer(
-                child: CustomPaint(
-                  size: Size.square(spindleSize * 1.9),
-                  painter: _SpindlePainter(spindleRadius: spindleSize * 0.5),
-                ),
-              ),
-
-              // 6. 唱臂总成：固定式底座转塔 + 随播放状态平滑抬落与寻道的 S 型金属唱臂
+              // 3. 深邃漆黑 PVC 唱片本体（静态缓存：漆黑密纹 + 静音黑带 + colorDodge 双色温蝴蝶高光）
               Positioned(
-                top: side * 0.015,
-                right: -side * 0.015,
+                left: platterCenterX - discSize / 2,
+                top: platterCenterY - discSize / 2,
+                width: discSize,
+                height: discSize,
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    // 3a. 黑胶盘面 + colorDodge 蝴蝶高光在独立离屏图层中一次性合成并静态缓存！
+                    //     colorDodge 仅提亮高对比密纹脊线，静音分轨带保持深邃漆黑，质感质变！
+                    RepaintBoundary(
+                      child: CustomPaint(
+                        size: Size.square(discSize),
+                        painter: _VinylDiscPhotorealPainter(
+                          accent: widget.accent,
+                        ),
+                      ),
+                    ),
+
+                    // 3b. 旋转层：极微弱旋转颗粒 + 真实 36.5% 比例双压痕纸质封面标签
+                    ValueListenableBuilder<double>(
+                      valueListenable: _angle,
+                      builder: (context, angle, child) => Transform.rotate(
+                        angle: angle,
+                        child: child,
+                      ),
+                      child: SizedBox.square(
+                        dimension: discSize,
+                        child: Stack(
+                          alignment: Alignment.center,
+                          children: [
+                            const RepaintBoundary(
+                              child: CustomPaint(
+                                size: Size.infinite,
+                                painter: _VinylRotatingGrainPainter(),
+                              ),
+                            ),
+                            Container(
+                              width: labelSize,
+                              height: labelSize,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: Colors.black.withValues(alpha: 0.72),
+                                    blurRadius: discSize * 0.014,
+                                    spreadRadius: 0.6,
+                                  ),
+                                ],
+                              ),
+                              child: ClipOval(
+                                child: Stack(
+                                  fit: StackFit.expand,
+                                  children: [
+                                    ColorFiltered(
+                                      colorFilter: const ColorFilter.matrix([
+                                        1.05, 0, 0, 0, -5,
+                                        0, 1.04, 0, 0, -5,
+                                        0, 0, 1.00, 0, -3,
+                                        0, 0, 0, 1, 0,
+                                      ]),
+                                      child: widget.cover,
+                                    ),
+                                    const CustomPaint(
+                                      painter: _VinylLabelOverlayPainter(),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+
+                    // 3c. 静止层：覆盖纸标与最外沿的柔和棚拍环境受光（确保纸标光照方向也不随盘转）
+                    IgnorePointer(
+                      child: RepaintBoundary(
+                        child: CustomPaint(
+                          size: Size.square(discSize),
+                          painter: const _VinylTopCoatPainter(),
+                        ),
+                      ),
+                    ),
+
+                    // 3d. 精密拉丝不锈钢中轴（带轴孔凹陷与右下长投影）
+                    IgnorePointer(
+                      child: CustomPaint(
+                        size: Size.square(spindleSize * 2.1),
+                        painter: _SpindlePainter(
+                          spindleRadius: spindleSize * 0.5,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+
+              // 4. 唱臂总成：右上角静止多级万向底座 + 随进度平滑寻道的 S 型金属唱臂
+              Positioned(
+                top: side * 0.045,
+                right: side * 0.025,
                 child: IgnorePointer(
                   child: SizedBox(
                     width: armWidth,
@@ -246,7 +318,6 @@ class _VinylRecordArtworkState extends State<VinylRecordArtwork>
                     child: Stack(
                       clipBehavior: Clip.none,
                       children: [
-                        // 静止的底座机械盘（确保底座左上高光与阴影不随唱臂乱转）
                         const Positioned.fill(
                           child: RepaintBoundary(
                             child: CustomPaint(
@@ -254,7 +325,6 @@ class _VinylRecordArtworkState extends State<VinylRecordArtwork>
                             ),
                           ),
                         ),
-                        // 旋转的 S 型唱臂、配重锤与唱头（暂停时抬起，阴影随之偏移扩散）
                         Positioned.fill(
                           child: TweenAnimationBuilder<double>(
                             tween: Tween<double>(end: armAngleRad),
@@ -294,145 +364,477 @@ class _VinylRecordArtworkState extends State<VinylRecordArtwork>
   }
 }
 
-/// 底层静止转盘：世界空间多层方向阴影 + 阳极氧化铝转盘边缘与频闪刻度点。
-class _TurntablePlatterPainter extends CustomPainter {
+/// 精密阳极氧化唱机底座（Plinth）：
+/// 哑光深钛灰拉丝机身 + 倒角高光 + 凹陷转盘井 + 左下角 Technics 暖橙频闪指示灯 +
+/// 33⅓ 电源状态灯 + 右侧唱臂停放卡扣（Arm Rest）。
+class _TurntablePlinthPainter extends CustomPainter {
+  const _TurntablePlinthPainter({
+    required this.platterCenter,
+    required this.platterRadius,
+    required this.isPlaying,
+    required this.accent,
+  });
+
+  final Offset platterCenter;
+  final double platterRadius;
+  final bool isPlaying;
+  final Color accent;
+
   @override
   void paint(Canvas canvas, Size size) {
-    final center = size.center(Offset.zero);
-    final radius = size.width / 2;
+    final w = size.width;
+    final h = size.height;
+    final cornerR = w * 0.072;
+    final deckRect = Offset.zero & size;
+    final deckRRect = RRect.fromRectAndRadius(deckRect, Radius.circular(cornerR));
 
-    // 远景环境漫射阴影（左上光 -> 右下投射）
-    canvas.drawCircle(
-      center + Offset(radius * 0.075, radius * 0.115),
-      radius * 0.99,
+    // 1. 机身多层方向落地阴影（左上顶光 -> 右下投射）
+    canvas.drawRRect(
+      deckRRect.shift(Offset(w * 0.025, h * 0.042)),
       Paint()
-        ..color = Colors.black.withValues(alpha: 0.42)
-        ..maskFilter = MaskFilter.blur(BlurStyle.normal, radius * 0.13),
+        ..color = Colors.black.withValues(alpha: 0.46)
+        ..maskFilter = MaskFilter.blur(BlurStyle.normal, w * 0.065),
     );
-    // 中距实体深度阴影
-    canvas.drawCircle(
-      center + Offset(radius * 0.035, radius * 0.055),
-      radius * 0.99,
+    canvas.drawRRect(
+      deckRRect.shift(Offset(w * 0.008, h * 0.015)),
       Paint()
-        ..color = Colors.black.withValues(alpha: 0.56)
-        ..maskFilter = MaskFilter.blur(BlurStyle.normal, radius * 0.05),
-    );
-    // 近景紧实接触阴影
-    canvas.drawCircle(
-      center + Offset(radius * 0.008, radius * 0.016),
-      radius * 1.002,
-      Paint()
-        ..color = Colors.black.withValues(alpha: 0.68)
-        ..maskFilter = MaskFilter.blur(BlurStyle.normal, radius * 0.014),
+        ..color = Colors.black.withValues(alpha: 0.62)
+        ..maskFilter = MaskFilter.blur(BlurStyle.normal, w * 0.018),
     );
 
-    // 铝制唱盘外圈（带方向金属受光渐变）
-    final platterPaint = Paint()
-      ..shader = const LinearGradient(
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
-        colors: [
-          Color(0xFF474954),
-          Color(0xFF282A32),
-          Color(0xFF17181E),
-          Color(0xFF23252D),
-        ],
-        stops: [0.0, 0.35, 0.78, 1.0],
-      ).createShader(Rect.fromCircle(center: center, radius: radius));
-    canvas.drawCircle(center, radius, platterPaint);
+    // 2. 哑光阳极氧化金属机身基底（左上受光微暖灰 -> 右下深邃石墨黑）
+    canvas.drawRRect(
+      deckRRect,
+      Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            Color(0xFF2B2D36),
+            Color(0xFF1B1C23),
+            Color(0xFF121318),
+          ],
+          stops: [0.0, 0.48, 1.0],
+        ).createShader(deckRect),
+    );
 
-    // 唱盘外圈精细频闪刻度点（Technics 风格微距节奏点）
-    final dotRadius = radius * 0.986;
-    const dotCount = 96;
-    final dotPaint = Paint()..style = PaintingStyle.fill;
-    for (var i = 0; i < dotCount; i++) {
-      final theta = (i / dotCount) * math.pi * 2;
-      // 左上受光面刻度更亮，右下背光面更暗
-      final light = (0.5 - 0.5 * math.cos(theta - math.pi * 0.75)).clamp(
-        0.0,
-        1.0,
-      );
-      dotPaint.color = Colors.white.withValues(alpha: 0.07 + 0.16 * light);
-      final p = Offset(
-        center.dx + math.cos(theta) * dotRadius,
-        center.dy + math.sin(theta) * dotRadius,
-      );
-      canvas.drawCircle(p, math.max(0.65, radius * 0.0045), dotPaint);
+    // 3. 机身表面极细腻水平金属拉丝微纹（仅在机身圆角内绘制）
+    canvas.save();
+    canvas.clipRRect(deckRRect);
+    final brushPaint = Paint()
+      ..strokeWidth = 0.75
+      ..color = Colors.white.withValues(alpha: 0.018);
+    final brushStep = math.max(3.0, h / 96.0);
+    for (var y = 0.0; y < h; y += brushStep) {
+      canvas.drawLine(Offset(0, y), Offset(w, y), brushPaint);
     }
 
-    // 唱盘最外缘 1px 金属倒角亮线
-    canvas.drawCircle(
-      center,
-      radius - 0.6,
+    // 底部微暗倒角厚度边
+    canvas.drawRect(
+      Rect.fromLTWH(0, h * 0.94, w, h * 0.06),
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            Colors.transparent,
+            Colors.black.withValues(alpha: 0.45),
+          ],
+        ).createShader(Rect.fromLTWH(0, h * 0.94, w, h * 0.06)),
+    );
+    canvas.restore();
+
+    // 4. 机身外缘锐利金属倒角高光（左上亮、右下暗）
+    canvas.drawRRect(
+      deckRRect.deflate(0.75),
       Paint()
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.1
+        ..strokeWidth = 1.35
         ..shader = LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
           colors: [
             Colors.white.withValues(alpha: 0.28),
-            Colors.white.withValues(alpha: 0.04),
-            Colors.black.withValues(alpha: 0.45),
+            Colors.white.withValues(alpha: 0.05),
+            Colors.black.withValues(alpha: 0.55),
           ],
-          stops: const [0.0, 0.5, 1.0],
-        ).createShader(Rect.fromCircle(center: center, radius: radius)),
+          stops: const [0.0, 0.46, 1.0],
+        ).createShader(deckRect),
+    );
+
+    // 5. 凹陷转盘井（Platter Well，制造转盘嵌入机身的立体间隙）
+    final wellR = platterRadius * 1.028;
+    canvas.drawCircle(
+      platterCenter,
+      wellR,
+      Paint()..color = const Color(0xFF0A0A0D),
+    );
+    canvas.drawCircle(
+      platterCenter,
+      wellR,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.4
+        ..shader = LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            Colors.black.withValues(alpha: 0.72),
+            Colors.transparent,
+            Colors.white.withValues(alpha: 0.16),
+          ],
+        ).createShader(Rect.fromCircle(center: platterCenter, radius: wellR)),
+    );
+
+    // 6. 左下角经典 Technics 风格频闪灯塔（Strobe Pilot Lamp）
+    final lampPos = Offset(w * 0.095, h * 0.885);
+    final lampR = math.max(5.5, w * 0.025);
+    // 金属灯座阴影与外环
+    canvas.drawCircle(
+      lampPos + const Offset(1.5, 2.5),
+      lampR * 1.25,
+      Paint()
+        ..color = Colors.black.withValues(alpha: 0.65)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3),
+    );
+    canvas.drawCircle(
+      lampPos,
+      lampR * 1.2,
+      Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Color(0xFF4B4E5A), Color(0xFF1A1B22)],
+        ).createShader(Rect.fromCircle(center: lampPos, radius: lampR * 1.2)),
+    );
+    if (isPlaying) {
+      // 播放时点亮暖橙红频闪光晕（#FF6A45）
+      canvas.drawCircle(
+        lampPos,
+        lampR * 2.8,
+        Paint()
+          ..shader = RadialGradient(
+            colors: [
+              const Color(0xFFFF6A45).withValues(alpha: 0.55),
+              const Color(0xFFFF4D24).withValues(alpha: 0.16),
+              Colors.transparent,
+            ],
+            stops: const [0.0, 0.45, 1.0],
+          ).createShader(Rect.fromCircle(center: lampPos, radius: lampR * 2.8)),
+      );
+      canvas.drawCircle(
+        lampPos,
+        lampR * 0.62,
+        Paint()..color = const Color(0xFFFF885C),
+      );
+      canvas.drawCircle(
+        lampPos - Offset(lampR * 0.14, lampR * 0.14),
+        lampR * 0.26,
+        Paint()..color = const Color(0xFFFFE4D6),
+      );
+    } else {
+      canvas.drawCircle(
+        lampPos,
+        lampR * 0.58,
+        Paint()..color = const Color(0xFF3A221C),
+      );
+    }
+
+    // 7. 左上角微型电源 / 33⅓ 转速指示灯 + 精密方键
+    final btnRect = RRect.fromRectAndRadius(
+      Rect.fromLTWH(w * 0.055, h * 0.055, w * 0.075, h * 0.044),
+      Radius.circular(w * 0.012),
+    );
+    canvas.drawRRect(btnRect, Paint()..color = const Color(0xFF121318));
+    canvas.drawRRect(
+      btnRect.deflate(1.2),
+      Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color(0xFF353844), Color(0xFF1D1F27)],
+        ).createShader(btnRect.outerRect),
+    );
+    final ledCenter = Offset(w * 0.092, h * 0.077);
+    canvas.drawCircle(
+      ledCenter,
+      math.max(1.8, w * 0.007),
+      Paint()
+        ..color = isPlaying
+            ? accent.withValues(alpha: 0.95)
+            : Colors.white.withValues(alpha: 0.18),
+    );
+
+    // 8. 右侧唱臂停放卡扣（Arm Rest Clip，对应暂停时唱臂归位位置）
+    final restPos = Offset(w * 0.892, h * 0.485);
+    final restR = math.max(4.0, w * 0.016);
+    canvas.drawCircle(
+      restPos + const Offset(1.0, 2.0),
+      restR * 1.15,
+      Paint()
+        ..color = Colors.black.withValues(alpha: 0.55)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2),
+    );
+    canvas.drawCircle(
+      restPos,
+      restR,
+      Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Color(0xFF545866), Color(0xFF1E2028)],
+        ).createShader(Rect.fromCircle(center: restPos, radius: restR)),
+    );
+    // U 型卡扣凹槽
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromCenter(
+          center: restPos - Offset(restR * 0.25, 0),
+          width: restR * 1.35,
+          height: restR * 0.72,
+        ),
+        Radius.circular(restR * 0.25),
+      ),
+      Paint()..color = const Color(0xFF0E0F14),
     );
   }
 
   @override
-  bool shouldRepaint(covariant _TurntablePlatterPainter oldDelegate) => false;
+  bool shouldRepaint(_TurntablePlinthPainter old) =>
+      old.isPlaying != isPlaying ||
+      old.accent != accent ||
+      old.platterCenter != platterCenter ||
+      old.platterRadius != platterRadius;
 }
 
-/// 静止黑胶本体：深邃 PVC 基底 + 极细密纹 + 真实曲间留白分轨带 + Lead-in / Dead-wax 区域。
-class _VinylGroovesPainter extends CustomPainter {
-  const _VinylGroovesPainter();
+/// 机加工银铝斜边转盘（静止受光底环，让深黑胶唱片边缘产生极强的金属反衬）。
+class _TurntablePlatterBevelPainter extends CustomPainter {
+  const _TurntablePlatterBevelPainter({required this.isPlaying});
+
+  final bool isPlaying;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = size.center(Offset.zero);
+    final radius = size.width / 2;
+    final rect = Rect.fromCircle(center: center, radius: radius);
+
+    // 1. 银铝转盘斜坡底座（高质感冷银渐变，左上亮、右下沉稳枪灰）
+    canvas.drawCircle(
+      center,
+      radius,
+      Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            Color(0xFFA7ABB6),
+            Color(0xFF6B6F7B),
+            Color(0xFF333640),
+            Color(0xFF4A4D58),
+          ],
+          stops: [0.0, 0.34, 0.76, 1.0],
+        ).createShader(rect),
+    );
+
+    // 2. 金属车削锥形反射（赋予铝盘斜坡圆锥立体感）
+    canvas.drawCircle(
+      center,
+      radius,
+      Paint()
+        ..shader = SweepGradient(
+          transform: const GradientRotation(-math.pi * 0.72),
+          colors: [
+            Colors.black.withValues(alpha: 0.30),
+            Colors.white.withValues(alpha: 0.26),
+            Colors.black.withValues(alpha: 0.34),
+            Colors.white.withValues(alpha: 0.18),
+            Colors.black.withValues(alpha: 0.30),
+          ],
+          stops: const [0.0, 0.22, 0.50, 0.74, 1.0],
+        ).createShader(rect),
+    );
+
+    // 3. 频闪点槽暗底带（承托三排凸起亮银频闪圆点）
+    canvas.drawCircle(
+      center,
+      radius * 0.962,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = radius * 0.056
+        ..color = const Color(0xFF191B21).withValues(alpha: 0.82),
+    );
+
+    // 4. 外缘 1px 机加工锐利高光边
+    canvas.drawCircle(
+      center,
+      radius - 0.6,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.2
+        ..shader = LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            Colors.white.withValues(alpha: 0.55),
+            Colors.white.withValues(alpha: 0.10),
+            Colors.black.withValues(alpha: 0.55),
+          ],
+        ).createShader(rect),
+    );
+  }
+
+  @override
+  bool shouldRepaint(_TurntablePlatterBevelPainter old) =>
+      old.isPlaying != isPlaying;
+}
+
+/// Technics SL-1200 经典三排交错银色频闪刻度点（随转盘一同旋转）。
+class _PlatterStrobeDotsPainter extends CustomPainter {
+  const _PlatterStrobeDotsPainter();
 
   @override
   void paint(Canvas canvas, Size size) {
     final center = size.center(Offset.zero);
     final radius = size.width / 2;
 
-    // 1. 黑胶碟片对唱盘垫的近景接触阴影
+    final bigDot = Paint()..color = const Color(0xFFDDE1EB).withValues(alpha: 0.78);
+    final smallDot = Paint()..color = const Color(0xFFB4BAC8).withValues(alpha: 0.56);
+
+    const count = 72;
+    final rMid = radius * 0.962;
+    final rOuter = radius * 0.980;
+    final rInner = radius * 0.944;
+    final bigR = math.max(0.85, radius * 0.0072);
+    final smallR = math.max(0.55, radius * 0.0046);
+
+    for (var i = 0; i < count; i++) {
+      final theta = (i / count) * math.pi * 2;
+      final cosT = math.cos(theta);
+      final sinT = math.sin(theta);
+      // 中排大频闪点
+      canvas.drawCircle(
+        Offset(center.dx + cosT * rMid, center.dy + sinT * rMid),
+        bigR,
+        bigDot,
+      );
+      // 外排与内排半相位交错小频闪点
+      final halfTheta = ((i + 0.5) / count) * math.pi * 2;
+      final cosH = math.cos(halfTheta);
+      final sinH = math.sin(halfTheta);
+      canvas.drawCircle(
+        Offset(center.dx + cosH * rOuter, center.dy + sinH * rOuter),
+        smallR,
+        smallDot,
+      );
+      canvas.drawCircle(
+        Offset(center.dx + cosH * rInner, center.dy + sinH * rInner),
+        smallR,
+        smallDot,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _PlatterStrobeDotsPainter oldDelegate) => false;
+}
+
+/// 静止层：左下角频闪灯映照在旋转铝盘外缘的暖橙色反光弧。
+class _PlatterStrobeGlowPainter extends CustomPainter {
+  const _PlatterStrobeGlowPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = size.center(Offset.zero);
+    final radius = size.width / 2;
+    final glowOrigin = Offset(center.dx - radius * 0.78, center.dy + radius * 0.72);
     canvas.drawCircle(
-      center + Offset(radius * 0.006, radius * 0.012),
-      radius * 1.004,
+      center,
+      radius * 0.962,
       Paint()
-        ..color = Colors.black.withValues(alpha: 0.65)
-        ..maskFilter = MaskFilter.blur(BlurStyle.normal, radius * 0.015),
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = radius * 0.065
+        ..blendMode = BlendMode.screen
+        ..shader = RadialGradient(
+          colors: [
+            const Color(0xFFFF6E42).withValues(alpha: 0.78),
+            const Color(0xFFFF4D22).withValues(alpha: 0.24),
+            Colors.transparent,
+          ],
+          stops: const [0.0, 0.45, 1.0],
+        ).createShader(
+          Rect.fromCircle(center: glowOrigin, radius: radius * 0.48),
+        ),
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _PlatterStrobeGlowPainter oldDelegate) => false;
+}
+
+/// 高拟真黑胶本体 + `BlendMode.colorDodge` 双色温棚拍各向异性蝴蝶高光（静态离屏缓存）：
+/// 借鉴 `Gitguy268/realistic-vinyl-player` 与 `rauchg/vinyl` 物理光学模型：
+/// 1. 底层为深邃漆黑 PVC（`#070709`）+ 动态起伏密纹脊线 + 3 条漆黑静音曲间带 + 光滑 dead-wax；
+/// 2. 上层用 `BlendMode.colorDodge` 叠暖钨丝白 + 冷银蓝双对角高光扇叶，只提亮有调制密纹的区域，
+///    静音分轨带保持深黑对比，产生真实的液态银丝光泽！
+class _VinylDiscPhotorealPainter extends CustomPainter {
+  const _VinylDiscPhotorealPainter({required this.accent});
+
+  final Color accent;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = size.center(Offset.zero);
+    final radius = size.width / 2;
+    final rect = Rect.fromCircle(center: center, radius: radius);
+
+    // 1. 黑胶碟片对银铝转盘的紧实接触阴影
+    canvas.drawCircle(
+      center + Offset(radius * 0.008, radius * 0.015),
+      radius * 1.006,
+      Paint()
+        ..color = Colors.black.withValues(alpha: 0.78)
+        ..maskFilter = MaskFilter.blur(BlurStyle.normal, radius * 0.022),
     );
 
-    // 2. 深邃聚氯乙烯黑胶本体渐变（含外沿倒角与内圈光滑 dead-wax 层次）
-    final basePaint = Paint()
-      ..shader = const RadialGradient(
-        colors: [
-          Color(0xFF0A0A0D), // 中心标签下方
-          Color(0xFF141419), // Run-out dead wax 光滑区
-          Color(0xFF0E0E12), // 音轨内侧
-          Color(0xFF16161C), // 音轨中段
-          Color(0xFF0D0D11), // 音轨外侧
-          Color(0xFF1A1A20), // Lead-in 边缘微隆
-          Color(0xFF09090C), // 极外侧黑边
-        ],
-        stops: [0.0, 0.46, 0.54, 0.72, 0.91, 0.972, 1.0],
-      ).createShader(Rect.fromCircle(center: center, radius: radius));
-    canvas.drawCircle(center, radius, basePaint);
+    // 2. 在独立离屏图层中合成黑胶 PVC + 密纹 + colorDodge 高光（避免影响底层转盘）
+    canvas.saveLayer(rect.inflate(2), Paint());
+    canvas.clipPath(Path()..addOval(rect));
 
-    // 3. 极细密音轨纹路（从 dead-wax 外沿 r=0.535 到 lead-in 内沿 r=0.958）
-    //    模拟真实 LP 唱片上的 4 首曲目段落与 3 条光滑分轨带（track bands）
-    const bandCenters = [0.645, 0.765, 0.875];
-    const bandHalfWidth = 0.011;
+    // 2a. 深邃漆黑聚氯乙烯 PVC 基底
+    canvas.drawCircle(
+      center,
+      radius,
+      Paint()
+        ..shader = const RadialGradient(
+          colors: [
+            Color(0xFF060608), // 中心标签下方
+            Color(0xFF0D0E12), // Run-out dead wax 光滑区
+            Color(0xFF09090C), // 内圈音轨起始
+            Color(0xFF13141A), // 中段音轨
+            Color(0xFF0B0C10), // 外圈音轨
+            Color(0xFF1B1C24), // Lead-in 外沿微隆倒角
+            Color(0xFF070709), // 最外侧黑边
+          ],
+          stops: [0.0, 0.42, 0.48, 0.70, 0.92, 0.976, 1.0],
+        ).createShader(rect),
+    );
 
-    final grooveLight = Paint()
+    // 2b. 高动态密纹与 3 条真实曲间静音黑带（Silent Track Bands）
+    //     静音带保持深黑（#050507），音轨区用微幅亮灰脊线供 colorDodge 捕捉银光！
+    const bandCenters = [0.605, 0.735, 0.858];
+    const bandHalfWidth = 0.012;
+
+    final ridgePaint = Paint()
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 0.55;
-    final grooveDark = Paint()
+      ..strokeWidth = 0.58;
+    final troughPaint = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = 0.65;
 
-    final pitch = math.max(1.15, radius * 0.0105);
+    final pitch = math.max(1.05, radius * 0.0092);
     var idx = 0;
-    for (var r = radius * 0.535; r < radius * 0.958; r += pitch) {
+    for (var r = radius * 0.478; r < radius * 0.962; r += pitch) {
       final frac = r / radius;
       var inBand = false;
       for (final b in bandCenters) {
@@ -443,62 +845,143 @@ class _VinylGroovesPainter extends CustomPainter {
       }
 
       if (inBand) {
-        // 曲间光滑分隔带：更深沉微亮的反光面
-        grooveDark.color = Colors.black.withValues(alpha: 0.34);
-        canvas.drawCircle(center, r, grooveDark);
+        // 曲间静音分隔带：极深纯黑，让 colorDodge 穿过去后依然保持深黑断层！
+        troughPaint.color = const Color(0xFF040406);
+        canvas.drawCircle(center, r, troughPaint);
       } else {
-        // 音乐动态起伏带来的沟槽密度与深浅微差
-        final mod =
+        // 真实音乐响度起伏（低频强段落沟槽宽亮、安静段落细腻深沉）
+        final phrase =
             0.5 +
-            0.3 * math.sin(idx * 0.73 + frac * 18.0) +
-            0.2 * math.cos(idx * 1.91);
-        grooveLight.color = Colors.white.withValues(
-          alpha: 0.022 + 0.036 * mod.clamp(0.0, 1.0),
-        );
-        canvas.drawCircle(center, r, grooveLight);
+            0.28 * math.sin(frac * 34.0 + 0.8) +
+            0.22 * math.cos(idx * 1.37 + frac * 12.0);
+        final v = (24 + 28 * phrase.clamp(0.0, 1.0)).round();
+        ridgePaint.color = Color.fromARGB(255, v, v + 1, v + 5);
+        canvas.drawCircle(center, r, ridgePaint);
 
-        grooveDark.color = Colors.black.withValues(
-          alpha: 0.24 + 0.16 * (1.0 - mod.clamp(0.0, 1.0)),
-        );
-        canvas.drawCircle(center, r + pitch * 0.48, grooveDark);
+        troughPaint.color = const Color(0xFF07070A);
+        canvas.drawCircle(center, r + pitch * 0.5, troughPaint);
       }
       idx++;
     }
 
-    // 4. 光滑 Dead-Wax 区域（标签与音轨之间）的一圈细微锁槽（run-out lock groove）
+    // 2c. 光滑 Dead-Wax 区域（r=0.38..0.475）与锁槽（Run-out lock groove）
     canvas.drawCircle(
       center,
-      radius * 0.485,
+      radius * 0.432,
       Paint()
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 0.75
-        ..color = Colors.white.withValues(alpha: 0.055),
+        ..strokeWidth = 0.7
+        ..color = const Color(0xFF282A33),
     );
     canvas.drawCircle(
       center,
-      radius * 0.532,
+      radius * 0.474,
       Paint()
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 0.9
-        ..color = Colors.black.withValues(alpha: 0.48),
+        ..strokeWidth = 1.0
+        ..color = const Color(0xFF040406),
     );
 
-    // 5. 外圈 Lead-in 引导槽环
+    // 2d. 核心：世界空间静止 `BlendMode.colorDodge` 双色温棚拍蝴蝶高光！
+    //     主扇叶（左上暖钨丝柔光箱 `#C8BEB0`），对侧副扇叶（右下冷银蓝补光 `#8EA0B8`）
+    canvas.save();
+    final grooveRing = Path()
+      ..fillType = PathFillType.evenOdd
+      ..addOval(Rect.fromCircle(center: center, radius: radius * 0.992))
+      ..addOval(Rect.fromCircle(center: center, radius: radius * 0.375));
+    canvas.clipPath(grooveRing);
+
     canvas.drawCircle(
       center,
-      radius * 0.962,
+      radius,
+      Paint()
+        ..blendMode = BlendMode.colorDodge
+        ..shader = const SweepGradient(
+          transform: GradientRotation(-math.pi * 0.77),
+          colors: [
+            Color(0xFF000000),
+            Color(0xFF242220),
+            Color(0xFFA89F92),
+            Color(0xFFD6CCBE), // 暖钨丝主高光脊
+            Color(0xFFA89F92),
+            Color(0xFF242220),
+            Color(0xFF000000),
+            Color(0xFF000000),
+            Color(0xFF181C22),
+            Color(0xFF7C8CA2),
+            Color(0xFFA2B4CC), // 冷银蓝对侧柔光带
+            Color(0xFF7C8CA2),
+            Color(0xFF181C22),
+            Color(0xFF000000),
+          ],
+          stops: [
+            0.0,
+            0.06,
+            0.12,
+            0.15,
+            0.18,
+            0.24,
+            0.30,
+            0.50,
+            0.57,
+            0.625,
+            0.65,
+            0.675,
+            0.73,
+            0.80,
+          ],
+        ).createShader(rect),
+    );
+
+    // 2e. 第二层微弱清漆镜面细光丝 + 微量棱镜衍射色散（`BlendMode.screen`）
+    canvas.drawCircle(
+      center,
+      radius,
+      Paint()
+        ..blendMode = BlendMode.screen
+        ..shader = SweepGradient(
+          transform: const GradientRotation(-math.pi * 0.77),
+          colors: [
+            Colors.transparent,
+            const Color(0xFFFFF4E6).withValues(alpha: 0.16),
+            accent.withValues(alpha: 0.08),
+            Colors.transparent,
+            const Color(0xFFD6E8FF).withValues(alpha: 0.11),
+            Colors.transparent,
+          ],
+          stops: const [0.125, 0.148, 0.168, 0.21, 0.65, 0.70],
+        ).createShader(rect),
+    );
+    canvas.restore();
+
+    // 2f. 外缘 PVC 倒角清晰双高光（左上亮银、右下深黑）
+    canvas.drawCircle(
+      center,
+      radius - 0.7,
       Paint()
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 0.9
-        ..color = Colors.white.withValues(alpha: 0.065),
+        ..strokeWidth = 1.4
+        ..shader = LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            Colors.white.withValues(alpha: 0.36),
+            Colors.white.withValues(alpha: 0.06),
+            Colors.black.withValues(alpha: 0.55),
+            Colors.white.withValues(alpha: 0.12),
+          ],
+          stops: const [0.0, 0.36, 0.74, 1.0],
+        ).createShader(rect),
     );
+
+    canvas.restore();
   }
 
   @override
-  bool shouldRepaint(covariant _VinylGroovesPainter oldDelegate) => false;
+  bool shouldRepaint(_VinylDiscPhotorealPainter old) => old.accent != accent;
 }
 
-/// 极微弱随盘面旋转的微差纹理（不破坏固定光源，仅给视觉提供微妙的旋转锚点）。
+/// 极微弱随盘面旋转的微差纹理与 dead-wax 手刻编号弧（不破坏固定光源）。
 class _VinylRotatingGrainPainter extends CustomPainter {
   const _VinylRotatingGrainPainter();
 
@@ -507,36 +990,36 @@ class _VinylRotatingGrainPainter extends CustomPainter {
     final center = size.center(Offset.zero);
     final radius = size.width / 2;
 
-    // 极微弱的径向压制色差（透明度 < 0.035，保证不会像假高光一样转圈）
-    final subtlePaint = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = radius * 0.38
-      ..shader = SweepGradient(
-        colors: [
-          Colors.transparent,
-          Colors.white.withValues(alpha: 0.026),
-          Colors.transparent,
-          Colors.black.withValues(alpha: 0.045),
-          Colors.transparent,
-          Colors.white.withValues(alpha: 0.022),
-          Colors.transparent,
-        ],
-        stops: const [0.0, 0.18, 0.35, 0.56, 0.72, 0.86, 1.0],
-      ).createShader(Rect.fromCircle(center: center, radius: radius));
-    canvas.drawCircle(center, radius * 0.73, subtlePaint);
+    // 极微弱的压制反光微差（<= 0.025 alpha）
+    canvas.drawCircle(
+      center,
+      radius * 0.71,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = radius * 0.42
+        ..shader = SweepGradient(
+          colors: [
+            Colors.transparent,
+            Colors.white.withValues(alpha: 0.022),
+            Colors.transparent,
+            Colors.black.withValues(alpha: 0.035),
+            Colors.transparent,
+          ],
+          stops: const [0.0, 0.22, 0.44, 0.72, 1.0],
+        ).createShader(Rect.fromCircle(center: center, radius: radius)),
+    );
 
-    // Dead-wax 区域内一条极细的手刻矩阵编号弧线（Run-out matrix etching）
-    final etchPaint = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 0.65
-      ..strokeCap = StrokeCap.round
-      ..color = Colors.white.withValues(alpha: 0.09);
+    // Dead-wax 手刻矩阵编号微弧（Matrix etching）
     canvas.drawArc(
-      Rect.fromCircle(center: center, radius: radius * 0.498),
-      0.4,
-      0.34,
+      Rect.fromCircle(center: center, radius: radius * 0.425),
+      0.35,
+      0.32,
       false,
-      etchPaint,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 0.6
+        ..strokeCap = StrokeCap.round
+        ..color = Colors.white.withValues(alpha: 0.12),
     );
   }
 
@@ -544,7 +1027,7 @@ class _VinylRotatingGrainPainter extends CustomPainter {
   bool shouldRepaint(covariant _VinylRotatingGrainPainter oldDelegate) => false;
 }
 
-/// 纸质中央标签叠加层：经典黑胶纸标压痕环（Pressing Ring）+ 外缘轻微暗角与纸质微噪感。
+/// 纸质中央标签叠加层：经典 LP 冲压双压痕环（Pressing Ring）+ 外缘凹台暗角。
 class _VinylLabelOverlayPainter extends CustomPainter {
   const _VinylLabelOverlayPainter();
 
@@ -562,9 +1045,9 @@ class _VinylLabelOverlayPainter extends CustomPainter {
           colors: [
             Colors.transparent,
             Colors.transparent,
-            Colors.black.withValues(alpha: 0.28),
+            Colors.black.withValues(alpha: 0.34),
           ],
-          stops: const [0.0, 0.84, 1.0],
+          stops: const [0.0, 0.82, 1.0],
         ).createShader(Rect.fromCircle(center: center, radius: radius)),
     );
 
@@ -575,8 +1058,8 @@ class _VinylLabelOverlayPainter extends CustomPainter {
       pressR,
       Paint()
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.2
-        ..color = Colors.black.withValues(alpha: 0.28),
+        ..strokeWidth = 1.25
+        ..color = Colors.black.withValues(alpha: 0.34),
     );
     canvas.drawCircle(
       center,
@@ -584,17 +1067,17 @@ class _VinylLabelOverlayPainter extends CustomPainter {
       Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = 0.8
-        ..color = Colors.white.withValues(alpha: 0.16),
+        ..color = Colors.white.withValues(alpha: 0.18),
     );
 
     // 纸标最外侧细微纸边线
     canvas.drawCircle(
       center,
-      radius - 0.7,
+      radius - 0.6,
       Paint()
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.2
-        ..color = Colors.white.withValues(alpha: 0.14),
+        ..strokeWidth = 1.1
+        ..color = Colors.white.withValues(alpha: 0.16),
     );
   }
 
@@ -602,103 +1085,14 @@ class _VinylLabelOverlayPainter extends CustomPainter {
   bool shouldRepaint(covariant _VinylLabelOverlayPainter oldDelegate) => false;
 }
 
-/// 顶层静止光学层：世界空间固定左上主光源的双对称各向异性“蝴蝶高光” + 边缘立体倒角。
-class _VinylOpticsOverlayPainter extends CustomPainter {
-  const _VinylOpticsOverlayPainter({required this.accent});
-
-  final Color accent;
+/// 顶层静止纸标环境受光罩层（让纸标左上受光、右下微暗，不随封面公转）。
+class _VinylTopCoatPainter extends CustomPainter {
+  const _VinylTopCoatPainter();
 
   @override
   void paint(Canvas canvas, Size size) {
     final center = size.center(Offset.zero);
-    final radius = size.width / 2;
-    final labelRadius = radius * 0.425;
-    final rect = Rect.fromCircle(center: center, radius: radius);
-
-    // 将蝴蝶高光裁切在黑胶环带（外沿至纸标外侧），避免把封面纸标洗白
-    canvas.save();
-    final ringPath = Path()
-      ..fillType = PathFillType.evenOdd
-      ..addOval(Rect.fromCircle(center: center, radius: radius * 0.992))
-      ..addOval(Rect.fromCircle(center: center, radius: labelRadius + 0.5));
-    canvas.clipPath(ringPath);
-
-    // 1. 主各向异性蝴蝶高光（对角双高光扇叶 + 垂直方向双暗部吸光扇叶）
-    //    参考真实黑胶微槽在左上顶光下的衍射分布
-    final sheenPaint = Paint()
-      ..shader = SweepGradient(
-        transform: const GradientRotation(-math.pi * 0.76),
-        colors: [
-          Colors.black.withValues(alpha: 0.20),
-          Colors.transparent,
-          Colors.white.withValues(alpha: 0.05),
-          const Color(0xFFF3F6FF).withValues(alpha: 0.24),
-          accent.withValues(alpha: 0.10),
-          Colors.white.withValues(alpha: 0.06),
-          Colors.transparent,
-          Colors.black.withValues(alpha: 0.26),
-          Colors.transparent,
-          Colors.white.withValues(alpha: 0.04),
-          const Color(0xFFEAF2FF).withValues(alpha: 0.18),
-          accent.withValues(alpha: 0.07),
-          Colors.white.withValues(alpha: 0.04),
-          Colors.transparent,
-          Colors.black.withValues(alpha: 0.20),
-        ],
-        stops: const [
-          0.0,
-          0.08,
-          0.14,
-          0.20,
-          0.235,
-          0.28,
-          0.35,
-          0.46,
-          0.58,
-          0.64,
-          0.70,
-          0.735,
-          0.78,
-          0.86,
-          1.0,
-        ],
-      ).createShader(rect);
-    canvas.drawCircle(center, radius, sheenPaint);
-
-    // 2. 第二层极锐利的细窄主光丝（模拟窗框/柔光箱的尖锐镜面反光）
-    final razorSheen = Paint()
-      ..shader = SweepGradient(
-        transform: const GradientRotation(-math.pi * 0.76),
-        colors: [
-          Colors.transparent,
-          Colors.white.withValues(alpha: 0.14),
-          Colors.transparent,
-          Colors.white.withValues(alpha: 0.09),
-          Colors.transparent,
-        ],
-        stops: const [0.175, 0.202, 0.228, 0.702, 0.728],
-      ).createShader(rect);
-    canvas.drawCircle(center, radius, razorSheen);
-
-    // 3. 左上顶光自然漫反射与右下轻微暗角（强化立体盘面感）
-    canvas.drawCircle(
-      center,
-      radius,
-      Paint()
-        ..shader = LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            Colors.white.withValues(alpha: 0.07),
-            Colors.transparent,
-            Colors.black.withValues(alpha: 0.16),
-          ],
-          stops: const [0.0, 0.45, 1.0],
-        ).createShader(rect),
-    );
-    canvas.restore();
-
-    // 4. 纸标上极克制的哑光斜向环境受光（静止，不随封面转）
+    final labelRadius = (size.width / 2) * 0.365;
     canvas.drawCircle(
       center,
       labelRadius,
@@ -707,40 +1101,20 @@ class _VinylOpticsOverlayPainter extends CustomPainter {
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
           colors: [
-            Colors.white.withValues(alpha: 0.10),
+            Colors.white.withValues(alpha: 0.11),
             Colors.transparent,
-            Colors.black.withValues(alpha: 0.14),
+            Colors.black.withValues(alpha: 0.18),
           ],
           stops: const [0.0, 0.48, 1.0],
         ).createShader(Rect.fromCircle(center: center, radius: labelRadius)),
     );
-
-    // 5. 唱片外缘双层倒角高光（左上亮、右下暗，模拟真实 PVC 倒角边）
-    canvas.drawCircle(
-      center,
-      radius - 0.7,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.4
-        ..shader = LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            Colors.white.withValues(alpha: 0.34),
-            Colors.white.withValues(alpha: 0.08),
-            Colors.black.withValues(alpha: 0.42),
-            Colors.white.withValues(alpha: 0.10),
-          ],
-          stops: const [0.0, 0.35, 0.75, 1.0],
-        ).createShader(rect),
-    );
   }
 
   @override
-  bool shouldRepaint(_VinylOpticsOverlayPainter old) => old.accent != accent;
+  bool shouldRepaint(covariant _VinylTopCoatPainter oldDelegate) => false;
 }
 
-/// 精密不锈钢唱盘中轴（静止光源：轴孔深影 + 金属柱体受光 + 向右下投射的细短阴影）。
+/// 精密不锈钢唱盘中轴（静止光源：轴孔深影 + 金属柱体受光 + 向右下投射的短斜影）。
 class _SpindlePainter extends CustomPainter {
   const _SpindlePainter({required this.spindleRadius});
 
@@ -752,33 +1126,27 @@ class _SpindlePainter extends CustomPainter {
     final r = spindleRadius;
 
     // 中轴投射在纸标上的短斜阴影（左上光 -> 右下）
-    final shadowPath = Path()
-      ..addOval(
-        Rect.fromCircle(
-          center: center + Offset(r * 0.42, r * 0.52),
-          radius: r * 1.05,
-        ),
-      );
-    canvas.drawPath(
-      shadowPath,
+    canvas.drawCircle(
+      center + Offset(r * 0.45, r * 0.56),
+      r * 1.08,
       Paint()
-        ..color = Colors.black.withValues(alpha: 0.50)
-        ..maskFilter = MaskFilter.blur(BlurStyle.normal, r * 0.45),
+        ..color = Colors.black.withValues(alpha: 0.56)
+        ..maskFilter = MaskFilter.blur(BlurStyle.normal, r * 0.42),
     );
 
     // 唱片中心轴孔黑边（微凹槽）
     canvas.drawCircle(
       center,
-      r * 1.18,
-      Paint()..color = const Color(0xFF0A0A0E),
+      r * 1.22,
+      Paint()..color = const Color(0xFF07070A),
     );
     canvas.drawCircle(
       center,
-      r * 1.18,
+      r * 1.22,
       Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = 0.85
-        ..color = Colors.white.withValues(alpha: 0.22),
+        ..color = Colors.white.withValues(alpha: 0.24),
     );
 
     // 不锈钢中轴本体
@@ -790,10 +1158,10 @@ class _SpindlePainter extends CustomPainter {
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
           colors: [
-            Color(0xFFF6F7FA),
-            Color(0xFFC2C6D2),
-            Color(0xFF5D616F),
-            Color(0xFF2E303A),
+            Color(0xFFFAFBFE),
+            Color(0xFFC5C9D6),
+            Color(0xFF5D6270),
+            Color(0xFF282A33),
           ],
           stops: [0.0, 0.34, 0.74, 1.0],
         ).createShader(Rect.fromCircle(center: center, radius: r)),
@@ -801,9 +1169,9 @@ class _SpindlePainter extends CustomPainter {
 
     // 顶部倒角镜面圆点
     canvas.drawCircle(
-      center - Offset(r * 0.26, r * 0.26),
+      center - Offset(r * 0.25, r * 0.25),
       r * 0.34,
-      Paint()..color = Colors.white.withValues(alpha: 0.58),
+      Paint()..color = Colors.white.withValues(alpha: 0.68),
     );
   }
 
@@ -811,28 +1179,28 @@ class _SpindlePainter extends CustomPainter {
   bool shouldRepaint(_SpindlePainter old) => old.spindleRadius != spindleRadius;
 }
 
-/// 唱臂静止转塔底座（不随唱臂旋转，保持左上顶光方向稳定）。
+/// 唱臂静止多级万向底座（含外圈机加工铝环、刻度防滑旋钮与抬臂拨杆）。
 class _TonearmBasePainter extends CustomPainter {
   const _TonearmBasePainter();
 
   static Offset pivotOf(Size size) =>
-      Offset(size.width * 0.68, size.height * 0.20);
+      Offset(size.width * 0.62, size.height * 0.19);
 
   @override
   void paint(Canvas canvas, Size size) {
     final pivot = pivotOf(size);
-    final outerR = size.width * 0.27;
+    final outerR = size.width * 0.31;
 
-    // 底座投射阴影
+    // 底座落地投影
     canvas.drawCircle(
-      pivot + Offset(outerR * 0.14, outerR * 0.22),
-      outerR * 1.04,
+      pivot + Offset(outerR * 0.14, outerR * 0.24),
+      outerR * 1.05,
       Paint()
-        ..color = Colors.black.withValues(alpha: 0.48)
-        ..maskFilter = MaskFilter.blur(BlurStyle.normal, outerR * 0.24),
+        ..color = Colors.black.withValues(alpha: 0.56)
+        ..maskFilter = MaskFilter.blur(BlurStyle.normal, outerR * 0.26),
     );
 
-    // 外圈机械底座盘（深钛灰阳极氧化铝）
+    // 外圈阳极黑底盘
     canvas.drawCircle(
       pivot,
       outerR,
@@ -841,43 +1209,43 @@ class _TonearmBasePainter extends CustomPainter {
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
           colors: [
-            Color(0xFF424552),
-            Color(0xFF23252E),
-            Color(0xFF14151B),
+            Color(0xFF474A57),
+            Color(0xFF22242D),
+            Color(0xFF101116),
           ],
           stops: [0.0, 0.55, 1.0],
         ).createShader(Rect.fromCircle(center: pivot, radius: outerR)),
     );
 
-    // 外圈精细高光倒角
+    // 外圈锐利倒角高光
     canvas.drawCircle(
       pivot,
       outerR - 0.6,
       Paint()
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.2
+        ..strokeWidth = 1.25
         ..shader = LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
           colors: [
-            Colors.white.withValues(alpha: 0.34),
+            Colors.white.withValues(alpha: 0.38),
             Colors.white.withValues(alpha: 0.06),
-            Colors.black.withValues(alpha: 0.45),
+            Colors.black.withValues(alpha: 0.55),
           ],
         ).createShader(Rect.fromCircle(center: pivot, radius: outerR)),
     );
 
-    // 内圈刻度防滑环（Anti-skate collar）
-    final midR = outerR * 0.72;
+    // 内圈机加工亮银阶梯环
+    final midR = outerR * 0.74;
     canvas.drawCircle(
       pivot,
       midR,
       Paint()
         ..shader = const RadialGradient(
-          center: Alignment(-0.3, -0.3),
+          center: Alignment(-0.35, -0.35),
           colors: [
-            Color(0xFF333642),
-            Color(0xFF1A1C23),
+            Color(0xFF3E424F),
+            Color(0xFF1B1D25),
           ],
         ).createShader(Rect.fromCircle(center: pivot, radius: midR)),
     );
@@ -886,8 +1254,29 @@ class _TonearmBasePainter extends CustomPainter {
       midR,
       Paint()
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 0.9
-        ..color = Colors.white.withValues(alpha: 0.16),
+        ..strokeWidth = 1.0
+        ..color = Colors.white.withValues(alpha: 0.22),
+    );
+
+    // 右侧微型防滑调节旋钮（Anti-skate dial）
+    final dialPos = pivot + Offset(outerR * 0.78, outerR * 0.45);
+    final dialR = outerR * 0.22;
+    canvas.drawCircle(
+      dialPos,
+      dialR,
+      Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Color(0xFF9EA4B3), Color(0xFF2F323C)],
+        ).createShader(Rect.fromCircle(center: dialPos, radius: dialR)),
+    );
+    canvas.drawLine(
+      dialPos,
+      dialPos + Offset(0, -dialR * 0.72),
+      Paint()
+        ..strokeWidth = 1.0
+        ..color = const Color(0xFFFF781C),
     );
   }
 
@@ -895,7 +1284,7 @@ class _TonearmBasePainter extends CustomPainter {
   bool shouldRepaint(covariant _TonearmBasePainter oldDelegate) => false;
 }
 
-/// 旋转的精密 S 型金属唱臂总成（配重锤 + 万向轴承盖 + 金属管身 + 阳极铝唱头与抬针杆）。
+/// 旋转的精密 S 型金属唱臂总成（滚花配重锤 + 万向轴承盖 + 拉丝不锈钢管身 + 阳极铝唱头与抬针杆）。
 class _TonearmArmPainter extends CustomPainter {
   const _TonearmArmPainter({
     required this.angleRad,
@@ -919,11 +1308,10 @@ class _TonearmArmPainter extends CustomPainter {
     canvas.translate(pivot.dx, pivot.dy);
     canvas.rotate(angleRad);
 
-    // S 型唱臂路径（以 pivot 为局部原点，向下延伸并向内优雅弯曲）
-    final tailEnd = Offset(0, -h * 0.145);
-    final elbow1 = Offset(w * 0.03, h * 0.34);
-    final elbow2 = Offset(-w * 0.02, h * 0.54);
-    final collar = Offset(-w * 0.22, h * 0.67);
+    final tailEnd = Offset(0, -h * 0.14);
+    final elbow1 = Offset(w * 0.04, h * 0.32);
+    final elbow2 = Offset(-w * 0.02, h * 0.52);
+    final collar = Offset(-w * 0.22, h * 0.65);
 
     final armPath = Path()
       ..moveTo(tailEnd.dx, tailEnd.dy)
@@ -937,29 +1325,29 @@ class _TonearmArmPainter extends CustomPainter {
         collar.dy,
       );
 
-    final tubeWidth = math.max(3.4, w * 0.056);
+    final tubeWidth = math.max(3.2, w * 0.058);
 
     // 1. 唱臂分离阴影（抬起时阴影偏移更大、更柔）
-    final shadowShift = Offset(3.0 + lift * 5.0, 5.0 + lift * 7.0);
+    final shadowShift = Offset(3.0 + lift * 5.0, 5.5 + lift * 7.0);
     canvas.drawPath(
       armPath.shift(shadowShift),
       Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = tubeWidth + 1.8
         ..strokeCap = StrokeCap.round
-        ..color = Colors.black.withValues(alpha: 0.44 - lift * 0.12)
+        ..color = Colors.black.withValues(alpha: 0.48 - lift * 0.12)
         ..maskFilter = MaskFilter.blur(
           BlurStyle.normal,
           2.6 + lift * 3.8,
         ),
     );
 
-    // 2. 配重锤（Counterweight，位于转轴后方）
-    final cwWidth = math.max(10.0, w * 0.165);
-    final cwHeight = math.max(14.0, h * 0.095);
+    // 2. 精密滚花配重锤（Counterweight）
+    final cwWidth = math.max(10.0, w * 0.18);
+    final cwHeight = math.max(14.0, h * 0.092);
     final cwRect = RRect.fromRectAndRadius(
       Rect.fromCenter(
-        center: Offset(0, -h * 0.11),
+        center: Offset(0, -h * 0.105),
         width: cwWidth,
         height: cwHeight,
       ),
@@ -968,7 +1356,7 @@ class _TonearmArmPainter extends CustomPainter {
     canvas.drawRRect(
       cwRect.shift(shadowShift * 0.65),
       Paint()
-        ..color = Colors.black.withValues(alpha: 0.42)
+        ..color = Colors.black.withValues(alpha: 0.46)
         ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2.5),
     );
     canvas.drawRRect(
@@ -979,20 +1367,27 @@ class _TonearmArmPainter extends CustomPainter {
           end: Alignment.centerRight,
           colors: [
             Color(0xFF9EA4B3),
-            Color(0xFFE7EAF2),
+            Color(0xFFF0F2F8),
             Color(0xFF646978),
-            Color(0xFF2E313B),
+            Color(0xFF282B34),
           ],
           stops: [0.0, 0.30, 0.72, 1.0],
         ).createShader(cwRect.outerRect),
     );
-    // 配重锤刻度环
+    // 配重刻度环（带细微橙色标线）
     canvas.drawLine(
-      Offset(-cwWidth * 0.48, -h * 0.075),
-      Offset(cwWidth * 0.48, -h * 0.075),
+      Offset(-cwWidth * 0.48, -h * 0.072),
+      Offset(cwWidth * 0.48, -h * 0.072),
       Paint()
-        ..strokeWidth = 1.1
-        ..color = Colors.black.withValues(alpha: 0.55),
+        ..strokeWidth = 1.15
+        ..color = Colors.black.withValues(alpha: 0.58),
+    );
+    canvas.drawLine(
+      Offset(-cwWidth * 0.14, -h * 0.072),
+      Offset(cwWidth * 0.14, -h * 0.072),
+      Paint()
+        ..strokeWidth = 1.4
+        ..color = const Color(0xFFFF781C),
     );
 
     // 3. 金属唱臂管身（暗描边 + 拉丝不锈钢主色 + 偏移镜面高光线）
@@ -1002,7 +1397,7 @@ class _TonearmArmPainter extends CustomPainter {
         ..style = PaintingStyle.stroke
         ..strokeWidth = tubeWidth + 1.2
         ..strokeCap = StrokeCap.round
-        ..color = const Color(0xFF282B34),
+        ..color = const Color(0xFF22252E),
     );
     canvas.drawPath(
       armPath,
@@ -1010,7 +1405,7 @@ class _TonearmArmPainter extends CustomPainter {
         ..style = PaintingStyle.stroke
         ..strokeWidth = tubeWidth
         ..strokeCap = StrokeCap.round
-        ..color = const Color(0xFFBFC5D4),
+        ..color = const Color(0xFFC5CBD8),
     );
     canvas.drawPath(
       armPath.shift(const Offset(-0.7, -0.5)),
@@ -1018,11 +1413,11 @@ class _TonearmArmPainter extends CustomPainter {
         ..style = PaintingStyle.stroke
         ..strokeWidth = math.max(1.1, tubeWidth * 0.30)
         ..strokeCap = StrokeCap.round
-        ..color = const Color(0xFFF7F8FC).withValues(alpha: 0.85),
+        ..color = const Color(0xFFFAFBFD).withValues(alpha: 0.90),
     );
 
-    // 4. 万向节中心金属轴帽（覆盖管身穿过转轴处）
-    final capR = w * 0.135;
+    // 4. 万向节中心金属轴帽与轴承螺钉
+    final capR = w * 0.15;
     canvas.drawCircle(
       Offset.zero,
       capR,
@@ -1031,21 +1426,21 @@ class _TonearmArmPainter extends CustomPainter {
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
           colors: [
-            Color(0xFFE6E9F2),
-            Color(0xFF9DA3B3),
-            Color(0xFF474B58),
+            Color(0xFFEEF0F7),
+            Color(0xFF9EA4B4),
+            Color(0xFF424653),
           ],
         ).createShader(Rect.fromCircle(center: Offset.zero, radius: capR)),
     );
     canvas.drawCircle(
       Offset.zero,
       capR * 0.44,
-      Paint()..color = const Color(0xFF252832),
+      Paint()..color = const Color(0xFF21242D),
     );
     canvas.drawCircle(
       Offset(-capR * 0.12, -capR * 0.12),
       capR * 0.18,
-      Paint()..color = Colors.white.withValues(alpha: 0.45),
+      Paint()..color = Colors.white.withValues(alpha: 0.50),
     );
 
     // 5. 唱头与锁紧套环（Headshell + Cartridge + Finger Lift）
@@ -1053,19 +1448,21 @@ class _TonearmArmPainter extends CustomPainter {
     canvas.translate(collar.dx, collar.dy);
     canvas.rotate(0.76);
 
-    final hsWidth = math.max(12.5, w * 0.165);
-    final hsHeight = math.max(23.0, h * 0.135);
+    final hsWidth = math.max(12.0, w * 0.175);
+    final hsHeight = math.max(22.0, h * 0.128);
 
     // 锁紧套环（Collar nut）
-    final collarRect = RRect.fromRectAndRadius(
-      Rect.fromCenter(
-        center: Offset(0, -hsHeight * 0.48),
-        width: tubeWidth * 1.7,
-        height: hsHeight * 0.22,
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromCenter(
+          center: Offset(0, -hsHeight * 0.48),
+          width: tubeWidth * 1.75,
+          height: hsHeight * 0.22,
+        ),
+        const Radius.circular(1.5),
       ),
-      const Radius.circular(1.5),
+      Paint()..color = const Color(0xFFDCE0EB),
     );
-    canvas.drawRRect(collarRect, Paint()..color = const Color(0xFFD5D9E4));
 
     // 手指抬针拨杆（Finger lift）
     final liftPath = Path()
@@ -1082,7 +1479,7 @@ class _TonearmArmPainter extends CustomPainter {
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1.6
         ..strokeCap = StrokeCap.round
-        ..color = const Color(0xFFD8DCE6),
+        ..color = const Color(0xFFE0E4EE),
     );
 
     // 唱头外壳阴影
@@ -1093,7 +1490,7 @@ class _TonearmArmPainter extends CustomPainter {
     canvas.drawRRect(
       hsRect.shift(Offset(2.0 + lift * 3.5, 3.0 + lift * 4.5)),
       Paint()
-        ..color = Colors.black.withValues(alpha: 0.48 - lift * 0.12)
+        ..color = Colors.black.withValues(alpha: 0.52 - lift * 0.12)
         ..maskFilter = MaskFilter.blur(BlurStyle.normal, 2.5 + lift * 2.5),
     );
 
@@ -1105,23 +1502,22 @@ class _TonearmArmPainter extends CustomPainter {
           begin: Alignment.centerLeft,
           end: Alignment.centerRight,
           colors: [
-            Color(0xFF3E414E),
-            Color(0xFF1F212A),
-            Color(0xFF14151B),
+            Color(0xFF424552),
+            Color(0xFF1E2029),
+            Color(0xFF121319),
           ],
         ).createShader(hsRect.outerRect),
     );
-    // 唱头顶部边缘高光
     canvas.drawRRect(
       hsRect,
       Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1.0
-        ..color = Colors.white.withValues(alpha: 0.24),
+        ..color = Colors.white.withValues(alpha: 0.26),
     );
 
     // 双颗精密安装螺丝
-    final screwPaint = Paint()..color = const Color(0xFFC8CDD9);
+    final screwPaint = Paint()..color = const Color(0xFFD0D5E2);
     canvas.drawCircle(
       Offset(-hsWidth * 0.20, -hsHeight * 0.14),
       1.25,
@@ -1133,18 +1529,17 @@ class _TonearmArmPainter extends CustomPainter {
       screwPaint,
     );
 
-    // 唱针前端强调色指示条（借鉴博朗经典细橙/主题色点缀）
-    final tipRect = RRect.fromRectAndRadius(
-      Rect.fromCenter(
-        center: Offset(0, hsHeight * 0.36),
-        width: hsWidth * 0.62,
-        height: 2.6,
-      ),
-      const Radius.circular(1.3),
-    );
+    // 唱针前端强调色指示条
     canvas.drawRRect(
-      tipRect,
-      Paint()..color = accent.withValues(alpha: 0.92),
+      RRect.fromRectAndRadius(
+        Rect.fromCenter(
+          center: Offset(0, hsHeight * 0.36),
+          width: hsWidth * 0.62,
+          height: 2.6,
+        ),
+        const Radius.circular(1.3),
+      ),
+      Paint()..color = accent.withValues(alpha: 0.94),
     );
 
     canvas.restore();

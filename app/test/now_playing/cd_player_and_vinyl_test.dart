@@ -215,14 +215,17 @@ void main() {
         await tester.pump();
 
         expect(
-          find.byKey(const ValueKey('now-playing.top-bar.cd-player')),
+          find.byKey(const ValueKey('now-playing.top-bar.style')),
           findsOneWidget,
         );
         await tester.tap(
-          find.byKey(const ValueKey('now-playing.top-bar.cd-player')),
+          find.byKey(const ValueKey('now-playing.top-bar.style')),
         );
-        await tester.pump();
-        await tester.pump(const Duration(milliseconds: 50));
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.byKey(const ValueKey('now-playing.style-menu.cdPlayer')),
+        );
+        await tester.pumpAndSettle();
 
         expect(
           container.read(nowPlayingStyleProvider),

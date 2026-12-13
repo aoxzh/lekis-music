@@ -8,6 +8,7 @@ import 'package:lekis/src/features/library/widgets/artwork.dart';
 import 'package:lekis/src/features/now_playing/lyrics_view.dart';
 import 'package:lekis/src/features/now_playing/now_playing_providers.dart';
 import 'package:lekis/src/features/now_playing/now_playing_style.dart';
+import 'package:lekis/src/features/now_playing/now_playing_style_menu.dart';
 import 'package:lekis/src/features/player/player_providers.dart';
 import 'package:lekis/src/features/player/queue_view.dart';
 import 'package:lekis/src/l10n/app_l10n.dart';
@@ -498,6 +499,11 @@ class _CdTopBar extends StatelessWidget {
                       : Icons.dark_mode_outlined,
                   size: 20,
                 ),
+              ),
+              NowPlayingStyleMenuButton(
+                key: const ValueKey('cd-player.style-menu'),
+                iconColor: fg,
+                iconSize: 20,
               ),
               IconButton(
                 key: const ValueKey('cd-player.exit'),

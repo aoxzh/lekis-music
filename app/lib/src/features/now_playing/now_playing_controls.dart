@@ -52,35 +52,8 @@ class _TopBar extends ConsumerWidget {
                         .set(dial ? NowPlayingPane.cover : NowPlayingPane.dial),
                   ),
                 ),
-              IconButton(
-                key: const ValueKey('now-playing.top-bar.cd-player'),
-                tooltip: context.l10n.styleCdPlayer,
-                constraints: const BoxConstraints(
-                  minWidth: LekisSizes.touchTargetMin,
-                  minHeight: LekisSizes.touchTargetMin,
-                ),
-                onPressed: () {
-                  ref
-                      .read(nowPlayingStyleProvider.notifier)
-                      .enterCdPlayer()
-                      .catchError((_) {});
-                },
-                icon: const Icon(Icons.album_outlined),
-              ),
-              IconButton(
-                key: const ValueKey('now-playing.top-bar.walkman'),
-                tooltip: context.l10n.styleWalkman,
-                constraints: const BoxConstraints(
-                  minWidth: LekisSizes.touchTargetMin,
-                  minHeight: LekisSizes.touchTargetMin,
-                ),
-                onPressed: () {
-                  ref
-                      .read(nowPlayingStyleProvider.notifier)
-                      .enterWalkman()
-                      .catchError((_) {});
-                },
-                icon: const Icon(Icons.voicemail_rounded),
+              const NowPlayingStyleMenuButton(
+                key: ValueKey('now-playing.top-bar.style'),
               ),
             ],
           ),
