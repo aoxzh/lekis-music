@@ -186,12 +186,12 @@ class _PlaylistHeader extends ConsumerWidget {
                     if (queueTrackIds.isNotEmpty) ...[
                       LekisMenuAction(
                         'next',
-                        Icons.queue_play_next,
+                        Icons.queue_play_next_rounded,
                         QueueStrings.playNext,
                       ),
                       LekisMenuAction(
                         'queue',
-                        Icons.add_to_queue,
+                        Icons.add_to_queue_rounded,
                         QueueStrings.addToQueue,
                       ),
                     ],
@@ -214,38 +214,38 @@ class _PlaylistHeader extends ConsumerWidget {
                     ),
                     LekisMenuAction(
                       'duplicate',
-                      Icons.content_copy,
+                      Icons.content_copy_rounded,
                       PlaylistStrings.duplicate,
                     ),
                     if (onSort != null)
                       LekisMenuAction(
                         'sort',
-                        Icons.sort,
+                        Icons.sort_rounded,
                         PlaylistStrings.sortPlaylist,
                         startsGroup: true,
                       ),
                     if (onCopy != null)
                       LekisMenuAction(
                         'copy',
-                        Icons.playlist_add,
+                        Icons.playlist_add_rounded,
                         PlaylistStrings.copyPlaylist,
                       ),
                     if (onDedupe != null)
                       LekisMenuAction(
                         'dedupe',
-                        Icons.filter_list,
+                        Icons.filter_list_rounded,
                         PlaylistStrings.removeDuplicates,
                       ),
                     if (onCleanMissing != null)
                       LekisMenuAction(
                         'missing',
-                        Icons.playlist_remove,
+                        Icons.playlist_remove_rounded,
                         PlaylistStrings.removeMissing,
                       ),
                     if (onMerge != null)
                       LekisMenuAction(
                         'merge',
-                        Icons.merge,
+                        Icons.merge_rounded,
                         PlaylistStrings.mergePlaylist,
                       ),
                     if (onPushToServer != null)
@@ -257,12 +257,12 @@ class _PlaylistHeader extends ConsumerWidget {
                     if (onSelect != null)
                       LekisMenuAction(
                         'select',
-                        Icons.checklist,
+                        Icons.checklist_rounded,
                         PlaylistStrings.selectEntries,
                       ),
                     LekisMenuAction(
                       'delete',
-                      Icons.delete_outline,
+                      Icons.delete_outline_rounded,
                       PlaylistStrings.deletePlaylist,
                       startsGroup: true,
                       destructive: true,

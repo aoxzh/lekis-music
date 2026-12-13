@@ -322,7 +322,8 @@ class _NowPlayingLayoutState extends ConsumerState<_NowPlayingLayout>
     final size = MediaQuery.sizeOf(context);
     final short = context.heightClass < WindowHeightClass.medium;
     final verticalFold = fold.hasHinge && fold.hingeAxis == Axis.vertical;
-    final landscapeish = size.width >= 600 && size.width >= size.height * 0.95;
+    // 窗口宽度不足 720 dp 时自动回退为上下纵排，避免左右双栏在窄窗或方屏下挤压唱机与控制区。
+    final landscapeish = size.width >= 720 && size.width >= size.height * 0.95;
     final desktopPanels = usesNowPlayingSidePanels(context);
 
     // Without a track the view shows its centred empty state instead of a
@@ -471,7 +472,42 @@ class _NowPlayingLayoutState extends ConsumerState<_NowPlayingLayout>
         }
       } else {
         mode = 'cover|controls';
-        regions = _Split(fraction: 0.5, first: artwork, second: controls());
+        // 宽屏无侧栏时将双栏舞台居中约束在舒适宽度内并限制封面/唱机上限，
+        // 消除超大屏幕下左重右轻与右上大面积死灰留白。
+        final stageArtwork = LayoutBuilder(
+          builder: (context, constraints) {
+            final pad =
+                (math.min(constraints.maxWidth, constraints.maxHeight) * 0.065)
+                    .clamp(16.0, 36.0);
+            return Padding(
+              padding: EdgeInsets.all(pad),
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(
+                    maxWidth: 460,
+                    maxHeight: 460,
+                  ),
+                  child: NowPlayingArtwork(
+                    showDial: pane == NowPlayingPane.dial,
+                  ),
+                ),
+              ),
+            );
+          },
+        );
+        final split = _Split(
+          fraction: 0.5,
+          first: stageArtwork,
+          second: controls(),
+        );
+        regions = verticalFold
+            ? split
+            : Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 1120),
+                  child: split,
+                ),
+              );
       }
 
       return SafeArea(

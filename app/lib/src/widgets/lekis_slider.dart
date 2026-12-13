@@ -40,6 +40,7 @@ class LekisSlider extends StatelessWidget {
     this.thumbRadius,
     this.overlayRadius,
     this.dense = false,
+    this.flush = false,
   });
 
   final double value;
@@ -70,6 +71,10 @@ class LekisSlider extends StatelessWidget {
   /// reserving 48 dp, so it fits the bar.
   final bool dense;
 
+  /// `true` removes Material's horizontal overlay inset and draws the track
+  /// edge-to-edge so it aligns strictly with neighbouring text and controls.
+  final bool flush;
+
   @override
   Widget build(BuildContext context) {
     final base = SliderTheme.of(context);
@@ -77,7 +82,8 @@ class LekisSlider extends StatelessWidget {
         trackHeight != null ||
         thumbRadius != null ||
         overlayRadius != null ||
-        dense;
+        dense ||
+        flush;
     Widget slider = Slider(
       value: value,
       min: min,
@@ -93,7 +99,8 @@ class LekisSlider extends StatelessWidget {
       slider = SliderTheme(
         data: base.copyWith(
           trackHeight: trackHeight,
-          padding: dense ? EdgeInsets.zero : null,
+          padding: (dense || flush) ? EdgeInsets.zero : null,
+          trackShape: flush ? const _FlushSliderTrackShape() : null,
           thumbShape: thumbRadius == null
               ? null
               : RoundSliderThumbShape(enabledThumbRadius: thumbRadius!),
@@ -142,6 +149,30 @@ class LekisSlider extends StatelessWidget {
         TargetPlatform.iOS || TargetPlatform.macOS => 0.1,
         _ => 0.05,
       };
+}
+
+/// Full-bleed rounded slider track with zero horizontal inset, so the track's
+/// start and end align strictly with neighbouring text and toolbars.
+class _FlushSliderTrackShape extends RoundedRectSliderTrackShape {
+  const _FlushSliderTrackShape();
+
+  @override
+  Rect getPreferredRect({
+    required RenderBox parentBox,
+    Offset offset = Offset.zero,
+    required SliderThemeData sliderTheme,
+    bool isEnabled = false,
+    bool isDiscrete = false,
+  }) {
+    final trackHeight = sliderTheme.trackHeight ?? LekisSliderGeometry.track;
+    final trackTop = offset.dy + (parentBox.size.height - trackHeight) / 2;
+    return Rect.fromLTWH(
+      offset.dx,
+      trackTop,
+      parentBox.size.width,
+      trackHeight,
+    );
+  }
 }
 
 /// Shared geometry for the sliders that sit in dense desktop rows.

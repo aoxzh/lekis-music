@@ -967,11 +967,19 @@ class _CdLyricsCard extends StatelessWidget {
       ),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(18),
-        child: LyricsView(
-          key: ValueKey('cd-lyrics-$trackId'),
-          trackId: trackId,
-          compact: true,
-          lowPower: lowPower,
+        child: Theme(
+          data: lekisOnMediaTheme(
+            scene: const Color(0xFF1A1410),
+            foreground: const Color(0xFFF8F5FC),
+            accent: palette.accentOrange,
+            onAccent: const Color(0xFF1A1410),
+          ),
+          child: LyricsView(
+            key: ValueKey('cd-lyrics-$trackId'),
+            trackId: trackId,
+            compact: true,
+            lowPower: lowPower,
+          ),
         ),
       ),
     );

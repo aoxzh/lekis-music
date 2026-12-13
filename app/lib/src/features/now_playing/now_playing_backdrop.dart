@@ -34,11 +34,14 @@ import 'package:material_ui/material_ui.dart';
 /// window, so a bigger canvas buys nothing.
 const int _coverPx = 128;
 
-/// Longest side of the baked gradient.
-const int _gradientPx = 1024;
+/// Longest side of the baked gradient. Soft radial blobs scaled with
+/// [FilterQuality.low] look identical at 256 px while using 16x less RAM
+/// than 1024 px (~256 KB vs 4 MB per palette).
+const int _gradientPx = 256;
 
-/// Longest side of the baked screen-space layers (grain, top-bar scrim).
-const int _screenLayerPx = 2048;
+/// Longest side of the baked grain layer (16x less RAM than 2048 px while
+/// avoiding live ImageShader memory bugs on Impeller).
+const int _screenLayerPx = 512;
 
 /// How much larger than the window the gradient is drawn, so the drift never
 /// exposes an edge.
@@ -59,6 +62,10 @@ class NowPlayingBackdrop extends StatefulWidget {
     this.grain = true,
     this.crossfade = Duration.zero,
   });
+
+  /// Drops cached baked backdrop textures (for example when minimizing to tray
+  /// or clearing caches) so idle RAM returns to the OS.
+  static void clearCache() => _Bakery.clear();
 
   /// Artwork hash of the current track; null when there is no cover.
   final String? hash;
@@ -359,10 +366,14 @@ class _BackdropPainter extends CustomPainter {
 /// that track has different artwork).
 abstract final class _Bakery {
   /// Enough entries that the previous scene's images survive its cross-fade
-  /// plus a few tracks of history.
-  static const int _cacheLimit = 12;
+  /// plus the active track without keeping stale screen textures around.
+  static const int _cacheLimit = 6;
 
   static final Map<String, Future<ui.Image>> _cache = {};
+
+  static void clear() {
+    _cache.clear();
+  }
 
   static Future<ui.Image> cover(String hash, double sigma) {
     final key = 'cover:$hash@$_coverPx:${sigma.toStringAsFixed(2)}';
@@ -381,10 +392,12 @@ abstract final class _Bakery {
   }
 
   static Future<ui.Image> scrim(Color color, Size px, double heightFactor) {
-    final key =
-        'scrim:${color.toARGB32()}'
-        '@${px.width.round()}x${px.height.round()}:$heightFactor';
-    return _remember(key, () => _bakeScrim(color, px, heightFactor));
+    final h = math.max(
+      (math.min(px.height, _screenLayerPx.toDouble()) * heightFactor).round(),
+      1,
+    );
+    final key = 'scrim:${color.toARGB32()}@1x$h';
+    return _remember(key, () => _bakeScrim(color, h));
   }
 
   static Future<ui.Image> grain(Size px) => _remember(
@@ -441,9 +454,13 @@ abstract final class _Bakery {
       Paint()..filterQuality = FilterQuality.low,
     );
     canvas.restore();
-    final image = await recorder.endRecording().toImage(_coverPx, _coverPx);
-    frame.image.dispose();
-    return image;
+    final picture = recorder.endRecording();
+    try {
+      return await picture.toImage(_coverPx, _coverPx);
+    } finally {
+      picture.dispose();
+      frame.image.dispose();
+    }
   }
 
   /// The smallest thumbnail the core has actually generated for [hash]. The
@@ -467,23 +484,21 @@ abstract final class _Bakery {
     final size = _bakeSize(px, scale);
     final recorder = ui.PictureRecorder();
     _paintBlobs(Canvas(recorder), size, colors, opacity);
-    return recorder.endRecording().toImage(
-      size.width.round(),
-      size.height.round(),
-    );
+    final picture = recorder.endRecording();
+    try {
+      return await picture.toImage(size.width.round(), size.height.round());
+    } finally {
+      picture.dispose();
+    }
   }
 
-  static Future<ui.Image> _bakeScrim(
-    Color color,
-    Size px,
-    double heightFactor,
-  ) async {
-    final scale = math.min(1.0, _screenLayerPx / px.longestSide);
-    final width = math.max((px.width * scale).round(), 1);
-    final height = math.max((px.height * scale * heightFactor).round(), 1);
+  /// Top-bar scrim is purely vertical, so a 1 px wide texture stretches cleanly
+  /// across any window width using ~256 bytes instead of megabytes.
+  static Future<ui.Image> _bakeScrim(Color color, int height) async {
+    final h = height.clamp(1, 128);
     final recorder = ui.PictureRecorder();
     Canvas(recorder).drawRect(
-      Rect.fromLTWH(0, 0, width.toDouble(), height.toDouble()),
+      Rect.fromLTWH(0, 0, 1, h.toDouble()),
       Paint()
         ..shader =
             LinearGradient(
@@ -495,11 +510,14 @@ abstract final class _Bakery {
                 ),
                 color.withValues(alpha: 0),
               ],
-            ).createShader(
-              Rect.fromLTWH(0, 0, width.toDouble(), height.toDouble()),
-            ),
+            ).createShader(Rect.fromLTWH(0, 0, 1, h.toDouble())),
     );
-    return recorder.endRecording().toImage(width, height);
+    final picture = recorder.endRecording();
+    try {
+      return await picture.toImage(1, h);
+    } finally {
+      picture.dispose();
+    }
   }
 
   static Future<ui.Image> _bakeGrain(Size px) async {
@@ -519,7 +537,12 @@ abstract final class _Bakery {
           Matrix4.identity().storage,
         ),
     );
-    return recorder.endRecording().toImage(width, height);
+    final picture = recorder.endRecording();
+    try {
+      return await picture.toImage(width, height);
+    } finally {
+      picture.dispose();
+    }
   }
 
   static Size _bakeSize(Size px, double scale) {

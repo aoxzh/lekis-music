@@ -8,8 +8,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc;
 use std::sync::{Arc, Mutex};
 
-/// 只读连接数量。
-const READER_COUNT: usize = 4;
+/// 只读连接数量（桌面/移动端并发读 2 个连接已足够，避免多连接各自持有重复页缓存）。
+const READER_COUNT: usize = 2;
 
 type WriteJob = Box<dyn FnOnce(&mut Connection) + Send>;
 
@@ -54,11 +54,10 @@ fn configure(conn: &Connection) -> Result<()> {
          -- the sidecar files grow without limit.
          PRAGMA wal_autocheckpoint = 2000;
          PRAGMA journal_size_limit = 33554432;
-         -- 100k-track libraries: keep the hot pages in memory instead of
-         -- re-reading the B-trees for every list / search page. 8 MiB per
-         -- connection keeps the five-connection pool bounded on phones.
-         PRAGMA cache_size = -8192;
-         PRAGMA mmap_size = 67108864;",
+         -- Bounded page cache and mmap keep hot B-tree pages fast without
+         -- inflating steady-state private memory across the connection pool.
+         PRAGMA cache_size = -4096;
+         PRAGMA mmap_size = 16777216;",
     )
     .db()?;
     register_functions(conn)
@@ -105,8 +104,8 @@ impl Library {
                 conn.execute_batch(
                     "PRAGMA busy_timeout = 5000;
                      PRAGMA query_only = ON;
-                     PRAGMA cache_size = -8192;
-                     PRAGMA mmap_size = 67108864;",
+                     PRAGMA cache_size = -2048;
+                     PRAGMA mmap_size = 16777216;",
                 )
                 .db()?;
                 register_functions(&conn)?;

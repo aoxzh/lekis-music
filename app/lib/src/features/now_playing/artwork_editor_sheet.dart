@@ -296,6 +296,9 @@ class _ArtworkEditorSheetState extends ConsumerState<_ArtworkEditorSheet> {
                     ),
                     child: Image.network(
                       candidate.url,
+                      cacheWidth: (280 * MediaQuery.devicePixelRatioOf(context))
+                          .ceil()
+                          .clamp(256, 768),
                       fit: BoxFit.cover,
                       errorBuilder: (_, _, _) => const Center(
                         child: Icon(Icons.broken_image_outlined, size: 42),
@@ -656,6 +659,9 @@ class _ArtworkCandidateTile extends StatelessWidget {
                   ColoredBox(color: scheme.surfaceContainerHighest),
                   Image.network(
                     item.url,
+                    cacheWidth: (180 * MediaQuery.devicePixelRatioOf(context))
+                        .ceil()
+                        .clamp(128, 512),
                     fit: BoxFit.cover,
                     errorBuilder: (_, _, _) => const Center(
                       child: Icon(Icons.broken_image_outlined),

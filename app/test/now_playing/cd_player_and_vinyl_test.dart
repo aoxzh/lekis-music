@@ -7,6 +7,7 @@ import 'package:lekis/src/features/now_playing/now_playing_providers.dart';
 import 'package:lekis/src/features/now_playing/now_playing_style.dart';
 import 'package:lekis/src/features/now_playing/now_playing_turntable.dart';
 import 'package:lekis/src/features/player/player_providers.dart';
+import 'package:lekis/src/features/player/widgets/player_controls.dart';
 import 'package:lekis/src/theme/theme.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -115,6 +116,67 @@ Widget _host({
 
 void main() {
   group('VinylRecordArtwork physics & reducedMotion', () {
+    test('tonearm parks off-platter when paused and tracks grooves linearly', () {
+      // Paused always returns to the arm rest regardless of track progress.
+      for (final p in const [0.0, 0.35, 0.93, 1.0]) {
+        expect(
+          VinylRecordArtwork.tonearmAngleFor(isPlaying: false, progress: p),
+          VinylRecordArtwork.restTonearmAngleRad,
+        );
+      }
+
+      // Playing sweeps strictly linearly from outer groove to inner groove.
+      final start = VinylRecordArtwork.tonearmAngleFor(
+        isPlaying: true,
+        progress: 0.0,
+      );
+      final mid = VinylRecordArtwork.tonearmAngleFor(
+        isPlaying: true,
+        progress: 0.5,
+      );
+      final end = VinylRecordArtwork.tonearmAngleFor(
+        isPlaying: true,
+        progress: 1.0,
+      );
+      expect(start, VinylRecordArtwork.playStartTonearmAngleRad);
+      expect(end, VinylRecordArtwork.playEndTonearmAngleRad);
+      expect(mid, closeTo((start + end) / 2, 1e-6));
+      expect(VinylRecordArtwork.restTonearmAngleRad, lessThan(start));
+      expect(start, lessThan(end));
+    });
+
+    testWidgets(
+      'wide vinyl layout shows sleeve preview and aligns seek bar with volume',
+      (tester) async {
+        final container = _cdContainer(style: NowPlayingStyle.vinyl);
+        addTearDown(container.dispose);
+
+        tester.view.physicalSize = const Size(1280, 820);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+
+        await tester.pumpWidget(
+          _host(container: container, size: const Size(1280, 820)),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.byType(VinylRecordArtwork), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('now-playing.vinyl-sleeve')),
+          findsOneWidget,
+        );
+        // SeekBar and VolumeControl share identical left and right alignment rails.
+        final seekRect = tester.getRect(find.byType(SeekBar));
+        final volumeFinder = find.byType(VolumeControl);
+        if (volumeFinder.evaluate().isNotEmpty) {
+          final volumeRect = tester.getRect(volumeFinder);
+          expect(volumeRect.left, closeTo(seekRect.left, 1));
+          expect(volumeRect.right, closeTo(seekRect.right, 1));
+        }
+        expect(tester.takeException(), isNull);
+      },
+    );
+
     testWidgets('spins with inertia and settles to zero frames after pause', (
       tester,
     ) async {

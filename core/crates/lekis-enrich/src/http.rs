@@ -10,6 +10,7 @@
 //! 错误信息里只带动作名和状态码，不带 URL（URL 上是用户的搜索词，属于隐私）。
 
 use lekis_types::{ErrorCode, LekisError, Result};
+use std::sync::OnceLock;
 use std::time::Duration;
 
 /// 发给提供方的 `User-Agent`。LRCLIB 明确要求带上客户端标识和站点地址。
@@ -25,14 +26,22 @@ pub(crate) const TIMEOUT: Duration = Duration::from_secs(10);
 /// 连接超时：DNS 或 TCP 卡住时不要白等满 10 秒。
 pub(crate) const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 
-/// 构造共享的 HTTP 客户端（连接池复用 TLS 会话，连续给一张专辑抓封面时差别明显）。
+static SHARED_CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
+
+/// 进程内复用的共享 HTTP 客户端（所有元信息提供方共享同一份 rustls 根证书与连接池，
+/// 避免启动时构造近 20 份独立 TLS 配置和连接池造成数十 MB 内存浪费）。
 pub(crate) fn client() -> Result<reqwest::Client> {
-    reqwest::Client::builder()
+    if let Some(existing) = SHARED_CLIENT.get() {
+        return Ok(existing.clone());
+    }
+    let built = reqwest::Client::builder()
         .user_agent(USER_AGENT)
         .timeout(TIMEOUT)
         .connect_timeout(CONNECT_TIMEOUT)
+        .pool_max_idle_per_host(4)
         .build()
-        .map_err(|e| LekisError::new(ErrorCode::Internal, format!("构建 HTTP 客户端失败：{e}")))
+        .map_err(|e| LekisError::new(ErrorCode::Internal, format!("构建 HTTP 客户端失败：{e}")))?;
+    Ok(SHARED_CLIENT.get_or_init(|| built).clone())
 }
 
 /// `reqwest` 的错误 → [`LekisError`]（去掉 URL，避免把搜索词带进日志）。

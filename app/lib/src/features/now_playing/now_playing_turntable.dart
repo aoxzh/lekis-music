@@ -38,6 +38,29 @@ class VinylRecordArtwork extends StatefulWidget {
 
   static const Key vinylKey = ValueKey('now-playing.style.vinyl');
 
+  /// 纸标占黑胶唱片直径的比例（略大于经典 33% 比例以兼顾封面可读性与黑胶比例）。
+  static const double labelRadiusFraction = 0.395;
+
+  /// 暂停停放角（唱头完全离开转盘边缘，臂管精准落入右侧 U 型卡扣）。
+  static const double restTonearmAngleRad = -0.27;
+
+  /// 播放起始角（0% 进度，唱针精准落在最外圈音轨沟槽）。
+  static const double playStartTonearmAngleRad = -0.05;
+
+  /// 播放结束角（100% 进度，唱针停在最内圈音轨，不触碰纸标）。
+  static const double playEndTonearmAngleRad = 0.29;
+
+  /// 根据播放状态与曲目进度计算唱臂偏转角（弧度）。
+  static double tonearmAngleFor({
+    required bool isPlaying,
+    required double progress,
+  }) {
+    if (!isPlaying) return restTonearmAngleRad;
+    final p = progress.clamp(0.0, 1.0);
+    return playStartTonearmAngleRad +
+        p * (playEndTonearmAngleRad - playStartTonearmAngleRad);
+  }
+
   @override
   State<VinylRecordArtwork> createState() => _VinylRecordArtworkState();
 }
@@ -135,231 +158,240 @@ class _VinylRecordArtworkState extends State<VinylRecordArtwork>
         final platterCenterY = side * 0.505;
         final platterSize = side * 0.84;
         final discSize = platterSize * 0.922;
-        final labelSize = discSize * 0.365;
-        final spindleSize = math.max(8.5, discSize * 0.044);
+        final labelSize = discSize * VinylRecordArtwork.labelRadiusFraction;
+        final spindleSize = math.max(7.5, discSize * 0.036);
 
         final armWidth = side * 0.31;
         final armHeight = side * 0.68;
 
-        // 播放时唱针落在外圈沟槽并随曲目进度向内移动；暂停时归位右侧停放卡扣。
-        final trackProgress = widget.progress.clamp(0.0, 1.0);
-        final armAngleRad = widget.isPlaying
-            ? (0.27 + trackProgress * 0.19)
-            : -0.05;
+        // 播放时唱针落在外圈沟槽并随曲目进度线性向内寻道；暂停时完全抬离盘面并归位右侧卡扣。
+        final armAngleRad = VinylRecordArtwork.tonearmAngleFor(
+          isPlaying: widget.isPlaying,
+          progress: widget.progress,
+        );
 
-        return SizedBox.square(
-          dimension: side,
-          child: Stack(
-            clipBehavior: Clip.none,
-            children: [
-              // 1. 精密阳极氧化唱机底座（Plinth）+ 凹槽转盘井 + 暖橙 33⅓ 频闪灯 + 停放卡扣
-              Positioned.fill(
-                child: RepaintBoundary(
-                  child: CustomPaint(
-                    painter: _TurntablePlinthPainter(
-                      platterCenter: Offset(platterCenterX, platterCenterY),
-                      platterRadius: platterSize * 0.5,
-                      isPlaying: widget.isPlaying,
-                      accent: widget.accent,
+        return RepaintBoundary(
+          child: SizedBox.square(
+            dimension: side,
+            child: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                // 1. 精密阳极氧化唱机底座（Plinth）+ 凹槽转盘井 + 频闪视窗 + 停放卡扣
+                Positioned.fill(
+                  child: RepaintBoundary(
+                    child: CustomPaint(
+                      painter: _TurntablePlinthPainter(
+                        platterCenter: Offset(platterCenterX, platterCenterY),
+                        platterRadius: platterSize * 0.5,
+                        isPlaying: widget.isPlaying,
+                        accent: widget.accent,
+                      ),
                     ),
                   ),
                 ),
-              ),
 
-              // 2. 机加工银铝斜边转盘（静止金属受光底座 + 随转盘同步旋转的三排频闪点）
-              Positioned(
-                left: platterCenterX - platterSize / 2,
-                top: platterCenterY - platterSize / 2,
-                width: platterSize,
-                height: platterSize,
-                child: Stack(
-                  alignment: Alignment.center,
-                  children: [
-                    RepaintBoundary(
-                      child: CustomPaint(
-                        size: Size.square(platterSize),
-                        painter: _TurntablePlatterBevelPainter(
-                          isPlaying: widget.isPlaying,
-                        ),
-                      ),
-                    ),
-                    // 旋转的三排 Technics 频闪点（播放时产生真实铝盘转动光点感）
-                    ValueListenableBuilder<double>(
-                      valueListenable: _angle,
-                      builder: (context, angle, child) => Transform.rotate(
-                        angle: angle,
-                        child: child,
-                      ),
-                      child: const RepaintBoundary(
+                // 2. 机加工银铝斜边转盘（静止金属受光底座 + 随转盘同步旋转的三排频闪点）
+                Positioned(
+                  left: platterCenterX - platterSize / 2,
+                  top: platterCenterY - platterSize / 2,
+                  width: platterSize,
+                  height: platterSize,
+                  child: Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      RepaintBoundary(
                         child: CustomPaint(
-                          size: Size.infinite,
-                          painter: _PlatterStrobeDotsPainter(),
+                          size: Size.square(platterSize),
+                          painter: _TurntablePlatterBevelPainter(
+                            isPlaying: widget.isPlaying,
+                          ),
                         ),
                       ),
-                    ),
-                    // 频闪灯投射在转盘左下沿的静止暖橙色反光
-                    if (widget.isPlaying)
-                      const IgnorePointer(
-                        child: RepaintBoundary(
+                      // 旋转的三排 Technics 频闪点（仅在 child 侧保留 RepaintBoundary，GPU 直接旋转缓存纹理）
+                      ValueListenableBuilder<double>(
+                        valueListenable: _angle,
+                        builder: (context, angle, child) => Transform.rotate(
+                          angle: angle,
+                          child: child,
+                        ),
+                        child: const RepaintBoundary(
                           child: CustomPaint(
                             size: Size.infinite,
-                            painter: _PlatterStrobeGlowPainter(),
+                            painter: _PlatterStrobeDotsPainter(),
                           ),
                         ),
                       ),
-                  ],
-                ),
-              ),
-
-              // 3. 深邃漆黑 PVC 唱片本体（静态缓存：漆黑密纹 + 静音黑带 + colorDodge 双色温蝴蝶高光）
-              Positioned(
-                left: platterCenterX - discSize / 2,
-                top: platterCenterY - discSize / 2,
-                width: discSize,
-                height: discSize,
-                child: Stack(
-                  alignment: Alignment.center,
-                  children: [
-                    // 3a. 黑胶盘面 + colorDodge 蝴蝶高光在独立离屏图层中一次性合成并静态缓存！
-                    //     colorDodge 仅提亮高对比密纹脊线，静音分轨带保持深邃漆黑，质感质变！
-                    RepaintBoundary(
-                      child: CustomPaint(
-                        size: Size.square(discSize),
-                        painter: _VinylDiscPhotorealPainter(
-                          accent: widget.accent,
-                        ),
-                      ),
-                    ),
-
-                    // 3b. 旋转层：极微弱旋转颗粒 + 真实 36.5% 比例双压痕纸质封面标签
-                    ValueListenableBuilder<double>(
-                      valueListenable: _angle,
-                      builder: (context, angle, child) => Transform.rotate(
-                        angle: angle,
-                        child: child,
-                      ),
-                      child: SizedBox.square(
-                        dimension: discSize,
-                        child: Stack(
-                          alignment: Alignment.center,
-                          children: [
-                            const RepaintBoundary(
-                              child: CustomPaint(
-                                size: Size.infinite,
-                                painter: _VinylRotatingGrainPainter(),
-                              ),
-                            ),
-                            Container(
-                              width: labelSize,
-                              height: labelSize,
-                              decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                boxShadow: [
-                                  BoxShadow(
-                                    color: Colors.black.withValues(alpha: 0.72),
-                                    blurRadius: discSize * 0.014,
-                                    spreadRadius: 0.6,
-                                  ),
-                                ],
-                              ),
-                              child: ClipOval(
-                                child: Stack(
-                                  fit: StackFit.expand,
-                                  children: [
-                                    ColorFiltered(
-                                      colorFilter: const ColorFilter.matrix([
-                                        1.05, 0, 0, 0, -5,
-                                        0, 1.04, 0, 0, -5,
-                                        0, 0, 1.00, 0, -3,
-                                        0, 0, 0, 1, 0,
-                                      ]),
-                                      child: widget.cover,
-                                    ),
-                                    const CustomPaint(
-                                      painter: _VinylLabelOverlayPainter(),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-
-                    // 3c. 静止层：覆盖纸标与最外沿的柔和棚拍环境受光（确保纸标光照方向也不随盘转）
-                    IgnorePointer(
-                      child: RepaintBoundary(
-                        child: CustomPaint(
-                          size: Size.square(discSize),
-                          painter: const _VinylTopCoatPainter(),
-                        ),
-                      ),
-                    ),
-
-                    // 3d. 精密拉丝不锈钢中轴（带轴孔凹陷与右下长投影）
-                    IgnorePointer(
-                      child: CustomPaint(
-                        size: Size.square(spindleSize * 2.1),
-                        painter: _SpindlePainter(
-                          spindleRadius: spindleSize * 0.5,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-
-              // 4. 唱臂总成：右上角静止多级万向底座 + 随进度平滑寻道的 S 型金属唱臂
-              Positioned(
-                top: side * 0.045,
-                right: side * 0.025,
-                child: IgnorePointer(
-                  child: SizedBox(
-                    width: armWidth,
-                    height: armHeight,
-                    child: Stack(
-                      clipBehavior: Clip.none,
-                      children: [
-                        const Positioned.fill(
+                      // 频闪灯投射在转盘左下沿的静止暖橙色反光
+                      if (widget.isPlaying)
+                        const IgnorePointer(
                           child: RepaintBoundary(
                             child: CustomPaint(
-                              painter: _TonearmBasePainter(),
+                              size: Size.infinite,
+                              painter: _PlatterStrobeGlowPainter(),
                             ),
                           ),
                         ),
-                        Positioned.fill(
-                          child: TweenAnimationBuilder<double>(
-                            tween: Tween<double>(end: armAngleRad),
-                            duration: widget.reducedMotion
-                                ? Duration.zero
-                                : const Duration(milliseconds: 520),
-                            curve: Curves.easeOutCubic,
-                            builder: (context, angle, _) =>
-                                TweenAnimationBuilder<double>(
-                                  tween: Tween<double>(
-                                    end: widget.isPlaying ? 0.0 : 1.0,
+                    ],
+                  ),
+                ),
+
+                // 3. 深邃漆黑 PVC 唱片本体（静态缓存：漆黑密纹 + 静音黑带 + colorDodge 双色温蝴蝶高光）
+                Positioned(
+                  left: platterCenterX - discSize / 2,
+                  top: platterCenterY - discSize / 2,
+                  width: discSize,
+                  height: discSize,
+                  child: Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      // 3a. 黑胶盘面 + colorDodge 蝴蝶高光在独立离屏图层中一次性合成并静态缓存
+                      RepaintBoundary(
+                        child: CustomPaint(
+                          size: Size.square(discSize),
+                          painter: _VinylDiscPhotorealPainter(
+                            accent: widget.accent,
+                          ),
+                        ),
+                      ),
+
+                      // 3b. 旋转层：仅缓存旋转内容纹理，避免外层额外分配离屏帧缓冲
+                      ValueListenableBuilder<double>(
+                        valueListenable: _angle,
+                        builder: (context, angle, child) => Transform.rotate(
+                          angle: angle,
+                          child: child,
+                        ),
+                        child: RepaintBoundary(
+                          child: SizedBox.square(
+                            dimension: discSize,
+                            child: Stack(
+                              alignment: Alignment.center,
+                              children: [
+                                const CustomPaint(
+                                  size: Size.infinite,
+                                  painter: _VinylRotatingGrainPainter(),
+                                ),
+                                Container(
+                                  width: labelSize,
+                                  height: labelSize,
+                                  decoration: BoxDecoration(
+                                    shape: BoxShape.circle,
+                                    boxShadow: [
+                                      BoxShadow(
+                                        color: Colors.black.withValues(
+                                          alpha: 0.72,
+                                        ),
+                                        blurRadius: discSize * 0.014,
+                                        spreadRadius: 0.6,
+                                      ),
+                                    ],
                                   ),
-                                  duration: widget.reducedMotion
-                                      ? Duration.zero
-                                      : const Duration(milliseconds: 360),
-                                  curve: Curves.easeOutCubic,
-                                  builder: (context, lift, _) => CustomPaint(
-                                    painter: _TonearmArmPainter(
-                                      angleRad: angle,
-                                      lift: lift,
-                                      accent: widget.accent,
+                                  child: ClipOval(
+                                    child: Stack(
+                                      fit: StackFit.expand,
+                                      children: [
+                                        ColorFiltered(
+                                          colorFilter:
+                                              const ColorFilter.matrix([
+                                                1.05, 0, 0, 0, -5,
+                                                0, 1.04, 0, 0, -5,
+                                                0, 0, 1.00, 0, -3,
+                                                0, 0, 0, 1, 0,
+                                              ]),
+                                          child: widget.cover,
+                                        ),
+                                        const CustomPaint(
+                                          painter: _VinylLabelOverlayPainter(),
+                                        ),
+                                      ],
                                     ),
                                   ),
                                 ),
+                              ],
+                            ),
                           ),
                         ),
-                      ],
+                      ),
+
+                      // 3c. 静止层：覆盖纸标与最外沿的柔和棚拍环境受光（确保纸标光照方向也不随盘转）
+                      IgnorePointer(
+                        child: RepaintBoundary(
+                          child: CustomPaint(
+                            size: Size.square(discSize),
+                            painter: const _VinylTopCoatPainter(),
+                          ),
+                        ),
+                      ),
+
+                      // 3d. 精密拉丝不锈钢中轴（带轴孔凹陷与右下长投影）
+                      IgnorePointer(
+                        child: RepaintBoundary(
+                          child: CustomPaint(
+                            size: Size.square(spindleSize * 2.1),
+                            painter: _SpindlePainter(
+                              spindleRadius: spindleSize * 0.5,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+
+                // 4. 唱臂总成：右上角静止多级万向底座 + 随进度平滑寻道的 S 型金属唱臂
+                Positioned(
+                  top: side * 0.045,
+                  right: side * 0.025,
+                  child: IgnorePointer(
+                    child: SizedBox(
+                      width: armWidth,
+                      height: armHeight,
+                      child: Stack(
+                        clipBehavior: Clip.none,
+                        children: [
+                          const Positioned.fill(
+                            child: RepaintBoundary(
+                              child: CustomPaint(
+                                painter: _TonearmBasePainter(),
+                              ),
+                            ),
+                          ),
+                          Positioned.fill(
+                            child: RepaintBoundary(
+                              child: TweenAnimationBuilder<double>(
+                                tween: Tween<double>(end: armAngleRad),
+                                duration: widget.reducedMotion
+                                    ? Duration.zero
+                                    : const Duration(milliseconds: 520),
+                                curve: Curves.easeOutCubic,
+                                builder: (context, angle, _) =>
+                                    TweenAnimationBuilder<double>(
+                                      tween: Tween<double>(
+                                        end: widget.isPlaying ? 0.0 : 1.0,
+                                      ),
+                                      duration: widget.reducedMotion
+                                          ? Duration.zero
+                                          : const Duration(milliseconds: 360),
+                                      curve: Curves.easeOutCubic,
+                                      builder: (context, lift, _) =>
+                                          CustomPaint(
+                                            painter: _TonearmArmPainter(
+                                              angleRad: angle,
+                                              lift: lift,
+                                              accent: widget.accent,
+                                            ),
+                                          ),
+                                    ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         );
       },
@@ -546,13 +578,15 @@ class _CassetteArtworkState extends State<CassetteArtwork>
                                 color: Colors.white.withValues(alpha: 0.22),
                               ),
                             ),
-                            child: AnimatedBuilder(
-                              animation: _spin,
-                              builder: (context, _) => CustomPaint(
-                                painter: _CassetteReelsPainter(
-                                  angle: _spin.value * math.pi * 2,
-                                  progress: p,
-                                  accent: widget.accent,
+                            child: RepaintBoundary(
+                              child: AnimatedBuilder(
+                                animation: _spin,
+                                builder: (context, _) => CustomPaint(
+                                  painter: _CassetteReelsPainter(
+                                    angle: _spin.value * math.pi * 2,
+                                    progress: p,
+                                    accent: widget.accent,
+                                  ),
                                 ),
                               ),
                             ),

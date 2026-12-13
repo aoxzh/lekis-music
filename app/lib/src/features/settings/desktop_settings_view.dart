@@ -33,6 +33,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../l10n/app_l10n.dart';
 import '../../shell/app_shell.dart';
+import '../../shell/nav_icon.dart' show lekisNavForeground;
 import '../../theme/theme.dart';
 import '../downloads/downloads_providers.dart';
 import '../enrich/enrich_providers.dart';
@@ -414,7 +415,9 @@ class _NavItem extends StatelessWidget {
               Icon(
                 icon,
                 size: LekisSpacing.lg + LekisSpacing.xxs,
-                color: selected ? colors.accent : colors.onSurfaceVariant,
+                color: selected
+                    ? lekisNavForeground(context)
+                    : colors.onSurfaceVariant,
               ),
               const SizedBox(width: LekisSpacing.md),
               Expanded(

@@ -67,4 +67,22 @@ void main() {
       );
     },
   );
+
+  test(
+    'low-saturation dark gray cover boosts accent to crisp high-contrast silver',
+    () {
+      final gray = NowPlayingTint.resolve(
+        PaletteDto(
+          primary: 0xFF424347,
+          secondary: 0xFF28292C,
+          onPrimary: 0xFFFFFFFF,
+          gradient: Uint32List.fromList([0xFF222326, 0xFF3A3B3F]),
+        ),
+        scheme,
+      );
+
+      expect(gray.isLight, isTrue);
+      expect(contrastRatio(gray.primary, gray.scene), greaterThanOrEqualTo(8.0));
+    },
+  );
 }

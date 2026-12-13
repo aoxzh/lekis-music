@@ -29,10 +29,19 @@ import 'spatial_group_sheet.dart';
 
 /// 设备按钮：局域网里有其他 Lekis 或正在投放时高亮；`alwaysShow` 为 true 时常驻。
 class ConnectDeviceButton extends ConsumerWidget {
-  const ConnectDeviceButton({super.key, this.alwaysShow = false});
+  const ConnectDeviceButton({
+    super.key,
+    this.alwaysShow = false,
+    this.compact = false,
+    this.iconSize,
+    this.iconColor,
+  });
 
   /// 没发现设备时也显示（播放页 / 桌面播放条有地方放）。
   final bool alwaysShow;
+  final bool compact;
+  final double? iconSize;
+  final Color? iconColor;
 
   static const Key buttonKey = ValueKey('connect.device-button');
 
@@ -62,17 +71,19 @@ class ConnectDeviceButton extends ConsumerWidget {
         ? Icons.surround_sound_rounded
         : castActive != null
         ? Icons.cast_connected_rounded
-        : Icons.devices_rounded;
+        : (isActive ? Icons.devices_rounded : Icons.devices_outlined);
     return IconButton(
       key: buttonKey,
       tooltip: tooltip,
       isSelected: isActive,
-      constraints: const BoxConstraints(
-        minWidth: LekisSizes.touchTargetMin,
-        minHeight: LekisSizes.touchTargetMin,
-      ),
-      icon: Icon(iconData),
-      selectedIcon: Icon(iconData, color: colors.accent),
+      constraints: compact
+          ? const BoxConstraints(minWidth: 38, minHeight: 38)
+          : const BoxConstraints(
+              minWidth: LekisSizes.touchTargetMin,
+              minHeight: LekisSizes.touchTargetMin,
+            ),
+      icon: Icon(iconData, size: iconSize, color: iconColor),
+      selectedIcon: Icon(iconData, size: iconSize, color: colors.accent),
       onPressed: () => showConnectDevicePicker(context, ref),
     );
   }

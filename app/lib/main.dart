@@ -25,13 +25,15 @@ import 'package:lekis/src/shell/tab_bar_style.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  // Desktop album walls can keep more decoded thumbnails in memory; the
-  // default ~100 MB budget starts evicting covers while scrolling a large
-  // library. Phones keep the platform default to stay memory-friendly.
+  // Desktop album walls reuse quantized thumbnail buckets (128–1024 px);
+  // 80 MB / 350 entries holds ~250–300 decoded grid covers smoothly without
+  // letting uncompressed RGBA textures bloat Windows RAM past 400–500 MB.
   if (defaultTargetPlatform == TargetPlatform.windows ||
       defaultTargetPlatform == TargetPlatform.macOS ||
       defaultTargetPlatform == TargetPlatform.linux) {
-    PaintingBinding.instance.imageCache.maximumSizeBytes = 192 * 1024 * 1024;
+    PaintingBinding.instance.imageCache
+      ..maximumSizeBytes = 80 * 1024 * 1024
+      ..maximumSize = 350;
   }
   // Draw behind system bars on Android; no orientation lock anywhere.
   await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);

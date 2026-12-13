@@ -165,7 +165,11 @@ class NowPlayingTint {
                 LekisNowPlaying.protectionOpacity) *
             t;
     final scene = Color.alphaBlend(const Color(0xE6000000), rawPrimary);
-    final primary = readableAccent(rawPrimary, scene, minRatio: 4.5);
+    // 低饱和度灰/暗封面若只推到 4.5:1 会停在暗沉中灰（在带模糊封面的背景上对比度不足），
+    // 提高最低对比度目标让中灰封面自动提亮到清透银白，彩色封面也更通透易读。
+    final rawSat = HSLColor.fromColor(rawPrimary).saturation;
+    final primaryRatio = rawSat < 0.14 ? 8.5 : 5.5;
+    final primary = readableAccent(rawPrimary, scene, minRatio: primaryRatio);
     return NowPlayingTint(
       scene: scene,
       foreground: _lightInk,

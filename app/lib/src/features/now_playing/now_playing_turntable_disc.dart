@@ -116,7 +116,12 @@ class _VinylDiscPhotorealPainter extends CustomPainter {
     final grooveRing = Path()
       ..fillType = PathFillType.evenOdd
       ..addOval(Rect.fromCircle(center: center, radius: radius * 0.992))
-      ..addOval(Rect.fromCircle(center: center, radius: radius * 0.375));
+      ..addOval(
+        Rect.fromCircle(
+          center: center,
+          radius: radius * (VinylRecordArtwork.labelRadiusFraction + 0.008),
+        ),
+      );
     canvas.clipPath(grooveRing);
 
     canvas.drawCircle(
@@ -320,7 +325,8 @@ class _VinylTopCoatPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final center = size.center(Offset.zero);
-    final labelRadius = (size.width / 2) * 0.365;
+    final labelRadius =
+        (size.width / 2) * VinylRecordArtwork.labelRadiusFraction;
     canvas.drawCircle(
       center,
       labelRadius,

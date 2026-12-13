@@ -120,87 +120,93 @@ class _TurntablePlinthPainter extends CustomPainter {
         ).createShader(Rect.fromCircle(center: platterCenter, radius: wellR)),
     );
 
-    // 6. 左下角经典 Technics 风格频闪灯塔（Strobe Pilot Lamp）
-    final lampPos = Offset(w * 0.095, h * 0.885);
-    final lampR = math.max(5.5, w * 0.025);
-    // 金属灯座阴影与外环
-    canvas.drawCircle(
-      lampPos + const Offset(1.5, 2.5),
-      lampR * 1.25,
-      Paint()
-        ..color = Colors.black.withValues(alpha: 0.65)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3),
+    // 6. 左下角嵌入式光学频闪视窗（非按钮造型，仅在播放时向转盘边缘投射暖橙频闪光）
+    final lampPos = Offset(w * 0.088, h * 0.892);
+    final slitW = math.max(9.0, w * 0.036);
+    final slitH = math.max(3.6, w * 0.013);
+    canvas.save();
+    canvas.translate(lampPos.dx, lampPos.dy);
+    canvas.rotate(-math.pi / 4);
+    final housingRect = RRect.fromRectAndRadius(
+      Rect.fromCenter(center: Offset.zero, width: slitW, height: slitH),
+      Radius.circular(slitH * 0.5),
     );
-    canvas.drawCircle(
-      lampPos,
-      lampR * 1.2,
+    canvas.drawRRect(
+      housingRect.inflate(1.2),
+      Paint()..color = const Color(0xFF0A0B0F),
+    );
+    canvas.drawRRect(
+      housingRect.inflate(1.2),
       Paint()
-        ..shader = const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xFF4B4E5A), Color(0xFF1A1B22)],
-        ).createShader(Rect.fromCircle(center: lampPos, radius: lampR * 1.2)),
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 0.85
+        ..color = Colors.white.withValues(alpha: 0.14),
     );
     if (isPlaying) {
-      // 播放时点亮暖橙红频闪光晕（#FF6A45）
+      // 播放时点亮柔和暖橙频闪光晕（面向转盘外缘）
       canvas.drawCircle(
-        lampPos,
-        lampR * 2.8,
+        Offset(0, -slitH * 0.6),
+        slitW * 1.35,
         Paint()
           ..shader = RadialGradient(
             colors: [
-              const Color(0xFFFF6A45).withValues(alpha: 0.55),
-              const Color(0xFFFF4D24).withValues(alpha: 0.16),
+              const Color(0xFFFF6A45).withValues(alpha: 0.42),
+              const Color(0xFFFF4D24).withValues(alpha: 0.12),
               Colors.transparent,
             ],
             stops: const [0.0, 0.45, 1.0],
-          ).createShader(Rect.fromCircle(center: lampPos, radius: lampR * 2.8)),
+          ).createShader(
+            Rect.fromCircle(center: Offset(0, -slitH * 0.6), radius: slitW * 1.35),
+          ),
       );
-      canvas.drawCircle(
-        lampPos,
-        lampR * 0.62,
+      canvas.drawRRect(
+        housingRect,
         Paint()..color = const Color(0xFFFF885C),
       );
-      canvas.drawCircle(
-        lampPos - Offset(lampR * 0.14, lampR * 0.14),
-        lampR * 0.26,
+      canvas.drawRRect(
+        housingRect.deflate(slitH * 0.25),
         Paint()..color = const Color(0xFFFFE4D6),
       );
     } else {
-      canvas.drawCircle(
-        lampPos,
-        lampR * 0.58,
-        Paint()..color = const Color(0xFF3A221C),
+      canvas.drawRRect(
+        housingRect,
+        Paint()..color = const Color(0xFF2B1B18),
       );
     }
+    canvas.restore();
 
-    // 7. 左上角微型电源 / 33⅓ 转速指示灯 + 精密方键
-    final btnRect = RRect.fromRectAndRadius(
-      Rect.fromLTWH(w * 0.055, h * 0.055, w * 0.075, h * 0.044),
-      Radius.circular(w * 0.012),
-    );
-    canvas.drawRRect(btnRect, Paint()..color = const Color(0xFF121318));
-    canvas.drawRRect(
-      btnRect.deflate(1.2),
-      Paint()
-        ..shader = const LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [Color(0xFF353844), Color(0xFF1D1F27)],
-        ).createShader(btnRect.outerRect),
-    );
-    final ledCenter = Offset(w * 0.092, h * 0.077);
+    // 7. 左上角齐平式状态微光指示点（去除凸起方键误导，仅保留极简运行指示灯）
+    final ledCenter = Offset(w * 0.072, h * 0.072);
+    final ledR = math.max(2.0, w * 0.0075);
     canvas.drawCircle(
       ledCenter,
-      math.max(1.8, w * 0.007),
+      ledR * 1.55,
+      Paint()..color = const Color(0xFF0A0B0F),
+    );
+    if (isPlaying) {
+      canvas.drawCircle(
+        ledCenter,
+        ledR * 3.2,
+        Paint()
+          ..shader = RadialGradient(
+            colors: [
+              accent.withValues(alpha: 0.42),
+              Colors.transparent,
+            ],
+          ).createShader(Rect.fromCircle(center: ledCenter, radius: ledR * 3.2)),
+      );
+    }
+    canvas.drawCircle(
+      ledCenter,
+      ledR,
       Paint()
         ..color = isPlaying
             ? accent.withValues(alpha: 0.95)
-            : Colors.white.withValues(alpha: 0.18),
+            : Colors.white.withValues(alpha: 0.16),
     );
 
-    // 8. 右侧唱臂停放卡扣（Arm Rest Clip，对应暂停时唱臂归位位置）
-    final restPos = Offset(w * 0.892, h * 0.485);
+    // 8. 右侧唱臂停放卡扣（Arm Rest Clip，与暂停停放角 restTonearmAngleRad 的臂管精准对齐）
+    final restPos = Offset(w * 0.938, h * 0.462);
     final restR = math.max(4.0, w * 0.016);
     canvas.drawCircle(
       restPos + const Offset(1.0, 2.0),

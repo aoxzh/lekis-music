@@ -21,6 +21,7 @@ import 'package:lekis/src/features/settings/settings_providers.dart'
     show playbackOutputProvider;
 import 'package:lekis/src/bridge/dto.dart' show OutputModeDto;
 import 'package:lekis/src/l10n/app_l10n.dart';
+import 'package:lekis/src/shell/nav_icon.dart' show lekisNavForeground;
 import 'package:lekis/src/shell/routes.dart';
 import 'package:lekis/src/theme/theme.dart';
 import 'package:lekis/src/widgets/lekis_slider.dart';
@@ -178,7 +179,7 @@ class PlayerBar extends ConsumerWidget {
                 ? () => toggleSide(DesktopSidePane.queue)
                 : () => showQueueSheet(context),
           ),
-          const ConnectDeviceButton(alwaysShow: true),
+          const ConnectDeviceButton(alwaysShow: true, compact: true),
           const _ExclusiveModeButton(),
           if (sleepTimerActive)
             const SleepTimerButton(
@@ -284,17 +285,18 @@ class _BarToggle extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.lekisColors;
+    final activeFg = lekisNavForeground(context);
     return IconButton(
       tooltip: tooltip,
       isSelected: selected,
       constraints: const BoxConstraints(minWidth: 38, minHeight: 38),
       style: IconButton.styleFrom(
         backgroundColor: selected ? colors.accentSoft : null,
-        foregroundColor: selected ? colors.accent : null,
+        foregroundColor: selected ? activeFg : null,
       ),
       onPressed: onPressed,
       icon: Icon(icon),
-      selectedIcon: Icon(selectedIcon, color: colors.accent),
+      selectedIcon: Icon(selectedIcon, color: activeFg),
     );
   }
 }
@@ -326,13 +328,13 @@ class _ExclusiveModeButton extends ConsumerWidget {
     final output = ref.watch(playbackOutputProvider);
     if (!output.exclusiveSupported) return const SizedBox.shrink();
     final exclusive = output.mode == OutputModeDto.exclusive;
-    return IconButton(
+    return _BarToggle(
       tooltip: exclusive
           ? context.l10n.pick('关闭独占模式', 'Disable exclusive mode')
           : context.l10n.pick('开启独占模式', 'Enable exclusive mode'),
-      icon: Icon(
-        exclusive ? Icons.high_quality_rounded : Icons.high_quality_outlined,
-      ),
+      icon: Icons.high_quality_outlined,
+      selectedIcon: Icons.high_quality_rounded,
+      selected: exclusive,
       onPressed: () async {
         try {
           await ref
@@ -371,6 +373,7 @@ class _OutputDeviceButton extends ConsumerWidget {
       title: context.l10n.outputDevice,
       tooltip: context.l10n.outputDevice,
       icon: Icons.speaker_group_outlined,
+      compact: true,
       actions: () {
         ref.read(playbackOutputProvider.notifier).refresh();
         final state = ref.read(playbackOutputProvider);
@@ -520,8 +523,8 @@ class _VolumePopoverButtonState extends ConsumerState<_VolumePopoverButton> {
                 CompositedTransformFollower(
                   link: _link,
                   showWhenUnlinked: false,
-                  targetAnchor: Alignment.topRight,
-                  followerAnchor: Alignment.bottomRight,
+                  targetAnchor: Alignment.topCenter,
+                  followerAnchor: Alignment.bottomCenter,
                   offset: const Offset(0, -LekisSpacing.sm),
                   child: _WheelVolume(
                     child: Material(

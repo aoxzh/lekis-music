@@ -15,6 +15,7 @@ import 'package:lekis/src/features/now_playing/now_playing_style.dart';
 import 'package:lekis/src/features/player/player_providers.dart';
 import 'package:lekis/src/features/player/queue_view.dart';
 import 'package:lekis/src/layout/fold.dart';
+import 'package:lekis/src/theme/theme.dart';
 
 import 'cassette_painter.dart';
 import 'reel_motion.dart';
@@ -385,11 +386,19 @@ class _WalkmanDeckViewState extends ConsumerState<WalkmanDeckView>
               ref.read(nowPlayingPaneProvider.notifier).set(next);
             },
             onExitWalkman: _exitWalkman,
-            lyricsBuilder: ({required bool compact}) => LyricsView(
-              key: ValueKey('walkman-lyrics-${playback.trackId}'),
-              trackId: playback.trackId,
-              compact: compact,
-              lowPower: widget.lowPower,
+            lyricsBuilder: ({required bool compact}) => Theme(
+              data: lekisOnMediaTheme(
+                scene: const Color(0xFF181A20),
+                foreground: const Color(0xFFF8F5FC),
+                accent: WalkmanColors.accent,
+                onAccent: const Color(0xFF181A20),
+              ),
+              child: LyricsView(
+                key: ValueKey('walkman-lyrics-${playback.trackId}'),
+                trackId: playback.trackId,
+                compact: compact,
+                lowPower: widget.lowPower,
+              ),
             ),
           );
 

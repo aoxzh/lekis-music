@@ -19,12 +19,16 @@ class LekisBrandMark extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.lekisColors;
+    final decodePx = (size * MediaQuery.devicePixelRatioOf(context))
+        .ceil()
+        .clamp(32, 256);
     final mark = ClipRRect(
       borderRadius: BorderRadius.circular(size * 0.24),
       child: Image.asset(
         'assets/brand/mark.png',
         width: size,
         height: size,
+        cacheWidth: decodePx,
         fit: BoxFit.cover,
         filterQuality: FilterQuality.medium,
         semanticLabel: 'Lekis',

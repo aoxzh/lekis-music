@@ -58,6 +58,8 @@ TrackDto _track({
   String uid = 'track-7',
   String title = 'Lekis Stage Preview',
   List<String> artists = const ['月兔'],
+  String? qualityBadge,
+  int? rating,
 }) => TrackDto(
   id: 7,
   uid: uid,
@@ -67,7 +69,9 @@ TrackDto _track({
   albumTitle: '夜航',
   durationMs: BigInt.from(60000),
   genres: const [],
+  qualityBadge: qualityBadge,
   loved: false,
+  rating: rating,
   playCount: 0,
   isLocal: false,
 );
@@ -348,33 +352,40 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('wide portrait column keeps one inline rating star', (
-    tester,
-  ) async {
-    final container = _container();
-    addTearDown(container.dispose);
-    tester.view.physicalSize = const Size(700, 1000);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
-    await tester.pumpWidget(
-      UncontrolledProviderScope(
-        container: container,
-        child: MaterialApp(
-          theme: lekisDarkTheme(),
-          home: const NowPlayingPage(),
-        ),
-      ),
-    );
-    await tester.pump(const Duration(seconds: 1));
+  testWidgets(
+    'wide portrait column hides empty star when unrated and shows pill when rated',
+    (tester) async {
+      final unrated = _container(track: _track(qualityBadge: 'FLAC 24/48'));
+      addTearDown(unrated.dispose);
+      await _pump(tester, unrated, size: const Size(700, 1000));
 
-    expect(find.byIcon(Icons.star_border_rounded), findsOneWidget);
-    expect(find.byIcon(Icons.lyrics_outlined), findsOneWidget);
-    expect(
-      tester.getSize(find.byType(NowPlayingControls)).width,
-      lessThanOrEqualTo(nowPlayingControlsMaxWidth),
-    );
-    expect(tester.takeException(), isNull);
-  });
+      // Unrated track does not duplicate the heart icon with an empty star.
+      expect(find.byIcon(Icons.star_border_rounded), findsNothing);
+      expect(find.byIcon(Icons.lyrics_outlined), findsOneWidget);
+      // Audio quality sits in its own outlined capsule badge, not inside subtitle.
+      final badge = find.byKey(const ValueKey('now-playing.quality-badge'));
+      expect(badge, findsOneWidget);
+      expect(
+        find.descendant(of: badge, matching: find.text('FLAC 24/48')),
+        findsOneWidget,
+      );
+      expect(
+        tester.getSize(find.byType(NowPlayingControls)).width,
+        lessThanOrEqualTo(nowPlayingControlsMaxWidth),
+      );
+      expect(tester.takeException(), isNull);
+
+      final rated = _container(track: _track(rating: 4));
+      addTearDown(rated.dispose);
+      await _pump(tester, rated, size: const Size(700, 1000));
+
+      // Rated track displays its unambiguous ★ 4 indicator inline.
+      expect(find.byKey(const ValueKey('now-playing.rating')), findsOneWidget);
+      expect(find.byIcon(Icons.star_rounded), findsOneWidget);
+      expect(find.text('4'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets('lyrics pane without lyrics shows a centred empty state', (
     tester,

@@ -11,11 +11,13 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/painting.dart' show PaintingBinding;
 import 'package:flutter/widgets.dart' show WidgetsBinding;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:tray_manager/tray_manager.dart';
 import 'package:window_manager/window_manager.dart';
 
+import '../../features/now_playing/now_playing_backdrop.dart';
 import '../../features/player/playback_session.dart';
 import '../../features/player/player_providers.dart';
 import '../../features/settings/desktop_tray_settings.dart';
@@ -249,6 +251,14 @@ class DesktopTrayController {
     event.request.cancel();
     _ref.read(playbackSessionProvider).scheduleSave(delay: Duration.zero);
     _window?.hide();
+    _trimBackgroundCaches();
+  }
+
+  /// Releases decoded image & backdrop GPU caches while hidden in the tray so
+  /// background playback keeps Windows RAM lean.
+  void _trimBackgroundCaches() {
+    PaintingBinding.instance.imageCache.clear();
+    NowPlayingBackdrop.clearCache();
   }
 
   void _toggleWindow() {
@@ -257,6 +267,7 @@ class DesktopTrayController {
     _window = window;
     if (window.isVisible && !window.isMinimized) {
       window.hide();
+      _trimBackgroundCaches();
     } else {
       _showWindow();
     }

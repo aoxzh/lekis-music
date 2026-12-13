@@ -37,9 +37,31 @@ class ArtworkShelf extends StatefulWidget {
 
 class _ArtworkShelfState extends State<ArtworkShelf> {
   final _controller = ScrollController();
+  bool _canPrev = false;
+  bool _canNext = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller.addListener(_syncEdges);
+  }
+
+  void _syncEdges() {
+    if (!_controller.hasClients) return;
+    final pos = _controller.position;
+    final prev = pos.pixels > pos.minScrollExtent + 1;
+    final next = pos.pixels < pos.maxScrollExtent - 1;
+    if (prev != _canPrev || next != _canNext) {
+      setState(() {
+        _canPrev = prev;
+        _canNext = next;
+      });
+    }
+  }
 
   @override
   void dispose() {
+    _controller.removeListener(_syncEdges);
     _controller.dispose();
     super.dispose();
   }
@@ -116,12 +138,12 @@ class _ArtworkShelfState extends State<ArtworkShelf> {
                 if (overflows && _usesPointer()) ...[
                   IconButton(
                     tooltip: context.l10n.pick('上一页', 'Previous page'),
-                    onPressed: () => _page(-1),
+                    onPressed: _canPrev ? () => _page(-1) : null,
                     icon: const Icon(Icons.chevron_left_rounded),
                   ),
                   IconButton(
                     tooltip: context.l10n.pick('下一页', 'Next page'),
-                    onPressed: () => _page(1),
+                    onPressed: _canNext ? () => _page(1) : null,
                     icon: const Icon(Icons.chevron_right_rounded),
                   ),
                 ],

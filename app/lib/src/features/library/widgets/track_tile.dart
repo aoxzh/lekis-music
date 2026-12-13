@@ -20,6 +20,7 @@ import 'package:lekis/src/features/player/queue_actions.dart';
 import 'package:lekis/src/features/player/video_action.dart';
 import 'package:lekis/src/l10n/app_l10n.dart';
 import 'package:lekis/src/bridge/dto.dart';
+import 'package:lekis/src/shell/nav_icon.dart' show lekisNavForeground;
 import 'package:lekis/src/theme/tokens.dart';
 import 'package:lekis/src/features/library/widgets/press_feedback.dart';
 import 'package:lekis/src/widgets/action_menu.dart';
@@ -386,7 +387,9 @@ class _TrackTileState extends ConsumerState<TrackTile> {
                                     track.title,
                                     active: isCurrent || _hovered,
                                     style: theme.textTheme.bodyLarge?.copyWith(
-                                      color: isCurrent ? colors.accent : null,
+                                      color: isCurrent
+                                          ? lekisNavForeground(context)
+                                          : null,
                                       fontWeight: isCurrent
                                           ? FontWeight.w600
                                           : null,
@@ -395,22 +398,24 @@ class _TrackTileState extends ConsumerState<TrackTile> {
                                   if (hasSubtitle || qualityLabel != null)
                                     Row(
                                       children: [
-                                        Expanded(
-                                          child: Text(
-                                            subtitle,
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: theme.textTheme.bodySmall
-                                                ?.copyWith(
-                                                  color:
-                                                      colors.onSurfaceVariant,
-                                                ),
+                                        if (hasSubtitle)
+                                          Flexible(
+                                            child: Text(
+                                              subtitle,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: theme.textTheme.bodySmall
+                                                  ?.copyWith(
+                                                    color:
+                                                        colors.onSurfaceVariant,
+                                                  ),
+                                            ),
                                           ),
-                                        ),
                                         if (qualityLabel != null) ...[
-                                          const SizedBox(
-                                            width: LekisSpacing.xs,
-                                          ),
+                                          if (hasSubtitle)
+                                            const SizedBox(
+                                              width: LekisSpacing.xs + 2,
+                                            ),
                                           _QualityBadge(label: qualityLabel),
                                         ],
                                       ],
@@ -443,13 +448,17 @@ class _TrackTileState extends ConsumerState<TrackTile> {
                               onSelected: onMenu,
                             ),
                             const SizedBox(width: LekisSpacing.xs),
-                            Text(
-                              formatDuration(track.durationMs.toInt()),
-                              style: theme.textTheme.bodySmall?.copyWith(
-                                color: colors.onSurfaceVariant,
-                                fontFeatures: const [
-                                  FontFeature.tabularFigures(),
-                                ],
+                            ConstrainedBox(
+                              constraints: const BoxConstraints(minWidth: 44),
+                              child: Text(
+                                formatDuration(track.durationMs.toInt()),
+                                textAlign: TextAlign.end,
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: colors.onSurfaceVariant,
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures(),
+                                  ],
+                                ),
                               ),
                             ),
                           ],
@@ -478,22 +487,28 @@ class _QualityBadge extends StatelessWidget {
     // primary and the codec reads as a footnote.
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: colors.surfaceVariant.withValues(alpha: 0.55),
+        color: colors.surfaceVariant.withValues(alpha: 0.72),
         borderRadius: BorderRadius.circular(LekisRadius.xs),
+        border: Border.all(
+          color: colors.outline.withValues(alpha: 0.55),
+          width: 0.8,
+        ),
       ),
       child: Padding(
         padding: const EdgeInsets.symmetric(
-          horizontal: LekisSpacing.xs,
-          vertical: 1,
+          horizontal: LekisSpacing.xs + 1,
+          vertical: 1.5,
         ),
         child: Text(
           label,
           maxLines: 1,
           softWrap: false,
           style: Theme.of(context).textTheme.labelSmall?.copyWith(
-            color: colors.onSurfaceVariant.withValues(alpha: 0.85),
+            color: colors.onSurfaceVariant.withValues(alpha: 0.92),
             fontSize: 10,
+            fontWeight: FontWeight.w500,
             height: 1.2,
+            fontFeatures: const [FontFeature.tabularFigures()],
           ),
         ),
       ),

@@ -200,6 +200,10 @@ class _StationIcon extends StatelessWidget {
     );
     final favicon = station.favicon;
     if (favicon == null || favicon.isEmpty) return fallback;
+    final decodePx =
+        (LekisSizes.listArtwork * MediaQuery.devicePixelRatioOf(context))
+            .ceil()
+            .clamp(48, 256);
     return ClipRRect(
       borderRadius: BorderRadius.circular(LekisRadius.artworkList),
       child: SizedBox(
@@ -207,6 +211,7 @@ class _StationIcon extends StatelessWidget {
         height: LekisSizes.listArtwork,
         child: Image.network(
           favicon,
+          cacheWidth: decodePx,
           fit: BoxFit.cover,
           errorBuilder: (_, _, _) => fallback,
           loadingBuilder: (context, child, progress) =>

@@ -488,7 +488,7 @@ class _QueueRow extends StatelessWidget {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: theme.textTheme.bodyMedium?.copyWith(
-                            color: current ? colors.accent : null,
+                            color: current ? lekisNavForeground(context) : null,
                             fontWeight: current ? FontWeight.w600 : null,
                           ),
                         ),
@@ -511,7 +511,7 @@ class _QueueRow extends StatelessWidget {
                       child: Icon(
                         Icons.graphic_eq_rounded,
                         size: 18,
-                        color: colors.accent,
+                        color: lekisNavForeground(context),
                       ),
                     ),
                   _QueueAction(

@@ -270,10 +270,15 @@ class _AlbumHeader extends ConsumerWidget {
               : () =>
                     Navigator.of(context)
                         .push(ArtistDetailPage.route(artists.first.id)),
-          child: Text(
-            album.artistLine,
-            textAlign: textAlign,
-            style: theme.textTheme.titleMedium?.copyWith(color: colors.accent),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+            child: Text(
+              album.artistLine,
+              textAlign: textAlign,
+              style: theme.textTheme.titleMedium?.copyWith(
+                color: colors.accent,
+              ),
+            ),
           ),
         );
 

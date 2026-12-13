@@ -126,7 +126,7 @@ class PagedList<T> extends ChangeNotifier {
   PagedList({
     required this._fetch,
     this.pageSize = 200,
-    this.maxCachedPages = 40,
+    this.maxCachedPages = 12,
     this.count,
   }) {
     _load(0);

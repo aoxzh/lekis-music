@@ -12,7 +12,10 @@ class _TopBar extends ConsumerWidget {
         ref.watch(settingProvider(SettingKeys.lyricsDialButton)).value ==
         'true';
     return Padding(
-      padding: const EdgeInsets.all(LekisSpacing.xs),
+      padding: const EdgeInsets.symmetric(
+        horizontal: LekisSpacing.lg,
+        vertical: LekisSpacing.sm,
+      ),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
@@ -52,8 +55,9 @@ class _TopBar extends ConsumerWidget {
                         .set(dial ? NowPlayingPane.cover : NowPlayingPane.dial),
                   ),
                 ),
-              const NowPlayingStyleMenuButton(
-                key: ValueKey('now-playing.top-bar.style'),
+              NowPlayingStyleMenuButton(
+                key: const ValueKey('now-playing.top-bar.style'),
+                showLabel: context.widthClass != WindowWidthClass.compact,
               ),
             ],
           ),
@@ -91,6 +95,9 @@ class NowPlayingActions extends ConsumerWidget {
       playbackProvider.select((s) => s.queueLength),
     );
 
+    final scheme = Theme.of(context).colorScheme;
+    final mutedIconColor = scheme.onSurface.withValues(alpha: 0.76);
+
     Widget action({
       required Key key,
       required String tooltip,
@@ -98,9 +105,18 @@ class NowPlayingActions extends ConsumerWidget {
       required IconData icon,
       required IconData selectedIcon,
       required VoidCallback? onPressed,
+      double iconSize = 21,
       Widget Function(Widget icon)? decorate,
     }) {
-      Widget wrap(IconData data) => decorate?.call(Icon(data)) ?? Icon(data);
+      Widget wrap(IconData data, {required bool active}) {
+        final glyph = Icon(
+          data,
+          size: iconSize,
+          color: active ? scheme.primary : mutedIconColor,
+        );
+        return decorate?.call(glyph) ?? glyph;
+      }
+
       return IconButton(
         key: key,
         tooltip: tooltip,
@@ -110,8 +126,8 @@ class NowPlayingActions extends ConsumerWidget {
           minHeight: LekisSizes.touchTargetMin,
         ),
         onPressed: onPressed,
-        icon: wrap(icon),
-        selectedIcon: wrap(selectedIcon),
+        icon: wrap(icon, active: false),
+        selectedIcon: wrap(selectedIcon, active: true),
       );
     }
 
@@ -131,8 +147,8 @@ class NowPlayingActions extends ConsumerWidget {
             ? l10n.pick('隐藏封面墙', 'Hide Cover Wall')
             : l10n.pick('封面墙', 'Cover Wall'),
         selected: pane == NowPlayingPane.wall,
-        icon: Icons.grid_view_outlined,
-        selectedIcon: Icons.grid_view_rounded,
+        icon: Icons.photo_library_outlined,
+        selectedIcon: Icons.photo_library_rounded,
         onPressed: () => _toggle(ref, NowPlayingPane.wall),
       ),
       action(
@@ -145,6 +161,7 @@ class NowPlayingActions extends ConsumerWidget {
         selected: desktopPanels && pane == NowPlayingPane.queue,
         icon: Icons.queue_music_rounded,
         selectedIcon: Icons.queue_music_rounded,
+        iconSize: 23,
         onPressed: hasTrack
             ? () {
                 if (desktopPanels) {
@@ -161,13 +178,22 @@ class NowPlayingActions extends ConsumerWidget {
         selected: false,
         icon: Icons.graphic_eq_rounded,
         selectedIcon: Icons.graphic_eq_rounded,
+        iconSize: 22,
         onPressed: () => Navigator.of(
           context,
         ).push(MaterialPageRoute<void>(builder: (_) => const EqualizerPage())),
       ),
-      const SleepTimerButton(key: ValueKey('now-playing.sleep-timer')),
+      SleepTimerButton(
+        key: const ValueKey('now-playing.sleep-timer'),
+        iconSize: 21,
+        iconColor: mutedIconColor,
+      ),
       // Pick another Lekis device to play on / control.
-      const ConnectDeviceButton(alwaysShow: true),
+      ConnectDeviceButton(
+        alwaysShow: true,
+        iconSize: 21,
+        iconColor: mutedIconColor,
+      ),
     ];
 
     return LayoutBuilder(
@@ -202,16 +228,16 @@ const double nowPlayingControlsMaxWidth =
 /// title keeps enough room.
 const double _inlineRatingMinWidth = LekisSizes.desktopQueuePanelWidth * 1.2;
 
-/// Where the seek track (and its time labels) start inside [SeekBar]: the
-/// slider's overlay radius. The title block lines up with it.
-const double _seekTrackInset = LekisSizes.touchTargetMin / 2;
+/// Optical margin inside the controls column so 48 dp [IconButton] glyphs at
+/// the edges of [NowPlayingActions] align visually with the flush [SeekBar],
+/// title block and [VolumeControl] above them.
+const double _controlsGridInset = LekisSpacing.md;
 
 /// Title block, seek bar, transport and (desktop) volume.
 ///
-/// One alignment for the whole column, Apple Music style: the title /
-/// artist block is left-aligned on the seek track's start edge. The seek bar
-/// spans the column and the transport sits centred under it, then (desktop) volume,
-/// then the lyrics / wall / queue row at the very bottom.
+/// One strict vertical grid for the whole column: title, flush seek track,
+/// timestamps, full-width volume slider and the bottom toolbar's outer glyphs
+/// all share the same left and right rails.
 class NowPlayingControls extends StatelessWidget {
   const NowPlayingControls({super.key});
 
@@ -220,17 +246,14 @@ class NowPlayingControls extends StatelessWidget {
     return ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: nowPlayingControlsMaxWidth),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: LekisSpacing.lg),
+        padding: const EdgeInsets.symmetric(horizontal: LekisSpacing.md),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Padding(
-              // Trailing icons: their 48 dp targets end where the seek track
-              // ends, give or take the glyph inset.
-              padding: const EdgeInsetsDirectional.only(
-                start: _seekTrackInset,
-                end: _seekTrackInset - LekisSpacing.md,
+              padding: const EdgeInsets.symmetric(
+                horizontal: _controlsGridInset,
               ),
               child: LayoutBuilder(
                 builder: (context, constraints) => _NowPlayingTitle(
@@ -239,9 +262,12 @@ class NowPlayingControls extends StatelessWidget {
                 ),
               ),
             ),
-            const SizedBox(height: LekisSpacing.sm),
-            const SeekBar(),
-            const SizedBox(height: LekisSpacing.sm),
+            const SizedBox(height: LekisSpacing.md),
+            const Padding(
+              padding: EdgeInsets.symmetric(horizontal: _controlsGridInset),
+              child: SeekBar(),
+            ),
+            const SizedBox(height: LekisSpacing.md),
             const Center(
               child: FittedBox(
                 fit: BoxFit.scaleDown,
@@ -249,23 +275,14 @@ class NowPlayingControls extends StatelessWidget {
               ),
             ),
             if (!platformHasSystemVolume) ...[
-              const SizedBox(height: LekisSpacing.sm),
-              const Center(
-                child: VolumeControl(width: LekisSizes.desktopSidebarWidth),
+              const SizedBox(height: LekisSpacing.md),
+              const Padding(
+                padding: EdgeInsets.symmetric(horizontal: _controlsGridInset),
+                child: VolumeControl(expand: true),
               ),
             ],
             const SizedBox(height: LekisSpacing.md),
-            LayoutBuilder(
-              builder: (context, constraints) => Padding(
-                padding: EdgeInsets.symmetric(
-                  horizontal:
-                      ((constraints.maxWidth - 6 * LekisSizes.touchTargetMin) /
-                              2)
-                          .clamp(0, _seekTrackInset - LekisSpacing.md),
-                ),
-                child: const NowPlayingActions(),
-              ),
-            ),
+            const NowPlayingActions(),
           ],
         ),
       ),
@@ -282,6 +299,7 @@ class _NowPlayingTitle extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final track = ref.watch(currentTrackProvider).value;
+    final style = ref.watch(nowPlayingStyleProvider);
     final titleStyle = Theme.of(context).textTheme.titleLarge
         ?.copyWith(fontWeight: FontWeight.w700);
     final titleText = track?.title ?? context.l10n.notPlaying;
@@ -303,25 +321,220 @@ class _NowPlayingTitle extends ConsumerWidget {
     final subtitle = _NowPlayingSubtitle(track: track);
     final actions = NowPlayingLibraryActions(showRating: showRating);
     Widget withActions(Widget leading) => Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
       children: [
         Expanded(child: leading),
         const SizedBox(width: LekisSpacing.sm),
         actions,
       ],
     );
-    return compact
-        ? Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [title, withActions(subtitle)],
-          )
-        : withActions(
-            Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [title, subtitle],
+    if (compact) {
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          title,
+          withActions(subtitle),
+          _NowPlayingQualityRow(track: track, topSpacing: LekisSpacing.xs),
+        ],
+      );
+    }
+
+    // 黑胶模式下封面被压在唱片中央小纸标里，在宽屏标题区左侧补一枚精致方封面缩略图，
+    // 既恢复完整专辑封面的视觉情绪传达，也平衡左右两栏的视觉重心。
+    final showVinylSleeve = style == NowPlayingStyle.vinyl;
+    final metaColumn = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        title,
+        const SizedBox(height: LekisSpacing.xxs),
+        subtitle,
+        _NowPlayingQualityRow(
+          track: track,
+          topSpacing: LekisSpacing.xs + LekisSpacing.xxs,
+        ),
+      ],
+    );
+    if (!showVinylSleeve) return withActions(metaColumn);
+
+    return withActions(
+      Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          _VinylSleeveThumbnail(track: track),
+          const SizedBox(width: LekisSpacing.md),
+          Expanded(child: metaColumn),
+        ],
+      ),
+    );
+  }
+}
+
+/// 黑胶宽屏标题区旁展示的完整方形专辑封面预览（点击可直达专辑页）。
+class _VinylSleeveThumbnail extends ConsumerWidget {
+  const _VinylSleeveThumbnail({required this.track});
+
+  final TrackDto track;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final artwork = ref.watch(currentArtworkProvider).value;
+    final albumId = track.albumId;
+    final thumb = Container(
+      key: const ValueKey('now-playing.vinyl-sleeve'),
+      width: 52,
+      height: 52,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(LekisRadius.sm),
+        border: Border.all(
+          color: Colors.white.withValues(alpha: 0.18),
+          width: 0.8,
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.34),
+            blurRadius: 12,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(LekisRadius.sm - 0.8),
+        child: ArtworkImage(
+          hash: artwork?.hash,
+          radius: 0,
+          placeholderSeed: track.id.hashCode,
+          placeholderLabel: track.title,
+        ),
+      ),
+    );
+    if (albumId == null) return thumb;
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      child: GestureDetector(
+        onTap: () => Navigator.of(
+          context,
+        ).push(AlbumDetailPage.route(albumId.toInt())),
+        child: Tooltip(
+          message: track.albumTitle ?? context.l10n.pick('查看专辑', 'View album'),
+          child: thumb,
+        ),
+      ),
+    );
+  }
+}
+
+/// 独立高对比度描边胶囊音频规格标签（如 `FLAC 24/48`）与独占输出标记。
+class _NowPlayingQualityRow extends ConsumerWidget {
+  const _NowPlayingQualityRow({required this.track, this.topSpacing = 0});
+
+  final TrackDto track;
+  final double topSpacing;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final quality = track.qualityBadge;
+    final hasQuality = quality != null && quality.isNotEmpty;
+    final exclusive =
+        ref.watch(playbackOutputProvider).mode == OutputModeDto.exclusive;
+    if (!hasQuality && !exclusive) return const SizedBox.shrink();
+
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final badgeFg = scheme.onSurface.withValues(alpha: 0.90);
+    final badgeBg = scheme.onSurface.withValues(alpha: 0.08);
+    final badgeBorder = scheme.onSurface.withValues(alpha: 0.28);
+
+    return Padding(
+      padding: EdgeInsets.only(top: topSpacing),
+      child: Wrap(
+      spacing: LekisSpacing.xs,
+      runSpacing: LekisSpacing.xs,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        if (hasQuality)
+          Semantics(
+            button: true,
+            label: context.l10n.pick('查看曲目来源：$quality', 'Track source: $quality'),
+            child: InkWell(
+              key: const ValueKey('now-playing.quality-badge'),
+              onTap: () => showTrackSourcesSheet(
+                context,
+                trackId: track.id.toInt(),
+                trackTitle: track.title,
+              ),
+              borderRadius: BorderRadius.circular(LekisRadius.pill),
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: LekisSpacing.sm,
+                  vertical: 2,
+                ),
+                decoration: BoxDecoration(
+                  color: badgeBg,
+                  borderRadius: BorderRadius.circular(LekisRadius.pill),
+                  border: Border.all(color: badgeBorder, width: 0.9),
+                ),
+                child: Text(
+                  quality,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: badgeFg,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    letterSpacing: 0.35,
+                    height: 1.25,
+                    fontFeatures: LekisText.tabularFigures,
+                  ),
+                ),
+              ),
             ),
-          );
+          ),
+        if (exclusive)
+          Tooltip(
+            message: context.l10n.pick(
+              '独占模式：绕过系统混音',
+              'Exclusive mode: bypasses the system mixer',
+            ),
+            child: Container(
+              padding: const EdgeInsets.symmetric(
+                horizontal: LekisSpacing.xs + LekisSpacing.xxs,
+                vertical: 2,
+              ),
+              decoration: BoxDecoration(
+                color: scheme.primary.withValues(alpha: 0.16),
+                borderRadius: BorderRadius.circular(LekisRadius.pill),
+                border: Border.all(
+                  color: scheme.primary.withValues(alpha: 0.45),
+                  width: 0.9,
+                ),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    Icons.high_quality_rounded,
+                    size: 13,
+                    color: scheme.primary,
+                  ),
+                  const SizedBox(width: 3),
+                  Text(
+                    context.l10n.pick('独占', 'Exclusive'),
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: scheme.primary,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                      height: 1.25,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+      ],
+      ),
+    );
   }
 }
 
@@ -337,29 +550,15 @@ class _NowPlayingSubtitle extends ConsumerWidget {
     final artistNames = artists.join(' / ');
     final album = track.albumTitle;
     final albumId = track.albumId;
-    final quality = track.qualityBadge;
     final hasArtist = artists.isNotEmpty;
     final hasAlbum = album != null && album.isNotEmpty;
-    final hasQuality = quality != null && quality.isNotEmpty;
-    final exclusive =
-        ref.watch(playbackOutputProvider).mode == OutputModeDto.exclusive;
     final subtitleStyle = theme.textTheme.bodyLarge?.copyWith(
       color: theme.colorScheme.onSurfaceVariant,
     );
     return LayoutBuilder(
-      // The artist keeps its natural width (capped so the codec/quality badge
-      // stays legible on narrow phones), the album takes remaining width and
-      // ellipsises, and the short audio format badge keeps priority so specs
-      // like "FLAC 24/96" never collapse to "FL...". Cap text scale so the
-      // single-line metadata row still fits at accessibility sizes.
       builder: (context, constraints) {
         final maxW = constraints.maxWidth;
-        final exclusiveW = exclusive ? (LekisSpacing.sm + 18.0) : 0.0;
-        final avail = math.max(0.0, maxW - exclusiveW);
-        final artistFraction = hasQuality
-            ? (hasAlbum ? 0.36 : 0.44)
-            : (hasAlbum || exclusive ? 0.45 : 1.0);
-        final qualityCap = hasQuality ? avail * 0.56 : 0.0;
+        final artistFraction = hasAlbum ? 0.50 : 1.0;
         return MediaQuery.withClampedTextScaling(
           maxScaleFactor: 1.5,
           child: Row(
@@ -368,7 +567,7 @@ class _NowPlayingSubtitle extends ConsumerWidget {
             children: [
               if (hasArtist)
                 ConstrainedBox(
-                  constraints: BoxConstraints(maxWidth: avail * artistFraction),
+                  constraints: BoxConstraints(maxWidth: maxW * artistFraction),
                   child: _SubtitleLink(
                     label: artistNames,
                     style: subtitleStyle,
@@ -400,46 +599,11 @@ class _NowPlayingSubtitle extends ConsumerWidget {
                             '查看专辑 $album',
                             'View album $album',
                           ),
-                          onTap: () =>
-                              Navigator.of(context)
-                                  .push(AlbumDetailPage.route(albumId.toInt())),
+                          onTap: () => Navigator.of(
+                            context,
+                          ).push(AlbumDetailPage.route(albumId.toInt())),
                         ),
                 ),
-              if (hasQuality)
-                ConstrainedBox(
-                  constraints: BoxConstraints(maxWidth: qualityCap),
-                  child: _SubtitleLink(
-                    label: quality,
-                    prefix: ' · ',
-                    style: subtitleStyle?.copyWith(
-                      color: theme.colorScheme.primary,
-                      fontWeight: FontWeight.w600,
-                    ),
-                    semanticsLabel: context.l10n.pick(
-                      '查看曲目来源',
-                      'View track sources',
-                    ),
-                    onTap: () => showTrackSourcesSheet(
-                      context,
-                      trackId: track.id.toInt(),
-                      trackTitle: track.title,
-                    ),
-                  ),
-                ),
-              if (exclusive && maxW >= exclusiveW) ...[
-                const SizedBox(width: LekisSpacing.sm),
-                Tooltip(
-                  message: context.l10n.pick(
-                    '独占模式：绕过系统混音',
-                    'Exclusive mode: bypasses the system mixer',
-                  ),
-                  child: Icon(
-                    Icons.high_quality_rounded,
-                    size: 18,
-                    color: theme.colorScheme.primary,
-                  ),
-                ),
-              ],
             ],
           ),
         );

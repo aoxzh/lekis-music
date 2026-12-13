@@ -295,10 +295,17 @@ enum _SleepMenuAction { extend }
 
 /// Moon button in Now Playing: pick a sleep timer without opening Settings.
 class SleepTimerButton extends ConsumerStatefulWidget {
-  const SleepTimerButton({super.key, this.compact = false});
+  const SleepTimerButton({
+    super.key,
+    this.compact = false,
+    this.iconSize,
+    this.iconColor,
+  });
 
   /// Smaller icon/padding for the player bar's dense action cluster.
   final bool compact;
+  final double? iconSize;
+  final Color? iconColor;
 
   @override
   ConsumerState<SleepTimerButton> createState() => _SleepTimerButtonState();
@@ -343,7 +350,8 @@ class _SleepTimerButtonState extends ConsumerState<SleepTimerButton> {
         : (remaining.inSeconds / 60).ceil().clamp(1, 999);
     final icon = Icon(
       active ? Icons.bedtime_rounded : Icons.bedtime_outlined,
-      color: active ? Theme.of(context).colorScheme.primary : null,
+      size: widget.iconSize,
+      color: active ? Theme.of(context).colorScheme.primary : widget.iconColor,
     );
     final buttonIcon = minutes != null && !widget.compact
         ? Badge(label: Text(L10n.tr('$minutes 分', '${minutes}m')), child: icon)

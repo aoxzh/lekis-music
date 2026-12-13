@@ -64,7 +64,10 @@ class ArtworkImage extends StatelessWidget {
                   : LekisSizes.listArtwork;
               final px = logical * MediaQuery.devicePixelRatioOf(context);
               final bucket = artworkBucketFor(px);
-              final decodeWidth = px.ceil().clamp(1, bucket);
+              // Quantize decodeWidth to the bucket so window resizes and
+              // neighbouring views share one decoded imageCache entry instead
+              // of duplicating uncompressed RGBA bitmaps at every pixel width.
+              final decodeWidth = bucket;
               Widget placeholder(BuildContext _, Object _, StackTrace? _) =>
                   ArtworkPlaceholder(icon: placeholderIcon);
               return Image.file(

@@ -10,11 +10,15 @@ class NowPlayingStyleMenuButton extends ConsumerWidget {
   const NowPlayingStyleMenuButton({
     super.key,
     this.iconColor,
-    this.iconSize = 22,
+    this.iconSize = 20,
+    this.showLabel = false,
   });
 
   final Color? iconColor;
   final double iconSize;
+
+  /// 宽屏顶栏展示“当前样式图标 + 样式名 + 下拉箭头”胶囊，消除纯图标语义不明。
+  final bool showLabel;
 
   static IconData iconFor(NowPlayingStyle style) => switch (style) {
     NowPlayingStyle.cover => Icons.image_outlined,
@@ -84,17 +88,60 @@ class NowPlayingStyleMenuButton extends ConsumerWidget {
             ),
           ),
       ],
-      child: SizedBox(
-        width: LekisSizes.touchTargetMin,
-        height: LekisSizes.touchTargetMin,
-        child: Center(
-          child: Icon(
-            Icons.style_outlined,
-            size: iconSize,
-            color: iconColor ?? scheme.onSurface,
-          ),
-        ),
-      ),
+      child: showLabel
+          ? Container(
+              height: 36,
+              padding: const EdgeInsets.symmetric(
+                horizontal: LekisSpacing.md,
+              ),
+              decoration: BoxDecoration(
+                color: (iconColor ?? scheme.onSurface).withValues(alpha: 0.08),
+                borderRadius: BorderRadius.circular(LekisRadius.pill),
+                border: Border.all(
+                  color: (iconColor ?? scheme.onSurface).withValues(
+                    alpha: 0.18,
+                  ),
+                  width: 0.85,
+                ),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    iconFor(current),
+                    size: 17,
+                    color: iconColor ?? scheme.onSurface,
+                  ),
+                  const SizedBox(width: 6),
+                  Text(
+                    labelFor(l10n, current),
+                    style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                      color: iconColor ?? scheme.onSurface,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                  const SizedBox(width: 2),
+                  Icon(
+                    Icons.keyboard_arrow_down_rounded,
+                    size: 16,
+                    color: (iconColor ?? scheme.onSurface).withValues(
+                      alpha: 0.72,
+                    ),
+                  ),
+                ],
+              ),
+            )
+          : SizedBox(
+              width: LekisSizes.touchTargetMin,
+              height: LekisSizes.touchTargetMin,
+              child: Center(
+                child: Icon(
+                  iconFor(current),
+                  size: iconSize,
+                  color: iconColor ?? scheme.onSurface,
+                ),
+              ),
+            ),
     );
   }
 }

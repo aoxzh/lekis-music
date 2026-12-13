@@ -197,32 +197,37 @@ class LyricsView extends ConsumerWidget {
               Stack(fit: StackFit.expand, children: [...previous, ?current]),
           child: body,
         ),
-        if (showSourceBadge && lyricsSource.isNotEmpty)
+        if ((showSourceBadge && lyricsSource.isNotEmpty) ||
+            (hasLyrics && (aiTranslateEnabled || (showOffsetBar && synced))))
           Positioned(
             left: LekisSpacing.md,
-            bottom: LekisSpacing.md,
-            child: _LyricsSourceBadge(
-              source: lyricsSource,
-              format: lyricsFormat,
-            ),
-          ),
-        if (hasLyrics && (aiTranslateEnabled || (showOffsetBar && synced)))
-          Positioned(
             right: LekisSpacing.md,
             bottom: LekisSpacing.md,
             child: Row(
-              mainAxisSize: MainAxisSize.min,
               children: [
-                if (aiTranslateEnabled)
-                  LyricsAiTranslateButton(
-                    trackId: trackId,
-                    hasCached: aiTranslation != null,
-                    active: aiActive,
+                if (showSourceBadge && lyricsSource.isNotEmpty)
+                  Flexible(
+                    child: _LyricsSourceBadge(
+                      source: lyricsSource,
+                      format: lyricsFormat,
+                    ),
                   ),
-                if (showOffsetBar && synced) ...[
-                  if (aiTranslateEnabled)
+                const Spacer(),
+                if (hasLyrics &&
+                    (aiTranslateEnabled || (showOffsetBar && synced))) ...[
+                  if (showSourceBadge && lyricsSource.isNotEmpty)
                     const SizedBox(width: LekisSpacing.xs),
-                  _LyricsOffsetBar(trackId: trackId, offsetMs: offsetMs),
+                  if (aiTranslateEnabled)
+                    LyricsAiTranslateButton(
+                      trackId: trackId,
+                      hasCached: aiTranslation != null,
+                      active: aiActive,
+                    ),
+                  if (showOffsetBar && synced) ...[
+                    if (aiTranslateEnabled)
+                      const SizedBox(width: LekisSpacing.xs),
+                    _LyricsOffsetBar(trackId: trackId, offsetMs: offsetMs),
+                  ],
                 ],
               ],
             ),
@@ -261,10 +266,15 @@ class _LyricsSourceBadge extends StatelessWidget {
     final label = formatLabel == null
         ? sourceLabel
         : '$sourceLabel · $formatLabel';
+    final surface = context.lekisSurface;
     return Material(
-      color: colors.surfaceElevated.withValues(alpha: 0.92),
-      elevation: 2,
-      borderRadius: BorderRadius.circular(LekisRadius.pill),
+      color: colors.surfaceElevated.withValues(alpha: 0.90),
+      elevation: 0,
+      shape: StadiumBorder(
+        side: BorderSide(
+          color: surface.onMedia ? surface.panelBorder : colors.outline,
+        ),
+      ),
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 220),
         child: Padding(
@@ -323,10 +333,15 @@ class _LyricsOffsetBar extends ConsumerWidget {
     final seconds = (offsetMs / 1000).toStringAsFixed(1);
     final label = '${offsetMs >= 0 ? '+' : ''}${seconds}s';
     final l10n = context.l10n;
+    final surface = context.lekisSurface;
     return Material(
-      color: colors.surfaceElevated.withValues(alpha: 0.92),
-      elevation: 2,
-      borderRadius: BorderRadius.circular(LekisRadius.pill),
+      color: colors.surfaceElevated.withValues(alpha: 0.90),
+      elevation: 0,
+      shape: StadiumBorder(
+        side: BorderSide(
+          color: surface.onMedia ? surface.panelBorder : colors.outline,
+        ),
+      ),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: LekisSpacing.xxs),
         child: Row(
@@ -524,7 +539,7 @@ class _LyricsState extends StatelessWidget {
                 detail!,
                 textAlign: TextAlign.center,
                 style: theme.textTheme.bodySmall?.copyWith(
-                  color: fg.withValues(alpha: LekisType.lyricsInactiveOpacity),
+                  color: fg.withValues(alpha: 0.68),
                 ),
               ),
             ],

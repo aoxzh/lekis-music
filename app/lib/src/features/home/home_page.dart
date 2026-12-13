@@ -304,7 +304,7 @@ class _HomeHeader extends StatelessWidget {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(Icons.insights_outlined, size: 18, color: colors.accent),
+                  Icon(Icons.insights_outlined, size: 18, color: statsFg),
                   const SizedBox(width: LekisSpacing.xs),
                   Text(
                     l10n.listeningStats,
@@ -764,7 +764,7 @@ class _QuickMixCapsule extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, size: 16, color: accent ? colors.accent : colors.moon),
+            Icon(icon, size: 16, color: accent ? fg : colors.moon),
             const SizedBox(width: LekisSpacing.xs),
             Text(label, style: theme.textTheme.labelLarge?.copyWith(color: fg)),
           ],

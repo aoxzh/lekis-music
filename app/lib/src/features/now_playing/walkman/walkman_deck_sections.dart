@@ -109,13 +109,18 @@ class _DeckTopFascia extends StatelessWidget {
                 color: WalkmanColors.engrave,
                 icon: Icon(Icons.queue_music_rounded, size: tight ? 17 : 19),
               ),
+              NowPlayingStyleMenuButton(
+                key: const ValueKey('walkman.style-menu'),
+                iconColor: WalkmanColors.engrave,
+                iconSize: tight ? 17 : 19,
+              ),
               IconButton(
                 key: const ValueKey('walkman.exit'),
                 tooltip: l10n.pick('返回常规播放页', 'Back to standard player'),
                 style: btnStyle,
                 onPressed: vm.onExitWalkman,
                 color: WalkmanColors.engrave,
-                icon: Icon(Icons.album_outlined, size: tight ? 17 : 19),
+                icon: Icon(Icons.close_fullscreen_rounded, size: tight ? 16 : 18),
               ),
             ],
           ],
@@ -327,6 +332,8 @@ class _StudioMeterConsole extends StatelessWidget {
                         color: WalkmanColors.engrave,
                         fontSize: 7.0,
                         letterSpacing: 0.8,
+                      ).copyWith(
+                        fontFeatures: const [FontFeature.tabularFigures()],
                       ),
                     ),
                   ],
@@ -515,25 +522,26 @@ class _WalkmanScrubBar extends StatelessWidget {
             : null,
       ),
     );
+    final timeStyle = WalkmanColors.engravedCaps(
+      color: WalkmanColors.engrave,
+      fontSize: 8.5,
+      letterSpacing: 0.8,
+    ).copyWith(fontFeatures: const [FontFeature.tabularFigures()]);
     return Row(
       children: [
-        Text(
-          _fmt(pos),
-          style: WalkmanColors.engravedCaps(
-            color: WalkmanColors.engrave,
-            fontSize: 8.5,
-            letterSpacing: 0.8,
-          ),
+        SizedBox(
+          width: 34,
+          child: Text(_fmt(pos), style: timeStyle),
         ),
         Expanded(
           child: compact ? SizedBox(height: 24, child: slider) : slider,
         ),
-        Text(
-          _fmt(duration),
-          style: WalkmanColors.engravedCaps(
-            color: WalkmanColors.engraveLight,
-            fontSize: 8.5,
-            letterSpacing: 0.8,
+        SizedBox(
+          width: 34,
+          child: Text(
+            _fmt(duration),
+            textAlign: TextAlign.end,
+            style: timeStyle.copyWith(color: WalkmanColors.engraveLight),
           ),
         ),
       ],

@@ -336,6 +336,9 @@ class _SpotifyCatalogPageState extends State<SpotifyCatalogPage> {
                         result.imageUrl!,
                         width: 56,
                         height: 56,
+                        cacheWidth: (56 * MediaQuery.devicePixelRatioOf(context))
+                            .ceil()
+                            .clamp(64, 256),
                         fit: BoxFit.contain,
                         errorBuilder: (_, _, _) =>
                             const Icon(Icons.album_outlined),

@@ -124,6 +124,10 @@ class NowPlayingLibraryActions extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final track = ref.watch(currentTrackProvider).value;
     if (track == null) return const SizedBox.shrink();
+    final rating = ratingOf(ref, track.id, track.rating?.toInt()) ?? 0;
+    // 未评分时不在“喜欢”爱心旁并排显示空心五角星，避免“双收藏”语义混淆；
+    // 已评分时展示带数字的星标胶囊（★ 4），未评分时入口留在“更多”菜单中。
+    final showInlineRating = showRating && rating > 0;
     return Row(
       key: const ValueKey('now-playing.library-actions'),
       mainAxisSize: MainAxisSize.min,
@@ -135,8 +139,8 @@ class NowPlayingLibraryActions extends ConsumerWidget {
           size: LekisSpacing.xl,
           compact: false,
         ),
-        if (showRating) _RatingButton(track: track),
-        _MoreButton(track: track, includeRating: !showRating),
+        if (showInlineRating) _RatingButton(track: track),
+        _MoreButton(track: track, includeRating: !showInlineRating),
       ],
     );
   }

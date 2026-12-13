@@ -244,7 +244,7 @@ class _CoverWallTileState extends State<_CoverWallTile> {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: theme.textTheme.titleSmall?.copyWith(
-                      color: colors.onAccent,
+                      color: const Color(0xFFF8F5FC),
                       fontWeight: FontWeight.w600,
                     ),
                   ),
@@ -254,7 +254,7 @@ class _CoverWallTileState extends State<_CoverWallTile> {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.bodySmall?.copyWith(
-                        color: colors.onAccent.withValues(alpha: 0.76),
+                        color: const Color(0xFFF8F5FC).withValues(alpha: 0.78),
                       ),
                     ),
                 ],
@@ -262,23 +262,37 @@ class _CoverWallTileState extends State<_CoverWallTile> {
             ),
           ),
         ),
-        if (lifted)
-          Center(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: colors.scrim.withValues(alpha: 0.55),
-                shape: BoxShape.circle,
-              ),
-              child: Padding(
-                padding: const EdgeInsets.all(LekisSpacing.sm),
-                child: Icon(
-                  Icons.play_arrow_rounded,
-                  color: colors.onAccent,
-                  size: LekisSpacing.xl,
+        IgnorePointer(
+          child: Center(
+            child: AnimatedOpacity(
+              duration: LekisMotion.fast,
+              opacity: lifted ? 1 : 0,
+              child: AnimatedScale(
+                duration: LekisMotion.fast,
+                curve: Curves.easeOutCubic,
+                scale: lifted ? 1 : 0.86,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: Colors.black.withValues(alpha: 0.58),
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: Colors.white.withValues(alpha: 0.24),
+                      width: 0.8,
+                    ),
+                  ),
+                  child: const Padding(
+                    padding: EdgeInsets.all(LekisSpacing.sm),
+                    child: Icon(
+                      Icons.play_arrow_rounded,
+                      color: Color(0xFFF8F5FC),
+                      size: LekisSpacing.xl,
+                    ),
+                  ),
                 ),
               ),
             ),
           ),
+        ),
       ],
     );
 

@@ -93,6 +93,11 @@ class _AppShellState extends ConsumerState<AppShell> {
     orElse: () => LekisDestination.home,
   );
 
+  /// Only mount each top-level tab on first visit so idle tabs (Search,
+  /// Podcasts, Sources, Settings) do not allocate widget trees & caches at
+  /// startup.
+  late final Set<LekisDestination> _mountedTabs = {_current};
+
   NavigatorState? get _currentNavigator =>
       _navigatorKeys[_current.index].currentState;
 
@@ -126,15 +131,26 @@ class _AppShellState extends ConsumerState<AppShell> {
       _currentNavigator?.popUntil((route) => route.isFirst);
       return;
     }
-    setState(() => _current = destination);
+    setState(() {
+      _mountedTabs.add(destination);
+      _current = destination;
+    });
   }
 
   void _openAddSource() {
+    final alreadyMounted = _mountedTabs.contains(LekisDestination.sources);
     _select(LekisDestination.sources);
-    _currentNavigator?.popUntil(
-      (route) => route.isFirst && !route.willHandlePopInternally,
-    );
-    _sourcesPageKey.currentState?.addSource();
+    if (alreadyMounted) {
+      _currentNavigator?.popUntil(
+        (route) => route.isFirst && !route.willHandlePopInternally,
+      );
+      _sourcesPageKey.currentState?.addSource();
+    } else {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        _sourcesPageKey.currentState?.addSource();
+      });
+    }
   }
 
   void _onSystemBack(bool didPop, Object? _) {
@@ -143,7 +159,10 @@ class _AppShellState extends ConsumerState<AppShell> {
     if (navigator != null && navigator.canPop()) {
       navigator.pop();
     } else if (_current != LekisDestination.home) {
-      setState(() => _current = LekisDestination.home);
+      setState(() {
+        _mountedTabs.add(LekisDestination.home);
+        _current = LekisDestination.home;
+      });
     }
   }
 
@@ -167,13 +186,16 @@ class _AppShellState extends ConsumerState<AppShell> {
           sizing: StackFit.expand,
           children: [
             for (final d in _destinations)
-              _TabNavigator(
-                key: ValueKey(d),
-                page: d.buildPage(sourcesPageKey: _sourcesPageKey),
-                active: d == _current,
-                navigatorKey: _navigatorKeys[d.index],
-                heroController: _heroControllers[d.index],
-              ),
+              if (_mountedTabs.contains(d))
+                _TabNavigator(
+                  key: ValueKey(d),
+                  page: d.buildPage(sourcesPageKey: _sourcesPageKey),
+                  active: d == _current,
+                  navigatorKey: _navigatorKeys[d.index],
+                  heroController: _heroControllers[d.index],
+                )
+              else
+                const SizedBox.shrink(),
           ],
         ),
       ),

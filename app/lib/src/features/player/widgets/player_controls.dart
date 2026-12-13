@@ -165,28 +165,55 @@ class PlayPauseButton extends ConsumerWidget {
         ? context.l10n.pick('暂停', 'Pause')
         : context.l10n.pick('播放', 'Play');
     final onPressed = hasTrack ? actions.playPause : null;
-    final button = filled
-        ? IconButton.filled(
-            tooltip: tooltip,
-            onPressed: onPressed,
-            // Filled play button: the accent disc comes from the variant, but
-            // the icon must be onPrimary (the theme's plain icon colour would
-            // sit on the filled disc and disappear in the light theme).
-            style: IconButton.styleFrom(
-              backgroundColor: Theme.of(context).colorScheme.primary,
-              foregroundColor: Theme.of(context).colorScheme.onPrimary,
-            ),
-            constraints: _touchTarget,
-            iconSize: size,
-            icon: icon,
-          )
-        : IconButton(
-            tooltip: tooltip,
-            onPressed: onPressed,
-            constraints: _touchTarget,
-            iconSize: size,
-            icon: icon,
-          );
+    final scheme = Theme.of(context).colorScheme;
+    final onMedia = context.lekisSurface.onMedia;
+    Widget button;
+    if (filled) {
+      // 播放页深色媒体背景上使用高对比近白主圆盘 + 深色图标，并配轻微立体光边与投影，
+      // 既让主 CTA 成为明确视觉锚点，又与左侧实体黑胶唱机形成质感桥接。
+      final bg = onMedia ? scheme.onSurface : scheme.primary;
+      final fg = onMedia ? scheme.surfaceDim : scheme.onPrimary;
+      final filledButton = IconButton.filled(
+        tooltip: tooltip,
+        onPressed: onPressed,
+        style: IconButton.styleFrom(
+          backgroundColor: bg,
+          foregroundColor: fg,
+          side: onMedia
+              ? BorderSide(
+                  color: Colors.white.withValues(alpha: 0.45),
+                  width: 0.8,
+                )
+              : null,
+        ),
+        constraints: _touchTarget,
+        iconSize: size,
+        icon: icon,
+      );
+      button = onMedia
+          ? DecoratedBox(
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.38),
+                    blurRadius: 18,
+                    offset: const Offset(0, 6),
+                  ),
+                ],
+              ),
+              child: filledButton,
+            )
+          : filledButton;
+    } else {
+      button = IconButton(
+        tooltip: tooltip,
+        onPressed: onPressed,
+        constraints: _touchTarget,
+        iconSize: size,
+        icon: icon,
+      );
+    }
     if (!buffering) return button;
     return Stack(
       alignment: Alignment.center,
@@ -246,9 +273,10 @@ class ShuffleButton extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final mode = ref.watch(playbackProvider.select((s) => s.shuffle));
     final on = mode != ShuffleModeDto.off;
+    final scheme = Theme.of(context).colorScheme;
     final (selectedIcon, tip) = switch (mode) {
       ShuffleModeDto.off => (
-        Icons.shuffle_on_rounded,
+        Icons.shuffle_rounded,
         context.l10n.pick('开启智能随机', 'Enable smart shuffle'),
       ),
       ShuffleModeDto.smart => (
@@ -256,7 +284,7 @@ class ShuffleButton extends ConsumerWidget {
         context.l10n.pick('智能随机（点击切纯随机）', 'Smart shuffle (tap for random)'),
       ),
       ShuffleModeDto.random => (
-        Icons.shuffle_on_rounded,
+        Icons.shuffle_rounded,
         context.l10n.pick('纯随机（点击关闭）', 'Random shuffle (tap to turn off)'),
       ),
     };
@@ -265,8 +293,11 @@ class ShuffleButton extends ConsumerWidget {
       isSelected: on,
       constraints: _touchTarget,
       onPressed: ref.read(playerActionsProvider).toggleShuffle,
-      icon: const Icon(Icons.shuffle_rounded),
-      selectedIcon: Icon(selectedIcon),
+      icon: Icon(
+        Icons.shuffle_rounded,
+        color: scheme.onSurface.withValues(alpha: 0.68),
+      ),
+      selectedIcon: Icon(selectedIcon, color: scheme.primary),
     );
   }
 }
@@ -278,20 +309,21 @@ class RepeatButton extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final mode = ref.watch(playbackProvider.select((s) => s.repeat));
     final on = mode != RepeatModeDto.off;
+    final scheme = Theme.of(context).colorScheme;
     final (icon, selectedIcon, tip) = switch (mode) {
       RepeatModeDto.off => (
         Icons.repeat_rounded,
-        Icons.repeat_on_rounded,
+        Icons.repeat_rounded,
         context.l10n.pick('列表循环', 'Repeat all'),
       ),
       RepeatModeDto.all => (
         Icons.repeat_rounded,
-        Icons.repeat_on_rounded,
+        Icons.repeat_rounded,
         context.l10n.pick('列表循环（点击切单曲循环）', 'Repeat all (tap for repeat one)'),
       ),
       RepeatModeDto.one => (
         Icons.repeat_one_rounded,
-        Icons.repeat_one_on_rounded,
+        Icons.repeat_one_rounded,
         context.l10n.pick('单曲循环（点击关闭）', 'Repeat one (tap to turn off)'),
       ),
     };
@@ -300,8 +332,8 @@ class RepeatButton extends ConsumerWidget {
       isSelected: on,
       constraints: _touchTarget,
       onPressed: ref.read(playerActionsProvider).cycleRepeat,
-      icon: Icon(icon),
-      selectedIcon: Icon(selectedIcon),
+      icon: Icon(icon, color: scheme.onSurface.withValues(alpha: 0.68)),
+      selectedIcon: Icon(selectedIcon, color: scheme.primary),
     );
   }
 }
@@ -373,7 +405,11 @@ class _SeekBarState extends ConsumerState<SeekBar> {
     );
     final theme = Theme.of(context);
     final timeStyle = theme.textTheme.labelSmall?.copyWith(
-      color: theme.colorScheme.onSurfaceVariant,
+      fontSize: widget.inlineTimes ? null : 12,
+      fontWeight: widget.inlineTimes ? null : FontWeight.w500,
+      color: widget.inlineTimes
+          ? theme.colorScheme.onSurfaceVariant
+          : theme.colorScheme.onSurface.withValues(alpha: 0.78),
       fontFeatures: LekisText.tabularFigures,
     );
 
@@ -396,8 +432,9 @@ class _SeekBarState extends ConsumerState<SeekBar> {
           : LekisSliderGeometry.thumb,
       overlayRadius: widget.inlineTimes
           ? LekisSliderGeometry.overlayDense
-          : LekisSliderGeometry.overlay,
+          : LekisSliderGeometry.overlayDense,
       dense: widget.inlineTimes,
+      flush: !widget.inlineTimes,
     );
 
     final elapsed = Text(formatDuration(shown.round()), style: timeStyle);
@@ -436,16 +473,10 @@ class _SeekBarState extends ConsumerState<SeekBar> {
       mainAxisSize: MainAxisSize.min,
       children: [
         slider,
-        Padding(
-          // Same inset as the slider's overlay radius, so the times line up
-          // with the track ends (and with the Now Playing title above).
-          padding: const EdgeInsets.symmetric(
-            horizontal: LekisSizes.touchTargetMin / 2,
-          ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [elapsed, remaining],
-          ),
+        const SizedBox(height: LekisSpacing.xs),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [elapsed, remaining],
         ),
       ],
     );
@@ -526,12 +557,21 @@ class _ThinProgressBarState extends ConsumerState<ThinProgressBar> {
 // ---------------------------------------------------------------------------
 
 class VolumeControl extends ConsumerStatefulWidget {
-  const VolumeControl({super.key, this.width, this.showSlider = true});
+  const VolumeControl({
+    super.key,
+    this.width,
+    this.showSlider = true,
+    this.expand = false,
+  });
 
   final double? width;
 
   /// `false` keeps only the mute button (narrow desktop windows).
   final bool showSlider;
+
+  /// `true` stretches the slider across the full column width so its left
+  /// mute icon and right track end align strictly with [SeekBar].
+  final bool expand;
 
   @override
   ConsumerState<VolumeControl> createState() => _VolumeControlState();
@@ -549,20 +589,58 @@ class _VolumeControlState extends ConsumerState<VolumeControl> {
         : volume < 0.5
         ? Icons.volume_down_rounded
         : Icons.volume_up_rounded;
+    void toggleMute() {
+      if (volume == 0) {
+        actions.setVolume(_beforeMute > 0 ? _beforeMute : 1);
+      } else {
+        _beforeMute = volume;
+        actions.setVolume(0);
+      }
+    }
+
+    if (widget.expand) {
+      final iconColor = Theme.of(
+        context,
+      ).colorScheme.onSurface.withValues(alpha: 0.76);
+      return Row(
+        children: [
+          IconButton(
+            tooltip: volume == 0 ? context.l10n.unmute : context.l10n.mute,
+            constraints: const BoxConstraints(minWidth: 28, minHeight: 36),
+            padding: EdgeInsets.zero,
+            alignment: AlignmentDirectional.centerStart,
+            iconSize: 20,
+            color: iconColor,
+            onPressed: toggleMute,
+            icon: Icon(icon),
+          ),
+          const SizedBox(width: LekisSpacing.xs),
+          if (widget.showSlider)
+            Expanded(
+              child: LekisSlider(
+                value: volume.clamp(0.0, 1.0),
+                semanticFormatterCallback: (v) => context.l10n.pick(
+                  '音量 ${(v * 100).round()}%',
+                  'Volume ${(v * 100).round()}%',
+                ),
+                onChanged: actions.setVolume,
+                trackHeight: LekisSliderGeometry.track,
+                thumbRadius: LekisSliderGeometry.thumb,
+                overlayRadius: LekisSliderGeometry.overlayDense,
+                flush: true,
+              ),
+            ),
+        ],
+      );
+    }
+
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
         IconButton(
           tooltip: volume == 0 ? context.l10n.unmute : context.l10n.mute,
           constraints: _touchTarget,
-          onPressed: () {
-            if (volume == 0) {
-              actions.setVolume(_beforeMute > 0 ? _beforeMute : 1);
-            } else {
-              _beforeMute = volume;
-              actions.setVolume(0);
-            }
-          },
+          onPressed: toggleMute,
           icon: Icon(icon),
         ),
         if (widget.showSlider)

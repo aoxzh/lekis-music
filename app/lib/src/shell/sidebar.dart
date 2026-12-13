@@ -38,11 +38,15 @@ class LekisSidebar extends StatelessWidget {
 
     return Material(
       color: scheme.surface,
-      child: SafeArea(
-        right: false,
-        bottom: false,
-        child: SizedBox(
-          width: LekisSizes.desktopSidebarWidth,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          border: Border(right: BorderSide(color: colors.outline)),
+        ),
+        child: SafeArea(
+          right: false,
+          bottom: false,
+          child: SizedBox(
+            width: LekisSizes.desktopSidebarWidth,
           child: _FillOrScroll(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -118,6 +122,7 @@ class LekisSidebar extends StatelessWidget {
                 ),
               ],
             ),
+            ),
           ),
         ),
       ),
@@ -139,13 +144,18 @@ class LekisNavRail extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final colors = context.lekisColors;
     return Material(
       color: scheme.surface,
-      child: SafeArea(
-        right: false,
-        bottom: false,
-        child: SizedBox(
-          width: 84,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          border: Border(right: BorderSide(color: colors.outline)),
+        ),
+        child: SafeArea(
+          right: false,
+          bottom: false,
+          child: SizedBox(
+            width: 84,
           // Short windows (phone landscape, split screen) scroll the rail
           // instead of pushing Settings off the bottom edge.
           child: _FillOrScroll(
@@ -175,6 +185,7 @@ class LekisNavRail extends StatelessWidget {
             ),
           ),
         ),
+      ),
       ),
     );
   }
@@ -262,7 +273,10 @@ class _SidebarItem extends StatelessWidget {
             height: desktop != null
                 ? LekisSpacing.xxl + LekisSpacing.sm
                 : LekisSizes.touchTargetMin,
-            padding: const EdgeInsets.only(left: LekisSpacing.sm),
+            padding: const EdgeInsets.only(
+              left: LekisSpacing.sm,
+              right: LekisSpacing.md,
+            ),
             decoration: BoxDecoration(
               color: selected ? colors.accentSoft : Colors.transparent,
               borderRadius: radius,

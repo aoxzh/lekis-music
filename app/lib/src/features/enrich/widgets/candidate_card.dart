@@ -269,6 +269,9 @@ class _Thumb extends StatelessWidget {
       child: Center(child: Icon(icon, color: colors.onSurfaceVariant)),
     );
     final img = image;
+    final decodePx = (_thumb * MediaQuery.devicePixelRatioOf(context))
+        .ceil()
+        .clamp(64, 384);
     return ClipRRect(
       borderRadius: BorderRadius.circular(LekisRadius.artworkGrid),
       child: SizedBox.square(
@@ -276,7 +279,7 @@ class _Thumb extends StatelessWidget {
         child: img == null
             ? box(emptyIcon)
             : Image(
-                image: img,
+                image: ResizeImage.resizeIfNeeded(decodePx, null, img),
                 fit: BoxFit.cover,
                 semanticLabel: EnrichStrings.kindArtwork,
                 errorBuilder: (_, _, _) => box(Icons.cloud_off_outlined),
