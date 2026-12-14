@@ -11,6 +11,30 @@
 
 #include "win32_window.h"
 
+// Single-instance coordination primitives shared between main.cpp and
+// FlutterWindow. Debug builds use a separate suffix so `flutter run` can
+// coexist with an installed Release instance.
+#ifdef _DEBUG
+inline constexpr const wchar_t* kSingleInstanceMutexName =
+    L"Local\\dev.lekis.music.SingleInstance.Debug";
+inline constexpr const wchar_t* kSingleInstanceWindowProp =
+    L"dev.lekis.music.MainWindow.Debug";
+inline constexpr const wchar_t* kSingleInstanceWakeMsgName =
+    L"dev.lekis.music.WakeInstance.Debug";
+#else
+inline constexpr const wchar_t* kSingleInstanceMutexName =
+    L"Local\\dev.lekis.music.SingleInstance";
+inline constexpr const wchar_t* kSingleInstanceWindowProp =
+    L"dev.lekis.music.MainWindow";
+inline constexpr const wchar_t* kSingleInstanceWakeMsgName =
+    L"dev.lekis.music.WakeInstance";
+#endif
+
+inline constexpr WPARAM kWakeActionFocus = 0;
+inline constexpr WPARAM kWakeActionPlayPause = 1;
+inline constexpr WPARAM kWakeActionNext = 2;
+inline constexpr WPARAM kWakeActionFullscreen = 3;
+
 // A window that hosts the Flutter view plus Windows desktop integrations
 // (dark title bar, drag-and-drop, taskbar thumbnail toolbar & jump list).
 class FlutterWindow : public Win32Window {
@@ -37,6 +61,10 @@ class FlutterWindow : public Win32Window {
       drop_channel_;
 
   std::optional<bool> dark_caption_;
+
+  // Registered message sent by secondary launches to wake this window or
+  // forward a Windows Jump List action.
+  UINT wake_instance_msg_ = 0;
 
   // Windows Taskbar thumbnail toolbar (ITaskbarList3, PTF-01).
   UINT taskbar_created_msg_ = 0;

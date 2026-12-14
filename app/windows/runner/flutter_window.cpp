@@ -165,9 +165,12 @@ bool FlutterWindow::OnCreate() {
   RegisterPlugins(flutter_controller_->engine());
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
 
-  // Enable native Win32 drag-and-drop for audio files & folders.
+  // Enable native Win32 drag-and-drop for audio files & folders, and tag the
+  // window so secondary launches can locate and wake it even when hidden to tray.
+  wake_instance_msg_ = ::RegisterWindowMessageW(kSingleInstanceWakeMsgName);
   if (HWND hwnd = GetHandle(); hwnd != nullptr) {
     ::DragAcceptFiles(hwnd, TRUE);
+    ::SetPropW(hwnd, kSingleInstanceWindowProp, reinterpret_cast<HANDLE>(1));
   }
   taskbar_created_msg_ = ::RegisterWindowMessageW(L"TaskbarButtonCreated");
   InstallJumpList();
@@ -395,6 +398,9 @@ void FlutterWindow::HandleDropFiles(HDROP hdrop) {
 }
 
 void FlutterWindow::OnDestroy() {
+  if (HWND hwnd = GetHandle(); hwnd != nullptr) {
+    ::RemovePropW(hwnd, kSingleInstanceWindowProp);
+  }
   DestroyTaskbarIcons();
   if (taskbar_list_) {
     taskbar_list_->Release();
@@ -413,6 +419,31 @@ LRESULT
 FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
                               WPARAM const wparam,
                               LPARAM const lparam) noexcept {
+  if (wake_instance_msg_ != 0 && message == wake_instance_msg_) {
+    if (wparam == kWakeActionPlayPause && window_channel_) {
+      window_channel_->InvokeMethod(
+          "taskbarAction",
+          std::make_unique<flutter::EncodableValue>(std::string("play_pause")));
+      return 0;
+    }
+    if (wparam == kWakeActionNext && window_channel_) {
+      window_channel_->InvokeMethod(
+          "taskbarAction",
+          std::make_unique<flutter::EncodableValue>(std::string("next")));
+      return 0;
+    }
+    if (::IsIconic(hwnd)) {
+      ::ShowWindow(hwnd, SW_RESTORE);
+    } else if (!::IsWindowVisible(hwnd)) {
+      ::ShowWindow(hwnd, SW_SHOW);
+    }
+    ::SetForegroundWindow(hwnd);
+    ::BringWindowToTop(hwnd);
+    if (flutter_controller_) {
+      flutter_controller_->ForceRedraw();
+    }
+    return 0;
+  }
   if (taskbar_created_msg_ != 0 && message == taskbar_created_msg_) {
     InitTaskbarToolbar();
     return 0;

@@ -44,6 +44,7 @@ PrivilegesRequired=lowest
 ArchitecturesAllowed=x64
 ArchitecturesInstallIn64BitMode=x64
 MinVersion=10.0
+AppMutex=Local\dev.lekis.music.SingleInstance
 CloseApplications=yes
 RestartApplications=no
 

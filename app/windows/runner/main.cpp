@@ -5,12 +5,81 @@
 #include "flutter_window.h"
 #include "utils.h"
 
+namespace {
+
+struct ScopedHandle {
+  HANDLE handle = nullptr;
+  ~ScopedHandle() {
+    if (handle != nullptr) {
+      ::CloseHandle(handle);
+    }
+  }
+};
+
+HWND FindExistingLekisWindow() {
+  HWND found = nullptr;
+  ::EnumWindows(
+      [](HWND hwnd, LPARAM lparam) -> BOOL {
+        if (::GetPropW(hwnd, kSingleInstanceWindowProp) != nullptr) {
+          *reinterpret_cast<HWND*>(lparam) = hwnd;
+          return FALSE;
+        }
+        return TRUE;
+      },
+      reinterpret_cast<LPARAM>(&found));
+  return found;
+}
+
+WPARAM ParseWakeAction(const std::vector<std::string>& args) {
+  for (const auto& arg : args) {
+    if (arg == "--action=play_pause") return kWakeActionPlayPause;
+    if (arg == "--action=next") return kWakeActionNext;
+    if (arg == "--action=fullscreen") return kWakeActionFullscreen;
+  }
+  return kWakeActionFocus;
+}
+
+}  // namespace
+
 int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
                       _In_ wchar_t *command_line, _In_ int show_command) {
   // Attach to console when present (e.g., 'flutter run') or create a
   // new console when running with a debugger.
   if (!::AttachConsole(ATTACH_PARENT_PROCESS) && ::IsDebuggerPresent()) {
     CreateAndAttachConsole();
+  }
+
+  std::vector<std::string> command_line_arguments =
+      GetCommandLineArguments();
+
+  // Enforce a single Windows instance so a tray-minimized copy cannot coexist
+  // with a second launch and lock DLLs during in-app updates. Secondary
+  // launches wake the existing window (or forward Jump List playback actions).
+  ScopedHandle single_instance_mutex{
+      ::CreateMutexW(nullptr, FALSE, kSingleInstanceMutexName)};
+  if (single_instance_mutex.handle != nullptr &&
+      ::GetLastError() == ERROR_ALREADY_EXISTS) {
+    HWND existing = nullptr;
+    for (int attempt = 0; attempt < 15 && existing == nullptr; ++attempt) {
+      existing = FindExistingLekisWindow();
+      if (existing == nullptr) {
+        ::Sleep(100);
+      }
+    }
+    if (existing != nullptr) {
+      DWORD existing_pid = 0;
+      ::GetWindowThreadProcessId(existing, &existing_pid);
+      if (existing_pid != 0) {
+        ::AllowSetForegroundWindow(existing_pid);
+      }
+      UINT wake_msg = ::RegisterWindowMessageW(kSingleInstanceWakeMsgName);
+      if (wake_msg != 0) {
+        ::SendMessageTimeoutW(existing, wake_msg,
+                              ParseWakeAction(command_line_arguments), 0,
+                              SMTO_ABORTIFHUNG, 2000, nullptr);
+      }
+    }
+    return EXIT_SUCCESS;
   }
 
   // Initialize COM, so that it is available for use in the library and/or
@@ -25,9 +94,6 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   // the Intel driver on the reference machine. Revisit when those gradient
   // fixes reach a stable release.
   project.set_impeller_switch(flutter::ImpellerSwitch::Disabled);
-
-  std::vector<std::string> command_line_arguments =
-      GetCommandLineArguments();
 
   project.set_dart_entrypoint_arguments(std::move(command_line_arguments));
 

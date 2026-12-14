@@ -615,49 +615,149 @@ String buildWindowsApplyScript({
   required String targetDir,
   required String executablePath,
   required String stagingDir,
+  int maxCopyAttempts = 60,
+  int retryDelayMs = 500,
+  bool relaunch = true,
+  String? logFilePathOverride,
 }) {
   final pPayload = _psEscape(payloadDir);
   final pTarget = _psEscape(targetDir);
   final pExe = _psEscape(executablePath);
   final pStage = _psEscape(stagingDir);
+  final logInit = logFilePathOverride != null
+      ? '''
+\$log = '${_psEscape(logFilePathOverride)}'
+\$logDir = Split-Path -Parent \$log
+if (\$logDir) { New-Item -ItemType Directory -Force -Path \$logDir | Out-Null }'''
+      : r'''
+$logDir = Join-Path $env:LOCALAPPDATA 'Lekis'
+New-Item -ItemType Directory -Force -Path $logDir | Out-Null
+$log = Join-Path $logDir 'update.log' ''';
+  final relaunchBlock = relaunch
+      ? r'''
+try {
+  Start-Process -FilePath $exe -WorkingDirectory $target
+  Log 'relaunched Lekis'
+} catch {
+  Log ('relaunch failed: ' + $_.Exception.Message)
+}'''
+      : '';
   return '''
 \$ErrorActionPreference = 'Stop'
-\$logDir = Join-Path \$env:LOCALAPPDATA 'Lekis'
-New-Item -ItemType Directory -Force -Path \$logDir | Out-Null
-\$log = Join-Path \$logDir 'update.log'
+$logInit
 function Log(\$message) {
   try { Add-Content -LiteralPath \$log -Value ("{0:o} {1}" -f (Get-Date), \$message) } catch {}
 }
+\$payload = '$pPayload'
+\$target = '$pTarget'
+\$exe = '$pExe'
+\$stage = '$pStage'
+\$backupDir = Join-Path \$target '.lekis-update-backup'
 Log 'waiting for Lekis to exit'
 \$waitPid = $waitPid
 for (\$i = 0; \$i -lt 240; \$i++) {
   if (-not (Get-Process -Id \$waitPid -ErrorAction SilentlyContinue)) { break }
   Start-Sleep -Milliseconds 250
 }
-Start-Sleep -Milliseconds 300
-\$copied = \$false
-for (\$attempt = 1; \$attempt -le 60; \$attempt++) {
+# Stop any other Lekis instances running from the same install directory (e.g. a
+# second window minimized to the tray). Force-stop is required because WM_CLOSE
+# is intercepted by the close-to-tray handler.
+\$exeFull = [System.IO.Path]::GetFullPath(\$exe)
+\$exeName = [System.IO.Path]::GetFileNameWithoutExtension(\$exeFull)
+\$siblings = @(Get-Process -Name \$exeName -ErrorAction SilentlyContinue | Where-Object {
   try {
-    Copy-Item -Path '$pPayload\\*' -Destination '$pTarget' -Recurse -Force -ErrorAction Stop
+    \$_.Id -ne \$waitPid -and \$_.Path -and [string]::Equals([System.IO.Path]::GetFullPath(\$_.Path), \$exeFull, [StringComparison]::OrdinalIgnoreCase)
+  } catch { \$false }
+})
+if (\$siblings.Count -gt 0) {
+  \$siblingPids = (\$siblings | ForEach-Object { \$_.Id }) -join ','
+  Log "stopping sibling Lekis process(es): \$siblingPids"
+  foreach (\$proc in \$siblings) {
+    try { Stop-Process -Id \$proc.Id -Force -ErrorAction SilentlyContinue } catch {}
+  }
+  for (\$i = 0; \$i -lt 40; \$i++) {
+    \$stillRunning = @(\$siblings | Where-Object { Get-Process -Id \$_.Id -ErrorAction SilentlyContinue })
+    if (\$stillRunning.Count -eq 0) { break }
+    Start-Sleep -Milliseconds 250
+  }
+}
+Start-Sleep -Milliseconds 300
+\$payloadFull = (Get-Item -LiteralPath \$payload).FullName.TrimEnd('\\')
+\$payloadFiles = @(Get-ChildItem -LiteralPath \$payloadFull -Recurse -File)
+\$copied = \$false
+for (\$attempt = 1; \$attempt -le $maxCopyAttempts; \$attempt++) {
+  \$movedFiles = New-Object System.Collections.Generic.List[string]
+  \$copiedFiles = New-Object System.Collections.Generic.List[string]
+  \$failedPath = ''
+  \$attemptBackup = Join-Path \$backupDir ("\$waitPid-\$attempt")
+  try {
+    if (Test-Path -LiteralPath \$backupDir) {
+      Remove-Item -LiteralPath \$backupDir -Recurse -Force -ErrorAction SilentlyContinue
+    }
+    New-Item -ItemType Directory -Force -Path \$attemptBackup | Out-Null
+    # Phase 1: move existing target files into a same-volume backup folder
+    # before writing any new files. On NTFS, renaming avoids ERROR_USER_MAPPED_FILE
+    # on lingering memory-mapped sections (e.g. icudtl.dat / DLLs), and if any
+    # file is still exclusively locked we can roll back cleanly instead of
+    # leaving mixed versions (such as new app.so paired with old lekis_bridge.dll).
+    foreach (\$item in \$payloadFiles) {
+      \$rel = \$item.FullName.Substring(\$payloadFull.Length + 1)
+      \$dest = Join-Path \$target \$rel
+      if (Test-Path -LiteralPath \$dest) {
+        \$failedPath = \$rel
+        \$bak = Join-Path \$attemptBackup \$rel
+        \$bakParent = Split-Path -Parent \$bak
+        if (-not (Test-Path -LiteralPath \$bakParent)) {
+          New-Item -ItemType Directory -Force -Path \$bakParent | Out-Null
+        }
+        Move-Item -LiteralPath \$dest -Destination \$bak -Force -ErrorAction Stop
+        \$movedFiles.Add(\$rel) | Out-Null
+      }
+    }
+    # Phase 2: copy every new file into a fresh target path.
+    foreach (\$item in \$payloadFiles) {
+      \$rel = \$item.FullName.Substring(\$payloadFull.Length + 1)
+      \$failedPath = \$rel
+      \$dest = Join-Path \$target \$rel
+      \$destParent = Split-Path -Parent \$dest
+      if (-not (Test-Path -LiteralPath \$destParent)) {
+        New-Item -ItemType Directory -Force -Path \$destParent | Out-Null
+      }
+      Copy-Item -LiteralPath \$item.FullName -Destination \$dest -Force -ErrorAction Stop
+      \$copiedFiles.Add(\$dest) | Out-Null
+    }
     \$copied = \$true
     break
   } catch {
-    if (\$attempt -eq 1 -or (\$attempt % 10) -eq 0) {
-      Log ("copy attempt \$attempt failed: " + \$_.Exception.Message)
+    \$errMsg = \$_.Exception.Message
+    foreach (\$c in \$copiedFiles) {
+      Remove-Item -LiteralPath \$c -Force -ErrorAction SilentlyContinue
     }
-    Start-Sleep -Milliseconds 500
+    for (\$j = \$movedFiles.Count - 1; \$j -ge 0; \$j--) {
+      \$rel = \$movedFiles[\$j]
+      \$bak = Join-Path \$attemptBackup \$rel
+      \$dest = Join-Path \$target \$rel
+      if (Test-Path -LiteralPath \$bak) {
+        try { Move-Item -LiteralPath \$bak -Destination \$dest -Force -ErrorAction Stop } catch {}
+      }
+    }
+    if (\$attempt -eq 1 -or (\$attempt % 10) -eq 0 -or \$attempt -eq $maxCopyAttempts) {
+      Log ("copy attempt \$attempt failed (\$failedPath): " + \$errMsg)
+    }
+    Start-Sleep -Milliseconds $retryDelayMs
   }
 }
-if (\$copied) { Log 'files replaced' } else { Log 'copy failed after retries' }
-try {
-  Start-Process -FilePath '$pExe' -WorkingDirectory '$pTarget'
-  Log 'relaunched Lekis'
-} catch {
-  Log ('relaunch failed: ' + \$_.Exception.Message)
+if (\$copied) {
+  Log 'files replaced'
+  Remove-Item -LiteralPath \$backupDir -Recurse -Force -ErrorAction SilentlyContinue
+} else {
+  Log 'copy failed after retries'
+  Remove-Item -LiteralPath \$backupDir -Recurse -Force -ErrorAction SilentlyContinue
 }
+$relaunchBlock
 Start-Sleep -Milliseconds 500
 if (\$copied) {
-  Remove-Item -LiteralPath '$pStage' -Recurse -Force -ErrorAction SilentlyContinue
+  Remove-Item -LiteralPath \$stage -Recurse -Force -ErrorAction SilentlyContinue
 }
 ''';
 }
