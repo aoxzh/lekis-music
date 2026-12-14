@@ -810,7 +810,11 @@ fn prepare<'js>(
     match eval_script(ctx, source) {
         Ok(()) => Ok(collect_functions(ctx, None)),
         Err(caught) => {
-            if looks_like_module(source) {
+            let caught_msg = caught.to_string();
+            if looks_like_module(source)
+                || caught_msg.contains("unsupported keyword: export")
+                || caught_msg.contains("unsupported keyword: import")
+            {
                 match eval_module(ctx, source) {
                     Ok(namespace) => Ok(collect_functions(ctx, Some(namespace))),
                     Err(module_error) => Err(module_error),
@@ -1438,6 +1442,104 @@ mod tests {
             .await
             .unwrap();
         assert!(result.is_null());
+    }
+
+    #[tokio::test]
+    async fn official_open_archive_plugin_browses_searches_and_streams() {
+        struct ArchiveTransport;
+        impl HttpTransport for ArchiveTransport {
+            fn fetch(&self, request: HttpRequest) -> std::result::Result<HttpResponse, HostError> {
+                let text = if request.url.contains("/advancedsearch.php") {
+                    r#"{"response":{"numFound":40,"docs":[{"identifier":"beethoven-moonlight","title":"Moonlight Sonata","creator":["Ludwig van Beethoven"]}]}}"#
+                } else if request.url.contains("/metadata/beethoven-moonlight/files") {
+                    r#"{"result":[{"name":"01 Moonlight Sonata_64kb.mp3","source":"derivative","length":"300"},{"name":"CD1/01 Moonlight Sonata.mp3","source":"original","length":"300"},{"name":"CD1/01 Moonlight Sonata.flac","source":"original","length":"300"}]}"#
+                } else {
+                    panic!("unexpected URL: {}", request.url);
+                };
+                Ok(HttpResponse {
+                    status: 200,
+                    headers: BTreeMap::new(),
+                    text: text.into(),
+                })
+            }
+        }
+        let manifest_json = include_str!("../../../../app/assets/plugins/open-archive/plugin.json");
+        let manifest = PluginManifest::parse(manifest_json).unwrap();
+        assert_eq!(manifest.id, "dev.lekis.open-archive");
+        assert!(manifest.kinds.contains(&crate::PluginKind::Source));
+
+        let source = include_str!("../../../../app/assets/plugins/open-archive/index.js");
+        let permissions = Permissions::new(&manifest.permissions, &[]);
+        let runtime = JsRuntime::load_with_transport(
+            manifest,
+            permissions,
+            source,
+            Arc::new(ArchiveTransport),
+        )
+        .unwrap();
+        let zh: BTreeMap<String, String> = serde_json::from_str(include_str!(
+            "../../../../app/assets/plugins/open-archive/locales/zh-CN.json"
+        ))
+        .unwrap();
+        runtime.set_translations(zh).unwrap();
+
+        let root = runtime
+            .call(Capability::Browse, json!({"path": "", "limit": 20}))
+            .await
+            .unwrap();
+        let root_items = root["items"].as_array().unwrap();
+        assert!(root_items.len() >= 5);
+        assert_eq!(root_items[0]["kind"], "playlist");
+        assert_eq!(root_items[0]["title"], "开源与独立音乐");
+
+        let col = runtime
+            .call(
+                Capability::Browse,
+                json!({"path": "collection:audio_music", "limit": 1}),
+            )
+            .await
+            .unwrap();
+        assert_eq!(col["items"][0]["id"], "beethoven-moonlight");
+        assert_eq!(col["next"], "2");
+
+        let searched = runtime
+            .call(
+                Capability::Search,
+                json!({"query": "moonlight", "type": "track", "limit": 10}),
+            )
+            .await
+            .unwrap();
+        assert_eq!(searched["items"][0]["title"], "Moonlight Sonata");
+        assert_eq!(
+            searched["items"][0]["artworkUrl"],
+            "https://archive.org/services/img/beethoven-moonlight"
+        );
+
+        let lossless = runtime
+            .call(
+                Capability::Stream,
+                json!({"id": "beethoven-moonlight", "quality": "high"}),
+            )
+            .await
+            .unwrap();
+        assert_eq!(
+            lossless["url"],
+            "https://archive.org/download/beethoven-moonlight/CD1/01%20Moonlight%20Sonata.flac"
+        );
+        assert_eq!(lossless["mimeType"], "audio/flac");
+
+        let low = runtime
+            .call(
+                Capability::Stream,
+                json!({"id": "beethoven-moonlight", "quality": "low"}),
+            )
+            .await
+            .unwrap();
+        assert_eq!(
+            low["url"],
+            "https://archive.org/download/beethoven-moonlight/CD1/01%20Moonlight%20Sonata.mp3"
+        );
+        assert_eq!(low["mimeType"], "audio/mpeg");
     }
 
     #[tokio::test]

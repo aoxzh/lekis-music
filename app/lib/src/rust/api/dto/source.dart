@@ -8,7 +8,7 @@ import '../error.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
 
 class CoreConfigDto {
   final String dataDir;
@@ -294,6 +294,51 @@ class SourceConfigDto {
           enabled == other.enabled;
 }
 
+/// 远端一层目录里的单个音频文件条目。
+class SourceFileEntryDto {
+  /// 文件名（保留原始大小写）。
+  final String name;
+
+  /// 相对音源根目录的路径（`/` 分隔）。
+  final String path;
+
+  /// 文件大小（字节；未知时为 0）。
+  final BigInt size;
+
+  /// 修改时间（Unix 毫秒；未知时为 0）。
+  final PlatformInt64 mtimeMs;
+
+  /// 是否已入库（浏览已保存音源时填充）。
+  final bool imported;
+
+  const SourceFileEntryDto({
+    required this.name,
+    required this.path,
+    required this.size,
+    required this.mtimeMs,
+    required this.imported,
+  });
+
+  @override
+  int get hashCode =>
+      name.hashCode ^
+      path.hashCode ^
+      size.hashCode ^
+      mtimeMs.hashCode ^
+      imported.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is SourceFileEntryDto &&
+          runtimeType == other.runtimeType &&
+          name == other.name &&
+          path == other.path &&
+          size == other.size &&
+          mtimeMs == other.mtimeMs &&
+          imported == other.imported;
+}
+
 /// 音源 + 最近一次扫描的状态（音源列表页用）。
 class SourceInfoDto {
   final SourceConfigDto config;
@@ -355,10 +400,25 @@ class SourceListingDto {
   /// 这一层直接包含的音频文件数。
   final int audioFiles;
 
-  const SourceListingDto({required this.folders, required this.audioFiles});
+  /// 这一层直接包含的音频文件列表。
+  final List<SourceFileEntryDto> files;
+
+  /// 这一层中已包含入库曲目的直属子文件夹名列表。
+  final List<String> importedFolders;
+
+  const SourceListingDto({
+    required this.folders,
+    required this.audioFiles,
+    required this.files,
+    required this.importedFolders,
+  });
 
   @override
-  int get hashCode => folders.hashCode ^ audioFiles.hashCode;
+  int get hashCode =>
+      folders.hashCode ^
+      audioFiles.hashCode ^
+      files.hashCode ^
+      importedFolders.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -366,7 +426,9 @@ class SourceListingDto {
       other is SourceListingDto &&
           runtimeType == other.runtimeType &&
           folders == other.folders &&
-          audioFiles == other.audioFiles;
+          audioFiles == other.audioFiles &&
+          files == other.files &&
+          importedFolders == other.importedFolders;
 }
 
 /// 统一资料库里一首歌的某个来源（SRC-13）。

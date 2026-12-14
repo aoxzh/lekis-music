@@ -1022,3 +1022,90 @@ fn domain_service_accessors_share_core_state() -> Result<()> {
         Ok::<_, LekisError>(())
     })
 }
+
+#[test]
+fn browse_saved_source_import_items_and_direct_play_source_files() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let music = dir.path().join("webdav-sim");
+    std::fs::create_dir_all(music.join("Jazz"))?;
+    std::fs::create_dir_all(music.join("Rock"))?;
+    std::fs::write(music.join("Jazz/01. Blue.flac"), b"fake audio")?;
+    std::fs::write(music.join("Rock/02. Thunder.mp3"), b"fake audio")?;
+    std::fs::write(music.join("root_song.flac"), b"fake audio")?;
+
+    let core = LekisCore::new(
+        CoreConfig::for_tests(dir.path()),
+        PlatformServices::in_memory(),
+    )?;
+    let events = Arc::new(Collect(Mutex::new(Vec::new())));
+    core.add_listener(events.clone());
+    let rt = tokio::runtime::Runtime::new()?;
+
+    rt.block_on(async {
+        let mut options = std::collections::BTreeMap::new();
+        options.insert("scan_mode".into(), "manual".into());
+        options.insert("fast_scan".into(), "true".into());
+        let source_id = core
+            .add_source(SourceConfig {
+                id: None,
+                kind: SourceKind::Local,
+                name: "Manual Drive".into(),
+                addresses: vec![music.to_string_lossy().into_owned()],
+                root_path: String::new(),
+                credential_ref: None,
+                options,
+                enabled: true,
+            })
+            .await?;
+
+        // 未扫描前即可直接浏览远端目录与音频文件，且导入标记为 false
+        let root_listing = core.browse_saved_source(source_id, String::new()).await?;
+        assert_eq!(root_listing.folders, vec!["Jazz", "Rock"]);
+        assert_eq!(root_listing.files.len(), 1);
+        assert_eq!(root_listing.files[0].path, "root_song.flac");
+        assert!(!root_listing.files[0].imported);
+        assert!(root_listing.imported_folders.is_empty());
+
+        // 无需先扫描即可直接流式播放远端文件列表
+        let queued = core
+            .play_source_files(
+                source_id,
+                vec!["Jazz/01. Blue.flac".into(), "Rock/02. Thunder.mp3".into()],
+                1,
+            )
+            .await?;
+        assert_eq!(queued, 2);
+
+        // 仅增量导入 Jazz 文件夹，不应扫入 Rock 或 root_song.flac
+        core.import_source_items(source_id, vec!["Jazz".into()], vec![])
+            .await?;
+        for _ in 0..200 {
+            if seen(&events).iter().any(|e| {
+                matches!(e, CoreEvent::ScanFinished { source_id: sid, .. } if *sid == source_id)
+            }) {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+        }
+        assert_eq!(core.count_tracks().await?, 1);
+
+        // 再次浏览根目录：Jazz 应标记为已入库，root_song.flac 仍未入库
+        let after_listing = core.browse_saved_source(source_id, String::new()).await?;
+        assert_eq!(after_listing.imported_folders, vec!["Jazz"]);
+        assert!(!after_listing.files[0].imported);
+
+        // 再追加导入单个文件 root_song.flac，不应删掉之前导入的 Jazz 曲目
+        core.import_source_items(source_id, vec![], vec!["root_song.flac".into()])
+            .await?;
+        for _ in 0..200 {
+            if core.count_tracks().await? == 2 {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+        }
+        assert_eq!(core.count_tracks().await?, 2);
+        let after_second = core.browse_saved_source(source_id, String::new()).await?;
+        assert!(after_second.files[0].imported);
+        Ok::<_, LekisError>(())
+    })
+}

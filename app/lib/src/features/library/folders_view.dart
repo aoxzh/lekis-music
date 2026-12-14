@@ -11,7 +11,10 @@ import 'package:lekis/src/features/library/widgets/page_gutter.dart';
 import 'package:lekis/src/features/library/widgets/paged_track_list.dart';
 import 'package:lekis/src/features/library/widgets/press_feedback.dart';
 import 'package:lekis/src/features/player/player_providers.dart';
+import 'package:lekis/src/features/sources/source_kind_info.dart';
 import 'package:lekis/src/features/sources/sources_providers.dart';
+import 'package:lekis/src/features/sources/strings.dart';
+import 'package:lekis/src/features/sources/widgets/remote_source_browser.dart';
 import 'package:lekis/src/l10n/app_l10n.dart';
 import 'package:lekis/src/layout/adaptive_two_pane.dart';
 import 'package:lekis/src/layout/fold.dart';
@@ -63,21 +66,43 @@ final scopedFolderRootsProvider = FutureProvider.autoDispose
       final roots = ref.watch(folderRootsProvider.future);
       final sources = ref.watch(sourcesProvider.future);
       final (rows, configs) = await (roots, sources).wait;
-      final sourceIds = {
+      final matchedSources = <int, SourceConfigDto>{
         for (final source in configs)
-          if (switch (scope.kind) {
-            LibraryScopeKind.local => source.kind == SourceKindDto.local,
-            LibraryScopeKind.nas =>
-              source.kind != SourceKindDto.local &&
-                  source.kind != SourceKindDto.radio &&
-                  source.kind != SourceKindDto.plugin,
-            LibraryScopeKind.plugin =>
-              source.kind == SourceKindDto.plugin &&
-                  source.rootPath == scope.pluginId,
-          })
-            source.id,
+          if (source.id != null &&
+              switch (scope.kind) {
+                LibraryScopeKind.local => source.kind == SourceKindDto.local,
+                LibraryScopeKind.nas =>
+                  source.kind != SourceKindDto.local &&
+                      source.kind != SourceKindDto.radio &&
+                      source.kind != SourceKindDto.plugin,
+                LibraryScopeKind.plugin =>
+                  source.kind == SourceKindDto.plugin &&
+                      source.rootPath == scope.pluginId,
+              })
+            source.id!.toInt(): source,
       };
-      return rows.where((root) => sourceIds.contains(root.sourceId)).toList();
+      final out = <core.FolderRootDto>[
+        for (final root in rows)
+          if (matchedSources.containsKey(root.sourceId)) root,
+      ];
+      // NAS 下的网络文件系统音源（WebDAV / SMB / NFS / SFTP）即使尚未扫描（曲目数为 0），
+      // 也在文件夹视图列出，方便用户直接点进去按需浏览点播或勾选导入。
+      if (scope.kind == LibraryScopeKind.nas) {
+        final seen = {for (final r in out) r.sourceId};
+        for (final entry in matchedSources.entries) {
+          final source = entry.value;
+          if (!source.enabled || !source.kind.isFilesystem) continue;
+          if (seen.contains(entry.key)) continue;
+          out.add(
+            core.FolderRootDto(
+              sourceId: entry.key,
+              name: source.name,
+              trackCount: 0,
+            ),
+          );
+        }
+      }
+      return out;
     });
 
 /// 第一层：有曲目的音源。
@@ -111,6 +136,10 @@ class FolderRootsList extends ConsumerWidget {
             ),
           );
         }
+        final sourceById = {
+          for (final s in ref.watch(sourcesProvider).value ?? const <SourceConfigDto>[])
+            if (s.id != null) s.id!.toInt(): s,
+        };
         return ListView.builder(
           padding: EdgeInsets.fromLTRB(
             gutter - LekisSpacing.sm,
@@ -122,15 +151,33 @@ class FolderRootsList extends ConsumerWidget {
           itemCount: roots.length,
           itemBuilder: (context, i) {
             final root = roots[i];
+            final source = sourceById[root.sourceId];
+            final canBrowseLive =
+                source != null &&
+                source.kind.isNetwork &&
+                source.kind.isFilesystem;
             return _FolderRow(
               icon: scope.kind == LibraryScopeKind.local
                   ? Icons.folder_outlined
-                  : Icons.storage_rounded,
+                  : (source?.kind.icon ?? Icons.storage_rounded),
               sourceId: root.sourceId,
               path: '',
               name: root.name,
               count: root.trackCount,
-              onTap: () => onOpen(root),
+              onBrowseRemote: canBrowseLive
+                  ? () => Navigator.of(
+                      context,
+                    ).push(RemoteSourceBrowserPage.route(source))
+                  : null,
+              onTap: () {
+                if (canBrowseLive && root.trackCount == 0) {
+                  Navigator.of(
+                    context,
+                  ).push(RemoteSourceBrowserPage.route(source));
+                } else {
+                  onOpen(root);
+                }
+              },
             );
           },
         );
@@ -641,6 +688,7 @@ class _FolderRow extends ConsumerWidget {
     required this.name,
     required this.count,
     required this.onTap,
+    this.onBrowseRemote,
   });
 
   final IconData icon;
@@ -649,6 +697,7 @@ class _FolderRow extends ConsumerWidget {
   final String name;
   final int count;
   final VoidCallback onTap;
+  final VoidCallback? onBrowseRemote;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -675,12 +724,20 @@ class _FolderRow extends ConsumerWidget {
                   ),
                 ),
                 Text(
-                  context.l10n.pick('$count 首', '$count songs'),
+                  count == 0 && onBrowseRemote != null
+                      ? SourcesStrings.scanModeManual
+                      : context.l10n.pick('$count 首', '$count songs'),
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: colors.onSurfaceVariant,
                     fontFeatures: LekisText.tabularFigures,
                   ),
                 ),
+                if (onBrowseRemote != null)
+                  IconButton(
+                    tooltip: SourcesStrings.browseFiles,
+                    onPressed: onBrowseRemote,
+                    icon: const Icon(Icons.cloud_queue_rounded, size: 20),
+                  ),
                 LibraryBrowseMenu(
                   title: name,
                   subtitle: context.l10n.pick('$count 首歌曲', '$count songs'),

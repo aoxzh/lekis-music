@@ -11,9 +11,10 @@
 
 use crate::PreviousScan;
 use futures_util::stream::{self, StreamExt};
-use lekis_types::{LekisError, Result};
+use lekis_types::{ErrorCode, LekisError, Result};
 use lekis_vfs::{is_audio_file, DirEntry, EntryKind, Vfs, VfsPath};
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::sync::atomic::{AtomicBool, Ordering};
 
 /// `suggested_concurrency` 为 0（未知）时使用的并发度。
 pub const DEFAULT_CONCURRENCY: usize = 8;
@@ -31,6 +32,30 @@ pub struct FoundFile {
     pub mtime_ms: i64,
 }
 
+/// 遍历目录时顺带收集的非音频侧车文件（封面图、歌词、`.lekis-meta.json` 等）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SidecarEntry {
+    /// 原始文件名（保留大小写）。
+    pub name: String,
+    /// 文件大小（字节）。
+    pub size: u64,
+}
+
+/// 扫描范围：全量扫描源根目录，或仅扫描用户选定的子目录与单个音频文件。
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub enum ScanScope {
+    /// 递归遍历源根目录下的全部子目录（默认行为）。
+    #[default]
+    All,
+    /// 仅遍历选定的子目录（递归）和显式勾选的单个音频文件。
+    Selected {
+        /// 要递归扫描的子目录相对路径（包含根路径 `""` 时等价于 [`ScanScope::All`]）。
+        folders: Vec<VfsPath>,
+        /// 要扫描的单个音频文件相对路径。
+        files: Vec<VfsPath>,
+    },
+}
+
 /// 一次遍历的结果。
 #[derive(Debug, Default)]
 pub struct WalkOutcome {
@@ -44,6 +69,8 @@ pub struct WalkOutcome {
     ///
     /// 只在 `VfsCapabilities::reliable_dir_mtime` 为真时收集，否则为空。
     pub dirs: HashMap<String, i64>,
+    /// 本次列出的各目录下的非音频文件缓存（键为目录相对路径），供扫后侧车回填直接复用。
+    pub dir_files: HashMap<String, Vec<SidecarEntry>>,
     /// 没能完整列出的子目录（读取失败、条目太多）。这些目录下已经入库的文件
     /// 这次看不见，但不能当成已删除。
     pub incomplete: Vec<VfsPath>,
@@ -78,6 +105,16 @@ pub async fn walk_audio_files(vfs: &dyn Vfs) -> Result<Vec<FoundFile>> {
 ///
 /// `previous` 为 `None` 时等价于全量扫描（所有文件都进 `changed`）。
 pub async fn walk_source(vfs: &dyn Vfs, previous: Option<&PreviousScan>) -> Result<WalkOutcome> {
+    walk_source_with_options(vfs, previous, &ScanScope::All, None).await
+}
+
+/// 按指定 [`ScanScope`] 与可选取消标记遍历音源，同时收集非音频侧车目录缓存。
+pub async fn walk_source_with_options(
+    vfs: &dyn Vfs,
+    previous: Option<&PreviousScan>,
+    scope: &ScanScope,
+    cancel: Option<&AtomicBool>,
+) -> Result<WalkOutcome> {
     let caps = vfs.capabilities();
     let concurrency = clamp_concurrency(caps.suggested_concurrency);
     // 目录 mtime 不可靠的协议（SMB 某些实现、WebDAV）不做目录级剪枝，也不记录 mtime，
@@ -85,11 +122,54 @@ pub async fn walk_source(vfs: &dyn Vfs, previous: Option<&PreviousScan>) -> Resu
     let record_dirs = caps.reliable_dir_mtime;
     let prune_source = if record_dirs { previous } else { None };
 
+    let (seed_folders, explicit_files): (Vec<VfsPath>, Vec<VfsPath>) = match scope {
+        ScanScope::All => (vec![VfsPath::root()], Vec::new()),
+        ScanScope::Selected { folders, files } => {
+            let norm_folders = normalize_selected_folders(folders);
+            if norm_folders.iter().any(VfsPath::is_root) {
+                (vec![VfsPath::root()], Vec::new())
+            } else {
+                let mut seen_files = HashSet::new();
+                let mut remaining_files = Vec::new();
+                for f in files {
+                    if !is_audio_file(f) {
+                        continue;
+                    }
+                    if norm_folders
+                        .iter()
+                        .any(|dir| is_under(dir.as_str(), f.as_str()))
+                    {
+                        continue;
+                    }
+                    if seen_files.insert(f.as_str().to_string()) {
+                        remaining_files.push(f.clone());
+                    }
+                }
+                (norm_folders, remaining_files)
+            }
+        }
+    };
+
     let mut outcome = WalkOutcome::default();
-    let mut level: Vec<VfsPath> = vec![VfsPath::root()];
+    if seed_folders.is_empty() && explicit_files.is_empty() {
+        return Ok(outcome);
+    }
+
+    let root_set: HashSet<String> = seed_folders
+        .iter()
+        .map(|d| d.as_str().to_string())
+        .collect();
+    let mut root_succeeded = 0usize;
+    let mut first_root_error: Option<LekisError> = None;
+
+    let mut level: Vec<VfsPath> = seed_folders;
+    let mut is_first_level = true;
     while !level.is_empty() {
+        if is_cancelled(cancel) {
+            return Err(LekisError::new(ErrorCode::Cancelled, "scan cancelled"));
+        }
         let outcomes: Vec<DirOutcome> = stream::iter(std::mem::take(&mut level))
-            .map(|dir| inspect_dir(vfs, dir, prune_source, record_dirs))
+            .map(|dir| inspect_dir(vfs, dir, prune_source, record_dirs, cancel))
             .buffer_unordered(concurrency)
             .collect()
             .await;
@@ -97,9 +177,18 @@ pub async fn walk_source(vfs: &dyn Vfs, previous: Option<&PreviousScan>) -> Resu
         let mut next_level = Vec::new();
         for item in outcomes {
             match item {
+                DirOutcome::Cancelled => {
+                    return Err(LekisError::new(ErrorCode::Cancelled, "scan cancelled"));
+                }
                 DirOutcome::Failed { dir, error } => {
                     if dir.is_root() {
                         return Err(error);
+                    }
+                    if is_first_level
+                        && root_set.contains(dir.as_str())
+                        && first_root_error.is_none()
+                    {
+                        first_root_error = Some(error.clone());
                     }
                     tracing::warn!(
                         target: "scanner",
@@ -110,6 +199,9 @@ pub async fn walk_source(vfs: &dyn Vfs, previous: Option<&PreviousScan>) -> Resu
                     outcome.incomplete.push(dir);
                 }
                 DirOutcome::Reused { dir, mtime_ms } => {
+                    if is_first_level && root_set.contains(dir.as_str()) {
+                        root_succeeded += 1;
+                    }
                     outcome.dirs.insert(dir.as_str().to_string(), mtime_ms);
                     // `Reused` 只会在 `prune_source` 是 `Some` 时产生。
                     if let Some(previous) = prune_source {
@@ -121,9 +213,13 @@ pub async fn walk_source(vfs: &dyn Vfs, previous: Option<&PreviousScan>) -> Resu
                     mtime_ms,
                     entries,
                 } => {
+                    if is_first_level && root_set.contains(dir.as_str()) {
+                        root_succeeded += 1;
+                    }
                     if record_dirs {
                         outcome.dirs.insert(dir.as_str().to_string(), mtime_ms);
                     }
+                    let mut sidecars = Vec::new();
                     for entry in entries {
                         let name = entry.path.file_name().unwrap_or_default();
                         match entry.meta.kind {
@@ -147,20 +243,152 @@ pub async fn walk_source(vfs: &dyn Vfs, previous: Option<&PreviousScan>) -> Resu
                                     outcome.changed.push(found);
                                 }
                             }
+                            EntryKind::File if !name.is_empty() => {
+                                sidecars.push(SidecarEntry {
+                                    name: name.to_string(),
+                                    size: entry.meta.size,
+                                });
+                            }
                             _ => {}
                         }
+                    }
+                    outcome.dir_files.insert(dir.as_str().to_string(), sidecars);
+                }
+            }
+        }
+        is_first_level = false;
+        level = next_level;
+    }
+
+    // 处理显式勾选的单个音频文件：按父目录分组，每个父目录仅发一次 `list_dir` 拿齐元数据与侧车缓存。
+    let mut explicit_succeeded = 0usize;
+    let mut first_file_error: Option<LekisError> = None;
+    if !explicit_files.is_empty() {
+        let mut by_parent: BTreeMap<VfsPath, Vec<VfsPath>> = BTreeMap::new();
+        for f in explicit_files {
+            let parent = f.parent().unwrap_or_else(VfsPath::root);
+            by_parent.entry(parent).or_default().push(f);
+        }
+        for (parent, wanted) in by_parent {
+            if is_cancelled(cancel) {
+                return Err(LekisError::new(ErrorCode::Cancelled, "scan cancelled"));
+            }
+            let wanted_set: HashSet<String> =
+                wanted.iter().map(|p| p.as_str().to_string()).collect();
+            match vfs.list_dir(&parent).await {
+                Ok(entries) => {
+                    explicit_succeeded += 1;
+                    let mut sidecars = Vec::new();
+                    for entry in entries {
+                        let name = entry.path.file_name().unwrap_or_default();
+                        if !matches!(entry.meta.kind, EntryKind::File) {
+                            continue;
+                        }
+                        if wanted_set.contains(entry.path.as_str()) {
+                            let found = FoundFile {
+                                path: entry.path,
+                                size: entry.meta.size,
+                                mtime_ms: entry.meta.mtime_ms,
+                            };
+                            if is_unchanged(previous, &found) {
+                                outcome.unchanged.push(found);
+                            } else {
+                                outcome.changed.push(found);
+                            }
+                        } else if !is_audio_file(&entry.path) && !name.is_empty() {
+                            sidecars.push(SidecarEntry {
+                                name: name.to_string(),
+                                size: entry.meta.size,
+                            });
+                        }
+                    }
+                    outcome
+                        .dir_files
+                        .entry(parent.as_str().to_string())
+                        .or_insert(sidecars);
+                }
+                Err(list_err) => {
+                    // 某些 WebDAV 服务器禁止列父目录但允许直接访问子文件：退回逐文件 `stat`。
+                    let mut any_stat_ok = false;
+                    for file_path in wanted {
+                        if is_cancelled(cancel) {
+                            return Err(LekisError::new(ErrorCode::Cancelled, "scan cancelled"));
+                        }
+                        match vfs.stat(&file_path).await {
+                            Ok(meta) if matches!(meta.kind, EntryKind::File) => {
+                                any_stat_ok = true;
+                                explicit_succeeded += 1;
+                                let found = FoundFile {
+                                    path: file_path,
+                                    size: meta.size,
+                                    mtime_ms: meta.mtime_ms,
+                                };
+                                if is_unchanged(previous, &found) {
+                                    outcome.unchanged.push(found);
+                                } else {
+                                    outcome.changed.push(found);
+                                }
+                            }
+                            Ok(_) => {}
+                            Err(e) if e.code == ErrorCode::NotFound => {}
+                            Err(e) => {
+                                if first_file_error.is_none() {
+                                    first_file_error = Some(e);
+                                }
+                            }
+                        }
+                    }
+                    if !any_stat_ok {
+                        if first_file_error.is_none() {
+                            first_file_error = Some(list_err);
+                        }
+                        outcome.incomplete.push(parent);
                     }
                 }
             }
         }
-        level = next_level;
     }
 
-    // 并发完成顺序不确定，排序保证行为可复现（也便于测试和日志比对）。
+    // 所有选定根全部不可达时直接报错，防止空结果把已入库曲目误清。
+    if root_succeeded == 0 && explicit_succeeded == 0 {
+        if let Some(err) = first_root_error.or(first_file_error) {
+            return Err(err);
+        }
+    }
+
+    // 并发完成顺序不确定，排序并去重保证行为可复现（也便于测试和日志比对）。
     outcome.changed.sort_by(|a, b| a.path.cmp(&b.path));
+    outcome.changed.dedup_by(|a, b| a.path == b.path);
     outcome.unchanged.sort_by(|a, b| a.path.cmp(&b.path));
+    outcome.unchanged.dedup_by(|a, b| a.path == b.path);
     outcome.cues.sort_by(|a, b| a.path.cmp(&b.path));
+    outcome.cues.dedup_by(|a, b| a.path == b.path);
     Ok(outcome)
+}
+
+fn is_cancelled(cancel: Option<&AtomicBool>) -> bool {
+    cancel.is_some_and(|c| c.load(Ordering::Relaxed))
+}
+
+/// 归并选定的目录列表：去重并剔除已被父目录包含的子目录。
+fn normalize_selected_folders(folders: &[VfsPath]) -> Vec<VfsPath> {
+    if folders.iter().any(VfsPath::is_root) {
+        return vec![VfsPath::root()];
+    }
+    let mut sorted: Vec<VfsPath> = folders.to_vec();
+    sorted.sort();
+    sorted.dedup();
+    let mut kept: Vec<VfsPath> = Vec::with_capacity(sorted.len());
+    for dir in sorted {
+        if kept
+            .iter()
+            .any(|ancestor| is_under(ancestor.as_str(), dir.as_str()))
+        {
+            continue;
+        }
+        kept.push(dir);
+    }
+    kept
 }
 
 /// 一个目录的处理结果。
@@ -188,6 +416,8 @@ enum DirOutcome {
         /// 错误。
         error: LekisError,
     },
+    /// 扫描被用户取消。
+    Cancelled,
 }
 
 /// 处理单个目录：必要时 `stat` 判断能否复用，否则 `list_dir`。
@@ -196,7 +426,11 @@ async fn inspect_dir(
     dir: VfsPath,
     previous: Option<&PreviousScan>,
     record_dirs: bool,
+    cancel: Option<&AtomicBool>,
 ) -> DirOutcome {
+    if is_cancelled(cancel) {
+        return DirOutcome::Cancelled;
+    }
     let mut mtime_ms = 0i64;
     if record_dirs {
         match vfs.stat(&dir).await {
@@ -217,6 +451,9 @@ async fn inspect_dir(
                 );
             }
         }
+    }
+    if is_cancelled(cancel) {
+        return DirOutcome::Cancelled;
     }
     match vfs.list_dir(&dir).await {
         Ok(entries) => DirOutcome::Listed {

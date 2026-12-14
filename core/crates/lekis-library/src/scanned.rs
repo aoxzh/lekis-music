@@ -418,6 +418,92 @@ impl Library {
         .await
     }
 
+    /// 列出某个音源下 `dir` 目录（不含更深子目录）中已入库文件的相对路径集合，
+    /// 以及 `dir` 下已包含任意已入库文件的直属子文件夹名集合（用于远端浏览展示“已入库”标记）。
+    pub async fn imported_in_dir(
+        &self,
+        source_id: SourceId,
+        dir: &str,
+    ) -> Result<(
+        std::collections::HashSet<String>,
+        std::collections::HashSet<String>,
+    )> {
+        let dir = dir.trim_matches('/').to_string();
+        let (prefix, lo, hi) = if dir.is_empty() {
+            (String::new(), String::new(), char::MAX.to_string())
+        } else {
+            let p = format!("{dir}/");
+            (p.clone(), p, format!("{dir}0"))
+        };
+        self.read(move |conn| {
+            let mut stmt = conn
+                .prepare_cached(
+                    "SELECT f.path
+                       FROM file f
+                       JOIN track_file tf ON tf.file_id = f.id
+                      WHERE f.source_id = ?1 AND f.path > ?2 AND f.path < ?3",
+                )
+                .db()?;
+            let rows = stmt
+                .query_map(params![source_id.0, lo, hi], |r| r.get::<_, String>(0))
+                .db()?;
+            let mut files = std::collections::HashSet::new();
+            let mut folders = std::collections::HashSet::new();
+            for row in rows {
+                let path = row.db()?;
+                let Some(rest) = path.strip_prefix(&prefix) else {
+                    continue;
+                };
+                match rest.split_once('/') {
+                    Some((child, _)) if !child.is_empty() => {
+                        folders.insert(child.to_string());
+                    }
+                    Some(_) => {}
+                    None => {
+                        files.insert(path);
+                    }
+                }
+            }
+            Ok((files, folders))
+        })
+        .await
+    }
+
+    /// 按 `(source_id, path)` 批量查询已入库文件对应的首个 `TrackId`（远端直连点播时优先复用库内曲目）。
+    pub async fn find_track_ids_by_paths(
+        &self,
+        source_id: SourceId,
+        paths: Vec<String>,
+    ) -> Result<HashMap<String, lekis_types::TrackId>> {
+        if paths.is_empty() {
+            return Ok(HashMap::new());
+        }
+        self.read(move |conn| {
+            let mut stmt = conn
+                .prepare_cached(
+                    "SELECT tf.track_id
+                       FROM file f
+                       JOIN track_file tf ON tf.file_id = f.id
+                      WHERE f.source_id = ?1 AND f.path = ?2
+                      ORDER BY tf.track_id
+                      LIMIT 1",
+                )
+                .db()?;
+            let mut found = HashMap::new();
+            for path in paths {
+                if let Some(tid) = stmt
+                    .query_row(params![source_id.0, &path], |r| r.get::<_, i64>(0))
+                    .optional()
+                    .db()?
+                {
+                    found.insert(path, lekis_types::TrackId(tid));
+                }
+            }
+            Ok(found)
+        })
+        .await
+    }
+
     /// 检查 `source_id` 的 `dir` 目录（不含子目录）中是否存在不属于 `album_id` 的曲目。
     ///
     /// 用于避免把某首歌的专辑封面写成 `cover.jpg` 污染混合单曲/下载目录。
@@ -758,6 +844,171 @@ impl Library {
                 }
             }
             Ok(files)
+        })
+        .await
+    }
+
+    /// 原地补全已入库曲目（如快速入库阶段仅按文件名生成的曲目）的真实音频标签，
+    /// 不改变当前 `track.id`，避免打断正在播放的队列或 UI 引用。
+    pub async fn hydrate_track_tags_in_place(
+        &self,
+        track_id: lekis_types::TrackId,
+        source_id: SourceId,
+        path: String,
+        tags: ScannedTags,
+    ) -> Result<bool> {
+        self.write(move |conn| {
+            let tx = conn.transaction().db()?;
+            let exists: Option<i64> = tx
+                .query_row(
+                    "SELECT id FROM track WHERE id = ?1",
+                    params![track_id.0],
+                    |r| r.get(0),
+                )
+                .optional()
+                .db()?;
+            if exists.is_none() {
+                return Ok(false);
+            }
+            let now = now_ms();
+            let audio_json = tags
+                .audio
+                .as_ref()
+                .map(serde_json::to_string)
+                .transpose()
+                .map_err(json_err)?;
+            let replaygain_json = serde_json::to_string(&tags.replaygain).map_err(json_err)?;
+            let quality_badge = tags.audio.as_ref().map(AudioProps::quality_badge);
+            let artist_line = tags.artists.join(" / ");
+            let album_artist_line = if tags.album_artists.is_empty() {
+                artist_line.clone()
+            } else {
+                tags.album_artists.join(" / ")
+            };
+            let album_id = match &tags.album {
+                Some(title) if !title.trim().is_empty() => {
+                    Some(upsert_album(&tx, title, &album_artist_line, tags.year, now)?)
+                }
+                _ => None,
+            };
+
+            tx.execute(
+                "UPDATE track
+                    SET title = ?2, title_sort_key = ?3, artist_line = ?4, album_id = ?5,
+                        track_no = ?6, disc_no = ?7, year = ?8, duration_ms = ?9,
+                        mbid_recording = COALESCE(?10, mbid_recording),
+                        replaygain_json = ?11, quality_badge = ?12,
+                        composer = COALESCE(?13, composer),
+                        work = COALESCE(?14, work),
+                        movement = COALESCE(?15, movement),
+                        updated_at = ?16
+                  WHERE id = ?1",
+                params![
+                    track_id.0,
+                    tags.title,
+                    sort_key(&tags.title),
+                    artist_line,
+                    album_id,
+                    tags.track_no,
+                    tags.disc_no,
+                    tags.year,
+                    tags.duration_ms as i64,
+                    tags.mbid_recording,
+                    replaygain_json,
+                    quality_badge,
+                    tags.composer,
+                    tags.work,
+                    tags.movement,
+                    now,
+                ],
+            )
+            .db()?;
+
+            let score = quality_score(tags.audio.as_ref());
+            if let Some(file_id) = tx
+                .query_row(
+                    "SELECT id FROM file WHERE source_id = ?1 AND path = ?2",
+                    params![source_id.0, path],
+                    |r| r.get::<_, i64>(0),
+                )
+                .optional()
+                .db()?
+            {
+                tx.execute(
+                    "UPDATE file SET audio_json = ?2, scan_state = 'tagged', scan_error = NULL WHERE id = ?1",
+                    params![file_id, audio_json],
+                )
+                .db()?;
+                tx.execute(
+                    "UPDATE track_file SET quality_score = ?3 WHERE track_id = ?1 AND file_id = ?2",
+                    params![track_id.0, file_id, score],
+                )
+                .db()?;
+            }
+
+            tx.execute(
+                "DELETE FROM track_artist WHERE track_id = ?1 AND role = 'main'",
+                params![track_id.0],
+            )
+            .db()?;
+            for (pos, name) in tags.artists.iter().enumerate() {
+                if name.trim().is_empty() {
+                    continue;
+                }
+                let artist_id = upsert_artist(&tx, name)?;
+                tx.execute(
+                    "INSERT OR IGNORE INTO track_artist (track_id, artist_id, role, position)
+                     VALUES (?1, ?2, 'main', ?3)",
+                    params![track_id.0, artist_id, pos as i64],
+                )
+                .db()?;
+                crate::browse::ensure_artist_index(&tx, artist_id)?;
+            }
+            if let Some(aid) = album_id {
+                for (pos, name) in tags.album_artists.iter().enumerate() {
+                    if name.trim().is_empty() {
+                        continue;
+                    }
+                    let artist_id = upsert_artist(&tx, name)?;
+                    tx.execute(
+                        "INSERT OR IGNORE INTO album_artist (album_id, artist_id, position)
+                         VALUES (?1, ?2, ?3)",
+                        params![aid, artist_id, pos as i64],
+                    )
+                    .db()?;
+                    crate::browse::ensure_artist_index(&tx, artist_id)?;
+                }
+            }
+            crate::browse::ensure_album_index(&tx, album_id)?;
+            tx.execute(
+                "DELETE FROM track_genre WHERE track_id = ?1",
+                params![track_id.0],
+            )
+            .db()?;
+            for name in &tags.genres {
+                let name = name.trim();
+                if name.is_empty() {
+                    continue;
+                }
+                let genre_id: i64 = tx
+                    .query_row(
+                        "INSERT INTO genre (name) VALUES (?1)
+                         ON CONFLICT (name) DO UPDATE SET name = genre.name
+                         RETURNING id",
+                        params![name],
+                        |r| r.get(0),
+                    )
+                    .db()?;
+                tx.execute(
+                    "INSERT OR IGNORE INTO track_genre (track_id, genre_id) VALUES (?1, ?2)",
+                    params![track_id.0, genre_id],
+                )
+                .db()?;
+            }
+            crate::browse::refresh_track_index(&tx, track_id.0)?;
+            sweep_orphans(&tx)?;
+            tx.commit().db()?;
+            Ok(true)
         })
         .await
     }

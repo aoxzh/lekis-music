@@ -229,6 +229,33 @@ impl From<lekis_core::ShareInfo> for ShareDto {
     }
 }
 
+/// 远端一层目录里的单个音频文件条目。
+#[derive(Debug, Clone)]
+pub struct SourceFileEntryDto {
+    /// 文件名（保留原始大小写）。
+    pub name: String,
+    /// 相对音源根目录的路径（`/` 分隔）。
+    pub path: String,
+    /// 文件大小（字节；未知时为 0）。
+    pub size: u64,
+    /// 修改时间（Unix 毫秒；未知时为 0）。
+    pub mtime_ms: i64,
+    /// 是否已入库（浏览已保存音源时填充）。
+    pub imported: bool,
+}
+
+impl From<lekis_core::SourceFileEntry> for SourceFileEntryDto {
+    fn from(f: lekis_core::SourceFileEntry) -> Self {
+        Self {
+            name: f.name,
+            path: f.path,
+            size: f.size,
+            mtime_ms: f.mtime_ms,
+            imported: f.imported,
+        }
+    }
+}
+
 /// 远端一层目录的浏览结果。
 #[derive(Debug, Clone)]
 pub struct SourceListingDto {
@@ -236,6 +263,10 @@ pub struct SourceListingDto {
     pub folders: Vec<String>,
     /// 这一层直接包含的音频文件数。
     pub audio_files: u32,
+    /// 这一层直接包含的音频文件列表。
+    pub files: Vec<SourceFileEntryDto>,
+    /// 这一层中已包含入库曲目的直属子文件夹名列表。
+    pub imported_folders: Vec<String>,
 }
 
 impl From<lekis_core::SourceListing> for SourceListingDto {
@@ -243,6 +274,8 @@ impl From<lekis_core::SourceListing> for SourceListingDto {
         Self {
             folders: l.folders,
             audio_files: l.audio_files,
+            files: l.files.into_iter().map(Into::into).collect(),
+            imported_folders: l.imported_folders,
         }
     }
 }

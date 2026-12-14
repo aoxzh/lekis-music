@@ -269,7 +269,12 @@ class _FakeGateway implements SourceGateway {
     String path,
   ) async {
     calls.add('browse:$path');
-    return const SourceListingDto(folders: [], audioFiles: 0);
+    return const SourceListingDto(
+      folders: [],
+      audioFiles: 0,
+      files: [],
+      importedFolders: [],
+    );
   }
 
   @override

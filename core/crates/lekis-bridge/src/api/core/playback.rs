@@ -360,3 +360,14 @@ pub async fn record_play(track_id: i64, ms_played: u64) -> Result<(), CoreError>
 pub async fn play_local_files(paths: Vec<String>) -> Result<u32, CoreError> {
     Ok(core().play_local_files(paths).await?)
 }
+
+/// 直接流式播放文件系统音源中指定的相对路径列表（无需先全量扫描入库），返回入队曲目数。
+pub async fn play_source_files(
+    source_id: i64,
+    paths: Vec<String>,
+    start_index: u32,
+) -> Result<u32, CoreError> {
+    Ok(core()
+        .play_source_files(lekis_types::SourceId(source_id), paths, start_index)
+        .await?)
+}

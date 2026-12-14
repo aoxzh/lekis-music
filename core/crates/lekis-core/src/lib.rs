@@ -128,7 +128,7 @@ pub use services::{
     ArtworkChange, CastService, LibraryService, PlaybackService, PluginService, PodcastService,
     SourceService, SyncService, TrackSourceInfo, TrackStreamMeta,
 };
-pub use source_browse::SourceListing;
+pub use source_browse::{SourceFileEntry, SourceListing, SourceScanMode};
 pub use storage::{StorageCategory, StorageUsage};
 pub use stream_cache::DEFAULT_STREAM_CACHE_LIMIT_MB;
 pub use sync_engine::SyncReport;

@@ -50,6 +50,9 @@ pub(crate) struct Services {
     /// 正在进行的离线下载（曲目 → 取消标记）。
     pub(crate) downloads:
         std::sync::Mutex<std::collections::HashMap<TrackId, Arc<std::sync::atomic::AtomicBool>>>,
+    /// 正在进行的音源扫描（音源 → 取消标记）。
+    pub(crate) scan_cancels:
+        std::sync::Mutex<std::collections::HashMap<SourceId, Arc<std::sync::atomic::AtomicBool>>>,
     /// NAS / 远端流媒体自动播放缓存（OFF-03）。
     pub(crate) stream_cache: Arc<stream_cache::StreamCacheManager>,
     /// 本地插件管理（PLG-01~07）。
@@ -104,6 +107,11 @@ impl Services {
 
     /// 源配置或凭据变了：丢掉所有按旧配置构造的客户端与文件监听，下次用到时重建。
     pub(crate) fn forget_source(&self, source_id: SourceId) {
+        if let Ok(mut map) = self.scan_cancels.lock() {
+            if let Some(flag) = map.remove(&source_id) {
+                flag.store(true, std::sync::atomic::Ordering::Relaxed);
+            }
+        }
         if let Ok(mut map) = self.watchers.lock() {
             if let Some((_guard, task)) = map.remove(&source_id) {
                 task.abort();
@@ -457,6 +465,7 @@ pub(crate) fn build_services(
         radio,
         podcast,
         downloads: std::sync::Mutex::new(std::collections::HashMap::new()),
+        scan_cancels: std::sync::Mutex::new(std::collections::HashMap::new()),
         stream_cache,
         plugins,
         eq,
@@ -519,6 +528,8 @@ pub(crate) fn build_services(
     ));
     // 队列播完自动漫游续播（`playback.auto_continue = true` 时生效）。
     handle.spawn(auto_continue_watcher(services.clone()));
+    // 快速入库曲目（时长为 0 的文件名兜底行）在首次起播时后台按需补读真实标签。
+    handle.spawn(lazy_tag_hydrator(services.clone()));
 
     // 播放引擎要按 Range 读音频文件，但「哪个 source_id 对应哪个 Vfs」只有 core 知道。
     // 用弱引用注册一个回调，避免 Services ↔ 注册表之间形成引用环（drop 时不泄漏）。
@@ -601,5 +612,90 @@ async fn auto_continue_watcher(services: Arc<Services>) {
         {
             tracing::info!(target: "core::auto_continue", "appended roaming radio tracks");
         }
+    }
+}
+
+/// 当用户播放一首通过「快速入库」模式入库的远端曲目（`duration_ms == 0`）时，
+/// 在后台只为这一首歌发一次头尾 Range 读取补全真实标签与音质徽章，不阻塞起播。
+async fn lazy_tag_hydrator(services: Arc<Services>) {
+    let mut rx = services.engine.subscribe();
+    let mut attempted: std::collections::HashSet<TrackId> = std::collections::HashSet::new();
+    let mut last_track: Option<TrackId> = None;
+
+    while rx.changed().await.is_ok() {
+        let track_id = rx.borrow().track_id;
+        let Some(track_id) = track_id else {
+            continue;
+        };
+        if last_track == Some(track_id) {
+            continue;
+        }
+        last_track = Some(track_id);
+        if RadioStationId::from_track_id(track_id).is_some()
+            || PodcastEpisodeId::from_track_id(track_id).is_some()
+            || ConnectMediaId::from_track_id(track_id).is_some()
+        {
+            continue;
+        }
+        if attempted.len() > 4096 {
+            attempted.clear();
+        }
+        if !attempted.insert(track_id) {
+            continue;
+        }
+        let s = services.clone();
+        tokio::spawn(async move {
+            let Ok(track) = s.library.get_track(track_id).await else {
+                return;
+            };
+            if track.duration_ms > 0 {
+                return;
+            }
+            let Ok(files) = s.library.track_files(track_id).await else {
+                return;
+            };
+            let Some(file) = files
+                .into_iter()
+                .find(|f| f.source_kind.is_filesystem() && !f.path.is_empty())
+            else {
+                return;
+            };
+            let Some(vfs_path) = lekis_vfs::VfsPath::parse(&file.path) else {
+                return;
+            };
+            let vfs = match s.vfs_get(file.source_id) {
+                Some(v) => v,
+                None => match s.library.get_source(file.source_id).await {
+                    Ok(src) => match s.open_vfs(&src) {
+                        Ok(v) => {
+                            s.vfs_put(file.source_id, v.clone());
+                            v
+                        }
+                        Err(_) => return,
+                    },
+                    Err(_) => return,
+                },
+            };
+            let size = match vfs.stat(&vfs_path).await {
+                Ok(meta) if meta.size > 0 => meta.size,
+                _ => return,
+            };
+            match s
+                .scanner
+                .read_file_tags(vfs.as_ref(), &vfs_path, size)
+                .await
+            {
+                Ok(tags) if tags.duration_ms > 0 => {
+                    if s.library
+                        .hydrate_track_tags_in_place(track_id, file.source_id, file.path, tags)
+                        .await
+                        .unwrap_or(false)
+                    {
+                        s.emit_library_changed();
+                    }
+                }
+                _ => {}
+            }
+        });
     }
 }

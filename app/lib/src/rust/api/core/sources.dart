@@ -38,12 +38,21 @@ Future<void> testSource({required SourceConfigDto source}) =>
 Future<List<ShareDto>> listShares({required SourceConfigDto source}) =>
     RustLib.instance.api.crateApiCoreSourcesListShares(source: source);
 
-/// 浏览一个未保存的网络音源配置里 `path` 下的子文件夹（`/` 分隔，相对配置的根，空串是根）。
+/// 浏览一个未保存的网络音源配置里 `path` 下的子文件夹和音频文件（`/` 分隔，相对配置的根，空串是根）。
 Future<SourceListingDto> browseSource({
   required SourceConfigDto source,
   required String path,
 }) => RustLib.instance.api.crateApiCoreSourcesBrowseSource(
   source: source,
+  path: path,
+);
+
+/// 浏览一个已保存文件系统音源下 `path` 的子文件夹和音频文件（复用 VFS 连接并附带已入库标记）。
+Future<SourceListingDto> browseSavedSource({
+  required PlatformInt64 sourceId,
+  required String path,
+}) => RustLib.instance.api.crateApiCoreSourcesBrowseSavedSource(
+  sourceId: sourceId,
   path: path,
 );
 
@@ -80,6 +89,39 @@ bool hasCredential({required String credentialRef}) => RustLib.instance.api
 
 Future<void> startScan({required PlatformInt64 sourceId}) =>
     RustLib.instance.api.crateApiCoreSourcesStartScan(sourceId: sourceId);
+
+/// 停止正在进行的音源扫描。若当时确实在扫描返回 `true`。
+bool cancelScan({required PlatformInt64 sourceId}) =>
+    RustLib.instance.api.crateApiCoreSourcesCancelScan(sourceId: sourceId);
+
+/// 更新文件系统音源的扫描策略（`all` / `selected` / `manual`）、已选文件夹与单曲、快速入库开关，
+/// 并可选择是否立即开始扫描。
+Future<void> updateSourceScanScope({
+  required PlatformInt64 sourceId,
+  required String scanMode,
+  required List<String> folders,
+  required List<String> files,
+  required bool fastScan,
+  required bool startScanNow,
+}) => RustLib.instance.api.crateApiCoreSourcesUpdateSourceScanScope(
+  sourceId: sourceId,
+  scanMode: scanMode,
+  folders: folders,
+  files: files,
+  fastScan: fastScan,
+  startScanNow: startScanNow,
+);
+
+/// 增量导入已保存文件系统音源中选定的文件夹与单曲到资料库（不影响已入库的其它歌曲）。
+Future<void> importSourceItems({
+  required PlatformInt64 sourceId,
+  required List<String> folders,
+  required List<String> files,
+}) => RustLib.instance.api.crateApiCoreSourcesImportSourceItems(
+  sourceId: sourceId,
+  folders: folders,
+  files: files,
+);
 
 /// 告诉核心当前的网络环境（`away = true` 表示离开了家庭网络）。
 /// 平台层在 Wi-Fi 切换时调用（SRC-14）。

@@ -8,6 +8,68 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import '../../bridge/dto.dart';
 import 'strings.dart';
 
+/// 文件系统类音源的扫描策略（持久化在 `SourceConfig.options["scan_mode"]`）。
+enum SourceScanMode {
+  /// 扫描音源根目录下的全部文件（默认，兼容历史配置）。
+  all('all'),
+
+  /// 仅扫描用户勾选的文件夹与单曲。
+  selected('selected'),
+
+  /// 仅连接不自动扫描，用户在远端文件浏览器里按需点播或手动导入。
+  manual('manual');
+
+  const SourceScanMode(this.optionValue);
+
+  final String optionValue;
+
+  static SourceScanMode parse(String? raw) => switch (raw?.trim()) {
+    'selected' => SourceScanMode.selected,
+    'manual' => SourceScanMode.manual,
+    _ => SourceScanMode.all,
+  };
+}
+
+/// `SourceConfig.options` 里与扫描范围相关的键名（与核心 `source_browse.rs` 一致）。
+abstract final class SourceScanOptionKeys {
+  static const scanMode = 'scan_mode';
+  static const includeFolders = 'include_folders';
+  static const includeFiles = 'include_files';
+  static const fastScan = 'fast_scan';
+}
+
+/// 读取已保存音源的扫描模式。
+SourceScanMode sourceScanModeOf(SourceConfigDto config) =>
+    SourceScanMode.parse(config.options[SourceScanOptionKeys.scanMode]);
+
+/// 读取已保存音源勾选的子文件夹路径列表。
+List<String> sourceIncludeFoldersOf(SourceConfigDto config) =>
+    _parsePathListOption(config.options[SourceScanOptionKeys.includeFolders]);
+
+/// 读取已保存音源勾选的单个音频文件路径列表。
+List<String> sourceIncludeFilesOf(SourceConfigDto config) =>
+    _parsePathListOption(config.options[SourceScanOptionKeys.includeFiles]);
+
+/// 读取已保存音源是否开启了快速入库模式。
+bool sourceFastScanOf(SourceConfigDto config) {
+  final raw = config.options[SourceScanOptionKeys.fastScan]?.trim();
+  return raw == 'true' || raw == '1';
+}
+
+List<String> _parsePathListOption(String? raw) {
+  if (raw == null || raw.trim().isEmpty) return const [];
+  try {
+    final decoded = jsonDecode(raw);
+    if (decoded is! List) return const [];
+    return [
+      for (final item in decoded)
+        if (item is String && item.trim().isNotEmpty) item.trim(),
+    ];
+  } catch (_) {
+    return const [];
+  }
+}
+
 /// 表单里能填的全部字段。不同类型只用其中一部分。
 class SourceDraft {
   SourceDraft({
@@ -24,6 +86,10 @@ class SourceDraft {
     this.useKey = false,
     this.keyPassphrase = '',
     this.alternateAddresses = const [],
+    this.scanMode = SourceScanMode.all,
+    this.includeFolders = const [],
+    this.includeFiles = const [],
+    this.fastScan = false,
   });
 
   /// 从一条局域网发现结果建一个预填草稿。
@@ -66,9 +132,21 @@ class SourceDraft {
   factory SourceDraft.fromConfig(SourceConfigDto config) {
     final address = config.addresses.isEmpty ? '' : config.addresses.first;
     final optionUser = (config.options['username'] ?? '').trim();
+    final scanMode = sourceScanModeOf(config);
+    final includeFolders = sourceIncludeFoldersOf(config);
+    final includeFiles = sourceIncludeFilesOf(config);
+    final fastScan = sourceFastScanOf(config);
     switch (config.kind) {
       case SourceKindDto.local:
-        return SourceDraft(kind: config.kind, name: config.name, path: address);
+        return SourceDraft(
+          kind: config.kind,
+          name: config.name,
+          path: address,
+          scanMode: scanMode,
+          includeFolders: includeFolders,
+          includeFiles: includeFiles,
+          fastScan: fastScan,
+        );
       case SourceKindDto.smb:
         final uri = Uri.tryParse(address);
         final user = optionUser.isNotEmpty ? optionUser : _userFromUri(uri);
@@ -82,6 +160,10 @@ class SourceDraft {
           username: user,
           guest: user.isEmpty,
           alternateAddresses: config.addresses.skip(1).toList(growable: false),
+          scanMode: scanMode,
+          includeFolders: includeFolders,
+          includeFiles: includeFiles,
+          fastScan: fastScan,
         );
       case SourceKindDto.webDav ||
           SourceKindDto.openSubsonic ||
@@ -97,6 +179,10 @@ class SourceDraft {
           url: displayAddress(address),
           username: user,
           alternateAddresses: config.addresses.skip(1).toList(growable: false),
+          scanMode: scanMode,
+          includeFolders: includeFolders,
+          includeFiles: includeFiles,
+          fastScan: fastScan,
         );
       case SourceKindDto.nfs:
         final uri = Uri.tryParse(address);
@@ -108,6 +194,10 @@ class SourceDraft {
           share: uri == null ? '' : Uri.decodeComponent(uri.path),
           path: subdir,
           alternateAddresses: config.addresses.skip(1).toList(growable: false),
+          scanMode: scanMode,
+          includeFolders: includeFolders,
+          includeFiles: includeFiles,
+          fastScan: fastScan,
         );
       case SourceKindDto.sftp:
         final uri = Uri.tryParse(address);
@@ -125,6 +215,10 @@ class SourceDraft {
           username: user,
           useKey: (config.options[sftpAuthOption] ?? '') == sftpAuthKey,
           alternateAddresses: config.addresses.skip(1).toList(growable: false),
+          scanMode: scanMode,
+          includeFolders: includeFolders,
+          includeFiles: includeFiles,
+          fastScan: fastScan,
         );
       default:
         return SourceDraft(
@@ -177,6 +271,27 @@ class SourceDraft {
 
   /// 备用地址（家里 NAS / Tailscale / 外网）。按顺序尝试，失败自动切下一个。
   final List<String> alternateAddresses;
+
+  /// 文件系统音源的扫描模式（全部 / 自选文件夹与单曲 / 仅连接不扫描）。
+  SourceScanMode scanMode;
+
+  /// 自选模式下勾选的相对文件夹路径列表。
+  List<String> includeFolders;
+
+  /// 自选模式下勾选的相对音频文件路径列表。
+  List<String> includeFiles;
+
+  /// 快速入库模式（跳过扫描阶段音频头尾读取，按文件名秒速索引，播放时补读标签）。
+  bool fastScan;
+
+  /// 是否是网络文件系统音源（WebDAV / SMB / NFS / SFTP）。
+  bool get isRemoteFilesystem => switch (kind) {
+    SourceKindDto.webDav ||
+    SourceKindDto.smb ||
+    SourceKindDto.nfs ||
+    SourceKindDto.sftp => true,
+    _ => false,
+  };
 
   /// 本地文件夹只有一个路径，其他音源可以配置备用地址。
   bool get supportsAlternateAddresses => kind != SourceKindDto.local;
@@ -251,6 +366,28 @@ class SourceDraft {
         address = url.trim();
     }
     final ref = (credentialRef ?? '').trim();
+    final isFs =
+        kind == SourceKindDto.local ||
+        kind == SourceKindDto.smb ||
+        kind == SourceKindDto.webDav ||
+        kind == SourceKindDto.nfs ||
+        kind == SourceKindDto.sftp;
+    if (isFs) {
+      if (scanMode != SourceScanMode.all) {
+        options[SourceScanOptionKeys.scanMode] = scanMode.optionValue;
+        final folders = _uniqueNonEmpty(includeFolders);
+        final files = _uniqueNonEmpty(includeFiles);
+        if (folders.isNotEmpty) {
+          options[SourceScanOptionKeys.includeFolders] = jsonEncode(folders);
+        }
+        if (files.isNotEmpty) {
+          options[SourceScanOptionKeys.includeFiles] = jsonEncode(files);
+        }
+      }
+      if (fastScan) {
+        options[SourceScanOptionKeys.fastScan] = 'true';
+      }
+    }
     final addresses = <String>[address];
     for (final raw in alternateAddresses) {
       final extra = _normalizeAlternate(raw);
@@ -358,6 +495,17 @@ class SourceDraft {
 
   static List<String> _segments(String raw) =>
       raw.trim().split(RegExp(r'[\\/]')).where((p) => p.isNotEmpty).toList();
+
+  static List<String> _uniqueNonEmpty(List<String> raw) {
+    final out = <String>[];
+    for (final item in raw) {
+      final normalized = _segments(item).join('/');
+      if (normalized.isNotEmpty && !out.contains(normalized)) {
+        out.add(normalized);
+      }
+    }
+    return out;
+  }
 
   static String _encodedPath(String raw) =>
       _segments(raw).map(Uri.encodeComponent).join('/');

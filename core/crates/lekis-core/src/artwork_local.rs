@@ -15,6 +15,7 @@ use lekis_types::{
 };
 use lekis_vfs::{partial, EntryKind, Vfs, VfsPath};
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
 /// 一张侧车封面允许的最大字节数（和补全的下载上限一致）。
@@ -89,6 +90,24 @@ pub(crate) struct DirListingCache {
 impl DirListingCache {
     pub(crate) fn new() -> Self {
         Self::default()
+    }
+
+    /// 用扫描遍历阶段顺带采集的目录非音频文件预填缓存，避免扫后回填再发一轮 `list_dir` / `PROPFIND`。
+    pub(crate) fn seed(&mut self, dir_files: HashMap<String, Vec<lekis_scanner::SidecarEntry>>) {
+        for (dir, files) in dir_files {
+            let mapped = files
+                .into_iter()
+                .map(|entry| {
+                    let lower = entry.name.to_ascii_lowercase();
+                    DirFile {
+                        name: entry.name,
+                        lower,
+                        size: entry.size,
+                    }
+                })
+                .collect();
+            self.entries.insert(dir, Some(mapped));
+        }
     }
 
     pub(crate) async fn get(&mut self, vfs: &dyn Vfs, dir: &VfsPath) -> Option<&[DirFile]> {
@@ -212,13 +231,20 @@ async fn read_cover_bytes(vfs: &dyn Vfs, matched: &MatchedCover) -> Option<Vec<u
 }
 
 /// 给一个源补全缺失的封面（复用 `cache` 减少 `list_dir` 次数）。返回成功补上的数量。
+#[allow(clippy::too_many_arguments)]
 pub(crate) async fn ingest_missing_with_cache(
     services: Arc<Services>,
     source_id: SourceId,
+    source_kind: SourceKind,
     vfs: Arc<dyn Vfs>,
     mode: IngestMode,
+    fast_mode: bool,
+    cancel: Option<&AtomicBool>,
     cache: &mut DirListingCache,
 ) -> Result<usize> {
+    if cancel.is_some_and(|c| c.load(Ordering::Relaxed)) {
+        return Ok(0);
+    }
     // 一次最多处理 2000 张；剩下的下次扫描再补，避免首次扫描卡太久。
     let candidates = services.library.artwork_candidates(source_id, 2000).await?;
     if candidates.is_empty() {
@@ -239,13 +265,22 @@ pub(crate) async fn ingest_missing_with_cache(
         total: Some(total),
     });
 
-    let nas_embedded_enabled = services
+    // WebDAV（常见为 Alist / 远程网盘）扫后默认只收轻量侧车封面，避免批量拉取 2.5MB/专辑 内嵌封面造成限流和长时间卡顿；
+    // 仅当用户显式把 `scan.nas_embedded_artwork` 设为 `"true"` 且非快速入库模式时才在扫后批量提取内嵌封面。
+    // 局域网 SMB / NFS / SFTP 维持既有默认策略（非 `"false"` 且非快速入库模式时提取）。
+    let raw_nas_embedded = services
         .library
         .get_setting(crate::enrich_providers::SETTING_NAS_EMBEDDED_ARTWORK)
         .await
         .ok()
-        .flatten()
-        .is_none_or(|v| v != "false");
+        .flatten();
+    let nas_embedded_enabled = if fast_mode {
+        false
+    } else if source_kind == SourceKind::WebDav {
+        raw_nas_embedded.as_deref() == Some("true")
+    } else {
+        raw_nas_embedded.as_deref() != Some("false")
+    };
 
     let mut ingested = 0usize;
     let mut seen = 0u64;
@@ -253,6 +288,9 @@ pub(crate) async fn ingest_missing_with_cache(
     let mut path_artwork: HashMap<String, ArtworkId> = HashMap::new();
 
     for candidate in candidates {
+        if cancel.is_some_and(|c| c.load(Ordering::Relaxed)) {
+            break;
+        }
         seen += 1;
         if seen % 4 == 0 || seen == total {
             services.events.emit(CoreEvent::ScanProgress {

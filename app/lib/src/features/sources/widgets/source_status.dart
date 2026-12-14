@@ -76,16 +76,18 @@ class ReachabilityDot extends StatelessWidget {
   }
 }
 
-/// 扫描进度：阶段 + 进度条 + 已处理 / 总数。
+/// 扫描进度：阶段 + 进度条 + 已处理 / 总数（可选停止扫描按钮）。
 class ScanProgressView extends StatelessWidget {
   const ScanProgressView({
     super.key,
     required this.runtime,
     this.dense = false,
+    this.onCancel,
   });
 
   final SourceRuntime runtime;
   final bool dense;
+  final VoidCallback? onCancel;
 
   @override
   Widget build(BuildContext context) {
@@ -123,6 +125,14 @@ class ScanProgressView extends StatelessWidget {
                     fontFeatures: const [FontFeature.tabularFigures()],
                   ),
                 ),
+              if (!dense && onCancel != null) ...[
+                const SizedBox(width: LekisSpacing.sm),
+                TextButton(
+                  key: const ValueKey('source-cancel-scan'),
+                  onPressed: onCancel,
+                  child: Text(SourcesStrings.stopScan),
+                ),
+              ],
             ],
           ),
           if (!dense && etaLabel.isNotEmpty) ...[

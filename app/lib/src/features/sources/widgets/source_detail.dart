@@ -16,6 +16,8 @@ import '../source_kind_info.dart';
 import '../sources_providers.dart';
 import '../strings.dart';
 import 'add_source.dart';
+import 'remote_folder_picker.dart';
+import 'remote_source_browser.dart';
 import 'source_status.dart';
 
 class SourceDetail extends ConsumerStatefulWidget {
@@ -61,6 +63,11 @@ class _SourceDetailState extends ConsumerState<SourceDetail> {
     final busy = _testing || _deleting;
     // 测试连接、凭据、备用地址只属于网络音源（NAS、媒体服务器）。
     final network = source.kind.isNetwork;
+    final remoteFs = network && source.kind.isFilesystem;
+    final scanMode = sourceScanModeOf(source);
+    final includeFolders = sourceIncludeFoldersOf(source);
+    final includeFiles = sourceIncludeFilesOf(source);
+    final fastScan = sourceFastScanOf(source);
 
     return Align(
       alignment: Alignment.topCenter,
@@ -120,9 +127,22 @@ class _SourceDetailState extends ConsumerState<SourceDetail> {
               label: SourcesStrings.detailLastScan,
               value: lastScanLabel(runtime, history),
             ),
+            if (remoteFs)
+              _InfoRow(
+                label: SourcesStrings.detailScanScope,
+                value: _scanScopeSummary(
+                  scanMode,
+                  includeFolders.length,
+                  includeFiles.length,
+                  fastScan,
+                ),
+              ),
             if (runtime.scanning) ...[
               const SizedBox(height: LekisSpacing.lg),
-              ScanProgressView(runtime: runtime),
+              ScanProgressView(
+                runtime: runtime,
+                onCancel: () => _cancelScan(context),
+              ),
             ],
             if (error != null && !runtime.scanning) ...[
               const SizedBox(height: LekisSpacing.lg),
@@ -167,6 +187,38 @@ class _SourceDetailState extends ConsumerState<SourceDetail> {
                   icon: const Icon(Icons.edit_outlined),
                   label: Text(SourcesStrings.edit),
                 ),
+                if (source.kind.isFilesystem)
+                  FilledButton.tonalIcon(
+                    key: const ValueKey('source-browse-files'),
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size(0, LekisSizes.touchTargetMin),
+                    ),
+                    onPressed: busy
+                        ? null
+                        : () => Navigator.of(
+                            context,
+                          ).push(RemoteSourceBrowserPage.route(source)),
+                    icon: const Icon(Icons.folder_open_rounded),
+                    label: Text(SourcesStrings.browseFiles),
+                  ),
+                if (remoteFs)
+                  OutlinedButton.icon(
+                    key: const ValueKey('source-manage-scope'),
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size(0, LekisSizes.touchTargetMin),
+                    ),
+                    onPressed: busy
+                        ? null
+                        : () => _manageScope(
+                            context,
+                            source,
+                            includeFolders,
+                            includeFiles,
+                            fastScan,
+                          ),
+                    icon: const Icon(Icons.checklist_rounded),
+                    label: Text(SourcesStrings.manageScanScope),
+                  ),
                 FilledButton.tonalIcon(
                   style: FilledButton.styleFrom(
                     minimumSize: const Size(0, LekisSizes.touchTargetMin),
@@ -301,6 +353,19 @@ class _SourceDetailState extends ConsumerState<SourceDetail> {
       coreErrorKind(error) == ErrorKind.permissionDenied;
 
   Future<void> _rescan(BuildContext context, SourceConfigDto source) async {
+    final mode = sourceScanModeOf(source);
+    final folders = sourceIncludeFoldersOf(source);
+    final files = sourceIncludeFilesOf(source);
+    if (mode == SourceScanMode.manual && folders.isEmpty && files.isEmpty) {
+      await _manageScope(
+        context,
+        source,
+        folders,
+        files,
+        sourceFastScanOf(source),
+      );
+      return;
+    }
     try {
       await ref.read(sourceActionsProvider).rescan(widget.sourceId);
     } catch (e) {
@@ -311,6 +376,64 @@ class _SourceDetailState extends ConsumerState<SourceDetail> {
         showFeatureSnack(context, describeCoreError(e));
       }
     }
+  }
+
+  void _cancelScan(BuildContext context) {
+    final stopped = ref
+        .read(sourceActionsProvider)
+        .cancelScan(widget.sourceId);
+    if (stopped) {
+      showFeatureSnack(context, SourcesStrings.scanCancelled);
+    }
+  }
+
+  Future<void> _manageScope(
+    BuildContext context,
+    SourceConfigDto source,
+    List<String> currentFolders,
+    List<String> currentFiles,
+    bool fastScan,
+  ) async {
+    final actions = ref.read(sourceActionsProvider);
+    final picked = await showRemoteContentPicker(
+      context,
+      initialFolders: currentFolders,
+      initialFiles: currentFiles,
+      title: SourcesStrings.manageScanScope,
+      confirmLabel: SourcesStrings.saveAndScanSelected,
+      load: (path) => actions.browseSaved(widget.sourceId, path),
+    );
+    if (picked == null || !context.mounted) return;
+    try {
+      await actions.updateScanScope(
+        widget.sourceId,
+        mode: SourceScanMode.selected,
+        folders: picked.folders,
+        files: picked.files,
+        fastScan: fastScan,
+        startScanNow: true,
+      );
+      if (context.mounted) {
+        showFeatureSnack(context, SourcesStrings.scanStarted);
+      }
+    } catch (e) {
+      if (context.mounted) showFeatureSnack(context, describeCoreError(e));
+    }
+  }
+
+  String _scanScopeSummary(
+    SourceScanMode mode,
+    int folderCount,
+    int fileCount,
+    bool fastScan,
+  ) {
+    final base = switch (mode) {
+      SourceScanMode.all => SourcesStrings.scanModeAll,
+      SourceScanMode.manual => SourcesStrings.scanModeManual,
+      SourceScanMode.selected =>
+        '${SourcesStrings.scanModeSelected}（${SourcesStrings.selectedSummary(folderCount, fileCount)}）',
+    };
+    return fastScan ? '$base · ${SourcesStrings.fastScanTitle}' : base;
   }
 
   Future<void> _sync(BuildContext context) async {

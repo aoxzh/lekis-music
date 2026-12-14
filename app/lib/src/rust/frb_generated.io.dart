@@ -656,6 +656,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<SourceConfigDto> dco_decode_list_source_config_dto(dynamic raw);
 
   @protected
+  List<SourceFileEntryDto> dco_decode_list_source_file_entry_dto(dynamic raw);
+
+  @protected
   List<SourceInfoDto> dco_decode_list_source_info_dto(dynamic raw);
 
   @protected
@@ -1019,6 +1022,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   SourceConfigDto dco_decode_source_config_dto(dynamic raw);
+
+  @protected
+  SourceFileEntryDto dco_decode_source_file_entry_dto(dynamic raw);
 
   @protected
   SourceInfoDto dco_decode_source_info_dto(dynamic raw);
@@ -1917,6 +1923,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<SourceFileEntryDto> sse_decode_list_source_file_entry_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<SourceInfoDto> sse_decode_list_source_info_dto(
     SseDeserializer deserializer,
   );
@@ -2372,6 +2383,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   SourceConfigDto sse_decode_source_config_dto(SseDeserializer deserializer);
+
+  @protected
+  SourceFileEntryDto sse_decode_source_file_entry_dto(
+    SseDeserializer deserializer,
+  );
 
   @protected
   SourceInfoDto sse_decode_source_info_dto(SseDeserializer deserializer);
@@ -3506,6 +3522,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_source_file_entry_dto(
+    List<SourceFileEntryDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_source_info_dto(
     List<SourceInfoDto> self,
     SseSerializer serializer,
@@ -4090,6 +4112,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_source_config_dto(
     SourceConfigDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_source_file_entry_dto(
+    SourceFileEntryDto self,
     SseSerializer serializer,
   );
 

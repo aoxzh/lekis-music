@@ -1,0 +1,21 @@
+{
+  "setting.preferLossless.label": "Prefer lossless audio (FLAC / WAV)",
+  "setting.preferLossless.help": "Prefer FLAC or WAV when available; turn off on slower connections to prefer MP3 / OGG / M4A.",
+  "setting.defaultSort.label": "Collection sort order",
+  "setting.defaultSort.help": "Sort order when browsing public collections (downloads desc, avg_rating desc, or addeddate desc).",
+  "collection.audio_music.title": "Open Music & Netlabels",
+  "collection.audio_music.subtitle": "Creative Commons & open-licensed netlabel releases",
+  "collection.etree.title": "Live Music Archive",
+  "collection.etree.subtitle": "Trade-friendly live concert recordings (often lossless FLAC)",
+  "collection.78rpm.title": "78rpm Vintage Records",
+  "collection.78rpm.subtitle": "Digitized historic public-domain 78rpm discs",
+  "collection.librivoxaudio.title": "LibriVox Audiobooks",
+  "collection.librivoxaudio.subtitle": "Free public-domain audiobooks read by volunteers",
+  "collection.audio_bookspoetry.title": "Poetry & Spoken Word",
+  "collection.audio_bookspoetry.subtitle": "Public-domain poetry, drama and literary recordings",
+  "collection.opensource_audio.title": "Community Audio",
+  "collection.opensource_audio.subtitle": "Open recordings and ambient soundscapes from contributors",
+  "artist.unknown": "Internet Archive",
+  "error.unavailable": "No playable audio file found for this item",
+  "error.rateLimited": "Internet Archive rate limit reached; please retry shortly"
+}

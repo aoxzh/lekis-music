@@ -54,7 +54,7 @@ pub async fn list_shares(source: SourceConfigDto) -> Result<Vec<ShareDto>, CoreE
         .collect())
 }
 
-/// 浏览一个未保存的网络音源配置里 `path` 下的子文件夹（`/` 分隔，相对配置的根，空串是根）。
+/// 浏览一个未保存的网络音源配置里 `path` 下的子文件夹和音频文件（`/` 分隔，相对配置的根，空串是根）。
 pub async fn browse_source(
     source: SourceConfigDto,
     path: String,
@@ -62,6 +62,18 @@ pub async fn browse_source(
     Ok(core()
         .sources()
         .browse_source(source.into(), path)
+        .await?
+        .into())
+}
+
+/// 浏览一个已保存文件系统音源下 `path` 的子文件夹和音频文件（复用 VFS 连接并附带已入库标记）。
+pub async fn browse_saved_source(
+    source_id: i64,
+    path: String,
+) -> Result<SourceListingDto, CoreError> {
+    Ok(core()
+        .sources()
+        .browse_saved_source(lekis_types::SourceId(source_id), path)
         .await?
         .into())
 }
@@ -115,6 +127,49 @@ pub async fn start_scan(source_id: i64) -> Result<(), CoreError> {
     Ok(core()
         .sources()
         .start_scan(lekis_types::SourceId(source_id))
+        .await?)
+}
+
+/// 停止正在进行的音源扫描。若当时确实在扫描返回 `true`。
+#[frb(sync)]
+pub fn cancel_scan(source_id: i64) -> bool {
+    core()
+        .sources()
+        .cancel_scan(lekis_types::SourceId(source_id))
+}
+
+/// 更新文件系统音源的扫描策略（`all` / `selected` / `manual`）、已选文件夹与单曲、快速入库开关，
+/// 并可选择是否立即开始扫描。
+pub async fn update_source_scan_scope(
+    source_id: i64,
+    scan_mode: String,
+    folders: Vec<String>,
+    files: Vec<String>,
+    fast_scan: bool,
+    start_scan_now: bool,
+) -> Result<(), CoreError> {
+    Ok(core()
+        .sources()
+        .update_source_scan_scope(
+            lekis_types::SourceId(source_id),
+            scan_mode,
+            folders,
+            files,
+            fast_scan,
+            start_scan_now,
+        )
+        .await?)
+}
+
+/// 增量导入已保存文件系统音源中选定的文件夹与单曲到资料库（不影响已入库的其它歌曲）。
+pub async fn import_source_items(
+    source_id: i64,
+    folders: Vec<String>,
+    files: Vec<String>,
+) -> Result<(), CoreError> {
+    Ok(core()
+        .sources()
+        .import_source_items(lekis_types::SourceId(source_id), folders, files)
         .await?)
 }
 

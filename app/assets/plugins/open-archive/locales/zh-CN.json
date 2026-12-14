@@ -1,0 +1,21 @@
+{
+  "setting.preferLossless.label": "优先选择无损格式（FLAC / WAV）",
+  "setting.preferLossless.help": "开启后优先播放源目录中的无损音频；网络带宽受限时可关闭，改为优先使用 MP3 / OGG / M4A。",
+  "setting.defaultSort.label": "合集默认排序",
+  "setting.defaultSort.help": "浏览公开音乐合集时使用的排序方式（downloads desc = 热门下载，avg_rating desc = 高分推荐，addeddate desc = 最新收录）。",
+  "collection.audio_music.title": "开源与独立音乐",
+  "collection.audio_music.subtitle": "CC 协议独立唱片与 Netlabels 音乐档案馆",
+  "collection.etree.title": "现场演出档案馆",
+  "collection.etree.subtitle": "获授权公开的 Live 现场录音（常含无损 FLAC）",
+  "collection.78rpm.title": "经典黑胶唱片（78rpm）",
+  "collection.78rpm.subtitle": "公版历史老唱片数字化典藏",
+  "collection.librivoxaudio.title": "LibriVox 公开有声书",
+  "collection.librivoxaudio.subtitle": "志愿者录制的公版经典文学有声读物",
+  "collection.audio_bookspoetry.title": "诗歌与朗诵",
+  "collection.audio_bookspoetry.subtitle": "公开朗诵、戏剧与古典文学音频",
+  "collection.opensource_audio.title": "社区开放音频",
+  "collection.opensource_audio.subtitle": "全球创作者上传的公开音频与环境音景",
+  "artist.unknown": "Internet Archive",
+  "error.unavailable": "该条目的音频文件暂不可用",
+  "error.rateLimited": "Internet Archive 请求过于频繁，请稍后再试"
+}

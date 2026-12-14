@@ -298,10 +298,15 @@ class _SourceFormState extends ConsumerState<SourceForm> {
   bool _replaceSecret = true;
   String? _localPath;
   String? _error;
+  SourceScanMode _scanMode = SourceScanMode.all;
+  List<String> _includeFolders = const [];
+  List<String> _includeFiles = const [];
+  bool _fastScan = false;
 
   SourceKindDto get _kind => widget.kind;
   SourceConfigDto? get _existing => widget.existing;
   bool get _isEdit => _existing != null;
+  bool get _isRemoteFilesystem => _kind.isNetwork && _kind.isFilesystem;
 
   @override
   void initState() {
@@ -330,6 +335,10 @@ class _SourceFormState extends ConsumerState<SourceForm> {
     _localPath = initial.kind == SourceKindDto.local && initial.path.isNotEmpty
         ? initial.path
         : null;
+    _scanMode = initial.scanMode;
+    _includeFolders = List<String>.from(initial.includeFolders);
+    _includeFiles = List<String>.from(initial.includeFiles);
+    _fastScan = initial.fastScan;
   }
 
   @override
@@ -423,6 +432,10 @@ class _SourceFormState extends ConsumerState<SourceForm> {
               .where((s) => s.isNotEmpty)
               .toList(growable: false)
         : const [],
+    scanMode: _isRemoteFilesystem ? _scanMode : SourceScanMode.all,
+    includeFolders: _isRemoteFilesystem ? _includeFolders : const [],
+    includeFiles: _isRemoteFilesystem ? _includeFiles : const [],
+    fastScan: _isRemoteFilesystem && _fastScan,
   );
 
   /// 只有网络音源才有“测试连接”、凭据和备用地址。
@@ -454,9 +467,11 @@ class _SourceFormState extends ConsumerState<SourceForm> {
       final scanError = result.scanError;
       showFeatureSnack(
         context,
-        scanError == null
+        scanError != null
+            ? '${SourcesStrings.savedButScanFailed}：${describeCoreError(scanError)}'
+            : result.scanStarted
             ? SourcesStrings.saved
-            : '${SourcesStrings.savedButScanFailed}：${describeCoreError(scanError)}',
+            : SourcesStrings.savedNoScan,
       );
       widget.onDone(result.sourceId);
     } catch (e) {
@@ -610,6 +625,42 @@ class _SourceFormState extends ConsumerState<SourceForm> {
     }
   }
 
+  /// 多选远端文件夹与单首音乐文件（用于自选扫描范围，避免全盘扫描大曲库）。
+  Future<void> _pickContent() async {
+    final missing = _browsePrerequisite();
+    if (missing != null) {
+      setState(() => _error = missing);
+      return;
+    }
+    FocusScope.of(context).unfocus();
+    final base = _draft();
+    setState(() => _error = null);
+    final actions = ref.read(sourceActionsProvider);
+    final existing = _existing;
+    try {
+      final picked = await actions.withPreparedConfig(
+        base,
+        existing: existing,
+        (config) => !mounted
+            ? Future<RemoteSelectionResult?>.value()
+            : showRemoteContentPicker(
+                context,
+                initialFolders: _includeFolders,
+                initialFiles: _includeFiles,
+                load: (path) => actions.browseConfig(config, path),
+              ),
+      );
+      if (picked == null || !mounted) return;
+      setState(() {
+        _includeFolders = picked.folders;
+        _includeFiles = picked.files;
+        _scanMode = SourceScanMode.selected;
+      });
+    } finally {
+      base.forgetSecret();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -656,6 +707,10 @@ class _SourceFormState extends ConsumerState<SourceForm> {
                   hint: SourcesStrings.fieldNameHint,
                   action: TextInputAction.done,
                 ),
+                if (_isRemoteFilesystem) ...[
+                  _gap,
+                  _scanScopeSection(context),
+                ],
                 if (_isNetwork) ...[_gap, _moreOptions(context)],
                 if (_usesSecret && _useTypedSecret) ...[
                   const SizedBox(height: LekisSpacing.md),
@@ -757,7 +812,17 @@ class _SourceFormState extends ConsumerState<SourceForm> {
     if (!_isNetwork) {
       return _busy ? SourcesStrings.adding : SourcesStrings.addAndScan;
     }
-    return _busy ? SourcesStrings.saving : SourcesStrings.testAndSave;
+    if (_busy) return SourcesStrings.saving;
+    if (_isRemoteFilesystem) {
+      if (_scanMode == SourceScanMode.manual) {
+        return SourcesStrings.saveOnly;
+      }
+      if (_scanMode == SourceScanMode.selected &&
+          (_includeFolders.isNotEmpty || _includeFiles.isNotEmpty)) {
+        return SourcesStrings.saveAndScanSelected;
+      }
+    }
+    return SourcesStrings.testAndSave;
   }
 
   /// 网络音源的进阶字段（备用地址）。默认收起，已有备用地址时展开。

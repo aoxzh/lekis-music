@@ -786,6 +786,112 @@ impl PlaybackService {
         })
         .await
     }
+
+    /// 直接流式播放文件系统音源（WebDAV / SMB / NFS / SFTP / 本地）中的指定相对路径列表，
+    /// 无需先全量扫描入库；已入库文件优先复用库内曲目 ID，其余按 VFS Range 直接起播。
+    pub async fn play_source_files(
+        &self,
+        source_id: SourceId,
+        paths: Vec<String>,
+        start_index: u32,
+    ) -> Result<u32> {
+        let s = self.services.clone();
+        self.run(async move {
+            let source = s.library.get_source(source_id).await?;
+            if !source.kind.is_filesystem() {
+                return Err(LekisError::unsupported("当前音源不支持按路径直接播放"));
+            }
+            if !source.enabled {
+                return Err(LekisError::unsupported(format!(
+                    "音源「{}」已停用",
+                    source.name
+                )));
+            }
+            // 确保播放引擎可以通过 `vfs_access` 立即按 Range 读取该音源。
+            if s.vfs_get(source_id).is_none() {
+                let vfs = s.open_vfs(&source)?;
+                s.vfs_put(source_id, vfs);
+            }
+
+            let mut valid_paths: Vec<lekis_vfs::VfsPath> = Vec::with_capacity(paths.len());
+            let mut mapped_start: usize = 0;
+            for (idx, raw) in paths.into_iter().enumerate() {
+                let trimmed = raw.trim().replace('\\', "/");
+                let trimmed = trimmed.trim_matches('/');
+                let Some(vfs_path) = lekis_vfs::VfsPath::parse(trimmed) else {
+                    continue;
+                };
+                if vfs_path.is_root() || !lekis_vfs::is_audio_file(&vfs_path) {
+                    continue;
+                }
+                if idx == start_index as usize {
+                    mapped_start = valid_paths.len();
+                }
+                valid_paths.push(vfs_path);
+            }
+            if valid_paths.is_empty() {
+                return Err(LekisError::invalid("未找到可播放的音频文件"));
+            }
+
+            let path_strings: Vec<String> =
+                valid_paths.iter().map(|p| p.as_str().to_string()).collect();
+            let existing = s
+                .library
+                .find_track_ids_by_paths(source_id, path_strings)
+                .await
+                .unwrap_or_default();
+
+            let mut track_ids = Vec::with_capacity(valid_paths.len());
+            for vfs_path in valid_paths {
+                let path_str = vfs_path.as_str().to_string();
+                if let Some(&tid) = existing.get(&path_str) {
+                    track_ids.push(tid);
+                    continue;
+                }
+                let fallback = lekis_scanner::tags::tags_from_file_name(&vfs_path);
+                let title = if fallback.title.trim().is_empty() {
+                    vfs_path.file_name().unwrap_or("Audio").to_string()
+                } else {
+                    fallback.title
+                };
+                let artist = if fallback.artists.is_empty() {
+                    source.name.clone()
+                } else {
+                    fallback.artists.join(" / ")
+                };
+                let tid = s
+                    .resolver
+                    .connect()
+                    .insert(crate::connect::media::RemoteMedia {
+                        location: crate::connect::media::RemoteLocation::Vfs {
+                            source_id,
+                            path: path_str.clone(),
+                        },
+                        via: crate::connect::protocol::MediaVia::SameSource,
+                        track: crate::connect::protocol::TrackRef {
+                            uid: format!("vfs:{}:{path_str}", source_id.0),
+                            mbid: None,
+                            title,
+                            artist,
+                            album: fallback.album,
+                            duration_ms: 0,
+                            files: Vec::new(),
+                            stream_url: None,
+                        },
+                    });
+                track_ids.push(tid);
+            }
+
+            let count = track_ids.len() as u32;
+            let start = mapped_start.min(track_ids.len().saturating_sub(1));
+            s.engine.send(EngineCommand::SetQueue {
+                tracks: track_ids,
+                start,
+            })?;
+            Ok(count)
+        })
+        .await
+    }
 }
 
 fn collect_dropped_audio_files(paths: &[String]) -> Vec<std::path::PathBuf> {
@@ -1098,5 +1204,17 @@ impl LekisCore {
     /// 桌面端直接拖入本地音频文件或文件夹立即播放（不强制入库），返回成功加入队列的曲目数。
     pub async fn play_local_files(&self, paths: Vec<String>) -> Result<u32> {
         self.playback().play_local_files(paths).await
+    }
+
+    /// 直接流式播放文件系统音源中指定的相对路径列表（无需先扫描入库），返回加入队列的曲目数。
+    pub async fn play_source_files(
+        &self,
+        source_id: SourceId,
+        paths: Vec<String>,
+        start_index: u32,
+    ) -> Result<u32> {
+        self.playback()
+            .play_source_files(source_id, paths, start_index)
+            .await
     }
 }

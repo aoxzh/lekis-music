@@ -9,34 +9,81 @@ import '../../bridge/core_api.dart' as core;
 /// Official "视频播放" compatibility plugin bundled with the app.
 const officialVideoPluginId = 'dev.lekis.video-playback';
 
-const _assetRoot = 'assets/plugins/video-playback';
-const _entries = ['plugin.json', 'index.js'];
+/// Official "Internet Archive 开放音频" public-domain / CC audio source plugin.
+const officialOpenArchivePluginId = 'dev.lekis.open-archive';
 
-/// Installs the bundled video plugin once and enables it by default.
+class _BundledOfficialPlugin {
+  const _BundledOfficialPlugin({
+    required this.id,
+    required this.assetRoot,
+    required this.entries,
+  });
+
+  final String id;
+  final String assetRoot;
+  final List<String> entries;
+}
+
+const _bundledOfficialPlugins = <_BundledOfficialPlugin>[
+  _BundledOfficialPlugin(
+    id: officialVideoPluginId,
+    assetRoot: 'assets/plugins/video-playback',
+    entries: ['plugin.json', 'index.js'],
+  ),
+  _BundledOfficialPlugin(
+    id: officialOpenArchivePluginId,
+    assetRoot: 'assets/plugins/open-archive',
+    entries: [
+      'plugin.json',
+      'index.js',
+      'locales/zh-CN.json',
+      'locales/en.json',
+    ],
+  ),
+];
+
+/// Installs bundled official plugins once and enables them by default.
 ///
 /// Existing installations (including a user-disabled one) are left untouched,
-/// so the plugin's own switch keeps working after the first install.
+/// so each plugin's own switch keeps working after the first install.
 Future<void> ensureOfficialPlugins() async {
-  Directory? staging;
   try {
     final installed = await core.plugins();
-    if (installed.any((plugin) => plugin.id == officialVideoPluginId)) return;
-
+    final installedIds = {for (final plugin in installed) plugin.id};
     final temp = await getTemporaryDirectory();
+
+    for (final spec in _bundledOfficialPlugins) {
+      if (installedIds.contains(spec.id)) continue;
+      await _installBundledPlugin(temp, spec);
+    }
+  } catch (error, stack) {
+    debugPrint('official plugin install failed: $error\n$stack');
+  }
+}
+
+Future<void> _installBundledPlugin(
+  Directory temp,
+  _BundledOfficialPlugin spec,
+) async {
+  Directory? staging;
+  try {
     staging = Directory(
-      '${temp.path}${Platform.pathSeparator}lekis-official-$officialVideoPluginId',
+      '${temp.path}${Platform.pathSeparator}lekis-official-${spec.id}',
     );
     if (await staging.exists()) await staging.delete(recursive: true);
     await staging.create(recursive: true);
-    for (final name in _entries) {
-      final content = await rootBundle.loadString('$_assetRoot/$name');
-      await File('${staging.path}${Platform.pathSeparator}$name')
-          .writeAsString(content);
+    for (final relPath in spec.entries) {
+      final content = await rootBundle.loadString('${spec.assetRoot}/$relPath');
+      final targetPath =
+          '${staging.path}${Platform.pathSeparator}${relPath.replaceAll('/', Platform.pathSeparator)}';
+      final file = File(targetPath);
+      await file.parent.create(recursive: true);
+      await file.writeAsString(content);
     }
     await core.installPluginFromPath(path: staging.path);
-    await core.setPluginEnabled(pluginId: officialVideoPluginId, enabled: true);
+    await core.setPluginEnabled(pluginId: spec.id, enabled: true);
   } catch (error, stack) {
-    debugPrint('official plugin install failed: $error\n$stack');
+    debugPrint('official plugin ${spec.id} install failed: $error\n$stack');
   } finally {
     try {
       if (staging != null && await staging.exists()) {

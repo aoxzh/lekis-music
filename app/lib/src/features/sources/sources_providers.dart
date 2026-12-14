@@ -222,6 +222,31 @@ class SourceRuntimeNotifier extends Notifier<Map<int, SourceRuntime>> {
             ),
           ),
         );
+      case CoreEventDto_ScanFailed(:final sourceId, :final kind, :final detail):
+        final before = _get(sourceId);
+        if (kind == ErrorKind.cancelled) {
+          _put(
+            sourceId,
+            before.copyWith(
+              scanning: false,
+              clearPhase: true,
+              clearScanStartedAt: true,
+              clearError: true,
+            ),
+          );
+        } else {
+          final unreachable = kind == ErrorKind.network;
+          _put(
+            sourceId,
+            before.copyWith(
+              scanning: false,
+              clearPhase: true,
+              clearScanStartedAt: true,
+              lastError: CoreError(kind: kind, detail: detail),
+              reachable: unreachable ? false : before.reachable,
+            ),
+          );
+        }
       case CoreEventDto_SourceReachability(:final sourceId, :final reachable):
         final before = _get(sourceId);
         _put(
@@ -267,12 +292,18 @@ class SourceRuntimeNotifier extends Notifier<Map<int, SourceRuntime>> {
   }
 }
 
-/// 添加音源的结果。`scanError` 非空表示音源已保存，但第一次扫描没能开始。
+/// 添加音源的结果。`scanError` 非空表示音源已保存，但第一次扫描没能开始；
+/// `scanStarted` 为 `false` 表示按用户选择（仅连接不扫描或尚未勾选内容）暂未自动扫描。
 @immutable
 class AddSourceResult {
-  const AddSourceResult(this.sourceId, {this.scanError});
+  const AddSourceResult(
+    this.sourceId, {
+    this.scanError,
+    this.scanStarted = true,
+  });
   final int sourceId;
   final Object? scanError;
+  final bool scanStarted;
 }
 
 /// 音源相关的操作。界面只调用这里，不直接碰核心。
@@ -285,13 +316,22 @@ class SourceActions {
   final Ref _ref;
   final SourceCredentialService _credentials;
 
-  /// 保存音源并立即开始第一次扫描。保存失败时抛出核心错误。
+  /// 保存音源，并按所选扫描模式决定是否立即开始第一次扫描。保存失败时抛出核心错误。
   ///
   /// 密码先按 `credential_ref` 写进核心的凭据库，地址 / options / 数据库里
   /// 只留下引用。扫描失败时音源仍会留在列表里。
   Future<AddSourceResult> add(SourceDraft draft) async {
     final id = await _credentials.add(draft);
     _ref.invalidate(sourcesProvider);
+    final shouldScan = switch (draft.scanMode) {
+      SourceScanMode.manual => false,
+      SourceScanMode.selected =>
+        draft.includeFolders.isNotEmpty || draft.includeFiles.isNotEmpty,
+      SourceScanMode.all => true,
+    };
+    if (!shouldScan) {
+      return AddSourceResult(id, scanStarted: false);
+    }
     try {
       await rescan(id);
       return AddSourceResult(id);
@@ -362,6 +402,72 @@ class SourceActions {
       rethrow;
     }
   }
+
+  /// 停止一个正在进行的音源扫描。
+  bool cancelScan(int id) => core.cancelScan(sourceId: id);
+
+  /// 浏览已保存文件系统音源下的目录（含子文件夹与音频文件，附带已入库标记）。
+  Future<SourceListingDto> browseSaved(int sourceId, String path) =>
+      core.browseSavedSource(sourceId: sourceId, path: path);
+
+  /// 增量导入已选文件夹与单曲到资料库（不影响已入库的其他歌曲）。
+  Future<void> importItems(
+    int sourceId, {
+    required List<String> folders,
+    required List<String> files,
+  }) async {
+    final runtime = _ref.read(sourceRuntimeProvider.notifier);
+    runtime.markScanStarting(sourceId);
+    try {
+      await core.importSourceItems(
+        sourceId: sourceId,
+        folders: folders,
+        files: files,
+      );
+      _ref.invalidate(sourcesProvider);
+    } catch (e) {
+      runtime.markFailed(sourceId, e);
+      rethrow;
+    }
+  }
+
+  /// 更新文件系统音源的扫描范围配置，并可选择是否立即扫描。
+  Future<void> updateScanScope(
+    int sourceId, {
+    required SourceScanMode mode,
+    required List<String> folders,
+    required List<String> files,
+    required bool fastScan,
+    required bool startScanNow,
+  }) async {
+    final runtime = _ref.read(sourceRuntimeProvider.notifier);
+    if (startScanNow) runtime.markScanStarting(sourceId);
+    try {
+      await core.updateSourceScanScope(
+        sourceId: sourceId,
+        scanMode: mode.optionValue,
+        folders: folders,
+        files: files,
+        fastScan: fastScan,
+        startScanNow: startScanNow,
+      );
+      _ref.invalidate(sourcesProvider);
+    } catch (e) {
+      if (startScanNow) runtime.markFailed(sourceId, e);
+      rethrow;
+    }
+  }
+
+  /// 免扫描直接流式播放文件系统音源中指定的一组相对路径。
+  Future<int> playSourceFiles(
+    int sourceId,
+    List<String> paths,
+    int startIndex,
+  ) => core.playSourceFiles(
+    sourceId: sourceId,
+    paths: paths,
+    startIndex: startIndex,
+  );
 
   /// 用这个文件系统音源跑一轮跨设备同步。
   Future<SyncReportDto> syncNow(int id) => core.syncNow(sourceId: id);

@@ -233,6 +233,73 @@ abstract final class SourcesStrings {
   static String get browseNeedsExport =>
       L10n.arb.sourcesBrowseNeedsExport;
   static String get browseNeedsUrl => L10n.arb.sourcesBrowseNeedsUrl;
+  static String get scanScopeTitle => L10n.tr('扫描与选歌方式', 'Scan & Selection Mode');
+  static String get scanModeAll => L10n.tr('全部扫描', 'Scan All');
+  static String get scanModeSelected => L10n.tr('自选文件夹与歌曲', 'Selected Folders & Songs');
+  static String get scanModeManual => L10n.tr('仅连接不扫描', 'Browse Only');
+  static String get scanModeAllHint => L10n.tr(
+    '自动扫描根目录下所有音频文件',
+    'Scan all audio files under this source root',
+  );
+  static String get scanModeSelectedHint => L10n.tr(
+    '只扫描你勾选的文件夹和歌曲，大曲库更省时',
+    'Only scan selected folders and songs — faster for large libraries',
+  );
+  static String get scanModeManualHint => L10n.tr(
+    '不触发全量扫描，直接在文件浏览里随点随播，喜欢再加入资料库',
+    'Skip automatic scanning; browse and play directly, import favorites on demand',
+  );
+  static String get pickFoldersAndSongs => L10n.tr('选择文件夹与歌曲', 'Choose Folders & Songs');
+  static String get changeSelection => L10n.tr('修改已选内容', 'Edit Selection');
+  static String get clearSelection => L10n.tr('清空', 'Clear');
+  static String get fastScanTitle => L10n.tr('快速入库模式', 'Fast Indexing Mode');
+  static String get fastScanHint => L10n.tr(
+    '扫描时不逐首拉取音频标签，先按文件名秒速索引，播放时按需补全标签与封面',
+    'Index instantly by file name without reading audio headers; tags load on playback',
+  );
+  static String get saveOnly => L10n.tr('连接并保存', 'Connect & Save');
+  static String get saveAndScanSelected => L10n.tr('保存并扫描已选', 'Save & Scan Selected');
+  static String get savedNoScan => L10n.tr(
+    '已连接音源，可在「浏览文件」中直接选歌播放或按需导入',
+    'Source connected. Open Browse Files to play or import songs on demand.',
+  );
+  static String get browseFiles => L10n.tr('浏览文件 / 点播', 'Browse & Play');
+  static String get manageScanScope => L10n.tr('管理扫描范围', 'Scan Scope');
+  static String get stopScan => L10n.tr('停止扫描', 'Stop Scan');
+  static String get scanCancelled => L10n.tr('已停止扫描', 'Scan stopped');
+  static String get importToLibrary => L10n.tr('加入资料库', 'Add to Library');
+  static String get importStarted => L10n.tr('已开始导入所选内容', 'Importing selected items…');
+  static String get playThisFolder => L10n.tr('播放本层', 'Play Folder');
+  static String get playNow => L10n.tr('立即播放', 'Play Now');
+  static String get multiSelectImport => L10n.tr('多选导入', 'Select to Import');
+  static String get exitMultiSelect => L10n.tr('退出多选', 'Done');
+  static String get selectAllHere => L10n.tr('全选本层', 'Select All');
+  static String get unselectAllHere => L10n.tr('取消本层全选', 'Deselect All');
+  static String get importedBadge => L10n.tr('已入库', 'In Library');
+  static String get includedByParent => L10n.tr('已随上级文件夹选中', 'Included by parent folder');
+  static String get confirmSelection => L10n.tr('确认选择', 'Confirm Selection');
+  static String get detailScanScope => L10n.tr('扫描方式', 'Scan Scope');
+  static String get remoteBrowserEmpty => L10n.tr('此目录为空', 'This folder is empty');
+  static String selectedSummary(int folders, int files) {
+    if (folders == 0 && files == 0) {
+      return L10n.tr('尚未选择文件夹或歌曲', 'No folders or songs selected');
+    }
+    if (folders > 0 && files > 0) {
+      return L10n.tr(
+        '已选 $folders 个文件夹 · $files 首歌曲',
+        '$folders folders · $files songs selected',
+      );
+    }
+    if (folders > 0) {
+      return L10n.tr('已选 $folders 个文件夹', '$folders folders selected');
+    }
+    return L10n.tr('已选 $files 首歌曲', '$files songs selected');
+  }
+
+  static String remoteFolderSummary(int folders, int files) => L10n.tr(
+    '$folders 个文件夹 · $files 首歌曲',
+    '$folders folders · $files songs',
+  );
   static String get fieldUrl => L10n.arb.sourcesFieldUrl;
   static String get fieldWebDavUrlHint => L10n.arb.sourcesFieldWebDavUrlHint;
   static String get fieldServerUrlHint =>

@@ -24,13 +24,17 @@ mod walk;
 
 use futures_util::StreamExt;
 use lekis_library::{CueTrackSlice, Library, ScannedFile, ScannedTags};
-use lekis_types::{now_ms, CoreEvent, Result, ScanPhase, SourceId};
-use lekis_vfs::{partial, Vfs};
+use lekis_types::{now_ms, CoreEvent, ErrorCode, LekisError, Result, ScanPhase, SourceId};
+use lekis_vfs::{partial, Vfs, VfsPath};
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use tags::TagReader;
 
-pub use walk::{walk_audio_files, walk_source, FoundFile, WalkOutcome};
+pub use walk::{
+    walk_audio_files, walk_source, walk_source_with_options, FoundFile, ScanScope, SidecarEntry,
+    WalkOutcome,
+};
 
 /// 每个事务写入的文件数。
 pub const BATCH_SIZE: usize = 500;
@@ -49,6 +53,28 @@ pub struct ScanReport {
     pub removed: u64,
     /// 标签解析失败、用文件名兜底的文件数。
     pub fallback: u64,
+}
+
+/// 单次扫描的精细选项。
+#[derive(Debug, Clone, Default)]
+pub struct ScanOptions {
+    /// 扫描范围（全量或用户选定的子目录与单个音频文件）。
+    pub scope: ScanScope,
+    /// 仅追加导入：不清理未在本次扫描中见到的已有文件（远端浏览器勾选单曲/目录追加导入用）。
+    pub additive: bool,
+    /// 快速入库模式：跳过音频文件头尾 Range 读取，直接按文件名与目录结构生成初始元数据（播放时按需补读标签）。
+    pub fast_mode: bool,
+    /// 取消标记：置 `true` 后在安全点中止扫描，已解析批次保留且不触发误删。
+    pub cancel: Option<Arc<AtomicBool>>,
+}
+
+/// 带目录侧车缓存的完整扫描返回。
+#[derive(Debug, Default)]
+pub struct ScanResult {
+    /// 增删改统计。
+    pub report: ScanReport,
+    /// 遍历阶段顺带缓存的各目录非音频侧车文件（供扫后封面/歌词/元数据回填复用，避免二次 `list_dir`）。
+    pub dir_files: HashMap<String, Vec<SidecarEntry>>,
 }
 
 /// 上一次扫描的摘要（来自本地库或 NAS 共享索引）。
@@ -158,6 +184,23 @@ impl Scanner {
         progress: ProgressFn,
         previous: Option<&PreviousScan>,
     ) -> Result<ScanReport> {
+        self.scan_with_options(source_id, vfs, progress, previous, ScanOptions::default())
+            .await
+            .map(|r| r.report)
+    }
+
+    /// 带范围、快速模式、追加导入与取消支持的扫描入口。
+    pub async fn scan_with_options(
+        &self,
+        source_id: SourceId,
+        vfs: Arc<dyn Vfs>,
+        progress: ProgressFn,
+        previous: Option<&PreviousScan>,
+        options: ScanOptions,
+    ) -> Result<ScanResult> {
+        let cancel_ref = options.cancel.as_deref();
+        let is_cancelled = || cancel_ref.is_some_and(|c| c.load(Ordering::Relaxed));
+
         let started_at = now_ms();
         progress(CoreEvent::ScanProgress {
             source_id,
@@ -166,14 +209,19 @@ impl Scanner {
             total: None,
         });
 
-        let outcome = walk::walk_source(vfs.as_ref(), previous).await?;
+        let outcome =
+            walk::walk_source_with_options(vfs.as_ref(), previous, &options.scope, cancel_ref)
+                .await?;
         let total = outcome.len() as u64;
+        let dir_files = outcome.dir_files;
         tracing::info!(
             target: "scanner",
             %source_id,
             total,
             changed = outcome.changed.len(),
             unchanged = outcome.unchanged.len(),
+            fast_mode = options.fast_mode,
+            additive = options.additive,
             "walk finished"
         );
 
@@ -183,9 +231,12 @@ impl Scanner {
         let cues = outcome.cues;
         let incomplete = outcome.incomplete;
 
-        // CUE 整轨展开：解析所有 .cue 分轨表，将其引用的同目录音频文件按分轨写入，
-        // 并把已被 CUE 覆盖的整轨音频文件从单曲扫描列表里剔除，避免出现重复的整张专辑单条曲目。
-        if !cues.is_empty() {
+        if is_cancelled() {
+            return Err(LekisError::new(ErrorCode::Cancelled, "scan cancelled"));
+        }
+
+        // CUE 整轨展开：快速入库模式不做音频 Range 读取，跳过 CUE 展开；常规模式正常展开。
+        if !cues.is_empty() && !options.fast_mode {
             let covered = self
                 .process_cue_sheets(
                     source_id,
@@ -202,32 +253,32 @@ impl Scanner {
             }
         }
 
-        // 上次只用文件名兜底的文件（时长 0）不复用，再读一次标签：旧版扫描器
-        // 读不了内嵌大封面的文件，升级后要靠这一步自愈。真读不出来的文件每次
-        // 扫描都会重试一下，数量很少，代价只是一次头尾读取。
-        match self.library.zero_duration_paths(source_id).await {
-            Ok(paths) if !paths.is_empty() => {
-                let suspects: std::collections::HashSet<String> = paths.into_iter().collect();
-                let (retry, keep): (Vec<_>, Vec<_>) = outcome_unchanged
-                    .into_iter()
-                    .partition(|f| suspects.contains(f.path.as_str()));
-                if !retry.is_empty() {
-                    tracing::info!(target: "scanner", %source_id, count = retry.len(), "re-reading files that only had file-name tags");
-                    files.extend(retry);
-                    files.sort_by(|a, b| a.path.cmp(&b.path));
+        // 上次只用文件名兜底的文件（时长 0）不复用，再读一次标签（快速入库与追加导入跳过全局重试）。
+        if !options.fast_mode && !options.additive {
+            match self.library.zero_duration_paths(source_id).await {
+                Ok(paths) if !paths.is_empty() => {
+                    let suspects: std::collections::HashSet<String> = paths.into_iter().collect();
+                    let (retry, keep): (Vec<_>, Vec<_>) = outcome_unchanged
+                        .into_iter()
+                        .partition(|f| suspects.contains(f.path.as_str()));
+                    if !retry.is_empty() {
+                        tracing::info!(target: "scanner", %source_id, count = retry.len(), "re-reading files that only had file-name tags");
+                        files.extend(retry);
+                        files.sort_by(|a, b| a.path.cmp(&b.path));
+                    }
+                    outcome_unchanged = keep;
                 }
-                outcome_unchanged = keep;
-            }
-            Ok(_) => {}
-            Err(e) => {
-                tracing::warn!(target: "scanner", %source_id, error = %e, "zero-duration lookup failed");
+                Ok(_) => {}
+                Err(e) => {
+                    tracing::warn!(target: "scanner", %source_id, error = %e, "zero-duration lookup failed");
+                }
             }
         }
 
         // 复用上一次的标签：
         // 1. 本地库已有同 size + mtime 行 → 只 refresh last_seen_at；
         // 2. 本地库缺失但共享索引携带有效标签 → 直接批量入库，零音频头尾 IO；
-        // 3. 两者都没有 → 退回读取音频标签。
+        // 3. 两者都没有 → 退回读取音频标签（快速模式按文件名生成）。
         let mut batch = Vec::with_capacity(BATCH_SIZE);
         let mut hydrated_from_index = 0u64;
         if !outcome_unchanged.is_empty() {
@@ -250,6 +301,10 @@ impl Scanner {
                     missing_paths.into_iter().collect();
                 let mut need_read = 0u64;
                 for found in outcome_unchanged {
+                    if is_cancelled() {
+                        self.flush(&mut batch, &mut report).await?;
+                        return Err(LekisError::new(ErrorCode::Cancelled, "scan cancelled"));
+                    }
                     let key = found.path.as_str();
                     if !missing_set.contains(key) {
                         continue;
@@ -304,82 +359,133 @@ impl Scanner {
             }
         }
 
-        let concurrency = {
-            // Same clue the directory walk uses: local disks stay modest,
-            // NAS boxes that advertise more parallel listings get more reads.
-            let suggested = vfs.capabilities().suggested_concurrency;
-            if suggested == 0 {
-                8
-            } else {
-                suggested.clamp(1, 16)
-            }
-        };
-        tracing::debug!(target: "scanner", %source_id, concurrency, "reading tags");
         let progress_base = total.saturating_sub(files.len() as u64);
-        // `buffered` keeps the input order (progress stays monotonic and
-        // batches are deterministic) while allowing several head/tail reads
-        // and tag parses to overlap. This is the slow part of a NAS scan.
-        let mut stream = futures_util::stream::iter(files.into_iter().enumerate())
-            .map(|(i, found)| {
-                let vfs = Arc::clone(&vfs);
-                async move {
-                    let result = self.read_tags(vfs.as_ref(), &found).await;
-                    (i, found, result)
+        if options.fast_mode {
+            tracing::debug!(target: "scanner", %source_id, files = files.len(), "fast-indexing by filename");
+            for (i, found) in files.into_iter().enumerate() {
+                if is_cancelled() {
+                    self.flush(&mut batch, &mut report).await?;
+                    return Err(LekisError::new(ErrorCode::Cancelled, "scan cancelled"));
                 }
-            })
-            .buffered(concurrency);
-        while let Some((i, found, result)) = stream.next().await {
-            let tags = match result {
-                Ok(t) => t,
-                // 明确不是音频（AppleDouble 资源分叉之类）：不入库，也不拿文件名兜底，
-                // 否则列表里会多出一首时长 0 的"同名歌"。旧的兜底行扫描结束时按未见清掉。
-                Err(e) if e.code == lekis_types::ErrorCode::Unsupported => {
-                    tracing::debug!(target: "scanner", path = %found.path, error = %e, "not audio, skipped");
-                    continue;
+                let tags = tags::tags_from_file_name(&found.path);
+                batch.push(ScannedFile {
+                    source_id,
+                    path: found.path.as_str().to_string(),
+                    size: found.size,
+                    mtime_ms: found.mtime_ms,
+                    tags,
+                });
+                if batch.len() >= BATCH_SIZE {
+                    self.flush(&mut batch, &mut report).await?;
+                    progress(CoreEvent::ScanProgress {
+                        source_id,
+                        phase: ScanPhase::ReadingTags,
+                        done: (progress_base + i as u64 + 1).min(total),
+                        total: Some(total),
+                    });
                 }
-                Err(e) => {
-                    tracing::debug!(target: "scanner", path = %found.path, error = %e, "tag read failed, using file name");
-                    report.fallback += 1;
-                    tags::tags_from_file_name(&found.path)
+            }
+        } else {
+            let concurrency = {
+                // Same clue the directory walk uses: local disks stay modest,
+                // NAS boxes that advertise more parallel listings get more reads.
+                let suggested = vfs.capabilities().suggested_concurrency;
+                if suggested == 0 {
+                    8
+                } else {
+                    suggested.clamp(1, 16)
                 }
             };
-            batch.push(ScannedFile {
-                source_id,
-                path: found.path.as_str().to_string(),
-                size: found.size,
-                mtime_ms: found.mtime_ms,
-                tags,
-            });
-            if batch.len() >= BATCH_SIZE {
-                self.flush(&mut batch, &mut report).await?;
-                progress(CoreEvent::ScanProgress {
+            tracing::debug!(target: "scanner", %source_id, concurrency, "reading tags");
+            // `buffered` keeps the input order (progress stays monotonic and
+            // batches are deterministic) while allowing several head/tail reads
+            // and tag parses to overlap. This is the slow part of a NAS scan.
+            let mut stream = futures_util::stream::iter(files.into_iter().enumerate())
+                .map(|(i, found)| {
+                    let vfs = Arc::clone(&vfs);
+                    let cancel = options.cancel.clone();
+                    async move {
+                        if cancel.as_ref().is_some_and(|c| c.load(Ordering::Relaxed)) {
+                            return (
+                                i,
+                                found,
+                                Err(LekisError::new(ErrorCode::Cancelled, "scan cancelled")),
+                            );
+                        }
+                        let result = self.read_tags(vfs.as_ref(), &found).await;
+                        (i, found, result)
+                    }
+                })
+                .buffered(concurrency);
+            while let Some((i, found, result)) = stream.next().await {
+                if is_cancelled() {
+                    drop(stream);
+                    self.flush(&mut batch, &mut report).await?;
+                    return Err(LekisError::new(ErrorCode::Cancelled, "scan cancelled"));
+                }
+                let tags = match result {
+                    Ok(t) => t,
+                    Err(e) if e.code == ErrorCode::Cancelled => {
+                        drop(stream);
+                        self.flush(&mut batch, &mut report).await?;
+                        return Err(e);
+                    }
+                    // 明确不是音频（AppleDouble 资源分叉之类）：不入库，也不拿文件名兜底，
+                    // 否则列表里会多出一首时长 0 的"同名歌"。旧的兜底行扫描结束时按未见清掉。
+                    Err(e) if e.code == lekis_types::ErrorCode::Unsupported => {
+                        tracing::debug!(target: "scanner", path = %found.path, error = %e, "not audio, skipped");
+                        continue;
+                    }
+                    Err(e) => {
+                        tracing::debug!(target: "scanner", path = %found.path, error = %e, "tag read failed, using file name");
+                        report.fallback += 1;
+                        tags::tags_from_file_name(&found.path)
+                    }
+                };
+                batch.push(ScannedFile {
                     source_id,
-                    phase: ScanPhase::ReadingTags,
-                    done: (progress_base + i as u64 + 1).min(total),
-                    total: Some(total),
+                    path: found.path.as_str().to_string(),
+                    size: found.size,
+                    mtime_ms: found.mtime_ms,
+                    tags,
                 });
+                if batch.len() >= BATCH_SIZE {
+                    self.flush(&mut batch, &mut report).await?;
+                    progress(CoreEvent::ScanProgress {
+                        source_id,
+                        phase: ScanPhase::ReadingTags,
+                        done: (progress_base + i as u64 + 1).min(total),
+                        total: Some(total),
+                    });
+                }
             }
+            drop(stream);
         }
-        drop(stream);
         self.flush(&mut batch, &mut report).await?;
 
-        // 列不全的目录（网络抖动、条目太多）：里面已入库的文件这次没看到，
-        // 但不能当成已删除，否则一次读取失败就会清空整个文件夹的歌（连同播放记录）。
-        if !incomplete.is_empty() {
-            let kept = self
-                .library
-                .touch_files_under(
-                    source_id,
-                    incomplete.iter().map(|d| d.as_str().to_string()).collect(),
-                )
-                .await?;
-            tracing::warn!(target: "scanner", %source_id, dirs = incomplete.len(), kept, "kept files under directories that could not be listed");
+        if is_cancelled() {
+            return Err(LekisError::new(ErrorCode::Cancelled, "scan cancelled"));
         }
 
-        report.removed = self
-            .library
-            .remove_unseen_files(source_id, started_at)
-            .await?;
+        if !options.additive {
+            // 列不全的目录（网络抖动、条目太多）：里面已入库的文件这次没看到，
+            // 但不能当成已删除，否则一次读取失败就会清空整个文件夹的歌（连同播放记录）。
+            if !incomplete.is_empty() {
+                let kept = self
+                    .library
+                    .touch_files_under(
+                        source_id,
+                        incomplete.iter().map(|d| d.as_str().to_string()).collect(),
+                    )
+                    .await?;
+                tracing::warn!(target: "scanner", %source_id, dirs = incomplete.len(), kept, "kept files under directories that could not be listed");
+            }
+
+            report.removed = self
+                .library
+                .remove_unseen_files(source_id, started_at)
+                .await?;
+        }
         self.library.mark_scanned(source_id).await?;
         progress(CoreEvent::ScanFinished {
             source_id,
@@ -387,7 +493,22 @@ impl Scanner {
             updated: report.updated,
             removed: report.removed,
         });
-        Ok(report)
+        Ok(ScanResult { report, dir_files })
+    }
+
+    /// 单独读取 VFS 中某一个音频文件的元数据标签（供快速入库曲目播放时按需补读或直播单曲时解析标签）。
+    pub async fn read_file_tags(
+        &self,
+        vfs: &dyn Vfs,
+        path: &VfsPath,
+        size: u64,
+    ) -> Result<ScannedTags> {
+        let found = FoundFile {
+            path: path.clone(),
+            size,
+            mtime_ms: 0,
+        };
+        self.read_tags(vfs, &found).await
     }
 
     /// 把库里该音源的文件按目录分组写成 NAS 共享索引分片（LIB-05），返回写成功的分片数。
@@ -1154,5 +1275,150 @@ mod tests {
         let s = r;
         assert_eq!(r, s);
         assert_eq!(counter.load(Ordering::SeqCst), 1);
+    }
+
+    #[tokio::test]
+    async fn selected_scope_scans_only_picked_folders_and_files_and_caches_sidecars() {
+        let tmp = TempLibrary::new("selected-scope");
+        let source_id = tmp.add_source().await;
+        let reader = Arc::new(CountingTagReader::new());
+        let scanner = Scanner::new(tmp.library.clone(), reader.clone());
+
+        let vfs = FakeVfs::local_like();
+        vfs.add_file("picked/a.flac", 10, 100);
+        vfs.add_file("picked/sub/b.flac", 20, 200);
+        vfs.add_file("picked/cover.jpg", 300, 100);
+        vfs.add_file("ignored/x.flac", 30, 300);
+        vfs.add_file("singles/only_this.mp3", 40, 400);
+        vfs.add_file("singles/not_this.mp3", 50, 500);
+        vfs.add_file("singles/only_this.lrc", 60, 400);
+
+        let options = ScanOptions {
+            scope: ScanScope::Selected {
+                folders: vec![
+                    VfsPath::parse("picked").unwrap(),
+                    // 子目录应自动去重，不重复遍历
+                    VfsPath::parse("picked/sub").unwrap(),
+                ],
+                files: vec![
+                    VfsPath::parse("singles/only_this.mp3").unwrap(),
+                    // 已被 picked 目录包含的文件应去重
+                    VfsPath::parse("picked/a.flac").unwrap(),
+                ],
+            },
+            ..Default::default()
+        };
+
+        let result = scanner
+            .scan_with_options(
+                source_id,
+                Arc::new(vfs.clone()),
+                noop_progress(),
+                None,
+                options,
+            )
+            .await
+            .unwrap();
+        assert_eq!(result.report.added, 3);
+        assert_eq!(tmp.library.track_count().await.unwrap(), 3);
+        assert!(!vfs.list_calls().iter().any(|d| d == "ignored"));
+        assert!(result
+            .dir_files
+            .get("picked")
+            .is_some_and(|list| list.iter().any(|f| f.name == "cover.jpg")));
+        assert!(result
+            .dir_files
+            .get("singles")
+            .is_some_and(|list| list.iter().any(|f| f.name == "only_this.lrc")));
+    }
+
+    #[tokio::test]
+    async fn fast_mode_skips_tag_reads_and_additive_import_keeps_existing_tracks() {
+        let tmp = TempLibrary::new("fast-additive");
+        let source_id = tmp.add_source().await;
+        let reader = Arc::new(CountingTagReader::new());
+        let scanner = Scanner::new(tmp.library.clone(), reader.clone());
+
+        let vfs = FakeVfs::local_like();
+        vfs.add_file("album1/01. 晴天.flac", 10, 100);
+        vfs.add_file("album2/02. 夜曲.flac", 20, 200);
+
+        // 先用快速模式只导入 album1
+        let first = scanner
+            .scan_with_options(
+                source_id,
+                Arc::new(vfs.clone()),
+                noop_progress(),
+                None,
+                ScanOptions {
+                    scope: ScanScope::Selected {
+                        folders: vec![VfsPath::parse("album1").unwrap()],
+                        files: vec![],
+                    },
+                    fast_mode: true,
+                    ..Default::default()
+                },
+            )
+            .await
+            .unwrap();
+        assert_eq!(first.report.added, 1);
+        assert_eq!(reader.calls(), 0, "fast_mode must not read audio headers");
+        assert_eq!(tmp.library.track_count().await.unwrap(), 1);
+
+        // 追加导入 album2 的单曲，不得删掉 album1 已有曲目
+        let second = scanner
+            .scan_with_options(
+                source_id,
+                Arc::new(vfs),
+                noop_progress(),
+                None,
+                ScanOptions {
+                    scope: ScanScope::Selected {
+                        folders: vec![],
+                        files: vec![VfsPath::parse("album2/02. 夜曲.flac").unwrap()],
+                    },
+                    additive: true,
+                    fast_mode: true,
+                    ..Default::default()
+                },
+            )
+            .await
+            .unwrap();
+        assert_eq!(second.report.added, 1);
+        assert_eq!(second.report.removed, 0);
+        assert_eq!(reader.calls(), 0);
+        assert_eq!(tmp.library.track_count().await.unwrap(), 2);
+    }
+
+    #[tokio::test]
+    async fn cancelled_scan_stops_cleanly_without_deleting_existing_tracks() {
+        let tmp = TempLibrary::new("cancel-scan");
+        let source_id = tmp.add_source().await;
+        let scanner = Scanner::new(tmp.library.clone(), Arc::new(CountingTagReader::new()));
+
+        let vfs = FakeVfs::local_like();
+        vfs.add_file("keep.flac", 10, 100);
+        scanner
+            .scan(source_id, Arc::new(vfs.clone()), noop_progress())
+            .await
+            .unwrap();
+        assert_eq!(tmp.library.track_count().await.unwrap(), 1);
+
+        let cancel = Arc::new(AtomicBool::new(true));
+        let err = scanner
+            .scan_with_options(
+                source_id,
+                Arc::new(vfs),
+                noop_progress(),
+                None,
+                ScanOptions {
+                    cancel: Some(cancel),
+                    ..Default::default()
+                },
+            )
+            .await
+            .unwrap_err();
+        assert_eq!(err.code, ErrorCode::Cancelled);
+        assert_eq!(tmp.library.track_count().await.unwrap(), 1);
     }
 }

@@ -1,0 +1,41 @@
+{
+  "$schema": "../../../plugin-sdk/schema/plugin.schema.json",
+  "id": "dev.lekis.open-archive",
+  "name": "Internet Archive 开放音频",
+  "version": "1.0.0",
+  "apiVersion": "1.2",
+  "minAppVersion": "1.2.2",
+  "runtime": "js",
+  "entry": "index.js",
+  "locales": "locales",
+  "kinds": ["source"],
+  "permissions": {
+    "network": [
+      "archive.org",
+      "*.archive.org"
+    ]
+  },
+  "settings": [
+    {
+      "key": "preferLossless",
+      "type": "boolean",
+      "label": "setting.preferLossless.label",
+      "help": "setting.preferLossless.help",
+      "default": true
+    },
+    {
+      "key": "defaultSort",
+      "type": "select",
+      "label": "setting.defaultSort.label",
+      "help": "setting.defaultSort.help",
+      "default": "downloads desc",
+      "options": [
+        "downloads desc",
+        "avg_rating desc",
+        "addeddate desc"
+      ]
+    }
+  ],
+  "author": "Lekis",
+  "homepage": "https://archive.org/details/audio"
+}

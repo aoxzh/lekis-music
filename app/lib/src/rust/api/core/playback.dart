@@ -243,3 +243,14 @@ Future<void> recordPlay({
 /// 桌面端直接拖入本地音频文件或目录立即播放（不强制入库），返回入队曲目数。
 Future<int> playLocalFiles({required List<String> paths}) =>
     RustLib.instance.api.crateApiCorePlaybackPlayLocalFiles(paths: paths);
+
+/// 直接流式播放文件系统音源中指定的相对路径列表（无需先全量扫描入库），返回入队曲目数。
+Future<int> playSourceFiles({
+  required PlatformInt64 sourceId,
+  required List<String> paths,
+  required int startIndex,
+}) => RustLib.instance.api.crateApiCorePlaybackPlaySourceFiles(
+  sourceId: sourceId,
+  paths: paths,
+  startIndex: startIndex,
+);

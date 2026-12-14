@@ -204,4 +204,30 @@ void main() {
     expect(draft.secret, isEmpty);
     expect(draft.url, 'https://nas:5006/music');
   });
+
+  test('WebDAV scan scope and fastScan roundtrip through SourceConfigDto', () {
+    final draft = SourceDraft(
+      kind: SourceKindDto.webDav,
+      url: 'https://alist.example.com/dav',
+      username: 'user',
+      scanMode: SourceScanMode.selected,
+      includeFolders: ['/Music/Jazz/', 'OST/Classical'],
+      includeFiles: ['Singles/song.flac'],
+      fastScan: true,
+    );
+
+    final config = draft.toConfig(credentialRef: 'ref-dav');
+    expect(config.options['scan_mode'], 'selected');
+    expect(config.options['fast_scan'], 'true');
+    expect(sourceScanModeOf(config), SourceScanMode.selected);
+    expect(sourceIncludeFoldersOf(config), ['Music/Jazz', 'OST/Classical']);
+    expect(sourceIncludeFilesOf(config), ['Singles/song.flac']);
+    expect(sourceFastScanOf(config), isTrue);
+
+    final restored = SourceDraft.fromConfig(config);
+    expect(restored.scanMode, SourceScanMode.selected);
+    expect(restored.includeFolders, ['Music/Jazz', 'OST/Classical']);
+    expect(restored.includeFiles, ['Singles/song.flac']);
+    expect(restored.fastScan, isTrue);
+  });
 }

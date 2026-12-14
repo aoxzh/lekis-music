@@ -4,13 +4,18 @@ use crate::{
     discovery, remote_scan, resolver,
     runtime::{run_on, Services},
     selection::{NetworkContext, Reachability},
-    source_browse::SourceListing,
+    source_browse::{
+        is_fast_scan, merge_selected_options, normalize_path_strings, parse_scan_scope,
+        write_scan_scope_options, SourceListing, SourceScanMode,
+    },
     unified, LekisCore,
 };
 use lekis_library::SourceInfo;
+use lekis_scanner::{ScanOptions, ScanScope};
 use lekis_types::*;
-use lekis_vfs::ShareInfo;
+use lekis_vfs::{ShareInfo, VfsPath};
 use std::future::Future;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use tokio::runtime::Handle;
 
@@ -177,6 +182,146 @@ impl SourceService {
             Ok(SourceListing::from_entries(entries))
         })
         .await
+    }
+
+    /// 列出**已保存**文件系统音源（WebDAV / SMB / NFS / SFTP / 本地）里某个目录下的子文件夹与音频文件，
+    /// 复用已缓存的 VFS 连接，并标注哪些文件 / 子文件夹已入库。
+    pub async fn browse_saved_source(
+        &self,
+        source_id: SourceId,
+        path: String,
+    ) -> Result<SourceListing> {
+        let s = self.services.clone();
+        self.run(async move {
+            let source = s.library.get_source(source_id).await?;
+            if !source.kind.is_filesystem() {
+                return Err(LekisError::new(
+                    ErrorCode::Unsupported,
+                    "only filesystem sources can be browsed",
+                ));
+            }
+            let dir = VfsPath::parse(&path)
+                .ok_or_else(|| LekisError::invalid("browse path must not contain .."))?;
+            let vfs = match s.vfs_get(source_id) {
+                Some(v) => v,
+                None => {
+                    let v = s.open_vfs(&source)?;
+                    s.vfs_put(source_id, v.clone());
+                    v
+                }
+            };
+            let entries = tokio::time::timeout(TEST_SOURCE_TIMEOUT, vfs.list_dir(&dir))
+                .await
+                .map_err(|_| LekisError::new(ErrorCode::Network, "browse timed out"))??;
+            let (imported_files, imported_folders) = s
+                .library
+                .imported_in_dir(source_id, dir.as_str())
+                .await
+                .unwrap_or_default();
+            Ok(SourceListing::from_entries_with_imported(
+                entries,
+                &imported_files,
+                &imported_folders,
+            ))
+        })
+        .await
+    }
+
+    /// 停止一个正在进行中的音源扫描。若当前确实在扫描返回 `true`。
+    pub fn cancel_scan(&self, source_id: SourceId) -> bool {
+        if let Ok(map) = self.services.scan_cancels.lock() {
+            if let Some(flag) = map.get(&source_id) {
+                flag.store(true, Ordering::Relaxed);
+                return true;
+            }
+        }
+        false
+    }
+
+    /// 更新文件系统音源的扫描策略与范围（全量 / 自选文件夹与单曲 / 仅手动浏览 + 快速入库开关），
+    /// 可选择保存后是否立即触发扫描。
+    pub async fn update_source_scan_scope(
+        &self,
+        source_id: SourceId,
+        scan_mode: String,
+        folders: Vec<String>,
+        files: Vec<String>,
+        fast_scan: bool,
+        start_scan_now: bool,
+    ) -> Result<()> {
+        let s = self.services.clone();
+        self.run(async move {
+            let mut source = s.library.get_source(source_id).await?;
+            if !source.kind.is_filesystem() {
+                return Err(LekisError::unsupported(
+                    "only filesystem sources support scan scope selection",
+                ));
+            }
+            let mode = SourceScanMode::parse(Some(&scan_mode));
+            write_scan_scope_options(&mut source.options, mode, &folders, &files, fast_scan);
+            s.library.update_source(source).await?;
+            s.events.emit(CoreEvent::LibraryChanged {
+                scope: LibraryScope::Sources,
+            });
+            Ok(())
+        })
+        .await?;
+        if start_scan_now {
+            self.start_scan(source_id).await?;
+        }
+        Ok(())
+    }
+
+    /// 从远端文件浏览器增量导入选中的文件夹与单曲到资料库：
+    /// 仅扫描本次新勾选的路径并合并进音源的自选范围，不影响已入库曲目。
+    pub async fn import_source_items(
+        &self,
+        source_id: SourceId,
+        folders: Vec<String>,
+        files: Vec<String>,
+    ) -> Result<()> {
+        let norm_folders = normalize_path_strings(&folders);
+        let norm_files: Vec<String> = normalize_path_strings(&files)
+            .into_iter()
+            .filter(|p| !p.is_empty())
+            .collect();
+        if norm_folders.is_empty() && norm_files.is_empty() {
+            return Err(LekisError::invalid("请至少选择一个文件夹或音乐文件"));
+        }
+        let s = self.services.clone();
+        let source = self
+            .run({
+                let s = s.clone();
+                let norm_folders = norm_folders.clone();
+                let norm_files = norm_files.clone();
+                async move {
+                    let mut source = s.library.get_source(source_id).await?;
+                    if !source.kind.is_filesystem() {
+                        return Err(LekisError::unsupported(
+                            "only filesystem sources support selective import",
+                        ));
+                    }
+                    merge_selected_options(&mut source.options, &norm_folders, &norm_files);
+                    s.library.update_source(source.clone()).await?;
+                    s.events.emit(CoreEvent::LibraryChanged {
+                        scope: LibraryScope::Sources,
+                    });
+                    Ok(source)
+                }
+            })
+            .await?;
+
+        let scope = ScanScope::Selected {
+            folders: norm_folders
+                .iter()
+                .filter_map(|p| VfsPath::parse(p))
+                .collect(),
+            files: norm_files
+                .iter()
+                .filter_map(|p| VfsPath::parse(p))
+                .collect(),
+        };
+        self.spawn_filesystem_scan(source, scope, true).await
     }
 
     /// 列出服务器上的 SMB 共享 / NFS 导出（只用配置第一个地址的主机部分）。
@@ -347,6 +492,21 @@ impl SourceService {
             return Ok(());
         }
 
+        let scope = parse_scan_scope(&source);
+        self.spawn_filesystem_scan(source, scope, false).await
+    }
+
+    async fn spawn_filesystem_scan(
+        &self,
+        source: SourceConfig,
+        scope: ScanScope,
+        additive: bool,
+    ) -> Result<()> {
+        let s = self.services.clone();
+        let source_id = source
+            .id
+            .ok_or_else(|| LekisError::invalid("source missing id"))?;
+
         // 本地目录被删除/移动后要明确报错并落库，而不是把空目录当成“扫描成功”
         // （把资料库清空）。`content://` 等非路径地址交给平台 VFS 处理。
         if source.kind == SourceKind::Local {
@@ -372,6 +532,16 @@ impl SourceService {
         };
         // 播放引擎要按 Range 读这个音源里的音频文件，先登记进去。
         s.vfs_put(source_id, vfs.clone());
+
+        let cancel = Arc::new(AtomicBool::new(false));
+        if let Ok(mut map) = s.scan_cancels.lock() {
+            if let Some(prev) = map.insert(source_id, cancel.clone()) {
+                prev.store(true, Ordering::Relaxed);
+            }
+        }
+        let fast_mode = is_fast_scan(&source);
+        let source_kind = source.kind;
+
         self.handle.spawn(async move {
             let events = s.events.clone();
             let progress: lekis_scanner::ProgressFn = Arc::new(move |e| events.emit(e));
@@ -396,25 +566,39 @@ impl SourceService {
                 }
             }
             let incremental = previous.is_some();
-            let report = s
+            let options = ScanOptions {
+                scope,
+                additive,
+                fast_mode,
+                cancel: Some(cancel.clone()),
+            };
+            let outcome = s
                 .scanner
-                .scan_incremental(source_id, vfs.clone(), progress, previous.as_ref())
+                .scan_with_options(source_id, vfs.clone(), progress, previous.as_ref(), options)
                 .await;
-            match report {
-                Ok(report) => {
-                    tracing::info!(target: "core", %source_id, ?report, incremental, "scan finished");
+            match outcome {
+                Ok(scan_result) => {
+                    tracing::info!(
+                        target: "core",
+                        %source_id,
+                        report = ?scan_result.report,
+                        incremental,
+                        fast_mode,
+                        additive,
+                        "scan finished"
+                    );
                     unified::run_auto_merge_if_enabled(&s).await;
                     // LIB-05：写回共享索引，供别的设备下次扫描时复用。
-                    // 默认开着；用户可在设置里用 `scan.write_shared_index = "false"` 关掉
-                    // （只读共享、或不想让别的设备看到本机的标签解析结果时）。
-                    let write_index = s
-                        .library
-                        .get_setting("scan.write_shared_index")
-                        .await
-                        .ok()
-                        .flatten()
-                        .map(|v| v != "false")
-                        .unwrap_or(true);
+                    // 快速入库模式尚未读完整音频标签，不写回共享索引，避免覆盖别的设备的完整标签。
+                    let write_index = !fast_mode
+                        && !cancel.load(Ordering::Relaxed)
+                        && s.library
+                            .get_setting("scan.write_shared_index")
+                            .await
+                            .ok()
+                            .flatten()
+                            .map(|v| v != "false")
+                            .unwrap_or(true);
                     if write_index {
                         match s.scanner.write_shared_index(source_id, vfs.clone()).await {
                             Ok(n) if n > 0 => {
@@ -430,15 +614,18 @@ impl SourceService {
                         scope: LibraryScope::Catalog,
                     });
 
-                    // ENR-01 / 侧车复用：扫描先把曲目显示出来，再在后台复用目录里的侧车封面、
-                    // 同名歌词与 `.lekis-meta.json`（共享一次 `list_dir` 缓存）。
-                    // 本地磁盘同时回退读取音频内嵌封面；NAS 仅读轻量侧车，避免大块头尾读取。
-                    let include_embedded = source.kind == SourceKind::Local;
+                    // ENR-01 / 侧车复用：直接复用遍历阶段缓存的目录文件列表（消除二次 list_dir / PROPFIND），
+                    // 本地磁盘回退读取内嵌封面；WebDAV 默认仅收轻量侧车图，内嵌封面留到播放时按需加载。
+                    let include_embedded = source_kind == SourceKind::Local;
                     if let Err(e) = crate::sidecars::hydrate_source_after_scan(
                         s.clone(),
                         source_id,
+                        source_kind,
                         vfs.clone(),
                         include_embedded,
+                        fast_mode,
+                        scan_result.dir_files,
+                        Some(cancel.clone()),
                     )
                     .await
                     {
@@ -450,7 +637,26 @@ impl SourceService {
                         );
                     }
                 }
+                Err(e) if e.code == ErrorCode::Cancelled => {
+                    tracing::info!(target: "core", %source_id, "scan cancelled by user");
+                    s.events.emit(CoreEvent::ScanFailed {
+                        source_id,
+                        code: ErrorCode::Cancelled,
+                        detail: e.message,
+                    });
+                    s.events.emit(CoreEvent::LibraryChanged {
+                        scope: LibraryScope::Catalog,
+                    });
+                }
                 Err(e) => s.scan_failed(source_id, &e).await,
+            }
+            if let Ok(mut map) = s.scan_cancels.lock() {
+                if map
+                    .get(&source_id)
+                    .is_some_and(|current| Arc::ptr_eq(current, &cancel))
+                {
+                    map.remove(&source_id);
+                }
             }
         });
         Ok(())
@@ -707,13 +913,61 @@ impl LekisCore {
         self.sources().test_source(config).await
     }
 
-    /// 列出一个**未保存**音源配置里某个目录下的子文件夹（「添加音源」时选子目录用）。
+    /// 列出一个**未保存**音源配置里某个目录下的子文件夹和音频文件（「添加音源」时选目录/选歌用）。
     ///
     /// `path` 相对于配置的根目录（SMB 是共享根，NFS 是导出根，WebDAV 是 URL，
     /// SFTP 是地址里的路径），`/` 分隔，空串是根。不包含 `..`。密码按
     /// `credential_ref` 读取，和 [`test_source`](Self::test_source) 一样。
     pub async fn browse_source(&self, config: SourceConfig, path: String) -> Result<SourceListing> {
         self.sources().browse_source(config, path).await
+    }
+
+    /// 列出**已保存**文件系统音源下某个目录的子文件夹和音频文件（带已入库标记）。
+    pub async fn browse_saved_source(
+        &self,
+        source_id: SourceId,
+        path: String,
+    ) -> Result<SourceListing> {
+        self.sources().browse_saved_source(source_id, path).await
+    }
+
+    /// 停止一个正在进行的音源扫描。
+    pub fn cancel_scan(&self, source_id: SourceId) -> bool {
+        self.sources().cancel_scan(source_id)
+    }
+
+    /// 更新文件系统音源的扫描模式、已选文件夹/文件与快速入库设置，并可选立即触发扫描。
+    pub async fn update_source_scan_scope(
+        &self,
+        source_id: SourceId,
+        scan_mode: String,
+        folders: Vec<String>,
+        files: Vec<String>,
+        fast_scan: bool,
+        start_scan_now: bool,
+    ) -> Result<()> {
+        self.sources()
+            .update_source_scan_scope(
+                source_id,
+                scan_mode,
+                folders,
+                files,
+                fast_scan,
+                start_scan_now,
+            )
+            .await
+    }
+
+    /// 增量导入已保存文件系统音源中选定的文件夹与单个音频文件。
+    pub async fn import_source_items(
+        &self,
+        source_id: SourceId,
+        folders: Vec<String>,
+        files: Vec<String>,
+    ) -> Result<()> {
+        self.sources()
+            .import_source_items(source_id, folders, files)
+            .await
     }
 
     /// 列出服务器上的 SMB 共享 / NFS 导出（只用配置第一个地址的主机部分）。

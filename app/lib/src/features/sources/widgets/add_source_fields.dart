@@ -1,6 +1,122 @@
 part of 'add_source.dart';
 
 extension _SourceFormFieldBuilders on _SourceFormState {
+  /// 网络文件系统音源（WebDAV / SMB / NFS / SFTP）的扫描方式与多选内容区。
+  Widget _scanScopeSection(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = context.lekisColors;
+    final disabled = _busy || _testing;
+    final hasPicked = _includeFolders.isNotEmpty || _includeFiles.isNotEmpty;
+    final modeHint = switch (_scanMode) {
+      SourceScanMode.all => SourcesStrings.scanModeAllHint,
+      SourceScanMode.selected => SourcesStrings.scanModeSelectedHint,
+      SourceScanMode.manual => SourcesStrings.scanModeManualHint,
+    };
+
+    return Material(
+      key: const ValueKey('source-scan-scope-section'),
+      color: colors.surfaceVariant,
+      borderRadius: BorderRadius.circular(LekisRadius.sm),
+      clipBehavior: Clip.antiAlias,
+      child: Padding(
+        padding: const EdgeInsets.all(LekisSpacing.md),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(SourcesStrings.scanScopeTitle, style: theme.textTheme.titleSmall),
+            const SizedBox(height: LekisSpacing.sm),
+            LekisSegmentedControl<SourceScanMode>(
+              key: const ValueKey('source-scan-mode'),
+              segments: [
+                LekisSegmentItem(
+                  value: SourceScanMode.all,
+                  label: SourcesStrings.scanModeAll,
+                  enabled: !disabled,
+                ),
+                LekisSegmentItem(
+                  value: SourceScanMode.selected,
+                  label: SourcesStrings.scanModeSelected,
+                  enabled: !disabled,
+                ),
+                LekisSegmentItem(
+                  value: SourceScanMode.manual,
+                  label: SourcesStrings.scanModeManual,
+                  enabled: !disabled,
+                ),
+              ],
+              selected: _scanMode,
+              onSelected: (mode) => _updateState(() => _scanMode = mode),
+            ),
+            const SizedBox(height: LekisSpacing.xs),
+            Text(
+              modeHint,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: colors.onSurfaceVariant,
+              ),
+            ),
+            if (_scanMode != SourceScanMode.all) ...[
+              const SizedBox(height: LekisSpacing.sm),
+              Wrap(
+                spacing: LekisSpacing.sm,
+                runSpacing: LekisSpacing.xs,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  OutlinedButton.icon(
+                    key: const ValueKey('source-pick-content'),
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size(0, LekisSizes.touchTargetMin),
+                    ),
+                    onPressed: disabled ? null : _pickContent,
+                    icon: const Icon(Icons.checklist_rounded),
+                    label: Text(
+                      hasPicked
+                          ? SourcesStrings.changeSelection
+                          : SourcesStrings.pickFoldersAndSongs,
+                    ),
+                  ),
+                  if (hasPicked)
+                    TextButton(
+                      onPressed: disabled
+                          ? null
+                          : () => _updateState(() {
+                              _includeFolders = const [];
+                              _includeFiles = const [];
+                            }),
+                      child: Text(SourcesStrings.clearSelection),
+                    ),
+                ],
+              ),
+              if (hasPicked) ...[
+                const SizedBox(height: LekisSpacing.xs),
+                Text(
+                  SourcesStrings.selectedSummary(
+                    _includeFolders.length,
+                    _includeFiles.length,
+                  ),
+                  key: const ValueKey('source-selected-summary'),
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: colors.accent,
+                  ),
+                ),
+              ],
+            ],
+            const SizedBox(height: LekisSpacing.xs),
+            LekisSwitchListTile(
+              key: const ValueKey('source-fast-scan'),
+              contentPadding: EdgeInsets.zero,
+              title: Text(SourcesStrings.fastScanTitle),
+              subtitle: Text(SourcesStrings.fastScanHint),
+              value: _fastScan,
+              onChanged: disabled
+                  ? null
+                  : (v) => _updateState(() => _fastScan = v),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _moreOptions(BuildContext context) {
     final hostBased =
         _kind == SourceKindDto.smb ||

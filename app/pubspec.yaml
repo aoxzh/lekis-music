@@ -95,6 +95,10 @@ flutter:
     - assets/brand/mascot/
     - assets/plugins/video-playback/plugin.json
     - assets/plugins/video-playback/index.js
+    - assets/plugins/open-archive/plugin.json
+    - assets/plugins/open-archive/index.js
+    - assets/plugins/open-archive/locales/zh-CN.json
+    - assets/plugins/open-archive/locales/en.json
 
   # To add assets to your application, add an assets section, like this:
   # assets:

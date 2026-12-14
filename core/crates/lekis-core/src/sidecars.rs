@@ -503,15 +503,25 @@ pub(crate) async fn persist_for_candidate(
 
 /// 扫描完成后，从本地磁盘或 NAS 目录复用已有的侧车封面、侧车歌词与 `.lekis-meta.json`。
 ///
-/// 整趟回填共享同一个 [`DirListingCache`]，每个目录最多只 `list_dir` 一次；
-/// NAS 源只读轻量侧车文件（`cover.jpg` / `<歌曲>.lrc` / `.lekis-meta.json`），不读音频内嵌大封面。
+/// 整趟回填共享同一个 [`DirListingCache`]，并优先复用扫描遍历阶段已经拿到的 `walk_dir_files`，
+/// 避免对 WebDAV / NAS 再次发出一整轮 `list_dir` / `PROPFIND` 请求。
+#[allow(clippy::too_many_arguments)]
 pub(crate) async fn hydrate_source_after_scan(
     services: Arc<Services>,
     source_id: SourceId,
+    source_kind: lekis_types::SourceKind,
     vfs: Arc<dyn Vfs>,
     include_embedded_artwork: bool,
+    fast_mode: bool,
+    walk_dir_files: std::collections::HashMap<String, Vec<lekis_scanner::SidecarEntry>>,
+    cancel: Option<Arc<AtomicBool>>,
 ) -> Result<()> {
+    let cancel_ref = cancel.as_deref();
+    if cancel_ref.is_some_and(|c| c.load(Ordering::Relaxed)) {
+        return Ok(());
+    }
     let mut cache = DirListingCache::new();
+    cache.seed(walk_dir_files);
     let mode = if include_embedded_artwork {
         IngestMode::SidecarAndEmbedded
     } else {
@@ -520,8 +530,11 @@ pub(crate) async fn hydrate_source_after_scan(
     if let Err(error) = artwork_local::ingest_missing_with_cache(
         services.clone(),
         source_id,
+        source_kind,
         vfs.clone(),
         mode,
+        fast_mode,
+        cancel_ref,
         &mut cache,
     )
     .await
@@ -532,6 +545,10 @@ pub(crate) async fn hydrate_source_after_scan(
             error = %error,
             "artwork sidecar ingest failed"
         );
+    }
+
+    if cancel_ref.is_some_and(|c| c.load(Ordering::Relaxed)) {
+        return Ok(());
     }
 
     let targets = services
@@ -565,6 +582,9 @@ pub(crate) async fn hydrate_source_after_scan(
     let mut meta_hydrated = 0usize;
 
     for (dir_str, dir_targets) in by_dir {
+        if cancel_ref.is_some_and(|c| c.load(Ordering::Relaxed)) {
+            break;
+        }
         let dir = VfsPath::parse(&dir_str).unwrap_or_else(VfsPath::root);
         let Some(files) = cache.get(vfs.as_ref(), &dir).await.map(<[_]>::to_vec) else {
             continue;
@@ -1256,9 +1276,18 @@ mod tests {
         let vfs: Arc<dyn Vfs> = Arc::new(lekis_vfs::local::LocalVfs::new(&music).unwrap());
 
         // 以 NAS 模式（include_embedded_artwork = false）执行扫描后侧车复用。
-        hydrate_source_after_scan(services.clone(), source_id, vfs, false)
-            .await
-            .unwrap();
+        hydrate_source_after_scan(
+            services.clone(),
+            source_id,
+            lekis_types::SourceKind::WebDav,
+            vfs,
+            false,
+            false,
+            std::collections::HashMap::new(),
+            None,
+        )
+        .await
+        .unwrap();
 
         assert!(
             services
