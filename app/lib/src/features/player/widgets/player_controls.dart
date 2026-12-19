@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lekis/src/features/command_palette/command_palette.dart';
 import 'package:lekis/src/features/library/widgets/track_tile.dart'
     show formatDuration;
 import 'package:lekis/src/features/now_playing/fullscreen_stage_page.dart';
@@ -83,13 +84,20 @@ class PlayerShortcuts extends ConsumerWidget {
           actions.seekRelative(const Duration(seconds: 10)),
       const SingleActivator(LogicalKeyboardKey.arrowLeft, shift: true): () =>
           actions.seekRelative(const Duration(seconds: -10)),
-      if (UiProfile.current.isDesktop)
+      const SingleActivator(LogicalKeyboardKey.keyM): actions.toggleMute,
+      if (UiProfile.current.isDesktop) ...{
+        mod(LogicalKeyboardKey.keyK): () => showCommandPalette(context),
+        mod(LogicalKeyboardKey.slash): () =>
+            showKeyboardShortcutsDialog(context),
+        const SingleActivator(LogicalKeyboardKey.slash, shift: true): () =>
+            showKeyboardShortcutsDialog(context),
         const SingleActivator(LogicalKeyboardKey.f11): () {
           final nav = Navigator.maybeOf(context, rootNavigator: true);
           if (nav != null) {
             nav.push(FullscreenStagePage.route());
           }
         },
+      },
     };
     const spaceActivator = SingleActivator(LogicalKeyboardKey.space);
 
@@ -339,7 +347,10 @@ class RepeatButton extends ConsumerWidget {
 }
 
 /// Shuffle · previous · play/pause · next · repeat.
-class TransportControls extends StatelessWidget {
+///
+/// When playing a podcast episode, replaces Shuffle / Repeat with `-10s` / `+30s`
+/// quick skip controls so listeners can jump around spoken content effortlessly.
+class TransportControls extends ConsumerWidget {
   const TransportControls({
     super.key,
     this.large = false,
@@ -350,14 +361,29 @@ class TransportControls extends StatelessWidget {
   final bool showModes;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final skip = large ? LekisSpacing.xxl + LekisSpacing.xs : null;
     final play = large ? LekisSpacing.xxxl : LekisSpacing.xl + LekisSpacing.xs;
+    final isPodcast = showModes &&
+        ref.watch(playbackProvider.select((s) => s.isPodcast));
+    final actions = ref.read(playerActionsProvider);
+    final scheme = Theme.of(context).colorScheme;
+    final muted = scheme.onSurface.withValues(alpha: 0.78);
     return Row(
       mainAxisSize: MainAxisSize.min,
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
-        if (showModes) const ShuffleButton(),
+        if (showModes)
+          isPodcast
+              ? IconButton(
+                  key: const ValueKey('transport.podcast-replay-10'),
+                  tooltip: context.l10n.pick('快退 10 秒', 'Replay 10 seconds'),
+                  constraints: _touchTarget,
+                  onPressed: () =>
+                      actions.seekRelative(const Duration(seconds: -10)),
+                  icon: Icon(Icons.replay_10_rounded, color: muted),
+                )
+              : const ShuffleButton(),
         if (showModes)
           SizedBox(width: large ? LekisSpacing.lg : LekisSpacing.xs),
         PreviousButton(size: skip),
@@ -367,7 +393,17 @@ class TransportControls extends StatelessWidget {
         NextButton(size: skip),
         if (showModes)
           SizedBox(width: large ? LekisSpacing.lg : LekisSpacing.xs),
-        if (showModes) const RepeatButton(),
+        if (showModes)
+          isPodcast
+              ? IconButton(
+                  key: const ValueKey('transport.podcast-forward-30'),
+                  tooltip: context.l10n.pick('快进 30 秒', 'Forward 30 seconds'),
+                  constraints: _touchTarget,
+                  onPressed: () =>
+                      actions.seekRelative(const Duration(seconds: 30)),
+                  icon: Icon(Icons.forward_30_rounded, color: muted),
+                )
+              : const RepeatButton(),
       ],
     );
   }

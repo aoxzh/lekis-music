@@ -70,7 +70,7 @@ class PlaybackSessionController with WidgetsBindingObserver {
     try {
       final restored = await core.restorePlaybackState();
       if (_disposed || !restored) return;
-      debugPrint('playback session restored (paused)');
+      debugPrint('playback session restored');
       // 核心按命令顺序推进，等一拍让 QueueChanged / PlaybackChanged 发出来，
       // 再把 UI provider 对齐到快照（防止首帧早于事件订阅）。
       await Future<void>.delayed(const Duration(milliseconds: 250));

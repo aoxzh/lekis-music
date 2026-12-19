@@ -169,6 +169,8 @@ pub mod settings {
     pub const SKIP_SILENCE: &str = "playback.skip_silence";
     /// 队列播完自动漫游续播（`"true"` / `"false"`，默认关）。
     pub const AUTO_CONTINUE: &str = "playback.auto_continue";
+    /// 启动恢复上次播放队列后自动开始播放（`"true"` / `"false"`，默认关）。
+    pub const AUTO_PLAY_ON_STARTUP: &str = "playback.auto_play_on_startup";
     /// 播客听完自动清理离线单集文件（`"true"` / `"false"`，默认开）。
     pub const PODCAST_AUTO_DELETE_PLAYED: &str = "podcast.auto_delete_played";
     /// 家庭 Wi-Fi SSID 列表（逗号或换行分隔；留空时所有 Wi-Fi 均视作在家）。

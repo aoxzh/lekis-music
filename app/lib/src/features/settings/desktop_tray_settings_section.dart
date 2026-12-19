@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../bridge/core_api.dart' as core;
 import '../../l10n/app_l10n.dart';
 import '../../platform/ui_profile.dart';
+import '../command_palette/command_palette.dart';
 import '../sources/common.dart';
 import 'desktop_tray_settings.dart';
 import 'strings.dart';
@@ -104,6 +105,19 @@ class _DesktopTraySettingsSectionState
               }),
             ),
           ),
+        SettingsTile(
+          key: const ValueKey('desktop-keyboard-shortcuts'),
+          icon: Icons.keyboard_rounded,
+          title: l10n.pick('键盘快捷键与快捷命令', 'Keyboard Shortcuts & Command Palette'),
+          subtitle: Text(
+            l10n.pick(
+              '按 Ctrl+K 快速搜歌或执行命令，点击查看全部快捷键',
+              'Press Ctrl+K / ⌘+K for quick actions; tap to view all shortcuts',
+            ),
+          ),
+          chevron: true,
+          onTap: () => showKeyboardShortcutsDialog(context),
+        ),
       ],
     );
   }

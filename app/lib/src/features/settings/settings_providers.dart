@@ -69,6 +69,9 @@ abstract final class SettingKeys {
   /// 队列播完后自动漫游续播：`true` / `false`（默认关）。
   static const autoContinue = 'playback.auto_continue';
 
+  /// 启动恢复上次播放队列后自动开始播放：`true` / `false`（默认关）。
+  static const autoPlayOnStartup = 'playback.auto_play_on_startup';
+
   /// 播客听完自动删除已离线单集：`true`（默认）/ `false`。
   static const podcastAutoDeletePlayed = 'podcast.auto_delete_played';
 

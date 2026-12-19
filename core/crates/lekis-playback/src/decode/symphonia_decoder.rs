@@ -88,7 +88,7 @@ impl SymphoniaDecoder {
             .probe(&hint, mss, fmt_opts, MetadataOptions::default())
             .map_err(|e| LekisError::new(ErrorCode::Decode, format!("probe failed: {e}")))?;
 
-        let (track_id, codec_params, time_base, duration_ms, num_frames) = {
+        let (track_id, codec_params, time_base, track_duration, num_frames) = {
             let track = format
                 .default_track(TrackType::Audio)
                 .ok_or_else(|| LekisError::new(ErrorCode::Decode, "no audio track found"))?;
@@ -100,44 +100,44 @@ impl SymphoniaDecoder {
                     LekisError::new(ErrorCode::Decode, "audio track has no codec parameters")
                 })?
                 .clone();
-            let duration_ms = track_duration_ms(track, &params);
             (
                 track.id,
                 params,
                 track.time_base,
-                duration_ms,
+                track.duration,
                 track.num_frames,
             )
         };
-        let _ = num_frames;
 
         // gapless = true（默认）：按 Packet 的 trim 信息裁掉 MP3/AAC 的编码器延迟和填充。
-        let decoder = symphonia::default::get_codecs()
-            .make_audio_decoder(&codec_params, &AudioDecoderOptions::default())
-            .map_err(|e| {
-                LekisError::new(
-                    ErrorCode::Unsupported,
-                    format!("unsupported codec {:?}: {e}", codec_params.codec),
-                )
-            })?;
+        let decoder = make_symphonia_decoder(&codec_params)?;
 
-        // 少数容器把采样率放在解码器里，解一帧才知道；这里先用 44100 兜底，
-        // 真正的值在第一次 decode 时从 AudioSpec 覆盖。
-        let sample_rate = codec_params.sample_rate.unwrap_or(44_100);
-        let channels = codec_params
+        // 解码器初始化时会解析编码专属头（如 AAC 的 esds / AudioSpecificConfig），
+        // 修正容器头里与实际解码输出不一致的采样率或声道数（例如喜马拉雅等 HE-AAC
+        // 播客的 mp4a 盒声明 44.1 kHz，而 AAC-LC 核心解码实际输出 22.05 kHz）。
+        // 必须优先使用解码器修正后的参数，避免重采样器按错误速率导致 2× 倍速和失真。
+        let effective_params = decoder.codec_params();
+        let sample_rate = effective_params
+            .sample_rate
+            .or(codec_params.sample_rate)
+            .unwrap_or(44_100);
+        let channels = effective_params
             .channels
             .as_ref()
+            .or(codec_params.channels.as_ref())
             .map(|c| c.count())
             .filter(|c| *c > 0)
             .unwrap_or(2) as u16;
+        let duration_ms = track_duration_ms(track_duration, time_base, num_frames, sample_rate);
 
-        let native = native_format_of(&codec_params);
+        let native = native_format_of(effective_params).or_else(|| native_format_of(&codec_params));
 
         let props = AudioProps {
-            codec: map_codec(&codec_params),
+            codec: map_codec(effective_params),
             sample_rate,
-            bit_depth: codec_params
+            bit_depth: effective_params
                 .bits_per_sample
+                .or(codec_params.bits_per_sample)
                 .and_then(|b| u8::try_from(b).ok()),
             channels: channels.min(255) as u8,
             // 容器里没有平均码率字段：用「文件大小 / 时长」估算（VBR 时是平均值）。
@@ -426,12 +426,106 @@ impl Decoder for SymphoniaDecoder {
     }
 }
 
+/// 创建 symphonia 音频解码器；若遇到显式层级信令的 HE-AAC（AOT=5 SBR / AOT=29 PS）
+/// 被 symphonia 0.6 拒绝，则回退剥离 SBR/PS 外壳以 AAC-LC 核心采样率正常解码播放。
+fn make_symphonia_decoder(codec_params: &AudioCodecParameters) -> Result<Box<dyn AudioDecoder>> {
+    let registry = symphonia::default::get_codecs();
+    let opts = AudioDecoderOptions::default();
+    match registry.make_audio_decoder(codec_params, &opts) {
+        Ok(decoder) => Ok(decoder),
+        Err(first_err) => {
+            if codec_params.codec == codec_ids::CODEC_ID_AAC {
+                if let Some((lc_asc, core_rate)) = codec_params
+                    .extra_data
+                    .as_deref()
+                    .and_then(extract_he_aac_core_asc)
+                {
+                    let mut fallback = codec_params.clone();
+                    fallback.extra_data = Some(lc_asc.to_vec().into_boxed_slice());
+                    fallback.sample_rate = Some(core_rate);
+                    if let Ok(decoder) = registry.make_audio_decoder(&fallback, &opts) {
+                        tracing::info!(
+                            target: "playback::decode",
+                            core_rate,
+                            "decoded explicit HE-AAC stream via AAC-LC core fallback"
+                        );
+                        return Ok(decoder);
+                    }
+                }
+            }
+            Err(LekisError::new(
+                ErrorCode::Unsupported,
+                format!("unsupported codec {:?}: {first_err}", codec_params.codec),
+            ))
+        }
+    }
+}
+
+/// 从显式层级信令的 HE-AAC（`audioObjectType` 为 5=SBR 或 29=PS）的 `AudioSpecificConfig`
+/// 中提取 2 字节 AAC-LC 核心配置及核心采样率。
+fn extract_he_aac_core_asc(asc: &[u8]) -> Option<([u8; 2], u32)> {
+    const RATES: [u32; 13] = [
+        96_000, 88_200, 64_000, 48_000, 44_100, 32_000, 24_000, 22_050, 16_000, 12_000, 11_025,
+        8_000, 7_350,
+    ];
+    let mut bit_pos = 0usize;
+    let read_bits = |pos: &mut usize, count: usize| -> Option<u32> {
+        if *pos + count > asc.len() * 8 {
+            return None;
+        }
+        let mut val = 0u32;
+        for _ in 0..count {
+            let byte = asc[*pos / 8];
+            let bit = (byte >> (7 - (*pos % 8))) & 1;
+            val = (val << 1) | u32::from(bit);
+            *pos += 1;
+        }
+        Some(val)
+    };
+    let read_aot = |pos: &mut usize| -> Option<u32> {
+        let aot = read_bits(pos, 5)?;
+        if aot == 31 {
+            Some(32 + read_bits(pos, 6)?)
+        } else {
+            Some(aot)
+        }
+    };
+
+    let aot = read_aot(&mut bit_pos)?;
+    if aot != 5 && aot != 29 {
+        return None;
+    }
+    let sfi = read_bits(&mut bit_pos, 4)?;
+    if sfi >= 13 {
+        return None;
+    }
+    let core_rate = RATES[sfi as usize];
+    let ch = read_bits(&mut bit_pos, 4)?;
+    if !(1..=2).contains(&ch) {
+        return None;
+    }
+    let ext_sfi = read_bits(&mut bit_pos, 4)?;
+    if ext_sfi == 15 {
+        let _ = read_bits(&mut bit_pos, 24)?;
+    }
+    let base_aot = read_aot(&mut bit_pos)?;
+    if base_aot != 2 {
+        return None;
+    }
+    // AAC-LC (2) + core samplingFrequencyIndex + core channelConfiguration + 3-bit GASpecificConfig(0)
+    let b0 = ((2u8) << 3) | (((sfi as u8) >> 1) & 0x07);
+    let b1 = (((sfi as u8) & 0x01) << 7) | (((ch as u8) & 0x0f) << 3);
+    Some(([b0, b1], core_rate))
+}
+
 /// 从 `Track` 的时长信息推毫秒数。
 fn track_duration_ms(
-    track: &symphonia::core::formats::Track,
-    params: &AudioCodecParameters,
+    duration: Option<symphonia::core::units::Duration>,
+    time_base: Option<TimeBase>,
+    num_frames: Option<u64>,
+    sample_rate: u32,
 ) -> Option<u64> {
-    if let (Some(dur), Some(tb)) = (track.duration, track.time_base) {
+    if let (Some(dur), Some(tb)) = (duration, time_base) {
         let time = tb.calc_duration(dur)?;
         let ms = time.as_millis();
         if ms > 0 {
@@ -439,9 +533,9 @@ fn track_duration_ms(
         }
     }
     // 退路：帧数 ÷ 采样率。
-    if let (Some(frames), Some(rate)) = (track.num_frames, params.sample_rate) {
-        if rate > 0 {
-            return Some(frames.saturating_mul(1000) / u64::from(rate));
+    if let Some(frames) = num_frames {
+        if sample_rate > 0 {
+            return Some(frames.saturating_mul(1000) / u64::from(sample_rate));
         }
     }
     None
@@ -802,6 +896,50 @@ pub(crate) mod tests {
         assert!(
             (3_900..=4_100).contains(&remaining),
             "remaining frames = {remaining}"
+        );
+    }
+
+    /// 喜马拉雅等 HE-AAC 播客的 mp4a 容器声明 44.1 kHz，但 esds AudioSpecificConfig
+    /// （`13 90 56 e5 a0`）里的 AAC-LC 核心采样率是 22.05 kHz。
+    /// `make_symphonia_decoder` 必须以解码器修正后的 22.05 kHz 为准，避免 2× 倍速失真。
+    #[test]
+    fn he_aac_backwards_compatible_uses_decoder_core_sample_rate() {
+        let mut params = AudioCodecParameters::new();
+        params
+            .for_codec(codec_ids::CODEC_ID_AAC)
+            .with_sample_rate(44_100)
+            .with_extra_data(vec![0x13, 0x90, 0x56, 0xe5, 0xa0].into_boxed_slice());
+        let decoder = make_symphonia_decoder(&params).expect("he-aac backwards-compatible opens");
+        assert_eq!(decoder.codec_params().sample_rate, Some(22_050));
+        assert_eq!(
+            decoder.codec_params().channels.as_ref().map(|c| c.count()),
+            Some(2)
+        );
+    }
+
+    /// 显式层级信令的 HE-AAC（AOT=5 SBR, core 22.05 kHz stereo, ext 44.1 kHz, base AAC-LC）
+    /// 应自动剥离 SBR 外壳并按 22.05 kHz 核心流正常构造解码器。
+    #[test]
+    fn explicit_he_aac_sbr_falls_back_to_aac_lc_core() {
+        // 5b AOT=5 (00101), 4b sfi=7 (0111 -> 22050), 4b ch=2 (0010),
+        // 4b ext_sfi=4 (0100 -> 44100), 5b base_aot=2 (00010), 2b pad (00)
+        // Bits: 00101_011 | 1_0010_010 | 0_00010_00 = 0x2B, 0x92, 0x08
+        let explicit_sbr = [0x2Bu8, 0x92, 0x08];
+        let (core_asc, core_rate) =
+            extract_he_aac_core_asc(&explicit_sbr).expect("extract explicit HE-AAC core");
+        assert_eq!(core_rate, 22_050);
+        assert_eq!(core_asc, [0x13, 0x90]);
+
+        let mut params = AudioCodecParameters::new();
+        params
+            .for_codec(codec_ids::CODEC_ID_AAC)
+            .with_sample_rate(44_100)
+            .with_extra_data(explicit_sbr.to_vec().into_boxed_slice());
+        let decoder = make_symphonia_decoder(&params).expect("explicit HE-AAC fallback opens");
+        assert_eq!(decoder.codec_params().sample_rate, Some(22_050));
+        assert_eq!(
+            decoder.codec_params().channels.as_ref().map(|c| c.count()),
+            Some(2)
         );
     }
 }

@@ -740,6 +740,127 @@ fn playback_session_roundtrip_restores_paused() -> Result<()> {
 }
 
 #[test]
+fn playback_session_auto_play_on_startup_resumes_playing() -> Result<()> {
+    let root = std::env::temp_dir().join(format!("lekis-core-autoplay-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let music = root.join("music/Artist/Album");
+    std::fs::create_dir_all(&music)?;
+
+    // 生成一个合法的 2 秒 16-bit 8kHz 立体声 WAV，便于测试播放状态（Playing vs Paused）。
+    let sample_rate = 8_000u32;
+    let channels = 2u16;
+    let frames = 16_000u32;
+    let block_align = channels * 2;
+    let data_len = frames * u32::from(block_align);
+    let mut wav = Vec::with_capacity(44 + data_len as usize);
+    wav.extend_from_slice(b"RIFF");
+    wav.extend_from_slice(&(36 + data_len).to_le_bytes());
+    wav.extend_from_slice(b"WAVE");
+    wav.extend_from_slice(b"fmt ");
+    wav.extend_from_slice(&16u32.to_le_bytes());
+    wav.extend_from_slice(&1u16.to_le_bytes());
+    wav.extend_from_slice(&channels.to_le_bytes());
+    wav.extend_from_slice(&sample_rate.to_le_bytes());
+    wav.extend_from_slice(&(sample_rate * u32::from(block_align)).to_le_bytes());
+    wav.extend_from_slice(&block_align.to_le_bytes());
+    wav.extend_from_slice(&16u16.to_le_bytes());
+    wav.extend_from_slice(b"data");
+    wav.extend_from_slice(&data_len.to_le_bytes());
+    wav.resize(44 + data_len as usize, 0);
+    std::fs::write(music.join("01. Intro.wav"), &wav)?;
+
+    let core = LekisCore::new(CoreConfig::for_tests(&root), PlatformServices::in_memory())?;
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()?;
+    rt.block_on(async {
+        let source = core
+            .add_source(SourceConfig {
+                id: None,
+                kind: SourceKind::Local,
+                name: "Music".into(),
+                addresses: vec![root.join("music").to_string_lossy().into_owned()],
+                root_path: String::new(),
+                credential_ref: None,
+                options: Default::default(),
+                enabled: true,
+            })
+            .await?;
+        core.start_scan(source).await?;
+        let mut rows = Vec::new();
+        for _ in 0..100 {
+            rows = core
+                .list_tracks(TrackQuery {
+                    sort: TrackSort::Title,
+                    offset: 0,
+                    limit: 10,
+                })
+                .await?;
+            if !rows.is_empty() {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
+        assert_eq!(rows.len(), 1);
+        let id = rows[0].id;
+
+        core.play_tracks(vec![id], 0)?;
+        core.set_volume(0.65)?;
+        core.seek(400)?;
+        for _ in 0..40 {
+            let snap = core.playback_snapshot();
+            if snap.track_id == Some(id) && (snap.volume - 0.65).abs() < 1e-6 {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
+        core.save_playback_state().await?;
+
+        // 开启「启动时自动播放」并模拟冷启动恢复。
+        core.set_setting(
+            settings::AUTO_PLAY_ON_STARTUP.to_string(),
+            "true".to_string(),
+        )
+        .await?;
+        core.queue_remove(0)?;
+        for _ in 0..40 {
+            if core.playback_snapshot().queue_len == 0 {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
+        assert_eq!(core.playback_snapshot().queue_len, 0);
+
+        assert!(core.restore_playback_state().await?);
+        for _ in 0..40 {
+            let snap = core.playback_snapshot();
+            if snap.track_id == Some(id)
+                && snap.state == PlaybackState::Playing
+                && (snap.volume - 0.65).abs() < 1e-6
+            {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
+        let snap = core.playback_snapshot();
+        assert_eq!(snap.track_id, Some(id));
+        assert!(
+            (snap.volume - 0.65).abs() < 1e-6,
+            "unexpected volume: {snap:?}"
+        );
+        assert_eq!(
+            snap.state,
+            PlaybackState::Playing,
+            "unexpected state: {snap:?}"
+        );
+        Ok::<_, LekisError>(())
+    })?;
+    drop(core);
+    let _ = std::fs::remove_dir_all(&root);
+    Ok(())
+}
+
+#[test]
 fn gapless_and_replaygain_settings_take_effect() -> Result<()> {
     let root = std::env::temp_dir().join(format!("lekis-core-settings-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);

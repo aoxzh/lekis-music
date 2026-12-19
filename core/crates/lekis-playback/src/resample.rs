@@ -484,4 +484,23 @@ mod tests {
         assert_eq!(converter.content(), format(44_100, 2));
         assert_eq!(converter.device(), format(48_000, 6));
     }
+
+    /// 播客常见的 22.05 kHz → 48 kHz 重采样必须输出 ~2.177× 帧数，保证原速原调。
+    #[test]
+    fn resamples_podcast_22050_to_48000() {
+        let mut converter = FormatConverter::new(format(22_050, 2), format(48_000, 2))
+            .expect("build converter")
+            .expect("rates differ");
+        let frames = 2_205; // 100 ms @ 22.05 kHz
+        let input = vec![0.4f32; frames * 2];
+        let mut out = Vec::new();
+        converter.process(&input, &mut out);
+        converter.finish(&mut out);
+        let out_frames = out.len() / 2;
+        let expected = frames as f64 * 48_000.0 / 22_050.0;
+        assert!(
+            (out_frames as f64 - expected).abs() <= 4.0,
+            "22050->48000 帧数 {out_frames}，期望 ≈ {expected}"
+        );
+    }
 }

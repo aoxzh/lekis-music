@@ -26,6 +26,23 @@ import 'package:lekis/src/rust/api/error.dart';
 /// UI updates for progress bars happen at most this often.
 const Duration positionThrottle = Duration(milliseconds: 250);
 
+/// Matches `PODCAST_EPISODE_TRACK_OFFSET` (`1 << 40`) in `lekis-types`.
+const int podcastEpisodeTrackOffset = 1 << 40;
+
+/// Matches `CONNECT_MEDIA_TRACK_OFFSET` (`1 << 50`) in `lekis-types`.
+const int connectMediaTrackOffset = 1 << 50;
+
+/// Extracts the `PodcastEpisodeId` from a synthetic `TrackId`, or `null`.
+int? podcastEpisodeIdFromTrackId(int? trackId) {
+  if (trackId == null) return null;
+  if (trackId <= -podcastEpisodeTrackOffset &&
+      trackId > -connectMediaTrackOffset) {
+    final epId = -trackId - podcastEpisodeTrackOffset;
+    return epId > 0 ? epId : null;
+  }
+  return null;
+}
+
 @immutable
 class PlaybackUiState {
   const PlaybackUiState({
@@ -61,6 +78,12 @@ class PlaybackUiState {
   final int? abLoopBMs;
 
   bool get hasTrack => trackId != null;
+
+  /// Current `PodcastEpisodeId` when playing a podcast episode, else `null`.
+  int? get podcastEpisodeId => podcastEpisodeIdFromTrackId(trackId);
+
+  /// Whether the active track is a podcast episode.
+  bool get isPodcast => podcastEpisodeId != null;
 
   /// "Wants to play" – loading/buffering count as playing so the play/pause
   /// button does not flicker.
@@ -484,11 +507,25 @@ class PlayerActions {
   void seekRelative(Duration delta) =>
       seek(_ref.read(positionProvider) + delta.inMilliseconds);
 
+  double _beforeMute = 1.0;
+
   void setVolume(double volume) {
     final v = volume.clamp(0.0, 1.0);
+    if (v > 0.0) _beforeMute = v;
     _playback._setVolume(v);
     _guard('setVolume', () => core.setVolume(volume: v));
     _ref.read(playbackSessionProvider).scheduleSave();
+  }
+
+  /// Toggle mute while remembering the previous audible volume.
+  void toggleMute() {
+    final current = _ref.read(playbackProvider).volume;
+    if (current <= 0.001) {
+      setVolume(_beforeMute > 0.001 ? _beforeMute : 1.0);
+    } else {
+      _beforeMute = current;
+      setVolume(0.0);
+    }
   }
 
   /// One step of the sleep-timer fade. Updates the slider and the engine but

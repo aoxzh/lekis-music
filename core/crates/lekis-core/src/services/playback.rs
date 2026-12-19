@@ -612,21 +612,36 @@ impl PlaybackService {
             .await
     }
 
-    /// 恢复上次的播放会话：队列、游标、进度、模式和音量，**暂停**在保存的位置。
+    /// 恢复上次的播放会话：队列、游标、进度、模式和音量。
     ///
+    /// 默认暂停在保存的位置；若开启了 [`crate::settings::AUTO_PLAY_ON_STARTUP`]，
+    /// 则在定位到保存进度并还原音量后自动继续播放。
     /// 返回是否恢复出了队列。曲目已被删除时由资料库过滤并修正游标；
     /// 队列全部失效时返回 `false`，不会自动开始播放。
     pub async fn restore_playback_state(&self) -> Result<bool> {
         let s = self.services.clone();
-        let Some(state) = self
-            .run(async move { s.library.load_playback_state().await })
-            .await?
-        else {
+        let (state, auto_play) = self
+            .run(async move {
+                let state = s.library.load_playback_state().await?;
+                let auto_play = s
+                    .library
+                    .get_setting(crate::settings::AUTO_PLAY_ON_STARTUP)
+                    .await
+                    .ok()
+                    .flatten()
+                    .is_some_and(|v| {
+                        let trimmed = v.trim();
+                        trimmed.eq_ignore_ascii_case("true") || trimmed == "1"
+                    });
+                Ok::<_, LekisError>((state, auto_play))
+            })
+            .await?;
+        let Some(state) = state else {
             return Ok(false);
         };
         let engine = &self.services.engine;
         // 先把音量压到 0 再装队列：SetQueue 会照常打开输出流，压低音量保证
-        // 恢复过程不会漏出一小段声音；暂停后再把用户音量还回去。
+        // 恢复过程（以及 seek 到保存位置前）不会漏出一小段声音；最后再把用户音量还回去。
         engine.send(EngineCommand::SetVolume(0.0))?;
         engine.send(EngineCommand::SetShuffle(state.shuffle))?;
         engine.send(EngineCommand::SetRepeat(state.repeat))?;
@@ -634,8 +649,10 @@ impl PlaybackService {
             tracks: state.queue,
             start: state.current_index as usize,
         })?;
-        // 引擎按命令顺序处理：SetQueue 打开输出后立刻暂停，不会继续出声。
-        engine.send(EngineCommand::Pause)?;
+        // 引擎按命令顺序处理：未开启启动自动播放时立刻暂停；开启则直接从保存进度续播。
+        if !auto_play {
+            engine.send(EngineCommand::Pause)?;
+        }
         if state.position_ms > 0 {
             engine.send(EngineCommand::Seek(state.position_ms))?;
         }

@@ -3,8 +3,12 @@
 
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lekis/src/theme/theme.dart';
 import 'package:lekis/src/widgets/action_menu.dart';
+import 'package:lekis/src/widgets/adaptive_panel.dart';
+import 'package:lekis/src/widgets/lekis_glass_controls.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../l10n/app_l10n.dart';
@@ -16,9 +20,20 @@ enum SleepTimerKind {
   min15('15', Duration(minutes: 15)),
   min30('30', Duration(minutes: 30)),
   min60('60', Duration(hours: 1)),
-  min90('90', Duration(minutes: 90));
+  min90('90', Duration(minutes: 90)),
+  custom('custom', null);
 
   const SleepTimerKind(this.id, this.duration);
+
+  /// Built-in preset choices (excludes [custom] which asks for minutes).
+  static const List<SleepTimerKind> presets = [
+    off,
+    endOfTrack,
+    min15,
+    min30,
+    min60,
+    min90,
+  ];
 
   final String id;
   final Duration? duration;
@@ -30,6 +45,7 @@ enum SleepTimerKind {
     SleepTimerKind.min30 => L10n.tr('30 分钟', '30 min'),
     SleepTimerKind.min60 => L10n.tr('60 分钟', '60 min'),
     SleepTimerKind.min90 => L10n.tr('90 分钟', '90 min'),
+    SleepTimerKind.custom => L10n.tr('自定义', 'Custom'),
   };
 }
 
@@ -37,18 +53,28 @@ class SleepTimerState {
   const SleepTimerState({
     this.kind = SleepTimerKind.off,
     this.endsAt,
+    this.customDuration,
     this.armedTrackId,
     this.armedQueueIndex,
   });
 
   final SleepTimerKind kind;
   final DateTime? endsAt;
+  final Duration? customDuration;
 
   /// 「放完这首」激活时记录的当前曲目；切歌或停止时触发暂停并自动归零。
   final int? armedTrackId;
   final int? armedQueueIndex;
 
   bool get active => kind != SleepTimerKind.off;
+
+  String get displayLabel {
+    if (kind == SleepTimerKind.custom && customDuration != null) {
+      final mins = customDuration!.inMinutes.clamp(1, 480);
+      return L10n.tr('$mins 分钟', '$mins min');
+    }
+    return kind.label;
+  }
 
   Duration? get remaining {
     final end = endsAt;
@@ -185,14 +211,46 @@ class SleepTimerNotifier extends Notifier<SleepTimerState> {
       if (current.trackId != null) _startEndOfTrackWatch();
       return;
     }
+    if (kind == SleepTimerKind.custom) {
+      setCustom(const Duration(minutes: 25));
+      return;
+    }
     final duration = kind.duration!;
+    _armTimed(kind: kind, duration: duration);
+  }
+
+  /// Arm a custom countdown duration (clamped to 1..480 minutes).
+  void setCustom(Duration duration) {
+    final mins = duration.inMinutes.clamp(1, 480);
+    final clamped = Duration(minutes: mins);
+    _timer?.cancel();
+    _timer = null;
+    _stopEndOfTrackWatch();
+    _fadeDismissed = false;
+    _cancelFade(restoreVolume: true);
+    _armTimed(
+      kind: SleepTimerKind.custom,
+      duration: clamped,
+      customDuration: clamped,
+    );
+  }
+
+  void _armTimed({
+    required SleepTimerKind kind,
+    required Duration duration,
+    Duration? customDuration,
+  }) {
     // 倒计时结束前开始淡出；很短的定时器直接暂停。
     final fadeDelay = duration - fadeDuration;
     if (fadeDelay > Duration.zero) {
       _fadeTimer = Timer(fadeDelay, () => _startFade());
     }
     _timer = Timer(duration, _finish);
-    state = SleepTimerState(kind: kind, endsAt: DateTime.now().add(duration));
+    state = SleepTimerState(
+      kind: kind,
+      endsAt: DateTime.now().add(duration),
+      customDuration: customDuration,
+    );
   }
 
   /// Push the current timed deadline back by [extra].
@@ -291,7 +349,79 @@ final sleepTimerProvider =
       SleepTimerNotifier.new,
     );
 
-enum _SleepMenuAction { extend }
+enum _SleepMenuAction { custom, extend5, extend15 }
+
+/// Prompts the user for a custom sleep timer duration (1–480 minutes).
+Future<int?> showCustomSleepTimerDialog(BuildContext context) async {
+  final controller = TextEditingController(text: '45');
+  const quickMins = [5, 10, 20, 45, 120];
+  final result = await showLekisPanel<int>(
+    context,
+    builder: (dialog) => StatefulBuilder(
+      builder: (dialog, setLocal) {
+        final parsed = int.tryParse(controller.text.trim());
+        final valid = parsed != null && parsed >= 1 && parsed <= 480;
+        return LekisPanel(
+          title: L10n.tr('自定义睡眠定时', 'Custom Sleep Timer'),
+          body: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              TextField(
+                controller: controller,
+                autofocus: true,
+                keyboardType: TextInputType.number,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                decoration: InputDecoration(
+                  labelText: L10n.tr('定时时长（分钟，1–480）', 'Duration (minutes, 1–480)'),
+                  suffixText: L10n.tr('分钟', 'min'),
+                ),
+                onChanged: (_) => setLocal(() {}),
+                onSubmitted: (_) {
+                  final v = int.tryParse(controller.text.trim());
+                  if (v != null && v >= 1 && v <= 480) {
+                    Navigator.of(dialog).pop(v);
+                  }
+                },
+              ),
+              const SizedBox(height: LekisSpacing.md),
+              Wrap(
+                spacing: LekisSpacing.xs,
+                runSpacing: LekisSpacing.xs,
+                children: [
+                  for (final m in quickMins)
+                    LekisChoiceChip(
+                      label: L10n.tr('$m 分钟', '$m min'),
+                      selected: parsed == m,
+                      onSelected: (_) {
+                        controller.text = '$m';
+                        controller.selection = TextSelection.collapsed(
+                          offset: controller.text.length,
+                        );
+                        setLocal(() {});
+                      },
+                    ),
+                ],
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialog).pop(),
+              child: Text(L10n.tr('取消', 'Cancel')),
+            ),
+            FilledButton(
+              onPressed: valid ? () => Navigator.of(dialog).pop(parsed) : null,
+              child: Text(L10n.tr('开始定时', 'Start')),
+            ),
+          ],
+        );
+      },
+    ),
+  );
+  controller.dispose();
+  return result;
+}
 
 /// Moon button in Now Playing: pick a sleep timer without opening Settings.
 class SleepTimerButton extends ConsumerStatefulWidget {
@@ -359,12 +489,12 @@ class _SleepTimerButtonState extends ConsumerState<SleepTimerButton> {
     final tooltip = active
         ? minutes == null
               ? L10n.tr(
-                  '睡眠定时：${timer.kind.label}',
-                  'Sleep timer: ${timer.kind.label}',
+                  '睡眠定时：${timer.displayLabel}',
+                  'Sleep timer: ${timer.displayLabel}',
                 )
               : L10n.tr(
-                  '睡眠定时：${timer.kind.label}（剩余约 $minutes 分钟）',
-                  'Sleep timer: ${timer.kind.label} (about $minutes min left)',
+                  '睡眠定时：${timer.displayLabel}（剩余约 $minutes 分钟）',
+                  'Sleep timer: ${timer.displayLabel} (about $minutes min left)',
                 )
         : L10n.tr('睡眠定时', 'Sleep timer');
     return LekisActionMenuButton<Object>(
@@ -372,16 +502,23 @@ class _SleepTimerButtonState extends ConsumerState<SleepTimerButton> {
       title: L10n.tr('睡眠定时', 'Sleep timer'),
       compact: widget.compact,
       triggerIcon: buttonIcon,
-      onSelected: (value) {
+      onSelected: (value) async {
         final notifier = ref.read(sleepTimerProvider.notifier);
         if (value is SleepTimerKind) {
           notifier.set(value);
-        } else if (value == _SleepMenuAction.extend) {
+        } else if (value == _SleepMenuAction.custom) {
+          final mins = await showCustomSleepTimerDialog(context);
+          if (mins != null) {
+            notifier.setCustom(Duration(minutes: mins));
+          }
+        } else if (value == _SleepMenuAction.extend5) {
+          notifier.extend(const Duration(minutes: 5));
+        } else if (value == _SleepMenuAction.extend15) {
           notifier.extend(const Duration(minutes: 15));
         }
       },
       actions: () => [
-        for (final kind in SleepTimerKind.values)
+        for (final kind in SleepTimerKind.presets)
           LekisMenuAction<Object>(
             kind,
             switch (kind) {
@@ -392,13 +529,31 @@ class _SleepTimerButtonState extends ConsumerState<SleepTimerButton> {
             kind.label,
             selected: kind == timer.kind,
           ),
-        if (timer.endsAt != null)
+        LekisMenuAction<Object>(
+          _SleepMenuAction.custom,
+          Icons.tune_rounded,
+          timer.kind == SleepTimerKind.custom
+              ? L10n.tr(
+                  '自定义（${timer.displayLabel}）…',
+                  'Custom (${timer.displayLabel})…',
+                )
+              : L10n.tr('自定义时长…', 'Custom duration…'),
+          selected: timer.kind == SleepTimerKind.custom,
+          startsGroup: true,
+        ),
+        if (timer.endsAt != null) ...[
           LekisMenuAction<Object>(
-            _SleepMenuAction.extend,
+            _SleepMenuAction.extend5,
             Icons.more_time_rounded,
-            L10n.tr('再延长 15 分钟', 'Extend 15 min'),
+            L10n.tr('再延长 5 分钟', 'Extend 5 min'),
             startsGroup: true,
           ),
+          LekisMenuAction<Object>(
+            _SleepMenuAction.extend15,
+            Icons.more_time_rounded,
+            L10n.tr('再延长 15 分钟', 'Extend 15 min'),
+          ),
+        ],
       ],
     );
   }

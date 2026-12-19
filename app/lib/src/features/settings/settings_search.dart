@@ -148,6 +148,11 @@ List<SettingsSearchItem> searchSettings(WidgetRef ref, String query) {
       SettingsStrings.normalize,
       '音量平衡 volume normalization ReplayGain',
     ),
+    _Group.playback.item(
+      'playback.auto-play-on-startup',
+      L10n.tr('启动时自动播放', 'Auto-play on startup'),
+      '启动 自动播放 运行 自动续播 开机 恢复播放 startup auto play launch resume',
+    ),
     _Group.storage.item(
       'settings.storage',
       SettingsStrings.storage,

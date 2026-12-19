@@ -196,5 +196,53 @@ void main() {
       );
       expect(actions.pauseCount, 0);
     });
+
+    test('setCustom arms custom countdown clamped to 1..480 minutes', () {
+      final container = ProviderContainer(
+        overrides: [
+          playbackProvider.overrideWith(
+            () => _FakePlaybackController(const PlaybackUiState()),
+          ),
+          playerActionsProvider.overrideWith(_SpyPlayerActions.new),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      container
+          .read(sleepTimerProvider.notifier)
+          .setCustom(const Duration(minutes: 42));
+      final state = container.read(sleepTimerProvider);
+      expect(state.kind, SleepTimerKind.custom);
+      expect(state.active, isTrue);
+      expect(state.customDuration, const Duration(minutes: 42));
+      expect(state.endsAt, isNotNull);
+
+      container
+          .read(sleepTimerProvider.notifier)
+          .setCustom(const Duration(minutes: 999));
+      expect(
+        container.read(sleepTimerProvider).customDuration,
+        const Duration(minutes: 480),
+      );
+      container.read(sleepTimerProvider.notifier).cancel();
+      expect(container.read(sleepTimerProvider).active, isFalse);
+    });
+
+    test('podcastEpisodeIdFromTrackId decodes offset range cleanly', () {
+      expect(podcastEpisodeIdFromTrackId(null), isNull);
+      expect(podcastEpisodeIdFromTrackId(42), isNull);
+      // Radio station synthetic ID (small negative) must not match podcast.
+      expect(podcastEpisodeIdFromTrackId(-15), isNull);
+      // Podcast episode synthetic ID = -(podcastEpisodeTrackOffset + epId).
+      expect(
+        podcastEpisodeIdFromTrackId(-(podcastEpisodeTrackOffset + 77)),
+        77,
+      );
+      // Connect remote media ID must not match podcast.
+      expect(
+        podcastEpisodeIdFromTrackId(-(connectMediaTrackOffset + 3)),
+        isNull,
+      );
+    });
   });
 }

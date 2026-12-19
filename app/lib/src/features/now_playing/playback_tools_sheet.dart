@@ -45,9 +45,8 @@ class _PlaybackToolsContentState extends ConsumerState<_PlaybackToolsContent> {
   void _ensureChapters(int? trackId) {
     if (trackId == _chaptersTrackId) return;
     _chaptersTrackId = trackId;
-    // 播客单集使用合成负 TrackId（在 PodcastEpisodeId 区间内）。
-    if (trackId != null && trackId < 0) {
-      final epId = -trackId;
+    final epId = podcastEpisodeIdFromTrackId(trackId);
+    if (epId != null) {
       _chaptersFuture = podcast_api
           .podcastEpisodeChapters(episodeId: epId)
           .catchError((Object _) => const <podcast_api.PodcastChapterDto>[]);

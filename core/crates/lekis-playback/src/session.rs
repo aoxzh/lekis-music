@@ -1396,6 +1396,7 @@ fn decode_loop(
                 buffer.clear();
                 match active.decoder.decode_next(&mut buffer) {
                     Ok(true) if !buffer.is_empty() => {
+                        sync_active_format(&mut active, device_format);
                         apply_gain(
                             &mut buffer,
                             active.gain_linear,
@@ -1432,6 +1433,7 @@ fn decode_loop(
                 cf.incoming_buf.clear();
                 match cf.next.decoder.decode_next(&mut cf.incoming_buf) {
                     Ok(true) if !cf.incoming_buf.is_empty() => {
+                        sync_active_format(&mut cf.next, device_format);
                         apply_gain(
                             &mut cf.incoming_buf,
                             cf.next.gain_linear,
@@ -1590,6 +1592,19 @@ fn decode_loop(
 
         if buffer.is_empty() {
             continue;
+        }
+        // 解码器可能在首帧或流中途修正真实采样率 / 声道数（例如容器头缺失或切换单双声道），
+        // 在增益与重采样之前同步重建转换级，避免按错误格式播放导致倍速变调。
+        if active.decoder.format() != active.format {
+            flush_converter_tail(
+                &mut active,
+                ctx,
+                device_format,
+                equalizer,
+                &mut clipper,
+                tap,
+            );
+            sync_active_format(&mut active, device_format);
         }
         let content_channels = active.format.channels.max(1);
         apply_gain(
@@ -1907,6 +1922,38 @@ fn flush_converter_tail(
     if !tail.is_empty() {
         emit_pcm_chunk(&mut tail, device_format, equalizer, clipper, ctx, tap);
     }
+}
+
+/// 当解码器在首帧或流中途更新了真实 [`PcmFormat`] 时，同步更新 `active.format`
+/// 并按新格式重建 [`FormatConverter`]，防止因容器头与实际解码格式不一致导致倍速失真。
+fn sync_active_format(active: &mut ActiveTrack, device_format: PcmFormat) {
+    let actual = active.decoder.format();
+    if actual == active.format || actual.sample_rate == 0 || actual.channels == 0 {
+        return;
+    }
+    tracing::info!(
+        target: "playback::resample",
+        track = %active.track_id,
+        old_rate = active.format.sample_rate,
+        old_channels = active.format.channels,
+        new_rate = actual.sample_rate,
+        new_channels = actual.channels,
+        device_rate = device_format.sample_rate,
+        device_channels = device_format.channels,
+        "decoder reported updated pcm format; rebuilding format converter"
+    );
+    active.format = actual;
+    active.converter = match FormatConverter::new(actual, device_format) {
+        Ok(converter) => converter,
+        Err(e) => {
+            tracing::warn!(
+                target: "playback::resample",
+                error = %e,
+                "cannot rebuild format converter after format change; playing without conversion"
+            );
+            None
+        }
+    };
 }
 
 /// 共享链路统一出口：EQ + 软限幅 → 可选声场分流钩子 → 推入本机环形缓冲。

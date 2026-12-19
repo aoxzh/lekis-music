@@ -244,6 +244,9 @@ class _PlaybackSection extends ConsumerWidget {
         ? SettingsStrings.crossfadeOff
         : SettingsStrings.crossfadeSeconds(ms ~/ 1000);
     final video = ref.watch(settingProvider(SettingKeys.video));
+    final autoPlayOnStartup = ref.watch(
+      settingProvider(SettingKeys.autoPlayOnStartup),
+    );
     final autoContinue = ref.watch(settingProvider(SettingKeys.autoContinue));
     final podcastAutoDelete = ref.watch(
       settingProvider(SettingKeys.podcastAutoDeletePlayed),
@@ -256,7 +259,22 @@ class _PlaybackSection extends ConsumerWidget {
     final error = output.error;
 
     final desktop = UiProfile.current.desktopSettings;
-    final sleep = ref.watch(sleepTimerProvider).kind;
+    final sleepState = ref.watch(sleepTimerProvider);
+    final sleep = sleepState.kind;
+    Future<void> selectSleepTimer(SleepTimerKind kind) async {
+      if (kind == SleepTimerKind.custom) {
+        final mins = await showCustomSleepTimerDialog(context);
+        if (mins != null) {
+          ref.read(sleepTimerProvider.notifier).setCustom(Duration(minutes: mins));
+        }
+        return;
+      }
+      ref.read(sleepTimerProvider.notifier).set(kind);
+    }
+    String sleepLabel(SleepTimerKind kind) =>
+        kind == SleepTimerKind.custom && sleep == SleepTimerKind.custom
+        ? sleepState.displayLabel
+        : kind.label;
 
     return SettingsSection(
       title: SettingsStrings.playback,
@@ -450,10 +468,9 @@ class _PlaybackSection extends ConsumerWidget {
             value: sleep,
             choices: [
               for (final kind in SleepTimerKind.values)
-                SettingsChoice(kind, kind.label),
+                SettingsChoice(kind, sleepLabel(kind)),
             ],
-            onChanged: (kind) =>
-                ref.read(sleepTimerProvider.notifier).set(kind),
+            onChanged: (kind) => selectSleepTimer(kind),
           )
         else
           SettingsBlockTile(
@@ -466,14 +483,33 @@ class _PlaybackSection extends ConsumerWidget {
               children: [
                 for (final kind in SleepTimerKind.values)
                   LekisChoiceChip(
-                    label: kind.label,
+                    label: sleepLabel(kind),
                     selected: sleep == kind,
-                    onSelected: (_) =>
-                        ref.read(sleepTimerProvider.notifier).set(kind),
+                    onSelected: (_) => selectSleepTimer(kind),
                   ),
               ],
             ),
           ),
+        SettingsSwitchTile(
+          key: const ValueKey('playback.auto-play-on-startup'),
+          icon: Icons.play_circle_outline_rounded,
+          title: L10n.tr('启动时自动播放', 'Auto-play on startup'),
+          subtitle: L10n.tr(
+            '打开应用并恢复上次播放队列后自动继续播放',
+            'Automatically resume playback after restoring the last queue on launch',
+          ),
+          value: autoPlayOnStartup.value == 'true',
+          onChanged: autoPlayOnStartup.isLoading
+              ? null
+              : (v) => settingsGuard(
+                  context,
+                  () => ref
+                      .read(
+                        settingProvider(SettingKeys.autoPlayOnStartup).notifier,
+                      )
+                      .set(v ? 'true' : 'false'),
+                ),
+        ),
         SettingsSwitchTile(
           key: const ValueKey('playback.auto-continue'),
           icon: Icons.all_inclusive_rounded,

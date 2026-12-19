@@ -438,13 +438,29 @@ class _NowPlayingQualityRow extends ConsumerWidget {
     final hasQuality = quality != null && quality.isNotEmpty;
     final exclusive =
         ref.watch(playbackOutputProvider).mode == OutputModeDto.exclusive;
-    if (!hasQuality && !exclusive) return const SizedBox.shrink();
+    final (isPodcast, speed, skipSilence) = ref.watch(
+      playbackProvider.select(
+        (s) => (s.isPodcast, s.playbackSpeed, s.skipSilence),
+      ),
+    );
+    final speedAdjusted = (speed - 1.0).abs() > 0.03;
+    final showSpeedPill = isPodcast || speedAdjusted || skipSilence;
+    if (!hasQuality && !exclusive && !showSpeedPill) {
+      return const SizedBox.shrink();
+    }
 
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final badgeFg = scheme.onSurface.withValues(alpha: 0.90);
     final badgeBg = scheme.onSurface.withValues(alpha: 0.08);
     final badgeBorder = scheme.onSurface.withValues(alpha: 0.28);
+    final speedText = (speed * 10).roundToDouble() == speed * 10
+        ? '${speed.toStringAsFixed(1)}×'
+        : '${speed.toStringAsFixed(2)}×';
+    final speedPillLabel = skipSilence
+        ? '$speedText · ${context.l10n.pick('跳静音', 'Skip silence')}'
+        : speedText;
+    final speedActive = speedAdjusted || skipSilence;
 
     return Padding(
       padding: EdgeInsets.only(top: topSpacing),
@@ -529,6 +545,57 @@ class _NowPlayingQualityRow extends ConsumerWidget {
                     ),
                   ),
                 ],
+              ),
+            ),
+          ),
+        if (showSpeedPill)
+          Tooltip(
+            message: context.l10n.pick(
+              '倍速与播放工具（点击调节倍速、跳过静音或查看章节）',
+              'Speed & playback tools (tap to adjust speed, skip silence, or view chapters)',
+            ),
+            child: InkWell(
+              key: const ValueKey('now-playing.speed-pill'),
+              onTap: () => showPlaybackToolsSheet(context),
+              borderRadius: BorderRadius.circular(LekisRadius.pill),
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: LekisSpacing.sm,
+                  vertical: 2,
+                ),
+                decoration: BoxDecoration(
+                  color: speedActive
+                      ? scheme.primary.withValues(alpha: 0.16)
+                      : badgeBg,
+                  borderRadius: BorderRadius.circular(LekisRadius.pill),
+                  border: Border.all(
+                    color: speedActive
+                        ? scheme.primary.withValues(alpha: 0.45)
+                        : badgeBorder,
+                    width: 0.9,
+                  ),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.speed_rounded,
+                      size: 13,
+                      color: speedActive ? scheme.primary : badgeFg,
+                    ),
+                    const SizedBox(width: 3),
+                    Text(
+                      speedPillLabel,
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: speedActive ? scheme.primary : badgeFg,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                        height: 1.25,
+                        fontFeatures: LekisText.tabularFigures,
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
