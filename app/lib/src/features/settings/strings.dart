@@ -124,7 +124,6 @@ abstract final class SettingsStrings {
   static String get nowPlayingStyle => L10n.arb.settingsNowPlayingStyle;
   static String get nowPlayingStyleHint => L10n.arb.settingsNowPlayingStyleHint;
   static String get nowPlayingCover => L10n.arb.settingsNowPlayingCover;
-  static String get nowPlayingVinyl => L10n.arb.settingsNowPlayingVinyl;
   static String get nowPlayingCassette => L10n.arb.settingsNowPlayingCassette;
   static String get tabBarStyle => L10n.arb.settingsTabBarStyle;
   static String get tabBarStyleHint => L10n.arb.settingsTabBarStyleHint;

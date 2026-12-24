@@ -78,6 +78,9 @@ abstract final class SettingKeys {
   /// 家庭 Wi-Fi SSID 列表（逗号分隔；留空时所有 Wi-Fi 均视作在家）。
   static const homeSsids = 'network.home_ssids';
 
+  /// 移动网络 / 外出时媒体服务器流媒体音质：`original` / `320`（默认）/ `192` / `128`。
+  static const mobileStreamQuality = 'network.mobile_stream_quality';
+
   /// AI 歌词翻译总开关（`true` / `false`，默认 `false`）。
   static const lyricsTranslatorEnabled = 'lyrics.translator.enabled';
 

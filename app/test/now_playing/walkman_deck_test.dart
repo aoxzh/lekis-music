@@ -288,7 +288,7 @@ void main() {
     testWidgets(
       'switches one-tap from standard Now Playing into Walkman and back',
       (tester) async {
-        final container = _walkmanContainer(style: NowPlayingStyle.vinyl);
+        final container = _walkmanContainer(style: NowPlayingStyle.cassette);
         addTearDown(container.dispose);
 
         await tester.pumpWidget(
@@ -321,7 +321,7 @@ void main() {
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 50));
 
-        expect(container.read(nowPlayingStyleProvider), NowPlayingStyle.vinyl);
+        expect(container.read(nowPlayingStyleProvider), NowPlayingStyle.cassette);
       },
     );
 

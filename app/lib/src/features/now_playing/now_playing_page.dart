@@ -428,7 +428,7 @@ class _NowPlayingLayoutState extends ConsumerState<_NowPlayingLayout>
             ],
           );
         } else {
-          // 宽屏带歌词采用经典双栏：左侧居中的「封面/黑胶 + 完整宽控制区」，
+          // 宽屏带歌词采用经典双栏：左侧居中的「封面/磁带 + 完整宽控制区」，
           // 右侧留出宽裕歌词区，不再挤成三窄栏截断标题。
           mode = 'desktop-cover+controls|lyrics';
           regions = _Split(
@@ -555,7 +555,7 @@ class _NowPlayingLayoutState extends ConsumerState<_NowPlayingLayout>
 }
 
 /// 桌面宽屏在展示歌词或较窄队列时的左侧主栏：
-/// 封面/黑胶/磁带与完整宽度的控制区上下垂直居中对齐，避免三窄栏挤压标题。
+/// 封面/磁带与完整宽度的控制区上下垂直居中对齐，避免三窄栏挤压标题。
 class _DesktopArtworkControlsColumn extends StatelessWidget {
   const _DesktopArtworkControlsColumn();
 

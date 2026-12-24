@@ -58,7 +58,7 @@ impl SymphoniaDecoder {
     /// 从本地文件打开。
     pub fn open_file(file: std::fs::File, extension: Option<&str>) -> Result<Self> {
         let byte_len = file.metadata().ok().map(|m| m.len());
-        Self::open_boxed(Box::new(file), extension, byte_len)
+        Self::open_boxed(Box::new(file), extension, None, byte_len)
     }
 
     /// 从任意 symphonia 媒体源打开（本地文件、VFS 适配器……）。
@@ -66,13 +66,23 @@ impl SymphoniaDecoder {
         source: Box<dyn MediaSource + Send + Sync>,
         extension: Option<&str>,
     ) -> Result<Self> {
+        Self::open_source_with_mime(source, extension, None)
+    }
+
+    /// 从任意 symphonia 媒体源打开，并附带可选 MIME 类型提示（例如 HTTP `Content-Type`）。
+    pub fn open_source_with_mime(
+        source: Box<dyn MediaSource + Send + Sync>,
+        extension: Option<&str>,
+        mime_type: Option<&str>,
+    ) -> Result<Self> {
         let byte_len = source.byte_len();
-        Self::open_boxed(source, extension, byte_len)
+        Self::open_boxed(source, extension, mime_type, byte_len)
     }
 
     fn open_boxed(
         source: Box<dyn MediaSource + Send + Sync>,
         extension: Option<&str>,
+        mime_type: Option<&str>,
         byte_len: Option<u64>,
     ) -> Result<Self> {
         let mss = MediaSourceStream::new(source, MediaSourceStreamOptions::default());
@@ -80,13 +90,22 @@ impl SymphoniaDecoder {
         if let Some(ext) = extension {
             hint.with_extension(ext);
         }
+        if let Some(mime) = mime_type.filter(|m| is_audio_mime_hint(m)) {
+            hint.mime_type(mime);
+        }
         // MP3 的 Xing 索引 / FLAC seektable 提前建好，拖动进度条时才不会卡（PLY-08）。
         let mut fmt_opts = FormatOptions::default();
         fmt_opts.prebuild_seek_index = true;
 
         let format = symphonia::default::get_probe()
             .probe(&hint, mss, fmt_opts, MetadataOptions::default())
-            .map_err(|e| LekisError::new(ErrorCode::Decode, format!("probe failed: {e}")))?;
+            .map_err(|e| {
+                let msg = match mime_type {
+                    Some(ct) => format!("probe failed (content-type={ct}): {e}"),
+                    None => format!("probe failed: {e}"),
+                };
+                LekisError::new(ErrorCode::Decode, msg)
+            })?;
 
         let (track_id, codec_params, time_base, track_duration, num_frames) = {
             let track = format
@@ -264,6 +283,11 @@ impl SymphoniaDecoder {
             }
         }
     }
+}
+
+/// 仅向 symphonia 传递有意义的媒体 MIME 提示，过滤掉 `application/octet-stream` 等泛化类型。
+fn is_audio_mime_hint(mime: &str) -> bool {
+    mime.starts_with("audio/") || mime.starts_with("video/") || mime == "application/ogg"
 }
 
 /// 把一包解码结果按原生格式拷出来（比特完美链路）。

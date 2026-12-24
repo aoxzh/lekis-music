@@ -178,7 +178,7 @@ class PlayPauseButton extends ConsumerWidget {
     Widget button;
     if (filled) {
       // 播放页深色媒体背景上使用高对比近白主圆盘 + 深色图标，并配轻微立体光边与投影，
-      // 既让主 CTA 成为明确视觉锚点，又与左侧实体黑胶唱机形成质感桥接。
+      // 让主 CTA 成为清晰视觉锚点。
       final bg = onMedia ? scheme.onSurface : scheme.primary;
       final fg = onMedia ? scheme.surfaceDim : scheme.onPrimary;
       final filledButton = IconButton.filled(

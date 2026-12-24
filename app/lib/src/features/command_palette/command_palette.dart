@@ -323,13 +323,6 @@ class _CommandPaletteDialogState extends ConsumerState<_CommandPaletteDialog> {
       ),
       _PaletteEntry(
         kind: _PaletteKind.action,
-        icon: Icons.album_rounded,
-        title: L10n.tr('切换播放样式：黑胶唱片', 'Switch style: Vinyl Turntable'),
-        keywords: 'style vinyl turntable 黑胶 唱片 样式',
-        onRun: (_) => styleNotifier.set(NowPlayingStyle.vinyl),
-      ),
-      _PaletteEntry(
-        kind: _PaletteKind.action,
         icon: Icons.disc_full_rounded,
         title: L10n.tr('切换播放样式：便携 CD 机', 'Switch style: Portable CD Player'),
         keywords: 'style cd player disc 便携 cd 机 样式',

@@ -179,6 +179,10 @@ enum SettingsCategory {
       SettingsStrings.normalize,
       SettingsStrings.sleepTimer,
       EqualizerStrings.title,
+      '移动网络',
+      '转码',
+      'cellular',
+      'transcode',
     ],
     SettingsCategory.appearance => [
       SettingsStrings.theme,
@@ -186,8 +190,11 @@ enum SettingsCategory {
       SettingsStrings.themeLight,
       SettingsStrings.language,
       SettingsStrings.nowPlayingStyle,
-      SettingsStrings.nowPlayingVinyl,
       SettingsStrings.nowPlayingCassette,
+      'CD 机',
+      'CD Player',
+      '随身听',
+      'Walkman',
       SettingsStrings.navBarPosition,
       SettingsStrings.lyrics,
       SettingsStrings.lyricsStage,
@@ -272,10 +279,12 @@ enum SettingsCategory {
   static List<SettingsCategory> inGroup(SettingsCategoryGroup group) =>
       values.where((c) => c.group == group).toList(growable: false);
 
-  /// Whether [query] (already lower-cased) matches this category.
-  bool matches(String query) =>
-      query.isEmpty ||
-      [title, hint, ...keywords].any((s) => s.toLowerCase().contains(query));
+  /// Whether [query] matches this category (case-insensitive).
+  bool matches(String query) {
+    final q = query.toLowerCase();
+    return q.isEmpty ||
+        [title, hint, ...keywords].any((s) => s.toLowerCase().contains(q));
+  }
 }
 
 List<Widget> _organizeSections() => const [_OrganizeSection()];

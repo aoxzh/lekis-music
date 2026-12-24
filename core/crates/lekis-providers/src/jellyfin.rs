@@ -279,15 +279,18 @@ impl MediaServer for Jellyfin {
             }
             StreamQuality::Transcode { max_kbps } => {
                 // universal 端点：由服务器决定直连还是转码；给个码率上限。
+                // 必须使用 symphonia 0.6 原生支持且适合渐进式 HTTP 流的 MP3 容器，
+                // 不能使用 MPEG-TS（`ts`）：symphonia 0.6 不含 MPEG-TS demuxer，
+                // 移动网络触发转码时会直接报 `no suitable format reader found`。
+                // `Container` 仅声明 symphonia 真实可解码的格式（排除未内置的 Opus）。
                 query.push(("MaxStreamingBitrate", (max_kbps * 1000).to_string()));
                 query.push(("DeviceId", self.device_id.clone()));
-                query.push(("AudioCodec", "aac".to_string()));
-                query.push(("TranscodingContainer", "ts".to_string()));
+                query.push(("AudioCodec", "mp3".to_string()));
+                query.push(("TranscodingContainer", "mp3".to_string()));
                 query.push(("TranscodingProtocol", "http".to_string()));
                 query.push((
                     "Container",
-                    "opus,webm|opus,mp3,aac,m4a|aac,m4b|aac,flac,webma,webm|webma,wav,ogg"
-                        .to_string(),
+                    "mp3,aac,m4a|aac,m4b|aac,flac,alac,m4a|alac,wav,ogg|vorbis".to_string(),
                 ));
                 let url = self.url(
                     &format!("/Audio/{}/universal", encode_path_segment(external_id)),
@@ -969,6 +972,56 @@ mod tests {
     fn path_segments_are_encoded() {
         assert_eq!(encode_path_segment("a1b2-c3_d4"), "a1b2-c3_d4");
         assert_eq!(encode_path_segment("a/b"), "a%2Fb");
+    }
+
+    #[tokio::test]
+    async fn transcode_stream_requests_symphonia_compatible_mp3_container() {
+        let client = Jellyfin::new(
+            SourceKind::Jellyfin,
+            "http://127.0.0.1:9",
+            "secret-token".into(),
+        )
+        .unwrap();
+        *client.user_id.lock().await = Some("u-1".into());
+
+        let original = client
+            .stream("item-1", StreamQuality::Original)
+            .await
+            .unwrap();
+        assert!(original.seekable);
+        assert!(original.url.contains("/Audio/item-1/stream"));
+        assert!(original.url.contains("static=true"));
+
+        let transcode = client
+            .stream("item-1", StreamQuality::Transcode { max_kbps: 320 })
+            .await
+            .unwrap();
+        assert!(!transcode.seekable);
+        let parsed = reqwest::Url::parse(&transcode.url).unwrap();
+        assert_eq!(parsed.path(), "/Audio/item-1/universal");
+        let params: std::collections::HashMap<_, _> = parsed.query_pairs().into_owned().collect();
+        assert_eq!(
+            params.get("MaxStreamingBitrate").map(String::as_str),
+            Some("320000")
+        );
+        assert_eq!(params.get("AudioCodec").map(String::as_str), Some("mp3"));
+        assert_eq!(
+            params.get("TranscodingContainer").map(String::as_str),
+            Some("mp3")
+        );
+        assert_eq!(
+            params.get("TranscodingProtocol").map(String::as_str),
+            Some("http")
+        );
+        let container = params
+            .get("Container")
+            .map(String::as_str)
+            .unwrap_or_default();
+        assert!(
+            !container.contains("opus"),
+            "Symphonia 0.6 has no Opus decoder: {container}"
+        );
+        assert!(container.contains("flac") && container.contains("mp3"));
     }
 }
 

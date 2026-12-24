@@ -20,6 +20,8 @@ import 'cd_controls.dart';
 import 'cd_disc_widget.dart';
 import 'cd_player_theme.dart';
 
+part 'cd_player_deck_parts.dart';
+
 /// 博朗工业设计风全屏便携 CD 机（`NowPlayingStyle.cdPlayer`，型号 M-701）。
 ///
 /// 采用自然木纹桌面 + 奶油白/深胡桃木实体机身 + 左置 CD 碟仓（固定光源蝴蝶彩虹衍射 +
@@ -222,18 +224,25 @@ class _CdPlayerDeckViewState extends ConsumerState<CdPlayerDeckView>
                       final availH = math.max(0.0, constraints.maxHeight - 20);
                       // 机身经典宽高比（左方碟仓 + 右侧竖条控键区 ≈ 1.19 : 1）
                       const aspect = 1.19;
-                      // 顶部预留 10% 空间给掀开的亚克力上盖透视折边
-                      final maxChassisH = availH / 1.10;
-                      final chassisW = math
-                          .min(availW, maxChassisH * aspect)
-                          .clamp(0.0, 620.0);
-                      final chassisH = chassisW / aspect;
-                      if (chassisW < 60 || chassisH < 50) {
-                        return const SizedBox.shrink();
-                      }
-
+                      // 顶部预留 14% 空间给 95.5° 掀开的亚克力上盖，确保永不碰顶栏
+                      final maxChassisH = availH / 1.14;
                       final sideBySideLyrics =
                           showLyrics && constraints.maxWidth >= 760;
+
+                      final targetW = sideBySideLyrics
+                          ? math
+                                .min(
+                                  constraints.maxWidth * 0.54 - 24,
+                                  maxChassisH * aspect,
+                                )
+                                .clamp(0.0, 560.0)
+                          : math
+                                .min(availW, maxChassisH * aspect)
+                                .clamp(0.0, 600.0);
+                      final targetH = targetW / aspect;
+                      if (targetW < 60 || targetH < 50) {
+                        return const SizedBox.shrink();
+                      }
 
                       final deckBody = AnimatedBuilder(
                         animation: _mountAnim,
@@ -244,8 +253,8 @@ class _CdPlayerDeckViewState extends ConsumerState<CdPlayerDeckView>
                           return MediaQuery.withClampedTextScaling(
                             maxScaleFactor: 1.0,
                             child: _BraunCdChassis(
-                              width: chassisW,
-                              height: chassisH,
+                              width: targetW,
+                              height: targetH,
                               palette: palette,
                               cover: coverWidget,
                               isPlaying: playback.isPlaying,
@@ -255,6 +264,8 @@ class _CdPlayerDeckViewState extends ConsumerState<CdPlayerDeckView>
                               mountPulse: pulse,
                               trackIndex: trackNumber,
                               lcdSeconds: lcdSeconds,
+                              isRemainingTime:
+                                  _showRemaining && playback.durationMs > 0,
                               volume: playback.volume,
                               volumePercent: volumePercent,
                               repeat: playback.repeat,
@@ -282,28 +293,13 @@ class _CdPlayerDeckViewState extends ConsumerState<CdPlayerDeckView>
                       );
 
                       if (sideBySideLyrics) {
-                        final splitW = math
-                            .min(constraints.maxWidth * 0.54, maxChassisH * aspect)
-                            .clamp(0.0, 560.0);
-                        final splitH = splitW / aspect;
                         return Padding(
                           padding: const EdgeInsets.symmetric(horizontal: 20),
                           child: Row(
                             children: [
                               Expanded(
                                 flex: 6,
-                                child: Center(
-                                  child: Padding(
-                                    padding: EdgeInsets.only(top: splitH * 0.06),
-                                    child: SizedBox(
-                                      width: splitW,
-                                      height: splitH,
-                                      child: FittedBox(
-                                        child: deckBody,
-                                      ),
-                                    ),
-                                  ),
-                                ),
+                                child: Center(child: deckBody),
                               ),
                               const SizedBox(width: 20),
                               Expanded(
@@ -322,10 +318,7 @@ class _CdPlayerDeckViewState extends ConsumerState<CdPlayerDeckView>
                       return Stack(
                         alignment: Alignment.center,
                         children: [
-                          Padding(
-                            padding: EdgeInsets.only(top: chassisH * 0.055),
-                            child: deckBody,
-                          ),
+                          deckBody,
                           if (showLyrics)
                             Positioned.fill(
                               child: Padding(
@@ -346,7 +339,7 @@ class _CdPlayerDeckViewState extends ConsumerState<CdPlayerDeckView>
                   ),
                 ),
 
-                // 底部桌面触感圆钮 + 轻蚀刻曲目信息
+                // 底部桌面触感圆钮 + 轻蚀刻曲目信息与进度条
                 Padding(
                   padding: const EdgeInsets.fromLTRB(20, 4, 20, 14),
                   child: Row(
@@ -388,6 +381,18 @@ class _CdPlayerDeckViewState extends ConsumerState<CdPlayerDeckView>
                                   fontSize: 11.5,
                                   color: palette.deskText.withValues(
                                     alpha: 0.72,
+                                  ),
+                                ),
+                              ),
+                            if (playback.hasTrack && playback.durationMs > 0)
+                              Padding(
+                                padding: const EdgeInsets.only(top: 6),
+                                child: _CdDeskProgressBar(
+                                  palette: palette,
+                                  progress: (positionMs / playback.durationMs)
+                                      .clamp(0.0, 1.0),
+                                  onSeek: (fraction) => actions.seek(
+                                    (fraction * playback.durationMs).round(),
                                   ),
                                 ),
                               ),
@@ -540,6 +545,7 @@ class _BraunCdChassis extends StatelessWidget {
     required this.mountPulse,
     required this.trackIndex,
     required this.lcdSeconds,
+    required this.isRemainingTime,
     required this.volume,
     required this.volumePercent,
     required this.repeat,
@@ -569,6 +575,7 @@ class _BraunCdChassis extends StatelessWidget {
   final double mountPulse;
   final int trackIndex;
   final int lcdSeconds;
+  final bool isRemainingTime;
   final double volume;
   final int volumePercent;
   final RepeatModeDto repeat;
@@ -595,17 +602,24 @@ class _BraunCdChassis extends StatelessWidget {
     final radius = (u * 3.1).clamp(8.0, 20.0);
     final leftW = width * 0.808;
     final rightW = width - leftW;
+    // 将掀盖所需的顶部净空纳进自身布局盒，确保掀开盖缘完全处于命中测试区域内。
+    final lidHeadroom = height * 0.115;
 
     return SizedBox(
       width: width,
-      height: height,
+      height: height + lidHeadroom,
       child: Stack(
         clipBehavior: Clip.none,
         children: [
           // 机身本体（含多层方向投影：复刻 0.35cqw .. 5cqw 7cqw 10cqw 实体厚度感）
-          Container(
+          Positioned(
+            top: lidHeadroom,
+            left: 0,
             width: width,
             height: height,
+            child: Container(
+              width: width,
+              height: height,
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(radius),
               boxShadow: [
@@ -664,6 +678,7 @@ class _BraunCdChassis extends StatelessWidget {
                           child: CdBayWidget(
                             cover: cover,
                             isPlaying: isPlaying,
+                            hasTrack: hasTrack,
                             lidOpen: lidOpen,
                             reducedMotion: reducedMotion,
                             palette: p,
@@ -709,6 +724,7 @@ class _BraunCdChassis extends StatelessWidget {
                             hasTrack: hasTrack,
                             trackIndex: trackIndex,
                             displaySeconds: lcdSeconds,
+                            isRemaining: isRemainingTime,
                             volumePercent: volumePercent,
                             repeat: repeat,
                             shuffle: shuffle,
@@ -846,13 +862,14 @@ class _BraunCdChassis extends StatelessWidget {
               ),
             ),
           ),
+          ),
 
-          // 顶层 3D 茶色半透明亚克力上盖（精准覆盖左侧方形碟仓壳体）
+          // 顶层 3D 茶色半透明亚克力上盖（精准覆盖左侧方形碟仓壳体及上方掀开热区）
           Positioned(
             top: 0,
             left: 0,
             width: leftW,
-            height: height,
+            height: height + lidHeadroom,
             child: CdAcrylicLid(
               isOpen: lidOpen,
               reducedMotion: reducedMotion,
@@ -860,127 +877,11 @@ class _BraunCdChassis extends StatelessWidget {
               onToggle: onToggleLid,
               width: leftW,
               height: height,
+              cornerRadius: radius,
+              headroom: lidHeadroom,
             ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-/// 机身外壳倒角光影绘制器：模拟顶部/左侧亮边与底部/右侧 3D 厚度折边。
-class _ChassisBevelPainter extends CustomPainter {
-  const _ChassisBevelPainter({
-    required this.palette,
-    required this.cornerRadius,
-    this.roundLeft = true,
-    this.roundRight = true,
-  });
-
-  final CdPlayerPalette palette;
-  final double cornerRadius;
-  final bool roundLeft;
-  final bool roundRight;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final rect = Offset.zero & size;
-    final rrect = RRect.fromRectAndCorners(
-      rect.deflate(0.75),
-      topLeft: roundLeft ? Radius.circular(cornerRadius) : Radius.zero,
-      bottomLeft: roundLeft ? Radius.circular(cornerRadius) : Radius.zero,
-      topRight: roundRight ? Radius.circular(cornerRadius) : Radius.zero,
-      bottomRight: roundRight ? Radius.circular(cornerRadius) : Radius.zero,
-    );
-
-    // 底部与右侧物理厚度渐暗（底沿立体倒角）
-    canvas.drawRect(
-      Rect.fromLTWH(0, size.height * 0.94, size.width, size.height * 0.06),
-      Paint()
-        ..shader = LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [
-            Colors.transparent,
-            palette.chassisAoShadow.withValues(alpha: 0.65),
-          ],
-        ).createShader(
-          Rect.fromLTWH(0, size.height * 0.94, size.width, size.height * 0.06),
-        ),
-    );
-
-    // 顶部与左侧细锐高光描边
-    canvas.drawRRect(
-      rrect,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.4
-        ..shader = LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            palette.chassisRimHighlight,
-            Colors.transparent,
-            palette.chassisAoShadow,
-          ],
-          stops: const [0.0, 0.46, 1.0],
-        ).createShader(rect),
-    );
-  }
-
-  @override
-  bool shouldRepaint(_ChassisBevelPainter old) =>
-      old.palette != palette || old.cornerRadius != cornerRadius;
-}
-
-/// CD 机桌面歌词浮层卡片（与浅木/胡桃木桌面融合的磨砂玻璃卡片）。
-class _CdLyricsCard extends StatelessWidget {
-  const _CdLyricsCard({
-    required this.palette,
-    required this.trackId,
-    required this.lowPower,
-  });
-
-  final CdPlayerPalette palette;
-  final int? trackId;
-  final bool lowPower;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      decoration: BoxDecoration(
-        color: palette.isDarkDesk
-            ? const Color(0xD91A1410)
-            : const Color(0xE0261C14),
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(
-          color: Colors.white.withValues(alpha: 0.14),
-          width: 1,
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.30),
-            blurRadius: 20,
-            offset: const Offset(0, 8),
-          ),
-        ],
-      ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(18),
-        child: Theme(
-          data: lekisOnMediaTheme(
-            scene: const Color(0xFF1A1410),
-            foreground: const Color(0xFFF8F5FC),
-            accent: palette.accentOrange,
-            onAccent: const Color(0xFF1A1410),
-          ),
-          child: LyricsView(
-            key: ValueKey('cd-lyrics-$trackId'),
-            trackId: trackId,
-            compact: true,
-            lowPower: lowPower,
-          ),
-        ),
       ),
     );
   }

@@ -276,13 +276,12 @@ class L10n {
   String get nowPlayingStyle =>
       pick('播放页样式', 'Now Playing Style', zhTw: '播放頁樣式', ja: '再生画面スタイル');
   String get nowPlayingStyleHint => pick(
-    '切换正在播放页的主视觉呈现：经典封面、黑胶唱片、复古磁带、随身听卡座或博朗工业风 CD 机。',
-    'Choose the Now Playing visual: classic cover, spinning vinyl, cassette, Walkman deck, or Braun-style portable CD player.',
-    zhTw: '切換正在播放頁的主視覺呈現：經典封面、黑膠唱片、復古卡帶、隨身聽卡座或博朗工業風 CD 機。',
-    ja: '再生画面のビジュアルを選択します：カバー、レコード、カセット、ウォークマンデッキ、またはポータブル CD プレーヤー。',
+    '切换正在播放页的主视觉呈现：经典封面、复古磁带、随身听卡座或博朗工业风 CD 机。',
+    'Choose the Now Playing visual: classic cover, cassette, Walkman deck, or Braun-style portable CD player.',
+    zhTw: '切換正在播放頁的主視覺呈現：經典封面、復古卡帶、隨身聽卡座或博朗工業風 CD 機。',
+    ja: '再生画面のビジュアルを選択します：カバー、カセット、ウォークマンデッキ、またはポータブル CD プレーヤー。',
   );
   String get styleCover => pick('封面', 'Cover', zhTw: '封面', ja: 'カバー');
-  String get styleVinyl => pick('黑胶唱片', 'Vinyl', zhTw: '黑膠唱片', ja: 'レコード');
   String get styleCassette => pick('磁带', 'Cassette', zhTw: '卡帶', ja: 'カセット');
   String get styleWalkman =>
       pick('随身听卡座', 'Walkman', zhTw: '隨身聽卡座', ja: 'ウォークマン');

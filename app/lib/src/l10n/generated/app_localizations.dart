@@ -4244,7 +4244,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsNowPlayingStyleHint.
   ///
   /// In en, this message translates to:
-  /// **'Choose the Now Playing visual: classic cover, spinning vinyl with tonearm, or cassette'**
+  /// **'Choose the Now Playing visual: classic cover, cassette, Walkman deck, or portable CD player'**
   String get settingsNowPlayingStyleHint;
 
   /// No description provided for @settingsNowPlayingCover.
@@ -4252,12 +4252,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Cover'**
   String get settingsNowPlayingCover;
-
-  /// No description provided for @settingsNowPlayingVinyl.
-  ///
-  /// In en, this message translates to:
-  /// **'Vinyl'**
-  String get settingsNowPlayingVinyl;
 
   /// No description provided for @settingsNowPlayingCassette.
   ///

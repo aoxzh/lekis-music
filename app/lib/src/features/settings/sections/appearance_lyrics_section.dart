@@ -75,7 +75,6 @@ class _AppearanceSection extends ConsumerWidget {
             value: npStyle,
             choices: [
               SettingsChoice(NowPlayingStyle.cover, l10n.styleCover),
-              SettingsChoice(NowPlayingStyle.vinyl, l10n.styleVinyl),
               SettingsChoice(NowPlayingStyle.cassette, l10n.styleCassette),
               SettingsChoice(NowPlayingStyle.walkman, l10n.styleWalkman),
               SettingsChoice(NowPlayingStyle.cdPlayer, l10n.styleCdPlayer),
@@ -145,7 +144,6 @@ class _AppearanceSection extends ConsumerWidget {
               children: [
                 for (final (styleValue, label) in [
                   (NowPlayingStyle.cover, l10n.styleCover),
-                  (NowPlayingStyle.vinyl, l10n.styleVinyl),
                   (NowPlayingStyle.cassette, l10n.styleCassette),
                   (NowPlayingStyle.walkman, l10n.styleWalkman),
                   (NowPlayingStyle.cdPlayer, l10n.styleCdPlayer),

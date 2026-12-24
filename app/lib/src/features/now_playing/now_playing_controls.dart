@@ -299,7 +299,6 @@ class _NowPlayingTitle extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final track = ref.watch(currentTrackProvider).value;
-    final style = ref.watch(nowPlayingStyleProvider);
     final titleStyle = Theme.of(context).textTheme.titleLarge
         ?.copyWith(fontWeight: FontWeight.w700);
     final titleText = track?.title ?? context.l10n.notPlaying;
@@ -340,9 +339,6 @@ class _NowPlayingTitle extends ConsumerWidget {
       );
     }
 
-    // 黑胶模式下封面被压在唱片中央小纸标里，在宽屏标题区左侧补一枚精致方封面缩略图，
-    // 既恢复完整专辑封面的视觉情绪传达，也平衡左右两栏的视觉重心。
-    final showVinylSleeve = style == NowPlayingStyle.vinyl;
     final metaColumn = Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -356,72 +352,7 @@ class _NowPlayingTitle extends ConsumerWidget {
         ),
       ],
     );
-    if (!showVinylSleeve) return withActions(metaColumn);
-
-    return withActions(
-      Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          _VinylSleeveThumbnail(track: track),
-          const SizedBox(width: LekisSpacing.md),
-          Expanded(child: metaColumn),
-        ],
-      ),
-    );
-  }
-}
-
-/// 黑胶宽屏标题区旁展示的完整方形专辑封面预览（点击可直达专辑页）。
-class _VinylSleeveThumbnail extends ConsumerWidget {
-  const _VinylSleeveThumbnail({required this.track});
-
-  final TrackDto track;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final artwork = ref.watch(currentArtworkProvider).value;
-    final albumId = track.albumId;
-    final thumb = Container(
-      key: const ValueKey('now-playing.vinyl-sleeve'),
-      width: 52,
-      height: 52,
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(LekisRadius.sm),
-        border: Border.all(
-          color: Colors.white.withValues(alpha: 0.18),
-          width: 0.8,
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.34),
-            blurRadius: 12,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(LekisRadius.sm - 0.8),
-        child: ArtworkImage(
-          hash: artwork?.hash,
-          radius: 0,
-          placeholderSeed: track.id.hashCode,
-          placeholderLabel: track.title,
-        ),
-      ),
-    );
-    if (albumId == null) return thumb;
-    return MouseRegion(
-      cursor: SystemMouseCursors.click,
-      child: GestureDetector(
-        onTap: () => Navigator.of(
-          context,
-        ).push(AlbumDetailPage.route(albumId.toInt())),
-        child: Tooltip(
-          message: track.albumTitle ?? context.l10n.pick('查看专辑', 'View album'),
-          child: thumb,
-        ),
-      ),
-    );
+    return withActions(metaColumn);
   }
 }
 

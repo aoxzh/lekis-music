@@ -12,7 +12,7 @@
 //! 和用户音量合成一个系数乘一次；比特完美独占链路会明确忽略它（保持源码位模式）。
 //! 设置页已经暴露这个开关，桥接层通过通用的 `get_setting` / `set_setting` 读写。
 
-use crate::selection::{self, NetworkContext, Reachability, SourceHealth};
+use crate::selection::{self, MobileStreamQuality, NetworkContext, Reachability, SourceHealth};
 use lekis_library::{Library, TrackFile};
 use lekis_playback::engine::ResolveRequest;
 use lekis_playback::{MediaLocation, MediaSource};
@@ -34,6 +34,8 @@ pub(crate) struct Resolver {
     credentials: Arc<dyn crate::CredentialStore>,
     /// `playback.replaygain` 的当前值（启动时和每次设置时由 core 写入，避免每首歌查一次库）。
     replaygain_mode: std::sync::RwLock<ReplayGainMode>,
+    /// `network.mobile_stream_quality` 的当前值（外出 / 移动网络时服务器源转码档位）。
+    mobile_stream_quality: std::sync::RwLock<MobileStreamQuality>,
     /// 「在其他设备上播放」推过来的远端曲目（CST-03）。
     connect: Arc<crate::connect::media::RemoteMediaRegistry>,
     /// NAS / 远端流媒体自动播放缓存（OFF-03）。
@@ -101,6 +103,7 @@ impl Resolver {
             servers: Mutex::new(HashMap::new()),
             credentials,
             replaygain_mode: std::sync::RwLock::new(ReplayGainMode::default()),
+            mobile_stream_quality: std::sync::RwLock::new(MobileStreamQuality::default()),
             connect: Arc::default(),
             stream_cache: None,
         }
@@ -131,6 +134,20 @@ impl Resolver {
         if let Ok(mut m) = self.replaygain_mode.write() {
             *m = mode;
         }
+    }
+
+    /// 更新移动网络 / 外出时的流媒体音质策略（下一首开始生效）。
+    pub(crate) fn set_mobile_stream_quality(&self, quality: MobileStreamQuality) {
+        if let Ok(mut slot) = self.mobile_stream_quality.write() {
+            *slot = quality;
+        }
+    }
+
+    fn mobile_stream_quality(&self) -> MobileStreamQuality {
+        self.mobile_stream_quality
+            .read()
+            .map(|q| *q)
+            .unwrap_or_default()
     }
 
     /// 当前 ReplayGain 模式（测试用）。
@@ -316,9 +333,17 @@ impl Resolver {
 
         match self.resolve_candidates(track_id, files.clone(), net).await {
             Ok((best, media)) => {
-                // 后台把刚起播的 NAS / 远端曲目写入 LRU 播放缓存（OFF-03）。
-                if let Some(sc) = &self.stream_cache {
-                    sc.schedule_cache(track_id, best.source_id, best.source_kind, media.clone());
+                // 仅在家庭网络（Home）下后台缓存原画文件，避免移动数据双倍流量消耗
+                // 或把有损转码流写入缓存污染后续家庭 Wi-Fi 下的无损播放（OFF-03）。
+                if net == NetworkContext::Home {
+                    if let Some(sc) = &self.stream_cache {
+                        sc.schedule_cache(
+                            track_id,
+                            best.source_id,
+                            best.source_kind,
+                            media.clone(),
+                        );
+                    }
                 }
                 Ok(media)
             }
@@ -515,7 +540,8 @@ impl Resolver {
             });
         }
         let server = self.server_for(file.source_id).await?;
-        let quality = selection::stream_quality_for(file, net);
+        let quality =
+            selection::stream_quality_for_with_mobile(file, net, self.mobile_stream_quality());
         match server.stream(&external_id, quality).await {
             Ok(target) => {
                 self.health.record(file.source_id, Reachability::Reachable);
@@ -1012,6 +1038,22 @@ mod tests {
         assert_eq!(
             selection::stream_quality_for(&f, NetworkContext::Home),
             lekis_providers::StreamQuality::Original
+        );
+        assert_eq!(
+            selection::stream_quality_for_with_mobile(
+                &f,
+                NetworkContext::Away,
+                MobileStreamQuality::Original,
+            ),
+            lekis_providers::StreamQuality::Original
+        );
+        assert_eq!(
+            selection::stream_quality_for_with_mobile(
+                &f,
+                NetworkContext::Away,
+                MobileStreamQuality::Kbps192,
+            ),
+            lekis_providers::StreamQuality::Transcode { max_kbps: 192 }
         );
     }
 }

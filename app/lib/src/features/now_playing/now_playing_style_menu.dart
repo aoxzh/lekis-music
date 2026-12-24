@@ -5,7 +5,7 @@ import 'package:lekis/src/theme/theme.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// 正在播放页 / 歌词页通用的「切换播放样式」弹出菜单按钮：
-/// 支持随时在「封面 / 黑胶唱片 / 磁带 / 随身听卡座 / CD 机」五种样式间一键切换。
+/// 支持随时在「封面 / 磁带 / 随身听卡座 / CD 机」四种样式间一键切换。
 class NowPlayingStyleMenuButton extends ConsumerWidget {
   const NowPlayingStyleMenuButton({
     super.key,
@@ -22,7 +22,6 @@ class NowPlayingStyleMenuButton extends ConsumerWidget {
 
   static IconData iconFor(NowPlayingStyle style) => switch (style) {
     NowPlayingStyle.cover => Icons.image_outlined,
-    NowPlayingStyle.vinyl => Icons.album_outlined,
     NowPlayingStyle.cassette => Icons.voicemail_rounded,
     NowPlayingStyle.walkman => Icons.radio_outlined,
     NowPlayingStyle.cdPlayer => Icons.disc_full_outlined,
@@ -30,7 +29,6 @@ class NowPlayingStyleMenuButton extends ConsumerWidget {
 
   static String labelFor(L10n l10n, NowPlayingStyle style) => switch (style) {
     NowPlayingStyle.cover => l10n.styleCover,
-    NowPlayingStyle.vinyl => l10n.styleVinyl,
     NowPlayingStyle.cassette => l10n.styleCassette,
     NowPlayingStyle.walkman => l10n.styleWalkman,
     NowPlayingStyle.cdPlayer => l10n.styleCdPlayer,

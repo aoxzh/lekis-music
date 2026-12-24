@@ -1,4 +1,4 @@
-// 正在播放页视觉样式：封面（默认）/ 黑胶唱片 / 磁带 / 随身听卡座（折叠屏专属优化）。
+// 正在播放页视觉样式：封面（默认）/ 磁带 / 随身听卡座（折叠屏专属优化）/ 便携 CD 机。
 //
 // 持久化在核心设置库（`ui.now_playing_style`、`ui.walkman_key_sounds`、
 // `ui.walkman_haptics`），首帧前恢复，支持导入导出备份。
@@ -13,7 +13,6 @@ const String walkmanHapticsSettingKey = 'ui.walkman_haptics';
 
 enum NowPlayingStyle {
   cover('cover'),
-  vinyl('vinyl'),
   cassette('cassette'),
   walkman('walkman'),
   cdPlayer('cd_player');

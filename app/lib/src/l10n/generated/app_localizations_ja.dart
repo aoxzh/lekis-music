@@ -2246,13 +2246,10 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get settingsNowPlayingStyleHint =>
-      '再生画面のビジュアルを選択：クラシックなアートワーク、トーンアーム付き回転レコード、またはカセットテープ';
+      '再生画面のビジュアルを選択：ジャケット、カセットテープ、ウォークマン、またはポータブル CD プレーヤー';
 
   @override
   String get settingsNowPlayingCover => 'ジャケット';
-
-  @override
-  String get settingsNowPlayingVinyl => 'レコード';
 
   @override
   String get settingsNowPlayingCassette => 'カセット';

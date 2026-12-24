@@ -333,6 +333,9 @@ impl Services {
                     });
                 }
             }
+            settings::MOBILE_STREAM_QUALITY => self.resolver.set_mobile_stream_quality(
+                crate::selection::MobileStreamQuality::from_setting(value),
+            ),
             _ => {}
         }
     }
@@ -494,6 +497,7 @@ pub(crate) fn build_services(
                 settings::PLAYBACK_SPEED,
                 settings::SKIP_SILENCE,
                 settings::HOME_SSIDS,
+                settings::MOBILE_STREAM_QUALITY,
             ] {
                 let value = s.library.get_setting(key).await.ok().flatten();
                 s.apply_setting(key, value.as_deref());

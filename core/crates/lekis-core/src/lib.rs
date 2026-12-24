@@ -175,6 +175,8 @@ pub mod settings {
     pub const PODCAST_AUTO_DELETE_PLAYED: &str = "podcast.auto_delete_played";
     /// 家庭 Wi-Fi SSID 列表（逗号或换行分隔；留空时所有 Wi-Fi 均视作在家）。
     pub const HOME_SSIDS: &str = "network.home_ssids";
+    /// 移动网络 / 外出时媒体服务器流媒体音质：`original` / `320`（默认）/ `192` / `128`。
+    pub const MOBILE_STREAM_QUALITY: &str = "network.mobile_stream_quality";
     /// 计费网络 / 低电量下暂停后台扫描与离线下载（`"true"` / `"false"`，默认开）。
     pub const PAUSE_ON_METERED: &str = "network.pause_on_metered";
     /// 离线下载音质档位（OFF-01）：`original`（默认）/ `opus_128` / `opus_192` / `aac_256`。

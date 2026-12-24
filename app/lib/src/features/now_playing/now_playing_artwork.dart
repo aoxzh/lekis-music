@@ -2,10 +2,10 @@ import 'package:flutter/physics.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lekis/src/features/library/widgets/artwork.dart';
+import 'package:lekis/src/features/now_playing/now_playing_cassette.dart';
 import 'package:lekis/src/features/now_playing/now_playing_layout.dart';
 import 'package:lekis/src/features/now_playing/now_playing_providers.dart';
 import 'package:lekis/src/features/now_playing/now_playing_style.dart';
-import 'package:lekis/src/features/now_playing/now_playing_turntable.dart';
 import 'package:lekis/src/features/now_playing/track_dial.dart';
 import 'package:lekis/src/features/player/player_providers.dart';
 import 'package:lekis/src/features/player/queue_view.dart';
@@ -167,9 +167,7 @@ class _NowPlayingArtworkState extends ConsumerState<NowPlayingArtwork>
         ? NowPlayingStyle.cover
         : ref.watch(nowPlayingStyleProvider);
     final isPlaying = ref.watch(playbackProvider.select((s) => s.isPlaying));
-    final progress =
-        artStyle == NowPlayingStyle.cassette ||
-            artStyle == NowPlayingStyle.vinyl
+    final progress = artStyle == NowPlayingStyle.cassette
         ? ref.watch(progressProvider)
         : 0.0;
     final accent = Theme.of(context).colorScheme.primary;
@@ -188,13 +186,6 @@ class _NowPlayingArtworkState extends ConsumerState<NowPlayingArtwork>
       NowPlayingStyle.cover => widget.showDial
           ? TrackDial(cover: coverDeck)
           : coverDeck,
-      NowPlayingStyle.vinyl => VinylRecordArtwork(
-        cover: coverDeck,
-        isPlaying: isPlaying,
-        reducedMotion: reducedMotion,
-        accent: accent,
-        progress: progress,
-      ),
       NowPlayingStyle.cassette ||
       NowPlayingStyle.walkman ||
       NowPlayingStyle.cdPlayer => CassetteArtwork(
@@ -252,10 +243,7 @@ class _NowPlayingArtworkState extends ConsumerState<NowPlayingArtwork>
                     builder: (context, child) {
                       final dx = _swipe.value;
                       final away = (dx / _width).abs().clamp(0.0, 1.0);
-                      // 黑胶唱盘靠唱臂抬落和盘面惯性表达暂停，不做整盘缩放，保持物理锚定感。
-                      final baseScale = artStyle == NowPlayingStyle.vinyl
-                          ? 1.0
-                          : _scale.value;
+                      final baseScale = _scale.value;
                       return Opacity(
                         opacity: (1 - away * 0.55).clamp(0.0, 1.0),
                         child: Transform.translate(

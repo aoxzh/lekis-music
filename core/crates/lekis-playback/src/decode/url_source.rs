@@ -25,7 +25,7 @@
 //! [`MediaLocation::Url`]: crate::MediaLocation::Url
 
 use lekis_types::{ErrorCode, LekisError, Result};
-use reqwest::header::{CONTENT_LENGTH, CONTENT_RANGE, RANGE};
+use reqwest::header::{CONTENT_LENGTH, CONTENT_RANGE, CONTENT_TYPE, RANGE};
 use reqwest::{Method, StatusCode};
 use std::collections::VecDeque;
 use std::io::{Error as IoError, ErrorKind, Read, Seek, SeekFrom};
@@ -73,6 +73,8 @@ pub struct HttpRangeSource {
     chunks: VecDeque<CachedChunk>,
     /// 不可 seek 时的流式响应体。
     stream: Option<Box<dyn Read + Send + Sync>>,
+    /// 服务端返回的规范化 MIME 类型（小写、去掉 `; charset=...`），供 symphonia 探测与排障使用。
+    content_type: Option<String>,
     /// 累计读到的字节数（诊断用）。
     bytes_read: u64,
     /// 累计发出的 HTTP 请求数（诊断用）。
@@ -114,11 +116,17 @@ impl HttpRangeSource {
             len: None,
             chunks: VecDeque::new(),
             stream: None,
+            content_type: None,
             bytes_read: 0,
             requests: 0,
         };
         source.len = source.probe_len()?;
         Ok(source)
+    }
+
+    /// 服务端响应声明的规范化 `Content-Type`（若有）。
+    pub fn content_type(&self) -> Option<&str> {
+        self.content_type.as_deref()
     }
 
     /// 总长度；`None` = 服务器没给（不可 seek）。
@@ -151,6 +159,15 @@ impl HttpRangeSource {
             Ok(resp) => {
                 let status = resp.status();
                 if status.is_success() {
+                    if let Some(ct) = normalized_content_type(resp.headers()) {
+                        if is_non_audio_content_type(&ct) {
+                            return Err(LekisError::new(
+                                ErrorCode::Decode,
+                                format!("server returned non-audio content-type '{ct}'"),
+                            ));
+                        }
+                        self.content_type = Some(ct);
+                    }
                     if let Some(len) = header_u64(resp.headers(), CONTENT_LENGTH) {
                         return Ok(Some(len));
                     }
@@ -184,13 +201,36 @@ impl HttpRangeSource {
             .send(Method::GET, Some("bytes=0-0".to_string()))
             .map_err(|e| LekisError::new(ErrorCode::Network, format!("GET {}: {e}", self.url)))?;
         let status = resp.status();
+        if status.is_success() {
+            if let Some(ct) = normalized_content_type(resp.headers()) {
+                if is_non_audio_content_type(&ct) {
+                    return Err(LekisError::new(
+                        ErrorCode::Decode,
+                        format!("server returned non-audio content-type '{ct}'"),
+                    ));
+                }
+                self.content_type = Some(ct);
+            }
+        }
         if status == StatusCode::PARTIAL_CONTENT {
             return Ok(content_range_total(resp.headers()));
         }
         if is_fatal_status(status) {
             return Err(map_status(status, &self.url));
         }
-        // 服务器忽略了 Range（返回 200 / 或干脆不是 2xx）：当直播流处理。
+        // 服务器忽略了 Range 直接返回 200 OK（例如 Jellyfin/Plex 实时转码流或网络电台）：
+        // 直接复用这条响应体顺序读取，避免再发一次 GET 导致服务端重复拉起 FFmpeg 转码。
+        if status == StatusCode::OK {
+            tracing::debug!(
+                target: "playback::decode",
+                url = %self.url,
+                content_type = ?self.content_type,
+                "server returned 200 for probe range; reusing response as non-seekable stream"
+            );
+            self.stream = Some(Box::new(resp));
+            return Ok(None);
+        }
+        // 其它非 2xx 响应：退化成不可 seek 的顺序流，后续首次 read 再做一次普通 GET。
         tracing::debug!(
             target: "playback::decode",
             url = %self.url,
@@ -483,6 +523,26 @@ fn content_range_total(headers: &reqwest::header::HeaderMap) -> Option<u64> {
     total.parse::<u64>().ok()
 }
 
+/// 读取并规范化 `Content-Type` 头（仅保留主类型，去掉 `; charset=...` 并转小写）。
+fn normalized_content_type(headers: &reqwest::header::HeaderMap) -> Option<String> {
+    let raw = headers.get(CONTENT_TYPE)?.to_str().ok()?;
+    let mime = raw.split(';').next()?.trim().to_ascii_lowercase();
+    (!mime.is_empty()).then_some(mime)
+}
+
+/// 明确不属于音频流的响应类型（常见于反代登录页、群晖入口页或错误 JSON/XML）。
+fn is_non_audio_content_type(mime: &str) -> bool {
+    matches!(
+        mime,
+        "text/html"
+            | "application/xhtml+xml"
+            | "application/json"
+            | "text/plain"
+            | "application/xml"
+            | "text/xml"
+    )
+}
+
 /// 把 HTTP 状态码映射成播放侧的 [`ErrorCode`]。
 fn map_status(status: StatusCode, url: &str) -> LekisError {
     let code = match status {
@@ -558,6 +618,7 @@ mod tests {
         /// 请求必须带这个头，否则 401。
         required_header: Option<(String, String)>,
         drop_get_requests: usize,
+        content_type: Option<String>,
     }
 
     impl Behaviour {
@@ -570,6 +631,7 @@ mod tests {
                 head_status: 200,
                 required_header: None,
                 drop_get_requests: 0,
+                content_type: None,
             }
         }
     }
@@ -745,6 +807,9 @@ mod tests {
 
         if method == "HEAD" {
             write!(stream, "HTTP/1.1 {} HEAD\r\n", behaviour.head_status)?;
+            if let Some(ct) = &behaviour.content_type {
+                write!(stream, "Content-Type: {ct}\r\n")?;
+            }
             if behaviour.send_length {
                 write!(stream, "Content-Length: {}\r\n", behaviour.body.len())?;
             }
@@ -779,6 +844,9 @@ mod tests {
         }
 
         write!(stream, "HTTP/1.1 200 OK\r\n")?;
+        if let Some(ct) = &behaviour.content_type {
+            write!(stream, "Content-Type: {ct}\r\n")?;
+        }
         if behaviour.send_length {
             write!(stream, "Content-Length: {}\r\n", behaviour.body.len())?;
         }
@@ -919,18 +987,20 @@ mod tests {
         }
     }
 
-    /// 服务器不发 `Content-Length`、也不支持 Range：不可 seek，但顺序读照常。
+    /// 服务器不发 `Content-Length`、也不支持 Range：不可 seek，复用探测响应顺序读完，只发一次 GET。
     #[test]
     fn without_length_is_not_seekable_but_still_reads() {
         let body = pattern(9_000);
         let mut behaviour = Behaviour::new(body.clone());
         behaviour.send_length = false;
         behaviour.support_range = false;
+        behaviour.content_type = Some("audio/mpeg; charset=binary".to_string());
         let server = FakeServer::start(behaviour);
 
         let mut source = open(&server, Vec::new());
         assert_eq!(source.byte_len(), None);
         assert!(!source.is_seekable(), "没有长度时必须报不可 seek");
+        assert_eq!(source.content_type(), Some("audio/mpeg"));
 
         let mut got = Vec::new();
         let mut buf = [0u8; 1_024];
@@ -942,6 +1012,25 @@ mod tests {
             got.extend_from_slice(&buf[..n]);
         }
         assert_eq!(got, body);
+        let get_count = server
+            .recorded()
+            .iter()
+            .filter(|r| r.method == "GET")
+            .count();
+        assert_eq!(get_count, 1, "200 OK 流式响应应直接复用，不应重复发 GET");
+    }
+
+    /// 外网反代或门户返回 HTML 页时，明确报 Decode 并携带 Content-Type。
+    #[test]
+    fn rejects_html_content_type_with_clear_error() {
+        let mut behaviour = Behaviour::new(b"<html>login</html>".to_vec());
+        behaviour.content_type = Some("text/html; charset=utf-8".to_string());
+        let server = FakeServer::start(behaviour);
+
+        let err = HttpRangeSource::with_client(test_client(), server.url("/stream"), Vec::new())
+            .expect_err("HTML 响应必须报错");
+        assert_eq!(err.code, ErrorCode::Decode);
+        assert!(err.message.contains("text/html"), "unexpected error: {err}");
     }
 
     /// HEAD 不给长度但 Range 探测能拿到：变成可 seek。

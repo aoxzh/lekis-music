@@ -11,7 +11,7 @@ import 'package:lekis/src/features/now_playing/now_playing_artwork.dart';
 import 'package:lekis/src/features/now_playing/now_playing_page.dart';
 import 'package:lekis/src/features/now_playing/now_playing_providers.dart';
 import 'package:lekis/src/features/now_playing/now_playing_style.dart';
-import 'package:lekis/src/features/now_playing/now_playing_turntable.dart';
+import 'package:lekis/src/features/now_playing/now_playing_cassette.dart';
 import 'package:lekis/src/features/now_playing/track_dial.dart';
 import 'package:lekis/src/features/player/player_providers.dart';
 import 'package:lekis/src/features/settings/settings_categories.dart';
@@ -138,11 +138,11 @@ void main() {
     testWidgets('select, seek and leave track dial at $size', (tester) async {
       final container = _container(
         pane: NowPlayingPane.cover,
-        style: NowPlayingStyle.vinyl,
+        style: NowPlayingStyle.cassette,
       );
       addTearDown(container.dispose);
       await _pumpDesktop(tester, container, size: size);
-      expect(find.byType(VinylRecordArtwork), findsOneWidget);
+      expect(find.byType(CassetteArtwork), findsOneWidget);
       await tester.tap(find.text('曲目刻度'));
       await tester.pumpAndSettle();
       final dial = find.byType(TrackDial);
@@ -206,7 +206,7 @@ void main() {
       await tester.tap(find.text('返回封面'));
       await tester.pumpAndSettle();
       expect(dial, findsNothing);
-      expect(find.byType(VinylRecordArtwork), findsOneWidget);
+      expect(find.byType(CassetteArtwork), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   }
@@ -284,20 +284,18 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('NowPlayingStyle switches between vinyl and cassette visuals', (
+  testWidgets('NowPlayingStyle switches between cover and cassette visuals', (
     tester,
   ) async {
-    final vinylContainer = _container(style: NowPlayingStyle.vinyl);
-    addTearDown(vinylContainer.dispose);
-    await _pumpDesktop(tester, vinylContainer);
-    expect(find.byType(VinylRecordArtwork), findsOneWidget);
+    final coverContainer = _container(style: NowPlayingStyle.cover);
+    addTearDown(coverContainer.dispose);
+    await _pumpDesktop(tester, coverContainer);
     expect(find.byType(CassetteArtwork), findsNothing);
 
     final cassetteContainer = _container(style: NowPlayingStyle.cassette);
     addTearDown(cassetteContainer.dispose);
     await _pumpDesktop(tester, cassetteContainer);
     expect(find.byType(CassetteArtwork), findsOneWidget);
-    expect(find.byType(VinylRecordArtwork), findsNothing);
   });
 
   testWidgets('lyrics settings are merged inside Appearance category', (
@@ -311,7 +309,7 @@ void main() {
 
     expect(SettingsCategory.values.where((c) => c.name == 'lyrics'), isEmpty);
     expect(SettingsCategory.appearance.matches('歌词'), isTrue);
-    expect(SettingsCategory.appearance.matches('黑胶'), isTrue);
+    expect(SettingsCategory.appearance.matches('CD 机'), isTrue);
 
     await tester.pumpWidget(
       ProviderScope(

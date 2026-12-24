@@ -2,12 +2,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lekis/src/bridge/core_events.dart';
 import 'package:lekis/src/bridge/dto.dart';
+import 'package:lekis/src/features/now_playing/cd_player/cd_disc_widget.dart';
 import 'package:lekis/src/features/now_playing/now_playing_page.dart';
 import 'package:lekis/src/features/now_playing/now_playing_providers.dart';
 import 'package:lekis/src/features/now_playing/now_playing_style.dart';
-import 'package:lekis/src/features/now_playing/now_playing_turntable.dart';
 import 'package:lekis/src/features/player/player_providers.dart';
-import 'package:lekis/src/features/player/widgets/player_controls.dart';
 import 'package:lekis/src/theme/theme.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -115,160 +114,44 @@ Widget _host({
 }
 
 void main() {
-  group('VinylRecordArtwork physics & reducedMotion', () {
-    test('tonearm parks off-platter when paused and tracks grooves linearly', () {
-      // Paused always returns to the arm rest regardless of track progress.
-      for (final p in const [0.0, 0.35, 0.93, 1.0]) {
-        expect(
-          VinylRecordArtwork.tonearmAngleFor(isPlaying: false, progress: p),
-          VinylRecordArtwork.restTonearmAngleRad,
-        );
-      }
-
-      // Playing sweeps strictly linearly from outer groove to inner groove.
-      final start = VinylRecordArtwork.tonearmAngleFor(
-        isPlaying: true,
-        progress: 0.0,
-      );
-      final mid = VinylRecordArtwork.tonearmAngleFor(
-        isPlaying: true,
-        progress: 0.5,
-      );
-      final end = VinylRecordArtwork.tonearmAngleFor(
-        isPlaying: true,
-        progress: 1.0,
-      );
-      expect(start, VinylRecordArtwork.playStartTonearmAngleRad);
-      expect(end, VinylRecordArtwork.playEndTonearmAngleRad);
-      expect(mid, closeTo((start + end) / 2, 1e-6));
-      expect(VinylRecordArtwork.restTonearmAngleRad, lessThan(start));
-      expect(start, lessThan(end));
-    });
-
-    testWidgets(
-      'wide vinyl layout shows sleeve preview and aligns seek bar with volume',
-      (tester) async {
-        final container = _cdContainer(style: NowPlayingStyle.vinyl);
-        addTearDown(container.dispose);
-
-        tester.view.physicalSize = const Size(1280, 820);
-        tester.view.devicePixelRatio = 1;
-        addTearDown(tester.view.reset);
-
-        await tester.pumpWidget(
-          _host(container: container, size: const Size(1280, 820)),
-        );
-        await tester.pumpAndSettle();
-
-        expect(find.byType(VinylRecordArtwork), findsOneWidget);
-        expect(
-          find.byKey(const ValueKey('now-playing.vinyl-sleeve')),
-          findsOneWidget,
-        );
-        // SeekBar and VolumeControl share identical left and right alignment rails.
-        final seekRect = tester.getRect(find.byType(SeekBar));
-        final volumeFinder = find.byType(VolumeControl);
-        if (volumeFinder.evaluate().isNotEmpty) {
-          final volumeRect = tester.getRect(volumeFinder);
-          expect(volumeRect.left, closeTo(seekRect.left, 1));
-          expect(volumeRect.right, closeTo(seekRect.right, 1));
-        }
-        expect(tester.takeException(), isNull);
-      },
-    );
-
-    testWidgets('spins with inertia and settles to zero frames after pause', (
-      tester,
-    ) async {
-      await tester.pumpWidget(
-        const MaterialApp(
-          home: Scaffold(
-            body: Center(
-              child: SizedBox.square(
-                dimension: 280,
-                child: VinylRecordArtwork(
-                  cover: ColoredBox(color: Colors.amber),
-                  isPlaying: true,
-                  reducedMotion: false,
-                  progress: 0.35,
-                ),
-              ),
-            ),
-          ),
-        ),
-      );
-
-      // 播放中旋转 Ticker 运行，转动一段时间
-      await tester.pump(const Duration(milliseconds: 500));
-      expect(find.byKey(VinylRecordArtwork.vinylKey), findsOneWidget);
-
-      // 切换暂停：惯性滑行后应自动停止 Ticker，不再持续调度帧
-      await tester.pumpWidget(
-        const MaterialApp(
-          home: Scaffold(
-            body: Center(
-              child: SizedBox.square(
-                dimension: 280,
-                child: VinylRecordArtwork(
-                  cover: ColoredBox(color: Colors.amber),
-                  isPlaying: false,
-                  reducedMotion: false,
-                  progress: 0.35,
-                ),
-              ),
-            ),
-          ),
-        ),
-      );
-
-      // 推进足够时间让惯性停稳且唱臂归位
-      for (var i = 0; i < 60; i++) {
-        await tester.pump(const Duration(milliseconds: 50));
-      }
-      expect(tester.binding.hasScheduledFrame, isFalse);
-      expect(tester.takeException(), isNull);
-    });
-
-    testWidgets('reducedMotion keeps vinyl completely still without ticker', (
-      tester,
-    ) async {
-      await tester.pumpWidget(
-        const MaterialApp(
-          home: Scaffold(
-            body: Center(
-              child: SizedBox.square(
-                dimension: 260,
-                child: VinylRecordArtwork(
-                  cover: ColoredBox(color: Colors.teal),
-                  isPlaying: true,
-                  reducedMotion: true,
-                ),
-              ),
-            ),
-          ),
-        ),
-      );
-
-      await tester.pump();
-      expect(tester.binding.hasScheduledFrame, isFalse);
-    });
-  });
-
   group('NowPlayingStyle.cdPlayer', () {
-    test('round-trips storage value and reports isFullDeck', () {
+    test('round-trips storage value, reports isFullDeck, and migrates legacy vinyl', () {
       expect(
         NowPlayingStyle.fromStorage(NowPlayingStyle.cdPlayer.storageValue),
         NowPlayingStyle.cdPlayer,
       );
       expect(NowPlayingStyle.cdPlayer.storageValue, 'cd_player');
       expect(NowPlayingStyle.cdPlayer.isFullDeck, isTrue);
-      expect(NowPlayingStyle.vinyl.isFullDeck, isFalse);
+      expect(NowPlayingStyle.cover.isFullDeck, isFalse);
+      // Previously saved 'vinyl' preference cleanly falls back to standard cover.
+      expect(NowPlayingStyle.fromStorage('vinyl'), NowPlayingStyle.cover);
+    });
+
+    test('open acrylic lid stays compact and resolution-independent across heights', () {
+      for (final height in const [240.0, 380.0, 560.0, 900.0]) {
+        final matrix = CdAcrylicLid.lidTransformFor(
+          angleRad: CdAcrylicLid.openAngleRad,
+          height: height,
+        );
+        // Project the lid's front edge corners (x = ±width/2, y = height, z = 0)
+        // in topCenter pivot coordinates.
+        final halfW = height * 0.95 / 2;
+        final v = matrix.storage;
+        // Column-major 4x4: x' = v[0]*x, y' = v[5]*y, w = v[7]*y + v[15]
+        final projectedY = (v[5] * height) / (v[7] * height + v[15]);
+        final projectedHalfW = (v[0] * halfW) / (v[7] * height + v[15]);
+
+        // Open lid rises ~10% of chassis height above rear hinges (never huge).
+        expect(-projectedY / height, inInclusiveRange(0.07, 0.13));
+        // Perspective flare stays subtle (< 8% wider than chassis, never exploding).
+        expect(projectedHalfW / halfW, inInclusiveRange(1.01, 1.08));
+      }
     });
 
     testWidgets(
       'switches one-tap from standard Now Playing into CD Player and back',
       (tester) async {
-        final container = _cdContainer(style: NowPlayingStyle.vinyl);
+        final container = _cdContainer(style: NowPlayingStyle.cassette);
         addTearDown(container.dispose);
 
         await tester.pumpWidget(
@@ -297,23 +180,39 @@ void main() {
         expect(find.byKey(const ValueKey('cd-player.key.play')), findsOneWidget);
         expect(find.byKey(const ValueKey('cd-player.volume')), findsOneWidget);
         expect(find.byKey(const ValueKey('cd-player.lcd')), findsOneWidget);
+        expect(find.byKey(const ValueKey('cd-player.progress')), findsOneWidget);
 
-        // 交互测试：开盖状态下点击 LCD 切换剩余时间、切换桌面材质、合盖并再次点击亚克力盖掀开
+        // 交互测试：点击 LCD 切换剩余时间、切换桌面材质、直接点掀开盖缘合盖并再点亚克力盖掀开
         await tester.tap(find.byKey(const ValueKey('cd-player.lcd')));
         await tester.pump();
         await tester.tap(find.byKey(const ValueKey('cd-player.toggle-desk')));
         await tester.pump();
-        await tester.tap(find.byKey(const ValueKey('cd-player.toggle-lid')));
+        expect(
+          find.byKey(const ValueKey('cd-player.lid.open-edge')),
+          findsOneWidget,
+        );
+        await tester.tap(find.byKey(const ValueKey('cd-player.lid.open-edge')));
         await tester.pump();
+        expect(
+          find.byKey(const ValueKey('cd-player.lid.open-edge')),
+          findsNothing,
+        );
         await tester.tap(find.byKey(const ValueKey('cd-player.lid')));
         await tester.pump();
+        expect(
+          find.byKey(const ValueKey('cd-player.lid.open-edge')),
+          findsOneWidget,
+        );
 
-        // 一键退出回原黑胶样式
+        // 一键退出回原磁带样式
         await tester.tap(find.byKey(const ValueKey('cd-player.exit')));
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 50));
 
-        expect(container.read(nowPlayingStyleProvider), NowPlayingStyle.vinyl);
+        expect(
+          container.read(nowPlayingStyleProvider),
+          NowPlayingStyle.cassette,
+        );
         expect(tester.takeException(), isNull);
       },
     );
@@ -323,6 +222,7 @@ void main() {
       Size(390, 844),
       Size(844, 390),
       Size(1024, 600),
+      Size(1280, 820),
     ]) {
       testWidgets(
         'renders cleanly at ${viewport.width.toInt()}x${viewport.height.toInt()} without overflow',

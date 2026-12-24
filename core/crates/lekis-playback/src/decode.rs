@@ -140,15 +140,17 @@ pub fn open_decoder(media: &MediaSource, handle: &Handle) -> Result<Box<dyn Deco
         MediaLocation::Url { url, headers } => {
             let ext = extension_of_url(url);
             let source = HttpRangeSource::new(url.clone(), headers.clone())?;
+            let mime = source.content_type().map(str::to_owned);
             tracing::debug!(
                 target: "playback::decode",
                 %url,
                 byte_len = ?source.byte_len(),
                 seekable = source.is_seekable(),
+                content_type = ?mime,
                 headers = headers.len(),
                 "opened http range source"
             );
-            open_for_source(Box::new(source), ext.as_deref())?
+            open_for_source_with_mime(Box::new(source), ext.as_deref(), mime.as_deref())?
         }
     };
     if let Some((start_ms, end_ms)) = media.range_ms {
@@ -161,8 +163,16 @@ pub fn open_decoder(media: &MediaSource, handle: &Handle) -> Result<Box<dyn Deco
 
 /// 根据扩展名和文件魔数路由到对应的解码器（APE / TTA / DSD 走纯 Rust 专用解码器，其余走 symphonia）。
 fn open_for_source(
+    source: Box<dyn symphonia::core::io::MediaSource + Send + Sync>,
+    ext: Option<&str>,
+) -> Result<Box<dyn Decoder>> {
+    open_for_source_with_mime(source, ext, None)
+}
+
+fn open_for_source_with_mime(
     mut source: Box<dyn symphonia::core::io::MediaSource + Send + Sync>,
     ext: Option<&str>,
+    mime: Option<&str>,
 ) -> Result<Box<dyn Decoder>> {
     let ext_lower = ext.map(str::to_ascii_lowercase);
     match ext_lower.as_deref() {
@@ -185,7 +195,9 @@ fn open_for_source(
             }
         }
     }
-    Ok(Box::new(SymphoniaDecoder::open_source(source, ext)?))
+    Ok(Box::new(SymphoniaDecoder::open_source_with_mime(
+        source, ext, mime,
+    )?))
 }
 
 /// 从路径里取小写扩展名（symphonia 用它猜容器格式）。

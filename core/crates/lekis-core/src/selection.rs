@@ -180,17 +180,62 @@ impl SourceHealth {
     }
 }
 
-/// 网络环境相关的辅助：在外时对服务器源要求转码以省流量（PLY-08）。
-pub fn stream_quality_for(file: &TrackFile, net: NetworkContext) -> StreamQuality {
+/// 移动网络 / 外出时对媒体服务器源的流媒体音质策略（`network.mobile_stream_quality`）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum MobileStreamQuality {
+    /// 直接播放原文件（不触发服务端转码）。
+    Original,
+    /// 转码到 320 kbps（默认，兼顾音质与流量）。
+    #[default]
+    Kbps320,
+    /// 转码到 192 kbps。
+    Kbps192,
+    /// 转码到 128 kbps。
+    Kbps128,
+}
+
+impl MobileStreamQuality {
+    /// 设置项字符串 → 枚举；未知或空值默认为 `Kbps320`。
+    pub fn from_setting(value: Option<&str>) -> Self {
+        match value.map(str::trim) {
+            Some("original") | Some("lossless") => Self::Original,
+            Some("192") => Self::Kbps192,
+            Some("128") => Self::Kbps128,
+            _ => Self::Kbps320,
+        }
+    }
+
+    /// 转换为提供方请求使用的 [`StreamQuality`]。
+    pub fn to_stream_quality(self) -> StreamQuality {
+        match self {
+            Self::Original => StreamQuality::Original,
+            Self::Kbps320 => StreamQuality::Transcode { max_kbps: 320 },
+            Self::Kbps192 => StreamQuality::Transcode { max_kbps: 192 },
+            Self::Kbps128 => StreamQuality::Transcode { max_kbps: 128 },
+        }
+    }
+}
+
+/// 网络环境相关的辅助：在外时按用户设置的移动网络音质决定直连或转码（PLY-08）。
+pub fn stream_quality_for_with_mobile(
+    file: &TrackFile,
+    net: NetworkContext,
+    mobile: MobileStreamQuality,
+) -> StreamQuality {
     match (net, file.source_kind) {
-        // 在外用服务器源：默认转码到 320kbps，避免蜂窝流量爆掉。
+        // 在外用服务器源：按用户配置决定原画直连或指定码率转码。
         (NetworkContext::Away, SourceKind::OpenSubsonic)
         | (NetworkContext::Away, SourceKind::Jellyfin)
         | (NetworkContext::Away, SourceKind::Emby)
-        | (NetworkContext::Away, SourceKind::Plex) => StreamQuality::Transcode { max_kbps: 320 },
+        | (NetworkContext::Away, SourceKind::Plex) => mobile.to_stream_quality(),
         // 在家或者文件系统类源：要原文件（PLY-05 比特完美）。
         _ => StreamQuality::Original,
     }
+}
+
+/// 网络环境相关的辅助：在外时默认对服务器源要求 320 kbps 转码以省流量（PLY-08）。
+pub fn stream_quality_for(file: &TrackFile, net: NetworkContext) -> StreamQuality {
+    stream_quality_for_with_mobile(file, net, MobileStreamQuality::default())
 }
 
 #[cfg(test)]

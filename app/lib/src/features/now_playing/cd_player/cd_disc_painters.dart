@@ -510,100 +510,156 @@ class _CdSpindleHubPainter extends CustomPainter {
       old.palette != palette || old.crispLatches != crispLatches;
 }
 
-/// 闭合/运动中的茶色半透明亚克力上盖绘制器。
+/// 闭合/运动/掀开共用同一块茶色半透明亚克力上盖绘制器。
+///
+/// 左侧圆角与机身主壳体严格对齐，右侧平直紧贴分模缝；随开合角度平滑移动镜面斜光，
+/// 并在底沿（掀开时位于最上方可视棱边）呈现清晰的 3D 亚克力板材切面高光与指扣凹口。
 class _AcrylicLidPainter extends CustomPainter {
   const _AcrylicLidPainter({
     required this.palette,
     required this.openFraction,
+    required this.cornerRadius,
   });
 
   final CdPlayerPalette palette;
   final double openFraction;
+  final double cornerRadius;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final r = size.width * 0.042;
     final rect = Offset.zero & size;
-    final rrect = RRect.fromRectAndRadius(rect, Radius.circular(r));
+    final seamR = const Radius.circular(1.5);
+    final outerR = Radius.circular(cornerRadius);
+    final rrect = RRect.fromRectAndCorners(
+      rect,
+      topLeft: outerR,
+      bottomLeft: outerR,
+      topRight: seamR,
+      bottomRight: seamR,
+    );
 
-    // 1. 茶色半透明亚克力底色（随开合在通透与深茶色间微调）
+    // 1. 茶色半透明亚克力本体（掀开大斜角时因入射角增大而呈现更深沉的茶色折射）
     final lidColor = Color.lerp(
       palette.lidTint,
       palette.lidOpenGlaze,
-      openFraction * 0.65,
+      openFraction * 0.72,
     )!;
     canvas.drawRRect(rrect, Paint()..color = lidColor);
 
-    // 2. 对角窗光反光条（复刻 .lid:before 的玻璃镜面斜光）
+    // 2. 随角度移动的镜面窗光条（开合过程产生真实玻璃扫光）
     canvas.save();
     canvas.clipRRect(rrect);
+    final shift = (openFraction - 0.5) * 0.22;
     canvas.drawRect(
       rect,
       Paint()
         ..shader = LinearGradient(
-          begin: const Alignment(-0.85, -1.0),
-          end: const Alignment(0.95, 1.0),
+          begin: Alignment(-0.85 + shift, -1.0),
+          end: Alignment(0.95 + shift, 1.0),
           colors: [
-            Colors.white.withValues(alpha: 0.22),
-            Colors.white.withValues(alpha: 0.06),
+            Colors.white.withValues(alpha: 0.20),
+            Colors.white.withValues(alpha: 0.05),
             Colors.transparent,
-            Colors.white.withValues(alpha: 0.14),
+            Colors.white.withValues(alpha: 0.16),
             Colors.white.withValues(alpha: 0.02),
             Colors.transparent,
-            Colors.black.withValues(alpha: 0.10),
+            Colors.black.withValues(alpha: 0.12),
           ],
-          stops: const [0.0, 0.16, 0.24, 0.36, 0.45, 0.68, 1.0],
+          stops: const [0.0, 0.15, 0.24, 0.37, 0.46, 0.70, 1.0],
         ).createShader(rect),
     );
-    canvas.restore();
 
-    // 3. 亚克力厚边立体高光描边（顶部和底部更锐利）
-    canvas.drawRRect(
-      rrect.deflate(0.75),
+    // 3. 底沿（前缘）亚克力板材切面厚度带：掀开后在顶沿呈现温润透光厚玻璃边
+    final edgeBandH = (size.height * (0.016 + openFraction * 0.055)).clamp(
+      3.0,
+      26.0,
+    );
+    final frontEdgeRect = Rect.fromLTWH(
+      0,
+      size.height - edgeBandH,
+      size.width,
+      edgeBandH,
+    );
+    canvas.drawRect(
+      frontEdgeRect,
       Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.5
         ..shader = LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
           colors: [
-            Colors.white.withValues(alpha: 0.56),
-            Colors.white.withValues(alpha: 0.14),
-            Colors.black.withValues(alpha: 0.22),
-            Colors.white.withValues(alpha: 0.42),
+            Colors.transparent,
+            Colors.white.withValues(alpha: 0.14 + openFraction * 0.14),
+            Colors.white.withValues(alpha: 0.36 + openFraction * 0.18),
           ],
-          stops: const [0.0, 0.25, 0.85, 1.0],
+          stops: const [0.0, 0.55, 1.0],
+        ).createShader(frontEdgeRect),
+    );
+    canvas.restore();
+
+    // 4. 亚克力板材立体高光描边（贴合左圆角 + 右平直分模缝）
+    canvas.drawRRect(
+      rrect.deflate(0.75),
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.4
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            Colors.white.withValues(alpha: 0.50),
+            Colors.white.withValues(alpha: 0.14),
+            Colors.black.withValues(alpha: 0.20),
+            Colors.white.withValues(alpha: 0.58),
+          ],
+          stops: const [0.0, 0.26, 0.84, 1.0],
         ).createShader(rect),
     );
 
-    // 4. 闭合时居中的蚀刻品牌徽标（M&M 风格，橙色中间点缀）
-    final logoAlpha = (1.0 - openFraction * 2.2).clamp(0.0, 1.0);
+    // 5. 前沿居中指扣凹槽（闭合时引导掀盖，掀开时成为顶沿精致折边指示）
+    final gripW = (size.width * 0.15).clamp(24.0, 64.0);
+    final gripH = (size.height * 0.011).clamp(2.2, 4.5);
+    final gripRect = RRect.fromRectAndRadius(
+      Rect.fromCenter(
+        center: Offset(size.width * 0.5, size.height - gripH * 2.1),
+        width: gripW,
+        height: gripH,
+      ),
+      Radius.circular(gripH * 0.5),
+    );
+    canvas.drawRRect(
+      gripRect,
+      Paint()
+        ..color = Colors.white.withValues(alpha: 0.34 + openFraction * 0.24),
+    );
+
+    // 6. 闭合时轻蚀刻精密型号微标（与机身左下 M701 呼应，掀开后自然淡隐）
+    final logoAlpha = (1.0 - openFraction * 2.4).clamp(0.0, 1.0);
     if (logoAlpha > 0.02) {
-      final fontSize = (size.width * 0.065).clamp(11.0, 24.0);
+      final fontSize = (size.width * 0.036).clamp(9.0, 14.0);
       final span = TextSpan(
         style: TextStyle(
           fontSize: fontSize,
-          fontWeight: FontWeight.w700,
-          letterSpacing: fontSize * 0.08,
+          fontWeight: FontWeight.w600,
+          letterSpacing: fontSize * 0.28,
           height: 1.0,
         ),
         children: [
           TextSpan(
-            text: 'M',
+            text: 'LEKIS ',
             style: TextStyle(
-              color: const Color(0xFFFFFDF1).withValues(alpha: 0.90 * logoAlpha),
+              color: const Color(0xFFFFFDF1).withValues(alpha: 0.72 * logoAlpha),
             ),
           ),
           TextSpan(
-            text: '&',
+            text: '·',
             style: TextStyle(
-              color: palette.accentOrange.withValues(alpha: 0.95 * logoAlpha),
+              color: palette.accentOrange.withValues(alpha: 0.92 * logoAlpha),
             ),
           ),
           TextSpan(
-            text: 'M',
+            text: ' CD',
             style: TextStyle(
-              color: const Color(0xFFFFFDF1).withValues(alpha: 0.90 * logoAlpha),
+              color: const Color(0xFFFFFDF1).withValues(alpha: 0.72 * logoAlpha),
             ),
           ),
         ],
@@ -616,7 +672,7 @@ class _AcrylicLidPainter extends CustomPainter {
         canvas,
         Offset(
           (size.width - tp.width) / 2,
-          size.height * 0.865 - tp.height / 2,
+          size.height * 0.915 - tp.height / 2,
         ),
       );
     }
@@ -624,57 +680,7 @@ class _AcrylicLidPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_AcrylicLidPainter old) =>
-      old.palette != palette || old.openFraction != openFraction;
-}
-
-/// 舱盖掀开后顶部可见的梯形透视茶色亚克力折边（还原截图顶部掀开状态）。
-class _OpenLidEdgePainter extends CustomPainter {
-  const _OpenLidEdgePainter({required this.palette});
-
-  final CdPlayerPalette palette;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final inset = size.width * 0.04;
-    final path = Path()
-      ..moveTo(0, 0)
-      ..lineTo(size.width, 0)
-      ..lineTo(size.width - inset, size.height)
-      ..lineTo(inset, size.height)
-      ..close();
-
-    canvas.drawPath(
-      path,
-      Paint()
-        ..shader = LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            palette.lidOpenGlaze.withValues(alpha: 0.85),
-            palette.lidOpenGlaze.withValues(alpha: 0.55),
-            const Color(0xFF3E2918).withValues(alpha: 0.78),
-          ],
-        ).createShader(Offset.zero & size),
-    );
-
-    // 顶部锐利透光玻璃边
-    canvas.drawLine(
-      const Offset(0, 0.75),
-      Offset(size.width, 0.75),
-      Paint()
-        ..strokeWidth = 1.4
-        ..color = Colors.white.withValues(alpha: 0.55),
-    );
-    // 两侧透视棱边
-    canvas.drawPath(
-      path,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.0
-        ..color = Colors.white.withValues(alpha: 0.26),
-    );
-  }
-
-  @override
-  bool shouldRepaint(_OpenLidEdgePainter old) => old.palette != palette;
+      old.palette != palette ||
+      old.openFraction != openFraction ||
+      old.cornerRadius != cornerRadius;
 }

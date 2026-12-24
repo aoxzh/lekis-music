@@ -263,6 +263,7 @@ async fn run_download_inner(
     let resolver = s.resolver.clone();
     let (file, mut media) = resolver.resolve_file(track_id).await?;
     // 媒体服务器源在非原画档位时，直接请求服务端转码流（OFF-01）。
+    let mut server_transcoded_mp3 = false;
     if let (Some(max_kbps), Some(ext_id)) = (profile.max_kbps(), file.external_id.as_deref()) {
         if matches!(
             file.source_kind,
@@ -283,6 +284,12 @@ async fn run_download_inner(
                         url: target.url,
                         headers: target.headers,
                     };
+                    server_transcoded_mp3 = matches!(
+                        file.source_kind,
+                        lekis_types::SourceKind::OpenSubsonic
+                            | lekis_types::SourceKind::Jellyfin
+                            | lekis_types::SourceKind::Emby
+                    );
                 }
             }
         }
@@ -290,7 +297,11 @@ async fn run_download_inner(
     if cancel.load(Ordering::Relaxed) {
         return Err(LekisError::new(ErrorCode::Io, "cancelled"));
     }
-    let ext = extension_for(&file, &media);
+    let ext = if server_transcoded_mp3 {
+        "mp3".to_string()
+    } else {
+        extension_for(&file, &media)
+    };
     let final_path = s
         .config
         .data_dir

@@ -2227,13 +2227,11 @@ class AppLocalizationsZh extends AppLocalizations {
   String get settingsNowPlayingStyle => '播放页样式';
 
   @override
-  String get settingsNowPlayingStyleHint => '切换正在播放页主视觉：经典封面、黑胶唱片（带旋转与唱臂）或复古磁带';
+  String get settingsNowPlayingStyleHint =>
+      '切换正在播放页主视觉：经典封面、复古磁带、随身听卡座或便携 CD 机';
 
   @override
   String get settingsNowPlayingCover => '封面';
-
-  @override
-  String get settingsNowPlayingVinyl => '黑胶唱片';
 
   @override
   String get settingsNowPlayingCassette => '磁带';
@@ -5665,13 +5663,11 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get settingsNowPlayingStyle => '播放頁樣式';
 
   @override
-  String get settingsNowPlayingStyleHint => '切換正在播放頁主視覺：經典封面、黑膠唱片（帶旋轉與唱臂）或復古磁帶';
+  String get settingsNowPlayingStyleHint =>
+      '切換正在播放頁主視覺：經典封面、復古卡帶、隨身聽卡座或便攜 CD 機';
 
   @override
   String get settingsNowPlayingCover => '封面';
-
-  @override
-  String get settingsNowPlayingVinyl => '黑膠唱片';
 
   @override
   String get settingsNowPlayingCassette => '磁帶';

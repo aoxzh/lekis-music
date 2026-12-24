@@ -28,6 +28,8 @@ const _backupKeys = [
   SettingKeys.gapless,
   SettingKeys.video,
   SettingKeys.replayGain,
+  SettingKeys.homeSsids,
+  SettingKeys.mobileStreamQuality,
   SettingKeys.outputDevice,
   SettingKeys.outputMode,
   themeSettingKey,

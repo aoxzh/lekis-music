@@ -358,6 +358,7 @@ class CdLcdDisplay extends StatelessWidget {
     required this.hasTrack,
     required this.trackIndex,
     required this.displaySeconds,
+    this.isRemaining = false,
     required this.volumePercent,
     required this.repeat,
     required this.shuffle,
@@ -371,6 +372,7 @@ class CdLcdDisplay extends StatelessWidget {
   final bool hasTrack;
   final int trackIndex;
   final int displaySeconds;
+  final bool isRemaining;
   final int volumePercent;
   final RepeatModeDto repeat;
   final ShuffleModeDto shuffle;
@@ -415,6 +417,7 @@ class CdLcdDisplay extends StatelessWidget {
               hasTrack: hasTrack,
               trackIndex: trackIndex,
               displaySeconds: displaySeconds,
+              isRemaining: isRemaining,
               volumePercent: volumePercent,
               repeat: repeat,
               shuffle: shuffle,
@@ -433,6 +436,7 @@ class _CdLcdPainter extends CustomPainter {
     required this.hasTrack,
     required this.trackIndex,
     required this.displaySeconds,
+    required this.isRemaining,
     required this.volumePercent,
     required this.repeat,
     required this.shuffle,
@@ -443,6 +447,7 @@ class _CdLcdPainter extends CustomPainter {
   final bool hasTrack;
   final int trackIndex;
   final int displaySeconds;
+  final bool isRemaining;
   final int volumePercent;
   final RepeatModeDto repeat;
   final ShuffleModeDto shuffle;
@@ -557,7 +562,15 @@ class _CdLcdPainter extends CustomPainter {
       );
     }
 
-    // 2. 中央大 7 段计时器（MM:SS）
+    // 2. 中央大 7 段计时器（MM:SS，剩余时间模式在左侧亮起负号横段）
+    if (isRemaining) {
+      final minusRect = RRect.fromRectAndRadius(
+        Rect.fromLTWH(w * 0.214, h * 0.47, w * 0.028, math.max(1.4, h * 0.07)),
+        Radius.circular(h * 0.03),
+      );
+      canvas.drawRRect(minusRect, glowPaint);
+      canvas.drawRRect(minusRect, onPaint);
+    }
     final clampedSec = displaySeconds.clamp(0, 5999);
     final mins = (clampedSec ~/ 60).clamp(0, 99);
     final secs = clampedSec % 60;
@@ -732,6 +745,7 @@ class _CdLcdPainter extends CustomPainter {
       old.hasTrack != hasTrack ||
       old.trackIndex != trackIndex ||
       old.displaySeconds != displaySeconds ||
+      old.isRemaining != isRemaining ||
       old.volumePercent != volumePercent ||
       old.repeat != repeat ||
       old.shuffle != shuffle;

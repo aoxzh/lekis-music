@@ -252,6 +252,20 @@ class _PlaybackSection extends ConsumerWidget {
       settingProvider(SettingKeys.podcastAutoDeletePlayed),
     );
     final homeSsids = ref.watch(settingProvider(SettingKeys.homeSsids));
+    final mobileQualitySetting = ref.watch(
+      settingProvider(SettingKeys.mobileStreamQuality),
+    );
+    const mobileQualityOptions = ['original', '320', '192', '128'];
+    final rawMobileQuality = (mobileQualitySetting.value ?? '320').trim();
+    final mobileQuality = mobileQualityOptions.contains(rawMobileQuality)
+        ? rawMobileQuality
+        : '320';
+    String mobileQualityLabel(String value) => switch (value) {
+      'original' => L10n.tr('原画直连（不转码）', 'Original (Direct Play)'),
+      '192' => L10n.tr('192 kbps（省流量）', '192 kbps (Data Saver)'),
+      '128' => L10n.tr('128 kbps（极省流量）', '128 kbps (Low Data)'),
+      _ => L10n.tr('320 kbps（推荐）', '320 kbps (Recommended)'),
+    };
     final replayGain = ref.watch(settingProvider(SettingKeys.replayGain));
     final rgMode = ReplayGainMode.fromStorage(replayGain.value);
     final colors = context.lekisColors;
@@ -566,6 +580,60 @@ class _PlaybackSection extends ConsumerWidget {
             rootNavigator: true,
           ).push(CarModePage.route()),
         ),
+        if (desktop)
+          SettingsDropdownTile<String>(
+            key: const ValueKey('network.mobile-stream-quality'),
+            icon: Icons.signal_cellular_alt_rounded,
+            title: L10n.tr('移动网络播放音质', 'Cellular Streaming Quality'),
+            subtitle: L10n.tr(
+              '外出使用移动网络播放 Jellyfin / Emby / Subsonic / Plex 时，选择直连原文件或服务端转码码率',
+              'Choose direct play or server transcoding bitrate for Jellyfin / Emby / Subsonic / Plex on mobile data',
+            ),
+            value: mobileQuality,
+            choices: [
+              for (final q in mobileQualityOptions)
+                SettingsChoice(q, mobileQualityLabel(q)),
+            ],
+            onChanged: (q) => settingsGuard(
+              context,
+              () => ref
+                  .read(
+                    settingProvider(SettingKeys.mobileStreamQuality).notifier,
+                  )
+                  .set(q),
+            ),
+          )
+        else
+          SettingsBlockTile(
+            key: const ValueKey('network.mobile-stream-quality'),
+            icon: Icons.signal_cellular_alt_rounded,
+            title: L10n.tr('移动网络播放音质', 'Cellular Streaming Quality'),
+            hint: L10n.tr(
+              '外出使用移动网络播放媒体服务器时，选择直连原文件或服务端转码码率',
+              'Choose direct play or server transcoding bitrate on mobile data',
+            ),
+            child: Wrap(
+              spacing: LekisSpacing.sm,
+              runSpacing: LekisSpacing.xs,
+              children: [
+                for (final q in mobileQualityOptions)
+                  LekisChoiceChip(
+                    label: mobileQualityLabel(q),
+                    selected: mobileQuality == q,
+                    onSelected: (_) => settingsGuard(
+                      context,
+                      () => ref
+                          .read(
+                            settingProvider(
+                              SettingKeys.mobileStreamQuality,
+                            ).notifier,
+                          )
+                          .set(q),
+                    ),
+                  ),
+              ],
+            ),
+          ),
         SettingsTile(
           key: const ValueKey('network.home-ssids'),
           icon: Icons.wifi_find_rounded,

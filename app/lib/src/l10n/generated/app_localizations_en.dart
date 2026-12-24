@@ -2292,13 +2292,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsNowPlayingStyleHint =>
-      'Choose the Now Playing visual: classic cover, spinning vinyl with tonearm, or cassette';
+      'Choose the Now Playing visual: classic cover, cassette, Walkman deck, or portable CD player';
 
   @override
   String get settingsNowPlayingCover => 'Cover';
-
-  @override
-  String get settingsNowPlayingVinyl => 'Vinyl';
 
   @override
   String get settingsNowPlayingCassette => 'Cassette';
