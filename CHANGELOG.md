@@ -2,6 +2,28 @@
 
 格式参照 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号用语义化版本；只记用户看得见的变化和影响发布的工程变更，内部重构和测试不列。
 
+## [1.4.2] - 2026-12-24
+
+### 修复
+
+- **修复实时转码流与网络电台播放 30 秒超时断流问题**：移除 `HttpRangeSource` 客户端级 30 秒总时长超时（仅对有界 `HEAD` 与 256 KiB `Range` 分块请求施加单次超时，长连接改用 `tcp_keepalive`），彻底解决 Jellyfin / Emby / Plex / Subsonic 移动网络实时转码与电台播满 30 秒被掐断的问题；同步修复 `Accept-Ranges: none`、预取偏移计算、不可 seek 流拒绝随机跳转以及日志/错误信息中 URL 查询串凭据脱敏。
+- **修复 Plex 移动网络转码与媒体服务器多处缺陷**：
+  - 修正 Plex 通用转码器端点为 `/music/:/transcode/universal/start.mp3`、`path=/library/metadata/{id}`、`maxAudioBitrate` 单位（kbps）与 `audioCodec=mp3`。
+  - 修复 DLNA `album_artwork` 误将整首 FLAC 音频当封面拉进内存及 `TotalMatches = 0` 分页截断问题。
+  - 修复 Jellyfin `scrobble` 优先调用 `/Users/{uid}/PlayedItems/{id}`，避免 `PositionTicks: 0` 虽回 204 却不计播放次数的问题。
+  - 修复双地址服务器 `FailoverServer` 漏转发收藏与歌单同步接口、多源回退跳过媒体服务器副本、离线转码误产 `.opus` / 二次转码 / `.view` 扩展名、以及删除/更新音源时残留 VFS 句柄和孤立缓存文件的问题。
+- **修复解码与播放核心细节**：修复 `SymphoniaDecoder` 跨多包 `skip_frames` 落点偏早、不可 seek 流失败跳转污染进度条/DSP/交叉淡入淡出、以及多源试听保留播放后丢失 EQ 以外控制句柄的问题。
+- **修复 Flutter 端崩溃与交互缺陷**：
+  - 修复随身听卡座无封面切歌时在 `build` 内同步 `setState` / `ui.Image.dispose` 的隐患。
+  - 修复车载大屏窄屏标题/Tab/竖屏播控区溢出、切 Tab 竞态与队列点击截断队列问题；修复封面滑动 `NaN` 除零保护、遥控迷你条上滑误开本地播放页、播客 OPML 导入异步 `mounted` 校验与搜索框同步、歌词倍速外推漂移与窄屏底栏溢出、`F11` 无曲目/重复推栈、导航栏与分段控件文本裁切。
+
+### 精修与美化
+
+- **复古磁带样式全面重做**：修复扁宽容器横向拉伸，升级烟熏半透明聚碳酸酯外壳、四角十字螺丝、`A / C-90` 与 `HIGH BIAS · CrO₂` 纸质贴纸微印、玻璃扫光带仓、同心光泽氧化铁卷盘与穿梭磁带丝带、梯形读写桥与压带毡垫。
+- **便携 CD 机与随身听卡座进一步打磨**：CD 机首次打开自动跟随系统深/浅色切换胡桃木与暖橡木桌面、极矮横屏右侧栏防溢出、底部进度条扩大触控热区并增加拖拽光晕、音量滚轮完善无障碍语义；随身听外屏与悬停形态补齐样式切换菜单，状态指示灯遵循减少动态设置。
+- **桌面全屏舞台视觉升级**：改用封面取色驱动的 `lekisOnMediaTheme` 与 `BackdropFilter` 磨砂玻璃浮条，退出键移入 `SafeArea`，矮屏封面自适应防溢出。
+- **新增「计费网络与低电量省流」设置**：在「设置 › 播放」打通 `network.pause_on_metered`，计费热点或低电量时自动暂停后台流媒体整曲缓存，并纳入配置备份与搜索。
+
 ## [1.4.1] - 2026-12-24
 
 ### 修复
