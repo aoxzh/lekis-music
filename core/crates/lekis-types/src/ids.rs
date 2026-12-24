@@ -155,6 +155,41 @@ impl TrackUid {
     }
 }
 
+/// 设备 ID（首次启动时生成，存在本机数据目录）。
+#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct DeviceId(pub String);
+
+impl DeviceId {
+    /// 生成一个新的设备 ID（UUIDv7，带时间顺序）。
+    pub fn generate() -> Self {
+        Self(uuid::Uuid::now_v7().to_string())
+    }
+}
+
+/// 插件 ID（反向域名格式，例如 `com.example.lrclib`）。
+#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct PluginId(pub String);
+
+impl fmt::Display for TrackUid {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl fmt::Display for DeviceId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl fmt::Display for PluginId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -203,40 +238,5 @@ mod tests {
         // 字面量：TrackUid 会写进同步日志和共享索引，算法一旦改变，所有设备的数据都会对不上。
         // 如果这条断言失败，说明你改了算法——这需要一个 ADR 和迁移方案，而不是改这个值。
         assert_eq!(a.0, "h:47f8b2199bcdc0d5");
-    }
-}
-
-/// 设备 ID（首次启动时生成，存在本机数据目录）。
-#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
-#[serde(transparent)]
-pub struct DeviceId(pub String);
-
-impl DeviceId {
-    /// 生成一个新的设备 ID（UUIDv7，带时间顺序）。
-    pub fn generate() -> Self {
-        Self(uuid::Uuid::now_v7().to_string())
-    }
-}
-
-/// 插件 ID（反向域名格式，例如 `com.example.lrclib`）。
-#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
-#[serde(transparent)]
-pub struct PluginId(pub String);
-
-impl fmt::Display for TrackUid {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&self.0)
-    }
-}
-
-impl fmt::Display for DeviceId {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&self.0)
-    }
-}
-
-impl fmt::Display for PluginId {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&self.0)
     }
 }

@@ -84,165 +84,6 @@ impl LekisCore {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::{CoreConfig, PlatformServices};
-    use base64::Engine;
-    use lekis_library::{ScannedFile, ScannedTags};
-    use lekis_scanner::tags::{read_cover_art, read_lyrics, LoftyTagReader, TagReader};
-    use lekis_types::{SourceConfig, SourceKind, TrackQuery, TrackSort};
-    use lekis_vfs::partial::PartialFile;
-    use std::fs;
-
-    const FLAC: &str = concat!(
-        "ZkxhQwAAACIBkAGQAADlAADlAfQA8AAAAZCivb5qX62tYkOTeWw2miT8hAAALAwAAABMYXZmNjMuMS4xMDIBAAAA",
-        "FAAAAGVuY29kZXI9TGF2ZjYzLjEuMTAy//h0CAABjyROAAAD2wd8CqwNOw8CD+YP2+WZjL3eaWNgqPSOnmHI/s8A",
-        "LUoJiJFCklZDEGEMmlCYJgRgIYEYXVMjJ2pKFBYLJZGEdkGEMQwTURJCULSkZNcjEySFiRQlLUxDRhBi8pIoEYC",
-        "GBBhaMI5iDFySiLCUCGAgwjJrumJiyJIiRSWXyMuomFihIUCGBBghka2TWUUKIiSKVIYQZO6iwjARgWJYRl6em",
-        "vVBMRIJgsJkjCGTutRZEiIoUkxOpyMIMCDAQYCZCwsIxWQxH3ZSQlEUKUIwgYIMQYIGBBggwIDVuA=="
-    );
-
-    #[test]
-    fn names_stay_in_the_chosen_directory_and_fit_the_filesystem() {
-        let mut tags = TrackTagOverrides {
-            title: Some("../../bad\\name".into()),
-            ..Default::default()
-        };
-        for bad in ["../{title}", "{title}/x", "{unknown}", "{title", "{title}}"] {
-            assert!(filename(bad, &tags, false).is_err());
-        }
-        assert_eq!(filename("{title}", &tags, false).unwrap(), "_.._bad_name");
-        assert_eq!(filename("NUL", &tags, false).unwrap(), "_NUL");
-        tags.title = Some("曲".repeat(120));
-        assert_eq!(filename("{title}", &tags, false).unwrap(), "曲".repeat(73));
-        assert!(filename("{track}", &tags, false).is_err());
-    }
-
-    #[tokio::test]
-    async fn album_reports_missing_files_and_single_track_keeps_existing_copy() {
-        let root = tempfile::tempdir().unwrap();
-        let source_dir = root.path().join("source");
-        let output_dir = root.path().join("export");
-        fs::create_dir(&source_dir).unwrap();
-        fs::create_dir(&output_dir).unwrap();
-        let bytes = base64::engine::general_purpose::STANDARD
-            .decode(FLAC)
-            .unwrap();
-        fs::write(source_dir.join("a.flac"), &bytes).unwrap();
-        let lyric = "[00:00.007]First & second";
-        fs::write(source_dir.join("a.lrc"), lyric).unwrap();
-        image::RgbImage::new(2, 2)
-            .save(source_dir.join("a.png"))
-            .unwrap();
-        let core = LekisCore::with_runtime(
-            CoreConfig::for_tests(root.path()),
-            PlatformServices::in_memory(),
-            tokio::runtime::Handle::current(),
-        )
-        .unwrap();
-        let library = &core.services.library;
-        let source_id = library
-            .add_source(SourceConfig {
-                id: None,
-                kind: SourceKind::Local,
-                name: "Fixture".into(),
-                addresses: vec![source_dir.display().to_string()],
-                root_path: String::new(),
-                credential_ref: None,
-                options: Default::default(),
-                enabled: true,
-            })
-            .await
-            .unwrap();
-        let mut batch = Vec::new();
-        for (file, title, number) in [("a.flac", "One/Two", 1), ("missing.flac", "Three", 2)] {
-            batch.push(ScannedFile {
-                source_id,
-                path: file.into(),
-                size: bytes.len() as u64,
-                mtime_ms: 1,
-                tags: ScannedTags {
-                    title: title.into(),
-                    artists: vec!["Artist".into()],
-                    album: Some("Album".into()),
-                    track_no: Some(number),
-                    duration_ms: 50,
-                    ..Default::default()
-                },
-            });
-        }
-        library.upsert_scanned(batch).await.unwrap();
-        let row = &library
-            .list_track_rows(TrackQuery {
-                sort: TrackSort::Title,
-                offset: 0,
-                limit: 1,
-            })
-            .await
-            .unwrap()[0];
-        let album = library.get_track(row.id).await.unwrap().album_id.unwrap();
-        let options = || ExportOptions {
-            directory: output_dir.clone(),
-            name_template: "{track} {title}".into(),
-            include_artwork: true,
-            include_lyrics: true,
-        };
-        let results = core
-            .export_music(ExportSelection::Album(album), options())
-            .await
-            .unwrap();
-        assert_eq!(results.len(), 2);
-        assert!(results
-            .iter()
-            .find(|item| item.title == "Three")
-            .unwrap()
-            .output
-            .is_err());
-        let path = results
-            .iter()
-            .find(|item| item.id == row.id)
-            .unwrap()
-            .output
-            .as_ref()
-            .unwrap();
-        assert_eq!(path.file_name().unwrap(), "01 One_Two.flac");
-        let output = fs::read(path).unwrap();
-        let data = PartialFile {
-            size: output.len() as u64,
-            head: output.clone().into(),
-            tail: Default::default(),
-        };
-        let audio_path = VfsPath::parse("export.flac").unwrap();
-        let tags = LoftyTagReader.read(&audio_path, &data).unwrap();
-        assert_eq!(tags.title, "One/Two");
-        assert_eq!(tags.artists, ["Artist"]);
-        assert_eq!(tags.album.as_deref(), Some("Album"));
-        assert_eq!(tags.track_no, Some(1));
-        assert_eq!(
-            read_lyrics(&audio_path, &data).unwrap().as_deref(),
-            Some(lyric)
-        );
-        assert_eq!(
-            read_cover_art(&audio_path, &data).unwrap().unwrap(),
-            fs::read(source_dir.join("a.png")).unwrap()
-        );
-        let repeated = core
-            .export_music(ExportSelection::Track(row.id), options())
-            .await
-            .unwrap();
-        assert!(repeated[0]
-            .output
-            .as_ref()
-            .unwrap_err()
-            .message
-            .contains("已存在"));
-        assert_eq!(fs::read(path).unwrap(), output);
-        assert_eq!(fs::read(source_dir.join("a.flac")).unwrap(), bytes);
-        assert_eq!(fs::read_dir(output_dir).unwrap().count(), 1);
-    }
-}
-
 fn forbidden(ch: char) -> bool {
     ch.is_control() || r#"<>:"/\|?*"#.contains(ch)
 }
@@ -477,4 +318,163 @@ async fn copy_audio(vfs: &dyn Vfs, path: &VfsPath, dir: &Path, ext: &str) -> Res
         return Err(LekisError::invalid("复制期间源文件已更改"));
     }
     Ok(temp)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{CoreConfig, PlatformServices};
+    use base64::Engine;
+    use lekis_library::{ScannedFile, ScannedTags};
+    use lekis_scanner::tags::{read_cover_art, read_lyrics, LoftyTagReader, TagReader};
+    use lekis_types::{SourceConfig, SourceKind, TrackQuery, TrackSort};
+    use lekis_vfs::partial::PartialFile;
+    use std::fs;
+
+    const FLAC: &str = concat!(
+        "ZkxhQwAAACIBkAGQAADlAADlAfQA8AAAAZCivb5qX62tYkOTeWw2miT8hAAALAwAAABMYXZmNjMuMS4xMDIBAAAA",
+        "FAAAAGVuY29kZXI9TGF2ZjYzLjEuMTAy//h0CAABjyROAAAD2wd8CqwNOw8CD+YP2+WZjL3eaWNgqPSOnmHI/s8A",
+        "LUoJiJFCklZDEGEMmlCYJgRgIYEYXVMjJ2pKFBYLJZGEdkGEMQwTURJCULSkZNcjEySFiRQlLUxDRhBi8pIoEYC",
+        "GBBhaMI5iDFySiLCUCGAgwjJrumJiyJIiRSWXyMuomFihIUCGBBghka2TWUUKIiSKVIYQZO6iwjARgWJYRl6em",
+        "vVBMRIJgsJkjCGTutRZEiIoUkxOpyMIMCDAQYCZCwsIxWQxH3ZSQlEUKUIwgYIMQYIGBBggwIDVuA=="
+    );
+
+    #[test]
+    fn names_stay_in_the_chosen_directory_and_fit_the_filesystem() {
+        let mut tags = TrackTagOverrides {
+            title: Some("../../bad\\name".into()),
+            ..Default::default()
+        };
+        for bad in ["../{title}", "{title}/x", "{unknown}", "{title", "{title}}"] {
+            assert!(filename(bad, &tags, false).is_err());
+        }
+        assert_eq!(filename("{title}", &tags, false).unwrap(), "_.._bad_name");
+        assert_eq!(filename("NUL", &tags, false).unwrap(), "_NUL");
+        tags.title = Some("曲".repeat(120));
+        assert_eq!(filename("{title}", &tags, false).unwrap(), "曲".repeat(73));
+        assert!(filename("{track}", &tags, false).is_err());
+    }
+
+    #[tokio::test]
+    async fn album_reports_missing_files_and_single_track_keeps_existing_copy() {
+        let root = tempfile::tempdir().unwrap();
+        let source_dir = root.path().join("source");
+        let output_dir = root.path().join("export");
+        fs::create_dir(&source_dir).unwrap();
+        fs::create_dir(&output_dir).unwrap();
+        let bytes = base64::engine::general_purpose::STANDARD
+            .decode(FLAC)
+            .unwrap();
+        fs::write(source_dir.join("a.flac"), &bytes).unwrap();
+        let lyric = "[00:00.007]First & second";
+        fs::write(source_dir.join("a.lrc"), lyric).unwrap();
+        image::RgbImage::new(2, 2)
+            .save(source_dir.join("a.png"))
+            .unwrap();
+        let core = LekisCore::with_runtime(
+            CoreConfig::for_tests(root.path()),
+            PlatformServices::in_memory(),
+            tokio::runtime::Handle::current(),
+        )
+        .unwrap();
+        let library = &core.services.library;
+        let source_id = library
+            .add_source(SourceConfig {
+                id: None,
+                kind: SourceKind::Local,
+                name: "Fixture".into(),
+                addresses: vec![source_dir.display().to_string()],
+                root_path: String::new(),
+                credential_ref: None,
+                options: Default::default(),
+                enabled: true,
+            })
+            .await
+            .unwrap();
+        let mut batch = Vec::new();
+        for (file, title, number) in [("a.flac", "One/Two", 1), ("missing.flac", "Three", 2)] {
+            batch.push(ScannedFile {
+                source_id,
+                path: file.into(),
+                size: bytes.len() as u64,
+                mtime_ms: 1,
+                tags: ScannedTags {
+                    title: title.into(),
+                    artists: vec!["Artist".into()],
+                    album: Some("Album".into()),
+                    track_no: Some(number),
+                    duration_ms: 50,
+                    ..Default::default()
+                },
+            });
+        }
+        library.upsert_scanned(batch).await.unwrap();
+        let row = &library
+            .list_track_rows(TrackQuery {
+                sort: TrackSort::Title,
+                offset: 0,
+                limit: 1,
+            })
+            .await
+            .unwrap()[0];
+        let album = library.get_track(row.id).await.unwrap().album_id.unwrap();
+        let options = || ExportOptions {
+            directory: output_dir.clone(),
+            name_template: "{track} {title}".into(),
+            include_artwork: true,
+            include_lyrics: true,
+        };
+        let results = core
+            .export_music(ExportSelection::Album(album), options())
+            .await
+            .unwrap();
+        assert_eq!(results.len(), 2);
+        assert!(results
+            .iter()
+            .find(|item| item.title == "Three")
+            .unwrap()
+            .output
+            .is_err());
+        let path = results
+            .iter()
+            .find(|item| item.id == row.id)
+            .unwrap()
+            .output
+            .as_ref()
+            .unwrap();
+        assert_eq!(path.file_name().unwrap(), "01 One_Two.flac");
+        let output = fs::read(path).unwrap();
+        let data = PartialFile {
+            size: output.len() as u64,
+            head: output.clone().into(),
+            tail: Default::default(),
+        };
+        let audio_path = VfsPath::parse("export.flac").unwrap();
+        let tags = LoftyTagReader.read(&audio_path, &data).unwrap();
+        assert_eq!(tags.title, "One/Two");
+        assert_eq!(tags.artists, ["Artist"]);
+        assert_eq!(tags.album.as_deref(), Some("Album"));
+        assert_eq!(tags.track_no, Some(1));
+        assert_eq!(
+            read_lyrics(&audio_path, &data).unwrap().as_deref(),
+            Some(lyric)
+        );
+        assert_eq!(
+            read_cover_art(&audio_path, &data).unwrap().unwrap(),
+            fs::read(source_dir.join("a.png")).unwrap()
+        );
+        let repeated = core
+            .export_music(ExportSelection::Track(row.id), options())
+            .await
+            .unwrap();
+        assert!(repeated[0]
+            .output
+            .as_ref()
+            .unwrap_err()
+            .message
+            .contains("已存在"));
+        assert_eq!(fs::read(path).unwrap(), output);
+        assert_eq!(fs::read(source_dir.join("a.flac")).unwrap(), bytes);
+        assert_eq!(fs::read_dir(output_dir).unwrap().count(), 1);
+    }
 }
