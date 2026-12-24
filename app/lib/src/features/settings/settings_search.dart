@@ -14,6 +14,7 @@ import 'widgets/settings_reveal.dart';
 import 'widgets/settings_widgets.dart';
 
 enum _Group {
+  organize(SettingsCategory.organize, '整理资料库 本机扫描 本地音乐 organize local scan'),
   lyrics(SettingsCategory.appearance, '歌词 lyrics'),
   overlay(SettingsCategory.appearance, '桌面歌词 悬浮 desktop lyrics overlay'),
   playback(SettingsCategory.playback, '音频输出 audio output'),
@@ -147,6 +148,21 @@ List<SettingsSearchItem> searchSettings(WidgetRef ref, String query) {
       'audio.normalize',
       SettingsStrings.normalize,
       '音量平衡 volume normalization ReplayGain',
+    ),
+    _Group.organize.item(
+      'scan.auto-scan-local-music',
+      L10n.tr('启动时自动扫描本机音乐', 'Auto-Scan Local Music on Startup'),
+      '自动扫描 本机音乐 本地歌曲 VLC startup local scan auto discover',
+    ),
+    _Group.organize.item(
+      'scan.auto-scan-local-now',
+      L10n.tr('立即扫描本机音乐', 'Scan Local Music Now'),
+      '扫描本地 发现音乐 扫描本机 scan local music now vlc',
+    ),
+    _Group.playback.item(
+      'playback.default-audio-player',
+      L10n.tr('设为默认音频播放器', 'Set as Default Audio Player'),
+      '默认音乐播放器 默认播放器 文件关联 mp3 flac wav m4a ogg opus open with default player',
     ),
     _Group.playback.item(
       'playback.auto-play-on-startup',

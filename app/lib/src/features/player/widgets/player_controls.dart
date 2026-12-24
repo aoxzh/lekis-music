@@ -527,11 +527,30 @@ class _SeekBarState extends ConsumerState<SeekBar> {
 }
 
 /// Thin progress line (mini player). When [interactive], tapping or dragging
-/// seeks; the mini window is too small for the full seek bar.
+/// seeks; supports hover/drag thickening and thumb preview when [polished] is on.
 class ThinProgressBar extends ConsumerStatefulWidget {
-  const ThinProgressBar({super.key, this.interactive = false});
+  const ThinProgressBar({
+    super.key,
+    this.interactive = false,
+    this.polished = false,
+    this.accentColor,
+    this.trackColor,
+    this.hitHeight,
+    this.onDragPreview,
+  });
 
   final bool interactive;
+
+  /// Rounded pill track with hover thickening & glowing scrub thumb (used by
+  /// the redesigned desktop mini-player window).
+  final bool polished;
+  final Color? accentColor;
+  final Color? trackColor;
+  final double? hitHeight;
+
+  /// Optional callback reporting live drag fraction (0..1) or `null` when idle,
+  /// so flanking timestamps can live-update while scrubbing.
+  final ValueChanged<double?>? onDragPreview;
 
   @override
   ConsumerState<ThinProgressBar> createState() => _ThinProgressBarState();
@@ -539,55 +558,145 @@ class ThinProgressBar extends ConsumerStatefulWidget {
 
 class _ThinProgressBarState extends ConsumerState<ThinProgressBar> {
   double? _dragProgress;
+  bool _hovered = false;
 
   void _preview(double dx, double width) {
     if (width <= 0) return;
     final duration = ref.read(playbackProvider).durationMs;
     if (duration <= 0) return;
-    setState(() => _dragProgress = (dx / width).clamp(0.0, 1.0));
+    final next = (dx / width).clamp(0.0, 1.0);
+    setState(() => _dragProgress = next);
+    widget.onDragPreview?.call(next);
   }
 
   void _commit() {
     final value = _dragProgress;
     final duration = ref.read(playbackProvider).durationMs;
     if (mounted) setState(() => _dragProgress = null);
+    widget.onDragPreview?.call(null);
     if (value == null || duration <= 0) return;
     ref.read(playerActionsProvider).seek((value * duration).round());
+  }
+
+  void _cancel() {
+    if (mounted) setState(() => _dragProgress = null);
+    widget.onDragPreview?.call(null);
   }
 
   @override
   Widget build(BuildContext context) {
     final progress = ref.watch(progressProvider);
-    final shown = _dragProgress ?? progress;
+    final shown = (_dragProgress ?? progress).clamp(0.0, 1.0);
     final colors = context.lekisColors;
-    final bar = LinearProgressIndicator(
-      value: shown,
-      minHeight: LekisSpacing.xxs,
-      color: colors.accent,
-      backgroundColor: colors.outline,
-    );
-    if (!widget.interactive) return bar;
+    final accent = widget.accentColor ?? colors.accent;
+    final track = widget.trackColor ?? colors.outline;
+
+    if (!widget.interactive && !widget.polished) {
+      return LinearProgressIndicator(
+        value: shown,
+        minHeight: LekisSpacing.xxs,
+        color: accent,
+        backgroundColor: track,
+      );
+    }
 
     return LayoutBuilder(
       builder: (context, constraints) {
         final width = constraints.maxWidth;
-        return GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTapUp: (details) {
-            _preview(details.localPosition.dx, width);
-            _commit();
-          },
-          onHorizontalDragStart: (details) =>
-              _preview(details.localPosition.dx, width),
-          onHorizontalDragUpdate: (details) =>
-              _preview(details.localPosition.dx, width),
-          onHorizontalDragEnd: (_) => _commit(),
-          onHorizontalDragCancel: () {
-            if (mounted) setState(() => _dragProgress = null);
-          },
-          child: SizedBox(
-            height: LekisSizes.touchTargetMin / 2,
-            child: Align(alignment: Alignment.bottomCenter, child: bar),
+        final active = _hovered || _dragProgress != null;
+        final Widget visual;
+        if (widget.polished) {
+          final barH = active ? 4.5 : 3.0;
+          final thumbSize = _dragProgress != null ? 11.0 : (_hovered ? 9.0 : 0.0);
+          visual = Center(
+            child: Stack(
+              clipBehavior: Clip.none,
+              alignment: Alignment.centerLeft,
+              children: [
+                AnimatedContainer(
+                  duration: const Duration(milliseconds: 120),
+                  width: width,
+                  height: barH,
+                  decoration: BoxDecoration(
+                    color: track,
+                    borderRadius: BorderRadius.circular(99),
+                  ),
+                ),
+                AnimatedContainer(
+                  duration: const Duration(milliseconds: 120),
+                  width: width * shown,
+                  height: barH,
+                  decoration: BoxDecoration(
+                    color: accent,
+                    borderRadius: BorderRadius.circular(99),
+                  ),
+                ),
+                if (thumbSize > 0 && width > thumbSize)
+                  Positioned(
+                    left: (width * shown - thumbSize / 2).clamp(
+                      0.0,
+                      width - thumbSize,
+                    ),
+                    child: Container(
+                      width: thumbSize,
+                      height: thumbSize,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: accent,
+                        border: Border.all(
+                          color: Colors.white.withValues(alpha: 0.85),
+                          width: 1.2,
+                        ),
+                        boxShadow: [
+                          BoxShadow(
+                            color: accent.withValues(alpha: 0.45),
+                            blurRadius: 6,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          );
+        } else {
+          visual = Align(
+            alignment: Alignment.bottomCenter,
+            child: LinearProgressIndicator(
+              value: shown,
+              minHeight: LekisSpacing.xxs,
+              color: accent,
+              backgroundColor: track,
+            ),
+          );
+        }
+
+        return MouseRegion(
+          cursor: widget.interactive
+              ? SystemMouseCursors.click
+              : MouseCursor.defer,
+          onEnter: (_) => setState(() => _hovered = true),
+          onExit: (_) => setState(() => _hovered = false),
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTapUp: widget.interactive
+                ? (details) {
+                    _preview(details.localPosition.dx, width);
+                    _commit();
+                  }
+                : null,
+            onHorizontalDragStart: widget.interactive
+                ? (details) => _preview(details.localPosition.dx, width)
+                : null,
+            onHorizontalDragUpdate: widget.interactive
+                ? (details) => _preview(details.localPosition.dx, width)
+                : null,
+            onHorizontalDragEnd: widget.interactive ? (_) => _commit() : null,
+            onHorizontalDragCancel: widget.interactive ? _cancel : null,
+            child: SizedBox(
+              height: widget.hitHeight ?? LekisSizes.touchTargetMin / 2,
+              child: visual,
+            ),
           ),
         );
       },

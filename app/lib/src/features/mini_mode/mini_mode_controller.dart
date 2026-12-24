@@ -28,7 +28,7 @@ abstract final class MiniModeSettingKeys {
 }
 
 /// Logical size of the mini window (content + invisible resize border).
-const Size kMiniWindowSize = Size(380, 116);
+const Size kMiniWindowSize = Size(396, 122);
 
 /// Gap between the mini window and the work-area edge when there is no
 /// remembered position.

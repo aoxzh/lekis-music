@@ -12,5 +12,6 @@ Exec=lekis %U
 Icon=dev.lekis.lekis
 Type=Application
 Categories=AudioVideo;Audio;Player;
+MimeType=audio/mpeg;audio/mp3;audio/flac;audio/x-flac;audio/mp4;audio/x-m4a;audio/aac;audio/wav;audio/x-wav;audio/ogg;audio/opus;audio/aiff;audio/x-aiff;audio/x-ape;audio/x-wavpack;audio/x-tta;audio/x-dsf;audio/x-dff;audio/x-ms-wma;audio/x-matroska;audio/x-caf;
 StartupWMClass=dev.lekis.lekis
 Terminal=false

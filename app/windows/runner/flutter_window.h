@@ -35,6 +35,10 @@ inline constexpr WPARAM kWakeActionPlayPause = 1;
 inline constexpr WPARAM kWakeActionNext = 2;
 inline constexpr WPARAM kWakeActionFullscreen = 3;
 
+// WM_COPYDATA identifier for forwarding UTF-8 newline-delimited audio file
+// paths from a secondary launch (Explorer double-click / Open With).
+inline constexpr ULONG_PTR kCopyDataOpenFiles = 0x4C4B4F46u;
+
 // A window that hosts the Flutter view plus Windows desktop integrations
 // (dark title bar, drag-and-drop, taskbar thumbnail toolbar & jump list).
 class FlutterWindow : public Win32Window {
@@ -60,6 +64,11 @@ class FlutterWindow : public Win32Window {
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>
       drop_channel_;
 
+  // "dev.lekis/open_audio": forwards Explorer Open-With files & registers
+  // per-user Windows audio file associations.
+  std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>
+      open_audio_channel_;
+
   std::optional<bool> dark_caption_;
 
   // Registered message sent by secondary launches to wake this window or
@@ -82,6 +91,9 @@ class FlutterWindow : public Win32Window {
   void DestroyTaskbarIcons();
   void InstallJumpList();
   void HandleDropFiles(HDROP hdrop);
+  void HandleCopyDataOpenFiles(const COPYDATASTRUCT* cds);
+  bool RegisterAudioFileAssociations();
+  bool OpenWindowsDefaultAppsSettings();
 };
 
 #endif  // RUNNER_FLUTTER_WINDOW_H_

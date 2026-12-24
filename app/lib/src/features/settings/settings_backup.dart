@@ -33,6 +33,7 @@ const _backupKeys = [
   SettingKeys.pauseOnMetered,
   SettingKeys.outputDevice,
   SettingKeys.outputMode,
+  SettingKeys.autoScanLocalMusic,
   themeSettingKey,
   appLocaleSettingKey,
   nowPlayingStyleSettingKey,

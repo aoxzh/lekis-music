@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:lekis/src/features/plugins/plugins_page.dart';
 import 'package:lekis/src/features/plugins/strings.dart';
+import 'package:lekis/src/features/sources/local_auto_scanner.dart';
 import 'package:lekis/src/l10n/app_l10n.dart';
 import 'package:lekis/src/rust/api/error.dart';
 import 'package:lekis/src/shell/app_shell.dart';
@@ -150,6 +151,7 @@ class LibraryEmptyState extends StatelessWidget {
             icon: const Icon(Icons.add_rounded),
             label: Text(l10n.pick('添加音源', 'Add Source')),
           ),
+          const AutoScanLocalMusicButton(filled: true),
           OutlinedButton.icon(
             icon: const Icon(Icons.extension_outlined),
             label: Text(PluginStrings.importSource),

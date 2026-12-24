@@ -9,6 +9,7 @@ import '../../../theme/tokens.dart';
 import '../../library/widgets/empty_state.dart';
 import '../../library/widgets/page_gutter.dart';
 import '../common.dart';
+import '../local_auto_scanner.dart';
 import '../source_kind_info.dart';
 import '../sources_providers.dart';
 import '../strings.dart';
@@ -54,6 +55,7 @@ class SourceList extends ConsumerWidget {
             actionLabel: SourcesStrings.addSource,
             actionIcon: Icons.add,
             onAction: onAdd,
+            secondaryAction: const AutoScanLocalMusicButton(filled: true),
           );
         }
         // Same gutter as the library: rows inset by `sm` so the badge lines
@@ -193,6 +195,7 @@ class _Message extends StatelessWidget {
     required this.actionIcon,
     required this.onAction,
     required this.mascot,
+    this.secondaryAction,
   });
 
   final IconData icon;
@@ -202,23 +205,32 @@ class _Message extends StatelessWidget {
   final String actionLabel;
   final IconData actionIcon;
   final VoidCallback onAction;
+  final Widget? secondaryAction;
 
   @override
   Widget build(BuildContext context) {
+    final primary = FilledButton.icon(
+      style: FilledButton.styleFrom(
+        minimumSize: const Size(0, LekisSizes.touchTargetMin),
+      ),
+      onPressed: onAction,
+      icon: Icon(actionIcon),
+      label: Text(actionLabel),
+    );
     return LekisEmptyState(
       mascot: mascot,
       eyebrow: context.l10n.pick('音源', 'Sources'),
       title: title,
       message: body,
       maxWidth: featureMaxContentWidth / 2,
-      action: FilledButton.icon(
-        style: FilledButton.styleFrom(
-          minimumSize: const Size(0, LekisSizes.touchTargetMin),
-        ),
-        onPressed: onAction,
-        icon: Icon(actionIcon),
-        label: Text(actionLabel),
-      ),
+      action: secondaryAction == null
+          ? primary
+          : Wrap(
+              alignment: WrapAlignment.center,
+              spacing: LekisSpacing.sm,
+              runSpacing: LekisSpacing.sm,
+              children: [primary, secondaryAction!],
+            ),
     );
   }
 }

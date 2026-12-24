@@ -15,7 +15,9 @@ import 'package:lekis/src/features/settings/app_updater_provider.dart';
 import 'package:lekis/src/features/settings/desktop_tray_settings.dart';
 import 'package:lekis/src/features/settings/settings_providers.dart';
 import 'package:lekis/src/features/settings/theme_preference.dart';
+import 'package:lekis/src/features/sources/local_auto_scanner.dart';
 import 'package:lekis/src/l10n/app_locale.dart';
+import 'package:lekis/src/platform/default_audio_player.dart';
 import 'package:lekis/src/platform/desktop_tray/desktop_tray_controller.dart';
 import 'package:lekis/src/platform/android_home_widget.dart';
 import 'package:lekis/src/platform/media_session.dart';
@@ -23,7 +25,8 @@ import 'package:lekis/src/rust/frb_generated.dart';
 import 'package:lekis/src/shell/nav_bar_position.dart';
 import 'package:lekis/src/shell/tab_bar_style.dart';
 
-Future<void> main() async {
+Future<void> main(List<String> args) async {
+  captureLaunchArguments(args);
   WidgetsFlutterBinding.ensureInitialized();
   // Desktop album walls reuse quantized thumbnail buckets (128–1024 px);
   // 80 MB / 350 entries holds ~250–300 decoded grid covers smoothly without
@@ -109,8 +112,15 @@ Future<void> _startBackgroundServices(
   // 不会自动出声；没有保存过会话时什么也不做。
   await container.read(playbackSessionProvider).restore();
 
+  // 若通过双击 MP3/FLAC 或系统「打开方式」启动，则立即接管并播放外部音频；
+  // 同时注册运行期外部打开监听。
+  await initExternalAudioOpenHandling();
+
   // 从桌面小组件打开时（「播放」或点按主体），会话恢复后再处理。
   await startHomeWidgetLaunchHandling();
+
+  // 类似 VLC：启动后静默发现本机常见音乐目录并增量扫描（可在设置中关闭）。
+  scheduleProactiveLocalScan(container);
 
   // 桌面端启动后静默检查一次新版本，不阻塞首帧。
   scheduleStartupUpdateCheck(container);

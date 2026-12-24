@@ -39,6 +39,16 @@ WPARAM ParseWakeAction(const std::vector<std::string>& args) {
   return kWakeActionFocus;
 }
 
+std::string JoinOpenFileArguments(const std::vector<std::string>& args) {
+  std::string joined;
+  for (const auto& arg : args) {
+    if (arg.empty() || arg[0] == '-') continue;
+    if (!joined.empty()) joined.push_back('\n');
+    joined += arg;
+  }
+  return joined;
+}
+
 }  // namespace
 
 int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
@@ -72,11 +82,24 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
       if (existing_pid != 0) {
         ::AllowSetForegroundWindow(existing_pid);
       }
+      const std::string open_files_payload =
+          JoinOpenFileArguments(command_line_arguments);
+      if (!open_files_payload.empty()) {
+        COPYDATASTRUCT cds = {};
+        cds.dwData = kCopyDataOpenFiles;
+        cds.cbData = static_cast<DWORD>(open_files_payload.size());
+        cds.lpData = const_cast<char*>(open_files_payload.data());
+        ::SendMessageTimeoutW(existing, WM_COPYDATA, 0,
+                              reinterpret_cast<LPARAM>(&cds), SMTO_ABORTIFHUNG,
+                              3000, nullptr);
+      }
       UINT wake_msg = ::RegisterWindowMessageW(kSingleInstanceWakeMsgName);
       if (wake_msg != 0) {
-        ::SendMessageTimeoutW(existing, wake_msg,
-                              ParseWakeAction(command_line_arguments), 0,
-                              SMTO_ABORTIFHUNG, 2000, nullptr);
+        const WPARAM action = open_files_payload.empty()
+                                  ? ParseWakeAction(command_line_arguments)
+                                  : kWakeActionFocus;
+        ::SendMessageTimeoutW(existing, wake_msg, action, 0, SMTO_ABORTIFHUNG,
+                              2000, nullptr);
       }
     }
     return EXIT_SUCCESS;

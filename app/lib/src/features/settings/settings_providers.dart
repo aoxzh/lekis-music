@@ -121,6 +121,9 @@ abstract final class SettingKeys {
 
   /// NAS 扫描时是否每专辑抽首曲提取内嵌封面（`true` 默认 / `false`）。
   static const nasEmbeddedArtwork = 'scan.nas_embedded_artwork';
+
+  /// 启动时自动发现并增量扫描本机常见音乐目录（类似 VLC，`true` 默认 / `false`）。
+  static const autoScanLocalMusic = 'scan.auto_scan_local_music';
 }
 
 enum ReplayGainMode {

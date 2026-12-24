@@ -11,6 +11,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../l10n/app_l10n.dart';
 import '../../l10n/app_locale.dart';
+import '../../platform/default_audio_player.dart';
 import '../../platform/external_url.dart';
 import '../../platform/ui_profile.dart';
 import '../../bridge/core_api.dart' as core;
@@ -34,6 +35,7 @@ import '../plugins/plugin_builtin_source_tile.dart';
 import '../plugins/plugins_providers.dart';
 import '../plugins/strings.dart';
 import '../sources/common.dart';
+import '../sources/local_auto_scanner.dart';
 import 'app_updater_provider.dart';
 import 'update_dialog.dart';
 import 'desktop_tray_settings_section.dart';
@@ -158,6 +160,10 @@ enum SettingsCategory {
       SettingsStrings.enrichReview,
       SettingsStrings.unifiedAutoMerge,
       SettingsStrings.unifiedMergeNow,
+      '自动扫描本机音乐',
+      '本地扫描',
+      'VLC',
+      'auto scan local music',
     ],
     SettingsCategory.sync => [
       SyncStrings.sectionChannel,
@@ -187,6 +193,13 @@ enum SettingsCategory {
       'transcode',
       'data saver',
       'metered',
+      '默认音乐播放器',
+      '默认播放器',
+      '文件关联',
+      'MP3',
+      'FLAC',
+      'default audio player',
+      'file association',
     ],
     SettingsCategory.appearance => [
       SettingsStrings.theme,

@@ -47,6 +47,7 @@ MinVersion=10.0
 AppMutex=Local\dev.lekis.music.SingleInstance
 CloseApplications=yes
 RestartApplications=no
+ChangesAssociations=yes
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
@@ -61,6 +62,74 @@ Source: "{#LekisPayloadDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesu
 Name: "{group}\{code:GetLocalizedAppName}"; Filename: "{app}\lekis.exe"
 Name: "{group}\{code:GetLocalizedUninstallName}"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\{code:GetLocalizedAppName}"; Filename: "{app}\lekis.exe"; Tasks: desktopicon
+
+[Registry]
+; Per-user audio file associations & Default Apps registration (no admin UAC required).
+Root: HKCU; Subkey: "Software\Classes\LekisMusic.Audio"; ValueType: string; ValueData: "Lekis Music Audio File"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\LekisMusic.Audio\DefaultIcon"; ValueType: string; ValueData: """{app}\lekis.exe"",0"
+Root: HKCU; Subkey: "Software\Classes\LekisMusic.Audio\shell\open"; ValueType: string; ValueData: "Play with Lekis Music"
+Root: HKCU; Subkey: "Software\Classes\LekisMusic.Audio\shell\open\command"; ValueType: string; ValueData: """{app}\lekis.exe"" ""%1"""
+
+Root: HKCU; Subkey: "Software\Classes\Applications\lekis.exe"; ValueType: string; ValueName: "FriendlyAppName"; ValueData: "Lekis Music"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\Applications\lekis.exe\shell\open\command"; ValueType: string; ValueData: """{app}\lekis.exe"" ""%1"""
+
+Root: HKCU; Subkey: "Software\LekisMusic\Capabilities"; ValueType: string; ValueName: "ApplicationName"; ValueData: "Lekis Music"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\LekisMusic\Capabilities"; ValueType: string; ValueName: "ApplicationDescription"; ValueData: "Hi-Fi music player for local libraries and media servers"
+Root: HKCU; Subkey: "Software\RegisteredApplications"; ValueType: string; ValueName: "Lekis Music"; ValueData: "Software\LekisMusic\Capabilities"; Flags: uninsdeletevalue
+
+Root: HKCU; Subkey: "Software\Classes\Applications\lekis.exe\SupportedTypes"; ValueType: string; ValueName: ".mp3"; ValueData: ""
+Root: HKCU; Subkey: "Software\Classes\Applications\lekis.exe\SupportedTypes"; ValueType: string; ValueName: ".flac"; ValueData: ""
+Root: HKCU; Subkey: "Software\Classes\Applications\lekis.exe\SupportedTypes"; ValueType: string; ValueName: ".m4a"; ValueData: ""
+Root: HKCU; Subkey: "Software\Classes\Applications\lekis.exe\SupportedTypes"; ValueType: string; ValueName: ".aac"; ValueData: ""
+Root: HKCU; Subkey: "Software\Classes\Applications\lekis.exe\SupportedTypes"; ValueType: string; ValueName: ".wav"; ValueData: ""
+Root: HKCU; Subkey: "Software\Classes\Applications\lekis.exe\SupportedTypes"; ValueType: string; ValueName: ".ogg"; ValueData: ""
+Root: HKCU; Subkey: "Software\Classes\Applications\lekis.exe\SupportedTypes"; ValueType: string; ValueName: ".opus"; ValueData: ""
+Root: HKCU; Subkey: "Software\Classes\Applications\lekis.exe\SupportedTypes"; ValueType: string; ValueName: ".aiff"; ValueData: ""
+Root: HKCU; Subkey: "Software\Classes\Applications\lekis.exe\SupportedTypes"; ValueType: string; ValueName: ".aif"; ValueData: ""
+Root: HKCU; Subkey: "Software\Classes\Applications\lekis.exe\SupportedTypes"; ValueType: string; ValueName: ".ape"; ValueData: ""
+Root: HKCU; Subkey: "Software\Classes\Applications\lekis.exe\SupportedTypes"; ValueType: string; ValueName: ".wv"; ValueData: ""
+Root: HKCU; Subkey: "Software\Classes\Applications\lekis.exe\SupportedTypes"; ValueType: string; ValueName: ".tta"; ValueData: ""
+Root: HKCU; Subkey: "Software\Classes\Applications\lekis.exe\SupportedTypes"; ValueType: string; ValueName: ".dsf"; ValueData: ""
+Root: HKCU; Subkey: "Software\Classes\Applications\lekis.exe\SupportedTypes"; ValueType: string; ValueName: ".dff"; ValueData: ""
+Root: HKCU; Subkey: "Software\Classes\Applications\lekis.exe\SupportedTypes"; ValueType: string; ValueName: ".wma"; ValueData: ""
+Root: HKCU; Subkey: "Software\Classes\Applications\lekis.exe\SupportedTypes"; ValueType: string; ValueName: ".mka"; ValueData: ""
+Root: HKCU; Subkey: "Software\Classes\Applications\lekis.exe\SupportedTypes"; ValueType: string; ValueName: ".caf"; ValueData: ""
+
+Root: HKCU; Subkey: "Software\Classes\.mp3\OpenWithProgids"; ValueType: string; ValueName: "LekisMusic.Audio"; ValueData: ""; Flags: uninsdeletevalue
+Root: HKCU; Subkey: "Software\Classes\.flac\OpenWithProgids"; ValueType: string; ValueName: "LekisMusic.Audio"; ValueData: ""; Flags: uninsdeletevalue
+Root: HKCU; Subkey: "Software\Classes\.m4a\OpenWithProgids"; ValueType: string; ValueName: "LekisMusic.Audio"; ValueData: ""; Flags: uninsdeletevalue
+Root: HKCU; Subkey: "Software\Classes\.aac\OpenWithProgids"; ValueType: string; ValueName: "LekisMusic.Audio"; ValueData: ""; Flags: uninsdeletevalue
+Root: HKCU; Subkey: "Software\Classes\.wav\OpenWithProgids"; ValueType: string; ValueName: "LekisMusic.Audio"; ValueData: ""; Flags: uninsdeletevalue
+Root: HKCU; Subkey: "Software\Classes\.ogg\OpenWithProgids"; ValueType: string; ValueName: "LekisMusic.Audio"; ValueData: ""; Flags: uninsdeletevalue
+Root: HKCU; Subkey: "Software\Classes\.opus\OpenWithProgids"; ValueType: string; ValueName: "LekisMusic.Audio"; ValueData: ""; Flags: uninsdeletevalue
+Root: HKCU; Subkey: "Software\Classes\.aiff\OpenWithProgids"; ValueType: string; ValueName: "LekisMusic.Audio"; ValueData: ""; Flags: uninsdeletevalue
+Root: HKCU; Subkey: "Software\Classes\.aif\OpenWithProgids"; ValueType: string; ValueName: "LekisMusic.Audio"; ValueData: ""; Flags: uninsdeletevalue
+Root: HKCU; Subkey: "Software\Classes\.ape\OpenWithProgids"; ValueType: string; ValueName: "LekisMusic.Audio"; ValueData: ""; Flags: uninsdeletevalue
+Root: HKCU; Subkey: "Software\Classes\.wv\OpenWithProgids"; ValueType: string; ValueName: "LekisMusic.Audio"; ValueData: ""; Flags: uninsdeletevalue
+Root: HKCU; Subkey: "Software\Classes\.tta\OpenWithProgids"; ValueType: string; ValueName: "LekisMusic.Audio"; ValueData: ""; Flags: uninsdeletevalue
+Root: HKCU; Subkey: "Software\Classes\.dsf\OpenWithProgids"; ValueType: string; ValueName: "LekisMusic.Audio"; ValueData: ""; Flags: uninsdeletevalue
+Root: HKCU; Subkey: "Software\Classes\.dff\OpenWithProgids"; ValueType: string; ValueName: "LekisMusic.Audio"; ValueData: ""; Flags: uninsdeletevalue
+Root: HKCU; Subkey: "Software\Classes\.wma\OpenWithProgids"; ValueType: string; ValueName: "LekisMusic.Audio"; ValueData: ""; Flags: uninsdeletevalue
+Root: HKCU; Subkey: "Software\Classes\.mka\OpenWithProgids"; ValueType: string; ValueName: "LekisMusic.Audio"; ValueData: ""; Flags: uninsdeletevalue
+Root: HKCU; Subkey: "Software\Classes\.caf\OpenWithProgids"; ValueType: string; ValueName: "LekisMusic.Audio"; ValueData: ""; Flags: uninsdeletevalue
+
+Root: HKCU; Subkey: "Software\LekisMusic\Capabilities\FileAssociations"; ValueType: string; ValueName: ".mp3"; ValueData: "LekisMusic.Audio"
+Root: HKCU; Subkey: "Software\LekisMusic\Capabilities\FileAssociations"; ValueType: string; ValueName: ".flac"; ValueData: "LekisMusic.Audio"
+Root: HKCU; Subkey: "Software\LekisMusic\Capabilities\FileAssociations"; ValueType: string; ValueName: ".m4a"; ValueData: "LekisMusic.Audio"
+Root: HKCU; Subkey: "Software\LekisMusic\Capabilities\FileAssociations"; ValueType: string; ValueName: ".aac"; ValueData: "LekisMusic.Audio"
+Root: HKCU; Subkey: "Software\LekisMusic\Capabilities\FileAssociations"; ValueType: string; ValueName: ".wav"; ValueData: "LekisMusic.Audio"
+Root: HKCU; Subkey: "Software\LekisMusic\Capabilities\FileAssociations"; ValueType: string; ValueName: ".ogg"; ValueData: "LekisMusic.Audio"
+Root: HKCU; Subkey: "Software\LekisMusic\Capabilities\FileAssociations"; ValueType: string; ValueName: ".opus"; ValueData: "LekisMusic.Audio"
+Root: HKCU; Subkey: "Software\LekisMusic\Capabilities\FileAssociations"; ValueType: string; ValueName: ".aiff"; ValueData: "LekisMusic.Audio"
+Root: HKCU; Subkey: "Software\LekisMusic\Capabilities\FileAssociations"; ValueType: string; ValueName: ".aif"; ValueData: "LekisMusic.Audio"
+Root: HKCU; Subkey: "Software\LekisMusic\Capabilities\FileAssociations"; ValueType: string; ValueName: ".ape"; ValueData: "LekisMusic.Audio"
+Root: HKCU; Subkey: "Software\LekisMusic\Capabilities\FileAssociations"; ValueType: string; ValueName: ".wv"; ValueData: "LekisMusic.Audio"
+Root: HKCU; Subkey: "Software\LekisMusic\Capabilities\FileAssociations"; ValueType: string; ValueName: ".tta"; ValueData: "LekisMusic.Audio"
+Root: HKCU; Subkey: "Software\LekisMusic\Capabilities\FileAssociations"; ValueType: string; ValueName: ".dsf"; ValueData: "LekisMusic.Audio"
+Root: HKCU; Subkey: "Software\LekisMusic\Capabilities\FileAssociations"; ValueType: string; ValueName: ".dff"; ValueData: "LekisMusic.Audio"
+Root: HKCU; Subkey: "Software\LekisMusic\Capabilities\FileAssociations"; ValueType: string; ValueName: ".wma"; ValueData: "LekisMusic.Audio"
+Root: HKCU; Subkey: "Software\LekisMusic\Capabilities\FileAssociations"; ValueType: string; ValueName: ".mka"; ValueData: "LekisMusic.Audio"
+Root: HKCU; Subkey: "Software\LekisMusic\Capabilities\FileAssociations"; ValueType: string; ValueName: ".caf"; ValueData: "LekisMusic.Audio"
 
 [Run]
 Filename: "{app}\lekis.exe"; Description: "{code:GetLocalizedLaunchLabel}"; Flags: nowait postinstall skipifsilent

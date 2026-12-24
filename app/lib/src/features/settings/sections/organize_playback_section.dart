@@ -13,6 +13,17 @@ class _OrganizeSection extends ConsumerStatefulWidget {
 
 class _OrganizeSectionState extends ConsumerState<_OrganizeSection> {
   bool _merging = false;
+  bool _scanningLocal = false;
+
+  Future<void> _scanLocalNow() async {
+    if (_scanningLocal) return;
+    setState(() => _scanningLocal = true);
+    try {
+      await runInteractiveLocalAutoScan(context, ref);
+    } finally {
+      if (mounted) setState(() => _scanningLocal = false);
+    }
+  }
 
   Future<void> _showMergeDialog() async {
     if (_merging) return;
@@ -84,6 +95,9 @@ class _OrganizeSectionState extends ConsumerState<_OrganizeSection> {
     );
     final backfill = ref.watch(settingProvider(SettingKeys.sidecarBackfill));
     final autoMerge = ref.watch(settingProvider(SettingKeys.unifiedAutoMerge));
+    final autoScanLocal = ref.watch(
+      settingProvider(SettingKeys.autoScanLocalMusic),
+    );
     final sidecarEnabled = writeSidecars.value != 'false';
     final sharedIndexEnabled = writeSharedIndex.value != 'false';
     final sidecarHint = !sidecarEnabled
@@ -94,6 +108,50 @@ class _OrganizeSectionState extends ConsumerState<_OrganizeSection> {
     return SettingsSection(
       title: SettingsStrings.organize,
       children: [
+        SettingsSwitchTile(
+          key: const ValueKey('scan.auto-scan-local-music'),
+          icon: Icons.radar_rounded,
+          title: L10n.tr('启动时自动扫描本机音乐', 'Auto-Scan Local Music on Startup'),
+          subtitle: L10n.tr(
+            '类似 VLC，启动后自动发现本机「音乐」等常见目录并增量同步新歌',
+            'Automatically discover standard local music folders and refresh tracks on launch',
+          ),
+          value: autoScanLocal.value != 'false',
+          onChanged: autoScanLocal.isLoading
+              ? null
+              : (v) => settingsGuard(
+                  context,
+                  () => ref
+                      .read(
+                        settingProvider(
+                          SettingKeys.autoScanLocalMusic,
+                        ).notifier,
+                      )
+                      .set(v ? 'true' : 'false'),
+                ),
+        ),
+        SettingsTile(
+          key: const ValueKey('scan.auto-scan-local-now'),
+          icon: Icons.folder_special_outlined,
+          title: L10n.tr('立即扫描本机音乐', 'Scan Local Music Now'),
+          subtitle: Text(
+            _scanningLocal
+                ? L10n.tr('正在扫描本机音乐目录…', 'Scanning local music folders…')
+                : L10n.tr(
+                    '主动发现本机音乐与下载目录中的音频并同步到资料库',
+                    'Discover audio in standard local folders and sync into your library',
+                  ),
+          ),
+          trailing: _scanningLocal
+              ? const SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : null,
+          chevron: !_scanningLocal,
+          onTap: _scanningLocal ? null : _scanLocalNow,
+        ),
         SettingsTile(
           icon: Icons.health_and_safety_outlined,
           title: SettingsStrings.libraryHealth,
@@ -565,6 +623,19 @@ class _PlaybackSection extends ConsumerWidget {
                       )
                       .set(v ? 'true' : 'false'),
                 ),
+        ),
+        SettingsTile(
+          key: const ValueKey('playback.default-audio-player'),
+          icon: Icons.audio_file_outlined,
+          title: L10n.tr('设为默认音频播放器', 'Set as Default Audio Player'),
+          subtitle: Text(
+            L10n.tr(
+              '关联 MP3、FLAC、M4A、WAV、OGG、OPUS、DSF 等音乐格式，双击音频文件时直接用月兔播放',
+              'Associate MP3, FLAC, M4A, WAV, OGG, OPUS & DSF files to open directly in Lekis Music',
+            ),
+          ),
+          chevron: true,
+          onTap: () => setAsDefaultAudioPlayer(context),
         ),
         SettingsTile(
           key: const ValueKey('playback.car-mode'),

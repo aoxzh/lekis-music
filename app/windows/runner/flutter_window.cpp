@@ -7,6 +7,8 @@
 #include <shellapi.h>
 #include <shlobj.h>
 
+#include <algorithm>
+#include <array>
 #include <optional>
 #include <string>
 #include <vector>
@@ -22,6 +24,27 @@ namespace {
 constexpr UINT kThumbBtnPrev = 4001;
 constexpr UINT kThumbBtnPlayPause = 4002;
 constexpr UINT kThumbBtnNext = 4003;
+
+constexpr std::array<const wchar_t*, 17> kAudioFileExtensions = {
+    L".mp3",  L".flac", L".m4a",  L".aac", L".wav", L".ogg",
+    L".opus", L".aiff", L".aif",  L".ape", L".wv",  L".tta",
+    L".dsf",  L".dff",  L".wma",  L".mka", L".caf",
+};
+
+bool WriteHkcuString(const std::wstring& subkey, const wchar_t* value_name,
+                     const std::wstring& data) {
+  HKEY key = nullptr;
+  LONG rc = ::RegCreateKeyExW(HKEY_CURRENT_USER, subkey.c_str(), 0, nullptr,
+                              REG_OPTION_NON_VOLATILE, KEY_SET_VALUE, nullptr,
+                              &key, nullptr);
+  if (rc != ERROR_SUCCESS || key == nullptr) return false;
+  const DWORD bytes =
+      static_cast<DWORD>((data.size() + 1) * sizeof(wchar_t));
+  rc = ::RegSetValueExW(key, value_name, 0, REG_SZ,
+                        reinterpret_cast<const BYTE*>(data.c_str()), bytes);
+  ::RegCloseKey(key);
+  return rc == ERROR_SUCCESS;
+}
 
 std::string WideToUtf8(const std::wstring& wide) {
   if (wide.empty()) return {};
@@ -179,6 +202,31 @@ bool FlutterWindow::OnCreate() {
       std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
           flutter_controller_->engine()->messenger(), "lekis/drop",
           &flutter::StandardMethodCodec::GetInstance());
+
+  open_audio_channel_ =
+      std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
+          flutter_controller_->engine()->messenger(), "dev.lekis/open_audio",
+          &flutter::StandardMethodCodec::GetInstance());
+  open_audio_channel_->SetMethodCallHandler(
+      [this](const flutter::MethodCall<flutter::EncodableValue>& call,
+             std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>>
+                 result) {
+        if (call.method_name() == "getInitialFiles") {
+          result->Success(flutter::EncodableValue(flutter::EncodableList{}));
+          return;
+        }
+        if (call.method_name() == "registerAudioAssociations") {
+          result->Success(
+              flutter::EncodableValue(RegisterAudioFileAssociations()));
+          return;
+        }
+        if (call.method_name() == "openDefaultAppsSettings") {
+          result->Success(
+              flutter::EncodableValue(OpenWindowsDefaultAppsSettings()));
+          return;
+        }
+        result->NotImplemented();
+      });
 
   window_channel_ =
       std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
@@ -397,6 +445,88 @@ void FlutterWindow::HandleDropFiles(HDROP hdrop) {
   }
 }
 
+void FlutterWindow::HandleCopyDataOpenFiles(const COPYDATASTRUCT* cds) {
+  if (!cds || !cds->lpData || cds->cbData == 0 || !open_audio_channel_) return;
+  const std::string payload(static_cast<const char*>(cds->lpData), cds->cbData);
+  flutter::EncodableList list;
+  size_t start = 0;
+  while (start < payload.size()) {
+    size_t end = payload.find('\n', start);
+    if (end == std::string::npos) end = payload.size();
+    std::string item = payload.substr(start, end - start);
+    while (!item.empty() && (item.back() == '\r' || item.back() == '\0')) {
+      item.pop_back();
+    }
+    if (!item.empty()) {
+      list.push_back(flutter::EncodableValue(std::move(item)));
+    }
+    start = end + 1;
+  }
+  if (!list.empty()) {
+    open_audio_channel_->InvokeMethod(
+        "onOpenAudioFiles",
+        std::make_unique<flutter::EncodableValue>(std::move(list)));
+  }
+}
+
+bool FlutterWindow::RegisterAudioFileAssociations() {
+  wchar_t exe_buf[MAX_PATH] = {};
+  const DWORD len = ::GetModuleFileNameW(nullptr, exe_buf, MAX_PATH);
+  if (len == 0 || len >= MAX_PATH) return false;
+  const std::wstring exe_path(exe_buf, len);
+  const size_t slash = exe_path.find_last_of(L"\\/");
+  const std::wstring exe_name =
+      (slash == std::wstring::npos) ? exe_path : exe_path.substr(slash + 1);
+  const std::wstring open_cmd = L"\"" + exe_path + L"\" \"%1\"";
+  const std::wstring default_icon = L"\"" + exe_path + L"\",0";
+
+  bool ok = true;
+  ok &= WriteHkcuString(L"Software\\Classes\\LekisMusic.Audio", nullptr,
+                        L"Lekis Music Audio File");
+  ok &= WriteHkcuString(L"Software\\Classes\\LekisMusic.Audio\\DefaultIcon",
+                        nullptr, default_icon);
+  ok &= WriteHkcuString(L"Software\\Classes\\LekisMusic.Audio\\shell\\open",
+                        nullptr, L"Play with Lekis Music");
+  ok &= WriteHkcuString(
+      L"Software\\Classes\\LekisMusic.Audio\\shell\\open\\command", nullptr,
+      open_cmd);
+
+  const std::wstring app_key = L"Software\\Classes\\Applications\\" + exe_name;
+  ok &= WriteHkcuString(app_key, L"FriendlyAppName", L"Lekis Music");
+  ok &= WriteHkcuString(app_key + L"\\shell\\open\\command", nullptr, open_cmd);
+
+  const std::wstring caps_key = L"Software\\LekisMusic\\Capabilities";
+  ok &= WriteHkcuString(caps_key, L"ApplicationName", L"Lekis Music");
+  ok &= WriteHkcuString(
+      caps_key, L"ApplicationDescription",
+      L"Hi-Fi music player for local libraries and media servers");
+
+  for (const wchar_t* ext : kAudioFileExtensions) {
+    ok &= WriteHkcuString(app_key + L"\\SupportedTypes", ext, L"");
+    ok &= WriteHkcuString(
+        std::wstring(L"Software\\Classes\\") + ext + L"\\OpenWithProgids",
+        L"LekisMusic.Audio", L"");
+    ok &= WriteHkcuString(caps_key + L"\\FileAssociations", ext,
+                          L"LekisMusic.Audio");
+  }
+
+  ok &= WriteHkcuString(L"Software\\RegisteredApplications", L"Lekis Music",
+                        caps_key);
+  ::SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, nullptr, nullptr);
+  return ok;
+}
+
+bool FlutterWindow::OpenWindowsDefaultAppsSettings() {
+  HINSTANCE res = ::ShellExecuteW(
+      nullptr, L"open",
+      L"ms-settings:defaultapps?registeredAppUser=Lekis%20Music", nullptr,
+      nullptr, SW_SHOWNORMAL);
+  if (reinterpret_cast<INT_PTR>(res) > 32) return true;
+  res = ::ShellExecuteW(nullptr, L"open", L"ms-settings:defaultapps", nullptr,
+                        nullptr, SW_SHOWNORMAL);
+  return reinterpret_cast<INT_PTR>(res) > 32;
+}
+
 void FlutterWindow::OnDestroy() {
   if (HWND hwnd = GetHandle(); hwnd != nullptr) {
     ::RemovePropW(hwnd, kSingleInstanceWindowProp);
@@ -407,6 +537,7 @@ void FlutterWindow::OnDestroy() {
     taskbar_list_ = nullptr;
   }
   taskbar_buttons_added_ = false;
+  open_audio_channel_ = nullptr;
   drop_channel_ = nullptr;
   window_channel_ = nullptr;
   if (flutter_controller_) {
@@ -447,6 +578,13 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
   if (taskbar_created_msg_ != 0 && message == taskbar_created_msg_) {
     InitTaskbarToolbar();
     return 0;
+  }
+  if (message == WM_COPYDATA) {
+    const auto* cds = reinterpret_cast<const COPYDATASTRUCT*>(lparam);
+    if (cds != nullptr && cds->dwData == kCopyDataOpenFiles) {
+      HandleCopyDataOpenFiles(cds);
+      return TRUE;
+    }
   }
   if (message == WM_DROPFILES) {
     HandleDropFiles(reinterpret_cast<HDROP>(wparam));

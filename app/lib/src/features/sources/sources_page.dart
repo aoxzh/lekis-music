@@ -9,10 +9,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../layout/adaptive_two_pane.dart';
+import '../../l10n/app_l10n.dart';
 import '../../theme/tokens.dart';
 import '../library/widgets/page_gutter.dart';
 import '../player/widgets/player_controls.dart' show focusedEditableText;
 import 'common.dart';
+import 'local_auto_scanner.dart';
 import 'sources_providers.dart';
 import 'strings.dart';
 import 'widgets/add_source.dart';
@@ -185,6 +187,7 @@ class SourcesPageState extends ConsumerState<SourcesPage> {
               children: [
                 _Header(
                   onAdd: compact ? null : addSource,
+                  onAutoScanLocal: () => runInteractiveLocalAutoScan(context, ref),
                   onScanAll: hasSources ? _scanAll : null,
                 ),
                 Expanded(child: body),
@@ -219,10 +222,16 @@ class SourcesPageState extends ConsumerState<SourcesPage> {
 /// Page title (+ "add" on wider windows), laid out like the library header
 /// so switching tabs does not shift the title.
 class _Header extends StatelessWidget {
-  const _Header({required this.onAdd, this.onScanAll});
+  const _Header({
+    required this.onAdd,
+    required this.onAutoScanLocal,
+    this.onScanAll,
+  });
 
   /// `null` → no button (phones use the floating action button).
   final VoidCallback? onAdd;
+
+  final VoidCallback onAutoScanLocal;
 
   /// `null` → no sources yet, or the action is unavailable.
   final VoidCallback? onScanAll;
@@ -232,6 +241,7 @@ class _Header extends StatelessWidget {
     final gutter = pageGutterOf(context);
     final add = onAdd;
     final scanAll = onScanAll;
+    final l10n = context.l10n;
     return Padding(
       padding: EdgeInsets.fromLTRB(
         gutter,
@@ -252,6 +262,15 @@ class _Header extends StatelessWidget {
                       ?.copyWith(fontWeight: FontWeight.w700),
                 ),
               ),
+            ),
+            IconButton(
+              tooltip: l10n.pick('自动扫描本机音乐', 'Auto-scan local music'),
+              constraints: const BoxConstraints(
+                minWidth: LekisSizes.touchTargetMin,
+                minHeight: LekisSizes.touchTargetMin,
+              ),
+              onPressed: onAutoScanLocal,
+              icon: const Icon(Icons.radar_rounded),
             ),
             if (scanAll != null)
               IconButton(
