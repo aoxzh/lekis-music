@@ -2,6 +2,26 @@
 
 格式参照 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号用语义化版本；只记用户看得见的变化和影响发布的工程变更，内部重构和测试不列。
 
+## [1.5.0] - 2026-12-25
+
+### 新增功能
+
+- **VLC 风格主动本机音乐扫描**：
+  - 启动时静默探测并增量扫描常见本机音乐目录（Windows `Music` / `OneDrive\Music` / `Downloads`、macOS `~/Music` / `~/Downloads`、Linux `XDG_MUSIC_DIR` / `~/Downloads`、Android `Music` / `Audio` / `Download` 及网易云、QQ、酷狗、酷我、小米、华为本地音乐目录），后台 isolate 浅层探查、自动跳过已有父目录与空目录，不阻塞首帧也不在 Android 上无故弹窗。
+  - 在空资料库引导、音源页顶栏/空态及「设置 › 整理资料库」提供一键「自动扫描本机音乐」与「启动时自动扫描本机音乐」开关（默认开启，并纳入设置搜索与备份）。
+- **全平台默认音频播放器与外部双击打开支持**：
+  - 支持将月兔音乐设为 `.mp3`、`.flac`、`.m4a`、`.aac`、`.wav`、`.ogg`、`.opus`、`.aiff`、`.aif`、`.ape`、`.wv`、`.tta`、`.dsf`、`.dff`、`.wma`、`.mka`、`.caf` 等 17 种纯音频格式的默认播放器。
+  - **Windows**：安装包与便携版均支持免管理员 HKCU 文件关联与「默认应用」注册，单实例通过 `WM_COPYDATA` 将资源管理器双击 /「打开方式」传入的音频路径直接送达运行中的窗口（兼容 Mini 模式与托盘唤醒）立即播放。
+  - **Android / macOS / Linux**：Android 补齐 `ACTION_VIEW`（`audio/*`、`flac`、`ogg`）与 `content://` 安全缓存解包；macOS 声明 `CFBundleDocumentTypes` 并接入 `application(_:open:)`；Linux `.desktop` 补充完整 `MimeType` 并支持应用内一键调用 `xdg-mime default`。
+  - 在「设置 › 播放」新增「设为默认音频播放器」入口，冷启动命令行与 `file://` URI 同样即开即播。
+
+### 界面重做与精修
+
+- **桌面端 Mini 播放器 UI / UX 全面重做**：
+  - 接入当前封面提取色驱动的深/浅色动态氛围底色，彻底告别旧版僵硬白底卡片与底部空白槽，窗口微调为 `396 × 122`。
+  - 移除遮挡封面的白色圆形图标，将背景切换移至右上角工具条，升级圆角封面阴影与 5 段平滑全景渐隐。
+  - 补充红心收藏、静音/音量按钮、带起止时间与悬停加粗发光手柄的进度条以及滚轮半透明音量 HUD，进度条拖拽与窗口拖动彻底隔离。
+
 ## [1.4.2] - 2026-12-24
 
 ### 修复
