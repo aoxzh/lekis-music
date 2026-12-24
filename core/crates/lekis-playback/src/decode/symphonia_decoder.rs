@@ -258,9 +258,13 @@ impl SymphoniaDecoder {
                     let mut start = 0usize;
                     if self.skip_frames > 0 {
                         let per_frame = usize::from(self.pcm.channels.max(1));
-                        let skip = (self.skip_frames as usize).saturating_mul(per_frame);
-                        self.skip_frames = 0;
-                        start = skip.min(total);
+                        let decoded_frames = (total / per_frame) as u64;
+                        let skip_f = self.skip_frames.min(decoded_frames);
+                        self.skip_frames -= skip_f;
+                        start = (skip_f as usize).saturating_mul(per_frame).min(total);
+                        if start >= total {
+                            continue;
+                        }
                     }
                     match sink {
                         Sink::F32(out) => out.extend_from_slice(&self.scratch[start..]),

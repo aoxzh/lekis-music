@@ -970,13 +970,22 @@ impl State {
             self.snap.position_ms = session.position_ms();
         }
         let original_state = self.snap.state;
-        let opening = Session::start_with_factory_and_eq(
+        let effective_mode = if self.tap.as_ref().is_some_and(|t| t.is_active()) {
+            OutputMode::Shared
+        } else {
+            self.mode
+        };
+        let opening = Session::start_with_all_controls_and_tap(
             &media,
             self.device_id.as_deref(),
-            self.mode,
+            effective_mode,
             self.effective_volume(),
             self.handle.clone(),
             self.eq.clone(),
+            self.crossfade.clone(),
+            self.tempo.clone(),
+            Some(self.meter.clone()),
+            self.tap.clone(),
             self.output_factory.clone(),
         );
         let candidate = tokio::select! {

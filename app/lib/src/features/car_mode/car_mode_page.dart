@@ -40,6 +40,7 @@ class _CarModePageState extends ConsumerState<CarModePage> {
   List<TrackRowDto> _tracks = const [];
   List<PlaylistDto> _playlists = const [];
   bool _loading = true;
+  int _loadSeq = 0;
 
   @override
   void initState() {
@@ -54,6 +55,7 @@ class _CarModePageState extends ConsumerState<CarModePage> {
   }
 
   Future<void> _loadTab(_CarBrowseTab tab) async {
+    final seq = ++_loadSeq;
     setState(() {
       _tab = tab;
       _loading = true;
@@ -62,19 +64,19 @@ class _CarModePageState extends ConsumerState<CarModePage> {
       switch (tab) {
         case _CarBrowseTab.recent:
           final rows = await core.recentlyPlayed(limit: 40);
-          if (mounted) setState(() => _tracks = rows);
+          if (mounted && seq == _loadSeq) setState(() => _tracks = rows);
         case _CarBrowseTab.loved:
           final rows = await core.lovedTracks(offset: 0, limit: 80);
-          if (mounted) setState(() => _tracks = rows);
+          if (mounted && seq == _loadSeq) setState(() => _tracks = rows);
         case _CarBrowseTab.queue:
           final rows = await core.queueItems(offset: 0, limit: 80);
-          if (mounted) setState(() => _tracks = rows);
+          if (mounted && seq == _loadSeq) setState(() => _tracks = rows);
         case _CarBrowseTab.playlists:
           final pls = await core.listPlaylists();
-          if (mounted) setState(() => _playlists = pls);
+          if (mounted && seq == _loadSeq) setState(() => _playlists = pls);
       }
     } catch (_) {}
-    if (mounted) setState(() => _loading = false);
+    if (mounted && seq == _loadSeq) setState(() => _loading = false);
   }
 
   KeyEventResult _handleKey(FocusNode node, KeyEvent event) {
@@ -146,11 +148,15 @@ class _CarModePageState extends ConsumerState<CarModePage> {
               children: [
                 const Icon(Icons.directions_car_filled_rounded, size: 26),
                 const SizedBox(width: 10),
-                Text(
-                  l10n.pick('月兔车机模式', 'Lekis Car Mode'),
-                  style: const TextStyle(
-                    fontSize: 22,
-                    fontWeight: FontWeight.w700,
+                Flexible(
+                  child: Text(
+                    l10n.pick('月兔车机模式', 'Lekis Car Mode'),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 20,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                 ),
               ],
@@ -232,9 +238,10 @@ class _CarModePageState extends ConsumerState<CarModePage> {
                   child: Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 4),
                     child: SizedBox(
-                      height: 60,
+                      height: 56,
                       child: FilledButton.tonal(
                         style: FilledButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(horizontal: 6),
                           backgroundColor: _tab == tab
                               ? const Color(0xFF2563EB)
                               : const Color(0xFF1A202C),
@@ -244,23 +251,24 @@ class _CarModePageState extends ConsumerState<CarModePage> {
                           ),
                         ),
                         onPressed: () => _loadTab(tab),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Icon(icon, size: 22),
-                            const SizedBox(width: 6),
-                            Flexible(
-                              child: Text(
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Icon(icon, size: 20),
+                              const SizedBox(width: 5),
+                              Text(
                                 label,
                                 maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
+                                softWrap: false,
                                 style: const TextStyle(
-                                  fontSize: 17,
+                                  fontSize: 16,
                                   fontWeight: FontWeight.w600,
                                 ),
                               ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
                       ),
                     ),
@@ -370,7 +378,18 @@ class _CarModePageState extends ConsumerState<CarModePage> {
           borderRadius: BorderRadius.circular(18),
           child: InkWell(
             borderRadius: BorderRadius.circular(18),
-            onTap: () => actions.playRows(_tracks, start: index),
+            onTap: () {
+              if (_tab == _CarBrowseTab.queue) {
+                unawaited(
+                  actions.playQueueAt(
+                    index,
+                    loadedIds: [for (final r in _tracks) r.id],
+                  ),
+                );
+              } else {
+                actions.playRows(_tracks, start: index);
+              }
+            },
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
               child: Row(
@@ -443,71 +462,93 @@ class _CarNowPlayingPane extends ConsumerWidget {
     final dur = playback.durationMs > 0 ? playback.durationMs : 1;
     final progress = (pos / dur).clamp(0.0, 1.0);
 
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 20),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Expanded(
-            child: Center(
-              child: AspectRatio(
-                aspectRatio: 1,
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 280, maxHeight: 280),
-                  child: const CurrentArtwork(radius: 24),
-                ),
-              ),
-            ),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final tight = constraints.maxHeight < 340;
+        final btnSide = tight ? 56.0 : 72.0;
+        final btnPlay = tight ? 66.0 : 84.0;
+        final iconSide = tight ? 32.0 : 40.0;
+        final iconPlay = tight ? 38.0 : 48.0;
+        final gap = tight ? 8.0 : 16.0;
+        final showArtwork = constraints.maxHeight >= 250;
+
+        return Padding(
+          padding: EdgeInsets.symmetric(
+            horizontal: tight ? 18 : 28,
+            vertical: tight ? 10 : 20,
           ),
-          const SizedBox(height: 18),
-          const DefaultTextStyle(
-            style: TextStyle(color: Colors.white),
-            child: CurrentTrackText(alignment: CrossAxisAlignment.center),
-          ),
-          const SizedBox(height: 16),
-          SliderTheme(
-            data: SliderTheme.of(context).copyWith(
-              trackHeight: 8,
-              thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 12),
-            ),
-            child: Slider(
-              value: progress,
-              onChanged: playback.durationMs > 0
-                  ? (v) => actions.seek((v * playback.durationMs).round())
-                  : null,
-            ),
-          ),
-          const SizedBox(height: 12),
-          Row(
+          child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              _CarBigButton(
-                icon: Icons.skip_previous_rounded,
-                size: 72,
-                iconSize: 40,
-                onPressed: actions.previous,
+              if (showArtwork) ...[
+                Expanded(
+                  child: Center(
+                    child: AspectRatio(
+                      aspectRatio: 1,
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(
+                          maxWidth: 280,
+                          maxHeight: 280,
+                        ),
+                        child: const CurrentArtwork(radius: 24),
+                      ),
+                    ),
+                  ),
+                ),
+                SizedBox(height: gap),
+              ],
+              const DefaultTextStyle(
+                style: TextStyle(color: Colors.white),
+                child: CurrentTrackText(alignment: CrossAxisAlignment.center),
               ),
-              const SizedBox(width: 24),
-              _CarBigButton(
-                icon: playback.isPlaying
-                    ? Icons.pause_rounded
-                    : Icons.play_arrow_rounded,
-                size: 84,
-                iconSize: 48,
-                primary: true,
-                onPressed: actions.playPause,
+              SizedBox(height: tight ? 4 : 14),
+              SliderTheme(
+                data: SliderTheme.of(context).copyWith(
+                  trackHeight: tight ? 6 : 8,
+                  thumbShape: RoundSliderThumbShape(
+                    enabledThumbRadius: tight ? 9 : 12,
+                  ),
+                ),
+                child: Slider(
+                  value: progress,
+                  onChanged: playback.durationMs > 0
+                      ? (v) => actions.seek((v * playback.durationMs).round())
+                      : null,
+                ),
               ),
-              const SizedBox(width: 24),
-              _CarBigButton(
-                icon: Icons.skip_next_rounded,
-                size: 72,
-                iconSize: 40,
-                onPressed: actions.next,
+              SizedBox(height: tight ? 4 : 12),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  _CarBigButton(
+                    icon: Icons.skip_previous_rounded,
+                    size: btnSide,
+                    iconSize: iconSide,
+                    onPressed: actions.previous,
+                  ),
+                  SizedBox(width: tight ? 16 : 24),
+                  _CarBigButton(
+                    icon: playback.isPlaying
+                        ? Icons.pause_rounded
+                        : Icons.play_arrow_rounded,
+                    size: btnPlay,
+                    iconSize: iconPlay,
+                    primary: true,
+                    onPressed: actions.playPause,
+                  ),
+                  SizedBox(width: tight ? 16 : 24),
+                  _CarBigButton(
+                    icon: Icons.skip_next_rounded,
+                    size: btnSide,
+                    iconSize: iconSide,
+                    onPressed: actions.next,
+                  ),
+                ],
               ),
             ],
           ),
-        ],
-      ),
+        );
+      },
     );
   }
 }

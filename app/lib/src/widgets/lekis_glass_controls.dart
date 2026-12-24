@@ -94,12 +94,13 @@ class LekisSegmentedControl<T> extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SegmentedButton<T>(
+    final control = SegmentedButton<T>(
       showSelectedIcon: false,
-      style: const ButtonStyle(
-        padding: WidgetStatePropertyAll(
+      style: ButtonStyle(
+        padding: const WidgetStatePropertyAll(
           EdgeInsets.symmetric(horizontal: LekisSpacing.sm),
         ),
+        minimumSize: WidgetStatePropertyAll(Size(0, height)),
       ),
       segments: [
         for (final s in segments)
@@ -107,16 +108,23 @@ class LekisSegmentedControl<T> extends StatelessWidget {
             value: s.value,
             enabled: s.enabled,
             icon: s.icon != null ? Icon(s.icon) : null,
-            label: Text(
-              s.label,
-              maxLines: 1,
-              softWrap: false,
-              overflow: TextOverflow.fade,
+            label: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                s.label,
+                maxLines: 1,
+                softWrap: false,
+              ),
             ),
           ),
       ],
       selected: {selected},
       onSelectionChanged: (set) => onSelected(set.first),
+    );
+    if (!scrollable) return control;
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: control,
     );
   }
 }

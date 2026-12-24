@@ -81,6 +81,9 @@ abstract final class SettingKeys {
   /// 移动网络 / 外出时媒体服务器流媒体音质：`original` / `320`（默认）/ `192` / `128`。
   static const mobileStreamQuality = 'network.mobile_stream_quality';
 
+  /// 计费网络 / 低电量下暂停后台流媒体缓存与重型任务：`true`（默认）/ `false`。
+  static const pauseOnMetered = 'network.pause_on_metered';
+
   /// AI 歌词翻译总开关（`true` / `false`，默认 `false`）。
   static const lyricsTranslatorEnabled = 'lyrics.translator.enabled';
 

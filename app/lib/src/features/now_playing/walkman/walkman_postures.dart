@@ -188,6 +188,12 @@ class CoverWalkmanLayout extends StatelessWidget {
                             size: 20,
                           ),
                         ),
+                        NowPlayingStyleMenuButton(
+                          key: const ValueKey('walkman.style-menu'),
+                          iconColor: WalkmanColors.engrave,
+                          iconSize: 20,
+                          buttonSize: 36,
+                        ),
                         IconButton(
                           key: const ValueKey('walkman.exit'),
                           tooltip: l10n.pick(

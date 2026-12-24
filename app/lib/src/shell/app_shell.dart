@@ -281,25 +281,6 @@ class _TabNavigator extends StatelessWidget {
   }
 }
 
-/// Wraps the mini player / player bar so a tap anywhere not handled by its
-/// own controls opens Now Playing.
-class _OpensNowPlaying extends StatelessWidget {
-  const _OpensNowPlaying({required this.child});
-
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) => GestureDetector(
-    behavior: HitTestBehavior.deferToChild,
-    onTap: () => openNowPlaying(context),
-    onVerticalDragEnd: (details) {
-      // Swipe up on the player also opens Now Playing.
-      if ((details.primaryVelocity ?? 0) < 0) openNowPlaying(context);
-    },
-    child: child,
-  );
-}
-
 class _BottomBarLayout extends ConsumerWidget {
   const _BottomBarLayout({
     required this.current,
@@ -340,7 +321,7 @@ class _BottomBarLayout extends ConsumerWidget {
                         LekisTabBar.horizontalMaxWidth(context) +
                         LekisSizes.miniPlayerMargin * 2,
                   ),
-                  child: const _OpensNowPlaying(child: MiniPlayer()),
+                  child: const MiniPlayer(),
                 ),
               ),
             ),
@@ -487,9 +468,7 @@ class _SideTabsLayout extends ConsumerWidget {
                 constraints: const BoxConstraints(
                   maxWidth: LekisSizes.floatingMiniPlayerMaxWidth,
                 ),
-                child: const _OpensNowPlaying(
-                  child: MiniPlayer(atBottomEdge: true),
-                ),
+                child: const MiniPlayer(atBottomEdge: true),
               ),
             ),
           ),

@@ -92,8 +92,15 @@ class PlayerShortcuts extends ConsumerWidget {
         const SingleActivator(LogicalKeyboardKey.slash, shift: true): () =>
             showKeyboardShortcutsDialog(context),
         const SingleActivator(LogicalKeyboardKey.f11): () {
+          if (!ref.read(playbackProvider).hasTrack) return;
           final nav = Navigator.maybeOf(context, rootNavigator: true);
-          if (nav != null) {
+          if (nav == null) return;
+          var alreadyOpen = false;
+          nav.popUntil((route) {
+            alreadyOpen = route.settings.name == '/fullscreen-stage';
+            return true;
+          });
+          if (!alreadyOpen) {
             nav.push(FullscreenStagePage.route());
           }
         },

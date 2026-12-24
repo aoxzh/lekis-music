@@ -474,6 +474,7 @@ class LyricsClock extends ChangeNotifier implements ValueListenable<double> {
   Duration _anchorAt = Duration.zero;
   int? _reportedMs;
   bool _playing = false;
+  double _speed = 1.0;
   bool _animate = false;
   double _value = 0;
 
@@ -494,16 +495,18 @@ class LyricsClock extends ChangeNotifier implements ValueListenable<double> {
   double _estimate() {
     if (!_playing) return _anchorMs;
     final elapsed = (_watch.elapsed - _anchorAt).inMicroseconds / 1000;
-    // 外推最多走一秒：应用从后台回来时不会在旧锚点上跳得太远。
-    return _anchorMs + elapsed.clamp(0.0, 1000.0);
+    // 外推最多走一秒（并按当前播放倍速缩放）：应用从后台回来时不会在旧锚点上跳得太远。
+    return _anchorMs + elapsed.clamp(0.0, 1000.0) * _speed;
   }
 
-  /// 喂入核心推来的位置和播放状态。
-  void sync(int positionMs, bool playing) {
-    if (playing != _playing) {
+  /// 喂入核心推来的位置、播放状态和倍速。
+  void sync(int positionMs, bool playing, {double speed = 1.0}) {
+    final safeSpeed = speed.clamp(0.5, 3.0);
+    if (playing != _playing || (safeSpeed - _speed).abs() > 0.001) {
       _anchorMs = _estimate();
       _anchorAt = _watch.elapsed;
       _playing = playing;
+      _speed = safeSpeed;
     }
     if (positionMs != _reportedMs) {
       final before = _estimate();

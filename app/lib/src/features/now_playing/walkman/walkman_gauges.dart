@@ -147,8 +147,8 @@ class _WalkmanStatusLedState extends State<WalkmanStatusLed>
   );
 
   @override
-  void initState() {
-    super.initState();
+  void didChangeDependencies() {
+    super.didChangeDependencies();
     _syncBlink();
   }
 
@@ -159,10 +159,13 @@ class _WalkmanStatusLedState extends State<WalkmanStatusLed>
   }
 
   void _syncBlink() {
+    final reducedMotion =
+        mounted && MediaQuery.disableAnimationsOf(context);
     final needsBlink =
-        widget.transport == WalkmanTransport.paused ||
-        widget.transport == WalkmanTransport.rewinding ||
-        widget.transport == WalkmanTransport.fastForwarding;
+        !reducedMotion &&
+        (widget.transport == WalkmanTransport.paused ||
+            widget.transport == WalkmanTransport.rewinding ||
+            widget.transport == WalkmanTransport.fastForwarding);
     if (needsBlink) {
       if (!_blink.isAnimating) _blink.repeat();
     } else {
@@ -179,15 +182,19 @@ class _WalkmanStatusLedState extends State<WalkmanStatusLed>
 
   @override
   Widget build(BuildContext context) {
+    final reducedMotion = MediaQuery.disableAnimationsOf(context);
     final lamp = AnimatedBuilder(
       animation: _blink,
       builder: (context, _) {
         final on = switch (widget.transport) {
           WalkmanTransport.playing => 1.0,
-          WalkmanTransport.paused => _blink.value < 0.5 ? 1.0 : 0.15,
+          WalkmanTransport.paused =>
+            reducedMotion ? 0.55 : (_blink.value < 0.5 ? 1.0 : 0.15),
           WalkmanTransport.rewinding ||
           WalkmanTransport.fastForwarding =>
-            ((_blink.value * 6).floor().isEven) ? 1.0 : 0.25,
+            reducedMotion
+                ? 0.85
+                : (((_blink.value * 6).floor().isEven) ? 1.0 : 0.25),
           WalkmanTransport.stopped => 0.0,
         };
         return SizedBox.square(
@@ -196,6 +203,9 @@ class _WalkmanStatusLedState extends State<WalkmanStatusLed>
         );
       },
     );
+    if (widget.caption.isEmpty) {
+      return lamp;
+    }
     final label = Text(
       widget.caption,
       textScaler: TextScaler.noScaling,

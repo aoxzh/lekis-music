@@ -255,6 +255,8 @@ class _PlaybackSection extends ConsumerWidget {
     final mobileQualitySetting = ref.watch(
       settingProvider(SettingKeys.mobileStreamQuality),
     );
+    final pauseOnMetered =
+        ref.watch(settingProvider(SettingKeys.pauseOnMetered)).value != 'false';
     const mobileQualityOptions = ['original', '320', '192', '128'];
     final rawMobileQuality = (mobileQualitySetting.value ?? '320').trim();
     final mobileQuality = mobileQualityOptions.contains(rawMobileQuality)
@@ -634,6 +636,22 @@ class _PlaybackSection extends ConsumerWidget {
               ],
             ),
           ),
+        SettingsSwitchTile(
+          key: const ValueKey('network.pause-on-metered'),
+          icon: Icons.data_saver_on_rounded,
+          title: L10n.tr('计费网络与低电量省流', 'Data Saver on Metered / Low Battery'),
+          subtitle: L10n.tr(
+            '在热点/蜂窝计费网络或低电量时暂停后台流媒体整曲缓存，避免额外流量消耗',
+            'Pause background full-track stream caching on metered networks or low battery',
+          ),
+          value: pauseOnMetered,
+          onChanged: (v) => settingsGuard(
+            context,
+            () => ref
+                .read(settingProvider(SettingKeys.pauseOnMetered).notifier)
+                .set(v ? 'true' : 'false'),
+          ),
+        ),
         SettingsTile(
           key: const ValueKey('network.home-ssids'),
           icon: Icons.wifi_find_rounded,

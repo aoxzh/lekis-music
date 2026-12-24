@@ -431,7 +431,12 @@ class _RailItem extends StatelessWidget {
                       fontSize: 10,
                       letterSpacing: 0,
                     ),
-                    child: Text(itemLabel),
+                    child: Text(
+                      itemLabel,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.center,
+                    ),
                   ),
                 ],
               ),

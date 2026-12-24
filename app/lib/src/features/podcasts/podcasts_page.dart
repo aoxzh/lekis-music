@@ -37,8 +37,14 @@ class PodcastsPage extends ConsumerStatefulWidget {
 
 class _PodcastsPageState extends ConsumerState<PodcastsPage> {
   late PodcastTab _tab = widget.initialTab;
-  final _search = TextEditingController();
+  late final TextEditingController _search;
   bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _search = TextEditingController(text: ref.read(podcastSearchTermProvider));
+  }
 
   @override
   void dispose() {
@@ -110,6 +116,7 @@ class _PodcastsPageState extends ConsumerState<PodcastsPage> {
       );
       if (file == null || !mounted) return;
       final text = utf8.decode(await file.readAsBytes(), allowMalformed: true);
+      if (!mounted) return;
       setState(() => _busy = true);
       final r = await ref.read(podcastActionsProvider).importOpml(text);
       _snack(

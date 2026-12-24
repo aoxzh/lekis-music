@@ -212,23 +212,35 @@ class LyricsView extends ConsumerWidget {
                       format: lyricsFormat,
                     ),
                   ),
-                const Spacer(),
-                if (hasLyrics &&
-                    (aiTranslateEnabled || (showOffsetBar && synced))) ...[
-                  if (showSourceBadge && lyricsSource.isNotEmpty)
-                    const SizedBox(width: LekisSpacing.xs),
-                  if (aiTranslateEnabled)
-                    LyricsAiTranslateButton(
-                      trackId: trackId,
-                      hasCached: aiTranslation != null,
-                      active: aiActive,
+                const SizedBox(width: LekisSpacing.xs),
+                Expanded(
+                  child: Align(
+                    alignment: AlignmentDirectional.centerEnd,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: AlignmentDirectional.centerEnd,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (hasLyrics && aiTranslateEnabled)
+                            LyricsAiTranslateButton(
+                              trackId: trackId,
+                              hasCached: aiTranslation != null,
+                              active: aiActive,
+                            ),
+                          if (hasLyrics && showOffsetBar && synced) ...[
+                            if (aiTranslateEnabled)
+                              const SizedBox(width: LekisSpacing.xs),
+                            _LyricsOffsetBar(
+                              trackId: trackId,
+                              offsetMs: offsetMs,
+                            ),
+                          ],
+                        ],
+                      ),
                     ),
-                  if (showOffsetBar && synced) ...[
-                    if (aiTranslateEnabled)
-                      const SizedBox(width: LekisSpacing.xs),
-                    _LyricsOffsetBar(trackId: trackId, offsetMs: offsetMs),
-                  ],
-                ],
+                  ),
+                ),
               ],
             ),
           ),

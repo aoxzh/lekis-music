@@ -141,9 +141,10 @@ pub fn open_decoder(media: &MediaSource, handle: &Handle) -> Result<Box<dyn Deco
             let ext = extension_of_url(url);
             let source = HttpRangeSource::new(url.clone(), headers.clone())?;
             let mime = source.content_type().map(str::to_owned);
+            let safe_url = url.split(['?', '#']).next().unwrap_or(url);
             tracing::debug!(
                 target: "playback::decode",
-                %url,
+                url = %safe_url,
                 byte_len = ?source.byte_len(),
                 seekable = source.is_seekable(),
                 content_type = ?mime,

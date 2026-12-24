@@ -145,14 +145,18 @@ class LibraryHeader extends ConsumerWidget {
                 WidgetState.selected,
               }) ??
               theme.textTheme.labelLarge;
-          final widestLabel = categories.values
-              .map((label) => widthOf(label, categoryStyle))
-              .reduce((first, second) => first > second ? first : second);
           final categoryWidth =
-              categories.length * (widestLabel + 2 * LekisSpacing.sm);
+              categories.values.fold<double>(
+                0,
+                (sum, label) =>
+                    sum + widthOf(label, categoryStyle) + 2 * LekisSpacing.sm,
+              ) +
+              LekisSpacing.md;
           final available = constraints.maxWidth - 2 * gutter;
+          final displayedTitle =
+              labels[source] ?? source.pluginId ?? l10n.navLibrary;
           final titleWidth =
-              widthOf(l10n.navLibrary, titleStyle) + kMinInteractiveDimension;
+              widthOf(displayedTitle, titleStyle) + kMinInteractiveDimension;
           final toolsWidth = tools.children.length * kMinInteractiveDimension;
           if (available >=
               titleWidth + categoryWidth + toolsWidth + 2 * LekisSpacing.lg) {

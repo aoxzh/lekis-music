@@ -272,12 +272,15 @@ impl MediaServer for Plex {
                 })
             }
             StreamQuality::Transcode { max_kbps } => {
-                // Plex 的通用转码器：返回音频流的 HTTP 响应（不是 HLS）。
-                // 注意：部分 Plex 版本要求额外的 `X-Plex-Client-Profile-*` 参数才肯输出纯音频；
-                // 真机上如果失败，说明这条路径需要客户端 profile，留给后续在真服务器上联调。
+                // Plex 通用音频转码端点：path 必须传 `/library/metadata/{id}` 而非 `/library/parts/...`，
+                // maxAudioBitrate 单位为 kbps，端点带 `.mp3` 并声明 `audioCodec=mp3` 确保输出
+                // symphonia 0.6.1 稳定支持的纯 MP3 HTTP 流。
+                let metadata_path =
+                    format!("/library/metadata/{}", encode_path_segment(external_id));
                 let query = vec![
-                    ("path", part),
-                    ("maxAudioBitrate", (max_kbps * 1000).to_string()),
+                    ("path", metadata_path),
+                    ("maxAudioBitrate", max_kbps.to_string()),
+                    ("audioCodec", "mp3".to_string()),
                     ("directPlay", "0".to_string()),
                     ("directStream", "0".to_string()),
                     ("protocol", "http".to_string()),
@@ -285,7 +288,7 @@ impl MediaServer for Plex {
                     ("partIndex", "0".to_string()),
                     ("session", uuid::Uuid::new_v4().simple().to_string()),
                 ];
-                let url = self.url("/music/:/transcode/universal/start", &query)?;
+                let url = self.url("/music/:/transcode/universal/start.mp3", &query)?;
                 Ok(StreamTarget {
                     url: url.to_string(),
                     headers,
@@ -1229,5 +1232,58 @@ mod pin_tests {
         assert_eq!(servers[0].name, "Home NAS");
         assert_eq!(servers[0].connections[0], "http://192.168.1.50:32400");
         server.join().unwrap();
+    }
+
+    #[tokio::test]
+    async fn transcode_stream_uses_metadata_path_kbps_and_mp3_endpoint() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        let xml = r#"<MediaContainer size="1">
+            <Track ratingKey="42" title="Test">
+                <Media><Part key="/library/parts/99/file.flac"/></Media>
+            </Track>
+        </MediaContainer>"#;
+        let server_thread = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut buf = [0u8; 4096];
+            let _ = stream.read(&mut buf).unwrap();
+            write!(
+                stream,
+                "HTTP/1.1 200 OK\r\nContent-Type: application/xml\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{xml}",
+                xml.len()
+            )
+            .unwrap();
+        });
+
+        let plex = Plex::new(&format!("http://{addr}"), "test-token".to_string()).unwrap();
+        let target = plex
+            .stream("42", StreamQuality::Transcode { max_kbps: 192 })
+            .await
+            .unwrap();
+        server_thread.join().unwrap();
+
+        assert!(!target.seekable);
+        assert!(
+            target
+                .url
+                .contains("/music/:/transcode/universal/start.mp3?"),
+            "expected .mp3 transcode endpoint, got {}",
+            target.url
+        );
+        assert!(
+            target.url.contains("path=%2Flibrary%2Fmetadata%2F42"),
+            "expected metadata path, got {}",
+            target.url
+        );
+        assert!(
+            target.url.contains("maxAudioBitrate=192"),
+            "expected kbps bitrate (192), got {}",
+            target.url
+        );
+        assert!(
+            target.url.contains("audioCodec=mp3"),
+            "expected audioCodec=mp3, got {}",
+            target.url
+        );
     }
 }

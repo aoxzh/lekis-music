@@ -161,6 +161,10 @@ class _LyricsStageState extends ConsumerState<LyricsStage>
       playbackProvider.select((s) => s.isPlaying),
       (_, _) => _sync(),
     );
+    ref.listenManual<double>(
+      playbackProvider.select((s) => s.playbackSpeed),
+      (_, _) => _sync(),
+    );
   }
 
   @override
@@ -210,10 +214,10 @@ class _LyricsStageState extends ConsumerState<LyricsStage>
   }
 
   void _sync() {
-    _clock.sync(
-      ref.read(positionProvider),
-      ref.read(playbackProvider.select((s) => s.isPlaying)),
+    final (isPlaying, speed) = ref.read(
+      playbackProvider.select((s) => (s.isPlaying, s.playbackSpeed)),
     );
+    _clock.sync(ref.read(positionProvider), isPlaying, speed: speed);
     _onClock();
   }
 

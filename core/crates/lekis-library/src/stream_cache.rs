@@ -190,6 +190,20 @@ impl Library {
         .await
     }
 
+    /// 列出指定音源下的全部流媒体缓存条目（用于删除音源前清理磁盘文件）。
+    pub async fn stream_cache_for_source(
+        &self,
+        source_id: SourceId,
+    ) -> Result<Vec<StreamCacheEntry>> {
+        let sql = format!("SELECT {COLUMNS} FROM stream_cache WHERE source_id = ?1");
+        self.read(move |c| {
+            let mut stmt = c.prepare_cached(&sql).db()?;
+            let rows = stmt.query_map(params![source_id.0], map_row).db()?;
+            rows.collect::<rusqlite::Result<Vec<_>>>().db()
+        })
+        .await
+    }
+
     /// 清空全部流媒体播放缓存记录，返回待删文件路径列表。
     pub async fn stream_cache_clear(&self) -> Result<Vec<StreamCacheEntry>> {
         self.write(move |conn| {

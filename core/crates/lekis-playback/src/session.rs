@@ -488,7 +488,8 @@ impl Session {
                             decoder,
                             converter,
                             format,
-                            duration_ms: duration,
+                            duration_ms: duration
+                                .or(Some(thread_media.duration_hint_ms).filter(|hint| *hint > 0)),
                             gain_linear,
                         };
                         // EQ 在设备采样率上运行，所以要在格式转换之后处理。
@@ -902,10 +903,6 @@ impl Session {
     /// 共享模式先让输出回调把 20 ms 淡出走完，再投递 seek；flush 会把包络重置到
     /// 静音，等新位置的第一块样本到达后再淡入。比特完美链路不淡入淡出。
     pub fn seek(&mut self, position_ms: u64) -> Result<()> {
-        self.pos_accum_us
-            .store(position_ms.saturating_mul(1_000), Ordering::Release);
-        self.pos_last_played
-            .store(self.progress.played_samples(), Ordering::Release);
         if self.native_bit_perfect {
             tracing::debug!(
                 target: "playback",
@@ -1325,25 +1322,26 @@ fn decode_loop(
         loop {
             match commands.try_recv() {
                 Ok(WorkerCmd::Seek(ms)) => {
-                    xfade = None;
-                    apply_seek(
+                    if let Some(actual) = apply_seek(
                         &mut *active.decoder,
                         ctx,
                         ms,
                         active.track_id,
                         active.duration_ms,
                         active.format,
-                    );
-                    active_device_frames =
-                        ms.saturating_mul(u64::from(device_format.sample_rate)) / 1_000;
-                    // seek 后重采样器里的 overlap 和残留样本都是上一段的，必须清掉。
-                    if let Some(converter) = active.converter.as_mut() {
-                        converter.reset();
+                    ) {
+                        xfade = None;
+                        active_device_frames =
+                            actual.saturating_mul(u64::from(device_format.sample_rate)) / 1_000;
+                        // seek 后重采样器里的 overlap 和残留样本都是上一段的，必须清掉。
+                        if let Some(converter) = active.converter.as_mut() {
+                            converter.reset();
+                        }
+                        // 滤波器历史同样属于上一段音频，清掉避免 seek 后的爆音。
+                        equalizer.reset();
+                        tempo_proc.reset();
+                        loudness.reset();
                     }
-                    // 滤波器历史同样属于上一段音频，清掉避免 seek 后的爆音。
-                    equalizer.reset();
-                    tempo_proc.reset();
-                    loudness.reset();
                 }
                 Ok(WorkerCmd::QueueNext { media, token }) => {
                     prepared = None;
@@ -2056,17 +2054,27 @@ fn apply_seek(
     track_id: TrackId,
     duration_ms: Option<u64>,
     format: PcmFormat,
-) {
-    if seek_decoder(decoder, &ctx.progress, &ctx.base_ms, &ctx.stop, position_ms).is_some() {
-        let splice_count = ctx.splices.load(Ordering::Acquire);
-        ctx.timeline
-            .rebase(track_id, duration_ms, format, splice_count);
-    }
+) -> Option<u64> {
+    let actual = seek_decoder(decoder, &ctx.progress, &ctx.base_ms, &ctx.stop, position_ms)?;
+    let splice_count = ctx.splices.load(Ordering::Acquire);
+    ctx.timeline
+        .rebase(track_id, duration_ms, format, splice_count);
+    Some(actual)
 }
 
 /// 比特完美链路的 seek：只重置缓冲与位置基准；独占链路只有一首，时间轴无需重建。
 fn apply_seek_native(decoder: &mut dyn Decoder, ctx: &mut WorkerCtx<i32>, position_ms: u64) {
-    seek_decoder(decoder, &ctx.progress, &ctx.base_ms, &ctx.stop, position_ms);
+    if seek_decoder(decoder, &ctx.progress, &ctx.base_ms, &ctx.stop, position_ms).is_some() {
+        if let Some(active) = ctx.timeline.active() {
+            let splice_count = ctx.splices.load(Ordering::Acquire);
+            ctx.timeline.rebase(
+                active.track_id,
+                active.duration_ms,
+                active.format,
+                splice_count,
+            );
+        }
+    }
 }
 
 /// 公共 seek 实现，返回解码器实际落到的位置（失败时 `None`）。

@@ -92,7 +92,14 @@ class TabletopWalkmanLayout extends StatelessWidget {
                           keySounds: vm.keySounds,
                           haptics: vm.haptics,
                         ),
-                        const SizedBox(width: 8),
+                        const SizedBox(width: 6),
+                        const NowPlayingStyleMenuButton(
+                          key: ValueKey('walkman.style-menu'),
+                          iconColor: WalkmanColors.engrave,
+                          iconSize: 18,
+                          buttonSize: 28,
+                        ),
+                        const SizedBox(width: 6),
                         WalkmanMiniButton(
                           key: const ValueKey('walkman.exit'),
                           caption: 'STD',

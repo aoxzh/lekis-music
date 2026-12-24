@@ -240,10 +240,11 @@ impl OfflineTranscodeProfile {
     }
 
     fn target_ext(self) -> Option<&'static str> {
+        // symphonia 0.6.1 支持 AAC(m4a)/MP3/FLAC/Vorbis，不支持 Opus；
+        // 保留 `opus_128`/`opus_192` 设置键名兼容老配置，本机离线转码统一输出可播放的 AAC(.m4a)。
         match self {
             Self::Original => None,
-            Self::Opus128 | Self::Opus192 => Some("opus"),
-            Self::Aac256 => Some("m4a"),
+            Self::Opus128 | Self::Opus192 | Self::Aac256 => Some("m4a"),
         }
     }
 }
@@ -289,6 +290,7 @@ async fn run_download_inner(
                         lekis_types::SourceKind::OpenSubsonic
                             | lekis_types::SourceKind::Jellyfin
                             | lekis_types::SourceKind::Emby
+                            | lekis_types::SourceKind::Plex
                     );
                 }
             }
@@ -357,8 +359,12 @@ async fn run_download_inner(
                 return Err(LekisError::new(ErrorCode::Io, "cancelled"));
             }
             writer.finish().await?;
-            let (stored_path, final_bytes) =
-                maybe_transcode_local(&final_path, profile, bytes).await;
+            // 服务端已经按目标码率转码过的 MP3 直接落盘，不再做二次本机有损转码。
+            let (stored_path, final_bytes) = if server_transcoded_mp3 {
+                (final_path.clone(), bytes)
+            } else {
+                maybe_transcode_local(&final_path, profile, bytes).await
+            };
             progress.finish(final_bytes).await?;
             if current_row(&s.library, track_id).await?.is_none() {
                 // 下载完成前用户删除了记录：缓存文件也一起清掉。
@@ -417,14 +423,10 @@ async fn maybe_transcode_local(
     let tmp_out = source_path.with_extension(format!("transcode.{target_ext}"));
     let args: Vec<&str> = match profile {
         OfflineTranscodeProfile::Opus128 => {
-            vec![
-                "-y", "-v", "error", "-i", "", "-c:a", "libopus", "-b:a", "128k",
-            ]
+            vec!["-y", "-v", "error", "-i", "", "-c:a", "aac", "-b:a", "128k"]
         }
         OfflineTranscodeProfile::Opus192 => {
-            vec![
-                "-y", "-v", "error", "-i", "", "-c:a", "libopus", "-b:a", "192k",
-            ]
+            vec!["-y", "-v", "error", "-i", "", "-c:a", "aac", "-b:a", "192k"]
         }
         OfflineTranscodeProfile::Aac256 => {
             vec!["-y", "-v", "error", "-i", "", "-c:a", "aac", "-b:a", "256k"]
@@ -524,7 +526,10 @@ async fn copy_http(
         request = request.header(name, value);
     }
     let mut response = request.send().await.map_err(|e| {
-        LekisError::new(ErrorCode::Network, format!("offline download request: {e}"))
+        LekisError::new(
+            ErrorCode::Network,
+            format!("offline download request: {}", e.without_url()),
+        )
     })?;
     if !response.status().is_success() {
         return Err(LekisError::new(
@@ -535,11 +540,12 @@ async fn copy_http(
     let total = response.content_length();
     progress.set_total(total.or(progress.total));
     let mut offset = 0u64;
-    while let Some(chunk) = response
-        .chunk()
-        .await
-        .map_err(|e| LekisError::new(ErrorCode::Network, format!("offline download body: {e}")))?
-    {
+    while let Some(chunk) = response.chunk().await.map_err(|e| {
+        LekisError::new(
+            ErrorCode::Network,
+            format!("offline download body: {}", e.without_url()),
+        )
+    })? {
         if cancel.load(Ordering::Relaxed) {
             return Err(LekisError::new(ErrorCode::Io, "cancelled"));
         }
@@ -770,7 +776,14 @@ fn extension_for(file: &TrackFile, media: &MediaSource) -> String {
 fn extension_of(raw: &str) -> Option<String> {
     let path = raw.split(['?', '#']).next().unwrap_or(raw);
     let ext = Path::new(path).extension()?.to_str()?.to_ascii_lowercase();
-    if ext.is_empty() || ext.len() > 8 || !ext.chars().all(|c| c.is_ascii_alphanumeric()) {
+    if ext.is_empty()
+        || ext.len() > 8
+        || !ext.chars().all(|c| c.is_ascii_alphanumeric())
+        || matches!(
+            ext.as_str(),
+            "view" | "php" | "asp" | "aspx" | "jsp" | "do" | "html" | "htm" | "xml" | "json"
+        )
+    {
         return None;
     }
     Some(ext)

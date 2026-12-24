@@ -46,8 +46,9 @@ class _CdPlayerDeckViewState extends ConsumerState<CdPlayerDeckView>
   /// 默认掀盖呈现完整高光旋转碟面与三爪中轴；点击顶部亚克力边缘或顶栏按钮可优雅合盖。
   bool _lidOpen = true;
 
-  /// 默认呈现经典浅橡木 + 奶油白机身；支持一键切换深胡桃木夜间桌面。
+  /// 桌面色调：首次打开自动跟随当前深/浅主题（深色默认胡桃木、浅色默认暖橡木），支持手动切换。
   bool _darkDesk = false;
+  bool _deskInitialized = false;
 
   /// 点击 LCD 在“已播时间 / 剩余时间”间切换。
   bool _showRemaining = false;
@@ -59,6 +60,15 @@ class _CdPlayerDeckViewState extends ConsumerState<CdPlayerDeckView>
   );
 
   int? _lastTrackId;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_deskInitialized) {
+      _deskInitialized = true;
+      _darkDesk = Theme.of(context).brightness == Brightness.dark;
+    }
+  }
 
   @override
   void dispose() {
@@ -776,82 +786,126 @@ class _BraunCdChassis extends StatelessWidget {
                           ),
                           Padding(
                             padding: EdgeInsets.symmetric(
-                              vertical: height * 0.10,
+                              vertical: height * 0.08,
                               horizontal: rightW * 0.06,
                             ),
-                            child: Column(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                Column(
-                                  mainAxisSize: MainAxisSize.min,
+                            child: LayoutBuilder(
+                              builder: (context, rail) {
+                                final railBody = Column(
+                                  mainAxisAlignment:
+                                      MainAxisAlignment.spaceBetween,
                                   children: [
-                                    CdPillKey(
-                                      key: const ValueKey('cd-player.key.mode'),
-                                      icon: modeIcon,
-                                      tooltip: l10n.pick('播放模式', 'Play mode'),
-                                      palette: p,
-                                      active: modeActive,
-                                      keySounds: keySounds,
-                                      haptics: haptics,
-                                      unit: u,
-                                      onPressed: onCycleMode,
+                                    Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        CdPillKey(
+                                          key: const ValueKey(
+                                            'cd-player.key.mode',
+                                          ),
+                                          icon: modeIcon,
+                                          tooltip: l10n.pick(
+                                            '播放模式',
+                                            'Play mode',
+                                          ),
+                                          palette: p,
+                                          active: modeActive,
+                                          keySounds: keySounds,
+                                          haptics: haptics,
+                                          unit: u,
+                                          onPressed: onCycleMode,
+                                        ),
+                                        CdPillKey(
+                                          key: const ValueKey(
+                                            'cd-player.key.stop',
+                                          ),
+                                          icon: Icons.stop_rounded,
+                                          tooltip: l10n.pick(
+                                            '停止 / 队列',
+                                            'Stop / Queue',
+                                          ),
+                                          palette: p,
+                                          keySounds: keySounds,
+                                          haptics: haptics,
+                                          unit: u,
+                                          onPressed: onStop,
+                                        ),
+                                        CdPillKey(
+                                          key: const ValueKey(
+                                            'cd-player.key.prev',
+                                          ),
+                                          icon: Icons.fast_rewind_rounded,
+                                          tooltip: l10n.pick(
+                                            '上一首',
+                                            'Previous',
+                                          ),
+                                          palette: p,
+                                          keySounds: keySounds,
+                                          haptics: haptics,
+                                          unit: u,
+                                          onPressed: onPrevious,
+                                        ),
+                                        CdPillKey(
+                                          key: const ValueKey(
+                                            'cd-player.key.next',
+                                          ),
+                                          icon: Icons.fast_forward_rounded,
+                                          tooltip: l10n.pick('下一首', 'Next'),
+                                          palette: p,
+                                          keySounds: keySounds,
+                                          haptics: haptics,
+                                          unit: u,
+                                          onPressed: onNext,
+                                        ),
+                                        CdPillKey(
+                                          key: const ValueKey(
+                                            'cd-player.key.play',
+                                          ),
+                                          icon: isPlaying
+                                              ? Icons.pause_rounded
+                                              : Icons.play_arrow_rounded,
+                                          tooltip: isPlaying
+                                              ? l10n.pick('暂停', 'Pause')
+                                              : l10n.pick('播放', 'Play'),
+                                          palette: p,
+                                          isAccent: true,
+                                          keySounds: keySounds,
+                                          haptics: haptics,
+                                          unit: u,
+                                          onPressed: onPlayPause,
+                                        ),
+                                      ],
                                     ),
-                                    CdPillKey(
-                                      key: const ValueKey('cd-player.key.stop'),
-                                      icon: Icons.stop_rounded,
-                                      tooltip: l10n.pick('停止 / 队列', 'Stop / Queue'),
+                                    CdVolumeRoller(
+                                      key: const ValueKey('cd-player.volume'),
+                                      volume: volume,
                                       palette: p,
-                                      keySounds: keySounds,
                                       haptics: haptics,
                                       unit: u,
-                                      onPressed: onStop,
-                                    ),
-                                    CdPillKey(
-                                      key: const ValueKey('cd-player.key.prev'),
-                                      icon: Icons.fast_rewind_rounded,
-                                      tooltip: l10n.pick('上一首', 'Previous'),
-                                      palette: p,
-                                      keySounds: keySounds,
-                                      haptics: haptics,
-                                      unit: u,
-                                      onPressed: onPrevious,
-                                    ),
-                                    CdPillKey(
-                                      key: const ValueKey('cd-player.key.next'),
-                                      icon: Icons.fast_forward_rounded,
-                                      tooltip: l10n.pick('下一首', 'Next'),
-                                      palette: p,
-                                      keySounds: keySounds,
-                                      haptics: haptics,
-                                      unit: u,
-                                      onPressed: onNext,
-                                    ),
-                                    CdPillKey(
-                                      key: const ValueKey('cd-player.key.play'),
-                                      icon: isPlaying
-                                          ? Icons.pause_rounded
-                                          : Icons.play_arrow_rounded,
-                                      tooltip: isPlaying
-                                          ? l10n.pick('暂停', 'Pause')
-                                          : l10n.pick('播放', 'Play'),
-                                      palette: p,
-                                      isAccent: true,
-                                      keySounds: keySounds,
-                                      haptics: haptics,
-                                      unit: u,
-                                      onPressed: onPlayPause,
+                                      onChanged: onVolumeChanged,
                                     ),
                                   ],
-                                ),
-                                CdVolumeRoller(
-                                  key: const ValueKey('cd-player.volume'),
-                                  volume: volume,
-                                  palette: p,
-                                  haptics: haptics,
-                                  unit: u,
-                                  onChanged: onVolumeChanged,
-                                ),
-                              ],
+                                );
+                                // 极矮横屏窗口下自动等比缩微，确保右侧 5 键 + 滚轮永不溢出。
+                                if (rail.maxHeight < 155) {
+                                  return Center(
+                                    child: FittedBox(
+                                      fit: BoxFit.scaleDown,
+                                      child: SizedBox(
+                                        width: rail.maxWidth,
+                                        child: Column(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            railBody.children.first,
+                                            const SizedBox(height: 6),
+                                            railBody.children.last,
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                  );
+                                }
+                                return railBody;
+                              },
                             ),
                           ),
                         ],

@@ -30,6 +30,7 @@ const _backupKeys = [
   SettingKeys.replayGain,
   SettingKeys.homeSsids,
   SettingKeys.mobileStreamQuality,
+  SettingKeys.pauseOnMetered,
   SettingKeys.outputDevice,
   SettingKeys.outputMode,
   themeSettingKey,

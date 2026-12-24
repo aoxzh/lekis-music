@@ -36,6 +36,8 @@ pub(crate) struct Resolver {
     replaygain_mode: std::sync::RwLock<ReplayGainMode>,
     /// `network.mobile_stream_quality` 的当前值（外出 / 移动网络时服务器源转码档位）。
     mobile_stream_quality: std::sync::RwLock<MobileStreamQuality>,
+    /// 计费网络 / 低电量时暂停后台完整流媒体缓存。
+    background_throttled: AtomicBool,
     /// 「在其他设备上播放」推过来的远端曲目（CST-03）。
     connect: Arc<crate::connect::media::RemoteMediaRegistry>,
     /// NAS / 远端流媒体自动播放缓存（OFF-03）。
@@ -104,6 +106,7 @@ impl Resolver {
             credentials,
             replaygain_mode: std::sync::RwLock::new(ReplayGainMode::default()),
             mobile_stream_quality: std::sync::RwLock::new(MobileStreamQuality::default()),
+            background_throttled: std::sync::atomic::AtomicBool::new(false),
             connect: Arc::default(),
             stream_cache: None,
         }
@@ -141,6 +144,12 @@ impl Resolver {
         if let Ok(mut slot) = self.mobile_stream_quality.write() {
             *slot = quality;
         }
+    }
+
+    /// 更新后台流媒体缓存节流标记（计费网络 / 低电量时跳过后台完整文件缓存）。
+    pub(crate) fn set_background_throttled(&self, throttled: bool) {
+        self.background_throttled
+            .store(throttled, std::sync::atomic::Ordering::Release);
     }
 
     fn mobile_stream_quality(&self) -> MobileStreamQuality {
@@ -333,9 +342,13 @@ impl Resolver {
 
         match self.resolve_candidates(track_id, files.clone(), net).await {
             Ok((best, media)) => {
-                // 仅在家庭网络（Home）下后台缓存原画文件，避免移动数据双倍流量消耗
-                // 或把有损转码流写入缓存污染后续家庭 Wi-Fi 下的无损播放（OFF-03）。
-                if net == NetworkContext::Home {
+                // 仅在家庭非计费网络且未处于低电量节流时后台缓存原画文件，避免热点/移动数据
+                // 双倍流量消耗，或把有损转码流写入缓存污染后续家庭 Wi-Fi 下的无损播放（OFF-03）。
+                if net == NetworkContext::Home
+                    && !self
+                        .background_throttled
+                        .load(std::sync::atomic::Ordering::Acquire)
+                {
                     if let Some(sc) = &self.stream_cache {
                         sc.schedule_cache(
                             track_id,
@@ -406,15 +419,11 @@ impl Resolver {
             });
             match self.media_source(track_id, &best, net).await {
                 Ok(media) => return Ok((best, media)),
-                Err(error)
-                    if best.source_kind == SourceKind::Plugin
-                        || best.source_kind.is_filesystem() =>
-                {
+                Err(error) => {
                     tracing::debug!(target: "core", %track_id, source_id = ?best.source_id,
                         %error, "source copy unavailable, trying another copy");
                     fallback_error = Some(error);
                 }
-                Err(error) => return Err(error),
             }
         }
         Err(fallback_error.unwrap_or_else(|| {
@@ -742,6 +751,54 @@ impl MediaServer for FailoverServer {
 
     async fn scrobble(&self, external_id: &str, played_at_ms: i64) -> Result<()> {
         self.attempt(|s| s.scrobble(external_id, played_at_ms))
+            .await
+    }
+
+    async fn set_loved(&self, external_id: &str, loved: bool) -> Result<()> {
+        self.attempt(|s| s.set_loved(external_id, loved)).await
+    }
+
+    async fn list_playlists(&self) -> Result<Vec<lekis_providers::RemotePlaylist>> {
+        self.attempt(|s| s.list_playlists()).await
+    }
+
+    async fn get_playlist(
+        &self,
+        external_playlist_id: &str,
+    ) -> Result<lekis_providers::RemotePlaylist> {
+        self.attempt(|s| s.get_playlist(external_playlist_id)).await
+    }
+
+    async fn create_playlist(
+        &self,
+        name: &str,
+        external_track_ids: &[String],
+    ) -> Result<lekis_providers::RemotePlaylist> {
+        self.attempt(|s| s.create_playlist(name, external_track_ids))
+            .await
+    }
+
+    async fn add_to_playlist(
+        &self,
+        external_playlist_id: &str,
+        external_track_ids: &[String],
+    ) -> Result<()> {
+        self.attempt(|s| s.add_to_playlist(external_playlist_id, external_track_ids))
+            .await
+    }
+
+    async fn remove_from_playlist(
+        &self,
+        external_playlist_id: &str,
+        external_track_id: &str,
+        index: Option<usize>,
+    ) -> Result<()> {
+        self.attempt(|s| s.remove_from_playlist(external_playlist_id, external_track_id, index))
+            .await
+    }
+
+    async fn delete_playlist(&self, external_playlist_id: &str) -> Result<()> {
+        self.attempt(|s| s.delete_playlist(external_playlist_id))
             .await
     }
 }

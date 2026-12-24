@@ -36,8 +36,10 @@ pub struct DlnaMediaServer {
     control_url: Mutex<Option<String>>,
     /// 遍历后的曲目索引（`external_id` -> 音频直链与封面地址）。
     catalog: Mutex<Option<Vec<DlnaTrackEntry>>>,
-    /// 按 `external_id` 快速查找直链。
+    /// 按 `external_id` 快速查找直链与封面地址。
     by_id: Mutex<HashMap<String, (String, Option<String>)>>,
+    /// 按专辑名称快速查找封面地址。
+    art_by_album: Mutex<HashMap<String, String>>,
 }
 
 impl DlnaMediaServer {
@@ -55,6 +57,7 @@ impl DlnaMediaServer {
             control_url: Mutex::new(None),
             catalog: Mutex::new(None),
             by_id: Mutex::new(HashMap::new()),
+            art_by_album: Mutex::new(HashMap::new()),
         })
     }
 
@@ -210,7 +213,14 @@ impl DlnaMediaServer {
                     }
                 }
                 let step = returned.max(page_count);
-                if step == 0 || start.saturating_add(step) >= total {
+                if step == 0 {
+                    break;
+                }
+                if total > 0 {
+                    if start.saturating_add(step) >= total {
+                        break;
+                    }
+                } else if step < BROWSE_PAGE_SIZE {
                     break;
                 }
                 start = start.saturating_add(step);
@@ -219,12 +229,23 @@ impl DlnaMediaServer {
 
         let mut map = self.by_id.lock().await;
         map.clear();
+        let mut album_art = self.art_by_album.lock().await;
+        album_art.clear();
         for entry in &tracks {
             map.insert(
                 entry.track.external_id.clone(),
                 (entry.stream_url.clone(), entry.artwork_url.clone()),
             );
+            if let (Some(album), Some(art)) = (
+                entry.track.external_album_id.as_deref(),
+                entry.artwork_url.as_deref(),
+            ) {
+                album_art
+                    .entry(album.to_string())
+                    .or_insert_with(|| art.to_string());
+            }
         }
+        drop(album_art);
         drop(map);
         *self.catalog.lock().await = Some(tracks.clone());
         Ok(tracks)
@@ -290,27 +311,55 @@ impl MediaServer for DlnaMediaServer {
     }
 
     async fn album_artwork(&self, album_id: &str) -> Result<Option<Vec<u8>>> {
-        let url = if album_id.starts_with("http://") || album_id.starts_with("https://") {
-            Some(album_id.to_string())
-        } else {
-            self.by_id
-                .lock()
-                .await
-                .get(album_id)
-                .and_then(|(_, art)| art.clone())
+        // 先查索引（曲目 external_id 或专辑名），切勿直接把音频流直链当封面整文件拉回内存。
+        let lookup = |by_id: &HashMap<String, (String, Option<String>)>,
+                      art_by_album: &HashMap<String, String>| {
+            if let Some((_, art)) = by_id.get(album_id) {
+                return Some(art.clone());
+            }
+            if let Some(art) = art_by_album.get(album_id) {
+                return Some(Some(art.clone()));
+            }
+            None
         };
-        let Some(url) = url else {
+
+        let mut resolved = {
+            let by_id = self.by_id.lock().await;
+            let art_by_album = self.art_by_album.lock().await;
+            lookup(&by_id, &art_by_album)
+        };
+        if resolved.is_none() && self.catalog.lock().await.is_none() {
+            let _ = self.load_catalog().await;
+            let by_id = self.by_id.lock().await;
+            let art_by_album = self.art_by_album.lock().await;
+            resolved = lookup(&by_id, &art_by_album);
+        }
+
+        let Some(url) = resolved.flatten() else {
             return Ok(None);
         };
-        let resp = self.client.get(&url).send().await.map_err(http::network)?;
+        let mut resp = self.client.get(&url).send().await.map_err(http::network)?;
         if !resp.status().is_success() {
             return Ok(None);
         }
-        let bytes = resp.bytes().await.map_err(http::network)?;
-        if bytes.is_empty() || bytes.len() > 16 * 1024 * 1024 {
+        const MAX_ARTWORK_BYTES: usize = 16 * 1024 * 1024;
+        if resp
+            .content_length()
+            .is_some_and(|n| n > MAX_ARTWORK_BYTES as u64)
+        {
             return Ok(None);
         }
-        Ok(Some(bytes.to_vec()))
+        let mut bytes = Vec::new();
+        while let Some(chunk) = resp.chunk().await.map_err(http::network)? {
+            if bytes.len().saturating_add(chunk.len()) > MAX_ARTWORK_BYTES {
+                return Ok(None);
+            }
+            bytes.extend_from_slice(&chunk);
+        }
+        if bytes.is_empty() {
+            return Ok(None);
+        }
+        Ok(Some(bytes))
     }
 
     async fn scrobble(&self, _external_id: &str, _played_at_ms: i64) -> Result<()> {

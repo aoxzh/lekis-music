@@ -43,8 +43,13 @@ const PREFETCH_MARGIN: u64 = CHUNK_BYTES / 4;
 /// 建立 TCP 连接的超时。
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 
-/// 单次请求（含读 body）的超时。
+/// 单次分段/探测请求的超时，以及流式读取单次读块的空闲超时。
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
+
+/// 剥离 URL 里的查询串与片段，避免将 OpenSubsonic 等鉴权参数写入日志或错误信息。
+fn redact_url(url: &str) -> &str {
+    url.split(['?', '#']).next().unwrap_or(url)
+}
 
 /// 请求头里的默认 UA（有些服务器会拒绝没有 UA 的请求）。
 const USER_AGENT: &str = "Lekis/0.1 (playback)";
@@ -91,7 +96,11 @@ impl HttpRangeSource {
     pub fn new(url: impl Into<String>, headers: Vec<(String, String)>) -> Result<Self> {
         let client = reqwest::blocking::Client::builder()
             .connect_timeout(CONNECT_TIMEOUT)
-            .timeout(REQUEST_TIMEOUT)
+            // 不在 Client 上设全局总时长 timeout：reqwest::blocking 的 timeout 会限制整个
+            // 响应体生命周期，导致超过 30 秒的实时转码流与网络电台被强行掐断；
+            // 有界 HEAD / 256 KiB Range 分块请求在单次请求上单独设 REQUEST_TIMEOUT，
+            // 长连接通过 tcp_keepalive 探测断链。
+            .tcp_keepalive(REQUEST_TIMEOUT)
             .pool_max_idle_per_host(2)
             .user_agent(USER_AGENT)
             .build()
@@ -155,7 +164,8 @@ impl HttpRangeSource {
     /// - 服务器正常响应但没给长度（网络电台、chunked 流）→ `Ok(None)`，退化成顺序读；
     /// - 鉴权失败 / 404 / 网络不通 → `Err`，这种源根本没救，早点报错。
     fn probe_len(&mut self) -> Result<Option<u64>> {
-        match self.send(Method::HEAD, None) {
+        let safe_url = redact_url(&self.url).to_string();
+        match self.send(Method::HEAD, None, Some(REQUEST_TIMEOUT)) {
             Ok(resp) => {
                 let status = resp.status();
                 if status.is_success() {
@@ -168,14 +178,23 @@ impl HttpRangeSource {
                         }
                         self.content_type = Some(ct);
                     }
-                    if let Some(len) = header_u64(resp.headers(), CONTENT_LENGTH) {
-                        return Ok(Some(len));
+                    let ranges_disabled = resp
+                        .headers()
+                        .get(reqwest::header::ACCEPT_RANGES)
+                        .and_then(|v| v.to_str().ok())
+                        .is_some_and(|v| v.trim().eq_ignore_ascii_case("none"));
+                    if !ranges_disabled {
+                        if let Some(len) =
+                            header_u64(resp.headers(), CONTENT_LENGTH).filter(|&n| n > 0)
+                        {
+                            return Ok(Some(len));
+                        }
                     }
                 } else {
                     // 有些服务器（CDN、签名直链）不允许 HEAD：别当错误，改用 Range 探测。
                     tracing::debug!(
                         target: "playback::decode",
-                        url = %self.url,
+                        url = %safe_url,
                         %status,
                         "http HEAD rejected, probing length with a ranged GET"
                     );
@@ -185,21 +204,28 @@ impl HttpRangeSource {
                 if is_fatal_request_error(&e) {
                     return Err(LekisError::new(
                         ErrorCode::Network,
-                        format!("GET {}: {e}", self.url),
+                        format!("GET {safe_url}: {}", e.without_url()),
                     ));
                 }
                 tracing::debug!(
                     target: "playback::decode",
-                    url = %self.url,
-                    error = %e,
+                    url = %safe_url,
+                    error = %e.without_url(),
                     "http HEAD failed, probing length with a ranged GET"
                 );
             }
         }
 
+        // 不给此次 GET 设总时长 timeout：若服务器返回 200 OK（如实时转码流/电台），
+        // 响应体会直接复用到 self.stream 持续播放整首歌。
         let resp = self
-            .send(Method::GET, Some("bytes=0-0".to_string()))
-            .map_err(|e| LekisError::new(ErrorCode::Network, format!("GET {}: {e}", self.url)))?;
+            .send(Method::GET, Some("bytes=0-0".to_string()), None)
+            .map_err(|e| {
+                LekisError::new(
+                    ErrorCode::Network,
+                    format!("GET {safe_url}: {}", e.without_url()),
+                )
+            })?;
         let status = resp.status();
         if status.is_success() {
             if let Some(ct) = normalized_content_type(resp.headers()) {
@@ -213,17 +239,17 @@ impl HttpRangeSource {
             }
         }
         if status == StatusCode::PARTIAL_CONTENT {
-            return Ok(content_range_total(resp.headers()));
+            return Ok(content_range_total(resp.headers()).filter(|&n| n > 0));
         }
         if is_fatal_status(status) {
-            return Err(map_status(status, &self.url));
+            return Err(map_status(status, &safe_url));
         }
         // 服务器忽略了 Range 直接返回 200 OK（例如 Jellyfin/Plex 实时转码流或网络电台）：
         // 直接复用这条响应体顺序读取，避免再发一次 GET 导致服务端重复拉起 FFmpeg 转码。
         if status == StatusCode::OK {
             tracing::debug!(
                 target: "playback::decode",
-                url = %self.url,
+                url = %safe_url,
                 content_type = ?self.content_type,
                 "server returned 200 for probe range; reusing response as non-seekable stream"
             );
@@ -233,7 +259,7 @@ impl HttpRangeSource {
         // 其它非 2xx 响应：退化成不可 seek 的顺序流，后续首次 read 再做一次普通 GET。
         tracing::debug!(
             target: "playback::decode",
-            url = %self.url,
+            url = %safe_url,
             %status,
             "server did not honour the probe range, treating stream as non-seekable"
         );
@@ -245,9 +271,12 @@ impl HttpRangeSource {
         &mut self,
         method: Method,
         range: Option<String>,
+        timeout: Option<Duration>,
     ) -> reqwest::Result<reqwest::blocking::Response> {
         self.requests += 1;
-        let result = self.build_request(method.clone(), range.as_deref()).send();
+        let result = self
+            .build_request(method.clone(), range.as_deref(), timeout)
+            .send();
         // Some signed-media CDNs close a pooled TLS connection after HEAD without
         // close_notify. A fresh connection can serve the same idempotent GET.
         // Retry transport failures once; never retry HTTP errors or timeouts here.
@@ -255,7 +284,7 @@ impl HttpRangeSource {
             error.is_request() && !error.is_connect() && !error.is_timeout() && !error.is_builder()
         }) {
             self.requests += 1;
-            return self.build_request(method, range.as_deref()).send();
+            return self.build_request(method, range.as_deref(), timeout).send();
         }
         result
     }
@@ -264,8 +293,12 @@ impl HttpRangeSource {
         &self,
         method: Method,
         range: Option<&str>,
+        timeout: Option<Duration>,
     ) -> reqwest::blocking::RequestBuilder {
         let mut req = self.client.request(method, &self.url);
+        if let Some(timeout) = timeout {
+            req = req.timeout(timeout);
+        }
         if let Some(range) = range {
             req = req.header(RANGE, range);
         }
@@ -277,24 +310,30 @@ impl HttpRangeSource {
 
     /// 用 Range 拉一整块（`start` 必须是 [`CHUNK_BYTES`] 对齐的）。
     fn fetch_chunk(&mut self, start: u64) -> Result<Vec<u8>> {
+        let safe_url = redact_url(&self.url).to_string();
         let len = self.len.unwrap_or(u64::MAX);
         let end = (start + CHUNK_BYTES - 1).min(len.saturating_sub(1));
         let range = format!("bytes={start}-{end}");
         let resp = self
-            .send(Method::GET, Some(range.clone()))
-            .map_err(|e| LekisError::new(ErrorCode::Network, format!("GET {}: {e}", self.url)))?;
+            .send(Method::GET, Some(range.clone()), Some(REQUEST_TIMEOUT))
+            .map_err(|e| {
+                LekisError::new(
+                    ErrorCode::Network,
+                    format!("GET {safe_url}: {}", e.without_url()),
+                )
+            })?;
         let status = resp.status();
         if status == StatusCode::PARTIAL_CONTENT {
             let data = resp.bytes().map_err(|e| {
                 LekisError::new(
                     ErrorCode::Network,
-                    format!("cannot read body of {}: {e}", self.url),
+                    format!("cannot read body of {safe_url}: {}", e.without_url()),
                 )
             })?;
             if data.is_empty() {
                 return Err(LekisError::new(
                     ErrorCode::Decode,
-                    format!("range {range} of {} returned no data", self.url),
+                    format!("range {range} of {safe_url} returned no data"),
                 ));
             }
             return Ok(data.to_vec());
@@ -304,13 +343,10 @@ impl HttpRangeSource {
             // 明确报 Decode 而不是静默读出错误数据。
             return Err(LekisError::new(
                 ErrorCode::Decode,
-                format!(
-                    "{} ignored Range {range}, cannot stream it as a seekable source",
-                    self.url
-                ),
+                format!("{safe_url} ignored Range {range}, cannot stream it as a seekable source"),
             ));
         }
-        Err(map_status(status, &self.url))
+        Err(map_status(status, &safe_url))
     }
 
     /// 找一块起点恰好是 `start` 的缓存。
@@ -368,7 +404,7 @@ impl HttpRangeSource {
             let available = chunk.data.len().saturating_sub(offset);
             let n = available.min(want);
             buf[..n].copy_from_slice(&chunk.data[offset..offset + n]);
-            (chunk.start + (offset + n) as u64, n)
+            (chunk.start + chunk.data.len() as u64, n)
         };
         self.pos += copied as u64;
         self.maybe_prefetch(chunk_end);
@@ -380,11 +416,11 @@ impl HttpRangeSource {
         let Some(len) = self.len else {
             return;
         };
-        if self.pos >= len || chunk_end.saturating_sub(self.pos) > PREFETCH_MARGIN {
+        if chunk_end >= len || chunk_end.saturating_sub(self.pos) > PREFETCH_MARGIN {
             return;
         }
-        let next_start = self.pos / CHUNK_BYTES * CHUNK_BYTES;
-        if self.chunk_index(next_start).is_some() {
+        let next_start = chunk_end / CHUNK_BYTES * CHUNK_BYTES;
+        if next_start < chunk_end || self.chunk_index(next_start).is_some() {
             return;
         }
         match self.fetch_chunk(next_start) {
@@ -395,7 +431,7 @@ impl HttpRangeSource {
             Err(e) => {
                 tracing::debug!(
                     target: "playback::decode",
-                    url = %self.url,
+                    url = %redact_url(&self.url),
                     offset = next_start,
                     error = %e,
                     "http range prefetch failed"
@@ -406,13 +442,17 @@ impl HttpRangeSource {
 
     /// 不可 seek 时的读：第一次读时发起一个普通 GET，之后接着读这个响应体。
     fn read_stream(&mut self, buf: &mut [u8]) -> Result<usize> {
+        let safe_url = redact_url(&self.url).to_string();
         if self.stream.is_none() {
-            let resp = self.send(Method::GET, None).map_err(|e| {
-                LekisError::new(ErrorCode::Network, format!("GET {}: {e}", self.url))
+            let resp = self.send(Method::GET, None, None).map_err(|e| {
+                LekisError::new(
+                    ErrorCode::Network,
+                    format!("GET {safe_url}: {}", e.without_url()),
+                )
             })?;
             let status = resp.status();
             if !status.is_success() {
-                return Err(map_status(status, &self.url));
+                return Err(map_status(status, &safe_url));
             }
             self.stream = Some(Box::new(resp));
         }
@@ -422,9 +462,10 @@ impl HttpRangeSource {
         let n = stream.read(buf).map_err(|e| {
             LekisError::new(
                 ErrorCode::Network,
-                format!("cannot read stream of {}: {e}", self.url),
+                format!("cannot read stream of {safe_url}: {e}"),
             )
         })?;
+        self.pos += n as u64;
         self.bytes_read += n as u64;
         Ok(n)
     }
@@ -432,9 +473,9 @@ impl HttpRangeSource {
 
 impl std::fmt::Debug for HttpRangeSource {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        // 客户端里带着连接池和证书，不打出来。
+        // 客户端里带着连接池和证书，不打出来；URL 查询串脱敏。
         f.debug_struct("HttpRangeSource")
-            .field("url", &self.url)
+            .field("url", &redact_url(&self.url))
             .field("pos", &self.pos)
             .field("len", &self.len)
             .field("cached_chunks", &self.chunks.len())
@@ -460,6 +501,15 @@ impl Read for HttpRangeSource {
 
 impl Seek for HttpRangeSource {
     fn seek(&mut self, from: SeekFrom) -> std::io::Result<u64> {
+        if self.len.is_none() {
+            return match from {
+                SeekFrom::Current(0) => Ok(self.pos),
+                _ => Err(IoError::new(
+                    ErrorKind::Unsupported,
+                    "cannot seek non-seekable HTTP stream",
+                )),
+            };
+        }
         // 只改游标：真正的数据在 read 时按块拉，所以 seek 不会卡住。
         let new_pos = match from {
             SeekFrom::Start(offset) => offset as i128,
@@ -576,7 +626,7 @@ fn is_fatal_status(status: StatusCode) -> bool {
 ///
 /// 请求超时、重定向次数超限这类还有救，不值得让整个源构造失败。
 fn is_fatal_request_error(e: &reqwest::Error) -> bool {
-    e.is_connect() || e.is_request() || e.is_body() || e.is_decode()
+    e.is_connect() || e.is_body() || e.is_decode()
 }
 
 /// 把播放错误转成 `std::io::Error`（symphonia 的 `Read`/`Seek` 只能返回 io 错误）。
@@ -1090,5 +1140,43 @@ mod tests {
         let mut buf = [0u8; 64];
         let err = source.read(&mut buf).expect_err("无视 Range 时必须报错");
         assert_eq!(err.kind(), ErrorKind::InvalidData);
+    }
+
+    /// 不可 seek 的实时流（如转码流/电台）必须拒绝随机 seek，仅允许 Current(0) 查询位置。
+    #[test]
+    fn non_seekable_stream_rejects_seek_and_tracks_position() {
+        let body = pattern(2_048);
+        let mut behaviour = Behaviour::new(body.clone());
+        behaviour.send_length = false;
+        behaviour.support_range = false;
+        let server = FakeServer::start(behaviour);
+
+        let mut source = open(&server, Vec::new());
+        assert!(!source.is_seekable());
+        assert_eq!(source.stream_position().unwrap(), 0);
+        let err = source
+            .seek(SeekFrom::Start(512))
+            .expect_err("不可 seek 流必须拒绝 Start seek");
+        assert_eq!(err.kind(), ErrorKind::Unsupported);
+
+        let mut buf = [0u8; 256];
+        let n = source.read(&mut buf).unwrap();
+        assert_eq!(n, 256);
+        assert_eq!(source.stream_position().unwrap(), 256);
+    }
+
+    /// 错误信息与 Debug 输出不得泄露 URL 查询串中的鉴权凭据。
+    #[test]
+    fn url_query_credentials_are_redacted_in_errors() {
+        let mut behaviour = Behaviour::new(pattern(64));
+        behaviour.forced_status = 403;
+        let server = FakeServer::start(behaviour);
+        let secret_url = format!("{}/rest/stream.view?u=alice&p=enc:deadbeef", server.url(""));
+        let err = HttpRangeSource::with_client(test_client(), secret_url, Vec::new())
+            .expect_err("403 必须失败");
+        assert!(
+            !err.message.contains("deadbeef") && !err.message.contains("alice"),
+            "error leaked query credentials: {err}"
+        );
     }
 }

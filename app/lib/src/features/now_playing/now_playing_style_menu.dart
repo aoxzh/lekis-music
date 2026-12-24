@@ -12,6 +12,7 @@ class NowPlayingStyleMenuButton extends ConsumerWidget {
     this.iconColor,
     this.iconSize = 20,
     this.showLabel = false,
+    this.buttonSize,
   });
 
   final Color? iconColor;
@@ -19,6 +20,9 @@ class NowPlayingStyleMenuButton extends ConsumerWidget {
 
   /// 宽屏顶栏展示“当前样式图标 + 样式名 + 下拉箭头”胶囊，消除纯图标语义不明。
   final bool showLabel;
+
+  /// 纯图标模式下的按钮宽高（默认 `LekisSizes.touchTargetMin`，紧凑面板可对齐邻近按钮尺寸）。
+  final double? buttonSize;
 
   static IconData iconFor(NowPlayingStyle style) => switch (style) {
     NowPlayingStyle.cover => Icons.image_outlined,
@@ -130,8 +134,8 @@ class NowPlayingStyleMenuButton extends ConsumerWidget {
               ),
             )
           : SizedBox(
-              width: LekisSizes.touchTargetMin,
-              height: LekisSizes.touchTargetMin,
+              width: buttonSize ?? LekisSizes.touchTargetMin,
+              height: buttonSize ?? LekisSizes.touchTargetMin,
               child: Center(
                 child: Icon(
                   iconFor(current),

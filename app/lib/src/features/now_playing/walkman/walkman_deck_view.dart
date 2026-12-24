@@ -177,8 +177,15 @@ class _WalkmanDeckViewState extends ConsumerState<WalkmanDeckView>
     if (hash == _loadedArtworkHash) return;
     _loadedArtworkHash = hash;
     if (hash == null || hash.isEmpty) {
-      _coverImage?.dispose();
-      if (mounted) setState(() => _coverImage = null);
+      final prev = _coverImage;
+      if (mounted) {
+        setState(() => _coverImage = null);
+      } else {
+        _coverImage = null;
+      }
+      if (prev != null) {
+        WidgetsBinding.instance.addPostFrameCallback((_) => prev.dispose());
+      }
       return;
     }
     try {
@@ -195,7 +202,9 @@ class _WalkmanDeckViewState extends ConsumerState<WalkmanDeckView>
       }
       final prev = _coverImage;
       setState(() => _coverImage = frame.image);
-      prev?.dispose();
+      if (prev != null) {
+        WidgetsBinding.instance.addPostFrameCallback((_) => prev.dispose());
+      }
     } catch (_) {
       // 封面缓存不可用时保留纯纸质标签，不中断播放体验。
     }
@@ -311,9 +320,12 @@ class _WalkmanDeckViewState extends ConsumerState<WalkmanDeckView>
       }
     }
 
-    // 按需异步解码专辑封面小图贴在磁带标签上
-    if (artwork?.hash != _loadedArtworkHash) {
-      unawaited(_loadCoverImage(artwork?.hash));
+    // 按需在帧后异步解码专辑封面小图贴在磁带标签上（避免 build 内同步 setState/dispose）
+    final nextHash = artwork?.hash;
+    if (nextHash != _loadedArtworkHash) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) unawaited(_loadCoverImage(nextHash));
+      });
     }
 
     final accent = Theme.of(context).colorScheme.primary;

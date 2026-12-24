@@ -181,8 +181,12 @@ enum SettingsCategory {
       EqualizerStrings.title,
       '移动网络',
       '转码',
+      '省流',
+      '计费网络',
       'cellular',
       'transcode',
+      'data saver',
+      'metered',
     ],
     SettingsCategory.appearance => [
       SettingsStrings.theme,

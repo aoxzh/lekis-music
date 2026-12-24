@@ -299,10 +299,12 @@ async fn copy_http_to_part(
     for (k, v) in headers {
         req = req.header(k.as_str(), v.as_str());
     }
-    let mut resp = req
-        .send()
-        .await
-        .map_err(|e| LekisError::new(ErrorCode::Network, format!("stream cache http: {e}")))?;
+    let mut resp = req.send().await.map_err(|e| {
+        LekisError::new(
+            ErrorCode::Network,
+            format!("stream cache http: {}", e.without_url()),
+        )
+    })?;
     if !resp.status().is_success() {
         return Err(LekisError::new(
             ErrorCode::Network,
@@ -321,11 +323,12 @@ async fn copy_http_to_part(
         .await
         .map_err(|e| LekisError::new(ErrorCode::Io, format!("create stream cache part: {e}")))?;
     let mut total = 0u64;
-    while let Some(chunk) = resp
-        .chunk()
-        .await
-        .map_err(|e| LekisError::new(ErrorCode::Network, format!("stream cache chunk: {e}")))?
-    {
+    while let Some(chunk) = resp.chunk().await.map_err(|e| {
+        LekisError::new(
+            ErrorCode::Network,
+            format!("stream cache chunk: {}", e.without_url()),
+        )
+    })? {
         total += chunk.len() as u64;
         if total > max_bytes {
             return Err(LekisError::new(
@@ -353,6 +356,23 @@ fn guess_ext(loc: &MediaLocation) -> String {
         .extension()
         .and_then(|e| e.to_str())
         .map(str::to_ascii_lowercase)
-        .filter(|e| !e.is_empty() && e.len() <= 8 && e.chars().all(|c| c.is_ascii_alphanumeric()))
+        .filter(|e| {
+            !e.is_empty()
+                && e.len() <= 8
+                && e.chars().all(|c| c.is_ascii_alphanumeric())
+                && !matches!(
+                    e.as_str(),
+                    "view"
+                        | "php"
+                        | "asp"
+                        | "aspx"
+                        | "jsp"
+                        | "do"
+                        | "html"
+                        | "htm"
+                        | "xml"
+                        | "json"
+                )
+        })
         .unwrap_or_else(|| "bin".to_string())
 }

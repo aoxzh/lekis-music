@@ -211,7 +211,7 @@ class _NowPlayingArtworkState extends ConsumerState<NowPlayingArtwork>
         aspectRatio: 1,
         child: LayoutBuilder(
           builder: (context, constraints) {
-            _width = constraints.maxWidth;
+            _width = constraints.maxWidth > 1.0 ? constraints.maxWidth : 1.0;
             final side = constraints.maxWidth;
             final radius = LekisRadius.artworkFor(side);
             final borderRadius = BorderRadius.circular(radius);

@@ -116,9 +116,40 @@ impl SourceService {
     pub async fn remove_source(&self, source_id: SourceId) -> Result<()> {
         let s = self.services.clone();
         self.run(async move {
+            // 在级联删除 DB 行之前，先收集归属该音源的离线缓存与流媒体缓存文件并取消进行中的下载，
+            // 避免删除音源后在磁盘留下永久孤立文件。
+            let offline_rows: Vec<_> = s
+                .library
+                .offline_downloads()
+                .await
+                .unwrap_or_default()
+                .into_iter()
+                .filter(|row| row.source_id == source_id)
+                .collect();
+            let stream_rows = s
+                .library
+                .stream_cache_for_source(source_id)
+                .await
+                .unwrap_or_default();
+            if let Ok(map) = s.downloads.lock() {
+                for row in &offline_rows {
+                    if let Some(flag) = map.get(&row.track_id) {
+                        flag.store(true, Ordering::Relaxed);
+                    }
+                }
+            }
+
             s.library.remove_source(source_id).await?;
             s.forget_source(source_id);
             s.health.record(source_id, Reachability::Unknown);
+
+            for row in offline_rows {
+                let _ = tokio::fs::remove_file(&row.cache_path).await;
+            }
+            for row in stream_rows {
+                let _ = tokio::fs::remove_file(&row.cache_path).await;
+            }
+
             s.events.emit(CoreEvent::LibraryChanged {
                 scope: LibraryScope::Sources,
             });
@@ -710,6 +741,7 @@ impl SourceService {
                 } else {
                     NetworkContext::Home
                 });
+                s.refresh_background_throttle();
                 Ok::<(), LekisError>(())
             })
             .await;

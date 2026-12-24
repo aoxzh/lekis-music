@@ -27,6 +27,7 @@ class _DeckTopFascia extends StatelessWidget {
       builder: (context, c) {
         final showSpec = c.maxWidth >= 560;
         final showToggles = showUtility && c.maxWidth >= 760;
+        final showLedCaption = c.maxWidth >= 360;
 
         return Row(
           children: [
@@ -43,10 +44,10 @@ class _DeckTopFascia extends StatelessWidget {
             ),
             const SizedBox(width: 6),
             WalkmanWordmark(fontSize: tight ? 14 : 16),
-            const SizedBox(width: 10),
+            const SizedBox(width: 8),
             WalkmanStatusLed(
               transport: vm.transport,
-              caption: 'OPERATE',
+              caption: showLedCaption ? 'OPERATE' : '',
               inline: true,
             ),
             if (showSpec) ...[
@@ -113,6 +114,7 @@ class _DeckTopFascia extends StatelessWidget {
                 key: const ValueKey('walkman.style-menu'),
                 iconColor: WalkmanColors.engrave,
                 iconSize: tight ? 17 : 19,
+                buttonSize: btnSize,
               ),
               IconButton(
                 key: const ValueKey('walkman.exit'),
@@ -530,18 +532,33 @@ class _WalkmanScrubBar extends StatelessWidget {
     return Row(
       children: [
         SizedBox(
-          width: 34,
-          child: Text(_fmt(pos), style: timeStyle),
+          width: 42,
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              _fmt(pos),
+              maxLines: 1,
+              softWrap: false,
+              style: timeStyle,
+            ),
+          ),
         ),
         Expanded(
           child: compact ? SizedBox(height: 24, child: slider) : slider,
         ),
         SizedBox(
-          width: 34,
-          child: Text(
-            _fmt(duration),
-            textAlign: TextAlign.end,
-            style: timeStyle.copyWith(color: WalkmanColors.engraveLight),
+          width: 42,
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerRight,
+            child: Text(
+              _fmt(duration),
+              maxLines: 1,
+              softWrap: false,
+              textAlign: TextAlign.end,
+              style: timeStyle.copyWith(color: WalkmanColors.engraveLight),
+            ),
           ),
         ),
       ],

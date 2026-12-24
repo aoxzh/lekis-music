@@ -341,10 +341,39 @@ impl MediaServer for Jellyfin {
     }
 
     async fn scrobble(&self, external_id: &str, played_at_ms: i64) -> Result<()> {
-        let url = self.url("/Sessions/Playing/Stopped", &[])?;
-        // Jellyfin 用 PositionTicks 判断"算不算播放过"。我们不知道这首歌的实际结束位置，
-        // 就按"播到最后"上报（time 参数虽然是墙上时间，但服务端以此决定 scrobble 的时刻）。
         let _ = played_at_ms;
+        // 优先走 `/Users/{uid}/PlayedItems/{id}`：直接计入 Jellyfin/Emby 播放次数与历史，
+        // 避免 `/Sessions/Playing/Stopped` 在 `PositionTicks: 0` 时虽然回 204 却被服务端静默忽略。
+        if let Some(user_id) = self.user_id().await {
+            let url = self.url(
+                &format!(
+                    "/Users/{}/PlayedItems/{}",
+                    encode_path_segment(&user_id),
+                    encode_path_segment(external_id)
+                ),
+                &[],
+            )?;
+            let response = self
+                .client
+                .post(url)
+                .header(self.auth_header_name(), &self.api_key)
+                .header(reqwest::header::CONTENT_TYPE, "application/json")
+                .body("true")
+                .send()
+                .await
+                .map_err(http::network)?;
+            if response.status().is_success() {
+                return Ok(());
+            }
+            let code = response.status().as_u16();
+            tracing::debug!(
+                target: "lekis_providers::jellyfin",
+                status = code,
+                "PlayedItems 失败，回退尝试 Sessions/Playing/Stopped"
+            );
+        }
+
+        let url = self.url("/Sessions/Playing/Stopped", &[])?;
         let body = serde_json::json!({
             "ItemId": external_id,
             "PlaySessionId": uuid::Uuid::new_v4().simple().to_string(),
@@ -362,39 +391,7 @@ impl MediaServer for Jellyfin {
             .send()
             .await
             .map_err(http::network)?;
-
-        if response.status().is_success() {
-            return Ok(());
-        }
-        let code = response.status().as_u16();
-        tracing::debug!(
-            target: "lekis_providers::jellyfin",
-            status = code,
-            "Sessions/Playing/Stopped 失败，尝试 PlayedItems"
-        );
-
-        // 退化路径：直接标记为"已播放"（Jellyfin 和 Emby 都有这个接口）。
-        let Some(user_id) = self.user_id().await else {
-            return Err(http::status(code, "jellyfin scrobble"));
-        };
-        let url = self.url(
-            &format!(
-                "/Users/{}/PlayedItems/{}",
-                encode_path_segment(&user_id),
-                encode_path_segment(external_id)
-            ),
-            &[],
-        )?;
-        let response = self
-            .client
-            .post(url)
-            .header(self.auth_header_name(), &self.api_key)
-            .header(reqwest::header::CONTENT_TYPE, "application/json")
-            .body("true")
-            .send()
-            .await
-            .map_err(http::network)?;
-        http::ensure_status(&response, "jellyfin PlayedItems")
+        http::ensure_status(&response, "jellyfin scrobble")
     }
 
     async fn set_loved(&self, external_id: &str, loved: bool) -> Result<()> {

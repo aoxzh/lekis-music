@@ -1,8 +1,9 @@
 import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:lekis/src/bridge/dto.dart';
+import 'package:lekis/src/l10n/app_l10n.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../walkman/walkman_keys.dart';
 import 'cd_player_theme.dart';
@@ -221,8 +222,14 @@ class _CdVolumeRollerState extends State<CdVolumeRoller> {
       },
       child: Semantics(
         slider: true,
-        label: 'Volume',
+        label: context.l10n.pick('音量', 'Volume'),
         value: '${(widget.volume * 100).round()}%',
+        increasedValue:
+            '${((widget.volume + 0.05).clamp(0.0, 1.0) * 100).round()}%',
+        decreasedValue:
+            '${((widget.volume - 0.05).clamp(0.0, 1.0) * 100).round()}%',
+        onIncrease: () => _applyDelta(0.05),
+        onDecrease: () => _applyDelta(-0.05),
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
           onVerticalDragUpdate: (d) => _applyDelta(-d.delta.dy / (wheelH * 1.6)),

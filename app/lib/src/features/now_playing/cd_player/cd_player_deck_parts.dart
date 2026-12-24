@@ -113,7 +113,7 @@ class _CdDeskProgressBarState extends State<_CdDeskProgressBar> {
             },
             onHorizontalDragCancel: () => setState(() => _dragFraction = null),
             child: SizedBox(
-              height: 16,
+              height: 34,
               child: Center(
                 child: Stack(
                   clipBehavior: Clip.none,
@@ -136,16 +136,29 @@ class _CdDeskProgressBarState extends State<_CdDeskProgressBar> {
                       ),
                     ),
                     Positioned(
-                      left: (w * value - (_dragFraction != null ? 5.0 : 3.5))
-                          .clamp(0.0, math.max(0.0, w - 7.0)),
+                      left: (w * value - (_dragFraction != null ? 6.0 : 4.0))
+                          .clamp(0.0, math.max(0.0, w - 8.0)),
                       child: AnimatedContainer(
                         duration: const Duration(milliseconds: 90),
-                        width: _dragFraction != null ? 10 : 7,
-                        height: _dragFraction != null ? 10 : 7,
+                        width: _dragFraction != null ? 12 : 8,
+                        height: _dragFraction != null ? 12 : 8,
                         decoration: BoxDecoration(
                           shape: BoxShape.circle,
                           color: widget.palette.accentOrange,
+                          border: Border.all(
+                            color: Colors.white.withValues(
+                              alpha: _dragFraction != null ? 0.85 : 0.45,
+                            ),
+                            width: 1.0,
+                          ),
                           boxShadow: [
+                            BoxShadow(
+                              color: widget.palette.accentOrange.withValues(
+                                alpha: _dragFraction != null ? 0.45 : 0.0,
+                              ),
+                              blurRadius: _dragFraction != null ? 8 : 0,
+                              spreadRadius: _dragFraction != null ? 1.5 : 0,
+                            ),
                             BoxShadow(
                               color: Colors.black.withValues(alpha: 0.28),
                               blurRadius: 3,

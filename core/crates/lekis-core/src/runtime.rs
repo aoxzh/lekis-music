@@ -74,6 +74,8 @@ pub(crate) struct Services {
     >,
     /// 精细网络与电量环境状态（SRC-14）。
     pub(crate) network_env: std::sync::RwLock<crate::platform::NetworkEnvironment>,
+    /// 计费网络 / 低电量下是否暂停后台缓存与重型任务（`network.pause_on_metered`，默认开）。
+    pub(crate) pause_on_metered: std::sync::atomic::AtomicBool,
     /// 本地离线 `HY-MT 1.8B` `llama-server` 进程管理器（阶段 C1）。
     pub(crate) hymt_server: Arc<lekis_enrich::HyMtServerManager>,
     /// 正在进行的 `HY-MT` 模型下载进度表。
@@ -120,10 +122,25 @@ impl Services {
         if let Ok(mut map) = self.vfs.lock() {
             map.remove(&source_id);
         }
+        // 同步清除静态注册的 VFS 句柄，防止更新凭据或删除源后播放侧继续读到旧连接。
+        lekis_playback::vfs_access::uninstall(source_id);
         if let Ok(mut map) = self.servers.lock() {
             map.remove(&source_id);
         }
         self.resolver.forget(source_id);
+    }
+
+    /// 按最新网络环境与 `pause_on_metered` 偏好同步后台缓存节流状态。
+    pub(crate) fn refresh_background_throttle(&self) {
+        let pause_on_metered = self
+            .pause_on_metered
+            .load(std::sync::atomic::Ordering::Acquire);
+        let throttled = self
+            .network_env
+            .read()
+            .map(|env| env.should_throttle_background(pause_on_metered))
+            .unwrap_or(false);
+        self.resolver.set_background_throttled(throttled);
     }
 
     /// 文件系统源：预先登记 VFS（不发网络请求），并为本地源启动实时文件监听（LIB-04）。
@@ -336,6 +353,14 @@ impl Services {
             settings::MOBILE_STREAM_QUALITY => self.resolver.set_mobile_stream_quality(
                 crate::selection::MobileStreamQuality::from_setting(value),
             ),
+            settings::PAUSE_ON_METERED => {
+                let enabled = value
+                    .map(|v| v.trim() != "false" && v.trim() != "0")
+                    .unwrap_or(true);
+                self.pause_on_metered
+                    .store(enabled, std::sync::atomic::Ordering::Release);
+                self.refresh_background_throttle();
+            }
             _ => {}
         }
     }
@@ -477,6 +502,7 @@ pub(crate) fn build_services(
         cast,
         watchers: std::sync::Mutex::new(std::collections::HashMap::new()),
         network_env: std::sync::RwLock::new(crate::platform::NetworkEnvironment::default()),
+        pause_on_metered: std::sync::atomic::AtomicBool::new(true),
         hymt_server: Arc::new(lekis_enrich::HyMtServerManager::new()),
         hymt_downloads: Arc::default(),
     });
@@ -498,6 +524,7 @@ pub(crate) fn build_services(
                 settings::SKIP_SILENCE,
                 settings::HOME_SSIDS,
                 settings::MOBILE_STREAM_QUALITY,
+                settings::PAUSE_ON_METERED,
             ] {
                 let value = s.library.get_setting(key).await.ok().flatten();
                 s.apply_setting(key, value.as_deref());

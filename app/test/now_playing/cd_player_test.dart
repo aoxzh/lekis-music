@@ -220,6 +220,8 @@ void main() {
     for (final viewport in const [
       Size(320, 640),
       Size(390, 844),
+      Size(640, 320),
+      Size(640, 360),
       Size(844, 390),
       Size(1024, 600),
       Size(1280, 820),
@@ -234,6 +236,25 @@ void main() {
           await tester.pump();
 
           expect(find.byKey(const ValueKey('cd-player.view')), findsOneWidget);
+          expect(tester.takeException(), isNull);
+        },
+      );
+    }
+
+    for (final viewport in const [Size(390, 844), Size(844, 360)]) {
+      testWidgets(
+        'refined cassette style renders cleanly at ${viewport.width.toInt()}x${viewport.height.toInt()}',
+        (tester) async {
+          final container = _cdContainer(style: NowPlayingStyle.cassette);
+          addTearDown(container.dispose);
+
+          await tester.pumpWidget(_host(container: container, size: viewport));
+          await tester.pump();
+
+          expect(
+            find.byKey(const ValueKey('now-playing.style.cassette')),
+            findsOneWidget,
+          );
           expect(tester.takeException(), isNull);
         },
       );
