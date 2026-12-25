@@ -65,21 +65,22 @@ class _QueueApi implements RustLibApi {
   }
 
   @override
-  PlaybackSnapshotDto crateApiCorePlaybackPlaybackSnapshot() => PlaybackSnapshotDto(
-    state: PlaybackStateDto.playing,
-    positionMs: BigInt.zero,
-    durationMs: BigInt.zero,
-    queueIndex: start,
-    queueLen: ids.length,
-    volume: 1,
-    outputMode: OutputModeDto.shared,
-    repeat: RepeatModeDto.off,
-    shuffle: ShuffleModeDto.off,
-    gapless: false,
-    queueVersion: BigInt.from(moves.length),
-    playbackSpeed: 1.0,
-    skipSilence: false,
-  );
+  PlaybackSnapshotDto crateApiCorePlaybackPlaybackSnapshot() =>
+      PlaybackSnapshotDto(
+        state: PlaybackStateDto.playing,
+        positionMs: BigInt.zero,
+        durationMs: BigInt.zero,
+        queueIndex: start,
+        queueLen: ids.length,
+        volume: 1,
+        outputMode: OutputModeDto.shared,
+        repeat: RepeatModeDto.off,
+        shuffle: ShuffleModeDto.off,
+        gapless: false,
+        queueVersion: BigInt.from(moves.length),
+        playbackSpeed: 1.0,
+        skipSilence: false,
+      );
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);

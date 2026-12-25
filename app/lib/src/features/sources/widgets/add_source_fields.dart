@@ -23,7 +23,10 @@ extension _SourceFormFieldBuilders on _SourceFormState {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(SourcesStrings.scanScopeTitle, style: theme.textTheme.titleSmall),
+            Text(
+              SourcesStrings.scanScopeTitle,
+              style: theme.textTheme.titleSmall,
+            ),
             const SizedBox(height: LekisSpacing.sm),
             LekisSegmentedControl<SourceScanMode>(
               key: const ValueKey('source-scan-mode'),
@@ -244,7 +247,10 @@ extension _SourceFormFieldBuilders on _SourceFormState {
                 },
           icon: const Icon(Icons.qr_code_2_rounded),
           label: Text(
-            context.l10n.pick('通过 Plex PIN 网页授权并自动发现服务器', 'Sign in with Plex PIN'),
+            context.l10n.pick(
+              '通过 Plex PIN 网页授权并自动发现服务器',
+              'Sign in with Plex PIN',
+            ),
           ),
         ),
       ),
@@ -266,7 +272,10 @@ extension _SourceFormFieldBuilders on _SourceFormState {
     SourceKindDto.dlna => [
       _text(
         controller: _url,
-        label: context.l10n.pick('DLNA 设备描述地址 (XML URL)', 'DLNA Device Description URL'),
+        label: context.l10n.pick(
+          'DLNA 设备描述地址 (XML URL)',
+          'DLNA Device Description URL',
+        ),
         hint: 'http://192.168.1.10:8200/rootDesc.xml',
         keyboard: TextInputType.url,
         validator: SourceValidators.httpUrl,

@@ -153,7 +153,8 @@ SelfUpdateCapability checkSelfUpdateCapability({
         ),
       );
     }
-    if (bundle.startsWith('/Volumes/') || bundle.contains('/AppTranslocation/')) {
+    if (bundle.startsWith('/Volumes/') ||
+        bundle.contains('/AppTranslocation/')) {
       return SelfUpdateCapability(
         supported: false,
         reason: L10n.tr(
@@ -302,7 +303,11 @@ Future<StagedDesktopUpdate> downloadAndStageDesktopUpdate(
 
     if (os == 'macos') {
       // Remove quarantine extended attribute so macOS doesn't block relaunch.
-      await Process.run('xattr', ['-dr', 'com.apple.quarantine', extractedDir.path]);
+      await Process.run('xattr', [
+        '-dr',
+        'com.apple.quarantine',
+        extractedDir.path,
+      ]);
     }
 
     final payloadDir = resolvePayloadRoot(extractedDir, os: os);
@@ -344,7 +349,9 @@ Future<void> _downloadFile(
       throw HttpException('HTTP ${resp.statusCode}', uri: Uri.parse(url));
     }
 
-    final totalBytes = resp.contentLength > 0 ? resp.contentLength : expectedSize;
+    final totalBytes = resp.contentLength > 0
+        ? resp.contentLength
+        : expectedSize;
     sink = destination.openWrite();
 
     var received = 0;
@@ -483,11 +490,26 @@ Future<void> _extractArchive(
       ]);
     }
   } else if (os == 'macos' && lower.endsWith('.zip')) {
-    res = await Process.run('ditto', ['-x', '-k', archive.path, targetDir.path]);
+    res = await Process.run('ditto', [
+      '-x',
+      '-k',
+      archive.path,
+      targetDir.path,
+    ]);
   } else if (lower.endsWith('.tar.gz') || lower.endsWith('.tgz')) {
-    res = await Process.run('tar', ['-xzf', archive.path, '-C', targetDir.path]);
+    res = await Process.run('tar', [
+      '-xzf',
+      archive.path,
+      '-C',
+      targetDir.path,
+    ]);
   } else if (lower.endsWith('.zip')) {
-    res = await Process.run('unzip', ['-q', archive.path, '-d', targetDir.path]);
+    res = await Process.run('unzip', [
+      '-q',
+      archive.path,
+      '-d',
+      targetDir.path,
+    ]);
   } else {
     throw UnsupportedError('Unsupported archive format: ${archive.path}');
   }
@@ -577,11 +599,9 @@ Future<void> applyStagedDesktopUpdateAndRelaunch(
         stagingDir: staged.stagingDir,
       ),
     );
-    await Process.start(
-      '/bin/sh',
-      [script.path],
-      mode: ProcessStartMode.detached,
-    );
+    await Process.start('/bin/sh', [
+      script.path,
+    ], mode: ProcessStartMode.detached);
   } else if (staged.operatingSystem == 'linux') {
     final script = File('${staged.stagingDir}/apply.sh');
     await script.writeAsString(
@@ -593,11 +613,9 @@ Future<void> applyStagedDesktopUpdateAndRelaunch(
         stagingDir: staged.stagingDir,
       ),
     );
-    await Process.start(
-      '/bin/sh',
-      [script.path],
-      mode: ProcessStartMode.detached,
-    );
+    await Process.start('/bin/sh', [
+      script.path,
+    ], mode: ProcessStartMode.detached);
   } else {
     throw UnsupportedError(
       'Unsupported platform for self-update: ${staged.operatingSystem}',

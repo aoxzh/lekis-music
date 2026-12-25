@@ -183,9 +183,8 @@ class _NowPlayingArtworkState extends ConsumerState<NowPlayingArtwork>
       reducedMotion: reducedMotion,
     );
     final Widget visual = switch (artStyle) {
-      NowPlayingStyle.cover => widget.showDial
-          ? TrackDial(cover: coverDeck)
-          : coverDeck,
+      NowPlayingStyle.cover =>
+        widget.showDial ? TrackDial(cover: coverDeck) : coverDeck,
       NowPlayingStyle.cassette ||
       NowPlayingStyle.walkman ||
       NowPlayingStyle.cdPlayer => CassetteArtwork(

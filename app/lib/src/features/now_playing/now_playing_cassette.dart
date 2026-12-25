@@ -187,22 +187,29 @@ class _CassetteArtworkState extends State<CassetteArtwork>
                                     children: [
                                       Container(
                                         padding: EdgeInsets.symmetric(
-                                          horizontal: (w * 0.018).clamp(4.0, 7.0),
+                                          horizontal: (w * 0.018).clamp(
+                                            4.0,
+                                            7.0,
+                                          ),
                                           vertical: 1.5,
                                         ),
                                         decoration: BoxDecoration(
                                           color: widget.accent.withValues(
                                             alpha: 0.92,
                                           ),
-                                          borderRadius:
-                                              BorderRadius.circular(3.5),
+                                          borderRadius: BorderRadius.circular(
+                                            3.5,
+                                          ),
                                         ),
                                         child: Text(
                                           'A',
                                           textScaler: TextScaler.noScaling,
                                           style: TextStyle(
                                             color: Colors.white,
-                                            fontSize: (h * 0.052).clamp(8.0, 11.0),
+                                            fontSize: (h * 0.052).clamp(
+                                              8.0,
+                                              11.0,
+                                            ),
                                             fontWeight: FontWeight.w800,
                                             height: 1.05,
                                           ),
@@ -218,8 +225,10 @@ class _CassetteArtworkState extends State<CassetteArtwork>
                                             color: Colors.white.withValues(
                                               alpha: 0.95,
                                             ),
-                                            fontSize:
-                                                (h * 0.062).clamp(9.5, 14.5),
+                                            fontSize: (h * 0.062).clamp(
+                                              9.5,
+                                              14.5,
+                                            ),
                                             fontWeight: FontWeight.w600,
                                             letterSpacing: 0.15,
                                             height: 1.1,
@@ -235,8 +244,10 @@ class _CassetteArtworkState extends State<CassetteArtwork>
                                             color: Colors.white.withValues(
                                               alpha: 0.62,
                                             ),
-                                            fontSize:
-                                                (h * 0.042).clamp(7.5, 10.0),
+                                            fontSize: (h * 0.042).clamp(
+                                              7.5,
+                                              10.0,
+                                            ),
                                             fontWeight: FontWeight.w700,
                                             letterSpacing: 0.9,
                                             fontFeatures: const [
@@ -265,25 +276,25 @@ class _CassetteArtworkState extends State<CassetteArtwork>
                                 decoration: BoxDecoration(
                                   color: const Color(0xFF0A0A10)
                                       .withValues(alpha: 0.88),
-                                  borderRadius:
-                                      BorderRadius.circular(h * 0.16),
+                                  borderRadius: BorderRadius.circular(h * 0.16),
                                   border: Border.all(
-                                    color:
-                                        Colors.white.withValues(alpha: 0.24),
+                                    color: Colors.white.withValues(alpha: 0.24),
                                     width: 1.0,
                                   ),
                                   boxShadow: [
                                     BoxShadow(
-                                      color:
-                                          Colors.black.withValues(alpha: 0.55),
+                                      color: Colors.black.withValues(
+                                        alpha: 0.55,
+                                      ),
                                       blurRadius: 6,
                                       offset: const Offset(0, 1.5),
                                     ),
                                   ],
                                 ),
                                 child: ClipRRect(
-                                  borderRadius:
-                                      BorderRadius.circular(h * 0.155),
+                                  borderRadius: BorderRadius.circular(
+                                    h * 0.155,
+                                  ),
                                   child: RepaintBoundary(
                                     child: AnimatedBuilder(
                                       animation: _spin,

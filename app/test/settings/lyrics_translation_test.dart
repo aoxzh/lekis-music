@@ -192,9 +192,8 @@ void main() {
           overrides: [
             lyricsTranslationGatewayProvider.overrideWithValue(gw),
             for (final key in _watchedKeys)
-              settingProvider(key).overrideWith(
-                () => _FakeSettingNotifier(key, store),
-              ),
+              settingProvider(key)
+                  .overrideWith(() => _FakeSettingNotifier(key, store)),
           ],
           child: MaterialApp(
             theme: lekisLightTheme(),
@@ -217,7 +216,10 @@ void main() {
         200,
         scrollable: list,
       );
-      expect(find.byKey(const ValueKey('lyrics-tr.low-ram-warning')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('lyrics-tr.low-ram-warning')),
+        findsOneWidget,
+      );
       expect(find.textContaining('3888 MB'), findsOneWidget);
 
       await tester.scrollUntilVisible(
@@ -226,7 +228,9 @@ void main() {
         scrollable: list,
       );
       expect(find.textContaining('41234'), findsOneWidget);
-      final serverSwitch = find.byKey(const ValueKey('lyrics-tr.server-switch'));
+      final serverSwitch = find.byKey(
+        const ValueKey('lyrics-tr.server-switch'),
+      );
       await tester.ensureVisible(serverSwitch);
       await tester.pumpAndSettle();
       // Toggle off -> stops local server.
@@ -244,7 +248,10 @@ void main() {
         200,
         scrollable: list,
       );
-      expect(find.byKey(const ValueKey('lyrics-tr.disclaimer')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('lyrics-tr.disclaimer')),
+        findsOneWidget,
+      );
       expect(find.textContaining('无任何商业合作'), findsOneWidget);
 
       await tester.scrollUntilVisible(
@@ -302,9 +309,8 @@ void main() {
           overrides: [
             lyricsTranslationGatewayProvider.overrideWithValue(gw),
             for (final key in _watchedKeys)
-              settingProvider(key).overrideWith(
-                () => _FakeSettingNotifier(key, store),
-              ),
+              settingProvider(key)
+                  .overrideWith(() => _FakeSettingNotifier(key, store)),
           ],
           child: MaterialApp(
             theme: lekisLightTheme(),
@@ -329,7 +335,10 @@ void main() {
       expect(gw.startCalls, 1);
       expect(store[SettingKeys.lyricsTranslatorEnabled], 'true');
       expect(store[SettingKeys.lyricsTranslatorProvider], 'hy_mt_local');
-      expect(store[SettingKeys.lyricsTranslatorHymtModelId], 'hy-mt3-1.8b-q4_k_m');
+      expect(
+        store[SettingKeys.lyricsTranslatorHymtModelId],
+        'hy-mt3-1.8b-q4_k_m',
+      );
     },
   );
 
@@ -340,43 +349,51 @@ void main() {
     );
     expect(describeCoreErrorDetail(err), '未检测到本地 llama-server.exe');
     expect(
-      describeCoreErrorDetail(const CoreError(kind: ErrorKind.network, detail: '   ')),
+      describeCoreErrorDetail(
+        const CoreError(kind: ErrorKind.network, detail: '   '),
+      ),
       isNot(contains('Instance of')),
     );
   });
 
-  test('AI lyrics translation belongs to Advanced category, not Appearance', () {
-    expect(SettingsCategory.advanced.matches('ai 歌词翻译'), isTrue);
-    expect(SettingsCategory.advanced.matches('hy-mt3'), isTrue);
-    expect(SettingsCategory.appearance.matches('hy-mt3'), isFalse);
-  });
+  test(
+    'AI lyrics translation belongs to Advanced category, not Appearance',
+    () {
+      expect(SettingsCategory.advanced.matches('ai 歌词翻译'), isTrue);
+      expect(SettingsCategory.advanced.matches('hy-mt3'), isTrue);
+      expect(SettingsCategory.appearance.matches('hy-mt3'), isFalse);
+    },
+  );
 
-  test('parseAiTranslatedLyrics folds interleaved bilingual LRC timestamps', () {
-    const original = ParsedLyrics(
-      lines: [LyricLine(1000, 'Hello world')],
-      synced: true,
-      offsetMs: 50,
-      source: 'embedded',
-      format: LyricsFormatDto.lrc,
-    );
-    const dto = core.TrackLyricsTranslationDto(
-      trackId: 1,
-      targetLang: 'zh-CN',
-      bilingual: true,
-      backend: 'openai_compatible',
-      model: 'hy-mt3-1.8b',
-      translatedLrc: '[00:01.00]Hello world\n[00:01.00]你好世界',
-      fromCache: true,
-      alignedLines: 1,
-      totalLines: 1,
-    );
-    final merged = parseAiTranslatedLyrics(original, dto);
-    expect(merged.synced, isTrue);
-    expect(merged.lines, hasLength(1));
-    expect(merged.lines.first.text, 'Hello world');
-    expect(merged.lines.first.translation, '你好世界');
-    expect(merged.source, 'embedded · AI');
-  });
+  test(
+    'parseAiTranslatedLyrics folds interleaved bilingual LRC timestamps',
+    () {
+      const original = ParsedLyrics(
+        lines: [LyricLine(1000, 'Hello world')],
+        synced: true,
+        offsetMs: 50,
+        source: 'embedded',
+        format: LyricsFormatDto.lrc,
+      );
+      const dto = core.TrackLyricsTranslationDto(
+        trackId: 1,
+        targetLang: 'zh-CN',
+        bilingual: true,
+        backend: 'openai_compatible',
+        model: 'hy-mt3-1.8b',
+        translatedLrc: '[00:01.00]Hello world\n[00:01.00]你好世界',
+        fromCache: true,
+        alignedLines: 1,
+        totalLines: 1,
+      );
+      final merged = parseAiTranslatedLyrics(original, dto);
+      expect(merged.synced, isTrue);
+      expect(merged.lines, hasLength(1));
+      expect(merged.lines.first.text, 'Hello world');
+      expect(merged.lines.first.translation, '你好世界');
+      expect(merged.source, 'embedded · AI');
+    },
+  );
 
   test('describePluginSignature classifies all Ed25519 signature states', () {
     expect(describePluginSignature('signed_valid').isValid, isTrue);

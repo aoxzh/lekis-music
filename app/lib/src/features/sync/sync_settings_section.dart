@@ -91,7 +91,10 @@ class _HttpSyncSection extends ConsumerWidget {
     final saved = await showLekisPanel<(String, String)>(
       context,
       builder: (dialog) => LekisPanel(
-        title: l10n.pick('配置 lekis-node HTTP 同步中枢', 'Configure lekis-node HTTP Hub'),
+        title: l10n.pick(
+          '配置 lekis-node HTTP 同步中枢',
+          'Configure lekis-node HTTP Hub',
+        ),
         body: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -111,7 +114,10 @@ class _HttpSyncSection extends ConsumerWidget {
               autocorrect: false,
               obscureText: true,
               decoration: InputDecoration(
-                labelText: l10n.pick('访问令牌 (Bearer Token，可选)', 'Bearer Token (optional)'),
+                labelText: l10n.pick(
+                  '访问令牌 (Bearer Token，可选)',
+                  'Bearer Token (optional)',
+                ),
               ),
             ),
           ],
@@ -142,7 +148,10 @@ class _HttpSyncSection extends ConsumerWidget {
     final l10n = context.l10n;
     final sync = ref.watch(syncControllerProvider).value ?? const SyncUiState();
     return SettingsSection(
-      title: l10n.pick('自托管 HTTP 同步 (lekis-node)', 'Self-Hosted HTTP Sync (lekis-node)'),
+      title: l10n.pick(
+        '自托管 HTTP 同步 (lekis-node)',
+        'Self-Hosted HTTP Sync (lekis-node)',
+      ),
       children: [
         SettingsTile(
           key: const ValueKey('sync.http-config'),

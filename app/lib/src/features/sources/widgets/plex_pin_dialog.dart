@@ -116,9 +116,8 @@ class _PlexPinPanelState extends State<_PlexPinPanel> {
           );
           if (!mounted) return;
           if (servers.isEmpty) {
-            Navigator.of(context).pop(
-              PlexPinResult(url: '', token: tok, name: 'Plex'),
-            );
+            Navigator.of(context)
+                .pop(PlexPinResult(url: '', token: tok, name: 'Plex'));
             return;
           }
           setState(() {
@@ -127,9 +126,8 @@ class _PlexPinPanelState extends State<_PlexPinPanel> {
           });
         } catch (_) {
           if (!mounted) return;
-          Navigator.of(context).pop(
-            PlexPinResult(url: '', token: tok, name: 'Plex'),
-          );
+          Navigator.of(context)
+              .pop(PlexPinResult(url: '', token: tok, name: 'Plex'));
         }
       } else if (status.expiresIn <= 0) {
         _timer?.cancel();

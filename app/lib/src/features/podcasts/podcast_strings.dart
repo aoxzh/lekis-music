@@ -9,8 +9,7 @@ abstract final class PodcastStrings {
   static String get tabSubscriptions => L10n.arb.podcastTabSubscriptions;
   static String get tabDiscover => L10n.arb.podcastTabDiscover;
 
-  static String get searchHint =>
-      L10n.arb.podcastSearchHint;
+  static String get searchHint => L10n.arb.podcastSearchHint;
   static String get clear => L10n.arb.podcastClear;
   static String get refresh => L10n.arb.podcastRefresh;
   static String get refreshAll => L10n.arb.podcastRefreshAll;
@@ -22,8 +21,7 @@ abstract final class PodcastStrings {
 
   static String get addByUrl => L10n.arb.podcastAddByUrl;
   static const addByUrlHint = 'https://example.com/feed.xml';
-  static String get addByUrlBody =>
-      L10n.arb.podcastAddByUrlBody;
+  static String get addByUrlBody => L10n.arb.podcastAddByUrlBody;
   static String get add => L10n.arb.podcastAdd;
   static String get cancel => L10n.arb.podcastCancel;
   static String get importOpml => L10n.arb.podcastImportOpml;
@@ -52,15 +50,13 @@ abstract final class PodcastStrings {
   static String get loadMore => L10n.arb.podcastLoadMore;
 
   static String get subscriptionsEmpty => L10n.arb.podcastSubscriptionsEmpty;
-  static String get subscriptionsEmptyBody => L10n.arb.podcastSubscriptionsEmptyBody;
+  static String get subscriptionsEmptyBody =>
+      L10n.arb.podcastSubscriptionsEmptyBody;
   static String get goDiscover => L10n.arb.podcastGoDiscover;
   static String get searchEmpty => L10n.arb.podcastSearchEmpty;
-  static String get searchEmptyBody =>
-      L10n.arb.podcastSearchEmptyBody;
-  static String get chartEmpty =>
-      L10n.arb.podcastChartEmpty;
-  static String get episodesEmpty =>
-      L10n.arb.podcastEpisodesEmpty;
+  static String get searchEmptyBody => L10n.arb.podcastSearchEmptyBody;
+  static String get chartEmpty => L10n.arb.podcastChartEmpty;
+  static String get episodesEmpty => L10n.arb.podcastEpisodesEmpty;
   static String get loadFailed => L10n.arb.podcastLoadFailed;
   static String get networkHint => L10n.arb.podcastNetworkHint;
   static String get actionFailed => L10n.arb.podcastActionFailed;

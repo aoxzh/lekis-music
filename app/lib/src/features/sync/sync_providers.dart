@@ -149,7 +149,10 @@ class SyncController extends AsyncNotifier<SyncUiState> {
     );
   }
 
-  Future<void> setHttpConfig({required String url, required String token}) async {
+  Future<void> setHttpConfig({
+    required String url,
+    required String token,
+  }) async {
     final gw = ref.read(syncGatewayProvider);
     final cur = state.value ?? const SyncUiState();
     final trimmedUrl = url.trim();

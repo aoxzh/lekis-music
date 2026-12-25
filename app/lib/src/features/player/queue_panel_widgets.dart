@@ -645,4 +645,3 @@ class _QueueEmpty extends StatelessWidget {
     );
   }
 }
-

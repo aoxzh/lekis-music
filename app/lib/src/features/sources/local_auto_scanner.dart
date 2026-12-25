@@ -189,10 +189,7 @@ List<DiscoveredMusicDir> candidateMusicDirsForPlatform({
         final xdgDir = xdgUserDirsContent != null
             ? parseXdgMusicDir(xdgUserDirsContent, home: home)
             : null;
-        addCandidate(
-          xdgDir ?? '$home/Music',
-          label('本机音乐', 'Local Music'),
-        );
+        addCandidate(xdgDir ?? '$home/Music', label('本机音乐', 'Local Music'));
         addCandidate('$home/Downloads', label('下载中的音乐', 'Downloads'));
       }
     case 'android':
@@ -204,10 +201,7 @@ List<DiscoveredMusicDir> candidateMusicDirsForPlatform({
         '$root/netease/cloudmusic/Music',
         label('网易云本地音乐', 'NetEase Local Music'),
       );
-      addCandidate(
-        '$root/qqmusic/song',
-        label('QQ 音乐本地', 'QQ Music Local'),
-      );
+      addCandidate('$root/qqmusic/song', label('QQ 音乐本地', 'QQ Music Local'));
       addCandidate(
         '$root/KGMusic/download',
         label('酷狗本地音乐', 'Kugou Local Music'),
@@ -220,10 +214,7 @@ List<DiscoveredMusicDir> candidateMusicDirsForPlatform({
         '$root/MIUI/music/mp3',
         label('小米音乐本地', 'Xiaomi Music Local'),
       );
-      addCandidate(
-        '$root/Huawei/Music',
-        label('华为音乐本地', 'Huawei Music Local'),
-      );
+      addCandidate('$root/Huawei/Music', label('华为音乐本地', 'Huawei Music Local'));
   }
   return raw;
 }
@@ -461,8 +452,9 @@ void scheduleProactiveLocalScan(ProviderContainer container) {
         await _runLocalAutoScan(
           interactive: false,
           onSourcesChanged: () => container.invalidate(sourcesProvider),
-          onMarkScanStarting: (id) =>
-              container.read(sourceRuntimeProvider.notifier).markScanStarting(id),
+          onMarkScanStarting: (id) => container
+              .read(sourceRuntimeProvider.notifier)
+              .markScanStarting(id),
         );
       } catch (_) {}
     }),

@@ -137,7 +137,8 @@ class FolderRootsList extends ConsumerWidget {
           );
         }
         final sourceById = {
-          for (final s in ref.watch(sourcesProvider).value ?? const <SourceConfigDto>[])
+          for (final s
+              in ref.watch(sourcesProvider).value ?? const <SourceConfigDto>[])
             if (s.id != null) s.id!.toInt(): s,
         };
         return ListView.builder(
@@ -165,15 +166,14 @@ class FolderRootsList extends ConsumerWidget {
               name: root.name,
               count: root.trackCount,
               onBrowseRemote: canBrowseLive
-                  ? () => Navigator.of(
-                      context,
-                    ).push(RemoteSourceBrowserPage.route(source))
+                  ? () =>
+                        Navigator.of(context)
+                            .push(RemoteSourceBrowserPage.route(source))
                   : null,
               onTap: () {
                 if (canBrowseLive && root.trackCount == 0) {
-                  Navigator.of(
-                    context,
-                  ).push(RemoteSourceBrowserPage.route(source));
+                  Navigator.of(context)
+                      .push(RemoteSourceBrowserPage.route(source));
                 } else {
                   onOpen(root);
                 }

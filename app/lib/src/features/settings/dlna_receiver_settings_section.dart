@@ -104,7 +104,10 @@ class _DlnaReceiverSettingsSectionState
         SettingsSwitchTile(
           key: const ValueKey('dlna-receiver.toggle'),
           icon: Icons.cast_connected_rounded,
-          title: l10n.pick('启用 DLNA MediaRenderer 接收端', 'Enable DLNA MediaRenderer'),
+          title: l10n.pick(
+            '启用 DLNA MediaRenderer 接收端',
+            'Enable DLNA MediaRenderer',
+          ),
           subtitle: running
               ? l10n.pick(
                   '运行中 · 端口 ${status!.port} · 手机/局域网播放器可投屏到本机解码输出',

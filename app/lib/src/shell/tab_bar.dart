@@ -264,10 +264,8 @@ class _TabItem extends StatelessWidget {
                       tween: Tween<double>(end: selected ? 1.0 : 0.0),
                       duration: labelDuration,
                       curve: Curves.easeOutCubic,
-                      builder: (context, t, child) => Opacity(
-                        opacity: 0.8 + 0.2 * t,
-                        child: child,
-                      ),
+                      builder: (context, t, child) =>
+                          Opacity(opacity: 0.8 + 0.2 * t, child: child),
                       child: FittedBox(
                         fit: BoxFit.scaleDown,
                         child: Text(

@@ -146,7 +146,6 @@ class _QueuePanelState extends ConsumerState<QueuePanel>
     }
   }
 
-
   @override
   Widget build(BuildContext context) {
     ref.watch(queueRemovalsProvider);
@@ -361,7 +360,6 @@ class _QueuePanelState extends ConsumerState<QueuePanel>
     );
   }
 }
-
 
 /// Slide-in right-hand queue for wide windows (player bar, long press, ...).
 Future<void> showQueueSidePanel(BuildContext context) {

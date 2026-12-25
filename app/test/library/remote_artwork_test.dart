@@ -35,7 +35,10 @@ class _Api implements RustLibApi {
   }
 
   @override
-  String crateApiCoreEnrichArtworkPath({required String hash, required int width}) {
+  String crateApiCoreEnrichArtworkPath({
+    required String hash,
+    required int width,
+  }) {
     expect(hash, _cover.hash);
     widths.add(width);
     return smallBucketMissing && width < 1024 ? '$file.missing' : file;

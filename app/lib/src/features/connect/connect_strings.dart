@@ -14,15 +14,12 @@ abstract final class ConnectStrings {
   static String get portLabel => L10n.arb.connectPortLabel;
   static String get renamed => L10n.arb.connectRenamed;
   static String get renameTitle => L10n.arb.connectRenameTitle;
-  static String get renameHint =>
-      L10n.arb.connectRenameHint;
-  static String get allowControl =>
-      L10n.arb.connectAllowControl;
+  static String get renameHint => L10n.arb.connectRenameHint;
+  static String get allowControl => L10n.arb.connectAllowControl;
   static String get allowControlHint => L10n.arb.connectAllowControlHint;
   static String get controlledBy => L10n.arb.connectControlledBy;
   static String get incomingPairing => L10n.arb.connectIncomingPairing;
-  static String get incomingPairingBody =>
-      L10n.arb.connectIncomingPairingBody;
+  static String get incomingPairingBody => L10n.arb.connectIncomingPairingBody;
   static String get pairingCode => L10n.arb.connectPairingCode;
   static String get close => L10n.arb.connectClose;
   static String get paired => L10n.arb.connectPaired;
@@ -61,13 +58,10 @@ abstract final class ConnectStrings {
   static String get transferTitle => L10n.arb.connectTransferTitle;
   static String get transferBody => L10n.arb.connectTransferBody;
   static String get nothingPlaying => L10n.arb.connectNothingPlaying;
-  static String get transferDone =>
-      L10n.arb.connectTransferDone;
-  static String get transferPartial =>
-      L10n.arb.connectTransferPartial;
+  static String get transferDone => L10n.arb.connectTransferDone;
+  static String get transferPartial => L10n.arb.connectTransferPartial;
   static String get transferFailed => L10n.arb.connectTransferFailed;
-  static String get noDevicesToPlay =>
-      L10n.arb.connectNoDevicesToPlay;
+  static String get noDevicesToPlay => L10n.arb.connectNoDevicesToPlay;
 
   static String get devices => L10n.arb.connectDevices;
 
@@ -76,20 +70,16 @@ abstract final class ConnectStrings {
   static String get pickerTitle => L10n.arb.connectPickerTitle;
   static String get pickerHint => L10n.arb.connectPickerHint;
   static String get pickerEmpty => L10n.arb.connectPickerEmpty;
-  static String get thisDeviceNow =>
-      L10n.arb.connectThisDeviceNow;
-  static String get backToThisDevice =>
-      L10n.arb.connectBackToThisDevice;
+  static String get thisDeviceNow => L10n.arb.connectThisDeviceNow;
+  static String get backToThisDevice => L10n.arb.connectBackToThisDevice;
   static String get controlOnly => L10n.arb.connectControlOnly;
   static String get notPaired => L10n.arb.connectNotPaired;
   static String get playingOn => L10n.arb.connectPlayingOn;
-  static String get nothingOnRemote =>
-      L10n.arb.connectNothingOnRemote;
+  static String get nothingOnRemote => L10n.arb.connectNothingOnRemote;
   static String get upNext => L10n.arb.connectUpNext;
   static String get volume => L10n.arb.connectVolume;
   static String get stopControlling => L10n.arb.connectStopControlling;
-  static String get remoteOffline =>
-      L10n.arb.connectRemoteOffline;
+  static String get remoteOffline => L10n.arb.connectRemoteOffline;
   static String playingOnDevice(String name) =>
       L10n.arb.connectPlayingOnDevice(name);
   static String viaLabel(MediaViaDto via) => switch (via) {
@@ -99,19 +89,15 @@ abstract final class ConnectStrings {
   };
 
   // Chromecast / DLNA 投放
-  static String get castSectionTitle =>
-      L10n.arb.connectCastSectionTitle;
+  static String get castSectionTitle => L10n.arb.connectCastSectionTitle;
   static String get castRefresh => L10n.arb.connectCastRefresh;
-  static String get castScanning =>
-      L10n.arb.connectCastScanning;
+  static String get castScanning => L10n.arb.connectCastScanning;
   static String get castEmpty => L10n.arb.connectCastEmpty;
   static String get castChromecast => 'Chromecast';
   static String get castDlna => 'DLNA / UPnP';
-  static String castActiveOn(String name) =>
-      L10n.arb.connectCastActiveOn(name);
+  static String castActiveOn(String name) => L10n.arb.connectCastActiveOn(name);
   static String get castStop => L10n.arb.connectCastStop;
-  static String get castNothingPlaying =>
-      L10n.arb.connectCastNothingPlaying;
+  static String get castNothingPlaying => L10n.arb.connectCastNothingPlaying;
   static String get castFailed => L10n.arb.connectCastFailed;
 
   // 多设备空间声场（Spatial Soundfield）
@@ -124,7 +110,8 @@ abstract final class ConnectStrings {
   static String get spatialRear => L10n.arb.connectSpatialRear;
   static String get spatialLeft => L10n.arb.connectSpatialLeft;
   static String get spatialRight => L10n.arb.connectSpatialRight;
-  static String spatialActiveHost(int count) => L10n.arb.connectSpatialActiveHost(count);
+  static String spatialActiveHost(int count) =>
+      L10n.arb.connectSpatialActiveHost(count);
   static String spatialActiveMember(String hostName, SpatialRoleDto role) =>
       L10n.tr(
         '正在作为「${spatialRoleLabel(role)}」参与 $hostName 的声场',
@@ -145,19 +132,19 @@ abstract final class ConnectStrings {
   static String get spatialApply => L10n.arb.connectSpatialApply;
   static String get spatialLocate => L10n.arb.connectSpatialLocate;
   static String get spatialSyncClick => L10n.arb.connectSpatialSyncClick;
-  static String get spatialSyncClickHint => L10n.arb.connectSpatialSyncClickHint;
+  static String get spatialSyncClickHint =>
+      L10n.arb.connectSpatialSyncClickHint;
   static String get spatialGain => L10n.arb.connectSpatialGain;
   static String get spatialDelay => L10n.arb.connectSpatialDelay;
   static String get spatialDevicesHeader =>
       L10n.arb.connectSpatialDevicesHeader;
   static String get spatialEmptyHint => L10n.arb.connectSpatialEmptyHint;
-  static String get spatialNeedDevices =>
-      L10n.arb.connectSpatialNeedDevices;
-  static String get spatialFailed =>
-      L10n.arb.connectSpatialFailed;
+  static String get spatialNeedDevices => L10n.arb.connectSpatialNeedDevices;
+  static String get spatialFailed => L10n.arb.connectSpatialFailed;
   static String get spatialConnecting => L10n.arb.connectSpatialConnecting;
   static String get spatialSynced => L10n.arb.connectSpatialSynced;
-  static String get spatialRoleLabelTitle => L10n.arb.connectSpatialRoleLabelTitle;
+  static String get spatialRoleLabelTitle =>
+      L10n.arb.connectSpatialRoleLabelTitle;
 
   static String spatialPresetLabel(SpatialPresetDto preset) => switch (preset) {
     SpatialPresetDto.stereoPair => L10n.tr('立体声 2.0', 'Stereo 2.0'),

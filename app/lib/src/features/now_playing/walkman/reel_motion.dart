@@ -143,10 +143,7 @@ class VuNeedlePhysics {
 
   /// 是否已完全回落到静止位置。
   bool get isAtRest =>
-      left < 0.002 &&
-      right < 0.002 &&
-      _vl.abs() < 0.01 &&
-      _vr.abs() < 0.01;
+      left < 0.002 && right < 0.002 && _vl.abs() < 0.01 && _vr.abs() < 0.01;
 
   /// 按当前左右声道目标偏转（0..1.08）步进弹簧状态。
   void step(double dt, double targetLeft, double targetRight) {

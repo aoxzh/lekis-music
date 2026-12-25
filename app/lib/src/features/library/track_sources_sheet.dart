@@ -20,8 +20,10 @@ abstract final class UnifiedStrings {
   static String get preferred => L10n.tr('当前首选', 'Preferred');
   static String get unreachable => L10n.tr('当前不可达', 'Unreachable');
   static String get splitAction => L10n.tr('拆分', 'Split');
-  static String get splitTooltip => L10n.tr('拆分为独立曲目', 'Split into separate track');
-  static String get splitDone => L10n.tr('已拆分为独立曲目', 'Split into a separate track');
+  static String get splitTooltip =>
+      L10n.tr('拆分为独立曲目', 'Split into separate track');
+  static String get splitDone =>
+      L10n.tr('已拆分为独立曲目', 'Split into a separate track');
   static String get mergeAction => L10n.tr('合并为同一首歌', 'Merge as Same Track');
   static String get alreadyMerged => L10n.tr('已合并为同一首歌', 'Already Unified');
   static String get deleteLowerQuality =>
@@ -38,14 +40,14 @@ abstract final class UnifiedStrings {
   static String get deleteConfirmBtn => L10n.tr('确认删除', 'Delete');
   static String deleteDone(int count, String freed, {required bool disk}) =>
       disk
-          ? L10n.tr(
-              '已删除 $count 个低音质文件（释放 $freed）',
-              'Deleted $count lower-quality files ($freed freed)',
-            )
-          : L10n.tr(
-              '已从资料库移除 $count 个低音质副本（保留磁盘文件）',
-              'Removed $count lower-quality copies from library (files kept)',
-            );
+      ? L10n.tr(
+          '已删除 $count 个低音质文件（释放 $freed）',
+          'Deleted $count lower-quality files ($freed freed)',
+        )
+      : L10n.tr(
+          '已从资料库移除 $count 个低音质副本（保留磁盘文件）',
+          'Removed $count lower-quality copies from library (files kept)',
+        );
   static String mergeDone(int count) => L10n.tr(
     '已合并 $count 个版本为同一首歌（不删磁盘文件）',
     'Merged $count versions into one track (files kept on disk)',

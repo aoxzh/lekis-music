@@ -145,8 +145,7 @@ class L10n {
   // 品牌名
   String get appName =>
       pick('月兔音乐', 'Lekis Music', zhTw: '月兔音樂', ja: 'Lekis Music');
-  String get brandShort =>
-      pick('月兔音乐', 'Lekis', zhTw: '月兔音樂', ja: 'Lekis');
+  String get brandShort => pick('月兔音乐', 'Lekis', zhTw: '月兔音樂', ja: 'Lekis');
 
   // 顶层导航
   String get navHome => pick('首页', 'Home', zhTw: '首頁', ja: 'ホーム');
@@ -158,8 +157,7 @@ class L10n {
   String get navSettings => pick('设置', 'Settings', zhTw: '設定', ja: '設定');
 
   // 首页
-  String get listeningStats =>
-      pick('听歌统计', 'Stats', zhTw: '聆聽統計', ja: '再生統計');
+  String get listeningStats => pick('听歌统计', 'Stats', zhTw: '聆聽統計', ja: '再生統計');
   String get continueListening =>
       pick('继续收听', 'CONTINUE LISTENING', zhTw: '繼續聆聽', ja: '再生を続ける');
   String get recentlyPlayed =>
@@ -171,8 +169,7 @@ class L10n {
   String get seeAll => pick('查看全部', 'See All', zhTw: '查看全部', ja: 'すべて表示');
   String get quickShuffle =>
       pick('随机漫游', 'Shuffle All', zhTw: '隨機漫遊', ja: 'シャッフル再生');
-  String get quickLiked =>
-      pick('我的喜欢', 'Liked', zhTw: '我的最愛', ja: 'お気に入り');
+  String get quickLiked => pick('我的喜欢', 'Liked', zhTw: '我的最愛', ja: 'お気に入り');
   String get quickMostPlayed =>
       pick('常听精选', 'Top Tracks', zhTw: '常聽精選', ja: 'トップトラック');
   String get unknownArtist =>
@@ -215,10 +212,8 @@ class L10n {
   String get segPlaylists =>
       pick('歌单', 'Playlists', zhTw: '播放清單', ja: 'プレイリスト');
   String get segLiked => pick('喜欢', 'Liked', zhTw: '最愛', ja: 'お気に入り');
-  String get segFolders =>
-      pick('文件夹', 'Folders', zhTw: '資料夾', ja: 'フォルダ');
-  String get coverFlow =>
-      pick('封面流', 'Cover Flow', zhTw: '封面瀏覽', ja: 'カバーフロー');
+  String get segFolders => pick('文件夹', 'Folders', zhTw: '資料夾', ja: 'フォルダ');
+  String get coverFlow => pick('封面流', 'Cover Flow', zhTw: '封面瀏覽', ja: 'カバーフロー');
 
   // 播放器 & 正在播放
   String get lyrics => pick('歌词', 'Lyrics', zhTw: '歌詞', ja: '歌詞');
@@ -234,23 +229,22 @@ class L10n {
   String get outputDevice =>
       pick('输出设备', 'Output Device', zhTw: '輸出裝置', ja: '出力デバイス');
   String get mute => pick('静音', 'Mute', zhTw: '靜音', ja: 'ミュート');
-  String get unmute =>
-      pick('取消静音', 'Unmute', zhTw: '取消靜音', ja: 'ミュート解除');
+  String get unmute => pick('取消静音', 'Unmute', zhTw: '取消靜音', ja: 'ミュート解除');
   String get noLyrics =>
       pick('暂无歌词', 'No Lyrics', zhTw: '暫無歌詞', ja: '歌詞がありません');
   String lyricsSourceName(String source) => switch (source) {
-    'qqmusic' || 'plugin:dev.lekis.example.qq-lyrics' =>
-      pick('QQ 音乐', 'QQ Music', zhTw: 'QQ 音樂', ja: 'QQ Music'),
+    'qqmusic' || 'plugin:dev.lekis.example.qq-lyrics' => pick(
+      'QQ 音乐',
+      'QQ Music',
+      zhTw: 'QQ 音樂',
+      ja: 'QQ Music',
+    ),
     _ => source,
   };
   String get notPlaying =>
       pick('未在播放', 'Not Playing', zhTw: '未在播放', ja: '再生していません');
-  String volumeTooltip(int pct) => pick(
-    '音量 $pct%',
-    'Volume $pct%',
-    zhTw: '音量 $pct%',
-    ja: '音量 $pct%',
-  );
+  String volumeTooltip(int pct) =>
+      pick('音量 $pct%', 'Volume $pct%', zhTw: '音量 $pct%', ja: '音量 $pct%');
 
   // 设置：通用与外观
   String get settingsTitle => pick('设置', 'Settings', zhTw: '設定', ja: '設定');

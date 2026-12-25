@@ -138,10 +138,7 @@ class _AlbumGridState extends ConsumerState<AlbumGrid> {
             itemBuilder: (context, i) {
               final album = list.itemAt(i);
               if (album == null) {
-                return SkeletonListTile(
-                  index: i,
-                  height: listExtent,
-                );
+                return SkeletonListTile(index: i, height: listExtent);
               }
               void open() => widget.onOpen(album);
               return AlbumListTile(
@@ -204,8 +201,10 @@ class _AlbumGridState extends ConsumerState<AlbumGrid> {
       builder: (context, constraints) {
         final usable = constraints.maxWidth - gutter * 2;
         final cols = albumGridColumns(usable, compact: compact);
-        final cellWidth = ((usable - spacing * (cols - 1)) / cols)
-            .clamp(1.0, double.infinity);
+        final cellWidth = ((usable - spacing * (cols - 1)) / cols).clamp(
+          1.0,
+          double.infinity,
+        );
         final cellHeight =
             cellWidth + ArtworkCardFrame.textBlockHeight(context);
         return GridView.builder(

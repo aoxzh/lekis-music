@@ -28,12 +28,12 @@ void main() {
         pageSize: 40,
         count: () async => 120,
         fetch: (offset, limit) async {
-          final all = _fakeAlbums(120, suffix: version == 0 ? '' : ' [Updated]');
-          if (offset >= all.length) return const [];
-          return all.sublist(
-            offset,
-            (offset + limit).clamp(0, all.length),
+          final all = _fakeAlbums(
+            120,
+            suffix: version == 0 ? '' : ' [Updated]',
           );
+          if (offset >= all.length) return const [];
+          return all.sublist(offset, (offset + limit).clamp(0, all.length));
         },
       );
       addTearDown(list.dispose);
@@ -124,7 +124,9 @@ void main() {
       isTrue,
     );
 
-    await container.read(albumViewModeProvider.notifier).set(AlbumViewMode.list);
+    await container
+        .read(albumViewModeProvider.notifier)
+        .set(AlbumViewMode.list);
     await tester.pumpAndSettle();
     expect(find.byType(AlbumListTile), findsWidgets);
     expect(find.byType(AlbumCard), findsNothing);

@@ -148,7 +148,9 @@ class _LyricsAiTranslateButtonState
         for (final (code, zh, en) in kLyricsTargetLanguages.take(5))
           PopupMenuItem(
             value: 'lang:$code',
-            child: Text(l10n.pick('译为 $zh ($code)', 'Translate to $en ($code)')),
+            child: Text(
+              l10n.pick('译为 $zh ($code)', 'Translate to $en ($code)'),
+            ),
           ),
         const PopupMenuDivider(),
         PopupMenuItem(
@@ -175,9 +177,18 @@ class _LyricsAiTranslateButtonState
     final fg = widget.active ? colors.accent : colors.onSurfaceVariant;
     final tooltip = widget.hasCached
         ? (widget.active
-              ? l10n.pick('隐藏 AI 翻译（长按更多）', 'Hide AI translation (hold for menu)')
-              : l10n.pick('显示 AI 翻译（长按更多）', 'Show AI translation (hold for menu)'))
-        : l10n.pick('AI 翻译歌词（长按选语言/设置）', 'AI translate lyrics (hold for options)');
+              ? l10n.pick(
+                  '隐藏 AI 翻译（长按更多）',
+                  'Hide AI translation (hold for menu)',
+                )
+              : l10n.pick(
+                  '显示 AI 翻译（长按更多）',
+                  'Show AI translation (hold for menu)',
+                ))
+        : l10n.pick(
+            'AI 翻译歌词（长按选语言/设置）',
+            'AI translate lyrics (hold for options)',
+          );
 
     return Tooltip(
       message: tooltip,
@@ -214,11 +225,7 @@ class _LyricsAiTranslateButtonState
                       color: colors.accent,
                     ),
                   )
-                : Icon(
-                    Icons.translate_rounded,
-                    size: 16,
-                    color: fg,
-                  ),
+                : Icon(Icons.translate_rounded, size: 16, color: fg),
           ),
         ),
       ),

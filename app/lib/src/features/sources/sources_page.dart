@@ -161,9 +161,8 @@ class SourcesPageState extends ConsumerState<SourcesPage> {
           _scanAll();
           return KeyEventResult.handled;
         }
-        if (const SingleActivator(
-          LogicalKeyboardKey.f5,
-        ).accepts(event, keyboard)) {
+        if (const SingleActivator(LogicalKeyboardKey.f5)
+            .accepts(event, keyboard)) {
           _rescanSelected();
           return KeyEventResult.handled;
         }
@@ -187,7 +186,8 @@ class SourcesPageState extends ConsumerState<SourcesPage> {
               children: [
                 _Header(
                   onAdd: compact ? null : addSource,
-                  onAutoScanLocal: () => runInteractiveLocalAutoScan(context, ref),
+                  onAutoScanLocal: () =>
+                      runInteractiveLocalAutoScan(context, ref),
                   onScanAll: hasSources ? _scanAll : null,
                 ),
                 Expanded(child: body),

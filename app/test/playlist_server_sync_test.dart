@@ -51,22 +51,25 @@ PlaylistDto _playlist(int id, String name) => PlaylistDto(
 );
 
 void main() {
-  test('filterMediaServerSources keeps only enabled media servers with ids', () {
-    final result = filterMediaServerSources([
-      _source(1, SourceKindDto.local, 'Local'),
-      _source(2, SourceKindDto.smb, 'NAS'),
-      _source(3, SourceKindDto.openSubsonic, 'Navidrome'),
-      _source(4, SourceKindDto.jellyfin, 'Jellyfin'),
-      _source(5, SourceKindDto.emby, 'Emby', enabled: false),
-      _source(null, SourceKindDto.plex, 'Unsaved Plex'),
-      _source(6, SourceKindDto.plex, 'Plex'),
-    ]);
-    expect(result.map((s) => s.name).toList(), [
-      'Navidrome',
-      'Jellyfin',
-      'Plex',
-    ]);
-  });
+  test(
+    'filterMediaServerSources keeps only enabled media servers with ids',
+    () {
+      final result = filterMediaServerSources([
+        _source(1, SourceKindDto.local, 'Local'),
+        _source(2, SourceKindDto.smb, 'NAS'),
+        _source(3, SourceKindDto.openSubsonic, 'Navidrome'),
+        _source(4, SourceKindDto.jellyfin, 'Jellyfin'),
+        _source(5, SourceKindDto.emby, 'Emby', enabled: false),
+        _source(null, SourceKindDto.plex, 'Unsaved Plex'),
+        _source(6, SourceKindDto.plex, 'Plex'),
+      ]);
+      expect(result.map((s) => s.name).toList(), [
+        'Navidrome',
+        'Jellyfin',
+        'Plex',
+      ]);
+    },
+  );
 
   testWidgets(
     'PlaylistsView hides sync button without servers and syncs single server directly',

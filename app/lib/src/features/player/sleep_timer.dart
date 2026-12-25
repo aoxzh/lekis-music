@@ -373,7 +373,10 @@ Future<int?> showCustomSleepTimerDialog(BuildContext context) async {
                 keyboardType: TextInputType.number,
                 inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                 decoration: InputDecoration(
-                  labelText: L10n.tr('定时时长（分钟，1–480）', 'Duration (minutes, 1–480)'),
+                  labelText: L10n.tr(
+                    '定时时长（分钟，1–480）',
+                    'Duration (minutes, 1–480)',
+                  ),
                   suffixText: L10n.tr('分钟', 'min'),
                 ),
                 onChanged: (_) => setLocal(() {}),

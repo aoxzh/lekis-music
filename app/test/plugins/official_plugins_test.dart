@@ -130,8 +130,14 @@ void main() {
 
     await ensureOfficialPlugins();
     expect(api.installedPaths.length, 2);
-    expect(api.manifests[officialVideoPluginId], contains('dev.lekis.video-playback'));
-    expect(api.scripts[officialVideoPluginId], contains('export async function video'));
+    expect(
+      api.manifests[officialVideoPluginId],
+      contains('dev.lekis.video-playback'),
+    );
+    expect(
+      api.scripts[officialVideoPluginId],
+      contains('export async function video'),
+    );
     expect(api.enabled[officialVideoPluginId], isTrue);
 
     expect(

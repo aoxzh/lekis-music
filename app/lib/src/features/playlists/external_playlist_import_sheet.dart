@@ -29,9 +29,8 @@ Future<void> showExternalPlaylistImportSheet(
     builder: (_) => const _ExternalPlaylistImportPanel(),
   );
   if (openedPlaylistId == null || !context.mounted) return;
-  await Navigator.of(
-    context,
-  ).push(PlaylistDetailPage.route(openedPlaylistId, scope: scope));
+  await Navigator.of(context)
+      .push(PlaylistDetailPage.route(openedPlaylistId, scope: scope));
 }
 
 class _ExternalPlaylistImportPanel extends ConsumerStatefulWidget {
@@ -92,10 +91,8 @@ class _ExternalPlaylistImportPanelState
     } catch (e) {
       if (!mounted) return;
       setState(
-        () => _error = context.l10n.pick(
-          '读取文件失败：$e',
-          'Failed to read file: $e',
-        ),
+        () =>
+            _error = context.l10n.pick('读取文件失败：$e', 'Failed to read file: $e'),
       );
     }
   }
@@ -174,9 +171,8 @@ class _ExternalPlaylistImportPanelState
                 '按曲名、艺人、专辑与时长自动匹配本地曲库，支持 iTunes Library XML、Spotify Playlist JSON 与 Exportify CSV。',
                 'Matches tracks against your library by title, artist, album, and duration. Supports iTunes XML, Spotify JSON, and Exportify CSV.',
               ),
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: context.lekisColors.onSurfaceVariant,
-              ),
+              style: Theme.of(context).textTheme.bodySmall
+                  ?.copyWith(color: context.lekisColors.onSurfaceVariant),
             ),
             const SizedBox(height: LekisSpacing.md),
             DropdownButtonFormField<ExternalPlaylistFormatDto>(

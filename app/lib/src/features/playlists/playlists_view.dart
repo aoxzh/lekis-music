@@ -307,9 +307,8 @@ class PlaylistsView extends ConsumerWidget {
 
               Widget buildTile(PlaylistDto playlist) => _PlaylistTile(
                 playlist: playlist,
-                onOpen: () => Navigator.of(
-                  context,
-                ).push(PlaylistDetailPage.route(playlist.id, scope: scope)),
+                onOpen: () => Navigator.of(context)
+                    .push(PlaylistDetailPage.route(playlist.id, scope: scope)),
                 onRename: () => renamePlaylistFlow(context, ref, playlist),
                 onMoveToFolder: folders.isNotEmpty || playlist.folderUid != null
                     ? () => _moveToFolder(context, ref, playlist, folders)

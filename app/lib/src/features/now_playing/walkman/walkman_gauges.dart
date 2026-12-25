@@ -62,9 +62,7 @@ class _TapeCounterPainter extends CustomPainter {
         2 => units - units.floorToDouble(),
         1 => (units - 9.0).clamp(0.0, 1.0),
         _ =>
-          ((v / 10.0).floor() % 10 == 9)
-              ? (units - 9.0).clamp(0.0, 1.0)
-              : 0.0,
+          ((v / 10.0).floor() % 10 == 9) ? (units - 9.0).clamp(0.0, 1.0) : 0.0,
       };
       final x = pad + place * dw;
       final drumRect = Rect.fromLTWH(x + 0.8, pad, dw - 1.6, dh);
@@ -159,8 +157,7 @@ class _WalkmanStatusLedState extends State<WalkmanStatusLed>
   }
 
   void _syncBlink() {
-    final reducedMotion =
-        mounted && MediaQuery.disableAnimationsOf(context);
+    final reducedMotion = mounted && MediaQuery.disableAnimationsOf(context);
     final needsBlink =
         !reducedMotion &&
         (widget.transport == WalkmanTransport.paused ||
@@ -190,8 +187,7 @@ class _WalkmanStatusLedState extends State<WalkmanStatusLed>
           WalkmanTransport.playing => 1.0,
           WalkmanTransport.paused =>
             reducedMotion ? 0.55 : (_blink.value < 0.5 ? 1.0 : 0.15),
-          WalkmanTransport.rewinding ||
-          WalkmanTransport.fastForwarding =>
+          WalkmanTransport.rewinding || WalkmanTransport.fastForwarding =>
             reducedMotion
                 ? 0.85
                 : (((_blink.value * 6).floor().isEven) ? 1.0 : 0.25),
@@ -683,7 +679,12 @@ class _EjectIconPainter extends CustomPainter {
       ..close();
     canvas.drawPath(tri, paint);
     canvas.drawRect(
-      Rect.fromLTWH(0.8, size.height * 0.76, size.width - 1.6, size.height * 0.18),
+      Rect.fromLTWH(
+        0.8,
+        size.height * 0.76,
+        size.width - 1.6,
+        size.height * 0.18,
+      ),
       paint,
     );
   }
@@ -694,11 +695,7 @@ class _EjectIconPainter extends CustomPainter {
 
 /// 机身精密激光蚀刻品牌铭牌（LEKIS）。
 class WalkmanWordmark extends StatelessWidget {
-  const WalkmanWordmark({
-    super.key,
-    this.text = 'LEKIS',
-    this.fontSize = 16,
-  });
+  const WalkmanWordmark({super.key, this.text = 'LEKIS', this.fontSize = 16});
 
   final String text;
   final double fontSize;

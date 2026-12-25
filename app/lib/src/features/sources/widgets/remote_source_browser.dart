@@ -164,13 +164,9 @@ class _RemoteSourceBrowserPageState
     if (_playing || files.isEmpty) return;
     setState(() => _playing = true);
     try {
-      await ref
-          .read(sourceActionsProvider)
-          .playSourceFiles(
-            _sourceId,
-            [for (final f in files) f.path],
-            index,
-          );
+      await ref.read(sourceActionsProvider).playSourceFiles(_sourceId, [
+        for (final f in files) f.path,
+      ], index);
     } catch (e) {
       if (mounted) showFeatureSnack(context, describeCoreError(e));
     } finally {
@@ -189,11 +185,7 @@ class _RemoteSourceBrowserPageState
     try {
       await ref
           .read(sourceActionsProvider)
-          .importItems(
-            _sourceId,
-            folders: targetFolders,
-            files: targetFiles,
-          );
+          .importItems(_sourceId, folders: targetFolders, files: targetFiles);
       if (!mounted) return;
       showFeatureSnack(context, SourcesStrings.importStarted);
       if (folders == null && files == null) {
@@ -230,7 +222,9 @@ class _RemoteSourceBrowserPageState
             if (listing != null && listing.files.isNotEmpty)
               IconButton(
                 tooltip: SourcesStrings.playThisFolder,
-                onPressed: _playing ? null : () => _playFileAt(listing.files, 0),
+                onPressed: _playing
+                    ? null
+                    : () => _playFileAt(listing.files, 0),
                 icon: const Icon(Icons.play_arrow_rounded),
               ),
             IconButton(
@@ -246,9 +240,7 @@ class _RemoteSourceBrowserPageState
                 }
               }),
               icon: Icon(
-                _selecting
-                    ? Icons.check_box_rounded
-                    : Icons.checklist_rounded,
+                _selecting ? Icons.check_box_rounded : Icons.checklist_rounded,
               ),
             ),
             IconButton(
@@ -380,9 +372,10 @@ class _RemoteSourceBrowserPageState
         ),
       );
     }
-    if (listing == null ||
-        (listing.folders.isEmpty && listing.files.isEmpty)) {
-      return Center(child: Text(SourcesStrings.remoteBrowserEmpty, style: muted));
+    if (listing == null || (listing.folders.isEmpty && listing.files.isEmpty)) {
+      return Center(
+        child: Text(SourcesStrings.remoteBrowserEmpty, style: muted),
+      );
     }
 
     final importedFolders = listing.importedFolders.toSet();
@@ -437,7 +430,9 @@ class _RemoteSourceBrowserPageState
             leading: _selecting
                 ? Checkbox(
                     value: checked,
-                    onChanged: inherited ? null : (_) => _toggleFolder(folderPath),
+                    onChanged: inherited
+                        ? null
+                        : (_) => _toggleFolder(folderPath),
                   )
                 : Icon(Icons.folder_rounded, color: colors.accent),
             title: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis),
@@ -500,7 +495,9 @@ class _RemoteSourceBrowserPageState
                 )
               : Icon(
                   Icons.music_note_rounded,
-                  color: file.imported ? colors.accent : colors.onSurfaceVariant,
+                  color: file.imported
+                      ? colors.accent
+                      : colors.onSurfaceVariant,
                 ),
           title: Text(file.name, maxLines: 1, overflow: TextOverflow.ellipsis),
           subtitle: metaParts.isEmpty

@@ -158,11 +158,7 @@ List<_DraftMember> _applyPresetToMembers(
   return [
     for (var i = 0; i < members.length; i++)
       if (i < slots.length)
-        members[i].copyWith(
-          role: slots[i].$1,
-          x: slots[i].$2,
-          y: slots[i].$3,
-        )
+        members[i].copyWith(role: slots[i].$1, x: slots[i].$2, y: slots[i].$3)
       else
         () {
           // 超出标准声道数的额外设备沿圆周均匀分布为自由空间点。
@@ -220,7 +216,8 @@ class _SpatialGroupSheetState extends ConsumerState<_SpatialGroupSheet> {
         ? ConnectStrings.thisDevice
         : connect!.settings.deviceName;
 
-    if (spatial.mode == SpatialGroupModeDto.host && spatial.members.isNotEmpty) {
+    if (spatial.mode == SpatialGroupModeDto.host &&
+        spatial.members.isNotEmpty) {
       _preset = spatial.preset;
       _draft = [
         for (final m in spatial.members)
@@ -323,10 +320,12 @@ class _SpatialGroupSheetState extends ConsumerState<_SpatialGroupSheet> {
     try {
       // 开启空间声场时退出单设备遥控态，确保本机解码器负责播放与分发。
       ref.read(activeRemoteProvider.notifier).clear();
-      await ref.read(connectProvider.notifier).startSpatialGroup(
-        members: [for (final m in _draft) m.toDto()],
-        preset: _preset,
-      );
+      await ref
+          .read(connectProvider.notifier)
+          .startSpatialGroup(
+            members: [for (final m in _draft) m.toDto()],
+            preset: _preset,
+          );
     } catch (error) {
       if (mounted) {
         showConnectSnack(
@@ -478,9 +477,7 @@ class _SpatialGroupSheetState extends ConsumerState<_SpatialGroupSheet> {
         ? ConnectStrings.thisDevice
         : connect!.settings.deviceName;
     final lanDevices = connect?.sortedDevices ?? const <ConnectDeviceInfo>[];
-    final statusById = {
-      for (final m in spatial.members) m.deviceId: m,
-    };
+    final statusById = {for (final m in spatial.members) m.deviceId: m};
     final isHost = spatial.mode == SpatialGroupModeDto.host;
 
     final stageNodes = [
@@ -697,7 +694,10 @@ class _SpatialGroupSheetState extends ConsumerState<_SpatialGroupSheet> {
               if (lanDevices.isEmpty)
                 Padding(
                   padding: const EdgeInsets.only(top: LekisSpacing.sm),
-                  child: Text(ConnectStrings.spatialEmptyHint, style: mutedStyle),
+                  child: Text(
+                    ConnectStrings.spatialEmptyHint,
+                    style: mutedStyle,
+                  ),
                 ),
             ],
           ),

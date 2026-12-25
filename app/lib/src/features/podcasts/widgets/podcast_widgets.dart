@@ -367,7 +367,10 @@ class PodcastEpisodeTile extends StatelessWidget {
                   messenger?.showSnackBar(
                     SnackBar(
                       content: Text(
-                        L10n.tr('单集离线下载完成', 'Episode downloaded for offline play'),
+                        L10n.tr(
+                          '单集离线下载完成',
+                          'Episode downloaded for offline play',
+                        ),
                       ),
                     ),
                   );

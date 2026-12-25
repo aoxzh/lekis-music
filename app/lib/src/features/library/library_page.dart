@@ -175,10 +175,7 @@ class LibraryHeader extends ConsumerWidget {
                     key: const ValueKey('library-segments'),
                     segments: [
                       for (final entry in categories.entries)
-                        LekisSegmentItem(
-                          value: entry.key,
-                          label: entry.value,
-                        ),
+                        LekisSegmentItem(value: entry.key, label: entry.value),
                     ],
                     selected: segment,
                     onSelected: select,

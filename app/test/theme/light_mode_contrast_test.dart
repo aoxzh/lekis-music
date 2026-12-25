@@ -21,9 +21,7 @@ double _contrastRatio(Color a, Color b) {
 }
 
 void main() {
-  testWidgets('浅色与深色模式下 ChoiceChip 选中/未选中文字均满足 WCAG AA 对比度', (
-    tester,
-  ) async {
+  testWidgets('浅色与深色模式下 ChoiceChip 选中/未选中文字均满足 WCAG AA 对比度', (tester) async {
     for (final (name, theme, colors) in [
       ('light', lekisLightTheme(), LekisColors.light),
       ('dark', lekisDarkTheme(), LekisColors.dark),
@@ -62,7 +60,8 @@ void main() {
       expect(
         _contrastRatio(selectedColor, colors.accentSoft),
         greaterThanOrEqualTo(4.5),
-        reason: '$name 选中态 ChoiceChip 文字对比度不足: $selectedColor on ${colors.accentSoft}',
+        reason:
+            '$name 选中态 ChoiceChip 文字对比度不足: $selectedColor on ${colors.accentSoft}',
       );
       expect(
         _contrastRatio(unselectedColor, colors.surfaceVariant),
@@ -118,10 +117,7 @@ void main() {
           home: Scaffold(
             body: Column(
               children: [
-                TrackTile(
-                  track: makeTrack(id: 1, isLocal: true),
-                  onTap: () {},
-                ),
+                TrackTile(track: makeTrack(id: 1, isLocal: true), onTap: () {}),
                 TrackTile(
                   track: makeTrack(id: 2, isLocal: false),
                   onTap: () {},

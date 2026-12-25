@@ -35,9 +35,8 @@ class _TabHarnessState extends State<_TabHarness> {
       darkTheme: lekisDarkTheme(),
       themeMode: ThemeMode.dark,
       builder: (context, child) => MediaQuery(
-        data: MediaQuery.of(
-          context,
-        ).copyWith(disableAnimations: widget.reducedMotion),
+        data: MediaQuery.of(context)
+            .copyWith(disableAnimations: widget.reducedMotion),
         child: child!,
       ),
       home: Scaffold(

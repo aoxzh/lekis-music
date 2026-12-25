@@ -131,36 +131,36 @@ void main() {
     expect(titles, ['月兔音乐', 'Lekis Music', '月兔音乐']);
   });
 
-  test('platform manifests localize app display name to 月兔音乐 / Lekis Music', () {
-    final manifest = File(
-      'android/app/src/main/AndroidManifest.xml',
-    ).readAsStringSync();
-    expect(manifest, contains('android:label="@string/app_name"'));
+  test(
+    'platform manifests localize app display name to 月兔音乐 / Lekis Music',
+    () {
+      final manifest = File('android/app/src/main/AndroidManifest.xml')
+          .readAsStringSync();
+      expect(manifest, contains('android:label="@string/app_name"'));
 
-    final enAndroid = File(
-      'android/app/src/main/res/values/strings.xml',
-    ).readAsStringSync();
-    final zhAndroid = File(
-      'android/app/src/main/res/values-zh/strings.xml',
-    ).readAsStringSync();
-    expect(enAndroid, contains('<string name="app_name">Lekis Music</string>'));
-    expect(zhAndroid, contains('<string name="app_name">月兔音乐</string>'));
+      final enAndroid = File('android/app/src/main/res/values/strings.xml')
+          .readAsStringSync();
+      final zhAndroid = File('android/app/src/main/res/values-zh/strings.xml')
+          .readAsStringSync();
+      expect(
+        enAndroid,
+        contains('<string name="app_name">Lekis Music</string>'),
+      );
+      expect(zhAndroid, contains('<string name="app_name">月兔音乐</string>'));
 
-    final macPlist = File('macos/Runner/Info.plist').readAsStringSync();
-    expect(macPlist, contains('<key>LSHasLocalizedDisplayName</key>'));
-    expect(macPlist, contains('<string>Lekis Music</string>'));
+      final macPlist = File('macos/Runner/Info.plist').readAsStringSync();
+      expect(macPlist, contains('<key>LSHasLocalizedDisplayName</key>'));
+      expect(macPlist, contains('<string>Lekis Music</string>'));
 
-    final enMac = File(
-      'macos/Runner/en.lproj/InfoPlist.strings',
-    ).readAsStringSync();
-    final zhHansMac = File(
-      'macos/Runner/zh-Hans.lproj/InfoPlist.strings',
-    ).readAsStringSync();
-    final zhHantMac = File(
-      'macos/Runner/zh-Hant.lproj/InfoPlist.strings',
-    ).readAsStringSync();
-    expect(enMac, contains('"CFBundleDisplayName" = "Lekis Music";'));
-    expect(zhHansMac, contains('"CFBundleDisplayName" = "月兔音乐";'));
-    expect(zhHantMac, contains('"CFBundleDisplayName" = "月兔音乐";'));
-  });
+      final enMac = File('macos/Runner/en.lproj/InfoPlist.strings')
+          .readAsStringSync();
+      final zhHansMac = File('macos/Runner/zh-Hans.lproj/InfoPlist.strings')
+          .readAsStringSync();
+      final zhHantMac = File('macos/Runner/zh-Hant.lproj/InfoPlist.strings')
+          .readAsStringSync();
+      expect(enMac, contains('"CFBundleDisplayName" = "Lekis Music";'));
+      expect(zhHansMac, contains('"CFBundleDisplayName" = "月兔音乐";'));
+      expect(zhHantMac, contains('"CFBundleDisplayName" = "月兔音乐";'));
+    },
+  );
 }

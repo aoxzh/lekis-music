@@ -280,10 +280,22 @@ class _VuMeterPainter extends CustomPainter {
       final tip = point(value, radius * 1.12);
       final perp = Offset(-math.sin(a), math.cos(a));
       Path taperedNeedle(Offset shift) => Path()
-        ..moveTo(pivot.dx + shift.dx + perp.dx * 1.25, pivot.dy + shift.dy + perp.dy * 1.25)
-        ..lineTo(tip.dx + shift.dx + perp.dx * 0.35, tip.dy + shift.dy + perp.dy * 0.35)
-        ..lineTo(tip.dx + shift.dx - perp.dx * 0.35, tip.dy + shift.dy - perp.dy * 0.35)
-        ..lineTo(pivot.dx + shift.dx - perp.dx * 1.25, pivot.dy + shift.dy - perp.dy * 1.25)
+        ..moveTo(
+          pivot.dx + shift.dx + perp.dx * 1.25,
+          pivot.dy + shift.dy + perp.dy * 1.25,
+        )
+        ..lineTo(
+          tip.dx + shift.dx + perp.dx * 0.35,
+          tip.dy + shift.dy + perp.dy * 0.35,
+        )
+        ..lineTo(
+          tip.dx + shift.dx - perp.dx * 0.35,
+          tip.dy + shift.dy - perp.dy * 0.35,
+        )
+        ..lineTo(
+          pivot.dx + shift.dx - perp.dx * 1.25,
+          pivot.dy + shift.dy - perp.dy * 1.25,
+        )
         ..close();
 
       canvas.drawPath(
@@ -310,16 +322,17 @@ class _VuMeterPainter extends CustomPainter {
     canvas.drawRect(
       Rect.fromLTWH(faceRect.left, faceRect.top, faceRect.width, hoodH),
       Paint()
-        ..shader = LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [
-            Colors.black.withValues(alpha: 0.42),
-            Colors.transparent,
-          ],
-        ).createShader(
-          Rect.fromLTWH(faceRect.left, faceRect.top, faceRect.width, hoodH),
-        ),
+        ..shader =
+            LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [
+                Colors.black.withValues(alpha: 0.42),
+                Colors.transparent,
+              ],
+            ).createShader(
+              Rect.fromLTWH(faceRect.left, faceRect.top, faceRect.width, hoodH),
+            ),
     );
 
     // 表镜微弱斜向玻璃反光

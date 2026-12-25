@@ -22,14 +22,7 @@ final storageUsageProvider = FutureProvider<storage_api.StorageUsageDto>(
 );
 
 /// 可选的流媒体播放缓存上限（MB；0 = 关闭）。
-const List<int> kStreamCacheLimitOptionsMb = [
-  0,
-  512,
-  1024,
-  2048,
-  5120,
-  10240,
-];
+const List<int> kStreamCacheLimitOptionsMb = [0, 512, 1024, 2048, 5120, 10240];
 
 /// 把字节数格式化为易读大小（1024 进制）。
 String formatStorageBytes(int bytes) {
@@ -83,9 +76,8 @@ class StorageSettingsTile extends ConsumerWidget {
 class StorageManagementPage extends ConsumerStatefulWidget {
   const StorageManagementPage({super.key});
 
-  static Route<void> route() => MaterialPageRoute<void>(
-    builder: (_) => const StorageManagementPage(),
-  );
+  static Route<void> route() =>
+      MaterialPageRoute<void>(builder: (_) => const StorageManagementPage());
 
   @override
   ConsumerState<StorageManagementPage> createState() =>
@@ -97,19 +89,22 @@ class _StorageManagementPageState extends ConsumerState<StorageManagementPage> {
 
   Future<void> _refresh() async {
     ref.invalidate(storageUsageProvider);
-    await ref.read(storageUsageProvider.future).catchError((_) =>
-        storage_api.StorageUsageDto(
-          artworkBytes: BigInt.zero,
-          artworkCount: BigInt.zero,
-          streamCacheBytes: BigInt.zero,
-          streamCacheCount: BigInt.zero,
-          streamCacheLimitMb: BigInt.from(2048),
-          offlineBytes: BigInt.zero,
-          offlineCount: BigInt.zero,
-          databaseBytes: BigInt.zero,
-          otherCacheBytes: BigInt.zero,
-          totalBytes: BigInt.zero,
-        ));
+    await ref
+        .read(storageUsageProvider.future)
+        .catchError(
+          (_) => storage_api.StorageUsageDto(
+            artworkBytes: BigInt.zero,
+            artworkCount: BigInt.zero,
+            streamCacheBytes: BigInt.zero,
+            streamCacheCount: BigInt.zero,
+            streamCacheLimitMb: BigInt.from(2048),
+            offlineBytes: BigInt.zero,
+            offlineCount: BigInt.zero,
+            databaseBytes: BigInt.zero,
+            otherCacheBytes: BigInt.zero,
+            totalBytes: BigInt.zero,
+          ),
+        );
   }
 
   Future<void> _clearCategory(
@@ -384,31 +379,11 @@ class _StorageOverviewCard extends StatelessWidget {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final segments = [
-      (
-        SettingsStrings.storageCategoryStreamCache,
-        streamBytes,
-        scheme.primary,
-      ),
-      (
-        SettingsStrings.storageCategoryOffline,
-        offlineBytes,
-        scheme.tertiary,
-      ),
-      (
-        SettingsStrings.storageCategoryArtwork,
-        artworkBytes,
-        scheme.secondary,
-      ),
-      (
-        SettingsStrings.storageCategoryDatabase,
-        dbBytes,
-        scheme.outline,
-      ),
-      (
-        SettingsStrings.storageCategoryOther,
-        otherBytes,
-        scheme.outlineVariant,
-      ),
+      (SettingsStrings.storageCategoryStreamCache, streamBytes, scheme.primary),
+      (SettingsStrings.storageCategoryOffline, offlineBytes, scheme.tertiary),
+      (SettingsStrings.storageCategoryArtwork, artworkBytes, scheme.secondary),
+      (SettingsStrings.storageCategoryDatabase, dbBytes, scheme.outline),
+      (SettingsStrings.storageCategoryOther, otherBytes, scheme.outlineVariant),
     ];
 
     return Padding(
@@ -450,9 +425,10 @@ class _StorageOverviewCard extends StatelessWidget {
                           for (final (_, bytes, color) in segments)
                             if (bytes > 0)
                               Expanded(
-                                flex: (bytes * 1000 / totalBytes)
-                                    .round()
-                                    .clamp(1, 1000),
+                                flex: (bytes * 1000 / totalBytes).round().clamp(
+                                  1,
+                                  1000,
+                                ),
                                 child: ColoredBox(color: color),
                               ),
                         ],

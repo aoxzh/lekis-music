@@ -117,8 +117,8 @@ class LyricsView extends ConsumerWidget {
             'false';
         final effectiveParsed =
             (showTranslation && aiTranslation != null && !aiHidden)
-                ? parseAiTranslatedLyrics(parsed, aiTranslation)
-                : parsed;
+            ? parseAiTranslatedLyrics(parsed, aiTranslation)
+            : parsed;
         aiActive = showTranslation && aiTranslation != null && !aiHidden;
         final display =
             showTranslation ||

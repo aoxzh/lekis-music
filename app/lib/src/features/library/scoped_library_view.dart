@@ -815,7 +815,8 @@ class _Songs extends ConsumerWidget {
                           : null,
                     )
                   : null,
-              onChangeArtwork: albumDetail && scope.kind != LibraryScopeKind.plugin
+              onChangeArtwork:
+                  albumDetail && scope.kind != LibraryScopeKind.plugin
                   ? () => changeArtworkFlow(context, trackIds: ids)
                   : null,
               menuTitle: menuTitle,

@@ -31,11 +31,7 @@ import 'plugin_registry.dart';
     isValid: false,
     isInvalid: false,
   ),
-  _ => (
-    label: L10n.tr('未签名', 'Unsigned'),
-    isValid: false,
-    isInvalid: false,
-  ),
+  _ => (label: L10n.tr('未签名', 'Unsigned'), isValid: false, isInvalid: false),
 };
 
 /// 弹窗允许用户粘贴受信 Ed25519 公钥（base64，32 字节）校验已安装插件的 `plugin.json`。
@@ -197,7 +193,10 @@ class _PluginUpdatesDialogState extends State<_PluginUpdatesDialog> {
           final updates = snap.data ?? const [];
           if (updates.isEmpty) {
             return Text(
-              L10n.tr('所有已安装插件均为最新版本。', 'All installed plugins are up to date.'),
+              L10n.tr(
+                '所有已安装插件均为最新版本。',
+                'All installed plugins are up to date.',
+              ),
             );
           }
           return Column(

@@ -122,7 +122,8 @@ class WalkmanTapeWindow extends StatelessWidget {
             popProgress: popProgress,
             labelFontFamily: baseText?.fontFamily ?? LekisText.body.fontFamily,
             labelFontFallback:
-                baseText?.fontFamilyFallback ?? LekisText.body.fontFamilyFallback,
+                baseText?.fontFamilyFallback ??
+                LekisText.body.fontFamilyFallback,
           ),
         ),
       ),
@@ -200,10 +201,7 @@ class _TapeWindowPainter extends CustomPainter {
     );
 
     final innerRect = fullRect.deflate(rim);
-    final innerR = RRect.fromRectAndRadius(
-      innerRect,
-      Radius.circular(2.4 * u),
-    );
+    final innerR = RRect.fromRectAndRadius(innerRect, Radius.circular(2.4 * u));
 
     // 磁带仓深色内腔底板
     canvas.drawRRect(innerR, Paint()..color = const Color(0xFF0A0B0E));
@@ -245,16 +243,22 @@ class _TapeWindowPainter extends CustomPainter {
     canvas.drawRect(
       Rect.fromLTWH(innerRect.left, innerRect.top, innerRect.width, 5.0 * u),
       Paint()
-        ..shader = LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [
-            Colors.black.withValues(alpha: 0.68),
-            Colors.transparent,
-          ],
-        ).createShader(
-          Rect.fromLTWH(innerRect.left, innerRect.top, innerRect.width, 5.0 * u),
-        ),
+        ..shader =
+            LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [
+                Colors.black.withValues(alpha: 0.68),
+                Colors.transparent,
+              ],
+            ).createShader(
+              Rect.fromLTWH(
+                innerRect.left,
+                innerRect.top,
+                innerRect.width,
+                5.0 * u,
+              ),
+            ),
     );
 
     // 烟熏亚克力玻璃斜向光泽与边缘反光
@@ -296,10 +300,7 @@ class _TapeWindowPainter extends CustomPainter {
 
   void _drawCassetteShell(Canvas canvas, double u) {
     final shellRect = Rect.fromLTWH(0, 0, _shellW * u, _shellH * u);
-    final shellR = RRect.fromRectAndRadius(
-      shellRect,
-      Radius.circular(2.6 * u),
-    );
+    final shellR = RRect.fromRectAndRadius(shellRect, Radius.circular(2.6 * u));
 
     // 磁带壳落在仓腔上的贴边阴影
     canvas.drawRRect(
@@ -355,10 +356,7 @@ class _TapeWindowPainter extends CustomPainter {
 
   void _drawLabel(Canvas canvas, double u) {
     final labelRect = Rect.fromLTRB(7.6 * u, 6.2 * u, 92.8 * u, 46.2 * u);
-    final labelR = RRect.fromRectAndRadius(
-      labelRect,
-      Radius.circular(1.8 * u),
-    );
+    final labelR = RRect.fromRectAndRadius(labelRect, Radius.circular(1.8 * u));
 
     // 纸质标签贴边微影
     canvas.drawRRect(
@@ -472,7 +470,9 @@ class _TapeWindowPainter extends CustomPainter {
     );
 
     // 曲名与艺人
-    final displayTitle = title.trim().isEmpty ? 'LEKIS MASTER TAPE' : title.trim();
+    final displayTitle = title.trim().isEmpty
+        ? 'LEKIS MASTER TAPE'
+        : title.trim();
     _drawSingleLineText(
       canvas,
       displayTitle,

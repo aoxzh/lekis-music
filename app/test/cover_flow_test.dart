@@ -88,8 +88,10 @@ class _CapturePlayer extends PlayerActions {
 
 class _CoverApi implements RustLibApi {
   @override
-  String crateApiCoreEnrichArtworkPath({required String hash, required int width}) =>
-      'assets/brand/mark.png';
+  String crateApiCoreEnrichArtworkPath({
+    required String hash,
+    required int width,
+  }) => 'assets/brand/mark.png';
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);

@@ -733,9 +733,7 @@ class _VolumeHudPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final pct = (volume * 100).round();
-    final bg = isDark
-        ? const Color(0xE616161E)
-        : const Color(0xEB1B1824);
+    final bg = isDark ? const Color(0xE616161E) : const Color(0xEB1B1824);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(

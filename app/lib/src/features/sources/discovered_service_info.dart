@@ -51,7 +51,8 @@ extension DiscoveredServiceInfo on DiscoveredServiceDto {
     return '$hostPart$port$suffix';
   }
 
-  String? get note => kind == DiscoveredKindDto.mediaServer &&
+  String? get note =>
+      kind == DiscoveredKindDto.mediaServer &&
           !(path ?? '').trim().startsWith('http')
       ? SourcesStrings.discoveryDlnaNote
       : null;

@@ -86,11 +86,7 @@ Future<bool?> showRuleEditorSheet(
   return showLekisSheet<bool>(
     context,
     heightFactor: 0.92,
-    builder: (_) => _RuleEditorBody(
-      ref: ref,
-      pluginId: pluginId,
-      title: title,
-    ),
+    builder: (_) => _RuleEditorBody(ref: ref, pluginId: pluginId, title: title),
   );
 }
 

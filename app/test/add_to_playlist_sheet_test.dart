@@ -29,7 +29,9 @@ class _Playlists implements RustLibApi {
   Future<List<PlaylistDto>> crateApiCorePlaylistsListPlaylists() async => [];
 
   @override
-  Future<int> crateApiCorePlaylistsCreatePlaylist({required String name}) async {
+  Future<int> crateApiCorePlaylistsCreatePlaylist({
+    required String name,
+  }) async {
     names.add(name);
     return 3;
   }

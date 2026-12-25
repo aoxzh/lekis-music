@@ -255,7 +255,9 @@ class _ArtworkEditorSheetState extends ConsumerState<_ArtworkEditorSheet> {
           setState(() => _previewing = null);
         }
       },
-      child: preview == null ? _buildMain(context) : _buildPreview(context, preview),
+      child: preview == null
+          ? _buildMain(context)
+          : _buildPreview(context, preview),
     );
   }
 
@@ -379,10 +381,7 @@ class _ArtworkEditorSheetState extends ConsumerState<_ArtworkEditorSheet> {
       onClose: close,
       error: _error,
       actions: [
-        TextButton(
-          onPressed: close,
-          child: Text(l10n.pick('关闭', 'Close')),
-        ),
+        TextButton(onPressed: close, child: Text(l10n.pick('关闭', 'Close'))),
       ],
       body: Column(
         mainAxisSize: MainAxisSize.min,
@@ -663,9 +662,8 @@ class _ArtworkCandidateTile extends StatelessWidget {
                         .ceil()
                         .clamp(128, 512),
                     fit: BoxFit.cover,
-                    errorBuilder: (_, _, _) => const Center(
-                      child: Icon(Icons.broken_image_outlined),
-                    ),
+                    errorBuilder: (_, _, _) =>
+                        const Center(child: Icon(Icons.broken_image_outlined)),
                   ),
                   Positioned(
                     left: 6,

@@ -211,21 +211,25 @@ void main() {
   });
 
   group('WalkmanDeckView foldable widget postures', () {
-    testWidgets('renders Cover posture on narrow folded screen without errors', (
-      tester,
-    ) async {
-      final container = _walkmanContainer();
-      addTearDown(container.dispose);
+    testWidgets(
+      'renders Cover posture on narrow folded screen without errors',
+      (tester) async {
+        final container = _walkmanContainer();
+        addTearDown(container.dispose);
 
-      await tester.pumpWidget(
-        _pumpableHost(container: container, size: const Size(390, 844)),
-      );
-      await tester.pump();
+        await tester.pumpWidget(
+          _pumpableHost(container: container, size: const Size(390, 844)),
+        );
+        await tester.pump();
 
-      expect(find.byKey(const ValueKey('walkman.posture.cover')), findsOneWidget);
-      expect(find.byKey(const ValueKey('walkman.key.play')), findsOneWidget);
-      expect(find.text('LEKIS'), findsOneWidget);
-    });
+        expect(
+          find.byKey(const ValueKey('walkman.posture.cover')),
+          findsOneWidget,
+        );
+        expect(find.byKey(const ValueKey('walkman.key.play')), findsOneWidget);
+        expect(find.text('LEKIS'), findsOneWidget);
+      },
+    );
 
     testWidgets(
       'renders Tabletop posture strictly split across horizontal hinge',
@@ -321,7 +325,10 @@ void main() {
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 50));
 
-        expect(container.read(nowPlayingStyleProvider), NowPlayingStyle.cassette);
+        expect(
+          container.read(nowPlayingStyleProvider),
+          NowPlayingStyle.cassette,
+        );
       },
     );
 
@@ -349,7 +356,10 @@ void main() {
             find.byKey(const ValueKey('walkman.posture.unfolded')),
             findsOneWidget,
           );
-          expect(find.byKey(const ValueKey('walkman.key.play')), findsOneWidget);
+          expect(
+            find.byKey(const ValueKey('walkman.key.play')),
+            findsOneWidget,
+          );
 
           // Toggle lyrics on in compact landscape (side-by-side split).
           container.read(nowPlayingPaneProvider.notifier).state =
@@ -382,7 +392,10 @@ void main() {
             findsOneWidget,
           );
           expect(find.text('LEKIS'), findsOneWidget);
-          expect(find.byKey(const ValueKey('walkman.key.play')), findsOneWidget);
+          expect(
+            find.byKey(const ValueKey('walkman.key.play')),
+            findsOneWidget,
+          );
           expect(find.byKey(const ValueKey('walkman.exit')), findsOneWidget);
 
           container.read(nowPlayingPaneProvider.notifier).state =

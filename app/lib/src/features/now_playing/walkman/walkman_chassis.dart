@@ -405,10 +405,7 @@ class _RecessedBezelPainter extends CustomPainter {
         ..shader = LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: [
-            Colors.black.withValues(alpha: 0.72),
-            Colors.transparent,
-          ],
+          colors: [Colors.black.withValues(alpha: 0.72), Colors.transparent],
         ).createShader(Rect.fromLTWH(0, 0, size.width, shadowH)),
     );
     canvas.restore();

@@ -40,12 +40,16 @@ class ReleaseNotesMarkdown extends StatelessWidget {
     switch (block) {
       case _MdHeading(:final level, :final text):
         final style = switch (level) {
-          1 => theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+          1 => theme.textTheme.titleMedium?.copyWith(
+            fontWeight: FontWeight.w700,
+          ),
           2 => theme.textTheme.titleSmall?.copyWith(
             fontWeight: FontWeight.w700,
             color: scheme.primary,
           ),
-          _ => theme.textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w600),
+          _ => theme.textTheme.labelLarge?.copyWith(
+            fontWeight: FontWeight.w600,
+          ),
         };
         return _InlineMarkdownText(
           text: text,
@@ -103,7 +107,9 @@ class ReleaseNotesMarkdown extends StatelessWidget {
               children: [
                 TableRow(
                   decoration: BoxDecoration(
-                    color: scheme.surfaceContainerHighest.withValues(alpha: 0.6),
+                    color: scheme.surfaceContainerHighest.withValues(
+                      alpha: 0.6,
+                    ),
                   ),
                   children: [
                     for (final cell in headers)

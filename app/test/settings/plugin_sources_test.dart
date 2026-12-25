@@ -63,8 +63,10 @@ void main() {
 
     test('off drops the built-in source but keeps custom ones', () async {
       final container = ProviderContainer.test();
-      expect(await container.read(pluginBuiltinSourceEnabledProvider.future),
-          isTrue);
+      expect(
+        await container.read(pluginBuiltinSourceEnabledProvider.future),
+        isTrue,
+      );
       var sources = await container.read(pluginSourcesProvider.future);
       expect(sources.single.builtIn, isTrue);
 

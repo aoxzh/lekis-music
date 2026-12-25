@@ -432,4 +432,3 @@ class _EmptyHealth extends StatelessWidget {
     );
   }
 }
-

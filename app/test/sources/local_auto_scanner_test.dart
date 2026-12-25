@@ -21,17 +21,20 @@ void main() {
       }
     });
 
-    test('rejects video, images, docs, and extensionless paths with dotted dirs', () {
-      for (final path in [
-        r'D:\Audio\Downloads\movie.mp4',
-        '/music/cover.jpg',
-        '/music/notes.txt',
-        '/music/v1.4/README',
-        '   ',
-      ]) {
-        expect(isSupportedAudioPath(path), isFalse, reason: path);
-      }
-    });
+    test(
+      'rejects video, images, docs, and extensionless paths with dotted dirs',
+      () {
+        for (final path in [
+          r'D:\Audio\Downloads\movie.mp4',
+          '/music/cover.jpg',
+          '/music/notes.txt',
+          '/music/v1.4/README',
+          '   ',
+        ]) {
+          expect(isSupportedAudioPath(path), isFalse, reason: path);
+        }
+      },
+    );
   });
 
   group('parseXdgMusicDir', () {
@@ -52,103 +55,137 @@ XDG_MUSIC_DIR="\$HOME/音乐"
         parseXdgMusicDir('XDG_MUSIC_DIR="/mnt/audio"', home: '/var/lib/demo'),
         '/mnt/audio',
       );
-      expect(parseXdgMusicDir('XDG_DOWNLOAD_DIR="\$HOME/Downloads"', home: '/var/lib/demo'), isNull);
+      expect(
+        parseXdgMusicDir(
+          'XDG_DOWNLOAD_DIR="\$HOME/Downloads"',
+          home: '/var/lib/demo',
+        ),
+        isNull,
+      );
     });
   });
 
   group('isPathCoveredBy', () {
-    test('matches exact and nested directories without false sibling prefix match', () {
-      expect(
-        isPathCoveredBy(r'D:\Audio\Music', r'd:\audio\music\', caseInsensitive: true),
-        isTrue,
-      );
-      expect(
-        isPathCoveredBy(r'D:\Audio\Music\Jazz', r'D:\Audio\Music', caseInsensitive: true),
-        isTrue,
-      );
-      expect(
-        isPathCoveredBy(r'D:\Audio\Music2', r'D:\Audio\Music', caseInsensitive: true),
-        isFalse,
-      );
-      expect(
-        isPathCoveredBy('/storage/emulated/0/Music/Sub', '/storage/emulated/0/Music', caseInsensitive: false),
-        isTrue,
-      );
-    });
+    test(
+      'matches exact and nested directories without false sibling prefix match',
+      () {
+        expect(
+          isPathCoveredBy(
+            r'D:\Audio\Music',
+            r'd:\audio\music\',
+            caseInsensitive: true,
+          ),
+          isTrue,
+        );
+        expect(
+          isPathCoveredBy(
+            r'D:\Audio\Music\Jazz',
+            r'D:\Audio\Music',
+            caseInsensitive: true,
+          ),
+          isTrue,
+        );
+        expect(
+          isPathCoveredBy(
+            r'D:\Audio\Music2',
+            r'D:\Audio\Music',
+            caseInsensitive: true,
+          ),
+          isFalse,
+        );
+        expect(
+          isPathCoveredBy(
+            '/storage/emulated/0/Music/Sub',
+            '/storage/emulated/0/Music',
+            caseInsensitive: false,
+          ),
+          isTrue,
+        );
+      },
+    );
   });
 
   group('discoverNewLocalMusicDirs', () {
-    test('discovers non-empty Windows folders and skips already covered roots', () {
-      final existing = {
-        r'D:\Profile\Music',
-        r'D:\Profile\OneDrive\Music',
-        r'D:\Profile\Downloads',
-      };
-      final withAudio = {
-        r'D:\Profile\Music',
-        r'D:\Profile\OneDrive\Music',
-      };
-      final found = discoverNewLocalMusicDirs(
-        osName: 'windows',
-        environment: {
-          'USERPROFILE': r'D:\Profile',
-          'OneDrive': r'D:\Profile\OneDrive',
-        },
-        existingLocalRoots: [r'd:\profile\music'],
-        dirExists: existing.contains,
-        containsAudio: withAudio.contains,
-        zhLabels: false,
-      );
-      expect(found, hasLength(1));
-      expect(found.single.path, r'D:\Profile\OneDrive\Music');
-      expect(found.single.displayName, 'OneDrive Music');
-    });
+    test(
+      'discovers non-empty Windows folders and skips already covered roots',
+      () {
+        final existing = {
+          r'D:\Profile\Music',
+          r'D:\Profile\OneDrive\Music',
+          r'D:\Profile\Downloads',
+        };
+        final withAudio = {r'D:\Profile\Music', r'D:\Profile\OneDrive\Music'};
+        final found = discoverNewLocalMusicDirs(
+          osName: 'windows',
+          environment: {
+            'USERPROFILE': r'D:\Profile',
+            'OneDrive': r'D:\Profile\OneDrive',
+          },
+          existingLocalRoots: [r'd:\profile\music'],
+          dirExists: existing.contains,
+          containsAudio: withAudio.contains,
+          zhLabels: false,
+        );
+        expect(found, hasLength(1));
+        expect(found.single.path, r'D:\Profile\OneDrive\Music');
+        expect(found.single.displayName, 'OneDrive Music');
+      },
+    );
 
-    test('discovers Android standard and popular music app download folders', () {
-      final existing = {
-        '/storage/emulated/0/Music',
-        '/storage/emulated/0/netease/cloudmusic/Music',
-        '/storage/emulated/0/Download',
-      };
-      final withAudio = {
-        '/storage/emulated/0/Music',
-        '/storage/emulated/0/netease/cloudmusic/Music',
-      };
-      final found = discoverNewLocalMusicDirs(
-        osName: 'android',
-        environment: const {},
-        existingLocalRoots: const [],
-        dirExists: existing.contains,
-        containsAudio: withAudio.contains,
-        zhLabels: true,
-      );
-      expect(found.map((d) => d.path), [
-        '/storage/emulated/0/Music',
-        '/storage/emulated/0/netease/cloudmusic/Music',
-      ]);
-    });
+    test(
+      'discovers Android standard and popular music app download folders',
+      () {
+        final existing = {
+          '/storage/emulated/0/Music',
+          '/storage/emulated/0/netease/cloudmusic/Music',
+          '/storage/emulated/0/Download',
+        };
+        final withAudio = {
+          '/storage/emulated/0/Music',
+          '/storage/emulated/0/netease/cloudmusic/Music',
+        };
+        final found = discoverNewLocalMusicDirs(
+          osName: 'android',
+          environment: const {},
+          existingLocalRoots: const [],
+          dirExists: existing.contains,
+          containsAudio: withAudio.contains,
+          zhLabels: true,
+        );
+        expect(found.map((d) => d.path), [
+          '/storage/emulated/0/Music',
+          '/storage/emulated/0/netease/cloudmusic/Music',
+        ]);
+      },
+    );
   });
 
   group('directoryContainsAudioSync', () {
-    test('detects nested audio files and ignores hidden folders / non-audio dirs', () {
-      final root = Directory.systemTemp.createTempSync('lekis_autoscan_test_');
-      try {
-        final hidden = Directory('${root.path}${Platform.pathSeparator}.hidden')
-          ..createSync();
-        File('${hidden.path}${Platform.pathSeparator}secret.mp3')
-            .writeAsBytesSync(const [1, 2, 3]);
-        File('${root.path}${Platform.pathSeparator}readme.txt')
-            .writeAsStringSync('hello');
-        expect(directoryContainsAudioSync(root.path), isFalse);
+    test(
+      'detects nested audio files and ignores hidden folders / non-audio dirs',
+      () {
+        final root = Directory.systemTemp.createTempSync(
+          'lekis_autoscan_test_',
+        );
+        try {
+          final hidden = Directory(
+            '${root.path}${Platform.pathSeparator}.hidden',
+          )..createSync();
+          File('${hidden.path}${Platform.pathSeparator}secret.mp3')
+              .writeAsBytesSync(const [1, 2, 3]);
+          File('${root.path}${Platform.pathSeparator}readme.txt')
+              .writeAsStringSync('hello');
+          expect(directoryContainsAudioSync(root.path), isFalse);
 
-        final album = Directory('${root.path}${Platform.pathSeparator}Album')
-          ..createSync();
-        File('${album.path}${Platform.pathSeparator}01.flac')
-            .writeAsBytesSync(const [1, 2, 3]);
-        expect(directoryContainsAudioSync(root.path), isTrue);
-      } finally {
-        root.deleteSync(recursive: true);
-      }
-    });
+          final album = Directory('${root.path}${Platform.pathSeparator}Album')
+            ..createSync();
+          File('${album.path}${Platform.pathSeparator}01.flac')
+              .writeAsBytesSync(const [1, 2, 3]);
+          expect(directoryContainsAudioSync(root.path), isTrue);
+        } finally {
+          root.deleteSync(recursive: true);
+        }
+      },
+    );
   });
 }

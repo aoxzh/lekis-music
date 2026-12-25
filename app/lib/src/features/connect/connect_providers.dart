@@ -310,7 +310,9 @@ class ConnectNotifier extends AsyncNotifier<ConnectState> {
     await _gateway.spatialStop();
     final current = state.value;
     if (current != null) {
-      state = AsyncData(current.copyWith(spatialGroup: _gateway.spatialState()));
+      state = AsyncData(
+        current.copyWith(spatialGroup: _gateway.spatialState()),
+      );
     }
   }
 

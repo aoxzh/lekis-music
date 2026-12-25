@@ -49,10 +49,9 @@ Future<void> initLekisCore() async {
 
 /// Cache directory path, for resolving relative artwork paths from the core.
 /// Resolved once and memoised.
-Future<String> lekisCacheDir() =>
-    _cacheDir ??= (_cacheDirOverride.isNotEmpty
-            ? Future<String>.value(_cacheDirOverride)
-            : getApplicationCacheDirectory().then((d) => d.path));
+Future<String> lekisCacheDir() => _cacheDir ??= (_cacheDirOverride.isNotEmpty
+    ? Future<String>.value(_cacheDirOverride)
+    : getApplicationCacheDirectory().then((d) => d.path));
 Future<String>? _cacheDir;
 
 PlatformDto _platform() {

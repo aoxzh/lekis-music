@@ -208,7 +208,10 @@ class _RuleImportDialogState extends State<_RuleImportDialog> {
                     OutlinedButton.icon(
                       key: const ValueKey('rule-import.paste'),
                       onPressed: _busy ? null : _pasteClipboard,
-                      icon: const Icon(Icons.content_paste_go_rounded, size: 18),
+                      icon: const Icon(
+                        Icons.content_paste_go_rounded,
+                        size: 18,
+                      ),
                       label: Text(PluginStrings.pasteClipboard),
                     ),
                     OutlinedButton.icon(

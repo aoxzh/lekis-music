@@ -88,8 +88,10 @@ class _ArtworkApi implements RustLibApi {
   _ArtworkApi(this.path);
   final String path;
   @override
-  String crateApiCoreEnrichArtworkPath({required String hash, required int width}) =>
-      path;
+  String crateApiCoreEnrichArtworkPath({
+    required String hash,
+    required int width,
+  }) => path;
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

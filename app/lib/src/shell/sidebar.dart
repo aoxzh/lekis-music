@@ -47,81 +47,81 @@ class LekisSidebar extends StatelessWidget {
           bottom: false,
           child: SizedBox(
             width: LekisSizes.desktopSidebarWidth,
-          child: _FillOrScroll(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(
-                    LekisSpacing.xl,
-                    LekisSpacing.lg,
-                    LekisSpacing.xl,
-                    LekisSpacing.xl,
-                  ),
-                  child: Row(
-                    children: [
-                      const _MoonMark(size: 36),
-                      const SizedBox(width: LekisSpacing.md),
-                      Expanded(
-                        child: Text(
-                          context.l10n.brandShort,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: text.titleLarge?.copyWith(
-                            color: scheme.onSurface,
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: -0.2,
+            child: _FillOrScroll(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                      LekisSpacing.xl,
+                      LekisSpacing.lg,
+                      LekisSpacing.xl,
+                      LekisSpacing.xl,
+                    ),
+                    child: Row(
+                      children: [
+                        const _MoonMark(size: 36),
+                        const SizedBox(width: LekisSpacing.md),
+                        Expanded(
+                          child: Text(
+                            context.l10n.brandShort,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: text.titleLarge?.copyWith(
+                              color: scheme.onSurface,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: -0.2,
+                            ),
                           ),
                         ),
-                      ),
-                    ],
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: LekisSpacing.xl,
-                  ),
-                  child: Text(
-                    context.l10n.pick('浏览', 'BROWSE'),
-                    style:
-                        desktop?.sectionHeader ??
-                        text.labelSmall?.copyWith(
-                          color: colors.onSurfaceVariant,
-                          letterSpacing: 1.2,
-                        ),
-                  ),
-                ),
-                const SizedBox(height: LekisSpacing.sm),
-                for (final d in LekisDestination.values)
-                  if (d != LekisDestination.settings)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: LekisSpacing.md,
-                        vertical: 1,
-                      ),
-                      child: _SidebarItem(
-                        destination: d,
-                        selected: d == selected,
-                        onTap: () => onSelected(d),
-                      ),
+                      ],
                     ),
-                const Spacer(),
-                Divider(color: colors.outline, height: 1),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(
-                    LekisSpacing.md,
-                    LekisSpacing.xs,
-                    LekisSpacing.md,
-                    LekisSpacing.md,
                   ),
-                  child: _SidebarItem(
-                    destination: LekisDestination.settings,
-                    selected: selected == LekisDestination.settings,
-                    onTap: () => onSelected(LekisDestination.settings),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: LekisSpacing.xl,
+                    ),
+                    child: Text(
+                      context.l10n.pick('浏览', 'BROWSE'),
+                      style:
+                          desktop?.sectionHeader ??
+                          text.labelSmall?.copyWith(
+                            color: colors.onSurfaceVariant,
+                            letterSpacing: 1.2,
+                          ),
+                    ),
                   ),
-                ),
-              ],
-            ),
+                  const SizedBox(height: LekisSpacing.sm),
+                  for (final d in LekisDestination.values)
+                    if (d != LekisDestination.settings)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: LekisSpacing.md,
+                          vertical: 1,
+                        ),
+                        child: _SidebarItem(
+                          destination: d,
+                          selected: d == selected,
+                          onTap: () => onSelected(d),
+                        ),
+                      ),
+                  const Spacer(),
+                  Divider(color: colors.outline, height: 1),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                      LekisSpacing.md,
+                      LekisSpacing.xs,
+                      LekisSpacing.md,
+                      LekisSpacing.md,
+                    ),
+                    child: _SidebarItem(
+                      destination: LekisDestination.settings,
+                      selected: selected == LekisDestination.settings,
+                      onTap: () => onSelected(LekisDestination.settings),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -156,36 +156,36 @@ class LekisNavRail extends StatelessWidget {
           bottom: false,
           child: SizedBox(
             width: 84,
-          // Short windows (phone landscape, split screen) scroll the rail
-          // instead of pushing Settings off the bottom edge.
-          child: _FillOrScroll(
-            child: Column(
-              children: [
-                const SizedBox(height: LekisSpacing.md),
-                const _MoonMark(size: 40),
-                const SizedBox(height: LekisSpacing.xl),
-                for (final d in LekisDestination.values)
-                  if (d != LekisDestination.settings)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: LekisSpacing.xs),
-                      child: _RailItem(
-                        destination: d,
-                        selected: d == selected,
-                        onTap: () => onSelected(d),
+            // Short windows (phone landscape, split screen) scroll the rail
+            // instead of pushing Settings off the bottom edge.
+            child: _FillOrScroll(
+              child: Column(
+                children: [
+                  const SizedBox(height: LekisSpacing.md),
+                  const _MoonMark(size: 40),
+                  const SizedBox(height: LekisSpacing.xl),
+                  for (final d in LekisDestination.values)
+                    if (d != LekisDestination.settings)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: LekisSpacing.xs),
+                        child: _RailItem(
+                          destination: d,
+                          selected: d == selected,
+                          onTap: () => onSelected(d),
+                        ),
                       ),
-                    ),
-                const Spacer(),
-                _RailItem(
-                  destination: LekisDestination.settings,
-                  selected: selected == LekisDestination.settings,
-                  onTap: () => onSelected(LekisDestination.settings),
-                ),
-                const SizedBox(height: LekisSpacing.md),
-              ],
+                  const Spacer(),
+                  _RailItem(
+                    destination: LekisDestination.settings,
+                    selected: selected == LekisDestination.settings,
+                    onTap: () => onSelected(LekisDestination.settings),
+                  ),
+                  const SizedBox(height: LekisSpacing.md),
+                ],
+              ),
             ),
           ),
         ),
-      ),
       ),
     );
   }

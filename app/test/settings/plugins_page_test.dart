@@ -124,7 +124,10 @@ void main() {
 
     expect(find.text('清单错误'), findsOneWidget);
     expect(find.textContaining('missing field'), findsOneWidget);
-    expect(tester.widget<LekisSwitch>(find.byType(LekisSwitch)).onChanged, isNull);
+    expect(
+      tester.widget<LekisSwitch>(find.byType(LekisSwitch)).onChanged,
+      isNull,
+    );
   });
 
   testWidgets('plugins page shows the empty state', (tester) async {

@@ -93,10 +93,7 @@ Future<void> changePlaylistCoverFlow(
       artworkId = (await core.importArtwork(image: await file.readAsBytes()))
           .toInt();
     }
-    await core.setPlaylistArtwork(
-      playlistId: playlistId,
-      artworkId: artworkId,
-    );
+    await core.setPlaylistArtwork(playlistId: playlistId, artworkId: artworkId);
     messenger
       ?..hideCurrentSnackBar()
       ..showSnackBar(

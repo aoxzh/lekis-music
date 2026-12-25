@@ -141,7 +141,9 @@ class DiagnosticsEnvironment {
   };
 }
 
-const MethodChannel _androidChannel = MethodChannel('dev.lekis.lekis/discovery');
+const MethodChannel _androidChannel = MethodChannel(
+  'dev.lekis.lekis/discovery',
+);
 
 /// Reads the environment of the running app. Every probe is best-effort:
 /// a failure leaves that field empty instead of failing the report.
@@ -226,9 +228,8 @@ Future<String?> _desktopModel() async {
         '/v',
         'SystemProductName',
       ]).timeout(const Duration(seconds: 2));
-      final m = RegExp(
-        r'SystemProductName\s+REG_SZ\s+(.+)',
-      ).firstMatch('${r.stdout}');
+      final m = RegExp(r'SystemProductName\s+REG_SZ\s+(.+)')
+          .firstMatch('${r.stdout}');
       return m?.group(1)?.trim();
     }
     if (Platform.isMacOS) {
@@ -346,7 +347,9 @@ final _ipv6Full = RegExp(
 final _ipv6Short = RegExp(
   r'(?<![0-9A-Za-z_:.])(?:[0-9A-Fa-f]{1,4}(?::[0-9A-Fa-f]{1,4})*)?::(?:[0-9A-Fa-f]{1,4}(?::[0-9A-Fa-f]{1,4})*)?(?![0-9A-Za-z_:])',
 );
-final _email = RegExp(r'[A-Za-z0-9._%+\-]+@[A-Za-z0-9\-]+(?:\.[A-Za-z0-9\-]+)*\.[A-Za-z]{2,}');
+final _email = RegExp(
+  r'[A-Za-z0-9._%+\-]+@[A-Za-z0-9\-]+(?:\.[A-Za-z0-9\-]+)*\.[A-Za-z]{2,}',
+);
 final _secretKv = RegExp(
   r'''\b(password|passwd|passphrase|pwd|pass|token|access_token|refresh_token|id_token|auth_token|api[_\-]?key|apikey|secret|client_secret|authorization|cookie|set-cookie|session|sessionid|session_id|sid|salt|signature|sig|credentials?)("?\s*[=:]\s*(?:Some\()?"?)([^\s&,;"'}\])]+)''',
   caseSensitive: false,
@@ -409,7 +412,8 @@ String _redactUrl(Match m) {
     }
   }
   if (host.isNotEmpty && !_isLoopback(host) && !_isPublicHost(host)) {
-    final v4 = RegExp(r'^(\d{1,3})\.(\d{1,3})\.\d{1,3}\.\d{1,3}$').firstMatch(host);
+    final v4 = RegExp(r'^(\d{1,3})\.(\d{1,3})\.\d{1,3}\.\d{1,3}$')
+        .firstMatch(host);
     host = v4 != null
         ? _ipv4Label(int.parse(v4.group(1)!), int.parse(v4.group(2)!))
         : host.contains(':')
@@ -547,9 +551,8 @@ Uint8List buildDiagnosticsZip({
     ..addFile(
       ArchiveFile.string(
         'environment.json',
-        const JsonEncoder.withIndent(
-          '  ',
-        ).convert({...env.toJson(), 'created': created}),
+        const JsonEncoder.withIndent('  ')
+            .convert({...env.toJson(), 'created': created}),
       ),
     );
   final log = logLines.isEmpty
@@ -582,7 +585,9 @@ String buildIssueBody(
   final file = bundleName ?? 'lekis-diagnostics-*.zip';
   final b = StringBuffer()
     ..writeln('## Description / 问题描述')
-    ..writeln('<!-- What happened, and what did you expect? / 发生了什么？你期望的结果是？ -->')
+    ..writeln(
+      '<!-- What happened, and what did you expect? / 发生了什么？你期望的结果是？ -->',
+    )
     ..writeln()
     ..writeln('## Steps to Reproduce / 复现步骤')
     ..writeln('1. ')

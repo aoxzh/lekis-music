@@ -419,12 +419,13 @@ final artistsListProvider = Provider.autoDispose<PagedList<ArtistDto>>((ref) {
 });
 
 /// 作曲家列表（LIB-02 / LIB-06）。
-final composersProvider =
-    FutureProvider.autoDispose<List<ComposerCountDto>>((ref) async {
-      ref.invalidateOnCatalogChange();
-      ref.cacheFor(const Duration(minutes: 2));
-      return core.listComposers(limit: 500);
-    });
+final composersProvider = FutureProvider.autoDispose<List<ComposerCountDto>>((
+  ref,
+) async {
+  ref.invalidateOnCatalogChange();
+  ref.cacheFor(const Duration(minutes: 2));
+  return core.listComposers(limit: 500);
+});
 
 /// 年代列表（LIB-06）。
 final decadesProvider = FutureProvider.autoDispose<List<DecadeCountDto>>((

@@ -155,7 +155,8 @@ class _PluginDetailSheetState extends ConsumerState<_PluginDetailSheet> {
               ),
               _InfoChip(
                 label: describePluginSignature(plugin.signatureStatus).label,
-                emphasised: describePluginSignature(plugin.signatureStatus).isValid,
+                emphasised: describePluginSignature(plugin.signatureStatus)
+                    .isValid,
               ),
             ],
           ),
@@ -189,9 +190,8 @@ class _PluginDetailSheetState extends ConsumerState<_PluginDetailSheet> {
                   TextButton.icon(
                     icon: const Icon(Icons.folder_outlined, size: 18),
                     label: Text(PluginStrings.browseSource),
-                    onPressed: () => Navigator.of(context).push(
-                      PluginBrowsePage.route(plugin.id, plugin.name),
-                    ),
+                    onPressed: () => Navigator.of(context)
+                        .push(PluginBrowsePage.route(plugin.id, plugin.name)),
                   ),
                 if (plugin.enabled && plugin.kinds.contains('source'))
                   TextButton.icon(

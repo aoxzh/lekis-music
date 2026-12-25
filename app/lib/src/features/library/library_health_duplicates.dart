@@ -588,4 +588,3 @@ class _EmptyDuplicates extends StatelessWidget {
     );
   }
 }
-

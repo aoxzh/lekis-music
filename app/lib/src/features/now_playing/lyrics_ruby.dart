@@ -188,10 +188,7 @@ const double _rubyLabelSpacing = 0.25;
 double _fontSizeOf(TextStyle style) => style.fontSize ?? 16;
 
 /// 一条注音带的高度：注音文字本身 + 与正文之间的缝，已按 [scaler] 放大。
-double rubyBandFor(
-  TextStyle base, [
-  TextScaler scaler = TextScaler.noScaling,
-]) {
+double rubyBandFor(TextStyle base, [TextScaler scaler = TextScaler.noScaling]) {
   final size = _fontSizeOf(base);
   return scaler.scale(size * _rubyFontFactor) * _rubyLineHeight +
       scaler.scale(size) * _rubyGapFactor;

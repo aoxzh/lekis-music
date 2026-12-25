@@ -297,7 +297,10 @@ void main() {
       expect(SettingsCategory.advanced.matches('plugin'), isFalse);
 
       for (final query in ['插件', 'plugin']) {
-        await tester.enterText(find.byKey(DesktopSettingsView.searchKey), query);
+        await tester.enterText(
+          find.byKey(DesktopSettingsView.searchKey),
+          query,
+        );
         await tester.pump();
         expect(_category('plugins'), findsOneWidget);
         expect(_category('advanced'), findsNothing);

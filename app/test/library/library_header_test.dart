@@ -92,7 +92,10 @@ void main() {
           tester.getRect(selector).top,
           greaterThanOrEqualTo(tools.bottom),
         );
-        expect(find.byType(LekisSegmentedControl<LibrarySegment>), findsNothing);
+        expect(
+          find.byType(LekisSegmentedControl<LibrarySegment>),
+          findsNothing,
+        );
         expect(find.byIcon(Icons.sort_rounded), findsOneWidget);
         expect(find.byIcon(Icons.view_carousel_rounded), findsOneWidget);
         final labels = language == 'en' ? _english : _chinese;

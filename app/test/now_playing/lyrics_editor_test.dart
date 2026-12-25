@@ -142,7 +142,9 @@ class _Api implements RustLibApi {
   }
 
   @override
-  Future<LyricsDto?> crateApiCoreEnrichRetryLyrics({required int trackId}) async {
+  Future<LyricsDto?> crateApiCoreEnrichRetryLyrics({
+    required int trackId,
+  }) async {
     expect(trackId, 7);
     retries += 1;
     if (retryError != null) throw retryError!;

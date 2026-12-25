@@ -131,7 +131,10 @@ List<({Rect rect, int line, String ruby})> _labels(
   WidgetTester tester,
   Finder overlay,
 ) {
-  final paint = find.descendant(of: overlay, matching: find.byType(CustomPaint));
+  final paint = find.descendant(
+    of: overlay,
+    matching: find.byType(CustomPaint),
+  );
   final box = tester.renderObject<RenderBox>(paint);
   final painter = tester.widget<CustomPaint>(paint).painter! as RubyPainter;
   return [
@@ -392,7 +395,10 @@ void main() {
       final overlays = find.byType(RubyOverlay);
       expect(overlays, findsNWidgets(2));
       _expectClear(
-        [..._labels(tester, overlays.at(0)), ..._labels(tester, overlays.at(1))],
+        [
+          ..._labels(tester, overlays.at(0)),
+          ..._labels(tester, overlays.at(1)),
+        ],
         [
           ..._glyphRows(tester, find.text(_line1)),
           ..._glyphRows(tester, find.text(_line2)),

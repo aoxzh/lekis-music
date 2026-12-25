@@ -423,10 +423,7 @@ class _HorizontalDeckBand extends StatelessWidget {
                           // 左侧：完整 Compact Cassette 仓门 + 一体化弹仓键
                           Expanded(
                             flex: 54,
-                            child: _CassetteDoorBay(
-                              vm: vm,
-                              tight: tight,
-                            ),
+                            child: _CassetteDoorBay(vm: vm, tight: tight),
                           ),
                           SizedBox(width: gap),
                           // 右侧：录音室双 VU 表 + 机械 3 位计数器 + 输出电平滑杆
@@ -499,4 +496,3 @@ class _HorizontalDeckBand extends StatelessWidget {
     );
   }
 }
-

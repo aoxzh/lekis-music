@@ -23,25 +23,31 @@ DiagnosticsEnvironment _environment({String? deviceId}) =>
 
 void main() {
   // Built at runtime so this source file itself never contains a user path.
-  final windowsHome = r'C:\' 'Users' r'\ao';
+  final windowsHome =
+      r'C:\'
+      'Users'
+      r'\ao';
 
-  test('redacts credentials, private hosts, home paths, secrets and e-mail', () {
-    final out = redactDiagnostics(
-      'GET https://user:pass@192.168.1.20:8096/rest?token=abc123&x=1\n'
-      '$windowsHome\\Music\n'
-      'mail me at someone@example.com\n'
-      'password=hunter2\n'
-      'Authorization: Bearer abcdefghij',
-    );
-    expect(out, isNot(contains('{{PASSWORD')));
-    expect(out, isNot(contains('{{SECRET')));
-    expect(out, contains('<credentials>@<lan-ip>:8096'));
-    expect(out, contains('<user>'));
-    expect(out, contains('<email>'));
-    expect(out, isNot(contains('hunter2')));
-    expect(out, contains('Authorization: <redacted>'));
-    expect(out, isNot(contains('abcdefghij')));
-  });
+  test(
+    'redacts credentials, private hosts, home paths, secrets and e-mail',
+    () {
+      final out = redactDiagnostics(
+        'GET https://user:pass@192.168.1.20:8096/rest?token=abc123&x=1\n'
+        '$windowsHome\\Music\n'
+        'mail me at someone@example.com\n'
+        'password=hunter2\n'
+        'Authorization: Bearer abcdefghij',
+      );
+      expect(out, isNot(contains('{{PASSWORD')));
+      expect(out, isNot(contains('{{SECRET')));
+      expect(out, contains('<credentials>@<lan-ip>:8096'));
+      expect(out, contains('<user>'));
+      expect(out, contains('<email>'));
+      expect(out, isNot(contains('hunter2')));
+      expect(out, contains('Authorization: <redacted>'));
+      expect(out, isNot(contains('abcdefghij')));
+    },
+  );
 
   test('diagnostics zip has the expected files and redacted contents', () {
     final bytes = buildDiagnosticsZip(
@@ -65,8 +71,7 @@ void main() {
         'context.txt',
       ]),
     );
-    String text(String name) =>
-        utf8.decode(files[name]!.content as List<int>);
+    String text(String name) => utf8.decode(files[name]!.content as List<int>);
     expect(text('core-log.txt'), isNot(contains('abcd1234')));
     expect(text('core-log.txt'), contains('<lan-ip>'));
     expect(text('context.txt'), isNot(contains('hunter2')));
