@@ -31,10 +31,14 @@ class _LekisLocaleState extends State<LekisLocale> {
   void _syncLocale(Locale? locale) {
     L10n._activeLocale = locale;
     try {
-      final isNonZh = locale != null && locale.languageCode != 'zh';
-      core.setUiLanguage(english: isNonZh);
+      core.setUiLocale(locale: L10n.activeLocaleTag);
     } catch (_) {
-      // 测试环境未初始化 Rust FFI 时忽略。
+      try {
+        final isNonZh = locale != null && locale.languageCode != 'zh';
+        core.setUiLanguage(english: isNonZh);
+      } catch (_) {
+        // 测试环境未初始化 Rust FFI 时忽略。
+      }
     }
   }
 

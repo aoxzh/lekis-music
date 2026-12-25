@@ -6,27 +6,6 @@ import 'package:lekis/src/l10n/app_l10n.dart';
 import 'package:lekis/src/l10n/app_locale.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// Files currently owned by parallel Wave 2 branches or outside the Flutter UI
-/// feature/widget/shell l10n scope.
-const Set<String> _excludedRelativePaths = {
-  'lib/src/features/library/scoped_library_view.dart',
-  'lib/src/features/library/library_providers.dart',
-  'lib/src/features/settings/equalizer_page.dart',
-  'lib/src/features/settings/equalizer_providers.dart',
-  'lib/src/features/settings/peq_editor_widgets.dart',
-  'lib/src/features/settings/shortcuts_editor_dialog.dart',
-  'lib/src/features/settings/sections/output_services_about_section.dart',
-  'lib/src/shell/tab_bar_style.dart',
-  'lib/src/shell/tab_bar.dart',
-  'lib/src/features/settings/tab_bar_style_picker.dart',
-  'lib/src/features/now_playing/playback_tools_sheet.dart',
-  'lib/src/features/now_playing/widgets/spectrum_visualizer.dart',
-  'lib/src/features/sync/sync_settings_section.dart',
-  'lib/src/features/connect/cast_providers.dart',
-  'lib/src/features/connect/remote_control_page.dart',
-  'lib/src/platform/global_hotkeys.dart',
-};
-
 const List<String> _excludedDirPrefixes = [
   'lib/src/l10n/generated/',
   'lib/src/rust/',
@@ -196,7 +175,7 @@ void main() {
     });
   });
 
-  test('zero L10n.tr(...) or .pick(...) calls in owned lib/src/ omit zhTw: or ja:', () {
+  test('zero L10n.tr(...) or .pick(...) calls in lib/src/ omit zhTw: or ja:', () {
     final srcDir = Directory('lib/src');
     expect(srcDir.existsSync(), isTrue);
 
@@ -206,7 +185,6 @@ void main() {
     for (final entity in srcDir.listSync(recursive: true)) {
       if (entity is! File || !entity.path.endsWith('.dart')) continue;
       final rel = entity.path.replaceAll('\\', '/');
-      if (_excludedRelativePaths.contains(rel)) continue;
       if (_excludedDirPrefixes.any(rel.startsWith)) continue;
 
       final text = entity.readAsStringSync();
