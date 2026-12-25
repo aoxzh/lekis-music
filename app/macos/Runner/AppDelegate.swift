@@ -1,11 +1,14 @@
 import Cocoa
+import CoreWLAN
 import FlutterMacOS
 
 @main
 class AppDelegate: FlutterAppDelegate {
   private var openAudioChannel: FlutterMethodChannel?
+  private var windowChannel: FlutterMethodChannel?
   private var pendingOpenPaths: [String] = []
   private var openAudioDartReady = false
+  private var closeToTrayEnabled = false
 
   func attachOpenAudioChannel(_ channel: FlutterMethodChannel) {
     openAudioChannel = channel
@@ -22,6 +25,35 @@ class AppDelegate: FlutterAppDelegate {
         return
       }
       result(FlutterMethodNotImplemented)
+    }
+  }
+
+  func attachWindowChannel(_ channel: FlutterMethodChannel) {
+    windowChannel = channel
+    channel.setMethodCallHandler { [weak self] call, result in
+      guard let self = self else {
+        result(FlutterMethodNotImplemented)
+        return
+      }
+      switch call.method {
+      case "setCloseToTray":
+        self.closeToTrayEnabled = (call.arguments as? Bool) ?? false
+        result(nil)
+      case "setWindowTitle":
+        if let title = call.arguments as? String, !title.isEmpty {
+          self.mainFlutterWindow?.title = title
+        }
+        result(nil)
+      case "getWifiSsid":
+        let raw = CWWiFiClient.shared().interface()?.ssid()?.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let ssid = raw, !ssid.isEmpty, ssid.lowercased() != "<redacted>" {
+          result(ssid)
+        } else {
+          result(nil)
+        }
+      default:
+        result(FlutterMethodNotImplemented)
+      }
     }
   }
 
@@ -49,8 +81,23 @@ class AppDelegate: FlutterAppDelegate {
     }
   }
 
-  override func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
+  override func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+    if !flag {
+      if let window = mainFlutterWindow {
+        if window.isMiniaturized {
+          window.deminiaturize(nil)
+        }
+        window.makeKeyAndOrderFront(nil)
+      } else {
+        sender.windows.first?.makeKeyAndOrderFront(nil)
+      }
+      sender.activate(ignoringOtherApps: true)
+    }
     return true
+  }
+
+  override func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
+    return !closeToTrayEnabled
   }
 
   override func applicationSupportsSecureRestorableState(_ app: NSApplication) -> Bool {

@@ -1,6 +1,6 @@
 [package]
 name = "lekis-desktop-lyrics"
-description = "桌面悬浮歌词（UIX-07）：Windows Win32/DirectWrite 与 macOS AppKit 歌词面板和菜单栏歌词。"
+description = "桌面悬浮歌词（UIX-07）：Windows Win32/DirectWrite、macOS AppKit 面板与菜单栏歌词、Linux GTK3/Cairo 透明悬浮窗。"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

@@ -1,14 +1,21 @@
 package dev.lekis.lekis
 
+import android.app.SearchManager
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
+import android.net.ConnectivityManager
 import android.net.Uri
+import android.net.wifi.WifiInfo
 import android.net.wifi.WifiManager
+import android.os.BatteryManager
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
 import android.os.ResultReceiver
+import android.provider.MediaStore
 import android.provider.OpenableColumns
 import android.provider.Settings
 import android.webkit.MimeTypeMap
@@ -29,6 +36,7 @@ class MainActivity : AudioServiceActivity() {
     private var openAudioChannel: MethodChannel? = null
     private val openAudioLock = Any()
     private val pendingOpenAudioFiles = mutableListOf<String>()
+    private var pendingPlayFromSearch: Map<String, String>? = null
     private var openAudioDartReady = false
     private val openAudioExecutor = Executors.newSingleThreadExecutor()
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -60,6 +68,15 @@ class MainActivity : AudioServiceActivity() {
                             openAudioDartReady = true
                             val copy = pendingOpenAudioFiles.toList()
                             pendingOpenAudioFiles.clear()
+                            copy
+                        }
+                        result.success(drained)
+                    }
+                    "getInitialSearchQuery" -> {
+                        val drained = synchronized(openAudioLock) {
+                            openAudioDartReady = true
+                            val copy = pendingPlayFromSearch
+                            pendingPlayFromSearch = null
                             copy
                         }
                         result.success(drained)
@@ -127,6 +144,8 @@ class MainActivity : AudioServiceActivity() {
                     result.success(true)
                 }
                 "deviceName" -> result.success(deviceName())
+                "wifiSsid" -> result.success(currentWifiSsid())
+                "isLowBattery" -> result.success(isLowBattery())
                 "openUrl" -> {
                     val url = call.argument<String>("url").orEmpty()
                     result.success(openExternalUrl(url))
@@ -167,6 +186,84 @@ class MainActivity : AudioServiceActivity() {
         }
     }
 
+    private fun handlePlayFromSearchIntent(intent: Intent) {
+        val rawQuery = intent.getStringExtra(SearchManager.QUERY).orEmpty().trim()
+        val focus = intent.getStringExtra(MediaStore.EXTRA_MEDIA_FOCUS).orEmpty().trim()
+        val title = intent.getStringExtra(MediaStore.EXTRA_MEDIA_TITLE).orEmpty().trim()
+        val artist = intent.getStringExtra(MediaStore.EXTRA_MEDIA_ARTIST).orEmpty().trim()
+        val album = intent.getStringExtra(MediaStore.EXTRA_MEDIA_ALBUM).orEmpty().trim()
+        val effectiveQuery = rawQuery.ifBlank {
+            listOf(title, artist, album).filter { it.isNotBlank() }.joinToString(" ")
+        }
+        val payload = buildMap<String, String> {
+            put("query", effectiveQuery)
+            if (focus.isNotEmpty()) put("focus", focus)
+            if (title.isNotEmpty()) put("title", title)
+            if (artist.isNotEmpty()) put("artist", artist)
+            if (album.isNotEmpty()) put("album", album)
+        }
+        mainHandler.post {
+            val channel = synchronized(openAudioLock) {
+                if (openAudioDartReady && openAudioChannel != null) {
+                    openAudioChannel
+                } else {
+                    pendingPlayFromSearch = payload
+                    null
+                }
+            }
+            channel?.invokeMethod("onPlayFromSearch", payload)
+        }
+    }
+
+    private fun currentWifiSsid(): String? = runCatching {
+        var raw: String? = null
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val cm = applicationContext.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+            val caps = cm?.getNetworkCapabilities(cm.activeNetwork)
+            val info = caps?.transportInfo as? WifiInfo
+            raw = info?.ssid
+        }
+        if (raw.isNullOrBlank() || raw.equals("<unknown ssid>", ignoreCase = true)) {
+            val wifi = applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
+            @Suppress("DEPRECATION")
+            raw = wifi?.connectionInfo?.ssid
+        }
+        val cleaned = raw?.trim()?.removeSurrounding("\"")?.trim().orEmpty()
+        if (cleaned.isEmpty() ||
+            cleaned.equals("<unknown ssid>", ignoreCase = true) ||
+            cleaned.equals("0x", ignoreCase = true)
+        ) {
+            null
+        } else {
+            cleaned
+        }
+    }.getOrNull()
+
+    private fun isLowBattery(): Boolean = runCatching {
+        val pm = applicationContext.getSystemService(Context.POWER_SERVICE) as? PowerManager
+        if (pm?.isPowerSaveMode == true) return@runCatching true
+
+        val intent = applicationContext.registerReceiver(
+            null,
+            IntentFilter(Intent.ACTION_BATTERY_CHANGED),
+        )
+        val status = intent?.getIntExtra(BatteryManager.EXTRA_STATUS, -1) ?: -1
+        val plugged = (intent?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) ?: 0) != 0
+        val charging = status == BatteryManager.BATTERY_STATUS_CHARGING ||
+            status == BatteryManager.BATTERY_STATUS_FULL
+        if (charging || plugged) return@runCatching false
+
+        val level = intent?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
+        val scale = intent?.getIntExtra(BatteryManager.EXTRA_SCALE, -1) ?: -1
+        val pct = if (level >= 0 && scale > 0) {
+            (level * 100) / scale
+        } else {
+            val bm = applicationContext.getSystemService(Context.BATTERY_SERVICE) as? BatteryManager
+            bm?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY) ?: -1
+        }
+        pct in 0..20
+    }.getOrDefault(false)
+
     private fun openExternalUrl(rawUrl: String): Boolean {
         val uri = runCatching { Uri.parse(rawUrl.trim()) }.getOrNull() ?: return false
         val scheme = uri.scheme?.lowercase()
@@ -182,6 +279,10 @@ class MainActivity : AudioServiceActivity() {
 
     private fun handleIncomingAudioIntent(intent: Intent?) {
         if (intent == null) return
+        if (intent.action == MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH) {
+            handlePlayFromSearchIntent(intent)
+            return
+        }
         val uris = mutableListOf<Uri>()
         when (intent.action) {
             Intent.ACTION_VIEW -> {

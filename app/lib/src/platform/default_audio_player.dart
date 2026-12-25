@@ -20,10 +20,12 @@ import 'package:permission_handler/permission_handler.dart';
 
 import '../app.dart';
 import '../bridge/core_api.dart' as core;
-import '../features/sources/common.dart' show describeCoreError, showFeatureSnack;
+import '../features/sources/common.dart'
+    show describeCoreError, showFeatureSnack;
 import '../features/sources/local_auto_scanner.dart' show isSupportedAudioPath;
 import '../l10n/app_l10n.dart';
 import '../widgets/adaptive_panel.dart';
+import 'android_media_session.dart' show playFromMediaSearch;
 
 const _openAudioChannel = MethodChannel('dev.lekis/open_audio');
 
@@ -104,15 +106,21 @@ Future<void> initExternalAudioOpenHandling() async {
   _externalOpenInitialized = true;
 
   _openAudioChannel.setMethodCallHandler((call) async {
-    if (call.method != 'onOpenAudioFiles') return null;
-    final raw = call.arguments;
-    if (raw is! List) return null;
-    final paths = parseExternalAudioArgs(
-      raw.whereType<String>(),
-      fileExists: _existsFileSafe,
-    );
-    if (paths.isNotEmpty) {
-      unawaited(_playExternalAudioPaths(paths));
+    if (call.method == 'onOpenAudioFiles') {
+      final raw = call.arguments;
+      if (raw is! List) return null;
+      final paths = parseExternalAudioArgs(
+        raw.whereType<String>(),
+        fileExists: _existsFileSafe,
+      );
+      if (paths.isNotEmpty) {
+        unawaited(_playExternalAudioPaths(paths));
+      }
+      return null;
+    }
+    if (call.method == 'onPlayFromSearch') {
+      _dispatchVoiceSearchPayload(call.arguments);
+      return null;
     }
     return null;
   });
@@ -136,11 +144,39 @@ Future<void> initExternalAudioOpenHandling() async {
       }
     }
   } on MissingPluginException {
-    // Linux runner or unit-test binding without native channel.
+    // Unit-test binding or runner without native open-audio channel.
   } catch (_) {}
 
   if (initial.isNotEmpty) {
     await _playExternalAudioPaths(initial);
+  } else if (Platform.isAndroid) {
+    try {
+      final initialSearch = await _openAudioChannel.invokeMethod<dynamic>(
+        'getInitialSearchQuery',
+      );
+      if (initialSearch != null) {
+        _dispatchVoiceSearchPayload(initialSearch);
+      }
+    } on MissingPluginException {
+      // Unit-test binding.
+    } catch (_) {}
+  }
+}
+
+void _dispatchVoiceSearchPayload(dynamic payload) {
+  if (payload is String) {
+    unawaited(playFromMediaSearch(payload));
+    return;
+  }
+  if (payload is Map) {
+    final extras = <String, dynamic>{};
+    for (final entry in payload.entries) {
+      if (entry.key is String && entry.value != null) {
+        extras[entry.key as String] = entry.value;
+      }
+    }
+    final query = (extras['query'] as String?) ?? '';
+    unawaited(playFromMediaSearch(query, extras: extras));
   }
 }
 
@@ -286,11 +322,11 @@ Future<void> setAsDefaultAudioPlayer(BuildContext context) async {
         body: Text(
           l10n.pick(
             '月兔音乐已支持直接打开 MP3、FLAC、M4A、WAV、OGG、OPUS 等本地音频文件。\n\n'
-            '1. 在系统文件管理器中点按任意音频文件，选择「月兔音乐」并勾选「始终」即可设为默认。\n'
-            '2. 若之前已指定其他播放器，可点击下方按钮前往系统应用设置中管理或清除「默认打开」。',
+                '1. 在系统文件管理器中点按任意音频文件，选择「月兔音乐」并勾选「始终」即可设为默认。\n'
+                '2. 若之前已指定其他播放器，可点击下方按钮前往系统应用设置中管理或清除「默认打开」。',
             'Lekis Music handles local MP3, FLAC, M4A, WAV, OGG, and OPUS files directly.\n\n'
-            '1. Tap any audio file in your file manager and choose Lekis Music › Always.\n'
-            '2. You can also manage or clear defaults in Android App Settings below.',
+                '1. Tap any audio file in your file manager and choose Lekis Music › Always.\n'
+                '2. You can also manage or clear defaults in Android App Settings below.',
           ),
         ),
         actions: [
@@ -329,9 +365,9 @@ Future<void> setAsDefaultAudioPlayer(BuildContext context) async {
         body: Text(
           l10n.pick(
             '月兔音乐已注册支持 MP3、FLAC、M4A、WAV、AIFF、OGG、OPUS 等音频格式。\n\n'
-            '在访达（Finder）中右键任意音频文件 →「显示简介」→「打开方式」选择「月兔音乐」→ 点击「全部更改…」，即可设为系统默认播放器。',
+                '在访达（Finder）中右键任意音频文件 →「显示简介」→「打开方式」选择「月兔音乐」→ 点击「全部更改…」，即可设为系统默认播放器。',
             'Lekis Music is registered for MP3, FLAC, M4A, WAV, AIFF, OGG, and OPUS files.\n\n'
-            'In Finder, right-click any audio file › Get Info › Open with › select Lekis Music › click Change All…',
+                'In Finder, right-click any audio file › Get Info › Open with › select Lekis Music › click Change All…',
           ),
         ),
         actions: [

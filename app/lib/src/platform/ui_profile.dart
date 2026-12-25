@@ -51,13 +51,13 @@ class UiProfile {
     TargetPlatform.android ||
     TargetPlatform.iOS ||
     TargetPlatform.fuchsia => mobile,
-    // The notification-area icon is implemented for Windows only so far.
-    TargetPlatform.windows => const UiProfile(
+    TargetPlatform.windows ||
+    TargetPlatform.macOS ||
+    TargetPlatform.linux => const UiProfile(
       formFactor: UiFormFactor.desktop,
       supportsHaptics: false,
       supportsTray: !kIsWeb,
     ),
-    TargetPlatform.macOS || TargetPlatform.linux => desktop,
   };
 
   /// Test hook: forces a profile until reset to `null`.
@@ -102,11 +102,13 @@ class UiProfile {
   /// and labelled toggles.
   bool get desktopSettings => isDesktop;
 
-  /// Wide windows get the desktop shell: sidebar navigation, the full-width
-  /// player bar and the lyrics / queue context panel. Mobile keeps the
-  /// floating tab bar + mini player at every width (tablets, unfolded
-  /// foldables); only the content inside adapts to the extra room.
-  bool get desktopShell => isDesktop;
+  /// Wide windows (`width >= 840 dp` and `height >= 480 dp`, see
+  /// `shellChromeModeFor`) use the 3-pane adaptive shell: sidebar navigation,
+  /// full-width player bar, and optional right-hand lyrics / queue context
+  /// panel — across desktop and wide Android tablets / unfolded foldables.
+  /// Phones (`width < 840 dp`) keep the floating tab bar + mini player, and
+  /// compact-height landscape phones (`height < 480 dp`) keep the rail.
+  bool get desktopShell => true;
 
   /// Default density for controls: compact for a mouse, standard for touch.
   VisualDensity get visualDensity =>

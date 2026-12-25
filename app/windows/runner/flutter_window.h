@@ -8,6 +8,7 @@
 
 #include <memory>
 #include <optional>
+#include <string>
 
 #include "win32_window.h"
 
@@ -84,12 +85,20 @@ class FlutterWindow : public Win32Window {
   HICON icon_play_ = nullptr;
   HICON icon_pause_ = nullptr;
   HICON icon_next_ = nullptr;
+  std::wstring tip_previous_ = L"Previous";
+  std::wstring tip_play_ = L"Play";
+  std::wstring tip_pause_ = L"Pause";
+  std::wstring tip_next_ = L"Next";
+  std::wstring jump_play_pause_ = L"Play / Pause";
+  std::wstring jump_next_ = L"Next Track";
+  std::wstring jump_fullscreen_ = L"Now Playing Stage";
 
   void ApplyCaptionTheme();
   void InitTaskbarToolbar();
-  void UpdateTaskbarToolbar();
+  void UpdateTaskbarToolbar(bool all_buttons = false);
   void DestroyTaskbarIcons();
   void InstallJumpList();
+  flutter::EncodableMap QueryPowerStatus() const;
   void HandleDropFiles(HDROP hdrop);
   void HandleCopyDataOpenFiles(const COPYDATASTRUCT* cds);
   bool RegisterAudioFileAssociations();
