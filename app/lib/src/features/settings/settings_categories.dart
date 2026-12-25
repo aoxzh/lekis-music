@@ -21,6 +21,7 @@ import '../../shell/app_shell.dart';
 import '../../shell/nav_bar_position.dart';
 import '../../theme/theme_settings.dart';
 import '../../theme/tokens.dart';
+import '../../widgets/brand_mark.dart';
 import '../../widgets/lekis_glass_controls.dart';
 import '../../widgets/mascot.dart';
 import '../car_mode/car_mode_page.dart';

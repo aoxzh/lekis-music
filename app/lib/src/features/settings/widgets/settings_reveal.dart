@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../../theme/tokens.dart';
+
 class SettingsReveal extends InheritedWidget {
   const SettingsReveal({
     super.key,
@@ -47,7 +49,7 @@ class _RevealedControlState extends State<_RevealedControl> {
     position: DecorationPosition.foreground,
     decoration: BoxDecoration(
       border: Border.all(color: Theme.of(context).colorScheme.primary),
-      borderRadius: BorderRadius.circular(8),
+      borderRadius: BorderRadius.circular(LekisRadius.sm),
     ),
     child: widget.child,
   );

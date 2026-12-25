@@ -45,12 +45,20 @@ import 'settings_search.dart';
 import 'strings.dart';
 import 'widgets/settings_widgets.dart' show SettingsPageTitle;
 
-/// Width of the category list.
+/// Width of the category list on roomy desktop panes.
 const double desktopSettingsNavWidth = 288;
+
+/// Compact category list width when the settings pane is narrower than
+/// [_kCompactNavBreakpoint] (e.g. inside 840–1200 dp windows with sidebar /
+/// queue panel open).
+const double desktopSettingsCompactNavWidth = 232;
+
+const double _kCompactNavBreakpoint = 960;
+const double _kSinglePaneBreakpoint = 700;
 
 /// Widest the detail column gets, so a row's label and its control stay
 /// within one glance on wide monitors (Windows Settings caps its cards too).
-const double desktopSettingsDetailMaxWidth = 760;
+const double desktopSettingsDetailMaxWidth = LekisSizes.contentMaxForm;
 
 class DesktopSettingsView extends ConsumerStatefulWidget {
   const DesktopSettingsView({
@@ -76,6 +84,7 @@ class DesktopSettingsView extends ConsumerStatefulWidget {
 class _DesktopSettingsViewState extends ConsumerState<DesktopSettingsView> {
   final _search = TextEditingController();
   final _searchFocus = FocusNode(debugLabel: 'settings.search');
+  bool _showingDetail = false;
 
   String get _query => _search.text.trim().toLowerCase();
 
@@ -84,6 +93,14 @@ class _DesktopSettingsViewState extends ConsumerState<DesktopSettingsView> {
     super.initState();
     _search.addListener(_onQueryChanged);
     HardwareKeyboard.instance.addHandler(_onKey);
+  }
+
+  @override
+  void didUpdateWidget(covariant DesktopSettingsView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.target != null && widget.target != oldWidget.target) {
+      _showingDetail = true;
+    }
   }
 
   @override
@@ -108,11 +125,22 @@ class _DesktopSettingsViewState extends ConsumerState<DesktopSettingsView> {
     }
     if (!TickerMode.valuesOf(context).enabled) return false;
     if (!(ModalRoute.of(context)?.isCurrent ?? true)) return false;
-    _searchFocus.requestFocus();
-    _search.selection = TextSelection(
-      baseOffset: 0,
-      extentOffset: _search.text.length,
-    );
+    void focusSearch() {
+      _searchFocus.requestFocus();
+      _search.selection = TextSelection(
+        baseOffset: 0,
+        extentOffset: _search.text.length,
+      );
+    }
+
+    if (_showingDetail) {
+      setState(() => _showingDetail = false);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) focusSearch();
+      });
+    } else {
+      focusSearch();
+    }
     return true;
   }
 
@@ -121,22 +149,38 @@ class _DesktopSettingsViewState extends ConsumerState<DesktopSettingsView> {
     type: MaterialType.transparency,
     child: SafeArea(
       bottom: false,
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          SizedBox(width: desktopSettingsNavWidth, child: _nav(context)),
-          VerticalDivider(
-            width: 1,
-            thickness: 1,
-            color: context.lekisColors.outline.withValues(alpha: 0.6),
-          ),
-          Expanded(child: _detail(context)),
-        ],
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final width = constraints.maxWidth;
+          if (width < _kSinglePaneBreakpoint) {
+            return _showingDetail
+                ? _detail(context, showBackButton: true)
+                : _nav(context, singlePane: true);
+          }
+          final navWidth = width < _kCompactNavBreakpoint
+              ? desktopSettingsCompactNavWidth
+              : desktopSettingsNavWidth;
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SizedBox(
+                width: navWidth,
+                child: _nav(context, singlePane: false),
+              ),
+              VerticalDivider(
+                width: 1,
+                thickness: 1,
+                color: context.lekisColors.outline.withValues(alpha: 0.6),
+              ),
+              Expanded(child: _detail(context, showBackButton: false)),
+            ],
+          );
+        },
       ),
     ),
   );
 
-  Widget _nav(BuildContext context) {
+  Widget _nav(BuildContext context, {required bool singlePane}) {
     final theme = Theme.of(context);
     final colors = context.lekisColors;
     final type = LekisDesktopText.of(context);
@@ -153,12 +197,22 @@ class _DesktopSettingsViewState extends ConsumerState<DesktopSettingsView> {
       for (final item in results)
         SettingsSearchRow(
           item: item,
-          onTap: () => widget.onSearchSelected(item),
+          onTap: () {
+            if (singlePane && !item.inPlugins) {
+              setState(() => _showingDetail = true);
+            }
+            widget.onSearchSelected(item);
+          },
         ),
     ];
     VoidCallback? firstAction = results.isEmpty
         ? null
-        : () => widget.onSearchSelected(results.first);
+        : () {
+            if (singlePane && !results.first.inPlugins) {
+              setState(() => _showingDetail = true);
+            }
+            widget.onSearchSelected(results.first);
+          };
     for (final group in SettingsCategoryGroup.values) {
       final items = <_NavItem>[
         if (group == SettingsCategoryGroup.music) ...[
@@ -187,14 +241,17 @@ class _DesktopSettingsViewState extends ConsumerState<DesktopSettingsView> {
               icon: c.icon,
               title: c.titleOf(context),
               tooltip: c.hint,
-              selected: c == widget.selected,
+              selected: !singlePane && c == widget.selected,
               trailing:
                   c == SettingsCategory.organize &&
                       pending != null &&
                       pending > 0
                   ? Badge.count(count: pending)
                   : null,
-              onTap: () => widget.onSelected(c),
+              onTap: () {
+                if (singlePane) setState(() => _showingDetail = true);
+                widget.onSelected(c);
+              },
             ),
       ];
       if (items.isEmpty) continue;
@@ -216,11 +273,12 @@ class _DesktopSettingsViewState extends ConsumerState<DesktopSettingsView> {
       groups.addAll(items);
     }
 
+    final navHorizontalInset = pageGutterOf(context) - LekisSpacing.md;
     return Padding(
       padding: EdgeInsets.fromLTRB(
-        pageGutterOf(context) - LekisSpacing.md,
+        navHorizontalInset,
         0,
-        LekisSpacing.sm,
+        singlePane ? navHorizontalInset : LekisSpacing.sm,
         0,
       ),
       child: Column(
@@ -297,7 +355,7 @@ class _DesktopSettingsViewState extends ConsumerState<DesktopSettingsView> {
     );
   }
 
-  Widget _detail(BuildContext context) {
+  Widget _detail(BuildContext context, {required bool showBackButton}) {
     final sources = ref.watch(sourcesProvider).value;
     final noSources = sources != null && sources.isEmpty;
     final category = widget.selected;
@@ -309,17 +367,31 @@ class _DesktopSettingsViewState extends ConsumerState<DesktopSettingsView> {
         children: [
           Padding(
             padding: EdgeInsets.fromLTRB(
-              gutter,
+              showBackButton ? gutter - LekisSpacing.md : gutter,
               LekisSpacing.xl,
               gutter,
               LekisSpacing.lg,
             ),
-            child: Semantics(
-              header: true,
-              child: Text(
-                category.titleOf(context),
-                style: LekisDesktopText.of(context).pageTitle,
-              ),
+            child: Row(
+              children: [
+                if (showBackButton) ...[
+                  BackButton(
+                    onPressed: () => setState(() => _showingDetail = false),
+                  ),
+                  const SizedBox(width: LekisSpacing.xs),
+                ],
+                Expanded(
+                  child: Semantics(
+                    header: true,
+                    child: Text(
+                      category.titleOf(context),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: LekisDesktopText.of(context).pageTitle,
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
           Expanded(
@@ -337,7 +409,7 @@ class _DesktopSettingsViewState extends ConsumerState<DesktopSettingsView> {
                     alignment: AlignmentDirectional.topStart,
                     child: ConstrainedBox(
                       constraints: const BoxConstraints(
-                        maxWidth: desktopSettingsDetailMaxWidth,
+                        maxWidth: LekisSizes.contentMaxForm,
                       ),
                       child: SettingsPageTitle(
                         title: category.titleOf(context),

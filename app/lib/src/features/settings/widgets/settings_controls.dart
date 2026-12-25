@@ -345,7 +345,6 @@ class SettingsSelectField<T> extends StatelessWidget {
       label: title,
       child: OutlinedButton(
         style: OutlinedButton.styleFrom(
-          minimumSize: const Size(0, LekisSizes.touchTargetMin),
           backgroundColor: colors.surfaceVariant,
           foregroundColor: Theme.of(context).colorScheme.onSurface,
           side: BorderSide.none,
@@ -460,13 +459,20 @@ class SettingsComboBox<T> extends StatelessWidget {
           constraints: BoxConstraints(minWidth: minWidth, maxWidth: maxWidth),
           child: OutlinedButton(
             style: OutlinedButton.styleFrom(
-              minimumSize: const Size(0, LekisSpacing.xxl + LekisSpacing.xs),
+              minimumSize: Size(
+                0,
+                _desktop
+                    ? LekisSizes.buttonHeightDesktop
+                    : LekisSizes.buttonHeight,
+              ),
               padding: const EdgeInsets.symmetric(horizontal: LekisSpacing.md),
               alignment: AlignmentDirectional.centerStart,
               foregroundColor: theme.colorScheme.onSurface,
               side: BorderSide(color: colors.outline),
               shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(LekisRadius.xs),
+                borderRadius: BorderRadius.circular(
+                  _desktop ? LekisRadius.sm : LekisRadius.md,
+                ),
               ),
             ),
             onPressed: onChanged == null

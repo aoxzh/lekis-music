@@ -594,27 +594,13 @@ class _AboutSectionState extends ConsumerState<_AboutSection> {
           ),
           child: Container(
             padding: const EdgeInsets.all(LekisSpacing.lg),
-            decoration: BoxDecoration(
-              color: scheme.surfaceContainerHigh.withValues(alpha: 0.72),
-              borderRadius: BorderRadius.circular(LekisRadius.lg),
-              border: Border.all(
-                color: scheme.outlineVariant.withValues(alpha: 0.55),
-              ),
-            ),
+            decoration: settingsCardDecoration(context),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(
                   children: [
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(14),
-                      child: Image.asset(
-                        'assets/brand/mark.png',
-                        width: 52,
-                        height: 52,
-                        fit: BoxFit.cover,
-                      ),
-                    ),
+                    const LekisBrandMark(size: 52),
                     const SizedBox(width: LekisSpacing.md),
                     Expanded(
                       child: Column(

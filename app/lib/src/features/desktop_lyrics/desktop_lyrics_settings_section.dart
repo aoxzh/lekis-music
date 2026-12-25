@@ -3,6 +3,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../theme/theme.dart';
 import '../../widgets/lekis_slider.dart';
 import '../settings/widgets/settings_widgets.dart';
 import 'desktop_lyrics_controller.dart';
@@ -18,6 +19,10 @@ class DesktopLyricsSettingsSection extends ConsumerWidget {
     }
     final state = ref.watch(desktopLyricsProvider);
     final ctrl = ref.read(desktopLyricsProvider.notifier);
+    final valueStyle = Theme.of(context).textTheme.bodyMedium?.copyWith(
+      color: context.lekisColors.onSurfaceVariant,
+      fontFeatures: LekisText.tabularFigures,
+    );
 
     return SettingsSection(
       title: DesktopLyricsStrings.title,
@@ -57,7 +62,8 @@ class DesktopLyricsSettingsSection extends ConsumerWidget {
         ),
         SettingsBlockTile(
           icon: Icons.format_size_rounded,
-          title: '${DesktopLyricsStrings.fontSize}（${state.fontSize.round()}）',
+          title: DesktopLyricsStrings.fontSize,
+          trailing: Text('${state.fontSize.round()} px', style: valueStyle),
           child: LekisSlider(
             key: const ValueKey('desktop-lyrics.font-size'),
             semanticLabel: DesktopLyricsStrings.fontSize,
@@ -71,8 +77,11 @@ class DesktopLyricsSettingsSection extends ConsumerWidget {
         ),
         SettingsBlockTile(
           icon: Icons.opacity_rounded,
-          title:
-              '${DesktopLyricsStrings.opacity}（${(state.opacity * 100).round()}%）',
+          title: DesktopLyricsStrings.opacity,
+          trailing: Text(
+            '${(state.opacity * 100).round()}%',
+            style: valueStyle,
+          ),
           child: LekisSlider(
             key: const ValueKey('desktop-lyrics.opacity'),
             semanticLabel: DesktopLyricsStrings.opacity,

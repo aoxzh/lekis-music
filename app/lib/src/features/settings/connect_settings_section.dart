@@ -279,13 +279,8 @@ class _DeviceAction extends StatelessWidget {
   final VoidCallback onPressed;
 
   @override
-  Widget build(BuildContext context) => TextButton(
-    onPressed: onPressed,
-    style: TextButton.styleFrom(
-      minimumSize: const Size(0, LekisSizes.touchTargetMin),
-    ),
-    child: Text(label),
-  );
+  Widget build(BuildContext context) =>
+      TextButton(onPressed: onPressed, child: Text(label));
 }
 
 IconData _platformIcon(String platform) => switch (platform) {

@@ -7,6 +7,7 @@ import 'package:lekis/src/l10n/app_l10n.dart';
 import 'package:lekis/src/theme/tokens.dart';
 import 'package:lekis/src/widgets/adaptive_panel.dart';
 import 'package:lekis/src/widgets/lekis_glass_controls.dart';
+import 'package:lekis/src/widgets/lekis_slider.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// 弹窗保存后的返回载荷（配置 + 可选待写入/清空的密钥）。
@@ -325,10 +326,10 @@ class _CustomEnrichApiPanelState extends State<_CustomEnrichApiPanel> {
               runSpacing: LekisSpacing.xs,
               children: [
                 for (final token in _kPlaceholders)
-                  ActionChip(
-                    visualDensity: VisualDensity.compact,
-                    label: Text(token, style: theme.textTheme.labelSmall),
-                    onPressed: () => _insertPlaceholder(token),
+                  LekisChoiceChip(
+                    label: token,
+                    selected: false,
+                    onSelected: (_) => _insertPlaceholder(token),
                   ),
               ],
             ),
@@ -465,11 +466,19 @@ class _CustomEnrichApiPanelState extends State<_CustomEnrichApiPanel> {
                 ),
               ],
             ),
-            Slider(
+            LekisSlider(
               value: _confidence,
               min: 0.55,
               max: 0.95,
               divisions: 8,
+              semanticLabel: _confidence >= 0.85
+                  ? l10n.arb.settingsConfidenceAutoApply(
+                      (_confidence * 100).round(),
+                    )
+                  : l10n.arb.settingsConfidenceReviewQueue(
+                      (_confidence * 100).round(),
+                    ),
+              semanticFormatterCallback: (v) => '${(v * 100).round()}%',
               onChanged: (v) => setState(() => _confidence = v),
             ),
             const SizedBox(height: LekisSpacing.xs),

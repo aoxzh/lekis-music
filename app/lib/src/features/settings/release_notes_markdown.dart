@@ -6,6 +6,8 @@
 import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../theme/tokens.dart';
+
 /// 将 Release 说明中的 Markdown 渲染为贴合 Material 3 主题的富文本块。
 class ReleaseNotesMarkdown extends StatelessWidget {
   const ReleaseNotesMarkdown({
@@ -95,7 +97,7 @@ class ReleaseNotesMarkdown extends StatelessWidget {
               border: Border.all(
                 color: scheme.outlineVariant.withValues(alpha: 0.6),
               ),
-              borderRadius: BorderRadius.circular(8),
+              borderRadius: BorderRadius.circular(LekisRadius.sm),
             ),
             child: Table(
               defaultColumnWidth: const IntrinsicColumnWidth(),

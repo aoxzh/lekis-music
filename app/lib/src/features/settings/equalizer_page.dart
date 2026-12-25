@@ -6,7 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../l10n/app_l10n.dart';
 import '../../bridge/core_api.dart' as core;
 import '../../bridge/dto.dart';
-import '../../theme/tokens.dart';
+import '../../theme/theme.dart';
 import '../../widgets/lekis_slider.dart';
 import '../sources/common.dart';
 import 'equalizer_providers.dart';
@@ -237,6 +237,7 @@ class _EqualizerBody extends ConsumerWidget {
                 _dbLabel(state.preampDb),
                 style: theme.textTheme.titleSmall?.copyWith(
                   color: colors.accent,
+                  fontFeatures: LekisText.tabularFigures,
                 ),
               ),
               child: LekisSlider(
@@ -357,7 +358,7 @@ class _BandSlider extends StatelessWidget {
     final colors = context.lekisColors;
     final label = equalizerBandLabel(index);
     return SizedBox(
-      width: 54,
+      width: 64,
       // The band graph is a fixed-height drawing (dB readout + 172 dp fader +
       // frequency label). Cap the system text scale so the labels never push
       // the fader out of its box at the largest accessibility sizes.
@@ -367,12 +368,18 @@ class _BandSlider extends StatelessWidget {
           children: [
             SizedBox(
               height: 22,
-              child: Text(
-                _dbLabel(value),
-                style: theme.textTheme.labelSmall?.copyWith(
-                  color: value.abs() < 0.05
-                      ? colors.onSurfaceVariant
-                      : colors.accent,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  _dbLabel(value),
+                  maxLines: 1,
+                  softWrap: false,
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: value.abs() < 0.05
+                        ? colors.onSurfaceVariant
+                        : colors.accent,
+                    fontFeatures: LekisText.tabularFigures,
+                  ),
                 ),
               ),
             ),
@@ -399,8 +406,11 @@ class _BandSlider extends StatelessWidget {
             const SizedBox(height: LekisSpacing.xs),
             Text(
               label,
+              maxLines: 1,
+              softWrap: false,
               style: theme.textTheme.labelSmall?.copyWith(
                 color: colors.onSurfaceVariant,
+                fontFeatures: LekisText.tabularFigures,
               ),
             ),
           ],
@@ -623,7 +633,13 @@ class _AudiophileDspTilesState extends ConsumerState<AudiophileDspTiles> {
           trailing: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(_balLabel(l10n)),
+              Text(
+                _balLabel(l10n),
+                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                  color: context.lekisColors.onSurfaceVariant,
+                  fontFeatures: LekisText.tabularFigures,
+                ),
+              ),
               if (_balance.abs() >= 0.04)
                 TextButton(
                   onPressed: () => _setBalance(0.0, persist: true),
@@ -631,13 +647,20 @@ class _AudiophileDspTilesState extends ConsumerState<AudiophileDspTiles> {
                 ),
             ],
           ),
-          child: Slider(
+          child: LekisSlider(
             key: const ValueKey('audio.balance-slider'),
             value: _balance.clamp(-1.0, 1.0),
             min: -1.0,
             max: 1.0,
             divisions: 40,
             label: _balLabel(l10n),
+            semanticLabel: l10n.pick(
+              '左右声道平衡',
+              'Channel Balance (L/R)',
+              zhTw: '左右聲道平衡',
+              ja: '左右チャンネルバランス',
+            ),
+            semanticFormatterCallback: (_) => _balLabel(l10n),
             onChanged: (v) => _setBalance(v, persist: false),
             onChangeEnd: (v) => _setBalance(v, persist: true),
           ),

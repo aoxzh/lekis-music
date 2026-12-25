@@ -20,6 +20,7 @@ import '../../rust/frb_generated.dart' show RustLib;
 import '../../theme/theme.dart';
 import '../../widgets/adaptive_panel.dart';
 import 'settings_providers.dart';
+import 'widgets/settings_widgets.dart';
 
 /// 可自定义快捷键对应的动作。
 enum DesktopShortcutAction {
@@ -677,12 +678,11 @@ class _ShortcutsEditorPanelState extends ConsumerState<_ShortcutsEditorPanel> {
             const SizedBox(width: LekisSpacing.sm),
             OutlinedButton(
               key: ValueKey('shortcut-bind.${action.name}'),
-              style: OutlinedButton.styleFrom(
-                visualDensity: VisualDensity.compact,
-                side: recording
-                    ? BorderSide(color: scheme.primary, width: 1.5)
-                    : null,
-              ),
+              style: recording
+                  ? OutlinedButton.styleFrom(
+                      side: BorderSide(color: scheme.primary, width: 1.5),
+                    )
+                  : null,
               onPressed: () =>
                   recording ? _cancelRecording() : _startRecording(action),
               child: Text(
@@ -705,13 +705,13 @@ class _ShortcutsEditorPanelState extends ConsumerState<_ShortcutsEditorPanel> {
                   zhTw: '還原預設',
                   ja: 'デフォルトに戻す',
                 ),
-                visualDensity: VisualDensity.compact,
+                style: LekisButtonStyles.compactIcon(context),
                 onPressed: () => unawaited(
                   ref
                       .read(desktopShortcutsProvider.notifier)
                       .resetAction(action),
                 ),
-                icon: const Icon(Icons.restart_alt_rounded, size: 18),
+                icon: const Icon(Icons.restart_alt_rounded),
               ),
           ],
         ),
@@ -741,8 +741,10 @@ class _ShortcutsEditorPanelState extends ConsumerState<_ShortcutsEditorPanel> {
             if (_conflictAction != null &&
                 _recording != null &&
                 _pendingCandidate != null) ...[
-              Card(
-                color: scheme.errorContainer,
+              DecoratedBox(
+                decoration: settingsPanelDecoration(
+                  context,
+                ).copyWith(color: scheme.errorContainer),
                 child: Padding(
                   padding: const EdgeInsets.all(LekisSpacing.md),
                   child: Column(

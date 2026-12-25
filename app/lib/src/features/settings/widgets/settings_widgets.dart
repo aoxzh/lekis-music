@@ -32,21 +32,25 @@ const double settingsRowInset = LekisSpacing.lg;
 /// 行内文字相对分组左边缘的起点；分隔线从这里开始。
 const double settingsTextInset = LekisSpacing.lg + _iconSlot + LekisSpacing.lg;
 
-/// 分组面板的外观：卡片底色 + 1px 描边，不用投影。
+/// 柔和底色容器：柔和表面色、无描边、不用投影。
 BoxDecoration settingsPanelDecoration(BuildContext context) {
   final colors = context.lekisColors;
   return BoxDecoration(
-    color: colors.surfaceVariant.withValues(alpha: 0.5),
-    borderRadius: BorderRadius.circular(LekisRadius.md),
+    color: colors.surfaceVariant,
+    borderRadius: BorderRadius.circular(
+      _desktop ? LekisRadius.sm : LekisRadius.md,
+    ),
   );
 }
 
-/// 桌面分组卡片：略高于页面底色的面 + 1px 描边，Fluent 的小圆角，不用投影。
+/// 分组卡片：略高于页面底色的面 + 1px 描边，不用投影。
 BoxDecoration settingsCardDecoration(BuildContext context) {
   final colors = context.lekisColors;
   return BoxDecoration(
     color: colors.surfaceElevated,
-    borderRadius: BorderRadius.circular(LekisRadius.sm),
+    borderRadius: BorderRadius.circular(
+      _desktop ? LekisRadius.sm : LekisRadius.md,
+    ),
     border: Border.all(color: colors.outline),
   );
 }

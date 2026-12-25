@@ -338,9 +338,6 @@ class SettingsSetupCard extends StatelessWidget {
               Text(SettingsStrings.setupBody, style: theme.textTheme.bodySmall),
               const SizedBox(height: LekisSpacing.md),
               FilledButton.icon(
-                style: FilledButton.styleFrom(
-                  minimumSize: const Size(0, LekisSizes.touchTargetMin),
-                ),
                 onPressed: () => AppShell.openAddSource(context),
                 icon: const Icon(Icons.add),
                 label: Text(SettingsStrings.setupAction),

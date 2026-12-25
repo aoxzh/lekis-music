@@ -390,13 +390,7 @@ class _StorageOverviewCard extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: LekisSpacing.sm),
       child: Container(
         padding: const EdgeInsets.all(LekisSpacing.lg),
-        decoration: BoxDecoration(
-          color: scheme.surfaceContainerHigh.withValues(alpha: 0.72),
-          borderRadius: BorderRadius.circular(LekisRadius.lg),
-          border: Border.all(
-            color: scheme.outlineVariant.withValues(alpha: 0.55),
-          ),
-        ),
+        decoration: settingsCardDecoration(context),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -411,11 +405,12 @@ class _StorageOverviewCard extends StatelessWidget {
               formatStorageBytes(totalBytes),
               style: theme.textTheme.headlineSmall?.copyWith(
                 fontWeight: FontWeight.w700,
+                fontFeatures: LekisText.tabularFigures,
               ),
             ),
             const SizedBox(height: LekisSpacing.md),
             ClipRRect(
-              borderRadius: BorderRadius.circular(6),
+              borderRadius: BorderRadius.circular(LekisRadius.xs),
               child: SizedBox(
                 height: 10,
                 child: totalBytes <= 0
