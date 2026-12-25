@@ -1,35 +1,45 @@
-// Windows notification-area icon and window close behaviour.
+// Desktop tray icon and window close behaviour (Windows notification area,
+// macOS menu bar, Linux StatusNotifier / AppIndicator).
 //
 // The tray menu mirrors [playbackProvider] instead of keeping its own state:
 // every label comes from the same core events that drive the in-app transport
-// controls, so "暂停" can only appear while the core reports playing.
+// controls, so "暂停" / "Pause" can only appear while the core reports playing.
 //
-// Only Windows is wired here. Android keeps using audio_service and never
-// creates these native objects.
+// Android keeps using audio_service and never creates these native objects.
 
 import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart' show PaintingBinding;
+import 'package:flutter/services.dart' show MethodChannel;
 import 'package:flutter/widgets.dart' show WidgetsBinding;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:tray_manager/tray_manager.dart';
 import 'package:window_manager/window_manager.dart';
 
+import '../../bridge/core_api.dart' as core;
 import '../../features/now_playing/now_playing_backdrop.dart';
 import '../../features/player/playback_session.dart';
 import '../../features/player/player_providers.dart';
 import '../../features/settings/desktop_tray_settings.dart';
 import '../../l10n/app_l10n.dart';
 import '../../l10n/app_locale.dart';
-import '../../bridge/core_api.dart' as core;
 import 'desktop_tray_menu_state.dart';
 
-const String _trayIconAsset = 'assets/brand/tray_icon.ico';
-String get _trayTooltip => L10n.tr('月兔音乐', 'Lekis Music');
+const String _windowsTrayIconAsset = 'assets/brand/tray_icon.ico';
+const String _pngTrayIconAsset = 'assets/brand/mark.png';
+const MethodChannel _windowChannel = MethodChannel('lekis/window');
 
-bool get _desktopTraySupported => !kIsWeb && Platform.isWindows;
+String get _trayTooltip =>
+    L10n.tr('月兔音乐', 'Lekis Music', zhTw: '月兔音樂', ja: 'Lekis Music');
+
+bool get _desktopTraySupported =>
+    !kIsWeb && (Platform.isWindows || Platform.isMacOS || Platform.isLinux);
+
+List<String> get _trayIconAssetCandidates => Platform.isWindows
+    ? const [_windowsTrayIconAsset, _pngTrayIconAsset]
+    : const [_pngTrayIconAsset, _windowsTrayIconAsset];
 
 /// One controller owns the native tray icon, its menu and the window close
 /// hook. It is created from [desktopTrayControllerProvider].
@@ -40,9 +50,11 @@ class DesktopTrayController {
 
   TrayIcon? _trayIcon;
   Image? _trayImage;
+  MenuItem? _windowItem;
   MenuItem? _playPauseItem;
   MenuItem? _previousItem;
   MenuItem? _nextItem;
+  MenuItem? _quitItem;
 
   int? _trackId;
   int _tooltipGeneration = 0;
@@ -62,8 +74,8 @@ class DesktopTrayController {
 
   bool get isActive => _trayIcon != null;
 
-  /// Installs the close hook synchronously so the very first Alt+F4 / close
-  /// click already respects "close to tray".
+  /// Installs the close hook synchronously so the very first close click /
+  /// Alt+F4 / Cmd+W already respects "close to tray".
   void installCloseHandler() {
     if (!_desktopTraySupported || _disposed || _closeListener != null) return;
     final window = WindowManager.instance.getCurrent();
@@ -131,19 +143,37 @@ class DesktopTrayController {
     _trayIcon?.setTooltip(_tooltipText);
   }
 
-  /// Refreshes localized tray tooltip after an in-app language change.
+  /// Refreshes localized tray tooltip & menu labels after an in-app language change.
   void refreshLocale() {
     if (!_desktopTraySupported || _disposed) return;
     _applyTooltip();
+    _applyMenuState();
+  }
+
+  void _syncMacOsCloseToTray(DesktopTraySettings settings) {
+    if (kIsWeb || !Platform.isMacOS) return;
+    final keepRunning =
+        !_quitting &&
+        !_disposed &&
+        _trayIcon != null &&
+        settings.trayEnabled &&
+        settings.closeToTray;
+    _windowChannel
+        .invokeMethod<void>('setCloseToTray', keepRunning)
+        .catchError((Object _) {});
   }
 
   Future<void> applySettings(DesktopTraySettings settings) async {
     if (!_desktopTraySupported || _disposed) return;
     if (!settings.trayEnabled) {
       _disposeTray();
+      _syncMacOsCloseToTray(settings);
       return;
     }
-    if (_trayIcon != null || _creating) return;
+    if (_trayIcon != null || _creating) {
+      _syncMacOsCloseToTray(settings);
+      return;
+    }
     _creating = true;
     try {
       await _createTray();
@@ -152,19 +182,31 @@ class DesktopTrayController {
     }
     // The setting may have been switched off while the native icon was being
     // created.
-    if (!_ref.read(desktopTraySettingsProvider).trayEnabled) {
+    final latest = _ref.read(desktopTraySettingsProvider);
+    if (!latest.trayEnabled) {
       _disposeTray();
     }
+    _syncMacOsCloseToTray(latest);
+  }
+
+  Image? _loadTrayImage() {
+    for (final asset in _trayIconAssetCandidates) {
+      final img = ImageAsset.fromAsset(asset);
+      if (img != null) return img;
+    }
+    return null;
   }
 
   Future<void> _createTray() async {
     try {
       final icon = TrayIcon.create();
       if (icon == null) throw StateError('TrayIcon.create() returned null');
-      final image = ImageAsset.fromAsset(_trayIconAsset);
+      final image = _loadTrayImage();
       if (image == null) {
         icon.dispose();
-        throw StateError('tray icon asset missing: $_trayIconAsset');
+        throw StateError(
+          'tray icon asset missing: ${_trayIconAssetCandidates.join(', ')}',
+        );
       }
       final menu = _buildMenu();
       if (menu == null) {
@@ -180,7 +222,11 @@ class DesktopTrayController {
       icon.icon = image;
       _applyTooltip();
       icon.setContextMenu(menu);
-      icon.setContextMenuTrigger(ContextMenuTrigger.rightClicked);
+      icon.setContextMenuTrigger(
+        Platform.isWindows
+            ? ContextMenuTrigger.rightClicked
+            : ContextMenuTrigger.clicked,
+      );
       icon.setVisible(true);
       icon.addListener((event) {
         if (event is TrayIconDoubleClickedEvent) _showWindow();
@@ -217,9 +263,11 @@ class DesktopTrayController {
       return null;
     }
 
+    _windowItem = window;
     _playPauseItem = playPause;
     _previousItem = previous;
     _nextItem = next;
+    _quitItem = quit;
 
     menu.addItem(window);
     menu.addSeparator();
@@ -233,11 +281,17 @@ class DesktopTrayController {
 
   void _applyMenuState() {
     final state = _menuState;
+    _windowItem?.label = state.windowLabel;
     _playPauseItem
       ?..label = state.playPauseLabel
       ..isEnabled = state.mediaEnabled;
-    _previousItem?.isEnabled = state.mediaEnabled;
-    _nextItem?.isEnabled = state.mediaEnabled;
+    _previousItem
+      ?..label = state.previousLabel
+      ..isEnabled = state.mediaEnabled;
+    _nextItem
+      ?..label = state.nextLabel
+      ..isEnabled = state.mediaEnabled;
+    _quitItem?.label = state.quitLabel;
   }
 
   void _onWindowEvent(WindowEvent event) {
@@ -255,7 +309,7 @@ class DesktopTrayController {
   }
 
   /// Releases decoded image & backdrop GPU caches while hidden in the tray so
-  /// background playback keeps Windows RAM lean.
+  /// background playback keeps desktop RAM lean.
   void _trimBackgroundCaches() {
     PaintingBinding.instance.imageCache.clear();
     NowPlayingBackdrop.clearCache();
@@ -302,6 +356,7 @@ class DesktopTrayController {
   Future<void> quitApp() async {
     if (_quitting || _disposed) return;
     _quitting = true;
+    _syncMacOsCloseToTray(const DesktopTraySettings(trayEnabled: false));
     try {
       _ref.read(playerActionsProvider).pause();
     } catch (error) {
@@ -335,9 +390,11 @@ class DesktopTrayController {
     final image = _trayImage;
     _trayIcon = null;
     _trayImage = null;
+    _windowItem = null;
     _playPauseItem = null;
     _previousItem = null;
     _nextItem = null;
+    _quitItem = null;
     image?.dispose();
     icon?.setContextMenu(null);
     icon?.dispose();
@@ -346,6 +403,7 @@ class DesktopTrayController {
   void dispose() {
     if (_disposed) return;
     _disposed = true;
+    _syncMacOsCloseToTray(const DesktopTraySettings(trayEnabled: false));
     final listener = _closeListener;
     if (listener != null) {
       _window?.removeListener(listener);

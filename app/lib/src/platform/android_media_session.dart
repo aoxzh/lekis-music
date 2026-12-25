@@ -62,6 +62,9 @@ class LekisAudioHandler extends BaseAudioHandler with SeekHandler {
   int _durationMs = 0;
   int _positionMs = 0;
   DateTime _positionAt = DateTime.now();
+  RepeatModeDto _repeat = RepeatModeDto.off;
+  ShuffleModeDto _shuffle = ShuffleModeDto.off;
+  bool _loved = false;
 
   /// 上一次推给系统的状态是否是「播放中」（用来判断何时申请音频焦点）。
   bool _wasPlaying = false;
@@ -80,6 +83,8 @@ class LekisAudioHandler extends BaseAudioHandler with SeekHandler {
     await _initAudioSession();
 
     final snap = core.playbackSnapshot();
+    _repeat = snap.repeat;
+    _shuffle = snap.shuffle;
     _applyPlayback(
       state: snap.state,
       trackId: snap.trackId,
@@ -104,6 +109,15 @@ class LekisAudioHandler extends BaseAudioHandler with SeekHandler {
             );
           case CoreEventDto_PositionTick(:final positionMs):
             _applyTick(positionMs.toInt());
+          case CoreEventDto_PlaybackOptionsChanged(
+            :final repeat,
+            :final shuffle,
+          ):
+            _applyOptions(repeat: repeat, shuffle: shuffle);
+          case CoreEventDto_LibraryChanged(:final scope):
+            if (scope == LibraryScopeDto.userState && _trackId != null) {
+              unawaited(_refreshCurrentLoved(_trackId!));
+            }
           default:
             break;
         }
@@ -223,6 +237,41 @@ class LekisAudioHandler extends BaseAudioHandler with SeekHandler {
     _pushPlaybackState();
   }
 
+  void _applyOptions({
+    required RepeatModeDto repeat,
+    required ShuffleModeDto shuffle,
+  }) {
+    if (_repeat == repeat && _shuffle == shuffle) return;
+    _repeat = repeat;
+    _shuffle = shuffle;
+    _pushPlaybackState();
+    _syncMediaItemLoopMode();
+  }
+
+  void _syncMediaItemLoopMode() {
+    final current = mediaItem.value;
+    if (current == null) return;
+    final updatedExtras = <String, dynamic>{
+      ...?current.extras,
+      'vivomusicmix.media.metadata.LOOP_MODE': _vivoLoopMode(_shuffle, _repeat),
+    };
+    mediaItem.add(current.copyWith(extras: updatedExtras));
+  }
+
+  Future<void> _refreshCurrentLoved(int trackId) async {
+    try {
+      final track = await core.getTrack(trackId: trackId);
+      if (_trackId != trackId || track.loved == _loved) return;
+      _loved = track.loved;
+      final current = mediaItem.value;
+      if (current != null && current.id == 'track:$trackId') {
+        mediaItem.add(current.copyWith(rating: Rating.newHeartRating(_loved)));
+      }
+    } catch (e) {
+      debugPrint('media session: refresh loved($trackId) failed: $e');
+    }
+  }
+
   void _pushPlaybackState() {
     final playing = _isPlaying(_state);
     final processing = switch (_state) {
@@ -278,9 +327,14 @@ class LekisAudioHandler extends BaseAudioHandler with SeekHandler {
           MediaAction.seek,
           MediaAction.seekForward,
           MediaAction.seekBackward,
+          MediaAction.setRating,
+          MediaAction.setRepeatMode,
+          MediaAction.setShuffleMode,
         },
         processingState: processing,
         playing: playing,
+        repeatMode: repeatModeToAudioService(_repeat),
+        shuffleMode: shuffleModeToAudioService(_shuffle),
         updatePosition: Duration(milliseconds: _positionMs),
         updateTime: _positionAt,
         speed: 1.0,
@@ -291,6 +345,7 @@ class LekisAudioHandler extends BaseAudioHandler with SeekHandler {
   Future<void> _updateMediaItem(int? trackId, int durationMs) async {
     final seq = ++_metadataSeq;
     if (trackId == null) {
+      _loved = false;
       mediaItem.add(null);
       AndroidPlayerWidget.instance.clearTrack();
       return;
@@ -318,11 +373,10 @@ class LekisAudioHandler extends BaseAudioHandler with SeekHandler {
       final artists = overlay?.artists ?? track.artists;
       final ms = durationMs > 0 ? durationMs : track.durationMs.toInt();
       final snap = core.playbackSnapshot();
-      final vivoLoopMode = switch ((snap.shuffle, snap.repeat)) {
-        (ShuffleModeDto.off, RepeatModeDto.one) => 2, // LOOP_MODE_SINGLE
-        (ShuffleModeDto.off, _) => 1, // LOOP_MODE_LIST
-        _ => 3, // LOOP_MODE_RANDOM
-      };
+      _repeat = snap.repeat;
+      _shuffle = snap.shuffle;
+      _loved = track.loved;
+      final vivoLoopMode = _vivoLoopMode(_shuffle, _repeat);
       final title = overlay?.title ?? track.title;
       final album = overlay?.albumTitle ?? track.albumTitle;
       AndroidPlayerWidget.instance.setTrack(
@@ -339,7 +393,7 @@ class LekisAudioHandler extends BaseAudioHandler with SeekHandler {
           album: album,
           duration: ms > 0 ? Duration(milliseconds: ms) : null,
           artUri: artUri,
-          rating: const Rating.newHeartRating(false),
+          rating: Rating.newHeartRating(track.loved),
           extras: {
             // vivo / iQOO OriginOS 原子随身听与原子岛（com.vivo.musicwidgetmix）协议字段：
             // play_control(0) | music_info(1) | music_image(2) | seek_position(4) |
@@ -382,6 +436,42 @@ class LekisAudioHandler extends BaseAudioHandler with SeekHandler {
   Future<void> seek(Duration position) async {
     final ms = position.inMilliseconds < 0 ? 0 : position.inMilliseconds;
     _safe(() => core.seek(positionMs: BigInt.from(ms)));
+  }
+
+  @override
+  Future<void> setRating(Rating rating, [Map<String, dynamic>? extras]) async {
+    final trackId = _trackId;
+    if (trackId == null || trackId <= 0) return;
+    final loved = ratingToLoved(rating);
+    try {
+      await core.setLoved(trackId: trackId, loved: loved);
+      if (_trackId != trackId) return;
+      _loved = loved;
+      final current = mediaItem.value;
+      if (current != null && current.id == 'track:$trackId') {
+        mediaItem.add(current.copyWith(rating: Rating.newHeartRating(loved)));
+      }
+    } catch (e) {
+      debugPrint('media session: setRating($trackId, $loved) failed: $e');
+    }
+  }
+
+  @override
+  Future<void> setRepeatMode(AudioServiceRepeatMode repeatMode) async {
+    final mode = repeatModeFromAudioService(repeatMode);
+    _repeat = mode;
+    _safe(() => core.setRepeat(mode: mode));
+    _pushPlaybackState();
+    _syncMediaItemLoopMode();
+  }
+
+  @override
+  Future<void> setShuffleMode(AudioServiceShuffleMode shuffleMode) async {
+    final mode = shuffleModeFromAudioService(shuffleMode);
+    _shuffle = mode;
+    _safe(() => core.setShuffle(mode: mode));
+    _pushPlaybackState();
+    _syncMediaItemLoopMode();
   }
 
   @override
@@ -484,7 +574,9 @@ class LekisAudioHandler extends BaseAudioHandler with SeekHandler {
             .toList();
       }
       if (parentMediaId.startsWith('lekis:playlist:')) {
-        final id = int.tryParse(parentMediaId.substring('lekis:playlist:'.length));
+        final id = int.tryParse(
+          parentMediaId.substring('lekis:playlist:'.length),
+        );
         if (id == null) return const [];
         final entries = await core.playlistItems(
           playlistId: id,
@@ -499,13 +591,23 @@ class LekisAudioHandler extends BaseAudioHandler with SeekHandler {
       if (parentMediaId.startsWith('lekis:album:')) {
         final id = int.tryParse(parentMediaId.substring('lekis:album:'.length));
         if (id == null) return const [];
-        final tracks = await core.albumTracks(albumId: id, offset: 0, limit: 200);
+        final tracks = await core.albumTracks(
+          albumId: id,
+          offset: 0,
+          limit: 200,
+        );
         return tracks.map((t) => _trackToMediaItem(t, 'album:$id')).toList();
       }
       if (parentMediaId.startsWith('lekis:artist:')) {
-        final id = int.tryParse(parentMediaId.substring('lekis:artist:'.length));
+        final id = int.tryParse(
+          parentMediaId.substring('lekis:artist:'.length),
+        );
         if (id == null) return const [];
-        final tracks = await core.artistTracks(artistId: id, offset: 0, limit: 150);
+        final tracks = await core.artistTracks(
+          artistId: id,
+          offset: 0,
+          limit: 150,
+        );
         return tracks.map((t) => _trackToMediaItem(t, 'artist:$id')).toList();
       }
     } catch (e) {
@@ -558,7 +660,11 @@ class LekisAudioHandler extends BaseAudioHandler with SeekHandler {
       } else if (scope.startsWith('album:')) {
         final albumId = int.tryParse(scope.substring('album:'.length));
         if (albumId != null) {
-          final rows = await core.albumTracks(albumId: albumId, offset: 0, limit: 200);
+          final rows = await core.albumTracks(
+            albumId: albumId,
+            offset: 0,
+            limit: 200,
+          );
           final ids = rows.map((r) => r.id).toList();
           final idx = ids.indexOf(trackId);
           if (idx >= 0) {
@@ -569,7 +675,11 @@ class LekisAudioHandler extends BaseAudioHandler with SeekHandler {
       } else if (scope.startsWith('artist:')) {
         final artistId = int.tryParse(scope.substring('artist:'.length));
         if (artistId != null) {
-          final rows = await core.artistTracks(artistId: artistId, offset: 0, limit: 200);
+          final rows = await core.artistTracks(
+            artistId: artistId,
+            offset: 0,
+            limit: 200,
+          );
           final ids = rows.map((r) => r.id).toList();
           final idx = ids.indexOf(trackId);
           if (idx >= 0) {
@@ -580,7 +690,11 @@ class LekisAudioHandler extends BaseAudioHandler with SeekHandler {
       } else if (scope.startsWith('playlist:')) {
         final plId = int.tryParse(scope.substring('playlist:'.length));
         if (plId != null) {
-          final items = await core.playlistItems(playlistId: plId, offset: 0, limit: 300);
+          final items = await core.playlistItems(
+            playlistId: plId,
+            offset: 0,
+            limit: 300,
+          );
           final ids = items
               .where((e) => e.track != null)
               .map((e) => e.track!.id)
@@ -603,45 +717,15 @@ class LekisAudioHandler extends BaseAudioHandler with SeekHandler {
     String query, [
     Map<String, dynamic>? extras,
   ]) async {
-    try {
-      final trimmed = query.trim();
-      if (trimmed.isEmpty) {
-        final recent = await core.recentlyPlayed(limit: 50);
-        if (recent.isNotEmpty) {
-          core.playTracks(
-            trackIds: Int64List.fromList(recent.map((t) => t.id).toList()),
-            start: 0,
-          );
-        }
-        return;
-      }
-      final results = await core.search(text: trimmed, limit: 30);
-      if (results.tracks.isNotEmpty) {
-        core.playTracks(
-          trackIds: Int64List.fromList(
-            results.tracks.map((t) => t.id).toList(),
-          ),
-          start: 0,
-        );
-        return;
-      }
-      if (results.albums.isNotEmpty) {
-        await core.playContext(
-          context: PlayContextDto.album(albumId: results.albums.first.id),
-          startIndex: 0,
-        );
-        return;
-      }
-      if (results.artists.isNotEmpty) {
-        await core.playContext(
-          context: PlayContextDto.artist(artistId: results.artists.first.id),
-          startIndex: 0,
-        );
-      }
-    } catch (e) {
-      debugPrint('media session: playFromSearch($query) failed: $e');
-    }
+    await playFromMediaSearch(query, extras: extras);
   }
+
+  static int _vivoLoopMode(ShuffleModeDto shuffle, RepeatModeDto repeat) =>
+      switch ((shuffle, repeat)) {
+        (ShuffleModeDto.off, RepeatModeDto.one) => 2, // LOOP_MODE_SINGLE
+        (ShuffleModeDto.off, _) => 1, // LOOP_MODE_LIST
+        _ => 3, // LOOP_MODE_RANDOM
+      };
 
   static bool _isPlaying(PlaybackStateDto s) =>
       s == PlaybackStateDto.playing ||
@@ -654,5 +738,122 @@ class LekisAudioHandler extends BaseAudioHandler with SeekHandler {
     } catch (e) {
       debugPrint('media session: core call failed: $e');
     }
+  }
+}
+
+/// 将核心循环模式映射到 `audio_service`。
+@visibleForTesting
+AudioServiceRepeatMode repeatModeToAudioService(RepeatModeDto mode) =>
+    switch (mode) {
+      RepeatModeDto.off => AudioServiceRepeatMode.none,
+      RepeatModeDto.all => AudioServiceRepeatMode.all,
+      RepeatModeDto.one => AudioServiceRepeatMode.one,
+    };
+
+/// 将系统 `audio_service` 循环模式映射到核心。
+@visibleForTesting
+RepeatModeDto repeatModeFromAudioService(AudioServiceRepeatMode mode) =>
+    switch (mode) {
+      AudioServiceRepeatMode.none => RepeatModeDto.off,
+      AudioServiceRepeatMode.one => RepeatModeDto.one,
+      AudioServiceRepeatMode.all ||
+      AudioServiceRepeatMode.group => RepeatModeDto.all,
+    };
+
+/// 将核心随机模式映射到 `audio_service`。
+@visibleForTesting
+AudioServiceShuffleMode shuffleModeToAudioService(ShuffleModeDto mode) =>
+    switch (mode) {
+      ShuffleModeDto.off => AudioServiceShuffleMode.none,
+      ShuffleModeDto.random ||
+      ShuffleModeDto.smart => AudioServiceShuffleMode.all,
+    };
+
+/// 将系统 `audio_service` 随机模式映射到核心。
+@visibleForTesting
+ShuffleModeDto shuffleModeFromAudioService(AudioServiceShuffleMode mode) =>
+    switch (mode) {
+      AudioServiceShuffleMode.none => ShuffleModeDto.off,
+      AudioServiceShuffleMode.all ||
+      AudioServiceShuffleMode.group => ShuffleModeDto.random,
+    };
+
+/// 把 Android MediaSession 评分（Heart / Thumb / Percentage / Stars）转为收藏状态。
+@visibleForTesting
+bool ratingToLoved(Rating rating) => switch (rating.getRatingStyle()) {
+  RatingStyle.heart => rating.hasHeart(),
+  RatingStyle.thumbUpDown => rating.isThumbUp(),
+  RatingStyle.percentage => rating.getPercentRating() > 0,
+  RatingStyle.range3stars ||
+  RatingStyle.range4stars ||
+  RatingStyle.range5stars => rating.getStarRating() > 0,
+  RatingStyle.none => false,
+};
+
+/// 语音搜歌直达播放：供 Android Auto `MediaSession.playFromSearch` 与
+/// `MainActivity` 接收到的 `android.media.action.MEDIA_PLAY_FROM_SEARCH` 共用。
+Future<void> playFromMediaSearch(
+  String query, {
+  Map<String, dynamic>? extras,
+}) async {
+  try {
+    var trimmed = query.trim();
+    if (trimmed.isEmpty && extras != null) {
+      final parts = [
+        extras['title'],
+        extras['artist'],
+        extras['album'],
+      ].whereType<String>().map((s) => s.trim()).where((s) => s.isNotEmpty);
+      trimmed = parts.join(' ');
+    }
+    if (trimmed.isEmpty) {
+      final recent = await core.recentlyPlayed(limit: 50);
+      if (recent.isNotEmpty) {
+        core.playTracks(
+          trackIds: Int64List.fromList(recent.map((t) => t.id).toList()),
+          start: 0,
+        );
+      }
+      return;
+    }
+
+    final results = await core.search(text: trimmed, limit: 30);
+    final focus = (extras?['focus'] as String?)?.toLowerCase() ?? '';
+    if (focus.contains('artist') && results.artists.isNotEmpty) {
+      await core.playContext(
+        context: PlayContextDto.artist(artistId: results.artists.first.id),
+        startIndex: 0,
+      );
+      return;
+    }
+    if (focus.contains('album') && results.albums.isNotEmpty) {
+      await core.playContext(
+        context: PlayContextDto.album(albumId: results.albums.first.id),
+        startIndex: 0,
+      );
+      return;
+    }
+    if (results.tracks.isNotEmpty) {
+      core.playTracks(
+        trackIds: Int64List.fromList(results.tracks.map((t) => t.id).toList()),
+        start: 0,
+      );
+      return;
+    }
+    if (results.albums.isNotEmpty) {
+      await core.playContext(
+        context: PlayContextDto.album(albumId: results.albums.first.id),
+        startIndex: 0,
+      );
+      return;
+    }
+    if (results.artists.isNotEmpty) {
+      await core.playContext(
+        context: PlayContextDto.artist(artistId: results.artists.first.id),
+        startIndex: 0,
+      );
+    }
+  } catch (e) {
+    debugPrint('media session: playFromMediaSearch($query) failed: $e');
   }
 }

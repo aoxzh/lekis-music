@@ -1,5 +1,8 @@
-// Keeps the native window caption (title bar) in the app's brightness and
+// Keeps the native window caption (title bar) in the app's brightness,
+// localizes Windows taskbar thumbnail tooltips & Jump List labels, and
 // synchronizes the Windows Taskbar thumbnail toolbar (ITaskbarList3, PTF-01).
+
+import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -7,11 +10,36 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../bridge/core_api.dart' as core;
+import '../features/now_playing/fullscreen_stage_page.dart';
 import '../features/player/player_providers.dart';
 import '../l10n/app_l10n.dart';
 
+/// Builds localized taskbar thumbnail tooltips and Jump List labels for the
+/// Windows runner (`lekis/window` -> `setTaskbarLabels`).
+@visibleForTesting
+Map<String, String> buildWindowsTaskbarLabels(L10n l10n) => <String, String>{
+  'previous': l10n.pick('上一首', 'Previous', zhTw: '上一首', ja: '前の曲'),
+  'play': l10n.pick('播放', 'Play', zhTw: '播放', ja: '再生'),
+  'pause': l10n.pick('暂停', 'Pause', zhTw: '暫停', ja: '一時停止'),
+  'next': l10n.pick('下一首', 'Next', zhTw: '下一首', ja: '次の曲'),
+  'jumpPlayPause': l10n.pick(
+    '播放 / 暂停',
+    'Play / Pause',
+    zhTw: '播放 / 暫停',
+    ja: '再生 / 一時停止',
+  ),
+  'jumpNext': l10n.pick('下一首', 'Next Track', zhTw: '下一首', ja: '次の曲'),
+  'jumpFullscreen': l10n.pick(
+    '全屏播放舞台',
+    'Now Playing Stage',
+    zhTw: '全螢幕播放舞台',
+    ja: 'フルスクリーンステージ',
+  ),
+};
+
 /// Tells the Windows runner to paint its caption light or dark and keeps the
-/// native window title aligned with the active language. A no-op on non-Windows.
+/// native window title, taskbar tooltips, and Jump List labels aligned with
+/// the active language. Also syncs window title on macOS.
 class WindowCaptionSync extends StatefulWidget {
   const WindowCaptionSync({super.key, required this.child});
 
@@ -26,14 +54,28 @@ class WindowCaptionSync extends StatefulWidget {
 class _WindowCaptionSyncState extends State<WindowCaptionSync> {
   Brightness? _sent;
   String? _sentTitle;
+  String? _sentLabelsSignature;
 
   bool get _isWindows =>
       !kIsWeb && defaultTargetPlatform == TargetPlatform.windows;
+  bool get _isMacOS => !kIsWeb && defaultTargetPlatform == TargetPlatform.macOS;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    if (!_isWindows && !_isMacOS) return;
+
+    final l10n = context.l10n;
+    final title = l10n.appName;
+    if (title != _sentTitle) {
+      _sentTitle = title;
+      WindowCaptionSync._channel
+          .invokeMethod<void>('setWindowTitle', title)
+          .catchError((Object _) {});
+    }
+
     if (!_isWindows) return;
+
     final brightness = Theme.of(context).brightness;
     if (brightness != _sent) {
       _sent = brightness;
@@ -41,11 +83,13 @@ class _WindowCaptionSyncState extends State<WindowCaptionSync> {
           .invokeMethod<void>('setDarkCaption', brightness == Brightness.dark)
           .catchError((Object _) {});
     }
-    final title = context.l10n.appName;
-    if (title != _sentTitle) {
-      _sentTitle = title;
+
+    final labels = buildWindowsTaskbarLabels(l10n);
+    final signature = labels.values.join('|');
+    if (signature != _sentLabelsSignature) {
+      _sentLabelsSignature = signature;
       WindowCaptionSync._channel
-          .invokeMethod<void>('setWindowTitle', title)
+          .invokeMethod<void>('setTaskbarLabels', labels)
           .catchError((Object _) {});
     }
   }
@@ -55,7 +99,7 @@ class _WindowCaptionSyncState extends State<WindowCaptionSync> {
 }
 
 /// Syncs playback state to the Windows Taskbar thumbnail toolbar (`ITaskbarList3`)
-/// and handles clicks coming back from the taskbar buttons.
+/// and handles clicks & Jump List actions coming back from the runner.
 class WindowsTaskbarSync extends ConsumerStatefulWidget {
   const WindowsTaskbarSync({super.key, required this.child});
 
@@ -87,6 +131,40 @@ class _WindowsTaskbarSyncState extends ConsumerState<WindowsTaskbarSync> {
     super.dispose();
   }
 
+  NavigatorState? _findRootNavigator() {
+    if (!mounted) return null;
+    final ancestor = Navigator.maybeOf(context, rootNavigator: true);
+    if (ancestor != null) return ancestor;
+    NavigatorState? descendant;
+    void visit(Element element) {
+      if (descendant != null) return;
+      if (element is StatefulElement && element.state is NavigatorState) {
+        descendant = element.state as NavigatorState;
+        return;
+      }
+      element.visitChildren(visit);
+    }
+
+    (context as Element).visitChildren(visit);
+    return descendant;
+  }
+
+  void _toggleFullscreenStage() {
+    final nav = _findRootNavigator();
+    if (nav == null) return;
+    var poppedStage = false;
+    nav.popUntil((route) {
+      if (route.settings.name == '/fullscreen-stage') {
+        poppedStage = true;
+        return false;
+      }
+      return true;
+    });
+    if (!poppedStage && ref.read(playbackProvider).hasTrack) {
+      unawaited(nav.push(FullscreenStagePage.route()));
+    }
+  }
+
   Future<dynamic> _onWindowCall(MethodCall call) async {
     if (call.method != 'taskbarAction') return null;
     final action = call.arguments as String?;
@@ -103,6 +181,8 @@ class _WindowsTaskbarSyncState extends ConsumerState<WindowsTaskbarSync> {
           } else {
             core.play();
           }
+        case 'fullscreen':
+          _toggleFullscreenStage();
       }
     } catch (_) {}
     return null;

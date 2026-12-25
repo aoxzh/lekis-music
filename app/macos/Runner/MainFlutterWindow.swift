@@ -6,6 +6,7 @@ class MainFlutterWindow: NSWindow, NSDraggingDestination {
   private var videoChannel: FlutterMethodChannel?
   private var dropChannel: FlutterMethodChannel?
   private var openAudioChannel: FlutterMethodChannel?
+  private var windowChannel: FlutterMethodChannel?
   private let videoPlayer = VideoPlayerWindow()
 
   override func awakeFromNib() {
@@ -43,6 +44,11 @@ class MainFlutterWindow: NSWindow, NSDraggingDestination {
       binaryMessenger: flutterViewController.engine.binaryMessenger)
     openAudioChannel = openChannel
     (NSApp.delegate as? AppDelegate)?.attachOpenAudioChannel(openChannel)
+    let winChannel = FlutterMethodChannel(
+      name: "lekis/window",
+      binaryMessenger: flutterViewController.engine.binaryMessenger)
+    windowChannel = winChannel
+    (NSApp.delegate as? AppDelegate)?.attachWindowChannel(winChannel)
     registerForDraggedTypes([.fileURL])
     let center = NotificationCenter.default
     center.addObserver(self, selector: #selector(closeVideo), name: NSWindow.willCloseNotification,

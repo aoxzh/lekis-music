@@ -42,9 +42,18 @@ void main() {
       expect(profile.prefersSheets, isTrue, reason: '$p');
       expect(profile.hasSystemVolume, isTrue, reason: '$p');
     }
-    // Only the tray differs between desktops, and only by implementation.
+    // Desktop platforms all support the system tray / menu-bar icon; mobile does not.
     expect(UiProfile.forPlatform(TargetPlatform.windows).supportsTray, isTrue);
-    expect(UiProfile.forPlatform(TargetPlatform.linux).supportsTray, isFalse);
+    expect(UiProfile.forPlatform(TargetPlatform.macOS).supportsTray, isTrue);
+    expect(UiProfile.forPlatform(TargetPlatform.linux).supportsTray, isTrue);
+    expect(UiProfile.forPlatform(TargetPlatform.android).supportsTray, isFalse);
+    expect(UiProfile.forPlatform(TargetPlatform.iOS).supportsTray, isFalse);
+
+    // Wide adaptive 3-pane shell is unlocked for both desktop and wide Android tablets.
+    expect(UiProfile.forPlatform(TargetPlatform.android).desktopShell, isTrue);
+    expect(UiProfile.forPlatform(TargetPlatform.windows).desktopShell, isTrue);
+    expect(UiProfile.forPlatform(TargetPlatform.macOS).desktopShell, isTrue);
+    expect(UiProfile.forPlatform(TargetPlatform.linux).desktopShell, isTrue);
   });
 
   test('tab bar always resolves to flat on every profile', () {

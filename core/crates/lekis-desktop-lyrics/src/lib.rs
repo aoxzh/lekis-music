@@ -9,13 +9,12 @@
 //! - 只有在播放且有逐字填充时才按显示器刷新率重绘；逐行歌词只在换行时重绘，
 //!   暂停 / 隐藏时线程阻塞在消息循环里。
 //! - 平台相关部分在 `Platform` 后面：Windows 用 Win32 分层窗口 + Direct2D/DirectWrite；
-//!   macOS 用主线程 AppKit NSPanel；Linux 等平台暂未实现。
+//!   macOS 用主线程 AppKit NSPanel；Linux 用 GTK3 + Cairo/Pango 透明悬浮窗（运行时 dlopen）。
 
 pub mod model;
 pub mod placement;
 pub mod timeline;
 
-#[cfg(target_os = "linux")]
 mod linux;
 #[cfg(target_os = "macos")]
 mod mac;
@@ -55,7 +54,10 @@ impl Shared {
         self.state.lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    #[cfg_attr(not(any(target_os = "windows", target_os = "macos")), allow(dead_code))]
+    #[cfg_attr(
+        not(any(target_os = "windows", target_os = "macos", target_os = "linux")),
+        allow(dead_code)
+    )]
     pub(crate) fn emit(&self, event: Event) {
         let handler = self
             .handler
