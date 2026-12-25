@@ -4,8 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Lekis Music · 月兔音乐 — Open-Source Local &amp; NAS Lossless Music Player</title>
-  <meta name="description" content="Lekis Music (月兔音乐) v1.0.0 — Open-source (MPL-2.0), cross-platform local &amp; NAS lossless music player built with Rust and Flutter. Zero-server SMB/WebDAV/NFS/SFTP/DLNA, Navidrome/Jellyfin/Plex PIN, WASAPI &amp; USB DAC bit-perfect, Android Car Mode, Declarative Community Rules, Desktop Drag-and-Drop, 4 Languages." />
-  <meta name="keywords" content="Lekis Music, 月兔音乐, v1.0.0, NAS music player, lossless music player, SMB, WebDAV, NFS, SFTP, DLNA, Navidrome, Jellyfin, Plex PIN, WASAPI bit-perfect, USB DAC, Android Car Mode, Android Auto, Rust Flutter, community plugins" />
+  <meta name="description" content="Lekis Music (月兔音乐) v1.5.0 — Open-source (MPL-2.0), cross-platform local &amp; NAS lossless music player built with Rust and Flutter. Zero-server SMB/WebDAV/NFS/SFTP/DLNA with on-demand browsing, VLC-style local auto-scan, 17-format Default Audio Player, Braun Portable CD Player, redesigned Mini Player, Command Palette, Navidrome/Jellyfin/Plex PIN, WASAPI &amp; USB DAC bit-perfect, Android Car Mode, Internet Archive &amp; Declarative Community Rules." />
+  <meta name="keywords" content="Lekis Music, 月兔音乐, v1.5.0, NAS music player, lossless music player, SMB, WebDAV, NFS, SFTP, DLNA, Navidrome, Jellyfin, Plex PIN, WASAPI bit-perfect, USB DAC, Braun CD Player, Command Palette, Default Audio Player, Android Car Mode, Android Auto, Rust Flutter, community plugins" />
   <meta name="theme-color" content="#060711" />
   <meta name="color-scheme" content="dark light" />
   <link rel="canonical" href="https://lekis.aoxzh.org/" />
@@ -35,12 +35,12 @@
     "operatingSystem": "Android, Windows, macOS, Linux",
     "license": "https://www.mozilla.org/en-US/MPL/2.0/",
     "url": "https://lekis.aoxzh.org/",
-    "downloadUrl": "https://github.com/aoxzh/lekis-music/releases/tag/v1.0.0",
-    "softwareVersion": "1.0.0",
+    "downloadUrl": "https://github.com/aoxzh/lekis-music/releases/tag/v1.5.0",
+    "softwareVersion": "1.5.0",
     "isAccessibleForFree": true,
     "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
     "author": { "@type": "Person", "name": "aoxzh", "url": "https://x.com/aoxzh" },
-    "description": "Open-source, privacy-first local and NAS lossless music player built with Rust and Flutter. v1.0.0 formal release supporting Local folders with desktop drag-and-drop, SMB, WebDAV, NFS, SFTP, DLNA MediaServer & local DLNA MediaRenderer receiver, OpenSubsonic (Navidrome), Jellyfin, Emby, and Plex PIN login, Declarative Community Rules (API 1.3), Android Car Head-Unit Mode & Android Auto, EBU R128 loudness, full HLC sync, and 4 languages."
+    "description": "Open-source, privacy-first local and NAS lossless music player built with Rust and Flutter. v1.5.0 supporting VLC-style local music auto-scan, 17-format Default Audio Player & Open-With, redesigned album-tinted Desktop Mini Player, Braun-style Portable CD Player, on-demand SMB/WebDAV/NFS/SFTP browsing, Quick Command Palette (Ctrl+K), built-in Internet Archive Open Audio plugin, OpenSubsonic (Navidrome), Jellyfin, Emby, and Plex PIN login, Declarative Community Rules (API 1.3), Android Car Head-Unit Mode & Android Auto, EBU R128 loudness, full HLC sync, and 4 languages."
   }
   </script>
 
@@ -1081,9 +1081,9 @@
   </svg>
 
   <div class="announce">
-    <span class="en">🎉 Lekis Music v1.0.0 Formal Release is here — Declarative Community Source Rules, Desktop Drag-and-Drop &amp; F11 Stage, Android Car Mode, DLNA Server &amp; Local Receiver, Plex PIN, iTunes/Spotify Import &amp; 4 Languages!</span>
-    <span class="zh">🎉 月兔音乐 v1.0.0 正式版发布——声明式社区音源规则、桌面拖拽播放与 F11 全屏舞台、安卓车机大屏模式、DLNA 双向投屏、Plex 扫码登录、iTunes/Spotify 歌单导入与完整四语支持！</span>
-    <a href="#download"><span class="en">Download v1.0.0 →</span><span class="zh">下载 v1.0.0 →</span></a>
+    <span class="en">🎉 Lekis Music v1.5.0 is here — Redesigned Album-Tinted Mini Player, VLC-Style Local Auto-Scan, 17-Format Default Audio Player, Braun Portable CD Player, On-Demand NAS Browse, Ctrl+K Command Palette &amp; Internet Archive Plugin!</span>
+    <span class="zh">🎉 月兔音乐 v1.5.0 发布——桌面 Mini 播放器全面重做、VLC 风格主动扫库、17 种格式默认音频播放器、博朗风便携 CD 机、NAS 按需浏览直播、Ctrl+K 快捷命令面板与内置 Internet Archive 插件！</span>
+    <a href="#download"><span class="en">Download v1.5.0 →</span><span class="zh">下载 v1.5.0 →</span></a>
   </div>
 
   <header>
@@ -1128,8 +1128,8 @@
           <div class="cta-row">
             <a class="btn btn-moon" href="#download">
               <svg aria-hidden="true"><use href="#i-download"/></svg>
-              <span class="en">Download v1.0.0</span>
-              <span class="zh">立即下载 v1.0.0</span>
+              <span class="en">Download v1.5.0</span>
+              <span class="zh">立即下载 v1.5.0</span>
             </a>
             <a class="btn btn-glass" href="https://github.com/aoxzh/lekis-music" target="_blank" rel="noopener">
               <svg aria-hidden="true"><use href="#i-github"/></svg>
@@ -1164,7 +1164,7 @@
 
       <div class="container">
         <div class="stats lg-surface">
-          <div class="stat"><strong class="grad-text">v1.0</strong><span class="en">formal release</span><span class="zh">正式版发布</span></div>
+          <div class="stat"><strong class="grad-text">v1.5</strong><span class="en">latest release</span><span class="zh">最新正式版</span></div>
           <div class="stat"><strong class="grad-text">100k+</strong><span class="en">tracks · 0.3s start</span><span class="zh">曲库 0.3 秒冷启</span></div>
           <div class="stat"><strong class="grad-text">4</strong><span class="en">languages · 4 OS</span><span class="zh">四语 · 全桌面车机</span></div>
           <div class="stat"><strong class="grad-text">0</strong><span class="en">telemetry or ads</span><span class="zh">遥测与广告</span></div>
@@ -1187,14 +1187,14 @@
             </div>
           </div>
           <div class="shot-stage">
-            <img id="shotImg" role="tabpanel" src="assets/shots/desktop-now-playing-walkman.webp" width="1600" height="965" alt="Lekis Music v1.0.0 UI Preview" decoding="async" />
+            <img id="shotImg" role="tabpanel" src="assets/shots/desktop-now-playing-walkman.webp" width="1600" height="965" alt="Lekis Music v1.5.0 UI Preview" decoding="async" />
           </div>
         </div>
         <div class="showcase-wrap lg-surface" style="margin-top: 22px;">
           <div class="showcase-bar" style="justify-content: space-between; flex-wrap: wrap; gap: 10px;">
             <span style="font-size: 0.9rem; font-weight: 700; color: var(--text);">
-              <span class="en">🎬 Lekis Music v1.0.0 — 60-Second Bilingual Official Showcase</span>
-              <span class="zh">🎬 月兔音乐 v1.0.0 · 60 秒中英双语正式版宣传片</span>
+              <span class="en">🎬 Lekis Music — 60-Second Bilingual Official Showcase</span>
+              <span class="zh">🎬 月兔音乐 · 60 秒中英双语官方宣传片</span>
             </span>
             <span style="font-size: 0.8rem; color: var(--muted);">1080p · H.264 · 中文 / EN</span>
           </div>
@@ -1218,8 +1218,8 @@
         <div class="bento">
           <div class="card lg-surface">
             <div class="card-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01M11 7.5h6M11 16.5h6"/></svg></div>
-            <h3><span class="en">Zero-Server NAS Direct Play</span><span class="zh">免部署直连 NAS 与媒体服务器</span></h3>
-            <p><span class="en">Play directly from Local folders, SMB, WebDAV, NFSv3, and SFTP with LAN auto-discovery (mDNS / WS-Discovery / SSDP) and automatic Home/Away failover — plus native OpenSubsonic, Jellyfin, Emby, and Plex support.</span><span class="zh">原生直连本机、SMB、WebDAV、NFSv3、SFTP，内置局域网自动发现与内外网故障切换，同时支持 OpenSubsonic（Navidrome）、Jellyfin、Emby 与 Plex。</span></p>
+            <h3><span class="en">Zero-Server NAS, On-Demand Browse &amp; Auto-Scan</span><span class="zh">免部署直连 NAS、按需浏览与主动扫库</span></h3>
+            <p><span class="en">Browse and stream directly from Local folders, SMB, WebDAV, NFSv3, and SFTP on demand without mandatory full scans, auto-discover local music on startup (VLC-style), set Lekis as your Default Audio Player for 17 formats, or connect OpenSubsonic, Jellyfin, Emby, and Plex.</span><span class="zh">直连本机、SMB、WebDAV、NFSv3 与 SFTP，支持免扫描按需远程浏览直播、VLC 风格启动主动扫描本机音乐与 17 种格式默认音频播放器注册，同时原生接入 OpenSubsonic、Jellyfin、Emby 与 Plex。</span></p>
           </div>
           <div class="card lg-surface">
             <div class="card-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12h2l2-6 3 14 3-10 2 5 2-3h6"/></svg></div>
@@ -1243,8 +1243,8 @@
           </div>
           <div class="card lg-surface">
             <div class="card-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 4.5 6v5.5c0 4.5 3.2 8.2 7.5 9.5 4.3-1.3 7.5-5 7.5-9.5V6L12 3Z"/><path d="m9 12 2 2 4-4"/></svg></div>
-            <h3><span class="en">Privacy-First &amp; Craft</span><span class="zh">隐私优先与细节打磨</span></h3>
-            <p><span class="en">MPL-2.0 open source, zero accounts, zero tracking, zero ads, no Google Play Services. Features Braun-style Portable CD Player, Cassette &amp; foldable Walkman deck styles, crisp unified Material 3 UI, and a local JS plugin host.</span><span class="zh">MPL-2.0 开源，无账号、无遥测、无广告、无 Google 服务依赖；支持博朗风便携 CD 机 / 磁带 / 折叠屏随身听卡座、纯粹统一的 Material 3 界面与本地 JS 插件宿主。</span></p>
+            <h3><span class="en">Privacy-First, Braun CD Player &amp; Command Palette</span><span class="zh">隐私优先、博朗 CD 机与快捷命令面板</span></h3>
+            <p><span class="en">MPL-2.0 open source, zero accounts, zero tracking, zero ads, no Google Play Services. Features Braun-style Portable CD Player (M-701), retro Cassette &amp; Walkman Dual-VU Deck styles, redesigned album-tinted Mini Player, and Ctrl+K / ⌘+K Quick Command Palette.</span><span class="zh">MPL-2.0 开源，无账号、无遥测、无广告、无 Google 服务依赖；内置博朗风便携 CD 机（M-701）/ 复古磁带 / 随身听双 VU 卡座、专辑氛围底色桌面 Mini 播放器与 Ctrl+K / ⌘+K 快捷命令面板。</span></p>
           </div>
           <div class="card lg-surface">
             <div class="card-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5 5-2Z"/></svg></div>
@@ -1263,17 +1263,17 @@
           </div>
         </div>
         <div class="new-strip lg-surface">
-          <span class="label"><span class="en">New in v1.0.0</span><span class="zh">v1.0.0 重磅新特性</span></span>
-          <span class="chip"><span class="en">Declarative Community Rules (API 1.3)</span><span class="zh">声明式社区音源规则引擎</span></span>
-          <span class="chip"><span class="en">Desktop Drag-and-Drop &amp; F11 Stage</span><span class="zh">桌面直接拖拽打开 &amp; F11 全屏舞台</span></span>
-          <span class="chip"><span class="en">Android Car Mode (Xiaomi / BYD / AAOS)</span><span class="zh">安卓车机大屏模式（小米/比亚迪/AAOS）</span></span>
-          <span class="chip"><span class="en">DLNA Server Client &amp; Local DLNA Receiver</span><span class="zh">DLNA 媒体服务器与本机投屏接收端</span></span>
-          <span class="chip"><span class="en">Plex 4-Digit PIN Login</span><span class="zh">Plex PIN 快捷登录</span></span>
-          <span class="chip"><span class="en">iTunes XML / Spotify Playlist Import</span><span class="zh">iTunes / Spotify 歌单智能匹配导入</span></span>
-          <span class="chip"><span class="en">Full HLC Sync &amp; JSON Library Backup</span><span class="zh">全量 HLC 同步 &amp; 完整资料库备份恢复</span></span>
-          <span class="chip"><span class="en">EBU R128 Loudness &amp; AcoustID</span><span class="zh">EBU R128 响度扫描与 AcoustID 指纹</span></span>
-          <span class="chip"><span class="en">Linux GTK3 Floating Lyrics &amp; .deb / .rpm</span><span class="zh">Linux 悬浮歌词与 .deb / .rpm 包</span></span>
-          <span class="chip"><span class="en">4 Languages (EN / 简 / 繁 / 日本語)</span><span class="zh">四语本地化（简 / 繁 / EN / 日本語）</span></span>
+          <span class="label"><span class="en">Highlights in v1.2–v1.5</span><span class="zh">v1.2–v1.5 重磅新特性</span></span>
+          <span class="chip"><span class="en">Redesigned Desktop Mini Player</span><span class="zh">桌面 Mini 播放器全面重做</span></span>
+          <span class="chip"><span class="en">VLC-Style Local Music Auto-Scan</span><span class="zh">VLC 风格主动本机扫库</span></span>
+          <span class="chip"><span class="en">Default Audio Player (17 Formats)</span><span class="zh">全平台默认音频播放器（17 种格式）</span></span>
+          <span class="chip"><span class="en">Braun Portable CD Player (M-701)</span><span class="zh">博朗工业风便携 CD 机（M-701）</span></span>
+          <span class="chip"><span class="en">On-Demand NAS Browse &amp; Stream</span><span class="zh">NAS 免扫描按需远程浏览直播</span></span>
+          <span class="chip"><span class="en">Quick Command Palette (Ctrl+K)</span><span class="zh">Ctrl+K 快捷命令面板与快捷键表</span></span>
+          <span class="chip"><span class="en">Built-In Internet Archive Plugin</span><span class="zh">内置 Internet Archive 开放音频插件</span></span>
+          <span class="chip"><span class="en">Cellular Quality &amp; Metered Saver</span><span class="zh">移动网络音质档位与省流控制</span></span>
+          <span class="chip"><span class="en">Declarative Rules (API 1.3) &amp; WASM</span><span class="zh">声明式规则引擎（API 1.3）&amp; WASM</span></span>
+          <span class="chip"><span class="en">Android Car Mode &amp; 4 Languages</span><span class="zh">安卓车机大屏模式 &amp; 完整四语</span></span>
         </div>
       </div>
     </section>
@@ -1283,7 +1283,7 @@
         <div class="sec-head">
           <div class="eyebrow"><span class="en">Plugins</span><span class="zh">插件</span></div>
           <h2><span class="en">Community Plugins</span><span class="zh">社区插件</span></h2>
-          <p><span class="en">Lekis Music v1.0.0 supports Declarative JSON Audio Source Rules (Plugin API 1.3), local JavaScript plugins, and sandboxed WebAssembly (`wasmi`) plugins — import from JSON, .zip, or an HTTPS URL and control permissions in Settings. Zero third-party streaming rules are bundled.</span><span class="zh">月兔音乐 v1.0.0 支持类 Kazumi 思路的声明式 JSON 社区音源规则（Plugin API 1.3）、本地 JavaScript 与沙箱 WebAssembly（`wasmi`）插件——支持从 JSON、.zip 或 HTTPS 链接导入，本体绝不内置任何侵权第三方音源。</span></p>
+          <p><span class="en">Lekis Music v1.5.0 includes the built-in open-licensed Internet Archive Audio plugin alongside Declarative JSON Audio Source Rules (Plugin API 1.3), local JavaScript plugins, and sandboxed WebAssembly (`wasmi`) plugins — import from JSON, .zip, or an HTTPS URL and control permissions in Settings. Zero copyrighted third-party streaming rules are bundled.</span><span class="zh">月兔音乐 v1.5.0 默认内置合规的 Internet Archive 开放音频插件，并支持类 Kazumi 思路的声明式 JSON 社区音源规则（Plugin API 1.3）、本地 JavaScript 与沙箱 WebAssembly（`wasmi`）插件——支持从 JSON、.zip 或 HTTPS 链接导入，本体绝不内置任何侵权第三方音源。</span></p>
         </div>
         <div class="plugin-grid">
           <div class="plugin-card lg-surface">

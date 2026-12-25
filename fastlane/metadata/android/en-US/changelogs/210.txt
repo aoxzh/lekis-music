@@ -1,0 +1,4 @@
+- VLC-style proactive local music auto-scan on startup and one-tap folder discovery
+- Default Audio Player & Open-With support for 17 audio formats (MP3, FLAC, M4A, WAV, OGG, OPUS, DSF, etc.)
+- Configurable cellular streaming quality (Original / 320 / 192 / 128 kbps) and metered/low-battery cache saver
+- Braun-style Portable CD Player, refined retro Cassette & Walkman Dual-VU Deck, on-demand NAS browsing, and built-in Internet Archive plugin
