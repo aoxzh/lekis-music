@@ -1,0 +1,4 @@
+- Unified button, card, badge, slider, and focus-ring styles across the app with tailored desktop and touch target sizes
+- Responsive desktop settings pane, overflow-aware playback bar, high-contrast Car Mode theme alignment, and tabular figures for timers, EQ, and stats
+- Tightened UI copy across all 4 locales (EN, ZH, ZH-TW, JA), removing jargon and unifying Traditional Chinese and regional terminology
+- Fixed narrow-width PlayerBar overflow and removed legacy UI compatibility shims
