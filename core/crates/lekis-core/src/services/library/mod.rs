@@ -91,6 +91,46 @@ impl LibraryService {
         .await
     }
 
+    /// 按音源范围分页列出艺人。
+    pub async fn list_artists_by_source(
+        &self,
+        scope: TrackSourceScope,
+        offset: u32,
+        limit: u32,
+    ) -> Result<Vec<Artist>> {
+        let s = self.services.clone();
+        self.run(async move { s.library.list_artists_by_source(scope, offset, limit).await })
+            .await
+    }
+
+    /// 按音源范围分页列出流派及曲目数。
+    pub async fn list_genres_by_source(
+        &self,
+        scope: TrackSourceScope,
+        offset: u32,
+        limit: u32,
+    ) -> Result<Vec<GenreCount>> {
+        let s = self.services.clone();
+        self.run(async move { s.library.list_genres_by_source(scope, offset, limit).await })
+            .await
+    }
+
+    /// 按音源范围分页列出收藏（喜欢）的曲目。
+    pub async fn list_loved_tracks_by_source(
+        &self,
+        scope: TrackSourceScope,
+        offset: u32,
+        limit: u32,
+    ) -> Result<Vec<TrackRow>> {
+        let s = self.services.clone();
+        self.run(async move {
+            s.library
+                .list_loved_tracks_by_source(scope, offset, limit)
+                .await
+        })
+        .await
+    }
+
     /// Fetch category metadata for the matching input tracks in one batch.
     pub async fn track_metadata_by_source(
         &self,
@@ -886,6 +926,42 @@ impl LekisCore {
             .await
     }
 
+    /// 按音源范围分页列出艺人。
+    pub async fn list_artists_by_source(
+        &self,
+        scope: TrackSourceScope,
+        offset: u32,
+        limit: u32,
+    ) -> Result<Vec<Artist>> {
+        self.library()
+            .list_artists_by_source(scope, offset, limit)
+            .await
+    }
+
+    /// 按音源范围分页列出流派及曲目数。
+    pub async fn list_genres_by_source(
+        &self,
+        scope: TrackSourceScope,
+        offset: u32,
+        limit: u32,
+    ) -> Result<Vec<GenreCount>> {
+        self.library()
+            .list_genres_by_source(scope, offset, limit)
+            .await
+    }
+
+    /// 按音源范围分页列出收藏（喜欢）的曲目。
+    pub async fn list_loved_tracks_by_source(
+        &self,
+        scope: TrackSourceScope,
+        offset: u32,
+        limit: u32,
+    ) -> Result<Vec<TrackRow>> {
+        self.library()
+            .list_loved_tracks_by_source(scope, offset, limit)
+            .await
+    }
+
     /// Fetch category metadata for the matching input tracks in one batch.
     pub async fn track_metadata_by_source(
         &self,
@@ -1274,5 +1350,179 @@ impl LekisCore {
         id: TrackId,
     ) -> Result<Option<lekis_enrich::AcoustIdMatch>> {
         self.library().identify_track_by_fingerprint(id).await
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod tests {
+    use super::*;
+    use crate::{CoreConfig, PlatformServices};
+
+    fn test_dir(name: &str) -> std::path::PathBuf {
+        static SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let dir = std::env::temp_dir().join(format!(
+            "lekis-library-svc-{name}-{}-{}",
+            std::process::id(),
+            SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("mkdir");
+        dir
+    }
+
+    #[tokio::test]
+    async fn source_scoped_artists_genres_and_loved_tracks_paginate_cleanly() -> Result<()> {
+        let dir = test_dir("scoped");
+        let core = LekisCore::new(CoreConfig::for_tests(&dir), PlatformServices::in_memory())?;
+
+        let local_sid = core
+            .add_source(SourceConfig {
+                id: None,
+                kind: SourceKind::Local,
+                name: "Local".into(),
+                addresses: vec![dir.to_string_lossy().into_owned()],
+                root_path: dir.to_string_lossy().into_owned(),
+                credential_ref: None,
+                options: Default::default(),
+                enabled: true,
+            })
+            .await?;
+        let nas_sid = core
+            .add_source(SourceConfig {
+                id: None,
+                kind: SourceKind::WebDav,
+                name: "NAS".into(),
+                addresses: vec!["http://127.0.0.1:8080/music".into()],
+                root_path: String::new(),
+                credential_ref: None,
+                options: Default::default(),
+                enabled: true,
+            })
+            .await?;
+
+        let lib = core.library().services.library.clone();
+        lib.upsert_scanned(vec![
+            lekis_library::ScannedFile {
+                source_id: local_sid,
+                path: "a.flac".into(),
+                size: 100,
+                mtime_ms: 1,
+                tags: lekis_library::ScannedTags {
+                    title: "Alpha".into(),
+                    artists: vec!["Local Artist A".into()],
+                    album: Some("Local Album".into()),
+                    genres: vec!["Jazz".into()],
+                    duration_ms: 180_000,
+                    ..Default::default()
+                },
+            },
+            lekis_library::ScannedFile {
+                source_id: local_sid,
+                path: "b.flac".into(),
+                size: 100,
+                mtime_ms: 2,
+                tags: lekis_library::ScannedTags {
+                    title: "Beta".into(),
+                    artists: vec!["Local Artist B".into()],
+                    album: Some("Local Album".into()),
+                    genres: vec!["Jazz".into(), "Ambient".into()],
+                    duration_ms: 200_000,
+                    ..Default::default()
+                },
+            },
+            lekis_library::ScannedFile {
+                source_id: nas_sid,
+                path: "c.flac".into(),
+                size: 100,
+                mtime_ms: 3,
+                tags: lekis_library::ScannedTags {
+                    title: "Gamma".into(),
+                    artists: vec!["NAS Artist".into()],
+                    album: Some("NAS Album".into()),
+                    genres: vec!["Classical".into()],
+                    duration_ms: 240_000,
+                    ..Default::default()
+                },
+            },
+        ])
+        .await?;
+
+        let all = core
+            .list_tracks(TrackQuery {
+                sort: TrackSort::Title,
+                offset: 0,
+                limit: 10,
+            })
+            .await?;
+        assert_eq!(all.len(), 3);
+        let alpha_id = all.iter().find(|t| t.title == "Alpha").unwrap().id;
+        let gamma_id = all.iter().find(|t| t.title == "Gamma").unwrap().id;
+
+        // Mark one local track and one NAS track as loved + rate local track.
+        core.set_loved(alpha_id, true).await?;
+        core.set_loved(gamma_id, true).await?;
+        core.set_rating(alpha_id, 5).await?;
+
+        // Source-scoped artists: local only sees Local Artist A & B, paginated.
+        let local_artists = core
+            .list_artists_by_source(TrackSourceScope::Local, 0, 10)
+            .await?;
+        assert_eq!(local_artists.len(), 2);
+        assert!(local_artists.iter().all(|a| a.name.starts_with("Local")));
+
+        let page1 = core
+            .list_artists_by_source(TrackSourceScope::Local, 0, 1)
+            .await?;
+        let page2 = core
+            .list_artists_by_source(TrackSourceScope::Local, 1, 1)
+            .await?;
+        assert_eq!(page1.len(), 1);
+        assert_eq!(page2.len(), 1);
+        assert_ne!(page1[0].id, page2[0].id);
+
+        let nas_artists = core
+            .list_artists_by_source(TrackSourceScope::Nas, 0, 10)
+            .await?;
+        assert_eq!(nas_artists.len(), 1);
+        assert_eq!(nas_artists[0].name, "NAS Artist");
+
+        // Source-scoped genres: local sees Jazz (2) and Ambient (1); NAS sees Classical (1).
+        let local_genres = core
+            .list_genres_by_source(TrackSourceScope::Local, 0, 10)
+            .await?;
+        assert_eq!(local_genres.len(), 2);
+        assert_eq!(local_genres[0].name, "Jazz");
+        assert_eq!(local_genres[0].track_count, 2);
+
+        let nas_genres = core
+            .list_genres_by_source(TrackSourceScope::Nas, 0, 10)
+            .await?;
+        assert_eq!(nas_genres.len(), 1);
+        assert_eq!(nas_genres[0].name, "Classical");
+
+        // Source-scoped loved tracks: isolated per source scope.
+        let local_loved = core
+            .list_loved_tracks_by_source(TrackSourceScope::Local, 0, 10)
+            .await?;
+        assert_eq!(local_loved.len(), 1);
+        assert_eq!(local_loved[0].id, alpha_id);
+        assert!(local_loved[0].loved);
+
+        let nas_loved = core
+            .list_loved_tracks_by_source(TrackSourceScope::Nas, 0, 10)
+            .await?;
+        assert_eq!(nas_loved.len(), 1);
+        assert_eq!(nas_loved[0].id, gamma_id);
+
+        // Settings round-trip.
+        core.set_setting("ui.test_key".into(), "42".into()).await?;
+        assert_eq!(
+            core.get_setting("ui.test_key".into()).await?.as_deref(),
+            Some("42")
+        );
+
+        let _ = std::fs::remove_dir_all(&dir);
+        Ok(())
     }
 }

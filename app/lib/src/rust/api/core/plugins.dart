@@ -180,3 +180,13 @@ Future<PluginStreamTestResultDto> testRuleDraftStream({
   rawRuleJson: rawRuleJson,
   trackId: trackId,
 );
+
+/// 取出插件通过 `host.openURL` 排队的已校验 HTTPS 外链请求并清空队列。
+List<PluginOpenUrlRequestDto> drainPluginOpenUrls() =>
+    RustLib.instance.api.crateApiCorePluginsDrainPluginOpenUrls();
+
+/// 订阅插件 `host.openURL` 外部链接打开请求流（仅包含已校验网络权限的 HTTPS 链接）。
+///
+/// 订阅后会先冲刷此前积压的待打开队列，并在后续插件调用 `host.openURL` 时实时推送给前端。
+Stream<PluginOpenUrlRequestDto> subscribePluginOpenUrls() =>
+    RustLib.instance.api.crateApiCorePluginsSubscribePluginOpenUrls();

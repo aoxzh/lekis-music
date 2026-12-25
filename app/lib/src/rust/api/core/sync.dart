@@ -9,12 +9,28 @@ import '../error.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-/// 用某个文件系统音源指向的共享目录跑一轮同步（SYN-01/02）。
+/// 查询是否已配置同步端到端加密口令（SYN-07；仅返回开关状态，绝不回传明文口令）。
+bool syncE2EeEnabled() =>
+    RustLib.instance.api.crateApiCoreSyncSyncE2EeEnabled();
+
+/// 设置或清除同步端到端加密口令（SYN-07）。
+///
+/// 口令保存在操作系统安全凭据存储中，不会写入数据库或明文 JSON 备份。
+/// 传入 `None` 或空白字符串将清除口令并停用端到端加密。
+void setSyncE2EePassphrase({String? passphrase}) => RustLib.instance.api
+    .crateApiCoreSyncSetSyncE2EePassphrase(passphrase: passphrase);
+
+/// 用某个文件系统音源指向的共享目录跑一轮同步（SYN-01/02/07）。
 ///
 /// 返回推上去 / 拉下来 / 应用的操作数。`source_id` 必须是可写的文件系统音源
 /// （本地目录、SMB 共享、WebDAV 等），核心会在它下面建 `.lekis/sync/`。
 Future<SyncReportDto> syncNow({required PlatformInt64 sourceId}) =>
     RustLib.instance.api.crateApiCoreSyncSyncNow(sourceId: sourceId);
+
+/// 手动压缩某个文件系统音源中的本机同步日志分片为快照并清理旧分片（SYN-05）。
+Future<SyncCompactionReportDto> compactSync({
+  required PlatformInt64 sourceId,
+}) => RustLib.instance.api.crateApiCoreSyncCompactSync(sourceId: sourceId);
 
 /// 连接自托管 `lekis-node` HTTP 同步中枢跑一轮同步（SYN-04）。
 Future<SyncReportDto> syncHttp({required String baseUrl, String? token}) =>

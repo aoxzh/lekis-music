@@ -10,6 +10,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_rust_bridge/flutter_rust_bridge.dart' show Int64List;
 import 'package:lekis/src/bridge/core_events.dart';
 import 'package:lekis/src/bridge/core_api.dart' as core;
 import 'package:lekis/src/bridge/dto.dart';
@@ -852,3 +853,142 @@ final scopedSongsListProvider = Provider.autoDispose
       (ref, query) =>
           _pagedList(ref, ref.watch(libraryScopedTrackPageProvider(query))),
     );
+
+typedef ScopedAlbumQuery = (LibraryScope, int);
+
+final scopedAlbumPageProvider = Provider.autoDispose
+    .family<PageFetcher<AlbumDto>, ScopedSongQuery>(
+      (ref, query) =>
+          (offset, limit) => core.listAlbumsBySource(
+            scope: query.$1.toDto(),
+            sort: query.$2,
+            offset: offset,
+            limit: limit,
+          ),
+    );
+
+final scopedAlbumsListProvider = Provider.autoDispose
+    .family<PagedList<AlbumDto>, ScopedSongQuery>(
+      (ref, query) =>
+          _pagedList(ref, ref.watch(scopedAlbumPageProvider(query))),
+    );
+
+final scopedAlbumTrackPageProvider = Provider.autoDispose
+    .family<PageFetcher<TrackRowDto>, ScopedAlbumQuery>(
+      (ref, query) =>
+          (offset, limit) => core.albumTracksBySource(
+            scope: query.$1.toDto(),
+            albumId: query.$2,
+            offset: offset,
+            limit: limit,
+          ),
+    );
+
+/// 按音源范围分页拉取艺人（SQL 分页，避免把整库拉入 Dart 内存）。
+final scopedArtistPageProvider = Provider.autoDispose
+    .family<PageFetcher<ArtistDto>, LibraryScope>(
+      (ref, scope) =>
+          (offset, limit) => core.listArtistsBySource(
+            scope: scope.toDto(),
+            offset: offset,
+            limit: limit,
+          ),
+    );
+
+/// 按音源范围分页缓存的艺人列表。
+final scopedArtistsListProvider = Provider.autoDispose
+    .family<PagedList<ArtistDto>, LibraryScope>(
+      (ref, scope) =>
+          _pagedList(ref, ref.watch(scopedArtistPageProvider(scope))),
+    );
+
+/// 按音源范围分页拉取流派及曲目数（SQL 分页，按曲目数倒序）。
+final scopedGenrePageProvider = Provider.autoDispose
+    .family<PageFetcher<GenreCountDto>, LibraryScope>(
+      (ref, scope) =>
+          (offset, limit) => core.listGenresBySource(
+            scope: scope.toDto(),
+            offset: offset,
+            limit: limit,
+          ),
+    );
+
+/// 按音源范围分页缓存的流派列表。
+final scopedGenresListProvider = Provider.autoDispose
+    .family<PagedList<GenreCountDto>, LibraryScope>(
+      (ref, scope) =>
+          _pagedList(ref, ref.watch(scopedGenrePageProvider(scope))),
+    );
+
+/// 按音源范围分页拉取收藏（喜欢）的曲目（SQL 分页）。
+final scopedLovedTrackPageProvider = Provider.autoDispose
+    .family<PageFetcher<TrackRowDto>, LibraryScope>(
+      (ref, scope) =>
+          (offset, limit) => core.listLovedTracksBySource(
+            scope: scope.toDto(),
+            offset: offset,
+            limit: limit,
+          ),
+    );
+
+/// 按音源范围分页缓存的喜欢歌曲列表（红心变化时自动就地刷新）。
+final scopedLovedTracksListProvider = Provider.autoDispose
+    .family<PagedList<TrackRowDto>, LibraryScope>(
+      (ref, scope) => _pagedList(
+        ref,
+        ref.watch(scopedLovedTrackPageProvider(scope)),
+        refreshOnUserState: true,
+      ),
+    );
+
+/// 读取某位艺人在指定 [scope] 下的曲目与专辑（避免拉取整库进 Dart 内存）。
+Future<({List<TrackRowDto> tracks, List<AlbumDto> albums})>
+loadScopedArtistDetail(LibraryScope scope, int artistId) async {
+  final allTracks = await core.artistTracks(
+    artistId: artistId,
+    offset: 0,
+    limit: 500,
+  );
+  if (allTracks.isEmpty) {
+    return (tracks: const <TrackRowDto>[], albums: const <AlbumDto>[]);
+  }
+  final filtered = await core.filterTrackIdsBySource(
+    scope: scope.toDto(),
+    trackIds: Int64List.fromList([for (final t in allTracks) t.id]),
+  );
+  final kept = {for (final id in filtered) id.toInt()};
+  final tracks = [
+    for (final t in allTracks)
+      if (kept.contains(t.id)) t,
+  ];
+  final albums = await core.artistAlbums(
+    artistId: artistId,
+    offset: 0,
+    limit: 200,
+  );
+  return (tracks: tracks, albums: albums);
+}
+
+/// 读取某个流派在指定 [scope] 下的曲目（分页过滤，避免拉取整库）。
+Future<({List<TrackRowDto> tracks, List<AlbumDto> albums})>
+loadScopedGenreTracks(LibraryScope scope, String genreName) async {
+  final tracks = <TrackRowDto>[];
+  const limit = 500;
+  for (var offset = 0; ; offset += limit) {
+    final page = await core.genreTracks(
+      name: genreName,
+      offset: offset,
+      limit: limit,
+    );
+    if (page.isNotEmpty) {
+      final filtered = await core.filterTrackIdsBySource(
+        scope: scope.toDto(),
+        trackIds: Int64List.fromList([for (final t in page) t.id]),
+      );
+      final kept = {for (final id in filtered) id.toInt()};
+      tracks.addAll(page.where((t) => kept.contains(t.id)));
+    }
+    if (page.length < limit) break;
+  }
+  return (tracks: tracks, albums: const <AlbumDto>[]);
+}

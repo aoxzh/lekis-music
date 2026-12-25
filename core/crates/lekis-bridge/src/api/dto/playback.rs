@@ -121,6 +121,24 @@ impl From<lekis_core::AudioLevels> for AudioLevelsDto {
     }
 }
 
+/// 实时无锁 FFT 对数频谱快照（64 段归一化能量，`0.0..=1.0`）。
+#[derive(Debug, Clone, PartialEq)]
+pub struct AudioSpectrumDto {
+    /// 64 段对数分布频带能量（`20 Hz..20 kHz`，归一化到 `0.0..=1.0`）。
+    pub bands: Vec<f32>,
+    /// 采集时的输出设备采样率（Hz）。
+    pub sample_rate: u32,
+}
+
+impl From<lekis_playback::AudioSpectrum> for AudioSpectrumDto {
+    fn from(v: lekis_playback::AudioSpectrum) -> Self {
+        Self {
+            bands: v.bands,
+            sample_rate: v.sample_rate,
+        }
+    }
+}
+
 /// 随身听机械按键音效种类。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MechSoundKindDto {
@@ -143,7 +161,7 @@ impl From<MechSoundKindDto> for lekis_core::MechSoundKind {
 }
 
 /// 10 段均衡器设置（PLY-04）。
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct EqualizerDto {
     /// 是否启用。
     pub enabled: bool,
@@ -200,6 +218,134 @@ impl From<&lekis_playback::EqPreset> for EqualizerPresetDto {
             description: value.description.to_string(),
             preamp_db: value.preamp_db,
             bands_db: value.bands_db.to_vec(),
+        }
+    }
+}
+
+/// 参数均衡器（PEQ）双二阶滤波器类型（PLY-04）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ParametricEqFilterKindDto {
+    /// 峰值滤波器（PK）。
+    Peaking,
+    /// 低频搁架（LS / LSC）。
+    LowShelf,
+    /// 高频搁架（HS / HSC）。
+    HighShelf,
+    /// 低通（LP / LPQ）。
+    LowPass,
+    /// 高通（HP / HPQ）。
+    HighPass,
+}
+
+mirror_enum!(ParametricEqFilterKindDto <=> lekis_core::equalizer::ParametricEqFilterKind {
+    Peaking, LowShelf, HighShelf, LowPass, HighPass
+});
+
+/// 单段参数均衡器滤波器（PLY-04）。
+#[derive(Debug, Clone, PartialEq)]
+pub struct ParametricEqFilterDto {
+    /// 是否启用该频段。
+    pub enabled: bool,
+    /// 滤波器类型。
+    pub kind: ParametricEqFilterKindDto,
+    /// 中心 / 截止频率（Hz）。
+    pub frequency_hz: f32,
+    /// 增益（dB，-24..=+24）。
+    pub gain_db: f32,
+    /// 品质因数 Q（0.1..=20.0）。
+    pub q: f32,
+}
+
+impl From<lekis_core::equalizer::ParametricEqFilter> for ParametricEqFilterDto {
+    fn from(f: lekis_core::equalizer::ParametricEqFilter) -> Self {
+        Self {
+            enabled: f.enabled,
+            kind: f.kind.into(),
+            frequency_hz: f.frequency_hz,
+            gain_db: f.gain_db,
+            q: f.q,
+        }
+    }
+}
+
+impl From<ParametricEqFilterDto> for lekis_core::equalizer::ParametricEqFilter {
+    fn from(f: ParametricEqFilterDto) -> Self {
+        Self {
+            enabled: f.enabled,
+            kind: f.kind.into(),
+            frequency_hz: f.frequency_hz,
+            gain_db: f.gain_db,
+            q: f.q,
+        }
+    }
+}
+
+/// 参数均衡器（PEQ / AutoEQ）配置（PLY-04）。
+#[derive(Debug, Clone, PartialEq)]
+pub struct ParametricEqDto {
+    /// 是否启用 PEQ 滤波器组。
+    pub enabled: bool,
+    /// 前级增益（dB，-24..=+24）。
+    pub preamp_db: f32,
+    /// 滤波器列表（最多 32 段）。
+    pub filters: Vec<ParametricEqFilterDto>,
+    /// 可选配置名称（如导入的 AutoEQ 耳机型号）。
+    pub name: Option<String>,
+}
+
+impl From<lekis_core::equalizer::ParametricEqSettings> for ParametricEqDto {
+    fn from(s: lekis_core::equalizer::ParametricEqSettings) -> Self {
+        Self {
+            enabled: s.enabled,
+            preamp_db: s.preamp_db,
+            filters: s.filters.into_iter().map(Into::into).collect(),
+            name: s.name,
+        }
+    }
+}
+
+impl From<ParametricEqDto> for lekis_core::equalizer::ParametricEqSettings {
+    fn from(s: ParametricEqDto) -> Self {
+        Self {
+            enabled: s.enabled,
+            preamp_db: s.preamp_db,
+            filters: s.filters.into_iter().map(Into::into).collect(),
+            name: s.name,
+        }
+    }
+}
+
+/// 按输出设备 ID 绑定的独立均衡器配置（PLY-04）。
+#[derive(Debug, Clone, PartialEq)]
+pub struct DeviceEqProfileDto {
+    /// 输出设备稳定 ID。
+    pub device_id: String,
+    /// 设备显示名。
+    pub device_name: String,
+    /// 该设备的 10 段图形均衡器设置。
+    pub graphic: EqualizerDto,
+    /// 该设备的参数均衡器（PEQ / AutoEQ）设置。
+    pub parametric: ParametricEqDto,
+}
+
+impl From<lekis_core::equalizer::DeviceEqProfile> for DeviceEqProfileDto {
+    fn from(p: lekis_core::equalizer::DeviceEqProfile) -> Self {
+        Self {
+            device_id: p.device_id,
+            device_name: p.device_name,
+            graphic: p.graphic.into(),
+            parametric: p.parametric.into(),
+        }
+    }
+}
+
+impl From<DeviceEqProfileDto> for lekis_core::equalizer::DeviceEqProfile {
+    fn from(p: DeviceEqProfileDto) -> Self {
+        Self {
+            device_id: p.device_id,
+            device_name: p.device_name,
+            graphic: p.graphic.into(),
+            parametric: p.parametric.into(),
         }
     }
 }
@@ -396,5 +542,147 @@ impl From<lekis_core::SyncReport> for SyncReportDto {
             pulled: r.pulled,
             applied: r.applied,
         }
+    }
+}
+
+/// 一次手动同步日志快照压缩的结果统计（SYN-05）。
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct SyncCompactionReportDto {
+    /// 被折入快照的日志分片数。
+    pub compacted_segments: u64,
+    /// 合并后写入快照的操作总数。
+    pub retained_ops: u64,
+    /// 成功清理的旧分片数。
+    pub deleted_segments: u64,
+}
+
+impl From<lekis_core::services::SyncCompactionReport> for SyncCompactionReportDto {
+    fn from(r: lekis_core::services::SyncCompactionReport) -> Self {
+        Self {
+            compacted_segments: r.compacted_segments,
+            retained_ops: r.retained_ops,
+            deleted_segments: r.deleted_segments,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn playback_enums_and_snapshot_convert_losslessly() {
+        for s in [
+            PlaybackStateDto::Idle,
+            PlaybackStateDto::Loading,
+            PlaybackStateDto::Playing,
+            PlaybackStateDto::Paused,
+            PlaybackStateDto::Buffering,
+            PlaybackStateDto::Ended,
+        ] {
+            let dom: PlaybackState = s.into();
+            assert_eq!(PlaybackStateDto::from(dom), s);
+        }
+        for r in [RepeatModeDto::Off, RepeatModeDto::All, RepeatModeDto::One] {
+            let dom: RepeatMode = r.into();
+            assert_eq!(RepeatModeDto::from(dom), r);
+        }
+        for sh in [
+            ShuffleModeDto::Off,
+            ShuffleModeDto::Random,
+            ShuffleModeDto::Smart,
+        ] {
+            let dom: ShuffleMode = sh.into();
+            assert_eq!(ShuffleModeDto::from(dom), sh);
+        }
+        for m in [OutputModeDto::Shared, OutputModeDto::Exclusive] {
+            let dom: lekis_playback::OutputMode = m.into();
+            assert_eq!(OutputModeDto::from(dom), m);
+        }
+
+        let snap = lekis_core::PlaybackSnapshot {
+            state: PlaybackState::Playing,
+            track_id: Some(t::TrackId(99)),
+            position_ms: 12_345,
+            duration_ms: 240_000,
+            queue_len: 10,
+            queue_index: Some(2),
+            volume: 0.75,
+            output_device: Some("wasapi:dac".into()),
+            output_mode: lekis_playback::OutputMode::Exclusive,
+            repeat: RepeatMode::All,
+            shuffle: ShuffleMode::Smart,
+            gapless: true,
+            queue: std::sync::Arc::from(vec![t::TrackId(99)]),
+            queue_version: 5,
+            playback_speed: 1.25,
+            skip_silence: true,
+            ab_loop_a_ms: Some(1_000),
+            ab_loop_b_ms: Some(9_000),
+        };
+        let dto = PlaybackSnapshotDto::from(snap);
+        assert_eq!(dto.state, PlaybackStateDto::Playing);
+        assert_eq!(dto.track_id, Some(99));
+        assert_eq!(dto.output_mode, OutputModeDto::Exclusive);
+        assert_eq!(dto.playback_speed, 1.25);
+        assert!(dto.skip_silence);
+        assert_eq!(dto.ab_loop_a_ms, Some(1_000));
+        assert_eq!(dto.ab_loop_b_ms, Some(9_000));
+    }
+
+    #[test]
+    fn peq_device_eq_and_spectrum_dtos_roundtrip() {
+        for kind in [
+            ParametricEqFilterKindDto::Peaking,
+            ParametricEqFilterKindDto::LowShelf,
+            ParametricEqFilterKindDto::HighShelf,
+            ParametricEqFilterKindDto::LowPass,
+            ParametricEqFilterKindDto::HighPass,
+        ] {
+            let dom: lekis_core::equalizer::ParametricEqFilterKind = kind.into();
+            assert_eq!(ParametricEqFilterKindDto::from(dom), kind);
+        }
+
+        let profile_dto = DeviceEqProfileDto {
+            device_id: "coreaudio:hd650".into(),
+            device_name: "HD 650 DAC".into(),
+            graphic: EqualizerDto {
+                enabled: false,
+                preamp_db: -2.0,
+                bands_db: vec![0.0; 10],
+                preset: Some("flat".into()),
+            },
+            parametric: ParametricEqDto {
+                enabled: true,
+                preamp_db: -4.5,
+                filters: vec![ParametricEqFilterDto {
+                    enabled: true,
+                    kind: ParametricEqFilterKindDto::LowShelf,
+                    frequency_hz: 105.0,
+                    gain_db: 3.5,
+                    q: 0.71,
+                }],
+                name: Some("AutoEQ HD 650".into()),
+            },
+        };
+        let dom: lekis_core::equalizer::DeviceEqProfile = profile_dto.clone().into();
+        let back = DeviceEqProfileDto::from(dom);
+        assert_eq!(back, profile_dto);
+
+        let spectrum = AudioSpectrumDto::from(lekis_playback::AudioSpectrum {
+            bands: vec![0.25; 64],
+            sample_rate: 96_000,
+        });
+        assert_eq!(spectrum.bands.len(), 64);
+        assert_eq!(spectrum.sample_rate, 96_000);
+
+        let compact = SyncCompactionReportDto::from(lekis_core::services::SyncCompactionReport {
+            compacted_segments: 12,
+            retained_ops: 340,
+            deleted_segments: 11,
+        });
+        assert_eq!(compact.compacted_segments, 12);
+        assert_eq!(compact.retained_ops, 340);
+        assert_eq!(compact.deleted_segments, 11);
     }
 }

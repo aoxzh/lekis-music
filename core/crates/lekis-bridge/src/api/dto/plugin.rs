@@ -357,3 +357,46 @@ impl From<lekis_core::PluginStreamTestResult> for PluginStreamTestResultDto {
         }
     }
 }
+
+/// 插件通过 `host.openURL` 请求打开的已校验 HTTPS 外部链接。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PluginOpenUrlRequestDto {
+    /// 发起请求的插件 ID。
+    pub plugin_id: String,
+    /// 已通过插件网络权限白名单与 HTTPS 校验的目标链接。
+    pub url: String,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn plugin_dtos_preserve_permissions_settings_and_open_url() {
+        let perms = PluginPermissionsDto::from(lekis_core::PluginPermissions {
+            network: vec!["api.example.com".into()],
+            process: vec![],
+            request_header_hosts: vec!["cdn.example.com".into()],
+            web_sign_in: true,
+            storage_kb: 256,
+            native_android: false,
+        });
+        assert_eq!(perms.network, vec!["api.example.com"]);
+        assert!(perms.web_sign_in);
+        assert_eq!(perms.storage_kb, 256);
+
+        let video = VideoTargetDto::from(lekis_core::VideoTarget {
+            url: "https://example.com/watch?v=1".into(),
+            title: Some("MV".into()),
+        });
+        assert_eq!(video.url, "https://example.com/watch?v=1");
+        assert_eq!(video.title.as_deref(), Some("MV"));
+
+        let req = PluginOpenUrlRequestDto {
+            plugin_id: "org.example.plugin".into(),
+            url: "https://example.com/docs".into(),
+        };
+        assert_eq!(req.plugin_id, "org.example.plugin");
+        assert!(req.url.starts_with("https://"));
+    }
+}

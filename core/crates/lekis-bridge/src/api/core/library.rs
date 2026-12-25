@@ -63,6 +63,48 @@ pub async fn list_albums_by_source(
         .collect())
 }
 
+/// 按音源范围分页列出艺人（避免把整个音源目录拉进前端内存）。
+pub async fn list_artists_by_source(
+    scope: TrackSourceScopeDto,
+    offset: u32,
+    limit: u32,
+) -> Result<Vec<ArtistDto>, CoreError> {
+    Ok(core()
+        .list_artists_by_source(scope.into(), offset, limit)
+        .await?
+        .into_iter()
+        .map(Into::into)
+        .collect())
+}
+
+/// 按音源范围分页列出流派及对应曲目数（按曲目数倒序）。
+pub async fn list_genres_by_source(
+    scope: TrackSourceScopeDto,
+    offset: u32,
+    limit: u32,
+) -> Result<Vec<GenreCountDto>, CoreError> {
+    Ok(core()
+        .list_genres_by_source(scope.into(), offset, limit)
+        .await?
+        .into_iter()
+        .map(Into::into)
+        .collect())
+}
+
+/// 按音源范围分页列出收藏（喜欢）的曲目。
+pub async fn list_loved_tracks_by_source(
+    scope: TrackSourceScopeDto,
+    offset: u32,
+    limit: u32,
+) -> Result<Vec<TrackRowDto>, CoreError> {
+    Ok(core()
+        .list_loved_tracks_by_source(scope.into(), offset, limit)
+        .await?
+        .into_iter()
+        .map(Into::into)
+        .collect())
+}
+
 /// Return metadata for unique matching IDs in input order.
 pub async fn track_metadata_by_source(
     scope: TrackSourceScopeDto,

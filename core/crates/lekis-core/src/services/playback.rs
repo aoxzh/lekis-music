@@ -1526,3 +1526,144 @@ impl LekisCore {
             .await
     }
 }
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod tests {
+    use super::*;
+    use crate::{CoreConfig, PlatformServices};
+
+    fn test_dir(name: &str) -> std::path::PathBuf {
+        static SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let dir = std::env::temp_dir().join(format!(
+            "lekis-playback-svc-{name}-{}-{}",
+            std::process::id(),
+            SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("mkdir");
+        dir
+    }
+
+    #[test]
+    fn queue_from_rows_skips_placeholders_and_clamps_start() {
+        assert_eq!(queue_from_rows(vec![], 0), None);
+        assert_eq!(queue_from_rows(vec![None, None], 0), None);
+
+        let rows = vec![Some(TrackId(1)), None, Some(TrackId(2)), Some(TrackId(3))];
+        assert_eq!(
+            queue_from_rows(rows.clone(), 0),
+            Some((vec![TrackId(1), TrackId(2), TrackId(3)], 0))
+        );
+        // Pointing at placeholder row 1 lands on the following playable track (index 1).
+        assert_eq!(
+            queue_from_rows(rows.clone(), 1),
+            Some((vec![TrackId(1), TrackId(2), TrackId(3)], 1))
+        );
+        // Out-of-bounds start clamps to last track.
+        assert_eq!(
+            queue_from_rows(rows, 99),
+            Some((vec![TrackId(1), TrackId(2), TrackId(3)], 2))
+        );
+    }
+
+    #[tokio::test]
+    async fn peq_autoeq_device_profiles_and_dsp_controls_work_end_to_end() -> Result<()> {
+        let dir = test_dir("dsp");
+        let core = LekisCore::new(CoreConfig::for_tests(&dir), PlatformServices::in_memory())?;
+
+        // 10-band GEQ sanitization + persistence.
+        core.set_equalizer(EqualizerSettings {
+            enabled: true,
+            preamp_db: 50.0,
+            bands_db: vec![-99.0, 99.0],
+            preset: Some("  ".into()),
+        })
+        .await?;
+        let geq = core.equalizer().await?;
+        assert!(geq.enabled);
+        assert_eq!(geq.preamp_db, 12.0);
+        assert_eq!(geq.bands_db.len(), 10);
+        assert_eq!(geq.bands_db[0], -12.0);
+        assert_eq!(geq.bands_db[1], 12.0);
+        assert_eq!(geq.preset, None);
+
+        // AutoEQ ParametricEQ.txt import & invalid input rejection.
+        let autoeq = "Preamp: -5.2 dB\nFilter 1: ON PK Fc 1000 Hz Gain 3.0 dB Q 1.41\nFilter 2: ON LSC Fc 105 Hz Gain 4.0 dB Q 0.71";
+        let peq = core
+            .import_autoeq_parametric_eq(autoeq.into(), Some("HD 600".into()))
+            .await?;
+        assert!(peq.enabled);
+        assert_eq!(peq.filters.len(), 2);
+        assert_eq!(peq.name.as_deref(), Some("HD 600"));
+        assert_eq!(core.parametric_eq().await?, peq);
+
+        assert!(core
+            .import_autoeq_parametric_eq("not valid autoeq".into(), None)
+            .await
+            .is_err());
+
+        // Per-device EQ profiles validation, save, apply (hit/miss), and remove.
+        let bad_profile = DeviceEqProfile {
+            device_id: "   ".into(),
+            device_name: "Empty".into(),
+            graphic: geq.clone(),
+            parametric: peq.clone(),
+        };
+        assert_eq!(
+            core.set_device_eq_profile(bad_profile)
+                .await
+                .unwrap_err()
+                .code,
+            ErrorCode::InvalidArgument
+        );
+
+        let dac_profile = DeviceEqProfile {
+            device_id: "dac:usb-1".into(),
+            device_name: "USB DAC".into(),
+            graphic: geq,
+            parametric: peq,
+        };
+        core.set_device_eq_profile(dac_profile.clone()).await?;
+        assert_eq!(core.device_eq_profiles().await?.len(), 1);
+        assert!(
+            core.apply_device_eq_profile(Some("dac:usb-1".into()))
+                .await?
+        );
+        assert!(!core.apply_device_eq_profile(Some("unknown".into())).await?);
+        core.remove_device_eq_profile("dac:usb-1".into()).await?;
+        assert!(core.device_eq_profiles().await?.is_empty());
+
+        // Audiophile DSP controls + 64-band FFT spectrum snapshot.
+        core.set_pitch_semitones(2.5)?;
+        core.set_crossfeed(true, 700.0, 4.5)?;
+        core.set_balance(-0.25)?;
+        core.set_dop_enabled(true)?;
+        core.set_ab_loop(Some(1_000), Some(5_000))?;
+        core.set_playback_speed(1.5).await?;
+        core.set_skip_silence(true).await?;
+        assert_eq!(
+            core.get_setting(crate::settings::PLAYBACK_SPEED.into())
+                .await?
+                .as_deref(),
+            Some("1.50")
+        );
+
+        let spectrum = core.audio_spectrum();
+        assert_eq!(spectrum.bands.len(), lekis_playback::SPECTRUM_BANDS);
+        assert!(spectrum.sample_rate > 0);
+
+        // Validation guards.
+        assert_eq!(
+            core.radio_play(vec![], 0).await.unwrap_err().code,
+            ErrorCode::InvalidArgument
+        );
+        assert_eq!(
+            core.play_local_files(vec![]).await.unwrap_err().code,
+            ErrorCode::InvalidArgument
+        );
+
+        let _ = std::fs::remove_dir_all(&dir);
+        Ok(())
+    }
+}

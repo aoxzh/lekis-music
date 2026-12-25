@@ -46,6 +46,39 @@ Future<List<AlbumDto>> listAlbumsBySource({
   limit: limit,
 );
 
+/// 按音源范围分页列出艺人（避免把整个音源目录拉进前端内存）。
+Future<List<ArtistDto>> listArtistsBySource({
+  required TrackSourceScopeDto scope,
+  required int offset,
+  required int limit,
+}) => RustLib.instance.api.crateApiCoreLibraryListArtistsBySource(
+  scope: scope,
+  offset: offset,
+  limit: limit,
+);
+
+/// 按音源范围分页列出流派及对应曲目数（按曲目数倒序）。
+Future<List<GenreCountDto>> listGenresBySource({
+  required TrackSourceScopeDto scope,
+  required int offset,
+  required int limit,
+}) => RustLib.instance.api.crateApiCoreLibraryListGenresBySource(
+  scope: scope,
+  offset: offset,
+  limit: limit,
+);
+
+/// 按音源范围分页列出收藏（喜欢）的曲目。
+Future<List<TrackRowDto>> listLovedTracksBySource({
+  required TrackSourceScopeDto scope,
+  required int offset,
+  required int limit,
+}) => RustLib.instance.api.crateApiCoreLibraryListLovedTracksBySource(
+  scope: scope,
+  offset: offset,
+  limit: limit,
+);
+
 /// Return metadata for unique matching IDs in input order.
 Future<List<ScopedTrackMetadataDto>> trackMetadataBySource({
   required TrackSourceScopeDto scope,

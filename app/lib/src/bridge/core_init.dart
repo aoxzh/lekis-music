@@ -1,19 +1,24 @@
 // Starts the Rust core with platform paths. Call after `RustLib.init()`.
 
+import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 
 import 'package:lekis/src/l10n/app_l10n.dart';
 import 'package:lekis/src/bridge/core_api.dart';
 import 'package:lekis/src/bridge/dto.dart';
+import 'package:lekis/src/platform/external_url.dart';
 
 /// Dev / screenshot overrides: `--dart-define=LEKIS_DATA_DIR=<dir>` swaps the
 /// database and `LEKIS_CACHE_DIR=<dir>` keeps its artwork cache self-contained.
 /// Both are empty in normal builds.
 const _dataDirOverride = String.fromEnvironment('LEKIS_DATA_DIR');
 const _cacheDirOverride = String.fromEnvironment('LEKIS_CACHE_DIR');
+
+StreamSubscription<PluginOpenUrlRequestDto>? _pluginOpenUrlSub;
 
 /// Resolves app directories and initialises the core (idempotent on the
 /// Rust side; repeated calls return immediately).
@@ -45,6 +50,38 @@ Future<void> initLekisCore() async {
       platform: _platform(),
     ),
   );
+  _attachPluginOpenUrlBridge();
+}
+
+/// 监听并处理插件通过 `host.openURL` 发出的已校验 HTTPS 外部链接打开请求。
+void _attachPluginOpenUrlBridge() {
+  if (_pluginOpenUrlSub != null) return;
+  try {
+    _pluginOpenUrlSub = subscribePluginOpenUrls().listen(
+      (request) => unawaited(_handlePluginOpenUrl(request)),
+      onError: (Object e) => debugPrint('plugin openURL stream error: $e'),
+    );
+  } catch (e) {
+    debugPrint('plugin openURL bridge unavailable: $e');
+  }
+}
+
+/// 主动取出并打开插件排队的已校验 HTTPS 外部链接（供兜底轮询或测试调用）。
+Future<int> drainAndOpenPluginUrls() async {
+  final requests = drainPluginOpenUrls();
+  var opened = 0;
+  for (final req in requests) {
+    if (await _handlePluginOpenUrl(req)) opened++;
+  }
+  return opened;
+}
+
+Future<bool> _handlePluginOpenUrl(PluginOpenUrlRequestDto request) async {
+  final uri = Uri.tryParse(request.url.trim());
+  if (uri == null || uri.scheme != 'https') {
+    return false;
+  }
+  return openExternalUrl(uri.toString());
 }
 
 /// Cache directory path, for resolving relative artwork paths from the core.
@@ -57,6 +94,7 @@ Future<String>? _cacheDir;
 PlatformDto _platform() {
   if (Platform.isAndroid) return PlatformDto.android;
   if (Platform.isWindows) return PlatformDto.windows;
+  if (Platform.isMacOS) return PlatformDto.macOs;
   return PlatformDto.linux;
 }
 
@@ -78,6 +116,11 @@ Future<String> _deviceName() async {
     // Some sandboxes refuse hostname lookup; fall through.
   }
   return Platform.isAndroid
-      ? L10n.tr('Android 设备', 'Android Device')
+      ? L10n.tr(
+          'Android 设备',
+          'Android Device',
+          zhTw: 'Android 裝置',
+          ja: 'Android デバイス',
+        )
       : Platform.operatingSystem;
 }

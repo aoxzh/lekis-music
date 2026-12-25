@@ -64,8 +64,14 @@ class EqModeSwitchTile extends ConsumerWidget {
           ),
         ],
         selected: mode,
-        onSelected: (next) =>
-            unawaited(ref.read(peqConfigProvider.notifier).setMode(next)),
+        onSelected: (next) => unawaited(() async {
+          await ref.read(peqConfigProvider.notifier).setMode(next);
+          final eqEnabled = ref.read(equalizerProvider).value?.enabled ?? false;
+          await syncPeqToCore(
+            ref.read(peqConfigProvider),
+            eqEnabled: eqEnabled,
+          );
+        }()),
       ),
     );
   }
@@ -129,21 +135,24 @@ class DeviceEqProfileSection extends ConsumerWidget {
               FilledButton.tonalIcon(
                 icon: const Icon(Icons.save_outlined, size: 18),
                 onPressed: () {
-                  unawaited(
-                    ref
-                        .read(deviceEqProfilesProvider.notifier)
-                        .saveProfile(
-                          DeviceEqProfile(
-                            deviceId: currentId,
-                            deviceName: currentName,
-                            mode: peq.mode,
-                            preampDb: eqState.preampDb,
-                            graphicBandsDb: eqState.bandsDb,
-                            peqBands: peq.bands,
-                            presetId: eqState.presetId,
-                          ),
-                        ),
+                  final profile = DeviceEqProfile(
+                    deviceId: currentId,
+                    deviceName: currentName,
+                    mode: peq.mode,
+                    preampDb: eqState.preampDb,
+                    graphicBandsDb: eqState.bandsDb,
+                    peqBands: peq.bands,
+                    presetId: eqState.presetId,
                   );
+                  unawaited(() async {
+                    await ref
+                        .read(deviceEqProfilesProvider.notifier)
+                        .saveProfile(profile);
+                    await saveDeviceEqProfileToCore(
+                      profile,
+                      eqEnabled: eqState.enabled,
+                    );
+                  }());
                 },
                 label: Text(
                   l10n.pick(
@@ -172,6 +181,11 @@ class DeviceEqProfileSection extends ConsumerWidget {
                           .read(peqConfigProvider.notifier)
                           .setBands(saved.peqBands, preampDb: saved.preampDb);
                     }
+                    await syncPeqToCore(
+                      ref.read(peqConfigProvider),
+                      eqEnabled: eqState.enabled,
+                    );
+                    await applyDeviceEqProfileInCore(output.selectedDeviceId);
                   },
                   label: Text(
                     l10n.pick(
@@ -183,11 +197,12 @@ class DeviceEqProfileSection extends ConsumerWidget {
                   ),
                 ),
                 TextButton(
-                  onPressed: () => unawaited(
-                    ref
+                  onPressed: () => unawaited(() async {
+                    await ref
                         .read(deviceEqProfilesProvider.notifier)
-                        .removeProfile(currentId),
-                  ),
+                        .removeProfile(currentId);
+                    await removeDeviceEqProfileFromCore(currentId);
+                  }()),
                   child: Text(l10n.pick('删除', 'Delete', zhTw: '刪除', ja: '削除')),
                 ),
               ],
@@ -204,28 +219,40 @@ class PeqEditorSection extends ConsumerWidget {
   const PeqEditorSection({super.key});
 
   Future<void> _openAutoEqImport(BuildContext context, WidgetRef ref) async {
-    final result = await showLekisPanel<AutoEqParseResult>(
-      context,
-      builder: (_) => const _AutoEqImportPanel(),
+    final imported =
+        await showLekisPanel<({String rawText, AutoEqParseResult parsed})>(
+          context,
+          builder: (_) => const _AutoEqImportPanel(),
+        );
+    if (imported == null || !imported.parsed.isValid) return;
+
+    final profileName = 'AutoEQ (${imported.parsed.bands.length} bands)';
+    final rustBands = await importAutoEqToCore(
+      imported.rawText,
+      name: profileName,
     );
-    if (result == null || !result.isValid) return;
+    final effectiveBands = (rustBands != null && rustBands.isNotEmpty)
+        ? rustBands
+        : imported.parsed.bands;
 
     await ref
         .read(peqConfigProvider.notifier)
         .setBands(
-          result.bands,
-          preampDb: result.preampDb,
-          profileName: 'AutoEQ (${result.bands.length} bands)',
+          effectiveBands,
+          preampDb: imported.parsed.preampDb,
+          profileName: profileName,
         );
     final eqNotifier = ref.read(equalizerProvider.notifier);
-    final approx = approximateGraphic10Bands(result.bands);
+    final approx = approximateGraphic10Bands(effectiveBands);
     eqNotifier.setPreamp(
-      result.preampDb.clamp(equalizerMinGainDb, equalizerMaxGainDb),
+      imported.parsed.preampDb.clamp(equalizerMinGainDb, equalizerMaxGainDb),
     );
     for (var i = 0; i < equalizerBandCount; i++) {
       eqNotifier.setBand(i, approx[i]);
     }
     await eqNotifier.saveNow();
+    final eqEnabled = ref.read(equalizerProvider).value?.enabled ?? true;
+    await syncPeqToCore(ref.read(peqConfigProvider), eqEnabled: eqEnabled);
   }
 
   Future<void> _editBand(
@@ -240,6 +267,8 @@ class PeqEditorSection extends ConsumerWidget {
     );
     if (updated != null) {
       await ref.read(peqConfigProvider.notifier).updateBand(index, updated);
+      final eqEnabled = ref.read(equalizerProvider).value?.enabled ?? false;
+      await syncPeqToCore(ref.read(peqConfigProvider), eqEnabled: eqEnabled);
     }
   }
 
@@ -325,13 +354,30 @@ class PeqEditorSection extends ConsumerWidget {
                     icon: const Icon(Icons.add_rounded, size: 18),
                     onPressed: peq.bands.length >= 16
                         ? null
-                        : () => unawaited(notifier.addBand()),
+                        : () => unawaited(() async {
+                            await notifier.addBand();
+                            final eqEnabled =
+                                ref.read(equalizerProvider).value?.enabled ??
+                                false;
+                            await syncPeqToCore(
+                              ref.read(peqConfigProvider),
+                              eqEnabled: eqEnabled,
+                            );
+                          }()),
                     label: Text(
                       l10n.pick('添加频段', 'Add Band', zhTw: '新增頻段', ja: 'バンド追加'),
                     ),
                   ),
                   TextButton(
-                    onPressed: () => unawaited(notifier.resetFlat()),
+                    onPressed: () => unawaited(() async {
+                      await notifier.resetFlat();
+                      final eqEnabled =
+                          ref.read(equalizerProvider).value?.enabled ?? false;
+                      await syncPeqToCore(
+                        ref.read(peqConfigProvider),
+                        eqEnabled: eqEnabled,
+                      );
+                    }()),
                     child: Text(
                       l10n.pick(
                         '重置平直',
@@ -351,12 +397,18 @@ class PeqEditorSection extends ConsumerWidget {
             dense: true,
             leading: Checkbox(
               value: peq.bands[i].enabled,
-              onChanged: (v) => unawaited(
-                notifier.updateBand(
+              onChanged: (v) => unawaited(() async {
+                await notifier.updateBand(
                   i,
                   peq.bands[i].copyWith(enabled: v ?? true),
-                ),
-              ),
+                );
+                final eqEnabled =
+                    ref.read(equalizerProvider).value?.enabled ?? false;
+                await syncPeqToCore(
+                  ref.read(peqConfigProvider),
+                  eqEnabled: eqEnabled,
+                );
+              }()),
             ),
             title: Text(
               '${peq.bands[i].type.code} · ${peq.bands[i].freqHz.round()} Hz',
@@ -394,7 +446,16 @@ class PeqEditorSection extends ConsumerWidget {
                   ),
                   onPressed: peq.bands.length <= 1
                       ? null
-                      : () => unawaited(notifier.removeBand(i)),
+                      : () => unawaited(() async {
+                          await notifier.removeBand(i);
+                          final eqEnabled =
+                              ref.read(equalizerProvider).value?.enabled ??
+                              false;
+                          await syncPeqToCore(
+                            ref.read(peqConfigProvider),
+                            eqEnabled: eqEnabled,
+                          );
+                        }()),
                   icon: const Icon(Icons.delete_outline_rounded, size: 18),
                 ),
               ],
@@ -526,7 +587,9 @@ class _AutoEqImportPanelState extends State<_AutoEqImportPanel> {
         ),
         FilledButton(
           onPressed: parsed != null && parsed.isValid
-              ? () => Navigator.of(context).pop(parsed)
+              ? () =>
+                    Navigator.of(context)
+                        .pop((rawText: _controller.text, parsed: parsed))
               : null,
           child: Text(
             l10n.pick('导入并应用', 'Import & Apply', zhTw: '匯入並套用', ja: '読込して適用'),

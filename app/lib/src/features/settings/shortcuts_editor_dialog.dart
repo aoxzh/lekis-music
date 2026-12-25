@@ -8,13 +8,15 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart'
-    show TargetPlatform, defaultTargetPlatform;
+    show TargetPlatform, defaultTargetPlatform, kIsWeb;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../bridge/core_api.dart' as core;
 import '../../l10n/app_l10n.dart';
+import '../../rust/api/global_hotkeys.dart' as hotkeys;
+import '../../rust/frb_generated.dart' show RustLib;
 import '../../theme/theme.dart';
 import '../../widgets/adaptive_panel.dart';
 import 'settings_providers.dart';
@@ -371,6 +373,56 @@ class DesktopShortcutConfig {
   }
 }
 
+/// 将 [DesktopShortcutConfig] 中的全局热键列表同步并热重载到 Rust 系统热键注册表，
+/// 同时保留不冲突的内置辅助动作（如桌面歌词显隐/锁定与红心收藏）。
+void syncGlobalHotkeysToRust(DesktopShortcutConfig config) {
+  if (kIsWeb ||
+      (defaultTargetPlatform != TargetPlatform.windows &&
+          defaultTargetPlatform != TargetPlatform.macOS &&
+          defaultTargetPlatform != TargetPlatform.linux)) {
+    return;
+  }
+  if (!RustLib.instance.initialized) return;
+
+  final configured = <hotkeys.GlobalHotkeyBindingDto>[
+    hotkeys.GlobalHotkeyBindingDto(
+      action: 'play_pause',
+      spec: config.bindingFor(DesktopShortcutAction.globalPlayPause).toSpec(),
+    ),
+    hotkeys.GlobalHotkeyBindingDto(
+      action: 'next',
+      spec: config.bindingFor(DesktopShortcutAction.globalNextTrack).toSpec(),
+    ),
+    hotkeys.GlobalHotkeyBindingDto(
+      action: 'previous',
+      spec: config
+          .bindingFor(DesktopShortcutAction.globalPreviousTrack)
+          .toSpec(),
+    ),
+    hotkeys.GlobalHotkeyBindingDto(
+      action: 'toggle_window',
+      spec: config
+          .bindingFor(DesktopShortcutAction.globalToggleWindow)
+          .toSpec(),
+    ),
+  ];
+
+  final managedActions = {for (final b in configured) b.action};
+  final usedSpecs = {for (final b in configured) b.spec.toLowerCase()};
+
+  try {
+    final existing = hotkeys.getGlobalHotkeys();
+    for (final item in existing) {
+      if (managedActions.contains(item.action)) continue;
+      if (usedSpecs.contains(item.spec.toLowerCase())) continue;
+      configured.add(item);
+      usedSpecs.add(item.spec.toLowerCase());
+    }
+  } catch (_) {}
+
+  hotkeys.setGlobalHotkeys(bindings: configured);
+}
+
 final desktopShortcutsProvider =
     NotifierProvider<DesktopShortcutsNotifier, DesktopShortcutConfig>(
       DesktopShortcutsNotifier.new,
@@ -392,7 +444,11 @@ class DesktopShortcutsNotifier extends Notifier<DesktopShortcutConfig> {
     try {
       final raw = await core.getSetting(key: SettingKeys.desktopShortcuts);
       if (raw != null && raw.isNotEmpty) {
-        state = DesktopShortcutConfig.decodeJson(raw);
+        final decoded = DesktopShortcutConfig.decodeJson(raw);
+        state = decoded;
+        try {
+          syncGlobalHotkeysToRust(decoded);
+        } catch (_) {}
       }
     } catch (_) {
       // 测试环境或桥接尚未初始化时保持默认快捷键。
@@ -409,14 +465,23 @@ class DesktopShortcutsNotifier extends Notifier<DesktopShortcutConfig> {
     if (swapWith != null) {
       next = next.copyWithBinding(swapWith, state.bindingFor(action));
     }
+    final touchesGlobal = action.isGlobal || (swapWith?.isGlobal ?? false);
     state = next;
     try {
+      if (touchesGlobal) {
+        syncGlobalHotkeysToRust(next);
+      }
       await core.setSetting(
         key: SettingKeys.desktopShortcuts,
         value: next.encodeJson(),
       );
     } catch (_) {
       state = previous;
+      if (touchesGlobal) {
+        try {
+          syncGlobalHotkeysToRust(previous);
+        } catch (_) {}
+      }
       rethrow;
     }
   }
@@ -429,12 +494,19 @@ class DesktopShortcutsNotifier extends Notifier<DesktopShortcutConfig> {
     final next = DesktopShortcutConfig.defaults();
     state = next;
     try {
+      if (RustLib.instance.initialized) {
+        hotkeys.resetGlobalHotkeys();
+        syncGlobalHotkeysToRust(next);
+      }
       await core.setSetting(
         key: SettingKeys.desktopShortcuts,
         value: next.encodeJson(),
       );
     } catch (_) {
       state = previous;
+      try {
+        syncGlobalHotkeysToRust(previous);
+      } catch (_) {}
       rethrow;
     }
   }

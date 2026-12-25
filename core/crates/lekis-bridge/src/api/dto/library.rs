@@ -979,3 +979,129 @@ impl From<lekis_core::AcoustIdMatch> for AcoustIdMatchDto {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::api::error::ErrorKind;
+
+    #[test]
+    fn play_context_and_source_scope_convert_all_variants() {
+        let contexts = [
+            PlayContextDto::Library {
+                sort: TrackSortDto::Title,
+            },
+            PlayContextDto::SourceLibrary {
+                scope: TrackSourceScopeDto::Local,
+                sort: TrackSortDto::MostPlayed,
+            },
+            PlayContextDto::SourceLibrary {
+                scope: TrackSourceScopeDto::Nas,
+                sort: TrackSortDto::RecentlyAdded,
+            },
+            PlayContextDto::SourceLibrary {
+                scope: TrackSourceScopeDto::Plugin {
+                    plugin_id: "org.example.src".into(),
+                },
+                sort: TrackSortDto::Artist,
+            },
+            PlayContextDto::Album { album_id: 10 },
+            PlayContextDto::Artist { artist_id: 20 },
+            PlayContextDto::Genre {
+                name: "Jazz".into(),
+            },
+            PlayContextDto::Playlist { playlist_id: 30 },
+            PlayContextDto::Loved,
+            PlayContextDto::Folder {
+                source_id: 5,
+                path: "rock/2020".into(),
+            },
+        ];
+        for ctx in contexts {
+            let dom: lekis_core::TrackContext = ctx.into();
+            match dom {
+                lekis_core::TrackContext::SourceLibrary(t::TrackSourceScope::Plugin(id), _) => {
+                    assert_eq!(id, "org.example.src");
+                }
+                lekis_core::TrackContext::Folder { source_id, path } => {
+                    assert_eq!(source_id, t::SourceId(5));
+                    assert_eq!(path, "rock/2020");
+                }
+                _ => {}
+            }
+        }
+    }
+
+    #[test]
+    fn track_overlay_tag_overrides_and_user_state_dtos_convert() {
+        let overlay = TrackOverlayDto {
+            title: Some("Custom".into()),
+            artists: Some(vec!["A".into(), "B".into()]),
+            album_title: Some("Alb".into()),
+            year: Some(2024),
+            track_no: Some(3),
+            disc_no: Some(1),
+            genres: Some(vec!["Ambient".into()]),
+            source: Some("manual".into()),
+        };
+        let dom_ov: t::TrackOverlay = overlay.into();
+        let back_ov = TrackOverlayDto::from(dom_ov);
+        assert_eq!(back_ov.title.as_deref(), Some("Custom"));
+        assert_eq!(back_ov.year, Some(2024));
+
+        let tags = TrackTagOverridesDto {
+            title: Some("T".into()),
+            artist: Some("Ar".into()),
+            album: Some("Al".into()),
+            composer: Some("Comp".into()),
+            ..Default::default()
+        };
+        let dom_tags: t::TrackTagOverrides = tags.into();
+        let back_tags = TrackTagOverridesDto::from(dom_tags);
+        assert_eq!(back_tags.composer.as_deref(), Some("Comp"));
+
+        let track = t::Track {
+            id: t::TrackId(7),
+            uid: t::TrackUid("uid-7".into()),
+            title: "Song".into(),
+            sort_title: None,
+            artists: vec![t::ArtistCredit {
+                artist_id: Some(t::ArtistId(1)),
+                name: "Singer".into(),
+                role: t::ArtistRole::Main,
+            }],
+            album_id: Some(t::AlbumId(2)),
+            album_title: Some("Album".into()),
+            track_no: Some(1),
+            disc_no: Some(1),
+            year: Some(2025),
+            duration_ms: 180_000,
+            genres: vec!["Pop".into()],
+            mbid_recording: None,
+            audio: None,
+            replaygain: t::ReplayGain::default(),
+            artwork_id: Some(t::ArtworkId(9)),
+            overlay: None,
+            is_local: true,
+        };
+        let state = lekis_core::TrackUserState {
+            loved: true,
+            rating: Some(5),
+            play_count: 12,
+            updated_hlc: None,
+        };
+        let dto = TrackDto::from((track, state));
+        assert_eq!(dto.id, 7);
+        assert!(dto.loved);
+        assert_eq!(dto.rating, Some(5));
+        assert_eq!(dto.play_count, 12);
+
+        let batch = BatchTagWriteItemDto::from(lekis_library::BatchTagWriteItem {
+            track_id: t::TrackId(7),
+            result: None,
+            error_code: Some(t::ErrorCode::PermissionDenied),
+            error: Some("read-only".into()),
+        });
+        assert_eq!(batch.error_kind, Some(ErrorKind::PermissionDenied));
+    }
+}

@@ -1,13 +1,70 @@
-// 播放工具面板：倍速（WSOLA 变速不变调）、跳过静音、A-B 复读与播客章节跳转。
+// 播放工具面板：倍速（WSOLA 变速不变调）、变调（半音偏移）、跳过静音、A-B 复读与播客章节跳转。
+
+import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lekis/src/bridge/core_api.dart' as core;
 import 'package:lekis/src/features/player/player_providers.dart';
 import 'package:lekis/src/l10n/app_l10n.dart';
 import 'package:lekis/src/rust/api/podcast.dart' as podcast_api;
 import 'package:lekis/src/theme/theme.dart';
 import 'package:lekis/src/widgets/adaptive_panel.dart';
 import 'package:lekis/src/widgets/lekis_glass_controls.dart';
+import 'package:lekis/src/widgets/lekis_slider.dart';
 import 'package:material_ui/material_ui.dart';
+
+const String _kPitchSemitonesSettingKey = 'playback.pitch_semitones';
+
+/// 变调半音偏移状态（`-12.0..=+12.0`，默认 `0.0`，持久化至核心设置并实时下发到播放引擎）。
+final pitchSemitonesProvider = NotifierProvider<PitchSemitonesNotifier, double>(
+  PitchSemitonesNotifier.new,
+);
+
+class PitchSemitonesNotifier extends Notifier<double> {
+  bool _loaded = false;
+
+  @override
+  double build() {
+    if (!_loaded) {
+      _loaded = true;
+      unawaited(_restore());
+    }
+    return 0.0;
+  }
+
+  Future<void> _restore() async {
+    try {
+      final raw = await core.getSetting(key: _kPitchSemitonesSettingKey);
+      if (raw == null || raw.isEmpty) return;
+      final parsed = double.tryParse(raw.trim());
+      if (parsed == null || !parsed.isFinite) return;
+      final clamped = parsed.clamp(-12.0, 12.0);
+      state = clamped;
+      core.setPitchSemitones(semitones: clamped);
+    } catch (_) {}
+  }
+
+  void setSemitones(double value, {bool persist = true}) {
+    final clamped = (value.isFinite ? value : 0.0).clamp(-12.0, 12.0);
+    final snapped = (clamped * 2).round() / 2.0;
+    state = snapped;
+    try {
+      core.setPitchSemitones(semitones: snapped);
+    } catch (_) {}
+    if (persist) {
+      unawaited(_persist(snapped));
+    }
+  }
+
+  Future<void> _persist(double value) async {
+    try {
+      await core.setSetting(
+        key: _kPitchSemitonesSettingKey,
+        value: value.toStringAsFixed(1),
+      );
+    } catch (_) {}
+  }
+}
 
 const List<double> _speedPresets = [
   0.5,
@@ -94,6 +151,8 @@ class _PlaybackToolsContentState extends ConsumerState<_PlaybackToolsContent> {
         ),
         const SizedBox(height: LekisSpacing.md),
         const _SpeedControlSection(),
+        const SizedBox(height: LekisSpacing.md),
+        const _PitchControlSection(),
         const SizedBox(height: LekisSpacing.md),
         const _SkipSilenceTile(),
         const Divider(height: LekisSpacing.xl),
@@ -214,6 +273,106 @@ class _SpeedControlSection extends ConsumerWidget {
                 selected: (playbackSpeed - preset).abs() < 0.03,
                 onSelected: (_) => actions.setPlaybackSpeed(preset),
               ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+class _PitchControlSection extends ConsumerWidget {
+  const _PitchControlSection();
+
+  String _fmtSemitones(double st) {
+    final sign = st > 0.05 ? '+' : '';
+    final whole = st.roundToDouble() == st;
+    final numStr = whole ? st.round().toString() : st.toStringAsFixed(1);
+    return '$sign$numStr st';
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = context.l10n;
+    final theme = Theme.of(context);
+    final semitones = ref.watch(pitchSemitonesProvider);
+    final notifier = ref.read(pitchSemitonesProvider.notifier);
+    final changed = semitones.abs() > 0.05;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                l10n.pick(
+                  '音高变调（${_fmtSemitones(semitones)}）',
+                  'Pitch shift (${_fmtSemitones(semitones)})',
+                  zhTw: '音高變調（${_fmtSemitones(semitones)}）',
+                  ja: 'ピッチシフト（${_fmtSemitones(semitones)}）',
+                ),
+                style: theme.textTheme.labelLarge,
+              ),
+            ),
+            if (changed)
+              TextButton(
+                key: const ValueKey('playback-tools.pitch-reset'),
+                onPressed: () => notifier.setSemitones(0.0),
+                style: TextButton.styleFrom(
+                  visualDensity: VisualDensity.compact,
+                ),
+                child: Text(
+                  l10n.pick('重置原调', 'Reset 0 st', zhTw: '重設原調', ja: '原音に戻す'),
+                ),
+              ),
+          ],
+        ),
+        Row(
+          children: [
+            IconButton(
+              key: const ValueKey('playback-tools.pitch-down'),
+              tooltip: l10n.pick(
+                '降 1 个半音',
+                'Lower 1 semitone',
+                zhTw: '降 1 個半音',
+                ja: '半音下げる',
+              ),
+              icon: const Icon(Icons.remove_rounded, size: 18),
+              onPressed: semitones <= -12.0
+                  ? null
+                  : () => notifier.setSemitones(semitones - 1.0),
+            ),
+            Expanded(
+              child: LekisSlider(
+                key: const ValueKey('playback-tools.pitch-slider'),
+                semanticLabel: l10n.pick(
+                  '音高变调半音数',
+                  'Pitch shift semitones',
+                  zhTw: '音高變調半音數',
+                  ja: 'ピッチシフト半音',
+                ),
+                value: semitones.clamp(-12.0, 12.0),
+                min: -12.0,
+                max: 12.0,
+                divisions: 48,
+                label: _fmtSemitones(semitones),
+                onChanged: (v) => notifier.setSemitones(v, persist: false),
+                onChangeEnd: (v) => notifier.setSemitones(v, persist: true),
+              ),
+            ),
+            IconButton(
+              key: const ValueKey('playback-tools.pitch-up'),
+              tooltip: l10n.pick(
+                '升 1 个半音',
+                'Raise 1 semitone',
+                zhTw: '升 1 個半音',
+                ja: '半音上げる',
+              ),
+              icon: const Icon(Icons.add_rounded, size: 18),
+              onPressed: semitones >= 12.0
+                  ? null
+                  : () => notifier.setSemitones(semitones + 1.0),
+            ),
           ],
         ),
       ],

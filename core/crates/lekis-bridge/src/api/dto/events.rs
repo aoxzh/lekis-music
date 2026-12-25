@@ -257,3 +257,110 @@ impl From<t::CoreEvent> for CoreEventDto {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::api::error::ErrorKind;
+
+    #[test]
+    fn converts_all_core_event_variants() {
+        let events = vec![
+            t::CoreEvent::PlaybackChanged {
+                state: PlaybackState::Playing,
+                track_id: Some(t::TrackId(1)),
+                position_ms: 500,
+                duration_ms: 1000,
+            },
+            t::CoreEvent::PositionTick {
+                position_ms: 600,
+                buffered_ms: 900,
+            },
+            t::CoreEvent::QueueChanged {
+                length: 3,
+                current_index: Some(1),
+            },
+            t::CoreEvent::ScanProgress {
+                source_id: t::SourceId(2),
+                phase: ScanPhase::ReadingTags,
+                done: 10,
+                total: Some(20),
+            },
+            t::CoreEvent::ScanFinished {
+                source_id: t::SourceId(2),
+                added: 5,
+                updated: 2,
+                removed: 1,
+            },
+            t::CoreEvent::LibraryChanged {
+                scope: LibraryScope::UserState,
+            },
+            t::CoreEvent::EnrichQueueChanged { pending: 4 },
+            t::CoreEvent::EnrichProgress {
+                completed: 3,
+                total: 10,
+                auto_applied: 2,
+                queued: 1,
+                current_title: Some("Song".into()),
+                done: false,
+                cancelled: false,
+            },
+            t::CoreEvent::SyncStatus {
+                state: SyncState::Syncing,
+            },
+            t::CoreEvent::SourceReachability {
+                source_id: t::SourceId(2),
+                reachable: true,
+            },
+            t::CoreEvent::ScanFailed {
+                source_id: t::SourceId(2),
+                code: t::ErrorCode::Network,
+                detail: "timeout".into(),
+            },
+            t::CoreEvent::PlaybackOptionsChanged {
+                repeat: RepeatMode::One,
+                shuffle: ShuffleMode::Random,
+                volume: 0.5,
+                gapless: false,
+            },
+            t::CoreEvent::OfflineProgress {
+                track_id: t::TrackId(9),
+                downloaded: 100,
+                total: Some(200),
+            },
+            t::CoreEvent::OfflineChanged {
+                track_id: t::TrackId(9),
+                state: t::OfflineState::Failed,
+                error: Some("disk full".into()),
+            },
+            t::CoreEvent::OfflineRemoved {
+                track_id: t::TrackId(9),
+            },
+        ];
+
+        let dtos: Vec<CoreEventDto> = events.into_iter().map(Into::into).collect();
+        assert_eq!(dtos.len(), 15);
+        assert!(matches!(
+            dtos[10],
+            CoreEventDto::ScanFailed {
+                source_id: 2,
+                kind: ErrorKind::Network,
+                ..
+            }
+        ));
+        assert!(matches!(
+            dtos[8],
+            CoreEventDto::SyncStatus {
+                state: SyncStateDto::Syncing
+            }
+        ));
+        assert!(matches!(
+            dtos[13],
+            CoreEventDto::OfflineChanged {
+                track_id: 9,
+                state: OfflineStateDto::Failed,
+                ..
+            }
+        ));
+    }
+}

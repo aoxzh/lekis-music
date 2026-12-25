@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../bridge/core_api.dart' as core;
 import '../../bridge/dto.dart';
+import 'peq_models.dart';
 
 /// 10 段中心频率（Hz），顺序必须和 Rust 侧一致。
 const equalizerBandFrequenciesHz = <double>[
@@ -328,5 +329,121 @@ class EqualizerNotifier extends AsyncNotifier<EqualizerState> {
     } finally {
       _saving = false;
     }
+  }
+}
+
+/// 将前端 [PeqFilterType] 映射为 Rust FFI [ParametricEqFilterKindDto]。
+ParametricEqFilterKindDto peqFilterKindToDto(PeqFilterType type) =>
+    switch (type) {
+      PeqFilterType.peaking => ParametricEqFilterKindDto.peaking,
+      PeqFilterType.lowShelf => ParametricEqFilterKindDto.lowShelf,
+      PeqFilterType.highShelf => ParametricEqFilterKindDto.highShelf,
+      PeqFilterType.lowPass => ParametricEqFilterKindDto.lowPass,
+      PeqFilterType.highPass => ParametricEqFilterKindDto.highPass,
+    };
+
+/// 将 Rust FFI [ParametricEqFilterKindDto] 映射回前端 [PeqFilterType]。
+PeqFilterType peqFilterKindFromDto(ParametricEqFilterKindDto kind) =>
+    switch (kind) {
+      ParametricEqFilterKindDto.peaking => PeqFilterType.peaking,
+      ParametricEqFilterKindDto.lowShelf => PeqFilterType.lowShelf,
+      ParametricEqFilterKindDto.highShelf => PeqFilterType.highShelf,
+      ParametricEqFilterKindDto.lowPass => PeqFilterType.lowPass,
+      ParametricEqFilterKindDto.highPass => PeqFilterType.highPass,
+    };
+
+/// 将前端 [PeqConfig] 转为 Rust [ParametricEqDto] 并实时同步到播放引擎。
+Future<void> syncPeqToCore(PeqConfig config, {required bool eqEnabled}) async {
+  final dto = ParametricEqDto(
+    enabled: eqEnabled && config.mode == EqEditorMode.parametric,
+    preampDb: config.preampDb,
+    filters: [
+      for (final band in config.bands)
+        ParametricEqFilterDto(
+          enabled: band.enabled,
+          kind: peqFilterKindToDto(band.type),
+          frequencyHz: band.freqHz,
+          gainDb: band.gainDb,
+          q: band.q,
+        ),
+    ],
+    name: config.profileName,
+  );
+  try {
+    await core.setParametricEq(settings: dto);
+  } catch (_) {}
+}
+
+/// 优先调用 Rust `importAutoeqParametricEq` 解析并立即激活 AutoEQ 文本；
+/// 测试环境未初始化 Rust FFI 时返回 `null` 以便回落到本地纯 Dart 解析结果。
+Future<List<PeqBand>?> importAutoEqToCore(
+  String rawText, {
+  String? name,
+}) async {
+  try {
+    final dto = await core.importAutoeqParametricEq(text: rawText, name: name);
+    return [
+      for (final f in dto.filters)
+        PeqBand(
+          enabled: f.enabled,
+          type: peqFilterKindFromDto(f.kind),
+          freqHz: f.frequencyHz,
+          gainDb: f.gainDb,
+          q: f.q,
+        ),
+    ];
+  } catch (_) {
+    return null;
+  }
+}
+
+/// 将按输出设备 EQ 配置同步保存到 Rust 核心（切换设备时引擎会自动加载）。
+Future<void> saveDeviceEqProfileToCore(
+  DeviceEqProfile profile, {
+  required bool eqEnabled,
+}) async {
+  final dto = DeviceEqProfileDto(
+    deviceId: profile.deviceId,
+    deviceName: profile.deviceName,
+    graphic: EqualizerDto(
+      enabled: eqEnabled && profile.mode == EqEditorMode.graphic,
+      preampDb: profile.preampDb,
+      bandsDb: Float32List.fromList(profile.graphicBandsDb),
+      preset: profile.presetId,
+    ),
+    parametric: ParametricEqDto(
+      enabled: eqEnabled && profile.mode == EqEditorMode.parametric,
+      preampDb: profile.preampDb,
+      filters: [
+        for (final band in profile.peqBands)
+          ParametricEqFilterDto(
+            enabled: band.enabled,
+            kind: peqFilterKindToDto(band.type),
+            frequencyHz: band.freqHz,
+            gainDb: band.gainDb,
+            q: band.q,
+          ),
+      ],
+      name: profile.deviceName,
+    ),
+  );
+  try {
+    await core.setDeviceEqProfile(profile: dto);
+  } catch (_) {}
+}
+
+/// 从 Rust 核心移除某个输出设备的专属 EQ 配置。
+Future<void> removeDeviceEqProfileFromCore(String deviceId) async {
+  try {
+    await core.removeDeviceEqProfile(deviceId: deviceId);
+  } catch (_) {}
+}
+
+/// 通知 Rust 核心按输出设备 ID 立即应用对应专属 EQ 配置。
+Future<bool> applyDeviceEqProfileInCore(String? deviceId) async {
+  try {
+    return await core.applyDeviceEqProfile(deviceId: deviceId);
+  } catch (_) {
+    return false;
   }
 }

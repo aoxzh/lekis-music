@@ -8,7 +8,7 @@ import 'library.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
 
 /// One source-plugin browse page, using ordinary playback track IDs.
 class PluginBrowsePageDto {
@@ -187,6 +187,28 @@ class PluginInfoDto {
           settings == other.settings &&
           signatureStatus == other.signatureStatus &&
           hasPublicKey == other.hasPublicKey;
+}
+
+/// 插件通过 `host.openURL` 请求打开的已校验 HTTPS 外部链接。
+class PluginOpenUrlRequestDto {
+  /// 发起请求的插件 ID。
+  final String pluginId;
+
+  /// 已通过插件网络权限白名单与 HTTPS 校验的目标链接。
+  final String url;
+
+  const PluginOpenUrlRequestDto({required this.pluginId, required this.url});
+
+  @override
+  int get hashCode => pluginId.hashCode ^ url.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is PluginOpenUrlRequestDto &&
+          runtimeType == other.runtimeType &&
+          pluginId == other.pluginId &&
+          url == other.url;
 }
 
 /// 插件声明的权限摘要。

@@ -159,6 +159,16 @@ pub async fn cast_seek(position_ms: u64) -> Result<(), CoreError> {
     Ok(core().cast_seek(position_ms).await?)
 }
 
+/// 投放队列切到下一首，返回切换后的投放会话状态。
+pub async fn cast_next() -> Result<CastPlaybackStateDto, CoreError> {
+    Ok(core().cast().next().await?.into())
+}
+
+/// 投放队列切到上一首，返回切换后的投放会话状态。
+pub async fn cast_previous() -> Result<CastPlaybackStateDto, CoreError> {
+    Ok(core().cast().previous().await?.into())
+}
+
 /// 调节投放设备音量（`0.0..=1.0`）。
 pub async fn cast_set_volume(volume: f32) -> Result<(), CoreError> {
     Ok(core().cast_set_volume(volume).await?)
@@ -211,4 +221,59 @@ pub async fn stop_dlna_receiver() -> Result<(), CoreError> {
 /// 查询本机 DLNA MediaRenderer 接收端状态（CST-04）。
 pub async fn dlna_receiver_status() -> Result<DlnaReceiverStatusDto, CoreError> {
     Ok(core().dlna_receiver_status().await?.into())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cast_dtos_roundtrip_and_preserve_fields() {
+        for kind in [CastKindDto::Chromecast, CastKindDto::Dlna] {
+            let dom: lekis_core::CastKind = kind.into();
+            assert_eq!(CastKindDto::from(dom), kind);
+        }
+
+        let dev = CastDeviceDto {
+            id: "uuid:speaker-1".into(),
+            name: "Living Room".into(),
+            model: Some("Sonos".into()),
+            kind: CastKindDto::Dlna,
+            host: "192.168.1.40".into(),
+            port: 1400,
+            location_url: Some("http://192.168.1.40:1400/desc.xml".into()),
+        };
+        let dom: lekis_core::CastDevice = dev.clone().into();
+        let back = CastDeviceDto::from(dom);
+        assert_eq!(back.id, dev.id);
+        assert_eq!(back.kind, CastKindDto::Dlna);
+        assert_eq!(back.port, 1400);
+
+        let state = CastPlaybackStateDto::from(lekis_core::CastPlaybackState {
+            device_id: "uuid:speaker-1".into(),
+            device_name: "Living Room".into(),
+            kind: lekis_core::CastKind::Chromecast,
+            is_playing: true,
+            position_ms: 42_000,
+            duration_ms: 210_000,
+            volume: 0.65,
+            track_id: Some(lekis_types::TrackId(88)),
+            title: "Nocturne".into(),
+            artist: "Chopin".into(),
+            album: "Complete".into(),
+        });
+        assert_eq!(state.kind, CastKindDto::Chromecast);
+        assert_eq!(state.track_id, Some(88));
+        assert!(state.is_playing);
+
+        let dlna = DlnaReceiverStatusDto::from(lekis_core::DlnaReceiverStatus {
+            running: true,
+            friendly_name: "Lekis Desktop".into(),
+            port: 49152,
+            location_url: Some("http://192.168.1.10:49152/description.xml".into()),
+            udn: "uuid:lekis-1".into(),
+        });
+        assert!(dlna.running);
+        assert_eq!(dlna.port, 49152);
+    }
 }

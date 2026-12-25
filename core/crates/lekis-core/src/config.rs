@@ -10,6 +10,8 @@ pub enum PlatformKind {
     Android,
     /// Windows。
     Windows,
+    /// macOS 桌面。
+    MacOS,
     /// Linux 桌面。
     Linux,
     /// headless NAS 节点。

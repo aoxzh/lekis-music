@@ -54,6 +54,16 @@ impl<'a> CastService<'a> {
         self.core.cast_seek(position_ms).await
     }
 
+    /// 投放队列切到下一首。
+    pub async fn next(&self) -> Result<CastPlaybackState> {
+        self.core.cast_next().await
+    }
+
+    /// 投放队列切到上一首。
+    pub async fn previous(&self) -> Result<CastPlaybackState> {
+        self.core.cast_previous().await
+    }
+
     /// 设置投放设备音量（`0.0..=1.0`）。
     pub async fn set_volume(&self, volume: f32) -> Result<()> {
         self.core.cast_set_volume(volume).await
@@ -211,5 +221,60 @@ impl<'a> CastService<'a> {
         self.core
             .connect_play_on(device_id, tracks, start, position_ms, play)
             .await
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod tests {
+    use super::*;
+    use crate::{CoreConfig, PlatformServices};
+
+    #[tokio::test]
+    async fn cast_idle_session_controls_return_not_found_and_connect_settings_roundtrip(
+    ) -> Result<()> {
+        static SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let dir = std::env::temp_dir().join(format!(
+            "lekis-cast-svc-{}-{}",
+            std::process::id(),
+            SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+        ));
+        std::fs::create_dir_all(&dir).expect("mkdir");
+        let core = LekisCore::new(CoreConfig::for_tests(&dir), PlatformServices::in_memory())?;
+        let cast = core.cast();
+
+        assert!(cast.status().await?.is_none());
+        assert_eq!(
+            cast.next().await.unwrap_err().code,
+            lekis_types::ErrorCode::NotFound
+        );
+        assert_eq!(
+            cast.previous().await.unwrap_err().code,
+            lekis_types::ErrorCode::NotFound
+        );
+        assert_eq!(
+            cast.pause().await.unwrap_err().code,
+            lekis_types::ErrorCode::NotFound
+        );
+        assert_eq!(
+            cast.resume().await.unwrap_err().code,
+            lekis_types::ErrorCode::NotFound
+        );
+        assert_eq!(
+            cast.seek(5_000).await.unwrap_err().code,
+            lekis_types::ErrorCode::NotFound
+        );
+
+        cast.connect_set_settings(ConnectSettings {
+            device_name: "Studio Mac".into(),
+            allow_control: false,
+        })
+        .await?;
+        let loaded = cast.connect_settings().await?;
+        assert_eq!(loaded.device_name, "Studio Mac");
+        assert!(!loaded.allow_control);
+
+        let _ = std::fs::remove_dir_all(&dir);
+        Ok(())
     }
 }
