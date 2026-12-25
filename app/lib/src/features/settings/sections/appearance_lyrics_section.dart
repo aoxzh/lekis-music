@@ -15,7 +15,6 @@ class _AppearanceSection extends ConsumerWidget {
     final npStyle = ref.watch(nowPlayingStyleProvider);
     final walkmanKeySounds = ref.watch(walkmanKeySoundsProvider);
     final walkmanHaptics = ref.watch(walkmanHapticsProvider);
-    final tabBarStyle = ref.watch(tabBarStyleProvider);
     final navBarPosition = ref.watch(navBarPositionProvider);
     final accent = ref.watch(accentProvider);
     final profile = UiProfile.current;
@@ -209,20 +208,6 @@ class _AppearanceSection extends ConsumerWidget {
             ],
           ),
         ),
-        // Liquid glass vs flat is hidden on platforms that do not offer it.
-        if (profile.offersTabBarStyle)
-          SettingsBlockTile(
-            icon: Icons.space_dashboard_outlined,
-            title: SettingsStrings.tabBarStyle,
-            hint: SettingsStrings.tabBarStyleHint,
-            child: TabBarStylePicker(
-              selected: tabBarStyle,
-              onChanged: (style) => settingsGuard(
-                context,
-                () => ref.read(tabBarStyleProvider.notifier).set(style),
-              ),
-            ),
-          ),
         // Mobile keeps the bottom / left / right floating navigation bar choice.
         if (profile.isMobile)
           SettingsBlockTile(
@@ -441,4 +426,3 @@ class _LyricsSection extends ConsumerWidget {
     );
   }
 }
-

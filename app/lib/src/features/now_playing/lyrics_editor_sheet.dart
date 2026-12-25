@@ -2,6 +2,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lekis/src/features/now_playing/now_playing_providers.dart';
 import 'package:lekis/src/features/now_playing/lyrics_parser.dart';
+import 'package:lekis/src/features/now_playing/lyrics_sync_editor_sheet.dart';
 import 'package:lekis/src/l10n/app_l10n.dart';
 import 'package:lekis/src/bridge/core_api.dart' as core;
 import 'package:lekis/src/bridge/dto.dart';
@@ -458,7 +459,39 @@ class _LyricsEditorSheetState extends ConsumerState<_LyricsEditorSheet> {
                   selected: _format,
                   onSelected: (fmt) => setState(() => _format = fmt),
                 ),
-                const SizedBox(height: LekisSpacing.lg),
+                const SizedBox(height: LekisSpacing.md),
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: OutlinedButton.icon(
+                    key: const ValueKey('lyrics-editor.sync-studio'),
+                    onPressed: _saving
+                        ? null
+                        : () async {
+                            final synced = await showLyricsSyncEditor(
+                              context,
+                              ref,
+                              trackId: widget.trackId,
+                              initialText: _content.text,
+                            );
+                            if (synced != null && mounted) {
+                              setState(() {
+                                _content.text = synced;
+                                _format = LyricsFormatDto.lrc;
+                              });
+                            }
+                          },
+                    icon: const Icon(Icons.touch_app_outlined, size: 18),
+                    label: Text(
+                      context.l10n.pick(
+                        '打开点拍打轴同步编辑器',
+                        'Open Tap-to-Time Sync Studio',
+                        zhTw: '開啟點拍打軸同步編輯器',
+                        ja: 'タップ同期タイムスタンプエディターを開く',
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: LekisSpacing.md),
                 TextField(
                   key: const ValueKey('lyrics-editor.content'),
                   controller: _content,

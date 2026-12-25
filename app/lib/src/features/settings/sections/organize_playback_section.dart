@@ -123,9 +123,8 @@ class _OrganizeSectionState extends ConsumerState<_OrganizeSection> {
                   context,
                   () => ref
                       .read(
-                        settingProvider(
-                          SettingKeys.autoScanLocalMusic,
-                        ).notifier,
+                        settingProvider(SettingKeys.autoScanLocalMusic)
+                            .notifier,
                       )
                       .set(v ? 'true' : 'false'),
                 ),
@@ -242,9 +241,8 @@ class _OrganizeSectionState extends ConsumerState<_OrganizeSection> {
                       context,
                       () => ref
                           .read(
-                            settingProvider(
-                              SettingKeys.sidecarBackfill,
-                            ).notifier,
+                            settingProvider(SettingKeys.sidecarBackfill)
+                                .notifier,
                           )
                           .set('pending'),
                     );
@@ -339,12 +337,15 @@ class _PlaybackSection extends ConsumerWidget {
       if (kind == SleepTimerKind.custom) {
         final mins = await showCustomSleepTimerDialog(context);
         if (mins != null) {
-          ref.read(sleepTimerProvider.notifier).setCustom(Duration(minutes: mins));
+          ref
+              .read(sleepTimerProvider.notifier)
+              .setCustom(Duration(minutes: mins));
         }
         return;
       }
       ref.read(sleepTimerProvider.notifier).set(kind);
     }
+
     String sleepLabel(SleepTimerKind kind) =>
         kind == SleepTimerKind.custom && sleep == SleepTimerKind.custom
         ? sleepState.displayLabel
@@ -484,9 +485,8 @@ class _PlaybackSection extends ConsumerWidget {
                     context,
                     () => ref
                         .read(
-                          settingProvider(
-                            SettingKeys.crossfadeSmartSilence,
-                          ).notifier,
+                          settingProvider(SettingKeys.crossfadeSmartSilence)
+                              .notifier,
                         )
                         .set(v ? 'true' : 'false'),
                   ),
@@ -617,9 +617,8 @@ class _PlaybackSection extends ConsumerWidget {
                   context,
                   () => ref
                       .read(
-                        settingProvider(
-                          SettingKeys.podcastAutoDeletePlayed,
-                        ).notifier,
+                        settingProvider(SettingKeys.podcastAutoDeletePlayed)
+                            .notifier,
                       )
                       .set(v ? 'true' : 'false'),
                 ),
@@ -637,22 +636,30 @@ class _PlaybackSection extends ConsumerWidget {
           chevron: true,
           onTap: () => setAsDefaultAudioPlayer(context),
         ),
-        SettingsTile(
-          key: const ValueKey('playback.car-mode'),
-          icon: Icons.directions_car_rounded,
-          title: L10n.tr('车载大屏模式', 'Car Head-Unit Mode'),
-          subtitle: Text(
-            L10n.tr(
-              '适配小米澎湃车机、比亚迪 DiLink、AAOS 等横屏车机大按钮抗眩光界面',
-              'Widescreen anti-glare UI for Android car head-units (Xiaomi, BYD DiLink, AAOS)',
+        if (!desktop)
+          SettingsTile(
+            key: const ValueKey('playback.car-mode'),
+            icon: Icons.directions_car_rounded,
+            title: L10n.tr(
+              '车载大屏模式',
+              'Car Head-Unit Mode',
+              zhTw: '車載大螢幕模式',
+              ja: '車載ディスプレイモード',
             ),
+            subtitle: Text(
+              L10n.tr(
+                '适配小米澎湃车机、比亚迪 DiLink、AAOS 等横屏车机大按钮抗眩光界面',
+                'Widescreen anti-glare UI for Android car head-units (Xiaomi, BYD DiLink, AAOS)',
+                zhTw: '適配小米澎湃車機、比亞迪 DiLink、AAOS 等橫螢幕車機大按鈕抗眩光介面',
+                ja: 'Android 車載ディスプレイ向けの大型ボタン・低反射ワイド画面 UI',
+              ),
+            ),
+            chevron: true,
+            onTap: () => Navigator.of(
+              context,
+              rootNavigator: true,
+            ).push(CarModePage.route()),
           ),
-          chevron: true,
-          onTap: () => Navigator.of(
-            context,
-            rootNavigator: true,
-          ).push(CarModePage.route()),
-        ),
         if (desktop)
           SettingsDropdownTile<String>(
             key: const ValueKey('network.mobile-stream-quality'),
@@ -697,9 +704,8 @@ class _PlaybackSection extends ConsumerWidget {
                       context,
                       () => ref
                           .read(
-                            settingProvider(
-                              SettingKeys.mobileStreamQuality,
-                            ).notifier,
+                            settingProvider(SettingKeys.mobileStreamQuality)
+                                .notifier,
                           )
                           .set(q),
                     ),
@@ -778,4 +784,3 @@ class _PlaybackSection extends ConsumerWidget {
     );
   }
 }
-

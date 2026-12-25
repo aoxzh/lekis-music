@@ -9,6 +9,7 @@ import '../../theme/tokens.dart';
 import '../../widgets/lekis_slider.dart';
 import '../sources/common.dart';
 import 'equalizer_providers.dart';
+import 'peq_editor_widgets.dart';
 import 'settings_providers.dart';
 import 'widgets/settings_widgets.dart';
 
@@ -136,6 +137,7 @@ class _EqualizerBody extends ConsumerWidget {
     final theme = Theme.of(context);
     final colors = context.lekisColors;
     final preset = state.currentPreset;
+    final eqMode = ref.watch(peqConfigProvider.select((c) => c.mode));
 
     return SettingsListView(
       children: [
@@ -150,6 +152,7 @@ class _EqualizerBody extends ConsumerWidget {
               onChanged: (value) =>
                   _guard(context, () => notifier.setEnabled(value)),
             ),
+            const EqModeSwitchTile(),
             SettingsBlockTile(
               icon: Icons.headphones_outlined,
               title: EqualizerStrings.preset,
@@ -198,53 +201,57 @@ class _EqualizerBody extends ConsumerWidget {
             ),
           ],
         ),
-        SettingsSection(
-          title: EqualizerStrings.bands,
-          children: [
-            SettingsBlockTile(
-              icon: Icons.tune_rounded,
-              title: EqualizerStrings.bandRange,
-              hint: EqualizerStrings.bandsHint,
-              trailing: TextButton.icon(
-                onPressed: state.isFlat
-                    ? null
-                    : () => _guard(context, notifier.resetFlat),
-                icon: const Icon(Icons.restart_alt_rounded),
-                label: Text(EqualizerStrings.reset),
-              ),
-              child: SizedBox(
-                height: 246,
-                child: LayoutBuilder(
-                  builder: (context, constraints) => SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: ConstrainedBox(
-                      constraints: BoxConstraints(
-                        minWidth: constraints.maxWidth,
-                      ),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                        children: [
-                          for (
-                            var index = 0;
-                            index < equalizerBandCount;
-                            index++
-                          )
-                            _BandSlider(
-                              index: index,
-                              value: state.bandsDb[index],
-                              onChanged: (value) =>
-                                  notifier.setBand(index, value),
-                              onChangeEnd: (_) => notifier.saveNow(),
-                            ),
-                        ],
+        if (eqMode == EqEditorMode.graphic)
+          SettingsSection(
+            title: EqualizerStrings.bands,
+            children: [
+              SettingsBlockTile(
+                icon: Icons.tune_rounded,
+                title: EqualizerStrings.bandRange,
+                hint: EqualizerStrings.bandsHint,
+                trailing: TextButton.icon(
+                  onPressed: state.isFlat
+                      ? null
+                      : () => _guard(context, notifier.resetFlat),
+                  icon: const Icon(Icons.restart_alt_rounded),
+                  label: Text(EqualizerStrings.reset),
+                ),
+                child: SizedBox(
+                  height: 246,
+                  child: LayoutBuilder(
+                    builder: (context, constraints) => SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(
+                          minWidth: constraints.maxWidth,
+                        ),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                          children: [
+                            for (
+                              var index = 0;
+                              index < equalizerBandCount;
+                              index++
+                            )
+                              _BandSlider(
+                                index: index,
+                                value: state.bandsDb[index],
+                                onChanged: (value) =>
+                                    notifier.setBand(index, value),
+                                onChangeEnd: (_) => notifier.saveNow(),
+                              ),
+                          ],
+                        ),
                       ),
                     ),
                   ),
                 ),
               ),
-            ),
-          ],
-        ),
+            ],
+          )
+        else
+          const PeqEditorSection(),
+        DeviceEqProfileSection(eqState: state),
         SettingsGroup(
           children: [
             if (state.saveError != null)

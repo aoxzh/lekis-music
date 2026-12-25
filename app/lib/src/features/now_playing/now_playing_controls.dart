@@ -78,6 +78,7 @@ class NowPlayingActions extends ConsumerWidget {
   static const Key wallKey = ValueKey('now-playing.actions.wall');
   static const Key queueKey = ValueKey('now-playing.actions.queue');
   static const Key equalizerKey = ValueKey('now-playing.actions.equalizer');
+  static const Key spectrumKey = ValueKey('now-playing.actions.spectrum');
 
   void _toggle(WidgetRef ref, NowPlayingPane pane) {
     final current = ref.read(nowPlayingPaneProvider);
@@ -174,7 +175,7 @@ class NowPlayingActions extends ConsumerWidget {
       ),
       action(
         key: equalizerKey,
-        tooltip: l10n.pick('均衡器', 'Equalizer'),
+        tooltip: l10n.pick('均衡器', 'Equalizer', zhTw: '等化器', ja: 'イコライザー'),
         selected: false,
         icon: Icons.graphic_eq_rounded,
         selectedIcon: Icons.graphic_eq_rounded,
@@ -182,6 +183,28 @@ class NowPlayingActions extends ConsumerWidget {
         onPressed: () => Navigator.of(
           context,
         ).push(MaterialPageRoute<void>(builder: (_) => const EqualizerPage())),
+      ),
+      action(
+        key: spectrumKey,
+        tooltip: ref.watch(spectrumVisualizerEnabledProvider)
+            ? l10n.pick(
+                '隐藏音频频谱',
+                'Hide Audio Spectrum',
+                zhTw: '隱藏音訊頻譜',
+                ja: 'スペクトラム表示を隠す',
+              )
+            : l10n.pick(
+                '显示音频频谱',
+                'Show Audio Spectrum',
+                zhTw: '顯示音訊頻譜',
+                ja: 'スペクトラム表示',
+              ),
+        selected: ref.watch(spectrumVisualizerEnabledProvider),
+        icon: Icons.equalizer_outlined,
+        selectedIcon: Icons.equalizer_rounded,
+        iconSize: 21,
+        onPressed: () =>
+            ref.read(spectrumVisualizerEnabledProvider.notifier).toggle(),
       ),
       SleepTimerButton(
         key: const ValueKey('now-playing.sleep-timer'),
@@ -263,6 +286,7 @@ class NowPlayingControls extends StatelessWidget {
               ),
             ),
             const SizedBox(height: LekisSpacing.md),
+            const _OptionalSpectrumStrip(),
             const Padding(
               padding: EdgeInsets.symmetric(horizontal: _controlsGridInset),
               child: SeekBar(),
@@ -286,6 +310,25 @@ class NowPlayingControls extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+class _OptionalSpectrumStrip extends ConsumerWidget {
+  const _OptionalSpectrumStrip();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final enabled = ref.watch(spectrumVisualizerEnabledProvider);
+    if (!enabled) return const SizedBox.shrink();
+    return const Padding(
+      padding: EdgeInsets.fromLTRB(
+        _controlsGridInset,
+        0,
+        _controlsGridInset,
+        LekisSpacing.sm,
+      ),
+      child: SpectrumVisualizer(height: 44),
     );
   }
 }
@@ -396,113 +439,67 @@ class _NowPlayingQualityRow extends ConsumerWidget {
     return Padding(
       padding: EdgeInsets.only(top: topSpacing),
       child: Wrap(
-      spacing: LekisSpacing.xs,
-      runSpacing: LekisSpacing.xs,
-      crossAxisAlignment: WrapCrossAlignment.center,
-      children: [
-        if (hasQuality)
-          Semantics(
-            button: true,
-            label: context.l10n.pick('查看曲目来源：$quality', 'Track source: $quality'),
-            child: InkWell(
-              key: const ValueKey('now-playing.quality-badge'),
-              onTap: () => showTrackSourcesSheet(
-                context,
-                trackId: track.id.toInt(),
-                trackTitle: track.title,
+        spacing: LekisSpacing.xs,
+        runSpacing: LekisSpacing.xs,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          if (hasQuality)
+            Semantics(
+              button: true,
+              label: context.l10n.pick(
+                '查看曲目来源：$quality',
+                'Track source: $quality',
               ),
-              borderRadius: BorderRadius.circular(LekisRadius.pill),
-              child: Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: LekisSpacing.sm,
-                  vertical: 2,
+              child: InkWell(
+                key: const ValueKey('now-playing.quality-badge'),
+                onTap: () => showTrackSourcesSheet(
+                  context,
+                  trackId: track.id.toInt(),
+                  trackTitle: track.title,
                 ),
-                decoration: BoxDecoration(
-                  color: badgeBg,
-                  borderRadius: BorderRadius.circular(LekisRadius.pill),
-                  border: Border.all(color: badgeBorder, width: 0.9),
-                ),
-                child: Text(
-                  quality,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    color: badgeFg,
-                    fontSize: 11,
-                    fontWeight: FontWeight.w600,
-                    letterSpacing: 0.35,
-                    height: 1.25,
-                    fontFeatures: LekisText.tabularFigures,
-                  ),
-                ),
-              ),
-            ),
-          ),
-        if (exclusive)
-          Tooltip(
-            message: context.l10n.pick(
-              '独占模式：绕过系统混音',
-              'Exclusive mode: bypasses the system mixer',
-            ),
-            child: Container(
-              padding: const EdgeInsets.symmetric(
-                horizontal: LekisSpacing.xs + LekisSpacing.xxs,
-                vertical: 2,
-              ),
-              decoration: BoxDecoration(
-                color: scheme.primary.withValues(alpha: 0.16),
                 borderRadius: BorderRadius.circular(LekisRadius.pill),
-                border: Border.all(
-                  color: scheme.primary.withValues(alpha: 0.45),
-                  width: 0.9,
-                ),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    Icons.high_quality_rounded,
-                    size: 13,
-                    color: scheme.primary,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: LekisSpacing.sm,
+                    vertical: 2,
                   ),
-                  const SizedBox(width: 3),
-                  Text(
-                    context.l10n.pick('独占', 'Exclusive'),
+                  decoration: BoxDecoration(
+                    color: badgeBg,
+                    borderRadius: BorderRadius.circular(LekisRadius.pill),
+                    border: Border.all(color: badgeBorder, width: 0.9),
+                  ),
+                  child: Text(
+                    quality,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: theme.textTheme.labelSmall?.copyWith(
-                      color: scheme.primary,
+                      color: badgeFg,
                       fontSize: 11,
                       fontWeight: FontWeight.w600,
+                      letterSpacing: 0.35,
                       height: 1.25,
+                      fontFeatures: LekisText.tabularFigures,
                     ),
                   ),
-                ],
+                ),
               ),
             ),
-          ),
-        if (showSpeedPill)
-          Tooltip(
-            message: context.l10n.pick(
-              '倍速与播放工具（点击调节倍速、跳过静音或查看章节）',
-              'Speed & playback tools (tap to adjust speed, skip silence, or view chapters)',
-            ),
-            child: InkWell(
-              key: const ValueKey('now-playing.speed-pill'),
-              onTap: () => showPlaybackToolsSheet(context),
-              borderRadius: BorderRadius.circular(LekisRadius.pill),
+          if (exclusive)
+            Tooltip(
+              message: context.l10n.pick(
+                '独占模式：绕过系统混音',
+                'Exclusive mode: bypasses the system mixer',
+              ),
               child: Container(
                 padding: const EdgeInsets.symmetric(
-                  horizontal: LekisSpacing.sm,
+                  horizontal: LekisSpacing.xs + LekisSpacing.xxs,
                   vertical: 2,
                 ),
                 decoration: BoxDecoration(
-                  color: speedActive
-                      ? scheme.primary.withValues(alpha: 0.16)
-                      : badgeBg,
+                  color: scheme.primary.withValues(alpha: 0.16),
                   borderRadius: BorderRadius.circular(LekisRadius.pill),
                   border: Border.all(
-                    color: speedActive
-                        ? scheme.primary.withValues(alpha: 0.45)
-                        : badgeBorder,
+                    color: scheme.primary.withValues(alpha: 0.45),
                     width: 0.9,
                   ),
                 ),
@@ -510,27 +507,76 @@ class _NowPlayingQualityRow extends ConsumerWidget {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Icon(
-                      Icons.speed_rounded,
+                      Icons.high_quality_rounded,
                       size: 13,
-                      color: speedActive ? scheme.primary : badgeFg,
+                      color: scheme.primary,
                     ),
                     const SizedBox(width: 3),
                     Text(
-                      speedPillLabel,
+                      context.l10n.pick('独占', 'Exclusive'),
                       style: theme.textTheme.labelSmall?.copyWith(
-                        color: speedActive ? scheme.primary : badgeFg,
+                        color: scheme.primary,
                         fontSize: 11,
                         fontWeight: FontWeight.w600,
                         height: 1.25,
-                        fontFeatures: LekisText.tabularFigures,
                       ),
                     ),
                   ],
                 ),
               ),
             ),
-          ),
-      ],
+          if (showSpeedPill)
+            Tooltip(
+              message: context.l10n.pick(
+                '倍速与播放工具（点击调节倍速、跳过静音或查看章节）',
+                'Speed & playback tools (tap to adjust speed, skip silence, or view chapters)',
+              ),
+              child: InkWell(
+                key: const ValueKey('now-playing.speed-pill'),
+                onTap: () => showPlaybackToolsSheet(context),
+                borderRadius: BorderRadius.circular(LekisRadius.pill),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: LekisSpacing.sm,
+                    vertical: 2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: speedActive
+                        ? scheme.primary.withValues(alpha: 0.16)
+                        : badgeBg,
+                    borderRadius: BorderRadius.circular(LekisRadius.pill),
+                    border: Border.all(
+                      color: speedActive
+                          ? scheme.primary.withValues(alpha: 0.45)
+                          : badgeBorder,
+                      width: 0.9,
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.speed_rounded,
+                        size: 13,
+                        color: speedActive ? scheme.primary : badgeFg,
+                      ),
+                      const SizedBox(width: 3),
+                      Text(
+                        speedPillLabel,
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: speedActive ? scheme.primary : badgeFg,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                          height: 1.25,
+                          fontFeatures: LekisText.tabularFigures,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+        ],
       ),
     );
   }
@@ -597,9 +643,9 @@ class _NowPlayingSubtitle extends ConsumerWidget {
                             '查看专辑 $album',
                             'View album $album',
                           ),
-                          onTap: () => Navigator.of(
-                            context,
-                          ).push(AlbumDetailPage.route(albumId.toInt())),
+                          onTap: () =>
+                              Navigator.of(context)
+                                  .push(AlbumDetailPage.route(albumId.toInt())),
                         ),
                 ),
             ],

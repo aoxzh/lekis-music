@@ -14,6 +14,7 @@ import 'package:lekis/src/features/now_playing/now_playing_providers.dart';
 import 'package:lekis/src/features/now_playing/now_playing_style.dart';
 import 'package:lekis/src/features/player/player_providers.dart';
 import 'package:lekis/src/features/player/queue_view.dart';
+import 'package:lekis/src/l10n/app_l10n.dart';
 import 'package:lekis/src/layout/fold.dart';
 import 'package:lekis/src/theme/theme.dart';
 
@@ -65,7 +66,6 @@ class _WalkmanDeckViewState extends ConsumerState<WalkmanDeckView>
     duration: const Duration(milliseconds: 220),
   );
 
-  int? _lastTrackId;
   String? _loadedArtworkHash;
   ui.Image? _coverImage;
 
@@ -76,6 +76,14 @@ class _WalkmanDeckViewState extends ConsumerState<WalkmanDeckView>
     if (!widget.lowPower) {
       _ticker.start();
     }
+    ref.listenManual<int?>(playbackProvider.select((s) => s.trackId), (
+      prev,
+      next,
+    ) {
+      if (prev != null && next != null && prev != next && mounted) {
+        _triggerInsertAnimation(ref.read(walkmanKeySoundsProvider));
+      }
+    });
   }
 
   @override
@@ -104,14 +112,18 @@ class _WalkmanDeckViewState extends ConsumerState<WalkmanDeckView>
     super.dispose();
   }
 
-  WalkmanTransport _currentTransport(PlaybackUiState playback) {
+  WalkmanTransport _currentTransport({
+    required bool hasTrack,
+    required PlaybackStateDto state,
+    required bool isPlaying,
+  }) {
     if (_windingOverride != null) return _windingOverride!;
-    if (!playback.hasTrack ||
-        playback.state == PlaybackStateDto.idle ||
-        playback.state == PlaybackStateDto.ended) {
+    if (!hasTrack ||
+        state == PlaybackStateDto.idle ||
+        state == PlaybackStateDto.ended) {
       return WalkmanTransport.stopped;
     }
-    if (playback.isPlaying) return WalkmanTransport.playing;
+    if (isPlaying) return WalkmanTransport.playing;
     return WalkmanTransport.paused;
   }
 
@@ -125,7 +137,11 @@ class _WalkmanDeckViewState extends ConsumerState<WalkmanDeckView>
 
     final playback = ref.read(playbackProvider);
     final progress = ref.read(progressProvider);
-    final transport = _currentTransport(playback);
+    final transport = _currentTransport(
+      hasTrack: playback.hasTrack,
+      state: playback.state,
+      isPlaying: playback.isPlaying,
+    );
 
     if (widget.lowPower) {
       _vu.snapToZero();
@@ -140,8 +156,7 @@ class _WalkmanDeckViewState extends ConsumerState<WalkmanDeckView>
     }
 
     // 轮询 Rust 实时立体声电平并驱动双 VU 表针
-    final activeAudio =
-        playback.isPlaying && _windingOverride == null;
+    final activeAudio = playback.isPlaying && _windingOverride == null;
     if (activeAudio || !_vu.isAtRest) {
       double l = 0.0;
       double r = 0.0;
@@ -291,34 +306,31 @@ class _WalkmanDeckViewState extends ConsumerState<WalkmanDeckView>
 
   void _exitWalkman() {
     unawaited(
-      ref.read(nowPlayingStyleProvider.notifier).exitWalkman().catchError((_) {}),
+      ref
+          .read(nowPlayingStyleProvider.notifier)
+          .exitWalkman()
+          .catchError((_) {}),
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    final playback = ref.watch(playbackProvider);
-    final positionMs = ref.watch(throttledPositionProvider);
+    final (trackId, hasTrack, playState, isPlaying, canGoNext) = ref.watch(
+      playbackProvider.select(
+        (s) => (s.trackId, s.hasTrack, s.state, s.isPlaying, s.canGoNext),
+      ),
+    );
     final track = ref.watch(currentTrackProvider).value;
     final artwork = ref.watch(currentArtworkProvider).value;
     final keySounds = ref.watch(walkmanKeySoundsProvider);
     final haptics = ref.watch(walkmanHapticsProvider);
-    final pane = ref.watch(nowPlayingPaneProvider);
+    final showLyrics = ref.watch(
+      nowPlayingPaneProvider.select((p) => p == NowPlayingPane.lyrics),
+    );
     final actions = ref.read(playerActionsProvider);
     final fold = context.fold;
     final size = MediaQuery.sizeOf(context);
     final posture = resolveWalkmanPosture(fold, size);
-
-    // 切歌时触发磁带入仓微动与轻触落锁音效
-    if (playback.trackId != _lastTrackId) {
-      final hadTrack = _lastTrackId != null;
-      _lastTrackId = playback.trackId;
-      if (hadTrack && playback.trackId != null) {
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted) _triggerInsertAnimation(keySounds);
-        });
-      }
-    }
 
     // 按需在帧后异步解码专辑封面小图贴在磁带标签上（避免 build 内同步 setState/dispose）
     final nextHash = artwork?.hash;
@@ -329,103 +341,111 @@ class _WalkmanDeckViewState extends ConsumerState<WalkmanDeckView>
     }
 
     final accent = Theme.of(context).colorScheme.primary;
-    final shellColor = Color.lerp(
-      WalkmanColors.shellDefault,
-      accent,
-      0.10,
-    )!;
-    final showLyrics = pane == NowPlayingPane.lyrics;
+    final shellColor = Color.lerp(WalkmanColors.shellDefault, accent, 0.10)!;
+    final transport = _currentTransport(
+      hasTrack: hasTrack,
+      state: playState,
+      isPlaying: isPlaying,
+    );
 
-    return DecoratedBox(
-      decoration: const BoxDecoration(
-        gradient: RadialGradient(
-          radius: 1.2,
-          colors: [WalkmanColors.backdropGlow, WalkmanColors.backdrop],
-        ),
+    return Semantics(
+      container: true,
+      explicitChildNodes: true,
+      label: context.l10n.pick(
+        '随身听卡座播放器',
+        'Walkman cassette deck player',
+        zhTw: '隨身聽卡座播放器',
+        ja: 'ウォークマンカセットデッキプレーヤー',
       ),
-      child: AnimatedBuilder(
-        animation: Listenable.merge([_insertAnim, _popAnim]),
-        builder: (context, _) {
-          final insert =
-              1.0 - Curves.easeOutBack.transform(_insertAnim.value).clamp(0.0, 1.0);
-          final vm = WalkmanViewModel(
-            transport: _currentTransport(playback),
-            reels: _reels,
-            vu: _vu,
-            title: track?.title ?? '',
-            artist: track?.artists.join(' / ') ?? '',
-            positionMs: positionMs,
-            durationMs: playback.durationMs,
-            volume: playback.volume,
-            canGoNext: playback.canGoNext,
-            keySounds: keySounds,
-            haptics: haptics,
-            shellColor: shellColor,
-            accentColor: WalkmanColors.accent,
-            coverImage: _coverImage,
-            insertProgress: _insertAnim.isAnimating ? insert : 0.0,
-            popProgress: _popAnim.value,
-            showLyrics: showLyrics,
-            onClose: widget.onClose,
-            onPlay: _handlePlay,
-            onPause: _handlePause,
-            onStop: _handleStop,
-            onRewind: () => _toggleWinding(WalkmanTransport.rewinding),
-            onFastForward: () =>
-                _toggleWinding(WalkmanTransport.fastForwarding),
-            onPrevious: () {
-              _stopWinding();
-              actions.previous();
-            },
-            onNext: () {
-              _stopWinding();
-              actions.next();
-            },
-            onSeek: actions.seek,
-            onVolumeChanged: actions.setVolume,
-            onKeySoundsChanged: (v) =>
-                unawaited(ref.read(walkmanKeySoundsProvider.notifier).set(v)),
-            onHapticsChanged: (v) =>
-                unawaited(ref.read(walkmanHapticsProvider.notifier).set(v)),
-            onOpenQueue: () {
-              _triggerEjectAnimation(keySounds);
-              showQueueSheet(context);
-            },
-            onToggleLyrics: () {
-              final next = showLyrics
-                  ? NowPlayingPane.cover
-                  : NowPlayingPane.lyrics;
-              ref.read(nowPlayingPaneProvider.notifier).set(next);
-            },
-            onExitWalkman: _exitWalkman,
-            lyricsBuilder: ({required bool compact}) => Theme(
-              data: lekisOnMediaTheme(
-                scene: const Color(0xFF181A20),
-                foreground: const Color(0xFFF8F5FC),
-                accent: WalkmanColors.accent,
-                onAccent: const Color(0xFF181A20),
+      child: DecoratedBox(
+        decoration: const BoxDecoration(
+          gradient: RadialGradient(
+            radius: 1.2,
+            colors: [WalkmanColors.backdropGlow, WalkmanColors.backdrop],
+          ),
+        ),
+        child: AnimatedBuilder(
+          animation: Listenable.merge([_insertAnim, _popAnim]),
+          builder: (context, _) {
+            final insert =
+                1.0 -
+                Curves.easeOutBack.transform(_insertAnim.value).clamp(0.0, 1.0);
+            final vm = WalkmanViewModel(
+              transport: transport,
+              reels: _reels,
+              vu: _vu,
+              title: track?.title ?? '',
+              artist: track?.artists.join(' / ') ?? '',
+              canGoNext: canGoNext,
+              keySounds: keySounds,
+              haptics: haptics,
+              shellColor: shellColor,
+              accentColor: WalkmanColors.accent,
+              coverImage: _coverImage,
+              insertProgress: _insertAnim.isAnimating ? insert : 0.0,
+              popProgress: _popAnim.value,
+              showLyrics: showLyrics,
+              onClose: widget.onClose,
+              onPlay: _handlePlay,
+              onPause: _handlePause,
+              onStop: _handleStop,
+              onRewind: () => _toggleWinding(WalkmanTransport.rewinding),
+              onFastForward: () =>
+                  _toggleWinding(WalkmanTransport.fastForwarding),
+              onPrevious: () {
+                _stopWinding();
+                actions.previous();
+              },
+              onNext: () {
+                _stopWinding();
+                actions.next();
+              },
+              onSeek: actions.seek,
+              onVolumeChanged: actions.setVolume,
+              onKeySoundsChanged: (v) =>
+                  unawaited(ref.read(walkmanKeySoundsProvider.notifier).set(v)),
+              onHapticsChanged: (v) =>
+                  unawaited(ref.read(walkmanHapticsProvider.notifier).set(v)),
+              onOpenQueue: () {
+                _triggerEjectAnimation(keySounds);
+                showQueueSheet(context);
+              },
+              onToggleLyrics: () {
+                final next = showLyrics
+                    ? NowPlayingPane.cover
+                    : NowPlayingPane.lyrics;
+                ref.read(nowPlayingPaneProvider.notifier).set(next);
+              },
+              onExitWalkman: _exitWalkman,
+              lyricsBuilder: ({required bool compact}) => Theme(
+                data: lekisOnMediaTheme(
+                  scene: const Color(0xFF181A20),
+                  foreground: const Color(0xFFF8F5FC),
+                  accent: WalkmanColors.accent,
+                  onAccent: const Color(0xFF181A20),
+                ),
+                child: LyricsView(
+                  key: ValueKey('walkman-lyrics-$trackId'),
+                  trackId: trackId,
+                  compact: compact,
+                  lowPower: widget.lowPower,
+                ),
               ),
-              child: LyricsView(
-                key: ValueKey('walkman-lyrics-${playback.trackId}'),
-                trackId: playback.trackId,
-                compact: compact,
-                lowPower: widget.lowPower,
-              ),
-            ),
-          );
+            );
 
-          return switch (posture) {
-            WalkmanPosture.cover => CoverWalkmanLayout(vm: vm),
-            WalkmanPosture.tabletop => TabletopWalkmanLayout(
-              vm: vm,
-              fold: fold,
-            ),
-            WalkmanPosture.unfolded => UnfoldedWalkmanLayout(
-              vm: vm,
-              fold: fold,
-            ),
-          };
-        },
+            return switch (posture) {
+              WalkmanPosture.cover => CoverWalkmanLayout(vm: vm),
+              WalkmanPosture.tabletop => TabletopWalkmanLayout(
+                vm: vm,
+                fold: fold,
+              ),
+              WalkmanPosture.unfolded => UnfoldedWalkmanLayout(
+                vm: vm,
+                fold: fold,
+              ),
+            };
+          },
+        ),
       ),
     );
   }

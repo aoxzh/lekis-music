@@ -23,7 +23,6 @@ import 'package:lekis/src/platform/android_home_widget.dart';
 import 'package:lekis/src/platform/media_session.dart';
 import 'package:lekis/src/rust/frb_generated.dart';
 import 'package:lekis/src/shell/nav_bar_position.dart';
-import 'package:lekis/src/shell/tab_bar_style.dart';
 
 Future<void> main(List<String> args) async {
   captureLaunchArguments(args);
@@ -58,14 +57,13 @@ Future<void> main(List<String> args) async {
     return;
   }
 
-  // 主题、TabBar 样式和桌面托盘开关要在首帧前恢复，避免闪一下默认值；
+  // 主题、语言和桌面托盘开关要在首帧前恢复，避免闪一下默认值；
   // 播放输出和媒体会话不阻塞首帧，runApp 之后再初始化。
   final container = ProviderContainer();
   await Future.wait([
     restoreThemePreference(container),
     restoreAppLocale(container),
     restoreNowPlayingStyle(container),
-    restoreTabBarStyle(container),
     restoreNavBarPosition(container),
     restoreAlbumViewMode(container),
     restoreDesktopTraySettings(container),

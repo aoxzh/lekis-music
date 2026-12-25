@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lekis/src/features/command_palette/command_palette.dart';
@@ -6,6 +5,7 @@ import 'package:lekis/src/features/library/widgets/track_tile.dart'
     show formatDuration;
 import 'package:lekis/src/features/now_playing/fullscreen_stage_page.dart';
 import 'package:lekis/src/features/player/player_providers.dart';
+import 'package:lekis/src/features/settings/shortcuts_editor_dialog.dart';
 import 'package:lekis/src/l10n/app_l10n.dart';
 import 'package:lekis/src/platform/ui_profile.dart';
 import 'package:lekis/src/bridge/dto.dart';
@@ -14,6 +14,8 @@ import 'package:lekis/src/theme/theme.dart';
 import 'package:lekis/src/widgets/lekis_slider.dart';
 import 'package:material_ui/material_ui.dart';
 
+part 'player_shortcuts.dart';
+
 /// Whether the platform has its own hardware/system volume UI.
 bool get platformHasSystemVolume => UiProfile.current.hasSystemVolume;
 
@@ -21,124 +23,6 @@ const BoxConstraints _touchTarget = BoxConstraints(
   minWidth: LekisSizes.touchTargetMin,
   minHeight: LekisSizes.touchTargetMin,
 );
-
-// ---------------------------------------------------------------------------
-// Keyboard
-// ---------------------------------------------------------------------------
-
-/// Returns the [EditableTextState] owning [FocusManager.primaryFocus], if any.
-///
-/// Flutter dispatches key events up the focus tree before handing unhandled
-/// keys to [WidgetsApp]'s [DefaultTextEditingShortcuts] and the platform
-/// text-input / IME pipeline. Ancestor shortcuts must check this and return
-/// [KeyEventResult.ignored] while a text field is focused; otherwise keys like
-/// Space (including CJK IME candidate confirmation) and arrow navigation are
-/// swallowed before reaching the editor or OS IME.
-EditableTextState? focusedEditableText() {
-  final ctx = FocusManager.instance.primaryFocus?.context;
-  if (ctx == null || !ctx.mounted) return null;
-  if (ctx is StatefulElement && ctx.state is EditableTextState) {
-    return ctx.state as EditableTextState;
-  }
-  return ctx.findAncestorStateOfType<EditableTextState>();
-}
-
-/// Media keys for a subtree: Space = play/pause, Ctrl/⌘+←/→ = previous/next,
-/// Shift+←/→ = seek ∓10 s, Ctrl/⌘+↑/↓ = volume.
-///
-/// Yields Space and arrow-based shortcuts while a text field has focus so the
-/// editor and platform IME (Windows / macOS / Linux) receive them untouched.
-/// Dedicated hardware media keys remain active even while typing.
-class PlayerShortcuts extends ConsumerWidget {
-  const PlayerShortcuts({
-    super.key,
-    required this.child,
-    this.autofocus = false,
-  });
-
-  final Widget child;
-  final bool autofocus;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final actions = ref.read(playerActionsProvider);
-    void volume(double delta) =>
-        actions.setVolume(ref.read(playbackProvider).volume + delta);
-    final mod = defaultTargetPlatform == TargetPlatform.macOS
-        ? (LogicalKeyboardKey k) => SingleActivator(k, meta: true)
-        : (LogicalKeyboardKey k) => SingleActivator(k, control: true);
-
-    final mediaBindings = <ShortcutActivator, VoidCallback>{
-      const SingleActivator(LogicalKeyboardKey.mediaPlayPause):
-          actions.playPause,
-      const SingleActivator(LogicalKeyboardKey.mediaTrackNext): actions.next,
-      const SingleActivator(LogicalKeyboardKey.mediaTrackPrevious):
-          actions.previous,
-    };
-    final navigationBindings = <ShortcutActivator, VoidCallback>{
-      mod(LogicalKeyboardKey.arrowRight): actions.next,
-      mod(LogicalKeyboardKey.arrowLeft): actions.previous,
-      mod(LogicalKeyboardKey.arrowUp): () => volume(0.05),
-      mod(LogicalKeyboardKey.arrowDown): () => volume(-0.05),
-      const SingleActivator(LogicalKeyboardKey.arrowRight, shift: true): () =>
-          actions.seekRelative(const Duration(seconds: 10)),
-      const SingleActivator(LogicalKeyboardKey.arrowLeft, shift: true): () =>
-          actions.seekRelative(const Duration(seconds: -10)),
-      const SingleActivator(LogicalKeyboardKey.keyM): actions.toggleMute,
-      if (UiProfile.current.isDesktop) ...{
-        mod(LogicalKeyboardKey.keyK): () => showCommandPalette(context),
-        mod(LogicalKeyboardKey.slash): () =>
-            showKeyboardShortcutsDialog(context),
-        const SingleActivator(LogicalKeyboardKey.slash, shift: true): () =>
-            showKeyboardShortcutsDialog(context),
-        const SingleActivator(LogicalKeyboardKey.f11): () {
-          if (!ref.read(playbackProvider).hasTrack) return;
-          final nav = Navigator.maybeOf(context, rootNavigator: true);
-          if (nav == null) return;
-          var alreadyOpen = false;
-          nav.popUntil((route) {
-            alreadyOpen = route.settings.name == '/fullscreen-stage';
-            return true;
-          });
-          if (!alreadyOpen) {
-            nav.push(FullscreenStagePage.route());
-          }
-        },
-      },
-    };
-    const spaceActivator = SingleActivator(LogicalKeyboardKey.space);
-
-    return Focus(
-      canRequestFocus: false,
-      skipTraversal: true,
-      includeSemantics: false,
-      onKeyEvent: (_, event) {
-        final keyboard = HardwareKeyboard.instance;
-        for (final entry in mediaBindings.entries) {
-          if (entry.key.accepts(event, keyboard)) {
-            entry.value();
-            return KeyEventResult.handled;
-          }
-        }
-        final editable = focusedEditableText();
-        final isTextInput = editable != null && !editable.widget.readOnly;
-        if (!isTextInput && spaceActivator.accepts(event, keyboard)) {
-          actions.playPause();
-          return KeyEventResult.handled;
-        }
-        if (editable != null) return KeyEventResult.ignored;
-        for (final entry in navigationBindings.entries) {
-          if (entry.key.accepts(event, keyboard)) {
-            entry.value();
-            return KeyEventResult.handled;
-          }
-        }
-        return KeyEventResult.ignored;
-      },
-      child: Focus(autofocus: autofocus, child: child),
-    );
-  }
-}
 
 // ---------------------------------------------------------------------------
 // Buttons
@@ -371,8 +255,8 @@ class TransportControls extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final skip = large ? LekisSpacing.xxl + LekisSpacing.xs : null;
     final play = large ? LekisSpacing.xxxl : LekisSpacing.xl + LekisSpacing.xs;
-    final isPodcast = showModes &&
-        ref.watch(playbackProvider.select((s) => s.isPodcast));
+    final isPodcast =
+        showModes && ref.watch(playbackProvider.select((s) => s.isPodcast));
     final actions = ref.read(playerActionsProvider);
     final scheme = Theme.of(context).colorScheme;
     final muted = scheme.onSurface.withValues(alpha: 0.78);
@@ -607,7 +491,9 @@ class _ThinProgressBarState extends ConsumerState<ThinProgressBar> {
         final Widget visual;
         if (widget.polished) {
           final barH = active ? 4.5 : 3.0;
-          final thumbSize = _dragProgress != null ? 11.0 : (_hovered ? 9.0 : 0.0);
+          final thumbSize = _dragProgress != null
+              ? 11.0
+              : (_hovered ? 9.0 : 0.0);
           visual = Center(
             child: Stack(
               clipBehavior: Clip.none,
@@ -751,9 +637,8 @@ class _VolumeControlState extends ConsumerState<VolumeControl> {
     }
 
     if (widget.expand) {
-      final iconColor = Theme.of(
-        context,
-      ).colorScheme.onSurface.withValues(alpha: 0.76);
+      final iconColor = Theme.of(context).colorScheme.onSurface
+          .withValues(alpha: 0.76);
       return Row(
         children: [
           IconButton(

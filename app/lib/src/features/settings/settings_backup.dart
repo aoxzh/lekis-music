@@ -17,7 +17,6 @@ import 'package:lekis/src/l10n/app_l10n.dart';
 import 'package:lekis/src/l10n/app_locale.dart';
 import 'package:lekis/src/bridge/core_api.dart' as core;
 import 'package:lekis/src/shell/nav_bar_position.dart';
-import 'package:lekis/src/shell/tab_bar_style.dart';
 import 'package:lekis/src/widgets/adaptive_panel.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -39,7 +38,6 @@ const _backupKeys = [
   nowPlayingStyleSettingKey,
   walkmanKeySoundsSettingKey,
   walkmanHapticsSettingKey,
-  tabBarStyleSettingKey,
   navBarPositionSettingKey,
   'ui.lyrics_stage',
   'ui.lyrics_sparks',
@@ -65,7 +63,10 @@ class SettingsBackupSection extends ConsumerWidget {
         SettingsTile(
           key: const ValueKey('backup.full-export'),
           icon: Icons.backup_outlined,
-          title: l10n.pick('导出完整资料库备份 (.json)', 'Export Full Library Backup (.json)'),
+          title: l10n.pick(
+            '导出完整资料库备份 (.json)',
+            'Export Full Library Backup (.json)',
+          ),
           subtitle: Text(
             l10n.pick(
               '导出偏好设置、收藏、评分、播放次数、歌单文件夹、全部歌单与标签覆盖层（不含任何密码或密钥）',
@@ -89,7 +90,10 @@ class SettingsBackupSection extends ConsumerWidget {
         SettingsTile(
           key: const ValueKey('backup.batch-m3u8'),
           icon: Icons.library_music_outlined,
-          title: l10n.pick('批量导出全部歌单 (.m3u8)', 'Batch Export All Playlists (.m3u8)'),
+          title: l10n.pick(
+            '批量导出全部歌单 (.m3u8)',
+            'Batch Export All Playlists (.m3u8)',
+          ),
           subtitle: Text(
             l10n.pick(
               '将所有普通歌单一次性导出为 UTF-8 M3U8 文件保存到指定文件夹',
@@ -245,7 +249,10 @@ class SettingsBackupSection extends ConsumerWidget {
       }
       // ignore: deprecated_member_use
       final dirPath = await FilePicker.getDirectoryPath(
-        dialogTitle: l10n.pick('选择保存歌单的文件夹', 'Choose folder for exported playlists'),
+        dialogTitle: l10n.pick(
+          '选择保存歌单的文件夹',
+          'Choose folder for exported playlists',
+        ),
       );
       if (dirPath == null || dirPath.isEmpty || !context.mounted) return;
       final sep = Platform.pathSeparator;
@@ -379,12 +386,6 @@ class SettingsBackupSection extends ConsumerWidget {
       final theme = decoded[themeSettingKey];
       if (theme is String) {
         await setThemePreference(ref, ThemePreference.fromStorage(theme));
-      }
-      final tab = decoded[tabBarStyleSettingKey];
-      if (tab is String) {
-        await ref
-            .read(tabBarStyleProvider.notifier)
-            .set(TabBarStyle.fromStorage(tab));
       }
       final navPos = decoded[navBarPositionSettingKey];
       if (navPos is String) {

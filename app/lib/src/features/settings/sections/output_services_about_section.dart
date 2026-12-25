@@ -23,9 +23,14 @@ class _AudioOutputSection extends ConsumerWidget {
         ? '${SettingsStrings.modeExclusive} (Beta)'
         : SettingsStrings.modeExclusive;
     final exclusiveHint = isMac
-        ? '${SettingsStrings.modeExclusiveHint}（macOS CoreAudio 自动切换采样率当前为 Beta 实验特性）'
+        ? '${SettingsStrings.modeExclusiveHint}${context.l10n.pick('（macOS CoreAudio 自动切换采样率当前为 Beta 实验特性）', ' (macOS CoreAudio auto sample-rate switching is currently Beta)', zhTw: '（macOS CoreAudio 自動切換取樣率目前為 Beta 實驗特性）', ja: '（macOS CoreAudio の自動サンプルレート切替は現在ベータ機能です）')}'
         : SettingsStrings.modeExclusiveHint;
-    final rgAutoLabel = context.l10n.pick('智能 (Auto)', 'Auto');
+    final rgAutoLabel = context.l10n.pick(
+      '智能 (Auto)',
+      'Auto',
+      zhTw: '智慧 (Auto)',
+      ja: '自動 (Auto)',
+    );
     if (UiProfile.current.desktopSettings) {
       return SettingsSection(
         title: SettingsStrings.audioOutput,
@@ -291,7 +296,8 @@ class _PluginsSection extends StatelessWidget {
     title: SettingsStrings.plugins,
     children: const [
       PluginsSettingsTile(key: ValueKey('plugins.entry')),
-      PluginBuiltinSourceTile(key: ValueKey('plugins.builtin-source')),
+      if (!kStoreEdition)
+        PluginBuiltinSourceTile(key: ValueKey('plugins.builtin-source')),
     ],
   );
 }
@@ -371,93 +377,64 @@ class _StorageSection extends ConsumerWidget {
 class _ShortcutsSection extends StatelessWidget {
   const _ShortcutsSection();
 
-  Future<void> _showShortcuts(BuildContext context) async {
-    final l10n = context.l10n;
-    await showLekisPanel<void>(
-      context,
-      builder: (dialog) {
-        final theme = Theme.of(dialog);
-        Widget row(String keys, String label) => Padding(
-          padding: const EdgeInsets.symmetric(vertical: 6),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: Text(
-                  keys,
-                  style: theme.textTheme.labelLarge?.copyWith(
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-              Expanded(child: Text(label)),
-            ],
-          ),
-        );
-        return LekisPanel(
-          title: l10n.pick('播放快捷键', 'Playback Shortcuts'),
-          body: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              row('Space', l10n.pick('播放 / 暂停', 'Play / pause')),
-              row(
-                'Ctrl/Cmd + ← / →',
-                l10n.pick('上一首 / 下一首', 'Previous / next'),
-              ),
-              row(
-                'Ctrl/Cmd + ↑ / ↓',
-                l10n.pick('音量 +5% / -5%', 'Volume +5% / -5%'),
-              ),
-              row(
-                'Shift + ← / →',
-                l10n.pick('后退 / 前进 10 秒', 'Seek -10s / +10s'),
-              ),
-              row(
-                'F11',
-                l10n.pick('进入 / 退出独立全屏播放舞台', 'Toggle fullscreen stage'),
-              ),
-              row(
-                'Media keys',
-                l10n.pick('播放/暂停、上一首、下一首', 'Play/pause, previous, next'),
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(dialog).pop(),
-              child: Text(l10n.pick('关闭', 'Close')),
-            ),
-          ],
-        );
-      },
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final isMac = defaultTargetPlatform == TargetPlatform.macOS;
     return SettingsSection(
-      title: isMac
-          ? '${l10n.pick('键盘快捷键', 'Keyboard Shortcuts')} (Beta)'
-          : l10n.pick('键盘快捷键', 'Keyboard Shortcuts'),
+      title: l10n.pick(
+        '键盘快捷键',
+        'Keyboard Shortcuts',
+        zhTw: '鍵盤快捷鍵',
+        ja: 'キーボードショートカット',
+      ),
       children: [
         SettingsTile(
+          key: const ValueKey('desktop-keyboard-shortcuts'),
           icon: Icons.keyboard_outlined,
-          title: l10n.pick('查看播放快捷键', 'View playback shortcuts'),
+          title: l10n.pick(
+            '查看快捷键与快捷命令',
+            'Keyboard Shortcuts & Command Palette',
+            zhTw: '檢視快捷鍵與快捷命令',
+            ja: 'ショートカットとコマンドパレット',
+          ),
           subtitle: Text(
             isMac
                 ? l10n.pick(
-                    '空格播放/暂停，F11 全屏舞台；macOS 全局热键为 Beta 实验支持',
-                    'Space to play/pause, F11 fullscreen stage; macOS global hotkeys are Beta',
+                    '按 ⌘+K 快速搜歌或执行命令，F11 独立全屏舞台',
+                    'Press ⌘+K for quick actions, F11 for fullscreen stage',
+                    zhTw: '按 ⌘+K 快速搜歌或執行命令，F11 獨立全螢幕舞台',
+                    ja: '⌘+K でクイック検索・操作、F11 で全画面ステージ',
                   )
                 : l10n.pick(
-                    '空格播放/暂停，Ctrl+方向键切换或调节音量，F11 独立全屏舞台',
-                    'Space play/pause, Ctrl+arrows skip/volume, F11 fullscreen stage',
+                    '按 Ctrl+K 快速搜歌或执行命令，F11 独立全屏舞台',
+                    'Press Ctrl+K for quick actions, F11 for fullscreen stage',
+                    zhTw: '按 Ctrl+K 快速搜歌或執行命令，F11 獨立全螢幕舞台',
+                    ja: 'Ctrl+K でクイック検索・操作、F11 で全画面ステージ',
                   ),
           ),
           chevron: true,
-          onTap: () => _showShortcuts(context),
+          onTap: () => showKeyboardShortcutsDialog(context),
+        ),
+        SettingsTile(
+          key: const ValueKey('desktop-keyboard-shortcuts-customize'),
+          icon: Icons.tune_rounded,
+          title: l10n.pick(
+            '自定义应用内与全局快捷键',
+            'Customize In-App & Global Shortcuts',
+            zhTw: '自訂應用內與全域快捷鍵',
+            ja: 'アプリ内・グローバルショートカット設定',
+          ),
+          subtitle: Text(
+            l10n.pick(
+              '录制按键组合、冲突检测并随时恢复默认（Windows / macOS / Linux）',
+              'Record key combinations with conflict detection and one-click reset (Windows / macOS / Linux)',
+              zhTw: '錄製按鍵組合、衝突偵測並隨時恢復預設（Windows / macOS / Linux）',
+              ja: 'キー割り当ての記録、競合チェック、ワンクリック初期化（Windows / macOS / Linux）',
+            ),
+          ),
+          chevron: true,
+          onTap: () => showShortcutsEditorDialog(context),
         ),
       ],
     );

@@ -7,9 +7,12 @@
 
 import 'dart:math' as math;
 
+import 'package:flutter/semantics.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../bridge/dto.dart' show SpatialRoleDto;
+import '../../l10n/app_l10n.dart';
 import '../../theme/theme.dart';
 import 'connect_strings.dart';
 
@@ -69,106 +72,122 @@ class SpatialStageCanvas extends StatelessWidget {
         final usableRadius = half - 30.0;
 
         return Center(
-          child: SizedBox(
-            key: const ValueKey('spatial.stage-canvas'),
-            width: size,
-            height: size,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: colors.surfaceVariant.withValues(alpha: 0.45),
-                borderRadius: BorderRadius.circular(LekisRadius.lg),
-                border: Border.all(
-                  color: colors.outline.withValues(alpha: 0.7),
+          child: Semantics(
+            container: true,
+            explicitChildNodes: true,
+            label: context.l10n.pick(
+              '多设备空间声场平面图',
+              'Multi-device spatial soundstage map',
+              zhTw: '多裝置空間聲場平面圖',
+              ja: 'マルチデバイス空間サウンドステージ',
+            ),
+            child: SizedBox(
+              key: const ValueKey('spatial.stage-canvas'),
+              width: size,
+              height: size,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: colors.surfaceVariant.withValues(alpha: 0.45),
+                  borderRadius: BorderRadius.circular(LekisRadius.lg),
+                  border: Border.all(
+                    color: colors.outline.withValues(alpha: 0.7),
+                  ),
                 ),
-              ),
-              child: Stack(
-                clipBehavior: Clip.none,
-                children: [
-                  Positioned.fill(
-                    child: CustomPaint(
-                      painter: _StageGridPainter(
-                        ringColor: colors.outline.withValues(alpha: 0.65),
-                        accentColor: colors.accent,
-                        nodes: nodes,
-                        usableRadius: usableRadius,
-                      ),
-                    ),
-                  ),
-                  // 方位标记：前 / 后 / 左 / 右
-                  _DirectionLabel(
-                    alignment: Alignment.topCenter,
-                    padding: const EdgeInsets.only(top: 6),
-                    text: ConnectStrings.spatialFront,
-                    style: theme.textTheme.labelSmall?.copyWith(
-                      color: colors.onSurfaceVariant,
-                    ),
-                  ),
-                  _DirectionLabel(
-                    alignment: Alignment.bottomCenter,
-                    padding: const EdgeInsets.only(bottom: 6),
-                    text: ConnectStrings.spatialRear,
-                    style: theme.textTheme.labelSmall?.copyWith(
-                      color: colors.onSurfaceVariant,
-                    ),
-                  ),
-                  _DirectionLabel(
-                    alignment: Alignment.centerLeft,
-                    padding: const EdgeInsets.only(left: 8),
-                    text: ConnectStrings.spatialLeft,
-                    style: theme.textTheme.labelSmall?.copyWith(
-                      color: colors.onSurfaceVariant,
-                    ),
-                  ),
-                  _DirectionLabel(
-                    alignment: Alignment.centerRight,
-                    padding: const EdgeInsets.only(right: 8),
-                    text: ConnectStrings.spatialRight,
-                    style: theme.textTheme.labelSmall?.copyWith(
-                      color: colors.onSurfaceVariant,
-                    ),
-                  ),
-                  // 中心听音位图标
-                  Center(
-                    child: Container(
-                      width: 34,
-                      height: 34,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: colors.accent.withValues(alpha: 0.14),
-                        border: Border.all(
-                          color: colors.accent.withValues(alpha: 0.45),
+                child: Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    Positioned.fill(
+                      child: CustomPaint(
+                        painter: _StageGridPainter(
+                          ringColor: colors.outline.withValues(alpha: 0.65),
+                          accentColor: colors.accent,
+                          nodes: nodes,
+                          usableRadius: usableRadius,
                         ),
                       ),
-                      child: Icon(
-                        Icons.headphones_rounded,
-                        size: 18,
-                        color: colors.accent,
+                    ),
+                    // 方位标记：前 / 后 / 左 / 右
+                    _DirectionLabel(
+                      alignment: Alignment.topCenter,
+                      padding: const EdgeInsets.only(top: 6),
+                      text: ConnectStrings.spatialFront,
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: colors.onSurfaceVariant,
                       ),
                     ),
-                  ),
-                  // 可拖拽设备节点
-                  for (final node in nodes)
-                    _DraggableSpeakerNode(
-                      key: ValueKey('spatial.node.${node.deviceId}'),
-                      node: node,
-                      selected: node.deviceId == selectedId,
-                      centerX: half,
-                      centerY: half,
-                      usableRadius: usableRadius,
-                      onTap: () => onSelect(node.deviceId),
-                      onDrag: (dx, dy) {
-                        final nx = (node.x + dx / usableRadius).clamp(-1.0, 1.0);
-                        final ny = (node.y - dy / usableRadius).clamp(-1.0, 1.0);
-                        final r = math.sqrt(nx * nx + ny * ny);
-                        if (r > 0.95) {
-                          onMove(node.deviceId, nx / r * 0.95, ny / r * 0.95);
-                        } else {
-                          onMove(node.deviceId, nx, ny);
-                        }
-                      },
-                      onDragEnd: onMoveEnd,
+                    _DirectionLabel(
+                      alignment: Alignment.bottomCenter,
+                      padding: const EdgeInsets.only(bottom: 6),
+                      text: ConnectStrings.spatialRear,
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: colors.onSurfaceVariant,
+                      ),
                     ),
-                ],
+                    _DirectionLabel(
+                      alignment: Alignment.centerLeft,
+                      padding: const EdgeInsets.only(left: 8),
+                      text: ConnectStrings.spatialLeft,
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: colors.onSurfaceVariant,
+                      ),
+                    ),
+                    _DirectionLabel(
+                      alignment: Alignment.centerRight,
+                      padding: const EdgeInsets.only(right: 8),
+                      text: ConnectStrings.spatialRight,
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: colors.onSurfaceVariant,
+                      ),
+                    ),
+                    // 中心听音位图标
+                    Center(
+                      child: Container(
+                        width: 34,
+                        height: 34,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: colors.accent.withValues(alpha: 0.14),
+                          border: Border.all(
+                            color: colors.accent.withValues(alpha: 0.45),
+                          ),
+                        ),
+                        child: Icon(
+                          Icons.headphones_rounded,
+                          size: 18,
+                          color: colors.accent,
+                        ),
+                      ),
+                    ),
+                    // 可拖拽设备节点
+                    for (final node in nodes)
+                      _DraggableSpeakerNode(
+                        key: ValueKey('spatial.node.${node.deviceId}'),
+                        node: node,
+                        selected: node.deviceId == selectedId,
+                        centerX: half,
+                        centerY: half,
+                        usableRadius: usableRadius,
+                        onTap: () => onSelect(node.deviceId),
+                        onDrag: (dx, dy) {
+                          final nx = (node.x + dx / usableRadius).clamp(
+                            -1.0,
+                            1.0,
+                          );
+                          final ny = (node.y - dy / usableRadius).clamp(
+                            -1.0,
+                            1.0,
+                          );
+                          final r = math.sqrt(nx * nx + ny * ny);
+                          if (r > 0.95) {
+                            onMove(node.deviceId, nx / r * 0.95, ny / r * 0.95);
+                          } else {
+                            onMove(node.deviceId, nx, ny);
+                          }
+                        },
+                        onDragEnd: onMoveEnd,
+                      ),
+                  ],
+                ),
               ),
             ),
           ),
@@ -203,7 +222,7 @@ class _DirectionLabel extends StatelessWidget {
   }
 }
 
-class _DraggableSpeakerNode extends StatelessWidget {
+class _DraggableSpeakerNode extends StatefulWidget {
   const _DraggableSpeakerNode({
     super.key,
     required this.node,
@@ -226,14 +245,58 @@ class _DraggableSpeakerNode extends StatelessWidget {
   final VoidCallback onDragEnd;
 
   @override
+  State<_DraggableSpeakerNode> createState() => _DraggableSpeakerNodeState();
+}
+
+class _DraggableSpeakerNodeState extends State<_DraggableSpeakerNode> {
+  bool _focused = false;
+
+  void _nudge(double dxNorm, double dyNorm) {
+    widget.onDrag(dxNorm * widget.usableRadius, -dyNorm * widget.usableRadius);
+    widget.onDragEnd();
+  }
+
+  KeyEventResult _handleKey(FocusNode _, KeyEvent event) {
+    if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
+      return KeyEventResult.ignored;
+    }
+    const step = 0.1;
+    final key = event.logicalKey;
+    if (key == LogicalKeyboardKey.enter || key == LogicalKeyboardKey.space) {
+      widget.onTap();
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.arrowLeft) {
+      _nudge(-step, 0);
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.arrowRight) {
+      _nudge(step, 0);
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.arrowUp) {
+      _nudge(0, step);
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.arrowDown) {
+      _nudge(0, -step);
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final node = widget.node;
+    final selected = widget.selected;
     final colors = context.lekisColors;
     final theme = Theme.of(context);
     const nodeWidth = 64.0;
     const nodeHeight = 52.0;
 
-    final left = centerX + node.x * usableRadius - nodeWidth / 2;
-    final top = centerY - node.y * usableRadius - 16.0;
+    final left = widget.centerX + node.x * widget.usableRadius - nodeWidth / 2;
+    final top = widget.centerY - node.y * widget.usableRadius - 16.0;
 
     final badgeColor = node.muted
         ? colors.onSurfaceVariant.withValues(alpha: 0.45)
@@ -243,69 +306,116 @@ class _DraggableSpeakerNode extends StatelessWidget {
     final badgeTextColor = selected && !node.muted
         ? colors.onAccent
         : theme.colorScheme.onSurface;
-    final borderColor = selected
+    final borderColor = _focused || selected
         ? colors.accent
         : node.connected
         ? colors.accent.withValues(alpha: 0.55)
         : colors.outline;
+    final posLabel =
+        'X ${(node.x * 100).round()}%, Y ${(node.y * 100).round()}%';
 
     return Positioned(
       left: left,
       top: top,
       width: nodeWidth,
       height: nodeHeight,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onTap,
-        onPanUpdate: (details) =>
-            onDrag(details.delta.dx, details.delta.dy),
-        onPanEnd: (_) => onDragEnd(),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            AnimatedContainer(
-              duration: const Duration(milliseconds: 120),
-              width: 32,
-              height: 32,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: badgeColor,
-                border: Border.all(
-                  color: borderColor,
-                  width: selected ? 2 : 1.2,
+      child: Focus(
+        onFocusChange: (focused) => setState(() => _focused = focused),
+        onKeyEvent: _handleKey,
+        child: Semantics(
+          button: true,
+          selected: selected,
+          label: '${node.name}, ${ConnectStrings.spatialRoleShort(node.role)}',
+          value: node.muted
+              ? '${l10n.pick('已静音', 'Muted', zhTw: '已靜音', ja: 'ミュート')} ($posLabel)'
+              : posLabel,
+          hint: l10n.pick(
+            '点击选中并播放定位测试音，拖动或使用方向键移动声场位置',
+            'Tap to select and ping speaker; drag or use arrow keys to reposition',
+            zhTw: '點擊選取並播放定位測試音，拖曳或使用方向鍵移動聲場位置',
+            ja: 'タップして選択・定位テスト音を再生、ドラッグまたは矢印キーで位置を調整',
+          ),
+          onTap: widget.onTap,
+          customSemanticsActions: {
+            CustomSemanticsAction(
+              label: l10n.pick('向左移动', 'Move left', zhTw: '向左移動', ja: '左へ移動'),
+            ): () =>
+                _nudge(-0.15, 0),
+            CustomSemanticsAction(
+              label: l10n.pick('向右移动', 'Move right', zhTw: '向右移動', ja: '右へ移動'),
+            ): () =>
+                _nudge(0.15, 0),
+            CustomSemanticsAction(
+              label: l10n.pick(
+                '向前移动',
+                'Move forward',
+                zhTw: '向前移動',
+                ja: '前へ移動',
+              ),
+            ): () =>
+                _nudge(0, 0.15),
+            CustomSemanticsAction(
+              label: l10n.pick('向后移动', 'Move back', zhTw: '向後移動', ja: '後ろへ移動'),
+            ): () =>
+                _nudge(0, -0.15),
+          },
+          excludeSemantics: true,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: widget.onTap,
+            onPanUpdate: (details) =>
+                widget.onDrag(details.delta.dx, details.delta.dy),
+            onPanEnd: (_) => widget.onDragEnd(),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                AnimatedContainer(
+                  duration: const Duration(milliseconds: 120),
+                  width: 32,
+                  height: 32,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: badgeColor,
+                    border: Border.all(
+                      color: borderColor,
+                      width: _focused || selected ? 2.2 : 1.2,
+                    ),
+                    boxShadow: _focused || selected
+                        ? [
+                            BoxShadow(
+                              color: colors.accent.withValues(alpha: 0.34),
+                              blurRadius: 10,
+                              spreadRadius: 1,
+                            ),
+                          ]
+                        : null,
+                  ),
+                  alignment: Alignment.center,
+                  child: Text(
+                    ConnectStrings.spatialRoleShort(node.role),
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: badgeTextColor,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 10,
+                    ),
+                  ),
                 ),
-                boxShadow: selected
-                    ? [
-                        BoxShadow(
-                          color: colors.accent.withValues(alpha: 0.28),
-                          blurRadius: 10,
-                          spreadRadius: 1,
-                        ),
-                      ]
-                    : null,
-              ),
-              alignment: Alignment.center,
-              child: Text(
-                ConnectStrings.spatialRoleShort(node.role),
-                style: theme.textTheme.labelSmall?.copyWith(
-                  color: badgeTextColor,
-                  fontWeight: FontWeight.w700,
-                  fontSize: 10,
+                const SizedBox(height: 2),
+                Text(
+                  node.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    fontSize: 10,
+                    color: selected
+                        ? colors.accent
+                        : theme.colorScheme.onSurface,
+                  ),
                 ),
-              ),
+              ],
             ),
-            const SizedBox(height: 2),
-            Text(
-              node.name,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              textAlign: TextAlign.center,
-              style: theme.textTheme.labelSmall?.copyWith(
-                fontSize: 10,
-                color: selected ? colors.accent : theme.colorScheme.onSurface,
-              ),
-            ),
-          ],
+          ),
         ),
       ),
     );

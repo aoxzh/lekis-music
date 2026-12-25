@@ -92,7 +92,20 @@ class _ListeningStatsPageState extends ConsumerState<ListeningStatsPage> {
                             ),
                           ),
                           loading: () => const SizedBox.shrink(),
-                          error: (_, _) => const SizedBox.shrink(),
+                          error: (_, _) => TextButton.icon(
+                            key: const ValueKey('stats.years-error-retry'),
+                            onPressed: () =>
+                                ref.invalidate(listeningYearsProvider),
+                            icon: const Icon(Icons.refresh_rounded, size: 18),
+                            label: Text(
+                              context.l10n.pick(
+                                '年份加载失败，重试',
+                                'Failed to load years · Retry',
+                                zhTw: '年份載入失敗，重試',
+                                ja: '年の読み込みに失敗・再試行',
+                              ),
+                            ),
+                          ),
                         ),
                       ],
                     ),
@@ -101,6 +114,8 @@ class _ListeningStatsPageState extends ConsumerState<ListeningStatsPage> {
                       context.l10n.pick(
                         '统计来自本机播放记录；只在本地保存，不包含歌词或文件内容。',
                         'Based on local playback history; stored only on this device without lyrics or file contents.',
+                        zhTw: '統計來自本機播放記錄；僅在本機保存，不包含歌詞或檔案內容。',
+                        ja: 'ローカル再生履歴に基づく統計です。端末内のみに保存され、歌詞や音声ファイル内容は含みません。',
                       ),
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: colors.onSurfaceVariant,
@@ -116,9 +131,26 @@ class _ListeningStatsPageState extends ConsumerState<ListeningStatsPage> {
                             context.l10n.pick(
                               '读取听歌统计失败',
                               'Failed to load listening stats',
+                              zhTw: '讀取聆聽統計失敗',
+                              ja: '再生統計の読み込みに失敗しました',
                             ),
                           ),
                           subtitle: Text('$e'),
+                          trailing: TextButton.icon(
+                            onPressed: () {
+                              ref.invalidate(listeningYearsProvider);
+                              ref.invalidate(listeningSummaryProvider(_year));
+                            },
+                            icon: const Icon(Icons.refresh_rounded, size: 18),
+                            label: Text(
+                              context.l10n.pick(
+                                '重试',
+                                'Retry',
+                                zhTw: '重試',
+                                ja: '再試行',
+                              ),
+                            ),
+                          ),
                         ),
                       ),
                       data: (data) => data.totalPlays == BigInt.zero

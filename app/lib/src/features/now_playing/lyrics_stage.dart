@@ -27,6 +27,8 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart';
+import 'package:flutter/semantics.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lekis/src/features/now_playing/lyric_typography.dart';
 import 'package:lekis/src/features/now_playing/lyrics_classic.dart'
@@ -436,6 +438,43 @@ class _LyricsStageState extends ConsumerState<LyricsStage>
     );
   }
 
+  void _stepLine(int delta) {
+    if (_lines.isEmpty) return;
+    final current = _focus < 0 ? 0 : _focus;
+    final target = (current + delta).clamp(0, _lines.length - 1);
+    setState(() => _manual = target);
+    _manualTimer?.cancel();
+    _manualTimer = Timer(_manualResume, _resumeFollow);
+  }
+
+  KeyEventResult _onKey(FocusNode _, KeyEvent event) {
+    if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
+      return KeyEventResult.ignored;
+    }
+    final key = event.logicalKey;
+    if (key == LogicalKeyboardKey.arrowUp) {
+      _stepLine(-1);
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.arrowDown) {
+      _stepLine(1);
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.enter) {
+      final focus = _focus;
+      if (focus >= 0 && focus < _lines.length) {
+        _resumeFollow();
+        ref.read(playerActionsProvider).seek(_lines[focus].line.startMs);
+        return KeyEventResult.handled;
+      }
+    }
+    if (key == LogicalKeyboardKey.escape && _manual != null) {
+      _resumeFollow();
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -466,95 +505,139 @@ class _LyricsStageState extends ConsumerState<LyricsStage>
             scene != null && scene.interludeAt(_clock.value / 1000) != null;
         _schedule();
 
-        return Listener(
-          onPointerSignal: _onPointerSignal,
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTapUp: (d) => _onTap(d.localPosition),
-            onVerticalDragStart: (_) => _dragDy = 0,
-            onVerticalDragUpdate: (d) => _dragDy += d.delta.dy,
-            onVerticalDragEnd: _onDragEnd,
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                Positioned.fill(
-                  bottom: reserve,
-                  child: Semantics(
-                    button: line != null,
-                    selected: line != null,
-                    label: line == null
-                        ? null
-                        : line.line.translation == null
-                        ? line.line.text
-                        : '${line.line.text}，${line.line.translation}',
-                    hint: facing && next != null && line != null && !_interlude
-                        ? context.l10n.pick(
-                            '下一句：${next.line.text}。上下滑动浏览歌词，点按跳到当前句',
-                            'Up next: ${next.line.text}. Swipe to browse, tap to jump to the current line.',
-                          )
-                        : context.l10n.pick(
-                            '上下滑动浏览歌词，点按跳到这一句',
-                            'Swipe up or down to browse lyrics, tap to jump to this line',
-                          ),
-                    excludeSemantics: true,
-                    onTap: line == null
-                        ? null
-                        : () {
-                            _resumeFollow();
-                            ref
-                                .read(playerActionsProvider)
-                                .seek(line.line.startMs);
-                          },
-                    child: RepaintBoundary(
-                      child: scene == null
-                          ? const SizedBox.expand()
-                          : CustomPaint(
-                              painter: _StagePainter(
-                                scene: scene,
-                                clock: _clock,
-                                style: widget.style,
-                                sparks: widget.sparks && !_reduce,
-                                still: _reduce,
-                                browsing: browsing,
-                                bright: bright,
-                                accent: accent,
-                              ),
-                              isComplex: true,
-                              willChange: true,
-                              child: const SizedBox.expand(),
-                            ),
-                    ),
-                  ),
-                ),
-                if (_interlude && !browsing)
+        return Focus(
+          onKeyEvent: _onKey,
+          child: Listener(
+            onPointerSignal: _onPointerSignal,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTapUp: (d) => _onTap(d.localPosition),
+              onVerticalDragStart: (_) => _dragDy = 0,
+              onVerticalDragUpdate: (d) => _dragDy += d.delta.dy,
+              onVerticalDragEnd: _onDragEnd,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
                   Positioned.fill(
                     bottom: reserve,
                     child: Semantics(
-                      key: const ValueKey('stage-interlude'),
-                      container: true,
-                      label: context.l10n.pick('间奏', 'Instrumental interlude'),
-                      child: const SizedBox.expand(),
+                      button: line != null,
+                      selected: line != null,
+                      label: line == null
+                          ? null
+                          : line.line.translation == null
+                          ? line.line.text
+                          : '${line.line.text}，${line.line.translation}',
+                      hint:
+                          facing && next != null && line != null && !_interlude
+                          ? context.l10n.pick(
+                              '下一句：${next.line.text}。上下滑动浏览歌词，点按跳到当前句',
+                              'Up next: ${next.line.text}. Swipe to browse, tap to jump to the current line.',
+                              zhTw: '下一句：${next.line.text}。上下滑動瀏覽歌詞，點按跳到目前句',
+                              ja: '次：${next.line.text}。上下スワイプで閲覧、タップで現在の行へ移動',
+                            )
+                          : context.l10n.pick(
+                              '上下滑动浏览歌词，点按跳到这一句',
+                              'Swipe up or down to browse lyrics, tap to jump to this line',
+                              zhTw: '上下滑動瀏覽歌詞，點按跳到這一句',
+                              ja: '上下スワイプで歌詞を閲覧、タップでこの行へ移動',
+                            ),
+                      excludeSemantics: true,
+                      customSemanticsActions: _lines.isEmpty
+                          ? null
+                          : {
+                              CustomSemanticsAction(
+                                label: context.l10n.pick(
+                                  '上一句歌词',
+                                  'Previous lyric line',
+                                  zhTw: '上一句歌詞',
+                                  ja: '前の歌詞行',
+                                ),
+                              ): () =>
+                                  _stepLine(-1),
+                              CustomSemanticsAction(
+                                label: context.l10n.pick(
+                                  '下一句歌词',
+                                  'Next lyric line',
+                                  zhTw: '下一句歌詞',
+                                  ja: '次の歌詞行',
+                                ),
+                              ): () =>
+                                  _stepLine(1),
+                              if (browsing)
+                                CustomSemanticsAction(
+                                  label: context.l10n.pick(
+                                    '回到当前播放行',
+                                    'Follow current line',
+                                    zhTw: '回到目前播放行',
+                                    ja: '現在の行に追従',
+                                  ),
+                                ): _resumeFollow,
+                            },
+                      onTap: line == null
+                          ? null
+                          : () {
+                              _resumeFollow();
+                              ref
+                                  .read(playerActionsProvider)
+                                  .seek(line.line.startMs);
+                            },
+                      child: RepaintBoundary(
+                        child: scene == null
+                            ? const SizedBox.expand()
+                            : CustomPaint(
+                                painter: _StagePainter(
+                                  scene: scene,
+                                  clock: _clock,
+                                  style: widget.style,
+                                  sparks: widget.sparks && !_reduce,
+                                  still: _reduce,
+                                  browsing: browsing,
+                                  bright: bright,
+                                  accent: accent,
+                                ),
+                                isComplex: true,
+                                willChange: true,
+                                child: const SizedBox.expand(),
+                              ),
+                      ),
                     ),
                   ),
-                Positioned(
-                  left: LekisSpacing.lg,
-                  right: LekisSpacing.lg,
-                  bottom: LekisSpacing.lg,
-                  child: _StageFooter(
-                    translation: line?.line.translation,
-                    next: facing && line != null && (browsing || !_interlude)
-                        ? null
-                        : next?.line.text,
-                    lowPower: _reduce,
-                  ),
-                ),
-                if (browsing)
+                  if (_interlude && !browsing)
+                    Positioned.fill(
+                      bottom: reserve,
+                      child: Semantics(
+                        key: const ValueKey('stage-interlude'),
+                        container: true,
+                        label: context.l10n.pick(
+                          '间奏',
+                          'Instrumental interlude',
+                          zhTw: '間奏',
+                          ja: '間奏',
+                        ),
+                        child: const SizedBox.expand(),
+                      ),
+                    ),
                   Positioned(
-                    top: LekisSpacing.sm,
+                    left: LekisSpacing.lg,
                     right: LekisSpacing.lg,
-                    child: _ManualChip(onTap: _resumeFollow),
+                    bottom: LekisSpacing.lg,
+                    child: _StageFooter(
+                      translation: line?.line.translation,
+                      next: facing && line != null && (browsing || !_interlude)
+                          ? null
+                          : next?.line.text,
+                      lowPower: _reduce,
+                    ),
                   ),
-              ],
+                  if (browsing)
+                    Positioned(
+                      top: LekisSpacing.sm,
+                      right: LekisSpacing.lg,
+                      child: _ManualChip(onTap: _resumeFollow),
+                    ),
+                ],
+              ),
             ),
           ),
         );
@@ -562,4 +645,3 @@ class _LyricsStageState extends ConsumerState<LyricsStage>
     );
   }
 }
-

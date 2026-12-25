@@ -33,6 +33,7 @@ class RegistryPlugin {
     this.inlineRuleJson,
     this.author,
     this.network = const [],
+    this.capabilities = const [],
   });
 
   final String id;
@@ -45,8 +46,15 @@ class RegistryPlugin {
   final String? inlineRuleJson;
   final String? author;
   final List<String> network;
+  final List<String> capabilities;
 
   bool get isRule => kind == RegistryEntryKind.ruleJson;
+
+  /// Whether this entry installs a third-party online media source.
+  bool get providesSource =>
+      isRule ||
+      capabilities.any((c) => c.toLowerCase() == 'source') ||
+      capabilities.isEmpty;
 
   factory RegistryPlugin.fromJson(
     Object? entry,
@@ -81,9 +89,11 @@ class RegistryPlugin {
         ? jsonEncode(rawRule)
         : null;
     final rawUrl = rawRuleUrl ?? rawPackage;
-    final looksJson = rawUrl != null &&
+    final looksJson =
+        rawUrl != null &&
         rawUrl.split('?').first.toLowerCase().endsWith('.json');
-    final isRule = rawRuntime == 'rule' ||
+    final isRule =
+        rawRuntime == 'rule' ||
         rawRuleUrl != null ||
         inlineRule != null ||
         looksJson ||
@@ -121,6 +131,16 @@ class RegistryPlugin {
       }
     }
 
+    final capabilities = <String>[];
+    final rawCaps = entry['capabilities'];
+    if (rawCaps is List) {
+      for (final item in rawCaps) {
+        if (item is String && item.trim().isNotEmpty) {
+          capabilities.add(item.trim().toLowerCase());
+        }
+      }
+    }
+
     return RegistryPlugin(
       id: field('id'),
       name: field('name'),
@@ -130,10 +150,13 @@ class RegistryPlugin {
       sha256: hash,
       kind: isRule ? RegistryEntryKind.ruleJson : RegistryEntryKind.packageZip,
       inlineRuleJson: inlineRule,
-      author: entry['author'] is String && (entry['author'] as String).trim().isNotEmpty
+      author:
+          entry['author'] is String &&
+              (entry['author'] as String).trim().isNotEmpty
           ? (entry['author'] as String).trim()
           : null,
       network: network,
+      capabilities: capabilities,
     );
   }
 }

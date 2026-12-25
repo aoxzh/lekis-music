@@ -1,6 +1,7 @@
 // "添加到歌单"选择器：从曲目行 / 正在播放 / 队列打开。
 
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lekis/src/features/library/library_actions.dart';
@@ -499,58 +500,61 @@ class _AddToPlaylistSheetState extends ConsumerState<AddToPlaylistSheet> {
                 ? Duration.zero
                 : LekisMotion.fast,
             child: editing
-                ? ListView(
+                ? SingleChildScrollView(
                     key: const ValueKey('playlist-name'),
-                    shrinkWrap: true,
                     padding: const EdgeInsets.fromLTRB(
                       LekisSpacing.xl,
                       0,
                       LekisSpacing.xl,
                       LekisSpacing.lg,
                     ),
-                    children: [
-                      Text(
-                        PlaylistStrings.newPlaylist,
-                        style: theme.textTheme.titleLarge,
-                      ),
-                      if (widget.trackTitle != null)
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
                         Text(
-                          widget.trackTitle!,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.bodySmall,
+                          PlaylistStrings.newPlaylist,
+                          style: theme.textTheme.titleLarge,
                         ),
-                      const SizedBox(height: LekisSpacing.lg),
-                      TextField(
-                        controller: _name,
-                        autofocus: true,
-                        enabled: _busyPlaylist == null,
-                        textInputAction: TextInputAction.done,
-                        decoration: InputDecoration(
-                          labelText: PlaylistStrings.nameLabel,
-                          errorText: _notice,
+                        if (widget.trackTitle != null)
+                          Text(
+                            widget.trackTitle!,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.bodySmall,
+                          ),
+                        const SizedBox(height: LekisSpacing.lg),
+                        TextField(
+                          controller: _name,
+                          autofocus: true,
+                          enabled: _busyPlaylist == null,
+                          textInputAction: TextInputAction.done,
+                          decoration: InputDecoration(
+                            labelText: PlaylistStrings.nameLabel,
+                            errorText: _notice,
+                          ),
+                          onSubmitted: (_) => _createAndAdd(data),
                         ),
-                        onSubmitted: (_) => _createAndAdd(data),
-                      ),
-                      const SizedBox(height: LekisSpacing.md),
-                      OverflowBar(
-                        alignment: MainAxisAlignment.end,
-                        children: [
-                          TextButton(
-                            onPressed: _busyPlaylist == null
-                                ? _cancelName
-                                : null,
-                            child: Text(PlaylistStrings.cancel),
-                          ),
-                          FilledButton(
-                            onPressed: _busyPlaylist == null
-                                ? () => _createAndAdd(data)
-                                : null,
-                            child: Text(PlaylistStrings.createAndAdd),
-                          ),
-                        ],
-                      ),
-                    ],
+                        const SizedBox(height: LekisSpacing.md),
+                        OverflowBar(
+                          alignment: MainAxisAlignment.end,
+                          children: [
+                            TextButton(
+                              onPressed: _busyPlaylist == null
+                                  ? _cancelName
+                                  : null,
+                              child: Text(PlaylistStrings.cancel),
+                            ),
+                            FilledButton(
+                              onPressed: _busyPlaylist == null
+                                  ? () => _createAndAdd(data)
+                                  : null,
+                              child: Text(PlaylistStrings.createAndAdd),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
                   )
                 : picker,
           ),
@@ -589,39 +593,69 @@ class _PlaylistPickerList extends StatelessWidget {
         ),
       );
     }
-    return ListView.builder(
-      key: const PageStorageKey('add-playlist-options'),
-      shrinkWrap: true,
-      padding: const EdgeInsets.symmetric(vertical: LekisSpacing.sm),
-      itemCount: playlists.length,
-      itemBuilder: (context, i) {
-        final playlist = playlists[i];
-        final smart = playlist.kind == PlaylistKindDto.smart;
-        final busy = busyPlaylist == playlist.id;
-        return ListTile(
-          enabled: !smart && busyPlaylist == null,
-          contentPadding: const EdgeInsets.symmetric(
-            horizontal: LekisSpacing.xl,
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        const rowExtent = 64.0;
+        final desiredHeight =
+            playlists.length * rowExtent + LekisSpacing.sm * 2;
+        final maxHeight = constraints.hasBoundedHeight
+            ? constraints.maxHeight
+            : MediaQuery.sizeOf(context).height * 0.6;
+        final boundedHeight = math.min(desiredHeight, maxHeight);
+        return SizedBox(
+          height: boundedHeight,
+          child: CustomScrollView(
+            key: const PageStorageKey('add-playlist-options'),
+            slivers: [
+              SliverPadding(
+                padding: const EdgeInsets.symmetric(vertical: LekisSpacing.sm),
+                sliver: SliverFixedExtentList.builder(
+                  itemExtent: rowExtent,
+                  itemCount: playlists.length,
+                  itemBuilder: (context, i) {
+                    final playlist = playlists[i];
+                    final smart = playlist.kind == PlaylistKindDto.smart;
+                    final busy = busyPlaylist == playlist.id;
+                    return ListTile(
+                      enabled: !smart && busyPlaylist == null,
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: LekisSpacing.xl,
+                      ),
+                      leading: Icon(
+                        smart
+                            ? Icons.auto_awesome_rounded
+                            : Icons.queue_music_rounded,
+                        color: smart ? colors.accent : colors.onSurfaceVariant,
+                      ),
+                      title: Text(
+                        playlist.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      subtitle: Text(
+                        smart
+                            ? PlaylistStrings.smartNotAddable
+                            : PlaylistStrings.songCount(playlist.trackCount),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      trailing: busy
+                          ? const SizedBox.square(
+                              dimension: 20,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : smart
+                          ? const Icon(Icons.lock_outline_rounded, size: 18)
+                          : const Icon(Icons.add_circle_outline_rounded),
+                      onTap: smart || busyPlaylist != null
+                          ? null
+                          : () => onAdd(playlist),
+                    );
+                  },
+                ),
+              ),
+            ],
           ),
-          leading: Icon(
-            smart ? Icons.auto_awesome_rounded : Icons.queue_music_rounded,
-            color: smart ? colors.accent : colors.onSurfaceVariant,
-          ),
-          title: Text(playlist.name),
-          subtitle: Text(
-            smart
-                ? PlaylistStrings.smartNotAddable
-                : PlaylistStrings.songCount(playlist.trackCount),
-          ),
-          trailing: busy
-              ? const SizedBox.square(
-                  dimension: 20,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
-              : smart
-              ? const Icon(Icons.lock_outline_rounded, size: 18)
-              : const Icon(Icons.add_circle_outline_rounded),
-          onTap: smart || busyPlaylist != null ? null : () => onAdd(playlist),
         );
       },
     );

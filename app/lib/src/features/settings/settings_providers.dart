@@ -124,6 +124,18 @@ abstract final class SettingKeys {
 
   /// 启动时自动发现并增量扫描本机常见音乐目录（类似 VLC，`true` 默认 / `false`）。
   static const autoScanLocalMusic = 'scan.auto_scan_local_music';
+
+  /// 自定义桌面快捷键 JSON（应用内与全局热键映射）。
+  static const desktopShortcuts = 'desktop.shortcuts';
+
+  /// 参数均衡器（PEQ）配置 JSON（含模式、频段与 AutoEQ 导入）。
+  static const peqConfig = 'audio.peq_config';
+
+  /// 按输出设备 ID 绑定的均衡器配置映射 JSON。
+  static const deviceEqProfiles = 'audio.device_eq_profiles';
+
+  /// 播放页 / 全屏舞台实时音频频谱可视化开关（`true` / `false`，默认 `false`）。
+  static const spectrumVisualizer = 'ui.spectrum_visualizer';
 }
 
 enum ReplayGainMode {

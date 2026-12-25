@@ -40,7 +40,6 @@ import 'routes.dart';
 import 'shell_chrome.dart';
 import 'sidebar.dart';
 import 'tab_bar.dart';
-import 'tab_bar_style.dart';
 
 export 'destinations.dart' show LekisDestination;
 export 'routes.dart'
@@ -294,16 +293,13 @@ class _BottomBarLayout extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final style = ref.watch(tabBarStyleProvider);
     return Scaffold(
-      // The mini player and the glass tab bar float over the content: pages
-      // scroll underneath (that is what the glass blurs) and Scaffold adds
+      // The mini player and the tab bar float over the content; Scaffold adds
       // the chrome height to MediaQuery.padding.bottom so the last item
       // still scrolls clear (see scrollEndPadding).
       extendBody: true,
       body: content,
       bottomNavigationBar: _BottomChromeFade(
-        liquid: style.resolved == TabBarStyle.liquid,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -325,11 +321,7 @@ class _BottomBarLayout extends ConsumerWidget {
                 ),
               ),
             ),
-            LekisTabBar(
-              selected: current,
-              onSelected: onSelected,
-              style: style,
-            ),
+            LekisTabBar(selected: current, onSelected: onSelected),
           ],
         ),
       ),
@@ -337,17 +329,12 @@ class _BottomBarLayout extends ConsumerWidget {
   }
 }
 
-/// Soft edge fade beneath the floating chrome.
-///
-/// In flat mode, fades the list into the scaffold background so opaque cards
-/// separate cleanly without heavy drop shadows. In liquid mode, stays nearly
-/// transparent so scrolling artwork and colours pass vividly behind both the
-/// floating mini player and tab bar for real paraxial refraction.
+/// Soft edge fade beneath the floating flat chrome so opaque cards separate
+/// cleanly without heavy drop shadows.
 class _BottomChromeFade extends StatelessWidget {
-  const _BottomChromeFade({required this.child, required this.liquid});
+  const _BottomChromeFade({required this.child});
 
   final Widget child;
-  final bool liquid;
 
   static const double _fade = 60;
 
@@ -360,7 +347,7 @@ class _BottomChromeFade extends StatelessWidget {
         Positioned(
           left: 0,
           right: 0,
-          top: liquid ? 0 : -_fade / 2,
+          top: -_fade / 2,
           bottom: 0,
           child: IgnorePointer(
             child: LayoutBuilder(
@@ -371,18 +358,12 @@ class _BottomChromeFade extends StatelessWidget {
                     gradient: LinearGradient(
                       begin: Alignment.topCenter,
                       end: Alignment.bottomCenter,
-                      colors: liquid
-                          ? [
-                              bg.withValues(alpha: 0),
-                              bg.withValues(alpha: 0.06),
-                              bg.withValues(alpha: 0.22),
-                            ]
-                          : [
-                              bg.withValues(alpha: 0),
-                              bg.withValues(alpha: 0.72),
-                              bg.withValues(alpha: 0.88),
-                            ],
-                      stops: liquid ? const [0, 0.55, 1] : [0, solid, 1],
+                      colors: [
+                        bg.withValues(alpha: 0),
+                        bg.withValues(alpha: 0.72),
+                        bg.withValues(alpha: 0.88),
+                      ],
+                      stops: [0, solid, 1],
                     ),
                   ),
                 );
@@ -420,7 +401,6 @@ class _SideTabsLayout extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final style = ref.watch(tabBarStyleProvider);
     final hasTrack = ref.watch(playbackProvider.select((s) => s.hasTrack));
     final hasRemote = ref.watch(activeRemoteProvider) != null;
     final isSpatialMember = ref.watch(
@@ -482,7 +462,6 @@ class _SideTabsLayout extends ConsumerWidget {
                 key: ValueKey('side-tab-bar.${position.storageValue}'),
                 selected: current,
                 onSelected: onSelected,
-                style: style,
                 axis: Axis.vertical,
               ),
             ),

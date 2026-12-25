@@ -167,3 +167,137 @@ class _InlineError extends StatelessWidget {
     );
   }
 }
+
+class _CatalogRow extends StatelessWidget {
+  const _CatalogRow({
+    required this.plugin,
+    required this.installed,
+    required this.available,
+    required this.onInstall,
+  });
+
+  final RegistryPlugin plugin;
+  final bool installed;
+  final bool available;
+  final VoidCallback onInstall;
+
+  @override
+  Widget build(BuildContext context) {
+    return SettingsTile(
+      icon: plugin.isRule
+          ? Icons.data_object_rounded
+          : Icons.extension_outlined,
+      title: plugin.name,
+      annotation: installed
+          ? PluginStrings.installed
+          : (plugin.isRule ? PluginStrings.ruleBadge : null),
+      subtitle: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            [
+              'v${plugin.version}',
+              if (plugin.author != null && plugin.author!.isNotEmpty)
+                plugin.author!,
+            ].join(' · '),
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+          if (plugin.description.isNotEmpty) ...[
+            const SizedBox(height: LekisSpacing.xs),
+            Text(plugin.description),
+          ],
+          if (plugin.network.isNotEmpty) ...[
+            const SizedBox(height: LekisSpacing.xs),
+            Text(
+              '${PluginStrings.network}：${plugin.network.join('、')}',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ],
+          if (!installed) ...[
+            const SizedBox(height: LekisSpacing.sm),
+            OutlinedButton(
+              onPressed: available ? onInstall : null,
+              child: Text(PluginStrings.downloadInstall),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _PluginEmptyState extends StatelessWidget {
+  const _PluginEmptyState({
+    required this.installing,
+    required this.onImportRule,
+    required this.onInstallZip,
+    required this.onInstallLink,
+    required this.onInstallFolder,
+  });
+
+  final bool installing;
+  final VoidCallback onImportRule;
+  final VoidCallback onInstallZip;
+  final VoidCallback onInstallLink;
+  final VoidCallback onInstallFolder;
+
+  @override
+  Widget build(BuildContext context) {
+    if (kStoreEdition) {
+      return LekisEmptyState(
+        title: PluginStrings.emptyTitle,
+        message: context.l10n.pick(
+          '商店版已隐藏第三方在线音源插件安装。',
+          'Third-party online source plugin installation is disabled in Store edition.',
+          zhTw: '商店版已隱藏第三方線上音源外掛安裝。',
+          ja: 'ストア版ではサードパーティ製音源プラグインの導入が無効になっています。',
+        ),
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SettingsSectionHeader(PluginStrings.emptyTitle),
+        SettingsGroup(
+          children: [
+            SettingsTile(
+              icon: Icons.data_object_rounded,
+              title: PluginStrings.importRule,
+              subtitle: Text(PluginStrings.importRuleSubtitle),
+              chevron: true,
+              onTap: installing ? null : onImportRule,
+            ),
+            SettingsTile(
+              icon: Icons.folder_zip_outlined,
+              title: PluginStrings.installZip,
+              chevron: true,
+              onTap: installing ? null : onInstallZip,
+            ),
+            SettingsTile(
+              icon: Icons.link_rounded,
+              title: PluginStrings.installLink,
+              chevron: true,
+              onTap: installing ? null : onInstallLink,
+            ),
+            SettingsTile(
+              icon: Icons.folder_open_outlined,
+              title: PluginStrings.installFolder,
+              chevron: true,
+              onTap: installing ? null : onInstallFolder,
+            ),
+          ],
+        ),
+        Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: settingsRowInset,
+            vertical: LekisSpacing.sm,
+          ),
+          child: Text(
+            PluginStrings.sourceHint,
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+        ),
+      ],
+    );
+  }
+}

@@ -3,6 +3,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../bridge/dto.dart';
+import '../../l10n/app_l10n.dart';
 import 'strings.dart';
 
 extension SourceKindInfo on SourceKindDto {
@@ -30,7 +31,12 @@ extension SourceKindInfo on SourceKindDto {
     SourceKindDto.openSubsonic => SourcesStrings.kindOpenSubsonicHint,
     SourceKindDto.jellyfin => SourcesStrings.kindJellyfinHint,
     SourceKindDto.plex => SourcesStrings.kindPlexHint,
-    SourceKindDto.dlna => 'UPnP / DLNA MediaServer (ContentDirectory:1)',
+    SourceKindDto.dlna => L10n.tr(
+      '局域网 UPnP / DLNA 媒体服务器（ContentDirectory:1）',
+      'LAN UPnP / DLNA MediaServer (ContentDirectory:1)',
+      zhTw: '區網 UPnP / DLNA 媒體伺服器（ContentDirectory:1）',
+      ja: 'LAN 内 UPnP / DLNA メディアサーバー（ContentDirectory:1）',
+    ),
     _ => null,
   };
 
