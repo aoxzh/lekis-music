@@ -561,8 +561,8 @@ mod gtk_backend {
     }
 
     impl LinuxUi {
-        fn api(&self) -> &GtkCairoApi {
-            &self.bus.api
+        fn api(&self) -> Arc<GtkCairoApi> {
+            Arc::clone(&self.bus.api)
         }
 
         fn query_monitors(&self) -> Vec<Monitor> {
@@ -821,7 +821,7 @@ mod gtk_backend {
             // 2. 解锁悬停时绘制柔和圆角暗底，提示可拖动区域。
             if !self.locked && self.hovered {
                 draw_rounded_rect(
-                    api,
+                    &api,
                     cr,
                     4.0,
                     4.0,
@@ -861,7 +861,7 @@ mod gtk_backend {
             let stroke_w = stroke_width_dip(style.font_size);
 
             let primary_h = draw_lyric_line(
-                api,
+                &api,
                 cr,
                 &primary_text,
                 family,
@@ -877,32 +877,30 @@ mod gtk_backend {
                 fill_ratio,
             );
 
-            if style.two_line {
-                if let Some(sec) = secondary_text.as_deref() {
-                    if !sec.trim().is_empty() {
-                        let sec_size = f64::from(style.font_size * SECONDARY_RATIO);
-                        let sec_top =
-                            f64::from(TOP_PADDING_DIP) + primary_h + f64::from(LINE_GAP_DIP);
-                        let sec_color = argb_to_rgba(style.unsung_color, style.opacity * 0.86);
-                        let sec_outline = argb_to_rgba(style.outline_color, style.opacity * 0.90);
-                        let _ = draw_lyric_line(
-                            api,
-                            cr,
-                            sec,
-                            family,
-                            sec_size,
-                            false,
-                            pad_x,
-                            sec_top,
-                            avail_w,
-                            sec_color,
-                            sec_color,
-                            sec_outline,
-                            (stroke_w * 0.72).max(1.5),
-                            0.0,
-                        );
-                    }
-                }
+            if let Some(sec) = secondary_text
+                .as_deref()
+                .filter(|s| style.two_line && !s.trim().is_empty())
+            {
+                let sec_size = f64::from(style.font_size * SECONDARY_RATIO);
+                let sec_top = f64::from(TOP_PADDING_DIP) + primary_h + f64::from(LINE_GAP_DIP);
+                let sec_color = argb_to_rgba(style.unsung_color, style.opacity * 0.86);
+                let sec_outline = argb_to_rgba(style.outline_color, style.opacity * 0.90);
+                let _ = draw_lyric_line(
+                    &api,
+                    cr,
+                    sec,
+                    family,
+                    sec_size,
+                    false,
+                    pad_x,
+                    sec_top,
+                    avail_w,
+                    sec_color,
+                    sec_color,
+                    sec_outline,
+                    (stroke_w * 0.72).max(1.5),
+                    0.0,
+                );
             }
 
             unsafe { (api.cairo_restore)(cr) };
@@ -918,7 +916,8 @@ mod gtk_backend {
         h: f64,
         r: f64,
     ) {
-        let radius = r.min(w / 2.0).min(h / 2.0).max(0.0);
+        let max_radius = (w / 2.0).min(h / 2.0).max(0.0);
+        let radius = r.clamp(0.0, max_radius);
         let pi = std::f64::consts::PI;
         unsafe {
             (api.cairo_new_path)(cr);
