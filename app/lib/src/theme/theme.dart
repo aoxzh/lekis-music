@@ -90,10 +90,94 @@ abstract final class LekisText {
     FontFeature.tabularFigures(),
   ];
 
+  /// Micro badge / compact rail label style (10/w600 with tabular figures).
+  static TextStyle get microBadge => _withFonts(
+    const TextStyle(
+      fontSize: 10,
+      fontWeight: FontWeight.w600,
+      height: 1.2,
+      letterSpacing: 0,
+      leadingDistribution: TextLeadingDistribution.even,
+      fontFeatures: tabularFigures,
+    ),
+  );
+
+  /// Shared page-title style across top-level and detail screens:
+  /// 22/w600 ([LekisDesktopText.pageTitle]) on desktop vs 28/w700
+  /// ([TextTheme.headlineMedium]) on mobile.
+  static TextStyle pageTitleStyle(BuildContext context) {
+    if (UiProfile.current.isDesktop) {
+      return LekisDesktopText.of(context).pageTitle;
+    }
+    return Theme.of(context).textTheme.headlineMedium ??
+        title1.copyWith(color: Theme.of(context).colorScheme.onSurface);
+  }
+
   static TextStyle _withFonts(TextStyle style) => style.copyWith(
     fontFamily: _SystemFonts.family,
     fontFamilyFallback: _SystemFonts.fallback,
   );
+}
+
+/// Shared button style presets built on top of the active Lekis theme.
+///
+/// Prefer the default themed `FilledButton`, `FilledButton.tonal`,
+/// `OutlinedButton`, `TextButton`, and `IconButton` for standard actions; use
+/// these presets for destructive actions, neutral text actions, and compact
+/// inline icon controls.
+abstract final class LekisButtonStyles {
+  /// High-contrast destructive primary button (e.g. delete confirmation).
+  static ButtonStyle destructiveFilled(BuildContext context) {
+    final danger = context.lekisColors.danger;
+    // Light danger (#C03A4E) pairs with white (5.6:1); dark danger (#FF6B81)
+    // pairs with deep ink (#17151F, 6.6:1) for WCAG AA contrast.
+    final fg = danger.computeLuminance() > 0.18
+        ? LekisPalette.lightOnSurface
+        : Colors.white;
+    return FilledButton.styleFrom(
+      backgroundColor: danger,
+      foregroundColor: fg,
+    );
+  }
+
+  /// Outlined destructive button for secondary dangerous actions.
+  static ButtonStyle destructiveOutlined(BuildContext context) {
+    final danger = context.lekisColors.danger;
+    return OutlinedButton.styleFrom(
+      foregroundColor: danger,
+      side: BorderSide(color: danger.withValues(alpha: 0.45)),
+    );
+  }
+
+  /// Ghost/text destructive button.
+  static ButtonStyle destructiveText(BuildContext context) =>
+      TextButton.styleFrom(foregroundColor: context.lekisColors.danger);
+
+  /// Neutral-foreground text button (uses `onSurface` instead of accent).
+  static ButtonStyle neutralText(BuildContext context) =>
+      TextButton.styleFrom(foregroundColor: Theme.of(context).colorScheme.onSurface);
+
+  /// Compact inline icon button: 32x32 on desktop, >= 44x44 padded touch
+  /// target on mobile.
+  static ButtonStyle compactIcon(BuildContext context) {
+    final desktop = UiProfile.current.isDesktop;
+    if (desktop) {
+      return IconButton.styleFrom(
+        iconSize: 18,
+        padding: EdgeInsets.zero,
+        minimumSize: const Size.square(32),
+        fixedSize: const Size.square(32),
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        visualDensity: VisualDensity.compact,
+      );
+    }
+    return IconButton.styleFrom(
+      iconSize: 20,
+      padding: EdgeInsets.zero,
+      minimumSize: const Size.square(44),
+      tapTargetSize: MaterialTapTargetSize.padded,
+    );
+  }
 }
 
 /// Coloured desktop text styles ([LekisDesktopType]) for the current theme.
@@ -294,7 +378,7 @@ ThemeData _buildTheme({
     secondary: colors.aurora,
     onSecondary: isDark ? background : onSurface,
     secondaryContainer: colors.accentSoft,
-    onSecondaryContainer: onMedia ? onSurface : colors.accent,
+    onSecondaryContainer: selectedOnSoftFg,
     tertiary: colors.moon,
     onTertiary: colors.onAccent,
     error: colors.danger,
@@ -325,9 +409,6 @@ ThemeData _buildTheme({
       : SystemUiOverlayStyle.dark;
 
   // ---- Shared shapes ------------------------------------------------------
-  final buttonShape = RoundedRectangleBorder(
-    borderRadius: BorderRadius.circular(LekisRadius.button),
-  );
   final fieldRadius = BorderRadius.circular(LekisRadius.md);
   // Panels separate from the page by a 1 px rim, not by shadow stacks.
   final panelSide = onMedia
@@ -336,6 +417,11 @@ ThemeData _buildTheme({
   // Desktop surfaces use the tighter Fluent radii; mobile keeps the soft
   // panel curves.
   final desktop = UiProfile.current.isDesktop;
+  final buttonRadius = desktop ? LekisRadius.sm : LekisRadius.button;
+  final buttonShape = RoundedRectangleBorder(
+    borderRadius: BorderRadius.circular(buttonRadius),
+  );
+  final cardRadius = desktop ? LekisRadius.sm : LekisRadius.md;
   final panelRadius = desktop ? LekisRadius.sm : LekisRadius.panel;
   final menuShape = RoundedRectangleBorder(
     borderRadius: BorderRadius.circular(
@@ -343,10 +429,17 @@ ThemeData _buildTheme({
     ),
     side: panelSide,
   );
-  const buttonSize = Size(0, LekisSizes.buttonHeight);
-  const buttonPadding = EdgeInsets.symmetric(
-    horizontal: LekisSpacing.lg + LekisSpacing.xs,
+  final buttonHeight = desktop
+      ? LekisSizes.buttonHeightDesktop
+      : LekisSizes.buttonHeight;
+  final buttonSize = Size(0, buttonHeight);
+  final buttonPadding = EdgeInsets.symmetric(horizontal: desktop ? 14 : 18);
+  final textButtonPadding = EdgeInsets.symmetric(
+    horizontal: desktop ? 10 : LekisSpacing.md,
   );
+  final buttonTapTarget = desktop
+      ? MaterialTapTargetSize.shrinkWrap
+      : MaterialTapTargetSize.padded;
   const buttonIconSize = LekisSpacing.lg + LekisSpacing.xxs;
   final disabledFg = onSurface.withValues(alpha: 0.38);
   final disabledBg = onSurface.withValues(alpha: 0.08);
@@ -528,16 +621,17 @@ ThemeData _buildTheme({
       elevation: 0,
       margin: EdgeInsets.zero,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(LekisRadius.lg),
+        borderRadius: BorderRadius.circular(cardRadius),
         side: BorderSide(color: colors.outline),
       ),
     ),
-    // ---- Buttons: one height, one corner, one type style. --------------
+    // ---- Buttons: one height, one corner, one type style per profile. ----
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
         minimumSize: buttonSize,
         padding: buttonPadding,
         shape: buttonShape,
+        tapTargetSize: buttonTapTarget,
         textStyle: textTheme.labelLarge,
         iconSize: buttonIconSize,
         disabledBackgroundColor: disabledBg,
@@ -549,6 +643,7 @@ ThemeData _buildTheme({
         minimumSize: buttonSize,
         padding: buttonPadding,
         shape: buttonShape,
+        tapTargetSize: buttonTapTarget,
         foregroundColor: onSurface,
         disabledForegroundColor: disabledFg,
         side: BorderSide(color: colors.outline),
@@ -559,8 +654,9 @@ ThemeData _buildTheme({
     textButtonTheme: TextButtonThemeData(
       style: TextButton.styleFrom(
         minimumSize: buttonSize,
-        padding: const EdgeInsets.symmetric(horizontal: LekisSpacing.md),
+        padding: textButtonPadding,
         shape: buttonShape,
+        tapTargetSize: buttonTapTarget,
         foregroundColor: selectedFg,
         disabledForegroundColor: disabledFg,
         textStyle: textTheme.labelLarge,
@@ -574,7 +670,7 @@ ThemeData _buildTheme({
       style: ButtonStyle(
         foregroundColor: WidgetStateProperty.resolveWith((states) {
           if (states.contains(WidgetState.disabled)) return null;
-          if (states.contains(WidgetState.selected)) return selectedFg;
+          if (states.contains(WidgetState.selected)) return selectedOnSoftFg;
           return iconForeground;
         }),
         backgroundColor: WidgetStateProperty.resolveWith(
@@ -600,17 +696,19 @@ ThemeData _buildTheme({
       style: ButtonStyle(
         visualDensity: VisualDensity.compact,
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-        minimumSize: const WidgetStatePropertyAll(
-          Size(0, LekisSizes.segmentedHeight),
-        ),
-        side: WidgetStatePropertyAll(BorderSide(color: colors.outline)),
-        // One corner for labelled controls (the same 14 as buttons); pills
-        // are reserved for chips.
-        shape: WidgetStatePropertyAll(
-          RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(LekisRadius.button),
+        minimumSize: WidgetStatePropertyAll(
+          Size(
+            0,
+            desktop
+                ? LekisSizes.buttonHeightDesktop
+                : LekisSizes.segmentedHeight,
           ),
         ),
+        padding: WidgetStatePropertyAll(
+          EdgeInsets.symmetric(horizontal: desktop ? 10 : LekisSpacing.md),
+        ),
+        side: WidgetStatePropertyAll(BorderSide(color: colors.outline)),
+        shape: WidgetStatePropertyAll(buttonShape),
         backgroundColor: WidgetStateProperty.resolveWith(
           (states) => states.contains(WidgetState.selected)
               ? colors.accentSoft
@@ -667,12 +765,7 @@ ThemeData _buildTheme({
       textColor: colors.onAccent,
       smallSize: LekisSpacing.sm - LekisSpacing.xxs,
       largeSize: LekisSizes.badgeHeight,
-      textStyle: textTheme.labelSmall!.copyWith(
-        fontSize: 10,
-        fontWeight: FontWeight.w600,
-        letterSpacing: 0,
-        fontFeatures: LekisText.tabularFigures,
-      ),
+      textStyle: LekisText.microBadge,
       padding: const EdgeInsets.symmetric(horizontal: LekisSpacing.xs),
     ),
     switchTheme: SwitchThemeData(

@@ -216,7 +216,7 @@ class _MoonMark extends StatelessWidget {
   final double size;
 
   @override
-  Widget build(BuildContext context) => LekisBrandMark(size: size, glow: true);
+  Widget build(BuildContext context) => LekisBrandMark(size: size);
 }
 
 class _SidebarItem extends StatelessWidget {
@@ -342,7 +342,7 @@ class _SidebarMarker extends StatelessWidget {
             child: DecoratedBox(
               decoration: BoxDecoration(
                 color: colors.accent,
-                borderRadius: BorderRadius.circular(2),
+                borderRadius: BorderRadius.circular(LekisRadius.pill),
               ),
             ),
           ),
@@ -366,7 +366,6 @@ class _RailItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.lekisColors;
-    final text = Theme.of(context).textTheme;
     final reduce = lekisReduceMotion(context);
     final fg = selected ? lekisNavForeground(context) : colors.onSurfaceVariant;
 
@@ -398,20 +397,6 @@ class _RailItem extends StatelessWidget {
               decoration: BoxDecoration(
                 color: selected ? colors.accentSoft : Colors.transparent,
                 borderRadius: BorderRadius.circular(LekisRadius.md),
-                border: Border.all(
-                  color: selected
-                      ? colors.accent.withValues(alpha: 0.18)
-                      : Colors.transparent,
-                ),
-                boxShadow: selected
-                    ? [
-                        BoxShadow(
-                          color: colors.accent.withValues(alpha: 0.10),
-                          blurRadius: 14,
-                          spreadRadius: -4,
-                        ),
-                      ]
-                    : const [],
               ),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -426,11 +411,7 @@ class _RailItem extends StatelessWidget {
                   AnimatedDefaultTextStyle(
                     duration: LekisMotion.fast,
                     curve: Curves.easeOut,
-                    style: (text.labelSmall ?? const TextStyle()).copyWith(
-                      color: fg,
-                      fontSize: 10,
-                      letterSpacing: 0,
-                    ),
+                    style: LekisText.microBadge.copyWith(color: fg),
                     child: Text(
                       itemLabel,
                       maxLines: 1,

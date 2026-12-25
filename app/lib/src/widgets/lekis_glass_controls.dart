@@ -4,6 +4,7 @@
 
 import 'package:material_ui/material_ui.dart';
 
+import '../platform/ui_profile.dart';
 import '../theme/theme.dart';
 
 /// Toggle switch rendered as a standard Material 3 [Switch].
@@ -82,25 +83,33 @@ class LekisSegmentedControl<T> extends StatelessWidget {
     required this.segments,
     required this.selected,
     required this.onSelected,
-    this.height = 38,
+    this.height,
     this.scrollable = false,
   });
 
   final List<LekisSegmentItem<T>> segments;
   final T selected;
   final ValueChanged<T> onSelected;
-  final double height;
+
+  /// Optional explicit height override. Defaults to the platform-aware height
+  /// from [SegmentedButtonThemeData] ([LekisSizes.buttonHeightDesktop] on
+  /// desktop, [LekisSizes.segmentedHeight] on mobile).
+  final double? height;
   final bool scrollable;
 
   @override
   Widget build(BuildContext context) {
+    final desktop = UiProfile.current.isDesktop;
+    final resolvedHeight =
+        height ??
+        (desktop ? LekisSizes.buttonHeightDesktop : LekisSizes.segmentedHeight);
     final control = SegmentedButton<T>(
       showSelectedIcon: false,
       style: ButtonStyle(
-        padding: const WidgetStatePropertyAll(
-          EdgeInsets.symmetric(horizontal: LekisSpacing.sm),
+        padding: WidgetStatePropertyAll(
+          EdgeInsets.symmetric(horizontal: desktop ? 10 : LekisSpacing.md),
         ),
-        minimumSize: WidgetStatePropertyAll(Size(0, height)),
+        minimumSize: WidgetStatePropertyAll(Size(0, resolvedHeight)),
       ),
       segments: [
         for (final s in segments)
@@ -153,8 +162,9 @@ class LekisChoiceChip extends StatelessWidget {
   }
 }
 
-/// Primary / secondary capsule action button backed by Material 3
+/// Primary / secondary action button backed by Material 3
 /// [FilledButton.icon] / [FilledButton.tonalIcon].
+@Deprecated('Use FilledButton.icon or FilledButton.tonalIcon directly.')
 class LekisActionButton extends StatelessWidget {
   const LekisActionButton({
     super.key,
@@ -171,19 +181,13 @@ class LekisActionButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final style = FilledButton.styleFrom(
-      minimumSize: const Size(0, LekisSizes.touchTargetMin),
-      padding: const EdgeInsets.symmetric(horizontal: LekisSpacing.md),
-    );
     return prominent
         ? FilledButton.icon(
-            style: style,
             onPressed: onPressed,
             icon: Icon(icon),
             label: Text(label),
           )
         : FilledButton.tonalIcon(
-            style: style,
             onPressed: onPressed,
             icon: Icon(icon),
             label: Text(label),

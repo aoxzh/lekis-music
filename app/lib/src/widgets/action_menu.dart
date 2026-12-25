@@ -274,8 +274,14 @@ class LekisActionMenuButton<T> extends StatelessWidget {
           size: compact ? LekisSpacing.xl - LekisSpacing.xs : null,
           color: context.lekisColors.onSurfaceVariant,
         );
-    final size = compact && !UiProfile.current.prefersSheets
+    final isMobile = UiProfile.current.isMobile;
+    final size = compact && !isMobile
         ? const BoxConstraints.tightFor(width: 36, height: 36)
+        : isMobile
+        ? const BoxConstraints(
+            minWidth: LekisSizes.touchTargetMin,
+            minHeight: LekisSizes.touchTargetMin,
+          )
         : null;
     Future<void> open() async {
       final items = actions();
@@ -318,7 +324,7 @@ class LekisActionMenuButton<T> extends StatelessWidget {
       tooltip: tooltip,
       icon: glyph,
       constraints: size,
-      padding: compact ? EdgeInsets.zero : null,
+      padding: compact && !isMobile ? EdgeInsets.zero : null,
       onPressed: open,
     );
   }

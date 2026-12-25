@@ -8,7 +8,7 @@ class LekisBrandMark extends StatelessWidget {
   const LekisBrandMark({
     super.key,
     this.size = 40,
-    this.ring = true,
+    this.ring = false,
     this.glow = false,
   });
 

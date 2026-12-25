@@ -12,28 +12,29 @@ import 'package:lekis/src/platform/ui_profile.dart';
 import 'nav_bar_position.dart';
 
 enum ShellChromeMode {
-  /// Phones, foldables and tablets (default), and narrow desktop windows:
-  /// floating glass tab bar + mini player over the content.
+  /// Phones, portrait tablets, and narrow desktop windows (< 840 dp):
+  /// floating tab bar + mini player over the content.
   bottomBar,
 
-  /// Floating vertical icon glass capsule on the left or right edge over full-bleed content.
+  /// Floating vertical icon capsule on the left or right edge over full-bleed content.
   sideTabs,
 
-  /// Short landscape windows: icon rail on the left.
+  /// Short landscape windows (< 480 dp tall): icon rail on the left.
   rail,
 
-  /// Expanded desktop windows only: full sidebar + desktop player bar.
+  /// Expanded windows (>= 840 dp wide, >= 480 dp tall, when
+  /// [UiProfile.desktopShell] is enabled): full sidebar + full-width player
+  /// bar (desktop windows, landscape tablets, and unfolded foldables).
   sidebar,
 }
 
 /// Which chrome the shell puts around the tabs for a [size] window.
 ///
-/// The desktop sidebar + player bar is a desktop-profile layout, chosen
-/// only when the window is expanded or wider. Mobile profiles keep the
-/// phone chrome at every width: an Android tablet (1280 x 800 dp) or an
-/// unfolded foldable is still a touch device, so it gets the floating tab
-/// bar (or side tabs, per [navPosition]) and the mini player; pages adapt
-/// their content to the extra width themselves.
+/// When [UiProfile.desktopShell] is enabled (currently all profiles),
+/// expanded windows (`>= 840 dp` wide and `>= 480 dp` tall) use the 3-pane
+/// adaptive shell: sidebar + full-width player bar + optional right context
+/// panel. Narrower windows keep the floating tab bar (or side tabs, per
+/// [navPosition]) and mini player.
 ///
 /// Short windows (phone landscape, split screen) use the rail on every
 /// profile: a bottom bar would eat too much of the height.

@@ -207,8 +207,11 @@ void main() {
       'coverWallTileMin': LekisSizes.coverWallTileMin,
       'touchTargetMin': LekisSizes.touchTargetMin,
       'buttonHeight': LekisSizes.buttonHeight,
+      'buttonHeightDesktop': LekisSizes.buttonHeightDesktop,
       'segmentedHeight': LekisSizes.segmentedHeight,
       'badgeHeight': LekisSizes.badgeHeight,
+      'contentMaxForm': LekisSizes.contentMaxForm,
+      'contentMaxBrowse': LekisSizes.contentMaxBrowse,
     };
     expect(size.keys.toSet(), sizeMap.keys.toSet());
     for (final e in sizeMap.entries) {

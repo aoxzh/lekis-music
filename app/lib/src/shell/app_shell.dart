@@ -1,12 +1,14 @@
 // Adaptive navigation shell.
 //
-//  * mobile (phones, foldables, tablets) at any width, and desktop windows
-//    below 840 dp → floating glass tab bar + MiniPlayer above it (or the
-//    side tabs, per the nav bar position setting); on wide screens both
-//    capsules grow a little and stay centred
-//  * desktop windows 840 dp and wider → sidebar + desktop PlayerBar along
-//    the bottom (see [shellChromeModeFor])
-//  * compact height (any width, e.g. phone landscape) → NavigationRail
+//  * windows below 840 dp (phones, portrait tablets, narrow desktop) →
+//    floating tab bar + MiniPlayer above it (or side tabs, per the nav bar
+//    position setting); on wider portrait screens both capsules stay centred
+//  * expanded windows 840 dp and wider (desktop, landscape tablets, unfolded
+//    foldables; see [UiProfile.desktopShell] and [shellChromeModeFor]) →
+//    sidebar + full-width PlayerBar along the bottom (+ optional right
+//    context panel at >= 1200 dp)
+//  * compact height (< 480 dp, e.g. phone landscape / split screen) →
+//    NavigationRail
 //
 // Every size has the same destinations; each tab owns a nested Navigator
 // kept alive in an IndexedStack, and the whole tab stack sits under one
@@ -50,9 +52,9 @@ export 'routes.dart'
         openPlugins,
         NowPlayingRoute;
 
-// 手机、折叠屏展开态与平板（任意宽度）默认采用底部悬浮玻璃栏（参考 Apple Music /
-// Spotify），用户也可在「外观 → 导航栏位置」切到左侧或右侧全宽穿透悬浮玻璃；
-// 侧边栏 + 桌面播放栏只属于桌面端的宽窗口（见 [shellChromeModeFor]）。
+// 手机与窄窗口（< 840 dp）采用底部悬浮导航栏（或在「外观 → 导航栏位置」切到左/右侧
+// 竖向胶囊）；宽窗口（>= 840 dp 且高度 >= 480 dp，涵盖桌面端与横屏平板/展开折叠屏，
+// 见 [UiProfile.desktopShell] 与 [shellChromeModeFor]）切到侧边栏 + 底部播放栏。
 ShellChromeMode _chromeModeOf(BuildContext context, NavBarPosition navPos) =>
     shellChromeModeFor(size: MediaQuery.sizeOf(context), navPosition: navPos);
 
@@ -294,6 +296,10 @@ class _BottomBarLayout extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     return Scaffold(
+      // Leave keyboard inset handling to the inner page Scaffold so forms
+      // inside a nested Navigator do not subtract viewInsets twice, matching
+      // _SideTabsLayout, _RailLayout, and _SidebarLayout.
+      resizeToAvoidBottomInset: false,
       // The mini player and the tab bar float over the content; Scaffold adds
       // the chrome height to MediaQuery.padding.bottom so the last item
       // still scrolls clear (see scrollEndPadding).

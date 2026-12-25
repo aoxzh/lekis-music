@@ -74,15 +74,26 @@ abstract final class LekisSizes {
   static const double coverWallTileMin = 120;
   static const double touchTargetMin = 48;
 
-  /// Visual height of text / filled / outlined buttons. The tap target is
-  /// still padded to [touchTargetMin].
+  /// Visual height of text / filled / outlined buttons on mobile. The tap
+  /// target is padded to [touchTargetMin].
   static const double buttonHeight = 40;
 
-  /// Height of [LekisSegmentedControl] (and themed segmented buttons).
+  /// Visual height of text / filled / outlined buttons and segmented controls
+  /// on desktop.
+  static const double buttonHeightDesktop = 34;
+
+  /// Height of [LekisSegmentedControl] (and themed segmented buttons) on
+  /// mobile.
   static const double segmentedHeight = 36;
 
   /// Count badge on icons (queue, pending items).
   static const double badgeHeight = 16;
+
+  /// Maximum readable content width for form / settings / detail panes.
+  static const double contentMaxForm = 760;
+
+  /// Maximum content width for browse / catalog / list pages on wide windows.
+  static const double contentMaxBrowse = 1100;
 }
 
 /// Floating bottom tab bar metrics.
