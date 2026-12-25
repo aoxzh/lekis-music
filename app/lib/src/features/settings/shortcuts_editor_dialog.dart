@@ -107,7 +107,7 @@ enum DesktopShortcutAction {
     DesktopShortcutAction.showShortcuts => l10n.pick(
       '查看快捷键速查表',
       'Show Shortcuts Reference',
-      zhTw: '檢視快捷鍵速查表',
+      zhTw: '檢視快速鍵速查表',
       ja: 'ショートカット一覧を表示',
     ),
     DesktopShortcutAction.globalPlayPause => l10n.pick(
@@ -702,7 +702,7 @@ class _ShortcutsEditorPanelState extends ConsumerState<_ShortcutsEditorPanel> {
                 tooltip: l10n.pick(
                   '恢复默认',
                   'Reset to default',
-                  zhTw: '恢復預設',
+                  zhTw: '還原預設',
                   ja: 'デフォルトに戻す',
                 ),
                 visualDensity: VisualDensity.compact,
@@ -725,13 +725,13 @@ class _ShortcutsEditorPanelState extends ConsumerState<_ShortcutsEditorPanel> {
         title: l10n.pick(
           '自定义键盘快捷键',
           'Customize Keyboard Shortcuts',
-          zhTw: '自訂鍵盤快捷鍵',
+          zhTw: '自訂鍵盤快速鍵',
           ja: 'キーボードショートカット設定',
         ),
         subtitle: l10n.pick(
-          '点击任意按键按钮后直接按下新组合键即可修改，应用内快捷键实时生效。',
-          'Click any binding and press a new key combination; in-app shortcuts update immediately.',
-          zhTw: '點擊任意按鍵按鈕後直接按下新組合鍵即可修改，應用內快捷鍵即時生效。',
+          '点击任意按键按钮后直接按下新组合键即可修改，应用内快捷键实时生效',
+          'Click any binding and press a new key combination; in-app shortcuts update immediately',
+          zhTw: '點選任意按鍵按鈕後直接按下新組合鍵即可修改，應用程式內快速鍵即時生效',
           ja: '割り当てをクリックして新しいキーを押すと変更できます。アプリ内ショートカットは即座に反映されます。',
         ),
         body: Column(
@@ -776,7 +776,7 @@ class _ShortcutsEditorPanelState extends ConsumerState<_ShortcutsEditorPanel> {
                               l10n.pick(
                                 '互换两项快捷键',
                                 'Swap bindings',
-                                zhTw: '互換兩項快捷鍵',
+                                zhTw: '互換兩項快速鍵',
                                 ja: '割り当てを入れ替える',
                               ),
                             ),
@@ -811,7 +811,7 @@ class _ShortcutsEditorPanelState extends ConsumerState<_ShortcutsEditorPanel> {
               l10n.pick(
                 '应用内快捷键',
                 'In-App Shortcuts',
-                zhTw: '應用內快捷鍵',
+                zhTw: '應用程式內快速鍵',
                 ja: 'アプリ内ショートカット',
               ),
               style: theme.textTheme.labelMedium?.copyWith(
@@ -846,7 +846,7 @@ class _ShortcutsEditorPanelState extends ConsumerState<_ShortcutsEditorPanel> {
                     ref.read(desktopShortcutsProvider.notifier).resetAll(),
                   ),
             child: Text(
-              l10n.pick('全部恢复默认', 'Reset All', zhTw: '全部恢復預設', ja: 'すべてリセット'),
+              l10n.pick('全部恢复默认', 'Reset All', zhTw: '全部還原預設', ja: 'すべてリセット'),
             ),
           ),
           FilledButton(

@@ -126,7 +126,7 @@ Future<void> showKeyboardShortcutsDialog(BuildContext context) async {
             title: l10n.pick(
               '键盘快捷键',
               'Keyboard Shortcuts',
-              zhTw: '鍵盤快捷鍵',
+              zhTw: '鍵盤快速鍵',
               ja: 'キーボードショートカット',
             ),
             body: Column(
@@ -192,7 +192,7 @@ Future<void> showKeyboardShortcutsDialog(BuildContext context) async {
                   Navigator.of(dialog).pop();
                 },
                 label: Text(
-                  l10n.pick('自定义快捷键', 'Customize', zhTw: '自訂快捷鍵', ja: 'カスタマイズ'),
+                  l10n.pick('自定义快捷键', 'Customize', zhTw: '自訂快速鍵', ja: 'カスタマイズ'),
                 ),
               ),
               FilledButton(

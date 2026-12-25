@@ -52,7 +52,7 @@ class AppLocalizationsJa extends AppLocalizations {
   String get settingsWriteEnrichSidecars => '補完結果をソースフォルダに保存';
 
   @override
-  String get settingsSidecarBackfillNow => '既存のアートワークと歌詞をフォルダに書き出す';
+  String get settingsSidecarBackfillNow => '既存の補完結果を今すぐ書き出す';
 
   @override
   String get desktopLyricsTitle => 'デスクトップ歌詞';
@@ -84,7 +84,7 @@ class AppLocalizationsJa extends AppLocalizations {
   String get desktopLyricsTwoLine => '2行表示';
 
   @override
-  String get desktopLyricsTwoLineHint => '訳詞または次の行の歌詞をあわせて表示';
+  String get desktopLyricsTwoLineHint => '翻訳または次の行の歌詞をあわせて表示';
 
   @override
   String get desktopLyricsFontSize => '文字サイズ';
@@ -116,7 +116,7 @@ class AppLocalizationsJa extends AppLocalizations {
       '利用可能なファイルシステムソースがありません（ローカルフォルダ / SMB / WebDAV / NFS / SFTP）。';
 
   @override
-  String get syncAddSourceHint => '先に「ソース」で共有フォルダを追加してから、ここで選択してください。';
+  String get syncAddSourceHint => '先に「ソース」で共有フォルダを追加してから、ここで選択してください';
 
   @override
   String get syncSectionStatus => '同期ステータス';
@@ -441,7 +441,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get radioFieldAddressHint =>
-      'http:// または https:// で始まる URL を入力するか、M3U / PLS プレイリストのテキストを貼り付けてください。';
+      'http:// または https:// で始まる URL を入力するか、M3U / PLS プレイリストのテキストを貼り付けてください';
 
   @override
   String get radioFieldHomepage => 'ホームページ（任意）';
@@ -478,7 +478,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get radioNetworkHint =>
-      '公開 API がブロックされた場合、Radio Browser のミラーが自動で切り替わります。';
+      '公開 API がブロックされた場合、Radio Browser のミラーが自動で切り替わります';
 
   @override
   String get pluginTitle => 'プラグイン';
@@ -570,7 +570,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get pluginInstallHint =>
-      'パッケージのルート直下、または単一の最上位フォルダ内に plugin.json が含まれている必要があります。';
+      'パッケージのルート直下、または単一の最上位フォルダ内に plugin.json が含まれている必要があります';
 
   @override
   String get pluginInstallCancel => 'キャンセル';
@@ -595,7 +595,7 @@ class AppLocalizationsJa extends AppLocalizations {
   String get pluginEmptyTitle => 'インストール済みのプラグインはありません';
 
   @override
-  String get pluginEmptyHint => 'プラグインで歌詞・アートワーク・ソースなどの機能を追加できます。';
+  String get pluginEmptyHint => 'プラグインで歌詞・アートワーク・ソースなどの機能を追加できます';
 
   @override
   String get pluginLoadFailed => 'プラグイン一覧の読み込みに失敗しました';
@@ -727,7 +727,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get pluginPluginDirHint =>
-      'プラグインフォルダや .zip ファイルをここに配置すると、次回起動時に読み込まれます。';
+      'プラグインフォルダや .zip ファイルをここに配置すると、次回起動時に読み込まれます';
 
   @override
   String get pluginCopyPath => 'パスをコピー';
@@ -1329,7 +1329,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get connectSpatialEmptyHint =>
-      '同じ LAN 内の別デバイスで Lekis を開くと、ステレオやサラウンドグループを作成できます。';
+      '同じ LAN 内の別デバイスで Lekis を開くと、ステレオやサラウンドグループを作成できます';
 
   @override
   String get connectSpatialNeedDevices => '少なくとも1台のデバイスを選択してください';
@@ -1765,7 +1765,7 @@ class AppLocalizationsJa extends AppLocalizations {
   String get playlistSmartNotExportable => 'スマートプレイリストには固定項目がないためエクスポートできません';
 
   @override
-  String get playlistM3uSubtitle => '多くのプレイヤー、カーオーディオ、NAS に対応';
+  String get playlistM3uSubtitle => '多くのプレーヤー、カーオーディオ、NAS に対応';
 
   @override
   String get playlistXspfSubtitle => 'XML 形式。アーティストやタイトルのメタデータを保持';
@@ -1781,7 +1781,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get playlistXspfExportHint =>
-      'アーティストやタイトル情報を保持した UTF-8 の .xspf（XML）ファイルです。他のプレイヤーへのインポートに適しています。';
+      'アーティストやタイトル情報を保持した UTF-8 の .xspf（XML）ファイルです。他のプレーヤーへのインポートに適しています。';
 
   @override
   String get playlistCopy => 'コピー';
@@ -1928,7 +1928,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get playlistSyncFromServerHint =>
-      'メディアサーバーからプレイリストを取得し、双方向同期としてリンクします。';
+      'メディアサーバーからプレイリストを取得し、双方向同期としてリンクします';
 
   @override
   String get playlistSyncAllServers => 'すべてのメディアサーバーを同期';
@@ -1945,7 +1945,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String playlistPushToServerHint(String name) {
-    return '選択したサーバー上に「$name」を作成し、双方向同期としてリンクします（そのサーバーの曲のみ対象）。';
+    return '選択したサーバー上に「$name」を作成し、双方向同期としてリンクします（そのサーバーの曲のみ対象）';
   }
 
   @override
@@ -2080,7 +2080,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get settingsUsbBitPerfectHint =>
-      'システムミキサーをバイパスし、元のサンプルレートとビット深度のまま USB DAC へ直接出力します（Android 14+ のビットパーフェクトミキサーを優先し、非対応時は USB Audio UAC1/UAC2 ダイレクトドライバを使用）。有効時はプレイヤー音量、ReplayGain、EQ、クロスフェードがバイパスされ、ギャップレス再生は利用できません。';
+      'システムミキサーをバイパスし、元のサンプルレートとビット深度のまま USB DAC へ直接出力します（Android 14+ ネイティブまたは USB Audio ダイレクトドライバー）。有効時は音量・ReplayGain・EQ・クロスフェード・ギャップレス再生が無効になります。';
 
   @override
   String get settingsUsbStatus => 'ダイレクト出力の状態';
@@ -2126,19 +2126,19 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get settingsUsbBypassedNote =>
-      '音量、ReplayGain、EQ、クロスフェードはバイパスされ、ギャップレス再生は利用できません。';
+      'プレーヤーの音量・ReplayGain・EQ・クロスフェードは無効となり、ギャップレス再生は利用できません';
 
   @override
   String get settingsUsbMixerDefaultNote =>
-      'ファイルのサンプルレートにロックされています。プレイヤー側の音量、ReplayGain、EQ、クロスフェードはバイパスされます。端末がビットパーフェクトパススルーを通知していないため、システム音量が適用される場合があります。';
+      '曲のサンプルレートにロックされ、プレーヤーの音量・ReplayGain・EQ・クロスフェードは無効です。端末がパススルーを通知していないため、システム音量が適用される場合があります。';
 
   @override
   String get settingsUsbResampledNote =>
-      'この曲のサンプルレートはデバイス対応一覧にないため、整数倍にロックしてリサンプリング再生しています。音量と EQ は引き続き有効です。ビットパーフェクトではありません。';
+      'この曲のサンプルレートは非対応のため、整数倍にロックしてリサンプリング再生しています。音量と EQ は引き続き有効です。';
 
   @override
   String get settingsUsbRateLockedNote =>
-      'デバイス対応のサンプルレートにロックし、通常ミキサー経由で出力しています。音量と EQ は引き続き有効です。ビットパーフェクトではありません。';
+      'デバイス対応のサンプルレートにロックし、通常ミキサー経由で出力しています。音量と EQ は引き続き有効です。';
 
   @override
   String get settingsUsbRateLockReadyNote =>
@@ -2146,7 +2146,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get settingsUsbPermissionNote =>
-      'ダイレクトビットパーフェクト出力を有効にするには、システムダイアログで USB アクセスを許可してください（DAC 本体のハードウェア音量を使用します。閉じてしまった場合はオン/オフを切り替えるか抜き差しして再表示できます）。許可前はレートロック通常出力にフォールバックします。';
+      'ダイレクト出力を有効にするには、システムダイアログで USB アクセスを許可してください（DAC 本体の音量を使用します。閉じた場合はオン/オフ切替や抜き差しで再表示できます）。許可前はレートロック出力を使用します。';
 
   @override
   String get settingsGapless => 'ギャップレス再生';
@@ -2203,7 +2203,7 @@ class AppLocalizationsJa extends AppLocalizations {
   String get settingsSleepTimer => 'スリープタイマー';
 
   @override
-  String get settingsSleepTimerHint => '指定時間後に自動で再生を一時停止します（この端末のみ有効）。';
+  String get settingsSleepTimerHint => '指定時間後に自動で再生を一時停止します（この端末のみ有効）';
 
   @override
   String get settingsAppearance => '外観';
@@ -2236,7 +2236,7 @@ class AppLocalizationsJa extends AppLocalizations {
   String get settingsLanguage => '言語';
 
   @override
-  String get settingsLanguageHint => 'インターフェースの表示言語を即座に切り替えます';
+  String get settingsLanguageHint => '表示言語をすぐに切り替えます';
 
   @override
   String get settingsLanguageSystem => 'システムに従う';
@@ -2246,10 +2246,10 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get settingsNowPlayingStyleHint =>
-      '再生画面のビジュアルを選択：ジャケット、カセットテープ、ウォークマン、またはポータブル CD プレーヤー';
+      '再生画面のビジュアルを選択：カバー、カセット、ウォークマンデッキ、またはポータブル CD プレーヤー';
 
   @override
-  String get settingsNowPlayingCover => 'ジャケット';
+  String get settingsNowPlayingCover => 'カバー';
 
   @override
   String get settingsNowPlayingCassette => 'カセット';
@@ -2259,7 +2259,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get settingsTabBarStyleHint =>
-      'リキッドグラスはフローティング要素に透き通るハイライトとスプリングモーションを加えます。フラットはすっきり軽快です。';
+      'リキッドグラスは透き通るハイライトとスプリングモーションを加えます。フラットはすっきり軽快です。';
 
   @override
   String get settingsTabBarLiquid => 'リキッドグラス';
@@ -2402,7 +2402,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get settingsDesktopTrayEnabledHint =>
-      'Windows の通知領域に Lekis を表示し、再生操作やウィンドウ復元を行えます。';
+      'Windows の通知領域に Lekis を表示し、再生操作やウィンドウ復元を行えます';
 
   @override
   String get settingsDesktopTrayCloseToTray => '閉じる時にトレイへ最小化';
@@ -2556,23 +2556,23 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get settingsWriteEnrichSidecarsHint =>
-      'cover.jpg、同名の .lrc、.lekis-meta.json（タグ上書き、歌詞オフセット、未一致キャッシュ）を曲ファイルと同じ場所に保存し、他の端末でも再利用できます。読み取り専用共有とメディアサーバーは自動的にスキップされます';
+      'cover.jpg、同名の .lrc、.lekis-meta.json（カスタムタグ・歌詞オフセット・キャッシュ）を曲の横に保存し、他端末で再利用します。読み取り専用共有とメディアサーバーは自動でスキップされます';
 
   @override
   String get settingsSidecarBackfillDone =>
-      '有効 · カバー、歌詞、.lekis-meta.json が自動で曲の横に保存されます（既存項目も書き出し済み）';
+      '有効 · カバー、歌詞、.lekis-meta.json を自動で曲の横に保存します（既存項目も書き出し済み）';
 
   @override
   String get settingsSidecarBackfillPending =>
-      '有効 · 既存の補完結果はバックグラウンドで書き出されます（オフラインの NAS は次回起動時に再試行します）';
+      '有効 · 既存の補完結果をバックグラウンドで書き出します（オフラインの NAS は次回起動時に再試行します）';
 
   @override
   String get settingsSidecarBackfillNowHint =>
-      '取得済みのカバー、歌詞、タグ上書きを書き込み可能なローカルおよび NAS フォルダへ書き出し、他の端末から再利用できるようにします';
+      '取得済みのカバー・歌詞・カスタムタグを書き込み可能なローカルや NAS フォルダへ書き出し、他端末で再利用します';
 
   @override
   String get settingsSidecarBackfillStarted =>
-      'サイドカーファイルのバックグラウンド書き出しを開始しました（読み取り専用共有は自動スキップされます）';
+      'カバー・歌詞ファイルのバックグラウンド書き出しを開始しました（読み取り専用共有は自動でスキップされます）';
 
   @override
   String get settingsWriteSharedIndexHint =>
@@ -2727,7 +2727,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get settingsReportProblemSaveHint =>
-      'ZIP を保存したあと、GitHub Issue の添付欄にドラッグ＆ドロップしてください。';
+      'ZIP を保存したあと、GitHub Issue の添付欄にドラッグ＆ドロップしてください';
 
   @override
   String get settingsReportProblemSaved => '診断パッケージを保存しました';
@@ -2737,7 +2737,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get settingsReportProblemIssueFallback =>
-      'ブラウザを開けなかったため、Issue のリンクをコピーしました';
+      'ブラウザーを開けなかったため、Issue のリンクをコピーしました';
 
   @override
   String get settingsReportProblemCopyEnvironment => '環境情報をコピー';
@@ -2828,7 +2828,7 @@ class AppLocalizationsJa extends AppLocalizations {
       'レキスモン（Lekismon）とレッキスラビット（Rex rabbit）に由来し、軽やかで俊敏、透明感のある使い心地を目指して作られました。';
 
   @override
-  String get settingsLinkCopiedFallback => 'ブラウザを開けなかったため、リンクをクリップボードにコピーしました';
+  String get settingsLinkCopiedFallback => 'ブラウザーを開けなかったため、リンクをクリップボードにコピーしました';
 
   @override
   String get settingsDeviceId => 'デバイス ID';
@@ -2868,7 +2868,7 @@ class AppLocalizationsJa extends AppLocalizations {
   String get sourcesRetry => '再試行';
 
   @override
-  String get sourcesSelectHint => '左側からソースを選択して詳細を確認するか、新しいソースを追加してください。';
+  String get sourcesSelectHint => '左側からソースを選択して詳細を確認するか、新しいソースを追加してください';
 
   @override
   String get sourcesReachable => 'オンライン';
@@ -3263,10 +3263,10 @@ class AppLocalizationsJa extends AppLocalizations {
   String get sourcesListingShares => '読み込み中…';
 
   @override
-  String get sourcesSharesHint => 'ホストと認証情報（またはゲスト）を入力し、「共有を一覧表示」をタップして選択します。';
+  String get sourcesSharesHint => 'ホストと認証情報（またはゲスト）を入力し、「共有を一覧表示」をタップして選択します';
 
   @override
-  String get sourcesExportsHint => 'ホストを入力し、「エクスポートを一覧表示」をタップして選択します。';
+  String get sourcesExportsHint => 'ホストを入力し、「エクスポートを一覧表示」をタップして選択します';
 
   @override
   String get sourcesNoShares => '共有が返されませんでした。手動で入力してください。';
@@ -3335,7 +3335,7 @@ class AppLocalizationsJa extends AppLocalizations {
   String get sourcesGuest => 'ゲストとして接続';
 
   @override
-  String get sourcesGuestHint => '共有にログインが不要な場合はオンにしてください';
+  String get sourcesGuestHint => '共有にサインインが不要な場合はオンにしてください';
 
   @override
   String get sourcesShowPassword => 'パスワードを表示';
@@ -3793,7 +3793,7 @@ class AppLocalizationsJa extends AppLocalizations {
   String get downloadsOffline => 'オフライン';
 
   @override
-  String get downloadsOpenWithDefaultApp => '既定のアプリで開く';
+  String get downloadsOpenWithDefaultApp => 'デフォルトのアプリで開く';
 
   @override
   String get downloadsPlayDownloaded => 'ダウンロード済みを再生';
@@ -4441,7 +4441,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get libraryNoSuspiciouslyLowBitratesOr =>
-      'ビットレートや容量が異常に低い偽ロスレス候補は見つかりませんでした（簡易判定のみ、スペクトル解析は行いません）。';
+      'ビットレートや容量が異常に低い偽ロスレス候補は見つかりませんでした（ビットレートと容量の簡易確認のみ、スペクトル解析は行いません）。';
 
   @override
   String get libraryNoTracksAreMissingLyrics => '歌詞が不足している曲はありません。';
@@ -4712,7 +4712,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get libraryThisChangesTheAudioFile =>
-      'この操作はライブラリだけでなく音声ファイル自体を変更します。\n\n書き込み前に同じフォルダへ <ファイル名>.lekis-tags-backup.json として元のタグをバックアップし、一時ファイル経由のアトミック置換を行います。失敗時は自動復元を試みます。';
+      'この操作はライブラリだけでなく音声ファイル自体を変更します。\n\n書き込み前に同じフォルダへ <ファイル名>.lekis-tags-backup.json として元のタグをバックアップし、一時ファイル経由で安全に置換します。失敗時は自動復元します。';
 
   @override
   String libraryThisQueuesTheLikedSongs(Object total) {
@@ -5154,7 +5154,7 @@ class AppLocalizationsJa extends AppLocalizations {
   String get nowPlayingShowAiTranslationHoldFor => 'AI 翻訳を表示（長押しでメニュー）';
 
   @override
-  String get nowPlayingSidecar => 'サイドカーファイル';
+  String get nowPlayingSidecar => '同名ファイル';
 
   @override
   String get nowPlayingSomethingWentWrongWhileFetching => '歌詞の取得中に問題が発生しました';
@@ -5453,13 +5453,13 @@ class AppLocalizationsJa extends AppLocalizations {
   String get playerNotEnoughUpcomingTracks => '未再生の曲が足りません';
 
   @override
-  String get playerOpenInBrowser => 'ブラウザで開く';
+  String get playerOpenInBrowser => 'ブラウザーで開く';
 
   @override
   String get playerOpenNowPlaying => '再生画面を開く';
 
   @override
-  String get playerOpenVideoInBrowser => 'ブラウザで動画を開く';
+  String get playerOpenVideoInBrowser => 'ブラウザーで動画を開く';
 
   @override
   String get playerPlayNext => '次に再生';
@@ -5559,10 +5559,10 @@ class AppLocalizationsJa extends AppLocalizations {
   String get playerStart => '開始';
 
   @override
-  String get playerSystemDefault => 'システム既定';
+  String get playerSystemDefault => 'システムデフォルト';
 
   @override
-  String get playerTheInAppPlayerIs => 'アプリ内プレーヤーが利用できないため、ブラウザで開きました';
+  String get playerTheInAppPlayerIs => 'アプリ内プレーヤーが利用できないため、ブラウザーで開きました';
 
   @override
   String get playerTheQueueAndCurrentPlayback => 'キューと現在の再生が停止します。';
@@ -5935,7 +5935,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get pluginMygoCompatibilitySearchPublicCollections =>
-      'MyGO 互換プラグイン：検索・公開コレクション閲覧・直接音声再生に対応。Web ログイン・リモート再生・バックグラウンド変換は非対応です。';
+      'MyGO 互換プラグイン：検索・公開コレクション閲覧・直接音声再生に対応。Web サインイン・リモート再生・バックグラウンド変換は非対応です。';
 
   @override
   String get pluginNativeCodeHasTheSame =>
@@ -6319,7 +6319,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get settingsAndroidCannotExecuteExternalLlama =>
-      'Android では外部 llama-server を直接実行できません。LAN の Ollama または OpenAI 互換 API をご利用ください';
+      'Android では外部ローカル実行環境を使用できません。LAN の Ollama または OpenAI 互換 API をご利用ください';
 
   @override
   String get settingsApiBaseUrl => 'API ベース URL';
@@ -6420,7 +6420,7 @@ class AppLocalizationsJa extends AppLocalizations {
   String get settingsChooseFolderForExportedPlaylists => 'プレイリストの出力先フォルダを選択';
 
   @override
-  String get settingsCircuitOpen => '一時停止中（サーキットオープン）';
+  String get settingsCircuitOpen => '一時停止中';
 
   @override
   String get settingsClearKey => 'キーを削除';
@@ -6565,7 +6565,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get settingsExportsSettingsLovedRatingsPlay =>
-      '設定・お気に入り・評価・再生回数・フォルダ・プレイリスト・タグ上書きを出力します（認証情報は除外）';
+      '設定・お気に入り・評価・再生回数・フォルダ・プレイリスト・カスタムタグを出力します（認証情報は除外）';
 
   @override
   String get settingsExtraHeadersOptionalKeyValue =>
@@ -6680,7 +6680,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get settingsLeaveBlankToRestoreDefault =>
-      '空欄で公式既定値 https://lrclib.net に戻ります';
+      '空欄で公式デフォルト https://lrclib.net に戻ります';
 
   @override
   String get settingsLlamaServerBinaryPath => 'llama-server バイナリパス';
@@ -6689,7 +6689,7 @@ class AppLocalizationsJa extends AppLocalizations {
   String get settingsLlamaServerPath => 'llama-server のパス';
 
   @override
-  String get settingsLlamaServerReadyTapTo => 'llama-server 準備完了（タップでパス変更）';
+  String get settingsLlamaServerReadyTapTo => 'ローカル実行環境の準備完了（タップでパス変更）';
 
   @override
   String get settingsLocalDlnaReceiver => 'ローカル DLNA レシーバー';
@@ -6770,7 +6770,7 @@ class AppLocalizationsJa extends AppLocalizations {
   String get settingsN3Minutes => '3 分';
 
   @override
-  String get settingsN5MinutesDefault => '5 分（既定）';
+  String get settingsN5MinutesDefault => '5 分（デフォルト）';
 
   @override
   String get settingsNever => '自動終了しない';
@@ -6780,7 +6780,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get settingsNoLocalLlamaServerFound =>
-      'ローカルの llama-server が見つかりません。初回起動時に公式ランタイム（約 16〜25 MB）を自動取得します（タップでパス指定可）';
+      'ローカル実行環境が見つかりません。初回起動時に公式ランタイム（約 16〜25 MB）を自動取得します（タップでパス指定可）';
 
   @override
   String get settingsNoLogsYet => 'ログはまだありません';
@@ -6858,14 +6858,15 @@ class AppLocalizationsJa extends AppLocalizations {
   String get settingsPleaseEnterAName => '名前を入力してください';
 
   @override
-  String get settingsPleaseEnterTheAuthHeader => '認証ヘッダー名またはクエリパラメータ名を入力してください';
+  String get settingsPleaseEnterTheAuthHeader =>
+      '認証ヘッダー名またはクエリパラメーター名を入力してください';
 
   @override
   String get settingsPostJsonBody => 'POST JSON ボディ';
 
   @override
   String get settingsPreparingRuntimeAndStartingLocal =>
-      'ランタイムを準備してローカルモデルを起動しています（初回は llama-server を自動取得）…';
+      'ローカル実行環境を準備してモデルを起動しています…';
 
   @override
   String get settingsPresetName => 'プリセット名';
@@ -6877,11 +6878,10 @@ class AppLocalizationsJa extends AppLocalizations {
   String get settingsProvider => 'プロバイダー';
 
   @override
-  String get settingsProviderCircuitBreakersReset =>
-      'プロバイダーのサーキットブレーカーをリセットしました';
+  String get settingsProviderCircuitBreakersReset => 'プロバイダーの再試行制限をリセットしました';
 
   @override
-  String get settingsQueryParameterName => 'クエリパラメータ名';
+  String get settingsQueryParameterName => 'クエリパラメーター名';
 
   @override
   String get settingsQuickExportSettingsClipboard => '設定をクイック出力（クリップボード）';
@@ -6904,7 +6904,7 @@ class AppLocalizationsJa extends AppLocalizations {
       '再生完了したポッドキャストのダウンロード済みファイルを自動削除します';
 
   @override
-  String get settingsResetBreakers => 'ブレーカーをリセット';
+  String get settingsResetBreakers => '再試行制限をリセット';
 
   @override
   String get settingsResponseParsing => 'レスポンス解析';
@@ -6920,7 +6920,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String settingsRestoreSettingsLovedRatingsPlay(Object name) {
-    return '「$name」から設定・お気に入り・評価・再生回数・フォルダ・プレイリスト・タグ上書きを復元しますか？既存の曲は削除されません。';
+    return '「$name」から設定・お気に入り・評価・再生回数・フォルダ・プレイリスト・カスタムタグを復元しますか？既存の曲は削除されません。';
   }
 
   @override
@@ -6932,7 +6932,7 @@ class AppLocalizationsJa extends AppLocalizations {
     Object playlistItemsRestored,
     Object overlaysRestored,
   ) {
-    return '復元完了：設定 $settingsRestored 件 · 曲状態 $userStatesRestored 曲 · フォルダ $foldersRestored 件 · プレイリスト $playlistsRestored 件（$playlistItemsRestored 曲）· タグ上書き $overlaysRestored 件';
+    return '復元完了：設定 $settingsRestored 件 · 曲状態 $userStatesRestored 曲 · フォルダ $foldersRestored 件 · プレイリスト $playlistsRestored 件（$playlistItemsRestored 曲）· カスタムタグ $overlaysRestored 件';
   }
 
   @override
@@ -6972,13 +6972,13 @@ class AppLocalizationsJa extends AppLocalizations {
   String get settingsScanningLocalMusicFolders => 'ローカル音楽フォルダをスキャン中…';
 
   @override
-  String get settingsScrapingStrategy => 'スクレイピング戦略';
+  String get settingsScrapingStrategy => 'メタデータとキャッシュ';
 
   @override
   String get settingsSetApiKey => 'API キーを設定';
 
   @override
-  String get settingsSetAsDefaultAudioPlayer => '既定のオーディオプレーヤーに設定';
+  String get settingsSetAsDefaultAudioPlayer => 'デフォルトのオーディオプレーヤーに設定';
 
   @override
   String get settingsShowTheAiTranslateButton =>
@@ -6989,7 +6989,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get settingsStopLlamaServerAutomaticallyAfter =>
-      '一定時間操作がない場合に llama-server を自動停止してメモリを解放します。';
+      '一定時間操作がない場合にローカル実行環境を自動停止してメモリを解放します';
 
   @override
   String get settingsStoppedToggleOnToStart => '停止中（オンで今すぐ起動、または翻訳時に自動起動）';
@@ -7018,7 +7018,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get settingsTheRecommendedHyMt3N1 =>
-      '推奨の Hy-MT3 1.8B（Apache-2.0・2026年11月公開）は独立したサードパーティ製オープンソースモデルです。本プロジェクトおよび開発者はモデル提供元（Tencent Hunyuan 等）との商業提携・スポンサー関係・推奨契約等を一切有しておらず、軽量さ・翻訳品質・ライセンス互換性の客観的評価のみでクイックダウンロードを提供しています。モデルはアプリに同梱されず、任意のミラー URL や Ollama、OpenAI 互換 API にいつでも切り替えられます。';
+      '推奨の Hy-MT3 1.8B（Apache-2.0）は独立したサードパーティ製オープンソースモデルであり、本プロジェクトとの商業提携等はありません。モデルは同梱されず、任意のミラーや Ollama、OpenAI 互換 API に切り替えられます。';
 
   @override
   String get settingsThirdPartyModelNotice => 'サードパーティモデルに関するお知らせ';
@@ -7177,7 +7177,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get sourcesOpenPlexTvLinkAnd =>
-      'ブラウザで plex.tv/link を開いて下の4文字コードを入力するか、認証ページを直接開いてください：';
+      'ブラウザーで plex.tv/link を開いて下の4文字コードを入力するか、認証ページを直接開いてください：';
 
   @override
   String get sourcesPinExpiredTapRefreshTo =>
@@ -7275,7 +7275,7 @@ class AppLocalizationsJa extends AppLocalizations {
   String get sourcesThisFolderIsEmpty => 'このフォルダは空です';
 
   @override
-  String get sourcesWaitingForAuthorization => 'ブラウザでの認証完了を待機中…';
+  String get sourcesWaitingForAuthorization => 'ブラウザーでの認証完了を待機中…';
 
   @override
   String get statsAlbumNotFoundInLibrary => 'ライブラリにこのアルバムが見つかりません';
@@ -7397,7 +7397,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String libraryCouldntSaveEditsNothingWritten(int count) {
-    return '$count 曲の編集保存に失敗したため、書き込みを中止しました。';
+    return '$count 曲のタグ編集を保存できなかったため、書き込みを中止しました。';
   }
 
   @override
@@ -7607,14 +7607,14 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get searchAppleDeveloperTokenHint =>
-      'ご自身の Apple Music 開発者トークンを入力してください（期限切れ時に更新が必要）。';
+      'ご自身の Apple Music 開発者トークンを入力してください（期限切れ時に更新が必要）';
 
   @override
   String get searchResultsTitle => '検索結果';
 
   @override
   String get searchSpotifyAccessTokenHint =>
-      'ご自身の Spotify Web API アクセストークンを入力してください（期限切れ時に更新が必要）。';
+      'ご自身の Spotify Web API アクセストークンを入力してください（期限切れ時に更新が必要）';
 
   @override
   String settingsConfidenceAutoApply(int percent) {
@@ -7677,11 +7677,11 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get settingsLowMemoryWarning =>
-      '端末のメモリ容量が少なめです。Hy-MT3 1.8B をローカルで実行するには 4 GB 以上の RAM を推奨します。OOM を避けるためリモートの OpenAI 互換 API や LAN の Ollama の利用をご検討ください。';
+      '端末のメモリ容量が少なめです。Hy-MT3 1.8B のローカル実行には 4 GB 以上の RAM を推奨します。メモリ不足を避けるため、リモートの OpenAI 互換 API や LAN の Ollama の利用をご検討ください。';
 
   @override
   String settingsLowMemoryWarningMb(Object ramMb) {
-    return '端末のメモリ容量が少なめです（$ramMb MB）。Hy-MT3 1.8B をローカルで実行するには 4 GB 以上の RAM を推奨します。OOM を避けるためリモートの OpenAI 互換 API や LAN の Ollama の利用をご検討ください。';
+    return '端末のメモリ容量が少なめです（$ramMb MB）。Hy-MT3 1.8B のローカル実行には 4 GB 以上の RAM を推奨します。メモリ不足を避けるため、リモートの OpenAI 互換 API や LAN の Ollama の利用をご検討ください。';
   }
 
   @override
@@ -7722,4 +7722,19 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get statsUncategorized => '未分類';
+
+  @override
+  String get radioEyebrow => 'ラジオ';
+
+  @override
+  String get settingsScrobbleApiKey => 'API キー';
+
+  @override
+  String get settingsScrobbleApiSecret => 'API シークレット';
+
+  @override
+  String get settingsScrobbleSessionKey => 'セッションキー';
+
+  @override
+  String get settingsScrobbleUserToken => 'ユーザートークン';
 }

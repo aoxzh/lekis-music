@@ -130,7 +130,7 @@ class _SyncSecurityMaintenanceSectionState
                 l10n.pick(
                   '使用 AES-256-GCM 加密共享目录中的同步日志与快照。口令仅存于系统安全凭据库，绝不写入明文 JSON 备份；所有同步设备须使用同一口令。',
                   'Encrypts sync logs and snapshots with AES-256-GCM. The passphrase is stored only in the OS credential store and never written to plaintext backups. All synced devices must use the same passphrase.',
-                  zhTw: '使用 AES-256-GCM 加密共享目錄中的同步日誌與快照。口令僅存於系統安全憑據庫，絕不寫入明文 JSON 備份；所有同步裝置須使用同一口令。',
+                  zhTw: '使用 AES-256-GCM 加密共用資料夾中的同步日誌與快照。口令僅存於系統安全憑證庫，絕不寫入明文 JSON 備份；所有同步裝置須使用同一口令。',
                   ja: '共有フォルダの同期ログとスナップショットを AES-256-GCM で暗号化します。パスフレーズは OS の安全な資格情報ストアのみに保存され、平文バックアップには含まれません。全デバイスで同一のパスフレーズを設定してください。',
                 ),
                 style: Theme.of(dialog).textTheme.bodySmall,
@@ -243,7 +243,7 @@ class _SyncSecurityMaintenanceSectionState
             : l10n.pick(
                 '已保存同步端到端加密口令（存放在系统安全凭据库）',
                 'Sync E2EE passphrase saved in OS credential store',
-                zhTw: '已儲存同步端對端加密口令（存放於系統安全憑據庫）',
+                zhTw: '已儲存同步端對端加密口令（存放於系統安全憑證庫）',
                 ja: '同期 E2EE パスフレーズを OS 資格情報ストアに保存しました',
               ),
       );
@@ -308,13 +308,13 @@ class _SyncSecurityMaintenanceSectionState
                 ? l10n.pick(
                     '已启用 · 口令安全保存在系统凭据库中，不随明文备份导出',
                     'Enabled · Passphrase stored in OS credential store, excluded from plaintext backups',
-                    zhTw: '已啟用 · 口令安全儲存於系統憑據庫中，不隨明文備份匯出',
+                    zhTw: '已啟用 · 口令安全儲存於系統憑證庫中，不隨明文備份匯出',
                     ja: '有効・パスフレーズは OS 資格情報ストアに安全に保存（平文バックアップ除外）',
                   )
                 : l10n.pick(
                     '未启用 · 可选为共享目录同步日志开启 AES-256-GCM 端到端加密',
                     'Off · Optionally encrypt shared folder sync logs with AES-256-GCM',
-                    zhTw: '未啟用 · 可選為共享目錄同步日誌開啟 AES-256-GCM 端對端加密',
+                    zhTw: '未啟用 · 可選為共用資料夾同步日誌開啟 AES-256-GCM 端對端加密',
                     ja: 'オフ・共有フォルダの同期ログを AES-256-GCM で暗号化できます',
                   ),
           ),
@@ -457,10 +457,10 @@ class _HttpSyncSection extends ConsumerWidget {
             sync.hasHttpServer
                 ? sync.httpUrl
                 : l10n.pick(
-                    '未配置 · 支持外网随时跨设备同步收藏、歌单、播放记录与标签覆盖层',
-                    'Not configured · Sync favorites, playlists, history & overlays over HTTPS',
-                    zhTw: '未設定 · 支援外網隨時跨裝置同步收藏、播放清單、播放紀錄與標籤覆蓋層',
-                    ja: '未設定 · HTTPS 経由でお気に入り・プレイリスト・履歴・タグ上書きを同期',
+                    '未配置 · 支持外网随时跨设备同步喜欢、歌单、播放记录与自定义标签',
+                    'Not configured · Sync liked tracks, playlists, history & custom tags over HTTPS',
+                    zhTw: '未設定 · 支援外網隨時跨裝置同步最愛、播放清單、播放紀錄與自訂標籤',
+                    ja: '未設定 · HTTPS 経由でお気に入り・プレイリスト・履歴・カスタムタグを同期',
                   ),
           ),
           chevron: true,
@@ -479,7 +479,7 @@ class _HttpSyncSection extends ConsumerWidget {
             subtitle: Text(
               l10n.pick(
                 '立即向 ${sync.httpUrl} 推送并拉取增量同步日志',
-                'Push and pull incremental HLC ops with ${sync.httpUrl}',
+                'Push and pull incremental sync logs with ${sync.httpUrl}',
                 zhTw: '立即向 ${sync.httpUrl} 推送並拉取增量同步日誌',
                 ja: '${sync.httpUrl} と差分同期ログを送受信します',
               ),

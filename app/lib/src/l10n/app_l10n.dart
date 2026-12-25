@@ -165,13 +165,13 @@ class L10n {
   String get navSearch => pick('搜索', 'Search', zhTw: '搜尋', ja: '検索');
   String get navPodcasts =>
       pick('播客', 'Podcasts', zhTw: 'Podcast', ja: 'ポッドキャスト');
-  String get navSources => pick('音源', 'Sources', zhTw: '音樂來源', ja: 'ソース');
+  String get navSources => pick('音源', 'Sources', zhTw: '來源', ja: 'ソース');
   String get navSettings => pick('设置', 'Settings', zhTw: '設定', ja: '設定');
 
   // 首页
   String get listeningStats => pick('听歌统计', 'Stats', zhTw: '聆聽統計', ja: '再生統計');
   String get continueListening =>
-      pick('继续收听', 'CONTINUE LISTENING', zhTw: '繼續聆聽', ja: '再生を続ける');
+      pick('继续收听', 'Continue Listening', zhTw: '繼續聆聽', ja: '再生を続ける');
   String get recentlyPlayed =>
       pick('最近播放', 'Recently Played', zhTw: '最近播放', ja: '最近再生した曲');
   String get recentlyAdded =>
@@ -235,7 +235,7 @@ class L10n {
   String get hideQueue =>
       pick('隐藏播放队列', 'Hide Queue', zhTw: '隱藏播放佇列', ja: 'キューを隠す');
   String get miniPlayerMode =>
-      pick('迷你播放器', 'Mini Player', zhTw: '迷你播放器', ja: 'ミニプレイヤー');
+      pick('迷你播放器', 'Mini Player', zhTw: '迷你播放器', ja: 'ミニプレーヤー');
   String get exitMiniPlayer =>
       pick('返回完整窗口', 'Back to Full Window', zhTw: '返回完整視窗', ja: '通常ウィンドウに戻る');
   String get outputDevice =>
@@ -267,10 +267,10 @@ class L10n {
       pick('查找设置', 'Search settings', zhTw: '搜尋設定', ja: '設定を検索');
   String get language => pick('语言', 'Language', zhTw: '語言', ja: '言語');
   String get languageHint => pick(
-    '切换应用界面语言，立即生效。',
-    'Switch interface language immediately.',
-    zhTw: '切換介面語言（簡體中文 / 繁體中文 / English / 日本語），立即生效。',
-    ja: 'インターフェース言語をすぐに切り替えます。',
+    '切换应用界面语言，立即生效',
+    'Switch interface language immediately',
+    zhTw: '切換介面語言，立即生效',
+    ja: '表示言語をすぐに切り替えます',
   );
   String get languageSystem =>
       pick('跟随系统', 'System', zhTw: '跟隨系統', ja: 'システムに従う');
@@ -282,10 +282,10 @@ class L10n {
   String get nowPlayingStyle =>
       pick('播放页样式', 'Now Playing Style', zhTw: '播放頁樣式', ja: '再生画面スタイル');
   String get nowPlayingStyleHint => pick(
-    '切换正在播放页的主视觉呈现：经典封面、复古磁带、随身听卡座或博朗工业风 CD 机。',
-    'Choose the Now Playing visual: classic cover, cassette, Walkman deck, or Braun-style portable CD player.',
-    zhTw: '切換正在播放頁的主視覺呈現：經典封面、復古卡帶、隨身聽卡座或博朗工業風 CD 機。',
-    ja: '再生画面のビジュアルを選択します：カバー、カセット、ウォークマンデッキ、またはポータブル CD プレーヤー。',
+    '切换正在播放页主视觉：经典封面、复古磁带、随身听卡座或便携 CD 机',
+    'Choose the Now Playing visual: classic cover, cassette, Walkman deck, or portable CD player',
+    zhTw: '切換正在播放頁主視覺：經典封面、復古卡帶、隨身聽卡座或可攜式 CD 機',
+    ja: '再生画面のビジュアルを選択：カバー、カセット、ウォークマンデッキ、またはポータブル CD プレーヤー',
   );
   String get styleCover => pick('封面', 'Cover', zhTw: '封面', ja: 'カバー');
   String get styleCassette => pick('磁带', 'Cassette', zhTw: '卡帶', ja: 'カセット');
@@ -300,10 +300,10 @@ class L10n {
     ja: 'ウォークマン機械キー音',
   );
   String get walkmanKeySoundsHint => pick(
-    '按下卡座琴键时播放合成机械卡扣声（独占比特完美模式下自动静音）。',
-    'Play synthesized mechanical click sounds on Walkman keys (muted automatically in bit-perfect exclusive mode).',
-    zhTw: '按下卡座琴鍵時播放合成機械卡扣聲（獨佔位元完美模式下自動靜音）。',
-    ja: 'デッキキー操作時にクリック音を再生します（排他ビットパーフェクト時は自動ミュート）。',
+    '按下卡座琴键时播放合成机械卡扣声（独占比特完美模式下自动静音）',
+    'Play synthesized mechanical click sounds on Walkman keys (muted automatically in bit-perfect exclusive mode)',
+    zhTw: '按下卡座琴鍵時播放合成機械卡扣聲（獨佔位元完美模式下自動靜音）',
+    ja: 'デッキキー操作時にクリック音を再生します（排他ビットパーフェクト時は自動ミュート）',
   );
   String get walkmanHaptics => pick(
     '随身听按键触觉反馈',
@@ -312,10 +312,10 @@ class L10n {
     ja: 'ウォークマン触覚フィードバック',
   );
   String get walkmanHapticsHint => pick(
-    '按压随身听卡座琴键与拨动开关时触发震动反馈。',
-    'Trigger tactile haptic feedback on Walkman transport keys and switches.',
-    zhTw: '按壓隨身聽卡座琴鍵與撥動開關時觸發震動回饋。',
-    ja: 'デッキキーとスイッチ操作時に振動フィードバックを発生させます。',
+    '按压随身听卡座琴键与拨动开关时触发震动反馈',
+    'Trigger tactile haptic feedback on Walkman transport keys and switches',
+    zhTw: '按壓隨身聽卡座琴鍵與撥動開關時觸發震動回饋',
+    ja: 'デッキキーとスイッチ操作時に振動フィードバックを発生させます',
   );
 
   String get appearance => pick('外观', 'Appearance', zhTw: '外觀', ja: '外観');

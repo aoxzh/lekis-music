@@ -52,11 +52,11 @@
   "@settingsWriteSharedIndex": {
     "description": "Setting title for writing .lekis/index/ scan cache."
   },
-  "settingsWriteEnrichSidecars": "Save Enrichment to Source Folders",
+  "settingsWriteEnrichSidecars": "Save Metadata to Source Folders",
   "@settingsWriteEnrichSidecars": {
     "description": "Setting title for saving covers, lyrics, and .lekis-meta.json beside audio files."
   },
-  "settingsSidecarBackfillNow": "Export Existing Enrichment to Folders Now",
+  "settingsSidecarBackfillNow": "Export Existing Metadata Now",
   "@settingsSidecarBackfillNow": {
     "description": "Action tile to export already-fetched covers and lyrics to source folders."
   },
@@ -73,13 +73,13 @@
   "desktopLyricsFontSize": "Font Size",
   "desktopLyricsOpacity": "Opacity",
   "syncTitle": "Multi-Device Sync",
-  "syncHint": "Sync favorites, playlists & history via NAS or shared folder",
+  "syncHint": "Sync liked tracks, playlists & history via NAS or shared folder",
   "syncSectionChannel": "Sync Folder",
   "syncChannelHint": "Pick a filesystem source reachable by all devices (e.g. NAS SMB / WebDAV). Lekis stores incremental operation logs in .lekis/sync/ with no server or account.",
   "syncSourceLabel": "Sync Source",
   "syncSourceNone": "Sync Disabled",
   "syncNoFilesystemSources": "No filesystem sources available yet (Local / SMB / WebDAV / NFS / SFTP).",
-  "syncAddSourceHint": "Add a shared folder in Sources first, then select it here.",
+  "syncAddSourceHint": "Add a shared folder in Sources first, then select it here",
   "syncSectionStatus": "Sync Status",
   "syncSyncNow": "Sync Now",
   "syncSyncing": "Syncing…",
@@ -89,7 +89,7 @@
   "syncAutoOnLaunchHint": "Sync automatically when Lekis starts",
   "syncNeverSynced": "Never synced",
   "syncWhatIsSyncedTitle": "What Gets Synced",
-  "syncWhatIsSyncedBody": "Favorites, 1–5 star ratings, playlists, play counts, lyrics offsets & tag overrides; audio files and local settings stay per-device.",
+  "syncWhatIsSyncedBody": "Liked tracks, 1–5 star ratings, playlists, play counts, lyrics offsets & custom tags; audio files and local settings stay per-device.",
   "syncReport": "Pushed {pushed} · Pulled {pulled} · Applied {applied}",
   "@syncReport": {
     "placeholders": {
@@ -249,7 +249,7 @@
   "radioFieldName": "Name",
   "radioFieldNameHint": "e.g. My Jazz Radio",
   "radioFieldAddress": "Stream URL / M3U / PLS",
-  "radioFieldAddressHint": "Starts with http:// or https://, or paste M3U/PLS playlist text.",
+  "radioFieldAddressHint": "Starts with http:// or https://, or paste M3U/PLS playlist text",
   "radioFieldHomepage": "Homepage (Optional)",
   "radioParseAndSave": "Parse & Save",
   "radioSaving": "Saving…",
@@ -261,7 +261,7 @@
   "radioFavoriteDone": "Added to favorites",
   "radioUnfavoriteDone": "Removed from favorites",
   "radioActionFailed": "Action failed",
-  "radioNetworkHint": "Public API mirrors rotate automatically if blocked.",
+  "radioNetworkHint": "Public API mirrors rotate automatically if blocked",
   "pluginTitle": "Plugins",
   "pluginManageTitle": "Local Plugins",
   "pluginInstall": "Install Plugin",
@@ -290,7 +290,7 @@
   "pluginChecksumMismatch": "The package SHA-256 does not match the catalog. Installation stopped.",
   "pluginProviderNotice": "Plugins are made and maintained by third-party community contributors, not by Lekis Music. Neither Lekis Music nor any content rights holder (such as Bilibili) is affiliated with, endorses, or is connected to these plugins; the plugin author and the respective rights holders are responsible for the content and services they provide.",
   "pluginSourceHint": "After installing a source plugin, select it in Search. You can also install a ZIP or use an HTTPS link from the plugin author.",
-  "pluginInstallHint": "The package must contain plugin.json at its root or inside a single top-level folder.",
+  "pluginInstallHint": "The package must contain plugin.json at its root or inside a single top-level folder",
   "pluginInstallCancel": "Cancel",
   "pluginInstalled": "Plugin installed",
   "pluginInstallFailed": "Failed to install plugin",
@@ -298,7 +298,7 @@
   "pluginInstallNoPath": "No file path selected",
   "pluginInstallFolderUnsupported": "On Android, zip the plugin folder and install from .zip.",
   "pluginEmptyTitle": "No Plugins Installed",
-  "pluginEmptyHint": "Plugins add extra lyrics, artwork, or source providers.",
+  "pluginEmptyHint": "Plugins add extra lyrics, artwork, or source providers",
   "pluginLoadFailed": "Failed to load plugins",
   "pluginRetry": "Retry",
   "pluginRefresh": "Refresh",
@@ -328,7 +328,7 @@
   "pluginRuntime": "Runtime",
   "pluginAuthor": "Author",
   "pluginHomepage": "Homepage",
-  "pluginDirectory": "Directory",
+  "pluginDirectory": "Folder",
   "pluginEntry": "Entry",
   "pluginPermissions": "Permissions",
   "pluginNoPermissions": "No extra permissions",
@@ -348,7 +348,7 @@
   "pluginSettingKey": "Key",
   "pluginHelp": "Help",
   "pluginPluginDir": "Local plugins folder",
-  "pluginPluginDirHint": "You can also drop plugin folders or .zip files here for next launch.",
+  "pluginPluginDirHint": "You can also drop plugin folders or .zip files here for next launch",
   "pluginCopyPath": "Copy Path",
   "pluginCopied": "Copied",
   "pluginOpenInExplorer": "Open in Explorer",
@@ -358,7 +358,7 @@
   "pluginSignature": "Manifest Signature",
   "pluginVerifySignature": "Verify with Trusted Key",
   "podcastTitle": "Podcasts",
-  "podcastEyebrow": "PODCASTS",
+  "podcastEyebrow": "Podcasts",
   "podcastTabSubscriptions": "Subscriptions",
   "podcastTabDiscover": "Discover",
   "podcastSearchHint": "Search podcasts or paste an RSS URL",
@@ -526,7 +526,7 @@
   "connectDevices": "Devices",
   "connectPickerTooltip": "Play on Other Devices",
   "connectPickerTitle": "Choose Playback Device",
-  "connectPickerHint": "Tap a device to transfer playback, or tap Remote to control it without transferring.",
+  "connectPickerHint": "Tap a device to transfer playback, or tap Remote to control it without transferring",
   "connectPickerEmpty": "No other Lekis devices found on your LAN yet.",
   "connectThisDeviceNow": "Playing on This Device",
   "connectBackToThisDevice": "Switch Back Here",
@@ -534,7 +534,7 @@
   "connectNotPaired": "Not paired",
   "connectPlayingOn": "Playing on",
   "connectNothingOnRemote": "Nothing playing on that device",
-  "connectUpNext": "Up Next",
+  "connectUpNext": "Queue",
   "connectVolume": "Volume",
   "connectStopControlling": "Stop Controlling",
   "connectRemoteOffline": "Disconnected from remote device",
@@ -596,7 +596,7 @@
   "connectSpatialGain": "Gain",
   "connectSpatialDelay": "Delay Offset",
   "connectSpatialDevicesHeader": "Participating Devices",
-  "connectSpatialEmptyHint": "Open Lekis on another device on the same LAN to build a stereo or surround group.",
+  "connectSpatialEmptyHint": "Open Lekis on another device on the same LAN to build a stereo or surround group",
   "connectSpatialNeedDevices": "Select at least one device",
   "connectSpatialFailed": "Spatial group action failed",
   "connectSpatialConnecting": "Connecting…",
@@ -929,7 +929,7 @@
     }
   },
   "playlistM3uExportHint": "A UTF-8 .m3u8 file. Copy and paste it elsewhere, or save it to this device.",
-  "playlistXspfExportHint": "A UTF-8 .xspf (XML) file that keeps artist/title for importing into other players.",
+  "playlistXspfExportHint": "A UTF-8 .xspf (XML) file that keeps artist/title for importing into other players",
   "playlistCopy": "Copy",
   "playlistSaveFile": "Save File",
   "playlistSaved": "Saved {fileName}",
@@ -999,12 +999,12 @@
   "playlistPreviewing": "Previewing…",
   "playlistSyncFromServer": "Sync Server Playlists",
   "playlistSyncFromServerTitle": "Sync Playlists from Server",
-  "playlistSyncFromServerHint": "Pull playlists from your media server and link them for two-way sync.",
+  "playlistSyncFromServerHint": "Pull playlists from your media server and link them for two-way sync",
   "playlistSyncAllServers": "Sync All Media Servers",
   "playlistNoMediaServers": "No OpenSubsonic, Jellyfin, Emby, or Plex media server configured",
   "playlistPushToServer": "Push to Media Server",
   "playlistPushToServerTitle": "Push Playlist to Server",
-  "playlistPushToServerHint": "Creates \"{name}\" on the selected server and links it for two-way sync (tracks from that server only).",
+  "playlistPushToServerHint": "Creates \"{name}\" on the selected server and links it for two-way sync (tracks from that server only)",
   "@playlistPushToServerHint": {
     "placeholders": {
       "name": {
@@ -1070,7 +1070,7 @@
   "settingsModeExclusiveHint": "Bypasses the system mixer for bit-perfect output. Volume & ReplayGain are bypassed and other apps cannot play audio.",
   "settingsExclusiveUnsupported": "Exclusive mode is not supported on this device",
   "settingsUsbBitPerfect": "USB DAC bit-perfect output",
-  "settingsUsbBitPerfectHint": "Bypasses the system mixer and sends the original sample rate and bit depth to the USB DAC (uses Android 14+ bit-perfect mixer when available, or direct USB Audio UAC1/UAC2 driver). While active, player volume, ReplayGain, EQ and crossfade are bypassed and gapless playback is unavailable.",
+  "settingsUsbBitPerfectHint": "Bypasses the system mixer to send original sample rate and bit depth directly to your USB DAC (Android 14+ native or direct USB Audio). Player volume, ReplayGain, EQ, crossfade, and gapless playback are disabled while active.",
   "settingsUsbStatus": "Direct output status",
   "settingsUsbStatusUnavailable": "Not available on this platform",
   "settingsUsbStatusNoDevice": "No USB audio device connected; using normal output",
@@ -1126,15 +1126,15 @@
       }
     }
   },
-  "settingsUsbBypassedNote": "Volume, ReplayGain, EQ and crossfade are bypassed; gapless is unavailable.",
-  "settingsUsbMixerDefaultNote": "Locked to the file sample rate. Volume, ReplayGain, EQ and crossfade are bypassed in the player. This phone did not advertise bit-perfect passthrough, so system volume may still apply.",
-  "settingsUsbResampledNote": "This track's sample rate is not in the device list, so playback is locked to an integer multiple and resampled. Volume and EQ still apply. This is not bit-perfect.",
-  "settingsUsbRateLockedNote": "Locked to a sample rate the device lists, through the normal mixer. Volume and EQ still apply. This is not bit-perfect.",
-  "settingsUsbRateLockReadyNote": "This device did not advertise a bit-perfect mixer. Playback still locks the DAC to the track rate, or to an integer multiple of it.",
-  "settingsUsbPermissionNote": "Grant USB access in the system prompt for direct bit-perfect output (uses your DAC's hardware volume; toggle off and on again to re-prompt if dismissed). While waiting, rate-locked system output is used as fallback.",
+  "settingsUsbBypassedNote": "Player volume, ReplayGain, EQ, and crossfade are disabled; gapless playback is unavailable",
+  "settingsUsbMixerDefaultNote": "Locked to the track sample rate with player volume, ReplayGain, EQ, and crossfade disabled. Because this device did not advertise passthrough, system volume may still apply.",
+  "settingsUsbResampledNote": "Track sample rate isn't supported directly; locked to an integer multiple with resampling. Volume and EQ still apply.",
+  "settingsUsbRateLockedNote": "Locked to a supported device sample rate via the system mixer. Volume and EQ still apply.",
+  "settingsUsbRateLockReadyNote": "This device did not advertise a bit-perfect mixer; playback still locks the DAC to the track rate or an integer multiple.",
+  "settingsUsbPermissionNote": "Grant USB access in the system prompt for direct output (uses your DAC's hardware volume; toggle off and on to re-prompt). Rate-locked system output is used until granted.",
   "settingsGapless": "Gapless Playback",
   "settingsVideo": "Video Playback",
-  "settingsVideoHint": "Show “Watch video” in track menus. The official Video Playback plugin is on by default; turn it off to hide the entry.",
+  "settingsVideoHint": "Show \"Watch video\" in track menus. The official Video Playback plugin is on by default; turn it off to hide the entry.",
   "settingsGaplessHint": "Remove silence between consecutive tracks for live and classical albums",
   "settingsCrossfade": "Crossfade",
   "settingsCrossfadeHint": "Blend between tracks with equal-power crossfade; consecutive album tracks stay gapless",
@@ -1150,12 +1150,12 @@
   "settingsCrossfadeSmartSilence": "Smart Trailing Silence",
   "settingsCrossfadeSmartSilenceHint": "Use EBU R128 loudness detection to trigger crossfade early over trailing silence",
   "settingsReplayGain": "ReplayGain Mode",
-  "settingsReplayGainHint": "Normalize loudness using ReplayGain tags: Track levels every song, Album preserves dynamics",
+  "settingsReplayGainHint": "Normalize loudness using ReplayGain tags: Track levels every track, Album preserves dynamics",
   "settingsRgTrack": "Track",
   "settingsRgAlbum": "Album",
   "settingsRgOff": "Off",
   "settingsSleepTimer": "Sleep Timer",
-  "settingsSleepTimerHint": "Automatically pause playback when time is up (this device only).",
+  "settingsSleepTimerHint": "Automatically pause playback when time is up (this device only)",
   "settingsAppearance": "Appearance",
   "settingsTheme": "Theme",
   "settingsThemeSystem": "System",
@@ -1166,14 +1166,14 @@
   "settingsAccentColorHint": "Pick the highlight color used by buttons, progress bars and selected states",
   "settingsThemeOledHint": "True black saves power on OLED displays",
   "settingsLanguage": "Language",
-  "settingsLanguageHint": "Switch interface language immediately (Chinese / English)",
+  "settingsLanguageHint": "Switch interface language immediately",
   "settingsLanguageSystem": "System",
   "settingsNowPlayingStyle": "Now Playing Style",
   "settingsNowPlayingStyleHint": "Choose the Now Playing visual: classic cover, cassette, Walkman deck, or portable CD player",
   "settingsNowPlayingCover": "Cover",
   "settingsNowPlayingCassette": "Cassette",
   "settingsTabBarStyle": "Display Style",
-  "settingsTabBarStyleHint": "Liquid Glass gives floating chrome translucent highlights and spring motion; Flat is crisp and lighter.",
+  "settingsTabBarStyleHint": "Liquid Glass adds translucent highlights and spring motion; Flat is crisp and lighter",
   "settingsTabBarLiquid": "Liquid Glass",
   "settingsTabBarLiquidHint": "Blur · Fluid · Spring",
   "settingsTabBarFlat": "Flat",
@@ -1203,11 +1203,11 @@
   "settingsLyricsFontLarge": "Large",
   "settingsLyricsFontXLarge": "Extra large",
   "settingsLyricsTranslation": "Show lyric translations",
-  "settingsLyricsTranslationHint": "Show translations / romanisation under the original lines when present; turn off to show only the original text",
+  "settingsLyricsTranslationHint": "Show translations / romanization under the original lines when present; turn off to show only the original text",
   "settingsLyricsDialButton": "Show track dial button",
   "settingsLyricsDialButtonHint": "Show the track dial entry in the top-right corner of Now Playing (hidden by default)",
   "settingsLyricsSourceBadge": "Show lyrics source",
-  "settingsLyricsSourceBadgeHint": "Show the source and format at the bottom-left of the lyrics, e.g. “Online · LRC” (hidden by default)",
+  "settingsLyricsSourceBadgeHint": "Show the source and format at the bottom-left of the lyrics, e.g. \"Online · LRC\" (hidden by default)",
   "settingsLyricsOffsetBar": "Show lyrics offset bar",
   "settingsLyricsOffsetBarHint": "Show earlier / later / reset buttons at the bottom-right of the lyrics (hidden by default; the More menu still works)",
   "settingsRubyOff": "Off",
@@ -1218,7 +1218,7 @@
   "settingsRubyRomaji": "Japanese Romaji",
   "settingsSystem": "System",
   "settingsDesktopTrayEnabled": "Show Tray Icon",
-  "settingsDesktopTrayEnabledHint": "Show Lekis in the Windows notification area with playback controls.",
+  "settingsDesktopTrayEnabledHint": "Show Lekis in the Windows notification area with playback controls",
   "settingsDesktopTrayCloseToTray": "Minimize to Tray on Close",
   "settingsDesktopTrayCloseToTrayHint": "Closing the window hides it while music keeps playing; quit from the tray menu.",
   "settingsDesktopTrayNeedsIcon": "Enable the tray icon first so you can reopen the window after hiding it.",
@@ -1234,7 +1234,7 @@
   "settingsUnifiedMergeNow": "Merge Duplicate Sources Now",
   "settingsUnifiedMergeNowHint": "Match identical songs across sources by metadata or Chromaprint audio fingerprint",
   "settingsUnifiedMergeDialogTitle": "Unified Library Merge",
-  "settingsUnifiedMergeDialogBody": "Combine identical songs from different sources into one entry (manually split tracks stay separate).",
+  "settingsUnifiedMergeDialogBody": "Combine identical tracks from different sources into one entry (manually split tracks stay separate).",
   "settingsUnifiedMergeQuick": "Quick Metadata Merge",
   "settingsUnifiedMergeQuickHint": "Matches by title, artist, duration, and MusicBrainz ID in seconds",
   "settingsUnifiedMergeFingerprint": "Deep Audio Fingerprint Merge",
@@ -1278,11 +1278,11 @@
     }
   },
   "settingsStorageRefresh": "Refresh storage usage",
-  "settingsWriteEnrichSidecarsHint": "Save cover.jpg, matching .lrc, and .lekis-meta.json (tag overrides, lyrics offset & miss cache) beside files so other devices reuse them. Read-only shares and media servers are skipped",
-  "settingsSidecarBackfillDone": "Enabled · Covers, lyrics & .lekis-meta.json save beside files automatically; existing items exported",
-  "settingsSidecarBackfillPending": "Enabled · Existing enrichment will be exported in the background (offline NAS retries next launch)",
-  "settingsSidecarBackfillNowHint": "Write already-fetched covers, lyrics, and tag overrides to writable local and NAS folders for other devices",
-  "settingsSidecarBackfillStarted": "Background sidecar export started; read-only shares are skipped automatically",
+  "settingsWriteEnrichSidecarsHint": "Save cover.jpg, matching .lrc, and .lekis-meta.json (custom tags, lyrics offset & miss cache) beside files for other devices; read-only shares and media servers are skipped",
+  "settingsSidecarBackfillDone": "Enabled · Artwork, lyrics & .lekis-meta.json save beside files automatically; existing items exported",
+  "settingsSidecarBackfillPending": "Enabled · Existing metadata will be exported in the background (offline NAS retries next launch)",
+  "settingsSidecarBackfillNowHint": "Write fetched artwork, lyrics, and custom tags to writable local and NAS folders for other devices",
+  "settingsSidecarBackfillStarted": "Background metadata export started; read-only shares are skipped automatically",
   "settingsWriteSharedIndexHint": "Save parsed tags in .lekis/index/ at the source root so other devices skip re-reading audio files on NAS or external drives",
   "settingsPendingCount": "{n} pending",
   "@settingsPendingCount": {
@@ -1338,7 +1338,7 @@
   "settingsReportProblemEnvironment": "Environment included",
   "settingsReportProblemSaveBundle": "Save diagnostics bundle",
   "settingsReportProblemOpenIssue": "Open a GitHub issue",
-  "settingsReportProblemSaveHint": "Save the zip, then drag it into the GitHub issue attachment box.",
+  "settingsReportProblemSaveHint": "Save the zip, then drag it into the GitHub issue attachment box",
   "settingsReportProblemSaved": "Diagnostics bundle saved",
   "settingsReportProblemSaveFailed": "Could not save the diagnostics bundle",
   "settingsReportProblemIssueFallback": "Could not open the browser; the issue link was copied",
@@ -1395,7 +1395,7 @@
   "settingsUpdateCheckFailed": "Update check failed. Please try again later.",
   "settingsLicense": "License",
   "settingsNameOriginTitle": "Why \"Lekis\"?",
-  "settingsNameOriginBody": "Inspired by Lekismon (レキスモン) and the Rex rabbit — crafted to feel swift, lightweight, and luminous.",
+  "settingsNameOriginBody": "Inspired by Lekismon (レキスモン) and the Rex rabbit — built to feel swift, lightweight, and clear.",
   "settingsLinkCopiedFallback": "Could not open browser; link copied to clipboard",
   "settingsDeviceId": "Device ID",
   "settingsCopy": "Copy",
@@ -1409,7 +1409,7 @@
   "sourcesEmptyBody": "Add a local folder, NAS share, or media server and Lekis will organize your music automatically.",
   "sourcesLoadFailed": "Failed to load sources",
   "sourcesRetry": "Retry",
-  "sourcesSelectHint": "Select a source on the left to inspect, or add a new one.",
+  "sourcesSelectHint": "Select a source on the left to inspect, or add a new one",
   "sourcesReachable": "Online",
   "sourcesUnreachable": "Unreachable",
   "sourcesReachabilityUnknown": "Unknown",
@@ -1613,8 +1613,8 @@
   "sourcesListShares": "List Shares",
   "sourcesListExports": "List Exports",
   "sourcesListingShares": "Loading…",
-  "sourcesSharesHint": "Enter host & credentials (or Guest), then tap \"List Shares\" to pick.",
-  "sourcesExportsHint": "Enter host, then tap \"List Exports\" to pick.",
+  "sourcesSharesHint": "Enter host & credentials (or Guest), then tap \"List Shares\" to pick",
+  "sourcesExportsHint": "Enter host, then tap \"List Exports\" to pick",
   "sourcesNoShares": "No shares returned; enter manually.",
   "sourcesSharesFailed": "Failed to list shares",
   "sourcesBrowseFolders": "Browse Folders",
@@ -1637,7 +1637,7 @@
   "sourcesFieldApiKeyHint": "Create in Jellyfin Dashboard → API Keys",
   "sourcesFieldPlexTokenHint": "Found in Plex Web → Get Info → View XML",
   "sourcesGuest": "Connect as Guest",
-  "sourcesGuestHint": "Enable if the share requires no login",
+  "sourcesGuestHint": "Enable if the share requires no sign-in",
   "sourcesShowPassword": "Show Password",
   "sourcesHidePassword": "Hide Password",
   "sourcesCredentialNotice": "Credentials are stored securely in the core, never in UI files.",
@@ -1678,7 +1678,7 @@
   "sourcesErrDecode": "Unrecognized response from server",
   "sourcesErrPlugin": "Plugin error",
   "sourcesErrPermissionDenied": "Permission denied",
-  "sourcesErrCancelled": "Cancelled",
+  "sourcesErrCancelled": "Canceled",
   "sourcesErrRateLimited": "Rate limited; try again later",
   "sourcesErrInternal": "Unexpected internal error",
   "sourcesErrUnknown": "Operation failed",
@@ -2006,7 +2006,7 @@
       }
     }
   },
-  "enrichEnrichmentCancelled": "Enrichment cancelled ({completed} / {total})",
+  "enrichEnrichmentCancelled": "Enrichment canceled ({completed} / {total})",
   "@enrichEnrichmentCancelled": {
     "placeholders": {
       "completed": {
@@ -2214,7 +2214,7 @@
       }
     }
   },
-  "libraryFailedToUpdateFavoritePlease": "Failed to update favorite, please try again later",
+  "libraryFailedToUpdateFavoritePlease": "Failed to update liked status, please try again later",
   "libraryFailedToUpdateRatingPlease": "Failed to update rating, please try again later",
   "libraryFetchCover": "Fetch Cover",
   "libraryFetchLyrics": "Fetch Lyrics",
@@ -2326,7 +2326,7 @@
   "libraryNoSongsDirectlyInThis": "No songs directly in this folder",
   "libraryNoSourceFilesFound": "No source files found",
   "libraryNoSubfolders": "No subfolders",
-  "libraryNoSuspiciouslyLowBitratesOr": "No suspiciously low bitrates or file sizes found. This is a simple heuristic, not spectral analysis.",
+  "libraryNoSuspiciouslyLowBitratesOr": "No suspiciously low bitrates or file sizes found (basic bitrate and size check only, not spectral analysis).",
   "libraryNoTracksAreMissingLyrics": "No tracks are missing lyrics.",
   "libraryNoTracksAvailableToDownload": "No tracks available to download",
   "libraryNoTracksWithComposerMetadata": "No tracks with Composer metadata in your library yet",
@@ -2398,7 +2398,7 @@
     }
   },
   "librarySaveToLibraryOnly": "Save to Library Only",
-  "librarySaveToLibraryOnlyChanges": "“Save to Library Only” changes what Lekis shows without touching the file. Empty fields don’t overwrite the file’s values.",
+  "librarySaveToLibraryOnlyChanges": "\"Save to Library Only\" changes what Lekis shows without touching the file. Empty fields don’t overwrite the file’s values.",
   "librarySavedTagsForSongsTo": "Saved tags for {count} songs to library (files unchanged)",
   "@librarySavedTagsForSongsTo": {
     "placeholders": {
@@ -2441,8 +2441,8 @@
       }
     }
   },
-  "librarySeparateMultipleArtistsWith": "Separate multiple artists with “ / ”",
-  "librarySeparateMultipleGenresWith": "Separate multiple genres with “;”",
+  "librarySeparateMultipleArtistsWith": "Separate multiple artists with \" / \"",
+  "librarySeparateMultipleGenresWith": "Separate multiple genres with \";\"",
   "libraryShowAllSongs": "Show all {length} songs",
   "@libraryShowAllSongs": {
     "placeholders": {
@@ -2539,8 +2539,8 @@
   "librarySwitchLibrarySource": "Switch library source",
   "libraryTapTheHeartOnAny": "Tap the heart on any song or in Now Playing",
   "libraryTheLastScanFoundNo": "The last scan found no damaged or unreadable files. Scan again if your files change.",
-  "libraryThisChangesTheAudioFile": "This changes the audio file itself, not just your library.\n\nThe original tags are backed up next to the file as <filename>.lekis-tags-backup.json. Writes go through a temporary file and an atomic swap, and are rolled back automatically if something fails.",
-  "libraryThisQueuesTheLikedSongs": "This queues the {total} liked songs for download, skipping tracks already on this device.",
+  "libraryThisChangesTheAudioFile": "This modifies the audio file itself, not just your library.\n\nOriginal tags are backed up beside the file as <filename>.lekis-tags-backup.json. Writes use a safe temporary-file swap and roll back automatically on failure.",
+  "libraryThisQueuesTheLikedSongs": "This queues the {total} liked tracks for download, skipping tracks already on this device.",
   "@libraryThisQueuesTheLikedSongs": {
     "placeholders": {
       "total": {
@@ -2850,7 +2850,7 @@
   "nowPlayingSearchVersions": "Search versions",
   "nowPlayingSearchingForLyrics": "Searching for lyrics…",
   "nowPlayingShowAiTranslationHoldFor": "Show AI translation (hold for menu)",
-  "nowPlayingSidecar": "Sidecar",
+  "nowPlayingSidecar": "Local File",
   "nowPlayingSomethingWentWrongWhileFetching": "Something went wrong while fetching lyrics",
   "nowPlayingSongTitle": "Song title",
   "nowPlayingSpeedABLoopChapters": "Speed ({speedTag}×), A-B Loop & Chapters",
@@ -3322,7 +3322,7 @@
   "playlistLastPlayed": "Last Played",
   "playlistLessOrEqual": "Less or Equal",
   "playlistLessThan": "Less Than",
-  "playlistLoved": "Loved",
+  "playlistLoved": "Liked",
   "playlistMatchImport": "Match & import",
   "playlistMatchesTracksAgainstYourLibrary": "Matches tracks against your library by title, artist, album, and duration. Supports iTunes XML, Spotify JSON, and Exportify CSV.",
   "playlistMatching": "Matching…",
@@ -3699,7 +3699,7 @@
   "settingsAdvertiseThisDeviceAsA": "Advertise this device as a LAN DLNA MediaRenderer speaker",
   "settingsAiLyricsTranslation": "AI Lyrics Translation",
   "settingsAmber": "Amber",
-  "settingsAndroidCannotExecuteExternalLlama": "Android cannot execute external llama-server binaries; use LAN Ollama or an OpenAI-compatible API",
+  "settingsAndroidCannotExecuteExternalLlama": "Android cannot run external local runtimes; use LAN Ollama or an OpenAI-compatible API",
   "settingsApiBaseUrl": "API Base URL",
   "settingsApiKeyCleared": "API key cleared",
   "settingsApiKeyNeeded": "API Key Needed",
@@ -3749,7 +3749,7 @@
   "settingsChooseDirectPlayOrServer": "Choose direct play or server transcoding bitrate for Jellyfin / Emby / Subsonic / Plex on mobile data",
   "settingsChooseDirectPlayOrServer2": "Choose direct play or server transcoding bitrate on mobile data",
   "settingsChooseFolderForExportedPlaylists": "Choose folder for exported playlists",
-  "settingsCircuitOpen": "Circuit Open",
+  "settingsCircuitOpen": "Cooldown Active",
   "settingsClearKey": "Clear Key",
   "settingsClearSavedSecret": "Clear saved secret",
   "settingsClearedCachedTranslations": "Cleared {removed} cached translations",
@@ -3855,7 +3855,7 @@
       }
     }
   },
-  "settingsExportsSettingsLovedRatingsPlay": "Exports settings, loved/ratings, play counts, folders, playlists & overlays (excludes all credentials)",
+  "settingsExportsSettingsLovedRatingsPlay": "Exports settings, liked tracks, ratings, play counts, folders, playlists & custom tags (excludes all credentials)",
   "settingsExtraHeadersOptionalKeyValue": "Extra Headers (optional, Key: Value per line)",
   "settingsExtractEmbeddedCoverFromFirst": "Extract Embedded Cover from First NAS Album Track",
   "settingsFailedMs": "Failed · {elapsedMs} ms",
@@ -3938,7 +3938,7 @@
   "settingsLeaveBlankToRestoreDefault": "Leave blank to restore default https://lrclib.net",
   "settingsLlamaServerBinaryPath": "llama-server Binary Path",
   "settingsLlamaServerPath": "llama-server Path",
-  "settingsLlamaServerReadyTapTo": "llama-server ready (tap to override)",
+  "settingsLlamaServerReadyTapTo": "Local runtime ready (tap to override)",
   "settingsLocalDlnaReceiver": "Local DLNA Receiver",
   "settingsLocalHyMt3N1N8B": "Local Hy-MT3 1.8B (GGUF)",
   "settingsLocalInferenceServer": "Local Inference Server",
@@ -3960,7 +3960,7 @@
   },
   "settingsModelName": "Model Name",
   "settingsModelsAreNeverBundledAnd": "Models are never bundled and are downloaded on demand. After download, local mode will be enabled and started automatically. You may replace the URL with a mirror.",
-  "settingsModelsDirectory": "Models Directory",
+  "settingsModelsDirectory": "Models Folder",
   "settingsMoonrise": "Moonrise",
   "settingsMoveDown": "Move Down",
   "settingsMoveUp": "Move Up",
@@ -3974,7 +3974,7 @@
   "settingsN5MinutesDefault": "5 minutes (default)",
   "settingsNever": "Never",
   "settingsNoAppBundleFoundIn": "No .app bundle found in update archive",
-  "settingsNoLocalLlamaServerFound": "No local llama-server found; first start auto-downloads the official prebuilt runtime (~16–25 MB), or tap to override",
+  "settingsNoLocalLlamaServerFound": "No local runtime found; first start auto-downloads the official runtime (~16–25 MB), or tap to override",
   "settingsNoLogsYet": "No logs yet",
   "settingsNoOfflineModelInstalledAuto": "No offline model installed (auto-starts after download)",
   "settingsNoStaticPlaylistsToExport": "No static playlists to export",
@@ -4010,11 +4010,11 @@
   "settingsPleaseEnterAName": "Please enter a name",
   "settingsPleaseEnterTheAuthHeader": "Please enter the auth header or query parameter name",
   "settingsPostJsonBody": "POST JSON Body",
-  "settingsPreparingRuntimeAndStartingLocal": "Preparing runtime and starting local model (auto-downloads llama-server on first start)…",
+  "settingsPreparingRuntimeAndStartingLocal": "Preparing local runtime and starting model…",
   "settingsPresetName": "Preset name",
   "settingsPrivateKey": "Private Key",
   "settingsProvider": "Provider",
-  "settingsProviderCircuitBreakersReset": "Provider circuit breakers reset",
+  "settingsProviderCircuitBreakersReset": "Provider retry cooldowns reset",
   "settingsQueryParameterName": "Query Parameter Name",
   "settingsQuickExportSettingsClipboard": "Quick Export Settings (Clipboard)",
   "settingsQuickImportSettingsClipboard": "Quick Import Settings (Clipboard)",
@@ -4022,12 +4022,12 @@
   "settingsReceiverDisplayName": "Receiver Display Name",
   "settingsRefresh": "Refresh",
   "settingsRemoveDownloadedEpisodeFilesOnce": "Remove downloaded episode files once finished",
-  "settingsResetBreakers": "Reset Breakers",
+  "settingsResetBreakers": "Reset Cooldowns",
   "settingsResponseParsing": "Response Parsing",
   "settingsRestore": "Restore",
   "settingsRestoreFullBackup": "Restore Full Backup",
   "settingsRestoreFullBackupJson": "Restore Full Backup (.json)",
-  "settingsRestoreSettingsLovedRatingsPlay": "Restore settings, loved/ratings/play counts, folders, playlists, and tag overlays from \"{name}\"? Existing library tracks will not be deleted.",
+  "settingsRestoreSettingsLovedRatingsPlay": "Restore settings, liked tracks, ratings, play counts, folders, playlists, and custom tags from \"{name}\"? Existing library tracks will not be deleted.",
   "@settingsRestoreSettingsLovedRatingsPlay": {
     "placeholders": {
       "name": {
@@ -4035,7 +4035,7 @@
       }
     }
   },
-  "settingsRestoredSettingsTrackStatesFolders": "Restored: {settingsRestored} settings · {userStatesRestored} track states · {foldersRestored} folders · {playlistsRestored} playlists ({playlistItemsRestored} items) · {overlaysRestored} overlays",
+  "settingsRestoredSettingsTrackStatesFolders": "Restored: {settingsRestored} settings · {userStatesRestored} track states · {foldersRestored} folders · {playlistsRestored} playlists ({playlistItemsRestored} items) · {overlaysRestored} custom tags",
   "@settingsRestoredSettingsTrackStatesFolders": {
     "placeholders": {
       "settingsRestored": {
@@ -4076,12 +4076,12 @@
   "settingsSavedSecurelyHidden": "Saved securely (hidden)",
   "settingsScanLocalMusicNow": "Scan Local Music Now",
   "settingsScanningLocalMusicFolders": "Scanning local music folders…",
-  "settingsScrapingStrategy": "Scraping Strategy",
+  "settingsScrapingStrategy": "Metadata & Caching",
   "settingsSetApiKey": "Set API Key",
   "settingsSetAsDefaultAudioPlayer": "Set as Default Audio Player",
   "settingsShowTheAiTranslateButton": "Show the AI translate button on Now Playing lyrics; turning off also unloads the local server.",
   "settingsShowsWhatsPlayingOnYour": "Shows what’s playing on your home screen, with playback controls",
-  "settingsStopLlamaServerAutomaticallyAfter": "Stop llama-server automatically after inactivity to reclaim RAM.",
+  "settingsStopLlamaServerAutomaticallyAfter": "Stop the local runtime automatically after inactivity to reclaim memory",
   "settingsStoppedToggleOnToStart": "Stopped (toggle on to start now, or auto-starts on demand)",
   "settingsStoredEncryptedInTheOs": "Stored encrypted in the OS credential store; never saved in plaintext or displayed back.",
   "settingsStoredEncryptedInTheOs2": "Stored encrypted in the OS credential store; never saved in plaintext or displayed back.",
@@ -4096,7 +4096,7 @@
     }
   },
   "settingsTest2": "Test",
-  "settingsTheRecommendedHyMt3N1": "The recommended Hy-MT3 1.8B (Apache-2.0, Nov 2026) is an independent third-party open-source model. This project and its developers have no commercial partnership, sponsorship, endorsement, or financial affiliation with the model provider (Tencent Hunyuan); it is offered solely for its lightweight size, translation quality, and permissive license. Models are never bundled, and you may use any custom mirror URL, Ollama, or any OpenAI-compatible API instead.",
+  "settingsTheRecommendedHyMt3N1": "Hy-MT3 1.8B (Apache-2.0) is an independent third-party open-source model with no commercial affiliation with this project. Models are never bundled; you can use a custom mirror, Ollama, or any OpenAI-compatible API instead.",
   "settingsThirdPartyModelNotice": "Third-Party Model Notice",
   "settingsTopLevelValueMustBe": "Top-level value must be a JSON object",
   "settingsTrackTitle": "Track Title",
@@ -4109,7 +4109,7 @@
   "settingsUrlTemplate": "URL Template",
   "settingsUrlTemplateMustStartWith": "URL template must start with http:// or https://",
   "settingsYourLauncherCantAddIt": "Your launcher can't add it from here. Long-press the home screen → Widgets → Lekis Music.",
-  "shellBrowse": "BROWSE",
+  "shellBrowse": "Browse",
   "shellCloseLyrics": "Close Lyrics",
   "sourcesAboutHMLeft": "About {hours}h {rest}m left",
   "@sourcesAboutHMLeft": {
@@ -4254,7 +4254,7 @@
   "sourcesSelectedFoldersSongs": "Selected Folders & Songs",
   "sourcesSignInWithPlexPin": "Sign in with Plex PIN",
   "sourcesSignInWithPlexPin2": "Sign in with Plex PIN",
-  "sourcesSkipAutomaticScanningBrowseAnd": "Skip automatic scanning; browse and play directly, import favorites on demand",
+  "sourcesSkipAutomaticScanningBrowseAnd": "Skip automatic scanning; browse and play directly, import tracks on demand",
   "sourcesSongsSelected": "{files} songs selected",
   "@sourcesSongsSelected": {
     "placeholders": {
@@ -4411,7 +4411,7 @@
       }
     }
   },
-  "libraryCouldntSaveEditsNothingWritten": "{count, plural, =1{Couldn’t save edits for 1 song. Nothing was written.} other{Couldn’t save edits for {count} songs. Nothing was written.}}",
+  "libraryCouldntSaveEditsNothingWritten": "{count, plural, =1{Couldn't save tag edits for 1 track. Nothing was written.} other{Couldn't save tag edits for {count} tracks. Nothing was written.}}",
   "@libraryCouldntSaveEditsNothingWritten": {
     "placeholders": {
       "count": {
@@ -4857,8 +4857,8 @@
       }
     }
   },
-  "settingsLowMemoryWarning": "Device memory is limited. Running Hy-MT3 1.8B locally recommends > 4 GB RAM; consider a remote OpenAI-compatible or LAN Ollama endpoint to avoid OOM.",
-  "settingsLowMemoryWarningMb": "Device memory is limited ({ramMb} MB). Running Hy-MT3 1.8B locally recommends > 4 GB RAM; consider a remote OpenAI-compatible or LAN Ollama endpoint to avoid OOM.",
+  "settingsLowMemoryWarning": "Device memory is limited. Running Hy-MT3 1.8B locally recommends 4 GB+ RAM; consider a remote OpenAI-compatible API or LAN Ollama to avoid running out of memory.",
+  "settingsLowMemoryWarningMb": "Device memory is limited ({ramMb} MB). Running Hy-MT3 1.8B locally recommends 4 GB+ RAM; consider a remote OpenAI-compatible API or LAN Ollama to avoid running out of memory.",
   "@settingsLowMemoryWarningMb": {
     "placeholders": {
       "ramMb": {
@@ -4916,5 +4916,25 @@
     }
   },
   "sourcesNoAudioFilesHere": "No audio files here",
-  "statsUncategorized": "Uncategorized"
+  "statsUncategorized": "Uncategorized",
+  "radioEyebrow": "Radio",
+  "@radioEyebrow": {
+    "description": "Eyebrow label on the Internet Radio screen."
+  },
+  "settingsScrobbleApiKey": "API Key",
+  "@settingsScrobbleApiKey": {
+    "description": "Field label for scrobbling API key."
+  },
+  "settingsScrobbleApiSecret": "API Secret",
+  "@settingsScrobbleApiSecret": {
+    "description": "Field label for scrobbling API secret."
+  },
+  "settingsScrobbleSessionKey": "Session Key",
+  "@settingsScrobbleSessionKey": {
+    "description": "Field label for scrobbling session key."
+  },
+  "settingsScrobbleUserToken": "User Token",
+  "@settingsScrobbleUserToken": {
+    "description": "Field label for ListenBrainz user token."
+  }
 }

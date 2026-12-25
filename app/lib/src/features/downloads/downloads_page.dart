@@ -60,9 +60,9 @@ class DownloadsPage extends ConsumerWidget {
           SnackBar(
             content: Text(
               l10n.pick(
-                '还没有收藏的歌曲',
+                '还没有喜欢的歌曲',
                 'No liked songs yet',
-                zhTw: '還沒有收藏的歌曲',
+                zhTw: '還沒有最愛歌曲',
                 ja: 'お気に入りの曲はまだありません',
               ),
             ),
@@ -74,9 +74,9 @@ class DownloadsPage extends ConsumerWidget {
       context,
       builder: (context) => LekisPanel(
         title: l10n.pick(
-          '下载收藏',
+          '下载喜欢',
           'Download Liked',
-          zhTw: '下載收藏',
+          zhTw: '下載最愛',
           ja: 'お気に入りをダウンロード',
         ),
         body: Column(
@@ -85,9 +85,9 @@ class DownloadsPage extends ConsumerWidget {
           children: [
             Text(
               l10n.pick(
-                '把 ${ids.length} 首收藏歌曲加入离线队列？已下载的会跳过。',
-                'Queue ${ids.length} liked songs for offline? Already downloaded ones will be skipped.',
-                zhTw: '把 ${ids.length} 首收藏歌曲加入離線佇列？已下載的會跳過。',
+                '把 ${ids.length} 首喜欢的歌曲加入离线队列？已下载的会跳过。',
+                'Queue ${ids.length} liked tracks for offline? Already downloaded ones will be skipped.',
+                zhTw: '把 ${ids.length} 首最愛歌曲加入離線佇列？已下載的會略過。',
                 ja: 'お気に入りの曲 ${ids.length} 曲をオフラインキューに追加しますか？ダウンロード済みの曲はスキップされます。',
               ),
             ),
@@ -95,10 +95,10 @@ class DownloadsPage extends ConsumerWidget {
               const SizedBox(height: LekisSpacing.sm),
               Text(
                 l10n.pick(
-                  '注意：你的收藏总数超过单次批量上限（$_lovedBatchCap 首），本次仅会加入前 $_lovedBatchCap 首，其余请稍后分批下载。',
-                  'Note: You have more than $_lovedBatchCap liked songs. Only the first $_lovedBatchCap will be queued in this batch.',
+                  '注意：你的喜欢总数超过单次批量上限（$_lovedBatchCap 首），本次仅会加入前 $_lovedBatchCap 首，其余请稍后分批下载。',
+                  'Note: You have more than $_lovedBatchCap liked tracks. Only the first $_lovedBatchCap will be queued in this batch.',
                   zhTw:
-                      '注意：你的收藏總數超過單次批次上限（$_lovedBatchCap 首），本次僅會加入前 $_lovedBatchCap 首，其餘請稍後分批下載。',
+                      '注意：你的最愛總數超過單次批次上限（$_lovedBatchCap 首），本次僅會加入前 $_lovedBatchCap 首，其餘請稍後分批下載。',
                   ja: '注意：お気に入り曲が 1 回のバッチ上限（$_lovedBatchCap 曲）を超えています。今回は最初の $_lovedBatchCap 曲のみキューに追加されます。',
                 ),
                 style: Theme.of(context).textTheme.bodySmall

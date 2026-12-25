@@ -36,7 +36,7 @@ abstract final class EqualizerStrings {
   static String get enabledHint => L10n.tr(
     '关闭时完全旁路，不改变任何样本',
     'Completely bypassed when off',
-    zhTw: '關閉時完全旁路，不改變任何取樣',
+    zhTw: '關閉時完全略過，不改變任何取樣',
     ja: 'オフ時は完全にバイパスされ音声を加工しません',
   );
 
@@ -72,9 +72,9 @@ abstract final class EqualizerStrings {
       L10n.tr('频段增益', 'Bands', zhTw: '頻段增益', ja: 'バンドゲイン');
   static const bandRange = '31 Hz – 16 kHz';
   static String get bandsHint => L10n.tr(
-    '上下拖动滑杆微调；手动调整后会变为“自定义”。',
-    'Drag sliders to adjust; manual changes switch to Custom.',
-    zhTw: '上下拖曳滑桿微調；手動調整後會切換為「自訂」。',
+    '上下拖动滑杆微调；手动调整后会变为「自定义」',
+    'Drag sliders to adjust; manual changes switch to Custom',
+    zhTw: '上下拖曳滑桿微調；手動調整後會切換為「自訂」',
     ja: 'スライダーを上下に動かして微調整します。手動変更時はカスタムになります。',
   );
 
@@ -87,19 +87,19 @@ abstract final class EqualizerStrings {
   static String get sharedOnly => L10n.tr(
     '均衡器仅在共享输出模式生效',
     'EQ applies in Shared output mode only',
-    zhTw: '等化器僅於共享輸出模式生效',
+    zhTw: '等化器僅於共用輸出模式生效',
     ja: 'イコライザーは共有出力モード時のみ有効です',
   );
   static String get sharedOnlyHint => L10n.tr(
-    '独占 / 比特完美模式会跳过 DSP，以保持源码位模式；需要 EQ 时请切换到共享模式。',
-    'Exclusive / bit-perfect mode bypasses DSP; switch to Shared mode to use EQ.',
-    zhTw: '獨佔 / 位元完美模式會略過 DSP 以維持原始訊號；需使用 EQ 請切回共享模式。',
+    '独占 / 比特完美模式会跳过 DSP，以保持源码位模式；需要 EQ 时请切换到共享模式',
+    'Exclusive / bit-perfect mode bypasses DSP; switch to Shared mode to use EQ',
+    zhTw: '獨佔 / 位元完美模式會略過 DSP 以維持原始訊號；需使用 EQ 請切回共用模式',
     ja: '排他・ビットパーフェクトモードは DSP をバイパスします。EQ を使うには共有モードへ切り替えてください。',
   );
   static String get exclusiveActive => L10n.tr(
     '当前是独占输出模式，均衡器不会生效。切回共享模式后会自动应用。',
     'Exclusive output mode is active, so EQ is bypassed until you switch back to Shared.',
-    zhTw: '目前為獨佔輸出模式，等化器不會生效；切回共享模式後將自動套用。',
+    zhTw: '目前為獨佔輸出模式，等化器不會生效；切回共用模式後將自動套用。',
     ja: '現在排他出力モードのため EQ はバイパスされています。共有モードに戻すと自動適用されます。',
   );
 
@@ -561,7 +561,7 @@ class _AudiophileDspTilesState extends ConsumerState<AudiophileDspTiles> {
           subtitle: l10n.pick(
             '模拟音箱自然声场减少听觉疲劳（独占模式自动旁路）',
             'Simulates natural speaker staging (bypassed in Exclusive mode)',
-            zhTw: '模擬喇叭自然音場減少聽覺疲勞（獨佔模式自動旁路）',
+            zhTw: '模擬喇叭自然音場減少聽覺疲勞（獨佔模式自動略過）',
             ja: '自然な音場を再現し聴き疲れを軽減（排他モード時はバイパス）',
           ),
           value: _crossfeedOn,
@@ -617,7 +617,7 @@ class _AudiophileDspTilesState extends ConsumerState<AudiophileDspTiles> {
           hint: l10n.pick(
             '微调立体声左右声道增益（独占模式旁路）',
             'Fine-tune stereo L/R balance (bypassed in Exclusive mode)',
-            zhTw: '微調立體聲左右聲道增益（獨佔模式旁路）',
+            zhTw: '微調立體聲左右聲道增益（獨佔模式略過）',
             ja: '左右の音量バランスを調整（排他モード時はバイパス）',
           ),
           trailing: Row(
@@ -661,7 +661,7 @@ class _AudiophileDspTilesState extends ConsumerState<AudiophileDspTiles> {
               : l10n.pick(
                   '仅在独占比特完美模式生效；共享模式自动转高精度 PCM',
                   'Applies in Exclusive mode only; Shared mode decodes to PCM',
-                  zhTw: '僅在獨佔位元完美模式生效；共享模式自動轉高精度 PCM',
+                  zhTw: '僅在獨佔位元完美模式生效；共用模式自動轉高精度 PCM',
                   ja: '排他モード専用。共有モードでは高精度 PCM に変換されます',
                 ),
           value: _dopOn,

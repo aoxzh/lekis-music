@@ -49,10 +49,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get settingsWriteSharedIndex => '写入共享扫描索引';
 
   @override
-  String get settingsWriteEnrichSidecars => '补全结果写入音源目录';
+  String get settingsWriteEnrichSidecars => '补全结果写入音源文件夹';
 
   @override
-  String get settingsSidecarBackfillNow => '立即写回已有封面与歌词到目录';
+  String get settingsSidecarBackfillNow => '立即写回已有补全结果';
 
   @override
   String get desktopLyricsTitle => '桌面歌词';
@@ -101,7 +101,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get syncChannelHint =>
-      '选择一个所有设备都能访问的文件系统音源（如 NAS 的 SMB / WebDAV 共享）。Lekis 会在其 .lekis/sync/ 目录下写入增量操作日志，不需要服务器或账号。';
+      '选择一个所有设备都能访问的文件系统音源（如 NAS 的 SMB / WebDAV 共享）。月兔音乐会在其 .lekis/sync/ 目录下写入增量操作日志，不需要服务器或账号。';
 
   @override
   String get syncSourceLabel => '用于同步的音源';
@@ -114,7 +114,7 @@ class AppLocalizationsZh extends AppLocalizations {
       '还没有可用的文件系统音源（本地文件夹 / SMB / WebDAV / NFS / SFTP）。';
 
   @override
-  String get syncAddSourceHint => '先在「音源」页添加 NAS 共享目录，再回来这里选择。';
+  String get syncAddSourceHint => '先在「音源」页添加 NAS 共享目录，再回来这里选择';
 
   @override
   String get syncSectionStatus => '同步状态';
@@ -135,7 +135,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get syncAutoOnLaunch => '启动时自动同步';
 
   @override
-  String get syncAutoOnLaunchHint => '打开 Lekis 时自动与所选目录同步一次';
+  String get syncAutoOnLaunchHint => '打开月兔音乐时自动与所选目录同步一次';
 
   @override
   String get syncNeverSynced => '尚未同步过';
@@ -145,7 +145,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get syncWhatIsSyncedBody =>
-      '喜欢、1–5 星评分、歌单与排序、播放次数、歌词偏移量与手工标签覆盖；音频文件与本机设置不同步。';
+      '喜欢、1–5 星评分、歌单与排序、播放次数、歌词偏移量与自定义标签；音频文件与本机设置不同步。';
 
   @override
   String syncReport(int pushed, int pulled, int applied) {
@@ -208,7 +208,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get enrichEmptyTitle => '没有需要确认的内容';
 
   @override
-  String get enrichEmptyBody => 'Lekis 自动找到的封面、歌词和标签，把握不大时会放在这里等你确认。';
+  String get enrichEmptyBody => '月兔音乐自动找到的封面、歌词和标签，把握不大时会放在这里等你确认。';
 
   @override
   String get enrichLoadFailed => '读取待确认列表失败';
@@ -371,8 +371,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get radioCustomEmpty => '还没有自定义电台';
 
   @override
-  String get radioCustomEmptyBody =>
-      '添加一个 http/https 流地址，或者直接粘贴 M3U / PLS 播放列表。';
+  String get radioCustomEmptyBody => '添加一个 http/https 流地址，或者直接粘贴 M3U / PLS 歌单。';
 
   @override
   String get radioRecentEmpty => '还没有播放过电台';
@@ -412,7 +411,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String radioDeleteBody(String name) {
-    return '“$name”会从本机删除，收藏记录也会一起移除。';
+    return '「$name」会从本机删除，收藏记录也会一起移除。';
   }
 
   @override
@@ -564,7 +563,7 @@ class AppLocalizationsZh extends AppLocalizations {
       '安装音源插件后，可在「搜索」中选择对应音源。也可以使用插件作者提供的 ZIP 安装包或 HTTPS 下载链接。';
 
   @override
-  String get pluginInstallHint => '插件包根目录需要有 plugin.json，也可以放在唯一的顶层文件夹里。';
+  String get pluginInstallHint => '插件包根目录需要有 plugin.json，也可以放在唯一的顶层文件夹里';
 
   @override
   String get pluginInstallCancel => '取消';
@@ -614,7 +613,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String pluginRemoveBody(String name) {
-    return '将删除“$name”及其插件数据，此操作不可撤销。';
+    return '将删除「$name」及其插件数据，此操作不可撤销。';
   }
 
   @override
@@ -720,7 +719,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get pluginPluginDir => '本地插件文件夹';
 
   @override
-  String get pluginPluginDirHint => '把插件文件夹或 .zip 放到这里也可以在下次启动时被扫描到。';
+  String get pluginPluginDirHint => '把插件文件夹或 .zip 放到这里也可以在下次启动时被扫描到';
 
   @override
   String get pluginCopyPath => '复制路径';
@@ -1074,10 +1073,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get connectNearby => '局域网里的设备';
 
   @override
-  String get connectNearbyHint => '两台设备都要打开 Lekis，并且连同一个网络';
+  String get connectNearbyHint => '两台设备都要打开月兔音乐，并且连同一个网络';
 
   @override
-  String get connectNoDevices => '还没发现设备。可以先在另一台设备上打开 Lekis，或者按地址添加。';
+  String get connectNoDevices => '还没发现设备。可以先在另一台设备上打开月兔音乐，或者按地址添加。';
 
   @override
   String get connectSearching => '正在查找…';
@@ -1147,7 +1146,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get connectUnreachable =>
-      '连不上这台设备：请在它上面打开 Lekis（手机要在前台或正在播放），并确认两台设备在同一个网络';
+      '连不上这台设备：请在它上面打开月兔音乐（手机要在前台或正在播放），并确认两台设备在同一个网络';
 
   @override
   String get connectTransferTitle => '在这台设备上播放';
@@ -1184,7 +1183,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get connectPickerEmpty =>
-      '局域网里还没发现别的 Lekis。在另一台设备上打开 Lekis（同一个网络），它就会出现在这里。';
+      '局域网里还没发现别的月兔音乐。在另一台设备上打开月兔音乐（同一个网络），它就会出现在这里。';
 
   @override
   String get connectThisDeviceNow => '正在这台设备上播放';
@@ -1317,8 +1316,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get connectSpatialDevicesHeader => '参与设备与声道微调';
 
   @override
-  String get connectSpatialEmptyHint =>
-      '在另一台设备上打开同一局域网下的 Lekis，即可勾选组建立体声或空间环绕。';
+  String get connectSpatialEmptyHint => '在另一台设备上打开同一局域网下的月兔音乐，即可勾选组建立体声或空间环绕';
 
   @override
   String get connectSpatialNeedDevices => '请至少勾选一台设备参与声场';
@@ -1376,12 +1374,12 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String playlistDeleteSmartBody(String name) {
-    return '“$name”和它的规则会被删除，曲目文件不受影响。';
+    return '「$name」和它的规则会被删除，曲目文件不受影响。';
   }
 
   @override
   String playlistDeleteBody(String name) {
-    return '“$name”会被删除，曲目文件不受影响。';
+    return '「$name」会被删除，曲目文件不受影响。';
   }
 
   @override
@@ -1391,7 +1389,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String playlistDeleted(String name) {
-    return '已删除“$name”';
+    return '已删除「$name」';
   }
 
   @override
@@ -1619,17 +1617,17 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String playlistCreatedAndAdded(String name) {
-    return '已新建“$name”并添加';
+    return '已新建「$name」并添加';
   }
 
   @override
   String playlistAddedTo(String name) {
-    return '已添加到“$name”';
+    return '已添加到「$name」';
   }
 
   @override
   String playlistAlreadyIn(String name) {
-    return '“$name”里已经有这首歌了';
+    return '「$name」里已经有这首歌了';
   }
 
   @override
@@ -1764,12 +1762,11 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get playlistM3uExportHint =>
-      '文件是 UTF-8 编码的 .m3u8，可以复制后粘贴到别处，或直接保存到设备。';
+  String get playlistM3uExportHint => '文件是 UTF-8 编码的 .m3u8，可以复制后粘贴到别处，或直接保存到设备';
 
   @override
   String get playlistXspfExportHint =>
-      '文件是 UTF-8 编码的 .xspf（XML），适合保留艺人/标题并导入其他播放器。';
+      '文件是 UTF-8 编码的 .xspf（XML），适合保留艺人/标题并导入其他播放器';
 
   @override
   String get playlistCopy => '复制';
@@ -1783,7 +1780,7 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get playlistPickPlaylistFile => '选择播放列表';
+  String get playlistPickPlaylistFile => '选择歌单';
 
   @override
   String get playlistImportNoContent => '请选择歌单文件或粘贴内容';
@@ -1796,7 +1793,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get playlistImportHint =>
-      '把 .m3u / .m3u8 / .xspf 的内容粘贴到这里，或者点上面的“选择文件”';
+      '把 .m3u / .m3u8 / .xspf 的内容粘贴到这里，或者点上面的「选择文件」';
 
   @override
   String get playlistImporting => '导入中…';
@@ -1914,7 +1911,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get playlistSyncFromServerTitle => '选择要同步的媒体服务器';
 
   @override
-  String get playlistSyncFromServerHint => '拉取服务器上的歌单并在本地建立双向同步关联。';
+  String get playlistSyncFromServerHint => '拉取服务器上的歌单并在本地建立双向同步关联';
 
   @override
   String get playlistSyncAllServers => '同步全部媒体服务器';
@@ -1931,7 +1928,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String playlistPushToServerHint(String name) {
-    return '将在所选媒体服务器上创建「$name」并建立双向写回绑定（仅包含属于该服务器的曲目）。';
+    return '将在所选媒体服务器上创建「$name」并建立双向写回绑定（仅包含属于该服务器的曲目）';
   }
 
   @override
@@ -1998,7 +1995,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get settingsSetupBody =>
-      '添加这台设备上的音乐文件夹，或者连接 NAS / 媒体服务器。Lekis 会自动扫描并整理。';
+      '添加这台设备上的音乐文件夹，或者连接 NAS / 媒体服务器。月兔音乐会自动扫描并整理。';
 
   @override
   String get settingsSetupAction => '添加音乐';
@@ -2051,7 +2048,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get settingsModeExclusive => '独占';
 
   @override
-  String get settingsModeSharedHint => '和其他应用一起出声，系统会混音并可能重采样。';
+  String get settingsModeSharedHint => '和其他应用一起出声，系统会混音并可能重采样';
 
   @override
   String get settingsModeExclusiveHint =>
@@ -2065,7 +2062,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get settingsUsbBitPerfectHint =>
-      '绕过系统混音器，按原始采样率和位深直送 USB DAC（优先使用 Android 14+ 原生比特完美混音器，系统未提供时自动启用底层 USB Audio UAC1/UAC2 直出驱动）。直出时播放器音量、ReplayGain、均衡器和淡入淡出不生效，也没有无缝播放。';
+      '绕过系统混音器，按原始采样率和位深直送 USB DAC（优先 Android 14+ 原生模式，否则启用 USB Audio 直出）。启用时音量、ReplayGain、均衡器、淡入淡出与无缝播放不可用。';
 
   @override
   String get settingsUsbStatus => '直出状态';
@@ -2110,27 +2107,25 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get settingsUsbBypassedNote => '音量、ReplayGain、均衡器、淡入淡出已旁路；无缝播放不可用。';
+  String get settingsUsbBypassedNote => '播放器音量、ReplayGain、均衡器与淡入淡出不生效；无缝播放不可用';
 
   @override
   String get settingsUsbMixerDefaultNote =>
-      '已按文件采样率锁定 USB 混音器。播放器里的音量、ReplayGain、均衡器和淡入淡出被旁路。手机没有声明比特完美透传，系统音量可能仍然生效。';
+      '已按曲目采样率锁定 USB 混音器，播放器音量、ReplayGain、均衡器与淡入淡出不生效。该设备未声明直通模式，系统音量可能仍会影响输出。';
 
   @override
-  String get settingsUsbResampledNote =>
-      '这首的采样率不在设备列表里，已锁定到列表中的整数倍并在解码时重采样。音量和均衡器仍然生效。这不是比特完美。';
+  String get settingsUsbResampledNote => '设备不支持此采样率，已锁定至整数倍并重采样播放；音量和均衡器仍生效。';
 
   @override
-  String get settingsUsbRateLockedNote =>
-      '已锁定到设备列出的采样率，样本仍经过普通混音。音量和均衡器仍然生效。这不是比特完美。';
+  String get settingsUsbRateLockedNote => '已锁定至设备支持的采样率，仍经系统混音输出；音量和均衡器仍生效。';
 
   @override
   String get settingsUsbRateLockReadyNote =>
-      '这台设备没有声明比特完美混音器。播放时仍会把 DAC 锁到曲目采样率，或锁到它的整数倍。';
+      '该设备未声明比特完美混音器，播放时仍会尽量锁定 DAC 至曲目采样率或其整数倍。';
 
   @override
   String get settingsUsbPermissionNote =>
-      '请在系统弹窗中授予 USB 访问权限以启用底层比特完美直出（保留 DAC 自身硬件音量；若此前取消过，可重新开关或拔插再次弹窗）。授权前会先回退到系统锁频输出。';
+      '请在系统弹窗中授予 USB 访问权限以启用直出（保留 DAC 硬件音量；若此前取消，可重新开关或拔插再次请求）。授权前将使用系统锁频输出。';
 
   @override
   String get settingsGapless => '无缝播放';
@@ -2139,7 +2134,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get settingsVideo => '视频播放';
 
   @override
-  String get settingsVideoHint => '在曲目菜单显示“观看视频”；官方「视频播放」插件默认开启，关闭后隐藏整个入口';
+  String get settingsVideoHint => '在曲目菜单显示「观看视频」；官方「视频播放」插件默认开启，关闭后隐藏整个入口';
 
   @override
   String get settingsGaplessHint => '去掉曲目之间的静音间隙，现场专辑和古典乐更连贯';
@@ -2218,7 +2213,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get settingsLanguage => '语言';
 
   @override
-  String get settingsLanguageHint => '切换界面语言（简体中文 / English），立即生效';
+  String get settingsLanguageHint => '切换应用界面语言，立即生效';
 
   @override
   String get settingsLanguageSystem => '跟随系统';
@@ -2240,8 +2235,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get settingsTabBarStyle => '显示样式';
 
   @override
-  String get settingsTabBarStyleHint =>
-      '液态玻璃为悬浮导航、迷你播放器、索引条与胶囊按钮提供通透高光与弹簧动效；扁平更利落、开销更低。';
+  String get settingsTabBarStyleHint => '液态玻璃呈现通透高光与弹簧动效；扁平更简洁、开销更低';
 
   @override
   String get settingsTabBarLiquid => '液态玻璃';
@@ -2281,7 +2275,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get settingsLyricsPresets => '歌词舞台预设';
 
   @override
-  String get settingsLyricsStageHint => '经典逐行滚动，对页呈现相邻两句，声部按歌词标记展示对唱与和声。';
+  String get settingsLyricsStageHint => '经典逐行滚动，对页呈现相邻两句，声部按歌词标记展示对唱与和声';
 
   @override
   String get settingsStyleClassic => '经典';
@@ -2381,7 +2375,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get settingsDesktopTrayEnabledHint =>
-      '在 Windows 通知区域显示 Lekis，可右键控制播放，双击恢复窗口。';
+      '在 Windows 通知区域显示月兔音乐，可右键控制播放，双击恢复窗口';
 
   @override
   String get settingsDesktopTrayCloseToTray => '关闭窗口时最小化到托盘';
@@ -2460,7 +2454,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get settingsStorage => '存储管理';
 
   @override
-  String get settingsStorageHint => '按类别查看空间占用、设置 NAS 流媒体缓存上限并一键清理';
+  String get settingsStorageHint => '按类别查看空间占用、设置 NAS 串流缓存上限并清理缓存';
 
   @override
   String get settingsStorageTotalUsed => '总占用空间';
@@ -2497,13 +2491,13 @@ class AppLocalizationsZh extends AppLocalizations {
   String get settingsStorageCategoryDatabase => '资料库数据库';
 
   @override
-  String get settingsStorageDatabaseHint => '保存曲库索引、歌单与设置，不支持清理';
+  String get settingsStorageDatabaseHint => '保存资料库索引、歌单与设置，不支持清理';
 
   @override
   String get settingsStorageClear => '清理';
 
   @override
-  String get settingsStorageClearAllCaches => '一键清理全部缓存';
+  String get settingsStorageClearAllCaches => '清理全部缓存';
 
   @override
   String get settingsStorageClearAllCachesHint =>
@@ -2531,26 +2525,26 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get settingsWriteEnrichSidecarsHint =>
-      '在专辑/歌曲目录保存 cover.jpg、同名 .lrc 与 .lekis-meta.json（标签覆盖、歌词偏移与无匹配缓存），供其它设备直接复用；只读共享与媒体服务器自动跳过';
+      '在专辑或曲目文件夹保存 cover.jpg、同名 .lrc 与 .lekis-meta.json（自定义标签、歌词偏移与缓存），供其他设备复用；只读共享与媒体服务器自动跳过';
 
   @override
   String get settingsSidecarBackfillDone =>
-      '已开启 · 封面/歌词与 .lekis-meta.json 会在补全和编辑后自动写入目录，已有结果已写回';
+      '已开启 · 封面、歌词与 .lekis-meta.json 会在补全和编辑后自动写入文件夹，已有结果已写回';
 
   @override
   String get settingsSidecarBackfillPending =>
-      '已开启 · 正在或将在后台把已有补全结果写回目录（离线 NAS 会在下次启动自动重试）';
+      '已开启 · 正在后台把已有补全结果写回文件夹（离线 NAS 会在下次启动自动重试）';
 
   @override
   String get settingsSidecarBackfillNowHint =>
-      '把本机已补全的封面、歌词与标签修改补写到可写的本地和 NAS 目录，方便其它设备直接复用';
+      '把本机已补全的封面、歌词与标签修改写回可写的本地和 NAS 文件夹，供其他设备直接复用';
 
   @override
-  String get settingsSidecarBackfillStarted => '已开始在后台写回侧车文件，只读共享会自动跳过';
+  String get settingsSidecarBackfillStarted => '已开始在后台写回封面与歌词文件，只读共享会自动跳过';
 
   @override
   String get settingsWriteSharedIndexHint =>
-      '扫完后在音源根目录保存 .lekis/index/ 标签缓存，其它设备首次扫同一 NAS 或移动硬盘时免重读音频文件';
+      '扫完后在音源根目录保存 .lekis/index/ 标签缓存，其他设备首次扫同一 NAS 或移动硬盘时免重读音频文件';
 
   @override
   String settingsPendingCount(int n) {
@@ -2595,7 +2589,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get settingsScrobbleUsername => '用户名';
 
   @override
-  String get settingsScrobbleNowPlaying => '发送“正在播放”';
+  String get settingsScrobbleNowPlaying => '发送「正在播放」';
 
   @override
   String get settingsScrobbleNowPlayingHint => '播放开始时把当前曲目显示在服务上';
@@ -2646,7 +2640,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get settingsDiagnosticLogs => '诊断日志';
 
   @override
-  String get settingsDiagnosticLogsHint => '查看最近的核心日志并复制；敏感字段已自动打码';
+  String get settingsDiagnosticLogsHint => '查看最近的核心日志并复制；敏感字段已自动脱敏';
 
   @override
   String get settingsAbout => '关于';
@@ -2667,7 +2661,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get settingsReportBug => '提交 Bug / 反馈建议';
 
   @override
-  String get settingsReportBugHint => '附带诊断包，一键在 GitHub 提交问题或建议';
+  String get settingsReportBugHint => '附带诊断包，在 GitHub 提交问题或建议';
 
   @override
   String get settingsReportProblem => '反馈问题';
@@ -2700,8 +2694,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get settingsReportProblemOpenIssue => '在 GitHub 提交 Issue';
 
   @override
-  String get settingsReportProblemSaveHint =>
-      '保存后把 zip 拖进 GitHub Issue 的附件框即可。';
+  String get settingsReportProblemSaveHint => '保存后把 zip 拖进 GitHub Issue 的附件框即可';
 
   @override
   String get settingsReportProblemSaved => '诊断包已保存';
@@ -2760,7 +2753,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get settingsRestartingToUpdate => '正在重启并应用更新…';
 
   @override
-  String get settingsUpdateReadyHint => '新版本已校验并解压完成，重启应用即可生效。';
+  String get settingsUpdateReadyHint => '新版本已校验并解压完成，重启应用即可生效';
 
   @override
   String get settingsVerifyingUpdate => '正在校验 SHA-256…';
@@ -2830,7 +2823,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get sourcesEmptyTitle => '还没有音源';
 
   @override
-  String get sourcesEmptyBody => '添加一个本地文件夹、NAS 共享或媒体服务器，Lekis 会自动整理你的音乐。';
+  String get sourcesEmptyBody => '添加一个本地文件夹、NAS 共享或媒体服务器，月兔音乐会自动整理你的音乐。';
 
   @override
   String get sourcesLoadFailed => '读取音源列表失败';
@@ -2839,7 +2832,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get sourcesRetry => '重试';
 
   @override
-  String get sourcesSelectHint => '选择左侧的音源查看详情，或添加一个新的音源。';
+  String get sourcesSelectHint => '选择左侧的音源查看详情，或添加一个新的音源';
 
   @override
   String get sourcesReachable => '在线';
@@ -2982,7 +2975,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String sourcesDeleteBody(String name) {
-    return '“$name”和它的曲目索引会被删除，已保存的密码也会一并清掉。这个操作不能撤销。';
+    return '「$name」和它的曲目索引会被删除，已保存的密码也会一并清掉。这个操作不能撤销。';
   }
 
   @override
@@ -3041,13 +3034,13 @@ class AppLocalizationsZh extends AppLocalizations {
   String get sourcesRecommended => '推荐';
 
   @override
-  String get sourcesKindLocalFeaturedHint => '选一个放音乐的文件夹，Lekis 会扫描里面所有的子文件夹';
+  String get sourcesKindLocalFeaturedHint => '选一个放音乐的文件夹，月兔音乐会扫描里面所有的子文件夹';
 
   @override
   String get sourcesGroupThisDevice => '这台设备';
 
   @override
-  String get sourcesGroupNetwork => '网络上的音乐库';
+  String get sourcesGroupNetwork => '网络资料库';
 
   @override
   String get sourcesGroupNetworkBody =>
@@ -3060,7 +3053,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get sourcesGroupMediaServer => '媒体服务器';
 
   @override
-  String get sourcesLocalFormBody => '选一个放音乐的文件夹，Lekis 会扫描里面所有的子文件夹并自动整理。';
+  String get sourcesLocalFormBody => '选一个放音乐的文件夹，月兔音乐会扫描里面所有的子文件夹并自动整理。';
 
   @override
   String get sourcesAddAndScan => '添加并扫描';
@@ -3213,7 +3206,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get sourcesNewPrivateKey => '新私钥';
 
   @override
-  String get sourcesKeySavedNotice => '私钥已保存，不需要重新粘贴。需要修改时点“替换私钥”。';
+  String get sourcesKeySavedNotice => '私钥已保存，不需要重新粘贴。需要修改时点「替换私钥」。';
 
   @override
   String get sourcesReplaceKey => '替换私钥';
@@ -3231,10 +3224,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get sourcesListingShares => '正在读取…';
 
   @override
-  String get sourcesSharesHint => '填好主机和账号（或打开访客）后，点“列出共享”直接选，不用手打。';
+  String get sourcesSharesHint => '填好主机和账号（或打开访客）后，点「列出共享」直接选，不用手打';
 
   @override
-  String get sourcesExportsHint => '填好主机后，点“列出导出”直接选。';
+  String get sourcesExportsHint => '填好主机后，点「列出导出」直接选';
 
   @override
   String get sourcesNoShares => '服务器没有返回可用的共享，请手动填写。';
@@ -3312,10 +3305,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get sourcesHidePassword => '隐藏密码';
 
   @override
-  String get sourcesCredentialNotice => '密码只交给 Lekis 核心保存，不会写进界面层的任何文件。';
+  String get sourcesCredentialNotice => '密码只交给月兔音乐核心保存，不会写进界面层的任何文件。';
 
   @override
-  String get sourcesCredentialSavedNotice => '密码已保存，不需要重新输入。需要修改时点“替换密码”。';
+  String get sourcesCredentialSavedNotice => '密码已保存，不需要重新输入。需要修改时点「替换密码」。';
 
   @override
   String get sourcesReplacePassword => '替换密码';
@@ -3379,18 +3372,18 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get sourcesAudioPermissionDenied =>
-      '需要“音乐和音频”权限才能读取本机音乐。请在系统设置里允许后再试。';
+      '需要「音乐和音频」权限才能读取本机音乐。请在系统设置里允许后再试。';
 
   @override
   String get sourcesAndroidContentUri =>
-      '这个文件夹是通过系统存储框架选择的，Lekis 暂时还不能直接读取。请选择“内部存储”下的普通文件夹，例如 Music。';
+      '这个文件夹是通过系统存储框架选择的，月兔音乐暂时还不能直接读取。请选择「内部存储」下的普通文件夹，例如 Music。';
 
   @override
   String get sourcesAndroidPermissionTitle => '需要访问音乐文件';
 
   @override
   String get sourcesAndroidPermissionBody =>
-      'Lekis 需要“音乐和音频”权限才能读取这个文件夹。请在系统设置 → 应用 → Lekis → 权限 中允许，然后回来重新扫描。';
+      '月兔音乐需要「音乐和音频」权限才能读取这个文件夹。请在系统设置 → 应用 → 月兔音乐 → 权限 中允许，然后回来重新扫描。';
 
   @override
   String get sourcesOk => '知道了';
@@ -3441,7 +3434,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get sourcesErrUnknown => '操作失败';
 
   @override
-  String get appFailedToStartLekis => 'Lekis 启动失败';
+  String get appFailedToStartLekis => '月兔音乐启动失败';
 
   @override
   String get appLekisMusic => '月兔音乐';
@@ -3674,7 +3667,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get downloadsDownloadFailedTapToRetry => '下载失败，可重试';
 
   @override
-  String get downloadsDownloadLiked => '下载收藏';
+  String get downloadsDownloadLiked => '下载喜欢';
 
   @override
   String get downloadsDownloadTopN50 => '下载最常听 50 首';
@@ -3812,7 +3805,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String downloadsTheCachedFileForWill(Object title) {
-    return '“$title”的缓存文件会被删除，之后需要重新下载。';
+    return '「$title」的缓存文件会被删除，之后需要重新下载。';
   }
 
   @override
@@ -3995,11 +3988,11 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get libraryAddALocalFolderNas =>
-      '在“音源”里添加本地文件夹、NAS 共享或媒体服务器，Lekis 会自动建立索引。';
+      '在「音源」里添加本地文件夹、NAS 共享或媒体服务器，月兔音乐会自动建立索引。';
 
   @override
   String get libraryAddALocalFolderOr =>
-      '先在“音源”里添加本地文件夹或 NAS，扫描完成后就能检查封面、歌词、标签和重复歌曲。';
+      '先在「音源」里添加本地文件夹或 NAS，扫描完成后就能检查封面、歌词、标签和重复歌曲。';
 
   @override
   String get libraryAddAndScanAMusic => '添加并扫描一个音源后，这里会按文件夹显示音乐。';
@@ -4052,7 +4045,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get libraryChecksThatEveryFileCan =>
-      '扫描只检查每个文件能否打开并读取 1 个字节；不做频谱分析，也不会修改文件。NAS 上的大资料库可能需要几分钟。';
+      '扫描仅检查文件能否正常打开读取，不做频谱分析，也不会修改文件。NAS 大资料库可能需要几分钟。';
 
   @override
   String get libraryChooseArtworkImage => '选择封面图片';
@@ -4213,7 +4206,7 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get libraryFailedToUpdateFavoritePlease => '更新收藏失败，请稍后再试';
+  String get libraryFailedToUpdateFavoritePlease => '更新喜欢状态失败，请稍后再试';
 
   @override
   String get libraryFailedToUpdateRatingPlease => '更新评分失败，请稍后再试';
@@ -4262,10 +4255,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get libraryGetStarted => '开始使用';
 
   @override
-  String get libraryHealth => '库健康';
+  String get libraryHealth => '资料库检查';
 
   @override
-  String get libraryHealth2 => '库健康';
+  String get libraryHealth2 => '检查';
 
   @override
   String get libraryInvalidInput => '参数不合法';
@@ -4401,7 +4394,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get libraryNoSuspiciouslyLowBitratesOr =>
-      '没有发现码率或文件大小异常低的疑似假无损；这里只做简单启发式，不看频谱。';
+      '未发现码率或文件大小异常偏低的疑似假无损（仅按码率与文件大小粗略排查，不做频谱分析）。';
 
   @override
   String get libraryNoTracksAreMissingLyrics => '没有发现缺少歌词的曲目。';
@@ -4410,10 +4403,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get libraryNoTracksAvailableToDownload => '没有可下载的曲目';
 
   @override
-  String get libraryNoTracksWithComposerMetadata => '曲库中暂无带作曲家（Composer）标签的曲目';
+  String get libraryNoTracksWithComposerMetadata => '资料库中暂无带作曲家（Composer）标签的曲目';
 
   @override
-  String get libraryNoTracksWithYearMetadata => '曲库中暂无带年份标签的曲目';
+  String get libraryNoTracksWithYearMetadata => '资料库中暂无带年份标签的曲目';
 
   @override
   String get libraryNoUnreadableFiles => '没有不可读文件';
@@ -4508,7 +4501,7 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get libraryReturnToTheLibraryTo => '可以返回曲库切换音源。';
+  String get libraryReturnToTheLibraryTo => '可以返回资料库切换音源。';
 
   @override
   String get libraryRevertToFileTags => '还原为文件标签';
@@ -4526,7 +4519,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get librarySaveToLibraryOnlyChanges =>
-      '“仅保存到资料库”只改显示，不修改文件；留空的字段不会覆盖文件原值。';
+      '「仅保存到资料库」只改显示，不修改文件；留空的字段不会覆盖文件原值。';
 
   @override
   String librarySavedTagsForSongsTo(Object count) {
@@ -4573,10 +4566,10 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get librarySeparateMultipleArtistsWith => '多个艺人用 “ / ” 分隔';
+  String get librarySeparateMultipleArtistsWith => '多个艺人用 「 / 」 分隔';
 
   @override
-  String get librarySeparateMultipleGenresWith => '多个流派用 “;” 分隔';
+  String get librarySeparateMultipleGenresWith => '多个流派用 「;」 分隔';
 
   @override
   String libraryShowAllSongs(Object length) {
@@ -4670,7 +4663,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get libraryThisChangesTheAudioFile =>
-      '这一步会修改音频文件本身，不是只改资料库。\n\n写入前会在音频同目录生成 <文件名>.lekis-tags-backup.json 备份原标签；写入使用临时文件 + 原子替换，失败时会尝试自动恢复。';
+      '这一步会修改音频文件本身，不只是修改资料库。\n\n写入前会在同文件夹生成 <文件名>.lekis-tags-backup.json 备份原标签；写入采用临时文件安全替换，失败时自动恢复。';
 
   @override
   String libraryThisQueuesTheLikedSongs(Object total) {
@@ -5023,7 +5016,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get nowPlayingPasteLrcEnhancedLrcTtml =>
-      '粘贴 LRC / 增强 LRC / TTML，或直接写纯文本。保存后作为“手动”版本立即生效。';
+      '粘贴 LRC / 增强 LRC / TTML，或直接写纯文本。保存后作为「手动」版本立即生效。';
 
   @override
   String get nowPlayingPlainText => '纯文本';
@@ -5683,7 +5676,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get playlistMatchesTracksAgainstYourLibrary =>
-      '按曲名、艺人、专辑与时长自动匹配本地曲库，支持 iTunes Library XML、Spotify Playlist JSON 与 Exportify CSV。';
+      '按曲名、艺人、专辑与时长自动匹配本地资料库，支持 iTunes Library XML、Spotify Playlist JSON 与 Exportify CSV。';
 
   @override
   String get playlistMatching => '正在匹配…';
@@ -6131,7 +6124,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get radioSupportsASingleHttpHttps =>
-      '支持单条 http/https 流地址，也支持粘贴 M3U / PLS 播放列表。';
+      '支持单条 http/https 流地址，也支持粘贴 M3U / PLS 歌单。';
 
   @override
   String get searchAlbumCatalogue => '专辑目录';
@@ -6140,7 +6133,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get searchAlbums => '搜索专辑';
 
   @override
-  String get searchArtist => '歌手';
+  String get searchArtist => '艺人';
 
   @override
   String get searchBrowseSource => '浏览音源';
@@ -6161,14 +6154,14 @@ class AppLocalizationsZh extends AppLocalizations {
   String get searchEnterASongArtistOr => '输入歌名、艺人或歌曲链接。';
 
   @override
-  String get searchEnterAnAlbumArtistAnd => '请输入专辑、歌手和两位地区代码';
+  String get searchEnterAnAlbumArtistAnd => '请输入专辑、艺人和两位地区代码';
 
   @override
   String get searchFailedCheckTheToken => '查询失败，请检查令牌、地区或网络。令牌过期后需要更新。';
 
   @override
   String searchFor(Object name, Object query) {
-    return '在 $name 搜索“$query”';
+    return '在 $name 搜索「$query」';
   }
 
   @override
@@ -6182,7 +6175,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String searchNoResultsFor(Object query) {
-    return '没有找到“$query”';
+    return '没有找到「$query」';
   }
 
   @override
@@ -6260,7 +6253,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get settingsAndroidCannotExecuteExternalLlama =>
-      'Android 暂不支持直接运行外部 llama-server，建议使用局域网 Ollama 或 OpenAI 兼容接口';
+      'Android 暂不支持直接运行外部本地推理组件，建议使用局域网 Ollama 或 OpenAI 兼容接口';
 
   @override
   String get settingsApiBaseUrl => '接口地址 (Base URL)';
@@ -6279,7 +6272,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get settingsAppendUnplayedLibraryTracksWhen =>
-      '列表播完且未开循环时，自动从曲库续播相似 / 未听曲目';
+      '列表播完且未开循环时，自动从资料库续播相似 / 未听曲目';
 
   @override
   String get settingsArtworkApi => '专辑封面源';
@@ -6314,7 +6307,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get settingsAutomaticallyDiscoverStandardLocalMusic =>
-      '类似 VLC，启动后自动发现本机「音乐」等常见目录并增量同步新歌';
+      '启动后自动发现本机「音乐」等常见文件夹并增量同步新歌';
 
   @override
   String get settingsAutomaticallyResumePlaybackAfterRestoring =>
@@ -6359,7 +6352,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get settingsChooseFolderForExportedPlaylists => '选择保存歌单的文件夹';
 
   @override
-  String get settingsCircuitOpen => '已熔断';
+  String get settingsCircuitOpen => '暂停重试';
 
   @override
   String get settingsClearKey => '清除密钥';
@@ -6502,7 +6495,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get settingsExportsSettingsLovedRatingsPlay =>
-      '导出偏好设置、收藏、评分、播放次数、歌单文件夹、全部歌单与标签覆盖层（不含任何密码或密钥）';
+      '导出偏好设置、喜欢、评分、播放次数、歌单文件夹、全部歌单与自定义标签（不含任何密码或密钥）';
 
   @override
   String get settingsExtraHeadersOptionalKeyValue => '附加请求头（可选，每行 Key: Value）';
@@ -6558,7 +6551,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get settingsImportAPreviouslySavedLekis =>
-      '导入先前保存的 Lekis 全量备份文件并合并恢复资料库用户数据';
+      '导入先前保存的月兔音乐全量备份文件并合并恢复资料库用户数据';
 
   @override
   String settingsImportFailed(Object e) {
@@ -6621,7 +6614,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get settingsLlamaServerPath => 'llama-server 可执行文件路径';
 
   @override
-  String get settingsLlamaServerReadyTapTo => '已检测到 llama-server（点此自定义路径）';
+  String get settingsLlamaServerReadyTapTo => '本地推理组件已就绪（点此自定义路径）';
 
   @override
   String get settingsLocalDlnaReceiver => '本机 DLNA 投屏接收端';
@@ -6712,7 +6705,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get settingsNoLocalLlamaServerFound =>
-      '未检测到本地 llama-server；首次启动将自动下载官方预编译运行时（约 16–25 MB），也可点此自定义路径';
+      '未检测到本地推理组件；首次启动将自动下载官方运行时（约 16–25 MB），也可点此自定义路径';
 
   @override
   String get settingsNoLogsYet => '暂无日志';
@@ -6779,7 +6772,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get settingsPermanentCache => '永久翻译缓存';
 
   @override
-  String get settingsPickLekisBackupJson => '选择 Lekis 全量备份文件';
+  String get settingsPickLekisBackupJson => '选择月兔音乐全量备份文件';
 
   @override
   String get settingsPlainLrc => '纯文本 / LRC';
@@ -6794,8 +6787,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get settingsPostJsonBody => 'POST JSON 请求体模板';
 
   @override
-  String get settingsPreparingRuntimeAndStartingLocal =>
-      '正在准备本地运行时并启动模型（首次将自动下载 llama-server）…';
+  String get settingsPreparingRuntimeAndStartingLocal => '正在准备本地推理组件并启动模型…';
 
   @override
   String get settingsPresetName => '预设名称';
@@ -6807,7 +6799,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get settingsProvider => '提供方';
 
   @override
-  String get settingsProviderCircuitBreakersReset => '已重置提供方熔断状态';
+  String get settingsProviderCircuitBreakersReset => '已重置提供方重试限制';
 
   @override
   String get settingsQueryParameterName => 'Query 参数名';
@@ -6833,7 +6825,7 @@ class AppLocalizationsZh extends AppLocalizations {
       '播客单集播完后自动删除已下载的离线音频以释放空间';
 
   @override
-  String get settingsResetBreakers => '重置熔断';
+  String get settingsResetBreakers => '重置重试限制';
 
   @override
   String get settingsResponseParsing => '响应解析模式';
@@ -6849,7 +6841,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String settingsRestoreSettingsLovedRatingsPlay(Object name) {
-    return '将从「$name」恢复非敏感偏好设置、收藏/评分/播放记录、歌单文件夹、全部歌单与标签覆盖层。现有资料库曲目不会被删除。是否继续？';
+    return '将从「$name」恢复非敏感偏好设置、喜欢/评分/播放记录、歌单文件夹、全部歌单与自定义标签。现有资料库曲目不会被删除。是否继续？';
   }
 
   @override
@@ -6861,7 +6853,7 @@ class AppLocalizationsZh extends AppLocalizations {
     Object playlistItemsRestored,
     Object overlaysRestored,
   ) {
-    return '恢复完成：设置 $settingsRestored 项 · 曲目状态 $userStatesRestored 首 · 文件夹 $foldersRestored 个 · 歌单 $playlistsRestored 张（$playlistItemsRestored 首）· 标签覆盖 $overlaysRestored 项';
+    return '恢复完成：设置 $settingsRestored 项 · 曲目状态 $userStatesRestored 首 · 文件夹 $foldersRestored 个 · 歌单 $playlistsRestored 张（$playlistItemsRestored 首）· 自定义标签 $overlaysRestored 项';
   }
 
   @override
@@ -6871,7 +6863,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get settingsRunTest => '开始测试';
 
   @override
-  String get settingsRunningFromAReadOnly => '当前从只读镜像运行，请先拖入“应用程序”后再在线更新';
+  String get settingsRunningFromAReadOnly => '当前从只读镜像运行，请先拖入「应用程序」后再在线更新';
 
   @override
   String get settingsSaveCurrentAppearance => '保存当前组合';
@@ -6900,7 +6892,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get settingsScanningLocalMusicFolders => '正在扫描本机音乐目录…';
 
   @override
-  String get settingsScrapingStrategy => '刮削策略（类 Jellyfin 加速）';
+  String get settingsScrapingStrategy => '元数据与缓存';
 
   @override
   String get settingsSetApiKey => '配置 Key';
@@ -6917,7 +6909,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get settingsStopLlamaServerAutomaticallyAfter =>
-      '翻译完成后超过设定时间自动关闭 llama-server 释放内存。';
+      '翻译完成后超过设定时间自动关闭本地推理服务以释放内存';
 
   @override
   String get settingsStoppedToggleOnToStart => '已停止（打开开关立即启动，或翻译时自动按需拉起）';
@@ -6944,7 +6936,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get settingsTheRecommendedHyMt3N1 =>
-      '推荐的 Hy-MT3 1.8B（Apache-2.0，2026 年 11 月发布）为第三方开源模型。本项目及开发者与模型提供方（腾讯混元等）无任何商业合作、赞助、推广或利益关系；仅出于轻量化体积、翻译质量与开源协议兼容性的客观评估提供快捷下载。模型绝不内置于安装包，您可随时替换为自定义镜像地址，或改用 Ollama / 任意 OpenAI 兼容接口。';
+      '推荐的 Hy-MT3 1.8B（Apache-2.0）为独立第三方开源模型，本项目与其提供方无任何商业合作或利益关系。模型不内置于安装包，你可随时改用自定义镜像、Ollama 或任意 OpenAI 兼容接口。';
 
   @override
   String get settingsThirdPartyModelNotice => '第三方模型声明';
@@ -7094,14 +7086,14 @@ class AppLocalizationsZh extends AppLocalizations {
   String get sourcesNoFoldersOrSongsSelected => '尚未选择文件夹或歌曲';
 
   @override
-  String get sourcesOnlyScanSelectedFoldersAnd => '只扫描你勾选的文件夹和歌曲，大曲库更省时';
+  String get sourcesOnlyScanSelectedFoldersAnd => '只扫描你勾选的文件夹和歌曲，大资料库更省时';
 
   @override
   String get sourcesOpenPlexAuth => '打开 Plex 授权页';
 
   @override
   String get sourcesOpenPlexTvLinkAnd =>
-      '在浏览器打开 plex.tv/link 输入下方 4 位授权码，或直接点击一键前往授权页：';
+      '在浏览器打开 plex.tv/link 输入下方 4 位授权码，或直接前往授权页：';
 
   @override
   String get sourcesPinExpiredTapRefreshTo => '授权码已过期，请点击重新生成';
@@ -7319,7 +7311,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String libraryCouldntSaveEditsNothingWritten(int count) {
-    return '有 $count 首歌保存覆盖层失败，已停止写入';
+    return '有 $count 首曲目保存标签修改失败，已停止写入';
   }
 
   @override
@@ -7429,7 +7421,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String playlistEntryCountMessage(Object name, int n) {
-    return '“$name”共 $n 个条目。';
+    return '「$name」共 $n 个条目。';
   }
 
   @override
@@ -7599,11 +7591,11 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get settingsLowMemoryWarning =>
-      '检测到当前设备内存偏小。本地运行 Hy-MT3 1.8B (Q4_K_M) 建议 4 GB 以上可用内存，低配设备建议改用远端 OpenAI 兼容或局域网 Ollama 接口以避免 OOM。';
+      '当前设备可用内存偏小。本地运行 Hy-MT3 1.8B 建议 4 GB 以上内存，低配设备建议改用远端 OpenAI 兼容接口或局域网 Ollama，避免内存不足。';
 
   @override
   String settingsLowMemoryWarningMb(Object ramMb) {
-    return '检测到当前设备内存偏小（$ramMb MB）。本地运行 Hy-MT3 1.8B (Q4_K_M) 建议 4 GB 以上可用内存，低配设备建议改用远端 OpenAI 兼容或局域网 Ollama 接口以避免 OOM。';
+    return '当前设备可用内存偏小（$ramMb MB）。本地运行 Hy-MT3 1.8B 建议 4 GB 以上内存，低配设备建议改用远端 OpenAI 兼容接口或局域网 Ollama，避免内存不足。';
   }
 
   @override
@@ -7644,6 +7636,21 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get statsUncategorized => '未分类';
+
+  @override
+  String get radioEyebrow => '电台';
+
+  @override
+  String get settingsScrobbleApiKey => 'API 密钥';
+
+  @override
+  String get settingsScrobbleApiSecret => 'API 密钥（Secret）';
+
+  @override
+  String get settingsScrobbleSessionKey => '会话密钥';
+
+  @override
+  String get settingsScrobbleUserToken => '用户令牌';
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).
@@ -7666,7 +7673,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get navSearch => '搜尋';
 
   @override
-  String get navSources => '音樂來源';
+  String get navSources => '來源';
 
   @override
   String get navSettings => '設定';
@@ -7687,13 +7694,13 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get actionRetry => '重試';
 
   @override
-  String get settingsWriteSharedIndex => '寫入共享掃描索引';
+  String get settingsWriteSharedIndex => '寫入共用掃描索引';
 
   @override
-  String get settingsWriteEnrichSidecars => '補全結果寫入音樂來源目錄';
+  String get settingsWriteEnrichSidecars => '補全結果寫入音樂來源資料夾';
 
   @override
-  String get settingsSidecarBackfillNow => '立即寫回已有封面與歌詞到目錄';
+  String get settingsSidecarBackfillNow => '立即寫回已有補全結果';
 
   @override
   String get desktopLyricsTitle => '桌面歌詞';
@@ -7705,13 +7712,13 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get desktopLyricsShow => '顯示桌面歌詞';
 
   @override
-  String get desktopLyricsMenuBarShow => '顯示選單欄歌詞';
+  String get desktopLyricsMenuBarShow => '顯示選單列歌詞';
 
   @override
-  String get desktopLyricsMenuBarHint => '在 macOS 選單欄顯示當前一句，點選可控制播放；可與桌面歌詞同時開啟';
+  String get desktopLyricsMenuBarHint => '在 macOS 選單列顯示目前一句，點選可控制播放；可與桌面歌詞同時開啟';
 
   @override
-  String get desktopLyricsShowHint => '使用獨立歌詞面板，可與選單欄歌詞同時開啟';
+  String get desktopLyricsShowHint => '使用獨立歌詞面板，可與選單列歌詞同時開啟';
 
   @override
   String get desktopLyricsLocked => '鎖定視窗（滑鼠穿透）';
@@ -7726,7 +7733,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get desktopLyricsTwoLineHint => '同時顯示翻譯或下一句歌詞';
 
   @override
-  String get desktopLyricsFontSize => '字號';
+  String get desktopLyricsFontSize => '字體大小';
 
   @override
   String get desktopLyricsOpacity => '不透明度';
@@ -7735,14 +7742,14 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get syncTitle => '多裝置同步';
 
   @override
-  String get syncHint => '透過 NAS 或共享目錄同步喜歡、播放清單與聽歌記錄';
+  String get syncHint => '透過 NAS 或共用資料夾同步最愛、播放清單與聽歌紀錄';
 
   @override
   String get syncSectionChannel => '同步目錄';
 
   @override
   String get syncChannelHint =>
-      '選擇一個所有裝置都能訪問的檔案系統音樂來源（如 NAS 的 SMB / WebDAV 共享）。Lekis 會在其 .lekis/sync/ 目錄下寫入增量操作日誌，不需要伺服器或賬號。';
+      '選擇一個所有裝置都能存取的檔案系統音樂來源（如 NAS 的 SMB / WebDAV 共用）。月兔音樂會在其 .lekis/sync/ 目錄下寫入增量操作日誌，不需要伺服器或帳號。';
 
   @override
   String get syncSourceLabel => '用於同步的音樂來源';
@@ -7752,10 +7759,10 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get syncNoFilesystemSources =>
-      '還沒有可用的檔案系統音樂來源（本地資料夾 / SMB / WebDAV / NFS / SFTP）。';
+      '還沒有可用的檔案系統音樂來源（本機資料夾 / SMB / WebDAV / NFS / SFTP）。';
 
   @override
-  String get syncAddSourceHint => '先在「音樂來源」頁新增 NAS 共享目錄，再回來這裡選擇。';
+  String get syncAddSourceHint => '先在「音樂來源」頁新增 NAS 共用目錄，再回來這裡選擇';
 
   @override
   String get syncSectionStatus => '同步狀態';
@@ -7770,13 +7777,13 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get syncIdle => '已就緒';
 
   @override
-  String get syncUnavailable => '上次同步失敗或共享目錄不可達';
+  String get syncUnavailable => '上次同步失敗或共用目錄不可達';
 
   @override
   String get syncAutoOnLaunch => '啟動時自動同步';
 
   @override
-  String get syncAutoOnLaunchHint => '開啟 Lekis 時自動與所選目錄同步一次';
+  String get syncAutoOnLaunchHint => '開啟月兔音樂時自動與所選目錄同步一次';
 
   @override
   String get syncNeverSynced => '尚未同步過';
@@ -7786,11 +7793,11 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get syncWhatIsSyncedBody =>
-      '喜歡、1–5 星評分、播放清單與排序、播放次數、歌詞偏移量與手工標籤覆蓋；音訊檔案與本機設定不同步。';
+      '最愛、1–5 星評分、播放清單與排序、播放次數、歌詞偏移量與自訂標籤；音訊檔案與本機設定不同步。';
 
   @override
   String syncReport(int pushed, int pulled, int applied) {
-    return '推送 $pushed 條 · 拉取 $pulled 條 · 應用 $applied 項變更';
+    return '推送 $pushed 條 · 拉取 $pulled 條 · 套用 $applied 項變更';
   }
 
   @override
@@ -7819,7 +7826,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String enrichAcceptAllConfirmBody(int n) {
-    return '將應用全部 $n 條自動找到的封面、歌詞和標籤。之後仍可以在曲目資訊裡手動改回。';
+    return '將套用全部 $n 條自動找到的封面、歌詞和標籤。之後仍可以在曲目資訊裡手動改回。';
   }
 
   @override
@@ -7849,10 +7856,10 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get enrichEmptyTitle => '沒有需要確認的內容';
 
   @override
-  String get enrichEmptyBody => 'Lekis 自動找到的封面、歌詞和標籤，把握不大時會放在這裡等你確認。';
+  String get enrichEmptyBody => '月兔音樂自動找到的封面、歌詞和標籤，把握不大時會放在這裡等你確認。';
 
   @override
-  String get enrichLoadFailed => '讀取待確認列表失敗';
+  String get enrichLoadFailed => '讀取待確認清單失敗';
 
   @override
   String get enrichRetry => '重試';
@@ -7870,7 +7877,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get enrichKindOther => '其他';
 
   @override
-  String get enrichCurrent => '當前';
+  String get enrichCurrent => '目前';
 
   @override
   String get enrichProposed => '建議';
@@ -7913,16 +7920,16 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get enrichTagDiscNo => '碟片號';
 
   @override
-  String get enrichTagGenres => '流派';
+  String get enrichTagGenres => '曲風';
 
   @override
   String get enrichListSeparator => '、';
 
   @override
-  String get radioTitle => '網路電臺';
+  String get radioTitle => '網路電台';
 
   @override
-  String get radioIntro => '來自 Radio Browser 的公共電臺。收藏後會儲存在本機，也可以新增自己的流地址。';
+  String get radioIntro => '來自 Radio Browser 的公共電台。收藏後會儲存在本機，也可以新增自己的串流網址。';
 
   @override
   String get radioTabPopular => '熱門';
@@ -7931,13 +7938,13 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get radioTabFavorites => '收藏';
 
   @override
-  String get radioTabCustom => '自定義';
+  String get radioTabCustom => '自訂';
 
   @override
   String get radioTabRecent => '最近';
 
   @override
-  String get radioSearchHint => '搜尋電臺名稱，例如 Jazz、新聞、BBC';
+  String get radioSearchHint => '搜尋電台名稱，例如 Jazz、新聞、BBC';
 
   @override
   String get radioLocalSearchHint => '搜尋名稱、國家或標籤';
@@ -7955,7 +7962,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get radioSortNameDesc => '名稱 Z–A';
 
   @override
-  String get radioNoMatch => '沒有匹配的電臺';
+  String get radioNoMatch => '沒有匹配的電台';
 
   @override
   String get radioNoMatchBody => '試試其他名稱、國家、語言或標籤。';
@@ -7991,38 +7998,38 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get radioLanguage => '語言';
 
   @override
-  String get radioTag => '標籤 / 流派';
+  String get radioTag => '標籤 / 曲風';
 
   @override
-  String get radioFilterFailed => '篩選選項載入失敗，已顯示常用列表';
+  String get radioFilterFailed => '篩選選項載入失敗，已顯示常用清單';
 
   @override
-  String get radioPopularEmpty => '沒有找到電臺';
+  String get radioPopularEmpty => '沒有找到電台';
 
   @override
   String get radioPopularEmptyBody => '換一個關鍵詞，或者放寬國家 / 語言 / 標籤篩選。';
 
   @override
-  String get radioFavoritesEmpty => '還沒有收藏電臺';
+  String get radioFavoritesEmpty => '還沒有收藏電台';
 
   @override
-  String get radioFavoritesEmptyBody => '在熱門列表裡點小心心，收藏的電臺會出現在這裡。';
+  String get radioFavoritesEmptyBody => '在熱門清單裡點小心心，收藏的電台會出現在這裡。';
 
   @override
-  String get radioCustomEmpty => '還沒有自定義電臺';
+  String get radioCustomEmpty => '還沒有自訂電台';
 
   @override
   String get radioCustomEmptyBody =>
-      '新增一個 http/https 流地址，或者直接貼上 M3U / PLS 播放列表。';
+      '新增一個 http/https 串流網址，或者直接貼上 M3U / PLS 播放清單。';
 
   @override
-  String get radioRecentEmpty => '還沒有播放過電臺';
+  String get radioRecentEmpty => '還沒有播放過電台';
 
   @override
-  String get radioRecentEmptyBody => '點一個電臺開始收聽，最近播放會保留在這裡。';
+  String get radioRecentEmptyBody => '點一個電台開始收聽，最近播放會保留在這裡。';
 
   @override
-  String get radioLoadFailed => '電臺載入失敗';
+  String get radioLoadFailed => '電台載入失敗';
 
   @override
   String get radioLoadMore => '載入更多';
@@ -8046,14 +8053,14 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get radioUnfavorite => '取消收藏';
 
   @override
-  String get radioDeleteCustom => '刪除自定義電臺';
+  String get radioDeleteCustom => '刪除自訂電台';
 
   @override
-  String get radioDeleteTitle => '刪除這個自定義電臺？';
+  String get radioDeleteTitle => '刪除這個自訂電台？';
 
   @override
   String radioDeleteBody(String name) {
-    return '“$name”會從本機刪除，收藏記錄也會一起移除。';
+    return '「$name」會從本機刪除，收藏記錄也會一起移除。';
   }
 
   @override
@@ -8063,23 +8070,23 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get radioCancel => '取消';
 
   @override
-  String get radioAddCustom => '新增自定義電臺';
+  String get radioAddCustom => '新增自訂電台';
 
   @override
-  String get radioAddCustomShort => '新增電臺';
+  String get radioAddCustomShort => '新增電台';
 
   @override
   String get radioFieldName => '名稱';
 
   @override
-  String get radioFieldNameHint => '例如：我的爵士電臺';
+  String get radioFieldNameHint => '例如：我的爵士電台';
 
   @override
-  String get radioFieldAddress => '流地址 / M3U / PLS';
+  String get radioFieldAddress => '串流網址 / M3U / PLS';
 
   @override
   String get radioFieldAddressHint =>
-      'http:// 或 https:// 開頭。也可以貼上 M3U/PLS 文本，自動取第一條流地址。';
+      'http:// 或 https:// 開頭。也可以貼上 M3U/PLS 文字，自動取第一條串流網址。';
 
   @override
   String get radioFieldHomepage => '主頁（可選）';
@@ -8091,13 +8098,13 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get radioSaving => '正在儲存…';
 
   @override
-  String get radioAddressRequired => '請貼上流地址或 M3U/PLS 內容';
+  String get radioAddressRequired => '請貼上串流網址或 M3U/PLS 內容';
 
   @override
-  String get radioAdded => '已新增自定義電臺';
+  String get radioAdded => '已新增自訂電台';
 
   @override
-  String get radioDeleted => '已刪除自定義電臺';
+  String get radioDeleted => '已刪除自訂電台';
 
   @override
   String get radioStarted => '正在播放';
@@ -8115,13 +8122,13 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get radioActionFailed => '操作失敗';
 
   @override
-  String get radioNetworkHint => '公共 API 可能被網路環境攔截；會自動輪換 Radio Browser 映象。';
+  String get radioNetworkHint => '公共 API 可能被網路環境攔截；會自動輪換 Radio Browser 鏡像。';
 
   @override
   String get pluginTitle => '外掛';
 
   @override
-  String get pluginManageTitle => '本地外掛';
+  String get pluginManageTitle => '本機外掛';
 
   @override
   String get pluginInstall => '安裝外掛';
@@ -8158,13 +8165,13 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get pluginAddSource => '新增外掛源';
 
   @override
-  String get pluginSourceUrlLabel => '外掛目錄 HTTPS 地址';
+  String get pluginSourceUrlLabel => '外掛目錄 HTTPS 網址';
 
   @override
   String get pluginSourceUrlHint => 'https://example.com/catalog.json';
 
   @override
-  String get pluginSourceInvalid => '外掛源地址無效，或已經新增過了';
+  String get pluginSourceInvalid => '外掛源網址無效，或已經新增過了';
 
   @override
   String get pluginSourceAdded => '外掛源已新增';
@@ -8202,10 +8209,10 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get pluginSourceHint =>
-      '安裝音樂來源外掛後，可在「搜尋」中選擇對應音樂來源。也可以使用外掛作者提供的 ZIP 安裝包或 HTTPS 下載連結。';
+      '安裝音樂來源外掛後，可在「搜尋」中選擇對應音樂來源。也可以使用外掛作者提供的 ZIP 安裝檔或 HTTPS 下載連結。';
 
   @override
-  String get pluginInstallHint => '外掛包根目錄需要有 plugin.json，也可以放在唯一的頂層資料夾裡。';
+  String get pluginInstallHint => '外掛包根目錄需要有 plugin.json，也可以放在唯一的頂層資料夾裡';
 
   @override
   String get pluginInstallCancel => '取消';
@@ -8233,7 +8240,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get pluginEmptyHint => '外掛可以新增歌詞、封面、音樂來源等能力；安裝後會儲存在應用的外掛目錄裡。';
 
   @override
-  String get pluginLoadFailed => '讀取外掛列表失敗';
+  String get pluginLoadFailed => '讀取外掛清單失敗';
 
   @override
   String get pluginRetry => '重試';
@@ -8255,7 +8262,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String pluginRemoveBody(String name) {
-    return '將刪除“$name”及其外掛資料，此操作不可撤銷。';
+    return '將刪除「$name」及其外掛資料，此操作不可復原。';
   }
 
   @override
@@ -8280,7 +8287,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get pluginInvalidManifest => '清單無效';
 
   @override
-  String get pluginDetails => '詳情與設定';
+  String get pluginDetails => '詳細資訊與設定';
 
   @override
   String get pluginInfo => '資訊';
@@ -8307,10 +8314,10 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get pluginEntry => '入口檔案';
 
   @override
-  String get pluginPermissions => '許可權';
+  String get pluginPermissions => '權限';
 
   @override
-  String get pluginNoPermissions => '無額外許可權';
+  String get pluginNoPermissions => '無額外權限';
 
   @override
   String get pluginNetwork => '網路';
@@ -8358,10 +8365,10 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get pluginHelp => '幫助';
 
   @override
-  String get pluginPluginDir => '本地外掛資料夾';
+  String get pluginPluginDir => '本機外掛資料夾';
 
   @override
-  String get pluginPluginDirHint => '把外掛資料夾或 .zip 放到這裡也可以在下次啟動時被掃描到。';
+  String get pluginPluginDirHint => '把外掛資料夾或 .zip 放到這裡也可以在下次啟動時被掃描到';
 
   @override
   String get pluginCopyPath => '複製路徑';
@@ -8388,10 +8395,10 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get pluginVerifySignature => '使用受信公鑰驗籤';
 
   @override
-  String get podcastTitle => '播客';
+  String get podcastTitle => 'Podcast';
 
   @override
-  String get podcastEyebrow => '播客';
+  String get podcastEyebrow => 'Podcast';
 
   @override
   String get podcastTabSubscriptions => '訂閱';
@@ -8400,7 +8407,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get podcastTabDiscover => '發現';
 
   @override
-  String get podcastSearchHint => '搜尋播客，或貼上 RSS 連結';
+  String get podcastSearchHint => '搜尋 Podcast，或貼上 RSS 連結';
 
   @override
   String get podcastClear => '清除';
@@ -8427,10 +8434,10 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get podcastSearchResults => '搜尋結果';
 
   @override
-  String get podcastAddByUrl => '透過 RSS 地址新增';
+  String get podcastAddByUrl => '透過 RSS 網址新增';
 
   @override
-  String get podcastAddByUrlBody => '支援 RSS / Atom 地址與 feed:// 連結。';
+  String get podcastAddByUrlBody => '支援 RSS / Atom 網址與 feed:// 連結。';
 
   @override
   String get podcastAdd => '新增';
@@ -8445,7 +8452,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get podcastExportOpml => '匯出 OPML';
 
   @override
-  String get podcastRadio => '網路電臺';
+  String get podcastRadio => '網路電台';
 
   @override
   String get podcastMore => '更多';
@@ -8505,11 +8512,11 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get podcastLoadMore => '載入更多';
 
   @override
-  String get podcastSubscriptionsEmpty => '還沒有訂閱播客';
+  String get podcastSubscriptionsEmpty => '還沒有訂閱 Podcast';
 
   @override
   String get podcastSubscriptionsEmptyBody =>
-      '去「發現」看看排行榜，或者搜尋、貼上 RSS 地址新增節目。也可以匯入其他播客應用匯出的 OPML。';
+      '去「發現」看看排行榜，或者搜尋、貼上 RSS 網址新增節目。也可以匯入其他 Podcast 應用程式匯出的 OPML。';
 
   @override
   String get podcastGoDiscover => '去發現';
@@ -8518,7 +8525,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get podcastSearchEmpty => '沒有找到節目';
 
   @override
-  String get podcastSearchEmptyBody => '換一個關鍵詞試試，或直接貼上節目的 RSS 地址。';
+  String get podcastSearchEmptyBody => '換一個關鍵詞試試，或直接貼上節目的 RSS 網址。';
 
   @override
   String get podcastChartEmpty => '這個地區暫時沒有排行榜資料';
@@ -8527,7 +8534,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get podcastEpisodesEmpty => '這個節目還沒有可播放的單集';
 
   @override
-  String get podcastLoadFailed => '播客載入失敗';
+  String get podcastLoadFailed => 'Podcast 載入失敗';
 
   @override
   String get podcastNetworkHint => '檢查網路連線；節目內容來自節目自己的 RSS。';
@@ -8565,7 +8572,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get podcastRegionHk => '香港';
 
   @override
-  String get podcastRegionTw => '臺灣地區';
+  String get podcastRegionTw => '台灣地區';
 
   @override
   String get podcastRegionSg => '新加坡';
@@ -8667,10 +8674,10 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get connectTitle => '在其他裝置上播放';
 
   @override
-  String get connectThisDevice => '這臺裝置';
+  String get connectThisDevice => '這台裝置';
 
   @override
-  String get connectListening => '正在監聽，區域網裡的裝置可以連過來';
+  String get connectListening => '正在監聽，區域網路裡的裝置可以連過來';
 
   @override
   String get connectNotListening => '沒有在監聽';
@@ -8682,13 +8689,13 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get connectRenamed => '改個名字';
 
   @override
-  String get connectRenameTitle => '這臺裝置叫什麼';
+  String get connectRenameTitle => '這台裝置叫什麼';
 
   @override
   String get connectRenameHint => '別的裝置上會顯示這個名字';
 
   @override
-  String get connectAllowControl => '允許其他裝置控制這臺裝置';
+  String get connectAllowControl => '允許其他裝置控制這台裝置';
 
   @override
   String get connectAllowControlHint => '關掉後會停止廣播，並斷開已經連上的裝置';
@@ -8700,7 +8707,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get connectIncomingPairing => '配對請求';
 
   @override
-  String get connectIncomingPairingBody => '在下面這臺裝置上輸入這個配對碼：';
+  String get connectIncomingPairingBody => '在下面這台裝置上輸入這個配對碼：';
 
   @override
   String get connectPairingCode => '配對碼';
@@ -8712,13 +8719,13 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get connectPaired => '已配對';
 
   @override
-  String get connectNearby => '區域網裡的裝置';
+  String get connectNearby => '區域網路裡的裝置';
 
   @override
-  String get connectNearbyHint => '兩臺裝置都要開啟 Lekis，並且連同一個網路';
+  String get connectNearbyHint => '兩台裝置都要開啟月兔音樂，並且連同一個網路';
 
   @override
-  String get connectNoDevices => '還沒發現裝置。可以先在另一臺裝置上開啟 Lekis，或者按地址新增。';
+  String get connectNoDevices => '還沒發現裝置。可以先在另一台裝置上開啟月兔音樂，或者按位址新增。';
 
   @override
   String get connectSearching => '正在查詢…';
@@ -8742,19 +8749,19 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get connectOffline => '不線上';
 
   @override
-  String get connectPlayHere => '在這臺裝置上播放';
+  String get connectPlayHere => '在這台裝置上播放';
 
   @override
   String get connectRemote => '遙控';
 
   @override
-  String get connectAddByAddress => '按地址新增';
+  String get connectAddByAddress => '按位址新增';
 
   @override
   String get connectAddByAddressHint => '組播被路由器擋住時，用手動填 IP 和埠';
 
   @override
-  String get connectHost => '地址';
+  String get connectHost => '位址';
 
   @override
   String get connectHostHint => '例如 192.168.1.20';
@@ -8769,7 +8776,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get connectCancel => '取消';
 
   @override
-  String get connectPairTitle => '在這臺裝置上配對';
+  String get connectPairTitle => '在這台裝置上配對';
 
   @override
   String get connectPairBody => '對方螢幕上會顯示一個 6 位配對碼，輸進來就完成配對：';
@@ -8788,19 +8795,19 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get connectUnreachable =>
-      '連不上這臺裝置：請在它上面開啟 Lekis（手機要在前臺或正在播放），並確認兩臺裝置在同一個網路';
+      '連不上這台裝置：請在它上面開啟月兔音樂（手機要在前景或正在播放），並確認兩台裝置在同一個網路';
 
   @override
-  String get connectTransferTitle => '在這臺裝置上播放';
+  String get connectTransferTitle => '在這台裝置上播放';
 
   @override
-  String get connectTransferBody => '把當前的佇列和進度交給它，本機暫停。';
+  String get connectTransferBody => '把目前的佇列和進度交給它，本機暫停。';
 
   @override
   String get connectNothingPlaying => '現在沒有在播放的歌';
 
   @override
-  String get connectTransferDone => '已經在另一臺裝置上播放';
+  String get connectTransferDone => '已經在另一台裝置上播放';
 
   @override
   String get connectTransferPartial => '部分曲目對方拿不到，已跳過';
@@ -8818,20 +8825,20 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get connectPickerTooltip => '在其他裝置上播放';
 
   @override
-  String get connectPickerTitle => '在哪臺裝置上播放';
+  String get connectPickerTitle => '在哪台裝置上播放';
 
   @override
-  String get connectPickerHint => '點一臺裝置，把現在的播放交給它；點右邊的遙控按鈕只控制它，不轉移。';
+  String get connectPickerHint => '點一台裝置，把現在的播放交給它；點右邊的遙控按鈕只控制它，不轉移。';
 
   @override
   String get connectPickerEmpty =>
-      '區域網裡還沒發現別的 Lekis。在另一臺裝置上開啟 Lekis（同一個網路），它就會出現在這裡。';
+      '區域網路裡還沒發現別的月兔音樂。在另一台裝置上開啟月兔音樂（同一個網路），它就會出現在這裡。';
 
   @override
-  String get connectThisDeviceNow => '正在這臺裝置上播放';
+  String get connectThisDeviceNow => '正在這台裝置上播放';
 
   @override
-  String get connectBackToThisDevice => '回到這臺裝置';
+  String get connectBackToThisDevice => '回到這台裝置';
 
   @override
   String get connectControlOnly => '遙控';
@@ -8843,7 +8850,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get connectPlayingOn => '正在播放於';
 
   @override
-  String get connectNothingOnRemote => '那臺裝置現在沒有在播放';
+  String get connectNothingOnRemote => '那台裝置現在沒有在播放';
 
   @override
   String get connectUpNext => '接下來';
@@ -8855,7 +8862,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get connectStopControlling => '停止遙控';
 
   @override
-  String get connectRemoteOffline => '和那臺裝置的連線斷開了';
+  String get connectRemoteOffline => '和那台裝置的連線斷開了';
 
   @override
   String connectPlayingOnDevice(String name) {
@@ -8869,11 +8876,11 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get connectCastRefresh => '重新掃描投放裝置';
 
   @override
-  String get connectCastScanning => '正在搜尋區域網內的 Chromecast 與 DLNA 裝置…';
+  String get connectCastScanning => '正在搜尋區域網路內的 Chromecast 與 DLNA 裝置…';
 
   @override
   String get connectCastEmpty =>
-      '未發現 Chromecast 或 DLNA 喇叭/功放，請確認在同一區域網內並點右上角重新整理。';
+      '未發現 Chromecast 或 DLNA 喇叭/擴大機，請確認在同一區域網路內並點右上角重新整理。';
 
   @override
   String connectCastActiveOn(String name) {
@@ -8894,10 +8901,10 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get connectSpatialBetaNotice =>
-      'Beta 測試功能：區域網多裝置同步仍在持續最佳化，若略有回聲可用下方延遲滑塊微調。';
+      'Beta 測試功能：區域網路多裝置同步仍在持續最佳化，若略有回聲可用下方延遲滑桿微調。';
 
   @override
-  String get connectSpatialSubtitle => '把多臺裝置組合成左右聲道、2.1 或空間環繞喇叭陣';
+  String get connectSpatialSubtitle => '把多台裝置組合成左右聲道、2.1 或空間環繞喇叭陣';
 
   @override
   String get connectSpatialStageHint => '拖動節點調整方位，點選節點發定位測試音';
@@ -8916,7 +8923,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String connectSpatialActiveHost(int count) {
-    return '空間聲場執行中 · $count 臺裝置';
+    return '空間聲場執行中 · $count 台裝置';
   }
 
   @override
@@ -8933,11 +8940,11 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String connectSpatialStartWithCount(int count) {
-    return '啟動聲場（$count 臺裝置）';
+    return '啟動聲場（$count 台裝置）';
   }
 
   @override
-  String get connectSpatialApply => '應用更改';
+  String get connectSpatialApply => '套用更改';
 
   @override
   String get connectSpatialLocate => '定位音';
@@ -8946,7 +8953,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get connectSpatialSyncClick => '同步校準音';
 
   @override
-  String get connectSpatialSyncClickHint => '已向全部裝置傳送同步節拍音，若聽到重音可微調下方延遲滑塊';
+  String get connectSpatialSyncClickHint => '已向全部裝置傳送同步節拍音，若聽到重音可微調下方延遲滑桿';
 
   @override
   String get connectSpatialGain => '聲道音量';
@@ -8958,11 +8965,10 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get connectSpatialDevicesHeader => '參與裝置與聲道微調';
 
   @override
-  String get connectSpatialEmptyHint =>
-      '在另一臺裝置上開啟同一區域網下的 Lekis，即可勾選組建立體聲或空間環繞。';
+  String get connectSpatialEmptyHint => '在另一台裝置上開啟同一區域網路下的月兔音樂，即可勾選組建立體聲或空間環繞';
 
   @override
-  String get connectSpatialNeedDevices => '請至少勾選一臺裝置參與聲場';
+  String get connectSpatialNeedDevices => '請至少勾選一台裝置參與聲場';
 
   @override
   String get connectSpatialFailed => '聲場編組操作失敗';
@@ -9017,12 +9023,12 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String playlistDeleteSmartBody(String name) {
-    return '“$name”和它的規則會被刪除，曲目檔案不受影響。';
+    return '「$name」和它的規則會被刪除，曲目檔案不受影響。';
   }
 
   @override
   String playlistDeleteBody(String name) {
-    return '“$name”會被刪除，曲目檔案不受影響。';
+    return '「$name」會被刪除，曲目檔案不受影響。';
   }
 
   @override
@@ -9032,7 +9038,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String playlistDeleted(String name) {
-    return '已刪除“$name”';
+    return '已刪除「$name」';
   }
 
   @override
@@ -9073,7 +9079,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String playlistMergeBody(String name, int count) {
-    return '把「$name」的 $count 首曲目追加到當前播放清單末尾。';
+    return '把「$name」的 $count 首曲目追加到目前播放清單末尾。';
   }
 
   @override
@@ -9105,11 +9111,11 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   }
 
   @override
-  String get playlistCopyTrackList => '複製曲目列表';
+  String get playlistCopyTrackList => '複製曲目清單';
 
   @override
   String playlistCopiedTrackList(int n) {
-    return '已複製曲目列表（$n 首）';
+    return '已複製曲目清單（$n 首）';
   }
 
   @override
@@ -9170,11 +9176,11 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get playlistSelectEntries => '批次選擇';
 
   @override
-  String get playlistRemoveSelected => '移除選中';
+  String get playlistRemoveSelected => '移除選取';
 
   @override
   String playlistRemoveSelectedTitle(int count) {
-    return '移除選中的 $count 首？';
+    return '移除選取的 $count 首？';
   }
 
   @override
@@ -9183,10 +9189,10 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   }
 
   @override
-  String get playlistSelectionExpired => '選中的條目已經變化，請重新選擇';
+  String get playlistSelectionExpired => '選取的條目已經變化，請重新選擇';
 
   @override
-  String get playlistRemovingSelected => '正在移除選中曲目';
+  String get playlistRemovingSelected => '正在移除選取曲目';
 
   @override
   String get playlistSortPlaylist => '排序播放清單';
@@ -9260,17 +9266,17 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String playlistCreatedAndAdded(String name) {
-    return '已新建“$name”並新增';
+    return '已建立「$name」並新增';
   }
 
   @override
   String playlistAddedTo(String name) {
-    return '已新增到“$name”';
+    return '已新增到「$name」';
   }
 
   @override
   String playlistAlreadyIn(String name) {
-    return '“$name”裡已經有這首歌了';
+    return '「$name」裡已經有這首歌了';
   }
 
   @override
@@ -9289,10 +9295,10 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   }
 
   @override
-  String get playlistNewPlaylist => '新建播放清單';
+  String get playlistNewPlaylist => '建立播放清單';
 
   @override
-  String get playlistNewSmartPlaylist => '新建智慧播放清單';
+  String get playlistNewSmartPlaylist => '建立智慧播放清單';
 
   @override
   String get playlistCreateAndAdd => '建立並新增';
@@ -9304,10 +9310,10 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get playlistAddingTracks => '正在新增到播放清單';
 
   @override
-  String get playlistNewShort => '新建';
+  String get playlistNewShort => '新增';
 
   @override
-  String get playlistNoPlaylistsCreate => '還沒有播放清單，先新建一個吧';
+  String get playlistNoPlaylistsCreate => '還沒有播放清單，先建立一個吧';
 
   @override
   String get playlistSmartNotAddable => '智慧播放清單由規則管理，不能手動新增';
@@ -9331,7 +9337,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get playlistEmptyTitle => '還沒有播放清單';
 
   @override
-  String get playlistEmptyMessage => '新建普通播放清單，或者用規則建一個智慧播放清單';
+  String get playlistEmptyMessage => '建立普通播放清單，或者用規則建一個智慧播放清單';
 
   @override
   String playlistPlaylistLoadFailed(String e) {
@@ -9405,12 +9411,11 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   }
 
   @override
-  String get playlistM3uExportHint =>
-      '檔案是 UTF-8 編碼的 .m3u8，可以複製後貼上到別處，或直接儲存到裝置。';
+  String get playlistM3uExportHint => '檔案是 UTF-8 編碼的 .m3u8，可以複製後貼上到別處，或直接儲存到裝置';
 
   @override
   String get playlistXspfExportHint =>
-      '檔案是 UTF-8 編碼的 .xspf（XML），適合保留藝人/標題並匯入其他播放器。';
+      '檔案是 UTF-8 編碼的 .xspf（XML），適合保留藝人/標題並匯入其他播放器';
 
   @override
   String get playlistCopy => '複製';
@@ -9424,7 +9429,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   }
 
   @override
-  String get playlistPickPlaylistFile => '選擇播放列表';
+  String get playlistPickPlaylistFile => '選擇播放清單';
 
   @override
   String get playlistImportNoContent => '請選擇播放清單檔案或貼上內容';
@@ -9437,7 +9442,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get playlistImportHint =>
-      '把 .m3u / .m3u8 / .xspf 的內容貼上到這裡，或者點上面的“選擇檔案”';
+      '把 .m3u / .m3u8 / .xspf 的內容貼上到這裡，或者點上面的「選擇檔案」';
 
   @override
   String get playlistImporting => '匯入中…';
@@ -9487,7 +9492,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get playlistEmptyOr => '空 OR 組匹配不到任何歌曲';
 
   @override
-  String get playlistEmptyAnd => '空 AND 組不過濾（匹配全部歌曲）';
+  String get playlistEmptyAnd => '空 AND 組不篩選（匹配全部歌曲）';
 
   @override
   String get playlistAddCondition => '新增條件';
@@ -9555,7 +9560,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get playlistSyncFromServerTitle => '選擇要同步的媒體伺服器';
 
   @override
-  String get playlistSyncFromServerHint => '拉取伺服器上的播放清單並在本地建立雙向同步關聯。';
+  String get playlistSyncFromServerHint => '拉取伺服器上的播放清單並在本機建立雙向同步關聯';
 
   @override
   String get playlistSyncAllServers => '同步全部媒體伺服器';
@@ -9572,7 +9577,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String playlistPushToServerHint(String name) {
-    return '將在所選媒體伺服器上建立「$name」並建立雙向寫回繫結（僅包含屬於該伺服器的曲目）。';
+    return '將在所選媒體伺服器上建立「$name」並建立雙向寫回繫結（僅包含屬於該伺服器的曲目）';
   }
 
   @override
@@ -9593,7 +9598,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get settingsGroupMore => '更多';
 
   @override
-  String get settingsPlaybackHint => '輸出裝置、無縫播放、均衡器、睡眠定時';
+  String get settingsPlaybackHint => '輸出裝置、無縫播放、等化器、睡眠定時';
 
   @override
   String get settingsAppearanceHint => '主題、語言、播放頁樣式與歌詞';
@@ -9611,13 +9616,13 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get settingsLyrics => '歌詞';
 
   @override
-  String get settingsLyricsHint => '歌詞樣式和舞臺效果';
+  String get settingsLyricsHint => '歌詞樣式和舞台效果';
 
   @override
-  String get settingsOrganize => '整理資料庫';
+  String get settingsOrganize => '整理媒體庫';
 
   @override
-  String get settingsOrganizeHint => '資料庫檢查和待確認的補全';
+  String get settingsOrganizeHint => '媒體庫檢查和待確認的補全';
 
   @override
   String get settingsAdvanced => '高階';
@@ -9629,7 +9634,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get settingsPluginsHint => '管理外掛、預設社群目錄與外掛源';
 
   @override
-  String get settingsAboutHint => '版本、作者、問題反饋與專案資訊';
+  String get settingsAboutHint => '版本、作者、問題回饋與專案資訊';
 
   @override
   String get settingsSourcesNone => '還沒有音樂來源，從這裡新增音樂資料夾';
@@ -9639,7 +9644,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get settingsSetupBody =>
-      '新增這臺裝置上的音樂資料夾，或者連線 NAS / 媒體伺服器。Lekis 會自動掃描並整理。';
+      '新增這台裝置上的音樂資料夾，或者連線 NAS / 媒體伺服器。月兔音樂會自動掃描並整理。';
 
   @override
   String get settingsSetupAction => '新增音樂';
@@ -9680,46 +9685,46 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get settingsNoDevices => '沒有找到可用的輸出裝置';
 
   @override
-  String get settingsRefreshDevices => '重新整理裝置列表';
+  String get settingsRefreshDevices => '重新整理裝置清單';
 
   @override
   String get settingsOutputMode => '輸出模式';
 
   @override
-  String get settingsModeShared => '共享';
+  String get settingsModeShared => '共用';
 
   @override
   String get settingsModeExclusive => '獨佔';
 
   @override
-  String get settingsModeSharedHint => '和其他應用一起出聲，系統會混音並可能重取樣。';
+  String get settingsModeSharedHint => '和其他應用一起出聲，系統會混音並可能重取樣';
 
   @override
   String get settingsModeExclusiveHint =>
       '獨佔輸出裝置，音訊不經系統混音、按原始取樣率直送（位元完美）。獨佔播放時音量與 ReplayGain 不生效；播放期間其他應用將無法出聲。';
 
   @override
-  String get settingsExclusiveUnsupported => '當前裝置不支援獨佔模式';
+  String get settingsExclusiveUnsupported => '目前裝置不支援獨佔模式';
 
   @override
   String get settingsUsbBitPerfect => 'USB DAC 位元完美直出';
 
   @override
   String get settingsUsbBitPerfectHint =>
-      '繞過系統混音器，按原始取樣率和位深直送 USB DAC（優先使用 Android 14+ 原生位元完美混音器，系統未提供時自動啟用底層 USB Audio UAC1/UAC2 直出驅動）。直出時播放器音量、ReplayGain、均衡器和淡入淡出不生效，也沒有無縫播放。';
+      '繞過系統混音器，按原始取樣率與位元深度直送 USB DAC（優先 Android 14+ 原生模式，否則啟用 USB Audio 直出）。啟用時音量、ReplayGain、等化器、淡入淡出與無縫播放不生效。';
 
   @override
   String get settingsUsbStatus => '直出狀態';
 
   @override
-  String get settingsUsbStatusUnavailable => '此平臺不支援';
+  String get settingsUsbStatusUnavailable => '此平台不支援';
 
   @override
   String get settingsUsbStatusNoDevice => '沒有連線 USB 音訊裝置，正在使用普通輸出';
 
   @override
   String settingsUsbStatusOldAndroid(int sdk) {
-    return '需要 Android 14 或更高（當前 API $sdk），正在使用普通輸出';
+    return '需要 Android 14 或更高（目前 API $sdk），正在使用普通輸出';
   }
 
   @override
@@ -9751,27 +9756,25 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   }
 
   @override
-  String get settingsUsbBypassedNote => '音量、ReplayGain、均衡器、淡入淡出已旁路；無縫播放不可用。';
+  String get settingsUsbBypassedNote => '播放器音量、ReplayGain、等化器與淡入淡出不生效；無縫播放不可用';
 
   @override
   String get settingsUsbMixerDefaultNote =>
-      '已按檔案取樣率鎖定 USB 混音器。播放器裡的音量、ReplayGain、均衡器和淡入淡出被旁路。手機沒有宣告位元完美透傳，系統音量可能仍然生效。';
+      '已依曲目取樣率鎖定 USB 混音器，播放器音量、ReplayGain、等化器與淡入淡出不生效。此裝置未宣告直通模式，系統音量可能仍會影響輸出。';
 
   @override
-  String get settingsUsbResampledNote =>
-      '這首的取樣率不在裝置列表裡，已鎖定到列表中的整數倍並在解碼時重取樣。音量和均衡器仍然生效。這不是位元完美。';
+  String get settingsUsbResampledNote => '裝置不支援此取樣率，已鎖定至整數倍並重取樣播放；音量與等化器仍生效。';
 
   @override
-  String get settingsUsbRateLockedNote =>
-      '已鎖定到裝置列出的取樣率，樣本仍經過普通混音。音量和均衡器仍然生效。這不是位元完美。';
+  String get settingsUsbRateLockedNote => '已鎖定至裝置支援的取樣率，仍經系統混音輸出；音量與等化器仍生效。';
 
   @override
   String get settingsUsbRateLockReadyNote =>
-      '這臺裝置沒有宣告位元完美混音器。播放時仍會把 DAC 鎖到曲目取樣率，或鎖到它的整數倍。';
+      '此裝置未宣告位元完美混音器，播放時仍會盡量鎖定 DAC 至曲目取樣率或其整數倍。';
 
   @override
   String get settingsUsbPermissionNote =>
-      '請在系統彈窗中授予 USB 訪問許可權以啟用底層位元完美直出（保留 DAC 自身硬體音量；若此前取消過，可重新開關或拔插再次彈窗）。授權前會先回退到系統鎖頻輸出。';
+      '請在系統彈出視窗中授予 USB 存取權限以啟用直出（保留 DAC 硬體音量；若先前取消，可重新開關或重新插拔再次請求）。授權前會使用系統鎖頻輸出。';
 
   @override
   String get settingsGapless => '無縫播放';
@@ -9780,7 +9783,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get settingsVideo => '影片播放';
 
   @override
-  String get settingsVideoHint => '在曲目選單顯示“觀看影片”；官方「影片播放」外掛預設開啟，關閉後隱藏整個入口';
+  String get settingsVideoHint => '在曲目選單顯示「觀看影片」；官方「影片播放」外掛預設開啟，關閉後隱藏整個入口';
 
   @override
   String get settingsGaplessHint => '去掉曲目之間的靜音間隙，現場專輯和古典樂更連貫';
@@ -9804,7 +9807,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get settingsCrossfadeSmartSilenceHint =>
-      '用 EBU R128 響度檢測曲目末尾的長時間靜音，提前觸發淡入下一首';
+      '用 EBU R128 響度偵測曲目末尾的長時間靜音，提前觸發淡入下一首';
 
   @override
   String get settingsReplayGain => 'ReplayGain 模式';
@@ -9850,7 +9853,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get settingsAccentColor => '強調色';
 
   @override
-  String get settingsAccentColorHint => '選擇應用內的高亮顏色，按鈕、進度條和選中狀態都會跟著變化';
+  String get settingsAccentColorHint => '選擇應用內的高亮顏色，按鈕、進度條和選取狀態都會跟著變化';
 
   @override
   String get settingsThemeOledHint => '純黑適合 OLED 螢幕，更省電';
@@ -9859,7 +9862,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get settingsLanguage => '語言';
 
   @override
-  String get settingsLanguageHint => '切換介面語言（簡體中文 / English），立即生效';
+  String get settingsLanguageHint => '切換介面語言，立即生效';
 
   @override
   String get settingsLanguageSystem => '跟隨系統';
@@ -9869,7 +9872,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get settingsNowPlayingStyleHint =>
-      '切換正在播放頁主視覺：經典封面、復古卡帶、隨身聽卡座或便攜 CD 機';
+      '切換正在播放頁主視覺：經典封面、復古卡帶、隨身聽卡座或可攜式 CD 機';
 
   @override
   String get settingsNowPlayingCover => '封面';
@@ -9881,8 +9884,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get settingsTabBarStyle => '顯示樣式';
 
   @override
-  String get settingsTabBarStyleHint =>
-      '液態玻璃為懸浮導航、迷你播放器、索引條與膠囊按鈕提供通透高光與彈簧動效；扁平更利落、開銷更低。';
+  String get settingsTabBarStyleHint => '液態玻璃呈現通透高光與彈簧動效；扁平更簡潔、開銷更低';
 
   @override
   String get settingsTabBarLiquid => '液態玻璃';
@@ -9897,7 +9899,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get settingsTabBarFlatHint => '純色 · 快速 · 低開銷';
 
   @override
-  String get settingsNavBarPosition => '導航欄位置';
+  String get settingsNavBarPosition => '導覽列位置';
 
   @override
   String get settingsNavBarPositionHint =>
@@ -9919,10 +9921,10 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get settingsStyleEnsemble => '聲部';
 
   @override
-  String get settingsLyricsPresets => '歌詞舞臺預設';
+  String get settingsLyricsPresets => '歌詞舞台預設';
 
   @override
-  String get settingsLyricsStageHint => '經典逐行滾動，對頁呈現相鄰兩句，聲部按歌詞標記展示對唱與和聲。';
+  String get settingsLyricsStageHint => '經典逐行滾動，對頁呈現相鄰兩句，聲部按歌詞標記展示對唱與和聲';
 
   @override
   String get settingsStyleClassic => '經典';
@@ -9943,20 +9945,20 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get settingsLyricsSparks => '火花';
 
   @override
-  String get settingsLyricsSparksHint => '舞臺樣式下，唱到每個字時飛出細小的光點，最後一句更明顯';
+  String get settingsLyricsSparksHint => '舞台樣式下，唱到每個字時飛出細小的光點，最後一句更明顯';
 
   @override
   String get settingsLyricsRuby => '注音歌詞';
 
   @override
   String get settingsLyricsRubyHint =>
-      '中文歌詞在漢字上方標拼音；日文歌詞可標假名或羅馬音。本地計算、不聯網；經典歌詞檢視生效';
+      '中文歌詞在漢字上方標拼音；日文歌詞可標假名或羅馬音。本機計算、不連網；經典歌詞檢視生效';
 
   @override
-  String get settingsLyricsFontSize => '歌詞字號';
+  String get settingsLyricsFontSize => '歌詞字體大小';
 
   @override
-  String get settingsLyricsFontSizeHint => '調整正在播放歌詞的字號，舞臺和經典檢視都會生效';
+  String get settingsLyricsFontSizeHint => '調整正在播放歌詞的字體大小，舞台和經典檢視都會生效';
 
   @override
   String get settingsLyricsFontSmall => '小';
@@ -9994,7 +9996,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get settingsLyricsOffsetBarHint =>
-      '在歌詞右下角顯示提前 / 延後 / 重置按鈕，預設隱藏；「更多」選單裡仍可調整';
+      '在歌詞右下角顯示提前 / 延後 / 重設按鈕，預設隱藏；「更多」選單裡仍可調整';
 
   @override
   String get settingsRubyOff => '關閉';
@@ -10022,7 +10024,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get settingsDesktopTrayEnabledHint =>
-      '在 Windows 通知區域顯示 Lekis，可右鍵控制播放，雙擊恢復視窗。';
+      '在 Windows 通知區域顯示月兔音樂，可右鍵控制播放，雙擊還原視窗';
 
   @override
   String get settingsDesktopTrayCloseToTray => '關閉視窗時最小化到系統匣';
@@ -10032,16 +10034,16 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
       '點關閉按鈕只隱藏視窗，音樂繼續播放；請從系統匣選單退出以結束程序。';
 
   @override
-  String get settingsDesktopTrayNeedsIcon => '先啟用系統匣圖示，隱藏視窗後才有入口恢復。';
+  String get settingsDesktopTrayNeedsIcon => '先啟用系統匣圖示，隱藏視窗後才有入口還原。';
 
   @override
-  String get settingsLibrary => '資料庫';
+  String get settingsLibrary => '媒體庫';
 
   @override
   String get settingsSources => '音樂來源';
 
   @override
-  String get settingsSourcesHint => '管理本地資料夾、NAS 和媒體伺服器';
+  String get settingsSourcesHint => '管理本機資料夾、NAS 和媒體伺服器';
 
   @override
   String get settingsEnrichReview => '待確認的補全';
@@ -10050,17 +10052,17 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get settingsEnrichReviewHint => '檢查自動找到的封面、歌詞和標籤';
 
   @override
-  String get settingsLibraryHealth => '資料庫檢查';
+  String get settingsLibraryHealth => '媒體庫檢查';
 
   @override
   String get settingsLibraryHealthHint => '查詢重複歌曲、缺失標籤 / 封面 / 歌詞和不可讀檔案';
 
   @override
-  String get settingsUnifiedAutoMerge => '統一資料庫自動合併';
+  String get settingsUnifiedAutoMerge => '統一媒體庫自動合併';
 
   @override
   String get settingsUnifiedAutoMergeHint =>
-      '掃描完成後自動合併多個音樂來源裡的同一首歌，播放時優先選無損/本地源';
+      '掃描完成後自動合併多個音樂來源裡的同一首歌，播放時優先選無損/本機源';
 
   @override
   String get settingsUnifiedMergeNow => '立即合併重複音樂來源';
@@ -10069,7 +10071,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get settingsUnifiedMergeNowHint => '按標籤或 Chromaprint 音訊指紋掃描跨音樂來源的同一首歌';
 
   @override
-  String get settingsUnifiedMergeDialogTitle => '統一資料庫合併';
+  String get settingsUnifiedMergeDialogTitle => '統一媒體庫合併';
 
   @override
   String get settingsUnifiedMergeDialogBody =>
@@ -10087,7 +10089,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get settingsUnifiedMergeFingerprintHint =>
-      '計算本地/已快取檔案的 Chromaprint 聲學指紋，識別標籤不一致的同一錄音';
+      '計算本機/已快取檔案的 Chromaprint 聲學指紋，識別標籤不一致的同一錄音';
 
   @override
   String get settingsUnifiedMergeRunning => '正在掃描併合並…';
@@ -10102,7 +10104,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get settingsStorage => '儲存管理';
 
   @override
-  String get settingsStorageHint => '按類別檢視空間佔用、設定 NAS 流媒體快取上限並一鍵清理';
+  String get settingsStorageHint => '按類別檢視空間佔用、設定 NAS 串流快取上限並清理快取';
 
   @override
   String get settingsStorageTotalUsed => '總佔用空間';
@@ -10111,14 +10113,14 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get settingsStorageBreakdown => '空間分佈';
 
   @override
-  String get settingsStorageStreamCacheSection => 'NAS 流媒體播放快取';
+  String get settingsStorageStreamCacheSection => 'NAS 串流播放快取';
 
   @override
   String get settingsStorageStreamCacheLimit => '播放快取上限';
 
   @override
   String get settingsStorageStreamCacheLimitHint =>
-      '播放 NAS / 媒體伺服器曲目時自動快取到本地，斷網時優先播已快取的歌，超出上限按最近使用自動淘汰';
+      '播放 NAS / 媒體伺服器曲目時自動快取到本機，斷網時優先播已快取的歌，超出上限按最近使用自動淘汰';
 
   @override
   String get settingsStorageLimitOff => '關閉快取';
@@ -10127,7 +10129,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get settingsStorageCategoryArtwork => '封面與圖片快取';
 
   @override
-  String get settingsStorageCategoryStreamCache => '流媒體播放快取';
+  String get settingsStorageCategoryStreamCache => '串流播放快取';
 
   @override
   String get settingsStorageCategoryOffline => '離線下載';
@@ -10136,20 +10138,20 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get settingsStorageCategoryOther => '其他臨時快取';
 
   @override
-  String get settingsStorageCategoryDatabase => '資料庫資料庫';
+  String get settingsStorageCategoryDatabase => '媒體庫資料庫';
 
   @override
-  String get settingsStorageDatabaseHint => '儲存曲庫索引、播放清單與設定，不支援清理';
+  String get settingsStorageDatabaseHint => '儲存媒體庫索引、播放清單與設定，不支援清理';
 
   @override
   String get settingsStorageClear => '清理';
 
   @override
-  String get settingsStorageClearAllCaches => '一鍵清理全部快取';
+  String get settingsStorageClearAllCaches => '清理全部快取';
 
   @override
   String get settingsStorageClearAllCachesHint =>
-      '清理封面快取、流媒體播放快取與臨時檔案，保留離線下載和資料庫';
+      '清理封面快取、串流播放快取與暫存檔，保留離線下載和資料庫';
 
   @override
   String settingsStorageCleared(String size) {
@@ -10161,7 +10163,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get settingsStorageConfirmOfflineBody =>
-      '這會刪除所有手動離線下載的本地音訊副本，之後可在聯網時重新下載。';
+      '這會刪除所有手動離線下載的本機音訊副本，之後可在連網時重新下載。';
 
   @override
   String settingsStorageMemoryCacheHint(String mem) {
@@ -10173,26 +10175,26 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get settingsWriteEnrichSidecarsHint =>
-      '在專輯/歌曲目錄儲存 cover.jpg、同名 .lrc 與 .lekis-meta.json（標籤覆蓋、歌詞偏移與無匹配快取），供其它裝置直接複用；只讀共享與媒體伺服器自動跳過';
+      '在專輯或曲目資料夾儲存 cover.jpg、同名 .lrc 與 .lekis-meta.json（自訂標籤、歌詞偏移與快取），供其他裝置複用；唯讀共用與媒體伺服器自動略過';
 
   @override
   String get settingsSidecarBackfillDone =>
-      '已開啟 · 封面/歌詞與 .lekis-meta.json 會在補全和編輯後自動寫入目錄，已有結果已寫回';
+      '已開啟 · 封面、歌詞與 .lekis-meta.json 會在補全與編輯後自動寫入資料夾，已有結果已寫回';
 
   @override
   String get settingsSidecarBackfillPending =>
-      '已開啟 · 正在或將在後臺把已有補全結果寫回目錄（離線 NAS 會在下次啟動自動重試）';
+      '已開啟 · 正在背景把已有補全結果寫回資料夾（離線 NAS 會在下次啟動自動重試）';
 
   @override
   String get settingsSidecarBackfillNowHint =>
-      '把本機已補全的封面、歌詞與標籤修改補寫到可寫的本地和 NAS 目錄，方便其它裝置直接複用';
+      '把本機已補全的封面、歌詞與標籤修改寫回可寫入的本機與 NAS 資料夾，供其他裝置直接複用';
 
   @override
-  String get settingsSidecarBackfillStarted => '已開始在後臺寫回側車檔案，只讀共享會自動跳過';
+  String get settingsSidecarBackfillStarted => '已開始在背景寫回封面與歌詞檔案，唯讀共用會自動略過';
 
   @override
   String get settingsWriteSharedIndexHint =>
-      '掃完後在音樂來源根目錄儲存 .lekis/index/ 標籤快取，其它裝置首次掃同一 NAS 或行動硬碟時免重讀音訊檔案';
+      '掃完後在音樂來源根目錄儲存 .lekis/index/ 標籤快取，其他裝置首次掃同一 NAS 或行動硬碟時免重讀音訊檔案';
 
   @override
   String settingsPendingCount(int n) {
@@ -10215,7 +10217,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get settingsPluginsEmpty => '未安裝外掛';
 
   @override
-  String get settingsPluginLoadFailed => '讀取外掛列表失敗';
+  String get settingsPluginLoadFailed => '讀取外掛清單失敗';
 
   @override
   String get settingsScrobbling => '聽歌記錄';
@@ -10225,22 +10227,22 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get settingsScrobbleEnableHint =>
-      '按 Last.fm 規則（超過 30 秒，且聽滿一半或 4 分鐘）自動上報；斷網時排隊，聯網後補報。';
+      '按 Last.fm 規則（超過 30 秒，且聽滿一半或 4 分鐘）自動上報；斷網時排隊，連網後補報。';
 
   @override
   String get settingsScrobbleService => '服務';
 
   @override
-  String get settingsScrobbleAccount => '賬號與憑據';
+  String get settingsScrobbleAccount => '帳號與憑據';
 
   @override
   String get settingsScrobbleUsername => '使用者名稱';
 
   @override
-  String get settingsScrobbleNowPlaying => '傳送“正在播放”';
+  String get settingsScrobbleNowPlaying => '傳送「正在播放」';
 
   @override
-  String get settingsScrobbleNowPlayingHint => '播放開始時把當前曲目顯示在服務上';
+  String get settingsScrobbleNowPlayingHint => '播放開始時把目前曲目顯示在服務上';
 
   @override
   String get settingsScrobbleSave => '儲存';
@@ -10279,7 +10281,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get settingsScrobbleLastSuccess => '最近成功';
 
   @override
-  String get settingsBackup => '備份與恢復';
+  String get settingsBackup => '備份與還原';
 
   @override
   String get settingsDiagnostics => '診斷';
@@ -10288,7 +10290,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get settingsDiagnosticLogs => '診斷日誌';
 
   @override
-  String get settingsDiagnosticLogsHint => '檢視最近的核心日誌並複製；敏感欄位已自動打碼';
+  String get settingsDiagnosticLogsHint => '檢視最近的核心日誌並複製；敏感欄位已自動遮蔽';
 
   @override
   String get settingsAbout => '關於';
@@ -10306,13 +10308,13 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get settingsGithubRepo => 'GitHub 倉庫';
 
   @override
-  String get settingsReportBug => '提交 Bug / 反饋建議';
+  String get settingsReportBug => '提交 Bug / 回饋建議';
 
   @override
-  String get settingsReportBugHint => '附帶診斷包，一鍵在 GitHub 提交問題或建議';
+  String get settingsReportBugHint => '附帶診斷包，在 GitHub 提交問題或建議';
 
   @override
-  String get settingsReportProblem => '反饋問題';
+  String get settingsReportProblem => '回饋問題';
 
   @override
   String get settingsReportProblemIntro =>
@@ -10330,7 +10332,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get settingsReportProblemIncludeDeviceIdHint =>
-      '預設關閉。裝置 ID 只用於把同一臺裝置的多次反饋關聯起來。';
+      '預設關閉。裝置 ID 只用於把同一台裝置的多次回饋關聯起來。';
 
   @override
   String get settingsReportProblemEnvironment => '將附帶的環境資訊';
@@ -10342,8 +10344,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get settingsReportProblemOpenIssue => '在 GitHub 提交 Issue';
 
   @override
-  String get settingsReportProblemSaveHint =>
-      '儲存後把 zip 拖進 GitHub Issue 的附件框即可。';
+  String get settingsReportProblemSaveHint => '儲存後把 zip 拖進 GitHub Issue 的附件框即可';
 
   @override
   String get settingsReportProblemSaved => '診斷包已儲存';
@@ -10364,7 +10365,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get settingsCheckUpdates => '檢查更新';
 
   @override
-  String get settingsCheckUpdatesHint => '從 GitHub Releases 檢測新版本並獲取安裝包';
+  String get settingsCheckUpdatesHint => '從 GitHub Releases 偵測新版本並取得安裝檔';
 
   @override
   String get settingsCheckingUpdates => '正在檢查更新…';
@@ -10399,10 +10400,10 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get settingsRestartToUpdate => '立即重啟更新';
 
   @override
-  String get settingsRestartingToUpdate => '正在重啟並應用更新…';
+  String get settingsRestartingToUpdate => '正在重啟並套用更新…';
 
   @override
-  String get settingsUpdateReadyHint => '新版本已校驗並解壓完成，重啟應用即可生效。';
+  String get settingsUpdateReadyHint => '新版本已校驗並解壓完成，重啟應用即可生效';
 
   @override
   String get settingsVerifyingUpdate => '正在校驗 SHA-256…';
@@ -10432,7 +10433,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get settingsUpdateCheckFailed => '檢查更新失敗，請稍後重試';
 
   @override
-  String get settingsLicense => '開源協議';
+  String get settingsLicense => '開源授權條款';
 
   @override
   String get settingsNameOriginTitle => '名字由來';
@@ -10472,16 +10473,16 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get sourcesEmptyTitle => '還沒有音樂來源';
 
   @override
-  String get sourcesEmptyBody => '新增一個本地資料夾、NAS 共享或媒體伺服器，Lekis 會自動整理你的音樂。';
+  String get sourcesEmptyBody => '新增一個本機資料夾、NAS 共用或媒體伺服器，月兔音樂會自動整理你的音樂。';
 
   @override
-  String get sourcesLoadFailed => '讀取音樂來源列表失敗';
+  String get sourcesLoadFailed => '讀取音樂來源清單失敗';
 
   @override
   String get sourcesRetry => '重試';
 
   @override
-  String get sourcesSelectHint => '選擇左側的音樂來源檢視詳情，或新增一個新的音樂來源。';
+  String get sourcesSelectHint => '選擇左側的音樂來源檢視詳細資訊，或新增一個新的音樂來源';
 
   @override
   String get sourcesReachable => '線上';
@@ -10490,7 +10491,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get sourcesUnreachable => '無法連線';
 
   @override
-  String get sourcesReachabilityUnknown => '未檢測';
+  String get sourcesReachabilityUnknown => '未偵測';
 
   @override
   String get sourcesDisabled => '已停用';
@@ -10544,7 +10545,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get sourcesPhaseArtwork => '正在處理封面';
 
   @override
-  String get sourcesPhaseWritingSharedIndex => '正在寫入共享索引';
+  String get sourcesPhaseWritingSharedIndex => '正在寫入共用索引';
 
   @override
   String get sourcesRescan => '重新掃描';
@@ -10565,7 +10566,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String sourcesSyncDone(int pushed, int pulled, int applied) {
-    return '同步完成：推送 $pushed，拉取 $pulled，應用 $applied';
+    return '同步完成：推送 $pushed，拉取 $pulled，套用 $applied';
   }
 
   @override
@@ -10575,7 +10576,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get sourcesDetailKind => '型別';
 
   @override
-  String get sourcesDetailAddress => '地址';
+  String get sourcesDetailAddress => '網址';
 
   @override
   String get sourcesDetailPath => '路徑';
@@ -10602,7 +10603,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get sourcesCredentialGuest => '訪客連線，無需密碼';
 
   @override
-  String get sourcesCredentialAnonymous => '匿名訪問，無需密碼';
+  String get sourcesCredentialAnonymous => '匿名存取，無需密碼';
 
   @override
   String get sourcesTestConnection => '測試連線';
@@ -10624,7 +10625,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String sourcesDeleteBody(String name) {
-    return '“$name”和它的曲目索引會被刪除，已儲存的密碼也會一併清掉。這個操作不能撤銷。';
+    return '「$name」和它的曲目索引會被刪除，已儲存的密碼也會一併清掉。這個操作不能復原。';
   }
 
   @override
@@ -10637,22 +10638,22 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get sourcesDeletedCredentialLeft => '音樂來源已刪除，但憑據沒能清理乾淨';
 
   @override
-  String get sourcesKindLocal => '本地資料夾';
+  String get sourcesKindLocal => '本機資料夾';
 
   @override
-  String get sourcesKindSmb => 'SMB 共享';
+  String get sourcesKindSmb => 'SMB 共用';
 
   @override
-  String get sourcesKindRadio => '網路電臺';
+  String get sourcesKindRadio => '網路電台';
 
   @override
   String get sourcesKindPlugin => '外掛';
 
   @override
-  String get sourcesKindLocalHint => '這臺裝置上的音樂資料夾';
+  String get sourcesKindLocalHint => '這台裝置上的音樂資料夾';
 
   @override
-  String get sourcesKindSmbHint => 'Windows 共享、群暉 / 威聯通等 NAS';
+  String get sourcesKindSmbHint => 'Windows 共用、群暉 / 威聯通等 NAS';
 
   @override
   String get sourcesKindWebDavHint => 'NAS、網盤或任何 WebDAV 服務';
@@ -10670,39 +10671,39 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get sourcesKindNfsHint => 'Linux NAS、群暉 / TrueNAS 的 NFS 匯出';
 
   @override
-  String get sourcesKindSftpHint => '透過 SSH 訪問 NAS 或伺服器上的資料夾';
+  String get sourcesKindSftpHint => '透過 SSH 存取 NAS 或伺服器上的資料夾';
 
   @override
   String get sourcesChooseKind => '你的音樂放在哪裡？';
 
   @override
   String get sourcesChooseKindBody =>
-      '大多數人從這臺裝置上的音樂資料夾開始。以後隨時可以再新增 NAS 或媒體伺服器。';
+      '大多數人從這台裝置上的音樂資料夾開始。以後隨時可以再新增 NAS 或媒體伺服器。';
 
   @override
   String get sourcesRecommended => '推薦';
 
   @override
-  String get sourcesKindLocalFeaturedHint => '選一個放音樂的資料夾，Lekis 會掃描裡面所有的子資料夾';
+  String get sourcesKindLocalFeaturedHint => '選一個放音樂的資料夾，月兔音樂會掃描裡面所有的子資料夾';
 
   @override
-  String get sourcesGroupThisDevice => '這臺裝置';
+  String get sourcesGroupThisDevice => '這台裝置';
 
   @override
-  String get sourcesGroupNetwork => '網路上的音樂庫';
+  String get sourcesGroupNetwork => '網路媒體庫';
 
   @override
   String get sourcesGroupNetworkBody =>
-      '家裡的 NAS、電腦共享或 Navidrome / Jellyfin / Plex 伺服器，需要地址和賬號。';
+      '家裡的 NAS、電腦共用或 Navidrome / Jellyfin / Plex 伺服器，需要位址和帳號。';
 
   @override
-  String get sourcesGroupNetworkShare => '網路共享';
+  String get sourcesGroupNetworkShare => '網路共用';
 
   @override
   String get sourcesGroupMediaServer => '媒體伺服器';
 
   @override
-  String get sourcesLocalFormBody => '選一個放音樂的資料夾，Lekis 會掃描裡面所有的子資料夾並自動整理。';
+  String get sourcesLocalFormBody => '選一個放音樂的資料夾，月兔音樂會掃描裡面所有的子資料夾並自動整理。';
 
   @override
   String get sourcesAddAndScan => '新增並掃描';
@@ -10714,19 +10715,19 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get sourcesMoreOptions => '更多選項';
 
   @override
-  String get sourcesMoreOptionsHint => '備用地址等，不改也能正常使用';
+  String get sourcesMoreOptionsHint => '備用網址等，不改也能正常使用';
 
   @override
-  String get sourcesFieldAlternates => '備用地址（可選）';
+  String get sourcesFieldAlternates => '備用網址（可選）';
 
   @override
-  String get sourcesFieldAlternatesHint => '每行一個，例如 Tailscale 或外網地址';
+  String get sourcesFieldAlternatesHint => '每行一個，例如 Tailscale 或外網網址';
 
   @override
-  String get sourcesFieldAlternatesHelper => '主地址連不上時按順序嘗試';
+  String get sourcesFieldAlternatesHelper => '主網址連不上時按順序嘗試';
 
   @override
-  String get sourcesDetailAlternate => '備用地址';
+  String get sourcesDetailAlternate => '備用網址';
 
   @override
   String get sourcesDiscoveryTitle => '在你的網路上發現';
@@ -10739,7 +10740,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get sourcesDiscoveryNothingYet => '沒有發現裝置。也可以在下面手動新增。';
 
   @override
-  String get sourcesScanLan => '掃描區域網';
+  String get sourcesScanLan => '掃描區域網路';
 
   @override
   String get sourcesScanningLan => '正在掃描…';
@@ -10752,16 +10753,16 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
       '正在搜尋 mDNS、WS-Discovery 和 DLNA，最多需要幾秒。';
 
   @override
-  String get sourcesDiscoveryEmpty => '沒有發現裝置。確認 NAS 已開機、和這臺裝置在同一網路，或手動填寫地址。';
+  String get sourcesDiscoveryEmpty => '沒有發現裝置。確認 NAS 已開機、和這台裝置在同一網路，或手動填寫位址。';
 
   @override
   String get sourcesDiscoveryError => '掃描失敗';
 
   @override
-  String get sourcesDiscoveryDlnaNote => 'DLNA 媒體伺服器，可能提供 SMB 共享';
+  String get sourcesDiscoveryDlnaNote => 'DLNA 媒體伺服器，可能提供 SMB 共用';
 
   @override
-  String get sourcesDiscoveryPickHint => '點一下結果，填好賬號就能選共享';
+  String get sourcesDiscoveryPickHint => '點一下結果，填好帳號就能選共用';
 
   @override
   String get sourcesBack => '返回';
@@ -10803,7 +10804,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get sourcesFieldHostHint => '例如 192.168.1.10 或 nas.local';
 
   @override
-  String get sourcesFieldShare => '共享名';
+  String get sourcesFieldShare => '共用名';
 
   @override
   String get sourcesFieldShareHint => '例如 music';
@@ -10824,7 +10825,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get sourcesFieldNfsHostHint => '例如 192.168.1.10（需要 NFSv3）';
 
   @override
-  String get sourcesNfsNotice => 'NFS 以匿名方式連線，需要在 NAS 的 NFS 許可權裡允許這臺裝置的 IP。';
+  String get sourcesNfsNotice => 'NFS 以匿名方式連線，需要在 NAS 的 NFS 權限裡允許這台裝置的 IP。';
 
   @override
   String get sourcesFieldPort => '埠（可選）';
@@ -10855,7 +10856,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get sourcesNewPrivateKey => '新私鑰';
 
   @override
-  String get sourcesKeySavedNotice => '私鑰已儲存，不需要重新貼上。需要修改時點“替換私鑰”。';
+  String get sourcesKeySavedNotice => '私鑰已儲存，不需要重新貼上。需要修改時點「替換私鑰」。';
 
   @override
   String get sourcesReplaceKey => '替換私鑰';
@@ -10864,7 +10865,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get sourcesKeepKey => '保留已儲存的私鑰';
 
   @override
-  String get sourcesListShares => '列出共享';
+  String get sourcesListShares => '列出共用';
 
   @override
   String get sourcesListExports => '列出匯出';
@@ -10873,16 +10874,16 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get sourcesListingShares => '正在讀取…';
 
   @override
-  String get sourcesSharesHint => '填好主機和賬號（或開啟訪客）後，點“列出共享”直接選，不用手打。';
+  String get sourcesSharesHint => '填好主機和帳號（或開啟訪客）後，點「列出共用」直接選，不用手打';
 
   @override
-  String get sourcesExportsHint => '填好主機後，點“列出匯出”直接選。';
+  String get sourcesExportsHint => '填好主機後，點「列出匯出」直接選';
 
   @override
-  String get sourcesNoShares => '伺服器沒有返回可用的共享，請手動填寫。';
+  String get sourcesNoShares => '伺服器沒有回傳可用的共用，請手動填寫。';
 
   @override
-  String get sourcesSharesFailed => '讀取共享列表失敗';
+  String get sourcesSharesFailed => '讀取共用清單失敗';
 
   @override
   String get sourcesBrowseFolders => '瀏覽資料夾';
@@ -10906,19 +10907,19 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get sourcesBrowseUseThis => '選這個資料夾';
 
   @override
-  String get sourcesBrowseNeedsHost => '先填好主機地址';
+  String get sourcesBrowseNeedsHost => '先填好主機位址';
 
   @override
-  String get sourcesBrowseNeedsShare => '先選好共享';
+  String get sourcesBrowseNeedsShare => '先選好共用';
 
   @override
   String get sourcesBrowseNeedsExport => '先填好匯出路徑';
 
   @override
-  String get sourcesBrowseNeedsUrl => '先填好地址';
+  String get sourcesBrowseNeedsUrl => '先填好網址';
 
   @override
-  String get sourcesFieldUrl => '地址';
+  String get sourcesFieldUrl => '網址';
 
   @override
   String get sourcesFieldWebDavUrlHint => '例如 https://nas.local:5006/music';
@@ -10945,7 +10946,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get sourcesGuest => '以訪客身份連線';
 
   @override
-  String get sourcesGuestHint => '共享不需要賬號密碼時開啟';
+  String get sourcesGuestHint => '共用不需要帳號密碼時開啟';
 
   @override
   String get sourcesShowPassword => '顯示密碼';
@@ -10954,10 +10955,10 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get sourcesHidePassword => '隱藏密碼';
 
   @override
-  String get sourcesCredentialNotice => '密碼只交給 Lekis 核心儲存，不會寫進介面層的任何檔案。';
+  String get sourcesCredentialNotice => '密碼只交給月兔音樂核心儲存，不會寫進介面層的任何檔案。';
 
   @override
-  String get sourcesCredentialSavedNotice => '密碼已儲存，不需要重新輸入。需要修改時點“替換密碼”。';
+  String get sourcesCredentialSavedNotice => '密碼已儲存，不需要重新輸入。需要修改時點「替換密碼」。';
 
   @override
   String get sourcesReplacePassword => '替換密碼';
@@ -10969,13 +10970,13 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get sourcesNewPassword => '新密碼';
 
   @override
-  String get sourcesErrHostRequired => '請填寫主機地址';
+  String get sourcesErrHostRequired => '請填寫主機位址';
 
   @override
-  String get sourcesErrHostInvalid => '主機地址裡不能有空格或斜槓';
+  String get sourcesErrHostInvalid => '主機位址裡不能有空格或斜槓';
 
   @override
-  String get sourcesErrShareRequired => '請填寫共享名';
+  String get sourcesErrShareRequired => '請填寫共用名';
 
   @override
   String get sourcesErrExportRequired => '請填寫匯出路徑';
@@ -10990,10 +10991,10 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get sourcesErrPrivateKeyInvalid => '這看起來不是私鑰（應包含 PRIVATE KEY）';
 
   @override
-  String get sourcesErrUrlRequired => '請填寫地址';
+  String get sourcesErrUrlRequired => '請填寫網址';
 
   @override
-  String get sourcesErrUrlInvalid => '地址需要以 http:// 或 https:// 開頭';
+  String get sourcesErrUrlInvalid => '網址需要以 http:// 或 https:// 開頭';
 
   @override
   String get sourcesErrUsernameRequired => '請填寫使用者名稱';
@@ -11021,24 +11022,24 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get sourcesAudioPermissionDenied =>
-      '需要“音樂和音訊”許可權才能讀取本機音樂。請在系統設定裡允許後再試。';
+      '需要「音樂和音訊」權限才能讀取本機音樂。請在系統設定裡允許後再試。';
 
   @override
   String get sourcesAndroidContentUri =>
-      '這個資料夾是透過系統儲存框架選擇的，Lekis 暫時還不能直接讀取。請選擇“內部儲存”下的普通資料夾，例如 Music。';
+      '這個資料夾是透過系統儲存框架選擇的，月兔音樂暫時還不能直接讀取。請選擇「內部儲存」下的普通資料夾，例如 Music。';
 
   @override
-  String get sourcesAndroidPermissionTitle => '需要訪問音樂檔案';
+  String get sourcesAndroidPermissionTitle => '需要存取音樂檔案';
 
   @override
   String get sourcesAndroidPermissionBody =>
-      'Lekis 需要“音樂和音訊”許可權才能讀取這個資料夾。請在系統設定 → 應用 → Lekis → 許可權 中允許，然後回來重新掃描。';
+      '月兔音樂需要「音樂和音訊」權限才能讀取這個資料夾。請在系統設定 → 應用 → 月兔音樂 → 權限 中允許，然後回來重新掃描。';
 
   @override
   String get sourcesOk => '知道了';
 
   @override
-  String get sourcesErrNotFound => '找不到對應的資源，請檢查地址或路徑';
+  String get sourcesErrNotFound => '找不到對應的資源，請檢查位址或路徑';
 
   @override
   String get sourcesErrInvalidArgument => '填寫的內容有誤，請檢查後再試';
@@ -11053,7 +11054,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get sourcesErrIo => '讀寫檔案時出錯';
 
   @override
-  String get sourcesErrNetwork => '連不上，請檢查地址、埠和網路';
+  String get sourcesErrNetwork => '連不上，請檢查位址、埠和網路';
 
   @override
   String get sourcesErrAuth => '使用者名稱、密碼或金鑰不正確';
@@ -11062,13 +11063,13 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get sourcesErrDatabase => '資料庫出錯，請重啟應用後再試';
 
   @override
-  String get sourcesErrDecode => '伺服器返回了無法識別的內容';
+  String get sourcesErrDecode => '伺服器回傳了無法識別的內容';
 
   @override
   String get sourcesErrPlugin => '外掛出錯';
 
   @override
-  String get sourcesErrPermissionDenied => '沒有訪問許可權';
+  String get sourcesErrPermissionDenied => '沒有存取權限';
 
   @override
   String get sourcesErrCancelled => '已取消';
@@ -11083,7 +11084,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get sourcesErrUnknown => '操作失敗';
 
   @override
-  String get appFailedToStartLekis => 'Lekis 啟動失敗';
+  String get appFailedToStartLekis => '月兔音樂啟動失敗';
 
   @override
   String get appLekisMusic => '月兔音樂';
@@ -11129,7 +11130,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get cmdPaletteFullscreenStageMode => '全螢幕舞台模式';
 
   @override
-  String get cmdPaletteKeyboardShortcuts => '檢視鍵盤快捷鍵';
+  String get cmdPaletteKeyboardShortcuts => '檢視鍵盤快速鍵';
 
   @override
   String get cmdPaletteMuteAudio => '靜音';
@@ -11313,7 +11314,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get downloadsDownloadAll => '下載全部';
 
   @override
-  String get downloadsDownloadFailedTapToRetry => '下載失敗，點擊重試';
+  String get downloadsDownloadFailedTapToRetry => '下載失敗，點選重試';
 
   @override
   String get downloadsDownloadLiked => '下載最愛歌曲';
@@ -11481,7 +11482,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get enrichAlbumFirstConcurrentArtworkSynced =>
-      '依專輯去重並發比對缺失封面與同步歌詞（支援內建多來源與自訂 API）';
+      '依專輯去重同時比對缺失封面與同步歌詞（支援內建多來源與自訂 API）';
 
   @override
   String enrichApplied(Object autoApplied) {
@@ -11509,7 +11510,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get enrichConcurrentlySearchQqMusicNetease =>
-      '並發檢索 QQ 音樂 / 網易雲 / Deezer / 酷狗 / TheAudioDB / iTunes / CAA / 自訂 API';
+      '同時檢索 QQ 音樂 / 網易雲 / Deezer / 酷狗 / TheAudioDB / iTunes / CAA / 自訂 API';
 
   @override
   String get enrichDismiss => '關閉';
@@ -11638,7 +11639,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get libraryAddALocalFolderNas =>
-      '在「音樂來源」中新增本機資料夾、NAS 共享或媒體伺服器，Lekis 會自動建立索引。';
+      '在「音樂來源」中新增本機資料夾、NAS 共用或媒體伺服器，月兔音樂會自動建立索引。';
 
   @override
   String get libraryAddALocalFolderOr =>
@@ -11695,7 +11696,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get libraryChecksThatEveryFileCan =>
-      '掃描只會檢查每個檔案能否開啟並讀取 1 個位元組；不做頻譜分析，也不會修改檔案。NAS 上的大型媒體庫可能需要數分鐘。';
+      '掃描僅檢查檔案能否正常開啟讀取，不做頻譜分析，也不會修改檔案。NAS 大型媒體庫可能需要數分鐘。';
 
   @override
   String get libraryChooseArtworkImage => '選擇封面圖片';
@@ -11856,7 +11857,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   }
 
   @override
-  String get libraryFailedToUpdateFavoritePlease => '更新收藏失敗，請稍後再試';
+  String get libraryFailedToUpdateFavoritePlease => '更新最愛狀態失敗，請稍後再試';
 
   @override
   String get libraryFailedToUpdateRatingPlease => '更新評分失敗，請稍後再試';
@@ -11905,10 +11906,10 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get libraryGetStarted => '開始使用';
 
   @override
-  String get libraryHealth => '媒體庫健康度';
+  String get libraryHealth => '媒體庫檢查';
 
   @override
-  String get libraryHealth2 => '媒體庫健康度';
+  String get libraryHealth2 => '檢查';
 
   @override
   String get libraryInvalidInput => '參數無效';
@@ -11932,7 +11933,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get libraryLater => '稍後處理';
 
   @override
-  String get libraryLike => '喜歡';
+  String get libraryLike => '最愛';
 
   @override
   String get libraryLikedSongs => '最愛歌曲';
@@ -12044,7 +12045,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get libraryNoSuspiciouslyLowBitratesOr =>
-      '未發現位元率或檔案大小異常偏低的疑似假無損；這裡僅做簡單啟發式檢查，不分析頻譜。';
+      '未發現位元率或檔案大小異常偏低的疑似假無損（僅依位元率與檔案大小粗略排查，不做頻譜分析）。';
 
   @override
   String get libraryNoTracksAreMissingLyrics => '未發現缺少歌詞的曲目。';
@@ -12090,7 +12091,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get libraryPlaybackAutoPicksByAvailability =>
-      '播放時依「可用性 > 就近程度 > 音質」自動選源；若誤將兩首不同的歌合併，可點擊右側「拆分」。';
+      '播放時依「可用性 > 就近程度 > 音質」自動選源；若誤將兩首不同的歌合併，可點選右側「拆分」。';
 
   @override
   String libraryPlaybackFailed(Object e) {
@@ -12314,7 +12315,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get libraryThisChangesTheAudioFile =>
-      '此步驟會修改音訊檔案本身，不只是修改媒體庫。\n\n寫入前會在音訊同目錄建立 <檔名>.lekis-tags-backup.json 備份原始標籤；寫入採暫存檔與原子替換機制，失敗時會嘗試自動還原。';
+      '此步驟會修改音訊檔案本身，不只是修改媒體庫。\n\n寫入前會在同資料夾建立 <檔名>.lekis-tags-backup.json 備份原始標籤；寫入採用暫存檔安全替換，失敗時自動還原。';
 
   @override
   String libraryThisQueuesTheLikedSongs(Object total) {
@@ -12766,7 +12767,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get nowPlayingSpeedABLoopChapters2 => '倍速 / A-B 重複 / 章節';
 
   @override
-  String get nowPlayingSpeedPlaybackToolsTapTo => '倍速與播放工具（點擊調整倍速、跳過靜音或檢視章節）';
+  String get nowPlayingSpeedPlaybackToolsTapTo => '倍速與播放工具（點選調整倍速、跳過靜音或檢視章節）';
 
   @override
   String get nowPlayingTapToPlayOrPause => '輕點播放或暫停，左右滑動切換歌曲，長按開啟播放佇列';
@@ -13074,7 +13075,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get playerQueueIsEmpty => '佇列為空';
 
   @override
-  String get playerRandomShuffleTapToTurn => '純隨機（點擊關閉）';
+  String get playerRandomShuffleTapToTurn => '純隨機（點選關閉）';
 
   @override
   String get playerRemoveDuplicateTracks => '移除重複曲目？';
@@ -13096,10 +13097,10 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get playerRepeatAll => '清單循環';
 
   @override
-  String get playerRepeatAllTapForRepeat => '清單循環（點擊切換單曲循環）';
+  String get playerRepeatAllTapForRepeat => '清單循環（點選切換單曲循環）';
 
   @override
-  String get playerRepeatOneTapToTurn => '單曲循環（點擊關閉）';
+  String get playerRepeatOneTapToTurn => '單曲循環（點選關閉）';
 
   @override
   String get playerReplayN10Seconds => '倒轉 10 秒';
@@ -13147,7 +13148,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   }
 
   @override
-  String get playerSmartShuffleTapForRandom => '智慧隨機（點擊切換純隨機）';
+  String get playerSmartShuffleTapForRandom => '智慧隨機（點選切換純隨機）';
 
   @override
   String get playerStart => '開始定時';
@@ -13530,7 +13531,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get pluginNativeCodeHasTheSame =>
-      '擴充程式碼與應用程式擁有相同權限，可存取應用程式資料與網路，不受外掛網域限制。請僅允許您信任的外掛。關閉後將阻擋後續呼叫，但已在執行的程式碼可能仍會繼續。';
+      '擴充程式碼與應用程式擁有相同權限，可存取應用程式資料與網路，不受外掛網域限制。請僅允許你信任的外掛。關閉後將阻擋後續呼叫，但已在執行的程式碼可能仍會繼續。';
 
   @override
   String get pluginNoCodeTheme => '無程式碼（佈景主題）';
@@ -13830,7 +13831,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   }
 
   @override
-  String get searchOnThisDeviceTheToken => '此裝置上的權杖只會保存在目前頁面的記憶體中，關閉頁面後即會清除。';
+  String get searchOnThisDeviceTheToken => '此裝置上的權杖只會儲存在目前頁面的記憶體中，關閉頁面後即會清除。';
 
   @override
   String get searchOnlineAlbumCatalogue => '線上專輯目錄';
@@ -13882,7 +13883,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get searchYouCanAlsoSearchChinese => '中文名稱也支援拼音搜尋。';
 
   @override
-  String get searchYourLibrary => '搜尋您的媒體庫';
+  String get searchYourLibrary => '搜尋你的媒體庫';
 
   @override
   String get settingsAPresetWithThisName => '已有同名預設，請更換名稱。';
@@ -13904,7 +13905,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get settingsAndroidCannotExecuteExternalLlama =>
-      'Android 暫不支援直接執行外部 llama-server，建議改用區域網路 Ollama 或 OpenAI 相容介面';
+      'Android 暫不支援直接執行外部本機推理元件，建議改用區域網路 Ollama 或 OpenAI 相容介面';
 
   @override
   String get settingsApiBaseUrl => '介面位址 (Base URL)';
@@ -13930,7 +13931,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get settingsArtworkProvidersHigherPriorityRuns =>
-      '專輯封面提供方優先順序（排前者優先並發）';
+      '專輯封面提供方優先順序（排前者優先查詢）';
 
   @override
   String get settingsArtworkSources => '專輯封面來源';
@@ -13959,7 +13960,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get settingsAutomaticallyDiscoverStandardLocalMusic =>
-      '類似 VLC，啟動後自動探索本機「音樂」等常見目錄並增量同步新歌';
+      '啟動後自動偵測本機「音樂」等常見資料夾並增量同步新歌';
 
   @override
   String get settingsAutomaticallyResumePlaybackAfterRestoring =>
@@ -14004,7 +14005,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get settingsChooseFolderForExportedPlaylists => '選擇儲存播放清單的資料夾';
 
   @override
-  String get settingsCircuitOpen => '已熔斷';
+  String get settingsCircuitOpen => '暫停重試';
 
   @override
   String get settingsClearKey => '清除金鑰';
@@ -14027,7 +14028,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get settingsConnectYourOwnArtworkOr =>
-      '接入您自己的專輯封面或歌詞介面；API Key 僅加密儲存在系統鑰匙圈中。';
+      '接入你自己的專輯封面或歌詞介面；API Key 僅加密儲存在系統鑰匙圈中。';
 
   @override
   String get settingsCopied2 => '已複製設定';
@@ -14147,7 +14148,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get settingsExportsSettingsLovedRatingsPlay =>
-      '匯出偏好設定、最愛、評分、播放次數、播放清單資料夾、全部播放清單與標籤覆蓋層（不含任何密碼或金鑰）';
+      '匯出偏好設定、最愛、評分、播放次數、播放清單資料夾、全部播放清單與自訂標籤（不含任何密碼或金鑰）';
 
   @override
   String get settingsExtraHeadersOptionalKeyValue => '附加請求標頭（選填，每行 Key: Value）';
@@ -14203,7 +14204,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get settingsImportAPreviouslySavedLekis =>
-      '匯入先前儲存的 Lekis 完整備份檔案並合併還原媒體庫使用者資料';
+      '匯入先前儲存的月兔音樂完整備份檔案並合併還原媒體庫使用者資料';
 
   @override
   String settingsImportFailed(Object e) {
@@ -14266,7 +14267,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get settingsLlamaServerPath => 'llama-server 可執行檔路徑';
 
   @override
-  String get settingsLlamaServerReadyTapTo => '已偵測到 llama-server（點擊自訂路徑）';
+  String get settingsLlamaServerReadyTapTo => '本機推理元件已就緒（點選自訂路徑）';
 
   @override
   String get settingsLocalDlnaReceiver => '本機 DLNA 投放接收端';
@@ -14357,7 +14358,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get settingsNoLocalLlamaServerFound =>
-      '未偵測到本機 llama-server；首次啟動將自動下載官方預編譯執行環境（約 16–25 MB），也可點擊自訂路徑';
+      '未偵測到本機推理元件；首次啟動將自動下載官方執行環境（約 16–25 MB），也可點選自訂路徑';
 
   @override
   String get settingsNoLogsYet => '尚無日誌';
@@ -14411,7 +14412,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get settingsPasteExportedSettingsJsonTo => '貼上先前複製的輕量設定 JSON 以覆蓋目前設定';
 
   @override
-  String get settingsPasteYourApiKey => '貼上您的 API Key';
+  String get settingsPasteYourApiKey => '貼上你的 API Key';
 
   @override
   String get settingsPathCopied => '已複製目錄路徑';
@@ -14424,7 +14425,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get settingsPermanentCache => '永久翻譯快取';
 
   @override
-  String get settingsPickLekisBackupJson => '選擇 Lekis 完整備份檔案';
+  String get settingsPickLekisBackupJson => '選擇月兔音樂完整備份檔案';
 
   @override
   String get settingsPlainLrc => '純文字 / LRC';
@@ -14439,8 +14440,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get settingsPostJsonBody => 'POST JSON 請求本文範本';
 
   @override
-  String get settingsPreparingRuntimeAndStartingLocal =>
-      '正在準備本機執行環境並啟動模型（首次將自動下載 llama-server）…';
+  String get settingsPreparingRuntimeAndStartingLocal => '正在準備本機推理元件並啟動模型…';
 
   @override
   String get settingsPresetName => '預設名稱';
@@ -14452,7 +14452,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get settingsProvider => '提供方';
 
   @override
-  String get settingsProviderCircuitBreakersReset => '已重設提供方熔斷狀態';
+  String get settingsProviderCircuitBreakersReset => '已重設提供方重試限制';
 
   @override
   String get settingsQueryParameterName => 'Query 參數名稱';
@@ -14465,7 +14465,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get settingsReadsOnlyTheFirstTrack =>
-      '目錄缺少 cover.jpg 時僅輕量讀取專輯第 1 首歌的檔案標頭，減少聯網封面補全';
+      '目錄缺少 cover.jpg 時僅輕量讀取專輯第 1 首歌的檔案標頭，減少連網封面補全';
 
   @override
   String get settingsReceiverDisplayName => '接收端顯示名稱';
@@ -14478,7 +14478,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
       'Podcast 單集播完後自動刪除已下載的離線音訊以釋放空間';
 
   @override
-  String get settingsResetBreakers => '重設熔斷';
+  String get settingsResetBreakers => '重設重試限制';
 
   @override
   String get settingsResponseParsing => '回應解析模式';
@@ -14494,7 +14494,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String settingsRestoreSettingsLovedRatingsPlay(Object name) {
-    return '將從「$name」還原非敏感偏好設定、最愛 / 評分 / 播放紀錄、播放清單資料夾、全部播放清單與標籤覆蓋層。現有媒體庫曲目不會被刪除。確定要繼續嗎？';
+    return '將從「$name」還原非敏感偏好設定、最愛 / 評分 / 播放紀錄、播放清單資料夾、全部播放清單與自訂標籤。現有媒體庫曲目不會被刪除。確定要繼續嗎？';
   }
 
   @override
@@ -14506,7 +14506,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
     Object playlistItemsRestored,
     Object overlaysRestored,
   ) {
-    return '還原完成：設定 $settingsRestored 項 · 曲目狀態 $userStatesRestored 首 · 資料夾 $foldersRestored 個 · 播放清單 $playlistsRestored 張（$playlistItemsRestored 首）· 標籤覆蓋 $overlaysRestored 項';
+    return '還原完成：設定 $settingsRestored 項 · 曲目狀態 $userStatesRestored 首 · 資料夾 $foldersRestored 個 · 播放清單 $playlistsRestored 張（$playlistItemsRestored 首）· 自訂標籤 $overlaysRestored 項';
   }
 
   @override
@@ -14545,7 +14545,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get settingsScanningLocalMusicFolders => '正在掃描本機音樂資料夾…';
 
   @override
-  String get settingsScrapingStrategy => '擷取策略（類 Jellyfin 加速）';
+  String get settingsScrapingStrategy => '中繼資料與快取';
 
   @override
   String get settingsSetApiKey => '設定金鑰';
@@ -14562,7 +14562,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get settingsStopLlamaServerAutomaticallyAfter =>
-      '翻譯完成後超過設定時間自動關閉 llama-server 以釋放記憶體。';
+      '翻譯完成後超過設定時間自動關閉本機推理服務以釋放記憶體';
 
   @override
   String get settingsStoppedToggleOnToStart => '已停止（開啟開關立即啟動，或翻譯時按需自動啟動）';
@@ -14571,7 +14571,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get settingsStoredEncryptedInTheOs => '金鑰僅加密存入系統憑證庫，絕不寫入明文設定或回顯。';
 
   @override
-  String get settingsStoredEncryptedInTheOs2 => '金鑰僅加密保存在系統憑證庫中，絕不以明文儲存或回顯。';
+  String get settingsStoredEncryptedInTheOs2 => '金鑰僅加密儲存在系統憑證庫中，絕不以明文儲存或回顯。';
 
   @override
   String get settingsSwitchTranslationBackend => '功能開關與翻譯後端';
@@ -14589,7 +14589,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get settingsTheRecommendedHyMt3N1 =>
-      '推薦的 Hy-MT3 1.8B（Apache-2.0，2026 年 11 月發布）為第三方開源模型。本專案及開發者與模型提供方（騰訊混元等）無任何商業合作、贊助、推廣或利益關係；僅基於輕量化體積、翻譯品質與開源授權相容性的客觀評估提供快捷下載。模型絕不內建於安裝套件中，您可隨時替換為自訂鏡像位址，或改用 Ollama / 任意 OpenAI 相容介面。';
+      '推薦的 Hy-MT3 1.8B（Apache-2.0）為獨立第三方開源模型，本專案與其提供方無任何商業合作或利益關係。模型不內建於安裝檔，你可隨時改用自訂鏡像、Ollama 或任意 OpenAI 相容介面。';
 
   @override
   String get settingsThirdPartyModelNotice => '第三方模型聲明';
@@ -14733,23 +14733,23 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
       '掃描時不逐首讀取音訊標籤，先依檔名極速建立索引，播放時再按需補全標籤與封面';
 
   @override
-  String get sourcesNoAudioFilesFoundIn => '未在常見本機目錄發現音訊檔案，可點擊「新增音樂來源」手動選擇資料夾';
+  String get sourcesNoAudioFilesFoundIn => '未在常見本機目錄發現音訊檔案，可點選「新增音樂來源」手動選擇資料夾';
 
   @override
   String get sourcesNoFoldersOrSongsSelected => '尚未選擇資料夾或歌曲';
 
   @override
-  String get sourcesOnlyScanSelectedFoldersAnd => '僅掃描您勾選的資料夾與歌曲，大型曲庫更省時';
+  String get sourcesOnlyScanSelectedFoldersAnd => '僅掃描你勾選的資料夾與歌曲，大型媒體庫更省時';
 
   @override
   String get sourcesOpenPlexAuth => '開啟 Plex 授權頁';
 
   @override
   String get sourcesOpenPlexTvLinkAnd =>
-      '在瀏覽器開啟 plex.tv/link 輸入下方 4 碼授權碼，或直接點擊一鍵前往授權頁：';
+      '在瀏覽器開啟 plex.tv/link 輸入下方 4 碼授權碼，或直接前往授權頁：';
 
   @override
-  String get sourcesPinExpiredTapRefreshTo => '授權碼已過期，請點擊重新產生';
+  String get sourcesPinExpiredTapRefreshTo => '授權碼已過期，請點選重新產生';
 
   @override
   String get sourcesPlayFolder => '播放此層';
@@ -14819,7 +14819,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get sourcesSkipAutomaticScanningBrowseAnd =>
-      '不觸發完整掃描，直接在檔案瀏覽中隨點隨播，喜歡再加入媒體庫';
+      '不觸發完整掃描，直接在檔案瀏覽中隨點隨播，有興趣再加入媒體庫';
 
   @override
   String sourcesSongsSelected(Object files) {
@@ -14964,7 +14964,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String libraryCouldntSaveEditsNothingWritten(int count) {
-    return '有 $count 首歌儲存覆蓋層失敗，已停止寫入';
+    return '有 $count 首曲目儲存標籤修改失敗，已停止寫入';
   }
 
   @override
@@ -15174,14 +15174,14 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get searchAppleDeveloperTokenHint =>
-      '輸入您自己的 Apple Music 開發者權杖；過期後請更新。';
+      '輸入你自己的 Apple Music 開發者權杖；過期後請更新。';
 
   @override
   String get searchResultsTitle => '搜尋結果';
 
   @override
   String get searchSpotifyAccessTokenHint =>
-      '使用您自己的 Spotify Web API 存取權杖。權杖過期後請更新。';
+      '使用你自己的 Spotify Web API 存取權杖。權杖過期後請更新。';
 
   @override
   String settingsConfidenceAutoApply(int percent) {
@@ -15244,11 +15244,11 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get settingsLowMemoryWarning =>
-      '偵測到目前裝置記憶體偏小。本機執行 Hy-MT3 1.8B (Q4_K_M) 建議 4 GB 以上可用記憶體，低階裝置建議改用遠端 OpenAI 相容或區域網路 Ollama 介面以避免 OOM。';
+      '目前裝置可用記憶體偏小。本機執行 Hy-MT3 1.8B 建議 4 GB 以上記憶體，建議改用遠端 OpenAI 相容介面或區域網路 Ollama，避免記憶體不足。';
 
   @override
   String settingsLowMemoryWarningMb(Object ramMb) {
-    return '偵測到目前裝置記憶體偏小（$ramMb MB）。本機執行 Hy-MT3 1.8B (Q4_K_M) 建議 4 GB 以上可用記憶體，低階裝置建議改用遠端 OpenAI 相容或區域網路 Ollama 介面以避免 OOM。';
+    return '目前裝置可用記憶體偏小（$ramMb MB）。本機執行 Hy-MT3 1.8B 建議 4 GB 以上記憶體，建議改用遠端 OpenAI 相容介面或區域網路 Ollama，避免記憶體不足。';
   }
 
   @override
@@ -15289,4 +15289,19 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get statsUncategorized => '未分類';
+
+  @override
+  String get radioEyebrow => '電台';
+
+  @override
+  String get settingsScrobbleApiKey => 'API 金鑰';
+
+  @override
+  String get settingsScrobbleApiSecret => 'API 密鑰（Secret）';
+
+  @override
+  String get settingsScrobbleSessionKey => '工作階段金鑰';
+
+  @override
+  String get settingsScrobbleUserToken => '使用者權杖';
 }

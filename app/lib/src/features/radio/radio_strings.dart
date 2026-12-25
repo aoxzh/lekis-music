@@ -4,7 +4,7 @@ import '../../l10n/app_l10n.dart';
 
 abstract final class RadioStrings {
   static String get title => L10n.arb.radioTitle;
-  static const eyebrow = 'RADIO';
+  static String get eyebrow => L10n.arb.radioEyebrow;
   static String get intro => L10n.arb.radioIntro;
 
   static String get tabPopular => L10n.arb.radioTabPopular;

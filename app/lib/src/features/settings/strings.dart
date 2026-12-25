@@ -281,10 +281,10 @@ abstract final class SettingsStrings {
   static String get scrobbleLibreFm => 'Libre.fm';
   static String get scrobbleAccount => L10n.arb.settingsScrobbleAccount;
   static String get scrobbleUsername => L10n.arb.settingsScrobbleUsername;
-  static String get scrobbleApiKey => 'API key';
-  static String get scrobbleApiSecret => 'API secret';
-  static String get scrobbleSessionKey => 'Session key';
-  static String get scrobbleUserToken => 'User token';
+  static String get scrobbleApiKey => L10n.arb.settingsScrobbleApiKey;
+  static String get scrobbleApiSecret => L10n.arb.settingsScrobbleApiSecret;
+  static String get scrobbleSessionKey => L10n.arb.settingsScrobbleSessionKey;
+  static String get scrobbleUserToken => L10n.arb.settingsScrobbleUserToken;
   static String get scrobbleNowPlaying => L10n.arb.settingsScrobbleNowPlaying;
   static String get scrobbleNowPlayingHint =>
       L10n.arb.settingsScrobbleNowPlayingHint;

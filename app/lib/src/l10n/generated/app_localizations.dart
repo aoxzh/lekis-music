@@ -182,13 +182,13 @@ abstract class AppLocalizations {
   /// Setting title for saving covers, lyrics, and .lekis-meta.json beside audio files.
   ///
   /// In en, this message translates to:
-  /// **'Save Enrichment to Source Folders'**
+  /// **'Save Metadata to Source Folders'**
   String get settingsWriteEnrichSidecars;
 
   /// Action tile to export already-fetched covers and lyrics to source folders.
   ///
   /// In en, this message translates to:
-  /// **'Export Existing Enrichment to Folders Now'**
+  /// **'Export Existing Metadata Now'**
   String get settingsSidecarBackfillNow;
 
   /// No description provided for @desktopLyricsTitle.
@@ -272,7 +272,7 @@ abstract class AppLocalizations {
   /// No description provided for @syncHint.
   ///
   /// In en, this message translates to:
-  /// **'Sync favorites, playlists & history via NAS or shared folder'**
+  /// **'Sync liked tracks, playlists & history via NAS or shared folder'**
   String get syncHint;
 
   /// No description provided for @syncSectionChannel.
@@ -308,7 +308,7 @@ abstract class AppLocalizations {
   /// No description provided for @syncAddSourceHint.
   ///
   /// In en, this message translates to:
-  /// **'Add a shared folder in Sources first, then select it here.'**
+  /// **'Add a shared folder in Sources first, then select it here'**
   String get syncAddSourceHint;
 
   /// No description provided for @syncSectionStatus.
@@ -368,7 +368,7 @@ abstract class AppLocalizations {
   /// No description provided for @syncWhatIsSyncedBody.
   ///
   /// In en, this message translates to:
-  /// **'Favorites, 1–5 star ratings, playlists, play counts, lyrics offsets & tag overrides; audio files and local settings stay per-device.'**
+  /// **'Liked tracks, 1–5 star ratings, playlists, play counts, lyrics offsets & custom tags; audio files and local settings stay per-device.'**
   String get syncWhatIsSyncedBody;
 
   /// No description provided for @syncReport.
@@ -914,7 +914,7 @@ abstract class AppLocalizations {
   /// No description provided for @radioFieldAddressHint.
   ///
   /// In en, this message translates to:
-  /// **'Starts with http:// or https://, or paste M3U/PLS playlist text.'**
+  /// **'Starts with http:// or https://, or paste M3U/PLS playlist text'**
   String get radioFieldAddressHint;
 
   /// No description provided for @radioFieldHomepage.
@@ -986,7 +986,7 @@ abstract class AppLocalizations {
   /// No description provided for @radioNetworkHint.
   ///
   /// In en, this message translates to:
-  /// **'Public API mirrors rotate automatically if blocked.'**
+  /// **'Public API mirrors rotate automatically if blocked'**
   String get radioNetworkHint;
 
   /// No description provided for @pluginTitle.
@@ -1160,7 +1160,7 @@ abstract class AppLocalizations {
   /// No description provided for @pluginInstallHint.
   ///
   /// In en, this message translates to:
-  /// **'The package must contain plugin.json at its root or inside a single top-level folder.'**
+  /// **'The package must contain plugin.json at its root or inside a single top-level folder'**
   String get pluginInstallHint;
 
   /// No description provided for @pluginInstallCancel.
@@ -1208,7 +1208,7 @@ abstract class AppLocalizations {
   /// No description provided for @pluginEmptyHint.
   ///
   /// In en, this message translates to:
-  /// **'Plugins add extra lyrics, artwork, or source providers.'**
+  /// **'Plugins add extra lyrics, artwork, or source providers'**
   String get pluginEmptyHint;
 
   /// No description provided for @pluginLoadFailed.
@@ -1346,7 +1346,7 @@ abstract class AppLocalizations {
   /// No description provided for @pluginDirectory.
   ///
   /// In en, this message translates to:
-  /// **'Directory'**
+  /// **'Folder'**
   String get pluginDirectory;
 
   /// No description provided for @pluginEntry.
@@ -1466,7 +1466,7 @@ abstract class AppLocalizations {
   /// No description provided for @pluginPluginDirHint.
   ///
   /// In en, this message translates to:
-  /// **'You can also drop plugin folders or .zip files here for next launch.'**
+  /// **'You can also drop plugin folders or .zip files here for next launch'**
   String get pluginPluginDirHint;
 
   /// No description provided for @pluginCopyPath.
@@ -1526,7 +1526,7 @@ abstract class AppLocalizations {
   /// No description provided for @podcastEyebrow.
   ///
   /// In en, this message translates to:
-  /// **'PODCASTS'**
+  /// **'Podcasts'**
   String get podcastEyebrow;
 
   /// No description provided for @podcastTabSubscriptions.
@@ -2366,7 +2366,7 @@ abstract class AppLocalizations {
   /// No description provided for @connectPickerHint.
   ///
   /// In en, this message translates to:
-  /// **'Tap a device to transfer playback, or tap Remote to control it without transferring.'**
+  /// **'Tap a device to transfer playback, or tap Remote to control it without transferring'**
   String get connectPickerHint;
 
   /// No description provided for @connectPickerEmpty.
@@ -2414,7 +2414,7 @@ abstract class AppLocalizations {
   /// No description provided for @connectUpNext.
   ///
   /// In en, this message translates to:
-  /// **'Up Next'**
+  /// **'Queue'**
   String get connectUpNext;
 
   /// No description provided for @connectVolume.
@@ -2618,7 +2618,7 @@ abstract class AppLocalizations {
   /// No description provided for @connectSpatialEmptyHint.
   ///
   /// In en, this message translates to:
-  /// **'Open Lekis on another device on the same LAN to build a stereo or surround group.'**
+  /// **'Open Lekis on another device on the same LAN to build a stereo or surround group'**
   String get connectSpatialEmptyHint;
 
   /// No description provided for @connectSpatialNeedDevices.
@@ -3404,7 +3404,7 @@ abstract class AppLocalizations {
   /// No description provided for @playlistXspfExportHint.
   ///
   /// In en, this message translates to:
-  /// **'A UTF-8 .xspf (XML) file that keeps artist/title for importing into other players.'**
+  /// **'A UTF-8 .xspf (XML) file that keeps artist/title for importing into other players'**
   String get playlistXspfExportHint;
 
   /// No description provided for @playlistCopy.
@@ -3680,7 +3680,7 @@ abstract class AppLocalizations {
   /// No description provided for @playlistSyncFromServerHint.
   ///
   /// In en, this message translates to:
-  /// **'Pull playlists from your media server and link them for two-way sync.'**
+  /// **'Pull playlists from your media server and link them for two-way sync'**
   String get playlistSyncFromServerHint;
 
   /// No description provided for @playlistSyncAllServers.
@@ -3710,7 +3710,7 @@ abstract class AppLocalizations {
   /// No description provided for @playlistPushToServerHint.
   ///
   /// In en, this message translates to:
-  /// **'Creates \"{name}\" on the selected server and links it for two-way sync (tracks from that server only).'**
+  /// **'Creates \"{name}\" on the selected server and links it for two-way sync (tracks from that server only)'**
   String playlistPushToServerHint(String name);
 
   /// No description provided for @playlistPushedPlaylistToServer.
@@ -3962,7 +3962,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsUsbBitPerfectHint.
   ///
   /// In en, this message translates to:
-  /// **'Bypasses the system mixer and sends the original sample rate and bit depth to the USB DAC (uses Android 14+ bit-perfect mixer when available, or direct USB Audio UAC1/UAC2 driver). While active, player volume, ReplayGain, EQ and crossfade are bypassed and gapless playback is unavailable.'**
+  /// **'Bypasses the system mixer to send original sample rate and bit depth directly to your USB DAC (Android 14+ native or direct USB Audio). Player volume, ReplayGain, EQ, crossfade, and gapless playback are disabled while active.'**
   String get settingsUsbBitPerfectHint;
 
   /// No description provided for @settingsUsbStatus.
@@ -4028,37 +4028,37 @@ abstract class AppLocalizations {
   /// No description provided for @settingsUsbBypassedNote.
   ///
   /// In en, this message translates to:
-  /// **'Volume, ReplayGain, EQ and crossfade are bypassed; gapless is unavailable.'**
+  /// **'Player volume, ReplayGain, EQ, and crossfade are disabled; gapless playback is unavailable'**
   String get settingsUsbBypassedNote;
 
   /// No description provided for @settingsUsbMixerDefaultNote.
   ///
   /// In en, this message translates to:
-  /// **'Locked to the file sample rate. Volume, ReplayGain, EQ and crossfade are bypassed in the player. This phone did not advertise bit-perfect passthrough, so system volume may still apply.'**
+  /// **'Locked to the track sample rate with player volume, ReplayGain, EQ, and crossfade disabled. Because this device did not advertise passthrough, system volume may still apply.'**
   String get settingsUsbMixerDefaultNote;
 
   /// No description provided for @settingsUsbResampledNote.
   ///
   /// In en, this message translates to:
-  /// **'This track\'s sample rate is not in the device list, so playback is locked to an integer multiple and resampled. Volume and EQ still apply. This is not bit-perfect.'**
+  /// **'Track sample rate isn\'t supported directly; locked to an integer multiple with resampling. Volume and EQ still apply.'**
   String get settingsUsbResampledNote;
 
   /// No description provided for @settingsUsbRateLockedNote.
   ///
   /// In en, this message translates to:
-  /// **'Locked to a sample rate the device lists, through the normal mixer. Volume and EQ still apply. This is not bit-perfect.'**
+  /// **'Locked to a supported device sample rate via the system mixer. Volume and EQ still apply.'**
   String get settingsUsbRateLockedNote;
 
   /// No description provided for @settingsUsbRateLockReadyNote.
   ///
   /// In en, this message translates to:
-  /// **'This device did not advertise a bit-perfect mixer. Playback still locks the DAC to the track rate, or to an integer multiple of it.'**
+  /// **'This device did not advertise a bit-perfect mixer; playback still locks the DAC to the track rate or an integer multiple.'**
   String get settingsUsbRateLockReadyNote;
 
   /// No description provided for @settingsUsbPermissionNote.
   ///
   /// In en, this message translates to:
-  /// **'Grant USB access in the system prompt for direct bit-perfect output (uses your DAC\'s hardware volume; toggle off and on again to re-prompt if dismissed). While waiting, rate-locked system output is used as fallback.'**
+  /// **'Grant USB access in the system prompt for direct output (uses your DAC\'s hardware volume; toggle off and on to re-prompt). Rate-locked system output is used until granted.'**
   String get settingsUsbPermissionNote;
 
   /// No description provided for @settingsGapless.
@@ -4076,7 +4076,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsVideoHint.
   ///
   /// In en, this message translates to:
-  /// **'Show “Watch video” in track menus. The official Video Playback plugin is on by default; turn it off to hide the entry.'**
+  /// **'Show \"Watch video\" in track menus. The official Video Playback plugin is on by default; turn it off to hide the entry.'**
   String get settingsVideoHint;
 
   /// No description provided for @settingsGaplessHint.
@@ -4130,7 +4130,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsReplayGainHint.
   ///
   /// In en, this message translates to:
-  /// **'Normalize loudness using ReplayGain tags: Track levels every song, Album preserves dynamics'**
+  /// **'Normalize loudness using ReplayGain tags: Track levels every track, Album preserves dynamics'**
   String get settingsReplayGainHint;
 
   /// No description provided for @settingsRgTrack.
@@ -4160,7 +4160,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsSleepTimerHint.
   ///
   /// In en, this message translates to:
-  /// **'Automatically pause playback when time is up (this device only).'**
+  /// **'Automatically pause playback when time is up (this device only)'**
   String get settingsSleepTimerHint;
 
   /// No description provided for @settingsAppearance.
@@ -4226,7 +4226,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsLanguageHint.
   ///
   /// In en, this message translates to:
-  /// **'Switch interface language immediately (Chinese / English)'**
+  /// **'Switch interface language immediately'**
   String get settingsLanguageHint;
 
   /// No description provided for @settingsLanguageSystem.
@@ -4268,7 +4268,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsTabBarStyleHint.
   ///
   /// In en, this message translates to:
-  /// **'Liquid Glass gives floating chrome translucent highlights and spring motion; Flat is crisp and lighter.'**
+  /// **'Liquid Glass adds translucent highlights and spring motion; Flat is crisp and lighter'**
   String get settingsTabBarStyleHint;
 
   /// No description provided for @settingsTabBarLiquid.
@@ -4448,7 +4448,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsLyricsTranslationHint.
   ///
   /// In en, this message translates to:
-  /// **'Show translations / romanisation under the original lines when present; turn off to show only the original text'**
+  /// **'Show translations / romanization under the original lines when present; turn off to show only the original text'**
   String get settingsLyricsTranslationHint;
 
   /// No description provided for @settingsLyricsDialButton.
@@ -4472,7 +4472,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsLyricsSourceBadgeHint.
   ///
   /// In en, this message translates to:
-  /// **'Show the source and format at the bottom-left of the lyrics, e.g. “Online · LRC” (hidden by default)'**
+  /// **'Show the source and format at the bottom-left of the lyrics, e.g. \"Online · LRC\" (hidden by default)'**
   String get settingsLyricsSourceBadgeHint;
 
   /// No description provided for @settingsLyricsOffsetBar.
@@ -4538,7 +4538,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsDesktopTrayEnabledHint.
   ///
   /// In en, this message translates to:
-  /// **'Show Lekis in the Windows notification area with playback controls.'**
+  /// **'Show Lekis in the Windows notification area with playback controls'**
   String get settingsDesktopTrayEnabledHint;
 
   /// No description provided for @settingsDesktopTrayCloseToTray.
@@ -4634,7 +4634,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsUnifiedMergeDialogBody.
   ///
   /// In en, this message translates to:
-  /// **'Combine identical songs from different sources into one entry (manually split tracks stay separate).'**
+  /// **'Combine identical tracks from different sources into one entry (manually split tracks stay separate).'**
   String get settingsUnifiedMergeDialogBody;
 
   /// No description provided for @settingsUnifiedMergeQuick.
@@ -4814,31 +4814,31 @@ abstract class AppLocalizations {
   /// No description provided for @settingsWriteEnrichSidecarsHint.
   ///
   /// In en, this message translates to:
-  /// **'Save cover.jpg, matching .lrc, and .lekis-meta.json (tag overrides, lyrics offset & miss cache) beside files so other devices reuse them. Read-only shares and media servers are skipped'**
+  /// **'Save cover.jpg, matching .lrc, and .lekis-meta.json (custom tags, lyrics offset & miss cache) beside files for other devices; read-only shares and media servers are skipped'**
   String get settingsWriteEnrichSidecarsHint;
 
   /// No description provided for @settingsSidecarBackfillDone.
   ///
   /// In en, this message translates to:
-  /// **'Enabled · Covers, lyrics & .lekis-meta.json save beside files automatically; existing items exported'**
+  /// **'Enabled · Artwork, lyrics & .lekis-meta.json save beside files automatically; existing items exported'**
   String get settingsSidecarBackfillDone;
 
   /// No description provided for @settingsSidecarBackfillPending.
   ///
   /// In en, this message translates to:
-  /// **'Enabled · Existing enrichment will be exported in the background (offline NAS retries next launch)'**
+  /// **'Enabled · Existing metadata will be exported in the background (offline NAS retries next launch)'**
   String get settingsSidecarBackfillPending;
 
   /// No description provided for @settingsSidecarBackfillNowHint.
   ///
   /// In en, this message translates to:
-  /// **'Write already-fetched covers, lyrics, and tag overrides to writable local and NAS folders for other devices'**
+  /// **'Write fetched artwork, lyrics, and custom tags to writable local and NAS folders for other devices'**
   String get settingsSidecarBackfillNowHint;
 
   /// No description provided for @settingsSidecarBackfillStarted.
   ///
   /// In en, this message translates to:
-  /// **'Background sidecar export started; read-only shares are skipped automatically'**
+  /// **'Background metadata export started; read-only shares are skipped automatically'**
   String get settingsSidecarBackfillStarted;
 
   /// No description provided for @settingsWriteSharedIndexHint.
@@ -5132,7 +5132,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsReportProblemSaveHint.
   ///
   /// In en, this message translates to:
-  /// **'Save the zip, then drag it into the GitHub issue attachment box.'**
+  /// **'Save the zip, then drag it into the GitHub issue attachment box'**
   String get settingsReportProblemSaveHint;
 
   /// No description provided for @settingsReportProblemSaved.
@@ -5306,7 +5306,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsNameOriginBody.
   ///
   /// In en, this message translates to:
-  /// **'Inspired by Lekismon (レキスモン) and the Rex rabbit — crafted to feel swift, lightweight, and luminous.'**
+  /// **'Inspired by Lekismon (レキスモン) and the Rex rabbit — built to feel swift, lightweight, and clear.'**
   String get settingsNameOriginBody;
 
   /// No description provided for @settingsLinkCopiedFallback.
@@ -5390,7 +5390,7 @@ abstract class AppLocalizations {
   /// No description provided for @sourcesSelectHint.
   ///
   /// In en, this message translates to:
-  /// **'Select a source on the left to inspect, or add a new one.'**
+  /// **'Select a source on the left to inspect, or add a new one'**
   String get sourcesSelectHint;
 
   /// No description provided for @sourcesReachable.
@@ -6128,13 +6128,13 @@ abstract class AppLocalizations {
   /// No description provided for @sourcesSharesHint.
   ///
   /// In en, this message translates to:
-  /// **'Enter host & credentials (or Guest), then tap \"List Shares\" to pick.'**
+  /// **'Enter host & credentials (or Guest), then tap \"List Shares\" to pick'**
   String get sourcesSharesHint;
 
   /// No description provided for @sourcesExportsHint.
   ///
   /// In en, this message translates to:
-  /// **'Enter host, then tap \"List Exports\" to pick.'**
+  /// **'Enter host, then tap \"List Exports\" to pick'**
   String get sourcesExportsHint;
 
   /// No description provided for @sourcesNoShares.
@@ -6272,7 +6272,7 @@ abstract class AppLocalizations {
   /// No description provided for @sourcesGuestHint.
   ///
   /// In en, this message translates to:
-  /// **'Enable if the share requires no login'**
+  /// **'Enable if the share requires no sign-in'**
   String get sourcesGuestHint;
 
   /// No description provided for @sourcesShowPassword.
@@ -6518,7 +6518,7 @@ abstract class AppLocalizations {
   /// No description provided for @sourcesErrCancelled.
   ///
   /// In en, this message translates to:
-  /// **'Cancelled'**
+  /// **'Canceled'**
   String get sourcesErrCancelled;
 
   /// No description provided for @sourcesErrRateLimited.
@@ -7304,7 +7304,7 @@ abstract class AppLocalizations {
   /// No description provided for @enrichEnrichmentCancelled.
   ///
   /// In en, this message translates to:
-  /// **'Enrichment cancelled ({completed} / {total})'**
+  /// **'Enrichment canceled ({completed} / {total})'**
   String enrichEnrichmentCancelled(Object completed, Object total);
 
   /// No description provided for @enrichEnrichmentFailed.
@@ -7910,7 +7910,7 @@ abstract class AppLocalizations {
   /// No description provided for @libraryFailedToUpdateFavoritePlease.
   ///
   /// In en, this message translates to:
-  /// **'Failed to update favorite, please try again later'**
+  /// **'Failed to update liked status, please try again later'**
   String get libraryFailedToUpdateFavoritePlease;
 
   /// No description provided for @libraryFailedToUpdateRatingPlease.
@@ -8252,7 +8252,7 @@ abstract class AppLocalizations {
   /// No description provided for @libraryNoSuspiciouslyLowBitratesOr.
   ///
   /// In en, this message translates to:
-  /// **'No suspiciously low bitrates or file sizes found. This is a simple heuristic, not spectral analysis.'**
+  /// **'No suspiciously low bitrates or file sizes found (basic bitrate and size check only, not spectral analysis).'**
   String get libraryNoSuspiciouslyLowBitratesOr;
 
   /// No description provided for @libraryNoTracksAreMissingLyrics.
@@ -8474,7 +8474,7 @@ abstract class AppLocalizations {
   /// No description provided for @librarySaveToLibraryOnlyChanges.
   ///
   /// In en, this message translates to:
-  /// **'“Save to Library Only” changes what Lekis shows without touching the file. Empty fields don’t overwrite the file’s values.'**
+  /// **'\"Save to Library Only\" changes what Lekis shows without touching the file. Empty fields don’t overwrite the file’s values.'**
   String get librarySaveToLibraryOnlyChanges;
 
   /// No description provided for @librarySavedTagsForSongsTo.
@@ -8549,13 +8549,13 @@ abstract class AppLocalizations {
   /// No description provided for @librarySeparateMultipleArtistsWith.
   ///
   /// In en, this message translates to:
-  /// **'Separate multiple artists with “ / ”'**
+  /// **'Separate multiple artists with \" / \"'**
   String get librarySeparateMultipleArtistsWith;
 
   /// No description provided for @librarySeparateMultipleGenresWith.
   ///
   /// In en, this message translates to:
-  /// **'Separate multiple genres with “;”'**
+  /// **'Separate multiple genres with \";\"'**
   String get librarySeparateMultipleGenresWith;
 
   /// No description provided for @libraryShowAllSongs.
@@ -8699,13 +8699,13 @@ abstract class AppLocalizations {
   /// No description provided for @libraryThisChangesTheAudioFile.
   ///
   /// In en, this message translates to:
-  /// **'This changes the audio file itself, not just your library.\n\nThe original tags are backed up next to the file as <filename>.lekis-tags-backup.json. Writes go through a temporary file and an atomic swap, and are rolled back automatically if something fails.'**
+  /// **'This modifies the audio file itself, not just your library.\n\nOriginal tags are backed up beside the file as <filename>.lekis-tags-backup.json. Writes use a safe temporary-file swap and roll back automatically on failure.'**
   String get libraryThisChangesTheAudioFile;
 
   /// No description provided for @libraryThisQueuesTheLikedSongs.
   ///
   /// In en, this message translates to:
-  /// **'This queues the {total} liked songs for download, skipping tracks already on this device.'**
+  /// **'This queues the {total} liked tracks for download, skipping tracks already on this device.'**
   String libraryThisQueuesTheLikedSongs(Object total);
 
   /// No description provided for @libraryTrack.
@@ -9461,7 +9461,7 @@ abstract class AppLocalizations {
   /// No description provided for @nowPlayingSidecar.
   ///
   /// In en, this message translates to:
-  /// **'Sidecar'**
+  /// **'Local File'**
   String get nowPlayingSidecar;
 
   /// No description provided for @nowPlayingSomethingWentWrongWhileFetching.
@@ -10438,7 +10438,7 @@ abstract class AppLocalizations {
   /// No description provided for @playlistLoved.
   ///
   /// In en, this message translates to:
-  /// **'Loved'**
+  /// **'Liked'**
   String get playlistLoved;
 
   /// No description provided for @playlistMatchImport.
@@ -11482,7 +11482,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsAndroidCannotExecuteExternalLlama.
   ///
   /// In en, this message translates to:
-  /// **'Android cannot execute external llama-server binaries; use LAN Ollama or an OpenAI-compatible API'**
+  /// **'Android cannot run external local runtimes; use LAN Ollama or an OpenAI-compatible API'**
   String get settingsAndroidCannotExecuteExternalLlama;
 
   /// No description provided for @settingsApiBaseUrl.
@@ -11656,7 +11656,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsCircuitOpen.
   ///
   /// In en, this message translates to:
-  /// **'Circuit Open'**
+  /// **'Cooldown Active'**
   String get settingsCircuitOpen;
 
   /// No description provided for @settingsClearKey.
@@ -11902,7 +11902,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsExportsSettingsLovedRatingsPlay.
   ///
   /// In en, this message translates to:
-  /// **'Exports settings, loved/ratings, play counts, folders, playlists & overlays (excludes all credentials)'**
+  /// **'Exports settings, liked tracks, ratings, play counts, folders, playlists & custom tags (excludes all credentials)'**
   String get settingsExportsSettingsLovedRatingsPlay;
 
   /// No description provided for @settingsExtraHeadersOptionalKeyValue.
@@ -12106,7 +12106,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsLlamaServerReadyTapTo.
   ///
   /// In en, this message translates to:
-  /// **'llama-server ready (tap to override)'**
+  /// **'Local runtime ready (tap to override)'**
   String get settingsLlamaServerReadyTapTo;
 
   /// No description provided for @settingsLocalDlnaReceiver.
@@ -12196,7 +12196,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsModelsDirectory.
   ///
   /// In en, this message translates to:
-  /// **'Models Directory'**
+  /// **'Models Folder'**
   String get settingsModelsDirectory;
 
   /// No description provided for @settingsMoonrise.
@@ -12280,7 +12280,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsNoLocalLlamaServerFound.
   ///
   /// In en, this message translates to:
-  /// **'No local llama-server found; first start auto-downloads the official prebuilt runtime (~16–25 MB), or tap to override'**
+  /// **'No local runtime found; first start auto-downloads the official runtime (~16–25 MB), or tap to override'**
   String get settingsNoLocalLlamaServerFound;
 
   /// No description provided for @settingsNoLogsYet.
@@ -12436,7 +12436,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsPreparingRuntimeAndStartingLocal.
   ///
   /// In en, this message translates to:
-  /// **'Preparing runtime and starting local model (auto-downloads llama-server on first start)…'**
+  /// **'Preparing local runtime and starting model…'**
   String get settingsPreparingRuntimeAndStartingLocal;
 
   /// No description provided for @settingsPresetName.
@@ -12460,7 +12460,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsProviderCircuitBreakersReset.
   ///
   /// In en, this message translates to:
-  /// **'Provider circuit breakers reset'**
+  /// **'Provider retry cooldowns reset'**
   String get settingsProviderCircuitBreakersReset;
 
   /// No description provided for @settingsQueryParameterName.
@@ -12508,7 +12508,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsResetBreakers.
   ///
   /// In en, this message translates to:
-  /// **'Reset Breakers'**
+  /// **'Reset Cooldowns'**
   String get settingsResetBreakers;
 
   /// No description provided for @settingsResponseParsing.
@@ -12538,13 +12538,13 @@ abstract class AppLocalizations {
   /// No description provided for @settingsRestoreSettingsLovedRatingsPlay.
   ///
   /// In en, this message translates to:
-  /// **'Restore settings, loved/ratings/play counts, folders, playlists, and tag overlays from \"{name}\"? Existing library tracks will not be deleted.'**
+  /// **'Restore settings, liked tracks, ratings, play counts, folders, playlists, and custom tags from \"{name}\"? Existing library tracks will not be deleted.'**
   String settingsRestoreSettingsLovedRatingsPlay(Object name);
 
   /// No description provided for @settingsRestoredSettingsTrackStatesFolders.
   ///
   /// In en, this message translates to:
-  /// **'Restored: {settingsRestored} settings · {userStatesRestored} track states · {foldersRestored} folders · {playlistsRestored} playlists ({playlistItemsRestored} items) · {overlaysRestored} overlays'**
+  /// **'Restored: {settingsRestored} settings · {userStatesRestored} track states · {foldersRestored} folders · {playlistsRestored} playlists ({playlistItemsRestored} items) · {overlaysRestored} custom tags'**
   String settingsRestoredSettingsTrackStatesFolders(
     Object settingsRestored,
     Object userStatesRestored,
@@ -12623,7 +12623,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsScrapingStrategy.
   ///
   /// In en, this message translates to:
-  /// **'Scraping Strategy'**
+  /// **'Metadata & Caching'**
   String get settingsScrapingStrategy;
 
   /// No description provided for @settingsSetApiKey.
@@ -12653,7 +12653,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsStopLlamaServerAutomaticallyAfter.
   ///
   /// In en, this message translates to:
-  /// **'Stop llama-server automatically after inactivity to reclaim RAM.'**
+  /// **'Stop the local runtime automatically after inactivity to reclaim memory'**
   String get settingsStopLlamaServerAutomaticallyAfter;
 
   /// No description provided for @settingsStoppedToggleOnToStart.
@@ -12701,7 +12701,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsTheRecommendedHyMt3N1.
   ///
   /// In en, this message translates to:
-  /// **'The recommended Hy-MT3 1.8B (Apache-2.0, Nov 2026) is an independent third-party open-source model. This project and its developers have no commercial partnership, sponsorship, endorsement, or financial affiliation with the model provider (Tencent Hunyuan); it is offered solely for its lightweight size, translation quality, and permissive license. Models are never bundled, and you may use any custom mirror URL, Ollama, or any OpenAI-compatible API instead.'**
+  /// **'Hy-MT3 1.8B (Apache-2.0) is an independent third-party open-source model with no commercial affiliation with this project. Models are never bundled; you can use a custom mirror, Ollama, or any OpenAI-compatible API instead.'**
   String get settingsTheRecommendedHyMt3N1;
 
   /// No description provided for @settingsThirdPartyModelNotice.
@@ -12779,7 +12779,7 @@ abstract class AppLocalizations {
   /// No description provided for @shellBrowse.
   ///
   /// In en, this message translates to:
-  /// **'BROWSE'**
+  /// **'Browse'**
   String get shellBrowse;
 
   /// No description provided for @shellCloseLyrics.
@@ -13100,7 +13100,7 @@ abstract class AppLocalizations {
   /// No description provided for @sourcesSkipAutomaticScanningBrowseAnd.
   ///
   /// In en, this message translates to:
-  /// **'Skip automatic scanning; browse and play directly, import favorites on demand'**
+  /// **'Skip automatic scanning; browse and play directly, import tracks on demand'**
   String get sourcesSkipAutomaticScanningBrowseAnd;
 
   /// No description provided for @sourcesSongsSelected.
@@ -13320,7 +13320,7 @@ abstract class AppLocalizations {
   /// No description provided for @libraryCouldntSaveEditsNothingWritten.
   ///
   /// In en, this message translates to:
-  /// **'{count, plural, =1{Couldn’t save edits for 1 song. Nothing was written.} other{Couldn’t save edits for {count} songs. Nothing was written.}}'**
+  /// **'{count, plural, =1{Couldn\'t save tag edits for 1 track. Nothing was written.} other{Couldn\'t save tag edits for {count} tracks. Nothing was written.}}'**
   String libraryCouldntSaveEditsNothingWritten(int count);
 
   /// No description provided for @libraryCouldntSaveSongs.
@@ -13684,13 +13684,13 @@ abstract class AppLocalizations {
   /// No description provided for @settingsLowMemoryWarning.
   ///
   /// In en, this message translates to:
-  /// **'Device memory is limited. Running Hy-MT3 1.8B locally recommends > 4 GB RAM; consider a remote OpenAI-compatible or LAN Ollama endpoint to avoid OOM.'**
+  /// **'Device memory is limited. Running Hy-MT3 1.8B locally recommends 4 GB+ RAM; consider a remote OpenAI-compatible API or LAN Ollama to avoid running out of memory.'**
   String get settingsLowMemoryWarning;
 
   /// No description provided for @settingsLowMemoryWarningMb.
   ///
   /// In en, this message translates to:
-  /// **'Device memory is limited ({ramMb} MB). Running Hy-MT3 1.8B locally recommends > 4 GB RAM; consider a remote OpenAI-compatible or LAN Ollama endpoint to avoid OOM.'**
+  /// **'Device memory is limited ({ramMb} MB). Running Hy-MT3 1.8B locally recommends 4 GB+ RAM; consider a remote OpenAI-compatible API or LAN Ollama to avoid running out of memory.'**
   String settingsLowMemoryWarningMb(Object ramMb);
 
   /// No description provided for @settingsOfflineModelLanguagesRam.
@@ -13746,6 +13746,36 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Uncategorized'**
   String get statsUncategorized;
+
+  /// Eyebrow label on the Internet Radio screen.
+  ///
+  /// In en, this message translates to:
+  /// **'Radio'**
+  String get radioEyebrow;
+
+  /// Field label for scrobbling API key.
+  ///
+  /// In en, this message translates to:
+  /// **'API Key'**
+  String get settingsScrobbleApiKey;
+
+  /// Field label for scrobbling API secret.
+  ///
+  /// In en, this message translates to:
+  /// **'API Secret'**
+  String get settingsScrobbleApiSecret;
+
+  /// Field label for scrobbling session key.
+  ///
+  /// In en, this message translates to:
+  /// **'Session Key'**
+  String get settingsScrobbleSessionKey;
+
+  /// Field label for ListenBrainz user token.
+  ///
+  /// In en, this message translates to:
+  /// **'User Token'**
+  String get settingsScrobbleUserToken;
 }
 
 class _AppLocalizationsDelegate

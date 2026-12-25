@@ -49,11 +49,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsWriteSharedIndex => 'Write Shared Scan Index';
 
   @override
-  String get settingsWriteEnrichSidecars => 'Save Enrichment to Source Folders';
+  String get settingsWriteEnrichSidecars => 'Save Metadata to Source Folders';
 
   @override
-  String get settingsSidecarBackfillNow =>
-      'Export Existing Enrichment to Folders Now';
+  String get settingsSidecarBackfillNow => 'Export Existing Metadata Now';
 
   @override
   String get desktopLyricsTitle => 'Desktop Lyrics';
@@ -99,7 +98,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get syncHint =>
-      'Sync favorites, playlists & history via NAS or shared folder';
+      'Sync liked tracks, playlists & history via NAS or shared folder';
 
   @override
   String get syncSectionChannel => 'Sync Folder';
@@ -120,7 +119,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get syncAddSourceHint =>
-      'Add a shared folder in Sources first, then select it here.';
+      'Add a shared folder in Sources first, then select it here';
 
   @override
   String get syncSectionStatus => 'Sync Status';
@@ -151,7 +150,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get syncWhatIsSyncedBody =>
-      'Favorites, 1–5 star ratings, playlists, play counts, lyrics offsets & tag overrides; audio files and local settings stay per-device.';
+      'Liked tracks, 1–5 star ratings, playlists, play counts, lyrics offsets & custom tags; audio files and local settings stay per-device.';
 
   @override
   String syncReport(int pushed, int pulled, int applied) {
@@ -450,7 +449,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get radioFieldAddressHint =>
-      'Starts with http:// or https://, or paste M3U/PLS playlist text.';
+      'Starts with http:// or https://, or paste M3U/PLS playlist text';
 
   @override
   String get radioFieldHomepage => 'Homepage (Optional)';
@@ -487,7 +486,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get radioNetworkHint =>
-      'Public API mirrors rotate automatically if blocked.';
+      'Public API mirrors rotate automatically if blocked';
 
   @override
   String get pluginTitle => 'Plugins';
@@ -580,7 +579,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get pluginInstallHint =>
-      'The package must contain plugin.json at its root or inside a single top-level folder.';
+      'The package must contain plugin.json at its root or inside a single top-level folder';
 
   @override
   String get pluginInstallCancel => 'Cancel';
@@ -607,7 +606,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get pluginEmptyHint =>
-      'Plugins add extra lyrics, artwork, or source providers.';
+      'Plugins add extra lyrics, artwork, or source providers';
 
   @override
   String get pluginLoadFailed => 'Failed to load plugins';
@@ -678,7 +677,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get pluginHomepage => 'Homepage';
 
   @override
-  String get pluginDirectory => 'Directory';
+  String get pluginDirectory => 'Folder';
 
   @override
   String get pluginEntry => 'Entry';
@@ -739,7 +738,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get pluginPluginDirHint =>
-      'You can also drop plugin folders or .zip files here for next launch.';
+      'You can also drop plugin folders or .zip files here for next launch';
 
   @override
   String get pluginCopyPath => 'Copy Path';
@@ -769,7 +768,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get podcastTitle => 'Podcasts';
 
   @override
-  String get podcastEyebrow => 'PODCASTS';
+  String get podcastEyebrow => 'Podcasts';
 
   @override
   String get podcastTabSubscriptions => 'Subscriptions';
@@ -1210,7 +1209,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get connectPickerHint =>
-      'Tap a device to transfer playback, or tap Remote to control it without transferring.';
+      'Tap a device to transfer playback, or tap Remote to control it without transferring';
 
   @override
   String get connectPickerEmpty =>
@@ -1235,7 +1234,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get connectNothingOnRemote => 'Nothing playing on that device';
 
   @override
-  String get connectUpNext => 'Up Next';
+  String get connectUpNext => 'Queue';
 
   @override
   String get connectVolume => 'Volume';
@@ -1353,7 +1352,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get connectSpatialEmptyHint =>
-      'Open Lekis on another device on the same LAN to build a stereo or surround group.';
+      'Open Lekis on another device on the same LAN to build a stereo or surround group';
 
   @override
   String get connectSpatialNeedDevices => 'Select at least one device';
@@ -1813,7 +1812,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get playlistXspfExportHint =>
-      'A UTF-8 .xspf (XML) file that keeps artist/title for importing into other players.';
+      'A UTF-8 .xspf (XML) file that keeps artist/title for importing into other players';
 
   @override
   String get playlistCopy => 'Copy';
@@ -1961,7 +1960,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get playlistSyncFromServerHint =>
-      'Pull playlists from your media server and link them for two-way sync.';
+      'Pull playlists from your media server and link them for two-way sync';
 
   @override
   String get playlistSyncAllServers => 'Sync All Media Servers';
@@ -1978,7 +1977,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String playlistPushToServerHint(String name) {
-    return 'Creates \"$name\" on the selected server and links it for two-way sync (tracks from that server only).';
+    return 'Creates \"$name\" on the selected server and links it for two-way sync (tracks from that server only)';
   }
 
   @override
@@ -2121,7 +2120,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsUsbBitPerfectHint =>
-      'Bypasses the system mixer and sends the original sample rate and bit depth to the USB DAC (uses Android 14+ bit-perfect mixer when available, or direct USB Audio UAC1/UAC2 driver). While active, player volume, ReplayGain, EQ and crossfade are bypassed and gapless playback is unavailable.';
+      'Bypasses the system mixer to send original sample rate and bit depth directly to your USB DAC (Android 14+ native or direct USB Audio). Player volume, ReplayGain, EQ, crossfade, and gapless playback are disabled while active.';
 
   @override
   String get settingsUsbStatus => 'Direct output status';
@@ -2168,27 +2167,27 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsUsbBypassedNote =>
-      'Volume, ReplayGain, EQ and crossfade are bypassed; gapless is unavailable.';
+      'Player volume, ReplayGain, EQ, and crossfade are disabled; gapless playback is unavailable';
 
   @override
   String get settingsUsbMixerDefaultNote =>
-      'Locked to the file sample rate. Volume, ReplayGain, EQ and crossfade are bypassed in the player. This phone did not advertise bit-perfect passthrough, so system volume may still apply.';
+      'Locked to the track sample rate with player volume, ReplayGain, EQ, and crossfade disabled. Because this device did not advertise passthrough, system volume may still apply.';
 
   @override
   String get settingsUsbResampledNote =>
-      'This track\'s sample rate is not in the device list, so playback is locked to an integer multiple and resampled. Volume and EQ still apply. This is not bit-perfect.';
+      'Track sample rate isn\'t supported directly; locked to an integer multiple with resampling. Volume and EQ still apply.';
 
   @override
   String get settingsUsbRateLockedNote =>
-      'Locked to a sample rate the device lists, through the normal mixer. Volume and EQ still apply. This is not bit-perfect.';
+      'Locked to a supported device sample rate via the system mixer. Volume and EQ still apply.';
 
   @override
   String get settingsUsbRateLockReadyNote =>
-      'This device did not advertise a bit-perfect mixer. Playback still locks the DAC to the track rate, or to an integer multiple of it.';
+      'This device did not advertise a bit-perfect mixer; playback still locks the DAC to the track rate or an integer multiple.';
 
   @override
   String get settingsUsbPermissionNote =>
-      'Grant USB access in the system prompt for direct bit-perfect output (uses your DAC\'s hardware volume; toggle off and on again to re-prompt if dismissed). While waiting, rate-locked system output is used as fallback.';
+      'Grant USB access in the system prompt for direct output (uses your DAC\'s hardware volume; toggle off and on to re-prompt). Rate-locked system output is used until granted.';
 
   @override
   String get settingsGapless => 'Gapless Playback';
@@ -2198,7 +2197,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsVideoHint =>
-      'Show “Watch video” in track menus. The official Video Playback plugin is on by default; turn it off to hide the entry.';
+      'Show \"Watch video\" in track menus. The official Video Playback plugin is on by default; turn it off to hide the entry.';
 
   @override
   String get settingsGaplessHint =>
@@ -2231,7 +2230,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsReplayGainHint =>
-      'Normalize loudness using ReplayGain tags: Track levels every song, Album preserves dynamics';
+      'Normalize loudness using ReplayGain tags: Track levels every track, Album preserves dynamics';
 
   @override
   String get settingsRgTrack => 'Track';
@@ -2247,7 +2246,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsSleepTimerHint =>
-      'Automatically pause playback when time is up (this device only).';
+      'Automatically pause playback when time is up (this device only)';
 
   @override
   String get settingsAppearance => 'Appearance';
@@ -2281,8 +2280,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsLanguage => 'Language';
 
   @override
-  String get settingsLanguageHint =>
-      'Switch interface language immediately (Chinese / English)';
+  String get settingsLanguageHint => 'Switch interface language immediately';
 
   @override
   String get settingsLanguageSystem => 'System';
@@ -2305,7 +2303,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsTabBarStyleHint =>
-      'Liquid Glass gives floating chrome translucent highlights and spring motion; Flat is crisp and lighter.';
+      'Liquid Glass adds translucent highlights and spring motion; Flat is crisp and lighter';
 
   @override
   String get settingsTabBarLiquid => 'Liquid Glass';
@@ -2401,7 +2399,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsLyricsTranslationHint =>
-      'Show translations / romanisation under the original lines when present; turn off to show only the original text';
+      'Show translations / romanization under the original lines when present; turn off to show only the original text';
 
   @override
   String get settingsLyricsDialButton => 'Show track dial button';
@@ -2415,7 +2413,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsLyricsSourceBadgeHint =>
-      'Show the source and format at the bottom-left of the lyrics, e.g. “Online · LRC” (hidden by default)';
+      'Show the source and format at the bottom-left of the lyrics, e.g. \"Online · LRC\" (hidden by default)';
 
   @override
   String get settingsLyricsOffsetBar => 'Show lyrics offset bar';
@@ -2450,7 +2448,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsDesktopTrayEnabledHint =>
-      'Show Lekis in the Windows notification area with playback controls.';
+      'Show Lekis in the Windows notification area with playback controls';
 
   @override
   String get settingsDesktopTrayCloseToTray => 'Minimize to Tray on Close';
@@ -2505,7 +2503,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsUnifiedMergeDialogBody =>
-      'Combine identical songs from different sources into one entry (manually split tracks stay separate).';
+      'Combine identical tracks from different sources into one entry (manually split tracks stay separate).';
 
   @override
   String get settingsUnifiedMergeQuick => 'Quick Metadata Merge';
@@ -2609,23 +2607,23 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsWriteEnrichSidecarsHint =>
-      'Save cover.jpg, matching .lrc, and .lekis-meta.json (tag overrides, lyrics offset & miss cache) beside files so other devices reuse them. Read-only shares and media servers are skipped';
+      'Save cover.jpg, matching .lrc, and .lekis-meta.json (custom tags, lyrics offset & miss cache) beside files for other devices; read-only shares and media servers are skipped';
 
   @override
   String get settingsSidecarBackfillDone =>
-      'Enabled · Covers, lyrics & .lekis-meta.json save beside files automatically; existing items exported';
+      'Enabled · Artwork, lyrics & .lekis-meta.json save beside files automatically; existing items exported';
 
   @override
   String get settingsSidecarBackfillPending =>
-      'Enabled · Existing enrichment will be exported in the background (offline NAS retries next launch)';
+      'Enabled · Existing metadata will be exported in the background (offline NAS retries next launch)';
 
   @override
   String get settingsSidecarBackfillNowHint =>
-      'Write already-fetched covers, lyrics, and tag overrides to writable local and NAS folders for other devices';
+      'Write fetched artwork, lyrics, and custom tags to writable local and NAS folders for other devices';
 
   @override
   String get settingsSidecarBackfillStarted =>
-      'Background sidecar export started; read-only shares are skipped automatically';
+      'Background metadata export started; read-only shares are skipped automatically';
 
   @override
   String get settingsWriteSharedIndexHint =>
@@ -2783,7 +2781,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsReportProblemSaveHint =>
-      'Save the zip, then drag it into the GitHub issue attachment box.';
+      'Save the zip, then drag it into the GitHub issue attachment box';
 
   @override
   String get settingsReportProblemSaved => 'Diagnostics bundle saved';
@@ -2884,7 +2882,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsNameOriginBody =>
-      'Inspired by Lekismon (レキスモン) and the Rex rabbit — crafted to feel swift, lightweight, and luminous.';
+      'Inspired by Lekismon (レキスモン) and the Rex rabbit — built to feel swift, lightweight, and clear.';
 
   @override
   String get settingsLinkCopiedFallback =>
@@ -2929,7 +2927,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get sourcesSelectHint =>
-      'Select a source on the left to inspect, or add a new one.';
+      'Select a source on the left to inspect, or add a new one';
 
   @override
   String get sourcesReachable => 'Online';
@@ -3334,11 +3332,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get sourcesSharesHint =>
-      'Enter host & credentials (or Guest), then tap \"List Shares\" to pick.';
+      'Enter host & credentials (or Guest), then tap \"List Shares\" to pick';
 
   @override
   String get sourcesExportsHint =>
-      'Enter host, then tap \"List Exports\" to pick.';
+      'Enter host, then tap \"List Exports\" to pick';
 
   @override
   String get sourcesNoShares => 'No shares returned; enter manually.';
@@ -3409,7 +3407,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get sourcesGuest => 'Connect as Guest';
 
   @override
-  String get sourcesGuestHint => 'Enable if the share requires no login';
+  String get sourcesGuestHint => 'Enable if the share requires no sign-in';
 
   @override
   String get sourcesShowPassword => 'Show Password';
@@ -3540,7 +3538,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get sourcesErrPermissionDenied => 'Permission denied';
 
   @override
-  String get sourcesErrCancelled => 'Cancelled';
+  String get sourcesErrCancelled => 'Canceled';
 
   @override
   String get sourcesErrRateLimited => 'Rate limited; try again later';
@@ -3996,7 +3994,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String enrichEnrichmentCancelled(Object completed, Object total) {
-    return 'Enrichment cancelled ($completed / $total)';
+    return 'Enrichment canceled ($completed / $total)';
   }
 
   @override
@@ -4337,7 +4335,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get libraryFailedToUpdateFavoritePlease =>
-      'Failed to update favorite, please try again later';
+      'Failed to update liked status, please try again later';
 
   @override
   String get libraryFailedToUpdateRatingPlease =>
@@ -4530,7 +4528,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get libraryNoSuspiciouslyLowBitratesOr =>
-      'No suspiciously low bitrates or file sizes found. This is a simple heuristic, not spectral analysis.';
+      'No suspiciously low bitrates or file sizes found (basic bitrate and size check only, not spectral analysis).';
 
   @override
   String get libraryNoTracksAreMissingLyrics => 'No tracks are missing lyrics.';
@@ -4660,7 +4658,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get librarySaveToLibraryOnlyChanges =>
-      '“Save to Library Only” changes what Lekis shows without touching the file. Empty fields don’t overwrite the file’s values.';
+      '\"Save to Library Only\" changes what Lekis shows without touching the file. Empty fields don’t overwrite the file’s values.';
 
   @override
   String librarySavedTagsForSongsTo(Object count) {
@@ -4710,11 +4708,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get librarySeparateMultipleArtistsWith =>
-      'Separate multiple artists with “ / ”';
+      'Separate multiple artists with \" / \"';
 
   @override
   String get librarySeparateMultipleGenresWith =>
-      'Separate multiple genres with “;”';
+      'Separate multiple genres with \";\"';
 
   @override
   String libraryShowAllSongs(Object length) {
@@ -4810,11 +4808,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get libraryThisChangesTheAudioFile =>
-      'This changes the audio file itself, not just your library.\n\nThe original tags are backed up next to the file as <filename>.lekis-tags-backup.json. Writes go through a temporary file and an atomic swap, and are rolled back automatically if something fails.';
+      'This modifies the audio file itself, not just your library.\n\nOriginal tags are backed up beside the file as <filename>.lekis-tags-backup.json. Writes use a safe temporary-file swap and roll back automatically on failure.';
 
   @override
   String libraryThisQueuesTheLikedSongs(Object total) {
-    return 'This queues the $total liked songs for download, skipping tracks already on this device.';
+    return 'This queues the $total liked tracks for download, skipping tracks already on this device.';
   }
 
   @override
@@ -5260,7 +5258,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'Show AI translation (hold for menu)';
 
   @override
-  String get nowPlayingSidecar => 'Sidecar';
+  String get nowPlayingSidecar => 'Local File';
 
   @override
   String get nowPlayingSomethingWentWrongWhileFetching =>
@@ -5844,7 +5842,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get playlistLessThan => 'Less Than';
 
   @override
-  String get playlistLoved => 'Loved';
+  String get playlistLoved => 'Liked';
 
   @override
   String get playlistMatchImport => 'Match & import';
@@ -6450,7 +6448,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsAndroidCannotExecuteExternalLlama =>
-      'Android cannot execute external llama-server binaries; use LAN Ollama or an OpenAI-compatible API';
+      'Android cannot run external local runtimes; use LAN Ollama or an OpenAI-compatible API';
 
   @override
   String get settingsApiBaseUrl => 'API Base URL';
@@ -6553,7 +6551,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'Choose folder for exported playlists';
 
   @override
-  String get settingsCircuitOpen => 'Circuit Open';
+  String get settingsCircuitOpen => 'Cooldown Active';
 
   @override
   String get settingsClearKey => 'Clear Key';
@@ -6702,7 +6700,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsExportsSettingsLovedRatingsPlay =>
-      'Exports settings, loved/ratings, play counts, folders, playlists & overlays (excludes all credentials)';
+      'Exports settings, liked tracks, ratings, play counts, folders, playlists & custom tags (excludes all credentials)';
 
   @override
   String get settingsExtraHeadersOptionalKeyValue =>
@@ -6829,7 +6827,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsLlamaServerReadyTapTo =>
-      'llama-server ready (tap to override)';
+      'Local runtime ready (tap to override)';
 
   @override
   String get settingsLocalDlnaReceiver => 'Local DLNA Receiver';
@@ -6879,7 +6877,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'Models are never bundled and are downloaded on demand. After download, local mode will be enabled and started automatically. You may replace the URL with a mirror.';
 
   @override
-  String get settingsModelsDirectory => 'Models Directory';
+  String get settingsModelsDirectory => 'Models Folder';
 
   @override
   String get settingsMoonrise => 'Moonrise';
@@ -6923,7 +6921,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsNoLocalLlamaServerFound =>
-      'No local llama-server found; first start auto-downloads the official prebuilt runtime (~16–25 MB), or tap to override';
+      'No local runtime found; first start auto-downloads the official runtime (~16–25 MB), or tap to override';
 
   @override
   String get settingsNoLogsYet => 'No logs yet';
@@ -7012,7 +7010,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsPreparingRuntimeAndStartingLocal =>
-      'Preparing runtime and starting local model (auto-downloads llama-server on first start)…';
+      'Preparing local runtime and starting model…';
 
   @override
   String get settingsPresetName => 'Preset name';
@@ -7025,7 +7023,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsProviderCircuitBreakersReset =>
-      'Provider circuit breakers reset';
+      'Provider retry cooldowns reset';
 
   @override
   String get settingsQueryParameterName => 'Query Parameter Name';
@@ -7053,7 +7051,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'Remove downloaded episode files once finished';
 
   @override
-  String get settingsResetBreakers => 'Reset Breakers';
+  String get settingsResetBreakers => 'Reset Cooldowns';
 
   @override
   String get settingsResponseParsing => 'Response Parsing';
@@ -7069,7 +7067,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String settingsRestoreSettingsLovedRatingsPlay(Object name) {
-    return 'Restore settings, loved/ratings/play counts, folders, playlists, and tag overlays from \"$name\"? Existing library tracks will not be deleted.';
+    return 'Restore settings, liked tracks, ratings, play counts, folders, playlists, and custom tags from \"$name\"? Existing library tracks will not be deleted.';
   }
 
   @override
@@ -7081,7 +7079,7 @@ class AppLocalizationsEn extends AppLocalizations {
     Object playlistItemsRestored,
     Object overlaysRestored,
   ) {
-    return 'Restored: $settingsRestored settings · $userStatesRestored track states · $foldersRestored folders · $playlistsRestored playlists ($playlistItemsRestored items) · $overlaysRestored overlays';
+    return 'Restored: $settingsRestored settings · $userStatesRestored track states · $foldersRestored folders · $playlistsRestored playlists ($playlistItemsRestored items) · $overlaysRestored custom tags';
   }
 
   @override
@@ -7124,7 +7122,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'Scanning local music folders…';
 
   @override
-  String get settingsScrapingStrategy => 'Scraping Strategy';
+  String get settingsScrapingStrategy => 'Metadata & Caching';
 
   @override
   String get settingsSetApiKey => 'Set API Key';
@@ -7142,7 +7140,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsStopLlamaServerAutomaticallyAfter =>
-      'Stop llama-server automatically after inactivity to reclaim RAM.';
+      'Stop the local runtime automatically after inactivity to reclaim memory';
 
   @override
   String get settingsStoppedToggleOnToStart =>
@@ -7172,7 +7170,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsTheRecommendedHyMt3N1 =>
-      'The recommended Hy-MT3 1.8B (Apache-2.0, Nov 2026) is an independent third-party open-source model. This project and its developers have no commercial partnership, sponsorship, endorsement, or financial affiliation with the model provider (Tencent Hunyuan); it is offered solely for its lightweight size, translation quality, and permissive license. Models are never bundled, and you may use any custom mirror URL, Ollama, or any OpenAI-compatible API instead.';
+      'Hy-MT3 1.8B (Apache-2.0) is an independent third-party open-source model with no commercial affiliation with this project. Models are never bundled; you can use a custom mirror, Ollama, or any OpenAI-compatible API instead.';
 
   @override
   String get settingsThirdPartyModelNotice => 'Third-Party Model Notice';
@@ -7217,7 +7215,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'Your launcher can\'t add it from here. Long-press the home screen → Widgets → Lekis Music.';
 
   @override
-  String get shellBrowse => 'BROWSE';
+  String get shellBrowse => 'Browse';
 
   @override
   String get shellCloseLyrics => 'Close Lyrics';
@@ -7409,7 +7407,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get sourcesSkipAutomaticScanningBrowseAnd =>
-      'Skip automatic scanning; browse and play directly, import favorites on demand';
+      'Skip automatic scanning; browse and play directly, import tracks on demand';
 
   @override
   String sourcesSongsSelected(Object files) {
@@ -7558,8 +7556,8 @@ class AppLocalizationsEn extends AppLocalizations {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: 'Couldn’t save edits for $count songs. Nothing was written.',
-      one: 'Couldn’t save edits for 1 song. Nothing was written.',
+      other: 'Couldn\'t save tag edits for $count tracks. Nothing was written.',
+      one: 'Couldn\'t save tag edits for 1 track. Nothing was written.',
     );
     return '$_temp0';
   }
@@ -7987,11 +7985,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsLowMemoryWarning =>
-      'Device memory is limited. Running Hy-MT3 1.8B locally recommends > 4 GB RAM; consider a remote OpenAI-compatible or LAN Ollama endpoint to avoid OOM.';
+      'Device memory is limited. Running Hy-MT3 1.8B locally recommends 4 GB+ RAM; consider a remote OpenAI-compatible API or LAN Ollama to avoid running out of memory.';
 
   @override
   String settingsLowMemoryWarningMb(Object ramMb) {
-    return 'Device memory is limited ($ramMb MB). Running Hy-MT3 1.8B locally recommends > 4 GB RAM; consider a remote OpenAI-compatible or LAN Ollama endpoint to avoid OOM.';
+    return 'Device memory is limited ($ramMb MB). Running Hy-MT3 1.8B locally recommends 4 GB+ RAM; consider a remote OpenAI-compatible API or LAN Ollama to avoid running out of memory.';
   }
 
   @override
@@ -8050,4 +8048,19 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get statsUncategorized => 'Uncategorized';
+
+  @override
+  String get radioEyebrow => 'Radio';
+
+  @override
+  String get settingsScrobbleApiKey => 'API Key';
+
+  @override
+  String get settingsScrobbleApiSecret => 'API Secret';
+
+  @override
+  String get settingsScrobbleSessionKey => 'Session Key';
+
+  @override
+  String get settingsScrobbleUserToken => 'User Token';
 }

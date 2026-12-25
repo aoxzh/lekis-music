@@ -438,7 +438,7 @@ class _ShortcutsSection extends StatelessWidget {
       title: l10n.pick(
         '键盘快捷键',
         'Keyboard Shortcuts',
-        zhTw: '鍵盤快捷鍵',
+        zhTw: '鍵盤快速鍵',
         ja: 'キーボードショートカット',
       ),
       children: [
@@ -448,7 +448,7 @@ class _ShortcutsSection extends StatelessWidget {
           title: l10n.pick(
             '查看快捷键与快捷命令',
             'Keyboard Shortcuts & Command Palette',
-            zhTw: '檢視快捷鍵與快捷命令',
+            zhTw: '檢視快速鍵與快捷命令',
             ja: 'ショートカットとコマンドパレット',
           ),
           subtitle: Text(
@@ -475,15 +475,15 @@ class _ShortcutsSection extends StatelessWidget {
           title: l10n.pick(
             '自定义应用内与全局快捷键',
             'Customize In-App & Global Shortcuts',
-            zhTw: '自訂應用內與全域快捷鍵',
+            zhTw: '自訂應用程式內與全域快速鍵',
             ja: 'アプリ内・グローバルショートカット設定',
           ),
           subtitle: Text(
             l10n.pick(
               '录制按键组合、冲突检测并随时恢复默认（Windows / macOS / Linux）',
-              'Record key combinations with conflict detection and one-click reset (Windows / macOS / Linux)',
-              zhTw: '錄製按鍵組合、衝突偵測並隨時恢復預設（Windows / macOS / Linux）',
-              ja: 'キー割り当ての記録、競合チェック、ワンクリック初期化（Windows / macOS / Linux）',
+              'Record key combinations with conflict detection and quick reset (Windows / macOS / Linux)',
+              zhTw: '錄製按鍵組合、衝突偵測並隨時還原預設（Windows / macOS / Linux）',
+              ja: 'キー割り当ての記録、競合チェック、初期化に対応（Windows / macOS / Linux）',
             ),
           ),
           chevron: true,
@@ -580,7 +580,7 @@ class _AboutSectionState extends ConsumerState<_AboutSection> {
     final deviceId = info.deviceId;
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final appName = L10n.tr('月兔音乐', 'Lekis Music', zhTw: '月兔音樂', ja: '月兎音楽');
+    final appName = L10n.tr('月兔音乐', 'Lekis Music', zhTw: '月兔音樂', ja: 'Lekis Music');
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
