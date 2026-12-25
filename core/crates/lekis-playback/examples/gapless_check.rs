@@ -40,7 +40,7 @@
 )]
 
 use lekis_playback::decode::Decoder;
-use lekis_playback::dsp::{fade_frames, DspNode, SoftClipper, DEFAULT_FADE_MS};
+use lekis_playback::dsp::{fade_frames, SoftClipper, DEFAULT_FADE_MS};
 use lekis_playback::output::{AudioOutput, OutputDevice, OutputMode, SampleSource};
 use lekis_playback::{
     MediaLocation, MediaSource, OutputFactory, PcmFormat, Session, SymphoniaDecoder,
@@ -663,12 +663,13 @@ struct Reference {
     pos: usize,
     channels: usize,
     clipper: SoftClipper,
+    flushed: bool,
     current_samples: u64,
     track_frames: Vec<u64>,
 }
 
 impl Reference {
-    fn new(files: Vec<PathBuf>, channels: usize) -> Self {
+    fn new(files: Vec<PathBuf>, sample_rate: u32, channels: usize) -> Self {
         Self {
             files,
             next_file: 0,
@@ -676,7 +677,8 @@ impl Reference {
             buf: Vec::new(),
             pos: 0,
             channels,
-            clipper: SoftClipper,
+            clipper: SoftClipper::new(sample_rate, channels as u16),
+            flushed: false,
             current_samples: 0,
             track_frames: Vec::new(),
         }
@@ -693,6 +695,15 @@ impl Reference {
             }
             if self.decoder.is_none() {
                 if self.next_file >= self.files.len() {
+                    if !self.flushed {
+                        self.flushed = true;
+                        self.buf.clear();
+                        self.pos = 0;
+                        self.clipper.flush(&mut self.buf);
+                        if !self.buf.is_empty() {
+                            continue;
+                        }
+                    }
                     return Ok(None);
                 }
                 let dec = open(&self.files[self.next_file])?;
@@ -715,7 +726,10 @@ impl Reference {
                 self.decoder = None;
                 continue;
             }
-            self.clipper.process(&mut self.buf, self.channels as u16);
+            let valid = self
+                .clipper
+                .process_streaming(&mut self.buf, self.channels as u16);
+            self.buf.truncate(valid);
         }
     }
 
@@ -808,7 +822,7 @@ fn analyze(
     marks: Arc<Mutex<Vec<(usize, u64)>>>,
 ) -> Result<Analysis, BoxError> {
     let n_boundaries = files.len() - 1;
-    let mut reference = Reference::new(files, channels);
+    let mut reference = Reference::new(files, device.sample_rate, channels);
     let fade = fade_frames(device.sample_rate, DEFAULT_FADE_MS);
     let fade_samples = (fade * channels) as u64;
     // 10 s 历史：时间轴通知比分析线程晚到也来得及取窗口。

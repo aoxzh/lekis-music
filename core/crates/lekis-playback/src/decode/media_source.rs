@@ -2,8 +2,11 @@
 //!
 //! symphonia 的 `MediaSource` 是同步的 `Read + Seek`，而 [`Vfs::read_range`] 是异步的。
 //! 适配器跑在**专用解码线程**上（不是 tokio worker），所以可以用 `Handle::block_on`
-//! 同步等待。每次 `read` 只拉需要的字节范围（默认 64 KiB 一块），不会把整个文件读进内存——
-//! 这正是 PLY-08「Range 分块读取」的要求。
+//! 同步等待。
+//!
+//! 为避免解码器/容器探测阶段大量小尺寸 `read` 造成 SMB/WebDAV/NFS/SFTP 逐次往返，
+//! 这里维护一个 **256 KiB 对齐、最多 8 块（2 MiB）的 LRU 块缓存**，并在顺序读取接近块尾时
+//! 通过 tokio 后台任务非阻塞预取下一块（PLY-08）。
 //!
 //! [`Vfs::read_range`]: lekis_vfs::Vfs::read_range
 //! [`MediaSource`]: symphonia::core::io::MediaSource
@@ -11,14 +14,37 @@
 use bytes::Bytes;
 use lekis_types::{LekisError, Result};
 use lekis_vfs::{Vfs, VfsPath};
+use std::collections::VecDeque;
 use std::io::{Error as IoError, ErrorKind, Read, Seek, SeekFrom};
 use std::sync::Arc;
 use tokio::runtime::Handle;
+use tokio::sync::oneshot;
+
+/// 默认分块大小：256 KiB 对齐读取，兼顾吞吐量与随机 seek 延迟。
+const DEFAULT_CHUNK_BYTES: u64 = 256 * 1024;
+
+/// 块缓存上限：最多保留 8 块（8 × 256 KiB = 2 MiB），按 LRU 淘汰。
+const DEFAULT_MAX_CACHED_CHUNKS: usize = 8;
+
+/// 当前块剩余不足 1/4 时，在后台异步预取下一块。
+const PREFETCH_DIVISOR: u64 = 4;
+
+struct CachedChunk {
+    /// 文件内起始偏移（按 `chunk_bytes` 对齐）。
+    start: u64,
+    data: Bytes,
+}
+
+struct InFlightPrefetch {
+    start: u64,
+    rx: oneshot::Receiver<std::result::Result<Bytes, String>>,
+}
 
 /// 通过 VFS 分块读取的 symphonia 媒体源。
 ///
 /// 线程安全性：`read_range` 是 `&self` 的异步方法，内部实现都是线程安全的
-/// （`Arc<dyn Vfs>` 本身 `Send + Sync`），所以这里可以直接 `impl Send + Sync`。
+/// （`Arc<dyn Vfs>` 本身 `Send + Sync`），预取槽通过 `Mutex` 同步封装，
+/// 因此满足 `Send + Sync`。
 pub struct VfsMediaSource {
     vfs: Arc<dyn Vfs>,
     path: VfsPath,
@@ -27,36 +53,220 @@ pub struct VfsMediaSource {
     /// 文件总长度（未知时为 `None`，此时 `byte_len` 返回 `None`，symphonia 会退化成不可 seek 的估算）。
     len: Option<u64>,
     handle: Handle,
-    /// 由 `read_range` 返回、尚未消费完的缓冲。
-    pending: Bytes,
-    /// 累计读取字节数（用于诊断"是不是把文件整个拉下来了"）。
+    /// 对齐读取的块大小（字节）。
+    chunk_bytes: u64,
+    /// 缓存槽上限（LRU）。
+    max_chunks: usize,
+    /// 对齐块缓存（队尾最新、队头最久未使用）。
+    chunks: VecDeque<CachedChunk>,
+    /// 后台非阻塞预取槽（同一时刻最多 1 个在途块，读取命中该块时直接等待以避免重复请求）。
+    prefetch: std::sync::Mutex<Option<InFlightPrefetch>>,
+    /// 累计从 VFS 实际读取的字节数（诊断用）。
     bytes_read: u64,
+    /// 累计发出的 VFS `read_range` 次数（诊断用）。
+    read_ops: u64,
 }
 
 impl VfsMediaSource {
-    /// 创建一个新的 VFS 媒体源。
+    /// 创建一个新的 VFS 媒体源（默认 256 KiB 块 × 8 块 LRU 缓存）。
     ///
     /// `len` 是文件大小（来自 `stat`）；拿不到就传 `None`。
-    /// `handle` 是宿主 tokio 运行时的句柄，用来把异步 `read_range` 变成同步读。
+    /// `handle` 是宿主 tokio 运行时的句柄，用来把异步 `read_range` 变成同步读与后台预取。
     pub fn new(vfs: Arc<dyn Vfs>, path: VfsPath, len: Option<u64>, handle: Handle) -> Self {
+        Self::with_cache_config(
+            vfs,
+            path,
+            len,
+            handle,
+            DEFAULT_CHUNK_BYTES,
+            DEFAULT_MAX_CACHED_CHUNKS,
+        )
+    }
+
+    /// 以自定义分块大小与缓存块数创建 VFS 媒体源（测试与调优用）。
+    pub fn with_cache_config(
+        vfs: Arc<dyn Vfs>,
+        path: VfsPath,
+        len: Option<u64>,
+        handle: Handle,
+        chunk_bytes: u64,
+        max_chunks: usize,
+    ) -> Self {
         Self {
             vfs,
             path,
             pos: 0,
             len,
             handle,
-            pending: Bytes::new(),
+            chunk_bytes: chunk_bytes.max(4 * 1024),
+            max_chunks: max_chunks.max(2),
+            chunks: VecDeque::new(),
+            prefetch: std::sync::Mutex::new(None),
             bytes_read: 0,
+            read_ops: 0,
         }
     }
 
-    /// 已经读取的字节数。
+    /// 已经从底层 VFS 读取的字节数。
     pub fn bytes_read(&self) -> u64 {
         self.bytes_read
     }
 
+    /// 已经向底层 VFS 发出的 `read_range` 调用次数。
+    pub fn read_ops(&self) -> u64 {
+        self.read_ops
+    }
+
     fn io_err(e: LekisError) -> IoError {
         IoError::other(e.to_string())
+    }
+
+    /// 查找起点恰好为 `start` 且能覆盖 `self.pos` 的缓存块，命中后提升至 LRU 队尾。
+    fn lookup_lru(&mut self, start: u64, pos: u64) -> Option<usize> {
+        let idx = self.chunks.iter().position(|c| {
+            c.start == start && pos >= c.start && pos < c.start + c.data.len() as u64
+        })?;
+        if idx + 1 < self.chunks.len() {
+            if let Some(chunk) = self.chunks.remove(idx) {
+                self.chunks.push_back(chunk);
+            }
+            Some(self.chunks.len() - 1)
+        } else {
+            Some(idx)
+        }
+    }
+
+    fn has_chunk(&self, start: u64) -> bool {
+        self.chunks.iter().any(|c| c.start == start)
+    }
+
+    fn cache_put(&mut self, start: u64, data: Bytes) {
+        if let Some(idx) = self.chunks.iter().position(|c| c.start == start) {
+            let _ = self.chunks.remove(idx);
+        }
+        self.chunks.push_back(CachedChunk { start, data });
+        while self.chunks.len() > self.max_chunks {
+            let _ = self.chunks.pop_front();
+        }
+    }
+
+    /// 收割已完成的后台预取块，绝不阻塞。
+    fn harvest_prefetch(&mut self) {
+        let ready = match self.prefetch.lock() {
+            Ok(mut guard) => match guard.as_mut() {
+                Some(slot) => match slot.rx.try_recv() {
+                    Ok(res) => {
+                        let start = slot.start;
+                        *guard = None;
+                        Some((start, res))
+                    }
+                    Err(oneshot::error::TryRecvError::Empty) => None,
+                    Err(oneshot::error::TryRecvError::Closed) => {
+                        *guard = None;
+                        None
+                    }
+                },
+                None => None,
+            },
+            Err(_) => None,
+        };
+        if let Some((start, outcome)) = ready {
+            match outcome {
+                Ok(data) if !data.is_empty() => {
+                    self.bytes_read += data.len() as u64;
+                    self.read_ops += 1;
+                    self.cache_put(start, data);
+                }
+                Ok(_) => {}
+                Err(err) => {
+                    tracing::debug!(
+                        target: "playback::decode",
+                        path = %self.path,
+                        offset = start,
+                        error = %err,
+                        "vfs background prefetch failed"
+                    );
+                }
+            }
+        }
+    }
+
+    /// 如果 `start` 正由后台预取任务拉取中，直接等待它完成，避免发出重复的 VFS 请求。
+    fn await_in_flight_prefetch(&mut self, start: u64) -> Option<std::io::Result<Bytes>> {
+        let rx = match self.prefetch.lock() {
+            Ok(mut guard) => {
+                if guard.as_ref().is_some_and(|slot| slot.start == start) {
+                    guard.take().map(|slot| slot.rx)
+                } else {
+                    None
+                }
+            }
+            Err(_) => None,
+        }?;
+        self.read_ops += 1;
+        match self.handle.block_on(rx) {
+            Ok(Ok(data)) => {
+                self.bytes_read += data.len() as u64;
+                Some(Ok(data))
+            }
+            Ok(Err(err)) => Some(Err(IoError::other(err))),
+            Err(_) => None,
+        }
+    }
+
+    /// 当前块读到后 1/4 时，在 tokio 运行时上非阻塞预取下一对齐块。
+    fn maybe_prefetch(&mut self, chunk_end: u64) {
+        let Some(len) = self.len else {
+            return;
+        };
+        let margin = self.chunk_bytes / PREFETCH_DIVISOR;
+        if chunk_end >= len || chunk_end.saturating_sub(self.pos) > margin {
+            return;
+        }
+        let next_start = (chunk_end / self.chunk_bytes) * self.chunk_bytes;
+        if next_start < chunk_end || next_start >= len || self.has_chunk(next_start) {
+            return;
+        }
+        let Ok(mut guard) = self.prefetch.lock() else {
+            return;
+        };
+        if guard.is_some() {
+            return;
+        }
+        let (tx, rx) = oneshot::channel();
+        *guard = Some(InFlightPrefetch {
+            start: next_start,
+            rx,
+        });
+        drop(guard);
+
+        let end = (next_start + self.chunk_bytes).min(len);
+        let vfs = self.vfs.clone();
+        let path = self.path.clone();
+        self.handle.spawn(async move {
+            let res = vfs
+                .read_range(&path, next_start..end)
+                .await
+                .map_err(|e| e.to_string());
+            let _ = tx.send(res);
+        });
+    }
+
+    fn fetch_chunk(&mut self, start: u64) -> std::io::Result<Bytes> {
+        let end = match self.len {
+            Some(len) => (start + self.chunk_bytes).min(len),
+            None => start + self.chunk_bytes,
+        };
+        if end <= start {
+            return Ok(Bytes::new());
+        }
+        self.read_ops += 1;
+        let chunk = self
+            .handle
+            .block_on(self.vfs.read_range(&self.path, start..end))
+            .map_err(Self::io_err)?;
+        self.bytes_read += chunk.len() as u64;
+        Ok(chunk)
     }
 }
 
@@ -65,40 +275,48 @@ impl Read for VfsMediaSource {
         if buf.is_empty() {
             return Ok(0);
         }
-        // 缓冲里还有残留就先给出去。
-        if !self.pending.is_empty() {
-            let n = buf.len().min(self.pending.len());
-            buf[..n].copy_from_slice(&self.pending[..n]);
-            let _ = self.pending.split_to(n);
-            self.pos += n as u64;
-            return Ok(n);
-        }
-        // 到文件尾了。
         if let Some(len) = self.len {
             if self.pos >= len {
                 return Ok(0);
             }
         }
-        let end = match self.len {
-            Some(len) => (self.pos + buf.len() as u64).min(len),
-            None => self.pos + buf.len() as u64,
+        self.harvest_prefetch();
+
+        let aligned_start = (self.pos / self.chunk_bytes) * self.chunk_bytes;
+        let idx = match self.lookup_lru(aligned_start, self.pos) {
+            Some(idx) => idx,
+            None => {
+                // 缓存未命中：若后台预取正在拉这一块直接复用结果，否则同步拉一整对齐块。
+                let data = match self.await_in_flight_prefetch(aligned_start) {
+                    Some(res) => res?,
+                    None => self.fetch_chunk(aligned_start)?,
+                };
+                if data.is_empty() || self.pos >= aligned_start + data.len() as u64 {
+                    // 长度未知或文件已被截断：到达 EOF。
+                    return Ok(0);
+                }
+                self.cache_put(aligned_start, data);
+                self.chunks.len() - 1
+            }
         };
-        let chunk = self
-            .handle
-            .block_on(self.vfs.read_range(&self.path, self.pos..end))
-            .map_err(Self::io_err)?;
-        if chunk.is_empty() {
-            // 长度未知的源读到空块，只能当作结尾。
-            return Ok(0);
-        }
-        self.bytes_read += chunk.len() as u64;
-        let n = buf.len().min(chunk.len());
-        buf[..n].copy_from_slice(&chunk[..n]);
-        if n < chunk.len() {
-            self.pending = chunk.slice(n..);
-        }
-        self.pos += n as u64;
-        Ok(n)
+
+        let (chunk_end, copied) = {
+            let chunk = &self.chunks[idx];
+            let offset = usize::try_from(self.pos - chunk.start).unwrap_or(0);
+            let available = chunk.data.len().saturating_sub(offset);
+            let max_want = match self.len {
+                Some(len) => {
+                    usize::try_from((len - self.pos).min(buf.len() as u64)).unwrap_or(buf.len())
+                }
+                None => buf.len(),
+            };
+            let n = available.min(max_want);
+            buf[..n].copy_from_slice(&chunk.data[offset..offset + n]);
+            (chunk.start + chunk.data.len() as u64, n)
+        };
+        self.pos += copied as u64;
+        self.maybe_prefetch(chunk_end);
+        Ok(copied)
     }
 }
 
@@ -123,9 +341,8 @@ impl Seek for VfsMediaSource {
                 "seek to negative offset",
             ));
         }
+        // 块缓存按绝对文件偏移索引，seek 不需要清空缓存（往返探测文件头和尾标签可直接命中）。
         self.pos = new_pos as u64;
-        // 位置变了，残留缓冲作废。
-        self.pending = Bytes::new();
         Ok(self.pos)
     }
 }
@@ -163,14 +380,17 @@ mod tests {
     /// VFS 适配器必须能从任意偏移读出正确的字节（symphonia 的 seek 依赖它）。
     #[test]
     fn vfs_source_reads_and_seeks() {
-        // 需要 tokio 运行时：read_range 是 async，适配器内部用 Handle::block_on。
         let rt = tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()
             .expect("build runtime");
         let _guard = rt.enter();
 
-        let dir = std::env::temp_dir().join(format!("lekis-playback-vfs-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!(
+            "lekis-playback-vfs-{}-{}",
+            std::process::id(),
+            lekis_types::now_ms()
+        ));
         std::fs::create_dir_all(&dir).expect("create temp dir");
         let data: Vec<u8> = (0..10_000u32).map(|i| (i % 251) as u8).collect();
         let file_path = dir.join("blob.bin");
@@ -200,6 +420,70 @@ mod tests {
         // 到尾部之后必须返回 0（EOF），不能无限读。
         let n = src.read(&mut buf).expect("read eof");
         assert_eq!(n, 0);
+        // 整个 10 KiB 文件落在一个 256 KiB 对齐块内：所有读 + seek 只触发 1 次 VFS read_range！
+        assert_eq!(src.read_ops(), 1);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// 大量小尺寸顺序读与回跳 seek 必须命中对齐块缓存，显著减少 VFS 往返次数，
+    /// 并且 LRU 淘汰上限有效。
+    #[test]
+    fn aligned_chunk_cache_coalesces_small_reads_and_respects_lru_bound() {
+        let rt = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(1)
+            .enable_all()
+            .build()
+            .expect("build runtime");
+
+        let dir = std::env::temp_dir().join(format!(
+            "lekis-playback-vfs-cache-{}-{}",
+            std::process::id(),
+            lekis_types::now_ms()
+        ));
+        std::fs::create_dir_all(&dir).expect("create temp dir");
+        let total_len = 64 * 1024usize;
+        let data: Vec<u8> = (0..total_len).map(|i| ((i * 17) % 251) as u8).collect();
+        std::fs::write(dir.join("audio.bin"), &data).expect("write audio");
+
+        let vfs: Arc<dyn Vfs> = Arc::new(LocalVfs::new(&dir).expect("local vfs"));
+        let path = VfsPath::parse("audio.bin").expect("path");
+        // 用 8 KiB 块 × 最多 4 块测试跨块读取和 LRU 淘汰。
+        let mut src = VfsMediaSource::with_cache_config(
+            vfs,
+            path,
+            Some(total_len as u64),
+            rt.handle().clone(),
+            8 * 1024,
+            4,
+        );
+
+        let mut read_back = Vec::with_capacity(total_len);
+        let mut small = [0u8; 64];
+        loop {
+            let n = src.read(&mut small).expect("small read");
+            if n == 0 {
+                break;
+            }
+            read_back.extend_from_slice(&small[..n]);
+        }
+        assert_eq!(read_back, data);
+        // 64 KiB / 64 B = 1024 次小读，但对齐块缓存将其合并到 8 次 VFS 读取左右。
+        assert!(
+            src.read_ops() <= 10,
+            "1024 small reads should coalesce into ~8 chunk fetches, got {}",
+            src.read_ops()
+        );
+        assert!(src.chunks.len() <= 4, "LRU cache must stay bounded");
+
+        // 回跳到刚刚读过的最后一块，应 0 次新增 VFS 读取直接命中缓存。
+        let ops_before = src.read_ops();
+        src.seek(SeekFrom::Start((total_len - 512) as u64))
+            .expect("seek recent");
+        let mut tail = [0u8; 128];
+        let n = src.read(&mut tail).expect("read cached tail");
+        assert_eq!(&tail[..n], &data[total_len - 512..total_len - 512 + n]);
+        assert_eq!(src.read_ops(), ops_before, "recent chunk must hit cache");
+
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

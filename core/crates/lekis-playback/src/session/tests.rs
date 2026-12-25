@@ -4,11 +4,13 @@ use super::*;
 #[test]
 fn gain_and_clip_stays_in_range() {
     let mut samples = vec![0.5f32, -0.5, 0.99, -0.99];
-    // 音量 1.0、ReplayGain +6 dB；限幅级现在在 EQ 之后，单独套一次。
     apply_gain(&mut samples, db_to_linear(6.0), 1.0f32.to_bits(), 2);
-    let mut clipper = SoftClipper;
-    clipper.process(&mut samples, 2);
+    let mut limiter = LookAheadLimiter::new(48_000, 2);
+    limiter.process(&mut samples, 2);
+    let mut tail = Vec::new();
+    limiter.flush(&mut tail);
     assert!(samples.iter().all(|s| s.abs() <= 1.0), "越界: {samples:?}");
+    assert!(tail.iter().all(|s| s.abs() <= 1.0), "尾音越界: {tail:?}");
 }
 
 /// 音量 0 时输出必须静音（静音不是"跳过处理"）。
@@ -856,5 +858,186 @@ async fn gapless_resamples_a_different_format_track_into_the_same_stream() {
     );
     let mean = tail.iter().sum::<f32>() / tail.len() as f32;
     assert!(mean < -0.1, "第二首的均值应该接近 -0.244，实际 {mean}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// 比特完美同格式无缝拼接：两首 8 kHz 16-bit 单声道 WAV 在同一条独占流内无空隙逐位拼接。
+#[tokio::test]
+async fn bit_perfect_gapless_splices_matching_format_tracks() {
+    let dir = temp_dir("native-gapless-same");
+    let frames = 3_200usize; // 400 ms @ 8 kHz（超过 300 ms 环形缓冲，给预装线程留出真实窗口）
+    let path_a = write_wav(&dir, "a.wav", 8_000, 1, frames, 7_000);
+    let path_b = write_wav(&dir, "b.wav", 8_000, 1, frames, -7_000);
+    let format = PcmFormat {
+        sample_rate: 8_000,
+        channels: 1,
+    };
+    let factory = Arc::new(NativeNullFactory::new(format));
+    let mut session = Session::start_with_factory(
+        &cached_media(1, &path_a, 400),
+        None,
+        OutputMode::Exclusive,
+        1.0,
+        Handle::current(),
+        factory.clone(),
+    )
+    .await
+    .expect("start native session");
+    assert!(session.native_bit_perfect());
+    session.queue_next(cached_media(2, &path_b, 400));
+
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while Instant::now() < deadline && !session.finished() {
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert!(session.finished(), "两首比特完美曲目应在超时前播完");
+    assert_eq!(session.splice_count(), 1, "同格式比特完美应无缝拼接一次");
+    session.stop();
+
+    let captured = factory.captured();
+    let first = captured.iter().position(|&s| s != 0).expect("非零原生样本");
+    let last = captured
+        .iter()
+        .rposition(|&s| s != 0)
+        .expect("尾部非零原生样本");
+    let span = &captured[first..=last];
+    assert_eq!(span.len(), frames * 2, "总样本数必须正好等于两首之和");
+    let exp_a = i32::from(7_000i16) << 16;
+    let exp_b = i32::from(-7_000i16) << 16;
+    assert!(span[..frames].iter().all(|&s| s == exp_a));
+    assert!(span[frames..].iter().all(|&s| s == exp_b));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// 比特完美格式不同（8 kHz → 16 kHz）：不在同一独占流中强行拼接，自然结束以便引擎重启。
+#[tokio::test]
+async fn bit_perfect_does_not_splice_mismatched_format_tracks() {
+    let dir = temp_dir("native-gapless-diff");
+    let frames = 2_400usize;
+    let path_a = write_wav(&dir, "a.wav", 8_000, 1, frames, 7_000);
+    let path_b = write_wav(&dir, "b.wav", 16_000, 1, frames, -7_000);
+    let format = PcmFormat {
+        sample_rate: 8_000,
+        channels: 1,
+    };
+    let factory = Arc::new(NativeNullFactory::new(format));
+    let mut session = Session::start_with_factory(
+        &cached_media(1, &path_a, 300),
+        None,
+        OutputMode::Exclusive,
+        1.0,
+        Handle::current(),
+        factory.clone(),
+    )
+    .await
+    .expect("start native session");
+    session.queue_next(cached_media(2, &path_b, 150));
+
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while Instant::now() < deadline && !session.finished() {
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert!(session.finished());
+    assert_eq!(session.splice_count(), 0, "格式不同时不得在同一独占流拼接");
+    session.stop();
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// 开启 DoP 时，独占比特完美会话应对 DSD 协商 176.4 kHz 24-bit 并输出 0x05/0xFA 帧；
+/// 共享模式绝对不能激活 DoP。
+#[tokio::test]
+async fn dop_activates_only_on_bit_perfect_exclusive_dsd_session() {
+    use dsd2pcm::dsf::DsfWriter;
+    use dsd2pcm::io::DsdWrite;
+
+    let dir = temp_dir("native-dop");
+    std::fs::create_dir_all(&dir).unwrap();
+    let dsf_path = dir.join("test.dsf");
+    {
+        let mut cur = std::io::Cursor::new(Vec::new());
+        let mut writer = DsfWriter::new(&mut cur, 2, 2_822_400, None).unwrap();
+        let data = vec![vec![0x69u8; 4_096]; 2];
+        writer.write_bytes(&data).unwrap();
+        writer.finish(4_096 * 8).unwrap();
+        std::fs::write(&dsf_path, cur.into_inner()).unwrap();
+    }
+
+    let dop_format = PcmFormat {
+        sample_rate: 176_400,
+        channels: 2,
+    };
+    let fx = Arc::new(DspFxControl::default());
+    fx.set_dop_enabled(true);
+
+    let factory = Arc::new(NativeNullFactory::with_native(
+        dop_format,
+        24,
+        NativePacking::Int24In32,
+    ));
+    let mut session = Session::start_with_full_controls(
+        &cached_media(1, &dsf_path, 12),
+        None,
+        OutputMode::Exclusive,
+        1.0,
+        Handle::current(),
+        Arc::new(EqControl::default()),
+        Arc::new(CrossfadeControl::default()),
+        Arc::new(TempoControl::default()),
+        fx,
+        None,
+        None,
+        None,
+        factory.clone(),
+    )
+    .await
+    .expect("start DoP session");
+    assert!(session.native_bit_perfect());
+    assert_eq!(session.device_format(), dop_format);
+
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while Instant::now() < deadline && !session.finished() {
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    session.stop();
+
+    let captured = factory.captured();
+    let first_marker = captured
+        .iter()
+        .position(|&s| ((s as u32) >> 24) == 0x05)
+        .expect("captured DoP frames must contain 0x05 marker");
+    assert_eq!(((captured[first_marker] as u32) >> 24) as u8, 0x05);
+    assert_eq!(((captured[first_marker + 1] as u32) >> 24) as u8, 0x05);
+    assert_eq!(((captured[first_marker + 2] as u32) >> 24) as u8, 0xFA);
+    assert_eq!(((captured[first_marker + 3] as u32) >> 24) as u8, 0xFA);
+
+    // 同样的 DSF 在 Shared 模式下即使开启 DoP 也必须走安全 PCM 抽取，不得启用 DoP。
+    let shared_fx = Arc::new(DspFxControl::default());
+    shared_fx.set_dop_enabled(true);
+    let shared_factory = Arc::new(NullOutputFactory::new(PcmFormat {
+        sample_rate: 88_200,
+        channels: 2,
+    }));
+    let mut shared_session = Session::start_with_full_controls(
+        &cached_media(2, &dsf_path, 12),
+        None,
+        OutputMode::Shared,
+        1.0,
+        Handle::current(),
+        Arc::new(EqControl::default()),
+        Arc::new(CrossfadeControl::default()),
+        Arc::new(TempoControl::default()),
+        shared_fx,
+        None,
+        None,
+        None,
+        shared_factory,
+    )
+    .await
+    .expect("start shared DSD session");
+    assert!(!shared_session.native_bit_perfect());
+    assert_eq!(shared_session.output_mode(), OutputMode::Shared);
+    assert_eq!(shared_session.device_format().sample_rate, 88_200);
+    shared_session.stop();
+
     let _ = std::fs::remove_dir_all(&dir);
 }

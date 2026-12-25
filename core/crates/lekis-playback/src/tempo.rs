@@ -1,8 +1,11 @@
-//! 变速不变调（WSOLA）与跳过静音（播客 / 练歌核心 DSP）。
+//! 变速不变调（WSOLA）、变调不变速（Pitch Shifting）与跳过静音（播客 / 练歌核心 DSP）。
 //!
 //! - 纯 Rust、零 `unsafe`、零外部 C 依赖，在解码线程上以设备采样率运行；
-//! - `speed == 1.0` 且 `skip_silence == false` 时完全旁路（零拷贝、零延迟、不影响音乐音质）；
+//! - `speed == 1.0`、`pitch_semitones == 0.0` 且 `skip_silence == false` 时完全旁路
+//!   （零拷贝、零延迟、不影响音乐音质）；
 //! - 变速采用 30 ms Hann 窗 + 50% 重叠相加的 WSOLA（波形相似性重叠相加），人声自然不变调；
+//! - 变调（`-12.0..=+12.0` 半音）通过 WSOLA 时长补偿（`wsola_speed = speed / pitch_ratio`）+
+//!   连续相位 Catmull-Rom 三次样条重采样（步进 `pitch_ratio`）组合实现，可与倍速独立或联动调节；
 //! - 跳过静音在连续静音超过 ~220 ms（RMS < -38 dBFS）时平滑提速至最高 3.0×，不截断辅音起音。
 
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
@@ -11,15 +14,20 @@ use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 pub const MIN_PLAYBACK_SPEED: f32 = 0.5;
 /// 允许的最高播放倍速。
 pub const MAX_PLAYBACK_SPEED: f32 = 3.0;
+/// 允许的最低变调（半音，-12 = 降一个八度）。
+pub const MIN_PITCH_SEMITONES: f32 = -12.0;
+/// 允许的最高变调（半音，+12 = 升一个八度）。
+pub const MAX_PITCH_SEMITONES: f32 = 12.0;
 /// 判定为静音的 RMS 阈值（约 -38 dBFS）。
 const SILENCE_RMS_THRESHOLD: f32 = 0.0125;
 /// 连续静音达到此时长（毫秒）后开始加速跳过，避免吞掉正常词间停顿。
 const SILENCE_HOLD_MS: usize = 220;
 
-/// 引擎与解码线程共享的无锁倍速 / 跳过静音控制句柄。
+/// 引擎与解码线程共享的无锁倍速 / 变调 / 跳过静音控制句柄。
 #[derive(Debug)]
 pub struct TempoControl {
     speed_bits: AtomicU32,
+    pitch_semitones_bits: AtomicU32,
     skip_silence: AtomicBool,
     effective_speed_bits: AtomicU32,
 }
@@ -28,6 +36,7 @@ impl Default for TempoControl {
     fn default() -> Self {
         Self {
             speed_bits: AtomicU32::new(1.0f32.to_bits()),
+            pitch_semitones_bits: AtomicU32::new(0.0f32.to_bits()),
             skip_silence: AtomicBool::new(false),
             effective_speed_bits: AtomicU32::new(1.0f32.to_bits()),
         }
@@ -53,6 +62,27 @@ impl TempoControl {
             self.effective_speed_bits
                 .store(clamped.to_bits(), Ordering::Release);
         }
+    }
+
+    /// 当前变调半音数（`-12.0..=+12.0`，`0.0` = 原调）。
+    pub fn pitch_semitones(&self) -> f32 {
+        let raw = f32::from_bits(self.pitch_semitones_bits.load(Ordering::Acquire));
+        if raw.is_finite() {
+            raw.clamp(MIN_PITCH_SEMITONES, MAX_PITCH_SEMITONES)
+        } else {
+            0.0
+        }
+    }
+
+    /// 设置变调半音数（自动钳制在 `-12.0..=+12.0`）。
+    pub fn set_pitch_semitones(&self, semitones: f32) {
+        let clamped = if semitones.is_finite() {
+            semitones.clamp(MIN_PITCH_SEMITONES, MAX_PITCH_SEMITONES)
+        } else {
+            0.0
+        };
+        self.pitch_semitones_bits
+            .store(clamped.to_bits(), Ordering::Release);
     }
 
     /// 是否开启跳过静音。
@@ -81,13 +111,15 @@ impl TempoControl {
             .store(speed.clamp(0.5, 4.0).to_bits(), Ordering::Release);
     }
 
-    /// 是否处于完全旁路状态（1.0× 且关闭跳过静音）。
+    /// 是否处于完全旁路状态（1.0×、0 半音且关闭跳过静音）。
     pub fn is_bypass(&self) -> bool {
-        (self.speed() - 1.0).abs() < 0.005 && !self.skip_silence()
+        (self.speed() - 1.0).abs() < 0.005
+            && self.pitch_semitones().abs() < 0.01
+            && !self.skip_silence()
     }
 }
 
-/// 解码线程独占的 WSOLA 变速不变调与跳过静音处理器。
+/// 解码线程独占的 WSOLA 变速、变调与跳过静音处理器。
 pub struct TempoProcessor {
     channels: usize,
     win_frames: usize,
@@ -99,8 +131,13 @@ pub struct TempoProcessor {
     prev_tail: Vec<f32>,
     has_prev: bool,
     silent_frames: usize,
-    /// 小数步长残差，保证任意倍速（如 1.25×、1.75×）的长期平均速率精确。
+    /// 小数步长残差，保证任意倍速/变调组合的长期平均速率精确。
     frac_advance: f64,
+    /// WSOLA 输出与三次插值重采样之间的中间暂存区。
+    wsola_out: Vec<f32>,
+    /// 变调重采样器的连续输入缓冲与小数读指针（保留 4 帧窗口供 Catmull-Rom 插值）。
+    pitch_buf: Vec<f32>,
+    pitch_pos: f64,
 }
 
 impl TempoProcessor {
@@ -136,26 +173,30 @@ impl TempoProcessor {
             has_prev: false,
             silent_frames: 0,
             frac_advance: 0.0,
+            wsola_out: Vec::with_capacity((win_frames * 4) * ch),
+            pitch_buf: Vec::with_capacity((win_frames * 4) * ch),
+            pitch_pos: 0.0,
         }
     }
 
-    /// 重置内部重叠历史（seek 或切歌时调用）。
+    /// 重置内部重叠与插值历史（seek 或切歌时调用）。
     pub fn reset(&mut self) {
         self.in_buf.clear();
         self.prev_tail.fill(0.0);
         self.has_prev = false;
         self.silent_frames = 0;
         self.frac_advance = 0.0;
+        self.wsola_out.clear();
+        self.pitch_buf.clear();
+        self.pitch_pos = 0.0;
     }
 
     /// 是否仍有残留样本在内部缓冲中。
     pub fn has_buffered(&self) -> bool {
-        !self.in_buf.is_empty() || self.has_prev
+        !self.in_buf.is_empty() || self.has_prev || !self.pitch_buf.is_empty()
     }
 
     /// 处理一块交错 PCM 样本，输出写入 `out`（会先 `clear`）。
-    ///
-    /// 返回 `(输入帧数, 输出帧数)`。
     pub fn process(&mut self, input: &[f32], out: &mut Vec<f32>, control: &TempoControl) {
         out.clear();
         if control.is_bypass() && !self.has_buffered() {
@@ -169,6 +210,13 @@ impl TempoProcessor {
         // 从非旁路切回旁路时，先把内部残留平滑排空。
         if control.is_bypass() {
             control.set_effective_speed(1.0);
+            if !self.pitch_buf.is_empty() {
+                let start_frame =
+                    (self.pitch_pos.floor() as usize).min(self.pitch_buf.len() / self.channels);
+                out.extend_from_slice(&self.pitch_buf[start_frame * self.channels..]);
+                self.pitch_buf.clear();
+                self.pitch_pos = 0.0;
+            }
             if self.has_prev {
                 let avail_frames = self.in_buf.len() / self.channels;
                 let n = avail_frames.min(self.half_frames);
@@ -191,6 +239,13 @@ impl TempoProcessor {
         }
 
         let target_speed = control.speed();
+        let pitch_semitones = control.pitch_semitones();
+        let pitch_active = pitch_semitones.abs() >= 0.01;
+        let pitch_ratio = if pitch_active {
+            2.0f64.powf(f64::from(pitch_semitones) / 12.0)
+        } else {
+            1.0
+        };
         let skip_silence = control.skip_silence();
         let ch = self.channels;
         let win = self.win_frames;
@@ -198,11 +253,14 @@ impl TempoProcessor {
         let delta = self.search_delta;
 
         let mut last_effective = target_speed;
+        self.wsola_out.clear();
 
         loop {
             let total_frames = self.in_buf.len() / ch;
-            // 需要足够帧做前瞻搜索 + 完整分析窗。
-            let needed = win + delta * 2 + (half as f32 * 3.5) as usize;
+            // 降调 + 变速组合时单步 WSOLA 步长最高可达 speed / 0.5 = 6× half；留足前瞻余量。
+            let max_step =
+                ((half as f64) * (f64::from(target_speed).max(3.5) / pitch_ratio)).ceil() as usize;
+            let needed = (win + delta * 2).max(max_step + half);
             if total_frames < needed {
                 break;
             }
@@ -236,14 +294,15 @@ impl TempoProcessor {
                     let src_idx = (best_offset + f) * ch;
                     let tail_idx = f * ch;
                     for c in 0..ch {
-                        out.push(self.prev_tail[tail_idx + c] + self.in_buf[src_idx + c] * w);
+                        self.wsola_out
+                            .push(self.prev_tail[tail_idx + c] + self.in_buf[src_idx + c] * w);
                     }
                 }
             } else {
                 for f in 0..half {
                     let src_idx = (best_offset + f) * ch;
                     for c in 0..ch {
-                        out.push(self.in_buf[src_idx + c]);
+                        self.wsola_out.push(self.in_buf[src_idx + c]);
                     }
                 }
                 self.has_prev = true;
@@ -259,8 +318,11 @@ impl TempoProcessor {
                 }
             }
 
-            // 5) 按精确倍速推进分析指针（带小数残差累加）。
-            let ideal_step = (half as f64) * f64::from(effective_speed) + self.frac_advance;
+            // 5) 按精确倍速 / 变调比例推进分析指针：
+            //    WSOLA 速率 = effective_speed / pitch_ratio；随后重采样步进 pitch_ratio，
+            //    总输出时长严格等于 1 / effective_speed，音高精确移动 pitch_ratio 倍。
+            let wsola_speed = f64::from(effective_speed) / pitch_ratio;
+            let ideal_step = (half as f64) * wsola_speed + self.frac_advance;
             let step_frames = (ideal_step.floor() as usize).max(1);
             self.frac_advance = ideal_step - (step_frames as f64);
 
@@ -268,8 +330,58 @@ impl TempoProcessor {
             self.in_buf.drain(..drain_frames * ch);
         }
 
+        if pitch_active {
+            // 三次样条变调重采样（Catmull-Rom 4 点插值，保持音频平滑无阶跃）。
+            self.pitch_buf.extend_from_slice(&self.wsola_out);
+            let avail_frames = self.pitch_buf.len() / ch;
+            if avail_frames >= 4 {
+                let limit = (avail_frames - 3) as f64;
+                while self.pitch_pos < limit {
+                    let idx = self.pitch_pos.floor() as usize;
+                    let frac = (self.pitch_pos - idx as f64) as f32;
+                    let i0 = idx.saturating_sub(1);
+                    let i1 = idx;
+                    let i2 = (idx + 1).min(avail_frames - 1);
+                    let i3 = (idx + 2).min(avail_frames - 1);
+                    for c in 0..ch {
+                        let y0 = self.pitch_buf[i0 * ch + c];
+                        let y1 = self.pitch_buf[i1 * ch + c];
+                        let y2 = self.pitch_buf[i2 * ch + c];
+                        let y3 = self.pitch_buf[i3 * ch + c];
+                        out.push(catmull_rom(y0, y1, y2, y3, frac));
+                    }
+                    self.pitch_pos += pitch_ratio;
+                }
+                // 保留 1 帧左侧历史用于下一次 Catmull-Rom 的 y0。
+                let consume = (self.pitch_pos.floor() as usize).saturating_sub(1);
+                if consume > 0 {
+                    let actual = consume.min(avail_frames);
+                    self.pitch_buf.drain(..actual * ch);
+                    self.pitch_pos -= actual as f64;
+                }
+            }
+        } else {
+            if !self.pitch_buf.is_empty() {
+                let start_frame = (self.pitch_pos.floor() as usize).min(self.pitch_buf.len() / ch);
+                out.extend_from_slice(&self.pitch_buf[start_frame * ch..]);
+                self.pitch_buf.clear();
+                self.pitch_pos = 0.0;
+            }
+            out.extend_from_slice(&self.wsola_out);
+        }
+
         control.set_effective_speed(last_effective);
     }
+}
+
+#[inline]
+fn catmull_rom(y0: f32, y1: f32, y2: f32, y3: f32, t: f32) -> f32 {
+    let t2 = t * t;
+    let t3 = t2 * t;
+    0.5 * ((2.0 * y1)
+        + (-y0 + y2) * t
+        + (2.0 * y0 - 5.0 * y1 + 4.0 * y2 - y3) * t2
+        + (-y0 + 3.0 * y1 - 3.0 * y2 + y3) * t3)
 }
 
 fn frame_rms(buf: &[f32], start_frame: usize, frames: usize, ch: usize) -> f32 {
@@ -341,6 +453,17 @@ mod tests {
         out
     }
 
+    fn estimate_freq_hz(mono: &[f32], sr: u32) -> f32 {
+        let slice = &mono[mono.len() / 4..mono.len() * 3 / 4];
+        let mut crossings = 0usize;
+        for w in slice.windows(2) {
+            if w[0] <= 0.0 && w[1] > 0.0 {
+                crossings += 1;
+            }
+        }
+        (crossings as f32) * (sr as f32) / (slice.len().max(1) as f32)
+    }
+
     #[test]
     fn bypass_is_bit_exact() {
         let ctrl = TempoControl::default();
@@ -383,17 +506,54 @@ mod tests {
     }
 
     #[test]
+    fn pitch_shift_up_and_down_octave_preserves_duration() {
+        let sr = 48_000u32;
+        let input = sine_wave(sr, 440.0, 1.5, 1);
+
+        // +12 semitones: 440 Hz -> ~880 Hz, duration ~1.0x
+        let ctrl = TempoControl::default();
+        ctrl.set_pitch_semitones(12.0);
+        let mut proc = TempoProcessor::new(sr, 1);
+        let mut up = Vec::new();
+        proc.process(&input, &mut up, &ctrl);
+        let up_ratio = (up.len() as f32) / (input.len() as f32);
+        let up_freq = estimate_freq_hz(&up, sr);
+        assert!(
+            (up_ratio - 1.0).abs() < 0.12,
+            "+12st should keep duration ~1.0x, got {up_ratio}"
+        );
+        assert!(
+            (up_freq - 880.0).abs() < 35.0,
+            "+12st should shift 440Hz -> ~880Hz, got {up_freq:.1}Hz"
+        );
+
+        // -12 semitones: 440 Hz -> ~220 Hz, duration ~1.0x
+        ctrl.set_pitch_semitones(-12.0);
+        proc.reset();
+        let mut down = Vec::new();
+        proc.process(&input, &mut down, &ctrl);
+        let down_ratio = (down.len() as f32) / (input.len() as f32);
+        let down_freq = estimate_freq_hz(&down, sr);
+        assert!(
+            (down_ratio - 1.0).abs() < 0.12,
+            "-12st should keep duration ~1.0x, got {down_ratio}"
+        );
+        assert!(
+            (down_freq - 220.0).abs() < 20.0,
+            "-12st should shift 440Hz -> ~220Hz, got {down_freq:.1}Hz"
+        );
+    }
+
+    #[test]
     fn skip_silence_shortens_long_silent_gaps() {
         let ctrl = TempoControl::default();
         ctrl.set_skip_silence(true);
         let mut proc = TempoProcessor::new(48_000, 1);
-        // 0.3s 语音 + 1.5s 静音 + 0.3s 语音
         let mut input = sine_wave(48_000, 350.0, 0.3, 1);
         input.extend(vec![0.0f32; 48_000 * 3 / 2]);
         input.extend(sine_wave(48_000, 350.0, 0.3, 1));
         let mut out = Vec::new();
         proc.process(&input, &mut out, &ctrl);
-        // 静音段被明显压缩，总输出应显著短于输入。
         assert!(
             (out.len() as f32) < (input.len() as f32) * 0.75,
             "expected skip_silence to compress silent gap: in={}, out={}",

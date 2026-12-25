@@ -14,9 +14,28 @@ use lekis_playback::{MediaLocation, MediaSource};
 use lekis_types::{ErrorCode, LekisError, OfflineState, Result, SourceId, TrackId};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 use tokio::io::AsyncWriteExt;
+
+/// 离线下载复用的全局 HTTP 客户端连接池。
+fn shared_http_client() -> Result<&'static reqwest::Client> {
+    static CLIENT: OnceLock<std::result::Result<reqwest::Client, String>> = OnceLock::new();
+    match CLIENT.get_or_init(|| {
+        reqwest::Client::builder()
+            .connect_timeout(Duration::from_secs(20))
+            .read_timeout(Duration::from_secs(60))
+            .pool_max_idle_per_host(4)
+            .build()
+            .map_err(|e| e.to_string())
+    }) {
+        Ok(client) => Ok(client),
+        Err(msg) => Err(LekisError::new(
+            ErrorCode::Network,
+            format!("http client: {msg}"),
+        )),
+    }
+}
 
 /// 每次从源读取 / 写入的块大小。
 const CHUNK: u64 = 512 * 1024;
@@ -240,11 +259,40 @@ impl OfflineTranscodeProfile {
     }
 
     fn target_ext(self) -> Option<&'static str> {
-        // symphonia 0.6.1 支持 AAC(m4a)/MP3/FLAC/Vorbis，不支持 Opus；
-        // 保留 `opus_128`/`opus_192` 设置键名兼容老配置，本机离线转码统一输出可播放的 AAC(.m4a)。
+        // 播放引擎已内建纯 Rust 原生 Opus 解码（`lekis-playback` + `rusty-opus`），
+        // 因此 `opus_128`/`opus_192` 默认输出真正的 `.opus`（Ogg-Opus）；
+        // 若系统 `ffmpeg` 未编入 `libopus`，`maybe_transcode_local` 会平滑回落到 AAC `.m4a` 或原文件。
         match self {
             Self::Original => None,
-            Self::Opus128 | Self::Opus192 | Self::Aac256 => Some("m4a"),
+            Self::Opus128 | Self::Opus192 => {
+                if lekis_playback::NATIVE_OPUS_DECODE_SUPPORTED {
+                    Some("opus")
+                } else {
+                    Some("m4a")
+                }
+            }
+            Self::Aac256 => Some("m4a"),
+        }
+    }
+
+    fn ffmpeg_codec_candidates(self) -> &'static [(&'static str, &'static str, &'static str)] {
+        match self {
+            Self::Original => &[],
+            Self::Opus128 => {
+                if lekis_playback::NATIVE_OPUS_DECODE_SUPPORTED {
+                    &[("opus", "libopus", "128k"), ("m4a", "aac", "128k")]
+                } else {
+                    &[("m4a", "aac", "128k")]
+                }
+            }
+            Self::Opus192 => {
+                if lekis_playback::NATIVE_OPUS_DECODE_SUPPORTED {
+                    &[("opus", "libopus", "192k"), ("m4a", "aac", "192k")]
+                } else {
+                    &[("m4a", "aac", "192k")]
+                }
+            }
+            Self::Aac256 => &[("m4a", "aac", "256k")],
         }
     }
 }
@@ -402,62 +450,61 @@ async fn run_download_inner(
     }
 }
 
-/// 本机离线转码（OFF-01）：若用户选择了 Opus/AAC 档位且系统存在 `ffmpeg`，
-/// 将原文件转码为目标体积更小的离线副本；不可用时平滑回落保留原文件。
+/// 本机离线转码（OFF-01）：
+/// - `opus_128` / `opus_192` 在原生 Opus 解码启用时优先调用 `ffmpeg -c:a libopus` 输出真正的 `.opus`；
+/// - 若 `ffmpeg` 缺少 `libopus` 编码器，则按候选顺序回落至 `-c:a aac` 输出 `.m4a`；
+/// - 若系统未安装 `ffmpeg` 或转码失败，平滑回落保留原文件，不影响离线播放。
 async fn maybe_transcode_local(
     source_path: &Path,
     profile: OfflineTranscodeProfile,
     original_bytes: u64,
 ) -> (PathBuf, u64) {
-    let Some(target_ext) = profile.target_ext() else {
+    let Some(preferred_ext) = profile.target_ext() else {
         return (source_path.to_path_buf(), original_bytes);
     };
     if source_path
         .extension()
         .and_then(|e| e.to_str())
-        .is_some_and(|e| e.eq_ignore_ascii_case(target_ext))
+        .is_some_and(|e| e.eq_ignore_ascii_case(preferred_ext))
     {
         return (source_path.to_path_buf(), original_bytes);
     }
-    let out_path = source_path.with_extension(target_ext);
-    let tmp_out = source_path.with_extension(format!("transcode.{target_ext}"));
-    let args: Vec<&str> = match profile {
-        OfflineTranscodeProfile::Opus128 => {
-            vec!["-y", "-v", "error", "-i", "", "-c:a", "aac", "-b:a", "128k"]
-        }
-        OfflineTranscodeProfile::Opus192 => {
-            vec!["-y", "-v", "error", "-i", "", "-c:a", "aac", "-b:a", "192k"]
-        }
-        OfflineTranscodeProfile::Aac256 => {
-            vec!["-y", "-v", "error", "-i", "", "-c:a", "aac", "-b:a", "256k"]
-        }
-        OfflineTranscodeProfile::Original => return (source_path.to_path_buf(), original_bytes),
-    };
-    let mut cmd = tokio::process::Command::new("ffmpeg");
-    for (idx, a) in args.iter().enumerate() {
-        if idx == 4 {
-            cmd.arg(source_path);
-        } else {
-            cmd.arg(a);
-        }
-    }
-    cmd.arg(&tmp_out);
-    match cmd.status().await {
-        Ok(st) if st.success() => {
-            if let Ok(meta) = tokio::fs::metadata(&tmp_out).await {
-                if meta.len() > 0 && tokio::fs::rename(&tmp_out, &out_path).await.is_ok() {
-                    remove_file_if_exists(source_path).await;
-                    return (out_path, meta.len());
+
+    for &(ext, codec, bitrate) in profile.ffmpeg_codec_candidates() {
+        let out_path = source_path.with_extension(ext);
+        let tmp_out = source_path.with_extension(format!("transcode.{ext}"));
+        let mut cmd = tokio::process::Command::new("ffmpeg");
+        cmd.args(["-y", "-v", "error", "-i"])
+            .arg(source_path)
+            .args(["-vn", "-c:a", codec, "-b:a", bitrate])
+            .arg(&tmp_out);
+        match cmd.status().await {
+            Ok(st) if st.success() => {
+                if let Ok(meta) = tokio::fs::metadata(&tmp_out).await {
+                    if meta.len() > 0 && tokio::fs::rename(&tmp_out, &out_path).await.is_ok() {
+                        remove_file_if_exists(source_path).await;
+                        return (out_path, meta.len());
+                    }
                 }
+                remove_file_if_exists(&tmp_out).await;
             }
-            remove_file_if_exists(&tmp_out).await;
-            (source_path.to_path_buf(), original_bytes)
-        }
-        _ => {
-            remove_file_if_exists(&tmp_out).await;
-            (source_path.to_path_buf(), original_bytes)
+            Ok(_) => {
+                remove_file_if_exists(&tmp_out).await;
+                tracing::debug!(
+                    target: "core::offline",
+                    codec,
+                    ext,
+                    "ffmpeg offline transcode candidate failed, trying fallback"
+                );
+            }
+            Err(_) => {
+                // 未找到 `ffmpeg` 可执行文件：无需重试其它编码器，直接保留原文件。
+                remove_file_if_exists(&tmp_out).await;
+                break;
+            }
         }
     }
+    (source_path.to_path_buf(), original_bytes)
 }
 
 async fn vfs_for(s: &Arc<Services>, source_id: SourceId) -> Result<Arc<dyn lekis_vfs::Vfs>> {
@@ -516,11 +563,7 @@ async fn copy_http(
     progress: &mut Progress<'_>,
     cancel: &AtomicBool,
 ) -> Result<u64> {
-    let client = reqwest::Client::builder()
-        .connect_timeout(Duration::from_secs(20))
-        .read_timeout(Duration::from_secs(60))
-        .build()
-        .map_err(|e| LekisError::new(ErrorCode::Network, format!("http client: {e}")))?;
+    let client = shared_http_client()?;
     let mut request = client.get(url).header("Accept-Encoding", "identity");
     for (name, value) in headers {
         request = request.header(name, value);
@@ -885,5 +928,27 @@ mod tests {
             ..file
         };
         assert_eq!(extension_for(&file, &media), "bin");
+    }
+
+    #[test]
+    fn opus_offline_profile_targets_real_opus_with_aac_fallback() {
+        const { assert!(lekis_playback::NATIVE_OPUS_DECODE_SUPPORTED) };
+        assert_eq!(OfflineTranscodeProfile::Original.target_ext(), None);
+        assert_eq!(OfflineTranscodeProfile::Opus128.target_ext(), Some("opus"));
+        assert_eq!(OfflineTranscodeProfile::Opus192.target_ext(), Some("opus"));
+        assert_eq!(OfflineTranscodeProfile::Aac256.target_ext(), Some("m4a"));
+
+        assert_eq!(
+            OfflineTranscodeProfile::Opus128.ffmpeg_codec_candidates(),
+            &[("opus", "libopus", "128k"), ("m4a", "aac", "128k")]
+        );
+        assert_eq!(
+            OfflineTranscodeProfile::Opus192.ffmpeg_codec_candidates(),
+            &[("opus", "libopus", "192k"), ("m4a", "aac", "192k")]
+        );
+        assert_eq!(
+            OfflineTranscodeProfile::Aac256.ffmpeg_codec_candidates(),
+            &[("m4a", "aac", "256k")]
+        );
     }
 }

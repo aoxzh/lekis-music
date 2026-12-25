@@ -14,7 +14,7 @@
 //! ```
 
 use crate::dsp::{FadeControl, FadeRamp, DEFAULT_FADE_MS};
-use crate::meter::AudioLevelMeter;
+use crate::meter::{AudioLevelMeter, SpectrumTap};
 use crate::output::{NativeSampleSource, SampleSource};
 use ringbuf::traits::{Consumer, Observer, Producer, Split};
 use ringbuf::{HeapCons, HeapProd, HeapRb};
@@ -184,6 +184,8 @@ pub struct RingSource<T = f32> {
     fade: Option<SourceFade>,
     /// 可选的实时立体声电平表（只读观测，不改写样本）。
     meter: Option<Arc<AudioLevelMeter>>,
+    /// 可选的无锁 FFT 频谱采集器（只读观测，不改写样本）。
+    spectrum: Option<Arc<SpectrumTap>>,
 }
 
 /// 输出回调侧的淡入淡出状态（包络 + 跨线程目标）。
@@ -211,20 +213,29 @@ impl FadeSamples for i32 {
     fn apply_fade(_samples: &mut [Self], _fade: &mut Option<SourceFade>, _channels: u16) {}
 }
 
-/// 实时电平表只读观测特征：共享 `f32` 与比特完美 `i32` 均不改写样本。
+/// 实时电平表与频谱采集只读观测特征：共享 `f32` 与比特完美 `i32` 均不改写样本。
 trait MeterSamples: Sized {
     fn observe_meter(samples: &[Self], meter: &AudioLevelMeter, channels: u16);
+    fn observe_spectrum(samples: &[Self], spectrum: &SpectrumTap, channels: u16, sample_rate: u32);
 }
 
 impl MeterSamples for f32 {
     fn observe_meter(samples: &[Self], meter: &AudioLevelMeter, channels: u16) {
         meter.observe_f32(samples, channels);
     }
+
+    fn observe_spectrum(samples: &[Self], spectrum: &SpectrumTap, channels: u16, sample_rate: u32) {
+        spectrum.observe_f32(samples, channels, sample_rate);
+    }
 }
 
 impl MeterSamples for i32 {
     fn observe_meter(samples: &[Self], meter: &AudioLevelMeter, channels: u16) {
         meter.observe_i32(samples, channels);
+    }
+
+    fn observe_spectrum(samples: &[Self], spectrum: &SpectrumTap, channels: u16, sample_rate: u32) {
+        spectrum.observe_i32(samples, channels, sample_rate);
     }
 }
 
@@ -244,6 +255,18 @@ impl<T: Copy + Default + FadeSamples + MeterSamples> RingSource<T> {
     /// 挂接实时立体声电平表，在回调拉取样本后只读更新左右声道 RMS。
     pub fn with_meter(mut self, meter: Arc<AudioLevelMeter>) -> Self {
         self.meter = Some(meter);
+        self
+    }
+
+    /// 挂接无锁 FFT 频谱采集器，在回调拉取样本后只读写入原子采样环。
+    pub fn with_spectrum(mut self, spectrum: Arc<SpectrumTap>) -> Self {
+        self.spectrum = Some(spectrum);
+        self
+    }
+
+    /// 设置输出设备采样率（用于播放原点记录与频谱横轴换算）。
+    pub fn with_sample_rate(mut self, sample_rate: u32) -> Self {
+        self.sample_rate = sample_rate;
         self
     }
 
@@ -269,6 +292,9 @@ impl<T: Copy + Default + FadeSamples + MeterSamples> RingSource<T> {
             }
             if let Some(meter) = self.meter.as_ref() {
                 meter.reset();
+            }
+            if let Some(spectrum) = self.spectrum.as_ref() {
+                spectrum.reset();
             }
             self.progress.on_flushed(current_flush);
         }
@@ -304,6 +330,13 @@ impl<T: Copy + Default + FadeSamples + MeterSamples> RingSource<T> {
                 T::observe_meter(&out[..n], meter, self.channels);
             } else {
                 meter.reset();
+            }
+        }
+        if let Some(spectrum) = self.spectrum.as_ref() {
+            if n > 0 {
+                T::observe_spectrum(&out[..n], spectrum, self.channels, self.sample_rate);
+            } else {
+                spectrum.reset();
             }
         }
         self.progress.add_played(n);
@@ -388,6 +421,7 @@ pub fn ring_buffer_of<T: Copy>(
             sample_rate: 0,
             fade: None,
             meter: None,
+            spectrum: None,
         },
         progress,
     )

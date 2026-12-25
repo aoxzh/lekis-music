@@ -17,8 +17,11 @@
 //! 手动切歌前淡出。自然无缝拼接**不插入**淡入淡出，拼接点的样本保持逐样本精确。
 //! 比特完美独占链路完全跳过这一步，否则样本位模式就不再是"位完美"了。
 //!
-//! 独占 / 比特完美链路目前**不是无缝的**：WASAPI 独占格式按每首歌协商，曲目结束时
-//! 引擎会重建会话（有缝回退）。共享模式仍然保持样本级无缝（PLY-01）。
+//! 独占 / 比特完美链路支持**同格式样本级无缝拼接**（PLY-01 / PLY-05）：下一首的采样率、
+//! 位深与声道布局与当前独占流完全一致时，解码线程直接在同一条 `i32` 环形缓冲中无缝接续；
+//! 格式变化（例如 44.1 kHz / 16-bit → 96 kHz / 24-bit）时自然结束并由引擎重建独占流。
+//! 当开启 DoP（DSD over PCM，0x05/0xFA 标记）且独占比特完美协商成功时，DSD 曲目按容器速率
+//! 直出 24-bit DoP 帧；任何回退到共享模式的情况都保证使用安全 PCM 抽取，绝不泄漏 DoP 噪声。
 //!
 //! 线程模型：
 //! - 解码在专用 `std::thread` 上跑（`open_decoder` 需要 `Handle::block_on`，不能待在 tokio worker 上）；
@@ -35,10 +38,13 @@
 
 use crate::crossfade::{CrossfadeControl, CrossfadeMixer, LoudnessDetector};
 use crate::decode::{open_decoder, Decoder, NativeSampleFormat, PcmFormat};
-use crate::dsp::{db_to_linear, DspNode, FadeControl, SoftClipper, DEFAULT_FADE_MS};
+use crate::dsp::{
+    apply_balance, db_to_linear, CrossfeedProcessor, DspFxControl, DspNode, FadeControl,
+    LookAheadLimiter, DEFAULT_FADE_MS,
+};
 use crate::eq::{EqControl, ParametricEq};
 use crate::gapless::{AudibleTrack, TrackTimeline};
-use crate::meter::AudioLevelMeter;
+use crate::meter::{AudioLevelMeter, SpectrumTap};
 use crate::output::bitperfect::{choose_decode_path, DecodePath, NativePlan};
 use crate::output::ring_source::{
     ring_buffer_faded, ring_buffer_of, RingProgress, RingSourceWriter,
@@ -155,7 +161,7 @@ struct WorkerCtx<T = f32> {
 /// 引擎侧交给解码线程的链路配置。
 ///
 /// 共享链路是 f32（可选重采样，支持样本级无缝拼接）；比特完美链路是左对齐 i32
-/// （设备格式必须与内容一致，不做 DSP，也暂不支持无缝拼接）。
+/// （设备格式与内容一致，不做 DSP；下一首格式完全一致时同样支持样本级无缝拼接）。
 enum WorkerWire {
     Shared {
         writer: RingSourceWriter<f32>,
@@ -167,6 +173,11 @@ enum WorkerWire {
         writer: RingSourceWriter<i32>,
         progress: RingProgress,
         timeline: TrackTimeline,
+        active_track_id: TrackId,
+        active_format: PcmFormat,
+        active_native: NativeSampleFormat,
+        active_duration_ms: Option<u64>,
+        use_dop: bool,
     },
 }
 
@@ -209,6 +220,8 @@ pub struct Session {
     output_stopped: bool,
     /// 可选的实时立体声电平表（暂停/停止时复位为静音）。
     meter: Option<Arc<AudioLevelMeter>>,
+    /// 可选的无锁 FFT 频谱采集器（暂停/停止时复位为静音）。
+    spectrum: Option<Arc<SpectrumTap>>,
     /// 可选的多设备声场实时 PCM 分流钩子。
     tap: Option<Arc<dyn AudioTap>>,
     /// 倍速不变调 / 跳过静音控制句柄。
@@ -394,6 +407,41 @@ impl Session {
         tap: Option<Arc<dyn AudioTap>>,
         output_factory: Arc<dyn OutputFactory>,
     ) -> Result<Self> {
+        Self::start_with_full_controls(
+            media,
+            device_id,
+            mode,
+            volume,
+            handle,
+            eq,
+            crossfade,
+            tempo,
+            Arc::new(DspFxControl::default()),
+            meter,
+            None,
+            tap,
+            output_factory,
+        )
+        .await
+    }
+
+    /// 完整发烧友装配入口（含 GEQ/PEQ、交叉淡变、倍速/变调、交叉馈送/平衡/DoP、VU 表、FFT 频谱与声场分流）。
+    #[allow(clippy::too_many_arguments)]
+    pub async fn start_with_full_controls(
+        media: &MediaSource,
+        device_id: Option<&str>,
+        mode: OutputMode,
+        volume: f32,
+        handle: Handle,
+        eq: Arc<EqControl>,
+        crossfade: Arc<CrossfadeControl>,
+        tempo: Arc<TempoControl>,
+        fx: Arc<DspFxControl>,
+        meter: Option<Arc<AudioLevelMeter>>,
+        spectrum: Option<Arc<SpectrumTap>>,
+        tap: Option<Arc<dyn AudioTap>>,
+        output_factory: Arc<dyn OutputFactory>,
+    ) -> Result<Self> {
         let stop = Arc::new(AtomicBool::new(false));
         let volume_atom = Arc::new(AtomicU32::new(volume.clamp(0.0, 1.0).to_bits()));
         let eof = Arc::new(AtomicBool::new(false));
@@ -403,20 +451,18 @@ impl Session {
         let gain_linear = media.gain_db.map(db_to_linear).unwrap_or(1.0);
 
         // 解码线程先把「打开解码器」做完再回报格式，这样引擎能按真实格式建缓冲和输出流。
-        // 同时回报 `native_format()`：只有解码器能给出原生样本时才可能走比特完美链路。
+        // 同时回报 `native_format()` 与可选 `dop_format()`（DSD DoP 直出用）。
         let (ready_tx, ready_rx) = oneshot::channel::<
             Result<(
                 PcmFormat,
                 Option<NativeSampleFormat>,
+                Option<PcmFormat>,
                 Option<u64>,
                 AudioProps,
             )>,
         >();
-        // 引擎侧协商完设备格式后，把写端交给解码线程，然后它才开始解。
         let (wire_tx, wire_rx) = mpsc::channel::<WorkerWire>();
         let (cmd_tx, cmd_rx) = mpsc::channel::<WorkerCmd>();
-        // 预装下一首的「打开解码器」在独立线程里做：网络源探测可能很慢，
-        // 不能卡住正在给环形缓冲供样本的解码线程。
         let (prepare_tx, prepare_rx) = mpsc::channel::<PreparedResult>();
 
         let thread_media = media.clone();
@@ -429,11 +475,12 @@ impl Session {
         let t_eq = eq.clone();
         let t_crossfade = crossfade.clone();
         let t_tempo = tempo.clone();
+        let t_fx = fx.clone();
         let t_tap = tap.clone();
         let join = std::thread::Builder::new()
             .name("lekis-decode".to_string())
             .spawn(move || {
-                let decoder = match open_decoder(&thread_media, &handle) {
+                let mut decoder = match open_decoder(&thread_media, &handle) {
                     Ok(decoder) => decoder,
                     Err(e) => {
                         let _ = ready_tx.send(Err(e));
@@ -442,10 +489,11 @@ impl Session {
                 };
                 let format = decoder.format();
                 let native = decoder.native_format();
+                let dop_format = decoder.dop_format();
                 let duration = decoder.duration_ms();
                 let props = decoder.props().clone();
                 if ready_tx
-                    .send(Ok((format, native, duration, props)))
+                    .send(Ok((format, native, dop_format, duration, props)))
                     .is_err()
                 {
                     return;
@@ -471,7 +519,6 @@ impl Session {
                             splices: t_splices,
                             next_token: t_next_token,
                         };
-                        // 转换级在解码线程上建（rubato 构造要分配，不能放实时线程），失败就直通。
                         let converter = match FormatConverter::new(format, device_format) {
                             Ok(converter) => converter,
                             Err(e) => {
@@ -492,7 +539,6 @@ impl Session {
                                 .or(Some(thread_media.duration_hint_ms).filter(|hint| *hint > 0)),
                             gain_linear,
                         };
-                        // EQ 在设备采样率上运行，所以要在格式转换之后处理。
                         let mut equalizer = ParametricEq::new(
                             t_eq.clone(),
                             device_format.sample_rate,
@@ -509,6 +555,7 @@ impl Session {
                             &mut equalizer,
                             &t_crossfade,
                             &t_tempo,
+                            &t_fx,
                             t_tap.as_ref(),
                         );
                     }
@@ -516,9 +563,16 @@ impl Session {
                         writer,
                         progress,
                         timeline,
+                        active_track_id,
+                        active_format,
+                        active_native,
+                        active_duration_ms,
+                        use_dop,
                     } => {
-                        // 比特完美：设备格式与内容格式一致，不建重采样器、不套增益。
-                        if t_eq.enabled() {
+                        if use_dop {
+                            let _ = decoder.enable_dop();
+                        }
+                        if t_eq.any_enabled() {
                             tracing::warn!(
                                 target: "playback::eq",
                                 "equalizer is bypassed on bit-perfect exclusive output; switch to shared mode to use EQ"
@@ -535,13 +589,25 @@ impl Session {
                             splices: t_splices,
                             next_token: t_next_token,
                         };
-                        decode_loop_native(decoder, &mut ctx, cmd_rx);
+                        decode_loop_native(
+                            NativeActiveTrack {
+                                track_id: active_track_id,
+                                decoder,
+                                format: active_format,
+                                native: active_native,
+                                duration_ms: active_duration_ms,
+                                use_dop,
+                            },
+                            &mut ctx,
+                            cmd_rx,
+                            handle,
+                            &t_crossfade,
+                        );
                     }
                 }
             })
             .map_err(|e| LekisError::internal(format!("cannot spawn decode thread: {e}")))?;
 
-        // 等解码线程回报格式（或失败）。
         let ready = match ready_rx.await {
             Ok(result) => result,
             Err(_) => {
@@ -549,7 +615,7 @@ impl Session {
                 return Err(LekisError::internal("decode thread exited during startup"));
             }
         };
-        let (format, native_format, duration_ms, props) = match ready {
+        let (format, native_format, dop_format, duration_ms, props) = match ready {
             Ok(v) => v,
             Err(e) => {
                 let _ = join.join();
@@ -562,37 +628,58 @@ impl Session {
             return Err(LekisError::invalid("decoder reported an empty pcm format"));
         }
 
-        // 初始曲目也是时间轴上的第一条边界（从样本 0 开始）。
-        // 独占 / 比特完美链路只播一首，也用它来算时长和进度。
-        let timeline = TrackTimeline::new(
-            media.track_id,
-            duration_ms.or(Some(media.duration_hint_ms).filter(|hint| *hint > 0)),
-            format,
-        );
-
+        let effective_duration =
+            duration_ms.or(Some(media.duration_hint_ms).filter(|hint| *hint > 0));
+        let timeline = TrackTimeline::new(media.track_id, effective_duration, format);
         let mut output = output_factory.create();
 
-        // PLY-05：独占请求先协商原生格式。只有「独占 + 解码器有原生格式 + 设备接受该格式」
-        // 三条同时成立才建 i32 缓冲；否则用共享 f32 链路并记下原因。
-        let mut native_candidate: Option<(NativeSampleFormat, NativePlan)> = None;
+        // PLY-05：独占请求先协商原生格式。
+        // 若开启 DoP 且当前曲目为 DSD，优先协商 DoP 24-bit 容器格式（DSD64 → 176.4 kHz）；
+        // 失败则自动回落常规 24-bit PCM 抽取，绝不把 DoP 帧送进共享模式。
+        let mut native_candidate: Option<(NativeSampleFormat, NativePlan, PcmFormat, bool)> = None;
         if mode == OutputMode::Exclusive {
-            match native_format {
-                Some(native) => match output_factory.plan_native(device_id, format, native) {
-                    Ok(Some(plan)) => native_candidate = Some((native, plan)),
-                    Ok(None) => tracing::warn!(
+            if fx.dop_enabled() {
+                if let Some(dop_fmt) = dop_format {
+                    let dop_native = NativeSampleFormat::Int { bits: 24 };
+                    match output_factory.plan_native(device_id, dop_fmt, dop_native) {
+                        Ok(Some(plan)) => {
+                            tracing::info!(
+                                target: "playback::output",
+                                dop_rate = dop_fmt.sample_rate,
+                                channels = dop_fmt.channels,
+                                "negotiated DoP (DSD over PCM) bit-perfect exclusive output"
+                            );
+                            native_candidate = Some((dop_native, plan, dop_fmt, true));
+                        }
+                        Ok(None) | Err(_) => {
+                            tracing::warn!(
+                                target: "playback::output",
+                                dop_rate = dop_fmt.sample_rate,
+                                "DoP exclusive rate rejected by device, falling back to DSD→PCM"
+                            );
+                        }
+                    }
+                }
+            }
+            if native_candidate.is_none() {
+                match native_format {
+                    Some(native) => match output_factory.plan_native(device_id, format, native) {
+                        Ok(Some(plan)) => native_candidate = Some((native, plan, format, false)),
+                        Ok(None) => tracing::warn!(
+                            target: "playback::output",
+                            "no native exclusive backend on this platform, falling back to shared mode"
+                        ),
+                        Err(e) => tracing::warn!(
+                            target: "playback::output",
+                            error = %e,
+                            "device rejected the source format in exclusive mode, falling back to shared mode"
+                        ),
+                    },
+                    None => tracing::warn!(
                         target: "playback::output",
-                        "no native exclusive backend on this platform, falling back to shared mode"
+                        "decoder has no native sample format, falling back to shared mode"
                     ),
-                    Err(e) => tracing::warn!(
-                        target: "playback::output",
-                        error = %e,
-                        "device rejected the source format in exclusive mode, falling back to shared mode"
-                    ),
-                },
-                None => tracing::warn!(
-                    target: "playback::output",
-                    "decoder has no native sample format, falling back to shared mode"
-                ),
+                }
             }
         }
         let decode_path = choose_decode_path(mode, native_format, native_candidate.is_some());
@@ -601,18 +688,27 @@ impl Session {
             DecodePath::Shared => None,
         };
 
+        let mut active_content_format = format;
         let (actual, progress, wire, native_bit_perfect, fade) = match native_setup {
-            Some((native, plan)) => {
+            Some((native, plan, req_fmt, use_dop)) => {
+                if use_dop {
+                    timeline.rebase(media.track_id, effective_duration, req_fmt, 0);
+                }
                 match setup_native_output(
                     &mut *output,
                     device_id,
-                    format,
+                    req_fmt,
                     native,
                     plan,
                     timeline.clone(),
                     meter.clone(),
+                    spectrum.clone(),
+                    media.track_id,
+                    effective_duration,
+                    use_dop,
                 ) {
                     Ok((actual, progress, wire)) => {
+                        active_content_format = req_fmt;
                         if actual != plan.format {
                             tracing::warn!(
                                 target: "playback::output",
@@ -624,7 +720,6 @@ impl Session {
                             );
                         }
                         if (volume - 1.0).abs() > f32::EPSILON || media.gain_db.is_some() {
-                            // 比特完美路径不做任何增益运算；这里明确告诉用户音量/ReplayGain 不生效。
                             tracing::warn!(
                                 target: "playback::output",
                                 volume,
@@ -632,24 +727,23 @@ impl Session {
                                 "bit-perfect exclusive output ignores volume and ReplayGain"
                             );
                         }
-                        tracing::info!(
-                            target: "playback::gapless",
-                            "bit-perfect exclusive output is not gapless; the engine restarts the stream between tracks"
-                        );
-                        if eq.enabled() {
+                        if eq.any_enabled() {
                             tracing::warn!(
                                 target: "playback::eq",
                                 "equalizer is bypassed on bit-perfect exclusive output; switch to shared mode to use EQ"
                             );
                         }
-                        // 比特完美链路不建淡入淡出包络：任何增益都会破坏位模式。
                         (actual, progress, wire, true, None)
                     }
                     Err(e) => {
+                        if use_dop {
+                            // 恢复时间轴到常规 PCM 格式，防止 DoP 失败退回共享时速率错位。
+                            timeline.rebase(media.track_id, effective_duration, format, 0);
+                        }
                         tracing::warn!(
                             target: "playback::output",
                             error = %e,
-                            "WASAPI exclusive open failed (device busy or unsupported), falling back to shared mode"
+                            "exclusive open failed (device busy or unsupported), falling back to shared mode"
                         );
                         let _ = output.stop();
                         match setup_shared_output(
@@ -659,6 +753,7 @@ impl Session {
                             format,
                             timeline.clone(),
                             meter.clone(),
+                            spectrum.clone(),
                             if tap.as_ref().is_some_and(|t| t.is_active()) {
                                 SPATIAL_BUFFER_MS
                             } else {
@@ -685,6 +780,7 @@ impl Session {
                 format,
                 timeline.clone(),
                 meter.clone(),
+                spectrum.clone(),
                 if tap.as_ref().is_some_and(|t| t.is_active()) {
                     SPATIAL_BUFFER_MS
                 } else {
@@ -693,7 +789,6 @@ impl Session {
             ) {
                 Ok((actual, progress, wire, fade)) => (actual, progress, wire, false, Some(fade)),
                 Err(e) => {
-                    // 没有音频设备（headless / CI）：把解码线程也收掉，向上返回 Unsupported。
                     drop(wire_tx);
                     let _ = join.join();
                     let _ = output.stop();
@@ -709,11 +804,11 @@ impl Session {
                 "playback snapshot will reflect shared mode because exclusive output is unavailable"
             );
         }
-        if actual != format {
+        if actual != active_content_format {
             tracing::debug!(
                 target: "playback",
-                content_rate = format.sample_rate,
-                content_channels = format.channels,
+                content_rate = active_content_format.sample_rate,
+                content_channels = active_content_format.channels,
                 device_rate = actual.sample_rate,
                 device_channels = actual.channels,
                 "converting content format to the device format (PLY-07)"
@@ -741,7 +836,6 @@ impl Session {
             "playback session started"
         );
 
-        // 进度换算用设备格式：环形缓冲里是设备格式的样本。
         let samples_per_ms = samples_per_ms(actual);
         Ok(Self {
             output,
@@ -752,7 +846,7 @@ impl Session {
             eof,
             commands: cmd_tx,
             thread: Some(join),
-            format,
+            format: active_content_format,
             device_format: actual,
             duration_ms,
             samples_per_ms,
@@ -765,6 +859,7 @@ impl Session {
             paused: false,
             output_stopped: false,
             meter,
+            spectrum,
             tap,
             tempo,
             pos_last_played: AtomicU64::new(0),
@@ -864,17 +959,9 @@ impl Session {
     /// 预装下一首：解码线程会在当前曲目结束前打开它，EOF 时直接接着写同一条缓冲。
     ///
     /// 只是「预备」；队列语义仍由引擎控制。再次调用会替换上一首预装。
-    ///
-    /// 比特完美独占会话不是无缝的：这里直接忽略，曲目结束时引擎会重建输出流。
+    /// 比特完美独占会话下，仅当下一首的采样率、位深、声道布局与当前流完全一致时拼接；
+    /// 格式不一致则保留到 EOF 由引擎重建独占流以切换硬件时钟。
     pub fn queue_next(&mut self, media: MediaSource) {
-        if self.native_bit_perfect {
-            tracing::debug!(
-                target: "playback::gapless",
-                track = %media.track_id,
-                "bit-perfect exclusive session is not gapless; next track will start a new stream"
-            );
-            return;
-        }
         let token = self.next_token.fetch_add(1, Ordering::AcqRel) + 1;
         if self
             .commands
@@ -891,9 +978,6 @@ impl Session {
     /// 取消预装（队列被编辑 / 关闭无缝播放）。已经拼进缓冲的样本无法撤回，
     /// 但解码线程会在真正切换前核对序号，不会把过期的下一首接上去。
     pub fn clear_next(&mut self) {
-        if self.native_bit_perfect {
-            return;
-        }
         self.next_token.fetch_add(1, Ordering::AcqRel);
         let _ = self.commands.send(WorkerCmd::ClearNext);
     }
@@ -969,6 +1053,9 @@ impl Session {
                 self.paused = true;
                 if let Some(meter) = self.meter.as_ref() {
                     meter.reset();
+                }
+                if let Some(spectrum) = self.spectrum.as_ref() {
+                    spectrum.reset();
                 }
                 if let Some(tap) = self.tap.as_ref() {
                     if tap.is_active() {
@@ -1104,6 +1191,9 @@ impl Session {
         if let Some(meter) = self.meter.as_ref() {
             meter.reset();
         }
+        if let Some(spectrum) = self.spectrum.as_ref() {
+            spectrum.reset();
+        }
         if let Some(tap) = self.tap.as_ref() {
             if tap.is_active() {
                 tap.on_stop();
@@ -1119,6 +1209,7 @@ fn buffer_capacity(format: PcmFormat, buffer_ms: u64) -> usize {
 }
 
 /// 共享模式链路：f32 环形缓冲 + cpal 流（支持样本级无缝拼接）。
+#[allow(clippy::too_many_arguments)]
 fn setup_shared_output(
     factory: &dyn OutputFactory,
     output: &mut dyn AudioOutput,
@@ -1126,6 +1217,7 @@ fn setup_shared_output(
     content_format: PcmFormat,
     timeline: TrackTimeline,
     meter: Option<Arc<AudioLevelMeter>>,
+    spectrum: Option<Arc<SpectrumTap>>,
     buffer_ms: u64,
 ) -> Result<(PcmFormat, RingProgress, WorkerWire, FadeControl)> {
     let planned = factory.plan_format(device_id, content_format)?;
@@ -1140,6 +1232,9 @@ fn setup_shared_output(
     );
     if let Some(meter) = meter {
         source = source.with_meter(meter);
+    }
+    if let Some(spectrum) = spectrum {
+        source = source.with_spectrum(spectrum);
     }
     let actual = output.start(
         device_id,
@@ -1156,7 +1251,8 @@ fn setup_shared_output(
     Ok((actual, progress, wire, fade))
 }
 
-/// 比特完美链路：左对齐 i32 环形缓冲 + WASAPI 独占流。
+/// 比特完美链路：左对齐 i32 环形缓冲 + 独占流（WASAPI / AAudio / ALSA `hw:`）。
+#[allow(clippy::too_many_arguments)]
 fn setup_native_output(
     output: &mut dyn AudioOutput,
     device_id: Option<&str>,
@@ -1165,6 +1261,10 @@ fn setup_native_output(
     plan: NativePlan,
     timeline: TrackTimeline,
     meter: Option<Arc<AudioLevelMeter>>,
+    spectrum: Option<Arc<SpectrumTap>>,
+    active_track_id: TrackId,
+    active_duration_ms: Option<u64>,
+    use_dop: bool,
 ) -> Result<(PcmFormat, RingProgress, WorkerWire)> {
     if plan.format.sample_rate == 0 || plan.format.channels == 0 {
         return Err(LekisError::invalid(
@@ -1175,14 +1275,23 @@ fn setup_native_output(
         buffer_capacity(plan.format, BUFFER_MS),
         plan.format.channels,
     );
+    source = source.with_sample_rate(plan.format.sample_rate);
     if let Some(meter) = meter {
         source = source.with_meter(meter);
+    }
+    if let Some(spectrum) = spectrum {
+        source = source.with_spectrum(spectrum);
     }
     let actual = output.start_native(device_id, content_format, native, Box::new(source))?;
     let wire = WorkerWire::Native {
         writer,
         progress: progress.clone(),
         timeline,
+        active_track_id,
+        active_format: actual,
+        active_native: native,
+        active_duration_ms,
+        use_dop,
     };
     Ok((actual, progress, wire))
 }
@@ -1264,6 +1373,7 @@ fn decode_loop(
     equalizer: &mut ParametricEq,
     crossfade: &CrossfadeControl,
     tempo: &TempoControl,
+    fx: &DspFxControl,
     tap: Option<&Arc<dyn AudioTap>>,
 ) {
     let device_channels = usize::from(device_format.channels.max(1));
@@ -1271,13 +1381,15 @@ fn decode_loop(
     let mut converted: Vec<f32> = Vec::with_capacity(device_channels * 8_192);
     let mut stretched: Vec<f32> = Vec::with_capacity(device_channels * 8_192);
     let mut mixed: Vec<f32> = Vec::with_capacity(device_channels * 8_192);
-    let mut clipper = SoftClipper;
+    let mut crossfeed = CrossfeedProcessor::new(device_format.sample_rate);
+    let mut limiter = LookAheadLimiter::new(device_format.sample_rate, device_format.channels);
     let mut tempo_proc = TempoProcessor::new(device_format.sample_rate, device_format.channels);
     let mut loudness = LoudnessDetector::new(device_format.sample_rate, device_format.channels);
     let pump_threshold = device_channels * 1_024;
 
     // 已经预装好、等当前曲目进入尾段或 EOF 的下一首。
     let mut prepared: Option<PreparedTrack> = None;
+    let mut preparing_token: Option<u64> = None;
     // 当前正在进行的交叉淡入淡出混音（PLY-02）。
     let mut xfade: Option<ActiveCrossfade> = None;
     // 当前曲目已输出的设备帧数（用于估算距结尾的剩余时长，seek 时同步重置）。
@@ -1289,6 +1401,9 @@ fn decode_loop(
         }
         // 0) 收预装线程的结果（打开解码器可能很慢，不能卡住这里）。
         while let Ok(message) = prepare_rx.try_recv() {
+            if preparing_token == Some(message.token) {
+                preparing_token = None;
+            }
             let token_now = ctx.next_token.load(Ordering::Acquire);
             if message.token != token_now {
                 // 队列已经改过 / 被取消：丢掉过期的预装结果。
@@ -1337,14 +1452,17 @@ fn decode_loop(
                         if let Some(converter) = active.converter.as_mut() {
                             converter.reset();
                         }
-                        // 滤波器历史同样属于上一段音频，清掉避免 seek 后的爆音。
+                        // 滤波器与限幅器前瞻历史同样属于上一段音频，清掉避免 seek 后的爆音。
                         equalizer.reset();
+                        crossfeed.reset();
+                        limiter.reset();
                         tempo_proc.reset();
                         loudness.reset();
                     }
                 }
                 Ok(WorkerCmd::QueueNext { media, token }) => {
                     prepared = None;
+                    preparing_token = Some(token);
                     let media = *media;
                     let content_format = active.format;
                     let handle = handle.clone();
@@ -1372,6 +1490,7 @@ fn decode_loop(
                 }
                 Ok(WorkerCmd::ClearNext) => {
                     prepared = None;
+                    preparing_token = None;
                     xfade = None;
                     tracing::debug!(target: "playback::gapless", "gapless next track cleared");
                 }
@@ -1480,7 +1599,16 @@ fn decode_loop(
                     ctx.eof.store(false, Ordering::Release);
                     cf.boundary_pushed = true;
                 }
-                emit_pcm_chunk(&mut mixed, device_format, equalizer, &mut clipper, ctx, tap);
+                emit_pcm_chunk(
+                    &mut mixed,
+                    device_format,
+                    equalizer,
+                    &mut crossfeed,
+                    fx,
+                    &mut limiter,
+                    ctx,
+                    tap,
+                );
                 if ctx.stop.load(Ordering::Relaxed) {
                     return;
                 }
@@ -1504,7 +1632,16 @@ fn decode_loop(
                 // 把 incoming_queue 里已经多解出来的部分原样推出去，保证下一首逐样本连续。
                 if !cf.incoming_queue.is_empty() {
                     let mut rem = std::mem::take(&mut cf.incoming_queue);
-                    emit_pcm_chunk(&mut rem, device_format, equalizer, &mut clipper, ctx, tap);
+                    emit_pcm_chunk(
+                        &mut rem,
+                        device_format,
+                        equalizer,
+                        &mut crossfeed,
+                        fx,
+                        &mut limiter,
+                        ctx,
+                        tap,
+                    );
                     if ctx.stop.load(Ordering::Relaxed) {
                         return;
                     }
@@ -1539,6 +1676,21 @@ fn decode_loop(
         };
 
         if at_end {
+            // 若下一首预装线程仍在后台打开且无缝开启，短暂等待其完成，避免短曲目在高负载下错失拼接。
+            let token_now = ctx.next_token.load(Ordering::Acquire);
+            let gapless = crossfade.gapless();
+            if prepared.is_none() && preparing_token == Some(token_now) && gapless {
+                if let Ok(message) = prepare_rx.recv_timeout(Duration::from_millis(120)) {
+                    if preparing_token == Some(message.token) {
+                        preparing_token = None;
+                    }
+                    if message.token == ctx.next_token.load(Ordering::Acquire) {
+                        if let Ok(track) = message.result {
+                            prepared = Some(track);
+                        }
+                    }
+                }
+            }
             let token_now = ctx.next_token.load(Ordering::Acquire);
             let fresh = prepared
                 .as_ref()
@@ -1546,7 +1698,6 @@ fn decode_loop(
             // 关闭无缝播放（`playback.gapless = false`）：预装只是给交叉淡入淡出用的，
             // EOF 时不做样本级拼接。丢掉预装，让这一首自然播完、缓冲放空，
             // 引擎看到 `finished()` 后重新开流播下一首（正常的换曲间隔）。
-            let gapless = crossfade.gapless();
             if fresh && !gapless {
                 tracing::debug!(
                     target: "playback::gapless",
@@ -1564,7 +1715,9 @@ fn decode_loop(
                         device_format,
                         &mut converted,
                         equalizer,
-                        &mut clipper,
+                        &mut crossfeed,
+                        fx,
+                        &mut limiter,
                         tap,
                     ) {
                         active_device_frames = 0;
@@ -1575,15 +1728,18 @@ fn decode_loop(
                     return;
                 }
             }
-            // 没有可用的下一首：把转换器尾巴吐完，再把 EOF 报给引擎（有缝回退）。
+            // 没有可用的下一首：把转换器尾巴与前瞻限幅器延迟尾音完整吐出，再报 EOF。
             flush_converter_tail(
                 &mut active,
                 ctx,
                 device_format,
                 equalizer,
-                &mut clipper,
+                &mut crossfeed,
+                fx,
+                &mut limiter,
                 tap,
             );
+            flush_limiter_tail(&mut limiter, device_format, ctx, tap);
             ctx.eof.store(true, Ordering::Release);
             return;
         }
@@ -1599,7 +1755,9 @@ fn decode_loop(
                 ctx,
                 device_format,
                 equalizer,
-                &mut clipper,
+                &mut crossfeed,
+                fx,
+                &mut limiter,
                 tap,
             );
             sync_active_format(&mut active, device_format);
@@ -1709,73 +1867,261 @@ fn decode_loop(
             }
             &mut stretched
         };
-        emit_pcm_chunk(final_push, device_format, equalizer, &mut clipper, ctx, tap);
+        emit_pcm_chunk(
+            final_push,
+            device_format,
+            equalizer,
+            &mut crossfeed,
+            fx,
+            &mut limiter,
+            ctx,
+            tap,
+        );
     }
 }
 
-/// 比特完美解码循环（PLY-05）。
+/// 比特完美解码线程当前曲目状态。
+struct NativeActiveTrack {
+    track_id: TrackId,
+    decoder: Box<dyn Decoder>,
+    format: PcmFormat,
+    native: NativeSampleFormat,
+    duration_ms: Option<u64>,
+    use_dop: bool,
+}
+
+/// 已验证与当前比特完美流完全同格式的下一首（可样本级无缝拼接）。
+struct PreparedNativeTrack {
+    token: u64,
+    track_id: TrackId,
+    decoder: Box<dyn Decoder>,
+    format: PcmFormat,
+    duration_ms: Option<u64>,
+}
+
+struct PreparedNativeResult {
+    token: u64,
+    result: Result<Option<PreparedNativeTrack>>,
+}
+
+/// 比特完美解码循环（PLY-05 + 同格式样本级无缝拼接）。
 ///
-/// 与 [`decode_loop`] 的区别：**不**套 ReplayGain、音量、限幅器，也**不**重采样。
-/// 解码器原生样本直接进 i32 环形缓冲，输出线程只做字节打包。
-///
-/// 独占链路暂不拼接下一首：`QueueNext` / `ClearNext` 在这里被忽略，曲目结束时
-/// 解码线程报 EOF，引擎会重建会话（共享模式仍然是真正无缝的）。
+/// - **不**套 ReplayGain、音量、EQ、交叉馈送、平衡或限幅器，也**不**重采样；
+/// - 预装的下一首若采样率、位深（`NativeSampleFormat`）、声道数及 DoP 状态与当前流完全一致，
+///   EOF 时直接在同一条 `i32` 环形缓冲无缝拼接，不重启独占设备；
+/// - 若下一首格式不同，安全放弃预装并在 EOF 通知引擎重启会话重新协商硬件格式。
 fn decode_loop_native(
-    mut decoder: Box<dyn Decoder>,
+    mut active: NativeActiveTrack,
     ctx: &mut WorkerCtx<i32>,
     commands: Receiver<WorkerCmd>,
+    handle: Handle,
+    crossfade: &CrossfadeControl,
 ) {
-    let channels = decoder.format().channels.max(1);
+    let channels = active.format.channels.max(1);
     let mut buffer: Vec<i32> = Vec::with_capacity(usize::from(channels) * 4_096);
     let pump_threshold = usize::from(channels) * 1_024;
+    let (prepare_tx, prepare_rx) = mpsc::channel::<PreparedNativeResult>();
+    let mut prepared: Option<PreparedNativeTrack> = None;
+    let mut preparing_token: Option<u64> = None;
 
     loop {
         if ctx.stop.load(Ordering::Relaxed) {
             return;
         }
-        // 1) 控制命令：seek 同样要清空旧缓冲；比特完美链路没有重采样器要重置。
+        // 0) 收集比特完美预装线程结果。
+        while let Ok(msg) = prepare_rx.try_recv() {
+            if preparing_token == Some(msg.token) {
+                preparing_token = None;
+            }
+            if msg.token != ctx.next_token.load(Ordering::Acquire) {
+                continue;
+            }
+            match msg.result {
+                Ok(Some(track)) => {
+                    tracing::debug!(
+                        target: "playback::gapless",
+                        from = %active.track_id,
+                        to = %track.track_id,
+                        rate = track.format.sample_rate,
+                        channels = track.format.channels,
+                        native = ?active.native,
+                        dop = active.use_dop,
+                        "bit-perfect next track matches exact format; armed for gapless splice"
+                    );
+                    prepared = Some(track);
+                }
+                Ok(None) => {
+                    prepared = None;
+                }
+                Err(e) => {
+                    tracing::warn!(
+                        target: "playback::gapless",
+                        error = %e,
+                        "bit-perfect pre-open failed; will restart stream at EOF"
+                    );
+                }
+            }
+        }
+
+        // 1) 控制命令。
         loop {
             match commands.try_recv() {
                 Ok(WorkerCmd::Seek(ms)) => {
-                    apply_seek_native(&mut *decoder, ctx, ms);
+                    apply_seek_native(&mut *active.decoder, ctx, ms);
                 }
-                Ok(WorkerCmd::QueueNext { media, .. }) => {
-                    tracing::debug!(
-                        target: "playback::gapless",
-                        track = %media.track_id,
-                        "bit-perfect exclusive session is not gapless; ignoring queue_next"
-                    );
+                Ok(WorkerCmd::QueueNext { media, token }) => {
+                    prepared = None;
+                    preparing_token = Some(token);
+                    let media = *media;
+                    let expected_fmt = active.format;
+                    let expected_native = active.native;
+                    let expected_dop = active.use_dop;
+                    let h = handle.clone();
+                    let tx = prepare_tx.clone();
+                    let _ = std::thread::Builder::new()
+                        .name("lekis-prepare-native".to_string())
+                        .spawn(move || {
+                            let res = prepare_next_native(
+                                &media,
+                                token,
+                                expected_fmt,
+                                expected_native,
+                                expected_dop,
+                                &h,
+                            );
+                            let _ = tx.send(PreparedNativeResult { token, result: res });
+                        });
                 }
-                Ok(WorkerCmd::ClearNext) => {}
+                Ok(WorkerCmd::ClearNext) => {
+                    prepared = None;
+                    preparing_token = None;
+                }
                 Ok(WorkerCmd::Stop) | Err(TryRecvError::Disconnected) => return,
                 Err(TryRecvError::Empty) => break,
             }
         }
+
         // 2) 缓冲快满了就等消费者腾地方。
         if ctx.writer.vacant_len() < pump_threshold {
             std::thread::sleep(PUMP_INTERVAL);
             continue;
         }
+
         // 3) 解一块原生样本，原样写进 i32 环形缓冲。
         buffer.clear();
-        match decoder.decode_next_native(&mut buffer) {
-            Ok(true) => {}
-            Ok(false) => {
-                ctx.eof.store(true, Ordering::Release);
-                return;
-            }
+        let at_end = match active.decoder.decode_next_native(&mut buffer) {
+            Ok(true) => false,
+            Ok(false) => true,
             Err(e) => {
                 tracing::warn!(target: "playback", error = %e, "native decode failed, ending track");
-                ctx.eof.store(true, Ordering::Release);
-                return;
+                true
             }
+        };
+
+        if at_end {
+            // 若下一首预装线程正在后台打开且尚未超时，短暂等待避免短曲目错失同格式拼接。
+            let token_now = ctx.next_token.load(Ordering::Acquire);
+            if prepared.is_none() && preparing_token == Some(token_now) && crossfade.gapless() {
+                if let Ok(msg) = prepare_rx.recv_timeout(Duration::from_millis(120)) {
+                    if preparing_token == Some(msg.token) {
+                        preparing_token = None;
+                    }
+                    if msg.token == ctx.next_token.load(Ordering::Acquire) {
+                        if let Ok(Some(track)) = msg.result {
+                            prepared = Some(track);
+                        }
+                    }
+                }
+            }
+            let token_now = ctx.next_token.load(Ordering::Acquire);
+            let fresh = prepared.as_ref().is_some_and(|t| t.token == token_now);
+            if fresh && crossfade.gapless() {
+                if let Some(next) = prepared.take() {
+                    let start_pushed = ctx.progress.pushed_samples();
+                    let splice_count = ctx.splices.fetch_add(1, Ordering::AcqRel) + 1;
+                    let generation = ctx.timeline.push_boundary(
+                        start_pushed,
+                        next.track_id,
+                        next.duration_ms,
+                        next.format,
+                        splice_count,
+                    );
+                    ctx.base_ms.store(0, Ordering::Release);
+                    ctx.eof.store(false, Ordering::Release);
+                    tracing::info!(
+                        target: "playback::gapless",
+                        from = %active.track_id,
+                        to = %next.track_id,
+                        splice_sample = start_pushed,
+                        generation,
+                        splice_count,
+                        bit_perfect = true,
+                        "bit-perfect gapless splice: exact format match in same exclusive stream"
+                    );
+                    active.track_id = next.track_id;
+                    active.decoder = next.decoder;
+                    active.format = next.format;
+                    active.duration_ms = next.duration_ms;
+                    continue;
+                }
+            }
+            ctx.eof.store(true, Ordering::Release);
+            return;
         }
+
         if buffer.is_empty() {
             continue;
         }
         let written = ctx.writer.push_blocking(&buffer, &ctx.stop);
         ctx.progress.add_pushed(written as u64);
     }
+}
+
+/// 预装比特完美下一首：仅当采样率、位深、声道数与 DoP 模式精确匹配时才返回 `Ok(Some(...))`。
+fn prepare_next_native(
+    media: &MediaSource,
+    token: u64,
+    expected_format: PcmFormat,
+    expected_native: NativeSampleFormat,
+    expected_dop: bool,
+    handle: &Handle,
+) -> Result<Option<PreparedNativeTrack>> {
+    let mut decoder = open_decoder(media, handle)?;
+    let native = decoder.native_format();
+    let matches = if expected_dop {
+        if decoder.dop_format() == Some(expected_format) && native == Some(expected_native) {
+            decoder.enable_dop()
+        } else {
+            false
+        }
+    } else {
+        decoder.format() == expected_format && native == Some(expected_native)
+    };
+    if !matches {
+        tracing::debug!(
+            target: "playback::gapless",
+            track = %media.track_id,
+            next_rate = decoder.format().sample_rate,
+            next_channels = decoder.format().channels,
+            next_native = ?native,
+            expected_rate = expected_format.sample_rate,
+            expected_channels = expected_format.channels,
+            expected_native = ?expected_native,
+            expected_dop,
+            "bit-perfect next track differs in format; exclusive stream will restart at EOF"
+        );
+        return Ok(None);
+    }
+    let duration_ms = decoder
+        .duration_ms()
+        .or(Some(media.duration_hint_ms).filter(|hint| *hint > 0));
+    Ok(Some(PreparedNativeTrack {
+        token,
+        track_id: media.track_id,
+        decoder,
+        format: expected_format,
+        duration_ms,
+    }))
 }
 
 /// 打开下一首并准备好它的转换级（在解码线程上调用，可以分配 / 做 IO）。
@@ -1824,7 +2170,9 @@ fn splice_next(
     device_format: PcmFormat,
     converted: &mut Vec<f32>,
     equalizer: &mut ParametricEq,
-    clipper: &mut SoftClipper,
+    crossfeed: &mut CrossfeedProcessor,
+    fx: &DspFxControl,
+    limiter: &mut LookAheadLimiter,
     tap: Option<&Arc<dyn AudioTap>>,
 ) -> bool {
     let format_changed = next.format != active.format;
@@ -1845,12 +2193,18 @@ fn splice_next(
             (Some(*converter), Some(tail))
         }
     };
-    // 换格式时先把上一首转换器里的尾巴（最多一个重采样块）补零翻出去，
-    // 不能直接丢掉；同格式复用转换器时没有尾巴，边界完全连续。
     if let Some(tail) = flushed.as_mut() {
         if !tail.is_empty() {
-            // 尾巴也是设备格式，必须走同一级 EQ + 限幅，否则拼接点会不一致。
-            emit_pcm_chunk(tail, device_format, equalizer, clipper, ctx, tap);
+            emit_pcm_chunk(
+                tail,
+                device_format,
+                equalizer,
+                crossfeed,
+                fx,
+                limiter,
+                ctx,
+                tap,
+            );
             if ctx.stop.load(Ordering::Relaxed) {
                 return false;
             }
@@ -1858,8 +2212,12 @@ fn splice_next(
     }
     converted.clear();
 
-    // 时间轴上的拼接点 = 下一首第一个样本的设备样本序号。
-    let start_pushed = ctx.progress.pushed_samples();
+    // 边界点加上限幅器前瞻延迟线中尚未吐出的上一首尾音样本数。
+    let latency_samples = limiter.buffered_samples() as u64;
+    let start_pushed = ctx
+        .progress
+        .pushed_samples()
+        .saturating_add(latency_samples);
     let splice_count = ctx.splices.fetch_add(1, Ordering::AcqRel) + 1;
     let generation = ctx.timeline.push_boundary(
         start_pushed,
@@ -1904,12 +2262,15 @@ fn splice_next(
 }
 
 /// 曲目结束且没有下一首可接时，把转换器里不足一块的尾巴吐出来。
+#[allow(clippy::too_many_arguments)]
 fn flush_converter_tail(
     active: &mut ActiveTrack,
     ctx: &mut WorkerCtx,
     device_format: PcmFormat,
     equalizer: &mut ParametricEq,
-    clipper: &mut SoftClipper,
+    crossfeed: &mut CrossfeedProcessor,
+    fx: &DspFxControl,
+    limiter: &mut LookAheadLimiter,
     tap: Option<&Arc<dyn AudioTap>>,
 ) {
     let Some(mut converter) = active.converter.take() else {
@@ -1918,7 +2279,30 @@ fn flush_converter_tail(
     let mut tail = Vec::new();
     converter.finish(&mut tail);
     if !tail.is_empty() {
-        emit_pcm_chunk(&mut tail, device_format, equalizer, clipper, ctx, tap);
+        emit_pcm_chunk(
+            &mut tail,
+            device_format,
+            equalizer,
+            crossfeed,
+            fx,
+            limiter,
+            ctx,
+            tap,
+        );
+    }
+}
+
+/// 曲目自然结束时排空前瞻限幅器延迟线中的最后 ~5 ms 尾音，避免截断。
+fn flush_limiter_tail(
+    limiter: &mut LookAheadLimiter,
+    device_format: PcmFormat,
+    ctx: &mut WorkerCtx,
+    tap: Option<&Arc<dyn AudioTap>>,
+) {
+    let mut tail = Vec::new();
+    limiter.flush(&mut tail);
+    if !tail.is_empty() {
+        push_pcm_to_ring(&mut tail, device_format, ctx, tap);
     }
 }
 
@@ -1954,22 +2338,41 @@ fn sync_active_format(active: &mut ActiveTrack, device_format: PcmFormat) {
     };
 }
 
-/// 共享链路统一出口：EQ + 软限幅 → 可选声场分流钩子 → 推入本机环形缓冲。
+/// 共享链路统一出口：EQ → 交叉馈送 → 声道平衡 → 前瞻限幅 → 可选声场分流 → 推入本机环形缓冲。
+#[allow(clippy::too_many_arguments)]
 fn emit_pcm_chunk(
     samples: &mut [f32],
     device_format: PcmFormat,
     equalizer: &mut ParametricEq,
-    clipper: &mut SoftClipper,
+    crossfeed: &mut CrossfeedProcessor,
+    fx: &DspFxControl,
+    limiter: &mut LookAheadLimiter,
     ctx: &mut WorkerCtx,
     tap: Option<&Arc<dyn AudioTap>>,
 ) {
-    process_output(samples, device_format.channels, equalizer, clipper);
+    let valid = process_output(
+        samples,
+        device_format.channels,
+        equalizer,
+        crossfeed,
+        fx,
+        limiter,
+    );
+    if valid > 0 {
+        push_pcm_to_ring(&mut samples[..valid], device_format, ctx, tap);
+    }
+}
+
+fn push_pcm_to_ring(
+    samples: &mut [f32],
+    device_format: PcmFormat,
+    ctx: &mut WorkerCtx,
+    tap: Option<&Arc<dyn AudioTap>>,
+) {
     if let Some(tap) = tap {
         if tap.is_active() {
             let channels = u64::from(device_format.channels.max(1));
             let sr = u64::from(device_format.sample_rate.max(8_000));
-            // 刚起播或刚 seek 清空缓冲时，先在本机缓冲头压入一小段引导静音，
-            // 让主机和远端从机都能带着充裕提前量准时同步起播、不丢前奏首帧。
             if ctx.writer.occupied_len() == 0 {
                 let lead_samples =
                     ((sr.saturating_mul(SPATIAL_LEAD_SILENCE_MS) / 1_000) * channels) as usize;
@@ -2031,15 +2434,21 @@ fn apply_gain(samples: &mut [f32], gain_linear: f32, volume_bits: u32, _channels
     }
 }
 
-/// 设备格式样本的最后一级：EQ 后接软限幅。
+/// 设备格式样本的最后一级：EQ → 耳机交叉馈送 → 声道平衡 → 流式前瞻峰值限幅。
+///
+/// 返回通过限幅前瞻后可立即写入环形缓冲的有效样本数。
 fn process_output(
     samples: &mut [f32],
     channels: u16,
     equalizer: &mut ParametricEq,
-    clipper: &mut SoftClipper,
-) {
+    crossfeed: &mut CrossfeedProcessor,
+    fx: &DspFxControl,
+    limiter: &mut LookAheadLimiter,
+) -> usize {
     equalizer.process(samples, channels);
-    clipper.process(samples, channels);
+    crossfeed.process_with_control(samples, channels, fx);
+    apply_balance(samples, channels, fx.balance());
+    limiter.process_streaming(samples, channels)
 }
 
 /// 在解码线程上执行一次 seek：先跳解码器，再清空缓冲里还没播的旧样本。
