@@ -122,7 +122,10 @@ class _DeckTopFascia extends StatelessWidget {
                 style: btnStyle,
                 onPressed: vm.onExitWalkman,
                 color: WalkmanColors.engrave,
-                icon: Icon(Icons.close_fullscreen_rounded, size: tight ? 16 : 18),
+                icon: Icon(
+                  Icons.close_fullscreen_rounded,
+                  size: tight ? 16 : 18,
+                ),
               ),
             ],
           ],
@@ -147,16 +150,21 @@ class _CassetteDoorBay extends StatelessWidget {
       children: [
         Expanded(
           child: Center(
-            child: WalkmanTapeWindow(
-              reels: vm.reels,
-              title: vm.title,
-              artist: vm.artist,
-              shellColor: vm.shellColor,
-              accentColor: vm.accentColor,
-              coverImage: vm.coverImage,
-              backlit: vm.transport.isMoving,
-              insertProgress: vm.insertProgress,
-              popProgress: vm.popProgress,
+            child: RepaintBoundary(
+              child: Semantics(
+                label: vm.displayLabel,
+                child: WalkmanTapeWindow(
+                  reels: vm.reels,
+                  title: vm.title,
+                  artist: vm.artist,
+                  shellColor: vm.shellColor,
+                  accentColor: vm.accentColor,
+                  coverImage: vm.coverImage,
+                  backlit: vm.transport.isMoving,
+                  insertProgress: vm.insertProgress,
+                  popProgress: vm.popProgress,
+                ),
+              ),
             ),
           ),
         ),
@@ -208,28 +216,32 @@ class _StudioMeterConsole extends StatelessWidget {
       children: [
         // 宽幅独立 L / R 模拟 VU 仪表窗
         Expanded(
-          child: RecessedBezel(
-            borderRadius: tight ? 8 : 10,
-            padding: EdgeInsets.all(tight ? 4 : 6),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Expanded(
-                  child: WalkmanVuMeter(
-                    controller: vm.vu,
-                    backlit: vm.transport.isMoving,
-                    channel: 0,
-                  ),
+          child: RepaintBoundary(
+            child: ExcludeSemantics(
+              child: RecessedBezel(
+                borderRadius: tight ? 8 : 10,
+                padding: EdgeInsets.all(tight ? 4 : 6),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(
+                      child: WalkmanVuMeter(
+                        controller: vm.vu,
+                        backlit: vm.transport.isMoving,
+                        channel: 0,
+                      ),
+                    ),
+                    const SizedBox(width: 5),
+                    Expanded(
+                      child: WalkmanVuMeter(
+                        controller: vm.vu,
+                        backlit: vm.transport.isMoving,
+                        channel: 1,
+                      ),
+                    ),
+                  ],
                 ),
-                const SizedBox(width: 5),
-                Expanded(
-                  child: WalkmanVuMeter(
-                    controller: vm.vu,
-                    backlit: vm.transport.isMoving,
-                    channel: 1,
-                  ),
-                ),
-              ],
+              ),
             ),
           ),
         ),
@@ -306,52 +318,10 @@ class _StudioMeterConsole extends StatelessWidget {
           ),
         ),
 
-        // 横向精密输出电平滑杆（OUTPUT LEVEL）
+        // 横向精密输出电平滑杆（OUTPUT LEVEL，叶节点 Consumer 避免拖音量时重建整机）
         if (showVolume) ...[
           const SizedBox(height: 8),
-          RecessedBezel(
-            borderRadius: 8,
-            padding: const EdgeInsets.fromLTRB(10, 5, 10, 4),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Row(
-                  children: [
-                    Text(
-                      'OUTPUT LEVEL',
-                      textScaler: TextScaler.noScaling,
-                      style: WalkmanColors.engravedCaps(
-                        color: WalkmanColors.engraveLight,
-                        fontSize: 6.5,
-                        letterSpacing: 1.1,
-                      ),
-                    ),
-                    const Spacer(),
-                    Text(
-                      '${(vm.volume * 100).round()}%',
-                      textScaler: TextScaler.noScaling,
-                      style: WalkmanColors.engravedCaps(
-                        color: WalkmanColors.engrave,
-                        fontSize: 7.0,
-                        letterSpacing: 0.8,
-                      ).copyWith(
-                        fontFeatures: const [FontFeature.tabularFigures()],
-                      ),
-                    ),
-                  ],
-                ),
-                SizedBox(
-                  height: 28,
-                  width: double.infinity,
-                  child: WalkmanVolumeSlider(
-                    value: vm.volume,
-                    onChanged: vm.onVolumeChanged,
-                    axis: Axis.horizontal,
-                  ),
-                ),
-              ],
-            ),
-          ),
+          _WalkmanVolumeConsole(onChanged: vm.onVolumeChanged),
         ],
       ],
     );
@@ -371,12 +341,16 @@ class _CompactDeckStrip extends StatelessWidget {
       child: Row(
         children: [
           Expanded(
-            child: RecessedBezel(
-              borderRadius: 8,
-              padding: const EdgeInsets.all(4),
-              child: WalkmanVuMeter(
-                controller: vm.vu,
-                backlit: vm.transport.isMoving,
+            child: RepaintBoundary(
+              child: ExcludeSemantics(
+                child: RecessedBezel(
+                  borderRadius: 8,
+                  padding: const EdgeInsets.all(4),
+                  child: WalkmanVuMeter(
+                    controller: vm.vu,
+                    backlit: vm.transport.isMoving,
+                  ),
+                ),
               ),
             ),
           ),
@@ -491,7 +465,77 @@ class _TrackScrubConsole extends StatelessWidget {
   }
 }
 
-class _WalkmanScrubBar extends StatelessWidget {
+class _WalkmanVolumeConsole extends ConsumerWidget {
+  const _WalkmanVolumeConsole({required this.onChanged});
+
+  final ValueChanged<double> onChanged;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final volume = ref.watch(playbackProvider.select((s) => s.volume));
+    final pct = (volume * 100).round();
+    return Semantics(
+      slider: true,
+      label: context.l10n.pick(
+        '输出音量',
+        'Output volume',
+        zhTw: '輸出音量',
+        ja: '出力音量',
+      ),
+      value: '$pct%',
+      increasedValue: '${(pct + 5).clamp(0, 100)}%',
+      decreasedValue: '${(pct - 5).clamp(0, 100)}%',
+      onIncrease: () => onChanged((volume + 0.05).clamp(0.0, 1.0)),
+      onDecrease: () => onChanged((volume - 0.05).clamp(0.0, 1.0)),
+      child: RecessedBezel(
+        borderRadius: 8,
+        padding: const EdgeInsets.fromLTRB(10, 5, 10, 4),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Row(
+              children: [
+                Text(
+                  'OUTPUT LEVEL',
+                  textScaler: TextScaler.noScaling,
+                  style: WalkmanColors.engravedCaps(
+                    color: WalkmanColors.engraveLight,
+                    fontSize: 6.5,
+                    letterSpacing: 1.1,
+                  ),
+                ),
+                const Spacer(),
+                Text(
+                  '$pct%',
+                  textScaler: TextScaler.noScaling,
+                  style:
+                      WalkmanColors.engravedCaps(
+                        color: WalkmanColors.engrave,
+                        fontSize: 7.0,
+                        letterSpacing: 0.8,
+                      ).copyWith(
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                ),
+              ],
+            ),
+            SizedBox(
+              height: 28,
+              width: double.infinity,
+              child: WalkmanVolumeSlider(
+                value: volume,
+                onChanged: onChanged,
+                axis: Axis.horizontal,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _WalkmanScrubBar extends ConsumerWidget {
   const _WalkmanScrubBar({required this.vm, this.compact = false});
 
   final WalkmanViewModel vm;
@@ -505,23 +549,35 @@ class _WalkmanScrubBar extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) {
-    final duration = vm.durationMs;
-    final pos = duration > 0 ? vm.positionMs.clamp(0, duration) : 0;
-    final slider = SliderTheme(
-      data: SliderTheme.of(context).copyWith(
-        trackHeight: 2.5,
-        thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 4.5),
-        overlayShape: const RoundSliderOverlayShape(overlayRadius: 11),
-        activeTrackColor: WalkmanColors.accent,
-        inactiveTrackColor: WalkmanColors.engraveMuted.withValues(alpha: 0.42),
-        thumbColor: WalkmanColors.chromeHi,
+  Widget build(BuildContext context, WidgetRef ref) {
+    final duration = ref.watch(playbackProvider.select((s) => s.durationMs));
+    final positionMs = ref.watch(throttledPositionProvider);
+    final pos = duration > 0 ? positionMs.clamp(0, duration) : 0;
+    final slider = Semantics(
+      label: context.l10n.pick(
+        '磁带播放进度',
+        'Cassette playback progress',
+        zhTw: '卡帶播放進度',
+        ja: 'カセット再生位置',
       ),
-      child: Slider(
-        value: duration > 0 ? pos / duration : 0.0,
-        onChanged: duration > 0
-            ? (v) => vm.onSeek((v * duration).round())
-            : null,
+      value: '${_fmt(pos)} / ${_fmt(duration)}',
+      child: SliderTheme(
+        data: SliderTheme.of(context).copyWith(
+          trackHeight: 2.5,
+          thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 4.5),
+          overlayShape: const RoundSliderOverlayShape(overlayRadius: 11),
+          activeTrackColor: WalkmanColors.accent,
+          inactiveTrackColor: WalkmanColors.engraveMuted.withValues(
+            alpha: 0.42,
+          ),
+          thumbColor: WalkmanColors.chromeHi,
+        ),
+        child: Slider(
+          value: duration > 0 ? pos / duration : 0.0,
+          onChanged: duration > 0
+              ? (v) => vm.onSeek((v * duration).round())
+              : null,
+        ),
       ),
     );
     final timeStyle = WalkmanColors.engravedCaps(
@@ -544,9 +600,7 @@ class _WalkmanScrubBar extends StatelessWidget {
             ),
           ),
         ),
-        Expanded(
-          child: compact ? SizedBox(height: 24, child: slider) : slider,
-        ),
+        Expanded(child: compact ? SizedBox(height: 24, child: slider) : slider),
         SizedBox(
           width: 42,
           child: FittedBox(

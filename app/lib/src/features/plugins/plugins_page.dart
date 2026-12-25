@@ -1,10 +1,10 @@
 // 本地插件管理页：安装、启用 / 停用、移除和打开插件设置。
 
-import 'dart:io';
-
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lekis/src/l10n/app_l10n.dart';
+import 'package:lekis/src/platform/reveal_file.dart';
 import 'package:lekis/src/widgets/adaptive_panel.dart';
 import 'package:lekis/src/widgets/lekis_glass_controls.dart';
 import 'package:material_ui/material_ui.dart';
@@ -25,6 +25,7 @@ import 'plugin_registry.dart';
 import 'plugin_rule_editor_sheet.dart';
 import 'plugin_rule_import_sheet.dart';
 import 'plugin_sources.dart';
+import 'plugin_store_guard.dart';
 import 'plugin_updates_sheet.dart';
 import 'plugins_providers.dart';
 import 'strings.dart';
@@ -410,7 +411,7 @@ class _PluginsPageState extends ConsumerState<PluginsPage> {
           ],
         ),
         actions: [
-          if (Platform.isWindows || Platform.isLinux)
+          if (canRevealFiles)
             TextButton(
               onPressed: () => Navigator.of(context).pop(_DirectoryAction.open),
               child: Text(PluginStrings.openInExplorer),
@@ -439,19 +440,17 @@ class _PluginsPageState extends ConsumerState<PluginsPage> {
   }
 
   Future<void> _openDirectory(String path) async {
-    try {
-      if (Platform.isWindows) {
-        await Process.run('explorer', [path]);
-      } else if (Platform.isLinux) {
-        await Process.run('xdg-open', [path]);
-      }
-    } catch (error) {
-      if (mounted) {
-        showFeatureSnack(
-          context,
-          '${PluginStrings.pluginDir}：${describeCoreError(error)}',
-        );
-      }
+    final opened = await openFile(path);
+    if (!opened && mounted) {
+      showFeatureSnack(
+        context,
+        context.l10n.pick(
+          '无法打开插件目录，请改为复制路径',
+          'Could not open plugins folder; copy the path instead',
+          zhTw: '無法開啟外掛目錄，請改為複製路徑',
+          ja: 'プラグインフォルダを開けませんでした。パスをコピーしてください',
+        ),
+      );
     }
   }
 
@@ -553,20 +552,26 @@ class _PluginsPageState extends ConsumerState<PluginsPage> {
           ),
         ),
       ],
-      data: (entries) => [
-        if (entries.isEmpty)
-          SettingsTile(
-            icon: Icons.extension_outlined,
-            title: emptyLabel ?? PluginStrings.catalogEmpty,
-          ),
-        for (final entry in entries)
-          _catalogRow(
-            entry,
-            installed:
-                installed.value?.any((item) => item.id == entry.id) ?? false,
-            available: installed.hasValue && !_installing,
-          ),
-      ],
+      data: (entries) {
+        final visible = kStoreEdition
+            ? entries.where((e) => !e.providesSource).toList(growable: false)
+            : entries;
+        return [
+          if (visible.isEmpty)
+            SettingsTile(
+              icon: Icons.extension_outlined,
+              title: emptyLabel ?? PluginStrings.catalogEmpty,
+            ),
+          for (final entry in visible)
+            _CatalogRow(
+              plugin: entry,
+              installed:
+                  installed.value?.any((item) => item.id == entry.id) ?? false,
+              available: installed.hasValue && !_installing,
+              onInstall: () => _confirmCatalogInstall(entry),
+            ),
+        ];
+      },
     );
   }
 
@@ -616,15 +621,16 @@ class _PluginsPageState extends ConsumerState<PluginsPage> {
             icon: const Icon(Icons.refresh_rounded),
           ),
         ),
-        SettingsReveal.control(
-          context,
-          IconButton.filledTonal(
-            key: const ValueKey('plugins.install'),
-            tooltip: PluginStrings.install,
-            onPressed: _installing ? null : _chooseInstall,
-            icon: const Icon(Icons.add),
+        if (!kStoreEdition)
+          SettingsReveal.control(
+            context,
+            IconButton.filledTonal(
+              key: const ValueKey('plugins.install'),
+              tooltip: PluginStrings.install,
+              onPressed: _installing ? null : _chooseInstall,
+              icon: const Icon(Icons.add),
+            ),
           ),
-        ),
       ],
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -636,7 +642,7 @@ class _PluginsPageState extends ConsumerState<PluginsPage> {
               children: [
                 SettingsGroup(
                   children: [
-                    if (!_browsing)
+                    if (!kStoreEdition && !_browsing)
                       SettingsTile(
                         key: const ValueKey('plugins.browse'),
                         icon: Icons.extension_outlined,
@@ -644,25 +650,26 @@ class _PluginsPageState extends ConsumerState<PluginsPage> {
                         chevron: true,
                         onTap: () => setState(() => _browsing = true),
                       ),
-                    SettingsTile(
-                      key: const ValueKey('plugins.check-updates'),
-                      icon: Icons.system_update_alt_rounded,
-                      title: PluginStrings.checkUpdates,
-                      chevron: true,
-                      onTap: () {
-                        final sources = ref.read(pluginSourcesProvider).value;
-                        final urls = [
-                          if (builtinEnabled) defaultPluginSourceUrl,
-                          for (final s in sources ?? const <PluginSource>[])
-                            if (!s.builtIn) s.url,
-                        ];
-                        showPluginUpdatesPanel(
-                          context,
-                          catalogUrls: urls,
-                          onUpdate: _installRemote,
-                        );
-                      },
-                    ),
+                    if (!kStoreEdition)
+                      SettingsTile(
+                        key: const ValueKey('plugins.check-updates'),
+                        icon: Icons.system_update_alt_rounded,
+                        title: PluginStrings.checkUpdates,
+                        chevron: true,
+                        onTap: () {
+                          final sources = ref.read(pluginSourcesProvider).value;
+                          final urls = [
+                            if (builtinEnabled) defaultPluginSourceUrl,
+                            for (final s in sources ?? const <PluginSource>[])
+                              if (!s.builtIn) s.url,
+                          ];
+                          showPluginUpdatesPanel(
+                            context,
+                            catalogUrls: urls,
+                            onUpdate: _installRemote,
+                          );
+                        },
+                      ),
                     SettingsTile(
                       key: const ValueKey('plugins.directory'),
                       icon: Icons.folder_outlined,
@@ -680,11 +687,19 @@ class _PluginsPageState extends ConsumerState<PluginsPage> {
                     LekisSpacing.xl,
                   ),
                   child: Text(
-                    PluginStrings.providerNotice,
+                    kStoreEdition
+                        ? context.l10n.pick(
+                            '当前为商店版构建，仅保留内置扩展与本地/NAS 音源，已隐藏第三方在线音源插件安装入口。',
+                            'This Store-edition build includes built-in extensions and local/NAS sources; third-party online source plugin installation is hidden.',
+                            zhTw:
+                                '目前為商店版建置，僅保留內建擴充與本機/NAS 音源，已隱藏第三方線上音源外掛安裝入口。',
+                            ja: 'このストア版ビルドでは内蔵拡張機能とローカル/NAS ソースのみが有効で、サードパーティ製オンライン音源プラグインの導入は無効化されています。',
+                          )
+                        : PluginStrings.providerNotice,
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
                 ),
-                if (_browsing) ...[
+                if (!kStoreEdition && _browsing) ...[
                   SettingsSection(
                     title: PluginStrings.defaultSource,
                     children: [
@@ -731,54 +746,12 @@ class _PluginsPageState extends ConsumerState<PluginsPage> {
                     ),
                   ),
                   data: (list) => list.isEmpty
-                      ? Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            SettingsSectionHeader(PluginStrings.emptyTitle),
-                            SettingsGroup(
-                              children: [
-                                SettingsTile(
-                                  icon: Icons.data_object_rounded,
-                                  title: PluginStrings.importRule,
-                                  subtitle: Text(
-                                    PluginStrings.importRuleSubtitle,
-                                  ),
-                                  chevron: true,
-                                  onTap: _installing ? null : _importRule,
-                                ),
-                                SettingsTile(
-                                  icon: Icons.folder_zip_outlined,
-                                  title: PluginStrings.installZip,
-                                  chevron: true,
-                                  onTap: _installing ? null : _installZip,
-                                ),
-                                SettingsTile(
-                                  icon: Icons.link_rounded,
-                                  title: PluginStrings.installLink,
-                                  chevron: true,
-                                  onTap: _installing
-                                      ? null
-                                      : () => _chooseInstall(linkOnly: true),
-                                ),
-                                SettingsTile(
-                                  icon: Icons.folder_open_outlined,
-                                  title: PluginStrings.installFolder,
-                                  chevron: true,
-                                  onTap: _installing ? null : _installFolder,
-                                ),
-                              ],
-                            ),
-                            Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: settingsRowInset,
-                                vertical: LekisSpacing.sm,
-                              ),
-                              child: Text(
-                                PluginStrings.sourceHint,
-                                style: Theme.of(context).textTheme.bodySmall,
-                              ),
-                            ),
-                          ],
+                      ? _PluginEmptyState(
+                          installing: _installing,
+                          onImportRule: _importRule,
+                          onInstallZip: _installZip,
+                          onInstallLink: () => _chooseInstall(linkOnly: true),
+                          onInstallFolder: _installFolder,
                         )
                       : SettingsSection(
                           title: PluginStrings.manageTitle,
@@ -805,55 +778,6 @@ class _PluginsPageState extends ConsumerState<PluginsPage> {
               ],
             ),
           ),
-        ],
-      ),
-    );
-  }
-
-  Widget _catalogRow(
-    RegistryPlugin plugin, {
-    required bool installed,
-    required bool available,
-  }) {
-    return SettingsTile(
-      icon: plugin.isRule
-          ? Icons.data_object_rounded
-          : Icons.extension_outlined,
-      title: plugin.name,
-      annotation: installed
-          ? PluginStrings.installed
-          : (plugin.isRule ? PluginStrings.ruleBadge : null),
-      subtitle: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            [
-              'v${plugin.version}',
-              if (plugin.author != null && plugin.author!.isNotEmpty)
-                plugin.author!,
-            ].join(' · '),
-            style: Theme.of(context).textTheme.bodySmall,
-          ),
-          if (plugin.description.isNotEmpty) ...[
-            const SizedBox(height: LekisSpacing.xs),
-            Text(plugin.description),
-          ],
-          if (plugin.network.isNotEmpty) ...[
-            const SizedBox(height: LekisSpacing.xs),
-            Text(
-              '${PluginStrings.network}：${plugin.network.join('、')}',
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
-          ],
-          if (!installed) ...[
-            const SizedBox(height: LekisSpacing.sm),
-            OutlinedButton(
-              onPressed: available
-                  ? () => _confirmCatalogInstall(plugin)
-                  : null,
-              child: Text(PluginStrings.downloadInstall),
-            ),
-          ],
         ],
       ),
     );

@@ -500,32 +500,49 @@ class _PlaylistEntryListState extends State<_PlaylistEntryList>
           index: i,
           child: ListRowCollapse(
             collapsed: _removing.contains(key),
-            child: _PlaylistEntryTile(
-              entry: rows[i],
-              index: i,
-              selecting: widget.selecting,
-              selected: widget.selectedKeys.contains(rows[i].positionKey),
-              canReorder: canReorder,
-              onToggleSelect: () => widget.onToggleSelect(rows[i]),
-              canMoveUp: !busy && i > 0,
-              canMoveDown: !busy && i < rows.length - 1,
-              canMoveToTop: !busy && i > 0,
-              canMoveToBottom: !busy && i < rows.length - 1,
-              onPlay: rows[i].track == null
-                  ? null
-                  : widget.onPlayIndex != null
-                  ? () => widget.onPlayIndex!(i)
-                  : () => playPlaylistContext(
-                      context,
-                      widget.playlist,
-                      startIndex: i,
-                    ),
-              onMoveUp: () => widget.onMove(rows, i, true),
-              onMoveDown: () => widget.onMove(rows, i, false),
-              onMoveToTop: () => widget.onMoveToTop(rows[i]),
-              onMoveToBottom: () => widget.onMoveToBottom(rows[i]),
-              onRemove: () => _remove(key, rows[i]),
-            ),
+            child: rows[i].track == null
+                ? PlaylistMissingTrackTile(
+                    playlistId: widget.playlist.id.toInt(),
+                    entry: rows[i],
+                    index: i,
+                    selecting: widget.selecting,
+                    selected: widget.selectedKeys.contains(rows[i].positionKey),
+                    canReorder: canReorder,
+                    onToggleSelect: () => widget.onToggleSelect(rows[i]),
+                    canMoveUp: !busy && i > 0,
+                    canMoveDown: !busy && i < rows.length - 1,
+                    canMoveToTop: !busy && i > 0,
+                    canMoveToBottom: !busy && i < rows.length - 1,
+                    onMoveUp: () => widget.onMove(rows, i, true),
+                    onMoveDown: () => widget.onMove(rows, i, false),
+                    onMoveToTop: () => widget.onMoveToTop(rows[i]),
+                    onMoveToBottom: () => widget.onMoveToBottom(rows[i]),
+                    onRemove: () => _remove(key, rows[i]),
+                  )
+                : _PlaylistEntryTile(
+                    entry: rows[i],
+                    index: i,
+                    selecting: widget.selecting,
+                    selected: widget.selectedKeys.contains(rows[i].positionKey),
+                    canReorder: canReorder,
+                    onToggleSelect: () => widget.onToggleSelect(rows[i]),
+                    canMoveUp: !busy && i > 0,
+                    canMoveDown: !busy && i < rows.length - 1,
+                    canMoveToTop: !busy && i > 0,
+                    canMoveToBottom: !busy && i < rows.length - 1,
+                    onPlay: widget.onPlayIndex != null
+                        ? () => widget.onPlayIndex!(i)
+                        : () => playPlaylistContext(
+                            context,
+                            widget.playlist,
+                            startIndex: i,
+                          ),
+                    onMoveUp: () => widget.onMove(rows, i, true),
+                    onMoveDown: () => widget.onMove(rows, i, false),
+                    onMoveToTop: () => widget.onMoveToTop(rows[i]),
+                    onMoveToBottom: () => widget.onMoveToBottom(rows[i]),
+                    onRemove: () => _remove(key, rows[i]),
+                  ),
           ),
         );
       },
@@ -574,7 +591,7 @@ class _PlaylistEntryTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = context.lekisColors;
-    final track = entry.track;
+    final track = entry.track!;
     return InkWell(
       onTap: selecting ? onToggleSelect : onPlay,
       onLongPress: onToggleSelect,
@@ -586,8 +603,6 @@ class _PlaylistEntryTile extends StatelessWidget {
         ),
         child: LayoutBuilder(
           builder: (context, constraints) {
-            // Phones: the up / down arrows live only in the overflow menu
-            // (which already has them), so the title is not squeezed.
             final compact = constraints.maxWidth < 560;
             return Row(
               children: [
@@ -608,6 +623,8 @@ class _PlaylistEntryTile extends StatelessWidget {
                         message: context.l10n.pick(
                           '拖拽排序',
                           'Drag to reorder',
+                          zhTw: '拖曳排序',
+                          ja: 'ドラッグして並べ替え',
                         ),
                         child: Icon(
                           Icons.drag_indicator_rounded,
@@ -619,24 +636,11 @@ class _PlaylistEntryTile extends StatelessWidget {
                   ),
                 SizedBox.square(
                   dimension: LekisSizes.listArtwork,
-                  child: track == null
-                      ? DecoratedBox(
-                          decoration: BoxDecoration(
-                            color: colors.surfaceVariant,
-                            borderRadius: BorderRadius.circular(
-                              LekisRadius.artworkList,
-                            ),
-                          ),
-                          child: Icon(
-                            Icons.music_off_rounded,
-                            color: colors.onSurfaceVariant,
-                          ),
-                        )
-                      : TrackArtwork(
-                          trackId: track.id,
-                          hasArtwork: track.artworkId != null || !track.isLocal,
-                          placeholderLabel: track.title,
-                        ),
+                  child: TrackArtwork(
+                    trackId: track.id,
+                    hasArtwork: track.artworkId != null || !track.isLocal,
+                    placeholderLabel: track.title,
+                  ),
                 ),
                 const SizedBox(width: LekisSpacing.md),
                 Expanded(
@@ -645,14 +649,12 @@ class _PlaylistEntryTile extends StatelessWidget {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Text(
-                        track?.title ?? PlaylistStrings.trackUnavailable,
+                        track.title,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.bodyLarge?.copyWith(
-                          color: track == null ? colors.onSurfaceVariant : null,
-                        ),
+                        style: theme.textTheme.bodyLarge,
                       ),
-                      if (track != null && track.artistLine.isNotEmpty)
+                      if (track.artistLine.isNotEmpty)
                         Text(
                           track.artistLine,
                           maxLines: 1,
@@ -664,32 +666,30 @@ class _PlaylistEntryTile extends StatelessWidget {
                     ],
                   ),
                 ),
-                if (track != null)
-                  LovedButton(
-                    trackId: track.id,
-                    initialLoved: track.loved,
-                    size: LekisSpacing.lg,
+                LovedButton(
+                  trackId: track.id,
+                  initialLoved: track.loved,
+                  size: LekisSpacing.lg,
+                ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: LekisSpacing.xs,
                   ),
-                if (track != null)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: LekisSpacing.xs,
-                    ),
-                    child: Text(
-                      formatDuration(track.durationMs.toInt()),
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: colors.onSurfaceVariant,
-                        fontFeatures: const [FontFeature.tabularFigures()],
-                      ),
+                  child: Text(
+                    formatDuration(track.durationMs.toInt()),
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: colors.onSurfaceVariant,
+                      fontFeatures: const [FontFeature.tabularFigures()],
                     ),
                   ),
+                ),
                 if (!compact) ...[
-                  _MiniIconButton(
+                  PlaylistMiniIconButton(
                     tooltip: PlaylistStrings.moveUp,
                     icon: Icons.keyboard_arrow_up_rounded,
                     onPressed: canMoveUp ? onMoveUp : null,
                   ),
-                  _MiniIconButton(
+                  PlaylistMiniIconButton(
                     tooltip: PlaylistStrings.moveDown,
                     icon: Icons.keyboard_arrow_down_rounded,
                     onPressed: canMoveDown ? onMoveDown : null,
@@ -698,7 +698,7 @@ class _PlaylistEntryTile extends StatelessWidget {
                 LekisActionMenuButton<String>(
                   tooltip: PlaylistStrings.entryActions,
                   compact: true,
-                  title: track?.title ?? PlaylistStrings.trackUnavailable,
+                  title: track.title,
                   onSelected: (value) {
                     switch (value) {
                       case 'up':
@@ -750,67 +750,6 @@ class _PlaylistEntryTile extends StatelessWidget {
               ],
             );
           },
-        ),
-      ),
-    );
-  }
-}
-
-class _MiniIconButton extends StatelessWidget {
-  const _MiniIconButton({
-    required this.tooltip,
-    required this.icon,
-    required this.onPressed,
-  });
-
-  final String tooltip;
-  final IconData icon;
-  final VoidCallback? onPressed;
-
-  @override
-  Widget build(BuildContext context) => IconButton(
-    tooltip: tooltip,
-    visualDensity: VisualDensity.compact,
-    constraints: const BoxConstraints.tightFor(width: 32, height: 32),
-    padding: EdgeInsets.zero,
-    onPressed: onPressed,
-    icon: Icon(icon, size: 20),
-  );
-}
-
-class _EmptyPlaylistBody extends StatelessWidget {
-  const _EmptyPlaylistBody({required this.isSmart});
-
-  final bool isSmart;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = context.lekisColors;
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(LekisSpacing.lg),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            // Smart rules matched nothing → puzzled; a fresh playlist → lounging.
-            LekisMascot(
-              pose: isSmart
-                  ? LekisMascotPose.thinking
-                  : LekisMascotPose.sitting,
-              size: 112,
-            ),
-            const SizedBox(height: LekisSpacing.md),
-            Text(
-              isSmart
-                  ? PlaylistStrings.smartEmpty
-                  : PlaylistStrings.staticEmpty,
-              textAlign: TextAlign.center,
-              style: theme.textTheme.bodyLarge?.copyWith(
-                color: colors.onSurfaceVariant,
-              ),
-            ),
-          ],
         ),
       ),
     );

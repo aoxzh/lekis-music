@@ -15,7 +15,6 @@ import 'package:lekis/src/features/player/player_providers.dart';
 import 'package:lekis/src/features/player/widgets/current_track.dart';
 import 'package:lekis/src/features/player/widgets/player_controls.dart';
 import 'package:lekis/src/l10n/app_l10n.dart';
-import 'package:lekis/src/shell/tab_bar_style.dart';
 import 'package:lekis/src/theme/theme.dart';
 import 'package:lekis/src/widgets/liquid_glass.dart';
 import 'package:material_ui/material_ui.dart';
@@ -31,7 +30,7 @@ const double _skipVelocity = 600;
 /// under the content (medium windows).
 ///
 /// It is a slimmer twin of the floating tab bar: the same capsule material
-/// ([LekisGlassCapsule], liquid or flat per [tabBarStyleProvider]), fully
+/// ([LekisGlassCapsule]), fully
 /// rounded ends, 8 dp margins and a hairline adaptive progress line.
 ///
 /// * tap → opens Now Playing, growing out of this card;
@@ -330,7 +329,6 @@ class MiniPlayerFace extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.lekisColors;
-    final flat = ref.watch(tabBarStyleProvider).resolved == TabBarStyle.flat;
     final tint = NowPlayingTint.resolve(
       ref.watch(nowPlayingPaletteProvider(Theme.of(context).brightness)),
       Theme.of(context).colorScheme,
@@ -383,8 +381,6 @@ class MiniPlayerFace extends ConsumerWidget {
     return LekisGlassCapsule(
       key: cardKey,
       radius: LekisRadius.miniPlayer,
-      flat: flat,
-      enableLens: !MediaQuery.disableAnimationsOf(context),
       child: Material(
         type: MaterialType.transparency,
         child: SizedBox(

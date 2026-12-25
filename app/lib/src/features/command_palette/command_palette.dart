@@ -20,13 +20,15 @@ import 'package:lekis/src/features/now_playing/playback_tools_sheet.dart';
 import 'package:lekis/src/features/player/player_providers.dart';
 import 'package:lekis/src/features/player/sleep_timer.dart';
 import 'package:lekis/src/features/settings/equalizer_page.dart';
+import 'package:lekis/src/features/settings/shortcuts_editor_dialog.dart';
 import 'package:lekis/src/l10n/app_l10n.dart';
 import 'package:lekis/src/theme/theme.dart';
 import 'package:lekis/src/widgets/adaptive_panel.dart';
 import 'package:material_ui/material_ui.dart';
 
+part 'command_palette_shortcuts.dart';
+
 bool _paletteOpen = false;
-bool _shortcutsOpen = false;
 
 /// 打开快捷命令面板（同一时刻最多一个实例）。
 Future<void> showCommandPalette(BuildContext context) async {
@@ -42,111 +44,6 @@ Future<void> showCommandPalette(BuildContext context) async {
     );
   } finally {
     _paletteOpen = false;
-  }
-}
-
-/// 打开键盘快捷键速查表。
-Future<void> showKeyboardShortcutsDialog(BuildContext context) async {
-  if (_shortcutsOpen) return;
-  final nav = Navigator.maybeOf(context, rootNavigator: true);
-  if (nav == null) return;
-  _shortcutsOpen = true;
-  try {
-    final isMac = defaultTargetPlatform == TargetPlatform.macOS;
-    final mod = isMac ? '⌘' : 'Ctrl';
-    final groups = <(String, List<(String, String)>)>[
-      (
-        L10n.tr('播放控制', 'Playback'),
-        [
-          (L10n.tr('Space', 'Space'), L10n.tr('播放 / 暂停', 'Play / Pause')),
-          ('$mod + →', L10n.tr('下一首', 'Next track')),
-          ('$mod + ←', L10n.tr('上一首', 'Previous track')),
-          ('Shift + →', L10n.tr('快进 10 秒', 'Seek forward 10s')),
-          ('Shift + ←', L10n.tr('快退 10 秒', 'Seek backward 10s')),
-          ('$mod + ↑ / ↓', L10n.tr('增大 / 减小音量', 'Volume up / down')),
-          ('M', L10n.tr('静音 / 取消静音', 'Mute / Unmute')),
-        ],
-      ),
-      (
-        L10n.tr('导航与模式', 'Navigation & Modes'),
-        [
-          ('$mod + K', L10n.tr('打开快捷命令面板', 'Open Quick Command Palette')),
-          ('F11', L10n.tr('进入 / 退出全屏舞台模式', 'Toggle Fullscreen Stage')),
-          ('$mod + F', L10n.tr('搜索页 / 设置页聚焦搜索框', 'Focus search field')),
-          ('$mod + /  /  ?', L10n.tr('查看快捷键速查表', 'Show keyboard shortcuts')),
-          ('Esc', L10n.tr('关闭当前弹层或退出全屏', 'Close overlay or exit fullscreen')),
-        ],
-      ),
-    ];
-
-    await showLekisPanel<void>(
-      nav.context,
-      builder: (dialog) {
-        final theme = Theme.of(dialog);
-        final scheme = theme.colorScheme;
-        return LekisPanel(
-          title: L10n.tr('键盘快捷键', 'Keyboard Shortcuts'),
-          body: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              for (var g = 0; g < groups.length; g++) ...[
-                if (g > 0) const SizedBox(height: LekisSpacing.md),
-                Text(
-                  groups[g].$1,
-                  style: theme.textTheme.labelMedium?.copyWith(
-                    color: scheme.primary,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                const SizedBox(height: LekisSpacing.xs),
-                for (final row in groups[g].$2)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 5),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Text(row.$2, style: theme.textTheme.bodyMedium),
-                        ),
-                        const SizedBox(width: LekisSpacing.md),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: LekisSpacing.sm,
-                            vertical: 3,
-                          ),
-                          decoration: BoxDecoration(
-                            color: scheme.surfaceContainerHighest,
-                            borderRadius: BorderRadius.circular(LekisRadius.xs),
-                            border: Border.all(
-                              color: scheme.outlineVariant,
-                              width: 0.8,
-                            ),
-                          ),
-                          child: Text(
-                            row.$1,
-                            style: theme.textTheme.labelSmall?.copyWith(
-                              fontWeight: FontWeight.w600,
-                              fontFeatures: LekisText.tabularFigures,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-              ],
-            ],
-          ),
-          actions: [
-            FilledButton(
-              onPressed: () => Navigator.of(dialog).pop(),
-              child: Text(L10n.tr('知道了', 'Got it')),
-            ),
-          ],
-        );
-      },
-    );
-  } finally {
-    _shortcutsOpen = false;
   }
 }
 
@@ -285,7 +182,10 @@ class _CommandPaletteDialogState extends ConsumerState<_CommandPaletteDialog> {
         kind: _PaletteKind.action,
         icon: Icons.speed_rounded,
         title: L10n.tr('倍速与播放工具', 'Speed & Playback Tools'),
-        subtitle: L10n.tr('倍速不变调、跳过静音、A-B 复读与播客章节', 'Tempo, skip silence, A-B loop & chapters'),
+        subtitle: L10n.tr(
+          '倍速不变调、跳过静音、A-B 复读与播客章节',
+          'Tempo, skip silence, A-B loop & chapters',
+        ),
         keywords: 'speed tempo silence ab loop podcast chapter 倍速 跳过静音 复读 章节',
         onRun: (ctx) => showPlaybackToolsSheet(ctx),
       ),
@@ -293,7 +193,10 @@ class _CommandPaletteDialogState extends ConsumerState<_CommandPaletteDialog> {
         kind: _PaletteKind.action,
         icon: Icons.bedtime_outlined,
         title: L10n.tr('自定义睡眠定时…', 'Custom Sleep Timer…'),
-        subtitle: L10n.tr('设置 1–480 分钟倒计时，结束前自动淡出', 'Countdown with smooth volume fade-out'),
+        subtitle: L10n.tr(
+          '设置 1–480 分钟倒计时，结束前自动淡出',
+          'Countdown with smooth volume fade-out',
+        ),
         keywords: 'sleep timer countdown bedtime 睡眠 定时 倒计时',
         onRun: (ctx) async {
           final mins = await showCustomSleepTimerDialog(ctx);
@@ -309,9 +212,9 @@ class _CommandPaletteDialogState extends ConsumerState<_CommandPaletteDialog> {
         icon: Icons.graphic_eq_rounded,
         title: L10n.tr('打开均衡器（EQ）', 'Open Equalizer (EQ)'),
         keywords: 'equalizer eq audio 均衡器 音效',
-        onRun: (ctx) => Navigator.of(ctx).push(
-          MaterialPageRoute<void>(builder: (_) => const EqualizerPage()),
-        ),
+        onRun: (ctx) => Navigator.of(
+          ctx,
+        ).push(MaterialPageRoute<void>(builder: (_) => const EqualizerPage())),
       ),
       _PaletteEntry(
         kind: _PaletteKind.action,
@@ -360,12 +263,14 @@ class _CommandPaletteDialogState extends ConsumerState<_CommandPaletteDialog> {
     ];
 
     final query = _textController.text.trim().toLowerCase();
-    final words = query.isEmpty ? const <String>[] : query.split(RegExp(r'\s+'));
+    final words = query.isEmpty
+        ? const <String>[]
+        : query.split(RegExp(r'\s+'));
     final matchedActions = words.isEmpty
         ? quickActions
         : quickActions.where((item) {
-            final hay =
-                '${item.title} ${item.subtitle ?? ''} ${item.keywords}'.toLowerCase();
+            final hay = '${item.title} ${item.subtitle ?? ''} ${item.keywords}'
+                .toLowerCase();
             return words.every(hay.contains);
           }).toList();
 
@@ -397,9 +302,8 @@ class _CommandPaletteDialogState extends ConsumerState<_CommandPaletteDialog> {
                 ? album.artistLine
                 : L10n.tr('专辑', 'Album'),
             keywords: '',
-            onRun: (ctx) => Navigator.of(
-              ctx,
-            ).push(AlbumDetailPage.route(album.id.toInt())),
+            onRun: (ctx) =>
+                Navigator.of(ctx).push(AlbumDetailPage.route(album.id.toInt())),
           ),
         );
       }
@@ -411,9 +315,9 @@ class _CommandPaletteDialogState extends ConsumerState<_CommandPaletteDialog> {
             title: artist.name,
             subtitle: L10n.tr('艺人', 'Artist'),
             keywords: '',
-            onRun: (ctx) => Navigator.of(
-              ctx,
-            ).push(ArtistDetailPage.route(artist.id.toInt())),
+            onRun: (ctx) =>
+                Navigator.of(ctx)
+                    .push(ArtistDetailPage.route(artist.id.toInt())),
           ),
         );
       }
@@ -546,13 +450,19 @@ class _CommandPaletteDialogState extends ConsumerState<_CommandPaletteDialog> {
                     ],
                   ),
                 ),
-                Divider(height: 1, color: scheme.outlineVariant.withValues(alpha: 0.6)),
+                Divider(
+                  height: 1,
+                  color: scheme.outlineVariant.withValues(alpha: 0.6),
+                ),
                 Flexible(
                   child: entries.isEmpty
                       ? Padding(
                           padding: const EdgeInsets.all(LekisSpacing.xl),
                           child: Text(
-                            L10n.tr('没有匹配的曲目或命令', 'No matching tracks or commands'),
+                            L10n.tr(
+                              '没有匹配的曲目或命令',
+                              'No matching tracks or commands',
+                            ),
                             style: theme.textTheme.bodyMedium?.copyWith(
                               color: scheme.onSurfaceVariant,
                             ),
@@ -657,7 +567,10 @@ class _CommandPaletteDialogState extends ConsumerState<_CommandPaletteDialog> {
                           },
                         ),
                 ),
-                Divider(height: 1, color: scheme.outlineVariant.withValues(alpha: 0.5)),
+                Divider(
+                  height: 1,
+                  color: scheme.outlineVariant.withValues(alpha: 0.5),
+                ),
                 Padding(
                   padding: const EdgeInsets.symmetric(
                     horizontal: LekisSpacing.md,

@@ -3,6 +3,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lekis/src/bridge/core_api.dart' as core;
 import 'package:lekis/src/bridge/dto.dart';
+import 'package:lekis/src/features/library/classical_works_view.dart';
 import 'package:lekis/src/features/library/library_providers.dart';
 import 'package:lekis/src/features/library/widgets/empty_state.dart';
 import 'package:lekis/src/features/library/widgets/page_gutter.dart';
@@ -116,19 +117,14 @@ class _ComposersTab extends ConsumerWidget {
                 overflow: TextOverflow.ellipsis,
               ),
               subtitle: Text(
-                l10n.pick('${item.trackCount} 首曲目', '${item.trackCount} tracks'),
-              ),
-              trailing: const Icon(Icons.chevron_right_rounded),
-              onTap: () => Navigator.of(context).push(
-                _FilteredTracksPage.route(
-                  title: item.name,
-                  loader: () => core.listComposerTracks(
-                    composer: item.name,
-                    offset: 0,
-                    limit: 500,
-                  ),
+                l10n.pick(
+                  '${item.trackCount} 首曲目',
+                  '${item.trackCount} tracks',
                 ),
               ),
+              trailing: const Icon(Icons.chevron_right_rounded),
+              onTap: () => Navigator.of(context)
+                  .push(ClassicalComposerWorksPage.route(composer: item.name)),
             );
           },
         );

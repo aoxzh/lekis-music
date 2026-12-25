@@ -1,6 +1,9 @@
 import 'dart:math' as math;
 
 import 'package:flutter/scheduler.dart';
+import 'package:flutter/semantics.dart';
+import 'package:flutter/services.dart';
+import 'package:lekis/src/l10n/app_l10n.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'cd_player_theme.dart';
@@ -148,6 +151,7 @@ class _CdBayWidgetState extends State<CdBayWidget>
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     return LayoutBuilder(
       builder: (context, constraints) {
         final baySize = math.min(constraints.maxWidth, constraints.maxHeight);
@@ -158,6 +162,7 @@ class _CdBayWidgetState extends State<CdBayWidget>
         final hubSize = baySize * 0.132;
         final mountLift = widget.mountPulse.clamp(0.0, 1.0);
         final dragTilt = (_dragDx / baySize) * 0.22;
+        final discTap = widget.lidOpen ? widget.onTapDisc : widget.onToggleLid;
 
         return SizedBox.square(
           dimension: baySize,
@@ -173,69 +178,157 @@ class _CdBayWidgetState extends State<CdBayWidget>
                 ),
               ),
 
-              // 2. CD 光盘本体（无曲目时展示裸露光学托盘与激光头；开盖后支持点按播停、左右轻划切碟）
+              // 2. CD 光盘本体（无曲目时展示裸露光学托盘与激光头；开盖后支持点按播停、左右轻划切碟与键盘操作）
               if (widget.hasTrack)
-                GestureDetector(
-                  behavior: HitTestBehavior.translucent,
-                  onTap: widget.lidOpen ? widget.onTapDisc : widget.onToggleLid,
-                  onHorizontalDragUpdate: _handleHorizontalDragUpdate,
-                  onHorizontalDragEnd: _handleHorizontalDragEnd,
-                  child: Transform.translate(
-                    offset: Offset(_dragDx * 0.45, -mountLift * baySize * 0.045),
-                    child: Transform.scale(
-                      scale: 1.0 + mountLift * 0.045,
-                      child: Transform.rotate(
-                        angle: dragTilt,
-                        child: SizedBox.square(
-                          dimension: discSize,
-                          child: Stack(
-                            alignment: Alignment.center,
-                            children: [
-                              // 2a. 静止层：光盘多层方向阴影 + 金属聚碳酸酯基底与外沿微纹
-                              RepaintBoundary(
-                                child: CustomPaint(
-                                  size: Size.square(discSize),
-                                  painter: _CdDiscBasePainter(
-                                    lift: mountLift,
-                                  ),
-                                ),
+                Focus(
+                  onKeyEvent: (_, event) {
+                    if (event is! KeyDownEvent) return KeyEventResult.ignored;
+                    final key = event.logicalKey;
+                    if (key == LogicalKeyboardKey.enter ||
+                        key == LogicalKeyboardKey.space) {
+                      discTap();
+                      return KeyEventResult.handled;
+                    }
+                    if (widget.lidOpen &&
+                        key == LogicalKeyboardKey.arrowRight) {
+                      widget.onSwipeNext();
+                      return KeyEventResult.handled;
+                    }
+                    if (widget.lidOpen && key == LogicalKeyboardKey.arrowLeft) {
+                      widget.onSwipePrevious();
+                      return KeyEventResult.handled;
+                    }
+                    return KeyEventResult.ignored;
+                  },
+                  child: Semantics(
+                    button: true,
+                    label: widget.isPlaying
+                        ? l10n.pick(
+                            '正在旋转的 CD 光盘，点按暂停',
+                            'Spinning CD disc, tap to pause',
+                            zhTw: '正在旋轉的 CD 光碟，點按暫停',
+                            ja: '回転中の CD ディスク、タップで一時停止',
+                          )
+                        : l10n.pick(
+                            'CD 光盘，点按播放',
+                            'CD disc, tap to play',
+                            zhTw: 'CD 光碟，點按播放',
+                            ja: 'CD ディスク、タップで再生',
+                          ),
+                    hint: widget.lidOpen
+                        ? l10n.pick(
+                            '左右滑动或按左右方向键切换曲目',
+                            'Swipe or press left/right arrows to change track',
+                            zhTw: '左右滑動或按左右方向鍵切換曲目',
+                            ja: '左右スワイプまたは矢印キーで曲を切り替え',
+                          )
+                        : l10n.pick(
+                            '点按打开亚克力舱盖',
+                            'Tap to open acrylic lid',
+                            zhTw: '點按開啟壓克力艙蓋',
+                            ja: 'タップしてアクリル蓋を開く',
+                          ),
+                    onTap: discTap,
+                    customSemanticsActions: widget.lidOpen
+                        ? {
+                            CustomSemanticsAction(
+                              label: l10n.pick(
+                                '上一首',
+                                'Previous track',
+                                zhTw: '上一首',
+                                ja: '前の曲',
                               ),
-
-                              // 2b. 旋转层：仅碟面丝印封面旋转（contrast 112% / saturate 89%）
-                              ValueListenableBuilder<double>(
-                                valueListenable: _angle,
-                                builder: (context, angle, child) =>
-                                    Transform.rotate(
-                                      angle: angle,
-                                      child: child,
+                            ): widget.onSwipePrevious,
+                            CustomSemanticsAction(
+                              label: l10n.pick(
+                                '下一首',
+                                'Next track',
+                                zhTw: '下一首',
+                                ja: '次の曲',
+                              ),
+                            ): widget.onSwipeNext,
+                          }
+                        : null,
+                    excludeSemantics: true,
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.translucent,
+                      onTap: discTap,
+                      onHorizontalDragUpdate: _handleHorizontalDragUpdate,
+                      onHorizontalDragEnd: _handleHorizontalDragEnd,
+                      child: Transform.translate(
+                        offset: Offset(
+                          _dragDx * 0.45,
+                          -mountLift * baySize * 0.045,
+                        ),
+                        child: Transform.scale(
+                          scale: 1.0 + mountLift * 0.045,
+                          child: Transform.rotate(
+                            angle: dragTilt,
+                            child: SizedBox.square(
+                              dimension: discSize,
+                              child: Stack(
+                                alignment: Alignment.center,
+                                children: [
+                                  RepaintBoundary(
+                                    child: CustomPaint(
+                                      size: Size.square(discSize),
+                                      painter: _CdDiscBasePainter(
+                                        lift: mountLift,
+                                      ),
                                     ),
-                                child: SizedBox.square(
-                                  dimension: printSize,
-                                  child: ClipOval(
-                                    child: ColorFiltered(
-                                      // 近似 CSS contrast(112%) saturate(89%) 印刷哑光质感
-                                      colorFilter: const ColorFilter.matrix([
-                                        1.08, 0.03, 0.01, 0, -14,
-                                        0.03, 1.08, 0.01, 0, -14,
-                                        0.03, 0.03, 1.06, 0, -14,
-                                        0, 0, 0, 1, 0,
-                                      ]),
-                                      child: widget.cover,
+                                  ),
+                                  RepaintBoundary(
+                                    child: ValueListenableBuilder<double>(
+                                      valueListenable: _angle,
+                                      builder: (context, angle, child) =>
+                                          Transform.rotate(
+                                            angle: angle,
+                                            child: child,
+                                          ),
+                                      child: SizedBox.square(
+                                        dimension: printSize,
+                                        child: ClipOval(
+                                          child: ColorFiltered(
+                                            colorFilter:
+                                                const ColorFilter.matrix([
+                                                  1.08,
+                                                  0.03,
+                                                  0.01,
+                                                  0,
+                                                  -14,
+                                                  0.03,
+                                                  1.08,
+                                                  0.01,
+                                                  0,
+                                                  -14,
+                                                  0.03,
+                                                  0.03,
+                                                  1.06,
+                                                  0,
+                                                  -14,
+                                                  0,
+                                                  0,
+                                                  0,
+                                                  1,
+                                                  0,
+                                                ]),
+                                            child: widget.cover,
+                                          ),
+                                        ),
+                                      ),
                                     ),
                                   ),
-                                ),
-                              ),
-
-                              // 2c. 静止层：世界空间双对称彩虹衍射高光（.spectrum）+ 聚碳酸酯透明夹持环（.clear-ring）
-                              const IgnorePointer(
-                                child: RepaintBoundary(
-                                  child: CustomPaint(
-                                    size: Size.infinite,
-                                    painter: _CdOpticalOverlayPainter(),
+                                  const IgnorePointer(
+                                    child: RepaintBoundary(
+                                      child: CustomPaint(
+                                        size: Size.infinite,
+                                        painter: _CdOpticalOverlayPainter(),
+                                      ),
+                                    ),
                                   ),
-                                ),
+                                ],
                               ),
-                            ],
+                            ),
                           ),
                         ),
                       ),
@@ -243,10 +336,20 @@ class _CdBayWidgetState extends State<CdBayWidget>
                   ),
                 )
               else
-                GestureDetector(
-                  behavior: HitTestBehavior.translucent,
-                  onTap: widget.lidOpen ? widget.onTapDisc : widget.onToggleLid,
-                  child: const SizedBox.expand(),
+                Semantics(
+                  button: true,
+                  label: l10n.pick(
+                    '空 CD 碟仓，点按打开播放队列',
+                    'Empty CD bay, tap to open queue',
+                    zhTw: '空 CD 碟倉，點按開啟播放佇列',
+                    ja: '空の CD トレイ、タップしてキューを開く',
+                  ),
+                  onTap: discTap,
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.translucent,
+                    onTap: discTap,
+                    child: const SizedBox.expand(),
+                  ),
                 ),
 
               // 3. 静止层：博朗经典三爪机械中轴卡扣（.hub）
@@ -392,15 +495,28 @@ class CdAcrylicLid extends StatelessWidget {
                       child: IgnorePointer(
                         // 掀开超过一半后把中间区域让给下方光盘交互；顶部露出的盖体由下方热区承接点击合盖
                         ignoring: openFraction > 0.55,
-                        child: GestureDetector(
-                          key: const ValueKey('cd-player.lid'),
-                          onTap: onToggle,
-                          child: CustomPaint(
-                            size: Size(width, height),
-                            painter: _AcrylicLidPainter(
-                              palette: palette,
-                              openFraction: openFraction,
-                              cornerRadius: cornerRadius,
+                        child: Semantics(
+                          button: !isOpen,
+                          toggled: isOpen,
+                          label: context.l10n.pick(
+                            '打开亚克力舱盖',
+                            'Open acrylic lid',
+                            zhTw: '開啟壓克力艙蓋',
+                            ja: 'アクリル蓋を開く',
+                          ),
+                          onTap: !isOpen ? onToggle : null,
+                          child: GestureDetector(
+                            key: const ValueKey('cd-player.lid'),
+                            onTap: onToggle,
+                            child: RepaintBoundary(
+                              child: CustomPaint(
+                                size: Size(width, height),
+                                painter: _AcrylicLidPainter(
+                                  palette: palette,
+                                  openFraction: openFraction,
+                                  cornerRadius: cornerRadius,
+                                ),
+                              ),
                             ),
                           ),
                         ),
@@ -419,13 +535,24 @@ class CdAcrylicLid extends StatelessWidget {
               left: 0,
               right: 0,
               height: headroom + height * 0.02,
-              child: MouseRegion(
-                cursor: SystemMouseCursors.click,
-                child: GestureDetector(
-                  key: const ValueKey('cd-player.lid.open-edge'),
-                  behavior: HitTestBehavior.opaque,
-                  onTap: onToggle,
-                  child: const SizedBox.expand(),
+              child: Semantics(
+                button: true,
+                toggled: true,
+                label: context.l10n.pick(
+                  '合上亚克力舱盖',
+                  'Close acrylic lid',
+                  zhTw: '闔上壓克力艙蓋',
+                  ja: 'アクリル蓋を閉じる',
+                ),
+                onTap: onToggle,
+                child: MouseRegion(
+                  cursor: SystemMouseCursors.click,
+                  child: GestureDetector(
+                    key: const ValueKey('cd-player.lid.open-edge'),
+                    behavior: HitTestBehavior.opaque,
+                    onTap: onToggle,
+                    child: const SizedBox.expand(),
+                  ),
                 ),
               ),
             ),
@@ -484,4 +611,3 @@ class _MetalHinge extends StatelessWidget {
     );
   }
 }
-

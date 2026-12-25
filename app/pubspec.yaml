@@ -56,7 +56,6 @@ dependencies:
   connectivity_plus: ^7.3.2
   desktop_webview_window: ^0.4.3
   home_widget: ^0.10.0
-  share_plus: ^13.3.1
   archive: ^4.7.1
 dev_dependencies:
   flutter_test:

@@ -21,7 +21,6 @@ import 'package:lekis/src/l10n/app_l10n.dart';
 import 'package:lekis/src/bridge/dto.dart';
 import 'package:lekis/src/shell/routes.dart';
 import 'package:lekis/src/shell/shell_chrome.dart';
-import 'package:lekis/src/shell/tab_bar_style.dart';
 import 'package:lekis/src/theme/theme.dart';
 import 'package:lekis/src/widgets/brand_mark.dart';
 import 'package:lekis/src/widgets/liquid_glass.dart';
@@ -62,8 +61,7 @@ class HomePage extends ConsumerWidget {
     final lovedCount = ref.watch(lovedCountProvider).value ?? 0;
     final quickGenres = ref.watch(homeQuickGenresProvider).value ?? const [];
     final hasTrack = ref.watch(playbackProvider.select((s) => s.hasTrack));
-    final flatChrome =
-        ref.watch(tabBarStyleProvider).resolved == TabBarStyle.flat;
+    const flatChrome = true;
     final gutter = pageGutterOf(context);
     final safe = MediaQuery.paddingOf(context);
     final actions = ref.read(playerActionsProvider);

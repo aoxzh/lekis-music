@@ -28,48 +28,95 @@ part 'downloads_tile.dart';
 class DownloadsPage extends ConsumerWidget {
   const DownloadsPage({super.key});
 
-  Future<List<int>> _lovedIds() async {
+  static const int _lovedBatchCap = 2000;
+
+  Future<({List<int> ids, bool truncated})> _lovedIds() async {
     final ids = <int>[];
     var offset = 0;
-    while (ids.length < 2000) {
+    var truncated = false;
+    while (ids.length < _lovedBatchCap) {
       final page = await core.lovedTracks(offset: offset, limit: 200);
       ids.addAll(page.map((track) => track.id));
       if (page.length < 200) break;
       offset += 200;
+      if (ids.length >= _lovedBatchCap) {
+        final probe = await core.lovedTracks(offset: offset, limit: 1);
+        truncated = probe.isNotEmpty;
+        break;
+      }
     }
-    return ids;
+    return (ids: ids, truncated: truncated);
   }
 
   Future<void> _downloadLoved(BuildContext context, WidgetRef ref) async {
     final l10n = context.l10n;
-    final ids = await _lovedIds();
+    final batch = await _lovedIds();
+    final ids = batch.ids;
     if (!context.mounted) return;
     if (ids.isEmpty) {
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
         ..showSnackBar(
-          SnackBar(content: Text(l10n.pick('还没有收藏的歌曲', 'No liked songs yet'))),
+          SnackBar(
+            content: Text(
+              l10n.pick(
+                '还没有收藏的歌曲',
+                'No liked songs yet',
+                zhTw: '還沒有收藏的歌曲',
+                ja: 'お気に入りの曲はまだありません',
+              ),
+            ),
+          ),
         );
       return;
     }
     final confirmed = await showLekisPanel<bool>(
       context,
       builder: (context) => LekisPanel(
-        title: l10n.pick('下载收藏', 'Download Liked'),
-        body: Text(
-          l10n.pick(
-            '把 ${ids.length} 首收藏歌曲加入离线队列？已下载的会跳过。',
-            'Queue ${ids.length} liked songs for offline? Already downloaded ones will be skipped.',
-          ),
+        title: l10n.pick(
+          '下载收藏',
+          'Download Liked',
+          zhTw: '下載收藏',
+          ja: 'お気に入りをダウンロード',
+        ),
+        body: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              l10n.pick(
+                '把 ${ids.length} 首收藏歌曲加入离线队列？已下载的会跳过。',
+                'Queue ${ids.length} liked songs for offline? Already downloaded ones will be skipped.',
+                zhTw: '把 ${ids.length} 首收藏歌曲加入離線佇列？已下載的會跳過。',
+                ja: 'お気に入りの曲 ${ids.length} 曲をオフラインキューに追加しますか？ダウンロード済みの曲はスキップされます。',
+              ),
+            ),
+            if (batch.truncated) ...[
+              const SizedBox(height: LekisSpacing.sm),
+              Text(
+                l10n.pick(
+                  '注意：你的收藏总数超过单次批量上限（$_lovedBatchCap 首），本次仅会加入前 $_lovedBatchCap 首，其余请稍后分批下载。',
+                  'Note: You have more than $_lovedBatchCap liked songs. Only the first $_lovedBatchCap will be queued in this batch.',
+                  zhTw:
+                      '注意：你的收藏總數超過單次批次上限（$_lovedBatchCap 首），本次僅會加入前 $_lovedBatchCap 首，其餘請稍後分批下載。',
+                  ja: '注意：お気に入り曲が 1 回のバッチ上限（$_lovedBatchCap 曲）を超えています。今回は最初の $_lovedBatchCap 曲のみキューに追加されます。',
+                ),
+                style: Theme.of(context).textTheme.bodySmall
+                    ?.copyWith(color: context.lekisColors.accent),
+              ),
+            ],
+          ],
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).pop(false),
-            child: Text(l10n.pick('取消', 'Cancel')),
+            child: Text(l10n.pick('取消', 'Cancel', zhTw: '取消', ja: 'キャンセル')),
           ),
           FilledButton(
             onPressed: () => Navigator.of(context).pop(true),
-            child: Text(l10n.pick('加入下载', 'Download')),
+            child: Text(
+              l10n.pick('加入下载', 'Download', zhTw: '加入下載', ja: 'ダウンロード'),
+            ),
           ),
         ],
       ),
@@ -695,4 +742,3 @@ class _DownloadsBodyState extends ConsumerState<_DownloadsBody> {
     );
   }
 }
-

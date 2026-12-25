@@ -17,6 +17,7 @@ import 'package:lekis/src/features/library/widgets/track_tile.dart';
 import 'package:lekis/src/features/playlists/playlist_actions.dart';
 import 'package:lekis/src/features/playlists/playlist_cover.dart';
 import 'package:lekis/src/features/playlists/playlist_m3u.dart';
+import 'package:lekis/src/features/playlists/playlist_missing_tile.dart';
 import 'package:lekis/src/features/playlists/playlist_providers.dart';
 import 'package:lekis/src/features/playlists/playlist_server_sync.dart';
 import 'package:lekis/src/features/playlists/smart_playlist_editor_page.dart';
@@ -26,7 +27,6 @@ import 'package:lekis/src/bridge/dto.dart';
 import 'package:lekis/src/shell/nav_icon.dart' show lekisReduceMotion;
 import 'package:lekis/src/theme/theme.dart';
 import 'package:lekis/src/widgets/list_motion.dart';
-import 'package:lekis/src/widgets/mascot.dart';
 import 'package:lekis/src/widgets/skeleton.dart';
 import 'package:lekis/src/features/player/player_providers.dart';
 import 'package:lekis/src/features/player/queue_actions.dart';
@@ -619,9 +619,9 @@ class _StaticPlaylistBodyState extends ConsumerState<_StaticPlaylistBody> {
             ),
           )
         else if (rows.isEmpty)
-          SliverFillRemaining(
+          const SliverFillRemaining(
             hasScrollBody: false,
-            child: _EmptyPlaylistBody(isSmart: false),
+            child: PlaylistEmptyBody(isSmart: false),
           )
         else if (visible.isEmpty)
           SliverFillRemaining(
@@ -773,9 +773,9 @@ class _SmartPlaylistBody extends ConsumerWidget {
             ),
           )
         else if (rows.isEmpty)
-          SliverFillRemaining(
+          const SliverFillRemaining(
             hasScrollBody: false,
-            child: _EmptyPlaylistBody(isSmart: true),
+            child: PlaylistEmptyBody(isSmart: true),
           )
         else
           SliverPadding(
@@ -797,4 +797,3 @@ class _SmartPlaylistBody extends ConsumerWidget {
     );
   }
 }
-
