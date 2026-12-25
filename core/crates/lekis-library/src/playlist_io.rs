@@ -1130,6 +1130,7 @@ mod tests {
         let rules = crate::SmartRules {
             root: crate::RuleGroup::All(vec![]),
             limit: None,
+            limit_percent: None,
             sort: None,
             sort_desc: false,
         };
@@ -1227,6 +1228,7 @@ mod tests {
         let rules = crate::SmartRules {
             root: crate::RuleGroup::All(vec![]),
             limit: None,
+            limit_percent: None,
             sort: None,
             sort_desc: false,
         };

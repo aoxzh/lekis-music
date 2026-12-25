@@ -14,8 +14,10 @@
 //! - **特权端口**：库默认从 300-1023 的本地端口发起连接（NFS 服务器常要求
 //!   `insecure` 或特权端口），Windows 上普通用户绑不了低端口，所以**默认关掉**，
 //!   需要时用 `?privileged=1` 打开（Linux/Android 上有 root 才行）。
-//! - **认证**：AUTH_NULL（匿名）。NFS 的 AUTH_UNIX 要自己拼 uid/gid 列表，
-//!   `nfs3_client` 只暴露 `credential: opaque_auth`，暂不实现（见 `TODO(nfs-auth)`）。
+//! - **认证**：默认 `AUTH_NULL`（匿名）；支持 `AUTH_UNIX`（通过 URL 查询参数
+//!   `?uid=1000&gid=1000`、`?gids=100,200`、`?machinename=lekis` 或 `?auth=unix` 开启）。
+//! - **连接池与断线自愈**：使用有界连接池（默认上限 4 条并发 TCP RPC 连接）避免单锁队头阻塞；
+//!   传输 / 句柄失效错误立即丢弃死会话，并对幂等读/列目录/`stat` 执行一次干净的重连重试。
 //! - **凭据不进日志**：NFSv3 本身没有密码，tracing 只输出主机和导出路径。
 //!
 //! 读写实现说明：
@@ -34,15 +36,24 @@ use nfs3_client::nfs3_types::nfs3;
 use nfs3_client::nfs3_types::nfs3::{
     fattr3, filename3, ftype3, nfs_fh3, nfsstat3, stable_how, Nfs3Option,
 };
+use nfs3_client::nfs3_types::rpc::{auth_unix, opaque_auth};
 use nfs3_client::nfs3_types::xdr_codec::Opaque;
 use nfs3_client::tokio::{TokioConnector, TokioIo};
 use nfs3_client::{ConnectError, Nfs3Connection, Nfs3ConnectionBuilder, RpcError};
 use std::ops::Range;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Arc;
 use tokio::net::TcpStream;
-use tokio::sync::Mutex;
+use tokio::sync::{Mutex, Semaphore};
 
 /// portmapper 的默认端口（RFC 1057 里写死的 111）。
 const PMAP_PORT: u16 = 111;
+
+/// 有界 NFS 连接池容量（消除单连接队头阻塞，让并发扫描/播放实际生效）。
+const NFS_POOL_SIZE: usize = 4;
+
+/// 原子写临时文件名序列号。
+static NFS_TMP_SEQ: AtomicU64 = AtomicU64::new(0);
 
 /// 单次 `READ` 的最大字节数。NFSv3 服务器一般只接受 32 KiB ~ 1 MiB，
 /// 超出会在协议层被截断成一次短读，所以这里取 1 MiB 并靠循环补满。
@@ -56,6 +67,25 @@ const READDIR_COUNT: u32 = 64 * 1024;
 
 /// 单个目录最多返回多少个条目（防御性上限，防止服务器 cookie 不前进时死循环）。
 const MAX_ENTRIES: usize = 200_000;
+
+/// NFSv3 RPC 认证方式。
+#[derive(Clone, Debug, PartialEq, Eq, Default)]
+enum NfsAuth {
+    /// 匿名（`AUTH_NULL`，默认回退）。
+    #[default]
+    Null,
+    /// Unix 凭据（`AUTH_UNIX` / `AUTH_SYS`）。
+    Unix {
+        /// 用户 UID。
+        uid: u32,
+        /// 主组 GID。
+        gid: u32,
+        /// 附加组 GID 列表（RFC 5531 上限 16 个）。
+        gids: Vec<u32>,
+        /// 客户端主机名。
+        machinename: String,
+    },
+}
 
 /// NFS 源的连接参数。
 ///
@@ -77,14 +107,18 @@ struct NfsTarget {
     privileged: bool,
     /// 导出里的子目录（`?subdir=`，`/` 分隔、无首尾 `/`，空串表示导出根）。
     subdir: String,
+    /// RPC 认证方式（默认 `AUTH_NULL`，配置 `uid`/`gid`/`auth=unix` 时使用 `AUTH_UNIX`）。
+    auth: NfsAuth,
 }
 
 /// NFS 文件系统。
 pub struct NfsVfs {
     /// 连接参数。
     target: NfsTarget,
-    /// 懒惰建立的会话。
-    session: Mutex<Option<NfsSession>>,
+    /// 空闲会话池（取出后在锁外并发执行 RPC，用完归还；传输错误时丢弃死会话）。
+    pool: Mutex<Vec<NfsSession>>,
+    /// 限制最大并发连接数的信号量。
+    permits: Arc<Semaphore>,
 }
 
 /// 建立好的一对 RPC 连接。
@@ -101,7 +135,8 @@ impl NfsVfs {
     /// 可选查询参数：
     /// - `pmport=111`：portmapper 端口；
     /// - `mountport=xxx`、`nfsport=xxx`：跳过 portmapper 直接指定端口；
-    /// - `privileged=1`：从特权端口发起连接（需要 root/管理员）。
+    /// - `privileged=1`：从特权端口发起连接（需要 root/管理员）；
+    /// - `uid=1000`、`gid=1000`、`gids=100,200`、`machinename=lekis`、`auth=unix`：启用 `AUTH_UNIX`。
     ///
     /// 只做参数解析，**不发网络请求**（真正挂载推迟到第一次访问）。
     pub fn connect(url: &str) -> Result<Self> {
@@ -111,35 +146,76 @@ impl NfsVfs {
             host = %target.host,
             export = %target.export,
             pmap_port = target.pmap_port,
+            auth_unix = matches!(target.auth, NfsAuth::Unix { .. }),
             "配置 NFS 源"
         );
         Ok(Self {
             target,
-            session: Mutex::new(None),
+            pool: Mutex::new(Vec::new()),
+            permits: Arc::new(Semaphore::new(NFS_POOL_SIZE)),
         })
     }
 
-    /// 取得会话；没有就建立一个。
+    /// 从连接池借出一条会话并在锁外执行 `f`；若遇到传输/句柄失效错误，丢弃死会话。
     ///
-    /// 失败不缓存：下次调用会重新挂载，避免一次网络抖动让源永久失效。
-    async fn with_session<T, F>(&self, f: F) -> Result<T>
+    /// 当 `idempotent` 为真时，丢弃死会话后会重新挂载并重试一次；
+    /// 非幂等写操作丢弃死会话后直接返回错误，保证下次调用不再粘死连接。
+    async fn with_session<T, F>(&self, idempotent: bool, mut f: F) -> Result<T>
     where
-        F: for<'a> FnOnce(
+        F: for<'a> FnMut(
             &'a mut Nfs3Connection<TokioIo<TcpStream>>,
             &'a nfs_fh3,
         ) -> futures_util::future::BoxFuture<'a, Result<T>>,
     {
-        let mut guard = self.session.lock().await;
-        if guard.is_none() {
-            *guard = Some(self.mount().await?);
-        }
-        let session = match guard.as_mut() {
-            Some(s) => s,
-            None => {
-                return Err(LekisError::internal("NFS 会话在挂载后消失"));
-            }
+        let _permit = self
+            .permits
+            .acquire()
+            .await
+            .map_err(|_| LekisError::internal("NFS 连接池信号量已关闭"))?;
+
+        let mut session = match self.pool.lock().await.pop() {
+            Some(existing) => existing,
+            None => self.mount().await?,
         };
-        f(&mut session.conn, &session.root).await
+
+        match f(&mut session.conn, &session.root).await {
+            Ok(value) => {
+                self.pool.lock().await.push(session);
+                Ok(value)
+            }
+            Err(err) if is_nfs_transport_error(&err) => {
+                tracing::debug!(
+                    target: "vfs::nfs",
+                    host = %self.target.host,
+                    error = %err,
+                    idempotent,
+                    "NFS 会话传输/句柄异常，丢弃死连接"
+                );
+                // 丢弃死连接，不放回连接池。
+                drop(session);
+                if !idempotent {
+                    return Err(err);
+                }
+                let mut fresh = self.mount().await?;
+                match f(&mut fresh.conn, &fresh.root).await {
+                    Ok(value) => {
+                        self.pool.lock().await.push(fresh);
+                        Ok(value)
+                    }
+                    Err(retry_err) => {
+                        if !is_nfs_transport_error(&retry_err) {
+                            self.pool.lock().await.push(fresh);
+                        }
+                        Err(retry_err)
+                    }
+                }
+            }
+            Err(err) => {
+                // 协议层业务错误（如 NotFound / PermissionDenied）连接本身仍健康，可复用。
+                self.pool.lock().await.push(session);
+                Err(err)
+            }
+        }
     }
 
     /// 真正去 mountd 那里挂载导出目录，并记下根文件句柄。
@@ -149,7 +225,8 @@ impl NfsVfs {
         let mut builder =
             Nfs3ConnectionBuilder::new(TokioConnector, host.as_str(), &self.target.export)
                 .portmapper_port(self.target.pmap_port)
-                .connect_from_privileged_port(self.target.privileged);
+                .connect_from_privileged_port(self.target.privileged)
+                .credential(build_credential(&self.target.auth));
         if let Some(port) = self.target.mount_port {
             builder = builder.mount_port(port);
         }
@@ -176,6 +253,37 @@ impl NfsVfs {
     }
 }
 
+/// 根据配置构造 RPC `opaque_auth` 凭据（默认 `AUTH_NULL`，配置时使用 `AUTH_UNIX`）。
+fn build_credential(auth: &NfsAuth) -> opaque_auth<'static> {
+    match auth {
+        NfsAuth::Null => opaque_auth::default(),
+        NfsAuth::Unix {
+            uid,
+            gid,
+            gids,
+            machinename,
+        } => {
+            let stamp = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| (d.as_secs() & 0xffff_ffff) as u32)
+                .unwrap_or(0);
+            let cred = auth_unix {
+                stamp,
+                machinename: Opaque::owned(machinename.as_bytes().to_vec()),
+                uid: *uid,
+                gid: *gid,
+                gids: gids.iter().copied().take(16).collect(),
+            };
+            opaque_auth::auth_unix(&cred)
+        }
+    }
+}
+
+/// 判断一个 NFS 错误是否意味着连接断开或句柄失效，需要丢弃当前连接。
+fn is_nfs_transport_error(err: &LekisError) -> bool {
+    matches!(err.code, ErrorCode::Network | ErrorCode::Io)
+}
+
 #[async_trait]
 impl Vfs for NfsVfs {
     fn kind(&self) -> SourceKind {
@@ -188,14 +296,15 @@ impl Vfs for NfsVfs {
             watch: false,
             // NFS 的目录 mtime 由服务器维护，是可靠的。
             reliable_dir_mtime: true,
-            // RPC 是「一问一答」的，并发太高只会排在同一对 socket 上。
-            suggested_concurrency: 8,
+            // 与连接池大小匹配：每条连接独立 TCP socket 并发执行 RPC。
+            suggested_concurrency: NFS_POOL_SIZE,
         }
     }
 
     async fn list_dir(&self, dir: &VfsPath) -> Result<Vec<DirEntry>> {
         let dir = dir.clone();
-        self.with_session(move |conn, root| {
+        self.with_session(true, move |conn, root| {
+            let dir = dir.clone();
             Box::pin(async move {
                 let fh = resolve_fh(conn, root, &dir).await?;
                 let attrs = getattr(conn, &fh).await?;
@@ -240,7 +349,8 @@ impl Vfs for NfsVfs {
 
     async fn stat(&self, path: &VfsPath) -> Result<FileMeta> {
         let path = path.clone();
-        self.with_session(move |conn, root| {
+        self.with_session(true, move |conn, root| {
+            let path = path.clone();
             Box::pin(async move {
                 let fh = resolve_fh(conn, root, &path).await?;
                 let attrs = getattr(conn, &fh).await?;
@@ -262,7 +372,9 @@ impl Vfs for NfsVfs {
             return Ok(Bytes::new());
         }
         let path = path.clone();
-        self.with_session(move |conn, root| {
+        self.with_session(true, move |conn, root| {
+            let path = path.clone();
+            let range = range.clone();
             Box::pin(async move {
                 let fh = resolve_fh(conn, root, &path).await?;
                 let mut out = Vec::with_capacity(usize::try_from(want).unwrap_or(0).min(8 << 20));
@@ -303,7 +415,10 @@ impl Vfs for NfsVfs {
 
     async fn write_atomic(&self, path: &VfsPath, data: Bytes) -> Result<()> {
         let path = path.clone();
-        self.with_session(move |conn, root| {
+        let seq = NFS_TMP_SEQ.fetch_add(1, Ordering::Relaxed);
+        self.with_session(false, move |conn, root| {
+            let path = path.clone();
+            let data = data.clone();
             Box::pin(async move {
                 let parent = path.parent().unwrap_or_else(VfsPath::root);
                 let name = path
@@ -311,8 +426,8 @@ impl Vfs for NfsVfs {
                     .ok_or_else(|| LekisError::invalid(format!("NFS: 目标不是文件：{path}")))?;
                 let parent_fh = resolve_fh(conn, root, &parent).await?;
 
-                // 1) 在同一个目录里建临时文件（同目录才能保证 rename 是原子的）。
-                let tmp_name = format!("{name}.lekis-tmp");
+                // 1) 在同一个目录里建唯一临时文件（同目录才能保证 rename 是原子的）。
+                let tmp_name = format!("{name}.{}-{seq}.lekis-tmp", std::process::id());
                 let create = nfs3::CREATE3args {
                     where_: nfs3::diropargs3 {
                         dir: parent_fh.clone(),
@@ -372,7 +487,8 @@ impl Vfs for NfsVfs {
             return Err(LekisError::invalid("NFS: 不能删除根目录"));
         }
         let path = path.clone();
-        self.with_session(move |conn, root| {
+        self.with_session(false, move |conn, root| {
+            let path = path.clone();
             Box::pin(async move {
                 let parent = path.parent().unwrap_or_else(VfsPath::root);
                 let name = path
@@ -390,7 +506,8 @@ impl Vfs for NfsVfs {
             return Ok(());
         }
         let dir = dir.clone();
-        self.with_session(move |conn, root| {
+        self.with_session(true, move |conn, root| {
+            let dir = dir.clone();
             Box::pin(async move {
                 let mut current = root.clone();
                 for seg in dir.as_str().split('/').filter(|s| !s.is_empty()) {
@@ -906,7 +1023,14 @@ fn parse_nfs_target(url: &str, require_export: bool) -> Result<NfsTarget> {
         export,
         privileged: false,
         subdir: String::new(),
+        auth: NfsAuth::Null,
     };
+
+    let mut auth_mode: Option<&str> = None;
+    let mut uid: Option<u32> = None;
+    let mut gid: Option<u32> = None;
+    let mut gids: Vec<u32> = Vec::new();
+    let mut machinename: Option<String> = None;
 
     for pair in query.split('&').filter(|s| !s.is_empty()) {
         let (key, value) = match pair.split_once('=') {
@@ -922,6 +1046,32 @@ fn parse_nfs_target(url: &str, require_export: bool) -> Result<NfsTarget> {
             "mountport" => target.mount_port = parse_port(Some(value))?,
             "nfsport" => target.nfs_port = parse_port(Some(value))?,
             "privileged" => target.privileged = matches!(value, "1" | "true" | "yes"),
+            "uid" if !value.is_empty() => {
+                uid = Some(
+                    value
+                        .parse::<u32>()
+                        .map_err(|_| LekisError::invalid(format!("NFS uid 不合法：{value}")))?,
+                );
+            }
+            "gid" if !value.is_empty() => {
+                gid = Some(
+                    value
+                        .parse::<u32>()
+                        .map_err(|_| LekisError::invalid(format!("NFS gid 不合法：{value}")))?,
+                );
+            }
+            "gids" if !value.is_empty() => {
+                for raw_gid in value.split(',').filter(|s| !s.is_empty()) {
+                    let parsed = raw_gid.parse::<u32>().map_err(|_| {
+                        LekisError::invalid(format!("NFS 附加 gid 不合法：{raw_gid}"))
+                    })?;
+                    gids.push(parsed);
+                }
+            }
+            "machinename" if !value.is_empty() => {
+                machinename = Some(percent_decode(value));
+            }
+            "auth" => auth_mode = Some(value),
             "subdir" => {
                 let raw = percent_decode(&value.replace('+', " "));
                 target.subdir = VfsPath::parse(&raw)
@@ -932,6 +1082,25 @@ fn parse_nfs_target(url: &str, require_export: bool) -> Result<NfsTarget> {
             // 未知参数忽略：源配置里可能带着给别的后端用的选项。
             _ => {}
         }
+    }
+
+    let wants_unix = match auth_mode.map(str::to_ascii_lowercase).as_deref() {
+        Some("unix" | "sys" | "auth_unix") => true,
+        Some("null" | "none" | "auth_null" | "") => false,
+        Some(other) => {
+            return Err(LekisError::invalid(format!(
+                "NFS auth 参数不支持：{other}（支持 null / unix）"
+            )))
+        }
+        None => uid.is_some() || gid.is_some() || !gids.is_empty(),
+    };
+    if wants_unix {
+        target.auth = NfsAuth::Unix {
+            uid: uid.unwrap_or(0),
+            gid: gid.unwrap_or(0),
+            gids,
+            machinename: machinename.unwrap_or_else(|| "lekis".to_string()),
+        };
     }
 
     Ok(target)
@@ -1132,5 +1301,38 @@ mod tests {
         assert_eq!(decode_name(&name.0).as_deref(), Some("中文.flac"));
         let bad = Opaque::borrowed(&[0xff, 0xfe]);
         assert!(decode_name(&bad).is_none());
+    }
+
+    #[test]
+    fn auth_unix_query_and_credential_building() {
+        use nfs3_client::nfs3_types::rpc::auth_flavor;
+
+        let default_t = parse_nfs_url("nfs://nas/export").expect("default auth");
+        assert_eq!(default_t.auth, NfsAuth::Null);
+        let null_cred = build_credential(&default_t.auth);
+        assert_eq!(null_cred.flavor, auth_flavor::AUTH_NULL);
+
+        let unix_t =
+            parse_nfs_url("nfs://nas/export?uid=1000&gid=100&gids=20,30&machinename=studio")
+                .expect("unix auth");
+        assert_eq!(
+            unix_t.auth,
+            NfsAuth::Unix {
+                uid: 1000,
+                gid: 100,
+                gids: vec![20, 30],
+                machinename: "studio".into(),
+            }
+        );
+        let unix_cred = build_credential(&unix_t.auth);
+        assert_eq!(unix_cred.flavor, auth_flavor::AUTH_UNIX);
+        assert!(!unix_cred.body.as_ref().is_empty());
+
+        let explicit_null =
+            parse_nfs_url("nfs://nas/export?auth=null&uid=1000").expect("explicit null");
+        assert_eq!(explicit_null.auth, NfsAuth::Null);
+
+        assert!(parse_nfs_url("nfs://nas/export?uid=abc").is_err());
+        assert!(parse_nfs_url("nfs://nas/export?auth=kerberos").is_err());
     }
 }

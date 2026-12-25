@@ -20,11 +20,30 @@ use async_trait::async_trait;
 use bytes::Bytes;
 use lekis_types::{ErrorCode, LekisError, Result, SourceKind};
 use std::ops::Range;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Arc;
 use std::time::UNIX_EPOCH;
-use tokio::sync::Mutex;
+use tokio::sync::{mpsc, Mutex};
 
 /// 默认 SMB 端口。
 const DEFAULT_PORT: u16 = 445;
+
+/// 顺序读取复用的 `FileReader` 句柄缓存上限。
+const READER_CACHE_CAPACITY: usize = 8;
+
+/// 单调递增计数器，用于为 `write_atomic` 生成唯一临时名。
+static SMB_TMP_SEQ: AtomicU64 = AtomicU64::new(0);
+
+/// SMB2 `CHANGE_NOTIFY` 目录监听句柄：drop 时自动中止监听任务并关闭远端句柄。
+pub struct SmbFolderWatcher {
+    task: tokio::task::JoinHandle<()>,
+}
+
+impl Drop for SmbFolderWatcher {
+    fn drop(&mut self) {
+        self.task.abort();
+    }
+}
 
 /// `smb://[user[:pass@]host[:port]/share/path` 解析结果。
 ///
@@ -45,9 +64,29 @@ struct SmbTarget {
 }
 
 /// 已建立的 SMB 会话。
+///
+/// `Tree` 包在 `Arc` 中、`Connection` 本身是 `Arc` 支撑的轻量多路复用句柄，
+/// 拿到 `Arc<SmbSession>` 后即可立即释放互斥锁，并发执行目录列举 / `stat` / 读取，
+/// 消除单锁队头阻塞。
 struct SmbSession {
-    client: smb2::SmbClient,
-    tree: smb2::Tree,
+    /// 保活客户端（含底层自动重连 reviver）。
+    _client: smb2::SmbClient,
+    /// 共享树句柄。
+    tree: Arc<smb2::Tree>,
+    /// 多路复用连接句柄（克隆廉价）。
+    conn: smb2::client::Connection,
+    /// 会话代次，用于安全失效（避免误清已被其它并发任务重建的新会话）。
+    generation: u64,
+}
+
+/// 缓存的顺序读文件句柄。
+struct CachedReader {
+    /// 远端路径（share 内）。
+    path: String,
+    /// 归属会话代次。
+    generation: u64,
+    /// 可并发 `read_at` 的读句柄。
+    reader: Arc<smb2::FileReader>,
 }
 
 /// SMB 文件系统。
@@ -56,8 +95,12 @@ pub struct SmbVfs {
     target: SmbTarget,
     /// 密码（来自 `open()` 参数优先）。
     password: String,
-    /// 懒惰建立的会话。
-    session: Mutex<Option<SmbSession>>,
+    /// 懒惰建立的共享会话（仅在连接 / 失效时短时加锁，网络 I/O 全在锁外并发执行）。
+    session: Mutex<Option<Arc<SmbSession>>>,
+    /// 会话代次生成器。
+    next_gen: AtomicU64,
+    /// 顺序读句柄 LRU 缓存（减少连续 `read_range` 反复 CREATE/CLOSE 往返）。
+    readers: Mutex<Vec<CachedReader>>,
 }
 
 impl SmbVfs {
@@ -82,6 +125,8 @@ impl SmbVfs {
             target,
             password,
             session: Mutex::new(None),
+            next_gen: AtomicU64::new(1),
+            readers: Mutex::new(Vec::new()),
         })
     }
 
@@ -97,36 +142,237 @@ impl SmbVfs {
         }
     }
 
-    /// 确保会话已建立，并在锁内执行 `f`。
-    ///
-    /// 连接失败时不缓存失败状态，下次调用会重连（NAS 重启、Wi-Fi 漫游后自愈）。
-    async fn with_session<T, F>(&self, f: F) -> Result<T>
-    where
-        F: for<'a> FnOnce(
-            &'a mut smb2::SmbClient,
-            &'a mut smb2::Tree,
-        ) -> futures_util::future::BoxFuture<'a, smb2::Result<T>>,
-    {
+    /// 取得当前会话，没有则建立新会话。拿到 `Arc<SmbSession>` 后即刻释放锁。
+    async fn get_or_connect(&self) -> Result<Arc<SmbSession>> {
         let mut guard = self.session.lock().await;
-        if guard.is_none() {
-            tracing::debug!(target: "vfs::smb", addr = %self.target.addr, "建立 SMB 会话");
-            // 和 list_shares 走同一套映射：主机不可达是 network，不是 io。
-            let mut client = smb2::connect(&self.target.addr, &self.target.user, &self.password)
-                .await
-                .map_err(smb_auth_err)?;
-            let tree = client
-                .connect_share(&self.target.share)
-                .await
-                .map_err(smb_auth_err)?;
-            *guard = Some(SmbSession { client, tree });
+        if let Some(existing) = guard.as_ref() {
+            return Ok(Arc::clone(existing));
         }
-        let session = guard
-            .as_mut()
-            .ok_or_else(|| LekisError::internal("smb: 会话初始化失败（内部状态异常）"))?;
-        f(&mut session.client, &mut session.tree)
+        tracing::debug!(target: "vfs::smb", addr = %self.target.addr, "建立 SMB 会话");
+        let config = smb2::ClientConfig {
+            addr: self.target.addr.clone(),
+            username: self.target.user.clone(),
+            password: self.password.clone(),
+            auto_reconnect: true,
+            ..smb2::ClientConfig::default()
+        };
+        let mut client = smb2::SmbClient::connect(config)
             .await
-            .map_err(smb_err)
+            .map_err(smb_auth_err)?;
+        let tree = client
+            .connect_share(&self.target.share)
+            .await
+            .map_err(smb_auth_err)?;
+        let conn = client.connection_for(&tree).map_err(smb_auth_err)?;
+        let generation = self.next_gen.fetch_add(1, Ordering::Relaxed);
+        let session = Arc::new(SmbSession {
+            _client: client,
+            tree: Arc::new(tree),
+            conn,
+            generation,
+        });
+        *guard = Some(Arc::clone(&session));
+        Ok(session)
     }
+
+    /// 传输/会话异常时清空死会话与关联读句柄（仅在代次匹配时清理，避免误清已重建的新会话）。
+    async fn invalidate_session(&self, generation: u64) {
+        {
+            let mut guard = self.session.lock().await;
+            if guard.as_ref().is_some_and(|s| s.generation == generation) {
+                *guard = None;
+            }
+        }
+        let mut readers = self.readers.lock().await;
+        readers.retain(|entry| entry.generation != generation);
+    }
+
+    /// 淘汰指定路径的缓存读句柄（写/删前调用，避免触发 `STATUS_SHARING_VIOLATION`）。
+    async fn evict_reader(&self, remote: &str) {
+        let removed: Vec<Arc<smb2::FileReader>> = {
+            let mut readers = self.readers.lock().await;
+            let mut evicted = Vec::new();
+            let mut idx = 0;
+            while idx < readers.len() {
+                if readers[idx].path == remote {
+                    evicted.push(readers.remove(idx).reader);
+                } else {
+                    idx += 1;
+                }
+            }
+            evicted
+        };
+        // 若没有其它并发读在使用，句柄会在 drop 时关闭。
+        drop(removed);
+    }
+
+    /// 获取或打开缓存的 `FileReader`（打开和读取都在会话锁外执行）。
+    async fn get_or_open_reader(
+        &self,
+        session: &Arc<SmbSession>,
+        remote: &str,
+    ) -> smb2::Result<Arc<smb2::FileReader>> {
+        {
+            let mut readers = self.readers.lock().await;
+            if let Some(pos) = readers
+                .iter()
+                .position(|r| r.path == remote && r.generation == session.generation)
+            {
+                let entry = readers.remove(pos);
+                if entry.reader.is_current() {
+                    let reader = Arc::clone(&entry.reader);
+                    readers.push(entry);
+                    return Ok(reader);
+                }
+            }
+        }
+
+        let reader = Arc::new(
+            session
+                .tree
+                .open_file_reader(session.conn.clone(), remote)
+                .await?,
+        );
+        {
+            let mut readers = self.readers.lock().await;
+            // 替换旧条目（若有）并按 LRU 保持容量上限。
+            readers.retain(|r| !(r.path == remote && r.generation == session.generation));
+            if readers.len() >= READER_CACHE_CAPACITY {
+                readers.remove(0);
+            }
+            readers.push(CachedReader {
+                path: remote.to_string(),
+                generation: session.generation,
+                reader: Arc::clone(&reader),
+            });
+        }
+        Ok(reader)
+    }
+
+    /// 在锁外并发执行 SMB 操作；遇到传输 / 会话失效时自动清理死会话。
+    ///
+    /// 当 `idempotent` 为真时，会干净地重连一次并重试；非幂等写操作只清理死会话不盲目重放。
+    async fn with_session<T, F>(&self, idempotent: bool, mut f: F) -> Result<T>
+    where
+        F: FnMut(Arc<SmbSession>) -> futures_util::future::BoxFuture<'static, smb2::Result<T>>,
+    {
+        let session = self.get_or_connect().await?;
+        match f(Arc::clone(&session)).await {
+            Ok(value) => Ok(value),
+            Err(err) if is_smb_transport_error(&err) => {
+                tracing::debug!(
+                    target: "vfs::smb",
+                    addr = %self.target.addr,
+                    kind = ?err.kind(),
+                    idempotent,
+                    "SMB 会话异常，清理死会话"
+                );
+                self.invalidate_session(session.generation).await;
+                if !idempotent {
+                    return Err(smb_err(err));
+                }
+                let fresh = self.get_or_connect().await?;
+                match f(Arc::clone(&fresh)).await {
+                    Ok(value) => Ok(value),
+                    Err(retry_err) => {
+                        if is_smb_transport_error(&retry_err) {
+                            self.invalidate_session(fresh.generation).await;
+                        }
+                        Err(smb_err(retry_err))
+                    }
+                }
+            }
+            Err(err) => Err(smb_err(err)),
+        }
+    }
+
+    /// 通过 SMB2 `CHANGE_NOTIFY` 递归监听共享根目录下的文件变更。
+    ///
+    /// 返回的 [`SmbFolderWatcher`] 在 drop 时自动取消监听；当服务器上报缓冲区溢出
+    /// (`STATUS_NOTIFY_ENUM_DIR`) 时会推送根目录路径，提示上层执行一次增量扫描。
+    pub async fn watch(&self) -> Result<(SmbFolderWatcher, mpsc::UnboundedReceiver<Vec<VfsPath>>)> {
+        let session = self.get_or_connect().await?;
+        let mut conn = session.conn.clone();
+        let watch_root = self.target.root.clone();
+        let mut watcher = session
+            .tree
+            .watch(&mut conn, &watch_root, true)
+            .await
+            .map_err(smb_err)?;
+        let (tx, rx) = mpsc::unbounded_channel();
+        let addr = self.target.addr.clone();
+        let task = tokio::spawn(async move {
+            loop {
+                match watcher.next_events().await {
+                    Ok(events) => {
+                        let paths: Vec<VfsPath> = events
+                            .into_iter()
+                            .filter_map(|ev| VfsPath::parse(&ev.filename))
+                            .filter(|p| !is_ignored_smb_watch_path(p))
+                            .collect();
+                        if !paths.is_empty() && tx.send(paths).is_err() {
+                            break;
+                        }
+                    }
+                    Err(smb2::Error::Protocol { status, .. })
+                        if status == smb2::types::status::NtStatus::NOTIFY_ENUM_DIR =>
+                    {
+                        // 变更数量超过单次缓冲区上限：发根目录通知上层全量比对。
+                        if tx.send(vec![VfsPath::root()]).is_err() {
+                            break;
+                        }
+                    }
+                    Err(err) => {
+                        tracing::debug!(
+                            target: "vfs::smb::watch",
+                            addr = %addr,
+                            error = %err,
+                            "SMB CHANGE_NOTIFY 监听结束"
+                        );
+                        break;
+                    }
+                }
+            }
+            let _ = watcher.close().await;
+        });
+        Ok((SmbFolderWatcher { task }, rx))
+    }
+}
+
+/// 忽略 SMB 监听里的内部临时路径（与本地监听保持一致）。
+fn is_ignored_smb_watch_path(path: &VfsPath) -> bool {
+    for seg in path.as_str().split('/') {
+        if seg == ".lekis"
+            || seg == "@eaDir"
+            || seg == ".lekis-meta.json"
+            || seg.ends_with(".lekis-tmp")
+            || seg.ends_with(".lekis-tags-backup.json")
+        {
+            return true;
+        }
+    }
+    false
+}
+
+/// 判断一个 `smb2::Error` 是否属于连接/会话失效（需要清理死会话并可触发幂等重试）。
+fn is_smb_transport_error(err: &smb2::Error) -> bool {
+    matches!(
+        err.kind(),
+        smb2::ErrorKind::ConnectionLost
+            | smb2::ErrorKind::TimedOut
+            | smb2::ErrorKind::SessionExpired
+            | smb2::ErrorKind::Io
+    ) || matches!(
+        err,
+        smb2::Error::Protocol { status, .. }
+            if matches!(
+                *status,
+                smb2::types::status::NtStatus::USER_SESSION_DELETED
+                    | smb2::types::status::NtStatus::NETWORK_SESSION_EXPIRED
+                    | smb2::types::status::NtStatus::NETWORK_NAME_DELETED
+                    | smb2::types::status::NtStatus::FILE_CLOSED
+            )
+    )
 }
 
 #[async_trait]
@@ -138,7 +384,7 @@ impl Vfs for SmbVfs {
     fn capabilities(&self) -> VfsCapabilities {
         VfsCapabilities {
             writable: true,
-            watch: false,
+            watch: true,
             // NTFS / Samba 的目录 mtime 在增删条目时会更新，可以用于增量扫描剪枝。
             reliable_dir_mtime: true,
             suggested_concurrency: 8,
@@ -148,8 +394,12 @@ impl Vfs for SmbVfs {
     async fn list_dir(&self, dir: &VfsPath) -> Result<Vec<DirEntry>> {
         let remote = self.remote_path(dir)?;
         let entries = self
-            .with_session(move |client, tree| {
-                Box::pin(async move { client.list_directory(tree, &remote).await })
+            .with_session(true, move |session| {
+                let remote = remote.clone();
+                Box::pin(async move {
+                    let mut conn = session.conn.clone();
+                    session.tree.list_directory(&mut conn, &remote).await
+                })
             })
             .await?;
         let mut out = Vec::with_capacity(entries.len());
@@ -177,8 +427,12 @@ impl Vfs for SmbVfs {
     async fn stat(&self, path: &VfsPath) -> Result<FileMeta> {
         let remote = self.remote_path(path)?;
         let info = self
-            .with_session(move |client, tree| {
-                Box::pin(async move { client.stat(tree, &remote).await })
+            .with_session(true, move |session| {
+                let remote = remote.clone();
+                Box::pin(async move {
+                    let mut conn = session.conn.clone();
+                    session.tree.stat(&mut conn, &remote).await
+                })
             })
             .await?;
         Ok(FileMeta {
@@ -201,40 +455,82 @@ impl Vfs for SmbVfs {
             return Ok(Bytes::new());
         }
         let remote = self.remote_path(path)?;
-        // 只借 `&mut client` 一会儿拿到句柄；`FileReader` 是 'static 的，
-        // 之后的分块读在锁外进行，多个并发读共享同一个 SMB 会话。
-        let reader = self
-            .with_session(move |client, tree| {
-                Box::pin(async move { client.open_file_reader(&*tree, &remote).await })
-            })
-            .await?;
-        let result = reader.read_at(range.start, want).await;
-        // 尽力关闭句柄，但不让关闭失败盖掉真正的读取错误。
-        let closed = reader.close().await;
-        let data = result.map_err(smb_err)?;
-        if let Err(e) = closed {
-            tracing::debug!(target: "vfs::smb", error = %e, "关闭读句柄失败");
+        let session = self.get_or_connect().await?;
+        let first_attempt: smb2::Result<Vec<u8>> = async {
+            let reader = self.get_or_open_reader(&session, &remote).await?;
+            reader.read_at(range.start, want).await
         }
-        Ok(Bytes::from(data))
+        .await;
+
+        match first_attempt {
+            Ok(data) => Ok(Bytes::from(data)),
+            Err(err) => {
+                // 任何读取错误先清掉缓存句柄（句柄失效 / 文件被替换）。
+                self.evict_reader(&remote).await;
+                let stale_or_transport = is_smb_transport_error(&err)
+                    || matches!(err.kind(), smb2::ErrorKind::FileChanged);
+                if !stale_or_transport {
+                    return Err(smb_err(err));
+                }
+                if is_smb_transport_error(&err) {
+                    self.invalidate_session(session.generation).await;
+                }
+                let fresh = self.get_or_connect().await?;
+                let reader = match self.get_or_open_reader(&fresh, &remote).await {
+                    Ok(r) => r,
+                    Err(e) => {
+                        if is_smb_transport_error(&e) {
+                            self.invalidate_session(fresh.generation).await;
+                        }
+                        return Err(smb_err(e));
+                    }
+                };
+                match reader.read_at(range.start, want).await {
+                    Ok(data) => Ok(Bytes::from(data)),
+                    Err(retry_err) => {
+                        self.evict_reader(&remote).await;
+                        if is_smb_transport_error(&retry_err) {
+                            self.invalidate_session(fresh.generation).await;
+                        }
+                        Err(smb_err(retry_err))
+                    }
+                }
+            }
+        }
     }
 
     async fn write_atomic(&self, path: &VfsPath, data: Bytes) -> Result<()> {
         if path.is_root() {
             return Err(LekisError::invalid("smb: 不能把文件写到共享根目录"));
         }
-        let tmp_path = VfsPath::parse(&format!("{}.lekis-tmp", path.as_str()))
-            .ok_or_else(|| LekisError::invalid("smb: 临时文件路径非法"))?;
+        let seq = SMB_TMP_SEQ.fetch_add(1, Ordering::Relaxed);
+        let tmp_path = VfsPath::parse(&format!(
+            "{}.{}-{seq}.lekis-tmp",
+            path.as_str(),
+            std::process::id()
+        ))
+        .ok_or_else(|| LekisError::invalid("smb: 临时文件路径非法"))?;
         let remote = self.remote_path(path)?;
         let tmp_remote = self.remote_path(&tmp_path)?;
-        let payload = data.to_vec();
+        // 写入前释放该路径可能残留的缓存读句柄，避免重命名遇到共享冲突。
+        self.evict_reader(&remote).await;
+        let payload = Arc::new(data.to_vec());
 
-        self.with_session(move |client, tree| {
+        self.with_session(false, move |session| {
+            let remote = remote.clone();
+            let tmp_remote = tmp_remote.clone();
+            let payload = Arc::clone(&payload);
             Box::pin(async move {
+                let mut conn = session.conn.clone();
                 // 先整块写临时文件（crate 内部按 MaxWriteSize 自动分包），再原子改名覆盖。
-                client.write_file(&*tree, &tmp_remote, &payload).await?;
-                client
+                session
+                    .tree
+                    .write_file(&mut conn, &tmp_remote, &payload)
+                    .await?;
+                session
+                    .tree
                     .rename_with(
-                        &*tree,
+                        &mut conn,
                         &tmp_remote,
                         &remote,
                         smb2::RenameOptions::new().replace_if_exists(true),
@@ -251,9 +547,12 @@ impl Vfs for SmbVfs {
             return Err(LekisError::invalid("smb: 不能删除共享根目录"));
         }
         let remote = self.remote_path(path)?;
-        self.with_session(move |client, tree| {
+        self.evict_reader(&remote).await;
+        self.with_session(false, move |session| {
+            let remote = remote.clone();
             Box::pin(async move {
-                match client.delete_file(&*tree, &remote).await {
+                let mut conn = session.conn.clone();
+                match session.tree.delete_file(&mut conn, &remote).await {
                     Ok(()) => Ok(()),
                     Err(e) if e.kind() == smb2::ErrorKind::NotFound => Ok(()),
                     Err(e) => Err(e),
@@ -273,10 +572,13 @@ impl Vfs for SmbVfs {
             prefix = prefix.join(part);
             remotes.push(self.remote_path(&prefix)?);
         }
-        self.with_session(move |client, tree| {
+        let remotes = Arc::new(remotes);
+        self.with_session(true, move |session| {
+            let remotes = Arc::clone(&remotes);
             Box::pin(async move {
-                for remote in &remotes {
-                    match client.create_directory(&*tree, remote).await {
+                let mut conn = session.conn.clone();
+                for remote in remotes.iter() {
+                    match session.tree.create_directory(&mut conn, remote).await {
                         Ok(()) => {}
                         // 已存在：MKCOL 语义，当成功。
                         Err(e) if e.kind() == smb2::ErrorKind::AlreadyExists => {}
@@ -309,7 +611,9 @@ fn smb_err(err: smb2::Error) -> LekisError {
         | smb2::ErrorKind::SigningRequired
         | smb2::ErrorKind::GuestSessionRefused => ErrorCode::Auth,
         smb2::ErrorKind::Unsupported => ErrorCode::Unsupported,
-        smb2::ErrorKind::TimedOut | smb2::ErrorKind::ConnectionLost => ErrorCode::Network,
+        smb2::ErrorKind::TimedOut
+        | smb2::ErrorKind::ConnectionLost
+        | smb2::ErrorKind::SessionExpired => ErrorCode::Network,
         smb2::ErrorKind::Cancelled => ErrorCode::Cancelled,
         smb2::ErrorKind::AlreadyExists
         | smb2::ErrorKind::IsADirectory
@@ -588,5 +892,20 @@ mod tests {
             command: smb2::types::Command::QueryInfo,
         });
         assert_eq!(not_found.code, ErrorCode::NotFound);
+        assert!(!is_smb_transport_error(&smb2::Error::Protocol {
+            status: smb2::types::status::NtStatus::OBJECT_NAME_NOT_FOUND,
+            command: smb2::types::Command::QueryInfo,
+        }));
+        assert!(is_smb_transport_error(&smb2::Error::Protocol {
+            status: smb2::types::status::NtStatus::USER_SESSION_DELETED,
+            command: smb2::types::Command::Read,
+        }));
+        assert!(vfs_for("smb://nas/music").capabilities().watch);
+        assert!(is_ignored_smb_watch_path(
+            &VfsPath::parse(".lekis/sync/dev/1.log.zst").unwrap()
+        ));
+        assert!(!is_ignored_smb_watch_path(
+            &VfsPath::parse("Album/01.flac").unwrap()
+        ));
     }
 }

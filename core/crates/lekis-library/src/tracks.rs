@@ -825,6 +825,25 @@ impl Library {
 
     /// 收藏的曲目（PL-02，`getStarred2` 用）。
     pub async fn list_loved(&self, offset: u32, limit: u32) -> Result<Vec<TrackRow>> {
+        self.query_loved_tracks(None, offset, limit).await
+    }
+
+    /// 按音源范围分页列出收藏的曲目（供按源视图分页加载）。
+    pub async fn list_loved_tracks_by_source(
+        &self,
+        scope: TrackSourceScope,
+        offset: u32,
+        limit: u32,
+    ) -> Result<Vec<TrackRow>> {
+        self.query_loved_tracks(Some(scope), offset, limit).await
+    }
+
+    async fn query_loved_tracks(
+        &self,
+        scope: Option<TrackSourceScope>,
+        offset: u32,
+        limit: u32,
+    ) -> Result<Vec<TrackRow>> {
         if limit == 0 || limit > TrackQuery::MAX_LIMIT {
             return Err(LekisError::invalid(format!(
                 "limit must be 1..={}",
@@ -838,11 +857,16 @@ impl Library {
              LEFT JOIN album a ON a.id = t.album_id
              WHERE u.loved = 1
              ORDER BY t.title_sort_key, t.id
-             LIMIT ?1 OFFSET ?2"
+             LIMIT ? OFFSET ?"
         );
+        let (sql, mut args) = crate::catalog::scoped_query(scope, &sql);
+        args.push(limit.into());
+        args.push(offset.into());
         self.read(move |c| {
-            let mut stmt = c.prepare_cached(&crate::catalog::query(&sql)).db()?;
-            let rows = stmt.query_map(params![limit, offset], map_track_row).db()?;
+            let mut stmt = c.prepare_cached(&sql).db()?;
+            let rows = stmt
+                .query_map(rusqlite::params_from_iter(args), map_track_row)
+                .db()?;
             rows.collect::<rusqlite::Result<Vec<_>>>().db()
         })
         .await
@@ -1125,6 +1149,145 @@ mod tests {
             lib.most_played(0).await.unwrap_err().code,
             lekis_types::ErrorCode::InvalidArgument
         );
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn source_scoped_artists_genres_and_loved_are_paged() -> Result<()> {
+        let lib = temp_library("source-scoped-browse")?;
+        let local_src = lib
+            .add_source(SourceConfig {
+                id: None,
+                kind: SourceKind::Local,
+                name: "local".into(),
+                addresses: vec![],
+                root_path: "/local".into(),
+                credential_ref: None,
+                options: BTreeMap::new(),
+                enabled: true,
+            })
+            .await?;
+        let nas_src = lib
+            .add_source(SourceConfig {
+                id: None,
+                kind: SourceKind::Smb,
+                name: "nas".into(),
+                addresses: vec!["smb://nas/music".into()],
+                root_path: "music".into(),
+                credential_ref: None,
+                options: BTreeMap::new(),
+                enabled: true,
+            })
+            .await?;
+
+        lib.upsert_scanned(vec![
+            ScannedFile {
+                source_id: local_src,
+                path: "l1.flac".into(),
+                size: 10,
+                mtime_ms: 1,
+                tags: ScannedTags {
+                    title: "Local A".into(),
+                    artists: vec!["Alpha".into()],
+                    genres: vec!["Rock".into(), "Indie".into()],
+                    duration_ms: 1000,
+                    ..Default::default()
+                },
+            },
+            ScannedFile {
+                source_id: local_src,
+                path: "l2.flac".into(),
+                size: 10,
+                mtime_ms: 1,
+                tags: ScannedTags {
+                    title: "Local B".into(),
+                    artists: vec!["Beta".into()],
+                    genres: vec!["Rock".into()],
+                    duration_ms: 1000,
+                    ..Default::default()
+                },
+            },
+            ScannedFile {
+                source_id: nas_src,
+                path: "n1.flac".into(),
+                size: 10,
+                mtime_ms: 1,
+                tags: ScannedTags {
+                    title: "Nas C".into(),
+                    artists: vec!["Gamma".into()],
+                    genres: vec!["Jazz".into()],
+                    duration_ms: 1000,
+                    ..Default::default()
+                },
+            },
+        ])
+        .await?;
+
+        // 全部标红心，测试按源分页收藏列表。
+        for row in lib
+            .list_track_rows(TrackQuery {
+                sort: TrackSort::Title,
+                offset: 0,
+                limit: 10,
+            })
+            .await?
+        {
+            let uid = lib.get_track(row.id).await?.uid;
+            lib.set_loved(uid, true).await?;
+        }
+
+        let local_artists_p1 = lib
+            .list_artists_by_source(TrackSourceScope::Local, 0, 1)
+            .await?;
+        let local_artists_p2 = lib
+            .list_artists_by_source(TrackSourceScope::Local, 1, 1)
+            .await?;
+        assert_eq!(local_artists_p1.len(), 1);
+        assert_eq!(local_artists_p2.len(), 1);
+        assert_eq!(local_artists_p1[0].name, "Alpha");
+        assert_eq!(local_artists_p2[0].name, "Beta");
+
+        let nas_artists = lib
+            .list_artists_by_source(TrackSourceScope::Nas, 0, 10)
+            .await?;
+        assert_eq!(nas_artists.len(), 1);
+        assert_eq!(nas_artists[0].name, "Gamma");
+
+        let local_genres_p1 = lib
+            .list_genres_by_source(TrackSourceScope::Local, 0, 1)
+            .await?;
+        let local_genres_p2 = lib
+            .list_genres_by_source(TrackSourceScope::Local, 1, 1)
+            .await?;
+        assert_eq!(local_genres_p1.len(), 1);
+        assert_eq!(local_genres_p1[0].name, "Rock");
+        assert_eq!(local_genres_p1[0].track_count, 2);
+        assert_eq!(local_genres_p2.len(), 1);
+        assert_eq!(local_genres_p2[0].name, "Indie");
+        assert_eq!(local_genres_p2[0].track_count, 1);
+
+        let nas_genres = lib
+            .list_genres_by_source(TrackSourceScope::Nas, 0, 10)
+            .await?;
+        assert_eq!(nas_genres.len(), 1);
+        assert_eq!(nas_genres[0].name, "Jazz");
+
+        let local_loved_p1 = lib
+            .list_loved_tracks_by_source(TrackSourceScope::Local, 0, 1)
+            .await?;
+        let local_loved_p2 = lib
+            .list_loved_tracks_by_source(TrackSourceScope::Local, 1, 1)
+            .await?;
+        assert_eq!(local_loved_p1.len(), 1);
+        assert_eq!(local_loved_p1[0].title, "Local A");
+        assert_eq!(local_loved_p2.len(), 1);
+        assert_eq!(local_loved_p2[0].title, "Local B");
+
+        let nas_loved = lib
+            .list_loved_tracks_by_source(TrackSourceScope::Nas, 0, 10)
+            .await?;
+        assert_eq!(nas_loved.len(), 1);
+        assert_eq!(nas_loved[0].title, "Nas C");
         Ok(())
     }
 }

@@ -295,6 +295,7 @@ fn rules(root: RuleGroup) -> SmartRules {
     SmartRules {
         root,
         limit: None,
+        limit_percent: None,
         sort: None,
         sort_desc: false,
     }
@@ -823,12 +824,12 @@ async fn nsp_style_json_parses() -> Result<()> {
 
 #[tokio::test]
 async fn nsp_unsupported_parts_are_reported() -> Result<()> {
-    // 认识但还不支持的 `.nsp` 操作符。
-    let err = SmartRules::parse(r#"{"all": [{"inTheLast": {"lastPlayed": 30}}]}"#)
+    // 未知的 `.nsp` 操作符。
+    let err = SmartRules::parse(r#"{"all": [{"bogusOp": {"lastPlayed": 30}}]}"#)
         .err()
         .map(|error| error.message)
         .unwrap_or_default();
-    assert!(err.contains("inTheLast"), "错误信息应当点名操作符: {err}");
+    assert!(err.contains("bogusOp"), "错误信息应当点名操作符: {err}");
 
     // 不支持的排序字段。
     let err = SmartRules::parse(r#"{"all": [], "sort": "random"}"#)
@@ -844,9 +845,13 @@ async fn nsp_unsupported_parts_are_reported() -> Result<()> {
         .unwrap_or_default();
     assert!(err.contains("vibe"), "错误信息应当点名字段: {err}");
 
-    // limitPercent 暂不支持。
+    // 越界的 limitPercent 必须拒绝。
     assert_eq!(
-        err_code(SmartRules::parse(r#"{"all": [], "limitPercent": 10}"#)),
+        err_code(SmartRules::parse(r#"{"all": [], "limitPercent": 0}"#)),
+        Some(ErrorCode::InvalidArgument)
+    );
+    assert_eq!(
+        err_code(SmartRules::parse(r#"{"all": [], "limitPercent": 101}"#)),
         Some(ErrorCode::InvalidArgument)
     );
     // 空的规则组。
@@ -854,6 +859,110 @@ async fn nsp_unsupported_parts_are_reported() -> Result<()> {
         err_code(SmartRules::parse("{}")),
         Some(ErrorCode::InvalidArgument)
     );
+    Ok(())
+}
+
+#[tokio::test]
+async fn nsp_extended_operators_and_limit_percent_evaluate_accurately() -> Result<()> {
+    let lib = temp_library("smart-nsp-extended")?;
+    let now = now_ms();
+    let day = 86_400_000i64;
+    let jan_10_2024 = parse_iso_timestamp_ms("2024-01-10", false).expect("date");
+    let jan_20_2024 = parse_iso_timestamp_ms("2024-01-20", false).expect("date");
+    seed_library(
+        &lib,
+        vec![
+            seed("u-a", "Alpha Song")
+                .artist("Band One")
+                .year(1985)
+                .added(jan_10_2024)
+                .last_played(now - 2 * day),
+            seed("u-b", "Beta Mix")
+                .artist("Band Two")
+                .year(1995)
+                .added(jan_20_2024)
+                .last_played(now - 60 * day),
+            seed("u-c", "Gamma Song")
+                .artist("Band Three")
+                .year(2005)
+                .added(now - 5 * day), // 从未播放（last_played = NULL）
+            seed("u-d", "Delta Outro")
+                .artist("Band Four")
+                .year(2015)
+                .added(now - 40 * day)
+                .last_played(now - 10 * day),
+        ],
+    )
+    .await?;
+
+    // startsWith & endsWith
+    let sw = SmartRules::parse(r#"{"startsWith": {"title": "Alpha"}}"#)?;
+    assert_eq!(
+        titles(&lib.evaluate_smart_rules(&sw, 0, 50).await?),
+        vec!["Alpha Song"]
+    );
+    let ew = SmartRules::parse(r#"{"endsWith": {"title": "Song"}}"#)?;
+    assert_eq!(
+        titles(&lib.evaluate_smart_rules(&ew, 0, 50).await?),
+        vec!["Alpha Song", "Gamma Song"]
+    );
+
+    // inTheLast & notInTheLast
+    let recent_played = SmartRules::parse(r#"{"inTheLast": {"lastPlayed": 15}}"#)?;
+    assert_eq!(
+        titles(&lib.evaluate_smart_rules(&recent_played, 0, 50).await?),
+        vec!["Alpha Song", "Delta Outro"]
+    );
+    let stale_or_unplayed = SmartRules::parse(r#"{"notInTheLast": {"lastPlayed": 15}}"#)?;
+    assert_eq!(
+        titles(&lib.evaluate_smart_rules(&stale_or_unplayed, 0, 50).await?),
+        vec!["Beta Mix", "Gamma Song"]
+    );
+
+    // before / earlierThan / after（支持 ISO 日期与年份）
+    let before = SmartRules::parse(r#"{"before": {"dateAdded": "2024-01-15"}}"#)?;
+    assert_eq!(
+        titles(&lib.evaluate_smart_rules(&before, 0, 50).await?),
+        vec!["Alpha Song"]
+    );
+    let earlier = SmartRules::parse(r#"{"earlierThan": {"year": 1995}}"#)?;
+    assert_eq!(
+        titles(&lib.evaluate_smart_rules(&earlier, 0, 50).await?),
+        vec!["Alpha Song"]
+    );
+    let after = SmartRules::parse(r#"{"after": {"dateAdded": "2024-01-15"}}"#)?;
+    assert_eq!(
+        titles(&lib.evaluate_smart_rules(&after, 0, 50).await?),
+        vec!["Beta Mix", "Delta Outro", "Gamma Song"]
+    );
+
+    // inPlaylist & notInPlaylist（支持按歌单 ID、UID 或名称引用）
+    let pl_id = lib.create_playlist("Favorites", None).await?;
+    let pl = lib.get_playlist(pl_id).await?;
+    lib.add_to_playlist(pl_id, lekis_types::TrackUid("u-a".into()), None, None)
+        .await?;
+    lib.add_to_playlist(pl_id, lekis_types::TrackUid("u-c".into()), None, None)
+        .await?;
+    let in_pl = SmartRules::parse(&format!(r#"{{"inPlaylist": {{"id": "{}"}}}}"#, pl.uid))?;
+    assert_eq!(
+        titles(&lib.evaluate_smart_rules(&in_pl, 0, 50).await?),
+        vec!["Alpha Song", "Gamma Song"]
+    );
+    let not_in_pl = SmartRules::parse(&format!(r#"{{"notInPlaylist": {{"id": {}}}}}"#, pl_id.0))?;
+    assert_eq!(
+        titles(&lib.evaluate_smart_rules(&not_in_pl, 0, 50).await?),
+        vec!["Beta Mix", "Delta Outro"]
+    );
+
+    // limitPercent：4 首的 50% = 2 首；25% = 1 首。
+    let pct50 = SmartRules::parse(r#"{"all": [], "limitPercent": 50}"#)?;
+    assert_eq!(pct50.limit_percent, Some(50));
+    assert_eq!(lib.count_smart_rules(&pct50).await?, 2);
+    assert_eq!(lib.evaluate_smart_rules(&pct50, 0, 50).await?.len(), 2);
+
+    let pct25 = SmartRules::parse(r#"{"all": [], "limitPercent": 25}"#)?;
+    assert_eq!(lib.count_smart_rules(&pct25).await?, 1);
+    assert_eq!(lib.evaluate_smart_rules(&pct25, 0, 50).await?.len(), 1);
     Ok(())
 }
 
@@ -873,6 +982,7 @@ async fn rules_round_trip_through_json() -> Result<()> {
             ]),
         ]),
         limit: Some(120),
+        limit_percent: Some(50),
         sort: Some(TrackSort::RecentlyAdded),
         sort_desc: true,
     };

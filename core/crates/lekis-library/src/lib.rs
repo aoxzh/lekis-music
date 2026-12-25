@@ -56,8 +56,9 @@ pub use external_playlist_import::{
 };
 pub use folders::{normalize_folder_path, FolderEntry, FolderListing, FolderRoot};
 pub use library_health::{
-    DuplicateGroup, DuplicateTrack, FileHealthUpdate, HealthIssueKind, HealthScanFile,
-    LibraryHealthEntry, LibraryHealthSummary, DUPLICATE_DURATION_TOLERANCE_MS,
+    analyze_lossless_file, analyze_pcm_spectrum, DuplicateGroup, DuplicateTrack, FileHealthUpdate,
+    HealthIssueKind, HealthScanFile, LibraryHealthEntry, LibraryHealthSummary, SpectralAnalysis,
+    DUPLICATE_DURATION_TOLERANCE_MS,
 };
 pub use listening::{
     AlbumListening, ArtistListening, ListeningBucket, ListeningSummary, TrackListening,
@@ -77,8 +78,8 @@ pub use sources::SourceInfo;
 pub use stream_cache::{StreamCacheEntry, StreamCacheStats};
 pub use sync::OutboxEntry;
 pub use tag_edit::{
-    backup_path_for, write_export_tags, BatchTagWriteItem, TagBackup, TagWriteResult,
-    TAG_BACKUP_SUFFIX, TAG_BACKUP_VERSION,
+    backup_path_for, set_tag_backup_dir, write_export_tags, BatchTagWriteItem, TagBackup,
+    TagWriteResult, TAG_BACKUP_SUFFIX, TAG_BACKUP_VERSION,
 };
 pub use tracks::{TrackContext, TrackFile, TrackUserState};
 pub use unified::{FingerprintCandidate, TrackSourceEntry, UnifiedAutoMergeStats};

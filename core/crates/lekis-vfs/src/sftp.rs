@@ -16,9 +16,8 @@
 //! - **原子写**：写 `<path>.lekis-tmp` 再 `rename` 覆盖。SFTP v3 的 `rename`
 //!   在目标已存在时可能报失败（OpenSSH 旧版本如此），所以失败后删掉目标再重试一次。
 //!
-//! 关于 russh 的 feature：必须 `default-features = false, features = ["ring"]`，
-//! 默认的 `aws-lc-rs` 需要 NASM，本项目在 Windows GNU 工具链上没有。
-//! 代价是 **RSA 私钥暂不支持**（那是 `rsa` feature，见 `TODO(sftp-rsa)`）。
+//! 关于 russh 的 feature：`default-features = false, features = ["ring", "rsa"]`
+//! 避免默认 `aws-lc-rs` 在 Windows/Android 上依赖 NASM，同时完整支持 Ed25519、ECDSA 与 RSA 私钥。
 
 use crate::{DirEntry, EntryKind, FileMeta, Vfs, VfsCapabilities, VfsPath};
 use async_trait::async_trait;
@@ -29,9 +28,13 @@ use russh_sftp::client::SftpSession;
 use russh_sftp::protocol::{FileAttributes, OpenFlags, StatusCode};
 use std::ops::Range;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use tokio::io::{AsyncReadExt, AsyncSeekExt, AsyncWriteExt};
 use tokio::sync::Mutex;
+
+/// 原子写临时文件单调序列号。
+static SFTP_TMP_SEQ: AtomicU64 = AtomicU64::new(0);
 
 /// 源配置 `options` 里表示认证方式的键。
 pub const AUTH_OPTION: &str = "auth";
@@ -80,8 +83,10 @@ pub struct SftpVfs {
     key_passphrase: Option<String>,
     /// 凭据库里直接存的私钥（OpenSSH / PEM 文本）。有它时优先于 `?key=` 和密码。
     inline_key: Option<InlineKey>,
-    /// 懒惰建立的会话。
-    session: Mutex<Option<SftpConn>>,
+    /// 懒惰建立的共享会话（`SftpSession` 内部多路复用，获取 `Arc` 后即释放锁并发执行）。
+    session: Mutex<Option<Arc<SftpConn>>>,
+    /// 会话代次，用于安全失效死连接。
+    next_gen: AtomicU64,
 }
 
 /// 凭据库里存的私钥。刻意不实现 `Debug`。
@@ -182,6 +187,7 @@ impl SftpVfs {
             key_passphrase,
             inline_key,
             session: Mutex::new(None),
+            next_gen: AtomicU64::new(1),
         })
     }
 
@@ -202,21 +208,61 @@ impl SftpVfs {
         out
     }
 
-    /// 确保会话已建立，并在锁内执行 `f`。
-    ///
-    /// 连接失败时不缓存失败状态，下次调用会重连。
-    async fn with_session<T, F>(&self, f: F) -> Result<T>
-    where
-        F: for<'a> FnOnce(&'a SftpSession) -> futures_util::future::BoxFuture<'a, Result<T>>,
-    {
+    /// 取得当前会话或懒惰建立；拿到 `Arc<SftpConn>` 后即释放锁。
+    async fn get_or_open(&self) -> Result<Arc<SftpConn>> {
         let mut guard = self.session.lock().await;
-        if guard.is_none() {
-            *guard = Some(self.open_session().await?);
+        if let Some(existing) = guard.as_ref() {
+            return Ok(Arc::clone(existing));
         }
-        let conn = guard
-            .as_ref()
-            .ok_or_else(|| LekisError::internal("sftp: 会话状态异常"))?;
-        f(&conn.sftp).await
+        let opened = Arc::new(self.open_session().await?);
+        *guard = Some(Arc::clone(&opened));
+        Ok(opened)
+    }
+
+    /// 传输异常时清理死会话（仅在代次匹配时清空，防止覆盖已被其它任务重建的新会话）。
+    async fn invalidate_session(&self, generation: u64) {
+        let mut guard = self.session.lock().await;
+        if guard.as_ref().is_some_and(|c| c.generation == generation) {
+            *guard = None;
+        }
+    }
+
+    /// 在锁外并发执行 SFTP 操作；遇到传输 / I/O 失败时清空死会话。
+    ///
+    /// 当 `idempotent` 为真时，自动重连并重试一次；非幂等写操作仅清空死会话不盲目重放。
+    async fn with_session<T, F>(&self, idempotent: bool, mut f: F) -> Result<T>
+    where
+        F: for<'a> FnMut(&'a SftpSession) -> futures_util::future::BoxFuture<'a, Result<T>>,
+    {
+        let conn = self.get_or_open().await?;
+        match f(&conn.sftp).await {
+            Ok(val) => Ok(val),
+            Err(err) if is_sftp_transport_error(&err) => {
+                tracing::debug!(
+                    target: "vfs::sftp",
+                    host = %self.target.host,
+                    port = self.target.port,
+                    error = %err,
+                    idempotent,
+                    "SFTP 会话异常，清理死会话"
+                );
+                self.invalidate_session(conn.generation).await;
+                if !idempotent {
+                    return Err(err);
+                }
+                let fresh = self.get_or_open().await?;
+                match f(&fresh.sftp).await {
+                    Ok(val) => Ok(val),
+                    Err(retry_err) => {
+                        if is_sftp_transport_error(&retry_err) {
+                            self.invalidate_session(fresh.generation).await;
+                        }
+                        Err(retry_err)
+                    }
+                }
+            }
+            Err(err) => Err(err),
+        }
     }
 
     /// 建立 SSH 会话 + SFTP 子系统。
@@ -247,24 +293,17 @@ impl SftpVfs {
                     .map_err(|e| {
                         LekisError::new(ErrorCode::Auth, format!("解析 SSH 私钥失败: {e}"))
                     })?;
-                let key = russh::keys::PrivateKeyWithHashAlg::new(
-                    Arc::new(key),
-                    Some(russh::keys::HashAlg::Sha256),
-                );
+                let hash_alg = select_key_hash_alg(&handle, &key).await;
+                let key = russh::keys::PrivateKeyWithHashAlg::new(Arc::new(key), hash_alg);
                 handle.authenticate_publickey(&user, key).await
             }
             (None, Some(key_path)) => {
-                // TODO(sftp-rsa): rsa 类型的私钥需要 russh 的 `rsa` feature（额外拉
-                // `rsa`/`pkcs1` crate）。当前只用 ring，ed25519/ecdsa 私钥可用，
-                // RSA 私钥会在解析阶段报错。
                 let key = russh::keys::load_secret_key(key_path, self.key_passphrase.as_deref())
                     .map_err(|e| {
                         LekisError::new(ErrorCode::Auth, format!("读取 SSH 私钥失败: {e}"))
                     })?;
-                let key = russh::keys::PrivateKeyWithHashAlg::new(
-                    Arc::new(key),
-                    Some(russh::keys::HashAlg::Sha256),
-                );
+                let hash_alg = select_key_hash_alg(&handle, &key).await;
+                let key = russh::keys::PrivateKeyWithHashAlg::new(Arc::new(key), hash_alg);
                 handle.authenticate_publickey(&user, key).await
             }
             (None, None) => handle.authenticate_password(&user, &self.password).await,
@@ -290,10 +329,12 @@ impl SftpVfs {
             .map_err(sftp_err)?;
         // 单次请求超时（秒）。NAS 上的大目录偶尔会慢，给宽松一点。
         sftp.set_timeout(30);
+        let generation = self.next_gen.fetch_add(1, Ordering::Relaxed);
         Ok(SftpConn {
             // `Handle` 必须保活：它持有到 SSH 会话任务的发送端，drop 掉会话就结束了。
             _ssh: handle,
             sftp,
+            generation,
         })
     }
 
@@ -312,8 +353,29 @@ impl SftpVfs {
 struct SftpConn {
     /// SSH 会话句柄（只用来保活，见 [`SftpVfs::open_session`]）。
     _ssh: russh::client::Handle<HostKeyVerifier>,
-    /// SFTP 子系统。
+    /// SFTP 子系统（内部支持请求多路复用）。
     sftp: SftpSession,
+    /// 会话代次。
+    generation: u64,
+}
+
+/// 为 RSA 私钥协商服务器支持的签名哈希算法（优先 `rsa-sha2-512` / `rsa-sha2-256`）。
+async fn select_key_hash_alg(
+    handle: &russh::client::Handle<HostKeyVerifier>,
+    key: &russh::keys::PrivateKey,
+) -> Option<russh::keys::HashAlg> {
+    if !key.algorithm().is_rsa() {
+        return None;
+    }
+    match handle.best_supported_rsa_hash().await {
+        Ok(Some(alg)) => alg,
+        _ => Some(russh::keys::HashAlg::Sha256),
+    }
+}
+
+/// 判断 SFTP 错误是否属于传输/连接中断（需清理死会话）。
+fn is_sftp_transport_error(err: &LekisError) -> bool {
+    matches!(err.code, ErrorCode::Network | ErrorCode::Io)
 }
 
 /// SSH 主机密钥校验器。
@@ -470,7 +532,9 @@ impl Vfs for SftpVfs {
     async fn list_dir(&self, dir: &VfsPath) -> Result<Vec<DirEntry>> {
         let remote = self.remote_path(dir);
         let dir = dir.clone();
-        self.with_session(move |sftp| {
+        self.with_session(true, move |sftp| {
+            let remote = remote.clone();
+            let dir = dir.clone();
             Box::pin(async move {
                 let iter = sftp.read_dir(remote).await.map_err(sftp_err)?;
                 let mut out = Vec::new();
@@ -497,7 +561,8 @@ impl Vfs for SftpVfs {
 
     async fn stat(&self, path: &VfsPath) -> Result<FileMeta> {
         let remote = self.remote_path(path);
-        self.with_session(move |sftp| {
+        self.with_session(true, move |sftp| {
+            let remote = remote.clone();
             Box::pin(async move {
                 let attrs = sftp.metadata(remote).await.map_err(sftp_err)?;
                 Ok(attrs_meta(&attrs))
@@ -515,7 +580,9 @@ impl Vfs for SftpVfs {
             return Ok(Bytes::new());
         }
         let remote = self.remote_path(path);
-        self.with_session(move |sftp| {
+        self.with_session(true, move |sftp| {
+            let remote = remote.clone();
+            let range = range.clone();
             Box::pin(async move {
                 let mut file = sftp.open(remote).await.map_err(sftp_err)?;
                 file.seek(std::io::SeekFrom::Start(range.start))
@@ -545,8 +612,12 @@ impl Vfs for SftpVfs {
 
     async fn write_atomic(&self, path: &VfsPath, data: Bytes) -> Result<()> {
         let remote = self.remote_path(path);
-        let tmp = format!("{remote}.lekis-tmp");
-        self.with_session(move |sftp| {
+        let seq = SFTP_TMP_SEQ.fetch_add(1, Ordering::Relaxed);
+        let tmp = format!("{remote}.{}-{seq}.lekis-tmp", std::process::id());
+        self.with_session(false, move |sftp| {
+            let remote = remote.clone();
+            let tmp = tmp.clone();
+            let data = data.clone();
             Box::pin(async move {
                 {
                     let mut file = sftp
@@ -582,7 +653,8 @@ impl Vfs for SftpVfs {
             return Err(LekisError::invalid("sftp: 不能删除根目录"));
         }
         let remote = self.remote_path(path);
-        self.with_session(move |sftp| {
+        self.with_session(false, move |sftp| {
+            let remote = remote.clone();
             Box::pin(async move { sftp.remove_file(remote).await.map_err(sftp_err) })
         })
         .await
@@ -602,7 +674,8 @@ impl Vfs for SftpVfs {
             acc = acc.join(segment);
             prefixes.push(self.remote_path(&acc));
         }
-        self.with_session(move |sftp| {
+        self.with_session(true, move |sftp| {
+            let prefixes = prefixes.clone();
             Box::pin(async move {
                 for remote in prefixes {
                     if sftp.try_exists(remote.clone()).await.map_err(sftp_err)? {
@@ -943,5 +1016,46 @@ mod tests {
         let vfs = SftpVfs::connect("sftp://bob:hunter2@nas/media", Some("from_keychain".into()))
             .expect("应能构造");
         assert_eq!(vfs.password, "from_keychain");
+    }
+
+    #[test]
+    fn rsa_private_key_is_decoded_with_russh_rsa_feature() {
+        use russh::keys::ssh_key::rand_core::{TryCryptoRng, TryRng};
+
+        /// 测试用确定性伪随机源（仅用于生成临时 1024-bit RSA 测试密钥）。
+        struct TestRng(u64);
+        impl TryRng for TestRng {
+            type Error = std::convert::Infallible;
+            fn try_next_u32(&mut self) -> std::result::Result<u32, Self::Error> {
+                Ok(self.try_next_u64()? as u32)
+            }
+            fn try_next_u64(&mut self) -> std::result::Result<u64, Self::Error> {
+                // SplitMix64
+                self.0 = self.0.wrapping_add(0x9e37_79b9_7f4a_7c15);
+                let mut z = self.0;
+                z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+                z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+                Ok(z ^ (z >> 31))
+            }
+            fn try_fill_bytes(&mut self, dst: &mut [u8]) -> std::result::Result<(), Self::Error> {
+                for chunk in dst.chunks_mut(8) {
+                    let bytes = self.try_next_u64()?.to_le_bytes();
+                    chunk.copy_from_slice(&bytes[..chunk.len()]);
+                }
+                Ok(())
+            }
+        }
+        impl TryCryptoRng for TestRng {}
+
+        let mut rng = TestRng(0x5eed_cafe_beef_1234);
+        let pair = russh::keys::ssh_key::private::RsaKeypair::random(&mut rng, 1024)
+            .expect("generate ephemeral RSA keypair");
+        let key = russh::keys::PrivateKey::from(pair);
+        assert!(key.algorithm().is_rsa());
+        let openssh = key
+            .to_openssh(russh::keys::ssh_key::LineEnding::LF)
+            .expect("encode openssh");
+        let decoded = russh::keys::decode_secret_key(&openssh, None).expect("decode RSA key");
+        assert!(decoded.algorithm().is_rsa());
     }
 }

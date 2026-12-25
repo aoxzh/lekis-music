@@ -26,6 +26,59 @@ pub struct SyncReport {
     pub applied: u64,
 }
 
+/// 持久化字段级 LWW HLC 时间戳所用的 `kv` 前缀（仅本机内部使用，不对外同步）。
+const FIELD_HLC_PREFIX: &str = "sync.field_hlc.";
+
+fn field_hlc_key(entity: EntityKind, entity_id: &str, field: &str) -> String {
+    let tag = match entity {
+        EntityKind::TrackState => "track_state",
+        EntityKind::TrackOverlay => "track_overlay",
+        EntityKind::Playlist => "playlist",
+        EntityKind::PlaylistItem => "playlist_item",
+        EntityKind::PlayEvent => "play_event",
+        EntityKind::Setting => "setting",
+    };
+    format!("{FIELD_HLC_PREFIX}{tag}:{entity_id}:{field}")
+}
+
+/// 读取本地已记录的字段最高 HLC。
+async fn load_field_hlc(
+    library: &Library,
+    entity: EntityKind,
+    entity_id: &str,
+    field: &str,
+) -> Result<Option<Hlc>> {
+    let key = field_hlc_key(entity, entity_id, field);
+    Ok(library
+        .get_setting(&key)
+        .await?
+        .and_then(|raw| parse_hlc(&raw)))
+}
+
+/// 仅当 `hlc` 严格更新时推进并持久化该字段的本地 HLC。
+async fn record_field_hlc(
+    library: &Library,
+    entity: EntityKind,
+    entity_id: &str,
+    field: &str,
+    hlc: &Hlc,
+) -> Result<()> {
+    if entity == EntityKind::PlayEvent {
+        return Ok(());
+    }
+    let key = field_hlc_key(entity, entity_id, field);
+    if let Some(existing) = library
+        .get_setting(&key)
+        .await?
+        .and_then(|raw| parse_hlc(&raw))
+    {
+        if existing >= *hlc {
+            return Ok(());
+        }
+    }
+    library.set_setting(&key, &hlc.to_string()).await
+}
+
 /// 推送本机待发操作。
 pub(crate) async fn push(channel: &dyn SyncChannel, library: &Library, limit: u32) -> Result<u64> {
     let entries = library.pending_sync_ops(limit).await?;
@@ -47,6 +100,10 @@ pub(crate) async fn push(channel: &dyn SyncChannel, library: &Library, limit: u3
         return Ok(0);
     }
     channel.push(&ops).await?;
+    // 记录已推送本机操作的字段级 HLC，防止之后迟到的旧远端操作覆盖较新的本机修改。
+    for op in &ops {
+        record_field_hlc(library, op.entity, &op.entity_id, &op.field, &op.hlc).await?;
+    }
     let hlcs = entries.iter().map(|e| e.hlc.clone()).collect();
     let n = library.ack_sync_ops(hlcs).await?;
     Ok(n)
@@ -86,9 +143,28 @@ pub(crate) async fn pull_and_apply(
         clock.observe(&op.hlc, now);
     }
 
-    // 字段级 LWW 合并。
+    // 同步尚未推送的本地 outbox 操作也纳入本地字段 HLC 保护，防止离线修改在 push 前被旧远端操作覆盖。
+    let mut pending_local_hlcs: BTreeMap<lekis_sync::merge::FieldKey, Hlc> = BTreeMap::new();
+    for entry in library.pending_sync_ops(10_000).await? {
+        if let Ok(local_op) = serde_json::from_str::<SyncOp>(&entry.op_json) {
+            if local_op.entity == EntityKind::PlayEvent {
+                continue;
+            }
+            let key = (local_op.entity, local_op.entity_id, local_op.field);
+            pending_local_hlcs
+                .entry(key)
+                .and_modify(|cur| {
+                    if local_op.hlc > *cur {
+                        *cur = local_op.hlc.clone();
+                    }
+                })
+                .or_insert(local_op.hlc);
+        }
+    }
+
+    // 字段级 LWW 合并（仅应用严格新于本地持久化/待发 HLC 的远端字段）。
     let merged = merge(ops.iter());
-    let applied = apply_merged(library, &merged).await?;
+    let applied = apply_merged(library, &merged, &pending_local_hlcs).await?;
 
     // 记录每台设备读到的最高 HLC。
     let mut highest: BTreeMap<String, Hlc> = BTreeMap::new();
@@ -116,9 +192,13 @@ pub(crate) async fn pull_and_apply(
 }
 
 /// 把合并后的全量实体字段写回数据库（SYN-01：收藏/评分/播放记录、歌单与条目、元数据覆盖层、设置）。
+///
+/// 应用每个 LWW 字段前都会比对本地持久化 HLC（以及尚未推送的 outbox HLC），
+/// 确保迟到的旧远端操作绝不会覆盖较新的本地编辑。
 async fn apply_merged(
     library: &Library,
     merged: &BTreeMap<lekis_sync::merge::FieldKey, lekis_sync::merge::FieldState>,
+    pending_local_hlcs: &BTreeMap<lekis_sync::merge::FieldKey, Hlc>,
 ) -> Result<u64> {
     #[derive(Default)]
     struct TrackStatePatch {
@@ -148,8 +228,40 @@ async fn apply_merged(
     let mut overlays: BTreeMap<String, OverlayPatch> = BTreeMap::new();
     let mut play_events: Vec<serde_json::Value> = Vec::new();
     let mut settings: BTreeMap<String, Option<serde_json::Value>> = BTreeMap::new();
+    let mut winning_hlcs: Vec<(EntityKind, String, String, Hlc)> = Vec::new();
 
-    for ((entity, entity_id, field), state) in merged {
+    for (key @ (entity, entity_id, field), state) in merged {
+        // 内部 HLC 元数据键绝不从远端覆盖。
+        if *entity == EntityKind::Setting && entity_id.starts_with(FIELD_HLC_PREFIX) {
+            continue;
+        }
+        // 非追加型实体均执行严格字段级 LWW HLC 比较。
+        if *entity != EntityKind::PlayEvent {
+            let persisted = load_field_hlc(library, *entity, entity_id, field).await?;
+            let pending = pending_local_hlcs.get(key);
+            let local_max = match (persisted.as_ref(), pending) {
+                (Some(a), Some(b)) => Some(if a >= b { a } else { b }),
+                (Some(a), None) => Some(a),
+                (None, Some(b)) => Some(b),
+                (None, None) => None,
+            };
+            if let Some(local_hlc) = local_max {
+                if *local_hlc >= state.hlc {
+                    tracing::debug!(
+                        target: "sync",
+                        entity = ?entity,
+                        entity_id = %entity_id,
+                        field = %field,
+                        local = %local_hlc,
+                        remote = %state.hlc,
+                        "跳过旧远端 LWW 操作，保留更新的本地修改"
+                    );
+                    continue;
+                }
+            }
+            winning_hlcs.push((*entity, entity_id.clone(), field.clone(), state.hlc.clone()));
+        }
+
         match entity {
             EntityKind::TrackState => {
                 let slot = track_states.entry(entity_id.clone()).or_default();
@@ -366,6 +478,11 @@ async fn apply_merged(
         library.set_setting(&key, &text).await?;
         applied += 1;
     }
+
+    // 所有胜出字段均成功落库后，持久化它们的最新 HLC。
+    for (entity, entity_id, field, hlc) in winning_hlcs {
+        record_field_hlc(library, entity, &entity_id, &field, &hlc).await?;
+    }
     Ok(applied)
 }
 
@@ -410,6 +527,21 @@ pub(crate) async fn sync_once(
 /// 从"共享目录的 Vfs"造一个同步通道。
 pub(crate) fn channel_for(root: Arc<dyn lekis_vfs::Vfs>, device_id: &str) -> Arc<dyn SyncChannel> {
     Arc::new(NasFolderChannel::new(root, device_id))
+}
+
+/// 从"共享目录的 Vfs"造一个可选端到端加密的同步通道（SYN-07）。
+#[allow(dead_code)]
+pub(crate) fn channel_for_with_passphrase(
+    root: Arc<dyn lekis_vfs::Vfs>,
+    device_id: &str,
+    passphrase: Option<&str>,
+) -> Result<Arc<dyn SyncChannel>> {
+    let ch = NasFolderChannel::new(root, device_id);
+    let ch = match passphrase.map(str::trim).filter(|p| !p.is_empty()) {
+        Some(pass) => ch.with_passphrase(pass)?,
+        None => ch,
+    };
+    Ok(Arc::new(ch))
 }
 
 /// 造一个对接 `lekis-node` 的 HTTP 同步通道（SYN-04）。
@@ -739,6 +871,126 @@ mod tests {
             .user_state(lekis_types::TrackUid("mb:t1".into()))
             .await?;
         assert_eq!(st.play_count, 1);
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn delayed_older_remote_op_never_clobbers_newer_local_edit() -> Result<()> {
+        let share = temp_dir("share-hlc-lww");
+        let dir_b = temp_dir("b-hlc-lww");
+        let lib_b = lib(&dir_b);
+        let share_vfs = vfs(&share);
+        let ch_a = channel_for(share_vfs.clone(), "dev-a");
+        let ch_b = channel_for(share_vfs.clone(), "dev-b");
+        let mut clock_b = lekis_sync::HlcClock::new("dev-b");
+        let bus = EventBus::default();
+
+        // 设备 B 先在本地把 loved 设为 true（t = 2_000），写入本地并推送。
+        let uid = lekis_types::TrackUid("mb:lww-1".into());
+        lib_b.set_loved(uid.clone(), true).await?;
+        let local_op = SyncOp {
+            hlc: clock_b.tick(2_000),
+            entity: EntityKind::TrackState,
+            entity_id: uid.0.clone(),
+            field: "loved".into(),
+            value: Some(serde_json::json!(true)),
+        };
+        lib_b
+            .enqueue_sync_op(
+                local_op.hlc.to_string(),
+                serde_json::to_string(&local_op).expect("ser"),
+            )
+            .await?;
+        let r_push = sync_once(ch_b.as_ref(), &lib_b, "dev-b", &mut clock_b, &bus).await?;
+        assert_eq!(r_push.pushed, 1);
+
+        // 随后设备 A 迟到地推送了一条更早的 loved=false（t = 1_000）以及一条不冲突的 rating=5（t = 1_000）。
+        let stale_loved = SyncOp {
+            hlc: Hlc {
+                wall_ms: 1_000,
+                counter: 0,
+                device: "dev-a".into(),
+            },
+            entity: EntityKind::TrackState,
+            entity_id: uid.0.clone(),
+            field: "loved".into(),
+            value: Some(serde_json::json!(false)),
+        };
+        let remote_rating = SyncOp {
+            hlc: Hlc {
+                wall_ms: 1_000,
+                counter: 1,
+                device: "dev-a".into(),
+            },
+            entity: EntityKind::TrackState,
+            entity_id: uid.0.clone(),
+            field: "rating".into(),
+            value: Some(serde_json::json!(5)),
+        };
+        ch_a.push(&[stale_loved, remote_rating]).await?;
+
+        // 重新打开数据库实例验证 HLC 确实持久化到磁盘。
+        let lib_b_reopened = lib(&dir_b);
+        let r_pull = sync_once(ch_b.as_ref(), &lib_b_reopened, "dev-b", &mut clock_b, &bus).await?;
+        assert_eq!(r_pull.pulled, 2);
+        // 只有 rating 生效，旧的 loved=false 必须被忽略。
+        assert_eq!(r_pull.applied, 1);
+        let st = lib_b_reopened.user_state(uid.clone()).await?;
+        assert!(st.loved, "迟到的旧远端操作绝不能覆盖更新的本地 loved=true");
+        assert_eq!(st.rating, Some(5), "同曲目的独立字段 rating 仍应正常应用");
+
+        // 尚未 push 的离线本地修改（在 sync_outbox 中）同样受保护。
+        lib_b_reopened.set_setting("ui.theme", "solarized").await?;
+        let unpushed_setting = SyncOp {
+            hlc: clock_b.tick(5_000),
+            entity: EntityKind::Setting,
+            entity_id: "ui.theme".into(),
+            field: "value".into(),
+            value: Some(serde_json::json!("solarized")),
+        };
+        lib_b_reopened
+            .enqueue_sync_op(
+                unpushed_setting.hlc.to_string(),
+                serde_json::to_string(&unpushed_setting).expect("ser"),
+            )
+            .await?;
+        ch_a.push(&[SyncOp {
+            hlc: Hlc {
+                wall_ms: 3_000,
+                counter: 0,
+                device: "dev-a".into(),
+            },
+            entity: EntityKind::Setting,
+            entity_id: "ui.theme".into(),
+            field: "value".into(),
+            value: Some(serde_json::json!("stale-dark")),
+        }])
+        .await?;
+        let r_offline =
+            pull_and_apply(ch_b.as_ref(), &lib_b_reopened, "dev-b", &mut clock_b).await?;
+        assert_eq!(r_offline.applied, 0);
+        assert_eq!(
+            lib_b_reopened.get_setting("ui.theme").await?,
+            Some("solarized".into())
+        );
+
+        // 更新的远端操作（t = 9_000）应正常胜出。
+        ch_a.push(&[SyncOp {
+            hlc: Hlc {
+                wall_ms: 9_000,
+                counter: 0,
+                device: "dev-a".into(),
+            },
+            entity: EntityKind::TrackState,
+            entity_id: uid.0.clone(),
+            field: "loved".into(),
+            value: Some(serde_json::json!(false)),
+        }])
+        .await?;
+        let r_newer =
+            sync_once(ch_b.as_ref(), &lib_b_reopened, "dev-b", &mut clock_b, &bus).await?;
+        assert_eq!(r_newer.applied, 1);
+        assert!(!lib_b_reopened.user_state(uid).await?.loved);
         Ok(())
     }
 }

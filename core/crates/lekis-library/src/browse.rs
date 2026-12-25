@@ -429,6 +429,41 @@ impl Library {
         .await
     }
 
+    /// 按音源范围分页列出艺人（供按源视图分页加载，避免整库进内存）。
+    pub async fn list_artists_by_source(
+        &self,
+        scope: TrackSourceScope,
+        offset: u32,
+        limit: u32,
+    ) -> Result<Vec<Artist>> {
+        check_limit(limit)?;
+        let sql = "SELECT ar.id, ar.name, ar.sort_name, ar.aliases_json, ar.artwork_id, ar.mbid
+             FROM artist ar
+             WHERE EXISTS (
+                 SELECT 1 FROM track_artist ta JOIN catalog_track t ON t.id = ta.track_id
+                 WHERE ta.artist_id = ar.id
+             )
+             OR EXISTS (
+                 SELECT 1 FROM album_artist aa JOIN catalog_album a ON a.id = aa.album_id
+                 WHERE aa.artist_id = ar.id
+             )
+             ORDER BY COALESCE(ar.sort_name, ar.name), ar.id
+             LIMIT ? OFFSET ?";
+        let (sql, mut args) = crate::catalog::scoped_query(Some(scope), sql);
+        args.push(limit.into());
+        args.push(offset.into());
+        self.read(move |c| {
+            let mut stmt = c.prepare_cached(&sql).db()?;
+            let rows = stmt
+                .query_map(rusqlite::params_from_iter(args), map_artist_row)
+                .db()?
+                .collect::<rusqlite::Result<Vec<_>>>()
+                .db()?;
+            Ok(rows)
+        })
+        .await
+    }
+
     /// 按标题排序时，歌曲列表每个首字母（`#` / `A`–`Z`）的起始行号（UIX-05）。
     ///
     /// 走 `idx_track_sort` 覆盖索引，10 万首歌也只需几毫秒。
@@ -550,6 +585,41 @@ impl Library {
                 .db()?;
             let rows = stmt
                 .query_map(params![limit], |r| {
+                    Ok(GenreCount {
+                        name: r.get(0)?,
+                        track_count: r.get::<_, i64>(1)?.max(0) as u32,
+                    })
+                })
+                .db()?
+                .collect::<rusqlite::Result<Vec<_>>>()
+                .db()?;
+            Ok(rows)
+        })
+        .await
+    }
+
+    /// 按音源范围分页列出流派及其曲目数（按曲目数倒序）。
+    pub async fn list_genres_by_source(
+        &self,
+        scope: TrackSourceScope,
+        offset: u32,
+        limit: u32,
+    ) -> Result<Vec<GenreCount>> {
+        check_limit(limit)?;
+        let sql = "SELECT g.name, COUNT(DISTINCT tg.track_id)
+             FROM genre g
+             JOIN track_genre tg ON tg.genre_id = g.id
+             JOIN catalog_track t ON t.id = tg.track_id
+             GROUP BY g.id
+             ORDER BY COUNT(DISTINCT tg.track_id) DESC, g.name
+             LIMIT ? OFFSET ?";
+        let (sql, mut args) = crate::catalog::scoped_query(Some(scope), sql);
+        args.push(limit.into());
+        args.push(offset.into());
+        self.read(move |c| {
+            let mut stmt = c.prepare_cached(&sql).db()?;
+            let rows = stmt
+                .query_map(rusqlite::params_from_iter(args), |r| {
                     Ok(GenreCount {
                         name: r.get(0)?,
                         track_count: r.get::<_, i64>(1)?.max(0) as u32,

@@ -51,8 +51,9 @@ pub(crate) struct Services {
     pub(crate) downloads:
         std::sync::Mutex<std::collections::HashMap<TrackId, Arc<std::sync::atomic::AtomicBool>>>,
     /// 正在进行的音源扫描（音源 → 取消标记）。
-    pub(crate) scan_cancels:
+    pub(crate) scan_cancels: Arc<
         std::sync::Mutex<std::collections::HashMap<SourceId, Arc<std::sync::atomic::AtomicBool>>>,
+    >,
     /// NAS / 远端流媒体自动播放缓存（OFF-03）。
     pub(crate) stream_cache: Arc<stream_cache::StreamCacheManager>,
     /// 本地插件管理（PLG-01~07）。
@@ -163,6 +164,12 @@ impl Services {
     }
 
     /// LIB-04：启动本地文件夹防抖监听，音频文件增删改后自动执行增量扫描。
+    ///
+    /// - **尾部防抖重置**：每收到新的文件系统事件即重置 1.5s 计时器，避免大专辑拷贝中途触发多次扫描；
+    /// - **扫描去重与取消联动**：与 `scan_cancels` 协调，若同 `source_id` 已有活跃扫描则延迟等待，
+    ///   不并发启动重复扫描，同时注册自己的取消句柄以响应 `cancel_scan` / `forget_source`；
+    /// - **目录 mtime 剪枝**：缓存已知目录的 mtime 并仅剔除受本次事件影响的脏目录链，
+    ///   把完整 `prev.dirs` 传给 `scan_with_options`，未变更的子目录整棵子树直接跳过。
     fn start_local_watcher(
         &self,
         source_id: SourceId,
@@ -177,6 +184,8 @@ impl Services {
         };
         let events = self.events.clone();
         let library = self.library.clone();
+        let scan_cancels = self.scan_cancels.clone();
+        let root_path = std::path::PathBuf::from(&source.root_path);
         let scanner = Scanner::new(library.clone(), Arc::new(LoftyTagReader));
         let handle = match Handle::try_current() {
             Ok(h) => h,
@@ -184,61 +193,120 @@ impl Services {
         };
         let task = handle.spawn(async move {
             let debounce = std::time::Duration::from_millis(1_500);
-            while let Some(_first) = rx.recv().await {
-                // 防抖：把批量拷入专辑产生的连续事件合并成一次增量扫描。
-                let deadline = tokio::time::Instant::now() + debounce;
+            // 预先收集一次目录 mtime 快照（仅针对已入库文件的父目录及根目录），
+            // 这样首次增量事件就能剪枝所有未改动的兄弟专辑目录。
+            let mut cached_dirs: std::collections::HashMap<String, i64> =
+                seed_cached_dir_mtimes(&library, source_id, vfs.as_ref()).await;
+
+            while let Some(first_paths) = rx.recv().await {
+                let mut dirty_dirs = std::collections::HashSet::new();
+                record_dirty_dirs(&root_path, &first_paths, &mut dirty_dirs);
+
+                // 尾部防抖：每次有新文件事件到来都把截止时间重置为 now + 1.5s，
+                // 避免批量拷入专辑的中途触发多次增量扫描。
+                let mut deadline = tokio::time::Instant::now() + debounce;
                 loop {
                     let remain = deadline.saturating_duration_since(tokio::time::Instant::now());
                     if remain.is_zero() {
                         break;
                     }
                     match tokio::time::timeout(remain, rx.recv()).await {
-                        Ok(Some(_)) => continue,
+                        Ok(Some(more_paths)) => {
+                            record_dirty_dirs(&root_path, &more_paths, &mut dirty_dirs);
+                            deadline = tokio::time::Instant::now() + debounce;
+                        }
                         Ok(None) => return,
                         Err(_) => break,
                     }
                 }
+
+                // 与 `scan_cancels` 协调去重：如果同 `source_id` 已有活跃扫描，
+                // 等待其结束（期间持续合并新到来的脏目录），避免双扫描争抢 DB 与磁盘。
+                let cancel = loop {
+                    if let Some(flag) = try_claim_watcher_scan(&scan_cancels, source_id) {
+                        break flag;
+                    }
+                    match tokio::time::timeout(std::time::Duration::from_millis(500), rx.recv())
+                        .await
+                    {
+                        Ok(Some(more_paths)) => {
+                            record_dirty_dirs(&root_path, &more_paths, &mut dirty_dirs);
+                        }
+                        Ok(None) => return,
+                        Err(_) => {}
+                    }
+                };
+
                 let previous = match library.source_file_index(source_id).await {
                     Ok(rows) if !rows.is_empty() => {
                         let mut prev = lekis_scanner::PreviousScan::new();
                         for (path, size, mtime_ms) in rows {
                             prev.insert_file(path, size, mtime_ms);
                         }
+                        // 只保留不在本次脏目录集合中的目录 mtime，让扫描器剪枝所有未改动子树。
+                        for (dir, mtime_ms) in &cached_dirs {
+                            if !dirty_dirs.contains(dir) {
+                                prev.insert_dir(dir.clone(), *mtime_ms);
+                            }
+                        }
                         Some(prev)
                     }
                     _ => None,
                 };
                 let emit_ev = events.clone();
-                match scanner
-                    .scan_incremental(
+                let options = lekis_scanner::ScanOptions {
+                    cancel: Some(cancel.clone()),
+                    ..Default::default()
+                };
+                let scan_outcome = scanner
+                    .scan_with_options(
                         source_id,
                         vfs.clone(),
                         Arc::new(move |ev| emit_ev.emit(ev)),
                         previous.as_ref(),
+                        options,
                     )
-                    .await
-                {
-                    Ok(stats) if stats.added > 0 || stats.updated > 0 || stats.removed > 0 => {
-                        let _ = library.mark_scanned(source_id).await;
-                        events.emit(CoreEvent::ScanFinished {
-                            source_id,
-                            added: stats.added,
-                            updated: stats.updated,
-                            removed: stats.removed,
-                        });
-                        events.emit(CoreEvent::LibraryChanged {
-                            scope: LibraryScope::Catalog,
-                        });
-                        tracing::info!(
+                    .await;
+                release_watcher_scan(&scan_cancels, source_id, &cancel);
+
+                match scan_outcome {
+                    Ok(result) => {
+                        // 刷新本次列举过的目录与根目录的 mtime 缓存，供下一次增量剪枝复用。
+                        refresh_cached_dir_mtimes(
+                            &mut cached_dirs,
+                            result.dir_files.keys().map(String::as_str),
+                            vfs.as_ref(),
+                        )
+                        .await;
+                        let stats = result.report;
+                        if stats.added > 0 || stats.updated > 0 || stats.removed > 0 {
+                            let _ = library.mark_scanned(source_id).await;
+                            events.emit(CoreEvent::ScanFinished {
+                                source_id,
+                                added: stats.added,
+                                updated: stats.updated,
+                                removed: stats.removed,
+                            });
+                            events.emit(CoreEvent::LibraryChanged {
+                                scope: LibraryScope::Catalog,
+                            });
+                            tracing::info!(
+                                target: "core::watch",
+                                %source_id,
+                                added = stats.added,
+                                updated = stats.updated,
+                                removed = stats.removed,
+                                "local watcher incremental scan completed"
+                            );
+                        }
+                    }
+                    Err(e) if e.code == ErrorCode::Cancelled => {
+                        tracing::debug!(
                             target: "core::watch",
                             %source_id,
-                            added = stats.added,
-                            updated = stats.updated,
-                            removed = stats.removed,
-                            "local watcher incremental scan completed"
+                            "local watcher incremental scan cancelled"
                         );
                     }
-                    Ok(_) => {}
                     Err(e) => {
                         tracing::debug!(
                             target: "core::watch",
@@ -417,6 +485,8 @@ pub(crate) fn build_services(
     std::fs::create_dir_all(&config.cache_dir)?;
     // SFTP 首次连接学到的主机密钥记在这里（TOFU），之后必须一致。
     lekis_vfs::sftp::set_known_hosts_path(config.data_dir.join("ssh_known_hosts"));
+    // 本地标签写回备份统一存放到应用缓存目录，不污染用户音乐目录。
+    lekis_library::Library::set_tag_backup_dir(config.cache_dir.join("tag-backups"));
     let device_id = config::load_or_create_device_id(&config.data_dir)?;
     tracing::info!(target: "core", %device_id, platform = ?config.platform, "starting lekis core");
 
@@ -493,7 +563,7 @@ pub(crate) fn build_services(
         radio,
         podcast,
         downloads: std::sync::Mutex::new(std::collections::HashMap::new()),
-        scan_cancels: std::sync::Mutex::new(std::collections::HashMap::new()),
+        scan_cancels: Arc::new(std::sync::Mutex::new(std::collections::HashMap::new())),
         stream_cache,
         plugins,
         eq,
@@ -728,5 +798,197 @@ async fn lazy_tag_hydrator(services: Arc<Services>) {
                 _ => {}
             }
         });
+    }
+}
+
+/// 尝试为本地监听扫描认领 `source_id` 槽位；若该音源已有活跃扫描进行中返回 `None`。
+fn try_claim_watcher_scan(
+    scan_cancels: &std::sync::Mutex<
+        std::collections::HashMap<SourceId, Arc<std::sync::atomic::AtomicBool>>,
+    >,
+    source_id: SourceId,
+) -> Option<Arc<std::sync::atomic::AtomicBool>> {
+    let mut map = scan_cancels.lock().ok()?;
+    if let Some(existing) = map.get(&source_id) {
+        if !existing.load(std::sync::atomic::Ordering::Relaxed) {
+            return None;
+        }
+    }
+    let cancel = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    map.insert(source_id, cancel.clone());
+    Some(cancel)
+}
+
+/// 释放由本地监听扫描认领的 `scan_cancels` 槽位（仅在仍是同一把 `Arc` 时移除）。
+fn release_watcher_scan(
+    scan_cancels: &std::sync::Mutex<
+        std::collections::HashMap<SourceId, Arc<std::sync::atomic::AtomicBool>>,
+    >,
+    source_id: SourceId,
+    cancel: &Arc<std::sync::atomic::AtomicBool>,
+) {
+    if let Ok(mut map) = scan_cancels.lock() {
+        if map
+            .get(&source_id)
+            .is_some_and(|current| Arc::ptr_eq(current, cancel))
+        {
+            map.remove(&source_id);
+        }
+    }
+}
+
+/// 将 `notify` 上报的绝对路径转为相对 `root` 的脏目录链（含所有祖先目录与根目录 `""`），
+/// 保证目录 mtime 剪枝只跳过未受影响的兄弟子树，而受影响子树一定会被重新列举。
+fn record_dirty_dirs(
+    root: &std::path::Path,
+    paths: &[std::path::PathBuf],
+    dirty: &mut std::collections::HashSet<String>,
+) {
+    for raw in paths {
+        let Ok(rel) = raw.strip_prefix(root) else {
+            // 拿不到相对路径（例如符号链接解析差异）时保守标脏根目录。
+            dirty.insert(String::new());
+            continue;
+        };
+        dirty.insert(String::new());
+        let mut cur = rel.parent();
+        // 如果事件路径本身就是目录，也标脏它自己。
+        if raw.is_dir() {
+            if let Some(vfs) = relative_to_vfs_str(rel) {
+                dirty.insert(vfs);
+            }
+        }
+        while let Some(dir) = cur {
+            if dir.as_os_str().is_empty() {
+                break;
+            }
+            if let Some(vfs) = relative_to_vfs_str(dir) {
+                dirty.insert(vfs);
+            }
+            cur = dir.parent();
+        }
+    }
+}
+
+fn relative_to_vfs_str(rel: &std::path::Path) -> Option<String> {
+    let mut parts = Vec::new();
+    for comp in rel.components() {
+        if let std::path::Component::Normal(seg) = comp {
+            parts.push(seg.to_str()?);
+        }
+    }
+    Some(parts.join("/"))
+}
+
+/// 启动本地监听时初始化已知目录 mtime 快照（优先共享索引，再补齐本地库已入库文件所在的目录）。
+async fn seed_cached_dir_mtimes(
+    library: &Library,
+    source_id: SourceId,
+    vfs: &dyn lekis_vfs::Vfs,
+) -> std::collections::HashMap<String, i64> {
+    let mut dirs = std::collections::HashMap::new();
+    if let Ok(Some(prev)) = lekis_scanner::shared_index::load_previous_scan(vfs).await {
+        dirs.extend(prev.dirs);
+    }
+    if let Ok(rows) = library.source_file_index(source_id).await {
+        if !rows.is_empty() {
+            let mut unique_dirs: std::collections::HashSet<String> =
+                std::collections::HashSet::new();
+            unique_dirs.insert(String::new());
+            for (path, _, _) in rows {
+                let mut cur = path.as_str();
+                while let Some((parent, _)) = cur.rsplit_once('/') {
+                    if !unique_dirs.insert(parent.to_string()) {
+                        break;
+                    }
+                    cur = parent;
+                }
+            }
+            for dir in unique_dirs {
+                if dirs.contains_key(&dir) {
+                    continue;
+                }
+                if let Some(vp) = lekis_vfs::VfsPath::parse(&dir) {
+                    if let Ok(meta) = vfs.stat(&vp).await {
+                        dirs.insert(dir, meta.mtime_ms);
+                    }
+                }
+            }
+        }
+    }
+    dirs
+}
+
+/// 扫描完成后刷新本次遍历过的目录（及根目录）的 mtime 缓存，供后续增量扫描剪枝。
+async fn refresh_cached_dir_mtimes<'a>(
+    cached_dirs: &mut std::collections::HashMap<String, i64>,
+    scanned_dirs: impl Iterator<Item = &'a str>,
+    vfs: &dyn lekis_vfs::Vfs,
+) {
+    let mut to_stat: std::collections::HashSet<String> = scanned_dirs.map(str::to_string).collect();
+    to_stat.insert(String::new());
+    for dir in to_stat {
+        if let Some(vp) = lekis_vfs::VfsPath::parse(&dir) {
+            match vfs.stat(&vp).await {
+                Ok(meta) => {
+                    cached_dirs.insert(dir, meta.mtime_ms);
+                }
+                Err(_) => {
+                    cached_dirs.remove(&dir);
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod watcher_tests {
+    use super::*;
+    use std::path::PathBuf;
+    use std::sync::atomic::Ordering;
+
+    #[test]
+    fn dirty_dirs_marks_parent_chain_only() {
+        let root = PathBuf::from("/music");
+        let mut dirty = std::collections::HashSet::new();
+        record_dirty_dirs(
+            &root,
+            &[PathBuf::from("/music/ArtistA/Album1/01.flac")],
+            &mut dirty,
+        );
+        assert!(dirty.contains(""));
+        assert!(dirty.contains("ArtistA"));
+        assert!(dirty.contains("ArtistA/Album1"));
+        assert!(!dirty.contains("ArtistB"));
+        assert!(!dirty.contains("ArtistA/Album2"));
+    }
+
+    #[test]
+    fn watcher_scan_claim_deduplicates_active_scans() {
+        let cancels = std::sync::Mutex::new(std::collections::HashMap::new());
+        let src = SourceId(7);
+
+        let first = try_claim_watcher_scan(&cancels, src);
+        assert!(first.is_some());
+        // 活跃扫描进行中时，监听扫描必须跳过/等待而不是并发双扫。
+        assert!(try_claim_watcher_scan(&cancels, src).is_none());
+
+        // 若外部已取消旧扫描，允许新的扫描接管。
+        if let Some(flag) = &first {
+            flag.store(true, Ordering::Relaxed);
+        }
+        let second = try_claim_watcher_scan(&cancels, src);
+        assert!(second.is_some());
+
+        // 释放旧 handle 不应误删新 handle。
+        if let Some(flag) = &first {
+            release_watcher_scan(&cancels, src, flag);
+        }
+        assert!(try_claim_watcher_scan(&cancels, src).is_none());
+
+        if let Some(flag) = &second {
+            release_watcher_scan(&cancels, src, flag);
+        }
+        assert!(try_claim_watcher_scan(&cancels, src).is_some());
     }
 }

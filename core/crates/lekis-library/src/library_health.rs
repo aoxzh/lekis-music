@@ -10,8 +10,11 @@
 
 use crate::db::DbResultExt;
 use crate::Library;
-use lekis_types::{AlbumId, AudioProps, Codec, Result, SourceId, TrackId, TrackQuery};
-use rusqlite::{params, Row};
+use lekis_types::{
+    AlbumId, AudioProps, Codec, ErrorCode, LekisError, Result, SourceId, TrackId, TrackQuery,
+};
+use rusqlite::{params, OptionalExtension, Row};
+use std::path::{Component, Path, PathBuf};
 
 /// 时长容差（毫秒）。同一组内相邻版本的时长相差不超过这个值。
 pub const DUPLICATE_DURATION_TOLERANCE_MS: i64 = 2_000;
@@ -199,6 +202,29 @@ pub struct HealthScanFile {
     pub file_id: i64,
     /// 相对音源根目录的路径。
     pub path: String,
+}
+
+/// 无损音频频谱截断分析结果（LIB-11 假无损检测）。
+#[derive(Debug, Clone, PartialEq)]
+pub struct SpectralAnalysis {
+    /// 音频采样率（Hz）。
+    pub sample_rate: u32,
+    /// 实际参与平均频谱的有效（非静音）FFT 帧数。
+    pub frames_analyzed: usize,
+    /// 估算的有效高频截止频率（Hz）。
+    pub estimated_cutoff_hz: u32,
+    /// 中频参考带（2–10 kHz）平均功率（dBFS）。
+    pub mid_band_db: f32,
+    /// 中高频带（10–15 kHz）平均功率（dBFS）。
+    pub upper_mid_db: f32,
+    /// 高频带（16.5–20.5 kHz）平均功率（dBFS）。
+    pub high_band_db: f32,
+    /// 10–15 kHz 到 16.5–20.5 kHz 的能量断崖跌落（dB，正值越大说明截断越陡峭）。
+    pub shelf_drop_db: f32,
+    /// 频谱特征是否呈现明显的有损转码低通截断（疑似假无损）。
+    pub likely_fake_lossless: bool,
+    /// 适合展示或记录的简短诊断说明。
+    pub summary: String,
 }
 
 /// 一批健康扫描结果写入后的统计。
@@ -471,6 +497,8 @@ impl Library {
     ///
     /// `Unreadable` 的条目来自 `file.scan_state = 'error'`，需要先调用
     /// [`Library::record_file_health`] 或由核心的 `scan_library_health` 写入。
+    /// `FakeLossless` 先由快速 SQL 码率预筛，对本地磁盘上实际存在的无损文件再追加
+    /// 纯 Rust FFT 高频截止频谱核验（结果写入 `detail`）。
     pub async fn library_health_page(
         &self,
         kind: HealthIssueKind,
@@ -479,12 +507,165 @@ impl Library {
     ) -> Result<Vec<LibraryHealthEntry>> {
         validate_page(limit)?;
         let sql = health_page_sql(kind);
+        let mut entries = self
+            .read(move |c| {
+                let mut stmt = c.prepare_cached(&sql).db()?;
+                let rows = stmt
+                    .query_map(params![limit, offset], |r| map_health_entry(kind, r))
+                    .db()?;
+                rows.collect::<rusqlite::Result<Vec<_>>>().db()
+            })
+            .await?;
+
+        if kind == HealthIssueKind::FakeLossless && !entries.is_empty() {
+            let local_paths = self
+                .resolve_local_file_paths(entries.iter().map(|e| e.track_id).collect())
+                .await
+                .unwrap_or_default();
+            if !local_paths.is_empty() {
+                let analyzed = tokio::task::spawn_blocking(move || {
+                    let mut map = std::collections::HashMap::new();
+                    for (track_id, path) in local_paths {
+                        if path.is_file() {
+                            if let Ok(analysis) = analyze_lossless_file(&path) {
+                                map.insert(track_id, analysis.summary);
+                            }
+                        }
+                    }
+                    map
+                })
+                .await
+                .unwrap_or_default();
+                for entry in &mut entries {
+                    if let Some(summary) = analyzed.get(&entry.track_id) {
+                        entry.detail = Some(summary.clone());
+                    }
+                }
+            }
+        }
+        Ok(entries)
+    }
+
+    /// 对单首本地无损曲目运行纯 Rust FFT 频谱高频截止分析（LIB-11）。
+    ///
+    /// 远程曲目或本地文件不存在时返回 `Ok(None)`。
+    pub async fn verify_fake_lossless_spectrum(
+        &self,
+        track_id: TrackId,
+    ) -> Result<Option<SpectralAnalysis>> {
+        let local_paths = self.resolve_local_file_paths(vec![track_id]).await?;
+        let Some((_, path)) = local_paths.into_iter().next() else {
+            return Ok(None);
+        };
+        if !path.is_file() {
+            return Ok(None);
+        }
+        tokio::task::spawn_blocking(move || analyze_lossless_file(&path).map(Some))
+            .await
+            .map_err(|e| LekisError::internal(format!("spectral analysis task failed: {e}")))?
+    }
+
+    /// 批量扫描本地无损曲目的频谱截断（可检出高码率 WAV/FLAC 封装的假无损，不受低码率预筛限制）。
+    pub async fn scan_fake_lossless_spectral(
+        &self,
+        limit: u32,
+    ) -> Result<Vec<(TrackId, SpectralAnalysis)>> {
+        validate_page(limit)?;
+        let candidates: Vec<(TrackId, PathBuf)> = self
+            .read(move |c| {
+                let mut stmt = c
+                    .prepare_cached(
+                        "SELECT tf.track_id, s.root_path, f.path
+                         FROM track_file tf
+                         JOIN file f ON f.id = tf.file_id
+                         JOIN source s ON s.id = tf.source_id
+                         WHERE s.kind = 'local'
+                           AND f.scan_state <> 'error'
+                           AND (
+                             (f.audio_json IS NOT NULL AND json_valid(f.audio_json)
+                              AND json_extract(f.audio_json, '$.codec') IN
+                                  ('flac', 'alac', 'wav', 'aiff', 'ape', 'wavpack', 'tta'))
+                             OR lower(f.path) LIKE '%.flac'
+                             OR lower(f.path) LIKE '%.alac'
+                             OR lower(f.path) LIKE '%.wav'
+                             OR lower(f.path) LIKE '%.aiff'
+                             OR lower(f.path) LIKE '%.aif'
+                           )
+                         GROUP BY tf.track_id
+                         ORDER BY tf.track_id
+                         LIMIT ?1",
+                    )
+                    .db()?;
+                let rows = stmt
+                    .query_map(params![limit], |r| {
+                        Ok((
+                            TrackId(r.get::<_, i64>(0)?),
+                            r.get::<_, String>(1)?,
+                            r.get::<_, String>(2)?,
+                        ))
+                    })
+                    .db()?;
+                let mut out = Vec::new();
+                for row in rows {
+                    let (id, root, rel) = row.db()?;
+                    if let Some(full) = safe_join_local(&root, &rel) {
+                        out.push((id, full));
+                    }
+                }
+                Ok(out)
+            })
+            .await?;
+
+        tokio::task::spawn_blocking(move || {
+            let mut results = Vec::new();
+            for (id, path) in candidates {
+                if !path.is_file() {
+                    continue;
+                }
+                if let Ok(analysis) = analyze_lossless_file(&path) {
+                    if analysis.likely_fake_lossless {
+                        results.push((id, analysis));
+                    }
+                }
+            }
+            results
+        })
+        .await
+        .map_err(|e| LekisError::internal(format!("spectral scan task failed: {e}")))
+    }
+
+    async fn resolve_local_file_paths(
+        &self,
+        track_ids: Vec<TrackId>,
+    ) -> Result<Vec<(TrackId, PathBuf)>> {
+        if track_ids.is_empty() {
+            return Ok(Vec::new());
+        }
         self.read(move |c| {
-            let mut stmt = c.prepare_cached(&sql).db()?;
-            let rows = stmt
-                .query_map(params![limit, offset], |r| map_health_entry(kind, r))
+            let mut stmt = c
+                .prepare_cached(
+                    "SELECT s.root_path, f.path
+                     FROM track_file tf
+                     JOIN file f ON f.id = tf.file_id
+                     JOIN source s ON s.id = tf.source_id
+                     WHERE tf.track_id = ?1 AND s.kind = 'local'
+                     ORDER BY tf.quality_score DESC, f.id
+                     LIMIT 1",
+                )
                 .db()?;
-            rows.collect::<rusqlite::Result<Vec<_>>>().db()
+            let mut out = Vec::new();
+            for id in track_ids {
+                let row: Option<(String, String)> = stmt
+                    .query_row(params![id.0], |r| Ok((r.get(0)?, r.get(1)?)))
+                    .optional()
+                    .db()?;
+                if let Some((root, rel)) = row {
+                    if let Some(full) = safe_join_local(&root, &rel) {
+                        out.push((id, full));
+                    }
+                }
+            }
+            Ok(out)
         })
         .await
     }
@@ -785,6 +966,349 @@ fn health_page_sql(kind: HealthIssueKind) -> String {
          LIMIT ?1 OFFSET ?2",
         health_condition(kind)
     )
+}
+
+// ---------------------------------------------------------------------------
+// 纯 Rust FFT 频谱高频截断分析器（LIB-11 假无损核验）
+// ---------------------------------------------------------------------------
+
+/// FFT 窗长（44.1 kHz 下每 bin 约 10.77 Hz 分辨率，足以分辨 16/18/19.5 kHz 砖墙滤波）。
+const SPECTRUM_FFT_SIZE: usize = 4096;
+/// 最多分析的活跃（非静音）重叠帧数（50% 重叠下约 2.2 秒有效音乐片段）。
+const MAX_SPECTRUM_FRAMES: usize = 48;
+/// 单帧有效信号 RMS 门槛（低于 -55 dBFS 视为静音 / 淡入段，不纳入统计）。
+const MIN_ACTIVE_FRAME_RMS: f32 = 0.001_778; // 10^(-55/20)
+/// 解码读取的最大单声道采样数上限（约 8 秒 @ 44.1 kHz，避免整首 10 分钟曲目耗尽时间）。
+const MAX_DECODE_SAMPLES: usize = 44_100 * 8;
+/// 功率对数换算底噪下限（-120 dBFS）。
+const POWER_FLOOR: f64 = 1e-12;
+
+fn safe_join_local(root: &str, relative: &str) -> Option<PathBuf> {
+    if root.trim().is_empty() {
+        return None;
+    }
+    let rel = Path::new(relative);
+    if rel.is_absolute()
+        || rel.components().any(|c| {
+            matches!(
+                c,
+                Component::ParentDir | Component::RootDir | Component::Prefix(_)
+            )
+        })
+    {
+        return None;
+    }
+    Some(Path::new(root).join(rel))
+}
+
+/// 解码本地无损音频文件并运行 FFT 高频截止分析（LIB-11）。
+pub fn analyze_lossless_file(path: &Path) -> Result<SpectralAnalysis> {
+    use symphonia::core::codecs::audio::AudioDecoderOptions;
+    use symphonia::core::errors::Error as SymphoniaError;
+    use symphonia::core::formats::probe::Hint;
+    use symphonia::core::formats::{FormatOptions, TrackType};
+    use symphonia::core::io::{MediaSourceStream, MediaSourceStreamOptions};
+    use symphonia::core::meta::MetadataOptions;
+
+    let file = std::fs::File::open(path).map_err(|e| {
+        LekisError::new(
+            ErrorCode::Io,
+            format!("无法打开音频文件进行频谱分析（{}）：{e}", path.display()),
+        )
+    })?;
+    let mss = MediaSourceStream::new(Box::new(file), MediaSourceStreamOptions::default());
+    let mut hint = Hint::new();
+    if let Some(ext) = path.extension().and_then(|e| e.to_str()) {
+        hint.with_extension(ext);
+    }
+
+    let mut format = symphonia::default::get_probe()
+        .probe(
+            &hint,
+            mss,
+            FormatOptions::default(),
+            MetadataOptions::default(),
+        )
+        .map_err(|e| {
+            LekisError::new(
+                ErrorCode::Decode,
+                format!("频谱分析探测音频格式失败（{}）：{e}", path.display()),
+            )
+        })?;
+    let (track_id, codec_params) = {
+        let track = format
+            .default_track(TrackType::Audio)
+            .ok_or_else(|| LekisError::new(ErrorCode::Decode, "音频文件没有可解码音轨"))?;
+        let params = track
+            .codec_params
+            .as_ref()
+            .and_then(|p| p.audio())
+            .ok_or_else(|| LekisError::new(ErrorCode::Decode, "音频轨缺少编码参数"))?
+            .clone();
+        (track.id, params)
+    };
+    let mut decoder = symphonia::default::get_codecs()
+        .make_audio_decoder(&codec_params, &AudioDecoderOptions::default())
+        .map_err(|e| LekisError::new(ErrorCode::Decode, format!("创建频谱解码器失败：{e}")))?;
+
+    let mut actual_rate = decoder
+        .codec_params()
+        .sample_rate
+        .or(codec_params.sample_rate)
+        .unwrap_or(0);
+    let mut mono = Vec::with_capacity(SPECTRUM_FFT_SIZE * 8);
+    let mut scratch: Vec<f32> = Vec::new();
+    let mut active_samples = 0usize;
+    let needed_active = SPECTRUM_FFT_SIZE * (MAX_SPECTRUM_FRAMES / 2 + 2);
+
+    while mono.len() < MAX_DECODE_SAMPLES && active_samples < needed_active {
+        let packet = match format.next_packet() {
+            Ok(Some(pkt)) => pkt,
+            Ok(None) => break,
+            Err(SymphoniaError::ResetRequired) => {
+                decoder.reset();
+                continue;
+            }
+            Err(_) => break,
+        };
+        if packet.track_id != track_id {
+            continue;
+        }
+        let decoded = match decoder.decode(&packet) {
+            Ok(buf) => buf,
+            Err(SymphoniaError::DecodeError(_)) => continue,
+            Err(_) => break,
+        };
+        if decoded.frames() == 0 {
+            continue;
+        }
+        let spec_rate = decoded.spec().rate();
+        if actual_rate == 0 && spec_rate > 0 {
+            actual_rate = spec_rate;
+        }
+        let channels = decoded.spec().channels().count().max(1);
+        let total = decoded.samples_interleaved();
+        scratch.resize(total, 0.0);
+        decoded.copy_to_slice_interleaved(scratch.as_mut_slice());
+        let frames = total / channels;
+        for f in 0..frames {
+            let mut sum = 0.0f32;
+            for ch in 0..channels {
+                sum += scratch[f * channels + ch];
+            }
+            let sample = sum / (channels as f32);
+            if sample.abs() >= MIN_ACTIVE_FRAME_RMS {
+                active_samples += 1;
+            }
+            mono.push(sample);
+            if mono.len() >= MAX_DECODE_SAMPLES {
+                break;
+            }
+        }
+    }
+
+    if actual_rate == 0 {
+        return Err(LekisError::new(
+            ErrorCode::Decode,
+            "无法确定音频采样率，跳过频谱分析",
+        ));
+    }
+    Ok(analyze_pcm_spectrum(&mono, actual_rate))
+}
+
+/// 对单声道归一化 PCM 样本（`[-1.0, 1.0]`）运行 Welch 平均功率谱与高频砖墙截断检测。
+pub fn analyze_pcm_spectrum(samples: &[f32], sample_rate: u32) -> SpectralAnalysis {
+    let nyquist = sample_rate / 2;
+    if sample_rate < 44_100 || samples.len() < SPECTRUM_FFT_SIZE {
+        return SpectralAnalysis {
+            sample_rate,
+            frames_analyzed: 0,
+            estimated_cutoff_hz: nyquist,
+            mid_band_db: -120.0,
+            upper_mid_db: -120.0,
+            high_band_db: -120.0,
+            shelf_drop_db: 0.0,
+            likely_fake_lossless: false,
+            summary: format!("采样率 {sample_rate} Hz 或有效长度不足，未触发频谱截断判定"),
+        };
+    }
+
+    // 预计算 Hann 窗与窗能量归一化系数。
+    let mut window = vec![0.0f64; SPECTRUM_FFT_SIZE];
+    let mut win_energy = 0.0f64;
+    let denom = (SPECTRUM_FFT_SIZE - 1) as f64;
+    for (i, w) in window.iter_mut().enumerate() {
+        let val = 0.5 * (1.0 - (2.0 * std::f64::consts::PI * (i as f64) / denom).cos());
+        *w = val;
+        win_energy += val * val;
+    }
+
+    let half_bins = SPECTRUM_FFT_SIZE / 2 + 1;
+    let mut avg_power = vec![0.0f64; half_bins];
+    let mut re = vec![0.0f64; SPECTRUM_FFT_SIZE];
+    let mut im = vec![0.0f64; SPECTRUM_FFT_SIZE];
+
+    let hop = SPECTRUM_FFT_SIZE / 2;
+    let mut frames_analyzed = 0usize;
+    let mut pos = 0usize;
+    while pos + SPECTRUM_FFT_SIZE <= samples.len() && frames_analyzed < MAX_SPECTRUM_FRAMES {
+        let frame = &samples[pos..pos + SPECTRUM_FFT_SIZE];
+        pos += hop;
+
+        let mut rms_acc = 0.0f64;
+        for &s in frame {
+            let v = f64::from(s);
+            rms_acc += v * v;
+        }
+        let rms = (rms_acc / (SPECTRUM_FFT_SIZE as f64)).sqrt() as f32;
+        if rms < MIN_ACTIVE_FRAME_RMS {
+            continue;
+        }
+
+        for i in 0..SPECTRUM_FFT_SIZE {
+            re[i] = f64::from(frame[i]) * window[i];
+            im[i] = 0.0;
+        }
+        fft_radix2_in_place(&mut re, &mut im);
+
+        let scale = 2.0 / (win_energy * (SPECTRUM_FFT_SIZE as f64));
+        for k in 0..half_bins {
+            let p = (re[k] * re[k] + im[k] * im[k]) * scale;
+            avg_power[k] += p;
+        }
+        frames_analyzed += 1;
+    }
+
+    if frames_analyzed == 0 {
+        return SpectralAnalysis {
+            sample_rate,
+            frames_analyzed: 0,
+            estimated_cutoff_hz: nyquist,
+            mid_band_db: -120.0,
+            upper_mid_db: -120.0,
+            high_band_db: -120.0,
+            shelf_drop_db: 0.0,
+            likely_fake_lossless: false,
+            summary: "音轨有效信号过弱，未触发频谱截断判定".to_string(),
+        };
+    }
+
+    for p in &mut avg_power {
+        *p /= frames_analyzed as f64;
+    }
+
+    let bin_hz = (sample_rate as f64) / (SPECTRUM_FFT_SIZE as f64);
+    let band_db = |lo_hz: f64, hi_hz: f64| -> f32 {
+        let lo = ((lo_hz / bin_hz).floor() as usize).clamp(1, half_bins - 1);
+        let hi = ((hi_hz / bin_hz).ceil() as usize).clamp(lo + 1, half_bins);
+        let sum: f64 = avg_power[lo..hi].iter().sum();
+        let mean = (sum / ((hi - lo) as f64)).max(POWER_FLOOR);
+        (10.0 * mean.log10()) as f32
+    };
+
+    let mid_band_db = band_db(2_000.0, 10_000.0);
+    let upper_mid_db = band_db(10_000.0, 15_000.0);
+    let high_hi = f64::from(nyquist.saturating_sub(500).min(20_500));
+    let high_band_db = band_db(16_500.0, high_hi.max(17_000.0));
+    let shelf_drop_db = upper_mid_db - high_band_db;
+
+    // 从 12 kHz 到 min(22 kHz, nyquist - 500 Hz) 按 500 Hz 步长找最高有效能量带。
+    let cutoff_threshold = (upper_mid_db - 26.0).max(-85.0);
+    let scan_top = nyquist.saturating_sub(500).min(22_000);
+    let mut estimated_cutoff_hz = 12_000u32;
+    let mut f = 12_000u32;
+    while f + 500 <= scan_top {
+        let b_db = band_db(f64::from(f), f64::from(f + 500));
+        if b_db >= cutoff_threshold {
+            estimated_cutoff_hz = f + 500;
+        }
+        f += 500;
+    }
+
+    // 仅当中高频段（10-15 kHz）确实存在充分音乐能量时才判断高频砖墙断崖，
+    // 防止对原本就没有高频成分的老录音 / 独奏低音乐器误报。
+    let has_upper_mid_content = upper_mid_db > -65.0 && upper_mid_db > mid_band_db - 28.0;
+    let likely_fake_lossless = has_upper_mid_content
+        && shelf_drop_db >= 24.0
+        && high_band_db <= -68.0
+        && estimated_cutoff_hz <= 19_500;
+
+    let summary = if likely_fake_lossless {
+        format!(
+            "频谱核验：高频在约 {:.1} kHz 处存在砖墙截断（跌落 {:.1} dB），疑似有损转码假无损",
+            f64::from(estimated_cutoff_hz) / 1000.0,
+            shelf_drop_db
+        )
+    } else {
+        format!(
+            "频谱核验：高频延伸至约 {:.1} kHz（10-15k vs 16.5-20.5k 差值 {:.1} dB）",
+            f64::from(estimated_cutoff_hz) / 1000.0,
+            shelf_drop_db
+        )
+    };
+
+    SpectralAnalysis {
+        sample_rate,
+        frames_analyzed,
+        estimated_cutoff_hz,
+        mid_band_db,
+        upper_mid_db,
+        high_band_db,
+        shelf_drop_db,
+        likely_fake_lossless,
+        summary,
+    }
+}
+
+/// 纯 Rust 原地基-2 Cooley-Tukey 迭代 FFT（要求 `re.len() == im.len()` 且为 2 的幂）。
+fn fft_radix2_in_place(re: &mut [f64], im: &mut [f64]) {
+    let n = re.len();
+    if n <= 1 || !n.is_power_of_two() || n != im.len() {
+        return;
+    }
+    // 位反转重排。
+    let mut j = 0usize;
+    for i in 1..n {
+        let mut bit = n >> 1;
+        while j & bit != 0 {
+            j ^= bit;
+            bit >>= 1;
+        }
+        j ^= bit;
+        if i < j {
+            re.swap(i, j);
+            im.swap(i, j);
+        }
+    }
+    // 蝶形运算。
+    let mut len = 2usize;
+    while len <= n {
+        let half = len >> 1;
+        let angle = -2.0 * std::f64::consts::PI / (len as f64);
+        let wlen_re = angle.cos();
+        let wlen_im = angle.sin();
+        let mut start = 0usize;
+        while start < n {
+            let mut w_re = 1.0f64;
+            let mut w_im = 0.0f64;
+            for k in 0..half {
+                let u_idx = start + k;
+                let v_idx = u_idx + half;
+                let t_re = re[v_idx] * w_re - im[v_idx] * w_im;
+                let t_im = re[v_idx] * w_im + im[v_idx] * w_re;
+                re[v_idx] = re[u_idx] - t_re;
+                im[v_idx] = im[u_idx] - t_im;
+                re[u_idx] += t_re;
+                im[u_idx] += t_im;
+                let next_w_re = w_re * wlen_re - w_im * wlen_im;
+                let next_w_im = w_re * wlen_im + w_im * wlen_re;
+                w_re = next_w_re;
+                w_im = next_w_im;
+            }
+            start += len;
+        }
+        len <<= 1;
+    }
 }
 
 #[cfg(test)]
@@ -1402,6 +1926,98 @@ mod tests {
             .await?;
         assert_eq!(missing.len(), 2);
         assert!(missing.iter().all(|e| e.title != "Plugin Song"));
+        Ok(())
+    }
+
+    /// 构造包含指定频率列表的合成单声道 PCM（44.1 kHz）。
+    fn synth_multitone(sample_rate: u32, len: usize, freqs_hz: &[f64]) -> Vec<f32> {
+        let amp = 0.6 / (freqs_hz.len().max(1) as f64);
+        (0..len)
+            .map(|i| {
+                let t = (i as f64) / f64::from(sample_rate);
+                let sum: f64 = freqs_hz
+                    .iter()
+                    .map(|&f| (2.0 * std::f64::consts::PI * f * t).sin())
+                    .sum();
+                (sum * amp) as f32
+            })
+            .collect()
+    }
+
+    #[test]
+    fn spectral_analyzer_distinguishes_brickwall_cutoff_from_true_lossless() {
+        let sr = 44_100u32;
+        let len = SPECTRUM_FFT_SIZE * 4;
+
+        // 1) 真实全频无损：2 kHz ~ 20.5 kHz 均存在丰富谐波能量。
+        let full_freqs: Vec<f64> = (1..=41).map(|k| f64::from(k) * 500.0).collect();
+        let full_pcm = synth_multitone(sr, len, &full_freqs);
+        let full_res = analyze_pcm_spectrum(&full_pcm, sr);
+        assert!(full_res.frames_analyzed >= 2);
+        assert!(
+            !full_res.likely_fake_lossless,
+            "全频无损不应误报为假无损: {full_res:?}"
+        );
+        assert!(full_res.estimated_cutoff_hz >= 20_000);
+
+        // 2) 模拟 128 kbps MP3 砖墙截断：16 kHz 以上完全被切掉。
+        let mp3_freqs: Vec<f64> = (1..=31).map(|k| f64::from(k) * 500.0).collect();
+        let cutoff_pcm = synth_multitone(sr, len, &mp3_freqs);
+        let cutoff_res = analyze_pcm_spectrum(&cutoff_pcm, sr);
+        assert!(
+            cutoff_res.likely_fake_lossless,
+            "16 kHz 砖墙截断应检出假无损: {cutoff_res:?}"
+        );
+        assert!(cutoff_res.estimated_cutoff_hz <= 16_500);
+        assert!(cutoff_res.shelf_drop_db >= 24.0);
+
+        // 3) 纯 440 Hz 正弦波（无中高频能量）：不应误报假无损。
+        let pure_440 = synth_multitone(sr, len, &[440.0]);
+        let pure_res = analyze_pcm_spectrum(&pure_440, sr);
+        assert!(
+            !pure_res.likely_fake_lossless,
+            "纯低频声学信号不应误报假无损: {pure_res:?}"
+        );
+    }
+
+    #[test]
+    fn spectral_analyzer_decodes_real_local_wav_file() -> Result<()> {
+        let sr = 44_100u32;
+        let freqs: Vec<f64> = (1..=31).map(|k| f64::from(k) * 500.0).collect();
+        let pcm = synth_multitone(sr, SPECTRUM_FFT_SIZE * 3, &freqs);
+
+        // 写出合法 16-bit PCM WAV 到临时文件。
+        let dir = std::env::temp_dir().join(format!("lekis-health-fft-{}", std::process::id()));
+        std::fs::create_dir_all(&dir)?;
+        let wav_path = dir.join("cutoff_16k.wav");
+        let data_bytes = (pcm.len() * 2) as u32;
+        let mut wav = Vec::with_capacity(44 + data_bytes as usize);
+        wav.extend_from_slice(b"RIFF");
+        wav.extend_from_slice(&(36 + data_bytes).to_le_bytes());
+        wav.extend_from_slice(b"WAVE");
+        wav.extend_from_slice(b"fmt ");
+        wav.extend_from_slice(&16u32.to_le_bytes());
+        wav.extend_from_slice(&1u16.to_le_bytes()); // PCM
+        wav.extend_from_slice(&1u16.to_le_bytes()); // mono
+        wav.extend_from_slice(&sr.to_le_bytes());
+        wav.extend_from_slice(&(sr * 2).to_le_bytes());
+        wav.extend_from_slice(&2u16.to_le_bytes());
+        wav.extend_from_slice(&16u16.to_le_bytes());
+        wav.extend_from_slice(b"data");
+        wav.extend_from_slice(&data_bytes.to_le_bytes());
+        for s in pcm {
+            let i = (s.clamp(-1.0, 1.0) * 32767.0) as i16;
+            wav.extend_from_slice(&i.to_le_bytes());
+        }
+        std::fs::write(&wav_path, &wav)?;
+
+        let analysis = analyze_lossless_file(&wav_path)?;
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(analysis.sample_rate, 44_100);
+        assert!(
+            analysis.likely_fake_lossless,
+            "16 kHz 截断 WAV 应被频谱检测器识别: {analysis:?}"
+        );
         Ok(())
     }
 }
