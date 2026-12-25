@@ -114,7 +114,11 @@ void main() {
     await tester.tap(find.text('搜索专辑'));
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('Apple album'));
-    expect(find.text('Apple Music'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('catalog.attribution.apple')),
+      findsOneWidget,
+    );
+    expect(find.text('Apple Music'), findsWidgets);
     expect(
       find.byWidgetPredicate((w) => w is Image && w.image is AssetImage),
       findsNothing,

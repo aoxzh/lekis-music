@@ -196,10 +196,7 @@ class _DuplicateGroupRowState extends ConsumerState<_DuplicateGroupRow> {
               ),
               FilledButton(
                 key: const ValueKey('duplicate.delete-confirm'),
-                style: FilledButton.styleFrom(
-                  backgroundColor: colors.danger,
-                  foregroundColor: Colors.white,
-                ),
+                style: LekisButtonStyles.destructiveFilled(context),
                 onPressed: () => Navigator.of(context).pop(true),
                 child: Text(UnifiedStrings.deleteConfirmBtn),
               ),
@@ -408,12 +405,7 @@ class _DuplicateGroupRowState extends ConsumerState<_DuplicateGroupRow> {
                     key: ValueKey(
                       'duplicate.delete-lower.${group.keepTrackId}',
                     ),
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: colors.danger,
-                      side: BorderSide(
-                        color: colors.danger.withValues(alpha: 0.45),
-                      ),
-                    ),
+                    style: LekisButtonStyles.destructiveOutlined(context),
                     onPressed: _deleting || _merging
                         ? null
                         : () => _deleteCopies(_lowerQualityCopies(group), keep),

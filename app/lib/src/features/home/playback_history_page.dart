@@ -168,11 +168,6 @@ class _PlaybackHistoryPageState extends ConsumerState<PlaybackHistoryPage> {
                             )
                           : null,
                       isDense: true,
-                      filled: true,
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(LekisRadius.pill),
-                        borderSide: BorderSide.none,
-                      ),
                     ),
                   ),
                 ),

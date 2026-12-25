@@ -102,8 +102,6 @@ class _AlphabetIndexBarState extends State<AlphabetIndexBar> {
                     dimension: 56,
                     child: LekisGlassCapsule(
                       radius: LekisRadius.lg,
-                      flat: widget.flat,
-                      enableLens: false,
                       child: Center(
                         child: Text(
                           active.letter,
@@ -134,8 +132,6 @@ class _AlphabetIndexBarState extends State<AlphabetIndexBar> {
                   child: LekisGlassCapsule(
                     key: _railBoxKey,
                     radius: LekisRadius.pill,
-                    flat: widget.flat,
-                    enableLens: false,
                     child: Padding(
                       padding: const EdgeInsets.symmetric(
                         horizontal: LekisSpacing.xs,

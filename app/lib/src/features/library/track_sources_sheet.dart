@@ -10,6 +10,7 @@ import '../../bridge/core_api.dart' as core;
 import '../../bridge/dto.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/adaptive_panel.dart';
+import '../../widgets/lekis_badge.dart';
 import '../downloads/downloads_models.dart' show formatBytes;
 import '../sources/common.dart' show describeCoreError, showFeatureSnack;
 import '../sources/source_kind_info.dart';
@@ -289,26 +290,10 @@ class _TrackSourcesViewState extends ConsumerState<TrackSourcesView> {
                                     ),
                                     if (entry.preferred) ...[
                                       const SizedBox(width: LekisSpacing.sm),
-                                      DecoratedBox(
-                                        decoration: BoxDecoration(
-                                          color: colors.accent,
-                                          borderRadius: BorderRadius.circular(
-                                            LekisRadius.pill,
-                                          ),
-                                        ),
-                                        child: Padding(
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: LekisSpacing.sm,
-                                            vertical: 2,
-                                          ),
-                                          child: Text(
-                                            UnifiedStrings.preferred,
-                                            style: theme.textTheme.labelSmall
-                                                ?.copyWith(
-                                                  color: colors.onAccent,
-                                                ),
-                                          ),
-                                        ),
+                                      LekisBadge(
+                                        label: UnifiedStrings.preferred,
+                                        variant: LekisBadgeVariant.accent,
+                                        shape: LekisBadgeShape.pill,
                                       ),
                                     ],
                                   ],

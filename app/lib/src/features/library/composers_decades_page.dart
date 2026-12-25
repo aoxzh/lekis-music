@@ -169,11 +169,6 @@ class _DecadesTab extends ConsumerWidget {
             final item = items[i];
             final label = '${item.decade}s';
             return Card(
-              elevation: 0,
-              color: context.lekisColors.surfaceVariant.withValues(alpha: 0.45),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(LekisRadius.md),
-              ),
               clipBehavior: Clip.antiAlias,
               child: InkWell(
                 onTap: () => Navigator.of(context).push(

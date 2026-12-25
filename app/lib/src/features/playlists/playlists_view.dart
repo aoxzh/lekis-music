@@ -381,12 +381,7 @@ class _PlaylistFolderGroup extends StatelessWidget {
     final theme = Theme.of(context);
     final colors = context.lekisColors;
     return Card(
-      elevation: 0,
       margin: const EdgeInsets.only(bottom: LekisSpacing.sm),
-      color: colors.surfaceVariant.withValues(alpha: 0.35),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(LekisRadius.md),
-      ),
       clipBehavior: Clip.antiAlias,
       child: ExpansionTile(
         initiallyExpanded: true,

@@ -8,7 +8,7 @@ import 'package:lekis/src/features/playlists/playlist_providers.dart';
 import 'package:lekis/src/bridge/core_api.dart' as core;
 import 'package:lekis/src/bridge/dto.dart';
 import 'package:lekis/src/rust/api/error.dart';
-import 'package:lekis/src/theme/tokens.dart';
+import 'package:lekis/src/theme/theme.dart';
 import 'package:lekis/src/widgets/progress_dialog.dart';
 import 'package:lekis/src/widgets/action_menu.dart';
 import 'package:lekis/src/widgets/adaptive_panel.dart';
@@ -85,9 +85,7 @@ Future<bool> confirmDeletePlaylist(
           child: Text(PlaylistStrings.cancel),
         ),
         FilledButton(
-          style: FilledButton.styleFrom(
-            backgroundColor: Theme.of(context).colorScheme.error,
-          ),
+          style: LekisButtonStyles.destructiveFilled(context),
           onPressed: () => Navigator.of(context).pop(true),
           child: Text(PlaylistStrings.delete),
         ),

@@ -586,11 +586,6 @@ class _StaticPlaylistBodyState extends ConsumerState<_StaticPlaylistBody> {
                           icon: const Icon(Icons.close_rounded),
                         ),
                   isDense: true,
-                  filled: true,
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(LekisRadius.pill),
-                    borderSide: BorderSide.none,
-                  ),
                 ),
               ),
             ),

@@ -18,7 +18,7 @@ import 'package:lekis/src/features/sources/common.dart'
     show describeCoreError, showFeatureSnack;
 import 'package:lekis/src/l10n/app_l10n.dart';
 import 'package:lekis/src/bridge/dto.dart';
-import 'package:lekis/src/theme/tokens.dart';
+import 'package:lekis/src/theme/theme.dart';
 import 'package:material_ui/material_ui.dart';
 
 part 'library_health_duplicates.dart';

@@ -24,6 +24,7 @@ import 'package:lekis/src/shell/nav_icon.dart' show lekisNavForeground;
 import 'package:lekis/src/theme/tokens.dart';
 import 'package:lekis/src/features/library/widgets/press_feedback.dart';
 import 'package:lekis/src/widgets/action_menu.dart';
+import 'package:lekis/src/widgets/lekis_badge.dart';
 import 'package:lekis/src/widgets/marquee_text.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -479,36 +480,10 @@ class _QualityBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.lekisColors;
-    // A quiet filled chip, not an outlined tag: the title and artist stay
-    // primary and the codec reads as a footnote.
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: colors.surfaceVariant.withValues(alpha: 0.72),
-        borderRadius: BorderRadius.circular(LekisRadius.xs),
-        border: Border.all(
-          color: colors.outline.withValues(alpha: 0.55),
-          width: 0.8,
-        ),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(
-          horizontal: LekisSpacing.xs + 1,
-          vertical: 1.5,
-        ),
-        child: Text(
-          label,
-          maxLines: 1,
-          softWrap: false,
-          style: Theme.of(context).textTheme.labelSmall?.copyWith(
-            color: colors.onSurfaceVariant.withValues(alpha: 0.92),
-            fontSize: 10,
-            fontWeight: FontWeight.w500,
-            height: 1.2,
-            fontFeatures: const [FontFeature.tabularFigures()],
-          ),
-        ),
-      ),
+    return LekisBadge(
+      label: label,
+      variant: LekisBadgeVariant.neutral,
+      shape: LekisBadgeShape.tag,
     );
   }
 }

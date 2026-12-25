@@ -7,16 +7,17 @@ import 'package:lekis/src/features/library/album_detail_page.dart';
 import 'package:lekis/src/features/library/artist_detail_page.dart';
 import 'package:lekis/src/features/library/library_providers.dart'
     show artistIdForNameProvider;
+import 'package:lekis/src/features/library/widgets/empty_state.dart';
 import 'package:lekis/src/features/library/widgets/page_gutter.dart';
 import 'package:lekis/src/features/player/player_providers.dart';
 import 'package:lekis/src/features/settings/widgets/settings_widgets.dart';
 import 'package:lekis/src/features/sources/common.dart';
 import 'package:lekis/src/features/stats/listening_stats_providers.dart';
 import 'package:lekis/src/l10n/app_l10n.dart';
+import 'package:lekis/src/platform/ui_profile.dart';
 import 'package:lekis/src/bridge/core_api.dart' as core;
 import 'package:lekis/src/bridge/dto.dart';
-import 'package:lekis/src/theme/tokens.dart';
-import 'package:lekis/src/widgets/mascot.dart';
+import 'package:lekis/src/theme/theme.dart';
 import 'package:lekis/src/widgets/skeleton.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -174,7 +175,7 @@ class _StatsSkeleton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const card = LekisRadius.md;
+    final card = UiProfile.current.isDesktop ? LekisRadius.sm : LekisRadius.md;
     Widget title(double width) => Padding(
       padding: const EdgeInsets.only(bottom: LekisSpacing.sm),
       child: LekisSkeleton.line(width: width, height: LekisSpacing.lg),
@@ -182,13 +183,13 @@ class _StatsSkeleton extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const LekisSkeleton(height: 132, radius: card),
+        LekisSkeleton(height: 132, radius: card),
         const SizedBox(height: LekisSpacing.lg),
         title(72),
-        const LekisSkeleton(height: 144, radius: card),
+        LekisSkeleton(height: 144, radius: card),
         const SizedBox(height: LekisSpacing.lg),
         title(112),
-        const LekisSkeleton(height: 144, radius: card),
+        LekisSkeleton(height: 144, radius: card),
         const SizedBox(height: LekisSpacing.lg),
         title(96),
         for (var i = 0; i < 5; i++)
@@ -203,27 +204,11 @@ class _EmptyStats extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(28),
-        child: Column(
-          children: [
-            const LekisMascot(pose: LekisMascotPose.sitting, size: 112),
-            const SizedBox(height: LekisSpacing.md),
-            Text(
-              context.l10n.arb.statsNoListeningHistoryYet,
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
-            const SizedBox(height: LekisSpacing.xs),
-            Text(
-              context.l10n.arb.statsPlayAFewTracksTo,
-              textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.bodyMedium
-                  ?.copyWith(color: context.lekisColors.onSurfaceVariant),
-            ),
-          ],
-        ),
-      ),
+    return LekisEmptyState(
+      mascot: LekisMascotPose.sitting,
+      mascotSize: 112,
+      title: context.l10n.arb.statsNoListeningHistoryYet,
+      message: context.l10n.arb.statsPlayAFewTracksTo,
     );
   }
 }
@@ -235,7 +220,12 @@ class _StatsBody extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
     final hours = summary.totalPlayedMs.toDouble() / 3600000;
+    final boxRadius = UiProfile.current.isDesktop
+        ? LekisRadius.sm
+        : LekisRadius.md;
+    const tabular = TextStyle(fontFeatures: LekisText.tabularFigures);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -244,7 +234,7 @@ class _StatsBody extends ConsumerWidget {
           child: DecoratedBox(
             decoration: BoxDecoration(
               color: context.lekisColors.surfaceVariant,
-              borderRadius: BorderRadius.circular(LekisRadius.md),
+              borderRadius: BorderRadius.circular(boxRadius),
             ),
             child: Padding(
               padding: const EdgeInsets.all(LekisSpacing.lg),
@@ -253,12 +243,14 @@ class _StatsBody extends ConsumerWidget {
                 children: [
                   Text(
                     context.l10n.arb.statsTotalTime,
-                    style: Theme.of(context).textTheme.bodyMedium,
+                    style: theme.textTheme.bodyMedium,
                   ),
                   const SizedBox(height: LekisSpacing.xs),
                   Text(
                     _formatHours(hours),
-                    style: Theme.of(context).textTheme.headlineMedium,
+                    style: theme.textTheme.headlineMedium?.copyWith(
+                      fontFeatures: LekisText.tabularFigures,
+                    ),
                   ),
                   const SizedBox(height: LekisSpacing.lg),
                   LayoutBuilder(
@@ -295,15 +287,15 @@ class _StatsBody extends ConsumerWidget {
                                 children: [
                                   Text(
                                     '$value',
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .titleMedium,
+                                    style: theme.textTheme.titleMedium
+                                        ?.copyWith(
+                                          fontFeatures:
+                                              LekisText.tabularFigures,
+                                        ),
                                   ),
                                   Text(
                                     label,
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .bodySmall,
+                                    style: theme.textTheme.bodySmall,
                                   ),
                                 ],
                               ),
@@ -365,14 +357,22 @@ class _StatsBody extends ConsumerWidget {
           ),
           const SizedBox(height: LekisSpacing.sm),
           Card(
+            clipBehavior: Clip.antiAlias,
             child: Column(
               children: [
                 for (final (i, a) in summary.topArtists.indexed)
                   ListTile(
                     leading: _Rank(index: i + 1),
-                    title: Text(a.artist),
+                    title: Text(
+                      a.artist,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                     subtitle: Text(
                       '${context.l10n.arb.statsPlays2(a.plays)} · ${_formatHours(a.playedMs.toDouble() / 3600000)}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: tabular,
                     ),
                     trailing: const Icon(Icons.chevron_right),
                     onTap: () => _openArtist(context, ref, a.artist),
@@ -389,14 +389,22 @@ class _StatsBody extends ConsumerWidget {
           ),
           const SizedBox(height: LekisSpacing.sm),
           Card(
+            clipBehavior: Clip.antiAlias,
             child: Column(
               children: [
                 for (final (i, a) in summary.topAlbums.indexed)
                   ListTile(
                     leading: _Rank(index: i + 1),
-                    title: Text(a.title),
+                    title: Text(
+                      a.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                     subtitle: Text(
                       '${a.artist.isEmpty ? context.l10n.unknownArtist : a.artist} · ${context.l10n.arb.statsPlays2(a.plays)}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: tabular,
                     ),
                     trailing: const Icon(Icons.chevron_right),
                     onTap: () => _openAlbum(context, a),
@@ -429,16 +437,26 @@ class _StatsBody extends ConsumerWidget {
           ),
           const SizedBox(height: LekisSpacing.sm),
           Card(
+            clipBehavior: Clip.antiAlias,
             child: Column(
               children: [
                 for (final (i, item) in summary.topTracks.indexed)
                   ListTile(
                     leading: _Rank(index: i + 1),
-                    title: Text(item.track.title),
+                    title: Text(
+                      item.track.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                     subtitle: Text(
                       '${item.track.artistLine.isEmpty ? context.l10n.unknownArtist : item.track.artistLine} · ${item.track.albumTitle ?? context.l10n.arb.statsUncategorized}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                     ),
-                    trailing: Text(context.l10n.arb.statsPlays2(item.plays)),
+                    trailing: Text(
+                      context.l10n.arb.statsPlays2(item.plays),
+                      style: tabular,
+                    ),
                     onTap: () => _playFrom(context, ref, i),
                   ),
               ],
@@ -546,7 +564,10 @@ class _Rank extends StatelessWidget {
       child: Text(
         '$index',
         textAlign: TextAlign.center,
-        style: Theme.of(context).textTheme.titleMedium?.copyWith(color: color),
+        style: Theme.of(context).textTheme.titleMedium?.copyWith(
+          color: color,
+          fontFeatures: LekisText.tabularFigures,
+        ),
       ),
     );
   }
@@ -570,8 +591,10 @@ class _BucketBars extends StatelessWidget {
       (m, b) => b.playedMs.toDouble() > m ? b.playedMs.toDouble() : m,
     );
     final color = context.lekisColors.moon;
-    final tickStyle = Theme.of(context).textTheme.labelSmall
-        ?.copyWith(color: context.lekisColors.onSurfaceVariant);
+    final tickStyle = Theme.of(context).textTheme.labelSmall?.copyWith(
+      color: context.lekisColors.onSurfaceVariant,
+      fontFeatures: LekisText.tabularFigures,
+    );
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: LekisSpacing.sm),
       child: Column(

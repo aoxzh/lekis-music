@@ -15,6 +15,7 @@ import '../../l10n/app_l10n.dart';
 import '../../theme/theme.dart';
 import '../../widgets/action_menu.dart';
 import '../../widgets/adaptive_panel.dart';
+import '../../widgets/lekis_badge.dart';
 import '../../widgets/mascot.dart';
 import '../library/widgets/track_tile.dart' show formatDuration;
 import '../sources/common.dart';
@@ -176,30 +177,15 @@ class PlaylistMissingTrackTile extends ConsumerWidget {
                         ),
                       ),
                       const SizedBox(width: LekisSpacing.xs),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 6,
-                          vertical: 1,
+                      LekisBadge(
+                        label: l10n.pick(
+                          '离线 / 缺失',
+                          'Missing',
+                          zhTw: '離線 / 缺失',
+                          ja: 'オフライン / 不在',
                         ),
-                        decoration: BoxDecoration(
-                          color: colors.surfaceVariant,
-                          borderRadius: BorderRadius.circular(LekisRadius.pill),
-                          border: Border.all(
-                            color: colors.outline.withValues(alpha: 0.6),
-                          ),
-                        ),
-                        child: Text(
-                          l10n.pick(
-                            '离线 / 缺失',
-                            'Missing',
-                            zhTw: '離線 / 缺失',
-                            ja: 'オフライン / 不在',
-                          ),
-                          style: theme.textTheme.labelSmall?.copyWith(
-                            color: colors.onSurfaceVariant,
-                            fontSize: 10,
-                          ),
-                        ),
+                        variant: LekisBadgeVariant.neutral,
+                        shape: LekisBadgeShape.pill,
                       ),
                     ],
                   ),
@@ -224,10 +210,6 @@ class PlaylistMissingTrackTile extends ConsumerWidget {
               const SizedBox(width: LekisSpacing.xs),
               TextButton.icon(
                 key: ValueKey('playlist.missing.rebind.${entry.positionKey}'),
-                style: TextButton.styleFrom(
-                  visualDensity: VisualDensity.compact,
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
-                ),
                 onPressed: openRebind,
                 icon: const Icon(Icons.find_replace_rounded, size: 16),
                 label: Text(
@@ -518,11 +500,9 @@ class PlaylistMiniIconButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) => IconButton(
     tooltip: tooltip,
-    visualDensity: VisualDensity.compact,
-    constraints: const BoxConstraints.tightFor(width: 32, height: 32),
-    padding: EdgeInsets.zero,
+    style: LekisButtonStyles.compactIcon(context),
     onPressed: onPressed,
-    icon: Icon(icon, size: 20),
+    icon: Icon(icon),
   );
 }
 

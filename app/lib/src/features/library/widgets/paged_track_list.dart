@@ -243,8 +243,6 @@ class _PagedTrackListState extends ConsumerState<PagedTrackList> {
                 alignment: Alignment.bottomCenter,
                 child: LekisGlassCapsule(
                   radius: LekisRadius.lg,
-                  flat: flatChrome,
-                  enableLens: false,
                   child: Material(
                     type: MaterialType.transparency,
                     child: Padding(

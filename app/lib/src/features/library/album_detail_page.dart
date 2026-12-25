@@ -20,7 +20,6 @@ import 'package:lekis/src/theme/theme.dart';
 import 'package:lekis/src/widgets/skeleton.dart';
 import 'package:lekis/src/widgets/route_entrance.dart';
 import 'package:lekis/src/widgets/action_menu.dart';
-import 'package:lekis/src/widgets/lekis_glass_controls.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Album detail as its own page (compact windows).
@@ -428,17 +427,15 @@ class PlayShuffleButtons extends StatelessWidget {
       alignment: alignment,
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
-        LekisActionButton(
-          prominent: true,
+        FilledButton.icon(
           onPressed: onPlay,
-          icon: Icons.play_arrow_rounded,
-          label: context.l10n.arb.actionPlay,
+          icon: const Icon(Icons.play_arrow_rounded),
+          label: Text(context.l10n.arb.actionPlay),
         ),
-        LekisActionButton(
-          prominent: false,
+        FilledButton.tonalIcon(
           onPressed: onShuffle,
-          icon: Icons.shuffle_rounded,
-          label: context.l10n.arb.playlistShufflePlay,
+          icon: const Icon(Icons.shuffle_rounded),
+          label: Text(context.l10n.arb.playlistShufflePlay),
         ),
         if (queueTrackIds.isNotEmpty || moreActions.isNotEmpty)
           LekisActionMenuButton<VoidCallback>(

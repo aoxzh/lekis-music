@@ -2,9 +2,13 @@ import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../bridge/core_api.dart' as core;
 import '../../l10n/app_l10n.dart';
 import '../../platform/external_url.dart';
-import '../../bridge/core_api.dart' as core;
+import '../../theme/theme.dart';
+import '../../widgets/lekis_glass_controls.dart';
+import '../library/widgets/page_gutter.dart';
+import '../settings/widgets/settings_widgets.dart';
 
 const _spotifyCredential = 'lekis.spotify.access_token';
 const _appleCredential = 'lekis.apple_music.developer_token';
@@ -200,139 +204,251 @@ class _SpotifyCatalogPageState extends State<SpotifyCatalogPage> {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    return Scaffold(
-      appBar: AppBar(title: Text(l10n.arb.searchAlbumCatalogue)),
-      body: ListView(
-        padding: const EdgeInsets.all(20),
-        children: [
-          Wrap(
-            spacing: 8,
-            children: [
-              TextButton(
-                onPressed: busy ? null : () => selectSource(false),
-                child: Text(apple ? 'Spotify' : '✓ Spotify'),
-              ),
-              TextButton(
-                onPressed: busy ? null : () => selectSource(true),
-                child: Text(apple ? '✓ Apple Music' : 'Apple Music'),
-              ),
-            ],
-          ),
-          Text(
-            apple
-                ? l10n.arb.searchAppleDeveloperTokenHint
-                : l10n.arb.searchSpotifyAccessTokenHint,
-          ),
-          if (!persistent) Text(l10n.arb.searchOnThisDeviceTheToken),
-          TextField(
-            controller: token,
-            obscureText: true,
-            autocorrect: false,
-            enableSuggestions: false,
-            decoration: InputDecoration(
-              labelText: configured
-                  ? l10n.arb.searchReplaceToken
-                  : 'Access token',
+    final theme = Theme.of(context);
+    final colors = context.lekisColors;
+    final gutter = pageGutterOf(context);
+
+    return SettingsScaffold(
+      title: l10n.arb.searchAlbumCatalogue,
+      body: SingleChildScrollView(
+        padding: EdgeInsets.fromLTRB(
+          gutter,
+          LekisSpacing.sm,
+          gutter,
+          scrollEndPadding(context),
+        ),
+        child: Align(
+          alignment: AlignmentDirectional.topStart,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(
+              maxWidth: LekisSizes.contentMaxForm,
             ),
-          ),
-          Wrap(
-            spacing: 8,
-            children: [
-              TextButton(
-                onPressed: save,
-                child: Text(
-                  persistent
-                      ? l10n.arb.searchSaveSecurely
-                      : l10n.arb.searchUseForThisSession,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: LekisSegmentedControl<bool>(
+                    segments: [
+                      LekisSegmentItem(
+                        value: false,
+                        label: 'Spotify',
+                        enabled: !busy,
+                      ),
+                      LekisSegmentItem(
+                        value: true,
+                        label: 'Apple Music',
+                        enabled: !busy,
+                      ),
+                    ],
+                    selected: apple,
+                    onSelected: selectSource,
+                  ),
                 ),
-              ),
-              if (configured)
-                TextButton(
-                  onPressed: remove,
-                  child: Text(l10n.arb.searchRemoveToken),
+                const SizedBox(height: LekisSpacing.md),
+                Text(
+                  apple
+                      ? l10n.arb.searchAppleDeveloperTokenHint
+                      : l10n.arb.searchSpotifyAccessTokenHint,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: colors.onSurfaceVariant,
+                  ),
                 ),
-            ],
-          ),
-          TextField(
-            controller: album,
-            decoration: InputDecoration(labelText: l10n.arb.enrichTagAlbum),
-          ),
-          TextField(
-            controller: artist,
-            decoration: InputDecoration(labelText: l10n.arb.searchArtist),
-          ),
-          TextField(
-            controller: market,
-            decoration: InputDecoration(labelText: l10n.arb.searchMarketEGSg),
-            maxLength: 2,
-          ),
-          FilledButton(
-            onPressed: busy || !configured ? null : search,
-            child: Text(l10n.arb.searchAlbums),
-          ),
-          if (busy) const LinearProgressIndicator(),
-          if (error != null)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 8),
-              child: Text(error!),
-            ),
-          if (searched && results.isEmpty)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 16),
-              child: Text(l10n.arb.searchNoAlbumsFound),
-            ),
-          if (results.isNotEmpty && apple)
-            Padding(
-              padding: const EdgeInsets.all(16),
-              child: Text('Apple Music'),
-            ),
-          if (results.isNotEmpty && !apple)
-            Container(
-              color: Colors.black,
-              padding: const EdgeInsets.all(16),
-              alignment: Alignment.centerLeft,
-              child: Image.asset(
-                'assets/spotify/spotify_white.png',
-                width: 100,
-                fit: BoxFit.contain,
-              ),
-            ),
-          for (final result in results)
-            ListTile(
-              leading: result.imageUrl == null
-                  ? const Icon(Icons.album_outlined)
-                  : ClipRRect(
-                      borderRadius: BorderRadius.circular(4),
-                      child: Image.network(
-                        result.imageUrl!,
-                        width: 56,
-                        height: 56,
-                        cacheWidth:
-                            (56 * MediaQuery.devicePixelRatioOf(context))
-                                .ceil()
-                                .clamp(64, 256),
-                        fit: BoxFit.contain,
-                        errorBuilder: (_, _, _) =>
-                            const Icon(Icons.album_outlined),
+                if (!persistent) ...[
+                  const SizedBox(height: LekisSpacing.xs),
+                  Text(
+                    l10n.arb.searchOnThisDeviceTheToken,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: colors.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+                const SizedBox(height: LekisSpacing.md),
+                TextField(
+                  controller: token,
+                  obscureText: true,
+                  autocorrect: false,
+                  enableSuggestions: false,
+                  decoration: InputDecoration(
+                    labelText: configured
+                        ? l10n.arb.searchReplaceToken
+                        : 'Access token',
+                  ),
+                ),
+                const SizedBox(height: LekisSpacing.sm),
+                Wrap(
+                  spacing: LekisSpacing.sm,
+                  runSpacing: LekisSpacing.sm,
+                  children: [
+                    FilledButton.tonal(
+                      onPressed: save,
+                      child: Text(
+                        persistent
+                            ? l10n.arb.searchSaveSecurely
+                            : l10n.arb.searchUseForThisSession,
                       ),
                     ),
-              title: Text(result.title),
-              subtitle: Text(
-                '${result.artists.join(', ')}${result.releaseDate == null ? '' : ' · ${result.releaseDate}'}',
-              ),
-              trailing: const Icon(Icons.open_in_new),
-              onTap: () async {
-                final ok =
-                    await (widget.openLink?.call(result.spotifyUrl) ??
-                        openExternalUrl(result.spotifyUrl));
-                if (!ok && context.mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text(l10n.arb.searchCouldNotOpenLink)),
-                  );
-                }
-              },
+                    if (configured)
+                      TextButton(
+                        style: LekisButtonStyles.destructiveText(context),
+                        onPressed: remove,
+                        child: Text(l10n.arb.searchRemoveToken),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: LekisSpacing.lg),
+                TextField(
+                  controller: album,
+                  decoration: InputDecoration(
+                    labelText: l10n.arb.enrichTagAlbum,
+                  ),
+                ),
+                const SizedBox(height: LekisSpacing.md),
+                TextField(
+                  controller: artist,
+                  decoration: InputDecoration(
+                    labelText: l10n.arb.searchArtist,
+                  ),
+                ),
+                const SizedBox(height: LekisSpacing.md),
+                TextField(
+                  controller: market,
+                  decoration: InputDecoration(
+                    labelText: l10n.arb.searchMarketEGSg,
+                  ),
+                  maxLength: 2,
+                ),
+                const SizedBox(height: LekisSpacing.sm),
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: FilledButton(
+                    onPressed: busy || !configured ? null : search,
+                    child: Text(l10n.arb.searchAlbums),
+                  ),
+                ),
+                if (busy) ...[
+                  const SizedBox(height: LekisSpacing.md),
+                  const LinearProgressIndicator(),
+                ],
+                if (error != null) ...[
+                  const SizedBox(height: LekisSpacing.md),
+                  Text(
+                    error!,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: colors.danger,
+                    ),
+                  ),
+                ],
+                if (searched && results.isEmpty) ...[
+                  const SizedBox(height: LekisSpacing.lg),
+                  Text(
+                    l10n.arb.searchNoAlbumsFound,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: colors.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+                if (results.isNotEmpty && apple) ...[
+                  const SizedBox(height: LekisSpacing.lg),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(
+                      vertical: LekisSpacing.xs,
+                    ),
+                    child: Text(
+                      'Apple Music',
+                      key: const ValueKey('catalog.attribution.apple'),
+                      style: theme.textTheme.labelMedium?.copyWith(
+                        color: colors.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                ],
+                if (results.isNotEmpty && !apple) ...[
+                  const SizedBox(height: LekisSpacing.lg),
+                  DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: LekisPalette.darkBackground,
+                      borderRadius: BorderRadius.circular(LekisRadius.sm),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.all(LekisSpacing.md),
+                      child: Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: Image.asset(
+                          'assets/spotify/spotify_white.png',
+                          width: 100,
+                          fit: BoxFit.contain,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+                if (results.isNotEmpty) ...[
+                  const SizedBox(height: LekisSpacing.sm),
+                  Card(
+                    clipBehavior: Clip.antiAlias,
+                    child: Column(
+                      children: [
+                        for (final result in results)
+                          ListTile(
+                            leading: result.imageUrl == null
+                                ? const Icon(Icons.album_outlined)
+                                : ClipRRect(
+                                    borderRadius: BorderRadius.circular(
+                                      LekisRadius.artworkList,
+                                    ),
+                                    child: Image.network(
+                                      result.imageUrl!,
+                                      width: 56,
+                                      height: 56,
+                                      cacheWidth:
+                                          (56 *
+                                                  MediaQuery.devicePixelRatioOf(
+                                                    context,
+                                                  ))
+                                              .ceil()
+                                              .clamp(64, 256),
+                                      fit: BoxFit.contain,
+                                      errorBuilder: (_, _, _) =>
+                                          const Icon(Icons.album_outlined),
+                                    ),
+                                  ),
+                            title: Text(
+                              result.title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            subtitle: Text(
+                              '${result.artists.join(', ')}${result.releaseDate == null ? '' : ' · ${result.releaseDate}'}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            trailing: const Icon(Icons.open_in_new),
+                            onTap: () async {
+                              final ok =
+                                  await (widget.openLink?.call(
+                                        result.spotifyUrl,
+                                      ) ??
+                                      openExternalUrl(result.spotifyUrl));
+                              if (!ok && context.mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text(
+                                      l10n.arb.searchCouldNotOpenLink,
+                                    ),
+                                  ),
+                                );
+                              }
+                            },
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
+              ],
             ),
-        ],
+          ),
+        ),
       ),
     );
   }

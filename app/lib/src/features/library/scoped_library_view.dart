@@ -623,8 +623,16 @@ class _ScopedLibraryRowsViewState extends ConsumerState<ScopedLibraryRowsView> {
               : setState(() => _group = name);
           return ListTile(
             leading: artist ? ArtistAvatar(name: name.name) : null,
-            title: Text(name.name),
-            subtitle: Text(count),
+            title: Text(
+              name.name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+            subtitle: Text(
+              count,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
             trailing: artist
                 ? LibraryBrowseMenu(
                     title: name.name,

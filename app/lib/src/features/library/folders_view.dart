@@ -347,7 +347,6 @@ class FolderBreadcrumb extends StatelessWidget {
 
     Widget crumb(String label, VoidCallback onTap) => TextButton(
       style: TextButton.styleFrom(
-        minimumSize: const Size(0, LekisSizes.touchTargetMin),
         padding: const EdgeInsets.symmetric(horizontal: LekisSpacing.sm),
         foregroundColor: colors.onSurfaceVariant,
         textStyle: theme.textTheme.bodyMedium,
@@ -614,9 +613,6 @@ class _PlayFolderButton extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     return FilledButton.tonalIcon(
-      style: FilledButton.styleFrom(
-        minimumSize: const Size(0, LekisSizes.touchTargetMin),
-      ),
       onPressed: trackCount == 0
           ? null
           : () => _playFolder(context, ref, location.sourceId, location.path),

@@ -5,6 +5,7 @@ import 'package:lekis/src/features/library/library_actions.dart';
 import 'package:lekis/src/l10n/app_l10n.dart';
 import 'package:lekis/src/bridge/core_api.dart' as core;
 import 'package:lekis/src/bridge/dto.dart';
+import 'package:lekis/src/platform/ui_profile.dart';
 import 'package:lekis/src/shell/nav_icon.dart' show lekisReduceMotion;
 import 'package:lekis/src/theme/tokens.dart';
 import 'package:lekis/src/widgets/adaptive_panel.dart';
@@ -39,18 +40,23 @@ class LovedButton extends ConsumerWidget {
     final loved =
         ref.watch(lovedOverridesProvider.select((m) => m[trackId])) ??
         initialLoved;
+    final mobile = UiProfile.current.isMobile;
+    final targetSide = compact
+        ? (mobile ? 44.0 : 36.0)
+        : LekisSizes.touchTargetMin;
     return IconButton(
       tooltip: loved
           ? context.l10n.arb.libraryUnlike
           : context.l10n.arb.libraryLike,
-      visualDensity: VisualDensity.compact,
-      constraints: compact
-          ? const BoxConstraints.tightFor(width: 36, height: 36)
-          : const BoxConstraints(
-              minWidth: LekisSizes.touchTargetMin,
-              minHeight: LekisSizes.touchTargetMin,
-            ),
-      padding: EdgeInsets.zero,
+      style: IconButton.styleFrom(
+        padding: EdgeInsets.zero,
+        minimumSize: Size.square(targetSide),
+        fixedSize: compact && !mobile ? Size.square(targetSide) : null,
+        tapTargetSize: mobile
+            ? MaterialTapTargetSize.padded
+            : MaterialTapTargetSize.shrinkWrap,
+        visualDensity: mobile ? VisualDensity.standard : VisualDensity.compact,
+      ),
       onPressed: () async {
         final ok = await ref
             .read(libraryActionsProvider)
@@ -127,6 +133,17 @@ class RatingStars extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.lekisColors;
     final rating = ratingOf(ref, trackId, initialRating) ?? 0;
+    final mobile = UiProfile.current.isMobile;
+    final targetSide = mobile ? 44.0 : (compact ? 30.0 : 36.0);
+    final starStyle = IconButton.styleFrom(
+      padding: EdgeInsets.zero,
+      minimumSize: Size.square(targetSide),
+      fixedSize: !mobile && compact ? Size.square(targetSide) : null,
+      tapTargetSize: mobile
+          ? MaterialTapTargetSize.padded
+          : MaterialTapTargetSize.shrinkWrap,
+      visualDensity: mobile ? VisualDensity.standard : VisualDensity.compact,
+    );
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -135,11 +152,7 @@ class RatingStars extends ConsumerWidget {
             tooltip: star == rating
                 ? context.l10n.arb.libraryClearRating
                 : context.l10n.arb.libraryStars(star),
-            visualDensity: VisualDensity.compact,
-            constraints: compact
-                ? const BoxConstraints.tightFor(width: 30, height: 30)
-                : const BoxConstraints(minWidth: 36, minHeight: 36),
-            padding: EdgeInsets.zero,
+            style: starStyle,
             onPressed: () async {
               final next = star == rating ? null : star;
               final ok = await ref

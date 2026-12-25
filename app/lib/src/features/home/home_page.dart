@@ -19,6 +19,7 @@ import 'package:lekis/src/features/sources/sources_providers.dart';
 import 'package:lekis/src/features/stats/listening_stats_page.dart';
 import 'package:lekis/src/l10n/app_l10n.dart';
 import 'package:lekis/src/bridge/dto.dart';
+import 'package:lekis/src/platform/ui_profile.dart';
 import 'package:lekis/src/shell/routes.dart';
 import 'package:lekis/src/shell/shell_chrome.dart';
 import 'package:lekis/src/theme/theme.dart';
@@ -61,7 +62,6 @@ class HomePage extends ConsumerWidget {
     final lovedCount = ref.watch(lovedCountProvider).value ?? 0;
     final quickGenres = ref.watch(homeQuickGenresProvider).value ?? const [];
     final hasTrack = ref.watch(playbackProvider.select((s) => s.hasTrack));
-    const flatChrome = true;
     final gutter = pageGutterOf(context);
     final safe = MediaQuery.paddingOf(context);
     final actions = ref.read(playerActionsProvider);
@@ -72,17 +72,13 @@ class HomePage extends ConsumerWidget {
       children: [
         IconButton(
           tooltip: l10n.arb.homePlayAll,
-          visualDensity: VisualDensity.compact,
-          constraints: const BoxConstraints.tightFor(width: 36, height: 36),
-          padding: EdgeInsets.zero,
+          style: LekisButtonStyles.compactIcon(context),
           onPressed: rows.isEmpty ? null : () => actions.playRows(rows),
           icon: const Icon(Icons.play_arrow_rounded),
         ),
         IconButton(
           tooltip: l10n.arb.playlistShufflePlay,
-          visualDensity: VisualDensity.compact,
-          constraints: const BoxConstraints.tightFor(width: 36, height: 36),
-          padding: EdgeInsets.zero,
+          style: LekisButtonStyles.compactIcon(context),
           onPressed: rows.isEmpty
               ? null
               : () => actions.playRows(rows, shuffle: true),
@@ -132,16 +128,13 @@ class HomePage extends ConsumerWidget {
                         gutter + safe.right,
                         0,
                       ),
-                      sliver: SliverToBoxAdapter(
-                        child: _HomeHeader(flat: flatChrome),
-                      ),
+                      sliver: const SliverToBoxAdapter(child: _HomeHeader()),
                     ),
                     SliverPadding(
                       padding: const EdgeInsets.only(top: LekisSpacing.md),
                       sliver: SliverToBoxAdapter(
                         child: HomeQuickMixStrip(
                           gutter: gutter,
-                          flat: flatChrome,
                           hasTracks: !empty,
                           lovedCount: lovedCount,
                           hasMostPlayed: most.isNotEmpty,
@@ -252,25 +245,22 @@ String greetingFor(DateTime now) {
 /// 桌面 / 平板端（侧栏已带品牌标识）直接显示利落的「首页 / Home」，右侧配紧凑听歌统计胶囊，
 /// 去掉多余问候语和解释文案，把首屏空间留给音乐本身。
 class _HomeHeader extends StatelessWidget {
-  const _HomeHeader({this.flat = false});
-
-  final bool flat;
+  const _HomeHeader();
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = context.lekisColors;
-    final isDark = theme.brightness == Brightness.dark;
     final l10n = context.l10n;
     final showMark = !ShellChrome.showsBrandMarkOf(context);
-    final statsFg = isDark ? colors.moon : colors.accent;
+    final minPillHeight = UiProfile.current.isMobile
+        ? 44.0
+        : LekisSizes.buttonHeightDesktop;
     final titleText = Text(
       showMark ? l10n.brandShort : l10n.navHome,
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
-      style: theme.textTheme.headlineMedium?.copyWith(
-        fontWeight: FontWeight.w700,
-      ),
+      style: LekisText.pageTitleStyle(context),
     );
     return Semantics(
       header: true,
@@ -278,34 +268,41 @@ class _HomeHeader extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
           if (showMark) ...[
-            const LekisBrandMark(size: 30, glow: true),
+            const LekisBrandMark(size: 30),
             const SizedBox(width: LekisSpacing.sm),
           ],
           Expanded(child: titleText),
           const SizedBox(width: LekisSpacing.sm),
           LekisGlassPill(
-            accent: true,
-            flat: flat,
             onTap: () => Navigator.of(context).push(
               MaterialPageRoute<void>(
                 builder: (_) => const ListeningStatsPage(),
               ),
             ),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: LekisSpacing.md,
-                vertical: LekisSpacing.sm,
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(Icons.insights_outlined, size: 18, color: statsFg),
-                  const SizedBox(width: LekisSpacing.xs),
-                  Text(
-                    l10n.listeningStats,
-                    style: theme.textTheme.labelLarge?.copyWith(color: statsFg),
-                  ),
-                ],
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minHeight: minPillHeight),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: LekisSpacing.md,
+                  vertical: LekisSpacing.xs,
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.insights_outlined,
+                      size: 18,
+                      color: colors.onSurfaceVariant,
+                    ),
+                    const SizedBox(width: LekisSpacing.xs),
+                    Text(
+                      l10n.listeningStats,
+                      style: theme.textTheme.labelLarge?.copyWith(
+                        color: theme.colorScheme.onSurface,
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
@@ -445,107 +442,113 @@ class _ResumeHero extends ConsumerWidget {
         track.albumTitle!,
     ].join(' · ');
 
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final compact = constraints.maxWidth < _compactBelow;
-        final artSize = compact ? _artCompact : _artWide;
-        final pad = compact ? LekisSpacing.md : LekisSpacing.lg;
-        final gap = compact ? LekisSpacing.sm : LekisSpacing.md;
+    return Align(
+      alignment: AlignmentDirectional.centerStart,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: LekisSizes.contentMaxForm),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final compact = constraints.maxWidth < _compactBelow;
+            final artSize = compact ? _artCompact : _artWide;
+            final pad = compact ? LekisSpacing.md : LekisSpacing.lg;
+            final gap = compact ? LekisSpacing.sm : LekisSpacing.md;
 
-        final info = Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              context.l10n.continueListening,
-              style: theme.textTheme.labelSmall?.copyWith(
-                color: colors.moon,
-                letterSpacing: 1.4,
-              ),
-            ),
-            const SizedBox(height: LekisSpacing.xxs),
-            Text(
-              track.title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: compact
-                  ? theme.textTheme.titleMedium
-                  : theme.textTheme.titleLarge,
-            ),
-            if (subtitle.isNotEmpty)
-              Text(
-                subtitle,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: colors.onSurfaceVariant,
-                ),
-              ),
-            const SizedBox(height: LekisSpacing.sm),
-            const _ResumeProgress(),
-          ],
-        );
-
-        final hash = ref.watch(currentArtworkProvider).value?.hash;
-        return DecoratedBox(
-          position: DecorationPosition.foreground,
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(LekisRadius.lg),
-            border: Border.all(color: colors.outline),
-          ),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(LekisRadius.lg),
-            child: Stack(
+            final info = Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
               children: [
-                Positioned.fill(
-                  child: _ResumeHeroBackdrop(hash: hash, tint: tint),
-                ),
-                Positioned.fill(
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.centerLeft,
-                        end: Alignment.centerRight,
-                        colors: [
-                          tint.withValues(alpha: 0.30),
-                          scheme.surface.withValues(alpha: 0.78),
-                          scheme.surface.withValues(alpha: 0.92),
-                        ],
-                        stops: const [0, 0.52, 1],
-                      ),
-                    ),
+                Text(
+                  context.l10n.continueListening,
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: colors.moon,
+                    letterSpacing: 1.4,
                   ),
                 ),
-                Material(
-                  type: MaterialType.transparency,
-                  child: InkWell(
-                    onTap: () => openNowPlaying(context),
-                    child: Padding(
-                      padding: EdgeInsets.all(pad),
-                      child: Row(
-                        children: [
-                          SizedBox.square(
-                            dimension: artSize,
-                            child: const CurrentArtwork(
-                              radius: LekisRadius.artworkGrid,
-                            ),
-                          ),
-                          SizedBox(width: pad),
-                          Expanded(child: info),
-                          SizedBox(width: gap),
-                          // The transport fills the far end of the card on wide
-                          // windows instead of leaving the right half empty.
-                          const PlayPauseButton(filled: true),
-                        ],
-                      ),
+                const SizedBox(height: LekisSpacing.xxs),
+                Text(
+                  track.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: compact
+                      ? theme.textTheme.titleMedium
+                      : theme.textTheme.titleLarge,
+                ),
+                if (subtitle.isNotEmpty)
+                  Text(
+                    subtitle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: colors.onSurfaceVariant,
                     ),
                   ),
-                ),
+                const SizedBox(height: LekisSpacing.sm),
+                const _ResumeProgress(),
               ],
-            ),
-          ),
-        );
-      },
+            );
+
+            final hash = ref.watch(currentArtworkProvider).value?.hash;
+            return DecoratedBox(
+              position: DecorationPosition.foreground,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(LekisRadius.lg),
+                border: Border.all(color: colors.outline),
+              ),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(LekisRadius.lg),
+                child: Stack(
+                  children: [
+                    Positioned.fill(
+                      child: _ResumeHeroBackdrop(hash: hash, tint: tint),
+                    ),
+                    Positioned.fill(
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.centerLeft,
+                            end: Alignment.centerRight,
+                            colors: [
+                              tint.withValues(alpha: 0.30),
+                              scheme.surface.withValues(alpha: 0.78),
+                              scheme.surface.withValues(alpha: 0.92),
+                            ],
+                            stops: const [0, 0.52, 1],
+                          ),
+                        ),
+                      ),
+                    ),
+                    Material(
+                      type: MaterialType.transparency,
+                      child: InkWell(
+                        onTap: () => openNowPlaying(context),
+                        child: Padding(
+                          padding: EdgeInsets.all(pad),
+                          child: Row(
+                            children: [
+                              SizedBox.square(
+                                dimension: artSize,
+                                child: const CurrentArtwork(
+                                  radius: LekisRadius.artworkGrid,
+                                ),
+                              ),
+                              SizedBox(width: pad),
+                              Expanded(child: info),
+                              SizedBox(width: gap),
+                              // The transport fills the far end of the card on wide
+                              // windows instead of leaving the right half empty.
+                              const PlayPauseButton(filled: true),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        ),
+      ),
     );
   }
 }
@@ -642,7 +645,6 @@ class HomeQuickMixStrip extends StatelessWidget {
   const HomeQuickMixStrip({
     super.key,
     required this.gutter,
-    this.flat = false,
     required this.hasTracks,
     required this.lovedCount,
     required this.hasMostPlayed,
@@ -654,7 +656,6 @@ class HomeQuickMixStrip extends StatelessWidget {
   });
 
   final double gutter;
-  final bool flat;
   final bool hasTracks;
   final int lovedCount;
   final bool hasMostPlayed;
@@ -673,21 +674,18 @@ class HomeQuickMixStrip extends StatelessWidget {
           icon: Icons.shuffle_rounded,
           label: l10n.quickShuffle,
           accent: true,
-          flat: flat,
           onTap: onShuffleLibrary,
         ),
       if (lovedCount > 0)
         _QuickMixCapsule(
           icon: Icons.favorite_rounded,
           label: l10n.quickLiked,
-          flat: flat,
           onTap: onPlayLoved,
         ),
       if (hasMostPlayed)
         _QuickMixCapsule(
           icon: Icons.local_fire_department_rounded,
           label: l10n.quickMostPlayed,
-          flat: flat,
           onTap: onPlayMostPlayed,
         ),
       for (final g in genres)
@@ -695,7 +693,6 @@ class HomeQuickMixStrip extends StatelessWidget {
           _QuickMixCapsule(
             icon: Icons.music_note_rounded,
             label: g.name.trim(),
-            flat: flat,
             onTap: () => onPlayGenre(g.name),
           ),
     ];
@@ -726,40 +723,46 @@ class _QuickMixCapsule extends StatelessWidget {
     required this.label,
     required this.onTap,
     this.accent = false,
-    this.flat = false,
   });
 
   final IconData icon;
   final String label;
   final VoidCallback onTap;
   final bool accent;
-  final bool flat;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.lekisColors;
     final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
     final fg = accent
-        ? (isDark ? colors.moon : colors.accent)
+        ? theme.colorScheme.onSecondaryContainer
         : theme.colorScheme.onSurface;
+    final iconColor = accent ? fg : colors.onSurfaceVariant;
+    final minHeight = UiProfile.current.isMobile
+        ? 44.0
+        : LekisSizes.buttonHeightDesktop;
 
     return LekisGlassPill(
       accent: accent,
-      flat: flat,
       onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(
-          horizontal: LekisSpacing.md,
-          vertical: LekisSpacing.sm,
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: 16, color: accent ? fg : colors.moon),
-            const SizedBox(width: LekisSpacing.xs),
-            Text(label, style: theme.textTheme.labelLarge?.copyWith(color: fg)),
-          ],
+      child: ConstrainedBox(
+        constraints: BoxConstraints(minHeight: minHeight),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: LekisSpacing.md,
+            vertical: LekisSpacing.xs,
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: 16, color: iconColor),
+              const SizedBox(width: LekisSpacing.xs),
+              Text(
+                label,
+                style: theme.textTheme.labelLarge?.copyWith(color: fg),
+              ),
+            ],
+          ),
         ),
       ),
     );

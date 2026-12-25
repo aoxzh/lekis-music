@@ -217,7 +217,9 @@ class _ExternalPlaylistImportPanelState
               enabled: !_busy,
               minLines: 3,
               maxLines: 8,
-              style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
+              style: Theme.of(
+                context,
+              ).textTheme.bodySmall?.copyWith(fontFamily: 'monospace'),
               decoration: InputDecoration(
                 hintText: l10n.arb.playlistPickAXmlJsonCsv,
               ),

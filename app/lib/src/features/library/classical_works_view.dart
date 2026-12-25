@@ -326,13 +326,7 @@ class _ClassicalWorkCard extends StatelessWidget {
     final count = work.movements.length;
 
     return Card(
-      elevation: 0,
       margin: const EdgeInsets.only(bottom: LekisSpacing.md),
-      color: colors.surfaceVariant.withValues(alpha: 0.35),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(LekisRadius.md),
-        side: BorderSide(color: colors.outline.withValues(alpha: 0.45)),
-      ),
       clipBehavior: Clip.antiAlias,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,

@@ -63,8 +63,7 @@ class LibraryHeader extends ConsumerWidget {
       LibrarySegment.liked: l10n.segLiked,
       LibrarySegment.folders: l10n.segFolders,
     };
-    final titleStyle = Theme.of(context).textTheme.headlineMedium
-        ?.copyWith(fontWeight: FontWeight.w700);
+    final titleStyle = LekisText.pageTitleStyle(context);
     final title = _SourceTitle(
       scope: source,
       labels: labels,
