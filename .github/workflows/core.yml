@@ -5,7 +5,7 @@ name: core
 
 on:
   push:
-    branches: [main]
+    branches: [main, "feat/**"]
     paths:
       - "core/**"
       - "plugin-sdk/**"
@@ -110,3 +110,73 @@ jobs:
           manifest-path: core/Cargo.toml
           command: check advisories bans licenses sources
           arguments: --all-features
+
+  plugin-sdk:
+    name: plugin-sdk tests & schemas
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Run plugin-sdk Node tests
+        run: node --test plugin-sdk/tests/*.test.mjs
+      - name: Validate plugin-sdk JSON schemas and example manifests
+        run: |
+          node -e '
+            const fs = require("node:fs");
+            const path = require("node:path");
+            const assert = require("node:assert/strict");
+
+            const pluginSchema = JSON.parse(
+              fs.readFileSync("plugin-sdk/schema/plugin.schema.json", "utf8"),
+            );
+            assert.equal(pluginSchema.type, "object");
+            assert.ok(
+              Array.isArray(pluginSchema.required) &&
+                pluginSchema.required.includes("id"),
+            );
+            assert.ok(pluginSchema.properties && pluginSchema.properties.runtime);
+
+            const catalogSchema = JSON.parse(
+              fs.readFileSync("plugin-sdk/schema/rule-catalog.schema.json", "utf8"),
+            );
+            assert.ok(
+              Array.isArray(catalogSchema.oneOf) && catalogSchema.oneOf.length >= 2,
+            );
+            assert.ok(catalogSchema.$defs && catalogSchema.$defs.catalogEntry);
+
+            const examplesDir = "plugin-sdk/examples";
+            const manifests = fs
+              .readdirSync(examplesDir, { withFileTypes: true })
+              .filter((d) => d.isDirectory())
+              .map((d) => path.join(examplesDir, d.name, "plugin.json"))
+              .filter((p) => fs.existsSync(p));
+            assert.ok(manifests.length >= 3, "expected at least 3 example manifests");
+
+            const allowedRuntimes = new Set(pluginSchema.properties.runtime.enum);
+            const allowedKinds = new Set(pluginSchema.properties.kinds.items.enum);
+            for (const file of manifests) {
+              const m = JSON.parse(fs.readFileSync(file, "utf8"));
+              for (const key of pluginSchema.required) {
+                assert.ok(
+                  m[key] !== undefined,
+                  `${file} missing required field: ${key}`,
+                );
+              }
+              assert.ok(
+                allowedRuntimes.has(m.runtime),
+                `${file} invalid runtime: ${m.runtime}`,
+              );
+              assert.ok(
+                Array.isArray(m.kinds) && m.kinds.length > 0,
+                `${file} kinds must be a non-empty array`,
+              );
+              for (const k of m.kinds) {
+                assert.ok(allowedKinds.has(k), `${file} invalid kind: ${k}`);
+              }
+            }
+            console.log(
+              `Validated 2 schemas and ${manifests.length} example manifests.`,
+            );
+          '

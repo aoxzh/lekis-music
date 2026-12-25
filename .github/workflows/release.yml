@@ -379,56 +379,23 @@ jobs:
             "$appdir/usr/share/icons/hicolor/256x256/apps" \
             "$appdir/usr/share/metainfo"
           cp -a "$bundle/." "$appdir/usr/bin/"
-          cp app/assets/brand/mark.png "$appdir/lekis.png"
-          cp app/assets/brand/mark.png "$appdir/usr/share/icons/hicolor/256x256/apps/lekis.png"
+          cp app/assets/brand/mark.png "$appdir/dev.lekis.lekis.png"
+          cp app/assets/brand/mark.png "$appdir/usr/share/icons/hicolor/256x256/apps/dev.lekis.lekis.png"
 
-          cat > "$appdir/dev.lekis.lekis.desktop" <<'EOF'
-          [Desktop Entry]
-          Name=Lekis Music
-          Name[zh_CN]=月兔音乐
-          Name[zh_TW]=月兔音乐
-          Name[zh_HK]=月兔音乐
-          GenericName=Music Player
-          GenericName[zh_CN]=音乐播放器
-          Comment=Hi-Fi music player for local libraries and media servers
-          Comment[zh_CN]=本地与媒体服务器高解析音乐播放器
-          Keywords=music;audio;player;lekis;音乐;播放器;月兔;
-          Exec=lekis %U
-          Icon=lekis
-          Type=Application
-          Categories=AudioVideo;Audio;Player;
-          StartupWMClass=dev.lekis.lekis
-          Terminal=false
-          EOF
-          cp "$appdir/dev.lekis.lekis.desktop" "$appdir/usr/share/applications/dev.lekis.lekis.desktop"
+          cp packaging/linux/dev.lekis.lekis.desktop "$appdir/dev.lekis.lekis.desktop"
+          cp packaging/linux/dev.lekis.lekis.desktop "$appdir/usr/share/applications/dev.lekis.lekis.desktop"
           desktop-file-validate "$appdir/dev.lekis.lekis.desktop"
+          grep -q '^MimeType=.*audio/flac' "$appdir/dev.lekis.lekis.desktop" \
+            || { echo '::error::dev.lekis.lekis.desktop is missing audio MimeType associations'; exit 1; }
+          grep -Fxq 'Icon=dev.lekis.lekis' "$appdir/dev.lekis.lekis.desktop" \
+            || { echo '::error::dev.lekis.lekis.desktop Icon must match dev.lekis.lekis'; exit 1; }
 
+          cp packaging/linux/dev.lekis.lekis.appdata.xml "$appdir/usr/share/metainfo/dev.lekis.lekis.appdata.xml"
           RELEASE_DATE=$(date -u +%Y-%m-%d)
-          cat > "$appdir/usr/share/metainfo/dev.lekis.lekis.appdata.xml" <<EOF
-          <?xml version="1.0" encoding="UTF-8"?>
-          <component type="desktop-application">
-            <id>dev.lekis.lekis</id>
-            <metadata_license>CC0-1.0</metadata_license>
-            <project_license>MPL-2.0</project_license>
-            <name>Lekis Music</name>
-            <name xml:lang="zh-CN">月兔音乐</name>
-            <summary>Hi-Fi music player for local libraries and media servers</summary>
-            <summary xml:lang="zh-CN">本地与媒体服务器高解析音乐播放器</summary>
-            <description>
-              <p>Lekis Music is a cross-platform music player with a Rust audio core for local libraries, SMB/WebDAV/SFTP/NFS shares, and OpenSubsonic/Jellyfin/Emby/Plex media servers.</p>
-            </description>
-            <launchable type="desktop-id">dev.lekis.lekis.desktop</launchable>
-            <url type="homepage">https://github.com/aoxzh/lekis-music</url>
-            <developer_name>aoxzh</developer_name>
-            <provides>
-              <binary>lekis</binary>
-            </provides>
-            <releases>
-              <release version="$VERSION" date="$RELEASE_DATE"/>
-            </releases>
-            <content_rating type="oars-1.1"/>
-          </component>
-          EOF
+          if ! grep -Fq "version=\"$VERSION\"" "$appdir/usr/share/metainfo/dev.lekis.lekis.appdata.xml"; then
+            sed -i "s|<releases>|<releases>\n    <release version=\"$VERSION\" date=\"$RELEASE_DATE\"/>|" \
+              "$appdir/usr/share/metainfo/dev.lekis.lekis.appdata.xml"
+          fi
           appstreamcli validate --no-net "$appdir/usr/share/metainfo/dev.lekis.lekis.appdata.xml"
 
           linuxdeploy=$(mktemp)
@@ -443,7 +410,7 @@ jobs:
             --executable "$STAGE/lekis"
             --desktop-file "$appdir/dev.lekis.lekis.desktop"
             --icon-file "app/assets/brand/mark.png"
-            --icon-filename lekis
+            --icon-filename dev.lekis.lekis
           )
           for so in "$STAGE"/lib/*.so "$STAGE"/lib/*.so.*; do
             [ -e "$so" ] || continue
@@ -523,7 +490,7 @@ jobs:
           ln -s /opt/lekis/lekis "$debroot/usr/bin/lekis"
           cp "$appdir/dev.lekis.lekis.desktop" "$debroot/usr/share/applications/dev.lekis.lekis.desktop"
           cp "$appdir/usr/share/metainfo/dev.lekis.lekis.appdata.xml" "$debroot/usr/share/metainfo/dev.lekis.lekis.appdata.xml"
-          cp app/assets/brand/mark.png "$debroot/usr/share/icons/hicolor/256x256/apps/lekis.png"
+          cp app/assets/brand/mark.png "$debroot/usr/share/icons/hicolor/256x256/apps/dev.lekis.lekis.png"
           printf '%s\n' \
             'Package: lekis-music' \
             "Version: $VERSION" \
@@ -564,13 +531,13 @@ jobs:
             'ln -s /opt/lekis/lekis %{buildroot}/usr/bin/lekis' \
             "cp $(pwd)/$appdir/dev.lekis.lekis.desktop %{buildroot}/usr/share/applications/dev.lekis.lekis.desktop" \
             "cp $(pwd)/$appdir/usr/share/metainfo/dev.lekis.lekis.appdata.xml %{buildroot}/usr/share/metainfo/dev.lekis.lekis.appdata.xml" \
-            "cp $(pwd)/app/assets/brand/mark.png %{buildroot}/usr/share/icons/hicolor/256x256/apps/lekis.png" \
+            "cp $(pwd)/app/assets/brand/mark.png %{buildroot}/usr/share/icons/hicolor/256x256/apps/dev.lekis.lekis.png" \
             '' \
             '%files' \
             '/opt/lekis' \
             '/usr/bin/lekis' \
             '/usr/share/applications/dev.lekis.lekis.desktop' \
-            '/usr/share/icons/hicolor/256x256/apps/lekis.png' \
+            '/usr/share/icons/hicolor/256x256/apps/dev.lekis.lekis.png' \
             '/usr/share/metainfo/dev.lekis.lekis.appdata.xml' \
             > "$rpmtop/SPECS/lekis-music.spec"
           rpmbuild --define "_topdir $rpmtop" -bb "$rpmtop/SPECS/lekis-music.spec"

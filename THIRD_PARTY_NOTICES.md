@@ -11,17 +11,16 @@ with each package. The Rust dependency graph is checked in CI with
 | Component | License |
 |---|---|
 | symphonia | MPL-2.0 |
-| cpal, ciborium, russh, russh-sftp | Apache-2.0 |
-| tokio, tracing, tracing-subscriber, tower, axum, pinyin, wana_kana, quick-xml, rubato, rusqlite, rquickjs, souvlaki, wasapi | MIT |
-| ringbuf | MIT OR Apache-2.0 |
-| regex, tempfile | MIT OR Apache-2.0 |
+| cpal, ciborium, russh, russh-sftp, ferrous-opencc | Apache-2.0 |
+| ring | Apache-2.0 AND ISC |
+| rustls | Apache-2.0 OR ISC OR MIT |
+| tokio, tokio-util, tracing, tracing-subscriber, tower, axum, pinyin, wana_kana, quick-xml, rubato, rusqlite, rquickjs, souvlaki, wasapi, oxideav-tta, rusty-chromaprint, ebur128, zip, strsim, flutter_rust_bridge (Rust crate) | MIT |
+| wasmi, ape-decoder, dsd2pcm, rupnp, cue-rw, chardetng, tokio-rustls, parking_lot, ringbuf, regex, tempfile, lofty, mdns-sd, image, serde, serde_json, sha2, md-5, thiserror, url, uuid, windows, windows-sys, reqwest, base64, bytes, hex, httpdate, futures-util, async-trait, anyhow, percent-encoding, log, md5, smb2, android_logger, jni-sys, ndk-context, ndk, libc | MIT OR Apache-2.0 |
 | encoding_rs | (Apache-2.0 OR MIT) AND BSD-3-Clause |
 | miniz_oxide | MIT OR Zlib OR Apache-2.0 |
-| lofty, mdns-sd, image, serde, serde_json, sha2, md-5, thiserror, url, uuid, windows, windows-sys, reqwest, base64, bytes, hex, httpdate, futures-util, async-trait, anyhow, percent-encoding, log, md5, smb2, cpal (dual), android_logger, jni-sys, ndk-context | MIT OR Apache-2.0 |
 | zstd | BSD-3-Clause |
+| notify | CC0-1.0 |
 | nfs3_client | Unlicense |
-| ferrous-opencc | Apache-2.0 |
-| flutter_rust_bridge (Rust crate) | MIT |
 
 `zhconv` is deliberately **not** used because it is GPL-2.0-or-later; simplified
 / traditional normalization uses `ferrous-opencc` instead.
@@ -30,14 +29,14 @@ with each package. The Rust dependency graph is checked in CI with
 
 | Component | License |
 |---|---|
-| Flutter / material_ui / path_provider / flutter_lints / build_runner | BSD-3-Clause (Flutter Authors / Dart project authors) |
-| flutter_riverpod, freezed_annotation, freezed | MIT |
-| flutter_rust_bridge | MIT |
+| Flutter / material_ui / path_provider / path_provider_platform_interface / flutter_lints / build_runner / crypto / intl | BSD-3-Clause (Flutter Authors / Dart project authors) |
+| connectivity_plus, home_widget | BSD-3-Clause |
+| flutter_riverpod, freezed_annotation, freezed, flutter_rust_bridge | MIT |
+| archive, xml, nativeapi | MIT |
+| file_picker, audio_service, audio_session, permission_handler, tray_manager, window_manager, cupertino_icons | MIT |
 | desktop_webview_window | Apache-2.0 |
 | Microsoft Edge WebView2 (Windows runtime) | Microsoft proprietary runtime, redistributed by Microsoft |
 | WebKitGTK (Linux runtime, dynamically linked) | LGPL-2.1-or-later |
-| file_picker, audio_service, audio_session, permission_handler, tray_manager, window_manager | MIT |
-| cupertino_icons | MIT |
 
 ## Vendored code and assets
 
