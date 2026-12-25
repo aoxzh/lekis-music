@@ -709,3 +709,411 @@ impl LekisCore {
         self.library().stop_hymt_server().await
     }
 }
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod tests {
+    use super::*;
+    use crate::{CoreConfig, CredentialStore, MemoryCredentialStore, PlatformServices};
+    use axum::{
+        http::{HeaderMap, StatusCode},
+        routing::post,
+        Json, Router,
+    };
+    use lekis_library::{ScannedFile, ScannedTags};
+    use lekis_types::{
+        ErrorCode, Lyrics, LyricsFormat, SourceConfig, SourceKind, TrackQuery, TrackSort,
+    };
+    use serde_json::json;
+    use std::collections::BTreeMap;
+    use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
+    use std::sync::Mutex;
+    use tokio::net::TcpListener;
+
+    static NEXT_DIR: AtomicU32 = AtomicU32::new(0);
+
+    fn temp_root(tag: &str) -> PathBuf {
+        let id = NEXT_DIR.fetch_add(1, Ordering::SeqCst);
+        let root =
+            std::env::temp_dir().join(format!("lekis-lyrics-tr-{tag}-{}-{id}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        root
+    }
+
+    async fn seed_track_with_lyrics(core: &LekisCore, root: &Path, lrc: Option<&str>) -> TrackId {
+        let sid = core
+            .add_source(SourceConfig {
+                id: None,
+                kind: SourceKind::Local,
+                name: "Music".into(),
+                addresses: vec![root.to_string_lossy().into_owned()],
+                root_path: root.to_string_lossy().into_owned(),
+                credential_ref: None,
+                options: BTreeMap::new(),
+                enabled: true,
+            })
+            .await
+            .unwrap();
+        core.services
+            .library
+            .upsert_scanned(vec![ScannedFile {
+                source_id: sid,
+                path: "moon.flac".into(),
+                size: 1024,
+                mtime_ms: 1,
+                tags: ScannedTags {
+                    title: "Moonlight".into(),
+                    artists: vec!["Luna".into()],
+                    duration_ms: 180_000,
+                    ..Default::default()
+                },
+            }])
+            .await
+            .unwrap();
+        let track_id = core
+            .list_tracks(TrackQuery {
+                sort: TrackSort::Title,
+                offset: 0,
+                limit: 10,
+            })
+            .await
+            .unwrap()[0]
+            .id;
+        if let Some(content) = lrc {
+            core.services
+                .library
+                .save_lyrics(
+                    track_id,
+                    Lyrics {
+                        format: LyricsFormat::Lrc,
+                        content: content.into(),
+                        source: "embedded".into(),
+                        offset_ms: 0,
+                        confidence: 1.0,
+                    },
+                )
+                .await
+                .unwrap();
+        }
+        track_id
+    }
+
+    #[test]
+    fn helpers_build_expected_paths_cache_keys_and_model_fallback() {
+        assert_eq!(
+            models_dir_for(Path::new("/data/lekis")),
+            PathBuf::from("/data/lekis")
+                .join("models")
+                .join("lyrics-translator")
+        );
+        assert_eq!(cache_lang_key("  ZH-CN ", true), "zh-cn");
+        assert_eq!(cache_lang_key("  ZH-CN ", false), "zh-cn::tr");
+        assert_ne!(cache_lang_key("ja", true), cache_lang_key("ja", false));
+
+        let known = known_hymt_models();
+        assert!(!known.is_empty());
+        assert_eq!(resolve_hymt_spec(&known[0].id).unwrap().id, known[0].id);
+        // Unknown model ID gracefully falls back to the first catalog entry.
+        assert_eq!(
+            resolve_hymt_spec("nonexistent-model").unwrap().id,
+            known[0].id
+        );
+    }
+
+    #[tokio::test]
+    async fn cache_hit_miss_timestamp_preservation_and_force_refresh() {
+        let calls = Arc::new(AtomicUsize::new(0));
+        let seen_auth = Arc::new(Mutex::new(Vec::<Option<String>>::new()));
+        let calls_ref = calls.clone();
+        let auth_ref = seen_auth.clone();
+
+        let app = Router::new().route(
+            "/v1/chat/completions",
+            post(
+                move |headers: HeaderMap, Json(_body): Json<serde_json::Value>| {
+                    let calls = calls_ref.clone();
+                    let seen_auth = auth_ref.clone();
+                    async move {
+                        let count = calls.fetch_add(1, Ordering::SeqCst) + 1;
+                        let auth = headers
+                            .get("authorization")
+                            .and_then(|v| v.to_str().ok())
+                            .map(str::to_string);
+                        seen_auth.lock().unwrap().push(auth);
+                        let content = if count == 1 {
+                            "1| 你好世界\n2| 星光之夜"
+                        } else {
+                            "1| 你好世界（刷新）\n2| 星光之夜（刷新）"
+                        };
+                        Json(json!({
+                            "choices": [{
+                                "message": { "content": content }
+                            }]
+                        }))
+                    }
+                },
+            ),
+        );
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            let _ = axum::serve(listener, app).await;
+        });
+
+        let root = temp_root("cache-timestamps");
+        let creds = Arc::new(MemoryCredentialStore::default());
+        creds.set(TRANSLATOR_API_KEY_REF, "sk-moon-secret").unwrap();
+        let core = LekisCore::with_runtime(
+            CoreConfig::for_tests(&root),
+            PlatformServices {
+                credentials: creds.clone(),
+            },
+            tokio::runtime::Handle::current(),
+        )
+        .unwrap();
+
+        let source_lrc =
+            "[ti:Moonlight]\n[ar:Luna]\n[00:01.20]Hello world\n[00:05.50][00:06.00]Starlight night";
+        let track_id = seed_track_with_lyrics(&core, &root, Some(source_lrc)).await;
+
+        core.set_setting(setting_keys::PROVIDER.into(), "openai_compatible".into())
+            .await
+            .unwrap();
+        core.set_setting(setting_keys::BASE_URL.into(), format!("http://{addr}/v1"))
+            .await
+            .unwrap();
+        core.set_setting(setting_keys::MODEL.into(), "mock-translator".into())
+            .await
+            .unwrap();
+        core.set_setting(setting_keys::TARGET_LANG.into(), "zh-CN".into())
+            .await
+            .unwrap();
+        core.set_setting(setting_keys::BILINGUAL.into(), "true".into())
+            .await
+            .unwrap();
+
+        // Cache miss before first translation.
+        assert!(core
+            .cached_track_lyrics_translation(track_id, None)
+            .await
+            .unwrap()
+            .is_none());
+
+        // First translation hits mock backend and preserves metadata + multi-timestamps.
+        let first = core
+            .translate_track_lyrics(track_id, None, false)
+            .await
+            .unwrap();
+        assert!(!first.from_cache);
+        assert_eq!(first.backend, "openai_compatible");
+        assert_eq!(first.model, "mock-translator");
+        assert_eq!(first.aligned_lines, 2);
+        assert_eq!(first.total_lines, 2);
+        assert!(first.bilingual);
+        assert_eq!(
+            first.translated_lrc,
+            "[ti:Moonlight]\n[ar:Luna]\n[00:01.20]Hello world\n[00:01.20]你好世界\n[00:05.50][00:06.00]Starlight night\n[00:05.50][00:06.00]星光之夜"
+        );
+        assert_eq!(calls.load(Ordering::SeqCst), 1);
+        assert_eq!(
+            seen_auth.lock().unwrap()[0].as_deref(),
+            Some("Bearer sk-moon-secret")
+        );
+
+        // Pure-local cache query hits SQLite without calling the network.
+        let cached = core
+            .cached_track_lyrics_translation(track_id, None)
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(cached.from_cache);
+        assert_eq!(cached.translated_lrc, first.translated_lrc);
+        assert_eq!(calls.load(Ordering::SeqCst), 1);
+
+        // translate_track_lyrics with force_refresh=false also serves cache.
+        let second = core
+            .translate_track_lyrics(track_id, None, false)
+            .await
+            .unwrap();
+        assert!(second.from_cache);
+        assert_eq!(second.translated_lrc, first.translated_lrc);
+        assert_eq!(calls.load(Ordering::SeqCst), 1);
+
+        // force_refresh=true bypasses cache and overwrites cached content.
+        let refreshed = core
+            .translate_track_lyrics(track_id, None, true)
+            .await
+            .unwrap();
+        assert!(!refreshed.from_cache);
+        assert!(refreshed
+            .translated_lrc
+            .contains("[00:01.20]你好世界（刷新）"));
+        assert_eq!(calls.load(Ordering::SeqCst), 2);
+
+        // Switching bilingual=false uses separate cache key (`zh-cn::tr`) and preserves timestamps without duplicating source lines.
+        core.set_setting(setting_keys::BILINGUAL.into(), "false".into())
+            .await
+            .unwrap();
+        assert!(core
+            .cached_track_lyrics_translation(track_id, None)
+            .await
+            .unwrap()
+            .is_none());
+        let tr_only = core
+            .translate_track_lyrics(track_id, None, false)
+            .await
+            .unwrap();
+        assert!(!tr_only.from_cache);
+        assert!(!tr_only.bilingual);
+        assert_eq!(
+            tr_only.translated_lrc,
+            "[ti:Moonlight]\n[ar:Luna]\n[00:01.20]你好世界（刷新）\n[00:05.50][00:06.00]星光之夜（刷新）"
+        );
+        assert_eq!(calls.load(Ordering::SeqCst), 3);
+
+        // Status snapshot reflects cache entries and credential presence, and clear resets cache.
+        let st = core.lyrics_translation_status().await.unwrap();
+        assert_eq!(st.cache_count, 2);
+        assert!(st.has_api_key);
+        assert!(!st.server_running);
+
+        let cleared = core.clear_lyrics_translation_cache().await.unwrap();
+        assert_eq!(cleared, 2);
+        assert_eq!(
+            core.lyrics_translation_status().await.unwrap().cache_count,
+            0
+        );
+
+        server.abort();
+        drop(core);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[tokio::test]
+    async fn error_surfacing_for_missing_lyrics_http_errors_and_invalid_models() {
+        let status_code = Arc::new(AtomicU32::new(401));
+        let status_ref = status_code.clone();
+
+        let app = Router::new().route(
+            "/v1/chat/completions",
+            post(move || {
+                let code = status_ref.load(Ordering::SeqCst) as u16;
+                async move {
+                    (
+                        StatusCode::from_u16(code).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR),
+                        "mock backend failure",
+                    )
+                }
+            }),
+        );
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            let _ = axum::serve(listener, app).await;
+        });
+
+        let root = temp_root("errors");
+        let core = LekisCore::with_runtime(
+            CoreConfig::for_tests(&root),
+            PlatformServices::in_memory(),
+            tokio::runtime::Handle::current(),
+        )
+        .unwrap();
+
+        // 1. Track with no lyrics -> cached returns None, translate returns NotFound.
+        let no_lrc_track = seed_track_with_lyrics(&core, &root, None).await;
+        assert!(core
+            .cached_track_lyrics_translation(no_lrc_track, None)
+            .await
+            .unwrap()
+            .is_none());
+        let missing_err = core
+            .translate_track_lyrics(no_lrc_track, None, false)
+            .await
+            .unwrap_err();
+        assert_eq!(missing_err.code, ErrorCode::NotFound);
+
+        // Attach synced lyrics to test backend error mapping.
+        core.services
+            .library
+            .save_lyrics(
+                no_lrc_track,
+                Lyrics {
+                    format: LyricsFormat::Lrc,
+                    content: "[00:01.00]Moon".into(),
+                    source: "embedded".into(),
+                    offset_ms: 0,
+                    confidence: 1.0,
+                },
+            )
+            .await
+            .unwrap();
+        core.set_setting(setting_keys::PROVIDER.into(), "openai_compatible".into())
+            .await
+            .unwrap();
+        core.set_setting(setting_keys::BASE_URL.into(), format!("http://{addr}/v1"))
+            .await
+            .unwrap();
+        core.set_setting(setting_keys::MODEL.into(), "mock".into())
+            .await
+            .unwrap();
+
+        // 2. HTTP 401 -> ErrorCode::Auth.
+        status_code.store(401, Ordering::SeqCst);
+        let auth_err = core
+            .translate_track_lyrics(no_lrc_track, None, false)
+            .await
+            .unwrap_err();
+        assert_eq!(auth_err.code, ErrorCode::Auth);
+
+        // 3. HTTP 429 -> ErrorCode::RateLimited.
+        status_code.store(429, Ordering::SeqCst);
+        let rate_err = core
+            .translate_track_lyrics(no_lrc_track, None, false)
+            .await
+            .unwrap_err();
+        assert_eq!(rate_err.code, ErrorCode::RateLimited);
+
+        // 4. HTTP 500 -> ErrorCode::Network.
+        status_code.store(500, Ordering::SeqCst);
+        let srv_err = core
+            .translate_track_lyrics(no_lrc_track, None, false)
+            .await
+            .unwrap_err();
+        assert_eq!(srv_err.code, ErrorCode::Network);
+
+        // 5. Invalid BASE_URL scheme -> ErrorCode::InvalidArgument.
+        core.set_setting(setting_keys::BASE_URL.into(), "ftp://bad.host/v1".into())
+            .await
+            .unwrap();
+        let url_err = core
+            .translate_track_lyrics(no_lrc_track, None, false)
+            .await
+            .unwrap_err();
+        assert_eq!(url_err.code, ErrorCode::InvalidArgument);
+
+        // 6. HY-MT model listing & unknown ID error surfacing.
+        let models = core.list_hymt_models().await.unwrap();
+        assert!(!models.is_empty());
+        assert!(models.iter().all(|m| !m.installed && !m.downloading));
+        assert_eq!(
+            core.download_hymt_model("unknown-model-id".into(), None)
+                .await
+                .unwrap_err()
+                .code,
+            ErrorCode::InvalidArgument
+        );
+        assert_eq!(
+            core.delete_hymt_model("unknown-model-id".into())
+                .await
+                .unwrap_err()
+                .code,
+            ErrorCode::InvalidArgument
+        );
+
+        server.abort();
+        drop(core);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+}

@@ -391,3 +391,513 @@ fn guess_ext(loc: &MediaLocation) -> String {
         })
         .unwrap_or_else(|| "bin".to_string())
 }
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod tests {
+    use super::*;
+    use crate::platform::{MemoryCredentialStore, NetworkEnvironment};
+    use crate::resolver::Resolver;
+    use crate::selection::{NetworkContext, SourceHealth};
+    use axum::{
+        body::Body,
+        http::{HeaderMap, StatusCode},
+        routing::get,
+        Router,
+    };
+    use lekis_library::{ScannedFile, ScannedTags};
+    use lekis_types::{SourceConfig, TrackQuery, TrackSort};
+    use lekis_vfs::LocalVfs;
+    use std::collections::BTreeMap;
+    use std::sync::atomic::AtomicU32;
+    use tokio::net::TcpListener;
+
+    static NEXT_DIR: AtomicU32 = AtomicU32::new(0);
+
+    fn temp_root(tag: &str) -> PathBuf {
+        let id = NEXT_DIR.fetch_add(1, Ordering::SeqCst);
+        let root = std::env::temp_dir().join(format!(
+            "lekis-stream-cache-{tag}-{}-{id}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        root
+    }
+
+    async fn seed_tracks(
+        library: &Library,
+        kind: SourceKind,
+        root: &Path,
+        count: usize,
+    ) -> (SourceId, Vec<TrackId>) {
+        let source_id = library
+            .add_source(SourceConfig {
+                id: None,
+                kind,
+                name: "Remote".into(),
+                addresses: vec![root.to_string_lossy().into_owned()],
+                root_path: root.to_string_lossy().into_owned(),
+                credential_ref: None,
+                options: BTreeMap::new(),
+                enabled: true,
+            })
+            .await
+            .unwrap();
+        let files: Vec<ScannedFile> = (0..count)
+            .map(|i| ScannedFile {
+                source_id,
+                path: format!("track_{i}.flac"),
+                size: 4096,
+                mtime_ms: 1,
+                tags: ScannedTags {
+                    title: format!("Track {i}"),
+                    artists: vec!["Artist".into()],
+                    duration_ms: 180_000,
+                    ..Default::default()
+                },
+            })
+            .collect();
+        library.upsert_scanned(files).await.unwrap();
+        let ids = library
+            .list_track_rows(TrackQuery {
+                sort: TrackSort::Title,
+                offset: 0,
+                limit: 50,
+            })
+            .await
+            .unwrap()
+            .into_iter()
+            .map(|r| r.id)
+            .collect();
+        (source_id, ids)
+    }
+
+    #[test]
+    fn guess_ext_filters_web_scripts_and_preserves_audio_extensions() {
+        assert_eq!(
+            guess_ext(&MediaLocation::Url {
+                url: "https://nas.local/music/song.FLAC?token=abc#frag".into(),
+                headers: vec![],
+            }),
+            "flac"
+        );
+        assert_eq!(
+            guess_ext(&MediaLocation::Vfs {
+                source_id: SourceId(1),
+                path: "album/01.opus".into(),
+            }),
+            "opus"
+        );
+        for non_audio in [
+            "https://srv.local/rest/stream.view?id=1",
+            "https://srv.local/play.php?id=1",
+            "https://srv.local/index.html",
+            "https://srv.local/noext",
+            "https://srv.local/weird.toolongext",
+        ] {
+            assert_eq!(
+                guess_ext(&MediaLocation::Url {
+                    url: non_audio.into(),
+                    headers: vec![],
+                }),
+                "bin",
+                "url={non_audio}"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn lru_eviction_respects_touch_order_protection_and_zero_limit() {
+        let root = temp_root("lru");
+        let library = Library::open(&root.join("library.sqlite")).unwrap();
+        let (source_id, tracks) = seed_tracks(&library, SourceKind::WebDav, &root, 3).await;
+        let mgr = Arc::new(StreamCacheManager::new(library.clone(), &root));
+        std::fs::create_dir_all(&mgr.dir).unwrap();
+
+        // Write three 600 KiB files -> total 1.8 MiB.
+        let file_bytes = 600 * 1024usize;
+        let payload = vec![0xABu8; file_bytes];
+        let mut paths = Vec::new();
+        for &tid in &tracks {
+            let p = mgr.dir.join(format!("{}.flac", tid.0));
+            std::fs::write(&p, &payload).unwrap();
+            library
+                .stream_cache_upsert(
+                    tid,
+                    source_id,
+                    p.to_string_lossy().into_owned(),
+                    file_bytes as u64,
+                )
+                .await
+                .unwrap();
+            // Ensure distinct monotonic last_used timestamps across entries.
+            tokio::time::sleep(std::time::Duration::from_millis(15)).await;
+            paths.push(p);
+        }
+
+        // Touch track 0 via lookup_ready so track 1 becomes the least recently used.
+        assert_eq!(
+            mgr.lookup_ready(tracks[0]).await,
+            Some(paths[0].to_string_lossy().into_owned())
+        );
+
+        // Lower limit to 1 MiB (1024 KiB) while protecting track 1 -> track 2 (600 KiB) evicted,
+        // wait: track 1 is oldest & protected, track 2 is second-oldest, track 0 was just touched!
+        // Let's lower limit to 1 MiB and protect tracks[1]: total 1800 KiB -> must evict tracks[2]
+        // (down to 1200 KiB) and tracks[0] (down to 600 KiB <= 1024 KiB), keeping protected tracks[1].
+        mgr.limit_mb.store(1, Ordering::Release);
+        let freed = mgr.evict_if_needed(Some(tracks[1])).await.unwrap();
+        assert_eq!(freed, (file_bytes * 2) as u64);
+        assert!(!paths[2].exists());
+        assert!(!paths[0].exists());
+        assert!(paths[1].exists(), "protected track must not be evicted");
+
+        // Re-add tracks[0] and tracks[2] with clear order: tracks[1] (oldest) < tracks[0] < tracks[2] (newest).
+        for &tid in &[tracks[0], tracks[2]] {
+            let p = mgr.dir.join(format!("{}.flac", tid.0));
+            std::fs::write(&p, &payload).unwrap();
+            library
+                .stream_cache_upsert(
+                    tid,
+                    source_id,
+                    p.to_string_lossy().into_owned(),
+                    file_bytes as u64,
+                )
+                .await
+                .unwrap();
+            tokio::time::sleep(std::time::Duration::from_millis(15)).await;
+        }
+        // Touch tracks[1] so tracks[0] is now LRU. Limit = 1 MiB with no protect evicts tracks[0] & tracks[2]?
+        // Wait: 1800 KiB -> 1200 KiB -> 600 KiB; let's test limit=1 MiB with 2x400 KiB? Even better:
+        // set tracks[0] as LRU by touching tracks[1] and tracks[2] in order, then evict with 1 MiB limit:
+        // tracks[0] (oldest) is evicted first, then tracks[1] (second oldest), leaving newest tracks[2].
+        mgr.lookup_ready(tracks[1]).await;
+        tokio::time::sleep(std::time::Duration::from_millis(15)).await;
+        mgr.lookup_ready(tracks[2]).await;
+        let freed2 = mgr.evict_if_needed(None).await.unwrap();
+        assert_eq!(freed2, (file_bytes * 2) as u64);
+        assert!(mgr.lookup_ready(tracks[0]).await.is_none());
+        assert!(mgr.lookup_ready(tracks[1]).await.is_none());
+        assert!(mgr.lookup_ready(tracks[2]).await.is_some());
+
+        // Setting limit to 0 via set_limit_mb evicts everything (even previously cached tracks).
+        mgr.set_limit_mb(0);
+        for _ in 0..40 {
+            if library.stream_cache_stats().await.unwrap().count == 0 {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+        assert_eq!(mgr.limit_mb(), 0);
+        assert_eq!(mgr.limit_bytes(), 0);
+        assert_eq!(library.stream_cache_stats().await.unwrap().count, 0);
+        assert!(!paths[2].exists());
+
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[tokio::test]
+    async fn lookup_ready_cleans_stale_db_entry_and_clear_all_removes_orphans() {
+        let root = temp_root("stale-clear");
+        let library = Library::open(&root.join("library.sqlite")).unwrap();
+        let (source_id, tracks) = seed_tracks(&library, SourceKind::Jellyfin, &root, 2).await;
+        let mgr = StreamCacheManager::new(library.clone(), &root);
+        std::fs::create_dir_all(&mgr.dir).unwrap();
+
+        // Track 0 has a DB entry whose disk file was externally deleted.
+        let missing = mgr.dir.join("missing.flac");
+        library
+            .stream_cache_upsert(
+                tracks[0],
+                source_id,
+                missing.to_string_lossy().into_owned(),
+                1234,
+            )
+            .await
+            .unwrap();
+        assert_eq!(mgr.lookup_ready(tracks[0]).await, None);
+        assert!(library.stream_cache_get(tracks[0]).await.unwrap().is_none());
+
+        // Track 1 has a valid cached file + an orphan .part file in the cache directory.
+        let valid = mgr.dir.join("valid.flac");
+        let orphan = mgr.dir.join("999.1.part");
+        std::fs::write(&valid, b"audio-data").unwrap();
+        std::fs::write(&orphan, b"partial").unwrap();
+        library
+            .stream_cache_upsert(
+                tracks[1],
+                source_id,
+                valid.to_string_lossy().into_owned(),
+                10,
+            )
+            .await
+            .unwrap();
+
+        let freed = mgr.clear_all().await.unwrap();
+        assert_eq!(freed, 10);
+        assert!(!valid.exists());
+        assert!(!orphan.exists());
+        assert_eq!(library.stream_cache_stats().await.unwrap().count, 0);
+
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[tokio::test]
+    async fn single_file_cap_rejects_oversized_http_and_vfs_streams_and_cleans_part() {
+        assert_eq!(MAX_SINGLE_CACHED_FILE_BYTES, 512 * 1024 * 1024);
+        let root = temp_root("single-cap");
+        let library = Library::open(&root.join("library.sqlite")).unwrap();
+        let (source_id, tracks) = seed_tracks(&library, SourceKind::OpenSubsonic, &root, 2).await;
+
+        let big_body = vec![0x42u8; 4096];
+        let small_body = b"small-audio-ok".to_vec();
+        let big_for_cl = big_body.clone();
+        let big_for_stream = big_body.clone();
+        let small_for_ok = small_body.clone();
+
+        let app = Router::new()
+            .route(
+                "/with-length.flac",
+                get(move || {
+                    let body = big_for_cl.clone();
+                    async move { body }
+                }),
+            )
+            .route(
+                "/chunked-no-length.flac",
+                get(move || {
+                    let body = big_for_stream.clone();
+                    async move {
+                        let stream = futures_util::stream::iter(vec![
+                            Ok::<_, std::io::Error>(bytes::Bytes::from(body[..2048].to_vec())),
+                            Ok(bytes::Bytes::from(body[2048..].to_vec())),
+                        ]);
+                        Body::from_stream(stream)
+                    }
+                }),
+            )
+            .route(
+                "/small.flac",
+                get(move |headers: HeaderMap| {
+                    let body = small_for_ok.clone();
+                    async move {
+                        if headers.get("x-auth").and_then(|v| v.to_str().ok()) != Some("ok") {
+                            return (StatusCode::UNAUTHORIZED, Vec::new());
+                        }
+                        (StatusCode::OK, body)
+                    }
+                }),
+            );
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            let _ = axum::serve(listener, app).await;
+        });
+
+        let part1 = root.join("cl.part");
+        let err_cl = copy_http_to_part(
+            &format!("http://{addr}/with-length.flac"),
+            &[],
+            &part1,
+            1024,
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(err_cl.code, ErrorCode::Unsupported);
+
+        let part2 = root.join("chunked.part");
+        let err_chunked = copy_http_to_part(
+            &format!("http://{addr}/chunked-no-length.flac"),
+            &[],
+            &part2,
+            1024,
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(err_chunked.code, ErrorCode::Unsupported);
+
+        // VFS single-file cap rejection via copy_vfs_to_part.
+        let vfs_dir = root.join("vfs");
+        std::fs::create_dir_all(&vfs_dir).unwrap();
+        std::fs::write(vfs_dir.join("big.flac"), &big_body).unwrap();
+        let vfs: Arc<dyn lekis_vfs::Vfs> = Arc::new(LocalVfs::new(&vfs_dir).unwrap());
+        let part3 = root.join("vfs.part");
+        let err_vfs = copy_vfs_to_part(
+            &vfs,
+            &lekis_vfs::VfsPath::parse("big.flac").unwrap(),
+            &part3,
+            1024,
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(err_vfs.code, ErrorCode::Unsupported);
+
+        // End-to-end cache_now with limit = 1 MiB rejects >1 MiB HTTP file and leaves no .part file.
+        let mgr = StreamCacheManager::new(library.clone(), &root);
+        mgr.limit_mb.store(1, Ordering::Release);
+        let ok_media = MediaSource {
+            track_id: tracks[0],
+            location: MediaLocation::Url {
+                url: format!("http://{addr}/small.flac"),
+                headers: vec![("X-Auth".into(), "ok".into())],
+            },
+            duration_hint_ms: 1000,
+            gain_db: None,
+            range_ms: None,
+        };
+        mgr.cache_now(tracks[0], source_id, &ok_media)
+            .await
+            .unwrap();
+        let cached_path = mgr.lookup_ready(tracks[0]).await.unwrap();
+        assert_eq!(std::fs::read(&cached_path).unwrap(), small_body);
+
+        // VFS file exceeding limit_bytes is cleanly skipped in cache_now without failing or leaking .part.
+        let big_vfs_file = vfs_dir.join("huge.flac");
+        std::fs::write(&big_vfs_file, vec![0u8; 1024 * 1024 + 128]).unwrap();
+        let vfs_sid = SourceId(888_001);
+        lekis_playback::vfs_access::install(vfs_sid, vfs);
+        let huge_media = MediaSource {
+            track_id: tracks[1],
+            location: MediaLocation::Vfs {
+                source_id: vfs_sid,
+                path: "huge.flac".into(),
+            },
+            duration_hint_ms: 1000,
+            gain_db: None,
+            range_ms: None,
+        };
+        mgr.cache_now(tracks[1], source_id, &huge_media)
+            .await
+            .unwrap();
+        assert!(mgr.lookup_ready(tracks[1]).await.is_none());
+        let leftover_parts: Vec<_> = std::fs::read_dir(&mgr.dir)
+            .unwrap()
+            .filter_map(|e| e.ok())
+            .filter(|e| e.path().extension().and_then(|s| s.to_str()) == Some("part"))
+            .collect();
+        assert!(leftover_parts.is_empty());
+
+        lekis_playback::vfs_access::uninstall(vfs_sid);
+        server.abort();
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[tokio::test]
+    async fn metered_pause_and_away_network_suppress_background_stream_caching() {
+        // 1. Verify NetworkEnvironment metered pause logic.
+        let metered_wifi = NetworkEnvironment {
+            away: false,
+            metered: true,
+            low_battery: false,
+            current_ssid: Some("OfficeWiFi".into()),
+        };
+        assert!(metered_wifi.should_throttle_background(true));
+        assert!(!metered_wifi.should_throttle_background(false));
+
+        let low_batt = NetworkEnvironment {
+            away: false,
+            metered: false,
+            low_battery: true,
+            current_ssid: None,
+        };
+        assert!(low_batt.should_throttle_background(false));
+
+        // 2. Wire Resolver + StreamCacheManager against a VFS-backed WebDAV source.
+        let root = temp_root("metered");
+        let remote_dir = root.join("nas");
+        std::fs::create_dir_all(&remote_dir).unwrap();
+        std::fs::write(remote_dir.join("track_0.flac"), b"lossless-stream-payload").unwrap();
+
+        let library = Library::open(&root.join("library.sqlite")).unwrap();
+        let (source_id, tracks) = seed_tracks(&library, SourceKind::WebDav, &remote_dir, 1).await;
+        let vfs: Arc<dyn lekis_vfs::Vfs> = Arc::new(LocalVfs::new(&remote_dir).unwrap());
+        lekis_playback::vfs_access::install(source_id, vfs);
+
+        let health = Arc::new(SourceHealth::new());
+        let mgr = Arc::new(StreamCacheManager::new(library.clone(), &root));
+        let resolver = Resolver::new(
+            library.clone(),
+            health.clone(),
+            Arc::new(MemoryCredentialStore::default()),
+        )
+        .with_stream_cache(mgr.clone());
+
+        // Metered pause enabled (background_throttled = true): resolve succeeds, but does NOT cache!
+        health.set_network(NetworkContext::Home);
+        resolver.set_background_throttled(true);
+        let media = resolver.resolve(tracks[0]).await.unwrap();
+        assert!(matches!(media.location, MediaLocation::Vfs { .. }));
+        tokio::time::sleep(std::time::Duration::from_millis(120)).await;
+        assert!(
+            mgr.lookup_ready(tracks[0]).await.is_none(),
+            "stream cache must remain paused while metered/throttled"
+        );
+
+        // Away network context (even when unthrottled) also skips caching.
+        resolver.set_background_throttled(false);
+        health.set_network(NetworkContext::Away);
+        let _ = resolver.resolve(tracks[0]).await.unwrap();
+        tokio::time::sleep(std::time::Duration::from_millis(120)).await;
+        assert!(
+            mgr.lookup_ready(tracks[0]).await.is_none(),
+            "stream cache must not cache while Away"
+        );
+
+        // Unmetered Home network: resolve triggers background caching and subsequent resolve hits cache!
+        health.set_network(NetworkContext::Home);
+        let _ = resolver.resolve(tracks[0]).await.unwrap();
+        let mut cached = None;
+        for _ in 0..50 {
+            if let Some(p) = mgr.lookup_ready(tracks[0]).await {
+                cached = Some(p);
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+        let cached_path = cached.expect("background stream cache should finish on unmetered Home");
+        assert_eq!(
+            std::fs::read(&cached_path).unwrap(),
+            b"lossless-stream-payload"
+        );
+
+        // Next resolve hits the local CachedFile directly.
+        let hit = resolver.resolve(tracks[0]).await.unwrap();
+        assert_eq!(
+            hit.location,
+            MediaLocation::CachedFile { path: cached_path }
+        );
+
+        // Also confirm schedule_cache ignores Local sources.
+        mgr.schedule_cache(
+            TrackId(777),
+            source_id,
+            SourceKind::Local,
+            MediaLocation::Vfs {
+                source_id,
+                path: "track_0.flac".into(),
+            }
+            .into_media_for_test(TrackId(777)),
+        );
+        tokio::time::sleep(std::time::Duration::from_millis(60)).await;
+        assert!(mgr.lookup_ready(TrackId(777)).await.is_none());
+
+        lekis_playback::vfs_access::uninstall(source_id);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    trait MediaTestExt {
+        fn into_media_for_test(self, track_id: TrackId) -> MediaSource;
+    }
+    impl MediaTestExt for MediaLocation {
+        fn into_media_for_test(self, track_id: TrackId) -> MediaSource {
+            MediaSource {
+                track_id,
+                location: self,
+                duration_hint_ms: 0,
+                gain_db: None,
+                range_ms: None,
+            }
+        }
+    }
+}
