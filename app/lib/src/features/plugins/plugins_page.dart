@@ -6,13 +6,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lekis/src/l10n/app_l10n.dart';
 import 'package:lekis/src/platform/reveal_file.dart';
 import 'package:lekis/src/widgets/adaptive_panel.dart';
+import 'package:lekis/src/widgets/lekis_badge.dart';
 import 'package:lekis/src/widgets/lekis_glass_controls.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../bridge/core_api.dart' as core;
 import '../../bridge/dto.dart';
 import '../../rust/api/error.dart';
-import '../../theme/tokens.dart';
+import '../../theme/theme.dart';
 import '../library/widgets/empty_state.dart';
 import '../settings/widgets/settings_reveal.dart';
 import '../settings/widgets/settings_widgets.dart';
@@ -65,9 +66,7 @@ class _PluginsPageState extends ConsumerState<PluginsPage> {
             child: Text(PluginStrings.cancel),
           ),
           FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: context.lekisColors.danger,
-            ),
+            style: LekisButtonStyles.destructiveFilled(context),
             onPressed: () => Navigator.of(context).pop(true),
             child: Text(PluginStrings.confirmRemove),
           ),

@@ -224,7 +224,9 @@ class _RadioPageState extends ConsumerState<RadioPage> {
       body: Align(
         alignment: Alignment.topLeft,
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 1100),
+          constraints: const BoxConstraints(
+            maxWidth: LekisSizes.contentMaxBrowse,
+          ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [

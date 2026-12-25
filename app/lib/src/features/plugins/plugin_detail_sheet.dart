@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lekis/src/widgets/adaptive_panel.dart';
+import 'package:lekis/src/widgets/lekis_badge.dart';
 import 'package:lekis/src/widgets/lekis_glass_controls.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -144,19 +145,22 @@ class _PluginDetailSheetState extends ConsumerState<_PluginDetailSheet> {
             spacing: LekisSpacing.sm,
             runSpacing: LekisSpacing.sm,
             children: [
-              _InfoChip(label: pluginVersionLabel(plugin.version)),
-              _InfoChip(label: pluginKindsLabel(plugin.kinds)),
-              _InfoChip(label: pluginRuntimeLabel(plugin.runtime)),
-              _InfoChip(
+              LekisBadge(label: pluginVersionLabel(plugin.version)),
+              LekisBadge(label: pluginKindsLabel(plugin.kinds)),
+              LekisBadge(label: pluginRuntimeLabel(plugin.runtime)),
+              LekisBadge(
                 label: plugin.enabled
                     ? PluginStrings.enabled
                     : PluginStrings.disabled,
-                emphasised: plugin.enabled,
+                variant: plugin.enabled
+                    ? LekisBadgeVariant.accent
+                    : LekisBadgeVariant.neutral,
               ),
-              _InfoChip(
+              LekisBadge(
                 label: describePluginSignature(plugin.signatureStatus).label,
-                emphasised: describePluginSignature(plugin.signatureStatus)
-                    .isValid,
+                variant: describePluginSignature(plugin.signatureStatus).isValid
+                    ? LekisBadgeVariant.accent
+                    : LekisBadgeVariant.neutral,
               ),
             ],
           ),
@@ -546,36 +550,6 @@ class _SettingsEditorState extends State<_SettingsEditor> {
           ),
         ),
       ],
-    );
-  }
-}
-
-class _InfoChip extends StatelessWidget {
-  const _InfoChip({required this.label, this.emphasised = false});
-
-  final String label;
-  final bool emphasised;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.lekisColors;
-    return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: LekisSpacing.sm,
-        vertical: LekisSpacing.xxs,
-      ),
-      decoration: BoxDecoration(
-        color: emphasised
-            ? colors.accent.withValues(alpha: 0.14)
-            : colors.surfaceVariant,
-        borderRadius: BorderRadius.circular(LekisRadius.pill),
-      ),
-      child: Text(
-        label,
-        style: Theme.of(context).textTheme.labelMedium?.copyWith(
-          color: emphasised ? colors.accent : colors.onSurfaceVariant,
-        ),
-      ),
     );
   }
 }

@@ -749,9 +749,6 @@ class _SourceFormState extends ConsumerState<SourceForm> {
                   runSpacing: LekisSpacing.sm,
                   children: [
                     TextButton(
-                      style: TextButton.styleFrom(
-                        minimumSize: const Size(0, LekisSizes.touchTargetMin),
-                      ),
                       onPressed: _busy || _testing ? null : widget.onBack,
                       child: Text(SourcesStrings.cancel),
                     ),
@@ -759,9 +756,6 @@ class _SourceFormState extends ConsumerState<SourceForm> {
                     if (_isNetwork)
                       OutlinedButton.icon(
                         key: const ValueKey('source-form-test'),
-                        style: OutlinedButton.styleFrom(
-                          minimumSize: const Size(0, LekisSizes.touchTargetMin),
-                        ),
                         onPressed: _canSubmit ? _test : null,
                         icon: _testing
                             ? const SizedBox.square(
@@ -778,9 +772,6 @@ class _SourceFormState extends ConsumerState<SourceForm> {
                         ),
                       ),
                     FilledButton.icon(
-                      style: FilledButton.styleFrom(
-                        minimumSize: const Size(0, LekisSizes.touchTargetMin),
-                      ),
                       onPressed: _canSubmit ? _submit : null,
                       icon: _busy
                           ? const SizedBox.square(

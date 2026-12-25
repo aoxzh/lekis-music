@@ -210,9 +210,6 @@ class _Message extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final primary = FilledButton.icon(
-      style: FilledButton.styleFrom(
-        minimumSize: const Size(0, LekisSizes.touchTargetMin),
-      ),
       onPressed: onAction,
       icon: Icon(actionIcon),
       label: Text(actionLabel),

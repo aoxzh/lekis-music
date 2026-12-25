@@ -152,7 +152,9 @@ class _PodcastDetailPageState extends ConsumerState<PodcastDetailPage> {
     return Align(
       alignment: Alignment.topLeft,
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 1100),
+        constraints: const BoxConstraints(
+          maxWidth: LekisSizes.contentMaxBrowse,
+        ),
         child: NotificationListener<ScrollNotification>(
           onNotification: (n) {
             final state = episodes.value;

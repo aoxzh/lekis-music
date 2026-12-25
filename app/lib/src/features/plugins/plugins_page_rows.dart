@@ -59,23 +59,10 @@ class _PluginRow extends StatelessWidget {
                       ),
                       if (isRule && !hasError) ...[
                         const SizedBox(width: LekisSpacing.xs),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: LekisSpacing.xs,
-                            vertical: 1,
-                          ),
-                          decoration: BoxDecoration(
-                            color: colors.accent.withValues(alpha: 0.14),
-                            borderRadius: BorderRadius.circular(
-                              LekisRadius.pill,
-                            ),
-                          ),
-                          child: Text(
-                            PluginStrings.ruleBadge,
-                            style: theme.textTheme.labelSmall?.copyWith(
-                              color: colors.accent,
-                            ),
-                          ),
+                        LekisBadge(
+                          label: PluginStrings.ruleBadge,
+                          variant: LekisBadgeVariant.accent,
+                          shape: LekisBadgeShape.pill,
                         ),
                       ],
                       if (hasError) ...[

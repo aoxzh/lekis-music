@@ -73,4 +73,4 @@ void showFeatureSnack(BuildContext context, String message) {
 }
 
 /// 页面内容的最大宽度：超宽窗口里不让表单和列表拉得太长。
-const double featureMaxContentWidth = LekisSizes.desktopSidebarWidth * 3;
+const double featureMaxContentWidth = LekisSizes.contentMaxForm;

@@ -11,6 +11,7 @@ import 'package:lekis/src/rust/api/podcast.dart'
         podcastEpisodeLocalPath;
 import 'package:lekis/src/theme/tokens.dart';
 import 'package:lekis/src/widgets/action_menu.dart';
+import 'package:lekis/src/widgets/lekis_badge.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// 网络封面；没有地址或加载失败时显示占位。
@@ -158,7 +159,6 @@ class SubscribedPodcastTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final colors = context.lekisColors;
     final bits = <String>[
       if (podcast.author?.isNotEmpty == true) podcast.author!,
       if (podcast.latestPublishedAt != null)
@@ -191,26 +191,12 @@ class SubscribedPodcastTile extends StatelessWidget {
               : null,
         ),
         trailing: podcast.unplayedCount > 0
-            ? DecoratedBox(
-                decoration: BoxDecoration(
-                  color: colors.accentSoft,
-                  borderRadius: BorderRadius.circular(LekisRadius.pill),
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: LekisSpacing.sm,
-                    vertical: 2,
-                  ),
-                  child: Text(
-                    '${podcast.unplayedCount}',
-                    semanticsLabel: PodcastStrings.unplayedCount(
-                      podcast.unplayedCount,
-                    ),
-                    style: theme.textTheme.labelMedium?.copyWith(
-                      color: colors.accent,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
+            ? Semantics(
+                label: PodcastStrings.unplayedCount(podcast.unplayedCount),
+                excludeSemantics: true,
+                child: LekisBadge(
+                  label: '${podcast.unplayedCount}',
+                  variant: LekisBadgeVariant.accent,
                 ),
               )
             : null,
@@ -302,7 +288,7 @@ class PodcastEpisodeTile extends StatelessWidget {
                         child: LinearProgressIndicator(
                           value: progress,
                           minHeight: 3,
-                          borderRadius: BorderRadius.circular(2),
+                          borderRadius: BorderRadius.circular(LekisRadius.xs),
                         ),
                       ),
                     const SizedBox(width: LekisSpacing.sm),

@@ -2,8 +2,9 @@
 
 import 'package:lekis/src/l10n/app_l10n.dart';
 import 'package:lekis/src/bridge/dto.dart';
-import 'package:lekis/src/theme/tokens.dart';
+import 'package:lekis/src/theme/theme.dart';
 import 'package:lekis/src/widgets/action_menu.dart';
+import 'package:lekis/src/widgets/lekis_badge.dart';
 import 'package:material_ui/material_ui.dart';
 
 class RadioStationTile extends StatelessWidget {
@@ -78,7 +79,12 @@ class RadioStationTile extends StatelessWidget {
                 padding: const EdgeInsets.only(top: 2),
                 child: Row(
                   children: [
-                    if (quality != null) _Badge(text: quality, highlight: true),
+                    if (quality != null)
+                      LekisBadge(
+                        label: quality,
+                        variant: LekisBadgeVariant.accent,
+                        shape: LekisBadgeShape.tag,
+                      ),
                     if (quality != null && station.tags.isNotEmpty)
                       const SizedBox(width: LekisSpacing.xs),
                     if (station.tags.isNotEmpty)
@@ -100,15 +106,11 @@ class RadioStationTile extends StatelessWidget {
         trailing: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            // 36 dp row actions (like track rows) so custom stations keep
-            // room for the name on phones.
             IconButton(
               tooltip: favorite
                   ? context.l10n.arb.radioRemoveFromFavorites
                   : context.l10n.arb.radioFavorite,
-              visualDensity: VisualDensity.compact,
-              padding: EdgeInsets.zero,
-              constraints: const BoxConstraints.tightFor(width: 36, height: 36),
+              style: LekisButtonStyles.compactIcon(context),
               icon: Icon(
                 favorite
                     ? Icons.favorite_rounded
@@ -136,39 +138,6 @@ class RadioStationTile extends StatelessWidget {
                 ],
               ),
           ],
-        ),
-      ),
-    );
-  }
-}
-
-class _Badge extends StatelessWidget {
-  const _Badge({required this.text, this.highlight = false});
-  final String text;
-  final bool highlight;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.lekisColors;
-    final theme = Theme.of(context);
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: highlight
-            ? colors.accentSoft
-            : theme.colorScheme.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(LekisRadius.xs),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(
-          horizontal: LekisSpacing.xs + 2,
-          vertical: 1,
-        ),
-        child: Text(
-          text,
-          style: theme.textTheme.labelSmall?.copyWith(
-            color: highlight ? colors.accent : colors.onSurfaceVariant,
-            fontWeight: FontWeight.w600,
-          ),
         ),
       ),
     );

@@ -11,21 +11,27 @@ class _SummaryCard extends StatelessWidget {
     final active = state.active.where((e) => e.isActive).length;
     return Padding(
       padding: const EdgeInsets.only(bottom: LekisSpacing.xl),
-      child: SettingsGroup(
-        children: [
-          SettingsTile(
-            icon: Icons.offline_pin_outlined,
-            title: l10n.arb.downloadsDownloaded2(state.readyCount),
-            subtitle: Text(
-              active > 0
-                  ? l10n.arb.downloadsTotalWithActive(
-                      formatBytes(state.totalBytes),
-                      active,
-                    )
-                  : l10n.arb.downloadsTotalOnly(formatBytes(state.totalBytes)),
+      child: DefaultTextStyle.merge(
+        style: const TextStyle(fontFeatures: LekisText.tabularFigures),
+        child: SettingsGroup(
+          children: [
+            SettingsTile(
+              icon: Icons.offline_pin_outlined,
+              title: l10n.arb.downloadsDownloaded2(state.readyCount),
+              subtitle: Text(
+                active > 0
+                    ? l10n.arb.downloadsTotalWithActive(
+                        formatBytes(state.totalBytes),
+                        active,
+                      )
+                    : l10n.arb.downloadsTotalOnly(
+                        formatBytes(state.totalBytes),
+                      ),
+                style: const TextStyle(fontFeatures: LekisText.tabularFigures),
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -49,6 +55,7 @@ class _DownloadTile extends ConsumerWidget {
             child: Text(l10n.arb.actionCancel),
           ),
           FilledButton(
+            style: LekisButtonStyles.destructiveFilled(context),
             onPressed: () => Navigator.of(context).pop(true),
             child: Text(l10n.arb.downloadsRemove),
           ),

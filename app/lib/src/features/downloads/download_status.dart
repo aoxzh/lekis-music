@@ -5,6 +5,7 @@ import 'package:lekis/src/features/downloads/downloads_providers.dart';
 import 'package:lekis/src/features/library/library_actions.dart';
 import 'package:lekis/src/l10n/app_l10n.dart';
 import 'package:lekis/src/bridge/dto.dart';
+import 'package:lekis/src/platform/ui_profile.dart';
 import 'package:lekis/src/theme/tokens.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -162,18 +163,20 @@ class TrackDownloadButton extends ConsumerWidget {
     final state = ref.watch(downloadStateProvider(trackId));
     final progress = ref.watch(downloadProgressProvider(trackId));
     final colors = context.lekisColors;
-    final constraints = compact
+    final dense = compact && !UiProfile.current.isMobile;
+    final constraints = dense
         ? const BoxConstraints.tightFor(width: 36, height: 36)
         : const BoxConstraints(
             minWidth: LekisSizes.touchTargetMin,
             minHeight: LekisSizes.touchTargetMin,
           );
+    final density = dense ? VisualDensity.compact : null;
 
     switch (state) {
       case null:
         return IconButton(
           tooltip: l10n.arb.downloadsDownload,
-          visualDensity: VisualDensity.compact,
+          visualDensity: density,
           constraints: constraints,
           padding: EdgeInsets.zero,
           onPressed: () => startDownload(context, ref, trackId),
@@ -186,7 +189,7 @@ class TrackDownloadButton extends ConsumerWidget {
       case OfflineStateDto.queued:
         return IconButton(
           tooltip: l10n.arb.downloadsStartDownload,
-          visualDensity: VisualDensity.compact,
+          visualDensity: density,
           constraints: constraints,
           padding: EdgeInsets.zero,
           onPressed: () => startDownload(context, ref, trackId),
@@ -199,7 +202,7 @@ class TrackDownloadButton extends ConsumerWidget {
       case OfflineStateDto.downloading:
         return IconButton(
           tooltip: l10n.arb.downloadsCancelDownload,
-          visualDensity: VisualDensity.compact,
+          visualDensity: density,
           constraints: constraints,
           padding: EdgeInsets.zero,
           onPressed: () => removeDownload(context, ref, trackId),
@@ -222,7 +225,7 @@ class TrackDownloadButton extends ConsumerWidget {
       case OfflineStateDto.ready:
         return IconButton(
           tooltip: l10n.arb.downloadsDownloaded,
-          visualDensity: VisualDensity.compact,
+          visualDensity: density,
           constraints: constraints,
           padding: EdgeInsets.zero,
           onPressed: null,
@@ -231,7 +234,7 @@ class TrackDownloadButton extends ConsumerWidget {
       case OfflineStateDto.failed:
         return IconButton(
           tooltip: l10n.arb.downloadsRetryDownload,
-          visualDensity: VisualDensity.compact,
+          visualDensity: density,
           constraints: constraints,
           padding: EdgeInsets.zero,
           onPressed: () => startDownload(context, ref, trackId),

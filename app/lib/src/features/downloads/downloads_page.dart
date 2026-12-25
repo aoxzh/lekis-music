@@ -18,7 +18,7 @@ import 'package:lekis/src/features/settings/widgets/settings_widgets.dart';
 import 'package:lekis/src/l10n/app_l10n.dart';
 import 'package:lekis/src/platform/reveal_file.dart';
 import 'package:lekis/src/bridge/core_api.dart' as core;
-import 'package:lekis/src/theme/tokens.dart';
+import 'package:lekis/src/theme/theme.dart';
 import 'package:lekis/src/widgets/action_menu.dart';
 import 'package:lekis/src/widgets/lekis_glass_controls.dart';
 import 'package:material_ui/material_ui.dart';
@@ -186,6 +186,7 @@ class DownloadsPage extends ConsumerWidget {
             child: Text(l10n.arb.actionCancel),
           ),
           FilledButton(
+            style: LekisButtonStyles.destructiveFilled(dialog),
             onPressed: () => Navigator.of(dialog).pop(true),
             child: Text(l10n.arb.settingsStorageClear),
           ),
@@ -228,6 +229,7 @@ class DownloadsPage extends ConsumerWidget {
             child: Text(l10n.arb.actionCancel),
           ),
           FilledButton(
+            style: LekisButtonStyles.destructiveFilled(dialog),
             onPressed: () => Navigator.of(dialog).pop(true),
             child: Text(l10n.arb.settingsStorageClear),
           ),
@@ -603,11 +605,6 @@ class _DownloadsBodyState extends ConsumerState<_DownloadsBody> {
                             icon: const Icon(Icons.close_rounded),
                           ),
                     isDense: true,
-                    filled: true,
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(LekisRadius.pill),
-                      borderSide: BorderSide.none,
-                    ),
                   ),
                 ),
               ),

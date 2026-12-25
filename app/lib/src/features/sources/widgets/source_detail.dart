@@ -9,7 +9,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../bridge/core_api.dart' as core;
 import '../../../bridge/dto.dart';
 import '../../../rust/api/error.dart';
-import '../../../theme/tokens.dart';
+import '../../../theme/theme.dart';
 import '../common.dart';
 import '../source_draft.dart';
 import '../source_kind_info.dart';
@@ -161,9 +161,6 @@ class _SourceDetailState extends ConsumerState<SourceDetail> {
                 if (network)
                   OutlinedButton.icon(
                     key: const ValueKey('source-test-connection'),
-                    style: OutlinedButton.styleFrom(
-                      minimumSize: const Size(0, LekisSizes.touchTargetMin),
-                    ),
                     onPressed: busy ? null : () => _test(context, source),
                     icon: _testing
                         ? const SizedBox.square(
@@ -180,9 +177,6 @@ class _SourceDetailState extends ConsumerState<SourceDetail> {
                     ),
                   ),
                 OutlinedButton.icon(
-                  style: OutlinedButton.styleFrom(
-                    minimumSize: const Size(0, LekisSizes.touchTargetMin),
-                  ),
                   onPressed: busy ? null : () => _edit(context, source),
                   icon: const Icon(Icons.edit_outlined),
                   label: Text(SourcesStrings.edit),
@@ -190,9 +184,6 @@ class _SourceDetailState extends ConsumerState<SourceDetail> {
                 if (source.kind.isFilesystem)
                   FilledButton.tonalIcon(
                     key: const ValueKey('source-browse-files'),
-                    style: FilledButton.styleFrom(
-                      minimumSize: const Size(0, LekisSizes.touchTargetMin),
-                    ),
                     onPressed: busy
                         ? null
                         : () =>
@@ -204,9 +195,6 @@ class _SourceDetailState extends ConsumerState<SourceDetail> {
                 if (remoteFs)
                   OutlinedButton.icon(
                     key: const ValueKey('source-manage-scope'),
-                    style: OutlinedButton.styleFrom(
-                      minimumSize: const Size(0, LekisSizes.touchTargetMin),
-                    ),
                     onPressed: busy
                         ? null
                         : () => _manageScope(
@@ -220,9 +208,6 @@ class _SourceDetailState extends ConsumerState<SourceDetail> {
                     label: Text(SourcesStrings.manageScanScope),
                   ),
                 FilledButton.tonalIcon(
-                  style: FilledButton.styleFrom(
-                    minimumSize: const Size(0, LekisSizes.touchTargetMin),
-                  ),
                   onPressed: runtime.scanning || busy
                       ? null
                       : () => _rescan(context, source),
@@ -231,18 +216,12 @@ class _SourceDetailState extends ConsumerState<SourceDetail> {
                 ),
                 if (source.kind.isFilesystem)
                   OutlinedButton.icon(
-                    style: OutlinedButton.styleFrom(
-                      minimumSize: const Size(0, LekisSizes.touchTargetMin),
-                    ),
                     onPressed: busy ? null : () => _sync(context),
                     icon: const Icon(Icons.sync),
                     label: Text(SourcesStrings.syncNow),
                   ),
                 TextButton.icon(
-                  style: TextButton.styleFrom(
-                    minimumSize: const Size(0, LekisSizes.touchTargetMin),
-                    foregroundColor: colors.danger,
-                  ),
+                  style: LekisButtonStyles.destructiveText(context),
                   onPressed: busy ? null : () => _delete(context, source),
                   icon: _deleting
                       ? const SizedBox.square(
@@ -314,9 +293,7 @@ class _SourceDetailState extends ConsumerState<SourceDetail> {
             child: Text(SourcesStrings.cancel),
           ),
           FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: context.lekisColors.danger,
-            ),
+            style: LekisButtonStyles.destructiveFilled(dialogContext),
             onPressed: () => Navigator.of(dialogContext).pop(true),
             child: Text(SourcesStrings.delete),
           ),

@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../l10n/app_l10n.dart';
 import '../../../bridge/dto.dart';
 import '../../../theme/tokens.dart';
+import '../../../widgets/lekis_badge.dart';
 import '../../settings/widgets/settings_widgets.dart';
 import '../../sources/common.dart';
 import '../enrich_models.dart';
@@ -40,7 +41,11 @@ class CandidateCard extends ConsumerWidget {
           children: [
             Row(
               children: [
-                _KindChip(label: kindLabel(candidate.kind)),
+                LekisBadge(
+                  label: kindLabel(candidate.kind),
+                  variant: LekisBadgeVariant.accent,
+                  shape: LekisBadgeShape.pill,
+                ),
                 const SizedBox(width: LekisSpacing.sm),
                 Expanded(
                   child: Text(
@@ -84,18 +89,12 @@ class CandidateCard extends ConsumerWidget {
               mainAxisAlignment: MainAxisAlignment.end,
               children: [
                 TextButton.icon(
-                  style: TextButton.styleFrom(
-                    minimumSize: const Size(0, LekisSizes.touchTargetMin),
-                  ),
                   onPressed: () => _act(context, ref, accept: false),
                   icon: const Icon(Icons.close),
                   label: Text(EnrichStrings.reject),
                 ),
                 const SizedBox(width: LekisSpacing.sm),
                 FilledButton.tonalIcon(
-                  style: FilledButton.styleFrom(
-                    minimumSize: const Size(0, LekisSizes.touchTargetMin),
-                  ),
                   onPressed: proposal is UnknownProposal
                       ? null
                       : () => _act(context, ref, accept: true),
@@ -138,31 +137,6 @@ class CandidateCard extends ConsumerWidget {
         ?..hideCurrentSnackBar()
         ..showSnackBar(SnackBar(content: Text(describeCoreError(e))));
     }
-  }
-}
-
-class _KindChip extends StatelessWidget {
-  const _KindChip({required this.label});
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.lekisColors;
-    return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: LekisSpacing.sm,
-        vertical: LekisSpacing.xxs,
-      ),
-      decoration: BoxDecoration(
-        color: colors.accentSoft,
-        borderRadius: BorderRadius.circular(LekisRadius.pill),
-      ),
-      child: Text(
-        label,
-        style: Theme.of(context).textTheme.labelMedium
-            ?.copyWith(color: colors.accent),
-      ),
-    );
   }
 }
 

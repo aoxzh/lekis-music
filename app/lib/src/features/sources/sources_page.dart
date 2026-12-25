@@ -2,15 +2,13 @@
 //
 // 快捷键（桌面）：Ctrl+N 添加音源，F5 重新扫描当前选中的音源。
 
-import 'dart:math' as math;
-
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../layout/adaptive_two_pane.dart';
 import '../../l10n/app_l10n.dart';
-import '../../theme/tokens.dart';
+import '../../theme/theme.dart';
 import '../library/widgets/page_gutter.dart';
 import '../player/widgets/player_controls.dart' show focusedEditableText;
 import 'common.dart';
@@ -123,10 +121,6 @@ class SourcesPageState extends ConsumerState<SourcesPage> {
       selectedId: twoPane ? selectedId : null,
       onOpen: _open,
       onAdd: addSource,
-      // Room for the extended FAB below the last row on phones.
-      bottomClearance: compact && hasSources
-          ? LekisSizes.touchTargetMin + LekisSpacing.xl
-          : 0,
     );
 
     final Widget body = !twoPane
@@ -185,7 +179,8 @@ class SourcesPageState extends ConsumerState<SourcesPage> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 _Header(
-                  onAdd: compact ? null : addSource,
+                  compact: compact,
+                  onAdd: !compact || hasSources ? addSource : null,
                   onAutoScanLocal: () =>
                       runInteractiveLocalAutoScan(context, ref),
                   onScanAll: hasSources ? _scanAll : null,
@@ -194,41 +189,25 @@ class SourcesPageState extends ConsumerState<SourcesPage> {
               ],
             ),
           ),
-          floatingActionButton: compact && hasSources
-              ? Padding(
-                  // The shell may float its mini player / tab bar over the
-                  // page and report them in MediaQuery.padding (not
-                  // viewPadding, which is all Scaffold keeps the FAB above).
-                  padding: EdgeInsets.only(
-                    bottom: math.max(
-                      0,
-                      MediaQuery.paddingOf(context).bottom -
-                          MediaQuery.viewPaddingOf(context).bottom,
-                    ),
-                  ),
-                  child: FloatingActionButton.extended(
-                    onPressed: addSource,
-                    icon: const Icon(Icons.add),
-                    label: Text(SourcesStrings.addSource),
-                  ),
-                )
-              : null,
         ),
       ),
     );
   }
 }
 
-/// Page title (+ "add" on wider windows), laid out like the library header
+/// Page title and primary actions, laid out like the library header
 /// so switching tabs does not shift the title.
 class _Header extends StatelessWidget {
   const _Header({
+    required this.compact,
     required this.onAdd,
     required this.onAutoScanLocal,
     this.onScanAll,
   });
 
-  /// `null` → no button (phones use the floating action button).
+  final bool compact;
+
+  /// `null` when empty on compact screens (the empty state holds the primary CTA).
   final VoidCallback? onAdd;
 
   final VoidCallback onAutoScanLocal;
@@ -249,50 +228,60 @@ class _Header extends StatelessWidget {
         gutter,
         LekisSpacing.md,
       ),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: LekisSizes.touchTargetMin),
-        child: Row(
-          children: [
-            Expanded(
-              child: Semantics(
-                header: true,
-                child: Text(
-                  SourcesStrings.title,
-                  style: Theme.of(context).textTheme.headlineMedium
-                      ?.copyWith(fontWeight: FontWeight.w700),
-                ),
-              ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ConstrainedBox(
+            constraints: const BoxConstraints(
+              minHeight: LekisSizes.touchTargetMin,
             ),
-            IconButton(
-              tooltip: l10n.arb.sourcesAutoScanLocalMusic2,
-              constraints: const BoxConstraints(
-                minWidth: LekisSizes.touchTargetMin,
-                minHeight: LekisSizes.touchTargetMin,
-              ),
-              onPressed: onAutoScanLocal,
-              icon: const Icon(Icons.radar_rounded),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Semantics(
+                    header: true,
+                    child: Text(
+                      SourcesStrings.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: LekisText.pageTitleStyle(context),
+                    ),
+                  ),
+                ),
+                IconButton(
+                  tooltip: l10n.arb.sourcesAutoScanLocalMusic2,
+                  onPressed: onAutoScanLocal,
+                  icon: const Icon(Icons.radar_rounded),
+                ),
+                if (scanAll != null)
+                  IconButton(
+                    tooltip: SourcesStrings.scanAll,
+                    onPressed: scanAll,
+                    icon: const Icon(Icons.sync_rounded),
+                  ),
+                if (!compact && add != null) ...[
+                  const SizedBox(width: LekisSpacing.xs),
+                  FilledButton.icon(
+                    onPressed: add,
+                    icon: const Icon(Icons.add),
+                    label: Text(SourcesStrings.addSource),
+                  ),
+                ],
+              ],
             ),
-            if (scanAll != null)
-              IconButton(
-                tooltip: SourcesStrings.scanAll,
-                constraints: const BoxConstraints(
-                  minWidth: LekisSizes.touchTargetMin,
-                  minHeight: LekisSizes.touchTargetMin,
-                ),
-                onPressed: scanAll,
-                icon: const Icon(Icons.sync_rounded),
-              ),
-            if (add != null)
-              FilledButton.tonalIcon(
-                style: FilledButton.styleFrom(
-                  minimumSize: const Size(0, LekisSizes.touchTargetMin),
-                ),
+          ),
+          if (compact && add != null) ...[
+            const SizedBox(height: LekisSpacing.sm),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: FilledButton.icon(
                 onPressed: add,
                 icon: const Icon(Icons.add),
                 label: Text(SourcesStrings.addSource),
               ),
+            ),
           ],
-        ),
+        ],
       ),
     );
   }

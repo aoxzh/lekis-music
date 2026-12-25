@@ -242,9 +242,6 @@ class _RemoteFolderBrowserState extends State<RemoteFolderBrowser> {
               ),
             FilledButton.icon(
               key: const ValueKey('remote-folder-pick'),
-              style: FilledButton.styleFrom(
-                minimumSize: const Size(0, LekisSizes.touchTargetMin),
-              ),
               onPressed: listing == null ? null : () => widget.onPick(_path),
               icon: const Icon(Icons.check),
               label: Text(SourcesStrings.browseUseThis),
@@ -566,9 +563,6 @@ class _RemoteContentPickerState extends State<RemoteContentPicker> {
             const SizedBox(height: LekisSpacing.xs),
             FilledButton.icon(
               key: const ValueKey('remote-content-confirm'),
-              style: FilledButton.styleFrom(
-                minimumSize: const Size(0, LekisSizes.touchTargetMin),
-              ),
               onPressed: canConfirm
                   ? () => widget.onConfirm(
                       RemoteSelectionResult(

@@ -66,9 +66,6 @@ extension _SourceFormFieldBuilders on _SourceFormState {
                 children: [
                   OutlinedButton.icon(
                     key: const ValueKey('source-pick-content'),
-                    style: OutlinedButton.styleFrom(
-                      minimumSize: const Size(0, LekisSizes.touchTargetMin),
-                    ),
                     onPressed: disabled ? null : _pickContent,
                     icon: const Icon(Icons.checklist_rounded),
                     label: Text(
@@ -333,9 +330,6 @@ extension _SourceFormFieldBuilders on _SourceFormState {
           ),
           const SizedBox(width: LekisSpacing.sm),
           TextButton(
-            style: TextButton.styleFrom(
-              minimumSize: const Size(0, LekisSizes.touchTargetMin),
-            ),
             onPressed: _busy || _testing
                 ? null
                 : () => _updateState(() => _replaceSecret = true),
@@ -387,9 +381,6 @@ extension _SourceFormFieldBuilders on _SourceFormState {
         alignment: Alignment.centerLeft,
         child: OutlinedButton.icon(
           autofocus: path == null,
-          style: OutlinedButton.styleFrom(
-            minimumSize: const Size(0, LekisSizes.touchTargetMin),
-          ),
           onPressed: _picking || _busy || _testing ? null : _pickFolder,
           icon: const Icon(Icons.folder_open),
           label: Text(
@@ -643,9 +634,6 @@ extension _SourceFormFieldBuilders on _SourceFormState {
         children: [
           OutlinedButton.icon(
             key: const ValueKey('source-list-shares'),
-            style: OutlinedButton.styleFrom(
-              minimumSize: const Size(0, LekisSizes.touchTargetMin),
-            ),
             onPressed: _loadingShares || _busy || _testing ? null : _listShares,
             icon: _loadingShares
                 ? const SizedBox.square(

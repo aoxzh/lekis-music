@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../l10n/app_l10n.dart';
 import '../../theme/tokens.dart';
 import '../library/widgets/empty_state.dart';
+import '../library/widgets/page_gutter.dart';
 import '../settings/widgets/settings_widgets.dart';
 import '../sources/common.dart';
 import 'enrich_actions.dart';
@@ -26,32 +27,43 @@ class EnrichReviewPage extends ConsumerWidget {
     final count = ref.watch(enrichPendingCountProvider) ?? queue.value?.length;
     final hasItems = (queue.value?.isNotEmpty ?? false);
 
+    final gutter = pageGutterOf(context);
     return SettingsScaffold(
       title: count == null || count == 0
           ? EnrichStrings.title
           : EnrichStrings.titleWithCount(count),
-      actions: [
-        OutlinedButton.icon(
-          key: const ValueKey('enrich.start-batch'),
-          onPressed: () => enrichMissingFromLibraryFlow(context),
-          icon: const Icon(Icons.auto_fix_high_outlined, size: 18),
-          label: Text(EnrichActionStrings.action),
-        ),
-        if (hasItems) ...[
-          const SizedBox(width: LekisSpacing.xs),
-          FilledButton.tonalIcon(
-            style: FilledButton.styleFrom(
-              minimumSize: const Size(0, LekisSizes.touchTargetMin),
-            ),
-            onPressed: () => _acceptAll(context, ref, count ?? 0),
-            icon: const Icon(Icons.done_all),
-            label: Text(EnrichStrings.acceptAll),
-          ),
-        ],
-      ],
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          Padding(
+            padding: EdgeInsets.fromLTRB(gutter, 0, gutter, LekisSpacing.sm),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(
+                  maxWidth: LekisSizes.contentMaxForm,
+                ),
+                child: Wrap(
+                  spacing: LekisSpacing.sm,
+                  runSpacing: LekisSpacing.sm,
+                  children: [
+                    OutlinedButton.icon(
+                      key: const ValueKey('enrich.start-batch'),
+                      onPressed: () => enrichMissingFromLibraryFlow(context),
+                      icon: const Icon(Icons.auto_fix_high_outlined, size: 18),
+                      label: Text(EnrichActionStrings.action),
+                    ),
+                    if (hasItems)
+                      FilledButton.tonalIcon(
+                        onPressed: () => _acceptAll(context, ref, count ?? 0),
+                        icon: const Icon(Icons.done_all),
+                        label: Text(EnrichStrings.acceptAll),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ),
           const EnrichProgressBanner(showReviewAction: false),
           Expanded(
             child: queue.when(
