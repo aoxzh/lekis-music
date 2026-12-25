@@ -51,13 +51,12 @@ pub fn reset_global_hotkeys() -> Vec<GlobalHotkeyBindingDto> {
 mod tests {
     use super::*;
     use crate::api::error::ErrorKind;
-    use std::sync::Mutex;
-
-    static TEST_LOCK: Mutex<()> = Mutex::new(());
 
     #[test]
     fn get_set_validate_and_reset_global_hotkeys() {
-        let _guard = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let _guard = crate::global_hotkeys::TEST_BINDINGS_LOCK
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
         let defaults = reset_global_hotkeys();
         assert!(defaults.iter().any(|b| b.action == "play_pause"));
 

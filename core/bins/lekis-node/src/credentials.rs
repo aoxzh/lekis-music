@@ -360,7 +360,15 @@ mod tests {
         assert!(wrong.is_err());
 
         // Tampered ciphertext fails authentication tag check.
-        let tampered = disk_raw.replace("A", "B");
+        let mut parsed: serde_json::Value = serde_json::from_str(&disk_raw).unwrap();
+        let ct = parsed["ciphertext"].as_str().unwrap();
+        let mut bytes = base64::engine::general_purpose::STANDARD
+            .decode(ct)
+            .unwrap();
+        bytes[0] ^= 0x01;
+        parsed["ciphertext"] =
+            serde_json::Value::String(base64::engine::general_purpose::STANDARD.encode(bytes));
+        let tampered = serde_json::to_string(&parsed).unwrap();
         fs::write(dir.join(STORE_FILE_NAME), tampered).unwrap();
         assert!(FileCredentialStore::open_with_key_bytes(&dir, key).is_err());
 

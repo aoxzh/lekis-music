@@ -1766,6 +1766,9 @@ pub fn subscribe(sink: StreamSink<String>) {
 }
 
 #[cfg(test)]
+pub(crate) static TEST_BINDINGS_LOCK: Mutex<()> = Mutex::new(());
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -1820,6 +1823,7 @@ mod tests {
 
     #[test]
     fn custom_bindings_validate_and_reject_conflicts() {
+        let _guard = TEST_BINDINGS_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let valid = vec![
             ("play_pause".to_string(), "Ctrl+Shift+Space".to_string()),
             ("next".to_string(), "Ctrl+Shift+Right".to_string()),
