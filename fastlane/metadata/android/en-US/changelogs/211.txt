@@ -1,0 +1,4 @@
+- Pure-Rust Opus decoding, Parametric EQ (PEQ), Crossfeed, True-Peak Limiter, DoP & real-time FFT Spectrum Visualizer
+- Classical Works View, Lyrics Sync Editor, Playlist missing-track detection, and UI performance & accessibility polish
+- NAS SMB/WebDAV/NFS/SFTP auto-reconnect & pooling, HLC sync compaction & end-to-end encryption (E2EE)
+- Upgraded lekis-node dashboard, Plugin API 1.3, and complete 4-language ARB localization (EN / ZH / ZH-TW / JA)

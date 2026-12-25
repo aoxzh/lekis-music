@@ -2,12 +2,12 @@
 
 只走官方目录。不维护、也不在安装说明里提供自建 Homebrew Tap 或 Scoop bucket。
 
-> 所有清单已对齐至 `1.5.0`。在向对应上游软件源提交更新 PR 前，请将清单中标注的发行包 SHA-256 占位值替换为 GitHub Release `v1.5.0` 产出的真实 `SHA256SUMS.txt` 校验和。
+> 所有清单已对齐至 `1.6.0`。在向对应上游软件源提交更新 PR 前，请将清单中标注的发行包 SHA-256 占位值替换为 GitHub Release `v1.6.0` 产出的真实 `SHA256SUMS.txt` 校验和。
 
 ## Windows — WinGet
 
 包标识：`aoxzh.LekisMusic`  
-清单：[winget/](winget/)（`1.5.0`，`InstallerSha256` 需在正式发布后填入 `SHA256SUMS.txt` 对应值并用 `winget validate --manifest packaging/winget` 校验）
+清单：[winget/](winget/)（`1.6.0`，`InstallerSha256` 需在正式发布后填入 `SHA256SUMS.txt` 对应值并用 `winget validate --manifest packaging/winget` 校验）
 
 提交：[microsoft/winget-pkgs#496948](https://github.com/microsoft/winget-pkgs/pull/496948)
 
@@ -21,9 +21,9 @@ winget install aoxzh.LekisMusic
 
 ## Linux — AUR `lekis-bin`
 
-清单：[aur/PKGBUILD](aur/PKGBUILD)、[aur/.SRCINFO](aur/.SRCINFO)（`1.5.0`）
+清单：[aur/PKGBUILD](aur/PKGBUILD)、[aur/.SRCINFO](aur/.SRCINFO)（`1.6.0`）
 
-这是 Arch 社区源上的二进制包，安装的是 GitHub Release 的 `lekis-<version>-linux-x64.tar.gz`，并带上桌面项（含 17 种音频格式的完整 `MimeType=` 关联与 `Icon=dev.lekis.lekis`）、AppStream 元数据和图标。仓库内附属文件（`.desktop`、`appdata.xml`、`mark.png`）的 SHA-256 已与当前树对齐；推送到 AUR 前请将 `lekis-1.5.0-linux-x64.tar.gz` 的 `SKIP` 替换为 `v1.5.0` 的 `SHA256SUMS.txt` 实际校验和并重新生成 `.SRCINFO`。运行依赖按二进制的 `DT_NEEDED` 写：GTK3、WebKitGTK 4.1、libsoup3、ALSA、fontconfig、X11，托盘图标另依赖 `libayatana-appindicator`。
+这是 Arch 社区源上的二进制包，安装的是 GitHub Release 的 `lekis-<version>-linux-x64.tar.gz`，并带上桌面项（含 17 种音频格式的完整 `MimeType=` 关联与 `Icon=dev.lekis.lekis`）、AppStream 元数据和图标。仓库内附属文件（`.desktop`、`appdata.xml`、`mark.png`）的 SHA-256 已与当前树对齐；推送到 AUR 前请将 `lekis-1.6.0-linux-x64.tar.gz` 的 `SKIP` 替换为 `v1.6.0` 的 `SHA256SUMS.txt` 实际校验和并重新生成 `.SRCINFO`。运行依赖按二进制的 `DT_NEEDED` 写：GTK3、WebKitGTK 4.1、libsoup3、ALSA、fontconfig、X11，托盘图标另依赖 `libayatana-appindicator`。
 
 包名 `lekis-bin` 目前没被占用，但本机没有登录 AUR 的 SSH 密钥，所以还没推上去。账号就绪后：
 
@@ -32,7 +32,7 @@ git clone ssh://aur@aur.archlinux.org/lekis-bin.git
 cp packaging/aur/PKGBUILD packaging/aur/.SRCINFO lekis-bin/
 cd lekis-bin
 git add PKGBUILD .SRCINFO
-git commit -m "lekis-bin: update to 1.5.0"
+git commit -m "lekis-bin: update to 1.6.0"
 git push -u origin master
 ```
 
@@ -40,7 +40,7 @@ git push -u origin master
 
 ## 先不发布
 
-这些清单还在仓库里，已同步至 `1.5.0` 作为以后进官方源的草稿，不是现在的安装方式。
+这些清单还在仓库里，已同步至 `1.6.0` 作为以后进官方源的草稿，不是现在的安装方式。
 
 - Homebrew 官方 cask：仓库所有者自交的门槛是 225 star，或 90 fork，或 90 watcher，而且仓库未满 30 天。见 [homebrew/Casks/lekis.rb](homebrew/Casks/lekis.rb)。
 - Scoop 官方 extras：大约要 100 star，并且是稳定版。见 [scoop/lekis.json](scoop/lekis.json)。

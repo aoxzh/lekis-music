@@ -2,7 +2,7 @@
 # 说明：
 # - 适合本地验证 `flatpak-builder --force-clean build-dir packaging/flathub/dev.lekis.lekis.yml`；
 # - 正式提交到 Flathub（https://github.com/flathub/flathub）前：
-#   1) 将下方 archive 的 sha256 占位值替换为 GitHub Release v1.5.0 `SHA256SUMS.txt` 中的真实 SHA-256；
+#   1) 将下方 archive 的 sha256 占位值替换为 GitHub Release v1.6.0 `SHA256SUMS.txt` 中的真实 SHA-256；
 #   2) 补充 <screenshots>（PNG/WebP 直链，指向 docs/screenshots/ 稳定 tag 链接）到 dev.lekis.lekis.appdata.xml；
 #   3) 如 Flathub 审核要求纯源码离线构建，可切换为 org.freedesktop.Sdk.Extension.rust-stable +
 #      flatpak-cargo-generator 生成 cargo-sources.json，并在沙箱中执行 flutter build linux --release。
@@ -36,8 +36,8 @@ modules:
       - install -Dm644 dev.lekis.lekis.png /app/share/icons/hicolor/256x256/apps/dev.lekis.lekis.png
     sources:
       - type: archive
-        url: https://github.com/aoxzh/lekis-music/releases/download/v1.5.0/lekis-1.5.0-linux-x64.tar.gz
-        # Placeholder: replace with SHA-256 from v1.5.0 SHA256SUMS.txt before submitting to Flathub.
+        url: https://github.com/aoxzh/lekis-music/releases/download/v1.6.0/lekis-1.6.0-linux-x64.tar.gz
+        # Placeholder: replace with SHA-256 from v1.6.0 SHA256SUMS.txt before submitting to Flathub.
         sha256: 0000000000000000000000000000000000000000000000000000000000000000
         x-checker-data:
           type: json

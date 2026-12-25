@@ -3,8 +3,8 @@
 cask "lekis" do
   arch arm: "arm64"
 
-  version "1.5.0"
-  # Placeholder: replace :no_check with lekis-1.5.0-macos-arm64.dmg SHA-256 from v1.5.0 SHA256SUMS.txt before upstream submission.
+  version "1.6.0"
+  # Placeholder: replace :no_check with lekis-1.6.0-macos-arm64.dmg SHA-256 from v1.6.0 SHA256SUMS.txt before upstream submission.
   sha256 :no_check
 
   url "https://github.com/aoxzh/lekis-music/releases/download/v#{version}/lekis-#{version}-macos-#{arch}.dmg"

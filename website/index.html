@@ -4,8 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Lekis Music · 月兔音乐 — Open-Source Local &amp; NAS Lossless Music Player</title>
-  <meta name="description" content="Lekis Music (月兔音乐) v1.5.0 — Open-source (MPL-2.0), cross-platform local &amp; NAS lossless music player built with Rust and Flutter. Zero-server SMB/WebDAV/NFS/SFTP/DLNA with on-demand browsing, VLC-style local auto-scan, 17-format Default Audio Player, Braun Portable CD Player, redesigned Mini Player, Command Palette, Navidrome/Jellyfin/Plex PIN, WASAPI &amp; USB DAC bit-perfect, Android Car Mode, Internet Archive &amp; Declarative Community Rules." />
-  <meta name="keywords" content="Lekis Music, 月兔音乐, v1.5.0, NAS music player, lossless music player, SMB, WebDAV, NFS, SFTP, DLNA, Navidrome, Jellyfin, Plex PIN, WASAPI bit-perfect, USB DAC, Braun CD Player, Command Palette, Default Audio Player, Android Car Mode, Android Auto, Rust Flutter, community plugins" />
+  <meta name="description" content="Lekis Music (月兔音乐) v1.6.0 — Open-source (MPL-2.0), cross-platform local &amp; NAS lossless music player built with Rust and Flutter. Zero-server SMB/WebDAV/NFS/SFTP/DLNA with auto-reconnect, pure-Rust Opus &amp; PEQ/DSP/FFT/DoP, E2EE HLC sync, Classical Works View, Lyrics Sync Editor, Braun Portable CD Player, Mini Player, Navidrome/Jellyfin/Plex PIN, WASAPI &amp; USB DAC bit-perfect, Android Car Mode, Internet Archive &amp; Plugin API 1.3." />
+  <meta name="keywords" content="Lekis Music, 月兔音乐, v1.6.0, NAS music player, lossless music player, SMB, WebDAV, NFS, SFTP, DLNA, Opus, PEQ, DSP, FFT, DoP, E2EE sync, Navidrome, Jellyfin, Plex PIN, WASAPI bit-perfect, USB DAC, Braun CD Player, Command Palette, Default Audio Player, Android Car Mode, Android Auto, Rust Flutter, community plugins" />
   <meta name="theme-color" content="#060711" />
   <meta name="color-scheme" content="dark light" />
   <link rel="canonical" href="https://lekis.aoxzh.org/" />
@@ -35,12 +35,12 @@
     "operatingSystem": "Android, Windows, macOS, Linux",
     "license": "https://www.mozilla.org/en-US/MPL/2.0/",
     "url": "https://lekis.aoxzh.org/",
-    "downloadUrl": "https://github.com/aoxzh/lekis-music/releases/tag/v1.5.0",
-    "softwareVersion": "1.5.0",
+    "downloadUrl": "https://github.com/aoxzh/lekis-music/releases/tag/v1.6.0",
+    "softwareVersion": "1.6.0",
     "isAccessibleForFree": true,
     "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
     "author": { "@type": "Person", "name": "aoxzh", "url": "https://x.com/aoxzh" },
-    "description": "Open-source, privacy-first local and NAS lossless music player built with Rust and Flutter. v1.5.0 supporting VLC-style local music auto-scan, 17-format Default Audio Player & Open-With, redesigned album-tinted Desktop Mini Player, Braun-style Portable CD Player, on-demand SMB/WebDAV/NFS/SFTP browsing, Quick Command Palette (Ctrl+K), built-in Internet Archive Open Audio plugin, OpenSubsonic (Navidrome), Jellyfin, Emby, and Plex PIN login, Declarative Community Rules (API 1.3), Android Car Head-Unit Mode & Android Auto, EBU R128 loudness, full HLC sync, and 4 languages."
+    "description": "Open-source, privacy-first local and NAS lossless music player built with Rust and Flutter. v1.6.0 with pure-Rust Opus, PEQ/Crossfeed/Limiter/DoP/FFT DSP, NAS auto-reconnect & pooling, E2EE HLC sync with compaction, Classical Works View, Lyrics Sync Editor, custom desktop shortcuts, lekis-node dashboard, Plugin API 1.3, and complete 4-language ARB localization."
   }
   </script>
 
@@ -1081,9 +1081,9 @@
   </svg>
 
   <div class="announce">
-    <span class="en">🎉 Lekis Music v1.5.0 is here — Redesigned Album-Tinted Mini Player, VLC-Style Local Auto-Scan, 17-Format Default Audio Player, Braun Portable CD Player, On-Demand NAS Browse, Ctrl+K Command Palette &amp; Internet Archive Plugin!</span>
-    <span class="zh">🎉 月兔音乐 v1.5.0 发布——桌面 Mini 播放器全面重做、VLC 风格主动扫库、17 种格式默认音频播放器、博朗风便携 CD 机、NAS 按需浏览直播、Ctrl+K 快捷命令面板与内置 Internet Archive 插件！</span>
-    <a href="#download"><span class="en">Download v1.5.0 →</span><span class="zh">下载 v1.5.0 →</span></a>
+    <span class="en">🎉 Lekis Music v1.6.0 is here — Pure-Rust Opus, PEQ / Crossfeed / Limiter / DoP &amp; FFT Spectrum, NAS Auto-Reconnect, E2EE Sync, Classical Works View, Lyrics Sync Editor, lekis-node Dashboard &amp; Plugin API 1.3!</span>
+    <span class="zh">🎉 月兔音乐 v1.6.0 发布——纯 Rust Opus、PEQ/DSP/DoP 与实时 FFT 频谱、NAS 自动重连、同步端到端加密（E2EE）、古典作品视图、歌词时间轴编辑器、lekis-node 仪表盘与 Plugin API 1.3！</span>
+    <a href="#download"><span class="en">Download v1.6.0 →</span><span class="zh">下载 v1.6.0 →</span></a>
   </div>
 
   <header>
@@ -1128,8 +1128,8 @@
           <div class="cta-row">
             <a class="btn btn-moon" href="#download">
               <svg aria-hidden="true"><use href="#i-download"/></svg>
-              <span class="en">Download v1.5.0</span>
-              <span class="zh">立即下载 v1.5.0</span>
+              <span class="en">Download v1.6.0</span>
+              <span class="zh">立即下载 v1.6.0</span>
             </a>
             <a class="btn btn-glass" href="https://github.com/aoxzh/lekis-music" target="_blank" rel="noopener">
               <svg aria-hidden="true"><use href="#i-github"/></svg>
@@ -1187,7 +1187,7 @@
             </div>
           </div>
           <div class="shot-stage">
-            <img id="shotImg" role="tabpanel" src="assets/shots/desktop-now-playing-walkman.webp" width="1600" height="965" alt="Lekis Music v1.5.0 UI Preview" decoding="async" />
+            <img id="shotImg" role="tabpanel" src="assets/shots/desktop-now-playing-walkman.webp" width="1600" height="965" alt="Lekis Music v1.6.0 UI Preview" decoding="async" />
           </div>
         </div>
         <div class="showcase-wrap lg-surface" style="margin-top: 22px;">
@@ -1283,7 +1283,7 @@
         <div class="sec-head">
           <div class="eyebrow"><span class="en">Plugins</span><span class="zh">插件</span></div>
           <h2><span class="en">Community Plugins</span><span class="zh">社区插件</span></h2>
-          <p><span class="en">Lekis Music v1.5.0 includes the built-in open-licensed Internet Archive Audio plugin alongside Declarative JSON Audio Source Rules (Plugin API 1.3), local JavaScript plugins, and sandboxed WebAssembly (`wasmi`) plugins — import from JSON, .zip, or an HTTPS URL and control permissions in Settings. Zero copyrighted third-party streaming rules are bundled.</span><span class="zh">月兔音乐 v1.5.0 默认内置合规的 Internet Archive 开放音频插件，并支持类 Kazumi 思路的声明式 JSON 社区音源规则（Plugin API 1.3）、本地 JavaScript 与沙箱 WebAssembly（`wasmi`）插件——支持从 JSON、.zip 或 HTTPS 链接导入，本体绝不内置任何侵权第三方音源。</span></p>
+          <p><span class="en">Lekis Music v1.6.0 includes the built-in open-licensed Internet Archive Audio plugin alongside Declarative JSON Audio Source Rules (Plugin API 1.3), local JavaScript plugins, and sandboxed WebAssembly (`wasmi`) plugins — import from JSON, .zip, or an HTTPS URL and control permissions in Settings. Zero copyrighted third-party streaming rules are bundled.</span><span class="zh">月兔音乐 v1.6.0 默认内置合规的 Internet Archive 开放音频插件，并支持类 Kazumi 思路的声明式 JSON 社区音源规则（Plugin API 1.3）、本地 JavaScript 与沙箱 WebAssembly（`wasmi`）插件——支持从 JSON、.zip 或 HTTPS 链接导入，本体绝不内置任何侵权第三方音源。</span></p>
         </div>
         <div class="plugin-grid">
           <div class="plugin-card lg-surface">
@@ -1329,33 +1329,33 @@
           <div class="sec-head">
             <div class="eyebrow"><span class="en">Download</span><span class="zh">下载</span></div>
             <h2><span class="en">Download Lekis Music</span><span class="zh">下载月兔音乐</span></h2>
-            <p><span class="en">Latest: <strong>v1.5.0</strong> (2026-12-25). Built by GitHub Actions with SHA-256 checksums.</span><span class="zh">最新版本：<strong>v1.5.0</strong>（2026-12-25），由 GitHub Actions 自动构建并附带 SHA-256 校验和。</span></p>
+            <p><span class="en">Latest: <strong>v1.6.0</strong> (2026-12-25). Built by GitHub Actions with SHA-256 checksums.</span><span class="zh">最新版本：<strong>v1.6.0</strong>（2026-12-25），由 GitHub Actions 自动构建并附带 SHA-256 校验和。</span></p>
           </div>
-          <p class="whats-new lg-surface"><span class="en">New in v1.5.0: Ground-up Desktop Mini Player UI/UX redesign with album-tinted ambient canvas, Love/Mute/scrub controls &amp; Volume HUD; VLC-style proactive local music auto-scan on startup and one-tap discovery; and cross-platform Default Audio Player &amp; Open-With support for 17 audio formats (MP3, FLAC, M4A, WAV, OGG, OPUS, DSF, etc.).</span><span class="zh">v1.5.0 亮点：桌面端 Mini 播放器 UI/UX 全面重做（专辑氛围底色、无遮挡封面、收藏/静音/发光进度条与滚轮音量 HUD），新增 VLC 风格本机音乐主动扫描，并在 Windows / Android / macOS / Linux 支持设为默认音频播放器与双击 MP3 / FLAC 等音频即开即播。</span></p>
+          <p class="whats-new lg-surface"><span class="en">New in v1.6.0: Pure-Rust Opus decoder, Parametric EQ (PEQ), Crossfeed, True-Peak Limiter, DoP &amp; real-time FFT Spectrum Visualizer; NAS SMB/WebDAV/NFS/SFTP auto-reconnect &amp; pooling; HLC sync compaction &amp; E2EE; Classical Works View, Lyrics Sync Editor &amp; custom shortcuts; lekis-node Dashboard, Plugin API 1.3 &amp; complete 4-language ARB localization.</span><span class="zh">v1.6.0 亮点：纯 Rust Opus 解码、PEQ 参数均衡器/交叉馈送/真峰值限幅器/DoP 与实时 FFT 频谱；SMB/WebDAV/NFS/SFTP 自动重连与连接池；HLC 同步压缩与端到端加密（E2EE）；新增古典作品视图、歌词时间轴编辑器与自定义快捷键；升级 lekis-node 仪表盘、Plugin API 1.3 与全量四语言本地化。</span></p>
           <div class="dl-grid">
-            <a class="dl-card lg-surface" href="https://github.com/aoxzh/lekis-music/releases/download/v1.5.0/lekis-1.5.0-android-arm64.apk" rel="noopener">
+            <a class="dl-card lg-surface" href="https://github.com/aoxzh/lekis-music/releases/download/v1.6.0/lekis-1.6.0-android-arm64.apk" rel="noopener">
               <div class="plat"><svg aria-hidden="true"><use href="#i-android"/></svg>Android &amp; Car</div>
               <div class="sub"><span class="en">Android 8.0+ (arm64-v8a APK · Phone / Tablet / Car)</span><span class="zh">Android 8.0+（arm64-v8a 正式签名 APK · 手机/平板/车机）</span></div>
               <div class="tag"><span class="en">Get APK →</span><span class="zh">下载 APK →</span></div>
             </a>
-            <a class="dl-card lg-surface" href="https://github.com/aoxzh/lekis-music/releases/download/v1.5.0/lekis-1.5.0-windows-x64-setup.exe" rel="noopener">
+            <a class="dl-card lg-surface" href="https://github.com/aoxzh/lekis-music/releases/download/v1.6.0/lekis-1.6.0-windows-x64-setup.exe" rel="noopener">
               <div class="plat"><svg aria-hidden="true"><use href="#i-windows"/></svg>Windows</div>
               <div class="sub"><span class="en">Windows 10/11 x64 Installer · Portable ZIP also available</span><span class="zh">Windows 10/11 x64 安装器 · 另提供免安装 ZIP</span></div>
               <div class="tag"><span class="en">Get Windows Setup →</span><span class="zh">下载 Windows 安装器 →</span></div>
             </a>
-            <a class="dl-card lg-surface" href="https://github.com/aoxzh/lekis-music/releases/download/v1.5.0/lekis-1.5.0-x86_64.AppImage" rel="noopener">
+            <a class="dl-card lg-surface" href="https://github.com/aoxzh/lekis-music/releases/download/v1.6.0/lekis-1.6.0-x86_64.AppImage" rel="noopener">
               <div class="plat"><svg aria-hidden="true"><use href="#i-linux"/></svg>Linux</div>
               <div class="sub"><span class="en">x86_64 AppImage · .deb / .rpm / tar.gz also available</span><span class="zh">x86_64 AppImage · 另提供 .deb / .rpm / tar.gz</span></div>
               <div class="tag"><span class="en">Get AppImage →</span><span class="zh">下载 AppImage →</span></div>
             </a>
-            <a class="dl-card lg-surface" href="https://github.com/aoxzh/lekis-music/releases/download/v1.5.0/lekis-1.5.0-macos-arm64.dmg" rel="noopener">
+            <a class="dl-card lg-surface" href="https://github.com/aoxzh/lekis-music/releases/download/v1.6.0/lekis-1.6.0-macos-arm64.dmg" rel="noopener">
               <div class="plat"><svg aria-hidden="true"><use href="#i-apple"/></svg>macOS (Beta)</div>
               <div class="sub"><span class="en">Apple Silicon (arm64) · DMG (Beta)</span><span class="zh">Apple Silicon（arm64）· DMG（Beta 版）</span></div>
               <div class="note"><span class="en">Drag Lekis into Applications. Unsigned: right-click → Open the first time.</span><span class="zh">打开后拖入 Applications。未签名：首次请右键 → 打开。</span></div>
               <div class="tag"><span class="en">Get macOS Beta DMG →</span><span class="zh">下载 macOS Beta DMG →</span></div>
             </a>
           </div>
-          <p class="dl-meta"><a href="https://github.com/aoxzh/lekis-music/releases/download/v1.5.0/lekis-1.5.0-windows-x64.zip">Windows Portable ZIP</a> <span class="sep">·</span> <a href="https://github.com/aoxzh/lekis-music/releases/download/v1.5.0/lekis-1.5.0-linux-amd64.deb">Linux .deb</a> <span class="sep">·</span> <a href="https://github.com/aoxzh/lekis-music/releases/download/v1.5.0/lekis-1.5.0-1.x86_64.rpm">Linux .rpm</a> <span class="sep">·</span> <a href="https://github.com/aoxzh/lekis-music/releases/download/v1.5.0/lekis-1.5.0-linux-x64.tar.gz">Linux tar.gz</a> <span class="sep">·</span> <a href="https://github.com/aoxzh/lekis-music/releases/download/v1.5.0/lekis-1.5.0-macos-arm64.zip">macOS Beta ZIP</a> <span class="sep">·</span> <a href="https://github.com/aoxzh/lekis-music/releases/tag/v1.5.0" target="_blank" rel="noopener"><span class="en">Release notes &amp; SHA256SUMS →</span><span class="zh">更新说明与校验和 →</span></a> <span class="sep">·</span> <a href="https://github.com/aoxzh/lekis-music/releases" target="_blank" rel="noopener"><span class="en">All releases</span><span class="zh">全部版本</span></a></p>
+          <p class="dl-meta"><a href="https://github.com/aoxzh/lekis-music/releases/download/v1.6.0/lekis-1.6.0-windows-x64.zip">Windows Portable ZIP</a> <span class="sep">·</span> <a href="https://github.com/aoxzh/lekis-music/releases/download/v1.6.0/lekis-1.6.0-linux-amd64.deb">Linux .deb</a> <span class="sep">·</span> <a href="https://github.com/aoxzh/lekis-music/releases/download/v1.6.0/lekis-1.6.0-1.x86_64.rpm">Linux .rpm</a> <span class="sep">·</span> <a href="https://github.com/aoxzh/lekis-music/releases/download/v1.6.0/lekis-1.6.0-linux-x64.tar.gz">Linux tar.gz</a> <span class="sep">·</span> <a href="https://github.com/aoxzh/lekis-music/releases/download/v1.6.0/lekis-1.6.0-macos-arm64.zip">macOS Beta ZIP</a> <span class="sep">·</span> <a href="https://github.com/aoxzh/lekis-music/releases/tag/v1.6.0" target="_blank" rel="noopener"><span class="en">Release notes &amp; SHA256SUMS →</span><span class="zh">更新说明与校验和 →</span></a> <span class="sep">·</span> <a href="https://github.com/aoxzh/lekis-music/releases" target="_blank" rel="noopener"><span class="en">All releases</span><span class="zh">全部版本</span></a></p>
         </div>
       </div>
     </section>

@@ -6,7 +6,7 @@
 
 **Open-Source, Cross-Platform Local & NAS Hi-Fi Music Player — Zero Server Required**
 
-[![Release](https://img.shields.io/badge/Release-v1.5.0-6E5BF0.svg)](https://github.com/aoxzh/lekis-music/releases/latest)
+[![Release](https://img.shields.io/badge/Release-v1.6.0-6E5BF0.svg)](https://github.com/aoxzh/lekis-music/releases/latest)
 [![License: MPL-2.0](https://img.shields.io/badge/License-MPL--2.0-3B82F6.svg)](LICENSE)
 [![Core: Rust](https://img.shields.io/badge/Core-Rust-F97316.svg)](core/)
 [![UI: Flutter](https://img.shields.io/badge/UI-Flutter-02569B.svg)](app/)
@@ -105,17 +105,17 @@ Licensed under **MPL-2.0**. No accounts, no ads, no telemetry, no Google Play Se
 <a id="installation"></a>
 <a id="platforms"></a>
 
-## Installation (v1.5.0)
+## Installation (v1.6.0)
 
 All release artifacts are built automatically by GitHub Actions with verifiable `SHA256SUMS.txt`.
 
 | Platform | Status | Download / Package Manager |
 |---|---|---|
-| **Windows** (10/11 x64) | **v1.5.0 Stable** | [Installer EXE / Portable ZIP](https://github.com/aoxzh/lekis-music/releases/latest) · **WinGet** (`aoxzh.LekisMusic`) |
-| **Android** (8.0+, arm64 · Phone / Tablet / Car) | **v1.5.0 Stable** | [Signed APK](https://github.com/aoxzh/lekis-music/releases/latest) (Android Auto, Car Mode & Default Audio Open-With; no Google Play Services) |
-| **Linux** (x86_64) | **v1.5.0 Stable** | [`x86_64.AppImage`](https://github.com/aoxzh/lekis-music/releases/latest) · **`.deb`** · **`.rpm`** · `.tar.gz` |
-| **macOS** (Apple Silicon) | **v1.5.0 Beta** | [DMG / ZIP](https://github.com/aoxzh/lekis-music/releases/latest) *(CoreAudio auto sample-rate & Carbon hotkeys are Beta)* |
-| **`lekis-node`** (Headless NAS Hub) | **v1.5.0 Stable** | [Linux / macOS / Windows binaries](https://github.com/aoxzh/lekis-music/releases/latest) · `ghcr.io/aoxzh/lekis-node:latest` (`amd64` / `arm64`) |
+| **Windows** (10/11 x64) | **v1.6.0 Stable** | [Installer EXE / Portable ZIP](https://github.com/aoxzh/lekis-music/releases/latest) · **WinGet** (`aoxzh.LekisMusic`) |
+| **Android** (8.0+, arm64 · Phone / Tablet / Car) | **v1.6.0 Stable** | [Signed APK](https://github.com/aoxzh/lekis-music/releases/latest) (Android Auto, Car Mode & Default Audio Open-With; no Google Play Services) |
+| **Linux** (x86_64) | **v1.6.0 Stable** | [`x86_64.AppImage`](https://github.com/aoxzh/lekis-music/releases/latest) · **`.deb`** · **`.rpm`** · `.tar.gz` |
+| **macOS** (Apple Silicon) | **v1.6.0 Beta** | [DMG / ZIP](https://github.com/aoxzh/lekis-music/releases/latest) *(CoreAudio auto sample-rate & Carbon hotkeys are Beta)* |
+| **`lekis-node`** (Headless NAS Hub) | **v1.6.0 Stable** | [Linux / macOS / Windows binaries](https://github.com/aoxzh/lekis-music/releases/latest) · `ghcr.io/aoxzh/lekis-node:latest` (`amd64` / `arm64`) |
 
 ```powershell
 winget install aoxzh.LekisMusic

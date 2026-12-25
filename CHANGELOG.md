@@ -2,6 +2,28 @@
 
 格式参照 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号用语义化版本；只记用户看得见的变化和影响发布的工程变更，内部重构和测试不列。
 
+## [1.6.0] - 2026-12-25
+
+### 新增功能
+
+- **发烧级音频引擎与 DSP 全面升级**：
+  - 新增纯 Rust **Opus 原生解码器**、本地流式分片缓存与无缝播放优化，网络与 NAS 曲目起播更顺滑。
+  - 新增 **参数均衡器（PEQ）**（支持自定义频点/Q 值/增益曲线及 AutoEQ 配置）、**可调声道交叉馈送（Crossfeed）**、**真峰值防削波限制器（True-Peak Limiter）**、**实时 FFT 频谱可视化** 与 **DSD over PCM（DoP）** 硬件透传。
+  - 强化 **Linux ALSA / macOS CoreAudio（Beta）** 音频直出控制与 **Chromecast / DLNA 投屏实时转码** 兼容性。
+- **6 项新界面与曲库效率功能**：
+  - 新增 **古典作品视图（Classical Works View）**、**实时 FFT 频谱可视化控件**、**歌词时间轴同步编辑器（LRC Sync Editor）**、**参数均衡器可视化编辑器（PEQ Editor）**、**桌面全局快捷键自定义对话框** 与 **歌单缺失曲目检测/定位卡片**。
+  - 播放控制与命令面板补齐桌面快捷键绑定，移除历史旧版标签栏样式冗余代码，全面优化列表滚动性能与无障碍语义。
+- **NAS VFS 自动重连、同步端到端加密与资料库体检升级**：
+  - **SMB / WebDAV / NFS / SFTP** 新增断线自动重连、连接池复用与协议鲁棒性增强；本地目录监视与数据库搜索、智能歌单、元标签批量编辑全面提速。
+  - 跨设备 **HLC 同步** 新增日志压缩（Compaction）与 **可选端到端加密（E2EE）**，并提升资料库健康体检（含频谱/重复项/响度扫描 SQL 修正）准确率。
+- **全平台原生能力对齐（Windows / macOS / Linux / Android）**：
+  - 补齐 Windows、macOS（Beta）、Linux 与 Android 原生体验一致性，升级 Linux GTK3 桌面悬浮歌词与全平台全局热键（Hotkeys）支持。
+- **`lekis-node` 无头 NAS 中枢与插件生态（Plugin API 1.3）**：
+  - `lekis-node` 新增内置 **Web 仪表盘（Dashboard）** 与凭据管理，强化安全校验。
+  - 统一插件宿主、JavaScript SDK 与沙箱 `wasmi` WebAssembly SDK 至 **Plugin API 1.3**（新增能力声明模型与 WASM 歌词插件示例）。
+- **四语言本地化全面收口**：
+  - 完成剩余全部界面文案向四语言 ARB（`English`、`简体中文`、`繁體中文`、`日本語`）的统一迁移，并打通 Dart 到 Rust 核心的实时界面语言同步与自动化多语言覆盖守护。
+
 ## [1.5.0] - 2026-12-25
 
 ### 新增功能
