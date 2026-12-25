@@ -306,9 +306,7 @@ class _SpotifyCatalogPageState extends State<SpotifyCatalogPage> {
                 const SizedBox(height: LekisSpacing.md),
                 TextField(
                   controller: artist,
-                  decoration: InputDecoration(
-                    labelText: l10n.arb.searchArtist,
-                  ),
+                  decoration: InputDecoration(labelText: l10n.arb.searchArtist),
                 ),
                 const SizedBox(height: LekisSpacing.md),
                 TextField(

@@ -64,11 +64,7 @@ class OnlineCollectionsPage extends ConsumerWidget {
             horizontal: settingsRowInset,
           ),
           leading: const SettingsLeadingIcon(Icons.bookmark_outlined),
-          title: Text(
-            item.title,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
+          title: Text(item.title, maxLines: 1, overflow: TextOverflow.ellipsis),
           subtitle: Text(
             sources.where((p) => p.id == item.plugin).firstOrNull?.name ??
                 (plugins.hasValue
@@ -140,9 +136,9 @@ class OnlineCollectionsPage extends ConsumerWidget {
             overflow: TextOverflow.ellipsis,
           ),
           trailing: const Icon(Icons.chevron_right_rounded),
-          onTap: () => Navigator.of(
-            context,
-          ).push(PluginBrowsePage.route(plugin.id, plugin.name)),
+          onTap: () =>
+              Navigator.of(context)
+                  .push(PluginBrowsePage.route(plugin.id, plugin.name)),
         ),
     ];
 

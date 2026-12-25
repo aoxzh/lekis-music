@@ -134,10 +134,7 @@ abstract final class LekisButtonStyles {
     final fg = danger.computeLuminance() > 0.18
         ? LekisPalette.lightOnSurface
         : Colors.white;
-    return FilledButton.styleFrom(
-      backgroundColor: danger,
-      foregroundColor: fg,
-    );
+    return FilledButton.styleFrom(backgroundColor: danger, foregroundColor: fg);
   }
 
   /// Outlined destructive button for secondary dangerous actions.
@@ -154,8 +151,9 @@ abstract final class LekisButtonStyles {
       TextButton.styleFrom(foregroundColor: context.lekisColors.danger);
 
   /// Neutral-foreground text button (uses `onSurface` instead of accent).
-  static ButtonStyle neutralText(BuildContext context) =>
-      TextButton.styleFrom(foregroundColor: Theme.of(context).colorScheme.onSurface);
+  static ButtonStyle neutralText(BuildContext context) => TextButton.styleFrom(
+    foregroundColor: Theme.of(context).colorScheme.onSurface,
+  );
 
   /// Compact inline icon button: 32x32 on desktop, >= 44x44 padded touch
   /// target on mobile.

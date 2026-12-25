@@ -488,7 +488,12 @@ class _SyncTransportBar extends ConsumerWidget {
           icon: previewMode
               ? Icons.visibility_rounded
               : Icons.visibility_outlined,
-          label: l10n.pick('实时预览', 'Live Preview', zhTw: '即時預覽', ja: 'ライブプレビュー'),
+          label: l10n.pick(
+            '实时预览',
+            'Live Preview',
+            zhTw: '即時預覽',
+            ja: 'ライブプレビュー',
+          ),
         ),
       ],
     );

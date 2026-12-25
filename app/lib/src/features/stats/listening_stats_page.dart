@@ -293,10 +293,7 @@ class _StatsBody extends ConsumerWidget {
                                               LekisText.tabularFigures,
                                         ),
                                   ),
-                                  Text(
-                                    label,
-                                    style: theme.textTheme.bodySmall,
-                                  ),
+                                  Text(label, style: theme.textTheme.bodySmall),
                                 ],
                               ),
                             ),
@@ -564,10 +561,8 @@ class _Rank extends StatelessWidget {
       child: Text(
         '$index',
         textAlign: TextAlign.center,
-        style: Theme.of(context).textTheme.titleMedium?.copyWith(
-          color: color,
-          fontFeatures: LekisText.tabularFigures,
-        ),
+        style: Theme.of(context).textTheme.titleMedium
+            ?.copyWith(color: color, fontFeatures: LekisText.tabularFigures),
       ),
     );
   }

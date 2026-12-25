@@ -322,11 +322,7 @@ class _SwipeContent extends ConsumerWidget {
 /// play / next and a hairline progress line. Also used as the starting frame
 /// of the Now Playing container transform.
 class MiniPlayerFace extends ConsumerWidget {
-  const MiniPlayerFace({
-    super.key,
-    this.contentBuilder,
-    this.hovered = false,
-  });
+  const MiniPlayerFace({super.key, this.contentBuilder, this.hovered = false});
 
   /// Wraps the row (not the card) — used for the swipe offset.
   final Widget Function(Widget content)? contentBuilder;
@@ -407,9 +403,8 @@ class MiniPlayerFace extends ConsumerWidget {
                         ? Duration.zero
                         : LekisMotion.fast,
                     color: hovered
-                        ? Theme.of(
-                            context,
-                          ).colorScheme.onSurface.withValues(alpha: 0.06)
+                        ? Theme.of(context).colorScheme.onSurface
+                              .withValues(alpha: 0.06)
                         : Colors.transparent,
                   ),
                 ),

@@ -384,9 +384,8 @@ class _PlaylistM3uImportDialogState
                     enabled: !_busy,
                     minLines: 3,
                     maxLines: 10,
-                    style: Theme.of(
-                      context,
-                    ).textTheme.bodySmall?.copyWith(fontFamily: 'monospace'),
+                    style: Theme.of(context).textTheme.bodySmall
+                        ?.copyWith(fontFamily: 'monospace'),
                     decoration: InputDecoration(
                       hintText: PlaylistStrings.importHint,
                     ),

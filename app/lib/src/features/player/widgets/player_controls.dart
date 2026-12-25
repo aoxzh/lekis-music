@@ -645,9 +645,8 @@ class _VolumeControlState extends ConsumerState<VolumeControl> {
         children: [
           IconButton(
             tooltip: volume == 0 ? context.l10n.unmute : context.l10n.mute,
-            style: LekisButtonStyles.compactIcon(context).copyWith(
-              alignment: AlignmentDirectional.centerStart,
-            ),
+            style: LekisButtonStyles.compactIcon(context)
+                .copyWith(alignment: AlignmentDirectional.centerStart),
             color: iconColor,
             onPressed: toggleMute,
             icon: Icon(icon),

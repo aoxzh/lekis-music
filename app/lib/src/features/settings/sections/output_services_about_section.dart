@@ -580,7 +580,12 @@ class _AboutSectionState extends ConsumerState<_AboutSection> {
     final deviceId = info.deviceId;
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final appName = L10n.tr('月兔音乐', 'Lekis Music', zhTw: '月兔音樂', ja: 'Lekis Music');
+    final appName = L10n.tr(
+      '月兔音乐',
+      'Lekis Music',
+      zhTw: '月兔音樂',
+      ja: 'Lekis Music',
+    );
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,

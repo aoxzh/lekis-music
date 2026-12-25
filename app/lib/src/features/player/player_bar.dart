@@ -107,9 +107,7 @@ class PlayerBar extends ConsumerWidget {
                   dimension: artSize,
                   child: const CurrentArtwork(radius: LekisRadius.artworkList),
                 ),
-                SizedBox(
-                  width: compactBar ? LekisSpacing.sm : LekisSpacing.md,
-                ),
+                SizedBox(width: compactBar ? LekisSpacing.sm : LekisSpacing.md),
                 const Flexible(child: CurrentTrackText()),
               ],
             ),
@@ -143,9 +141,8 @@ class PlayerBar extends ConsumerWidget {
         final showSecondaryInline = !overflowSecondary && !ultraCompact;
         return IconButtonTheme(
           data: IconButtonThemeData(
-            style: LekisButtonStyles.compactIcon(context).merge(
-              Theme.of(context).iconButtonTheme.style,
-            ),
+            style: LekisButtonStyles.compactIcon(context)
+                .merge(Theme.of(context).iconButtonTheme.style),
           ),
           child: Align(
             alignment: Alignment.centerRight,
@@ -180,8 +177,9 @@ class PlayerBar extends ConsumerWidget {
                     icon: Icons.subtitles_outlined,
                     selectedIcon: Icons.subtitles_rounded,
                     selected: desktopLyricsVisible,
-                    onPressed: () =>
-                        ref.read(desktopLyricsProvider.notifier).toggleVisible(),
+                    onPressed: () => ref
+                        .read(desktopLyricsProvider.notifier)
+                        .toggleVisible(),
                   ),
                 if (!ultraCompact)
                   _BarToggle(
@@ -216,7 +214,8 @@ class PlayerBar extends ConsumerWidget {
                   IconButton(
                     key: miniModeKey,
                     tooltip: context.l10n.miniPlayerMode,
-                    onPressed: () => ref.read(miniModeProvider.notifier).enter(),
+                    onPressed: () =>
+                        ref.read(miniModeProvider.notifier).enter(),
                     icon: const Icon(Icons.picture_in_picture_alt_rounded),
                   ),
                 if (showSecondaryInline)
@@ -410,7 +409,9 @@ class _SecondaryOverflowButton extends ConsumerWidget {
         if (output.exclusiveSupported)
           LekisMenuAction(
             _SecondaryBarAction.exclusiveMode,
-            exclusive ? Icons.high_quality_rounded : Icons.high_quality_outlined,
+            exclusive
+                ? Icons.high_quality_rounded
+                : Icons.high_quality_outlined,
             exclusive
                 ? context.l10n.arb.playerDisableExclusiveMode
                 : context.l10n.arb.playerEnableExclusiveMode,

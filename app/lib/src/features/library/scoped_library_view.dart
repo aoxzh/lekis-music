@@ -628,11 +628,7 @@ class _ScopedLibraryRowsViewState extends ConsumerState<ScopedLibraryRowsView> {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
             ),
-            subtitle: Text(
-              count,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
+            subtitle: Text(count, maxLines: 1, overflow: TextOverflow.ellipsis),
             trailing: artist
                 ? LibraryBrowseMenu(
                     title: name.name,

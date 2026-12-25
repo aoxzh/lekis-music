@@ -742,9 +742,8 @@ class _ShortcutsEditorPanelState extends ConsumerState<_ShortcutsEditorPanel> {
                 _recording != null &&
                 _pendingCandidate != null) ...[
               DecoratedBox(
-                decoration: settingsPanelDecoration(
-                  context,
-                ).copyWith(color: scheme.errorContainer),
+                decoration: settingsPanelDecoration(context)
+                    .copyWith(color: scheme.errorContainer),
                 child: Padding(
                   padding: const EdgeInsets.all(LekisSpacing.md),
                   child: Column(
