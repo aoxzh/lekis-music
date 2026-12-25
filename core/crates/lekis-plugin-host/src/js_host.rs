@@ -17,8 +17,11 @@
 
 use crate::manifest::PluginManifest;
 use crate::permission::Permissions;
+use base64::Engine as _;
+use md5::{Digest as _, Md5};
+use ring::rand::SecureRandom as _;
 use rquickjs::{Ctx, Function, Object};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::sync::atomic::AtomicUsize;
 use std::sync::{Arc, Mutex, OnceLock};
@@ -30,6 +33,78 @@ use std::time::Duration;
 pub const BOOTSTRAP_JS: &str = r#"
 (() => {
   "use strict";
+  const B64_ALPHA = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+  const B64_LOOKUP = new Int16Array(128).fill(-1);
+  for (let i = 0; i < B64_ALPHA.length; i += 1) {
+    B64_LOOKUP[B64_ALPHA.charCodeAt(i)] = i;
+  }
+
+  function asBytes(input) {
+    if (input instanceof Uint8Array) return input;
+    if (input instanceof ArrayBuffer) return new Uint8Array(input);
+    if (ArrayBuffer.isView(input)) {
+      return new Uint8Array(input.buffer, input.byteOffset, input.byteLength);
+    }
+    return null;
+  }
+
+  function bytesToBase64(bytes) {
+    const out = [];
+    for (let i = 0; i < bytes.length; i += 3) {
+      const a = bytes[i];
+      const hasB = i + 1 < bytes.length;
+      const hasC = i + 2 < bytes.length;
+      const b = hasB ? bytes[i + 1] : 0;
+      const c = hasC ? bytes[i + 2] : 0;
+      const triple = (a << 16) | (b << 8) | c;
+      out.push(
+        B64_ALPHA[(triple >> 18) & 0x3f],
+        B64_ALPHA[(triple >> 12) & 0x3f],
+        hasB ? B64_ALPHA[(triple >> 6) & 0x3f] : "=",
+        hasC ? B64_ALPHA[triple & 0x3f] : "=",
+      );
+    }
+    return out.join("");
+  }
+
+  function base64ToBytes(b64) {
+    if (!b64) return new Uint8Array(0);
+    const cleaned = String(b64).replace(/[\r\n\s]/g, "");
+    const len = cleaned.length;
+    if (len === 0) return new Uint8Array(0);
+    let pad = 0;
+    if (cleaned.endsWith("==")) pad = 2;
+    else if (cleaned.endsWith("=")) pad = 1;
+    const out = new Uint8Array(((len * 3) >> 2) - pad);
+    let pos = 0;
+    for (let i = 0; i < len; i += 4) {
+      const c0 = cleaned.charCodeAt(i);
+      const c1 = cleaned.charCodeAt(i + 1);
+      const c2 = cleaned.charCodeAt(i + 2);
+      const c3 = cleaned.charCodeAt(i + 3);
+      const v0 = c0 < 128 ? B64_LOOKUP[c0] : -1;
+      const v1 = c1 < 128 ? B64_LOOKUP[c1] : -1;
+      const v2 = c2 === 61 ? 0 : (c2 < 128 ? B64_LOOKUP[c2] : -1);
+      const v3 = c3 === 61 ? 0 : (c3 < 128 ? B64_LOOKUP[c3] : -1);
+      if (v0 < 0 || v1 < 0 || v2 < 0 || v3 < 0) {
+        throw new PluginError("unavailable", "Invalid base64 payload from host");
+      }
+      const triple = (v0 << 18) | (v1 << 12) | (v2 << 6) | v3;
+      if (pos < out.length) out[pos++] = (triple >> 16) & 0xff;
+      if (pos < out.length) out[pos++] = (triple >> 8) & 0xff;
+      if (pos < out.length) out[pos++] = triple & 0xff;
+    }
+    return out;
+  }
+
+  function encodeCryptoInput(input) {
+    const bytes = asBytes(input);
+    if (bytes !== null) {
+      return [bytesToBase64(bytes), true];
+    }
+    return [String(input), false];
+  }
+
   const app = JSON.parse(globalThis.__lekis_app());
 
   const host = {
@@ -42,25 +117,57 @@ pub const BOOTSTRAP_JS: &str = r#"
     http: {
       async request(url, options) {
         const spec = Object.assign({}, options || {}, { url: String(url) });
+        if (spec.body !== undefined && spec.body !== null) {
+          const rawBytes = asBytes(spec.body);
+          if (rawBytes !== null) {
+            spec.bodyBase64 = bytesToBase64(rawBytes);
+            delete spec.body;
+          } else if (typeof spec.body !== "string") {
+            spec.body = String(spec.body);
+          }
+        }
         const res = JSON.parse(globalThis.__lekis_http(JSON.stringify(spec)));
-        const body = res.text;
+        const bodyText = res.text;
+        const bodyBase64 = typeof res.bodyBase64 === "string" ? res.bodyBase64 : "";
         return {
           status: res.status,
           headers: res.headers || {},
-          async text() { return body; },
-          async json() { return JSON.parse(body); },
-          async bytes() {
-            const out = new Uint8Array(body.length);
-            for (let i = 0; i < body.length; i += 1) {
-              out[i] = body.charCodeAt(i) & 0xff;
-            }
-            return out;
-          },
+          async text() { return bodyText; },
+          async json() { return JSON.parse(bodyText); },
+          async bytes() { return base64ToBytes(bodyBase64); },
         };
       },
       get(url, options) {
         return this.request(url, Object.assign({}, options || {}, { method: "GET" }));
       },
+    },
+    crypto: {
+      md5(input) {
+        const [payload, isB64] = encodeCryptoInput(input);
+        return globalThis.__lekis_crypto_md5(payload, isB64);
+      },
+      sha256(input) {
+        const [payload, isB64] = encodeCryptoInput(input);
+        return globalThis.__lekis_crypto_sha256(payload, isB64);
+      },
+      hmacSha256(key, data) {
+        const [keyPayload, keyB64] = encodeCryptoInput(key);
+        const [dataPayload, dataB64] = encodeCryptoInput(data);
+        return globalThis.__lekis_crypto_hmac_sha256(keyPayload, keyB64, dataPayload, dataB64);
+      },
+      randomHex(bytes) {
+        const count = Number(bytes);
+        if (!Number.isInteger(count) || count < 0 || count > 1024) {
+          throw new PluginError("setup", "host.crypto.randomHex expects an integer byte count in 0..=1024");
+        }
+        return globalThis.__lekis_crypto_random_hex(count);
+      },
+    },
+    async openURL(url) {
+      globalThis.__lekis_open_url(String(url));
+    },
+    async webSignIn(options) {
+      return JSON.parse(globalThis.__lekis_web_sign_in(JSON.stringify(options || {})));
     },
     async spawn(program, args) {
       return JSON.parse(globalThis.__lekis_spawn(String(program), JSON.stringify(args)));
@@ -88,8 +195,18 @@ pub const BOOTSTRAP_JS: &str = r#"
         return JSON.parse(globalThis.__lekis_storage_keys());
       },
     },
-    t(key) {
-      return globalThis.__lekis_translate(String(key));
+    t(key, vars) {
+      let text = globalThis.__lekis_translate(String(key));
+      if (vars && typeof vars === "object") {
+        text = text.replace(/\{\{\s*([a-zA-Z0-9_.-]+)\s*\}\}|\{([a-zA-Z0-9_.-]+)\}/g, (match, doubleKey, singleKey) => {
+          const name = doubleKey !== undefined ? doubleKey : singleKey;
+          if (Object.prototype.hasOwnProperty.call(vars, name) && vars[name] !== undefined && vars[name] !== null) {
+            return String(vars[name]);
+          }
+          return match;
+        });
+      }
+      return text;
     },
     log: {
       debug: (...args) => globalThis.__lekis_log("debug", args.map(String).join(" ")),
@@ -97,7 +214,13 @@ pub const BOOTSTRAP_JS: &str = r#"
       warn: (...args) => globalThis.__lekis_log("warn", args.map(String).join(" ")),
       error: (...args) => globalThis.__lekis_log("error", args.map(String).join(" ")),
     },
-    app: { version: app.version, platform: app.platform, locale: app.locale },
+    app: {
+      version: app.version,
+      platform: app.platform,
+      get locale() {
+        return JSON.parse(globalThis.__lekis_app()).locale;
+      },
+    },
   };
 
   Object.defineProperty(globalThis, "host", { value: host, enumerable: true });
@@ -134,10 +257,19 @@ pub struct HttpRequest {
     pub method: String,
     /// 请求头。
     pub headers: BTreeMap<String, String>,
-    /// 请求体（只支持文本，二进制以后再说）。
-    pub body: Option<String>,
+    /// 请求体原始字节（支持文本与二进制负载）。
+    pub body: Option<Vec<u8>>,
     /// 超时（毫秒），`None` 表示用传输层的默认值。
     pub timeout_ms: Option<u64>,
+}
+
+impl HttpRequest {
+    /// 当请求体是有效 UTF-8 时返回其文本视图（便于断言与调试）。
+    pub fn body_text(&self) -> Option<&str> {
+        self.body
+            .as_deref()
+            .and_then(|bytes| std::str::from_utf8(bytes).ok())
+    }
 }
 
 /// 一次宿主 HTTP 响应。
@@ -147,9 +279,51 @@ pub struct HttpResponse {
     pub status: u16,
     /// 响应头。
     pub headers: BTreeMap<String, String>,
-    /// 响应体：按 UTF-8 lossy 解码的文本（二进制内容暂不支持）。
-    pub text: String,
+    /// 响应体原始字节（完整保留二进制数据，不经 UTF-8 lossy 截断）。
+    pub body: Vec<u8>,
 }
+
+impl HttpResponse {
+    /// 构造文本响应。
+    pub fn text(status: u16, headers: BTreeMap<String, String>, text: impl Into<String>) -> Self {
+        Self {
+            status,
+            headers,
+            body: text.into().into_bytes(),
+        }
+    }
+
+    /// 构造原始字节响应。
+    pub fn bytes(status: u16, headers: BTreeMap<String, String>, body: Vec<u8>) -> Self {
+        Self {
+            status,
+            headers,
+            body,
+        }
+    }
+
+    /// 按 UTF-8（含 lossy 兜底）解码响应体文本。
+    pub fn text_lossy(&self) -> String {
+        String::from_utf8_lossy(&self.body).into_owned()
+    }
+}
+
+/// `host.openURL` 回调钩子：接收 `(plugin_id, validated_https_url)`。
+pub type OpenUrlHandler = Arc<dyn Fn(&str, &str) -> std::result::Result<(), String> + Send + Sync>;
+
+/// `host.webSignIn` 返回结果。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WebSignInResult {
+    /// 登录后采集到的 Cookie 键值表。
+    pub cookies: BTreeMap<String, String>,
+    /// 触发结束的回调地址。
+    pub finish_url: String,
+}
+
+/// `host.webSignIn` 回调钩子：接收 `(plugin_id, login_url, finish_url_prefix)`。
+pub type WebSignInHandler =
+    Arc<dyn Fn(&str, &str, &str) -> std::result::Result<WebSignInResult, HostError> + Send + Sync>;
 
 /// 宿主 API 错误。`code` 就是插件看到的结构化错误码。
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -342,12 +516,10 @@ async fn fetch_async(
         }
         body.extend_from_slice(&chunk);
     }
-    let text = String::from_utf8_lossy(&body).into_owned();
-
     Ok(HttpResponse {
         status,
         headers,
-        text,
+        body,
     })
 }
 
@@ -363,11 +535,21 @@ struct HttpSpec {
     #[serde(default)]
     body: Option<String>,
     #[serde(default)]
+    body_base64: Option<String>,
+    #[serde(default)]
     query: BTreeMap<String, serde_json::Value>,
     #[serde(default)]
     timeout_ms: Option<u64>,
     #[serde(default)]
     redirect: Option<String>,
+}
+
+/// `host.webSignIn` 的参数。
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct WebSignInSpec {
+    url: String,
+    finish_url_prefix: String,
 }
 
 /// 插件跑起来之后仍然存在的宿主状态（设置项、私有存储、网络权限）。
@@ -388,13 +570,21 @@ pub struct HostBridge {
     storage: Mutex<Storage>,
     /// 存储配额（字节），来自 `permissions.storage_bytes`。
     quota: u64,
+    /// `host.openURL` 外部回调钩子。
+    open_url_handler: Mutex<Option<OpenUrlHandler>>,
+    /// 未绑定外部回调时暂存的已校验 HTTPS URL 队列（上限 16）。
+    pending_open_urls: Mutex<Vec<String>>,
+    /// `host.webSignIn` 外部回调钩子。
+    web_sign_in_handler: Mutex<Option<WebSignInHandler>>,
 }
 
-/// 内存里的私有存储，顺带记一下已用字节数，避免每次 set 都全量重算。
+/// 内存里的私有存储，顺带记一下已用字节数和脏修订号，避免无修改时反复落盘 fsync。
 #[derive(Default)]
 struct Storage {
     entries: BTreeMap<String, String>,
     used: u64,
+    revision: u64,
+    flushed_revision: u64,
 }
 
 impl HostBridge {
@@ -422,6 +612,9 @@ impl HostBridge {
             settings: Mutex::new(settings),
             storage: Mutex::new(Storage::default()),
             quota,
+            open_url_handler: Mutex::new(None),
+            pending_open_urls: Mutex::new(Vec::new()),
+            web_sign_in_handler: Mutex::new(None),
         }
     }
 
@@ -490,6 +683,22 @@ impl HostBridge {
                 }
             }
         }
+        let body = if let Some(b64) = spec.body_base64 {
+            let decoded = base64::engine::general_purpose::STANDARD
+                .decode(b64.trim())
+                .map_err(|e| HostError::setup(format!("host.http bodyBase64 无效：{e}")))?;
+            if decoded.len() > 8 * 1024 * 1024 {
+                return Err(HostError::unsupported("HTTP request body exceeds 8 MiB"));
+            }
+            Some(decoded)
+        } else {
+            if let Some(ref text) = spec.body {
+                if text.len() > 8 * 1024 * 1024 {
+                    return Err(HostError::unsupported("HTTP request body exceeds 8 MiB"));
+                }
+            }
+            spec.body.map(String::into_bytes)
+        };
         let mut request = HttpRequest {
             url: url.to_string(),
             method: spec
@@ -497,7 +706,7 @@ impl HostBridge {
                 .map(|m| m.to_ascii_uppercase())
                 .unwrap_or_else(|| "GET".into()),
             headers: spec.headers,
-            body: spec.body,
+            body,
             timeout_ms: Some(spec.timeout_ms.unwrap_or(15_000).clamp(1, 60_000)),
         };
         let deadline =
@@ -563,15 +772,54 @@ impl HostBridge {
                     continue;
                 }
             }
+            let body_base64 = base64::engine::general_purpose::STANDARD.encode(&response.body);
+            let text = response.text_lossy();
             return serde_json::to_string(&serde_json::json!({
                 "url": request.url,
                 "status": response.status,
                 "headers": response.headers,
-                "text": response.text,
+                "text": text,
+                "bodyBase64": body_base64,
             }))
             .map_err(|e| HostError::unavailable(format!("响应无法序列化：{e}")));
         }
         Err(HostError::unavailable("Too many HTTP redirects"))
+    }
+
+    /// 私有存储自上次恢复或落盘后是否发生过实质变更。
+    pub fn storage_dirty(&self) -> bool {
+        self.storage
+            .lock()
+            .map(|storage| storage.revision != storage.flushed_revision)
+            .unwrap_or(false)
+    }
+
+    /// 仅在私有存储存在未落盘变更时返回 `(revision, snapshot)`，避免只读调用触发写盘和 `fsync`。
+    pub fn storage_snapshot_if_dirty(
+        &self,
+    ) -> lekis_types::Result<Option<(u64, BTreeMap<String, String>)>> {
+        let storage = self.storage.lock().map_err(|_| {
+            lekis_types::LekisError::new(
+                lekis_types::ErrorCode::Plugin,
+                "plugin storage lock poisoned",
+            )
+        })?;
+        if storage.revision == storage.flushed_revision {
+            return Ok(None);
+        }
+        Ok(Some((storage.revision, storage.entries.clone())))
+    }
+
+    /// 标记指定修订号及之前的存储快照已安全落盘。
+    pub fn mark_storage_flushed(&self, revision: u64) -> lekis_types::Result<()> {
+        let mut storage = self.storage.lock().map_err(|_| {
+            lekis_types::LekisError::new(
+                lekis_types::ErrorCode::Plugin,
+                "plugin storage lock poisoned",
+            )
+        })?;
+        storage.flushed_revision = storage.flushed_revision.max(revision.min(storage.revision));
+        Ok(())
     }
 
     /// Snapshot private storage for the application persistence layer.
@@ -607,8 +855,190 @@ impl HostBridge {
                 "plugin storage lock poisoned",
             )
         })?;
-        *storage = Storage { entries, used };
+        *storage = Storage {
+            entries,
+            used,
+            revision: 0,
+            flushed_revision: 0,
+        };
         Ok(())
+    }
+
+    /// 注册 `host.openURL` 回调钩子（例如由上层转发到 `CoreEvent` 或系统浏览器）。
+    pub fn set_open_url_handler(&self, handler: Option<OpenUrlHandler>) {
+        if let Ok(mut slot) = self.open_url_handler.lock() {
+            *slot = handler;
+        }
+    }
+
+    /// 取出在未注册外部回调期间暂存的已校验 HTTPS URL 队列。
+    pub fn take_pending_open_urls(&self) -> Vec<String> {
+        self.pending_open_urls
+            .lock()
+            .map(|mut queue| std::mem::take(&mut *queue))
+            .unwrap_or_default()
+    }
+
+    /// 注册 `host.webSignIn` 交互式登录回调钩子。
+    pub fn set_web_sign_in_handler(&self, handler: Option<WebSignInHandler>) {
+        if let Ok(mut slot) = self.web_sign_in_handler.lock() {
+            *slot = handler;
+        }
+    }
+
+    /// 校验用于外部浏览器 / 登录页打开的 HTTPS URL：拒绝非 HTTPS、含凭据或越权域名。
+    fn validate_external_https_url(
+        &self,
+        raw: &str,
+        label: &str,
+    ) -> std::result::Result<String, HostError> {
+        let trimmed = raw.trim();
+        if trimmed.is_empty() || trimmed.len() > 4096 {
+            return Err(HostError::setup(format!("{label} 长度无效")));
+        }
+        let parsed = url::Url::parse(trimmed)
+            .map_err(|e| HostError::setup(format!("{label} 格式无效：{e}")))?;
+        if parsed.scheme() != "https"
+            || !parsed.username().is_empty()
+            || parsed.password().is_some()
+            || parsed.host_str().is_none()
+        {
+            return Err(HostError::unsupported(format!(
+                "{label} 必须是无凭据的 HTTPS 地址"
+            )));
+        }
+        if !self.permissions.allows_url(parsed.as_str()) {
+            return Err(HostError::unsupported(format!(
+                "插件 {} 没有打开 {} 的网络权限",
+                self.plugin_id,
+                parsed.as_str()
+            )));
+        }
+        Ok(parsed.into())
+    }
+
+    /// `host.openURL` 的实现：校验 HTTPS + 域名白名单，触发回调或入队等待宿主处理。
+    pub(crate) fn open_url(&self, raw: &str) -> std::result::Result<(), HostError> {
+        let validated = self.validate_external_https_url(raw, "openURL")?;
+        let handler = self
+            .open_url_handler
+            .lock()
+            .ok()
+            .and_then(|slot| slot.clone());
+        if let Some(handler) = handler {
+            return handler(&self.plugin_id, &validated)
+                .map_err(|msg| HostError::unavailable(format!("打开链接失败：{msg}")));
+        }
+        if let Ok(mut queue) = self.pending_open_urls.lock() {
+            const MAX_PENDING_URLS: usize = 16;
+            if queue.len() >= MAX_PENDING_URLS {
+                queue.remove(0);
+            }
+            queue.push(validated.clone());
+        }
+        tracing::info!(
+            target: "plugin",
+            plugin = %self.plugin_id,
+            url = %validated,
+            "queued plugin openURL request"
+        );
+        Ok(())
+    }
+
+    /// `host.webSignIn` 的实现：校验权限与 HTTPS URL，若有宿主钩子则执行，否则返回明确 `unsupported`。
+    pub(crate) fn web_sign_in(&self, spec: &str) -> std::result::Result<String, HostError> {
+        if !self.permissions.web_sign_in {
+            return Err(HostError::unsupported(format!(
+                "插件 {} 未在清单中声明 permissions.webSignIn",
+                self.plugin_id
+            )));
+        }
+        let spec: WebSignInSpec = serde_json::from_str(spec)
+            .map_err(|e| HostError::setup(format!("host.webSignIn 参数无效：{e}")))?;
+        let url = self.validate_external_https_url(&spec.url, "webSignIn.url")?;
+        let finish_prefix =
+            self.validate_external_https_url(&spec.finish_url_prefix, "webSignIn.finishUrlPrefix")?;
+        let handler = self
+            .web_sign_in_handler
+            .lock()
+            .ok()
+            .and_then(|slot| slot.clone());
+        let Some(handler) = handler else {
+            return Err(HostError::unsupported(
+                "当前宿主尚未接入交互式网页登录（host.webSignIn）",
+            ));
+        };
+        let result = handler(&self.plugin_id, &url, &finish_prefix)?;
+        serde_json::to_string(&result)
+            .map_err(|e| HostError::unavailable(format!("webSignIn 结果无法序列化：{e}")))
+    }
+
+    fn decode_crypto_input(
+        input: &str,
+        is_base64: bool,
+    ) -> std::result::Result<Vec<u8>, HostError> {
+        if is_base64 {
+            base64::engine::general_purpose::STANDARD
+                .decode(input)
+                .map_err(|e| HostError::setup(format!("加密输入 base64 无效：{e}")))
+        } else {
+            Ok(input.as_bytes().to_vec())
+        }
+    }
+
+    /// `host.crypto.md5`。
+    pub(crate) fn crypto_md5(
+        &self,
+        input: &str,
+        is_base64: bool,
+    ) -> std::result::Result<String, HostError> {
+        let bytes = Self::decode_crypto_input(input, is_base64)?;
+        Ok(hex::encode(Md5::digest(&bytes)))
+    }
+
+    /// `host.crypto.sha256`。
+    pub(crate) fn crypto_sha256(
+        &self,
+        input: &str,
+        is_base64: bool,
+    ) -> std::result::Result<String, HostError> {
+        let bytes = Self::decode_crypto_input(input, is_base64)?;
+        let digest = ring::digest::digest(&ring::digest::SHA256, &bytes);
+        Ok(hex::encode(digest.as_ref()))
+    }
+
+    /// `host.crypto.hmacSha256`。
+    pub(crate) fn crypto_hmac_sha256(
+        &self,
+        key: &str,
+        key_is_base64: bool,
+        data: &str,
+        data_is_base64: bool,
+    ) -> std::result::Result<String, HostError> {
+        let key_bytes = Self::decode_crypto_input(key, key_is_base64)?;
+        let data_bytes = Self::decode_crypto_input(data, data_is_base64)?;
+        let signing_key = ring::hmac::Key::new(ring::hmac::HMAC_SHA256, &key_bytes);
+        let tag = ring::hmac::sign(&signing_key, &data_bytes);
+        Ok(hex::encode(tag.as_ref()))
+    }
+
+    /// `host.crypto.randomHex`。
+    pub(crate) fn crypto_random_hex(
+        &self,
+        byte_len: i32,
+    ) -> std::result::Result<String, HostError> {
+        if !(0..=1024).contains(&byte_len) {
+            return Err(HostError::setup(
+                "host.crypto.randomHex 的字节数必须在 0..=1024 之间",
+            ));
+        }
+        let mut buf = vec![0u8; byte_len as usize];
+        if !buf.is_empty() {
+            ring::rand::SystemRandom::new()
+                .fill(&mut buf)
+                .map_err(|_| HostError::unavailable("系统随机数生成器不可用"))?;
+        }
+        Ok(hex::encode(buf))
     }
 
     /// Supply locale text without exposing files to plugin code.
@@ -789,12 +1219,15 @@ impl HostBridge {
         storage.entries.get(key).cloned()
     }
 
-    /// `host.storage.set`：检查配额，超了报 `unsupported`。
+    /// `host.storage.set`：检查配额，超了报 `unsupported`；仅在值发生实质变动时置脏标志。
     pub(crate) fn storage_set(&self, key: &str, value: &str) -> std::result::Result<(), HostError> {
         let mut storage = self
             .storage
             .lock()
             .map_err(|_| HostError::unavailable("私有存储状态被污染（锁中毒）"))?;
+        if storage.entries.get(key).map(String::as_str) == Some(value) {
+            return Ok(());
+        }
         let previous = storage
             .entries
             .get(key)
@@ -815,14 +1248,16 @@ impl HostBridge {
         }
         storage.used = used;
         storage.entries.insert(key.to_string(), value.to_string());
+        storage.revision = storage.revision.saturating_add(1);
         Ok(())
     }
 
-    /// `host.storage.delete`。
+    /// `host.storage.delete`：仅在键实际存在并被移除时置脏标志。
     pub(crate) fn storage_delete(&self, key: &str) {
         if let Ok(mut storage) = self.storage.lock() {
             if let Some(old) = storage.entries.remove(key) {
                 storage.used = storage.used.saturating_sub((key.len() + old.len()) as u64);
+                storage.revision = storage.revision.saturating_add(1);
             }
         }
     }
@@ -837,7 +1272,7 @@ impl HostBridge {
         serde_json::to_string(&keys).unwrap_or_else(|_| "[]".to_string())
     }
 
-    /// `host.app` 用：宿主信息。
+    /// `host.app` 用：宿主信息（实时读取当前界面语言与目标平台）。
     pub(crate) fn app_info(&self) -> String {
         let platform = if cfg!(target_os = "windows") {
             "windows"
@@ -845,14 +1280,20 @@ impl HostBridge {
             "android"
         } else if cfg!(target_os = "macos") {
             "macos"
+        } else if cfg!(target_os = "ios") {
+            "ios"
         } else {
             "linux"
         };
-        // 语言先固定 zh-CN；以后从 App 的语言设置传进来。
+        let locale = if lekis_types::i18n::is_english() {
+            "en"
+        } else {
+            "zh-CN"
+        };
         let payload = serde_json::json!({
             "version": env!("CARGO_PKG_VERSION"),
             "platform": platform,
-            "locale": "zh-CN",
+            "locale": locale,
         });
         serde_json::to_string(&payload).unwrap_or_else(|_| "{}".to_string())
     }
@@ -987,6 +1428,87 @@ pub fn install<'js>(ctx: &Ctx<'js>, host: &Arc<HostBridge>) -> rquickjs::Result<
         Function::new(ctx.clone(), move || -> String { bridge.app_info() })?,
     )?;
 
+    let bridge = host.clone();
+    globals.set(
+        "__lekis_crypto_md5",
+        Function::new(
+            ctx.clone(),
+            move |ctx: Ctx<'js>, input: String, is_b64: bool| -> rquickjs::Result<String> {
+                bridge
+                    .crypto_md5(&input, is_b64)
+                    .map_err(|e| throw_host_error(&ctx, e))
+            },
+        )?,
+    )?;
+
+    let bridge = host.clone();
+    globals.set(
+        "__lekis_crypto_sha256",
+        Function::new(
+            ctx.clone(),
+            move |ctx: Ctx<'js>, input: String, is_b64: bool| -> rquickjs::Result<String> {
+                bridge
+                    .crypto_sha256(&input, is_b64)
+                    .map_err(|e| throw_host_error(&ctx, e))
+            },
+        )?,
+    )?;
+
+    let bridge = host.clone();
+    globals.set(
+        "__lekis_crypto_hmac_sha256",
+        Function::new(
+            ctx.clone(),
+            move |ctx: Ctx<'js>,
+                  key: String,
+                  key_b64: bool,
+                  data: String,
+                  data_b64: bool|
+                  -> rquickjs::Result<String> {
+                bridge
+                    .crypto_hmac_sha256(&key, key_b64, &data, data_b64)
+                    .map_err(|e| throw_host_error(&ctx, e))
+            },
+        )?,
+    )?;
+
+    let bridge = host.clone();
+    globals.set(
+        "__lekis_crypto_random_hex",
+        Function::new(
+            ctx.clone(),
+            move |ctx: Ctx<'js>, bytes: i32| -> rquickjs::Result<String> {
+                bridge
+                    .crypto_random_hex(bytes)
+                    .map_err(|e| throw_host_error(&ctx, e))
+            },
+        )?,
+    )?;
+
+    let bridge = host.clone();
+    globals.set(
+        "__lekis_open_url",
+        Function::new(
+            ctx.clone(),
+            move |ctx: Ctx<'js>, url: String| -> rquickjs::Result<()> {
+                bridge.open_url(&url).map_err(|e| throw_host_error(&ctx, e))
+            },
+        )?,
+    )?;
+
+    let bridge = host.clone();
+    globals.set(
+        "__lekis_web_sign_in",
+        Function::new(
+            ctx.clone(),
+            move |ctx: Ctx<'js>, spec: String| -> rquickjs::Result<String> {
+                bridge
+                    .web_sign_in(&spec)
+                    .map_err(|e| throw_host_error(&ctx, e))
+            },
+        )?,
+    )?;
+
     Ok(())
 }
 
@@ -1021,6 +1543,9 @@ pub(crate) fn throw_host_error<'js>(ctx: &Ctx<'js>, error: HostError) -> rquickj
 }
 
 #[cfg(test)]
+pub(crate) static I18N_TEST_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+#[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -1036,11 +1561,7 @@ mod tests {
         fn new(text: &str) -> Self {
             Self {
                 calls: Mutex::new(Vec::new()),
-                response: HttpResponse {
-                    status: 200,
-                    headers: BTreeMap::new(),
-                    text: text.to_string(),
-                },
+                response: HttpResponse::text(200, BTreeMap::new(), text),
             }
         }
 
@@ -1126,17 +1647,13 @@ mod tests {
                 let mut calls = self.calls.lock().unwrap();
                 calls.push(request);
                 Ok(if calls.len() == 1 {
-                    HttpResponse {
-                        status: 302,
-                        headers: BTreeMap::from([("Location".into(), self.target.clone())]),
-                        text: String::new(),
-                    }
+                    HttpResponse::text(
+                        302,
+                        BTreeMap::from([("Location".into(), self.target.clone())]),
+                        "",
+                    )
                 } else {
-                    HttpResponse {
-                        status: 200,
-                        headers: BTreeMap::new(),
-                        text: "ok".into(),
-                    }
+                    HttpResponse::text(200, BTreeMap::new(), "ok")
                 })
             }
         }
@@ -1223,7 +1740,7 @@ mod tests {
         let calls = transport.calls();
         assert_eq!(calls.len(), 1);
         assert_eq!(calls[0].method, "POST");
-        assert_eq!(calls[0].body.as_deref(), Some("payload"));
+        assert_eq!(calls[0].body_text(), Some("payload"));
         // Preparing/validating the request consumes part of the shared redirect budget.
         // Scheduling delays must not make this assertion depend on an exact wall-clock ms.
         assert!(calls[0]
@@ -1292,5 +1809,195 @@ mod tests {
         bridge.setting_set("preferSynced", "false").unwrap();
         assert_eq!(bridge.setting_get("preferSynced").as_deref(), Some("false"));
         assert!(bridge.setting_get("nothing").is_none());
+    }
+
+    #[test]
+    fn storage_dirty_flag_tracks_real_mutations_only() {
+        let transport = Arc::new(MockTransport::new("{}"));
+        let bridge = bridge(transport);
+
+        assert!(!bridge.storage_dirty());
+        assert!(bridge.storage_snapshot_if_dirty().unwrap().is_none());
+
+        // Deleting a non-existent key is a no-op.
+        bridge.storage_delete("missing");
+        assert!(!bridge.storage_dirty());
+
+        // Setting a new key marks dirty.
+        bridge.storage_set("k", "v1").unwrap();
+        assert!(bridge.storage_dirty());
+        let (rev, snap) = bridge.storage_snapshot_if_dirty().unwrap().unwrap();
+        assert_eq!(snap.get("k").map(String::as_str), Some("v1"));
+
+        // Flushing marks clean.
+        bridge.mark_storage_flushed(rev).unwrap();
+        assert!(!bridge.storage_dirty());
+        assert!(bridge.storage_snapshot_if_dirty().unwrap().is_none());
+
+        // Re-setting the exact same value stays clean.
+        bridge.storage_set("k", "v1").unwrap();
+        assert!(!bridge.storage_dirty());
+
+        // Changing value marks dirty again.
+        bridge.storage_set("k", "v2").unwrap();
+        assert!(bridge.storage_dirty());
+
+        // Restoring from persisted state resets dirty flag.
+        bridge
+            .restore_storage(BTreeMap::from([("k".into(), "v2".into())]))
+            .unwrap();
+        assert!(!bridge.storage_dirty());
+
+        // Deleting an existing key marks dirty.
+        bridge.storage_delete("k");
+        assert!(bridge.storage_dirty());
+    }
+
+    #[test]
+    fn binary_http_request_and_response_preserve_raw_bytes() {
+        let raw_reply: Vec<u8> = vec![0x89, 0x50, 0x4e, 0x47, 0x00, 0xff, 0xfe, 0x80];
+        let raw_req: Vec<u8> = vec![0xde, 0xad, 0xbe, 0xef, 0x00, 0xff];
+
+        struct RawTransport {
+            calls: Mutex<Vec<HttpRequest>>,
+            reply: Vec<u8>,
+        }
+        impl HttpTransport for RawTransport {
+            fn fetch(&self, request: HttpRequest) -> std::result::Result<HttpResponse, HostError> {
+                self.calls.lock().unwrap().push(request);
+                Ok(HttpResponse::bytes(
+                    200,
+                    BTreeMap::new(),
+                    self.reply.clone(),
+                ))
+            }
+        }
+
+        let transport = Arc::new(RawTransport {
+            calls: Mutex::new(Vec::new()),
+            reply: raw_reply.clone(),
+        });
+        let bridge = bridge(transport.clone());
+        let b64_req = base64::engine::general_purpose::STANDARD.encode(&raw_req);
+        let spec = serde_json::json!({
+            "url": "https://lrclib.net/bin",
+            "method": "POST",
+            "bodyBase64": b64_req,
+        })
+        .to_string();
+        let response: serde_json::Value =
+            serde_json::from_str(&bridge.http_json(&spec).unwrap()).unwrap();
+        let decoded = base64::engine::general_purpose::STANDARD
+            .decode(response["bodyBase64"].as_str().unwrap())
+            .unwrap();
+        assert_eq!(decoded, raw_reply);
+        assert_eq!(
+            transport.calls.lock().unwrap()[0].body.as_deref(),
+            Some(raw_req.as_slice())
+        );
+    }
+
+    #[test]
+    fn open_url_and_web_sign_in_validate_permissions_and_hooks() {
+        let transport = Arc::new(MockTransport::new("{}"));
+        let bridge = bridge(transport.clone());
+
+        // Disallowed scheme / host / credentials rejected.
+        assert_eq!(
+            bridge.open_url("http://lrclib.net/x").unwrap_err().code,
+            "unsupported"
+        );
+        assert_eq!(
+            bridge.open_url("https://evil.invalid/x").unwrap_err().code,
+            "unsupported"
+        );
+        assert_eq!(
+            bridge
+                .open_url("https://user:pass@lrclib.net/x")
+                .unwrap_err()
+                .code,
+            "unsupported"
+        );
+        assert_eq!(bridge.open_url("not a url").unwrap_err().code, "setup");
+
+        // Without handler: queues validated HTTPS URL.
+        bridge.open_url("https://lrclib.net/docs").unwrap();
+        assert_eq!(
+            bridge.take_pending_open_urls(),
+            vec!["https://lrclib.net/docs".to_string()]
+        );
+        assert!(bridge.take_pending_open_urls().is_empty());
+
+        // With handler: invokes callback directly.
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let seen_c = seen.clone();
+        bridge.set_open_url_handler(Some(Arc::new(move |pid, url| {
+            seen_c
+                .lock()
+                .unwrap()
+                .push((pid.to_string(), url.to_string()));
+            Ok(())
+        })));
+        bridge.open_url("https://cdn.example.com/page").unwrap();
+        assert_eq!(
+            seen.lock().unwrap().as_slice(),
+            &[(
+                "dev.lekis.test".to_string(),
+                "https://cdn.example.com/page".to_string()
+            )]
+        );
+
+        // webSignIn denied when manifest does not declare webSignIn.
+        assert_eq!(
+            bridge
+                .web_sign_in(r#"{"url":"https://lrclib.net/login","finishUrlPrefix":"https://lrclib.net/cb"}"#)
+                .unwrap_err()
+                .code,
+            "unsupported"
+        );
+
+        // With webSignIn declared + custom handler: returns serialized cookies & finishUrl.
+        let mut m = manifest("[]", None);
+        m.permissions.web_sign_in = true;
+        let p = Permissions::new(&m.permissions, &[]);
+        let bridge2 = HostBridge::new(&m, p, transport);
+        assert_eq!(
+            bridge2
+                .web_sign_in(r#"{"url":"https://lrclib.net/login","finishUrlPrefix":"https://lrclib.net/cb"}"#)
+                .unwrap_err()
+                .code,
+            "unsupported"
+        );
+        bridge2.set_web_sign_in_handler(Some(Arc::new(|_, _, finish| {
+            Ok(WebSignInResult {
+                cookies: BTreeMap::from([("sid".into(), "abc".into())]),
+                finish_url: format!("{finish}?ok=1"),
+            })
+        })));
+        let res: serde_json::Value = serde_json::from_str(
+            &bridge2
+                .web_sign_in(r#"{"url":"https://lrclib.net/login","finishUrlPrefix":"https://lrclib.net/cb"}"#)
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(res["cookies"]["sid"], "abc");
+        assert_eq!(res["finishUrl"], "https://lrclib.net/cb?ok=1");
+    }
+
+    #[test]
+    fn app_info_reflects_live_locale() {
+        let _i18n_guard = I18N_TEST_LOCK.blocking_lock();
+        let transport = Arc::new(MockTransport::new("{}"));
+        let bridge = bridge(transport);
+
+        lekis_types::i18n::set_english(false);
+        let zh: serde_json::Value = serde_json::from_str(&bridge.app_info()).unwrap();
+        assert_eq!(zh["locale"], "zh-CN");
+
+        lekis_types::i18n::set_english(true);
+        let en: serde_json::Value = serde_json::from_str(&bridge.app_info()).unwrap();
+        assert_eq!(en["locale"], "en");
+
+        lekis_types::i18n::set_english(false);
     }
 }

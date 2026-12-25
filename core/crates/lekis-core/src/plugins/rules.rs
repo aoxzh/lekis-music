@@ -264,11 +264,12 @@ impl PluginManager {
             return Err(LekisError::invalid("测试曲目 ID 不能为空"));
         }
         let (runtime, manifest) = build_draft_rule_runtime(raw_rule_json)?;
+        let quality = self.preferred_stream_quality().await;
         let started = Instant::now();
         let value = runtime
             .call(
                 Capability::Stream,
-                json!({ "id": track_id, "quality": "high" }),
+                json!({ "id": track_id, "quality": quality }),
             )
             .await?;
         let stream = super::validate_stream_result(value, &manifest)?;

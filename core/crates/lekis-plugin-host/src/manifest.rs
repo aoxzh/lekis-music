@@ -74,6 +74,8 @@ pub enum Capability {
     ImportPlaylist,
     /// 官方视频页。
     Video,
+    /// 元数据 / 标签补全。
+    Metadata,
 }
 
 /// 运行时类型。

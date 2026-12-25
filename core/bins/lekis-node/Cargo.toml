@@ -16,12 +16,17 @@ lekis-types.workspace = true
 lekis-vfs.workspace = true
 anyhow.workspace = true
 axum.workspace = true
+base64.workspace = true
 bytes.workspace = true
 futures-util.workspace = true
+hex.workspace = true
+ring.workspace = true
+rusqlite.workspace = true
 serde.workspace = true
 serde_json.workspace = true
-# `fs`：`getCoverArt` 要把封面缓存文件读出来。
-tokio = { workspace = true, features = ["fs", "net", "signal"] }
+# `fs`：`getCoverArt` 读封面缓存；`process` / `io-util`：可选 ffmpeg 服务端转码。
+tokio = { workspace = true, features = ["fs", "io-util", "net", "process", "signal"] }
+tokio-util.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
 # 解析 Subsonic 的查询串（保留重复键、正确的百分号解码）。
