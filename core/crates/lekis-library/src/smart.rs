@@ -27,9 +27,10 @@
 //! # `.nsp`（Navidrome 智能歌单）兼容
 //!
 //! [`SmartRules::parse`] 除了本模块自己的 JSON，还接受 `.nsp` 风格的简化 JSON：
-//! `{"all": [...]}` / `{"any": [...]}` / `{"not": {...}}`，条件写成 `{"is": {"loved": true}}`、
-//! `{"gt": {"rating": 3}}`、`{"inTheRange": {"year": [1981, 1990]}}` 这类形式。
-//! 暂不支持的操作符（`inTheLast`、`startsWith`、`inPlaylist`……）返回清晰的 `invalid` 错误；
+//! `{"all": [...]}` / `{"any": [...]}` / `{"not": {...}}`，条件支持 `is` / `isNot` /
+//! `lt` / `le` / `gt` / `ge` / `contains` / `notContains` / `startsWith` / `endsWith` /
+//! `in` / `notIn` / `inTheRange` / `inTheLast` / `notInTheLast` / `before` / `after` /
+//! `earlierThan` / `inPlaylist` / `notInPlaylist`，以及 `limit` / `limitPercent`；
 //! `name` / `comment` / `public` / `sync` / `refreshDelay` 这些元数据会被忽略。
 
 use crate::db::DbResultExt;
@@ -95,6 +96,8 @@ pub enum RuleField {
     LastPlayed,
     /// 统一资料库的音质分（SRC-13）。
     QualityScore,
+    /// 所属歌单（配合 `in_playlist` / `not_in_playlist` 匹配歌单 UID、ID 或名称）。
+    Playlist,
 }
 
 impl RuleField {
@@ -117,16 +120,27 @@ impl RuleField {
             Self::AddedAt => "added_at",
             Self::LastPlayed => "last_played",
             Self::QualityScore => "quality_score",
+            Self::Playlist => "playlist",
         }
     }
 
     /// 字段的值类型（决定它能配哪些操作符和值）。
     fn kind(self) -> FieldKind {
         match self {
-            Self::Title | Self::Artist | Self::Album | Self::Genre | Self::Codec => FieldKind::Text,
+            Self::Title
+            | Self::Artist
+            | Self::Album
+            | Self::Genre
+            | Self::Codec
+            | Self::Playlist => FieldKind::Text,
             Self::Loved => FieldKind::Bool,
             _ => FieldKind::Number,
         }
+    }
+
+    /// 是否为时间戳字段（毫秒，支持 `inTheLast` / `notInTheLast` / 日期字符串 `before` / `after`）。
+    fn is_timestamp(self) -> bool {
+        matches!(self, Self::AddedAt | Self::LastPlayed)
     }
 }
 
@@ -171,12 +185,28 @@ pub enum RuleOp {
     Contains,
     /// 文本不包含。
     NotContains,
+    /// 文本前缀匹配（`.nsp` `startsWith`）。
+    StartsWith,
+    /// 文本后缀匹配（`.nsp` `endsWith`）。
+    EndsWith,
     /// 在列表里。
     In,
     /// 不在列表里。
     NotIn,
     /// 在闭区间内（`[低, 高]`）。
     Between,
+    /// 最近 N 天内（`.nsp` `inTheLast`，用于 `added_at` / `last_played`）。
+    InTheLast,
+    /// 最近 N 天之外或从未发生（`.nsp` `notInTheLast`，用于 `added_at` / `last_played`）。
+    NotInTheLast,
+    /// 在指定歌单内（`.nsp` `inPlaylist`）。
+    InPlaylist,
+    /// 不在指定歌单内（`.nsp` `notInPlaylist`）。
+    NotInPlaylist,
+    /// 早于指定日期/时间或年份（`.nsp` `before` / `earlierThan`）。
+    Before,
+    /// 晚于指定日期/时间或年份（`.nsp` `after`）。
+    After,
 }
 
 impl RuleOp {
@@ -191,9 +221,17 @@ impl RuleOp {
             Self::Ge => "ge",
             Self::Contains => "contains",
             Self::NotContains => "not_contains",
+            Self::StartsWith => "starts_with",
+            Self::EndsWith => "ends_with",
             Self::In => "in",
             Self::NotIn => "not_in",
             Self::Between => "between",
+            Self::InTheLast => "in_the_last",
+            Self::NotInTheLast => "not_in_the_last",
+            Self::InPlaylist => "in_playlist",
+            Self::NotInPlaylist => "not_in_playlist",
+            Self::Before => "before",
+            Self::After => "after",
         }
     }
 }
@@ -413,6 +451,9 @@ pub struct SmartRules {
     /// 歌单最多多少首（`1..=5000`，`None` 表示不限）。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub limit: Option<u32>,
+    /// 按匹配总数的百分比截断（`1..=100`，`.nsp` 的 `limitPercent`；与 `limit` 并存时取较小值）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limit_percent: Option<u8>,
     /// 排序方式（`None` 按标题）。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sort: Option<TrackSort>,
@@ -453,13 +494,20 @@ impl SmartRules {
         })
     }
 
-    /// 校验规则：`limit` 范围、文本长度、值类型与字段 / 操作符是否相容、嵌套深度。
+    /// 校验规则：`limit` / `limit_percent` 范围、文本长度、值类型与字段 / 操作符是否相容、嵌套深度。
     pub fn validate(&self) -> Result<()> {
         if let Some(limit) = self.limit {
             if limit == 0 || limit > MAX_RULES_LIMIT {
                 return Err(LekisError::invalid(format!(
                     "smart playlist limit must be 1..={MAX_RULES_LIMIT}"
                 )));
+            }
+        }
+        if let Some(pct) = self.limit_percent {
+            if pct == 0 || pct > 100 {
+                return Err(LekisError::invalid(
+                    "smart playlist limitPercent must be 1..=100",
+                ));
             }
         }
         self.root.validate(0)
@@ -482,16 +530,13 @@ impl SmartRules {
             .ok_or_else(|| LekisError::invalid("smart playlist JSON must be a JSON object"))?;
         let mut rule_map = JsonMap::new();
         let mut limit = None;
+        let mut limit_percent = None;
         let mut sort = None;
         let mut sort_desc = false;
         for (key, val) in obj {
             match key.as_str() {
                 "limit" => limit = Some(nsp_u32(val, "limit")?),
-                "limitPercent" => {
-                    return Err(LekisError::invalid(
-                        "smart playlist \"limitPercent\" is not supported yet; use \"limit\"",
-                    ))
-                }
+                "limitPercent" => limit_percent = Some(nsp_percent(val)?),
                 "sort" => sort = Some(nsp_sort(val)?),
                 "order" => sort_desc = nsp_order(val)?,
                 // `.nsp` 的元数据，对求值没有影响。
@@ -505,6 +550,7 @@ impl SmartRules {
         Ok(Self {
             root,
             limit,
+            limit_percent,
             sort,
             sort_desc,
         })
@@ -535,6 +581,7 @@ fn rule_field(name: &str) -> Result<RuleField> {
         "dateadded" | "addedat" | "albumdateadded" => RuleField::AddedAt,
         "lastplayed" | "albumlastplayed" => RuleField::LastPlayed,
         "qualityscore" => RuleField::QualityScore,
+        "id" | "playlist" | "playlistid" | "playlistuid" => RuleField::Playlist,
         _ => {
             return Err(LekisError::invalid(format!(
                 "unknown smart playlist field {name:?}; expected one of {}",
@@ -563,6 +610,7 @@ const ALL_FIELD_NAMES: &[&str] = &[
     "added_at",
     "last_played",
     "quality_score",
+    "playlist",
 ];
 
 /// 把 JSON 里的操作符名映射成 [`RuleOp`]（大小写、下划线都不敏感）。
@@ -577,15 +625,18 @@ fn rule_op(name: &str) -> Result<RuleOp> {
         "ge" | "gte" => RuleOp::Ge,
         "contains" => RuleOp::Contains,
         "notcontains" => RuleOp::NotContains,
+        "startswith" => RuleOp::StartsWith,
+        "endswith" => RuleOp::EndsWith,
         "in" => RuleOp::In,
         "notin" => RuleOp::NotIn,
         "between" | "intherange" => RuleOp::Between,
+        "inthelast" => RuleOp::InTheLast,
+        "notinthelast" => RuleOp::NotInTheLast,
+        "inplaylist" => RuleOp::InPlaylist,
+        "notinplaylist" => RuleOp::NotInPlaylist,
+        "before" | "earlierthan" => RuleOp::Before,
+        "after" => RuleOp::After,
         _ => {
-            if UNSUPPORTED_NSP_OPS.contains(&key.as_str()) {
-                return Err(LekisError::invalid(format!(
-                    "smart playlist operator {name:?} is not supported yet"
-                )));
-            }
             return Err(LekisError::invalid(format!(
                 "unknown smart playlist operator {name:?}"
             )));
@@ -593,19 +644,6 @@ fn rule_op(name: &str) -> Result<RuleOp> {
     };
     Ok(op)
 }
-
-/// 认识但暂不支持的 `.nsp` 操作符（报"还不支持"而不是"不认识"）。
-const UNSUPPORTED_NSP_OPS: &[&str] = &[
-    "inthelast",
-    "notinthelast",
-    "startswith",
-    "endswith",
-    "inplaylist",
-    "notinplaylist",
-    "before",
-    "after",
-    "earlierthan",
-];
 
 /// 小写 + 去掉下划线和空格，用于字段名 / 操作符名的模糊对照。
 fn normalize_name(name: &str) -> String {
@@ -684,6 +722,26 @@ fn nsp_rules_for_op(op: RuleOp, op_key: &str, value: &JsonValue) -> Result<Vec<R
 
 /// `.nsp` 的值 → [`RuleValue`]（按字段类型和操作符决定形状）。
 fn nsp_value(field: RuleField, op: RuleOp, raw: &JsonValue) -> Result<RuleValue> {
+    if matches!(op, RuleOp::InPlaylist | RuleOp::NotInPlaylist) {
+        if let Some(text) = raw.as_str() {
+            return Ok(RuleValue::Text(text.to_string()));
+        }
+        if let Some(id) = raw.as_i64() {
+            return Ok(RuleValue::Text(id.to_string()));
+        }
+        return Err(LekisError::invalid(format!(
+            "smart playlist operator {:?} needs a playlist id/uid string or number, got {raw}",
+            op.as_str()
+        )));
+    }
+    if matches!(op, RuleOp::Before | RuleOp::After) && field.is_timestamp() {
+        if let Some(text) = raw.as_str() {
+            if let Some(ts) = parse_iso_timestamp_ms(text, op == RuleOp::After) {
+                return Ok(RuleValue::Number(ts));
+            }
+        }
+        return Ok(RuleValue::Number(nsp_number(raw, field)?));
+    }
     match field.kind() {
         FieldKind::Bool => match raw {
             JsonValue::Bool(value) => Ok(RuleValue::Bool(*value)),
@@ -801,6 +859,90 @@ fn nsp_u32(raw: &JsonValue, key: &str) -> Result<u32> {
         .map_err(|_| LekisError::invalid(format!("smart playlist {key:?} is too large")))
 }
 
+/// `.nsp` 的 `limitPercent`（`1..=100`）。
+fn nsp_percent(raw: &JsonValue) -> Result<u8> {
+    if let Some(n) = raw.as_u64() {
+        if (1..=100).contains(&n) {
+            return Ok(n as u8);
+        }
+    } else if let Some(f) = raw.as_f64() {
+        if f.is_finite() && (1.0..=100.0).contains(&f) {
+            return Ok(f.round().clamp(1.0, 100.0) as u8);
+        }
+    }
+    Err(LekisError::invalid(format!(
+        "smart playlist \"limitPercent\" must be between 1 and 100, got {raw}"
+    )))
+}
+
+/// 解析 ISO-8601 日期/时间文本（`YYYY-MM-DD` 或 `YYYY-MM-DDTHH:MM:SS[Z]`）为 UTC Unix 毫秒。
+///
+/// `end_of_day == true` 且输入仅为日期 `YYYY-MM-DD` 时返回当日 `23:59:59.999Z`（配合 `after` 语义）。
+fn parse_iso_timestamp_ms(raw: &str, end_of_day: bool) -> Option<i64> {
+    let trimmed = raw.trim();
+    let (date_part, time_part) = match trimmed.split_once(['T', 't', ' ']) {
+        Some((d, t)) => (d, Some(t.trim_end_matches(['Z', 'z']))),
+        None => (trimmed, None),
+    };
+    let mut dparts = date_part.split('-');
+    let year: i64 = dparts.next()?.parse().ok()?;
+    let month: u32 = dparts.next()?.parse().ok()?;
+    let day: u32 = dparts.next()?.parse().ok()?;
+    if dparts.next().is_some() || !(1..=12).contains(&month) || !(1..=31).contains(&day) {
+        return None;
+    }
+    let days = days_from_civil(year, month, day)?;
+    let base_ms = days.checked_mul(86_400_000)?;
+    match time_part {
+        None => {
+            if end_of_day {
+                base_ms.checked_add(86_399_999)
+            } else {
+                Some(base_ms)
+            }
+        }
+        Some(t) => {
+            let main = t.split(['.', '+', '-']).next().unwrap_or(t);
+            let mut tparts = main.split(':');
+            let hour: i64 = tparts.next()?.parse().ok()?;
+            let min: i64 = tparts.next()?.parse().ok()?;
+            let sec: i64 = tparts.next().unwrap_or("0").parse().ok()?;
+            if !(0..=23).contains(&hour) || !(0..=59).contains(&min) || !(0..=60).contains(&sec) {
+                return None;
+            }
+            let offset_ms = ((hour * 3600) + (min * 60) + sec.min(59)) * 1000;
+            base_ms.checked_add(offset_ms)
+        }
+    }
+}
+
+/// Howard Hinnant 的 `days_from_civil`：公历 `(年, 月, 日)` → Unix 天序号（无时区依赖）。
+fn days_from_civil(year: i64, month: u32, day: u32) -> Option<i64> {
+    let max_day = match month {
+        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+        4 | 6 | 9 | 11 => 30,
+        2 => {
+            let leap = (year % 4 == 0 && year % 100 != 0) || (year % 400 == 0);
+            if leap {
+                29
+            } else {
+                28
+            }
+        }
+        _ => return None,
+    };
+    if day == 0 || day > max_day {
+        return None;
+    }
+    let y = if month <= 2 { year - 1 } else { year };
+    let era = if y >= 0 { y } else { y - 399 } / 400;
+    let yoe = y - era * 400; // [0, 399]
+    let m = i64::from(month);
+    let doy = (153 * (if m > 2 { m - 3 } else { m + 9 }) + 2) / 5 + i64::from(day) - 1; // [0, 365]
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy; // [0, 146096]
+    Some(era * 146_097 + doe - 719_468)
+}
+
 /// `.nsp` 的 `sort` → [`TrackSort`]。
 fn nsp_sort(raw: &JsonValue) -> Result<TrackSort> {
     let name = raw
@@ -870,12 +1012,38 @@ fn validate_rule(rule: &Rule) -> Result<()> {
         )))
     };
     match rule.op {
-        RuleOp::Contains | RuleOp::NotContains => match &rule.value {
-            RuleValue::Text(_) => Ok(()),
+        RuleOp::Contains | RuleOp::NotContains | RuleOp::StartsWith | RuleOp::EndsWith => {
+            match &rule.value {
+                RuleValue::Text(_)
+                    if kind == FieldKind::Text && rule.field != RuleField::Playlist =>
+                {
+                    Ok(())
+                }
+                _ => mismatch(),
+            }
+        }
+        RuleOp::InPlaylist | RuleOp::NotInPlaylist => match &rule.value {
+            RuleValue::Text(id) if rule.field == RuleField::Playlist && !id.trim().is_empty() => {
+                Ok(())
+            }
+            _ => mismatch(),
+        },
+        RuleOp::InTheLast | RuleOp::NotInTheLast => match &rule.value {
+            RuleValue::Number(days) if rule.field.is_timestamp() && *days >= 0 => Ok(()),
+            _ => mismatch(),
+        },
+        RuleOp::Before | RuleOp::After => match &rule.value {
+            RuleValue::Number(_) if kind == FieldKind::Number => Ok(()),
+            RuleValue::Text(s)
+                if rule.field.is_timestamp()
+                    && parse_iso_timestamp_ms(s, rule.op == RuleOp::After).is_some() =>
+            {
+                Ok(())
+            }
             _ => mismatch(),
         },
         RuleOp::In | RuleOp::NotIn => match &rule.value {
-            RuleValue::TextList(_) => Ok(()),
+            RuleValue::TextList(_) if rule.field != RuleField::Playlist => Ok(()),
             _ => mismatch(),
         },
         RuleOp::Between => {
@@ -908,7 +1076,7 @@ fn validate_rule(rule: &Rule) -> Result<()> {
         RuleOp::Eq | RuleOp::Ne => match (kind, &rule.value) {
             (FieldKind::Bool, RuleValue::Bool(_)) => Ok(()),
             (FieldKind::Number, RuleValue::Number(_)) => Ok(()),
-            (FieldKind::Text, RuleValue::Text(_)) => Ok(()),
+            (FieldKind::Text, RuleValue::Text(_)) if rule.field != RuleField::Playlist => Ok(()),
             (FieldKind::Text, RuleValue::Codec(_)) if rule.field == RuleField::Codec => Ok(()),
             _ => mismatch(),
         },
@@ -962,6 +1130,7 @@ impl AllowedColumns {
                 (RuleField::AddedAt, "t.created_at"),
                 (RuleField::LastPlayed, "u.last_played"),
                 (RuleField::QualityScore, QUALITY_SCORE_SQL),
+                (RuleField::Playlist, "t.uid"),
             ],
         }
     }
@@ -1123,9 +1292,14 @@ fn rule_sql(rule: &Rule, allowed: &AllowedColumns, out: &mut SqlFragment) -> Res
     match rule.op {
         RuleOp::Eq | RuleOp::Ne => eq_sql(rule, column, out),
         RuleOp::Lt | RuleOp::Le | RuleOp::Gt | RuleOp::Ge => cmp_sql(rule, column, out),
-        RuleOp::Contains | RuleOp::NotContains => like_sql(rule, column, out),
+        RuleOp::Contains | RuleOp::NotContains | RuleOp::StartsWith | RuleOp::EndsWith => {
+            like_sql(rule, column, out)
+        }
         RuleOp::In | RuleOp::NotIn => in_sql(rule, column, out),
         RuleOp::Between => between_sql(rule, column, out),
+        RuleOp::InTheLast | RuleOp::NotInTheLast => in_the_last_sql(rule, column, out),
+        RuleOp::InPlaylist | RuleOp::NotInPlaylist => playlist_sql(rule, column, out),
+        RuleOp::Before | RuleOp::After => before_after_sql(rule, column, out),
     }
 }
 
@@ -1228,7 +1402,7 @@ fn cmp_sql(rule: &Rule, column: &str, out: &mut SqlFragment) -> Result<()> {
     Ok(())
 }
 
-/// `Contains` / `NotContains`：`%`、`_`、`\` 转义后用 `ESCAPE '\'`。
+/// `Contains` / `NotContains` / `StartsWith` / `EndsWith`：`%`、`_`、`\` 转义后用 `ESCAPE '\'`。
 fn like_sql(rule: &Rule, column: &str, out: &mut SqlFragment) -> Result<()> {
     let RuleValue::Text(text) = &rule.value else {
         return Err(LekisError::invalid(format!(
@@ -1238,15 +1412,89 @@ fn like_sql(rule: &Rule, column: &str, out: &mut SqlFragment) -> Result<()> {
     };
     let pattern = escape_like(text);
     let placeholder = out.bind_text(&pattern);
-    if rule.op == RuleOp::NotContains {
-        out.sql.push_str(&format!(
+    match rule.op {
+        RuleOp::NotContains => out.sql.push_str(&format!(
             "COALESCE({column}, '') NOT LIKE '%' || {placeholder} || '%' ESCAPE '\\'"
-        ));
-    } else {
-        out.sql.push_str(&format!(
+        )),
+        RuleOp::StartsWith => out
+            .sql
+            .push_str(&format!("{column} LIKE {placeholder} || '%' ESCAPE '\\'")),
+        RuleOp::EndsWith => out
+            .sql
+            .push_str(&format!("{column} LIKE '%' || {placeholder} ESCAPE '\\'")),
+        _ => out.sql.push_str(&format!(
             "{column} LIKE '%' || {placeholder} || '%' ESCAPE '\\'"
-        ));
+        )),
     }
+    Ok(())
+}
+
+/// `InTheLast` / `NotInTheLast`：最近 `days` 天内（含边界）或之外（含 NULL 从未发生）。
+fn in_the_last_sql(rule: &Rule, column: &str, out: &mut SqlFragment) -> Result<()> {
+    let RuleValue::Number(days) = &rule.value else {
+        return Err(LekisError::invalid(format!(
+            "smart playlist rule {} needs a non-negative number of days",
+            rule.op.as_str()
+        )));
+    };
+    let span_ms = days.saturating_mul(86_400_000);
+    let cutoff = now_ms().saturating_sub(span_ms);
+    let placeholder = out.bind_i64(cutoff);
+    if rule.op == RuleOp::NotInTheLast {
+        out.sql
+            .push_str(&format!("({column} IS NULL OR {column} < {placeholder})"));
+    } else {
+        out.sql.push_str(&format!("{column} >= {placeholder}"));
+    }
+    Ok(())
+}
+
+/// `Before` / `After`（含 `.nsp` `earlierThan`）：支持时间戳整数或 ISO-8601 日期字符串。
+fn before_after_sql(rule: &Rule, column: &str, out: &mut SqlFragment) -> Result<()> {
+    let target = match &rule.value {
+        RuleValue::Number(n) => *n,
+        RuleValue::Text(s) => {
+            parse_iso_timestamp_ms(s, rule.op == RuleOp::After).ok_or_else(|| {
+                LekisError::invalid(format!(
+                    "smart playlist rule {} has invalid date {s:?}",
+                    rule.op.as_str()
+                ))
+            })?
+        }
+        _ => {
+            return Err(LekisError::invalid(format!(
+                "smart playlist rule {} needs a date or number",
+                rule.op.as_str()
+            )))
+        }
+    };
+    let symbol = if rule.op == RuleOp::Before { "<" } else { ">" };
+    let placeholder = out.bind_i64(target);
+    out.sql
+        .push_str(&format!("{column} {symbol} {placeholder}"));
+    Ok(())
+}
+
+/// `InPlaylist` / `NotInPlaylist`：静态歌单成员判断（按歌单 UID、ID 或名称匹配）。
+fn playlist_sql(rule: &Rule, column: &str, out: &mut SqlFragment) -> Result<()> {
+    let RuleValue::Text(playlist_ref) = &rule.value else {
+        return Err(LekisError::invalid(format!(
+            "smart playlist rule {} needs a playlist reference",
+            rule.op.as_str()
+        )));
+    };
+    let placeholder = out.bind_text(playlist_ref.trim());
+    let prefix = if rule.op == RuleOp::NotInPlaylist {
+        "NOT EXISTS"
+    } else {
+        "EXISTS"
+    };
+    out.sql.push_str(&format!(
+        "{prefix} (SELECT 1 FROM playlist_item pi \
+         JOIN playlist p ON p.id = pi.playlist_id \
+         WHERE p.deleted = 0 AND pi.track_uid = {column} \
+         AND (p.uid = {placeholder} OR CAST(p.id AS TEXT) = {placeholder} OR p.name = {placeholder}))"
+    ));
     Ok(())
 }
 
@@ -1398,8 +1646,8 @@ impl Library {
 
     /// 按规则求值一曲目（不落库，供预览 / 试算用）。
     ///
-    /// `limit` 必须在 `1..=TrackQuery::MAX_LIMIT`；规则自己的 `limit` 是歌单总长上限，
-    /// 两者取交集（`offset + limit` 超出规则上限时返回空）。
+    /// `limit` 必须在 `1..=TrackQuery::MAX_LIMIT`；规则自己的 `limit` / `limit_percent`
+    /// 是歌单总长上限，两者取交集（`offset + limit` 超出规则上限时返回空）。
     pub async fn evaluate_smart_rules(
         &self,
         rules: &SmartRules,
@@ -1410,8 +1658,13 @@ impl Library {
         rules.validate()?;
         let (where_sql, mut args) = rules.to_sql(&AllowedColumns::standard())?;
 
-        // 规则自己的 limit 是"歌单总共多少首"，分页不能越过它。
-        let cap = rules.limit.map_or(u64::MAX, u64::from);
+        // 规则自己的 limit / limit_percent 是"歌单总共多少首"，分页不能越过它。
+        let mut cap = rules.limit.map_or(u64::MAX, u64::from);
+        if let Some(pct) = rules.limit_percent {
+            let total_matched = self.raw_count_smart(&where_sql, &args).await?;
+            let pct_cap = percent_cap(total_matched, pct);
+            cap = cap.min(pct_cap);
+        }
         let start = u64::from(offset);
         if start >= cap {
             return Ok(Vec::new());
@@ -1444,26 +1697,28 @@ impl Library {
 
     /// 按规则统计匹配的曲目数（规则编辑器预览用）。
     ///
-    /// 和 [`Self::evaluate_smart_rules`] 使用同一套 SQL / 校验，规则自己的 `limit` 也算进去：
-    /// 预览数字就是"这个歌单最多会有多少首"。`limit` 参数不参与，调用方不需要分页。
+    /// 和 [`Self::evaluate_smart_rules`] 使用同一套 SQL / 校验，规则自己的 `limit` 和
+    /// `limit_percent` 也算进去：预览数字就是"这个歌单最多会有多少首"。
     pub async fn count_smart_rules(&self, rules: &SmartRules) -> Result<u64> {
         rules.validate()?;
-        let (where_sql, mut args) = rules.to_sql(&AllowedColumns::standard())?;
-        let from = "FROM catalog_track t
+        let (where_sql, args) = rules.to_sql(&AllowedColumns::standard())?;
+        let total = self.raw_count_smart(&where_sql, &args).await?;
+        let mut cap = rules.limit.map_or(u64::MAX, u64::from);
+        if let Some(pct) = rules.limit_percent {
+            cap = cap.min(percent_cap(total, pct));
+        }
+        Ok(total.min(cap))
+    }
+
+    async fn raw_count_smart(&self, where_sql: &str, args: &[Value]) -> Result<u64> {
+        let sql = format!(
+            "SELECT COUNT(*)
+             FROM catalog_track t
              LEFT JOIN album a ON a.id = t.album_id
-             LEFT JOIN user_state u ON u.track_uid = t.uid";
-        let sql = match rules.limit {
-            Some(limit) => {
-                let placeholder = args.len() + 1;
-                args.push(Value::Integer(i64::from(limit)));
-                format!(
-                    "SELECT COUNT(*) FROM (
-                         SELECT 1 {from} WHERE {where_sql} LIMIT ?{placeholder}
-                     )"
-                )
-            }
-            None => format!("SELECT COUNT(*) {from} WHERE {where_sql}"),
-        };
+             LEFT JOIN user_state u ON u.track_uid = t.uid
+             WHERE {where_sql}"
+        );
+        let args = args.to_vec();
         self.read(move |c| {
             let count: i64 = c
                 .query_row(
@@ -1530,6 +1785,17 @@ impl Library {
         })
         .await
     }
+}
+
+/// 按百分比计算上限（向上取整，非空集合至少 1 首，受 `MAX_RULES_LIMIT` 约束）。
+fn percent_cap(total_matched: u64, pct: u8) -> u64 {
+    if total_matched == 0 {
+        return 0;
+    }
+    total_matched
+        .saturating_mul(u64::from(pct))
+        .div_ceil(100)
+        .clamp(1, u64::from(MAX_RULES_LIMIT))
 }
 
 #[cfg(test)]

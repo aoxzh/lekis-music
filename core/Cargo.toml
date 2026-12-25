@@ -75,7 +75,7 @@ mdns-sd = "0.13"
 ring = "0.17"
 smb2 = "0.43"
 nfs3_client = "0.9"
-russh = { version = "0.65", default-features = false, features = ["ring"] }
+russh = { version = "0.65", default-features = false, features = ["ring", "rsa"] }
 russh-sftp = "3.0"
 
 # ---- 音频 ----

@@ -24,8 +24,12 @@ use lekis_types::{LekisError, Result, SourceConfig, SourceKind};
 use std::ops::Range;
 use std::sync::Arc;
 
-pub use local::{LocalFolderWatcher, LocalVfs};
+pub use local::{
+    find_volume_mount_point, relink_moved_root, volume_identity, LocalFolderWatcher, LocalVfs,
+    VolumeIdentity,
+};
 pub use path::VfsPath;
+pub use smb::SmbFolderWatcher;
 
 /// 目录项类型。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -140,10 +144,24 @@ fn build_backend(
     password: Option<String>,
 ) -> Result<Arc<dyn Vfs>> {
     let vfs: Arc<dyn Vfs> = match config.kind {
-        SourceKind::Local => Arc::new(local::LocalVfs::new(address)?),
+        SourceKind::Local => {
+            let volume_id = config.options.get("volume_id").map(String::as_str);
+            let mount_point = config
+                .options
+                .get("volume_mount_point")
+                .map(std::path::PathBuf::from);
+            Arc::new(local::LocalVfs::open_or_relink(
+                address,
+                volume_id,
+                mount_point.as_deref(),
+            )?)
+        }
         SourceKind::Smb => Arc::new(smb::SmbVfs::connect(address, password)?),
         SourceKind::WebDav => Arc::new(webdav::WebDavVfs::new(address, password)?),
-        SourceKind::Nfs => Arc::new(nfs::NfsVfs::connect(address)?),
+        SourceKind::Nfs => {
+            let nfs_addr = with_nfs_auth_options(address, &config.options);
+            Arc::new(nfs::NfsVfs::connect(&nfs_addr)?)
+        }
         SourceKind::Sftp => {
             // `options["auth"] = "key"`：凭据库里存的是私钥本身，不是密码。
             let inline_key = config
@@ -196,6 +214,32 @@ pub async fn list_shares(
     shares.sort_by_key(|s| s.name.to_lowercase());
     shares.dedup_by(|a, b| a.name == b.name);
     Ok(shares)
+}
+
+/// 把 `SourceConfig.options` 里的 `uid`/`gid`/`gids`/`auth` 合并进 NFS 地址查询串（URL 已有同名参数时以 URL 为准）。
+fn with_nfs_auth_options(
+    address: &str,
+    options: &std::collections::BTreeMap<String, String>,
+) -> String {
+    let mut extras = Vec::new();
+    let existing_query = address.split_once('?').map_or("", |(_, q)| q);
+    for key in ["auth", "uid", "gid", "gids", "machinename"] {
+        if let Some(val) = options.get(key).map(|s| s.trim()).filter(|s| !s.is_empty()) {
+            let already = existing_query
+                .split('&')
+                .any(|pair| pair.split_once('=').is_some_and(|(k, _)| k == key));
+            if !already {
+                let encoded =
+                    percent_encoding::utf8_percent_encode(val, percent_encoding::NON_ALPHANUMERIC);
+                extras.push(format!("{key}={encoded}"));
+            }
+        }
+    }
+    if extras.is_empty() {
+        return address.to_string();
+    }
+    let sep = if address.contains('?') { '&' } else { '?' };
+    format!("{address}{sep}{}", extras.join("&"))
 }
 
 /// 地址里没有用户名、而选项里给了用户名时，把用户名补进 URL 的 userinfo。

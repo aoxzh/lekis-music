@@ -201,10 +201,51 @@ pub enum RuleFieldDto {
     QualityScore,
 }
 
-mirror_enum!(RuleFieldDto <=> lekis_library::RuleField {
-    Title, Artist, Album, Genre, Year, DurationMs, BitrateKbps, SampleRate, BitDepth,
-    Codec, Loved, Rating, PlayCount, AddedAt, LastPlayed, QualityScore
-});
+impl From<RuleFieldDto> for lekis_library::RuleField {
+    fn from(v: RuleFieldDto) -> Self {
+        match v {
+            RuleFieldDto::Title => Self::Title,
+            RuleFieldDto::Artist => Self::Artist,
+            RuleFieldDto::Album => Self::Album,
+            RuleFieldDto::Genre => Self::Genre,
+            RuleFieldDto::Year => Self::Year,
+            RuleFieldDto::DurationMs => Self::DurationMs,
+            RuleFieldDto::BitrateKbps => Self::BitrateKbps,
+            RuleFieldDto::SampleRate => Self::SampleRate,
+            RuleFieldDto::BitDepth => Self::BitDepth,
+            RuleFieldDto::Codec => Self::Codec,
+            RuleFieldDto::Loved => Self::Loved,
+            RuleFieldDto::Rating => Self::Rating,
+            RuleFieldDto::PlayCount => Self::PlayCount,
+            RuleFieldDto::AddedAt => Self::AddedAt,
+            RuleFieldDto::LastPlayed => Self::LastPlayed,
+            RuleFieldDto::QualityScore => Self::QualityScore,
+        }
+    }
+}
+
+impl From<lekis_library::RuleField> for RuleFieldDto {
+    fn from(v: lekis_library::RuleField) -> Self {
+        match v {
+            lekis_library::RuleField::Title | lekis_library::RuleField::Playlist => Self::Title,
+            lekis_library::RuleField::Artist => Self::Artist,
+            lekis_library::RuleField::Album => Self::Album,
+            lekis_library::RuleField::Genre => Self::Genre,
+            lekis_library::RuleField::Year => Self::Year,
+            lekis_library::RuleField::DurationMs => Self::DurationMs,
+            lekis_library::RuleField::BitrateKbps => Self::BitrateKbps,
+            lekis_library::RuleField::SampleRate => Self::SampleRate,
+            lekis_library::RuleField::BitDepth => Self::BitDepth,
+            lekis_library::RuleField::Codec => Self::Codec,
+            lekis_library::RuleField::Loved => Self::Loved,
+            lekis_library::RuleField::Rating => Self::Rating,
+            lekis_library::RuleField::PlayCount => Self::PlayCount,
+            lekis_library::RuleField::AddedAt => Self::AddedAt,
+            lekis_library::RuleField::LastPlayed => Self::LastPlayed,
+            lekis_library::RuleField::QualityScore => Self::QualityScore,
+        }
+    }
+}
 
 /// 比较操作符。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -222,9 +263,45 @@ pub enum RuleOpDto {
     Between,
 }
 
-mirror_enum!(RuleOpDto <=> lekis_library::RuleOp {
-    Eq, Ne, Lt, Le, Gt, Ge, Contains, NotContains, In, NotIn, Between
-});
+impl From<RuleOpDto> for lekis_library::RuleOp {
+    fn from(v: RuleOpDto) -> Self {
+        match v {
+            RuleOpDto::Eq => Self::Eq,
+            RuleOpDto::Ne => Self::Ne,
+            RuleOpDto::Lt => Self::Lt,
+            RuleOpDto::Le => Self::Le,
+            RuleOpDto::Gt => Self::Gt,
+            RuleOpDto::Ge => Self::Ge,
+            RuleOpDto::Contains => Self::Contains,
+            RuleOpDto::NotContains => Self::NotContains,
+            RuleOpDto::In => Self::In,
+            RuleOpDto::NotIn => Self::NotIn,
+            RuleOpDto::Between => Self::Between,
+        }
+    }
+}
+
+impl From<lekis_library::RuleOp> for RuleOpDto {
+    fn from(v: lekis_library::RuleOp) -> Self {
+        match v {
+            lekis_library::RuleOp::Eq => Self::Eq,
+            lekis_library::RuleOp::Ne => Self::Ne,
+            lekis_library::RuleOp::Lt
+            | lekis_library::RuleOp::Before
+            | lekis_library::RuleOp::NotInTheLast => Self::Lt,
+            lekis_library::RuleOp::Le => Self::Le,
+            lekis_library::RuleOp::Gt | lekis_library::RuleOp::After => Self::Gt,
+            lekis_library::RuleOp::Ge | lekis_library::RuleOp::InTheLast => Self::Ge,
+            lekis_library::RuleOp::Contains
+            | lekis_library::RuleOp::StartsWith
+            | lekis_library::RuleOp::EndsWith => Self::Contains,
+            lekis_library::RuleOp::NotContains => Self::NotContains,
+            lekis_library::RuleOp::In | lekis_library::RuleOp::InPlaylist => Self::In,
+            lekis_library::RuleOp::NotIn | lekis_library::RuleOp::NotInPlaylist => Self::NotIn,
+            lekis_library::RuleOp::Between => Self::Between,
+        }
+    }
+}
 
 /// 规则值。
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -423,6 +500,7 @@ impl TryFrom<SmartRulesDto> for lekis_library::SmartRules {
         let rules = Self {
             root: dto.root.into_rule_group()?,
             limit: dto.limit,
+            limit_percent: None,
             sort: dto.sort.map(Into::into),
             sort_desc: dto.sort_desc,
         };
@@ -553,6 +631,7 @@ mod tests {
         let rules = SmartRules {
             root: group.clone(),
             limit: None,
+            limit_percent: None,
             sort: None,
             sort_desc: false,
         };

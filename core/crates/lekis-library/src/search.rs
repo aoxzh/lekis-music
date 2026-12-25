@@ -10,7 +10,7 @@ use crate::tracks::map_track_row;
 use crate::Library;
 use lekis_types::{Result, SearchResults};
 use rusqlite::params;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use strsim::normalized_levenshtein;
 
 /// 分页上限，和 `TrackQuery::MAX_LIMIT` 保持一致。
@@ -98,103 +98,225 @@ impl Library {
                 .collect::<rusqlite::Result<Vec<_>>>()
                 .db()?;
 
-            // LIB-07 容错补全：FTS 命中稀少且输入长度 >= 3 时，按编辑距离扫描热门/近期候选。
+            // LIB-07 容错补全（两阶段）：FTS 命中稀少且输入长度 >= 3 时，
+            // 第一阶段只取轻量 `(id, title/name, artist_line)` 在 Rust 打分，
+            // 第二阶段只为胜出的前 `max_extra` 条 ID 回表补齐完整字段与子查询。
             if fuzzy_needle.chars().count() >= 3
                 && tracks.len() + albums.len() + artists.len() < 3
             {
                 let max_extra = (limit as usize).min(20);
+
+                // --- 1) 艺人两阶段模糊补全 ---
                 let seen_artists: HashSet<i64> = artists.iter().map(|a| a.id.0).collect();
                 let mut stmt = c
                     .prepare_cached(&crate::catalog::query(
-                        "SELECT ar.id, ar.name, ar.sort_name, ar.aliases_json, ar.artwork_id, ar.mbid
-                         FROM catalog_artist ar LIMIT ?1",
+                        "SELECT ar.id, ar.name FROM catalog_artist ar LIMIT ?1",
                     ))
                     .db()?;
-                let mut scored_artists = Vec::new();
+                let mut scored_artist_ids: Vec<(f64, i64)> = Vec::new();
                 for row in stmt
-                    .query_map(params![FUZZY_SCAN_CAP], crate::browse::map_artist_row)
+                    .query_map(params![FUZZY_SCAN_CAP], |r| {
+                        Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?))
+                    })
                     .db()?
                 {
-                    let artist = row.db()?;
-                    if seen_artists.contains(&artist.id.0) {
+                    let (id, name) = row.db()?;
+                    if seen_artists.contains(&id) {
                         continue;
                     }
-                    let score = fuzzy_best_score(&fuzzy_needle, &artist.name);
+                    let score = fuzzy_best_score(&fuzzy_needle, &name);
                     if score >= FUZZY_MIN_SCORE {
-                        scored_artists.push((score, artist));
+                        scored_artist_ids.push((score, id));
                     }
                 }
-                scored_artists.sort_by(|a, b| b.0.total_cmp(&a.0));
-                for (_, a) in scored_artists.into_iter().take(max_extra) {
-                    artists.push(a);
+                scored_artist_ids.sort_by(|a, b| b.0.total_cmp(&a.0).then_with(|| a.1.cmp(&b.1)));
+                let winning_artist_ids: Vec<i64> = scored_artist_ids
+                    .into_iter()
+                    .take(max_extra)
+                    .map(|(_, id)| id)
+                    .collect();
+                if !winning_artist_ids.is_empty() {
+                    let ids_json = serde_json::to_string(&winning_artist_ids).map_err(|e| {
+                        lekis_types::LekisError::internal(format!("serialize artist ids: {e}"))
+                    })?;
+                    let mut stmt = c
+                        .prepare_cached(
+                            "SELECT ar.id, ar.name, ar.sort_name, ar.aliases_json, ar.artwork_id, ar.mbid
+                             FROM artist ar
+                             WHERE ar.id IN (SELECT value FROM json_each(?1))",
+                        )
+                        .db()?;
+                    let mut by_id: HashMap<i64, lekis_types::Artist> = stmt
+                        .query_map(params![ids_json], crate::browse::map_artist_row)
+                        .db()?
+                        .collect::<rusqlite::Result<Vec<_>>>()
+                        .db()?
+                        .into_iter()
+                        .map(|a| (a.id.0, a))
+                        .collect();
+                    for id in winning_artist_ids {
+                        if let Some(artist) = by_id.remove(&id) {
+                            artists.push(artist);
+                        }
+                    }
                 }
 
+                // --- 2) 专辑两阶段模糊补全 ---
                 let seen_albums: HashSet<i64> = albums.iter().map(|a| a.id.0).collect();
                 let mut stmt = c
                     .prepare_cached(&crate::catalog::query(
-                        "SELECT al.id, al.title, al.artist_line, al.year,
-                                (SELECT COUNT(*) FROM catalog_track t WHERE t.album_id = al.id),
-                                al.artwork_id, al.mbid_release,
-                                (SELECT ar.hash FROM artwork ar WHERE ar.id = COALESCE(al.artwork_id,
-                                   (SELECT t2.artwork_id FROM catalog_track t2
-                                     WHERE t2.album_id = al.id AND t2.artwork_id IS NOT NULL
-                                     ORDER BY t2.disc_no, t2.track_no LIMIT 1)))
-                         FROM catalog_album al LIMIT ?1",
+                        "SELECT al.id, al.title, al.artist_line FROM catalog_album al LIMIT ?1",
                     ))
                     .db()?;
-                let mut scored_albums = Vec::new();
+                let mut scored_album_ids: Vec<(f64, i64)> = Vec::new();
                 for row in stmt
-                    .query_map(params![FUZZY_SCAN_CAP], map_album_row)
+                    .query_map(params![FUZZY_SCAN_CAP], |r| {
+                        Ok((
+                            r.get::<_, i64>(0)?,
+                            r.get::<_, String>(1)?,
+                            r.get::<_, String>(2)?,
+                        ))
+                    })
                     .db()?
                 {
-                    let album = row.db()?;
-                    if seen_albums.contains(&album.id.0) {
+                    let (id, title, artist_line) = row.db()?;
+                    if seen_albums.contains(&id) {
                         continue;
                     }
-                    let score = fuzzy_best_score(&fuzzy_needle, &album.title)
-                        .max(fuzzy_best_score(&fuzzy_needle, &album.artist_line));
+                    let score = fuzzy_best_score(&fuzzy_needle, &title)
+                        .max(fuzzy_best_score(&fuzzy_needle, &artist_line));
                     if score >= FUZZY_MIN_SCORE {
-                        scored_albums.push((score, album));
+                        scored_album_ids.push((score, id));
                     }
                 }
-                scored_albums.sort_by(|a, b| b.0.total_cmp(&a.0));
-                for (_, a) in scored_albums.into_iter().take(max_extra) {
-                    albums.push(a);
+                scored_album_ids.sort_by(|a, b| b.0.total_cmp(&a.0).then_with(|| a.1.cmp(&b.1)));
+                let winning_album_ids: Vec<i64> = scored_album_ids
+                    .into_iter()
+                    .take(max_extra)
+                    .map(|(_, id)| id)
+                    .collect();
+                if !winning_album_ids.is_empty() {
+                    let ids_json = serde_json::to_string(&winning_album_ids).map_err(|e| {
+                        lekis_types::LekisError::internal(format!("serialize album ids: {e}"))
+                    })?;
+                    let mut stmt = c
+                        .prepare_cached(&crate::catalog::query(
+                            "SELECT al.id, al.title, al.artist_line, al.year,
+                                    (SELECT COUNT(*) FROM catalog_track t WHERE t.album_id = al.id),
+                                    al.artwork_id, al.mbid_release,
+                                    (SELECT ar.hash FROM artwork ar WHERE ar.id = COALESCE(al.artwork_id,
+                                       (SELECT t2.artwork_id FROM catalog_track t2
+                                         WHERE t2.album_id = al.id AND t2.artwork_id IS NOT NULL
+                                         ORDER BY t2.disc_no, t2.track_no LIMIT 1)))
+                             FROM catalog_album al
+                             WHERE al.id IN (SELECT value FROM json_each(?1))",
+                        ))
+                        .db()?;
+                    let mut by_id: HashMap<i64, lekis_types::Album> = stmt
+                        .query_map(params![ids_json], map_album_row)
+                        .db()?
+                        .collect::<rusqlite::Result<Vec<_>>>()
+                        .db()?
+                        .into_iter()
+                        .map(|a| (a.id.0, a))
+                        .collect();
+                    for id in winning_album_ids {
+                        if let Some(album) = by_id.remove(&id) {
+                            albums.push(album);
+                        }
+                    }
                 }
 
+                // --- 3) 曲目两阶段模糊补全 ---
                 let seen_tracks: HashSet<i64> = tracks.iter().map(|t| t.id.0).collect();
                 let mut stmt = c
                     .prepare_cached(&crate::catalog::query(
-                        "SELECT t.id, t.title, t.artist_line, a.title, t.duration_ms,
-                                COALESCE(t.artwork_id, a.artwork_id), t.quality_badge,
-                                COALESCE(u.loved, 0), t.overlay_json, t.tag_overrides_json,
-                                EXISTS(SELECT 1 FROM track_file tf JOIN source src ON src.id = tf.source_id
-                                       WHERE tf.track_id = t.id AND src.kind = 'local')
+                        "SELECT t.id, t.title, t.artist_line, t.overlay_json, t.tag_overrides_json
                          FROM catalog_track t
-                         LEFT JOIN album a ON a.id = t.album_id
                          LEFT JOIN user_state u ON u.track_uid = t.uid
                          ORDER BY COALESCE(u.play_count, 0) DESC, t.created_at DESC
                          LIMIT ?1",
                     ))
                     .db()?;
-                let mut scored_tracks = Vec::new();
+                let mut scored_track_ids: Vec<(f64, i64)> = Vec::new();
                 for row in stmt
-                    .query_map(params![FUZZY_SCAN_CAP], map_track_row)
+                    .query_map(params![FUZZY_SCAN_CAP], |r| {
+                        Ok((
+                            r.get::<_, i64>(0)?,
+                            r.get::<_, String>(1)?,
+                            r.get::<_, String>(2)?,
+                            r.get::<_, Option<String>>(3)?,
+                            r.get::<_, Option<String>>(4)?,
+                        ))
+                    })
                     .db()?
                 {
-                    let track = row.db()?;
-                    if seen_tracks.contains(&track.id.0) {
+                    let (id, base_title, base_artist, overlay_json, tag_overrides_json) = row.db()?;
+                    if seen_tracks.contains(&id) {
                         continue;
                     }
-                    let score = fuzzy_best_score(&fuzzy_needle, &track.title)
-                        .max(fuzzy_best_score(&fuzzy_needle, &track.artist_line));
+                    let (title, artist_line) = if overlay_json.is_some()
+                        || tag_overrides_json.is_some()
+                    {
+                        let overlay = overlay_json
+                            .as_deref()
+                            .and_then(|s| serde_json::from_str::<lekis_types::TrackOverlay>(s).ok());
+                        let tag_overrides = tag_overrides_json.as_deref().and_then(|s| {
+                            serde_json::from_str::<lekis_types::TrackTagOverrides>(s).ok()
+                        });
+                        let (t, a, _) = crate::tracks::merged_display_values(
+                            base_title,
+                            base_artist,
+                            None,
+                            overlay.as_ref(),
+                            tag_overrides.as_ref(),
+                        );
+                        (t, a)
+                    } else {
+                        (base_title, base_artist)
+                    };
+                    let score = fuzzy_best_score(&fuzzy_needle, &title)
+                        .max(fuzzy_best_score(&fuzzy_needle, &artist_line));
                     if score >= FUZZY_MIN_SCORE {
-                        scored_tracks.push((score, track));
+                        scored_track_ids.push((score, id));
                     }
                 }
-                scored_tracks.sort_by(|a, b| b.0.total_cmp(&a.0));
-                for (_, t) in scored_tracks.into_iter().take(max_extra) {
-                    tracks.push(t);
+                scored_track_ids.sort_by(|a, b| b.0.total_cmp(&a.0).then_with(|| a.1.cmp(&b.1)));
+                let winning_track_ids: Vec<i64> = scored_track_ids
+                    .into_iter()
+                    .take(max_extra)
+                    .map(|(_, id)| id)
+                    .collect();
+                if !winning_track_ids.is_empty() {
+                    let ids_json = serde_json::to_string(&winning_track_ids).map_err(|e| {
+                        lekis_types::LekisError::internal(format!("serialize track ids: {e}"))
+                    })?;
+                    let mut stmt = c
+                        .prepare_cached(&crate::catalog::query(
+                            "SELECT t.id, t.title, t.artist_line, a.title, t.duration_ms,
+                                    COALESCE(t.artwork_id, a.artwork_id), t.quality_badge,
+                                    COALESCE(u.loved, 0), t.overlay_json, t.tag_overrides_json,
+                                    EXISTS(SELECT 1 FROM track_file tf JOIN source src ON src.id = tf.source_id
+                                           WHERE tf.track_id = t.id AND src.kind = 'local')
+                             FROM catalog_track t
+                             LEFT JOIN album a ON a.id = t.album_id
+                             LEFT JOIN user_state u ON u.track_uid = t.uid
+                             WHERE t.id IN (SELECT value FROM json_each(?1))",
+                        ))
+                        .db()?;
+                    let mut by_id: HashMap<i64, lekis_types::TrackRow> = stmt
+                        .query_map(params![ids_json], map_track_row)
+                        .db()?
+                        .collect::<rusqlite::Result<Vec<_>>>()
+                        .db()?
+                        .into_iter()
+                        .map(|t| (t.id.0, t))
+                        .collect();
+                    for id in winning_track_ids {
+                        if let Some(track) = by_id.remove(&id) {
+                            tracks.push(track);
+                        }
+                    }
                 }
             }
 
@@ -272,6 +394,69 @@ mod tests {
         // 空查询返回空结果，不是报错。
         let none = lib.search("   ", 10).await?;
         assert!(none.tracks.is_empty() && none.albums.is_empty() && none.artists.is_empty());
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn fuzzy_fallback_matches_typos_with_two_phase_hydration() -> Result<()> {
+        let lib = temp_library("search-fuzzy-two-phase")?;
+        let source = lib
+            .add_source(SourceConfig {
+                id: None,
+                kind: SourceKind::Local,
+                name: "local".into(),
+                addresses: vec![],
+                root_path: "/music".into(),
+                credential_ref: None,
+                options: BTreeMap::new(),
+                enabled: true,
+            })
+            .await?;
+        lib.upsert_scanned(vec![
+            ScannedFile {
+                source_id: source,
+                path: "b/1.flac".into(),
+                size: 1,
+                mtime_ms: 1,
+                tags: ScannedTags {
+                    title: "Come Together".into(),
+                    artists: vec!["Beatles".into()],
+                    album: Some("Abbey Road".into()),
+                    duration_ms: 259_000,
+                    ..Default::default()
+                },
+            },
+            ScannedFile {
+                source_id: source,
+                path: "j/1.flac".into(),
+                size: 1,
+                mtime_ms: 1,
+                tags: ScannedTags {
+                    title: "晴天".into(),
+                    artists: vec!["周杰伦".into()],
+                    album: Some("叶惠美".into()),
+                    duration_ms: 269_000,
+                    ..Default::default()
+                },
+            },
+        ])
+        .await?;
+
+        // 英文拼写容错：beetles -> Beatles（FTS 无直接命中，走两阶段模糊回表）
+        let hits = lib.search("beetles", 10).await?;
+        assert_eq!(hits.artists.len(), 1);
+        assert_eq!(hits.artists[0].name, "Beatles");
+        assert_eq!(hits.albums.len(), 1);
+        assert_eq!(hits.albums[0].title, "Abbey Road");
+        assert_eq!(hits.albums[0].track_count, 1);
+        assert_eq!(hits.tracks.len(), 1);
+        assert_eq!(hits.tracks[0].album_title.as_deref(), Some("Abbey Road"));
+        assert!(hits.tracks[0].is_local);
+
+        // 拼音容错：zhojelun -> 周杰伦
+        let py_hits = lib.search("zhojelun", 10).await?;
+        assert_eq!(py_hits.artists.len(), 1);
+        assert_eq!(py_hits.artists[0].name, "周杰伦");
         Ok(())
     }
 }
