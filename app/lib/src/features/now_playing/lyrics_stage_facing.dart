@@ -140,7 +140,10 @@ class _FacingPages {
   double _advance(int active, double time) {
     if (active < 0) return 0;
     final word = line.words[active];
-    final width = boxes[active].fold(0.0, (sum, box) => sum + box.right - box.left);
+    final width = boxes[active].fold(
+      0.0,
+      (sum, box) => sum + box.right - box.left,
+    );
     return width * _clamp01((time - word.start) / (word.sungEnd - word.start));
   }
 

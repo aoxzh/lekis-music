@@ -119,7 +119,7 @@ class _AlphabetIndexBarState extends State<AlphabetIndexBar> {
                 const SizedBox(width: LekisSpacing.md),
               ],
               Semantics(
-                label: context.l10n.pick('首字母快速索引', 'Alphabet quick index'),
+                label: context.l10n.arb.libraryAlphabetQuickIndex,
                 child: GestureDetector(
                   key: AlphabetIndexBar.railKey,
                   behavior: HitTestBehavior.opaque,

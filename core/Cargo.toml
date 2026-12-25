@@ -44,7 +44,6 @@ bytes = "1"
 futures-util = "0.3"
 hex = "0.4"
 httpdate = "1"
-parking_lot = "0.12"
 percent-encoding = "2"
 regex = "1"
 serde = { version = "1", features = ["derive"] }
@@ -75,7 +74,7 @@ mdns-sd = "0.13"
 ring = "0.17"
 smb2 = "0.43"
 nfs3_client = "0.9"
-russh = { version = "0.65", default-features = false, features = ["ring"] }
+russh = { version = "0.65", default-features = false, features = ["ring", "rsa"] }
 russh-sftp = "3.0"
 
 # ---- 音频 ----

@@ -208,7 +208,10 @@ class _RuleImportDialogState extends State<_RuleImportDialog> {
                     OutlinedButton.icon(
                       key: const ValueKey('rule-import.paste'),
                       onPressed: _busy ? null : _pasteClipboard,
-                      icon: const Icon(Icons.content_paste_go_rounded, size: 18),
+                      icon: const Icon(
+                        Icons.content_paste_go_rounded,
+                        size: 18,
+                      ),
                       label: Text(PluginStrings.pasteClipboard),
                     ),
                     OutlinedButton.icon(
@@ -312,7 +315,7 @@ class _RuleImportDialogState extends State<_RuleImportDialog> {
                     _resolvedPayload = null;
                     _error = null;
                   }),
-            child: Text(L10n.tr('返回编辑', 'Back')),
+            child: Text(L10n.arb.pluginBack),
           ),
         TextButton(
           onPressed: _busy ? null : widget.onCancel,

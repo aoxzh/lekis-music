@@ -1,8 +1,12 @@
 /**
- * Lekis 插件 SDK —— 插件 API 1.2。
+ * Lekis 插件 SDK —— 插件 API 1.3。
  *
- * 插件就是一个 ES 模块：每个能力导出一个同名函数，参数是一个对象，返回 Promise。
- * 没导出的能力就是不支持。宿主通过全局对象 `host` 提供有限的能力（见 {@link Host}）。
+ * 插件可以是：
+ * - ES 模块 JS/TS（`runtime: "js"`，打包为单个 JS 文件）：每个能力导出一个同名函数，参数是一个对象，返回 Promise；
+ * - 沙箱 WASM 核心模块（`runtime: "wasm"`）：遵循 `lekis` 核心模块 ABI（详见 `plugin-sdk/README.md`）；
+ * - 声明式 JSON 社区规则（`runtime: "rule"`，API 1.3）：零任意代码执行，直接描述 HTTP/JSONPath/正则抽取规则。
+ *
+ * 没导出的能力就是不支持。宿主通过全局对象 `host` 提供受权限约束的能力（见 {@link Host}）。
  *
  * 这个文件只有类型，没有运行时代码；插件不需要打包它。
  */
@@ -88,9 +92,10 @@ export interface BrowseParams {
   /** 空字符串表示根目录；之后的路径由插件自己定义。 */
   path: string;
   cursor?: string;
+  limit?: number;
 }
 export interface BrowseEntry {
-  kind: "folder" | "track" | "album" | "playlist";
+  kind: "folder" | "track" | "album" | "playlist" | "artist" | "chart";
   id: string;
   title: string;
   subtitle?: string;
@@ -100,7 +105,7 @@ export type BrowseResult = Page<BrowseEntry>;
 
 export interface StreamParams {
   id: string;
-  /** 宿主的偏好，插件尽量满足。 */
+  /** 宿主的音质偏好（由用户设置推导），插件尽量满足。 */
   quality: "lossless" | "high" | "normal" | "low";
 }
 export interface StreamResult {
@@ -114,7 +119,14 @@ export interface StreamResult {
 
 /** 官方视频页。只返回页面地址，宿主不会解析视频流。 */
 export interface VideoParams {
-  id: string;
+  /** 音源插件自带视频能力时传入自身曲目 ID。 */
+  id?: string;
+  /** 独立视频兼容层插件收到的来源插件 ID。 */
+  sourcePluginId?: string;
+  /** 独立视频兼容层插件收到的来源曲目外部 ID。 */
+  externalId?: string;
+  title?: string;
+  artists?: string[];
 }
 export interface VideoResult {
   /** 必须是 HTTPS，且域名在 permissions.network 里声明过。 */
@@ -123,6 +135,8 @@ export interface VideoResult {
 }
 
 export interface LyricsParams {
+  /** 来源插件自带歌词时可收到自己的曲目 ID。 */
+  id?: string;
   track: TrackHint;
 }
 export interface LyricsResult {
@@ -140,14 +154,62 @@ export interface ArtworkParams {
   minSize?: number;
 }
 export interface ArtworkResult {
+  /** 必须是 HTTPS，且域名在 permissions.network 里声明过。 */
   url: string;
   width?: number;
   height?: number;
   confidence?: number;
 }
 
+/** 元数据补全能力参数（API 1.3）。 */
+export interface MetadataParams {
+  track: TrackHint;
+}
+
+/** 元数据补全能力结果（API 1.3）。 */
+export interface MetadataResult {
+  title?: string;
+  artists?: string[];
+  album?: string;
+  albumArtists?: string[];
+  year?: number;
+  genres?: string[];
+  trackNo?: number;
+  discNo?: number;
+  mbidRecording?: string;
+  mbidRelease?: string;
+  comment?: string;
+  /** 插件对匹配结果的把握（0~1）。 */
+  confidence?: number;
+}
+
 export interface PlaylistParams {
   id: string;
+}
+
+/** 歌单导入能力参数（API 1.3）。 */
+export interface ImportPlaylistParams {
+  /** 原始输入字符串（URL 或纯文本）。 */
+  input: string;
+  /** 输入为 HTTP(S) 链接时同时提供。 */
+  url?: string;
+  /** 输入为纯文本时同时提供。 */
+  text?: string;
+}
+
+export interface AlbumParams {
+  id: string;
+}
+export interface AlbumDetail extends PluginAlbum {
+  tracks: PluginTrack[];
+}
+
+export interface ArtistParams {
+  id: string;
+}
+export interface ArtistDetail extends PluginArtist {
+  tracks: PluginTrack[];
+  albums?: PluginAlbum[];
 }
 
 export interface ScrobbleParams {
@@ -168,8 +230,121 @@ export interface PluginModule {
   video?(params: VideoParams): Promise<VideoResult>;
   lyrics?(params: LyricsParams): Promise<LyricsResult | null>;
   artwork?(params: ArtworkParams): Promise<ArtworkResult | null>;
+  /** 元数据 / 标签补全（API 1.3）。 */
+  metadata?(params: MetadataParams): Promise<MetadataResult | null>;
   playlist?(params: PlaylistParams): Promise<PluginPlaylist>;
+  /** 外部歌单导入（API 1.3）。 */
+  importPlaylist?(params: ImportPlaylistParams): Promise<PluginPlaylist>;
+  album?(params: AlbumParams): Promise<AlbumDetail>;
+  artist?(params: ArtistParams): Promise<ArtistDetail>;
   scrobble?(params: ScrobbleParams): Promise<void>;
+}
+
+// ---------------------------------------------------------------------------
+// 声明式社区规则与清单类型（API 1.3，`runtime: "rule"`）
+// ---------------------------------------------------------------------------
+
+export type PluginKind =
+  | "source"
+  | "lyrics"
+  | "artwork"
+  | "metadata"
+  | "scrobbler"
+  | "playlist_importer"
+  | "theme"
+  | "lyrics_style"
+  | "visualizer"
+  | "video";
+
+export type RuntimeKind = "js" | "wasm" | "rule" | "none";
+
+export interface RuleRequestSpec {
+  method?: "GET" | "POST" | "PUT" | "DELETE" | "PATCH" | "HEAD";
+  url: string;
+  query?: Record<string, string | number | boolean>;
+  headers?: Record<string, string>;
+  body?: string;
+  timeoutMs?: number;
+}
+
+export interface RuleExtractObject {
+  path?: string;
+  regex?: string;
+  group?: number;
+  all?: boolean;
+  template?: string;
+  default?: string;
+  transforms?: Array<string | Record<string, unknown>>;
+}
+
+export type RuleExtractExpr = string | RuleExtractObject;
+
+export interface RuleStepSpec {
+  request: RuleRequestSpec;
+  extract: Record<string, RuleExtractExpr>;
+}
+
+export interface RuleSpec {
+  baseUrl?: string;
+  headers?: Record<string, string>;
+  qualityMap?: Partial<Record<StreamParams["quality"], string>>;
+  search?: {
+    steps?: RuleStepSpec[];
+    request: RuleRequestSpec;
+    list: RuleExtractExpr;
+    fields: Record<string, RuleExtractExpr>;
+    next?: RuleExtractExpr;
+    pageParam?: { start?: number; mode?: "page" | "offset" };
+  };
+  stream?: {
+    steps?: RuleStepSpec[];
+    url: RuleExtractExpr;
+    headers?: Record<string, string>;
+    mimeType?: RuleExtractExpr;
+    expiresAt?: RuleExtractExpr;
+  };
+  browse?: {
+    root?: BrowseEntry[];
+    routes?: Array<Record<string, unknown>>;
+  };
+  lyrics?: Record<string, unknown>;
+  video?: Record<string, unknown>;
+}
+
+export interface PluginManifest {
+  $schema?: string;
+  id: string;
+  name: string;
+  version: string;
+  apiVersion: string;
+  minAppVersion: string;
+  runtime: RuntimeKind;
+  entry?: string;
+  kinds: PluginKind[];
+  playback?: "stream" | "remote";
+  compatibility?: "mygo";
+  permissions?: {
+    network?: string[];
+    requestHeaders?: Record<string, Record<string, string>>;
+    process?: string[];
+    webSignIn?: boolean;
+    storageKb?: number;
+  };
+  settings?: Array<{
+    key: string;
+    type: "string" | "password" | "boolean" | "select";
+    label: string;
+    help?: string;
+    default?: unknown;
+    options?: string[];
+  }>;
+  locales?: string;
+  author?: string;
+  homepage?: string;
+  updateUrl?: string;
+  signature?: string;
+  publicKey?: string;
+  rule?: RuleSpec;
 }
 
 // ---------------------------------------------------------------------------
@@ -180,8 +355,13 @@ export interface HttpRequestOptions {
   method?: "GET" | "POST" | "PUT" | "DELETE" | "PATCH" | "HEAD";
   query?: Record<string, string | number | boolean | undefined>;
   headers?: Record<string, string>;
-  body?: string | Uint8Array;
-  /** 默认 15000。 */
+  /** 文本或原始二进制请求体（API 1.3：`Uint8Array` / `ArrayBuffer` 经 base64 桥无损送往传输层）。 */
+  body?: string | Uint8Array | ArrayBuffer;
+  /** 可选显式 base64 二进制请求体（优先级高于 `body`）。 */
+  bodyBase64?: string;
+  /** 重定向策略，默认 `"follow"`（逐跳检查网络权限并清除跨源头）。 */
+  redirect?: "follow" | "manual" | "error";
+  /** 默认 15000，上限 60000。 */
   timeoutMs?: number;
 }
 
@@ -190,6 +370,7 @@ export interface HttpResponse {
   headers: Record<string, string>;
   text(): Promise<string>;
   json<T = unknown>(): Promise<T>;
+  /** 原始响应字节（API 1.3：完整保留二进制数据，不经 UTF-8 lossy 截断）。 */
   bytes(): Promise<Uint8Array>;
 }
 
@@ -206,28 +387,31 @@ export interface Host {
     request(url: string, options?: HttpRequestOptions): Promise<HttpResponse>;
     get(url: string, options?: Omit<HttpRequestOptions, "method">): Promise<HttpResponse>;
   };
-  /** 读取设置项。 */
+  /** 读取（或写入内存态）设置项。 */
   setting<T = unknown>(key: string): T | undefined;
-  /** 插件私有存储（有配额，默认 1MB）。 */
+  /** 插件私有存储（有配额，默认 1MB；仅在发生实质变更时落盘）。 */
   storage: {
     get(key: string): Promise<string | undefined>;
     set(key: string, value: string): Promise<void>;
     delete(key: string): Promise<void>;
+    keys(): Promise<string[]>;
   };
-  /** 多语言文字（从 locales/<语言>.json 读取）。 */
+  /** 多语言文字（从 locales/<语言>.json 读取，支持 `{var}` 与 `{{var}}` 占位符插值）。 */
   t(key: string, vars?: Record<string, string | number>): string;
-  /** 哈希、HMAC、随机数等常用加密函数。 */
+  /** 哈希、HMAC、安全随机数等常用加密函数（API 1.3，支持字符串或二进制输入）。 */
   crypto: {
-    md5(input: string): string;
+    md5(input: string | Uint8Array): string;
     sha256(input: string | Uint8Array): string;
     hmacSha256(key: string | Uint8Array, data: string | Uint8Array): string;
+    /** 返回指定字节长度（0..=1024）的密码学安全随机十六进制字符串。 */
     randomHex(bytes: number): string;
   };
-  /** 用系统浏览器打开链接。 */
+  /** 请求宿主打开外部链接：仅允许无凭据且命中 `permissions.network` 的 HTTPS 地址。 */
   openURL(url: string): Promise<void>;
   /**
    * 网页登录：打开登录页，用户登录后返回 Cookie（或者回调地址里的参数）。
-   * 需要 permissions.webSignIn = true。用于用户登录**自己的**账号。
+   * 需要 permissions.webSignIn = true，且 `url` / `finishUrlPrefix` 均为受允许的 HTTPS 地址。
+   * 未接入交互式登录的宿主环境会抛出 `PluginError("unsupported")`。
    */
   webSignIn(options: { url: string; finishUrlPrefix: string }): Promise<{
     cookies: Record<string, string>;
@@ -245,7 +429,7 @@ export interface Host {
     warn(...args: unknown[]): void;
     error(...args: unknown[]): void;
   };
-  /** 宿主信息。 */
+  /** 宿主信息（`locale` 随应用语言切换实时更新）。 */
   readonly app: {
     version: string;
     platform: "android" | "windows" | "linux" | "ios" | "macos";

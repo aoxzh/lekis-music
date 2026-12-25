@@ -164,8 +164,9 @@ B062125CE0FA2C0A3EAE3F56098C378E00F6551AA1D4BA1765960931BFE13875 *lekis-0.2.0-wi
     test('resolvePayloadRoot unwraps single top folder on Windows/Linux', () {
       final tmp = Directory.systemTemp.createTempSync('lekis-payload-test-');
       try {
-        final nested = Directory('${tmp.path}${Platform.pathSeparator}lekis-0.3.0-windows-x64')
-          ..createSync();
+        final nested = Directory(
+          '${tmp.path}${Platform.pathSeparator}lekis-0.3.0-windows-x64',
+        )..createSync();
         File('${nested.path}${Platform.pathSeparator}lekis.exe')
             .writeAsStringSync('stub');
         final root = resolvePayloadRoot(tmp, os: 'windows');
@@ -292,7 +293,8 @@ B062125CE0FA2C0A3EAE3F56098C378E00F6551AA1D4BA1765960931BFE13875 *lekis-0.2.0-wi
           final cap = SelfUpdateCapability(
             supported: true,
             targetDir: installDir.path,
-            executablePath: '${installDir.path}${Platform.pathSeparator}lekis.exe',
+            executablePath:
+                '${installDir.path}${Platform.pathSeparator}lekis.exe',
           );
           final info = AppUpdateInfo(
             version: '0.3.0',
@@ -345,92 +347,85 @@ B062125CE0FA2C0A3EAE3F56098C378E00F6551AA1D4BA1765960931BFE13875 *lekis-0.2.0-wi
       },
     );
 
-    test(
-      'Windows apply script replaces files atomically and preserves installer files',
-      () async {
-        final tmp = Directory.systemTemp.createTempSync('lekis-win-apply-ok-');
-        try {
-          final target = Directory('${tmp.path}\\install')..createSync();
-          final stage = Directory('${tmp.path}\\stage')..createSync();
-          final payload = Directory('${stage.path}\\payload')..createSync();
-          final logFile = File('${tmp.path}\\update.log');
+    test('Windows apply script replaces files atomically and preserves installer files', () async {
+      final tmp = Directory.systemTemp.createTempSync('lekis-win-apply-ok-');
+      try {
+        final target = Directory('${tmp.path}\\install')..createSync();
+        final stage = Directory('${tmp.path}\\stage')..createSync();
+        final payload = Directory('${stage.path}\\payload')..createSync();
+        final logFile = File('${tmp.path}\\update.log');
 
-          // Old installation + Inno Setup uninstaller.
-          File('${target.path}\\data\\app.so')
-            ..createSync(recursive: true)
-            ..writeAsStringSync('old-app-so');
-          File('${target.path}\\lekis_bridge.dll')
-              .writeAsStringSync('old-bridge-dll');
-          File('${target.path}\\lekis.exe').writeAsStringSync('old-exe');
-          File('${target.path}\\unins000.exe').writeAsStringSync('uninstaller');
+        // Old installation + Inno Setup uninstaller.
+        File('${target.path}\\data\\app.so')
+          ..createSync(recursive: true)
+          ..writeAsStringSync('old-app-so');
+        File('${target.path}\\lekis_bridge.dll')
+            .writeAsStringSync('old-bridge-dll');
+        File('${target.path}\\lekis.exe').writeAsStringSync('old-exe');
+        File('${target.path}\\unins000.exe').writeAsStringSync('uninstaller');
 
-          // New staged payload including a brand-new nested asset.
-          File('${payload.path}\\data\\app.so')
-            ..createSync(recursive: true)
-            ..writeAsStringSync('new-app-so');
-          File('${payload.path}\\data\\flutter_assets\\new_plugin\\index.js')
-            ..createSync(recursive: true)
-            ..writeAsStringSync('plugin-v2');
-          File('${payload.path}\\lekis_bridge.dll')
-              .writeAsStringSync('new-bridge-dll');
-          File('${payload.path}\\lekis.exe').writeAsStringSync('new-exe');
+        // New staged payload including a brand-new nested asset.
+        File('${payload.path}\\data\\app.so')
+          ..createSync(recursive: true)
+          ..writeAsStringSync('new-app-so');
+        File('${payload.path}\\data\\flutter_assets\\new_plugin\\index.js')
+          ..createSync(recursive: true)
+          ..writeAsStringSync('plugin-v2');
+        File('${payload.path}\\lekis_bridge.dll')
+            .writeAsStringSync('new-bridge-dll');
+        File('${payload.path}\\lekis.exe').writeAsStringSync('new-exe');
 
-          final script = File('${stage.path}\\apply.ps1')
-            ..writeAsStringSync(
-              buildWindowsApplyScript(
-                waitPid: 999999,
-                payloadDir: payload.path,
-                targetDir: target.path,
-                executablePath: '${target.path}\\lekis.exe',
-                stagingDir: stage.path,
-                maxCopyAttempts: 3,
-                retryDelayMs: 50,
-                relaunch: false,
-                logFilePathOverride: logFile.path,
-              ),
-            );
+        final script = File('${stage.path}\\apply.ps1')
+          ..writeAsStringSync(
+            buildWindowsApplyScript(
+              waitPid: 999999,
+              payloadDir: payload.path,
+              targetDir: target.path,
+              executablePath: '${target.path}\\lekis.exe',
+              stagingDir: stage.path,
+              maxCopyAttempts: 3,
+              retryDelayMs: 50,
+              relaunch: false,
+              logFilePathOverride: logFile.path,
+            ),
+          );
 
-          final res = await Process.run('powershell', [
-            '-NoProfile',
-            '-ExecutionPolicy',
-            'Bypass',
-            '-File',
-            script.path,
-          ]);
-          expect(res.exitCode, 0, reason: res.stderr.toString());
-          expect(
-            File('${target.path}\\data\\app.so').readAsStringSync(),
-            'new-app-so',
-          );
-          expect(
-            File('${target.path}\\lekis_bridge.dll').readAsStringSync(),
-            'new-bridge-dll',
-          );
-          expect(
-            File('${target.path}\\lekis.exe').readAsStringSync(),
-            'new-exe',
-          );
-          expect(
-            File('${target.path}\\data\\flutter_assets\\new_plugin\\index.js')
-                .readAsStringSync(),
-            'plugin-v2',
-          );
-          expect(
-            File('${target.path}\\unins000.exe').readAsStringSync(),
-            'uninstaller',
-          );
-          expect(
-            Directory('${target.path}\\.lekis-update-backup').existsSync(),
-            isFalse,
-          );
-          expect(stage.existsSync(), isFalse);
-          expect(logFile.readAsStringSync(), contains('files replaced'));
-        } finally {
-          if (tmp.existsSync()) tmp.deleteSync(recursive: true);
-        }
-      },
-      skip: !Platform.isWindows,
-    );
+        final res = await Process.run('powershell', [
+          '-NoProfile',
+          '-ExecutionPolicy',
+          'Bypass',
+          '-File',
+          script.path,
+        ]);
+        expect(res.exitCode, 0, reason: res.stderr.toString());
+        expect(
+          File('${target.path}\\data\\app.so').readAsStringSync(),
+          'new-app-so',
+        );
+        expect(
+          File('${target.path}\\lekis_bridge.dll').readAsStringSync(),
+          'new-bridge-dll',
+        );
+        expect(File('${target.path}\\lekis.exe').readAsStringSync(), 'new-exe');
+        expect(
+          File('${target.path}\\data\\flutter_assets\\new_plugin\\index.js')
+              .readAsStringSync(),
+          'plugin-v2',
+        );
+        expect(
+          File('${target.path}\\unins000.exe').readAsStringSync(),
+          'uninstaller',
+        );
+        expect(
+          Directory('${target.path}\\.lekis-update-backup').existsSync(),
+          isFalse,
+        );
+        expect(stage.existsSync(), isFalse);
+        expect(logFile.readAsStringSync(), contains('files replaced'));
+      } finally {
+        if (tmp.existsSync()) tmp.deleteSync(recursive: true);
+      }
+    }, skip: !Platform.isWindows);
 
     test(
       'Windows apply script rolls back cleanly when a target DLL is locked',

@@ -89,9 +89,8 @@ String? normalizePluginSourceUrl(String raw) {
 String? resolveCommunitySourceInput(String raw) {
   final trimmed = raw.trim();
   if (trimmed.isEmpty) return null;
-  final shortRepo = RegExp(
-    r'^([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+)$',
-  ).firstMatch(trimmed);
+  final shortRepo = RegExp(r'^([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+)$')
+      .firstMatch(trimmed);
   if (shortRepo != null) {
     final owner = shortRepo.group(1)!;
     final repo = shortRepo.group(2)!.replaceFirst(RegExp(r'\.git$'), '');

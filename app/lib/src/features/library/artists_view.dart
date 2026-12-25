@@ -6,7 +6,6 @@ import 'package:lekis/src/features/library/widgets/empty_state.dart';
 import 'package:lekis/src/features/library/widgets/page_gutter.dart';
 import 'package:lekis/src/features/library/widgets/press_feedback.dart';
 import 'package:lekis/src/l10n/app_l10n.dart';
-import 'package:lekis/src/shell/tab_bar_style.dart';
 import 'package:lekis/src/bridge/dto.dart';
 import 'package:lekis/src/theme/theme.dart';
 import 'package:lekis/src/widgets/lekis_glass_controls.dart';
@@ -54,14 +53,14 @@ class _ArtistListState extends ConsumerState<ArtistList> {
             children: [
               LekisChoiceChip(
                 key: const ValueKey('artists.filter-all'),
-                label: l10n.pick('全部参与艺人', 'All artists'),
+                label: l10n.arb.libraryAllArtists,
                 selected: !albumOnly,
                 onSelected: (_) =>
                     ref.read(artistRoleAlbumOnlyProvider.notifier).set(false),
               ),
               LekisChoiceChip(
                 key: const ValueKey('artists.filter-album-only'),
-                label: l10n.pick('仅专辑艺人', 'Album artists'),
+                label: l10n.arb.libraryAlbumArtists,
                 selected: albumOnly,
                 onSelected: (_) =>
                     ref.read(artistRoleAlbumOnlyProvider.notifier).set(true),
@@ -173,8 +172,6 @@ class _ArtistListState extends ConsumerState<ArtistList> {
       ),
     );
     if (!showIndex) return scrollView;
-    final flatChrome =
-        ref.watch(tabBarStyleProvider).resolved == TabBarStyle.flat;
     return Stack(
       children: [
         Positioned.fill(child: scrollView),
@@ -185,7 +182,7 @@ class _ArtistListState extends ConsumerState<ArtistList> {
               padding: EdgeInsets.only(bottom: scrollEndPadding(context)),
               child: AlphabetIndexBar(
                 offsets: offsets,
-                flat: flatChrome,
+                flat: true,
                 onSelect: (row) => jumpScrollControllerToRow(
                   _controller,
                   rowIndex: row,

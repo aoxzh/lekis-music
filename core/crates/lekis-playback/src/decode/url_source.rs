@@ -29,6 +29,8 @@ use reqwest::header::{CONTENT_LENGTH, CONTENT_RANGE, CONTENT_TYPE, RANGE};
 use reqwest::{Method, StatusCode};
 use std::collections::VecDeque;
 use std::io::{Error as IoError, ErrorKind, Read, Seek, SeekFrom};
+use std::sync::mpsc::{self, Receiver, SyncSender};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
 /// 一块的大小：一次 Range 请求拉 256 KiB。
@@ -62,10 +64,124 @@ struct CachedChunk {
     data: Vec<u8>,
 }
 
+/// 后台预取线程的结果。
+struct PrefetchOutput {
+    start: u64,
+    requests: u64,
+    result: Result<Vec<u8>>,
+}
+
+/// 后台非阻塞预取工作线程状态（包在 `Mutex` 里使 `HttpRangeSource` 保持 `Send + Sync`）。
+struct PrefetchWorker {
+    cmd_tx: SyncSender<u64>,
+    res_rx: Receiver<PrefetchOutput>,
+    in_flight: Option<u64>,
+}
+
+/// 全局复用的 blocking HTTP 客户端连接池，避免每次打开流重建 TLS 会话与 TCP 连接池。
+pub fn shared_blocking_client() -> Result<reqwest::blocking::Client> {
+    static CLIENT: OnceLock<std::result::Result<reqwest::blocking::Client, String>> =
+        OnceLock::new();
+    match CLIENT.get_or_init(|| {
+        reqwest::blocking::Client::builder()
+            .connect_timeout(CONNECT_TIMEOUT)
+            // 不在 Client 上设全局总时长 timeout：reqwest::blocking 的 timeout 会限制整个
+            // 响应体生命周期，导致超过 30 秒的实时转码流与网络电台被强行掐断；
+            // 有界 HEAD / 256 KiB Range 分块请求在单次请求上单独设 REQUEST_TIMEOUT，
+            // 长连接通过 tcp_keepalive 探测断链。
+            .tcp_keepalive(REQUEST_TIMEOUT)
+            .pool_max_idle_per_host(4)
+            .user_agent(USER_AGENT)
+            .build()
+            .map_err(|e| e.to_string())
+    }) {
+        Ok(client) => Ok(client.clone()),
+        Err(msg) => Err(LekisError::new(
+            ErrorCode::Network,
+            format!("cannot build http client: {msg}"),
+        )),
+    }
+}
+
+/// 静态 Range 请求发送器（供前台读与后台预取线程复用）。
+fn fetch_chunk_with_client(
+    client: &reqwest::blocking::Client,
+    url: &str,
+    headers: &[(String, String)],
+    total_len: u64,
+    start: u64,
+) -> (Result<Vec<u8>>, u64) {
+    let safe_url = redact_url(url).to_string();
+    let end = (start + CHUNK_BYTES - 1).min(total_len.saturating_sub(1));
+    let range = format!("bytes={start}-{end}");
+    let build = || {
+        let mut req = client.request(Method::GET, url).timeout(REQUEST_TIMEOUT);
+        req = req.header(RANGE, range.as_str());
+        for (name, value) in headers {
+            req = req.header(name.as_str(), value.as_str());
+        }
+        req
+    };
+
+    let mut attempts = 1u64;
+    let first = build().send();
+    let resp = if first.as_ref().err().is_some_and(|error| {
+        error.is_request() && !error.is_connect() && !error.is_timeout() && !error.is_builder()
+    }) {
+        attempts += 1;
+        build().send()
+    } else {
+        first
+    };
+
+    let resp = match resp {
+        Ok(r) => r,
+        Err(e) => {
+            return (
+                Err(LekisError::new(
+                    ErrorCode::Network,
+                    format!("GET {safe_url}: {}", e.without_url()),
+                )),
+                attempts,
+            );
+        }
+    };
+    let status = resp.status();
+    if status == StatusCode::PARTIAL_CONTENT {
+        match resp.bytes() {
+            Ok(data) if data.is_empty() => (
+                Err(LekisError::new(
+                    ErrorCode::Decode,
+                    format!("range {range} of {safe_url} returned no data"),
+                )),
+                attempts,
+            ),
+            Ok(data) => (Ok(data.to_vec()), attempts),
+            Err(e) => (
+                Err(LekisError::new(
+                    ErrorCode::Network,
+                    format!("cannot read body of {safe_url}: {}", e.without_url()),
+                )),
+                attempts,
+            ),
+        }
+    } else if status == StatusCode::OK {
+        (
+            Err(LekisError::new(
+                ErrorCode::Decode,
+                format!("{safe_url} ignored Range {range}, cannot stream it as a seekable source"),
+            )),
+            attempts,
+        )
+    } else {
+        (Err(map_status(status, &safe_url)), attempts)
+    }
+}
+
 /// 通过 HTTP Range 分块读取的 symphonia 媒体源。
 ///
 /// 构造时就会做一次长度探测（可能需要一次网络往返）。之后 `read` 只在必要时发
-/// Range 请求，`seek` 只改游标不发请求。
+/// Range 请求，`seek` 只改游标不发请求；接近块尾时在独立后台线程非阻塞预取下一块。
 pub struct HttpRangeSource {
     client: reqwest::blocking::Client,
     url: String,
@@ -76,6 +192,8 @@ pub struct HttpRangeSource {
     len: Option<u64>,
     /// 块缓存（最多 [`MAX_CACHED_CHUNKS`] 块，先进先出淘汰）。
     chunks: VecDeque<CachedChunk>,
+    /// 非阻塞后台预取工作线程（按需延迟启动）。
+    prefetch: Arc<Mutex<Option<PrefetchWorker>>>,
     /// 不可 seek 时的流式响应体。
     stream: Option<Box<dyn Read + Send + Sync>>,
     /// 服务端返回的规范化 MIME 类型（小写、去掉 `; charset=...`），供 symphonia 探测与排障使用。
@@ -87,26 +205,14 @@ pub struct HttpRangeSource {
 }
 
 impl HttpRangeSource {
-    /// 打开一个 HTTP(S) 地址。
+    /// 打开一个 HTTP(S) 地址（复用共享的 blocking 连接池）。
     ///
     /// `headers` 会附加到每一个请求上。长度探测失败意味着流不可 seek，但**不算错误**——
     /// 网络电台就是这样，照样能顺序播放。
     ///
     /// **只能在非 tokio worker 线程上调用**（内部用 blocking 客户端）。
     pub fn new(url: impl Into<String>, headers: Vec<(String, String)>) -> Result<Self> {
-        let client = reqwest::blocking::Client::builder()
-            .connect_timeout(CONNECT_TIMEOUT)
-            // 不在 Client 上设全局总时长 timeout：reqwest::blocking 的 timeout 会限制整个
-            // 响应体生命周期，导致超过 30 秒的实时转码流与网络电台被强行掐断；
-            // 有界 HEAD / 256 KiB Range 分块请求在单次请求上单独设 REQUEST_TIMEOUT，
-            // 长连接通过 tcp_keepalive 探测断链。
-            .tcp_keepalive(REQUEST_TIMEOUT)
-            .pool_max_idle_per_host(2)
-            .user_agent(USER_AGENT)
-            .build()
-            .map_err(|e| {
-                LekisError::new(ErrorCode::Network, format!("cannot build http client: {e}"))
-            })?;
+        let client = shared_blocking_client()?;
         Self::with_client(client, url, headers)
     }
 
@@ -124,6 +230,7 @@ impl HttpRangeSource {
             pos: 0,
             len: None,
             chunks: VecDeque::new(),
+            prefetch: Arc::new(Mutex::new(None)),
             stream: None,
             content_type: None,
             bytes_read: 0,
@@ -310,43 +417,68 @@ impl HttpRangeSource {
 
     /// 用 Range 拉一整块（`start` 必须是 [`CHUNK_BYTES`] 对齐的）。
     fn fetch_chunk(&mut self, start: u64) -> Result<Vec<u8>> {
-        let safe_url = redact_url(&self.url).to_string();
-        let len = self.len.unwrap_or(u64::MAX);
-        let end = (start + CHUNK_BYTES - 1).min(len.saturating_sub(1));
-        let range = format!("bytes={start}-{end}");
-        let resp = self
-            .send(Method::GET, Some(range.clone()), Some(REQUEST_TIMEOUT))
-            .map_err(|e| {
-                LekisError::new(
-                    ErrorCode::Network,
-                    format!("GET {safe_url}: {}", e.without_url()),
-                )
-            })?;
-        let status = resp.status();
-        if status == StatusCode::PARTIAL_CONTENT {
-            let data = resp.bytes().map_err(|e| {
-                LekisError::new(
-                    ErrorCode::Network,
-                    format!("cannot read body of {safe_url}: {}", e.without_url()),
-                )
-            })?;
-            if data.is_empty() {
-                return Err(LekisError::new(
-                    ErrorCode::Decode,
-                    format!("range {range} of {safe_url} returned no data"),
-                ));
+        let total_len = self.len.unwrap_or(u64::MAX);
+        let (result, attempts) =
+            fetch_chunk_with_client(&self.client, &self.url, &self.headers, total_len, start);
+        self.requests += attempts;
+        result
+    }
+
+    /// 收割已完成的后台预取块（完全非阻塞）。
+    fn harvest_prefetch(&mut self) {
+        let mut completed = Vec::new();
+        if let Ok(mut guard) = self.prefetch.lock() {
+            if let Some(worker) = guard.as_mut() {
+                while let Ok(out) = worker.res_rx.try_recv() {
+                    if worker.in_flight == Some(out.start) {
+                        worker.in_flight = None;
+                    }
+                    completed.push(out);
+                }
             }
-            return Ok(data.to_vec());
         }
-        if status == StatusCode::OK {
-            // 服务器无视 Range 直接回整个文件：这样没法假装自己是可 seek 的源，
-            // 明确报 Decode 而不是静默读出错误数据。
-            return Err(LekisError::new(
-                ErrorCode::Decode,
-                format!("{safe_url} ignored Range {range}, cannot stream it as a seekable source"),
-            ));
+        for out in completed {
+            self.requests += out.requests;
+            match out.result {
+                Ok(data) => {
+                    self.bytes_read += data.len() as u64;
+                    self.cache_put(out.start, data);
+                }
+                Err(e) => {
+                    tracing::debug!(
+                        target: "playback::decode",
+                        url = %redact_url(&self.url),
+                        offset = out.start,
+                        error = %e,
+                        "http range background prefetch failed"
+                    );
+                }
+            }
         }
-        Err(map_status(status, &safe_url))
+    }
+
+    /// 如果 `start` 正由后台预取线程拉取中，等待该预取结果以避免重复发起 HTTP 请求。
+    fn await_in_flight_prefetch(&mut self, start: u64) -> Option<Result<Vec<u8>>> {
+        let mut ready: Option<PrefetchOutput> = None;
+        if let Ok(mut guard) = self.prefetch.lock() {
+            if let Some(worker) = guard.as_mut() {
+                if worker.in_flight == Some(start) {
+                    while let Ok(out) = worker.res_rx.recv() {
+                        if worker.in_flight == Some(out.start) {
+                            worker.in_flight = None;
+                        }
+                        if out.start == start {
+                            ready = Some(out);
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+        ready.map(|out| {
+            self.requests += out.requests;
+            out.result
+        })
     }
 
     /// 找一块起点恰好是 `start` 的缓存。
@@ -378,6 +510,8 @@ impl HttpRangeSource {
         if self.pos >= len {
             return Ok(0);
         }
+        self.harvest_prefetch();
+
         let want = usize::try_from((len - self.pos).min(buf.len() as u64)).unwrap_or(buf.len());
         let start = self.pos / CHUNK_BYTES * CHUNK_BYTES;
 
@@ -390,7 +524,10 @@ impl HttpRangeSource {
             Some(idx) => idx,
             None => {
                 self.cache_drop(start);
-                let data = self.fetch_chunk(start)?;
+                let data = match self.await_in_flight_prefetch(start) {
+                    Some(Ok(data)) => data,
+                    Some(Err(_)) | None => self.fetch_chunk(start)?,
+                };
                 self.bytes_read += data.len() as u64;
                 self.cache_put(start, data);
                 // 刚放进去的块在队尾；长度未知的情况下按起点再查一次。
@@ -411,7 +548,7 @@ impl HttpRangeSource {
         Ok(copied)
     }
 
-    /// 顺序读时提前把下一块拉进缓存（失败只记日志，不影响本次读）。
+    /// 顺序读时在独立后台线程里非阻塞预取下一块（绝不阻塞同步 `Read::read`）。
     fn maybe_prefetch(&mut self, chunk_end: u64) {
         let Some(len) = self.len else {
             return;
@@ -420,22 +557,51 @@ impl HttpRangeSource {
             return;
         }
         let next_start = chunk_end / CHUNK_BYTES * CHUNK_BYTES;
-        if next_start < chunk_end || self.chunk_index(next_start).is_some() {
+        if next_start < chunk_end || next_start >= len || self.chunk_index(next_start).is_some() {
             return;
         }
-        match self.fetch_chunk(next_start) {
-            Ok(data) => {
-                self.bytes_read += data.len() as u64;
-                self.cache_put(next_start, data);
+        let Ok(mut guard) = self.prefetch.lock() else {
+            return;
+        };
+        if guard.is_none() {
+            let (cmd_tx, cmd_rx) = mpsc::sync_channel::<u64>(1);
+            let (res_tx, res_rx) = mpsc::sync_channel::<PrefetchOutput>(2);
+            let client = self.client.clone();
+            let url = self.url.clone();
+            let headers = self.headers.clone();
+            let spawned = std::thread::Builder::new()
+                .name("lekis-http-prefetch".to_string())
+                .spawn(move || {
+                    while let Ok(start) = cmd_rx.recv() {
+                        let (result, requests) =
+                            fetch_chunk_with_client(&client, &url, &headers, len, start);
+                        if res_tx
+                            .send(PrefetchOutput {
+                                start,
+                                requests,
+                                result,
+                            })
+                            .is_err()
+                        {
+                            break;
+                        }
+                    }
+                });
+            if spawned.is_err() {
+                return;
             }
-            Err(e) => {
-                tracing::debug!(
-                    target: "playback::decode",
-                    url = %redact_url(&self.url),
-                    offset = next_start,
-                    error = %e,
-                    "http range prefetch failed"
-                );
+            *guard = Some(PrefetchWorker {
+                cmd_tx,
+                res_rx,
+                in_flight: None,
+            });
+        }
+        if let Some(worker) = guard.as_mut() {
+            if worker.in_flight.is_some() {
+                return;
+            }
+            if worker.cmd_tx.try_send(next_start).is_ok() {
+                worker.in_flight = Some(next_start);
             }
         }
     }

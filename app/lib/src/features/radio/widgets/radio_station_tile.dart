@@ -63,7 +63,7 @@ class RadioStationTile extends StatelessWidget {
                 Icons.graphic_eq_rounded,
                 size: 18,
                 color: colors.accent,
-                semanticLabel: context.l10n.pick('正在播放', 'Now playing'),
+                semanticLabel: context.l10n.arb.radioStarted,
               ),
             ],
           ],
@@ -104,8 +104,8 @@ class RadioStationTile extends StatelessWidget {
             // room for the name on phones.
             IconButton(
               tooltip: favorite
-                  ? context.l10n.pick('取消收藏', 'Remove from favorites')
-                  : context.l10n.pick('收藏', 'Favorite'),
+                  ? context.l10n.arb.radioRemoveFromFavorites
+                  : context.l10n.arb.radioFavorite,
               visualDensity: VisualDensity.compact,
               padding: EdgeInsets.zero,
               constraints: const BoxConstraints.tightFor(width: 36, height: 36),
@@ -122,7 +122,7 @@ class RadioStationTile extends StatelessWidget {
                 title: station.name,
                 compact: true,
 
-                tooltip: context.l10n.pick('更多', 'More'),
+                tooltip: context.l10n.arb.podcastMore,
                 onSelected: (value) {
                   if (value == 'delete') onDelete!();
                 },
@@ -130,7 +130,7 @@ class RadioStationTile extends StatelessWidget {
                   LekisMenuAction(
                     'delete',
                     Icons.delete_outline_rounded,
-                    context.l10n.pick('删除自定义电台', 'Delete custom station'),
+                    context.l10n.arb.radioDeleteCustomStation,
                     destructive: true,
                   ),
                 ],

@@ -195,3 +195,270 @@ fn join_local_path(root: &str, rel: &str) -> PathBuf {
     }
     path
 }
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod tests {
+    use super::*;
+    use crate::{CoreConfig, EventListener, LekisCore, PlatformServices};
+    use lekis_library::{ScannedFile, ScannedTags};
+    use lekis_types::{ErrorCode, SourceConfig, SourceKind, TrackQuery, TrackSort};
+    use std::collections::BTreeMap;
+    use std::path::Path;
+    use std::sync::atomic::{AtomicU32, Ordering};
+    use std::sync::Mutex;
+
+    static NEXT_DIR: AtomicU32 = AtomicU32::new(0);
+
+    fn temp_root(tag: &str) -> PathBuf {
+        let id = NEXT_DIR.fetch_add(1, Ordering::SeqCst);
+        let root =
+            std::env::temp_dir().join(format!("lekis-loudness-{tag}-{}-{id}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        root
+    }
+
+    /// Generate a valid 16-bit PCM stereo WAV file at 44.1 kHz containing a pure sine tone.
+    fn write_sine_wav(path: &Path, sample_rate: u32, duration_ms: u32, freq_hz: f32, amp: f32) {
+        let channels: u16 = 2;
+        let bits_per_sample: u16 = 16;
+        let total_frames = (u64::from(sample_rate) * u64::from(duration_ms) / 1000) as usize;
+        let data_bytes = (total_frames * usize::from(channels) * 2) as u32;
+        let byte_rate = sample_rate * u32::from(channels) * u32::from(bits_per_sample / 8);
+        let block_align = channels * (bits_per_sample / 8);
+
+        let mut buf = Vec::with_capacity(44 + data_bytes as usize);
+        buf.extend_from_slice(b"RIFF");
+        buf.extend_from_slice(&(36 + data_bytes).to_le_bytes());
+        buf.extend_from_slice(b"WAVE");
+        buf.extend_from_slice(b"fmt ");
+        buf.extend_from_slice(&16u32.to_le_bytes());
+        buf.extend_from_slice(&1u16.to_le_bytes()); // PCM
+        buf.extend_from_slice(&channels.to_le_bytes());
+        buf.extend_from_slice(&sample_rate.to_le_bytes());
+        buf.extend_from_slice(&byte_rate.to_le_bytes());
+        buf.extend_from_slice(&block_align.to_le_bytes());
+        buf.extend_from_slice(&bits_per_sample.to_le_bytes());
+        buf.extend_from_slice(b"data");
+        buf.extend_from_slice(&data_bytes.to_le_bytes());
+
+        for i in 0..total_frames {
+            let t = i as f32 / sample_rate as f32;
+            let s = (2.0 * std::f32::consts::PI * freq_hz * t).sin() * amp;
+            let q = (s.clamp(-1.0, 1.0) * i16::MAX as f32).round() as i16;
+            buf.extend_from_slice(&q.to_le_bytes());
+            buf.extend_from_slice(&q.to_le_bytes());
+        }
+        std::fs::write(path, buf).unwrap();
+    }
+
+    struct EventCollector(Mutex<Vec<CoreEvent>>);
+    impl EventListener for EventCollector {
+        fn on_event(&self, event: CoreEvent) {
+            self.0.lock().unwrap().push(event);
+        }
+    }
+
+    #[test]
+    fn join_local_path_normalizes_slashes_and_dot_segments() {
+        let joined = join_local_path("/music/lib", "./Artist//Album/01.wav");
+        assert_eq!(
+            joined,
+            PathBuf::from("/music/lib")
+                .join("Artist")
+                .join("Album")
+                .join("01.wav")
+        );
+
+        let simple = join_local_path("C:\\music", "track.flac");
+        assert_eq!(simple, PathBuf::from("C:\\music").join("track.flac"));
+    }
+
+    #[tokio::test]
+    async fn measure_replaygain_distinguishes_loud_quiet_silent_and_corrupt_audio() {
+        let root = temp_root("measure");
+        let loud_wav = root.join("loud.wav");
+        let quiet_wav = root.join("quiet.wav");
+        let silent_wav = root.join("silent.wav");
+        let corrupt_wav = root.join("corrupt.wav");
+
+        write_sine_wav(&loud_wav, 44_100, 1_500, 1_000.0, 0.8);
+        write_sine_wav(&quiet_wav, 44_100, 1_500, 1_000.0, 0.04);
+        write_sine_wav(&silent_wav, 44_100, 1_000, 1_000.0, 0.0);
+        std::fs::write(&corrupt_wav, b"not a wav file").unwrap();
+
+        let handle = tokio::runtime::Handle::current();
+        let make_media = |p: &Path| MediaSource {
+            track_id: TrackId(1),
+            location: MediaLocation::CachedFile {
+                path: p.to_string_lossy().into_owned(),
+            },
+            duration_hint_ms: 1_500,
+            gain_db: None,
+            range_ms: None,
+        };
+
+        let rg_loud = measure_replaygain_blocking(&make_media(&loud_wav), &handle).unwrap();
+        let rg_quiet = measure_replaygain_blocking(&make_media(&quiet_wav), &handle).unwrap();
+
+        let loud_gain = rg_loud.track_gain_db.unwrap();
+        let quiet_gain = rg_quiet.track_gain_db.unwrap();
+        assert!(
+            (-24.0..-5.0).contains(&loud_gain),
+            "loud sine (-2 dBFS) should need negative ReplayGain, got {loud_gain}"
+        );
+        assert!(
+            quiet_gain > 5.0 && quiet_gain <= 24.0,
+            "quiet sine (-28 dBFS) should need positive ReplayGain, got {quiet_gain}"
+        );
+        assert!(
+            rg_loud.track_peak.unwrap() > rg_quiet.track_peak.unwrap(),
+            "loud peak {:?} should exceed quiet peak {:?}",
+            rg_loud.track_peak,
+            rg_quiet.track_peak
+        );
+        assert!(rg_loud.album_gain_db.is_none());
+        assert!(rg_loud.album_peak.is_none());
+
+        // Pure digital silence has -inf LUFS and must return InvalidArgument.
+        let silent_err =
+            measure_replaygain_blocking(&make_media(&silent_wav), &handle).unwrap_err();
+        assert_eq!(silent_err.code, ErrorCode::InvalidArgument);
+
+        // Corrupt bytes fail cleanly.
+        assert!(measure_replaygain_blocking(&make_media(&corrupt_wav), &handle).is_err());
+
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[tokio::test]
+    async fn scan_missing_loudness_updates_db_skips_failures_and_is_idempotent() {
+        let root = temp_root("scan-batch");
+        let music = root.join("music");
+        std::fs::create_dir_all(&music).unwrap();
+        let ok_wav = music.join("tone.wav");
+        let bad_wav = music.join("corrupt.wav");
+        write_sine_wav(&ok_wav, 44_100, 1_200, 1_000.0, 0.5);
+        std::fs::write(&bad_wav, b"broken audio payload").unwrap();
+
+        let core = LekisCore::with_runtime(
+            CoreConfig::for_tests(&root),
+            PlatformServices::in_memory(),
+            tokio::runtime::Handle::current(),
+        )
+        .unwrap();
+        let events = Arc::new(EventCollector(Mutex::new(Vec::new())));
+        core.add_listener(events.clone());
+
+        let source_id = core
+            .add_source(SourceConfig {
+                id: None,
+                kind: SourceKind::Local,
+                name: "Music".into(),
+                addresses: vec![music.to_string_lossy().into_owned()],
+                root_path: music.to_string_lossy().into_owned(),
+                credential_ref: None,
+                options: BTreeMap::new(),
+                enabled: true,
+            })
+            .await
+            .unwrap();
+
+        core.services
+            .library
+            .upsert_scanned(vec![
+                ScannedFile {
+                    source_id,
+                    path: "tone.wav".into(),
+                    size: std::fs::metadata(&ok_wav).unwrap().len(),
+                    mtime_ms: 1,
+                    tags: ScannedTags {
+                        title: "Valid Tone".into(),
+                        artists: vec!["Synth".into()],
+                        duration_ms: 1_200,
+                        ..Default::default()
+                    },
+                },
+                ScannedFile {
+                    source_id,
+                    path: "corrupt.wav".into(),
+                    size: 20,
+                    mtime_ms: 1,
+                    tags: ScannedTags {
+                        title: "Broken File".into(),
+                        artists: vec!["Synth".into()],
+                        duration_ms: 1_200,
+                        ..Default::default()
+                    },
+                },
+                ScannedFile {
+                    source_id,
+                    path: "missing.wav".into(),
+                    size: 100,
+                    mtime_ms: 1,
+                    tags: ScannedTags {
+                        title: "Missing File".into(),
+                        artists: vec!["Synth".into()],
+                        duration_ms: 1_200,
+                        ..Default::default()
+                    },
+                },
+            ])
+            .await
+            .unwrap();
+
+        let report = core.scan_missing_loudness(50).await.unwrap();
+        assert_eq!(report.scanned, 3);
+        assert_eq!(report.updated, 1);
+        assert_eq!(report.failed, 2);
+
+        // Catalog change event emitted because updated > 0.
+        assert!(events.0.lock().unwrap().iter().any(|e| matches!(
+            e,
+            CoreEvent::LibraryChanged {
+                scope: LibraryScope::Catalog
+            }
+        )));
+
+        // Verify persisted ReplayGain on the valid track.
+        let rows = core
+            .list_tracks(TrackQuery {
+                sort: TrackSort::Title,
+                offset: 0,
+                limit: 10,
+            })
+            .await
+            .unwrap();
+        let valid_row = rows.iter().find(|r| r.title == "Valid Tone").unwrap();
+        let files = core
+            .services
+            .library
+            .track_files(valid_row.id)
+            .await
+            .unwrap();
+        assert!(files[0].replaygain.track_gain_db.is_some());
+        assert!(files[0].replaygain.track_peak.is_some());
+
+        // Second pass skips the already-measured track (only the 2 failed files remain pending).
+        events.0.lock().unwrap().clear();
+        let second = core.scan_missing_loudness(50).await.unwrap();
+        assert_eq!(second.scanned, 2);
+        assert_eq!(second.updated, 0);
+        assert_eq!(second.failed, 2);
+        assert!(
+            events.0.lock().unwrap().is_empty(),
+            "no LibraryChanged event should fire when updated == 0"
+        );
+
+        // Identifying a nonexistent track surfaces NotFound cleanly.
+        let err = core
+            .identify_track_by_fingerprint(TrackId(999_999))
+            .await
+            .unwrap_err();
+        assert_eq!(err.code, ErrorCode::NotFound);
+
+        drop(core);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+}

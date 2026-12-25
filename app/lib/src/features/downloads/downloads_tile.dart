@@ -15,17 +15,14 @@ class _SummaryCard extends StatelessWidget {
         children: [
           SettingsTile(
             icon: Icons.offline_pin_outlined,
-            title: l10n.pick(
-              '已下载 ${state.readyCount} 首',
-              '${state.readyCount} Downloaded',
-            ),
+            title: l10n.arb.downloadsDownloaded2(state.readyCount),
             subtitle: Text(
-              l10n.pick(
-                '共 ${formatBytes(state.totalBytes)}'
-                    '${active > 0 ? ' · $active 首正在下载' : ''}',
-                '${formatBytes(state.totalBytes)} total'
-                    '${active > 0 ? ' · $active downloading' : ''}',
-              ),
+              active > 0
+                  ? l10n.arb.downloadsTotalWithActive(
+                      formatBytes(state.totalBytes),
+                      active,
+                    )
+                  : l10n.arb.downloadsTotalOnly(formatBytes(state.totalBytes)),
             ),
           ),
         ],
@@ -44,21 +41,16 @@ class _DownloadTile extends ConsumerWidget {
     final confirmed = await showLekisPanel<bool>(
       context,
       builder: (context) => LekisPanel(
-        title: l10n.pick('删除下载？', 'Remove Download?'),
-        body: Text(
-          l10n.pick(
-            '“${entry.title}”的缓存文件会被删除，之后需要重新下载。',
-            'The cached file for "${entry.title}" will be deleted and will need to be downloaded again.',
-          ),
-        ),
+        title: l10n.arb.downloadsRemoveDownload2,
+        body: Text(l10n.arb.downloadsTheCachedFileForWill(entry.title)),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).pop(false),
-            child: Text(l10n.pick('取消', 'Cancel')),
+            child: Text(l10n.arb.actionCancel),
           ),
           FilledButton(
             onPressed: () => Navigator.of(context).pop(true),
-            child: Text(l10n.pick('删除', 'Remove')),
+            child: Text(l10n.arb.downloadsRemove),
           ),
         ],
       ),
@@ -77,9 +69,8 @@ class _DownloadTile extends ConsumerWidget {
           ..showSnackBar(
             SnackBar(
               content: Text(
-                context.l10n.pick(
-                  '删除下载失败：${describeCoreError(e)}',
-                  'Failed to remove download: ${describeCoreError(e)}',
+                context.l10n.arb.downloadsFailedToRemoveDownload(
+                  describeCoreError(e),
                 ),
               ),
             ),
@@ -97,9 +88,7 @@ class _DownloadTile extends ConsumerWidget {
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
         ..showSnackBar(
-          SnackBar(
-            content: Text(context.l10n.pick('已复制文件路径', 'File path copied')),
-          ),
+          SnackBar(content: Text(context.l10n.arb.downloadsFilePathCopied)),
         );
     } catch (e) {
       if (!context.mounted) return;
@@ -107,9 +96,7 @@ class _DownloadTile extends ConsumerWidget {
         ..hideCurrentSnackBar()
         ..showSnackBar(
           SnackBar(
-            content: Text(
-              context.l10n.pick('复制路径失败：$e', 'Failed to copy path: $e'),
-            ),
+            content: Text(context.l10n.arb.downloadsFailedToCopyPath(e)),
           ),
         );
     }
@@ -127,31 +114,31 @@ class _DownloadTile extends ConsumerWidget {
           LekisMenuAction(
             'copy-path',
             Icons.copy_rounded,
-            l10n.pick('复制文件路径', 'Copy File Path'),
+            l10n.arb.downloadsCopyFilePath,
           ),
         if (entry.download.cachePath.isNotEmpty && canRevealFiles)
           LekisMenuAction(
             'reveal',
             Icons.folder_open_rounded,
-            l10n.pick('在文件夹中显示', 'Show in Folder'),
+            l10n.arb.downloadsShowInFolder,
           ),
         if (entry.download.cachePath.isNotEmpty && canRevealFiles)
           LekisMenuAction(
             'open-file',
             Icons.open_in_new_rounded,
-            l10n.pick('用其他应用打开', 'Open with Default App'),
+            l10n.arb.downloadsOpenWithDefaultApp,
           ),
         if (track?.albumId != null)
           LekisMenuAction(
             'album',
             Icons.album_outlined,
-            l10n.pick('查看专辑', 'View Album'),
+            l10n.arb.downloadsViewAlbum,
           ),
         if (track != null && track.artists.isNotEmpty)
           LekisMenuAction(
             'artist',
             Icons.person_outline_rounded,
-            l10n.pick('查看艺人', 'View Artist'),
+            l10n.arb.downloadsViewArtist,
           ),
       ],
     );
@@ -165,11 +152,7 @@ class _DownloadTile extends ConsumerWidget {
           ScaffoldMessenger.of(context)
             ..hideCurrentSnackBar()
             ..showSnackBar(
-              SnackBar(
-                content: Text(
-                  l10n.pick('无法打开文件夹', 'Could not open the folder'),
-                ),
-              ),
+              SnackBar(content: Text(l10n.arb.downloadsCouldNotOpenTheFolder)),
             );
         }
       case 'open-file':
@@ -178,9 +161,7 @@ class _DownloadTile extends ConsumerWidget {
           ScaffoldMessenger.of(context)
             ..hideCurrentSnackBar()
             ..showSnackBar(
-              SnackBar(
-                content: Text(l10n.pick('无法打开文件', 'Could not open the file')),
-              ),
+              SnackBar(content: Text(l10n.arb.downloadsCouldNotOpenTheFile)),
             );
         }
       case 'album':
@@ -198,9 +179,7 @@ class _DownloadTile extends ConsumerWidget {
             ..hideCurrentSnackBar()
             ..showSnackBar(
               SnackBar(
-                content: Text(
-                  l10n.pick('资料库里没有这位艺人', 'Artist not found in library'),
-                ),
+                content: Text(l10n.arb.downloadsArtistNotFoundInLibrary),
               ),
             );
           return;
@@ -220,8 +199,8 @@ class _DownloadTile extends ConsumerWidget {
       if (entry.isReady || entry.isActive)
         IconButton(
           tooltip: entry.isActive
-              ? l10n.pick('取消下载', 'Cancel Download')
-              : l10n.pick('播放已下载', 'Play Downloaded'),
+              ? l10n.arb.downloadsCancelDownload
+              : l10n.arb.downloadsPlayDownloaded,
           onPressed: entry.isActive
               ? () => ref
                     .read(downloadsProvider.notifier)
@@ -236,15 +215,15 @@ class _DownloadTile extends ConsumerWidget {
       if (entry.isFailed || entry.isQueued)
         IconButton(
           tooltip: entry.isQueued
-              ? l10n.pick('开始下载', 'Start Download')
-              : l10n.pick('重试', 'Retry'),
+              ? l10n.arb.downloadsStartDownload
+              : l10n.arb.actionRetry,
           onPressed: () =>
               ref.read(downloadsProvider.notifier).retry(entry.trackId),
           icon: const Icon(Icons.refresh_rounded),
         ),
       if (!entry.isActive)
         IconButton(
-          tooltip: l10n.pick('删除下载', 'Remove Download'),
+          tooltip: l10n.arb.downloadsRemoveDownload,
           onPressed: () => _remove(context, ref),
           icon: const Icon(Icons.delete_outline_rounded),
         ),

@@ -93,10 +93,22 @@ pub fn core_version() -> String {
     env!("CARGO_PKG_VERSION").to_string()
 }
 
-/// 同步界面语言到核心，让核心返回给界面的默认名称与提示跟随切换。
+/// 同步界面语言到核心，让核心返回给界面的默认名称与提示跟随切换（旧版双语开关，向后兼容）。
 #[frb(sync)]
 pub fn set_ui_language(english: bool) {
     lekis_types::i18n::set_english(english);
+}
+
+/// 同步完整 4 语种界面区域标签到核心（支持 `zh-CN` / `zh-TW` / `en` / `ja`）。
+#[frb(sync)]
+pub fn set_ui_locale(locale: String) {
+    lekis_types::i18n::set_locale_tag(&locale);
+}
+
+/// 查询核心当前生效的规范化界面语种标签（`"zh-CN"` / `"zh-TW"` / `"en"` / `"ja"`）。
+#[frb(sync)]
+pub fn ui_locale() -> String {
+    lekis_types::i18n::current_locale().as_tag().to_string()
 }
 
 // ---- 诊断日志（SET-03）----
@@ -126,4 +138,41 @@ pub fn is_launch_at_startup_enabled() -> bool {
 pub fn set_launch_at_startup(enabled: bool) -> Result<(), CoreError> {
     crate::windows_startup::set_launch_at_startup(enabled)
         .map_err(|msg| lekis_types::LekisError::new(lekis_types::ErrorCode::Io, msg).into())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::Mutex;
+
+    static LOCALE_LOCK: Mutex<()> = Mutex::new(());
+
+    #[test]
+    fn core_version_and_four_locale_bridge_api() {
+        let _guard = LOCALE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        assert!(!core_version().is_empty());
+
+        set_ui_locale("zh-TW".into());
+        assert_eq!(ui_locale(), "zh-TW");
+        assert!(!lekis_types::i18n::is_english());
+
+        set_ui_locale("ja-JP".into());
+        assert_eq!(ui_locale(), "ja");
+        assert!(lekis_types::i18n::is_english());
+
+        set_ui_locale("en-US".into());
+        assert_eq!(ui_locale(), "en");
+        assert!(lekis_types::i18n::is_english());
+
+        set_ui_language(false);
+        assert_eq!(ui_locale(), "zh-CN");
+        assert!(!lekis_types::i18n::is_english());
+
+        set_ui_language(true);
+        assert_eq!(ui_locale(), "en");
+
+        set_ui_locale("zh-CN".into());
+        clear_logs();
+        assert!(recent_logs(10).is_empty());
+    }
 }

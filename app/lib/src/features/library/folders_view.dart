@@ -129,15 +129,13 @@ class FolderRootsList extends ConsumerWidget {
       data: (roots) {
         if (roots.isEmpty) {
           return LibraryEmptyState(
-            title: context.l10n.pick('还没有可浏览的文件夹', 'No Browsable Folders Yet'),
-            message: context.l10n.pick(
-              '添加并扫描一个音源后，这里会按文件夹显示音乐。',
-              'Add and scan a music source to browse your music by folder.',
-            ),
+            title: context.l10n.arb.libraryNoBrowsableFoldersYet,
+            message: context.l10n.arb.libraryAddAndScanAMusic,
           );
         }
         final sourceById = {
-          for (final s in ref.watch(sourcesProvider).value ?? const <SourceConfigDto>[])
+          for (final s
+              in ref.watch(sourcesProvider).value ?? const <SourceConfigDto>[])
             if (s.id != null) s.id!.toInt(): s,
         };
         return ListView.builder(
@@ -165,15 +163,14 @@ class FolderRootsList extends ConsumerWidget {
               name: root.name,
               count: root.trackCount,
               onBrowseRemote: canBrowseLive
-                  ? () => Navigator.of(
-                      context,
-                    ).push(RemoteSourceBrowserPage.route(source))
+                  ? () =>
+                        Navigator.of(context)
+                            .push(RemoteSourceBrowserPage.route(source))
                   : null,
               onTap: () {
                 if (canBrowseLive && root.trackCount == 0) {
-                  Navigator.of(
-                    context,
-                  ).push(RemoteSourceBrowserPage.route(source));
+                  Navigator.of(context)
+                      .push(RemoteSourceBrowserPage.route(source));
                 } else {
                   onOpen(root);
                 }
@@ -291,9 +288,9 @@ class _FolderChildren extends StatelessWidget {
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: LekisSpacing.sm),
           child: Text(
-            context.l10n.pick(
-              '${listing.folders.length} 个文件夹 · 本目录 ${listing.trackCount} 首',
-              '${listing.folders.length} folders · ${listing.trackCount} songs here',
+            context.l10n.arb.libraryFoldersSongsHere(
+              listing.folders.length,
+              listing.trackCount,
             ),
             style: theme.textTheme.bodySmall?.copyWith(
               color: colors.onSurfaceVariant,
@@ -306,7 +303,7 @@ class _FolderChildren extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.all(LekisSpacing.sm),
             child: Text(
-              context.l10n.pick('没有子文件夹', 'No subfolders'),
+              context.l10n.arb.libraryNoSubfolders,
               style: theme.textTheme.bodyMedium?.copyWith(
                 color: colors.onSurfaceVariant,
               ),
@@ -360,7 +357,7 @@ class FolderBreadcrumb extends StatelessWidget {
     );
 
     final children = <Widget>[
-      crumb(context.l10n.pick('音源', 'Sources'), onRoots),
+      crumb(context.l10n.arb.navSources, onRoots),
       Icon(
         Icons.chevron_right_rounded,
         size: LekisSpacing.lg,
@@ -552,7 +549,7 @@ class _FolderHeader extends ConsumerWidget {
           const SizedBox(height: LekisSpacing.xxs),
           listing.when(
             loading: () => Text(
-              context.l10n.pick('正在读取文件夹…', 'Loading folder…'),
+              context.l10n.arb.libraryLoadingFolder,
               style: theme.textTheme.bodySmall?.copyWith(
                 color: colors.onSurfaceVariant,
               ),
@@ -567,14 +564,11 @@ class _FolderHeader extends ConsumerWidget {
                 children: [
                   Text(
                     onOpen != null
-                        ? context.l10n.pick(
-                            '${listing.folders.length} 个文件夹 · 本目录 ${listing.trackCount} 首',
-                            '${listing.folders.length} folders · ${listing.trackCount} songs here',
+                        ? context.l10n.arb.libraryFoldersSongsHere(
+                            listing.folders.length,
+                            listing.trackCount,
                           )
-                        : context.l10n.pick(
-                            '本目录 ${listing.trackCount} 首',
-                            '${listing.trackCount} songs here',
-                          ),
+                        : context.l10n.arb.librarySongsHere(listing.trackCount),
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: colors.onSurfaceVariant,
                       fontFeatures: LekisText.tabularFigures,
@@ -595,7 +589,7 @@ class _FolderHeader extends ConsumerWidget {
                   ] else if (onOpen != null) ...[
                     const SizedBox(height: LekisSpacing.xs),
                     Text(
-                      context.l10n.pick('没有子文件夹', 'No subfolders'),
+                      context.l10n.arb.libraryNoSubfolders,
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: colors.onSurfaceVariant,
                       ),
@@ -627,7 +621,7 @@ class _PlayFolderButton extends ConsumerWidget {
           ? null
           : () => _playFolder(context, ref, location.sourceId, location.path),
       icon: const Icon(Icons.play_arrow_rounded),
-      label: Text(context.l10n.pick('播放文件夹', 'Play Folder')),
+      label: Text(context.l10n.arb.libraryPlayFolder),
     );
   }
 }
@@ -649,12 +643,7 @@ Future<void> _playFolder(
       if (listing.trackCount == 0) {
         ScaffoldMessenger.maybeOf(context)?.showSnackBar(
           SnackBar(
-            content: Text(
-              context.l10n.pick(
-                '这个文件夹没有直属曲目',
-                'No songs directly in this folder',
-              ),
-            ),
+            content: Text(context.l10n.arb.libraryNoSongsDirectlyInThis),
           ),
         );
         return;
@@ -671,11 +660,7 @@ Future<void> _playFolder(
   final ok = await ref.read(playerActionsProvider).playFolder(sourceId, path);
   if (!ok && context.mounted) {
     ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-      SnackBar(
-        content: Text(
-          context.l10n.pick('无法播放这个文件夹', 'Cannot play this folder'),
-        ),
-      ),
+      SnackBar(content: Text(context.l10n.arb.libraryCannotPlayThisFolder)),
     );
   }
 }
@@ -726,7 +711,7 @@ class _FolderRow extends ConsumerWidget {
                 Text(
                   count == 0 && onBrowseRemote != null
                       ? SourcesStrings.scanModeManual
-                      : context.l10n.pick('$count 首', '$count songs'),
+                      : context.l10n.arb.librarySongs4(count),
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: colors.onSurfaceVariant,
                     fontFeatures: LekisText.tabularFigures,
@@ -740,14 +725,11 @@ class _FolderRow extends ConsumerWidget {
                   ),
                 LibraryBrowseMenu(
                   title: name,
-                  subtitle: context.l10n.pick('$count 首歌曲', '$count songs'),
-                  openLabel: context.l10n.pick('打开文件夹', 'Open folder'),
+                  subtitle: context.l10n.arb.librarySongs5(count),
+                  openLabel: context.l10n.arb.libraryOpenFolder,
                   icon: Icons.folder_open_rounded,
                   onOpen: onTap,
-                  playLabel: context.l10n.pick(
-                    '播放本层歌曲',
-                    'Play songs in this folder',
-                  ),
+                  playLabel: context.l10n.arb.libraryPlaySongsInThisFolder,
                   onPlay: count == 0
                       ? null
                       : () => _playFolder(
@@ -789,10 +771,7 @@ class _NoDirectTracks extends StatelessWidget {
           ),
           const SizedBox(height: LekisSpacing.sm),
           Text(
-            context.l10n.pick(
-              '这个文件夹没有直属曲目',
-              'No songs directly in this folder',
-            ),
+            context.l10n.arb.libraryNoSongsDirectlyInThis,
             style: Theme.of(context).textTheme.bodyMedium
                 ?.copyWith(color: colors.onSurfaceVariant),
           ),
@@ -814,14 +793,14 @@ class _InlineError extends StatelessWidget {
       children: [
         Expanded(
           child: Text(
-            context.l10n.pick('读取文件夹失败', 'Failed to read folder'),
+            context.l10n.arb.sourcesBrowseFailed,
             style: Theme.of(context).textTheme.bodySmall
                 ?.copyWith(color: colors.danger),
           ),
         ),
         TextButton(
           onPressed: onRetry,
-          child: Text(context.l10n.pick('重试', 'Retry')),
+          child: Text(context.l10n.arb.actionRetry),
         ),
       ],
     );
@@ -845,10 +824,7 @@ class _PickPrompt extends StatelessWidget {
           ),
           const SizedBox(height: LekisSpacing.sm),
           Text(
-            context.l10n.pick(
-              '选择一个音源，按文件夹浏览',
-              'Select a source to browse by folder',
-            ),
+            context.l10n.arb.librarySelectASourceToBrowse,
             style: Theme.of(context).textTheme.bodyLarge
                 ?.copyWith(color: colors.onSurfaceVariant),
           ),

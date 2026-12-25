@@ -4,8 +4,8 @@
 
 | 平台 | 对应文件 |
 |---|---|
-| Flutter（所有平台） | [`app/lib/src/theme/tokens.dart`](../app/lib/src/theme/tokens.dart) |
+| Flutter（Android / Windows / Linux / macOS） | [`app/lib/src/theme/tokens.dart`](../app/lib/src/theme/tokens.dart) |
 
-现在是手动同步：改 `tokens.json` 的 PR 必须同时改 `tokens.dart`。
+一致性由自动化测试 [`app/test/theme/design_tokens_parity_test.dart`](../app/test/theme/design_tokens_parity_test.dart) 守护：修改 `tokens.json` 或 `tokens.dart` 时必须保持同步，否则 CI 的 `flutter test` 会失败。
 
 视觉方向：月夜靛紫 + 月光金，内容第一。

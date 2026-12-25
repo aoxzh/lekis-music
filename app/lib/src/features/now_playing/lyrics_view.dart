@@ -49,10 +49,7 @@ class LyricsView extends ConsumerWidget {
         key: const ValueKey('idle'),
         icon: Icons.lyrics_outlined,
         title: l10n.noLyrics,
-        detail: l10n.pick(
-          '开始播放后会在这里显示歌词',
-          'Lyrics will appear once playback starts',
-        ),
+        detail: l10n.arb.nowPlayingLyricsWillAppearOncePlayback,
       );
     }
     // Keep the next track's lyrics warm while this pane is visible.
@@ -86,10 +83,7 @@ class LyricsView extends ConsumerWidget {
         key: const ValueKey('error'),
         icon: Icons.lyrics_outlined,
         title: l10n.noLyrics,
-        detail: l10n.pick(
-          '查找歌词时出了点问题',
-          'Something went wrong while fetching lyrics',
-        ),
+        detail: l10n.arb.nowPlayingSomethingWentWrongWhileFetching,
         onSearch: () => showLyricsEditor(context, ref, trackId),
       ),
       data: (parsed) {
@@ -100,10 +94,7 @@ class LyricsView extends ConsumerWidget {
             key: const ValueKey('empty'),
             icon: Icons.lyrics_outlined,
             title: l10n.noLyrics,
-            detail: l10n.pick(
-              '还没有选用歌词。可以查看候选版本，或重新搜索。',
-              'No lyrics selected. Check available versions or search again.',
-            ),
+            detail: l10n.arb.nowPlayingNoLyricsSelectedCheckAvailable,
             onSearch: () => showLyricsEditor(context, ref, trackId),
           );
         }
@@ -117,8 +108,8 @@ class LyricsView extends ConsumerWidget {
             'false';
         final effectiveParsed =
             (showTranslation && aiTranslation != null && !aiHidden)
-                ? parseAiTranslatedLyrics(parsed, aiTranslation)
-                : parsed;
+            ? parseAiTranslatedLyrics(parsed, aiTranslation)
+            : parsed;
         aiActive = showTranslation && aiTranslation != null && !aiHidden;
         final display =
             showTranslation ||
@@ -262,10 +253,10 @@ class _LyricsSourceBadge extends StatelessWidget {
     final theme = Theme.of(context);
     final l10n = context.l10n;
     final sourceLabel = switch (source) {
-      'embedded' => l10n.pick('内嵌歌词', 'Embedded'),
-      'sidecar' => l10n.pick('同名文件', 'Sidecar'),
-      'lrclib' => l10n.pick('在线歌词', 'Online'),
-      'manual' => l10n.pick('手动编辑', 'Manual'),
+      'embedded' => l10n.arb.nowPlayingEmbedded,
+      'sidecar' => l10n.arb.nowPlayingSidecar,
+      'lrclib' => l10n.arb.nowPlayingOnline,
+      'manual' => l10n.arb.nowPlayingManual,
       _ => l10n.lyricsSourceName(source),
     };
     final formatLabel = switch (format) {
@@ -328,9 +319,8 @@ class _LyricsOffsetBar extends ConsumerWidget {
         ..showSnackBar(
           SnackBar(
             content: Text(
-              context.l10n.pick(
-                '调整歌词偏移失败：${describeCoreErrorDetail(e)}',
-                'Failed to adjust lyrics offset: ${describeCoreErrorDetail(e)}',
+              context.l10n.arb.nowPlayingFailedToAdjustLyricsOffset(
+                describeCoreErrorDetail(e),
               ),
             ),
           ),
@@ -360,7 +350,7 @@ class _LyricsOffsetBar extends ConsumerWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             IconButton(
-              tooltip: l10n.pick('歌词提前 0.5 秒', 'Lyrics 0.5s earlier'),
+              tooltip: l10n.arb.nowPlayingLyricsN0N5sEarlier,
               constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
               padding: EdgeInsets.zero,
               iconSize: 18,
@@ -381,7 +371,7 @@ class _LyricsOffsetBar extends ConsumerWidget {
               ),
             ),
             IconButton(
-              tooltip: l10n.pick('歌词延后 0.5 秒', 'Lyrics 0.5s later'),
+              tooltip: l10n.arb.nowPlayingLyricsN0N5sLater,
               constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
               padding: EdgeInsets.zero,
               iconSize: 18,
@@ -391,7 +381,7 @@ class _LyricsOffsetBar extends ConsumerWidget {
               icon: const Icon(Icons.fast_forward_rounded),
             ),
             IconButton(
-              tooltip: l10n.pick('重置歌词偏移', 'Reset lyrics offset'),
+              tooltip: l10n.arb.nowPlayingResetLyricsOffset,
               constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
               padding: EdgeInsets.zero,
               iconSize: 18,
@@ -466,7 +456,7 @@ class _SearchingState extends State<_Searching> {
             color: fg.withValues(alpha: LekisType.lyricsInactiveOpacity * 2),
           ),
         ),
-        title: context.l10n.pick('正在查找歌词…', 'Searching for lyrics…'),
+        title: context.l10n.arb.nowPlayingSearchingForLyrics,
       ),
     );
   }
@@ -502,7 +492,7 @@ class _Message extends StatelessWidget {
           : TextButton(
               style: TextButton.styleFrom(foregroundColor: fg),
               onPressed: onSearch,
-              child: Text(context.l10n.pick('查找歌词版本', 'Find lyrics versions')),
+              child: Text(context.l10n.arb.nowPlayingFindLyricsVersions),
             ),
     );
   }
@@ -586,10 +576,7 @@ class _PlainLyrics extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
-              context.l10n.pick(
-                '歌词未与播放同步',
-                'Lyrics are not synced with playback',
-              ),
+              context.l10n.arb.nowPlayingLyricsAreNotSyncedWith,
               style: theme.textTheme.labelSmall?.copyWith(
                 color: theme.colorScheme.onSurface.withValues(
                   alpha: LekisType.lyricsInactiveOpacity,

@@ -9,9 +9,7 @@ extension _QueuePanelActions on _QueuePanelState {
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
         ..showSnackBar(
-          SnackBar(
-            content: Text(context.l10n.pick('没有未播放的曲目', 'No upcoming tracks')),
-          ),
+          SnackBar(content: Text(context.l10n.arb.playerNoUpcomingTracks)),
         );
       return;
     }
@@ -19,21 +17,16 @@ extension _QueuePanelActions on _QueuePanelState {
     final confirmed = await showLekisPanel<bool>(
       context,
       builder: (dialog) => LekisPanel(
-        title: context.l10n.pick('清除未播放曲目？', 'Clear upcoming tracks?'),
-        body: Text(
-          context.l10n.pick(
-            '将移除当前曲目之后的 $count 首，当前播放不会停止。',
-            'This removes the $count tracks after the current one; playback keeps going.',
-          ),
-        ),
+        title: context.l10n.arb.playerClearUpcomingTracks,
+        body: Text(context.l10n.arb.playerThisRemovesTheTracksAfter(count)),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(dialog).pop(false),
-            child: Text(context.l10n.pick('取消', 'Cancel')),
+            child: Text(context.l10n.arb.actionCancel),
           ),
           FilledButton(
             onPressed: () => Navigator.of(dialog).pop(true),
-            child: Text(context.l10n.pick('清除', 'Clear')),
+            child: Text(context.l10n.arb.playlistClearSearch),
           ),
         ],
       ),
@@ -56,11 +49,8 @@ extension _QueuePanelActions on _QueuePanelState {
             SnackBar(
               content: Text(
                 failed == 0
-                    ? context.l10n.pick('已清除未播放曲目', 'Upcoming tracks cleared')
-                    : context.l10n.pick(
-                        '已清除，$failed 首失败',
-                        'Cleared with $failed failures',
-                      ),
+                    ? context.l10n.arb.playerUpcomingTracksCleared
+                    : context.l10n.arb.playerClearedWithFailures(failed),
               ),
             ),
           );
@@ -71,9 +61,7 @@ extension _QueuePanelActions on _QueuePanelState {
           ..hideCurrentSnackBar()
           ..showSnackBar(
             SnackBar(
-              content: Text(
-                context.l10n.pick('清除队列失败：$e', 'Failed to clear queue: $e'),
-              ),
+              content: Text(context.l10n.arb.playerFailedToClearQueue(e)),
             ),
           );
       }
@@ -89,9 +77,7 @@ extension _QueuePanelActions on _QueuePanelState {
         ..hideCurrentSnackBar()
         ..showSnackBar(
           SnackBar(
-            content: Text(
-              context.l10n.pick('没有足够的未播放曲目', 'Not enough upcoming tracks'),
-            ),
+            content: Text(context.l10n.arb.playerNotEnoughUpcomingTracks),
           ),
         );
       return;
@@ -100,21 +86,16 @@ extension _QueuePanelActions on _QueuePanelState {
     final confirmed = await showLekisPanel<bool>(
       context,
       builder: (dialog) => LekisPanel(
-        title: context.l10n.pick('打乱未播放曲目？', 'Shuffle upcoming tracks?'),
-        body: Text(
-          context.l10n.pick(
-            '将随机重排当前曲目之后的 $count 首，当前播放不会中断。',
-            'This randomly reorders the $count tracks after the current one; playback keeps going.',
-          ),
-        ),
+        title: context.l10n.arb.playerShuffleUpcomingTracks,
+        body: Text(context.l10n.arb.playerThisRandomlyReordersTheTracks(count)),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(dialog).pop(false),
-            child: Text(context.l10n.pick('取消', 'Cancel')),
+            child: Text(context.l10n.arb.actionCancel),
           ),
           FilledButton(
             onPressed: () => Navigator.of(dialog).pop(true),
-            child: Text(context.l10n.pick('打乱', 'Shuffle')),
+            child: Text(context.l10n.arb.playerShuffle),
           ),
         ],
       ),
@@ -140,14 +121,8 @@ extension _QueuePanelActions on _QueuePanelState {
             SnackBar(
               content: Text(
                 failed == 0
-                    ? context.l10n.pick(
-                        '已打乱 $count 首',
-                        'Shuffled $count tracks',
-                      )
-                    : context.l10n.pick(
-                        '已打乱，$failed 首失败',
-                        'Shuffled with $failed failures',
-                      ),
+                    ? context.l10n.arb.playerShuffledTracks(count)
+                    : context.l10n.arb.playerShuffledWithFailures(failed),
               ),
             ),
           );
@@ -158,9 +133,7 @@ extension _QueuePanelActions on _QueuePanelState {
           ..hideCurrentSnackBar()
           ..showSnackBar(
             SnackBar(
-              content: Text(
-                context.l10n.pick('打乱队列失败：$e', 'Failed to shuffle queue: $e'),
-              ),
+              content: Text(context.l10n.arb.playerFailedToShuffleQueue(e)),
             ),
           );
       }
@@ -176,7 +149,7 @@ extension _QueuePanelActions on _QueuePanelState {
     final progress = ValueNotifier<int>(0);
     final closeProgress = showProgressPanel(
       context,
-      title: context.l10n.pick('正在检查队列', 'Checking Queue'),
+      title: context.l10n.arb.playerCheckingQueue,
       progress: progress,
       builder: (done) => Column(
         mainAxisSize: MainAxisSize.min,
@@ -219,9 +192,7 @@ extension _QueuePanelActions on _QueuePanelState {
           ..hideCurrentSnackBar()
           ..showSnackBar(
             SnackBar(
-              content: Text(
-                context.l10n.pick('检查队列失败：$e', 'Failed to check queue: $e'),
-              ),
+              content: Text(context.l10n.arb.playerFailedToCheckQueue(e)),
             ),
           );
       }
@@ -235,9 +206,7 @@ extension _QueuePanelActions on _QueuePanelState {
         ..hideCurrentSnackBar()
         ..showSnackBar(
           SnackBar(
-            content: Text(
-              context.l10n.pick('队列里没有重复曲目', 'No duplicate queue tracks'),
-            ),
+            content: Text(context.l10n.arb.playerNoDuplicateQueueTracks),
           ),
         );
       return;
@@ -246,21 +215,20 @@ extension _QueuePanelActions on _QueuePanelState {
     final confirmed = await showLekisPanel<bool>(
       context,
       builder: (dialog) => LekisPanel(
-        title: context.l10n.pick('移除重复曲目？', 'Remove duplicate tracks?'),
+        title: context.l10n.arb.playerRemoveDuplicateTracks,
         body: Text(
-          context.l10n.pick(
-            '将移除 ${duplicates.length} 个重复条目，每个曲目保留第一次出现；正在播放的曲目不会移除。',
-            'This removes ${duplicates.length} duplicate entries, keeping the first occurrence of each track; the currently playing track is never removed.',
+          context.l10n.arb.playerThisRemovesDuplicateEntriesKeeping(
+            duplicates.length,
           ),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(dialog).pop(false),
-            child: Text(context.l10n.pick('取消', 'Cancel')),
+            child: Text(context.l10n.arb.actionCancel),
           ),
           FilledButton(
             onPressed: () => Navigator.of(dialog).pop(true),
-            child: Text(context.l10n.pick('移除', 'Remove')),
+            child: Text(context.l10n.arb.pluginConfirmRemove),
           ),
         ],
       ),
@@ -285,14 +253,8 @@ extension _QueuePanelActions on _QueuePanelState {
           SnackBar(
             content: Text(
               failed == 0
-                  ? context.l10n.pick(
-                      '已移除 $removed 个重复条目',
-                      'Removed $removed duplicate entries',
-                    )
-                  : context.l10n.pick(
-                      '已移除 $removed 个，$failed 个失败',
-                      'Removed $removed; $failed failed',
-                    ),
+                  ? context.l10n.arb.playerRemovedDuplicateEntries(removed)
+                  : context.l10n.arb.playerRemovedFailed(removed, failed),
             ),
           ),
         );
@@ -337,24 +299,24 @@ extension _QueuePanelActions on _QueuePanelState {
         LekisMenuAction(
           _QueueRowAction.album,
           Icons.album_outlined,
-          l10n.pick('查看专辑', 'View Album'),
+          l10n.arb.downloadsViewAlbum,
         ),
       if (row.artistLine.isNotEmpty)
         LekisMenuAction(
           _QueueRowAction.artist,
           Icons.person_outline_rounded,
-          l10n.pick('查看艺人', 'View Artist'),
+          l10n.arb.downloadsViewArtist,
         ),
       LekisMenuAction(
         _QueueRowAction.love,
         loved ? Icons.favorite_rounded : Icons.favorite_border_rounded,
-        loved ? l10n.pick('取消喜欢', 'Unlike') : l10n.pick('喜欢', 'Like'),
+        loved ? l10n.arb.libraryUnlike : l10n.arb.libraryLike,
         startsGroup: true,
       ),
       LekisMenuAction(
         _QueueRowAction.playlist,
         Icons.playlist_add_rounded,
-        l10n.pick('添加到歌单', 'Add to Playlist'),
+        l10n.arb.playlistAddToPlaylist,
       ),
       if (!row.isLocal || downloadState != null)
         LekisMenuAction(_QueueRowAction.download, switch (downloadState) {
@@ -367,32 +329,32 @@ extension _QueuePanelActions on _QueuePanelState {
       LekisMenuAction(
         _QueueRowAction.up,
         Icons.keyboard_arrow_up_rounded,
-        l10n.pick('上移', 'Move up'),
+        l10n.arb.playerMoveUp,
         enabled: index > 0,
         startsGroup: true,
       ),
       LekisMenuAction(
         _QueueRowAction.down,
         Icons.keyboard_arrow_down_rounded,
-        l10n.pick('下移', 'Move down'),
+        l10n.arb.playerMoveDown,
         enabled: index + 1 < length,
       ),
       LekisMenuAction(
         _QueueRowAction.top,
         Icons.vertical_align_top_rounded,
-        l10n.pick('移到顶部', 'Move to top'),
+        l10n.arb.playerMoveToTop,
         enabled: index > 0,
       ),
       LekisMenuAction(
         _QueueRowAction.bottom,
         Icons.vertical_align_bottom_rounded,
-        l10n.pick('移到底部', 'Move to bottom'),
+        l10n.arb.playerMoveToBottom,
         enabled: index + 1 < length,
       ),
       LekisMenuAction(
         _QueueRowAction.remove,
         Icons.close_rounded,
-        l10n.pick('从队列移除', 'Remove from Queue'),
+        l10n.arb.playerRemoveFromQueue,
         destructive: true,
         startsGroup: true,
       ),
@@ -422,12 +384,7 @@ extension _QueuePanelActions on _QueuePanelState {
             ..hideCurrentSnackBar()
             ..showSnackBar(
               SnackBar(
-                content: Text(
-                  l10n.pick(
-                    '更新收藏失败，请稍后再试',
-                    'Failed to update favorite, please try again later',
-                  ),
-                ),
+                content: Text(l10n.arb.libraryFailedToUpdateFavoritePlease),
               ),
             );
         }
@@ -449,14 +406,7 @@ extension _QueuePanelActions on _QueuePanelState {
         if (latest.queueVersion != shownVersion ||
             latest.queueLength != length) {
           messenger.showSnackBar(
-            SnackBar(
-              content: Text(
-                l10n.pick(
-                  '队列已变化，请重新选择曲目',
-                  'Queue changed. Select the track again.',
-                ),
-              ),
-            ),
+            SnackBar(content: Text(l10n.arb.playerQueueChangedSelectTheTrack)),
           );
           return;
         }
@@ -483,9 +433,7 @@ extension _QueuePanelActions on _QueuePanelState {
         messenger
           ..hideCurrentSnackBar()
           ..showSnackBar(
-            SnackBar(
-              content: Text(l10n.pick('这首歌没有关联专辑', 'This track has no album')),
-            ),
+            SnackBar(content: Text(l10n.arb.playerThisTrackHasNoAlbum)),
           );
         return;
       }
@@ -495,9 +443,7 @@ extension _QueuePanelActions on _QueuePanelState {
       messenger
         ..hideCurrentSnackBar()
         ..showSnackBar(
-          SnackBar(
-            content: Text(l10n.pick('打开专辑失败：$e', 'Failed to open album: $e')),
-          ),
+          SnackBar(content: Text(l10n.arb.playerFailedToOpenAlbum(e))),
         );
     }
   }
@@ -515,11 +461,7 @@ extension _QueuePanelActions on _QueuePanelState {
         messenger
           ..hideCurrentSnackBar()
           ..showSnackBar(
-            SnackBar(
-              content: Text(
-                l10n.pick('资料库里没有这位艺人', 'Artist not found in library'),
-              ),
-            ),
+            SnackBar(content: Text(l10n.arb.downloadsArtistNotFoundInLibrary)),
           );
         return;
       }
@@ -529,9 +471,7 @@ extension _QueuePanelActions on _QueuePanelState {
       messenger
         ..hideCurrentSnackBar()
         ..showSnackBar(
-          SnackBar(
-            content: Text(l10n.pick('打开艺人失败：$e', 'Failed to open artist: $e')),
-          ),
+          SnackBar(content: Text(l10n.arb.playerFailedToOpenArtist(e))),
         );
     }
   }
@@ -541,21 +481,16 @@ extension _QueuePanelActions on _QueuePanelState {
     final confirmed = await showLekisPanel<bool>(
       context,
       builder: (dialog) => LekisPanel(
-        title: l10n.pick('清空播放队列？', 'Clear the queue?'),
-        body: Text(
-          l10n.pick(
-            '队列和当前播放都会停止。',
-            'The queue and current playback will stop.',
-          ),
-        ),
+        title: l10n.arb.playerClearTheQueue,
+        body: Text(l10n.arb.playerTheQueueAndCurrentPlayback),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(dialog).pop(false),
-            child: Text(l10n.pick('取消', 'Cancel')),
+            child: Text(l10n.arb.actionCancel),
           ),
           FilledButton(
             onPressed: () => Navigator.of(dialog).pop(true),
-            child: Text(l10n.pick('清空', 'Clear')),
+            child: Text(l10n.arb.cmdPaletteClear),
           ),
         ],
       ),
@@ -571,17 +506,16 @@ extension _QueuePanelActions on _QueuePanelState {
     final l10n = context.l10n;
     final name = await askPlaylistName(
       context,
-      title: l10n.pick('保存为歌单', 'Save as Playlist'),
-      initial:
-          "${l10n.pick('播放队列', 'Queue')} ${DateTime.now().toString().substring(0, 16)}",
-      confirm: l10n.pick('保存', 'Save'),
+      title: l10n.arb.playlistSaveAsPlaylist,
+      initial: '${l10n.queue} ${DateTime.now().toString().substring(0, 16)}',
+      confirm: l10n.arb.actionSave,
     );
     if (name == null || name.isEmpty || !context.mounted) return;
     if (!mounted) return;
     final progress = ValueNotifier<int>(0);
     final closeProgress = showProgressPanel(
       context,
-      title: l10n.pick('正在保存歌单', 'Saving Playlist'),
+      title: l10n.arb.playlistSavingPlaylist,
       progress: progress,
       builder: (done) => Column(
         mainAxisSize: MainAxisSize.min,
@@ -630,16 +564,10 @@ extension _QueuePanelActions on _QueuePanelState {
             SnackBar(
               content: Text(
                 saved == 0
-                    ? l10n.pick('没有可保存的曲目', 'No tracks could be saved')
+                    ? l10n.arb.playerNoTracksCouldBeSaved
                     : failed == 0
-                    ? l10n.pick(
-                        '已保存 $saved 首到歌单「$name」',
-                        'Saved $saved tracks to "$name"',
-                      )
-                    : l10n.pick(
-                        '已保存 $saved 首到歌单「$name」，$failed 首失败',
-                        'Saved $saved tracks to "$name"; $failed failed',
-                      ),
+                    ? l10n.arb.playerSavedTracksTo(saved, name)
+                    : l10n.arb.playerSavedTracksToFailed(saved, name, failed),
               ),
             ),
           );
@@ -649,11 +577,7 @@ extension _QueuePanelActions on _QueuePanelState {
         ScaffoldMessenger.of(context)
           ..hideCurrentSnackBar()
           ..showSnackBar(
-            SnackBar(
-              content: Text(
-                l10n.pick('保存歌单失败：$e', 'Failed to save playlist: $e'),
-              ),
-            ),
+            SnackBar(content: Text(l10n.arb.playerFailedToSavePlaylist(e))),
           );
       }
     } finally {
@@ -681,14 +605,8 @@ extension _QueuePanelActions on _QueuePanelState {
           SnackBar(
             content: Text(
               length > limit
-                  ? l10n.pick(
-                      '已复制前 $limit 首（共 $length 首）',
-                      'Copied first $limit of $length tracks',
-                    )
-                  : l10n.pick(
-                      '已复制队列（$length 首）',
-                      'Copied $length queue tracks',
-                    ),
+                  ? l10n.arb.playerCopiedFirstOfTracks(limit, length)
+                  : l10n.arb.playerCopiedQueueTracks(length),
             ),
           ),
         );
@@ -697,9 +615,7 @@ extension _QueuePanelActions on _QueuePanelState {
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
         ..showSnackBar(
-          SnackBar(
-            content: Text(l10n.pick('复制队列失败：$e', 'Failed to copy queue: $e')),
-          ),
+          SnackBar(content: Text(l10n.arb.playerFailedToCopyQueue(e))),
         );
     }
   }

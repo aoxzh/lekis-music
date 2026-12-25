@@ -198,7 +198,7 @@ class PlayerBar extends ConsumerWidget {
             ),
           IconButton(
             key: const ValueKey('player-bar.fullscreen-stage'),
-            tooltip: context.l10n.pick('全屏舞台 (F11)', 'Fullscreen Stage (F11)'),
+            tooltip: context.l10n.arb.playerFullscreenStageF11,
             constraints: const BoxConstraints(minWidth: 38, minHeight: 38),
             onPressed: !hasTrack
                 ? null
@@ -330,8 +330,8 @@ class _ExclusiveModeButton extends ConsumerWidget {
     final exclusive = output.mode == OutputModeDto.exclusive;
     return _BarToggle(
       tooltip: exclusive
-          ? context.l10n.pick('关闭独占模式', 'Disable exclusive mode')
-          : context.l10n.pick('开启独占模式', 'Enable exclusive mode'),
+          ? context.l10n.arb.playerDisableExclusiveMode
+          : context.l10n.arb.playerEnableExclusiveMode,
       icon: Icons.high_quality_outlined,
       selectedIcon: Icons.high_quality_rounded,
       selected: exclusive,
@@ -348,9 +348,7 @@ class _ExclusiveModeButton extends ConsumerWidget {
             ..hideCurrentSnackBar()
             ..showSnackBar(
               SnackBar(
-                content: Text(
-                  context.l10n.pick('切换输出模式失败', 'Failed to switch output mode'),
-                ),
+                content: Text(context.l10n.arb.playerFailedToSwitchOutputMode),
               ),
             );
         }
@@ -381,7 +379,7 @@ class _OutputDeviceButton extends ConsumerWidget {
           LekisMenuAction(
             _systemDefault,
             Icons.speaker_group_outlined,
-            context.l10n.pick('跟随系统默认', 'System default'),
+            context.l10n.arb.playerSystemDefault,
             selected: state.selectedDeviceId == null,
           ),
           for (final (index, device) in state.devices.indexed)
@@ -406,10 +404,7 @@ class _OutputDeviceButton extends ConsumerWidget {
             ..showSnackBar(
               SnackBar(
                 content: Text(
-                  context.l10n.pick(
-                    '切换输出设备失败',
-                    'Failed to switch output device',
-                  ),
+                  context.l10n.arb.playerFailedToSwitchOutputDevice,
                 ),
               ),
             );
@@ -440,7 +435,7 @@ class _NowPlayingLink extends StatelessWidget {
     );
     if (!enabled) return link;
     return Tooltip(
-      message: context.l10n.pick('打开播放页', 'Open Now Playing'),
+      message: context.l10n.arb.playerOpenNowPlaying,
       waitDuration: LekisMotion.slow,
       child: link,
     );
@@ -561,11 +556,10 @@ class _VolumePopoverButtonState extends ConsumerState<_VolumePopoverButton> {
                                   quarterTurns: 3,
                                   child: LekisSlider(
                                     value: currentVol,
-                                    semanticFormatterCallback: (v) =>
-                                        context.l10n.pick(
-                                          '音量 ${(v * 100).round()}%',
-                                          'Volume ${(v * 100).round()}%',
-                                        ),
+                                    semanticFormatterCallback: (v) => context
+                                        .l10n
+                                        .arb
+                                        .playerVolume((v * 100).round()),
                                     onChanged: (v) => ref
                                         .read(playerActionsProvider)
                                         .setVolume(v),

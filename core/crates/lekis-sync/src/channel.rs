@@ -1,76 +1,46 @@
-//! 同步通道（SYN-02~05）。
+//! 同步通道（SYN-02~07）。
 //!
 //! | 通道 | 说明 | 阶段 |
 //! |---|---|---|
-//! | NAS 同步目录 | `.lekis/sync/<device_id>/<日期>.log.zst`，每台设备只写自己的目录 | Beta |
+//! | NAS 同步目录 | `.lekis/sync/<device_id>/` 分段日志 + 定期快照压缩 + 可选 E2EE | 1.5 |
 //! | 局域网 P2P | mDNS 发现 + 扫码配对 + 端到端加密 | 1.x |
 //! | Headless 节点 | 节点作为同步中枢 | 1.0 |
 //! | 用户云盘 | iCloud / OneDrive / Google Drive 上的文件夹 | 1.x |
 //!
 //! # NAS 同步目录通道
 //!
-//! 所有设备共享一个目录（NAS、移动硬盘、云盘同步文件夹都行），每台设备**只往自己的目录追加**，
+//! 所有设备共享一个目录（NAS、移动硬盘、云盘同步文件夹都行），每台设备**只往自己的目录写**，
 //! 所以不存在写冲突：谁的时间线谁负责。读取方扫所有设备目录，按 HLC 过滤出没见过的操作。
 //!
-//! ## 文件布局
+//! ## 文件布局（SYN-05 分段日志 + 快照压缩）
 //!
 //! ```text
 //! <共享根目录>/
 //!   .lekis/
 //!     sync/
-//!       <device_id>/                 # 一台设备一个目录，只有该设备会写
-//!         20260101.log.zst           # 按天切分，文件名是写入当天的 UTC 日期
-//!         20260102.log.zst
-//!       <另一个 device_id>/
-//!         20260101.log.zst
+//!       <device_id>/
+//!         snapshot.cbor.zst                                       # 压缩快照（或 .cbor.zst.enc）
+//!         20260101-0000001767225600000-00000000-0001.log.zst      # 不可变追加分片（O(k) 写）
+//!         20260101-0000001767225700000-00000002-0002.log.zst      # 加密时后缀为 .cbor.zst.enc
 //! ```
 //!
-//! 目录名就是设备 ID（同时是 [`Hlc::device`] 的值），文件按文件名（即日期）字典序排列——
-//! 字典序同时就是时间序。写入先写临时文件再重命名（[`Vfs::write_atomic`]），
-//! 所以读者不会看到写了一半的文件。
-//!
-//! ## 文件格式（`*.log.zst`）
-//!
-//! 一个 zstd 帧，解压后是一串**首尾相接的 CBOR 对象**（不是 CBOR 数组、没有分隔符）：
-//!
-//! ```text
-//! [SyncLogHeader] [SyncOp] [SyncOp] ...
-//! ```
-//!
-//! - 第一个对象固定是 [`SyncLogHeader`]：格式版本、写它的设备、文件创建时间；
-//! - 之后是一条接一条的 [`SyncOp`]，直接 CBOR 序列化（不需要额外的长度前缀：
-//!   CBOR 对象自带长度，按对象边界连续读就行），读到字节流结束为止；
-//! - `format_version` 比本机 [`FORMAT_VERSION`] 高的文件**直接忽略**（前向兼容：
-//!   新版本设备写的日志，旧版本读不懂，但也不能因此报错）；
-//! - 单个文件损坏（zstd 解不开、CBOR 头部坏）只跳过这个文件并 `warn`，不影响其它设备/其它日期。
-//!
-//! 追加写 = 读当天文件 → 解压 → 解析出已有操作 → 加上新操作 → 重新压缩 → 原子替换整个文件。
-//! 因此当天文件每次 push 都要重写一遍（`O(n²)` 的天级开销），对个人库（每天几千条操作）无所谓；
-//! 操作量真的上来以后再做分段追加或快照归档（见文末 TODO）。
-//!
-//! ## 端到端加密（未实现，只留接口）
-//!
-//! NAS 目录可能被别人看到（云盘、共享盘），所以最终要支持可选加密：
-//!
-//! - 算法：XChaCha20-Poly1305 AEAD（24 字节随机 nonce 放在文件开头，密文即上面那串 CBOR 字节，
-//!   AAD 用文件头里的 `device_id` + `format_version` 防跨设备重放）；
-//! - 密钥：用户口令经 Argon2id 派生，不进日志、不上传；
-//! - 加密顺序：CBOR → zstd 压缩 → 加密（加密后的字节不可压缩，压缩必须在内层）；
-//! - 文件扩展名：`.log.enc.zst`。这个后缀**不**匹配 [`LOG_SUFFIX`]，所以现在没有密钥的
-//!   读取方会自然跳过加密文件；
-//! - 代价：需要新加依赖（`chacha20poly1305`、`argon2`），且密钥管理要接到系统钥匙串上。
-//!
-//! 这里**没有**实现加密，只是把命名/后缀/文档接口先定下来，避免以后改文件布局。
-//!
-//! TODO(SYN-05)：超过阈值（比如 30 天或 2 MB）后生成快照（物化后的全部字段状态），旧日志归档删除。
-//! TODO(SYN-07)：可选端到端加密（见上）。
+//! - **O(k) 分段追加**：每次 `push` 写出一个新的不可变分片，不再重读重写当天整份日志，
+//!   彻底消除 `O(n²)` 写放大；同时完整向后兼容旧版 `<YYYYMMDD>.log.zst` 文件；
+//! - **周期快照压缩（SYN-05）**：当分片数、累计字节数或最早分片年龄超过 [`CompactionConfig`] 阈值时，
+//!   先原子写入物化合并后的快照文件，再安全清理已被折入快照的旧分片；
+//! - **可选端到端加密（SYN-07）**：配置口令（[`NasFolderChannel::with_passphrase`]）后，
+//!   按 `CBOR → zstd → AES-256-GCM (PBKDF2-HMAC-SHA256 + HKDF-SHA256)` 封装为 `.cbor.zst.enc`；
+//!   未配置口令的设备会自然跳过加密文件。
 
-use crate::{Hlc, SyncOp};
+use crate::crypto::SyncEncryptionConfig;
+use crate::{merge, EntityKind, Hlc, SyncOp};
 use async_trait::async_trait;
 use bytes::Bytes;
 use lekis_types::{ErrorCode, LekisError, Result};
 use lekis_vfs::{EntryKind, Vfs, VfsPath};
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeSet;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -80,12 +50,48 @@ pub const SHARED_DIR: &str = ".lekis";
 pub const SYNC_DIR: &str = "sync";
 /// 日志格式版本。格式不兼容地变化时 +1；读到更高版本的文件就忽略。
 pub const FORMAT_VERSION: u16 = 1;
-/// 明文日志文件的后缀。
+/// 明文日志分片文件的后缀。
 pub const LOG_SUFFIX: &str = ".log.zst";
-/// 加密日志文件的后缀（尚未实现，见模块文档）。
-pub const ENCRYPTED_LOG_SUFFIX: &str = ".log.enc.zst";
+/// 端到端加密封装文件的后缀（SYN-07）。
+pub const ENCRYPTED_LOG_SUFFIX: &str = ".cbor.zst.enc";
+/// 明文快照文件名（SYN-05）。
+pub const SNAPSHOT_FILE: &str = "snapshot.cbor.zst";
+/// 加密快照文件名（SYN-05 + SYN-07）。
+pub const ENCRYPTED_SNAPSHOT_FILE: &str = "snapshot.cbor.zst.enc";
 /// zstd 压缩级别。日志是文本型 CBOR，级别 3 已经能压到很小，再高不值得多花 CPU。
 pub const COMPRESSION_LEVEL: i32 = 3;
+
+/// 日志分片压缩与快照归档策略（SYN-05）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CompactionConfig {
+    /// 当本机分片数达到或超过该值时触发快照压缩。
+    pub max_segments: usize,
+    /// 当本机分片总字节数达到或超过该值时触发快照压缩。
+    pub max_total_bytes: u64,
+    /// 当最早分片距今超过该毫秒数时触发快照压缩。
+    pub max_age_ms: i64,
+}
+
+impl Default for CompactionConfig {
+    fn default() -> Self {
+        Self {
+            max_segments: 64,
+            max_total_bytes: 2 * 1024 * 1024,
+            max_age_ms: 30 * 86_400_000,
+        }
+    }
+}
+
+/// 一次快照压缩的结果统计（SYN-05）。
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct CompactionReport {
+    /// 被折入快照的日志分片数。
+    pub compacted_segments: usize,
+    /// 合并后写入快照的字段/事件操作总数。
+    pub retained_ops: usize,
+    /// 成功清理的旧分片数（不支持删文件的 VFS 会优雅保留）。
+    pub deleted_segments: usize,
+}
 
 /// 同步通道。
 #[async_trait]
@@ -149,6 +155,17 @@ fn sync_root() -> VfsPath {
     VfsPath::root().join(SHARED_DIR).join(SYNC_DIR)
 }
 
+/// 快照文件载荷（`snapshot.cbor.zst` / `snapshot.cbor.zst.enc`）。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SyncSnapshot {
+    /// 文件头（含格式版本、设备 ID、快照生成时间）。
+    pub header: SyncLogHeader,
+    /// 已折入本快照的最高 HLC。
+    pub compacted_through: Hlc,
+    /// 合并后的全量状态与追加型事件。
+    pub ops: Vec<SyncOp>,
+}
+
 /// NAS 同步目录通道。
 ///
 /// 只通过 [`Vfs`] 访问文件，所以本地目录、SMB、WebDAV、NFS 上的 `.lekis/sync/` 都能用。
@@ -157,6 +174,12 @@ pub struct NasFolderChannel {
     root: Arc<dyn Vfs>,
     /// 本机设备 ID，同时也是本机日志目录名。
     device_id: String,
+    /// 可选端到端加密配置（SYN-07）。
+    encryption: Option<Arc<SyncEncryptionConfig>>,
+    /// 分片压缩与快照归档策略（SYN-05）。
+    compaction: CompactionConfig,
+    /// 本进程内分段单调序列号，避免同毫秒多次 push 重名。
+    seq: AtomicU64,
 }
 
 impl NasFolderChannel {
@@ -165,7 +188,34 @@ impl NasFolderChannel {
         Self {
             root,
             device_id: device_id.into(),
+            encryption: None,
+            compaction: CompactionConfig::default(),
+            seq: AtomicU64::new(0),
         }
+    }
+
+    /// 启用端到端加密（SYN-07）：使用口令派生 AES-256-GCM 密钥并以 `.cbor.zst.enc` 写入。
+    pub fn with_passphrase(mut self, passphrase: impl Into<String>) -> Result<Self> {
+        let cfg = SyncEncryptionConfig::from_passphrase(passphrase)?;
+        self.encryption = Some(Arc::new(cfg));
+        Ok(self)
+    }
+
+    /// 配置可选的自定义端到端加密实例（SYN-07）。
+    pub fn with_encryption(mut self, encryption: Option<SyncEncryptionConfig>) -> Self {
+        self.encryption = encryption.map(Arc::new);
+        self
+    }
+
+    /// 自定义快照压缩阈值（SYN-05）。
+    pub fn with_compaction(mut self, compaction: CompactionConfig) -> Self {
+        self.compaction = compaction;
+        self
+    }
+
+    /// 当前通道是否开启了端到端加密。
+    pub fn is_encrypted(&self) -> bool {
+        self.encryption.is_some()
     }
 
     /// 本机设备 ID。
@@ -178,6 +228,215 @@ impl NasFolderChannel {
         device_log_dir(&self.device_id).ok_or_else(|| {
             LekisError::invalid(format!("invalid sync device id: {:?}", self.device_id))
         })
+    }
+
+    /// 手动执行一次本机日志目录的快照压缩与旧分片清理（SYN-05）。
+    ///
+    /// 先原子写入合并后的快照文件，再尽力删除已折入快照的旧分片（若底层 VFS 不支持删文件则优雅保留）。
+    pub async fn compact(&self) -> Result<CompactionReport> {
+        if !self.root.capabilities().writable {
+            return Err(LekisError::new(
+                ErrorCode::PermissionDenied,
+                "sync channel is read-only; cannot compact",
+            ));
+        }
+        let dir = self.own_dir()?;
+        let entries = match self.root.list_dir(&dir).await {
+            Ok(entries) => entries,
+            Err(e) if e.code == ErrorCode::NotFound => return Ok(CompactionReport::default()),
+            Err(e) => return Err(e),
+        };
+
+        let mut segment_entries: Vec<_> = entries
+            .iter()
+            .filter(|e| e.meta.kind == EntryKind::File && is_segment_file(&e.path))
+            .cloned()
+            .collect();
+        if segment_entries.is_empty() {
+            return Ok(CompactionReport::default());
+        }
+        segment_entries.sort_by(|a, b| a.path.as_str().cmp(b.path.as_str()));
+
+        let mut all_ops: Vec<SyncOp> = Vec::new();
+        let mut compacted_through: Option<Hlc> = None;
+
+        // 1) 读入已有快照（明文与加密均兼容，优先本机当前模式）。
+        for &snap_name in snapshot_candidates(self.encryption.is_some()) {
+            let snap_path = dir.join(snap_name);
+            let is_enc = snap_name == ENCRYPTED_SNAPSHOT_FILE;
+            if let Some(snap) = load_snapshot(
+                self.root.as_ref(),
+                &snap_path,
+                &self.device_id,
+                is_enc,
+                self.encryption.as_deref(),
+            )
+            .await?
+            {
+                if snap.header.format_version > FORMAT_VERSION {
+                    return Err(LekisError::new(
+                        ErrorCode::Unsupported,
+                        format!(
+                            "snapshot {snap_path} uses newer format version {}",
+                            snap.header.format_version
+                        ),
+                    ));
+                }
+                advance_hlc(&mut compacted_through, &snap.compacted_through);
+                all_ops.extend(snap.ops);
+            }
+        }
+
+        // 2) 读入所有可识别分片。
+        let mut compacted_paths = Vec::new();
+        for seg in &segment_entries {
+            let is_enc = is_encrypted_segment(&seg.path);
+            if is_enc && self.encryption.is_none() {
+                continue;
+            }
+            match load_log(
+                self.root.as_ref(),
+                &seg.path,
+                &self.device_id,
+                is_enc,
+                self.encryption.as_deref(),
+            )
+            .await
+            {
+                Ok(Some(loaded)) => {
+                    if loaded.header.format_version > FORMAT_VERSION {
+                        return Err(LekisError::new(
+                            ErrorCode::Unsupported,
+                            format!(
+                                "sync log {} uses format version {} (supported {}); 拒绝压缩覆盖",
+                                seg.path, loaded.header.format_version, FORMAT_VERSION
+                            ),
+                        ));
+                    }
+                    for op in &loaded.ops {
+                        advance_hlc(&mut compacted_through, &op.hlc);
+                    }
+                    all_ops.extend(loaded.ops);
+                    compacted_paths.push(seg.path.clone());
+                }
+                Ok(None) => {}
+                Err(e) if e.code == ErrorCode::Auth => return Err(e),
+                Err(e) => {
+                    tracing::warn!(
+                        path = %seg.path,
+                        error = %e,
+                        "压缩时跳过损坏的分片文件",
+                    );
+                }
+            }
+        }
+
+        let Some(through) = compacted_through else {
+            return Ok(CompactionReport::default());
+        };
+
+        let retained = compact_ops(&all_ops);
+        let now = now_ms();
+        let snapshot = SyncSnapshot {
+            header: new_header(&self.device_id, now),
+            compacted_through: through,
+            ops: retained,
+        };
+        let encoded = encode_snapshot(&snapshot, &self.device_id, self.encryption.as_deref())?;
+        let snap_name = if self.encryption.is_some() {
+            ENCRYPTED_SNAPSHOT_FILE
+        } else {
+            SNAPSHOT_FILE
+        };
+        let snap_path = dir.join(snap_name);
+        // 先原子落盘快照，再清理旧分片，确保崩溃时永不丢数据。
+        self.root
+            .write_atomic(&snap_path, Bytes::from(encoded))
+            .await?;
+
+        let mut deleted = 0usize;
+        for path in &compacted_paths {
+            match self.root.delete_file(path).await {
+                Ok(()) => deleted += 1,
+                Err(e) if e.code == ErrorCode::Unsupported => {
+                    tracing::debug!(
+                        target: "sync",
+                        path = %path,
+                        "当前 VFS 不支持删除旧同步分片，已保留分片"
+                    );
+                    break;
+                }
+                Err(e) => {
+                    tracing::warn!(
+                        target: "sync",
+                        path = %path,
+                        error = %e,
+                        "清理已压缩旧分片失败，保留分片"
+                    );
+                }
+            }
+        }
+
+        Ok(CompactionReport {
+            compacted_segments: compacted_paths.len(),
+            retained_ops: snapshot.ops.len(),
+            deleted_segments: deleted,
+        })
+    }
+
+    async fn maybe_compact(&self, dir: &VfsPath, now: i64) {
+        let entries = match self.root.list_dir(dir).await {
+            Ok(entries) => entries,
+            Err(_) => return,
+        };
+        let mut count = 0usize;
+        let mut total_bytes = 0u64;
+        let mut oldest_ms: Option<i64> = None;
+        for entry in entries {
+            if entry.meta.kind != EntryKind::File || !is_segment_file(&entry.path) {
+                continue;
+            }
+            if is_encrypted_segment(&entry.path) && self.encryption.is_none() {
+                continue;
+            }
+            count += 1;
+            total_bytes = total_bytes.saturating_add(entry.meta.size);
+            if entry.meta.mtime_ms > 0 {
+                oldest_ms = Some(match oldest_ms {
+                    Some(prev) => prev.min(entry.meta.mtime_ms),
+                    None => entry.meta.mtime_ms,
+                });
+            }
+        }
+        let too_many = self.compaction.max_segments > 0 && count >= self.compaction.max_segments;
+        let too_big =
+            self.compaction.max_total_bytes > 0 && total_bytes >= self.compaction.max_total_bytes;
+        let too_old = self.compaction.max_age_ms > 0
+            && oldest_ms
+                .is_some_and(|oldest| now.saturating_sub(oldest) >= self.compaction.max_age_ms);
+
+        if too_many || too_big || too_old {
+            match self.compact().await {
+                Ok(report) => {
+                    tracing::info!(
+                        target: "sync",
+                        device = %self.device_id,
+                        compacted = report.compacted_segments,
+                        retained = report.retained_ops,
+                        deleted = report.deleted_segments,
+                        "同步日志周期快照压缩完成"
+                    );
+                }
+                Err(e) => {
+                    tracing::warn!(
+                        target: "sync",
+                        device = %self.device_id,
+                        error = %e,
+                        "同步日志周期快照压缩失败（不影响已推送数据）"
+                    );
+                }
+            }
+        }
     }
 }
 
@@ -205,59 +464,31 @@ impl SyncChannel for NasFolderChannel {
         self.root.create_dir_all(&dir).await?;
 
         let now = now_ms();
-        let path = dir.join(&day_log_name(now));
+        let max_hlc = ops.iter().map(|o| &o.hlc).max().cloned().unwrap_or(Hlc {
+            wall_ms: now,
+            counter: 0,
+            device: self.device_id.clone(),
+        });
+        let seq = self.seq.fetch_add(1, Ordering::Relaxed);
+        let file_name = segment_log_name(now, &max_hlc, seq, self.encryption.is_some());
+        let path = dir.join(&file_name);
 
-        // 先读当天已有的日志，再整体重写。只有本机目录会走到这里，不存在并发写同一个文件。
-        let loaded = load_log(self.root.as_ref(), &path).await?;
-        let (header, mut accumulated) = match loaded {
-            Some(loaded) if loaded.header.format_version > FORMAT_VERSION => {
-                // 本机目录里是更新版本写的日志：多半是升级后又降级运行。直接覆盖会丢数据。
-                tracing::error!(
-                    path = %path,
-                    version = loaded.header.format_version,
-                    supported = FORMAT_VERSION,
-                    "本机同步日志来自更新的格式版本，拒绝覆盖",
-                );
-                return Err(LekisError::new(
-                    ErrorCode::Unsupported,
-                    format!(
-                        "sync log {} uses format version {} (this build supports {}); \
-                         请升级客户端，降级运行会丢失数据",
-                        path, loaded.header.format_version, FORMAT_VERSION
-                    ),
-                ));
-            }
-            Some(loaded) => {
-                if loaded.truncated {
-                    tracing::warn!(
-                        path = %path,
-                        kept = loaded.ops.len(),
-                        "本机同步日志末尾已损坏，重写时会丢弃损坏部分",
-                    );
-                }
-                if loaded.header.device_id != self.device_id {
-                    tracing::warn!(
-                        path = %path,
-                        found = %loaded.header.device_id,
-                        expected = %self.device_id,
-                        "本机目录里出现了别的设备 ID 写的日志，继续追加",
-                    );
-                }
-                (loaded.header, loaded.ops)
-            }
-            None => (new_header(&self.device_id, now), Vec::new()),
-        };
-
-        accumulated.extend_from_slice(ops);
-        let encoded = encode_log(&header, &accumulated)?;
+        let header = new_header(&self.device_id, now);
+        let mut encoded = encode_log(&header, ops)?;
+        if let Some(crypto) = self.encryption.as_deref() {
+            encoded = crypto.encrypt(&encoded, &self.device_id, "log")?;
+        }
         self.root.write_atomic(&path, Bytes::from(encoded)).await?;
 
         tracing::debug!(
             path = %path,
             appended = ops.len(),
-            total = accumulated.len(),
-            "同步日志已更新",
+            encrypted = self.encryption.is_some(),
+            "同步日志新分片已写入",
         );
+
+        // 达到阈值时自动执行快照压缩（SYN-05）。
+        self.maybe_compact(&dir, now).await;
         Ok(())
     }
 
@@ -311,22 +542,86 @@ impl SyncChannel for NasFolderChannel {
                     continue;
                 }
             };
+
+            // 1) 先检查快照文件（SYN-05）。
+            for &snap_name in snapshot_candidates(self.encryption.is_some()) {
+                let is_enc = snap_name == ENCRYPTED_SNAPSHOT_FILE;
+                let has_snap = files.iter().any(|f| {
+                    f.meta.kind == EntryKind::File && f.path.file_name() == Some(snap_name)
+                });
+                if !has_snap {
+                    continue;
+                }
+                let snap_path = entry.path.join(snap_name);
+                match load_snapshot(
+                    self.root.as_ref(),
+                    &snap_path,
+                    &device,
+                    is_enc,
+                    self.encryption.as_deref(),
+                )
+                .await
+                {
+                    Ok(Some(snap)) => {
+                        if snap.header.format_version > FORMAT_VERSION {
+                            tracing::debug!(
+                                path = %snap_path,
+                                version = snap.header.format_version,
+                                "跳过更高格式版本的同步快照",
+                            );
+                            continue;
+                        }
+                        if cursor.is_none_or(|c| snap.compacted_through > *c) {
+                            out.extend(snap.ops.into_iter().filter(|op| match cursor {
+                                Some(c) => op.hlc > *c,
+                                None => true,
+                            }));
+                        }
+                    }
+                    Ok(None) => {}
+                    Err(e) if e.code == ErrorCode::Auth => return Err(e),
+                    Err(e) => {
+                        tracing::warn!(path = %snap_path, error = %e, "同步快照损坏，跳过");
+                    }
+                }
+            }
+
+            // 2) 再读取所有日志分片（兼容旧按天文件与新版分段文件、明文与加密文件）。
             let mut logs: Vec<_> = files
                 .into_iter()
-                .filter(|f| {
-                    f.meta.kind == EntryKind::File
-                        && f.path.file_name().is_some_and(|n| n.ends_with(LOG_SUFFIX))
-                })
+                .filter(|f| f.meta.kind == EntryKind::File && is_segment_file(&f.path))
                 .collect();
-            // 文件名就是日期，字典序即时间序；排序只为可读性和稳定行为，最终结果仍按 HLC 排。
             logs.sort_by(|a, b| a.path.as_str().cmp(b.path.as_str()));
 
             for log in logs {
-                let loaded = match load_log(self.root.as_ref(), &log.path).await {
+                let is_enc = is_encrypted_segment(&log.path);
+                if is_enc && self.encryption.is_none() {
+                    tracing::debug!(
+                        path = %log.path,
+                        "跳过加密同步日志（当前设备未配置加密口令）"
+                    );
+                    continue;
+                }
+                // 文件名携带了分片最高 HLC 时，可跳过已完全被 cursor 覆盖的旧分片。
+                if let (Some(c), Some(name)) = (cursor, log.path.file_name()) {
+                    if segment_max_is_at_or_before(name, &device, c) {
+                        continue;
+                    }
+                }
+                let loaded = match load_log(
+                    self.root.as_ref(),
+                    &log.path,
+                    &device,
+                    is_enc,
+                    self.encryption.as_deref(),
+                )
+                .await
+                {
                     Ok(Some(loaded)) => loaded,
                     Ok(None) => continue,
+                    Err(e) if e.code == ErrorCode::Auth => return Err(e),
                     Err(e) => {
-                        // 单个文件坏掉不影响整体同步：跳过它，下次 push 会重写自己的日志。
+                        // 单个文件坏掉不影响整体同步：跳过它。
                         tracing::warn!(
                             path = %log.path,
                             error = %e,
@@ -357,8 +652,20 @@ impl SyncChannel for NasFolderChannel {
             }
         }
 
-        // 调用方按顺序应用到数据库；这里给出全文一致的 HLC 顺序。
-        out.sort_by(|a, b| a.hlc.cmp(&b.hlc));
+        // 调用方按顺序应用到数据库；按 HLC 排序并去重（防止未删掉的已压缩分片与快照重复返回）。
+        out.sort_by(|a, b| {
+            a.hlc
+                .cmp(&b.hlc)
+                .then_with(|| a.entity.cmp(&b.entity))
+                .then_with(|| a.entity_id.cmp(&b.entity_id))
+                .then_with(|| a.field.cmp(&b.field))
+        });
+        out.dedup_by(|a, b| {
+            a.hlc == b.hlc
+                && a.entity == b.entity
+                && a.entity_id == b.entity_id
+                && a.field == b.field
+        });
         Ok(out)
     }
 }
@@ -373,8 +680,14 @@ struct LoadedLog {
     truncated: bool,
 }
 
-/// 读并解析一个日志文件。文件不存在返回 `Ok(None)`。
-async fn load_log(root: &dyn Vfs, path: &VfsPath) -> Result<Option<LoadedLog>> {
+/// 读并解析一个日志文件（支持明文 `.log.zst` 与加密 `.cbor.zst.enc`）。文件不存在返回 `Ok(None)`。
+async fn load_log(
+    root: &dyn Vfs,
+    path: &VfsPath,
+    device_id: &str,
+    encrypted: bool,
+    crypto: Option<&SyncEncryptionConfig>,
+) -> Result<Option<LoadedLog>> {
     let size = match root.stat(path).await {
         Ok(meta) => meta.size,
         Err(e) if e.code == ErrorCode::NotFound => return Ok(None),
@@ -387,7 +700,15 @@ async fn load_log(root: &dyn Vfs, path: &VfsPath) -> Result<Option<LoadedLog>> {
         ));
     }
     let raw = root.read_range(path, 0..size).await?;
-    let plain = zstd::stream::decode_all(&raw[..]).map_err(|e| {
+    let zstd_bytes = if encrypted {
+        let Some(cfg) = crypto else {
+            return Ok(None);
+        };
+        cfg.decrypt(&raw, device_id, "log")?
+    } else {
+        raw.to_vec()
+    };
+    let plain = zstd::stream::decode_all(&zstd_bytes[..]).map_err(|e| {
         LekisError::new(
             ErrorCode::Decode,
             format!("zstd decode failed ({path}): {e}"),
@@ -399,6 +720,180 @@ async fn load_log(root: &dyn Vfs, path: &VfsPath) -> Result<Option<LoadedLog>> {
         ops,
         truncated,
     }))
+}
+
+/// 读并解析一个快照文件。文件不存在返回 `Ok(None)`。
+async fn load_snapshot(
+    root: &dyn Vfs,
+    path: &VfsPath,
+    device_id: &str,
+    encrypted: bool,
+    crypto: Option<&SyncEncryptionConfig>,
+) -> Result<Option<SyncSnapshot>> {
+    let size = match root.stat(path).await {
+        Ok(meta) => meta.size,
+        Err(e) if e.code == ErrorCode::NotFound => return Ok(None),
+        Err(e) => return Err(e),
+    };
+    if size == 0 {
+        return Err(LekisError::new(
+            ErrorCode::Decode,
+            format!("empty sync snapshot: {path}"),
+        ));
+    }
+    let raw = root.read_range(path, 0..size).await?;
+    let zstd_bytes = if encrypted {
+        let Some(cfg) = crypto else {
+            return Ok(None);
+        };
+        cfg.decrypt(&raw, device_id, "snapshot")?
+    } else {
+        raw.to_vec()
+    };
+    let plain = zstd::stream::decode_all(&zstd_bytes[..]).map_err(|e| {
+        LekisError::new(
+            ErrorCode::Decode,
+            format!("zstd decode snapshot failed ({path}): {e}"),
+        )
+    })?;
+    let snapshot: SyncSnapshot = ciborium::de::from_reader(&plain[..]).map_err(|e| {
+        LekisError::new(
+            ErrorCode::Decode,
+            format!("同步快照 CBOR 损坏 ({path}): {e}"),
+        )
+    })?;
+    Ok(Some(snapshot))
+}
+
+/// 序列化、压缩并（可选）加密一个快照文件。
+fn encode_snapshot(
+    snapshot: &SyncSnapshot,
+    device_id: &str,
+    crypto: Option<&SyncEncryptionConfig>,
+) -> Result<Vec<u8>> {
+    let mut plain = Vec::new();
+    ciborium::ser::into_writer(snapshot, &mut plain)
+        .map_err(|e| LekisError::new(ErrorCode::Internal, format!("序列化同步快照失败: {e}")))?;
+    let compressed = zstd::stream::encode_all(&plain[..], COMPRESSION_LEVEL)
+        .map_err(|e| LekisError::new(ErrorCode::Io, format!("压缩同步快照失败: {e}")))?;
+    match crypto {
+        Some(cfg) => cfg.encrypt(&compressed, device_id, "snapshot"),
+        None => Ok(compressed),
+    }
+}
+
+/// 合并待压缩操作：LWW 实体按字段折叠为最新一条，`PlayEvent` 按 `(entity_id, hlc)` 去重保留。
+fn compact_ops(ops: &[SyncOp]) -> Vec<SyncOp> {
+    let mut lww_inputs = Vec::new();
+    let mut play_events = Vec::new();
+    let mut seen_events: BTreeSet<(String, String)> = BTreeSet::new();
+
+    for op in ops {
+        if op.entity == EntityKind::PlayEvent {
+            if seen_events.insert((op.entity_id.clone(), op.hlc.to_string())) {
+                play_events.push(op.clone());
+            }
+        } else {
+            lww_inputs.push(op);
+        }
+    }
+
+    let merged = merge(lww_inputs);
+    let mut out = Vec::with_capacity(merged.len() + play_events.len());
+    for ((entity, entity_id, field), state) in merged {
+        out.push(SyncOp {
+            hlc: state.hlc,
+            entity,
+            entity_id,
+            field,
+            value: state.value,
+        });
+    }
+    out.extend(play_events);
+    out.sort_by(|a, b| a.hlc.cmp(&b.hlc));
+    out
+}
+
+fn advance_hlc(slot: &mut Option<Hlc>, candidate: &Hlc) {
+    match slot {
+        Some(cur) if *candidate > *cur => *cur = candidate.clone(),
+        None => *slot = Some(candidate.clone()),
+        _ => {}
+    }
+}
+
+fn snapshot_candidates(encrypted_enabled: bool) -> &'static [&'static str] {
+    if encrypted_enabled {
+        &[ENCRYPTED_SNAPSHOT_FILE, SNAPSHOT_FILE]
+    } else {
+        &[SNAPSHOT_FILE]
+    }
+}
+
+fn is_segment_file(path: &VfsPath) -> bool {
+    let Some(name) = path.file_name() else {
+        return false;
+    };
+    if name == SNAPSHOT_FILE || name == ENCRYPTED_SNAPSHOT_FILE {
+        return false;
+    }
+    name.ends_with(LOG_SUFFIX) || name.ends_with(ENCRYPTED_LOG_SUFFIX)
+}
+
+fn is_encrypted_segment(path: &VfsPath) -> bool {
+    path.file_name()
+        .is_some_and(|name| name != ENCRYPTED_SNAPSHOT_FILE && name.ends_with(ENCRYPTED_LOG_SUFFIX))
+}
+
+/// 分段日志文件名：`<YYYYMMDD>-<max_wall_ms:019>-<max_counter:08x>-<seq:04x>{suffix}`。
+fn segment_log_name(at_ms: i64, max_hlc: &Hlc, seq: u64, encrypted: bool) -> String {
+    let (year, month, day) = civil_from_days(at_ms.div_euclid(86_400_000));
+    let suffix = if encrypted {
+        ENCRYPTED_LOG_SUFFIX
+    } else {
+        LOG_SUFFIX
+    };
+    format!(
+        "{year:04}{month:02}{day:02}-{:019}-{:08x}-{:04x}{suffix}",
+        max_hlc.wall_ms.max(0),
+        max_hlc.counter,
+        seq & 0xffff
+    )
+}
+
+/// 若分段文件名带有最高 HLC，并且整个分片不晚于 `cursor`，可跳过下载与解压。
+fn segment_max_is_at_or_before(file_name: &str, device_id: &str, cursor: &Hlc) -> bool {
+    let stem = file_name
+        .strip_suffix(ENCRYPTED_LOG_SUFFIX)
+        .or_else(|| file_name.strip_suffix(LOG_SUFFIX));
+    let Some(stem) = stem else {
+        return false;
+    };
+    let mut parts = stem.split('-');
+    let Some(day) = parts.next() else {
+        return false;
+    };
+    if day.len() != 8 || !day.bytes().all(|b| b.is_ascii_digit()) {
+        return false;
+    }
+    let Some(wall_str) = parts.next() else {
+        return false;
+    };
+    let Some(counter_str) = parts.next() else {
+        return false;
+    };
+    let Ok(wall_ms) = wall_str.parse::<i64>() else {
+        return false;
+    };
+    let Ok(counter) = u32::from_str_radix(counter_str, 16) else {
+        return false;
+    };
+    let seg_max = Hlc {
+        wall_ms,
+        counter,
+        device: device_id.to_string(),
+    };
+    seg_max <= *cursor
 }
 
 /// 解析解压后的 CBOR 字节流：先文件头，再连续的操作。
@@ -454,7 +949,8 @@ fn new_header(device_id: &str, now: i64) -> SyncLogHeader {
     }
 }
 
-/// 当天日志文件名：`<YYYYMMDD>.log.zst`（UTC 日期）。
+/// 当天旧版日志文件名：`<YYYYMMDD>.log.zst`（UTC 日期，保留给测试与向后兼容）。
+#[cfg(test)]
 fn day_log_name(at_ms: i64) -> String {
     let (year, month, day) = civil_from_days(at_ms.div_euclid(86_400_000));
     format!("{year:04}{month:02}{day:02}{LOG_SUFFIX}")
@@ -603,14 +1099,13 @@ mod tests {
         ];
         writer.push(&ops).await?;
 
-        // 文件确实落在 .lekis/sync/dev-a/<今天>.log.zst 上
-        let path = dir
-            .path()
-            .join(".lekis")
-            .join("sync")
-            .join("dev-a")
-            .join(day_log_name(now_ms()));
-        assert!(path.is_file(), "expected sync log at {}", path.display());
+        // 文件确实落在 .lekis/sync/dev-a/<分段>.log.zst 上
+        let dev_dir = dir.path().join(".lekis").join("sync").join("dev-a");
+        let segments: Vec<_> = std::fs::read_dir(&dev_dir)?
+            .filter_map(|e| e.ok())
+            .filter(|e| e.file_name().to_string_lossy().ends_with(LOG_SUFFIX))
+            .collect();
+        assert_eq!(segments.len(), 1, "expected 1 immutable log segment");
 
         let reader = NasFolderChannel::new(vfs, "dev-b");
         let got = reader.pull(&[]).await?;
@@ -751,6 +1246,147 @@ mod tests {
         let channel = NasFolderChannel::new(vfs, "dev-a");
         channel.push(&[]).await?;
         assert!(!dir.path().join(".lekis").exists());
+        Ok(())
+    }
+
+    /// SYN-05：每次 push 写出独立不可变分片，达到阈值后自动生成快照并清理旧分片。
+    #[tokio::test]
+    async fn segmented_push_and_snapshot_compaction() -> Result<()> {
+        let dir = TempDir::new("compaction")?;
+        let vfs = dir.local_vfs()?;
+        let writer =
+            NasFolderChannel::new(vfs.clone(), "dev-a").with_compaction(CompactionConfig {
+                max_segments: 4,
+                max_total_bytes: 0,
+                max_age_ms: 0,
+            });
+        let dev_dir = dir.path().join(".lekis").join("sync").join("dev-a");
+
+        // 连续 push 3 次：应产生 3 个独立分片，无重写。
+        writer.push(&[op(1_000, 0, "dev-a", "loved")]).await?;
+        let mut op2 = op(2_000, 0, "dev-a", "loved");
+        op2.value = Some(serde_json::json!(false));
+        writer.push(std::slice::from_ref(&op2)).await?;
+        writer.push(&[op(3_000, 0, "dev-a", "rating")]).await?;
+
+        let before_compact: Vec<_> = std::fs::read_dir(&dev_dir)?
+            .filter_map(|e| e.ok())
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(
+            before_compact.len(),
+            3,
+            "3 pushes must write 3 immutable segments"
+        );
+        assert!(!dev_dir.join(SNAPSHOT_FILE).exists());
+
+        // 第 4 次 push 触发自动快照压缩：旧分片被清理，快照保留折叠后的 2 个字段（loved=false, rating=true）+ play_event。
+        let play_ev = SyncOp {
+            hlc: Hlc {
+                wall_ms: 4_000,
+                counter: 0,
+                device: "dev-a".into(),
+            },
+            entity: EntityKind::PlayEvent,
+            entity_id: "dev-a:4000:mb:1".into(),
+            field: "event".into(),
+            value: Some(serde_json::json!({"trackUid": "mb:1"})),
+        };
+        writer.push(std::slice::from_ref(&play_ev)).await?;
+
+        assert!(
+            dev_dir.join(SNAPSHOT_FILE).is_file(),
+            "snapshot must be written"
+        );
+        let remaining_segments: Vec<_> = std::fs::read_dir(&dev_dir)?
+            .filter_map(|e| e.ok())
+            .filter(|e| e.file_name().to_string_lossy().ends_with(LOG_SUFFIX))
+            .collect();
+        assert!(
+            remaining_segments.is_empty(),
+            "old compacted segments must be cleaned up"
+        );
+
+        // 新设备拉取应从快照拿到合并后的 3 条操作（loved 已被折叠成最新的 false）。
+        let reader = NasFolderChannel::new(vfs.clone(), "dev-b");
+        let pulled = reader.pull(&[]).await?;
+        assert_eq!(pulled.len(), 3);
+        let loved = pulled.iter().find(|o| o.field == "loved");
+        assert_eq!(
+            loved.and_then(|o| o.value.as_ref()),
+            Some(&serde_json::json!(false))
+        );
+
+        // 快照之后再 push 新分片，已有游标的设备应只拿到新分片。
+        let cursor = vec![("dev-a".to_string(), play_ev.hlc.clone())];
+        let after_op = op(5_000, 0, "dev-a", "loved");
+        writer.push(std::slice::from_ref(&after_op)).await?;
+        let inc = reader.pull(&cursor).await?;
+        assert_eq!(inc, vec![after_op]);
+        Ok(())
+    }
+
+    /// SYN-07：端到端加密分片与快照使用 `.cbor.zst.enc`，口令正确可解密，错误口令返回 Auth，
+    /// 未配口令设备自然跳过加密文件。
+    #[tokio::test]
+    async fn e2ee_push_compact_and_pull() -> Result<()> {
+        let dir = TempDir::new("e2ee")?;
+        let vfs = dir.local_vfs()?;
+        let enc_writer = SyncEncryptionConfig::with_iterations("my-secret-passphrase", 10_000)?;
+        let enc_reader = SyncEncryptionConfig::with_iterations("my-secret-passphrase", 10_000)?;
+        let enc_wrong = SyncEncryptionConfig::with_iterations("wrong-passphrase", 10_000)?;
+
+        let writer = NasFolderChannel::new(vfs.clone(), "dev-a")
+            .with_encryption(Some(enc_writer))
+            .with_compaction(CompactionConfig {
+                max_segments: 2,
+                max_total_bytes: 0,
+                max_age_ms: 0,
+            });
+        assert!(writer.is_encrypted());
+
+        let op1 = op(1_000, 0, "dev-a", "loved");
+        writer.push(std::slice::from_ref(&op1)).await?;
+
+        let dev_dir = dir.path().join(".lekis").join("sync").join("dev-a");
+        let enc_files: Vec<_> = std::fs::read_dir(&dev_dir)?
+            .filter_map(|e| e.ok())
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(enc_files.len(), 1);
+        assert!(
+            enc_files[0].ends_with(ENCRYPTED_LOG_SUFFIX),
+            "expected .cbor.zst.enc segment, got {}",
+            enc_files[0]
+        );
+        // 磁盘上不是明文 zstd 帧。
+        let raw_disk = std::fs::read(dev_dir.join(&enc_files[0]))?;
+        assert_eq!(&raw_disk[..4], b"LKSE");
+
+        // 未配置口令的设备跳过加密文件（不报错也不崩溃）。
+        let plain_reader = NasFolderChannel::new(vfs.clone(), "dev-c");
+        assert!(plain_reader.pull(&[]).await?.is_empty());
+
+        // 错误口令明确返回 Auth 错误。
+        let wrong_reader =
+            NasFolderChannel::new(vfs.clone(), "dev-d").with_encryption(Some(enc_wrong));
+        let err = wrong_reader
+            .pull(&[])
+            .await
+            .err()
+            .ok_or_else(|| LekisError::internal("wrong passphrase should fail"))?;
+        assert_eq!(err.code, ErrorCode::Auth);
+
+        // 正确口令成功解密。
+        let good_reader =
+            NasFolderChannel::new(vfs.clone(), "dev-b").with_encryption(Some(enc_reader));
+        assert_eq!(good_reader.pull(&[]).await?, vec![op1.clone()]);
+
+        // 第 2 次 push 触发加密快照压缩。
+        let op2 = op(2_000, 0, "dev-a", "rating");
+        writer.push(std::slice::from_ref(&op2)).await?;
+        assert!(dev_dir.join(ENCRYPTED_SNAPSHOT_FILE).is_file());
+        assert_eq!(good_reader.pull(&[]).await?, vec![op1, op2]);
         Ok(())
     }
 

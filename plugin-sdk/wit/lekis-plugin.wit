@@ -1,6 +1,8 @@
-// Lekis WASM 插件接口（1.x 草案）。
-// JS 插件和 WASM 插件的能力一一对应，参数结构见 plugin-sdk/js/src/index.ts。
-// 为了让两种运行时共用一套宿主实现，复杂参数和返回值都用 JSON 字符串传递。
+// Lekis WASM 插件接口（Component Model 1.x 草案参考）。
+// 注意：当前 `lekis-plugin-host`（wasmi）运行时执行的是 Core Module ABI
+// （导出 `memory`、`lekis_alloc`、能力函数 `(i32, i32) -> i64`，导入 `"lekis"` 模块函数），
+// 详见 `plugin-sdk/README.md` 与 `plugin-sdk/examples/wasm-lyrics/`。
+// JS 插件和 WASM 插件的能力 JSON 契约一致，参数结构见 `plugin-sdk/js/src/index.ts`。
 
 package lekis:plugin@1.0.0;
 

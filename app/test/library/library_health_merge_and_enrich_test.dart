@@ -16,7 +16,6 @@ import 'package:lekis/src/l10n/app_l10n.dart';
 import 'package:lekis/src/bridge/dto.dart';
 import 'package:lekis/src/shell/destinations.dart';
 import 'package:lekis/src/shell/tab_bar.dart';
-import 'package:lekis/src/shell/tab_bar_style.dart';
 import 'package:lekis/src/theme/theme.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -91,7 +90,6 @@ void main() {
               child: LekisTabBar(
                 selected: LekisDestination.home,
                 onSelected: (_) {},
-                style: TabBarStyle.flat,
               ),
             ),
           ),

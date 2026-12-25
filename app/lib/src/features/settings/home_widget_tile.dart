@@ -15,13 +15,7 @@ class HomeWidgetSettingsTile extends StatelessWidget {
     final requested = await requestPinPlayerWidget();
     if (!context.mounted || requested) return;
     // 启动器不支持应用内添加：告诉用户手动添加的路径。
-    showFeatureSnack(
-      context,
-      l10n.pick(
-        '当前桌面不支持直接添加。请长按桌面空白处 → 小组件 → 月兔音乐。',
-        "Your launcher can't add it from here. Long-press the home screen → Widgets → Lekis Music.",
-      ),
-    );
+    showFeatureSnack(context, l10n.arb.settingsYourLauncherCantAddIt);
   }
 
   @override
@@ -29,16 +23,11 @@ class HomeWidgetSettingsTile extends StatelessWidget {
     final l10n = context.l10n;
     return SettingsTile(
       icon: Icons.widgets_outlined,
-      title: l10n.pick('桌面小组件', 'Home screen widget'),
-      subtitle: Text(
-        l10n.pick(
-          '在桌面显示正在播放，可暂停、切歌',
-          'Shows what’s playing on your home screen, with playback controls',
-        ),
-      ),
+      title: l10n.arb.settingsHomeScreenWidget,
+      subtitle: Text(l10n.arb.settingsShowsWhatsPlayingOnYour),
       trailing: TextButton(
         onPressed: () => _add(context),
-        child: Text(l10n.pick('添加', 'Add')),
+        child: Text(l10n.arb.connectAdd),
       ),
       onTap: () => _add(context),
     );

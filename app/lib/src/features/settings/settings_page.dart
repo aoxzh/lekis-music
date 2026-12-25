@@ -185,7 +185,7 @@ class _SettingsHomeListState extends ConsumerState<SettingsHomeList> {
               suffixIcon: _search.text.isEmpty
                   ? null
                   : IconButton(
-                      tooltip: context.l10n.pick('清除', 'Clear'),
+                      tooltip: context.l10n.arb.playlistClearSearch,
                       icon: const Icon(Icons.close_rounded),
                       onPressed: () => setState(_search.clear),
                     ),

@@ -111,11 +111,8 @@ class _OrganizeSectionState extends ConsumerState<_OrganizeSection> {
         SettingsSwitchTile(
           key: const ValueKey('scan.auto-scan-local-music'),
           icon: Icons.radar_rounded,
-          title: L10n.tr('启动时自动扫描本机音乐', 'Auto-Scan Local Music on Startup'),
-          subtitle: L10n.tr(
-            '类似 VLC，启动后自动发现本机「音乐」等常见目录并增量同步新歌',
-            'Automatically discover standard local music folders and refresh tracks on launch',
-          ),
+          title: L10n.arb.settingsAutoScanLocalMusicOn,
+          subtitle: L10n.arb.settingsAutomaticallyDiscoverStandardLocalMusic,
           value: autoScanLocal.value != 'false',
           onChanged: autoScanLocal.isLoading
               ? null
@@ -123,9 +120,8 @@ class _OrganizeSectionState extends ConsumerState<_OrganizeSection> {
                   context,
                   () => ref
                       .read(
-                        settingProvider(
-                          SettingKeys.autoScanLocalMusic,
-                        ).notifier,
+                        settingProvider(SettingKeys.autoScanLocalMusic)
+                            .notifier,
                       )
                       .set(v ? 'true' : 'false'),
                 ),
@@ -133,14 +129,11 @@ class _OrganizeSectionState extends ConsumerState<_OrganizeSection> {
         SettingsTile(
           key: const ValueKey('scan.auto-scan-local-now'),
           icon: Icons.folder_special_outlined,
-          title: L10n.tr('立即扫描本机音乐', 'Scan Local Music Now'),
+          title: L10n.arb.settingsScanLocalMusicNow,
           subtitle: Text(
             _scanningLocal
-                ? L10n.tr('正在扫描本机音乐目录…', 'Scanning local music folders…')
-                : L10n.tr(
-                    '主动发现本机音乐与下载目录中的音频并同步到资料库',
-                    'Discover audio in standard local folders and sync into your library',
-                  ),
+                ? L10n.arb.settingsScanningLocalMusicFolders
+                : L10n.arb.settingsDiscoverAudioInStandardLocal,
           ),
           trailing: _scanningLocal
               ? const SizedBox(
@@ -242,9 +235,8 @@ class _OrganizeSectionState extends ConsumerState<_OrganizeSection> {
                       context,
                       () => ref
                           .read(
-                            settingProvider(
-                              SettingKeys.sidecarBackfill,
-                            ).notifier,
+                            settingProvider(SettingKeys.sidecarBackfill)
+                                .notifier,
                           )
                           .set('pending'),
                     );
@@ -321,10 +313,10 @@ class _PlaybackSection extends ConsumerWidget {
         ? rawMobileQuality
         : '320';
     String mobileQualityLabel(String value) => switch (value) {
-      'original' => L10n.tr('原画直连（不转码）', 'Original (Direct Play)'),
-      '192' => L10n.tr('192 kbps（省流量）', '192 kbps (Data Saver)'),
-      '128' => L10n.tr('128 kbps（极省流量）', '128 kbps (Low Data)'),
-      _ => L10n.tr('320 kbps（推荐）', '320 kbps (Recommended)'),
+      'original' => L10n.arb.settingsOriginalDirectPlay,
+      '192' => L10n.arb.settingsN192KbpsDataSaver,
+      '128' => L10n.arb.settingsN128KbpsLowData,
+      _ => L10n.arb.settingsN320KbpsRecommended,
     };
     final replayGain = ref.watch(settingProvider(SettingKeys.replayGain));
     final rgMode = ReplayGainMode.fromStorage(replayGain.value);
@@ -339,12 +331,15 @@ class _PlaybackSection extends ConsumerWidget {
       if (kind == SleepTimerKind.custom) {
         final mins = await showCustomSleepTimerDialog(context);
         if (mins != null) {
-          ref.read(sleepTimerProvider.notifier).setCustom(Duration(minutes: mins));
+          ref
+              .read(sleepTimerProvider.notifier)
+              .setCustom(Duration(minutes: mins));
         }
         return;
       }
       ref.read(sleepTimerProvider.notifier).set(kind);
     }
+
     String sleepLabel(SleepTimerKind kind) =>
         kind == SleepTimerKind.custom && sleep == SleepTimerKind.custom
         ? sleepState.displayLabel
@@ -484,9 +479,8 @@ class _PlaybackSection extends ConsumerWidget {
                     context,
                     () => ref
                         .read(
-                          settingProvider(
-                            SettingKeys.crossfadeSmartSilence,
-                          ).notifier,
+                          settingProvider(SettingKeys.crossfadeSmartSilence)
+                              .notifier,
                         )
                         .set(v ? 'true' : 'false'),
                   ),
@@ -567,11 +561,8 @@ class _PlaybackSection extends ConsumerWidget {
         SettingsSwitchTile(
           key: const ValueKey('playback.auto-play-on-startup'),
           icon: Icons.play_circle_outline_rounded,
-          title: L10n.tr('启动时自动播放', 'Auto-play on startup'),
-          subtitle: L10n.tr(
-            '打开应用并恢复上次播放队列后自动继续播放',
-            'Automatically resume playback after restoring the last queue on launch',
-          ),
+          title: L10n.arb.settingsAutoPlayOnStartup,
+          subtitle: L10n.arb.settingsAutomaticallyResumePlaybackAfterRestoring,
           value: autoPlayOnStartup.value == 'true',
           onChanged: autoPlayOnStartup.isLoading
               ? null
@@ -587,11 +578,8 @@ class _PlaybackSection extends ConsumerWidget {
         SettingsSwitchTile(
           key: const ValueKey('playback.auto-continue'),
           icon: Icons.all_inclusive_rounded,
-          title: L10n.tr('队列播完自动漫游续播', 'Auto-continue radio'),
-          subtitle: L10n.tr(
-            '列表播完且未开循环时，自动从曲库续播相似 / 未听曲目',
-            'Append unplayed library tracks when queue finishes',
-          ),
+          title: L10n.arb.settingsAutoContinueRadio,
+          subtitle: L10n.arb.settingsAppendUnplayedLibraryTracksWhen,
           value: autoContinue.value == 'true',
           onChanged: autoContinue.isLoading
               ? null
@@ -605,11 +593,8 @@ class _PlaybackSection extends ConsumerWidget {
         SettingsSwitchTile(
           key: const ValueKey('podcast.auto-delete-played'),
           icon: Icons.auto_delete_outlined,
-          title: L10n.tr('播客听完自动清理离线文件', 'Auto-delete played podcasts'),
-          subtitle: L10n.tr(
-            '播客单集播完后自动删除已下载的离线音频以释放空间',
-            'Remove downloaded episode files once finished',
-          ),
+          title: L10n.arb.settingsAutoDeletePlayedPodcasts,
+          subtitle: L10n.arb.settingsRemoveDownloadedEpisodeFilesOnce,
           value: podcastAutoDelete.value != 'false',
           onChanged: podcastAutoDelete.isLoading
               ? null
@@ -617,9 +602,8 @@ class _PlaybackSection extends ConsumerWidget {
                   context,
                   () => ref
                       .read(
-                        settingProvider(
-                          SettingKeys.podcastAutoDeletePlayed,
-                        ).notifier,
+                        settingProvider(SettingKeys.podcastAutoDeletePlayed)
+                            .notifier,
                       )
                       .set(v ? 'true' : 'false'),
                 ),
@@ -627,41 +611,41 @@ class _PlaybackSection extends ConsumerWidget {
         SettingsTile(
           key: const ValueKey('playback.default-audio-player'),
           icon: Icons.audio_file_outlined,
-          title: L10n.tr('设为默认音频播放器', 'Set as Default Audio Player'),
-          subtitle: Text(
-            L10n.tr(
-              '关联 MP3、FLAC、M4A、WAV、OGG、OPUS、DSF 等音乐格式，双击音频文件时直接用月兔播放',
-              'Associate MP3, FLAC, M4A, WAV, OGG, OPUS & DSF files to open directly in Lekis Music',
-            ),
-          ),
+          title: L10n.arb.settingsSetAsDefaultAudioPlayer,
+          subtitle: Text(L10n.arb.settingsAssociateMp3FlacM4aWav),
           chevron: true,
           onTap: () => setAsDefaultAudioPlayer(context),
         ),
-        SettingsTile(
-          key: const ValueKey('playback.car-mode'),
-          icon: Icons.directions_car_rounded,
-          title: L10n.tr('车载大屏模式', 'Car Head-Unit Mode'),
-          subtitle: Text(
-            L10n.tr(
-              '适配小米澎湃车机、比亚迪 DiLink、AAOS 等横屏车机大按钮抗眩光界面',
-              'Widescreen anti-glare UI for Android car head-units (Xiaomi, BYD DiLink, AAOS)',
+        if (!desktop)
+          SettingsTile(
+            key: const ValueKey('playback.car-mode'),
+            icon: Icons.directions_car_rounded,
+            title: L10n.tr(
+              '车载大屏模式',
+              'Car Head-Unit Mode',
+              zhTw: '車載大螢幕模式',
+              ja: '車載ディスプレイモード',
             ),
+            subtitle: Text(
+              L10n.tr(
+                '适配小米澎湃车机、比亚迪 DiLink、AAOS 等横屏车机大按钮抗眩光界面',
+                'Widescreen anti-glare UI for Android car head-units (Xiaomi, BYD DiLink, AAOS)',
+                zhTw: '適配小米澎湃車機、比亞迪 DiLink、AAOS 等橫螢幕車機大按鈕抗眩光介面',
+                ja: 'Android 車載ディスプレイ向けの大型ボタン・低反射ワイド画面 UI',
+              ),
+            ),
+            chevron: true,
+            onTap: () => Navigator.of(
+              context,
+              rootNavigator: true,
+            ).push(CarModePage.route()),
           ),
-          chevron: true,
-          onTap: () => Navigator.of(
-            context,
-            rootNavigator: true,
-          ).push(CarModePage.route()),
-        ),
         if (desktop)
           SettingsDropdownTile<String>(
             key: const ValueKey('network.mobile-stream-quality'),
             icon: Icons.signal_cellular_alt_rounded,
-            title: L10n.tr('移动网络播放音质', 'Cellular Streaming Quality'),
-            subtitle: L10n.tr(
-              '外出使用移动网络播放 Jellyfin / Emby / Subsonic / Plex 时，选择直连原文件或服务端转码码率',
-              'Choose direct play or server transcoding bitrate for Jellyfin / Emby / Subsonic / Plex on mobile data',
-            ),
+            title: L10n.arb.settingsCellularStreamingQuality,
+            subtitle: L10n.arb.settingsChooseDirectPlayOrServer,
             value: mobileQuality,
             choices: [
               for (final q in mobileQualityOptions)
@@ -680,11 +664,8 @@ class _PlaybackSection extends ConsumerWidget {
           SettingsBlockTile(
             key: const ValueKey('network.mobile-stream-quality'),
             icon: Icons.signal_cellular_alt_rounded,
-            title: L10n.tr('移动网络播放音质', 'Cellular Streaming Quality'),
-            hint: L10n.tr(
-              '外出使用移动网络播放媒体服务器时，选择直连原文件或服务端转码码率',
-              'Choose direct play or server transcoding bitrate on mobile data',
-            ),
+            title: L10n.arb.settingsCellularStreamingQuality,
+            hint: L10n.arb.settingsChooseDirectPlayOrServer2,
             child: Wrap(
               spacing: LekisSpacing.sm,
               runSpacing: LekisSpacing.xs,
@@ -697,9 +678,8 @@ class _PlaybackSection extends ConsumerWidget {
                       context,
                       () => ref
                           .read(
-                            settingProvider(
-                              SettingKeys.mobileStreamQuality,
-                            ).notifier,
+                            settingProvider(SettingKeys.mobileStreamQuality)
+                                .notifier,
                           )
                           .set(q),
                     ),
@@ -710,11 +690,8 @@ class _PlaybackSection extends ConsumerWidget {
         SettingsSwitchTile(
           key: const ValueKey('network.pause-on-metered'),
           icon: Icons.data_saver_on_rounded,
-          title: L10n.tr('计费网络与低电量省流', 'Data Saver on Metered / Low Battery'),
-          subtitle: L10n.tr(
-            '在热点/蜂窝计费网络或低电量时暂停后台流媒体整曲缓存，避免额外流量消耗',
-            'Pause background full-track stream caching on metered networks or low battery',
-          ),
+          title: L10n.arb.settingsDataSaverOnMeteredLow,
+          subtitle: L10n.arb.settingsPauseBackgroundFullTrackStream,
           value: pauseOnMetered,
           onChanged: (v) => settingsGuard(
             context,
@@ -726,13 +703,10 @@ class _PlaybackSection extends ConsumerWidget {
         SettingsTile(
           key: const ValueKey('network.home-ssids'),
           icon: Icons.wifi_find_rounded,
-          title: L10n.tr('家庭 Wi-Fi 名称（SSID）', 'Home Wi-Fi SSIDs'),
+          title: L10n.arb.settingsHomeWiFiSsids,
           subtitle: Text(
             (homeSsids.value ?? '').trim().isEmpty
-                ? L10n.tr(
-                    '未设置（任意 Wi-Fi 均视作在家）；填入后仅命中家庭 Wi-Fi 才优先局域网 NAS',
-                    'Not set (all Wi-Fi treated as Home); set comma-separated SSIDs for accurate LAN failover',
-                  )
+                ? L10n.arb.settingsNotSetAllWiFi
                 : homeSsids.value!.trim(),
           ),
           chevron: true,
@@ -741,15 +715,12 @@ class _PlaybackSection extends ConsumerWidget {
             final saved = await showLekisPanel<String>(
               context,
               builder: (dialog) => LekisPanel(
-                title: L10n.tr('家庭 Wi-Fi 名称（SSID）', 'Home Wi-Fi SSIDs'),
+                title: L10n.arb.settingsHomeWiFiSsids,
                 body: TextField(
                   controller: ctrl,
                   autofocus: true,
                   decoration: InputDecoration(
-                    hintText: L10n.tr(
-                      '多个名称用逗号分隔，例如：Home_5G, Home_2.4G',
-                      'Comma-separated, e.g. Home_5G, Home_2.4G',
-                    ),
+                    hintText: L10n.arb.settingsCommaSeparatedEGHome,
                   ),
                 ),
                 actions: [
@@ -759,7 +730,7 @@ class _PlaybackSection extends ConsumerWidget {
                   ),
                   FilledButton(
                     onPressed: () => Navigator.of(dialog).pop(ctrl.text.trim()),
-                    child: Text(L10n.tr('保存', 'Save')),
+                    child: Text(L10n.arb.actionSave),
                   ),
                 ],
               ),
@@ -778,4 +749,3 @@ class _PlaybackSection extends ConsumerWidget {
     );
   }
 }
-

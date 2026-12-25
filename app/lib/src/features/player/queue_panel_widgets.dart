@@ -86,7 +86,7 @@ class _QueueInfoSheetState extends State<_QueueInfoSheet> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Text(
-                  context.l10n.pick('队列信息', 'Queue Info'),
+                  context.l10n.arb.playerQueueInfo,
                   style: theme.textTheme.titleLarge,
                 ),
                 const SizedBox(height: LekisSpacing.md),
@@ -100,9 +100,8 @@ class _QueueInfoSheetState extends State<_QueueInfoSheet> {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Text(
-                        context.l10n.pick(
-                          '读取队列失败：${snapshot.error}',
-                          'Failed to read queue: ${snapshot.error}',
+                        context.l10n.arb.playerFailedToReadQueue(
+                          '${snapshot.error}',
                         ),
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: colors.onSurfaceVariant,
@@ -111,22 +110,19 @@ class _QueueInfoSheetState extends State<_QueueInfoSheet> {
                       const SizedBox(height: LekisSpacing.sm),
                       TextButton(
                         onPressed: _retry,
-                        child: Text(context.l10n.pick('重试', 'Retry')),
+                        child: Text(context.l10n.arb.actionRetry),
                       ),
                     ],
                   )
                 else if (info != null) ...[
                   _QueueInfoRow(
                     icon: Icons.queue_music_rounded,
-                    label: context.l10n.pick('总曲目', 'Total Tracks'),
-                    value: context.l10n.pick(
-                      '${info.total} 首',
-                      '${info.total} tracks',
-                    ),
+                    label: context.l10n.arb.playerTotalTracks,
+                    value: context.l10n.arb.playerTracks(info.total),
                   ),
                   _QueueInfoRow(
                     icon: Icons.timer_outlined,
-                    label: context.l10n.pick('总时长', 'Total Time'),
+                    label: context.l10n.arb.playerTotalTime,
                     value: formatTotalDuration(
                       Duration(milliseconds: info.totalMs),
                     ),
@@ -135,12 +131,12 @@ class _QueueInfoSheetState extends State<_QueueInfoSheet> {
                     const Divider(height: 1),
                     _QueueInfoRow(
                       icon: Icons.playlist_play_rounded,
-                      label: context.l10n.pick('当前之后', 'After Current'),
-                      value: context.l10n.pick(
-                        '${info.upcoming} 首 · '
-                            '${formatTotalDuration(Duration(milliseconds: info.upcomingMs))}',
-                        '${info.upcoming} tracks · '
-                            '${formatTotalDuration(Duration(milliseconds: info.upcomingMs))}',
+                      label: context.l10n.arb.playerAfterCurrent,
+                      value: context.l10n.arb.playerTracks2(
+                        info.upcoming,
+                        formatTotalDuration(
+                          Duration(milliseconds: info.upcomingMs),
+                        ),
                       ),
                     ),
                   ],
@@ -285,7 +281,7 @@ class _QueueHeader extends StatelessWidget {
               LekisActionMenuButton<_QueueHeaderAction>(
                 title: context.l10n.queue,
                 key: const ValueKey('queue-panel.more'),
-                tooltip: context.l10n.pick('队列操作', 'Queue actions'),
+                tooltip: context.l10n.arb.playerQueueActions,
 
                 onSelected: (action) {
                   switch (action) {
@@ -312,53 +308,53 @@ class _QueueHeader extends StatelessWidget {
                     LekisMenuAction(
                       _QueueHeaderAction.info,
                       Icons.info_outline_rounded,
-                      context.l10n.pick('队列信息', 'Queue Info'),
+                      context.l10n.arb.playerQueueInfo,
                     ),
                   if (onFind != null)
                     LekisMenuAction(
                       _QueueHeaderAction.find,
                       Icons.search_rounded,
-                      context.l10n.pick('在队列中查找', 'Find in Queue'),
+                      context.l10n.arb.playerFindInQueue,
                     ),
                   if (onCopy != null)
                     LekisMenuAction(
                       _QueueHeaderAction.copy,
                       Icons.content_copy_rounded,
-                      context.l10n.pick('复制队列', 'Copy Queue'),
+                      context.l10n.arb.playerCopyQueue,
                       startsGroup: true,
                     ),
                   if (onSaveAsPlaylist != null)
                     LekisMenuAction(
                       _QueueHeaderAction.saveAsPlaylist,
                       Icons.playlist_add_rounded,
-                      context.l10n.pick('保存为歌单', 'Save as Playlist'),
+                      context.l10n.arb.playlistSaveAsPlaylist,
                     ),
                   if (onShuffleUpcoming != null)
                     LekisMenuAction(
                       _QueueHeaderAction.shuffleUpcoming,
                       Icons.shuffle_rounded,
-                      context.l10n.pick('打乱未播放曲目', 'Shuffle Upcoming'),
+                      context.l10n.arb.playerShuffleUpcoming,
                       startsGroup: true,
                     ),
                   if (onClearUpcoming != null)
                     LekisMenuAction(
                       _QueueHeaderAction.clearUpcoming,
                       Icons.playlist_remove_rounded,
-                      context.l10n.pick('清除未播放曲目', 'Clear Upcoming'),
+                      context.l10n.arb.playerClearUpcoming,
                       destructive: true,
                     ),
                   if (onDedupe != null)
                     LekisMenuAction(
                       _QueueHeaderAction.dedupe,
                       Icons.filter_alt_off_rounded,
-                      context.l10n.pick('移除重复曲目', 'Remove Duplicates'),
+                      context.l10n.arb.playlistRemoveDuplicates,
                       destructive: true,
                     ),
                   if (onClear != null)
                     LekisMenuAction(
                       _QueueHeaderAction.clear,
                       Icons.delete_sweep_outlined,
-                      context.l10n.pick('清空队列', 'Clear Queue'),
+                      context.l10n.arb.playerClearQueue,
                       destructive: true,
                       startsGroup: true,
                     ),
@@ -367,7 +363,7 @@ class _QueueHeader extends StatelessWidget {
             if (onJumpToCurrent != null)
               IconButton(
                 key: const ValueKey('queue-panel.jump-current'),
-                tooltip: context.l10n.pick('定位到正在播放', 'Jump to Now Playing'),
+                tooltip: context.l10n.arb.playerJumpToNowPlaying,
                 constraints: const BoxConstraints(
                   minWidth: LekisSizes.touchTargetMin,
                   minHeight: LekisSizes.touchTargetMin,
@@ -436,7 +432,7 @@ class _QueueRow extends StatelessWidget {
       button: true,
       selected: current,
       label:
-          '${row.title.isEmpty ? context.l10n.pick('已删除的曲目', 'Deleted track') : row.title}'
+          '${row.title.isEmpty ? context.l10n.arb.playerDeletedTrack : row.title}'
           '${row.artistLine.isEmpty ? '' : ', ${row.artistLine}'}',
       child: Material(
         type: MaterialType.transparency,
@@ -483,7 +479,7 @@ class _QueueRow extends StatelessWidget {
                       children: [
                         Text(
                           row.title.isEmpty
-                              ? context.l10n.pick('（已删除）', '(Deleted)')
+                              ? context.l10n.arb.playerDeleted
                               : row.title,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
@@ -516,17 +512,17 @@ class _QueueRow extends StatelessWidget {
                     ),
                   _QueueAction(
                     icon: Icons.keyboard_arrow_up_rounded,
-                    tooltip: context.l10n.pick('上移', 'Move up'),
+                    tooltip: context.l10n.arb.playerMoveUp,
                     onPressed: onMoveUp,
                   ),
                   _QueueAction(
                     icon: Icons.keyboard_arrow_down_rounded,
-                    tooltip: context.l10n.pick('下移', 'Move down'),
+                    tooltip: context.l10n.arb.playerMoveDown,
                     onPressed: onMoveDown,
                   ),
                   _QueueAction(
                     icon: Icons.close_rounded,
-                    tooltip: context.l10n.pick('从队列移除', 'Remove from Queue'),
+                    tooltip: context.l10n.arb.playerRemoveFromQueue,
                     onPressed: onRemove,
                     destructive: true,
                   ),
@@ -645,4 +641,3 @@ class _QueueEmpty extends StatelessWidget {
     );
   }
 }
-

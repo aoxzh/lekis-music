@@ -15,7 +15,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../bridge/dto.dart'
     show SpatialGroupModeDto, SpatialGroupStateDto, SpatialRoleDto;
-import '../../rust/api/cast.dart' show CastDeviceDto, CastKindDto, CastPlaybackStateDto;
+import '../../rust/api/cast.dart'
+    show CastDeviceDto, CastKindDto, CastPlaybackStateDto;
 import '../../theme/theme.dart';
 import '../player/player_providers.dart';
 import 'cast_providers.dart';
@@ -351,8 +352,7 @@ class _DeviceListState extends ConsumerState<_DeviceList> {
                   busy: castState.busy,
                   onTogglePlay: () =>
                       ref.read(castProvider.notifier).togglePlayPause(),
-                  onVolume: (v) =>
-                      ref.read(castProvider.notifier).setVolume(v),
+                  onVolume: (v) => ref.read(castProvider.notifier).setVolume(v),
                   onStop: () => ref.read(castProvider.notifier).stop(),
                 ),
               if (castState.devices.isEmpty)

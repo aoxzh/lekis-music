@@ -500,17 +500,14 @@ abstract final class _Bakery {
     Canvas(recorder).drawRect(
       Rect.fromLTWH(0, 0, 1, h.toDouble()),
       Paint()
-        ..shader =
-            LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [
-                color.withValues(
-                  alpha: LekisNowPlaying.topBarProtectionOpacity,
-                ),
-                color.withValues(alpha: 0),
-              ],
-            ).createShader(Rect.fromLTWH(0, 0, 1, h.toDouble())),
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            color.withValues(alpha: LekisNowPlaying.topBarProtectionOpacity),
+            color.withValues(alpha: 0),
+          ],
+        ).createShader(Rect.fromLTWH(0, 0, 1, h.toDouble())),
     );
     final picture = recorder.endRecording();
     try {

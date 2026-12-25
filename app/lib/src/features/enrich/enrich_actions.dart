@@ -30,24 +30,15 @@ enum EnrichScope {
   final String storageValue;
 
   String get label => switch (this) {
-    EnrichScope.all => L10n.tr('封面和歌词', 'Artwork & Lyrics'),
-    EnrichScope.artwork => L10n.tr('仅补全封面', 'Artwork Only'),
-    EnrichScope.lyrics => L10n.tr('仅补全歌词', 'Lyrics Only'),
+    EnrichScope.all => L10n.arb.enrichArtworkLyrics,
+    EnrichScope.artwork => L10n.arb.enrichArtworkOnly,
+    EnrichScope.lyrics => L10n.arb.enrichLyricsOnly,
   };
 
   String get hint => switch (this) {
-    EnrichScope.all => L10n.tr(
-      '按专辑去重并发匹配缺失封面与同步歌词（支持内置多源与自定义 API）',
-      'Album-first concurrent artwork & synced lyrics enrichment (built-in & custom APIs)',
-    ),
-    EnrichScope.artwork => L10n.tr(
-      '并发检索 QQ 音乐 / 网易云 / Deezer / 酷狗 / TheAudioDB / iTunes / CAA / 自定义 API',
-      'Concurrently search QQ Music, NetEase, Deezer, KuGou, TheAudioDB, iTunes, CAA & custom APIs',
-    ),
-    EnrichScope.lyrics => L10n.tr(
-      '从 AMLL、LRCLIB、网易云、QQ、酷狗、酷我、VocaDB、Musixmatch 及自定义 API 查找歌词',
-      'Find lyrics from AMLL, LRCLIB, NetEase, QQ, KuGou, KuWo, VocaDB, Musixmatch & custom APIs',
-    ),
+    EnrichScope.all => L10n.arb.enrichAlbumFirstConcurrentArtworkSynced,
+    EnrichScope.artwork => L10n.arb.enrichConcurrentlySearchQqMusicNetease,
+    EnrichScope.lyrics => L10n.arb.enrichFindLyricsFromAmllLrclib,
   };
 
   IconData get icon => switch (this) {
@@ -58,21 +49,16 @@ enum EnrichScope {
 }
 
 abstract final class EnrichActionStrings {
-  static String get action => L10n.tr('补全封面和歌词', 'Fetch Artwork & Lyrics');
-  static String get chooseTitle => L10n.tr('选择补全内容', 'Choose What to Fetch');
-  static String get runningAll =>
-      L10n.tr('正在查找封面和歌词…', 'Fetching artwork & lyrics…');
-  static String get runningArtwork =>
-      L10n.tr('正在查找缺失封面…', 'Fetching missing artwork…');
-  static String get runningLyrics =>
-      L10n.tr('正在查找缺失歌词…', 'Fetching missing lyrics…');
-  static String get nothing =>
-      L10n.tr('没有找到新的封面或歌词', 'No new artwork or lyrics found');
-  static String get review => L10n.tr('去确认', 'Review');
-  static String get failed => L10n.tr('补全失败', 'Enrichment failed');
-  static String get cancel => L10n.tr('取消', 'Cancel');
-  static String get batchNoneMissing =>
-      L10n.tr('当前没有缺少对应项的曲目', 'No tracks are missing this item');
+  static String get action => L10n.arb.enrichFetchArtworkLyrics;
+  static String get chooseTitle => L10n.arb.enrichChooseWhatToFetch;
+  static String get runningAll => L10n.arb.enrichFetchingArtworkLyrics;
+  static String get runningArtwork => L10n.arb.enrichFetchingMissingArtwork;
+  static String get runningLyrics => L10n.arb.enrichFetchingMissingLyrics;
+  static String get nothing => L10n.arb.enrichNoNewArtworkOrLyrics;
+  static String get review => L10n.arb.enrichReview;
+  static String get failed => L10n.arb.enrichEnrichmentFailed;
+  static String get cancel => L10n.arb.actionCancel;
+  static String get batchNoneMissing => L10n.arb.enrichNoTracksAreMissingThis;
 
   static String runningFor(EnrichScope scope) => switch (scope) {
     EnrichScope.all => runningAll,
@@ -82,11 +68,10 @@ abstract final class EnrichActionStrings {
 
   static String result(EnrichReportDto r) {
     final parts = [
-      if (r.autoApplied > 0)
-        L10n.tr('已补全 ${r.autoApplied} 项', 'Applied ${r.autoApplied}'),
-      if (r.queued > 0) L10n.tr('${r.queued} 项待确认', '${r.queued} to review'),
+      if (r.autoApplied > 0) L10n.arb.enrichApplied(r.autoApplied),
+      if (r.queued > 0) L10n.arb.enrichToReview(r.queued),
     ];
-    return parts.isEmpty ? nothing : parts.join(L10n.tr('，', ', '));
+    return parts.isEmpty ? nothing : parts.join(L10n.arb.enrichtext);
   }
 }
 
@@ -156,10 +141,7 @@ Future<void> enrichTracksFlow(
         SnackBar(
           content: Text(
             done.cancelled
-                ? L10n.tr(
-                    '已取消补全（完成 ${done.completed} / ${done.total}）',
-                    'Enrichment cancelled (${done.completed} / ${done.total})',
-                  )
+                ? L10n.arb.enrichEnrichmentCancelled(done.completed, done.total)
                 : EnrichActionStrings.result(report),
           ),
           action: report.queued > 0 && context.mounted

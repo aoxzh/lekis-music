@@ -69,12 +69,7 @@ class QueueRemovals extends Notifier<Set<int>> {
     if (resolved == null) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(
-            context.l10n.pick(
-              '队列已变化，请重新选择曲目',
-              'Queue changed. Select the track again.',
-            ),
-          ),
+          content: Text(context.l10n.arb.playerQueueChangedSelectTheTrack),
         ),
       );
       return;

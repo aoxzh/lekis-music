@@ -1681,5 +1681,3240 @@
   "sourcesErrCancelled": "Cancelled",
   "sourcesErrRateLimited": "Rate limited; try again later",
   "sourcesErrInternal": "Unexpected internal error",
-  "sourcesErrUnknown": "Operation failed"
+  "sourcesErrUnknown": "Operation failed",
+  "appFailedToStartLekis": "Failed to start Lekis",
+  "appLekisMusic": "Lekis Music",
+  "carModeExit": "Exit",
+  "carModeLekisCarMode": "Lekis Car Mode",
+  "carModeLiked": "Liked",
+  "carModeNoPlaylists": "No playlists",
+  "carModeNoTracks": "No tracks",
+  "carModeQueue": "Queue",
+  "carModeRefresh": "Refresh",
+  "cmdPaletteArtist": "Artist",
+  "cmdPaletteCarHeadUnitMode": "Car Head-Unit Mode",
+  "cmdPaletteClear": "Clear",
+  "cmdPaletteCountdownWithSmoothVolumeFade": "Countdown with smooth volume fade-out",
+  "cmdPaletteCustomSleepTimer": "Custom Sleep Timer…",
+  "cmdPaletteFullscreenStageMode": "Fullscreen Stage Mode",
+  "cmdPaletteKeyboardShortcuts": "Keyboard Shortcuts",
+  "cmdPaletteMuteAudio": "Mute audio",
+  "cmdPaletteNextTrack": "Next track",
+  "cmdPaletteNoMatchingTracksOrCommands": "No matching tracks or commands",
+  "cmdPaletteOpenEqualizerEq": "Open Equalizer (EQ)",
+  "cmdPalettePausePlayback": "Pause playback",
+  "cmdPalettePreviousTrack": "Previous track",
+  "cmdPaletteResumePlayback": "Resume playback",
+  "cmdPaletteSearchTracksAlbumsArtistsOr": "Search tracks, albums, artists, or type a command…",
+  "cmdPaletteSelectEnterRunEscClose": "↑↓ Select · Enter Run · Esc Close",
+  "cmdPaletteSpeedPlaybackTools": "Speed & Playback Tools",
+  "cmdPaletteSwitchStyleArtworkCover": "Switch style: Artwork Cover",
+  "cmdPaletteSwitchStylePortableCdPlayer": "Switch style: Portable CD Player",
+  "cmdPaletteSwitchStyleWalkmanDeck": "Switch style: Walkman Deck",
+  "cmdPaletteTempoSkipSilenceAB": "Tempo, skip silence, A-B loop & chapters",
+  "cmdPaletteUnmuteAudio": "Unmute audio",
+  "commonHM": "{h}h {m}m",
+  "@commonHM": {
+    "placeholders": {
+      "h": {
+        "type": "Object"
+      },
+      "m": {
+        "type": "Object"
+      }
+    }
+  },
+  "commonLoading": "Loading",
+  "commonM": "{m}m",
+  "@commonM": {
+    "placeholders": {
+      "m": {
+        "type": "Object"
+      }
+    }
+  },
+  "commonMS": "{m}m {s}s",
+  "@commonMS": {
+    "placeholders": {
+      "m": {
+        "type": "Object"
+      },
+      "s": {
+        "type": "Object"
+      }
+    }
+  },
+  "connectCenterC": "Center (C)",
+  "connectCustomN2D": "Custom 2D",
+  "connectFromItsOwnLibrary": "From its own library",
+  "connectFromSharedSource": "From shared source",
+  "connectFullStereo": "Full Stereo",
+  "connectFullSync": "Full Sync",
+  "connectLeftFl": "Left (FL)",
+  "connectN2DPosition": "2D Position",
+  "connectN2N1Sub": "2.1 Sub",
+  "connectN3N0Stage": "3.0 Stage",
+  "connectN4N0Quad": "4.0 Quad",
+  "connectN5N1Spatial": "5.1 Spatial",
+  "connectPlayingInSSoundfield": "Playing {role} in {hostName}'s soundfield",
+  "@connectPlayingInSSoundfield": {
+    "placeholders": {
+      "role": {
+        "type": "Object"
+      },
+      "hostName": {
+        "type": "Object"
+      }
+    }
+  },
+  "connectRearLeft": "Rear Left",
+  "connectRearRight": "Rear Right",
+  "connectRightFr": "Right (FR)",
+  "connectStereoN2N0": "Stereo 2.0",
+  "connectStreamedOverLan": "Streamed over LAN",
+  "connectSubwoofer": "Subwoofer",
+  "connectSyncedTo": "{role} · Synced to {hostName}",
+  "@connectSyncedTo": {
+    "placeholders": {
+      "role": {
+        "type": "Object"
+      },
+      "hostName": {
+        "type": "Object"
+      }
+    }
+  },
+  "downloadsAllDownloaded": "All Downloaded",
+  "downloadsArtistNotFoundInLibrary": "Artist not found in library",
+  "downloadsAvailableOffline": "{downloadedBytes} · Available offline",
+  "@downloadsAvailableOffline": {
+    "placeholders": {
+      "downloadedBytes": {
+        "type": "Object"
+      }
+    }
+  },
+  "downloadsBatchDownload": "Batch Download",
+  "downloadsCancelDownload": "Cancel Download",
+  "downloadsClearCompletedDownloads": "Clear completed downloads?",
+  "downloadsClearCompletedDownloads2": "Clear Completed Downloads",
+  "downloadsClearFailedDownloads": "Clear failed downloads?",
+  "downloadsClearFailedDownloads2": "Clear Failed Downloads",
+  "downloadsClearedDownloads": "Cleared {removed} downloads",
+  "@downloadsClearedDownloads": {
+    "placeholders": {
+      "removed": {
+        "type": "Object"
+      }
+    }
+  },
+  "downloadsClearedFailedRecords": "Cleared {removed} failed records",
+  "@downloadsClearedFailedRecords": {
+    "placeholders": {
+      "removed": {
+        "type": "Object"
+      }
+    }
+  },
+  "downloadsCopyFilePath": "Copy File Path",
+  "downloadsCouldNotOpenTheFile": "Could not open the file",
+  "downloadsCouldNotOpenTheFolder": "Could not open the folder",
+  "downloadsDownload": "Download",
+  "downloadsDownloadAll": "Download All",
+  "downloadsDownloadFailedTapToRetry": "Download failed, tap to retry",
+  "downloadsDownloadLiked": "Download Liked",
+  "downloadsDownloadTopN50": "Download Top 50",
+  "downloadsDownloaded": "Downloaded",
+  "downloadsDownloaded2": "{readyCount} Downloaded",
+  "@downloadsDownloaded2": {
+    "placeholders": {
+      "readyCount": {
+        "type": "Object"
+      }
+    }
+  },
+  "downloadsDownloadedForOffline": "Downloaded for offline",
+  "downloadsDownloading": "Downloading",
+  "downloadsDownloading2": "Downloading {progress}%",
+  "@downloadsDownloading2": {
+    "placeholders": {
+      "progress": {
+        "type": "Object"
+      }
+    }
+  },
+  "downloadsDownloading3": "Downloading {downloadedBytes} / {totalBytes}",
+  "@downloadsDownloading3": {
+    "placeholders": {
+      "downloadedBytes": {
+        "type": "Object"
+      },
+      "totalBytes": {
+        "type": "Object"
+      }
+    }
+  },
+  "downloadsDownloading4": "Downloading {downloadedBytes}",
+  "@downloadsDownloading4": {
+    "placeholders": {
+      "downloadedBytes": {
+        "type": "Object"
+      }
+    }
+  },
+  "downloadsFailed": "Failed",
+  "downloadsFailedToClearDownloads": "Failed to clear downloads: {e}",
+  "@downloadsFailedToClearDownloads": {
+    "placeholders": {
+      "e": {
+        "type": "Object"
+      }
+    }
+  },
+  "downloadsFailedToClearFailedRecords": "Failed to clear failed records: {e}",
+  "@downloadsFailedToClearFailedRecords": {
+    "placeholders": {
+      "e": {
+        "type": "Object"
+      }
+    }
+  },
+  "downloadsFailedToCopyPath": "Failed to copy path: {e}",
+  "@downloadsFailedToCopyPath": {
+    "placeholders": {
+      "e": {
+        "type": "Object"
+      }
+    }
+  },
+  "downloadsFailedToRemoveDownload": "Failed to remove download: {e}",
+  "@downloadsFailedToRemoveDownload": {
+    "placeholders": {
+      "e": {
+        "type": "Object"
+      }
+    }
+  },
+  "downloadsFailedToRetryDownloads": "Failed to retry downloads: {e}",
+  "@downloadsFailedToRetryDownloads": {
+    "placeholders": {
+      "e": {
+        "type": "Object"
+      }
+    }
+  },
+  "downloadsFilePathCopied": "File path copied",
+  "downloadsLargestFirst": "Largest First",
+  "downloadsNewestFirst": "Newest First",
+  "downloadsNoCompletedDownloads": "No completed downloads",
+  "downloadsNoDownloadsYet": "No Downloads Yet",
+  "downloadsNoPlaybackHistoryYet": "No playback history yet",
+  "downloadsOffline": "Offline",
+  "downloadsOpenWithDefaultApp": "Open with Default App",
+  "downloadsPlayDownloaded": "Play Downloaded",
+  "downloadsPlayFiltered": "Play filtered",
+  "downloadsQueue": "Queue",
+  "downloadsQueued": "Queued",
+  "downloadsReQueuedDownloads": "Re-queued {retried} downloads",
+  "@downloadsReQueuedDownloads": {
+    "placeholders": {
+      "retried": {
+        "type": "Object"
+      }
+    }
+  },
+  "downloadsRemove": "Remove",
+  "downloadsRemoveDownload": "Remove Download",
+  "downloadsRemoveDownload2": "Remove Download?",
+  "downloadsRetryAllFailed": "Retry All Failed",
+  "downloadsRetryDownload": "Retry Download",
+  "downloadsSearchDownloads": "Search downloads",
+  "downloadsShowInFolder": "Show in Folder",
+  "downloadsShuffleDownloaded": "Shuffle Downloaded",
+  "downloadsShuffleFiltered": "Shuffle filtered",
+  "downloadsStartDownload": "Start Download",
+  "downloadsTapDownloadOnASong": "Tap download on a song, album, or Now Playing to save music for offline listening.",
+  "downloadsTheCachedFileForWill": "The cached file for \"{title}\" will be deleted and will need to be downloaded again.",
+  "@downloadsTheCachedFileForWill": {
+    "placeholders": {
+      "title": {
+        "type": "Object"
+      }
+    }
+  },
+  "downloadsThisRemovesFailedRecordsCompleted": "This removes {count} failed records; completed offline files stay.",
+  "@downloadsThisRemovesFailedRecordsCompleted": {
+    "placeholders": {
+      "count": {
+        "type": "Object"
+      }
+    }
+  },
+  "downloadsThisRemovesOfflineFilesYou": "This removes {count} offline files; you can download them again later.",
+  "@downloadsThisRemovesOfflineFilesYou": {
+    "placeholders": {
+      "count": {
+        "type": "Object"
+      }
+    }
+  },
+  "downloadsTrack": "Track #{trackId}",
+  "@downloadsTrack": {
+    "placeholders": {
+      "trackId": {
+        "type": "Object"
+      }
+    }
+  },
+  "downloadsViewAlbum": "View Album",
+  "downloadsViewArtist": "View Artist",
+  "enrichAlbumFirstConcurrentArtworkSynced": "Album-first concurrent artwork & synced lyrics enrichment (built-in & custom APIs)",
+  "enrichApplied": "Applied {autoApplied}",
+  "@enrichApplied": {
+    "placeholders": {
+      "autoApplied": {
+        "type": "Object"
+      }
+    }
+  },
+  "enrichApplied2": "Applied {autoApplied}",
+  "@enrichApplied2": {
+    "placeholders": {
+      "autoApplied": {
+        "type": "Object"
+      }
+    }
+  },
+  "enrichApplied3": "Applied {autoApplied}",
+  "@enrichApplied3": {
+    "placeholders": {
+      "autoApplied": {
+        "type": "Object"
+      }
+    }
+  },
+  "enrichArtworkLyrics": "Artwork & Lyrics",
+  "enrichArtworkOnly": "Artwork Only",
+  "enrichChooseWhatToFetch": "Choose What to Fetch",
+  "enrichConcurrentlySearchQqMusicNetease": "Concurrently search QQ Music, NetEase, Deezer, KuGou, TheAudioDB, iTunes, CAA & custom APIs",
+  "enrichDismiss": "Dismiss",
+  "enrichDoneCheckedNoNewMatches": "Done ({completed} checked, no new matches)",
+  "@enrichDoneCheckedNoNewMatches": {
+    "placeholders": {
+      "completed": {
+        "type": "Object"
+      }
+    }
+  },
+  "enrichEnrichmentCancelled": "Enrichment cancelled ({completed} / {total})",
+  "@enrichEnrichmentCancelled": {
+    "placeholders": {
+      "completed": {
+        "type": "Object"
+      },
+      "total": {
+        "type": "Object"
+      }
+    }
+  },
+  "enrichEnrichmentFailed": "Enrichment failed",
+  "enrichFetchArtworkLyrics": "Fetch Artwork & Lyrics",
+  "enrichFetchingArtworkLyrics": "Fetching artwork & lyrics…",
+  "enrichFetchingArtworkLyrics2": "Fetching artwork & lyrics",
+  "enrichFetchingMissingArtwork": "Fetching missing artwork…",
+  "enrichFetchingMissingCovers": "Fetching missing covers",
+  "enrichFetchingMissingLyrics": "Fetching missing lyrics…",
+  "enrichFetchingMissingLyrics2": "Fetching missing lyrics",
+  "enrichFindLyricsFromAmllLrclib": "Find lyrics from AMLL, LRCLIB, NetEase, QQ, KuGou, KuWo, VocaDB, Musixmatch & custom APIs",
+  "enrichLyricsOnly": "Lyrics Only",
+  "enrichNoNewArtworkOrLyrics": "No new artwork or lyrics found",
+  "enrichNoTracksAreMissingThis": "No tracks are missing this item",
+  "enrichReview": "Review",
+  "enrichReview2": "Review {queued}",
+  "@enrichReview2": {
+    "placeholders": {
+      "queued": {
+        "type": "Object"
+      }
+    }
+  },
+  "enrichToReview": "{queued} to review",
+  "@enrichToReview": {
+    "placeholders": {
+      "queued": {
+        "type": "Object"
+      }
+    }
+  },
+  "enrichtext": ", ",
+  "homeAddToPlaylist": "Add to Playlist",
+  "homeCopyList": "Copy List",
+  "homeFailedToLoad": "Failed to load: {e}",
+  "@homeFailedToLoad": {
+    "placeholders": {
+      "e": {
+        "type": "Object"
+      }
+    }
+  },
+  "homeGoodAfternoon": "Good Afternoon",
+  "homeGoodAfternoon2": "Good Afternoon",
+  "homeGoodEvening": "Good Evening",
+  "homeGoodMorning": "Good Morning",
+  "homeIndexingYourMusic": "Indexing Your Music…",
+  "homeLateNight": "Late Night",
+  "homeNoMatchingHistory": "No matching history",
+  "homePlay": "Play {title}",
+  "@homePlay": {
+    "placeholders": {
+      "title": {
+        "type": "Object"
+      }
+    }
+  },
+  "homePlay2": "Play {title}, {artist}",
+  "@homePlay2": {
+    "placeholders": {
+      "title": {
+        "type": "Object"
+      },
+      "artist": {
+        "type": "Object"
+      }
+    }
+  },
+  "homePlayAll": "Play all",
+  "homePlaybackHistory": "Playback History",
+  "homeRecentTracks": "{length} recent tracks",
+  "@homeRecentTracks": {
+    "placeholders": {
+      "length": {
+        "type": "Object"
+      }
+    }
+  },
+  "homeSearchHistory": "Search history",
+  "homeYourSourcesAreBeingScanned": "Your sources are being scanned. Songs will show up here as they are found.",
+  "libraryAddALocalFolderNas": "Add a local folder, NAS share, or media server in Sources and Lekis will index it automatically.",
+  "libraryAddALocalFolderOr": "Add a local folder or NAS in Sources. After the scan you can check artwork, lyrics, tags and duplicates.",
+  "libraryAddAndScanAMusic": "Add and scan a music source to browse your music by folder.",
+  "libraryAlbumArtist": "Album Artist",
+  "libraryAlbumArtists": "Album artists",
+  "libraryAlbums": "Albums",
+  "libraryAllArtists": "All artists",
+  "libraryAlphabetQuickIndex": "Alphabet quick index",
+  "libraryAlreadyUnified": "Already Unified",
+  "libraryAlsoDeleteFilesFromDisk": "Also delete files from disk / NAS",
+  "libraryArtworkChanged": "Artwork changed",
+  "libraryArtworkRemoved": "Artwork removed",
+  "libraryBatchEditTags": "Batch Edit Tags",
+  "libraryBetterTagsMeanBetterMatches": "Better tags mean better matches. After editing tags, come back and refresh to recount. Audio files are never read or changed.",
+  "libraryCannotPlayThisFolder": "Cannot play this folder",
+  "libraryCategories": "Categories",
+  "libraryCategory": "Library category",
+  "libraryChangeArtwork": "Change Artwork…",
+  "libraryChecksThatEveryFileCan": "Checks that every file can be opened and read. No spectral analysis, and files are never modified. Large NAS libraries may take a few minutes.",
+  "libraryChooseArtworkImage": "Choose Artwork Image",
+  "libraryChooseExportFolder": "Choose export folder",
+  "libraryClear": "Clear",
+  "libraryClearRating": "Clear Rating",
+  "libraryCollectingLikedSongs": "Collecting Liked Songs",
+  "libraryComment": "Comment",
+  "libraryCompactGrid": "Compact Grid",
+  "libraryCompactList": "Compact List",
+  "libraryComposer": "Composer",
+  "libraryComposers": "Composers",
+  "libraryComposersDecades": "Composers & Decades",
+  "libraryCopies": "{length} copies",
+  "@libraryCopies": {
+    "placeholders": {
+      "length": {
+        "type": "Object"
+      }
+    }
+  },
+  "libraryCoreReturnedAnError": "Core returned an error",
+  "libraryCouldntChangeArtwork": "Couldn’t change artwork",
+  "libraryCouldntLoad": "Couldn’t Load",
+  "libraryCouldntLoad2": "Couldn’t load: {loadError}",
+  "@libraryCouldntLoad2": {
+    "placeholders": {
+      "loadError": {
+        "type": "Object"
+      }
+    }
+  },
+  "libraryCouldntReadOrWriteThe": "Couldn’t read or write the file",
+  "libraryCouldntRestore": "Couldn’t restore: {error}",
+  "@libraryCouldntRestore": {
+    "placeholders": {
+      "error": {
+        "type": "Object"
+      }
+    }
+  },
+  "libraryCouldntUpdateTheLibrary": "Couldn’t update the library",
+  "libraryCouldntWriteOrVerifyTags": "Couldn’t write or verify tags",
+  "libraryCounting": "Counting…",
+  "libraryCountingDuplicates": "Counting duplicates…",
+  "libraryCoverFlow": "Cover Flow",
+  "libraryCredits": "Credits",
+  "libraryDecades": "Decades",
+  "libraryDelete": "Delete",
+  "libraryDeleteLowerQuality": "Delete Lower-Quality",
+  "libraryDeleteLowerQualityCopies": "Delete Lower-Quality Copies?",
+  "libraryDeleteThisCopy": "Delete this copy",
+  "libraryDeletedLowerQualityFilesFreed": "Deleted {count} lower-quality files ({freed} freed)",
+  "@libraryDeletedLowerQualityFilesFreed": {
+    "placeholders": {
+      "count": {
+        "type": "Object"
+      },
+      "freed": {
+        "type": "Object"
+      }
+    }
+  },
+  "libraryDetails": "Details",
+  "libraryDisc": "Disc",
+  "libraryDisc2": "Disc: {error}",
+  "@libraryDisc2": {
+    "placeholders": {
+      "error": {
+        "type": "Object"
+      }
+    }
+  },
+  "libraryDiscMustBeN1N9999": "Disc must be 1–9999",
+  "libraryDisplayMode": "Display Mode",
+  "libraryDownloadAlbum": "Download Album",
+  "libraryDownloadAllSongs": "Download All Songs",
+  "libraryDownloadFailed": "Download failed: {e}",
+  "@libraryDownloadFailed": {
+    "placeholders": {
+      "e": {
+        "type": "Object"
+      }
+    }
+  },
+  "libraryDownloadLikedSongs": "Download Liked Songs?",
+  "libraryDuplicates": "Duplicates",
+  "libraryEditTags": "Edit Tags",
+  "libraryEditTagsForSelection": "Edit Tags for Selection",
+  "libraryEnterAWholeNumber": "Enter a whole number",
+  "libraryEveryTrackHasATitle": "Every track has a title and artist.",
+  "libraryEveryTrackHasArtworkIts": "Every track has artwork (its own or the album’s).",
+  "libraryExportAlbum": "Export album",
+  "libraryExportMusicFile": "Export music file",
+  "libraryFailedToLoadGenreSongs": "Failed to load genre songs: {e}",
+  "@libraryFailedToLoadGenreSongs": {
+    "placeholders": {
+      "e": {
+        "type": "Object"
+      }
+    }
+  },
+  "libraryFailedToUpdateFavoritePlease": "Failed to update favorite, please try again later",
+  "libraryFailedToUpdateRatingPlease": "Failed to update rating, please try again later",
+  "libraryFetchCover": "Fetch Cover",
+  "libraryFetchLyrics": "Fetch Lyrics",
+  "libraryFetchMissingCovers": "Fetch Missing Covers",
+  "libraryFetchMissingLyrics": "Fetch Missing Lyrics",
+  "libraryFileBackup": "File: {filePath}\nBackup: {backupPath}",
+  "@libraryFileBackup": {
+    "placeholders": {
+      "filePath": {
+        "type": "Object"
+      },
+      "backupPath": {
+        "type": "Object"
+      }
+    }
+  },
+  "libraryFileOrTrackNotFound": "File or track not found",
+  "libraryFillInAtLeastOne": "Fill in at least one field to batch edit",
+  "libraryFillInAtLeastOne2": "Fill in at least one field to write to the file",
+  "libraryFillInTheFieldsTo": "Fill in the fields to change for every song. Empty fields keep each song’s current value.",
+  "libraryFoldersSongsHere": "{length} folders · {trackCount} songs here",
+  "@libraryFoldersSongsHere": {
+    "placeholders": {
+      "length": {
+        "type": "Object"
+      },
+      "trackCount": {
+        "type": "Object"
+      }
+    }
+  },
+  "libraryFormatOrSourceNotSupported": "Format or source not supported",
+  "libraryGenre": "Genre",
+  "libraryGetStarted": "Get Started",
+  "libraryHealth": "Library Health",
+  "libraryHealth2": "Health",
+  "libraryInvalidInput": "Invalid input",
+  "libraryKeep": "Keep {format}",
+  "@libraryKeep": {
+    "placeholders": {
+      "format": {
+        "type": "Object"
+      }
+    }
+  },
+  "libraryKeep2": "Keep",
+  "libraryKeepTheLosslessVersionWith": "Keep the lossless version with the higher sample rate, bit depth or bitrate and larger file. Nothing is deleted automatically.",
+  "libraryKeeping": "Keeping:",
+  "libraryLater": "Later",
+  "libraryLike": "Like",
+  "libraryLikedSongs": "Liked Songs",
+  "libraryLoadFailed": "Load Failed",
+  "libraryLoadFailed2": "Load failed: {error}",
+  "@libraryLoadFailed2": {
+    "placeholders": {
+      "error": {
+        "type": "Object"
+      }
+    }
+  },
+  "libraryLoadingFolder": "Loading folder…",
+  "libraryLoadingLibrary": "Loading library…",
+  "libraryLoadingLibrary2": "Loading Library…",
+  "libraryLocalLibrary": "Local Library",
+  "libraryLyricist": "Lyricist",
+  "libraryLyricsUpdated": "Lyrics updated",
+  "libraryMatchedByNormalizedTitleArtist": "Matched by normalized title, artist, album and duration (±2 s). Different MusicBrainz recording IDs in a group count as different recordings.",
+  "libraryMergeAsSameTrack": "Merge as Same Track",
+  "libraryMergedVersionsIntoOneTrack": "Merged {count} versions into one track (files kept on disk)",
+  "@libraryMergedVersionsIntoOneTrack": {
+    "placeholders": {
+      "count": {
+        "type": "Object"
+      }
+    }
+  },
+  "libraryMissingArtwork": "Missing Artwork",
+  "libraryMissingLyrics": "Missing Lyrics",
+  "libraryMissingTags": "Missing Tags",
+  "libraryMoreActions": "More Actions",
+  "libraryMoreActionsFor": "More actions for {title}",
+  "@libraryMoreActionsFor": {
+    "placeholders": {
+      "title": {
+        "type": "Object"
+      }
+    }
+  },
+  "libraryMoreBy": "More by {name}",
+  "@libraryMoreBy": {
+    "placeholders": {
+      "name": {
+        "type": "Object"
+      }
+    }
+  },
+  "libraryMostPlayed": "Most Played",
+  "libraryMusicbrainzRecordingId": "MusicBrainz Recording ID",
+  "libraryMusicbrainzReleaseId": "MusicBrainz Release ID",
+  "libraryNext": "Next",
+  "libraryNextPage": "Next page",
+  "libraryNoAlbumsInThisSource": "No albums in this source",
+  "libraryNoBrowsableFoldersYet": "No Browsable Folders Yet",
+  "libraryNoDuplicatesFound": "No Duplicates Found",
+  "libraryNoFilePath": "(No file path)",
+  "libraryNoIssuesHere": "No Issues Here",
+  "libraryNoLikedSongsYet": "No Liked Songs Yet",
+  "libraryNoLyricsFound": "No lyrics found",
+  "libraryNoSongsDirectlyInThis": "No songs directly in this folder",
+  "libraryNoSourceFilesFound": "No source files found",
+  "libraryNoSubfolders": "No subfolders",
+  "libraryNoSuspiciouslyLowBitratesOr": "No suspiciously low bitrates or file sizes found. This is a simple heuristic, not spectral analysis.",
+  "libraryNoTracksAreMissingLyrics": "No tracks are missing lyrics.",
+  "libraryNoTracksAvailableToDownload": "No tracks available to download",
+  "libraryNoTracksWithComposerMetadata": "No tracks with Composer metadata in your library yet",
+  "libraryNoTracksWithYearMetadata": "No tracks with Year metadata in your library yet",
+  "libraryNoUnreadableFiles": "No Unreadable Files",
+  "libraryNoWritePermissionOrThe": "No write permission, or the file is read-only or in use",
+  "libraryOnceTracksAndDuplicatesAre": "Once tracks and duplicates are counted, missing artwork, lyrics and tags show up here.",
+  "libraryOpenFolder": "Open folder",
+  "libraryOriginalArtworkRestored": "Original artwork restored",
+  "libraryPermanentAndCannotBeUndone": "Permanent and cannot be undone; uncheck to remove from library index only.",
+  "libraryPlayFolder": "Play Folder",
+  "libraryPlaySongsInThisFolder": "Play songs in this folder",
+  "libraryPlayThisCopy": "Play this copy",
+  "libraryPlaybackAutoPicksByAvailability": "Playback auto-picks by availability > locality > quality; tap Split if two different songs were merged.",
+  "libraryPlaybackFailed": "Playback failed: {e}",
+  "@libraryPlaybackFailed": {
+    "placeholders": {
+      "e": {
+        "type": "Object"
+      }
+    }
+  },
+  "libraryPreferred": "Preferred",
+  "libraryPreparingDownloads": "Preparing Downloads",
+  "libraryPrevious": "Previous",
+  "libraryPreviousPage": "Previous page",
+  "libraryQueuedTracksForDownload": "Queued {accepted} tracks for download",
+  "@libraryQueuedTracksForDownload": {
+    "placeholders": {
+      "accepted": {
+        "type": "Object"
+      }
+    }
+  },
+  "libraryRate": "Rate",
+  "libraryRecentlyAdded": "Recently Added",
+  "libraryRecordingId": "Recording ID",
+  "libraryRefresh": "Refresh",
+  "libraryReleaseId": "Release ID",
+  "libraryRemove": "Remove",
+  "libraryRemoveArtwork": "Remove Artwork",
+  "libraryRemovedLowerQualityCopiesFrom": "Removed {count} lower-quality copies from library (files kept)",
+  "@libraryRemovedLowerQualityCopiesFrom": {
+    "placeholders": {
+      "count": {
+        "type": "Object"
+      }
+    }
+  },
+  "libraryRestoreFromBackup": "Restore from Backup",
+  "libraryRestoredFromBackup": "Restored from Backup",
+  "libraryRestoredFromBackup2": "Restored from backup: {backupPath}",
+  "@libraryRestoredFromBackup2": {
+    "placeholders": {
+      "backupPath": {
+        "type": "Object"
+      }
+    }
+  },
+  "libraryReturnToTheLibraryTo": "Return to the library to choose another source.",
+  "libraryRevertToFileTags": "Revert to File Tags",
+  "libraryRevertedToFileTags": "Reverted to file tags",
+  "librarySaveFailed": "Save failed: {e}",
+  "@librarySaveFailed": {
+    "placeholders": {
+      "e": {
+        "type": "Object"
+      }
+    }
+  },
+  "librarySaveToLibraryOnly": "Save to Library Only",
+  "librarySaveToLibraryOnlyChanges": "“Save to Library Only” changes what Lekis shows without touching the file. Empty fields don’t overwrite the file’s values.",
+  "librarySavedTagsForSongsTo": "Saved tags for {count} songs to library (files unchanged)",
+  "@librarySavedTagsForSongsTo": {
+    "placeholders": {
+      "count": {
+        "type": "Object"
+      }
+    }
+  },
+  "librarySavedToLibraryFileUnchanged": "Saved to library (file unchanged)",
+  "libraryScan": "Scan",
+  "libraryScanCompleteFilesCheckedUnreadable": "Scan complete: {checked} files checked, {unreadable} unreadable",
+  "@libraryScanCompleteFilesCheckedUnreadable": {
+    "placeholders": {
+      "checked": {
+        "type": "Object"
+      },
+      "unreadable": {
+        "type": "Object"
+      }
+    }
+  },
+  "libraryScanFailed": "Scan failed: {error}",
+  "@libraryScanFailed": {
+    "placeholders": {
+      "error": {
+        "type": "Object"
+      }
+    }
+  },
+  "libraryScanFiles": "Scan Files",
+  "libraryScanForDamagedFiles": "Scan for Damaged Files",
+  "librarySearchOnlineMusic": "Search online music",
+  "librarySelectASourceToBrowse": "Select a source to browse by folder",
+  "librarySelectAnAlbum": "Select an album",
+  "librarySelected": "{length} selected",
+  "@librarySelected": {
+    "placeholders": {
+      "length": {
+        "type": "Object"
+      }
+    }
+  },
+  "librarySeparateMultipleArtistsWith": "Separate multiple artists with “ / ”",
+  "librarySeparateMultipleGenresWith": "Separate multiple genres with “;”",
+  "libraryShowAllSongs": "Show all {length} songs",
+  "@libraryShowAllSongs": {
+    "placeholders": {
+      "length": {
+        "type": "Object"
+      }
+    }
+  },
+  "libraryShowLess": "Show less",
+  "librarySomeWritesFailed": "Some Writes Failed",
+  "librarySongs": "{trackCount} songs",
+  "@librarySongs": {
+    "placeholders": {
+      "trackCount": {
+        "type": "Object"
+      }
+    }
+  },
+  "librarySongs2": "{length} songs",
+  "@librarySongs2": {
+    "placeholders": {
+      "length": {
+        "type": "Object"
+      }
+    }
+  },
+  "librarySongs3": "Songs",
+  "librarySongs4": "{count} songs",
+  "@librarySongs4": {
+    "placeholders": {
+      "count": {
+        "type": "Object"
+      }
+    }
+  },
+  "librarySongs5": "{count} songs",
+  "@librarySongs5": {
+    "placeholders": {
+      "count": {
+        "type": "Object"
+      }
+    }
+  },
+  "librarySongsHere": "{trackCount} songs here",
+  "@librarySongsHere": {
+    "placeholders": {
+      "trackCount": {
+        "type": "Object"
+      }
+    }
+  },
+  "librarySongsSelectedEmptyFieldsStay": "{length} songs selected · Empty fields stay unchanged",
+  "@librarySongsSelectedEmptyFieldsStay": {
+    "placeholders": {
+      "length": {
+        "type": "Object"
+      }
+    }
+  },
+  "librarySort": "Sort: {current}",
+  "@librarySort": {
+    "placeholders": {
+      "current": {
+        "type": "Object"
+      }
+    }
+  },
+  "librarySourcesQuality": "Sources & Quality",
+  "librarySplit": "Split",
+  "librarySplitIntoASeparateTrack": "Split into a separate track",
+  "librarySplitIntoSeparateTrack": "Split into separate track",
+  "libraryStandardGrid": "Standard Grid",
+  "libraryStars": "{star} stars",
+  "@libraryStars": {
+    "placeholders": {
+      "star": {
+        "type": "Object"
+      }
+    }
+  },
+  "librarySucceededFailed": "{success} succeeded, {failed} failed.",
+  "@librarySucceededFailed": {
+    "placeholders": {
+      "success": {
+        "type": "Object"
+      },
+      "failed": {
+        "type": "Object"
+      }
+    }
+  },
+  "librarySupportsMp3FlacM4aAac": "Supports MP3, FLAC, M4A/AAC and OGG/Opus. Remote sources and formats like WAV/APE can’t be written back.",
+  "librarySuspectedFakeLossless": "Suspected Fake Lossless",
+  "librarySwitchLibrarySource": "Switch library source",
+  "libraryTapTheHeartOnAny": "Tap the heart on any song or in Now Playing",
+  "libraryTheLastScanFoundNo": "The last scan found no damaged or unreadable files. Scan again if your files change.",
+  "libraryThisChangesTheAudioFile": "This changes the audio file itself, not just your library.\n\nThe original tags are backed up next to the file as <filename>.lekis-tags-backup.json. Writes go through a temporary file and an atomic swap, and are rolled back automatically if something fails.",
+  "libraryThisQueuesTheLikedSongs": "This queues the {total} liked songs for download, skipping tracks already on this device.",
+  "@libraryThisQueuesTheLikedSongs": {
+    "placeholders": {
+      "total": {
+        "type": "Object"
+      }
+    }
+  },
+  "libraryTrack": "Track",
+  "libraryTrack2": "Track #{id} · {errorKind}",
+  "@libraryTrack2": {
+    "placeholders": {
+      "id": {
+        "type": "Object"
+      },
+      "errorKind": {
+        "type": "Object"
+      }
+    }
+  },
+  "libraryTrack3": "Track: {error}",
+  "@libraryTrack3": {
+    "placeholders": {
+      "error": {
+        "type": "Object"
+      }
+    }
+  },
+  "libraryTrackMustBeN1N9999": "Track must be 1–9999",
+  "libraryTrackRestoredFromBackup": "Track #{id} · Restored from backup",
+  "@libraryTrackRestoredFromBackup": {
+    "placeholders": {
+      "id": {
+        "type": "Object"
+      }
+    }
+  },
+  "libraryTrackSources": "Track Sources",
+  "libraryTrackWritten": "Track #{id} · Written",
+  "@libraryTrackWritten": {
+    "placeholders": {
+      "id": {
+        "type": "Object"
+      }
+    }
+  },
+  "libraryTracks": "{trackCount} tracks",
+  "@libraryTracks": {
+    "placeholders": {
+      "trackCount": {
+        "type": "Object"
+      }
+    }
+  },
+  "libraryTracksInLibrary": "{tracks} tracks in library",
+  "@libraryTracksInLibrary": {
+    "placeholders": {
+      "tracks": {
+        "type": "Object"
+      }
+    }
+  },
+  "libraryTryAgain": "Try Again",
+  "libraryUndo": "Undo",
+  "libraryUnknownTitle": "Unknown Title",
+  "libraryUnlike": "Unlike",
+  "libraryUnreachable": "Unreachable",
+  "libraryUnreadableFiles": "Unreadable Files",
+  "libraryView": "View: {current}",
+  "@libraryView": {
+    "placeholders": {
+      "current": {
+        "type": "Object"
+      }
+    }
+  },
+  "libraryWillRemoveLowerQualityCopies": "Will remove {length} lower-quality copies (~{totalBytes}):",
+  "@libraryWillRemoveLowerQualityCopies": {
+    "placeholders": {
+      "length": {
+        "type": "Object"
+      },
+      "totalBytes": {
+        "type": "Object"
+      }
+    }
+  },
+  "libraryWrite": "Write",
+  "libraryWriteFailed": "Write Failed",
+  "libraryWriteFailed2": "Write failed",
+  "libraryWriteToAudioFile": "Write to Audio File?",
+  "libraryWriteToFile": "Write to File",
+  "libraryWrittenToFile": "Written to File",
+  "libraryYear": "Year: {error}",
+  "@libraryYear": {
+    "placeholders": {
+      "error": {
+        "type": "Object"
+      }
+    }
+  },
+  "libraryYearMustBeN1000N9999": "Year must be 1000–9999",
+  "libraryYourLibraryIsEmpty": "Your Library Is Empty",
+  "librarytext": "{failed}: {detail}",
+  "@librarytext": {
+    "placeholders": {
+      "failed": {
+        "type": "Object"
+      },
+      "detail": {
+        "type": "Object"
+      }
+    }
+  },
+  "miniPlayerMuteScrollToAdjust": "Mute · {volume}% (scroll to adjust)",
+  "@miniPlayerMuteScrollToAdjust": {
+    "placeholders": {
+      "volume": {
+        "type": "Object"
+      }
+    }
+  },
+  "miniPlayerRemoveFromLiked": "Remove from Liked",
+  "miniPlayerShowPanoramicCover": "Show panoramic cover",
+  "miniPlayerShowSquareCover": "Show square cover",
+  "miniPlayerUnmuteScrollToAdjust": "Unmute (scroll to adjust)",
+  "nowPlayingAiTranslateLyricsHoldFor": "AI translate lyrics (hold for options)",
+  "nowPlayingAiTranslationFailedConfigureIn": "AI translation failed (configure in Settings → Advanced → AI Lyrics Translation): {reason}",
+  "@nowPlayingAiTranslationFailedConfigureIn": {
+    "placeholders": {
+      "reason": {
+        "type": "Object"
+      }
+    }
+  },
+  "nowPlayingAlbumOptional": "Album (optional)",
+  "nowPlayingAlsoApplyToTheEntire": "Also apply to the entire album",
+  "nowPlayingApply": "Apply",
+  "nowPlayingArtistOptional": "Artist (optional)",
+  "nowPlayingArtworkSearchFailed": "Artwork search failed: {e}",
+  "@nowPlayingArtworkSearchFailed": {
+    "placeholders": {
+      "e": {
+        "type": "Object"
+      }
+    }
+  },
+  "nowPlayingBackToArtwork": "Back to artwork",
+  "nowPlayingBackToCurrent": "Back to current",
+  "nowPlayingBackToStandardPlayer": "Back to standard player",
+  "nowPlayingBacking": "Backing",
+  "nowPlayingChangeAudioSource": "Change audio source",
+  "nowPlayingChars": "{length} chars",
+  "@nowPlayingChars": {
+    "placeholders": {
+      "length": {
+        "type": "Object"
+      }
+    }
+  },
+  "nowPlayingChooseAnArtist": "Choose an artist",
+  "nowPlayingChorus": "Chorus",
+  "nowPlayingCopyFailed": "Copy failed: {e}",
+  "@nowPlayingCopyFailed": {
+    "placeholders": {
+      "e": {
+        "type": "Object"
+      }
+    }
+  },
+  "nowPlayingCopyLyrics": "Copy Lyrics",
+  "nowPlayingCopyTrackInfo": "Copy Track Info",
+  "nowPlayingCouldNotLoadLyricsVersions": "Could not load lyrics versions. Please retry.",
+  "nowPlayingCouldNotSwitchLyricsPlease": "Could not switch lyrics. Please retry.",
+  "nowPlayingCoverArt": "Cover art",
+  "nowPlayingCoverWall": "Cover Wall",
+  "nowPlayingCurrentCoverSet": "Current cover set",
+  "nowPlayingEditArtwork": "Edit Artwork",
+  "nowPlayingEditLyrics": "Edit Lyrics",
+  "nowPlayingEmbedded": "Embedded",
+  "nowPlayingExclusiveModeBypassesTheSystem": "Exclusive mode: bypasses the system mixer",
+  "nowPlayingExistingVersions": "Existing versions",
+  "nowPlayingFailedToAdjustLyricsOffset": "Failed to adjust lyrics offset: {e}",
+  "@nowPlayingFailedToAdjustLyricsOffset": {
+    "placeholders": {
+      "e": {
+        "type": "Object"
+      }
+    }
+  },
+  "nowPlayingFailedToCopyLyrics": "Failed to copy lyrics: {e}",
+  "@nowPlayingFailedToCopyLyrics": {
+    "placeholders": {
+      "e": {
+        "type": "Object"
+      }
+    }
+  },
+  "nowPlayingFailedToLoadCoverWall": "Failed to load cover wall",
+  "nowPlayingFailedToOpenArtist": "Failed to open artist: {error}",
+  "@nowPlayingFailedToOpenArtist": {
+    "placeholders": {
+      "error": {
+        "type": "Object"
+      }
+    }
+  },
+  "nowPlayingFetchEditArtwork": "Fetch & Edit Artwork",
+  "nowPlayingFindLyricsVersions": "Find lyrics versions",
+  "nowPlayingFormat": "Format",
+  "nowPlayingGlobalOffset": "Global offset",
+  "nowPlayingHideAiTranslationHoldFor": "Hide AI translation (hold for menu)",
+  "nowPlayingHideCoverWall": "Hide Cover Wall",
+  "nowPlayingImageUrl": "Image URL",
+  "nowPlayingLyricsAreNotSyncedWith": "Lyrics are not synced with playback",
+  "nowPlayingLyricsContent": "Lyrics content",
+  "nowPlayingLyricsContentCannotBeEmpty": "Lyrics content cannot be empty",
+  "nowPlayingLyricsCopied": "Lyrics copied",
+  "nowPlayingLyricsLookupFailedCheckYour": "Lyrics lookup failed. Check your connection and retry.",
+  "nowPlayingLyricsN0N5sEarlier": "Lyrics 0.5s earlier",
+  "nowPlayingLyricsN0N5sLater": "Lyrics 0.5s later",
+  "nowPlayingLyricsOffset": "Lyrics offset {label}",
+  "@nowPlayingLyricsOffset": {
+    "placeholders": {
+      "label": {
+        "type": "Object"
+      }
+    }
+  },
+  "nowPlayingLyricsPreview": "Lyrics preview",
+  "nowPlayingLyricsSourceIsBusyPlease": "Lyrics source is busy. Please retry later.",
+  "nowPlayingLyricsVersionsRefreshedYourCurrent": "Lyrics versions refreshed. Your current selection is preserved.",
+  "nowPlayingLyricsWillAppearOncePlayback": "Lyrics will appear once playback starts",
+  "nowPlayingManual": "Manual",
+  "nowPlayingMoreActions": "More actions",
+  "nowPlayingN00N01N00FirstLine": "[00:01.00]First line\n[00:05.00]Second line",
+  "nowPlayingNetease": "NetEase",
+  "nowPlayingNext": "Next · {text}",
+  "@nowPlayingNext": {
+    "placeholders": {
+      "text": {
+        "type": "Object"
+      }
+    }
+  },
+  "nowPlayingNext2": "Next",
+  "nowPlayingNoAlbumsInLibraryYet": "No albums in library yet",
+  "nowPlayingNoAutomaticMatchSelectA": "No automatic match. Select a candidate below if available.",
+  "nowPlayingNoCoverYet": "No cover yet",
+  "nowPlayingNoEnabledSourcePlugins": "No enabled source plugins",
+  "nowPlayingNoLyricsForThisTrack": "No lyrics for this track",
+  "nowPlayingNoLyricsSelectedCheckAvailable": "No lyrics selected. Check available versions or search again.",
+  "nowPlayingNoMatchingCoversFoundTry": "No matching covers found. Try adjusting keywords or upload a local image.",
+  "nowPlayingNoMatchingVersions": "No matching versions",
+  "nowPlayingNoPlayableMatches": "No playable matches",
+  "nowPlayingNowPlaying": "Now Playing",
+  "nowPlayingOnline": "Online",
+  "nowPlayingPasteImageUrl": "Paste image URL",
+  "nowPlayingPasteLrcEnhancedLrcTtml": "Paste LRC / Enhanced LRC / TTML, or write plain text. Takes effect immediately as the \"manual\" version.",
+  "nowPlayingPlainText": "Plain text",
+  "nowPlayingPlayAlbum": "Play album {title}",
+  "@nowPlayingPlayAlbum": {
+    "placeholders": {
+      "title": {
+        "type": "Object"
+      }
+    }
+  },
+  "nowPlayingPositiveValuesMakeLyricsAppear": "Positive values make lyrics appear earlier, matching LRC [offset:].",
+  "nowPlayingPreview": "Preview",
+  "nowPlayingPreviewArtwork": "Preview Artwork",
+  "nowPlayingPreviewLyrics": "Preview lyrics",
+  "nowPlayingPreviewing": "Previewing",
+  "nowPlayingPrevious": "Previous",
+  "nowPlayingQueue": "Queue ({queueLength})",
+  "@nowPlayingQueue": {
+    "placeholders": {
+      "queueLength": {
+        "type": "Object"
+      }
+    }
+  },
+  "nowPlayingRateStars": "Rate ({rating} stars)",
+  "@nowPlayingRateStars": {
+    "placeholders": {
+      "rating": {
+        "type": "Object"
+      }
+    }
+  },
+  "nowPlayingRatingStars": "Rating: {rating} stars",
+  "@nowPlayingRatingStars": {
+    "placeholders": {
+      "rating": {
+        "type": "Object"
+      }
+    }
+  },
+  "nowPlayingReTranslate": "Re-translate",
+  "nowPlayingRememberSource": "Remember source",
+  "nowPlayingResetLyricsOffset": "Reset lyrics offset",
+  "nowPlayingRetryLookup": "Retry lookup",
+  "nowPlayingSavedSource": "Saved source",
+  "nowPlayingSearchByTitleAndArtist": "Search by title and artist",
+  "nowPlayingSearchFailedRetry": "Search failed. Retry",
+  "nowPlayingSearchOnlineCovers": "Search Online Covers",
+  "nowPlayingSearchOnlineCoversUploadA": "Search online covers, upload a local image, or paste an image URL. Saved locally without modifying audio files.",
+  "nowPlayingSearchVersions": "Search versions",
+  "nowPlayingSearchingForLyrics": "Searching for lyrics…",
+  "nowPlayingShowAiTranslationHoldFor": "Show AI translation (hold for menu)",
+  "nowPlayingSidecar": "Sidecar",
+  "nowPlayingSomethingWentWrongWhileFetching": "Something went wrong while fetching lyrics",
+  "nowPlayingSongTitle": "Song title",
+  "nowPlayingSpeedABLoopChapters": "Speed ({speedTag}×), A-B Loop & Chapters",
+  "@nowPlayingSpeedABLoopChapters": {
+    "placeholders": {
+      "speedTag": {
+        "type": "Object"
+      }
+    }
+  },
+  "nowPlayingSpeedABLoopChapters2": "Speed, A-B Loop & Chapters",
+  "nowPlayingSpeedPlaybackToolsTapTo": "Speed & playback tools (tap to adjust speed, skip silence, or view chapters)",
+  "nowPlayingTapToPlayOrPause": "Tap to play or pause, swipe left or right to skip, long press to open queue",
+  "nowPlayingThisLyricsVersionCannotBe": "This lyrics version cannot be previewed.",
+  "nowPlayingTitle": "Title",
+  "nowPlayingTitleOrArtist": "Title or artist",
+  "nowPlayingTrackDial": "Track dial",
+  "nowPlayingTrackInfoCopied": "Track info copied",
+  "nowPlayingTrackSource": "Track source: {quality}",
+  "@nowPlayingTrackSource": {
+    "placeholders": {
+      "quality": {
+        "type": "Object"
+      }
+    }
+  },
+  "nowPlayingTranslatedCached": "Translated ({model}, cached)",
+  "@nowPlayingTranslatedCached": {
+    "placeholders": {
+      "model": {
+        "type": "Object"
+      }
+    }
+  },
+  "nowPlayingTranslationSettings": "Translation Settings…",
+  "nowPlayingUploadImage": "Upload Image",
+  "nowPlayingUseDefault": "Use default",
+  "nowPlayingUseThisCover": "Use This Cover",
+  "nowPlayingViewAlbum": "View album {album}",
+  "@nowPlayingViewAlbum": {
+    "placeholders": {
+      "album": {
+        "type": "Object"
+      }
+    }
+  },
+  "nowPlayingViewArtist": "View artist {artistNames}",
+  "@nowPlayingViewArtist": {
+    "placeholders": {
+      "artistNames": {
+        "type": "Object"
+      }
+    }
+  },
+  "nowPlayingViewSources": "View Sources",
+  "nowPlayingWordByWord": "Word-by-word",
+  "playerAddToQueue": "Add to Queue",
+  "playerAfterCurrent": "After Current",
+  "playerCheckingQueue": "Checking Queue",
+  "playerClearFilter": "Clear filter",
+  "playerClearQueue": "Clear Queue",
+  "playerClearTheQueue": "Clear the queue?",
+  "playerClearUpcoming": "Clear Upcoming",
+  "playerClearUpcomingTracks": "Clear upcoming tracks?",
+  "playerClearedWithFailures": "Cleared with {failed} failures",
+  "@playerClearedWithFailures": {
+    "placeholders": {
+      "failed": {
+        "type": "Object"
+      }
+    }
+  },
+  "playerCloseQueue": "Close queue",
+  "playerCopiedFirstOfTracks": "Copied first {limit} of {length} tracks",
+  "@playerCopiedFirstOfTracks": {
+    "placeholders": {
+      "limit": {
+        "type": "Object"
+      },
+      "length": {
+        "type": "Object"
+      }
+    }
+  },
+  "playerCopiedQueueTracks": "Copied {length} queue tracks",
+  "@playerCopiedQueueTracks": {
+    "placeholders": {
+      "length": {
+        "type": "Object"
+      }
+    }
+  },
+  "playerCopyQueue": "Copy Queue",
+  "playerCouldNotOpenTheVideo": "Could not open the video. Please try again.",
+  "playerCouldntAddToQueue": "Couldn’t add to queue",
+  "playerCustom": "Custom ({displayLabel})…",
+  "@playerCustom": {
+    "placeholders": {
+      "displayLabel": {
+        "type": "Object"
+      }
+    }
+  },
+  "playerCustomDuration": "Custom duration…",
+  "playerCustomSleepTimer": "Custom Sleep Timer",
+  "playerDeleted": "(Deleted)",
+  "playerDisableExclusiveMode": "Disable exclusive mode",
+  "playerDragToReorder": "Drag to reorder",
+  "playerDurationMinutesN1N480": "Duration (minutes, 1–480)",
+  "playerEnableExclusiveMode": "Enable exclusive mode",
+  "playerEnableSmartShuffle": "Enable smart shuffle",
+  "playerEndOfTrack": "End of Track",
+  "playerExtendN15Min": "Extend 15 min",
+  "playerExtendN5Min": "Extend 5 min",
+  "playerFailedToCheckQueue": "Failed to check queue: {e}",
+  "@playerFailedToCheckQueue": {
+    "placeholders": {
+      "e": {
+        "type": "Object"
+      }
+    }
+  },
+  "playerFailedToClearQueue": "Failed to clear queue: {e}",
+  "@playerFailedToClearQueue": {
+    "placeholders": {
+      "e": {
+        "type": "Object"
+      }
+    }
+  },
+  "playerFailedToCopyQueue": "Failed to copy queue: {e}",
+  "@playerFailedToCopyQueue": {
+    "placeholders": {
+      "e": {
+        "type": "Object"
+      }
+    }
+  },
+  "playerFailedToLoadQueue": "Failed to load queue",
+  "playerFailedToLoadQueueRetry": "Failed to load queue. Retry",
+  "playerFailedToOpenAlbum": "Failed to open album: {e}",
+  "@playerFailedToOpenAlbum": {
+    "placeholders": {
+      "e": {
+        "type": "Object"
+      }
+    }
+  },
+  "playerFailedToOpenArtist": "Failed to open artist: {e}",
+  "@playerFailedToOpenArtist": {
+    "placeholders": {
+      "e": {
+        "type": "Object"
+      }
+    }
+  },
+  "playerFailedToReadQueue": "Failed to read queue: {error}",
+  "@playerFailedToReadQueue": {
+    "placeholders": {
+      "error": {
+        "type": "Object"
+      }
+    }
+  },
+  "playerFailedToSavePlaylist": "Failed to save playlist: {e}",
+  "@playerFailedToSavePlaylist": {
+    "placeholders": {
+      "e": {
+        "type": "Object"
+      }
+    }
+  },
+  "playerFailedToShuffleQueue": "Failed to shuffle queue: {e}",
+  "@playerFailedToShuffleQueue": {
+    "placeholders": {
+      "e": {
+        "type": "Object"
+      }
+    }
+  },
+  "playerFailedToSwitchOutputDevice": "Failed to switch output device",
+  "playerFailedToSwitchOutputMode": "Failed to switch output mode",
+  "playerFilterQueue": "Filter queue",
+  "playerFindInQueue": "Find in Queue",
+  "playerForwardN30Seconds": "Forward 30 seconds",
+  "playerFullscreenStageF11": "Fullscreen Stage (F11)",
+  "playerJumpToNowPlaying": "Jump to Now Playing",
+  "playerM": "{minutes}m",
+  "@playerM": {
+    "placeholders": {
+      "minutes": {
+        "type": "Object"
+      }
+    }
+  },
+  "playerMin": "{mins} min",
+  "@playerMin": {
+    "placeholders": {
+      "mins": {
+        "type": "Object"
+      }
+    }
+  },
+  "playerMin2": "min",
+  "playerMin3": "{m} min",
+  "@playerMin3": {
+    "placeholders": {
+      "m": {
+        "type": "Object"
+      }
+    }
+  },
+  "playerMiniPlayerTapToOpen": "Mini player, tap to open Now Playing, swipe left or right to skip",
+  "playerMoveDown": "Move down",
+  "playerMoveToBottom": "Move to bottom",
+  "playerMoveToNext": "Move to Next",
+  "playerMoveToTop": "Move to top",
+  "playerMoveUp": "Move up",
+  "playerN15Min": "15 min",
+  "playerN30Min": "30 min",
+  "playerN60Min": "60 min",
+  "playerN90Min": "90 min",
+  "playerNoDuplicateQueueTracks": "No duplicate queue tracks",
+  "playerNoMatchingTracks": "No matching tracks",
+  "playerNoTracksCouldBeSaved": "No tracks could be saved",
+  "playerNoUpcomingTracks": "No upcoming tracks",
+  "playerNoVideoForThisTrack": "No video for this track",
+  "playerNotEnoughUpcomingTracks": "Not enough upcoming tracks",
+  "playerOpenInBrowser": "Open in browser",
+  "playerOpenNowPlaying": "Open Now Playing",
+  "playerOpenVideoInBrowser": "Open video in browser",
+  "playerPlayNext": "Play Next",
+  "playerPlaybackProgress": "Playback progress",
+  "playerQueueActions": "Queue actions",
+  "playerQueueChangedSelectTheTrack": "Queue changed. Select the track again.",
+  "playerQueueInfo": "Queue Info",
+  "playerQueueIsEmpty": "Queue is empty",
+  "playerRandomShuffleTapToTurn": "Random shuffle (tap to turn off)",
+  "playerRemoveDuplicateTracks": "Remove duplicate tracks?",
+  "playerRemoveFromQueue": "Remove from Queue",
+  "playerRemovedDuplicateEntries": "Removed {removed} duplicate entries",
+  "@playerRemovedDuplicateEntries": {
+    "placeholders": {
+      "removed": {
+        "type": "Object"
+      }
+    }
+  },
+  "playerRemovedFailed": "Removed {removed}; {failed} failed",
+  "@playerRemovedFailed": {
+    "placeholders": {
+      "removed": {
+        "type": "Object"
+      },
+      "failed": {
+        "type": "Object"
+      }
+    }
+  },
+  "playerRepeatAll": "Repeat all",
+  "playerRepeatAllTapForRepeat": "Repeat all (tap for repeat one)",
+  "playerRepeatOneTapToTurn": "Repeat one (tap to turn off)",
+  "playerReplayN10Seconds": "Replay 10 seconds",
+  "playerSavedTracksTo": "Saved {saved} tracks to \"{name}\"",
+  "@playerSavedTracksTo": {
+    "placeholders": {
+      "saved": {
+        "type": "Object"
+      },
+      "name": {
+        "type": "Object"
+      }
+    }
+  },
+  "playerSavedTracksToFailed": "Saved {saved} tracks to \"{name}\"; {failed} failed",
+  "@playerSavedTracksToFailed": {
+    "placeholders": {
+      "saved": {
+        "type": "Object"
+      },
+      "name": {
+        "type": "Object"
+      },
+      "failed": {
+        "type": "Object"
+      }
+    }
+  },
+  "playerShuffle": "Shuffle",
+  "playerShuffleUpcoming": "Shuffle Upcoming",
+  "playerShuffleUpcomingTracks": "Shuffle upcoming tracks?",
+  "playerShuffledTracks": "Shuffled {count} tracks",
+  "@playerShuffledTracks": {
+    "placeholders": {
+      "count": {
+        "type": "Object"
+      }
+    }
+  },
+  "playerShuffledWithFailures": "Shuffled with {failed} failures",
+  "@playerShuffledWithFailures": {
+    "placeholders": {
+      "failed": {
+        "type": "Object"
+      }
+    }
+  },
+  "playerSleepTimer": "Sleep timer: {displayLabel}",
+  "@playerSleepTimer": {
+    "placeholders": {
+      "displayLabel": {
+        "type": "Object"
+      }
+    }
+  },
+  "playerSleepTimer2": "Sleep timer",
+  "playerSleepTimerAboutMinLeft": "Sleep timer: {displayLabel} (about {minutes} min left)",
+  "@playerSleepTimerAboutMinLeft": {
+    "placeholders": {
+      "displayLabel": {
+        "type": "Object"
+      },
+      "minutes": {
+        "type": "Object"
+      }
+    }
+  },
+  "playerSmartShuffleTapForRandom": "Smart shuffle (tap for random)",
+  "playerStart": "Start",
+  "playerSystemDefault": "System default",
+  "playerTheInAppPlayerIs": "The in-app player is unavailable; opened in your browser",
+  "playerTheQueueAndCurrentPlayback": "The queue and current playback will stop.",
+  "playerThisRandomlyReordersTheTracks": "This randomly reorders the {count} tracks after the current one; playback keeps going.",
+  "@playerThisRandomlyReordersTheTracks": {
+    "placeholders": {
+      "count": {
+        "type": "Object"
+      }
+    }
+  },
+  "playerThisRemovesDuplicateEntriesKeeping": "This removes {length} duplicate entries, keeping the first occurrence of each track; the currently playing track is never removed.",
+  "@playerThisRemovesDuplicateEntriesKeeping": {
+    "placeholders": {
+      "length": {
+        "type": "Object"
+      }
+    }
+  },
+  "playerThisRemovesTheTracksAfter": "This removes the {count} tracks after the current one; playback keeps going.",
+  "@playerThisRemovesTheTracksAfter": {
+    "placeholders": {
+      "count": {
+        "type": "Object"
+      }
+    }
+  },
+  "playerThisTrackHasNoAlbum": "This track has no album",
+  "playerTotalTime": "Total Time",
+  "playerTotalTracks": "Total Tracks",
+  "playerTracks": "{total} tracks",
+  "@playerTracks": {
+    "placeholders": {
+      "total": {
+        "type": "Object"
+      }
+    }
+  },
+  "playerTracks2": "{upcoming} tracks · {upcomingMs}",
+  "@playerTracks2": {
+    "placeholders": {
+      "upcoming": {
+        "type": "Object"
+      },
+      "upcomingMs": {
+        "type": "Object"
+      }
+    }
+  },
+  "playerTracks3": "{length} tracks",
+  "@playerTracks3": {
+    "placeholders": {
+      "length": {
+        "type": "Object"
+      }
+    }
+  },
+  "playerUpcomingTracksCleared": "Upcoming tracks cleared",
+  "playerVideoOpenedInTheApp": "Video opened in the app",
+  "playerVolume": "Volume {v}%",
+  "@playerVolume": {
+    "placeholders": {
+      "v": {
+        "type": "Object"
+      }
+    }
+  },
+  "playerWatchVideo": "Watch video",
+  "playlistAutoDetect": "Auto detect",
+  "playlistBetween": "Between",
+  "playlistBitDepth": "Bit Depth",
+  "playlistBitrateKbps": "Bitrate (kbps)",
+  "playlistChooseAFileOrPaste": "Choose a file or paste exported content first",
+  "playlistChooseFile2": "Choose file",
+  "playlistCodec": "Codec",
+  "playlistContains": "Contains",
+  "playlistCouldntLoadRules": "Couldn't load rules: {e}",
+  "@playlistCouldntLoadRules": {
+    "placeholders": {
+      "e": {
+        "type": "Object"
+      }
+    }
+  },
+  "playlistCouldntReadFile": "Couldn't read file: {e}",
+  "@playlistCouldntReadFile": {
+    "placeholders": {
+      "e": {
+        "type": "Object"
+      }
+    }
+  },
+  "playlistDateAdded": "Date Added",
+  "playlistDeselectListedEntries": "Deselect {visibleCount} listed entries",
+  "@playlistDeselectListedEntries": {
+    "placeholders": {
+      "visibleCount": {
+        "type": "Object"
+      }
+    }
+  },
+  "playlistDoesNotContain": "Does Not Contain",
+  "playlistDurationMs": "Duration (ms)",
+  "playlistEditFullPlaylist": "Edit full playlist",
+  "playlistEquals": "Equals",
+  "playlistExportFormat2": "Export format",
+  "playlistFailedToReadFile": "Failed to read file: {e}",
+  "@playlistFailedToReadFile": {
+    "placeholders": {
+      "e": {
+        "type": "Object"
+      }
+    }
+  },
+  "playlistFallbackPlaylistNameForCsv": "Fallback playlist name (for CSV or untitled)",
+  "playlistFolderActions": "Folder actions",
+  "playlistGreaterOrEqual": "Greater or Equal",
+  "playlistGreaterThan": "Greater Than",
+  "playlistImportComplete": "Playlist import complete",
+  "playlistImportItunesSpotify": "Import iTunes / Spotify",
+  "playlistImportItunesSpotifyPlaylists": "Import iTunes / Spotify playlists",
+  "playlistImportedPlaylistSMatchedTracks": "Imported {length} playlist(s): matched {totalMatched} / {totalTracks} tracks ({overallRate}%).",
+  "@playlistImportedPlaylistSMatchedTracks": {
+    "placeholders": {
+      "length": {
+        "type": "Object"
+      },
+      "totalMatched": {
+        "type": "Object"
+      },
+      "totalTracks": {
+        "type": "Object"
+      },
+      "overallRate": {
+        "type": "Object"
+      }
+    }
+  },
+  "playlistIn": "In",
+  "playlistLastPlayed": "Last Played",
+  "playlistLessOrEqual": "Less or Equal",
+  "playlistLessThan": "Less Than",
+  "playlistLoved": "Loved",
+  "playlistMatchImport": "Match & import",
+  "playlistMatchesTracksAgainstYourLibrary": "Matches tracks against your library by title, artist, album, and duration. Supports iTunes XML, Spotify JSON, and Exportify CSV.",
+  "playlistMatching": "Matching…",
+  "playlistMergedFailed": "Merged {added}; {failed} failed",
+  "@playlistMergedFailed": {
+    "placeholders": {
+      "added": {
+        "type": "Object"
+      },
+      "failed": {
+        "type": "Object"
+      }
+    }
+  },
+  "playlistMergedTracks": "Merged {added} tracks",
+  "@playlistMergedTracks": {
+    "placeholders": {
+      "added": {
+        "type": "Object"
+      }
+    }
+  },
+  "playlistMoveToFolder": "Move to folder",
+  "playlistNewFolder": "New folder",
+  "playlistNewPlaylistFolder": "New playlist folder",
+  "playlistNoPlaylistsInThisFolder": "No playlists in this folder",
+  "playlistNotEquals": "Not Equals",
+  "playlistNotIn": "Not In",
+  "playlistOnlineCollections": "Online collections",
+  "playlistOpenFirstPlaylist": "Open first playlist",
+  "playlistPasteClipboard": "Paste clipboard",
+  "playlistPickAXmlJsonCsv": "Pick a .xml / .json / .csv file or paste text here…",
+  "playlistPickItunesSpotifyExportFile": "Pick iTunes / Spotify export file",
+  "playlistPlayCount": "Play Count",
+  "playlistQualityScore": "Quality Score",
+  "playlistRating": "Rating",
+  "playlistRemovedEntries": "Removed {removed} entries",
+  "@playlistRemovedEntries": {
+    "placeholders": {
+      "removed": {
+        "type": "Object"
+      }
+    }
+  },
+  "playlistRemovedMissingEntries": "Removed {removed} missing entries",
+  "@playlistRemovedMissingEntries": {
+    "placeholders": {
+      "removed": {
+        "type": "Object"
+      }
+    }
+  },
+  "playlistRenameFolder": "Rename folder",
+  "playlistRootNoFolder": "Root (no folder)",
+  "playlistSampleRateHz": "Sample Rate (Hz)",
+  "playlistSavedTracksTo": "Saved {saved} tracks to \"{name}\"",
+  "@playlistSavedTracksTo": {
+    "placeholders": {
+      "saved": {
+        "type": "Object"
+      },
+      "name": {
+        "type": "Object"
+      }
+    }
+  },
+  "playlistSavedTracksToFailed": "Saved {saved} tracks to \"{name}\"; {failed} failed",
+  "@playlistSavedTracksToFailed": {
+    "placeholders": {
+      "saved": {
+        "type": "Object"
+      },
+      "name": {
+        "type": "Object"
+      },
+      "failed": {
+        "type": "Object"
+      }
+    }
+  },
+  "playlistSelectAllListedEntries": "Select all {visibleCount} listed entries",
+  "@playlistSelectAllListedEntries": {
+    "placeholders": {
+      "visibleCount": {
+        "type": "Object"
+      }
+    }
+  },
+  "playlistSelected": "{count} selected",
+  "@playlistSelected": {
+    "placeholders": {
+      "count": {
+        "type": "Object"
+      }
+    }
+  },
+  "playlistUnmatched": "Unmatched ({length}):",
+  "@playlistUnmatched": {
+    "placeholders": {
+      "length": {
+        "type": "Object"
+      }
+    }
+  },
+  "pluginAllInstalledPluginsAreUp": "All installed plugins are up to date.",
+  "pluginAllowAndroidExtension": "Allow Android extension",
+  "pluginAllowRunning": "Allow running {program}",
+  "@pluginAllowRunning": {
+    "placeholders": {
+      "program": {
+        "type": "Object"
+      }
+    }
+  },
+  "pluginAndroidNativeExtension": "Android native extension",
+  "pluginBack": "Back",
+  "pluginBrowseSource": "Browse Source",
+  "pluginBrowseSourceCatalogs": "Browse source catalogs",
+  "pluginCheckFailed": "Check failed: {error}",
+  "@pluginCheckFailed": {
+    "placeholders": {
+      "error": {
+        "type": "Object"
+      }
+    }
+  },
+  "pluginCheckPluginUpdates": "Check Plugin Updates",
+  "pluginCheckingCatalogVersions": "Checking catalog versions…",
+  "pluginClipboardIsEmpty": "Clipboard is empty",
+  "pluginConfirmImport": "Confirm Import",
+  "pluginCopiedLekisRuleShareCode": "Copied lekis://rule/ share code",
+  "pluginCopiedRuleJson": "Copied rule JSON",
+  "pluginCopyRuleJson": "Copy Rule JSON",
+  "pluginCopyShareCode": "Copy Share Code",
+  "pluginCreateDeclarativeRule": "Create Declarative Rule",
+  "pluginDeclarativeRule": "Declarative Rule",
+  "pluginDeclarativeRulesRunZeroArbitrary": "Declarative rules run zero arbitrary code and are strictly restricted to the HTTPS domains listed below.",
+  "pluginDesktopOnlyInstallTheProgram": "Desktop only. Install the program first. It can access local files and the network.",
+  "pluginEd25519Signed": "Ed25519 Signed",
+  "pluginEditRule": "Edit Rule",
+  "pluginEnableAMusicSourceIn": "Enable a music source in plugin settings to browse here.",
+  "pluginEnterASongOrArtist": "Enter a song or artist to test…",
+  "pluginFormatJson": "Format JSON",
+  "pluginImportCommunityRule": "Import Community Rule",
+  "pluginInstalledImportWillOverwrite": "Installed — import will overwrite",
+  "pluginInvalidSignature": "Invalid Signature",
+  "pluginLoadMore": "Load more",
+  "pluginMetadata": "Metadata",
+  "pluginMygoCompatibilitySearchPublicCollections": "MyGO compatibility: search, public collections and direct audio. Web sign-in, remote playback and background transcoding are unavailable.",
+  "pluginNativeCodeHasTheSame": "Native code has the same permissions as the app, including app data and network access, without plugin domain restrictions. Only allow plugins you trust. Turning this off blocks future calls; running code may continue.",
+  "pluginNoCodeTheme": "No Code (Theme)",
+  "pluginNoMusicHereYet": "No music here yet",
+  "pluginNoTracksMatched": "No tracks matched.",
+  "pluginOpenACollectionFromA": "Open a collection from a source to subscribe.",
+  "pluginOrEnterATrackId": "Or enter a track ID to test stream directly…",
+  "pluginPasteFromClipboard": "Paste from Clipboard",
+  "pluginPasteJsonLekisRuleShare": "Paste JSON, lekis://rule/ share code, or pick a .json file",
+  "pluginPasteThePublisherN32Byte": "Paste the publisher 32-byte Ed25519 public key (Base64) to verify {name}.",
+  "@pluginPasteThePublisherN32Byte": {
+    "placeholders": {
+      "name": {
+        "type": "Object"
+      }
+    }
+  },
+  "pluginPickJsonFile": "Pick .json File",
+  "pluginPlaylistImporter": "Playlist Importer",
+  "pluginPreviewPermissions": "Preview Permissions",
+  "pluginRecheck": "Recheck",
+  "pluginRefreshCollection": "Refresh collection",
+  "pluginResultsTracksMs": "Results: {length} tracks ({latencyMs} ms)",
+  "@pluginResultsTracksMs": {
+    "placeholders": {
+      "length": {
+        "type": "Object"
+      },
+      "latencyMs": {
+        "type": "Object"
+      }
+    }
+  },
+  "pluginRetryLoadingProcessPermission": "Retry loading process permission",
+  "pluginRule": "Rule",
+  "pluginRuleDraft": "Rule Draft",
+  "pluginRuleJsonLekisRuleShare": "Rule JSON / lekis://rule/... share code / HTTPS .json URL",
+  "pluginRunSearchTest": "Run Search Test",
+  "pluginRunsReadOnlySearchAnd": "Runs read-only search and stream permission validation without writing to your library.",
+  "pluginScrobbler": "Scrobbler",
+  "pluginSearchTestFailed": "Search Test Failed",
+  "pluginSignatureDidNotMatchUnsigned": "Signature did not match (unsigned or wrong key).",
+  "pluginSignatureValidForThisPublic": "Signature valid for this public key.",
+  "pluginSignedUnverifiedKey": "Signed (Unverified Key)",
+  "pluginSource": "Source",
+  "pluginSourceDisabledOrRemoved": "Source disabled or removed",
+  "pluginStreamResolutionFailed": "Stream Resolution Failed",
+  "pluginStreamUrlVerified": "Stream URL Verified",
+  "pluginSubscriptions": "Subscriptions",
+  "pluginSupportsHttpsCatalogJsonIndex": "Supports HTTPS catalog.json / index.json, or GitHub shorthand owner/repo",
+  "pluginTestRule": "Test Rule",
+  "pluginTestSource": "Test Source",
+  "pluginTestStream": "Test Stream",
+  "pluginUnsigned": "Unsigned",
+  "pluginUpdate": "Update",
+  "pluginUpdateUrlMustBeHttps": "Update URL must be HTTPS",
+  "pluginValidateSave": "Validate & Save",
+  "pluginVerificationFailed": "Verification failed: {e}",
+  "@pluginVerificationFailed": {
+    "placeholders": {
+      "e": {
+        "type": "Object"
+      }
+    }
+  },
+  "pluginVerify": "Verify",
+  "pluginVerifyEd25519Signature": "Verify Ed25519 Signature",
+  "pluginVideo": "Video",
+  "pluginVisualizer": "Visualizer",
+  "podcastDaysAgo": "{days} days ago",
+  "@podcastDaysAgo": {
+    "placeholders": {
+      "days": {
+        "type": "Object"
+      }
+    }
+  },
+  "podcastDownloadRemoveOffline": "Download / Remove offline",
+  "podcastDownloadingEpisode": "Downloading episode…",
+  "podcastEpisodeDownloadFailed": "Episode download failed: {e}",
+  "@podcastEpisodeDownloadFailed": {
+    "placeholders": {
+      "e": {
+        "type": "Object"
+      }
+    }
+  },
+  "podcastEpisodeDownloadedForOfflinePlay": "Episode downloaded for offline play",
+  "podcastH": "{hours}h",
+  "@podcastH": {
+    "placeholders": {
+      "hours": {
+        "type": "Object"
+      }
+    }
+  },
+  "podcastHM": "{hours}h {minutes}m",
+  "@podcastHM": {
+    "placeholders": {
+      "hours": {
+        "type": "Object"
+      },
+      "minutes": {
+        "type": "Object"
+      }
+    }
+  },
+  "podcastLeft": "{position} left",
+  "@podcastLeft": {
+    "placeholders": {
+      "position": {
+        "type": "Object"
+      }
+    }
+  },
+  "podcastM": "{minutes}m",
+  "@podcastM": {
+    "placeholders": {
+      "minutes": {
+        "type": "Object"
+      }
+    }
+  },
+  "podcastOfflineEpisodeRemoved": "Offline episode removed",
+  "podcastPlayed2": "Played {position}",
+  "@podcastPlayed2": {
+    "placeholders": {
+      "position": {
+        "type": "Object"
+      }
+    }
+  },
+  "podcastS": "{seconds}s",
+  "@podcastS": {
+    "placeholders": {
+      "seconds": {
+        "type": "Object"
+      }
+    }
+  },
+  "podcastToday": "Today",
+  "podcastYesterday": "Yesterday",
+  "radioChina": "China",
+  "radioChinese": "Chinese",
+  "radioClearFilters": "Clear Filters",
+  "radioDeleteCustomStation": "Delete custom station",
+  "radioEnglish": "English",
+  "radioFrench": "French",
+  "radioGerman": "German",
+  "radioItalian": "Italian",
+  "radioJapanese": "Japanese",
+  "radioKorean": "Korean",
+  "radioOnlyHttpAndHttpsAre": "Only http:// and https:// are supported; no credentials are saved.",
+  "radioPortuguese": "Portuguese",
+  "radioRemoveFromFavorites": "Remove from favorites",
+  "radioRussian": "Russian",
+  "radioSpanish": "Spanish",
+  "radioSupportsASingleHttpHttps": "Supports a single http/https stream URL or pasting an M3U / PLS playlist.",
+  "searchAlbumCatalogue": "Album catalogue",
+  "searchAlbums": "Search albums",
+  "searchArtist": "Artist",
+  "searchBrowseSource": "Browse source",
+  "searchClearAll": "Clear all",
+  "searchCouldNotOpenLink": "Could not open link",
+  "searchCouldNotRemoveTheCredential": "Could not remove the credential",
+  "searchCouldNotSaveTheCredential": "Could not save the credential",
+  "searchEnterASongArtistOr": "Enter a song, artist, or song URL.",
+  "searchEnterAnAlbumArtistAnd": "Enter an album, artist, and two-letter market code",
+  "searchFailedCheckTheToken": "Search failed. Check the token, market, or connection; expired tokens must be replaced.",
+  "searchFor": "Search {name} for “{query}”",
+  "@searchFor": {
+    "placeholders": {
+      "name": {
+        "type": "Object"
+      },
+      "query": {
+        "type": "Object"
+      }
+    }
+  },
+  "searchIn": "Search in",
+  "searchMarketEGSg": "Market (e.g. SG)",
+  "searchNoAlbumsFound": "No albums found",
+  "searchNoResultsFor": "No results for \"{query}\"",
+  "@searchNoResultsFor": {
+    "placeholders": {
+      "query": {
+        "type": "Object"
+      }
+    }
+  },
+  "searchOnThisDeviceTheToken": "On this device the token is kept only in memory until this page closes.",
+  "searchOnlineAlbumCatalogue": "Online album catalogue",
+  "searchRecentSearches": "Recent searches",
+  "searchRemove": "Remove \"{query}\"",
+  "@searchRemove": {
+    "placeholders": {
+      "query": {
+        "type": "Object"
+      }
+    }
+  },
+  "searchRemoveToken": "Remove token",
+  "searchReplaceToken": "Replace token",
+  "searchSaveSecurely": "Save securely",
+  "searchShowMoreResults": "Show more results",
+  "searchShowingFirstResults": "Showing first {searchMaxLimit} results",
+  "@searchShowingFirstResults": {
+    "placeholders": {
+      "searchMaxLimit": {
+        "type": "Object"
+      }
+    }
+  },
+  "searchShuffleAll": "Shuffle all",
+  "searchSongs": "Search songs",
+  "searchSongsAlbumsArtists": "Songs, albums, artists",
+  "searchSourceUnavailable": "Source unavailable",
+  "searchTryAnotherKeywordOrCheck": "Try another keyword or check spelling.",
+  "searchUseForThisSession": "Use for this session",
+  "searchYouCanAlsoSearchChinese": "You can also search Chinese names using pinyin.",
+  "searchYourLibrary": "Search Your Library",
+  "settingsAPresetWithThisName": "A preset with this name already exists.",
+  "settingsAddApi": "Add API",
+  "settingsAddCustomApiSource": "Add Custom API Source",
+  "settingsAdvertiseThisDeviceAsA": "Advertise this device as a LAN DLNA MediaRenderer speaker",
+  "settingsAiLyricsTranslation": "AI Lyrics Translation",
+  "settingsAmber": "Amber",
+  "settingsAndroidCannotExecuteExternalLlama": "Android cannot execute external llama-server binaries; use LAN Ollama or an OpenAI-compatible API",
+  "settingsApiBaseUrl": "API Base URL",
+  "settingsApiKeyCleared": "API key cleared",
+  "settingsApiKeyNeeded": "API Key Needed",
+  "settingsApiKeySaved": "API key saved",
+  "settingsApiKeyToken": "API Key / Token",
+  "settingsAppendUnplayedLibraryTracksWhen": "Append unplayed library tracks when queue finishes",
+  "settingsArtworkApi": "Artwork API",
+  "settingsArtworkProvidersHigherPriorityRuns": "Artwork Providers (Higher Priority Runs First)",
+  "settingsArtworkSources": "Artwork Sources",
+  "settingsAssociateMp3FlacM4aWav": "Associate MP3, FLAC, M4A, WAV, OGG, OPUS & DSF files to open directly in Lekis Music",
+  "settingsAuthentication": "Authentication",
+  "settingsAutoContinueRadio": "Auto-continue radio",
+  "settingsAutoDeletePlayedPodcasts": "Auto-delete played podcasts",
+  "settingsAutoDetectModelsDirApp": "Auto-detect (models dir / app dir / PATH)",
+  "settingsAutoPlayOnStartup": "Auto-play on startup",
+  "settingsAutoScanLocalMusicOn": "Auto-Scan Local Music on Startup",
+  "settingsAutomaticallyDiscoverStandardLocalMusic": "Automatically discover standard local music folders and refresh tracks on launch",
+  "settingsAutomaticallyResumePlaybackAfterRestoring": "Automatically resume playback after restoring the last queue on launch",
+  "settingsBackupRestoreFailed": "Backup restore failed: {e}",
+  "@settingsBackupRestoreFailed": {
+    "placeholders": {
+      "e": {
+        "type": "Object"
+      }
+    }
+  },
+  "settingsBatchExportAllPlaylistsM3u8": "Batch Export All Playlists (.m3u8)",
+  "settingsBatchPlaylistExportFailed": "Batch playlist export failed: {e}",
+  "@settingsBatchPlaylistExportFailed": {
+    "placeholders": {
+      "e": {
+        "type": "Object"
+      }
+    }
+  },
+  "settingsBilingualOutput": "Bilingual Output",
+  "settingsCachedTranslationsAvailableOffline": "{cacheCount} cached translations (available offline)",
+  "@settingsCachedTranslationsAvailableOffline": {
+    "placeholders": {
+      "cacheCount": {
+        "type": "Object"
+      }
+    }
+  },
+  "settingsCellularStreamingQuality": "Cellular Streaming Quality",
+  "settingsCheckTheJsonFormat": "Check the JSON format",
+  "settingsChooseDirectPlayOrServer": "Choose direct play or server transcoding bitrate for Jellyfin / Emby / Subsonic / Plex on mobile data",
+  "settingsChooseDirectPlayOrServer2": "Choose direct play or server transcoding bitrate on mobile data",
+  "settingsChooseFolderForExportedPlaylists": "Choose folder for exported playlists",
+  "settingsCircuitOpen": "Circuit Open",
+  "settingsClearKey": "Clear Key",
+  "settingsClearSavedSecret": "Clear saved secret",
+  "settingsClearedCachedTranslations": "Cleared {removed} cached translations",
+  "@settingsClearedCachedTranslations": {
+    "placeholders": {
+      "removed": {
+        "type": "Object"
+      }
+    }
+  },
+  "settingsCommaSeparatedEGHome": "Comma-separated, e.g. Home_5G, Home_2.4G",
+  "settingsConfigureApiKey": "Configure {name} API Key",
+  "@settingsConfigureApiKey": {
+    "placeholders": {
+      "name": {
+        "type": "Object"
+      }
+    }
+  },
+  "settingsConnectYourOwnArtworkOr": "Connect your own artwork or lyrics HTTP API. Secrets are stored encrypted in the OS keychain.",
+  "settingsCopied2": "Settings Copied",
+  "settingsCopyJson": "Copy JSON",
+  "settingsCopyLightweightSettingsJsonTo": "Copy lightweight settings JSON to clipboard",
+  "settingsCustomApi": "Custom API",
+  "settingsCustomLrclibBaseUrl": "Custom LRCLIB Base URL",
+  "settingsCustomLrclibMirrorUrl": "Custom LRCLIB Mirror URL",
+  "settingsDataSaverOnMeteredLow": "Data Saver on Metered / Low Battery",
+  "settingsDeleteAndItsSavedSecret": "Delete \"{name}\" and its saved secret?",
+  "@settingsDeleteAndItsSavedSecret": {
+    "placeholders": {
+      "name": {
+        "type": "Object"
+      }
+    }
+  },
+  "settingsDeleteCustomApi": "Delete Custom API",
+  "settingsDeleteModel": "Delete Model",
+  "settingsDeleted": "Deleted {fileName}",
+  "@settingsDeleted": {
+    "placeholders": {
+      "fileName": {
+        "type": "Object"
+      }
+    }
+  },
+  "settingsDirectImage": "Direct Image",
+  "settingsDiscoverAudioInStandardLocal": "Discover audio in standard local folders and sync into your library",
+  "settingsDlnaReceiverName": "DLNA Receiver Name",
+  "settingsDoesNotSupportThisTracks": "{device} does not support this track's format ({format}); using normal output for it",
+  "@settingsDoesNotSupportThisTracks": {
+    "placeholders": {
+      "device": {
+        "type": "Object"
+      },
+      "format": {
+        "type": "Object"
+      }
+    }
+  },
+  "settingsDownload": "Download",
+  "settingsDownloadFailed": "Download failed: {errText}",
+  "@settingsDownloadFailed": {
+    "placeholders": {
+      "errText": {
+        "type": "Object"
+      }
+    }
+  },
+  "settingsDownloadOfflineModel": "Download Offline Model",
+  "settingsDownloadStart": "Download & Start",
+  "settingsDownloadUrlOptionalMirror": "Download URL (optional mirror)",
+  "settingsDownloadedStarted": "Downloaded & started {afterDownloadName}{port}",
+  "@settingsDownloadedStarted": {
+    "placeholders": {
+      "afterDownloadName": {
+        "type": "Object"
+      },
+      "port": {
+        "type": "Object"
+      }
+    }
+  },
+  "settingsEGMyCoverService": "e.g. My Cover Service",
+  "settingsEGMyLyricsService": "e.g. My Lyrics Service",
+  "settingsEditCustomApiSource": "Edit Custom API Source",
+  "settingsEnableAiLyricsTranslation": "Enable AI Lyrics Translation",
+  "settingsEnableDlnaMediarenderer": "Enable DLNA MediaRenderer",
+  "settingsEnterAHostnameOrIp": "Enter a hostname or IP address",
+  "settingsEnterANameOrJson": "Enter a name or JSON.",
+  "settingsEnterANewKeyTo": "Enter a new key to replace",
+  "settingsEnterAPortFromN1": "Enter a port from 1 to 65535",
+  "settingsEnterTheSixDigitCode": "Enter the six-digit code",
+  "settingsExportEveryStaticPlaylistAs": "Export every static playlist as UTF-8 .m3u8 files into a chosen folder",
+  "settingsExportFullLibraryBackupJson": "Export Full Library Backup (.json)",
+  "settingsExportedPlaylistsTo": "Exported {written} playlists to {dirPath}",
+  "@settingsExportedPlaylistsTo": {
+    "placeholders": {
+      "written": {
+        "type": "Object"
+      },
+      "dirPath": {
+        "type": "Object"
+      }
+    }
+  },
+  "settingsExportsSettingsLovedRatingsPlay": "Exports settings, loved/ratings, play counts, folders, playlists & overlays (excludes all credentials)",
+  "settingsExtraHeadersOptionalKeyValue": "Extra Headers (optional, Key: Value per line)",
+  "settingsExtractEmbeddedCoverFromFirst": "Extract Embedded Cover from First NAS Album Track",
+  "settingsFailedMs": "Failed · {elapsedMs} ms",
+  "@settingsFailedMs": {
+    "placeholders": {
+      "elapsedMs": {
+        "type": "Object"
+      }
+    }
+  },
+  "settingsFailedToExtractUpdateArchive": "Failed to extract update archive: {stderr}",
+  "@settingsFailedToExtractUpdateArchive": {
+    "placeholders": {
+      "stderr": {
+        "type": "Object"
+      }
+    }
+  },
+  "settingsFailedToStartLocalModel": "Failed to start local model: {errText}",
+  "@settingsFailedToStartLocalModel": {
+    "placeholders": {
+      "errText": {
+        "type": "Object"
+      }
+    }
+  },
+  "settingsFailedToStopLocalServer": "Failed to stop local server: {errText}",
+  "@settingsFailedToStopLocalServer": {
+    "placeholders": {
+      "errText": {
+        "type": "Object"
+      }
+    }
+  },
+  "settingsForest": "Forest",
+  "settingsFriendlyName": "Friendly Name",
+  "settingsFullBackupExportFailed": "Full backup export failed: {e}",
+  "@settingsFullBackupExportFailed": {
+    "placeholders": {
+      "e": {
+        "type": "Object"
+      }
+    }
+  },
+  "settingsHeaderName": "Header Name",
+  "settingsHomeScreenWidget": "Home screen widget",
+  "settingsHomeWiFiSsids": "Home Wi-Fi SSIDs",
+  "settingsHttpMethod": "HTTP Method",
+  "settingsIdleAutoUnload": "Idle Auto-Unload",
+  "settingsImportAPreviouslySavedLekis": "Import a previously saved Lekis backup JSON and restore library state",
+  "settingsImportFailed": "Import failed: {e}",
+  "@settingsImportFailed": {
+    "placeholders": {
+      "e": {
+        "type": "Object"
+      }
+    }
+  },
+  "settingsImportJson": "Import JSON",
+  "settingsImportPreset": "Import preset",
+  "settingsImportSettings": "Import Settings",
+  "settingsImportedSettings": "Imported {applied} settings",
+  "@settingsImportedSettings": {
+    "placeholders": {
+      "applied": {
+        "type": "Object"
+      }
+    }
+  },
+  "settingsInAppUpdateIsNot": "In-app update is not supported here",
+  "settingsInstallFolderIsNotWritable": "Install folder is not writable; please download the update manually",
+  "settingsInvalidPresetJsonOrUnsupported": "Invalid preset JSON or unsupported version.",
+  "settingsJsonCopied": "JSON copied",
+  "settingsJsonPath": "JSON Path",
+  "settingsJsonPathCommaSeparatedFallbacks": "JSON Path (comma-separated fallbacks)",
+  "settingsJsonPathModeRequiresA": "JSON path mode requires a field path",
+  "settingsKeepOriginalAndTranslationOn": "Keep original and translation on matching timestamps; turn off for translation only.",
+  "settingsKeySaved": "Key Saved",
+  "settingsLeaveBlankToKeepExisting": "Leave blank to keep existing key, or enter new one",
+  "settingsLeaveBlankToRestoreDefault": "Leave blank to restore default https://lrclib.net",
+  "settingsLlamaServerBinaryPath": "llama-server Binary Path",
+  "settingsLlamaServerPath": "llama-server Path",
+  "settingsLlamaServerReadyTapTo": "llama-server ready (tap to override)",
+  "settingsLocalDlnaReceiver": "Local DLNA Receiver",
+  "settingsLocalHyMt3N1N8B": "Local Hy-MT3 1.8B (GGUF)",
+  "settingsLocalInferenceServer": "Local Inference Server",
+  "settingsLocalServerStoppedAndMemory": "Local server stopped and memory freed",
+  "settingsLogsCopied": "Logs copied",
+  "settingsLowMemoryNoticeN4Gb": "Low-Memory Notice (≤ 4 GB)",
+  "settingsLyricsApi": "Lyrics API",
+  "settingsLyricsProvidersHigherPriorityRuns": "Lyrics Providers (Higher Priority Runs First)",
+  "settingsLyricsSourceOptions": "Lyrics Source Options",
+  "settingsLyricsSources": "Lyrics Sources",
+  "settingsMetadataCustomApis": "Metadata & Custom APIs",
+  "settingsModelDownloadedAndSelectedBut": "Model downloaded and selected, but failed to start: {errText}",
+  "@settingsModelDownloadedAndSelectedBut": {
+    "placeholders": {
+      "errText": {
+        "type": "Object"
+      }
+    }
+  },
+  "settingsModelName": "Model Name",
+  "settingsModelsAreNeverBundledAnd": "Models are never bundled and are downloaded on demand. After download, local mode will be enabled and started automatically. You may replace the URL with a mirror.",
+  "settingsModelsDirectory": "Models Directory",
+  "settingsMoonrise": "Moonrise",
+  "settingsMoveDown": "Move Down",
+  "settingsMoveUp": "Move Up",
+  "settingsN128KbpsLowData": "128 kbps (Low Data)",
+  "settingsN15Minutes": "15 minutes",
+  "settingsN192KbpsDataSaver": "192 kbps (Data Saver)",
+  "settingsN1Minute": "1 minute",
+  "settingsN30Minutes": "30 minutes",
+  "settingsN320KbpsRecommended": "320 kbps (Recommended)",
+  "settingsN3Minutes": "3 minutes",
+  "settingsN5MinutesDefault": "5 minutes (default)",
+  "settingsNever": "Never",
+  "settingsNoAppBundleFoundIn": "No .app bundle found in update archive",
+  "settingsNoLocalLlamaServerFound": "No local llama-server found; first start auto-downloads the official prebuilt runtime (~16–25 MB), or tap to override",
+  "settingsNoLogsYet": "No logs yet",
+  "settingsNoOfflineModelInstalledAuto": "No offline model installed (auto-starts after download)",
+  "settingsNoStaticPlaylistsToExport": "No static playlists to export",
+  "settingsNotRunningFromAApp": "Not running from a .app bundle; please update from the release page",
+  "settingsNotSetAllWiFi": "Not set (all Wi-Fi treated as Home); set comma-separated SSIDs for accurate LAN failover",
+  "settingsNotSetOptionalForOllama": "Not set (optional for Ollama)",
+  "settingsOcean": "Ocean",
+  "settingsOff": "Off",
+  "settingsOfflineModelHyMt3N1": "Offline Model · Hy-MT3 1.8B (2026)",
+  "settingsOkMsMatches": "OK · {elapsedMs} ms · {matchCount} matches",
+  "@settingsOkMsMatches": {
+    "placeholders": {
+      "elapsedMs": {
+        "type": "Object"
+      },
+      "matchCount": {
+        "type": "Object"
+      }
+    }
+  },
+  "settingsOllamaLocal": "Ollama (Local)",
+  "settingsOn": "On",
+  "settingsOpenaiCompatibleApi": "OpenAI-Compatible API",
+  "settingsOriginalDirectPlay": "Original (Direct Play)",
+  "settingsPasteExportedJson": "Paste exported JSON",
+  "settingsPasteExportedSettingsJsonTo": "Paste exported settings JSON to restore",
+  "settingsPasteYourApiKey": "Paste your API key",
+  "settingsPathCopied": "Path copied",
+  "settingsPauseBackgroundFullTrackStream": "Pause background full-track stream caching on metered networks or low battery",
+  "settingsPermanentCache": "Permanent Cache",
+  "settingsPickLekisBackupJson": "Pick Lekis Backup JSON",
+  "settingsPlainLrc": "Plain / LRC",
+  "settingsPleaseEnterAName": "Please enter a name",
+  "settingsPleaseEnterTheAuthHeader": "Please enter the auth header or query parameter name",
+  "settingsPostJsonBody": "POST JSON Body",
+  "settingsPreparingRuntimeAndStartingLocal": "Preparing runtime and starting local model (auto-downloads llama-server on first start)…",
+  "settingsPresetName": "Preset name",
+  "settingsPrivateKey": "Private Key",
+  "settingsProvider": "Provider",
+  "settingsProviderCircuitBreakersReset": "Provider circuit breakers reset",
+  "settingsQueryParameterName": "Query Parameter Name",
+  "settingsQuickExportSettingsClipboard": "Quick Export Settings (Clipboard)",
+  "settingsQuickImportSettingsClipboard": "Quick Import Settings (Clipboard)",
+  "settingsReadsOnlyTheFirstTrack": "Reads only the first track header per NAS album when no cover.jpg sidecar exists",
+  "settingsReceiverDisplayName": "Receiver Display Name",
+  "settingsRefresh": "Refresh",
+  "settingsRemoveDownloadedEpisodeFilesOnce": "Remove downloaded episode files once finished",
+  "settingsResetBreakers": "Reset Breakers",
+  "settingsResponseParsing": "Response Parsing",
+  "settingsRestore": "Restore",
+  "settingsRestoreFullBackup": "Restore Full Backup",
+  "settingsRestoreFullBackupJson": "Restore Full Backup (.json)",
+  "settingsRestoreSettingsLovedRatingsPlay": "Restore settings, loved/ratings/play counts, folders, playlists, and tag overlays from \"{name}\"? Existing library tracks will not be deleted.",
+  "@settingsRestoreSettingsLovedRatingsPlay": {
+    "placeholders": {
+      "name": {
+        "type": "Object"
+      }
+    }
+  },
+  "settingsRestoredSettingsTrackStatesFolders": "Restored: {settingsRestored} settings · {userStatesRestored} track states · {foldersRestored} folders · {playlistsRestored} playlists ({playlistItemsRestored} items) · {overlaysRestored} overlays",
+  "@settingsRestoredSettingsTrackStatesFolders": {
+    "placeholders": {
+      "settingsRestored": {
+        "type": "Object"
+      },
+      "userStatesRestored": {
+        "type": "Object"
+      },
+      "foldersRestored": {
+        "type": "Object"
+      },
+      "playlistsRestored": {
+        "type": "Object"
+      },
+      "playlistItemsRestored": {
+        "type": "Object"
+      },
+      "overlaysRestored": {
+        "type": "Object"
+      }
+    }
+  },
+  "settingsRose": "Rose",
+  "settingsRunTest": "Run Test",
+  "settingsRunningFromAReadOnly": "Running from a read-only image; move the app to Applications first",
+  "settingsSaveCurrentAppearance": "Save current appearance",
+  "settingsSaveFullLibraryBackup": "Save Full Library Backup",
+  "settingsSaveThisAppearanceOrImport": "Save this appearance or import a shared preset",
+  "settingsSavedEncryptedInOsCredential": "Saved encrypted in OS credential store",
+  "settingsSavedFullBackup": "Saved full backup: {fileName}",
+  "@settingsSavedFullBackup": {
+    "placeholders": {
+      "fileName": {
+        "type": "Object"
+      }
+    }
+  },
+  "settingsSavedSecurelyHidden": "Saved securely (hidden)",
+  "settingsScanLocalMusicNow": "Scan Local Music Now",
+  "settingsScanningLocalMusicFolders": "Scanning local music folders…",
+  "settingsScrapingStrategy": "Scraping Strategy",
+  "settingsSetApiKey": "Set API Key",
+  "settingsSetAsDefaultAudioPlayer": "Set as Default Audio Player",
+  "settingsShowTheAiTranslateButton": "Show the AI translate button on Now Playing lyrics; turning off also unloads the local server.",
+  "settingsShowsWhatsPlayingOnYour": "Shows what’s playing on your home screen, with playback controls",
+  "settingsStopLlamaServerAutomaticallyAfter": "Stop llama-server automatically after inactivity to reclaim RAM.",
+  "settingsStoppedToggleOnToStart": "Stopped (toggle on to start now, or auto-starts on demand)",
+  "settingsStoredEncryptedInTheOs": "Stored encrypted in the OS credential store; never saved in plaintext or displayed back.",
+  "settingsStoredEncryptedInTheOs2": "Stored encrypted in the OS credential store; never saved in plaintext or displayed back.",
+  "settingsSwitchTranslationBackend": "Switch & Translation Backend",
+  "settingsTargetLanguage": "Target Language",
+  "settingsTest": "Test {name}",
+  "@settingsTest": {
+    "placeholders": {
+      "name": {
+        "type": "Object"
+      }
+    }
+  },
+  "settingsTest2": "Test",
+  "settingsTheRecommendedHyMt3N1": "The recommended Hy-MT3 1.8B (Apache-2.0, Nov 2026) is an independent third-party open-source model. This project and its developers have no commercial partnership, sponsorship, endorsement, or financial affiliation with the model provider (Tencent Hunyuan); it is offered solely for its lightweight size, translation quality, and permissive license. Models are never bundled, and you may use any custom mirror URL, Ollama, or any OpenAI-compatible API instead.",
+  "settingsThirdPartyModelNotice": "Third-Party Model Notice",
+  "settingsTopLevelValueMustBe": "Top-level value must be a JSON object",
+  "settingsTrackTitle": "Track Title",
+  "settingsTranslatesTheFullSongIn": "Translates the full song in one pass, preserves LRC timestamps, and caches permanently in SQLite.",
+  "settingsTranslationCache": "Translation Cache",
+  "settingsTranslatorApiKey": "Translator API Key",
+  "settingsUnableToReadLyricSettings": "Unable to read lyric settings",
+  "settingsUpdateArchiveShaN256Verification": "Update archive SHA-256 verification failed",
+  "settingsUpdateKey": "Update Key",
+  "settingsUrlTemplate": "URL Template",
+  "settingsUrlTemplateMustStartWith": "URL template must start with http:// or https://",
+  "settingsYourLauncherCantAddIt": "Your launcher can't add it from here. Long-press the home screen → Widgets → Lekis Music.",
+  "shellBrowse": "BROWSE",
+  "shellCloseLyrics": "Close Lyrics",
+  "sourcesAboutHMLeft": "About {hours}h {rest}m left",
+  "@sourcesAboutHMLeft": {
+    "placeholders": {
+      "hours": {
+        "type": "Object"
+      },
+      "rest": {
+        "type": "Object"
+      }
+    }
+  },
+  "sourcesAboutMLeft": "About {minutes}m left",
+  "@sourcesAboutMLeft": {
+    "placeholders": {
+      "minutes": {
+        "type": "Object"
+      }
+    }
+  },
+  "sourcesAboutSLeft": "About {seconds}s left",
+  "@sourcesAboutSLeft": {
+    "placeholders": {
+      "seconds": {
+        "type": "Object"
+      }
+    }
+  },
+  "sourcesAddToLibrary": "Add to Library",
+  "sourcesAutoScanLocalMusic": "Auto-Scan Local Music",
+  "sourcesAutoScanLocalMusic2": "Auto-scan local music",
+  "sourcesBrowseOnly": "Browse Only",
+  "sourcesBrowsePlay": "Browse & Play",
+  "sourcesChooseFoldersSongs": "Choose Folders & Songs",
+  "sourcesConfirmSelection": "Confirm Selection",
+  "sourcesCopyCode": "Copy code",
+  "sourcesDeselectAll": "Deselect All",
+  "sourcesDlnaDeviceDescriptionUrl": "DLNA Device Description URL",
+  "sourcesDone": "Done",
+  "sourcesEditSelection": "Edit Selection",
+  "sourcesFastIndexingMode": "Fast Indexing Mode",
+  "sourcesFoldersSelected": "{folders} folders selected",
+  "@sourcesFoldersSelected": {
+    "placeholders": {
+      "folders": {
+        "type": "Object"
+      }
+    }
+  },
+  "sourcesFoldersSongs": "{folders} folders · {files} songs",
+  "@sourcesFoldersSongs": {
+    "placeholders": {
+      "folders": {
+        "type": "Object"
+      },
+      "files": {
+        "type": "Object"
+      }
+    }
+  },
+  "sourcesFoldersSongsSelected": "{folders} folders · {files} songs selected",
+  "@sourcesFoldersSongsSelected": {
+    "placeholders": {
+      "folders": {
+        "type": "Object"
+      },
+      "files": {
+        "type": "Object"
+      }
+    }
+  },
+  "sourcesFoundLocalMusicFolderS": "Found {addedCount} local music folder(s) and refreshing {rescannedExisting} existing folder(s)",
+  "@sourcesFoundLocalMusicFolderS": {
+    "placeholders": {
+      "addedCount": {
+        "type": "Object"
+      },
+      "rescannedExisting": {
+        "type": "Object"
+      }
+    }
+  },
+  "sourcesFoundLocalMusicFolderS2": "Found {addedCount} local music folder(s) and started scanning",
+  "@sourcesFoundLocalMusicFolderS2": {
+    "placeholders": {
+      "addedCount": {
+        "type": "Object"
+      }
+    }
+  },
+  "sourcesImportingSelectedItems": "Importing selected items…",
+  "sourcesInLibrary": "In Library",
+  "sourcesIncludedByParentFolder": "Included by parent folder",
+  "sourcesIndexInstantlyByFileName": "Index instantly by file name without reading audio headers; tags load on playback",
+  "sourcesNoAudioFilesFoundIn": "No audio files found in standard local folders — use Add Source to pick a folder",
+  "sourcesNoFoldersOrSongsSelected": "No folders or songs selected",
+  "sourcesOnlyScanSelectedFoldersAnd": "Only scan selected folders and songs — faster for large libraries",
+  "sourcesOpenPlexAuth": "Open Plex Auth",
+  "sourcesOpenPlexTvLinkAnd": "Open plex.tv/link and enter this 4-character code, or open the auth page directly:",
+  "sourcesPinExpiredTapRefreshTo": "PIN expired. Tap refresh to generate a new one.",
+  "sourcesPlayFolder": "Play Folder",
+  "sourcesPlayNow": "Play Now",
+  "sourcesPlexAuthorizedChooseAServer": "Plex authorized. Choose a server to connect:",
+  "sourcesProcessed": "Processed {done}",
+  "@sourcesProcessed": {
+    "placeholders": {
+      "done": {
+        "type": "Object"
+      }
+    }
+  },
+  "sourcesRetry2": "Retry",
+  "sourcesSaveScanSelected": "Save & Scan Selected",
+  "sourcesScanAll2": "Scan All",
+  "sourcesScanAllAudioFilesUnder": "Scan all audio files under this source root",
+  "sourcesScanScope": "Scan Scope",
+  "sourcesScanScope2": "Scan Scope",
+  "sourcesScanSelectionMode": "Scan & Selection Mode",
+  "sourcesScanStopped": "Scan stopped",
+  "sourcesScanningLocalMusic": "Scanning local music…",
+  "sourcesScanningSources": "Scanning {count} sources",
+  "@sourcesScanningSources": {
+    "placeholders": {
+      "count": {
+        "type": "Object"
+      }
+    }
+  },
+  "sourcesScanningSourcesFailedToStart": "Scanning {count} sources, {failed} failed to start",
+  "@sourcesScanningSourcesFailedToStart": {
+    "placeholders": {
+      "count": {
+        "type": "Object"
+      },
+      "failed": {
+        "type": "Object"
+      }
+    }
+  },
+  "sourcesSelectAll": "Select All",
+  "sourcesSelectToImport": "Select to Import",
+  "sourcesSelectedFoldersSongs": "Selected Folders & Songs",
+  "sourcesSignInWithPlexPin": "Sign in with Plex PIN",
+  "sourcesSignInWithPlexPin2": "Sign in with Plex PIN",
+  "sourcesSkipAutomaticScanningBrowseAnd": "Skip automatic scanning; browse and play directly, import favorites on demand",
+  "sourcesSongsSelected": "{files} songs selected",
+  "@sourcesSongsSelected": {
+    "placeholders": {
+      "files": {
+        "type": "Object"
+      }
+    }
+  },
+  "sourcesSourceConnectedOpenBrowseFiles": "Source connected. Open Browse Files to play or import songs on demand.",
+  "sourcesStartedScanningLocalMusicFolder": "Started scanning {rescannedExisting} local music folder(s)",
+  "@sourcesStartedScanningLocalMusicFolder": {
+    "placeholders": {
+      "rescannedExisting": {
+        "type": "Object"
+      }
+    }
+  },
+  "sourcesStopScan": "Stop Scan",
+  "sourcesThisFolderIsEmpty": "This folder is empty",
+  "sourcesWaitingForAuthorization": "Waiting for authorization…",
+  "statsAlbumNotFoundInLibrary": "Album not found in library",
+  "statsAllTime": "All Time",
+  "statsH": "{whole}h",
+  "@statsH": {
+    "placeholders": {
+      "whole": {
+        "type": "Object"
+      }
+    }
+  },
+  "statsHM": "{whole}h {minutes}m",
+  "@statsHM": {
+    "placeholders": {
+      "whole": {
+        "type": "Object"
+      },
+      "minutes": {
+        "type": "Object"
+      }
+    }
+  },
+  "statsListeningByHour": "Listening by Hour",
+  "statsListeningStats": "Listening Stats",
+  "statsM": "{total}m",
+  "@statsM": {
+    "placeholders": {
+      "total": {
+        "type": "Object"
+      }
+    }
+  },
+  "statsMonthlyListening": "Monthly Listening",
+  "statsNoListeningHistoryYet": "No listening history yet",
+  "statsPlayAFewTracksTo": "Play a few tracks to see your top artists, albums, and listening hours.",
+  "statsPlays": "Plays",
+  "statsPlays2": "{plays} plays",
+  "@statsPlays2": {
+    "placeholders": {
+      "plays": {
+        "type": "Object"
+      }
+    }
+  },
+  "statsTimeRange": "Time range",
+  "statsTopAlbums": "Top Albums",
+  "statsTopArtists": "Top Artists",
+  "statsTopTracks": "Top Tracks",
+  "statsTotalTime": "Total time",
+  "statsTracks": "Tracks",
+  "statstext": "{y}",
+  "@statstext": {
+    "placeholders": {
+      "y": {
+        "type": "Object"
+      }
+    }
+  },
+  "syncHttpPushedPulledApplied": "{stamp} · HTTP Pushed {pushed} / Pulled {pulled} / Applied {applied}",
+  "@syncHttpPushedPulledApplied": {
+    "placeholders": {
+      "stamp": {
+        "type": "Object"
+      },
+      "pushed": {
+        "type": "Object"
+      },
+      "pulled": {
+        "type": "Object"
+      },
+      "applied": {
+        "type": "Object"
+      }
+    }
+  },
+  "syncPushedPulledApplied": "{stamp} · Pushed {pushed} / Pulled {pulled} / Applied {applied}",
+  "@syncPushedPulledApplied": {
+    "placeholders": {
+      "stamp": {
+        "type": "Object"
+      },
+      "pushed": {
+        "type": "Object"
+      },
+      "pulled": {
+        "type": "Object"
+      },
+      "applied": {
+        "type": "Object"
+      }
+    }
+  },
+  "downloadsDownloadFailedDetail": "Download failed: {detail}",
+  "@downloadsDownloadFailedDetail": {
+    "placeholders": {
+      "detail": {
+        "type": "Object"
+      }
+    }
+  },
+  "downloadsNoMatchingDownloads": "No matching downloads",
+  "downloadsNothingInFilter": "Nothing in this filter",
+  "downloadsRemoveFailedDetail": "Remove download failed: {detail}",
+  "@downloadsRemoveFailedDetail": {
+    "placeholders": {
+      "detail": {
+        "type": "Object"
+      }
+    }
+  },
+  "downloadsTotalOnly": "{size} total",
+  "@downloadsTotalOnly": {
+    "placeholders": {
+      "size": {
+        "type": "Object"
+      }
+    }
+  },
+  "downloadsTotalWithActive": "{size} total · {active} downloading",
+  "@downloadsTotalWithActive": {
+    "placeholders": {
+      "size": {
+        "type": "Object"
+      },
+      "active": {
+        "type": "int"
+      }
+    }
+  },
+  "enrichDoneSummary": "Done: {summary}",
+  "@enrichDoneSummary": {
+    "placeholders": {
+      "summary": {
+        "type": "Object"
+      }
+    }
+  },
+  "libraryCouldntSaveEditsNothingWritten": "{count, plural, =1{Couldn’t save edits for 1 song. Nothing was written.} other{Couldn’t save edits for {count} songs. Nothing was written.}}",
+  "@libraryCouldntSaveEditsNothingWritten": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "libraryCouldntSaveSongs": "{count, plural, =1{Couldn’t save 1 song} other{Couldn’t save {count} songs}}",
+  "@libraryCouldntSaveSongs": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "libraryDuplicateGroupCount": "{groups, plural, =1{1 duplicate group} other{{groups} duplicate groups}}",
+  "@libraryDuplicateGroupCount": {
+    "placeholders": {
+      "groups": {
+        "type": "int"
+      }
+    }
+  },
+  "libraryFieldListSeparator": ", ",
+  "libraryFieldsWritten": "Fields written: {fields}",
+  "@libraryFieldsWritten": {
+    "placeholders": {
+      "fields": {
+        "type": "Object"
+      }
+    }
+  },
+  "libraryScanCompleteWithFailed": "{failed, plural, =1{Scan complete: {checked} files checked, {unreadable} unreadable; 1 source couldn’t be opened} other{Scan complete: {checked} files checked, {unreadable} unreadable; {failed} sources couldn’t be opened}}",
+  "@libraryScanCompleteWithFailed": {
+    "placeholders": {
+      "checked": {
+        "type": "Object"
+      },
+      "unreadable": {
+        "type": "Object"
+      },
+      "failed": {
+        "type": "int"
+      }
+    }
+  },
+  "librarySongCountShort": "{count, plural, =1{1 song} other{{count} songs}}",
+  "@librarySongCountShort": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "libraryTracksInLibraryPeriod": "{tracks, plural, =1{1 track in library.} other{{tracks} tracks in library.}}",
+  "@libraryTracksInLibraryPeriod": {
+    "placeholders": {
+      "tracks": {
+        "type": "int"
+      }
+    }
+  },
+  "navPodcasts": "Podcasts",
+  "nowPlayingArtistListSeparator": ", ",
+  "nowPlayingCoverArtFor": "Cover art for {title}",
+  "@nowPlayingCoverArtFor": {
+    "placeholders": {
+      "title": {
+        "type": "Object"
+      }
+    }
+  },
+  "nowPlayingCoverArtForBy": "Cover art for {title} by {artists}",
+  "@nowPlayingCoverArtForBy": {
+    "placeholders": {
+      "title": {
+        "type": "Object"
+      },
+      "artists": {
+        "type": "Object"
+      }
+    }
+  },
+  "nowPlayingSkipSilence": "Skip silence",
+  "nowPlayingTranslateToLang": "Translate to {lang} ({code})",
+  "@nowPlayingTranslateToLang": {
+    "placeholders": {
+      "lang": {
+        "type": "Object"
+      },
+      "code": {
+        "type": "Object"
+      }
+    }
+  },
+  "playerAddedToQueue": "Added to queue",
+  "playerAddedToQueueCount": "Added to queue ({count} songs)",
+  "@playerAddedToQueueCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "playerDeletedTrack": "Deleted track",
+  "playerPlayingNext": "Playing next",
+  "playerPlayingNextCount": "Playing next ({count} songs)",
+  "@playerPlayingNextCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "playlistAddedTracksAlready": "; {already} already in the playlist",
+  "@playlistAddedTracksAlready": {
+    "placeholders": {
+      "already": {
+        "type": "int"
+      }
+    }
+  },
+  "playlistAddedTracksBase": "Added {added} tracks to \"{name}\"",
+  "@playlistAddedTracksBase": {
+    "placeholders": {
+      "added": {
+        "type": "int"
+      },
+      "name": {
+        "type": "Object"
+      }
+    }
+  },
+  "playlistAddedTracksFailed": "; {failed} failed",
+  "@playlistAddedTracksFailed": {
+    "placeholders": {
+      "failed": {
+        "type": "int"
+      }
+    }
+  },
+  "playlistCopiedExport": "Copied {format} text ({n, plural, =1{1 entry} other{{n} entries}})",
+  "@playlistCopiedExport": {
+    "placeholders": {
+      "format": {
+        "type": "Object"
+      },
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "playlistDetailReorderSubtitle": "{n, plural, =1{1 song · reorder with up/down} other{{n} songs · reorder with up/down}}",
+  "@playlistDetailReorderSubtitle": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "playlistEntryCountMessage": "\"{name}\" has {n, plural, =1{1 entry} other{{n} entries}}.",
+  "@playlistEntryCountMessage": {
+    "placeholders": {
+      "name": {
+        "type": "Object"
+      },
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "playlistImportedSummary": "Imported {matched, plural, =1{1 song} other{{matched} songs}} (of {total, plural, =1{1 entry} other{{total} entries}}).",
+  "@playlistImportedSummary": {
+    "placeholders": {
+      "matched": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "playlistImportedWithMissing": "Imported {matched, plural, =1{1 song} other{{matched} songs}}; {missing, plural, =1{1 path} other{{missing} paths}} not matched (of {total, plural, =1{1 entry} other{{total} entries}}).",
+  "@playlistImportedWithMissing": {
+    "placeholders": {
+      "matched": {
+        "type": "int"
+      },
+      "missing": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "playlistMediaServerCount": "{n, plural, =1{1 media server} other{{n} media servers}}",
+  "@playlistMediaServerCount": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "playlistMoreSongs": "{n, plural, =1{1 more song…} other{{n} more songs…}}",
+  "@playlistMoreSongs": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "playlistPreviewMatches": "Preview: {n, plural, =1{1 match} other{{n} matches}}",
+  "@playlistPreviewMatches": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "playlistSmartMatched": "{n, plural, =1{Smart playlist · 1 match} other{Smart playlist · {n} matches}}",
+  "@playlistSmartMatched": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "playlistSmartMatchedCapped": "Smart playlist · {n}+ matches",
+  "@playlistSmartMatchedCapped": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "playlistSongCount": "{n, plural, =1{1 song} other{{n} songs}}",
+  "@playlistSongCount": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "playlistSyncedFromServer": "Synced {count, plural, =1{1 playlist} other{{count} playlists}} from \"{serverName}\"",
+  "@playlistSyncedFromServer": {
+    "placeholders": {
+      "serverName": {
+        "type": "Object"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "playlistSyncedFromServers": "Synced {count, plural, =1{1 playlist} other{{count} playlists}} from servers",
+  "@playlistSyncedFromServers": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "playlistSyncedWithFailures": "Synced {count, plural, =1{1 playlist} other{{count} playlists}} ({failedServers} failed)",
+  "@playlistSyncedWithFailures": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "failedServers": {
+        "type": "int"
+      }
+    }
+  },
+  "pluginImportedRulesCount": "{count, plural, =1{Imported 1 community rule} other{Imported {count} community rules}}",
+  "@pluginImportedRulesCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "pluginInstalledCount": "{count, plural, =1{1 plugin installed} other{{count} plugins installed}}",
+  "@pluginInstalledCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "podcastAlreadySubscribedCount": "{count} existing",
+  "@podcastAlreadySubscribedCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "podcastFailedCount": "{count} failed",
+  "@podcastFailedCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "podcastImportFailedCount": "{count} failed",
+  "@podcastImportFailedCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "podcastNewEpisodesCount": "{count} new",
+  "@podcastNewEpisodesCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "podcastRefreshedCount": "Refreshed {count}",
+  "@podcastRefreshedCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "podcastSubscribedCount": "Subscribed {count}",
+  "@podcastSubscribedCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "searchAppleDeveloperTokenHint": "Enter your Apple Music developer token; replace it when it expires.",
+  "searchResultsTitle": "Search Results",
+  "searchSpotifyAccessTokenHint": "Use your Spotify Web API access token. Replace it when it expires.",
+  "settingsConfidenceAutoApply": "Confidence: {percent}% (Auto-apply)",
+  "@settingsConfidenceAutoApply": {
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "settingsConfidenceReviewQueue": "Confidence: {percent}% (Review queue)",
+  "@settingsConfidenceReviewQueue": {
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "settingsDedupeMerged": "Merged {groups} groups ({tracks} duplicates)",
+  "@settingsDedupeMerged": {
+    "placeholders": {
+      "groups": {
+        "type": "int"
+      },
+      "tracks": {
+        "type": "int"
+      }
+    }
+  },
+  "settingsDedupeMergedWithFp": "Merged {groups} groups ({tracks} duplicates), fingerprinted {fingerprinted} files",
+  "@settingsDedupeMergedWithFp": {
+    "placeholders": {
+      "groups": {
+        "type": "int"
+      },
+      "tracks": {
+        "type": "int"
+      },
+      "fingerprinted": {
+        "type": "int"
+      }
+    }
+  },
+  "settingsDlnaRunningOnPort": "Running on port {port} · Cast from phones or UPnP apps to this device",
+  "@settingsDlnaRunningOnPort": {
+    "placeholders": {
+      "port": {
+        "type": "Object"
+      }
+    }
+  },
+  "settingsDownloadsSummary": "{count} tracks · {size}",
+  "@settingsDownloadsSummary": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "size": {
+        "type": "Object"
+      }
+    }
+  },
+  "settingsDownloadsSummaryActive": "{count} tracks · {size} · {active} active",
+  "@settingsDownloadsSummaryActive": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "size": {
+        "type": "Object"
+      },
+      "active": {
+        "type": "int"
+      }
+    }
+  },
+  "settingsFileCount": "{n, plural, =1{1 file} other{{n} files}}",
+  "@settingsFileCount": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "settingsLangZhCn": "Simplified Chinese",
+  "settingsLangZhTw": "Traditional Chinese",
+  "settingsLocalServerRunningIdle": "Running · 127.0.0.1:{port} · idle {idleSecs}s",
+  "@settingsLocalServerRunningIdle": {
+    "placeholders": {
+      "port": {
+        "type": "Object"
+      },
+      "idleSecs": {
+        "type": "Object"
+      }
+    }
+  },
+  "settingsLocalServerStarted": "Local inference server started",
+  "settingsLocalServerStartedPort": "Local inference server started (127.0.0.1:{port})",
+  "@settingsLocalServerStartedPort": {
+    "placeholders": {
+      "port": {
+        "type": "Object"
+      }
+    }
+  },
+  "settingsLowMemoryWarning": "Device memory is limited. Running Hy-MT3 1.8B locally recommends > 4 GB RAM; consider a remote OpenAI-compatible or LAN Ollama endpoint to avoid OOM.",
+  "settingsLowMemoryWarningMb": "Device memory is limited ({ramMb} MB). Running Hy-MT3 1.8B locally recommends > 4 GB RAM; consider a remote OpenAI-compatible or LAN Ollama endpoint to avoid OOM.",
+  "@settingsLowMemoryWarningMb": {
+    "placeholders": {
+      "ramMb": {
+        "type": "Object"
+      }
+    }
+  },
+  "settingsOfflineModelLanguagesRam": "102 languages · Rec. RAM ≥ {ramGb} GB",
+  "@settingsOfflineModelLanguagesRam": {
+    "placeholders": {
+      "ramGb": {
+        "type": "Object"
+      }
+    }
+  },
+  "settingsScrobbleQueueEmpty": "Queue empty",
+  "settingsScrobbleQueued": "{n} queued",
+  "@settingsScrobbleQueued": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "settingsSourcesCount": "{n, plural, =1{1 source} other{{n} sources}}",
+  "@settingsSourcesCount": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "settingsTrackCount": "{n, plural, =1{1 track} other{{n} tracks}}",
+  "@settingsTrackCount": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "sourcesAudioFilesHere": "{n} audio files here",
+  "@sourcesAudioFilesHere": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "sourcesFoundDevices": "{n, plural, =1{Found 1 device} other{Found {n} devices}}",
+  "@sourcesFoundDevices": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "sourcesNoAudioFilesHere": "No audio files here",
+  "statsUncategorized": "Uncategorized"
 }

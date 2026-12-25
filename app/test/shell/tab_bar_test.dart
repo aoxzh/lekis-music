@@ -4,22 +4,16 @@
 import 'dart:ui' show Tristate;
 
 import 'package:flutter/services.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lekis/src/shell/destinations.dart';
 import 'package:lekis/src/shell/tab_bar.dart';
-import 'package:lekis/src/shell/tab_bar_style.dart';
 import 'package:lekis/src/theme/theme.dart';
 import 'package:material_ui/material_ui.dart';
 
 class _TabHarness extends StatefulWidget {
-  const _TabHarness({
-    required this.reducedMotion,
-    this.style = TabBarStyle.flat,
-  });
+  const _TabHarness({required this.reducedMotion});
 
   final bool reducedMotion;
-  final TabBarStyle style;
 
   @override
   State<_TabHarness> createState() => _TabHarnessState();
@@ -35,9 +29,8 @@ class _TabHarnessState extends State<_TabHarness> {
       darkTheme: lekisDarkTheme(),
       themeMode: ThemeMode.dark,
       builder: (context, child) => MediaQuery(
-        data: MediaQuery.of(
-          context,
-        ).copyWith(disableAnimations: widget.reducedMotion),
+        data: MediaQuery.of(context)
+            .copyWith(disableAnimations: widget.reducedMotion),
         child: child!,
       ),
       home: Scaffold(
@@ -45,7 +38,6 @@ class _TabHarnessState extends State<_TabHarness> {
         bottomNavigationBar: LekisTabBar(
           selected: _selected,
           onSelected: (destination) => setState(() => _selected = destination),
-          style: widget.style,
         ),
       ),
     );
@@ -59,18 +51,6 @@ void main() {
           .flagsCollection
           .isSelected ==
       Tristate.isTrue;
-
-  test('style storage defaults to flat and parses legacy values', () {
-    expect(TabBarStyle.fromStorage(null), TabBarStyle.flat);
-    expect(TabBarStyle.fromStorage('unknown'), TabBarStyle.flat);
-    expect(TabBarStyle.fromStorage('liquid'), TabBarStyle.liquid);
-    expect(TabBarStyle.fromStorage('flat'), TabBarStyle.flat);
-    expect(TabBarStyle.liquid.resolved, TabBarStyle.flat);
-
-    final container = ProviderContainer();
-    addTearDown(container.dispose);
-    expect(container.read(tabBarStyleProvider), TabBarStyle.flat);
-  });
 
   testWidgets('exposes five destinations with selected semantics', (
     tester,
@@ -96,9 +76,7 @@ void main() {
   testWidgets('renders clean flat opaque capsule without backdrop blur', (
     tester,
   ) async {
-    await tester.pumpWidget(
-      const _TabHarness(reducedMotion: false, style: TabBarStyle.liquid),
-    );
+    await tester.pumpWidget(const _TabHarness(reducedMotion: false));
     await tester.pumpAndSettle();
 
     expect(find.byKey(LekisTabBar.flatSurfaceKey), findsOneWidget);

@@ -35,6 +35,15 @@ class CarModePage extends ConsumerStatefulWidget {
 }
 
 class _CarModePageState extends ConsumerState<CarModePage> {
+  static final ThemeData _carTheme = ThemeData.dark(useMaterial3: true)
+      .copyWith(
+        scaffoldBackgroundColor: const Color(0xFF0A0C10),
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: const Color(0xFF64B5F6),
+          brightness: Brightness.dark,
+        ),
+      );
+
   final _focusNode = FocusNode();
   _CarBrowseTab _tab = _CarBrowseTab.recent;
   List<TrackRowDto> _tracks = const [];
@@ -105,21 +114,13 @@ class _CarModePageState extends ConsumerState<CarModePage> {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final wide = MediaQuery.sizeOf(context).width >= 780;
-    final playback = ref.watch(playbackProvider);
-    final actions = ref.read(playerActionsProvider);
 
     return Focus(
       focusNode: _focusNode,
       autofocus: true,
       onKeyEvent: _handleKey,
       child: Theme(
-        data: ThemeData.dark(useMaterial3: true).copyWith(
-          scaffoldBackgroundColor: const Color(0xFF0A0C10),
-          colorScheme: ColorScheme.fromSeed(
-            seedColor: const Color(0xFF64B5F6),
-            brightness: Brightness.dark,
-          ),
-        ),
+        data: _carTheme,
         child: Scaffold(
           backgroundColor: const Color(0xFF0A0C10),
           appBar: AppBar(
@@ -136,10 +137,13 @@ class _CarModePageState extends ConsumerState<CarModePage> {
                 onPressed: () => Navigator.of(context).pop(),
                 icon: const Icon(Icons.arrow_back_rounded, size: 28),
                 label: Text(
-                  l10n.pick('退出', 'Exit'),
+                  l10n.arb.carModeExit,
                   maxLines: 1,
                   softWrap: false,
-                  style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
+                  style: const TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
               ),
             ),
@@ -150,7 +154,7 @@ class _CarModePageState extends ConsumerState<CarModePage> {
                 const SizedBox(width: 10),
                 Flexible(
                   child: Text(
-                    l10n.pick('月兔车机模式', 'Lekis Car Mode'),
+                    l10n.arb.carModeLekisCarMode,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
@@ -165,9 +169,12 @@ class _CarModePageState extends ConsumerState<CarModePage> {
               Padding(
                 padding: const EdgeInsets.only(right: 16),
                 child: IconButton.filledTonal(
-                  tooltip: l10n.pick('刷新列表', 'Refresh'),
+                  tooltip: l10n.arb.carModeRefresh,
                   iconSize: 28,
-                  constraints: const BoxConstraints(minWidth: 56, minHeight: 56),
+                  constraints: const BoxConstraints(
+                    minWidth: 56,
+                    minHeight: 56,
+                  ),
                   onPressed: () => _loadTab(_tab),
                   icon: const Icon(Icons.refresh_rounded),
                 ),
@@ -178,37 +185,16 @@ class _CarModePageState extends ConsumerState<CarModePage> {
             child: wide
                 ? Row(
                     children: [
-                      Expanded(
-                        flex: 5,
-                        child: _CarNowPlayingPane(
-                          playback: playback,
-                          actions: actions,
-                        ),
-                      ),
-                      const VerticalDivider(
-                        width: 1,
-                        color: Color(0xFF222A36),
-                      ),
-                      Expanded(
-                        flex: 6,
-                        child: _buildBrowsePane(context),
-                      ),
+                      const Expanded(flex: 5, child: _CarNowPlayingPane()),
+                      const VerticalDivider(width: 1, color: Color(0xFF222A36)),
+                      Expanded(flex: 6, child: _buildBrowsePane(context)),
                     ],
                   )
                 : Column(
                     children: [
-                      Expanded(
-                        flex: 5,
-                        child: _CarNowPlayingPane(
-                          playback: playback,
-                          actions: actions,
-                        ),
-                      ),
+                      const Expanded(flex: 5, child: _CarNowPlayingPane()),
                       const Divider(height: 1, color: Color(0xFF222A36)),
-                      Expanded(
-                        flex: 5,
-                        child: _buildBrowsePane(context),
-                      ),
+                      Expanded(flex: 5, child: _buildBrowsePane(context)),
                     ],
                   ),
           ),
@@ -221,10 +207,18 @@ class _CarModePageState extends ConsumerState<CarModePage> {
     final l10n = context.l10n;
     final actions = ref.read(playerActionsProvider);
     final tabs = [
-      (_CarBrowseTab.recent, Icons.history_rounded, l10n.pick('最近', 'Recent')),
-      (_CarBrowseTab.loved, Icons.favorite_rounded, l10n.pick('喜欢', 'Liked')),
-      (_CarBrowseTab.playlists, Icons.queue_music_rounded, l10n.pick('歌单', 'Playlists')),
-      (_CarBrowseTab.queue, Icons.format_list_bulleted_rounded, l10n.pick('队列', 'Queue')),
+      (_CarBrowseTab.recent, Icons.history_rounded, l10n.arb.radioTabRecent),
+      (_CarBrowseTab.loved, Icons.favorite_rounded, l10n.arb.carModeLiked),
+      (
+        _CarBrowseTab.playlists,
+        Icons.queue_music_rounded,
+        l10n.arb.navPlaylists,
+      ),
+      (
+        _CarBrowseTab.queue,
+        Icons.format_list_bulleted_rounded,
+        l10n.arb.carModeQueue,
+      ),
     ];
 
     return Column(
@@ -281,8 +275,8 @@ class _CarModePageState extends ConsumerState<CarModePage> {
           child: _loading
               ? const Center(child: CircularProgressIndicator())
               : _tab == _CarBrowseTab.playlists
-                  ? _buildPlaylistsGrid(actions)
-                  : _buildTracksList(actions),
+              ? _buildPlaylistsGrid(actions)
+              : _buildTracksList(actions),
         ),
       ],
     );
@@ -292,7 +286,7 @@ class _CarModePageState extends ConsumerState<CarModePage> {
     if (_playlists.isEmpty) {
       return Center(
         child: Text(
-          context.l10n.pick('暂无歌单', 'No playlists'),
+          context.l10n.arb.carModeNoPlaylists,
           style: const TextStyle(fontSize: 20, color: Colors.white54),
         ),
       );
@@ -339,7 +333,7 @@ class _CarModePageState extends ConsumerState<CarModePage> {
                           ),
                         ),
                         Text(
-                          '${pl.trackCount} ${context.l10n.pick('首', 'tracks')}',
+                          context.l10n.arb.playerTracks(pl.trackCount),
                           style: const TextStyle(
                             fontSize: 15,
                             color: Colors.white60,
@@ -348,7 +342,11 @@ class _CarModePageState extends ConsumerState<CarModePage> {
                       ],
                     ),
                   ),
-                  const Icon(Icons.play_arrow_rounded, size: 36, color: Colors.white),
+                  const Icon(
+                    Icons.play_arrow_rounded,
+                    size: 36,
+                    color: Colors.white,
+                  ),
                 ],
               ),
             ),
@@ -362,7 +360,7 @@ class _CarModePageState extends ConsumerState<CarModePage> {
     if (_tracks.isEmpty) {
       return Center(
         child: Text(
-          context.l10n.pick('暂无曲目', 'No tracks'),
+          context.l10n.arb.carModeNoTracks,
           style: const TextStyle(fontSize: 20, color: Colors.white54),
         ),
       );
@@ -451,16 +449,13 @@ class _CarModePageState extends ConsumerState<CarModePage> {
 }
 
 class _CarNowPlayingPane extends ConsumerWidget {
-  const _CarNowPlayingPane({required this.playback, required this.actions});
-
-  final PlaybackUiState playback;
-  final PlayerActions actions;
+  const _CarNowPlayingPane();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final pos = ref.watch(throttledPositionProvider);
-    final dur = playback.durationMs > 0 ? playback.durationMs : 1;
-    final progress = (pos / dur).clamp(0.0, 1.0);
+    final l10n = context.l10n;
+    final isPlaying = ref.watch(playbackProvider.select((s) => s.isPlaying));
+    final actions = ref.read(playerActionsProvider);
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -502,35 +497,31 @@ class _CarNowPlayingPane extends ConsumerWidget {
                 child: CurrentTrackText(alignment: CrossAxisAlignment.center),
               ),
               SizedBox(height: tight ? 4 : 14),
-              SliderTheme(
-                data: SliderTheme.of(context).copyWith(
-                  trackHeight: tight ? 6 : 8,
-                  thumbShape: RoundSliderThumbShape(
-                    enabledThumbRadius: tight ? 9 : 12,
-                  ),
-                ),
-                child: Slider(
-                  value: progress,
-                  onChanged: playback.durationMs > 0
-                      ? (v) => actions.seek((v * playback.durationMs).round())
-                      : null,
-                ),
-              ),
+              _CarProgressSlider(tight: tight),
               SizedBox(height: tight ? 4 : 12),
               Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   _CarBigButton(
                     icon: Icons.skip_previous_rounded,
+                    tooltip: l10n.pick(
+                      '上一首',
+                      'Previous',
+                      zhTw: '上一首',
+                      ja: '前の曲',
+                    ),
                     size: btnSide,
                     iconSize: iconSide,
                     onPressed: actions.previous,
                   ),
                   SizedBox(width: tight ? 16 : 24),
                   _CarBigButton(
-                    icon: playback.isPlaying
+                    icon: isPlaying
                         ? Icons.pause_rounded
                         : Icons.play_arrow_rounded,
+                    tooltip: isPlaying
+                        ? l10n.pick('暂停', 'Pause', zhTw: '暫停', ja: '一時停止')
+                        : l10n.pick('播放', 'Play', zhTw: '播放', ja: '再生'),
                     size: btnPlay,
                     iconSize: iconPlay,
                     primary: true,
@@ -539,6 +530,7 @@ class _CarNowPlayingPane extends ConsumerWidget {
                   SizedBox(width: tight ? 16 : 24),
                   _CarBigButton(
                     icon: Icons.skip_next_rounded,
+                    tooltip: l10n.pick('下一首', 'Next', zhTw: '下一首', ja: '次の曲'),
                     size: btnSide,
                     iconSize: iconSide,
                     onPressed: actions.next,
@@ -553,9 +545,38 @@ class _CarNowPlayingPane extends ConsumerWidget {
   }
 }
 
+class _CarProgressSlider extends ConsumerWidget {
+  const _CarProgressSlider({required this.tight});
+
+  final bool tight;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final pos = ref.watch(throttledPositionProvider);
+    final durationMs = ref.watch(playbackProvider.select((s) => s.durationMs));
+    final actions = ref.read(playerActionsProvider);
+    final dur = durationMs > 0 ? durationMs : 1;
+    final progress = (pos / dur).clamp(0.0, 1.0);
+
+    return SliderTheme(
+      data: SliderTheme.of(context).copyWith(
+        trackHeight: tight ? 6 : 8,
+        thumbShape: RoundSliderThumbShape(enabledThumbRadius: tight ? 9 : 12),
+      ),
+      child: Slider(
+        value: progress,
+        onChanged: durationMs > 0
+            ? (v) => actions.seek((v * durationMs).round())
+            : null,
+      ),
+    );
+  }
+}
+
 class _CarBigButton extends StatelessWidget {
   const _CarBigButton({
     required this.icon,
+    required this.tooltip,
     required this.size,
     required this.iconSize,
     required this.onPressed,
@@ -563,6 +584,7 @@ class _CarBigButton extends StatelessWidget {
   });
 
   final IconData icon;
+  final String tooltip;
   final double size;
   final double iconSize;
   final VoidCallback onPressed;
@@ -570,18 +592,26 @@ class _CarBigButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox.square(
-      dimension: size,
-      child: FilledButton(
-        style: FilledButton.styleFrom(
-          padding: EdgeInsets.zero,
-          backgroundColor:
-              primary ? const Color(0xFF2563EB) : const Color(0xFF1F2733),
-          foregroundColor: Colors.white,
-          shape: const CircleBorder(),
+    return Semantics(
+      button: true,
+      label: tooltip,
+      child: Tooltip(
+        message: tooltip,
+        child: SizedBox.square(
+          dimension: size,
+          child: FilledButton(
+            style: FilledButton.styleFrom(
+              padding: EdgeInsets.zero,
+              backgroundColor: primary
+                  ? const Color(0xFF2563EB)
+                  : const Color(0xFF1F2733),
+              foregroundColor: Colors.white,
+              shape: const CircleBorder(),
+            ),
+            onPressed: onPressed,
+            child: Icon(icon, size: iconSize),
+          ),
         ),
-        onPressed: onPressed,
-        child: Icon(icon, size: iconSize),
       ),
     );
   }

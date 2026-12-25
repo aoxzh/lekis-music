@@ -2,7 +2,6 @@ import 'dart:math' as math;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge.dart' show Int64List;
-import 'package:lekis/src/bridge/core_events.dart';
 import 'package:lekis/src/features/downloads/download_status.dart';
 import 'package:lekis/src/features/enrich/enrich_actions.dart';
 import 'package:lekis/src/features/library/artwork_actions.dart';
@@ -11,6 +10,12 @@ import 'package:lekis/src/features/library/album_detail_page.dart'
 import 'package:lekis/src/features/library/albums_view.dart' show AlbumGrid;
 import 'package:lekis/src/features/library/folders_view.dart';
 import 'package:lekis/src/features/library/library_providers.dart';
+export 'package:lekis/src/features/library/library_providers.dart'
+    show
+        ScopedAlbumQuery,
+        scopedAlbumPageProvider,
+        scopedAlbumsListProvider,
+        scopedAlbumTrackPageProvider;
 import 'package:lekis/src/features/library/music_export_dialog.dart';
 import 'package:lekis/src/features/library/scoped_album_panes.dart';
 import 'package:lekis/src/features/library/widgets/empty_state.dart';
@@ -27,25 +32,31 @@ import 'package:lekis/src/features/sources/widgets/add_source.dart';
 import 'package:lekis/src/l10n/app_l10n.dart';
 import 'package:lekis/src/bridge/core_api.dart' as core;
 import 'package:lekis/src/bridge/dto.dart';
+import 'package:lekis/src/rust/frb_generated.dart' show RustLib;
 import 'package:lekis/src/theme/theme.dart';
 import 'package:lekis/src/widgets/action_menu.dart';
 import 'package:material_ui/material_ui.dart';
 
+Future<List<T>> _drainPages<T>(Ref ref, PageFetcher<T> fetch) async {
+  final out = <T>[];
+  const limit = 500;
+  for (var offset = 0; ref.mounted; offset += limit) {
+    final page = await fetch(offset, limit);
+    out.addAll(page);
+    if (page.length < limit) break;
+  }
+  return out;
+}
+
 final scopedOrderedTracksProvider = FutureProvider.autoDispose
     .family<List<TrackRowDto>, ScopedSongQuery>((ref, query) async {
-      final fetch = ref.watch(libraryScopedTrackPageProvider(query));
       ref.invalidateOnCatalogChange();
       ref.invalidateOnUserStateChange();
-      final tracks = <int, TrackRowDto>{};
-      const limit = 500;
-      for (var offset = 0; ref.mounted; offset += limit) {
-        final page = await fetch(offset, limit);
-        for (final track in page) {
-          tracks[track.id] = track;
-        }
-        if (page.length < limit) break;
-      }
-      return tracks.values.toList(growable: false);
+      final pages = await _drainPages(
+        ref,
+        ref.watch(libraryScopedTrackPageProvider(query)),
+      );
+      return {for (final t in pages) t.id: t}.values.toList(growable: false);
     });
 
 final scopedLibraryTracksProvider = FutureProvider.autoDispose
@@ -68,30 +79,15 @@ final scopedTrackMetadataFetcherProvider = Provider.autoDispose
           ),
     );
 
-final scopedAlbumPageProvider = Provider.autoDispose
-    .family<PageFetcher<AlbumDto>, ScopedSongQuery>(
-      (ref, query) =>
-          (offset, limit) async => core.listAlbumsBySource(
-            scope: query.$1.toDto(),
-            sort: query.$2,
-            offset: offset,
-            limit: limit,
-          ),
-    );
-
 final _catalogProvider = FutureProvider.autoDispose
     .family<_Catalog, LibraryScope>((ref, scope) async {
       final fetch = ref.watch(scopedTrackMetadataFetcherProvider(scope));
       final rows = await ref.watch(scopedLibraryTracksProvider(scope).future);
       final metadata = <int, ScopedTrackMetadataDto>{};
-      const batch = 500;
-      for (var start = 0; start < rows.length && ref.mounted; start += batch) {
-        final slice = rows.getRange(
-          start,
-          math.min(start + batch, rows.length),
-        );
-        for (final detail in await fetch([for (final row in slice) row.id])) {
-          metadata[detail.trackId] = detail;
+      for (var start = 0; start < rows.length && ref.mounted; start += 500) {
+        final slice = rows.getRange(start, math.min(start + 500, rows.length));
+        for (final d in await fetch([for (final row in slice) row.id])) {
+          metadata[d.trackId] = d;
         }
       }
       return (rows: rows, metadata: metadata);
@@ -102,51 +98,14 @@ typedef _Catalog = ({
   Map<int, ScopedTrackMetadataDto> metadata,
 });
 
-final scopedAlbumsListProvider = Provider.autoDispose
-    .family<PagedList<AlbumDto>, ScopedSongQuery>((ref, query) {
-      final list = PagedList<AlbumDto>(
-        fetch: ref.watch(scopedAlbumPageProvider(query)),
-      );
-      // 补全封面等后台目录变更时就地刷新页缓存，避免重建 PagedList 导致滚动条跳回顶部。
-      ref.listen<AsyncValue<CoreEventDto>>(coreEventsProvider, (_, next) {
-        final event = next.value;
-        if (event is CoreEventDto_LibraryChanged &&
-            event.scope == LibraryScopeDto.catalog) {
-          list.refresh();
-        }
-      });
-      ref.onDispose(list.dispose);
-      return list;
-    });
-
-typedef ScopedAlbumQuery = (LibraryScope, int);
-final scopedAlbumTrackPageProvider = Provider.autoDispose
-    .family<PageFetcher<TrackRowDto>, ScopedAlbumQuery>(
-      (ref, query) =>
-          (offset, limit) => core.albumTracksBySource(
-            scope: query.$1.toDto(),
-            albumId: query.$2,
-            offset: offset,
-            limit: limit,
-          ),
-    );
-
 final _albumTracksProvider = FutureProvider.autoDispose
-    .family<List<TrackRowDto>, ScopedAlbumQuery>((ref, query) async {
+    .family<List<TrackRowDto>, ScopedAlbumQuery>((ref, query) {
       ref.invalidateOnCatalogChange();
       ref.invalidateOnUserStateChange();
-      final fetch = ref.watch(scopedAlbumTrackPageProvider(query));
-      final rows = <TrackRowDto>[];
-      const limit = 500;
-      for (var offset = 0; ref.mounted; offset += limit) {
-        final page = await fetch(offset, limit);
-        rows.addAll(page);
-        if (page.length < limit) break;
-      }
-      return rows;
+      return _drainPages(ref, ref.watch(scopedAlbumTrackPageProvider(query)));
     });
 
-Map<int, List<TrackRowDto>> _albumRows(
+List<AlbumDto> _artistAlbums(
   List<TrackRowDto> rows,
   Map<int, ScopedTrackMetadataDto> metadata,
 ) {
@@ -155,21 +114,21 @@ Map<int, List<TrackRowDto>> _albumRows(
     final id = metadata[row.id]?.albumId;
     if (id != null) (groups[id] ??= []).add(row);
   }
-  return groups;
+  return [
+    for (final e in groups.entries)
+      AlbumDto(
+        id: e.key,
+        title: e.value.first.albumTitle ?? '',
+        artistLine: metadata[e.value.first.id]?.albumArtist ?? '',
+        trackCount: e.value.length,
+      ),
+  ]..sort((a, b) => a.title.compareTo(b.title));
 }
 
-List<AlbumDto> _artistAlbums(
-  List<TrackRowDto> rows,
-  Map<int, ScopedTrackMetadataDto> metadata,
-) => [
-  for (final entry in _albumRows(rows, metadata).entries)
-    AlbumDto(
-      id: entry.key,
-      title: entry.value.first.albumTitle ?? '',
-      artistLine: metadata[entry.value.first.id]?.albumArtist ?? '',
-      trackCount: entry.value.length,
-    ),
-]..sort((first, second) => first.title.compareTo(second.title));
+/// 是否启用 Rust SQL 分页版按源艺人查询（实际运行始终开启；仅未初始化 FFI 的旧测试回退）。
+final scopedUsePagedArtistsProvider = Provider<bool>(
+  (ref) => RustLib.instance.initialized,
+);
 
 class ScopedLibraryView extends ConsumerWidget {
   const ScopedLibraryView({
@@ -177,107 +136,107 @@ class ScopedLibraryView extends ConsumerWidget {
     required this.scope,
     required this.segment,
   });
-
   final LibraryScope scope;
   final LibrarySegment segment;
 
+  Widget _trackList(
+    BuildContext context,
+    PagedList<TrackRowDto> list,
+    VoidCallback onPlay,
+    VoidCallback onShuffle, {
+    PlayContextDto? playContext,
+  }) => PagedTrackList(
+    key: ObjectKey(list),
+    list: list,
+    playContext: playContext,
+    pluginId: scope.pluginId,
+    empty: _Empty(scope: scope, segment: segment),
+    header: Padding(
+      padding: EdgeInsets.fromLTRB(
+        pageGutterOf(context),
+        LekisSpacing.md,
+        pageGutterOf(context),
+        LekisSpacing.sm,
+      ),
+      child: Align(
+        alignment: Alignment.centerLeft,
+        child: PlayShuffleButtons(onPlay: onPlay, onShuffle: onShuffle),
+      ),
+    ),
+  );
+
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    if (segment == LibrarySegment.folders) return FoldersView(scope: scope);
-    if (segment == LibrarySegment.playlists) return PlaylistsView(scope: scope);
-    if (segment == LibrarySegment.songs) {
-      final query = (scope, ref.watch(songSortProvider));
+  Widget build(BuildContext context, WidgetRef ref) => switch (segment) {
+    LibrarySegment.folders => FoldersView(scope: scope),
+    LibrarySegment.playlists => PlaylistsView(scope: scope),
+    LibrarySegment.songs => () {
+      final sort = ref.watch(songSortProvider);
       final playback = PlayContextDto.sourceLibrary(
         scope: scope.toDto(),
-        sort: query.$2,
+        sort: sort,
       );
-      final gutter = pageGutterOf(context);
-      final list = ref.watch(scopedSongsListProvider(query));
-      return PagedTrackList(
-        key: ObjectKey(list),
-        list: list,
+      return _trackList(
+        context,
+        ref.watch(scopedSongsListProvider((scope, sort))),
+        () => ref.read(playerActionsProvider).playContext(playback),
+        () => ref
+            .read(playerActionsProvider)
+            .playContext(playback, shuffle: true),
         playContext: playback,
-        pluginId: scope.pluginId,
-        empty: _Empty(scope: scope, segment: segment),
-        header: Padding(
-          padding: EdgeInsets.fromLTRB(
-            gutter,
-            LekisSpacing.md,
-            gutter,
-            LekisSpacing.sm,
-          ),
-          child: Align(
-            alignment: Alignment.centerLeft,
-            child: PlayShuffleButtons(
-              onPlay: () =>
-                  ref.read(playerActionsProvider).playContext(playback),
-              onShuffle: () => ref
-                  .read(playerActionsProvider)
-                  .playContext(playback, shuffle: true),
+      );
+    }(),
+    LibrarySegment.albums => ScopedAlbumPanes(
+      key: ValueKey(scope),
+      albums: ref.watch(
+        scopedAlbumsListProvider((scope, ref.watch(albumSortProvider))),
+      ),
+      empty: _Empty(scope: scope, segment: segment),
+      menuBuilder: (_, a, open) =>
+          _AlbumMenu(scope: scope, album: a, open: open),
+      openRoute: (a) => ScopedLibraryAlbumPage.route(scope: scope, album: a),
+      detailBuilder: (a, close) =>
+          ScopedLibraryAlbumPage(scope: scope, album: a, onClose: close),
+    ),
+    LibrarySegment.liked => () {
+      final list = ref.watch(scopedLovedTracksListProvider(scope));
+      void playLoaded({bool shuffle = false}) {
+        final (rows, _) = list.loadedWindow(0);
+        if (rows.isNotEmpty) {
+          ref.read(playerActionsProvider).playRows(rows, shuffle: shuffle);
+        }
+      }
+
+      return _trackList(
+        context,
+        list,
+        playLoaded,
+        () => playLoaded(shuffle: true),
+      );
+    }(),
+    LibrarySegment.artists => _ScopedArtists(
+      key: ValueKey(scope),
+      scope: scope,
+    ),
+    LibrarySegment.genres => _ScopedPagedBrowseList<GenreCountDto>(
+      key: ValueKey(scope),
+      list: ref.watch(scopedGenresListProvider(scope)),
+      empty: _Empty(scope: scope, segment: LibrarySegment.genres),
+      itemBuilder: (context, genre) => ListTile(
+        title: Text(genre.name),
+        subtitle: Text(_songCount(context, genre.trackCount)),
+        trailing: const Icon(Icons.chevron_right_rounded),
+        onTap: () => Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (_) => _ScopedFutureSongsPage(
+              scope: scope,
+              title: genre.name,
+              loader: () => loadScopedGenreTracks(scope, genre.name),
             ),
           ),
         ),
-      );
-    }
-    if (segment == LibrarySegment.albums) {
-      final query = (scope, ref.watch(albumSortProvider));
-      final albums = ref.watch(scopedAlbumsListProvider(query));
-      return ScopedAlbumPanes(
-        key: ValueKey(scope),
-        albums: albums,
-        empty: _Empty(scope: scope, segment: segment),
-        menuBuilder: (context, album, open) =>
-            _AlbumMenu(scope: scope, album: album, open: open),
-        openRoute: (album) =>
-            ScopedLibraryAlbumPage.route(scope: scope, album: album),
-        detailBuilder: (album, close) =>
-            ScopedLibraryAlbumPage(scope: scope, album: album, onClose: close),
-      );
-    }
-    if (segment == LibrarySegment.liked) {
-      final tracks = scopedOrderedTracksProvider((
-        scope,
-        ref.watch(songSortProvider),
-      ));
-      return ref
-          .watch(tracks)
-          .when(
-            skipLoadingOnReload: true,
-            skipLoadingOnRefresh: true,
-            data: (rows) => ScopedLibraryRowsView(
-              scope: scope,
-              segment: segment,
-              rows: rows,
-            ),
-            error: (error, _) => LoadErrorView(
-              error: error,
-              onRetry: () => ref.invalidate(tracks),
-            ),
-            loading: _loading,
-          );
-    }
-    if (segment == LibrarySegment.artists) {
-      return _ScopedArtists(key: ValueKey(scope), scope: scope);
-    }
-    final catalog = _catalogProvider(scope);
-    return ref
-        .watch(catalog)
-        .when(
-          skipLoadingOnReload: true,
-          skipLoadingOnRefresh: true,
-          data: (data) => ScopedLibraryRowsView(
-            scope: scope,
-            segment: segment,
-            rows: data.rows,
-            metadata: data.metadata,
-          ),
-          error: (error, _) => LoadErrorView(
-            error: error,
-            onRetry: () => retryScopedCatalog(ref, scope),
-          ),
-          loading: _loading,
-        );
-  }
+      ),
+    ),
+  };
 }
 
 void retryScopedCatalog(
@@ -308,14 +267,18 @@ class _AlbumMenu extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) => LibraryBrowseMenu(
     title: album.title,
     subtitle: _songCount(context, album.trackCount),
-    openLabel: context.l10n.pick('查看专辑', 'View album'),
+    openLabel: context.l10n.pick(
+      '查看专辑',
+      'View album',
+      zhTw: '檢視專輯',
+      ja: 'アルバムを見る',
+    ),
     icon: Icons.album_outlined,
     onOpen: open,
     onPlay: album.trackCount == 0
         ? null
         : () async {
             final provider = _albumTracksProvider((scope, album.id));
-            // Keep all pages of this source's album alive until playback starts.
             final sub = ref.listenManual(provider, (_, _) {});
             try {
               final rows = await ref.read(provider.future);
@@ -364,7 +327,6 @@ class _ScopedArtistsState extends ConsumerState<_ScopedArtists> {
 
   @override
   void dispose() {
-    // The source can be replaced while its artist page is still on the tab.
     final route = _detail;
     if (route != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -374,70 +336,153 @@ class _ScopedArtistsState extends ConsumerState<_ScopedArtists> {
     super.dispose();
   }
 
+  Future<void> _pushDetail(Widget page) async {
+    if (_detail?.isActive == true) return;
+    final route = MaterialPageRoute<void>(builder: (_) => page);
+    _detail = route;
+    await Navigator.of(context).push(route);
+    if (_detail == route) _detail = null;
+  }
+
   @override
   Widget build(BuildContext context) {
     final scope = widget.scope;
-    final provider = _catalogProvider(scope);
-    return ref
-        .watch(provider)
-        .when(
-          skipLoadingOnReload: true,
-          skipLoadingOnRefresh: true,
-          loading: _loading,
-          error: (error, _) => LoadErrorView(
-            error: error,
-            onRetry: () => retryScopedCatalog(ref, scope),
-          ),
-          data: (catalog) {
-            return ScopedLibraryRowsView(
+    if (ref.watch(scopedUsePagedArtistsProvider)) {
+      return _ScopedPagedBrowseList<ArtistDto>(
+        list: ref.watch(scopedArtistsListProvider(scope)),
+        empty: _Empty(scope: scope, segment: LibrarySegment.artists),
+        itemBuilder: (context, artist) => ListTile(
+          leading: ArtistAvatar(name: artist.name),
+          title: Text(artist.name),
+          trailing: const Icon(Icons.chevron_right_rounded),
+          onTap: () => _pushDetail(
+            _ScopedFutureSongsPage(
               scope: scope,
-              segment: LibrarySegment.artists,
-              rows: catalog.rows,
-              metadata: catalog.metadata,
-              onOpenArtist: (artist) async {
-                if (_detail?.isActive == true) return;
-                final route = MaterialPageRoute<void>(
-                  builder: (_) =>
-                      _ScopedArtistPage(scope: scope, artist: artist),
-                );
-                _detail = route;
-                await Navigator.of(context).push(route);
-                if (_detail == route) _detail = null;
-              },
-            );
-          },
-        );
-  }
-}
-
-class _ScopedArtistPage extends ConsumerWidget {
-  const _ScopedArtistPage({required this.scope, required this.artist});
-  final LibraryScope scope;
-  final _LibraryGroup artist;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) => Scaffold(
-    appBar: AppBar(title: Text(artist.name)),
-    body: ref
+              title: artist.name,
+              loader: () => loadScopedArtistDetail(scope, artist.id),
+            ),
+          ),
+        ),
+      );
+    }
+    return ref
         .watch(_catalogProvider(scope))
         .when(
           skipLoadingOnReload: true,
           skipLoadingOnRefresh: true,
           loading: _loading,
-          error: (error, _) => LoadErrorView(
-            error: error,
+          error: (e, _) => LoadErrorView(
+            error: e,
             onRetry: () => retryScopedCatalog(ref, scope),
           ),
-          data: (catalog) {
-            final rows = _artistRows(catalog, artist.id);
-            return _Songs(
-              scope: scope,
-              rows: rows,
-              albums: _artistAlbums(rows, catalog.metadata),
-              menuTitle: artist.name,
-            );
-          },
-        ),
+          data: (catalog) => ScopedLibraryRowsView(
+            scope: scope,
+            segment: LibrarySegment.artists,
+            rows: catalog.rows,
+            metadata: catalog.metadata,
+            onOpenArtist: (artist) => _pushDetail(
+              Scaffold(
+                appBar: AppBar(title: Text(artist.name)),
+                body: Consumer(
+                  builder: (_, ref, _) => ref
+                      .watch(_catalogProvider(scope))
+                      .when(
+                        skipLoadingOnReload: true,
+                        skipLoadingOnRefresh: true,
+                        loading: _loading,
+                        error: (e, _) => LoadErrorView(
+                          error: e,
+                          onRetry: () => retryScopedCatalog(ref, scope),
+                        ),
+                        data: (c) {
+                          final rows = _artistRows(c, artist.id);
+                          return _Songs(
+                            scope: scope,
+                            rows: rows,
+                            albums: _artistAlbums(rows, c.metadata),
+                            menuTitle: artist.name,
+                          );
+                        },
+                      ),
+                ),
+              ),
+            ),
+          ),
+        );
+  }
+}
+
+class _ScopedPagedBrowseList<T> extends StatelessWidget {
+  const _ScopedPagedBrowseList({
+    super.key,
+    required this.list,
+    required this.empty,
+    required this.itemBuilder,
+  });
+  final PagedList<T> list;
+  final Widget empty;
+  final Widget Function(BuildContext, T) itemBuilder;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: list,
+    builder: (context, _) {
+      if (list.isInitialLoading) return _loading();
+      if (list.error != null) {
+        return LoadErrorView(error: list.error!, onRetry: list.retry);
+      }
+      if (list.isEmpty) return empty;
+      return ListView.builder(
+        padding: EdgeInsets.symmetric(horizontal: pageGutterOf(context)),
+        itemCount: list.itemCount,
+        itemBuilder: (context, i) => switch (list.itemAt(i)) {
+          final item? => itemBuilder(context, item),
+          null => const SizedBox(height: 56),
+        },
+      );
+    },
+  );
+}
+
+typedef _ScopedDetailLoader =
+    Future<({List<TrackRowDto> tracks, List<AlbumDto> albums})> Function();
+
+class _ScopedFutureSongsPage extends StatefulWidget {
+  const _ScopedFutureSongsPage({
+    required this.scope,
+    required this.title,
+    required this.loader,
+  });
+  final LibraryScope scope;
+  final String title;
+  final _ScopedDetailLoader loader;
+
+  @override
+  State<_ScopedFutureSongsPage> createState() => _ScopedFutureSongsPageState();
+}
+
+class _ScopedFutureSongsPageState extends State<_ScopedFutureSongsPage> {
+  late var _future = widget.loader();
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: Text(widget.title)),
+    body: FutureBuilder(
+      future: _future,
+      builder: (context, snap) => snap.hasError
+          ? LoadErrorView(
+              error: snap.error!,
+              onRetry: () => setState(() => _future = widget.loader()),
+            )
+          : snap.data == null
+          ? _loading()
+          : _Songs(
+              scope: widget.scope,
+              rows: snap.data!.tracks,
+              albums: snap.data!.albums,
+              menuTitle: widget.title,
+            ),
+    ),
   );
 }
 
@@ -553,34 +598,29 @@ class _ScopedLibraryRowsViewState extends ConsumerState<ScopedLibraryRowsView> {
         liked: segment == LibrarySegment.liked,
         rows: segment == LibrarySegment.songs
             ? scoped
-            : scoped.where((row) => row.loved).toList(),
+            : scoped.where((r) => r.loved).toList(),
       );
     }
     if (group == null && segment != LibrarySegment.albums) {
-      final counts = <({Object id, String name}), int>{};
+      final counts = <_LibraryGroup, int>{};
       for (final row in scoped) {
         for (final name in _labels(row).toSet()) {
-          counts.update(name, (count) => count + 1, ifAbsent: () => 1);
+          counts.update(name, (c) => c + 1, ifAbsent: () => 1);
         }
       }
       final names = counts.keys.toList()
-        ..sort((first, second) => first.name.compareTo(second.name));
+        ..sort((a, b) => a.name.compareTo(b.name));
       if (names.isEmpty) return const _Empty();
+      final artist = segment == LibrarySegment.artists;
       return ListView.builder(
         padding: EdgeInsets.symmetric(horizontal: pageGutterOf(context)),
         itemCount: names.length,
         itemBuilder: (context, index) {
           final name = names[index];
           final count = _songCount(context, counts[name]!);
-          final artist = segment == LibrarySegment.artists;
-          void open() {
-            if (artist && widget.onOpenArtist != null) {
-              widget.onOpenArtist!(name);
-            } else {
-              setState(() => _group = name);
-            }
-          }
-
+          void open() => artist && widget.onOpenArtist != null
+              ? widget.onOpenArtist!(name)
+              : setState(() => _group = name);
           return ListTile(
             leading: artist ? ArtistAvatar(name: name.name) : null,
             title: Text(name.name),
@@ -589,7 +629,12 @@ class _ScopedLibraryRowsViewState extends ConsumerState<ScopedLibraryRowsView> {
                 ? LibraryBrowseMenu(
                     title: name.name,
                     subtitle: count,
-                    openLabel: context.l10n.pick('查看艺人', 'View artist'),
+                    openLabel: context.l10n.pick(
+                      '查看艺人',
+                      'View artist',
+                      zhTw: '檢視藝人',
+                      ja: 'アーティストを見る',
+                    ),
                     icon: Icons.person_outline_rounded,
                     onOpen: open,
                     onPlay: () => ref
@@ -610,21 +655,18 @@ class _ScopedLibraryRowsViewState extends ConsumerState<ScopedLibraryRowsView> {
     final members = group == null
         ? scoped
         : [
-            for (final row in scoped)
-              if (_labels(row).any((label) => label.id == group.id)) row,
+            for (final r in scoped)
+              if (_labels(r).any((l) => l.id == group.id)) r,
           ];
     final albums = segment != LibrarySegment.genres
         ? _artistAlbums(members, widget.metadata)
         : const <AlbumDto>[];
     if (group == null) {
-      return Consumer(
-        builder: (context, ref, _) => AlbumGrid(
-          list: ref.watch(_groupAlbumsProvider(albums)),
-          empty: _Empty(scope: widget.scope, segment: segment),
-          onOpen: (album) => Navigator.of(context).push(
-            ScopedLibraryAlbumPage.route(scope: widget.scope, album: album),
-          ),
-        ),
+      return AlbumGrid(
+        list: ref.watch(_groupAlbumsProvider(albums)),
+        empty: _Empty(scope: widget.scope, segment: segment),
+        onOpen: (a) => Navigator.of(context)
+            .push(ScopedLibraryAlbumPage.route(scope: widget.scope, album: a)),
       );
     }
     return PopScope(
@@ -656,8 +698,12 @@ class _ScopedLibraryRowsViewState extends ConsumerState<ScopedLibraryRowsView> {
   }
 }
 
-String _songCount(BuildContext context, int count) =>
-    context.l10n.pick('$count 首歌曲', '$count ${count == 1 ? 'song' : 'songs'}');
+String _songCount(BuildContext context, int count) => context.l10n.pick(
+  '$count 首歌曲',
+  '$count ${count == 1 ? 'song' : 'songs'}',
+  zhTw: '$count 首歌曲',
+  ja: '$count 曲',
+);
 
 class _Empty extends StatelessWidget {
   const _Empty({this.scope, this.segment});
@@ -666,55 +712,87 @@ class _Empty extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final pick = context.l10n.pick;
+    final l10n = context.l10n;
     final albums = segment == LibrarySegment.albums;
     final kind = scope?.kind;
     final (message, action) = switch (kind) {
       LibraryScopeKind.local => (
         albums
-            ? pick('本地曲库暂无专辑', 'No local albums yet')
-            : pick('本地曲库暂无歌曲', 'No local songs yet'),
-        pick('添加文件夹', 'Add folder'),
+            ? l10n.pick(
+                '本地曲库暂无专辑',
+                'No local albums yet',
+                zhTw: '本機媒體庫尚無專輯',
+                ja: 'ローカルにアルバムがありません',
+              )
+            : l10n.pick(
+                '本地曲库暂无歌曲',
+                'No local songs yet',
+                zhTw: '本機媒體庫尚無歌曲',
+                ja: 'ローカルに曲がありません',
+              ),
+        l10n.pick('添加文件夹', 'Add folder', zhTw: '新增資料夾', ja: 'フォルダを追加'),
       ),
       LibraryScopeKind.nas => (
         albums
-            ? pick('NAS 曲库暂无专辑', 'No NAS albums yet')
-            : pick('NAS 曲库暂无歌曲', 'No NAS songs yet'),
-        pick('添加网络音源', 'Add network source'),
+            ? l10n.pick(
+                'NAS 曲库暂无专辑',
+                'No NAS albums yet',
+                zhTw: 'NAS 媒體庫尚無專輯',
+                ja: 'NAS にアルバムがありません',
+              )
+            : l10n.pick(
+                'NAS 曲库暂无歌曲',
+                'No NAS songs yet',
+                zhTw: 'NAS 媒體庫尚無歌曲',
+                ja: 'NAS に曲がありません',
+              ),
+        l10n.pick(
+          '添加网络音源',
+          'Add network source',
+          zhTw: '新增網路音源',
+          ja: 'ネットワーク音源を追加',
+        ),
       ),
       LibraryScopeKind.plugin => (
         albums
-            ? pick('此音源暂无已入库的专辑', 'No saved albums from this source')
-            : pick('此音源暂无已入库的歌曲', 'No saved songs from this source'),
-        pick('搜索此音源', 'Search this source'),
+            ? l10n.pick(
+                '此音源暂无已入库的专辑',
+                'No saved albums from this source',
+                zhTw: '此音源尚無已入庫專輯',
+                ja: 'この音源に保存済みアルバムがありません',
+              )
+            : l10n.pick(
+                '此音源暂无已入库的歌曲',
+                'No saved songs from this source',
+                zhTw: '此音源尚無已入庫歌曲',
+                ja: 'この音源に保存済みの曲がありません',
+              ),
+        l10n.pick('搜索此音源', 'Search this source', zhTw: '搜尋此音源', ja: 'この音源を検索'),
       ),
-      null => (pick('此来源暂无相关内容', 'No matching items in this source'), null),
+      null => (
+        l10n.pick(
+          '此来源暂无相关内容',
+          'No matching items in this source',
+          zhTw: '此來源尚無相關內容',
+          ja: '該当する項目がありません',
+        ),
+        null,
+      ),
     };
-    void open() {
-      if (kind == LibraryScopeKind.nas) {
-        Navigator.of(
-          context,
-        ).push<int>(MaterialPageRoute(builder: (_) => const AddSourcePage()));
-        return;
-      }
-      if (kind == LibraryScopeKind.local) {
-        Navigator.of(context).push<int>(
-          MaterialPageRoute(
-            builder: (_) => const SourceFormPage(kind: SourceKindDto.local),
+    void open() => Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => switch (kind) {
+          LibraryScopeKind.nas => const AddSourcePage(),
+          LibraryScopeKind.local => const SourceFormPage(
+            kind: SourceKindDto.local,
           ),
-        );
-        return;
-      }
-      Navigator.of(context).push<void>(
-        MaterialPageRoute(
-          builder: (_) => Scaffold(
+          _ => Scaffold(
             appBar: AppBar(title: Text(action!)),
             body: SearchPage(pluginId: scope!.pluginId),
           ),
-        ),
-      );
-    }
-
+        },
+      ),
+    );
     return Center(
       child: SingleChildScrollView(
         padding: const EdgeInsets.all(LekisSpacing.lg),
@@ -781,29 +859,29 @@ class _Songs extends ConsumerWidget {
     if (rows.isEmpty) return const _Empty();
     void play({bool shuffle = false}) =>
         ref.read(playerActionsProvider).playRows(rows, shuffle: shuffle);
-    final gutter = pageGutterOf(context);
-    final ids = [for (final row in rows) row.id];
-    final downloadable = [
-      for (final row in rows)
-        if (!row.isLocal) row.id,
-    ];
+    final ids = rows.map((r) => r.id).toList();
+    final downloadable = rows
+        .where((r) => !r.isLocal)
+        .map((r) => r.id)
+        .toList();
+    void openAlbum(AlbumDto a) =>
+        Navigator.of(context)
+            .push(ScopedLibraryAlbumPage.route(scope: scope, album: a));
     return PagedTrackList(
       key: ValueKey((scope, menuTitle, albumDetail, liked)),
       list: ref.watch(_groupListProvider(rows)),
       pluginId: scope.pluginId,
       header: Padding(
-        padding: EdgeInsets.fromLTRB(
-          gutter,
-          LekisSpacing.sm,
-          gutter,
-          LekisSpacing.sm,
+        padding: EdgeInsets.symmetric(
+          horizontal: pageGutterOf(context),
+          vertical: LekisSpacing.sm,
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             PlayShuffleButtons(
               alignment: WrapAlignment.start,
-              onPlay: () => play(),
+              onPlay: play,
               onShuffle: () => play(shuffle: true),
               queueTrackIds: ids,
               onEnrich: albumDetail
@@ -815,7 +893,8 @@ class _Songs extends ConsumerWidget {
                           : null,
                     )
                   : null,
-              onChangeArtwork: albumDetail && scope.kind != LibraryScopeKind.plugin
+              onChangeArtwork:
+                  albumDetail && scope.kind != LibraryScopeKind.plugin
                   ? () => changeArtworkFlow(context, trackIds: ids)
                   : null,
               menuTitle: menuTitle,
@@ -827,27 +906,47 @@ class _Songs extends ConsumerWidget {
                   LekisMenuAction(
                     () => showMusicExport(context, albumTrackIds: ids),
                     Icons.drive_file_move_outline,
-                    context.l10n.pick('导出整张专辑', 'Export album'),
+                    context.l10n.pick(
+                      '导出整张专辑',
+                      'Export album',
+                      zhTw: '匯出整張專輯',
+                      ja: 'アルバムを書き出す',
+                    ),
                     startsGroup: true,
                   ),
                 if (albumDetail)
                   LekisMenuAction(
                     () => copyTrackListAsText(context, rows),
                     Icons.content_copy_rounded,
-                    context.l10n.pick('复制曲目列表', 'Copy Track List'),
+                    context.l10n.pick(
+                      '复制曲目列表',
+                      'Copy Track List',
+                      zhTw: '複製曲目清單',
+                      ja: 'トラック一覧をコピー',
+                    ),
                     startsGroup: scope.kind == LibraryScopeKind.plugin,
                   ),
               ],
               trailing: [
                 if (liked)
                   IconButton(
-                    tooltip: context.l10n.pick('保存为歌单', 'Save as Playlist'),
+                    tooltip: context.l10n.pick(
+                      '保存为歌单',
+                      'Save as Playlist',
+                      zhTw: '儲存為播放清單',
+                      ja: 'プレイリストに保存',
+                    ),
                     icon: const Icon(Icons.playlist_add_rounded),
                     onPressed: () => saveTracksAsPlaylistFlow(
                       context,
                       ref,
                       rows,
-                      suggestedName: context.l10n.pick('喜欢的歌曲', 'Liked Songs'),
+                      suggestedName: context.l10n.pick(
+                        '喜欢的歌曲',
+                        'Liked Songs',
+                        zhTw: '喜歡的歌曲',
+                        ja: 'お気に入りの曲',
+                      ),
                     ),
                   ),
                 if (downloadable.isNotEmpty)
@@ -855,23 +954,16 @@ class _Songs extends ConsumerWidget {
               ],
             ),
             for (final album in albums)
-              Builder(
-                builder: (context) {
-                  void open() => Navigator.of(context).push(
-                    ScopedLibraryAlbumPage.route(scope: scope, album: album),
-                  );
-                  return ListTile(
-                    leading: const Icon(Icons.album_rounded),
-                    title: Text(album.title),
-                    subtitle: Text(_songCount(context, album.trackCount)),
-                    trailing: _AlbumMenu(
-                      scope: scope,
-                      album: album,
-                      open: open,
-                    ),
-                    onTap: open,
-                  );
-                },
+              ListTile(
+                leading: const Icon(Icons.album_rounded),
+                title: Text(album.title),
+                subtitle: Text(_songCount(context, album.trackCount)),
+                trailing: _AlbumMenu(
+                  scope: scope,
+                  album: album,
+                  open: () => openAlbum(album),
+                ),
+                onTap: () => openAlbum(album),
               ),
           ],
         ),

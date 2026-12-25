@@ -58,10 +58,7 @@ double _dy(WidgetTester tester, int key) {
     matching: find.byType(FractionalTranslation),
   );
   if (translation.evaluate().isEmpty) return 0;
-  return tester
-      .widget<FractionalTranslation>(translation.first)
-      .translation
-      .dy;
+  return tester.widget<FractionalTranslation>(translation.first).translation.dy;
 }
 
 double _opacity(WidgetTester tester, int key) {

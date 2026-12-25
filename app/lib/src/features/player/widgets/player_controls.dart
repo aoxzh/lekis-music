@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lekis/src/features/command_palette/command_palette.dart';
@@ -6,6 +5,7 @@ import 'package:lekis/src/features/library/widgets/track_tile.dart'
     show formatDuration;
 import 'package:lekis/src/features/now_playing/fullscreen_stage_page.dart';
 import 'package:lekis/src/features/player/player_providers.dart';
+import 'package:lekis/src/features/settings/shortcuts_editor_dialog.dart';
 import 'package:lekis/src/l10n/app_l10n.dart';
 import 'package:lekis/src/platform/ui_profile.dart';
 import 'package:lekis/src/bridge/dto.dart';
@@ -14,6 +14,8 @@ import 'package:lekis/src/theme/theme.dart';
 import 'package:lekis/src/widgets/lekis_slider.dart';
 import 'package:material_ui/material_ui.dart';
 
+part 'player_shortcuts.dart';
+
 /// Whether the platform has its own hardware/system volume UI.
 bool get platformHasSystemVolume => UiProfile.current.hasSystemVolume;
 
@@ -21,124 +23,6 @@ const BoxConstraints _touchTarget = BoxConstraints(
   minWidth: LekisSizes.touchTargetMin,
   minHeight: LekisSizes.touchTargetMin,
 );
-
-// ---------------------------------------------------------------------------
-// Keyboard
-// ---------------------------------------------------------------------------
-
-/// Returns the [EditableTextState] owning [FocusManager.primaryFocus], if any.
-///
-/// Flutter dispatches key events up the focus tree before handing unhandled
-/// keys to [WidgetsApp]'s [DefaultTextEditingShortcuts] and the platform
-/// text-input / IME pipeline. Ancestor shortcuts must check this and return
-/// [KeyEventResult.ignored] while a text field is focused; otherwise keys like
-/// Space (including CJK IME candidate confirmation) and arrow navigation are
-/// swallowed before reaching the editor or OS IME.
-EditableTextState? focusedEditableText() {
-  final ctx = FocusManager.instance.primaryFocus?.context;
-  if (ctx == null || !ctx.mounted) return null;
-  if (ctx is StatefulElement && ctx.state is EditableTextState) {
-    return ctx.state as EditableTextState;
-  }
-  return ctx.findAncestorStateOfType<EditableTextState>();
-}
-
-/// Media keys for a subtree: Space = play/pause, Ctrl/⌘+←/→ = previous/next,
-/// Shift+←/→ = seek ∓10 s, Ctrl/⌘+↑/↓ = volume.
-///
-/// Yields Space and arrow-based shortcuts while a text field has focus so the
-/// editor and platform IME (Windows / macOS / Linux) receive them untouched.
-/// Dedicated hardware media keys remain active even while typing.
-class PlayerShortcuts extends ConsumerWidget {
-  const PlayerShortcuts({
-    super.key,
-    required this.child,
-    this.autofocus = false,
-  });
-
-  final Widget child;
-  final bool autofocus;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final actions = ref.read(playerActionsProvider);
-    void volume(double delta) =>
-        actions.setVolume(ref.read(playbackProvider).volume + delta);
-    final mod = defaultTargetPlatform == TargetPlatform.macOS
-        ? (LogicalKeyboardKey k) => SingleActivator(k, meta: true)
-        : (LogicalKeyboardKey k) => SingleActivator(k, control: true);
-
-    final mediaBindings = <ShortcutActivator, VoidCallback>{
-      const SingleActivator(LogicalKeyboardKey.mediaPlayPause):
-          actions.playPause,
-      const SingleActivator(LogicalKeyboardKey.mediaTrackNext): actions.next,
-      const SingleActivator(LogicalKeyboardKey.mediaTrackPrevious):
-          actions.previous,
-    };
-    final navigationBindings = <ShortcutActivator, VoidCallback>{
-      mod(LogicalKeyboardKey.arrowRight): actions.next,
-      mod(LogicalKeyboardKey.arrowLeft): actions.previous,
-      mod(LogicalKeyboardKey.arrowUp): () => volume(0.05),
-      mod(LogicalKeyboardKey.arrowDown): () => volume(-0.05),
-      const SingleActivator(LogicalKeyboardKey.arrowRight, shift: true): () =>
-          actions.seekRelative(const Duration(seconds: 10)),
-      const SingleActivator(LogicalKeyboardKey.arrowLeft, shift: true): () =>
-          actions.seekRelative(const Duration(seconds: -10)),
-      const SingleActivator(LogicalKeyboardKey.keyM): actions.toggleMute,
-      if (UiProfile.current.isDesktop) ...{
-        mod(LogicalKeyboardKey.keyK): () => showCommandPalette(context),
-        mod(LogicalKeyboardKey.slash): () =>
-            showKeyboardShortcutsDialog(context),
-        const SingleActivator(LogicalKeyboardKey.slash, shift: true): () =>
-            showKeyboardShortcutsDialog(context),
-        const SingleActivator(LogicalKeyboardKey.f11): () {
-          if (!ref.read(playbackProvider).hasTrack) return;
-          final nav = Navigator.maybeOf(context, rootNavigator: true);
-          if (nav == null) return;
-          var alreadyOpen = false;
-          nav.popUntil((route) {
-            alreadyOpen = route.settings.name == '/fullscreen-stage';
-            return true;
-          });
-          if (!alreadyOpen) {
-            nav.push(FullscreenStagePage.route());
-          }
-        },
-      },
-    };
-    const spaceActivator = SingleActivator(LogicalKeyboardKey.space);
-
-    return Focus(
-      canRequestFocus: false,
-      skipTraversal: true,
-      includeSemantics: false,
-      onKeyEvent: (_, event) {
-        final keyboard = HardwareKeyboard.instance;
-        for (final entry in mediaBindings.entries) {
-          if (entry.key.accepts(event, keyboard)) {
-            entry.value();
-            return KeyEventResult.handled;
-          }
-        }
-        final editable = focusedEditableText();
-        final isTextInput = editable != null && !editable.widget.readOnly;
-        if (!isTextInput && spaceActivator.accepts(event, keyboard)) {
-          actions.playPause();
-          return KeyEventResult.handled;
-        }
-        if (editable != null) return KeyEventResult.ignored;
-        for (final entry in navigationBindings.entries) {
-          if (entry.key.accepts(event, keyboard)) {
-            entry.value();
-            return KeyEventResult.handled;
-          }
-        }
-        return KeyEventResult.ignored;
-      },
-      child: Focus(autofocus: autofocus, child: child),
-    );
-  }
-}
 
 // ---------------------------------------------------------------------------
 // Buttons
@@ -177,8 +61,8 @@ class PlayPauseButton extends ConsumerWidget {
       ),
     );
     final tooltip = isPlaying
-        ? context.l10n.pick('暂停', 'Pause')
-        : context.l10n.pick('播放', 'Play');
+        ? context.l10n.arb.actionPause
+        : context.l10n.arb.actionPlay;
     final onPressed = hasTrack ? actions.playPause : null;
     final scheme = Theme.of(context).colorScheme;
     final onMedia = context.lekisSurface.onMedia;
@@ -255,7 +139,7 @@ class NextButton extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final enabled = ref.watch(playbackProvider.select((s) => s.hasTrack));
     return IconButton(
-      tooltip: context.l10n.pick('下一首', 'Next'),
+      tooltip: context.l10n.arb.nowPlayingNext2,
       constraints: _touchTarget,
       iconSize: size,
       onPressed: enabled ? ref.read(playerActionsProvider).next : null,
@@ -272,7 +156,7 @@ class PreviousButton extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final enabled = ref.watch(playbackProvider.select((s) => s.canGoPrevious));
     return IconButton(
-      tooltip: context.l10n.pick('上一首', 'Previous'),
+      tooltip: context.l10n.arb.nowPlayingPrevious,
       constraints: _touchTarget,
       iconSize: size,
       onPressed: enabled ? ref.read(playerActionsProvider).previous : null,
@@ -292,15 +176,15 @@ class ShuffleButton extends ConsumerWidget {
     final (selectedIcon, tip) = switch (mode) {
       ShuffleModeDto.off => (
         Icons.shuffle_rounded,
-        context.l10n.pick('开启智能随机', 'Enable smart shuffle'),
+        context.l10n.arb.playerEnableSmartShuffle,
       ),
       ShuffleModeDto.smart => (
         Icons.auto_awesome_rounded,
-        context.l10n.pick('智能随机（点击切纯随机）', 'Smart shuffle (tap for random)'),
+        context.l10n.arb.playerSmartShuffleTapForRandom,
       ),
       ShuffleModeDto.random => (
         Icons.shuffle_rounded,
-        context.l10n.pick('纯随机（点击关闭）', 'Random shuffle (tap to turn off)'),
+        context.l10n.arb.playerRandomShuffleTapToTurn,
       ),
     };
     return IconButton(
@@ -329,17 +213,17 @@ class RepeatButton extends ConsumerWidget {
       RepeatModeDto.off => (
         Icons.repeat_rounded,
         Icons.repeat_rounded,
-        context.l10n.pick('列表循环', 'Repeat all'),
+        context.l10n.arb.playerRepeatAll,
       ),
       RepeatModeDto.all => (
         Icons.repeat_rounded,
         Icons.repeat_rounded,
-        context.l10n.pick('列表循环（点击切单曲循环）', 'Repeat all (tap for repeat one)'),
+        context.l10n.arb.playerRepeatAllTapForRepeat,
       ),
       RepeatModeDto.one => (
         Icons.repeat_one_rounded,
         Icons.repeat_one_rounded,
-        context.l10n.pick('单曲循环（点击关闭）', 'Repeat one (tap to turn off)'),
+        context.l10n.arb.playerRepeatOneTapToTurn,
       ),
     };
     return IconButton(
@@ -371,8 +255,8 @@ class TransportControls extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final skip = large ? LekisSpacing.xxl + LekisSpacing.xs : null;
     final play = large ? LekisSpacing.xxxl : LekisSpacing.xl + LekisSpacing.xs;
-    final isPodcast = showModes &&
-        ref.watch(playbackProvider.select((s) => s.isPodcast));
+    final isPodcast =
+        showModes && ref.watch(playbackProvider.select((s) => s.isPodcast));
     final actions = ref.read(playerActionsProvider);
     final scheme = Theme.of(context).colorScheme;
     final muted = scheme.onSurface.withValues(alpha: 0.78);
@@ -384,7 +268,7 @@ class TransportControls extends ConsumerWidget {
           isPodcast
               ? IconButton(
                   key: const ValueKey('transport.podcast-replay-10'),
-                  tooltip: context.l10n.pick('快退 10 秒', 'Replay 10 seconds'),
+                  tooltip: context.l10n.arb.playerReplayN10Seconds,
                   constraints: _touchTarget,
                   onPressed: () =>
                       actions.seekRelative(const Duration(seconds: -10)),
@@ -404,7 +288,7 @@ class TransportControls extends ConsumerWidget {
           isPodcast
               ? IconButton(
                   key: const ValueKey('transport.podcast-forward-30'),
-                  tooltip: context.l10n.pick('快进 30 秒', 'Forward 30 seconds'),
+                  tooltip: context.l10n.arb.playerForwardN30Seconds,
                   constraints: _touchTarget,
                   onPressed: () =>
                       actions.seekRelative(const Duration(seconds: 30)),
@@ -607,7 +491,9 @@ class _ThinProgressBarState extends ConsumerState<ThinProgressBar> {
         final Widget visual;
         if (widget.polished) {
           final barH = active ? 4.5 : 3.0;
-          final thumbSize = _dragProgress != null ? 11.0 : (_hovered ? 9.0 : 0.0);
+          final thumbSize = _dragProgress != null
+              ? 11.0
+              : (_hovered ? 9.0 : 0.0);
           visual = Center(
             child: Stack(
               clipBehavior: Clip.none,
@@ -751,9 +637,8 @@ class _VolumeControlState extends ConsumerState<VolumeControl> {
     }
 
     if (widget.expand) {
-      final iconColor = Theme.of(
-        context,
-      ).colorScheme.onSurface.withValues(alpha: 0.76);
+      final iconColor = Theme.of(context).colorScheme.onSurface
+          .withValues(alpha: 0.76);
       return Row(
         children: [
           IconButton(
@@ -771,10 +656,8 @@ class _VolumeControlState extends ConsumerState<VolumeControl> {
             Expanded(
               child: LekisSlider(
                 value: volume.clamp(0.0, 1.0),
-                semanticFormatterCallback: (v) => context.l10n.pick(
-                  '音量 ${(v * 100).round()}%',
-                  'Volume ${(v * 100).round()}%',
-                ),
+                semanticFormatterCallback: (v) =>
+                    context.l10n.arb.playerVolume((v * 100).round()),
                 onChanged: actions.setVolume,
                 trackHeight: LekisSliderGeometry.track,
                 thumbRadius: LekisSliderGeometry.thumb,
@@ -800,10 +683,8 @@ class _VolumeControlState extends ConsumerState<VolumeControl> {
             width: widget.width ?? LekisSizes.gridArtworkMin * 0.75,
             child: LekisSlider(
               value: volume.clamp(0.0, 1.0),
-              semanticFormatterCallback: (v) => context.l10n.pick(
-                '音量 ${(v * 100).round()}%',
-                'Volume ${(v * 100).round()}%',
-              ),
+              semanticFormatterCallback: (v) =>
+                  context.l10n.arb.playerVolume((v * 100).round()),
               onChanged: actions.setVolume,
               trackHeight: LekisSliderGeometry.track,
             ),

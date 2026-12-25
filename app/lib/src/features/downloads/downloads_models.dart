@@ -32,8 +32,7 @@ class DownloadEntry {
   int get trackId => download.trackId;
   OfflineStateDto get state => download.state;
 
-  String get title =>
-      track?.title ?? L10n.tr('曲目 #$trackId', 'Track #$trackId');
+  String get title => track?.title ?? L10n.arb.downloadsTrack(trackId);
   String get subtitle => track?.artists.join(' / ') ?? '';
 
   bool get isActive => state == OfflineStateDto.downloading;
@@ -53,25 +52,18 @@ class DownloadEntry {
   /// 状态的一句话说明。
   String get statusText {
     return switch (state) {
-      OfflineStateDto.queued => L10n.tr('等待下载', 'Queued'),
+      OfflineStateDto.queued => L10n.arb.downloadsQueued,
       OfflineStateDto.downloading =>
         totalBytes > 0
-            ? L10n.tr(
-                '正在下载 ${formatBytes(downloadedBytes)} / ${formatBytes(totalBytes)}',
-                'Downloading ${formatBytes(downloadedBytes)} / ${formatBytes(totalBytes)}',
+            ? L10n.arb.downloadsDownloading3(
+                formatBytes(downloadedBytes),
+                formatBytes(totalBytes),
               )
-            : L10n.tr(
-                '正在下载 ${formatBytes(downloadedBytes)}',
-                'Downloading ${formatBytes(downloadedBytes)}',
-              ),
-      OfflineStateDto.ready => L10n.tr(
-        '${formatBytes(downloadedBytes)} · 可离线播放',
-        '${formatBytes(downloadedBytes)} · Available offline',
+            : L10n.arb.downloadsDownloading4(formatBytes(downloadedBytes)),
+      OfflineStateDto.ready => L10n.arb.downloadsAvailableOffline(
+        formatBytes(downloadedBytes),
       ),
-      OfflineStateDto.failed => L10n.tr(
-        '下载失败，可重试',
-        'Download failed, tap to retry',
-      ),
+      OfflineStateDto.failed => L10n.arb.downloadsDownloadFailedTapToRetry,
     };
   }
 

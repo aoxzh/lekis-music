@@ -22,6 +22,7 @@ use std::path::PathBuf;
 pub enum PlatformDto {
     Android,
     Windows,
+    MacOS,
     Linux,
 }
 
@@ -42,6 +43,7 @@ impl From<CoreConfigDto> for lekis_core::CoreConfig {
             platform: match c.platform {
                 PlatformDto::Android => lekis_core::PlatformKind::Android,
                 PlatformDto::Windows => lekis_core::PlatformKind::Windows,
+                PlatformDto::MacOS => lekis_core::PlatformKind::MacOS,
                 PlatformDto::Linux => lekis_core::PlatformKind::Linux,
             },
             worker_threads: None,
@@ -373,5 +375,126 @@ impl From<lekis_core::PlexServerResource> for PlexServerResourceDto {
             connections: r.connections,
             access_token: r.access_token,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::api::error::ErrorKind;
+
+    #[test]
+    fn core_config_maps_all_platforms_including_macos() {
+        for (dto, expected) in [
+            (PlatformDto::Android, lekis_core::PlatformKind::Android),
+            (PlatformDto::Windows, lekis_core::PlatformKind::Windows),
+            (PlatformDto::MacOS, lekis_core::PlatformKind::MacOS),
+            (PlatformDto::Linux, lekis_core::PlatformKind::Linux),
+        ] {
+            let cfg: lekis_core::CoreConfig = CoreConfigDto {
+                data_dir: "/tmp/data".into(),
+                cache_dir: "/tmp/cache".into(),
+                device_name: "Studio".into(),
+                platform: dto,
+            }
+            .into();
+            assert_eq!(cfg.platform, expected);
+            assert_eq!(cfg.data_dir, PathBuf::from("/tmp/data"));
+            assert_eq!(cfg.cache_dir, PathBuf::from("/tmp/cache"));
+            assert_eq!(cfg.device_name, "Studio");
+            assert_eq!(cfg.worker_threads, None);
+        }
+    }
+
+    #[test]
+    fn source_kind_and_config_roundtrip() {
+        for kind in [
+            SourceKindDto::Local,
+            SourceKindDto::Smb,
+            SourceKindDto::WebDav,
+            SourceKindDto::Nfs,
+            SourceKindDto::Sftp,
+            SourceKindDto::OpenSubsonic,
+            SourceKindDto::Jellyfin,
+            SourceKindDto::Emby,
+            SourceKindDto::Plex,
+            SourceKindDto::Dlna,
+            SourceKindDto::Radio,
+            SourceKindDto::Plugin,
+        ] {
+            let dom: SourceKind = kind.into();
+            assert_eq!(SourceKindDto::from(dom), kind);
+        }
+
+        let mut options = HashMap::new();
+        options.insert("user".into(), "alice".into());
+        let dto = SourceConfigDto {
+            id: Some(42),
+            kind: SourceKindDto::WebDav,
+            name: "NAS".into(),
+            addresses: vec!["https://nas.local/music".into()],
+            root_path: "/music".into(),
+            credential_ref: Some("cred-1".into()),
+            options,
+            enabled: true,
+        };
+        let dom: t::SourceConfig = dto.into();
+        assert_eq!(dom.id, Some(t::SourceId(42)));
+        assert_eq!(dom.kind, SourceKind::WebDav);
+        let back: SourceConfigDto = dom.into();
+        assert_eq!(back.id, Some(42));
+        assert_eq!(back.name, "NAS");
+        assert_eq!(back.options.get("user").map(String::as_str), Some("alice"));
+    }
+
+    #[test]
+    fn discovery_source_info_and_listing_dtos_preserve_fields() {
+        let info = lekis_core::SourceInfo {
+            config: t::SourceConfig {
+                id: Some(t::SourceId(7)),
+                kind: SourceKind::Smb,
+                name: "SMB".into(),
+                addresses: vec!["smb://10.0.0.2/share".into()],
+                root_path: String::new(),
+                credential_ref: None,
+                options: Default::default(),
+                enabled: true,
+            },
+            last_scan_at: Some(1_700_000_000_000),
+            last_scan_error_code: Some(t::ErrorCode::Auth),
+            last_scan_error: Some("bad password".into()),
+        };
+        let info_dto = SourceInfoDto::from(info);
+        assert_eq!(info_dto.config.id, Some(7));
+        assert_eq!(info_dto.last_scan_error_kind, Some(ErrorKind::Auth));
+        assert_eq!(info_dto.last_scan_error.as_deref(), Some("bad password"));
+
+        let svc = DiscoveredServiceDto::from(lekis_core::discovery::DiscoveredService {
+            kind: lekis_core::discovery::DiscoveredKind::WebDavs,
+            name: "Home NAS".into(),
+            host: "192.168.1.10".into(),
+            hostname: Some("nas.local".into()),
+            port: 443,
+            path: Some("/dav".into()),
+            via: lekis_core::discovery::DiscoveryProtocol::Mdns,
+        });
+        assert_eq!(svc.kind, DiscoveredKindDto::WebDavs);
+        assert_eq!(svc.via, DiscoveryProtocolDto::Mdns);
+        assert_eq!(svc.port, 443);
+
+        let listing = SourceListingDto::from(lekis_core::SourceListing {
+            folders: vec!["Jazz".into()],
+            audio_files: 1,
+            files: vec![lekis_core::SourceFileEntry {
+                name: "a.flac".into(),
+                path: "Jazz/a.flac".into(),
+                size: 1234,
+                mtime_ms: 99,
+                imported: true,
+            }],
+            imported_folders: vec!["Jazz".into()],
+        });
+        assert_eq!(listing.files.len(), 1);
+        assert!(listing.files[0].imported);
     }
 }

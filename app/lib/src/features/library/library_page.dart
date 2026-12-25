@@ -50,7 +50,7 @@ class LibraryHeader extends ConsumerWidget {
     final segment = ref.watch(librarySegmentProvider);
     final l10n = context.l10n;
     final labels = <LibraryScope, String>{
-      const LibraryScope.local(): l10n.pick('本地资料库', 'Local Library'),
+      const LibraryScope.local(): l10n.arb.libraryLocalLibrary,
       const LibraryScope.nas(): 'NAS',
       for (final plugin in plugins) LibraryScope.plugin(plugin.id): plugin.name,
     };
@@ -86,7 +86,7 @@ class LibraryHeader extends ConsumerWidget {
       children: [
         if (pluginId != null)
           IconButton(
-            tooltip: l10n.pick('搜索在线音乐', 'Search online music'),
+            tooltip: l10n.arb.librarySearchOnlineMusic,
             icon: const Icon(Icons.search_rounded),
             onPressed: () => Navigator.of(context).push<void>(
               MaterialPageRoute(
@@ -110,7 +110,7 @@ class LibraryHeader extends ConsumerWidget {
         if (pluginId == null && segment != LibrarySegment.albums)
           IconButton(
             key: const ValueKey('library-composers-decades'),
-            tooltip: l10n.pick('作曲家与年代', 'Composers & Decades'),
+            tooltip: l10n.arb.libraryComposersDecades,
             icon: const Icon(Icons.history_edu_rounded),
             onPressed: () =>
                 Navigator.of(context).push(ComposersDecadesPage.route()),
@@ -175,10 +175,7 @@ class LibraryHeader extends ConsumerWidget {
                     key: const ValueKey('library-segments'),
                     segments: [
                       for (final entry in categories.entries)
-                        LekisSegmentItem(
-                          value: entry.key,
-                          label: entry.value,
-                        ),
+                        LekisSegmentItem(value: entry.key, label: entry.value),
                     ],
                     selected: segment,
                     onSelected: select,
@@ -231,7 +228,7 @@ class _SourceTitle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tooltip = context.l10n.pick('切换资料库来源', 'Switch library source');
+    final tooltip = context.l10n.arb.librarySwitchLibrarySource;
     final current = labels[scope] ?? scope.pluginId ?? '';
     final title = Row(
       mainAxisSize: MainAxisSize.min,
@@ -331,7 +328,7 @@ class _CategoryStripState extends State<_CategoryStrip> {
 
   @override
   Widget build(BuildContext context) => Semantics(
-    label: context.l10n.pick('资料库分类', 'Library category'),
+    label: context.l10n.arb.libraryCategory,
     container: true,
     child: SingleChildScrollView(
       scrollDirection: Axis.horizontal,
@@ -361,9 +358,9 @@ class _AlbumViewModeMenu extends ConsumerWidget {
     final current = ref.watch(albumViewModeProvider);
     final l10n = context.l10n;
     String label(AlbumViewMode mode) => switch (mode) {
-      AlbumViewMode.grid => l10n.pick('标准网格', 'Standard Grid'),
-      AlbumViewMode.compactGrid => l10n.pick('紧凑网格', 'Compact Grid'),
-      AlbumViewMode.list => l10n.pick('高效列表', 'Compact List'),
+      AlbumViewMode.grid => l10n.arb.libraryStandardGrid,
+      AlbumViewMode.compactGrid => l10n.arb.libraryCompactGrid,
+      AlbumViewMode.list => l10n.arb.libraryCompactList,
     };
     IconData iconOf(AlbumViewMode mode) => switch (mode) {
       AlbumViewMode.grid => Icons.grid_view_rounded,
@@ -372,8 +369,8 @@ class _AlbumViewModeMenu extends ConsumerWidget {
     };
     return LekisActionMenuButton<AlbumViewMode>(
       key: const ValueKey('library-album-view-mode'),
-      title: l10n.pick('显示方式', 'Display Mode'),
-      tooltip: l10n.pick('显示方式：${label(current)}', 'View: ${label(current)}'),
+      title: l10n.arb.libraryDisplayMode,
+      tooltip: l10n.arb.libraryView(label(current)),
       icon: iconOf(current),
       onSelected: (mode) => ref.read(albumViewModeProvider.notifier).set(mode),
       actions: () => [
@@ -399,11 +396,11 @@ class _SortMenu extends ConsumerWidget {
     final current = ref.watch(provider);
     final l10n = context.l10n;
     String label(TrackSortDto sort) => switch (sort) {
-      TrackSortDto.title => l10n.pick('标题', 'Title'),
-      TrackSortDto.artist => l10n.pick('艺人', 'Artist'),
-      TrackSortDto.album => l10n.pick('专辑', 'Album'),
-      TrackSortDto.recentlyAdded => l10n.pick('最近添加', 'Recently Added'),
-      TrackSortDto.mostPlayed => l10n.pick('最常播放', 'Most Played'),
+      TrackSortDto.title => l10n.arb.enrichTagTitle,
+      TrackSortDto.artist => l10n.arb.cmdPaletteArtist,
+      TrackSortDto.album => l10n.arb.enrichTagAlbum,
+      TrackSortDto.recentlyAdded => l10n.arb.libraryRecentlyAdded,
+      TrackSortDto.mostPlayed => l10n.arb.libraryMostPlayed,
     };
     final options = albums
         ? const [
@@ -413,8 +410,8 @@ class _SortMenu extends ConsumerWidget {
           ]
         : TrackSortDto.values;
     return LekisActionMenuButton<TrackSortDto>(
-      title: l10n.pick('排序', 'Sort'),
-      tooltip: l10n.pick('排序：${label(current)}', 'Sort: ${label(current)}'),
+      title: l10n.arb.playlistSort,
+      tooltip: l10n.arb.librarySort(label(current)),
       icon: Icons.sort_rounded,
       onSelected: (value) => ref.read(provider.notifier).set(value),
       actions: () => [

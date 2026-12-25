@@ -106,10 +106,7 @@ class _SpotifyCatalogPageState extends State<SpotifyCatalogPage> {
     } catch (_) {
       if (mounted) {
         setState(
-          () => error = context.l10n.pick(
-            '无法保存凭据',
-            'Could not save the credential',
-          ),
+          () => error = context.l10n.arb.searchCouldNotSaveTheCredential,
         );
       }
     }
@@ -134,10 +131,7 @@ class _SpotifyCatalogPageState extends State<SpotifyCatalogPage> {
     } catch (_) {
       if (mounted) {
         setState(
-          () => error = context.l10n.pick(
-            '无法删除凭据',
-            'Could not remove the credential',
-          ),
+          () => error = context.l10n.arb.searchCouldNotRemoveTheCredential,
         );
       }
     }
@@ -147,12 +141,7 @@ class _SpotifyCatalogPageState extends State<SpotifyCatalogPage> {
     if (album.text.trim().isEmpty ||
         artist.text.trim().isEmpty ||
         !RegExp(r'^[A-Za-z]{2}$').hasMatch(market.text.trim())) {
-      setState(
-        () => error = context.l10n.pick(
-          '请输入专辑、歌手和两位地区代码',
-          'Enter an album, artist, and two-letter market code',
-        ),
-      );
+      setState(() => error = context.l10n.arb.searchEnterAnAlbumArtistAnd);
       return;
     }
     setState(() {
@@ -201,12 +190,7 @@ class _SpotifyCatalogPageState extends State<SpotifyCatalogPage> {
       }
     } catch (_) {
       if (mounted) {
-        setState(
-          () => error = context.l10n.pick(
-            '查询失败，请检查令牌、地区或网络。令牌过期后需要更新。',
-            'Search failed. Check the token, market, or connection; expired tokens must be replaced.',
-          ),
-        );
+        setState(() => error = context.l10n.arb.searchFailedCheckTheToken);
       }
     } finally {
       if (mounted) setState(() => busy = false);
@@ -217,7 +201,7 @@ class _SpotifyCatalogPageState extends State<SpotifyCatalogPage> {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.pick('专辑目录', 'Album catalogue'))),
+      appBar: AppBar(title: Text(l10n.arb.searchAlbumCatalogue)),
       body: ListView(
         padding: const EdgeInsets.all(20),
         children: [
@@ -235,22 +219,11 @@ class _SpotifyCatalogPageState extends State<SpotifyCatalogPage> {
             ],
           ),
           Text(
-            l10n.pick(
-              apple
-                  ? '输入你自己的 Apple Music 开发者 token；过期后请更新。'
-                  : '使用你自己的 Spotify Web API access token。令牌过期后请更新。',
-              apple
-                  ? 'Enter your Apple Music developer token; replace it when it expires.'
-                  : 'Use your Spotify Web API access token. Replace it when it expires.',
-            ),
+            apple
+                ? l10n.arb.searchAppleDeveloperTokenHint
+                : l10n.arb.searchSpotifyAccessTokenHint,
           ),
-          if (!persistent)
-            Text(
-              l10n.pick(
-                '此设备上的令牌只保存在当前页面的内存中，关闭页面后清除。',
-                'On this device the token is kept only in memory until this page closes.',
-              ),
-            ),
+          if (!persistent) Text(l10n.arb.searchOnThisDeviceTheToken),
           TextField(
             controller: token,
             obscureText: true,
@@ -258,7 +231,7 @@ class _SpotifyCatalogPageState extends State<SpotifyCatalogPage> {
             enableSuggestions: false,
             decoration: InputDecoration(
               labelText: configured
-                  ? l10n.pick('更新令牌', 'Replace token')
+                  ? l10n.arb.searchReplaceToken
                   : 'Access token',
             ),
           ),
@@ -269,35 +242,33 @@ class _SpotifyCatalogPageState extends State<SpotifyCatalogPage> {
                 onPressed: save,
                 child: Text(
                   persistent
-                      ? l10n.pick('安全保存', 'Save securely')
-                      : l10n.pick('用于本次查询', 'Use for this session'),
+                      ? l10n.arb.searchSaveSecurely
+                      : l10n.arb.searchUseForThisSession,
                 ),
               ),
               if (configured)
                 TextButton(
                   onPressed: remove,
-                  child: Text(l10n.pick('删除令牌', 'Remove token')),
+                  child: Text(l10n.arb.searchRemoveToken),
                 ),
             ],
           ),
           TextField(
             controller: album,
-            decoration: InputDecoration(labelText: l10n.pick('专辑', 'Album')),
+            decoration: InputDecoration(labelText: l10n.arb.enrichTagAlbum),
           ),
           TextField(
             controller: artist,
-            decoration: InputDecoration(labelText: l10n.pick('歌手', 'Artist')),
+            decoration: InputDecoration(labelText: l10n.arb.searchArtist),
           ),
           TextField(
             controller: market,
-            decoration: InputDecoration(
-              labelText: l10n.pick('地区（如 SG）', 'Market (e.g. SG)'),
-            ),
+            decoration: InputDecoration(labelText: l10n.arb.searchMarketEGSg),
             maxLength: 2,
           ),
           FilledButton(
             onPressed: busy || !configured ? null : search,
-            child: Text(l10n.pick('搜索专辑', 'Search albums')),
+            child: Text(l10n.arb.searchAlbums),
           ),
           if (busy) const LinearProgressIndicator(),
           if (error != null)
@@ -308,7 +279,7 @@ class _SpotifyCatalogPageState extends State<SpotifyCatalogPage> {
           if (searched && results.isEmpty)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 16),
-              child: Text(l10n.pick('没有找到专辑', 'No albums found')),
+              child: Text(l10n.arb.searchNoAlbumsFound),
             ),
           if (results.isNotEmpty && apple)
             Padding(
@@ -336,9 +307,10 @@ class _SpotifyCatalogPageState extends State<SpotifyCatalogPage> {
                         result.imageUrl!,
                         width: 56,
                         height: 56,
-                        cacheWidth: (56 * MediaQuery.devicePixelRatioOf(context))
-                            .ceil()
-                            .clamp(64, 256),
+                        cacheWidth:
+                            (56 * MediaQuery.devicePixelRatioOf(context))
+                                .ceil()
+                                .clamp(64, 256),
                         fit: BoxFit.contain,
                         errorBuilder: (_, _, _) =>
                             const Icon(Icons.album_outlined),
@@ -355,9 +327,7 @@ class _SpotifyCatalogPageState extends State<SpotifyCatalogPage> {
                         openExternalUrl(result.spotifyUrl));
                 if (!ok && context.mounted) {
                   ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text(l10n.pick('无法打开链接', 'Could not open link')),
-                    ),
+                    SnackBar(content: Text(l10n.arb.searchCouldNotOpenLink)),
                   );
                 }
               },

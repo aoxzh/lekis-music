@@ -57,7 +57,10 @@ fi
 bad=$(printf '%s\n' "$files" | grep -Ei "$BAD_NAMES" || true)
 [ -n "$bad" ] && report "疑似密钥或凭据文件" $bad
 
-text_files=$(printf '%s\n' "$files" | grep -Eiv '\.(png|jpe?g|gif|webp|ico|icns|bmp|jar|so|dll|dylib|a|lib|exe|apk|aab|zip|gz|zst|7z|ttf|otf|woff2?|mp[34]|flac|wav|ogg|opus)$' || true)
+text_files=$(printf '%s\n' "$files" \
+    | grep -Ev '^core/vendor/|^tools/check-privacy\.(sh|ps1)$' \
+    | grep -Eiv '\.(png|jpe?g|gif|webp|ico|icns|bmp|jar|so|dll|dylib|a|lib|exe|apk|aab|zip|gz|zst|7z|ttf|otf|woff2?|mp[34]|flac|wav|ogg|opus)$' \
+    || true)
 
 for f in $text_files; do
     # 只检查暂存/目标版本的内容

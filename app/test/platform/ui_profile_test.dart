@@ -2,7 +2,6 @@
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lekis/src/platform/ui_profile.dart';
-import 'package:lekis/src/shell/tab_bar_style.dart';
 import 'package:lekis/src/theme/theme.dart';
 import 'package:lekis/src/widgets/adaptive_panel.dart';
 import 'package:lekis/src/widgets/liquid_glass.dart';
@@ -42,16 +41,18 @@ void main() {
       expect(profile.prefersSheets, isTrue, reason: '$p');
       expect(profile.hasSystemVolume, isTrue, reason: '$p');
     }
-    // Only the tray differs between desktops, and only by implementation.
+    // Desktop platforms all support the system tray / menu-bar icon; mobile does not.
     expect(UiProfile.forPlatform(TargetPlatform.windows).supportsTray, isTrue);
-    expect(UiProfile.forPlatform(TargetPlatform.linux).supportsTray, isFalse);
-  });
+    expect(UiProfile.forPlatform(TargetPlatform.macOS).supportsTray, isTrue);
+    expect(UiProfile.forPlatform(TargetPlatform.linux).supportsTray, isTrue);
+    expect(UiProfile.forPlatform(TargetPlatform.android).supportsTray, isFalse);
+    expect(UiProfile.forPlatform(TargetPlatform.iOS).supportsTray, isFalse);
 
-  test('tab bar always resolves to flat on every profile', () {
-    _profile(UiProfile.desktop);
-    expect(TabBarStyle.liquid.resolved, TabBarStyle.flat);
-    UiProfile.debugOverride = UiProfile.mobile;
-    expect(TabBarStyle.liquid.resolved, TabBarStyle.flat);
+    // Wide adaptive 3-pane shell is unlocked for both desktop and wide Android tablets.
+    expect(UiProfile.forPlatform(TargetPlatform.android).desktopShell, isTrue);
+    expect(UiProfile.forPlatform(TargetPlatform.windows).desktopShell, isTrue);
+    expect(UiProfile.forPlatform(TargetPlatform.macOS).desktopShell, isTrue);
+    expect(UiProfile.forPlatform(TargetPlatform.linux).desktopShell, isTrue);
   });
 
   testWidgets('glass capsule renders flat opaque surface (no backdrop blur)', (

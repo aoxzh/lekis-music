@@ -51,7 +51,10 @@ class NowPlayingStyleMenuButton extends ConsumerWidget {
       tooltip: l10n.nowPlayingStyle,
       initialValue: current,
       onSelected: (style) {
-        ref.read(nowPlayingStyleProvider.notifier).set(style).catchError((_) {});
+        ref
+            .read(nowPlayingStyleProvider.notifier)
+            .set(style)
+            .catchError((_) {});
       },
       constraints: const BoxConstraints(minWidth: 184),
       itemBuilder: (context) => [
@@ -93,9 +96,7 @@ class NowPlayingStyleMenuButton extends ConsumerWidget {
       child: showLabel
           ? Container(
               height: 36,
-              padding: const EdgeInsets.symmetric(
-                horizontal: LekisSpacing.md,
-              ),
+              padding: const EdgeInsets.symmetric(horizontal: LekisSpacing.md),
               decoration: BoxDecoration(
                 color: (iconColor ?? scheme.onSurface).withValues(alpha: 0.08),
                 borderRadius: BorderRadius.circular(LekisRadius.pill),

@@ -20,28 +20,26 @@ enum QueuePlacement {
 }
 
 abstract final class QueueStrings {
-  static String get playNext => L10n.tr('下一首播放', 'Play Next');
-  static String get addToQueue => L10n.tr('加入播放队列', 'Add to Queue');
+  static String get playNext => L10n.arb.playerPlayNext;
+  static String get addToQueue => L10n.arb.playerAddToQueue;
 
   static String done(QueuePlacement where, int count) {
-    if (L10n.isEnglishActive) {
-      final what = count == 1 ? '' : ' ($count songs)';
+    if (count == 1) {
       return switch (where) {
-        QueuePlacement.next => 'Playing next$what',
-        QueuePlacement.end => 'Added to queue$what',
+        QueuePlacement.next => L10n.arb.playerPlayingNext,
+        QueuePlacement.end => L10n.arb.playerAddedToQueue,
       };
     }
-    final what = count == 1 ? '' : ' $count 首';
     return switch (where) {
-      QueuePlacement.next => '已设为下一首播放$what',
-      QueuePlacement.end => '已加入播放队列$what',
+      QueuePlacement.next => L10n.arb.playerPlayingNextCount(count),
+      QueuePlacement.end => L10n.arb.playerAddedToQueueCount(count),
     };
   }
 
-  static String get failed => L10n.tr('没能加入播放队列', 'Couldn’t add to queue');
+  static String get failed => L10n.arb.playerCouldntAddToQueue;
 
   static String failedWith(String detail) =>
-      L10n.tr('$failed：$detail', '$failed: $detail');
+      L10n.arb.librarytext(failed, detail);
 }
 
 /// 把 [trackIds] 放进播放队列，并给一个简短提示。

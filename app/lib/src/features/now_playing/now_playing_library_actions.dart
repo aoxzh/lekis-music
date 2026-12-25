@@ -76,7 +76,7 @@ Future<void> openNowPlayingArtist(
       ? names.single
       : await showLekisActionList<String>(
           context,
-          title: context.l10n.pick('选择艺人', 'Choose an artist'),
+          title: context.l10n.arb.nowPlayingChooseAnArtist,
           actions: [
             for (final artist in names)
               LekisMenuAction(artist, Icons.person_outline_rounded, artist),
@@ -94,9 +94,7 @@ Future<void> openNowPlayingArtist(
       ..hideCurrentSnackBar()
       ..showSnackBar(
         SnackBar(
-          content: Text(
-            context.l10n.pick('资料库里没有这位艺人', 'Artist not found in library'),
-          ),
+          content: Text(context.l10n.arb.downloadsArtistNotFoundInLibrary),
         ),
       );
   } catch (error) {
@@ -105,9 +103,7 @@ Future<void> openNowPlayingArtist(
       ..hideCurrentSnackBar()
       ..showSnackBar(
         SnackBar(
-          content: Text(
-            context.l10n.pick('打开艺人失败：$error', 'Failed to open artist: $error'),
-          ),
+          content: Text(context.l10n.arb.nowPlayingFailedToOpenArtist(error)),
         ),
       );
   }
@@ -161,8 +157,8 @@ class _RatingButton extends ConsumerWidget {
     return IconButton(
       key: const ValueKey('now-playing.rating'),
       tooltip: rated
-          ? context.l10n.pick('评分：$rating 星', 'Rating: $rating stars')
-          : context.l10n.pick('评分', 'Rate'),
+          ? context.l10n.arb.nowPlayingRatingStars(rating)
+          : context.l10n.arb.libraryRate,
       constraints: _touchTarget,
       padding: EdgeInsets.zero,
       onPressed: () =>
@@ -214,18 +210,14 @@ class _MoreButton extends ConsumerWidget {
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
         ..showSnackBar(
-          SnackBar(
-            content: Text(context.l10n.pick('已复制曲目信息', 'Track info copied')),
-          ),
+          SnackBar(content: Text(context.l10n.arb.nowPlayingTrackInfoCopied)),
         );
     } catch (e) {
       if (!context.mounted) return;
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
         ..showSnackBar(
-          SnackBar(
-            content: Text(context.l10n.pick('复制失败：$e', 'Copy failed: $e')),
-          ),
+          SnackBar(content: Text(context.l10n.arb.nowPlayingCopyFailed(e))),
         );
     }
   }
@@ -251,9 +243,7 @@ class _MoreButton extends ConsumerWidget {
           ..hideCurrentSnackBar()
           ..showSnackBar(
             SnackBar(
-              content: Text(
-                context.l10n.pick('这首歌还没有歌词', 'No lyrics for this track'),
-              ),
+              content: Text(context.l10n.arb.nowPlayingNoLyricsForThisTrack),
             ),
           );
         return;
@@ -263,7 +253,7 @@ class _MoreButton extends ConsumerWidget {
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
         ..showSnackBar(
-          SnackBar(content: Text(context.l10n.pick('已复制歌词', 'Lyrics copied'))),
+          SnackBar(content: Text(context.l10n.arb.nowPlayingLyricsCopied)),
         );
     } catch (e) {
       if (!context.mounted) return;
@@ -271,9 +261,7 @@ class _MoreButton extends ConsumerWidget {
         ..hideCurrentSnackBar()
         ..showSnackBar(
           SnackBar(
-            content: Text(
-              context.l10n.pick('复制歌词失败：$e', 'Failed to copy lyrics: $e'),
-            ),
+            content: Text(context.l10n.arb.nowPlayingFailedToCopyLyrics(e)),
           ),
         );
     }
@@ -290,9 +278,7 @@ class _MoreButton extends ConsumerWidget {
         if (!context.mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(
-              context.l10n.pick('这首歌还没有歌词', 'No lyrics for this track'),
-            ),
+            content: Text(context.l10n.arb.nowPlayingNoLyricsForThisTrack),
           ),
         );
         return;
@@ -306,9 +292,7 @@ class _MoreButton extends ConsumerWidget {
         ..hideCurrentSnackBar()
         ..showSnackBar(
           SnackBar(
-            content: Text(
-              context.l10n.pick('歌词偏移 $label', 'Lyrics offset $label'),
-            ),
+            content: Text(context.l10n.arb.nowPlayingLyricsOffset(label)),
           ),
         );
     } catch (e) {
@@ -316,10 +300,7 @@ class _MoreButton extends ConsumerWidget {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            context.l10n.pick(
-              '调整歌词偏移失败：$e',
-              'Failed to adjust lyrics offset: $e',
-            ),
+            context.l10n.arb.nowPlayingFailedToAdjustLyricsOffset(e),
           ),
         ),
       );
@@ -346,7 +327,7 @@ class _MoreButton extends ConsumerWidget {
     );
     return LekisActionMenuButton<_MoreAction>(
       key: const ValueKey('now-playing.more'),
-      tooltip: context.l10n.pick('更多操作', 'More actions'),
+      tooltip: context.l10n.arb.nowPlayingMoreActions,
       title: track.title,
       artwork: TrackArtwork(
         trackId: track.id,
@@ -440,15 +421,15 @@ class _MoreButton extends ConsumerWidget {
           LekisMenuAction(
             _MoreAction.alternateSource,
             Icons.swap_horiz_rounded,
-            context.l10n.pick('手动换源', 'Change audio source'),
+            context.l10n.arb.nowPlayingChangeAudioSource,
           ),
         if (includeRating)
           LekisMenuAction(
             _MoreAction.rate,
             rating > 0 ? Icons.star_rounded : Icons.star_outline_rounded,
             rating > 0
-                ? context.l10n.pick('评分（$rating 星）', 'Rate ($rating stars)')
-                : context.l10n.pick('评分', 'Rate'),
+                ? context.l10n.arb.nowPlayingRateStars(rating)
+                : context.l10n.arb.libraryRate,
           ),
         if (!track.isLocal || downloadState != null)
           LekisMenuAction(_MoreAction.download, switch (downloadState) {
@@ -461,20 +442,20 @@ class _MoreButton extends ConsumerWidget {
         LekisMenuAction(
           _MoreAction.addToPlaylist,
           Icons.playlist_add_rounded,
-          context.l10n.pick('添加到歌单', 'Add to Playlist'),
+          context.l10n.arb.playlistAddToPlaylist,
           startsGroup: true,
         ),
         if (track.albumId != null)
           LekisMenuAction(
             _MoreAction.viewAlbum,
             Icons.album_outlined,
-            context.l10n.pick('查看专辑', 'View Album'),
+            context.l10n.arb.downloadsViewAlbum,
           ),
         if (artists.isNotEmpty)
           LekisMenuAction(
             _MoreAction.viewArtist,
             Icons.person_outline_rounded,
-            context.l10n.pick('查看艺人', 'View Artist'),
+            context.l10n.arb.downloadsViewArtist,
           ),
         LekisMenuAction(
           _MoreAction.playOnDevice,
@@ -485,14 +466,8 @@ class _MoreButton extends ConsumerWidget {
           _MoreAction.playbackTools,
           Icons.speed_rounded,
           speedChanged
-              ? context.l10n.pick(
-                  '倍速（$speedTag×）/ A-B 复读 / 章节',
-                  'Speed ($speedTag×), A-B Loop & Chapters',
-                )
-              : context.l10n.pick(
-                  '倍速 / A-B 复读 / 章节',
-                  'Speed, A-B Loop & Chapters',
-                ),
+              ? context.l10n.arb.nowPlayingSpeedABLoopChapters(speedTag)
+              : context.l10n.arb.nowPlayingSpeedABLoopChapters2,
         ),
         // Editors live in the menu, not as a floating button over the lyrics
         // (iOS 26 puts them with the rest of the lyric controls).
@@ -503,46 +478,46 @@ class _MoreButton extends ConsumerWidget {
                 ? Icons.add_photo_alternate_outlined
                 : Icons.image_outlined,
             missingCover
-                ? context.l10n.pick('补全封面', 'Fetch & Edit Artwork')
-                : context.l10n.pick('编辑封面', 'Edit Artwork'),
+                ? context.l10n.arb.nowPlayingFetchEditArtwork
+                : context.l10n.arb.nowPlayingEditArtwork,
             startsGroup: true,
           ),
         LekisMenuAction(
           _MoreAction.editLyrics,
           Icons.edit_note_rounded,
-          context.l10n.pick('编辑歌词', 'Edit Lyrics'),
+          context.l10n.arb.nowPlayingEditLyrics,
           startsGroup: pluginTrack || track.id <= 0,
         ),
         LekisMenuAction(
           _MoreAction.sources,
           Icons.storage_rounded,
-          context.l10n.pick('查看来源', 'View Sources'),
+          context.l10n.arb.nowPlayingViewSources,
         ),
         LekisMenuAction(
           _MoreAction.copyInfo,
           Icons.copy_all_rounded,
-          context.l10n.pick('复制曲目信息', 'Copy Track Info'),
+          context.l10n.arb.nowPlayingCopyTrackInfo,
         ),
         LekisMenuAction(
           _MoreAction.copyLyrics,
           Icons.content_copy_rounded,
-          context.l10n.pick('复制歌词', 'Copy Lyrics'),
+          context.l10n.arb.nowPlayingCopyLyrics,
         ),
         LekisMenuAction(
           _MoreAction.lyricsEarlier,
           Icons.fast_rewind_rounded,
-          context.l10n.pick('歌词提前 0.5 秒', 'Lyrics 0.5s earlier'),
+          context.l10n.arb.nowPlayingLyricsN0N5sEarlier,
           startsGroup: true,
         ),
         LekisMenuAction(
           _MoreAction.lyricsLater,
           Icons.fast_forward_rounded,
-          context.l10n.pick('歌词延后 0.5 秒', 'Lyrics 0.5s later'),
+          context.l10n.arb.nowPlayingLyricsN0N5sLater,
         ),
         LekisMenuAction(
           _MoreAction.lyricsReset,
           Icons.restart_alt_rounded,
-          context.l10n.pick('重置歌词偏移', 'Reset lyrics offset'),
+          context.l10n.arb.nowPlayingResetLyricsOffset,
         ),
       ],
     );

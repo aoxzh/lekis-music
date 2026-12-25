@@ -825,6 +825,25 @@ impl Library {
 
     /// 收藏的曲目（PL-02，`getStarred2` 用）。
     pub async fn list_loved(&self, offset: u32, limit: u32) -> Result<Vec<TrackRow>> {
+        self.query_loved_tracks(None, offset, limit).await
+    }
+
+    /// 按音源范围分页列出收藏的曲目（供按源视图分页加载）。
+    pub async fn list_loved_tracks_by_source(
+        &self,
+        scope: TrackSourceScope,
+        offset: u32,
+        limit: u32,
+    ) -> Result<Vec<TrackRow>> {
+        self.query_loved_tracks(Some(scope), offset, limit).await
+    }
+
+    async fn query_loved_tracks(
+        &self,
+        scope: Option<TrackSourceScope>,
+        offset: u32,
+        limit: u32,
+    ) -> Result<Vec<TrackRow>> {
         if limit == 0 || limit > TrackQuery::MAX_LIMIT {
             return Err(LekisError::invalid(format!(
                 "limit must be 1..={}",
@@ -838,11 +857,16 @@ impl Library {
              LEFT JOIN album a ON a.id = t.album_id
              WHERE u.loved = 1
              ORDER BY t.title_sort_key, t.id
-             LIMIT ?1 OFFSET ?2"
+             LIMIT ? OFFSET ?"
         );
+        let (sql, mut args) = crate::catalog::scoped_query(scope, &sql);
+        args.push(limit.into());
+        args.push(offset.into());
         self.read(move |c| {
-            let mut stmt = c.prepare_cached(&crate::catalog::query(&sql)).db()?;
-            let rows = stmt.query_map(params![limit, offset], map_track_row).db()?;
+            let mut stmt = c.prepare_cached(&sql).db()?;
+            let rows = stmt
+                .query_map(rusqlite::params_from_iter(args), map_track_row)
+                .db()?;
             rows.collect::<rusqlite::Result<Vec<_>>>().db()
         })
         .await
@@ -859,16 +883,18 @@ impl Library {
         self.read(move |c| {
             let mut stmt = c
                 .prepare_cached(
-                    "SELECT f.id, tf.track_id, s.id, s.root_path, f.path
+                    "SELECT f.id, tf.track_id, s.id,
+                            COALESCE(NULLIF(TRIM(s.root_path), ''), json_extract(s.addresses_json, '$[0]'), ''),
+                            f.path
                      FROM file f
                      JOIN track_file tf ON tf.file_id = f.id
+                     JOIN track t ON t.id = tf.track_id
                      JOIN source s ON s.id = f.source_id
                      WHERE s.kind = 'local'
-                       AND f.unreadable = 0
-                       AND (f.replaygain_json IS NULL
-                            OR f.replaygain_json = ''
-                            OR f.replaygain_json = '{}'
-                            OR f.replaygain_json NOT LIKE '%track_gain_db%')
+                       AND f.scan_state <> 'error'
+                       AND (t.replaygain_json IS NULL
+                            OR NOT json_valid(t.replaygain_json)
+                            OR json_extract(t.replaygain_json, '$.track_gain_db') IS NULL)
                      GROUP BY f.id
                      ORDER BY f.id
                      LIMIT ?1",
@@ -890,7 +916,7 @@ impl Library {
         .await
     }
 
-    /// 写回单个文件的 EBU R128 / ReplayGain 响度测量结果（PLY-03）。
+    /// 写回单个文件关联曲目的 EBU R128 / ReplayGain 响度测量结果（PLY-03）。
     pub async fn update_file_replaygain(
         &self,
         file_id: i64,
@@ -898,10 +924,12 @@ impl Library {
     ) -> Result<()> {
         let json = serde_json::to_string(&rg)
             .map_err(|e| LekisError::internal(format!("serialize replaygain: {e}")))?;
+        let now = now_ms();
         self.write(move |c| {
             c.execute(
-                "UPDATE file SET replaygain_json = ?2 WHERE id = ?1",
-                params![file_id, json],
+                "UPDATE track SET replaygain_json = ?2, updated_at = ?3
+                 WHERE id IN (SELECT track_id FROM track_file WHERE file_id = ?1)",
+                params![file_id, json, now],
             )
             .db()?;
             Ok(())
@@ -1125,6 +1153,254 @@ mod tests {
             lib.most_played(0).await.unwrap_err().code,
             lekis_types::ErrorCode::InvalidArgument
         );
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn source_scoped_artists_genres_and_loved_are_paged() -> Result<()> {
+        let lib = temp_library("source-scoped-browse")?;
+        let local_src = lib
+            .add_source(SourceConfig {
+                id: None,
+                kind: SourceKind::Local,
+                name: "local".into(),
+                addresses: vec![],
+                root_path: "/local".into(),
+                credential_ref: None,
+                options: BTreeMap::new(),
+                enabled: true,
+            })
+            .await?;
+        let nas_src = lib
+            .add_source(SourceConfig {
+                id: None,
+                kind: SourceKind::Smb,
+                name: "nas".into(),
+                addresses: vec!["smb://nas/music".into()],
+                root_path: "music".into(),
+                credential_ref: None,
+                options: BTreeMap::new(),
+                enabled: true,
+            })
+            .await?;
+
+        lib.upsert_scanned(vec![
+            ScannedFile {
+                source_id: local_src,
+                path: "l1.flac".into(),
+                size: 10,
+                mtime_ms: 1,
+                tags: ScannedTags {
+                    title: "Local A".into(),
+                    artists: vec!["Alpha".into()],
+                    genres: vec!["Rock".into(), "Indie".into()],
+                    duration_ms: 1000,
+                    ..Default::default()
+                },
+            },
+            ScannedFile {
+                source_id: local_src,
+                path: "l2.flac".into(),
+                size: 10,
+                mtime_ms: 1,
+                tags: ScannedTags {
+                    title: "Local B".into(),
+                    artists: vec!["Beta".into()],
+                    genres: vec!["Rock".into()],
+                    duration_ms: 1000,
+                    ..Default::default()
+                },
+            },
+            ScannedFile {
+                source_id: nas_src,
+                path: "n1.flac".into(),
+                size: 10,
+                mtime_ms: 1,
+                tags: ScannedTags {
+                    title: "Nas C".into(),
+                    artists: vec!["Gamma".into()],
+                    genres: vec!["Jazz".into()],
+                    duration_ms: 1000,
+                    ..Default::default()
+                },
+            },
+        ])
+        .await?;
+
+        // 全部标红心，测试按源分页收藏列表。
+        for row in lib
+            .list_track_rows(TrackQuery {
+                sort: TrackSort::Title,
+                offset: 0,
+                limit: 10,
+            })
+            .await?
+        {
+            let uid = lib.get_track(row.id).await?.uid;
+            lib.set_loved(uid, true).await?;
+        }
+
+        let local_artists_p1 = lib
+            .list_artists_by_source(TrackSourceScope::Local, 0, 1)
+            .await?;
+        let local_artists_p2 = lib
+            .list_artists_by_source(TrackSourceScope::Local, 1, 1)
+            .await?;
+        assert_eq!(local_artists_p1.len(), 1);
+        assert_eq!(local_artists_p2.len(), 1);
+        assert_eq!(local_artists_p1[0].name, "Alpha");
+        assert_eq!(local_artists_p2[0].name, "Beta");
+
+        let nas_artists = lib
+            .list_artists_by_source(TrackSourceScope::Nas, 0, 10)
+            .await?;
+        assert_eq!(nas_artists.len(), 1);
+        assert_eq!(nas_artists[0].name, "Gamma");
+
+        let local_genres_p1 = lib
+            .list_genres_by_source(TrackSourceScope::Local, 0, 1)
+            .await?;
+        let local_genres_p2 = lib
+            .list_genres_by_source(TrackSourceScope::Local, 1, 1)
+            .await?;
+        assert_eq!(local_genres_p1.len(), 1);
+        assert_eq!(local_genres_p1[0].name, "Rock");
+        assert_eq!(local_genres_p1[0].track_count, 2);
+        assert_eq!(local_genres_p2.len(), 1);
+        assert_eq!(local_genres_p2[0].name, "Indie");
+        assert_eq!(local_genres_p2[0].track_count, 1);
+
+        let nas_genres = lib
+            .list_genres_by_source(TrackSourceScope::Nas, 0, 10)
+            .await?;
+        assert_eq!(nas_genres.len(), 1);
+        assert_eq!(nas_genres[0].name, "Jazz");
+
+        let local_loved_p1 = lib
+            .list_loved_tracks_by_source(TrackSourceScope::Local, 0, 1)
+            .await?;
+        let local_loved_p2 = lib
+            .list_loved_tracks_by_source(TrackSourceScope::Local, 1, 1)
+            .await?;
+        assert_eq!(local_loved_p1.len(), 1);
+        assert_eq!(local_loved_p1[0].title, "Local A");
+        assert_eq!(local_loved_p2.len(), 1);
+        assert_eq!(local_loved_p2[0].title, "Local B");
+
+        let nas_loved = lib
+            .list_loved_tracks_by_source(TrackSourceScope::Nas, 0, 10)
+            .await?;
+        assert_eq!(nas_loved.len(), 1);
+        assert_eq!(nas_loved[0].title, "Nas C");
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn local_files_missing_replaygain_queries_and_updates_track_table() -> Result<()> {
+        let dir = std::env::temp_dir().join(format!(
+            "lekis-tracks-rg-{}-{}",
+            std::process::id(),
+            now_ms()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let lib = Library::open(&dir.join("library.sqlite"))?;
+
+        // Local source with empty root_path falls back to addresses[0].
+        let local_src = lib
+            .add_source(lekis_types::SourceConfig {
+                id: None,
+                kind: lekis_types::SourceKind::Local,
+                name: "Local".into(),
+                addresses: vec!["/music/local".into()],
+                root_path: String::new(),
+                credential_ref: None,
+                options: Default::default(),
+                enabled: true,
+            })
+            .await?;
+        lib.upsert_scanned(vec![
+            crate::ScannedFile {
+                source_id: local_src,
+                path: "needs_rg.wav".into(),
+                size: 100,
+                mtime_ms: 1,
+                tags: crate::ScannedTags {
+                    title: "Needs RG".into(),
+                    artists: vec!["A".into()],
+                    replaygain: lekis_types::ReplayGain::default(),
+                    ..Default::default()
+                },
+            },
+            crate::ScannedFile {
+                source_id: local_src,
+                path: "has_rg.wav".into(),
+                size: 100,
+                mtime_ms: 1,
+                tags: crate::ScannedTags {
+                    title: "Has RG".into(),
+                    artists: vec!["A".into()],
+                    replaygain: lekis_types::ReplayGain {
+                        track_gain_db: Some(-4.2),
+                        track_peak: Some(0.85),
+                        ..Default::default()
+                    },
+                    ..Default::default()
+                },
+            },
+            crate::ScannedFile {
+                source_id: local_src,
+                path: "bad.wav".into(),
+                size: 100,
+                mtime_ms: 1,
+                tags: crate::ScannedTags {
+                    title: "Bad File".into(),
+                    artists: vec!["A".into()],
+                    ..Default::default()
+                },
+            },
+        ])
+        .await?;
+
+        // Mark bad.wav as unreadable (scan_state = 'error') so it is excluded.
+        let initial_pending = lib.list_local_files_missing_replaygain(10).await?;
+        let bad_file_id = initial_pending
+            .iter()
+            .find(|(_, _, _, _, rel)| rel == "bad.wav")
+            .unwrap()
+            .0;
+        lib.record_file_health(vec![(bad_file_id, Some("corrupt".into()))])
+            .await?;
+
+        let pending = lib.list_local_files_missing_replaygain(10).await?;
+        assert_eq!(pending.len(), 1);
+        let (file_id, track_id, source_id, root_path, rel_path) = &pending[0];
+        assert_eq!(*source_id, local_src);
+        assert_eq!(root_path, "/music/local");
+        assert_eq!(rel_path, "needs_rg.wav");
+
+        lib.update_file_replaygain(
+            *file_id,
+            lekis_types::ReplayGain {
+                track_gain_db: Some(-6.5),
+                track_peak: Some(0.92),
+                album_gain_db: None,
+                album_peak: None,
+            },
+        )
+        .await?;
+
+        let updated_files = lib.track_files(*track_id).await?;
+        assert_eq!(updated_files[0].replaygain.track_gain_db, Some(-6.5));
+        assert_eq!(updated_files[0].replaygain.track_peak, Some(0.92));
+
+        // After updating ReplayGain, no pending local files remain.
+        assert!(lib
+            .list_local_files_missing_replaygain(10)
+            .await?
+            .is_empty());
+
+        let _ = std::fs::remove_dir_all(&dir);
         Ok(())
     }
 }

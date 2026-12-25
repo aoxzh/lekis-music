@@ -2,7 +2,9 @@ import 'dart:io';
 
 import 'package:flutter/services.dart';
 
-const MethodChannel _androidChannel = MethodChannel('dev.lekis.lekis/discovery');
+const MethodChannel _androidChannel = MethodChannel(
+  'dev.lekis.lekis/discovery',
+);
 
 /// Opens an external `http` or `https` URL in the system browser.
 ///

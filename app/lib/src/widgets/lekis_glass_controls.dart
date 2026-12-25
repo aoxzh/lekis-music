@@ -110,11 +110,7 @@ class LekisSegmentedControl<T> extends StatelessWidget {
             icon: s.icon != null ? Icon(s.icon) : null,
             label: FittedBox(
               fit: BoxFit.scaleDown,
-              child: Text(
-                s.label,
-                maxLines: 1,
-                softWrap: false,
-              ),
+              child: Text(s.label, maxLines: 1, softWrap: false),
             ),
           ),
       ],

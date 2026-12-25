@@ -254,7 +254,7 @@ class _DesktopSettingsViewState extends ConsumerState<DesktopSettingsView> {
                 suffixIcon: _search.text.isEmpty
                     ? null
                     : IconButton(
-                        tooltip: context.l10n.pick('清除', 'Clear'),
+                        tooltip: context.l10n.arb.playlistClearSearch,
                         iconSize: 16,
                         onPressed: _search.clear,
                         icon: const Icon(Icons.close_rounded),

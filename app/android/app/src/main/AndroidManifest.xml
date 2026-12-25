@@ -80,6 +80,16 @@
                 <data android:mimeType="application/flac"/>
                 <data android:mimeType="application/x-flac"/>
             </intent-filter>
+            <!-- 从其他应用分享本地音频文件直接播放（对应 MainActivity.kt ACTION_SEND） -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <data android:mimeType="audio/*"/>
+                <data android:mimeType="application/ogg"/>
+                <data android:mimeType="application/x-ogg"/>
+                <data android:mimeType="application/flac"/>
+                <data android:mimeType="application/x-flac"/>
+            </intent-filter>
         </activity>
         <activity
             android:name=".VideoPageActivity"

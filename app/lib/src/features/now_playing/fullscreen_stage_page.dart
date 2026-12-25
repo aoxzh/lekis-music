@@ -16,6 +16,7 @@ import 'package:window_manager/window_manager.dart';
 import 'package:lekis/src/features/now_playing/lyrics_view.dart';
 import 'package:lekis/src/features/now_playing/now_playing_background.dart';
 import 'package:lekis/src/features/now_playing/now_playing_tint.dart';
+import 'package:lekis/src/features/now_playing/widgets/spectrum_visualizer.dart';
 import 'package:lekis/src/features/player/player_providers.dart';
 import 'package:lekis/src/features/player/widgets/current_track.dart';
 import 'package:lekis/src/features/player/widgets/player_controls.dart';
@@ -128,10 +129,7 @@ class _FullscreenStagePageState extends ConsumerState<FullscreenStagePage> {
     final l10n = context.l10n;
     final trackId = ref.watch(playbackProvider.select((s) => s.trackId));
     final palette = ref.watch(nowPlayingPaletteProvider(Brightness.dark));
-    final tint = NowPlayingTint.resolve(
-      palette,
-      Theme.of(context).colorScheme,
-    );
+    final tint = NowPlayingTint.resolve(palette, Theme.of(context).colorScheme);
     final stageTheme = lekisOnMediaTheme(
       scene: const Color(0xFF0A0B10),
       foreground: const Color(0xFFF6F7FB),
@@ -139,6 +137,7 @@ class _FullscreenStagePageState extends ConsumerState<FullscreenStagePage> {
       onAccent: tint.onPrimary,
     );
     final lowPower = MediaQuery.disableAnimationsOf(context);
+    final showSpectrum = ref.watch(spectrumVisualizerEnabledProvider);
     final size = MediaQuery.sizeOf(context);
     final wide = size.width >= 900;
 
@@ -148,8 +147,9 @@ class _FullscreenStagePageState extends ConsumerState<FullscreenStagePage> {
       onKeyEvent: _handleKey,
       child: MouseRegion(
         onHover: (_) => _revealChrome(),
-        cursor:
-            _chromeVisible ? SystemMouseCursors.basic : SystemMouseCursors.none,
+        cursor: _chromeVisible
+            ? SystemMouseCursors.basic
+            : SystemMouseCursors.none,
         child: GestureDetector(
           behavior: HitTestBehavior.translucent,
           onTap: _revealChrome,
@@ -227,6 +227,14 @@ class _FullscreenStagePageState extends ConsumerState<FullscreenStagePage> {
                                               alignment:
                                                   CrossAxisAlignment.center,
                                             ),
+                                            if (showSpectrum) ...[
+                                              const SizedBox(height: 18),
+                                              SpectrumVisualizer(
+                                                height: 56,
+                                                lowPower: lowPower,
+                                                accentColor: tint.primary,
+                                              ),
+                                            ],
                                           ],
                                         ),
                                       ),
@@ -244,19 +252,17 @@ class _FullscreenStagePageState extends ConsumerState<FullscreenStagePage> {
                               )
                             : LayoutBuilder(
                                 builder: (context, constraints) {
-                                  final artSide =
-                                      (constraints.maxHeight * 0.34).clamp(
-                                        88.0,
-                                        220.0,
-                                      );
+                                  final artSide = (constraints.maxHeight * 0.34)
+                                      .clamp(88.0, 220.0);
                                   return Column(
                                     children: [
                                       SizedBox.square(
                                         dimension: artSide,
                                         child: DecoratedBox(
                                           decoration: BoxDecoration(
-                                            borderRadius:
-                                                BorderRadius.circular(20),
+                                            borderRadius: BorderRadius.circular(
+                                              20,
+                                            ),
                                             boxShadow: [
                                               BoxShadow(
                                                 color: Colors.black.withValues(
@@ -276,6 +282,14 @@ class _FullscreenStagePageState extends ConsumerState<FullscreenStagePage> {
                                       const CurrentTrackText(
                                         alignment: CrossAxisAlignment.center,
                                       ),
+                                      if (showSpectrum) ...[
+                                        const SizedBox(height: 8),
+                                        SpectrumVisualizer(
+                                          height: 40,
+                                          lowPower: lowPower,
+                                          accentColor: tint.primary,
+                                        ),
+                                      ],
                                       const SizedBox(height: 12),
                                       Expanded(
                                         child: LyricsView(
@@ -290,7 +304,7 @@ class _FullscreenStagePageState extends ConsumerState<FullscreenStagePage> {
                               ),
                       ),
                     ),
-                    // 顶部退出全屏磨砂浮条（位于 SafeArea 内，静止自动淡出）
+                    // 顶部退出全屏 + 频谱开关磨砂浮条（位于 SafeArea 内，静止自动淡出）
                     SafeArea(
                       child: Align(
                         alignment: Alignment.topRight,
@@ -301,57 +315,138 @@ class _FullscreenStagePageState extends ConsumerState<FullscreenStagePage> {
                             opacity: _chromeVisible ? 1 : 0,
                             child: IgnorePointer(
                               ignoring: !_chromeVisible,
-                              child: ClipRRect(
-                                borderRadius:
-                                    BorderRadius.circular(LekisRadius.pill),
-                                child: BackdropFilter(
-                                  filter: ImageFilter.blur(
-                                    sigmaX: 16,
-                                    sigmaY: 16,
-                                  ),
-                                  child: Material(
-                                    color: Colors.black.withValues(alpha: 0.40),
-                                    shape: StadiumBorder(
-                                      side: BorderSide(
-                                        color: Colors.white.withValues(
-                                          alpha: 0.18,
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  ClipRRect(
+                                    borderRadius: BorderRadius.circular(
+                                      LekisRadius.pill,
+                                    ),
+                                    child: BackdropFilter(
+                                      filter: ImageFilter.blur(
+                                        sigmaX: 16,
+                                        sigmaY: 16,
+                                      ),
+                                      child: Material(
+                                        color: showSpectrum
+                                            ? tint.primary.withValues(
+                                                alpha: 0.35,
+                                              )
+                                            : Colors.black.withValues(
+                                                alpha: 0.40,
+                                              ),
+                                        shape: StadiumBorder(
+                                          side: BorderSide(
+                                            color: Colors.white.withValues(
+                                              alpha: 0.18,
+                                            ),
+                                          ),
+                                        ),
+                                        child: InkWell(
+                                          key: const ValueKey(
+                                            'fullscreen-stage.spectrum-toggle',
+                                          ),
+                                          customBorder: const StadiumBorder(),
+                                          onTap: () => ref
+                                              .read(
+                                                spectrumVisualizerEnabledProvider
+                                                    .notifier,
+                                              )
+                                              .toggle(),
+                                          child: Padding(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 12,
+                                              vertical: 9,
+                                            ),
+                                            child: Row(
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: [
+                                                const Icon(
+                                                  Icons.equalizer_rounded,
+                                                  size: 18,
+                                                  color: Colors.white,
+                                                ),
+                                                const SizedBox(width: 6),
+                                                Text(
+                                                  l10n.pick(
+                                                    '频谱',
+                                                    'Spectrum',
+                                                    zhTw: '頻譜',
+                                                    ja: 'スペクトラム',
+                                                  ),
+                                                  style: const TextStyle(
+                                                    fontSize: 13,
+                                                    fontWeight: FontWeight.w600,
+                                                    color: Colors.white,
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
                                         ),
                                       ),
                                     ),
-                                    child: InkWell(
-                                      customBorder: const StadiumBorder(),
-                                      onTap: () => Navigator.of(context).pop(),
-                                      child: Padding(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 14,
-                                          vertical: 9,
+                                  ),
+                                  const SizedBox(width: 10),
+                                  ClipRRect(
+                                    borderRadius: BorderRadius.circular(
+                                      LekisRadius.pill,
+                                    ),
+                                    child: BackdropFilter(
+                                      filter: ImageFilter.blur(
+                                        sigmaX: 16,
+                                        sigmaY: 16,
+                                      ),
+                                      child: Material(
+                                        color: Colors.black.withValues(
+                                          alpha: 0.40,
                                         ),
-                                        child: Row(
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: [
-                                            const Icon(
-                                              Icons.fullscreen_exit_rounded,
-                                              size: 18,
-                                              color: Colors.white,
+                                        shape: StadiumBorder(
+                                          side: BorderSide(
+                                            color: Colors.white.withValues(
+                                              alpha: 0.18,
                                             ),
-                                            const SizedBox(width: 6),
-                                            Text(
-                                              l10n.pick(
-                                                '退出全屏 (Esc)',
-                                                'Exit Fullscreen (Esc)',
-                                              ),
-                                              style: const TextStyle(
-                                                fontSize: 13,
-                                                fontWeight: FontWeight.w600,
-                                                color: Colors.white,
-                                              ),
+                                          ),
+                                        ),
+                                        child: InkWell(
+                                          customBorder: const StadiumBorder(),
+                                          onTap: () =>
+                                              Navigator.of(context).pop(),
+                                          child: Padding(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 14,
+                                              vertical: 9,
                                             ),
-                                          ],
+                                            child: Row(
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: [
+                                                const Icon(
+                                                  Icons.fullscreen_exit_rounded,
+                                                  size: 18,
+                                                  color: Colors.white,
+                                                ),
+                                                const SizedBox(width: 6),
+                                                Text(
+                                                  l10n.pick(
+                                                    '退出全屏 (Esc)',
+                                                    'Exit Fullscreen (Esc)',
+                                                    zhTw: '退出全螢幕 (Esc)',
+                                                    ja: '全画面を終了 (Esc)',
+                                                  ),
+                                                  style: const TextStyle(
+                                                    fontSize: 13,
+                                                    fontWeight: FontWeight.w600,
+                                                    color: Colors.white,
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
                                         ),
                                       ),
                                     ),
                                   ),
-                                ),
+                                ],
                               ),
                             ),
                           ),
@@ -370,15 +465,17 @@ class _FullscreenStagePageState extends ConsumerState<FullscreenStagePage> {
                             child: IgnorePointer(
                               ignoring: !_chromeVisible,
                               child: ConstrainedBox(
-                                constraints:
-                                    const BoxConstraints(maxWidth: 680),
+                                constraints: const BoxConstraints(
+                                  maxWidth: 680,
+                                ),
                                 child: Padding(
                                   padding: const EdgeInsets.symmetric(
                                     horizontal: 20,
                                   ),
                                   child: ClipRRect(
-                                    borderRadius:
-                                        BorderRadius.circular(LekisRadius.lg),
+                                    borderRadius: BorderRadius.circular(
+                                      LekisRadius.lg,
+                                    ),
                                     child: BackdropFilter(
                                       filter: ImageFilter.blur(
                                         sigmaX: 20,

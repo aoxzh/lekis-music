@@ -265,7 +265,9 @@ void main() {
     });
   });
 
-  testWidgets('default mixer lock is not described as bit-perfect', (tester) async {
+  testWidgets('default mixer lock is not described as bit-perfect', (
+    tester,
+  ) async {
     final api = _FakeUsbApi(
       _status(
         enabled: true,

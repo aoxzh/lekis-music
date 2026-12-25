@@ -11,7 +11,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../l10n/app_l10n.dart';
 import '../../bridge/dto.dart';
-import '../../shell/tab_bar_style.dart';
 import '../../theme/theme.dart';
 import '../../widgets/liquid_glass.dart';
 import 'connect_active.dart';
@@ -66,7 +65,6 @@ class ConnectRemoteMiniPlayer extends ConsumerWidget {
     if (device == null) return const SizedBox.shrink();
     final colors = context.lekisColors;
     final theme = Theme.of(context);
-    final flat = ref.watch(tabBarStyleProvider).resolved == TabBarStyle.flat;
     final track = state?.track;
     final playing = state?.state == PlaybackStateDto.playing;
     final duration = state?.durationMs.toInt() ?? 0;
@@ -98,8 +96,6 @@ class ConnectRemoteMiniPlayer extends ConsumerWidget {
         onTap: () => openRemoteControl(context, device.deviceId),
         child: LekisGlassCapsule(
           radius: LekisRadius.miniPlayer,
-          flat: flat,
-          enableLens: !MediaQuery.disableAnimationsOf(context),
           child: Material(
             type: MaterialType.transparency,
             child: SizedBox(
@@ -173,8 +169,8 @@ class ConnectRemoteMiniPlayer extends ConsumerWidget {
                         IconButton(
                           key: const ValueKey('connect.remote-mini.toggle'),
                           tooltip: playing
-                              ? context.l10n.pick('暂停', 'Pause')
-                              : context.l10n.pick('播放', 'Play'),
+                              ? context.l10n.arb.actionPause
+                              : context.l10n.arb.actionPlay,
                           onPressed: track == null
                               ? null
                               : () => _toggle(ref, device.deviceId),
@@ -261,8 +257,8 @@ class ConnectRemoteStrip extends ConsumerWidget {
                 ),
                 IconButton(
                   tooltip: playing
-                      ? context.l10n.pick('暂停', 'Pause')
-                      : context.l10n.pick('播放', 'Play'),
+                      ? context.l10n.arb.actionPause
+                      : context.l10n.arb.actionPlay,
                   visualDensity: VisualDensity.compact,
                   onPressed: track == null
                       ? null
@@ -303,7 +299,6 @@ class _SpatialMemberMiniPlayer extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.lekisColors;
     final theme = Theme.of(context);
-    final flat = ref.watch(tabBarStyleProvider).resolved == TabBarStyle.flat;
     const art = LekisSizes.miniPlayerHeight - LekisSpacing.sm * 2;
     final hostName = spatial.hostName ?? 'Lekis';
     final role = spatial.localRole ?? SpatialRoleDto.fullStereo;
@@ -322,8 +317,6 @@ class _SpatialMemberMiniPlayer extends ConsumerWidget {
         onTap: () => showSpatialGroupSheet(context, ref),
         child: LekisGlassCapsule(
           radius: LekisRadius.miniPlayer,
-          flat: flat,
-          enableLens: !MediaQuery.disableAnimationsOf(context),
           child: Material(
             type: MaterialType.transparency,
             child: SizedBox(

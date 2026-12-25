@@ -20,10 +20,10 @@ import 'video_target.dart';
 bool get supportsVideo => !kIsWeb;
 
 String watchVideoLabel(BuildContext context) =>
-    context.l10n.pick('观看视频', 'Watch video');
+    context.l10n.arb.playerWatchVideo;
 
 String openVideoInBrowserLabel(BuildContext context) =>
-    context.l10n.pick('在浏览器打开视频', 'Open video in browser');
+    context.l10n.arb.playerOpenVideoInBrowser;
 
 bool videoEnabled(WidgetRef ref) =>
     ref.watch(settingProvider(SettingKeys.video)).value != 'false';
@@ -172,47 +172,29 @@ Future<void> watchTrackVideo(
         ..hideCurrentSnackBar()
         ..showSnackBar(
           SnackBar(
-            content: Text(
-              context.l10n.pick('视频已在应用内打开', 'Video opened in the app'),
-            ),
+            content: Text(context.l10n.arb.playerVideoOpenedInTheApp),
             duration: const Duration(seconds: 6),
             action: SnackBarAction(
-              label: context.l10n.pick('在浏览器打开', 'Open in browser'),
+              label: context.l10n.arb.playerOpenInBrowser,
               onPressed: () => unawaited(openExternalUrl(video.url)),
             ),
           ),
         );
     } else if (result == VideoOpenResult.external && context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            context.l10n.pick(
-              '应用内播放器不可用，已在浏览器打开',
-              'The in-app player is unavailable; opened in your browser',
-            ),
-          ),
-        ),
+        SnackBar(content: Text(context.l10n.arb.playerTheInAppPlayerIs)),
       );
     }
   } catch (_) {
     if (!context.mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          context.l10n.pick(
-            '视频暂时无法打开，请稍后再试',
-            'Could not open the video. Please try again.',
-          ),
-        ),
-      ),
+      SnackBar(content: Text(context.l10n.arb.playerCouldNotOpenTheVideo)),
     );
   }
 }
 
 void _noVideo(BuildContext context) {
   ScaffoldMessenger.of(context).showSnackBar(
-    SnackBar(
-      content: Text(context.l10n.pick('这首歌没有视频', 'No video for this track')),
-    ),
+    SnackBar(content: Text(context.l10n.arb.playerNoVideoForThisTrack)),
   );
 }

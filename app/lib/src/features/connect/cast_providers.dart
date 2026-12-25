@@ -154,6 +154,30 @@ class CastNotifier extends Notifier<CastUiState> {
     }
   }
 
+  /// 投放队列切到下一首。
+  Future<void> next() async {
+    if (state.active == null || state.busy) return;
+    state = state.copyWith(busy: true, clearError: true);
+    try {
+      final updated = await cast_api.castNext();
+      state = state.copyWith(busy: false, active: updated);
+    } catch (e) {
+      state = state.copyWith(busy: false, error: e);
+    }
+  }
+
+  /// 投放队列切到上一首。
+  Future<void> previous() async {
+    if (state.active == null || state.busy) return;
+    state = state.copyWith(busy: true, clearError: true);
+    try {
+      final updated = await cast_api.castPrevious();
+      state = state.copyWith(busy: false, active: updated);
+    } catch (e) {
+      state = state.copyWith(busy: false, error: e);
+    }
+  }
+
   /// 停止当前投放。
   Future<void> stop() async {
     if (state.busy) return;

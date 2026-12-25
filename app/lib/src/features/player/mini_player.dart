@@ -15,7 +15,6 @@ import 'package:lekis/src/features/player/player_providers.dart';
 import 'package:lekis/src/features/player/widgets/current_track.dart';
 import 'package:lekis/src/features/player/widgets/player_controls.dart';
 import 'package:lekis/src/l10n/app_l10n.dart';
-import 'package:lekis/src/shell/tab_bar_style.dart';
 import 'package:lekis/src/theme/theme.dart';
 import 'package:lekis/src/widgets/liquid_glass.dart';
 import 'package:material_ui/material_ui.dart';
@@ -31,7 +30,7 @@ const double _skipVelocity = 600;
 /// under the content (medium windows).
 ///
 /// It is a slimmer twin of the floating tab bar: the same capsule material
-/// ([LekisGlassCapsule], liquid or flat per [tabBarStyleProvider]), fully
+/// ([LekisGlassCapsule]), fully
 /// rounded ends, 8 dp margins and a hairline adaptive progress line.
 ///
 /// * tap → opens Now Playing, growing out of this card;
@@ -219,17 +218,14 @@ class _MiniPlayerState extends ConsumerState<MiniPlayer>
         key: const ValueKey('mini-player.semantics'),
         container: true,
         button: true,
-        label: context.l10n.pick(
-          '迷你播放器，轻点打开正在播放，左右滑动切歌',
-          'Mini player, tap to open Now Playing, swipe left or right to skip',
-        ),
+        label: context.l10n.arb.playerMiniPlayerTapToOpen,
         onTap: () => openNowPlaying(context),
         customSemanticsActions: {
           CustomSemanticsAction(
-            label: context.l10n.pick('上一首', 'Previous'),
+            label: context.l10n.arb.nowPlayingPrevious,
           ): () =>
               ref.read(playerActionsProvider).previous(),
-          CustomSemanticsAction(label: context.l10n.pick('下一首', 'Next')): () =>
+          CustomSemanticsAction(label: context.l10n.arb.nowPlayingNext2): () =>
               ref.read(playerActionsProvider).next(),
         },
         child: GestureDetector(
@@ -330,7 +326,6 @@ class MiniPlayerFace extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.lekisColors;
-    final flat = ref.watch(tabBarStyleProvider).resolved == TabBarStyle.flat;
     final tint = NowPlayingTint.resolve(
       ref.watch(nowPlayingPaletteProvider(Theme.of(context).brightness)),
       Theme.of(context).colorScheme,
@@ -383,8 +378,6 @@ class MiniPlayerFace extends ConsumerWidget {
     return LekisGlassCapsule(
       key: cardKey,
       radius: LekisRadius.miniPlayer,
-      flat: flat,
-      enableLens: !MediaQuery.disableAnimationsOf(context),
       child: Material(
         type: MaterialType.transparency,
         child: SizedBox(
@@ -420,7 +413,7 @@ class _MiniProgressBar extends ConsumerWidget {
     final progress = ref.watch(progressProvider);
     final colors = context.lekisColors;
     return Semantics(
-      label: context.l10n.pick('播放进度', 'Playback progress'),
+      label: context.l10n.arb.playerPlaybackProgress,
       value: '${(progress * 100).round()}%',
       child: SizedBox(
         height: LekisSpacing.xxs,

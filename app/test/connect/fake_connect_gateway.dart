@@ -212,10 +212,10 @@ class FakeConnectGateway implements ConnectGateway {
             name: m.deviceId == 'self'
                 ? '我的手机'
                 : _devices
-                      .where((d) => d.deviceId == m.deviceId)
-                      .map((d) => d.name)
-                      .firstOrNull ??
-                    m.deviceId,
+                          .where((d) => d.deviceId == m.deviceId)
+                          .map((d) => d.name)
+                          .firstOrNull ??
+                      m.deviceId,
             platform: 'windows',
             isLocal: m.deviceId == 'self',
             role: m.role,

@@ -6,16 +6,16 @@ import 'strings.dart';
 
 /// 插件类型的本地化名称。
 String pluginKindLabel(String kind) => switch (kind) {
-  'source' => L10n.tr('音源', 'Source'),
-  'lyrics' => L10n.tr('歌词', 'Lyrics'),
-  'artwork' => L10n.tr('封面', 'Artwork'),
-  'metadata' => L10n.tr('元数据', 'Metadata'),
-  'scrobbler' => L10n.tr('听歌记录', 'Scrobbler'),
-  'playlist_importer' => L10n.tr('歌单导入', 'Playlist Importer'),
-  'theme' => L10n.tr('主题', 'Theme'),
-  'lyrics_style' => L10n.tr('歌词样式', 'Lyrics Style'),
-  'visualizer' => L10n.tr('可视化', 'Visualizer'),
-  'video' => L10n.tr('视频播放', 'Video'),
+  'source' => L10n.arb.pluginSource,
+  'lyrics' => L10n.arb.enrichKindLyrics,
+  'artwork' => L10n.arb.enrichKindArtwork,
+  'metadata' => L10n.arb.pluginMetadata,
+  'scrobbler' => L10n.arb.pluginScrobbler,
+  'playlist_importer' => L10n.arb.pluginPlaylistImporter,
+  'theme' => L10n.arb.settingsTheme,
+  'lyrics_style' => L10n.arb.settingsLyricsStage,
+  'visualizer' => L10n.arb.pluginVisualizer,
+  'video' => L10n.arb.pluginVideo,
   _ => kind.isEmpty ? PluginStrings.invalidManifest : kind,
 };
 
@@ -28,8 +28,8 @@ String pluginKindsLabel(List<String> kinds) => kinds.isEmpty
 String pluginRuntimeLabel(String runtime) => switch (runtime) {
   'js' => 'JavaScript',
   'wasm' => 'WebAssembly',
-  'rule' => L10n.tr('声明式规则', 'Declarative Rule'),
-  'none' => L10n.tr('无代码（主题）', 'No Code (Theme)'),
+  'rule' => L10n.arb.pluginDeclarativeRule,
+  'none' => L10n.arb.pluginNoCodeTheme,
   _ => runtime.isEmpty ? PluginStrings.invalidManifest : runtime,
 };
 
@@ -52,7 +52,7 @@ String pluginPermissionSummary(PluginPermissionsDto permissions) {
     parts.add('${PluginStrings.process}：${permissions.process.join('、')}');
   }
   if (permissions.nativeAndroid) {
-    parts.add(L10n.tr('Android 原生扩展', 'Android native extension'));
+    parts.add(L10n.arb.pluginAndroidNativeExtension);
   }
   if (permissions.webSignIn) parts.add(PluginStrings.webSignIn);
   final storage = _storageLabel(permissions.storageKb);

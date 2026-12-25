@@ -103,10 +103,7 @@ Widget _host({
     child: MaterialApp(
       theme: lekisDarkTheme(),
       home: MediaQuery(
-        data: MediaQueryData(
-          size: size,
-          disableAnimations: disableAnimations,
-        ),
+        data: MediaQueryData(size: size, disableAnimations: disableAnimations),
         child: const NowPlayingPage(),
       ),
     ),
@@ -177,10 +174,16 @@ void main() {
           NowPlayingStyle.cdPlayer,
         );
         expect(find.byKey(const ValueKey('cd-player.view')), findsOneWidget);
-        expect(find.byKey(const ValueKey('cd-player.key.play')), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('cd-player.key.play')),
+          findsOneWidget,
+        );
         expect(find.byKey(const ValueKey('cd-player.volume')), findsOneWidget);
         expect(find.byKey(const ValueKey('cd-player.lcd')), findsOneWidget);
-        expect(find.byKey(const ValueKey('cd-player.progress')), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('cd-player.progress')),
+          findsOneWidget,
+        );
 
         // 交互测试：点击 LCD 切换剩余时间、切换桌面材质、直接点掀开盖缘合盖并再点亚克力盖掀开
         await tester.tap(find.byKey(const ValueKey('cd-player.lcd')));

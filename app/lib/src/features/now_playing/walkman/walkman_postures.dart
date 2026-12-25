@@ -1,8 +1,10 @@
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:lekis/src/features/now_playing/now_playing_style_menu.dart';
+import 'package:lekis/src/features/player/player_providers.dart';
 import 'package:lekis/src/l10n/app_l10n.dart';
 import 'package:lekis/src/layout/fold.dart';
 
@@ -40,9 +42,6 @@ class WalkmanViewModel {
     required this.vu,
     required this.title,
     required this.artist,
-    required this.positionMs,
-    required this.durationMs,
-    required this.volume,
     required this.canGoNext,
     required this.keySounds,
     required this.haptics,
@@ -75,9 +74,6 @@ class WalkmanViewModel {
   final WalkmanVuController vu;
   final String title;
   final String artist;
-  final int positionMs;
-  final int durationMs;
-  final double volume;
   final bool canGoNext;
   final bool keySounds;
   final bool haptics;
@@ -150,7 +146,7 @@ class CoverWalkmanLayout extends StatelessWidget {
                       children: [
                         IconButton(
                           key: const ValueKey('now-playing.top-bar.close'),
-                          tooltip: l10n.pick('关闭', 'Close'),
+                          tooltip: l10n.arb.connectClose,
                           style: btnStyle,
                           onPressed: vm.onClose,
                           color: WalkmanColors.engrave,
@@ -196,10 +192,7 @@ class CoverWalkmanLayout extends StatelessWidget {
                         ),
                         IconButton(
                           key: const ValueKey('walkman.exit'),
-                          tooltip: l10n.pick(
-                            '返回常规播放页',
-                            'Back to standard player',
-                          ),
+                          tooltip: l10n.arb.nowPlayingBackToStandardPlayer,
                           style: btnStyle,
                           onPressed: vm.onExitWalkman,
                           color: WalkmanColors.engrave,
@@ -244,17 +237,22 @@ class CoverWalkmanLayout extends StatelessWidget {
                                       padding: const EdgeInsets.symmetric(
                                         horizontal: 8,
                                       ),
-                                      child: WalkmanTapeWindow(
-                                        reels: vm.reels,
-                                        title: vm.title,
-                                        artist: vm.artist,
-                                        shellColor: vm.shellColor,
-                                        accentColor: vm.accentColor,
-                                        coverImage: vm.coverImage,
-                                        vertical: true,
-                                        backlit: vm.transport.isMoving,
-                                        insertProgress: vm.insertProgress,
-                                        popProgress: vm.popProgress,
+                                      child: RepaintBoundary(
+                                        child: Semantics(
+                                          label: vm.displayLabel,
+                                          child: WalkmanTapeWindow(
+                                            reels: vm.reels,
+                                            title: vm.title,
+                                            artist: vm.artist,
+                                            shellColor: vm.shellColor,
+                                            accentColor: vm.accentColor,
+                                            coverImage: vm.coverImage,
+                                            vertical: true,
+                                            backlit: vm.transport.isMoving,
+                                            insertProgress: vm.insertProgress,
+                                            popProgress: vm.popProgress,
+                                          ),
+                                        ),
                                       ),
                                     ),
                                     Positioned(

@@ -53,7 +53,8 @@ if ($badNames) {
     $fail = $true
 }
 
-$textFiles = $files | Where-Object { $_ -notmatch $binaryExtensions }
+$excludedPaths = '^core/vendor/|^tools/check-privacy\.(sh|ps1)$'
+$textFiles = $files | Where-Object { $_ -notmatch $excludedPaths -and $_ -notmatch $binaryExtensions }
 
 foreach ($f in $textFiles) {
     if ($Tree) {

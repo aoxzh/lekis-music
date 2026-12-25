@@ -31,14 +31,13 @@ fn permitted_url(permissions: &Permissions, raw: &str) -> Result<url::Url> {
     Ok(url)
 }
 
-async fn download_image(permissions: &Permissions, raw: &str) -> Result<Vec<u8>> {
+async fn download_image(
+    client: &reqwest::Client,
+    permissions: &Permissions,
+    raw: &str,
+) -> Result<Vec<u8>> {
     let mut target = permitted_url(permissions, raw)?;
     // Validate every redirect against the same manifest. Never inherit source credentials.
-    let client = reqwest::Client::builder()
-        .redirect(reqwest::redirect::Policy::none())
-        .timeout(Duration::from_secs(8))
-        .build()
-        .map_err(|_| LekisError::internal("封面客户端初始化失败"))?;
     for _ in 0..=4 {
         let mut response = client
             .get(target.clone())
@@ -298,9 +297,10 @@ impl PluginManager {
             .acquire()
             .await
             .map_err(|_| LekisError::internal("封面下载任务已停止"))?;
+        let client = self.artwork_http_client()?;
         let raw = tokio::time::timeout(
             Duration::from_secs(12),
-            download_image(&permissions, &reference.url),
+            download_image(client, &permissions, &reference.url),
         )
         .await
         .map_err(|_| LekisError::not_found("封面下载超时"))??;
@@ -709,15 +709,20 @@ mod tests {
         let (base, _, server) = image_server().await;
         let manifest = PluginManifest::parse(r#"{"id":"dev.test.image","name":"Image","version":"1.0.0","apiVersion":"1.0","minAppVersion":"0.1.0","runtime":"js","entry":"index.js","kinds":["source"],"permissions":{"network":["127.0.0.1"]}}"#).unwrap();
         let permissions = Permissions::new(&manifest.permissions, &[]);
+        let client = reqwest::Client::builder()
+            .redirect(reqwest::redirect::Policy::none())
+            .timeout(Duration::from_secs(8))
+            .build()
+            .unwrap();
         assert_eq!(
-            download_image(&permissions, &format!("{base}/redirect"))
+            download_image(&client, &permissions, &format!("{base}/redirect"))
                 .await
                 .unwrap_err()
                 .code,
             ErrorCode::Unsupported
         );
         assert_eq!(
-            download_image(&permissions, &format!("{base}/bad"))
+            download_image(&client, &permissions, &format!("{base}/bad"))
                 .await
                 .unwrap_err()
                 .code,

@@ -65,7 +65,7 @@ class _ReportProblemPageState extends ConsumerState<ReportProblemPage> {
     var environment = await collectDiagnosticsEnvironment(
       coreVersion: info.coreVersion,
       uiProfile: UiProfile.current.formFactor.name,
-      appLanguage: L10n.isEnglishActive ? 'en-US' : 'zh-CN',
+      appLanguage: L10n.activeLocaleTag,
       windowClass: context.widthClass.name,
       outputMode: output,
       sources: sources,

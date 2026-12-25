@@ -23,130 +23,127 @@ class _AudioOutputSection extends ConsumerWidget {
         ? '${SettingsStrings.modeExclusive} (Beta)'
         : SettingsStrings.modeExclusive;
     final exclusiveHint = isMac
-        ? '${SettingsStrings.modeExclusiveHint}（macOS CoreAudio 自动切换采样率当前为 Beta 实验特性）'
+        ? '${SettingsStrings.modeExclusiveHint}${context.l10n.pick('（macOS CoreAudio 自动切换采样率当前为 Beta 实验特性）', ' (macOS CoreAudio auto sample-rate switching is currently Beta)', zhTw: '（macOS CoreAudio 自動切換取樣率目前為 Beta 實驗特性）', ja: '（macOS CoreAudio の自動サンプルレート切替は現在ベータ機能です）')}'
         : SettingsStrings.modeExclusiveHint;
-    final rgAutoLabel = context.l10n.pick('智能 (Auto)', 'Auto');
-    if (UiProfile.current.desktopSettings) {
-      return SettingsSection(
-        title: SettingsStrings.audioOutput,
-        children: [
-          ...usbTiles,
-          if (!usbOwnsMode)
-            SettingsDropdownTile<OutputModeDto>(
-              key: const ValueKey('audio.mode'),
-              icon: Icons.graphic_eq_rounded,
-              title: isMac
-                  ? '${SettingsStrings.outputMode} (Beta)'
-                  : SettingsStrings.outputMode,
-              subtitle: output.mode == OutputModeDto.exclusive
-                  ? exclusiveHint
-                  : output.exclusiveSupported
-                  ? SettingsStrings.modeSharedHint
-                  : '${SettingsStrings.modeSharedHint}${SettingsStrings.exclusiveUnsupported}。',
-              value: output.mode,
-              choices: [
-                SettingsChoice(
-                  OutputModeDto.shared,
-                  SettingsStrings.modeShared,
-                ),
-                SettingsChoice(
-                  OutputModeDto.exclusive,
-                  exclusiveLabel,
-                  enabled: output.exclusiveSupported,
-                ),
-              ],
-              onChanged: (m) =>
-                  settingsGuard(context, () => notifier.setMode(m)),
-            ),
-          SettingsDropdownTile<ReplayGainMode>(
-            key: const ValueKey('audio.replaygain'),
-            icon: Icons.equalizer_rounded,
-            title: SettingsStrings.replayGain,
-            subtitle: SettingsStrings.replayGainHint,
-            value: replayGain,
-            choices: [
-              SettingsChoice(ReplayGainMode.auto, rgAutoLabel),
-              SettingsChoice(ReplayGainMode.track, SettingsStrings.rgTrack),
-              SettingsChoice(ReplayGainMode.album, SettingsStrings.rgAlbum),
-              SettingsChoice(ReplayGainMode.off, SettingsStrings.rgOff),
-            ],
-            onChanged: (m) => settingsGuard(
-              context,
-              () => ref
-                  .read(settingProvider(SettingKeys.replayGain).notifier)
-                  .set(m.storageValue),
-            ),
-          ),
-          const _LoudnessScanTile(),
-        ],
-      );
-    }
+    final rgAutoLabel = context.l10n.pick(
+      '智能 (Auto)',
+      'Auto',
+      zhTw: '智慧 (Auto)',
+      ja: '自動 (Auto)',
+    );
+    final desktop = UiProfile.current.desktopSettings;
+    final modeTitle = isMac
+        ? '${SettingsStrings.outputMode} (Beta)'
+        : SettingsStrings.outputMode;
+    void setRg(ReplayGainMode m) => settingsGuard(
+      context,
+      () => ref
+          .read(settingProvider(SettingKeys.replayGain).notifier)
+          .set(m.storageValue),
+    );
     return SettingsSection(
       title: SettingsStrings.audioOutput,
       children: [
         ...usbTiles,
         if (!usbOwnsMode)
-          SettingsBlockTile(
-            key: const ValueKey('audio.mode'),
-            icon: Icons.graphic_eq_rounded,
-            title: isMac
-                ? '${SettingsStrings.outputMode} (Beta)'
-                : SettingsStrings.outputMode,
-            hint: output.mode == OutputModeDto.exclusive
-                ? exclusiveHint
-                : output.exclusiveSupported
-                ? '${SettingsStrings.modeSharedHint}\n$exclusiveHint'
-                : '${SettingsStrings.modeSharedHint}\n${SettingsStrings.exclusiveUnsupported}',
-            child: LekisSegmentedControl<OutputModeDto>(
-              segments: [
-                LekisSegmentItem(
-                  value: OutputModeDto.shared,
-                  label: SettingsStrings.modeShared,
-                  icon: Icons.speaker_group_outlined,
+          desktop
+              ? SettingsDropdownTile<OutputModeDto>(
+                  key: const ValueKey('audio.mode'),
+                  icon: Icons.graphic_eq_rounded,
+                  title: modeTitle,
+                  subtitle: output.mode == OutputModeDto.exclusive
+                      ? exclusiveHint
+                      : output.exclusiveSupported
+                      ? SettingsStrings.modeSharedHint
+                      : '${SettingsStrings.modeSharedHint}${SettingsStrings.exclusiveUnsupported}。',
+                  value: output.mode,
+                  choices: [
+                    SettingsChoice(
+                      OutputModeDto.shared,
+                      SettingsStrings.modeShared,
+                    ),
+                    SettingsChoice(
+                      OutputModeDto.exclusive,
+                      exclusiveLabel,
+                      enabled: output.exclusiveSupported,
+                    ),
+                  ],
+                  onChanged: (m) =>
+                      settingsGuard(context, () => notifier.setMode(m)),
+                )
+              : SettingsBlockTile(
+                  key: const ValueKey('audio.mode'),
+                  icon: Icons.graphic_eq_rounded,
+                  title: modeTitle,
+                  hint: output.mode == OutputModeDto.exclusive
+                      ? exclusiveHint
+                      : output.exclusiveSupported
+                      ? '${SettingsStrings.modeSharedHint}\n$exclusiveHint'
+                      : '${SettingsStrings.modeSharedHint}\n${SettingsStrings.exclusiveUnsupported}',
+                  child: LekisSegmentedControl<OutputModeDto>(
+                    segments: [
+                      LekisSegmentItem(
+                        value: OutputModeDto.shared,
+                        label: SettingsStrings.modeShared,
+                        icon: Icons.speaker_group_outlined,
+                      ),
+                      LekisSegmentItem(
+                        value: OutputModeDto.exclusive,
+                        label: exclusiveLabel,
+                        icon: Icons.graphic_eq,
+                        enabled: output.exclusiveSupported,
+                      ),
+                    ],
+                    selected: output.mode,
+                    onSelected: (m) =>
+                        settingsGuard(context, () => notifier.setMode(m)),
+                  ),
                 ),
-                LekisSegmentItem(
-                  value: OutputModeDto.exclusive,
-                  label: exclusiveLabel,
-                  icon: Icons.graphic_eq,
-                  enabled: output.exclusiveSupported,
+        desktop
+            ? SettingsDropdownTile<ReplayGainMode>(
+                key: const ValueKey('audio.replaygain'),
+                icon: Icons.equalizer_rounded,
+                title: SettingsStrings.replayGain,
+                subtitle: SettingsStrings.replayGainHint,
+                value: replayGain,
+                choices: [
+                  SettingsChoice(ReplayGainMode.auto, rgAutoLabel),
+                  SettingsChoice(ReplayGainMode.track, SettingsStrings.rgTrack),
+                  SettingsChoice(ReplayGainMode.album, SettingsStrings.rgAlbum),
+                  SettingsChoice(ReplayGainMode.off, SettingsStrings.rgOff),
+                ],
+                onChanged: setRg,
+              )
+            : SettingsBlockTile(
+                key: const ValueKey('audio.replaygain'),
+                icon: Icons.equalizer_rounded,
+                title: SettingsStrings.replayGain,
+                hint: SettingsStrings.replayGainHint,
+                child: LekisSegmentedControl<ReplayGainMode>(
+                  segments: [
+                    LekisSegmentItem(
+                      value: ReplayGainMode.auto,
+                      label: rgAutoLabel,
+                    ),
+                    LekisSegmentItem(
+                      value: ReplayGainMode.track,
+                      label: SettingsStrings.rgTrack,
+                    ),
+                    LekisSegmentItem(
+                      value: ReplayGainMode.album,
+                      label: SettingsStrings.rgAlbum,
+                    ),
+                    LekisSegmentItem(
+                      value: ReplayGainMode.off,
+                      label: SettingsStrings.rgOff,
+                    ),
+                  ],
+                  selected: replayGain,
+                  onSelected: setRg,
                 ),
-              ],
-              selected: output.mode,
-              onSelected: (mode) =>
-                  settingsGuard(context, () => notifier.setMode(mode)),
-            ),
-          ),
-        SettingsBlockTile(
-          key: const ValueKey('audio.replaygain'),
-          icon: Icons.equalizer_rounded,
-          title: SettingsStrings.replayGain,
-          hint: SettingsStrings.replayGainHint,
-          child: LekisSegmentedControl<ReplayGainMode>(
-            segments: [
-              LekisSegmentItem(value: ReplayGainMode.auto, label: rgAutoLabel),
-              LekisSegmentItem(
-                value: ReplayGainMode.track,
-                label: SettingsStrings.rgTrack,
               ),
-              LekisSegmentItem(
-                value: ReplayGainMode.album,
-                label: SettingsStrings.rgAlbum,
-              ),
-              LekisSegmentItem(
-                value: ReplayGainMode.off,
-                label: SettingsStrings.rgOff,
-              ),
-            ],
-            selected: replayGain,
-            onSelected: (mode) => settingsGuard(
-              context,
-              () => ref
-                  .read(settingProvider(SettingKeys.replayGain).notifier)
-                  .set(mode.storageValue),
-            ),
-          ),
-        ),
         const _LoudnessScanTile(),
+        const AudiophileDspTiles(),
       ],
     );
   }
@@ -173,6 +170,9 @@ class _LoudnessScanTileState extends State<_LoudnessScanTile> {
         context.l10n.pick(
           'EBU R128 扫描完成：检查 ${report.scanned} 首 · 写入响度 ${report.updated} 首 · 跳过 ${report.failed} 首',
           'EBU R128 scan done: ${report.scanned} scanned · ${report.updated} updated · ${report.failed} skipped',
+          zhTw:
+              'EBU R128 掃描完成：檢查 ${report.scanned} 首 · 寫入響度 ${report.updated} 首 · 略過 ${report.failed} 首',
+          ja: 'EBU R128 解析完了：確認 ${report.scanned} 曲・更新 ${report.updated} 曲・スキップ ${report.failed} 曲',
         ),
       );
     } catch (e) {
@@ -188,13 +188,25 @@ class _LoudnessScanTileState extends State<_LoudnessScanTile> {
     return SettingsTile(
       key: const ValueKey('audio.scan-loudness'),
       icon: Icons.graphic_eq_outlined,
-      title: l10n.pick('扫描本地曲目响度 (EBU R128)', 'Scan Local Loudness (EBU R128)'),
+      title: l10n.pick(
+        '扫描本地曲目响度 (EBU R128)',
+        'Scan Local Loudness (EBU R128)',
+        zhTw: '掃描本機曲目響度 (EBU R128)',
+        ja: 'ローカル曲ラウドネス解析 (EBU R128)',
+      ),
       subtitle: Text(
         _scanning
-            ? l10n.pick('正在分析音频响度与真峰值…', 'Analyzing loudness & true peak…')
+            ? l10n.pick(
+                '正在分析音频响度与真峰值…',
+                'Analyzing loudness & true peak…',
+                zhTw: '正在分析音訊響度與真實峰值…',
+                ja: 'ラウドネスとトゥルーピークを解析中…',
+              )
             : l10n.pick(
                 '为缺少 ReplayGain 标签的本地曲目后台计算 EBU R128 响度，配合防削波限幅使用',
                 'Compute EBU R128 loudness & peak for local tracks without ReplayGain tags',
+                zhTw: '為缺少 ReplayGain 標籤的本機曲目背景計算 EBU R128 響度，配合防削波限幅使用',
+                ja: 'ReplayGain タグ未設定のローカル曲に EBU R128 ラウドネスを算出しクリップ防止に活用',
               ),
       ),
       trailing: _scanning
@@ -232,11 +244,18 @@ class _EnrichProvidersTile extends StatelessWidget {
     final l10n = context.l10n;
     return SettingsTile(
       icon: Icons.hub_outlined,
-      title: l10n.pick('元数据与自定义 API 源', 'Metadata & Custom APIs'),
+      title: l10n.pick(
+        '元数据与自定义 API 源',
+        'Metadata & Custom APIs',
+        zhTw: '中繼資料與自訂 API 來源',
+        ja: 'メタデータとカスタム API',
+      ),
       subtitle: Text(
         l10n.pick(
           '管理专辑封面与歌词提供方优先级、配置 Discogs / Last.fm / fanart.tv / Musixmatch 或接入自己的 HTTP API',
           'Configure artwork & lyrics provider priority, official API keys, or custom HTTP APIs',
+          zhTw: '管理專輯封面與歌詞提供方優先順序、設定 Discogs / Last.fm / fanart.tv / Musixmatch 或接入自有 HTTP API',
+          ja: 'アートワーク・歌詞プロバイダーの優先順や公式 API キー、カスタム HTTP API を設定',
         ),
       ),
       chevron: true,
@@ -260,19 +279,46 @@ class _AiLyricsTranslationTile extends ConsumerWidget {
             .value ??
         'ollama';
     final backendLabel = switch (provider) {
-      'hy_mt_local' => l10n.pick('本地 Hy-MT3 1.8B', 'Local Hy-MT3 1.8B'),
-      'openai_compatible' => l10n.pick('OpenAI 兼容接口', 'OpenAI-Compatible API'),
-      _ => l10n.pick('Ollama（本地）', 'Ollama (Local)'),
+      'hy_mt_local' => l10n.pick(
+        '本地 Hy-MT3 1.8B',
+        'Local Hy-MT3 1.8B',
+        zhTw: '本機 Hy-MT3 1.8B',
+        ja: 'ローカル Hy-MT3 1.8B',
+      ),
+      'openai_compatible' => l10n.pick(
+        'OpenAI 兼容接口',
+        'OpenAI-Compatible API',
+        zhTw: 'OpenAI 相容介面',
+        ja: 'OpenAI 互換 API',
+      ),
+      _ => l10n.pick(
+        'Ollama（本地）',
+        'Ollama (Local)',
+        zhTw: 'Ollama（本機）',
+        ja: 'Ollama（ローカル）',
+      ),
     };
     return SettingsTile(
       icon: Icons.smart_toy_outlined,
-      title: l10n.pick('AI 歌词翻译', 'AI Lyrics Translation'),
+      title: l10n.pick(
+        'AI 歌词翻译',
+        'AI Lyrics Translation',
+        zhTw: 'AI 歌詞翻譯',
+        ja: 'AI 歌詞翻訳',
+      ),
       subtitle: Text(
         enabled
-            ? l10n.pick('已开启 · $backendLabel', 'Enabled · $backendLabel')
+            ? l10n.pick(
+                '已开启 · $backendLabel',
+                'Enabled · $backendLabel',
+                zhTw: '已開啟 · $backendLabel',
+                ja: '有効 · $backendLabel',
+              )
             : l10n.pick(
                 '已关闭 · 支持本地离线 Hy-MT3 1.8B、Ollama 或 OpenAI 兼容接口',
                 'Off · Local Hy-MT3 1.8B, Ollama, or OpenAI-compatible API',
+                zhTw: '已關閉 · 支援本機離線 Hy-MT3 1.8B、Ollama 或 OpenAI 相容介面',
+                ja: 'オフ · ローカル Hy-MT3 1.8B・Ollama・OpenAI 互換 API に対応',
               ),
       ),
       chevron: true,
@@ -291,7 +337,8 @@ class _PluginsSection extends StatelessWidget {
     title: SettingsStrings.plugins,
     children: const [
       PluginsSettingsTile(key: ValueKey('plugins.entry')),
-      PluginBuiltinSourceTile(key: ValueKey('plugins.builtin-source')),
+      if (!kStoreEdition)
+        PluginBuiltinSourceTile(key: ValueKey('plugins.builtin-source')),
     ],
   );
 }
@@ -341,16 +388,28 @@ class _StorageSection extends ConsumerWidget {
         SettingsDropdownTile<String>(
           key: const ValueKey('offline.quality'),
           icon: Icons.high_quality_outlined,
-          title: l10n.pick('离线下载音质与转码', 'Offline Download Quality'),
+          title: l10n.pick(
+            '离线下载音质与转码',
+            'Offline Download Quality',
+            zhTw: '離線下載音質與轉碼',
+            ja: 'オフライン保存の音質と変換',
+          ),
           subtitle: l10n.pick(
             '媒体服务器支持服务器端按档位转码，桌面端安装 ffmpeg 时自动压缩离线文件以节省空间',
             'Transcode downloads on compatible media servers or locally via ffmpeg to save storage',
+            zhTw: '媒體伺服器支援伺服端按檔位轉碼，桌面端安裝 ffmpeg 時自動壓縮離線檔案以節省空間',
+            ja: '対応サーバー側またはローカル ffmpeg で変換し、オフライン保存容量を節約します',
           ),
           value: effective,
           choices: [
             SettingsChoice(
               'original',
-              l10n.pick('原画无损 (Original)', 'Original (Lossless)'),
+              l10n.pick(
+                '原画无损 (Original)',
+                'Original (Lossless)',
+                zhTw: '原始無損 (Original)',
+                ja: 'オリジナル（ロスレス）',
+              ),
             ),
             const SettingsChoice('opus_128', 'Opus 128 kbps'),
             const SettingsChoice('opus_192', 'Opus 192 kbps'),
@@ -371,93 +430,64 @@ class _StorageSection extends ConsumerWidget {
 class _ShortcutsSection extends StatelessWidget {
   const _ShortcutsSection();
 
-  Future<void> _showShortcuts(BuildContext context) async {
-    final l10n = context.l10n;
-    await showLekisPanel<void>(
-      context,
-      builder: (dialog) {
-        final theme = Theme.of(dialog);
-        Widget row(String keys, String label) => Padding(
-          padding: const EdgeInsets.symmetric(vertical: 6),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: Text(
-                  keys,
-                  style: theme.textTheme.labelLarge?.copyWith(
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-              Expanded(child: Text(label)),
-            ],
-          ),
-        );
-        return LekisPanel(
-          title: l10n.pick('播放快捷键', 'Playback Shortcuts'),
-          body: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              row('Space', l10n.pick('播放 / 暂停', 'Play / pause')),
-              row(
-                'Ctrl/Cmd + ← / →',
-                l10n.pick('上一首 / 下一首', 'Previous / next'),
-              ),
-              row(
-                'Ctrl/Cmd + ↑ / ↓',
-                l10n.pick('音量 +5% / -5%', 'Volume +5% / -5%'),
-              ),
-              row(
-                'Shift + ← / →',
-                l10n.pick('后退 / 前进 10 秒', 'Seek -10s / +10s'),
-              ),
-              row(
-                'F11',
-                l10n.pick('进入 / 退出独立全屏播放舞台', 'Toggle fullscreen stage'),
-              ),
-              row(
-                'Media keys',
-                l10n.pick('播放/暂停、上一首、下一首', 'Play/pause, previous, next'),
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(dialog).pop(),
-              child: Text(l10n.pick('关闭', 'Close')),
-            ),
-          ],
-        );
-      },
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final isMac = defaultTargetPlatform == TargetPlatform.macOS;
     return SettingsSection(
-      title: isMac
-          ? '${l10n.pick('键盘快捷键', 'Keyboard Shortcuts')} (Beta)'
-          : l10n.pick('键盘快捷键', 'Keyboard Shortcuts'),
+      title: l10n.pick(
+        '键盘快捷键',
+        'Keyboard Shortcuts',
+        zhTw: '鍵盤快捷鍵',
+        ja: 'キーボードショートカット',
+      ),
       children: [
         SettingsTile(
+          key: const ValueKey('desktop-keyboard-shortcuts'),
           icon: Icons.keyboard_outlined,
-          title: l10n.pick('查看播放快捷键', 'View playback shortcuts'),
+          title: l10n.pick(
+            '查看快捷键与快捷命令',
+            'Keyboard Shortcuts & Command Palette',
+            zhTw: '檢視快捷鍵與快捷命令',
+            ja: 'ショートカットとコマンドパレット',
+          ),
           subtitle: Text(
             isMac
                 ? l10n.pick(
-                    '空格播放/暂停，F11 全屏舞台；macOS 全局热键为 Beta 实验支持',
-                    'Space to play/pause, F11 fullscreen stage; macOS global hotkeys are Beta',
+                    '按 ⌘+K 快速搜歌或执行命令，F11 独立全屏舞台',
+                    'Press ⌘+K for quick actions, F11 for fullscreen stage',
+                    zhTw: '按 ⌘+K 快速搜歌或執行命令，F11 獨立全螢幕舞台',
+                    ja: '⌘+K でクイック検索・操作、F11 で全画面ステージ',
                   )
                 : l10n.pick(
-                    '空格播放/暂停，Ctrl+方向键切换或调节音量，F11 独立全屏舞台',
-                    'Space play/pause, Ctrl+arrows skip/volume, F11 fullscreen stage',
+                    '按 Ctrl+K 快速搜歌或执行命令，F11 独立全屏舞台',
+                    'Press Ctrl+K for quick actions, F11 for fullscreen stage',
+                    zhTw: '按 Ctrl+K 快速搜歌或執行命令，F11 獨立全螢幕舞台',
+                    ja: 'Ctrl+K でクイック検索・操作、F11 で全画面ステージ',
                   ),
           ),
           chevron: true,
-          onTap: () => _showShortcuts(context),
+          onTap: () => showKeyboardShortcutsDialog(context),
+        ),
+        SettingsTile(
+          key: const ValueKey('desktop-keyboard-shortcuts-customize'),
+          icon: Icons.tune_rounded,
+          title: l10n.pick(
+            '自定义应用内与全局快捷键',
+            'Customize In-App & Global Shortcuts',
+            zhTw: '自訂應用內與全域快捷鍵',
+            ja: 'アプリ内・グローバルショートカット設定',
+          ),
+          subtitle: Text(
+            l10n.pick(
+              '录制按键组合、冲突检测并随时恢复默认（Windows / macOS / Linux）',
+              'Record key combinations with conflict detection and one-click reset (Windows / macOS / Linux)',
+              zhTw: '錄製按鍵組合、衝突偵測並隨時恢復預設（Windows / macOS / Linux）',
+              ja: 'キー割り当ての記録、競合チェック、ワンクリック初期化（Windows / macOS / Linux）',
+            ),
+          ),
+          chevron: true,
+          onTap: () => showShortcutsEditorDialog(context),
         ),
       ],
     );
@@ -550,7 +580,7 @@ class _AboutSectionState extends ConsumerState<_AboutSection> {
     final deviceId = info.deviceId;
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final appName = L10n.tr('月兔音乐', 'Lekis Music');
+    final appName = L10n.tr('月兔音乐', 'Lekis Music', zhTw: '月兔音樂', ja: '月兎音楽');
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -727,36 +757,31 @@ class _AboutSectionState extends ConsumerState<_AboutSection> {
       AppUpdaterPhase.restarting => SettingsStrings.restartingToUpdate,
       _ => SettingsStrings.checkUpdatesHint,
     };
-
-    Widget trailing;
-    if (busy) {
-      trailing = const SizedBox(
-        width: 18,
-        height: 18,
+    final trailing = switch (update.phase) {
+      AppUpdaterPhase.checking ||
+      AppUpdaterPhase.restarting => const SizedBox.square(
+        dimension: 18,
         child: CircularProgressIndicator(strokeWidth: 2),
-      );
-    } else if (update.phase == AppUpdaterPhase.downloading) {
-      trailing = SizedBox(
-        width: 18,
-        height: 18,
+      ),
+      AppUpdaterPhase.downloading => SizedBox.square(
+        dimension: 18,
         child: CircularProgressIndicator(
           strokeWidth: 2,
           value: update.progress?.fraction,
         ),
-      );
-    } else if (update.phase == AppUpdaterPhase.ready ||
-        update.phase == AppUpdaterPhase.available) {
-      trailing = Icon(
-        update.phase == AppUpdaterPhase.ready
-            ? Icons.restart_alt_rounded
-            : Icons.download_rounded,
+      ),
+      AppUpdaterPhase.ready => Icon(
+        Icons.restart_alt_rounded,
         size: 20,
         color: scheme.primary,
-      );
-    } else {
-      trailing = const Icon(Icons.chevron_right_rounded, size: 20);
-    }
-
+      ),
+      AppUpdaterPhase.available => Icon(
+        Icons.download_rounded,
+        size: 20,
+        color: scheme.primary,
+      ),
+      _ => const Icon(Icons.chevron_right_rounded, size: 20),
+    };
     return SettingsTile(
       icon: Icons.system_update_outlined,
       title: SettingsStrings.checkUpdates,

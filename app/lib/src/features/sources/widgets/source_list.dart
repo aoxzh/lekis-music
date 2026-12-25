@@ -219,7 +219,7 @@ class _Message extends StatelessWidget {
     );
     return LekisEmptyState(
       mascot: mascot,
-      eyebrow: context.l10n.pick('音源', 'Sources'),
+      eyebrow: context.l10n.arb.navSources,
       title: title,
       message: body,
       maxWidth: featureMaxContentWidth / 2,

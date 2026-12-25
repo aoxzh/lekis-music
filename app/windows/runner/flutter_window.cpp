@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cwchar>
 #include <optional>
 #include <string>
 #include <vector>
@@ -56,6 +57,22 @@ std::string WideToUtf8(const std::wstring& wide) {
   ::WideCharToMultiByte(CP_UTF8, 0, wide.c_str(), static_cast<int>(wide.size()),
                         utf8.data(), len, nullptr, nullptr);
   return utf8;
+}
+
+std::wstring Utf8ToWide(const std::string& utf8) {
+  if (utf8.empty()) return {};
+  int len = ::MultiByteToWideChar(CP_UTF8, 0, utf8.c_str(),
+                                  static_cast<int>(utf8.size()), nullptr, 0);
+  if (len <= 0) return {};
+  std::wstring wide(static_cast<size_t>(len), L'\0');
+  ::MultiByteToWideChar(CP_UTF8, 0, utf8.c_str(),
+                        static_cast<int>(utf8.size()), wide.data(), len);
+  return wide;
+}
+
+template <size_t N>
+void CopyThumbTip(wchar_t (&dest)[N], const std::wstring& src) {
+  ::wcsncpy_s(dest, N, src.c_str(), _TRUNCATE);
 }
 
 // Synthesizes crisp 16x16 white monochrome transport icons for the Windows
@@ -252,19 +269,44 @@ bool FlutterWindow::OnCreate() {
             result->Error("bad-args", "expected a non-empty string");
             return;
           }
-          int len = ::MultiByteToWideChar(
-              CP_UTF8, 0, title->c_str(), static_cast<int>(title->size()),
-              nullptr, 0);
-          if (len > 0) {
-            std::wstring wide(static_cast<size_t>(len), L'\0');
-            ::MultiByteToWideChar(CP_UTF8, 0, title->c_str(),
-                                  static_cast<int>(title->size()), wide.data(),
-                                  len);
+          std::wstring wide = Utf8ToWide(*title);
+          if (!wide.empty()) {
             if (HWND hwnd = GetHandle(); hwnd != nullptr) {
               ::SetWindowTextW(hwnd, wide.c_str());
             }
           }
           result->Success();
+          return;
+        }
+        if (call.method_name() == "setTaskbarLabels") {
+          const auto* map =
+              std::get_if<flutter::EncodableMap>(call.arguments());
+          if (map == nullptr) {
+            result->Error("bad-args", "expected a map");
+            return;
+          }
+          auto read_label = [&](const char* key, std::wstring& target) {
+            auto it = map->find(flutter::EncodableValue(std::string(key)));
+            if (it == map->end()) return;
+            const auto* val = std::get_if<std::string>(&it->second);
+            if (val == nullptr || val->empty()) return;
+            std::wstring wide = Utf8ToWide(*val);
+            if (!wide.empty()) target = std::move(wide);
+          };
+          read_label("previous", tip_previous_);
+          read_label("play", tip_play_);
+          read_label("pause", tip_pause_);
+          read_label("next", tip_next_);
+          read_label("jumpPlayPause", jump_play_pause_);
+          read_label("jumpNext", jump_next_);
+          read_label("jumpFullscreen", jump_fullscreen_);
+          UpdateTaskbarToolbar(/*all_buttons=*/true);
+          InstallJumpList();
+          result->Success();
+          return;
+        }
+        if (call.method_name() == "getPowerStatus") {
+          result->Success(flutter::EncodableValue(QueryPowerStatus()));
           return;
         }
         if (call.method_name() == "updateTaskbarTransport") {
@@ -338,19 +380,19 @@ void FlutterWindow::InitTaskbarToolbar() {
   buttons[0].dwMask = THB_ICON | THB_TOOLTIP | THB_FLAGS;
   buttons[0].iId = kThumbBtnPrev;
   buttons[0].hIcon = icon_prev_;
-  wcscpy_s(buttons[0].szTip, L"Previous");
+  CopyThumbTip(buttons[0].szTip, tip_previous_);
   buttons[0].dwFlags = THBF_ENABLED;
 
   buttons[1].dwMask = THB_ICON | THB_TOOLTIP | THB_FLAGS;
   buttons[1].iId = kThumbBtnPlayPause;
   buttons[1].hIcon = is_playing_ ? icon_pause_ : icon_play_;
-  wcscpy_s(buttons[1].szTip, is_playing_ ? L"Pause" : L"Play");
+  CopyThumbTip(buttons[1].szTip, is_playing_ ? tip_pause_ : tip_play_);
   buttons[1].dwFlags = THBF_ENABLED;
 
   buttons[2].dwMask = THB_ICON | THB_TOOLTIP | THB_FLAGS;
   buttons[2].iId = kThumbBtnNext;
   buttons[2].hIcon = icon_next_;
-  wcscpy_s(buttons[2].szTip, L"Next");
+  CopyThumbTip(buttons[2].szTip, tip_next_);
   buttons[2].dwFlags = THBF_ENABLED;
 
   if (!taskbar_buttons_added_) {
@@ -362,17 +404,71 @@ void FlutterWindow::InitTaskbarToolbar() {
   }
 }
 
-void FlutterWindow::UpdateTaskbarToolbar() {
+void FlutterWindow::UpdateTaskbarToolbar(bool all_buttons) {
   if (!taskbar_list_ || !taskbar_buttons_added_) return;
   HWND hwnd = GetHandle();
   if (hwnd == nullptr) return;
+  if (all_buttons) {
+    THUMBBUTTON buttons[3] = {};
+    buttons[0].dwMask = THB_ICON | THB_TOOLTIP | THB_FLAGS;
+    buttons[0].iId = kThumbBtnPrev;
+    buttons[0].hIcon = icon_prev_;
+    CopyThumbTip(buttons[0].szTip, tip_previous_);
+    buttons[0].dwFlags = THBF_ENABLED;
+
+    buttons[1].dwMask = THB_ICON | THB_TOOLTIP | THB_FLAGS;
+    buttons[1].iId = kThumbBtnPlayPause;
+    buttons[1].hIcon = is_playing_ ? icon_pause_ : icon_play_;
+    CopyThumbTip(buttons[1].szTip, is_playing_ ? tip_pause_ : tip_play_);
+    buttons[1].dwFlags = THBF_ENABLED;
+
+    buttons[2].dwMask = THB_ICON | THB_TOOLTIP | THB_FLAGS;
+    buttons[2].iId = kThumbBtnNext;
+    buttons[2].hIcon = icon_next_;
+    CopyThumbTip(buttons[2].szTip, tip_next_);
+    buttons[2].dwFlags = THBF_ENABLED;
+    taskbar_list_->ThumbBarUpdateButtons(hwnd, 3, buttons);
+    return;
+  }
   THUMBBUTTON btn = {};
   btn.dwMask = THB_ICON | THB_TOOLTIP | THB_FLAGS;
   btn.iId = kThumbBtnPlayPause;
   btn.hIcon = is_playing_ ? icon_pause_ : icon_play_;
-  wcscpy_s(btn.szTip, is_playing_ ? L"Pause" : L"Play");
+  CopyThumbTip(btn.szTip, is_playing_ ? tip_pause_ : tip_play_);
   btn.dwFlags = THBF_ENABLED;
   taskbar_list_->ThumbBarUpdateButtons(hwnd, 1, &btn);
+}
+
+flutter::EncodableMap FlutterWindow::QueryPowerStatus() const {
+  flutter::EncodableMap out;
+  SYSTEM_POWER_STATUS sps = {};
+  if (!::GetSystemPowerStatus(&sps)) {
+    out[flutter::EncodableValue("available")] = flutter::EncodableValue(false);
+    out[flutter::EncodableValue("lowBattery")] = flutter::EncodableValue(false);
+    return out;
+  }
+  const bool no_battery = (sps.BatteryFlag & 128) != 0;
+  const bool battery_saver = sps.SystemStatusFlag == 1;
+  const bool on_battery = sps.ACLineStatus == 0;
+  const bool pct_low =
+      sps.BatteryLifePercent != 255 && sps.BatteryLifePercent <= 20;
+  const bool flag_low =
+      sps.BatteryFlag != 255 && (sps.BatteryFlag & (2 | 4)) != 0;
+  const bool low_battery =
+      !no_battery && (battery_saver || (on_battery && (pct_low || flag_low)));
+
+  out[flutter::EncodableValue("available")] = flutter::EncodableValue(true);
+  out[flutter::EncodableValue("acLineStatus")] =
+      flutter::EncodableValue(static_cast<int>(sps.ACLineStatus));
+  out[flutter::EncodableValue("batteryFlag")] =
+      flutter::EncodableValue(static_cast<int>(sps.BatteryFlag));
+  out[flutter::EncodableValue("batteryLifePercent")] =
+      flutter::EncodableValue(static_cast<int>(sps.BatteryLifePercent));
+  out[flutter::EncodableValue("batterySaver")] =
+      flutter::EncodableValue(battery_saver);
+  out[flutter::EncodableValue("lowBattery")] =
+      flutter::EncodableValue(low_battery);
+  return out;
 }
 
 void FlutterWindow::InstallJumpList() {
@@ -391,16 +487,17 @@ void FlutterWindow::InstallJumpList() {
                                      CLSCTX_INPROC_SERVER,
                                      IID_PPV_ARGS(&tasks)))) {
       if (auto* t1 = CreateJumpTask(exe_path, L"--action=play_pause",
-                                    L"Play / Pause")) {
+                                    jump_play_pause_.c_str())) {
         tasks->AddObject(t1);
         t1->Release();
       }
-      if (auto* t2 = CreateJumpTask(exe_path, L"--action=next", L"Next Track")) {
+      if (auto* t2 = CreateJumpTask(exe_path, L"--action=next",
+                                    jump_next_.c_str())) {
         tasks->AddObject(t2);
         t2->Release();
       }
       if (auto* t3 = CreateJumpTask(exe_path, L"--action=fullscreen",
-                                    L"Now Playing Stage")) {
+                                    jump_fullscreen_.c_str())) {
         tasks->AddObject(t3);
         t3->Release();
       }
@@ -572,6 +669,11 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
     ::BringWindowToTop(hwnd);
     if (flutter_controller_) {
       flutter_controller_->ForceRedraw();
+    }
+    if (wparam == kWakeActionFullscreen && window_channel_) {
+      window_channel_->InvokeMethod(
+          "taskbarAction",
+          std::make_unique<flutter::EncodableValue>(std::string("fullscreen")));
     }
     return 0;
   }

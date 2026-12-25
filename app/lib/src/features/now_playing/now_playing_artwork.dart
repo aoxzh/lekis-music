@@ -183,9 +183,8 @@ class _NowPlayingArtworkState extends ConsumerState<NowPlayingArtwork>
       reducedMotion: reducedMotion,
     );
     final Widget visual = switch (artStyle) {
-      NowPlayingStyle.cover => widget.showDial
-          ? TrackDial(cover: coverDeck)
-          : coverDeck,
+      NowPlayingStyle.cover =>
+        widget.showDial ? TrackDial(cover: coverDeck) : coverDeck,
       NowPlayingStyle.cassette ||
       NowPlayingStyle.walkman ||
       NowPlayingStyle.cdPlayer => CassetteArtwork(
@@ -200,10 +199,12 @@ class _NowPlayingArtworkState extends ConsumerState<NowPlayingArtwork>
     final actions = ref.read(playerActionsProvider);
     final l10n = context.l10n;
     final title = track == null
-        ? l10n.pick('封面', 'Cover art')
-        : l10n.pick(
-            '${track.title}${track.artists.isEmpty ? '' : ' — ${track.artists.join(' / ')}'} 的封面',
-            'Cover art for ${track.title}${track.artists.isEmpty ? '' : ' by ${track.artists.join(', ')}'}',
+        ? l10n.arb.nowPlayingCoverArt
+        : track.artists.isEmpty
+        ? l10n.arb.nowPlayingCoverArtFor(track.title)
+        : l10n.arb.nowPlayingCoverArtForBy(
+            track.title,
+            track.artists.join(l10n.arb.nowPlayingArtistListSeparator),
           );
 
     return Center(
@@ -219,15 +220,12 @@ class _NowPlayingArtworkState extends ConsumerState<NowPlayingArtwork>
               key: const ValueKey('now-playing.artwork'),
               image: true,
               label: title,
-              hint: l10n.pick(
-                '轻点播放或暂停，左右滑动切歌，长按打开播放队列',
-                'Tap to play or pause, swipe left or right to skip, long press to open queue',
-              ),
+              hint: l10n.arb.nowPlayingTapToPlayOrPause,
               onTap: actions.playPause,
               customSemanticsActions: {
-                CustomSemanticsAction(label: l10n.pick('上一首', 'Previous')):
+                CustomSemanticsAction(label: l10n.arb.nowPlayingPrevious):
                     actions.previous,
-                CustomSemanticsAction(label: l10n.pick('下一首', 'Next')):
+                CustomSemanticsAction(label: l10n.arb.nowPlayingNext2):
                     actions.next,
                 CustomSemanticsAction(label: l10n.queue): _openQueue,
               },

@@ -29,9 +29,8 @@ Future<void> showExternalPlaylistImportSheet(
     builder: (_) => const _ExternalPlaylistImportPanel(),
   );
   if (openedPlaylistId == null || !context.mounted) return;
-  await Navigator.of(
-    context,
-  ).push(PlaylistDetailPage.route(openedPlaylistId, scope: scope));
+  await Navigator.of(context)
+      .push(PlaylistDetailPage.route(openedPlaylistId, scope: scope));
 }
 
 class _ExternalPlaylistImportPanel extends ConsumerStatefulWidget {
@@ -61,10 +60,7 @@ class _ExternalPlaylistImportPanelState
   Future<void> _pickFile() async {
     try {
       final file = await FilePicker.pickFile(
-        dialogTitle: context.l10n.pick(
-          '选择 iTunes / Spotify 导出文件',
-          'Pick iTunes / Spotify export file',
-        ),
+        dialogTitle: context.l10n.arb.playlistPickItunesSpotifyExportFile,
         type: FileType.custom,
         allowedExtensions: const ['xml', 'json', 'csv'],
       );
@@ -91,12 +87,7 @@ class _ExternalPlaylistImportPanelState
       });
     } catch (e) {
       if (!mounted) return;
-      setState(
-        () => _error = context.l10n.pick(
-          '读取文件失败：$e',
-          'Failed to read file: $e',
-        ),
-      );
+      setState(() => _error = context.l10n.arb.playlistFailedToReadFile(e));
     }
   }
 
@@ -113,12 +104,7 @@ class _ExternalPlaylistImportPanelState
   Future<void> _submit() async {
     final content = _content.text;
     if (content.trim().isEmpty) {
-      setState(
-        () => _error = context.l10n.pick(
-          '请先选择文件或粘贴导出内容',
-          'Choose a file or paste exported content first',
-        ),
-      );
+      setState(() => _error = context.l10n.arb.playlistChooseAFileOrPaste);
       return;
     }
     setState(() {
@@ -160,34 +146,27 @@ class _ExternalPlaylistImportPanelState
       canPop: !_busy,
       child: LekisPanel(
         step: 'external-import',
-        title: l10n.pick(
-          '导入 iTunes / Spotify 歌单',
-          'Import iTunes / Spotify playlists',
-        ),
+        title: l10n.arb.playlistImportItunesSpotifyPlaylists,
         error: _error,
         body: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
-              l10n.pick(
-                '按曲名、艺人、专辑与时长自动匹配本地曲库，支持 iTunes Library XML、Spotify Playlist JSON 与 Exportify CSV。',
-                'Matches tracks against your library by title, artist, album, and duration. Supports iTunes XML, Spotify JSON, and Exportify CSV.',
-              ),
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: context.lekisColors.onSurfaceVariant,
-              ),
+              l10n.arb.playlistMatchesTracksAgainstYourLibrary,
+              style: Theme.of(context).textTheme.bodySmall
+                  ?.copyWith(color: context.lekisColors.onSurfaceVariant),
             ),
             const SizedBox(height: LekisSpacing.md),
             DropdownButtonFormField<ExternalPlaylistFormatDto>(
               initialValue: _format,
               decoration: InputDecoration(
-                labelText: l10n.pick('导出格式', 'Export format'),
+                labelText: l10n.arb.playlistExportFormat2,
               ),
               items: [
                 DropdownMenuItem(
                   value: ExternalPlaylistFormatDto.auto,
-                  child: Text(l10n.pick('自动识别', 'Auto detect')),
+                  child: Text(l10n.arb.playlistAutoDetect),
                 ),
                 const DropdownMenuItem(
                   value: ExternalPlaylistFormatDto.itunesXml,
@@ -213,10 +192,7 @@ class _ExternalPlaylistImportPanelState
               controller: _fallbackName,
               enabled: !_busy,
               decoration: InputDecoration(
-                labelText: l10n.pick(
-                  '默认歌单名（CSV 或无标题时使用）',
-                  'Fallback playlist name (for CSV or untitled)',
-                ),
+                labelText: l10n.arb.playlistFallbackPlaylistNameForCsv,
               ),
             ),
             const SizedBox(height: LekisSpacing.md),
@@ -226,12 +202,12 @@ class _ExternalPlaylistImportPanelState
                 OutlinedButton.icon(
                   onPressed: _busy ? null : _pickFile,
                   icon: const Icon(Icons.folder_open_rounded),
-                  label: Text(l10n.pick('选择导出文件', 'Choose file')),
+                  label: Text(l10n.arb.playlistChooseFile2),
                 ),
                 TextButton.icon(
                   onPressed: _busy ? null : _paste,
                   icon: const Icon(Icons.content_paste_rounded),
-                  label: Text(l10n.pick('粘贴剪贴板', 'Paste clipboard')),
+                  label: Text(l10n.arb.playlistPasteClipboard),
                 ),
               ],
             ),
@@ -243,10 +219,7 @@ class _ExternalPlaylistImportPanelState
               maxLines: 8,
               style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
               decoration: InputDecoration(
-                hintText: l10n.pick(
-                  '可选择 .xml / .json / .csv 文件，或直接粘贴文本…',
-                  'Pick a .xml / .json / .csv file or paste text here…',
-                ),
+                hintText: l10n.arb.playlistPickAXmlJsonCsv,
               ),
             ),
           ],
@@ -254,7 +227,7 @@ class _ExternalPlaylistImportPanelState
         actions: [
           TextButton(
             onPressed: _busy ? null : () => Navigator.of(context).pop(),
-            child: Text(l10n.pick('取消', 'Cancel')),
+            child: Text(l10n.arb.actionCancel),
           ),
           FilledButton.icon(
             onPressed: _busy ? null : _submit,
@@ -265,9 +238,7 @@ class _ExternalPlaylistImportPanelState
                   )
                 : const Icon(Icons.playlist_add_check_rounded),
             label: Text(
-              _busy
-                  ? l10n.pick('正在匹配…', 'Matching…')
-                  : l10n.pick('开始匹配导入', 'Match & import'),
+              _busy ? l10n.arb.playlistMatching : l10n.arb.playlistMatchImport,
             ),
           ),
         ],
@@ -290,15 +261,17 @@ class _ExternalPlaylistImportPanelState
 
     return LekisPanel(
       step: 'external-report',
-      title: l10n.pick('歌单导入完成', 'Playlist import complete'),
+      title: l10n.arb.playlistImportComplete,
       body: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
-            l10n.pick(
-              '已导入 ${reports.length} 张歌单，共匹配 $totalMatched / $totalTracks 首（$overallRate%）。',
-              'Imported ${reports.length} playlist(s): matched $totalMatched / $totalTracks tracks ($overallRate%).',
+            l10n.arb.playlistImportedPlaylistSMatchedTracks(
+              reports.length,
+              totalMatched,
+              totalTracks,
+              overallRate,
             ),
             style: theme.textTheme.bodyMedium,
           ),
@@ -334,17 +307,14 @@ class _ExternalPlaylistImportPanelState
                       TextButton(
                         onPressed: () =>
                             Navigator.of(context).pop(report.playlistId),
-                        child: Text(l10n.pick('打开', 'Open')),
+                        child: Text(l10n.arb.playlistOpen),
                       ),
                     ],
                   ),
                   if (report.missing.isNotEmpty) ...[
                     const SizedBox(height: LekisSpacing.xs),
                     Text(
-                      l10n.pick(
-                        '未匹配曲目（${report.missing.length} 首）：',
-                        'Unmatched (${report.missing.length}):',
-                      ),
+                      l10n.arb.playlistUnmatched(report.missing.length),
                       style: theme.textTheme.labelSmall?.copyWith(
                         color: colors.onSurfaceVariant,
                       ),
@@ -370,13 +340,13 @@ class _ExternalPlaylistImportPanelState
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
-          child: Text(l10n.pick('关闭', 'Close')),
+          child: Text(l10n.arb.connectClose),
         ),
         if (reports.isNotEmpty)
           FilledButton(
             onPressed: () =>
                 Navigator.of(context).pop(reports.first.playlistId),
-            child: Text(l10n.pick('查看首张歌单', 'Open first playlist')),
+            child: Text(l10n.arb.playlistOpenFirstPlaylist),
           ),
       ],
     );

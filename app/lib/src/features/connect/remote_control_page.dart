@@ -16,12 +16,22 @@ import '../../layout/fold.dart';
 import '../../bridge/dto.dart';
 import '../../theme/theme.dart';
 import '../../widgets/lekis_slider.dart';
+import 'cast_providers.dart';
 import 'connect_active.dart';
 import 'connect_gateway.dart';
 import 'connect_providers.dart';
 import 'connect_strings.dart';
 import 'connect_ui.dart';
 import 'remote_now_playing_bar.dart';
+
+/// 打开 Chromecast / DLNA 投放会话遥控页（含上一首 / 播放暂停 / 下一首 / 进度与音量）。
+Future<void> openCastRemoteControl(BuildContext context) =>
+    Navigator.of(context, rootNavigator: true).push(
+      MaterialPageRoute<void>(
+        settings: const RouteSettings(name: '/connect/cast-remote'),
+        builder: (_) => const CastRemoteControlPage(),
+      ),
+    );
 
 /// 打开 [deviceId] 的遥控页（盖在整个外壳上面）。
 Future<void> openRemoteControl(BuildContext context, String deviceId) =>
@@ -485,7 +495,12 @@ class _RemoteControlsState extends State<_RemoteControls> {
         const SizedBox(height: LekisSpacing.md),
         LekisSlider(
           key: const ValueKey('connect.remote.seek'),
-          semanticLabel: context.l10n.pick('播放进度', 'Playback progress'),
+          semanticLabel: context.l10n.pick(
+            '播放进度',
+            'Playback progress',
+            zhTw: '播放進度',
+            ja: '再生位置',
+          ),
           value: duration <= 0 ? 0 : position.clamp(0, duration).toDouble(),
           max: duration <= 0 ? 1 : duration.toDouble(),
           onChanged: duration <= 0
@@ -520,7 +535,12 @@ class _RemoteControlsState extends State<_RemoteControls> {
           mainAxisAlignment: MainAxisAlignment.spaceEvenly,
           children: [
             IconButton(
-              tooltip: context.l10n.pick('随机播放', 'Shuffle'),
+              tooltip: context.l10n.pick(
+                '随机播放',
+                'Shuffle',
+                zhTw: '隨機播放',
+                ja: 'シャッフル',
+              ),
               isSelected: state.shuffle != ShuffleModeDto.off,
               icon: const Icon(Icons.shuffle_rounded),
               selectedIcon: Icon(Icons.shuffle_rounded, color: colors.accent),
@@ -533,7 +553,12 @@ class _RemoteControlsState extends State<_RemoteControls> {
               ),
             ),
             IconButton(
-              tooltip: context.l10n.pick('上一首', 'Previous'),
+              tooltip: context.l10n.pick(
+                '上一首',
+                'Previous',
+                zhTw: '上一首',
+                ja: '前の曲',
+              ),
               iconSize: LekisSpacing.xxl,
               icon: const Icon(Icons.skip_previous_rounded),
               onPressed: () => widget.send(const ControlActionDto.previous()),
@@ -541,8 +566,8 @@ class _RemoteControlsState extends State<_RemoteControls> {
             IconButton.filled(
               key: const ValueKey('connect.remote.toggle'),
               tooltip: _playing
-                  ? context.l10n.pick('暂停', 'Pause')
-                  : context.l10n.pick('播放', 'Play'),
+                  ? context.l10n.pick('暂停', 'Pause', zhTw: '暫停', ja: '一時停止')
+                  : context.l10n.pick('播放', 'Play', zhTw: '播放', ja: '再生'),
               iconSize: LekisSpacing.xxl + LekisSpacing.sm,
               icon: Icon(
                 _playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
@@ -550,13 +575,18 @@ class _RemoteControlsState extends State<_RemoteControls> {
               onPressed: () => widget.send(const ControlActionDto.toggle()),
             ),
             IconButton(
-              tooltip: context.l10n.pick('下一首', 'Next'),
+              tooltip: context.l10n.pick('下一首', 'Next', zhTw: '下一首', ja: '次の曲'),
               iconSize: LekisSpacing.xxl,
               icon: const Icon(Icons.skip_next_rounded),
               onPressed: () => widget.send(const ControlActionDto.next()),
             ),
             IconButton(
-              tooltip: context.l10n.pick('循环', 'Repeat'),
+              tooltip: context.l10n.pick(
+                '循环',
+                'Repeat',
+                zhTw: '重複播放',
+                ja: 'リピート',
+              ),
               isSelected: state.repeat != RepeatModeDto.off,
               icon: Icon(
                 state.repeat == RepeatModeDto.one
@@ -720,6 +750,235 @@ class _RemoteQueueState extends ConsumerState<_RemoteQueue> {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// Chromecast / DLNA 投放播放遥控页：支持上一首 / 播放暂停 / 下一首、进度与音量。
+class CastRemoteControlPage extends ConsumerStatefulWidget {
+  const CastRemoteControlPage({super.key});
+
+  @override
+  ConsumerState<CastRemoteControlPage> createState() =>
+      _CastRemoteControlPageState();
+}
+
+class _CastRemoteControlPageState extends ConsumerState<CastRemoteControlPage> {
+  double? _seekDrag;
+  double? _volumeDrag;
+
+  static String _fmt(int ms) {
+    final s = (ms / 1000).floor().clamp(0, 1 << 30);
+    return '${s ~/ 60}:${(s % 60).toString().padLeft(2, '0')}';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final theme = Theme.of(context);
+    final colors = context.lekisColors;
+    final cast = ref.watch(castProvider);
+    final active = cast.active;
+    final notifier = ref.read(castProvider.notifier);
+
+    if (active == null) {
+      return Scaffold(
+        appBar: AppBar(
+          title: Text(
+            l10n.pick('媒体投放控制', 'Cast Control', zhTw: '媒體投放控制', ja: 'キャスト操作'),
+          ),
+        ),
+        body: _Centered(
+          text: l10n.pick(
+            '当前没有活跃的投放会话',
+            'No active cast session',
+            zhTw: '目前沒有活躍的投放工作階段',
+            ja: 'アクティブなキャストはありません',
+          ),
+          style: theme.textTheme.bodyMedium?.copyWith(
+            color: colors.onSurfaceVariant,
+          ),
+        ),
+      );
+    }
+
+    final duration = active.durationMs.toInt();
+    final pos = _seekDrag?.round() ?? active.positionMs.toInt();
+    final vol = (_volumeDrag ?? active.volume).clamp(0.0, 1.0);
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(
+          active.deviceName,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
+        actions: [
+          TextButton(
+            key: const ValueKey('cast.remote.stop'),
+            onPressed: cast.busy
+                ? null
+                : () async {
+                    await notifier.stop();
+                    if (context.mounted) Navigator.of(context).maybePop();
+                  },
+            child: Text(
+              l10n.pick('停止投放', 'Stop Cast', zhTw: '停止投放', ja: 'キャスト停止'),
+            ),
+          ),
+        ],
+      ),
+      body: Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(LekisSpacing.xl),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 420),
+            child: Column(
+              key: const ValueKey('cast.remote.controls'),
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  active.title,
+                  key: const ValueKey('cast.remote.title'),
+                  style: theme.textTheme.headlineSmall,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                const SizedBox(height: LekisSpacing.xxs),
+                Text(
+                  [
+                    active.artist,
+                    if (active.album.isNotEmpty) active.album,
+                  ].join(' · '),
+                  style: theme.textTheme.bodyLarge?.copyWith(
+                    color: colors.onSurfaceVariant,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                const SizedBox(height: LekisSpacing.md),
+                LekisSlider(
+                  key: const ValueKey('cast.remote.seek'),
+                  semanticLabel: l10n.pick(
+                    '投放播放进度',
+                    'Cast progress',
+                    zhTw: '投放播放進度',
+                    ja: 'キャスト再生位置',
+                  ),
+                  value: duration <= 0 ? 0 : pos.clamp(0, duration).toDouble(),
+                  max: duration <= 0 ? 1 : duration.toDouble(),
+                  onChanged: duration <= 0
+                      ? null
+                      : (v) => setState(() => _seekDrag = v),
+                  onChangeEnd: duration <= 0
+                      ? null
+                      : (v) {
+                          unawaited(notifier.seek(v.round()));
+                          setState(() => _seekDrag = null);
+                        },
+                ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: LekisSpacing.lg,
+                  ),
+                  child: Row(
+                    children: [
+                      Text(_fmt(pos), style: theme.textTheme.bodySmall),
+                      const Spacer(),
+                      Text(
+                        duration <= 0 ? '--:--' : _fmt(duration),
+                        style: theme.textTheme.bodySmall,
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: LekisSpacing.sm),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                  children: [
+                    IconButton(
+                      key: const ValueKey('cast.remote.previous'),
+                      tooltip: l10n.pick(
+                        '上一首',
+                        'Previous',
+                        zhTw: '上一首',
+                        ja: '前の曲',
+                      ),
+                      iconSize: LekisSpacing.xxl,
+                      icon: const Icon(Icons.skip_previous_rounded),
+                      onPressed: cast.busy
+                          ? null
+                          : () => unawaited(notifier.previous()),
+                    ),
+                    IconButton.filled(
+                      key: const ValueKey('cast.remote.toggle'),
+                      tooltip: active.isPlaying
+                          ? l10n.pick('暂停', 'Pause', zhTw: '暫停', ja: '一時停止')
+                          : l10n.pick('播放', 'Play', zhTw: '播放', ja: '再生'),
+                      iconSize: LekisSpacing.xxl + LekisSpacing.sm,
+                      icon: Icon(
+                        active.isPlaying
+                            ? Icons.pause_rounded
+                            : Icons.play_arrow_rounded,
+                      ),
+                      onPressed: cast.busy
+                          ? null
+                          : () => unawaited(notifier.togglePlayPause()),
+                    ),
+                    IconButton(
+                      key: const ValueKey('cast.remote.next'),
+                      tooltip: l10n.pick('下一首', 'Next', zhTw: '下一首', ja: '次の曲'),
+                      iconSize: LekisSpacing.xxl,
+                      icon: const Icon(Icons.skip_next_rounded),
+                      onPressed: cast.busy
+                          ? null
+                          : () => unawaited(notifier.next()),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: LekisSpacing.md),
+                Row(
+                  children: [
+                    Icon(
+                      Icons.volume_down_rounded,
+                      size: 18,
+                      color: colors.onSurfaceVariant,
+                    ),
+                    Expanded(
+                      child: LekisSlider(
+                        key: const ValueKey('cast.remote.volume'),
+                        semanticLabel: l10n.pick(
+                          '投放音量',
+                          'Cast volume',
+                          zhTw: '投放音量',
+                          ja: 'キャスト音量',
+                        ),
+                        value: vol,
+                        onChanged: (v) => setState(() => _volumeDrag = v),
+                        onChangeEnd: (v) {
+                          unawaited(notifier.setVolume(v));
+                          setState(() => _volumeDrag = null);
+                        },
+                      ),
+                    ),
+                    SizedBox(
+                      width: 36,
+                      child: Text(
+                        '${(vol * 100).round()}%',
+                        textAlign: TextAlign.end,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: colors.onSurfaceVariant,
+                          fontFeatures: LekisText.tabularFigures,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

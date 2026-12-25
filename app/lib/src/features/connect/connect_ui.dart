@@ -18,7 +18,9 @@ import 'connect_strings.dart';
 String connectErrorText(Object error) {
   // 连不上（超时 / 被拒绝）：多半是对方没开 Lekis，或手机上的 Lekis 在后台没在播放
   // （Android 不让后台 App 接受入站连接）。直接告诉用户该怎么做，比 "connect timed out" 有用。
-  if (coreErrorKind(error) == ErrorKind.network) return ConnectStrings.unreachable;
+  if (coreErrorKind(error) == ErrorKind.network) {
+    return ConnectStrings.unreachable;
+  }
   final text = describeCoreError(error);
   final detail = error is CoreError ? error.detail.trim() : '';
   return detail.isEmpty ? text : '$text（$detail）';

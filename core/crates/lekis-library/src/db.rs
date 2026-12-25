@@ -152,6 +152,9 @@ impl Library {
     }
 
     /// 在只读连接上执行查询。
+    ///
+    /// 先以轮转起点逐个尝试 `try_lock`，避开正在跑慢查询（如 FTS / 健康统计）的连接，
+    /// 消除固定轮转导致的队头阻塞；仅在全部只读连接都繁忙时回退到阻塞锁。
     pub async fn read<F, R>(&self, f: F) -> Result<R>
     where
         F: FnOnce(&Connection) -> Result<R> + Send + 'static,
@@ -159,8 +162,19 @@ impl Library {
     {
         let inner = self.inner.clone();
         tokio::task::spawn_blocking(move || {
-            let idx = inner.next_reader.fetch_add(1, Ordering::Relaxed) % inner.readers.len();
-            let conn = inner.readers[idx]
+            let count = inner.readers.len();
+            let start = inner.next_reader.fetch_add(1, Ordering::Relaxed) % count;
+            for offset in 0..count {
+                let idx = (start + offset) % count;
+                match inner.readers[idx].try_lock() {
+                    Ok(conn) => return f(&conn),
+                    Err(std::sync::TryLockError::WouldBlock) => continue,
+                    Err(std::sync::TryLockError::Poisoned(_)) => {
+                        return Err(LekisError::internal("reader connection mutex poisoned"));
+                    }
+                }
+            }
+            let conn = inner.readers[start]
                 .lock()
                 .map_err(|_| LekisError::internal("reader connection mutex poisoned"))?;
             f(&conn)
@@ -199,6 +213,35 @@ mod tests {
             })
             .await?;
         assert_eq!(n, 0);
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn try_lock_avoids_head_of_line_blocking_behind_busy_reader() -> Result<()> {
+        let lib = temp_library("reader-try-lock")?;
+        // 在后台阻塞线程里占住 0 号只读连接，验证后续多次并发读（即使轮转命中 0 号）都能立刻绕行 1 号连接。
+        let (locked_tx, locked_rx) = std::sync::mpsc::channel();
+        let (release_tx, release_rx) = std::sync::mpsc::channel();
+        let inner = lib.inner.clone();
+        let holder = std::thread::spawn(move || {
+            if let Ok(_guard) = inner.readers[0].lock() {
+                let _ = locked_tx.send(());
+                let _ = release_rx.recv();
+            }
+        });
+        locked_rx
+            .recv()
+            .map_err(|_| LekisError::internal("holder failed to lock reader 0"))?;
+
+        for _ in 0..6 {
+            let fut = lib.read(|c| c.query_row("SELECT 42", [], |r| r.get::<_, i64>(0)).db());
+            let got = tokio::time::timeout(std::time::Duration::from_millis(500), fut)
+                .await
+                .map_err(|_| LekisError::internal("reader blocked on busy connection"))??;
+            assert_eq!(got, 42);
+        }
+        let _ = release_tx.send(());
+        let _ = holder.join();
         Ok(())
     }
 }

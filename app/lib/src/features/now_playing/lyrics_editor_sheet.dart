@@ -2,6 +2,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lekis/src/features/now_playing/now_playing_providers.dart';
 import 'package:lekis/src/features/now_playing/lyrics_parser.dart';
+import 'package:lekis/src/features/now_playing/lyrics_sync_editor_sheet.dart';
 import 'package:lekis/src/l10n/app_l10n.dart';
 import 'package:lekis/src/bridge/core_api.dart' as core;
 import 'package:lekis/src/bridge/dto.dart';
@@ -120,15 +121,9 @@ class _LyricsEditorSheetState extends ConsumerState<_LyricsEditorSheet> {
 
   String _lookupError(Object error) {
     if (error is CoreError && error.kind == ErrorKind.rateLimited) {
-      return context.l10n.pick(
-        '歌词来源暂时限流，请稍后重试。',
-        'Lyrics source is busy. Please retry later.',
-      );
+      return context.l10n.arb.nowPlayingLyricsSourceIsBusyPlease;
     }
-    return context.l10n.pick(
-      '歌词查找失败，请检查网络后重试。',
-      'Lyrics lookup failed. Check your connection and retry.',
-    );
+    return context.l10n.arb.nowPlayingLyricsLookupFailedCheckYour;
   }
 
   Future<void> _load({bool preserveDraft = false}) async {
@@ -160,10 +155,7 @@ class _LyricsEditorSheetState extends ConsumerState<_LyricsEditorSheet> {
     } catch (_) {
       if (!mounted) return;
       setState(() {
-        _error = context.l10n.pick(
-          '无法读取歌词版本，请重试。',
-          'Could not load lyrics versions. Please retry.',
-        );
+        _error = context.l10n.arb.nowPlayingCouldNotLoadLyricsVersions;
         _loading = false;
       });
     }
@@ -179,14 +171,9 @@ class _LyricsEditorSheetState extends ConsumerState<_LyricsEditorSheet> {
         : parsed.lines;
     return LekisPanel(
       step: 'preview',
-      title: context.l10n.pick('歌词预览', 'Lyrics preview'),
+      title: context.l10n.arb.nowPlayingLyricsPreview,
       body: lines.isEmpty
-          ? Text(
-              context.l10n.pick(
-                '无法预览此歌词。',
-                'This lyrics version cannot be previewed.',
-              ),
-            )
+          ? Text(context.l10n.arb.nowPlayingThisLyricsVersionCannotBe)
           : Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -224,10 +211,7 @@ class _LyricsEditorSheetState extends ConsumerState<_LyricsEditorSheet> {
     } catch (_) {
       if (!mounted) return;
       setState(
-        () => _error = context.l10n.pick(
-          '切换歌词失败，请重试。',
-          'Could not switch lyrics. Please retry.',
-        ),
+        () => _error = context.l10n.arb.nowPlayingCouldNotSwitchLyricsPlease,
       );
     } finally {
       if (mounted) setState(() => _saving = false);
@@ -247,14 +231,8 @@ class _LyricsEditorSheetState extends ConsumerState<_LyricsEditorSheet> {
       if (!mounted) return;
       setState(
         () => _notice = result == null
-            ? context.l10n.pick(
-                '未找到可自动使用的歌词；如有候选，请在下方选择。',
-                'No automatic match. Select a candidate below if available.',
-              )
-            : context.l10n.pick(
-                '歌词版本已更新，当前选择已保留。',
-                'Lyrics versions refreshed. Your current selection is preserved.',
-              ),
+            ? context.l10n.arb.nowPlayingNoAutomaticMatchSelectA
+            : context.l10n.arb.nowPlayingLyricsVersionsRefreshedYourCurrent,
       );
     } catch (e) {
       if (!mounted) return;
@@ -268,10 +246,7 @@ class _LyricsEditorSheetState extends ConsumerState<_LyricsEditorSheet> {
     final text = _content.text.trim();
     if (text.isEmpty) {
       setState(
-        () => _error = context.l10n.pick(
-          '歌词内容不能为空',
-          'Lyrics content cannot be empty',
-        ),
+        () => _error = context.l10n.arb.nowPlayingLyricsContentCannotBeEmpty,
       );
       return;
     }
@@ -296,7 +271,7 @@ class _LyricsEditorSheetState extends ConsumerState<_LyricsEditorSheet> {
       if (!mounted) return;
       setState(() {
         _saving = false;
-        _error = context.l10n.pick('保存失败：$e', 'Save failed: $e');
+        _error = context.l10n.arb.librarySaveFailed(e);
       });
     }
   }
@@ -332,11 +307,8 @@ class _LyricsEditorSheetState extends ConsumerState<_LyricsEditorSheet> {
     final close = _saving ? null : () => Navigator.of(context).pop();
     return LekisPanel(
       step: 'editor',
-      title: context.l10n.pick('编辑歌词', 'Edit Lyrics'),
-      subtitle: context.l10n.pick(
-        '粘贴 LRC / 增强 LRC / TTML，或直接写纯文本。保存后作为“手动”版本立即生效。',
-        'Paste LRC / Enhanced LRC / TTML, or write plain text. Takes effect immediately as the "manual" version.',
-      ),
+      title: context.l10n.arb.nowPlayingEditLyrics,
+      subtitle: context.l10n.arb.nowPlayingPasteLrcEnhancedLrcTtml,
       onClose: close,
       error: _error,
       actions: [
@@ -344,11 +316,11 @@ class _LyricsEditorSheetState extends ConsumerState<_LyricsEditorSheet> {
           key: const ValueKey('lyrics-editor.retry'),
           onPressed: _saving || _loading ? null : _retry,
           icon: const Icon(Icons.refresh_rounded),
-          label: Text(context.l10n.pick('重新查找', 'Retry lookup')),
+          label: Text(context.l10n.arb.nowPlayingRetryLookup),
         ),
         TextButton(
           onPressed: close,
-          child: Text(context.l10n.pick('取消', 'Cancel')),
+          child: Text(context.l10n.arb.actionCancel),
         ),
         FilledButton.icon(
           key: const ValueKey('lyrics-editor.save'),
@@ -356,7 +328,7 @@ class _LyricsEditorSheetState extends ConsumerState<_LyricsEditorSheet> {
           icon: _saving
               ? const LekisPanelProgress()
               : const Icon(Icons.check_rounded),
-          label: Text(context.l10n.pick('保存', 'Save')),
+          label: Text(context.l10n.arb.actionSave),
         ),
       ],
       body: _loading
@@ -374,7 +346,7 @@ class _LyricsEditorSheetState extends ConsumerState<_LyricsEditorSheet> {
                   onExpansionChanged: (open) =>
                       setState(() => _searchExpanded = open),
                   title: Text(
-                    context.l10n.pick('按歌名和艺人搜索', 'Search by title and artist'),
+                    context.l10n.arb.nowPlayingSearchByTitleAndArtist,
                   ),
                   children: [
                     TextField(
@@ -383,7 +355,7 @@ class _LyricsEditorSheetState extends ConsumerState<_LyricsEditorSheet> {
                       maxLength: 512,
                       key: const ValueKey('lyrics-search.title'),
                       decoration: InputDecoration(
-                        labelText: context.l10n.pick('歌名', 'Song title'),
+                        labelText: context.l10n.arb.nowPlayingSongTitle,
                         counterText: '',
                       ),
                       onChanged: (_) => setState(() {}),
@@ -394,10 +366,7 @@ class _LyricsEditorSheetState extends ConsumerState<_LyricsEditorSheet> {
                       maxLength: 512,
                       key: const ValueKey('lyrics-search.artist'),
                       decoration: InputDecoration(
-                        labelText: context.l10n.pick(
-                          '艺人（可选）',
-                          'Artist (optional)',
-                        ),
+                        labelText: context.l10n.arb.nowPlayingArtistOptional,
                         counterText: '',
                       ),
                       onSubmitted: (_) => _search(),
@@ -408,12 +377,10 @@ class _LyricsEditorSheetState extends ConsumerState<_LyricsEditorSheet> {
                           ? null
                           : _search,
                       icon: const Icon(Icons.search),
-                      label: Text(context.l10n.pick('搜索版本', 'Search versions')),
+                      label: Text(context.l10n.arb.nowPlayingSearchVersions),
                     ),
                     if (_searched && _hits.isEmpty)
-                      Text(
-                        context.l10n.pick('没有符合条件的版本', 'No matching versions'),
-                      ),
+                      Text(context.l10n.arb.nowPlayingNoMatchingVersions),
                     for (final id in _hits)
                       if (_recordings[id] case final hit?)
                         _versionTile(hit.row, result: true),
@@ -428,7 +395,7 @@ class _LyricsEditorSheetState extends ConsumerState<_LyricsEditorSheet> {
                   const SizedBox(height: LekisSpacing.md),
                 ],
                 _Label(
-                  context.l10n.pick('格式', 'Format'),
+                  context.l10n.arb.nowPlayingFormat,
                   theme: theme,
                   colors: colors,
                 ),
@@ -441,7 +408,7 @@ class _LyricsEditorSheetState extends ConsumerState<_LyricsEditorSheet> {
                     ),
                     LekisSegmentItem(
                       value: LyricsFormatDto.enhancedLrc,
-                      label: context.l10n.pick('逐字', 'Word-by-word'),
+                      label: context.l10n.arb.nowPlayingWordByWord,
                       enabled: !_saving,
                     ),
                     LekisSegmentItem(
@@ -451,14 +418,46 @@ class _LyricsEditorSheetState extends ConsumerState<_LyricsEditorSheet> {
                     ),
                     LekisSegmentItem(
                       value: LyricsFormatDto.plain,
-                      label: context.l10n.pick('纯文本', 'Plain text'),
+                      label: context.l10n.arb.nowPlayingPlainText,
                       enabled: !_saving,
                     ),
                   ],
                   selected: _format,
                   onSelected: (fmt) => setState(() => _format = fmt),
                 ),
-                const SizedBox(height: LekisSpacing.lg),
+                const SizedBox(height: LekisSpacing.md),
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: OutlinedButton.icon(
+                    key: const ValueKey('lyrics-editor.sync-studio'),
+                    onPressed: _saving
+                        ? null
+                        : () async {
+                            final synced = await showLyricsSyncEditor(
+                              context,
+                              ref,
+                              trackId: widget.trackId,
+                              initialText: _content.text,
+                            );
+                            if (synced != null && mounted) {
+                              setState(() {
+                                _content.text = synced;
+                                _format = LyricsFormatDto.lrc;
+                              });
+                            }
+                          },
+                    icon: const Icon(Icons.touch_app_outlined, size: 18),
+                    label: Text(
+                      context.l10n.pick(
+                        '打开点拍打轴同步编辑器',
+                        'Open Tap-to-Time Sync Studio',
+                        zhTw: '開啟點拍打軸同步編輯器',
+                        ja: 'タップ同期タイムスタンプエディターを開く',
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: LekisSpacing.md),
                 TextField(
                   key: const ValueKey('lyrics-editor.content'),
                   controller: _content,
@@ -469,17 +468,14 @@ class _LyricsEditorSheetState extends ConsumerState<_LyricsEditorSheet> {
                     fontFamily: 'monospace',
                   ),
                   decoration: InputDecoration(
-                    labelText: context.l10n.pick('歌词内容', 'Lyrics content'),
-                    hintText: context.l10n.pick(
-                      '[00:01.00]第一句\n[00:05.00]第二句',
-                      '[00:01.00]First line\n[00:05.00]Second line',
-                    ),
+                    labelText: context.l10n.arb.nowPlayingLyricsContent,
+                    hintText: context.l10n.arb.nowPlayingN00N01N00FirstLine,
                     alignLabelWithHint: true,
                   ),
                 ),
                 const SizedBox(height: LekisSpacing.lg),
                 _Label(
-                  context.l10n.pick('整体偏移', 'Global offset'),
+                  context.l10n.arb.nowPlayingGlobalOffset,
                   theme: theme,
                   colors: colors,
                 ),
@@ -511,10 +507,7 @@ class _LyricsEditorSheetState extends ConsumerState<_LyricsEditorSheet> {
                   ],
                 ),
                 Text(
-                  context.l10n.pick(
-                    '正值让歌词提前出现，和 LRC 的 [offset:] 一致。',
-                    'Positive values make lyrics appear earlier, matching LRC [offset:].',
-                  ),
+                  context.l10n.arb.nowPlayingPositiveValuesMakeLyricsAppear,
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: colors.onSurfaceVariant,
                   ),
@@ -522,7 +515,7 @@ class _LyricsEditorSheetState extends ConsumerState<_LyricsEditorSheet> {
                 if (stored.isNotEmpty) ...[
                   const SizedBox(height: LekisSpacing.xl),
                   _Label(
-                    context.l10n.pick('已有版本', 'Existing versions'),
+                    context.l10n.arb.nowPlayingExistingVersions,
                     theme: theme,
                     colors: colors,
                   ),
@@ -559,7 +552,7 @@ class _LyricsEditorSheetState extends ConsumerState<_LyricsEditorSheet> {
         key: ValueKey(
           'lyrics-editor.${result ? 'result-preview' : 'preview'}.${v.id}',
         ),
-        tooltip: context.l10n.pick('预览歌词', 'Preview lyrics'),
+        tooltip: context.l10n.arb.nowPlayingPreviewLyrics,
         onPressed: _saving
             ? null
             : () {
@@ -572,10 +565,7 @@ class _LyricsEditorSheetState extends ConsumerState<_LyricsEditorSheet> {
       subtitle: Text(
         metadata?.title != null
             ? detail
-            : context.l10n.pick(
-                '${v.lyrics.content.length} 字符',
-                '${v.lyrics.content.length} chars',
-              ),
+            : context.l10n.arb.nowPlayingChars(v.lyrics.content.length),
       ),
     );
   }

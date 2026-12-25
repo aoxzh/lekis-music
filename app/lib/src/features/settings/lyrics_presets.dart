@@ -95,12 +95,7 @@ class LyricsPresetTile extends StatelessWidget {
   Widget build(BuildContext context) => SettingsTile(
     icon: Icons.bookmarks_outlined,
     title: SettingsStrings.lyricsPresets,
-    subtitle: Text(
-      context.l10n.pick(
-        '保存当前组合，或导入分享的 JSON',
-        'Save this appearance or import a shared preset',
-      ),
-    ),
+    subtitle: Text(context.l10n.arb.settingsSaveThisAppearanceOrImport),
     onTap: () =>
         showLekisPanel<void>(context, builder: (_) => const _PresetDialog()),
   );
@@ -142,10 +137,7 @@ class _PresetDialogState extends ConsumerState<_PresetDialog> {
       if (mounted) {
         setState(
           () => message = error is FormatException
-              ? context.l10n.pick(
-                  '无法读取歌词预设，请检查 JSON 格式和版本。',
-                  'Invalid preset JSON or unsupported version.',
-                )
+              ? context.l10n.arb.settingsInvalidPresetJsonOrUnsupported
               : '${SettingsStrings.saveFailed} · $error',
         );
       }
@@ -158,12 +150,7 @@ class _PresetDialogState extends ConsumerState<_PresetDialog> {
     final importing = inputMode == _PresetInput.importJson;
     final input = draft.trim();
     if (input.isEmpty) {
-      setState(
-        () => message = context.l10n.pick(
-          '请填写名称或 JSON。',
-          'Enter a name or JSON.',
-        ),
-      );
+      setState(() => message = context.l10n.arb.settingsEnterANameOrJson);
       return;
     }
     final preset = importing
@@ -173,12 +160,7 @@ class _PresetDialogState extends ConsumerState<_PresetDialog> {
     final presets = _catalog(await ref.read(provider.future));
     if (!mounted) return;
     if (presets.any((p) => p.name == preset.name)) {
-      setState(
-        () => message = context.l10n.pick(
-          '已有同名预设，请更换名称。',
-          'A preset with this name already exists.',
-        ),
-      );
+      setState(() => message = context.l10n.arb.settingsAPresetWithThisName);
       return;
     }
     await ref.read(provider.notifier).set(jsonEncode([...presets, preset]));
@@ -252,8 +234,8 @@ class _PresetDialogState extends ConsumerState<_PresetDialog> {
       child: LekisPanel(
         title: editing
             ? (importing
-                  ? l10n.pick('导入预设', 'Import preset')
-                  : l10n.pick('保存当前组合', 'Save current appearance'))
+                  ? l10n.arb.settingsImportPreset
+                  : l10n.arb.settingsSaveCurrentAppearance)
             : SettingsStrings.lyricsPresets,
         error: editing ? message : null,
         body: AnimatedSize(
@@ -272,9 +254,7 @@ class _PresetDialogState extends ConsumerState<_PresetDialog> {
                     if (message != null) setState(() => message = null);
                   },
                   decoration: InputDecoration(
-                    labelText: importing
-                        ? 'JSON'
-                        : l10n.pick('预设名称', 'Preset name'),
+                    labelText: importing ? 'JSON' : l10n.arb.settingsPresetName,
                   ),
                   onSubmitted: importing
                       ? null
@@ -302,7 +282,7 @@ class _PresetDialogState extends ConsumerState<_PresetDialog> {
                                 ? () => _run(() => _apply(preset.appearance))
                                 : null,
                             trailing: IconButton(
-                              tooltip: l10n.pick('复制 JSON', 'Copy JSON'),
+                              tooltip: l10n.arb.settingsCopyJson,
                               icon: const Icon(Icons.copy),
                               onPressed: busy
                                   ? null
@@ -312,10 +292,8 @@ class _PresetDialogState extends ConsumerState<_PresetDialog> {
                                       );
                                       if (mounted) {
                                         setState(
-                                          () => message = l10n.pick(
-                                            '已复制 JSON',
-                                            'JSON copied',
-                                          ),
+                                          () => message =
+                                              l10n.arb.settingsJsonCopied,
                                         );
                                       }
                                     }),
@@ -323,28 +301,21 @@ class _PresetDialogState extends ConsumerState<_PresetDialog> {
                           ),
                       if (presets == null ||
                           [saved, ...values].any((s) => s.hasError))
-                        Text(
-                          l10n.pick(
-                            '无法读取歌词设置',
-                            'Unable to read lyric settings',
-                          ),
-                        ),
+                        Text(l10n.arb.settingsUnableToReadLyricSettings),
                       if (message != null)
                         Semantics(liveRegion: true, child: Text(message!)),
                       Wrap(
                         children: [
                           TextButton.icon(
                             icon: const Icon(Icons.add),
-                            label: Text(
-                              l10n.pick('保存当前组合', 'Save current appearance'),
-                            ),
+                            label: Text(l10n.arb.settingsSaveCurrentAppearance),
                             onPressed: readable
                                 ? () => _edit(_PresetInput.save)
                                 : null,
                           ),
                           TextButton.icon(
                             icon: const Icon(Icons.download_outlined),
-                            label: Text(l10n.pick('导入 JSON', 'Import JSON')),
+                            label: Text(l10n.arb.settingsImportJson),
                             onPressed: readable
                                 ? () => _edit(_PresetInput.importJson)
                                 : null,
@@ -359,17 +330,17 @@ class _PresetDialogState extends ConsumerState<_PresetDialog> {
             ? [
                 TextButton(
                   onPressed: busy ? null : () => _edit(null),
-                  child: Text(l10n.pick('取消', 'Cancel')),
+                  child: Text(l10n.arb.actionCancel),
                 ),
                 FilledButton(
                   onPressed: busy ? null : () => _run(() => _add(current)),
-                  child: Text(l10n.pick('确定', 'OK')),
+                  child: Text(l10n.arb.playlistOk),
                 ),
               ]
             : [
                 TextButton(
                   onPressed: busy ? null : () => Navigator.pop(context),
-                  child: Text(l10n.pick('关闭', 'Close')),
+                  child: Text(l10n.arb.connectClose),
                 ),
               ],
       ),

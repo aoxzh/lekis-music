@@ -16,19 +16,16 @@ abstract final class SyncStrings {
   static String get syncNow => L10n.arb.syncSyncNow;
   static String get syncing => L10n.arb.syncSyncing;
   static String get idle => L10n.arb.syncIdle;
-  static String get unavailable =>
-      L10n.arb.syncUnavailable;
+  static String get unavailable => L10n.arb.syncUnavailable;
   static String get autoOnLaunch => L10n.arb.syncAutoOnLaunch;
-  static String get autoOnLaunchHint =>
-      L10n.arb.syncAutoOnLaunchHint;
+  static String get autoOnLaunchHint => L10n.arb.syncAutoOnLaunchHint;
   static String get neverSynced => L10n.arb.syncNeverSynced;
   static String get whatIsSyncedTitle => L10n.arb.syncWhatIsSyncedTitle;
   static String get whatIsSyncedBody => L10n.arb.syncWhatIsSyncedBody;
 
-  static String report(int pushed, int pulled, int applied) => L10n.arb.syncReport(pushed, pulled, applied);
+  static String report(int pushed, int pulled, int applied) =>
+      L10n.arb.syncReport(pushed, pulled, applied);
 
-  static String lastSynced(String summary) =>
-      L10n.arb.syncLastSynced(summary);
-  static String failed(String detail) =>
-      L10n.arb.syncFailed(detail);
+  static String lastSynced(String summary) => L10n.arb.syncLastSynced(summary);
+  static String failed(String detail) => L10n.arb.syncFailed(detail);
 }

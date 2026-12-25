@@ -102,7 +102,10 @@ class _FileDropHostState extends ConsumerState<FileDropHost> {
     final choice = await showLekisPanel<_DropFolderAction>(
       context,
       builder: (dialog) => LekisPanel(
-        title: l10n.pick('拖入文件夹：$folderSummary', 'Dropped folder: $folderSummary'),
+        title: l10n.pick(
+          '拖入文件夹：$folderSummary',
+          'Dropped folder: $folderSummary',
+        ),
         body: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -129,7 +132,9 @@ class _FileDropHostState extends ConsumerState<FileDropHost> {
             ListTile(
               contentPadding: EdgeInsets.zero,
               leading: const Icon(Icons.create_new_folder_outlined),
-              title: Text(l10n.pick('添加为本地音源目录并扫描', 'Add as local library source & scan')),
+              title: Text(
+                l10n.pick('添加为本地音源目录并扫描', 'Add as local library source & scan'),
+              ),
               subtitle: Text(
                 l10n.pick(
                   '导入到月兔资料库并自动监听后续文件变化',
@@ -163,7 +168,10 @@ class _FileDropHostState extends ConsumerState<FileDropHost> {
       if (!mounted) return;
       showFeatureSnack(
         context,
-        context.l10n.pick('已开始播放 $count 首本地音频', 'Playing $count local track(s)'),
+        context.l10n.pick(
+          '已开始播放 $count 首本地音频',
+          'Playing $count local track(s)',
+        ),
       );
     } catch (e) {
       if (mounted) showFeatureSnack(context, describeCoreError(e));

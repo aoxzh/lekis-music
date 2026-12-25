@@ -707,10 +707,7 @@ class _SourceFormState extends ConsumerState<SourceForm> {
                   hint: SourcesStrings.fieldNameHint,
                   action: TextInputAction.done,
                 ),
-                if (_isRemoteFilesystem) ...[
-                  _gap,
-                  _scanScopeSection(context),
-                ],
+                if (_isRemoteFilesystem) ...[_gap, _scanScopeSection(context)],
                 if (_isNetwork) ...[_gap, _moreOptions(context)],
                 if (_usesSecret && _useTypedSecret) ...[
                   const SizedBox(height: LekisSpacing.md),

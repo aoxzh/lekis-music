@@ -86,11 +86,7 @@ Future<bool?> showRuleEditorSheet(
   return showLekisSheet<bool>(
     context,
     heightFactor: 0.92,
-    builder: (_) => _RuleEditorBody(
-      ref: ref,
-      pluginId: pluginId,
-      title: title,
-    ),
+    builder: (_) => _RuleEditorBody(ref: ref, pluginId: pluginId, title: title),
   );
 }
 
@@ -168,7 +164,7 @@ class _RuleEditorBodyState extends State<_RuleEditorBody> {
       setState(() => _error = null);
       await showPluginTestSheet(
         context,
-        title: L10n.tr('规则草稿', 'Rule Draft'),
+        title: L10n.arb.pluginRuleDraft,
         draftRuleJson: raw,
       );
     } catch (error) {

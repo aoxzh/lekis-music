@@ -161,9 +161,8 @@ class SourcesPageState extends ConsumerState<SourcesPage> {
           _scanAll();
           return KeyEventResult.handled;
         }
-        if (const SingleActivator(
-          LogicalKeyboardKey.f5,
-        ).accepts(event, keyboard)) {
+        if (const SingleActivator(LogicalKeyboardKey.f5)
+            .accepts(event, keyboard)) {
           _rescanSelected();
           return KeyEventResult.handled;
         }
@@ -187,7 +186,8 @@ class SourcesPageState extends ConsumerState<SourcesPage> {
               children: [
                 _Header(
                   onAdd: compact ? null : addSource,
-                  onAutoScanLocal: () => runInteractiveLocalAutoScan(context, ref),
+                  onAutoScanLocal: () =>
+                      runInteractiveLocalAutoScan(context, ref),
                   onScanAll: hasSources ? _scanAll : null,
                 ),
                 Expanded(child: body),
@@ -264,7 +264,7 @@ class _Header extends StatelessWidget {
               ),
             ),
             IconButton(
-              tooltip: l10n.pick('自动扫描本机音乐', 'Auto-scan local music'),
+              tooltip: l10n.arb.sourcesAutoScanLocalMusic2,
               constraints: const BoxConstraints(
                 minWidth: LekisSizes.touchTargetMin,
                 minHeight: LekisSizes.touchTargetMin,

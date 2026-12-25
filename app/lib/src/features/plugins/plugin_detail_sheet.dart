@@ -155,17 +155,15 @@ class _PluginDetailSheetState extends ConsumerState<_PluginDetailSheet> {
               ),
               _InfoChip(
                 label: describePluginSignature(plugin.signatureStatus).label,
-                emphasised: describePluginSignature(plugin.signatureStatus).isValid,
+                emphasised: describePluginSignature(plugin.signatureStatus)
+                    .isValid,
               ),
             ],
           ),
           if (plugin.compatibility == 'mygo') ...[
             const SizedBox(height: LekisSpacing.md),
             Text(
-              context.l10n.pick(
-                'MyGO 兼容插件：支持搜索、公开内容浏览和直接音频播放。网页登录、远程播放及后台转码暂不支持。',
-                'MyGO compatibility: search, public collections and direct audio. Web sign-in, remote playback and background transcoding are unavailable.',
-              ),
+              context.l10n.arb.pluginMygoCompatibilitySearchPublicCollections,
             ),
           ],
           if (plugin.runtime == 'rule' && plugin.error == null) ...[
@@ -189,9 +187,8 @@ class _PluginDetailSheetState extends ConsumerState<_PluginDetailSheet> {
                   TextButton.icon(
                     icon: const Icon(Icons.folder_outlined, size: 18),
                     label: Text(PluginStrings.browseSource),
-                    onPressed: () => Navigator.of(context).push(
-                      PluginBrowsePage.route(plugin.id, plugin.name),
-                    ),
+                    onPressed: () => Navigator.of(context)
+                        .push(PluginBrowsePage.route(plugin.id, plugin.name)),
                   ),
                 if (plugin.enabled && plugin.kinds.contains('source'))
                   TextButton.icon(
@@ -711,21 +708,13 @@ class _ProcessPermissionState extends State<_ProcessPermission> {
       if (snapshot.hasError) {
         return TextButton(
           onPressed: () => setState(() => _grant = core.getSetting(key: _key)),
-          child: Text(
-            context.l10n.pick('重试读取程序权限', 'Retry loading process permission'),
-          ),
+          child: Text(context.l10n.arb.pluginRetryLoadingProcessPermission),
         );
       }
       return SettingsSwitchTile(
         icon: Icons.terminal_rounded,
-        title: context.l10n.pick(
-          '允许启动 ${widget.program}',
-          'Allow running ${widget.program}',
-        ),
-        subtitle: context.l10n.pick(
-          '仅桌面端。请先安装该程序；允许后，程序可以访问本机文件和网络。',
-          'Desktop only. Install the program first. It can access local files and the network.',
-        ),
+        title: context.l10n.arb.pluginAllowRunning(widget.program),
+        subtitle: context.l10n.arb.pluginDesktopOnlyInstallTheProgram,
         value: snapshot.data == 'true',
         onChanged: _saving || snapshot.connectionState != ConnectionState.done
             ? null
@@ -767,11 +756,8 @@ class _NativeAndroidPermissionState extends State<_NativeAndroidPermission> {
   @override
   Widget build(BuildContext context) => SettingsSwitchTile(
     icon: Icons.extension_outlined,
-    title: context.l10n.pick('允许运行 Android 扩展', 'Allow Android extension'),
-    subtitle: context.l10n.pick(
-      '扩展代码与应用拥有相同权限，可以访问应用数据和网络，不受插件域名限制。请仅允许你信任的插件。关闭后将停止后续调用，已经运行的代码可能仍会继续。',
-      'Native code has the same permissions as the app, including app data and network access, without plugin domain restrictions. Only allow plugins you trust. Turning this off blocks future calls; running code may continue.',
-    ),
+    title: context.l10n.arb.pluginAllowAndroidExtension,
+    subtitle: context.l10n.arb.pluginNativeCodeHasTheSame,
     value: _allowed,
     onChanged: _saving ? null : _set,
   );

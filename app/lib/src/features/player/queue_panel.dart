@@ -146,7 +146,6 @@ class _QueuePanelState extends ConsumerState<QueuePanel>
     }
   }
 
-
   @override
   Widget build(BuildContext context) {
     ref.watch(queueRemovalsProvider);
@@ -228,7 +227,7 @@ class _QueuePanelState extends ConsumerState<QueuePanel>
                     final shownVersion = _shownVersion;
                     if (queueLength == 0) {
                       return _QueueEmpty(
-                        message: context.l10n.pick('队列为空', 'Queue is empty'),
+                        message: context.l10n.arb.playerQueueIsEmpty,
                         colors: colors,
                         theme: theme,
                       );
@@ -239,10 +238,7 @@ class _QueuePanelState extends ConsumerState<QueuePanel>
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             Text(
-                              context.l10n.pick(
-                                '队列加载失败',
-                                'Failed to load queue',
-                              ),
+                              context.l10n.arb.playerFailedToLoadQueue,
                               style: theme.textTheme.bodySmall?.copyWith(
                                 color: colors.onSurfaceVariant,
                               ),
@@ -250,7 +246,7 @@ class _QueuePanelState extends ConsumerState<QueuePanel>
                             const SizedBox(height: LekisSpacing.sm),
                             TextButton(
                               onPressed: list.retry,
-                              child: Text(context.l10n.pick('重试', 'Retry')),
+                              child: Text(context.l10n.arb.actionRetry),
                             ),
                           ],
                         ),
@@ -362,7 +358,6 @@ class _QueuePanelState extends ConsumerState<QueuePanel>
   }
 }
 
-
 /// Slide-in right-hand queue for wide windows (player bar, long press, ...).
 Future<void> showQueueSidePanel(BuildContext context) {
   final reduceMotion = lekisReduceMotion(context);
@@ -373,7 +368,7 @@ Future<void> showQueueSidePanel(BuildContext context) {
   return showGeneralDialog<void>(
     context: context,
     barrierDismissible: true,
-    barrierLabel: context.l10n.pick('关闭播放队列', 'Close queue'),
+    barrierLabel: context.l10n.arb.playerCloseQueue,
     barrierColor: context.lekisColors.scrim,
     transitionDuration: reduceMotion ? Duration.zero : LekisMotion.normal,
     pageBuilder: (context, _, _) => Theme(

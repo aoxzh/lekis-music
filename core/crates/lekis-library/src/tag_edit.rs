@@ -4,15 +4,17 @@
 //!
 //! 1. **资料库覆盖层**：`set_track_tag_overrides` 只写数据库，扫描和展示时优先使用，
 //!    不碰原文件；
-//! 2. **写回文件**：用户二次确认后 `write_track_tags` 才修改音频。写之前在同目录生成
-//!    `<文件名>.lekis-tags-backup.json`，写入用临时文件 + 原子替换，失败时尝试用备份恢复。
+//! 2. **写回文件**：用户二次确认后 `write_track_tags` 才修改音频。写之前在应用缓存/临时目录生成
+//!    `<文件名>-<路径哈希>.lekis-tags-backup.json`（不再污染用户音乐文件夹，且自动清理过期备份），
+//!    写入用临时文件 + 原子替换，失败时尝试用备份恢复。
 //!
-//! 只支持本地文件源（[`SourceKind::Local`]）里的 MP3 / FLAC / M4A / AAC / OGG / Opus；
-//! 远程源、WAV / APE 等格式返回 [`ErrorCode::Unsupported`]。
+//! 支持本地文件源（[`SourceKind::Local`]）里的 MP3 / FLAC / M4A / AAC / OGG / Opus / WAV / AIFF / APE；
+//! 远程源或其它不支持写入的格式返回 [`ErrorCode::Unsupported`]。
 
 use crate::db::DbResultExt;
 use crate::Library;
 use lekis_types::{now_ms, ErrorCode, LekisError, Result, TrackId, TrackTagOverrides};
+use lofty::ape::ApeTag;
 use lofty::config::WriteOptions;
 use lofty::file::{FileType, TaggedFile, TaggedFileExt};
 use lofty::id3::v2::Id3v2Tag;
@@ -28,8 +30,45 @@ use std::time::UNIX_EPOCH;
 /// 备份 JSON 的格式版本。以后字段有变化时递增，旧版本仍然能读。
 pub const TAG_BACKUP_VERSION: u32 = 1;
 
-/// 备份文件的后缀（和音频同目录）。
+/// 备份文件的后缀（默认写入应用缓存/临时目录，不污染用户音乐目录）。
 pub const TAG_BACKUP_SUFFIX: &str = ".lekis-tags-backup.json";
+
+/// 自动清理标签备份的最长保留时间（30 天）。
+const BACKUP_MAX_AGE_SECS: u64 = 30 * 86_400;
+
+/// 缓存目录中最多保留的备份文件数（超出时清理最旧文件）。
+const BACKUP_MAX_FILES: usize = 500;
+
+/// 应用缓存中的标签备份目录（由核心启动时通过 [`set_tag_backup_dir`] 配置）。
+static TAG_BACKUP_DIR: std::sync::RwLock<Option<PathBuf>> = std::sync::RwLock::new(None);
+
+/// 设置标签写回备份的存放目录（例如 `<cache_dir>/tag-backups`）。
+///
+/// 未显式设置时回退到系统临时目录下的 `lekis-tag-backups`，绝不污染用户音乐文件夹。
+pub fn set_tag_backup_dir(dir: PathBuf) {
+    if let Ok(mut slot) = TAG_BACKUP_DIR.write() {
+        *slot = Some(dir);
+    }
+}
+
+fn effective_backup_dir() -> PathBuf {
+    if let Ok(slot) = TAG_BACKUP_DIR.read() {
+        if let Some(dir) = slot.as_ref() {
+            return dir.clone();
+        }
+    }
+    std::env::temp_dir().join("lekis-tag-backups")
+}
+
+/// FNV-1a 64-bit 哈希，用于给不同目录的同名音频生成无碰撞备份文件名。
+fn path_hash64(path: &Path) -> u64 {
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    for byte in path.to_string_lossy().as_bytes() {
+        hash ^= u64::from(*byte);
+        hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    hash
+}
 
 /// 单个标签文本字段的最大长度。防手滑把整个文件贴进标签。
 const MAX_FIELD_CHARS: usize = 4096;
@@ -249,6 +288,11 @@ impl TagField {
 
 /// 一条曲目的本地文件源目标。远程曲目返回 `Unsupported`。
 impl Library {
+    /// 设置标签写回备份存放目录（转发给 [`set_tag_backup_dir`]，供核心初始化使用）。
+    pub fn set_tag_backup_dir(dir: PathBuf) {
+        set_tag_backup_dir(dir);
+    }
+
     /// 读取数据库里的手工标签覆盖层；没有覆盖层时返回 `None`。
     pub async fn track_tag_overrides(&self, id: TrackId) -> Result<Option<TrackTagOverrides>> {
         self.read(move |c| {
@@ -377,8 +421,8 @@ impl Library {
 
     /// 把当前覆盖层写回本地音频文件。
     ///
-    /// 写之前生成 `<文件名>.lekis-tags-backup.json`；临时文件 + 原子替换，保留权限。
-    /// 失败时会尝试恢复原标签，返回的错误里会说明恢复是否失败。
+    /// 写之前在应用缓存/临时备份目录生成 `<文件名>-<路径哈希>.lekis-tags-backup.json`（不污染音乐目录）；
+    /// 临时文件 + 原子替换，保留权限。失败时会尝试恢复原标签，返回的错误里会说明恢复是否失败。
     pub async fn write_track_tags(&self, id: TrackId) -> Result<TagWriteResult> {
         let target = self.local_tag_target(id).await?;
         let overrides = self
@@ -411,7 +455,7 @@ impl Library {
         })
     }
 
-    /// 从 `<文件名>.lekis-tags-backup.json` 恢复上一份原标签。
+    /// 从标签备份恢复上一份原标签（优先读取缓存备份目录，兼容旧版同目录备份并在恢复后自动清理）。
     ///
     /// 成功后清除数据库覆盖层，让界面回到文件里的真实标签。
     pub async fn restore_track_tags(&self, id: TrackId) -> Result<TagWriteResult> {
@@ -597,8 +641,31 @@ fn join_source_path(root: &str, relative: &str) -> Result<PathBuf> {
     Ok(Path::new(root).join(relative_path))
 }
 
-/// 备份文件路径：`<音频文件名>.lekis-tags-backup.json`，和音频同目录。
+/// 备份文件路径：`<缓存/临时备份目录>/<文件名>-<路径哈希>.lekis-tags-backup.json`。
+///
+/// 不再写进用户音乐目录，避免在专辑文件夹里残留隐藏/JSON 备份文件。
 pub fn backup_path_for(file: &Path) -> PathBuf {
+    let dir = effective_backup_dir();
+    let stem = file
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "track".to_owned());
+    let safe_name: String = stem
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_') || !c.is_ascii() {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect();
+    let hash = path_hash64(file);
+    dir.join(format!("{safe_name}-{hash:016x}{TAG_BACKUP_SUFFIX}"))
+}
+
+/// 旧版同目录备份路径（仅用于向后兼容恢复旧版本留下的备份）。
+fn legacy_backup_path_for(file: &Path) -> PathBuf {
     let mut name = file
         .file_name()
         .map(|name| name.to_os_string())
@@ -657,9 +724,12 @@ fn ensure_supported(file_type: FileType, path: &Path) -> Result<()> {
         | FileType::Mp4
         | FileType::Aac
         | FileType::Vorbis
-        | FileType::Opus => Ok(()),
+        | FileType::Opus
+        | FileType::Wav
+        | FileType::Aiff
+        | FileType::Ape => Ok(()),
         _ => Err(LekisError::unsupported(format!(
-            "不支持的音频格式（只支持 MP3 / FLAC / M4A / AAC / OGG / Opus）：{}",
+            "不支持的音频格式（支持 MP3 / FLAC / M4A / AAC / OGG / Opus / WAV / AIFF / APE）：{}",
             path.to_string_lossy()
         ))),
     }
@@ -941,7 +1011,18 @@ fn apply_tags_to_path(path: &Path, values: &TrackTagOverrides, explicit_all: boo
     };
 
     write_fields(path, &mut tag, values, explicit_all)?;
-    save_tag(path, &tag)
+    save_generic_tag(path, tag)
+}
+
+fn save_generic_tag(path: &Path, tag: Tag) -> Result<()> {
+    if tag.tag_type() == TagType::Ape {
+        // lofty 的 `Tag::save_to_path` 对 APE 会把同名多值项拆成多个重复键，再次读取时后者覆盖前者；
+        // 经 `ApeTag::from(tag)` 转换会调用 `ApeTag::push` 按 APEv2 规范以 `\0` 拼接多值项。
+        let ape = ApeTag::from(tag);
+        save_tag(path, &ape)
+    } else {
+        save_tag(path, &tag)
+    }
 }
 
 fn write_fields(
@@ -1035,7 +1116,7 @@ pub fn write_export_tags(
             id3.retain(|frame| frame.id().as_str() != "SYLT");
             save_tag(path, &id3)?;
         } else if changed {
-            save_tag(path, &tag)?;
+            save_generic_tag(path, tag)?;
         }
     }
     Ok(())
@@ -1048,7 +1129,10 @@ fn primary_tag_type(file_type: FileType, path: &Path) -> Result<TagType> {
         | FileType::Mp4
         | FileType::Aac
         | FileType::Vorbis
-        | FileType::Opus => {
+        | FileType::Opus
+        | FileType::Wav
+        | FileType::Aiff
+        | FileType::Ape => {
             let tag_type = file_type.primary_tag_type();
             if file_type.tag_support(tag_type).is_writable() {
                 Ok(tag_type)
@@ -1072,6 +1156,7 @@ fn write_backup_json(path: &Path, backup: &TagBackup) -> Result<()> {
     let parent = path.parent().ok_or_else(|| {
         LekisError::invalid(format!("备份文件没有父目录：{}", path.to_string_lossy()))
     })?;
+    std::fs::create_dir_all(parent).map_err(|e| io_error("创建标签备份目录", parent, e))?;
     let temp = temp_path(parent, path)?;
     let cleanup = TempFileGuard(&temp);
     {
@@ -1085,7 +1170,46 @@ fn write_backup_json(path: &Path, backup: &TagBackup) -> Result<()> {
     }
     std::fs::rename(&temp, path).map_err(|e| io_error("替换标签备份", path, e))?;
     cleanup.disarm();
+    prune_old_backups(parent);
     Ok(())
+}
+
+/// 自动清理过期或超量的标签备份，防止缓存目录无限膨胀。
+fn prune_old_backups(dir: &Path) {
+    let Ok(rd) = std::fs::read_dir(dir) else {
+        return;
+    };
+    let now = std::time::SystemTime::now();
+    let mut kept: Vec<(std::time::SystemTime, PathBuf)> = Vec::new();
+    for entry in rd.flatten() {
+        let path = entry.path();
+        let name = entry.file_name();
+        let name = name.to_string_lossy();
+        if !name.ends_with(TAG_BACKUP_SUFFIX) {
+            continue;
+        }
+        let modified = entry
+            .metadata()
+            .ok()
+            .and_then(|m| m.modified().ok())
+            .unwrap_or(UNIX_EPOCH);
+        let expired = now
+            .duration_since(modified)
+            .map(|age| age.as_secs() > BACKUP_MAX_AGE_SECS)
+            .unwrap_or(false);
+        if expired {
+            let _ = std::fs::remove_file(&path);
+        } else {
+            kept.push((modified, path));
+        }
+    }
+    if kept.len() > BACKUP_MAX_FILES {
+        kept.sort_by_key(|(mtime, _)| *mtime);
+        let to_remove = kept.len() - BACKUP_MAX_FILES;
+        for (_, path) in kept.into_iter().take(to_remove) {
+            let _ = std::fs::remove_file(path);
+        }
+    }
 }
 
 fn read_backup(path: &Path) -> Result<TagBackup> {
@@ -1112,7 +1236,15 @@ struct RestoreOutput {
 }
 
 fn restore_tags_with_backup(file: &Path) -> Result<RestoreOutput> {
-    let backup_path = backup_path_for(file);
+    let primary_backup = backup_path_for(file);
+    let legacy_backup = legacy_backup_path_for(file);
+    let (backup_path, is_legacy) = if primary_backup.is_file() {
+        (primary_backup, false)
+    } else if legacy_backup.is_file() {
+        (legacy_backup, true)
+    } else {
+        (primary_backup, false)
+    };
     let backup = read_backup(&backup_path)?;
     write_tags_atomic(file, &backup.tags, true)?;
     let restored = read_file_tags(file)?;
@@ -1124,6 +1256,10 @@ fn restore_tags_with_backup(file: &Path) -> Result<RestoreOutput> {
                 backup_path.to_string_lossy()
             ),
         ));
+    }
+    if is_legacy {
+        // 顺手清理旧版留在用户音乐目录里的备份文件。
+        let _ = std::fs::remove_file(&backup_path);
     }
     let metadata =
         std::fs::metadata(file).map_err(|e| io_error("读取恢复后的文件信息", file, e))?;
@@ -1395,13 +1531,16 @@ mod tests {
 
     #[tokio::test]
     async fn writes_all_supported_formats_with_backup_and_restore() {
-        let cases: [(&str, &[u8]); 6] = [
+        let cases: [(&str, &[u8]); 9] = [
             ("song.mp3", MP3_FIXTURE),
             ("song.flac", FLAC_FIXTURE),
             ("song.opus", OPUS_FIXTURE),
             ("song.ogg", OGG_FIXTURE),
             ("song.m4a", M4A_FIXTURE),
             ("song.aac", AAC_FIXTURE),
+            ("song.wav", WAV_FIXTURE),
+            ("song.aiff", AIFF_FIXTURE),
+            ("song.ape", APE_FIXTURE),
         ];
         for (name, bytes) in cases {
             let env = setup(
@@ -1411,18 +1550,28 @@ mod tests {
             .await;
             let id = add_file(&env, name, bytes, "格式测试").await;
             let before = env.library.read_track_file_tags(id).await.unwrap();
-            let backup_path = backup_path_for(&env.root.join(name));
+            let audio_path = env.root.join(name);
+            let backup_path = backup_path_for(&audio_path);
+            let _ = std::fs::remove_file(&backup_path);
             assert!(!backup_path.exists());
 
             env.library
                 .set_track_tag_overrides(id, sample_overrides())
                 .await
                 .unwrap();
-            let result = env.library.write_track_tags(id).await.unwrap();
+            let result = env
+                .library
+                .write_track_tags(id)
+                .await
+                .unwrap_or_else(|e| panic!("{name} 写回失败: {e:?}"));
             assert_eq!(result.track_id, id);
             assert_eq!(result.fields.len(), 13);
             assert!(backup_path.exists(), "{name} 没有生成备份");
             assert_eq!(result.backup_path, backup_path.to_string_lossy());
+            assert!(
+                !legacy_backup_path_for(&audio_path).exists(),
+                "备份不应污染用户音乐目录"
+            );
 
             let after = env.library.read_track_file_tags(id).await.unwrap();
             assert_eq!(after, sample_overrides(), "{name} 写回后读出的标签不一致");
@@ -1435,6 +1584,7 @@ mod tests {
             let restored = env.library.read_track_file_tags(id).await.unwrap();
             assert_eq!(restored, before, "{name} 恢复后不一致");
             assert!(env.library.track_tag_overrides(id).await.unwrap().is_none());
+            let _ = std::fs::remove_file(&backup_path);
         }
     }
 
@@ -1442,12 +1592,11 @@ mod tests {
     async fn batch_write_reports_per_item_failures() {
         let env = setup("batch", SourceKind::Local).await;
         let good = add_file(&env, "good.mp3", MP3_FIXTURE, "好文件").await;
-        let bad = add_file(&env, "bad.wav", WAV_FIXTURE, "坏文件").await;
+        let bad = add_file(&env, "bad.dsf", DSF_FIXTURE, "不支持格式").await;
         env.library
             .set_track_tag_overrides(good, sample_overrides())
             .await
             .unwrap();
-        // 让 bad 有覆盖层：先伪装成本地可写格式，再换成 WAV 内容。
         env.library
             .set_track_tag_overrides(
                 bad,
@@ -1627,4 +1776,78 @@ mod tests {
     }
 
     const WAV_FIXTURE: &[u8] = b"RIFF\x28\x00\x00\x00WAVEfmt \x10\x00\x00\x00\x01\x00\x01\x00\x44\xac\x00\x00\x88\x58\x01\x00\x02\x00\x10\x00data\x04\x00\x00\x00\x00\x00\x00\x00";
+
+    /// 最小合法 AIFF 文件（FORM + COMM + SSND，1 帧 16-bit 44.1 kHz 单声道）。
+    const AIFF_FIXTURE: &[u8] = &[
+        b'F', b'O', b'R', b'M', 0, 0, 0, 48, b'A', b'I', b'F', b'F', b'C', b'O', b'M', b'M', 0, 0,
+        0, 18, 0, 1, // channels = 1
+        0, 0, 0, 1, // numSampleFrames = 1
+        0, 16, // sampleSize = 16
+        0x40, 0x0e, 0xac, 0x44, 0, 0, 0, 0, 0, 0, // 44100.0 Hz (IEEE 80-bit)
+        b'S', b'S', b'N', b'D', 0, 0, 0, 10, 0, 0, 0, 0, 0, 0, 0, 0, // offset + blockSize
+        0, 0, // 1 sample
+    ];
+
+    /// 最小合法 APE v3.99 文件（MAC 魔数 + 52 字节描述符 + 24 字节头）。
+    const APE_FIXTURE: &[u8] = &[
+        b'M', b'A', b'C', b' ', // magic (4)
+        0x96, 0x0f, // version = 3990 (2)
+        0x00, 0x00, // padding (2)
+        52, 0, 0, 0, // descriptor_len = 52 (4)
+        24, 0, 0, 0, // header_len = 24 (4)
+        0, 0, 0, 0, // seek_table_len (4)
+        0, 0, 0, 0, // wav_header_len (4)
+        4, 0, 0, 0, // audio_data_len (4)
+        0, 0, 0, 0, // audio_data_len_high (4)
+        0, 0, 0, 0, // wav_tail_len (4)
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, // md5 (16) -> total 52 bytes
+        // 24-byte MAC header:
+        0xd0, 0x07, // compression = 2000 (2)
+        0x00, 0x00, // format_flags (2)
+        0x00, 0x20, 0x00, 0x00, // blocks_per_frame = 8192 (4)
+        0x10, 0x00, 0x00, 0x00, // final_frame_blocks = 16 (4)
+        0x01, 0x00, 0x00, 0x00, // total_frames = 1 (4)
+        0x10, 0x00, // bits_per_sample = 16 (2)
+        0x01, 0x00, // channels = 1 (2)
+        0x44, 0xac, 0x00, 0x00, // sample_rate = 44100 (4)
+        0, 0, 0, 0, // 4 bytes audio payload
+    ];
+
+    /// 不支持标签写回的最小 DSF 头（lofty 返回 UnknownFormat -> Unsupported）。
+    const DSF_FIXTURE: &[u8] = b"DSD \x1c\x00\x00\x00\x00\x00\x00\x00\x40\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00";
+
+    #[tokio::test]
+    async fn restore_falls_back_to_legacy_sidecar_backup_and_cleans_it_up() {
+        let env = setup("legacy-restore", SourceKind::Local).await;
+        let id = add_file(&env, "legacy.wav", WAV_FIXTURE, "旧备份测试").await;
+        let audio_path = env.root.join("legacy.wav");
+        let original = env.library.read_track_file_tags(id).await.unwrap();
+
+        env.library
+            .set_track_tag_overrides(
+                id,
+                TrackTagOverrides {
+                    title: Some("已修改标题".into()),
+                    ..Default::default()
+                },
+            )
+            .await
+            .unwrap();
+        let written = env.library.write_track_tags(id).await.unwrap();
+        // 模拟旧版留在音频同目录的 sidecar 备份：把缓存备份搬到 legacy 路径。
+        let legacy_path = legacy_backup_path_for(&audio_path);
+        std::fs::copy(&written.backup_path, &legacy_path).unwrap();
+        std::fs::remove_file(&written.backup_path).unwrap();
+        assert!(legacy_path.is_file());
+
+        env.library.restore_track_tags(id).await.unwrap();
+        assert_eq!(
+            env.library.read_track_file_tags(id).await.unwrap(),
+            original
+        );
+        assert!(
+            !legacy_path.exists(),
+            "恢复旧版备份后应自动清理音乐目录中的旧备份"
+        );
+    }
 }

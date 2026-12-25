@@ -1,13 +1,13 @@
 {
-    "version": "0.10.0",
+    "version": "1.5.0",
     "description": "Open-source Hi-Fi music player for local libraries, NAS shares, and media servers (Rust core + Flutter UI)",
     "homepage": "https://github.com/aoxzh/lekis-music",
     "license": "MPL-2.0",
     "architecture": {
         "64bit": {
-            "url": "https://github.com/aoxzh/lekis-music/releases/download/v0.10.0/lekis-0.10.0-windows-x64.zip",
-            "hash": "e7a4a53da5a93429c2d69992b93b995f7b613e6427211af80ea68dcdeacb9d23",
-            "extract_dir": "lekis-0.10.0-windows-x64"
+            "url": "https://github.com/aoxzh/lekis-music/releases/download/v1.5.0/lekis-1.5.0-windows-x64.zip",
+            "hash": "0000000000000000000000000000000000000000000000000000000000000000",
+            "extract_dir": "lekis-1.5.0-windows-x64"
         }
     },
     "bin": "lekis.exe",

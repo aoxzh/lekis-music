@@ -85,9 +85,8 @@ Future<List<SourceConfigDto>?> _pickMediaServers(
         if (description != null) ...[
           Text(
             description,
-            style: Theme.of(panel).textTheme.bodySmall?.copyWith(
-              color: Theme.of(panel).colorScheme.onSurfaceVariant,
-            ),
+            style: Theme.of(panel).textTheme.bodySmall
+                ?.copyWith(color: Theme.of(panel).colorScheme.onSurfaceVariant),
           ),
           const SizedBox(height: LekisSpacing.md),
         ],
@@ -190,10 +189,7 @@ Future<void> pushPlaylistToServerFlow(
   final server = chosen.first;
   final api = ref.read(playlistServerSyncApiProvider);
   try {
-    await api.pushPlaylistToSource(
-      playlist.id.toInt(),
-      server.id!.toInt(),
-    );
+    await api.pushPlaylistToSource(playlist.id.toInt(), server.id!.toInt());
     if (!context.mounted) return;
     ref.invalidate(playlistsProvider);
     ref.invalidate(playlistProvider(playlist.id.toInt()));

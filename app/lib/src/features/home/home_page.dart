@@ -21,7 +21,6 @@ import 'package:lekis/src/l10n/app_l10n.dart';
 import 'package:lekis/src/bridge/dto.dart';
 import 'package:lekis/src/shell/routes.dart';
 import 'package:lekis/src/shell/shell_chrome.dart';
-import 'package:lekis/src/shell/tab_bar_style.dart';
 import 'package:lekis/src/theme/theme.dart';
 import 'package:lekis/src/widgets/brand_mark.dart';
 import 'package:lekis/src/widgets/liquid_glass.dart';
@@ -62,8 +61,7 @@ class HomePage extends ConsumerWidget {
     final lovedCount = ref.watch(lovedCountProvider).value ?? 0;
     final quickGenres = ref.watch(homeQuickGenresProvider).value ?? const [];
     final hasTrack = ref.watch(playbackProvider.select((s) => s.hasTrack));
-    final flatChrome =
-        ref.watch(tabBarStyleProvider).resolved == TabBarStyle.flat;
+    const flatChrome = true;
     final gutter = pageGutterOf(context);
     final safe = MediaQuery.paddingOf(context);
     final actions = ref.read(playerActionsProvider);
@@ -73,7 +71,7 @@ class HomePage extends ConsumerWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         IconButton(
-          tooltip: l10n.pick('播放全部', 'Play all'),
+          tooltip: l10n.arb.homePlayAll,
           visualDensity: VisualDensity.compact,
           constraints: const BoxConstraints.tightFor(width: 36, height: 36),
           padding: EdgeInsets.zero,
@@ -81,7 +79,7 @@ class HomePage extends ConsumerWidget {
           icon: const Icon(Icons.play_arrow_rounded),
         ),
         IconButton(
-          tooltip: l10n.pick('随机播放', 'Shuffle'),
+          tooltip: l10n.arb.playlistShufflePlay,
           visualDensity: VisualDensity.compact,
           constraints: const BoxConstraints.tightFor(width: 36, height: 36),
           padding: EdgeInsets.zero,
@@ -107,11 +105,8 @@ class HomePage extends ConsumerWidget {
                 child: indexing
                     ? LibraryEmptyState(
                         mascot: LekisMascotPose.running,
-                        title: l10n.pick('正在建立索引…', 'Indexing Your Music…'),
-                        message: l10n.pick(
-                          '音源正在扫描，找到的歌曲会陆续出现在这里。',
-                          'Your sources are being scanned. Songs will show up here as they are found.',
-                        ),
+                        title: l10n.arb.homeIndexingYourMusic,
+                        message: l10n.arb.homeYourSourcesAreBeingScanned,
                       )
                     : LibraryEmptyState(
                         title: l10n.welcomeTitle,
@@ -245,11 +240,11 @@ class HomePage extends ConsumerWidget {
 
 String greetingFor(DateTime now) {
   final hour = now.hour;
-  if (hour < 5) return L10n.tr('夜深了', 'Late Night');
-  if (hour < 11) return L10n.tr('早上好', 'Good Morning');
-  if (hour < 14) return L10n.tr('中午好', 'Good Afternoon');
-  if (hour < 18) return L10n.tr('下午好', 'Good Afternoon');
-  return L10n.tr('晚上好', 'Good Evening');
+  if (hour < 5) return L10n.arb.homeLateNight;
+  if (hour < 11) return L10n.arb.homeGoodMorning;
+  if (hour < 14) return L10n.arb.homeGoodAfternoon;
+  if (hour < 18) return L10n.arb.homeGoodAfternoon2;
+  return L10n.arb.homeGoodEvening;
 }
 
 /// 首页顶部单行标题栏：
@@ -407,11 +402,8 @@ class TrackShelf extends ConsumerWidget {
           title: t.title,
           subtitle: subtitle,
           semanticLabel: artist.isEmpty || artist == t.title
-              ? context.l10n.pick('播放 ${t.title}', 'Play ${t.title}')
-              : context.l10n.pick(
-                  '播放 ${t.title}，$artist',
-                  'Play ${t.title}, $artist',
-                ),
+              ? context.l10n.arb.homePlay(t.title)
+              : context.l10n.arb.homePlay2(t.title, artist),
         );
       },
     );

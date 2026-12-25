@@ -184,10 +184,11 @@ class _CoverFlowPageState extends ConsumerState<CoverFlowPage>
     });
   }
 
-  KeyEventResult _onKey(KeyEvent event, int count) {
+  KeyEventResult _onKey(KeyEvent event, PagedList<AlbumDto> list) {
     if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
       return KeyEventResult.ignored;
     }
+    final count = list.itemCount;
     final key = event.logicalKey;
     final current = _position.round();
     if (key == LogicalKeyboardKey.arrowLeft) {
@@ -198,6 +199,10 @@ class _CoverFlowPageState extends ConsumerState<CoverFlowPage>
       _centre(0, count);
     } else if (key == LogicalKeyboardKey.end) {
       _centre(count - 1, count);
+    } else if (key == LogicalKeyboardKey.enter ||
+        key == LogicalKeyboardKey.space) {
+      final album = list.itemAt(current.clamp(0, math.max(0, count - 1)));
+      if (album != null) _open(album);
     } else {
       return KeyEventResult.ignored;
     }
@@ -220,7 +225,7 @@ class _CoverFlowPageState extends ConsumerState<CoverFlowPage>
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text(context.l10n.pick('封面流', 'Cover Flow'))),
+      appBar: AppBar(title: Text(context.l10n.arb.libraryCoverFlow)),
       body: SafeArea(
         // Bottom stays with the page: the shell reports the floating mini
         // player / tab bar through MediaQuery.padding, and the info block
@@ -251,11 +256,8 @@ class _CoverFlowPageState extends ConsumerState<CoverFlowPage>
         if (list.isEmpty) {
           if (scope == null) return const LibraryEmptyState();
           return LibraryEmptyState(
-            title: context.l10n.pick('这个音源还没有专辑', 'No albums in this source'),
-            message: context.l10n.pick(
-              '可以返回曲库切换音源。',
-              'Return to the library to choose another source.',
-            ),
+            title: context.l10n.arb.libraryNoAlbumsInThisSource,
+            message: context.l10n.arb.libraryReturnToTheLibraryTo,
           );
         }
         return _carousel(list);
@@ -272,7 +274,7 @@ class _CoverFlowPageState extends ConsumerState<CoverFlowPage>
     return Focus(
       focusNode: _focus,
       autofocus: true,
-      onKeyEvent: (_, event) => _onKey(event, count),
+      onKeyEvent: (_, event) => _onKey(event, list),
       child: Listener(
         onPointerSignal: (event) => _onPointerSignal(event, count),
         child: Column(
@@ -336,13 +338,11 @@ class _CoverFlowPageState extends ConsumerState<CoverFlowPage>
     return Semantics(
       container: true,
       explicitChildNodes: true,
-      label: context.l10n.pick('封面流', 'Cover Flow'),
+      label: context.l10n.arb.libraryCoverFlow,
       customSemanticsActions: {
-        CustomSemanticsAction(
-          label: context.l10n.pick('上一张', 'Previous'),
-        ): () =>
+        CustomSemanticsAction(label: context.l10n.arb.libraryPrevious): () =>
             _centre(base - 1, count),
-        CustomSemanticsAction(label: context.l10n.pick('下一张', 'Next')): () =>
+        CustomSemanticsAction(label: context.l10n.arb.libraryNext): () =>
             _centre(base + 1, count),
       },
       child: GestureDetector(
@@ -525,6 +525,25 @@ class _Cover extends StatelessWidget {
       button: album != null,
       selected: centred,
       label: label,
+      value: album != null && album.artistLine.isNotEmpty
+          ? album.artistLine
+          : null,
+      hint: album == null
+          ? null
+          : centred
+          ? context.l10n.pick(
+              '点按或按回车打开专辑',
+              'Tap or press Enter to open album',
+              zhTw: '點按或按 Enter 開啟專輯',
+              ja: 'タップまたは Enter でアルバムを開く',
+            )
+          : context.l10n.pick(
+              '点按将此专辑移至居中',
+              'Tap to center this album',
+              zhTw: '點按將此專輯移至置中',
+              ja: 'タップしてこのアルバムを中央へ移動',
+            ),
+      onTap: album != null ? onTap : null,
       child: MouseRegion(
         cursor: SystemMouseCursors.click,
         child: GestureDetector(

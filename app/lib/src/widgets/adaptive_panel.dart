@@ -412,7 +412,7 @@ class LekisPanel extends StatelessWidget {
           ),
           if (onClose != null)
             IconButton(
-              tooltip: context.l10n.pick('关闭', 'Close'),
+              tooltip: context.l10n.arb.connectClose,
               onPressed: onClose,
               icon: const Icon(Icons.close_rounded),
             ),

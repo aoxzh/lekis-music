@@ -427,10 +427,7 @@ class _CdSpindleHubPainter extends CustomPainter {
         ..shader = LinearGradient(
           begin: const Alignment(-0.75, -0.65),
           end: const Alignment(0.75, 0.65),
-          colors: [
-            palette.chassisTop,
-            palette.chassisBottom,
-          ],
+          colors: [palette.chassisTop, palette.chassisBottom],
         ).createShader(rect),
     );
 
@@ -444,10 +441,7 @@ class _CdSpindleHubPainter extends CustomPainter {
         ..shader = LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [
-            palette.chassisRimHighlight,
-            palette.chassisAoShadow,
-          ],
+          colors: [palette.chassisRimHighlight, palette.chassisAoShadow],
         ).createShader(rect),
     );
 
@@ -647,7 +641,8 @@ class _AcrylicLidPainter extends CustomPainter {
           TextSpan(
             text: 'LEKIS ',
             style: TextStyle(
-              color: const Color(0xFFFFFDF1).withValues(alpha: 0.72 * logoAlpha),
+              color: const Color(0xFFFFFDF1)
+                  .withValues(alpha: 0.72 * logoAlpha),
             ),
           ),
           TextSpan(
@@ -659,15 +654,14 @@ class _AcrylicLidPainter extends CustomPainter {
           TextSpan(
             text: ' CD',
             style: TextStyle(
-              color: const Color(0xFFFFFDF1).withValues(alpha: 0.72 * logoAlpha),
+              color: const Color(0xFFFFFDF1)
+                  .withValues(alpha: 0.72 * logoAlpha),
             ),
           ),
         ],
       );
-      final tp = TextPainter(
-        text: span,
-        textDirection: TextDirection.ltr,
-      )..layout();
+      final tp = TextPainter(text: span, textDirection: TextDirection.ltr)
+        ..layout();
       tp.paint(
         canvas,
         Offset(

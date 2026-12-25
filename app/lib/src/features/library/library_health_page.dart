@@ -39,10 +39,10 @@ class LibraryHealthPage extends ConsumerWidget {
     return DefaultTabController(
       length: 2,
       child: SettingsScaffold(
-        title: l10n.pick('资料库检查', 'Library Health'),
+        title: l10n.arb.settingsLibraryHealth,
         actions: [
           IconButton(
-            tooltip: l10n.pick('重新统计', 'Refresh'),
+            tooltip: l10n.arb.libraryRefresh,
             onPressed: () {
               ref.invalidate(libraryHealthSummaryProvider);
               ref.invalidate(duplicateGroupListProvider);
@@ -82,8 +82,8 @@ class _SectionTabs extends StatelessWidget {
           dividerHeight: 0,
           padding: EdgeInsets.only(left: inset.left, right: inset.right),
           tabs: [
-            Tab(text: l10n.pick('重复歌曲', 'Duplicates')),
-            Tab(text: l10n.pick('库健康', 'Health')),
+            Tab(text: l10n.arb.libraryDuplicates),
+            Tab(text: l10n.arb.libraryHealth2),
           ],
         );
       },
@@ -121,7 +121,6 @@ class _FlatList extends StatelessWidget {
   );
 }
 
-
 // ---------------------------------------------------------------------------
 // 小工具
 // ---------------------------------------------------------------------------
@@ -135,11 +134,11 @@ class _InlineError extends StatelessWidget {
   @override
   Widget build(BuildContext context) => SettingsTile(
     icon: Icons.error_outline_rounded,
-    title: L10n.tr('读取失败', 'Couldn’t Load'),
+    title: L10n.arb.libraryCouldntLoad,
     subtitle: Text(describeCoreError(error)),
     trailing: TextButton(
       onPressed: onRetry,
-      child: Text(L10n.tr('重试', 'Try Again')),
+      child: Text(L10n.arb.libraryTryAgain),
     ),
   );
 }
@@ -171,7 +170,7 @@ IconData _healthIcon(HealthIssueKindDto kind) => switch (kind) {
 };
 
 String _displayPath(String path) =>
-    path.trim().isEmpty ? L10n.tr('（没有文件路径）', '(No file path)') : path;
+    path.trim().isEmpty ? L10n.arb.libraryNoFilePath : path;
 
 String _trackTech({
   required String? format,

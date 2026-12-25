@@ -252,3 +252,49 @@ impl From<ArtworkChangeDto> for lekis_core::ArtworkChange {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn lyrics_and_artwork_change_dtos_roundtrip() {
+        for fmt in [
+            LyricsFormatDto::Plain,
+            LyricsFormatDto::Lrc,
+            LyricsFormatDto::EnhancedLrc,
+            LyricsFormatDto::Ttml,
+        ] {
+            let dom: t::LyricsFormat = fmt.into();
+            assert_eq!(LyricsFormatDto::from(dom), fmt);
+        }
+
+        let lyrics = LyricsDto {
+            format: LyricsFormatDto::EnhancedLrc,
+            content: "[00:01.00]Hello".into(),
+            source: "lrclib".into(),
+            offset_ms: -250,
+            confidence: 0.95,
+        };
+        let dom_lyrics: t::Lyrics = lyrics.into();
+        let back = LyricsDto::from(dom_lyrics);
+        assert_eq!(back.format, LyricsFormatDto::EnhancedLrc);
+        assert_eq!(back.offset_ms, -250);
+        assert!((back.confidence - 0.95).abs() < 1e-4);
+
+        let change = ArtworkChangeDto {
+            artwork_id: 50,
+            track_ids: vec![1, 2],
+            previous_track_artwork: vec![Some(10), None],
+            album_id: Some(3),
+            previous_album_artwork: Some(4),
+        };
+        let dom_change: lekis_core::ArtworkChange = change.into();
+        let back_change = ArtworkChangeDto::from(dom_change);
+        assert_eq!(back_change.artwork_id, 50);
+        assert_eq!(back_change.track_ids, vec![1, 2]);
+        assert_eq!(back_change.previous_track_artwork, vec![Some(10), None]);
+        assert_eq!(back_change.album_id, Some(3));
+        assert_eq!(back_change.previous_album_artwork, Some(4));
+    }
+}

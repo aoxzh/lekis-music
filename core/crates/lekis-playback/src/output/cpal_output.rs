@@ -68,9 +68,12 @@ pub struct CpalOutput {
     /// Android USB DAC 直出流（PLY-05：AAudio 混音器直出或纯 Rust `usbfs` UAC1/UAC2 直出）。
     #[cfg(target_os = "android")]
     usb: Option<AndroidUsbStream>,
-    /// macOS CoreAudio 自动采样率切换守卫（Beta，退出流时恢复原采样率）。
+    /// macOS CoreAudio 自动采样率切换与 Hog Mode 守卫（退出流时恢复原采样率并释放独占锁）。
     #[cfg(target_os = "macos")]
     coreaudio_rate: Option<super::macos_coreaudio::SampleRateGuard>,
+    /// Linux ALSA `hw:` 原生整数直出流（PLY-05）。
+    #[cfg(target_os = "linux")]
+    alsa: Option<super::linux_alsa::AlsaDirectStream>,
     playing: bool,
     /// 当前流实际使用的格式。
     format: Option<PcmFormat>,
@@ -96,6 +99,8 @@ impl CpalOutput {
             usb: None,
             #[cfg(target_os = "macos")]
             coreaudio_rate: None,
+            #[cfg(target_os = "linux")]
+            alsa: None,
             playing: false,
             format: None,
             mode: OutputMode::Shared,
@@ -127,7 +132,11 @@ impl CpalOutput {
         {
             self.usb.as_ref().map(|stream| stream.packing())
         }
-        #[cfg(not(any(windows, target_os = "android")))]
+        #[cfg(target_os = "linux")]
+        {
+            self.alsa.as_ref().map(|stream| stream.packing())
+        }
+        #[cfg(not(any(windows, target_os = "android", target_os = "linux")))]
         {
             None
         }
@@ -178,8 +187,19 @@ impl CpalOutput {
         super::usb_direct::plan_global(requested, native).map(|plan| plan.map(|p| p.native_plan()))
     }
 
-    /// 其他平台：没有比特完美后端。
-    #[cfg(not(any(windows, target_os = "android")))]
+    /// Linux：ALSA `hw:` 硬件直出原生整数采样格式协商（非硬件直出设备返回 `Ok(None)`）。
+    #[cfg(target_os = "linux")]
+    pub fn plan_native(
+        &self,
+        device_id: Option<&str>,
+        requested: PcmFormat,
+        native: NativeSampleFormat,
+    ) -> Result<Option<NativePlan>> {
+        super::linux_alsa::plan(device_id, requested, native)
+    }
+
+    /// 其他平台：没有原生 i32 比特完美后端。
+    #[cfg(not(any(windows, target_os = "android", target_os = "linux")))]
     pub fn plan_native(
         &self,
         _device_id: Option<&str>,
@@ -279,8 +299,28 @@ impl CpalOutput {
         }
     }
 
-    /// 其他平台：没有比特完美后端。
-    #[cfg(not(any(windows, target_os = "android")))]
+    /// Linux：打开 ALSA `hw:` 原生整数直出流（零重采样、零 `unsafe`）。
+    #[cfg(target_os = "linux")]
+    pub fn start_native(
+        &mut self,
+        device_id: Option<&str>,
+        requested: PcmFormat,
+        native: NativeSampleFormat,
+        source: Box<dyn NativeSampleSource>,
+    ) -> Result<PcmFormat> {
+        self.stop()?;
+        let stream =
+            super::linux_alsa::AlsaDirectStream::start(device_id, requested, native, source)?;
+        let format = stream.format();
+        self.alsa = Some(stream);
+        self.playing = true;
+        self.format = Some(format);
+        self.mode = OutputMode::Exclusive;
+        Ok(format)
+    }
+
+    /// 其他平台：没有原生 i32 比特完美后端。
+    #[cfg(not(any(windows, target_os = "android", target_os = "linux")))]
     pub fn start_native(
         &mut self,
         _device_id: Option<&str>,
@@ -290,7 +330,7 @@ impl CpalOutput {
     ) -> Result<PcmFormat> {
         Err(LekisError::new(
             ErrorCode::Unsupported,
-            "exclusive WASAPI output is only available on Windows",
+            "native exclusive output is not available on this platform",
         ))
     }
 
@@ -574,7 +614,7 @@ impl AudioOutput for CpalOutput {
         // 会话层会在有原生格式时先走 `start_native`。走到这里说明必须降级。
         #[cfg(target_os = "macos")]
         let actual_mode = if mode == OutputMode::Exclusive {
-            match super::macos_coreaudio::switch_sample_rate(requested.sample_rate) {
+            match super::macos_coreaudio::acquire_exclusive(device_id, requested.sample_rate) {
                 Ok(guard) => {
                     self.coreaudio_rate = guard;
                     OutputMode::Exclusive
@@ -583,7 +623,7 @@ impl AudioOutput for CpalOutput {
                     tracing::warn!(
                         target: "playback::coreaudio",
                         error = %err,
-                        "CoreAudio (Beta) sample-rate switch failed; using shared mode"
+                        "CoreAudio exclusive/sample-rate switch failed; using shared mode"
                     );
                     OutputMode::Shared
                 }
@@ -784,6 +824,14 @@ impl AudioOutput for CpalOutput {
             }
             return Ok(());
         }
+        #[cfg(target_os = "linux")]
+        if let Some(stream) = self.alsa.as_ref() {
+            if self.playing {
+                stream.pause();
+                self.playing = false;
+            }
+            return Ok(());
+        }
         if let Some(stream) = &self.stream {
             if self.playing {
                 stream.pause().map_err(|e| {
@@ -806,6 +854,14 @@ impl AudioOutput for CpalOutput {
         }
         #[cfg(target_os = "android")]
         if let Some(stream) = self.usb.as_ref() {
+            if !self.playing {
+                stream.resume();
+                self.playing = true;
+            }
+            return Ok(());
+        }
+        #[cfg(target_os = "linux")]
+        if let Some(stream) = self.alsa.as_ref() {
             if !self.playing {
                 stream.resume();
                 self.playing = true;
@@ -841,6 +897,10 @@ impl AudioOutput for CpalOutput {
         #[cfg(target_os = "macos")]
         {
             self.coreaudio_rate = None;
+        }
+        #[cfg(target_os = "linux")]
+        if let Some(mut stream) = self.alsa.take() {
+            stream.stop();
         }
         self.playing = false;
         self.format = None;

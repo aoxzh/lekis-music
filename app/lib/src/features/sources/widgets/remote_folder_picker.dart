@@ -606,9 +606,8 @@ class _RemoteContentPickerState extends State<RemoteContentPicker> {
             Text(
               '${SourcesStrings.browseFailed}：${describeCoreError(error)}',
               textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                color: colors.danger,
-              ),
+              style: Theme.of(context).textTheme.bodyMedium
+                  ?.copyWith(color: colors.danger),
             ),
             const SizedBox(height: LekisSpacing.md),
             Wrap(
@@ -629,8 +628,7 @@ class _RemoteContentPickerState extends State<RemoteContentPicker> {
         ),
       );
     }
-    if (listing == null ||
-        (listing.folders.isEmpty && listing.files.isEmpty)) {
+    if (listing == null || (listing.folders.isEmpty && listing.files.isEmpty)) {
       return Center(
         child: Text(SourcesStrings.remoteBrowserEmpty, style: muted),
       );
@@ -700,11 +698,7 @@ class _RemoteContentPickerState extends State<RemoteContentPicker> {
             value: checked,
             onChanged: inherited ? null : (_) => _toggleFile(file.path),
           ),
-          title: Text(
-            file.name,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
+          title: Text(file.name, maxLines: 1, overflow: TextOverflow.ellipsis),
           subtitle: meta.isEmpty ? null : Text(meta.join(' · '), style: muted),
           onTap: inherited ? null : () => _toggleFile(file.path),
         );

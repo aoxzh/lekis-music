@@ -102,7 +102,15 @@ class _KaraokeLineState extends ConsumerState<_KaraokeLine>
         : RubyLineLayout.heightBehavior;
     var art = _art;
     if (art == null ||
-        !art.matches(widget.line, style, fg, scaler, direction, locale, inset)) {
+        !art.matches(
+          widget.line,
+          style,
+          fg,
+          scaler,
+          direction,
+          locale,
+          inset,
+        )) {
       final old = art;
       art = _art = _KaraokeArt(
         line: widget.line,

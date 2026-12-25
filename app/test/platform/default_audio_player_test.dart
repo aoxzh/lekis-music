@@ -13,10 +13,7 @@ void main() {
         r'C:\Music\01 - Intro.flac',
         r'C:\Videos\clip.mp4',
       ]);
-      expect(parsed, [
-        r'C:\Music\01 - Intro.flac',
-        r'C:\Music\02 - Song.mp3',
-      ]);
+      expect(parsed, [r'C:\Music\01 - Intro.flac', r'C:\Music\02 - Song.mp3']);
     });
 
     test('decodes Windows and POSIX file:// URIs', () {
@@ -31,13 +28,10 @@ void main() {
     });
 
     test('respects optional fileExists predicate', () {
-      final parsed = parseExternalAudioArgs(
-        [
-          '/music/exists.flac',
-          '/music/missing.mp3',
-        ],
-        fileExists: (p) => p == '/music/exists.flac',
-      );
+      final parsed = parseExternalAudioArgs([
+        '/music/exists.flac',
+        '/music/missing.mp3',
+      ], fileExists: (p) => p == '/music/exists.flac');
       expect(parsed, ['/music/exists.flac']);
     });
   });

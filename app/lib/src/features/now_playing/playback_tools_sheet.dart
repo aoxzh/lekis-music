@@ -1,13 +1,70 @@
-// 播放工具面板：倍速（WSOLA 变速不变调）、跳过静音、A-B 复读与播客章节跳转。
+// 播放工具面板：倍速（WSOLA 变速不变调）、变调（半音偏移）、跳过静音、A-B 复读与播客章节跳转。
+
+import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lekis/src/bridge/core_api.dart' as core;
 import 'package:lekis/src/features/player/player_providers.dart';
 import 'package:lekis/src/l10n/app_l10n.dart';
 import 'package:lekis/src/rust/api/podcast.dart' as podcast_api;
 import 'package:lekis/src/theme/theme.dart';
 import 'package:lekis/src/widgets/adaptive_panel.dart';
 import 'package:lekis/src/widgets/lekis_glass_controls.dart';
+import 'package:lekis/src/widgets/lekis_slider.dart';
 import 'package:material_ui/material_ui.dart';
+
+const String _kPitchSemitonesSettingKey = 'playback.pitch_semitones';
+
+/// 变调半音偏移状态（`-12.0..=+12.0`，默认 `0.0`，持久化至核心设置并实时下发到播放引擎）。
+final pitchSemitonesProvider = NotifierProvider<PitchSemitonesNotifier, double>(
+  PitchSemitonesNotifier.new,
+);
+
+class PitchSemitonesNotifier extends Notifier<double> {
+  bool _loaded = false;
+
+  @override
+  double build() {
+    if (!_loaded) {
+      _loaded = true;
+      unawaited(_restore());
+    }
+    return 0.0;
+  }
+
+  Future<void> _restore() async {
+    try {
+      final raw = await core.getSetting(key: _kPitchSemitonesSettingKey);
+      if (raw == null || raw.isEmpty) return;
+      final parsed = double.tryParse(raw.trim());
+      if (parsed == null || !parsed.isFinite) return;
+      final clamped = parsed.clamp(-12.0, 12.0);
+      state = clamped;
+      core.setPitchSemitones(semitones: clamped);
+    } catch (_) {}
+  }
+
+  void setSemitones(double value, {bool persist = true}) {
+    final clamped = (value.isFinite ? value : 0.0).clamp(-12.0, 12.0);
+    final snapped = (clamped * 2).round() / 2.0;
+    state = snapped;
+    try {
+      core.setPitchSemitones(semitones: snapped);
+    } catch (_) {}
+    if (persist) {
+      unawaited(_persist(snapped));
+    }
+  }
+
+  Future<void> _persist(double value) async {
+    try {
+      await core.setSetting(
+        key: _kPitchSemitonesSettingKey,
+        value: value.toStringAsFixed(1),
+      );
+    } catch (_) {}
+  }
+}
 
 const List<double> _speedPresets = [
   0.5,
@@ -66,37 +123,12 @@ class _PlaybackToolsContentState extends ConsumerState<_PlaybackToolsContent> {
     return '${m.toString().padLeft(2, '0')}:${s.toString().padLeft(2, '0')}';
   }
 
-  String _fmtSpeed(double speed) {
-    return (speed * 10).roundToDouble() == speed * 10
-        ? '${speed.toStringAsFixed(1)}×'
-        : '${speed.toStringAsFixed(2)}×';
-  }
-
-  int _activeChapterIndex(
-    List<podcast_api.PodcastChapterDto> chapters,
-    int positionMs,
-  ) {
-    var active = -1;
-    for (var i = 0; i < chapters.length; i++) {
-      if (positionMs >= chapters[i].startMs.toInt()) {
-        active = i;
-      } else {
-        break;
-      }
-    }
-    return active;
-  }
-
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final theme = Theme.of(context);
-    final colors = context.lekisColors;
-    final playback = ref.watch(playbackProvider);
-    final positionMs = ref.watch(positionProvider);
-    final actions = ref.read(playerActionsProvider);
-    _ensureChapters(playback.trackId);
-    final speedChanged = (playback.playbackSpeed - 1.0).abs() > 0.03;
+    final trackId = ref.watch(playbackProvider.select((s) => s.trackId));
+    _ensureChapters(trackId);
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(
@@ -107,116 +139,33 @@ class _PlaybackToolsContentState extends ConsumerState<_PlaybackToolsContent> {
       ),
       children: [
         Text(
-          l10n.pick('倍速与播放工具', 'Speed & Playback Tools'),
+          l10n.pick(
+            '倍速与播放工具',
+            'Speed & Playback Tools',
+            zhTw: '倍速與播放工具',
+            ja: '再生速度とツール',
+          ),
           style: theme.textTheme.titleMedium?.copyWith(
             fontWeight: FontWeight.w600,
           ),
         ),
         const SizedBox(height: LekisSpacing.md),
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                l10n.pick(
-                  '播放倍速（${_fmtSpeed(playback.playbackSpeed)}，变速不变调）',
-                  'Playback speed (${_fmtSpeed(playback.playbackSpeed)}, pitch preserved)',
-                ),
-                style: theme.textTheme.labelLarge,
-              ),
-            ),
-            if (speedChanged)
-              TextButton(
-                onPressed: () => actions.setPlaybackSpeed(1.0),
-                style: TextButton.styleFrom(
-                  visualDensity: VisualDensity.compact,
-                ),
-                child: Text(l10n.pick('重置 1.0×', 'Reset 1.0×')),
-              ),
-          ],
-        ),
-        const SizedBox(height: LekisSpacing.sm),
-        Wrap(
-          spacing: LekisSpacing.xs,
-          runSpacing: LekisSpacing.xs,
-          children: [
-            for (final preset in _speedPresets)
-              LekisChoiceChip(
-                label: _fmtSpeed(preset),
-                selected: (playback.playbackSpeed - preset).abs() < 0.03,
-                onSelected: (_) => actions.setPlaybackSpeed(preset),
-              ),
-          ],
-        ),
+        const _SpeedControlSection(),
         const SizedBox(height: LekisSpacing.md),
-        LekisSwitchListTile(
-          contentPadding: EdgeInsets.zero,
-          title: Text(l10n.pick('跳过静音', 'Skip silence')),
-          subtitle: Text(
-            l10n.pick(
-              '播客或有声书长停顿时平滑提速跳过，不截断人声',
-              'Smoothly accelerate long pauses without clipping speech',
-            ),
-          ),
-          value: playback.skipSilence,
-          onChanged: (v) => actions.setSkipSilence(v),
-        ),
+        const _PitchControlSection(),
+        const SizedBox(height: LekisSpacing.md),
+        const _SkipSilenceTile(),
         const Divider(height: LekisSpacing.xl),
-        Text(
-          l10n.pick('A-B 区间复读', 'A-B Repeat Loop'),
-          style: theme.textTheme.labelLarge,
-        ),
-        const SizedBox(height: LekisSpacing.sm),
-        Wrap(
-          spacing: LekisSpacing.sm,
-          runSpacing: LekisSpacing.xs,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            FilledButton.tonalIcon(
-              icon: const Icon(Icons.flag_outlined, size: 18),
-              label: Text(
-                playback.abLoopAMs != null
-                    ? 'A: ${_fmtMs(playback.abLoopAMs!)}'
-                    : l10n.pick('设为 A 点', 'Set A'),
-                style: const TextStyle(fontFeatures: LekisText.tabularFigures),
-              ),
-              onPressed: playback.hasTrack
-                  ? () {
-                      final nextB =
-                          playback.abLoopBMs != null &&
-                              playback.abLoopBMs! > positionMs
-                          ? playback.abLoopBMs
-                          : null;
-                      actions.setAbLoop(positionMs, nextB);
-                    }
-                  : null,
-            ),
-            FilledButton.tonalIcon(
-              icon: const Icon(Icons.outlined_flag_rounded, size: 18),
-              label: Text(
-                playback.abLoopBMs != null
-                    ? 'B: ${_fmtMs(playback.abLoopBMs!)}'
-                    : l10n.pick('设为 B 点', 'Set B'),
-                style: const TextStyle(fontFeatures: LekisText.tabularFigures),
-              ),
-              onPressed:
-                  playback.hasTrack &&
-                      playback.abLoopAMs != null &&
-                      positionMs > playback.abLoopAMs!
-                  ? () => actions.setAbLoop(playback.abLoopAMs, positionMs)
-                  : null,
-            ),
-            if (playback.abLoopAMs != null || playback.abLoopBMs != null)
-              TextButton.icon(
-                icon: const Icon(Icons.close_rounded, size: 18),
-                label: Text(l10n.pick('清除 A-B', 'Clear A-B')),
-                onPressed: () => actions.setAbLoop(null, null),
-              ),
-          ],
-        ),
+        _AbLoopSection(fmtMs: _fmtMs),
         if (_chaptersFuture != null) ...[
           const Divider(height: LekisSpacing.xl),
           Text(
-            l10n.pick('单集章节', 'Episode Chapters'),
+            l10n.pick(
+              '单集章节',
+              'Episode Chapters',
+              zhTw: '單集章節',
+              ja: 'エピソードのチャプター',
+            ),
             style: theme.textTheme.labelLarge,
           ),
           const SizedBox(height: LekisSpacing.xs),
@@ -238,64 +187,397 @@ class _PlaybackToolsContentState extends ConsumerState<_PlaybackToolsContent> {
               final chapters = snapshot.data ?? const [];
               if (chapters.isEmpty) {
                 return Padding(
-                  padding: const EdgeInsets.symmetric(vertical: LekisSpacing.sm),
+                  padding: const EdgeInsets.symmetric(
+                    vertical: LekisSpacing.sm,
+                  ),
                   child: Text(
-                    l10n.pick('该单集未提供章节标记', 'No chapters in this episode'),
+                    l10n.pick(
+                      '该单集未提供章节标记',
+                      'No chapters in this episode',
+                      zhTw: '此單集未提供章節標記',
+                      ja: 'このエピソードにはチャプターがありません',
+                    ),
                     style: theme.textTheme.bodySmall,
                   ),
                 );
               }
-              final activeIdx = _activeChapterIndex(chapters, positionMs);
-              return Column(
-                children: [
-                  for (var i = 0; i < chapters.length; i++)
-                    ListTile(
-                      dense: true,
-                      selected: i == activeIdx,
-                      selectedTileColor: colors.accentSoft,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(LekisRadius.sm),
-                      ),
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: LekisSpacing.sm,
-                      ),
-                      leading: Text(
-                        _fmtMs(chapters[i].startMs.toInt()),
-                        style: theme.textTheme.labelMedium?.copyWith(
-                          color: i == activeIdx
-                              ? colors.accent
-                              : colors.onSurfaceVariant,
-                          fontFeatures: LekisText.tabularFigures,
-                        ),
-                      ),
-                      title: Text(
-                        chapters[i].title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: i == activeIdx
-                            ? TextStyle(
-                                color: colors.accent,
-                                fontWeight: FontWeight.w600,
-                              )
-                            : null,
-                      ),
-                      trailing: i == activeIdx
-                          ? Icon(
-                              Icons.graphic_eq_rounded,
-                              size: 16,
-                              color: colors.accent,
-                            )
-                          : null,
-                      onTap: () {
-                        actions.seek(chapters[i].startMs.toInt());
-                        Navigator.of(context).pop();
-                      },
-                    ),
-                ],
-              );
+              return _EpisodeChaptersList(chapters: chapters, fmtMs: _fmtMs);
             },
           ),
         ],
+      ],
+    );
+  }
+}
+
+class _SpeedControlSection extends ConsumerWidget {
+  const _SpeedControlSection();
+
+  String _fmtSpeed(double speed) {
+    return (speed * 10).roundToDouble() == speed * 10
+        ? '${speed.toStringAsFixed(1)}×'
+        : '${speed.toStringAsFixed(2)}×';
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = context.l10n;
+    final theme = Theme.of(context);
+    final playbackSpeed = ref.watch(
+      playbackProvider.select((s) => s.playbackSpeed),
+    );
+    final actions = ref.read(playerActionsProvider);
+    final speedChanged = (playbackSpeed - 1.0).abs() > 0.03;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                l10n.pick(
+                  '播放倍速（${_fmtSpeed(playbackSpeed)}，变速不变调）',
+                  'Playback speed (${_fmtSpeed(playbackSpeed)}, pitch preserved)',
+                  zhTw: '播放倍速（${_fmtSpeed(playbackSpeed)}，變速不變調）',
+                  ja: '再生速度（${_fmtSpeed(playbackSpeed)}、音程維持）',
+                ),
+                style: theme.textTheme.labelLarge,
+              ),
+            ),
+            if (speedChanged)
+              TextButton(
+                onPressed: () => actions.setPlaybackSpeed(1.0),
+                style: TextButton.styleFrom(
+                  visualDensity: VisualDensity.compact,
+                ),
+                child: Text(
+                  l10n.pick(
+                    '重置 1.0×',
+                    'Reset 1.0×',
+                    zhTw: '重設 1.0×',
+                    ja: '1.0× に戻す',
+                  ),
+                ),
+              ),
+          ],
+        ),
+        const SizedBox(height: LekisSpacing.sm),
+        Wrap(
+          spacing: LekisSpacing.xs,
+          runSpacing: LekisSpacing.xs,
+          children: [
+            for (final preset in _speedPresets)
+              LekisChoiceChip(
+                label: _fmtSpeed(preset),
+                selected: (playbackSpeed - preset).abs() < 0.03,
+                onSelected: (_) => actions.setPlaybackSpeed(preset),
+              ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+class _PitchControlSection extends ConsumerWidget {
+  const _PitchControlSection();
+
+  String _fmtSemitones(double st) {
+    final sign = st > 0.05 ? '+' : '';
+    final whole = st.roundToDouble() == st;
+    final numStr = whole ? st.round().toString() : st.toStringAsFixed(1);
+    return '$sign$numStr st';
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = context.l10n;
+    final theme = Theme.of(context);
+    final semitones = ref.watch(pitchSemitonesProvider);
+    final notifier = ref.read(pitchSemitonesProvider.notifier);
+    final changed = semitones.abs() > 0.05;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                l10n.pick(
+                  '音高变调（${_fmtSemitones(semitones)}）',
+                  'Pitch shift (${_fmtSemitones(semitones)})',
+                  zhTw: '音高變調（${_fmtSemitones(semitones)}）',
+                  ja: 'ピッチシフト（${_fmtSemitones(semitones)}）',
+                ),
+                style: theme.textTheme.labelLarge,
+              ),
+            ),
+            if (changed)
+              TextButton(
+                key: const ValueKey('playback-tools.pitch-reset'),
+                onPressed: () => notifier.setSemitones(0.0),
+                style: TextButton.styleFrom(
+                  visualDensity: VisualDensity.compact,
+                ),
+                child: Text(
+                  l10n.pick('重置原调', 'Reset 0 st', zhTw: '重設原調', ja: '原音に戻す'),
+                ),
+              ),
+          ],
+        ),
+        Row(
+          children: [
+            IconButton(
+              key: const ValueKey('playback-tools.pitch-down'),
+              tooltip: l10n.pick(
+                '降 1 个半音',
+                'Lower 1 semitone',
+                zhTw: '降 1 個半音',
+                ja: '半音下げる',
+              ),
+              icon: const Icon(Icons.remove_rounded, size: 18),
+              onPressed: semitones <= -12.0
+                  ? null
+                  : () => notifier.setSemitones(semitones - 1.0),
+            ),
+            Expanded(
+              child: LekisSlider(
+                key: const ValueKey('playback-tools.pitch-slider'),
+                semanticLabel: l10n.pick(
+                  '音高变调半音数',
+                  'Pitch shift semitones',
+                  zhTw: '音高變調半音數',
+                  ja: 'ピッチシフト半音',
+                ),
+                value: semitones.clamp(-12.0, 12.0),
+                min: -12.0,
+                max: 12.0,
+                divisions: 48,
+                label: _fmtSemitones(semitones),
+                onChanged: (v) => notifier.setSemitones(v, persist: false),
+                onChangeEnd: (v) => notifier.setSemitones(v, persist: true),
+              ),
+            ),
+            IconButton(
+              key: const ValueKey('playback-tools.pitch-up'),
+              tooltip: l10n.pick(
+                '升 1 个半音',
+                'Raise 1 semitone',
+                zhTw: '升 1 個半音',
+                ja: '半音上げる',
+              ),
+              icon: const Icon(Icons.add_rounded, size: 18),
+              onPressed: semitones >= 12.0
+                  ? null
+                  : () => notifier.setSemitones(semitones + 1.0),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+class _SkipSilenceTile extends ConsumerWidget {
+  const _SkipSilenceTile();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = context.l10n;
+    final skipSilence = ref.watch(
+      playbackProvider.select((s) => s.skipSilence),
+    );
+    final actions = ref.read(playerActionsProvider);
+
+    return LekisSwitchListTile(
+      contentPadding: EdgeInsets.zero,
+      title: Text(
+        l10n.pick('跳过静音', 'Skip silence', zhTw: '跳過靜音', ja: '無音をスキップ'),
+      ),
+      subtitle: Text(
+        l10n.pick(
+          '播客或有声书长停顿时平滑提速跳过，不截断人声',
+          'Smoothly accelerate long pauses without clipping speech',
+          zhTw: 'Podcast 或有聲書長停頓時平滑提速跳過，不截斷人聲',
+          ja: 'ポッドキャストや朗読の長い無音を声を途切れさせずに早送りします',
+        ),
+      ),
+      value: skipSilence,
+      onChanged: (v) => actions.setSkipSilence(v),
+    );
+  }
+}
+
+class _AbLoopSection extends ConsumerWidget {
+  const _AbLoopSection({required this.fmtMs});
+
+  final String Function(int ms) fmtMs;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = context.l10n;
+    final theme = Theme.of(context);
+    final (hasTrack, abLoopAMs, abLoopBMs) = ref.watch(
+      playbackProvider.select((s) => (s.hasTrack, s.abLoopAMs, s.abLoopBMs)),
+    );
+    final actions = ref.read(playerActionsProvider);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          l10n.pick(
+            'A-B 区间复读',
+            'A-B Repeat Loop',
+            zhTw: 'A-B 區間複讀',
+            ja: 'A-B リピート',
+          ),
+          style: theme.textTheme.labelLarge,
+        ),
+        const SizedBox(height: LekisSpacing.sm),
+        Wrap(
+          spacing: LekisSpacing.sm,
+          runSpacing: LekisSpacing.xs,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            FilledButton.tonalIcon(
+              icon: const Icon(Icons.flag_outlined, size: 18),
+              label: Text(
+                abLoopAMs != null
+                    ? 'A: ${fmtMs(abLoopAMs)}'
+                    : l10n.pick(
+                        '设为 A 点',
+                        'Set A',
+                        zhTw: '設為 A 點',
+                        ja: 'A 点を設定',
+                      ),
+                style: const TextStyle(fontFeatures: LekisText.tabularFigures),
+              ),
+              onPressed: hasTrack
+                  ? () {
+                      final pos = ref.read(positionProvider);
+                      final nextB = abLoopBMs != null && abLoopBMs > pos
+                          ? abLoopBMs
+                          : null;
+                      actions.setAbLoop(pos, nextB);
+                    }
+                  : null,
+            ),
+            Consumer(
+              builder: (context, ref, _) {
+                final canSetB =
+                    hasTrack &&
+                    abLoopAMs != null &&
+                    ref.watch(
+                      positionProvider.select((pos) => pos > abLoopAMs),
+                    );
+                return FilledButton.tonalIcon(
+                  icon: const Icon(Icons.outlined_flag_rounded, size: 18),
+                  label: Text(
+                    abLoopBMs != null
+                        ? 'B: ${fmtMs(abLoopBMs)}'
+                        : l10n.pick(
+                            '设为 B 点',
+                            'Set B',
+                            zhTw: '設為 B 點',
+                            ja: 'B 点を設定',
+                          ),
+                    style: const TextStyle(
+                      fontFeatures: LekisText.tabularFigures,
+                    ),
+                  ),
+                  onPressed: canSetB
+                      ? () => actions.setAbLoop(
+                          abLoopAMs,
+                          ref.read(positionProvider),
+                        )
+                      : null,
+                );
+              },
+            ),
+            if (abLoopAMs != null || abLoopBMs != null)
+              TextButton.icon(
+                icon: const Icon(Icons.close_rounded, size: 18),
+                label: Text(
+                  l10n.pick(
+                    '清除 A-B',
+                    'Clear A-B',
+                    zhTw: '清除 A-B',
+                    ja: 'A-B をクリア',
+                  ),
+                ),
+                onPressed: () => actions.setAbLoop(null, null),
+              ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+class _EpisodeChaptersList extends ConsumerWidget {
+  const _EpisodeChaptersList({required this.chapters, required this.fmtMs});
+
+  final List<podcast_api.PodcastChapterDto> chapters;
+  final String Function(int ms) fmtMs;
+
+  int _activeChapterIndex(int positionMs) {
+    var active = -1;
+    for (var i = 0; i < chapters.length; i++) {
+      if (positionMs >= chapters[i].startMs.toInt()) {
+        active = i;
+      } else {
+        break;
+      }
+    }
+    return active;
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    final colors = context.lekisColors;
+    final actions = ref.read(playerActionsProvider);
+    final activeIdx = ref.watch(positionProvider.select(_activeChapterIndex));
+
+    return Column(
+      children: [
+        for (var i = 0; i < chapters.length; i++)
+          ListTile(
+            dense: true,
+            selected: i == activeIdx,
+            selectedTileColor: colors.accentSoft,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(LekisRadius.sm),
+            ),
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: LekisSpacing.sm,
+            ),
+            leading: Text(
+              fmtMs(chapters[i].startMs.toInt()),
+              style: theme.textTheme.labelMedium?.copyWith(
+                color: i == activeIdx ? colors.accent : colors.onSurfaceVariant,
+                fontFeatures: LekisText.tabularFigures,
+              ),
+            ),
+            title: Text(
+              chapters[i].title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: i == activeIdx
+                  ? TextStyle(color: colors.accent, fontWeight: FontWeight.w600)
+                  : null,
+            ),
+            trailing: i == activeIdx
+                ? Icon(Icons.graphic_eq_rounded, size: 16, color: colors.accent)
+                : null,
+            onTap: () {
+              actions.seek(chapters[i].startMs.toInt());
+              Navigator.of(context).pop();
+            },
+          ),
       ],
     );
   }

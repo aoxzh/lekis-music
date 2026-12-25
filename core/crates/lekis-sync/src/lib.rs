@@ -8,12 +8,14 @@
 //! 这个 crate 只认识"实体 + ID + 字段 + 值"，不知道业务含义。物化到数据库由 lekis-core 完成。
 
 pub mod channel;
+pub mod crypto;
 pub mod hlc;
 pub mod http_channel;
 pub mod merge;
 pub mod position;
 
-pub use channel::{NasFolderChannel, SyncChannel};
+pub use channel::{CompactionConfig, CompactionReport, NasFolderChannel, SyncChannel};
+pub use crypto::SyncEncryptionConfig;
 pub use hlc::{Hlc, HlcClock};
 pub use http_channel::{
     HttpPullRequest, HttpPullResponse, HttpPushRequest, HttpPushResponse, HttpSyncChannel,

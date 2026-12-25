@@ -4,11 +4,12 @@ import '../../l10n/app_l10n.dart';
 
 abstract final class EnrichStrings {
   static String get title => L10n.arb.enrichTitle;
-  static String titleWithCount(int n) =>
-      L10n.arb.enrichTitleWithCount(n);
+  static String titleWithCount(int n) => L10n.arb.enrichTitleWithCount(n);
   static String get acceptAll => L10n.arb.enrichAcceptAll;
-  static String get acceptAllConfirmTitle => L10n.arb.enrichAcceptAllConfirmTitle;
-  static String acceptAllConfirmBody(int n) => L10n.arb.enrichAcceptAllConfirmBody(n);
+  static String get acceptAllConfirmTitle =>
+      L10n.arb.enrichAcceptAllConfirmTitle;
+  static String acceptAllConfirmBody(int n) =>
+      L10n.arb.enrichAcceptAllConfirmBody(n);
   static String get cancel => L10n.arb.enrichCancel;
   static String get confirm => L10n.arb.enrichConfirm;
   static String acceptedAll(int n) => L10n.arb.enrichAcceptedAll(n);
@@ -30,13 +31,10 @@ abstract final class EnrichStrings {
   static String get proposed => L10n.arb.enrichProposed;
   static String get none => L10n.arb.enrichNone;
   static String get unknownTrack => L10n.arb.enrichUnknownTrack;
-  static String score(int percent) =>
-      L10n.arb.enrichScore(percent);
-  static String fromSource(String source) =>
-      L10n.arb.enrichFromSource(source);
+  static String score(int percent) => L10n.arb.enrichScore(percent);
+  static String fromSource(String source) => L10n.arb.enrichFromSource(source);
   static String dimensions(int w, int h) => '$w × $h';
-  static String get unreadablePayload =>
-      L10n.arb.enrichUnreadablePayload;
+  static String get unreadablePayload => L10n.arb.enrichUnreadablePayload;
 
   static String get tagTitle => L10n.arb.enrichTagTitle;
   static String get tagArtists => L10n.arb.enrichTagArtists;

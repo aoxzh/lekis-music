@@ -75,7 +75,10 @@ class AndroidPlayerWidget {
     _pending = next;
     if (_pending == _written) return;
     _flush?.cancel();
-    _flush = Timer(const Duration(milliseconds: 200), () => unawaited(_write()));
+    _flush = Timer(
+      const Duration(milliseconds: 200),
+      () => unawaited(_write()),
+    );
   }
 
   Future<void> _write() async {

@@ -56,7 +56,7 @@ class LekisApp extends ConsumerWidget {
               action: failure.retry == null
                   ? null
                   : SnackBarAction(
-                      label: L10n.tr('重试', 'Retry'),
+                      label: L10n.arb.actionRetry,
                       onPressed: failure.retry!,
                     ),
             ),
@@ -66,12 +66,10 @@ class LekisApp extends ConsumerWidget {
     });
 
     return MaterialApp(
-      title: L10n.tr('月兔音乐', 'Lekis Music'),
+      title: L10n.arb.appLekisMusic,
       scaffoldMessengerKey: messengerKey,
       onGenerateTitle: (context) =>
-          Localizations.maybeLocaleOf(context)?.languageCode == 'zh'
-          ? '月兔音乐'
-          : 'Lekis Music',
+          _appTitleForLocale(Localizations.maybeLocaleOf(context)),
       debugShowCheckedModeBanner: false,
       locale: appLocale.locale,
       supportedLocales: kLekisSupportedLocales,
@@ -127,6 +125,21 @@ class LekisApp extends ConsumerWidget {
   }
 }
 
+/// Resolves the OS window / app switcher title for [locale].
+String _appTitleForLocale(Locale? locale) {
+  if (locale?.languageCode == 'zh') {
+    final country = locale?.countryCode?.toUpperCase();
+    if (locale?.scriptCode == 'Hant' ||
+        country == 'TW' ||
+        country == 'HK' ||
+        country == 'MO') {
+      return '月兔音樂';
+    }
+    return '月兔音乐';
+  }
+  return 'Lekis Music';
+}
+
 /// Lets mouse and trackpad drag horizontal carousels on desktop.
 class _LekisScrollBehavior extends MaterialScrollBehavior {
   const _LekisScrollBehavior();
@@ -151,11 +164,9 @@ class LekisStartupErrorApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: L10n.tr('月兔音乐', 'Lekis Music'),
+      title: L10n.arb.appLekisMusic,
       onGenerateTitle: (context) =>
-          Localizations.maybeLocaleOf(context)?.languageCode == 'zh'
-          ? '月兔音乐'
-          : 'Lekis Music',
+          _appTitleForLocale(Localizations.maybeLocaleOf(context)),
       supportedLocales: kLekisSupportedLocales,
       localeResolutionCallback: (locale, supportedLocales) =>
           resolveLekisLocale(locale),
@@ -184,7 +195,7 @@ class LekisStartupErrorApp extends StatelessWidget {
                       ),
                       const SizedBox(height: LekisSpacing.lg),
                       Text(
-                        L10n.tr('Lekis 启动失败', 'Failed to start Lekis'),
+                        L10n.arb.appFailedToStartLekis,
                         style: text.titleLarge,
                       ),
                       const SizedBox(height: LekisSpacing.sm),

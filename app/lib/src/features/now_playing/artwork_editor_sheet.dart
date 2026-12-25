@@ -122,9 +122,8 @@ class _ArtworkEditorSheetState extends ConsumerState<_ArtworkEditorSheet> {
       if (!mounted) return;
       setState(() {
         _searched = true;
-        _error = context.l10n.pick(
-          '封面搜索失败：${describeCoreError(e)}',
-          'Artwork search failed: ${describeCoreError(e)}',
+        _error = context.l10n.arb.nowPlayingArtworkSearchFailed(
+          describeCoreError(e),
         );
       });
     } finally {
@@ -255,7 +254,9 @@ class _ArtworkEditorSheetState extends ConsumerState<_ArtworkEditorSheet> {
           setState(() => _previewing = null);
         }
       },
-      child: preview == null ? _buildMain(context) : _buildPreview(context, preview),
+      child: preview == null
+          ? _buildMain(context)
+          : _buildPreview(context, preview),
     );
   }
 
@@ -276,7 +277,7 @@ class _ArtworkEditorSheetState extends ConsumerState<_ArtworkEditorSheet> {
     ].join(' · ');
     return LekisPanel(
       step: 'preview',
-      title: context.l10n.pick('预览封面', 'Preview Artwork'),
+      title: context.l10n.arb.nowPlayingPreviewArtwork,
       onClose: _saving ? null : () => setState(() => _previewing = null),
       error: _error,
       body: Column(
@@ -334,12 +335,7 @@ class _ArtworkEditorSheetState extends ConsumerState<_ArtworkEditorSheet> {
               onChanged: _saving
                   ? null
                   : (v) => setState(() => _applyToAlbum = v ?? false),
-              title: Text(
-                context.l10n.pick(
-                  '同时应用到整张专辑',
-                  'Also apply to the entire album',
-                ),
-              ),
+              title: Text(context.l10n.arb.nowPlayingAlsoApplyToTheEntire),
             ),
           ],
         ],
@@ -355,7 +351,7 @@ class _ArtworkEditorSheetState extends ConsumerState<_ArtworkEditorSheet> {
           icon: _saving
               ? const LekisPanelProgress()
               : const Icon(Icons.check_rounded),
-          label: Text(context.l10n.pick('使用这张封面', 'Use This Cover')),
+          label: Text(context.l10n.arb.nowPlayingUseThisCover),
         ),
       ],
     );
@@ -370,19 +366,13 @@ class _ArtworkEditorSheetState extends ConsumerState<_ArtworkEditorSheet> {
     return LekisPanel(
       step: 'editor',
       title: _hasCover
-          ? l10n.pick('编辑封面', 'Edit Artwork')
-          : l10n.pick('补全封面', 'Fetch & Edit Artwork'),
-      subtitle: l10n.pick(
-        '搜索在线高清封面、上传本地图片或粘贴链接。只写入本机缓存，不改动原音频文件。',
-        'Search online covers, upload a local image, or paste an image URL. Saved locally without modifying audio files.',
-      ),
+          ? l10n.arb.nowPlayingEditArtwork
+          : l10n.arb.nowPlayingFetchEditArtwork,
+      subtitle: l10n.arb.nowPlayingSearchOnlineCoversUploadA,
       onClose: close,
       error: _error,
       actions: [
-        TextButton(
-          onPressed: close,
-          child: Text(l10n.pick('关闭', 'Close')),
-        ),
+        TextButton(onPressed: close, child: Text(l10n.arb.connectClose)),
       ],
       body: Column(
         mainAxisSize: MainAxisSize.min,
@@ -428,8 +418,8 @@ class _ArtworkEditorSheetState extends ConsumerState<_ArtworkEditorSheet> {
                     const SizedBox(height: 4),
                     Text(
                       _hasCover
-                          ? l10n.pick('当前已有封面', 'Current cover set')
-                          : l10n.pick('当前缺少封面', 'No cover yet'),
+                          ? l10n.arb.nowPlayingCurrentCoverSet
+                          : l10n.arb.nowPlayingNoCoverYet,
                       style: theme.textTheme.labelSmall?.copyWith(
                         color: _hasCover
                             ? scheme.primary
@@ -450,9 +440,7 @@ class _ArtworkEditorSheetState extends ConsumerState<_ArtworkEditorSheet> {
               onChanged: _saving
                   ? null
                   : (v) => setState(() => _applyToAlbum = v ?? false),
-              title: Text(
-                l10n.pick('同时应用到整张专辑', 'Also apply to the entire album'),
-              ),
+              title: Text(l10n.arb.nowPlayingAlsoApplyToTheEntire),
             ),
           ],
           const SizedBox(height: LekisSpacing.sm),
@@ -464,7 +452,7 @@ class _ArtworkEditorSheetState extends ConsumerState<_ArtworkEditorSheet> {
                 key: const ValueKey('artwork-editor.upload'),
                 onPressed: _saving ? null : _uploadLocalImage,
                 icon: const Icon(Icons.upload_file_rounded, size: 18),
-                label: Text(l10n.pick('上传本地图片', 'Upload Image')),
+                label: Text(l10n.arb.nowPlayingUploadImage),
               ),
               OutlinedButton.icon(
                 key: const ValueKey('artwork-editor.url-toggle'),
@@ -472,7 +460,7 @@ class _ArtworkEditorSheetState extends ConsumerState<_ArtworkEditorSheet> {
                     ? null
                     : () => setState(() => _showUrlInput = !_showUrlInput),
                 icon: const Icon(Icons.link_rounded, size: 18),
-                label: Text(l10n.pick('图片链接', 'Image URL')),
+                label: Text(l10n.arb.nowPlayingImageUrl),
               ),
               if (_hasCover)
                 OutlinedButton.icon(
@@ -495,7 +483,7 @@ class _ArtworkEditorSheetState extends ConsumerState<_ArtworkEditorSheet> {
                     decoration: InputDecoration(
                       isDense: true,
                       hintText: 'https://…',
-                      labelText: l10n.pick('粘贴图片链接', 'Paste image URL'),
+                      labelText: l10n.arb.nowPlayingPasteImageUrl,
                     ),
                     onSubmitted: _applyUrl,
                   ),
@@ -507,14 +495,14 @@ class _ArtworkEditorSheetState extends ConsumerState<_ArtworkEditorSheet> {
                       : () => _applyUrl(_urlController.text),
                   child: _saving
                       ? const LekisPanelProgress()
-                      : Text(l10n.pick('应用', 'Apply')),
+                      : Text(l10n.arb.nowPlayingApply),
                 ),
               ],
             ),
           ],
           const Divider(height: LekisSpacing.xl),
           Text(
-            l10n.pick('在线搜索封面', 'Search Online Covers'),
+            l10n.arb.nowPlayingSearchOnlineCovers,
             style: theme.textTheme.labelLarge?.copyWith(color: scheme.primary),
           ),
           const SizedBox(height: LekisSpacing.sm),
@@ -529,7 +517,7 @@ class _ArtworkEditorSheetState extends ConsumerState<_ArtworkEditorSheet> {
                   onSubmitted: (_) => _search(),
                   decoration: InputDecoration(
                     isDense: true,
-                    labelText: l10n.pick('歌曲名', 'Title'),
+                    labelText: l10n.arb.nowPlayingTitle,
                   ),
                 ),
               ),
@@ -543,7 +531,7 @@ class _ArtworkEditorSheetState extends ConsumerState<_ArtworkEditorSheet> {
                   onSubmitted: (_) => _search(),
                   decoration: InputDecoration(
                     isDense: true,
-                    labelText: l10n.pick('艺人', 'Artist'),
+                    labelText: l10n.arb.cmdPaletteArtist,
                   ),
                 ),
               ),
@@ -561,7 +549,7 @@ class _ArtworkEditorSheetState extends ConsumerState<_ArtworkEditorSheet> {
                   onSubmitted: (_) => _search(),
                   decoration: InputDecoration(
                     isDense: true,
-                    labelText: l10n.pick('专辑（可选）', 'Album (optional)'),
+                    labelText: l10n.arb.nowPlayingAlbumOptional,
                   ),
                 ),
               ),
@@ -572,7 +560,7 @@ class _ArtworkEditorSheetState extends ConsumerState<_ArtworkEditorSheet> {
                 icon: _searching
                     ? const LekisPanelProgress()
                     : const Icon(Icons.search_rounded, size: 18),
-                label: Text(l10n.pick('搜索', 'Search')),
+                label: Text(l10n.arb.navSearch),
               ),
             ],
           ),
@@ -586,10 +574,7 @@ class _ArtworkEditorSheetState extends ConsumerState<_ArtworkEditorSheet> {
             Padding(
               padding: const EdgeInsets.symmetric(vertical: LekisSpacing.lg),
               child: Text(
-                l10n.pick(
-                  '未找到匹配的在线封面，试试调整关键词或上传本地图片。',
-                  'No matching covers found. Try adjusting keywords or upload a local image.',
-                ),
+                l10n.arb.nowPlayingNoMatchingCoversFoundTry,
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: scheme.onSurfaceVariant,
                 ),
@@ -663,9 +648,8 @@ class _ArtworkCandidateTile extends StatelessWidget {
                         .ceil()
                         .clamp(128, 512),
                     fit: BoxFit.cover,
-                    errorBuilder: (_, _, _) => const Center(
-                      child: Icon(Icons.broken_image_outlined),
-                    ),
+                    errorBuilder: (_, _, _) =>
+                        const Center(child: Icon(Icons.broken_image_outlined)),
                   ),
                   Positioned(
                     left: 6,
@@ -711,7 +695,7 @@ class _ArtworkCandidateTile extends StatelessWidget {
 String _sourceLabel(String source) => switch (source.toLowerCase()) {
   'itunes' => 'iTunes',
   'deezer' => 'Deezer',
-  'netease' => L10n.tr('网易云', 'NetEase'),
+  'netease' => L10n.arb.nowPlayingNetease,
   'vocadb' => 'VocaDB',
   'coverartarchive' => 'CAA',
   'musicbrainz' => 'MusicBrainz',

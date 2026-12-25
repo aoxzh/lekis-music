@@ -116,9 +116,7 @@ Directory resolvePayloadRoot(Directory extracted, {required String os}) {
         if (_basename(sub.path).toLowerCase().endsWith('.app')) return sub;
       }
     }
-    throw StateError(
-      L10n.tr('更新包中未找到 .app 应用包', 'No .app bundle found in update archive'),
-    );
+    throw StateError(L10n.arb.settingsNoAppBundleFoundIn);
   }
 
   if (files.isEmpty && dirs.length == 1) {
@@ -147,29 +145,21 @@ SelfUpdateCapability checkSelfUpdateCapability({
     if (bundle == null) {
       return SelfUpdateCapability(
         supported: false,
-        reason: L10n.tr(
-          '当前并非从 .app 应用包运行，请前往下载页更新',
-          'Not running from a .app bundle; please update from the release page',
-        ),
+        reason: L10n.arb.settingsNotRunningFromAApp,
       );
     }
-    if (bundle.startsWith('/Volumes/') || bundle.contains('/AppTranslocation/')) {
+    if (bundle.startsWith('/Volumes/') ||
+        bundle.contains('/AppTranslocation/')) {
       return SelfUpdateCapability(
         supported: false,
-        reason: L10n.tr(
-          '当前从只读镜像运行，请先拖入“应用程序”后再在线更新',
-          'Running from a read-only image; move the app to Applications first',
-        ),
+        reason: L10n.arb.settingsRunningFromAReadOnly,
       );
     }
     final parentDir = Directory(bundle).parent;
     if (!_probeWritable(parentDir)) {
       return SelfUpdateCapability(
         supported: false,
-        reason: L10n.tr(
-          '应用所在目录没有写入权限，请手动下载更新',
-          'Install folder is not writable; please download the update manually',
-        ),
+        reason: L10n.arb.settingsInstallFolderIsNotWritable,
       );
     }
     return SelfUpdateCapability(
@@ -183,10 +173,7 @@ SelfUpdateCapability checkSelfUpdateCapability({
   if (!_probeWritable(installDir)) {
     return SelfUpdateCapability(
       supported: false,
-      reason: L10n.tr(
-        '应用所在目录没有写入权限，请手动下载更新',
-        'Install folder is not writable; please download the update manually',
-      ),
+      reason: L10n.arb.settingsInstallFolderIsNotWritable,
     );
   }
   return SelfUpdateCapability(
@@ -226,10 +213,7 @@ Future<StagedDesktopUpdate> downloadAndStageDesktopUpdate(
   if (!capability.supported ||
       capability.targetDir == null ||
       capability.executablePath == null) {
-    throw StateError(
-      capability.reason ??
-          L10n.tr('当前环境不支持在线自更新', 'In-app update is not supported here'),
-    );
+    throw StateError(capability.reason ?? L10n.arb.settingsInAppUpdateIsNot);
   }
 
   final os = operatingSystemOverride ?? Platform.operatingSystem;
@@ -302,7 +286,11 @@ Future<StagedDesktopUpdate> downloadAndStageDesktopUpdate(
 
     if (os == 'macos') {
       // Remove quarantine extended attribute so macOS doesn't block relaunch.
-      await Process.run('xattr', ['-dr', 'com.apple.quarantine', extractedDir.path]);
+      await Process.run('xattr', [
+        '-dr',
+        'com.apple.quarantine',
+        extractedDir.path,
+      ]);
     }
 
     final payloadDir = resolvePayloadRoot(extractedDir, os: os);
@@ -344,7 +332,9 @@ Future<void> _downloadFile(
       throw HttpException('HTTP ${resp.statusCode}', uri: Uri.parse(url));
     }
 
-    final totalBytes = resp.contentLength > 0 ? resp.contentLength : expectedSize;
+    final totalBytes = resp.contentLength > 0
+        ? resp.contentLength
+        : expectedSize;
     sink = destination.openWrite();
 
     var received = 0;
@@ -424,12 +414,7 @@ Future<void> _verifyArchiveChecksum(
 
   final actual = await computeFileSha256(archiveFile, os: os);
   if (actual.toLowerCase() != expected.toLowerCase()) {
-    throw StateError(
-      L10n.tr(
-        '安装包 SHA-256 校验失败，已中止更新',
-        'Update archive SHA-256 verification failed',
-      ),
-    );
+    throw StateError(L10n.arb.settingsUpdateArchiveShaN256Verification);
   }
 }
 
@@ -483,22 +468,32 @@ Future<void> _extractArchive(
       ]);
     }
   } else if (os == 'macos' && lower.endsWith('.zip')) {
-    res = await Process.run('ditto', ['-x', '-k', archive.path, targetDir.path]);
+    res = await Process.run('ditto', [
+      '-x',
+      '-k',
+      archive.path,
+      targetDir.path,
+    ]);
   } else if (lower.endsWith('.tar.gz') || lower.endsWith('.tgz')) {
-    res = await Process.run('tar', ['-xzf', archive.path, '-C', targetDir.path]);
+    res = await Process.run('tar', [
+      '-xzf',
+      archive.path,
+      '-C',
+      targetDir.path,
+    ]);
   } else if (lower.endsWith('.zip')) {
-    res = await Process.run('unzip', ['-q', archive.path, '-d', targetDir.path]);
+    res = await Process.run('unzip', [
+      '-q',
+      archive.path,
+      '-d',
+      targetDir.path,
+    ]);
   } else {
     throw UnsupportedError('Unsupported archive format: ${archive.path}');
   }
 
   if (res.exitCode != 0) {
-    throw StateError(
-      L10n.tr(
-        '解压更新包失败：${res.stderr}',
-        'Failed to extract update archive: ${res.stderr}',
-      ),
-    );
+    throw StateError(L10n.arb.settingsFailedToExtractUpdateArchive(res.stderr));
   }
 }
 
@@ -577,11 +572,9 @@ Future<void> applyStagedDesktopUpdateAndRelaunch(
         stagingDir: staged.stagingDir,
       ),
     );
-    await Process.start(
-      '/bin/sh',
-      [script.path],
-      mode: ProcessStartMode.detached,
-    );
+    await Process.start('/bin/sh', [
+      script.path,
+    ], mode: ProcessStartMode.detached);
   } else if (staged.operatingSystem == 'linux') {
     final script = File('${staged.stagingDir}/apply.sh');
     await script.writeAsString(
@@ -593,11 +586,9 @@ Future<void> applyStagedDesktopUpdateAndRelaunch(
         stagingDir: staged.stagingDir,
       ),
     );
-    await Process.start(
-      '/bin/sh',
-      [script.path],
-      mode: ProcessStartMode.detached,
-    );
+    await Process.start('/bin/sh', [
+      script.path,
+    ], mode: ProcessStartMode.detached);
   } else {
     throw UnsupportedError(
       'Unsupported platform for self-update: ${staged.operatingSystem}',

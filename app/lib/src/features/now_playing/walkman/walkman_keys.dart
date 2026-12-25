@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:lekis/src/bridge/core_api.dart' as core;
 import 'package:lekis/src/bridge/dto.dart';
+import 'package:lekis/src/l10n/app_l10n.dart';
 
 import 'cassette_painter.dart';
 import 'reel_motion.dart';
@@ -198,6 +199,45 @@ class WalkmanDeckKey extends StatefulWidget {
 
 class _WalkmanDeckKeyState extends State<WalkmanDeckKey> {
   bool _pressed = false;
+  bool _focused = false;
+
+  String _semanticLabel(BuildContext context) {
+    final l10n = context.l10n;
+    return switch (widget.symbol) {
+      WalkmanKeySymbol.rew => l10n.pick('快退', 'Rewind', zhTw: '倒轉', ja: '巻き戻し'),
+      WalkmanKeySymbol.play => l10n.pick('播放', 'Play', zhTw: '播放', ja: '再生'),
+      WalkmanKeySymbol.ff => l10n.pick(
+        '快进',
+        'Fast forward',
+        zhTw: '快轉',
+        ja: '早送り',
+      ),
+      WalkmanKeySymbol.pause => l10n.pick(
+        '暂停',
+        'Pause',
+        zhTw: '暫停',
+        ja: '一時停止',
+      ),
+      WalkmanKeySymbol.stop => l10n.pick(
+        '停止 / 弹仓',
+        'Stop / Eject',
+        zhTw: '停止 / 退帶',
+        ja: '停止 / イジェクト',
+      ),
+      WalkmanKeySymbol.prev => l10n.pick(
+        '上一首',
+        'Previous track',
+        zhTw: '上一首',
+        ja: '前の曲',
+      ),
+      WalkmanKeySymbol.next => l10n.pick(
+        '下一首',
+        'Next track',
+        zhTw: '下一首',
+        ja: '次の曲',
+      ),
+    };
+  }
 
   void _handleDown() {
     setState(() => _pressed = true);
@@ -224,40 +264,66 @@ class _WalkmanDeckKeyState extends State<WalkmanDeckKey> {
   @override
   Widget build(BuildContext context) {
     final targetDepth = _pressed ? 1.0 : (widget.latched ? 0.68 : 0.0);
-    return Semantics(
-      button: true,
-      label: widget.caption,
-      selected: widget.latched,
-      onTap: () {
-        _handleDown();
-        _handleUp();
+    final label = '${_semanticLabel(context)} (${widget.caption})';
+    return FocusableActionDetector(
+      onShowFocusHighlight: (focused) => setState(() => _focused = focused),
+      shortcuts: const <ShortcutActivator, Intent>{
+        SingleActivator(LogicalKeyboardKey.enter): ActivateIntent(),
+        SingleActivator(LogicalKeyboardKey.space): ActivateIntent(),
       },
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTapDown: (_) => _handleDown(),
-        onTapUp: (_) => _handleUp(),
-        onTapCancel: _handleUp,
-        child: TweenAnimationBuilder<double>(
-          tween: Tween(end: targetDepth),
-          duration: const Duration(milliseconds: 95),
-          curve: Curves.easeOutCubic,
-          builder: (context, depth, _) {
-            return SizedBox(
-              width: double.infinity,
-              height: widget.height,
-              child: CustomPaint(
-                painter: _DeckKeyPainter(
-                  symbol: widget.symbol,
-                  caption: widget.caption,
-                  depth: depth.clamp(0.0, 1.0),
-                  accent: widget.accent,
-                  latched: widget.latched,
-                  mark: widget.mark,
-                  permanentMark: widget.permanentMark,
-                ),
-              ),
-            );
+      actions: <Type, Action<Intent>>{
+        ActivateIntent: CallbackAction<ActivateIntent>(
+          onInvoke: (_) {
+            _handleDown();
+            _handleUp();
+            return null;
           },
+        ),
+      },
+      child: Semantics(
+        button: true,
+        label: label,
+        selected: widget.latched,
+        onTap: () {
+          _handleDown();
+          _handleUp();
+        },
+        excludeSemantics: true,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTapDown: (_) => _handleDown(),
+          onTapUp: (_) => _handleUp(),
+          onTapCancel: _handleUp,
+          child: TweenAnimationBuilder<double>(
+            tween: Tween(end: targetDepth),
+            duration: const Duration(milliseconds: 95),
+            curve: Curves.easeOutCubic,
+            builder: (context, depth, _) {
+              return DecoratedBox(
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(6),
+                  border: _focused
+                      ? Border.all(color: WalkmanColors.accent, width: 1.4)
+                      : null,
+                ),
+                child: SizedBox(
+                  width: double.infinity,
+                  height: widget.height,
+                  child: CustomPaint(
+                    painter: _DeckKeyPainter(
+                      symbol: widget.symbol,
+                      caption: widget.caption,
+                      depth: depth.clamp(0.0, 1.0),
+                      accent: widget.accent,
+                      latched: widget.latched,
+                      mark: widget.mark,
+                      permanentMark: widget.permanentMark,
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
         ),
       ),
     );
@@ -303,12 +369,7 @@ class _DeckKeyPainter extends CustomPainter {
     );
 
     // 金属键帽前立面裙边
-    final skirtRect = Rect.fromLTWH(
-      0,
-      top + faceH - rad.x,
-      w,
-      skirt + rad.x,
-    );
+    final skirtRect = Rect.fromLTWH(0, top + faceH - rad.x, w, skirt + rad.x);
     canvas.drawRRect(
       RRect.fromRectAndRadius(skirtRect, rad),
       Paint()
@@ -376,10 +437,7 @@ class _DeckKeyPainter extends CustomPainter {
         );
         canvas.drawRRect(pipR, Paint()..color = mark!);
       } else if (permanentMark) {
-        canvas.drawRRect(
-          pipR,
-          Paint()..color = mark!.withValues(alpha: 0.65),
-        );
+        canvas.drawRRect(pipR, Paint()..color = mark!.withValues(alpha: 0.65));
       } else {
         canvas.drawRRect(pipR, Paint()..color = const Color(0xFF13151A));
       }
@@ -463,6 +521,7 @@ class WalkmanMiniButton extends StatefulWidget {
 
 class _WalkmanMiniButtonState extends State<WalkmanMiniButton> {
   bool _pressed = false;
+  bool _focused = false;
 
   void _triggerDown() {
     if (!widget.enabled) return;
@@ -487,8 +546,15 @@ class _WalkmanMiniButtonState extends State<WalkmanMiniButton> {
       onTapDown: (_) => _triggerDown(),
       onTapUp: (_) => _triggerUp(),
       onTapCancel: _triggerUp,
-      child: SizedBox.square(
-        dimension: widget.diameter,
+      child: Container(
+        width: widget.diameter,
+        height: widget.diameter,
+        decoration: _focused
+            ? BoxDecoration(
+                shape: BoxShape.circle,
+                border: Border.all(color: WalkmanColors.accent, width: 1.5),
+              )
+            : null,
         child: CustomPaint(
           painter: _MiniButtonPainter(
             depth: _pressed ? 1.0 : 0.0,
@@ -512,37 +578,56 @@ class _WalkmanMiniButtonState extends State<WalkmanMiniButton> {
         ),
       ),
     );
-    return Semantics(
-      button: true,
+    return FocusableActionDetector(
       enabled: widget.enabled,
-      label: widget.caption,
-      onTap: widget.enabled
-          ? () {
-              _triggerDown();
-              _triggerUp();
-            }
-          : null,
-      child: widget.showCaption
-          ? Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                btn,
-                const SizedBox(height: 2.5),
-                Text(
-                  widget.caption,
-                  textScaler: TextScaler.noScaling,
-                  style: WalkmanColors.engravedCaps(
-                    color: widget.active
-                        ? WalkmanColors.accent
-                        : widget.captionColor,
-                    fontSize: 6.5,
-                    letterSpacing: 0.9,
+      onShowFocusHighlight: (focused) => setState(() => _focused = focused),
+      shortcuts: const <ShortcutActivator, Intent>{
+        SingleActivator(LogicalKeyboardKey.enter): ActivateIntent(),
+        SingleActivator(LogicalKeyboardKey.space): ActivateIntent(),
+      },
+      actions: <Type, Action<Intent>>{
+        ActivateIntent: CallbackAction<ActivateIntent>(
+          onInvoke: (_) {
+            _triggerDown();
+            _triggerUp();
+            return null;
+          },
+        ),
+      },
+      child: Semantics(
+        button: true,
+        enabled: widget.enabled,
+        selected: widget.active,
+        label: widget.caption,
+        onTap: widget.enabled
+            ? () {
+                _triggerDown();
+                _triggerUp();
+              }
+            : null,
+        excludeSemantics: true,
+        child: widget.showCaption
+            ? Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  btn,
+                  const SizedBox(height: 2.5),
+                  Text(
+                    widget.caption,
+                    textScaler: TextScaler.noScaling,
+                    style: WalkmanColors.engravedCaps(
+                      color: widget.active
+                          ? WalkmanColors.accent
+                          : widget.captionColor,
+                      fontSize: 6.5,
+                      letterSpacing: 0.9,
+                    ),
+                    maxLines: 1,
                   ),
-                  maxLines: 1,
-                ),
-              ],
-            )
-          : Tooltip(message: widget.caption, child: btn),
+                ],
+              )
+            : Tooltip(message: widget.caption, child: btn),
+      ),
     );
   }
 }

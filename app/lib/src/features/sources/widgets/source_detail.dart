@@ -195,9 +195,9 @@ class _SourceDetailState extends ConsumerState<SourceDetail> {
                     ),
                     onPressed: busy
                         ? null
-                        : () => Navigator.of(
-                            context,
-                          ).push(RemoteSourceBrowserPage.route(source)),
+                        : () =>
+                              Navigator.of(context)
+                                  .push(RemoteSourceBrowserPage.route(source)),
                     icon: const Icon(Icons.folder_open_rounded),
                     label: Text(SourcesStrings.browseFiles),
                   ),
@@ -379,9 +379,7 @@ class _SourceDetailState extends ConsumerState<SourceDetail> {
   }
 
   void _cancelScan(BuildContext context) {
-    final stopped = ref
-        .read(sourceActionsProvider)
-        .cancelScan(widget.sourceId);
+    final stopped = ref.read(sourceActionsProvider).cancelScan(widget.sourceId);
     if (stopped) {
       showFeatureSnack(context, SourcesStrings.scanCancelled);
     }

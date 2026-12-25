@@ -78,6 +78,10 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   dco_decode_StreamSink_desktop_lyrics_event_dto_Sse(dynamic raw);
 
   @protected
+  RustStreamSink<PluginOpenUrlRequestDto>
+  dco_decode_StreamSink_plugin_open_url_request_dto_Sse(dynamic raw);
+
+  @protected
   String dco_decode_String(dynamic raw);
 
   @protected
@@ -109,6 +113,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   AudioLevelsDto dco_decode_audio_levels_dto(dynamic raw);
+
+  @protected
+  AudioSpectrumDto dco_decode_audio_spectrum_dto(dynamic raw);
 
   @protected
   BackupRestoreReportDto dco_decode_backup_restore_report_dto(dynamic raw);
@@ -167,6 +174,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  DeviceEqProfileDto dco_decode_box_autoadd_device_eq_profile_dto(dynamic raw);
+
+  @protected
   EqualizerDto dco_decode_box_autoadd_equalizer_dto(dynamic raw);
 
   @protected
@@ -192,6 +202,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PaletteDto dco_decode_box_autoadd_palette_dto(dynamic raw);
+
+  @protected
+  ParametricEqDto dco_decode_box_autoadd_parametric_eq_dto(dynamic raw);
 
   @protected
   PlayContextDto dco_decode_box_autoadd_play_context_dto(dynamic raw);
@@ -327,6 +340,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   DesktopLyricsWordDto dco_decode_desktop_lyrics_word_dto(dynamic raw);
 
   @protected
+  DeviceEqProfileDto dco_decode_device_eq_profile_dto(dynamic raw);
+
+  @protected
   DirectoryPodcastDto dco_decode_directory_podcast_dto(dynamic raw);
 
   @protected
@@ -396,6 +412,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   GenreCountDto dco_decode_genre_count_dto(dynamic raw);
+
+  @protected
+  GlobalHotkeyBindingDto dco_decode_global_hotkey_binding_dto(dynamic raw);
 
   @protected
   HealthIssueKindDto dco_decode_health_issue_kind_dto(dynamic raw);
@@ -483,6 +502,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<DeviceEqProfileDto> dco_decode_list_device_eq_profile_dto(dynamic raw);
+
+  @protected
   List<DirectoryPodcastDto> dco_decode_list_directory_podcast_dto(dynamic raw);
 
   @protected
@@ -519,6 +541,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<GenreCountDto> dco_decode_list_genre_count_dto(dynamic raw);
+
+  @protected
+  List<GlobalHotkeyBindingDto> dco_decode_list_global_hotkey_binding_dto(
+    dynamic raw,
+  );
 
   @protected
   List<HyMtModelStatusDto> dco_decode_list_hy_mt_model_status_dto(dynamic raw);
@@ -558,6 +585,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<PairedPeerDto> dco_decode_list_paired_peer_dto(dynamic raw);
 
   @protected
+  List<ParametricEqFilterDto> dco_decode_list_parametric_eq_filter_dto(
+    dynamic raw,
+  );
+
+  @protected
   List<PlaylistDto> dco_decode_list_playlist_dto(dynamic raw);
 
   @protected
@@ -576,6 +608,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<PluginInfoDto> dco_decode_list_plugin_info_dto(dynamic raw);
+
+  @protected
+  List<PluginOpenUrlRequestDto> dco_decode_list_plugin_open_url_request_dto(
+    dynamic raw,
+  );
 
   @protected
   List<PluginSettingDto> dco_decode_list_plugin_setting_dto(dynamic raw);
@@ -851,6 +888,17 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PaletteDto dco_decode_palette_dto(dynamic raw);
 
   @protected
+  ParametricEqDto dco_decode_parametric_eq_dto(dynamic raw);
+
+  @protected
+  ParametricEqFilterDto dco_decode_parametric_eq_filter_dto(dynamic raw);
+
+  @protected
+  ParametricEqFilterKindDto dco_decode_parametric_eq_filter_kind_dto(
+    dynamic raw,
+  );
+
+  @protected
   PinyinStyleDto dco_decode_pinyin_style_dto(dynamic raw);
 
   @protected
@@ -900,6 +948,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PluginInfoDto dco_decode_plugin_info_dto(dynamic raw);
+
+  @protected
+  PluginOpenUrlRequestDto dco_decode_plugin_open_url_request_dto(dynamic raw);
 
   @protected
   PluginPermissionsDto dco_decode_plugin_permissions_dto(dynamic raw);
@@ -1065,6 +1116,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   StorageUsageDto dco_decode_storage_usage_dto(dynamic raw);
 
   @protected
+  SyncCompactionReportDto dco_decode_sync_compaction_report_dto(dynamic raw);
+
+  @protected
   SyncReportDto dco_decode_sync_report_dto(dynamic raw);
 
   @protected
@@ -1159,6 +1213,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  RustStreamSink<PluginOpenUrlRequestDto>
+  sse_decode_StreamSink_plugin_open_url_request_dto_Sse(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   String sse_decode_String(SseDeserializer deserializer);
 
   @protected
@@ -1198,6 +1258,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   AudioLevelsDto sse_decode_audio_levels_dto(SseDeserializer deserializer);
+
+  @protected
+  AudioSpectrumDto sse_decode_audio_spectrum_dto(SseDeserializer deserializer);
 
   @protected
   BackupRestoreReportDto sse_decode_backup_restore_report_dto(
@@ -1274,6 +1337,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  DeviceEqProfileDto sse_decode_box_autoadd_device_eq_profile_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   EqualizerDto sse_decode_box_autoadd_equalizer_dto(
     SseDeserializer deserializer,
   );
@@ -1307,6 +1375,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PaletteDto sse_decode_box_autoadd_palette_dto(SseDeserializer deserializer);
+
+  @protected
+  ParametricEqDto sse_decode_box_autoadd_parametric_eq_dto(
+    SseDeserializer deserializer,
+  );
 
   @protected
   PlayContextDto sse_decode_box_autoadd_play_context_dto(
@@ -1484,6 +1557,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  DeviceEqProfileDto sse_decode_device_eq_profile_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   DirectoryPodcastDto sse_decode_directory_podcast_dto(
     SseDeserializer deserializer,
   );
@@ -1573,6 +1651,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   GenreCountDto sse_decode_genre_count_dto(SseDeserializer deserializer);
+
+  @protected
+  GlobalHotkeyBindingDto sse_decode_global_hotkey_binding_dto(
+    SseDeserializer deserializer,
+  );
 
   @protected
   HealthIssueKindDto sse_decode_health_issue_kind_dto(
@@ -1686,6 +1769,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<DeviceEqProfileDto> sse_decode_list_device_eq_profile_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<DirectoryPodcastDto> sse_decode_list_directory_podcast_dto(
     SseDeserializer deserializer,
   );
@@ -1738,6 +1826,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<GenreCountDto> sse_decode_list_genre_count_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<GlobalHotkeyBindingDto> sse_decode_list_global_hotkey_binding_dto(
     SseDeserializer deserializer,
   );
 
@@ -1797,6 +1890,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<ParametricEqFilterDto> sse_decode_list_parametric_eq_filter_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<PlaylistDto> sse_decode_list_playlist_dto(SseDeserializer deserializer);
 
   @protected
@@ -1821,6 +1919,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<PluginInfoDto> sse_decode_list_plugin_info_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<PluginOpenUrlRequestDto> sse_decode_list_plugin_open_url_request_dto(
     SseDeserializer deserializer,
   );
 
@@ -2170,6 +2273,19 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PaletteDto sse_decode_palette_dto(SseDeserializer deserializer);
 
   @protected
+  ParametricEqDto sse_decode_parametric_eq_dto(SseDeserializer deserializer);
+
+  @protected
+  ParametricEqFilterDto sse_decode_parametric_eq_filter_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ParametricEqFilterKindDto sse_decode_parametric_eq_filter_kind_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   PinyinStyleDto sse_decode_pinyin_style_dto(SseDeserializer deserializer);
 
   @protected
@@ -2231,6 +2347,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PluginInfoDto sse_decode_plugin_info_dto(SseDeserializer deserializer);
+
+  @protected
+  PluginOpenUrlRequestDto sse_decode_plugin_open_url_request_dto(
+    SseDeserializer deserializer,
+  );
 
   @protected
   PluginPermissionsDto sse_decode_plugin_permissions_dto(
@@ -2438,6 +2559,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   StorageUsageDto sse_decode_storage_usage_dto(SseDeserializer deserializer);
 
   @protected
+  SyncCompactionReportDto sse_decode_sync_compaction_report_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   SyncReportDto sse_decode_sync_report_dto(SseDeserializer deserializer);
 
   @protected
@@ -2555,6 +2681,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_StreamSink_plugin_open_url_request_dto_Sse(
+    RustStreamSink<PluginOpenUrlRequestDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_String(String self, SseSerializer serializer);
 
   @protected
@@ -2605,6 +2737,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_audio_levels_dto(
     AudioLevelsDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_audio_spectrum_dto(
+    AudioSpectrumDto self,
     SseSerializer serializer,
   );
 
@@ -2699,6 +2837,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_device_eq_profile_dto(
+    DeviceEqProfileDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_equalizer_dto(
     EqualizerDto self,
     SseSerializer serializer,
@@ -2746,6 +2890,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_palette_dto(
     PaletteDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_parametric_eq_dto(
+    ParametricEqDto self,
     SseSerializer serializer,
   );
 
@@ -2966,6 +3116,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_device_eq_profile_dto(
+    DeviceEqProfileDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_directory_podcast_dto(
     DirectoryPodcastDto self,
     SseSerializer serializer,
@@ -3078,6 +3234,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_genre_count_dto(GenreCountDto self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_global_hotkey_binding_dto(
+    GlobalHotkeyBindingDto self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_health_issue_kind_dto(
@@ -3218,6 +3380,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_device_eq_profile_dto(
+    List<DeviceEqProfileDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_directory_podcast_dto(
     List<DirectoryPodcastDto> self,
     SseSerializer serializer,
@@ -3280,6 +3448,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_genre_count_dto(
     List<GenreCountDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_global_hotkey_binding_dto(
+    List<GlobalHotkeyBindingDto> self,
     SseSerializer serializer,
   );
 
@@ -3350,6 +3524,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_parametric_eq_filter_dto(
+    List<ParametricEqFilterDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_playlist_dto(
     List<PlaylistDto> self,
     SseSerializer serializer,
@@ -3382,6 +3562,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_plugin_info_dto(
     List<PluginInfoDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_plugin_open_url_request_dto(
+    List<PluginOpenUrlRequestDto> self,
     SseSerializer serializer,
   );
 
@@ -3830,6 +4016,24 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_palette_dto(PaletteDto self, SseSerializer serializer);
 
   @protected
+  void sse_encode_parametric_eq_dto(
+    ParametricEqDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_parametric_eq_filter_dto(
+    ParametricEqFilterDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_parametric_eq_filter_kind_dto(
+    ParametricEqFilterKindDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_pinyin_style_dto(
     PinyinStyleDto self,
     SseSerializer serializer,
@@ -3918,6 +4122,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_plugin_info_dto(PluginInfoDto self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_plugin_open_url_request_dto(
+    PluginOpenUrlRequestDto self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_plugin_permissions_dto(
@@ -4186,6 +4396,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_storage_usage_dto(
     StorageUsageDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_sync_compaction_report_dto(
+    SyncCompactionReportDto self,
     SseSerializer serializer,
   );
 

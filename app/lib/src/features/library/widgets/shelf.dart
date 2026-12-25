@@ -137,12 +137,12 @@ class _ArtworkShelfState extends State<ArtworkShelf> {
                 // a pointer to click them; phones / tablets swipe the row.
                 if (overflows && _usesPointer()) ...[
                   IconButton(
-                    tooltip: context.l10n.pick('上一页', 'Previous page'),
+                    tooltip: context.l10n.arb.libraryPreviousPage,
                     onPressed: _canPrev ? () => _page(-1) : null,
                     icon: const Icon(Icons.chevron_left_rounded),
                   ),
                   IconButton(
-                    tooltip: context.l10n.pick('下一页', 'Next page'),
+                    tooltip: context.l10n.arb.libraryNextPage,
                     onPressed: _canNext ? () => _page(1) : null,
                     icon: const Icon(Icons.chevron_right_rounded),
                   ),

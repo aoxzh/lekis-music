@@ -30,22 +30,15 @@ class OnlineCollectionsPage extends ConsumerWidget {
       (item) => pluginId == null || item.plugin == pluginId,
     );
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.pick('在线歌单与榜单', 'Online collections'))),
+      appBar: AppBar(title: Text(l10n.arb.playlistOnlineCollections)),
       body: ListView(
         padding: const EdgeInsets.symmetric(horizontal: 16),
         children: [
-          ListTile(title: Text(l10n.pick('我的订阅', 'Subscriptions'))),
+          ListTile(title: Text(l10n.arb.pluginSubscriptions)),
           if (saved.isLoading) const LinearProgressIndicator(),
           if (saved.hasError) Text(describeCoreError(saved.error!)),
           if (saved.hasValue && subscriptions.isEmpty)
-            ListTile(
-              subtitle: Text(
-                l10n.pick(
-                  '打开音源里的歌单或榜单即可订阅。',
-                  'Open a collection from a source to subscribe.',
-                ),
-              ),
-            ),
+            ListTile(subtitle: Text(l10n.arb.pluginOpenACollectionFromA)),
           for (final item in subscriptions)
             ListTile(
               leading: const Icon(Icons.bookmark_outlined),
@@ -53,7 +46,7 @@ class OnlineCollectionsPage extends ConsumerWidget {
               subtitle: Text(
                 sources.where((p) => p.id == item.plugin).firstOrNull?.name ??
                     (plugins.hasValue
-                        ? l10n.pick('音源未启用或已移除', 'Source disabled or removed')
+                        ? l10n.arb.pluginSourceDisabledOrRemoved
                         : item.plugin),
               ),
               onTap: sources.any((p) => p.id == item.plugin)
@@ -66,7 +59,7 @@ class OnlineCollectionsPage extends ConsumerWidget {
                     )
                   : null,
               trailing: IconButton(
-                tooltip: l10n.pick('取消订阅', 'Unsubscribe'),
+                tooltip: l10n.arb.podcastUnsubscribe,
                 icon: const Icon(Icons.bookmark_remove_outlined),
                 onPressed: () async {
                   try {
@@ -82,18 +75,11 @@ class OnlineCollectionsPage extends ConsumerWidget {
               ),
             ),
           const Divider(),
-          ListTile(title: Text(l10n.pick('浏览音源目录', 'Browse source catalogs'))),
+          ListTile(title: Text(l10n.arb.pluginBrowseSourceCatalogs)),
           if (plugins.isLoading) const LinearProgressIndicator(),
           if (plugins.hasError) Text(describeCoreError(plugins.error!)),
           if (plugins.hasValue && sources.isEmpty)
-            ListTile(
-              subtitle: Text(
-                l10n.pick(
-                  '在插件设置中启用音乐来源后可在这里浏览。',
-                  'Enable a music source in plugin settings to browse here.',
-                ),
-              ),
-            ),
+            ListTile(subtitle: Text(l10n.arb.pluginEnableAMusicSourceIn)),
           for (final plugin in sources)
             ListTile(
               leading: const Icon(Icons.library_music_outlined),

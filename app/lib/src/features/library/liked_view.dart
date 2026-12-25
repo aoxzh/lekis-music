@@ -35,9 +35,7 @@ class LikedSongsView extends ConsumerWidget {
     } catch (e) {
       if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(context.l10n.pick('播放失败：$e', 'Playback failed: $e')),
-        ),
+        SnackBar(content: Text(context.l10n.arb.libraryPlaybackFailed(e))),
       );
     }
   }
@@ -51,7 +49,7 @@ class LikedSongsView extends ConsumerWidget {
     final progress = ValueNotifier<int>(0);
     final closeProgress = showProgressPanel(
       context,
-      title: context.l10n.pick('正在收集喜欢的歌曲', 'Collecting Liked Songs'),
+      title: context.l10n.arb.libraryCollectingLikedSongs,
       progress: progress,
       builder: (done) => Column(
         mainAxisSize: MainAxisSize.min,
@@ -86,7 +84,7 @@ class LikedSongsView extends ConsumerWidget {
         context,
         ref,
         rows,
-        suggestedName: '${context.l10n.pick('喜欢的歌曲', 'Liked Songs')} $stamp',
+        suggestedName: '${context.l10n.arb.libraryLikedSongs} $stamp',
       );
     } catch (e) {
       await closeProgress();
@@ -94,9 +92,7 @@ class LikedSongsView extends ConsumerWidget {
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
         ..showSnackBar(
-          SnackBar(
-            content: Text(context.l10n.pick('保存失败：$e', 'Save failed: $e')),
-          ),
+          SnackBar(content: Text(context.l10n.arb.librarySaveFailed(e))),
         );
     }
   }
@@ -109,21 +105,16 @@ class LikedSongsView extends ConsumerWidget {
     final confirmed = await showLekisPanel<bool>(
       context,
       builder: (dialog) => LekisPanel(
-        title: context.l10n.pick('下载喜欢的歌曲？', 'Download Liked Songs?'),
-        body: Text(
-          context.l10n.pick(
-            '将把 $total 首喜欢的歌曲加入下载队列，已在本机的曲目会跳过。',
-            'This queues the $total liked songs for download, skipping tracks already on this device.',
-          ),
-        ),
+        title: context.l10n.arb.libraryDownloadLikedSongs,
+        body: Text(context.l10n.arb.libraryThisQueuesTheLikedSongs(total)),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(dialog).pop(false),
-            child: Text(context.l10n.pick('取消', 'Cancel')),
+            child: Text(context.l10n.arb.actionCancel),
           ),
           FilledButton(
             onPressed: () => Navigator.of(dialog).pop(true),
-            child: Text(context.l10n.pick('下载', 'Download')),
+            child: Text(context.l10n.arb.downloadsDownload),
           ),
         ],
       ),
@@ -133,7 +124,7 @@ class LikedSongsView extends ConsumerWidget {
     final progress = ValueNotifier<int>(0);
     final closeProgress = showProgressPanel(
       context,
-      title: context.l10n.pick('正在准备下载', 'Preparing Downloads'),
+      title: context.l10n.arb.libraryPreparingDownloads,
       progress: progress,
       builder: (done) => Column(
         mainAxisSize: MainAxisSize.min,
@@ -171,14 +162,8 @@ class LikedSongsView extends ConsumerWidget {
           SnackBar(
             content: Text(
               ids.isEmpty
-                  ? context.l10n.pick(
-                      '没有可下载的曲目',
-                      'No tracks available to download',
-                    )
-                  : context.l10n.pick(
-                      '已加入 $accepted 首到下载队列',
-                      'Queued $accepted tracks for download',
-                    ),
+                  ? context.l10n.arb.libraryNoTracksAvailableToDownload
+                  : context.l10n.arb.libraryQueuedTracksForDownload(accepted),
             ),
           ),
         );
@@ -188,9 +173,7 @@ class LikedSongsView extends ConsumerWidget {
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
         ..showSnackBar(
-          SnackBar(
-            content: Text(context.l10n.pick('下载失败：$e', 'Download failed: $e')),
-          ),
+          SnackBar(content: Text(context.l10n.arb.libraryDownloadFailed(e))),
         );
     }
   }
@@ -224,7 +207,7 @@ class LikedSongsView extends ConsumerWidget {
                     Semantics(
                       header: true,
                       child: Text(
-                        context.l10n.pick('喜欢的歌曲', 'Liked Songs'),
+                        context.l10n.arb.libraryLikedSongs,
                         style: theme.textTheme.titleLarge?.copyWith(
                           fontWeight: FontWeight.w700,
                         ),
@@ -232,8 +215,8 @@ class LikedSongsView extends ConsumerWidget {
                     ),
                     Text(
                       count == null
-                          ? context.l10n.pick('正在统计…', 'Counting…')
-                          : context.l10n.pick('$count 首', '$count songs'),
+                          ? context.l10n.arb.libraryCounting
+                          : context.l10n.arb.librarySongs4(count),
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: colors.onSurfaceVariant,
                       ),
@@ -252,14 +235,14 @@ class LikedSongsView extends ConsumerWidget {
                 : () => _playAll(context, shuffle: true),
             trailing: [
               IconButton(
-                tooltip: context.l10n.pick('保存为歌单', 'Save as Playlist'),
+                tooltip: context.l10n.arb.playlistSaveAsPlaylist,
                 onPressed: count == null || count == 0
                     ? null
                     : () => _saveAllAsPlaylist(context, ref, count),
                 icon: const Icon(Icons.playlist_add_rounded),
               ),
               IconButton(
-                tooltip: context.l10n.pick('下载全部', 'Download All'),
+                tooltip: context.l10n.arb.downloadsDownloadAll,
                 onPressed: count == null || count == 0
                     ? null
                     : () => _downloadAll(context, ref, count),
@@ -296,17 +279,14 @@ class _EmptyLiked extends StatelessWidget {
             const LekisMascot(pose: LekisMascotPose.sitting, size: 112),
             const SizedBox(height: LekisSpacing.md),
             Text(
-              context.l10n.pick('还没有喜欢的歌曲', 'No Liked Songs Yet'),
+              context.l10n.arb.libraryNoLikedSongsYet,
               style: theme.textTheme.bodyLarge?.copyWith(
                 color: colors.onSurfaceVariant,
               ),
             ),
             const SizedBox(height: LekisSpacing.xxs),
             Text(
-              context.l10n.pick(
-                '在歌曲行或正在播放里点一下心形',
-                'Tap the heart on any song or in Now Playing',
-              ),
+              context.l10n.arb.libraryTapTheHeartOnAny,
               textAlign: TextAlign.center,
               style: theme.textTheme.bodySmall?.copyWith(
                 color: colors.onSurfaceVariant,
