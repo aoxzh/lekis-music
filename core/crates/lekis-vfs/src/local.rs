@@ -415,6 +415,7 @@ fn existing_ancestor(path: &Path) -> Option<PathBuf> {
 }
 
 /// 从 `mountvol <drive> /L` 的输出提取规范化卷 GUID（如 `Volume{...}`）。
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
 fn parse_mountvol_guid(output: &str) -> Option<String> {
     for line in output.lines() {
         let trimmed = line.trim();
@@ -428,6 +429,7 @@ fn parse_mountvol_guid(output: &str) -> Option<String> {
 }
 
 /// 解析 `mountvol` 列表输出，返回 `(规范化卷 GUID, 挂载点路径)` 对。
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
 fn parse_mountvol_mounts(output: &str) -> Vec<(String, PathBuf)> {
     let mut out = Vec::new();
     let mut current_guid: Option<String> = None;
