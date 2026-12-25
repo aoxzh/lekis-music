@@ -13,9 +13,14 @@
 //! 错误放在 `error` 字段，不影响其他插件。
 
 mod artwork;
+mod capabilities;
 mod lyrics;
 mod rules;
 
+pub use capabilities::{
+    PluginAlbumDetail, PluginArtistDetail, PluginArtworkCandidate, PluginMetadataResult,
+    PluginPlaylistDetail, PluginPlaylistTrack, PluginScrobbleEvent, PluginScrobbleKind,
+};
 pub use rules::{
     PluginSearchTestResult, PluginStreamTestResult, PluginTestTrack, RuleImportPreview,
 };
@@ -36,6 +41,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+/// 插件流媒体音质偏好在 kv 里的键（`lossless` / `high` / `normal` / `low`）。
+pub const PLUGIN_STREAM_QUALITY_SETTING: &str = "plugin.stream_quality";
 /// 启用状态在 kv 里的前缀，后面接插件 id。
 const ENABLED_PREFIX: &str = "plugin.enabled.";
 /// 插件设置项在 kv 里的前缀，后面接 `<插件 id>.<设置 key>`。
@@ -213,11 +220,35 @@ impl LoadedRuntime {
         }
     }
 
-    fn storage_snapshot(&self) -> Result<BTreeMap<String, String>> {
+    fn storage_snapshot_if_dirty(&self) -> Result<Option<(u64, BTreeMap<String, String>)>> {
         match self {
-            Self::Js(r) => r.storage_snapshot(),
-            Self::Wasm(r) => r.storage_snapshot(),
-            Self::Rule(r) => r.storage_snapshot(),
+            Self::Js(r) => r.storage_snapshot_if_dirty(),
+            Self::Wasm(r) => r.storage_snapshot_if_dirty(),
+            Self::Rule(r) => r.storage_snapshot_if_dirty(),
+        }
+    }
+
+    fn mark_storage_flushed(&self, revision: u64) -> Result<()> {
+        match self {
+            Self::Js(r) => r.mark_storage_flushed(revision),
+            Self::Wasm(r) => r.mark_storage_flushed(revision),
+            Self::Rule(r) => r.mark_storage_flushed(revision),
+        }
+    }
+
+    fn set_open_url_handler(&self, handler: Option<lekis_plugin_host::OpenUrlHandler>) {
+        match self {
+            Self::Js(r) => r.set_open_url_handler(handler),
+            Self::Wasm(r) => r.set_open_url_handler(handler),
+            Self::Rule(_) => {}
+        }
+    }
+
+    fn take_pending_open_urls(&self) -> Vec<String> {
+        match self {
+            Self::Js(r) => r.take_pending_open_urls(),
+            Self::Wasm(r) => r.take_pending_open_urls(),
+            Self::Rule(_) => Vec::new(),
         }
     }
 
@@ -261,6 +292,14 @@ pub struct PluginManager {
     artwork_events: Option<crate::events::EventBus>,
     artwork_retry_after:
         Arc<tokio::sync::Mutex<BTreeMap<lekis_types::TrackId, std::time::Instant>>>,
+    /// 复用的连接池客户端：拉取远端插件目录更新。
+    http_client: Arc<std::sync::OnceLock<reqwest::Client>>,
+    /// 复用的连接池客户端：封面下载（禁用自动重定向以逐跳检查插件权限）。
+    artwork_client: Arc<std::sync::OnceLock<reqwest::Client>>,
+    /// `host.openURL` 回调钩子（注入给所有 JS / WASM 运行时）。
+    open_url_handler: Arc<std::sync::Mutex<Option<lekis_plugin_host::OpenUrlHandler>>>,
+    /// 未绑定外部回调时收集到的已校验 `(plugin_id, url)` 队列。
+    pending_open_urls: Arc<std::sync::Mutex<Vec<(String, String)>>>,
 }
 
 impl PluginManager {
@@ -278,7 +317,55 @@ impl PluginManager {
             artwork_gates: Arc::default(),
             artwork_events: None,
             artwork_retry_after: Arc::default(),
+            http_client: Arc::new(std::sync::OnceLock::new()),
+            artwork_client: Arc::new(std::sync::OnceLock::new()),
+            open_url_handler: Arc::new(std::sync::Mutex::new(None)),
+            pending_open_urls: Arc::new(std::sync::Mutex::new(Vec::new())),
         }
+    }
+
+    /// 绑定 `host.openURL` 回调钩子（构建期）。
+    pub fn with_open_url_handler(self, handler: lekis_plugin_host::OpenUrlHandler) -> Self {
+        self.set_open_url_handler(Some(handler));
+        self
+    }
+
+    /// 运行期更新或移除 `host.openURL` 回调钩子。
+    pub fn set_open_url_handler(&self, handler: Option<lekis_plugin_host::OpenUrlHandler>) {
+        if let Ok(mut slot) = self.open_url_handler.lock() {
+            *slot = handler;
+        }
+    }
+
+    /// 取出在未绑定外部回调期间收集到的 `(plugin_id, url)` 队列。
+    pub fn take_pending_open_urls(&self) -> Vec<(String, String)> {
+        self.pending_open_urls
+            .lock()
+            .map(|mut q| std::mem::take(&mut *q))
+            .unwrap_or_default()
+    }
+
+    fn http_client(&self) -> Result<&reqwest::Client> {
+        if let Some(client) = self.http_client.get() {
+            return Ok(client);
+        }
+        let built = reqwest::Client::builder()
+            .timeout(std::time::Duration::from_secs(20))
+            .build()
+            .map_err(|e| LekisError::internal(format!("创建 HTTP 客户端失败：{e}")))?;
+        Ok(self.http_client.get_or_init(|| built))
+    }
+
+    pub(super) fn artwork_http_client(&self) -> Result<&reqwest::Client> {
+        if let Some(client) = self.artwork_client.get() {
+            return Ok(client);
+        }
+        let built = reqwest::Client::builder()
+            .redirect(reqwest::redirect::Policy::none())
+            .timeout(std::time::Duration::from_secs(8))
+            .build()
+            .map_err(|_| LekisError::internal("封面客户端初始化失败"))?;
+        Ok(self.artwork_client.get_or_init(|| built))
     }
 
     /// Restore an interrupted replacement before exposing plugins at startup.
@@ -538,9 +625,30 @@ impl PluginManager {
             BTreeMap::new()
         };
         runtime.set_translations(translations)?;
+        let open_url_handler = self
+            .open_url_handler
+            .lock()
+            .ok()
+            .and_then(|slot| slot.clone());
+        runtime.set_open_url_handler(open_url_handler);
         let result = runtime.call(capability, params).await;
+        let queued_urls = runtime.take_pending_open_urls();
+        if !queued_urls.is_empty() {
+            if let Ok(mut pending) = self.pending_open_urls.lock() {
+                for url in queued_urls {
+                    if pending.len() >= 32 {
+                        pending.remove(0);
+                    }
+                    pending.push((plugin_id.to_string(), url));
+                }
+            }
+        }
+        // Only write + fsync storage.json when host.storage.{set,delete} actually mutated data.
         // State updates made before a structured error (e.g. visitor identity) still survive.
-        self.write_storage(plugin_id, &runtime.storage_snapshot()?)?;
+        if let Some((revision, snapshot)) = runtime.storage_snapshot_if_dirty()? {
+            self.write_storage(plugin_id, &snapshot)?;
+            runtime.mark_storage_flushed(revision)?;
+        }
         result
     }
 
@@ -829,13 +937,52 @@ impl PluginManager {
         Ok(page)
     }
 
+    /// 读取用户配置的插件流媒体音质偏好（`lossless` / `high` / `normal` / `low`）。
+    ///
+    /// 优先读 `plugin.stream_quality`，未设置时回落到 `network.mobile_stream_quality`
+    /// （`original`/`lossless` → `lossless`，`320` → `high`，`192` → `normal`，`128` → `low`），
+    /// 否则默认 `high`。
+    pub async fn preferred_stream_quality(&self) -> &'static str {
+        if let Ok(Some(explicit)) = self
+            .library
+            .get_setting(PLUGIN_STREAM_QUALITY_SETTING)
+            .await
+        {
+            if let Some(normalized) = normalize_plugin_quality(&explicit) {
+                return normalized;
+            }
+        }
+        if let Ok(Some(mobile)) = self
+            .library
+            .get_setting(crate::settings::MOBILE_STREAM_QUALITY)
+            .await
+        {
+            if let Some(normalized) = normalize_plugin_quality(&mobile) {
+                return normalized;
+            }
+        }
+        "high"
+    }
+
     /// Resolve just before playback: signed URLs are never stored in the library.
     pub async fn stream(&self, plugin_id: &str, id: &str) -> Result<PluginStream> {
+        let quality = self.preferred_stream_quality().await;
+        self.stream_with_quality(plugin_id, id, quality).await
+    }
+
+    /// 使用显式音质偏好解析插件播放地址（`lossless` / `high` / `normal` / `low`）。
+    pub async fn stream_with_quality(
+        &self,
+        plugin_id: &str,
+        id: &str,
+        quality: &str,
+    ) -> Result<PluginStream> {
+        let quality = normalize_plugin_quality(quality).unwrap_or("high");
         let result = self
             .call(
                 plugin_id,
                 Capability::Stream,
-                serde_json::json!({"id":id,"quality":"high"}),
+                serde_json::json!({"id": id, "quality": quality}),
             )
             .await?;
         let (_, manifest) = self.find_installed(plugin_id)?;
@@ -1324,10 +1471,7 @@ impl PluginManager {
         if !matches!(parsed.scheme(), "https" | "http") {
             return Err(LekisError::invalid("插件目录地址仅支持 http / https"));
         }
-        let client = reqwest::Client::builder()
-            .timeout(std::time::Duration::from_secs(20))
-            .build()
-            .map_err(|e| LekisError::internal(format!("创建 HTTP 客户端失败：{e}")))?;
+        let client = self.http_client()?;
         let resp =
             client.get(parsed.clone()).send().await.map_err(|e| {
                 LekisError::new(ErrorCode::Network, format!("获取插件目录失败：{e}"))
@@ -1621,6 +1765,16 @@ fn encode_setting_value(spec: &SettingSpec, value: &str) -> Result<String> {
     };
     serde_json::to_string(&value)
         .map_err(|error| LekisError::internal(format!("设置项 {} 无法序列化：{error}", spec.key)))
+}
+
+fn normalize_plugin_quality(raw: &str) -> Option<&'static str> {
+    match raw.trim().to_ascii_lowercase().as_str() {
+        "lossless" | "original" | "flac" => Some("lossless"),
+        "high" | "320" => Some("high"),
+        "normal" | "standard" | "192" => Some("normal"),
+        "low" | "128" => Some("low"),
+        _ => None,
+    }
 }
 
 fn is_zip(path: &Path) -> bool {

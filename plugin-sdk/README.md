@@ -6,11 +6,12 @@
 |---|---|---|
 | [`schema/plugin.schema.json`](schema/plugin.schema.json) | `plugin.json` 清单的**唯一定义**（Rust 端 `PluginManifest` 必须和它一致）| 1.3 |
 | [`schema/rule-catalog.schema.json`](schema/rule-catalog.schema.json) | 社区插件与规则仓库索引（`catalog.json` / `index.json`）| 1.3 |
-| [`js/`](js/) | `@lekis/plugin-sdk`：TypeScript 类型定义 | 1.2 |
-| [`wit/lekis-plugin.wit`](wit/lekis-plugin.wit) | WASM 插件接口 | 1.x 草案 |
-| [`examples/lrclib-lyrics/`](examples/lrclib-lyrics/) | 最小示例：LRCLIB 歌词 | 可读 |
+| [`js/`](js/) | `@lekis/plugin-sdk`：TypeScript 类型定义 | 1.3 |
+| [`wit/lekis-plugin.wit`](wit/lekis-plugin.wit) | WASM 组件模型接口参考（当前宿主使用下文核心模块 ABI）| 1.x 草案 |
+| [`examples/lrclib-lyrics/`](examples/lrclib-lyrics/) | 最小示例：LRCLIB 歌词（JS/TS）| 可读 |
 | [`examples/video-playback/`](examples/video-playback/) | 可选视频页兼容层：B 站 / YouTube | 可读 |
 | [`examples/open-rule-source/`](examples/open-rule-source/) | 声明式社区规则示例：Internet Archive 公开音频（零代码）| 可读 |
+| [`examples/wasm-lyrics/`](examples/wasm-lyrics/) | 最小 WASM 歌词插件示例（WAT + `.wasm` + Rust 指南）| 可运行 |
 
 宿主现状：JS 运行时（`lekis-plugin-host`，rquickjs）、沙箱 WASM 运行时（`wasmi`）、**声明式社区规则引擎（`runtime: "rule"`，零代码 JSON）**、App 内插件/规则管理（文件夹 / zip / `.json` / 剪贴板 / `lekis://rule/...` 分享码 / 社区规则仓库 `index.json`、音源测试台、Ed25519 验签与 SemVer 更新检查）已经可用；GitHub topic 自动索引、脚手架 CLI 还没做（1.x）。
 
@@ -59,7 +60,15 @@ export async function video({ id }: VideoParams): Promise<VideoResult> {
 
 独立视频插件（`kinds: ["video"]`、不包含 `source`）作为兼容层时，同一个 `video` 能力收到的参数是 `{sourcePluginId, externalId, title?, artists?}`，返回同样的 `{url, title?}`。App 先问音源插件，再问已启用的独立视频插件，最后才用内置 B 站兜底。参考实现见 [`examples/video-playback/`](examples/video-playback/)。
 
-插件执行时读取 App 已保存的设置，包括密码项（密码仍不在详情接口回显）。同一插件的运行时缓存会随代码、设置、进程授权变动而重建；`host.storage` 按插件配额持久化到 `plugin-data/<id>/storage.json`，跨 App 重启和运行时重建保留；每次调用（包括执行后报错）都会保存。Unix 目录/文件权限为 0700/0600。该 JSON 不是系统钥匙串，请勿把它理解为加密凭据库。插件调用串行；调用者取消后，实际执行和持久化仍会完成，卸载等待该任务结束。网页登录等尚未落地的宿主 API 仍会明确返回不支持。
+插件执行时读取 App 已保存的设置，包括密码项（密码仍不在详情接口回显）。同一插件的运行时缓存会随代码、设置、进程授权变动而重建；`host.storage` 按插件配额持久化到 `plugin-data/<id>/storage.json`，跨 App 重启和运行时重建保留，且仅在 `set`/`delete` 发生实质数据变更时才写盘并 `fsync`。Unix 目录/文件权限为 0700/0600。该 JSON 不是系统钥匙串，请勿把它理解为加密凭据库。插件调用串行；调用者取消后，实际执行和持久化仍会完成，卸载等待该任务结束。
+
+### API 1.3 宿主能力更新
+
+- **加密工具（`host.crypto`）**：内置 `md5`、`sha256`、`hmacSha256`（均支持 `string | Uint8Array`）与密码学安全 `randomHex(bytes)`（`0..=1024` 字节）。
+- **无损二进制 HTTP（`host.http`）**：请求支持 `Uint8Array` / `ArrayBuffer` / `bodyBase64`，响应的 `res.bytes()` 通过 base64 桥还原完整 `Uint8Array`（上限 8 MiB），不再被 UTF-8 lossy 破坏。
+- **多语言插值与实时 locale**：`host.t(key, vars)` 支持 `{var}` 与 `{{var}}` 单趟占位符替换；`host.app.locale` 实时反映应用当前语言（`zh-CN` / `en`）。
+- **受控外部链接与网页登录**：`host.openURL(url)` 校验 HTTPS、无凭据且命中 `permissions.network` 后交由宿主回调或队列处理；`host.webSignIn` 校验 `permissions.webSignIn` 与 HTTPS 白名单，未接入交互式登录的宿主环境明确返回 `PluginError("unsupported")`。
+- **完整插件能力接入**：`PluginManager` 现已接入 `artwork`、`scrobble`、`metadata`、`playlist`、`importPlaylist`、`album`、`artist` 能力调用，且 `stream()` 自动传入用户配置的流媒体音质偏好（`plugin.stream_quality` → `network.mobile_stream_quality` → 默认 `high`）。
 
 ### 外部程序
 
@@ -139,6 +148,38 @@ MyGO 根目录调用 `home()`，`page:<id>` 调用 `browse({page:id})`；两者�
 - **提取能力**：支持链式 HTTP 请求（最多 4 步，支持 `{{vars.*}}` / `{{setting.*}}` / `{{baseUrl}}` / `{{query}}` / `{{id}}` / `{{quality}}` / `{{page}}`）、JSONPath-lite（含 `||` 回退、`[*]`、`[-1]`、`..field`）、线性时间正则（支持 `all: true` 从 HTML 抽取曲目列表与命名捕获组）与变换管道（`trim` / `htmlUnescape` / `secToMs` / `mmssToMs` / `absUrl` / `jsonParse` / `replace` / `regexReplace` / `split` / `join` / `prefix` / `suffix`）。
 - **导入与分享**：支持单文件 `.json`、批量 JSON 数组、剪贴板粘贴、`lekis://rule/<base64url>` 分享码，以及社区自定义规则仓库（`catalog.json` / 类 Kazumi 扁平 `index.json`，支持在「添加插件源」直接填 `owner/repo` 或 HTTPS 链接）。导入前自动预览每条规则允许访问的域名白名单。
 - **App 内规则编辑器与测试台**：可在插件管理页新建/编辑规则 JSON，点击「测试规则」或「测试音源」原地运行只读搜索和播放流权限校验（不污染资料库）。完整示例见 [`examples/open-rule-source/`](examples/open-rule-source/) 与 [`schema/rule-catalog.schema.json`](schema/rule-catalog.schema.json)。
+
+## WebAssembly 插件核心模块 ABI（`runtime: "wasm"`）
+
+`lekis-plugin-host` 使用纯 Rust 解释器 `wasmi` 执行 WASM 核心模块（与 `core/crates/lekis-plugin-host/src/wasm.rs` 严格一致）。每次调用都在全新 `Store` 实例中执行，施加 **64 MiB 内存硬上限**、**50,000,000 指令 fuel 预算**与墙钟超时；拒绝任何依赖 WASI 或未知导入的模块。
+
+### 模块必须 / 可选导出
+
+| 导出名 | 签名 | 说明 |
+|---|---|---|
+| `memory` | `Memory` | 必需。线性内存。 |
+| `lekis_alloc` | `(len: i32) -> i32` | 必需。在 guest 线性内存中分配 `len` 字节缓冲并返回指针。 |
+| `lekis_dealloc` | `(ptr: i32, len: i32)` | 可选。宿主读写完缓冲后调用释放。 |
+| 能力函数 | `(ptr: i32, len: i32) -> i64` | 导出即声明支持该能力：`search`、`browse`、`stream`、`lyrics`、`artwork`、`playlist`、`album`、`artist`、`scrobble`、`importPlaylist`、`video`、`metadata`。输入为 UTF-8 JSON；返回值高 32 位为输出指针、低 32 位为字节长度（`0` 表示 `null`）。返回 `{"__lekis_error":{"code":"signIn","message":"..."}}` 会映射为结构化 `PluginError`。 |
+
+### `"lekis"` 模块宿主导入（按需导入）
+
+| 导入名 | 签名 | 说明 |
+|---|---|---|
+| `http_fetch` | `(ptr: i32, len: i32) -> i64` | 传入 `HttpSpec` JSON，返回响应 JSON（含 `status`/`headers`/`text`/`bodyBase64`）或 `{"error":{"code","message"}}`。 |
+| `setting_get` | `(ptr: i32, len: i32) -> i64` | 按键读取设置项 JSON（不存在返回 `0`）。 |
+| `setting_set` | `(k_ptr, k_len, v_ptr, v_len) -> i32` | 写入设置项 JSON（`0` 成功，`-1` 失败）。 |
+| `storage_get` | `(ptr: i32, len: i32) -> i64` | 读取插件私有存储字符串（不存在返回 `0`）。 |
+| `storage_set` | `(k_ptr, k_len, v_ptr, v_len) -> i32` | 写入私有存储（`0` 成功，`-1` 超配额/失败）。 |
+| `storage_del` | `(ptr: i32, len: i32)` | 删除私有存储键。 |
+| `storage_keys` | `() -> i64` | 返回 JSON 字符串数组。 |
+| `translate` | `(ptr: i32, len: i32) -> i64` | 读取多语言词条。 |
+| `app_info` | `() -> i64` | 返回 `{"version","platform","locale"}` JSON。 |
+| `log` | `(level: i32, ptr: i32, len: i32)` | `0=debug`、`1=info`、`2=warn`、`>=3=error`。 |
+| `open_url` | `(ptr: i32, len: i32) -> i32` | 打开受允许的 HTTPS 地址（`0` 成功，`-1` 拒绝）。 |
+| `crypto_sha256` | `(ptr: i32, len: i32) -> i64` | 计算输入字符串的 SHA-256 十六进制摘要。 |
+
+完整可运行示例见 [`examples/wasm-lyrics/`](examples/wasm-lyrics/)。`wit/lekis-plugin.wit` 为未来 Component Model 的接口草案参考。
 
 ## 红线
 

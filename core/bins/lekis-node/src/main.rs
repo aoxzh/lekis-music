@@ -15,11 +15,15 @@
 //! - `/health`：两条都不走（健康检查不需要凭据）。
 //!
 //! 路由：
-//! - `/health`：健康检查
+//! - `/`、`/admin/*`：自包含 Web 管理与状态面板（需认证）
+//! - `/health`：健康检查（免鉴权）
 //! - `/rest/*`：OpenSubsonic API（NOD-03），让现有的 Subsonic 客户端直接可用
 //! - `/api/v1/*`：Lekis 自有 API（NOD-04），给 Lekis 客户端用（同步、远程控制）
+//! - `/api/sync/v1/*`：多设备同步中枢
 
 mod auth;
+mod credentials;
+mod dashboard;
 mod datetime;
 mod md5;
 mod opensubsonic;
@@ -50,6 +54,12 @@ pub(crate) struct AppState {
     pub(crate) scan: Arc<scan::ScanTracker>,
     /// 无 NAS 多设备同步中枢日志根目录（`<data_dir>/sync-hub`）。
     pub(crate) sync_dir: PathBuf,
+    /// SQLite 资料库文件路径（供只读统计 / `ORDER BY RANDOM()` 查询复用）。
+    pub(crate) library_db_path: PathBuf,
+    /// 专辑 / 艺人收藏状态更新串行锁。
+    pub(crate) star_lock: Arc<tokio::sync::Mutex<()>>,
+    /// 进程启动时间（面板展示运行时间）。
+    pub(crate) started_at: std::time::Instant,
 }
 
 #[tokio::main]
@@ -63,8 +73,9 @@ async fn main() -> anyhow::Result<()> {
     let env = |k: &str, d: &str| std::env::var(k).unwrap_or_else(|_| d.to_string());
     let data_dir = PathBuf::from(env("LEKIS_DATA_DIR", "/data"));
     let sync_dir = data_dir.join("sync-hub");
+    let library_db_path = data_dir.join("library.sqlite");
     let config = CoreConfig {
-        data_dir,
+        data_dir: data_dir.clone(),
         cache_dir: PathBuf::from(env("LEKIS_CACHE_DIR", "/cache")),
         device_name: env("LEKIS_DEVICE_NAME", "lekis-node"),
         platform: PlatformKind::Node,
@@ -72,12 +83,10 @@ async fn main() -> anyhow::Result<()> {
     };
     let bind = env("LEKIS_BIND", "0.0.0.0:4533");
 
-    // TODO(NOD-01)：凭据存储改成加密的本地文件。
-    let core = LekisCore::with_runtime(
-        config,
-        PlatformServices::in_memory(),
-        tokio::runtime::Handle::current(),
-    )?;
+    // NOD-01：使用 AES-256-GCM 加密的本地凭据文件持久化音源凭据。
+    let credentials = Arc::new(credentials::FileCredentialStore::open(&data_dir)?);
+    let platform = PlatformServices { credentials };
+    let core = LekisCore::with_runtime(config, platform, tokio::runtime::Handle::current())?;
 
     // 扫描进度靠事件推送（`LekisCore::start_scan` 立即返回），这里注册跟踪器。
     let scan = Arc::new(scan::ScanTracker::default());
@@ -88,6 +97,9 @@ async fn main() -> anyhow::Result<()> {
         auth: Arc::new(auth::AuthConfig::from_env()),
         scan,
         sync_dir,
+        library_db_path,
+        star_lock: Arc::new(tokio::sync::Mutex::new(())),
+        started_at: std::time::Instant::now(),
     };
 
     let app = app(state);
@@ -125,11 +137,18 @@ fn app(state: AppState) -> Router {
         auth::subsonic_auth,
     ));
 
+    // `/` 与 `/admin/*`：自包含 Web 管理面板（Basic Auth / Bearer / X-Lekis-Token）。
+    let admin = dashboard::router().route_layer(middleware::from_fn_with_state(
+        state.clone(),
+        auth::require_admin_auth,
+    ));
+
     Router::new()
         .route("/health", get(health))
         .nest("/rest", rest)
         .nest("/api/v1", api)
         .nest("/api/sync/v1", sync_api)
+        .merge(admin)
         .with_state(state)
 }
 
@@ -303,6 +322,9 @@ pub(crate) mod test_support {
             auth: auth.clone(),
             scan,
             sync_dir: root.join("data").join("sync-hub"),
+            library_db_path: root.join("data").join("library.sqlite"),
+            star_lock: Arc::new(tokio::sync::Mutex::new(())),
+            started_at: std::time::Instant::now(),
         };
         TestApp {
             router: app(state),

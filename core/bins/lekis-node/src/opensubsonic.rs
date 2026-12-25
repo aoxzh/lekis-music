@@ -14,33 +14,28 @@
 //! - 查询参数用 [`Params`] 宽容解析：未知参数（`c`、`v`、`f`、`callback`……）全部忽略，
 //!   重复键保留（`star?id=1&id=2`），坏数字退化成默认值而不是报错。
 //!
-//! # 尚未实现（原因写在这里，不要在客户端上表现为 500）
+//! # 实现说明
 //!
-//! - `stream` / `download`：**需要 `LekisCore` 暴露「曲目 → 可播文件」的解析结果**
-//!   （`Library::track_files`，现在只有 `resolver.rs` 内部能用）。要 302 到上游、要按
-//!   Range 读本地文件都拿不到路径，返回 HTTP 501 + `status: "failed"`；曲目不存在时
-//!   先回 70，免得客户端对着 501 反复重试。
-//!   TODO(NOD-06)：核心暴露 `track_files` 后改成 302 / 带 Range 的流式响应。
-//! - `getCoverArt`：id 是**曲目 id**（不是 artwork id），因为 `LekisCore` 只暴露了
-//!   `artwork(TrackId)` + `artwork_path(hash, width)`，没有「按 artwork id 反查」的接口。
-//!   `song` 的 `coverArt` 因此也统一填曲目 id（客户端只会原样回传，语义由我们定）。
-//!   图片是缓存目录里的 WebP 缩略图；文件不存在时返回**真正的 HTTP 404**（而不是
-//!   Subsonic 的 200 + `status: "failed"`）：图片请求浏览器/客户端会直接渲染响应体，
-//!   200 + JSON 会被当成一张坏图反复重试。`size` 参数映射到 96 / 320 / 1024 三个档位
-//!   （和 `ArtworkSize` 对齐，库里只生成这三档）。
+//! - `stream` / `download`：通过 `LekisCore::stat_track_stream` + `read_track_range` 流式输出，
+//!   支持 HTTP `Range` / `206 Partial Content` / `416`；`stream` 还支持可选 `maxBitRate` /
+//!   `format` 参数通过本机 `ffmpeg` 实时转码（未安装 `ffmpeg` 时自动平滑回退到直出原流）。
+//! - `getCoverArt`：支持曲目（`t<id>` 或裸数字）、专辑（`a<id>`）与艺人（`ar<id>`）封面；
+//!   图片为缓存目录里的 WebP 缩略图，不存在时返回**真正的 HTTP 404**（避免客户端把
+//!   200 + JSON 当成坏图反复重试）。
 //! - `getPlaylists` / `getPlaylist`：已接 `LekisCore::list_playlists` / `get_playlist` /
 //!   `playlist_items`。条目里 `track` 为 `None` 的占位条会被跳过（Subsonic 没有占位概念）。
 //! - `scrobble`：`submission=true`（或省略）时用 `LekisCore::record_play` 落库，
 //!   `submission=false`（正在播放）只校验曲目存在，不写播放历史。
-//! - `getStarred2`：曲目收藏走 `LekisCore::loved_tracks`；专辑 / 艺人收藏还没有对应查询，
-//!   那两个数组恒为空。
-//! - `getAlbumList2` 的 `starred` / `highest` / `byYear` / `byGenre`：library 的
-//!   `list_albums` 只支持 Title/Artist/RecentlyAdded/MostPlayed 四种排序，没有按收藏 /
-//!   年份 / 流派过滤的专辑查询，返回空列表 + `note` 字段说明原因（不报错）。
-//! - `startScan`/`getScanStatus` 的进度来自 [`crate::scan::ScanTracker`]（事件监听），
-//!   不是去查数据库。
-//! - 只支持 GET。Subsonic 规范允许 POST + 表单体，但那需要先在中间件里缓冲请求体，
-//!   目前没做（客户端默认都用 GET）。
+//! - `star` / `unstar` / `getStarred2`：曲目走 `LekisCore::set_loved` / `loved_tracks`，
+//!   专辑与艺人收藏持久化在资料库 `kv` 表中。
+//! - `getAlbumList2`：完整支持 `newest` / `recent` / `frequent` / `alphabeticalByName` /
+//!   `alphabeticalByArtist` / `random`（SQL `ORDER BY RANDOM()`）/ `starred` /
+//!   `highest`（按评分聚合）/ `byYear` / `byGenre`。
+//! - `getRandomSongs`：走 SQL `ORDER BY RANDOM()`（支持可选 `genre` / `fromYear` / `toYear`）。
+//! - `getIndexes`：返回真实的资料库最后修改毫秒时间戳（`lastModified`）。
+//! - `getArtistInfo2`：基于本地资料库生成艺人简介、封面地址与同流派相似艺人列表。
+//! - `startScan`/`getScanStatus` 的进度来自 [`crate::scan::ScanTracker`]（事件监听）。
+//! - 所有 `/rest/*` 接口同时支持 `GET` 与 `POST`（`application/x-www-form-urlencoded` 表单）。
 
 use crate::datetime::{iso8601_ms, now_ms};
 use crate::params::Params;
@@ -55,8 +50,26 @@ use axum::{Json, Router};
 use lekis_types::{
     Album, Artist, Codec, ErrorCode, LekisError, Result, Track, TrackRow, TrackSort,
 };
+use rusqlite::{Connection, OpenFlags};
 use serde_json::{json, Value};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::path::{Path, PathBuf};
+use std::process::Stdio;
+use std::sync::OnceLock;
+use tokio::io::AsyncWriteExt;
+use tokio_util::io::ReaderStream;
+
+/// 专辑收藏在 `kv` 表中的键（JSON 对象：`{ "<album_id>": <starred_unix_ms> }`）。
+const STARRED_ALBUMS_KEY: &str = "node.subsonic.starred.albums";
+
+/// 艺人收藏在 `kv` 表中的键（JSON 对象：`{ "<artist_id>": <starred_unix_ms> }`）。
+const STARRED_ARTISTS_KEY: &str = "node.subsonic.starred.artists";
+
+/// 自定义艺人简介在 `kv` 表中的键前缀（后接艺人数字 ID）。
+const ARTIST_BIO_PREFIX: &str = "node.artist.bio.";
+
+/// 可选覆盖 `ffmpeg` 可执行路径的环境变量。
+const FFMPEG_PATH_ENV: &str = "LEKIS_FFMPEG_PATH";
 
 /// 我们实现的 Subsonic API 版本。
 const API_VERSION: &str = "1.16.1";
@@ -266,6 +279,11 @@ fn cover_art_album(id: lekis_types::AlbumId) -> String {
     format!("a{}", id.0)
 }
 
+/// 艺人的封面 id：`ar<艺人 id>`。
+fn cover_art_artist(id: lekis_types::ArtistId) -> String {
+    format!("ar{}", id.0)
+}
+
 /// `getCoverArt` 里解的 id 指向哪种实体。
 #[derive(Debug, Clone, Copy)]
 enum CoverArtRef {
@@ -273,6 +291,8 @@ enum CoverArtRef {
     Track(lekis_types::TrackId),
     /// 专辑（`a3`）。
     Album(lekis_types::AlbumId),
+    /// 艺人（`ar5`）。
+    Artist(lekis_types::ArtistId),
 }
 
 /// 解析 `getCoverArt?id=`。
@@ -280,9 +300,13 @@ fn parse_cover_art_id(raw: &str) -> Result<CoverArtRef> {
     let raw = raw.trim();
     let invalid = || {
         LekisError::invalid(format!(
-            "parameter id: expected a cover art id like t12 / a3, got {raw:?}"
+            "parameter id: expected a cover art id like t12 / a3 / ar5, got {raw:?}"
         ))
     };
+    if let Some(rest) = raw.strip_prefix("ar") {
+        let id = rest.parse::<i64>().map_err(|_| invalid())?;
+        return Ok(CoverArtRef::Artist(lekis_types::ArtistId(id)));
+    }
     if let Some(rest) = raw.strip_prefix('a') {
         let id = rest.parse::<i64>().map_err(|_| invalid())?;
         return Ok(CoverArtRef::Album(lekis_types::AlbumId(id)));
@@ -290,6 +314,268 @@ fn parse_cover_art_id(raw: &str) -> Result<CoverArtRef> {
     let digits = raw.strip_prefix('t').unwrap_or(raw);
     let id = digits.parse::<i64>().map_err(|_| invalid())?;
     Ok(CoverArtRef::Track(lekis_types::TrackId(id)))
+}
+
+// ---------------------------------------------------------------------------
+// 只读 SQLite 查询辅助与实体收藏持久化
+// ---------------------------------------------------------------------------
+
+/// 打开只读 SQLite 连接，供 `ORDER BY RANDOM()`、评分排行、资料库修改时间与相似艺人查询复用。
+fn open_readonly_db(path: &Path) -> std::result::Result<Connection, rusqlite::Error> {
+    let conn = Connection::open_with_flags(
+        path,
+        OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+    )?;
+    conn.execute_batch("PRAGMA busy_timeout = 5000; PRAGMA query_only = ON;")?;
+    Ok(conn)
+}
+
+/// 查询资料库最后修改时间（Unix 毫秒）；空库返回 0。
+pub(crate) async fn library_last_modified_ms(db_path: &Path) -> i64 {
+    let path = db_path.to_path_buf();
+    tokio::task::spawn_blocking(move || -> i64 {
+        let Ok(conn) = open_readonly_db(&path) else {
+            return 0;
+        };
+        conn.query_row(
+            "SELECT COALESCE(MAX(ts), 0) FROM (
+                SELECT MAX(updated_at) AS ts FROM track
+                UNION ALL
+                SELECT MAX(created_at) AS ts FROM album
+                UNION ALL
+                SELECT MAX(last_scan_at) AS ts FROM source
+                UNION ALL
+                SELECT MAX(updated_at) AS ts FROM playlist WHERE deleted = 0
+            )",
+            [],
+            |r| r.get::<_, i64>(0),
+        )
+        .unwrap_or(0)
+        .max(0)
+    })
+    .await
+    .unwrap_or(0)
+}
+
+/// 使用 SQL `ORDER BY RANDOM()` 抽取随机曲目 ID（支持可选流派与年份范围过滤）。
+async fn random_track_ids(
+    db_path: PathBuf,
+    limit: u32,
+    genre: Option<String>,
+    from_year: Option<i32>,
+    to_year: Option<i32>,
+) -> Result<Vec<i64>> {
+    tokio::task::spawn_blocking(move || -> Result<Vec<i64>> {
+        let conn = open_readonly_db(&db_path)
+            .map_err(|e| LekisError::new(ErrorCode::Database, e.to_string()))?;
+        let mut sql = String::from("SELECT DISTINCT t.id FROM track t");
+        let mut params: Vec<rusqlite::types::Value> = Vec::new();
+        if let Some(g) = genre {
+            sql.push_str(
+                " JOIN track_genre tg ON tg.track_id = t.id \
+                 JOIN genre g ON g.id = tg.genre_id",
+            );
+            sql.push_str(" WHERE LOWER(g.name) = LOWER(?)");
+            params.push(rusqlite::types::Value::Text(g));
+        } else {
+            sql.push_str(" WHERE 1=1");
+        }
+        if let Some(y) = from_year {
+            sql.push_str(" AND t.year IS NOT NULL AND t.year >= ?");
+            params.push(rusqlite::types::Value::Integer(i64::from(y)));
+        }
+        if let Some(y) = to_year {
+            sql.push_str(" AND t.year IS NOT NULL AND t.year <= ?");
+            params.push(rusqlite::types::Value::Integer(i64::from(y)));
+        }
+        sql.push_str(" ORDER BY RANDOM() LIMIT ?");
+        params.push(rusqlite::types::Value::Integer(i64::from(limit)));
+
+        let mut stmt = conn
+            .prepare(&sql)
+            .map_err(|e| LekisError::new(ErrorCode::Database, e.to_string()))?;
+        let rows = stmt
+            .query_map(rusqlite::params_from_iter(params), |r| r.get::<_, i64>(0))
+            .map_err(|e| LekisError::new(ErrorCode::Database, e.to_string()))?;
+        let mut ids = Vec::new();
+        for row in rows {
+            ids.push(row.map_err(|e| LekisError::new(ErrorCode::Database, e.to_string()))?);
+        }
+        Ok(ids)
+    })
+    .await
+    .map_err(|e| LekisError::internal(format!("random_track_ids task failed: {e}")))?
+}
+
+/// 使用 SQL `ORDER BY RANDOM()` 抽取随机专辑 ID。
+async fn random_album_ids(db_path: PathBuf, limit: u32) -> Result<Vec<i64>> {
+    tokio::task::spawn_blocking(move || -> Result<Vec<i64>> {
+        let conn = open_readonly_db(&db_path)
+            .map_err(|e| LekisError::new(ErrorCode::Database, e.to_string()))?;
+        let mut stmt = conn
+            .prepare("SELECT id FROM album ORDER BY RANDOM() LIMIT ?1")
+            .map_err(|e| LekisError::new(ErrorCode::Database, e.to_string()))?;
+        let rows = stmt
+            .query_map([i64::from(limit)], |r| r.get::<_, i64>(0))
+            .map_err(|e| LekisError::new(ErrorCode::Database, e.to_string()))?;
+        let mut ids = Vec::new();
+        for row in rows {
+            ids.push(row.map_err(|e| LekisError::new(ErrorCode::Database, e.to_string()))?);
+        }
+        Ok(ids)
+    })
+    .await
+    .map_err(|e| LekisError::internal(format!("random_album_ids task failed: {e}")))?
+}
+
+/// 按曲目平均评分降序查询最高评分专辑 ID。
+async fn highest_rated_album_ids(db_path: PathBuf, offset: u32, limit: u32) -> Result<Vec<i64>> {
+    tokio::task::spawn_blocking(move || -> Result<Vec<i64>> {
+        let conn = open_readonly_db(&db_path)
+            .map_err(|e| LekisError::new(ErrorCode::Database, e.to_string()))?;
+        let mut stmt = conn
+            .prepare(
+                "SELECT t.album_id
+                 FROM track t
+                 JOIN user_state u ON u.track_uid = t.uid
+                 WHERE t.album_id IS NOT NULL AND u.rating IS NOT NULL AND u.rating > 0
+                 GROUP BY t.album_id
+                 ORDER BY AVG(u.rating) DESC, MAX(u.rating) DESC, COUNT(*) DESC, t.album_id ASC
+                 LIMIT ?1 OFFSET ?2",
+            )
+            .map_err(|e| LekisError::new(ErrorCode::Database, e.to_string()))?;
+        let rows = stmt
+            .query_map([i64::from(limit), i64::from(offset)], |r| {
+                r.get::<_, i64>(0)
+            })
+            .map_err(|e| LekisError::new(ErrorCode::Database, e.to_string()))?;
+        let mut ids = Vec::new();
+        for row in rows {
+            ids.push(row.map_err(|e| LekisError::new(ErrorCode::Database, e.to_string()))?);
+        }
+        Ok(ids)
+    })
+    .await
+    .map_err(|e| LekisError::internal(format!("highest_rated_album_ids task failed: {e}")))?
+}
+
+/// 查询与指定艺人共享流派的本地相似艺人 ID（按共享曲目数降序）。
+async fn similar_artist_ids(db_path: PathBuf, artist_id: i64, limit: u32) -> Vec<i64> {
+    tokio::task::spawn_blocking(move || -> Vec<i64> {
+        let Ok(conn) = open_readonly_db(&db_path) else {
+            return Vec::new();
+        };
+        let Ok(mut stmt) = conn.prepare(
+            "SELECT ta2.artist_id
+             FROM track_artist ta1
+             JOIN track_genre tg1 ON tg1.track_id = ta1.track_id
+             JOIN track_genre tg2 ON tg2.genre_id = tg1.genre_id
+             JOIN track_artist ta2 ON ta2.track_id = tg2.track_id
+             WHERE ta1.artist_id = ?1 AND ta2.artist_id != ?1
+             GROUP BY ta2.artist_id
+             ORDER BY COUNT(DISTINCT tg1.genre_id) DESC, COUNT(*) DESC, ta2.artist_id ASC
+             LIMIT ?2",
+        ) else {
+            return Vec::new();
+        };
+        let Ok(rows) = stmt.query_map([artist_id, i64::from(limit)], |r| r.get::<_, i64>(0)) else {
+            return Vec::new();
+        };
+        rows.flatten().collect()
+    })
+    .await
+    .unwrap_or_default()
+}
+
+/// 读取某位艺人在本地资料库中的年份跨度与主要流派（供 `getArtistInfo2` 本地简介合成）。
+async fn artist_local_profile(
+    db_path: PathBuf,
+    artist_id: i64,
+) -> (Option<i32>, Option<i32>, Vec<String>) {
+    tokio::task::spawn_blocking(move || -> (Option<i32>, Option<i32>, Vec<String>) {
+        let Ok(conn) = open_readonly_db(&db_path) else {
+            return (None, None, Vec::new());
+        };
+        let (min_year, max_year) = conn
+            .query_row(
+                "SELECT MIN(t.year), MAX(t.year)
+                 FROM track t
+                 JOIN track_artist ta ON ta.track_id = t.id
+                 WHERE ta.artist_id = ?1 AND t.year IS NOT NULL AND t.year > 0",
+                [artist_id],
+                |r| Ok((r.get::<_, Option<i32>>(0)?, r.get::<_, Option<i32>>(1)?)),
+            )
+            .unwrap_or((None, None));
+        let mut genres = Vec::new();
+        if let Ok(mut stmt) = conn.prepare(
+            "SELECT g.name
+             FROM track_artist ta
+             JOIN track_genre tg ON tg.track_id = ta.track_id
+             JOIN genre g ON g.id = tg.genre_id
+             WHERE ta.artist_id = ?1
+             GROUP BY g.id, g.name
+             ORDER BY COUNT(*) DESC, g.name ASC
+             LIMIT 5",
+        ) {
+            if let Ok(rows) = stmt.query_map([artist_id], |r| r.get::<_, String>(0)) {
+                genres.extend(rows.flatten());
+            }
+        }
+        (min_year, max_year, genres)
+    })
+    .await
+    .unwrap_or((None, None, Vec::new()))
+}
+
+/// 批量读取哪些艺人拥有可解析的本地封面（自身 `artwork_id` 或其专辑拥有封面）。
+async fn artist_cover_flags(db_path: PathBuf) -> HashSet<i64> {
+    tokio::task::spawn_blocking(move || -> HashSet<i64> {
+        let Ok(conn) = open_readonly_db(&db_path) else {
+            return HashSet::new();
+        };
+        let Ok(mut stmt) = conn.prepare(
+            "SELECT id FROM artist WHERE artwork_id IS NOT NULL
+             UNION
+             SELECT aa.artist_id FROM album_artist aa
+             JOIN album a ON a.id = aa.album_id
+             WHERE a.artwork_id IS NOT NULL
+             UNION
+             SELECT ta.artist_id FROM track_artist ta
+             JOIN track t ON t.id = ta.track_id
+             LEFT JOIN album a ON a.id = t.album_id
+             WHERE COALESCE(t.artwork_id, a.artwork_id) IS NOT NULL",
+        ) else {
+            return HashSet::new();
+        };
+        let Ok(rows) = stmt.query_map([], |r| r.get::<_, i64>(0)) else {
+            return HashSet::new();
+        };
+        rows.flatten().collect()
+    })
+    .await
+    .unwrap_or_default()
+}
+
+/// 从 `kv` 表读取实体收藏映射（`id -> starred_ms`）。
+async fn load_starred_map(state: &AppState, key: &str) -> HashMap<i64, i64> {
+    let Ok(Some(raw)) = state.core.get_setting(key.to_string()).await else {
+        return HashMap::new();
+    };
+    let Ok(parsed) = serde_json::from_str::<BTreeMap<String, i64>>(&raw) else {
+        return HashMap::new();
+    };
+    parsed
+        .into_iter()
+        .filter_map(|(k, ts)| k.parse::<i64>().ok().map(|id| (id, ts)))
+        .collect()
+}
+
+/// 将实体收藏映射写回 `kv` 表。
+async fn save_starred_map(state: &AppState, key: &str, map: &HashMap<i64, i64>) -> Result<()> {
+    let ordered: BTreeMap<String, i64> = map.iter().map(|(id, ts)| (id.to_string(), *ts)).collect();
+    let encoded = serde_json::to_string(&ordered)
+        .map_err(|e| LekisError::internal(format!("serialize starred map failed: {e}")))?;
+    state.core.set_setting(key.to_string(), encoded).await
 }
 
 /// 构造一个 `song` 对象。
@@ -393,6 +679,11 @@ fn song(row: &TrackRow, full: Option<&Track>) -> Value {
 
 /// 构造一个 `album` 对象。
 fn album(album: &Album) -> Value {
+    album_with_star(album, None)
+}
+
+/// 构造一个带可选收藏时间戳的 `album` 对象。
+fn album_with_star(album: &Album, starred_ms: Option<i64>) -> Value {
     let mut obj = json!({
         "id": album.id.0.to_string(),
         "name": album.title,
@@ -414,11 +705,19 @@ fn album(album: &Album) -> Value {
         "musicBrainzId",
         album.mbid_release.as_ref().map(|v| json!(v)),
     );
+    if let Some(ts) = starred_ms {
+        obj["starred"] = json!(iso8601_ms(ts));
+    }
     obj
 }
 
 /// 构造一个 `artist` 对象。
 fn artist(artist: &Artist) -> Value {
+    artist_with_meta(artist, None, artist.artwork_id.is_some())
+}
+
+/// 构造一个带可选收藏时间戳与封面标记的 `artist` 对象。
+fn artist_with_meta(artist: &Artist, starred_ms: Option<i64>, has_cover_art: bool) -> Value {
     let mut obj = json!({
         "id": artist.id.0.to_string(),
         "name": artist.name,
@@ -428,9 +727,9 @@ fn artist(artist: &Artist) -> Value {
         "sortName",
         artist.sort_name.as_ref().map(|v| json!(v)),
     );
-    // 艺人封面故意不给：`LekisCore::artwork()` 只按 TrackId 取（曲目 → 专辑回落），
-    // 没有「艺人 → 封面」的查询。给一个解不出来的 id 只会让客户端 404 重试。
-    // TODO(NOD-07)：核心暴露 `artwork(ArtistId)` 后补上。
+    if has_cover_art || artist.artwork_id.is_some() {
+        obj["coverArt"] = json!(cover_art_artist(artist.id));
+    }
     set_opt(
         &mut obj,
         "musicBrainzId",
@@ -439,13 +738,14 @@ fn artist(artist: &Artist) -> Value {
     if !artist.aliases.is_empty() {
         obj["aliases"] = json!(artist.aliases);
     }
+    if let Some(ts) = starred_ms {
+        obj["starred"] = json!(iso8601_ms(ts));
+    }
     obj
 }
 
 /// 艺术家首字母分组的 key：`A`..`Z`，其余（数字、标点、CJK）归到 `#`。
 fn index_letter(name: &str) -> String {
-    // TODO(LIB-06)：按冠词（`The Beatles` → `Beatles` → `B`）和火鸡语做规范化，
-    // 等 library 暴露「索引键」后改成用它（现在用的是 sort_name ∪ name 的首字符）。
     match name.trim().chars().next() {
         Some(first) if first.is_ascii_alphabetic() => first.to_ascii_uppercase().to_string(),
         _ => "#".to_string(),
@@ -453,11 +753,16 @@ fn index_letter(name: &str) -> String {
 }
 
 /// 把艺人列表按首字母分成 Subsonic 的 `index` 数组。
-fn artist_indexes(artists: &[Artist]) -> Value {
+fn artist_indexes(artists: &[Artist], starred: &HashMap<i64, i64>, covers: &HashSet<i64>) -> Value {
     let mut groups: BTreeMap<String, Vec<Value>> = BTreeMap::new();
     for entry in artists {
         let key = index_letter(entry.sort_name.as_deref().unwrap_or(&entry.name));
-        groups.entry(key).or_default().push(artist(entry));
+        let star_ts = starred.get(&entry.id.0).copied();
+        let has_cover = entry.artwork_id.is_some() || covers.contains(&entry.id.0);
+        groups
+            .entry(key)
+            .or_default()
+            .push(artist_with_meta(entry, star_ts, has_cover));
     }
     json!(groups
         .into_iter()
@@ -554,25 +859,29 @@ async fn get_artists(
     State(state): State<AppState>,
 ) -> std::result::Result<Json<Value>, SubsonicError> {
     let artists = state.core.list_artists(0, MAX_PAGE).await?;
+    let starred = load_starred_map(&state, STARRED_ARTISTS_KEY).await;
+    let covers = artist_cover_flags(state.library_db_path.clone()).await;
     Ok(ok(json!({
         "artists": {
             "ignoredArticles": IGNORED_ARTICLES,
-            "index": artist_indexes(&artists),
+            "index": artist_indexes(&artists, &starred, &covers),
         }
     })))
 }
 
-/// `getIndexes`：和 `getArtists` 同一份数据，外壳不同（给老客户端）。
+/// `getIndexes`：和 `getArtists` 同一份数据，外壳不同（给老客户端），带真实资料库修改时间。
 async fn get_indexes(
     State(state): State<AppState>,
 ) -> std::result::Result<Json<Value>, SubsonicError> {
     let artists = state.core.list_artists(0, MAX_PAGE).await?;
+    let starred = load_starred_map(&state, STARRED_ARTISTS_KEY).await;
+    let covers = artist_cover_flags(state.library_db_path.clone()).await;
+    let last_modified = library_last_modified_ms(&state.library_db_path).await;
     Ok(ok(json!({
         "indexes": {
-            // TODO(LIB-06)：library 没暴露「资料库最后修改时间」，先给 0（客户端会每次刷新索引）。
-            "lastModified": 0,
+            "lastModified": last_modified,
             "ignoredArticles": IGNORED_ARTICLES,
-            "index": artist_indexes(&artists),
+            "index": artist_indexes(&artists, &starred, &covers),
         }
     })))
 }
@@ -584,32 +893,109 @@ async fn get_artist(
 ) -> std::result::Result<Json<Value>, SubsonicError> {
     let params = Params::from_raw(&raw);
     let id = required_id(&params, "id")?;
-    let id = lekis_types::ArtistId(id);
-    let artist_detail = state.core.get_artist(id).await?;
-    let albums = state.core.artist_albums(id, 0, MAX_PAGE).await?;
+    let artist_id = lekis_types::ArtistId(id);
+    let artist_detail = state.core.get_artist(artist_id).await?;
+    let albums = state.core.artist_albums(artist_id, 0, MAX_PAGE).await?;
+    let starred_artists = load_starred_map(&state, STARRED_ARTISTS_KEY).await;
+    let starred_albums = load_starred_map(&state, STARRED_ALBUMS_KEY).await;
+    let has_cover =
+        artist_detail.artwork_id.is_some() || albums.iter().any(|a| a.artwork_id.is_some());
 
-    let mut payload = artist(&artist_detail);
+    let mut payload = artist_with_meta(
+        &artist_detail,
+        starred_artists.get(&artist_id.0).copied(),
+        has_cover,
+    );
     payload["albumCount"] = json!(albums.len());
-    payload["album"] = json!(albums.iter().map(album).collect::<Vec<_>>());
+    payload["album"] = json!(albums
+        .iter()
+        .map(|alb| album_with_star(alb, starred_albums.get(&alb.id.0).copied()))
+        .collect::<Vec<_>>());
     Ok(ok(json!({ "artist": payload })))
 }
 
-/// `getArtistInfo2?id=`：艺人简介。我们还没有资料增强管线，返回空简介（不报错）。
+/// `getArtistInfo2?id=&count=`：基于本地资料库生成艺人简介、封面地址与同流派相似艺人列表。
 async fn get_artist_info2(
     State(state): State<AppState>,
     RawQuery(raw): RawQuery,
 ) -> std::result::Result<Json<Value>, SubsonicError> {
     let params = Params::from_raw(&raw);
     let id = required_id(&params, "id")?;
-    let artist_detail = state.core.get_artist(lekis_types::ArtistId(id)).await?;
+    let count = params.u32_or("count", 20).clamp(1, 50);
+    let artist_id = lekis_types::ArtistId(id);
+    let artist_detail = state.core.get_artist(artist_id).await?;
+    let albums = state.core.artist_albums(artist_id, 0, MAX_PAGE).await?;
+    let tracks = state.core.artist_tracks(artist_id, 0, MAX_PAGE).await?;
+
+    let custom_bio = state
+        .core
+        .get_setting(format!("{ARTIST_BIO_PREFIX}{id}"))
+        .await
+        .ok()
+        .flatten()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty());
+
+    let biography = if let Some(bio) = custom_bio {
+        bio
+    } else {
+        let (min_y, max_y, genres) = artist_local_profile(state.library_db_path.clone(), id).await;
+        let mut parts = Vec::new();
+        let album_label = if albums.len() == 1 { "album" } else { "albums" };
+        let track_label = if tracks.len() == 1 { "track" } else { "tracks" };
+        parts.push(format!(
+            "{} {album_label}, {} {track_label} in local library",
+            albums.len(),
+            tracks.len()
+        ));
+        match (min_y, max_y) {
+            (Some(a), Some(b)) if a == b => parts.push(format!("({a})")),
+            (Some(a), Some(b)) => parts.push(format!("({a}-{b})")),
+            _ => {}
+        }
+        if !genres.is_empty() {
+            parts.push(format!("Genres: {}", genres.join(", ")));
+        }
+        parts.join(" · ")
+    };
+
+    let has_cover = artist_detail.artwork_id.is_some()
+        || albums.iter().any(|a| a.artwork_id.is_some())
+        || tracks.iter().any(|t| t.artwork_id.is_some());
+    let (small_img, medium_img, large_img) = if has_cover {
+        let art_id = cover_art_artist(artist_id);
+        (
+            format!("/rest/getCoverArt?id={art_id}&size=256"),
+            format!("/rest/getCoverArt?id={art_id}&size=512"),
+            format!("/rest/getCoverArt?id={art_id}&size=1024"),
+        )
+    } else {
+        (String::new(), String::new(), String::new())
+    };
+
+    let similar_ids = similar_artist_ids(state.library_db_path.clone(), id, count).await;
+    let starred_artists = load_starred_map(&state, STARRED_ARTISTS_KEY).await;
+    let covers = artist_cover_flags(state.library_db_path.clone()).await;
+    let mut similar = Vec::with_capacity(similar_ids.len());
+    for sim_id in similar_ids {
+        if let Ok(sim_artist) = state.core.get_artist(lekis_types::ArtistId(sim_id)).await {
+            let has_sim_cover = sim_artist.artwork_id.is_some() || covers.contains(&sim_id);
+            similar.push(artist_with_meta(
+                &sim_artist,
+                starred_artists.get(&sim_id).copied(),
+                has_sim_cover,
+            ));
+        }
+    }
+
     Ok(ok(json!({
         "artistInfo2": {
-            // TODO(ENR-02)：等资料增强（MusicBrainz / Last.fm）落地后填简介、头像、相似艺人。
-            "biography": "",
+            "biography": biography,
             "musicBrainzId": artist_detail.mbid.clone().unwrap_or_default(),
-            "smallImageUrl": "",
-            "mediumImageUrl": "",
-            "largeImageUrl": "",
+            "smallImageUrl": small_img,
+            "mediumImageUrl": medium_img,
+            "largeImageUrl": large_img,
+            "similarArtist": similar,
         }
     })))
 }
@@ -628,9 +1014,10 @@ async fn get_album(
     let album_id = lekis_types::AlbumId(id);
     let album_detail = state.core.get_album(album_id).await?;
     let rows = state.core.album_tracks(album_id, 0, MAX_PAGE).await?;
+    let starred_albums = load_starred_map(&state, STARRED_ALBUMS_KEY).await;
 
     let duration: u64 = rows.iter().map(|row| seconds(row.duration_ms)).sum();
-    let mut payload = album(&album_detail);
+    let mut payload = album_with_star(&album_detail, starred_albums.get(&album_id.0).copied());
     payload["duration"] = json!(duration);
     payload["songCount"] = json!(rows.len());
     payload["song"] = json!(songs(&state, &rows, true).await);
@@ -661,37 +1048,70 @@ async fn get_album_list2(
     let params = Params::from_raw(&raw);
     let kind = params.get("type").unwrap_or("newest");
     let paging = Paging::new(&params, 10);
+    let starred_albums = load_starred_map(&state, STARRED_ALBUMS_KEY).await;
 
-    // 我们只有四种排序维度（Title / Artist / RecentlyAdded / MostPlayed），
-    // 其余 Subsonic 列表类型要么语义重复，要么需要播放统计 / 收藏查询，先按最接近的映射，
-    // 实在不支持的显式返回空列表而不是乱给数据。
     let sort = match kind {
-        "newest" | "recent" | "random" => TrackSort::RecentlyAdded,
+        "newest" | "recent" => TrackSort::RecentlyAdded,
         "frequent" => TrackSort::MostPlayed,
         "alphabeticalByName" => TrackSort::Title,
         "alphabeticalByArtist" => TrackSort::Artist,
-        "starred" | "highest" => {
+        "random" => {
+            let ids = random_album_ids(state.library_db_path.clone(), paging.size).await?;
+            let mut list = Vec::with_capacity(ids.len());
+            for id in ids {
+                if let Ok(alb) = state.core.get_album(lekis_types::AlbumId(id)).await {
+                    list.push(album_with_star(&alb, starred_albums.get(&id).copied()));
+                }
+            }
+            return Ok(ok(json!({ "albumList2": { "album": list } })));
+        }
+        "starred" => {
+            let mut seen = HashSet::new();
+            let mut items: Vec<(Album, Option<i64>)> = Vec::new();
+            // 优先返回显式收藏的专辑（最近收藏在前）。
+            let mut explicit: Vec<(i64, i64)> =
+                starred_albums.iter().map(|(&id, &ts)| (id, ts)).collect();
+            explicit.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+            for (aid, ts) in explicit {
+                let id = lekis_types::AlbumId(aid);
+                if seen.insert(id) {
+                    if let Ok(alb) = state.core.get_album(id).await {
+                        items.push((alb, Some(ts)));
+                    }
+                }
+            }
+            // 再合并包含已收藏曲目的专辑。
             let loved = state.core.loved_tracks(0, MAX_PAGE).await?;
-            let mut seen = std::collections::HashSet::new();
-            let mut albums = Vec::new();
             for row in loved {
                 if let Ok(track) = state.core.get_track(row.id).await {
                     if let Some(aid) = track.album_id {
                         if seen.insert(aid) {
                             if let Ok(alb) = state.core.get_album(aid).await {
-                                albums.push(alb);
+                                items.push((alb, starred_albums.get(&aid.0).copied()));
                             }
                         }
                     }
                 }
             }
-            let page: Vec<Value> = albums
+            let page: Vec<Value> = items
                 .iter()
                 .skip(paging.offset as usize)
                 .take(paging.size as usize)
-                .map(album)
+                .map(|(alb, ts)| album_with_star(alb, *ts))
                 .collect();
             return Ok(ok(json!({ "albumList2": { "album": page } })));
+        }
+        "highest" => {
+            let ids =
+                highest_rated_album_ids(state.library_db_path.clone(), paging.offset, paging.size)
+                    .await?;
+            let mut list = Vec::with_capacity(ids.len());
+            for id in ids {
+                if let Ok(alb) = state.core.get_album(lekis_types::AlbumId(id)).await {
+                    list.push(album_with_star(&alb, starred_albums.get(&id).copied()));
+                }
+            }
+            return Ok(ok(json!({ "albumList2": { "album": list } })));
         }
         "byYear" => {
             let from_year = params.get("fromYear").and_then(|s| s.parse::<i32>().ok());
@@ -734,7 +1154,7 @@ async fn get_album_list2(
                 .iter()
                 .skip(paging.offset as usize)
                 .take(paging.size as usize)
-                .map(album)
+                .map(|alb| album_with_star(alb, starred_albums.get(&alb.id.0).copied()))
                 .collect();
             return Ok(ok(json!({ "albumList2": { "album": page } })));
         }
@@ -746,7 +1166,7 @@ async fn get_album_list2(
                 .core
                 .genre_tracks(genre.to_string(), 0, MAX_PAGE)
                 .await?;
-            let mut seen = std::collections::HashSet::new();
+            let mut seen = HashSet::new();
             let mut albums = Vec::new();
             for row in tracks {
                 if let Ok(track) = state.core.get_track(row.id).await {
@@ -763,7 +1183,7 @@ async fn get_album_list2(
                 .iter()
                 .skip(paging.offset as usize)
                 .take(paging.size as usize)
-                .map(album)
+                .map(|alb| album_with_star(alb, starred_albums.get(&alb.id.0).copied()))
                 .collect();
             return Ok(ok(json!({ "albumList2": { "album": page } })));
         }
@@ -779,9 +1199,14 @@ async fn get_album_list2(
         .core
         .list_albums(sort, paging.offset, paging.size)
         .await?;
-    Ok(ok(
-        json!({ "albumList2": { "album": albums.iter().map(album).collect::<Vec<_>>() } }),
-    ))
+    Ok(ok(json!({
+        "albumList2": {
+            "album": albums
+                .iter()
+                .map(|alb| album_with_star(alb, starred_albums.get(&alb.id.0).copied()))
+                .collect::<Vec<_>>()
+        }
+    })))
 }
 
 // ---------------------------------------------------------------------------
@@ -818,18 +1243,63 @@ async fn get_song(
     Ok(ok(json!({ "song": song(&row, Some(&track)) })))
 }
 
-/// `getRandomSongs?size=`：随机曲目。没有随机查询，用「最近添加」代替并标注。
+/// `getRandomSongs?size=&genre=&fromYear=&toYear=`：基于 SQL `ORDER BY RANDOM()` 抽取随机曲目。
 async fn get_random_songs(
     State(state): State<AppState>,
     RawQuery(raw): RawQuery,
 ) -> std::result::Result<Json<Value>, SubsonicError> {
     let params = Params::from_raw(&raw);
     let paging = Paging::new(&params, 10);
-    // TODO(LIB-07)：library 没有 `ORDER BY RANDOM()` 的入口，先用最近添加顶上（客户端一般只用它填"随便听听"）。
-    let rows = state.core.recently_added(paging.size).await?;
-    Ok(ok(
-        json!({ "randomSongs": { "song": songs(&state, &rows, false).await } }),
-    ))
+    let genre = params
+        .get("genre")
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string);
+    let from_year = params
+        .get("fromYear")
+        .and_then(|s| s.trim().parse::<i32>().ok());
+    let to_year = params
+        .get("toYear")
+        .and_then(|s| s.trim().parse::<i32>().ok());
+
+    let ids = random_track_ids(
+        state.library_db_path.clone(),
+        paging.size,
+        genre,
+        from_year,
+        to_year,
+    )
+    .await?;
+    let mut list = Vec::with_capacity(ids.len());
+    for id in ids {
+        if let Ok((track, user_state)) = state
+            .core
+            .get_track_with_state(lekis_types::TrackId(id))
+            .await
+        {
+            let row = TrackRow {
+                id: track.id,
+                title: track.title.clone(),
+                artist_line: track
+                    .artists
+                    .iter()
+                    .map(|credit| credit.name.clone())
+                    .collect::<Vec<_>>()
+                    .join(", "),
+                album_title: track.album_title.clone(),
+                duration_ms: track.duration_ms,
+                artwork_id: track.artwork_id,
+                quality_badge: track
+                    .audio
+                    .as_ref()
+                    .map(lekis_types::AudioProps::quality_badge),
+                loved: user_state.loved,
+                is_local: false,
+            };
+            list.push(song(&row, Some(&track)));
+        }
+    }
+    Ok(ok(json!({ "randomSongs": { "song": list } })))
 }
 
 /// `getGenres`：流派列表。
@@ -952,22 +1422,19 @@ async fn set_rating(
     Ok(ok(json!({})))
 }
 
-/// `star` / `unstar`：曲目收藏（映射到 `set_loved`）。
-///
-/// `id` 可以重复出现（`star?id=1&id=2`）。`albumId` / `artistId` 这两个维度
-/// `LekisCore` 还没有对应接口，先忽略（不报错，免得客户端整批失败）。
+/// `star` / `unstar`：支持曲目（`id`）、专辑（`albumId`）与艺人（`artistId`）收藏与取消收藏。
 async fn star_impl(
     state: &AppState,
     params: &Params,
     loved: bool,
 ) -> std::result::Result<Json<Value>, SubsonicError> {
     let ids = params.get_all("id");
-    if ids.is_empty() {
-        // 允许只 star 专辑 / 艺人（此时我们无操作），但至少要有一个参数。
-        if params.get("albumId").is_none() && params.get("artistId").is_none() {
-            return Err(LekisError::invalid("missing parameter: id").into());
-        }
+    let album_ids = params.get_all("albumId");
+    let artist_ids = params.get_all("artistId");
+    if ids.is_empty() && album_ids.is_empty() && artist_ids.is_empty() {
+        return Err(LekisError::invalid("missing parameter: id").into());
     }
+
     for raw in ids {
         let id = raw.trim().parse::<i64>().map_err(|_| {
             LekisError::invalid(format!("parameter id: expected a numeric id, got {raw:?}"))
@@ -977,7 +1444,48 @@ async fn star_impl(
             .set_loved(lekis_types::TrackId(id), loved)
             .await?;
     }
-    // TODO(LIB-07)：收藏专辑 / 艺人（`albumId` / `artistId`）需要 library 的实体收藏表。
+
+    if !album_ids.is_empty() || !artist_ids.is_empty() {
+        let _guard = state.star_lock.lock().await;
+        let ts = now_ms();
+
+        if !album_ids.is_empty() {
+            let mut starred_albums = load_starred_map(state, STARRED_ALBUMS_KEY).await;
+            for raw in album_ids {
+                let id = raw.trim().parse::<i64>().map_err(|_| {
+                    LekisError::invalid(format!(
+                        "parameter albumId: expected a numeric id, got {raw:?}"
+                    ))
+                })?;
+                // 确认专辑存在（不存在时与 `star?id=` 保持一致返回 70）。
+                let _ = state.core.get_album(lekis_types::AlbumId(id)).await?;
+                if loved {
+                    starred_albums.insert(id, ts);
+                } else {
+                    starred_albums.remove(&id);
+                }
+            }
+            save_starred_map(state, STARRED_ALBUMS_KEY, &starred_albums).await?;
+        }
+
+        if !artist_ids.is_empty() {
+            let mut starred_artists = load_starred_map(state, STARRED_ARTISTS_KEY).await;
+            for raw in artist_ids {
+                let id = raw.trim().parse::<i64>().map_err(|_| {
+                    LekisError::invalid(format!(
+                        "parameter artistId: expected a numeric id, got {raw:?}"
+                    ))
+                })?;
+                let _ = state.core.get_artist(lekis_types::ArtistId(id)).await?;
+                if loved {
+                    starred_artists.insert(id, ts);
+                } else {
+                    starred_artists.remove(&id);
+                }
+            }
+            save_starred_map(state, STARRED_ARTISTS_KEY, &starred_artists).await?;
+        }
+    }
     Ok(ok(json!({})))
 }
 
@@ -999,29 +1507,58 @@ async fn unstar(
     star_impl(&state, &params, false).await
 }
 
-/// `getStarred2`：收藏列表。
-///
-/// 曲目收藏走 `LekisCore::loved_tracks`（`track.loved`），专辑 / 艺人收藏还没有对应
-/// 的查询（library 没有实体收藏表），那两个数组恒为空。
-/// TODO(LIB-07)：等 library 支持收藏专辑 / 艺人后补上。
+/// `getStarred2`：收藏列表（汇总曲目红心与持久化专辑 / 艺人收藏）。
 async fn get_starred2(
     State(state): State<AppState>,
     RawQuery(raw): RawQuery,
 ) -> std::result::Result<Json<Value>, SubsonicError> {
     let params = Params::from_raw(&raw);
     let paging = Paging::new(&params, MAX_PAGE);
-    // `list_loved` 要求 limit 在 1..=500，`Paging` 已经夹过了。
     let rows = state.core.loved_tracks(paging.offset, paging.size).await?;
-    let mut seen_albums = std::collections::HashSet::new();
-    let mut seen_artists = std::collections::HashSet::new();
+    let explicit_albums = load_starred_map(&state, STARRED_ALBUMS_KEY).await;
+    let explicit_artists = load_starred_map(&state, STARRED_ARTISTS_KEY).await;
+    let covers = artist_cover_flags(state.library_db_path.clone()).await;
+
+    let mut seen_albums = HashSet::new();
+    let mut seen_artists = HashSet::new();
     let mut starred_albums = Vec::new();
     let mut starred_artists = Vec::new();
+
+    // 显式收藏的专辑（最近收藏在前）。
+    let mut ordered_albums: Vec<(i64, i64)> =
+        explicit_albums.iter().map(|(&id, &ts)| (id, ts)).collect();
+    ordered_albums.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+    for (aid, ts) in ordered_albums {
+        let album_id = lekis_types::AlbumId(aid);
+        if seen_albums.insert(album_id) {
+            if let Ok(alb) = state.core.get_album(album_id).await {
+                starred_albums.push(album_with_star(&alb, Some(ts)));
+            }
+        }
+    }
+
+    // 显式收藏的艺人（最近收藏在前）。
+    let mut ordered_artists: Vec<(i64, i64)> =
+        explicit_artists.iter().map(|(&id, &ts)| (id, ts)).collect();
+    ordered_artists.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+    for (arid, ts) in ordered_artists {
+        let artist_id = lekis_types::ArtistId(arid);
+        if seen_artists.insert(artist_id) {
+            if let Ok(ar) = state.core.get_artist(artist_id).await {
+                let has_cover = ar.artwork_id.is_some() || covers.contains(&arid);
+                starred_artists.push(artist_with_meta(&ar, Some(ts), has_cover));
+            }
+        }
+    }
+
+    // 补充已收藏曲目所属专辑与艺人（去重）。
     for row in &rows {
         if let Ok(track) = state.core.get_track(row.id).await {
             if let Some(aid) = track.album_id {
                 if seen_albums.insert(aid) {
                     if let Ok(alb) = state.core.get_album(aid).await {
-                        starred_albums.push(album(&alb));
+                        starred_albums
+                            .push(album_with_star(&alb, explicit_albums.get(&aid.0).copied()));
                     }
                 }
             }
@@ -1029,7 +1566,12 @@ async fn get_starred2(
                 if let Some(arid) = credit.artist_id {
                     if seen_artists.insert(arid) {
                         if let Ok(ar) = state.core.get_artist(arid).await {
-                            starred_artists.push(artist(&ar));
+                            let has_cover = ar.artwork_id.is_some() || covers.contains(&arid.0);
+                            starred_artists.push(artist_with_meta(
+                                &ar,
+                                explicit_artists.get(&arid.0).copied(),
+                                has_cover,
+                            ));
                         }
                     }
                 }
@@ -1341,6 +1883,35 @@ async fn resolve_cover_art(
             };
             state.core.artwork(row.id).await
         }
+        CoverArtRef::Artist(artist_id) => {
+            let artist_detail = state.core.get_artist(artist_id).await?;
+            if let Some(artwork_id) = artist_detail.artwork_id {
+                if let Ok(row) = state.core.get_artwork(artwork_id).await {
+                    return Ok(Some(row));
+                }
+            }
+            let albums = state.core.artist_albums(artist_id, 0, 5).await?;
+            for alb in albums {
+                if let Some(artwork_id) = alb.artwork_id {
+                    if let Ok(row) = state.core.get_artwork(artwork_id).await {
+                        return Ok(Some(row));
+                    }
+                }
+                let tracks = state.core.album_tracks(alb.id, 0, 1).await?;
+                if let Some(first) = tracks.first() {
+                    if let Ok(Some(row)) = state.core.artwork(first.id).await {
+                        return Ok(Some(row));
+                    }
+                }
+            }
+            let tracks = state.core.artist_tracks(artist_id, 0, 5).await?;
+            for row in tracks {
+                if let Ok(Some(art)) = state.core.artwork(row.id).await {
+                    return Ok(Some(art));
+                }
+            }
+            Ok(None)
+        }
     }
 }
 
@@ -1477,6 +2048,167 @@ fn content_type_for_track<'a>(track: &'a Track, file_name: &str) -> &'a str {
     }
 }
 
+/// 服务端可选转码计划（由 `stream` 的 `maxBitRate` / `format` 推导）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct TranscodePlan {
+    ffmpeg_codec: &'static str,
+    ffmpeg_format: &'static str,
+    content_type: &'static str,
+    bitrate_kbps: Option<u32>,
+}
+
+/// 解析客户端请求是否需要服务端转码。
+fn select_transcode_plan(
+    params: &Params,
+    source_codec: Option<&Codec>,
+    as_attachment: bool,
+) -> Option<TranscodePlan> {
+    if as_attachment {
+        return None;
+    }
+    let requested_format = params
+        .get("format")
+        .map(|s| s.trim().to_ascii_lowercase())
+        .filter(|s| !s.is_empty());
+    if requested_format.as_deref() == Some("raw") {
+        return None;
+    }
+    let max_bitrate = params.u32_or("maxBitRate", 0);
+    let source_suffix = source_codec.map(codec_suffix);
+    let format_differs = requested_format
+        .as_deref()
+        .is_some_and(|fmt| Some(fmt) != source_suffix);
+    if max_bitrate == 0 && !format_differs {
+        return None;
+    }
+
+    let target = requested_format.as_deref().unwrap_or("mp3");
+    let (ffmpeg_codec, ffmpeg_format, content_type, lossy) = match target {
+        "mp3" => ("libmp3lame", "mp3", "audio/mpeg", true),
+        "opus" => ("libopus", "ogg", "audio/ogg", true),
+        "ogg" | "vorbis" => ("libvorbis", "ogg", "audio/ogg", true),
+        "aac" | "m4a" => ("aac", "adts", "audio/aac", true),
+        "flac" => ("flac", "flac", "audio/flac", false),
+        _ => return None,
+    };
+    let bitrate_kbps = if lossy {
+        let kbps = if max_bitrate == 0 { 192 } else { max_bitrate };
+        Some(kbps.clamp(32, 512))
+    } else {
+        None
+    };
+    Some(TranscodePlan {
+        ffmpeg_codec,
+        ffmpeg_format,
+        content_type,
+        bitrate_kbps,
+    })
+}
+
+fn ffmpeg_binary() -> String {
+    std::env::var(FFMPEG_PATH_ENV)
+        .ok()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| "ffmpeg".to_string())
+}
+
+/// 探测当前主机是否安装并可执行 `ffmpeg`（面板展示与状态检查用，结果进程内缓存）。
+pub(crate) fn ffmpeg_available() -> bool {
+    static DETECTED: OnceLock<bool> = OnceLock::new();
+    *DETECTED.get_or_init(|| {
+        std::process::Command::new(ffmpeg_binary())
+            .arg("-version")
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .is_ok_and(|s| s.success())
+    })
+}
+
+/// 尝试通过 `ffmpeg` 对曲目进行实时流式转码；`ffmpeg` 不存在或启动失败时返回 `None`，
+/// 调用方平滑回退到原文件直出。
+fn try_transcode_stream(
+    state: &AppState,
+    meta: &lekis_core::TrackStreamMeta,
+    plan: &TranscodePlan,
+) -> Option<Response> {
+    const CHUNK_SIZE: u64 = 256 * 1024;
+    let bin = ffmpeg_binary();
+    let mut cmd = tokio::process::Command::new(&bin);
+    cmd.args([
+        "-hide_banner",
+        "-v",
+        "error",
+        "-i",
+        "pipe:0",
+        "-vn",
+        "-map",
+        "0:a:0",
+        "-c:a",
+        plan.ffmpeg_codec,
+    ]);
+    if let Some(kbps) = plan.bitrate_kbps {
+        cmd.args(["-b:a", &format!("{kbps}k")]);
+    }
+    cmd.args(["-f", plan.ffmpeg_format, "pipe:1"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .kill_on_drop(true);
+
+    let mut child = match cmd.spawn() {
+        Ok(child) => child,
+        Err(err) => {
+            tracing::debug!(
+                target: "node",
+                binary = %bin,
+                error = %err,
+                "ffmpeg unavailable; falling back to direct stream"
+            );
+            return None;
+        }
+    };
+    let mut stdin = child.stdin.take()?;
+    let stdout = child.stdout.take()?;
+
+    let core = state.core.clone();
+    let source_id = meta.source_id;
+    let path = meta.path.clone();
+    let total = meta.size;
+    tokio::spawn(async move {
+        let mut pos = 0u64;
+        while pos < total {
+            let next = (pos + CHUNK_SIZE).min(total);
+            match core
+                .read_track_range(source_id, path.clone(), pos..next)
+                .await
+            {
+                Ok(chunk) if chunk.is_empty() => break,
+                Ok(chunk) => {
+                    pos = pos.saturating_add(chunk.len() as u64);
+                    if stdin.write_all(&chunk).await.is_err() {
+                        break;
+                    }
+                }
+                Err(_) => break,
+            }
+        }
+        let _ = stdin.shutdown().await;
+        drop(stdin);
+        let _ = child.wait().await;
+    });
+
+    let stream = ReaderStream::new(stdout);
+    Response::builder()
+        .status(StatusCode::OK)
+        .header(header::CONTENT_TYPE, plan.content_type)
+        .header(header::ACCEPT_RANGES, "none")
+        .body(Body::from_stream(stream))
+        .ok()
+}
+
 async fn serve_audio(
     state: AppState,
     raw: Option<String>,
@@ -1503,6 +2235,15 @@ async fn serve_audio(
             return failed_response(StatusCode::NOT_IMPLEMENTED, 60, &error.message);
         }
     };
+
+    // 若客户端显式请求转码（`maxBitRate` / `format`）且本机存在 `ffmpeg`，执行流式转码；
+    // 否则平滑回退到原文件直出（保留 HTTP Range 支持）。
+    let source_codec = track.audio.as_ref().map(|a| &a.codec);
+    if let Some(plan) = select_transcode_plan(&params, source_codec, as_attachment) {
+        if let Some(resp) = try_transcode_stream(&state, &meta, &plan) {
+            return resp;
+        }
+    }
 
     let range_hdr = headers.get(header::RANGE).and_then(|v| v.to_str().ok());
     let (status, start, end_exclusive) = if let Some(raw_range) = range_hdr {
@@ -1848,9 +2589,11 @@ mod tests {
         // 给了 id 但曲目不存在 → 70（不是 500）。
         let (_, body) = rest(&app, "star?id=9999").await;
         assert_eq!(payload(&body)["error"]["code"], 70);
-        // 只有 albumId 时不报错（我们暂时无操作）。
-        let (_, body) = rest(&app, "star?albumId=1").await;
-        assert_eq!(payload(&body)["status"], "ok");
+        // 不存在的 albumId / artistId 与不存在的曲目一致返回 70。
+        let (_, body) = rest(&app, "star?albumId=9999").await;
+        assert_eq!(payload(&body)["error"]["code"], 70);
+        let (_, body) = rest(&app, "star?artistId=9999").await;
+        assert_eq!(payload(&body)["error"]["code"], 70);
     }
 
     #[tokio::test]
@@ -1992,12 +2735,18 @@ mod tests {
             parse_cover_art_id("a3"),
             Ok(CoverArtRef::Album(lekis_types::AlbumId(3)))
         ));
+        assert!(matches!(
+            parse_cover_art_id("ar5"),
+            Ok(CoverArtRef::Artist(lekis_types::ArtistId(5)))
+        ));
         assert!(parse_cover_art_id("t").is_err());
         assert!(parse_cover_art_id("a").is_err());
+        assert!(parse_cover_art_id("ar").is_err());
         assert!(parse_cover_art_id("t12x").is_err());
-        // 曲目和专辑用不同前缀，所以 id 不会撞车。
+        // 曲目、专辑与艺人用不同前缀，所以 id 不会撞车。
         assert_eq!(cover_art_track(lekis_types::TrackId(1)), "t1");
         assert_eq!(cover_art_album(lekis_types::AlbumId(1)), "a1");
+        assert_eq!(cover_art_artist(lekis_types::ArtistId(1)), "ar1");
     }
 
     #[tokio::test]
@@ -2247,5 +2996,183 @@ mod tests {
         assert!(value.get("album").is_none(), "没有专辑就不要写 null");
         assert!(value.get("coverArt").is_none());
         assert!(value.get("starred").is_none());
+    }
+
+    #[test]
+    fn transcode_plan_respects_format_max_bitrate_and_raw_bypass() {
+        assert_eq!(
+            select_transcode_plan(&Params::parse("id=1"), Some(&Codec::Flac), false),
+            None
+        );
+        assert_eq!(
+            select_transcode_plan(
+                &Params::parse("id=1&maxBitRate=128&format=raw"),
+                Some(&Codec::Flac),
+                false
+            ),
+            None
+        );
+        assert_eq!(
+            select_transcode_plan(
+                &Params::parse("id=1&maxBitRate=128"),
+                Some(&Codec::Flac),
+                true
+            ),
+            None,
+            "download attachment never transcodes"
+        );
+        let mp3 = select_transcode_plan(
+            &Params::parse("id=1&maxBitRate=128"),
+            Some(&Codec::Flac),
+            false,
+        )
+        .unwrap();
+        assert_eq!(mp3.ffmpeg_codec, "libmp3lame");
+        assert_eq!(mp3.content_type, "audio/mpeg");
+        assert_eq!(mp3.bitrate_kbps, Some(128));
+
+        let opus = select_transcode_plan(
+            &Params::parse("id=1&format=opus&maxBitRate=96"),
+            Some(&Codec::Flac),
+            false,
+        )
+        .unwrap();
+        assert_eq!(opus.ffmpeg_codec, "libopus");
+        assert_eq!(opus.content_type, "audio/ogg");
+        assert_eq!(opus.bitrate_kbps, Some(96));
+
+        let flac =
+            select_transcode_plan(&Params::parse("id=1&format=flac"), Some(&Codec::Mp3), false)
+                .unwrap();
+        assert_eq!(flac.ffmpeg_codec, "flac");
+        assert_eq!(flac.bitrate_kbps, None);
+    }
+
+    #[tokio::test]
+    async fn random_songs_album_lists_entity_starring_artist_info_and_last_modified_work() {
+        let app = crate::test_support::test_app("os-full-gaps");
+        // Seed SQLite directly with two artists, two albums, shared genre, artwork and tracks.
+        let conn = Connection::open(app.root.join("data").join("library.sqlite")).unwrap();
+        conn.execute_batch(
+            "INSERT INTO artwork(id, hash, source, width, height, created_at) VALUES (1, 'deadbeef', 'embedded', 512, 512, 1700000000000);
+             INSERT INTO artist(id, name, sort_name, name_norm, artwork_id) VALUES
+                (1, 'Luna', 'Luna', 'luna', 1),
+                (2, 'Sol', 'Sol', 'sol', NULL);
+             INSERT INTO album(id, title, title_norm, artist_line, artist_norm, year, artwork_id, created_at) VALUES
+                (1, 'Moonlight', 'moonlight', 'Luna', 'luna', 2022, 1, 1700000001000),
+                (2, 'Sunlight', 'sunlight', 'Sol', 'sol', 2024, NULL, 1700000002000);
+             INSERT INTO album_artist(album_id, artist_id, position) VALUES (1, 1, 0), (2, 2, 0);
+             INSERT INTO track(id, uid, title, title_sort_key, artist_line, album_id, year, duration_ms, artwork_id, created_at, updated_at) VALUES
+                (1, 'uid-1', 'Nocturne', 'nocturne', 'Luna', 1, 2022, 200000, 1, 1700000001000, 1700000005000),
+                (2, 'uid-2', 'Eclipse', 'eclipse', 'Luna', 1, 2022, 180000, 1, 1700000001500, 1700000006000),
+                (3, 'uid-3', 'Daybreak', 'daybreak', 'Sol', 2, 2024, 210000, NULL, 1700000002000, 1700000007000);
+             INSERT INTO track_artist(track_id, artist_id, role, position) VALUES
+                (1, 1, 'artist', 0), (2, 1, 'artist', 0), (3, 2, 'artist', 0);
+             INSERT INTO genre(id, name) VALUES (1, 'Ambient');
+             INSERT INTO track_genre(track_id, genre_id) VALUES (1, 1), (2, 1), (3, 1);",
+        )
+        .unwrap();
+        drop(conn);
+
+        // Real lastModified timestamp instead of 0.
+        let (_, indexes) = rest(&app, "getIndexes").await;
+        assert_eq!(
+            payload(&indexes)["indexes"]["lastModified"],
+            1700000007000i64
+        );
+
+        // Real getRandomSongs with optional year / genre filter.
+        let (_, rand_all) = rest(&app, "getRandomSongs?size=10").await;
+        assert_eq!(
+            payload(&rand_all)["randomSongs"]["song"]
+                .as_array()
+                .unwrap()
+                .len(),
+            3
+        );
+        let (_, rand_2024) = rest(
+            &app,
+            "getRandomSongs?size=10&fromYear=2024&toYear=2024&genre=Ambient",
+        )
+        .await;
+        let songs_2024 = payload(&rand_2024)["randomSongs"]["song"]
+            .as_array()
+            .unwrap();
+        assert_eq!(songs_2024.len(), 1);
+        assert_eq!(songs_2024[0]["title"], "Daybreak");
+
+        // Star album 1 and artist 2, then verify getStarred2 & getAlbumList2?type=starred.
+        let (_, star_res) = rest(&app, "star?albumId=1&artistId=2").await;
+        assert_eq!(payload(&star_res)["status"], "ok");
+
+        let (_, starred2) = rest(&app, "getStarred2").await;
+        let st_albums = payload(&starred2)["starred2"]["album"].as_array().unwrap();
+        let st_artists = payload(&starred2)["starred2"]["artist"].as_array().unwrap();
+        assert_eq!(st_albums.len(), 1);
+        assert_eq!(st_albums[0]["id"], "1");
+        assert!(st_albums[0].get("starred").is_some());
+        assert_eq!(st_artists.len(), 1);
+        assert_eq!(st_artists[0]["id"], "2");
+        assert!(st_artists[0].get("starred").is_some());
+
+        let (_, starred_list) = rest(&app, "getAlbumList2?type=starred").await;
+        assert_eq!(payload(&starred_list)["albumList2"]["album"][0]["id"], "1");
+
+        // Unstar album 1 and verify removal.
+        let (_, unstar_res) = rest(&app, "unstar?albumId=1").await;
+        assert_eq!(payload(&unstar_res)["status"], "ok");
+        let (_, starred_after) = rest(&app, "getAlbumList2?type=starred").await;
+        assert_eq!(payload(&starred_after)["albumList2"]["album"], json!([]));
+
+        // Rate track 3 (album 2) higher than track 1 (album 1) -> highest puts album 2 first.
+        let (_, _) = rest(&app, "setRating?id=1&rating=2").await;
+        let (_, _) = rest(&app, "setRating?id=3&rating=5").await;
+        let (_, highest) = rest(&app, "getAlbumList2?type=highest").await;
+        let hi_albums = payload(&highest)["albumList2"]["album"].as_array().unwrap();
+        assert_eq!(hi_albums.len(), 2);
+        assert_eq!(hi_albums[0]["id"], "2");
+        assert_eq!(hi_albums[1]["id"], "1");
+
+        // byYear, byGenre, and random album lists.
+        let (_, by_year) = rest(&app, "getAlbumList2?type=byYear&fromYear=2023&toYear=2025").await;
+        assert_eq!(
+            payload(&by_year)["albumList2"]["album"]
+                .as_array()
+                .unwrap()
+                .len(),
+            1
+        );
+        assert_eq!(payload(&by_year)["albumList2"]["album"][0]["id"], "2");
+
+        let (_, by_genre) = rest(&app, "getAlbumList2?type=byGenre&genre=Ambient").await;
+        assert_eq!(
+            payload(&by_genre)["albumList2"]["album"]
+                .as_array()
+                .unwrap()
+                .len(),
+            2
+        );
+
+        let (_, random_albums) = rest(&app, "getAlbumList2?type=random&size=2").await;
+        assert_eq!(
+            payload(&random_albums)["albumList2"]["album"]
+                .as_array()
+                .unwrap()
+                .len(),
+            2
+        );
+
+        // Artist coverArt & getArtistInfo2 (local bio, coverArt URLs, similar artist).
+        let (_, art1) = rest(&app, "getArtist?id=1").await;
+        assert_eq!(payload(&art1)["artist"]["coverArt"], "ar1");
+
+        let (_, info1) = rest(&app, "getArtistInfo2?id=1").await;
+        let info = &payload(&info1)["artistInfo2"];
+        assert!(info["biography"].as_str().unwrap().contains("Ambient"));
+        assert!(info["biography"].as_str().unwrap().contains("2022"));
+        assert_eq!(info["largeImageUrl"], "/rest/getCoverArt?id=ar1&size=1024");
+        let similar = info["similarArtist"].as_array().unwrap();
+        assert_eq!(similar.len(), 1);
+        assert_eq!(similar[0]["name"], "Sol");
     }
 }

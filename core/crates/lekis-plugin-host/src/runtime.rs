@@ -83,7 +83,7 @@ pub const MAX_STACK_SIZE: usize = 1024 * 1024;
 const MODULE_NAME: &str = "plugin.js";
 
 /// 全部能力，按声明顺序排列（`capabilities()` 返回时按这个顺序，便于测试和展示稳定）。
-pub(crate) const ALL_CAPABILITIES: [Capability; 11] = [
+pub(crate) const ALL_CAPABILITIES: [Capability; 12] = [
     Capability::Search,
     Capability::Browse,
     Capability::Stream,
@@ -95,6 +95,7 @@ pub(crate) const ALL_CAPABILITIES: [Capability; 11] = [
     Capability::Scrobble,
     Capability::ImportPlaylist,
     Capability::Video,
+    Capability::Metadata,
 ];
 
 /// 插件抛出的结构化错误（PLG-07）。界面据此引导用户。
@@ -155,6 +156,7 @@ pub(crate) fn capability_name(capability: Capability) -> &'static str {
         Capability::Scrobble => "scrobble",
         Capability::ImportPlaylist => "importPlaylist",
         Capability::Video => "video",
+        Capability::Metadata => "metadata",
     }
 }
 
@@ -272,8 +274,8 @@ pub trait PluginRuntime: Send + Sync {
 ///   全局函数脚本，两种都认）。但**不支持模块间 `import`**：没有模块解析器，
 ///   插件必须打包成单个文件（这和 SDK 的构建约定一致）。
 /// - **状态不跨调用**：插件重装运行时，模块级的变量每次都是初始值。需要缓存就用 `host.storage`。
-/// - **二进制响应**：`host.http` 目前只返回文本（`text()` / `json()` / `bytes()` 里的 bytes
-///   是按 charCode 截断的低 8 位），下载音频这类二进制要等专门的下载 API。
+/// - **二进制 HTTP**：`host.http.request` 支持 `Uint8Array` / `ArrayBuffer` / `bodyBase64`
+///   请求体，响应的 `bytes()` 通过 base64 桥还原完整原始 `Uint8Array`（单次上限 8 MiB）。
 pub struct JsRuntime {
     manifest: PluginManifest,
     permissions: Permissions,
@@ -529,9 +531,39 @@ impl JsRuntime {
         self.host.storage_snapshot()
     }
 
+    /// 私有存储自上次恢复或落盘后是否发生过变更。
+    pub fn storage_dirty(&self) -> bool {
+        self.host.storage_dirty()
+    }
+
+    /// 仅在私有存储发生过实质变更时返回 `(revision, snapshot)`。
+    pub fn storage_snapshot_if_dirty(&self) -> Result<Option<(u64, BTreeMap<String, String>)>> {
+        self.host.storage_snapshot_if_dirty()
+    }
+
+    /// 标记指定修订号及之前的存储快照已安全落盘。
+    pub fn mark_storage_flushed(&self, revision: u64) -> Result<()> {
+        self.host.mark_storage_flushed(revision)
+    }
+
     /// Restore persisted private values with quota checks.
     pub fn restore_storage(&self, values: BTreeMap<String, String>) -> Result<()> {
         self.host.restore_storage(values)
+    }
+
+    /// 注册 `host.openURL` 回调钩子。
+    pub fn set_open_url_handler(&self, handler: Option<crate::js_host::OpenUrlHandler>) {
+        self.host.set_open_url_handler(handler);
+    }
+
+    /// 取出未绑定回调时暂存的已校验 HTTPS URL 队列。
+    pub fn take_pending_open_urls(&self) -> Vec<String> {
+        self.host.take_pending_open_urls()
+    }
+
+    /// 注册 `host.webSignIn` 交互式登录回调钩子。
+    pub fn set_web_sign_in_handler(&self, handler: Option<crate::js_host::WebSignInHandler>) {
+        self.host.set_web_sign_in_handler(handler);
     }
 
     /// Provide the active plugin locale resource.
@@ -1124,11 +1156,7 @@ mod tests {
         fn new(text: &str) -> Self {
             Self {
                 calls: Mutex::new(Vec::new()),
-                response: HttpResponse {
-                    status: 200,
-                    headers: BTreeMap::new(),
-                    text: text.to_string(),
-                },
+                response: HttpResponse::text(200, BTreeMap::new(), text),
             }
         }
 
@@ -1417,11 +1445,7 @@ mod tests {
                     );
                     r#"{"code":0,"lyric":"[00:01.00]line"}"#
                 };
-                Ok(HttpResponse {
-                    status: 200,
-                    headers: BTreeMap::new(),
-                    text: text.into(),
-                })
+                Ok(HttpResponse::text(200, BTreeMap::new(), text))
             }
         }
         let source = include_str!("../../../../plugin-sdk/examples/qq-lyrics/index.js");
@@ -1456,11 +1480,7 @@ mod tests {
                 } else {
                     panic!("unexpected URL: {}", request.url);
                 };
-                Ok(HttpResponse {
-                    status: 200,
-                    headers: BTreeMap::new(),
-                    text: text.into(),
-                })
+                Ok(HttpResponse::text(200, BTreeMap::new(), text))
             }
         }
         let manifest_json = include_str!("../../../../app/assets/plugins/open-archive/plugin.json");
@@ -1691,11 +1711,7 @@ mod tests {
                 self.started.store(true, Ordering::SeqCst);
                 std::thread::sleep(Duration::from_millis(80));
                 self.active.fetch_sub(1, Ordering::SeqCst);
-                Ok(HttpResponse {
-                    status: 200,
-                    headers: BTreeMap::new(),
-                    text: "{}".into(),
-                })
+                Ok(HttpResponse::text(200, BTreeMap::new(), "{}"))
             }
         }
         let transport = Arc::new(SlowTransport {
@@ -1733,5 +1749,148 @@ mod tests {
         assert!(!looks_like_module(
             r#"const s = "export nope"; function y() {}"#
         ));
+    }
+
+    #[tokio::test]
+    async fn host_crypto_t_binary_http_open_url_web_sign_in_and_locale_work_in_js() {
+        let raw_png: Vec<u8> = vec![
+            0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0xff, 0xfe, 0x00, 0x80,
+        ];
+        let expected_req: Vec<u8> = vec![0x00, 0x01, 0x80, 0xfe, 0xff];
+
+        struct BinaryTransport {
+            seen: Mutex<Vec<HttpRequest>>,
+            reply: Vec<u8>,
+        }
+        impl HttpTransport for BinaryTransport {
+            fn fetch(&self, request: HttpRequest) -> std::result::Result<HttpResponse, HostError> {
+                self.seen.lock().unwrap().push(request);
+                Ok(HttpResponse::bytes(
+                    200,
+                    BTreeMap::new(),
+                    self.reply.clone(),
+                ))
+            }
+        }
+
+        let transport = Arc::new(BinaryTransport {
+            seen: Mutex::new(Vec::new()),
+            reply: raw_png.clone(),
+        });
+        let source = r#"
+            export async function search() {
+                const md5Str = host.crypto.md5("abc");
+                const shaStr = host.crypto.sha256("abc");
+                const shaBin = host.crypto.sha256(new Uint8Array([97, 98, 99]));
+                const hmac = host.crypto.hmacSha256("key", "The quick brown fox jumps over the lazy dog");
+                const hmacBin = host.crypto.hmacSha256(new Uint8Array([107, 101, 121]), new Uint8Array([100, 97, 116, 97]));
+                const rnd = host.crypto.randomHex(16);
+
+                const t1 = host.t("greeting", { name: "Moon", count: 3 });
+                const t2 = host.t("double", { item: "{count}", count: 9 });
+                const t3 = host.t("missing_var", { a: "ok" });
+
+                const res = await host.http.request("https://api.example.com/bin", {
+                    method: "POST",
+                    body: new Uint8Array([0x00, 0x01, 0x80, 0xfe, 0xff]),
+                });
+                const bytes = Array.from(await res.bytes());
+
+                await host.openURL("https://api.example.com/auth");
+
+                let webSignInErr = null;
+                try {
+                    await host.webSignIn({
+                        url: "https://api.example.com/login",
+                        finishUrlPrefix: "https://api.example.com/done",
+                    });
+                } catch (e) {
+                    webSignInErr = e.code;
+                }
+
+                return {
+                    md5Str, shaStr, shaBin, hmac, hmacBin, rndLen: rnd.length,
+                    t1, t2, t3, bytes, webSignInErr,
+                    locale: host.app.locale,
+                    platform: host.app.platform,
+                };
+            }
+        "#;
+        let json = r#"{
+            "id": "dev.lekis.test.hostapis",
+            "name": "Host APIs",
+            "version": "1.0.0",
+            "apiVersion": "1.3",
+            "minAppVersion": "0.1.0",
+            "runtime": "js",
+            "entry": "index.js",
+            "kinds": ["source"],
+            "permissions": { "network": ["api.example.com"], "webSignIn": true }
+        }"#;
+        let manifest = PluginManifest::parse(json).unwrap();
+        let perms = Permissions::new(&manifest.permissions, &[]);
+        let runtime =
+            JsRuntime::load_with_transport(manifest, perms, source, transport.clone()).unwrap();
+        runtime
+            .set_translations(BTreeMap::from([
+                ("greeting".into(), "Hello {name}, {count} tracks!".into()),
+                ("double".into(), "Item {{ item }} / {count}".into()),
+                ("missing_var".into(), "{a} {unknown}".into()),
+            ]))
+            .unwrap();
+
+        let opened: Arc<Mutex<Vec<(String, String)>>> = Arc::new(Mutex::new(Vec::new()));
+        let opened_clone = opened.clone();
+        runtime.set_open_url_handler(Some(Arc::new(move |plugin_id, url| {
+            opened_clone
+                .lock()
+                .unwrap()
+                .push((plugin_id.to_string(), url.to_string()));
+            Ok(())
+        })));
+
+        let result = {
+            let _i18n_guard = crate::js_host::I18N_TEST_LOCK.lock().await;
+            lekis_types::i18n::set_english(true);
+            let res = runtime.call(Capability::Search, json!({})).await.unwrap();
+            lekis_types::i18n::set_english(false);
+            res
+        };
+
+        assert_eq!(result["md5Str"], "900150983cd24fb0d6963f7d28e17f72");
+        assert_eq!(
+            result["shaStr"],
+            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        );
+        assert_eq!(result["shaBin"], result["shaStr"]);
+        assert_eq!(
+            result["hmac"],
+            "f7bc83f430538424b13298e6aa6fb143ef4d59a14946175997479dbc2d1a3cd8"
+        );
+        assert_eq!(result["hmacBin"].as_str().unwrap().len(), 64);
+        assert_eq!(result["rndLen"], 32);
+        assert_eq!(result["t1"], "Hello Moon, 3 tracks!");
+        assert_eq!(result["t2"], "Item {count} / 9");
+        assert_eq!(result["t3"], "ok {unknown}");
+        assert_eq!(result["bytes"], serde_json::json!(raw_png));
+        assert_eq!(result["webSignInErr"], "unsupported");
+        assert_eq!(result["locale"], "en");
+        assert!(matches!(
+            result["platform"].as_str(),
+            Some("windows" | "macos" | "linux" | "android" | "ios")
+        ));
+
+        let seen = transport.seen.lock().unwrap();
+        assert_eq!(seen.len(), 1);
+        assert_eq!(seen[0].body.as_deref(), Some(expected_req.as_slice()));
+
+        let urls = opened.lock().unwrap();
+        assert_eq!(
+            urls.as_slice(),
+            &[(
+                "dev.lekis.test.hostapis".to_string(),
+                "https://api.example.com/auth".to_string()
+            )]
+        );
     }
 }

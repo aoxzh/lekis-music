@@ -14,7 +14,10 @@ pub mod runtime;
 pub mod signing;
 pub mod wasm;
 
-pub use js_host::{HostBridge, HttpRequest, HttpResponse, HttpTransport, ReqwestTransport};
+pub use js_host::{
+    HostBridge, HostError, HttpRequest, HttpResponse, HttpTransport, OpenUrlHandler,
+    ReqwestTransport, WebSignInHandler, WebSignInResult,
+};
 pub use manifest::{
     AndroidNativeSpec, Capability, Compatibility, NativeSpec, PluginKind, PluginManifest,
     RuntimeKind,

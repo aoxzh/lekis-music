@@ -1221,3 +1221,318 @@ async fn malformed_manifest_is_listed_without_crashing() -> Result<()> {
     let _ = fs::remove_dir_all(root);
     Ok(())
 }
+
+#[tokio::test]
+async fn storage_json_is_only_written_when_mutated() -> Result<()> {
+    let root = test_root("storage-dirty");
+    let source = write_source_plugin(
+        &root,
+        r#"
+        export async function search({ query }) {
+            if (query === "read") {
+                const v = await host.storage.get("k");
+                return { items: [{ id: "1", title: v || "empty", artists: ["A"] }] };
+            }
+            if (query === "write") {
+                await host.storage.set("k", "saved");
+                return { items: [{ id: "1", title: "written", artists: ["A"] }] };
+            }
+            if (query === "same") {
+                await host.storage.set("k", "saved");
+                return { items: [{ id: "1", title: "same", artists: ["A"] }] };
+            }
+            await host.storage.delete("k");
+            return { items: [{ id: "1", title: "deleted", artists: ["A"] }] };
+        }
+        "#,
+    );
+    let (library, manager) = open_manager(&root);
+    manager.install(&source).await?;
+    let storage_file = root.join("plugin-data/dev.lekis.test.source/storage.json");
+
+    // Read-only call must not create storage.json.
+    let _ = manager.search("dev.lekis.test.source", "read", 5).await?;
+    assert!(
+        !storage_file.exists(),
+        "read-only call must not write storage.json"
+    );
+
+    // Mutating call writes storage.json.
+    let _ = manager.search("dev.lekis.test.source", "write", 5).await?;
+    assert!(storage_file.exists());
+    assert!(fs::read_to_string(&storage_file)?.contains("\"saved\""));
+
+    // Remove file manually, then run a no-op set("k", "saved") and read:
+    // because storage is not dirty, storage.json must NOT be rewritten.
+    fs::remove_file(&storage_file)?;
+    let _ = manager.search("dev.lekis.test.source", "same", 5).await?;
+    let _ = manager.search("dev.lekis.test.source", "read", 5).await?;
+    assert!(
+        !storage_file.exists(),
+        "no-op set/read must not flush storage.json"
+    );
+
+    // Deleting an existing key marks dirty and flushes.
+    let _ = manager.search("dev.lekis.test.source", "del", 5).await?;
+    assert!(storage_file.exists());
+    assert_eq!(fs::read_to_string(&storage_file)?.trim(), "{}");
+
+    // Verify clean restart restores persisted state.
+    let _ = manager.search("dev.lekis.test.source", "write", 5).await?;
+    let restarted = PluginManager::new(&root, library);
+    let rows = restarted.search("dev.lekis.test.source", "read", 5).await?;
+    assert_eq!(rows.tracks[0].title, "saved");
+
+    let _ = fs::remove_dir_all(root);
+    Ok(())
+}
+
+#[tokio::test]
+async fn stream_passes_configured_quality_preference() -> Result<()> {
+    let root = test_root("stream-quality");
+    let source = write_source_plugin(
+        &root,
+        r#"
+        export function stream({ id, quality }) {
+            return { url: `https://media.example.com/${id}/${quality}.flac` };
+        }
+        "#,
+    );
+    let (library, manager) = open_manager(&root);
+    manager.install(&source).await?;
+
+    // Default is "high".
+    let default_stream = manager.stream("dev.lekis.test.source", "t1").await?;
+    assert_eq!(default_stream.url, "https://media.example.com/t1/high.flac");
+
+    // Falls back to network.mobile_stream_quality when plugin.stream_quality is unset.
+    library
+        .set_setting(crate::settings::MOBILE_STREAM_QUALITY, "128")
+        .await?;
+    let low_stream = manager.stream("dev.lekis.test.source", "t1").await?;
+    assert_eq!(low_stream.url, "https://media.example.com/t1/low.flac");
+
+    library
+        .set_setting(crate::settings::MOBILE_STREAM_QUALITY, "original")
+        .await?;
+    let lossless_stream = manager.stream("dev.lekis.test.source", "t1").await?;
+    assert_eq!(
+        lossless_stream.url,
+        "https://media.example.com/t1/lossless.flac"
+    );
+
+    // Explicit plugin.stream_quality takes precedence.
+    library
+        .set_setting(PLUGIN_STREAM_QUALITY_SETTING, "normal")
+        .await?;
+    let normal_stream = manager.stream("dev.lekis.test.source", "t1").await?;
+    assert_eq!(
+        normal_stream.url,
+        "https://media.example.com/t1/normal.flac"
+    );
+
+    let _ = fs::remove_dir_all(root);
+    Ok(())
+}
+
+#[tokio::test]
+async fn plugin_manager_wires_artwork_scrobble_metadata_playlist_import_and_open_url() -> Result<()>
+{
+    let root = test_root("capabilities");
+    let pkg = root.join("all-caps");
+    fs::create_dir_all(&pkg)?;
+    fs::write(
+        pkg.join("plugin.json"),
+        r#"{
+            "id": "dev.lekis.test.allcaps",
+            "name": "All Capabilities",
+            "version": "1.0.0",
+            "apiVersion": "1.3",
+            "minAppVersion": "0.1.0",
+            "runtime": "js",
+            "entry": "index.js",
+            "kinds": ["source", "artwork", "metadata", "scrobbler", "playlist_importer"],
+            "permissions": { "network": ["cdn.example.com", "open.example.com"] }
+        }"#,
+    )?;
+    fs::write(
+        pkg.join("index.js"),
+        r#"
+        export async function artwork({ track, minSize }) {
+            if (track.title === "forbidden") {
+                return { url: "https://evil.invalid/cover.jpg" };
+            }
+            if (track.title === "none") return null;
+            return {
+                url: `https://cdn.example.com/art/${encodeURIComponent(track.title)}.jpg`,
+                width: minSize || 1000,
+                height: minSize || 1000,
+                confidence: 0.95,
+            };
+        }
+        export async function scrobble(event) {
+            await host.storage.set("last_scrobble", JSON.stringify(event));
+            await host.openURL("https://open.example.com/scrobble");
+        }
+        export async function metadata({ track }) {
+            return {
+                title: track.title + " (Remastered)",
+                artists: ["Normalized Artist"],
+                album: "Moon Album",
+                year: 2024,
+                genres: ["Electronic", "Ambient"],
+                trackNo: 2,
+                discNo: 1,
+                mbidRecording: "mbid-rec-1",
+                confidence: 0.91,
+            };
+        }
+        export async function playlist({ id }) {
+            return {
+                id,
+                title: "Night Drive",
+                description: "Late-night tracks",
+                artworkUrl: "https://cdn.example.com/pl.jpg",
+                tracks: [
+                    { id: "trk-1", title: "Midnight", artists: ["Synth"], durationMs: 210000, artworkUrl: "https://evil.invalid/ignored.jpg" }
+                ],
+            };
+        }
+        export async function importPlaylist({ url, text }) {
+            return {
+                id: "imp-1",
+                title: url ? "From URL" : "From Text",
+                tracks: [
+                    { title: url || text, artists: ["Importer"], durationMs: 180000 }
+                ],
+            };
+        }
+        export async function album({ id }) {
+            return {
+                id,
+                title: "Full Moon",
+                artists: ["Luna"],
+                year: 2025,
+                artworkUrl: "https://cdn.example.com/album.jpg",
+                tracks: [{ id: "a1", title: "Phase 1", artists: ["Luna"], durationMs: 120000 }],
+            };
+        }
+        export async function artist({ id }) {
+            return {
+                id,
+                name: "Luna",
+                imageUrl: "https://cdn.example.com/artist.jpg",
+                tracks: [{ id: "a1", title: "Phase 1", artists: ["Luna"], durationMs: 120000 }],
+            };
+        }
+        "#,
+    )?;
+
+    let (_, manager) = open_manager(&root);
+    manager.install(&pkg).await?;
+
+    let hint = lekis_enrich::TrackHint {
+        title: "Aurora".into(),
+        artists: vec!["Luna".into()],
+        album: Some("Sky".into()),
+        duration_ms: 200_000,
+        mbid_recording: None,
+        mbid_release: None,
+    };
+
+    // Artwork
+    let art = manager
+        .artwork_from_plugin("dev.lekis.test.allcaps", &hint, Some(600))
+        .await?
+        .unwrap();
+    assert_eq!(art.url, "https://cdn.example.com/art/Aurora.jpg");
+    assert_eq!(art.width, Some(600));
+    assert!((art.confidence - 0.95).abs() < 0.001);
+
+    let fanout_art = manager.artwork_candidates_from_plugins(&hint, None).await?;
+    assert_eq!(fanout_art.len(), 1);
+
+    let forbidden_hint = lekis_enrich::TrackHint {
+        title: "forbidden".into(),
+        ..hint.clone()
+    };
+    assert_eq!(
+        manager
+            .artwork_from_plugin("dev.lekis.test.allcaps", &forbidden_hint, None)
+            .await
+            .unwrap_err()
+            .code,
+        ErrorCode::Unsupported
+    );
+
+    // Scrobble + openURL queue
+    let event = PluginScrobbleEvent {
+        track: hint.clone(),
+        started_at_ms: 1_700_000_000_000,
+        played_ms: 150_000,
+        kind: PluginScrobbleKind::Scrobble,
+    };
+    let outcomes = manager.scrobble_all(&event).await;
+    assert_eq!(outcomes.len(), 1);
+    assert!(outcomes[0].1.is_ok());
+    let pending_urls = manager.take_pending_open_urls();
+    assert_eq!(
+        pending_urls,
+        vec![(
+            "dev.lekis.test.allcaps".to_string(),
+            "https://open.example.com/scrobble".to_string()
+        )]
+    );
+
+    // Metadata
+    let meta = manager.metadata_candidates_from_plugins(&hint).await?;
+    assert_eq!(meta.len(), 1);
+    assert_eq!(meta[0].title.as_deref(), Some("Aurora (Remastered)"));
+    assert_eq!(meta[0].year, Some(2024));
+    assert_eq!(meta[0].genres, vec!["Electronic", "Ambient"]);
+    assert_eq!(meta[0].mbid_recording.as_deref(), Some("mbid-rec-1"));
+
+    // Playlist (note: disallowed track artwork URL is stripped safely)
+    let pl = manager.playlist("dev.lekis.test.allcaps", "pl-42").await?;
+    assert_eq!(pl.id, "pl-42");
+    assert_eq!(pl.title, "Night Drive");
+    assert_eq!(
+        pl.artwork_url.as_deref(),
+        Some("https://cdn.example.com/pl.jpg")
+    );
+    assert_eq!(pl.tracks.len(), 1);
+    assert_eq!(pl.tracks[0].artwork_url, None);
+
+    // ImportPlaylist (URL & text forms)
+    let imp_url = manager
+        .import_playlist("dev.lekis.test.allcaps", "https://cdn.example.com/list/1")
+        .await?;
+    assert_eq!(imp_url.title, "From URL");
+    assert_eq!(imp_url.tracks[0].title, "https://cdn.example.com/list/1");
+
+    let imp_text = manager
+        .import_playlist("dev.lekis.test.allcaps", "Track A - Artist B")
+        .await?;
+    assert_eq!(imp_text.title, "From Text");
+    assert_eq!(imp_text.tracks[0].title, "Track A - Artist B");
+
+    // Album & Artist detail
+    let alb = manager
+        .album_detail("dev.lekis.test.allcaps", "alb-1")
+        .await?;
+    assert_eq!(alb.title, "Full Moon");
+    assert_eq!(alb.year, Some(2025));
+    assert_eq!(alb.tracks.len(), 1);
+
+    let art_detail = manager
+        .artist_detail("dev.lekis.test.allcaps", "art-1")
+        .await?;
+    assert_eq!(art_detail.name, "Luna");
+    assert_eq!(
+        art_detail.image_url.as_deref(),
+        Some("https://cdn.example.com/artist.jpg")
+    );
+
+    let _ = fs::remove_dir_all(root);
+    Ok(())
+}

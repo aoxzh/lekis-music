@@ -203,9 +203,34 @@ impl WasmRuntime {
         self.host.storage_snapshot()
     }
 
+    /// 私有存储自上次恢复或落盘后是否发生过变更。
+    pub fn storage_dirty(&self) -> bool {
+        self.host.storage_dirty()
+    }
+
+    /// 仅在私有存储发生过实质变更时返回 `(revision, snapshot)`。
+    pub fn storage_snapshot_if_dirty(&self) -> Result<Option<(u64, BTreeMap<String, String>)>> {
+        self.host.storage_snapshot_if_dirty()
+    }
+
+    /// 标记指定修订号及之前的存储快照已安全落盘。
+    pub fn mark_storage_flushed(&self, revision: u64) -> Result<()> {
+        self.host.mark_storage_flushed(revision)
+    }
+
     /// 恢复插件私有存储（沿用清单配额检查）。
     pub fn restore_storage(&self, entries: BTreeMap<String, String>) -> Result<()> {
         self.host.restore_storage(entries)
+    }
+
+    /// 注册 `host.openURL` 回调钩子。
+    pub fn set_open_url_handler(&self, handler: Option<crate::js_host::OpenUrlHandler>) {
+        self.host.set_open_url_handler(handler);
+    }
+
+    /// 取出未绑定回调时暂存的已校验 HTTPS URL 队列。
+    pub fn take_pending_open_urls(&self) -> Vec<String> {
+        self.host.take_pending_open_urls()
     }
 
     /// 更新当前界面的多语言翻译词典。
@@ -684,6 +709,39 @@ fn build_linker(engine: &Engine) -> Linker<WasmStoreState> {
         },
     );
 
+    let _ = linker.func_wrap(
+        "lekis",
+        "open_url",
+        |mut caller: Caller<'_, WasmStoreState>,
+         ptr: i32,
+         len: i32|
+         -> std::result::Result<i32, wasmi::Error> {
+            caller.data().check_deadline()?;
+            let url = read_guest_string(&mut caller, ptr, len)?;
+            Ok(if caller.data().host.open_url(&url).is_ok() {
+                0
+            } else {
+                -1
+            })
+        },
+    );
+
+    let _ = linker.func_wrap(
+        "lekis",
+        "crypto_sha256",
+        |mut caller: Caller<'_, WasmStoreState>,
+         ptr: i32,
+         len: i32|
+         -> std::result::Result<i64, wasmi::Error> {
+            caller.data().check_deadline()?;
+            let input = read_guest_string(&mut caller, ptr, len)?;
+            match caller.data().host.crypto_sha256(&input, false) {
+                Ok(hex) => write_guest_bytes(&mut caller, hex.as_bytes()),
+                Err(_) => Ok(0),
+            }
+        },
+    );
+
     linker
 }
 
@@ -733,11 +791,7 @@ mod tests {
     impl HttpTransport for MockTransport {
         fn fetch(&self, request: HttpRequest) -> std::result::Result<HttpResponse, HostError> {
             self.seen.lock().unwrap().push(request.url);
-            Ok(HttpResponse {
-                status: 200,
-                headers: BTreeMap::new(),
-                text: r#"{"ok":true}"#.into(),
-            })
+            Ok(HttpResponse::text(200, BTreeMap::new(), r#"{"ok":true}"#))
         }
     }
 
@@ -930,5 +984,51 @@ mod tests {
             .await
             .unwrap_err();
         assert_eq!(mem_err.code, ErrorCode::Plugin);
+    }
+
+    #[tokio::test]
+    async fn wasm_example_plugin_matches_wat_and_returns_lrc_lyrics() {
+        let example_dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../../plugin-sdk/examples/wasm-lyrics");
+        let manifest_raw = std::fs::read_to_string(example_dir.join("plugin.json")).unwrap();
+        let manifest = PluginManifest::parse(&manifest_raw).unwrap();
+        assert_eq!(manifest.id, "dev.lekis.example.wasm-lyrics");
+        assert_eq!(manifest.runtime, crate::RuntimeKind::Wasm);
+
+        let wat_src = std::fs::read_to_string(example_dir.join("plugin.wat")).unwrap();
+        let expected_wasm = wat::parse_str(&wat_src).unwrap();
+        let actual_wasm = std::fs::read(example_dir.join("plugin.wasm")).unwrap();
+        assert_eq!(
+            actual_wasm, expected_wasm,
+            "plugin.wasm must stay compiled in sync with plugin.wat"
+        );
+
+        let perms = Permissions::new(&manifest.permissions, &[]);
+        let rt = WasmRuntime::load(manifest, perms, &actual_wasm).unwrap();
+        assert_eq!(rt.capabilities(), &[Capability::Lyrics]);
+
+        let result = rt
+            .call(
+                Capability::Lyrics,
+                json!({
+                    "track": {
+                        "title": "Moonlight",
+                        "artists": ["Lekis"],
+                        "durationMs": 180000
+                    }
+                }),
+            )
+            .await
+            .unwrap();
+        assert_eq!(result["format"], "lrc");
+        assert!(result["content"]
+            .as_str()
+            .unwrap()
+            .contains("Moonlight over Lekis"));
+        assert!(result["content"]
+            .as_str()
+            .unwrap()
+            .contains("Powered by WebAssembly"));
+        assert_eq!(result["confidence"], 0.9);
     }
 }

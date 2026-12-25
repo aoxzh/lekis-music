@@ -692,6 +692,21 @@ impl RuleRuntime {
         self.host.storage_snapshot()
     }
 
+    /// 私有存储自上次恢复或落盘后是否发生过变更。
+    pub fn storage_dirty(&self) -> bool {
+        self.host.storage_dirty()
+    }
+
+    /// 仅在私有存储发生过实质变更时返回 `(revision, snapshot)`。
+    pub fn storage_snapshot_if_dirty(&self) -> Result<Option<(u64, BTreeMap<String, String>)>> {
+        self.host.storage_snapshot_if_dirty()
+    }
+
+    /// 标记指定修订号及之前的存储快照已安全落盘。
+    pub fn mark_storage_flushed(&self, revision: u64) -> Result<()> {
+        self.host.mark_storage_flushed(revision)
+    }
+
     /// 注入多语言词条。
     pub fn set_translations(&self, values: BTreeMap<String, String>) -> Result<()> {
         self.host.set_translations(values)
@@ -2192,11 +2207,11 @@ mod tests {
     }
 
     fn ok_json(body: Value) -> HttpResponse {
-        HttpResponse {
-            status: 200,
-            headers: BTreeMap::from([("content-type".into(), "application/json".into())]),
-            text: body.to_string(),
-        }
+        HttpResponse::text(
+            200,
+            BTreeMap::from([("content-type".into(), "application/json".into())]),
+            body.to_string(),
+        )
     }
 
     #[tokio::test]
@@ -2409,11 +2424,11 @@ mod tests {
         let perms = Permissions::new(&manifest.permissions, &[]);
         let transport = Arc::new(MockTransport {
             handler: Box::new(|_| {
-                Ok(HttpResponse {
-                    status: 200,
-                    headers: BTreeMap::new(),
-                    text: r#"<ul><li data-id="42"><a href="/42">Rock &amp; Roll </a><span> The Band </span></li></ul>"#.into(),
-                })
+                Ok(HttpResponse::text(
+                    200,
+                    BTreeMap::new(),
+                    r#"<ul><li data-id="42"><a href="/42">Rock &amp; Roll </a><span> The Band </span></li></ul>"#,
+                ))
             }),
         });
         let runtime = RuleRuntime::load_with_transport(manifest, perms, spec, transport).unwrap();

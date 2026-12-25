@@ -22,10 +22,11 @@ use crate::opensubsonic;
 use crate::params::Params;
 use crate::AppState;
 use axum::extract::{Request, State};
-use axum::http::{HeaderMap, StatusCode};
+use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 use axum::Json;
+use base64::Engine as _;
 use lekis_types::{LekisError, Result};
 use serde_json::json;
 
@@ -119,6 +120,22 @@ impl AuthConfig {
         }
         if let Some(token) = header_value(headers, API_TOKEN_HEADER) {
             if secret_eq(token, &self.api_token) {
+                return true;
+            }
+        }
+        false
+    }
+
+    /// Web 管理面板鉴权：支持 Bearer / `X-Lekis-Token` 或 HTTP Basic Auth（Subsonic 账号密码或 API token）。
+    pub(crate) fn check_admin(&self, headers: &HeaderMap) -> bool {
+        if self.check_api(headers) {
+            return true;
+        }
+        if let Some((user, pass)) = basic_credentials(headers) {
+            if secret_eq(&user, &self.subsonic_user) && secret_eq(&pass, &self.subsonic_password) {
+                return true;
+            }
+            if secret_eq(&pass, &self.api_token) {
                 return true;
             }
         }
@@ -247,6 +264,21 @@ fn bearer_token(headers: &HeaderMap) -> Option<&str> {
     }
 }
 
+/// 取 `Authorization: Basic <base64(user:pass)>` 里的账号密码。
+fn basic_credentials(headers: &HeaderMap) -> Option<(String, String)> {
+    let value = header_value(headers, "authorization")?;
+    let (scheme, encoded) = value.split_once(' ')?;
+    if !scheme.eq_ignore_ascii_case("basic") {
+        return None;
+    }
+    let decoded = base64::engine::general_purpose::STANDARD
+        .decode(encoded.trim())
+        .ok()?;
+    let text = String::from_utf8(decoded).ok()?;
+    let (user, pass) = text.split_once(':')?;
+    Some((user.to_string(), pass.to_string()))
+}
+
 /// 常量时间比较，避免 token 逐字节比较泄漏长度以外的信息（长度不同直接返回）。
 fn secret_eq(a: &str, b: &str) -> bool {
     let (a, b) = (a.as_bytes(), b.as_bytes());
@@ -297,6 +329,33 @@ pub(crate) async fn require_api_token(
         })),
     )
         .into_response()
+}
+
+/// Web 管理面板（`/` 与 `/admin/*`）鉴权中间件。
+///
+/// 接受 `Authorization: Bearer <LEKIS_API_TOKEN>`、`X-Lekis-Token` 或浏览器原生
+/// HTTP Basic Auth（Subsonic 用户名与密码，或密码填 API token）。
+pub(crate) async fn require_admin_auth(
+    State(state): State<AppState>,
+    request: Request,
+    next: Next,
+) -> Response {
+    if state.auth.check_admin(request.headers()) {
+        return next.run(request).await;
+    }
+    let mut response = (
+        StatusCode::UNAUTHORIZED,
+        Json(json!({
+            "code": "auth",
+            "message": "authentication required: use HTTP Basic (Subsonic user/password), Bearer token, or X-Lekis-Token",
+        })),
+    )
+        .into_response();
+    response.headers_mut().insert(
+        header::WWW_AUTHENTICATE,
+        HeaderValue::from_static("Basic realm=\"lekis-node\", charset=\"UTF-8\""),
+    );
+    response
 }
 
 /// `/rest/*` 中间件：Subsonic 认证 + `POST` `application/x-www-form-urlencoded` 表单与

@@ -132,11 +132,11 @@ mod tests {
     impl HttpTransport for Transport {
         fn fetch(&self, _: HttpRequest) -> Result<HttpResponse, HostError> {
             std::thread::sleep(self.delay);
-            Ok(HttpResponse {
-                status: 200,
-                headers: BTreeMap::from([("X-Example".into(), "yes".into())]),
-                text: r#"{"ok":true}"#.into(),
-            })
+            Ok(HttpResponse::text(
+                200,
+                BTreeMap::from([("X-Example".into(), "yes".into())]),
+                r#"{"ok":true}"#,
+            ))
         }
     }
     fn load(source: &str, delay: Duration) -> JsRuntime {
