@@ -273,7 +273,9 @@ void main() {
       expect(find.text('Keyboard Shortcuts'), findsOneWidget);
       expect(find.text('Playback'), findsOneWidget);
       expect(find.text('Navigation & Modes'), findsOneWidget);
-      expect(find.text('Open Quick Command Palette'), findsOneWidget);
+      expect(find.text('Global System Hotkeys'), findsOneWidget);
+      expect(find.text('Open Command Palette'), findsOneWidget);
+      expect(find.text('Customize'), findsOneWidget);
 
       await tester.tap(find.text('Got it'));
       await tester.pumpAndSettle();
