@@ -127,7 +127,6 @@ class _LekisTabBarState extends State<LekisTabBar> {
       child: LekisGlassCapsule(
         key: LekisTabBar.flatSurfaceKey,
         radius: LekisTabBarTokens.height / 2,
-        flat: true,
         child: _slots(context, reduced),
       ),
     );

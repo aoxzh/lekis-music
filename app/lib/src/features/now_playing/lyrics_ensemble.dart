@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../l10n/app_l10n.dart';
+import '../../theme/tokens.dart';
 import '../player/player_providers.dart';
 import 'lyric_typography.dart';
 import 'lyrics_parser.dart';
@@ -143,9 +144,9 @@ class _EnsembleLyricsState extends ConsumerState<EnsembleLyrics> {
           : Alignment.centerLeft,
       child: Material(
         color: Colors.transparent,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(LekisRadius.button),
         child: InkWell(
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(LekisRadius.button),
           onTap: () => ref.read(playerActionsProvider).seek(cue.line.startMs),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),

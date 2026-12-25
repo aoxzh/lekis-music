@@ -349,7 +349,6 @@ void main() {
     // Same flat elevated capsule material as the tab bar.
     final capsule = tester.widget<LekisGlassCapsule>(card);
     expect(capsule.radius, LekisRadius.miniPlayer);
-    expect(capsule.flat, isTrue);
     expect(
       find.descendant(of: card, matching: find.byType(BackdropFilter)),
       findsNothing,

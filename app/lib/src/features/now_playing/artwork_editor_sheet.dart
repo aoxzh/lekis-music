@@ -661,7 +661,9 @@ class _ArtworkCandidateTile extends StatelessWidget {
                       ),
                       decoration: BoxDecoration(
                         color: Colors.black.withValues(alpha: 0.65),
-                        borderRadius: BorderRadius.circular(6),
+                        borderRadius: BorderRadius.circular(
+                          LekisRadius.artworkList,
+                        ),
                       ),
                       child: Text(
                         sizeText == null

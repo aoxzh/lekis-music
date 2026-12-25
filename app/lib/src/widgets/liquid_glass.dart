@@ -12,18 +12,10 @@ class LekisGlassCapsule extends StatelessWidget {
     super.key,
     required this.radius,
     required this.child,
-    @Deprecated('Ignored; floating chrome is always flat Material 3.')
-    this.flat = true,
-    @Deprecated('Ignored; liquid glass lens has been removed.')
-    this.enableLens = false,
   });
 
   final double radius;
   final Widget child;
-  @Deprecated('Ignored; floating chrome is always flat Material 3.')
-  final bool flat;
-  @Deprecated('Ignored; liquid glass lens has been removed.')
-  final bool enableLens;
 
   @override
   Widget build(BuildContext context) {
@@ -47,16 +39,12 @@ class LekisGlassPill extends StatelessWidget {
     required this.child,
     this.onTap,
     this.accent = false,
-    @Deprecated('Ignored; floating chrome is always flat Material 3.')
-    this.flat = true,
     this.radius = LekisRadius.pill,
   });
 
   final Widget child;
   final VoidCallback? onTap;
   final bool accent;
-  @Deprecated('Ignored; floating chrome is always flat Material 3.')
-  final bool flat;
   final double radius;
 
   @override

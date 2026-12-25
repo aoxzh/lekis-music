@@ -1,6 +1,6 @@
 // Unified Material 3 interactive controls used across mobile and desktop so
-// switches, segmented controls, chips and action buttons stay visually
-// cohesive everywhere in the app.
+// switches, segmented controls and chips stay visually cohesive everywhere in
+// the app.
 
 import 'package:material_ui/material_ui.dart';
 
@@ -159,38 +159,5 @@ class LekisChoiceChip extends StatelessWidget {
       selected: selected,
       onSelected: onSelected,
     );
-  }
-}
-
-/// Primary / secondary action button backed by Material 3
-/// [FilledButton.icon] / [FilledButton.tonalIcon].
-@Deprecated('Use FilledButton.icon or FilledButton.tonalIcon directly.')
-class LekisActionButton extends StatelessWidget {
-  const LekisActionButton({
-    super.key,
-    required this.icon,
-    required this.label,
-    required this.onPressed,
-    this.prominent = true,
-  });
-
-  final IconData icon;
-  final String label;
-  final VoidCallback? onPressed;
-  final bool prominent;
-
-  @override
-  Widget build(BuildContext context) {
-    return prominent
-        ? FilledButton.icon(
-            onPressed: onPressed,
-            icon: Icon(icon),
-            label: Text(label),
-          )
-        : FilledButton.tonalIcon(
-            onPressed: onPressed,
-            icon: Icon(icon),
-            label: Text(label),
-          );
   }
 }

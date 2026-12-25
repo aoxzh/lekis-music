@@ -513,7 +513,7 @@ void main() {
     expect(find.bySemanticsLabel('下一句'), findsOneWidget);
     semantics.dispose();
 
-    await tester.tap(find.widgetWithText(ActionChip, '回到当前'));
+    await tester.tap(find.widgetWithText(LekisChoiceChip, '回到当前'));
     await tester.pump();
     expect(find.text('回到当前'), findsNothing);
     // 浏览计时器已取消，不会留下挂起的 Timer。

@@ -107,7 +107,9 @@ class PlayerBar extends ConsumerWidget {
                   dimension: artSize,
                   child: const CurrentArtwork(radius: LekisRadius.artworkList),
                 ),
-                const SizedBox(width: LekisSpacing.md),
+                SizedBox(
+                  width: compactBar ? LekisSpacing.sm : LekisSpacing.md,
+                ),
                 const Flexible(child: CurrentTrackText()),
               ],
             ),

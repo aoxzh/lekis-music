@@ -105,7 +105,6 @@ void main() {
     final capsule = tester.widget<LekisGlassCapsule>(
       find.byKey(MiniPlayerFace.cardKey),
     );
-    expect(capsule.flat, isTrue);
     expect(capsule.radius, LekisRadius.miniPlayer);
     expect(find.byType(BackdropFilter), findsNothing);
   });
