@@ -47,12 +47,12 @@ class _ComposersDecadesPageState extends ConsumerState<ComposersDecadesPage>
     final l10n = context.l10n;
     return Scaffold(
       appBar: AppBar(
-        title: Text(l10n.pick('作曲家与年代', 'Composers & Decades')),
+        title: Text(l10n.arb.libraryComposersDecades),
         bottom: TabBar(
           controller: _tabs,
           tabs: [
-            Tab(text: l10n.pick('作曲家', 'Composers')),
-            Tab(text: l10n.pick('年代', 'Decades')),
+            Tab(text: l10n.arb.libraryComposers),
+            Tab(text: l10n.arb.libraryDecades),
           ],
         ),
       ),
@@ -84,10 +84,7 @@ class _ComposersTab extends ConsumerWidget {
             child: Padding(
               padding: const EdgeInsets.all(LekisSpacing.xl),
               child: Text(
-                l10n.pick(
-                  '曲库中暂无带作曲家（Composer）标签的曲目',
-                  'No tracks with Composer metadata in your library yet',
-                ),
+                l10n.arb.libraryNoTracksWithComposerMetadata,
                 textAlign: TextAlign.center,
               ),
             ),
@@ -116,12 +113,7 @@ class _ComposersTab extends ConsumerWidget {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
               ),
-              subtitle: Text(
-                l10n.pick(
-                  '${item.trackCount} 首曲目',
-                  '${item.trackCount} tracks',
-                ),
-              ),
+              subtitle: Text(l10n.arb.libraryTracks(item.trackCount)),
               trailing: const Icon(Icons.chevron_right_rounded),
               onTap: () => Navigator.of(context)
                   .push(ClassicalComposerWorksPage.route(composer: item.name)),
@@ -153,10 +145,7 @@ class _DecadesTab extends ConsumerWidget {
             child: Padding(
               padding: const EdgeInsets.all(LekisSpacing.xl),
               child: Text(
-                l10n.pick(
-                  '曲库中暂无带年份标签的曲目',
-                  'No tracks with Year metadata in your library yet',
-                ),
+                l10n.arb.libraryNoTracksWithYearMetadata,
                 textAlign: TextAlign.center,
               ),
             ),
@@ -209,10 +198,7 @@ class _DecadesTab extends ConsumerWidget {
                             ?.copyWith(fontWeight: FontWeight.w700),
                       ),
                       Text(
-                        l10n.pick(
-                          '${item.trackCount} 首曲目',
-                          '${item.trackCount} tracks',
-                        ),
+                        l10n.arb.libraryTracks(item.trackCount),
                         style: Theme.of(context).textTheme.bodySmall?.copyWith(
                           color: context.lekisColors.onSurfaceVariant,
                         ),
@@ -294,12 +280,12 @@ class _FilteredTracksPageState extends ConsumerState<_FilteredTracksPage> {
                       FilledButton.icon(
                         onPressed: () => actions.playRows(rows),
                         icon: const Icon(Icons.play_arrow_rounded),
-                        label: Text(l10n.pick('播放全部', 'Play all')),
+                        label: Text(l10n.arb.homePlayAll),
                       ),
                       OutlinedButton.icon(
                         onPressed: () => actions.playRows(rows, shuffle: true),
                         icon: const Icon(Icons.shuffle_rounded),
-                        label: Text(l10n.pick('随机播放', 'Shuffle')),
+                        label: Text(l10n.arb.playlistShufflePlay),
                       ),
                     ],
                   ),

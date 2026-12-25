@@ -218,17 +218,14 @@ class _MiniPlayerState extends ConsumerState<MiniPlayer>
         key: const ValueKey('mini-player.semantics'),
         container: true,
         button: true,
-        label: context.l10n.pick(
-          '迷你播放器，轻点打开正在播放，左右滑动切歌',
-          'Mini player, tap to open Now Playing, swipe left or right to skip',
-        ),
+        label: context.l10n.arb.playerMiniPlayerTapToOpen,
         onTap: () => openNowPlaying(context),
         customSemanticsActions: {
           CustomSemanticsAction(
-            label: context.l10n.pick('上一首', 'Previous'),
+            label: context.l10n.arb.nowPlayingPrevious,
           ): () =>
               ref.read(playerActionsProvider).previous(),
-          CustomSemanticsAction(label: context.l10n.pick('下一首', 'Next')): () =>
+          CustomSemanticsAction(label: context.l10n.arb.nowPlayingNext2): () =>
               ref.read(playerActionsProvider).next(),
         },
         child: GestureDetector(
@@ -416,7 +413,7 @@ class _MiniProgressBar extends ConsumerWidget {
     final progress = ref.watch(progressProvider);
     final colors = context.lekisColors;
     return Semantics(
-      label: context.l10n.pick('播放进度', 'Playback progress'),
+      label: context.l10n.arb.playerPlaybackProgress,
       value: '${(progress * 100).round()}%',
       child: SizedBox(
         height: LekisSpacing.xxs,

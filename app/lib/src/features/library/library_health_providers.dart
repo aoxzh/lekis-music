@@ -45,11 +45,11 @@ enum HealthTabKind {
   final HealthIssueKindDto kind;
 
   String get label => switch (this) {
-    HealthTabKind.missingCover => L10n.tr('缺封面', 'Missing Artwork'),
-    HealthTabKind.missingLyrics => L10n.tr('缺歌词', 'Missing Lyrics'),
-    HealthTabKind.missingTags => L10n.tr('无标签', 'Missing Tags'),
-    HealthTabKind.fakeLossless => L10n.tr('疑似假无损', 'Suspected Fake Lossless'),
-    HealthTabKind.unreadable => L10n.tr('损坏 / 不可读', 'Unreadable Files'),
+    HealthTabKind.missingCover => L10n.arb.libraryMissingArtwork,
+    HealthTabKind.missingLyrics => L10n.arb.libraryMissingLyrics,
+    HealthTabKind.missingTags => L10n.arb.libraryMissingTags,
+    HealthTabKind.fakeLossless => L10n.arb.librarySuspectedFakeLossless,
+    HealthTabKind.unreadable => L10n.arb.libraryUnreadableFiles,
   };
 }
 

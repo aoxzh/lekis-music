@@ -131,9 +131,9 @@ class _EnsembleLyricsState extends ConsumerState<EnsembleLyrics> {
         ? TextAlign.end
         : TextAlign.start;
     final label = cue.backing
-        ? [context.l10n.pick('和声', 'Backing'), ?cue.voice].join(' · ')
+        ? [context.l10n.arb.nowPlayingBacking, ?cue.voice].join(' · ')
         : cue.together
-        ? {context.l10n.pick('合唱', 'Chorus'), ?cue.voice}.join(' · ')
+        ? {context.l10n.arb.nowPlayingChorus, ?cue.voice}.join(' · ')
         : cue.voice;
     return Align(
       alignment: centered
@@ -268,10 +268,7 @@ class _EnsembleLyricsState extends ConsumerState<EnsembleLyrics> {
                     onPressed: () =>
                         ref.read(playerActionsProvider).seek(next.line.startMs),
                     child: Text(
-                      context.l10n.pick(
-                        '下一句 · ${next.line.text}',
-                        'Next · ${next.line.text}',
-                      ),
+                      context.l10n.arb.nowPlayingNext(next.line.text),
                       style: Theme.of(context).textTheme.labelLarge?.copyWith(
                         color: Theme.of(context).colorScheme.onSurfaceVariant,
                       ),

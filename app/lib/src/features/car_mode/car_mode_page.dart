@@ -137,7 +137,7 @@ class _CarModePageState extends ConsumerState<CarModePage> {
                 onPressed: () => Navigator.of(context).pop(),
                 icon: const Icon(Icons.arrow_back_rounded, size: 28),
                 label: Text(
-                  l10n.pick('退出', 'Exit'),
+                  l10n.arb.carModeExit,
                   maxLines: 1,
                   softWrap: false,
                   style: const TextStyle(
@@ -154,7 +154,7 @@ class _CarModePageState extends ConsumerState<CarModePage> {
                 const SizedBox(width: 10),
                 Flexible(
                   child: Text(
-                    l10n.pick('月兔车机模式', 'Lekis Car Mode'),
+                    l10n.arb.carModeLekisCarMode,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
@@ -169,7 +169,7 @@ class _CarModePageState extends ConsumerState<CarModePage> {
               Padding(
                 padding: const EdgeInsets.only(right: 16),
                 child: IconButton.filledTonal(
-                  tooltip: l10n.pick('刷新列表', 'Refresh'),
+                  tooltip: l10n.arb.carModeRefresh,
                   iconSize: 28,
                   constraints: const BoxConstraints(
                     minWidth: 56,
@@ -207,17 +207,17 @@ class _CarModePageState extends ConsumerState<CarModePage> {
     final l10n = context.l10n;
     final actions = ref.read(playerActionsProvider);
     final tabs = [
-      (_CarBrowseTab.recent, Icons.history_rounded, l10n.pick('最近', 'Recent')),
-      (_CarBrowseTab.loved, Icons.favorite_rounded, l10n.pick('喜欢', 'Liked')),
+      (_CarBrowseTab.recent, Icons.history_rounded, l10n.arb.radioTabRecent),
+      (_CarBrowseTab.loved, Icons.favorite_rounded, l10n.arb.carModeLiked),
       (
         _CarBrowseTab.playlists,
         Icons.queue_music_rounded,
-        l10n.pick('歌单', 'Playlists'),
+        l10n.arb.navPlaylists,
       ),
       (
         _CarBrowseTab.queue,
         Icons.format_list_bulleted_rounded,
-        l10n.pick('队列', 'Queue'),
+        l10n.arb.carModeQueue,
       ),
     ];
 
@@ -286,7 +286,7 @@ class _CarModePageState extends ConsumerState<CarModePage> {
     if (_playlists.isEmpty) {
       return Center(
         child: Text(
-          context.l10n.pick('暂无歌单', 'No playlists'),
+          context.l10n.arb.carModeNoPlaylists,
           style: const TextStyle(fontSize: 20, color: Colors.white54),
         ),
       );
@@ -333,7 +333,7 @@ class _CarModePageState extends ConsumerState<CarModePage> {
                           ),
                         ),
                         Text(
-                          '${pl.trackCount} ${context.l10n.pick('首', 'tracks')}',
+                          context.l10n.arb.playerTracks(pl.trackCount),
                           style: const TextStyle(
                             fontSize: 15,
                             color: Colors.white60,
@@ -360,7 +360,7 @@ class _CarModePageState extends ConsumerState<CarModePage> {
     if (_tracks.isEmpty) {
       return Center(
         child: Text(
-          context.l10n.pick('暂无曲目', 'No tracks'),
+          context.l10n.arb.carModeNoTracks,
           style: const TextStyle(fontSize: 20, color: Colors.white54),
         ),
       );

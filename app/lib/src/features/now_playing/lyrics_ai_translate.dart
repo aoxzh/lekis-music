@@ -104,10 +104,7 @@ class _LyricsAiTranslateButtonState
       if (mounted && !result.fromCache) {
         showFeatureSnack(
           context,
-          L10n.tr(
-            '翻译完成（${result.model}，已缓存）',
-            'Translated (${result.model}, cached)',
-          ),
+          L10n.arb.nowPlayingTranslatedCached(result.model),
         );
       }
     } catch (e) {
@@ -115,10 +112,7 @@ class _LyricsAiTranslateButtonState
         final reason = describeCoreErrorDetail(e);
         showFeatureSnack(
           context,
-          L10n.tr(
-            'AI 翻译失败（可在设置 → 高级 → AI 歌词翻译 中配置）：$reason',
-            'AI translation failed (configure in Settings → Advanced → AI Lyrics Translation): $reason',
-          ),
+          L10n.arb.nowPlayingAiTranslationFailedConfigureIn(reason),
         );
       }
     } finally {
@@ -143,19 +137,22 @@ class _LyricsAiTranslateButtonState
       items: [
         PopupMenuItem(
           value: '__retranslate__',
-          child: Text(l10n.pick('重新翻译', 'Re-translate')),
+          child: Text(l10n.arb.nowPlayingReTranslate),
         ),
         for (final (code, zh, en) in kLyricsTargetLanguages.take(5))
           PopupMenuItem(
             value: 'lang:$code',
             child: Text(
-              l10n.pick('译为 $zh ($code)', 'Translate to $en ($code)'),
+              l10n.arb.nowPlayingTranslateToLang(
+                lyricsTargetLanguageName(l10n, code, zh, en),
+                code,
+              ),
             ),
           ),
         const PopupMenuDivider(),
         PopupMenuItem(
           value: '__settings__',
-          child: Text(l10n.pick('AI 翻译设置…', 'Translation Settings…')),
+          child: Text(l10n.arb.nowPlayingTranslationSettings),
         ),
       ],
     );
@@ -177,18 +174,9 @@ class _LyricsAiTranslateButtonState
     final fg = widget.active ? colors.accent : colors.onSurfaceVariant;
     final tooltip = widget.hasCached
         ? (widget.active
-              ? l10n.pick(
-                  '隐藏 AI 翻译（长按更多）',
-                  'Hide AI translation (hold for menu)',
-                )
-              : l10n.pick(
-                  '显示 AI 翻译（长按更多）',
-                  'Show AI translation (hold for menu)',
-                ))
-        : l10n.pick(
-            'AI 翻译歌词（长按选语言/设置）',
-            'AI translate lyrics (hold for options)',
-          );
+              ? l10n.arb.nowPlayingHideAiTranslationHoldFor
+              : l10n.arb.nowPlayingShowAiTranslationHoldFor)
+        : l10n.arb.nowPlayingAiTranslateLyricsHoldFor;
 
     return Tooltip(
       message: tooltip,

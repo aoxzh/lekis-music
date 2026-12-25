@@ -111,8 +111,8 @@ class _PluginBrowsePageState extends ConsumerState<PluginBrowsePage> {
           if (widget.path.isNotEmpty)
             IconButton(
               tooltip: subscribed
-                  ? l10n.pick('取消订阅', 'Unsubscribe')
-                  : l10n.pick('订阅', 'Subscribe'),
+                  ? l10n.arb.podcastUnsubscribe
+                  : l10n.arb.podcastSubscribe,
               icon: Icon(subscribed ? Icons.bookmark : Icons.bookmark_border),
               onPressed: saved?.hasValue == true && (subscribed || page != null)
                   ? () async {
@@ -133,7 +133,7 @@ class _PluginBrowsePageState extends ConsumerState<PluginBrowsePage> {
                   : null,
             ),
           IconButton(
-            tooltip: l10n.pick('刷新目录', 'Refresh collection'),
+            tooltip: l10n.arb.pluginRefreshCollection,
             icon: const Icon(Icons.refresh),
             onPressed: () {
               setState(() {
@@ -170,9 +170,7 @@ class _PluginBrowsePageState extends ConsumerState<PluginBrowsePage> {
                 }.values.toList();
                 final next = _loadedCursors.isEmpty ? page.next : _cursor;
                 if (folders.isEmpty && tracks.isEmpty && next == null) {
-                  return LekisEmptyState(
-                    title: l10n.pick('暂无内容', 'No music here yet'),
-                  );
+                  return LekisEmptyState(title: l10n.arb.pluginNoMusicHereYet);
                 }
                 return ListView(
                   padding: EdgeInsets.fromLTRB(
@@ -228,7 +226,7 @@ class _PluginBrowsePageState extends ConsumerState<PluginBrowsePage> {
                                     strokeWidth: 2,
                                   ),
                                 )
-                              : Text(l10n.pick('加载更多', 'Load more')),
+                              : Text(l10n.arb.pluginLoadMore),
                         ),
                       ),
                   ],

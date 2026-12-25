@@ -128,14 +128,8 @@ class _EnrichProvidersPageState extends ConsumerState<EnrichProvidersPage> {
     final action = await showLekisPanel<String>(
       context,
       builder: (dialog) => LekisPanel(
-        title: l10n.pick(
-          '配置 ${info.name} API Key',
-          'Configure ${info.name} API Key',
-        ),
-        subtitle: l10n.pick(
-          '密钥仅加密存入系统钥匙串，绝不写入明文配置或回显。',
-          'Stored encrypted in the OS credential store; never saved in plaintext or displayed back.',
-        ),
+        title: l10n.arb.settingsConfigureApiKey(info.name),
+        subtitle: l10n.arb.settingsStoredEncryptedInTheOs,
         body: TextField(
           key: const ValueKey('enrich-provider.key-field'),
           controller: controller,
@@ -147,8 +141,8 @@ class _EnrichProvidersPageState extends ConsumerState<EnrichProvidersPage> {
                 ? 'Personal Access Token'
                 : 'API Key',
             hintText: info.hasKey
-                ? l10n.pick('输入新密钥以覆盖', 'Enter a new key to replace')
-                : l10n.pick('粘贴你的 API Key', 'Paste your API key'),
+                ? l10n.arb.settingsEnterANewKeyTo
+                : l10n.arb.settingsPasteYourApiKey,
           ),
         ),
         actions: [
@@ -156,17 +150,17 @@ class _EnrichProvidersPageState extends ConsumerState<EnrichProvidersPage> {
             TextButton(
               onPressed: () => Navigator.of(dialog).pop('__delete__'),
               child: Text(
-                l10n.pick('清除密钥', 'Clear Key'),
+                l10n.arb.settingsClearKey,
                 style: TextStyle(color: context.lekisColors.danger),
               ),
             ),
           TextButton(
             onPressed: () => Navigator.of(dialog).pop(),
-            child: Text(l10n.pick('取消', 'Cancel')),
+            child: Text(l10n.arb.actionCancel),
           ),
           FilledButton(
             onPressed: () => Navigator.of(dialog).pop(controller.text.trim()),
-            child: Text(l10n.pick('保存', 'Save')),
+            child: Text(l10n.arb.actionSave),
           ),
         ],
       ),
@@ -210,21 +204,16 @@ class _EnrichProvidersPageState extends ConsumerState<EnrichProvidersPage> {
     final confirm = await showLekisPanel<bool>(
       context,
       builder: (dialog) => LekisPanel(
-        title: l10n.pick('删除自定义源', 'Delete Custom API'),
-        body: Text(
-          l10n.pick(
-            '确定删除「$name」及其保存的密钥吗？',
-            'Delete "$name" and its saved secret?',
-          ),
-        ),
+        title: l10n.arb.settingsDeleteCustomApi,
+        body: Text(l10n.arb.settingsDeleteAndItsSavedSecret(name)),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(dialog).pop(false),
-            child: Text(l10n.pick('取消', 'Cancel')),
+            child: Text(l10n.arb.actionCancel),
           ),
           FilledButton(
             onPressed: () => Navigator.of(dialog).pop(true),
-            child: Text(l10n.pick('删除', 'Delete')),
+            child: Text(l10n.arb.playlistDelete),
           ),
         ],
       ),
@@ -283,7 +272,7 @@ class _EnrichProvidersPageState extends ConsumerState<EnrichProvidersPage> {
 
           final colors = dialogContext.lekisColors;
           return LekisPanel(
-            title: l10n.pick('测试 ${info.name}', 'Test ${info.name}'),
+            title: l10n.arb.settingsTest(info.name),
             body: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -291,14 +280,14 @@ class _EnrichProvidersPageState extends ConsumerState<EnrichProvidersPage> {
                 TextField(
                   controller: titleCtrl,
                   decoration: InputDecoration(
-                    labelText: l10n.pick('歌曲名', 'Track Title'),
+                    labelText: l10n.arb.settingsTrackTitle,
                   ),
                 ),
                 const SizedBox(height: LekisSpacing.sm),
                 TextField(
                   controller: artistCtrl,
                   decoration: InputDecoration(
-                    labelText: l10n.pick('艺人', 'Artist'),
+                    labelText: l10n.arb.cmdPaletteArtist,
                   ),
                 ),
                 if (info.kind == 'artwork') ...[
@@ -306,7 +295,7 @@ class _EnrichProvidersPageState extends ConsumerState<EnrichProvidersPage> {
                   TextField(
                     controller: albumCtrl,
                     decoration: InputDecoration(
-                      labelText: l10n.pick('专辑（可选）', 'Album (optional)'),
+                      labelText: l10n.arb.nowPlayingAlbumOptional,
                     ),
                   ),
                 ],
@@ -324,14 +313,11 @@ class _EnrichProvidersPageState extends ConsumerState<EnrichProvidersPage> {
                         children: [
                           Text(
                             outcome!.ok
-                                ? l10n.pick(
-                                    '成功 · ${outcome!.elapsedMs} ms · 命中 ${outcome!.matchCount} 条',
-                                    'OK · ${outcome!.elapsedMs} ms · ${outcome!.matchCount} matches',
+                                ? l10n.arb.settingsOkMsMatches(
+                                    outcome!.elapsedMs,
+                                    outcome!.matchCount,
                                   )
-                                : l10n.pick(
-                                    '失败 · ${outcome!.elapsedMs} ms',
-                                    'Failed · ${outcome!.elapsedMs} ms',
-                                  ),
+                                : l10n.arb.settingsFailedMs(outcome!.elapsedMs),
                             style: TextStyle(
                               fontWeight: FontWeight.w600,
                               color: outcome!.ok
@@ -370,7 +356,7 @@ class _EnrichProvidersPageState extends ConsumerState<EnrichProvidersPage> {
             actions: [
               TextButton(
                 onPressed: () => Navigator.of(dialog).pop(),
-                child: Text(l10n.pick('关闭', 'Close')),
+                child: Text(l10n.arb.connectClose),
               ),
               FilledButton.icon(
                 onPressed: testing ? null : runTest,
@@ -381,7 +367,7 @@ class _EnrichProvidersPageState extends ConsumerState<EnrichProvidersPage> {
                         child: CircularProgressIndicator(strokeWidth: 2),
                       )
                     : const Icon(Icons.play_arrow_rounded, size: 18),
-                label: Text(l10n.pick('开始测试', 'Run Test')),
+                label: Text(l10n.arb.settingsRunTest),
               ),
             ],
           );
@@ -399,11 +385,8 @@ class _EnrichProvidersPageState extends ConsumerState<EnrichProvidersPage> {
     final saved = await showLekisPanel<String>(
       context,
       builder: (dialog) => LekisPanel(
-        title: l10n.pick('自定义 LRCLIB 镜像地址', 'Custom LRCLIB Base URL'),
-        subtitle: l10n.pick(
-          '留空恢复官方默认地址 https://lrclib.net',
-          'Leave blank to restore default https://lrclib.net',
-        ),
+        title: l10n.arb.settingsCustomLrclibBaseUrl,
+        subtitle: l10n.arb.settingsLeaveBlankToRestoreDefault,
         body: TextField(
           controller: ctrl,
           autofocus: true,
@@ -413,11 +396,11 @@ class _EnrichProvidersPageState extends ConsumerState<EnrichProvidersPage> {
         actions: [
           TextButton(
             onPressed: () => Navigator.of(dialog).pop(),
-            child: Text(l10n.pick('取消', 'Cancel')),
+            child: Text(l10n.arb.actionCancel),
           ),
           FilledButton(
             onPressed: () => Navigator.of(dialog).pop(ctrl.text.trim()),
-            child: Text(l10n.pick('保存', 'Save')),
+            child: Text(l10n.arb.actionSave),
           ),
         ],
       ),
@@ -453,7 +436,7 @@ class _EnrichProvidersPageState extends ConsumerState<EnrichProvidersPage> {
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(l10n.pick('元数据与自定义 API 源', 'Metadata & Custom APIs')),
+        title: Text(l10n.arb.settingsMetadataCustomApis),
         actions: [
           if (anyCircuitOpen)
             TextButton.icon(
@@ -462,11 +445,11 @@ class _EnrichProvidersPageState extends ConsumerState<EnrichProvidersPage> {
                 _refresh();
                 showFeatureSnack(
                   context,
-                  l10n.pick('已重置提供方熔断状态', 'Provider circuit breakers reset'),
+                  l10n.arb.settingsProviderCircuitBreakersReset,
                 );
               },
               icon: const Icon(Icons.refresh_rounded, size: 18),
-              label: Text(l10n.pick('重置熔断', 'Reset Breakers')),
+              label: Text(l10n.arb.settingsResetBreakers),
             ),
           Padding(
             padding: const EdgeInsets.only(right: LekisSpacing.sm),
@@ -474,7 +457,7 @@ class _EnrichProvidersPageState extends ConsumerState<EnrichProvidersPage> {
               key: const ValueKey('enrich-providers.add-custom'),
               onPressed: () => _addOrEditCustomApi(),
               icon: const Icon(Icons.add_rounded, size: 18),
-              label: Text(l10n.pick('添加 API', 'Add API')),
+              label: Text(l10n.arb.settingsAddApi),
             ),
           ),
         ],
@@ -492,12 +475,12 @@ class _EnrichProvidersPageState extends ConsumerState<EnrichProvidersPage> {
               segments: [
                 LekisSegmentItem(
                   value: 'artwork',
-                  label: l10n.pick('专辑封面源', 'Artwork Sources'),
+                  label: l10n.arb.settingsArtworkSources,
                   icon: Icons.album_outlined,
                 ),
                 LekisSegmentItem(
                   value: 'lyrics',
-                  label: l10n.pick('歌词源', 'Lyrics Sources'),
+                  label: l10n.arb.settingsLyricsSources,
                   icon: Icons.lyrics_outlined,
                 ),
               ],
@@ -507,19 +490,13 @@ class _EnrichProvidersPageState extends ConsumerState<EnrichProvidersPage> {
           ),
           if (_kind == 'artwork')
             SettingsSection(
-              title: l10n.pick('刮削策略（类 Jellyfin 加速）', 'Scraping Strategy'),
+              title: l10n.arb.settingsScrapingStrategy,
               children: [
                 SettingsSwitchTile(
                   key: const ValueKey('enrich-providers.nas-embedded'),
                   icon: Icons.image_outlined,
-                  title: l10n.pick(
-                    'NAS 每专辑抽首曲提取内嵌封面',
-                    'Extract Embedded Cover from First NAS Album Track',
-                  ),
-                  subtitle: l10n.pick(
-                    '目录缺少 cover.jpg 时只轻读专辑第 1 首歌的文件头，减少联网封面补全',
-                    'Reads only the first track header per NAS album when no cover.jpg sidecar exists',
-                  ),
+                  title: l10n.arb.settingsExtractEmbeddedCoverFromFirst,
+                  subtitle: l10n.arb.settingsReadsOnlyTheFirstTrack,
                   value: nasEmbedded,
                   onChanged: (v) => settingsGuard(
                     context,
@@ -535,14 +512,11 @@ class _EnrichProvidersPageState extends ConsumerState<EnrichProvidersPage> {
             )
           else
             SettingsSection(
-              title: l10n.pick('歌词源高级选项', 'Lyrics Source Options'),
+              title: l10n.arb.settingsLyricsSourceOptions,
               children: [
                 SettingsTile(
                   icon: Icons.dns_outlined,
-                  title: l10n.pick(
-                    'LRCLIB 自定义镜像地址',
-                    'Custom LRCLIB Mirror URL',
-                  ),
+                  title: l10n.arb.settingsCustomLrclibMirrorUrl,
                   subtitle: Text(
                     lrclibUrl.isEmpty ? 'https://lrclib.net' : lrclibUrl,
                   ),
@@ -559,14 +533,8 @@ class _EnrichProvidersPageState extends ConsumerState<EnrichProvidersPage> {
           else
             SettingsSection(
               title: _kind == 'artwork'
-                  ? l10n.pick(
-                      '专辑封面提供方优先级（靠前优先并发）',
-                      'Artwork Providers (Higher Priority Runs First)',
-                    )
-                  : l10n.pick(
-                      '歌词提供方优先级（靠前优先）',
-                      'Lyrics Providers (Higher Priority Runs First)',
-                    ),
+                  ? l10n.arb.settingsArtworkProvidersHigherPriorityRuns
+                  : l10n.arb.settingsLyricsProvidersHigherPriorityRuns,
               children: [
                 for (var i = 0; i < kindList.length; i++)
                   _ProviderRow(
@@ -648,27 +616,18 @@ class _ProviderRow extends StatelessWidget {
 
     final badges = <Widget>[
       if (info.isCustom)
-        _StatusPill(
-          label: l10n.pick('自定义 API', 'Custom API'),
-          color: colors.accent,
-        )
+        _StatusPill(label: l10n.arb.settingsCustomApi, color: colors.accent)
       else if (info.requiresKey)
         _StatusPill(
           label: info.hasKey
-              ? l10n.pick('已配置 Key', 'Key Saved')
-              : l10n.pick('需 API Key', 'API Key Needed'),
+              ? l10n.arb.settingsKeySaved
+              : l10n.arb.settingsApiKeyNeeded,
           color: info.hasKey ? colors.accent : colors.onSurfaceVariant,
         )
       else if (info.optionalKey && info.hasKey)
-        _StatusPill(
-          label: l10n.pick('私有 Key', 'Private Key'),
-          color: colors.accent,
-        ),
+        _StatusPill(label: l10n.arb.settingsPrivateKey, color: colors.accent),
       if (info.circuitOpen)
-        _StatusPill(
-          label: l10n.pick('已熔断', 'Circuit Open'),
-          color: colors.danger,
-        ),
+        _StatusPill(label: l10n.arb.settingsCircuitOpen, color: colors.danger),
     ];
 
     return Padding(
@@ -721,14 +680,14 @@ class _ProviderRow extends StatelessWidget {
             runSpacing: LekisSpacing.xs,
             children: [
               IconButton.outlined(
-                tooltip: l10n.pick('上移优先级', 'Move Up'),
+                tooltip: l10n.arb.settingsMoveUp,
                 visualDensity: VisualDensity.compact,
                 iconSize: 18,
                 onPressed: canMoveUp ? onMoveUp : null,
                 icon: const Icon(Icons.arrow_upward_rounded),
               ),
               IconButton.outlined(
-                tooltip: l10n.pick('下移优先级', 'Move Down'),
+                tooltip: l10n.arb.settingsMoveDown,
                 visualDensity: VisualDensity.compact,
                 iconSize: 18,
                 onPressed: canMoveDown ? onMoveDown : null,
@@ -740,15 +699,15 @@ class _ProviderRow extends StatelessWidget {
                   icon: const Icon(Icons.key_rounded, size: 16),
                   label: Text(
                     info.hasKey
-                        ? l10n.pick('更新 Key', 'Update Key')
-                        : l10n.pick('配置 Key', 'Set API Key'),
+                        ? l10n.arb.settingsUpdateKey
+                        : l10n.arb.settingsSetApiKey,
                   ),
                 ),
               if (onEditCustom != null)
                 OutlinedButton.icon(
                   onPressed: onEditCustom,
                   icon: const Icon(Icons.edit_outlined, size: 16),
-                  label: Text(l10n.pick('编辑', 'Edit')),
+                  label: Text(l10n.arb.sourcesEdit),
                 ),
               if (onDeleteCustom != null)
                 OutlinedButton.icon(
@@ -759,14 +718,14 @@ class _ProviderRow extends StatelessWidget {
                     color: colors.danger,
                   ),
                   label: Text(
-                    l10n.pick('删除', 'Delete'),
+                    l10n.arb.playlistDelete,
                     style: TextStyle(color: colors.danger),
                   ),
                 ),
               OutlinedButton.icon(
                 onPressed: onTest,
                 icon: const Icon(Icons.bolt_rounded, size: 16),
-                label: Text(l10n.pick('测试', 'Test')),
+                label: Text(l10n.arb.settingsTest2),
               ),
             ],
           ),

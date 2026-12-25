@@ -63,29 +63,19 @@ abstract final class PodcastStrings {
   static String get opening => L10n.arb.podcastOpening;
 
   static String refreshReport(int refreshed, int failed, int added) {
-    if (L10n.isEnglishActive) {
-      final parts = <String>['Refreshed $refreshed'];
-      if (added > 0) parts.add('$added new');
-      if (failed > 0) parts.add('$failed failed');
-      return parts.join(', ');
-    }
-    final parts = <String>['已刷新 $refreshed 个节目'];
-    if (added > 0) parts.add('新增 $added 集');
-    if (failed > 0) parts.add('$failed 个失败');
-    return parts.join('，');
+    final parts = <String>[L10n.arb.podcastRefreshedCount(refreshed)];
+    if (added > 0) parts.add(L10n.arb.podcastNewEpisodesCount(added));
+    if (failed > 0) parts.add(L10n.arb.podcastFailedCount(failed));
+    return parts.join(L10n.arb.enrichtext);
   }
 
   static String importReport(int added, int already, int failed) {
-    if (L10n.isEnglishActive) {
-      final parts = <String>['Subscribed $added'];
-      if (already > 0) parts.add('$already existing');
-      if (failed > 0) parts.add('$failed failed');
-      return parts.join(', ');
+    final parts = <String>[L10n.arb.podcastSubscribedCount(added)];
+    if (already > 0) {
+      parts.add(L10n.arb.podcastAlreadySubscribedCount(already));
     }
-    final parts = <String>['新订阅 $added 个'];
-    if (already > 0) parts.add('$already 个已订阅');
-    if (failed > 0) parts.add('$failed 个暂时读取失败');
-    return parts.join('，');
+    if (failed > 0) parts.add(L10n.arb.podcastImportFailedCount(failed));
+    return parts.join(L10n.arb.enrichtext);
   }
 
   static String exported(String name) => L10n.arb.podcastExported(name);

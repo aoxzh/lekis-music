@@ -61,8 +61,8 @@ class PlayPauseButton extends ConsumerWidget {
       ),
     );
     final tooltip = isPlaying
-        ? context.l10n.pick('暂停', 'Pause')
-        : context.l10n.pick('播放', 'Play');
+        ? context.l10n.arb.actionPause
+        : context.l10n.arb.actionPlay;
     final onPressed = hasTrack ? actions.playPause : null;
     final scheme = Theme.of(context).colorScheme;
     final onMedia = context.lekisSurface.onMedia;
@@ -139,7 +139,7 @@ class NextButton extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final enabled = ref.watch(playbackProvider.select((s) => s.hasTrack));
     return IconButton(
-      tooltip: context.l10n.pick('下一首', 'Next'),
+      tooltip: context.l10n.arb.nowPlayingNext2,
       constraints: _touchTarget,
       iconSize: size,
       onPressed: enabled ? ref.read(playerActionsProvider).next : null,
@@ -156,7 +156,7 @@ class PreviousButton extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final enabled = ref.watch(playbackProvider.select((s) => s.canGoPrevious));
     return IconButton(
-      tooltip: context.l10n.pick('上一首', 'Previous'),
+      tooltip: context.l10n.arb.nowPlayingPrevious,
       constraints: _touchTarget,
       iconSize: size,
       onPressed: enabled ? ref.read(playerActionsProvider).previous : null,
@@ -176,15 +176,15 @@ class ShuffleButton extends ConsumerWidget {
     final (selectedIcon, tip) = switch (mode) {
       ShuffleModeDto.off => (
         Icons.shuffle_rounded,
-        context.l10n.pick('开启智能随机', 'Enable smart shuffle'),
+        context.l10n.arb.playerEnableSmartShuffle,
       ),
       ShuffleModeDto.smart => (
         Icons.auto_awesome_rounded,
-        context.l10n.pick('智能随机（点击切纯随机）', 'Smart shuffle (tap for random)'),
+        context.l10n.arb.playerSmartShuffleTapForRandom,
       ),
       ShuffleModeDto.random => (
         Icons.shuffle_rounded,
-        context.l10n.pick('纯随机（点击关闭）', 'Random shuffle (tap to turn off)'),
+        context.l10n.arb.playerRandomShuffleTapToTurn,
       ),
     };
     return IconButton(
@@ -213,17 +213,17 @@ class RepeatButton extends ConsumerWidget {
       RepeatModeDto.off => (
         Icons.repeat_rounded,
         Icons.repeat_rounded,
-        context.l10n.pick('列表循环', 'Repeat all'),
+        context.l10n.arb.playerRepeatAll,
       ),
       RepeatModeDto.all => (
         Icons.repeat_rounded,
         Icons.repeat_rounded,
-        context.l10n.pick('列表循环（点击切单曲循环）', 'Repeat all (tap for repeat one)'),
+        context.l10n.arb.playerRepeatAllTapForRepeat,
       ),
       RepeatModeDto.one => (
         Icons.repeat_one_rounded,
         Icons.repeat_one_rounded,
-        context.l10n.pick('单曲循环（点击关闭）', 'Repeat one (tap to turn off)'),
+        context.l10n.arb.playerRepeatOneTapToTurn,
       ),
     };
     return IconButton(
@@ -268,7 +268,7 @@ class TransportControls extends ConsumerWidget {
           isPodcast
               ? IconButton(
                   key: const ValueKey('transport.podcast-replay-10'),
-                  tooltip: context.l10n.pick('快退 10 秒', 'Replay 10 seconds'),
+                  tooltip: context.l10n.arb.playerReplayN10Seconds,
                   constraints: _touchTarget,
                   onPressed: () =>
                       actions.seekRelative(const Duration(seconds: -10)),
@@ -288,7 +288,7 @@ class TransportControls extends ConsumerWidget {
           isPodcast
               ? IconButton(
                   key: const ValueKey('transport.podcast-forward-30'),
-                  tooltip: context.l10n.pick('快进 30 秒', 'Forward 30 seconds'),
+                  tooltip: context.l10n.arb.playerForwardN30Seconds,
                   constraints: _touchTarget,
                   onPressed: () =>
                       actions.seekRelative(const Duration(seconds: 30)),
@@ -656,10 +656,8 @@ class _VolumeControlState extends ConsumerState<VolumeControl> {
             Expanded(
               child: LekisSlider(
                 value: volume.clamp(0.0, 1.0),
-                semanticFormatterCallback: (v) => context.l10n.pick(
-                  '音量 ${(v * 100).round()}%',
-                  'Volume ${(v * 100).round()}%',
-                ),
+                semanticFormatterCallback: (v) =>
+                    context.l10n.arb.playerVolume((v * 100).round()),
                 onChanged: actions.setVolume,
                 trackHeight: LekisSliderGeometry.track,
                 thumbRadius: LekisSliderGeometry.thumb,
@@ -685,10 +683,8 @@ class _VolumeControlState extends ConsumerState<VolumeControl> {
             width: widget.width ?? LekisSizes.gridArtworkMin * 0.75,
             child: LekisSlider(
               value: volume.clamp(0.0, 1.0),
-              semanticFormatterCallback: (v) => context.l10n.pick(
-                '音量 ${(v * 100).round()}%',
-                'Volume ${(v * 100).round()}%',
-              ),
+              semanticFormatterCallback: (v) =>
+                  context.l10n.arb.playerVolume((v * 100).round()),
               onChanged: actions.setVolume,
               trackHeight: LekisSliderGeometry.track,
             ),

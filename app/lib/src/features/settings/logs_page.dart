@@ -45,7 +45,7 @@ class _DiagnosticLogsPageState extends State<DiagnosticLogsPage> {
     await Clipboard.setData(ClipboardData(text: _lines.join('\n')));
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(context.l10n.pick('日志已复制', 'Logs copied'))),
+      SnackBar(content: Text(context.l10n.arb.settingsLogsCopied)),
     );
   }
 
@@ -55,17 +55,17 @@ class _DiagnosticLogsPageState extends State<DiagnosticLogsPage> {
       title: SettingsStrings.diagnosticLogs,
       actions: [
         IconButton(
-          tooltip: context.l10n.pick('复制', 'Copy'),
+          tooltip: context.l10n.arb.playlistCopy,
           onPressed: _lines.isEmpty ? null : _copy,
           icon: const Icon(Icons.copy_all_outlined),
         ),
         IconButton(
-          tooltip: context.l10n.pick('清空', 'Clear'),
+          tooltip: context.l10n.arb.cmdPaletteClear,
           onPressed: _lines.isEmpty ? null : _clear,
           icon: const Icon(Icons.delete_sweep_outlined),
         ),
         IconButton(
-          tooltip: context.l10n.pick('刷新', 'Refresh'),
+          tooltip: context.l10n.arb.pluginRefresh,
           onPressed: _load,
           icon: const Icon(Icons.refresh_rounded),
         ),
@@ -75,7 +75,7 @@ class _DiagnosticLogsPageState extends State<DiagnosticLogsPage> {
           : _lines.isEmpty
           ? Center(
               child: Text(
-                context.l10n.pick('暂无日志', 'No logs yet'),
+                context.l10n.arb.settingsNoLogsYet,
                 style: Theme.of(context).textTheme.bodyMedium
                     ?.copyWith(color: context.lekisColors.onSurfaceVariant),
               ),

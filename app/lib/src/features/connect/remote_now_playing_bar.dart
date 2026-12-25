@@ -169,8 +169,8 @@ class ConnectRemoteMiniPlayer extends ConsumerWidget {
                         IconButton(
                           key: const ValueKey('connect.remote-mini.toggle'),
                           tooltip: playing
-                              ? context.l10n.pick('暂停', 'Pause')
-                              : context.l10n.pick('播放', 'Play'),
+                              ? context.l10n.arb.actionPause
+                              : context.l10n.arb.actionPlay,
                           onPressed: track == null
                               ? null
                               : () => _toggle(ref, device.deviceId),
@@ -257,8 +257,8 @@ class ConnectRemoteStrip extends ConsumerWidget {
                 ),
                 IconButton(
                   tooltip: playing
-                      ? context.l10n.pick('暂停', 'Pause')
-                      : context.l10n.pick('播放', 'Play'),
+                      ? context.l10n.arb.actionPause
+                      : context.l10n.arb.actionPlay,
                   visualDensity: VisualDensity.compact,
                   onPressed: track == null
                       ? null

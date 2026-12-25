@@ -293,8 +293,8 @@ class SettingsBlockTile extends StatelessWidget {
 
 /// 设置控件自己的几处文案。
 abstract final class SettingsWidgetStrings {
-  static String get on => L10n.tr('开', 'On');
-  static String get off => L10n.tr('关', 'Off');
+  static String get on => L10n.arb.settingsOn;
+  static String get off => L10n.arb.settingsOff;
 }
 
 /// 下拉框里的一个选项。

@@ -38,7 +38,7 @@ class _ListeningStatsPageState extends ConsumerState<ListeningStatsPage> {
     final colors = context.lekisColors;
 
     return SettingsScaffold(
-      title: context.l10n.pick('听歌统计', 'Listening Stats'),
+      title: context.l10n.arb.statsListeningStats,
       body: RefreshIndicator(
         onRefresh: () async {
           ref.invalidate(listeningYearsProvider);
@@ -67,25 +67,25 @@ class _ListeningStatsPageState extends ConsumerState<ListeningStatsPage> {
                       children: [
                         Expanded(
                           child: Text(
-                            context.l10n.pick('时间范围', 'Time range'),
+                            context.l10n.arb.statsTimeRange,
                             style: theme.textTheme.bodyLarge,
                           ),
                         ),
                         years.when(
                           data: (items) => Flexible(
                             child: SettingsSelectField<int?>(
-                              title: context.l10n.pick('时间范围', 'Time range'),
+                              title: context.l10n.arb.statsTimeRange,
                               icon: Icons.calendar_month_outlined,
                               value: _year,
                               choices: [
                                 SettingsChoice(
                                   null,
-                                  context.l10n.pick('全部时间', 'All Time'),
+                                  context.l10n.arb.statsAllTime,
                                 ),
                                 for (final y in items)
                                   SettingsChoice(
                                     y,
-                                    context.l10n.pick('$y 年', '$y'),
+                                    context.l10n.arb.statstext(y),
                                   ),
                               ],
                               onChanged: (year) => setState(() => _year = year),
@@ -211,15 +211,12 @@ class _EmptyStats extends StatelessWidget {
             const LekisMascot(pose: LekisMascotPose.sitting, size: 112),
             const SizedBox(height: LekisSpacing.md),
             Text(
-              context.l10n.pick('还没有听歌记录', 'No listening history yet'),
+              context.l10n.arb.statsNoListeningHistoryYet,
               style: Theme.of(context).textTheme.titleMedium,
             ),
             const SizedBox(height: LekisSpacing.xs),
             Text(
-              context.l10n.pick(
-                '播放几首歌后，这里会显示听得最多的艺人、专辑和时段。',
-                'Play a few tracks to see your top artists, albums, and listening hours.',
-              ),
+              context.l10n.arb.statsPlayAFewTracksTo,
               textAlign: TextAlign.center,
               style: Theme.of(context).textTheme.bodyMedium
                   ?.copyWith(color: context.lekisColors.onSurfaceVariant),
@@ -255,7 +252,7 @@ class _StatsBody extends ConsumerWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    context.l10n.pick('累计收听', 'Total time'),
+                    context.l10n.arb.statsTotalTime,
                     style: Theme.of(context).textTheme.bodyMedium,
                   ),
                   const SizedBox(height: LekisSpacing.xs),
@@ -277,21 +274,18 @@ class _StatsBody extends ConsumerWidget {
                         runSpacing: LekisSpacing.md,
                         children: [
                           for (final (value, label) in [
-                            (
-                              summary.totalPlays,
-                              context.l10n.pick('播放次数', 'Plays'),
-                            ),
+                            (summary.totalPlays, context.l10n.arb.statsPlays),
                             (
                               summary.uniqueArtists,
-                              context.l10n.pick('艺人', 'Artists'),
+                              context.l10n.arb.enrichTagArtists,
                             ),
                             (
                               summary.uniqueAlbums,
-                              context.l10n.pick('专辑', 'Albums'),
+                              context.l10n.arb.libraryAlbums,
                             ),
                             (
                               summary.uniqueTracks,
-                              context.l10n.pick('曲目', 'Tracks'),
+                              context.l10n.arb.statsTracks,
                             ),
                           ])
                             SizedBox(
@@ -325,7 +319,7 @@ class _StatsBody extends ConsumerWidget {
         ),
         const SizedBox(height: LekisSpacing.lg),
         Text(
-          context.l10n.pick('每月收听', 'Monthly Listening'),
+          context.l10n.arb.statsMonthlyListening,
           style: Theme.of(context).textTheme.titleMedium,
         ),
         const SizedBox(height: LekisSpacing.sm),
@@ -347,12 +341,14 @@ class _StatsBody extends ConsumerWidget {
               'Nov',
               'Dec',
             ][i],
+            zhTw: '${i + 1}月',
+            ja: '${i + 1}月',
           ),
           everyLabel: 2,
         ),
         const SizedBox(height: LekisSpacing.lg),
         Text(
-          context.l10n.pick('一天中的收听时段', 'Listening by Hour'),
+          context.l10n.arb.statsListeningByHour,
           style: Theme.of(context).textTheme.titleMedium,
         ),
         const SizedBox(height: LekisSpacing.sm),
@@ -364,7 +360,7 @@ class _StatsBody extends ConsumerWidget {
         const SizedBox(height: LekisSpacing.lg),
         if (summary.topArtists.isNotEmpty) ...[
           Text(
-            context.l10n.pick('最常听的艺人', 'Top Artists'),
+            context.l10n.arb.statsTopArtists,
             style: Theme.of(context).textTheme.titleMedium,
           ),
           const SizedBox(height: LekisSpacing.sm),
@@ -376,7 +372,7 @@ class _StatsBody extends ConsumerWidget {
                     leading: _Rank(index: i + 1),
                     title: Text(a.artist),
                     subtitle: Text(
-                      '${context.l10n.pick('${a.plays} 次', '${a.plays} plays')} · ${_formatHours(a.playedMs.toDouble() / 3600000)}',
+                      '${context.l10n.arb.statsPlays2(a.plays)} · ${_formatHours(a.playedMs.toDouble() / 3600000)}',
                     ),
                     trailing: const Icon(Icons.chevron_right),
                     onTap: () => _openArtist(context, ref, a.artist),
@@ -388,7 +384,7 @@ class _StatsBody extends ConsumerWidget {
         ],
         if (summary.topAlbums.isNotEmpty) ...[
           Text(
-            context.l10n.pick('最常听的专辑', 'Top Albums'),
+            context.l10n.arb.statsTopAlbums,
             style: Theme.of(context).textTheme.titleMedium,
           ),
           const SizedBox(height: LekisSpacing.sm),
@@ -400,7 +396,7 @@ class _StatsBody extends ConsumerWidget {
                     leading: _Rank(index: i + 1),
                     title: Text(a.title),
                     subtitle: Text(
-                      '${a.artist.isEmpty ? context.l10n.pick('未知艺人', 'Unknown Artist') : a.artist} · ${context.l10n.pick('${a.plays} 次', '${a.plays} plays')}',
+                      '${a.artist.isEmpty ? context.l10n.unknownArtist : a.artist} · ${context.l10n.arb.statsPlays2(a.plays)}',
                     ),
                     trailing: const Icon(Icons.chevron_right),
                     onTap: () => _openAlbum(context, a),
@@ -415,17 +411,17 @@ class _StatsBody extends ConsumerWidget {
             children: [
               Expanded(
                 child: Text(
-                  context.l10n.pick('最常听的曲目', 'Top Tracks'),
+                  context.l10n.arb.statsTopTracks,
                   style: Theme.of(context).textTheme.titleMedium,
                 ),
               ),
               IconButton(
-                tooltip: context.l10n.pick('播放全部', 'Play all'),
+                tooltip: context.l10n.arb.homePlayAll,
                 onPressed: () => _playAll(context, ref),
                 icon: const Icon(Icons.play_arrow_rounded),
               ),
               IconButton(
-                tooltip: context.l10n.pick('随机播放', 'Shuffle'),
+                tooltip: context.l10n.arb.playlistShufflePlay,
                 onPressed: () => _playAll(context, ref, shuffle: true),
                 icon: const Icon(Icons.shuffle_rounded),
               ),
@@ -440,14 +436,9 @@ class _StatsBody extends ConsumerWidget {
                     leading: _Rank(index: i + 1),
                     title: Text(item.track.title),
                     subtitle: Text(
-                      '${item.track.artistLine.isEmpty ? context.l10n.pick('未知艺人', 'Unknown Artist') : item.track.artistLine} · ${item.track.albumTitle ?? context.l10n.pick('未分类', 'Uncategorized')}',
+                      '${item.track.artistLine.isEmpty ? context.l10n.unknownArtist : item.track.artistLine} · ${item.track.albumTitle ?? context.l10n.arb.statsUncategorized}',
                     ),
-                    trailing: Text(
-                      context.l10n.pick(
-                        '${item.plays} 次',
-                        '${item.plays} plays',
-                      ),
-                    ),
+                    trailing: Text(context.l10n.arb.statsPlays2(item.plays)),
                     onTap: () => _playFrom(context, ref, i),
                   ),
               ],
@@ -471,9 +462,7 @@ class _StatsBody extends ConsumerWidget {
           ..hideCurrentSnackBar()
           ..showSnackBar(
             SnackBar(
-              content: Text(
-                context.l10n.pick('资料库里没有这位艺人', 'Artist not found in library'),
-              ),
+              content: Text(context.l10n.arb.downloadsArtistNotFoundInLibrary),
             ),
           );
         return;
@@ -484,11 +473,7 @@ class _StatsBody extends ConsumerWidget {
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
         ..showSnackBar(
-          SnackBar(
-            content: Text(
-              context.l10n.pick('打开艺人失败：$e', 'Failed to open artist: $e'),
-            ),
-          ),
+          SnackBar(content: Text(context.l10n.arb.playerFailedToOpenArtist(e))),
         );
     }
   }
@@ -516,9 +501,7 @@ class _StatsBody extends ConsumerWidget {
           ..hideCurrentSnackBar()
           ..showSnackBar(
             SnackBar(
-              content: Text(
-                context.l10n.pick('资料库里没有这张专辑', 'Album not found in library'),
-              ),
+              content: Text(context.l10n.arb.statsAlbumNotFoundInLibrary),
             ),
           );
         return;
@@ -529,11 +512,7 @@ class _StatsBody extends ConsumerWidget {
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
         ..showSnackBar(
-          SnackBar(
-            content: Text(
-              context.l10n.pick('打开专辑失败：$e', 'Failed to open album: $e'),
-            ),
-          ),
+          SnackBar(content: Text(context.l10n.arb.playerFailedToOpenAlbum(e))),
         );
     }
   }
@@ -606,7 +585,7 @@ class _BucketBars extends StatelessWidget {
                   Expanded(
                     child: Tooltip(
                       message:
-                          '${labelFor(i)} · ${context.l10n.pick('${bucket.plays} 次', '${bucket.plays} plays')} · ${_formatHours(bucket.playedMs.toDouble() / 3600000)}',
+                          '${labelFor(i)} · ${context.l10n.arb.statsPlays2(bucket.plays)} · ${_formatHours(bucket.playedMs.toDouble() / 3600000)}',
                       child: Padding(
                         padding: const EdgeInsets.symmetric(
                           horizontal: LekisSpacing.xxs,
@@ -653,10 +632,10 @@ class _BucketBars extends StatelessWidget {
 
 String _formatHours(double hours) {
   final total = (hours * 60).round();
-  if (total < 60) return L10n.tr('$total 分钟', '${total}m');
+  if (total < 60) return L10n.arb.statsM(total);
   final whole = total ~/ 60;
   final minutes = total % 60;
   return minutes == 0
-      ? L10n.tr('$whole 小时', '${whole}h')
-      : L10n.tr('$whole 小时 $minutes 分', '${whole}h ${minutes}m');
+      ? L10n.arb.statsH(whole)
+      : L10n.arb.statsHM(whole, minutes);
 }

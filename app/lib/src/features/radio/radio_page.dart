@@ -430,7 +430,7 @@ class _RadioPageState extends ConsumerState<RadioPage> {
                 _applyBrowse();
               },
               icon: const Icon(Icons.filter_alt_off_rounded),
-              label: Text(context.l10n.pick('清除筛选', 'Clear Filters')),
+              label: Text(context.l10n.arb.radioClearFilters),
             ),
           );
         }
@@ -765,63 +765,59 @@ class _EmptyState extends StatelessWidget {
 }
 
 List<RadioFilterOptionDto> get _fallbackCountries => [
+  RadioFilterOptionDto(name: L10n.arb.radioChina, value: 'CN', stationCount: 0),
   RadioFilterOptionDto(
-    name: L10n.tr('中国', 'China'),
-    value: 'CN',
-    stationCount: 0,
-  ),
-  RadioFilterOptionDto(
-    name: L10n.tr('美国', 'United States'),
+    name: L10n.arb.podcastRegionUs,
     value: 'US',
     stationCount: 0,
   ),
   RadioFilterOptionDto(
-    name: L10n.tr('英国', 'United Kingdom'),
+    name: L10n.arb.podcastRegionGb,
     value: 'GB',
     stationCount: 0,
   ),
   RadioFilterOptionDto(
-    name: L10n.tr('日本', 'Japan'),
+    name: L10n.arb.podcastRegionJp,
     value: 'JP',
     stationCount: 0,
   ),
   RadioFilterOptionDto(
-    name: L10n.tr('德国', 'Germany'),
+    name: L10n.arb.podcastRegionDe,
     value: 'DE',
     stationCount: 0,
   ),
   RadioFilterOptionDto(
-    name: L10n.tr('法国', 'France'),
+    name: L10n.arb.podcastRegionFr,
     value: 'FR',
     stationCount: 0,
   ),
   RadioFilterOptionDto(
-    name: L10n.tr('加拿大', 'Canada'),
+    name: L10n.arb.podcastRegionCa,
     value: 'CA',
     stationCount: 0,
   ),
   RadioFilterOptionDto(
-    name: L10n.tr('澳大利亚', 'Australia'),
+    name: L10n.arb.podcastRegionAu,
     value: 'AU',
     stationCount: 0,
   ),
   RadioFilterOptionDto(
-    name: L10n.tr('韩国', 'South Korea'),
+    name: L10n.arb.podcastRegionKr,
     value: 'KR',
     stationCount: 0,
   ),
   RadioFilterOptionDto(
-    name: L10n.tr('台湾地区', 'Taiwan'),
+    name: L10n.arb.podcastRegionTw,
     value: 'TW',
     stationCount: 0,
   ),
   RadioFilterOptionDto(
-    name: L10n.tr('香港', 'Hong Kong'),
+    name: L10n.arb.podcastRegionHk,
     value: 'HK',
     stationCount: 0,
   ),
   RadioFilterOptionDto(
-    name: L10n.tr('新加坡', 'Singapore'),
+    name: L10n.arb.podcastRegionSg,
     value: 'SG',
     stationCount: 0,
   ),
@@ -829,52 +825,52 @@ List<RadioFilterOptionDto> get _fallbackCountries => [
 
 List<RadioFilterOptionDto> get _fallbackLanguages => [
   RadioFilterOptionDto(
-    name: L10n.tr('中文', 'Chinese'),
+    name: L10n.arb.radioChinese,
     value: 'chinese',
     stationCount: 0,
   ),
   RadioFilterOptionDto(
-    name: L10n.tr('英语', 'English'),
+    name: L10n.arb.radioEnglish,
     value: 'english',
     stationCount: 0,
   ),
   RadioFilterOptionDto(
-    name: L10n.tr('日语', 'Japanese'),
+    name: L10n.arb.radioJapanese,
     value: 'japanese',
     stationCount: 0,
   ),
   RadioFilterOptionDto(
-    name: L10n.tr('韩语', 'Korean'),
+    name: L10n.arb.radioKorean,
     value: 'korean',
     stationCount: 0,
   ),
   RadioFilterOptionDto(
-    name: L10n.tr('西班牙语', 'Spanish'),
+    name: L10n.arb.radioSpanish,
     value: 'spanish',
     stationCount: 0,
   ),
   RadioFilterOptionDto(
-    name: L10n.tr('法语', 'French'),
+    name: L10n.arb.radioFrench,
     value: 'french',
     stationCount: 0,
   ),
   RadioFilterOptionDto(
-    name: L10n.tr('德语', 'German'),
+    name: L10n.arb.radioGerman,
     value: 'german',
     stationCount: 0,
   ),
   RadioFilterOptionDto(
-    name: L10n.tr('意大利语', 'Italian'),
+    name: L10n.arb.radioItalian,
     value: 'italian',
     stationCount: 0,
   ),
   RadioFilterOptionDto(
-    name: L10n.tr('葡萄牙语', 'Portuguese'),
+    name: L10n.arb.radioPortuguese,
     value: 'portuguese',
     stationCount: 0,
   ),
   RadioFilterOptionDto(
-    name: L10n.tr('俄语', 'Russian'),
+    name: L10n.arb.radioRussian,
     value: 'russian',
     stationCount: 0,
   ),

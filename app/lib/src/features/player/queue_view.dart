@@ -163,7 +163,7 @@ class _QueueListState extends ConsumerState<QueueList>
       ),
       error: (e, _) => Center(
         child: Text(
-          context.l10n.pick('队列加载失败', 'Failed to load queue'),
+          context.l10n.arb.playerFailedToLoadQueue,
           style: theme.textTheme.bodySmall?.copyWith(
             color: colors.onSurfaceVariant,
           ),
@@ -176,7 +176,7 @@ class _QueueListState extends ConsumerState<QueueList>
         if (items.isEmpty) {
           return Center(
             child: Text(
-              context.l10n.pick('队列为空', 'Queue is empty'),
+              context.l10n.arb.playerQueueIsEmpty,
               style: theme.textTheme.bodySmall?.copyWith(
                 color: colors.onSurfaceVariant,
               ),
@@ -244,7 +244,7 @@ class _QueueListState extends ConsumerState<QueueList>
                     ),
                     title: Text(
                       row.title.isEmpty
-                          ? context.l10n.pick('（已删除）', '(Deleted)')
+                          ? context.l10n.arb.playerDeleted
                           : row.title,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -288,7 +288,7 @@ class _QueueListState extends ConsumerState<QueueList>
                           subtitle: row.artistLine,
                           compact: true,
 
-                          tooltip: context.l10n.pick('队列操作', 'Queue actions'),
+                          tooltip: context.l10n.arb.playerQueueActions,
                           onSelected: (value) {
                             switch (value) {
                               case 'next':
@@ -319,12 +319,12 @@ class _QueueListState extends ConsumerState<QueueList>
                             LekisMenuAction(
                               'playlist',
                               Icons.playlist_add_rounded,
-                              context.l10n.pick('添加到歌单', 'Add to Playlist'),
+                              context.l10n.arb.playlistAddToPlaylist,
                             ),
                             LekisMenuAction(
                               'remove',
                               Icons.close_rounded,
-                              context.l10n.pick('从队列移除', 'Remove from Queue'),
+                              context.l10n.arb.playerRemoveFromQueue,
                               destructive: true,
                               startsGroup: true,
                             ),
@@ -341,10 +341,8 @@ class _QueueListState extends ConsumerState<QueueList>
                               Icons.drag_handle_rounded,
                               size: 20,
                               color: colors.onSurfaceVariant,
-                              semanticLabel: context.l10n.pick(
-                                '拖动排序',
-                                'Drag to reorder',
-                              ),
+                              semanticLabel:
+                                  context.l10n.arb.playerDragToReorder,
                             ),
                           ),
                         ),
@@ -405,7 +403,7 @@ Future<void> _showQueueBottomSheet(BuildContext context) {
                       ),
                       const SizedBox(width: LekisSpacing.sm),
                       Text(
-                        context.l10n.pick('$length 首', '$length tracks'),
+                        context.l10n.arb.playerTracks3(length),
                         style: Theme.of(context).textTheme.bodySmall?.copyWith(
                           color: context.lekisColors.onSurfaceVariant,
                         ),

@@ -54,10 +54,10 @@ class _PlaybackHistoryPageState extends ConsumerState<PlaybackHistoryPage> {
     final appBarTracks = _visibleTracks(loadedTracks);
     return Scaffold(
       appBar: AppBar(
-        title: Text(l10n.pick('播放历史', 'Playback History')),
+        title: Text(l10n.arb.homePlaybackHistory),
         actions: [
           IconButton(
-            tooltip: l10n.pick('加入歌单', 'Add to Playlist'),
+            tooltip: l10n.arb.homeAddToPlaylist,
             onPressed: appBarTracks.isEmpty
                 ? null
                 : () => showAddTracksToPlaylistSheet(
@@ -68,7 +68,7 @@ class _PlaybackHistoryPageState extends ConsumerState<PlaybackHistoryPage> {
             icon: const Icon(Icons.playlist_add_rounded),
           ),
           IconButton(
-            tooltip: l10n.pick('下载全部', 'Download All'),
+            tooltip: l10n.arb.downloadsDownloadAll,
             onPressed: appBarTracks.any((track) => !track.isLocal)
                 ? () => unawaited(
                     startDownloads(context, ref, [
@@ -80,7 +80,7 @@ class _PlaybackHistoryPageState extends ConsumerState<PlaybackHistoryPage> {
             icon: const Icon(Icons.download_for_offline_outlined),
           ),
           IconButton(
-            tooltip: l10n.pick('保存为歌单', 'Save as Playlist'),
+            tooltip: l10n.arb.playlistSaveAsPlaylist,
             onPressed: appBarTracks.isEmpty
                 ? null
                 : () => saveTracksAsPlaylistFlow(
@@ -88,13 +88,13 @@ class _PlaybackHistoryPageState extends ConsumerState<PlaybackHistoryPage> {
                     ref,
                     appBarTracks,
                     suggestedName:
-                        '${l10n.pick('播放历史', 'Playback History')} '
+                        '${l10n.arb.homePlaybackHistory} '
                         '${DateTime.now().toString().substring(0, 16).replaceAll('T', ' ')}',
                   ),
             icon: const Icon(Icons.playlist_add_check_rounded),
           ),
           IconButton(
-            tooltip: l10n.pick('复制列表', 'Copy List'),
+            tooltip: l10n.arb.homeCopyList,
             onPressed: appBarTracks.isEmpty
                 ? null
                 : () => copyTrackListAsText(context, appBarTracks),
@@ -104,13 +104,10 @@ class _PlaybackHistoryPageState extends ConsumerState<PlaybackHistoryPage> {
       ),
       body: history.whenSkeleton(
         skeleton: const SkeletonTrackListView(top: LekisSpacing.sm),
-        error: (e, _) =>
-            Center(child: Text(l10n.pick('读取失败：$e', 'Failed to load: $e'))),
+        error: (e, _) => Center(child: Text(l10n.arb.homeFailedToLoad(e))),
         data: (tracks) {
           if (tracks.isEmpty) {
-            return Center(
-              child: Text(l10n.pick('还没有播放记录', 'No playback history yet')),
-            );
+            return Center(child: Text(l10n.arb.downloadsNoPlaybackHistoryYet));
           }
           final gutter = pageGutterOf(context);
           final actions = ref.read(playerActionsProvider);
@@ -129,20 +126,17 @@ class _PlaybackHistoryPageState extends ConsumerState<PlaybackHistoryPage> {
                   children: [
                     Expanded(
                       child: Text(
-                        l10n.pick(
-                          '最近 ${tracks.length} 首',
-                          '${tracks.length} recent tracks',
-                        ),
+                        l10n.arb.homeRecentTracks(tracks.length),
                         style: Theme.of(context).textTheme.titleMedium,
                       ),
                     ),
                     IconButton(
-                      tooltip: l10n.pick('播放全部', 'Play all'),
+                      tooltip: l10n.arb.homePlayAll,
                       onPressed: () => actions.playRows(tracks),
                       icon: const Icon(Icons.play_arrow_rounded),
                     ),
                     IconButton(
-                      tooltip: l10n.pick('随机播放', 'Shuffle'),
+                      tooltip: l10n.arb.playlistShufflePlay,
                       onPressed: () => actions.playRows(tracks, shuffle: true),
                       icon: const Icon(Icons.shuffle_rounded),
                     ),
@@ -161,11 +155,11 @@ class _PlaybackHistoryPageState extends ConsumerState<PlaybackHistoryPage> {
                     controller: _search,
                     onChanged: (value) => setState(() => _query = value),
                     decoration: InputDecoration(
-                      hintText: l10n.pick('搜索播放历史', 'Search history'),
+                      hintText: l10n.arb.homeSearchHistory,
                       prefixIcon: const Icon(Icons.search_rounded),
                       suffixIcon: activeQuery
                           ? IconButton(
-                              tooltip: l10n.pick('清除', 'Clear'),
+                              tooltip: l10n.arb.playlistClearSearch,
                               onPressed: () {
                                 _search.clear();
                                 setState(() => _query = '');
@@ -184,9 +178,7 @@ class _PlaybackHistoryPageState extends ConsumerState<PlaybackHistoryPage> {
                 ),
               if (visible.isEmpty)
                 Expanded(
-                  child: Center(
-                    child: Text(l10n.pick('没有匹配的播放记录', 'No matching history')),
-                  ),
+                  child: Center(child: Text(l10n.arb.homeNoMatchingHistory)),
                 )
               else
                 Expanded(

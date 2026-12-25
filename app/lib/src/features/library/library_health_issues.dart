@@ -73,11 +73,8 @@ class _HealthTab extends ConsumerWidget {
       showFeatureSnack(
         context,
         error == null
-            ? L10n.tr('扫描失败', 'Scan failed')
-            : L10n.tr(
-                '扫描失败：${describeCoreError(error)}',
-                'Scan failed: ${describeCoreError(error)}',
-              ),
+            ? L10n.arb.sourcesDiscoveryError
+            : L10n.arb.libraryScanFailed(describeCoreError(error)),
       );
       return;
     }
@@ -87,14 +84,10 @@ class _HealthTab extends ConsumerWidget {
     showFeatureSnack(
       context,
       failed > 0
-          ? L10n.tr(
-              '扫描完成：检查 $checked 个文件，$unreadable 个不可读；$failed 个音源打不开',
-              'Scan complete: $checked files checked, $unreadable unreadable; '
-                  '$failed ${failed == 1 ? 'source' : 'sources'} couldn’t be opened',
-            )
-          : L10n.tr(
-              '扫描完成：检查 $checked 个文件，$unreadable 个不可读',
-              'Scan complete: $checked files checked, $unreadable unreadable',
+          ? L10n.arb.libraryScanCompleteWithFailed(checked, unreadable, failed)
+          : L10n.arb.libraryScanCompleteFilesCheckedUnreadable(
+              checked,
+              unreadable,
             ),
     );
   }
@@ -136,24 +129,14 @@ class _HealthHeader extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         SettingsSection(
-          title: context.l10n.pick('扫描', 'Scan'),
+          title: context.l10n.arb.libraryScan,
           children: [
             SettingsTile(
               icon: Icons.health_and_safety_outlined,
               title: tracks == null
-                  ? context.l10n.pick('正在读取资料库…', 'Loading library…')
-                  : context.l10n.pick(
-                      '资料库共 $tracks 首曲目',
-                      '$tracks tracks in library',
-                    ),
-              subtitle: Text(
-                context.l10n.pick(
-                  '扫描只检查每个文件能否打开并读取 1 个字节；不做频谱分析，也不会修改文件。'
-                      'NAS 上的大资料库可能需要几分钟。',
-                  'Checks that every file can be opened and read. No spectral analysis, '
-                      'and files are never modified. Large NAS libraries may take a few minutes.',
-                ),
-              ),
+                  ? context.l10n.arb.libraryLoadingLibrary
+                  : context.l10n.arb.libraryTracksInLibrary(tracks),
+              subtitle: Text(context.l10n.arb.libraryChecksThatEveryFileCan),
               trailing: scanning
                   ? const SizedBox.square(
                       dimension: 18,
@@ -161,13 +144,13 @@ class _HealthHeader extends ConsumerWidget {
                     )
                   : TextButton(
                       onPressed: onScan,
-                      child: Text(context.l10n.pick('扫描损坏文件', 'Scan Files')),
+                      child: Text(context.l10n.arb.libraryScanFiles),
                     ),
             ),
           ],
         ),
         SettingsSection(
-          title: context.l10n.pick('问题类型', 'Categories'),
+          title: context.l10n.arb.libraryCategories,
           children: [
             for (final kind in HealthTabKind.values)
               Semantics(
@@ -213,9 +196,7 @@ class _HealthHeader extends ConsumerWidget {
                           onCompleted: refreshAfterEnrich,
                         ),
                   icon: const Icon(Icons.image_search_outlined, size: 18),
-                  label: Text(
-                    context.l10n.pick('补全缺失封面', 'Fetch Missing Covers'),
-                  ),
+                  label: Text(context.l10n.arb.libraryFetchMissingCovers),
                 ),
               ),
             if (selected == HealthTabKind.missingLyrics &&
@@ -232,9 +213,7 @@ class _HealthHeader extends ConsumerWidget {
                           onCompleted: refreshAfterEnrich,
                         ),
                   icon: const Icon(Icons.lyrics_outlined, size: 18),
-                  label: Text(
-                    context.l10n.pick('补全缺失歌词', 'Fetch Missing Lyrics'),
-                  ),
+                  label: Text(context.l10n.arb.libraryFetchMissingLyrics),
                 ),
               ),
           ],
@@ -257,7 +236,7 @@ class _HealthEntryRow extends ConsumerWidget {
     final theme = Theme.of(context);
     final colors = context.lekisColors;
     final title = entry.title.trim().isEmpty
-        ? L10n.tr('未知标题', 'Unknown Title')
+        ? L10n.arb.libraryUnknownTitle
         : entry.title;
     final artist = entry.artistLine.trim().isEmpty
         ? context.l10n.unknownArtist
@@ -312,7 +291,7 @@ class _HealthEntryRow extends ConsumerWidget {
               children: [
                 if (entry.kind == HealthIssueKindDto.missingCover)
                   IconButton(
-                    tooltip: context.l10n.pick('补全封面', 'Fetch Cover'),
+                    tooltip: context.l10n.arb.libraryFetchCover,
                     onPressed: () => enrichTracksFlow(context, [
                       entry.trackId.toInt(),
                     ], scope: EnrichScope.artwork),
@@ -320,14 +299,14 @@ class _HealthEntryRow extends ConsumerWidget {
                   )
                 else if (entry.kind == HealthIssueKindDto.missingLyrics)
                   IconButton(
-                    tooltip: context.l10n.pick('补全歌词', 'Fetch Lyrics'),
+                    tooltip: context.l10n.arb.libraryFetchLyrics,
                     onPressed: () => enrichTracksFlow(context, [
                       entry.trackId.toInt(),
                     ], scope: EnrichScope.lyrics),
                     icon: const Icon(Icons.lyrics_outlined),
                   ),
                 IconButton(
-                  tooltip: context.l10n.pick('播放', 'Play'),
+                  tooltip: context.l10n.arb.actionPlay,
                   onPressed: () => ref.read(playerActionsProvider).playTracks([
                     entry.trackId.toInt(),
                   ]),
@@ -365,12 +344,9 @@ class _EmptyHealth extends StatelessWidget {
         child: LekisEmptyState(
           mascot: LekisMascotPose.running,
           mascotSize: 112,
-          eyebrow: L10n.tr('库健康', 'Library Health'),
-          title: L10n.tr('正在读取资料库…', 'Loading Library…'),
-          message: L10n.tr(
-            '统计完曲目和重复组后，这里会显示缺封面、缺歌词、空标签等问题。',
-            'Once tracks and duplicates are counted, missing artwork, lyrics and tags show up here.',
-          ),
+          eyebrow: L10n.arb.libraryHealth,
+          title: L10n.arb.libraryLoadingLibrary2,
+          message: L10n.arb.libraryOnceTracksAndDuplicatesAre,
         ),
       );
     }
@@ -380,36 +356,18 @@ class _EmptyHealth extends StatelessWidget {
         child: LekisEmptyState(
           mascot: LekisMascotPose.jumping,
           mascotSize: 112,
-          eyebrow: L10n.tr('库健康', 'Library Health'),
-          title: L10n.tr('资料库还是空的', 'Your Library Is Empty'),
-          message: L10n.tr(
-            '先在“音源”里添加本地文件夹或 NAS，扫描完成后就能检查封面、歌词、标签和重复歌曲。',
-            'Add a local folder or NAS in Sources. After the scan you can check artwork, lyrics, tags and duplicates.',
-          ),
+          eyebrow: L10n.arb.libraryHealth,
+          title: L10n.arb.libraryYourLibraryIsEmpty,
+          message: L10n.arb.libraryAddALocalFolderOr,
         ),
       );
     }
     final message = switch (tab) {
-      HealthTabKind.missingCover => L10n.tr(
-        '每首曲目都有封面（曲目封面或专辑封面）。',
-        'Every track has artwork (its own or the album’s).',
-      ),
-      HealthTabKind.missingLyrics => L10n.tr(
-        '没有发现缺少歌词的曲目。',
-        'No tracks are missing lyrics.',
-      ),
-      HealthTabKind.missingTags => L10n.tr(
-        '标题和艺人都有值，没有发现空标签。',
-        'Every track has a title and artist.',
-      ),
-      HealthTabKind.fakeLossless => L10n.tr(
-        '没有发现码率或文件大小异常低的疑似假无损；这里只做简单启发式，不看频谱。',
-        'No suspiciously low bitrates or file sizes found. This is a simple heuristic, not spectral analysis.',
-      ),
-      HealthTabKind.unreadable => L10n.tr(
-        '上一轮扫描没有发现损坏或不可读的文件。源文件变化后可以重新扫描。',
-        'The last scan found no damaged or unreadable files. Scan again if your files change.',
-      ),
+      HealthTabKind.missingCover => L10n.arb.libraryEveryTrackHasArtworkIts,
+      HealthTabKind.missingLyrics => L10n.arb.libraryNoTracksAreMissingLyrics,
+      HealthTabKind.missingTags => L10n.arb.libraryEveryTrackHasATitle,
+      HealthTabKind.fakeLossless => L10n.arb.libraryNoSuspiciouslyLowBitratesOr,
+      HealthTabKind.unreadable => L10n.arb.libraryTheLastScanFoundNo,
     };
     return SizedBox(
       height: 380,
@@ -418,14 +376,14 @@ class _EmptyHealth extends StatelessWidget {
         mascotSize: 112,
         eyebrow: tab.label,
         title: tab == HealthTabKind.unreadable
-            ? L10n.tr('没有不可读文件', 'No Unreadable Files')
-            : L10n.tr('这一类没有问题', 'No Issues Here'),
+            ? L10n.arb.libraryNoUnreadableFiles
+            : L10n.arb.libraryNoIssuesHere,
         message: message,
         action: tab == HealthTabKind.unreadable
             ? FilledButton.tonalIcon(
                 onPressed: onScan,
                 icon: const Icon(Icons.health_and_safety_outlined),
-                label: Text(L10n.tr('扫描损坏文件', 'Scan for Damaged Files')),
+                label: Text(L10n.arb.libraryScanForDamagedFiles),
               )
             : null,
       ),

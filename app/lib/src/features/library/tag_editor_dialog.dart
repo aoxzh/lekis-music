@@ -175,12 +175,7 @@ class _TagEditorDialogState extends ConsumerState<TagEditorDialog> {
       return;
     }
     if (_batch && draft.isEmpty) {
-      setState(
-        () => _formError = L10n.tr(
-          '批量编辑至少填写一个字段',
-          'Fill in at least one field to batch edit',
-        ),
-      );
+      setState(() => _formError = L10n.arb.libraryFillInAtLeastOne);
       return;
     }
     setState(() {
@@ -193,12 +188,8 @@ class _TagEditorDialogState extends ConsumerState<TagEditorDialog> {
         if (!mounted) return;
         if (failures.isNotEmpty) {
           setState(
-            () => _formError = L10n.tr(
-              '有 ${failures.length} 首歌保存失败',
-              failures.length == 1
-                  ? 'Couldn’t save 1 song'
-                  : 'Couldn’t save ${failures.length} songs',
-            ),
+            () =>
+                _formError = L10n.arb.libraryCouldntSaveSongs(failures.length),
           );
           return;
         }
@@ -218,14 +209,8 @@ class _TagEditorDialogState extends ConsumerState<TagEditorDialog> {
           SnackBar(
             content: Text(
               count == 1
-                  ? L10n.tr(
-                      '已保存到资料库（未修改文件）',
-                      'Saved to library (file unchanged)',
-                    )
-                  : L10n.tr(
-                      '已保存 $count 首歌的标签到资料库（未修改文件）',
-                      'Saved tags for $count songs to library (files unchanged)',
-                    ),
+                  ? L10n.arb.librarySavedToLibraryFileUnchanged
+                  : L10n.arb.librarySavedTagsForSongsTo(count),
             ),
           ),
         );
@@ -282,9 +267,7 @@ class _TagEditorDialogState extends ConsumerState<TagEditorDialog> {
       ScaffoldMessenger.maybeOf(context)
         ?..hideCurrentSnackBar()
         ..showSnackBar(
-          SnackBar(
-            content: Text(L10n.tr('已还原为文件里的标签', 'Reverted to file tags')),
-          ),
+          SnackBar(content: Text(L10n.arb.libraryRevertedToFileTags)),
         );
     } catch (error) {
       if (mounted) setState(() => _formError = describeCoreError(error));
@@ -301,12 +284,7 @@ class _TagEditorDialogState extends ConsumerState<TagEditorDialog> {
       return;
     }
     if (draft.isEmpty) {
-      setState(
-        () => _formError = L10n.tr(
-          '请至少填写一个要写入文件的字段',
-          'Fill in at least one field to write to the file',
-        ),
-      );
+      setState(() => _formError = L10n.arb.libraryFillInAtLeastOne2);
       return;
     }
     FocusScope.of(context).unfocus();
@@ -317,30 +295,19 @@ class _TagEditorDialogState extends ConsumerState<TagEditorDialog> {
 
   Widget _confirmWrite(TagEditDraft draft) => LekisPanel(
     step: 'confirm',
-    title: L10n.tr('写入音频文件？', 'Write to Audio File?'),
-    body: Text(
-      L10n.tr(
-        '这一步会修改音频文件本身，不是只改资料库。\n\n'
-            '写入前会在音频同目录生成 <文件名>.lekis-tags-backup.json 备份原标签；'
-            '写入使用临时文件 + 原子替换，失败时会尝试自动恢复。',
-        'This changes the audio file itself, not just your library.\n\n'
-            'The original tags are backed up next to the file as '
-            '<filename>.lekis-tags-backup.json. Writes go through a temporary '
-            'file and an atomic swap, and are rolled back automatically if '
-            'something fails.',
-      ),
-    ),
+    title: L10n.arb.libraryWriteToAudioFile,
+    body: Text(L10n.arb.libraryThisChangesTheAudioFile),
     actions: [
       TextButton(
         onPressed: _busy ? null : _cancelWrite,
-        child: Text(L10n.tr('取消', 'Cancel')),
+        child: Text(L10n.arb.actionCancel),
       ),
       FilledButton.icon(
         onPressed: _busy ? null : () => _commitWrite(draft),
         icon: _busy
             ? const LekisPanelProgress()
             : const Icon(Icons.save_rounded),
-        label: Text(L10n.tr('确认写入', 'Write')),
+        label: Text(L10n.arb.libraryWrite),
       ),
     ],
   );
@@ -358,11 +325,8 @@ class _TagEditorDialogState extends ConsumerState<TagEditorDialog> {
         if (failures.isNotEmpty) {
           if (!mounted) return;
           setState(
-            () => _formError = L10n.tr(
-              '有 ${failures.length} 首歌保存覆盖层失败，已停止写入',
-              failures.length == 1
-                  ? 'Couldn’t save edits for 1 song. Nothing was written.'
-                  : 'Couldn’t save edits for ${failures.length} songs. Nothing was written.',
+            () => _formError = L10n.arb.libraryCouldntSaveEditsNothingWritten(
+              failures.length,
             ),
           );
           return;
@@ -433,30 +397,27 @@ class _TagEditorDialogState extends ConsumerState<TagEditorDialog> {
     return LekisPanel(
       step: 'editor',
       title: _batch
-          ? L10n.tr('批量编辑标签', 'Edit Tags for Selection')
-          : L10n.tr('编辑标签', 'Edit Tags'),
+          ? L10n.arb.libraryEditTagsForSelection
+          : L10n.arb.libraryEditTags,
       subtitle: _batch
-          ? L10n.tr(
-              '已选 ${widget.trackIds.length} 首歌曲 · 留空的字段表示不修改',
-              '${widget.trackIds.length} songs selected · Empty fields stay unchanged',
-            )
+          ? L10n.arb.librarySongsSelectedEmptyFieldsStay(widget.trackIds.length)
           : widget.title,
       onClose: close,
       error: _formError,
       actions: [
-        TextButton(onPressed: close, child: Text(L10n.tr('取消', 'Cancel'))),
+        TextButton(onPressed: close, child: Text(L10n.arb.actionCancel)),
         if (!_batch && _hasOverrides)
           TextButton.icon(
             key: const ValueKey('tag-editor.clear-overrides'),
             onPressed: _busy || !ready ? null : _clearOverrides,
             icon: const Icon(Icons.restore_rounded),
-            label: Text(L10n.tr('还原为文件标签', 'Revert to File Tags')),
+            label: Text(L10n.arb.libraryRevertToFileTags),
           ),
         OutlinedButton.icon(
           key: const ValueKey('tag-editor.save-library'),
           onPressed: _busy || !ready ? null : _saveOnly,
           icon: const Icon(Icons.library_add_outlined),
-          label: Text(L10n.tr('仅保存到资料库', 'Save to Library Only')),
+          label: Text(L10n.arb.librarySaveToLibraryOnly),
         ),
         FilledButton.icon(
           key: const ValueKey('tag-editor.write-file'),
@@ -464,7 +425,7 @@ class _TagEditorDialogState extends ConsumerState<TagEditorDialog> {
           icon: _busy
               ? const LekisPanelProgress()
               : const Icon(Icons.save_rounded),
-          label: Text(L10n.tr('写入文件', 'Write to File')),
+          label: Text(L10n.arb.libraryWriteToFile),
         ),
       ],
       body: _buildBody(theme, colors),
@@ -480,7 +441,7 @@ class _TagEditorDialogState extends ConsumerState<TagEditorDialog> {
     }
     if (_loadError != null) {
       return Text(
-        L10n.tr('加载失败：$_loadError', 'Couldn’t load: $_loadError'),
+        L10n.arb.libraryCouldntLoad2(_loadError!),
         style: theme.textTheme.bodyMedium?.copyWith(color: colors.danger),
       );
     }
@@ -503,68 +464,58 @@ class _TagEditorDialogState extends ConsumerState<TagEditorDialog> {
       children: [
         Text(
           _batch
-              ? L10n.tr(
-                  '填写要统一修改的字段。留空的字段保持每首歌原来的值。',
-                  'Fill in the fields to change for every song. Empty fields keep each song’s current value.',
-                )
-              : L10n.tr(
-                  '“仅保存到资料库”只改显示，不修改文件；留空的字段不会覆盖文件原值。',
-                  '“Save to Library Only” changes what Lekis shows without touching the file. Empty fields don’t overwrite the file’s values.',
-                ),
+              ? L10n.arb.libraryFillInTheFieldsTo
+              : L10n.arb.librarySaveToLibraryOnlyChanges,
           style: theme.textTheme.bodySmall?.copyWith(
             color: colors.onSurfaceVariant,
           ),
         ),
         const SizedBox(height: LekisSpacing.md),
-        section(L10n.tr('基本信息', 'Details')),
-        _field(_title, L10n.tr('标题', 'Title')),
+        section(L10n.arb.libraryDetails),
+        _field(_title, L10n.arb.enrichTagTitle),
         _field(
           _artist,
-          L10n.tr('艺人', 'Artist'),
-          hint: L10n.tr(
-            '多个艺人用 “ / ” 分隔',
-            'Separate multiple artists with “ / ”',
-          ),
+          L10n.arb.cmdPaletteArtist,
+          hint: L10n.arb.librarySeparateMultipleArtistsWith,
         ),
-        _field(_album, L10n.tr('专辑', 'Album')),
-        _field(_albumArtist, L10n.tr('专辑艺人', 'Album Artist')),
+        _field(_album, L10n.arb.enrichTagAlbum),
+        _field(_albumArtist, L10n.arb.libraryAlbumArtist),
         Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Expanded(
-              child: _field(_trackNo, L10n.tr('曲目号', 'Track'), number: true),
+              child: _field(_trackNo, L10n.arb.libraryTrack, number: true),
             ),
             gap,
             Expanded(
-              child: _field(_discNo, L10n.tr('碟片号', 'Disc'), number: true),
+              child: _field(_discNo, L10n.arb.libraryDisc, number: true),
             ),
             gap,
-            Expanded(child: _field(_year, L10n.tr('年份', 'Year'), number: true)),
+            Expanded(
+              child: _field(_year, L10n.arb.enrichTagYear, number: true),
+            ),
           ],
         ),
         _field(
           _genre,
-          L10n.tr('流派', 'Genre'),
-          hint: L10n.tr('多个流派用 “;” 分隔', 'Separate multiple genres with “;”'),
+          L10n.arb.libraryGenre,
+          hint: L10n.arb.librarySeparateMultipleGenresWith,
         ),
-        section(L10n.tr('创作', 'Credits')),
+        section(L10n.arb.libraryCredits),
         Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Expanded(child: _field(_composer, L10n.tr('作曲', 'Composer'))),
+            Expanded(child: _field(_composer, L10n.arb.libraryComposer)),
             gap,
-            Expanded(child: _field(_lyricist, L10n.tr('作词', 'Lyricist'))),
+            Expanded(child: _field(_lyricist, L10n.arb.libraryLyricist)),
           ],
         ),
-        _field(_comment, L10n.tr('评论', 'Comment'), maxLines: 3),
+        _field(_comment, L10n.arb.libraryComment, maxLines: 3),
         section('MusicBrainz'),
-        _field(_musicbrainzTrackId, L10n.tr('录音 ID', 'Recording ID')),
-        _field(_musicbrainzAlbumId, L10n.tr('专辑 ID', 'Release ID')),
+        _field(_musicbrainzTrackId, L10n.arb.libraryRecordingId),
+        _field(_musicbrainzAlbumId, L10n.arb.libraryReleaseId),
         Text(
-          L10n.tr(
-            '支持 MP3、FLAC、M4A/AAC、OGG/Opus。远程音源与 WAV/APE 等格式不能写回文件。',
-            'Supports MP3, FLAC, M4A/AAC and OGG/Opus. Remote sources and formats like WAV/APE can’t be written back.',
-          ),
+          L10n.arb.librarySupportsMp3FlacM4aAac,
           style: theme.textTheme.bodySmall?.copyWith(
             color: colors.onSurfaceVariant,
           ),
@@ -631,19 +582,16 @@ class _TagWriteResultDialogState extends State<_TagWriteResultDialog> {
     return LekisPanel(
       step: 'result',
       title: failed == 0
-          ? L10n.tr('已写入文件', 'Written to File')
+          ? L10n.arb.libraryWrittenToFile
           : success == 0
-          ? L10n.tr('写入失败', 'Write Failed')
-          : L10n.tr('部分写入失败', 'Some Writes Failed'),
+          ? L10n.arb.libraryWriteFailed
+          : L10n.arb.librarySomeWritesFailed,
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
           Text(
-            L10n.tr(
-              '成功 $success 首，失败 $failed 首。',
-              '$success succeeded, $failed failed.',
-            ),
+            L10n.arb.librarySucceededFailed(success, failed),
             style: theme.textTheme.bodyMedium,
           ),
           const SizedBox(height: LekisSpacing.md),
@@ -655,7 +603,7 @@ class _TagWriteResultDialogState extends State<_TagWriteResultDialog> {
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
           child: Text(
-            _allSuccess ? L10n.tr('关闭', 'Close') : L10n.tr('稍后处理', 'Later'),
+            _allSuccess ? L10n.arb.connectClose : L10n.arb.libraryLater,
           ),
         ),
       ],
@@ -678,11 +626,8 @@ class _TagWriteResultDialogState extends State<_TagWriteResultDialog> {
           children: [
             Text(
               _restored.contains(id)
-                  ? L10n.tr(
-                      '曲目 #$id · 已从备份恢复',
-                      'Track #$id · Restored from backup',
-                    )
-                  : L10n.tr('曲目 #$id · 写入成功', 'Track #$id · Written'),
+                  ? L10n.arb.libraryTrackRestoredFromBackup(id)
+                  : L10n.arb.libraryTrackWritten(id),
               style: theme.textTheme.bodyMedium?.copyWith(
                 color: colors.accent,
                 fontWeight: FontWeight.w600,
@@ -691,10 +636,7 @@ class _TagWriteResultDialogState extends State<_TagWriteResultDialog> {
             if (!_restored.contains(id)) ...[
               const SizedBox(height: LekisSpacing.xxs),
               SelectableText(
-                L10n.tr(
-                  '文件：${result.filePath}\n备份：${result.backupPath}',
-                  'File: ${result.filePath}\nBackup: ${result.backupPath}',
-                ),
+                L10n.arb.libraryFileBackup(result.filePath, result.backupPath),
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: colors.onSurfaceVariant,
                 ),
@@ -703,9 +645,10 @@ class _TagWriteResultDialogState extends State<_TagWriteResultDialog> {
                 Padding(
                   padding: const EdgeInsets.only(top: LekisSpacing.xxs),
                   child: Text(
-                    L10n.tr(
-                      '写入字段：${result.fields.map(tagFieldLabel).join('、')}',
-                      'Fields written: ${result.fields.map(tagFieldLabel).join(', ')}',
+                    L10n.arb.libraryFieldsWritten(
+                      result.fields
+                          .map(tagFieldLabel)
+                          .join(L10n.arb.libraryFieldListSeparator),
                     ),
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: colors.onSurfaceVariant,
@@ -724,7 +667,7 @@ class _TagWriteResultDialogState extends State<_TagWriteResultDialog> {
                           child: CircularProgressIndicator(strokeWidth: 2),
                         )
                       : const Icon(Icons.undo_rounded, size: 18),
-                  label: Text(L10n.tr('从备份恢复', 'Restore from Backup')),
+                  label: Text(L10n.arb.libraryRestoreFromBackup),
                 ),
               ),
             ],
@@ -738,10 +681,7 @@ class _TagWriteResultDialogState extends State<_TagWriteResultDialog> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            L10n.tr(
-              '曲目 #$id · ${_kindLabel(item.errorKind)}',
-              'Track #$id · ${_kindLabel(item.errorKind)}',
-            ),
+            L10n.arb.libraryTrack2(id, _kindLabel(item.errorKind)),
             style: theme.textTheme.bodyMedium?.copyWith(
               color: theme.colorScheme.error,
               fontWeight: FontWeight.w600,
@@ -768,8 +708,8 @@ class _TagWriteResultDialogState extends State<_TagWriteResultDialog> {
                   : const Icon(Icons.restore_rounded, size: 18),
               label: Text(
                 _restored.contains(id)
-                    ? L10n.tr('已从备份恢复', 'Restored from Backup')
-                    : L10n.tr('从备份恢复', 'Restore from Backup'),
+                    ? L10n.arb.libraryRestoredFromBackup
+                    : L10n.arb.libraryRestoreFromBackup,
               ),
             ),
           ),
@@ -789,10 +729,7 @@ class _TagWriteResultDialogState extends State<_TagWriteResultDialog> {
         ..showSnackBar(
           SnackBar(
             content: Text(
-              L10n.tr(
-                '已从备份恢复：${result.backupPath}',
-                'Restored from backup: ${result.backupPath}',
-              ),
+              L10n.arb.libraryRestoredFromBackup2(result.backupPath),
             ),
           ),
         );
@@ -803,10 +740,7 @@ class _TagWriteResultDialogState extends State<_TagWriteResultDialog> {
         ..showSnackBar(
           SnackBar(
             content: Text(
-              L10n.tr(
-                '恢复失败：${describeCoreError(error)}',
-                'Couldn’t restore: ${describeCoreError(error)}',
-              ),
+              L10n.arb.libraryCouldntRestore(describeCoreError(error)),
             ),
           ),
         );
@@ -818,19 +752,13 @@ class _TagWriteResultDialogState extends State<_TagWriteResultDialog> {
   static int _id(BatchTagWriteItemDto item) => item.trackId;
 
   static String _kindLabel(ErrorKind? kind) => switch (kind) {
-    ErrorKind.unsupported => L10n.tr(
-      '格式或音源不支持',
-      'Format or source not supported',
-    ),
-    ErrorKind.permissionDenied => L10n.tr(
-      '没有写入权限 / 文件只读或被占用',
-      'No write permission, or the file is read-only or in use',
-    ),
-    ErrorKind.notFound => L10n.tr('文件或曲目不存在', 'File or track not found'),
-    ErrorKind.decode => L10n.tr('标签写入或校验失败', 'Couldn’t write or verify tags'),
-    ErrorKind.invalidArgument => L10n.tr('参数不合法', 'Invalid input'),
-    ErrorKind.io => L10n.tr('文件读写失败', 'Couldn’t read or write the file'),
-    ErrorKind.database => L10n.tr('资料库写入失败', 'Couldn’t update the library'),
-    _ => L10n.tr('写入失败', 'Write failed'),
+    ErrorKind.unsupported => L10n.arb.libraryFormatOrSourceNotSupported,
+    ErrorKind.permissionDenied => L10n.arb.libraryNoWritePermissionOrThe,
+    ErrorKind.notFound => L10n.arb.libraryFileOrTrackNotFound,
+    ErrorKind.decode => L10n.arb.libraryCouldntWriteOrVerifyTags,
+    ErrorKind.invalidArgument => L10n.arb.libraryInvalidInput,
+    ErrorKind.io => L10n.arb.libraryCouldntReadOrWriteThe,
+    ErrorKind.database => L10n.arb.libraryCouldntUpdateTheLibrary,
+    _ => L10n.arb.libraryWriteFailed2,
   };
 }

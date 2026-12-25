@@ -21,7 +21,7 @@ class _TopBar extends ConsumerWidget {
         children: [
           IconButton(
             key: const ValueKey('now-playing.top-bar.close'),
-            tooltip: context.l10n.pick('关闭', 'Close'),
+            tooltip: context.l10n.arb.connectClose,
             constraints: const BoxConstraints(
               minWidth: LekisSizes.touchTargetMin,
               minHeight: LekisSizes.touchTargetMin,
@@ -45,8 +45,8 @@ class _TopBar extends ConsumerWidget {
                     ),
                     label: Text(
                       dial
-                          ? context.l10n.pick('返回封面', 'Back to artwork')
-                          : context.l10n.pick('曲目刻度', 'Track dial'),
+                          ? context.l10n.arb.nowPlayingBackToArtwork
+                          : context.l10n.arb.nowPlayingTrackDial,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
@@ -145,8 +145,8 @@ class NowPlayingActions extends ConsumerWidget {
       action(
         key: wallKey,
         tooltip: pane == NowPlayingPane.wall
-            ? l10n.pick('隐藏封面墙', 'Hide Cover Wall')
-            : l10n.pick('封面墙', 'Cover Wall'),
+            ? l10n.arb.nowPlayingHideCoverWall
+            : l10n.arb.nowPlayingCoverWall,
         selected: pane == NowPlayingPane.wall,
         icon: Icons.photo_library_outlined,
         selectedIcon: Icons.photo_library_rounded,
@@ -158,7 +158,7 @@ class NowPlayingActions extends ConsumerWidget {
         // artwork. The queue itself shows the count in its header.
         tooltip: queueLength == 0
             ? l10n.queue
-            : l10n.pick('播放队列（$queueLength 首）', 'Queue ($queueLength)'),
+            : l10n.arb.nowPlayingQueue(queueLength),
         selected: desktopPanels && pane == NowPlayingPane.queue,
         icon: Icons.queue_music_rounded,
         selectedIcon: Icons.queue_music_rounded,
@@ -432,7 +432,7 @@ class _NowPlayingQualityRow extends ConsumerWidget {
         ? '${speed.toStringAsFixed(1)}×'
         : '${speed.toStringAsFixed(2)}×';
     final speedPillLabel = skipSilence
-        ? '$speedText · ${context.l10n.pick('跳静音', 'Skip silence')}'
+        ? '$speedText · ${context.l10n.arb.nowPlayingSkipSilence}'
         : speedText;
     final speedActive = speedAdjusted || skipSilence;
 
@@ -446,10 +446,7 @@ class _NowPlayingQualityRow extends ConsumerWidget {
           if (hasQuality)
             Semantics(
               button: true,
-              label: context.l10n.pick(
-                '查看曲目来源：$quality',
-                'Track source: $quality',
-              ),
+              label: context.l10n.arb.nowPlayingTrackSource(quality),
               child: InkWell(
                 key: const ValueKey('now-playing.quality-badge'),
                 onTap: () => showTrackSourcesSheet(
@@ -486,10 +483,8 @@ class _NowPlayingQualityRow extends ConsumerWidget {
             ),
           if (exclusive)
             Tooltip(
-              message: context.l10n.pick(
-                '独占模式：绕过系统混音',
-                'Exclusive mode: bypasses the system mixer',
-              ),
+              message:
+                  context.l10n.arb.nowPlayingExclusiveModeBypassesTheSystem,
               child: Container(
                 padding: const EdgeInsets.symmetric(
                   horizontal: LekisSpacing.xs + LekisSpacing.xxs,
@@ -513,7 +508,7 @@ class _NowPlayingQualityRow extends ConsumerWidget {
                     ),
                     const SizedBox(width: 3),
                     Text(
-                      context.l10n.pick('独占', 'Exclusive'),
+                      context.l10n.arb.settingsModeExclusive,
                       style: theme.textTheme.labelSmall?.copyWith(
                         color: scheme.primary,
                         fontSize: 11,
@@ -527,10 +522,7 @@ class _NowPlayingQualityRow extends ConsumerWidget {
             ),
           if (showSpeedPill)
             Tooltip(
-              message: context.l10n.pick(
-                '倍速与播放工具（点击调节倍速、跳过静音或查看章节）',
-                'Speed & playback tools (tap to adjust speed, skip silence, or view chapters)',
-              ),
+              message: context.l10n.arb.nowPlayingSpeedPlaybackToolsTapTo,
               child: InkWell(
                 key: const ValueKey('now-playing.speed-pill'),
                 onTap: () => showPlaybackToolsSheet(context),
@@ -615,9 +607,8 @@ class _NowPlayingSubtitle extends ConsumerWidget {
                   child: _SubtitleLink(
                     label: artistNames,
                     style: subtitleStyle,
-                    semanticsLabel: context.l10n.pick(
-                      '查看艺人 $artistNames',
-                      'View artist $artistNames',
+                    semanticsLabel: context.l10n.arb.nowPlayingViewArtist(
+                      artistNames,
                     ),
                     onTap: () => openNowPlayingArtist(context, ref, artists),
                   ),
@@ -639,9 +630,8 @@ class _NowPlayingSubtitle extends ConsumerWidget {
                           label: album,
                           prefix: hasArtist ? ' · ' : '',
                           style: subtitleStyle,
-                          semanticsLabel: context.l10n.pick(
-                            '查看专辑 $album',
-                            'View album $album',
+                          semanticsLabel: context.l10n.arb.nowPlayingViewAlbum(
+                            album,
                           ),
                           onTap: () =>
                               Navigator.of(context)

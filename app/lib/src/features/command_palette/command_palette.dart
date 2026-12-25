@@ -144,8 +144,8 @@ class _CommandPaletteDialogState extends ConsumerState<_CommandPaletteDialog> {
             ? Icons.pause_rounded
             : Icons.play_arrow_rounded,
         title: playback.isPlaying
-            ? L10n.tr('暂停播放', 'Pause playback')
-            : L10n.tr('继续播放', 'Resume playback'),
+            ? L10n.arb.cmdPalettePausePlayback
+            : L10n.arb.cmdPaletteResumePlayback,
         shortcut: 'Space',
         keywords: 'play pause 播放 暂停',
         onRun: (_) => actions.playPause(),
@@ -153,7 +153,7 @@ class _CommandPaletteDialogState extends ConsumerState<_CommandPaletteDialog> {
       _PaletteEntry(
         kind: _PaletteKind.action,
         icon: Icons.skip_next_rounded,
-        title: L10n.tr('下一首', 'Next track'),
+        title: L10n.arb.cmdPaletteNextTrack,
         shortcut: '$mod+→',
         keywords: 'next skip 下一首 切歌',
         onRun: (_) => actions.next(),
@@ -161,7 +161,7 @@ class _CommandPaletteDialogState extends ConsumerState<_CommandPaletteDialog> {
       _PaletteEntry(
         kind: _PaletteKind.action,
         icon: Icons.skip_previous_rounded,
-        title: L10n.tr('上一首', 'Previous track'),
+        title: L10n.arb.cmdPalettePreviousTrack,
         shortcut: '$mod+←',
         keywords: 'previous prev 上一首',
         onRun: (_) => actions.previous(),
@@ -172,8 +172,8 @@ class _CommandPaletteDialogState extends ConsumerState<_CommandPaletteDialog> {
             ? Icons.volume_up_rounded
             : Icons.volume_off_rounded,
         title: playback.volume <= 0.001
-            ? L10n.tr('取消静音', 'Unmute audio')
-            : L10n.tr('静音', 'Mute audio'),
+            ? L10n.arb.cmdPaletteUnmuteAudio
+            : L10n.arb.cmdPaletteMuteAudio,
         shortcut: 'M',
         keywords: 'mute unmute volume 静音 音量',
         onRun: (_) => actions.toggleMute(),
@@ -181,22 +181,16 @@ class _CommandPaletteDialogState extends ConsumerState<_CommandPaletteDialog> {
       _PaletteEntry(
         kind: _PaletteKind.action,
         icon: Icons.speed_rounded,
-        title: L10n.tr('倍速与播放工具', 'Speed & Playback Tools'),
-        subtitle: L10n.tr(
-          '倍速不变调、跳过静音、A-B 复读与播客章节',
-          'Tempo, skip silence, A-B loop & chapters',
-        ),
+        title: L10n.arb.cmdPaletteSpeedPlaybackTools,
+        subtitle: L10n.arb.cmdPaletteTempoSkipSilenceAB,
         keywords: 'speed tempo silence ab loop podcast chapter 倍速 跳过静音 复读 章节',
         onRun: (ctx) => showPlaybackToolsSheet(ctx),
       ),
       _PaletteEntry(
         kind: _PaletteKind.action,
         icon: Icons.bedtime_outlined,
-        title: L10n.tr('自定义睡眠定时…', 'Custom Sleep Timer…'),
-        subtitle: L10n.tr(
-          '设置 1–480 分钟倒计时，结束前自动淡出',
-          'Countdown with smooth volume fade-out',
-        ),
+        title: L10n.arb.cmdPaletteCustomSleepTimer,
+        subtitle: L10n.arb.cmdPaletteCountdownWithSmoothVolumeFade,
         keywords: 'sleep timer countdown bedtime 睡眠 定时 倒计时',
         onRun: (ctx) async {
           final mins = await showCustomSleepTimerDialog(ctx);
@@ -210,7 +204,7 @@ class _CommandPaletteDialogState extends ConsumerState<_CommandPaletteDialog> {
       _PaletteEntry(
         kind: _PaletteKind.action,
         icon: Icons.graphic_eq_rounded,
-        title: L10n.tr('打开均衡器（EQ）', 'Open Equalizer (EQ)'),
+        title: L10n.arb.cmdPaletteOpenEqualizerEq,
         keywords: 'equalizer eq audio 均衡器 音效',
         onRun: (ctx) => Navigator.of(
           ctx,
@@ -219,7 +213,7 @@ class _CommandPaletteDialogState extends ConsumerState<_CommandPaletteDialog> {
       _PaletteEntry(
         kind: _PaletteKind.action,
         icon: Icons.fullscreen_rounded,
-        title: L10n.tr('全屏舞台模式', 'Fullscreen Stage Mode'),
+        title: L10n.arb.cmdPaletteFullscreenStageMode,
         shortcut: 'F11',
         keywords: 'fullscreen stage lyrics 全屏 舞台 歌词',
         onRun: (ctx) => Navigator.of(ctx).push(FullscreenStagePage.route()),
@@ -227,35 +221,35 @@ class _CommandPaletteDialogState extends ConsumerState<_CommandPaletteDialog> {
       _PaletteEntry(
         kind: _PaletteKind.action,
         icon: Icons.disc_full_rounded,
-        title: L10n.tr('切换播放样式：便携 CD 机', 'Switch style: Portable CD Player'),
+        title: L10n.arb.cmdPaletteSwitchStylePortableCdPlayer,
         keywords: 'style cd player disc 便携 cd 机 样式',
         onRun: (_) => styleNotifier.set(NowPlayingStyle.cdPlayer),
       ),
       _PaletteEntry(
         kind: _PaletteKind.action,
         icon: Icons.radio_outlined,
-        title: L10n.tr('切换播放样式：随身听卡座', 'Switch style: Walkman Deck'),
+        title: L10n.arb.cmdPaletteSwitchStyleWalkmanDeck,
         keywords: 'style walkman cassette tape 随身听 卡座 磁带 样式',
         onRun: (_) => styleNotifier.set(NowPlayingStyle.walkman),
       ),
       _PaletteEntry(
         kind: _PaletteKind.action,
         icon: Icons.image_outlined,
-        title: L10n.tr('切换播放样式：标准封面', 'Switch style: Artwork Cover'),
+        title: L10n.arb.cmdPaletteSwitchStyleArtworkCover,
         keywords: 'style cover artwork 封面 标准 样式',
         onRun: (_) => styleNotifier.set(NowPlayingStyle.cover),
       ),
       _PaletteEntry(
         kind: _PaletteKind.action,
         icon: Icons.directions_car_rounded,
-        title: L10n.tr('车载大屏模式', 'Car Head-Unit Mode'),
+        title: L10n.arb.cmdPaletteCarHeadUnitMode,
         keywords: 'car mode auto driving 车载 驾驶',
         onRun: (ctx) => Navigator.of(ctx).push(CarModePage.route()),
       ),
       _PaletteEntry(
         kind: _PaletteKind.action,
         icon: Icons.keyboard_rounded,
-        title: L10n.tr('查看键盘快捷键', 'Keyboard Shortcuts'),
+        title: L10n.arb.cmdPaletteKeyboardShortcuts,
         shortcut: '$mod+/',
         keywords: 'keyboard shortcuts hotkeys help 快捷键 帮助',
         onRun: (ctx) => showKeyboardShortcutsDialog(ctx),
@@ -300,7 +294,7 @@ class _CommandPaletteDialogState extends ConsumerState<_CommandPaletteDialog> {
             title: album.title,
             subtitle: album.artistLine.isNotEmpty
                 ? album.artistLine
-                : L10n.tr('专辑', 'Album'),
+                : L10n.arb.enrichTagAlbum,
             keywords: '',
             onRun: (ctx) =>
                 Navigator.of(ctx).push(AlbumDetailPage.route(album.id.toInt())),
@@ -313,7 +307,7 @@ class _CommandPaletteDialogState extends ConsumerState<_CommandPaletteDialog> {
             kind: _PaletteKind.artist,
             icon: Icons.person_outline_rounded,
             title: artist.name,
-            subtitle: L10n.tr('艺人', 'Artist'),
+            subtitle: L10n.arb.cmdPaletteArtist,
             keywords: '',
             onRun: (ctx) =>
                 Navigator.of(ctx)
@@ -422,10 +416,8 @@ class _CommandPaletteDialogState extends ConsumerState<_CommandPaletteDialog> {
                           decoration: InputDecoration(
                             border: InputBorder.none,
                             isDense: true,
-                            hintText: L10n.tr(
-                              '搜索歌曲、专辑、艺人或输入命令…',
-                              'Search tracks, albums, artists, or type a command…',
-                            ),
+                            hintText:
+                                L10n.arb.cmdPaletteSearchTracksAlbumsArtistsOr,
                           ),
                         ),
                       ),
@@ -440,7 +432,7 @@ class _CommandPaletteDialogState extends ConsumerState<_CommandPaletteDialog> {
                         ),
                       if (_textController.text.isNotEmpty)
                         IconButton(
-                          tooltip: L10n.tr('清空', 'Clear'),
+                          tooltip: L10n.arb.cmdPaletteClear,
                           icon: const Icon(Icons.close_rounded, size: 18),
                           onPressed: () {
                             _textController.clear();
@@ -459,10 +451,7 @@ class _CommandPaletteDialogState extends ConsumerState<_CommandPaletteDialog> {
                       ? Padding(
                           padding: const EdgeInsets.all(LekisSpacing.xl),
                           child: Text(
-                            L10n.tr(
-                              '没有匹配的曲目或命令',
-                              'No matching tracks or commands',
-                            ),
+                            L10n.arb.cmdPaletteNoMatchingTracksOrCommands,
                             style: theme.textTheme.bodyMedium?.copyWith(
                               color: scheme.onSurfaceVariant,
                             ),
@@ -579,10 +568,7 @@ class _CommandPaletteDialogState extends ConsumerState<_CommandPaletteDialog> {
                   child: Row(
                     children: [
                       Text(
-                        L10n.tr(
-                          '↑↓ 选择 · Enter 执行 · Esc 关闭',
-                          '↑↓ Select · Enter Run · Esc Close',
-                        ),
+                        L10n.arb.cmdPaletteSelectEnterRunEscClose,
                         style: theme.textTheme.labelSmall?.copyWith(
                           color: scheme.onSurfaceVariant,
                         ),

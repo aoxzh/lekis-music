@@ -414,10 +414,7 @@ class AlbumListTile extends StatelessWidget {
       if (album.artistLine.isNotEmpty) album.artistLine,
       if (album.year != null) '${album.year}',
       if (album.trackCount > 0)
-        l10n.pick(
-          '${album.trackCount} 首',
-          '${album.trackCount} ${album.trackCount == 1 ? 'song' : 'songs'}',
-        ),
+        l10n.arb.librarySongCountShort(album.trackCount),
     ].join(' · ');
 
     return PressFeedback(

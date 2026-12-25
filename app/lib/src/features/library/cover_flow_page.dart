@@ -225,7 +225,7 @@ class _CoverFlowPageState extends ConsumerState<CoverFlowPage>
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text(context.l10n.pick('封面流', 'Cover Flow'))),
+      appBar: AppBar(title: Text(context.l10n.arb.libraryCoverFlow)),
       body: SafeArea(
         // Bottom stays with the page: the shell reports the floating mini
         // player / tab bar through MediaQuery.padding, and the info block
@@ -256,11 +256,8 @@ class _CoverFlowPageState extends ConsumerState<CoverFlowPage>
         if (list.isEmpty) {
           if (scope == null) return const LibraryEmptyState();
           return LibraryEmptyState(
-            title: context.l10n.pick('这个音源还没有专辑', 'No albums in this source'),
-            message: context.l10n.pick(
-              '可以返回曲库切换音源。',
-              'Return to the library to choose another source.',
-            ),
+            title: context.l10n.arb.libraryNoAlbumsInThisSource,
+            message: context.l10n.arb.libraryReturnToTheLibraryTo,
           );
         }
         return _carousel(list);
@@ -341,13 +338,11 @@ class _CoverFlowPageState extends ConsumerState<CoverFlowPage>
     return Semantics(
       container: true,
       explicitChildNodes: true,
-      label: context.l10n.pick('封面流', 'Cover Flow'),
+      label: context.l10n.arb.libraryCoverFlow,
       customSemanticsActions: {
-        CustomSemanticsAction(
-          label: context.l10n.pick('上一张', 'Previous'),
-        ): () =>
+        CustomSemanticsAction(label: context.l10n.arb.libraryPrevious): () =>
             _centre(base - 1, count),
-        CustomSemanticsAction(label: context.l10n.pick('下一张', 'Next')): () =>
+        CustomSemanticsAction(label: context.l10n.arb.libraryNext): () =>
             _centre(base + 1, count),
       },
       child: GestureDetector(

@@ -333,18 +333,14 @@ class _SelectionBar extends StatelessWidget {
           runSpacing: LekisSpacing.xs,
           children: [
             Text(
-              context.l10n.pick('已选 $count 首', '$count selected'),
+              context.l10n.arb.playlistSelected(count),
               style: theme.textTheme.bodyMedium,
             ),
             IconButton(
               tooltip: allVisibleSelected
-                  ? context.l10n.pick(
-                      '取消选择当前 $visibleCount 项',
-                      'Deselect $visibleCount listed entries',
-                    )
-                  : context.l10n.pick(
-                      '全选当前 $visibleCount 项',
-                      'Select all $visibleCount listed entries',
+                  ? context.l10n.arb.playlistDeselectListedEntries(visibleCount)
+                  : context.l10n.arb.playlistSelectAllListedEntries(
+                      visibleCount,
                     ),
               icon: Icon(
                 allVisibleSelected

@@ -89,24 +89,24 @@ class TagEditDraft {
   String? validate() {
     final track = _parseNumber(trackNo);
     if (track.error != null) {
-      return L10n.tr('曲目号：${track.error}', 'Track: ${track.error}');
+      return L10n.arb.libraryTrack3(track.error!);
     }
     if (track.value != null && (track.value! < 1 || track.value! > 9999)) {
-      return L10n.tr('曲目号必须是 1~9999', 'Track must be 1–9999');
+      return L10n.arb.libraryTrackMustBeN1N9999;
     }
     final disc = _parseNumber(discNo);
     if (disc.error != null) {
-      return L10n.tr('碟片号：${disc.error}', 'Disc: ${disc.error}');
+      return L10n.arb.libraryDisc2(disc.error!);
     }
     if (disc.value != null && (disc.value! < 1 || disc.value! > 9999)) {
-      return L10n.tr('碟片号必须是 1~9999', 'Disc must be 1–9999');
+      return L10n.arb.libraryDiscMustBeN1N9999;
     }
     final year = _parseNumber(this.year);
     if (year.error != null) {
-      return L10n.tr('年份：${year.error}', 'Year: ${year.error}');
+      return L10n.arb.libraryYear(year.error!);
     }
     if (year.value != null && (year.value! < 1000 || year.value! > 9999)) {
-      return L10n.tr('年份必须是 1000~9999', 'Year must be 1000–9999');
+      return L10n.arb.libraryYearMustBeN1000N9999;
     }
     return null;
   }
@@ -185,7 +185,7 @@ class TagEditDraft {
     if (trimmed.isEmpty) return (value: null, error: null);
     final parsed = int.tryParse(trimmed);
     if (parsed == null) {
-      return (value: null, error: L10n.tr('请输入整数', 'Enter a whole number'));
+      return (value: null, error: L10n.arb.libraryEnterAWholeNumber);
     }
     return (value: parsed, error: null);
   }
@@ -193,24 +193,18 @@ class TagEditDraft {
 
 /// 写回结果里字段 key 的中文名。
 String tagFieldLabel(String key) => switch (key) {
-  'title' => L10n.tr('标题', 'Title'),
-  'artist' => L10n.tr('艺人', 'Artist'),
-  'album' => L10n.tr('专辑', 'Album'),
-  'album_artist' => L10n.tr('专辑艺人', 'Album Artist'),
-  'track_no' => L10n.tr('曲目号', 'Track'),
-  'disc_no' => L10n.tr('碟片号', 'Disc'),
-  'year' => L10n.tr('年份', 'Year'),
-  'genre' => L10n.tr('流派', 'Genre'),
-  'comment' => L10n.tr('评论', 'Comment'),
-  'composer' => L10n.tr('作曲', 'Composer'),
-  'lyricist' => L10n.tr('作词', 'Lyricist'),
-  'musicbrainz_track_id' => L10n.tr(
-    'MusicBrainz 录音 ID',
-    'MusicBrainz Recording ID',
-  ),
-  'musicbrainz_album_id' => L10n.tr(
-    'MusicBrainz 专辑 ID',
-    'MusicBrainz Release ID',
-  ),
+  'title' => L10n.arb.enrichTagTitle,
+  'artist' => L10n.arb.cmdPaletteArtist,
+  'album' => L10n.arb.enrichTagAlbum,
+  'album_artist' => L10n.arb.libraryAlbumArtist,
+  'track_no' => L10n.arb.libraryTrack,
+  'disc_no' => L10n.arb.libraryDisc,
+  'year' => L10n.arb.enrichTagYear,
+  'genre' => L10n.arb.libraryGenre,
+  'comment' => L10n.arb.libraryComment,
+  'composer' => L10n.arb.libraryComposer,
+  'lyricist' => L10n.arb.libraryLyricist,
+  'musicbrainz_track_id' => L10n.arb.libraryMusicbrainzRecordingId,
+  'musicbrainz_album_id' => L10n.arb.libraryMusicbrainzReleaseId,
   _ => key,
 };

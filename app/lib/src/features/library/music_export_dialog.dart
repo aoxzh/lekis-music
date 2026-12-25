@@ -44,7 +44,7 @@ class _ExportDialogState extends State<_ExportDialog> {
   Future<void> pickDirectory() async {
     try {
       final selected = await FilePicker.pickDirectory(
-        dialogTitle: context.l10n.pick('选择导出目录', 'Choose export folder'),
+        dialogTitle: context.l10n.arb.libraryChooseExportFolder,
       );
       if (!mounted || selected == null) return;
       setState(() {

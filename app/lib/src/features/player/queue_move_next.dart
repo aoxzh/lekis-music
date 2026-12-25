@@ -4,7 +4,7 @@ import 'package:lekis/src/l10n/app_l10n.dart';
 import 'package:material_ui/material_ui.dart';
 
 String moveToNextLabel(BuildContext context) =>
-    context.l10n.pick('移到下一首', 'Move to Next');
+    context.l10n.arb.playerMoveToNext;
 
 VoidCallback? queueMoveToNext(WidgetRef ref, int index) {
   final playback = ref.read(playbackProvider);
@@ -27,12 +27,7 @@ VoidCallback? queueMoveToNext(WidgetRef ref, int index) {
         latest.queueIndex != current) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(
-            context.l10n.pick(
-              '队列已变化，请重新选择曲目',
-              'Queue changed. Select the track again.',
-            ),
-          ),
+          content: Text(context.l10n.arb.playerQueueChangedSelectTheTrack),
         ),
       );
       return;

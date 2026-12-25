@@ -146,7 +146,7 @@ class _AlternateSourceState extends ConsumerState<_AlternateSourceSheet> {
 
     final sources = ref.watch(pluginListProvider);
     return LekisPanel(
-      title: l10n.pick('手动换源', 'Change audio source'),
+      title: l10n.arb.nowPlayingChangeAudioSource,
       error: _error,
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -159,11 +159,11 @@ class _AlternateSourceState extends ConsumerState<_AlternateSourceSheet> {
               if (saved == null) return const SizedBox.shrink();
               return ListTile(
                 contentPadding: EdgeInsets.zero,
-                title: Text(l10n.pick('已记住的音源', 'Saved source')),
+                title: Text(l10n.arb.nowPlayingSavedSource),
                 subtitle: Text('${saved.title} · ${saved.pluginId}'),
                 trailing: TextButton(
                   onPressed: _busy ? null : () => _finish(reset: true),
-                  child: Text(l10n.pick('恢复默认', 'Use default')),
+                  child: Text(l10n.arb.nowPlayingUseDefault),
                 ),
               );
             },
@@ -173,9 +173,9 @@ class _AlternateSourceState extends ConsumerState<_AlternateSourceSheet> {
             textInputAction: TextInputAction.search,
             onSubmitted: (_) => search(),
             decoration: InputDecoration(
-              labelText: l10n.pick('歌名或艺人', 'Title or artist'),
+              labelText: l10n.arb.nowPlayingTitleOrArtist,
               suffixIcon: IconButton(
-                tooltip: l10n.pick('搜索', 'Search'),
+                tooltip: l10n.arb.navSearch,
                 onPressed: search,
                 icon: const Icon(Icons.search),
               ),
@@ -192,9 +192,7 @@ class _AlternateSourceState extends ConsumerState<_AlternateSourceSheet> {
               );
               if (enabled.isEmpty) {
                 return Center(
-                  child: Text(
-                    l10n.pick('没有启用的音源插件', 'No enabled source plugins'),
-                  ),
+                  child: Text(l10n.arb.nowPlayingNoEnabledSourcePlugins),
                 );
               }
               return Column(
@@ -224,16 +222,11 @@ class _AlternateSourceState extends ConsumerState<_AlternateSourceSheet> {
                                 onPressed: () =>
                                     ref.invalidate(_results(request)),
                                 child: Text(
-                                  l10n.pick('搜索失败，重试', 'Search failed. Retry'),
+                                  l10n.arb.nowPlayingSearchFailedRetry,
                                 ),
                               ),
                               data: (rows) => rows.isEmpty
-                                  ? Text(
-                                      l10n.pick(
-                                        '没有可播放的候选',
-                                        'No playable matches',
-                                      ),
-                                    )
+                                  ? Text(l10n.arb.nowPlayingNoPlayableMatches)
                                   : Column(
                                       children: [
                                         for (final row in rows)
@@ -247,20 +240,18 @@ class _AlternateSourceState extends ConsumerState<_AlternateSourceSheet> {
                                                     _selected?.externalId ==
                                                         row.externalId
                                                 ? Text(
-                                                    l10n.pick(
-                                                      '试听中',
-                                                      'Previewing',
-                                                    ),
+                                                    l10n
+                                                        .arb
+                                                        .nowPlayingPreviewing,
                                                   )
                                                 : TextButton(
                                                     onPressed: _busy
                                                         ? null
                                                         : () => _audition(row),
                                                     child: Text(
-                                                      l10n.pick(
-                                                        '试听',
-                                                        'Preview',
-                                                      ),
+                                                      l10n
+                                                          .arb
+                                                          .nowPlayingPreview,
                                                     ),
                                                   ),
                                           ),
@@ -289,13 +280,13 @@ class _AlternateSourceState extends ConsumerState<_AlternateSourceSheet> {
                     _finish();
                   }
                 },
-          child: Text(l10n.pick('取消', 'Cancel')),
+          child: Text(l10n.arb.actionCancel),
         ),
         FilledButton(
           onPressed: !_busy && _previewId != null
               ? () => _finish(remember: true)
               : null,
-          child: Text(l10n.pick('记住此音源', 'Remember source')),
+          child: Text(l10n.arb.nowPlayingRememberSource),
         ),
       ],
     );

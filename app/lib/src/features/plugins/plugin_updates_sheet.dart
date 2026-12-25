@@ -17,21 +17,21 @@ import 'plugin_registry.dart';
   String status,
 ) => switch (status) {
   'signed_valid' => (
-    label: L10n.tr('Ed25519 签名有效', 'Ed25519 Signed'),
+    label: L10n.arb.pluginEd25519Signed,
     isValid: true,
     isInvalid: false,
   ),
   'signed_invalid' => (
-    label: L10n.tr('签名校验失败', 'Invalid Signature'),
+    label: L10n.arb.pluginInvalidSignature,
     isValid: false,
     isInvalid: true,
   ),
   'signed_unverified' => (
-    label: L10n.tr('含签名（待验公钥）', 'Signed (Unverified Key)'),
+    label: L10n.arb.pluginSignedUnverifiedKey,
     isValid: false,
     isInvalid: false,
   ),
-  _ => (label: L10n.tr('未签名', 'Unsigned'), isValid: false, isInvalid: false),
+  _ => (label: L10n.arb.pluginUnsigned, isValid: false, isInvalid: false),
 };
 
 /// 弹窗允许用户粘贴受信 Ed25519 公钥（base64，32 字节）校验已安装插件的 `plugin.json`。
@@ -43,11 +43,8 @@ Future<void> showVerifyPluginSignatureDialog(
   final pubKey = await showLekisPanel<String>(
     context,
     builder: (dialog) => LekisPanel(
-      title: L10n.tr('校验 Ed25519 签名', 'Verify Ed25519 Signature'),
-      subtitle: L10n.tr(
-        '输入插件发布者的 32 字节 Ed25519 公钥（Base64），核对 ${plugin.name} 的清单未被篡改。',
-        'Paste the publisher 32-byte Ed25519 public key (Base64) to verify ${plugin.name}.',
-      ),
+      title: L10n.arb.pluginVerifyEd25519Signature,
+      subtitle: L10n.arb.pluginPasteThePublisherN32Byte(plugin.name),
       body: TextField(
         controller: controller,
         autofocus: true,
@@ -60,11 +57,11 @@ Future<void> showVerifyPluginSignatureDialog(
       actions: [
         TextButton(
           onPressed: () => Navigator.of(dialog).pop(),
-          child: Text(L10n.tr('取消', 'Cancel')),
+          child: Text(L10n.arb.actionCancel),
         ),
         FilledButton(
           onPressed: () => Navigator.of(dialog).pop(controller.text.trim()),
-          child: Text(L10n.tr('验证', 'Verify')),
+          child: Text(L10n.arb.pluginVerify),
         ),
       ],
     ),
@@ -80,15 +77,12 @@ Future<void> showVerifyPluginSignatureDialog(
     showFeatureSnack(
       context,
       ok
-          ? L10n.tr('签名验证通过：与该受信公钥匹配。', 'Signature valid for this public key.')
-          : L10n.tr(
-              '签名验证未通过（未签名或公钥不匹配）。',
-              'Signature did not match (unsigned or wrong key).',
-            ),
+          ? L10n.arb.pluginSignatureValidForThisPublic
+          : L10n.arb.pluginSignatureDidNotMatchUnsigned,
     );
   } catch (e) {
     if (context.mounted) {
-      showFeatureSnack(context, L10n.tr('验证失败：$e', 'Verification failed: $e'));
+      showFeatureSnack(context, L10n.arb.pluginVerificationFailed(e));
     }
   }
 }
@@ -107,10 +101,7 @@ Future<void> showPluginUpdatesPanel(
       onUpdate: (update) async {
         final uri = pluginPackageUri(update.downloadUrl);
         if (uri == null) {
-          showFeatureSnack(
-            context,
-            L10n.tr('更新链接必须是有效的 HTTPS 地址', 'Update URL must be HTTPS'),
-          );
+          showFeatureSnack(context, L10n.arb.pluginUpdateUrlMustBeHttps);
           return;
         }
         Navigator.of(dialog).pop();
@@ -165,7 +156,7 @@ class _PluginUpdatesDialogState extends State<_PluginUpdatesDialog> {
   Widget build(BuildContext context) {
     final colors = context.lekisColors;
     return LekisPanel(
-      title: L10n.tr('检查插件更新', 'Check Plugin Updates'),
+      title: L10n.arb.pluginCheckPluginUpdates,
       body: FutureBuilder<List<PluginUpdateInfoDto>>(
         future: _future,
         builder: (context, snap) {
@@ -179,25 +170,20 @@ class _PluginUpdatesDialogState extends State<_PluginUpdatesDialog> {
                     child: CircularProgressIndicator(strokeWidth: 2),
                   ),
                   const SizedBox(width: LekisSpacing.md),
-                  Text(L10n.tr('正在比对插件目录版本…', 'Checking catalog versions…')),
+                  Text(L10n.arb.pluginCheckingCatalogVersions),
                 ],
               ),
             );
           }
           if (snap.hasError) {
             return Text(
-              L10n.tr('检查失败：${snap.error}', 'Check failed: ${snap.error}'),
+              L10n.arb.pluginCheckFailed('${snap.error}'),
               style: TextStyle(color: colors.danger),
             );
           }
           final updates = snap.data ?? const [];
           if (updates.isEmpty) {
-            return Text(
-              L10n.tr(
-                '所有已安装插件均为最新版本。',
-                'All installed plugins are up to date.',
-              ),
-            );
+            return Text(L10n.arb.pluginAllInstalledPluginsAreUp);
           }
           return Column(
             mainAxisSize: MainAxisSize.min,
@@ -212,7 +198,7 @@ class _PluginUpdatesDialogState extends State<_PluginUpdatesDialog> {
                   ),
                   trailing: FilledButton.tonal(
                     onPressed: () => widget.onUpdate(u),
-                    child: Text(L10n.tr('更新', 'Update')),
+                    child: Text(L10n.arb.pluginUpdate),
                   ),
                 ),
             ],
@@ -222,11 +208,11 @@ class _PluginUpdatesDialogState extends State<_PluginUpdatesDialog> {
       actions: [
         TextButton(
           onPressed: () => setState(() => _future = _check()),
-          child: Text(L10n.tr('重新检查', 'Recheck')),
+          child: Text(L10n.arb.pluginRecheck),
         ),
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
-          child: Text(L10n.tr('关闭', 'Close')),
+          child: Text(L10n.arb.connectClose),
         ),
       ],
     );

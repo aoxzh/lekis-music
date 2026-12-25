@@ -490,7 +490,7 @@ class _ManualChip extends StatelessWidget {
     return ActionChip(
       avatar: Icon(Icons.my_location_rounded, size: LekisSpacing.lg),
       label: Text(
-        context.l10n.pick('回到当前', 'Back to current'),
+        context.l10n.arb.nowPlayingBackToCurrent,
         style: TextStyle(color: fg),
       ),
       onPressed: onTap,

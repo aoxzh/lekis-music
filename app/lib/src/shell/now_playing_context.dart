@@ -98,12 +98,12 @@ class _LyricsPane extends StatelessWidget {
                       ),
                     ),
                     IconButton(
-                      tooltip: l10n.pick('打开播放页', 'Open Now Playing'),
+                      tooltip: l10n.arb.playerOpenNowPlaying,
                       onPressed: () => openNowPlaying(context),
                       icon: const Icon(Icons.open_in_full_rounded, size: 18),
                     ),
                     IconButton(
-                      tooltip: l10n.pick('关闭歌词', 'Close Lyrics'),
+                      tooltip: l10n.arb.shellCloseLyrics,
                       constraints: const BoxConstraints(
                         minWidth: LekisSizes.touchTargetMin,
                         minHeight: LekisSizes.touchTargetMin,

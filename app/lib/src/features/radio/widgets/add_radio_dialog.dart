@@ -90,10 +90,7 @@ class _AddRadioDialogState extends ConsumerState<AddRadioDialog> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
-            context.l10n.pick(
-              '支持单条 http/https 流地址，也支持粘贴 M3U / PLS 播放列表。',
-              'Supports a single http/https stream URL or pasting an M3U / PLS playlist.',
-            ),
+            context.l10n.arb.radioSupportsASingleHttpHttps,
             style: theme.textTheme.bodySmall?.copyWith(
               color: colors.onSurfaceVariant,
               height: 1.5,
@@ -118,10 +115,7 @@ class _AddRadioDialogState extends ConsumerState<AddRadioDialog> {
             decoration: InputDecoration(
               labelText: RadioStrings.fieldAddress,
               hintText: RadioStrings.fieldAddressHint,
-              helperText: context.l10n.pick(
-                '仅支持 http:// 和 https://；不会保存任何账号密码。',
-                'Only http:// and https:// are supported; no credentials are saved.',
-              ),
+              helperText: context.l10n.arb.radioOnlyHttpAndHttpsAre,
               alignLabelWithHint: true,
             ),
           ),

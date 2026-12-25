@@ -11,26 +11,26 @@ import 'package:lekis/src/features/sources/sources_page.dart';
 import 'package:lekis/src/l10n/app_l10n.dart';
 
 enum LekisDestination {
-  home('首页', 'Home', Icons.home_outlined, Icons.home_rounded),
-  library(
-    '资料库',
-    'Library',
-    Icons.library_music_outlined,
-    Icons.library_music_rounded,
-  ),
-  search('搜索', 'Search', Icons.search_rounded, Icons.saved_search_rounded),
-  podcasts('播客', 'Podcasts', Icons.podcasts_outlined, Icons.podcasts_rounded),
-  sources('音源', 'Sources', Icons.folder_outlined, Icons.folder_rounded),
-  settings('设置', 'Settings', Icons.settings_outlined, Icons.settings_rounded);
+  home(Icons.home_outlined, Icons.home_rounded),
+  library(Icons.library_music_outlined, Icons.library_music_rounded),
+  search(Icons.search_rounded, Icons.saved_search_rounded),
+  podcasts(Icons.podcasts_outlined, Icons.podcasts_rounded),
+  sources(Icons.folder_outlined, Icons.folder_rounded),
+  settings(Icons.settings_outlined, Icons.settings_rounded);
 
-  const LekisDestination(this._zh, this._en, this.icon, this.selectedIcon);
+  const LekisDestination(this.icon, this.selectedIcon);
 
-  final String _zh;
-  final String _en;
   final IconData icon;
   final IconData selectedIcon;
 
-  String get label => L10n.tr(_zh, _en);
+  String get label => switch (this) {
+    home => L10n.arb.navHome,
+    library => L10n.arb.navLibrary,
+    search => L10n.arb.navSearch,
+    podcasts => L10n.arb.navPodcasts,
+    sources => L10n.arb.navSources,
+    settings => L10n.arb.navSettings,
+  };
 
   /// Localized label respecting the active app locale.
   String labelOf(BuildContext context) {

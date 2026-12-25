@@ -135,9 +135,7 @@ class DownloadsPage extends ConsumerWidget {
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
         ..showSnackBar(
-          SnackBar(
-            content: Text(l10n.pick('还没有播放记录', 'No playback history yet')),
-          ),
+          SnackBar(content: Text(l10n.arb.downloadsNoPlaybackHistoryYet)),
         );
       return;
     }
@@ -154,22 +152,14 @@ class DownloadsPage extends ConsumerWidget {
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
         ..showSnackBar(
-          SnackBar(
-            content: Text(
-              l10n.pick('已重新加入 $retried 个下载', 'Re-queued $retried downloads'),
-            ),
-          ),
+          SnackBar(content: Text(l10n.arb.downloadsReQueuedDownloads(retried))),
         );
     } catch (e) {
       if (!context.mounted) return;
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
         ..showSnackBar(
-          SnackBar(
-            content: Text(
-              l10n.pick('重试下载失败：$e', 'Failed to retry downloads: $e'),
-            ),
-          ),
+          SnackBar(content: Text(l10n.arb.downloadsFailedToRetryDownloads(e))),
         );
     }
   }
@@ -181,30 +171,23 @@ class DownloadsPage extends ConsumerWidget {
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
         ..showSnackBar(
-          SnackBar(
-            content: Text(l10n.pick('没有已完成的下载', 'No completed downloads')),
-          ),
+          SnackBar(content: Text(l10n.arb.downloadsNoCompletedDownloads)),
         );
       return;
     }
     final confirmed = await showLekisPanel<bool>(
       context,
       builder: (dialog) => LekisPanel(
-        title: l10n.pick('清理已完成的下载？', 'Clear completed downloads?'),
-        body: Text(
-          l10n.pick(
-            '会删除 $count 个离线文件，之后可以重新下载。',
-            'This removes $count offline files; you can download them again later.',
-          ),
-        ),
+        title: l10n.arb.downloadsClearCompletedDownloads,
+        body: Text(l10n.arb.downloadsThisRemovesOfflineFilesYou(count)),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(dialog).pop(false),
-            child: Text(l10n.pick('取消', 'Cancel')),
+            child: Text(l10n.arb.actionCancel),
           ),
           FilledButton(
             onPressed: () => Navigator.of(dialog).pop(true),
-            child: Text(l10n.pick('清理', 'Clear')),
+            child: Text(l10n.arb.settingsStorageClear),
           ),
         ],
       ),
@@ -218,22 +201,14 @@ class DownloadsPage extends ConsumerWidget {
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
         ..showSnackBar(
-          SnackBar(
-            content: Text(
-              l10n.pick('已清理 $removed 个下载', 'Cleared $removed downloads'),
-            ),
-          ),
+          SnackBar(content: Text(l10n.arb.downloadsClearedDownloads(removed))),
         );
     } catch (e) {
       if (!context.mounted) return;
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
         ..showSnackBar(
-          SnackBar(
-            content: Text(
-              l10n.pick('清理下载失败：$e', 'Failed to clear downloads: $e'),
-            ),
-          ),
+          SnackBar(content: Text(l10n.arb.downloadsFailedToClearDownloads(e))),
         );
     }
   }
@@ -245,21 +220,16 @@ class DownloadsPage extends ConsumerWidget {
     final confirmed = await showLekisPanel<bool>(
       context,
       builder: (dialog) => LekisPanel(
-        title: l10n.pick('清理失败下载？', 'Clear failed downloads?'),
-        body: Text(
-          l10n.pick(
-            '会移除 $count 条失败记录，不会删除已完成的离线文件。',
-            'This removes $count failed records; completed offline files stay.',
-          ),
-        ),
+        title: l10n.arb.downloadsClearFailedDownloads,
+        body: Text(l10n.arb.downloadsThisRemovesFailedRecordsCompleted(count)),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(dialog).pop(false),
-            child: Text(l10n.pick('取消', 'Cancel')),
+            child: Text(l10n.arb.actionCancel),
           ),
           FilledButton(
             onPressed: () => Navigator.of(dialog).pop(true),
-            child: Text(l10n.pick('清理', 'Clear')),
+            child: Text(l10n.arb.settingsStorageClear),
           ),
         ],
       ),
@@ -272,12 +242,7 @@ class DownloadsPage extends ConsumerWidget {
         ..hideCurrentSnackBar()
         ..showSnackBar(
           SnackBar(
-            content: Text(
-              l10n.pick(
-                '已清理 $removed 条失败记录',
-                'Cleared $removed failed records',
-              ),
-            ),
+            content: Text(l10n.arb.downloadsClearedFailedRecords(removed)),
           ),
         );
     } catch (e) {
@@ -286,9 +251,7 @@ class DownloadsPage extends ConsumerWidget {
         ..hideCurrentSnackBar()
         ..showSnackBar(
           SnackBar(
-            content: Text(
-              l10n.pick('清理失败记录失败：$e', 'Failed to clear failed records: $e'),
-            ),
+            content: Text(l10n.arb.downloadsFailedToClearFailedRecords(e)),
           ),
         );
     }
@@ -302,11 +265,11 @@ class DownloadsPage extends ConsumerWidget {
     final hasCompleted = async.value?.ready.isNotEmpty ?? false;
     final hasFailed = async.value?.failed.isNotEmpty ?? false;
     return SettingsScaffold(
-      title: l10n.pick('下载', 'Downloads'),
+      title: l10n.arb.settingsDownloads,
       actions: [
         LekisActionMenuButton<DownloadSortMode>(
-          title: l10n.pick('排序', 'Sort'),
-          tooltip: l10n.pick('排序', 'Sort'),
+          title: l10n.arb.playlistSort,
+          tooltip: l10n.arb.playlistSort,
           icon: Icons.sort_rounded,
           onSelected: (value) =>
               ref.read(downloadSortProvider.notifier).set(value),
@@ -314,44 +277,44 @@ class DownloadsPage extends ConsumerWidget {
             LekisMenuAction(
               DownloadSortMode.default_,
               Icons.format_list_numbered_rounded,
-              l10n.pick('默认顺序', 'Default Order'),
+              l10n.arb.radioSortDefault,
               selected: sortMode == DownloadSortMode.default_,
             ),
             LekisMenuAction(
               DownloadSortMode.title,
               Icons.sort_by_alpha_rounded,
-              l10n.pick('按标题', 'By Title'),
+              l10n.arb.playlistSortByTitle,
               selected: sortMode == DownloadSortMode.title,
             ),
             LekisMenuAction(
               DownloadSortMode.artist,
               Icons.person_outline_rounded,
-              l10n.pick('按艺人', 'By Artist'),
+              l10n.arb.playlistSortByArtist,
               selected: sortMode == DownloadSortMode.artist,
             ),
             LekisMenuAction(
               DownloadSortMode.album,
               Icons.album_outlined,
-              l10n.pick('按专辑', 'By Album'),
+              l10n.arb.playlistSortByAlbum,
               selected: sortMode == DownloadSortMode.album,
             ),
             LekisMenuAction(
               DownloadSortMode.newest,
               Icons.schedule_rounded,
-              l10n.pick('最新添加', 'Newest First'),
+              l10n.arb.downloadsNewestFirst,
               selected: sortMode == DownloadSortMode.newest,
             ),
             LekisMenuAction(
               DownloadSortMode.largest,
               Icons.sd_storage_rounded,
-              l10n.pick('文件最大', 'Largest First'),
+              l10n.arb.downloadsLargestFirst,
               selected: sortMode == DownloadSortMode.largest,
             ),
           ],
         ),
         LekisActionMenuButton<String>(
-          title: l10n.pick('批量下载', 'Batch Download'),
-          tooltip: l10n.pick('批量下载', 'Batch Download'),
+          title: l10n.arb.downloadsBatchDownload,
+          tooltip: l10n.arb.downloadsBatchDownload,
           onSelected: (value) {
             switch (value) {
               case 'loved':
@@ -376,49 +339,49 @@ class DownloadsPage extends ConsumerWidget {
             LekisMenuAction(
               'loved',
               Icons.favorite_outline,
-              l10n.pick('下载收藏', 'Download Liked'),
+              l10n.arb.downloadsDownloadLiked,
             ),
             LekisMenuAction(
               'most-played',
               Icons.trending_up_rounded,
-              l10n.pick('下载最常听 50 首', 'Download Top 50'),
+              l10n.arb.downloadsDownloadTopN50,
             ),
             if (hasCompleted)
               LekisMenuAction(
                 'play-downloaded',
                 Icons.play_arrow_rounded,
-                l10n.pick('播放已下载', 'Play Downloaded'),
+                l10n.arb.downloadsPlayDownloaded,
                 startsGroup: true,
               ),
             if (hasCompleted)
               LekisMenuAction(
                 'shuffle-downloaded',
                 Icons.shuffle_rounded,
-                l10n.pick('随机播放已下载', 'Shuffle Downloaded'),
+                l10n.arb.downloadsShuffleDownloaded,
               ),
             if (hasCompleted)
               LekisMenuAction(
                 'clear-completed',
                 Icons.delete_sweep_outlined,
-                l10n.pick('清理已完成的下载', 'Clear Completed Downloads'),
+                l10n.arb.downloadsClearCompletedDownloads2,
                 startsGroup: true,
               ),
             if (hasFailed)
               LekisMenuAction(
                 'retry-failed',
                 Icons.refresh_rounded,
-                l10n.pick('重试全部失败下载', 'Retry All Failed'),
+                l10n.arb.downloadsRetryAllFailed,
               ),
             if (hasFailed)
               LekisMenuAction(
                 'clear-failed',
                 Icons.error_outline_rounded,
-                l10n.pick('清理失败记录', 'Clear Failed Downloads'),
+                l10n.arb.downloadsClearFailedDownloads2,
               ),
           ],
         ),
         IconButton(
-          tooltip: l10n.pick('刷新', 'Refresh'),
+          tooltip: l10n.arb.pluginRefresh,
           onPressed: () => ref.read(downloadsProvider.notifier).refresh(),
           icon: const Icon(Icons.refresh_rounded),
         ),
@@ -481,12 +444,9 @@ class _DownloadsBodyState extends ConsumerState<_DownloadsBody> {
               height: 420,
               child: LekisEmptyState(
                 mascot: LekisMascotPose.sitting,
-                eyebrow: l10n.pick('离线', 'Offline'),
-                title: l10n.pick('还没有下载', 'No Downloads Yet'),
-                message: l10n.pick(
-                  '在歌曲、专辑或正在播放里点下载，音乐就会保存到本机，断网也能听。',
-                  'Tap download on a song, album, or Now Playing to save music for offline listening.',
-                ),
+                eyebrow: l10n.arb.downloadsOffline,
+                title: l10n.arb.downloadsNoDownloadsYet,
+                message: l10n.arb.downloadsTapDownloadOnASong,
               ),
             ),
           ],
@@ -630,12 +590,12 @@ class _DownloadsBodyState extends ConsumerState<_DownloadsBody> {
                   textInputAction: TextInputAction.search,
                   onChanged: (value) => setState(() => _query = value),
                   decoration: InputDecoration(
-                    hintText: l10n.pick('搜索下载', 'Search downloads'),
+                    hintText: l10n.arb.downloadsSearchDownloads,
                     prefixIcon: const Icon(Icons.search_rounded),
                     suffixIcon: _query.isEmpty
                         ? null
                         : IconButton(
-                            tooltip: l10n.pick('清除', 'Clear'),
+                            tooltip: l10n.arb.playlistClearSearch,
                             onPressed: () {
                               _search.clear();
                               setState(() => _query = '');
@@ -669,25 +629,25 @@ class _DownloadsBodyState extends ConsumerState<_DownloadsBody> {
                       runSpacing: LekisSpacing.xs,
                       children: [
                         chip(
-                          l10n.pick('全部', 'All'),
+                          l10n.arb.podcastAllGenres,
                           _DownloadFilter.all,
                           matchCount,
                         ),
                         if (active.isNotEmpty)
                           chip(
-                            l10n.pick('队列', 'Queue'),
+                            l10n.arb.carModeQueue,
                             _DownloadFilter.active,
                             active.length,
                           ),
                         if (failed.isNotEmpty)
                           chip(
-                            l10n.pick('失败', 'Failed'),
+                            l10n.arb.downloadsFailed,
                             _DownloadFilter.failed,
                             failed.length,
                           ),
                         if (ready.isNotEmpty)
                           chip(
-                            l10n.pick('已下载', 'Downloaded'),
+                            l10n.arb.downloadsDownloaded,
                             _DownloadFilter.ready,
                             ready.length,
                           ),
@@ -696,7 +656,7 @@ class _DownloadsBodyState extends ConsumerState<_DownloadsBody> {
                   ),
                   if (showReady && ready.isNotEmpty) ...[
                     IconButton(
-                      tooltip: l10n.pick('播放当前筛选', 'Play filtered'),
+                      tooltip: l10n.arb.downloadsPlayFiltered,
                       onPressed: () =>
                           ref.read(playerActionsProvider).playTracks([
                             for (final entry in ready) entry.trackId,
@@ -704,7 +664,7 @@ class _DownloadsBodyState extends ConsumerState<_DownloadsBody> {
                       icon: const Icon(Icons.play_arrow_rounded),
                     ),
                     IconButton(
-                      tooltip: l10n.pick('随机播放当前筛选', 'Shuffle filtered'),
+                      tooltip: l10n.arb.downloadsShuffleFiltered,
                       onPressed: () =>
                           ref.read(playerActionsProvider).playTracks([
                             for (final entry in ready) entry.trackId,
@@ -717,22 +677,19 @@ class _DownloadsBodyState extends ConsumerState<_DownloadsBody> {
             ),
           ),
           if (showActive && active.isNotEmpty)
-            section(l10n.pick('下载队列', 'Queue'), active),
+            section(l10n.arb.downloadsQueue, active),
           if (showFailed && failed.isNotEmpty)
-            section(l10n.pick('失败', 'Failed'), failed),
+            section(l10n.arb.downloadsFailed, failed),
           if (showReady && ready.isNotEmpty)
-            section(l10n.pick('已下载', 'Downloaded'), ready),
+            section(l10n.arb.downloadsDownloaded, ready),
           if (!anythingVisible)
             SliverToBoxAdapter(
               child: Padding(
                 padding: const EdgeInsets.all(LekisSpacing.xl),
                 child: Text(
-                  l10n.pick(
-                    hasQuery ? '没有匹配的下载' : '这个分类暂时没有下载',
-                    hasQuery
-                        ? 'No matching downloads'
-                        : 'Nothing in this filter',
-                  ),
+                  hasQuery
+                      ? l10n.arb.downloadsNoMatchingDownloads
+                      : l10n.arb.downloadsNothingInFilter,
                   textAlign: TextAlign.center,
                 ),
               ),

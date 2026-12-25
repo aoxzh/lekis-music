@@ -136,7 +136,7 @@ class _NowPlayingPageState extends ConsumerState<NowPlayingPage> {
               onVerticalDragEnd: _onDragEnd,
               child: Semantics(
                 namesRoute: true,
-                label: context.l10n.pick('正在播放', 'Now Playing'),
+                label: context.l10n.arb.nowPlayingNowPlaying,
                 // SnackBars raised from this page (library actions, downloads,
                 // add to playlist) must land on the opaque Now Playing route,
                 // not on the shell's Scaffold behind it: give the page its own

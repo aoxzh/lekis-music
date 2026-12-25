@@ -41,12 +41,12 @@ class QueueFilter extends ConsumerWidget {
                 focusNode: focusNode,
                 textInputAction: TextInputAction.search,
                 decoration: InputDecoration(
-                  labelText: context.l10n.pick('筛选队列', 'Filter queue'),
+                  labelText: context.l10n.arb.playerFilterQueue,
                   prefixIcon: const Icon(Icons.search_rounded),
                   suffixIcon: value.text.isEmpty
                       ? null
                       : IconButton(
-                          tooltip: context.l10n.pick('清除筛选', 'Clear filter'),
+                          tooltip: context.l10n.arb.playerClearFilter,
                           onPressed: controller.clear,
                           icon: const Icon(Icons.clear_rounded),
                         ),
@@ -161,16 +161,12 @@ class _QueueMatchesState extends ConsumerState<_QueueMatches> {
             });
             _start();
           },
-          child: Text(
-            context.l10n.pick('队列加载失败，重试', 'Failed to load queue. Retry'),
-          ),
+          child: Text(context.l10n.arb.playerFailedToLoadQueueRetry),
         ),
       );
     }
     if (!_loading && _matches.isEmpty) {
-      return Center(
-        child: Text(context.l10n.pick('没有匹配的曲目', 'No matching tracks')),
-      );
+      return Center(child: Text(context.l10n.arb.playerNoMatchingTracks));
     }
     return Column(
       children: [

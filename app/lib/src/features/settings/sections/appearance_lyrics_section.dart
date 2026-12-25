@@ -252,11 +252,11 @@ class _AppearanceSection extends ConsumerWidget {
 // ---------------------------------------------------------------------------
 
 String _accentLabel(L10n l10n, LekisAccent accent) => switch (accent) {
-  LekisAccent.moonrise => l10n.pick('月升紫', 'Moonrise'),
-  LekisAccent.ocean => l10n.pick('深海蓝', 'Ocean'),
-  LekisAccent.forest => l10n.pick('森林绿', 'Forest'),
-  LekisAccent.rose => l10n.pick('玫瑰红', 'Rose'),
-  LekisAccent.amber => l10n.pick('琥珀金', 'Amber'),
+  LekisAccent.moonrise => l10n.arb.settingsMoonrise,
+  LekisAccent.ocean => l10n.arb.settingsOcean,
+  LekisAccent.forest => l10n.arb.settingsForest,
+  LekisAccent.rose => l10n.arb.settingsRose,
+  LekisAccent.amber => l10n.arb.settingsAmber,
 };
 
 class _LyricsSection extends ConsumerWidget {

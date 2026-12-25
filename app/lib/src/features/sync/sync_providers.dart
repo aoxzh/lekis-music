@@ -185,9 +185,11 @@ class SyncController extends AsyncNotifier<SyncUiState> {
           '${now.day.toString().padLeft(2, '0')} '
           '${now.hour.toString().padLeft(2, '0')}:'
           '${now.minute.toString().padLeft(2, '0')}';
-      final summary = L10n.tr(
-        '$stamp · HTTP 推送 ${report.pushed} / 拉取 ${report.pulled} / 应用 ${report.applied}',
-        '$stamp · HTTP Pushed ${report.pushed} / Pulled ${report.pulled} / Applied ${report.applied}',
+      final summary = L10n.arb.syncHttpPushedPulledApplied(
+        stamp,
+        report.pushed,
+        report.pulled,
+        report.applied,
       );
       await gw.setSetting(SyncSettingKeys.lastSummary, summary);
       state = AsyncData(
@@ -250,9 +252,11 @@ class SyncController extends AsyncNotifier<SyncUiState> {
           '${now.day.toString().padLeft(2, '0')} '
           '${now.hour.toString().padLeft(2, '0')}:'
           '${now.minute.toString().padLeft(2, '0')}';
-      final summary = L10n.tr(
-        '$stamp · 推送 ${report.pushed} / 拉取 ${report.pulled} / 应用 ${report.applied}',
-        '$stamp · Pushed ${report.pushed} / Pulled ${report.pulled} / Applied ${report.applied}',
+      final summary = L10n.arb.syncPushedPulledApplied(
+        stamp,
+        report.pushed,
+        report.pulled,
+        report.applied,
       );
       await gw.setSetting(SyncSettingKeys.lastSummary, summary);
       state = AsyncData(
