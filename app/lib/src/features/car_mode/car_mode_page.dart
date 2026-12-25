@@ -19,6 +19,8 @@ import 'package:lekis/src/features/library/widgets/artwork.dart';
 import 'package:lekis/src/features/player/player_providers.dart';
 import 'package:lekis/src/features/player/widgets/current_track.dart';
 import 'package:lekis/src/l10n/app_l10n.dart';
+import 'package:lekis/src/theme/theme.dart';
+import 'package:lekis/src/widgets/lekis_slider.dart';
 
 enum _CarBrowseTab { recent, loved, playlists, queue }
 
@@ -35,15 +37,6 @@ class CarModePage extends ConsumerStatefulWidget {
 }
 
 class _CarModePageState extends ConsumerState<CarModePage> {
-  static final ThemeData _carTheme = ThemeData.dark(useMaterial3: true)
-      .copyWith(
-        scaffoldBackgroundColor: const Color(0xFF0A0C10),
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: const Color(0xFF64B5F6),
-          brightness: Brightness.dark,
-        ),
-      );
-
   final _focusNode = FocusNode();
   _CarBrowseTab _tab = _CarBrowseTab.recent;
   List<TrackRowDto> _tracks = const [];
@@ -91,6 +84,10 @@ class _CarModePageState extends ConsumerState<CarModePage> {
   KeyEventResult _handleKey(FocusNode node, KeyEvent event) {
     if (event is! KeyDownEvent) return KeyEventResult.ignored;
     final key = event.logicalKey;
+    if (key == LogicalKeyboardKey.escape) {
+      Navigator.of(context).maybePop();
+      return KeyEventResult.handled;
+    }
     final actions = ref.read(playerActionsProvider);
     if (key == LogicalKeyboardKey.mediaPlayPause ||
         key == LogicalKeyboardKey.space) {
@@ -114,24 +111,28 @@ class _CarModePageState extends ConsumerState<CarModePage> {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final wide = MediaQuery.sizeOf(context).width >= 780;
+    final carTheme = lekisDarkTheme(oled: true);
+    final colors = carTheme.extension<LekisColors>()!;
+    final scheme = carTheme.colorScheme;
+    final textTheme = carTheme.textTheme;
 
     return Focus(
       focusNode: _focusNode,
       autofocus: true,
       onKeyEvent: _handleKey,
       child: Theme(
-        data: _carTheme,
+        data: carTheme,
         child: Scaffold(
-          backgroundColor: const Color(0xFF0A0C10),
+          backgroundColor: carTheme.scaffoldBackgroundColor,
           appBar: AppBar(
-            backgroundColor: const Color(0xFF10141C),
+            backgroundColor: colors.surfaceElevated,
             toolbarHeight: 68,
             leadingWidth: 140,
             leading: Padding(
-              padding: const EdgeInsets.only(left: 12),
+              padding: const EdgeInsets.only(left: LekisSpacing.md),
               child: TextButton.icon(
                 style: TextButton.styleFrom(
-                  foregroundColor: Colors.white,
+                  foregroundColor: scheme.onSurface,
                   minimumSize: const Size(110, 52),
                 ),
                 onPressed: () => Navigator.of(context).pop(),
@@ -140,9 +141,8 @@ class _CarModePageState extends ConsumerState<CarModePage> {
                   l10n.arb.carModeExit,
                   maxLines: 1,
                   softWrap: false,
-                  style: const TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.w600,
+                  style: textTheme.titleMedium?.copyWith(
+                    color: scheme.onSurface,
                   ),
                 ),
               ),
@@ -151,14 +151,14 @@ class _CarModePageState extends ConsumerState<CarModePage> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 const Icon(Icons.directions_car_filled_rounded, size: 26),
-                const SizedBox(width: 10),
+                const SizedBox(width: LekisSpacing.sm + LekisSpacing.xxs),
                 Flexible(
                   child: Text(
                     l10n.arb.carModeLekisCarMode,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 20,
+                    style: textTheme.titleLarge?.copyWith(
+                      color: scheme.onSurface,
                       fontWeight: FontWeight.w700,
                     ),
                   ),
@@ -167,7 +167,7 @@ class _CarModePageState extends ConsumerState<CarModePage> {
             ),
             actions: [
               Padding(
-                padding: const EdgeInsets.only(right: 16),
+                padding: const EdgeInsets.only(right: LekisSpacing.lg),
                 child: IconButton.filledTonal(
                   tooltip: l10n.arb.carModeRefresh,
                   iconSize: 28,
@@ -186,15 +186,21 @@ class _CarModePageState extends ConsumerState<CarModePage> {
                 ? Row(
                     children: [
                       const Expanded(flex: 5, child: _CarNowPlayingPane()),
-                      const VerticalDivider(width: 1, color: Color(0xFF222A36)),
-                      Expanded(flex: 6, child: _buildBrowsePane(context)),
+                      VerticalDivider(width: 1, color: colors.outline),
+                      Expanded(
+                        flex: 6,
+                        child: Builder(builder: _buildBrowsePane),
+                      ),
                     ],
                   )
                 : Column(
                     children: [
                       const Expanded(flex: 5, child: _CarNowPlayingPane()),
-                      const Divider(height: 1, color: Color(0xFF222A36)),
-                      Expanded(flex: 5, child: _buildBrowsePane(context)),
+                      Divider(height: 1, color: colors.outline),
+                      Expanded(
+                        flex: 5,
+                        child: Builder(builder: _buildBrowsePane),
+                      ),
                     ],
                   ),
           ),
@@ -205,6 +211,9 @@ class _CarModePageState extends ConsumerState<CarModePage> {
 
   Widget _buildBrowsePane(BuildContext context) {
     final l10n = context.l10n;
+    final colors = context.lekisColors;
+    final scheme = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
     final actions = ref.read(playerActionsProvider);
     final tabs = [
       (_CarBrowseTab.recent, Icons.history_rounded, l10n.arb.radioTabRecent),
@@ -224,24 +233,37 @@ class _CarModePageState extends ConsumerState<CarModePage> {
     return Column(
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
+          padding: const EdgeInsets.fromLTRB(
+            LekisSpacing.lg,
+            LekisSpacing.md + LekisSpacing.xxs,
+            LekisSpacing.lg,
+            LekisSpacing.sm + LekisSpacing.xxs,
+          ),
           child: Row(
             children: [
               for (final (tab, icon, label) in tabs)
                 Expanded(
                   child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: LekisSpacing.xs,
+                    ),
                     child: SizedBox(
                       height: 56,
                       child: FilledButton.tonal(
                         style: FilledButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(horizontal: 6),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: LekisSpacing.xs + LekisSpacing.xxs,
+                          ),
                           backgroundColor: _tab == tab
-                              ? const Color(0xFF2563EB)
-                              : const Color(0xFF1A202C),
-                          foregroundColor: Colors.white,
+                              ? colors.accent
+                              : colors.surfaceVariant,
+                          foregroundColor: _tab == tab
+                              ? colors.onAccent
+                              : scheme.onSurface,
                           shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(16),
+                            borderRadius: BorderRadius.circular(
+                              LekisRadius.button,
+                            ),
                           ),
                         ),
                         onPressed: () => _loadTab(tab),
@@ -251,14 +273,15 @@ class _CarModePageState extends ConsumerState<CarModePage> {
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
                               Icon(icon, size: 20),
-                              const SizedBox(width: 5),
+                              const SizedBox(width: LekisSpacing.xs),
                               Text(
                                 label,
                                 maxLines: 1,
                                 softWrap: false,
-                                style: const TextStyle(
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.w600,
+                                style: textTheme.titleMedium?.copyWith(
+                                  color: _tab == tab
+                                      ? colors.onAccent
+                                      : scheme.onSurface,
                                 ),
                               ),
                             ],
@@ -275,33 +298,42 @@ class _CarModePageState extends ConsumerState<CarModePage> {
           child: _loading
               ? const Center(child: CircularProgressIndicator())
               : _tab == _CarBrowseTab.playlists
-              ? _buildPlaylistsGrid(actions)
-              : _buildTracksList(actions),
+              ? _buildPlaylistsGrid(context, actions)
+              : _buildTracksList(context, actions),
         ),
       ],
     );
   }
 
-  Widget _buildPlaylistsGrid(PlayerActions actions) {
+  Widget _buildPlaylistsGrid(BuildContext context, PlayerActions actions) {
+    final colors = context.lekisColors;
+    final scheme = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
     if (_playlists.isEmpty) {
       return Center(
         child: Text(
           context.l10n.arb.carModeNoPlaylists,
-          style: const TextStyle(fontSize: 20, color: Colors.white54),
+          style: textTheme.titleLarge?.copyWith(color: colors.onSurfaceVariant),
         ),
       );
     }
     return ListView.separated(
-      padding: const EdgeInsets.fromLTRB(16, 6, 16, 24),
+      padding: const EdgeInsets.fromLTRB(
+        LekisSpacing.lg,
+        LekisSpacing.xs + LekisSpacing.xxs,
+        LekisSpacing.lg,
+        LekisSpacing.xl,
+      ),
       itemCount: _playlists.length,
-      separatorBuilder: (_, _) => const SizedBox(height: 10),
+      separatorBuilder: (_, _) =>
+          const SizedBox(height: LekisSpacing.sm + LekisSpacing.xxs),
       itemBuilder: (context, index) {
         final pl = _playlists[index];
         return Material(
-          color: const Color(0xFF151B24),
-          borderRadius: BorderRadius.circular(18),
+          color: colors.surfaceElevated,
+          borderRadius: BorderRadius.circular(LekisRadius.lg),
           child: InkWell(
-            borderRadius: BorderRadius.circular(18),
+            borderRadius: BorderRadius.circular(LekisRadius.lg),
             onTap: () => unawaited(
               core.playContext(
                 context: PlayContextDto.playlist(playlistId: pl.id),
@@ -309,15 +341,18 @@ class _CarModePageState extends ConsumerState<CarModePage> {
               ),
             ),
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
+              padding: const EdgeInsets.symmetric(
+                horizontal: LekisSpacing.lg + LekisSpacing.xxs,
+                vertical: LekisSpacing.lg,
+              ),
               child: Row(
                 children: [
-                  const Icon(
+                  Icon(
                     Icons.queue_music_rounded,
                     size: 36,
-                    color: Color(0xFF64B5F6),
+                    color: colors.accent,
                   ),
-                  const SizedBox(width: 16),
+                  const SizedBox(width: LekisSpacing.lg),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -326,26 +361,24 @@ class _CarModePageState extends ConsumerState<CarModePage> {
                           pl.name,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 20,
-                            fontWeight: FontWeight.w600,
-                            color: Colors.white,
+                          style: textTheme.titleLarge?.copyWith(
+                            color: scheme.onSurface,
                           ),
                         ),
                         Text(
                           context.l10n.arb.playerTracks(pl.trackCount),
-                          style: const TextStyle(
-                            fontSize: 15,
-                            color: Colors.white60,
+                          style: textTheme.bodyLarge?.copyWith(
+                            color: colors.onSurfaceVariant,
+                            fontFeatures: LekisText.tabularFigures,
                           ),
                         ),
                       ],
                     ),
                   ),
-                  const Icon(
+                  Icon(
                     Icons.play_arrow_rounded,
                     size: 36,
-                    color: Colors.white,
+                    color: scheme.onSurface,
                   ),
                 ],
               ),
@@ -356,26 +389,35 @@ class _CarModePageState extends ConsumerState<CarModePage> {
     );
   }
 
-  Widget _buildTracksList(PlayerActions actions) {
+  Widget _buildTracksList(BuildContext context, PlayerActions actions) {
+    final colors = context.lekisColors;
+    final scheme = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
     if (_tracks.isEmpty) {
       return Center(
         child: Text(
           context.l10n.arb.carModeNoTracks,
-          style: const TextStyle(fontSize: 20, color: Colors.white54),
+          style: textTheme.titleLarge?.copyWith(color: colors.onSurfaceVariant),
         ),
       );
     }
     return ListView.separated(
-      padding: const EdgeInsets.fromLTRB(16, 6, 16, 24),
+      padding: const EdgeInsets.fromLTRB(
+        LekisSpacing.lg,
+        LekisSpacing.xs + LekisSpacing.xxs,
+        LekisSpacing.lg,
+        LekisSpacing.xl,
+      ),
       itemCount: _tracks.length,
-      separatorBuilder: (_, _) => const SizedBox(height: 10),
+      separatorBuilder: (_, _) =>
+          const SizedBox(height: LekisSpacing.sm + LekisSpacing.xxs),
       itemBuilder: (context, index) {
         final t = _tracks[index];
         return Material(
-          color: const Color(0xFF151B24),
-          borderRadius: BorderRadius.circular(18),
+          color: colors.surfaceElevated,
+          borderRadius: BorderRadius.circular(LekisRadius.lg),
           child: InkWell(
-            borderRadius: BorderRadius.circular(18),
+            borderRadius: BorderRadius.circular(LekisRadius.lg),
             onTap: () {
               if (_tab == _CarBrowseTab.queue) {
                 unawaited(
@@ -389,7 +431,10 @@ class _CarModePageState extends ConsumerState<CarModePage> {
               }
             },
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              padding: const EdgeInsets.symmetric(
+                horizontal: LekisSpacing.md + LekisSpacing.xxs,
+                vertical: LekisSpacing.md,
+              ),
               child: Row(
                 children: [
                   SizedBox.square(
@@ -397,11 +442,11 @@ class _CarModePageState extends ConsumerState<CarModePage> {
                     child: TrackArtwork(
                       trackId: t.id,
                       hasArtwork: t.artworkId != null || !t.isLocal,
-                      radius: 12,
+                      radius: LekisRadius.artworkGrid,
                       placeholderLabel: t.title,
                     ),
                   ),
-                  const SizedBox(width: 16),
+                  const SizedBox(width: LekisSpacing.lg),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -410,31 +455,28 @@ class _CarModePageState extends ConsumerState<CarModePage> {
                           t.title,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 19,
-                            fontWeight: FontWeight.w600,
-                            color: Colors.white,
+                          style: textTheme.titleLarge?.copyWith(
+                            color: scheme.onSurface,
                           ),
                         ),
-                        const SizedBox(height: 2),
+                        const SizedBox(height: LekisSpacing.xxs),
                         Text(
                           t.artistLine,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 15,
-                            color: Colors.white70,
+                          style: textTheme.bodyLarge?.copyWith(
+                            color: colors.onSurfaceVariant,
                           ),
                         ),
                       ],
                     ),
                   ),
                   if (t.loved)
-                    const Padding(
-                      padding: EdgeInsets.only(right: 8),
+                    Padding(
+                      padding: const EdgeInsets.only(right: LekisSpacing.sm),
                       child: Icon(
                         Icons.favorite_rounded,
-                        color: Color(0xFFFF5C77),
+                        color: colors.danger,
                         size: 24,
                       ),
                     ),
@@ -485,17 +527,16 @@ class _CarNowPlayingPane extends ConsumerWidget {
                           maxWidth: 280,
                           maxHeight: 280,
                         ),
-                        child: const CurrentArtwork(radius: 24),
+                        child: const CurrentArtwork(
+                          radius: LekisRadius.artworkNowPlaying,
+                        ),
                       ),
                     ),
                   ),
                 ),
                 SizedBox(height: gap),
               ],
-              const DefaultTextStyle(
-                style: TextStyle(color: Colors.white),
-                child: CurrentTrackText(alignment: CrossAxisAlignment.center),
-              ),
+              const CurrentTrackText(alignment: CrossAxisAlignment.center),
               SizedBox(height: tight ? 4 : 14),
               _CarProgressSlider(tight: tight),
               SizedBox(height: tight ? 4 : 12),
@@ -558,17 +599,13 @@ class _CarProgressSlider extends ConsumerWidget {
     final dur = durationMs > 0 ? durationMs : 1;
     final progress = (pos / dur).clamp(0.0, 1.0);
 
-    return SliderTheme(
-      data: SliderTheme.of(context).copyWith(
-        trackHeight: tight ? 6 : 8,
-        thumbShape: RoundSliderThumbShape(enabledThumbRadius: tight ? 9 : 12),
-      ),
-      child: Slider(
-        value: progress,
-        onChanged: durationMs > 0
-            ? (v) => actions.seek((v * durationMs).round())
-            : null,
-      ),
+    return LekisSlider(
+      value: progress,
+      trackHeight: tight ? 6 : 8,
+      thumbRadius: tight ? 9 : 12,
+      onChanged: durationMs > 0
+          ? (v) => actions.seek((v * durationMs).round())
+          : null,
     );
   }
 }
@@ -592,6 +629,8 @@ class _CarBigButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.lekisColors;
+    final scheme = Theme.of(context).colorScheme;
     return Semantics(
       button: true,
       label: tooltip,
@@ -602,10 +641,8 @@ class _CarBigButton extends StatelessWidget {
           child: FilledButton(
             style: FilledButton.styleFrom(
               padding: EdgeInsets.zero,
-              backgroundColor: primary
-                  ? const Color(0xFF2563EB)
-                  : const Color(0xFF1F2733),
-              foregroundColor: Colors.white,
+              backgroundColor: primary ? colors.accent : colors.surfaceVariant,
+              foregroundColor: primary ? colors.onAccent : scheme.onSurface,
               shape: const CircleBorder(),
             ),
             onPressed: onPressed,

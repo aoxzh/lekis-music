@@ -19,6 +19,9 @@ import '../../bridge/dto.dart'
         SpatialPresetDto,
         SpatialRoleDto;
 import '../../theme/theme.dart';
+import '../../widgets/lekis_badge.dart';
+import '../../widgets/lekis_glass_controls.dart';
+import '../../widgets/lekis_slider.dart';
 import 'connect_active.dart';
 import 'connect_gateway.dart';
 import 'connect_providers.dart';
@@ -524,7 +527,12 @@ class _SpatialGroupSheetState extends ConsumerState<_SpatialGroupSheet> {
                           ),
                         ),
                         const SizedBox(width: LekisSpacing.xs),
-                        const _BetaBadge(),
+                        LekisBadge(
+                          key: const ValueKey('spatial.beta-badge'),
+                          label: ConnectStrings.spatialBetaBadge,
+                          variant: LekisBadgeVariant.accent,
+                          shape: LekisBadgeShape.pill,
+                        ),
                       ],
                     ),
                     const SizedBox(height: 2),
@@ -552,9 +560,9 @@ class _SpatialGroupSheetState extends ConsumerState<_SpatialGroupSheet> {
               for (final preset in SpatialPresetDto.values)
                 Padding(
                   padding: const EdgeInsets.only(right: LekisSpacing.xs),
-                  child: ChoiceChip(
+                  child: LekisChoiceChip(
                     key: ValueKey('spatial.preset.${preset.name}'),
-                    label: Text(ConnectStrings.spatialPresetLabel(preset)),
+                    label: ConnectStrings.spatialPresetLabel(preset),
                     selected: _preset == preset,
                     onSelected: (_) {
                       setState(() {

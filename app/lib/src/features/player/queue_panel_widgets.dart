@@ -176,6 +176,7 @@ class _QueueInfoRow extends StatelessWidget {
             value,
             style: theme.textTheme.bodyMedium?.copyWith(
               color: colors.onSurfaceVariant,
+              fontFeatures: LekisText.tabularFigures,
             ),
           ),
         ],
@@ -364,22 +365,16 @@ class _QueueHeader extends StatelessWidget {
               IconButton(
                 key: const ValueKey('queue-panel.jump-current'),
                 tooltip: context.l10n.arb.playerJumpToNowPlaying,
-                constraints: const BoxConstraints(
-                  minWidth: LekisSizes.touchTargetMin,
-                  minHeight: LekisSizes.touchTargetMin,
-                ),
+                style: LekisButtonStyles.compactIcon(context),
                 onPressed: onJumpToCurrent,
-                icon: const Icon(Icons.my_location_rounded, size: 20),
+                icon: const Icon(Icons.my_location_rounded),
               ),
             if (onClose != null)
               IconButton(
                 tooltip: context.l10n.hideQueue,
-                constraints: const BoxConstraints(
-                  minWidth: LekisSizes.touchTargetMin,
-                  minHeight: LekisSizes.touchTargetMin,
-                ),
+                style: LekisButtonStyles.compactIcon(context),
                 onPressed: onClose,
-                icon: const Icon(Icons.close_rounded, size: 20),
+                icon: const Icon(Icons.close_rounded),
               ),
           ],
         ),
@@ -555,13 +550,7 @@ class _QueueAction extends StatelessWidget {
     return IconButton(
       tooltip: tooltip,
       onPressed: onPressed,
-      iconSize: 16,
-      padding: EdgeInsets.zero,
-      visualDensity: VisualDensity.compact,
-      constraints: const BoxConstraints(
-        minWidth: LekisSpacing.xxl,
-        minHeight: LekisSpacing.xxl,
-      ),
+      style: LekisButtonStyles.compactIcon(context),
       color: destructive ? colors.danger : colors.onSurfaceVariant,
       disabledColor: colors.outline,
       icon: Icon(icon),

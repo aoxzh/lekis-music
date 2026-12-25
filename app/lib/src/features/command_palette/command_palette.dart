@@ -39,7 +39,7 @@ Future<void> showCommandPalette(BuildContext context) async {
   try {
     await showDialog<void>(
       context: nav.context,
-      barrierColor: Colors.black.withValues(alpha: 0.48),
+      barrierColor: nav.context.lekisColors.scrim,
       builder: (_) => const _CommandPaletteDialog(),
     );
   } finally {
@@ -346,7 +346,7 @@ class _CommandPaletteDialogState extends ConsumerState<_CommandPaletteDialog> {
         child: Material(
           color: scheme.surfaceContainerHigh,
           elevation: 18,
-          shadowColor: Colors.black.withValues(alpha: 0.45),
+          shadowColor: context.lekisColors.scrim,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(LekisRadius.lg),
             side: BorderSide(

@@ -1,6 +1,7 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lekis/src/features/connect/connect_strings.dart';
 import 'package:lekis/src/features/connect/device_picker.dart';
 import 'package:lekis/src/features/connect/remote_now_playing_bar.dart';
 import 'package:lekis/src/features/desktop_lyrics/desktop_lyrics_controller.dart';
@@ -21,7 +22,7 @@ import 'package:lekis/src/features/settings/settings_providers.dart'
     show playbackOutputProvider;
 import 'package:lekis/src/bridge/dto.dart' show OutputModeDto;
 import 'package:lekis/src/l10n/app_l10n.dart';
-import 'package:lekis/src/shell/nav_icon.dart' show lekisNavForeground;
+import 'package:lekis/src/platform/ui_profile.dart';
 import 'package:lekis/src/shell/routes.dart';
 import 'package:lekis/src/theme/theme.dart';
 import 'package:lekis/src/widgets/lekis_slider.dart';
@@ -59,6 +60,7 @@ class PlayerBar extends ConsumerWidget {
   static const Key volumeKey = ValueKey('player-bar.volume');
   static const Key volumePopoverKey = ValueKey('player-bar.volume-popover');
   static const Key miniModeKey = ValueKey('player-bar.mini-mode');
+  static const Key moreKey = ValueKey('player-bar.more');
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -73,11 +75,16 @@ class PlayerBar extends ConsumerWidget {
       sleepTimerProvider.select((s) => s.active),
     );
     final colors = context.lekisColors;
+    final width = MediaQuery.sizeOf(context).width;
     // Secondary toggles (shuffle / repeat) fold away first when the bar gets
     // narrow, so the transport never clips. The bar proper only appears on
     // wide windows, but split-screen and freeform resizes can still squeeze
     // it.
-    final compactBar = MediaQuery.sizeOf(context).width < 900;
+    final compactBar = width < 900;
+    // Between 840 and 1040 dp, fold secondary right-cluster actions into an
+    // overflow menu instead of shrinking the whole row with FittedBox.
+    final overflowSecondary = width < 1040;
+    final hasSystemVolume = UiProfile.current.hasSystemVolume;
     // The artwork shrinks with the bar so the title link + heart still fit
     // the left third at the narrowest widths.
     final artSize = compactBar
@@ -124,92 +131,121 @@ class PlayerBar extends ConsumerWidget {
       ),
     );
 
-    final right = IconButtonTheme(
-      data: IconButtonThemeData(
-        style: IconButton.styleFrom(
-          visualDensity: VisualDensity.compact,
-          minimumSize: const Size(38, 38),
-          padding: const EdgeInsets.all(LekisSpacing.xs),
-        ),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        mainAxisAlignment: MainAxisAlignment.end,
-        children: [
-          _BarToggle(
-            key: lyricsKey,
-            tooltip: sidePane == DesktopSidePane.lyrics
-                ? context.l10n.hideLyrics
-                : context.l10n.lyrics,
-            icon: Icons.lyrics_outlined,
-            selectedIcon: Icons.lyrics_rounded,
-            selected: sidePane == DesktopSidePane.lyrics,
-            onPressed: !hasTrack
-                ? null
-                : sidePanel
-                ? () => toggleSide(DesktopSidePane.lyrics)
-                : () {
-                    ref
-                        .read(nowPlayingPaneProvider.notifier)
-                        .set(NowPlayingPane.lyrics);
-                    openNowPlaying(context);
-                  },
-          ),
-          if (desktopLyricsSupported)
-            _BarToggle(
-              key: desktopLyricsKey,
-              tooltip: DesktopLyricsStrings.toggleTooltip,
-              icon: Icons.subtitles_outlined,
-              selectedIcon: Icons.subtitles_rounded,
-              selected: desktopLyricsVisible,
-              onPressed: () =>
-                  ref.read(desktopLyricsProvider.notifier).toggleVisible(),
+    final right = LayoutBuilder(
+      builder: (context, constraints) {
+        final slot = UiProfile.current.isMobile
+            ? LekisSizes.touchTargetMin
+            : 36.0;
+        final primaryCount = hasSystemVolume ? 4 : 5;
+        final ultraCompact = constraints.maxWidth < slot * primaryCount;
+        final showSecondaryInline = !overflowSecondary && !ultraCompact;
+        return IconButtonTheme(
+          data: IconButtonThemeData(
+            style: LekisButtonStyles.compactIcon(context).merge(
+              Theme.of(context).iconButtonTheme.style,
             ),
-          _BarToggle(
-            key: queueKey,
-            tooltip: sidePane == DesktopSidePane.queue
-                ? context.l10n.hideQueue
-                : context.l10n.queue,
-            icon: Icons.queue_music_rounded,
-            selectedIcon: Icons.queue_music_rounded,
-            selected: sidePane == DesktopSidePane.queue,
-            onPressed: !hasTrack
-                ? null
-                : sidePanel
-                ? () => toggleSide(DesktopSidePane.queue)
-                : () => showQueueSheet(context),
           ),
-          const ConnectDeviceButton(alwaysShow: true, compact: true),
-          const _ExclusiveModeButton(),
-          if (sleepTimerActive)
-            const SleepTimerButton(
-              key: ValueKey('player-bar.sleep-timer'),
-              compact: true,
+          child: Align(
+            alignment: Alignment.centerRight,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                if (!ultraCompact)
+                  _BarToggle(
+                    key: lyricsKey,
+                    tooltip: sidePane == DesktopSidePane.lyrics
+                        ? context.l10n.hideLyrics
+                        : context.l10n.lyrics,
+                    icon: Icons.lyrics_outlined,
+                    selectedIcon: Icons.lyrics_rounded,
+                    selected: sidePane == DesktopSidePane.lyrics,
+                    onPressed: !hasTrack
+                        ? null
+                        : sidePanel
+                        ? () => toggleSide(DesktopSidePane.lyrics)
+                        : () {
+                            ref
+                                .read(nowPlayingPaneProvider.notifier)
+                                .set(NowPlayingPane.lyrics);
+                            openNowPlaying(context);
+                          },
+                  ),
+                if (showSecondaryInline && desktopLyricsSupported)
+                  _BarToggle(
+                    key: desktopLyricsKey,
+                    tooltip: DesktopLyricsStrings.toggleTooltip,
+                    icon: Icons.subtitles_outlined,
+                    selectedIcon: Icons.subtitles_rounded,
+                    selected: desktopLyricsVisible,
+                    onPressed: () =>
+                        ref.read(desktopLyricsProvider.notifier).toggleVisible(),
+                  ),
+                if (!ultraCompact)
+                  _BarToggle(
+                    key: queueKey,
+                    tooltip: sidePane == DesktopSidePane.queue
+                        ? context.l10n.hideQueue
+                        : context.l10n.queue,
+                    icon: Icons.queue_music_rounded,
+                    selectedIcon: Icons.queue_music_rounded,
+                    selected: sidePane == DesktopSidePane.queue,
+                    onPressed: !hasTrack
+                        ? null
+                        : sidePanel
+                        ? () => toggleSide(DesktopSidePane.queue)
+                        : () => showQueueSheet(context),
+                  ),
+                if (showSecondaryInline) ...[
+                  const ConnectDeviceButton(alwaysShow: true, compact: true),
+                  const _ExclusiveModeButton(),
+                  if (sleepTimerActive)
+                    const SleepTimerButton(
+                      key: ValueKey('player-bar.sleep-timer'),
+                      compact: true,
+                    ),
+                ],
+                if (!ultraCompact) const _OutputDeviceButton(key: devicesKey),
+                if (!hasSystemVolume)
+                  const _WheelVolume(
+                    child: _VolumePopoverButton(key: volumeKey),
+                  ),
+                if (showSecondaryInline && miniModeSupported)
+                  IconButton(
+                    key: miniModeKey,
+                    tooltip: context.l10n.miniPlayerMode,
+                    onPressed: () => ref.read(miniModeProvider.notifier).enter(),
+                    icon: const Icon(Icons.picture_in_picture_alt_rounded),
+                  ),
+                if (showSecondaryInline)
+                  IconButton(
+                    key: const ValueKey('player-bar.fullscreen-stage'),
+                    tooltip: context.l10n.arb.playerFullscreenStageF11,
+                    onPressed: !hasTrack
+                        ? null
+                        : () => Navigator.of(
+                            context,
+                            rootNavigator: true,
+                          ).push(FullscreenStagePage.route()),
+                    icon: const Icon(Icons.fullscreen_rounded),
+                  ),
+                if (!showSecondaryInline)
+                  _SecondaryOverflowButton(
+                    key: moreKey,
+                    hasTrack: hasTrack,
+                    desktopLyricsSupported: desktopLyricsSupported,
+                    desktopLyricsVisible: desktopLyricsVisible,
+                    miniModeSupported: miniModeSupported,
+                    includePrimary: ultraCompact,
+                    sidePanel: sidePanel,
+                    sidePane: sidePane,
+                    onToggleSide: toggleSide,
+                  ),
+              ],
             ),
-          const _OutputDeviceButton(key: devicesKey),
-          const _WheelVolume(child: _VolumePopoverButton(key: volumeKey)),
-          if (miniModeSupported)
-            IconButton(
-              key: miniModeKey,
-              tooltip: context.l10n.miniPlayerMode,
-              constraints: const BoxConstraints(minWidth: 38, minHeight: 38),
-              onPressed: () => ref.read(miniModeProvider.notifier).enter(),
-              icon: const Icon(Icons.picture_in_picture_alt_rounded),
-            ),
-          IconButton(
-            key: const ValueKey('player-bar.fullscreen-stage'),
-            tooltip: context.l10n.arb.playerFullscreenStageF11,
-            constraints: const BoxConstraints(minWidth: 38, minHeight: 38),
-            onPressed: !hasTrack
-                ? null
-                : () => Navigator.of(
-                    context,
-                    rootNavigator: true,
-                  ).push(FullscreenStagePage.route()),
-            icon: const Icon(Icons.fullscreen_rounded),
           ),
-        ],
-      ),
+        );
+      },
     );
 
     return PlayerShortcuts(
@@ -245,14 +281,7 @@ class PlayerBar extends ConsumerWidget {
                       const SizedBox(width: LekisSpacing.md),
                       Expanded(flex: 4, child: Center(child: center)),
                       const SizedBox(width: LekisSpacing.md),
-                      Expanded(
-                        flex: 4,
-                        child: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          alignment: Alignment.centerRight,
-                          child: right,
-                        ),
-                      ),
+                      Expanded(flex: 4, child: right),
                     ],
                   ),
                 ),
@@ -284,19 +313,188 @@ class _BarToggle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.lekisColors;
-    final activeFg = lekisNavForeground(context);
     return IconButton(
       tooltip: tooltip,
       isSelected: selected,
-      constraints: const BoxConstraints(minWidth: 38, minHeight: 38),
-      style: IconButton.styleFrom(
-        backgroundColor: selected ? colors.accentSoft : null,
-        foregroundColor: selected ? activeFg : null,
-      ),
       onPressed: onPressed,
       icon: Icon(icon),
-      selectedIcon: Icon(selectedIcon, color: activeFg),
+      selectedIcon: Icon(selectedIcon),
+    );
+  }
+}
+
+enum _SecondaryBarAction {
+  lyrics,
+  queue,
+  desktopLyrics,
+  connectDevice,
+  exclusiveMode,
+  sleepTimer,
+  miniMode,
+  fullscreenStage,
+}
+
+/// Overflow menu for secondary player-bar actions on 840–1040 dp windows so
+/// primary controls keep full size without FittedBox shrinking.
+class _SecondaryOverflowButton extends ConsumerWidget {
+  const _SecondaryOverflowButton({
+    super.key,
+    required this.hasTrack,
+    required this.desktopLyricsSupported,
+    required this.desktopLyricsVisible,
+    required this.miniModeSupported,
+    required this.includePrimary,
+    required this.sidePanel,
+    required this.sidePane,
+    required this.onToggleSide,
+  });
+
+  final bool hasTrack;
+  final bool desktopLyricsSupported;
+  final bool desktopLyricsVisible;
+  final bool miniModeSupported;
+  final bool includePrimary;
+  final bool sidePanel;
+  final DesktopSidePane? sidePane;
+  final ValueChanged<DesktopSidePane> onToggleSide;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final output = ref.watch(playbackOutputProvider);
+    final exclusive = output.mode == OutputModeDto.exclusive;
+    final sleepTimer = ref.watch(sleepTimerProvider);
+
+    return LekisActionMenuButton<_SecondaryBarAction>(
+      title: context.l10n.arb.nowPlayingMoreActions,
+      tooltip: context.l10n.arb.nowPlayingMoreActions,
+      compact: true,
+      actions: () => [
+        if (includePrimary && hasTrack) ...[
+          LekisMenuAction(
+            _SecondaryBarAction.lyrics,
+            sidePane == DesktopSidePane.lyrics
+                ? Icons.lyrics_rounded
+                : Icons.lyrics_outlined,
+            sidePane == DesktopSidePane.lyrics
+                ? context.l10n.hideLyrics
+                : context.l10n.lyrics,
+            selected: sidePane == DesktopSidePane.lyrics,
+          ),
+          LekisMenuAction(
+            _SecondaryBarAction.queue,
+            Icons.queue_music_rounded,
+            sidePane == DesktopSidePane.queue
+                ? context.l10n.hideQueue
+                : context.l10n.queue,
+            selected: sidePane == DesktopSidePane.queue,
+          ),
+        ],
+        if (desktopLyricsSupported)
+          LekisMenuAction(
+            _SecondaryBarAction.desktopLyrics,
+            desktopLyricsVisible
+                ? Icons.subtitles_rounded
+                : Icons.subtitles_outlined,
+            DesktopLyricsStrings.toggleTooltip,
+            selected: desktopLyricsVisible,
+            startsGroup: includePrimary && hasTrack,
+          ),
+        LekisMenuAction(
+          _SecondaryBarAction.connectDevice,
+          Icons.devices_outlined,
+          ConnectStrings.pickerTooltip,
+          startsGroup: includePrimary && hasTrack && !desktopLyricsSupported,
+        ),
+        if (output.exclusiveSupported)
+          LekisMenuAction(
+            _SecondaryBarAction.exclusiveMode,
+            exclusive ? Icons.high_quality_rounded : Icons.high_quality_outlined,
+            exclusive
+                ? context.l10n.arb.playerDisableExclusiveMode
+                : context.l10n.arb.playerEnableExclusiveMode,
+            selected: exclusive,
+          ),
+        if (sleepTimer.active)
+          LekisMenuAction(
+            _SecondaryBarAction.sleepTimer,
+            Icons.bedtime_rounded,
+            L10n.arb.playerSleepTimer(sleepTimer.displayLabel),
+            selected: true,
+          ),
+        if (miniModeSupported)
+          LekisMenuAction(
+            _SecondaryBarAction.miniMode,
+            Icons.picture_in_picture_alt_rounded,
+            context.l10n.miniPlayerMode,
+            startsGroup: true,
+          ),
+        if (hasTrack)
+          LekisMenuAction(
+            _SecondaryBarAction.fullscreenStage,
+            Icons.fullscreen_rounded,
+            context.l10n.arb.playerFullscreenStageF11,
+            startsGroup: !miniModeSupported,
+          ),
+      ],
+      onSelected: (action) async {
+        switch (action) {
+          case _SecondaryBarAction.lyrics:
+            if (!hasTrack) return;
+            if (sidePanel) {
+              onToggleSide(DesktopSidePane.lyrics);
+            } else {
+              ref
+                  .read(nowPlayingPaneProvider.notifier)
+                  .set(NowPlayingPane.lyrics);
+              openNowPlaying(context);
+            }
+          case _SecondaryBarAction.queue:
+            if (!hasTrack) return;
+            if (sidePanel) {
+              onToggleSide(DesktopSidePane.queue);
+            } else {
+              await showQueueSheet(context);
+            }
+          case _SecondaryBarAction.desktopLyrics:
+            ref.read(desktopLyricsProvider.notifier).toggleVisible();
+          case _SecondaryBarAction.connectDevice:
+            await showConnectDevicePicker(context, ref);
+          case _SecondaryBarAction.exclusiveMode:
+            try {
+              await ref
+                  .read(playbackOutputProvider.notifier)
+                  .setMode(
+                    exclusive ? OutputModeDto.shared : OutputModeDto.exclusive,
+                  );
+            } catch (_) {
+              if (!context.mounted) return;
+              ScaffoldMessenger.of(context)
+                ..hideCurrentSnackBar()
+                ..showSnackBar(
+                  SnackBar(
+                    content: Text(
+                      context.l10n.arb.playerFailedToSwitchOutputMode,
+                    ),
+                  ),
+                );
+            }
+          case _SecondaryBarAction.sleepTimer:
+            final mins = await showCustomSleepTimerDialog(context);
+            if (mins != null) {
+              ref
+                  .read(sleepTimerProvider.notifier)
+                  .setCustom(Duration(minutes: mins));
+            }
+          case _SecondaryBarAction.miniMode:
+            ref.read(miniModeProvider.notifier).enter();
+          case _SecondaryBarAction.fullscreenStage:
+            if (!hasTrack) return;
+            await Navigator.of(
+              context,
+              rootNavigator: true,
+            ).push(FullscreenStagePage.route());
+        }
+      },
     );
   }
 }
@@ -544,9 +742,7 @@ class _VolumePopoverButtonState extends ConsumerState<_VolumePopoverButton> {
                                 style: Theme.of(context).textTheme.labelSmall
                                     ?.copyWith(
                                       color: colors.onSurfaceVariant,
-                                      fontFeatures: const [
-                                        FontFeature.tabularFigures(),
-                                      ],
+                                      fontFeatures: LekisText.tabularFigures,
                                     ),
                               ),
                               const SizedBox(height: LekisSpacing.xs),
@@ -573,11 +769,10 @@ class _VolumePopoverButtonState extends ConsumerState<_VolumePopoverButton> {
                                 tooltip: currentVol == 0
                                     ? context.l10n.unmute
                                     : context.l10n.mute,
-                                visualDensity: VisualDensity.compact,
+                                style: LekisButtonStyles.compactIcon(context),
                                 onPressed: () => _toggleMute(currentVol),
                                 icon: Icon(
                                   _iconFor(currentVol),
-                                  size: 20,
                                   color: currentVol == 0
                                       ? colors.onSurfaceVariant
                                       : colors.accent,

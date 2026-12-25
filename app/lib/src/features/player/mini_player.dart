@@ -75,6 +75,7 @@ class _MiniPlayerState extends ConsumerState<MiniPlayer>
   );
 
   NowPlayingRoute? _expanding;
+  bool _hovered = false;
 
   @override
   void initState() {
@@ -228,17 +229,22 @@ class _MiniPlayerState extends ConsumerState<MiniPlayer>
           CustomSemanticsAction(label: context.l10n.arb.nowPlayingNext2): () =>
               ref.read(playerActionsProvider).next(),
         },
-        child: GestureDetector(
-          key: _cardKey,
-          behavior: HitTestBehavior.opaque,
-          onTap: () => openNowPlaying(context),
-          onVerticalDragUpdate: _onVerticalUpdate,
-          onVerticalDragEnd: _onVerticalEnd,
-          onVerticalDragCancel: _onVerticalCancel,
-          onHorizontalDragStart: _onHorizontalStart,
-          onHorizontalDragUpdate: _onHorizontalUpdate,
-          onHorizontalDragEnd: _onHorizontalEnd,
-          child: _SwipeContent(swipe: _swipe),
+        child: MouseRegion(
+          cursor: SystemMouseCursors.click,
+          onEnter: (_) => setState(() => _hovered = true),
+          onExit: (_) => setState(() => _hovered = false),
+          child: GestureDetector(
+            key: _cardKey,
+            behavior: HitTestBehavior.opaque,
+            onTap: () => openNowPlaying(context),
+            onVerticalDragUpdate: _onVerticalUpdate,
+            onVerticalDragEnd: _onVerticalEnd,
+            onVerticalDragCancel: _onVerticalCancel,
+            onHorizontalDragStart: _onHorizontalStart,
+            onHorizontalDragUpdate: _onHorizontalUpdate,
+            onHorizontalDragEnd: _onHorizontalEnd,
+            child: _SwipeContent(swipe: _swipe, hovered: _hovered),
+          ),
         ),
       ),
     );
@@ -246,9 +252,10 @@ class _MiniPlayerState extends ConsumerState<MiniPlayer>
 }
 
 class _SwipeContent extends ConsumerWidget {
-  const _SwipeContent({required this.swipe});
+  const _SwipeContent({required this.swipe, this.hovered = false});
 
   final Animation<double> swipe;
+  final bool hovered;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -261,6 +268,7 @@ class _SwipeContent extends ConsumerWidget {
       context.lekisColors.surfaceElevated,
     );
     return MiniPlayerFace(
+      hovered: hovered,
       contentBuilder: (content) => LayoutBuilder(
         builder: (context, constraints) => AnimatedBuilder(
           animation: swipe,
@@ -314,10 +322,17 @@ class _SwipeContent extends ConsumerWidget {
 /// play / next and a hairline progress line. Also used as the starting frame
 /// of the Now Playing container transform.
 class MiniPlayerFace extends ConsumerWidget {
-  const MiniPlayerFace({super.key, this.contentBuilder});
+  const MiniPlayerFace({
+    super.key,
+    this.contentBuilder,
+    this.hovered = false,
+  });
 
   /// Wraps the row (not the card) — used for the swipe offset.
   final Widget Function(Widget content)? contentBuilder;
+
+  /// Subtle hover tint for narrow desktop windows (`< 840 dp`).
+  final bool hovered;
 
   /// The capsule surface. Exposed for widget tests.
   static const Key cardKey = ValueKey('mini-player.card');
@@ -385,6 +400,20 @@ class MiniPlayerFace extends ConsumerWidget {
           child: Stack(
             fit: StackFit.expand,
             children: [
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: AnimatedContainer(
+                    duration: MediaQuery.disableAnimationsOf(context)
+                        ? Duration.zero
+                        : LekisMotion.fast,
+                    color: hovered
+                        ? Theme.of(
+                            context,
+                          ).colorScheme.onSurface.withValues(alpha: 0.06)
+                        : Colors.transparent,
+                  ),
+                ),
+              ),
               contentBuilder?.call(row) ?? row,
               // Along the straight bottom edge only, clear of the round ends.
               Positioned(

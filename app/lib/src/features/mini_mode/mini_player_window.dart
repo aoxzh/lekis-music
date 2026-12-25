@@ -451,7 +451,7 @@ class _MiniPlayerViewState extends ConsumerState<MiniPlayerView> {
                         height: 3,
                         decoration: BoxDecoration(
                           color: fg.withValues(alpha: 0.22),
-                          borderRadius: BorderRadius.circular(99),
+                          borderRadius: BorderRadius.circular(LekisRadius.pill),
                         ),
                       ),
                     ),
@@ -519,7 +519,6 @@ class _MiniPlayerViewState extends ConsumerState<MiniPlayerView> {
                                           style: theme.textTheme.bodySmall
                                               ?.copyWith(
                                                 color: fgMuted,
-                                                fontSize: 11.5,
                                                 height: 1.2,
                                               ),
                                         ),
@@ -632,7 +631,6 @@ class _MiniScrubRow extends ConsumerWidget {
         ? (scrubFraction! * durationMs).round()
         : ref.watch(throttledPositionProvider).clamp(0, durationMs);
     final style = Theme.of(context).textTheme.labelSmall?.copyWith(
-      fontSize: 10.5,
       color: timeColor,
       height: 1.0,
       fontFeatures: LekisText.tabularFigures,
@@ -685,7 +683,9 @@ class _MiniIconChip extends StatelessWidget {
               : Colors.transparent,
           hoverColor: foreground.withValues(alpha: 0.10),
           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(7)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(LekisRadius.sm),
+          ),
         ),
         icon: icon,
       ),
@@ -737,7 +737,7 @@ class _VolumeHudPill extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
         color: bg,
-        borderRadius: BorderRadius.circular(99),
+        borderRadius: BorderRadius.circular(LekisRadius.pill),
         border: Border.all(color: Colors.white.withValues(alpha: 0.14)),
         boxShadow: [
           BoxShadow(
@@ -760,7 +760,7 @@ class _VolumeHudPill extends StatelessWidget {
             width: 44,
             height: 3.5,
             child: ClipRRect(
-              borderRadius: BorderRadius.circular(99),
+              borderRadius: BorderRadius.circular(LekisRadius.pill),
               child: LinearProgressIndicator(
                 value: volume.clamp(0.0, 1.0),
                 color: accent,
@@ -771,12 +771,7 @@ class _VolumeHudPill extends StatelessWidget {
           const SizedBox(width: 6),
           Text(
             '$pct%',
-            style: const TextStyle(
-              fontSize: 10.5,
-              fontWeight: FontWeight.w600,
-              color: Colors.white,
-              fontFeatures: LekisText.tabularFigures,
-            ),
+            style: LekisText.microBadge.copyWith(color: Colors.white),
           ),
         ],
       ),

@@ -331,8 +331,10 @@ class _SeekBarState extends ConsumerState<SeekBar> {
       duration > 0 ? duration.toDouble() : 0.0,
     );
     final theme = Theme.of(context);
-    final timeStyle = theme.textTheme.labelSmall?.copyWith(
-      fontSize: widget.inlineTimes ? null : 12,
+    final baseTimeStyle = widget.inlineTimes
+        ? theme.textTheme.labelSmall
+        : theme.textTheme.labelMedium;
+    final timeStyle = baseTimeStyle?.copyWith(
       fontWeight: widget.inlineTimes ? null : FontWeight.w500,
       color: widget.inlineTimes
           ? theme.colorScheme.onSurfaceVariant
@@ -505,7 +507,7 @@ class _ThinProgressBarState extends ConsumerState<ThinProgressBar> {
                   height: barH,
                   decoration: BoxDecoration(
                     color: track,
-                    borderRadius: BorderRadius.circular(99),
+                    borderRadius: BorderRadius.circular(LekisRadius.pill),
                   ),
                 ),
                 AnimatedContainer(
@@ -514,7 +516,7 @@ class _ThinProgressBarState extends ConsumerState<ThinProgressBar> {
                   height: barH,
                   decoration: BoxDecoration(
                     color: accent,
-                    borderRadius: BorderRadius.circular(99),
+                    borderRadius: BorderRadius.circular(LekisRadius.pill),
                   ),
                 ),
                 if (thumbSize > 0 && width > thumbSize)
@@ -643,10 +645,9 @@ class _VolumeControlState extends ConsumerState<VolumeControl> {
         children: [
           IconButton(
             tooltip: volume == 0 ? context.l10n.unmute : context.l10n.mute,
-            constraints: const BoxConstraints(minWidth: 28, minHeight: 36),
-            padding: EdgeInsets.zero,
-            alignment: AlignmentDirectional.centerStart,
-            iconSize: 20,
+            style: LekisButtonStyles.compactIcon(context).copyWith(
+              alignment: AlignmentDirectional.centerStart,
+            ),
             color: iconColor,
             onPressed: toggleMute,
             icon: Icon(icon),

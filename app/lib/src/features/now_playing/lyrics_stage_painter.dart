@@ -484,18 +484,11 @@ class _ManualChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final fg = Theme.of(context).colorScheme.onSurface;
-    // Same pill as every other chip: the chip theme owns the fill, shape and
-    // label style; the button only adds the glyph.
-    return ActionChip(
-      avatar: Icon(Icons.my_location_rounded, size: LekisSpacing.lg),
-      label: Text(
-        context.l10n.arb.nowPlayingBackToCurrent,
-        style: TextStyle(color: fg),
-      ),
-      onPressed: onTap,
-      visualDensity: VisualDensity.compact,
-      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+    return LekisChoiceChip(
+      label: context.l10n.arb.nowPlayingBackToCurrent,
+      icon: Icons.my_location_rounded,
+      selected: false,
+      onSelected: (_) => onTap(),
     );
   }
 }

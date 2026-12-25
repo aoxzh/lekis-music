@@ -161,21 +161,12 @@ class _RemoteBackdrop extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.lekisColors;
     final surface = Theme.of(context).colorScheme.surface;
     return IgnorePointer(
       child: Stack(
         fit: StackFit.expand,
         children: [
-          DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: RadialGradient(
-                center: const Alignment(-0.3, -0.4),
-                radius: 1.3,
-                colors: [colors.accentSoft, surface],
-              ),
-            ),
-          ),
+          ColoredBox(color: surface),
           if (bytes != null)
             AnimatedSwitcher(
               duration: LekisMotion.slow,
@@ -190,20 +181,21 @@ class _RemoteBackdrop extends StatelessWidget {
                 gaplessPlayback: true,
               ),
             ),
-          DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [
-                  surface.withValues(alpha: 0.72),
-                  surface.withValues(alpha: 0.84),
-                  surface.withValues(alpha: 0.94),
-                ],
-                stops: const [0, 0.55, 1],
+          if (bytes != null)
+            DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+                    surface.withValues(alpha: 0.78),
+                    surface.withValues(alpha: 0.88),
+                    surface.withValues(alpha: 0.96),
+                  ],
+                  stops: const [0, 0.55, 1],
+                ),
               ),
             ),
-          ),
         ],
       ),
     );

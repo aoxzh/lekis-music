@@ -8,6 +8,7 @@ import 'package:lekis/src/features/desktop_lyrics/desktop_lyrics_controller.dart
 import 'package:lekis/src/features/player/player_bar.dart';
 import 'package:lekis/src/features/player/player_providers.dart';
 import 'package:lekis/src/bridge/dto.dart';
+import 'package:lekis/src/platform/ui_profile.dart';
 import 'package:lekis/src/theme/theme.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -48,6 +49,8 @@ void main() {
     testWidgets(
       'PlayerBar fits at ${size.width.toInt()}x${size.height.toInt()} with all desktop controls',
       (tester) async {
+        UiProfile.debugOverride = UiProfile.desktop;
+        addTearDown(() => UiProfile.debugOverride = null);
         tester.view.physicalSize = size;
         tester.view.devicePixelRatio = 1;
         addTearDown(tester.view.reset);
@@ -84,6 +87,8 @@ void main() {
   testWidgets('tapping volume icon opens floating vertical slider popover', (
     tester,
   ) async {
+    UiProfile.debugOverride = UiProfile.desktop;
+    addTearDown(() => UiProfile.debugOverride = null);
     tester.view.physicalSize = const Size(900, 600);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -135,4 +140,44 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(PlayerBar.volumePopoverKey), findsNothing);
   });
+
+  testWidgets(
+    'PlayerBar hides volume popover and uses touch targets on mobile tablets',
+    (tester) async {
+      UiProfile.debugOverride = UiProfile.mobile;
+      addTearDown(() => UiProfile.debugOverride = null);
+      tester.view.physicalSize = const Size(840, 600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            coreEventSourceProvider.overrideWithValue(const Stream.empty()),
+            desktopLyricsSupportedProvider.overrideWithValue(false),
+            playbackProvider.overrideWith(_FakePlayback.new),
+            positionProvider.overrideWith(_FakePosition.new),
+            currentTrackProvider.overrideWith((ref) async => null),
+            currentArtworkProvider.overrideWith((ref) async => null),
+          ],
+          child: MaterialApp(
+            theme: lekisDarkTheme(),
+            home: const Scaffold(
+              body: Align(
+                alignment: Alignment.bottomCenter,
+                child: PlayerBar(),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(tester.takeException(), isNull);
+      expect(find.byKey(PlayerBar.volumeKey), findsNothing);
+      expect(find.byKey(PlayerBar.moreKey), findsOneWidget);
+      final lyricsSize = tester.getSize(find.byKey(PlayerBar.lyricsKey));
+      expect(lyricsSize.width, greaterThanOrEqualTo(44));
+      expect(lyricsSize.height, greaterThanOrEqualTo(44));
+    },
+  );
 }

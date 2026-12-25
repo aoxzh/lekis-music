@@ -248,9 +248,6 @@ class _SpeedControlSection extends ConsumerWidget {
             if (speedChanged)
               TextButton(
                 onPressed: () => actions.setPlaybackSpeed(1.0),
-                style: TextButton.styleFrom(
-                  visualDensity: VisualDensity.compact,
-                ),
                 child: Text(
                   l10n.pick(
                     '重置 1.0×',
@@ -318,9 +315,6 @@ class _PitchControlSection extends ConsumerWidget {
               TextButton(
                 key: const ValueKey('playback-tools.pitch-reset'),
                 onPressed: () => notifier.setSemitones(0.0),
-                style: TextButton.styleFrom(
-                  visualDensity: VisualDensity.compact,
-                ),
                 child: Text(
                   l10n.pick('重置原调', 'Reset 0 st', zhTw: '重設原調', ja: '原音に戻す'),
                 ),

@@ -423,11 +423,6 @@ class _NowPlayingQualityRow extends ConsumerWidget {
       return const SizedBox.shrink();
     }
 
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final badgeFg = scheme.onSurface.withValues(alpha: 0.90);
-    final badgeBg = scheme.onSurface.withValues(alpha: 0.08);
-    final badgeBorder = scheme.onSurface.withValues(alpha: 0.28);
     final speedText = (speed * 10).roundToDouble() == speed * 10
         ? '${speed.toStringAsFixed(1)}×'
         : '${speed.toStringAsFixed(2)}×';
@@ -435,6 +430,7 @@ class _NowPlayingQualityRow extends ConsumerWidget {
         ? '$speedText · ${context.l10n.arb.nowPlayingSkipSilence}'
         : speedText;
     final speedActive = speedAdjusted || skipSilence;
+    final minHitHeight = UiProfile.current.isMobile ? 40.0 : 28.0;
 
     return Padding(
       padding: EdgeInsets.only(top: topSpacing),
@@ -455,27 +451,15 @@ class _NowPlayingQualityRow extends ConsumerWidget {
                   trackTitle: track.title,
                 ),
                 borderRadius: BorderRadius.circular(LekisRadius.pill),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: LekisSpacing.sm,
-                    vertical: 2,
-                  ),
-                  decoration: BoxDecoration(
-                    color: badgeBg,
-                    borderRadius: BorderRadius.circular(LekisRadius.pill),
-                    border: Border.all(color: badgeBorder, width: 0.9),
-                  ),
-                  child: Text(
-                    quality,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.labelSmall?.copyWith(
-                      color: badgeFg,
-                      fontSize: 11,
-                      fontWeight: FontWeight.w600,
-                      letterSpacing: 0.35,
-                      height: 1.25,
-                      fontFeatures: LekisText.tabularFigures,
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(minHeight: minHitHeight),
+                  child: Center(
+                    widthFactor: 1,
+                    child: LekisBadge(
+                      label: quality,
+                      variant: LekisBadgeVariant.onMedia,
+                      shape: LekisBadgeShape.pill,
+                      onMediaBorder: true,
                     ),
                   ),
                 ),
@@ -485,39 +469,11 @@ class _NowPlayingQualityRow extends ConsumerWidget {
             Tooltip(
               message:
                   context.l10n.arb.nowPlayingExclusiveModeBypassesTheSystem,
-              child: Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: LekisSpacing.xs + LekisSpacing.xxs,
-                  vertical: 2,
-                ),
-                decoration: BoxDecoration(
-                  color: scheme.primary.withValues(alpha: 0.16),
-                  borderRadius: BorderRadius.circular(LekisRadius.pill),
-                  border: Border.all(
-                    color: scheme.primary.withValues(alpha: 0.45),
-                    width: 0.9,
-                  ),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      Icons.high_quality_rounded,
-                      size: 13,
-                      color: scheme.primary,
-                    ),
-                    const SizedBox(width: 3),
-                    Text(
-                      context.l10n.arb.settingsModeExclusive,
-                      style: theme.textTheme.labelSmall?.copyWith(
-                        color: scheme.primary,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w600,
-                        height: 1.25,
-                      ),
-                    ),
-                  ],
-                ),
+              child: LekisBadge(
+                label: context.l10n.arb.settingsModeExclusive,
+                icon: Icons.high_quality_rounded,
+                variant: LekisBadgeVariant.accent,
+                shape: LekisBadgeShape.pill,
               ),
             ),
           if (showSpeedPill)
@@ -527,43 +483,19 @@ class _NowPlayingQualityRow extends ConsumerWidget {
                 key: const ValueKey('now-playing.speed-pill'),
                 onTap: () => showPlaybackToolsSheet(context),
                 borderRadius: BorderRadius.circular(LekisRadius.pill),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: LekisSpacing.sm,
-                    vertical: 2,
-                  ),
-                  decoration: BoxDecoration(
-                    color: speedActive
-                        ? scheme.primary.withValues(alpha: 0.16)
-                        : badgeBg,
-                    borderRadius: BorderRadius.circular(LekisRadius.pill),
-                    border: Border.all(
-                      color: speedActive
-                          ? scheme.primary.withValues(alpha: 0.45)
-                          : badgeBorder,
-                      width: 0.9,
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(minHeight: minHitHeight),
+                  child: Center(
+                    widthFactor: 1,
+                    child: LekisBadge(
+                      label: speedPillLabel,
+                      icon: Icons.speed_rounded,
+                      variant: speedActive
+                          ? LekisBadgeVariant.accent
+                          : LekisBadgeVariant.onMedia,
+                      shape: LekisBadgeShape.pill,
+                      onMediaBorder: !speedActive,
                     ),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        Icons.speed_rounded,
-                        size: 13,
-                        color: speedActive ? scheme.primary : badgeFg,
-                      ),
-                      const SizedBox(width: 3),
-                      Text(
-                        speedPillLabel,
-                        style: theme.textTheme.labelSmall?.copyWith(
-                          color: speedActive ? scheme.primary : badgeFg,
-                          fontSize: 11,
-                          fontWeight: FontWeight.w600,
-                          height: 1.25,
-                          fontFeatures: LekisText.tabularFigures,
-                        ),
-                      ),
-                    ],
                   ),
                 ),
               ),

@@ -9,6 +9,7 @@ import '../../bridge/dto.dart';
 import '../../l10n/app_l10n.dart';
 import '../../theme/theme.dart';
 import '../../widgets/adaptive_panel.dart';
+import '../../widgets/lekis_glass_controls.dart';
 import '../player/player_providers.dart';
 import '../sources/common.dart';
 import 'now_playing_providers.dart';
@@ -481,16 +482,13 @@ class _SyncTransportBar extends ConsumerWidget {
         const SizedBox(width: LekisSpacing.sm),
         const _LiveClockBadge(),
         const Spacer(),
-        FilterChip(
+        LekisChoiceChip(
           selected: previewMode,
           onSelected: (_) => onTogglePreview(),
-          avatar: Icon(
-            previewMode ? Icons.visibility_rounded : Icons.visibility_outlined,
-            size: 16,
-          ),
-          label: Text(
-            l10n.pick('实时预览', 'Live Preview', zhTw: '即時預覽', ja: 'ライブプレビュー'),
-          ),
+          icon: previewMode
+              ? Icons.visibility_rounded
+              : Icons.visibility_outlined,
+          label: l10n.pick('实时预览', 'Live Preview', zhTw: '即時預覽', ja: 'ライブプレビュー'),
         ),
       ],
     );

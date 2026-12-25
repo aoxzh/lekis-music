@@ -351,9 +351,7 @@ class _LyricsOffsetBar extends ConsumerWidget {
           children: [
             IconButton(
               tooltip: l10n.arb.nowPlayingLyricsN0N5sEarlier,
-              constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-              padding: EdgeInsets.zero,
-              iconSize: 18,
+              style: LekisButtonStyles.compactIcon(context),
               onPressed: offsetMs >= 60000
                   ? null
                   : () => _set(context, ref, offsetMs + 500),
@@ -372,9 +370,7 @@ class _LyricsOffsetBar extends ConsumerWidget {
             ),
             IconButton(
               tooltip: l10n.arb.nowPlayingLyricsN0N5sLater,
-              constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-              padding: EdgeInsets.zero,
-              iconSize: 18,
+              style: LekisButtonStyles.compactIcon(context),
               onPressed: offsetMs <= -60000
                   ? null
                   : () => _set(context, ref, offsetMs - 500),
@@ -382,9 +378,7 @@ class _LyricsOffsetBar extends ConsumerWidget {
             ),
             IconButton(
               tooltip: l10n.arb.nowPlayingResetLyricsOffset,
-              constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-              padding: EdgeInsets.zero,
-              iconSize: 18,
+              style: LekisButtonStyles.compactIcon(context),
               onPressed: offsetMs == 0 ? null : () => _set(context, ref, 0),
               icon: const Icon(Icons.restart_alt_rounded),
             ),

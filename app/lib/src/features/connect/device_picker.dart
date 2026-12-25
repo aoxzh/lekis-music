@@ -18,6 +18,8 @@ import '../../bridge/dto.dart'
 import '../../rust/api/cast.dart'
     show CastDeviceDto, CastKindDto, CastPlaybackStateDto;
 import '../../theme/theme.dart';
+import '../../widgets/lekis_badge.dart';
+import '../../widgets/lekis_slider.dart';
 import '../player/player_providers.dart';
 import 'cast_providers.dart';
 import 'connect_active.dart';
@@ -77,8 +79,9 @@ class ConnectDeviceButton extends ConsumerWidget {
       key: buttonKey,
       tooltip: tooltip,
       isSelected: isActive,
+      style: compact ? LekisButtonStyles.compactIcon(context) : null,
       constraints: compact
-          ? const BoxConstraints(minWidth: 38, minHeight: 38)
+          ? null
           : const BoxConstraints(
               minWidth: LekisSizes.touchTargetMin,
               minHeight: LekisSizes.touchTargetMin,
@@ -468,7 +471,7 @@ class _ActiveCastCard extends StatelessWidget {
               children: [
                 const Icon(Icons.volume_up_rounded, size: 18),
                 Expanded(
-                  child: Slider(
+                  child: LekisSlider(
                     value: cast.volume.clamp(0.0, 1.0),
                     onChanged: onVolume,
                   ),
@@ -596,7 +599,11 @@ class _SpatialEntryTile extends StatelessWidget {
               ),
             ),
             const SizedBox(width: LekisSpacing.xs),
-            const _SpatialBetaTag(),
+            LekisBadge(
+              label: ConnectStrings.spatialBetaBadge,
+              variant: LekisBadgeVariant.accent,
+              shape: LekisBadgeShape.pill,
+            ),
           ],
         ),
         subtitle: Text(ConnectStrings.spatialSubtitle),
@@ -658,7 +665,11 @@ class _SpatialEntryTile extends StatelessWidget {
                           ),
                         ),
                         const SizedBox(width: LekisSpacing.xs),
-                        const _SpatialBetaTag(),
+                        LekisBadge(
+                          label: ConnectStrings.spatialBetaBadge,
+                          variant: LekisBadgeVariant.accent,
+                          shape: LekisBadgeShape.pill,
+                        ),
                       ],
                     ),
                     if (isHost && roleBadges.isNotEmpty) ...[
@@ -683,37 +694,12 @@ class _SpatialEntryTile extends StatelessWidget {
                 tooltip: isHost
                     ? ConnectStrings.spatialDisband
                     : ConnectStrings.spatialLeave,
-                icon: const Icon(Icons.close_rounded, size: 18),
+                style: LekisButtonStyles.compactIcon(context),
+                icon: const Icon(Icons.close_rounded),
                 onPressed: onStop,
               ),
             ],
           ),
-        ),
-      ),
-    );
-  }
-}
-
-class _SpatialBetaTag extends StatelessWidget {
-  const _SpatialBetaTag();
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.lekisColors;
-    final theme = Theme.of(context);
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
-      decoration: BoxDecoration(
-        color: colors.accent.withValues(alpha: 0.14),
-        borderRadius: BorderRadius.circular(LekisRadius.pill),
-        border: Border.all(color: colors.accent.withValues(alpha: 0.45)),
-      ),
-      child: Text(
-        ConnectStrings.spatialBetaBadge,
-        style: theme.textTheme.labelSmall?.copyWith(
-          color: colors.accent,
-          fontWeight: FontWeight.w600,
-          height: 1.2,
         ),
       ),
     );

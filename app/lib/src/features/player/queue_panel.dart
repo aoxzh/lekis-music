@@ -31,7 +31,7 @@ import 'package:lekis/src/bridge/core_api.dart' as core;
 import 'package:lekis/src/bridge/dto.dart';
 import 'package:lekis/src/shell/nav_icon.dart'
     show lekisNavForeground, lekisReduceMotion;
-import 'package:lekis/src/theme/tokens.dart';
+import 'package:lekis/src/theme/theme.dart';
 import 'package:lekis/src/widgets/list_motion.dart';
 import 'package:lekis/src/widgets/progress_dialog.dart';
 import 'package:lekis/src/widgets/action_menu.dart';

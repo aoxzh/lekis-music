@@ -202,7 +202,9 @@ class _FullscreenStagePageState extends ConsumerState<FullscreenStagePage> {
                                               child: DecoratedBox(
                                                 decoration: BoxDecoration(
                                                   borderRadius:
-                                                      BorderRadius.circular(24),
+                                                      BorderRadius.circular(
+                                                        LekisRadius.xl,
+                                                      ),
                                                   boxShadow: [
                                                     BoxShadow(
                                                       color: Colors.black
@@ -218,7 +220,7 @@ class _FullscreenStagePageState extends ConsumerState<FullscreenStagePage> {
                                                   ],
                                                 ),
                                                 child: const CurrentArtwork(
-                                                  radius: 24,
+                                                  radius: LekisRadius.xl,
                                                 ),
                                               ),
                                             ),
@@ -261,7 +263,7 @@ class _FullscreenStagePageState extends ConsumerState<FullscreenStagePage> {
                                         child: DecoratedBox(
                                           decoration: BoxDecoration(
                                             borderRadius: BorderRadius.circular(
-                                              20,
+                                              LekisRadius.lg,
                                             ),
                                             boxShadow: [
                                               BoxShadow(
@@ -274,7 +276,7 @@ class _FullscreenStagePageState extends ConsumerState<FullscreenStagePage> {
                                             ],
                                           ),
                                           child: const CurrentArtwork(
-                                            radius: 20,
+                                            radius: LekisRadius.lg,
                                           ),
                                         ),
                                       ),

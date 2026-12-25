@@ -1,32 +1,5 @@
 part of 'spatial_group_sheet.dart';
 
-class _BetaBadge extends StatelessWidget {
-  const _BetaBadge();
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.lekisColors;
-    final theme = Theme.of(context);
-    return Container(
-      key: const ValueKey('spatial.beta-badge'),
-      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-      decoration: BoxDecoration(
-        color: colors.accent.withValues(alpha: 0.14),
-        borderRadius: BorderRadius.circular(LekisRadius.pill),
-        border: Border.all(color: colors.accent.withValues(alpha: 0.45)),
-      ),
-      child: Text(
-        ConnectStrings.spatialBetaBadge,
-        style: theme.textTheme.labelSmall?.copyWith(
-          color: colors.accent,
-          fontWeight: FontWeight.w600,
-          height: 1.2,
-        ),
-      ),
-    );
-  }
-}
-
 class _DeviceTuningCard extends StatelessWidget {
   const _DeviceTuningCard({
     required this.deviceId,
@@ -146,16 +119,12 @@ class _DeviceTuningCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Wrap(
-                      spacing: 6,
-                      runSpacing: 4,
+                      spacing: LekisSpacing.xs + LekisSpacing.xxs,
+                      runSpacing: LekisSpacing.xs,
                       children: [
                         for (final role in SpatialRoleDto.values)
-                          ChoiceChip(
-                            label: Text(
-                              ConnectStrings.spatialRoleLabel(role),
-                              style: theme.textTheme.labelSmall,
-                            ),
-                            visualDensity: VisualDensity.compact,
+                          LekisChoiceChip(
+                            label: ConnectStrings.spatialRoleLabel(role),
                             selected: member!.role == role,
                             onSelected: (_) => onRoleChanged(role),
                           ),
@@ -168,11 +137,13 @@ class _DeviceTuningCard extends StatelessWidget {
                           width: 68,
                           child: Text(
                             '${ConnectStrings.spatialGain} ${(member!.gain * 100).round()}%',
-                            style: theme.textTheme.labelSmall,
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              fontFeatures: LekisText.tabularFigures,
+                            ),
                           ),
                         ),
                         Expanded(
-                          child: Slider(
+                          child: LekisSlider(
                             value: member!.gain.clamp(0.0, 1.5),
                             min: 0.0,
                             max: 1.5,
@@ -187,18 +158,20 @@ class _DeviceTuningCard extends StatelessWidget {
                           width: 68,
                           child: Text(
                             '${member!.delayMs >= 0 ? '+' : ''}${member!.delayMs}ms',
-                            style: theme.textTheme.labelSmall,
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              fontFeatures: LekisText.tabularFigures,
+                            ),
                           ),
                         ),
                         IconButton(
-                          visualDensity: VisualDensity.compact,
-                          icon: const Icon(Icons.remove_rounded, size: 16),
+                          style: LekisButtonStyles.compactIcon(context),
+                          icon: const Icon(Icons.remove_rounded),
                           onPressed: () => onDelayChanged(
                             (member!.delayMs - 5).clamp(-300, 300),
                           ),
                         ),
                         Expanded(
-                          child: Slider(
+                          child: LekisSlider(
                             value: member!.delayMs.toDouble().clamp(-300, 300),
                             min: -300,
                             max: 300,
@@ -207,8 +180,8 @@ class _DeviceTuningCard extends StatelessWidget {
                           ),
                         ),
                         IconButton(
-                          visualDensity: VisualDensity.compact,
-                          icon: const Icon(Icons.add_rounded, size: 16),
+                          style: LekisButtonStyles.compactIcon(context),
+                          icon: const Icon(Icons.add_rounded),
                           onPressed: () => onDelayChanged(
                             (member!.delayMs + 5).clamp(-300, 300),
                           ),
