@@ -7,7 +7,7 @@ import '../../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
 
 /// 实时立体声输出电平（归一化 RMS，`0.0..=1.0`），供随身听双 VU 表驱动。
 class AudioLevelsDto {
@@ -32,6 +32,67 @@ class AudioLevelsDto {
           runtimeType == other.runtimeType &&
           left == other.left &&
           right == other.right;
+}
+
+/// 实时无锁 FFT 对数频谱快照（64 段归一化能量，`0.0..=1.0`）。
+class AudioSpectrumDto {
+  /// 64 段对数分布频带能量（`20 Hz..20 kHz`，归一化到 `0.0..=1.0`）。
+  final Float32List bands;
+
+  /// 采集时的输出设备采样率（Hz）。
+  final int sampleRate;
+
+  const AudioSpectrumDto({required this.bands, required this.sampleRate});
+
+  @override
+  int get hashCode => bands.hashCode ^ sampleRate.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is AudioSpectrumDto &&
+          runtimeType == other.runtimeType &&
+          bands == other.bands &&
+          sampleRate == other.sampleRate;
+}
+
+/// 按输出设备 ID 绑定的独立均衡器配置（PLY-04）。
+class DeviceEqProfileDto {
+  /// 输出设备稳定 ID。
+  final String deviceId;
+
+  /// 设备显示名。
+  final String deviceName;
+
+  /// 该设备的 10 段图形均衡器设置。
+  final EqualizerDto graphic;
+
+  /// 该设备的参数均衡器（PEQ / AutoEQ）设置。
+  final ParametricEqDto parametric;
+
+  const DeviceEqProfileDto({
+    required this.deviceId,
+    required this.deviceName,
+    required this.graphic,
+    required this.parametric,
+  });
+
+  @override
+  int get hashCode =>
+      deviceId.hashCode ^
+      deviceName.hashCode ^
+      graphic.hashCode ^
+      parametric.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is DeviceEqProfileDto &&
+          runtimeType == other.runtimeType &&
+          deviceId == other.deviceId &&
+          deviceName == other.deviceName &&
+          graphic == other.graphic &&
+          parametric == other.parametric;
 }
 
 /// 10 段均衡器设置（PLY-04）。
@@ -173,6 +234,105 @@ enum OutputModeDto {
 
   /// 独占 / 比特完美。
   exclusive,
+}
+
+/// 参数均衡器（PEQ / AutoEQ）配置（PLY-04）。
+class ParametricEqDto {
+  /// 是否启用 PEQ 滤波器组。
+  final bool enabled;
+
+  /// 前级增益（dB，-24..=+24）。
+  final double preampDb;
+
+  /// 滤波器列表（最多 32 段）。
+  final List<ParametricEqFilterDto> filters;
+
+  /// 可选配置名称（如导入的 AutoEQ 耳机型号）。
+  final String? name;
+
+  const ParametricEqDto({
+    required this.enabled,
+    required this.preampDb,
+    required this.filters,
+    this.name,
+  });
+
+  @override
+  int get hashCode =>
+      enabled.hashCode ^ preampDb.hashCode ^ filters.hashCode ^ name.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ParametricEqDto &&
+          runtimeType == other.runtimeType &&
+          enabled == other.enabled &&
+          preampDb == other.preampDb &&
+          filters == other.filters &&
+          name == other.name;
+}
+
+/// 单段参数均衡器滤波器（PLY-04）。
+class ParametricEqFilterDto {
+  /// 是否启用该频段。
+  final bool enabled;
+
+  /// 滤波器类型。
+  final ParametricEqFilterKindDto kind;
+
+  /// 中心 / 截止频率（Hz）。
+  final double frequencyHz;
+
+  /// 增益（dB，-24..=+24）。
+  final double gainDb;
+
+  /// 品质因数 Q（0.1..=20.0）。
+  final double q;
+
+  const ParametricEqFilterDto({
+    required this.enabled,
+    required this.kind,
+    required this.frequencyHz,
+    required this.gainDb,
+    required this.q,
+  });
+
+  @override
+  int get hashCode =>
+      enabled.hashCode ^
+      kind.hashCode ^
+      frequencyHz.hashCode ^
+      gainDb.hashCode ^
+      q.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ParametricEqFilterDto &&
+          runtimeType == other.runtimeType &&
+          enabled == other.enabled &&
+          kind == other.kind &&
+          frequencyHz == other.frequencyHz &&
+          gainDb == other.gainDb &&
+          q == other.q;
+}
+
+/// 参数均衡器（PEQ）双二阶滤波器类型（PLY-04）。
+enum ParametricEqFilterKindDto {
+  /// 峰值滤波器（PK）。
+  peaking,
+
+  /// 低频搁架（LS / LSC）。
+  lowShelf,
+
+  /// 高频搁架（HS / HSC）。
+  highShelf,
+
+  /// 低通（LP / LPQ）。
+  lowPass,
+
+  /// 高通（HP / HPQ）。
+  highPass,
 }
 
 /// 保存下来的播放会话（重启后恢复用）。
@@ -520,6 +680,42 @@ class ScrobbleStatusDto {
 }
 
 enum ShuffleModeDto { off, random, smart }
+
+/// 一次手动同步日志快照压缩的结果统计（SYN-05）。
+class SyncCompactionReportDto {
+  /// 被折入快照的日志分片数。
+  final BigInt compactedSegments;
+
+  /// 合并后写入快照的操作总数。
+  final BigInt retainedOps;
+
+  /// 成功清理的旧分片数。
+  final BigInt deletedSegments;
+
+  const SyncCompactionReportDto({
+    required this.compactedSegments,
+    required this.retainedOps,
+    required this.deletedSegments,
+  });
+
+  static Future<SyncCompactionReportDto> default_() =>
+      RustLib.instance.api.crateApiDtoPlaybackSyncCompactionReportDtoDefault();
+
+  @override
+  int get hashCode =>
+      compactedSegments.hashCode ^
+      retainedOps.hashCode ^
+      deletedSegments.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is SyncCompactionReportDto &&
+          runtimeType == other.runtimeType &&
+          compactedSegments == other.compactedSegments &&
+          retainedOps == other.retainedOps &&
+          deletedSegments == other.deletedSegments;
+}
 
 /// 一轮同步的结果（SYN-01）。
 class SyncReportDto {

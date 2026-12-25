@@ -24,9 +24,16 @@ String deviceId() => RustLib.instance.api.crateApiCoreDeviceId();
 
 String coreVersion() => RustLib.instance.api.crateApiCoreCoreVersion();
 
-/// 同步界面语言到核心，让核心返回给界面的默认名称与提示跟随切换。
+/// 同步界面语言到核心，让核心返回给界面的默认名称与提示跟随切换（旧版双语开关，向后兼容）。
 void setUiLanguage({required bool english}) =>
     RustLib.instance.api.crateApiCoreSetUiLanguage(english: english);
+
+/// 同步完整 4 语种界面区域标签到核心（支持 `zh-CN` / `zh-TW` / `en` / `ja`）。
+void setUiLocale({required String locale}) =>
+    RustLib.instance.api.crateApiCoreSetUiLocale(locale: locale);
+
+/// 查询核心当前生效的规范化界面语种标签（`"zh-CN"` / `"zh-TW"` / `"en"` / `"ja"`）。
+String uiLocale() => RustLib.instance.api.crateApiCoreUiLocale();
 
 /// 最近的核心日志（最多 2000 行，已做简单脱敏）。
 List<String> recentLogs({required int limit}) =>

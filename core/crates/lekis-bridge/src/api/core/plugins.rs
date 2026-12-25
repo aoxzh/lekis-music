@@ -1,11 +1,12 @@
 //! 插件生命周期、权限、设置与扩展检索/浏览/视频桥接接口。
 
-#[allow(unused_imports)]
+use std::sync::Arc;
+
 use flutter_rust_bridge::frb;
 
-#[allow(unused_imports)]
 use crate::api::dto::*;
 use crate::api::error::CoreError;
+use crate::frb_generated::StreamSink;
 use crate::internal::core;
 
 /// Search an enabled source plugin for playable tracks.
@@ -243,4 +244,32 @@ pub async fn test_rule_draft_stream(
         .test_rule_draft_stream(raw_rule_json, track_id)
         .await?
         .into())
+}
+
+/// 取出插件通过 `host.openURL` 排队的已校验 HTTPS 外链请求并清空队列。
+#[frb(sync)]
+pub fn drain_plugin_open_urls() -> Vec<PluginOpenUrlRequestDto> {
+    core()
+        .plugin_service()
+        .drain_pending_open_urls()
+        .into_iter()
+        .map(|(plugin_id, url)| PluginOpenUrlRequestDto { plugin_id, url })
+        .collect()
+}
+
+/// 订阅插件 `host.openURL` 外部链接打开请求流（仅包含已校验网络权限的 HTTPS 链接）。
+///
+/// 订阅后会先冲刷此前积压的待打开队列，并在后续插件调用 `host.openURL` 时实时推送给前端。
+pub fn subscribe_plugin_open_urls(sink: StreamSink<PluginOpenUrlRequestDto>) {
+    for (plugin_id, url) in core().plugin_service().drain_pending_open_urls() {
+        let _ = sink.add(PluginOpenUrlRequestDto { plugin_id, url });
+    }
+    let handler = Arc::new(move |plugin_id: &str, url: &str| {
+        sink.add(PluginOpenUrlRequestDto {
+            plugin_id: plugin_id.to_string(),
+            url: url.to_string(),
+        })
+        .map_err(|_| "openURL listener closed".to_string())
+    });
+    core().plugin_service().set_open_url_handler(Some(handler));
 }

@@ -16,7 +16,6 @@ import 'package:lekis/src/features/settings/settings_page.dart';
 import 'package:lekis/src/features/settings/settings_search.dart';
 import 'package:lekis/src/features/settings/settings_providers.dart';
 import 'package:lekis/src/features/settings/strings.dart';
-import 'package:lekis/src/features/settings/tab_bar_style_picker.dart';
 import 'package:lekis/src/features/settings/theme_preference.dart';
 import 'package:lekis/src/features/settings/usb_bit_perfect_providers.dart';
 import 'package:lekis/src/features/settings/widgets/settings_widgets.dart';
@@ -180,7 +179,6 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.text(SettingsStrings.tabBarStyle), findsNothing);
-        expect(find.byType(TabBarStylePicker), findsNothing);
         expect(find.text(SettingsStrings.tabBarLiquid), findsNothing);
         expect(find.byKey(const ValueKey('settings-theme')), findsOneWidget);
         expect(
@@ -436,7 +434,6 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text(SettingsStrings.tabBarStyle), findsNothing);
-      expect(find.byType(TabBarStylePicker), findsNothing);
       expect(find.text(SettingsStrings.navBarPosition), findsOneWidget);
       expect(
         find.byWidgetPredicate(

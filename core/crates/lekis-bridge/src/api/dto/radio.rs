@@ -143,3 +143,53 @@ impl From<lekis_core::RadioFilterOptions> for RadioFilterOptionsDto {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn radio_station_and_filter_dtos_convert() {
+        let station = RadioStationDto::from(t::RadioStation {
+            id: t::RadioStationId(11),
+            station_uuid: Some("uuid-1".into()),
+            name: "Jazz FM".into(),
+            url: "https://jazz.example/stream".into(),
+            favicon: None,
+            country: Some("Japan".into()),
+            country_code: Some("JP".into()),
+            language: Some("japanese".into()),
+            tags: vec!["jazz".into()],
+            codec: Some("AAC".into()),
+            bitrate: Some(192),
+            homepage: None,
+            is_custom: true,
+            favorite: true,
+            last_played_at: Some(42),
+        });
+        assert_eq!(station.id, 11);
+        assert!(station.custom && station.favorite);
+        assert_eq!(station.bitrate, Some(192));
+
+        assert!(matches!(
+            lekis_core::RadioSort::from(RadioSortDto::Popular),
+            lekis_core::RadioSort::Popular
+        ));
+        assert!(matches!(
+            lekis_core::RadioSort::from(RadioSortDto::Name),
+            lekis_core::RadioSort::Name
+        ));
+
+        let opts = RadioFilterOptionsDto::from(lekis_core::RadioFilterOptions {
+            countries: vec![lekis_core::RadioFilterOption {
+                name: "JP".into(),
+                value: "JP".into(),
+                station_count: 5,
+            }],
+            languages: vec![],
+            tags: vec![],
+        });
+        assert_eq!(opts.countries.len(), 1);
+        assert_eq!(opts.countries[0].station_count, 5);
+    }
+}

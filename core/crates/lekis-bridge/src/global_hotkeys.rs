@@ -336,6 +336,7 @@ pub fn action_description(action: &str) -> &'static str {
         "toggle_loved" => "Toggle Favorite",
         "toggle_lyrics" => "Toggle Desktop Lyrics",
         "toggle_lyrics_lock" => "Lock / Unlock Desktop Lyrics",
+        "toggle_window" => "Show / Hide Window",
         _ => "Lekis Music Shortcut",
     }
 }
@@ -343,7 +344,6 @@ pub fn action_description(action: &str) -> &'static str {
 #[derive(Debug, Clone)]
 struct StoredBinding {
     action: String,
-    #[allow(dead_code)] // Wave 2 FRB export (`current_bindings`).
     spec: String,
     parsed: ParsedHotkey,
 }
@@ -353,7 +353,6 @@ fn binding_store() -> &'static Mutex<Option<Vec<StoredBinding>>> {
     STORE.get_or_init(|| Mutex::new(None))
 }
 
-#[allow(dead_code)] // Wave 2 FRB export (`set_bindings`).
 fn parse_binding_list(bindings: &[(String, String)]) -> Result<Vec<StoredBinding>, String> {
     let mut parsed_list = Vec::with_capacity(bindings.len());
     let mut seen_hotkeys = std::collections::HashSet::with_capacity(bindings.len());
@@ -398,8 +397,7 @@ fn active_parsed_bindings() -> Vec<(String, ParsedHotkey)> {
         .collect()
 }
 
-/// 返回当前生效的全局快捷键配置 `(action, spec)`（供 Wave 2 FRB 导出）。
-#[allow(dead_code)]
+/// 返回当前生效的全局快捷键配置 `(action, spec)`。
 pub fn current_bindings() -> Vec<(String, String)> {
     let guard = binding_store().lock().unwrap_or_else(|e| e.into_inner());
     if let Some(custom) = guard.as_ref() {
@@ -412,10 +410,9 @@ pub fn current_bindings() -> Vec<(String, String)> {
     default_bindings()
 }
 
-/// 更新自定义全局快捷键并在已订阅时立即热重载注册表（供 Wave 2 FRB 导出）。
+/// 更新自定义全局快捷键并在已订阅时立即热重载注册表。
 ///
 /// 任一绑定解析失败或存在冲突时返回错误且不修改当前配置。
-#[allow(dead_code)]
 pub fn set_bindings(bindings: &[(String, String)]) -> Result<(), String> {
     let parsed = parse_binding_list(bindings)?;
     {
@@ -426,8 +423,7 @@ pub fn set_bindings(bindings: &[(String, String)]) -> Result<(), String> {
     Ok(())
 }
 
-/// 恢复默认全局快捷键并在已订阅时热重载（供 Wave 2 FRB 导出）。
-#[allow(dead_code)]
+/// 恢复默认全局快捷键并在已订阅时热重载。
 pub fn reset_bindings() {
     {
         let mut guard = binding_store().lock().unwrap_or_else(|e| e.into_inner());
@@ -1385,7 +1381,7 @@ mod platform {
 
     struct CreateSessionResponse {
         api: *const GioApi,
-        done: bool,
+        done: std::sync::atomic::AtomicBool,
         code: u32,
         session_handle: Option<String>,
     }
@@ -1433,14 +1429,14 @@ mod platform {
                 unsafe { (api.variant_unref)(results_v) };
             }
         }
-        state.done = true;
+        state.done.store(true, Ordering::Release);
     }
 
     struct ActivatedCallbackState<'a> {
         api: *const GioApi,
         session_handle: String,
         sink: &'a StreamSink<String>,
-        closed: bool,
+        closed: std::sync::atomic::AtomicBool,
     }
 
     unsafe extern "C" fn on_shortcut_activated(
@@ -1479,7 +1475,7 @@ mod platform {
                 if !ptr.is_null() {
                     if let Ok(action) = unsafe { CStr::from_ptr(ptr) }.to_str() {
                         if !action.is_empty() && state.sink.add(action.to_string()).is_err() {
-                            state.closed = true;
+                            state.closed.store(true, Ordering::Release);
                         }
                     }
                 }
@@ -1612,7 +1608,7 @@ mod platform {
 
             let mut resp_state = Box::new(CreateSessionResponse {
                 api: &api,
-                done: false,
+                done: std::sync::atomic::AtomicBool::new(false),
                 code: u32::MAX,
                 session_handle: None,
             });
@@ -1662,18 +1658,19 @@ mod platform {
             unsafe { (api.variant_unref)(create_reply) };
 
             let deadline = Instant::now() + Duration::from_secs(3);
-            while !resp_state.done && Instant::now() < deadline {
+            while !resp_state.done.load(Ordering::Acquire) && Instant::now() < deadline {
                 while unsafe { (api.main_context_iteration)(ctx, 0) } != 0 {}
-                if !resp_state.done {
+                if !resp_state.done.load(Ordering::Acquire) {
                     std::thread::sleep(Duration::from_millis(15));
                 }
             }
             unsafe { (api.signal_unsubscribe)(conn, resp_sub) };
 
-            if !resp_state.done || resp_state.code != 0 {
+            let done = resp_state.done.load(Ordering::Acquire);
+            if !done || resp_state.code != 0 {
                 return Err(format!(
                     "GlobalShortcuts CreateSession rejected or timed out (done={}, code={})",
-                    resp_state.done, resp_state.code
+                    done, resp_state.code
                 ));
             }
 
@@ -1687,7 +1684,7 @@ mod platform {
                 api: &api,
                 session_handle: session_handle.clone(),
                 sink,
-                closed: false,
+                closed: std::sync::atomic::AtomicBool::new(false),
             });
             let act_sub = unsafe {
                 (api.signal_subscribe)(
@@ -1716,7 +1713,7 @@ mod platform {
                 return Err(e);
             }
 
-            while !act_state.closed {
+            while !act_state.closed.load(Ordering::Acquire) {
                 let generation = BINDINGS_GEN.load(Ordering::Acquire);
                 if generation != current_gen {
                     current_gen = generation;

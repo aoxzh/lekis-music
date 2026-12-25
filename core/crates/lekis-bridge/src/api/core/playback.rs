@@ -134,6 +134,60 @@ pub fn equalizer_presets() -> Vec<EqualizerPresetDto> {
         .collect()
 }
 
+/// 读取全局参数均衡器（PEQ）设置（PLY-04）。
+pub async fn parametric_eq() -> Result<ParametricEqDto, CoreError> {
+    Ok(core().playback().parametric_eq().await?.into())
+}
+
+/// 保存并立即应用全局参数均衡器（PEQ）设置。
+pub async fn set_parametric_eq(settings: ParametricEqDto) -> Result<(), CoreError> {
+    Ok(core().playback().set_parametric_eq(settings.into()).await?)
+}
+
+/// 导入 AutoEQ `ParametricEQ.txt` 文本并保存、立即激活为当前参数均衡器配置。
+pub async fn import_autoeq_parametric_eq(
+    text: String,
+    name: Option<String>,
+) -> Result<ParametricEqDto, CoreError> {
+    Ok(core()
+        .playback()
+        .import_autoeq_parametric_eq(text, name)
+        .await?
+        .into())
+}
+
+/// 列出所有按输出设备 ID 绑定的独立 EQ 配置（PLY-04）。
+pub async fn device_eq_profiles() -> Result<Vec<DeviceEqProfileDto>, CoreError> {
+    Ok(core()
+        .playback()
+        .device_eq_profiles()
+        .await?
+        .into_iter()
+        .map(Into::into)
+        .collect())
+}
+
+/// 新增或更新某个输出设备的专属 EQ 配置（若当前正使用该设备则立即生效）。
+pub async fn set_device_eq_profile(profile: DeviceEqProfileDto) -> Result<(), CoreError> {
+    Ok(core()
+        .playback()
+        .set_device_eq_profile(profile.into())
+        .await?)
+}
+
+/// 移除某个输出设备的专属 EQ 配置（若当前正使用该设备则恢复全局 EQ）。
+pub async fn remove_device_eq_profile(device_id: String) -> Result<(), CoreError> {
+    Ok(core()
+        .playback()
+        .remove_device_eq_profile(device_id)
+        .await?)
+}
+
+/// 按目标设备 ID 主动应用对应的专属 EQ 配置；返回是否命中了设备专属配置。
+pub async fn apply_device_eq_profile(device_id: Option<String>) -> Result<bool, CoreError> {
+    Ok(core().playback().apply_device_eq_profile(device_id).await?)
+}
+
 // ---- 播放（非阻塞）----
 
 #[frb(sync)]
@@ -226,6 +280,32 @@ pub async fn set_playback_speed(speed: f32) -> Result<(), CoreError> {
     Ok(core().playback().set_playback_speed(speed).await?)
 }
 
+/// 设置变调半音数（`-12.0..=+12.0`，与 WSOLA 倍速独立联动）。
+#[frb(sync)]
+pub fn set_pitch_semitones(semitones: f32) -> Result<(), CoreError> {
+    Ok(core().playback().set_pitch_semitones(semitones)?)
+}
+
+/// 配置 BS2B 耳机立体声交叉馈送（实时生效，比特完美独占模式自动旁路）。
+#[frb(sync)]
+pub fn set_crossfeed(enabled: bool, cutoff_hz: f32, feed_db: f32) -> Result<(), CoreError> {
+    Ok(core()
+        .playback()
+        .set_crossfeed(enabled, cutoff_hz, feed_db)?)
+}
+
+/// 设置立体声声道平衡（`-1.0` 纯左、`0.0` 居中、`+1.0` 纯右）。
+#[frb(sync)]
+pub fn set_balance(balance: f32) -> Result<(), CoreError> {
+    Ok(core().playback().set_balance(balance)?)
+}
+
+/// 开关独占比特完美模式下的 DSD DoP（DSD over PCM，`0x05`/`0xFA` 标记）输出。
+#[frb(sync)]
+pub fn set_dop_enabled(enabled: bool) -> Result<(), CoreError> {
+    Ok(core().playback().set_dop_enabled(enabled)?)
+}
+
 /// 开关跳过静音。
 pub async fn set_skip_silence(enabled: bool) -> Result<(), CoreError> {
     Ok(core().playback().set_skip_silence(enabled).await?)
@@ -257,6 +337,12 @@ pub fn playback_snapshot() -> PlaybackSnapshotDto {
 #[frb(sync)]
 pub fn audio_levels() -> AudioLevelsDto {
     core().playback().audio_levels().into()
+}
+
+/// 读取当前实时无锁 FFT 对数频谱快照（64 段归一化能量，`0.0..=1.0`），供实时频谱可视化器轮询。
+#[frb(sync)]
+pub fn get_audio_spectrum() -> AudioSpectrumDto {
+    core().playback().audio_spectrum().into()
 }
 
 /// 播放一次过程式合成的随身听机械按键音效（独占模式下自动跳过）。
@@ -370,4 +456,22 @@ pub async fn play_source_files(
     Ok(core()
         .play_source_files(lekis_types::SourceId(source_id), paths, start_index)
         .await?)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn equalizer_presets_are_well_formed_ten_band_dtos() {
+        let presets = equalizer_presets();
+        assert!(!presets.is_empty());
+        for preset in presets {
+            assert!(!preset.id.is_empty());
+            assert!(!preset.name.is_empty());
+            assert_eq!(preset.bands_db.len(), 10);
+            assert!(preset.preamp_db.is_finite());
+            assert!(preset.bands_db.iter().all(|g| g.is_finite()));
+        }
+    }
 }

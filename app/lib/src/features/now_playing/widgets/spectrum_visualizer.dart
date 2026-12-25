@@ -21,14 +21,27 @@ import '../../settings/settings_providers.dart';
 /// 频谱显示风格。
 enum SpectrumVisualizerMode { bars, wave }
 
-/// Wave 2 FFT 频谱读取钩子：返回长度 32 的 `[0.0, 1.0]` 归一化对数频段能量。
+/// 实时 FFT 频谱读取钩子：返回 `[0.0, 1.0]` 归一化对数频段能量（默认 64 段）。
 /// 返回 `null` 时自动退回到实时 RMS 电平驱动的平滑频谱合成。
 typedef SpectrumFftReader = List<double>? Function();
 
-/// 可被测试或 Wave 2 Rust FFT FFI 覆盖的频谱数据读取器。
+/// 默认从 Rust 无锁 64 段对数 FFT 频谱 FFI (`core.getAudioSpectrum`) 读取；
+/// 测试环境或未初始化 FFI 时自动退回 `null` 走 RMS 平滑合成。
 final spectrumFftReaderProvider = Provider<SpectrumFftReader>(
-  (ref) =>
-      () => null,
+  (ref) => () {
+    try {
+      final snapshot = core.getAudioSpectrum();
+      final bands = snapshot.bands;
+      if (bands.isEmpty) return null;
+      return List<double>.generate(
+        bands.length,
+        (i) => bands[i].isFinite ? bands[i].clamp(0.0, 1.0) : 0.0,
+        growable: false,
+      );
+    } catch (_) {
+      return null;
+    }
+  },
 );
 
 /// 播放页 / 全屏舞台频谱可视化显示开关（持久化至核心设置，默认关闭）。
@@ -214,10 +227,21 @@ class _SpectrumVisualizerState extends ConsumerState<SpectrumVisualizer>
       if (!playing) {
         target = 0.0;
       } else if (fft != null && fft.isNotEmpty) {
-        final srcIdx = (i * fft.length / SpectrumVisualizer.bandCount)
-            .floor()
-            .clamp(0, fft.length - 1);
-        target = fft[srcIdx].clamp(0.0, 1.0);
+        final start = (i * fft.length ~/ SpectrumVisualizer.bandCount).clamp(
+          0,
+          fft.length - 1,
+        );
+        final end = math
+            .max(
+              start + 1,
+              ((i + 1) * fft.length) ~/ SpectrumVisualizer.bandCount,
+            )
+            .clamp(start + 1, fft.length);
+        var acc = 0.0;
+        for (var j = start; j < end; j++) {
+          acc += fft[j].clamp(0.0, 1.0);
+        }
+        target = (acc / (end - start)).clamp(0.0, 1.0);
       } else {
         target = _synthesizeBand(i, rmsLeft, rmsRight);
       }

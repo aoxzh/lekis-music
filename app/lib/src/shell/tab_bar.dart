@@ -15,20 +15,17 @@ import 'package:material_ui/material_ui.dart';
 
 import 'destinations.dart';
 import 'nav_icon.dart';
-import 'tab_bar_style.dart';
 
 class LekisTabBar extends StatefulWidget {
   const LekisTabBar({
     super.key,
     required this.selected,
     required this.onSelected,
-    this.style = TabBarStyle.flat,
     this.axis = Axis.horizontal,
   });
 
   final LekisDestination selected;
   final ValueChanged<LekisDestination> onSelected;
-  final TabBarStyle style;
 
   /// Horizontal: the bottom capsule on phones. Vertical: an icon-only
   /// capsule floating on the trailing edge of unfolded foldables / tablets.
@@ -121,7 +118,12 @@ class _LekisTabBarState extends State<LekisTabBar> {
     return Semantics(
       container: true,
       explicitChildNodes: true,
-      label: context.l10n.pick('主导航', 'Main navigation'),
+      label: context.l10n.pick(
+        '主导航',
+        'Main navigation',
+        zhTw: '主導覽',
+        ja: 'メインナビゲーション',
+      ),
       child: LekisGlassCapsule(
         key: LekisTabBar.flatSurfaceKey,
         radius: LekisTabBarTokens.height / 2,

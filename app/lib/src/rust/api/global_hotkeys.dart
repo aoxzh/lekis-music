@@ -4,9 +4,52 @@
 // ignore_for_file: invalid_use_of_internal_member, unused_import, unnecessary_import
 
 import '../frb_generated.dart';
+import 'error.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-/// 订阅系统全局快捷键事件（`"play_pause"` / `"next"` / `"previous"` / `"toggle_loved"` / `"toggle_lyrics"` / `"toggle_lyrics_lock"`）。
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `clone`, `eq`, `fmt`
+
+/// 订阅系统全局快捷键事件（`"play_pause"` / `"next"` / `"previous"` / `"toggle_loved"` /
+/// `"toggle_lyrics"` / `"toggle_lyrics_lock"` / `"toggle_window"`）。
 Stream<String> subscribeGlobalHotkeys() =>
     RustLib.instance.api.crateApiGlobalHotkeysSubscribeGlobalHotkeys();
+
+/// 读取当前生效的系统全局快捷键列表。
+List<GlobalHotkeyBindingDto> getGlobalHotkeys() =>
+    RustLib.instance.api.crateApiGlobalHotkeysGetGlobalHotkeys();
+
+/// 更新系统全局快捷键并在已订阅时立即热重载。
+///
+/// 任一绑定语法不合法或存在重复键位冲突时返回 `InvalidArgument` 错误且不修改当前配置。
+void setGlobalHotkeys({required List<GlobalHotkeyBindingDto> bindings}) =>
+    RustLib.instance.api.crateApiGlobalHotkeysSetGlobalHotkeys(
+      bindings: bindings,
+    );
+
+/// 恢复当前平台的默认系统全局快捷键并立即热重载，返回重置后的绑定列表。
+List<GlobalHotkeyBindingDto> resetGlobalHotkeys() =>
+    RustLib.instance.api.crateApiGlobalHotkeysResetGlobalHotkeys();
+
+/// 单条系统全局快捷键绑定（如 `("play_pause", "Ctrl+Alt+P")`）。
+class GlobalHotkeyBindingDto {
+  /// 动作标识（如 `"play_pause"` / `"next"` / `"previous"` / `"toggle_loved"` /
+  /// `"toggle_lyrics"` / `"toggle_lyrics_lock"` / `"toggle_window"`）。
+  final String action;
+
+  /// 跨平台快捷键规格字符串（如 `"Ctrl+Alt+P"`、`"Cmd+Option+Right"`）。
+  final String spec;
+
+  const GlobalHotkeyBindingDto({required this.action, required this.spec});
+
+  @override
+  int get hashCode => action.hashCode ^ spec.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is GlobalHotkeyBindingDto &&
+          runtimeType == other.runtimeType &&
+          action == other.action &&
+          spec == other.spec;
+}

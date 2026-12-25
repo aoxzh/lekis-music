@@ -116,6 +116,16 @@ impl PluginService {
         self.services.plugins.root().to_string_lossy().into_owned()
     }
 
+    /// 运行期注册或清除插件 `host.openURL` 回调钩子（回调仅接收已校验域名权限的 HTTPS URL）。
+    pub fn set_open_url_handler(&self, handler: Option<lekis_plugin_host::OpenUrlHandler>) {
+        self.services.plugins.set_open_url_handler(handler);
+    }
+
+    /// 取出在未注册实时回调期间插件通过 `host.openURL` 排队的 `(plugin_id, url)` 列表。
+    pub fn drain_pending_open_urls(&self) -> Vec<(String, String)> {
+        self.services.plugins.take_pending_open_urls()
+    }
+
     /// 已安装插件列表。清单损坏的插件也会返回，错误放在 `error` 字段。
     pub async fn plugins(&self) -> Result<Vec<plugins::PluginInfo>> {
         self.services.plugins.list().await
@@ -341,6 +351,16 @@ impl LekisCore {
         self.plugin_service().plugins_dir()
     }
 
+    /// 运行期注册或清除插件 `host.openURL` 回调钩子。
+    pub fn set_plugin_open_url_handler(&self, handler: Option<lekis_plugin_host::OpenUrlHandler>) {
+        self.plugin_service().set_open_url_handler(handler);
+    }
+
+    /// 取出插件通过 `host.openURL` 排队的 `(plugin_id, url)` 列表。
+    pub fn drain_plugin_open_urls(&self) -> Vec<(String, String)> {
+        self.plugin_service().drain_pending_open_urls()
+    }
+
     /// 已安装插件列表。清单损坏的插件也会返回，错误放在 `error` 字段。
     pub async fn plugins(&self) -> Result<Vec<plugins::PluginInfo>> {
         self.plugin_service().plugins().await
@@ -484,5 +504,46 @@ impl LekisCore {
         self.plugin_service()
             .test_rule_draft_stream(raw_rule_json, track_id)
             .await
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod tests {
+    use super::*;
+    use crate::{CoreConfig, PlatformServices};
+
+    #[tokio::test]
+    async fn plugin_service_open_url_and_missing_plugin_errors() -> Result<()> {
+        static SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let dir = std::env::temp_dir().join(format!(
+            "lekis-plugin-svc-{}-{}",
+            std::process::id(),
+            SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+        ));
+        std::fs::create_dir_all(&dir).expect("mkdir");
+        let core = LekisCore::new(CoreConfig::for_tests(&dir), PlatformServices::in_memory())?;
+        let svc = core.plugin_service();
+
+        assert!(svc.plugins_dir().ends_with("plugins"));
+        assert!(svc.plugins().await?.is_empty());
+        assert!(svc.drain_pending_open_urls().is_empty());
+
+        let called = Arc::new(std::sync::Mutex::new(Vec::<(String, String)>::new()));
+        let called_clone = called.clone();
+        svc.set_open_url_handler(Some(Arc::new(move |pid, url| {
+            called_clone
+                .lock()
+                .unwrap()
+                .push((pid.to_string(), url.to_string()));
+            Ok(())
+        })));
+        svc.set_open_url_handler(None);
+        assert!(called.lock().unwrap().is_empty());
+
+        assert!(svc.plugin_settings("missing.plugin".into()).await.is_err());
+
+        let _ = std::fs::remove_dir_all(&dir);
+        Ok(())
     }
 }

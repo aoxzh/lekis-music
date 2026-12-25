@@ -125,7 +125,7 @@ enum DiscoveryProtocolDto {
   ssdp,
 }
 
-enum PlatformDto { android, windows, linux }
+enum PlatformDto { android, windows, macOs, linux }
 
 /// Plex PIN / 二维码授权会话（SRC-06）。
 class PlexPinDto {

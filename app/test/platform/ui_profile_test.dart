@@ -2,7 +2,6 @@
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lekis/src/platform/ui_profile.dart';
-import 'package:lekis/src/shell/tab_bar_style.dart';
 import 'package:lekis/src/theme/theme.dart';
 import 'package:lekis/src/widgets/adaptive_panel.dart';
 import 'package:lekis/src/widgets/liquid_glass.dart';
@@ -54,13 +53,6 @@ void main() {
     expect(UiProfile.forPlatform(TargetPlatform.windows).desktopShell, isTrue);
     expect(UiProfile.forPlatform(TargetPlatform.macOS).desktopShell, isTrue);
     expect(UiProfile.forPlatform(TargetPlatform.linux).desktopShell, isTrue);
-  });
-
-  test('tab bar always resolves to flat on every profile', () {
-    _profile(UiProfile.desktop);
-    expect(TabBarStyle.liquid.resolved, TabBarStyle.flat);
-    UiProfile.debugOverride = UiProfile.mobile;
-    expect(TabBarStyle.liquid.resolved, TabBarStyle.flat);
   });
 
   testWidgets('glass capsule renders flat opaque surface (no backdrop blur)', (

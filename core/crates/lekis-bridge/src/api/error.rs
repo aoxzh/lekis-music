@@ -61,3 +61,35 @@ impl From<LekisError> for CoreError {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn maps_every_error_code_variant() {
+        let cases = [
+            (ErrorCode::NotFound, ErrorKind::NotFound),
+            (ErrorCode::InvalidArgument, ErrorKind::InvalidArgument),
+            (ErrorCode::Unsupported, ErrorKind::Unsupported),
+            (ErrorCode::NotImplemented, ErrorKind::NotImplemented),
+            (ErrorCode::Io, ErrorKind::Io),
+            (ErrorCode::Network, ErrorKind::Network),
+            (ErrorCode::Auth, ErrorKind::Auth),
+            (ErrorCode::Database, ErrorKind::Database),
+            (ErrorCode::Decode, ErrorKind::Decode),
+            (ErrorCode::Plugin, ErrorKind::Plugin),
+            (ErrorCode::PermissionDenied, ErrorKind::PermissionDenied),
+            (ErrorCode::Cancelled, ErrorKind::Cancelled),
+            (ErrorCode::RateLimited, ErrorKind::RateLimited),
+            (ErrorCode::Internal, ErrorKind::Internal),
+        ];
+        for (code, expected) in cases {
+            assert_eq!(ErrorKind::from(code), expected);
+            let err: CoreError = LekisError::new(code, "boom").into();
+            assert_eq!(err.kind, expected);
+            assert_eq!(err.detail, "boom");
+            assert_eq!(err.to_string(), "boom");
+        }
+    }
+}

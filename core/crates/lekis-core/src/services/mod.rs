@@ -22,4 +22,4 @@ pub use playback::PlaybackService;
 pub use plugin::PluginService;
 pub use podcast::PodcastService;
 pub use source::{SourceService, TrackSourceInfo};
-pub use sync::SyncService;
+pub use sync::{SyncCompactionReport, SyncService, SYNC_E2EE_PASSPHRASE_CREDENTIAL_KEY};

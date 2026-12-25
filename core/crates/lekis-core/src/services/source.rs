@@ -1217,3 +1217,137 @@ fn reject_inline_secrets(config: &SourceConfig) -> Result<()> {
     }
     Ok(())
 }
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod tests {
+    use super::*;
+    use crate::{CoreConfig, PlatformServices};
+
+    fn test_dir(name: &str) -> std::path::PathBuf {
+        static SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let dir = std::env::temp_dir().join(format!(
+            "lekis-source-svc-{name}-{}-{}",
+            std::process::id(),
+            SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("mkdir");
+        dir
+    }
+
+    #[test]
+    fn take_embedded_secret_strips_url_password_passphrase_and_options_token() {
+        let mut cfg = SourceConfig {
+            id: None,
+            kind: SourceKind::Sftp,
+            name: "NAS".into(),
+            addresses: vec![
+                "sftp://alice:s3cr3t@192.168.1.5/music?key_passphrase=kpw&timeout=5".into(),
+            ],
+            root_path: String::new(),
+            credential_ref: None,
+            options: [("token".into(), "tok-123".into())].into_iter().collect(),
+            enabled: true,
+        };
+        let secret = take_embedded_secret(&mut cfg);
+        assert_eq!(secret.as_deref(), Some("s3cr3t"));
+        assert!(!cfg.addresses[0].contains("s3cr3t"));
+        assert!(!cfg.addresses[0].contains("key_passphrase"));
+        assert!(cfg.addresses[0].contains("timeout=5"));
+        assert!(!cfg.options.contains_key("token"));
+    }
+
+    #[tokio::test]
+    async fn source_crud_validation_and_credentials_roundtrip() -> Result<()> {
+        let dir = test_dir("crud");
+        let platform = PlatformServices::in_memory();
+        let creds = platform.credentials.clone();
+        let core = LekisCore::new(CoreConfig::for_tests(&dir), platform)?;
+
+        // Empty addresses rejected.
+        let err = core
+            .add_source(SourceConfig {
+                id: None,
+                kind: SourceKind::Local,
+                name: "Bad".into(),
+                addresses: vec![],
+                root_path: String::new(),
+                credential_ref: None,
+                options: Default::default(),
+                enabled: true,
+            })
+            .await
+            .unwrap_err();
+        assert_eq!(err.code, ErrorCode::InvalidArgument);
+
+        // Inline password in URL rejected.
+        let err_secret = core
+            .add_source(SourceConfig {
+                id: None,
+                kind: SourceKind::WebDav,
+                name: "Leaky".into(),
+                addresses: vec!["https://user:plaintext-pw@nas.local/music".into()],
+                root_path: String::new(),
+                credential_ref: None,
+                options: Default::default(),
+                enabled: true,
+            })
+            .await
+            .unwrap_err();
+        assert_eq!(err_secret.code, ErrorCode::InvalidArgument);
+
+        // update_source without id rejected.
+        let err_id = core
+            .update_source(SourceConfig {
+                id: None,
+                kind: SourceKind::Local,
+                name: "MissingId".into(),
+                addresses: vec![dir.to_string_lossy().into_owned()],
+                root_path: String::new(),
+                credential_ref: None,
+                options: Default::default(),
+                enabled: true,
+            })
+            .await
+            .unwrap_err();
+        assert_eq!(err_id.code, ErrorCode::InvalidArgument);
+
+        // Valid add -> list -> update -> credential store -> remove.
+        let sid = core
+            .add_source(SourceConfig {
+                id: None,
+                kind: SourceKind::Local,
+                name: "Music".into(),
+                addresses: vec![dir.to_string_lossy().into_owned()],
+                root_path: dir.to_string_lossy().into_owned(),
+                credential_ref: Some("cred:music".into()),
+                options: Default::default(),
+                enabled: true,
+            })
+            .await?;
+
+        core.set_credential("cred:music".into(), "vault-secret".into())
+            .await?;
+        assert_eq!(creds.get("cred:music").as_deref(), Some("vault-secret"));
+
+        let list = core.list_sources().await?;
+        assert_eq!(list.len(), 1);
+        assert_eq!(list[0].id, Some(sid));
+        assert_eq!(list[0].name, "Music");
+
+        let mut updated = list[0].clone();
+        updated.name = "Music Renamed".into();
+        core.update_source(updated).await?;
+        assert_eq!(core.list_sources().await?[0].name, "Music Renamed");
+
+        core.remove_source(sid).await?;
+        assert!(core.list_sources().await?.is_empty());
+
+        core.delete_credential("cred:music".into()).await?;
+        assert_eq!(creds.get("cred:music"), None);
+
+        let _ = std::fs::remove_dir_all(&dir);
+        Ok(())
+    }
+}

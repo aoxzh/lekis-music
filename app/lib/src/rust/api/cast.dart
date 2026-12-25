@@ -35,6 +35,14 @@ Future<void> castResume() => RustLib.instance.api.crateApiCastCastResume();
 Future<void> castSeek({required BigInt positionMs}) =>
     RustLib.instance.api.crateApiCastCastSeek(positionMs: positionMs);
 
+/// 投放队列切到下一首，返回切换后的投放会话状态。
+Future<CastPlaybackStateDto> castNext() =>
+    RustLib.instance.api.crateApiCastCastNext();
+
+/// 投放队列切到上一首，返回切换后的投放会话状态。
+Future<CastPlaybackStateDto> castPrevious() =>
+    RustLib.instance.api.crateApiCastCastPrevious();
+
 /// 调节投放设备音量（`0.0..=1.0`）。
 Future<void> castSetVolume({required double volume}) =>
     RustLib.instance.api.crateApiCastCastSetVolume(volume: volume);

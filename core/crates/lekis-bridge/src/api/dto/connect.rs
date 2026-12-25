@@ -558,3 +558,46 @@ impl From<lekis_core::connect::ConnectEvent> for ConnectEventDto {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn connect_settings_media_via_and_events_convert() {
+        let settings = ConnectSettingsDto {
+            device_name: "MacBook Pro".into(),
+            allow_control: true,
+        };
+        let dom: lekis_core::connect::ConnectSettings = settings.clone().into();
+        assert_eq!(ConnectSettingsDto::from(dom), settings);
+
+        for via in [
+            MediaViaDto::Library,
+            MediaViaDto::SameSource,
+            MediaViaDto::Stream,
+        ] {
+            let dom_via: lekis_core::connect::MediaVia = via.into();
+            assert_eq!(MediaViaDto::from(dom_via), via);
+        }
+
+        let dev = ConnectDeviceDto::from(lekis_core::connect::ConnectDevice {
+            device_id: "dev-mac".into(),
+            name: "MacBook".into(),
+            platform: "macos".into(),
+            host: "192.168.1.5".into(),
+            port: 41234,
+            paired: true,
+            connected: true,
+        });
+        assert_eq!(dev.platform, "macos");
+        assert!(dev.paired && dev.connected);
+
+        let ev = ConnectEventDto::from(lekis_core::connect::ConnectEvent::PairingCode {
+            peer_id: "p1".into(),
+            peer_name: "Phone".into(),
+            code: "123456".into(),
+        });
+        assert!(matches!(ev, ConnectEventDto::PairingCode { code, .. } if code == "123456"));
+    }
+}

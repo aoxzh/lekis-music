@@ -92,6 +92,45 @@ Future<void> setEqualizer({required EqualizerDto settings}) =>
 List<EqualizerPresetDto> equalizerPresets() =>
     RustLib.instance.api.crateApiCorePlaybackEqualizerPresets();
 
+/// 读取全局参数均衡器（PEQ）设置（PLY-04）。
+Future<ParametricEqDto> parametricEq() =>
+    RustLib.instance.api.crateApiCorePlaybackParametricEq();
+
+/// 保存并立即应用全局参数均衡器（PEQ）设置。
+Future<void> setParametricEq({required ParametricEqDto settings}) => RustLib
+    .instance
+    .api
+    .crateApiCorePlaybackSetParametricEq(settings: settings);
+
+/// 导入 AutoEQ `ParametricEQ.txt` 文本并保存、立即激活为当前参数均衡器配置。
+Future<ParametricEqDto> importAutoeqParametricEq({
+  required String text,
+  String? name,
+}) => RustLib.instance.api.crateApiCorePlaybackImportAutoeqParametricEq(
+  text: text,
+  name: name,
+);
+
+/// 列出所有按输出设备 ID 绑定的独立 EQ 配置（PLY-04）。
+Future<List<DeviceEqProfileDto>> deviceEqProfiles() =>
+    RustLib.instance.api.crateApiCorePlaybackDeviceEqProfiles();
+
+/// 新增或更新某个输出设备的专属 EQ 配置（若当前正使用该设备则立即生效）。
+Future<void> setDeviceEqProfile({required DeviceEqProfileDto profile}) =>
+    RustLib.instance.api.crateApiCorePlaybackSetDeviceEqProfile(
+      profile: profile,
+    );
+
+/// 移除某个输出设备的专属 EQ 配置（若当前正使用该设备则恢复全局 EQ）。
+Future<void> removeDeviceEqProfile({required String deviceId}) => RustLib
+    .instance
+    .api
+    .crateApiCorePlaybackRemoveDeviceEqProfile(deviceId: deviceId);
+
+/// 按目标设备 ID 主动应用对应的专属 EQ 配置；返回是否命中了设备专属配置。
+Future<bool> applyDeviceEqProfile({String? deviceId}) => RustLib.instance.api
+    .crateApiCorePlaybackApplyDeviceEqProfile(deviceId: deviceId);
+
 void playTracks({required Int64List trackIds, required int start}) => RustLib
     .instance
     .api
@@ -152,6 +191,29 @@ void setShuffle({required ShuffleModeDto mode}) =>
 Future<void> setPlaybackSpeed({required double speed}) =>
     RustLib.instance.api.crateApiCorePlaybackSetPlaybackSpeed(speed: speed);
 
+/// 设置变调半音数（`-12.0..=+12.0`，与 WSOLA 倍速独立联动）。
+void setPitchSemitones({required double semitones}) => RustLib.instance.api
+    .crateApiCorePlaybackSetPitchSemitones(semitones: semitones);
+
+/// 配置 BS2B 耳机立体声交叉馈送（实时生效，比特完美独占模式自动旁路）。
+void setCrossfeed({
+  required bool enabled,
+  required double cutoffHz,
+  required double feedDb,
+}) => RustLib.instance.api.crateApiCorePlaybackSetCrossfeed(
+  enabled: enabled,
+  cutoffHz: cutoffHz,
+  feedDb: feedDb,
+);
+
+/// 设置立体声声道平衡（`-1.0` 纯左、`0.0` 居中、`+1.0` 纯右）。
+void setBalance({required double balance}) =>
+    RustLib.instance.api.crateApiCorePlaybackSetBalance(balance: balance);
+
+/// 开关独占比特完美模式下的 DSD DoP（DSD over PCM，`0x05`/`0xFA` 标记）输出。
+void setDopEnabled({required bool enabled}) =>
+    RustLib.instance.api.crateApiCorePlaybackSetDopEnabled(enabled: enabled);
+
 /// 开关跳过静音。
 Future<void> setSkipSilence({required bool enabled}) =>
     RustLib.instance.api.crateApiCorePlaybackSetSkipSilence(enabled: enabled);
@@ -173,6 +235,10 @@ PlaybackSnapshotDto playbackSnapshot() =>
 /// 读取当前实时左右声道电平（归一化 RMS，`0.0..=1.0`），供随身听 VU 表轮询。
 AudioLevelsDto audioLevels() =>
     RustLib.instance.api.crateApiCorePlaybackAudioLevels();
+
+/// 读取当前实时无锁 FFT 对数频谱快照（64 段归一化能量，`0.0..=1.0`），供实时频谱可视化器轮询。
+AudioSpectrumDto getAudioSpectrum() =>
+    RustLib.instance.api.crateApiCorePlaybackGetAudioSpectrum();
 
 /// 播放一次过程式合成的随身听机械按键音效（独占模式下自动跳过）。
 void playMechSound({required MechSoundKindDto kind}) =>
