@@ -550,3 +550,227 @@ pub(super) fn sort(candidates: &mut Vec<super::Candidate<super::LyricsPayload>>)
     candidates.dedup_by(|a, b| a.payload == b.payload && a.matched == b.matched);
     candidates.truncate(super::MAX_CANDIDATES);
 }
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod tests {
+    use super::*;
+    use crate::providers::{Candidate, LyricsPayload, MAX_CANDIDATES};
+    use crate::AUTO_APPLY_THRESHOLD;
+
+    fn make_hint(title: &str, artists: &[&str], duration_ms: u64) -> TrackHint {
+        TrackHint {
+            title: title.into(),
+            artists: artists.iter().map(|s| (*s).into()).collect(),
+            album: None,
+            duration_ms,
+            mbid_recording: None,
+            mbid_release: None,
+        }
+    }
+
+    fn make_candidate(
+        format: LyricsFormat,
+        content: &str,
+        title: &str,
+        confidence: f32,
+    ) -> Candidate<LyricsPayload> {
+        Candidate {
+            payload: LyricsPayload {
+                format,
+                content: content.into(),
+            },
+            source: "test".into(),
+            matched: make_hint(title, &["Artist"], 200_000),
+            provider_confidence: confidence,
+        }
+    }
+
+    #[test]
+    fn width_fold_and_clean_title_strip_media_labels_conservatively() {
+        assert_eq!(width_fold("ＡＢＣ　１２３　（Ｌｉｖｅ）"), "ABC 123 (Live)");
+        assert_eq!(width_fold("  Hello   \u{3000} World  "), "Hello World");
+
+        // Quoted title extracted ONLY when prefix matches tagged artist and suffix is a media label.
+        assert_eq!(
+            clean_title(
+                "YOASOBI「アイドル」Official Music Video",
+                &["YOASOBI".into()]
+            ),
+            "アイドル"
+        );
+        assert_eq!(
+            clean_title("米津玄師『Lemon』公式MV", &["米津玄師".into()]),
+            "Lemon"
+        );
+        // Unrelated anime/work prefix must NOT blindly extract quoted title.
+        assert_eq!(
+            clean_title(
+                "推しの子「アイドル」Official Music Video",
+                &["YOASOBI".into()]
+            ),
+            "推しの子「アイドル」"
+        );
+
+        // Chained trailing media suffixes & bracketed labels are stripped; real version labels survive.
+        assert_eq!(
+            clean_title("Starlight (Official Music Video) 【歌詞付き】", &[]),
+            "Starlight"
+        );
+        assert_eq!(clean_title("Starlight - Official Audio", &[]), "Starlight");
+        assert_eq!(
+            clean_title("Starlight (Live) [Official Video]", &[]),
+            "Starlight (Live)"
+        );
+    }
+
+    #[test]
+    fn versions_detects_recording_variants_without_false_positives() {
+        // Word boundaries prevent "Deliver" or "Alive" from matching "live".
+        assert_eq!(versions("Deliver Us"), vec![false; 7]);
+        assert_eq!(versions("Still Alive"), vec![false; 7]);
+
+        assert!(versions("Song (TV Size)")[0]);
+        assert!(versions("Song TVサイズ")[0]);
+        assert!(versions("Song (Short Ver.)")[1]);
+        assert!(versions("Song (Live at Budokan)")[2]);
+        assert!(versions("曲名（現場版）")[2]);
+        assert!(versions("Song (Club Remix)")[3]);
+        assert!(versions("Song (Off Vocal)")[4]);
+        assert!(versions("Song 伴奏")[4]);
+        assert!(versions("Song 歌ってみた")[5]);
+        assert!(versions("Song (Acoustic)")[6]);
+    }
+
+    #[test]
+    fn confidence_accepts_exact_and_kana_alias_matches_and_rejects_mismatches() {
+        // Exact match with artist & matching duration -> auto-apply confidence.
+        let wanted = make_hint("夜に駆ける", &["YOASOBI"], 261_000);
+        let exact = make_hint("夜に駆ける", &["YOASOBI"], 261_500);
+        let score = confidence(&wanted, &exact).unwrap();
+        assert!(
+            score >= AUTO_APPLY_THRESHOLD,
+            "exact match score {score} should reach AUTO_APPLY_THRESHOLD"
+        );
+
+        // Kana script equivalence (hiragana <-> katakana) and fullwidth aliases match strongly.
+        let hiragana = make_hint("あいみょん", &["あいみょん"], 210_000);
+        let katakana = make_hint("アイミョン", &["アイミョン"], 210_000);
+        let kana_score = confidence(&hiragana, &katakana).unwrap();
+        assert!(
+            kana_score >= AUTO_APPLY_THRESHOLD,
+            "equivalent kana score {kana_score} should pass auto-apply"
+        );
+
+        let fullwidth = make_hint(
+            "Ｂｌｕｅ　Ｂｉｒｄ (Official MV)",
+            &["Ｉｋｉｍｏｎｏ"],
+            215_000,
+        );
+        let ascii = make_hint("Blue Bird", &["Ikimono"], 215_000);
+        assert!(confidence(&fullwidth, &ascii).unwrap() >= AUTO_APPLY_THRESHOLD);
+
+        // Duration mismatch > 10s must be rejected; <= 10s is tolerated; 0 (unknown) is allowed.
+        let too_far = make_hint("夜に駆ける", &["YOASOBI"], 271_001);
+        assert!(confidence(&wanted, &too_far).is_none());
+
+        let at_limit = make_hint("夜に駆ける", &["YOASOBI"], 271_000);
+        assert!(confidence(&wanted, &at_limit).is_some());
+
+        let unknown_dur = make_hint("夜に駆ける", &["YOASOBI"], 0);
+        assert!(confidence(&wanted, &unknown_dur).is_some());
+
+        // Version mismatch (Live / TV Size / Instrumental / Remix / Cover) must be rejected.
+        for wrong_version in [
+            "夜に駆ける (Live)",
+            "夜に駆ける (TV Size)",
+            "夜に駆ける (Instrumental)",
+            "夜に駆ける (Remix)",
+            "夜に駆ける (Cover)",
+        ] {
+            assert!(
+                confidence(&wanted, &make_hint(wrong_version, &["YOASOBI"], 261_000)).is_none(),
+                "version mismatch should reject {wrong_version}"
+            );
+        }
+
+        // Unrelated artist must be rejected even with identical title & duration.
+        assert!(confidence(
+            &wanted,
+            &make_hint("夜に駆ける", &["Completely Other"], 261_000)
+        )
+        .is_none());
+
+        // Missing artist caps score below AUTO_APPLY_THRESHOLD so it requires manual review.
+        let no_artist = make_hint("夜に駆ける", &[], 261_000);
+        let no_artist_score = confidence(&no_artist, &exact).unwrap();
+        assert!(no_artist_score < AUTO_APPLY_THRESHOLD);
+    }
+
+    #[test]
+    fn video_caption_identity_extraction_and_search_variants() {
+        // Anime OP/ED quoted identity + caption label stripping.
+        let anime_upload = make_hint(
+            "【官方MV】葬送的芙莉莲 OP主题曲《勇者》YOASOBI【4K/Hi-Res】",
+            &["AnimeChannel"],
+            196_000,
+        );
+        let variants = search_variants(&anime_upload);
+        assert!(
+            variants.contains(&("勇者".into(), Some("YOASOBI".into()))),
+            "expected extracted anime theme identity in {variants:?}"
+        );
+        // Video-inferred match works as review candidate (< AUTO_APPLY_THRESHOLD).
+        let inferred =
+            confidence(&anime_upload, &make_hint("勇者", &["YOASOBI"], 196_000)).unwrap();
+        assert!(inferred < AUTO_APPLY_THRESHOLD);
+
+        // Both orientations for captioned CJK dash titles (`【官方MV】念-薛之谦`).
+        let cjk_dash = make_hint("【官方MV】念-薛之谦", &["UploadBot"], 240_000);
+        let dash_variants = search_variants(&cjk_dash);
+        assert!(dash_variants.contains(&("念".into(), Some("薛之谦".into()))));
+        assert!(dash_variants.contains(&("薛之谦".into(), Some("念".into()))));
+
+        // Kana script variants are appended and total count is capped at 8.
+        let kana_hint = make_hint("アイネクライネ", &["米津玄師"], 289_000);
+        let kana_variants = search_variants(&kana_hint);
+        assert!(kana_variants.len() <= 8);
+        assert!(kana_variants.contains(&("あいねくらいね".into(), Some("米津玄師".into()))));
+    }
+
+    #[test]
+    fn synced_preference_sorting_dedup_and_truncation() {
+        let weak_lrc = make_candidate(LyricsFormat::Lrc, "[00:01.00]weak", "Song", 0.70);
+        let strong_plain = make_candidate(LyricsFormat::Plain, "strong plain", "Song", 0.96);
+        let strong_lrc = make_candidate(LyricsFormat::Lrc, "[00:01.00]strong", "Song", 0.90);
+        let strong_lrc_dup = strong_lrc.clone();
+        let best_lrc = make_candidate(LyricsFormat::Lrc, "[00:01.00]best", "Song", 0.98);
+        let weak_plain = make_candidate(LyricsFormat::Plain, "weak plain", "Song", 0.65);
+        let extra_plain_1 = make_candidate(LyricsFormat::Plain, "extra 1", "Song", 0.60);
+        let extra_plain_2 = make_candidate(LyricsFormat::Plain, "extra 2", "Song", 0.55);
+
+        assert!(!has_synced_hit(&[weak_lrc.clone(), strong_plain.clone()]));
+        assert!(has_synced_hit(&[strong_plain.clone(), strong_lrc.clone()]));
+
+        let mut candidates = vec![
+            weak_plain,
+            extra_plain_2,
+            strong_plain.clone(),
+            weak_lrc.clone(),
+            strong_lrc.clone(),
+            strong_lrc_dup,
+            best_lrc.clone(),
+            extra_plain_1,
+        ];
+        sort(&mut candidates);
+
+        // Truncated to MAX_CANDIDATES (5), duplicates collapsed.
+        assert_eq!(candidates.len(), MAX_CANDIDATES);
+        // Strong synced first (highest confidence first), then strong plain, then weak synced, then weak plain.
+        assert_eq!(candidates[0].payload.content, "[00:01.00]best");
+        assert_eq!(candidates[1].payload.content, "[00:01.00]strong");
+        assert_eq!(candidates[2].payload.content, "strong plain");
+        assert_eq!(candidates[3].payload.content, "[00:01.00]weak");
+        assert_eq!(candidates[4].payload.content, "weak plain");
+    }
+}
