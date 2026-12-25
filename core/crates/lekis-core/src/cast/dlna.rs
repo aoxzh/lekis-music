@@ -59,6 +59,22 @@ pub async fn discover(timeout: Duration) -> Result<Vec<CastDevice>> {
     Ok(found.into_values().collect())
 }
 
+/// DLNA 渲染器传输状态快照（供队列自动续播判定曲目自然结束）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct DlnaTransportStatus {
+    pub(crate) transport_state: String,
+    pub(crate) is_playing: bool,
+    pub(crate) position_ms: u64,
+    pub(crate) duration_ms: u64,
+}
+
+impl DlnaTransportStatus {
+    /// 渲染器是否已进入停止 / 无媒体态。
+    pub(crate) fn is_stopped(&self) -> bool {
+        self.transport_state == "STOPPED" || self.transport_state == "NO_MEDIA_PRESENT"
+    }
+}
+
 /// 一条 DLNA / UPnP 播放控制会话。
 pub(crate) struct DlnaSession {
     device: Device,
@@ -88,9 +104,14 @@ impl DlnaSession {
             av_transport,
             rendering_control,
         };
+        sess.load_item(item).await?;
+        Ok(sess)
+    }
 
+    /// 在已有 DLNA 会话上切换并起播下一首（无需重新拉取 UPnP 设备描述 XML）。
+    pub(crate) async fn load_item(&self, item: &CastMediaItem) -> Result<()> {
         // 先停止旧的播放（部分功放不 Stop 直接 SetAVTransportURI 会拒绝）。
-        let _ = sess.stop().await;
+        let _ = self.stop().await;
 
         let didl = build_didl_lite(item);
         let set_uri_args = format!(
@@ -100,12 +121,27 @@ impl DlnaSession {
             xml_escape(&item.stream_url),
             xml_escape(&didl),
         );
-        sess.av_action("SetAVTransportURI", &set_uri_args).await?;
-        sess.play().await?;
+        self.av_action("SetAVTransportURI", &set_uri_args).await?;
+        self.play().await?;
         if item.start_position_ms > 0 {
-            let _ = sess.seek(item.start_position_ms).await;
+            let _ = self.seek(item.start_position_ms).await;
         }
-        Ok(sess)
+        Ok(())
+    }
+
+    /// 尽力通过 UPnP `SetNextAVTransportURI` 预装下一首（不支持的设备静默忽略）。
+    pub(crate) async fn set_next_item(&self, item: &CastMediaItem) -> Result<()> {
+        let didl = build_didl_lite(item);
+        let args = format!(
+            "<InstanceID>0</InstanceID>\
+             <NextURI>{}</NextURI>\
+             <NextURIMetaData>{}</NextURIMetaData>",
+            xml_escape(&item.stream_url),
+            xml_escape(&didl),
+        );
+        self.av_action("SetNextAVTransportURI", &args)
+            .await
+            .map(|_| ())
     }
 
     pub(crate) async fn play(&self) -> Result<()> {
@@ -170,14 +206,16 @@ impl DlnaSession {
         Ok(vol)
     }
 
-    /// 轮询播放状态，返回 `(is_playing, position_ms, duration_ms)`。
-    pub(crate) async fn poll_status(&self) -> Result<(bool, u64, u64)> {
+    /// 轮询完整传输状态与播放进度。
+    pub(crate) async fn poll_transport_status(&self) -> Result<DlnaTransportStatus> {
         let transport = self
             .av_action("GetTransportInfo", "<InstanceID>0</InstanceID>")
             .await?;
-        let is_playing = transport
+        let transport_state = transport
             .get("CurrentTransportState")
-            .is_some_and(|s| s == "PLAYING" || s == "TRANSITIONING");
+            .cloned()
+            .unwrap_or_default();
+        let is_playing = transport_state == "PLAYING" || transport_state == "TRANSITIONING";
         let pos_info = self
             .av_action("GetPositionInfo", "<InstanceID>0</InstanceID>")
             .await?;
@@ -189,7 +227,12 @@ impl DlnaSession {
             .get("TrackDuration")
             .and_then(|s| parse_dlna_time(s))
             .unwrap_or(0);
-        Ok((is_playing, pos_ms, dur_ms))
+        Ok(DlnaTransportStatus {
+            transport_state,
+            is_playing,
+            position_ms: pos_ms,
+            duration_ms: dur_ms,
+        })
     }
 
     async fn av_action(&self, name: &str, args: &str) -> Result<HashMap<String, String>> {

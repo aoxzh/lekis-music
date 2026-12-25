@@ -36,18 +36,26 @@ pub use crossfade::{
     measure_integrated_lufs, CrossfadeControl, CrossfadeMixer, CrossfadeSettings, LoudnessDetector,
     DEFAULT_SILENCE_THRESHOLD_LUFS, MAX_CROSSFADE_MS,
 };
+pub use decode::dsd_decoder::{DOP_MARKER_A, DOP_MARKER_B};
 pub use decode::{
     open_decoder, ApeAudioDecoder, BoundedDecoder, Decoder, DsdAudioDecoder, HttpRangeSource,
-    NativeSampleFormat, PcmFormat, SymphoniaDecoder, TtaAudioDecoder, VfsMediaSource,
+    NativeSampleFormat, PcmFormat, RustyOpusAudioDecoder, SymphoniaDecoder, TtaAudioDecoder,
+    VfsMediaSource, NATIVE_OPUS_DECODE_SUPPORTED,
+};
+pub use dsp::{
+    apply_balance, CrossfeedProcessor, DspFxControl, LookAheadLimiter, DEFAULT_CROSSFEED_CUTOFF_HZ,
+    DEFAULT_CROSSFEED_FEED_DB, DEFAULT_LIMITER_CEILING, DEFAULT_LIMITER_LOOKAHEAD_MS,
+    DEFAULT_LIMITER_RELEASE_MS,
 };
 pub use engine::{list_output_devices, EngineCommand, PlaybackEngine, PlaybackSnapshot};
 pub use eq::{
-    preset as eq_preset, EqControl, EqPreset, EqSettings, ParametricEq, BAND_COUNT,
-    BAND_FREQUENCIES_HZ, DEFAULT_Q, MAX_GAIN_DB, MIN_GAIN_DB, PRESETS as EQ_PRESETS,
+    parse_autoeq_parametric_eq, preset as eq_preset, EqControl, EqPreset, EqSettings, ParametricEq,
+    PeqFilter, PeqFilterKind, PeqSettings, BAND_COUNT, BAND_FREQUENCIES_HZ, DEFAULT_Q, MAX_GAIN_DB,
+    MAX_PEQ_FILTERS, MAX_PEQ_GAIN_DB, MIN_GAIN_DB, MIN_PEQ_GAIN_DB, PRESETS as EQ_PRESETS,
 };
 pub use gapless::{AudibleTrack, TrackTimeline};
 pub use mech_sfx::{synthesize_mech_sound, MechSoundKind, MechSoundPlayer, MECH_SAMPLE_RATE};
-pub use meter::{AudioLevelMeter, AudioLevels};
+pub use meter::{AudioLevelMeter, AudioLevels, AudioSpectrum, SpectrumTap, SPECTRUM_BANDS};
 pub use output::{
     AudioOutput, CpalOutput, NativePacking, NativePlan, NativeSampleSource, OutputDevice,
     OutputMode, SampleSource,
@@ -60,6 +68,10 @@ pub use spatial::{
     SpatialChannelConfig, SpatialChannelExtractor, SpatialRole,
 };
 pub use sync_sink::{monotonic_us, SyncAudioSink, SyncPcmFrame, SyncSinkStats};
+pub use tempo::{
+    TempoControl, TempoProcessor, MAX_PITCH_SEMITONES, MAX_PLAYBACK_SPEED, MIN_PITCH_SEMITONES,
+    MIN_PLAYBACK_SPEED,
+};
 
 use lekis_types::TrackId;
 

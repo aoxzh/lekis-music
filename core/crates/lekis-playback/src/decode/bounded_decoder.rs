@@ -109,6 +109,23 @@ impl Decoder for BoundedDecoder {
         self.inner.native_format()
     }
 
+    fn dop_format(&self) -> Option<PcmFormat> {
+        self.inner.dop_format()
+    }
+
+    fn enable_dop(&mut self) -> bool {
+        if !self.inner.enable_dop() {
+            return false;
+        }
+        let fmt = self.inner.format();
+        if let Some(end) = self.end_ms {
+            let span_ms = end.saturating_sub(self.start_ms);
+            self.remaining_frames =
+                Some(span_ms.saturating_mul(u64::from(fmt.sample_rate)) / 1_000);
+        }
+        true
+    }
+
     fn decode_next_native(&mut self, out: &mut Vec<i32>) -> Result<bool> {
         if self.remaining_frames == Some(0) {
             return Ok(false);

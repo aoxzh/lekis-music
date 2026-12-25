@@ -12,8 +12,27 @@ use lekis_types::{ErrorCode, LekisError, Result, SourceId, SourceKind, TrackId};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use tokio::io::AsyncWriteExt;
+
+/// 流媒体缓存复用的全局 HTTP 客户端连接池，避免每首歌重建 TLS 上下文与连接池。
+fn shared_http_client() -> Result<&'static reqwest::Client> {
+    static CLIENT: OnceLock<std::result::Result<reqwest::Client, String>> = OnceLock::new();
+    match CLIENT.get_or_init(|| {
+        reqwest::Client::builder()
+            .connect_timeout(std::time::Duration::from_secs(15))
+            .read_timeout(std::time::Duration::from_secs(45))
+            .pool_max_idle_per_host(4)
+            .build()
+            .map_err(|e| e.to_string())
+    }) {
+        Ok(client) => Ok(client),
+        Err(msg) => Err(LekisError::new(
+            ErrorCode::Network,
+            format!("http client: {msg}"),
+        )),
+    }
+}
 
 /// 默认流媒体播放缓存上限（MB）：2 GiB。
 pub const DEFAULT_STREAM_CACHE_LIMIT_MB: u64 = 2048;
@@ -290,11 +309,7 @@ async fn copy_http_to_part(
     part_path: &Path,
     max_bytes: u64,
 ) -> Result<u64> {
-    let client = reqwest::Client::builder()
-        .connect_timeout(std::time::Duration::from_secs(15))
-        .read_timeout(std::time::Duration::from_secs(45))
-        .build()
-        .map_err(|e| LekisError::new(ErrorCode::Network, format!("http client: {e}")))?;
+    let client = shared_http_client()?;
     let mut req = client.get(url).header("Accept-Encoding", "identity");
     for (k, v) in headers {
         req = req.header(k.as_str(), v.as_str());

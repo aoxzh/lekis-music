@@ -8,6 +8,7 @@
 //! 时会在每个包上自动裁掉这些帧（见 symphonia-bundle-mp3 的 `decoder.rs`）。
 //! 所以我们不需要自己算 LAME 延迟，只要别关掉 gapless。
 
+use super::opus_decoder::RustyOpusAudioDecoder;
 use super::{Decoder, NativeSampleFormat, PcmFormat};
 use lekis_types::{AudioProps, Codec, ErrorCode, LekisError, Result};
 use symphonia::core::audio::sample::SampleFormat;
@@ -55,13 +56,13 @@ enum Sink<'a> {
 }
 
 impl SymphoniaDecoder {
-    /// 从本地文件打开。
+    /// 从本地文件打开（本地文件可快速随机读，启用 `prebuild_seek_index = true`）。
     pub fn open_file(file: std::fs::File, extension: Option<&str>) -> Result<Self> {
         let byte_len = file.metadata().ok().map(|m| m.len());
-        Self::open_boxed(Box::new(file), extension, None, byte_len)
+        Self::open_boxed(Box::new(file), extension, None, byte_len, true)
     }
 
-    /// 从任意 symphonia 媒体源打开（本地文件、VFS 适配器……）。
+    /// 从任意 symphonia 媒体源打开（默认按本地快速可寻址源处理）。
     pub fn open_source(
         source: Box<dyn MediaSource + Send + Sync>,
         extension: Option<&str>,
@@ -75,8 +76,21 @@ impl SymphoniaDecoder {
         extension: Option<&str>,
         mime_type: Option<&str>,
     ) -> Result<Self> {
+        Self::open_source_with_options(source, extension, mime_type, true)
+    }
+
+    /// 从任意 symphonia 媒体源打开，显式控制是否预构建完整 seek 索引。
+    ///
+    /// 本地文件传 `true`（毫秒级完成，拖动进度条不卡顿）；NAS / HTTP 等远端流应传 `false`，
+    /// 避免在打开阶段扫描整轨文件拉高首播延迟与网络流量。
+    pub fn open_source_with_options(
+        source: Box<dyn MediaSource + Send + Sync>,
+        extension: Option<&str>,
+        mime_type: Option<&str>,
+        prebuild_seek_index: bool,
+    ) -> Result<Self> {
         let byte_len = source.byte_len();
-        Self::open_boxed(source, extension, mime_type, byte_len)
+        Self::open_boxed(source, extension, mime_type, byte_len, prebuild_seek_index)
     }
 
     fn open_boxed(
@@ -84,6 +98,7 @@ impl SymphoniaDecoder {
         extension: Option<&str>,
         mime_type: Option<&str>,
         byte_len: Option<u64>,
+        prebuild_seek_index: bool,
     ) -> Result<Self> {
         let mss = MediaSourceStream::new(source, MediaSourceStreamOptions::default());
         let mut hint = Hint::new();
@@ -93,9 +108,9 @@ impl SymphoniaDecoder {
         if let Some(mime) = mime_type.filter(|m| is_audio_mime_hint(m)) {
             hint.mime_type(mime);
         }
-        // MP3 的 Xing 索引 / FLAC seektable 提前建好，拖动进度条时才不会卡（PLY-08）。
+        // 仅对本地快速随机访问源预建 seek 索引；远端 VFS / HTTP 流避免开播全文件扫描（PLY-08）。
         let mut fmt_opts = FormatOptions::default();
-        fmt_opts.prebuild_seek_index = true;
+        fmt_opts.prebuild_seek_index = prebuild_seek_index;
 
         let format = symphonia::default::get_probe()
             .probe(&hint, mss, fmt_opts, MetadataOptions::default())
@@ -454,11 +469,17 @@ impl Decoder for SymphoniaDecoder {
     }
 }
 
-/// 创建 symphonia 音频解码器；若遇到显式层级信令的 HE-AAC（AOT=5 SBR / AOT=29 PS）
-/// 被 symphonia 0.6 拒绝，则回退剥离 SBR/PS 外壳以 AAC-LC 核心采样率正常解码播放。
+/// 创建 symphonia 音频解码器：
+/// - `CODEC_ID_OPUS` 路由至纯 Rust [`RustyOpusAudioDecoder`]（symphonia 0.6 默认不内置 Opus）；
+/// - 显式层级信令的 HE-AAC（AOT=5 SBR / AOT=29 PS）若被拒绝，回退剥离外壳以 AAC-LC 核心解码。
 fn make_symphonia_decoder(codec_params: &AudioCodecParameters) -> Result<Box<dyn AudioDecoder>> {
-    let registry = symphonia::default::get_codecs();
     let opts = AudioDecoderOptions::default();
+    if codec_params.codec == codec_ids::CODEC_ID_OPUS {
+        return RustyOpusAudioDecoder::try_new(codec_params, &opts)
+            .map(|dec| Box::new(dec) as Box<dyn AudioDecoder>)
+            .map_err(|e| LekisError::new(ErrorCode::Decode, format!("opus decoder init: {e}")));
+    }
+    let registry = symphonia::default::get_codecs();
     match registry.make_audio_decoder(codec_params, &opts) {
         Ok(decoder) => Ok(decoder),
         Err(first_err) => {

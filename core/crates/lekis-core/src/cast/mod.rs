@@ -1,21 +1,29 @@
 //! 媒体投放：Chromecast（Google Cast v2）与 DLNA / UPnP 音箱、功放。
 //!
-//! 媒体流直接复用 Lekis Connect 已有的局域网 HTTP Range 服务（`connect::stream`）：
-//! - `http://<本机局域网 IP>:<端口>/stream/<令牌>.<扩展名>`
-//! - `http://<本机局域网 IP>:<端口>/artwork/<令牌>`
+//! - 常规兼容格式（FLAC / MP3 / AAC / OGG / Opus / WAV 等）直接复用 Lekis Connect 局域网
+//!   HTTP Range 服务（`http://<LAN IP>:<port>/stream/<token>.<ext>`）；
+//! - 接收端不支持的格式（APE / TTA / DSD / WavPack 等）自动通过 [`transcode`] 模块在局域网
+//!   实时解码并流式输出 WAV / FLAC；
+//! - 投放期间后台自动轮询设备端状态，当曲目自然播完时按队列与循环模式自动续播下一首。
 
 pub mod chromecast;
 pub mod dlna;
 pub mod dlna_receiver;
+pub mod transcode;
 
 pub use dlna_receiver::DlnaReceiverStatus;
+pub use transcode::{needs_transcode, CastTranscodeFormat};
 
 use crate::{LekisCore, Services};
-use lekis_types::{ErrorCode, LekisError, Result, TrackId};
+use lekis_types::{ErrorCode, LekisError, RepeatMode, Result, TrackId};
 use std::net::{IpAddr, SocketAddr, UdpSocket};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::Mutex;
+
+/// 后台队列续播监控轮询间隔。
+const CAST_MONITOR_POLL_INTERVAL: Duration = Duration::from_millis(1_500);
 
 /// 投放协议类型。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -93,8 +101,29 @@ enum ActiveBackend {
 }
 
 struct ActiveCast {
+    session_gen: u64,
+    device: CastDevice,
     backend: ActiveBackend,
     state: CastPlaybackState,
+    /// 投放队列快照与当前曲目下标（用于曲目自然播完自动续播）。
+    queue: Vec<TrackId>,
+    queue_index: usize,
+    /// 当前曲目是否曾真正进入 PLAYING 态（避免起播缓冲期误判为已播完）。
+    observed_playing: bool,
+    /// 是否由用户主动暂停（主动暂停不触发自动续播）。
+    user_paused: bool,
+    /// DLNA 已调用过 `SetNextAVTransportURI` 的目标曲目，避免重复发送。
+    dlna_next_armed_for: Option<TrackId>,
+    /// 后台自动续播监控任务句柄。
+    monitor_task: Option<tokio::task::JoinHandle<()>>,
+}
+
+impl ActiveCast {
+    fn abort_monitor(&mut self) {
+        if let Some(task) = self.monitor_task.take() {
+            task.abort();
+        }
+    }
 }
 
 /// 核心持有的投放管理器。
@@ -102,6 +131,8 @@ struct ActiveCast {
 pub(crate) struct CastHub {
     active: Mutex<Option<ActiveCast>>,
     dlna_receiver: Mutex<Option<dlna_receiver::RunningReceiver>>,
+    transcode: transcode::CastTranscodeHub,
+    session_seq: AtomicU64,
 }
 
 impl CastHub {
@@ -154,25 +185,51 @@ fn mime_for_ext(ext: &str) -> &'static str {
     }
 }
 
-/// 为指定曲目准备局域网可访问的 HTTP 流地址和封面地址（复用 Connect HTTP 服务）。
-async fn prepare_media_item(
-    core: &LekisCore,
+/// 根据队列长度、当前下标和循环模式计算自动续播的下一首下标。
+pub(crate) fn next_cast_queue_index(
+    queue_len: usize,
+    current_index: usize,
+    repeat: RepeatMode,
+) -> Option<usize> {
+    if queue_len == 0 {
+        return None;
+    }
+    match repeat {
+        RepeatMode::One => Some(current_index.min(queue_len - 1)),
+        RepeatMode::All => Some((current_index + 1) % queue_len),
+        RepeatMode::Off => {
+            let next = current_index + 1;
+            (next < queue_len).then_some(next)
+        }
+    }
+}
+
+/// 估算队列快照与当前位置：若本地引擎队列里包含 `track_id` 则沿用整条队列以支持自动续播，
+/// 否则退回单曲队列。
+fn snapshot_cast_queue(s: &Services, track_id: TrackId) -> (Vec<TrackId>, usize) {
+    let snap = s.engine.snapshot();
+    if let Some(pos) = snap.queue.iter().position(|&id| id == track_id) {
+        (snap.queue.to_vec(), pos)
+    } else {
+        (vec![track_id], 0)
+    }
+}
+
+/// 为指定曲目准备局域网可访问的 HTTP 流地址和封面地址：
+/// - 接收端原生支持的格式复用 Connect HTTP Range 服务；
+/// - APE / TTA / DSD / WV（及 Chromecast 的 AIFF）自动走实时 WAV/FLAC 转码服务。
+async fn prepare_media_item_with_services(
     s: &Arc<Services>,
+    connect_port: u16,
     device: &CastDevice,
     track_id: TrackId,
     position_ms: u64,
 ) -> Result<CastMediaItem> {
-    // 确保 Connect HTTP 流服务已经启动（不强制开 mDNS）。
-    let mut port = s.connect.port();
-    if port == 0 {
-        port = core
-            .connect_start(crate::connect::ConnectStartOptions {
-                port: None,
-                mdns: false,
-            })
-            .await?;
-    }
     let ip = local_ip_for(&device.host, device.port)?;
+    let host_part = match ip {
+        IpAddr::V4(v4) => v4.to_string(),
+        IpAddr::V6(v6) => format!("[{v6}]"),
+    };
     let track = s.library.get_track(track_id).await?;
     let files = s.library.track_files(track_id).await?;
     let ext = files
@@ -180,13 +237,42 @@ async fn prepare_media_item(
         .and_then(|f| crate::connect::stream::extension_of(&f.path))
         .unwrap_or("flac")
         .to_ascii_lowercase();
-    let token = s.connect.tokens.issue(track_id)?;
-    let host_part = match ip {
-        IpAddr::V4(v4) => v4.to_string(),
-        IpAddr::V6(v6) => format!("[{v6}]"),
+
+    let connect_token = s.connect.tokens.issue(track_id)?;
+    let artwork_url = if connect_port > 0 {
+        Some(format!(
+            "http://{host_part}:{connect_port}/artwork/{connect_token}"
+        ))
+    } else {
+        None
     };
-    let stream_url = format!("http://{host_part}:{port}/stream/{token}.{ext}");
-    let artwork_url = Some(format!("http://{host_part}:{port}/artwork/{token}"));
+
+    let (stream_url, mime_type) = if transcode::needs_transcode(device.kind, &ext) {
+        let fmt = transcode::select_transcode_format(false);
+        let tc_port = s.cast.transcode.ensure_started(s.clone()).await?;
+        let tc_token = s.cast.transcode.issue_token(track_id, device.kind, fmt)?;
+        tracing::info!(
+            target: "core::cast",
+            %track_id,
+            source_ext = %ext,
+            target_ext = fmt.ext(),
+            device = %device.name,
+            "using on-the-fly transcode fallback for unsupported cast format"
+        );
+        (
+            format!(
+                "http://{host_part}:{tc_port}/cast-transcode/{tc_token}.{}",
+                fmt.ext()
+            ),
+            fmt.mime_type().to_string(),
+        )
+    } else {
+        (
+            format!("http://{host_part}:{connect_port}/stream/{connect_token}.{ext}"),
+            mime_for_ext(&ext).to_string(),
+        )
+    };
+
     let artist = track
         .artists
         .iter()
@@ -197,13 +283,217 @@ async fn prepare_media_item(
         track_id,
         stream_url,
         artwork_url,
-        mime_type: mime_for_ext(&ext).to_string(),
+        mime_type,
         title: track.title,
         artist,
         album: track.album_title.unwrap_or_default(),
         duration_ms: track.duration_ms,
         start_position_ms: position_ms,
     })
+}
+
+async fn prepare_media_item(
+    core: &LekisCore,
+    s: &Arc<Services>,
+    device: &CastDevice,
+    track_id: TrackId,
+    position_ms: u64,
+) -> Result<CastMediaItem> {
+    // 确保 Connect HTTP 流服务已经启动（承载直出音频与封面，不强制开 mDNS）。
+    let mut port = s.connect.port();
+    if port == 0 {
+        port = core
+            .connect_start(crate::connect::ConnectStartOptions {
+                port: None,
+                mdns: false,
+            })
+            .await?;
+    }
+    prepare_media_item_with_services(s, port, device, track_id, position_ms).await
+}
+
+/// 启动后台自动续播监控：定期检查接收端状态，曲目播完后自动推送队列中的下一首。
+fn spawn_cast_monitor(s: Arc<Services>, session_gen: u64) -> tokio::task::JoinHandle<()> {
+    tokio::spawn(async move {
+        let mut ticker = tokio::time::interval(CAST_MONITOR_POLL_INTERVAL);
+        // 跳过首拍，给接收端留出初始起播缓冲窗口。
+        ticker.tick().await;
+        loop {
+            ticker.tick().await;
+            let action = poll_and_check_advance(&s, session_gen).await;
+            match action {
+                MonitorAction::Continue => {}
+                MonitorAction::Stop => break,
+                MonitorAction::Advance {
+                    device,
+                    next_index,
+                    next_track_id,
+                } => {
+                    if let Err(e) =
+                        advance_cast_to(&s, session_gen, &device, next_index, next_track_id).await
+                    {
+                        tracing::warn!(
+                            target: "core::cast",
+                            %next_track_id,
+                            error = %e,
+                            "cast queue auto-continuation failed"
+                        );
+                    }
+                }
+            }
+        }
+    })
+}
+
+enum MonitorAction {
+    Continue,
+    Stop,
+    Advance {
+        device: CastDevice,
+        next_index: usize,
+        next_track_id: TrackId,
+    },
+}
+
+async fn poll_and_check_advance(s: &Arc<Services>, session_gen: u64) -> MonitorAction {
+    // 1) 若 DLNA 正在播放且尚未给当前曲目预装下一首，尝试 SetNextAVTransportURI（不持锁准备媒体）。
+    let dlna_preload_candidate = {
+        let guard = s.cast.active.lock().await;
+        let Some(active) = guard.as_ref() else {
+            return MonitorAction::Stop;
+        };
+        if active.session_gen != session_gen {
+            return MonitorAction::Stop;
+        }
+        if matches!(active.backend, ActiveBackend::Dlna(_)) && active.observed_playing {
+            let repeat = s.engine.snapshot().repeat;
+            next_cast_queue_index(active.queue.len(), active.queue_index, repeat).and_then(
+                |next_idx| {
+                    let next_id = active.queue[next_idx];
+                    (active.dlna_next_armed_for != Some(next_id))
+                        .then(|| (active.device.clone(), next_id))
+                },
+            )
+        } else {
+            None
+        }
+    };
+    if let Some((device, next_id)) = dlna_preload_candidate {
+        let port = s.connect.port();
+        if let Ok(next_item) = prepare_media_item_with_services(s, port, &device, next_id, 0).await
+        {
+            let mut guard = s.cast.active.lock().await;
+            if let Some(active) = guard.as_mut().filter(|a| a.session_gen == session_gen) {
+                if let ActiveBackend::Dlna(sess) = &active.backend {
+                    let _ = sess.set_next_item(&next_item).await;
+                    active.dlna_next_armed_for = Some(next_id);
+                }
+            }
+        }
+    }
+
+    // 2) 轮询接收端实时播放状态，判断是否自然播完需要自动切到下一首。
+    let mut guard = s.cast.active.lock().await;
+    let Some(active) = guard.as_mut() else {
+        return MonitorAction::Stop;
+    };
+    if active.session_gen != session_gen {
+        return MonitorAction::Stop;
+    }
+
+    let finished = match &mut active.backend {
+        ActiveBackend::Chromecast(sess) => match sess.poll_media_status().await {
+            Ok(Some(st)) => {
+                active.state.is_playing = st.is_playing;
+                active.state.position_ms = st.position_ms;
+                if st.is_playing {
+                    active.observed_playing = true;
+                }
+                !active.user_paused && st.is_finished()
+            }
+            _ => false,
+        },
+        ActiveBackend::Dlna(sess) => match sess.poll_transport_status().await {
+            Ok(st) => {
+                active.state.is_playing = st.is_playing;
+                active.state.position_ms = st.position_ms;
+                if st.duration_ms > 0 {
+                    active.state.duration_ms = st.duration_ms;
+                }
+                if st.is_playing {
+                    active.observed_playing = true;
+                }
+                !active.user_paused && active.observed_playing && st.is_stopped()
+            }
+            _ => false,
+        },
+    };
+
+    if !finished {
+        return MonitorAction::Continue;
+    }
+
+    let repeat = s.engine.snapshot().repeat;
+    match next_cast_queue_index(active.queue.len(), active.queue_index, repeat) {
+        Some(next_index) => {
+            let next_track_id = active.queue[next_index];
+            // 立即标记 `observed_playing = false`，避免下一拍重复触发续播。
+            active.observed_playing = false;
+            active.dlna_next_armed_for = None;
+            MonitorAction::Advance {
+                device: active.device.clone(),
+                next_index,
+                next_track_id,
+            }
+        }
+        None => {
+            active.state.is_playing = false;
+            active.observed_playing = false;
+            MonitorAction::Continue
+        }
+    }
+}
+
+async fn advance_cast_to(
+    s: &Arc<Services>,
+    session_gen: u64,
+    device: &CastDevice,
+    next_index: usize,
+    next_track_id: TrackId,
+) -> Result<()> {
+    let connect_port = s.connect.port();
+    let item = prepare_media_item_with_services(s, connect_port, device, next_track_id, 0).await?;
+
+    let mut guard = s.cast.active.lock().await;
+    let Some(active) = guard.as_mut() else {
+        return Ok(());
+    };
+    if active.session_gen != session_gen {
+        return Ok(());
+    }
+    match &mut active.backend {
+        ActiveBackend::Chromecast(sess) => sess.load_item(&item).await?,
+        ActiveBackend::Dlna(sess) => sess.load_item(&item).await?,
+    }
+    active.queue_index = next_index;
+    active.observed_playing = false;
+    active.user_paused = false;
+    active.dlna_next_armed_for = None;
+    active.state.is_playing = true;
+    active.state.position_ms = 0;
+    active.state.duration_ms = item.duration_ms;
+    active.state.track_id = Some(item.track_id);
+    active.state.title = item.title;
+    active.state.artist = item.artist;
+    active.state.album = item.album;
+    tracing::info!(
+        target: "core::cast",
+        track_id = %next_track_id,
+        queue_index = next_index,
+        device = %active.state.device_name,
+        "cast auto-advanced to next queue track"
+    );
+    Ok(())
 }
 
 impl LekisCore {
@@ -234,6 +524,9 @@ impl LekisCore {
     }
 
     /// 把指定曲目投放到 Chromecast 或 DLNA 设备播放，成功后暂停本机播放。
+    ///
+    /// 自动捕获当前播放队列以支持曲目结束后的自动续播，并对接收端不支持的格式
+    /// （APE / TTA / DSD / WV 等）启用实时 WAV/FLAC 转码回退。
     pub async fn cast_play_track(
         &self,
         device: CastDevice,
@@ -245,10 +538,11 @@ impl LekisCore {
 
         let active_cast = self
             .run(async move {
-                // 先停掉之前的投放会话（若有）。
+                // 先停掉之前的投放会话与后台监控（若有）。
                 {
                     let mut guard = s.cast.active.lock().await;
                     if let Some(mut old) = guard.take() {
+                        old.abort_monitor();
                         match &mut old.backend {
                             ActiveBackend::Chromecast(sess) => {
                                 let _ = sess.stop().await;
@@ -279,9 +573,11 @@ impl LekisCore {
                     }
                 };
 
+                let (queue, queue_index) = snapshot_cast_queue(&s, item.track_id);
+                let session_gen = s.cast.session_seq.fetch_add(1, Ordering::AcqRel) + 1;
                 let state = CastPlaybackState {
-                    device_id: device.id,
-                    device_name: device.name,
+                    device_id: device.id.clone(),
+                    device_name: device.name.clone(),
                     kind: device.kind,
                     is_playing: true,
                     position_ms: item.start_position_ms,
@@ -292,10 +588,19 @@ impl LekisCore {
                     artist: item.artist,
                     album: item.album,
                 };
+                let monitor = spawn_cast_monitor(s.clone(), session_gen);
                 let mut guard = s.cast.active.lock().await;
                 *guard = Some(ActiveCast {
+                    session_gen,
+                    device,
                     backend,
                     state: state.clone(),
+                    queue,
+                    queue_index,
+                    observed_playing: false,
+                    user_paused: false,
+                    dlna_next_armed_for: None,
+                    monitor_task: Some(monitor),
                 });
                 Ok::<_, LekisError>(state)
             })
@@ -317,6 +622,7 @@ impl LekisCore {
                 ActiveBackend::Chromecast(sess) => sess.pause().await?,
                 ActiveBackend::Dlna(sess) => sess.pause().await?,
             }
+            active.user_paused = true;
             active.state.is_playing = false;
             Ok(())
         })
@@ -335,6 +641,7 @@ impl LekisCore {
                 ActiveBackend::Chromecast(sess) => sess.play().await?,
                 ActiveBackend::Dlna(sess) => sess.play().await?,
             }
+            active.user_paused = false;
             active.state.is_playing = true;
             Ok(())
         })
@@ -355,6 +662,70 @@ impl LekisCore {
             }
             active.state.position_ms = position_ms;
             Ok(())
+        })
+        .await
+    }
+
+    /// 投放队列手动切到下一首。
+    pub async fn cast_next(&self) -> Result<CastPlaybackState> {
+        let s = self.services.clone();
+        self.run(async move {
+            let (session_gen, device, next_index, next_track_id) = {
+                let guard = s.cast.active.lock().await;
+                let Some(active) = guard.as_ref() else {
+                    return Err(LekisError::not_found("no active cast session"));
+                };
+                let repeat = s.engine.snapshot().repeat;
+                let next_idx =
+                    next_cast_queue_index(active.queue.len(), active.queue_index, repeat)
+                        .ok_or_else(|| LekisError::not_found("end of cast queue"))?;
+                (
+                    active.session_gen,
+                    active.device.clone(),
+                    next_idx,
+                    active.queue[next_idx],
+                )
+            };
+            advance_cast_to(&s, session_gen, &device, next_index, next_track_id).await?;
+            let guard = s.cast.active.lock().await;
+            guard
+                .as_ref()
+                .map(|a| a.state.clone())
+                .ok_or_else(|| LekisError::not_found("no active cast session"))
+        })
+        .await
+    }
+
+    /// 投放队列手动切到上一首。
+    pub async fn cast_previous(&self) -> Result<CastPlaybackState> {
+        let s = self.services.clone();
+        self.run(async move {
+            let (session_gen, device, prev_index, prev_track_id) = {
+                let guard = s.cast.active.lock().await;
+                let Some(active) = guard.as_ref() else {
+                    return Err(LekisError::not_found("no active cast session"));
+                };
+                if active.queue.is_empty() {
+                    return Err(LekisError::not_found("cast queue is empty"));
+                }
+                let prev_idx = if active.queue_index > 0 {
+                    active.queue_index - 1
+                } else {
+                    active.queue.len() - 1
+                };
+                (
+                    active.session_gen,
+                    active.device.clone(),
+                    prev_idx,
+                    active.queue[prev_idx],
+                )
+            };
+            advance_cast_to(&s, session_gen, &device, prev_index, prev_track_id).await?;
+            let guard = s.cast.active.lock().await;
+            guard
+                .as_ref()
+                .map(|a| a.state.clone())
+                .ok_or_else(|| LekisError::not_found("no active cast session"))
         })
         .await
     }
@@ -384,6 +755,7 @@ impl LekisCore {
         self.run(async move {
             let mut guard = s.cast.active.lock().await;
             if let Some(mut active) = guard.take() {
+                active.abort_monitor();
                 match &mut active.backend {
                     ActiveBackend::Chromecast(sess) => {
                         let _ = sess.stop().await;
@@ -408,17 +780,23 @@ impl LekisCore {
             };
             match &mut active.backend {
                 ActiveBackend::Chromecast(sess) => {
-                    if let Ok(Some((playing, pos_ms))) = sess.poll_status().await {
-                        active.state.is_playing = playing;
-                        active.state.position_ms = pos_ms;
+                    if let Ok(Some(st)) = sess.poll_media_status().await {
+                        active.state.is_playing = st.is_playing;
+                        active.state.position_ms = st.position_ms;
+                        if st.is_playing {
+                            active.observed_playing = true;
+                        }
                     }
                 }
                 ActiveBackend::Dlna(sess) => {
-                    if let Ok((playing, pos_ms, dur_ms)) = sess.poll_status().await {
-                        active.state.is_playing = playing;
-                        active.state.position_ms = pos_ms;
-                        if dur_ms > 0 {
-                            active.state.duration_ms = dur_ms;
+                    if let Ok(st) = sess.poll_transport_status().await {
+                        active.state.is_playing = st.is_playing;
+                        active.state.position_ms = st.position_ms;
+                        if st.duration_ms > 0 {
+                            active.state.duration_ms = st.duration_ms;
+                        }
+                        if st.is_playing {
+                            active.observed_playing = true;
                         }
                     }
                     if let Ok(vol) = sess.get_volume().await {
@@ -477,5 +855,20 @@ impl LekisCore {
                 }))
         })
         .await
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cast_queue_auto_continuation_respects_repeat_modes() {
+        assert_eq!(next_cast_queue_index(3, 0, RepeatMode::Off), Some(1));
+        assert_eq!(next_cast_queue_index(3, 2, RepeatMode::Off), None);
+        assert_eq!(next_cast_queue_index(3, 2, RepeatMode::All), Some(0));
+        assert_eq!(next_cast_queue_index(3, 1, RepeatMode::One), Some(1));
+        assert_eq!(next_cast_queue_index(0, 0, RepeatMode::All), None);
     }
 }

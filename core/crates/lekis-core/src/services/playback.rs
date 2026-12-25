@@ -2,7 +2,7 @@
 
 use crate::{
     connect, equalizer,
-    equalizer::EqualizerSettings,
+    equalizer::{DeviceEqProfile, EqualizerSettings, ParametricEqSettings},
     podcast, radio,
     radio::{RadioFilterOptions, RadioPage, RadioQuery},
     runtime::{op_json, run_on, Services},
@@ -11,8 +11,8 @@ use crate::{
 };
 use lekis_library::{PlaybackStateRow, TrackContext};
 use lekis_playback::{
-    AudioLevels, EngineCommand, MechSoundKind, MechSoundPlayer, OutputDevice, OutputMode,
-    PlaybackSnapshot,
+    AudioLevels, AudioSpectrum, EngineCommand, MechSoundKind, MechSoundPlayer, OutputDevice,
+    OutputMode, PlaybackSnapshot,
 };
 use lekis_types::*;
 use std::future::Future;
@@ -236,6 +236,123 @@ impl PlaybackService {
             Ok(())
         })
         .await
+    }
+
+    /// 读取全局参数均衡器（PEQ）设置。
+    pub async fn parametric_eq(&self) -> Result<ParametricEqSettings> {
+        let s = self.services.clone();
+        self.run(async move {
+            let raw = s.library.get_setting(equalizer::SETTING_PEQ).await?;
+            Ok(equalizer::peq_from_json(raw.as_deref()))
+        })
+        .await
+    }
+
+    /// 保存并立即应用全局参数均衡器（PEQ）设置。
+    pub async fn set_parametric_eq(&self, settings: ParametricEqSettings) -> Result<()> {
+        let settings = settings.sanitized();
+        let s = self.services.clone();
+        self.run(async move {
+            let json = serde_json::to_string(&settings)
+                .map_err(|e| LekisError::internal(format!("serialize peq: {e}")))?;
+            s.library.set_setting(equalizer::SETTING_PEQ, &json).await?;
+            s.eq.set_peq(&settings.to_playback());
+            Ok(())
+        })
+        .await
+    }
+
+    /// 导入 AutoEQ `ParametricEQ.txt` 文本并保存、立即激活为当前参数均衡器配置。
+    pub async fn import_autoeq_parametric_eq(
+        &self,
+        text: String,
+        name: Option<String>,
+    ) -> Result<ParametricEqSettings> {
+        let parsed = equalizer::parse_autoeq_parametric_eq(&text, name)?;
+        self.set_parametric_eq(parsed.clone()).await?;
+        Ok(parsed)
+    }
+
+    /// 列出所有按输出设备 ID 绑定的独立 EQ 配置（PLY-04）。
+    pub async fn device_eq_profiles(&self) -> Result<Vec<DeviceEqProfile>> {
+        let s = self.services.clone();
+        self.run(async move {
+            let raw = s
+                .library
+                .get_setting(equalizer::SETTING_DEVICE_EQ_PROFILES)
+                .await?;
+            Ok(equalizer::device_profiles_from_json(raw.as_deref()))
+        })
+        .await
+    }
+
+    /// 新增或更新某个输出设备的专属 EQ 配置（若当前正使用该设备，立即生效）。
+    pub async fn set_device_eq_profile(&self, profile: DeviceEqProfile) -> Result<()> {
+        let profile = profile.sanitized();
+        if profile.device_id.is_empty() {
+            return Err(LekisError::invalid("device_id must not be empty"));
+        }
+        let current_device = self.services.engine.snapshot().output_device;
+        let s = self.services.clone();
+        self.run(async move {
+            let raw = s
+                .library
+                .get_setting(equalizer::SETTING_DEVICE_EQ_PROFILES)
+                .await?;
+            let mut profiles = equalizer::device_profiles_from_json(raw.as_deref());
+            if let Some(existing) = profiles
+                .iter_mut()
+                .find(|p| p.device_id == profile.device_id)
+            {
+                *existing = profile.clone();
+            } else {
+                profiles.push(profile.clone());
+            }
+            let json = serde_json::to_string(&profiles)
+                .map_err(|e| LekisError::internal(format!("serialize device eq profiles: {e}")))?;
+            s.library
+                .set_setting(equalizer::SETTING_DEVICE_EQ_PROFILES, &json)
+                .await?;
+            if current_device.as_deref() == Some(profile.device_id.as_str()) {
+                s.eq.set(profile.graphic.to_playback());
+                s.eq.set_peq(&profile.parametric.to_playback());
+            }
+            Ok(())
+        })
+        .await
+    }
+
+    /// 移除某个输出设备的专属 EQ 配置（若当前正使用该设备，恢复全局 EQ）。
+    pub async fn remove_device_eq_profile(&self, device_id: String) -> Result<()> {
+        let target = device_id.trim().to_string();
+        let current_device = self.services.engine.snapshot().output_device;
+        let s = self.services.clone();
+        self.run(async move {
+            let raw = s
+                .library
+                .get_setting(equalizer::SETTING_DEVICE_EQ_PROFILES)
+                .await?;
+            let mut profiles = equalizer::device_profiles_from_json(raw.as_deref());
+            profiles.retain(|p| p.device_id != target);
+            let json = serde_json::to_string(&profiles)
+                .map_err(|e| LekisError::internal(format!("serialize device eq profiles: {e}")))?;
+            s.library
+                .set_setting(equalizer::SETTING_DEVICE_EQ_PROFILES, &json)
+                .await?;
+            if current_device.as_deref() == Some(target.as_str()) {
+                apply_eq_for_device_inner(&s, None).await;
+            }
+            Ok(())
+        })
+        .await
+    }
+
+    /// 按目标设备 ID 主动应用对应的专属 EQ 配置；若该设备无专属配置则恢复全局 EQ，
+    /// 返回是否命中了设备专属配置。
+    pub async fn apply_device_eq_profile(&self, device_id: Option<String>) -> Result<bool> {
+        let s = self.services.clone();
+        self.run(async move { Ok(apply_eq_for_device_inner(&s, device_id.as_deref()).await) })
+            .await
     }
 
     /// 若本机正作为多设备空间声场的从设备（音箱端）同步播放，禁止同时启动独立的本地播放。
@@ -530,11 +647,49 @@ impl PlaybackService {
             .send(EngineCommand::SetDuck(if ducked { DUCK_GAIN } else { 1.0 }))
     }
 
-    /// 切输出设备（PLY-05/PLY-12）。`None` 表示跟随系统默认。
-    pub fn set_output_device(&self, device_id: Option<String>) -> Result<()> {
+    /// 设置变调半音数（`-12.0..=+12.0`，与 WSOLA 倍速独立联动）。
+    pub fn set_pitch_semitones(&self, semitones: f32) -> Result<()> {
         self.services
             .engine
-            .send(EngineCommand::SetOutputDevice(device_id))
+            .send(EngineCommand::SetPitch(semitones))
+    }
+
+    /// 配置 BS2B 耳机立体声交叉馈送（实时生效，比特完美模式自动旁路）。
+    pub fn set_crossfeed(&self, enabled: bool, cutoff_hz: f32, feed_db: f32) -> Result<()> {
+        self.services.engine.send(EngineCommand::SetCrossfeed {
+            enabled,
+            cutoff_hz,
+            feed_db,
+        })
+    }
+
+    /// 设置立体声声道平衡（`-1.0` 纯左、`0.0` 居中、`+1.0` 纯右）。
+    pub fn set_balance(&self, balance: f32) -> Result<()> {
+        self.services
+            .engine
+            .send(EngineCommand::SetBalance(balance))
+    }
+
+    /// 开关独占比特完美模式下的 DSD DoP（DSD over PCM，0x05/0xFA 标记）输出。
+    pub fn set_dop_enabled(&self, enabled: bool) -> Result<()> {
+        self.services
+            .engine
+            .send(EngineCommand::SetDopEnabled(enabled))
+    }
+
+    /// 切输出设备（PLY-05/PLY-12）。`None` 表示跟随系统默认。
+    ///
+    /// 切换设备时自动检查并应用该设备绑定的专属 EQ 配置（无专属配置则恢复全局 EQ）。
+    pub fn set_output_device(&self, device_id: Option<String>) -> Result<()> {
+        let target = device_id.clone();
+        self.services
+            .engine
+            .send(EngineCommand::SetOutputDevice(device_id))?;
+        let s = self.services.clone();
+        self.handle.spawn(async move {
+            let _ = apply_eq_for_device_inner(&s, target.as_deref()).await;
+        });
+        Ok(())
     }
 
     /// 切输出模式：共享 / 独占（PLY-05）。
@@ -557,6 +712,11 @@ impl PlaybackService {
     /// 读取实时立体声输出电平（归一化 RMS，`0.0..=1.0`，供随身听 VU 表驱动）。
     pub fn audio_levels(&self) -> AudioLevels {
         self.services.engine.audio_levels()
+    }
+
+    /// 读取实时无锁 FFT 对数频谱（64 段归一化能量，`0.0..=1.0`，供可视化器驱动）。
+    pub fn audio_spectrum(&self) -> AudioSpectrum {
+        self.services.engine.audio_spectrum()
     }
 
     /// 触发一次过程式合成的随身听机械按键音效。
@@ -911,6 +1071,71 @@ impl PlaybackService {
     }
 }
 
+/// 查找并把设备专属 EQ（或全局 EQ）同步到共享 `EqControl`，返回是否命中设备专属配置。
+async fn apply_eq_for_device_inner(s: &Services, device_id: Option<&str>) -> bool {
+    if let Some(id) = device_id.map(str::trim).filter(|id| !id.is_empty()) {
+        if let Ok(raw) = s
+            .library
+            .get_setting(equalizer::SETTING_DEVICE_EQ_PROFILES)
+            .await
+        {
+            let profiles = equalizer::device_profiles_from_json(raw.as_deref());
+            if let Some(profile) = profiles.into_iter().find(|p| p.device_id == id) {
+                s.eq.set(profile.graphic.to_playback());
+                s.eq.set_peq(&profile.parametric.to_playback());
+                tracing::debug!(
+                    target: "core::eq",
+                    device_id = %id,
+                    "applied per-device EQ profile"
+                );
+                return true;
+            }
+        }
+    }
+    // 未命中设备专属配置：恢复全局 GEQ + PEQ 设置。
+    let enabled = s
+        .library
+        .get_setting(settings::EQ_ENABLED)
+        .await
+        .ok()
+        .flatten();
+    let preamp = s
+        .library
+        .get_setting(settings::EQ_PREAMP)
+        .await
+        .ok()
+        .flatten();
+    let bands = s
+        .library
+        .get_setting(settings::EQ_BANDS)
+        .await
+        .ok()
+        .flatten();
+    let preset = s
+        .library
+        .get_setting(settings::EQ_PRESET)
+        .await
+        .ok()
+        .flatten();
+    let global_geq = equalizer::from_values(
+        enabled.as_deref(),
+        preamp.as_deref(),
+        bands.as_deref(),
+        preset.as_deref(),
+    );
+    let global_peq = equalizer::peq_from_json(
+        s.library
+            .get_setting(equalizer::SETTING_PEQ)
+            .await
+            .ok()
+            .flatten()
+            .as_deref(),
+    );
+    s.eq.set(global_geq.to_playback());
+    s.eq.set_peq(&global_peq.to_playback());
+    false
+}
+
 fn collect_dropped_audio_files(paths: &[String]) -> Vec<std::path::PathBuf> {
     const EXTS: &[&str] = &[
         "flac", "mp3", "m4a", "aac", "alac", "ogg", "oga", "opus", "wav", "aiff", "aif", "ape",
@@ -1030,6 +1255,72 @@ impl LekisCore {
     /// 比特完美独占输出不经过 DSP，因此不受影响（UI 会提示）。
     pub async fn set_equalizer(&self, settings: EqualizerSettings) -> Result<()> {
         self.playback().set_equalizer(settings).await
+    }
+
+    /// 读取全局参数均衡器（PEQ）设置。
+    pub async fn parametric_eq(&self) -> Result<ParametricEqSettings> {
+        self.playback().parametric_eq().await
+    }
+
+    /// 保存并立即应用全局参数均衡器（PEQ）设置。
+    pub async fn set_parametric_eq(&self, settings: ParametricEqSettings) -> Result<()> {
+        self.playback().set_parametric_eq(settings).await
+    }
+
+    /// 导入 AutoEQ `ParametricEQ.txt` 文本并保存、立即激活为当前 PEQ 配置。
+    pub async fn import_autoeq_parametric_eq(
+        &self,
+        text: String,
+        name: Option<String>,
+    ) -> Result<ParametricEqSettings> {
+        self.playback()
+            .import_autoeq_parametric_eq(text, name)
+            .await
+    }
+
+    /// 列出所有按输出设备 ID 绑定的独立 EQ 配置。
+    pub async fn device_eq_profiles(&self) -> Result<Vec<DeviceEqProfile>> {
+        self.playback().device_eq_profiles().await
+    }
+
+    /// 新增或更新某个输出设备的专属 EQ 配置。
+    pub async fn set_device_eq_profile(&self, profile: DeviceEqProfile) -> Result<()> {
+        self.playback().set_device_eq_profile(profile).await
+    }
+
+    /// 移除某个输出设备的专属 EQ 配置。
+    pub async fn remove_device_eq_profile(&self, device_id: String) -> Result<()> {
+        self.playback().remove_device_eq_profile(device_id).await
+    }
+
+    /// 按输出设备 ID 主动应用对应的专属 EQ 配置（无专属配置时恢复全局 EQ）。
+    pub async fn apply_device_eq_profile(&self, device_id: Option<String>) -> Result<bool> {
+        self.playback().apply_device_eq_profile(device_id).await
+    }
+
+    /// 设置变调半音数（`-12.0..=+12.0`）。
+    pub fn set_pitch_semitones(&self, semitones: f32) -> Result<()> {
+        self.playback().set_pitch_semitones(semitones)
+    }
+
+    /// 配置 BS2B 耳机立体声交叉馈送。
+    pub fn set_crossfeed(&self, enabled: bool, cutoff_hz: f32, feed_db: f32) -> Result<()> {
+        self.playback().set_crossfeed(enabled, cutoff_hz, feed_db)
+    }
+
+    /// 设置立体声声道平衡（`-1.0..=1.0`）。
+    pub fn set_balance(&self, balance: f32) -> Result<()> {
+        self.playback().set_balance(balance)
+    }
+
+    /// 开关独占比特完美模式下的 DSD DoP（0x05/0xFA）直出。
+    pub fn set_dop_enabled(&self, enabled: bool) -> Result<()> {
+        self.playback().set_dop_enabled(enabled)
+    }
+
+    /// 读取实时无锁 FFT 对数频谱（64 段归一化能量，`0.0..=1.0`）。
+    pub fn audio_spectrum(&self) -> AudioSpectrum {
+        self.playback().audio_spectrum()
     }
 
     /// 用一组曲目替换队列，从 `start` 开始播放；空列表表示清空队列并停止播放。

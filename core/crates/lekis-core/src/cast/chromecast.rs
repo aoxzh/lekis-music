@@ -275,6 +275,23 @@ fn read_varint(bytes: &mut &[u8]) -> Result<u64> {
     }
 }
 
+/// Chromecast 媒体通道状态快照（含 `playerState` 与 `idleReason`，用于队列自动续播）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct CastMediaStatus {
+    pub(crate) is_playing: bool,
+    pub(crate) position_ms: u64,
+    pub(crate) player_state: String,
+    pub(crate) idle_reason: Option<String>,
+    pub(crate) media_session_id: i64,
+}
+
+impl CastMediaStatus {
+    /// 曲目是否已自然播放完毕（Google Cast 协议：`playerState == "IDLE"` 且 `idleReason == "FINISHED"`）。
+    pub(crate) fn is_finished(&self) -> bool {
+        self.player_state == "IDLE" && self.idle_reason.as_deref() == Some("FINISHED")
+    }
+}
+
 /// 一条已建立的 Chromecast 控制会话。
 pub(crate) struct CastSession {
     stream: TlsStream<TcpStream>,
@@ -347,13 +364,20 @@ impl CastSession {
             .await?;
 
         // 4) 发送 LOAD 指令
-        let load_id = sess.alloc_req();
+        sess.load_item(item).await?;
+        Ok(sess)
+    }
+
+    /// 在已建立的 Chromecast 会话上加载下一首曲目（复用 TLS 与已启动的 Default Media Receiver）。
+    pub(crate) async fn load_item(&mut self, item: &CastMediaItem) -> Result<()> {
+        let load_id = self.alloc_req();
+        let dest = self.transport_id.clone();
         let mut images = Vec::new();
         if let Some(art) = &item.artwork_url {
             images.push(json!({ "url": art }));
         }
-        sess.send_json(
-            &transport_id,
+        self.send_json(
+            &dest,
             NS_MEDIA,
             json!({
                 "type": "LOAD",
@@ -376,11 +400,12 @@ impl CastSession {
         )
         .await?;
 
-        // 等待 MEDIA_STATUS 拿到 mediaSessionId
-        if let Ok(Some((_, _, mid))) = sess.wait_for_media_status(Duration::from_secs(8)).await {
-            sess.media_session_id = mid;
+        if let Ok(Some(status)) = self.wait_for_media_status(Duration::from_secs(8)).await {
+            if status.media_session_id != 0 {
+                self.media_session_id = status.media_session_id;
+            }
         }
-        Ok(sess)
+        Ok(())
     }
 
     pub(crate) async fn play(&mut self) -> Result<()> {
@@ -463,8 +488,8 @@ impl CastSession {
         Ok(())
     }
 
-    /// 轮询最新媒体状态，返回 `(is_playing, position_ms)`。
-    pub(crate) async fn poll_status(&mut self) -> Result<Option<(bool, u64)>> {
+    /// 轮询最新媒体状态，返回完整状态（含 `idleReason` 供队列自动续播判定）。
+    pub(crate) async fn poll_media_status(&mut self) -> Result<Option<CastMediaStatus>> {
         let req = self.alloc_req();
         let dest = self.transport_id.clone();
         self.send_json(
@@ -477,11 +502,11 @@ impl CastSession {
         )
         .await?;
         match self.wait_for_media_status(Duration::from_secs(2)).await? {
-            Some((playing, pos_ms, mid)) => {
-                if mid != 0 {
-                    self.media_session_id = mid;
+            Some(status) => {
+                if status.media_session_id != 0 {
+                    self.media_session_id = status.media_session_id;
                 }
-                Ok(Some((playing, pos_ms)))
+                Ok(Some(status))
             }
             None => Ok(None),
         }
@@ -576,7 +601,7 @@ impl CastSession {
     async fn wait_for_media_status(
         &mut self,
         timeout: Duration,
-    ) -> Result<Option<(bool, u64, i64)>> {
+    ) -> Result<Option<CastMediaStatus>> {
         let deadline = tokio::time::Instant::now() + timeout;
         loop {
             let Some(rem) = deadline.checked_duration_since(tokio::time::Instant::now()) else {
@@ -591,23 +616,45 @@ impl CastSession {
             }
             if let Ok(val) = serde_json::from_str::<Value>(&msg.payload_utf8) {
                 if let Some(status) = val.pointer("/status/0").and_then(Value::as_object) {
-                    let mid = status
-                        .get("mediaSessionId")
-                        .and_then(Value::as_i64)
-                        .unwrap_or(self.media_session_id);
-                    let playing = status
-                        .get("playerState")
-                        .and_then(Value::as_str)
-                        .is_some_and(|s| s == "PLAYING" || s == "BUFFERING");
-                    let pos_ms = status
-                        .get("currentTime")
-                        .and_then(Value::as_f64)
-                        .map(|sec| (sec.max(0.0) * 1000.0) as u64)
-                        .unwrap_or(0);
-                    return Ok(Some((playing, pos_ms, mid)));
+                    return Ok(Some(parse_media_status_object(
+                        status,
+                        self.media_session_id,
+                    )));
                 }
             }
         }
+    }
+}
+
+fn parse_media_status_object(
+    status: &serde_json::Map<String, Value>,
+    fallback_mid: i64,
+) -> CastMediaStatus {
+    let media_session_id = status
+        .get("mediaSessionId")
+        .and_then(Value::as_i64)
+        .unwrap_or(fallback_mid);
+    let player_state = status
+        .get("playerState")
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .to_string();
+    let idle_reason = status
+        .get("idleReason")
+        .and_then(Value::as_str)
+        .map(str::to_string);
+    let is_playing = player_state == "PLAYING" || player_state == "BUFFERING";
+    let position_ms = status
+        .get("currentTime")
+        .and_then(Value::as_f64)
+        .map(|sec| (sec.max(0.0) * 1000.0) as u64)
+        .unwrap_or(0);
+    CastMediaStatus {
+        is_playing,
+        position_ms,
+        player_state,
+        idle_reason,
+        media_session_id,
     }
 }
 

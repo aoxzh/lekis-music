@@ -17,9 +17,10 @@
 //! 重复 / 随机 / 列表循环的语义完全复用 [`Queue::advance`]。
 
 use crate::crossfade::CrossfadeControl;
+use crate::dsp::DspFxControl;
 use crate::eq::EqControl;
 use crate::gapless::AudibleTrack;
-use crate::meter::{AudioLevelMeter, AudioLevels};
+use crate::meter::{AudioLevelMeter, AudioLevels, AudioSpectrum, SpectrumTap};
 use crate::output::{AudioOutput, CpalOutput, OutputDevice, OutputMode};
 use crate::queue::{Queue, ShuffleHint};
 use crate::session::{CpalOutputFactory, OutputFactory, Session};
@@ -142,6 +143,21 @@ pub enum EngineCommand {
         /// 是否自动加速跳过静音段。
         skip_silence: bool,
     },
+    /// 设置变调半音数（`-12.0..=+12.0`，与 WSOLA 倍速独立联动）。
+    SetPitch(f32),
+    /// 配置 BS2B 耳机立体声交叉馈送（实时生效，比特完美模式自动旁路）。
+    SetCrossfeed {
+        /// 是否开启交叉馈送。
+        enabled: bool,
+        /// 截止频率（Hz，300..=2000，默认 700）。
+        cutoff_hz: f32,
+        /// 交叉衰减量（dB，1..=15，默认 4.5）。
+        feed_db: f32,
+    },
+    /// 设置立体声声道平衡（`-1.0` 纯左、`0.0` 居中、`+1.0` 纯右）。
+    SetBalance(f32),
+    /// 开关独占比特完美模式下的 DSD DoP（DSD over PCM，0x05/0xFA 标记）输出。
+    SetDopEnabled(bool),
     /// 设置或清除 A-B 复读区间（毫秒；任一为 `None` 表示关闭或仅打点 A）。
     SetAbLoop {
         /// 起点 A（毫秒）。
@@ -232,6 +248,9 @@ pub struct PlaybackEngine {
     commands: mpsc::UnboundedSender<EngineCommand>,
     snapshot: watch::Receiver<PlaybackSnapshot>,
     meter: Arc<AudioLevelMeter>,
+    spectrum: Arc<SpectrumTap>,
+    fx: Arc<DspFxControl>,
+    tempo: Arc<TempoControl>,
 }
 
 impl PlaybackEngine {
@@ -291,13 +310,19 @@ impl PlaybackEngine {
         let (cmd_tx, cmd_rx) = mpsc::unbounded_channel();
         let (snap_tx, snap_rx) = watch::channel(PlaybackSnapshot::default());
         let meter = Arc::new(AudioLevelMeter::new());
+        let spectrum = Arc::new(SpectrumTap::new());
+        let fx = Arc::new(DspFxControl::default());
+        let tempo = Arc::new(TempoControl::default());
         tokio::spawn(run(
             cmd_rx,
             snap_tx,
             resolver,
             eq,
             crossfade,
+            tempo.clone(),
+            fx.clone(),
             meter.clone(),
+            spectrum.clone(),
             tap,
             output_factory,
         ));
@@ -305,6 +330,9 @@ impl PlaybackEngine {
             commands: cmd_tx,
             snapshot: snap_rx,
             meter,
+            spectrum,
+            fx,
+            tempo,
         }
     }
 
@@ -349,6 +377,26 @@ impl PlaybackEngine {
         }
         self.meter.read()
     }
+
+    /// 读取当前无锁 FFT 实时对数频谱（64 段归一化能量，`0.0..=1.0`）。
+    ///
+    /// 非播放状态返回全零频谱，未调用时实时回调不做任何 FFT 计算。
+    pub fn audio_spectrum(&self) -> AudioSpectrum {
+        if self.snapshot.borrow().state != PlaybackState::Playing {
+            return AudioSpectrum::default();
+        }
+        self.spectrum.read_spectrum()
+    }
+
+    /// 获取发烧友 DSP 效果控制句柄（Crossfeed / Balance / DoP 实时状态回读）。
+    pub fn dsp_fx(&self) -> &Arc<DspFxControl> {
+        &self.fx
+    }
+
+    /// 获取当前变调半音数（`-12.0..=+12.0`）。
+    pub fn pitch_semitones(&self) -> f32 {
+        self.tempo.pitch_semitones()
+    }
 }
 
 /// 引擎内部状态。会把 `snap` 回写到 watch 通道。
@@ -386,13 +434,17 @@ struct State {
     eq: Arc<EqControl>,
     /// 交叉淡入淡出参数（所有会话共享，运行中修改对下一首切歌立即生效）。
     crossfade: Arc<CrossfadeControl>,
-    /// 倍速不变调 / 跳过静音参数（所有会话共享，运行中立即生效）。
+    /// 倍速不变调 / 变调 / 跳过静音参数（所有会话共享，运行中立即生效）。
     tempo: Arc<TempoControl>,
+    /// 发烧友 DSP 效果参数（交叉馈送 / 声道平衡 / DoP 开关，所有会话共享）。
+    fx: Arc<DspFxControl>,
     /// A-B 复读区间（换曲自动清空）。
     ab_loop_a_ms: Option<u64>,
     ab_loop_b_ms: Option<u64>,
     /// 实时立体声电平表（挂接到每条输出会话的环形缓冲回调中）。
     meter: Arc<AudioLevelMeter>,
+    /// 无锁实时 FFT 频谱采集器（挂接到每条输出会话的环形缓冲回调中）。
+    spectrum: Arc<SpectrumTap>,
     /// 可选的多设备声场实时 PCM 分流钩子。
     tap: Option<Arc<dyn AudioTap>>,
     /// 用户选定的输出设备（PLY-05），`None` = 跟随系统默认。
@@ -432,7 +484,10 @@ impl State {
         snap: PlaybackSnapshot,
         eq: Arc<EqControl>,
         crossfade: Arc<CrossfadeControl>,
+        tempo: Arc<TempoControl>,
+        fx: Arc<DspFxControl>,
         meter: Arc<AudioLevelMeter>,
+        spectrum: Arc<SpectrumTap>,
         tap: Option<Arc<dyn AudioTap>>,
         output_factory: Arc<dyn OutputFactory>,
         inbox: mpsc::UnboundedReceiver<EngineCommand>,
@@ -458,10 +513,12 @@ impl State {
             output_factory,
             eq,
             crossfade,
-            tempo: Arc::new(TempoControl::default()),
+            tempo,
+            fx,
             ab_loop_a_ms: None,
             ab_loop_b_ms: None,
             meter,
+            spectrum,
             tap,
             device_id: None,
             mode: OutputMode::Shared,
@@ -491,6 +548,7 @@ impl State {
             session.stop();
         }
         self.meter.reset();
+        self.spectrum.reset();
     }
 
     /// 处理一条命令（不含 Shutdown）。
@@ -716,6 +774,26 @@ impl State {
                 self.tempo.set_skip_silence(skip_silence);
                 self.snap.playback_speed = self.tempo.speed();
                 self.snap.skip_silence = self.tempo.skip_silence();
+            }
+            EngineCommand::SetPitch(semitones) => {
+                self.tempo.set_pitch_semitones(semitones);
+            }
+            EngineCommand::SetCrossfeed {
+                enabled,
+                cutoff_hz,
+                feed_db,
+            } => {
+                self.fx.set_crossfeed(enabled, cutoff_hz, feed_db);
+            }
+            EngineCommand::SetBalance(balance) => {
+                self.fx.set_balance(balance);
+            }
+            EngineCommand::SetDopEnabled(enabled) => {
+                let prev = self.fx.dop_enabled();
+                self.fx.set_dop_enabled(enabled);
+                if prev != enabled && self.mode == OutputMode::Exclusive && self.session.is_some() {
+                    self.reopen_session().await;
+                }
             }
             EngineCommand::SetAbLoop { a_ms, b_ms } => {
                 let (a, b) = match (a_ms, b_ms) {
@@ -975,7 +1053,7 @@ impl State {
         } else {
             self.mode
         };
-        let opening = Session::start_with_all_controls_and_tap(
+        let opening = Session::start_with_full_controls(
             &media,
             self.device_id.as_deref(),
             effective_mode,
@@ -984,7 +1062,9 @@ impl State {
             self.eq.clone(),
             self.crossfade.clone(),
             self.tempo.clone(),
+            self.fx.clone(),
             Some(self.meter.clone()),
+            Some(self.spectrum.clone()),
             self.tap.clone(),
             self.output_factory.clone(),
         );
@@ -1171,7 +1251,7 @@ impl State {
         } else {
             self.mode
         };
-        let start = Session::start_with_all_controls_and_tap(
+        let start = Session::start_with_full_controls(
             &start_media,
             device_id.as_deref(),
             effective_mode,
@@ -1180,7 +1260,9 @@ impl State {
             self.eq.clone(),
             self.crossfade.clone(),
             self.tempo.clone(),
+            self.fx.clone(),
             Some(self.meter.clone()),
+            Some(self.spectrum.clone()),
             self.tap.clone(),
             self.output_factory.clone(),
         );
@@ -1315,23 +1397,28 @@ impl State {
         }
     }
 
+    /// 把一条预解析结果写入缓存（去重并受 [`PREFETCH_QUEUE_LIMIT`] 上限约束）。
+    fn store_prefetch(&mut self, id: TrackId, result: Result<MediaSource>) {
+        match result {
+            Ok(media) => {
+                if self.prefetched.iter().any(|(existing, _)| *existing == id) {
+                    return;
+                }
+                self.prefetched.push_back((id, media));
+                while self.prefetched.len() > PREFETCH_QUEUE_LIMIT {
+                    self.prefetched.pop_front();
+                }
+            }
+            Err(e) => {
+                tracing::debug!(target: "playback", %id, error = %e, "prefetch failed");
+            }
+        }
+    }
+
     /// 收集后台预解析任务的结果。
     fn drain_prefetch(&mut self) {
         while let Ok((id, result)) = self.prefetch_rx.try_recv() {
-            match result {
-                Ok(media) => {
-                    if self.prefetched.iter().any(|(existing, _)| *existing == id) {
-                        continue;
-                    }
-                    self.prefetched.push_back((id, media));
-                    while self.prefetched.len() > PREFETCH_QUEUE_LIMIT {
-                        self.prefetched.pop_front();
-                    }
-                }
-                Err(e) => {
-                    tracing::debug!(target: "playback", %id, error = %e, "prefetch failed");
-                }
-            }
+            self.store_prefetch(id, result);
         }
     }
 
@@ -1375,15 +1462,17 @@ impl State {
         if !self.needs_preopen() || self.session.is_none() {
             return;
         }
-        // 独占 / USB 直出模式（含回退到共享采样率锁定的曲目）不做样本级拼接：
-        // 避免上一首 44.1→88.2 kHz 的共享流把下一首 96/192 kHz 原生曲目锁死在旧采样率上，
-        // 让引擎在 EOF 时重启会话重新协商。
-        if self.mode == OutputMode::Exclusive
-            || self
-                .session
-                .as_ref()
-                .is_some_and(Session::native_bit_perfect)
-        {
+        // 独占请求但退回到共享采样率锁定的会话（如 Android USB 共享锁）不做样本级拼接，
+        // 避免把下一首不同采样率的曲目锁死在旧共享流上；真正的原生比特完美独占流允许预装，
+        // 会话解码线程仅在采样率、位深、声道数完全一致时执行比特完美无缝拼接。
+        let is_native = self
+            .session
+            .as_ref()
+            .is_some_and(Session::native_bit_perfect);
+        if self.mode == OutputMode::Exclusive && !is_native {
+            return;
+        }
+        if is_native && !self.gapless {
             return;
         }
         // 解码线程可能已经拼上了下一首（还没播到）：先推进内部媒体状态，
@@ -1504,7 +1593,10 @@ async fn run(
     resolver: mpsc::Sender<ResolveRequest>,
     eq: Arc<EqControl>,
     crossfade: Arc<CrossfadeControl>,
+    tempo: Arc<TempoControl>,
+    fx: Arc<DspFxControl>,
     meter: Arc<AudioLevelMeter>,
+    spectrum: Arc<SpectrumTap>,
     tap: Option<Arc<dyn AudioTap>>,
     output_factory: Arc<dyn OutputFactory>,
 ) {
@@ -1514,7 +1606,10 @@ async fn run(
         PlaybackSnapshot::default(),
         eq,
         crossfade,
+        tempo,
+        fx,
         meter,
+        spectrum,
         tap,
         output_factory,
         commands,
@@ -1541,6 +1636,11 @@ async fn run(
                     Some(EngineCommand::Shutdown) | None => break,
                     Some(cmd) => state.handle(cmd).await,
                 }
+            }
+            Some((id, result)) = state.prefetch_rx.recv() => {
+                state.store_prefetch(id, result);
+                state.drain_prefetch();
+                state.pump_gapless();
             }
             _ = ticker.tick() => state.on_tick().await,
         }
@@ -1728,8 +1828,16 @@ mod tests {
                 start: 0,
             })
             .expect("send");
-        tokio::time::sleep(Duration::from_millis(300)).await;
-        let snap = engine.snapshot();
+        let deadline = Instant::now() + Duration::from_secs(3);
+        let snap = loop {
+            let s = engine.snapshot();
+            if (s.track_id == Some(TrackId(7)) && s.state == PlaybackState::Paused)
+                || Instant::now() >= deadline
+            {
+                break s;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        };
         assert_eq!(snap.track_id, Some(TrackId(7)));
         assert_eq!(snap.state, PlaybackState::Paused);
         let _ = engine.send(EngineCommand::Shutdown);
@@ -1837,8 +1945,16 @@ mod tests {
         engine
             .send(EngineCommand::SetOutputMode(OutputMode::Exclusive))
             .expect("send");
-        tokio::time::sleep(Duration::from_millis(300)).await;
-        let snap = engine.snapshot();
+        let deadline = Instant::now() + Duration::from_secs(3);
+        let snap = loop {
+            let s = engine.snapshot();
+            if (s.track_id == Some(TrackId(3)) && s.output_mode == OutputMode::Exclusive)
+                || Instant::now() >= deadline
+            {
+                break s;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        };
         assert_eq!(snap.track_id, Some(TrackId(3)), "换模式不该丢掉当前曲目");
         assert_eq!(snap.output_mode, OutputMode::Exclusive);
         let _ = engine.send(EngineCommand::Shutdown);
@@ -1904,6 +2020,9 @@ mod tests {
             wav_resolver(original.clone(), original),
             Handle::current(),
             PlaybackSnapshot::default(),
+            Arc::default(),
+            Arc::default(),
+            Arc::default(),
             Arc::default(),
             Arc::default(),
             Arc::default(),
