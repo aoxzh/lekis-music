@@ -309,13 +309,11 @@ class PodcastEpisodeTile extends StatelessWidget {
                     Flexible(
                       child: Text(
                         duration > 0
-                            ? context.l10n.pick(
-                                '剩余 ${formatEpisodeDuration(duration - position)}',
-                                '${formatEpisodeDuration(duration - position)} left',
+                            ? context.l10n.arb.podcastLeft(
+                                formatEpisodeDuration(duration - position),
                               )
-                            : context.l10n.pick(
-                                '听到 ${formatEpisodeDuration(position)}',
-                                'Played ${formatEpisodeDuration(position)}',
+                            : context.l10n.arb.podcastPlayed2(
+                                formatEpisodeDuration(position),
                               ),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
@@ -348,18 +346,12 @@ class PodcastEpisodeTile extends StatelessWidget {
                   );
                   messenger?.showSnackBar(
                     SnackBar(
-                      content: Text(
-                        L10n.tr('已删除离线音频文件', 'Offline episode removed'),
-                      ),
+                      content: Text(L10n.arb.podcastOfflineEpisodeRemoved),
                     ),
                   );
                 } else {
                   messenger?.showSnackBar(
-                    SnackBar(
-                      content: Text(
-                        L10n.tr('开始离线下载单集…', 'Downloading episode…'),
-                      ),
-                    ),
+                    SnackBar(content: Text(L10n.arb.podcastDownloadingEpisode)),
                   );
                   await podcast_api.podcastDownloadEpisode(
                     episodeId: episode.id,
@@ -367,10 +359,7 @@ class PodcastEpisodeTile extends StatelessWidget {
                   messenger?.showSnackBar(
                     SnackBar(
                       content: Text(
-                        L10n.tr(
-                          '单集离线下载完成',
-                          'Episode downloaded for offline play',
-                        ),
+                        L10n.arb.podcastEpisodeDownloadedForOfflinePlay,
                       ),
                     ),
                   );
@@ -378,9 +367,7 @@ class PodcastEpisodeTile extends StatelessWidget {
               } catch (e) {
                 messenger?.showSnackBar(
                   SnackBar(
-                    content: Text(
-                      L10n.tr('单集离线操作失败：$e', 'Episode download failed: $e'),
-                    ),
+                    content: Text(L10n.arb.podcastEpisodeDownloadFailed(e)),
                   ),
                 );
               }
@@ -399,7 +386,7 @@ class PodcastEpisodeTile extends StatelessWidget {
             LekisMenuAction(
               'download',
               Icons.download_for_offline_outlined,
-              L10n.tr('离线下载 / 清理缓存', 'Download / Remove offline'),
+              L10n.arb.podcastDownloadRemoveOffline,
             ),
           ],
         ),
@@ -415,9 +402,9 @@ String formatEpisodeDate(int ms, {DateTime? now}) {
   final d0 = DateTime(today.year, today.month, today.day);
   final d1 = DateTime(date.year, date.month, date.day);
   final days = d0.difference(d1).inDays;
-  if (days == 0) return L10n.tr('今天', 'Today');
-  if (days == 1) return L10n.tr('昨天', 'Yesterday');
-  if (days > 1 && days < 7) return L10n.tr('$days 天前', '$days days ago');
+  if (days == 0) return L10n.arb.podcastToday;
+  if (days == 1) return L10n.arb.podcastYesterday;
+  if (days > 1 && days < 7) return L10n.arb.podcastDaysAgo(days);
   final mm = date.month.toString().padLeft(2, '0');
   final dd = date.day.toString().padLeft(2, '0');
   if (date.year == today.year) return '$mm-$dd';
@@ -429,11 +416,11 @@ String formatEpisodeDuration(int ms) {
   final totalMinutes = (ms / 60000).round();
   if (ms < 60000) {
     final seconds = (ms / 1000).round();
-    return L10n.tr('$seconds 秒', '${seconds}s');
+    return L10n.arb.podcastS(seconds);
   }
   final hours = totalMinutes ~/ 60;
   final minutes = totalMinutes % 60;
-  if (hours == 0) return L10n.tr('$minutes 分钟', '${minutes}m');
-  if (minutes == 0) return L10n.tr('$hours 小时', '${hours}h');
-  return L10n.tr('$hours 小时 $minutes 分', '${hours}h ${minutes}m');
+  if (hours == 0) return L10n.arb.podcastM(minutes);
+  if (minutes == 0) return L10n.arb.podcastH(hours);
+  return L10n.arb.podcastHM(hours, minutes);
 }

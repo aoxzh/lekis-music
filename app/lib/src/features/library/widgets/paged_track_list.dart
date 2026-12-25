@@ -259,15 +259,12 @@ class _PagedTrackListState extends ConsumerState<PagedTrackList> {
                         runSpacing: LekisSpacing.xs,
                         children: [
                           Text(
-                            context.l10n.pick(
-                              '已选 ${_selected.length} 首',
-                              '${_selected.length} selected',
-                            ),
+                            context.l10n.arb.librarySelected(_selected.length),
                             style: Theme.of(context).textTheme.bodyMedium,
                           ),
                           TextButton(
                             onPressed: _clearSelection,
-                            child: Text(context.l10n.pick('取消选择', 'Clear')),
+                            child: Text(context.l10n.arb.libraryClear),
                           ),
                           OutlinedButton.icon(
                             onPressed: () =>
@@ -283,16 +280,12 @@ class _PagedTrackListState extends ConsumerState<PagedTrackList> {
                           OutlinedButton.icon(
                             onPressed: _addSelectedToPlaylist,
                             icon: const Icon(Icons.playlist_add_rounded),
-                            label: Text(
-                              context.l10n.pick('加入歌单', 'Add to Playlist'),
-                            ),
+                            label: Text(context.l10n.arb.homeAddToPlaylist),
                           ),
                           FilledButton.icon(
                             onPressed: _editSelectedTags,
                             icon: const Icon(Icons.edit_note_rounded),
-                            label: Text(
-                              context.l10n.pick('批量编辑标签', 'Batch Edit Tags'),
-                            ),
+                            label: Text(context.l10n.arb.libraryBatchEditTags),
                           ),
                         ],
                       ),

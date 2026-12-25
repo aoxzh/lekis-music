@@ -15,48 +15,32 @@ import '../sources/common.dart' show describeCoreError, showFeatureSnack;
 import '../sources/source_kind_info.dart';
 
 abstract final class UnifiedStrings {
-  static String get menuTitle => L10n.tr('来源与音质', 'Sources & Quality');
-  static String get sheetTitle => L10n.tr('曲目来源', 'Track Sources');
-  static String get preferred => L10n.tr('当前首选', 'Preferred');
-  static String get unreachable => L10n.tr('当前不可达', 'Unreachable');
-  static String get splitAction => L10n.tr('拆分', 'Split');
-  static String get splitTooltip =>
-      L10n.tr('拆分为独立曲目', 'Split into separate track');
-  static String get splitDone =>
-      L10n.tr('已拆分为独立曲目', 'Split into a separate track');
-  static String get mergeAction => L10n.tr('合并为同一首歌', 'Merge as Same Track');
-  static String get alreadyMerged => L10n.tr('已合并为同一首歌', 'Already Unified');
-  static String get deleteLowerQuality =>
-      L10n.tr('删除低音质版本', 'Delete Lower-Quality');
-  static String get deleteThisCopy => L10n.tr('删除此低音质版本', 'Delete this copy');
+  static String get menuTitle => L10n.arb.librarySourcesQuality;
+  static String get sheetTitle => L10n.arb.libraryTrackSources;
+  static String get preferred => L10n.arb.libraryPreferred;
+  static String get unreachable => L10n.arb.libraryUnreachable;
+  static String get splitAction => L10n.arb.librarySplit;
+  static String get splitTooltip => L10n.arb.librarySplitIntoSeparateTrack;
+  static String get splitDone => L10n.arb.librarySplitIntoASeparateTrack;
+  static String get mergeAction => L10n.arb.libraryMergeAsSameTrack;
+  static String get alreadyMerged => L10n.arb.libraryAlreadyUnified;
+  static String get deleteLowerQuality => L10n.arb.libraryDeleteLowerQuality;
+  static String get deleteThisCopy => L10n.arb.libraryDeleteThisCopy;
   static String get deleteConfirmTitle =>
-      L10n.tr('删除低音质版本？', 'Delete Lower-Quality Copies?');
-  static String get deleteDiskToggle =>
-      L10n.tr('同时删除磁盘 / NAS 上的源文件', 'Also delete files from disk / NAS');
-  static String get deleteDiskHint => L10n.tr(
-    '勾选后将永久删除源文件且无法撤销；取消勾选则仅从资料库移除索引。',
-    'Permanent and cannot be undone; uncheck to remove from library index only.',
-  );
-  static String get deleteConfirmBtn => L10n.tr('确认删除', 'Delete');
+      L10n.arb.libraryDeleteLowerQualityCopies;
+  static String get deleteDiskToggle => L10n.arb.libraryAlsoDeleteFilesFromDisk;
+  static String get deleteDiskHint =>
+      L10n.arb.libraryPermanentAndCannotBeUndone;
+  static String get deleteConfirmBtn => L10n.arb.libraryDelete;
   static String deleteDone(int count, String freed, {required bool disk}) =>
       disk
-      ? L10n.tr(
-          '已删除 $count 个低音质文件（释放 $freed）',
-          'Deleted $count lower-quality files ($freed freed)',
-        )
-      : L10n.tr(
-          '已从资料库移除 $count 个低音质副本（保留磁盘文件）',
-          'Removed $count lower-quality copies from library (files kept)',
-        );
-  static String mergeDone(int count) => L10n.tr(
-    '已合并 $count 个版本为同一首歌（不删磁盘文件）',
-    'Merged $count versions into one track (files kept on disk)',
-  );
-  static String get empty => L10n.tr('没有找到这首歌的来源文件', 'No source files found');
-  static String get multiSourceHint => L10n.tr(
-    '播放时按「可用性 > 就近程度 > 音质」自动选源；若误把两首不同的歌合到一起，可点右侧「拆分」。',
-    'Playback auto-picks by availability > locality > quality; tap Split if two different songs were merged.',
-  );
+      ? L10n.arb.libraryDeletedLowerQualityFilesFreed(count, freed)
+      : L10n.arb.libraryRemovedLowerQualityCopiesFrom(count);
+  static String mergeDone(int count) =>
+      L10n.arb.libraryMergedVersionsIntoOneTrack(count);
+  static String get empty => L10n.arb.libraryNoSourceFilesFound;
+  static String get multiSourceHint =>
+      L10n.arb.libraryPlaybackAutoPicksByAvailability;
 }
 
 /// 供 UI 与单测注入的统一资料库操作入口。

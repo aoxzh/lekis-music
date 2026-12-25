@@ -18,9 +18,9 @@ class _SearchTools extends StatelessWidget {
     final theme = Theme.of(context);
     final selected = sources.where((plugin) => plugin.id == source).firstOrNull;
     final choices = [
-      SettingsChoice('', l10n.pick('资料库', 'Library')),
+      SettingsChoice('', l10n.arb.navLibrary),
       if (source != null && selected == null)
-        SettingsChoice(source!, l10n.pick('音源不可用', 'Source unavailable')),
+        SettingsChoice(source!, l10n.arb.searchSourceUnavailable),
       for (final plugin in sources) SettingsChoice(plugin.id, plugin.name),
     ];
     return Padding(
@@ -28,7 +28,7 @@ class _SearchTools extends StatelessWidget {
       child: LayoutBuilder(
         builder: (context, bounds) {
           final maxWidth = bounds.maxWidth.clamp(0.0, 208.0);
-          final scope = l10n.pick('搜索范围', 'Search in');
+          final scope = l10n.arb.searchIn;
           final selectable = !fixed && choices.length > 1;
           return Wrap(
             spacing: 16,
@@ -108,8 +108,7 @@ class _SearchTools extends StatelessWidget {
                     Text(
                       source == null
                           ? choices.first.label
-                          : selected?.name ??
-                                l10n.pick('音源不可用', 'Source unavailable'),
+                          : selected?.name ?? l10n.arb.searchSourceUnavailable,
                       style: theme.textTheme.titleSmall,
                     ),
                 ],
@@ -124,7 +123,7 @@ class _SearchTools extends StatelessWidget {
                   ),
                   icon: const Icon(Icons.album_outlined, size: 18),
                   label: Text(
-                    l10n.pick('在线专辑目录', 'Online album catalogue'),
+                    l10n.arb.searchOnlineAlbumCatalogue,
                     style: theme.textTheme.labelLarge,
                   ),
                 ),
@@ -134,7 +133,7 @@ class _SearchTools extends StatelessWidget {
                 TextButton.icon(
                   icon: const Icon(Icons.folder_outlined, size: 18),
                   label: Text(
-                    l10n.pick('浏览音源', 'Browse source'),
+                    l10n.arb.searchBrowseSource,
                     style: theme.textTheme.labelLarge,
                   ),
                   onPressed: () => Navigator.of(context)
@@ -225,7 +224,7 @@ class _Results extends ConsumerWidget {
                 runSpacing: LekisSpacing.xs,
                 children: [
                   LekisChoiceChip(
-                    label: l10n.pick('全部', 'All'),
+                    label: l10n.arb.podcastAllGenres,
                     selected: filter == _SearchFilter.all,
                     onSelected: (_) => onFilter(_SearchFilter.all),
                   ),
@@ -257,21 +256,21 @@ class _Results extends ConsumerWidget {
               l10n.segSongs,
               actions: [
                 IconButton(
-                  tooltip: l10n.pick('播放全部', 'Play all'),
+                  tooltip: l10n.arb.homePlayAll,
                   onPressed: () =>
                       ref.read(playerActionsProvider).playRows(tracks),
                   icon: const Icon(Icons.play_arrow_rounded),
                 ),
                 IconButton(
-                  tooltip: l10n.pick('随机播放', 'Shuffle all'),
+                  tooltip: l10n.arb.searchShuffleAll,
                   onPressed: () => ref
                       .read(playerActionsProvider)
                       .playRows(tracks, shuffle: true),
                   icon: const Icon(Icons.shuffle_rounded),
                 ),
                 LekisActionMenuButton<String>(
-                  title: context.l10n.pick('搜索结果', 'Search Results'),
-                  tooltip: l10n.pick('更多操作', 'More Actions'),
+                  title: context.l10n.arb.podcastSearchResults,
+                  tooltip: l10n.arb.libraryMoreActions,
                   onSelected: (value) {
                     switch (value) {
                       case 'save':
@@ -285,7 +284,7 @@ class _Results extends ConsumerWidget {
                             ref,
                             tracks,
                             suggestedName:
-                                '${l10n.pick('搜索结果', 'Search Results')} $stamp',
+                                '${l10n.arb.searchResultsTitle} $stamp',
                           ),
                         );
                       case 'download':
@@ -299,10 +298,7 @@ class _Results extends ConsumerWidget {
                             ..showSnackBar(
                               SnackBar(
                                 content: Text(
-                                  l10n.pick(
-                                    '没有可下载的曲目',
-                                    'No tracks available to download',
-                                  ),
+                                  l10n.arb.libraryNoTracksAvailableToDownload,
                                 ),
                               ),
                             );
@@ -315,12 +311,12 @@ class _Results extends ConsumerWidget {
                     LekisMenuAction(
                       'save',
                       Icons.playlist_add_rounded,
-                      context.l10n.pick('保存为歌单', 'Save as Playlist'),
+                      context.l10n.arb.playlistSaveAsPlaylist,
                     ),
                     LekisMenuAction(
                       'download',
                       Icons.download_for_offline_outlined,
-                      context.l10n.pick('下载全部', 'Download All'),
+                      context.l10n.arb.downloadsDownloadAll,
                     ),
                   ],
                 ),
@@ -388,11 +384,8 @@ class _Results extends ConsumerWidget {
                   icon: const Icon(Icons.expand_more_rounded),
                   label: Text(
                     limit >= searchMaxLimit
-                        ? l10n.pick(
-                            '已显示前 $searchMaxLimit 个结果',
-                            'Showing first $searchMaxLimit results',
-                          )
-                        : l10n.pick('显示更多结果', 'Show more results'),
+                        ? l10n.arb.searchShowingFirstResults(searchMaxLimit)
+                        : l10n.arb.searchShowMoreResults,
                   ),
                 ),
               ),
@@ -516,7 +509,7 @@ class _RecentSearches extends StatelessWidget {
                       child: Semantics(
                         header: true,
                         child: Text(
-                          l10n.pick('最近搜索', 'Recent searches'),
+                          l10n.arb.searchRecentSearches,
                           style: theme.textTheme.titleMedium,
                         ),
                       ),
@@ -524,7 +517,7 @@ class _RecentSearches extends StatelessWidget {
                     TextButton(
                       onPressed: onClear,
                       child: Text(
-                        l10n.pick('清空', 'Clear all'),
+                        l10n.arb.searchClearAll,
                         style: theme.textTheme.labelLarge,
                       ),
                     ),
@@ -548,7 +541,7 @@ class _RecentSearches extends StatelessWidget {
                     ),
                     onTap: () => onPick(query),
                     trailing: IconButton(
-                      tooltip: l10n.pick('移除“$query”', 'Remove "$query"'),
+                      tooltip: l10n.arb.searchRemove(query),
                       onPressed: () => onRemove(query),
                       icon: const Icon(Icons.close_rounded, size: 16),
                     ),

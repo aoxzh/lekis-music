@@ -181,10 +181,7 @@ class AlbumDetailView extends ConsumerWidget {
             if (artist != null && moreAlbums.isNotEmpty)
               SliverToBoxAdapter(
                 child: ArtworkShelf(
-                  title: context.l10n.pick(
-                    '更多来自 ${artist.name}',
-                    'More by ${artist.name}',
-                  ),
+                  title: context.l10n.arb.libraryMoreBy(artist.name),
                   itemCount: moreAlbums.length,
                   itemBuilder: (context, i) {
                     final item = moreAlbums[i];
@@ -255,10 +252,7 @@ class _AlbumHeader extends ConsumerWidget {
         final textAlign = wide ? TextAlign.start : TextAlign.center;
         final meta = [
           if (album.year != null) '${album.year}',
-          context.l10n.pick(
-            '${album.trackCount} 首歌曲',
-            '${album.trackCount} songs',
-          ),
+          context.l10n.arb.librarySongs(album.trackCount),
           if (totalDuration != null && totalDuration!.inSeconds > 0)
             formatTotalDuration(totalDuration!),
         ].join(' · ');
@@ -335,21 +329,21 @@ class _AlbumHeader extends ConsumerWidget {
                   LekisMenuAction(
                     () => showMusicExport(context, albumId: album.id),
                     Icons.drive_file_move_outline,
-                    context.l10n.pick('导出整张专辑', 'Export album'),
+                    context.l10n.arb.libraryExportAlbum,
                     startsGroup: true,
                   ),
                   if (onCopy != null)
                     LekisMenuAction(
                       onCopy!,
                       Icons.content_copy_rounded,
-                      context.l10n.pick('复制曲目列表', 'Copy Track List'),
+                      context.l10n.arb.playlistCopyTrackList,
                     ),
                 ],
                 trailing: [
                   if (downloadableTrackIds.isNotEmpty)
                     BatchDownloadButton(
                       trackIds: downloadableTrackIds,
-                      tooltip: context.l10n.pick('下载整张专辑', 'Download Album'),
+                      tooltip: context.l10n.arb.libraryDownloadAlbum,
                     ),
                 ],
               ),
@@ -438,20 +432,20 @@ class PlayShuffleButtons extends StatelessWidget {
           prominent: true,
           onPressed: onPlay,
           icon: Icons.play_arrow_rounded,
-          label: context.l10n.pick('播放', 'Play'),
+          label: context.l10n.arb.actionPlay,
         ),
         LekisActionButton(
           prominent: false,
           onPressed: onShuffle,
           icon: Icons.shuffle_rounded,
-          label: context.l10n.pick('随机播放', 'Shuffle'),
+          label: context.l10n.arb.playlistShufflePlay,
         ),
         if (queueTrackIds.isNotEmpty || moreActions.isNotEmpty)
           LekisActionMenuButton<VoidCallback>(
-            title: menuTitle ?? context.l10n.pick('更多操作', 'More Actions'),
+            title: menuTitle ?? context.l10n.arb.libraryMoreActions,
             subtitle: menuSubtitle,
             key: const ValueKey('play-shuffle.queue-menu'),
-            tooltip: context.l10n.pick('更多操作', 'More Actions'),
+            tooltip: context.l10n.arb.libraryMoreActions,
             onSelected: (run) => run(),
             actions: () => [
               if (queueTrackIds.isNotEmpty) ...[

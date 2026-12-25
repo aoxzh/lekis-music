@@ -150,9 +150,25 @@ List<DiscoveredMusicDir> candidateMusicDirsForPlatform({
   required Map<String, String> environment,
   String? xdgUserDirsContent,
   bool zhLabels = true,
+  String? localeTag,
 }) {
   final raw = <DiscoveredMusicDir>[];
-  String label(String zh, String en) => zhLabels ? zh : en;
+  String label(
+    String zh,
+    String en, {
+    required String zhTw,
+    required String ja,
+  }) {
+    if (localeTag != null) {
+      return switch (localeTag) {
+        'ja-JP' => ja,
+        'en-US' => en,
+        'zh-TW' => zhTw,
+        _ => zh,
+      };
+    }
+    return zhLabels ? zh : en;
+  }
 
   void addCandidate(String? path, String name) {
     final trimmed = path?.trim() ?? '';
@@ -164,24 +180,41 @@ List<DiscoveredMusicDir> candidateMusicDirsForPlatform({
     case 'windows':
       final profile = environment['USERPROFILE'] ?? '';
       if (profile.isNotEmpty) {
-        addCandidate('$profile\\Music', label('本机音乐', 'Local Music'));
+        addCandidate(
+          '$profile\\Music',
+          label('本机音乐', 'Local Music', zhTw: '本機音樂', ja: 'ローカル音楽'),
+        );
       }
       final oneDrive =
           environment['OneDrive'] ?? environment['OneDriveConsumer'] ?? '';
       if (oneDrive.isNotEmpty) {
         addCandidate(
           '$oneDrive\\Music',
-          label('OneDrive 音乐', 'OneDrive Music'),
+          label(
+            'OneDrive 音乐',
+            'OneDrive Music',
+            zhTw: 'OneDrive 音樂',
+            ja: 'OneDrive ミュージック',
+          ),
         );
       }
       if (profile.isNotEmpty) {
-        addCandidate('$profile\\Downloads', label('下载中的音乐', 'Downloads'));
+        addCandidate(
+          '$profile\\Downloads',
+          label('下载中的音乐', 'Downloads', zhTw: '下載中的音樂', ja: 'ダウンロード'),
+        );
       }
     case 'macos':
       final home = environment['HOME'] ?? '';
       if (home.isNotEmpty) {
-        addCandidate('$home/Music', label('本机音乐', 'Local Music'));
-        addCandidate('$home/Downloads', label('下载中的音乐', 'Downloads'));
+        addCandidate(
+          '$home/Music',
+          label('本机音乐', 'Local Music', zhTw: '本機音樂', ja: 'ローカル音楽'),
+        );
+        addCandidate(
+          '$home/Downloads',
+          label('下载中的音乐', 'Downloads', zhTw: '下載中的音樂', ja: 'ダウンロード'),
+        );
       }
     case 'linux':
       final home = environment['HOME'] ?? '';
@@ -189,32 +222,78 @@ List<DiscoveredMusicDir> candidateMusicDirsForPlatform({
         final xdgDir = xdgUserDirsContent != null
             ? parseXdgMusicDir(xdgUserDirsContent, home: home)
             : null;
-        addCandidate(xdgDir ?? '$home/Music', label('本机音乐', 'Local Music'));
-        addCandidate('$home/Downloads', label('下载中的音乐', 'Downloads'));
+        addCandidate(
+          xdgDir ?? '$home/Music',
+          label('本机音乐', 'Local Music', zhTw: '本機音樂', ja: 'ローカル音楽'),
+        );
+        addCandidate(
+          '$home/Downloads',
+          label('下载中的音乐', 'Downloads', zhTw: '下載中的音樂', ja: 'ダウンロード'),
+        );
       }
     case 'android':
       const root = '/storage/emulated/0';
-      addCandidate('$root/Music', label('本机音乐', 'Local Music'));
-      addCandidate('$root/Audio', label('本机音频', 'Local Audio'));
-      addCandidate('$root/Download', label('下载中的音乐', 'Downloads'));
+      addCandidate(
+        '$root/Music',
+        label('本机音乐', 'Local Music', zhTw: '本機音樂', ja: 'ローカル音楽'),
+      );
+      addCandidate(
+        '$root/Audio',
+        label('本机音频', 'Local Audio', zhTw: '本機音訊', ja: 'ローカルオーディオ'),
+      );
+      addCandidate(
+        '$root/Download',
+        label('下载中的音乐', 'Downloads', zhTw: '下載中的音樂', ja: 'ダウンロード'),
+      );
       addCandidate(
         '$root/netease/cloudmusic/Music',
-        label('网易云本地音乐', 'NetEase Local Music'),
+        label(
+          '网易云本地音乐',
+          'NetEase Local Music',
+          zhTw: '網易雲本機音樂',
+          ja: 'NetEase ローカル音楽',
+        ),
       );
-      addCandidate('$root/qqmusic/song', label('QQ 音乐本地', 'QQ Music Local'));
+      addCandidate(
+        '$root/qqmusic/song',
+        label(
+          'QQ 音乐本地',
+          'QQ Music Local',
+          zhTw: 'QQ 音樂本機',
+          ja: 'QQ Music ローカル',
+        ),
+      );
       addCandidate(
         '$root/KGMusic/download',
-        label('酷狗本地音乐', 'Kugou Local Music'),
+        label(
+          '酷狗本地音乐',
+          'Kugou Local Music',
+          zhTw: '酷狗本機音樂',
+          ja: 'KuGou ローカル音楽',
+        ),
       );
       addCandidate(
         '$root/KuwoMusic/music',
-        label('酷我本地音乐', 'Kuwo Local Music'),
+        label('酷我本地音乐', 'Kuwo Local Music', zhTw: '酷我本機音樂', ja: 'KuWo ローカル音楽'),
       );
       addCandidate(
         '$root/MIUI/music/mp3',
-        label('小米音乐本地', 'Xiaomi Music Local'),
+        label(
+          '小米音乐本地',
+          'Xiaomi Music Local',
+          zhTw: '小米音樂本機',
+          ja: 'Xiaomi ローカル音楽',
+        ),
       );
-      addCandidate('$root/Huawei/Music', label('华为音乐本地', 'Huawei Music Local'));
+      addCandidate(
+        '$root/Huawei/Music',
+        label(
+          '华为音乐本地',
+          'Huawei Music Local',
+          zhTw: '華為音樂本機',
+          ja: 'Huawei ローカル音楽',
+        ),
+      );
   }
   return raw;
 }
@@ -230,6 +309,7 @@ List<DiscoveredMusicDir> discoverNewLocalMusicDirs({
   required bool Function(String path) containsAudio,
   String? xdgUserDirsContent,
   bool zhLabels = true,
+  String? localeTag,
 }) {
   final caseInsensitive = osName == 'windows';
   final covered = existingLocalRoots.toList();
@@ -238,6 +318,7 @@ List<DiscoveredMusicDir> discoverNewLocalMusicDirs({
     environment: environment,
     xdgUserDirsContent: xdgUserDirsContent,
     zhLabels: zhLabels,
+    localeTag: localeTag,
   );
 
   final discovered = <DiscoveredMusicDir>[];
@@ -301,7 +382,7 @@ List<DiscoveredMusicDir> _probeLocalDirsOnHost({
   required String osName,
   required Map<String, String> environment,
   required List<String> existingRoots,
-  required bool zhLabels,
+  required String localeTag,
 }) {
   String? xdgContent;
   if (osName == 'linux') {
@@ -328,7 +409,7 @@ List<DiscoveredMusicDir> _probeLocalDirsOnHost({
     },
     containsAudio: directoryContainsAudioSync,
     xdgUserDirsContent: xdgContent,
-    zhLabels: zhLabels,
+    localeTag: localeTag,
   );
 }
 
@@ -383,14 +464,14 @@ Future<LocalAutoScanResult> _runLocalAutoScan({
 
     final osName = Platform.operatingSystem;
     final env = Map<String, String>.from(Platform.environment);
-    final zh = L10n.tr('zh', 'en') == 'zh';
+    final localeTag = L10n.activeLocaleTag;
 
     final discovered = await Isolate.run(
       () => _probeLocalDirsOnHost(
         osName: osName,
         environment: env,
         existingRoots: existingLocalRoots,
-        zhLabels: zh,
+        localeTag: localeTag,
       ),
     );
 
@@ -480,35 +561,25 @@ Future<LocalAutoScanResult> runInteractiveLocalAutoScan(
     } else if (result.addedCount > 0 && result.rescannedExisting > 0) {
       showFeatureSnack(
         context,
-        l10n.pick(
-          '已自动发现 ${result.addedCount} 个本机音乐目录并开始扫描，同时刷新 ${result.rescannedExisting} 个已有目录',
-          'Found ${result.addedCount} local music folder(s) and refreshing ${result.rescannedExisting} existing folder(s)',
+        l10n.arb.sourcesFoundLocalMusicFolderS(
+          result.addedCount,
+          result.rescannedExisting,
         ),
       );
     } else if (result.addedCount > 0) {
       showFeatureSnack(
         context,
-        l10n.pick(
-          '已自动发现 ${result.addedCount} 个本机音乐目录并开始扫描',
-          'Found ${result.addedCount} local music folder(s) and started scanning',
-        ),
+        l10n.arb.sourcesFoundLocalMusicFolderS2(result.addedCount),
       );
     } else if (result.rescannedExisting > 0) {
       showFeatureSnack(
         context,
-        l10n.pick(
-          '已开始扫描 ${result.rescannedExisting} 个本机音乐目录',
-          'Started scanning ${result.rescannedExisting} local music folder(s)',
+        l10n.arb.sourcesStartedScanningLocalMusicFolder(
+          result.rescannedExisting,
         ),
       );
     } else {
-      showFeatureSnack(
-        context,
-        l10n.pick(
-          '未在常见本机目录发现音频文件，可点击「添加音源」手动选择文件夹',
-          'No audio files found in standard local folders — use Add Source to pick a folder',
-        ),
-      );
+      showFeatureSnack(context, l10n.arb.sourcesNoAudioFilesFoundIn);
     }
     return result;
   } catch (e) {
@@ -547,8 +618,8 @@ class _AutoScanLocalMusicButtonState
     final l10n = context.l10n;
     final label = Text(
       _scanning
-          ? l10n.pick('正在扫描本机音乐…', 'Scanning local music…')
-          : l10n.pick('自动扫描本机音乐', 'Auto-Scan Local Music'),
+          ? l10n.arb.sourcesScanningLocalMusic
+          : l10n.arb.sourcesAutoScanLocalMusic,
     );
     final icon = _scanning
         ? const SizedBox(

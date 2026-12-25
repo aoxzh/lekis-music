@@ -151,22 +151,22 @@ List<SettingsSearchItem> searchSettings(WidgetRef ref, String query) {
     ),
     _Group.organize.item(
       'scan.auto-scan-local-music',
-      L10n.tr('启动时自动扫描本机音乐', 'Auto-Scan Local Music on Startup'),
+      L10n.arb.settingsAutoScanLocalMusicOn,
       '自动扫描 本机音乐 本地歌曲 VLC startup local scan auto discover',
     ),
     _Group.organize.item(
       'scan.auto-scan-local-now',
-      L10n.tr('立即扫描本机音乐', 'Scan Local Music Now'),
+      L10n.arb.settingsScanLocalMusicNow,
       '扫描本地 发现音乐 扫描本机 scan local music now vlc',
     ),
     _Group.playback.item(
       'playback.default-audio-player',
-      L10n.tr('设为默认音频播放器', 'Set as Default Audio Player'),
+      L10n.arb.settingsSetAsDefaultAudioPlayer,
       '默认音乐播放器 默认播放器 文件关联 mp3 flac wav m4a ogg opus open with default player',
     ),
     _Group.playback.item(
       'playback.auto-play-on-startup',
-      L10n.tr('启动时自动播放', 'Auto-play on startup'),
+      L10n.arb.settingsAutoPlayOnStartup,
       '启动 自动播放 运行 自动续播 开机 恢复播放 startup auto play launch resume',
     ),
     _Group.storage.item(
@@ -193,7 +193,7 @@ List<SettingsSearchItem> searchSettings(WidgetRef ref, String query) {
     ),
     _Group.services.item(
       'lyrics.ai-translation',
-      L10n.tr('AI 歌词翻译', 'AI Lyrics Translation'),
+      L10n.arb.settingsAiLyricsTranslation,
       'AI 歌词翻译 离线模型 Hy-MT3 Ollama OpenAI llama-server translation model',
     ),
     _Group.pluginSettings.item(

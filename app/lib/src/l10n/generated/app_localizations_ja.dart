@@ -3473,4 +3473,4253 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get sourcesErrUnknown => '操作に失敗しました';
+
+  @override
+  String get appFailedToStartLekis => 'Lekis の起動に失敗しました';
+
+  @override
+  String get appLekisMusic => 'Lekis Music';
+
+  @override
+  String get carModeExit => '終了';
+
+  @override
+  String get carModeLekisCarMode => 'Lekis カーモード';
+
+  @override
+  String get carModeLiked => 'お気に入り';
+
+  @override
+  String get carModeNoPlaylists => 'プレイリストがありません';
+
+  @override
+  String get carModeNoTracks => '曲がありません';
+
+  @override
+  String get carModeQueue => 'キュー';
+
+  @override
+  String get carModeRefresh => 'リストを更新';
+
+  @override
+  String get cmdPaletteArtist => 'アーティスト';
+
+  @override
+  String get cmdPaletteCarHeadUnitMode => 'カーモード';
+
+  @override
+  String get cmdPaletteClear => 'クリア';
+
+  @override
+  String get cmdPaletteCountdownWithSmoothVolumeFade =>
+      '1〜480分のカウントダウンを設定し、終了前に音量をフェードアウト';
+
+  @override
+  String get cmdPaletteCustomSleepTimer => 'カスタムスリープタイマー…';
+
+  @override
+  String get cmdPaletteFullscreenStageMode => 'フルスクリーンステージモード';
+
+  @override
+  String get cmdPaletteKeyboardShortcuts => 'キーボードショートカット';
+
+  @override
+  String get cmdPaletteMuteAudio => 'ミュート';
+
+  @override
+  String get cmdPaletteNextTrack => '次の曲';
+
+  @override
+  String get cmdPaletteNoMatchingTracksOrCommands => '一致する曲やコマンドがありません';
+
+  @override
+  String get cmdPaletteOpenEqualizerEq => 'イコライザー（EQ）を開く';
+
+  @override
+  String get cmdPalettePausePlayback => '再生を一時停止';
+
+  @override
+  String get cmdPalettePreviousTrack => '前の曲';
+
+  @override
+  String get cmdPaletteResumePlayback => '再生を再開';
+
+  @override
+  String get cmdPaletteSearchTracksAlbumsArtistsOr =>
+      '曲・アルバム・アーティストを検索、またはコマンドを入力…';
+
+  @override
+  String get cmdPaletteSelectEnterRunEscClose => '↑↓ 選択 · Enter 実行 · Esc 閉じる';
+
+  @override
+  String get cmdPaletteSpeedPlaybackTools => '再生速度・再生ツール';
+
+  @override
+  String get cmdPaletteSwitchStyleArtworkCover => '再生スタイル切替：カバーアート';
+
+  @override
+  String get cmdPaletteSwitchStylePortableCdPlayer => '再生スタイル切替：ポータブル CD プレーヤー';
+
+  @override
+  String get cmdPaletteSwitchStyleWalkmanDeck => '再生スタイル切替：ウォークマンデッキ';
+
+  @override
+  String get cmdPaletteTempoSkipSilenceAB => 'ピッチ維持倍速・無音スキップ・A-Bリピート・チャプター';
+
+  @override
+  String get cmdPaletteUnmuteAudio => 'ミュート解除';
+
+  @override
+  String commonHM(Object h, Object m) {
+    return '$h時間$m分';
+  }
+
+  @override
+  String get commonLoading => '読み込み中';
+
+  @override
+  String commonM(Object m) {
+    return '$m分';
+  }
+
+  @override
+  String commonMS(Object m, Object s) {
+    return '$m分$s秒';
+  }
+
+  @override
+  String get connectCenterC => 'センター (C)';
+
+  @override
+  String get connectCustomN2D => 'カスタム 2D';
+
+  @override
+  String get connectFromItsOwnLibrary => 'そのデバイスのライブラリから';
+
+  @override
+  String get connectFromSharedSource => '共通ソースから';
+
+  @override
+  String get connectFullStereo => 'フルステレオ';
+
+  @override
+  String get connectFullSync => 'フルシンク';
+
+  @override
+  String get connectLeftFl => '左チャンネル (FL)';
+
+  @override
+  String get connectN2DPosition => '2D ポジション';
+
+  @override
+  String get connectN2N1Sub => '2.1 サブウーファー';
+
+  @override
+  String get connectN3N0Stage => '3.0 ステージ';
+
+  @override
+  String get connectN4N0Quad => '4.0 クアッド';
+
+  @override
+  String get connectN5N1Spatial => '5.1 サラウンド';
+
+  @override
+  String connectPlayingInSSoundfield(Object role, Object hostName) {
+    return '$hostName の音場で「$role」として再生中';
+  }
+
+  @override
+  String get connectRearLeft => 'リア左';
+
+  @override
+  String get connectRearRight => 'リア右';
+
+  @override
+  String get connectRightFr => '右チャンネル (FR)';
+
+  @override
+  String get connectStereoN2N0 => 'ステレオ 2.0';
+
+  @override
+  String get connectStreamedOverLan => 'ローカルネットワーク経由でストリーミング';
+
+  @override
+  String get connectSubwoofer => 'サブウーファー';
+
+  @override
+  String connectSyncedTo(Object role, Object hostName) {
+    return '$role · $hostName と同期再生中';
+  }
+
+  @override
+  String get downloadsAllDownloaded => 'すべてダウンロード済み';
+
+  @override
+  String get downloadsArtistNotFoundInLibrary => 'ライブラリにこのアーティストが見つかりません';
+
+  @override
+  String downloadsAvailableOffline(Object downloadedBytes) {
+    return '$downloadedBytes · オフライン再生可能';
+  }
+
+  @override
+  String get downloadsBatchDownload => '一括ダウンロード';
+
+  @override
+  String get downloadsCancelDownload => 'ダウンロードをキャンセル';
+
+  @override
+  String get downloadsClearCompletedDownloads => '完了済みのダウンロードを削除しますか？';
+
+  @override
+  String get downloadsClearCompletedDownloads2 => '完了済みのダウンロードを削除';
+
+  @override
+  String get downloadsClearFailedDownloads => '失敗したダウンロードを削除しますか？';
+
+  @override
+  String get downloadsClearFailedDownloads2 => '失敗した履歴を削除';
+
+  @override
+  String downloadsClearedDownloads(Object removed) {
+    return '$removed 件のダウンロードを削除しました';
+  }
+
+  @override
+  String downloadsClearedFailedRecords(Object removed) {
+    return '$removed 件の失敗履歴を削除しました';
+  }
+
+  @override
+  String get downloadsCopyFilePath => 'ファイルパスをコピー';
+
+  @override
+  String get downloadsCouldNotOpenTheFile => 'ファイルを開けませんでした';
+
+  @override
+  String get downloadsCouldNotOpenTheFolder => 'フォルダを開けませんでした';
+
+  @override
+  String get downloadsDownload => 'ダウンロード';
+
+  @override
+  String get downloadsDownloadAll => 'すべてダウンロード';
+
+  @override
+  String get downloadsDownloadFailedTapToRetry => 'ダウンロードに失敗しました（タップで再試行）';
+
+  @override
+  String get downloadsDownloadLiked => 'お気に入りをダウンロード';
+
+  @override
+  String get downloadsDownloadTopN50 => 'トップ 50 をダウンロード';
+
+  @override
+  String get downloadsDownloaded => 'ダウンロード済み';
+
+  @override
+  String downloadsDownloaded2(Object readyCount) {
+    return '$readyCount 曲ダウンロード済み';
+  }
+
+  @override
+  String get downloadsDownloadedForOffline => 'オフライン用に保存済み';
+
+  @override
+  String get downloadsDownloading => 'ダウンロード中';
+
+  @override
+  String downloadsDownloading2(Object progress) {
+    return 'ダウンロード中 $progress%';
+  }
+
+  @override
+  String downloadsDownloading3(Object downloadedBytes, Object totalBytes) {
+    return 'ダウンロード中 $downloadedBytes / $totalBytes';
+  }
+
+  @override
+  String downloadsDownloading4(Object downloadedBytes) {
+    return 'ダウンロード中 $downloadedBytes';
+  }
+
+  @override
+  String get downloadsFailed => '失敗';
+
+  @override
+  String downloadsFailedToClearDownloads(Object e) {
+    return 'ダウンロードの削除に失敗しました：$e';
+  }
+
+  @override
+  String downloadsFailedToClearFailedRecords(Object e) {
+    return '失敗履歴の削除に失敗しました：$e';
+  }
+
+  @override
+  String downloadsFailedToCopyPath(Object e) {
+    return 'パスのコピーに失敗しました：$e';
+  }
+
+  @override
+  String downloadsFailedToRemoveDownload(Object e) {
+    return 'ダウンロードの削除に失敗しました：$e';
+  }
+
+  @override
+  String downloadsFailedToRetryDownloads(Object e) {
+    return 'ダウンロードの再試行に失敗しました：$e';
+  }
+
+  @override
+  String get downloadsFilePathCopied => 'ファイルパスをコピーしました';
+
+  @override
+  String get downloadsLargestFirst => '容量が大きい順';
+
+  @override
+  String get downloadsNewestFirst => '新しい順';
+
+  @override
+  String get downloadsNoCompletedDownloads => '完了済みのダウンロードはありません';
+
+  @override
+  String get downloadsNoDownloadsYet => 'ダウンロードはまだありません';
+
+  @override
+  String get downloadsNoPlaybackHistoryYet => '再生履歴はまだありません';
+
+  @override
+  String get downloadsOffline => 'オフライン';
+
+  @override
+  String get downloadsOpenWithDefaultApp => '既定のアプリで開く';
+
+  @override
+  String get downloadsPlayDownloaded => 'ダウンロード済みを再生';
+
+  @override
+  String get downloadsPlayFiltered => '絞り込み結果を再生';
+
+  @override
+  String get downloadsQueue => 'ダウンロードキュー';
+
+  @override
+  String get downloadsQueued => '待機中';
+
+  @override
+  String downloadsReQueuedDownloads(Object retried) {
+    return '$retried 件のダウンロードを再登録しました';
+  }
+
+  @override
+  String get downloadsRemove => '削除';
+
+  @override
+  String get downloadsRemoveDownload => 'ダウンロードを削除';
+
+  @override
+  String get downloadsRemoveDownload2 => 'ダウンロードを削除しますか？';
+
+  @override
+  String get downloadsRetryAllFailed => '失敗した項目をすべて再試行';
+
+  @override
+  String get downloadsRetryDownload => 'ダウンロードを再試行';
+
+  @override
+  String get downloadsSearchDownloads => 'ダウンロードを検索';
+
+  @override
+  String get downloadsShowInFolder => 'フォルダで表示';
+
+  @override
+  String get downloadsShuffleDownloaded => 'ダウンロード済みをシャッフル再生';
+
+  @override
+  String get downloadsShuffleFiltered => '絞り込み結果をシャッフル再生';
+
+  @override
+  String get downloadsStartDownload => 'ダウンロードを開始';
+
+  @override
+  String get downloadsTapDownloadOnASong =>
+      '曲・アルバム・再生画面でダウンロードすると端末に保存され、オフラインでも聴けます。';
+
+  @override
+  String downloadsTheCachedFileForWill(Object title) {
+    return '「$title」のキャッシュファイルは削除され、再度ダウンロードが必要になります。';
+  }
+
+  @override
+  String downloadsThisRemovesFailedRecordsCompleted(Object count) {
+    return '$count 件の失敗履歴を削除します。完了済みのオフラインファイルは残ります。';
+  }
+
+  @override
+  String downloadsThisRemovesOfflineFilesYou(Object count) {
+    return '$count 件のオフラインファイルを削除します。後から再ダウンロードできます。';
+  }
+
+  @override
+  String downloadsTrack(Object trackId) {
+    return 'トラック #$trackId';
+  }
+
+  @override
+  String get downloadsViewAlbum => 'アルバムを表示';
+
+  @override
+  String get downloadsViewArtist => 'アーティストを表示';
+
+  @override
+  String get enrichAlbumFirstConcurrentArtworkSynced =>
+      'アルバム単位で重複を除き、不足アートワークと同期歌詞を一括取得（内蔵ソース・カスタム API 対応）';
+
+  @override
+  String enrichApplied(Object autoApplied) {
+    return '$autoApplied 件を補完しました';
+  }
+
+  @override
+  String enrichApplied2(Object autoApplied) {
+    return '$autoApplied 件を自動補完しました';
+  }
+
+  @override
+  String enrichApplied3(Object autoApplied) {
+    return '$autoApplied 件を適用しました';
+  }
+
+  @override
+  String get enrichArtworkLyrics => 'アートワークと歌詞';
+
+  @override
+  String get enrichArtworkOnly => 'アートワークのみ';
+
+  @override
+  String get enrichChooseWhatToFetch => '取得する項目を選択';
+
+  @override
+  String get enrichConcurrentlySearchQqMusicNetease =>
+      'QQ Music・NetEase・Deezer・KuGou・TheAudioDB・iTunes・CAA・カスタム API を並列検索';
+
+  @override
+  String get enrichDismiss => '閉じる';
+
+  @override
+  String enrichDoneCheckedNoNewMatches(Object completed) {
+    return '完了（$completed 件を確認、新規一致なし）';
+  }
+
+  @override
+  String enrichEnrichmentCancelled(Object completed, Object total) {
+    return '補完をキャンセルしました（$completed / $total）';
+  }
+
+  @override
+  String get enrichEnrichmentFailed => '補完に失敗しました';
+
+  @override
+  String get enrichFetchArtworkLyrics => 'アートワークと歌詞を取得';
+
+  @override
+  String get enrichFetchingArtworkLyrics => 'アートワークと歌詞を検索中…';
+
+  @override
+  String get enrichFetchingArtworkLyrics2 => 'アートワークと歌詞を取得中';
+
+  @override
+  String get enrichFetchingMissingArtwork => '不足アートワークを検索中…';
+
+  @override
+  String get enrichFetchingMissingCovers => '不足アートワークを取得中';
+
+  @override
+  String get enrichFetchingMissingLyrics => '不足歌詞を検索中…';
+
+  @override
+  String get enrichFetchingMissingLyrics2 => '不足歌詞を取得中';
+
+  @override
+  String get enrichFindLyricsFromAmllLrclib =>
+      'AMLL・LRCLIB・NetEase・QQ・KuGou・KuWo・VocaDB・Musixmatch・カスタム API から歌詞を検索';
+
+  @override
+  String get enrichLyricsOnly => '歌詞のみ';
+
+  @override
+  String get enrichNoNewArtworkOrLyrics => '新しいアートワークや歌詞は見つかりませんでした';
+
+  @override
+  String get enrichNoTracksAreMissingThis => 'この項目が不足している曲はありません';
+
+  @override
+  String get enrichReview => '確認する';
+
+  @override
+  String enrichReview2(Object queued) {
+    return '確認待ち $queued';
+  }
+
+  @override
+  String enrichToReview(Object queued) {
+    return '$queued 件が確認待ち';
+  }
+
+  @override
+  String get enrichtext => '、';
+
+  @override
+  String get homeAddToPlaylist => 'プレイリストに追加';
+
+  @override
+  String get homeCopyList => 'リストをコピー';
+
+  @override
+  String homeFailedToLoad(Object e) {
+    return '読み込みに失敗しました：$e';
+  }
+
+  @override
+  String get homeGoodAfternoon => 'こんにちは';
+
+  @override
+  String get homeGoodAfternoon2 => 'こんにちは';
+
+  @override
+  String get homeGoodEvening => 'こんばんは';
+
+  @override
+  String get homeGoodMorning => 'おはようございます';
+
+  @override
+  String get homeIndexingYourMusic => 'ライブラリをインデックス中…';
+
+  @override
+  String get homeLateNight => 'こんばんは';
+
+  @override
+  String get homeNoMatchingHistory => '一致する再生履歴がありません';
+
+  @override
+  String homePlay(Object title) {
+    return '$title を再生';
+  }
+
+  @override
+  String homePlay2(Object title, Object artist) {
+    return '$title（$artist）を再生';
+  }
+
+  @override
+  String get homePlayAll => 'すべて再生';
+
+  @override
+  String get homePlaybackHistory => '再生履歴';
+
+  @override
+  String homeRecentTracks(Object length) {
+    return '最近再生した $length 曲';
+  }
+
+  @override
+  String get homeSearchHistory => '再生履歴を検索';
+
+  @override
+  String get homeYourSourcesAreBeingScanned =>
+      '音楽ソースをスキャンしています。見つかった曲から順に表示されます。';
+
+  @override
+  String get libraryAddALocalFolderNas =>
+      '「ソース」からローカルフォルダ・NAS・メディアサーバーを追加すると、自動でインデックスされます。';
+
+  @override
+  String get libraryAddALocalFolderOr =>
+      'まず「ソース」からローカルフォルダや NAS を追加してください。スキャン後にアートワーク・歌詞・タグ・重複を確認できます。';
+
+  @override
+  String get libraryAddAndScanAMusic => '音楽ソースを追加してスキャンすると、フォルダ別に表示されます。';
+
+  @override
+  String get libraryAlbumArtist => 'アルバムアーティスト';
+
+  @override
+  String get libraryAlbumArtists => 'アルバムアーティストのみ';
+
+  @override
+  String get libraryAlbums => 'アルバム';
+
+  @override
+  String get libraryAllArtists => 'すべてのアーティスト';
+
+  @override
+  String get libraryAlphabetQuickIndex => '頭文字クイックインデックス';
+
+  @override
+  String get libraryAlreadyUnified => '同一曲として統合済み';
+
+  @override
+  String get libraryAlsoDeleteFilesFromDisk => 'ディスク / NAS 上の元ファイルも削除する';
+
+  @override
+  String get libraryArtworkChanged => 'アートワークを変更しました';
+
+  @override
+  String get libraryArtworkRemoved => 'アートワークを削除しました';
+
+  @override
+  String get libraryBatchEditTags => 'タグを一括編集';
+
+  @override
+  String get libraryBetterTagsMeanBetterMatches =>
+      'タグが整っているほど検出精度が上がります。編集後に更新して再集計してください。音声ファイル自体は変更されません。';
+
+  @override
+  String get libraryCannotPlayThisFolder => 'このフォルダは再生できません';
+
+  @override
+  String get libraryCategories => 'カテゴリ';
+
+  @override
+  String get libraryCategory => 'ライブラリカテゴリ';
+
+  @override
+  String get libraryChangeArtwork => 'アートワークを変更…';
+
+  @override
+  String get libraryChecksThatEveryFileCan =>
+      '各ファイルを開いて読み取れるかのみ確認します。スペクトル解析やファイル変更は行いません。大規模な NAS では数分かかる場合があります。';
+
+  @override
+  String get libraryChooseArtworkImage => 'アートワーク画像を選択';
+
+  @override
+  String get libraryChooseExportFolder => 'エクスポート先フォルダを選択';
+
+  @override
+  String get libraryClear => '選択解除';
+
+  @override
+  String get libraryClearRating => '評価をクリア';
+
+  @override
+  String get libraryCollectingLikedSongs => 'お気に入り曲を収集中';
+
+  @override
+  String get libraryComment => 'コメント';
+
+  @override
+  String get libraryCompactGrid => 'コンパクトグリッド';
+
+  @override
+  String get libraryCompactList => 'コンパクトリスト';
+
+  @override
+  String get libraryComposer => '作曲者';
+
+  @override
+  String get libraryComposers => '作曲家';
+
+  @override
+  String get libraryComposersDecades => '作曲家・年代';
+
+  @override
+  String libraryCopies(Object length) {
+    return '$length 件のコピー';
+  }
+
+  @override
+  String get libraryCoreReturnedAnError => 'コアからエラーが返されました';
+
+  @override
+  String get libraryCouldntChangeArtwork => 'アートワークを変更できませんでした';
+
+  @override
+  String get libraryCouldntLoad => '読み込めませんでした';
+
+  @override
+  String libraryCouldntLoad2(Object loadError) {
+    return '読み込みに失敗しました：$loadError';
+  }
+
+  @override
+  String get libraryCouldntReadOrWriteThe => 'ファイルの読み書きに失敗しました';
+
+  @override
+  String libraryCouldntRestore(Object error) {
+    return '復元できませんでした：$error';
+  }
+
+  @override
+  String get libraryCouldntUpdateTheLibrary => 'ライブラリを更新できませんでした';
+
+  @override
+  String get libraryCouldntWriteOrVerifyTags => 'タグの書き込みまたは検証に失敗しました';
+
+  @override
+  String get libraryCounting => '集計中…';
+
+  @override
+  String get libraryCountingDuplicates => '重複曲を集計中…';
+
+  @override
+  String get libraryCoverFlow => 'カバーフロー';
+
+  @override
+  String get libraryCredits => 'クレジット';
+
+  @override
+  String get libraryDecades => '年代';
+
+  @override
+  String get libraryDelete => '削除';
+
+  @override
+  String get libraryDeleteLowerQuality => '低音質バージョンを削除';
+
+  @override
+  String get libraryDeleteLowerQualityCopies => '低音質バージョンを削除しますか？';
+
+  @override
+  String get libraryDeleteThisCopy => 'この低音質バージョンを削除';
+
+  @override
+  String libraryDeletedLowerQualityFilesFreed(Object count, Object freed) {
+    return '低音質ファイルを $count 件削除しました（$freed 解放）';
+  }
+
+  @override
+  String get libraryDetails => '基本情報';
+
+  @override
+  String get libraryDisc => 'ディスク番号';
+
+  @override
+  String libraryDisc2(Object error) {
+    return 'ディスク番号：$error';
+  }
+
+  @override
+  String get libraryDiscMustBeN1N9999 => 'ディスク番号は 1〜9999 で入力してください';
+
+  @override
+  String get libraryDisplayMode => '表示モード';
+
+  @override
+  String get libraryDownloadAlbum => 'アルバムをダウンロード';
+
+  @override
+  String get libraryDownloadAllSongs => 'すべての曲をダウンロード';
+
+  @override
+  String libraryDownloadFailed(Object e) {
+    return 'ダウンロードに失敗しました：$e';
+  }
+
+  @override
+  String get libraryDownloadLikedSongs => 'お気に入り曲をダウンロードしますか？';
+
+  @override
+  String get libraryDuplicates => '重複曲';
+
+  @override
+  String get libraryEditTags => 'タグを編集';
+
+  @override
+  String get libraryEditTagsForSelection => '選択項目のタグを編集';
+
+  @override
+  String get libraryEnterAWholeNumber => '整数を入力してください';
+
+  @override
+  String get libraryEveryTrackHasATitle => 'すべての曲にタイトルとアーティストが設定されています。';
+
+  @override
+  String get libraryEveryTrackHasArtworkIts => 'すべての曲にアートワークがあります（曲またはアルバム）。';
+
+  @override
+  String get libraryExportAlbum => 'アルバムをエクスポート';
+
+  @override
+  String get libraryExportMusicFile => '音楽ファイルをエクスポート';
+
+  @override
+  String libraryFailedToLoadGenreSongs(Object e) {
+    return 'ジャンルの曲を取得できませんでした：$e';
+  }
+
+  @override
+  String get libraryFailedToUpdateFavoritePlease =>
+      'お気に入りの更新に失敗しました。しばらくしてから再試行してください';
+
+  @override
+  String get libraryFailedToUpdateRatingPlease =>
+      '評価の更新に失敗しました。しばらくしてから再試行してください';
+
+  @override
+  String get libraryFetchCover => 'カバーを取得';
+
+  @override
+  String get libraryFetchLyrics => '歌詞を取得';
+
+  @override
+  String get libraryFetchMissingCovers => '不足アートワークを取得';
+
+  @override
+  String get libraryFetchMissingLyrics => '不足歌詞を取得';
+
+  @override
+  String libraryFileBackup(Object filePath, Object backupPath) {
+    return 'ファイル：$filePath\nバックアップ：$backupPath';
+  }
+
+  @override
+  String get libraryFileOrTrackNotFound => 'ファイルまたは曲が見つかりません';
+
+  @override
+  String get libraryFillInAtLeastOne => '一括編集するには少なくとも1項目入力してください';
+
+  @override
+  String get libraryFillInAtLeastOne2 => 'ファイルに書き込む項目を少なくとも1つ入力してください';
+
+  @override
+  String get libraryFillInTheFieldsTo =>
+      'すべての曲に共通で変更する項目を入力してください。空欄の項目は元の値が維持されます。';
+
+  @override
+  String libraryFoldersSongsHere(Object length, Object trackCount) {
+    return '$length フォルダ · このフォルダに $trackCount 曲';
+  }
+
+  @override
+  String get libraryFormatOrSourceNotSupported => 'この形式またはソースは非対応です';
+
+  @override
+  String get libraryGenre => 'ジャンル';
+
+  @override
+  String get libraryGetStarted => 'はじめる';
+
+  @override
+  String get libraryHealth => 'ライブラリ診断';
+
+  @override
+  String get libraryHealth2 => '診断';
+
+  @override
+  String get libraryInvalidInput => '入力が正しくありません';
+
+  @override
+  String libraryKeep(Object format) {
+    return '$format を保持推奨';
+  }
+
+  @override
+  String get libraryKeep2 => '保持推奨';
+
+  @override
+  String get libraryKeepTheLosslessVersionWith =>
+      'ロスレスでサンプルレート・ビット深度・ビットレートが高く容量の大きい版を保持推奨します。自動削除はされません。';
+
+  @override
+  String get libraryKeeping => '保持する版：';
+
+  @override
+  String get libraryLater => '後で';
+
+  @override
+  String get libraryLike => 'お気に入り';
+
+  @override
+  String get libraryLikedSongs => 'お気に入りの曲';
+
+  @override
+  String get libraryLoadFailed => '読み込み失敗';
+
+  @override
+  String libraryLoadFailed2(Object error) {
+    return '読み込みに失敗しました：$error';
+  }
+
+  @override
+  String get libraryLoadingFolder => 'フォルダを読み込み中…';
+
+  @override
+  String get libraryLoadingLibrary => 'ライブラリを読み込み中…';
+
+  @override
+  String get libraryLoadingLibrary2 => 'ライブラリを読み込み中…';
+
+  @override
+  String get libraryLocalLibrary => 'ローカルライブラリ';
+
+  @override
+  String get libraryLyricist => '作詞者';
+
+  @override
+  String get libraryLyricsUpdated => '歌詞を更新しました';
+
+  @override
+  String get libraryMatchedByNormalizedTitleArtist =>
+      '正規化した曲名・アーティスト・アルバムと再生時間（±2秒）で照合します。異なる MusicBrainz 録音 ID は別録音として扱われます。';
+
+  @override
+  String get libraryMergeAsSameTrack => '同一曲として統合';
+
+  @override
+  String libraryMergedVersionsIntoOneTrack(Object count) {
+    return '$count 件のバージョンを同一曲として統合しました（ファイルは残ります）';
+  }
+
+  @override
+  String get libraryMissingArtwork => 'カバーなし';
+
+  @override
+  String get libraryMissingLyrics => '歌詞なし';
+
+  @override
+  String get libraryMissingTags => 'タグなし';
+
+  @override
+  String get libraryMoreActions => 'その他の操作';
+
+  @override
+  String libraryMoreActionsFor(Object title) {
+    return '$title の操作';
+  }
+
+  @override
+  String libraryMoreBy(Object name) {
+    return '$name のほかの作品';
+  }
+
+  @override
+  String get libraryMostPlayed => 'よく聴く曲';
+
+  @override
+  String get libraryMusicbrainzRecordingId => 'MusicBrainz レコーディング ID';
+
+  @override
+  String get libraryMusicbrainzReleaseId => 'MusicBrainz リリース ID';
+
+  @override
+  String get libraryNext => '次へ';
+
+  @override
+  String get libraryNextPage => '次のページ';
+
+  @override
+  String get libraryNoAlbumsInThisSource => 'このソースにアルバムはありません';
+
+  @override
+  String get libraryNoBrowsableFoldersYet => '閲覧できるフォルダがありません';
+
+  @override
+  String get libraryNoDuplicatesFound => '重複曲は見つかりませんでした';
+
+  @override
+  String get libraryNoFilePath => '（ファイルパスなし）';
+
+  @override
+  String get libraryNoIssuesHere => 'このカテゴリに問題はありません';
+
+  @override
+  String get libraryNoLikedSongsYet => 'お気に入りの曲はまだありません';
+
+  @override
+  String get libraryNoLyricsFound => '歌詞が見つかりませんでした';
+
+  @override
+  String get libraryNoSongsDirectlyInThis => 'このフォルダに直接含まれる曲はありません';
+
+  @override
+  String get libraryNoSourceFilesFound => 'この曲のソースファイルが見つかりません';
+
+  @override
+  String get libraryNoSubfolders => 'サブフォルダがありません';
+
+  @override
+  String get libraryNoSuspiciouslyLowBitratesOr =>
+      'ビットレートや容量が異常に低い偽ロスレス候補は見つかりませんでした（簡易判定のみ、スペクトル解析は行いません）。';
+
+  @override
+  String get libraryNoTracksAreMissingLyrics => '歌詞が不足している曲はありません。';
+
+  @override
+  String get libraryNoTracksAvailableToDownload => 'ダウンロード可能な曲がありません';
+
+  @override
+  String get libraryNoTracksWithComposerMetadata =>
+      '作曲家（Composer）タグを持つ曲がライブラリにありません';
+
+  @override
+  String get libraryNoTracksWithYearMetadata => '年（Year）タグを持つ曲がライブラリにありません';
+
+  @override
+  String get libraryNoUnreadableFiles => '読み込めないファイルはありません';
+
+  @override
+  String get libraryNoWritePermissionOrThe => '書き込み権限がないか、読み取り専用・使用中です';
+
+  @override
+  String get libraryOnceTracksAndDuplicatesAre =>
+      '曲数と重複の集計が完了すると、カバーなし・歌詞なし・空タグなどの問題が表示されます。';
+
+  @override
+  String get libraryOpenFolder => 'フォルダを開く';
+
+  @override
+  String get libraryOriginalArtworkRestored => '元のアートワークを復元しました';
+
+  @override
+  String get libraryPermanentAndCannotBeUndone =>
+      'オンにすると元ファイルが完全に削除され元に戻せません。オフの場合はライブラリ索引のみ削除します。';
+
+  @override
+  String get libraryPlayFolder => 'フォルダを再生';
+
+  @override
+  String get libraryPlaySongsInThisFolder => 'このフォルダの曲を再生';
+
+  @override
+  String get libraryPlayThisCopy => 'このバージョンを再生';
+
+  @override
+  String get libraryPlaybackAutoPicksByAvailability =>
+      '再生時は「可用性 > 近さ > 音質」で自動選択されます。別の曲が誤って統合された場合は右の「分割」を押してください。';
+
+  @override
+  String libraryPlaybackFailed(Object e) {
+    return '再生に失敗しました：$e';
+  }
+
+  @override
+  String get libraryPreferred => '現在の優先';
+
+  @override
+  String get libraryPreparingDownloads => 'ダウンロードを準備中';
+
+  @override
+  String get libraryPrevious => '前へ';
+
+  @override
+  String get libraryPreviousPage => '前のページ';
+
+  @override
+  String libraryQueuedTracksForDownload(Object accepted) {
+    return '$accepted 曲をダウンロードキューに追加しました';
+  }
+
+  @override
+  String get libraryRate => '評価';
+
+  @override
+  String get libraryRecentlyAdded => '最近追加';
+
+  @override
+  String get libraryRecordingId => 'レコーディング ID';
+
+  @override
+  String get libraryRefresh => '再集計';
+
+  @override
+  String get libraryReleaseId => 'リリース ID';
+
+  @override
+  String get libraryRemove => '削除推奨';
+
+  @override
+  String get libraryRemoveArtwork => 'アートワークを削除';
+
+  @override
+  String libraryRemovedLowerQualityCopiesFrom(Object count) {
+    return '低音質コピー $count 件をライブラリから除外しました（ファイルは残ります）';
+  }
+
+  @override
+  String get libraryRestoreFromBackup => 'バックアップから復元';
+
+  @override
+  String get libraryRestoredFromBackup => 'バックアップから復元しました';
+
+  @override
+  String libraryRestoredFromBackup2(Object backupPath) {
+    return 'バックアップから復元しました：$backupPath';
+  }
+
+  @override
+  String get libraryReturnToTheLibraryTo => 'ライブラリに戻って別のソースを選択できます。';
+
+  @override
+  String get libraryRevertToFileTags => 'ファイルのタグに戻す';
+
+  @override
+  String get libraryRevertedToFileTags => 'ファイルのタグに戻しました';
+
+  @override
+  String librarySaveFailed(Object e) {
+    return '保存に失敗しました：$e';
+  }
+
+  @override
+  String get librarySaveToLibraryOnly => 'ライブラリのみに保存';
+
+  @override
+  String get librarySaveToLibraryOnlyChanges =>
+      '「ライブラリのみに保存」は表示だけを変更し、音声ファイルは変更しません。空欄の項目は元の値を保持します。';
+
+  @override
+  String librarySavedTagsForSongsTo(Object count) {
+    return '$count 曲のタグをライブラリに保存しました（ファイルは変更なし）';
+  }
+
+  @override
+  String get librarySavedToLibraryFileUnchanged => 'ライブラリに保存しました（ファイルは変更なし）';
+
+  @override
+  String get libraryScan => 'スキャン';
+
+  @override
+  String libraryScanCompleteFilesCheckedUnreadable(
+    Object checked,
+    Object unreadable,
+  ) {
+    return 'スキャン完了：$checked 件を確認、$unreadable 件が読み込み不可';
+  }
+
+  @override
+  String libraryScanFailed(Object error) {
+    return 'スキャンに失敗しました：$error';
+  }
+
+  @override
+  String get libraryScanFiles => '破損ファイルをスキャン';
+
+  @override
+  String get libraryScanForDamagedFiles => '破損ファイルをスキャン';
+
+  @override
+  String get librarySearchOnlineMusic => 'オンライン音楽を検索';
+
+  @override
+  String get librarySelectASourceToBrowse => 'フォルダで閲覧するソースを選択';
+
+  @override
+  String get librarySelectAnAlbum => 'アルバムを選択';
+
+  @override
+  String librarySelected(Object length) {
+    return '$length 件選択中';
+  }
+
+  @override
+  String get librarySeparateMultipleArtistsWith => '複数のアーティストは「 / 」で区切ってください';
+
+  @override
+  String get librarySeparateMultipleGenresWith => '複数のジャンルは「;」で区切ってください';
+
+  @override
+  String libraryShowAllSongs(Object length) {
+    return '全 $length 曲を表示';
+  }
+
+  @override
+  String get libraryShowLess => '折りたたむ';
+
+  @override
+  String get librarySomeWritesFailed => '一部の書き込みに失敗しました';
+
+  @override
+  String librarySongs(Object trackCount) {
+    return '$trackCount 曲';
+  }
+
+  @override
+  String librarySongs2(Object length) {
+    return '$length 曲';
+  }
+
+  @override
+  String get librarySongs3 => '曲';
+
+  @override
+  String librarySongs4(Object count) {
+    return '$count 曲';
+  }
+
+  @override
+  String librarySongs5(Object count) {
+    return '$count 曲';
+  }
+
+  @override
+  String librarySongsHere(Object trackCount) {
+    return 'このフォルダに $trackCount 曲';
+  }
+
+  @override
+  String librarySongsSelectedEmptyFieldsStay(Object length) {
+    return '$length 曲選択中 · 空欄の項目は変更されません';
+  }
+
+  @override
+  String librarySort(Object current) {
+    return '並べ替え：$current';
+  }
+
+  @override
+  String get librarySourcesQuality => 'ソースと音質';
+
+  @override
+  String get librarySplit => '分割';
+
+  @override
+  String get librarySplitIntoASeparateTrack => '独立した曲に分割しました';
+
+  @override
+  String get librarySplitIntoSeparateTrack => '独立した曲に分割';
+
+  @override
+  String get libraryStandardGrid => '標準グリッド';
+
+  @override
+  String libraryStars(Object star) {
+    return '$star つ星';
+  }
+
+  @override
+  String librarySucceededFailed(Object success, Object failed) {
+    return '成功 $success 曲、失敗 $failed 曲。';
+  }
+
+  @override
+  String get librarySupportsMp3FlacM4aAac =>
+      'MP3・FLAC・M4A/AAC・OGG/Opus に対応しています。リモートソースや WAV/APE などはファイル書き戻し非対応です。';
+
+  @override
+  String get librarySuspectedFakeLossless => '偽ロスレスの疑い';
+
+  @override
+  String get librarySwitchLibrarySource => 'ライブラリソースを切り替え';
+
+  @override
+  String get libraryTapTheHeartOnAny => '曲の行や再生画面のハートをタップしてください';
+
+  @override
+  String get libraryTheLastScanFoundNo =>
+      '前回のスキャンでは破損・読み込み不可のファイルは見つかりませんでした。ファイル変更後に再スキャンできます。';
+
+  @override
+  String get libraryThisChangesTheAudioFile =>
+      'この操作はライブラリだけでなく音声ファイル自体を変更します。\n\n書き込み前に同じフォルダへ <ファイル名>.lekis-tags-backup.json として元のタグをバックアップし、一時ファイル経由のアトミック置換を行います。失敗時は自動復元を試みます。';
+
+  @override
+  String libraryThisQueuesTheLikedSongs(Object total) {
+    return 'お気に入り $total 曲をダウンロードキューに追加します。端末に保存済みの曲はスキップされます。';
+  }
+
+  @override
+  String get libraryTrack => 'トラック番号';
+
+  @override
+  String libraryTrack2(Object id, Object errorKind) {
+    return 'トラック #$id · $errorKind';
+  }
+
+  @override
+  String libraryTrack3(Object error) {
+    return 'トラック番号：$error';
+  }
+
+  @override
+  String get libraryTrackMustBeN1N9999 => 'トラック番号は 1〜9999 で入力してください';
+
+  @override
+  String libraryTrackRestoredFromBackup(Object id) {
+    return 'トラック #$id · バックアップから復元済み';
+  }
+
+  @override
+  String get libraryTrackSources => '曲のソース';
+
+  @override
+  String libraryTrackWritten(Object id) {
+    return 'トラック #$id · 書き込み完了';
+  }
+
+  @override
+  String libraryTracks(Object trackCount) {
+    return '$trackCount 曲';
+  }
+
+  @override
+  String libraryTracksInLibrary(Object tracks) {
+    return 'ライブラリ内 $tracks 曲';
+  }
+
+  @override
+  String get libraryTryAgain => '再試行';
+
+  @override
+  String get libraryUndo => '元に戻す';
+
+  @override
+  String get libraryUnknownTitle => '不明なタイトル';
+
+  @override
+  String get libraryUnlike => 'お気に入り解除';
+
+  @override
+  String get libraryUnreachable => '現在アクセス不可';
+
+  @override
+  String get libraryUnreadableFiles => '破損 / 読み込み不可';
+
+  @override
+  String libraryView(Object current) {
+    return '表示：$current';
+  }
+
+  @override
+  String libraryWillRemoveLowerQualityCopies(Object length, Object totalBytes) {
+    return '以下の低音質コピー $length 件（約 $totalBytes）を削除します：';
+  }
+
+  @override
+  String get libraryWrite => '書き込む';
+
+  @override
+  String get libraryWriteFailed => '書き込み失敗';
+
+  @override
+  String get libraryWriteFailed2 => '書き込みに失敗しました';
+
+  @override
+  String get libraryWriteToAudioFile => '音声ファイルに書き込みますか？';
+
+  @override
+  String get libraryWriteToFile => 'ファイルに書き込む';
+
+  @override
+  String get libraryWrittenToFile => 'ファイルに書き込みました';
+
+  @override
+  String libraryYear(Object error) {
+    return '年：$error';
+  }
+
+  @override
+  String get libraryYearMustBeN1000N9999 => '年は 1000〜9999 で入力してください';
+
+  @override
+  String get libraryYourLibraryIsEmpty => 'ライブラリは空です';
+
+  @override
+  String librarytext(Object failed, Object detail) {
+    return '$failed：$detail';
+  }
+
+  @override
+  String miniPlayerMuteScrollToAdjust(Object volume) {
+    return 'ミュート · $volume%（スクロールで音量調整）';
+  }
+
+  @override
+  String get miniPlayerRemoveFromLiked => 'お気に入りから削除';
+
+  @override
+  String get miniPlayerShowPanoramicCover => 'パノラマカバーを表示';
+
+  @override
+  String get miniPlayerShowSquareCover => '正方形カバーに戻す';
+
+  @override
+  String get miniPlayerUnmuteScrollToAdjust => 'ミュート解除（スクロールで音量調整）';
+
+  @override
+  String get nowPlayingAiTranslateLyricsHoldFor => 'AI 歌詞翻訳（長押しで言語・設定）';
+
+  @override
+  String nowPlayingAiTranslationFailedConfigureIn(Object reason) {
+    return 'AI 翻訳に失敗しました（設定 → 詳細設定 → AI 歌詞翻訳で確認）：$reason';
+  }
+
+  @override
+  String get nowPlayingAlbumOptional => 'アルバム（任意）';
+
+  @override
+  String get nowPlayingAlsoApplyToTheEntire => 'アルバム全体にも適用';
+
+  @override
+  String get nowPlayingApply => '適用';
+
+  @override
+  String get nowPlayingArtistOptional => 'アーティスト（任意）';
+
+  @override
+  String nowPlayingArtworkSearchFailed(Object e) {
+    return 'アートワーク検索に失敗しました：$e';
+  }
+
+  @override
+  String get nowPlayingBackToArtwork => 'アートワークに戻る';
+
+  @override
+  String get nowPlayingBackToCurrent => '再生中の位置に戻る';
+
+  @override
+  String get nowPlayingBackToStandardPlayer => '通常プレーヤーに戻る';
+
+  @override
+  String get nowPlayingBacking => 'コーラス';
+
+  @override
+  String get nowPlayingChangeAudioSource => 'ソースを手動変更';
+
+  @override
+  String nowPlayingChars(Object length) {
+    return '$length 文字';
+  }
+
+  @override
+  String get nowPlayingChooseAnArtist => 'アーティストを選択';
+
+  @override
+  String get nowPlayingChorus => 'コーラス';
+
+  @override
+  String nowPlayingCopyFailed(Object e) {
+    return 'コピーに失敗しました：$e';
+  }
+
+  @override
+  String get nowPlayingCopyLyrics => '歌詞をコピー';
+
+  @override
+  String get nowPlayingCopyTrackInfo => '曲情報をコピー';
+
+  @override
+  String get nowPlayingCouldNotLoadLyricsVersions =>
+      '歌詞バージョンを読み込めませんでした。再試行してください。';
+
+  @override
+  String get nowPlayingCouldNotSwitchLyricsPlease =>
+      '歌詞の切り替えに失敗しました。再試行してください。';
+
+  @override
+  String get nowPlayingCoverArt => 'アートワーク';
+
+  @override
+  String get nowPlayingCoverWall => 'カバーウォール';
+
+  @override
+  String get nowPlayingCurrentCoverSet => '現在のカバー設定済み';
+
+  @override
+  String get nowPlayingEditArtwork => 'アートワークを編集';
+
+  @override
+  String get nowPlayingEditLyrics => '歌詞を編集';
+
+  @override
+  String get nowPlayingEmbedded => '埋め込み歌詞';
+
+  @override
+  String get nowPlayingExclusiveModeBypassesTheSystem => '排他モード：システムミキサーをバイパス';
+
+  @override
+  String get nowPlayingExistingVersions => '既存のバージョン';
+
+  @override
+  String nowPlayingFailedToAdjustLyricsOffset(Object e) {
+    return '歌詞オフセットの調整に失敗しました：$e';
+  }
+
+  @override
+  String nowPlayingFailedToCopyLyrics(Object e) {
+    return '歌詞のコピーに失敗しました：$e';
+  }
+
+  @override
+  String get nowPlayingFailedToLoadCoverWall => 'カバーウォールの読み込みに失敗しました';
+
+  @override
+  String nowPlayingFailedToOpenArtist(Object error) {
+    return 'アーティストを開けませんでした：$error';
+  }
+
+  @override
+  String get nowPlayingFetchEditArtwork => 'アートワークを取得・編集';
+
+  @override
+  String get nowPlayingFindLyricsVersions => '歌詞バージョンを検索';
+
+  @override
+  String get nowPlayingFormat => '形式';
+
+  @override
+  String get nowPlayingGlobalOffset => '全体オフセット';
+
+  @override
+  String get nowPlayingHideAiTranslationHoldFor => 'AI 翻訳を隠す（長押しでメニュー）';
+
+  @override
+  String get nowPlayingHideCoverWall => 'カバーウォールを隠す';
+
+  @override
+  String get nowPlayingImageUrl => '画像 URL';
+
+  @override
+  String get nowPlayingLyricsAreNotSyncedWith => '歌詞は再生と同期していません';
+
+  @override
+  String get nowPlayingLyricsContent => '歌詞の内容';
+
+  @override
+  String get nowPlayingLyricsContentCannotBeEmpty => '歌詞を入力してください';
+
+  @override
+  String get nowPlayingLyricsCopied => '歌詞をコピーしました';
+
+  @override
+  String get nowPlayingLyricsLookupFailedCheckYour =>
+      '歌詞の検索に失敗しました。ネットワーク接続を確認して再試行してください。';
+
+  @override
+  String get nowPlayingLyricsN0N5sEarlier => '歌詞を 0.5 秒早く';
+
+  @override
+  String get nowPlayingLyricsN0N5sLater => '歌詞を 0.5 秒遅く';
+
+  @override
+  String nowPlayingLyricsOffset(Object label) {
+    return '歌詞オフセット $label';
+  }
+
+  @override
+  String get nowPlayingLyricsPreview => '歌詞プレビュー';
+
+  @override
+  String get nowPlayingLyricsSourceIsBusyPlease =>
+      '歌詞ソースが混雑しています。しばらくしてから再試行してください。';
+
+  @override
+  String get nowPlayingLyricsVersionsRefreshedYourCurrent =>
+      '歌詞バージョンを更新しました。現在の選択は維持されています。';
+
+  @override
+  String get nowPlayingLyricsWillAppearOncePlayback => '再生を開始するとここに歌詞が表示されます';
+
+  @override
+  String get nowPlayingManual => '手動編集';
+
+  @override
+  String get nowPlayingMoreActions => 'その他の操作';
+
+  @override
+  String get nowPlayingN00N01N00FirstLine => '[00:01.00]1行目\n[00:05.00]2行目';
+
+  @override
+  String get nowPlayingNetease => 'NetEase';
+
+  @override
+  String nowPlayingNext(Object text) {
+    return '次 · $text';
+  }
+
+  @override
+  String get nowPlayingNext2 => '次の曲';
+
+  @override
+  String get nowPlayingNoAlbumsInLibraryYet => 'ライブラリにアルバムがありません';
+
+  @override
+  String get nowPlayingNoAutomaticMatchSelectA =>
+      '自動一致する歌詞が見つかりませんでした。候補があれば下から選択してください。';
+
+  @override
+  String get nowPlayingNoCoverYet => 'カバーがありません';
+
+  @override
+  String get nowPlayingNoEnabledSourcePlugins => '有効なソースプラグインがありません';
+
+  @override
+  String get nowPlayingNoLyricsForThisTrack => 'この曲の歌詞はありません';
+
+  @override
+  String get nowPlayingNoLyricsSelectedCheckAvailable =>
+      '歌詞が選択されていません。候補バージョンを確認するか再検索してください。';
+
+  @override
+  String get nowPlayingNoMatchingCoversFoundTry =>
+      '一致するオンラインカバーが見つかりませんでした。キーワードを変更するかローカル画像をアップロードしてください。';
+
+  @override
+  String get nowPlayingNoMatchingVersions => '条件に一致するバージョンがありません';
+
+  @override
+  String get nowPlayingNoPlayableMatches => '再生可能な候補がありません';
+
+  @override
+  String get nowPlayingNowPlaying => '再生中';
+
+  @override
+  String get nowPlayingOnline => 'オンライン歌詞';
+
+  @override
+  String get nowPlayingPasteImageUrl => '画像 URL を貼り付け';
+
+  @override
+  String get nowPlayingPasteLrcEnhancedLrcTtml =>
+      'LRC・拡張 LRC・TTML またはプレーンテキストを貼り付けてください。保存後「手動」バージョンとして即時反映されます。';
+
+  @override
+  String get nowPlayingPlainText => 'プレーンテキスト';
+
+  @override
+  String nowPlayingPlayAlbum(Object title) {
+    return 'アルバム「$title」を再生';
+  }
+
+  @override
+  String get nowPlayingPositiveValuesMakeLyricsAppear =>
+      '正の値で歌詞の表示が早くなります（LRC の [offset:] と同じ仕様）。';
+
+  @override
+  String get nowPlayingPreview => '試聴';
+
+  @override
+  String get nowPlayingPreviewArtwork => 'アートワークをプレビュー';
+
+  @override
+  String get nowPlayingPreviewLyrics => '歌詞をプレビュー';
+
+  @override
+  String get nowPlayingPreviewing => '試聴中';
+
+  @override
+  String get nowPlayingPrevious => '前の曲';
+
+  @override
+  String nowPlayingQueue(Object queueLength) {
+    return '再生キュー（$queueLength 曲）';
+  }
+
+  @override
+  String nowPlayingRateStars(Object rating) {
+    return '評価（$rating つ星）';
+  }
+
+  @override
+  String nowPlayingRatingStars(Object rating) {
+    return '評価：$rating つ星';
+  }
+
+  @override
+  String get nowPlayingReTranslate => '再翻訳';
+
+  @override
+  String get nowPlayingRememberSource => 'このソースを記憶';
+
+  @override
+  String get nowPlayingResetLyricsOffset => '歌詞オフセットをリセット';
+
+  @override
+  String get nowPlayingRetryLookup => '再検索';
+
+  @override
+  String get nowPlayingSavedSource => '記憶済みのソース';
+
+  @override
+  String get nowPlayingSearchByTitleAndArtist => '曲名とアーティストで検索';
+
+  @override
+  String get nowPlayingSearchFailedRetry => '検索に失敗しました。再試行';
+
+  @override
+  String get nowPlayingSearchOnlineCovers => 'オンラインカバーを検索';
+
+  @override
+  String get nowPlayingSearchOnlineCoversUploadA =>
+      'オンラインカバー検索、ローカル画像のアップロード、または URL 貼り付けに対応。ローカルキャッシュのみに保存し音声ファイルは変更しません。';
+
+  @override
+  String get nowPlayingSearchVersions => 'バージョンを検索';
+
+  @override
+  String get nowPlayingSearchingForLyrics => '歌詞を検索中…';
+
+  @override
+  String get nowPlayingShowAiTranslationHoldFor => 'AI 翻訳を表示（長押しでメニュー）';
+
+  @override
+  String get nowPlayingSidecar => 'サイドカーファイル';
+
+  @override
+  String get nowPlayingSomethingWentWrongWhileFetching => '歌詞の取得中に問題が発生しました';
+
+  @override
+  String get nowPlayingSongTitle => '曲名';
+
+  @override
+  String nowPlayingSpeedABLoopChapters(Object speedTag) {
+    return '再生速度（$speedTag×）・A-Bリピート・チャプター';
+  }
+
+  @override
+  String get nowPlayingSpeedABLoopChapters2 => '再生速度・A-Bリピート・チャプター';
+
+  @override
+  String get nowPlayingSpeedPlaybackToolsTapTo =>
+      '再生速度・再生ツール（タップで速度調整・無音スキップ・チャプター表示）';
+
+  @override
+  String get nowPlayingTapToPlayOrPause => 'タップで再生/一時停止、左右スワイプで曲送り、長押しでキューを開く';
+
+  @override
+  String get nowPlayingThisLyricsVersionCannotBe => 'この歌詞バージョンはプレビューできません。';
+
+  @override
+  String get nowPlayingTitle => 'タイトル';
+
+  @override
+  String get nowPlayingTitleOrArtist => '曲名またはアーティスト';
+
+  @override
+  String get nowPlayingTrackDial => 'トラックダイヤル';
+
+  @override
+  String get nowPlayingTrackInfoCopied => '曲情報をコピーしました';
+
+  @override
+  String nowPlayingTrackSource(Object quality) {
+    return '曲のソースを表示：$quality';
+  }
+
+  @override
+  String nowPlayingTranslatedCached(Object model) {
+    return '翻訳完了（$model・キャッシュ済み）';
+  }
+
+  @override
+  String get nowPlayingTranslationSettings => 'AI 翻訳設定…';
+
+  @override
+  String get nowPlayingUploadImage => 'ローカル画像をアップロード';
+
+  @override
+  String get nowPlayingUseDefault => 'デフォルトに戻す';
+
+  @override
+  String get nowPlayingUseThisCover => 'このカバーを使用';
+
+  @override
+  String nowPlayingViewAlbum(Object album) {
+    return 'アルバム「$album」を表示';
+  }
+
+  @override
+  String nowPlayingViewArtist(Object artistNames) {
+    return 'アーティスト「$artistNames」を表示';
+  }
+
+  @override
+  String get nowPlayingViewSources => 'ソースを表示';
+
+  @override
+  String get nowPlayingWordByWord => '文字単位';
+
+  @override
+  String get playerAddToQueue => '再生キューに追加';
+
+  @override
+  String get playerAfterCurrent => '現在の曲の次';
+
+  @override
+  String get playerCheckingQueue => 'キューを確認中';
+
+  @override
+  String get playerClearFilter => 'フィルターをクリア';
+
+  @override
+  String get playerClearQueue => 'キューをクリア';
+
+  @override
+  String get playerClearTheQueue => '再生キューを空にしますか？';
+
+  @override
+  String get playerClearUpcoming => '次の曲以降をクリア';
+
+  @override
+  String get playerClearUpcomingTracks => '未再生の曲をクリアしますか？';
+
+  @override
+  String playerClearedWithFailures(Object failed) {
+    return 'クリアしました（$failed 曲失敗）';
+  }
+
+  @override
+  String get playerCloseQueue => 'キューを閉じる';
+
+  @override
+  String playerCopiedFirstOfTracks(Object limit, Object length) {
+    return '先頭 $limit 曲（全 $length 曲）をコピーしました';
+  }
+
+  @override
+  String playerCopiedQueueTracks(Object length) {
+    return 'キューの $length 曲をコピーしました';
+  }
+
+  @override
+  String get playerCopyQueue => 'キューをコピー';
+
+  @override
+  String get playerCouldNotOpenTheVideo => '動画を開けませんでした。しばらくしてから再試行してください';
+
+  @override
+  String get playerCouldntAddToQueue => 'キューに追加できませんでした';
+
+  @override
+  String playerCustom(Object displayLabel) {
+    return 'カスタム（$displayLabel）…';
+  }
+
+  @override
+  String get playerCustomDuration => 'カスタム時間…';
+
+  @override
+  String get playerCustomSleepTimer => 'カスタムスリープタイマー';
+
+  @override
+  String get playerDeleted => '（削除済み）';
+
+  @override
+  String get playerDisableExclusiveMode => '排他モードをオフ';
+
+  @override
+  String get playerDragToReorder => 'ドラッグで並べ替え';
+
+  @override
+  String get playerDurationMinutesN1N480 => 'タイマー時間（分、1〜480）';
+
+  @override
+  String get playerEnableExclusiveMode => '排他モードをオン';
+
+  @override
+  String get playerEnableSmartShuffle => 'スマートシャッフルをオン';
+
+  @override
+  String get playerEndOfTrack => 'この曲の終了時';
+
+  @override
+  String get playerExtendN15Min => '15 分延長';
+
+  @override
+  String get playerExtendN5Min => '5 分延長';
+
+  @override
+  String playerFailedToCheckQueue(Object e) {
+    return 'キューの確認に失敗しました：$e';
+  }
+
+  @override
+  String playerFailedToClearQueue(Object e) {
+    return 'キューのクリアに失敗しました：$e';
+  }
+
+  @override
+  String playerFailedToCopyQueue(Object e) {
+    return 'キューのコピーに失敗しました：$e';
+  }
+
+  @override
+  String get playerFailedToLoadQueue => 'キューの読み込みに失敗しました';
+
+  @override
+  String get playerFailedToLoadQueueRetry => 'キューを読み込めませんでした。再試行';
+
+  @override
+  String playerFailedToOpenAlbum(Object e) {
+    return 'アルバムを開けませんでした：$e';
+  }
+
+  @override
+  String playerFailedToOpenArtist(Object e) {
+    return 'アーティストを開けませんでした：$e';
+  }
+
+  @override
+  String playerFailedToReadQueue(Object error) {
+    return 'キューを読み込めませんでした：$error';
+  }
+
+  @override
+  String playerFailedToSavePlaylist(Object e) {
+    return 'プレイリストの保存に失敗しました：$e';
+  }
+
+  @override
+  String playerFailedToShuffleQueue(Object e) {
+    return 'キューのシャッフルに失敗しました：$e';
+  }
+
+  @override
+  String get playerFailedToSwitchOutputDevice => '出力デバイスの切り替えに失敗しました';
+
+  @override
+  String get playerFailedToSwitchOutputMode => '出力モードの切り替えに失敗しました';
+
+  @override
+  String get playerFilterQueue => 'キューを絞り込み';
+
+  @override
+  String get playerFindInQueue => 'キュー内を検索';
+
+  @override
+  String get playerForwardN30Seconds => '30 秒早送り';
+
+  @override
+  String get playerFullscreenStageF11 => 'フルスクリーンステージ (F11)';
+
+  @override
+  String get playerJumpToNowPlaying => '再生中の曲へ移動';
+
+  @override
+  String playerM(Object minutes) {
+    return '$minutes分';
+  }
+
+  @override
+  String playerMin(Object mins) {
+    return '$mins 分';
+  }
+
+  @override
+  String get playerMin2 => '分';
+
+  @override
+  String playerMin3(Object m) {
+    return '$m 分';
+  }
+
+  @override
+  String get playerMiniPlayerTapToOpen => 'ミニプレーヤー：タップで再生画面を開く、左右スワイプで曲送り';
+
+  @override
+  String get playerMoveDown => '下へ移動';
+
+  @override
+  String get playerMoveToBottom => '最後尾へ移動';
+
+  @override
+  String get playerMoveToNext => '次の曲へ移動';
+
+  @override
+  String get playerMoveToTop => '先頭へ移動';
+
+  @override
+  String get playerMoveUp => '上へ移動';
+
+  @override
+  String get playerN15Min => '15 分';
+
+  @override
+  String get playerN30Min => '30 分';
+
+  @override
+  String get playerN60Min => '60 分';
+
+  @override
+  String get playerN90Min => '90 分';
+
+  @override
+  String get playerNoDuplicateQueueTracks => 'キューに重複した曲はありません';
+
+  @override
+  String get playerNoMatchingTracks => '一致する曲がありません';
+
+  @override
+  String get playerNoTracksCouldBeSaved => '保存できる曲がありません';
+
+  @override
+  String get playerNoUpcomingTracks => '未再生の曲がありません';
+
+  @override
+  String get playerNoVideoForThisTrack => 'この曲に動画はありません';
+
+  @override
+  String get playerNotEnoughUpcomingTracks => '未再生の曲が足りません';
+
+  @override
+  String get playerOpenInBrowser => 'ブラウザで開く';
+
+  @override
+  String get playerOpenNowPlaying => '再生画面を開く';
+
+  @override
+  String get playerOpenVideoInBrowser => 'ブラウザで動画を開く';
+
+  @override
+  String get playerPlayNext => '次に再生';
+
+  @override
+  String get playerPlaybackProgress => '再生位置';
+
+  @override
+  String get playerQueueActions => 'キュー操作';
+
+  @override
+  String get playerQueueChangedSelectTheTrack => 'キューが変更されました。曲をもう一度選択してください';
+
+  @override
+  String get playerQueueInfo => 'キュー情報';
+
+  @override
+  String get playerQueueIsEmpty => 'キューは空です';
+
+  @override
+  String get playerRandomShuffleTapToTurn => '通常シャッフル（タップでオフ）';
+
+  @override
+  String get playerRemoveDuplicateTracks => '重複した曲を削除しますか？';
+
+  @override
+  String get playerRemoveFromQueue => 'キューから削除';
+
+  @override
+  String playerRemovedDuplicateEntries(Object removed) {
+    return '重複した $removed 件を削除しました';
+  }
+
+  @override
+  String playerRemovedFailed(Object removed, Object failed) {
+    return '$removed 件を削除（$failed 件失敗）';
+  }
+
+  @override
+  String get playerRepeatAll => '全曲リピート';
+
+  @override
+  String get playerRepeatAllTapForRepeat => '全曲リピート（タップで1曲リピート）';
+
+  @override
+  String get playerRepeatOneTapToTurn => '1曲リピート（タップでオフ）';
+
+  @override
+  String get playerReplayN10Seconds => '10 秒巻き戻し';
+
+  @override
+  String playerSavedTracksTo(Object saved, Object name) {
+    return '$saved 曲を「$name」に保存しました';
+  }
+
+  @override
+  String playerSavedTracksToFailed(Object saved, Object name, Object failed) {
+    return '$saved 曲を「$name」に保存しました（$failed 曲失敗）';
+  }
+
+  @override
+  String get playerShuffle => 'シャッフル';
+
+  @override
+  String get playerShuffleUpcoming => '次の曲以降をシャッフル';
+
+  @override
+  String get playerShuffleUpcomingTracks => '未再生の曲をシャッフルしますか？';
+
+  @override
+  String playerShuffledTracks(Object count) {
+    return '$count 曲をシャッフルしました';
+  }
+
+  @override
+  String playerShuffledWithFailures(Object failed) {
+    return 'シャッフルしました（$failed 曲失敗）';
+  }
+
+  @override
+  String playerSleepTimer(Object displayLabel) {
+    return 'スリープタイマー：$displayLabel';
+  }
+
+  @override
+  String get playerSleepTimer2 => 'スリープタイマー';
+
+  @override
+  String playerSleepTimerAboutMinLeft(Object displayLabel, Object minutes) {
+    return 'スリープタイマー：$displayLabel（残り約 $minutes 分）';
+  }
+
+  @override
+  String get playerSmartShuffleTapForRandom => 'スマートシャッフル（タップで通常シャッフル）';
+
+  @override
+  String get playerStart => '開始';
+
+  @override
+  String get playerSystemDefault => 'システム既定';
+
+  @override
+  String get playerTheInAppPlayerIs => 'アプリ内プレーヤーが利用できないため、ブラウザで開きました';
+
+  @override
+  String get playerTheQueueAndCurrentPlayback => 'キューと現在の再生が停止します。';
+
+  @override
+  String playerThisRandomlyReordersTheTracks(Object count) {
+    return '現在の曲より後の $count 曲をランダムに並べ替えます。再生は継続します。';
+  }
+
+  @override
+  String playerThisRemovesDuplicateEntriesKeeping(Object length) {
+    return '重複している $length 件を削除し、各曲の最初の項目を残します。再生中の曲は削除されません。';
+  }
+
+  @override
+  String playerThisRemovesTheTracksAfter(Object count) {
+    return '現在の曲より後の $count 曲を削除します。再生は継続します。';
+  }
+
+  @override
+  String get playerThisTrackHasNoAlbum => 'この曲にはアルバム情報がありません';
+
+  @override
+  String get playerTotalTime => '合計時間';
+
+  @override
+  String get playerTotalTracks => '合計曲数';
+
+  @override
+  String playerTracks(Object total) {
+    return '$total 曲';
+  }
+
+  @override
+  String playerTracks2(Object upcoming, Object upcomingMs) {
+    return '$upcoming 曲 · $upcomingMs';
+  }
+
+  @override
+  String playerTracks3(Object length) {
+    return '$length 曲';
+  }
+
+  @override
+  String get playerUpcomingTracksCleared => '未再生の曲をクリアしました';
+
+  @override
+  String get playerVideoOpenedInTheApp => 'アプリ内で動画を開きました';
+
+  @override
+  String playerVolume(Object v) {
+    return '音量 $v%';
+  }
+
+  @override
+  String get playerWatchVideo => '動画を見る';
+
+  @override
+  String get playlistAutoDetect => '自動判別';
+
+  @override
+  String get playlistBetween => '範囲内';
+
+  @override
+  String get playlistBitDepth => 'ビット深度';
+
+  @override
+  String get playlistBitrateKbps => 'ビットレート（kbps）';
+
+  @override
+  String get playlistChooseAFileOrPaste => 'ファイルを選択するか、エクスポート内容を貼り付けてください';
+
+  @override
+  String get playlistChooseFile2 => 'ファイルを選択';
+
+  @override
+  String get playlistCodec => 'コーデック';
+
+  @override
+  String get playlistContains => '次を含む';
+
+  @override
+  String playlistCouldntLoadRules(Object e) {
+    return 'ルールを読み込めませんでした：$e';
+  }
+
+  @override
+  String playlistCouldntReadFile(Object e) {
+    return 'ファイルを読み込めませんでした：$e';
+  }
+
+  @override
+  String get playlistDateAdded => '追加日時';
+
+  @override
+  String playlistDeselectListedEntries(Object visibleCount) {
+    return '表示中の $visibleCount 件を選択解除';
+  }
+
+  @override
+  String get playlistDoesNotContain => '次を含まない';
+
+  @override
+  String get playlistDurationMs => '再生時間（ミリ秒）';
+
+  @override
+  String get playlistEditFullPlaylist => 'プレイリスト全体を編集';
+
+  @override
+  String get playlistEquals => '等しい';
+
+  @override
+  String get playlistExportFormat2 => 'エクスポート形式';
+
+  @override
+  String playlistFailedToReadFile(Object e) {
+    return 'ファイルの読み込みに失敗しました：$e';
+  }
+
+  @override
+  String get playlistFallbackPlaylistNameForCsv => '予備プレイリスト名（CSV・無題時）';
+
+  @override
+  String get playlistFolderActions => 'フォルダ操作';
+
+  @override
+  String get playlistGreaterOrEqual => '以上';
+
+  @override
+  String get playlistGreaterThan => 'より大きい';
+
+  @override
+  String get playlistImportComplete => 'プレイリストのインポート完了';
+
+  @override
+  String get playlistImportItunesSpotify => 'iTunes / Spotify をインポート';
+
+  @override
+  String get playlistImportItunesSpotifyPlaylists =>
+      'iTunes / Spotify プレイリストをインポート';
+
+  @override
+  String playlistImportedPlaylistSMatchedTracks(
+    Object length,
+    Object totalMatched,
+    Object totalTracks,
+    Object overallRate,
+  ) {
+    return '$length 件のプレイリストをインポートしました（一致：$totalMatched / $totalTracks 曲、$overallRate%）。';
+  }
+
+  @override
+  String get playlistIn => 'いずれかに一致';
+
+  @override
+  String get playlistLastPlayed => '最終再生日時';
+
+  @override
+  String get playlistLessOrEqual => '以下';
+
+  @override
+  String get playlistLessThan => 'より小さい';
+
+  @override
+  String get playlistLoved => 'お気に入り';
+
+  @override
+  String get playlistMatchImport => '照合してインポート';
+
+  @override
+  String get playlistMatchesTracksAgainstYourLibrary =>
+      '曲名・アーティスト・アルバム・再生時間でライブラリと自動照合します。iTunes XML・Spotify JSON・Exportify CSV に対応。';
+
+  @override
+  String get playlistMatching => '照合中…';
+
+  @override
+  String playlistMergedFailed(Object added, Object failed) {
+    return '$added 曲を統合（$failed 曲失敗）';
+  }
+
+  @override
+  String playlistMergedTracks(Object added) {
+    return '$added 曲を統合しました';
+  }
+
+  @override
+  String get playlistMoveToFolder => 'フォルダへ移動';
+
+  @override
+  String get playlistNewFolder => '新しいフォルダ';
+
+  @override
+  String get playlistNewPlaylistFolder => '新しいプレイリストフォルダ';
+
+  @override
+  String get playlistNoPlaylistsInThisFolder => 'このフォルダにプレイリストはありません';
+
+  @override
+  String get playlistNotEquals => '等しくない';
+
+  @override
+  String get playlistNotIn => 'いずれにも不一致';
+
+  @override
+  String get playlistOnlineCollections => 'オンラインコレクション';
+
+  @override
+  String get playlistOpenFirstPlaylist => '最初のプレイリストを開く';
+
+  @override
+  String get playlistPasteClipboard => 'クリップボードから貼り付け';
+
+  @override
+  String get playlistPickAXmlJsonCsv =>
+      '.xml / .json / .csv ファイルを選択するか、テキストを貼り付けてください…';
+
+  @override
+  String get playlistPickItunesSpotifyExportFile =>
+      'iTunes / Spotify エクスポートファイルを選択';
+
+  @override
+  String get playlistPlayCount => '再生回数';
+
+  @override
+  String get playlistQualityScore => '音質スコア';
+
+  @override
+  String get playlistRating => '評価';
+
+  @override
+  String playlistRemovedEntries(Object removed) {
+    return '$removed 件を削除しました';
+  }
+
+  @override
+  String playlistRemovedMissingEntries(Object removed) {
+    return '見つからない $removed 件を削除しました';
+  }
+
+  @override
+  String get playlistRenameFolder => 'フォルダ名を変更';
+
+  @override
+  String get playlistRootNoFolder => 'ルート（フォルダ外）';
+
+  @override
+  String get playlistSampleRateHz => 'サンプルレート（Hz）';
+
+  @override
+  String playlistSavedTracksTo(Object saved, Object name) {
+    return '$saved 曲を「$name」に保存しました';
+  }
+
+  @override
+  String playlistSavedTracksToFailed(Object saved, Object name, Object failed) {
+    return '$saved 曲を「$name」に保存しました（$failed 曲失敗）';
+  }
+
+  @override
+  String playlistSelectAllListedEntries(Object visibleCount) {
+    return '表示中の $visibleCount 件をすべて選択';
+  }
+
+  @override
+  String playlistSelected(Object count) {
+    return '$count 件選択中';
+  }
+
+  @override
+  String playlistUnmatched(Object length) {
+    return '未一致の曲（$length 曲）：';
+  }
+
+  @override
+  String get pluginAllInstalledPluginsAreUp => 'インストール済みのプラグインはすべて最新です。';
+
+  @override
+  String get pluginAllowAndroidExtension => 'Android 拡張機能の実行を許可';
+
+  @override
+  String pluginAllowRunning(Object program) {
+    return '$program の実行を許可';
+  }
+
+  @override
+  String get pluginAndroidNativeExtension => 'Android ネイティブ拡張機能';
+
+  @override
+  String get pluginBack => '戻る';
+
+  @override
+  String get pluginBrowseSource => 'ソースを閲覧';
+
+  @override
+  String get pluginBrowseSourceCatalogs => 'ソースカタログを閲覧';
+
+  @override
+  String pluginCheckFailed(Object error) {
+    return '確認に失敗しました：$error';
+  }
+
+  @override
+  String get pluginCheckPluginUpdates => 'プラグインの更新を確認';
+
+  @override
+  String get pluginCheckingCatalogVersions => 'カタログのバージョンを確認中…';
+
+  @override
+  String get pluginClipboardIsEmpty => 'クリップボードは空です';
+
+  @override
+  String get pluginConfirmImport => 'インポートを確定';
+
+  @override
+  String get pluginCopiedLekisRuleShareCode => 'lekis://rule/ 共有コードをコピーしました';
+
+  @override
+  String get pluginCopiedRuleJson => 'ルール JSON をコピーしました';
+
+  @override
+  String get pluginCopyRuleJson => 'ルール JSON をコピー';
+
+  @override
+  String get pluginCopyShareCode => '共有コードをコピー';
+
+  @override
+  String get pluginCreateDeclarativeRule => '宣言型ルールを作成';
+
+  @override
+  String get pluginDeclarativeRule => '宣言型ルール';
+
+  @override
+  String get pluginDeclarativeRulesRunZeroArbitrary =>
+      '宣言型ルールは任意コードを実行せず、すべての通信は下の許可済み HTTPS ドメインのみに厳格に制限されます。';
+
+  @override
+  String get pluginDesktopOnlyInstallTheProgram =>
+      'デスクトップ専用です。先にこのプログラムをインストールしてください。許可するとローカルファイルとネットワークにアクセスできます。';
+
+  @override
+  String get pluginEd25519Signed => 'Ed25519 署名済み';
+
+  @override
+  String get pluginEditRule => 'ルールを編集';
+
+  @override
+  String get pluginEnableAMusicSourceIn => 'プラグイン設定で音楽ソースを有効にすると、ここで閲覧できます。';
+
+  @override
+  String get pluginEnterASongOrArtist => 'テストする曲名またはアーティストを入力…';
+
+  @override
+  String get pluginFormatJson => 'JSON を整形';
+
+  @override
+  String get pluginImportCommunityRule => 'コミュニティルールをインポート';
+
+  @override
+  String get pluginInstalledImportWillOverwrite => 'インストール済み — インポートで上書きされます';
+
+  @override
+  String get pluginInvalidSignature => '無効な署名';
+
+  @override
+  String get pluginLoadMore => 'さらに読み込む';
+
+  @override
+  String get pluginMetadata => 'メタデータ';
+
+  @override
+  String get pluginMygoCompatibilitySearchPublicCollections =>
+      'MyGO 互換プラグイン：検索・公開コレクション閲覧・直接音声再生に対応。Web ログイン・リモート再生・バックグラウンド変換は非対応です。';
+
+  @override
+  String get pluginNativeCodeHasTheSame =>
+      'ネイティブコードはアプリと同等の権限（アプリデータおよびネットワークへのアクセス）を持ち、ドメイン制限を受けません。信頼できるプラグインのみ許可してください。オフにすると以降の呼び出しを遮断しますが、実行中の処理は継続する場合があります。';
+
+  @override
+  String get pluginNoCodeTheme => 'ノーコード（テーマ）';
+
+  @override
+  String get pluginNoMusicHereYet => 'まだコンテンツがありません';
+
+  @override
+  String get pluginNoTracksMatched => '一致する曲はありませんでした。';
+
+  @override
+  String get pluginOpenACollectionFromA => 'ソース内のプレイリストやランキングを開くと購読できます。';
+
+  @override
+  String get pluginOrEnterATrackId => 'またはトラック ID を入力してストリーム解析をテスト…';
+
+  @override
+  String get pluginPasteFromClipboard => 'クリップボードから貼り付け';
+
+  @override
+  String get pluginPasteJsonLekisRuleShare =>
+      'JSON・lekis://rule/ 共有コードを貼り付けるか .json ファイルを選択';
+
+  @override
+  String pluginPasteThePublisherN32Byte(Object name) {
+    return '発行者の 32 バイト Ed25519 公開鍵（Base64）を貼り付けて $name の署名を検証します。';
+  }
+
+  @override
+  String get pluginPickJsonFile => '.json ファイルを選択';
+
+  @override
+  String get pluginPlaylistImporter => 'プレイリストインポーター';
+
+  @override
+  String get pluginPreviewPermissions => '権限をプレビュー';
+
+  @override
+  String get pluginRecheck => '再確認';
+
+  @override
+  String get pluginRefreshCollection => 'コレクションを更新';
+
+  @override
+  String pluginResultsTracksMs(Object length, Object latencyMs) {
+    return '検索結果：$length 曲（$latencyMs ms）';
+  }
+
+  @override
+  String get pluginRetryLoadingProcessPermission => 'プロセス権限の再読み込み';
+
+  @override
+  String get pluginRule => 'ルール';
+
+  @override
+  String get pluginRuleDraft => 'ルールの下書き';
+
+  @override
+  String get pluginRuleJsonLekisRuleShare =>
+      'ルール JSON / lekis://rule/... 共有コード / HTTPS .json URL';
+
+  @override
+  String get pluginRunSearchTest => '検索テストを実行';
+
+  @override
+  String get pluginRunsReadOnlySearchAnd =>
+      '読み取り専用の検索・ストリーム権限テストのみを実行し、ライブラリには書き込みません。';
+
+  @override
+  String get pluginScrobbler => 'Scrobble';
+
+  @override
+  String get pluginSearchTestFailed => '検索テストに失敗しました';
+
+  @override
+  String get pluginSignatureDidNotMatchUnsigned =>
+      '署名が一致しませんでした（未署名または公開鍵が異なります）。';
+
+  @override
+  String get pluginSignatureValidForThisPublic => '署名の検証に成功しました（この公開鍵と一致）。';
+
+  @override
+  String get pluginSignedUnverifiedKey => '署名あり（公開鍵未検証）';
+
+  @override
+  String get pluginSource => 'ソース';
+
+  @override
+  String get pluginSourceDisabledOrRemoved => 'ソースが無効または削除されています';
+
+  @override
+  String get pluginStreamResolutionFailed => 'ストリーム URL の解決に失敗しました';
+
+  @override
+  String get pluginStreamUrlVerified => 'ストリーム URL を検証しました';
+
+  @override
+  String get pluginSubscriptions => '購読中';
+
+  @override
+  String get pluginSupportsHttpsCatalogJsonIndex =>
+      'HTTPS の catalog.json / index.json、または GitHub の owner/repo 形式に対応';
+
+  @override
+  String get pluginTestRule => 'ルールをテスト';
+
+  @override
+  String get pluginTestSource => 'ソースをテスト';
+
+  @override
+  String get pluginTestStream => 'ストリームテスト';
+
+  @override
+  String get pluginUnsigned => '未署名';
+
+  @override
+  String get pluginUpdate => '更新';
+
+  @override
+  String get pluginUpdateUrlMustBeHttps => '更新 URL は有効な HTTPS である必要があります';
+
+  @override
+  String get pluginValidateSave => '検証して保存';
+
+  @override
+  String pluginVerificationFailed(Object e) {
+    return '検証に失敗しました：$e';
+  }
+
+  @override
+  String get pluginVerify => '検証';
+
+  @override
+  String get pluginVerifyEd25519Signature => 'Ed25519 署名を検証';
+
+  @override
+  String get pluginVideo => '動画再生';
+
+  @override
+  String get pluginVisualizer => 'ビジュアライザー';
+
+  @override
+  String podcastDaysAgo(Object days) {
+    return '$days 日前';
+  }
+
+  @override
+  String get podcastDownloadRemoveOffline => 'オフラインダウンロード / キャッシュ削除';
+
+  @override
+  String get podcastDownloadingEpisode => 'エピソードをダウンロード中…';
+
+  @override
+  String podcastEpisodeDownloadFailed(Object e) {
+    return 'エピソードのダウンロードに失敗しました：$e';
+  }
+
+  @override
+  String get podcastEpisodeDownloadedForOfflinePlay => 'エピソードをオフライン保存しました';
+
+  @override
+  String podcastH(Object hours) {
+    return '$hours時間';
+  }
+
+  @override
+  String podcastHM(Object hours, Object minutes) {
+    return '$hours時間$minutes分';
+  }
+
+  @override
+  String podcastLeft(Object position) {
+    return '残り $position';
+  }
+
+  @override
+  String podcastM(Object minutes) {
+    return '$minutes分';
+  }
+
+  @override
+  String get podcastOfflineEpisodeRemoved => 'オフライン音声を削除しました';
+
+  @override
+  String podcastPlayed2(Object position) {
+    return '$position まで再生済み';
+  }
+
+  @override
+  String podcastS(Object seconds) {
+    return '$seconds秒';
+  }
+
+  @override
+  String get podcastToday => '今日';
+
+  @override
+  String get podcastYesterday => '昨日';
+
+  @override
+  String get radioChina => '中国';
+
+  @override
+  String get radioChinese => '中国語';
+
+  @override
+  String get radioClearFilters => 'フィルターをクリア';
+
+  @override
+  String get radioDeleteCustomStation => 'カスタム放送局を削除';
+
+  @override
+  String get radioEnglish => '英語';
+
+  @override
+  String get radioFrench => 'フランス語';
+
+  @override
+  String get radioGerman => 'ドイツ語';
+
+  @override
+  String get radioItalian => 'イタリア語';
+
+  @override
+  String get radioJapanese => '日本語';
+
+  @override
+  String get radioKorean => '韓国語';
+
+  @override
+  String get radioOnlyHttpAndHttpsAre =>
+      'http:// と https:// のみ対応しています。認証情報は保存されません。';
+
+  @override
+  String get radioPortuguese => 'ポルトガル語';
+
+  @override
+  String get radioRemoveFromFavorites => 'お気に入りから削除';
+
+  @override
+  String get radioRussian => 'ロシア語';
+
+  @override
+  String get radioSpanish => 'スペイン語';
+
+  @override
+  String get radioSupportsASingleHttpHttps =>
+      '単一の http/https ストリーム URL または M3U / PLS プレイリストの貼り付けに対応します。';
+
+  @override
+  String get searchAlbumCatalogue => 'アルバムカタログ';
+
+  @override
+  String get searchAlbums => 'アルバムを検索';
+
+  @override
+  String get searchArtist => 'アーティスト';
+
+  @override
+  String get searchBrowseSource => 'ソースを閲覧';
+
+  @override
+  String get searchClearAll => 'すべてクリア';
+
+  @override
+  String get searchCouldNotOpenLink => 'リンクを開けませんでした';
+
+  @override
+  String get searchCouldNotRemoveTheCredential => '認証情報を削除できませんでした';
+
+  @override
+  String get searchCouldNotSaveTheCredential => '認証情報を保存できませんでした';
+
+  @override
+  String get searchEnterASongArtistOr => '曲名・アーティスト・曲の URL を入力してください。';
+
+  @override
+  String get searchEnterAnAlbumArtistAnd => 'アルバム・アーティスト・2文字の国コードを入力してください';
+
+  @override
+  String get searchFailedCheckTheToken =>
+      '検索に失敗しました。トークン・国コード・接続を確認してください（期限切れのトークンは更新が必要です）。';
+
+  @override
+  String searchFor(Object name, Object query) {
+    return '$name で「$query」を検索';
+  }
+
+  @override
+  String get searchIn => '検索対象';
+
+  @override
+  String get searchMarketEGSg => '国コード（例：JP）';
+
+  @override
+  String get searchNoAlbumsFound => 'アルバムが見つかりません';
+
+  @override
+  String searchNoResultsFor(Object query) {
+    return '「$query」に一致する結果はありません';
+  }
+
+  @override
+  String get searchOnThisDeviceTheToken =>
+      'このデバイスではトークンはメモリ上のみに保持され、ページを閉じると消去されます。';
+
+  @override
+  String get searchOnlineAlbumCatalogue => 'オンラインアルバムカタログ';
+
+  @override
+  String get searchRecentSearches => '最近の検索';
+
+  @override
+  String searchRemove(Object query) {
+    return '「$query」を削除';
+  }
+
+  @override
+  String get searchRemoveToken => 'トークンを削除';
+
+  @override
+  String get searchReplaceToken => 'トークンを更新';
+
+  @override
+  String get searchSaveSecurely => '安全に保存';
+
+  @override
+  String get searchShowMoreResults => 'さらに結果を表示';
+
+  @override
+  String searchShowingFirstResults(Object searchMaxLimit) {
+    return '先頭 $searchMaxLimit 件を表示中';
+  }
+
+  @override
+  String get searchShuffleAll => 'すべてシャッフル';
+
+  @override
+  String get searchSongs => '曲を検索';
+
+  @override
+  String get searchSongsAlbumsArtists => '曲・アルバム・アーティスト';
+
+  @override
+  String get searchSourceUnavailable => 'ソースが利用できません';
+
+  @override
+  String get searchTryAnotherKeywordOrCheck => '別のキーワードを試すか、スペルを確認してください。';
+
+  @override
+  String get searchUseForThisSession => 'このセッションのみ使用';
+
+  @override
+  String get searchYouCanAlsoSearchChinese => '中国語タイトルはピンインでも検索できます。';
+
+  @override
+  String get searchYourLibrary => 'ライブラリを検索';
+
+  @override
+  String get settingsAPresetWithThisName => '同じ名前のプリセットがすでに存在します。';
+
+  @override
+  String get settingsAddApi => 'API を追加';
+
+  @override
+  String get settingsAddCustomApiSource => 'カスタム API ソースを追加';
+
+  @override
+  String get settingsAdvertiseThisDeviceAsA =>
+      'このデバイスを LAN 内の DLNA MediaRenderer スピーカーとして公開します';
+
+  @override
+  String get settingsAiLyricsTranslation => 'AI 歌詞翻訳';
+
+  @override
+  String get settingsAmber => 'アンバー';
+
+  @override
+  String get settingsAndroidCannotExecuteExternalLlama =>
+      'Android では外部 llama-server を直接実行できません。LAN の Ollama または OpenAI 互換 API をご利用ください';
+
+  @override
+  String get settingsApiBaseUrl => 'API ベース URL';
+
+  @override
+  String get settingsApiKeyCleared => 'API キーを削除しました';
+
+  @override
+  String get settingsApiKeyNeeded => 'API キーが必要';
+
+  @override
+  String get settingsApiKeySaved => 'API キーを保存しました';
+
+  @override
+  String get settingsApiKeyToken => 'API キー / トークン';
+
+  @override
+  String get settingsAppendUnplayedLibraryTracksWhen =>
+      'キュー終了時（リピートオフ）に未再生のライブラリ曲を自動追加して再生を続けます';
+
+  @override
+  String get settingsArtworkApi => 'アートワーク API';
+
+  @override
+  String get settingsArtworkProvidersHigherPriorityRuns =>
+      'アートワーク提供元の優先順位（上位から並列検索）';
+
+  @override
+  String get settingsArtworkSources => 'アートワークソース';
+
+  @override
+  String get settingsAssociateMp3FlacM4aWav =>
+      'MP3・FLAC・M4A・WAV・OGG・OPUS・DSF を関連付け、ダブルクリックで Lekis Music で再生します';
+
+  @override
+  String get settingsAuthentication => '認証方式';
+
+  @override
+  String get settingsAutoContinueRadio => '再生終了後に自動で類似曲を続行';
+
+  @override
+  String get settingsAutoDeletePlayedPodcasts => '再生済みポッドキャストのオフラインファイルを自動削除';
+
+  @override
+  String get settingsAutoDetectModelsDirApp => '自動検出（モデルフォルダ / アプリフォルダ / PATH）';
+
+  @override
+  String get settingsAutoPlayOnStartup => '起動時に自動再生';
+
+  @override
+  String get settingsAutoScanLocalMusicOn => '起動時にローカル音楽を自動スキャン';
+
+  @override
+  String get settingsAutomaticallyDiscoverStandardLocalMusic =>
+      '起動時に標準の音楽フォルダを自動検出し、新しい曲を差分スキャンします';
+
+  @override
+  String get settingsAutomaticallyResumePlaybackAfterRestoring =>
+      '起動時に前回のキューを復元した後、自動で再生を再開します';
+
+  @override
+  String settingsBackupRestoreFailed(Object e) {
+    return 'バックアップの復元に失敗しました：$e';
+  }
+
+  @override
+  String get settingsBatchExportAllPlaylistsM3u8 =>
+      'すべてのプレイリストを一括エクスポート (.m3u8)';
+
+  @override
+  String settingsBatchPlaylistExportFailed(Object e) {
+    return '一括エクスポートに失敗しました：$e';
+  }
+
+  @override
+  String get settingsBilingualOutput => 'バイリンガル表示（原文＋訳文）';
+
+  @override
+  String settingsCachedTranslationsAvailableOffline(Object cacheCount) {
+    return '$cacheCount 曲の翻訳をキャッシュ済み（オフライン利用可）';
+  }
+
+  @override
+  String get settingsCellularStreamingQuality => 'モバイル通信時の再生音質';
+
+  @override
+  String get settingsCheckTheJsonFormat => 'JSON 形式を確認してください';
+
+  @override
+  String get settingsChooseDirectPlayOrServer =>
+      'モバイル通信で Jellyfin / Emby / Subsonic / Plex を再生する際、原盤直再生またはサーバー変換ビットレートを選択します';
+
+  @override
+  String get settingsChooseDirectPlayOrServer2 =>
+      'モバイル通信でメディアサーバーを再生する際の原盤直再生または変換ビットレートを選択します';
+
+  @override
+  String get settingsChooseFolderForExportedPlaylists => 'プレイリストの出力先フォルダを選択';
+
+  @override
+  String get settingsCircuitOpen => '一時停止中（サーキットオープン）';
+
+  @override
+  String get settingsClearKey => 'キーを削除';
+
+  @override
+  String get settingsClearSavedSecret => '保存済みのキーを削除';
+
+  @override
+  String settingsClearedCachedTranslations(Object removed) {
+    return '$removed 件の翻訳キャッシュを削除しました';
+  }
+
+  @override
+  String get settingsCommaSeparatedEGHome => 'カンマ区切りで指定（例：Home_5G, Home_2.4G）';
+
+  @override
+  String settingsConfigureApiKey(Object name) {
+    return '$name の API キーを設定';
+  }
+
+  @override
+  String get settingsConnectYourOwnArtworkOr =>
+      '独自のカバーまたは歌詞 HTTP API を接続できます。キーは OS のキーチェーンに暗号化保存されます。';
+
+  @override
+  String get settingsCopied2 => '設定をコピーしました';
+
+  @override
+  String get settingsCopyJson => 'JSON をコピー';
+
+  @override
+  String get settingsCopyLightweightSettingsJsonTo =>
+      '軽量な設定 JSON のみをクリップボードにコピー（プレイリスト・履歴は除外）';
+
+  @override
+  String get settingsCustomApi => 'カスタム API';
+
+  @override
+  String get settingsCustomLrclibBaseUrl => 'カスタム LRCLIB ベース URL';
+
+  @override
+  String get settingsCustomLrclibMirrorUrl => 'カスタム LRCLIB ミラー URL';
+
+  @override
+  String get settingsDataSaverOnMeteredLow => '従量課金ネットワーク・低電力時のデータ節約';
+
+  @override
+  String settingsDeleteAndItsSavedSecret(Object name) {
+    return '「$name」と保存済みのキーを削除しますか？';
+  }
+
+  @override
+  String get settingsDeleteCustomApi => 'カスタム API を削除';
+
+  @override
+  String get settingsDeleteModel => 'モデルを削除';
+
+  @override
+  String settingsDeleted(Object fileName) {
+    return '$fileName を削除しました';
+  }
+
+  @override
+  String get settingsDirectImage => '画像 URL 直指定';
+
+  @override
+  String get settingsDiscoverAudioInStandardLocal =>
+      '標準のローカル音楽フォルダから音声ファイルを自動検出しライブラリに同期します';
+
+  @override
+  String get settingsDlnaReceiverName => 'DLNA レシーバー名';
+
+  @override
+  String settingsDoesNotSupportThisTracks(Object device, Object format) {
+    return '$device はこの曲の形式（$format）に非対応のため、通常出力で再生します';
+  }
+
+  @override
+  String get settingsDownload => 'ダウンロード';
+
+  @override
+  String settingsDownloadFailed(Object errText) {
+    return 'ダウンロードに失敗しました：$errText';
+  }
+
+  @override
+  String get settingsDownloadOfflineModel => 'オフラインモデルをダウンロード';
+
+  @override
+  String get settingsDownloadStart => 'ダウンロードして起動';
+
+  @override
+  String get settingsDownloadUrlOptionalMirror => 'ダウンロード URL（任意ミラー）';
+
+  @override
+  String settingsDownloadedStarted(Object afterDownloadName, Object port) {
+    return '$afterDownloadName$port をダウンロードして起動しました';
+  }
+
+  @override
+  String get settingsEGMyCoverService => '例：マイカバーサービス';
+
+  @override
+  String get settingsEGMyLyricsService => '例：マイ歌詞サービス';
+
+  @override
+  String get settingsEditCustomApiSource => 'カスタム API ソースを編集';
+
+  @override
+  String get settingsEnableAiLyricsTranslation => 'AI 歌詞翻訳を有効にする';
+
+  @override
+  String get settingsEnableDlnaMediarenderer => 'DLNA MediaRenderer を有効にする';
+
+  @override
+  String get settingsEnterAHostnameOrIp => 'ホスト名または IP アドレスを入力してください';
+
+  @override
+  String get settingsEnterANameOrJson => '名前または JSON を入力してください。';
+
+  @override
+  String get settingsEnterANewKeyTo => '上書きする新しいキーを入力';
+
+  @override
+  String get settingsEnterAPortFromN1 => '1〜65535 のポート番号を入力してください';
+
+  @override
+  String get settingsEnterTheSixDigitCode => '6桁のペアリングコードを入力してください';
+
+  @override
+  String get settingsExportEveryStaticPlaylistAs =>
+      'すべての通常プレイリストを UTF-8 .m3u8 ファイルとして指定フォルダへ一括出力します';
+
+  @override
+  String get settingsExportFullLibraryBackupJson =>
+      '完全ライブラリバックアップをエクスポート (.json)';
+
+  @override
+  String settingsExportedPlaylistsTo(Object written, Object dirPath) {
+    return '$written 件のプレイリストを $dirPath にエクスポートしました';
+  }
+
+  @override
+  String get settingsExportsSettingsLovedRatingsPlay =>
+      '設定・お気に入り・評価・再生回数・フォルダ・プレイリスト・タグ上書きを出力します（認証情報は除外）';
+
+  @override
+  String get settingsExtraHeadersOptionalKeyValue =>
+      '追加ヘッダー（任意・1行ごとに Key: Value）';
+
+  @override
+  String get settingsExtractEmbeddedCoverFromFirst =>
+      'NAS アルバムの先頭曲から埋め込みカバーを抽出';
+
+  @override
+  String settingsFailedMs(Object elapsedMs) {
+    return '失敗 · $elapsedMs ms';
+  }
+
+  @override
+  String settingsFailedToExtractUpdateArchive(Object stderr) {
+    return '更新アーカイブの展開に失敗しました：$stderr';
+  }
+
+  @override
+  String settingsFailedToStartLocalModel(Object errText) {
+    return 'ローカルモデルの起動に失敗しました：$errText';
+  }
+
+  @override
+  String settingsFailedToStopLocalServer(Object errText) {
+    return 'ローカルサーバーの停止に失敗しました：$errText';
+  }
+
+  @override
+  String get settingsForest => 'フォレスト';
+
+  @override
+  String get settingsFriendlyName => 'フレンドリー名';
+
+  @override
+  String settingsFullBackupExportFailed(Object e) {
+    return '完全バックアップのエクスポートに失敗しました：$e';
+  }
+
+  @override
+  String get settingsHeaderName => 'ヘッダー名';
+
+  @override
+  String get settingsHomeScreenWidget => 'ホーム画面ウィジェット';
+
+  @override
+  String get settingsHomeWiFiSsids => '自宅 Wi-Fi の SSID';
+
+  @override
+  String get settingsHttpMethod => 'HTTP メソッド';
+
+  @override
+  String get settingsIdleAutoUnload => 'アイドル時自動アンロード';
+
+  @override
+  String get settingsImportAPreviouslySavedLekis =>
+      '以前保存した Lekis バックアップ JSON を読み込み、ライブラリ状態を復元します';
+
+  @override
+  String settingsImportFailed(Object e) {
+    return 'インポートに失敗しました：$e';
+  }
+
+  @override
+  String get settingsImportJson => 'JSON をインポート';
+
+  @override
+  String get settingsImportPreset => 'プリセットをインポート';
+
+  @override
+  String get settingsImportSettings => '設定をインポート';
+
+  @override
+  String settingsImportedSettings(Object applied) {
+    return '$applied 件の設定をインポートしました';
+  }
+
+  @override
+  String get settingsInAppUpdateIsNot => 'この環境ではアプリ内アップデート非対応です';
+
+  @override
+  String get settingsInstallFolderIsNotWritable =>
+      'インストール先フォルダに書き込めません。手動でアップデートをダウンロードしてください';
+
+  @override
+  String get settingsInvalidPresetJsonOrUnsupported =>
+      'プリセット JSON が無効か、対応していないバージョンです。';
+
+  @override
+  String get settingsJsonCopied => 'JSON をコピーしました';
+
+  @override
+  String get settingsJsonPath => 'JSON パス';
+
+  @override
+  String get settingsJsonPathCommaSeparatedFallbacks =>
+      'JSON 抽出パス（カンマ区切りで代替指定）';
+
+  @override
+  String get settingsJsonPathModeRequiresA => 'JSON パスモードではフィールドパスが必要です';
+
+  @override
+  String get settingsKeepOriginalAndTranslationOn =>
+      '同じタイムスタンプに原文と訳文を併記します。オフにすると訳文のみ表示します。';
+
+  @override
+  String get settingsKeySaved => 'キー保存済み';
+
+  @override
+  String get settingsLeaveBlankToKeepExisting => '空欄で既存のキーを維持、入力すると上書きします';
+
+  @override
+  String get settingsLeaveBlankToRestoreDefault =>
+      '空欄で公式既定値 https://lrclib.net に戻ります';
+
+  @override
+  String get settingsLlamaServerBinaryPath => 'llama-server バイナリパス';
+
+  @override
+  String get settingsLlamaServerPath => 'llama-server のパス';
+
+  @override
+  String get settingsLlamaServerReadyTapTo => 'llama-server 準備完了（タップでパス変更）';
+
+  @override
+  String get settingsLocalDlnaReceiver => 'ローカル DLNA レシーバー';
+
+  @override
+  String get settingsLocalHyMt3N1N8B => 'ローカル Hy-MT3 1.8B (GGUF)';
+
+  @override
+  String get settingsLocalInferenceServer => 'ローカル推論サーバー';
+
+  @override
+  String get settingsLocalServerStoppedAndMemory => 'ローカルサーバーを停止し、メモリを解放しました';
+
+  @override
+  String get settingsLogsCopied => 'ログをコピーしました';
+
+  @override
+  String get settingsLowMemoryNoticeN4Gb => '低メモリ端末のお知らせ（4 GB 以下）';
+
+  @override
+  String get settingsLyricsApi => '歌詞 API';
+
+  @override
+  String get settingsLyricsProvidersHigherPriorityRuns => '歌詞提供元の優先順位（上位優先）';
+
+  @override
+  String get settingsLyricsSourceOptions => '歌詞ソース詳細オプション';
+
+  @override
+  String get settingsLyricsSources => '歌詞ソース';
+
+  @override
+  String get settingsMetadataCustomApis => 'メタデータとカスタム API';
+
+  @override
+  String settingsModelDownloadedAndSelectedBut(Object errText) {
+    return 'モデルのダウンロードと選択は完了しましたが起動に失敗しました：$errText';
+  }
+
+  @override
+  String get settingsModelName => 'モデル名';
+
+  @override
+  String get settingsModelsAreNeverBundledAnd =>
+      'モデルはアプリに同梱されず、必要時にオンデマンドでダウンロードされます。完了後は自動でローカルモードを有効化し起動します。カスタムミラー URL も指定可能です。';
+
+  @override
+  String get settingsModelsDirectory => 'モデル保存フォルダ';
+
+  @override
+  String get settingsMoonrise => 'ムーンライズ';
+
+  @override
+  String get settingsMoveDown => '下へ移動';
+
+  @override
+  String get settingsMoveUp => '上へ移動';
+
+  @override
+  String get settingsN128KbpsLowData => '128 kbps（通信量節約）';
+
+  @override
+  String get settingsN15Minutes => '15 分';
+
+  @override
+  String get settingsN192KbpsDataSaver => '192 kbps（データ節約）';
+
+  @override
+  String get settingsN1Minute => '1 分';
+
+  @override
+  String get settingsN30Minutes => '30 分';
+
+  @override
+  String get settingsN320KbpsRecommended => '320 kbps（推奨）';
+
+  @override
+  String get settingsN3Minutes => '3 分';
+
+  @override
+  String get settingsN5MinutesDefault => '5 分（既定）';
+
+  @override
+  String get settingsNever => '自動終了しない';
+
+  @override
+  String get settingsNoAppBundleFoundIn => '更新アーカイブ内に .app バンドルが見つかりませんでした';
+
+  @override
+  String get settingsNoLocalLlamaServerFound =>
+      'ローカルの llama-server が見つかりません。初回起動時に公式ランタイム（約 16〜25 MB）を自動取得します（タップでパス指定可）';
+
+  @override
+  String get settingsNoLogsYet => 'ログはまだありません';
+
+  @override
+  String get settingsNoOfflineModelInstalledAuto =>
+      'オフラインモデル未導入（下からダウンロードすると自動起動します）';
+
+  @override
+  String get settingsNoStaticPlaylistsToExport => 'エクスポートできる通常プレイリストがありません';
+
+  @override
+  String get settingsNotRunningFromAApp =>
+      '.app バンドルから実行されていません。リリースページから手動更新してください';
+
+  @override
+  String get settingsNotSetAllWiFi =>
+      '未設定（すべての Wi-Fi を自宅扱い）。自宅 SSID をカンマ区切りで指定すると LAN フェイルオーバーが正確になります';
+
+  @override
+  String get settingsNotSetOptionalForOllama => '未設定（ローカル Ollama は空欄可）';
+
+  @override
+  String get settingsOcean => 'オーシャン';
+
+  @override
+  String get settingsOff => 'オフ';
+
+  @override
+  String get settingsOfflineModelHyMt3N1 => 'オフラインモデル · Hy-MT3 1.8B (2026)';
+
+  @override
+  String settingsOkMsMatches(Object elapsedMs, Object matchCount) {
+    return '成功 · $elapsedMs ms · $matchCount 件一致';
+  }
+
+  @override
+  String get settingsOllamaLocal => 'Ollama（ローカル）';
+
+  @override
+  String get settingsOn => 'オン';
+
+  @override
+  String get settingsOpenaiCompatibleApi => 'OpenAI 互換 API';
+
+  @override
+  String get settingsOriginalDirectPlay => 'オリジナル（直接再生）';
+
+  @override
+  String get settingsPasteExportedJson => 'エクスポートした JSON を貼り付け';
+
+  @override
+  String get settingsPasteExportedSettingsJsonTo => 'コピー済みの設定 JSON を貼り付けて復元します';
+
+  @override
+  String get settingsPasteYourApiKey => 'API キーを貼り付け';
+
+  @override
+  String get settingsPathCopied => 'パスをコピーしました';
+
+  @override
+  String get settingsPauseBackgroundFullTrackStream =>
+      '従量課金ネットワークや低電力時にバックグラウンドのフル曲キャッシュを一時停止します';
+
+  @override
+  String get settingsPermanentCache => '永続翻訳キャッシュ';
+
+  @override
+  String get settingsPickLekisBackupJson => 'Lekis バックアップ JSON を選択';
+
+  @override
+  String get settingsPlainLrc => 'プレーンテキスト / LRC';
+
+  @override
+  String get settingsPleaseEnterAName => '名前を入力してください';
+
+  @override
+  String get settingsPleaseEnterTheAuthHeader => '認証ヘッダー名またはクエリパラメータ名を入力してください';
+
+  @override
+  String get settingsPostJsonBody => 'POST JSON ボディ';
+
+  @override
+  String get settingsPreparingRuntimeAndStartingLocal =>
+      'ランタイムを準備してローカルモデルを起動しています（初回は llama-server を自動取得）…';
+
+  @override
+  String get settingsPresetName => 'プリセット名';
+
+  @override
+  String get settingsPrivateKey => 'プライベートキー';
+
+  @override
+  String get settingsProvider => 'プロバイダー';
+
+  @override
+  String get settingsProviderCircuitBreakersReset =>
+      'プロバイダーのサーキットブレーカーをリセットしました';
+
+  @override
+  String get settingsQueryParameterName => 'クエリパラメータ名';
+
+  @override
+  String get settingsQuickExportSettingsClipboard => '設定をクイック出力（クリップボード）';
+
+  @override
+  String get settingsQuickImportSettingsClipboard => '設定をクイック復元（クリップボード）';
+
+  @override
+  String get settingsReadsOnlyTheFirstTrack =>
+      'cover.jpg がない場合、NAS アルバムの1曲目のヘッダーのみ読み込みます';
+
+  @override
+  String get settingsReceiverDisplayName => 'レシーバー表示名';
+
+  @override
+  String get settingsRefresh => '更新';
+
+  @override
+  String get settingsRemoveDownloadedEpisodeFilesOnce =>
+      '再生完了したポッドキャストのダウンロード済みファイルを自動削除します';
+
+  @override
+  String get settingsResetBreakers => 'ブレーカーをリセット';
+
+  @override
+  String get settingsResponseParsing => 'レスポンス解析';
+
+  @override
+  String get settingsRestore => '復元';
+
+  @override
+  String get settingsRestoreFullBackup => '完全バックアップを復元';
+
+  @override
+  String get settingsRestoreFullBackupJson => '完全バックアップから復元 (.json)';
+
+  @override
+  String settingsRestoreSettingsLovedRatingsPlay(Object name) {
+    return '「$name」から設定・お気に入り・評価・再生回数・フォルダ・プレイリスト・タグ上書きを復元しますか？既存の曲は削除されません。';
+  }
+
+  @override
+  String settingsRestoredSettingsTrackStatesFolders(
+    Object settingsRestored,
+    Object userStatesRestored,
+    Object foldersRestored,
+    Object playlistsRestored,
+    Object playlistItemsRestored,
+    Object overlaysRestored,
+  ) {
+    return '復元完了：設定 $settingsRestored 件 · 曲状態 $userStatesRestored 曲 · フォルダ $foldersRestored 件 · プレイリスト $playlistsRestored 件（$playlistItemsRestored 曲）· タグ上書き $overlaysRestored 件';
+  }
+
+  @override
+  String get settingsRose => 'ローズ';
+
+  @override
+  String get settingsRunTest => 'テストを実行';
+
+  @override
+  String get settingsRunningFromAReadOnly =>
+      '読み取り専用イメージから実行中です。先に「アプリケーション」へ移動してください';
+
+  @override
+  String get settingsSaveCurrentAppearance => '現在の外観を保存';
+
+  @override
+  String get settingsSaveFullLibraryBackup => '完全ライブラリバックアップを保存';
+
+  @override
+  String get settingsSaveThisAppearanceOrImport => '現在の外観を保存、または共有プリセットをインポート';
+
+  @override
+  String get settingsSavedEncryptedInOsCredential => 'OS の認証情報ストアに暗号化保存済み';
+
+  @override
+  String settingsSavedFullBackup(Object fileName) {
+    return '完全バックアップを保存しました：$fileName';
+  }
+
+  @override
+  String get settingsSavedSecurelyHidden => '安全に保存済み（非表示）';
+
+  @override
+  String get settingsScanLocalMusicNow => 'ローカル音楽を今すぐスキャン';
+
+  @override
+  String get settingsScanningLocalMusicFolders => 'ローカル音楽フォルダをスキャン中…';
+
+  @override
+  String get settingsScrapingStrategy => 'スクレイピング戦略';
+
+  @override
+  String get settingsSetApiKey => 'API キーを設定';
+
+  @override
+  String get settingsSetAsDefaultAudioPlayer => '既定のオーディオプレーヤーに設定';
+
+  @override
+  String get settingsShowTheAiTranslateButton =>
+      '再生画面の歌詞ビューに AI 翻訳ボタンを表示します。オフにするとローカルサーバーも終了します。';
+
+  @override
+  String get settingsShowsWhatsPlayingOnYour => 'ホーム画面に再生中の曲と操作ボタンを表示します';
+
+  @override
+  String get settingsStopLlamaServerAutomaticallyAfter =>
+      '一定時間操作がない場合に llama-server を自動停止してメモリを解放します。';
+
+  @override
+  String get settingsStoppedToggleOnToStart => '停止中（オンで今すぐ起動、または翻訳時に自動起動）';
+
+  @override
+  String get settingsStoredEncryptedInTheOs =>
+      'キーは OS の認証情報ストアに暗号化保存され、平文保存や再表示は一切行われません。';
+
+  @override
+  String get settingsStoredEncryptedInTheOs2 =>
+      'キーは OS の認証情報ストアに暗号化保存され、平文での保存や再表示は行われません。';
+
+  @override
+  String get settingsSwitchTranslationBackend => 'スイッチと翻訳バックエンド';
+
+  @override
+  String get settingsTargetLanguage => '翻訳先の言語';
+
+  @override
+  String settingsTest(Object name) {
+    return '$name をテスト';
+  }
+
+  @override
+  String get settingsTest2 => 'テスト';
+
+  @override
+  String get settingsTheRecommendedHyMt3N1 =>
+      '推奨の Hy-MT3 1.8B（Apache-2.0・2026年11月公開）は独立したサードパーティ製オープンソースモデルです。本プロジェクトおよび開発者はモデル提供元（Tencent Hunyuan 等）との商業提携・スポンサー関係・推奨契約等を一切有しておらず、軽量さ・翻訳品質・ライセンス互換性の客観的評価のみでクイックダウンロードを提供しています。モデルはアプリに同梱されず、任意のミラー URL や Ollama、OpenAI 互換 API にいつでも切り替えられます。';
+
+  @override
+  String get settingsThirdPartyModelNotice => 'サードパーティモデルに関するお知らせ';
+
+  @override
+  String get settingsTopLevelValueMustBe => '最上位の値は JSON オブジェクトである必要があります';
+
+  @override
+  String get settingsTrackTitle => '曲名';
+
+  @override
+  String get settingsTranslatesTheFullSongIn =>
+      '曲全体を文脈付きで一括翻訳し、LRC タイムスタンプを保持したまま SQLite に永続キャッシュします。';
+
+  @override
+  String get settingsTranslationCache => '翻訳キャッシュ';
+
+  @override
+  String get settingsTranslatorApiKey => '翻訳 API キー';
+
+  @override
+  String get settingsUnableToReadLyricSettings => '歌詞設定を読み込めませんでした';
+
+  @override
+  String get settingsUpdateArchiveShaN256Verification =>
+      '更新アーカイブの SHA-256 検証に失敗しました';
+
+  @override
+  String get settingsUpdateKey => 'キーを更新';
+
+  @override
+  String get settingsUrlTemplate => 'URL テンプレート';
+
+  @override
+  String get settingsUrlTemplateMustStartWith =>
+      'URL テンプレートは http:// または https:// で始まる必要があります';
+
+  @override
+  String get settingsYourLauncherCantAddIt =>
+      'このランチャーからは直接追加できません。ホーム画面を長押し → ウィジェット → Lekis Music から追加してください。';
+
+  @override
+  String get shellBrowse => 'ブラウズ';
+
+  @override
+  String get shellCloseLyrics => '歌詞を閉じる';
+
+  @override
+  String sourcesAboutHMLeft(Object hours, Object rest) {
+    return '残り約 $hours時間$rest分';
+  }
+
+  @override
+  String sourcesAboutMLeft(Object minutes) {
+    return '残り約 $minutes分';
+  }
+
+  @override
+  String sourcesAboutSLeft(Object seconds) {
+    return '残り約 $seconds秒';
+  }
+
+  @override
+  String get sourcesAddToLibrary => 'ライブラリに追加';
+
+  @override
+  String get sourcesAutoScanLocalMusic => 'ローカル音楽を自動スキャン';
+
+  @override
+  String get sourcesAutoScanLocalMusic2 => 'ローカル音楽を自動スキャン';
+
+  @override
+  String get sourcesBrowseOnly => '閲覧のみ（スキャンしない）';
+
+  @override
+  String get sourcesBrowsePlay => 'ファイル閲覧・再生';
+
+  @override
+  String get sourcesChooseFoldersSongs => 'フォルダと曲を選択';
+
+  @override
+  String get sourcesConfirmSelection => '選択を確定';
+
+  @override
+  String get sourcesCopyCode => 'コードをコピー';
+
+  @override
+  String get sourcesDeselectAll => 'すべて選択解除';
+
+  @override
+  String get sourcesDlnaDeviceDescriptionUrl => 'DLNA デバイス記述 URL (XML)';
+
+  @override
+  String get sourcesDone => '完了';
+
+  @override
+  String get sourcesEditSelection => '選択内容を変更';
+
+  @override
+  String get sourcesFastIndexingMode => '高速インデックスモード';
+
+  @override
+  String sourcesFoldersSelected(Object folders) {
+    return '$folders フォルダを選択中';
+  }
+
+  @override
+  String sourcesFoldersSongs(Object folders, Object files) {
+    return '$folders フォルダ · $files 曲';
+  }
+
+  @override
+  String sourcesFoldersSongsSelected(Object folders, Object files) {
+    return '$folders フォルダ · $files 曲を選択中';
+  }
+
+  @override
+  String sourcesFoundLocalMusicFolderS(
+    Object addedCount,
+    Object rescannedExisting,
+  ) {
+    return '$addedCount 件のローカル音楽フォルダを検出してスキャンを開始し、既存の $rescannedExisting 件を更新しています';
+  }
+
+  @override
+  String sourcesFoundLocalMusicFolderS2(Object addedCount) {
+    return '$addedCount 件のローカル音楽フォルダを検出してスキャンを開始しました';
+  }
+
+  @override
+  String get sourcesImportingSelectedItems => '選択項目をインポートしています…';
+
+  @override
+  String get sourcesInLibrary => 'ライブラリに追加済み';
+
+  @override
+  String get sourcesIncludedByParentFolder => '親フォルダにより選択済み';
+
+  @override
+  String get sourcesIndexInstantlyByFileName =>
+      'スキャン時に音声タグを読まずファイル名で即時インデックスし、再生時にタグとカバーを読み込みます';
+
+  @override
+  String get sourcesNoAudioFilesFoundIn =>
+      '標準のローカルフォルダに音声ファイルが見つかりませんでした。「ソースを追加」から手動で選択してください';
+
+  @override
+  String get sourcesNoFoldersOrSongsSelected => 'フォルダまたは曲が選択されていません';
+
+  @override
+  String get sourcesOnlyScanSelectedFoldersAnd =>
+      '選択したフォルダと曲のみをスキャンします（大規模ライブラリ向け）';
+
+  @override
+  String get sourcesOpenPlexAuth => 'Plex 認証ページを開く';
+
+  @override
+  String get sourcesOpenPlexTvLinkAnd =>
+      'ブラウザで plex.tv/link を開いて下の4文字コードを入力するか、認証ページを直接開いてください：';
+
+  @override
+  String get sourcesPinExpiredTapRefreshTo =>
+      'PIN の有効期限が切れました。更新をタップして再生成してください';
+
+  @override
+  String get sourcesPlayFolder => 'フォルダを再生';
+
+  @override
+  String get sourcesPlayNow => '今すぐ再生';
+
+  @override
+  String get sourcesPlexAuthorizedChooseAServer =>
+      'Plex の認証が完了しました。接続するサーバーを選択してください：';
+
+  @override
+  String sourcesProcessed(Object done) {
+    return '$done 件処理済み';
+  }
+
+  @override
+  String get sourcesRetry2 => '再試行';
+
+  @override
+  String get sourcesSaveScanSelected => '保存して選択項目をスキャン';
+
+  @override
+  String get sourcesScanAll2 => 'すべてスキャン';
+
+  @override
+  String get sourcesScanAllAudioFilesUnder => 'このソース配下のすべての音声ファイルをスキャン';
+
+  @override
+  String get sourcesScanScope => 'スキャン範囲';
+
+  @override
+  String get sourcesScanScope2 => 'スキャン範囲';
+
+  @override
+  String get sourcesScanSelectionMode => 'スキャンと選択モード';
+
+  @override
+  String get sourcesScanStopped => 'スキャンを停止しました';
+
+  @override
+  String get sourcesScanningLocalMusic => 'ローカル音楽をスキャン中…';
+
+  @override
+  String sourcesScanningSources(Object count) {
+    return '$count 件のソースをスキャン中';
+  }
+
+  @override
+  String sourcesScanningSourcesFailedToStart(Object count, Object failed) {
+    return '$count 件のソースをスキャン中（$failed 件の開始に失敗）';
+  }
+
+  @override
+  String get sourcesSelectAll => 'すべて選択';
+
+  @override
+  String get sourcesSelectToImport => '選択してインポート';
+
+  @override
+  String get sourcesSelectedFoldersSongs => '選択したフォルダと曲';
+
+  @override
+  String get sourcesSignInWithPlexPin => 'Plex PIN でサインイン';
+
+  @override
+  String get sourcesSignInWithPlexPin2 => 'Plex PIN でサインイン';
+
+  @override
+  String get sourcesSkipAutomaticScanningBrowseAnd =>
+      '自動スキャンをスキップし、ファイルを直接閲覧・再生してお気に入りのみライブラリに追加します';
+
+  @override
+  String sourcesSongsSelected(Object files) {
+    return '$files 曲を選択中';
+  }
+
+  @override
+  String get sourcesSourceConnectedOpenBrowseFiles =>
+      'ソースに接続しました。「ファイル閲覧」から直接再生または必要に応じてインポートできます';
+
+  @override
+  String sourcesStartedScanningLocalMusicFolder(Object rescannedExisting) {
+    return '$rescannedExisting 件のローカル音楽フォルダのスキャンを開始しました';
+  }
+
+  @override
+  String get sourcesStopScan => 'スキャンを停止';
+
+  @override
+  String get sourcesThisFolderIsEmpty => 'このフォルダは空です';
+
+  @override
+  String get sourcesWaitingForAuthorization => 'ブラウザでの認証完了を待機中…';
+
+  @override
+  String get statsAlbumNotFoundInLibrary => 'ライブラリにこのアルバムが見つかりません';
+
+  @override
+  String get statsAllTime => '全期間';
+
+  @override
+  String statsH(Object whole) {
+    return '$whole時間';
+  }
+
+  @override
+  String statsHM(Object whole, Object minutes) {
+    return '$whole時間$minutes分';
+  }
+
+  @override
+  String get statsListeningByHour => '時間帯別の再生';
+
+  @override
+  String get statsListeningStats => '再生統計';
+
+  @override
+  String statsM(Object total) {
+    return '$total分';
+  }
+
+  @override
+  String get statsMonthlyListening => '月別の再生';
+
+  @override
+  String get statsNoListeningHistoryYet => '再生履歴はまだありません';
+
+  @override
+  String get statsPlayAFewTracksTo => '何曲か再生すると、よく聴くアーティスト・アルバム・時間帯が表示されます。';
+
+  @override
+  String get statsPlays => '再生回数';
+
+  @override
+  String statsPlays2(Object plays) {
+    return '$plays 回';
+  }
+
+  @override
+  String get statsTimeRange => '期間';
+
+  @override
+  String get statsTopAlbums => 'トップアルバム';
+
+  @override
+  String get statsTopArtists => 'トップアーティスト';
+
+  @override
+  String get statsTopTracks => 'トップトラック';
+
+  @override
+  String get statsTotalTime => '合計再生時間';
+
+  @override
+  String get statsTracks => '曲';
+
+  @override
+  String statstext(Object y) {
+    return '$y年';
+  }
+
+  @override
+  String syncHttpPushedPulledApplied(
+    Object stamp,
+    Object pushed,
+    Object pulled,
+    Object applied,
+  ) {
+    return '$stamp · HTTP 送信 $pushed / 受信 $pulled / 適用 $applied';
+  }
+
+  @override
+  String syncPushedPulledApplied(
+    Object stamp,
+    Object pushed,
+    Object pulled,
+    Object applied,
+  ) {
+    return '$stamp · 送信 $pushed / 受信 $pulled / 適用 $applied';
+  }
+
+  @override
+  String downloadsDownloadFailedDetail(Object detail) {
+    return 'ダウンロードに失敗しました：$detail';
+  }
+
+  @override
+  String get downloadsNoMatchingDownloads => '一致するダウンロードがありません';
+
+  @override
+  String get downloadsNothingInFilter => 'このフィルターに一致する項目はありません';
+
+  @override
+  String downloadsRemoveFailedDetail(Object detail) {
+    return 'ダウンロードの削除に失敗しました：$detail';
+  }
+
+  @override
+  String downloadsTotalOnly(Object size) {
+    return '合計 $size';
+  }
+
+  @override
+  String downloadsTotalWithActive(Object size, int active) {
+    return '合計 $size · $active 曲ダウンロード中';
+  }
+
+  @override
+  String enrichDoneSummary(Object summary) {
+    return '完了：$summary';
+  }
+
+  @override
+  String libraryCouldntSaveEditsNothingWritten(int count) {
+    return '$count 曲の編集保存に失敗したため、書き込みを中止しました。';
+  }
+
+  @override
+  String libraryCouldntSaveSongs(int count) {
+    return '$count 曲の保存に失敗しました';
+  }
+
+  @override
+  String libraryDuplicateGroupCount(int groups) {
+    return '$groups 件の重複グループ';
+  }
+
+  @override
+  String get libraryFieldListSeparator => '、';
+
+  @override
+  String libraryFieldsWritten(Object fields) {
+    return '書き込んだ項目：$fields';
+  }
+
+  @override
+  String libraryScanCompleteWithFailed(
+    Object checked,
+    Object unreadable,
+    int failed,
+  ) {
+    return 'スキャン完了：$checked 件を確認、$unreadable 件が読み込み不可（$failed 件のソースを開けませんでした）';
+  }
+
+  @override
+  String librarySongCountShort(int count) {
+    return '$count 曲';
+  }
+
+  @override
+  String libraryTracksInLibraryPeriod(int tracks) {
+    return 'ライブラリ内 $tracks 曲。';
+  }
+
+  @override
+  String get navPodcasts => 'ポッドキャスト';
+
+  @override
+  String get nowPlayingArtistListSeparator => '、';
+
+  @override
+  String nowPlayingCoverArtFor(Object title) {
+    return '「$title」のアートワーク';
+  }
+
+  @override
+  String nowPlayingCoverArtForBy(Object title, Object artists) {
+    return '「$title」（$artists）のアートワーク';
+  }
+
+  @override
+  String get nowPlayingSkipSilence => '無音スキップ';
+
+  @override
+  String nowPlayingTranslateToLang(Object lang, Object code) {
+    return '$lang ($code) に翻訳';
+  }
+
+  @override
+  String get playerAddedToQueue => '再生キューに追加しました';
+
+  @override
+  String playerAddedToQueueCount(int count) {
+    return '$count 曲を再生キューに追加しました';
+  }
+
+  @override
+  String get playerDeletedTrack => '削除された曲';
+
+  @override
+  String get playerPlayingNext => '次に再生します';
+
+  @override
+  String playerPlayingNextCount(int count) {
+    return '$count 曲を次に再生します';
+  }
+
+  @override
+  String playlistAddedTracksAlready(int already) {
+    return '（$already 曲は追加済み）';
+  }
+
+  @override
+  String playlistAddedTracksBase(int added, Object name) {
+    return '$added 曲を「$name」に追加しました';
+  }
+
+  @override
+  String playlistAddedTracksFailed(int failed) {
+    return '（$failed 曲失敗）';
+  }
+
+  @override
+  String playlistCopiedExport(Object format, int n) {
+    return '$format テキストをコピーしました（$n 件）';
+  }
+
+  @override
+  String playlistDetailReorderSubtitle(int n) {
+    return '$n 曲 · 上下で並べ替え可能';
+  }
+
+  @override
+  String playlistEntryCountMessage(Object name, int n) {
+    return '「$name」には $n 件の項目があります。';
+  }
+
+  @override
+  String playlistImportedSummary(int matched, int total) {
+    return '$matched 曲をインポートしました（全 $total 件）。';
+  }
+
+  @override
+  String playlistImportedWithMissing(int matched, int missing, int total) {
+    return '$matched 曲をインポート、$missing 件のパスが未一致（全 $total 件）。';
+  }
+
+  @override
+  String playlistMediaServerCount(int n) {
+    return '$n 台のメディアサーバー';
+  }
+
+  @override
+  String playlistMoreSongs(int n) {
+    return 'ほか $n 曲…';
+  }
+
+  @override
+  String playlistPreviewMatches(int n) {
+    return 'プレビュー：$n 曲一致';
+  }
+
+  @override
+  String playlistSmartMatched(int n) {
+    return 'スマートプレイリスト · $n 曲一致';
+  }
+
+  @override
+  String playlistSmartMatchedCapped(int n) {
+    return 'スマートプレイリスト · $n+ 曲一致';
+  }
+
+  @override
+  String playlistSongCount(int n) {
+    return '$n 曲';
+  }
+
+  @override
+  String playlistSyncedFromServer(Object serverName, int count) {
+    return '「$serverName」から $count 件のプレイリストを同期しました';
+  }
+
+  @override
+  String playlistSyncedFromServers(int count) {
+    return 'サーバーから $count 件のプレイリストを同期しました';
+  }
+
+  @override
+  String playlistSyncedWithFailures(int count, int failedServers) {
+    return '$count 件のプレイリストを同期しました（$failedServers 台失敗）';
+  }
+
+  @override
+  String pluginImportedRulesCount(int count) {
+    return '$count 件のコミュニティルールをインポートしました';
+  }
+
+  @override
+  String pluginInstalledCount(int count) {
+    return '$count 個のプラグインをインストール済み';
+  }
+
+  @override
+  String podcastAlreadySubscribedCount(int count) {
+    return '$count 件は購読済み';
+  }
+
+  @override
+  String podcastFailedCount(int count) {
+    return '$count 件失敗';
+  }
+
+  @override
+  String podcastImportFailedCount(int count) {
+    return '$count 件の読み込みに失敗';
+  }
+
+  @override
+  String podcastNewEpisodesCount(int count) {
+    return '新着 $count 件';
+  }
+
+  @override
+  String podcastRefreshedCount(int count) {
+    return '$count 件の番組を更新しました';
+  }
+
+  @override
+  String podcastSubscribedCount(int count) {
+    return '$count 件を新規購読';
+  }
+
+  @override
+  String get searchAppleDeveloperTokenHint =>
+      'ご自身の Apple Music 開発者トークンを入力してください（期限切れ時に更新が必要）。';
+
+  @override
+  String get searchResultsTitle => '検索結果';
+
+  @override
+  String get searchSpotifyAccessTokenHint =>
+      'ご自身の Spotify Web API アクセストークンを入力してください（期限切れ時に更新が必要）。';
+
+  @override
+  String settingsConfidenceAutoApply(int percent) {
+    return '信頼度：$percent%（自動適用）';
+  }
+
+  @override
+  String settingsConfidenceReviewQueue(int percent) {
+    return '信頼度：$percent%（確認待ち）';
+  }
+
+  @override
+  String settingsDedupeMerged(int groups, int tracks) {
+    return '$groups グループ（重複 $tracks 件）を統合しました';
+  }
+
+  @override
+  String settingsDedupeMergedWithFp(int groups, int tracks, int fingerprinted) {
+    return '$groups グループ（重複 $tracks 件）を統合し、$fingerprinted 件の音声指紋を計算しました';
+  }
+
+  @override
+  String settingsDlnaRunningOnPort(Object port) {
+    return '稼働中 · ポート $port · スマホや UPnP アプリからこの端末へキャストできます';
+  }
+
+  @override
+  String settingsDownloadsSummary(int count, Object size) {
+    return '$count 曲 · $size';
+  }
+
+  @override
+  String settingsDownloadsSummaryActive(int count, Object size, int active) {
+    return '$count 曲 · $size · $active 曲ダウンロード中';
+  }
+
+  @override
+  String settingsFileCount(int n) {
+    return '$n ファイル';
+  }
+
+  @override
+  String get settingsLangZhCn => '簡体字中国語';
+
+  @override
+  String get settingsLangZhTw => '繁体字中国語';
+
+  @override
+  String settingsLocalServerRunningIdle(Object port, Object idleSecs) {
+    return '稼働中 · 127.0.0.1:$port · アイドル $idleSecs秒';
+  }
+
+  @override
+  String get settingsLocalServerStarted => 'ローカル推論サーバーを起動しました';
+
+  @override
+  String settingsLocalServerStartedPort(Object port) {
+    return 'ローカル推論サーバーを起動しました（127.0.0.1:$port）';
+  }
+
+  @override
+  String get settingsLowMemoryWarning =>
+      '端末のメモリ容量が少なめです。Hy-MT3 1.8B をローカルで実行するには 4 GB 以上の RAM を推奨します。OOM を避けるためリモートの OpenAI 互換 API や LAN の Ollama の利用をご検討ください。';
+
+  @override
+  String settingsLowMemoryWarningMb(Object ramMb) {
+    return '端末のメモリ容量が少なめです（$ramMb MB）。Hy-MT3 1.8B をローカルで実行するには 4 GB 以上の RAM を推奨します。OOM を避けるためリモートの OpenAI 互換 API や LAN の Ollama の利用をご検討ください。';
+  }
+
+  @override
+  String settingsOfflineModelLanguagesRam(Object ramGb) {
+    return '102 言語対応 · 推奨 RAM $ramGb GB 以上';
+  }
+
+  @override
+  String get settingsScrobbleQueueEmpty => 'キューは空です';
+
+  @override
+  String settingsScrobbleQueued(int n) {
+    return '送信待ち $n 件';
+  }
+
+  @override
+  String settingsSourcesCount(int n) {
+    return '$n 件のソース';
+  }
+
+  @override
+  String settingsTrackCount(int n) {
+    return '$n 曲';
+  }
+
+  @override
+  String sourcesAudioFilesHere(int n) {
+    return 'このフォルダに $n 件の音声ファイル';
+  }
+
+  @override
+  String sourcesFoundDevices(int n) {
+    return '$n 台のデバイスが見つかりました';
+  }
+
+  @override
+  String get sourcesNoAudioFilesHere => 'このフォルダに音声ファイルはありません';
+
+  @override
+  String get statsUncategorized => '未分類';
 }

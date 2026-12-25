@@ -90,10 +90,7 @@ class _ArtistDetailViewState extends ConsumerState<ArtistDetailView> {
         final meta = tracks.isEmpty
             ? null
             : [
-                context.l10n.pick(
-                  '${tracks.length} 首歌曲',
-                  '${tracks.length} songs',
-                ),
+                context.l10n.arb.librarySongs2(tracks.length),
                 if (totalDuration != null && totalDuration.inSeconds > 0)
                   formatTotalDuration(totalDuration),
               ].join(' · ');
@@ -123,7 +120,7 @@ class _ArtistDetailViewState extends ConsumerState<ArtistDetailView> {
             if (albums.isNotEmpty)
               SliverToBoxAdapter(
                 child: ArtworkShelf(
-                  title: context.l10n.pick('专辑', 'Albums'),
+                  title: context.l10n.arb.libraryAlbums,
                   itemCount: albums.length,
                   itemBuilder: (context, i) {
                     final tag = AlbumHeroTag(albums[i].id, 'artist-$artistId');
@@ -153,7 +150,7 @@ class _ArtistDetailViewState extends ConsumerState<ArtistDetailView> {
                   child: Row(
                     children: [
                       Text(
-                        context.l10n.pick('歌曲', 'Songs'),
+                        context.l10n.arb.librarySongs3,
                         style: theme.textTheme.titleLarge,
                       ),
                       const Spacer(),
@@ -164,10 +161,9 @@ class _ArtistDetailViewState extends ConsumerState<ArtistDetailView> {
                               setState(() => _showAllSongs = !_showAllSongs),
                           child: Text(
                             _showAllSongs
-                                ? context.l10n.pick('收起', 'Show less')
-                                : context.l10n.pick(
-                                    '显示全部 ${tracks.length} 首',
-                                    'Show all ${tracks.length} songs',
+                                ? context.l10n.arb.libraryShowLess
+                                : context.l10n.arb.libraryShowAllSongs(
+                                    tracks.length,
                                   ),
                           ),
                         ),
@@ -196,10 +192,7 @@ class _ArtistDetailViewState extends ConsumerState<ArtistDetailView> {
                     onPressed: () => setState(() => _showAllSongs = true),
                     icon: const Icon(Icons.expand_more_rounded),
                     label: Text(
-                      context.l10n.pick(
-                        '显示全部 ${tracks.length} 首',
-                        'Show all ${tracks.length} songs',
-                      ),
+                      context.l10n.arb.libraryShowAllSongs(tracks.length),
                     ),
                   ),
                 ),
@@ -354,13 +347,13 @@ class _ArtistHeader extends StatelessWidget {
               const SizedBox(width: LekisSpacing.sm),
               BatchDownloadButton(
                 trackIds: trackIds,
-                tooltip: context.l10n.pick('下载全部歌曲', 'Download All Songs'),
+                tooltip: context.l10n.arb.libraryDownloadAllSongs,
               ),
             ],
             if (onCopy != null) ...[
               const SizedBox(width: LekisSpacing.sm),
               IconButton(
-                tooltip: context.l10n.pick('复制曲目列表', 'Copy Track List'),
+                tooltip: context.l10n.arb.playlistCopyTrackList,
                 onPressed: onCopy,
                 icon: const Icon(Icons.content_copy_rounded),
               ),

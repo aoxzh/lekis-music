@@ -3550,4 +3550,4504 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get sourcesErrUnknown => 'Operation failed';
+
+  @override
+  String get appFailedToStartLekis => 'Failed to start Lekis';
+
+  @override
+  String get appLekisMusic => 'Lekis Music';
+
+  @override
+  String get carModeExit => 'Exit';
+
+  @override
+  String get carModeLekisCarMode => 'Lekis Car Mode';
+
+  @override
+  String get carModeLiked => 'Liked';
+
+  @override
+  String get carModeNoPlaylists => 'No playlists';
+
+  @override
+  String get carModeNoTracks => 'No tracks';
+
+  @override
+  String get carModeQueue => 'Queue';
+
+  @override
+  String get carModeRefresh => 'Refresh';
+
+  @override
+  String get cmdPaletteArtist => 'Artist';
+
+  @override
+  String get cmdPaletteCarHeadUnitMode => 'Car Head-Unit Mode';
+
+  @override
+  String get cmdPaletteClear => 'Clear';
+
+  @override
+  String get cmdPaletteCountdownWithSmoothVolumeFade =>
+      'Countdown with smooth volume fade-out';
+
+  @override
+  String get cmdPaletteCustomSleepTimer => 'Custom Sleep Timer…';
+
+  @override
+  String get cmdPaletteFullscreenStageMode => 'Fullscreen Stage Mode';
+
+  @override
+  String get cmdPaletteKeyboardShortcuts => 'Keyboard Shortcuts';
+
+  @override
+  String get cmdPaletteMuteAudio => 'Mute audio';
+
+  @override
+  String get cmdPaletteNextTrack => 'Next track';
+
+  @override
+  String get cmdPaletteNoMatchingTracksOrCommands =>
+      'No matching tracks or commands';
+
+  @override
+  String get cmdPaletteOpenEqualizerEq => 'Open Equalizer (EQ)';
+
+  @override
+  String get cmdPalettePausePlayback => 'Pause playback';
+
+  @override
+  String get cmdPalettePreviousTrack => 'Previous track';
+
+  @override
+  String get cmdPaletteResumePlayback => 'Resume playback';
+
+  @override
+  String get cmdPaletteSearchTracksAlbumsArtistsOr =>
+      'Search tracks, albums, artists, or type a command…';
+
+  @override
+  String get cmdPaletteSelectEnterRunEscClose =>
+      '↑↓ Select · Enter Run · Esc Close';
+
+  @override
+  String get cmdPaletteSpeedPlaybackTools => 'Speed & Playback Tools';
+
+  @override
+  String get cmdPaletteSwitchStyleArtworkCover => 'Switch style: Artwork Cover';
+
+  @override
+  String get cmdPaletteSwitchStylePortableCdPlayer =>
+      'Switch style: Portable CD Player';
+
+  @override
+  String get cmdPaletteSwitchStyleWalkmanDeck => 'Switch style: Walkman Deck';
+
+  @override
+  String get cmdPaletteTempoSkipSilenceAB =>
+      'Tempo, skip silence, A-B loop & chapters';
+
+  @override
+  String get cmdPaletteUnmuteAudio => 'Unmute audio';
+
+  @override
+  String commonHM(Object h, Object m) {
+    return '${h}h ${m}m';
+  }
+
+  @override
+  String get commonLoading => 'Loading';
+
+  @override
+  String commonM(Object m) {
+    return '${m}m';
+  }
+
+  @override
+  String commonMS(Object m, Object s) {
+    return '${m}m ${s}s';
+  }
+
+  @override
+  String get connectCenterC => 'Center (C)';
+
+  @override
+  String get connectCustomN2D => 'Custom 2D';
+
+  @override
+  String get connectFromItsOwnLibrary => 'From its own library';
+
+  @override
+  String get connectFromSharedSource => 'From shared source';
+
+  @override
+  String get connectFullStereo => 'Full Stereo';
+
+  @override
+  String get connectFullSync => 'Full Sync';
+
+  @override
+  String get connectLeftFl => 'Left (FL)';
+
+  @override
+  String get connectN2DPosition => '2D Position';
+
+  @override
+  String get connectN2N1Sub => '2.1 Sub';
+
+  @override
+  String get connectN3N0Stage => '3.0 Stage';
+
+  @override
+  String get connectN4N0Quad => '4.0 Quad';
+
+  @override
+  String get connectN5N1Spatial => '5.1 Spatial';
+
+  @override
+  String connectPlayingInSSoundfield(Object role, Object hostName) {
+    return 'Playing $role in $hostName\'s soundfield';
+  }
+
+  @override
+  String get connectRearLeft => 'Rear Left';
+
+  @override
+  String get connectRearRight => 'Rear Right';
+
+  @override
+  String get connectRightFr => 'Right (FR)';
+
+  @override
+  String get connectStereoN2N0 => 'Stereo 2.0';
+
+  @override
+  String get connectStreamedOverLan => 'Streamed over LAN';
+
+  @override
+  String get connectSubwoofer => 'Subwoofer';
+
+  @override
+  String connectSyncedTo(Object role, Object hostName) {
+    return '$role · Synced to $hostName';
+  }
+
+  @override
+  String get downloadsAllDownloaded => 'All Downloaded';
+
+  @override
+  String get downloadsArtistNotFoundInLibrary => 'Artist not found in library';
+
+  @override
+  String downloadsAvailableOffline(Object downloadedBytes) {
+    return '$downloadedBytes · Available offline';
+  }
+
+  @override
+  String get downloadsBatchDownload => 'Batch Download';
+
+  @override
+  String get downloadsCancelDownload => 'Cancel Download';
+
+  @override
+  String get downloadsClearCompletedDownloads => 'Clear completed downloads?';
+
+  @override
+  String get downloadsClearCompletedDownloads2 => 'Clear Completed Downloads';
+
+  @override
+  String get downloadsClearFailedDownloads => 'Clear failed downloads?';
+
+  @override
+  String get downloadsClearFailedDownloads2 => 'Clear Failed Downloads';
+
+  @override
+  String downloadsClearedDownloads(Object removed) {
+    return 'Cleared $removed downloads';
+  }
+
+  @override
+  String downloadsClearedFailedRecords(Object removed) {
+    return 'Cleared $removed failed records';
+  }
+
+  @override
+  String get downloadsCopyFilePath => 'Copy File Path';
+
+  @override
+  String get downloadsCouldNotOpenTheFile => 'Could not open the file';
+
+  @override
+  String get downloadsCouldNotOpenTheFolder => 'Could not open the folder';
+
+  @override
+  String get downloadsDownload => 'Download';
+
+  @override
+  String get downloadsDownloadAll => 'Download All';
+
+  @override
+  String get downloadsDownloadFailedTapToRetry =>
+      'Download failed, tap to retry';
+
+  @override
+  String get downloadsDownloadLiked => 'Download Liked';
+
+  @override
+  String get downloadsDownloadTopN50 => 'Download Top 50';
+
+  @override
+  String get downloadsDownloaded => 'Downloaded';
+
+  @override
+  String downloadsDownloaded2(Object readyCount) {
+    return '$readyCount Downloaded';
+  }
+
+  @override
+  String get downloadsDownloadedForOffline => 'Downloaded for offline';
+
+  @override
+  String get downloadsDownloading => 'Downloading';
+
+  @override
+  String downloadsDownloading2(Object progress) {
+    return 'Downloading $progress%';
+  }
+
+  @override
+  String downloadsDownloading3(Object downloadedBytes, Object totalBytes) {
+    return 'Downloading $downloadedBytes / $totalBytes';
+  }
+
+  @override
+  String downloadsDownloading4(Object downloadedBytes) {
+    return 'Downloading $downloadedBytes';
+  }
+
+  @override
+  String get downloadsFailed => 'Failed';
+
+  @override
+  String downloadsFailedToClearDownloads(Object e) {
+    return 'Failed to clear downloads: $e';
+  }
+
+  @override
+  String downloadsFailedToClearFailedRecords(Object e) {
+    return 'Failed to clear failed records: $e';
+  }
+
+  @override
+  String downloadsFailedToCopyPath(Object e) {
+    return 'Failed to copy path: $e';
+  }
+
+  @override
+  String downloadsFailedToRemoveDownload(Object e) {
+    return 'Failed to remove download: $e';
+  }
+
+  @override
+  String downloadsFailedToRetryDownloads(Object e) {
+    return 'Failed to retry downloads: $e';
+  }
+
+  @override
+  String get downloadsFilePathCopied => 'File path copied';
+
+  @override
+  String get downloadsLargestFirst => 'Largest First';
+
+  @override
+  String get downloadsNewestFirst => 'Newest First';
+
+  @override
+  String get downloadsNoCompletedDownloads => 'No completed downloads';
+
+  @override
+  String get downloadsNoDownloadsYet => 'No Downloads Yet';
+
+  @override
+  String get downloadsNoPlaybackHistoryYet => 'No playback history yet';
+
+  @override
+  String get downloadsOffline => 'Offline';
+
+  @override
+  String get downloadsOpenWithDefaultApp => 'Open with Default App';
+
+  @override
+  String get downloadsPlayDownloaded => 'Play Downloaded';
+
+  @override
+  String get downloadsPlayFiltered => 'Play filtered';
+
+  @override
+  String get downloadsQueue => 'Queue';
+
+  @override
+  String get downloadsQueued => 'Queued';
+
+  @override
+  String downloadsReQueuedDownloads(Object retried) {
+    return 'Re-queued $retried downloads';
+  }
+
+  @override
+  String get downloadsRemove => 'Remove';
+
+  @override
+  String get downloadsRemoveDownload => 'Remove Download';
+
+  @override
+  String get downloadsRemoveDownload2 => 'Remove Download?';
+
+  @override
+  String get downloadsRetryAllFailed => 'Retry All Failed';
+
+  @override
+  String get downloadsRetryDownload => 'Retry Download';
+
+  @override
+  String get downloadsSearchDownloads => 'Search downloads';
+
+  @override
+  String get downloadsShowInFolder => 'Show in Folder';
+
+  @override
+  String get downloadsShuffleDownloaded => 'Shuffle Downloaded';
+
+  @override
+  String get downloadsShuffleFiltered => 'Shuffle filtered';
+
+  @override
+  String get downloadsStartDownload => 'Start Download';
+
+  @override
+  String get downloadsTapDownloadOnASong =>
+      'Tap download on a song, album, or Now Playing to save music for offline listening.';
+
+  @override
+  String downloadsTheCachedFileForWill(Object title) {
+    return 'The cached file for \"$title\" will be deleted and will need to be downloaded again.';
+  }
+
+  @override
+  String downloadsThisRemovesFailedRecordsCompleted(Object count) {
+    return 'This removes $count failed records; completed offline files stay.';
+  }
+
+  @override
+  String downloadsThisRemovesOfflineFilesYou(Object count) {
+    return 'This removes $count offline files; you can download them again later.';
+  }
+
+  @override
+  String downloadsTrack(Object trackId) {
+    return 'Track #$trackId';
+  }
+
+  @override
+  String get downloadsViewAlbum => 'View Album';
+
+  @override
+  String get downloadsViewArtist => 'View Artist';
+
+  @override
+  String get enrichAlbumFirstConcurrentArtworkSynced =>
+      'Album-first concurrent artwork & synced lyrics enrichment (built-in & custom APIs)';
+
+  @override
+  String enrichApplied(Object autoApplied) {
+    return 'Applied $autoApplied';
+  }
+
+  @override
+  String enrichApplied2(Object autoApplied) {
+    return 'Applied $autoApplied';
+  }
+
+  @override
+  String enrichApplied3(Object autoApplied) {
+    return 'Applied $autoApplied';
+  }
+
+  @override
+  String get enrichArtworkLyrics => 'Artwork & Lyrics';
+
+  @override
+  String get enrichArtworkOnly => 'Artwork Only';
+
+  @override
+  String get enrichChooseWhatToFetch => 'Choose What to Fetch';
+
+  @override
+  String get enrichConcurrentlySearchQqMusicNetease =>
+      'Concurrently search QQ Music, NetEase, Deezer, KuGou, TheAudioDB, iTunes, CAA & custom APIs';
+
+  @override
+  String get enrichDismiss => 'Dismiss';
+
+  @override
+  String enrichDoneCheckedNoNewMatches(Object completed) {
+    return 'Done ($completed checked, no new matches)';
+  }
+
+  @override
+  String enrichEnrichmentCancelled(Object completed, Object total) {
+    return 'Enrichment cancelled ($completed / $total)';
+  }
+
+  @override
+  String get enrichEnrichmentFailed => 'Enrichment failed';
+
+  @override
+  String get enrichFetchArtworkLyrics => 'Fetch Artwork & Lyrics';
+
+  @override
+  String get enrichFetchingArtworkLyrics => 'Fetching artwork & lyrics…';
+
+  @override
+  String get enrichFetchingArtworkLyrics2 => 'Fetching artwork & lyrics';
+
+  @override
+  String get enrichFetchingMissingArtwork => 'Fetching missing artwork…';
+
+  @override
+  String get enrichFetchingMissingCovers => 'Fetching missing covers';
+
+  @override
+  String get enrichFetchingMissingLyrics => 'Fetching missing lyrics…';
+
+  @override
+  String get enrichFetchingMissingLyrics2 => 'Fetching missing lyrics';
+
+  @override
+  String get enrichFindLyricsFromAmllLrclib =>
+      'Find lyrics from AMLL, LRCLIB, NetEase, QQ, KuGou, KuWo, VocaDB, Musixmatch & custom APIs';
+
+  @override
+  String get enrichLyricsOnly => 'Lyrics Only';
+
+  @override
+  String get enrichNoNewArtworkOrLyrics => 'No new artwork or lyrics found';
+
+  @override
+  String get enrichNoTracksAreMissingThis => 'No tracks are missing this item';
+
+  @override
+  String get enrichReview => 'Review';
+
+  @override
+  String enrichReview2(Object queued) {
+    return 'Review $queued';
+  }
+
+  @override
+  String enrichToReview(Object queued) {
+    return '$queued to review';
+  }
+
+  @override
+  String get enrichtext => ', ';
+
+  @override
+  String get homeAddToPlaylist => 'Add to Playlist';
+
+  @override
+  String get homeCopyList => 'Copy List';
+
+  @override
+  String homeFailedToLoad(Object e) {
+    return 'Failed to load: $e';
+  }
+
+  @override
+  String get homeGoodAfternoon => 'Good Afternoon';
+
+  @override
+  String get homeGoodAfternoon2 => 'Good Afternoon';
+
+  @override
+  String get homeGoodEvening => 'Good Evening';
+
+  @override
+  String get homeGoodMorning => 'Good Morning';
+
+  @override
+  String get homeIndexingYourMusic => 'Indexing Your Music…';
+
+  @override
+  String get homeLateNight => 'Late Night';
+
+  @override
+  String get homeNoMatchingHistory => 'No matching history';
+
+  @override
+  String homePlay(Object title) {
+    return 'Play $title';
+  }
+
+  @override
+  String homePlay2(Object title, Object artist) {
+    return 'Play $title, $artist';
+  }
+
+  @override
+  String get homePlayAll => 'Play all';
+
+  @override
+  String get homePlaybackHistory => 'Playback History';
+
+  @override
+  String homeRecentTracks(Object length) {
+    return '$length recent tracks';
+  }
+
+  @override
+  String get homeSearchHistory => 'Search history';
+
+  @override
+  String get homeYourSourcesAreBeingScanned =>
+      'Your sources are being scanned. Songs will show up here as they are found.';
+
+  @override
+  String get libraryAddALocalFolderNas =>
+      'Add a local folder, NAS share, or media server in Sources and Lekis will index it automatically.';
+
+  @override
+  String get libraryAddALocalFolderOr =>
+      'Add a local folder or NAS in Sources. After the scan you can check artwork, lyrics, tags and duplicates.';
+
+  @override
+  String get libraryAddAndScanAMusic =>
+      'Add and scan a music source to browse your music by folder.';
+
+  @override
+  String get libraryAlbumArtist => 'Album Artist';
+
+  @override
+  String get libraryAlbumArtists => 'Album artists';
+
+  @override
+  String get libraryAlbums => 'Albums';
+
+  @override
+  String get libraryAllArtists => 'All artists';
+
+  @override
+  String get libraryAlphabetQuickIndex => 'Alphabet quick index';
+
+  @override
+  String get libraryAlreadyUnified => 'Already Unified';
+
+  @override
+  String get libraryAlsoDeleteFilesFromDisk =>
+      'Also delete files from disk / NAS';
+
+  @override
+  String get libraryArtworkChanged => 'Artwork changed';
+
+  @override
+  String get libraryArtworkRemoved => 'Artwork removed';
+
+  @override
+  String get libraryBatchEditTags => 'Batch Edit Tags';
+
+  @override
+  String get libraryBetterTagsMeanBetterMatches =>
+      'Better tags mean better matches. After editing tags, come back and refresh to recount. Audio files are never read or changed.';
+
+  @override
+  String get libraryCannotPlayThisFolder => 'Cannot play this folder';
+
+  @override
+  String get libraryCategories => 'Categories';
+
+  @override
+  String get libraryCategory => 'Library category';
+
+  @override
+  String get libraryChangeArtwork => 'Change Artwork…';
+
+  @override
+  String get libraryChecksThatEveryFileCan =>
+      'Checks that every file can be opened and read. No spectral analysis, and files are never modified. Large NAS libraries may take a few minutes.';
+
+  @override
+  String get libraryChooseArtworkImage => 'Choose Artwork Image';
+
+  @override
+  String get libraryChooseExportFolder => 'Choose export folder';
+
+  @override
+  String get libraryClear => 'Clear';
+
+  @override
+  String get libraryClearRating => 'Clear Rating';
+
+  @override
+  String get libraryCollectingLikedSongs => 'Collecting Liked Songs';
+
+  @override
+  String get libraryComment => 'Comment';
+
+  @override
+  String get libraryCompactGrid => 'Compact Grid';
+
+  @override
+  String get libraryCompactList => 'Compact List';
+
+  @override
+  String get libraryComposer => 'Composer';
+
+  @override
+  String get libraryComposers => 'Composers';
+
+  @override
+  String get libraryComposersDecades => 'Composers & Decades';
+
+  @override
+  String libraryCopies(Object length) {
+    return '$length copies';
+  }
+
+  @override
+  String get libraryCoreReturnedAnError => 'Core returned an error';
+
+  @override
+  String get libraryCouldntChangeArtwork => 'Couldn’t change artwork';
+
+  @override
+  String get libraryCouldntLoad => 'Couldn’t Load';
+
+  @override
+  String libraryCouldntLoad2(Object loadError) {
+    return 'Couldn’t load: $loadError';
+  }
+
+  @override
+  String get libraryCouldntReadOrWriteThe => 'Couldn’t read or write the file';
+
+  @override
+  String libraryCouldntRestore(Object error) {
+    return 'Couldn’t restore: $error';
+  }
+
+  @override
+  String get libraryCouldntUpdateTheLibrary => 'Couldn’t update the library';
+
+  @override
+  String get libraryCouldntWriteOrVerifyTags => 'Couldn’t write or verify tags';
+
+  @override
+  String get libraryCounting => 'Counting…';
+
+  @override
+  String get libraryCountingDuplicates => 'Counting duplicates…';
+
+  @override
+  String get libraryCoverFlow => 'Cover Flow';
+
+  @override
+  String get libraryCredits => 'Credits';
+
+  @override
+  String get libraryDecades => 'Decades';
+
+  @override
+  String get libraryDelete => 'Delete';
+
+  @override
+  String get libraryDeleteLowerQuality => 'Delete Lower-Quality';
+
+  @override
+  String get libraryDeleteLowerQualityCopies => 'Delete Lower-Quality Copies?';
+
+  @override
+  String get libraryDeleteThisCopy => 'Delete this copy';
+
+  @override
+  String libraryDeletedLowerQualityFilesFreed(Object count, Object freed) {
+    return 'Deleted $count lower-quality files ($freed freed)';
+  }
+
+  @override
+  String get libraryDetails => 'Details';
+
+  @override
+  String get libraryDisc => 'Disc';
+
+  @override
+  String libraryDisc2(Object error) {
+    return 'Disc: $error';
+  }
+
+  @override
+  String get libraryDiscMustBeN1N9999 => 'Disc must be 1–9999';
+
+  @override
+  String get libraryDisplayMode => 'Display Mode';
+
+  @override
+  String get libraryDownloadAlbum => 'Download Album';
+
+  @override
+  String get libraryDownloadAllSongs => 'Download All Songs';
+
+  @override
+  String libraryDownloadFailed(Object e) {
+    return 'Download failed: $e';
+  }
+
+  @override
+  String get libraryDownloadLikedSongs => 'Download Liked Songs?';
+
+  @override
+  String get libraryDuplicates => 'Duplicates';
+
+  @override
+  String get libraryEditTags => 'Edit Tags';
+
+  @override
+  String get libraryEditTagsForSelection => 'Edit Tags for Selection';
+
+  @override
+  String get libraryEnterAWholeNumber => 'Enter a whole number';
+
+  @override
+  String get libraryEveryTrackHasATitle =>
+      'Every track has a title and artist.';
+
+  @override
+  String get libraryEveryTrackHasArtworkIts =>
+      'Every track has artwork (its own or the album’s).';
+
+  @override
+  String get libraryExportAlbum => 'Export album';
+
+  @override
+  String get libraryExportMusicFile => 'Export music file';
+
+  @override
+  String libraryFailedToLoadGenreSongs(Object e) {
+    return 'Failed to load genre songs: $e';
+  }
+
+  @override
+  String get libraryFailedToUpdateFavoritePlease =>
+      'Failed to update favorite, please try again later';
+
+  @override
+  String get libraryFailedToUpdateRatingPlease =>
+      'Failed to update rating, please try again later';
+
+  @override
+  String get libraryFetchCover => 'Fetch Cover';
+
+  @override
+  String get libraryFetchLyrics => 'Fetch Lyrics';
+
+  @override
+  String get libraryFetchMissingCovers => 'Fetch Missing Covers';
+
+  @override
+  String get libraryFetchMissingLyrics => 'Fetch Missing Lyrics';
+
+  @override
+  String libraryFileBackup(Object filePath, Object backupPath) {
+    return 'File: $filePath\nBackup: $backupPath';
+  }
+
+  @override
+  String get libraryFileOrTrackNotFound => 'File or track not found';
+
+  @override
+  String get libraryFillInAtLeastOne =>
+      'Fill in at least one field to batch edit';
+
+  @override
+  String get libraryFillInAtLeastOne2 =>
+      'Fill in at least one field to write to the file';
+
+  @override
+  String get libraryFillInTheFieldsTo =>
+      'Fill in the fields to change for every song. Empty fields keep each song’s current value.';
+
+  @override
+  String libraryFoldersSongsHere(Object length, Object trackCount) {
+    return '$length folders · $trackCount songs here';
+  }
+
+  @override
+  String get libraryFormatOrSourceNotSupported =>
+      'Format or source not supported';
+
+  @override
+  String get libraryGenre => 'Genre';
+
+  @override
+  String get libraryGetStarted => 'Get Started';
+
+  @override
+  String get libraryHealth => 'Library Health';
+
+  @override
+  String get libraryHealth2 => 'Health';
+
+  @override
+  String get libraryInvalidInput => 'Invalid input';
+
+  @override
+  String libraryKeep(Object format) {
+    return 'Keep $format';
+  }
+
+  @override
+  String get libraryKeep2 => 'Keep';
+
+  @override
+  String get libraryKeepTheLosslessVersionWith =>
+      'Keep the lossless version with the higher sample rate, bit depth or bitrate and larger file. Nothing is deleted automatically.';
+
+  @override
+  String get libraryKeeping => 'Keeping:';
+
+  @override
+  String get libraryLater => 'Later';
+
+  @override
+  String get libraryLike => 'Like';
+
+  @override
+  String get libraryLikedSongs => 'Liked Songs';
+
+  @override
+  String get libraryLoadFailed => 'Load Failed';
+
+  @override
+  String libraryLoadFailed2(Object error) {
+    return 'Load failed: $error';
+  }
+
+  @override
+  String get libraryLoadingFolder => 'Loading folder…';
+
+  @override
+  String get libraryLoadingLibrary => 'Loading library…';
+
+  @override
+  String get libraryLoadingLibrary2 => 'Loading Library…';
+
+  @override
+  String get libraryLocalLibrary => 'Local Library';
+
+  @override
+  String get libraryLyricist => 'Lyricist';
+
+  @override
+  String get libraryLyricsUpdated => 'Lyrics updated';
+
+  @override
+  String get libraryMatchedByNormalizedTitleArtist =>
+      'Matched by normalized title, artist, album and duration (±2 s). Different MusicBrainz recording IDs in a group count as different recordings.';
+
+  @override
+  String get libraryMergeAsSameTrack => 'Merge as Same Track';
+
+  @override
+  String libraryMergedVersionsIntoOneTrack(Object count) {
+    return 'Merged $count versions into one track (files kept on disk)';
+  }
+
+  @override
+  String get libraryMissingArtwork => 'Missing Artwork';
+
+  @override
+  String get libraryMissingLyrics => 'Missing Lyrics';
+
+  @override
+  String get libraryMissingTags => 'Missing Tags';
+
+  @override
+  String get libraryMoreActions => 'More Actions';
+
+  @override
+  String libraryMoreActionsFor(Object title) {
+    return 'More actions for $title';
+  }
+
+  @override
+  String libraryMoreBy(Object name) {
+    return 'More by $name';
+  }
+
+  @override
+  String get libraryMostPlayed => 'Most Played';
+
+  @override
+  String get libraryMusicbrainzRecordingId => 'MusicBrainz Recording ID';
+
+  @override
+  String get libraryMusicbrainzReleaseId => 'MusicBrainz Release ID';
+
+  @override
+  String get libraryNext => 'Next';
+
+  @override
+  String get libraryNextPage => 'Next page';
+
+  @override
+  String get libraryNoAlbumsInThisSource => 'No albums in this source';
+
+  @override
+  String get libraryNoBrowsableFoldersYet => 'No Browsable Folders Yet';
+
+  @override
+  String get libraryNoDuplicatesFound => 'No Duplicates Found';
+
+  @override
+  String get libraryNoFilePath => '(No file path)';
+
+  @override
+  String get libraryNoIssuesHere => 'No Issues Here';
+
+  @override
+  String get libraryNoLikedSongsYet => 'No Liked Songs Yet';
+
+  @override
+  String get libraryNoLyricsFound => 'No lyrics found';
+
+  @override
+  String get libraryNoSongsDirectlyInThis => 'No songs directly in this folder';
+
+  @override
+  String get libraryNoSourceFilesFound => 'No source files found';
+
+  @override
+  String get libraryNoSubfolders => 'No subfolders';
+
+  @override
+  String get libraryNoSuspiciouslyLowBitratesOr =>
+      'No suspiciously low bitrates or file sizes found. This is a simple heuristic, not spectral analysis.';
+
+  @override
+  String get libraryNoTracksAreMissingLyrics => 'No tracks are missing lyrics.';
+
+  @override
+  String get libraryNoTracksAvailableToDownload =>
+      'No tracks available to download';
+
+  @override
+  String get libraryNoTracksWithComposerMetadata =>
+      'No tracks with Composer metadata in your library yet';
+
+  @override
+  String get libraryNoTracksWithYearMetadata =>
+      'No tracks with Year metadata in your library yet';
+
+  @override
+  String get libraryNoUnreadableFiles => 'No Unreadable Files';
+
+  @override
+  String get libraryNoWritePermissionOrThe =>
+      'No write permission, or the file is read-only or in use';
+
+  @override
+  String get libraryOnceTracksAndDuplicatesAre =>
+      'Once tracks and duplicates are counted, missing artwork, lyrics and tags show up here.';
+
+  @override
+  String get libraryOpenFolder => 'Open folder';
+
+  @override
+  String get libraryOriginalArtworkRestored => 'Original artwork restored';
+
+  @override
+  String get libraryPermanentAndCannotBeUndone =>
+      'Permanent and cannot be undone; uncheck to remove from library index only.';
+
+  @override
+  String get libraryPlayFolder => 'Play Folder';
+
+  @override
+  String get libraryPlaySongsInThisFolder => 'Play songs in this folder';
+
+  @override
+  String get libraryPlayThisCopy => 'Play this copy';
+
+  @override
+  String get libraryPlaybackAutoPicksByAvailability =>
+      'Playback auto-picks by availability > locality > quality; tap Split if two different songs were merged.';
+
+  @override
+  String libraryPlaybackFailed(Object e) {
+    return 'Playback failed: $e';
+  }
+
+  @override
+  String get libraryPreferred => 'Preferred';
+
+  @override
+  String get libraryPreparingDownloads => 'Preparing Downloads';
+
+  @override
+  String get libraryPrevious => 'Previous';
+
+  @override
+  String get libraryPreviousPage => 'Previous page';
+
+  @override
+  String libraryQueuedTracksForDownload(Object accepted) {
+    return 'Queued $accepted tracks for download';
+  }
+
+  @override
+  String get libraryRate => 'Rate';
+
+  @override
+  String get libraryRecentlyAdded => 'Recently Added';
+
+  @override
+  String get libraryRecordingId => 'Recording ID';
+
+  @override
+  String get libraryRefresh => 'Refresh';
+
+  @override
+  String get libraryReleaseId => 'Release ID';
+
+  @override
+  String get libraryRemove => 'Remove';
+
+  @override
+  String get libraryRemoveArtwork => 'Remove Artwork';
+
+  @override
+  String libraryRemovedLowerQualityCopiesFrom(Object count) {
+    return 'Removed $count lower-quality copies from library (files kept)';
+  }
+
+  @override
+  String get libraryRestoreFromBackup => 'Restore from Backup';
+
+  @override
+  String get libraryRestoredFromBackup => 'Restored from Backup';
+
+  @override
+  String libraryRestoredFromBackup2(Object backupPath) {
+    return 'Restored from backup: $backupPath';
+  }
+
+  @override
+  String get libraryReturnToTheLibraryTo =>
+      'Return to the library to choose another source.';
+
+  @override
+  String get libraryRevertToFileTags => 'Revert to File Tags';
+
+  @override
+  String get libraryRevertedToFileTags => 'Reverted to file tags';
+
+  @override
+  String librarySaveFailed(Object e) {
+    return 'Save failed: $e';
+  }
+
+  @override
+  String get librarySaveToLibraryOnly => 'Save to Library Only';
+
+  @override
+  String get librarySaveToLibraryOnlyChanges =>
+      '“Save to Library Only” changes what Lekis shows without touching the file. Empty fields don’t overwrite the file’s values.';
+
+  @override
+  String librarySavedTagsForSongsTo(Object count) {
+    return 'Saved tags for $count songs to library (files unchanged)';
+  }
+
+  @override
+  String get librarySavedToLibraryFileUnchanged =>
+      'Saved to library (file unchanged)';
+
+  @override
+  String get libraryScan => 'Scan';
+
+  @override
+  String libraryScanCompleteFilesCheckedUnreadable(
+    Object checked,
+    Object unreadable,
+  ) {
+    return 'Scan complete: $checked files checked, $unreadable unreadable';
+  }
+
+  @override
+  String libraryScanFailed(Object error) {
+    return 'Scan failed: $error';
+  }
+
+  @override
+  String get libraryScanFiles => 'Scan Files';
+
+  @override
+  String get libraryScanForDamagedFiles => 'Scan for Damaged Files';
+
+  @override
+  String get librarySearchOnlineMusic => 'Search online music';
+
+  @override
+  String get librarySelectASourceToBrowse =>
+      'Select a source to browse by folder';
+
+  @override
+  String get librarySelectAnAlbum => 'Select an album';
+
+  @override
+  String librarySelected(Object length) {
+    return '$length selected';
+  }
+
+  @override
+  String get librarySeparateMultipleArtistsWith =>
+      'Separate multiple artists with “ / ”';
+
+  @override
+  String get librarySeparateMultipleGenresWith =>
+      'Separate multiple genres with “;”';
+
+  @override
+  String libraryShowAllSongs(Object length) {
+    return 'Show all $length songs';
+  }
+
+  @override
+  String get libraryShowLess => 'Show less';
+
+  @override
+  String get librarySomeWritesFailed => 'Some Writes Failed';
+
+  @override
+  String librarySongs(Object trackCount) {
+    return '$trackCount songs';
+  }
+
+  @override
+  String librarySongs2(Object length) {
+    return '$length songs';
+  }
+
+  @override
+  String get librarySongs3 => 'Songs';
+
+  @override
+  String librarySongs4(Object count) {
+    return '$count songs';
+  }
+
+  @override
+  String librarySongs5(Object count) {
+    return '$count songs';
+  }
+
+  @override
+  String librarySongsHere(Object trackCount) {
+    return '$trackCount songs here';
+  }
+
+  @override
+  String librarySongsSelectedEmptyFieldsStay(Object length) {
+    return '$length songs selected · Empty fields stay unchanged';
+  }
+
+  @override
+  String librarySort(Object current) {
+    return 'Sort: $current';
+  }
+
+  @override
+  String get librarySourcesQuality => 'Sources & Quality';
+
+  @override
+  String get librarySplit => 'Split';
+
+  @override
+  String get librarySplitIntoASeparateTrack => 'Split into a separate track';
+
+  @override
+  String get librarySplitIntoSeparateTrack => 'Split into separate track';
+
+  @override
+  String get libraryStandardGrid => 'Standard Grid';
+
+  @override
+  String libraryStars(Object star) {
+    return '$star stars';
+  }
+
+  @override
+  String librarySucceededFailed(Object success, Object failed) {
+    return '$success succeeded, $failed failed.';
+  }
+
+  @override
+  String get librarySupportsMp3FlacM4aAac =>
+      'Supports MP3, FLAC, M4A/AAC and OGG/Opus. Remote sources and formats like WAV/APE can’t be written back.';
+
+  @override
+  String get librarySuspectedFakeLossless => 'Suspected Fake Lossless';
+
+  @override
+  String get librarySwitchLibrarySource => 'Switch library source';
+
+  @override
+  String get libraryTapTheHeartOnAny =>
+      'Tap the heart on any song or in Now Playing';
+
+  @override
+  String get libraryTheLastScanFoundNo =>
+      'The last scan found no damaged or unreadable files. Scan again if your files change.';
+
+  @override
+  String get libraryThisChangesTheAudioFile =>
+      'This changes the audio file itself, not just your library.\n\nThe original tags are backed up next to the file as <filename>.lekis-tags-backup.json. Writes go through a temporary file and an atomic swap, and are rolled back automatically if something fails.';
+
+  @override
+  String libraryThisQueuesTheLikedSongs(Object total) {
+    return 'This queues the $total liked songs for download, skipping tracks already on this device.';
+  }
+
+  @override
+  String get libraryTrack => 'Track';
+
+  @override
+  String libraryTrack2(Object id, Object errorKind) {
+    return 'Track #$id · $errorKind';
+  }
+
+  @override
+  String libraryTrack3(Object error) {
+    return 'Track: $error';
+  }
+
+  @override
+  String get libraryTrackMustBeN1N9999 => 'Track must be 1–9999';
+
+  @override
+  String libraryTrackRestoredFromBackup(Object id) {
+    return 'Track #$id · Restored from backup';
+  }
+
+  @override
+  String get libraryTrackSources => 'Track Sources';
+
+  @override
+  String libraryTrackWritten(Object id) {
+    return 'Track #$id · Written';
+  }
+
+  @override
+  String libraryTracks(Object trackCount) {
+    return '$trackCount tracks';
+  }
+
+  @override
+  String libraryTracksInLibrary(Object tracks) {
+    return '$tracks tracks in library';
+  }
+
+  @override
+  String get libraryTryAgain => 'Try Again';
+
+  @override
+  String get libraryUndo => 'Undo';
+
+  @override
+  String get libraryUnknownTitle => 'Unknown Title';
+
+  @override
+  String get libraryUnlike => 'Unlike';
+
+  @override
+  String get libraryUnreachable => 'Unreachable';
+
+  @override
+  String get libraryUnreadableFiles => 'Unreadable Files';
+
+  @override
+  String libraryView(Object current) {
+    return 'View: $current';
+  }
+
+  @override
+  String libraryWillRemoveLowerQualityCopies(Object length, Object totalBytes) {
+    return 'Will remove $length lower-quality copies (~$totalBytes):';
+  }
+
+  @override
+  String get libraryWrite => 'Write';
+
+  @override
+  String get libraryWriteFailed => 'Write Failed';
+
+  @override
+  String get libraryWriteFailed2 => 'Write failed';
+
+  @override
+  String get libraryWriteToAudioFile => 'Write to Audio File?';
+
+  @override
+  String get libraryWriteToFile => 'Write to File';
+
+  @override
+  String get libraryWrittenToFile => 'Written to File';
+
+  @override
+  String libraryYear(Object error) {
+    return 'Year: $error';
+  }
+
+  @override
+  String get libraryYearMustBeN1000N9999 => 'Year must be 1000–9999';
+
+  @override
+  String get libraryYourLibraryIsEmpty => 'Your Library Is Empty';
+
+  @override
+  String librarytext(Object failed, Object detail) {
+    return '$failed: $detail';
+  }
+
+  @override
+  String miniPlayerMuteScrollToAdjust(Object volume) {
+    return 'Mute · $volume% (scroll to adjust)';
+  }
+
+  @override
+  String get miniPlayerRemoveFromLiked => 'Remove from Liked';
+
+  @override
+  String get miniPlayerShowPanoramicCover => 'Show panoramic cover';
+
+  @override
+  String get miniPlayerShowSquareCover => 'Show square cover';
+
+  @override
+  String get miniPlayerUnmuteScrollToAdjust => 'Unmute (scroll to adjust)';
+
+  @override
+  String get nowPlayingAiTranslateLyricsHoldFor =>
+      'AI translate lyrics (hold for options)';
+
+  @override
+  String nowPlayingAiTranslationFailedConfigureIn(Object reason) {
+    return 'AI translation failed (configure in Settings → Advanced → AI Lyrics Translation): $reason';
+  }
+
+  @override
+  String get nowPlayingAlbumOptional => 'Album (optional)';
+
+  @override
+  String get nowPlayingAlsoApplyToTheEntire => 'Also apply to the entire album';
+
+  @override
+  String get nowPlayingApply => 'Apply';
+
+  @override
+  String get nowPlayingArtistOptional => 'Artist (optional)';
+
+  @override
+  String nowPlayingArtworkSearchFailed(Object e) {
+    return 'Artwork search failed: $e';
+  }
+
+  @override
+  String get nowPlayingBackToArtwork => 'Back to artwork';
+
+  @override
+  String get nowPlayingBackToCurrent => 'Back to current';
+
+  @override
+  String get nowPlayingBackToStandardPlayer => 'Back to standard player';
+
+  @override
+  String get nowPlayingBacking => 'Backing';
+
+  @override
+  String get nowPlayingChangeAudioSource => 'Change audio source';
+
+  @override
+  String nowPlayingChars(Object length) {
+    return '$length chars';
+  }
+
+  @override
+  String get nowPlayingChooseAnArtist => 'Choose an artist';
+
+  @override
+  String get nowPlayingChorus => 'Chorus';
+
+  @override
+  String nowPlayingCopyFailed(Object e) {
+    return 'Copy failed: $e';
+  }
+
+  @override
+  String get nowPlayingCopyLyrics => 'Copy Lyrics';
+
+  @override
+  String get nowPlayingCopyTrackInfo => 'Copy Track Info';
+
+  @override
+  String get nowPlayingCouldNotLoadLyricsVersions =>
+      'Could not load lyrics versions. Please retry.';
+
+  @override
+  String get nowPlayingCouldNotSwitchLyricsPlease =>
+      'Could not switch lyrics. Please retry.';
+
+  @override
+  String get nowPlayingCoverArt => 'Cover art';
+
+  @override
+  String get nowPlayingCoverWall => 'Cover Wall';
+
+  @override
+  String get nowPlayingCurrentCoverSet => 'Current cover set';
+
+  @override
+  String get nowPlayingEditArtwork => 'Edit Artwork';
+
+  @override
+  String get nowPlayingEditLyrics => 'Edit Lyrics';
+
+  @override
+  String get nowPlayingEmbedded => 'Embedded';
+
+  @override
+  String get nowPlayingExclusiveModeBypassesTheSystem =>
+      'Exclusive mode: bypasses the system mixer';
+
+  @override
+  String get nowPlayingExistingVersions => 'Existing versions';
+
+  @override
+  String nowPlayingFailedToAdjustLyricsOffset(Object e) {
+    return 'Failed to adjust lyrics offset: $e';
+  }
+
+  @override
+  String nowPlayingFailedToCopyLyrics(Object e) {
+    return 'Failed to copy lyrics: $e';
+  }
+
+  @override
+  String get nowPlayingFailedToLoadCoverWall => 'Failed to load cover wall';
+
+  @override
+  String nowPlayingFailedToOpenArtist(Object error) {
+    return 'Failed to open artist: $error';
+  }
+
+  @override
+  String get nowPlayingFetchEditArtwork => 'Fetch & Edit Artwork';
+
+  @override
+  String get nowPlayingFindLyricsVersions => 'Find lyrics versions';
+
+  @override
+  String get nowPlayingFormat => 'Format';
+
+  @override
+  String get nowPlayingGlobalOffset => 'Global offset';
+
+  @override
+  String get nowPlayingHideAiTranslationHoldFor =>
+      'Hide AI translation (hold for menu)';
+
+  @override
+  String get nowPlayingHideCoverWall => 'Hide Cover Wall';
+
+  @override
+  String get nowPlayingImageUrl => 'Image URL';
+
+  @override
+  String get nowPlayingLyricsAreNotSyncedWith =>
+      'Lyrics are not synced with playback';
+
+  @override
+  String get nowPlayingLyricsContent => 'Lyrics content';
+
+  @override
+  String get nowPlayingLyricsContentCannotBeEmpty =>
+      'Lyrics content cannot be empty';
+
+  @override
+  String get nowPlayingLyricsCopied => 'Lyrics copied';
+
+  @override
+  String get nowPlayingLyricsLookupFailedCheckYour =>
+      'Lyrics lookup failed. Check your connection and retry.';
+
+  @override
+  String get nowPlayingLyricsN0N5sEarlier => 'Lyrics 0.5s earlier';
+
+  @override
+  String get nowPlayingLyricsN0N5sLater => 'Lyrics 0.5s later';
+
+  @override
+  String nowPlayingLyricsOffset(Object label) {
+    return 'Lyrics offset $label';
+  }
+
+  @override
+  String get nowPlayingLyricsPreview => 'Lyrics preview';
+
+  @override
+  String get nowPlayingLyricsSourceIsBusyPlease =>
+      'Lyrics source is busy. Please retry later.';
+
+  @override
+  String get nowPlayingLyricsVersionsRefreshedYourCurrent =>
+      'Lyrics versions refreshed. Your current selection is preserved.';
+
+  @override
+  String get nowPlayingLyricsWillAppearOncePlayback =>
+      'Lyrics will appear once playback starts';
+
+  @override
+  String get nowPlayingManual => 'Manual';
+
+  @override
+  String get nowPlayingMoreActions => 'More actions';
+
+  @override
+  String get nowPlayingN00N01N00FirstLine =>
+      '[00:01.00]First line\n[00:05.00]Second line';
+
+  @override
+  String get nowPlayingNetease => 'NetEase';
+
+  @override
+  String nowPlayingNext(Object text) {
+    return 'Next · $text';
+  }
+
+  @override
+  String get nowPlayingNext2 => 'Next';
+
+  @override
+  String get nowPlayingNoAlbumsInLibraryYet => 'No albums in library yet';
+
+  @override
+  String get nowPlayingNoAutomaticMatchSelectA =>
+      'No automatic match. Select a candidate below if available.';
+
+  @override
+  String get nowPlayingNoCoverYet => 'No cover yet';
+
+  @override
+  String get nowPlayingNoEnabledSourcePlugins => 'No enabled source plugins';
+
+  @override
+  String get nowPlayingNoLyricsForThisTrack => 'No lyrics for this track';
+
+  @override
+  String get nowPlayingNoLyricsSelectedCheckAvailable =>
+      'No lyrics selected. Check available versions or search again.';
+
+  @override
+  String get nowPlayingNoMatchingCoversFoundTry =>
+      'No matching covers found. Try adjusting keywords or upload a local image.';
+
+  @override
+  String get nowPlayingNoMatchingVersions => 'No matching versions';
+
+  @override
+  String get nowPlayingNoPlayableMatches => 'No playable matches';
+
+  @override
+  String get nowPlayingNowPlaying => 'Now Playing';
+
+  @override
+  String get nowPlayingOnline => 'Online';
+
+  @override
+  String get nowPlayingPasteImageUrl => 'Paste image URL';
+
+  @override
+  String get nowPlayingPasteLrcEnhancedLrcTtml =>
+      'Paste LRC / Enhanced LRC / TTML, or write plain text. Takes effect immediately as the \"manual\" version.';
+
+  @override
+  String get nowPlayingPlainText => 'Plain text';
+
+  @override
+  String nowPlayingPlayAlbum(Object title) {
+    return 'Play album $title';
+  }
+
+  @override
+  String get nowPlayingPositiveValuesMakeLyricsAppear =>
+      'Positive values make lyrics appear earlier, matching LRC [offset:].';
+
+  @override
+  String get nowPlayingPreview => 'Preview';
+
+  @override
+  String get nowPlayingPreviewArtwork => 'Preview Artwork';
+
+  @override
+  String get nowPlayingPreviewLyrics => 'Preview lyrics';
+
+  @override
+  String get nowPlayingPreviewing => 'Previewing';
+
+  @override
+  String get nowPlayingPrevious => 'Previous';
+
+  @override
+  String nowPlayingQueue(Object queueLength) {
+    return 'Queue ($queueLength)';
+  }
+
+  @override
+  String nowPlayingRateStars(Object rating) {
+    return 'Rate ($rating stars)';
+  }
+
+  @override
+  String nowPlayingRatingStars(Object rating) {
+    return 'Rating: $rating stars';
+  }
+
+  @override
+  String get nowPlayingReTranslate => 'Re-translate';
+
+  @override
+  String get nowPlayingRememberSource => 'Remember source';
+
+  @override
+  String get nowPlayingResetLyricsOffset => 'Reset lyrics offset';
+
+  @override
+  String get nowPlayingRetryLookup => 'Retry lookup';
+
+  @override
+  String get nowPlayingSavedSource => 'Saved source';
+
+  @override
+  String get nowPlayingSearchByTitleAndArtist => 'Search by title and artist';
+
+  @override
+  String get nowPlayingSearchFailedRetry => 'Search failed. Retry';
+
+  @override
+  String get nowPlayingSearchOnlineCovers => 'Search Online Covers';
+
+  @override
+  String get nowPlayingSearchOnlineCoversUploadA =>
+      'Search online covers, upload a local image, or paste an image URL. Saved locally without modifying audio files.';
+
+  @override
+  String get nowPlayingSearchVersions => 'Search versions';
+
+  @override
+  String get nowPlayingSearchingForLyrics => 'Searching for lyrics…';
+
+  @override
+  String get nowPlayingShowAiTranslationHoldFor =>
+      'Show AI translation (hold for menu)';
+
+  @override
+  String get nowPlayingSidecar => 'Sidecar';
+
+  @override
+  String get nowPlayingSomethingWentWrongWhileFetching =>
+      'Something went wrong while fetching lyrics';
+
+  @override
+  String get nowPlayingSongTitle => 'Song title';
+
+  @override
+  String nowPlayingSpeedABLoopChapters(Object speedTag) {
+    return 'Speed ($speedTag×), A-B Loop & Chapters';
+  }
+
+  @override
+  String get nowPlayingSpeedABLoopChapters2 => 'Speed, A-B Loop & Chapters';
+
+  @override
+  String get nowPlayingSpeedPlaybackToolsTapTo =>
+      'Speed & playback tools (tap to adjust speed, skip silence, or view chapters)';
+
+  @override
+  String get nowPlayingTapToPlayOrPause =>
+      'Tap to play or pause, swipe left or right to skip, long press to open queue';
+
+  @override
+  String get nowPlayingThisLyricsVersionCannotBe =>
+      'This lyrics version cannot be previewed.';
+
+  @override
+  String get nowPlayingTitle => 'Title';
+
+  @override
+  String get nowPlayingTitleOrArtist => 'Title or artist';
+
+  @override
+  String get nowPlayingTrackDial => 'Track dial';
+
+  @override
+  String get nowPlayingTrackInfoCopied => 'Track info copied';
+
+  @override
+  String nowPlayingTrackSource(Object quality) {
+    return 'Track source: $quality';
+  }
+
+  @override
+  String nowPlayingTranslatedCached(Object model) {
+    return 'Translated ($model, cached)';
+  }
+
+  @override
+  String get nowPlayingTranslationSettings => 'Translation Settings…';
+
+  @override
+  String get nowPlayingUploadImage => 'Upload Image';
+
+  @override
+  String get nowPlayingUseDefault => 'Use default';
+
+  @override
+  String get nowPlayingUseThisCover => 'Use This Cover';
+
+  @override
+  String nowPlayingViewAlbum(Object album) {
+    return 'View album $album';
+  }
+
+  @override
+  String nowPlayingViewArtist(Object artistNames) {
+    return 'View artist $artistNames';
+  }
+
+  @override
+  String get nowPlayingViewSources => 'View Sources';
+
+  @override
+  String get nowPlayingWordByWord => 'Word-by-word';
+
+  @override
+  String get playerAddToQueue => 'Add to Queue';
+
+  @override
+  String get playerAfterCurrent => 'After Current';
+
+  @override
+  String get playerCheckingQueue => 'Checking Queue';
+
+  @override
+  String get playerClearFilter => 'Clear filter';
+
+  @override
+  String get playerClearQueue => 'Clear Queue';
+
+  @override
+  String get playerClearTheQueue => 'Clear the queue?';
+
+  @override
+  String get playerClearUpcoming => 'Clear Upcoming';
+
+  @override
+  String get playerClearUpcomingTracks => 'Clear upcoming tracks?';
+
+  @override
+  String playerClearedWithFailures(Object failed) {
+    return 'Cleared with $failed failures';
+  }
+
+  @override
+  String get playerCloseQueue => 'Close queue';
+
+  @override
+  String playerCopiedFirstOfTracks(Object limit, Object length) {
+    return 'Copied first $limit of $length tracks';
+  }
+
+  @override
+  String playerCopiedQueueTracks(Object length) {
+    return 'Copied $length queue tracks';
+  }
+
+  @override
+  String get playerCopyQueue => 'Copy Queue';
+
+  @override
+  String get playerCouldNotOpenTheVideo =>
+      'Could not open the video. Please try again.';
+
+  @override
+  String get playerCouldntAddToQueue => 'Couldn’t add to queue';
+
+  @override
+  String playerCustom(Object displayLabel) {
+    return 'Custom ($displayLabel)…';
+  }
+
+  @override
+  String get playerCustomDuration => 'Custom duration…';
+
+  @override
+  String get playerCustomSleepTimer => 'Custom Sleep Timer';
+
+  @override
+  String get playerDeleted => '(Deleted)';
+
+  @override
+  String get playerDisableExclusiveMode => 'Disable exclusive mode';
+
+  @override
+  String get playerDragToReorder => 'Drag to reorder';
+
+  @override
+  String get playerDurationMinutesN1N480 => 'Duration (minutes, 1–480)';
+
+  @override
+  String get playerEnableExclusiveMode => 'Enable exclusive mode';
+
+  @override
+  String get playerEnableSmartShuffle => 'Enable smart shuffle';
+
+  @override
+  String get playerEndOfTrack => 'End of Track';
+
+  @override
+  String get playerExtendN15Min => 'Extend 15 min';
+
+  @override
+  String get playerExtendN5Min => 'Extend 5 min';
+
+  @override
+  String playerFailedToCheckQueue(Object e) {
+    return 'Failed to check queue: $e';
+  }
+
+  @override
+  String playerFailedToClearQueue(Object e) {
+    return 'Failed to clear queue: $e';
+  }
+
+  @override
+  String playerFailedToCopyQueue(Object e) {
+    return 'Failed to copy queue: $e';
+  }
+
+  @override
+  String get playerFailedToLoadQueue => 'Failed to load queue';
+
+  @override
+  String get playerFailedToLoadQueueRetry => 'Failed to load queue. Retry';
+
+  @override
+  String playerFailedToOpenAlbum(Object e) {
+    return 'Failed to open album: $e';
+  }
+
+  @override
+  String playerFailedToOpenArtist(Object e) {
+    return 'Failed to open artist: $e';
+  }
+
+  @override
+  String playerFailedToReadQueue(Object error) {
+    return 'Failed to read queue: $error';
+  }
+
+  @override
+  String playerFailedToSavePlaylist(Object e) {
+    return 'Failed to save playlist: $e';
+  }
+
+  @override
+  String playerFailedToShuffleQueue(Object e) {
+    return 'Failed to shuffle queue: $e';
+  }
+
+  @override
+  String get playerFailedToSwitchOutputDevice =>
+      'Failed to switch output device';
+
+  @override
+  String get playerFailedToSwitchOutputMode => 'Failed to switch output mode';
+
+  @override
+  String get playerFilterQueue => 'Filter queue';
+
+  @override
+  String get playerFindInQueue => 'Find in Queue';
+
+  @override
+  String get playerForwardN30Seconds => 'Forward 30 seconds';
+
+  @override
+  String get playerFullscreenStageF11 => 'Fullscreen Stage (F11)';
+
+  @override
+  String get playerJumpToNowPlaying => 'Jump to Now Playing';
+
+  @override
+  String playerM(Object minutes) {
+    return '${minutes}m';
+  }
+
+  @override
+  String playerMin(Object mins) {
+    return '$mins min';
+  }
+
+  @override
+  String get playerMin2 => 'min';
+
+  @override
+  String playerMin3(Object m) {
+    return '$m min';
+  }
+
+  @override
+  String get playerMiniPlayerTapToOpen =>
+      'Mini player, tap to open Now Playing, swipe left or right to skip';
+
+  @override
+  String get playerMoveDown => 'Move down';
+
+  @override
+  String get playerMoveToBottom => 'Move to bottom';
+
+  @override
+  String get playerMoveToNext => 'Move to Next';
+
+  @override
+  String get playerMoveToTop => 'Move to top';
+
+  @override
+  String get playerMoveUp => 'Move up';
+
+  @override
+  String get playerN15Min => '15 min';
+
+  @override
+  String get playerN30Min => '30 min';
+
+  @override
+  String get playerN60Min => '60 min';
+
+  @override
+  String get playerN90Min => '90 min';
+
+  @override
+  String get playerNoDuplicateQueueTracks => 'No duplicate queue tracks';
+
+  @override
+  String get playerNoMatchingTracks => 'No matching tracks';
+
+  @override
+  String get playerNoTracksCouldBeSaved => 'No tracks could be saved';
+
+  @override
+  String get playerNoUpcomingTracks => 'No upcoming tracks';
+
+  @override
+  String get playerNoVideoForThisTrack => 'No video for this track';
+
+  @override
+  String get playerNotEnoughUpcomingTracks => 'Not enough upcoming tracks';
+
+  @override
+  String get playerOpenInBrowser => 'Open in browser';
+
+  @override
+  String get playerOpenNowPlaying => 'Open Now Playing';
+
+  @override
+  String get playerOpenVideoInBrowser => 'Open video in browser';
+
+  @override
+  String get playerPlayNext => 'Play Next';
+
+  @override
+  String get playerPlaybackProgress => 'Playback progress';
+
+  @override
+  String get playerQueueActions => 'Queue actions';
+
+  @override
+  String get playerQueueChangedSelectTheTrack =>
+      'Queue changed. Select the track again.';
+
+  @override
+  String get playerQueueInfo => 'Queue Info';
+
+  @override
+  String get playerQueueIsEmpty => 'Queue is empty';
+
+  @override
+  String get playerRandomShuffleTapToTurn => 'Random shuffle (tap to turn off)';
+
+  @override
+  String get playerRemoveDuplicateTracks => 'Remove duplicate tracks?';
+
+  @override
+  String get playerRemoveFromQueue => 'Remove from Queue';
+
+  @override
+  String playerRemovedDuplicateEntries(Object removed) {
+    return 'Removed $removed duplicate entries';
+  }
+
+  @override
+  String playerRemovedFailed(Object removed, Object failed) {
+    return 'Removed $removed; $failed failed';
+  }
+
+  @override
+  String get playerRepeatAll => 'Repeat all';
+
+  @override
+  String get playerRepeatAllTapForRepeat => 'Repeat all (tap for repeat one)';
+
+  @override
+  String get playerRepeatOneTapToTurn => 'Repeat one (tap to turn off)';
+
+  @override
+  String get playerReplayN10Seconds => 'Replay 10 seconds';
+
+  @override
+  String playerSavedTracksTo(Object saved, Object name) {
+    return 'Saved $saved tracks to \"$name\"';
+  }
+
+  @override
+  String playerSavedTracksToFailed(Object saved, Object name, Object failed) {
+    return 'Saved $saved tracks to \"$name\"; $failed failed';
+  }
+
+  @override
+  String get playerShuffle => 'Shuffle';
+
+  @override
+  String get playerShuffleUpcoming => 'Shuffle Upcoming';
+
+  @override
+  String get playerShuffleUpcomingTracks => 'Shuffle upcoming tracks?';
+
+  @override
+  String playerShuffledTracks(Object count) {
+    return 'Shuffled $count tracks';
+  }
+
+  @override
+  String playerShuffledWithFailures(Object failed) {
+    return 'Shuffled with $failed failures';
+  }
+
+  @override
+  String playerSleepTimer(Object displayLabel) {
+    return 'Sleep timer: $displayLabel';
+  }
+
+  @override
+  String get playerSleepTimer2 => 'Sleep timer';
+
+  @override
+  String playerSleepTimerAboutMinLeft(Object displayLabel, Object minutes) {
+    return 'Sleep timer: $displayLabel (about $minutes min left)';
+  }
+
+  @override
+  String get playerSmartShuffleTapForRandom => 'Smart shuffle (tap for random)';
+
+  @override
+  String get playerStart => 'Start';
+
+  @override
+  String get playerSystemDefault => 'System default';
+
+  @override
+  String get playerTheInAppPlayerIs =>
+      'The in-app player is unavailable; opened in your browser';
+
+  @override
+  String get playerTheQueueAndCurrentPlayback =>
+      'The queue and current playback will stop.';
+
+  @override
+  String playerThisRandomlyReordersTheTracks(Object count) {
+    return 'This randomly reorders the $count tracks after the current one; playback keeps going.';
+  }
+
+  @override
+  String playerThisRemovesDuplicateEntriesKeeping(Object length) {
+    return 'This removes $length duplicate entries, keeping the first occurrence of each track; the currently playing track is never removed.';
+  }
+
+  @override
+  String playerThisRemovesTheTracksAfter(Object count) {
+    return 'This removes the $count tracks after the current one; playback keeps going.';
+  }
+
+  @override
+  String get playerThisTrackHasNoAlbum => 'This track has no album';
+
+  @override
+  String get playerTotalTime => 'Total Time';
+
+  @override
+  String get playerTotalTracks => 'Total Tracks';
+
+  @override
+  String playerTracks(Object total) {
+    return '$total tracks';
+  }
+
+  @override
+  String playerTracks2(Object upcoming, Object upcomingMs) {
+    return '$upcoming tracks · $upcomingMs';
+  }
+
+  @override
+  String playerTracks3(Object length) {
+    return '$length tracks';
+  }
+
+  @override
+  String get playerUpcomingTracksCleared => 'Upcoming tracks cleared';
+
+  @override
+  String get playerVideoOpenedInTheApp => 'Video opened in the app';
+
+  @override
+  String playerVolume(Object v) {
+    return 'Volume $v%';
+  }
+
+  @override
+  String get playerWatchVideo => 'Watch video';
+
+  @override
+  String get playlistAutoDetect => 'Auto detect';
+
+  @override
+  String get playlistBetween => 'Between';
+
+  @override
+  String get playlistBitDepth => 'Bit Depth';
+
+  @override
+  String get playlistBitrateKbps => 'Bitrate (kbps)';
+
+  @override
+  String get playlistChooseAFileOrPaste =>
+      'Choose a file or paste exported content first';
+
+  @override
+  String get playlistChooseFile2 => 'Choose file';
+
+  @override
+  String get playlistCodec => 'Codec';
+
+  @override
+  String get playlistContains => 'Contains';
+
+  @override
+  String playlistCouldntLoadRules(Object e) {
+    return 'Couldn\'t load rules: $e';
+  }
+
+  @override
+  String playlistCouldntReadFile(Object e) {
+    return 'Couldn\'t read file: $e';
+  }
+
+  @override
+  String get playlistDateAdded => 'Date Added';
+
+  @override
+  String playlistDeselectListedEntries(Object visibleCount) {
+    return 'Deselect $visibleCount listed entries';
+  }
+
+  @override
+  String get playlistDoesNotContain => 'Does Not Contain';
+
+  @override
+  String get playlistDurationMs => 'Duration (ms)';
+
+  @override
+  String get playlistEditFullPlaylist => 'Edit full playlist';
+
+  @override
+  String get playlistEquals => 'Equals';
+
+  @override
+  String get playlistExportFormat2 => 'Export format';
+
+  @override
+  String playlistFailedToReadFile(Object e) {
+    return 'Failed to read file: $e';
+  }
+
+  @override
+  String get playlistFallbackPlaylistNameForCsv =>
+      'Fallback playlist name (for CSV or untitled)';
+
+  @override
+  String get playlistFolderActions => 'Folder actions';
+
+  @override
+  String get playlistGreaterOrEqual => 'Greater or Equal';
+
+  @override
+  String get playlistGreaterThan => 'Greater Than';
+
+  @override
+  String get playlistImportComplete => 'Playlist import complete';
+
+  @override
+  String get playlistImportItunesSpotify => 'Import iTunes / Spotify';
+
+  @override
+  String get playlistImportItunesSpotifyPlaylists =>
+      'Import iTunes / Spotify playlists';
+
+  @override
+  String playlistImportedPlaylistSMatchedTracks(
+    Object length,
+    Object totalMatched,
+    Object totalTracks,
+    Object overallRate,
+  ) {
+    return 'Imported $length playlist(s): matched $totalMatched / $totalTracks tracks ($overallRate%).';
+  }
+
+  @override
+  String get playlistIn => 'In';
+
+  @override
+  String get playlistLastPlayed => 'Last Played';
+
+  @override
+  String get playlistLessOrEqual => 'Less or Equal';
+
+  @override
+  String get playlistLessThan => 'Less Than';
+
+  @override
+  String get playlistLoved => 'Loved';
+
+  @override
+  String get playlistMatchImport => 'Match & import';
+
+  @override
+  String get playlistMatchesTracksAgainstYourLibrary =>
+      'Matches tracks against your library by title, artist, album, and duration. Supports iTunes XML, Spotify JSON, and Exportify CSV.';
+
+  @override
+  String get playlistMatching => 'Matching…';
+
+  @override
+  String playlistMergedFailed(Object added, Object failed) {
+    return 'Merged $added; $failed failed';
+  }
+
+  @override
+  String playlistMergedTracks(Object added) {
+    return 'Merged $added tracks';
+  }
+
+  @override
+  String get playlistMoveToFolder => 'Move to folder';
+
+  @override
+  String get playlistNewFolder => 'New folder';
+
+  @override
+  String get playlistNewPlaylistFolder => 'New playlist folder';
+
+  @override
+  String get playlistNoPlaylistsInThisFolder => 'No playlists in this folder';
+
+  @override
+  String get playlistNotEquals => 'Not Equals';
+
+  @override
+  String get playlistNotIn => 'Not In';
+
+  @override
+  String get playlistOnlineCollections => 'Online collections';
+
+  @override
+  String get playlistOpenFirstPlaylist => 'Open first playlist';
+
+  @override
+  String get playlistPasteClipboard => 'Paste clipboard';
+
+  @override
+  String get playlistPickAXmlJsonCsv =>
+      'Pick a .xml / .json / .csv file or paste text here…';
+
+  @override
+  String get playlistPickItunesSpotifyExportFile =>
+      'Pick iTunes / Spotify export file';
+
+  @override
+  String get playlistPlayCount => 'Play Count';
+
+  @override
+  String get playlistQualityScore => 'Quality Score';
+
+  @override
+  String get playlistRating => 'Rating';
+
+  @override
+  String playlistRemovedEntries(Object removed) {
+    return 'Removed $removed entries';
+  }
+
+  @override
+  String playlistRemovedMissingEntries(Object removed) {
+    return 'Removed $removed missing entries';
+  }
+
+  @override
+  String get playlistRenameFolder => 'Rename folder';
+
+  @override
+  String get playlistRootNoFolder => 'Root (no folder)';
+
+  @override
+  String get playlistSampleRateHz => 'Sample Rate (Hz)';
+
+  @override
+  String playlistSavedTracksTo(Object saved, Object name) {
+    return 'Saved $saved tracks to \"$name\"';
+  }
+
+  @override
+  String playlistSavedTracksToFailed(Object saved, Object name, Object failed) {
+    return 'Saved $saved tracks to \"$name\"; $failed failed';
+  }
+
+  @override
+  String playlistSelectAllListedEntries(Object visibleCount) {
+    return 'Select all $visibleCount listed entries';
+  }
+
+  @override
+  String playlistSelected(Object count) {
+    return '$count selected';
+  }
+
+  @override
+  String playlistUnmatched(Object length) {
+    return 'Unmatched ($length):';
+  }
+
+  @override
+  String get pluginAllInstalledPluginsAreUp =>
+      'All installed plugins are up to date.';
+
+  @override
+  String get pluginAllowAndroidExtension => 'Allow Android extension';
+
+  @override
+  String pluginAllowRunning(Object program) {
+    return 'Allow running $program';
+  }
+
+  @override
+  String get pluginAndroidNativeExtension => 'Android native extension';
+
+  @override
+  String get pluginBack => 'Back';
+
+  @override
+  String get pluginBrowseSource => 'Browse Source';
+
+  @override
+  String get pluginBrowseSourceCatalogs => 'Browse source catalogs';
+
+  @override
+  String pluginCheckFailed(Object error) {
+    return 'Check failed: $error';
+  }
+
+  @override
+  String get pluginCheckPluginUpdates => 'Check Plugin Updates';
+
+  @override
+  String get pluginCheckingCatalogVersions => 'Checking catalog versions…';
+
+  @override
+  String get pluginClipboardIsEmpty => 'Clipboard is empty';
+
+  @override
+  String get pluginConfirmImport => 'Confirm Import';
+
+  @override
+  String get pluginCopiedLekisRuleShareCode =>
+      'Copied lekis://rule/ share code';
+
+  @override
+  String get pluginCopiedRuleJson => 'Copied rule JSON';
+
+  @override
+  String get pluginCopyRuleJson => 'Copy Rule JSON';
+
+  @override
+  String get pluginCopyShareCode => 'Copy Share Code';
+
+  @override
+  String get pluginCreateDeclarativeRule => 'Create Declarative Rule';
+
+  @override
+  String get pluginDeclarativeRule => 'Declarative Rule';
+
+  @override
+  String get pluginDeclarativeRulesRunZeroArbitrary =>
+      'Declarative rules run zero arbitrary code and are strictly restricted to the HTTPS domains listed below.';
+
+  @override
+  String get pluginDesktopOnlyInstallTheProgram =>
+      'Desktop only. Install the program first. It can access local files and the network.';
+
+  @override
+  String get pluginEd25519Signed => 'Ed25519 Signed';
+
+  @override
+  String get pluginEditRule => 'Edit Rule';
+
+  @override
+  String get pluginEnableAMusicSourceIn =>
+      'Enable a music source in plugin settings to browse here.';
+
+  @override
+  String get pluginEnterASongOrArtist => 'Enter a song or artist to test…';
+
+  @override
+  String get pluginFormatJson => 'Format JSON';
+
+  @override
+  String get pluginImportCommunityRule => 'Import Community Rule';
+
+  @override
+  String get pluginInstalledImportWillOverwrite =>
+      'Installed — import will overwrite';
+
+  @override
+  String get pluginInvalidSignature => 'Invalid Signature';
+
+  @override
+  String get pluginLoadMore => 'Load more';
+
+  @override
+  String get pluginMetadata => 'Metadata';
+
+  @override
+  String get pluginMygoCompatibilitySearchPublicCollections =>
+      'MyGO compatibility: search, public collections and direct audio. Web sign-in, remote playback and background transcoding are unavailable.';
+
+  @override
+  String get pluginNativeCodeHasTheSame =>
+      'Native code has the same permissions as the app, including app data and network access, without plugin domain restrictions. Only allow plugins you trust. Turning this off blocks future calls; running code may continue.';
+
+  @override
+  String get pluginNoCodeTheme => 'No Code (Theme)';
+
+  @override
+  String get pluginNoMusicHereYet => 'No music here yet';
+
+  @override
+  String get pluginNoTracksMatched => 'No tracks matched.';
+
+  @override
+  String get pluginOpenACollectionFromA =>
+      'Open a collection from a source to subscribe.';
+
+  @override
+  String get pluginOrEnterATrackId =>
+      'Or enter a track ID to test stream directly…';
+
+  @override
+  String get pluginPasteFromClipboard => 'Paste from Clipboard';
+
+  @override
+  String get pluginPasteJsonLekisRuleShare =>
+      'Paste JSON, lekis://rule/ share code, or pick a .json file';
+
+  @override
+  String pluginPasteThePublisherN32Byte(Object name) {
+    return 'Paste the publisher 32-byte Ed25519 public key (Base64) to verify $name.';
+  }
+
+  @override
+  String get pluginPickJsonFile => 'Pick .json File';
+
+  @override
+  String get pluginPlaylistImporter => 'Playlist Importer';
+
+  @override
+  String get pluginPreviewPermissions => 'Preview Permissions';
+
+  @override
+  String get pluginRecheck => 'Recheck';
+
+  @override
+  String get pluginRefreshCollection => 'Refresh collection';
+
+  @override
+  String pluginResultsTracksMs(Object length, Object latencyMs) {
+    return 'Results: $length tracks ($latencyMs ms)';
+  }
+
+  @override
+  String get pluginRetryLoadingProcessPermission =>
+      'Retry loading process permission';
+
+  @override
+  String get pluginRule => 'Rule';
+
+  @override
+  String get pluginRuleDraft => 'Rule Draft';
+
+  @override
+  String get pluginRuleJsonLekisRuleShare =>
+      'Rule JSON / lekis://rule/... share code / HTTPS .json URL';
+
+  @override
+  String get pluginRunSearchTest => 'Run Search Test';
+
+  @override
+  String get pluginRunsReadOnlySearchAnd =>
+      'Runs read-only search and stream permission validation without writing to your library.';
+
+  @override
+  String get pluginScrobbler => 'Scrobbler';
+
+  @override
+  String get pluginSearchTestFailed => 'Search Test Failed';
+
+  @override
+  String get pluginSignatureDidNotMatchUnsigned =>
+      'Signature did not match (unsigned or wrong key).';
+
+  @override
+  String get pluginSignatureValidForThisPublic =>
+      'Signature valid for this public key.';
+
+  @override
+  String get pluginSignedUnverifiedKey => 'Signed (Unverified Key)';
+
+  @override
+  String get pluginSource => 'Source';
+
+  @override
+  String get pluginSourceDisabledOrRemoved => 'Source disabled or removed';
+
+  @override
+  String get pluginStreamResolutionFailed => 'Stream Resolution Failed';
+
+  @override
+  String get pluginStreamUrlVerified => 'Stream URL Verified';
+
+  @override
+  String get pluginSubscriptions => 'Subscriptions';
+
+  @override
+  String get pluginSupportsHttpsCatalogJsonIndex =>
+      'Supports HTTPS catalog.json / index.json, or GitHub shorthand owner/repo';
+
+  @override
+  String get pluginTestRule => 'Test Rule';
+
+  @override
+  String get pluginTestSource => 'Test Source';
+
+  @override
+  String get pluginTestStream => 'Test Stream';
+
+  @override
+  String get pluginUnsigned => 'Unsigned';
+
+  @override
+  String get pluginUpdate => 'Update';
+
+  @override
+  String get pluginUpdateUrlMustBeHttps => 'Update URL must be HTTPS';
+
+  @override
+  String get pluginValidateSave => 'Validate & Save';
+
+  @override
+  String pluginVerificationFailed(Object e) {
+    return 'Verification failed: $e';
+  }
+
+  @override
+  String get pluginVerify => 'Verify';
+
+  @override
+  String get pluginVerifyEd25519Signature => 'Verify Ed25519 Signature';
+
+  @override
+  String get pluginVideo => 'Video';
+
+  @override
+  String get pluginVisualizer => 'Visualizer';
+
+  @override
+  String podcastDaysAgo(Object days) {
+    return '$days days ago';
+  }
+
+  @override
+  String get podcastDownloadRemoveOffline => 'Download / Remove offline';
+
+  @override
+  String get podcastDownloadingEpisode => 'Downloading episode…';
+
+  @override
+  String podcastEpisodeDownloadFailed(Object e) {
+    return 'Episode download failed: $e';
+  }
+
+  @override
+  String get podcastEpisodeDownloadedForOfflinePlay =>
+      'Episode downloaded for offline play';
+
+  @override
+  String podcastH(Object hours) {
+    return '${hours}h';
+  }
+
+  @override
+  String podcastHM(Object hours, Object minutes) {
+    return '${hours}h ${minutes}m';
+  }
+
+  @override
+  String podcastLeft(Object position) {
+    return '$position left';
+  }
+
+  @override
+  String podcastM(Object minutes) {
+    return '${minutes}m';
+  }
+
+  @override
+  String get podcastOfflineEpisodeRemoved => 'Offline episode removed';
+
+  @override
+  String podcastPlayed2(Object position) {
+    return 'Played $position';
+  }
+
+  @override
+  String podcastS(Object seconds) {
+    return '${seconds}s';
+  }
+
+  @override
+  String get podcastToday => 'Today';
+
+  @override
+  String get podcastYesterday => 'Yesterday';
+
+  @override
+  String get radioChina => 'China';
+
+  @override
+  String get radioChinese => 'Chinese';
+
+  @override
+  String get radioClearFilters => 'Clear Filters';
+
+  @override
+  String get radioDeleteCustomStation => 'Delete custom station';
+
+  @override
+  String get radioEnglish => 'English';
+
+  @override
+  String get radioFrench => 'French';
+
+  @override
+  String get radioGerman => 'German';
+
+  @override
+  String get radioItalian => 'Italian';
+
+  @override
+  String get radioJapanese => 'Japanese';
+
+  @override
+  String get radioKorean => 'Korean';
+
+  @override
+  String get radioOnlyHttpAndHttpsAre =>
+      'Only http:// and https:// are supported; no credentials are saved.';
+
+  @override
+  String get radioPortuguese => 'Portuguese';
+
+  @override
+  String get radioRemoveFromFavorites => 'Remove from favorites';
+
+  @override
+  String get radioRussian => 'Russian';
+
+  @override
+  String get radioSpanish => 'Spanish';
+
+  @override
+  String get radioSupportsASingleHttpHttps =>
+      'Supports a single http/https stream URL or pasting an M3U / PLS playlist.';
+
+  @override
+  String get searchAlbumCatalogue => 'Album catalogue';
+
+  @override
+  String get searchAlbums => 'Search albums';
+
+  @override
+  String get searchArtist => 'Artist';
+
+  @override
+  String get searchBrowseSource => 'Browse source';
+
+  @override
+  String get searchClearAll => 'Clear all';
+
+  @override
+  String get searchCouldNotOpenLink => 'Could not open link';
+
+  @override
+  String get searchCouldNotRemoveTheCredential =>
+      'Could not remove the credential';
+
+  @override
+  String get searchCouldNotSaveTheCredential => 'Could not save the credential';
+
+  @override
+  String get searchEnterASongArtistOr => 'Enter a song, artist, or song URL.';
+
+  @override
+  String get searchEnterAnAlbumArtistAnd =>
+      'Enter an album, artist, and two-letter market code';
+
+  @override
+  String get searchFailedCheckTheToken =>
+      'Search failed. Check the token, market, or connection; expired tokens must be replaced.';
+
+  @override
+  String searchFor(Object name, Object query) {
+    return 'Search $name for “$query”';
+  }
+
+  @override
+  String get searchIn => 'Search in';
+
+  @override
+  String get searchMarketEGSg => 'Market (e.g. SG)';
+
+  @override
+  String get searchNoAlbumsFound => 'No albums found';
+
+  @override
+  String searchNoResultsFor(Object query) {
+    return 'No results for \"$query\"';
+  }
+
+  @override
+  String get searchOnThisDeviceTheToken =>
+      'On this device the token is kept only in memory until this page closes.';
+
+  @override
+  String get searchOnlineAlbumCatalogue => 'Online album catalogue';
+
+  @override
+  String get searchRecentSearches => 'Recent searches';
+
+  @override
+  String searchRemove(Object query) {
+    return 'Remove \"$query\"';
+  }
+
+  @override
+  String get searchRemoveToken => 'Remove token';
+
+  @override
+  String get searchReplaceToken => 'Replace token';
+
+  @override
+  String get searchSaveSecurely => 'Save securely';
+
+  @override
+  String get searchShowMoreResults => 'Show more results';
+
+  @override
+  String searchShowingFirstResults(Object searchMaxLimit) {
+    return 'Showing first $searchMaxLimit results';
+  }
+
+  @override
+  String get searchShuffleAll => 'Shuffle all';
+
+  @override
+  String get searchSongs => 'Search songs';
+
+  @override
+  String get searchSongsAlbumsArtists => 'Songs, albums, artists';
+
+  @override
+  String get searchSourceUnavailable => 'Source unavailable';
+
+  @override
+  String get searchTryAnotherKeywordOrCheck =>
+      'Try another keyword or check spelling.';
+
+  @override
+  String get searchUseForThisSession => 'Use for this session';
+
+  @override
+  String get searchYouCanAlsoSearchChinese =>
+      'You can also search Chinese names using pinyin.';
+
+  @override
+  String get searchYourLibrary => 'Search Your Library';
+
+  @override
+  String get settingsAPresetWithThisName =>
+      'A preset with this name already exists.';
+
+  @override
+  String get settingsAddApi => 'Add API';
+
+  @override
+  String get settingsAddCustomApiSource => 'Add Custom API Source';
+
+  @override
+  String get settingsAdvertiseThisDeviceAsA =>
+      'Advertise this device as a LAN DLNA MediaRenderer speaker';
+
+  @override
+  String get settingsAiLyricsTranslation => 'AI Lyrics Translation';
+
+  @override
+  String get settingsAmber => 'Amber';
+
+  @override
+  String get settingsAndroidCannotExecuteExternalLlama =>
+      'Android cannot execute external llama-server binaries; use LAN Ollama or an OpenAI-compatible API';
+
+  @override
+  String get settingsApiBaseUrl => 'API Base URL';
+
+  @override
+  String get settingsApiKeyCleared => 'API key cleared';
+
+  @override
+  String get settingsApiKeyNeeded => 'API Key Needed';
+
+  @override
+  String get settingsApiKeySaved => 'API key saved';
+
+  @override
+  String get settingsApiKeyToken => 'API Key / Token';
+
+  @override
+  String get settingsAppendUnplayedLibraryTracksWhen =>
+      'Append unplayed library tracks when queue finishes';
+
+  @override
+  String get settingsArtworkApi => 'Artwork API';
+
+  @override
+  String get settingsArtworkProvidersHigherPriorityRuns =>
+      'Artwork Providers (Higher Priority Runs First)';
+
+  @override
+  String get settingsArtworkSources => 'Artwork Sources';
+
+  @override
+  String get settingsAssociateMp3FlacM4aWav =>
+      'Associate MP3, FLAC, M4A, WAV, OGG, OPUS & DSF files to open directly in Lekis Music';
+
+  @override
+  String get settingsAuthentication => 'Authentication';
+
+  @override
+  String get settingsAutoContinueRadio => 'Auto-continue radio';
+
+  @override
+  String get settingsAutoDeletePlayedPodcasts => 'Auto-delete played podcasts';
+
+  @override
+  String get settingsAutoDetectModelsDirApp =>
+      'Auto-detect (models dir / app dir / PATH)';
+
+  @override
+  String get settingsAutoPlayOnStartup => 'Auto-play on startup';
+
+  @override
+  String get settingsAutoScanLocalMusicOn => 'Auto-Scan Local Music on Startup';
+
+  @override
+  String get settingsAutomaticallyDiscoverStandardLocalMusic =>
+      'Automatically discover standard local music folders and refresh tracks on launch';
+
+  @override
+  String get settingsAutomaticallyResumePlaybackAfterRestoring =>
+      'Automatically resume playback after restoring the last queue on launch';
+
+  @override
+  String settingsBackupRestoreFailed(Object e) {
+    return 'Backup restore failed: $e';
+  }
+
+  @override
+  String get settingsBatchExportAllPlaylistsM3u8 =>
+      'Batch Export All Playlists (.m3u8)';
+
+  @override
+  String settingsBatchPlaylistExportFailed(Object e) {
+    return 'Batch playlist export failed: $e';
+  }
+
+  @override
+  String get settingsBilingualOutput => 'Bilingual Output';
+
+  @override
+  String settingsCachedTranslationsAvailableOffline(Object cacheCount) {
+    return '$cacheCount cached translations (available offline)';
+  }
+
+  @override
+  String get settingsCellularStreamingQuality => 'Cellular Streaming Quality';
+
+  @override
+  String get settingsCheckTheJsonFormat => 'Check the JSON format';
+
+  @override
+  String get settingsChooseDirectPlayOrServer =>
+      'Choose direct play or server transcoding bitrate for Jellyfin / Emby / Subsonic / Plex on mobile data';
+
+  @override
+  String get settingsChooseDirectPlayOrServer2 =>
+      'Choose direct play or server transcoding bitrate on mobile data';
+
+  @override
+  String get settingsChooseFolderForExportedPlaylists =>
+      'Choose folder for exported playlists';
+
+  @override
+  String get settingsCircuitOpen => 'Circuit Open';
+
+  @override
+  String get settingsClearKey => 'Clear Key';
+
+  @override
+  String get settingsClearSavedSecret => 'Clear saved secret';
+
+  @override
+  String settingsClearedCachedTranslations(Object removed) {
+    return 'Cleared $removed cached translations';
+  }
+
+  @override
+  String get settingsCommaSeparatedEGHome =>
+      'Comma-separated, e.g. Home_5G, Home_2.4G';
+
+  @override
+  String settingsConfigureApiKey(Object name) {
+    return 'Configure $name API Key';
+  }
+
+  @override
+  String get settingsConnectYourOwnArtworkOr =>
+      'Connect your own artwork or lyrics HTTP API. Secrets are stored encrypted in the OS keychain.';
+
+  @override
+  String get settingsCopied2 => 'Settings Copied';
+
+  @override
+  String get settingsCopyJson => 'Copy JSON';
+
+  @override
+  String get settingsCopyLightweightSettingsJsonTo =>
+      'Copy lightweight settings JSON to clipboard';
+
+  @override
+  String get settingsCustomApi => 'Custom API';
+
+  @override
+  String get settingsCustomLrclibBaseUrl => 'Custom LRCLIB Base URL';
+
+  @override
+  String get settingsCustomLrclibMirrorUrl => 'Custom LRCLIB Mirror URL';
+
+  @override
+  String get settingsDataSaverOnMeteredLow =>
+      'Data Saver on Metered / Low Battery';
+
+  @override
+  String settingsDeleteAndItsSavedSecret(Object name) {
+    return 'Delete \"$name\" and its saved secret?';
+  }
+
+  @override
+  String get settingsDeleteCustomApi => 'Delete Custom API';
+
+  @override
+  String get settingsDeleteModel => 'Delete Model';
+
+  @override
+  String settingsDeleted(Object fileName) {
+    return 'Deleted $fileName';
+  }
+
+  @override
+  String get settingsDirectImage => 'Direct Image';
+
+  @override
+  String get settingsDiscoverAudioInStandardLocal =>
+      'Discover audio in standard local folders and sync into your library';
+
+  @override
+  String get settingsDlnaReceiverName => 'DLNA Receiver Name';
+
+  @override
+  String settingsDoesNotSupportThisTracks(Object device, Object format) {
+    return '$device does not support this track\'s format ($format); using normal output for it';
+  }
+
+  @override
+  String get settingsDownload => 'Download';
+
+  @override
+  String settingsDownloadFailed(Object errText) {
+    return 'Download failed: $errText';
+  }
+
+  @override
+  String get settingsDownloadOfflineModel => 'Download Offline Model';
+
+  @override
+  String get settingsDownloadStart => 'Download & Start';
+
+  @override
+  String get settingsDownloadUrlOptionalMirror =>
+      'Download URL (optional mirror)';
+
+  @override
+  String settingsDownloadedStarted(Object afterDownloadName, Object port) {
+    return 'Downloaded & started $afterDownloadName$port';
+  }
+
+  @override
+  String get settingsEGMyCoverService => 'e.g. My Cover Service';
+
+  @override
+  String get settingsEGMyLyricsService => 'e.g. My Lyrics Service';
+
+  @override
+  String get settingsEditCustomApiSource => 'Edit Custom API Source';
+
+  @override
+  String get settingsEnableAiLyricsTranslation =>
+      'Enable AI Lyrics Translation';
+
+  @override
+  String get settingsEnableDlnaMediarenderer => 'Enable DLNA MediaRenderer';
+
+  @override
+  String get settingsEnterAHostnameOrIp => 'Enter a hostname or IP address';
+
+  @override
+  String get settingsEnterANameOrJson => 'Enter a name or JSON.';
+
+  @override
+  String get settingsEnterANewKeyTo => 'Enter a new key to replace';
+
+  @override
+  String get settingsEnterAPortFromN1 => 'Enter a port from 1 to 65535';
+
+  @override
+  String get settingsEnterTheSixDigitCode => 'Enter the six-digit code';
+
+  @override
+  String get settingsExportEveryStaticPlaylistAs =>
+      'Export every static playlist as UTF-8 .m3u8 files into a chosen folder';
+
+  @override
+  String get settingsExportFullLibraryBackupJson =>
+      'Export Full Library Backup (.json)';
+
+  @override
+  String settingsExportedPlaylistsTo(Object written, Object dirPath) {
+    return 'Exported $written playlists to $dirPath';
+  }
+
+  @override
+  String get settingsExportsSettingsLovedRatingsPlay =>
+      'Exports settings, loved/ratings, play counts, folders, playlists & overlays (excludes all credentials)';
+
+  @override
+  String get settingsExtraHeadersOptionalKeyValue =>
+      'Extra Headers (optional, Key: Value per line)';
+
+  @override
+  String get settingsExtractEmbeddedCoverFromFirst =>
+      'Extract Embedded Cover from First NAS Album Track';
+
+  @override
+  String settingsFailedMs(Object elapsedMs) {
+    return 'Failed · $elapsedMs ms';
+  }
+
+  @override
+  String settingsFailedToExtractUpdateArchive(Object stderr) {
+    return 'Failed to extract update archive: $stderr';
+  }
+
+  @override
+  String settingsFailedToStartLocalModel(Object errText) {
+    return 'Failed to start local model: $errText';
+  }
+
+  @override
+  String settingsFailedToStopLocalServer(Object errText) {
+    return 'Failed to stop local server: $errText';
+  }
+
+  @override
+  String get settingsForest => 'Forest';
+
+  @override
+  String get settingsFriendlyName => 'Friendly Name';
+
+  @override
+  String settingsFullBackupExportFailed(Object e) {
+    return 'Full backup export failed: $e';
+  }
+
+  @override
+  String get settingsHeaderName => 'Header Name';
+
+  @override
+  String get settingsHomeScreenWidget => 'Home screen widget';
+
+  @override
+  String get settingsHomeWiFiSsids => 'Home Wi-Fi SSIDs';
+
+  @override
+  String get settingsHttpMethod => 'HTTP Method';
+
+  @override
+  String get settingsIdleAutoUnload => 'Idle Auto-Unload';
+
+  @override
+  String get settingsImportAPreviouslySavedLekis =>
+      'Import a previously saved Lekis backup JSON and restore library state';
+
+  @override
+  String settingsImportFailed(Object e) {
+    return 'Import failed: $e';
+  }
+
+  @override
+  String get settingsImportJson => 'Import JSON';
+
+  @override
+  String get settingsImportPreset => 'Import preset';
+
+  @override
+  String get settingsImportSettings => 'Import Settings';
+
+  @override
+  String settingsImportedSettings(Object applied) {
+    return 'Imported $applied settings';
+  }
+
+  @override
+  String get settingsInAppUpdateIsNot => 'In-app update is not supported here';
+
+  @override
+  String get settingsInstallFolderIsNotWritable =>
+      'Install folder is not writable; please download the update manually';
+
+  @override
+  String get settingsInvalidPresetJsonOrUnsupported =>
+      'Invalid preset JSON or unsupported version.';
+
+  @override
+  String get settingsJsonCopied => 'JSON copied';
+
+  @override
+  String get settingsJsonPath => 'JSON Path';
+
+  @override
+  String get settingsJsonPathCommaSeparatedFallbacks =>
+      'JSON Path (comma-separated fallbacks)';
+
+  @override
+  String get settingsJsonPathModeRequiresA =>
+      'JSON path mode requires a field path';
+
+  @override
+  String get settingsKeepOriginalAndTranslationOn =>
+      'Keep original and translation on matching timestamps; turn off for translation only.';
+
+  @override
+  String get settingsKeySaved => 'Key Saved';
+
+  @override
+  String get settingsLeaveBlankToKeepExisting =>
+      'Leave blank to keep existing key, or enter new one';
+
+  @override
+  String get settingsLeaveBlankToRestoreDefault =>
+      'Leave blank to restore default https://lrclib.net';
+
+  @override
+  String get settingsLlamaServerBinaryPath => 'llama-server Binary Path';
+
+  @override
+  String get settingsLlamaServerPath => 'llama-server Path';
+
+  @override
+  String get settingsLlamaServerReadyTapTo =>
+      'llama-server ready (tap to override)';
+
+  @override
+  String get settingsLocalDlnaReceiver => 'Local DLNA Receiver';
+
+  @override
+  String get settingsLocalHyMt3N1N8B => 'Local Hy-MT3 1.8B (GGUF)';
+
+  @override
+  String get settingsLocalInferenceServer => 'Local Inference Server';
+
+  @override
+  String get settingsLocalServerStoppedAndMemory =>
+      'Local server stopped and memory freed';
+
+  @override
+  String get settingsLogsCopied => 'Logs copied';
+
+  @override
+  String get settingsLowMemoryNoticeN4Gb => 'Low-Memory Notice (≤ 4 GB)';
+
+  @override
+  String get settingsLyricsApi => 'Lyrics API';
+
+  @override
+  String get settingsLyricsProvidersHigherPriorityRuns =>
+      'Lyrics Providers (Higher Priority Runs First)';
+
+  @override
+  String get settingsLyricsSourceOptions => 'Lyrics Source Options';
+
+  @override
+  String get settingsLyricsSources => 'Lyrics Sources';
+
+  @override
+  String get settingsMetadataCustomApis => 'Metadata & Custom APIs';
+
+  @override
+  String settingsModelDownloadedAndSelectedBut(Object errText) {
+    return 'Model downloaded and selected, but failed to start: $errText';
+  }
+
+  @override
+  String get settingsModelName => 'Model Name';
+
+  @override
+  String get settingsModelsAreNeverBundledAnd =>
+      'Models are never bundled and are downloaded on demand. After download, local mode will be enabled and started automatically. You may replace the URL with a mirror.';
+
+  @override
+  String get settingsModelsDirectory => 'Models Directory';
+
+  @override
+  String get settingsMoonrise => 'Moonrise';
+
+  @override
+  String get settingsMoveDown => 'Move Down';
+
+  @override
+  String get settingsMoveUp => 'Move Up';
+
+  @override
+  String get settingsN128KbpsLowData => '128 kbps (Low Data)';
+
+  @override
+  String get settingsN15Minutes => '15 minutes';
+
+  @override
+  String get settingsN192KbpsDataSaver => '192 kbps (Data Saver)';
+
+  @override
+  String get settingsN1Minute => '1 minute';
+
+  @override
+  String get settingsN30Minutes => '30 minutes';
+
+  @override
+  String get settingsN320KbpsRecommended => '320 kbps (Recommended)';
+
+  @override
+  String get settingsN3Minutes => '3 minutes';
+
+  @override
+  String get settingsN5MinutesDefault => '5 minutes (default)';
+
+  @override
+  String get settingsNever => 'Never';
+
+  @override
+  String get settingsNoAppBundleFoundIn =>
+      'No .app bundle found in update archive';
+
+  @override
+  String get settingsNoLocalLlamaServerFound =>
+      'No local llama-server found; first start auto-downloads the official prebuilt runtime (~16–25 MB), or tap to override';
+
+  @override
+  String get settingsNoLogsYet => 'No logs yet';
+
+  @override
+  String get settingsNoOfflineModelInstalledAuto =>
+      'No offline model installed (auto-starts after download)';
+
+  @override
+  String get settingsNoStaticPlaylistsToExport =>
+      'No static playlists to export';
+
+  @override
+  String get settingsNotRunningFromAApp =>
+      'Not running from a .app bundle; please update from the release page';
+
+  @override
+  String get settingsNotSetAllWiFi =>
+      'Not set (all Wi-Fi treated as Home); set comma-separated SSIDs for accurate LAN failover';
+
+  @override
+  String get settingsNotSetOptionalForOllama => 'Not set (optional for Ollama)';
+
+  @override
+  String get settingsOcean => 'Ocean';
+
+  @override
+  String get settingsOff => 'Off';
+
+  @override
+  String get settingsOfflineModelHyMt3N1 =>
+      'Offline Model · Hy-MT3 1.8B (2026)';
+
+  @override
+  String settingsOkMsMatches(Object elapsedMs, Object matchCount) {
+    return 'OK · $elapsedMs ms · $matchCount matches';
+  }
+
+  @override
+  String get settingsOllamaLocal => 'Ollama (Local)';
+
+  @override
+  String get settingsOn => 'On';
+
+  @override
+  String get settingsOpenaiCompatibleApi => 'OpenAI-Compatible API';
+
+  @override
+  String get settingsOriginalDirectPlay => 'Original (Direct Play)';
+
+  @override
+  String get settingsPasteExportedJson => 'Paste exported JSON';
+
+  @override
+  String get settingsPasteExportedSettingsJsonTo =>
+      'Paste exported settings JSON to restore';
+
+  @override
+  String get settingsPasteYourApiKey => 'Paste your API key';
+
+  @override
+  String get settingsPathCopied => 'Path copied';
+
+  @override
+  String get settingsPauseBackgroundFullTrackStream =>
+      'Pause background full-track stream caching on metered networks or low battery';
+
+  @override
+  String get settingsPermanentCache => 'Permanent Cache';
+
+  @override
+  String get settingsPickLekisBackupJson => 'Pick Lekis Backup JSON';
+
+  @override
+  String get settingsPlainLrc => 'Plain / LRC';
+
+  @override
+  String get settingsPleaseEnterAName => 'Please enter a name';
+
+  @override
+  String get settingsPleaseEnterTheAuthHeader =>
+      'Please enter the auth header or query parameter name';
+
+  @override
+  String get settingsPostJsonBody => 'POST JSON Body';
+
+  @override
+  String get settingsPreparingRuntimeAndStartingLocal =>
+      'Preparing runtime and starting local model (auto-downloads llama-server on first start)…';
+
+  @override
+  String get settingsPresetName => 'Preset name';
+
+  @override
+  String get settingsPrivateKey => 'Private Key';
+
+  @override
+  String get settingsProvider => 'Provider';
+
+  @override
+  String get settingsProviderCircuitBreakersReset =>
+      'Provider circuit breakers reset';
+
+  @override
+  String get settingsQueryParameterName => 'Query Parameter Name';
+
+  @override
+  String get settingsQuickExportSettingsClipboard =>
+      'Quick Export Settings (Clipboard)';
+
+  @override
+  String get settingsQuickImportSettingsClipboard =>
+      'Quick Import Settings (Clipboard)';
+
+  @override
+  String get settingsReadsOnlyTheFirstTrack =>
+      'Reads only the first track header per NAS album when no cover.jpg sidecar exists';
+
+  @override
+  String get settingsReceiverDisplayName => 'Receiver Display Name';
+
+  @override
+  String get settingsRefresh => 'Refresh';
+
+  @override
+  String get settingsRemoveDownloadedEpisodeFilesOnce =>
+      'Remove downloaded episode files once finished';
+
+  @override
+  String get settingsResetBreakers => 'Reset Breakers';
+
+  @override
+  String get settingsResponseParsing => 'Response Parsing';
+
+  @override
+  String get settingsRestore => 'Restore';
+
+  @override
+  String get settingsRestoreFullBackup => 'Restore Full Backup';
+
+  @override
+  String get settingsRestoreFullBackupJson => 'Restore Full Backup (.json)';
+
+  @override
+  String settingsRestoreSettingsLovedRatingsPlay(Object name) {
+    return 'Restore settings, loved/ratings/play counts, folders, playlists, and tag overlays from \"$name\"? Existing library tracks will not be deleted.';
+  }
+
+  @override
+  String settingsRestoredSettingsTrackStatesFolders(
+    Object settingsRestored,
+    Object userStatesRestored,
+    Object foldersRestored,
+    Object playlistsRestored,
+    Object playlistItemsRestored,
+    Object overlaysRestored,
+  ) {
+    return 'Restored: $settingsRestored settings · $userStatesRestored track states · $foldersRestored folders · $playlistsRestored playlists ($playlistItemsRestored items) · $overlaysRestored overlays';
+  }
+
+  @override
+  String get settingsRose => 'Rose';
+
+  @override
+  String get settingsRunTest => 'Run Test';
+
+  @override
+  String get settingsRunningFromAReadOnly =>
+      'Running from a read-only image; move the app to Applications first';
+
+  @override
+  String get settingsSaveCurrentAppearance => 'Save current appearance';
+
+  @override
+  String get settingsSaveFullLibraryBackup => 'Save Full Library Backup';
+
+  @override
+  String get settingsSaveThisAppearanceOrImport =>
+      'Save this appearance or import a shared preset';
+
+  @override
+  String get settingsSavedEncryptedInOsCredential =>
+      'Saved encrypted in OS credential store';
+
+  @override
+  String settingsSavedFullBackup(Object fileName) {
+    return 'Saved full backup: $fileName';
+  }
+
+  @override
+  String get settingsSavedSecurelyHidden => 'Saved securely (hidden)';
+
+  @override
+  String get settingsScanLocalMusicNow => 'Scan Local Music Now';
+
+  @override
+  String get settingsScanningLocalMusicFolders =>
+      'Scanning local music folders…';
+
+  @override
+  String get settingsScrapingStrategy => 'Scraping Strategy';
+
+  @override
+  String get settingsSetApiKey => 'Set API Key';
+
+  @override
+  String get settingsSetAsDefaultAudioPlayer => 'Set as Default Audio Player';
+
+  @override
+  String get settingsShowTheAiTranslateButton =>
+      'Show the AI translate button on Now Playing lyrics; turning off also unloads the local server.';
+
+  @override
+  String get settingsShowsWhatsPlayingOnYour =>
+      'Shows what’s playing on your home screen, with playback controls';
+
+  @override
+  String get settingsStopLlamaServerAutomaticallyAfter =>
+      'Stop llama-server automatically after inactivity to reclaim RAM.';
+
+  @override
+  String get settingsStoppedToggleOnToStart =>
+      'Stopped (toggle on to start now, or auto-starts on demand)';
+
+  @override
+  String get settingsStoredEncryptedInTheOs =>
+      'Stored encrypted in the OS credential store; never saved in plaintext or displayed back.';
+
+  @override
+  String get settingsStoredEncryptedInTheOs2 =>
+      'Stored encrypted in the OS credential store; never saved in plaintext or displayed back.';
+
+  @override
+  String get settingsSwitchTranslationBackend => 'Switch & Translation Backend';
+
+  @override
+  String get settingsTargetLanguage => 'Target Language';
+
+  @override
+  String settingsTest(Object name) {
+    return 'Test $name';
+  }
+
+  @override
+  String get settingsTest2 => 'Test';
+
+  @override
+  String get settingsTheRecommendedHyMt3N1 =>
+      'The recommended Hy-MT3 1.8B (Apache-2.0, Nov 2026) is an independent third-party open-source model. This project and its developers have no commercial partnership, sponsorship, endorsement, or financial affiliation with the model provider (Tencent Hunyuan); it is offered solely for its lightweight size, translation quality, and permissive license. Models are never bundled, and you may use any custom mirror URL, Ollama, or any OpenAI-compatible API instead.';
+
+  @override
+  String get settingsThirdPartyModelNotice => 'Third-Party Model Notice';
+
+  @override
+  String get settingsTopLevelValueMustBe =>
+      'Top-level value must be a JSON object';
+
+  @override
+  String get settingsTrackTitle => 'Track Title';
+
+  @override
+  String get settingsTranslatesTheFullSongIn =>
+      'Translates the full song in one pass, preserves LRC timestamps, and caches permanently in SQLite.';
+
+  @override
+  String get settingsTranslationCache => 'Translation Cache';
+
+  @override
+  String get settingsTranslatorApiKey => 'Translator API Key';
+
+  @override
+  String get settingsUnableToReadLyricSettings =>
+      'Unable to read lyric settings';
+
+  @override
+  String get settingsUpdateArchiveShaN256Verification =>
+      'Update archive SHA-256 verification failed';
+
+  @override
+  String get settingsUpdateKey => 'Update Key';
+
+  @override
+  String get settingsUrlTemplate => 'URL Template';
+
+  @override
+  String get settingsUrlTemplateMustStartWith =>
+      'URL template must start with http:// or https://';
+
+  @override
+  String get settingsYourLauncherCantAddIt =>
+      'Your launcher can\'t add it from here. Long-press the home screen → Widgets → Lekis Music.';
+
+  @override
+  String get shellBrowse => 'BROWSE';
+
+  @override
+  String get shellCloseLyrics => 'Close Lyrics';
+
+  @override
+  String sourcesAboutHMLeft(Object hours, Object rest) {
+    return 'About ${hours}h ${rest}m left';
+  }
+
+  @override
+  String sourcesAboutMLeft(Object minutes) {
+    return 'About ${minutes}m left';
+  }
+
+  @override
+  String sourcesAboutSLeft(Object seconds) {
+    return 'About ${seconds}s left';
+  }
+
+  @override
+  String get sourcesAddToLibrary => 'Add to Library';
+
+  @override
+  String get sourcesAutoScanLocalMusic => 'Auto-Scan Local Music';
+
+  @override
+  String get sourcesAutoScanLocalMusic2 => 'Auto-scan local music';
+
+  @override
+  String get sourcesBrowseOnly => 'Browse Only';
+
+  @override
+  String get sourcesBrowsePlay => 'Browse & Play';
+
+  @override
+  String get sourcesChooseFoldersSongs => 'Choose Folders & Songs';
+
+  @override
+  String get sourcesConfirmSelection => 'Confirm Selection';
+
+  @override
+  String get sourcesCopyCode => 'Copy code';
+
+  @override
+  String get sourcesDeselectAll => 'Deselect All';
+
+  @override
+  String get sourcesDlnaDeviceDescriptionUrl => 'DLNA Device Description URL';
+
+  @override
+  String get sourcesDone => 'Done';
+
+  @override
+  String get sourcesEditSelection => 'Edit Selection';
+
+  @override
+  String get sourcesFastIndexingMode => 'Fast Indexing Mode';
+
+  @override
+  String sourcesFoldersSelected(Object folders) {
+    return '$folders folders selected';
+  }
+
+  @override
+  String sourcesFoldersSongs(Object folders, Object files) {
+    return '$folders folders · $files songs';
+  }
+
+  @override
+  String sourcesFoldersSongsSelected(Object folders, Object files) {
+    return '$folders folders · $files songs selected';
+  }
+
+  @override
+  String sourcesFoundLocalMusicFolderS(
+    Object addedCount,
+    Object rescannedExisting,
+  ) {
+    return 'Found $addedCount local music folder(s) and refreshing $rescannedExisting existing folder(s)';
+  }
+
+  @override
+  String sourcesFoundLocalMusicFolderS2(Object addedCount) {
+    return 'Found $addedCount local music folder(s) and started scanning';
+  }
+
+  @override
+  String get sourcesImportingSelectedItems => 'Importing selected items…';
+
+  @override
+  String get sourcesInLibrary => 'In Library';
+
+  @override
+  String get sourcesIncludedByParentFolder => 'Included by parent folder';
+
+  @override
+  String get sourcesIndexInstantlyByFileName =>
+      'Index instantly by file name without reading audio headers; tags load on playback';
+
+  @override
+  String get sourcesNoAudioFilesFoundIn =>
+      'No audio files found in standard local folders — use Add Source to pick a folder';
+
+  @override
+  String get sourcesNoFoldersOrSongsSelected => 'No folders or songs selected';
+
+  @override
+  String get sourcesOnlyScanSelectedFoldersAnd =>
+      'Only scan selected folders and songs — faster for large libraries';
+
+  @override
+  String get sourcesOpenPlexAuth => 'Open Plex Auth';
+
+  @override
+  String get sourcesOpenPlexTvLinkAnd =>
+      'Open plex.tv/link and enter this 4-character code, or open the auth page directly:';
+
+  @override
+  String get sourcesPinExpiredTapRefreshTo =>
+      'PIN expired. Tap refresh to generate a new one.';
+
+  @override
+  String get sourcesPlayFolder => 'Play Folder';
+
+  @override
+  String get sourcesPlayNow => 'Play Now';
+
+  @override
+  String get sourcesPlexAuthorizedChooseAServer =>
+      'Plex authorized. Choose a server to connect:';
+
+  @override
+  String sourcesProcessed(Object done) {
+    return 'Processed $done';
+  }
+
+  @override
+  String get sourcesRetry2 => 'Retry';
+
+  @override
+  String get sourcesSaveScanSelected => 'Save & Scan Selected';
+
+  @override
+  String get sourcesScanAll2 => 'Scan All';
+
+  @override
+  String get sourcesScanAllAudioFilesUnder =>
+      'Scan all audio files under this source root';
+
+  @override
+  String get sourcesScanScope => 'Scan Scope';
+
+  @override
+  String get sourcesScanScope2 => 'Scan Scope';
+
+  @override
+  String get sourcesScanSelectionMode => 'Scan & Selection Mode';
+
+  @override
+  String get sourcesScanStopped => 'Scan stopped';
+
+  @override
+  String get sourcesScanningLocalMusic => 'Scanning local music…';
+
+  @override
+  String sourcesScanningSources(Object count) {
+    return 'Scanning $count sources';
+  }
+
+  @override
+  String sourcesScanningSourcesFailedToStart(Object count, Object failed) {
+    return 'Scanning $count sources, $failed failed to start';
+  }
+
+  @override
+  String get sourcesSelectAll => 'Select All';
+
+  @override
+  String get sourcesSelectToImport => 'Select to Import';
+
+  @override
+  String get sourcesSelectedFoldersSongs => 'Selected Folders & Songs';
+
+  @override
+  String get sourcesSignInWithPlexPin => 'Sign in with Plex PIN';
+
+  @override
+  String get sourcesSignInWithPlexPin2 => 'Sign in with Plex PIN';
+
+  @override
+  String get sourcesSkipAutomaticScanningBrowseAnd =>
+      'Skip automatic scanning; browse and play directly, import favorites on demand';
+
+  @override
+  String sourcesSongsSelected(Object files) {
+    return '$files songs selected';
+  }
+
+  @override
+  String get sourcesSourceConnectedOpenBrowseFiles =>
+      'Source connected. Open Browse Files to play or import songs on demand.';
+
+  @override
+  String sourcesStartedScanningLocalMusicFolder(Object rescannedExisting) {
+    return 'Started scanning $rescannedExisting local music folder(s)';
+  }
+
+  @override
+  String get sourcesStopScan => 'Stop Scan';
+
+  @override
+  String get sourcesThisFolderIsEmpty => 'This folder is empty';
+
+  @override
+  String get sourcesWaitingForAuthorization => 'Waiting for authorization…';
+
+  @override
+  String get statsAlbumNotFoundInLibrary => 'Album not found in library';
+
+  @override
+  String get statsAllTime => 'All Time';
+
+  @override
+  String statsH(Object whole) {
+    return '${whole}h';
+  }
+
+  @override
+  String statsHM(Object whole, Object minutes) {
+    return '${whole}h ${minutes}m';
+  }
+
+  @override
+  String get statsListeningByHour => 'Listening by Hour';
+
+  @override
+  String get statsListeningStats => 'Listening Stats';
+
+  @override
+  String statsM(Object total) {
+    return '${total}m';
+  }
+
+  @override
+  String get statsMonthlyListening => 'Monthly Listening';
+
+  @override
+  String get statsNoListeningHistoryYet => 'No listening history yet';
+
+  @override
+  String get statsPlayAFewTracksTo =>
+      'Play a few tracks to see your top artists, albums, and listening hours.';
+
+  @override
+  String get statsPlays => 'Plays';
+
+  @override
+  String statsPlays2(Object plays) {
+    return '$plays plays';
+  }
+
+  @override
+  String get statsTimeRange => 'Time range';
+
+  @override
+  String get statsTopAlbums => 'Top Albums';
+
+  @override
+  String get statsTopArtists => 'Top Artists';
+
+  @override
+  String get statsTopTracks => 'Top Tracks';
+
+  @override
+  String get statsTotalTime => 'Total time';
+
+  @override
+  String get statsTracks => 'Tracks';
+
+  @override
+  String statstext(Object y) {
+    return '$y';
+  }
+
+  @override
+  String syncHttpPushedPulledApplied(
+    Object stamp,
+    Object pushed,
+    Object pulled,
+    Object applied,
+  ) {
+    return '$stamp · HTTP Pushed $pushed / Pulled $pulled / Applied $applied';
+  }
+
+  @override
+  String syncPushedPulledApplied(
+    Object stamp,
+    Object pushed,
+    Object pulled,
+    Object applied,
+  ) {
+    return '$stamp · Pushed $pushed / Pulled $pulled / Applied $applied';
+  }
+
+  @override
+  String downloadsDownloadFailedDetail(Object detail) {
+    return 'Download failed: $detail';
+  }
+
+  @override
+  String get downloadsNoMatchingDownloads => 'No matching downloads';
+
+  @override
+  String get downloadsNothingInFilter => 'Nothing in this filter';
+
+  @override
+  String downloadsRemoveFailedDetail(Object detail) {
+    return 'Remove download failed: $detail';
+  }
+
+  @override
+  String downloadsTotalOnly(Object size) {
+    return '$size total';
+  }
+
+  @override
+  String downloadsTotalWithActive(Object size, int active) {
+    return '$size total · $active downloading';
+  }
+
+  @override
+  String enrichDoneSummary(Object summary) {
+    return 'Done: $summary';
+  }
+
+  @override
+  String libraryCouldntSaveEditsNothingWritten(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Couldn’t save edits for $count songs. Nothing was written.',
+      one: 'Couldn’t save edits for 1 song. Nothing was written.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String libraryCouldntSaveSongs(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Couldn’t save $count songs',
+      one: 'Couldn’t save 1 song',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String libraryDuplicateGroupCount(int groups) {
+    String _temp0 = intl.Intl.pluralLogic(
+      groups,
+      locale: localeName,
+      other: '$groups duplicate groups',
+      one: '1 duplicate group',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get libraryFieldListSeparator => ', ';
+
+  @override
+  String libraryFieldsWritten(Object fields) {
+    return 'Fields written: $fields';
+  }
+
+  @override
+  String libraryScanCompleteWithFailed(
+    Object checked,
+    Object unreadable,
+    int failed,
+  ) {
+    String _temp0 = intl.Intl.pluralLogic(
+      failed,
+      locale: localeName,
+      other:
+          'Scan complete: $checked files checked, $unreadable unreadable; $failed sources couldn’t be opened',
+      one:
+          'Scan complete: $checked files checked, $unreadable unreadable; 1 source couldn’t be opened',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String librarySongCountShort(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count songs',
+      one: '1 song',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String libraryTracksInLibraryPeriod(int tracks) {
+    String _temp0 = intl.Intl.pluralLogic(
+      tracks,
+      locale: localeName,
+      other: '$tracks tracks in library.',
+      one: '1 track in library.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get navPodcasts => 'Podcasts';
+
+  @override
+  String get nowPlayingArtistListSeparator => ', ';
+
+  @override
+  String nowPlayingCoverArtFor(Object title) {
+    return 'Cover art for $title';
+  }
+
+  @override
+  String nowPlayingCoverArtForBy(Object title, Object artists) {
+    return 'Cover art for $title by $artists';
+  }
+
+  @override
+  String get nowPlayingSkipSilence => 'Skip silence';
+
+  @override
+  String nowPlayingTranslateToLang(Object lang, Object code) {
+    return 'Translate to $lang ($code)';
+  }
+
+  @override
+  String get playerAddedToQueue => 'Added to queue';
+
+  @override
+  String playerAddedToQueueCount(int count) {
+    return 'Added to queue ($count songs)';
+  }
+
+  @override
+  String get playerDeletedTrack => 'Deleted track';
+
+  @override
+  String get playerPlayingNext => 'Playing next';
+
+  @override
+  String playerPlayingNextCount(int count) {
+    return 'Playing next ($count songs)';
+  }
+
+  @override
+  String playlistAddedTracksAlready(int already) {
+    return '; $already already in the playlist';
+  }
+
+  @override
+  String playlistAddedTracksBase(int added, Object name) {
+    return 'Added $added tracks to \"$name\"';
+  }
+
+  @override
+  String playlistAddedTracksFailed(int failed) {
+    return '; $failed failed';
+  }
+
+  @override
+  String playlistCopiedExport(Object format, int n) {
+    String _temp0 = intl.Intl.pluralLogic(
+      n,
+      locale: localeName,
+      other: '$n entries',
+      one: '1 entry',
+    );
+    return 'Copied $format text ($_temp0)';
+  }
+
+  @override
+  String playlistDetailReorderSubtitle(int n) {
+    String _temp0 = intl.Intl.pluralLogic(
+      n,
+      locale: localeName,
+      other: '$n songs · reorder with up/down',
+      one: '1 song · reorder with up/down',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String playlistEntryCountMessage(Object name, int n) {
+    String _temp0 = intl.Intl.pluralLogic(
+      n,
+      locale: localeName,
+      other: '$n entries',
+      one: '1 entry',
+    );
+    return '\"$name\" has $_temp0.';
+  }
+
+  @override
+  String playlistImportedSummary(int matched, int total) {
+    String _temp0 = intl.Intl.pluralLogic(
+      matched,
+      locale: localeName,
+      other: '$matched songs',
+      one: '1 song',
+    );
+    String _temp1 = intl.Intl.pluralLogic(
+      total,
+      locale: localeName,
+      other: '$total entries',
+      one: '1 entry',
+    );
+    return 'Imported $_temp0 (of $_temp1).';
+  }
+
+  @override
+  String playlistImportedWithMissing(int matched, int missing, int total) {
+    String _temp0 = intl.Intl.pluralLogic(
+      matched,
+      locale: localeName,
+      other: '$matched songs',
+      one: '1 song',
+    );
+    String _temp1 = intl.Intl.pluralLogic(
+      missing,
+      locale: localeName,
+      other: '$missing paths',
+      one: '1 path',
+    );
+    String _temp2 = intl.Intl.pluralLogic(
+      total,
+      locale: localeName,
+      other: '$total entries',
+      one: '1 entry',
+    );
+    return 'Imported $_temp0; $_temp1 not matched (of $_temp2).';
+  }
+
+  @override
+  String playlistMediaServerCount(int n) {
+    String _temp0 = intl.Intl.pluralLogic(
+      n,
+      locale: localeName,
+      other: '$n media servers',
+      one: '1 media server',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String playlistMoreSongs(int n) {
+    String _temp0 = intl.Intl.pluralLogic(
+      n,
+      locale: localeName,
+      other: '$n more songs…',
+      one: '1 more song…',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String playlistPreviewMatches(int n) {
+    String _temp0 = intl.Intl.pluralLogic(
+      n,
+      locale: localeName,
+      other: '$n matches',
+      one: '1 match',
+    );
+    return 'Preview: $_temp0';
+  }
+
+  @override
+  String playlistSmartMatched(int n) {
+    String _temp0 = intl.Intl.pluralLogic(
+      n,
+      locale: localeName,
+      other: 'Smart playlist · $n matches',
+      one: 'Smart playlist · 1 match',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String playlistSmartMatchedCapped(int n) {
+    return 'Smart playlist · $n+ matches';
+  }
+
+  @override
+  String playlistSongCount(int n) {
+    String _temp0 = intl.Intl.pluralLogic(
+      n,
+      locale: localeName,
+      other: '$n songs',
+      one: '1 song',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String playlistSyncedFromServer(Object serverName, int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count playlists',
+      one: '1 playlist',
+    );
+    return 'Synced $_temp0 from \"$serverName\"';
+  }
+
+  @override
+  String playlistSyncedFromServers(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count playlists',
+      one: '1 playlist',
+    );
+    return 'Synced $_temp0 from servers';
+  }
+
+  @override
+  String playlistSyncedWithFailures(int count, int failedServers) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count playlists',
+      one: '1 playlist',
+    );
+    return 'Synced $_temp0 ($failedServers failed)';
+  }
+
+  @override
+  String pluginImportedRulesCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Imported $count community rules',
+      one: 'Imported 1 community rule',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String pluginInstalledCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count plugins installed',
+      one: '1 plugin installed',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String podcastAlreadySubscribedCount(int count) {
+    return '$count existing';
+  }
+
+  @override
+  String podcastFailedCount(int count) {
+    return '$count failed';
+  }
+
+  @override
+  String podcastImportFailedCount(int count) {
+    return '$count failed';
+  }
+
+  @override
+  String podcastNewEpisodesCount(int count) {
+    return '$count new';
+  }
+
+  @override
+  String podcastRefreshedCount(int count) {
+    return 'Refreshed $count';
+  }
+
+  @override
+  String podcastSubscribedCount(int count) {
+    return 'Subscribed $count';
+  }
+
+  @override
+  String get searchAppleDeveloperTokenHint =>
+      'Enter your Apple Music developer token; replace it when it expires.';
+
+  @override
+  String get searchResultsTitle => 'Search Results';
+
+  @override
+  String get searchSpotifyAccessTokenHint =>
+      'Use your Spotify Web API access token. Replace it when it expires.';
+
+  @override
+  String settingsConfidenceAutoApply(int percent) {
+    return 'Confidence: $percent% (Auto-apply)';
+  }
+
+  @override
+  String settingsConfidenceReviewQueue(int percent) {
+    return 'Confidence: $percent% (Review queue)';
+  }
+
+  @override
+  String settingsDedupeMerged(int groups, int tracks) {
+    return 'Merged $groups groups ($tracks duplicates)';
+  }
+
+  @override
+  String settingsDedupeMergedWithFp(int groups, int tracks, int fingerprinted) {
+    return 'Merged $groups groups ($tracks duplicates), fingerprinted $fingerprinted files';
+  }
+
+  @override
+  String settingsDlnaRunningOnPort(Object port) {
+    return 'Running on port $port · Cast from phones or UPnP apps to this device';
+  }
+
+  @override
+  String settingsDownloadsSummary(int count, Object size) {
+    return '$count tracks · $size';
+  }
+
+  @override
+  String settingsDownloadsSummaryActive(int count, Object size, int active) {
+    return '$count tracks · $size · $active active';
+  }
+
+  @override
+  String settingsFileCount(int n) {
+    String _temp0 = intl.Intl.pluralLogic(
+      n,
+      locale: localeName,
+      other: '$n files',
+      one: '1 file',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get settingsLangZhCn => 'Simplified Chinese';
+
+  @override
+  String get settingsLangZhTw => 'Traditional Chinese';
+
+  @override
+  String settingsLocalServerRunningIdle(Object port, Object idleSecs) {
+    return 'Running · 127.0.0.1:$port · idle ${idleSecs}s';
+  }
+
+  @override
+  String get settingsLocalServerStarted => 'Local inference server started';
+
+  @override
+  String settingsLocalServerStartedPort(Object port) {
+    return 'Local inference server started (127.0.0.1:$port)';
+  }
+
+  @override
+  String get settingsLowMemoryWarning =>
+      'Device memory is limited. Running Hy-MT3 1.8B locally recommends > 4 GB RAM; consider a remote OpenAI-compatible or LAN Ollama endpoint to avoid OOM.';
+
+  @override
+  String settingsLowMemoryWarningMb(Object ramMb) {
+    return 'Device memory is limited ($ramMb MB). Running Hy-MT3 1.8B locally recommends > 4 GB RAM; consider a remote OpenAI-compatible or LAN Ollama endpoint to avoid OOM.';
+  }
+
+  @override
+  String settingsOfflineModelLanguagesRam(Object ramGb) {
+    return '102 languages · Rec. RAM ≥ $ramGb GB';
+  }
+
+  @override
+  String get settingsScrobbleQueueEmpty => 'Queue empty';
+
+  @override
+  String settingsScrobbleQueued(int n) {
+    return '$n queued';
+  }
+
+  @override
+  String settingsSourcesCount(int n) {
+    String _temp0 = intl.Intl.pluralLogic(
+      n,
+      locale: localeName,
+      other: '$n sources',
+      one: '1 source',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String settingsTrackCount(int n) {
+    String _temp0 = intl.Intl.pluralLogic(
+      n,
+      locale: localeName,
+      other: '$n tracks',
+      one: '1 track',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String sourcesAudioFilesHere(int n) {
+    return '$n audio files here';
+  }
+
+  @override
+  String sourcesFoundDevices(int n) {
+    String _temp0 = intl.Intl.pluralLogic(
+      n,
+      locale: localeName,
+      other: 'Found $n devices',
+      one: 'Found 1 device',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get sourcesNoAudioFilesHere => 'No audio files here';
+
+  @override
+  String get statsUncategorized => 'Uncategorized';
 }

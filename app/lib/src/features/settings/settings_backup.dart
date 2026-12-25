@@ -63,65 +63,34 @@ class SettingsBackupSection extends ConsumerWidget {
         SettingsTile(
           key: const ValueKey('backup.full-export'),
           icon: Icons.backup_outlined,
-          title: l10n.pick(
-            '导出完整资料库备份 (.json)',
-            'Export Full Library Backup (.json)',
-          ),
-          subtitle: Text(
-            l10n.pick(
-              '导出偏好设置、收藏、评分、播放次数、歌单文件夹、全部歌单与标签覆盖层（不含任何密码或密钥）',
-              'Exports settings, loved/ratings, play counts, folders, playlists & overlays (excludes all credentials)',
-            ),
-          ),
+          title: l10n.arb.settingsExportFullLibraryBackupJson,
+          subtitle: Text(l10n.arb.settingsExportsSettingsLovedRatingsPlay),
           onTap: () => _exportFullBackup(context),
         ),
         SettingsTile(
           key: const ValueKey('backup.full-import'),
           icon: Icons.restore_page_outlined,
-          title: l10n.pick('从完整备份恢复 (.json)', 'Restore Full Backup (.json)'),
-          subtitle: Text(
-            l10n.pick(
-              '导入先前保存的 Lekis 全量备份文件并合并恢复资料库用户数据',
-              'Import a previously saved Lekis backup JSON and restore library state',
-            ),
-          ),
+          title: l10n.arb.settingsRestoreFullBackupJson,
+          subtitle: Text(l10n.arb.settingsImportAPreviouslySavedLekis),
           onTap: () => _importFullBackup(context, ref),
         ),
         SettingsTile(
           key: const ValueKey('backup.batch-m3u8'),
           icon: Icons.library_music_outlined,
-          title: l10n.pick(
-            '批量导出全部歌单 (.m3u8)',
-            'Batch Export All Playlists (.m3u8)',
-          ),
-          subtitle: Text(
-            l10n.pick(
-              '将所有普通歌单一次性导出为 UTF-8 M3U8 文件保存到指定文件夹',
-              'Export every static playlist as UTF-8 .m3u8 files into a chosen folder',
-            ),
-          ),
+          title: l10n.arb.settingsBatchExportAllPlaylistsM3u8,
+          subtitle: Text(l10n.arb.settingsExportEveryStaticPlaylistAs),
           onTap: () => _batchExportM3u8(context),
         ),
         SettingsTile(
           icon: Icons.upload_file_outlined,
-          title: l10n.pick('快速复制设置 (剪贴板)', 'Quick Export Settings (Clipboard)'),
-          subtitle: Text(
-            l10n.pick(
-              '仅复制轻量设置 JSON 到剪贴板（不含歌单和播放历史）',
-              'Copy lightweight settings JSON to clipboard',
-            ),
-          ),
+          title: l10n.arb.settingsQuickExportSettingsClipboard,
+          subtitle: Text(l10n.arb.settingsCopyLightweightSettingsJsonTo),
           onTap: () => _export(context),
         ),
         SettingsTile(
           icon: Icons.download_outlined,
-          title: l10n.pick('粘贴恢复设置 (剪贴板)', 'Quick Import Settings (Clipboard)'),
-          subtitle: Text(
-            l10n.pick(
-              '粘贴之前复制的轻量设置 JSON，覆盖当前设置',
-              'Paste exported settings JSON to restore',
-            ),
-          ),
+          title: l10n.arb.settingsQuickImportSettingsClipboard,
+          subtitle: Text(l10n.arb.settingsPasteExportedSettingsJsonTo),
           onTap: () => _import(context, ref),
         ),
       ],
@@ -137,7 +106,7 @@ class SettingsBackupSection extends ConsumerWidget {
           '${now.year}${now.month.toString().padLeft(2, '0')}${now.day.toString().padLeft(2, '0')}';
       final fileName = 'lekis-backup-$stamp.json';
       final saved = await FilePicker.saveFile(
-        dialogTitle: l10n.pick('保存完整资料库备份', 'Save Full Library Backup'),
+        dialogTitle: l10n.arb.settingsSaveFullLibraryBackup,
         fileName: fileName,
         bytes: Uint8List.fromList(utf8.encode(raw)),
         mimeType: 'application/json',
@@ -146,11 +115,7 @@ class SettingsBackupSection extends ConsumerWidget {
         ScaffoldMessenger.of(context)
           ..hideCurrentSnackBar()
           ..showSnackBar(
-            SnackBar(
-              content: Text(
-                l10n.pick('已保存完整备份：$fileName', 'Saved full backup: $fileName'),
-              ),
-            ),
+            SnackBar(content: Text(l10n.arb.settingsSavedFullBackup(fileName))),
           );
       }
     } catch (e) {
@@ -158,11 +123,7 @@ class SettingsBackupSection extends ConsumerWidget {
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
         ..showSnackBar(
-          SnackBar(
-            content: Text(
-              l10n.pick('导出完整备份失败：$e', 'Full backup export failed: $e'),
-            ),
-          ),
+          SnackBar(content: Text(l10n.arb.settingsFullBackupExportFailed(e))),
         );
     }
   }
@@ -171,7 +132,7 @@ class SettingsBackupSection extends ConsumerWidget {
     final l10n = context.l10n;
     try {
       final file = await FilePicker.pickFile(
-        dialogTitle: l10n.pick('选择 Lekis 全量备份文件', 'Pick Lekis Backup JSON'),
+        dialogTitle: l10n.arb.settingsPickLekisBackupJson,
         type: FileType.custom,
         allowedExtensions: const ['json'],
       );
@@ -182,21 +143,18 @@ class SettingsBackupSection extends ConsumerWidget {
       final confirmed = await showLekisPanel<bool>(
         context,
         builder: (dialog) => LekisPanel(
-          title: l10n.pick('恢复完整资料库备份', 'Restore Full Backup'),
+          title: l10n.arb.settingsRestoreFullBackup,
           body: Text(
-            l10n.pick(
-              '将从「${file.name}」恢复非敏感偏好设置、收藏/评分/播放记录、歌单文件夹、全部歌单与标签覆盖层。现有资料库曲目不会被删除。是否继续？',
-              'Restore settings, loved/ratings/play counts, folders, playlists, and tag overlays from "${file.name}"? Existing library tracks will not be deleted.',
-            ),
+            l10n.arb.settingsRestoreSettingsLovedRatingsPlay(file.name),
           ),
           actions: [
             TextButton(
               onPressed: () => Navigator.of(dialog).pop(false),
-              child: Text(l10n.pick('取消', 'Cancel')),
+              child: Text(l10n.arb.actionCancel),
             ),
             FilledButton(
               onPressed: () => Navigator.of(dialog).pop(true),
-              child: Text(l10n.pick('开始恢复', 'Restore')),
+              child: Text(l10n.arb.settingsRestore),
             ),
           ],
         ),
@@ -211,9 +169,13 @@ class SettingsBackupSection extends ConsumerWidget {
         ..showSnackBar(
           SnackBar(
             content: Text(
-              l10n.pick(
-                '恢复完成：设置 ${report.settingsRestored} 项 · 曲目状态 ${report.userStatesRestored} 首 · 文件夹 ${report.foldersRestored} 个 · 歌单 ${report.playlistsRestored} 张（${report.playlistItemsRestored} 首）· 标签覆盖 ${report.overlaysRestored} 项',
-                'Restored: ${report.settingsRestored} settings · ${report.userStatesRestored} track states · ${report.foldersRestored} folders · ${report.playlistsRestored} playlists (${report.playlistItemsRestored} items) · ${report.overlaysRestored} overlays',
+              l10n.arb.settingsRestoredSettingsTrackStatesFolders(
+                report.settingsRestored,
+                report.userStatesRestored,
+                report.foldersRestored,
+                report.playlistsRestored,
+                report.playlistItemsRestored,
+                report.overlaysRestored,
               ),
             ),
           ),
@@ -223,9 +185,7 @@ class SettingsBackupSection extends ConsumerWidget {
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
         ..showSnackBar(
-          SnackBar(
-            content: Text(l10n.pick('恢复备份失败：$e', 'Backup restore failed: $e')),
-          ),
+          SnackBar(content: Text(l10n.arb.settingsBackupRestoreFailed(e))),
         );
     }
   }
@@ -239,20 +199,13 @@ class SettingsBackupSection extends ConsumerWidget {
         ScaffoldMessenger.of(context)
           ..hideCurrentSnackBar()
           ..showSnackBar(
-            SnackBar(
-              content: Text(
-                l10n.pick('没有可导出的普通歌单', 'No static playlists to export'),
-              ),
-            ),
+            SnackBar(content: Text(l10n.arb.settingsNoStaticPlaylistsToExport)),
           );
         return;
       }
       // ignore: deprecated_member_use
       final dirPath = await FilePicker.getDirectoryPath(
-        dialogTitle: l10n.pick(
-          '选择保存歌单的文件夹',
-          'Choose folder for exported playlists',
-        ),
+        dialogTitle: l10n.arb.settingsChooseFolderForExportedPlaylists,
       );
       if (dirPath == null || dirPath.isEmpty || !context.mounted) return;
       final sep = Platform.pathSeparator;
@@ -269,10 +222,7 @@ class SettingsBackupSection extends ConsumerWidget {
         ..showSnackBar(
           SnackBar(
             content: Text(
-              l10n.pick(
-                '已导出 $written 个歌单到 $dirPath',
-                'Exported $written playlists to $dirPath',
-              ),
+              l10n.arb.settingsExportedPlaylistsTo(written, dirPath),
             ),
           ),
         );
@@ -282,9 +232,7 @@ class SettingsBackupSection extends ConsumerWidget {
         ..hideCurrentSnackBar()
         ..showSnackBar(
           SnackBar(
-            content: Text(
-              l10n.pick('批量导出失败：$e', 'Batch playlist export failed: $e'),
-            ),
+            content: Text(l10n.arb.settingsBatchPlaylistExportFailed(e)),
           ),
         );
     }
@@ -302,12 +250,12 @@ class SettingsBackupSection extends ConsumerWidget {
     await showLekisPanel<void>(
       context,
       builder: (context) => LekisPanel(
-        title: context.l10n.pick('设置已复制', 'Settings Copied'),
+        title: context.l10n.arb.settingsCopied2,
         body: SelectableText(text, style: _monospace(context)),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).pop(),
-            child: Text(context.l10n.pick('关闭', 'Close')),
+            child: Text(context.l10n.arb.connectClose),
           ),
         ],
       ),
@@ -321,7 +269,7 @@ class SettingsBackupSection extends ConsumerWidget {
       context,
       builder: (context) => StatefulBuilder(
         builder: (context, setState) => LekisPanel(
-          title: context.l10n.pick('导入设置', 'Import Settings'),
+          title: context.l10n.arb.settingsImportSettings,
           body: TextField(
             controller: controller,
             autofocus: true,
@@ -332,7 +280,7 @@ class SettingsBackupSection extends ConsumerWidget {
               if (error != null) setState(() => error = null);
             },
             decoration: InputDecoration(
-              hintText: context.l10n.pick('粘贴导出的 JSON', 'Paste exported JSON'),
+              hintText: context.l10n.arb.settingsPasteExportedJson,
               errorText: error,
               errorMaxLines: 2,
             ),
@@ -340,7 +288,7 @@ class SettingsBackupSection extends ConsumerWidget {
           actions: [
             TextButton(
               onPressed: () => Navigator.of(context).pop(),
-              child: Text(context.l10n.pick('取消', 'Cancel')),
+              child: Text(context.l10n.arb.actionCancel),
             ),
             FilledButton(
               onPressed: () {
@@ -350,22 +298,17 @@ class SettingsBackupSection extends ConsumerWidget {
                     Navigator.of(context).pop(data);
                   } else {
                     setState(
-                      () => error = context.l10n.pick(
-                        '顶层必须是 JSON 对象',
-                        'Top-level value must be a JSON object',
-                      ),
+                      () =>
+                          error = context.l10n.arb.settingsTopLevelValueMustBe,
                     );
                   }
                 } on FormatException {
                   setState(
-                    () => error = context.l10n.pick(
-                      '无法读取 JSON，请检查格式',
-                      'Check the JSON format',
-                    ),
+                    () => error = context.l10n.arb.settingsCheckTheJsonFormat,
                   );
                 }
               },
-              child: Text(context.l10n.pick('导入', 'Import')),
+              child: Text(context.l10n.arb.playlistImport),
             ),
           ],
         ),
@@ -420,17 +363,13 @@ class SettingsBackupSection extends ConsumerWidget {
       if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(
-            context.l10n.pick('已导入 $applied 项设置', 'Imported $applied settings'),
-          ),
+          content: Text(context.l10n.arb.settingsImportedSettings(applied)),
         ),
       );
     } catch (e) {
       if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(context.l10n.pick('导入失败：$e', 'Import failed: $e')),
-        ),
+        SnackBar(content: Text(context.l10n.arb.settingsImportFailed(e))),
       );
     }
   }

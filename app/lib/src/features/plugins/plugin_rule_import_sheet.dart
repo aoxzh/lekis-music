@@ -315,7 +315,7 @@ class _RuleImportDialogState extends State<_RuleImportDialog> {
                     _resolvedPayload = null;
                     _error = null;
                   }),
-            child: Text(L10n.tr('返回编辑', 'Back')),
+            child: Text(L10n.arb.pluginBack),
           ),
         TextButton(
           onPressed: _busy ? null : widget.onCancel,

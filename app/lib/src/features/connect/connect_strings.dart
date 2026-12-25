@@ -83,9 +83,9 @@ abstract final class ConnectStrings {
   static String playingOnDevice(String name) =>
       L10n.arb.connectPlayingOnDevice(name);
   static String viaLabel(MediaViaDto via) => switch (via) {
-    MediaViaDto.library_ => L10n.tr('来自它自己的资料库', 'From its own library'),
-    MediaViaDto.sameSource => L10n.tr('来自同一个音源', 'From shared source'),
-    MediaViaDto.stream => L10n.tr('由本机局域网串流', 'Streamed over LAN'),
+    MediaViaDto.library_ => L10n.arb.connectFromItsOwnLibrary,
+    MediaViaDto.sameSource => L10n.arb.connectFromSharedSource,
+    MediaViaDto.stream => L10n.arb.connectStreamedOverLan,
   };
 
   // Chromecast / DLNA 投放
@@ -113,15 +113,9 @@ abstract final class ConnectStrings {
   static String spatialActiveHost(int count) =>
       L10n.arb.connectSpatialActiveHost(count);
   static String spatialActiveMember(String hostName, SpatialRoleDto role) =>
-      L10n.tr(
-        '正在作为「${spatialRoleLabel(role)}」参与 $hostName 的声场',
-        'Playing ${spatialRoleLabel(role)} in $hostName\'s soundfield',
-      );
+      L10n.arb.connectPlayingInSSoundfield(spatialRoleLabel(role), hostName);
   static String spatialMemberFollowing(String hostName, SpatialRoleDto role) =>
-      L10n.tr(
-        '${spatialRoleLabel(role)} · 跟随 $hostName 同步播放',
-        '${spatialRoleLabel(role)} · Synced to $hostName',
-      );
+      L10n.arb.connectSyncedTo(spatialRoleLabel(role), hostName);
   static String get spatialMemberWaiting =>
       L10n.arb.connectSpatialMemberWaiting;
   static String get spatialAdjust => L10n.arb.connectSpatialAdjust;
@@ -147,24 +141,24 @@ abstract final class ConnectStrings {
       L10n.arb.connectSpatialRoleLabelTitle;
 
   static String spatialPresetLabel(SpatialPresetDto preset) => switch (preset) {
-    SpatialPresetDto.stereoPair => L10n.tr('立体声 2.0', 'Stereo 2.0'),
-    SpatialPresetDto.surround21 => L10n.tr('2.1 低音', '2.1 Sub'),
-    SpatialPresetDto.surround30 => L10n.tr('3.0 声场', '3.0 Stage'),
-    SpatialPresetDto.surround40 => L10n.tr('4.0 环绕', '4.0 Quad'),
-    SpatialPresetDto.surround51 => L10n.tr('5.1 空间', '5.1 Spatial'),
-    SpatialPresetDto.fullSync => L10n.tr('全屋同步', 'Full Sync'),
-    SpatialPresetDto.custom => L10n.tr('自由摆位', 'Custom 2D'),
+    SpatialPresetDto.stereoPair => L10n.arb.connectStereoN2N0,
+    SpatialPresetDto.surround21 => L10n.arb.connectN2N1Sub,
+    SpatialPresetDto.surround30 => L10n.arb.connectN3N0Stage,
+    SpatialPresetDto.surround40 => L10n.arb.connectN4N0Quad,
+    SpatialPresetDto.surround51 => L10n.arb.connectN5N1Spatial,
+    SpatialPresetDto.fullSync => L10n.arb.connectFullSync,
+    SpatialPresetDto.custom => L10n.arb.connectCustomN2D,
   };
 
   static String spatialRoleLabel(SpatialRoleDto role) => switch (role) {
-    SpatialRoleDto.fullStereo => L10n.tr('全频立体声', 'Full Stereo'),
-    SpatialRoleDto.left => L10n.tr('左声道', 'Left (FL)'),
-    SpatialRoleDto.right => L10n.tr('右声道', 'Right (FR)'),
-    SpatialRoleDto.center => L10n.tr('中置人声', 'Center (C)'),
-    SpatialRoleDto.subwoofer => L10n.tr('低音炮', 'Subwoofer'),
-    SpatialRoleDto.surroundLeft => L10n.tr('后左环绕', 'Rear Left'),
-    SpatialRoleDto.surroundRight => L10n.tr('后右环绕', 'Rear Right'),
-    SpatialRoleDto.customPosition => L10n.tr('自由方位', '2D Position'),
+    SpatialRoleDto.fullStereo => L10n.arb.connectFullStereo,
+    SpatialRoleDto.left => L10n.arb.connectLeftFl,
+    SpatialRoleDto.right => L10n.arb.connectRightFr,
+    SpatialRoleDto.center => L10n.arb.connectCenterC,
+    SpatialRoleDto.subwoofer => L10n.arb.connectSubwoofer,
+    SpatialRoleDto.surroundLeft => L10n.arb.connectRearLeft,
+    SpatialRoleDto.surroundRight => L10n.arb.connectRearRight,
+    SpatialRoleDto.customPosition => L10n.arb.connectN2DPosition,
   };
 
   static String spatialRoleShort(SpatialRoleDto role) => switch (role) {

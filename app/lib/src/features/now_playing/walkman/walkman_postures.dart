@@ -146,7 +146,7 @@ class CoverWalkmanLayout extends StatelessWidget {
                       children: [
                         IconButton(
                           key: const ValueKey('now-playing.top-bar.close'),
-                          tooltip: l10n.pick('关闭', 'Close'),
+                          tooltip: l10n.arb.connectClose,
                           style: btnStyle,
                           onPressed: vm.onClose,
                           color: WalkmanColors.engrave,
@@ -192,10 +192,7 @@ class CoverWalkmanLayout extends StatelessWidget {
                         ),
                         IconButton(
                           key: const ValueKey('walkman.exit'),
-                          tooltip: l10n.pick(
-                            '返回常规播放页',
-                            'Back to standard player',
-                          ),
+                          tooltip: l10n.arb.nowPlayingBackToStandardPlayer,
                           style: btnStyle,
                           onPressed: vm.onExitWalkman,
                           color: WalkmanColors.engrave,

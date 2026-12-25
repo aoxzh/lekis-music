@@ -6538,6 +6538,7214 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Operation failed'**
   String get sourcesErrUnknown;
+
+  /// No description provided for @appFailedToStartLekis.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed to start Lekis'**
+  String get appFailedToStartLekis;
+
+  /// No description provided for @appLekisMusic.
+  ///
+  /// In en, this message translates to:
+  /// **'Lekis Music'**
+  String get appLekisMusic;
+
+  /// No description provided for @carModeExit.
+  ///
+  /// In en, this message translates to:
+  /// **'Exit'**
+  String get carModeExit;
+
+  /// No description provided for @carModeLekisCarMode.
+  ///
+  /// In en, this message translates to:
+  /// **'Lekis Car Mode'**
+  String get carModeLekisCarMode;
+
+  /// No description provided for @carModeLiked.
+  ///
+  /// In en, this message translates to:
+  /// **'Liked'**
+  String get carModeLiked;
+
+  /// No description provided for @carModeNoPlaylists.
+  ///
+  /// In en, this message translates to:
+  /// **'No playlists'**
+  String get carModeNoPlaylists;
+
+  /// No description provided for @carModeNoTracks.
+  ///
+  /// In en, this message translates to:
+  /// **'No tracks'**
+  String get carModeNoTracks;
+
+  /// No description provided for @carModeQueue.
+  ///
+  /// In en, this message translates to:
+  /// **'Queue'**
+  String get carModeQueue;
+
+  /// No description provided for @carModeRefresh.
+  ///
+  /// In en, this message translates to:
+  /// **'Refresh'**
+  String get carModeRefresh;
+
+  /// No description provided for @cmdPaletteArtist.
+  ///
+  /// In en, this message translates to:
+  /// **'Artist'**
+  String get cmdPaletteArtist;
+
+  /// No description provided for @cmdPaletteCarHeadUnitMode.
+  ///
+  /// In en, this message translates to:
+  /// **'Car Head-Unit Mode'**
+  String get cmdPaletteCarHeadUnitMode;
+
+  /// No description provided for @cmdPaletteClear.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear'**
+  String get cmdPaletteClear;
+
+  /// No description provided for @cmdPaletteCountdownWithSmoothVolumeFade.
+  ///
+  /// In en, this message translates to:
+  /// **'Countdown with smooth volume fade-out'**
+  String get cmdPaletteCountdownWithSmoothVolumeFade;
+
+  /// No description provided for @cmdPaletteCustomSleepTimer.
+  ///
+  /// In en, this message translates to:
+  /// **'Custom Sleep Timer…'**
+  String get cmdPaletteCustomSleepTimer;
+
+  /// No description provided for @cmdPaletteFullscreenStageMode.
+  ///
+  /// In en, this message translates to:
+  /// **'Fullscreen Stage Mode'**
+  String get cmdPaletteFullscreenStageMode;
+
+  /// No description provided for @cmdPaletteKeyboardShortcuts.
+  ///
+  /// In en, this message translates to:
+  /// **'Keyboard Shortcuts'**
+  String get cmdPaletteKeyboardShortcuts;
+
+  /// No description provided for @cmdPaletteMuteAudio.
+  ///
+  /// In en, this message translates to:
+  /// **'Mute audio'**
+  String get cmdPaletteMuteAudio;
+
+  /// No description provided for @cmdPaletteNextTrack.
+  ///
+  /// In en, this message translates to:
+  /// **'Next track'**
+  String get cmdPaletteNextTrack;
+
+  /// No description provided for @cmdPaletteNoMatchingTracksOrCommands.
+  ///
+  /// In en, this message translates to:
+  /// **'No matching tracks or commands'**
+  String get cmdPaletteNoMatchingTracksOrCommands;
+
+  /// No description provided for @cmdPaletteOpenEqualizerEq.
+  ///
+  /// In en, this message translates to:
+  /// **'Open Equalizer (EQ)'**
+  String get cmdPaletteOpenEqualizerEq;
+
+  /// No description provided for @cmdPalettePausePlayback.
+  ///
+  /// In en, this message translates to:
+  /// **'Pause playback'**
+  String get cmdPalettePausePlayback;
+
+  /// No description provided for @cmdPalettePreviousTrack.
+  ///
+  /// In en, this message translates to:
+  /// **'Previous track'**
+  String get cmdPalettePreviousTrack;
+
+  /// No description provided for @cmdPaletteResumePlayback.
+  ///
+  /// In en, this message translates to:
+  /// **'Resume playback'**
+  String get cmdPaletteResumePlayback;
+
+  /// No description provided for @cmdPaletteSearchTracksAlbumsArtistsOr.
+  ///
+  /// In en, this message translates to:
+  /// **'Search tracks, albums, artists, or type a command…'**
+  String get cmdPaletteSearchTracksAlbumsArtistsOr;
+
+  /// No description provided for @cmdPaletteSelectEnterRunEscClose.
+  ///
+  /// In en, this message translates to:
+  /// **'↑↓ Select · Enter Run · Esc Close'**
+  String get cmdPaletteSelectEnterRunEscClose;
+
+  /// No description provided for @cmdPaletteSpeedPlaybackTools.
+  ///
+  /// In en, this message translates to:
+  /// **'Speed & Playback Tools'**
+  String get cmdPaletteSpeedPlaybackTools;
+
+  /// No description provided for @cmdPaletteSwitchStyleArtworkCover.
+  ///
+  /// In en, this message translates to:
+  /// **'Switch style: Artwork Cover'**
+  String get cmdPaletteSwitchStyleArtworkCover;
+
+  /// No description provided for @cmdPaletteSwitchStylePortableCdPlayer.
+  ///
+  /// In en, this message translates to:
+  /// **'Switch style: Portable CD Player'**
+  String get cmdPaletteSwitchStylePortableCdPlayer;
+
+  /// No description provided for @cmdPaletteSwitchStyleWalkmanDeck.
+  ///
+  /// In en, this message translates to:
+  /// **'Switch style: Walkman Deck'**
+  String get cmdPaletteSwitchStyleWalkmanDeck;
+
+  /// No description provided for @cmdPaletteTempoSkipSilenceAB.
+  ///
+  /// In en, this message translates to:
+  /// **'Tempo, skip silence, A-B loop & chapters'**
+  String get cmdPaletteTempoSkipSilenceAB;
+
+  /// No description provided for @cmdPaletteUnmuteAudio.
+  ///
+  /// In en, this message translates to:
+  /// **'Unmute audio'**
+  String get cmdPaletteUnmuteAudio;
+
+  /// No description provided for @commonHM.
+  ///
+  /// In en, this message translates to:
+  /// **'{h}h {m}m'**
+  String commonHM(Object h, Object m);
+
+  /// No description provided for @commonLoading.
+  ///
+  /// In en, this message translates to:
+  /// **'Loading'**
+  String get commonLoading;
+
+  /// No description provided for @commonM.
+  ///
+  /// In en, this message translates to:
+  /// **'{m}m'**
+  String commonM(Object m);
+
+  /// No description provided for @commonMS.
+  ///
+  /// In en, this message translates to:
+  /// **'{m}m {s}s'**
+  String commonMS(Object m, Object s);
+
+  /// No description provided for @connectCenterC.
+  ///
+  /// In en, this message translates to:
+  /// **'Center (C)'**
+  String get connectCenterC;
+
+  /// No description provided for @connectCustomN2D.
+  ///
+  /// In en, this message translates to:
+  /// **'Custom 2D'**
+  String get connectCustomN2D;
+
+  /// No description provided for @connectFromItsOwnLibrary.
+  ///
+  /// In en, this message translates to:
+  /// **'From its own library'**
+  String get connectFromItsOwnLibrary;
+
+  /// No description provided for @connectFromSharedSource.
+  ///
+  /// In en, this message translates to:
+  /// **'From shared source'**
+  String get connectFromSharedSource;
+
+  /// No description provided for @connectFullStereo.
+  ///
+  /// In en, this message translates to:
+  /// **'Full Stereo'**
+  String get connectFullStereo;
+
+  /// No description provided for @connectFullSync.
+  ///
+  /// In en, this message translates to:
+  /// **'Full Sync'**
+  String get connectFullSync;
+
+  /// No description provided for @connectLeftFl.
+  ///
+  /// In en, this message translates to:
+  /// **'Left (FL)'**
+  String get connectLeftFl;
+
+  /// No description provided for @connectN2DPosition.
+  ///
+  /// In en, this message translates to:
+  /// **'2D Position'**
+  String get connectN2DPosition;
+
+  /// No description provided for @connectN2N1Sub.
+  ///
+  /// In en, this message translates to:
+  /// **'2.1 Sub'**
+  String get connectN2N1Sub;
+
+  /// No description provided for @connectN3N0Stage.
+  ///
+  /// In en, this message translates to:
+  /// **'3.0 Stage'**
+  String get connectN3N0Stage;
+
+  /// No description provided for @connectN4N0Quad.
+  ///
+  /// In en, this message translates to:
+  /// **'4.0 Quad'**
+  String get connectN4N0Quad;
+
+  /// No description provided for @connectN5N1Spatial.
+  ///
+  /// In en, this message translates to:
+  /// **'5.1 Spatial'**
+  String get connectN5N1Spatial;
+
+  /// No description provided for @connectPlayingInSSoundfield.
+  ///
+  /// In en, this message translates to:
+  /// **'Playing {role} in {hostName}\'s soundfield'**
+  String connectPlayingInSSoundfield(Object role, Object hostName);
+
+  /// No description provided for @connectRearLeft.
+  ///
+  /// In en, this message translates to:
+  /// **'Rear Left'**
+  String get connectRearLeft;
+
+  /// No description provided for @connectRearRight.
+  ///
+  /// In en, this message translates to:
+  /// **'Rear Right'**
+  String get connectRearRight;
+
+  /// No description provided for @connectRightFr.
+  ///
+  /// In en, this message translates to:
+  /// **'Right (FR)'**
+  String get connectRightFr;
+
+  /// No description provided for @connectStereoN2N0.
+  ///
+  /// In en, this message translates to:
+  /// **'Stereo 2.0'**
+  String get connectStereoN2N0;
+
+  /// No description provided for @connectStreamedOverLan.
+  ///
+  /// In en, this message translates to:
+  /// **'Streamed over LAN'**
+  String get connectStreamedOverLan;
+
+  /// No description provided for @connectSubwoofer.
+  ///
+  /// In en, this message translates to:
+  /// **'Subwoofer'**
+  String get connectSubwoofer;
+
+  /// No description provided for @connectSyncedTo.
+  ///
+  /// In en, this message translates to:
+  /// **'{role} · Synced to {hostName}'**
+  String connectSyncedTo(Object role, Object hostName);
+
+  /// No description provided for @downloadsAllDownloaded.
+  ///
+  /// In en, this message translates to:
+  /// **'All Downloaded'**
+  String get downloadsAllDownloaded;
+
+  /// No description provided for @downloadsArtistNotFoundInLibrary.
+  ///
+  /// In en, this message translates to:
+  /// **'Artist not found in library'**
+  String get downloadsArtistNotFoundInLibrary;
+
+  /// No description provided for @downloadsAvailableOffline.
+  ///
+  /// In en, this message translates to:
+  /// **'{downloadedBytes} · Available offline'**
+  String downloadsAvailableOffline(Object downloadedBytes);
+
+  /// No description provided for @downloadsBatchDownload.
+  ///
+  /// In en, this message translates to:
+  /// **'Batch Download'**
+  String get downloadsBatchDownload;
+
+  /// No description provided for @downloadsCancelDownload.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel Download'**
+  String get downloadsCancelDownload;
+
+  /// No description provided for @downloadsClearCompletedDownloads.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear completed downloads?'**
+  String get downloadsClearCompletedDownloads;
+
+  /// No description provided for @downloadsClearCompletedDownloads2.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear Completed Downloads'**
+  String get downloadsClearCompletedDownloads2;
+
+  /// No description provided for @downloadsClearFailedDownloads.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear failed downloads?'**
+  String get downloadsClearFailedDownloads;
+
+  /// No description provided for @downloadsClearFailedDownloads2.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear Failed Downloads'**
+  String get downloadsClearFailedDownloads2;
+
+  /// No description provided for @downloadsClearedDownloads.
+  ///
+  /// In en, this message translates to:
+  /// **'Cleared {removed} downloads'**
+  String downloadsClearedDownloads(Object removed);
+
+  /// No description provided for @downloadsClearedFailedRecords.
+  ///
+  /// In en, this message translates to:
+  /// **'Cleared {removed} failed records'**
+  String downloadsClearedFailedRecords(Object removed);
+
+  /// No description provided for @downloadsCopyFilePath.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy File Path'**
+  String get downloadsCopyFilePath;
+
+  /// No description provided for @downloadsCouldNotOpenTheFile.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not open the file'**
+  String get downloadsCouldNotOpenTheFile;
+
+  /// No description provided for @downloadsCouldNotOpenTheFolder.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not open the folder'**
+  String get downloadsCouldNotOpenTheFolder;
+
+  /// No description provided for @downloadsDownload.
+  ///
+  /// In en, this message translates to:
+  /// **'Download'**
+  String get downloadsDownload;
+
+  /// No description provided for @downloadsDownloadAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Download All'**
+  String get downloadsDownloadAll;
+
+  /// No description provided for @downloadsDownloadFailedTapToRetry.
+  ///
+  /// In en, this message translates to:
+  /// **'Download failed, tap to retry'**
+  String get downloadsDownloadFailedTapToRetry;
+
+  /// No description provided for @downloadsDownloadLiked.
+  ///
+  /// In en, this message translates to:
+  /// **'Download Liked'**
+  String get downloadsDownloadLiked;
+
+  /// No description provided for @downloadsDownloadTopN50.
+  ///
+  /// In en, this message translates to:
+  /// **'Download Top 50'**
+  String get downloadsDownloadTopN50;
+
+  /// No description provided for @downloadsDownloaded.
+  ///
+  /// In en, this message translates to:
+  /// **'Downloaded'**
+  String get downloadsDownloaded;
+
+  /// No description provided for @downloadsDownloaded2.
+  ///
+  /// In en, this message translates to:
+  /// **'{readyCount} Downloaded'**
+  String downloadsDownloaded2(Object readyCount);
+
+  /// No description provided for @downloadsDownloadedForOffline.
+  ///
+  /// In en, this message translates to:
+  /// **'Downloaded for offline'**
+  String get downloadsDownloadedForOffline;
+
+  /// No description provided for @downloadsDownloading.
+  ///
+  /// In en, this message translates to:
+  /// **'Downloading'**
+  String get downloadsDownloading;
+
+  /// No description provided for @downloadsDownloading2.
+  ///
+  /// In en, this message translates to:
+  /// **'Downloading {progress}%'**
+  String downloadsDownloading2(Object progress);
+
+  /// No description provided for @downloadsDownloading3.
+  ///
+  /// In en, this message translates to:
+  /// **'Downloading {downloadedBytes} / {totalBytes}'**
+  String downloadsDownloading3(Object downloadedBytes, Object totalBytes);
+
+  /// No description provided for @downloadsDownloading4.
+  ///
+  /// In en, this message translates to:
+  /// **'Downloading {downloadedBytes}'**
+  String downloadsDownloading4(Object downloadedBytes);
+
+  /// No description provided for @downloadsFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed'**
+  String get downloadsFailed;
+
+  /// No description provided for @downloadsFailedToClearDownloads.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed to clear downloads: {e}'**
+  String downloadsFailedToClearDownloads(Object e);
+
+  /// No description provided for @downloadsFailedToClearFailedRecords.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed to clear failed records: {e}'**
+  String downloadsFailedToClearFailedRecords(Object e);
+
+  /// No description provided for @downloadsFailedToCopyPath.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed to copy path: {e}'**
+  String downloadsFailedToCopyPath(Object e);
+
+  /// No description provided for @downloadsFailedToRemoveDownload.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed to remove download: {e}'**
+  String downloadsFailedToRemoveDownload(Object e);
+
+  /// No description provided for @downloadsFailedToRetryDownloads.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed to retry downloads: {e}'**
+  String downloadsFailedToRetryDownloads(Object e);
+
+  /// No description provided for @downloadsFilePathCopied.
+  ///
+  /// In en, this message translates to:
+  /// **'File path copied'**
+  String get downloadsFilePathCopied;
+
+  /// No description provided for @downloadsLargestFirst.
+  ///
+  /// In en, this message translates to:
+  /// **'Largest First'**
+  String get downloadsLargestFirst;
+
+  /// No description provided for @downloadsNewestFirst.
+  ///
+  /// In en, this message translates to:
+  /// **'Newest First'**
+  String get downloadsNewestFirst;
+
+  /// No description provided for @downloadsNoCompletedDownloads.
+  ///
+  /// In en, this message translates to:
+  /// **'No completed downloads'**
+  String get downloadsNoCompletedDownloads;
+
+  /// No description provided for @downloadsNoDownloadsYet.
+  ///
+  /// In en, this message translates to:
+  /// **'No Downloads Yet'**
+  String get downloadsNoDownloadsYet;
+
+  /// No description provided for @downloadsNoPlaybackHistoryYet.
+  ///
+  /// In en, this message translates to:
+  /// **'No playback history yet'**
+  String get downloadsNoPlaybackHistoryYet;
+
+  /// No description provided for @downloadsOffline.
+  ///
+  /// In en, this message translates to:
+  /// **'Offline'**
+  String get downloadsOffline;
+
+  /// No description provided for @downloadsOpenWithDefaultApp.
+  ///
+  /// In en, this message translates to:
+  /// **'Open with Default App'**
+  String get downloadsOpenWithDefaultApp;
+
+  /// No description provided for @downloadsPlayDownloaded.
+  ///
+  /// In en, this message translates to:
+  /// **'Play Downloaded'**
+  String get downloadsPlayDownloaded;
+
+  /// No description provided for @downloadsPlayFiltered.
+  ///
+  /// In en, this message translates to:
+  /// **'Play filtered'**
+  String get downloadsPlayFiltered;
+
+  /// No description provided for @downloadsQueue.
+  ///
+  /// In en, this message translates to:
+  /// **'Queue'**
+  String get downloadsQueue;
+
+  /// No description provided for @downloadsQueued.
+  ///
+  /// In en, this message translates to:
+  /// **'Queued'**
+  String get downloadsQueued;
+
+  /// No description provided for @downloadsReQueuedDownloads.
+  ///
+  /// In en, this message translates to:
+  /// **'Re-queued {retried} downloads'**
+  String downloadsReQueuedDownloads(Object retried);
+
+  /// No description provided for @downloadsRemove.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove'**
+  String get downloadsRemove;
+
+  /// No description provided for @downloadsRemoveDownload.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove Download'**
+  String get downloadsRemoveDownload;
+
+  /// No description provided for @downloadsRemoveDownload2.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove Download?'**
+  String get downloadsRemoveDownload2;
+
+  /// No description provided for @downloadsRetryAllFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Retry All Failed'**
+  String get downloadsRetryAllFailed;
+
+  /// No description provided for @downloadsRetryDownload.
+  ///
+  /// In en, this message translates to:
+  /// **'Retry Download'**
+  String get downloadsRetryDownload;
+
+  /// No description provided for @downloadsSearchDownloads.
+  ///
+  /// In en, this message translates to:
+  /// **'Search downloads'**
+  String get downloadsSearchDownloads;
+
+  /// No description provided for @downloadsShowInFolder.
+  ///
+  /// In en, this message translates to:
+  /// **'Show in Folder'**
+  String get downloadsShowInFolder;
+
+  /// No description provided for @downloadsShuffleDownloaded.
+  ///
+  /// In en, this message translates to:
+  /// **'Shuffle Downloaded'**
+  String get downloadsShuffleDownloaded;
+
+  /// No description provided for @downloadsShuffleFiltered.
+  ///
+  /// In en, this message translates to:
+  /// **'Shuffle filtered'**
+  String get downloadsShuffleFiltered;
+
+  /// No description provided for @downloadsStartDownload.
+  ///
+  /// In en, this message translates to:
+  /// **'Start Download'**
+  String get downloadsStartDownload;
+
+  /// No description provided for @downloadsTapDownloadOnASong.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap download on a song, album, or Now Playing to save music for offline listening.'**
+  String get downloadsTapDownloadOnASong;
+
+  /// No description provided for @downloadsTheCachedFileForWill.
+  ///
+  /// In en, this message translates to:
+  /// **'The cached file for \"{title}\" will be deleted and will need to be downloaded again.'**
+  String downloadsTheCachedFileForWill(Object title);
+
+  /// No description provided for @downloadsThisRemovesFailedRecordsCompleted.
+  ///
+  /// In en, this message translates to:
+  /// **'This removes {count} failed records; completed offline files stay.'**
+  String downloadsThisRemovesFailedRecordsCompleted(Object count);
+
+  /// No description provided for @downloadsThisRemovesOfflineFilesYou.
+  ///
+  /// In en, this message translates to:
+  /// **'This removes {count} offline files; you can download them again later.'**
+  String downloadsThisRemovesOfflineFilesYou(Object count);
+
+  /// No description provided for @downloadsTrack.
+  ///
+  /// In en, this message translates to:
+  /// **'Track #{trackId}'**
+  String downloadsTrack(Object trackId);
+
+  /// No description provided for @downloadsViewAlbum.
+  ///
+  /// In en, this message translates to:
+  /// **'View Album'**
+  String get downloadsViewAlbum;
+
+  /// No description provided for @downloadsViewArtist.
+  ///
+  /// In en, this message translates to:
+  /// **'View Artist'**
+  String get downloadsViewArtist;
+
+  /// No description provided for @enrichAlbumFirstConcurrentArtworkSynced.
+  ///
+  /// In en, this message translates to:
+  /// **'Album-first concurrent artwork & synced lyrics enrichment (built-in & custom APIs)'**
+  String get enrichAlbumFirstConcurrentArtworkSynced;
+
+  /// No description provided for @enrichApplied.
+  ///
+  /// In en, this message translates to:
+  /// **'Applied {autoApplied}'**
+  String enrichApplied(Object autoApplied);
+
+  /// No description provided for @enrichApplied2.
+  ///
+  /// In en, this message translates to:
+  /// **'Applied {autoApplied}'**
+  String enrichApplied2(Object autoApplied);
+
+  /// No description provided for @enrichApplied3.
+  ///
+  /// In en, this message translates to:
+  /// **'Applied {autoApplied}'**
+  String enrichApplied3(Object autoApplied);
+
+  /// No description provided for @enrichArtworkLyrics.
+  ///
+  /// In en, this message translates to:
+  /// **'Artwork & Lyrics'**
+  String get enrichArtworkLyrics;
+
+  /// No description provided for @enrichArtworkOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'Artwork Only'**
+  String get enrichArtworkOnly;
+
+  /// No description provided for @enrichChooseWhatToFetch.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose What to Fetch'**
+  String get enrichChooseWhatToFetch;
+
+  /// No description provided for @enrichConcurrentlySearchQqMusicNetease.
+  ///
+  /// In en, this message translates to:
+  /// **'Concurrently search QQ Music, NetEase, Deezer, KuGou, TheAudioDB, iTunes, CAA & custom APIs'**
+  String get enrichConcurrentlySearchQqMusicNetease;
+
+  /// No description provided for @enrichDismiss.
+  ///
+  /// In en, this message translates to:
+  /// **'Dismiss'**
+  String get enrichDismiss;
+
+  /// No description provided for @enrichDoneCheckedNoNewMatches.
+  ///
+  /// In en, this message translates to:
+  /// **'Done ({completed} checked, no new matches)'**
+  String enrichDoneCheckedNoNewMatches(Object completed);
+
+  /// No description provided for @enrichEnrichmentCancelled.
+  ///
+  /// In en, this message translates to:
+  /// **'Enrichment cancelled ({completed} / {total})'**
+  String enrichEnrichmentCancelled(Object completed, Object total);
+
+  /// No description provided for @enrichEnrichmentFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Enrichment failed'**
+  String get enrichEnrichmentFailed;
+
+  /// No description provided for @enrichFetchArtworkLyrics.
+  ///
+  /// In en, this message translates to:
+  /// **'Fetch Artwork & Lyrics'**
+  String get enrichFetchArtworkLyrics;
+
+  /// No description provided for @enrichFetchingArtworkLyrics.
+  ///
+  /// In en, this message translates to:
+  /// **'Fetching artwork & lyrics…'**
+  String get enrichFetchingArtworkLyrics;
+
+  /// No description provided for @enrichFetchingArtworkLyrics2.
+  ///
+  /// In en, this message translates to:
+  /// **'Fetching artwork & lyrics'**
+  String get enrichFetchingArtworkLyrics2;
+
+  /// No description provided for @enrichFetchingMissingArtwork.
+  ///
+  /// In en, this message translates to:
+  /// **'Fetching missing artwork…'**
+  String get enrichFetchingMissingArtwork;
+
+  /// No description provided for @enrichFetchingMissingCovers.
+  ///
+  /// In en, this message translates to:
+  /// **'Fetching missing covers'**
+  String get enrichFetchingMissingCovers;
+
+  /// No description provided for @enrichFetchingMissingLyrics.
+  ///
+  /// In en, this message translates to:
+  /// **'Fetching missing lyrics…'**
+  String get enrichFetchingMissingLyrics;
+
+  /// No description provided for @enrichFetchingMissingLyrics2.
+  ///
+  /// In en, this message translates to:
+  /// **'Fetching missing lyrics'**
+  String get enrichFetchingMissingLyrics2;
+
+  /// No description provided for @enrichFindLyricsFromAmllLrclib.
+  ///
+  /// In en, this message translates to:
+  /// **'Find lyrics from AMLL, LRCLIB, NetEase, QQ, KuGou, KuWo, VocaDB, Musixmatch & custom APIs'**
+  String get enrichFindLyricsFromAmllLrclib;
+
+  /// No description provided for @enrichLyricsOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'Lyrics Only'**
+  String get enrichLyricsOnly;
+
+  /// No description provided for @enrichNoNewArtworkOrLyrics.
+  ///
+  /// In en, this message translates to:
+  /// **'No new artwork or lyrics found'**
+  String get enrichNoNewArtworkOrLyrics;
+
+  /// No description provided for @enrichNoTracksAreMissingThis.
+  ///
+  /// In en, this message translates to:
+  /// **'No tracks are missing this item'**
+  String get enrichNoTracksAreMissingThis;
+
+  /// No description provided for @enrichReview.
+  ///
+  /// In en, this message translates to:
+  /// **'Review'**
+  String get enrichReview;
+
+  /// No description provided for @enrichReview2.
+  ///
+  /// In en, this message translates to:
+  /// **'Review {queued}'**
+  String enrichReview2(Object queued);
+
+  /// No description provided for @enrichToReview.
+  ///
+  /// In en, this message translates to:
+  /// **'{queued} to review'**
+  String enrichToReview(Object queued);
+
+  /// No description provided for @enrichtext.
+  ///
+  /// In en, this message translates to:
+  /// **', '**
+  String get enrichtext;
+
+  /// No description provided for @homeAddToPlaylist.
+  ///
+  /// In en, this message translates to:
+  /// **'Add to Playlist'**
+  String get homeAddToPlaylist;
+
+  /// No description provided for @homeCopyList.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy List'**
+  String get homeCopyList;
+
+  /// No description provided for @homeFailedToLoad.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed to load: {e}'**
+  String homeFailedToLoad(Object e);
+
+  /// No description provided for @homeGoodAfternoon.
+  ///
+  /// In en, this message translates to:
+  /// **'Good Afternoon'**
+  String get homeGoodAfternoon;
+
+  /// No description provided for @homeGoodAfternoon2.
+  ///
+  /// In en, this message translates to:
+  /// **'Good Afternoon'**
+  String get homeGoodAfternoon2;
+
+  /// No description provided for @homeGoodEvening.
+  ///
+  /// In en, this message translates to:
+  /// **'Good Evening'**
+  String get homeGoodEvening;
+
+  /// No description provided for @homeGoodMorning.
+  ///
+  /// In en, this message translates to:
+  /// **'Good Morning'**
+  String get homeGoodMorning;
+
+  /// No description provided for @homeIndexingYourMusic.
+  ///
+  /// In en, this message translates to:
+  /// **'Indexing Your Music…'**
+  String get homeIndexingYourMusic;
+
+  /// No description provided for @homeLateNight.
+  ///
+  /// In en, this message translates to:
+  /// **'Late Night'**
+  String get homeLateNight;
+
+  /// No description provided for @homeNoMatchingHistory.
+  ///
+  /// In en, this message translates to:
+  /// **'No matching history'**
+  String get homeNoMatchingHistory;
+
+  /// No description provided for @homePlay.
+  ///
+  /// In en, this message translates to:
+  /// **'Play {title}'**
+  String homePlay(Object title);
+
+  /// No description provided for @homePlay2.
+  ///
+  /// In en, this message translates to:
+  /// **'Play {title}, {artist}'**
+  String homePlay2(Object title, Object artist);
+
+  /// No description provided for @homePlayAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Play all'**
+  String get homePlayAll;
+
+  /// No description provided for @homePlaybackHistory.
+  ///
+  /// In en, this message translates to:
+  /// **'Playback History'**
+  String get homePlaybackHistory;
+
+  /// No description provided for @homeRecentTracks.
+  ///
+  /// In en, this message translates to:
+  /// **'{length} recent tracks'**
+  String homeRecentTracks(Object length);
+
+  /// No description provided for @homeSearchHistory.
+  ///
+  /// In en, this message translates to:
+  /// **'Search history'**
+  String get homeSearchHistory;
+
+  /// No description provided for @homeYourSourcesAreBeingScanned.
+  ///
+  /// In en, this message translates to:
+  /// **'Your sources are being scanned. Songs will show up here as they are found.'**
+  String get homeYourSourcesAreBeingScanned;
+
+  /// No description provided for @libraryAddALocalFolderNas.
+  ///
+  /// In en, this message translates to:
+  /// **'Add a local folder, NAS share, or media server in Sources and Lekis will index it automatically.'**
+  String get libraryAddALocalFolderNas;
+
+  /// No description provided for @libraryAddALocalFolderOr.
+  ///
+  /// In en, this message translates to:
+  /// **'Add a local folder or NAS in Sources. After the scan you can check artwork, lyrics, tags and duplicates.'**
+  String get libraryAddALocalFolderOr;
+
+  /// No description provided for @libraryAddAndScanAMusic.
+  ///
+  /// In en, this message translates to:
+  /// **'Add and scan a music source to browse your music by folder.'**
+  String get libraryAddAndScanAMusic;
+
+  /// No description provided for @libraryAlbumArtist.
+  ///
+  /// In en, this message translates to:
+  /// **'Album Artist'**
+  String get libraryAlbumArtist;
+
+  /// No description provided for @libraryAlbumArtists.
+  ///
+  /// In en, this message translates to:
+  /// **'Album artists'**
+  String get libraryAlbumArtists;
+
+  /// No description provided for @libraryAlbums.
+  ///
+  /// In en, this message translates to:
+  /// **'Albums'**
+  String get libraryAlbums;
+
+  /// No description provided for @libraryAllArtists.
+  ///
+  /// In en, this message translates to:
+  /// **'All artists'**
+  String get libraryAllArtists;
+
+  /// No description provided for @libraryAlphabetQuickIndex.
+  ///
+  /// In en, this message translates to:
+  /// **'Alphabet quick index'**
+  String get libraryAlphabetQuickIndex;
+
+  /// No description provided for @libraryAlreadyUnified.
+  ///
+  /// In en, this message translates to:
+  /// **'Already Unified'**
+  String get libraryAlreadyUnified;
+
+  /// No description provided for @libraryAlsoDeleteFilesFromDisk.
+  ///
+  /// In en, this message translates to:
+  /// **'Also delete files from disk / NAS'**
+  String get libraryAlsoDeleteFilesFromDisk;
+
+  /// No description provided for @libraryArtworkChanged.
+  ///
+  /// In en, this message translates to:
+  /// **'Artwork changed'**
+  String get libraryArtworkChanged;
+
+  /// No description provided for @libraryArtworkRemoved.
+  ///
+  /// In en, this message translates to:
+  /// **'Artwork removed'**
+  String get libraryArtworkRemoved;
+
+  /// No description provided for @libraryBatchEditTags.
+  ///
+  /// In en, this message translates to:
+  /// **'Batch Edit Tags'**
+  String get libraryBatchEditTags;
+
+  /// No description provided for @libraryBetterTagsMeanBetterMatches.
+  ///
+  /// In en, this message translates to:
+  /// **'Better tags mean better matches. After editing tags, come back and refresh to recount. Audio files are never read or changed.'**
+  String get libraryBetterTagsMeanBetterMatches;
+
+  /// No description provided for @libraryCannotPlayThisFolder.
+  ///
+  /// In en, this message translates to:
+  /// **'Cannot play this folder'**
+  String get libraryCannotPlayThisFolder;
+
+  /// No description provided for @libraryCategories.
+  ///
+  /// In en, this message translates to:
+  /// **'Categories'**
+  String get libraryCategories;
+
+  /// No description provided for @libraryCategory.
+  ///
+  /// In en, this message translates to:
+  /// **'Library category'**
+  String get libraryCategory;
+
+  /// No description provided for @libraryChangeArtwork.
+  ///
+  /// In en, this message translates to:
+  /// **'Change Artwork…'**
+  String get libraryChangeArtwork;
+
+  /// No description provided for @libraryChecksThatEveryFileCan.
+  ///
+  /// In en, this message translates to:
+  /// **'Checks that every file can be opened and read. No spectral analysis, and files are never modified. Large NAS libraries may take a few minutes.'**
+  String get libraryChecksThatEveryFileCan;
+
+  /// No description provided for @libraryChooseArtworkImage.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose Artwork Image'**
+  String get libraryChooseArtworkImage;
+
+  /// No description provided for @libraryChooseExportFolder.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose export folder'**
+  String get libraryChooseExportFolder;
+
+  /// No description provided for @libraryClear.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear'**
+  String get libraryClear;
+
+  /// No description provided for @libraryClearRating.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear Rating'**
+  String get libraryClearRating;
+
+  /// No description provided for @libraryCollectingLikedSongs.
+  ///
+  /// In en, this message translates to:
+  /// **'Collecting Liked Songs'**
+  String get libraryCollectingLikedSongs;
+
+  /// No description provided for @libraryComment.
+  ///
+  /// In en, this message translates to:
+  /// **'Comment'**
+  String get libraryComment;
+
+  /// No description provided for @libraryCompactGrid.
+  ///
+  /// In en, this message translates to:
+  /// **'Compact Grid'**
+  String get libraryCompactGrid;
+
+  /// No description provided for @libraryCompactList.
+  ///
+  /// In en, this message translates to:
+  /// **'Compact List'**
+  String get libraryCompactList;
+
+  /// No description provided for @libraryComposer.
+  ///
+  /// In en, this message translates to:
+  /// **'Composer'**
+  String get libraryComposer;
+
+  /// No description provided for @libraryComposers.
+  ///
+  /// In en, this message translates to:
+  /// **'Composers'**
+  String get libraryComposers;
+
+  /// No description provided for @libraryComposersDecades.
+  ///
+  /// In en, this message translates to:
+  /// **'Composers & Decades'**
+  String get libraryComposersDecades;
+
+  /// No description provided for @libraryCopies.
+  ///
+  /// In en, this message translates to:
+  /// **'{length} copies'**
+  String libraryCopies(Object length);
+
+  /// No description provided for @libraryCoreReturnedAnError.
+  ///
+  /// In en, this message translates to:
+  /// **'Core returned an error'**
+  String get libraryCoreReturnedAnError;
+
+  /// No description provided for @libraryCouldntChangeArtwork.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn’t change artwork'**
+  String get libraryCouldntChangeArtwork;
+
+  /// No description provided for @libraryCouldntLoad.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn’t Load'**
+  String get libraryCouldntLoad;
+
+  /// No description provided for @libraryCouldntLoad2.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn’t load: {loadError}'**
+  String libraryCouldntLoad2(Object loadError);
+
+  /// No description provided for @libraryCouldntReadOrWriteThe.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn’t read or write the file'**
+  String get libraryCouldntReadOrWriteThe;
+
+  /// No description provided for @libraryCouldntRestore.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn’t restore: {error}'**
+  String libraryCouldntRestore(Object error);
+
+  /// No description provided for @libraryCouldntUpdateTheLibrary.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn’t update the library'**
+  String get libraryCouldntUpdateTheLibrary;
+
+  /// No description provided for @libraryCouldntWriteOrVerifyTags.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn’t write or verify tags'**
+  String get libraryCouldntWriteOrVerifyTags;
+
+  /// No description provided for @libraryCounting.
+  ///
+  /// In en, this message translates to:
+  /// **'Counting…'**
+  String get libraryCounting;
+
+  /// No description provided for @libraryCountingDuplicates.
+  ///
+  /// In en, this message translates to:
+  /// **'Counting duplicates…'**
+  String get libraryCountingDuplicates;
+
+  /// No description provided for @libraryCoverFlow.
+  ///
+  /// In en, this message translates to:
+  /// **'Cover Flow'**
+  String get libraryCoverFlow;
+
+  /// No description provided for @libraryCredits.
+  ///
+  /// In en, this message translates to:
+  /// **'Credits'**
+  String get libraryCredits;
+
+  /// No description provided for @libraryDecades.
+  ///
+  /// In en, this message translates to:
+  /// **'Decades'**
+  String get libraryDecades;
+
+  /// No description provided for @libraryDelete.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete'**
+  String get libraryDelete;
+
+  /// No description provided for @libraryDeleteLowerQuality.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete Lower-Quality'**
+  String get libraryDeleteLowerQuality;
+
+  /// No description provided for @libraryDeleteLowerQualityCopies.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete Lower-Quality Copies?'**
+  String get libraryDeleteLowerQualityCopies;
+
+  /// No description provided for @libraryDeleteThisCopy.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete this copy'**
+  String get libraryDeleteThisCopy;
+
+  /// No description provided for @libraryDeletedLowerQualityFilesFreed.
+  ///
+  /// In en, this message translates to:
+  /// **'Deleted {count} lower-quality files ({freed} freed)'**
+  String libraryDeletedLowerQualityFilesFreed(Object count, Object freed);
+
+  /// No description provided for @libraryDetails.
+  ///
+  /// In en, this message translates to:
+  /// **'Details'**
+  String get libraryDetails;
+
+  /// No description provided for @libraryDisc.
+  ///
+  /// In en, this message translates to:
+  /// **'Disc'**
+  String get libraryDisc;
+
+  /// No description provided for @libraryDisc2.
+  ///
+  /// In en, this message translates to:
+  /// **'Disc: {error}'**
+  String libraryDisc2(Object error);
+
+  /// No description provided for @libraryDiscMustBeN1N9999.
+  ///
+  /// In en, this message translates to:
+  /// **'Disc must be 1–9999'**
+  String get libraryDiscMustBeN1N9999;
+
+  /// No description provided for @libraryDisplayMode.
+  ///
+  /// In en, this message translates to:
+  /// **'Display Mode'**
+  String get libraryDisplayMode;
+
+  /// No description provided for @libraryDownloadAlbum.
+  ///
+  /// In en, this message translates to:
+  /// **'Download Album'**
+  String get libraryDownloadAlbum;
+
+  /// No description provided for @libraryDownloadAllSongs.
+  ///
+  /// In en, this message translates to:
+  /// **'Download All Songs'**
+  String get libraryDownloadAllSongs;
+
+  /// No description provided for @libraryDownloadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Download failed: {e}'**
+  String libraryDownloadFailed(Object e);
+
+  /// No description provided for @libraryDownloadLikedSongs.
+  ///
+  /// In en, this message translates to:
+  /// **'Download Liked Songs?'**
+  String get libraryDownloadLikedSongs;
+
+  /// No description provided for @libraryDuplicates.
+  ///
+  /// In en, this message translates to:
+  /// **'Duplicates'**
+  String get libraryDuplicates;
+
+  /// No description provided for @libraryEditTags.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit Tags'**
+  String get libraryEditTags;
+
+  /// No description provided for @libraryEditTagsForSelection.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit Tags for Selection'**
+  String get libraryEditTagsForSelection;
+
+  /// No description provided for @libraryEnterAWholeNumber.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a whole number'**
+  String get libraryEnterAWholeNumber;
+
+  /// No description provided for @libraryEveryTrackHasATitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Every track has a title and artist.'**
+  String get libraryEveryTrackHasATitle;
+
+  /// No description provided for @libraryEveryTrackHasArtworkIts.
+  ///
+  /// In en, this message translates to:
+  /// **'Every track has artwork (its own or the album’s).'**
+  String get libraryEveryTrackHasArtworkIts;
+
+  /// No description provided for @libraryExportAlbum.
+  ///
+  /// In en, this message translates to:
+  /// **'Export album'**
+  String get libraryExportAlbum;
+
+  /// No description provided for @libraryExportMusicFile.
+  ///
+  /// In en, this message translates to:
+  /// **'Export music file'**
+  String get libraryExportMusicFile;
+
+  /// No description provided for @libraryFailedToLoadGenreSongs.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed to load genre songs: {e}'**
+  String libraryFailedToLoadGenreSongs(Object e);
+
+  /// No description provided for @libraryFailedToUpdateFavoritePlease.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed to update favorite, please try again later'**
+  String get libraryFailedToUpdateFavoritePlease;
+
+  /// No description provided for @libraryFailedToUpdateRatingPlease.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed to update rating, please try again later'**
+  String get libraryFailedToUpdateRatingPlease;
+
+  /// No description provided for @libraryFetchCover.
+  ///
+  /// In en, this message translates to:
+  /// **'Fetch Cover'**
+  String get libraryFetchCover;
+
+  /// No description provided for @libraryFetchLyrics.
+  ///
+  /// In en, this message translates to:
+  /// **'Fetch Lyrics'**
+  String get libraryFetchLyrics;
+
+  /// No description provided for @libraryFetchMissingCovers.
+  ///
+  /// In en, this message translates to:
+  /// **'Fetch Missing Covers'**
+  String get libraryFetchMissingCovers;
+
+  /// No description provided for @libraryFetchMissingLyrics.
+  ///
+  /// In en, this message translates to:
+  /// **'Fetch Missing Lyrics'**
+  String get libraryFetchMissingLyrics;
+
+  /// No description provided for @libraryFileBackup.
+  ///
+  /// In en, this message translates to:
+  /// **'File: {filePath}\nBackup: {backupPath}'**
+  String libraryFileBackup(Object filePath, Object backupPath);
+
+  /// No description provided for @libraryFileOrTrackNotFound.
+  ///
+  /// In en, this message translates to:
+  /// **'File or track not found'**
+  String get libraryFileOrTrackNotFound;
+
+  /// No description provided for @libraryFillInAtLeastOne.
+  ///
+  /// In en, this message translates to:
+  /// **'Fill in at least one field to batch edit'**
+  String get libraryFillInAtLeastOne;
+
+  /// No description provided for @libraryFillInAtLeastOne2.
+  ///
+  /// In en, this message translates to:
+  /// **'Fill in at least one field to write to the file'**
+  String get libraryFillInAtLeastOne2;
+
+  /// No description provided for @libraryFillInTheFieldsTo.
+  ///
+  /// In en, this message translates to:
+  /// **'Fill in the fields to change for every song. Empty fields keep each song’s current value.'**
+  String get libraryFillInTheFieldsTo;
+
+  /// No description provided for @libraryFoldersSongsHere.
+  ///
+  /// In en, this message translates to:
+  /// **'{length} folders · {trackCount} songs here'**
+  String libraryFoldersSongsHere(Object length, Object trackCount);
+
+  /// No description provided for @libraryFormatOrSourceNotSupported.
+  ///
+  /// In en, this message translates to:
+  /// **'Format or source not supported'**
+  String get libraryFormatOrSourceNotSupported;
+
+  /// No description provided for @libraryGenre.
+  ///
+  /// In en, this message translates to:
+  /// **'Genre'**
+  String get libraryGenre;
+
+  /// No description provided for @libraryGetStarted.
+  ///
+  /// In en, this message translates to:
+  /// **'Get Started'**
+  String get libraryGetStarted;
+
+  /// No description provided for @libraryHealth.
+  ///
+  /// In en, this message translates to:
+  /// **'Library Health'**
+  String get libraryHealth;
+
+  /// No description provided for @libraryHealth2.
+  ///
+  /// In en, this message translates to:
+  /// **'Health'**
+  String get libraryHealth2;
+
+  /// No description provided for @libraryInvalidInput.
+  ///
+  /// In en, this message translates to:
+  /// **'Invalid input'**
+  String get libraryInvalidInput;
+
+  /// No description provided for @libraryKeep.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep {format}'**
+  String libraryKeep(Object format);
+
+  /// No description provided for @libraryKeep2.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep'**
+  String get libraryKeep2;
+
+  /// No description provided for @libraryKeepTheLosslessVersionWith.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep the lossless version with the higher sample rate, bit depth or bitrate and larger file. Nothing is deleted automatically.'**
+  String get libraryKeepTheLosslessVersionWith;
+
+  /// No description provided for @libraryKeeping.
+  ///
+  /// In en, this message translates to:
+  /// **'Keeping:'**
+  String get libraryKeeping;
+
+  /// No description provided for @libraryLater.
+  ///
+  /// In en, this message translates to:
+  /// **'Later'**
+  String get libraryLater;
+
+  /// No description provided for @libraryLike.
+  ///
+  /// In en, this message translates to:
+  /// **'Like'**
+  String get libraryLike;
+
+  /// No description provided for @libraryLikedSongs.
+  ///
+  /// In en, this message translates to:
+  /// **'Liked Songs'**
+  String get libraryLikedSongs;
+
+  /// No description provided for @libraryLoadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Load Failed'**
+  String get libraryLoadFailed;
+
+  /// No description provided for @libraryLoadFailed2.
+  ///
+  /// In en, this message translates to:
+  /// **'Load failed: {error}'**
+  String libraryLoadFailed2(Object error);
+
+  /// No description provided for @libraryLoadingFolder.
+  ///
+  /// In en, this message translates to:
+  /// **'Loading folder…'**
+  String get libraryLoadingFolder;
+
+  /// No description provided for @libraryLoadingLibrary.
+  ///
+  /// In en, this message translates to:
+  /// **'Loading library…'**
+  String get libraryLoadingLibrary;
+
+  /// No description provided for @libraryLoadingLibrary2.
+  ///
+  /// In en, this message translates to:
+  /// **'Loading Library…'**
+  String get libraryLoadingLibrary2;
+
+  /// No description provided for @libraryLocalLibrary.
+  ///
+  /// In en, this message translates to:
+  /// **'Local Library'**
+  String get libraryLocalLibrary;
+
+  /// No description provided for @libraryLyricist.
+  ///
+  /// In en, this message translates to:
+  /// **'Lyricist'**
+  String get libraryLyricist;
+
+  /// No description provided for @libraryLyricsUpdated.
+  ///
+  /// In en, this message translates to:
+  /// **'Lyrics updated'**
+  String get libraryLyricsUpdated;
+
+  /// No description provided for @libraryMatchedByNormalizedTitleArtist.
+  ///
+  /// In en, this message translates to:
+  /// **'Matched by normalized title, artist, album and duration (±2 s). Different MusicBrainz recording IDs in a group count as different recordings.'**
+  String get libraryMatchedByNormalizedTitleArtist;
+
+  /// No description provided for @libraryMergeAsSameTrack.
+  ///
+  /// In en, this message translates to:
+  /// **'Merge as Same Track'**
+  String get libraryMergeAsSameTrack;
+
+  /// No description provided for @libraryMergedVersionsIntoOneTrack.
+  ///
+  /// In en, this message translates to:
+  /// **'Merged {count} versions into one track (files kept on disk)'**
+  String libraryMergedVersionsIntoOneTrack(Object count);
+
+  /// No description provided for @libraryMissingArtwork.
+  ///
+  /// In en, this message translates to:
+  /// **'Missing Artwork'**
+  String get libraryMissingArtwork;
+
+  /// No description provided for @libraryMissingLyrics.
+  ///
+  /// In en, this message translates to:
+  /// **'Missing Lyrics'**
+  String get libraryMissingLyrics;
+
+  /// No description provided for @libraryMissingTags.
+  ///
+  /// In en, this message translates to:
+  /// **'Missing Tags'**
+  String get libraryMissingTags;
+
+  /// No description provided for @libraryMoreActions.
+  ///
+  /// In en, this message translates to:
+  /// **'More Actions'**
+  String get libraryMoreActions;
+
+  /// No description provided for @libraryMoreActionsFor.
+  ///
+  /// In en, this message translates to:
+  /// **'More actions for {title}'**
+  String libraryMoreActionsFor(Object title);
+
+  /// No description provided for @libraryMoreBy.
+  ///
+  /// In en, this message translates to:
+  /// **'More by {name}'**
+  String libraryMoreBy(Object name);
+
+  /// No description provided for @libraryMostPlayed.
+  ///
+  /// In en, this message translates to:
+  /// **'Most Played'**
+  String get libraryMostPlayed;
+
+  /// No description provided for @libraryMusicbrainzRecordingId.
+  ///
+  /// In en, this message translates to:
+  /// **'MusicBrainz Recording ID'**
+  String get libraryMusicbrainzRecordingId;
+
+  /// No description provided for @libraryMusicbrainzReleaseId.
+  ///
+  /// In en, this message translates to:
+  /// **'MusicBrainz Release ID'**
+  String get libraryMusicbrainzReleaseId;
+
+  /// No description provided for @libraryNext.
+  ///
+  /// In en, this message translates to:
+  /// **'Next'**
+  String get libraryNext;
+
+  /// No description provided for @libraryNextPage.
+  ///
+  /// In en, this message translates to:
+  /// **'Next page'**
+  String get libraryNextPage;
+
+  /// No description provided for @libraryNoAlbumsInThisSource.
+  ///
+  /// In en, this message translates to:
+  /// **'No albums in this source'**
+  String get libraryNoAlbumsInThisSource;
+
+  /// No description provided for @libraryNoBrowsableFoldersYet.
+  ///
+  /// In en, this message translates to:
+  /// **'No Browsable Folders Yet'**
+  String get libraryNoBrowsableFoldersYet;
+
+  /// No description provided for @libraryNoDuplicatesFound.
+  ///
+  /// In en, this message translates to:
+  /// **'No Duplicates Found'**
+  String get libraryNoDuplicatesFound;
+
+  /// No description provided for @libraryNoFilePath.
+  ///
+  /// In en, this message translates to:
+  /// **'(No file path)'**
+  String get libraryNoFilePath;
+
+  /// No description provided for @libraryNoIssuesHere.
+  ///
+  /// In en, this message translates to:
+  /// **'No Issues Here'**
+  String get libraryNoIssuesHere;
+
+  /// No description provided for @libraryNoLikedSongsYet.
+  ///
+  /// In en, this message translates to:
+  /// **'No Liked Songs Yet'**
+  String get libraryNoLikedSongsYet;
+
+  /// No description provided for @libraryNoLyricsFound.
+  ///
+  /// In en, this message translates to:
+  /// **'No lyrics found'**
+  String get libraryNoLyricsFound;
+
+  /// No description provided for @libraryNoSongsDirectlyInThis.
+  ///
+  /// In en, this message translates to:
+  /// **'No songs directly in this folder'**
+  String get libraryNoSongsDirectlyInThis;
+
+  /// No description provided for @libraryNoSourceFilesFound.
+  ///
+  /// In en, this message translates to:
+  /// **'No source files found'**
+  String get libraryNoSourceFilesFound;
+
+  /// No description provided for @libraryNoSubfolders.
+  ///
+  /// In en, this message translates to:
+  /// **'No subfolders'**
+  String get libraryNoSubfolders;
+
+  /// No description provided for @libraryNoSuspiciouslyLowBitratesOr.
+  ///
+  /// In en, this message translates to:
+  /// **'No suspiciously low bitrates or file sizes found. This is a simple heuristic, not spectral analysis.'**
+  String get libraryNoSuspiciouslyLowBitratesOr;
+
+  /// No description provided for @libraryNoTracksAreMissingLyrics.
+  ///
+  /// In en, this message translates to:
+  /// **'No tracks are missing lyrics.'**
+  String get libraryNoTracksAreMissingLyrics;
+
+  /// No description provided for @libraryNoTracksAvailableToDownload.
+  ///
+  /// In en, this message translates to:
+  /// **'No tracks available to download'**
+  String get libraryNoTracksAvailableToDownload;
+
+  /// No description provided for @libraryNoTracksWithComposerMetadata.
+  ///
+  /// In en, this message translates to:
+  /// **'No tracks with Composer metadata in your library yet'**
+  String get libraryNoTracksWithComposerMetadata;
+
+  /// No description provided for @libraryNoTracksWithYearMetadata.
+  ///
+  /// In en, this message translates to:
+  /// **'No tracks with Year metadata in your library yet'**
+  String get libraryNoTracksWithYearMetadata;
+
+  /// No description provided for @libraryNoUnreadableFiles.
+  ///
+  /// In en, this message translates to:
+  /// **'No Unreadable Files'**
+  String get libraryNoUnreadableFiles;
+
+  /// No description provided for @libraryNoWritePermissionOrThe.
+  ///
+  /// In en, this message translates to:
+  /// **'No write permission, or the file is read-only or in use'**
+  String get libraryNoWritePermissionOrThe;
+
+  /// No description provided for @libraryOnceTracksAndDuplicatesAre.
+  ///
+  /// In en, this message translates to:
+  /// **'Once tracks and duplicates are counted, missing artwork, lyrics and tags show up here.'**
+  String get libraryOnceTracksAndDuplicatesAre;
+
+  /// No description provided for @libraryOpenFolder.
+  ///
+  /// In en, this message translates to:
+  /// **'Open folder'**
+  String get libraryOpenFolder;
+
+  /// No description provided for @libraryOriginalArtworkRestored.
+  ///
+  /// In en, this message translates to:
+  /// **'Original artwork restored'**
+  String get libraryOriginalArtworkRestored;
+
+  /// No description provided for @libraryPermanentAndCannotBeUndone.
+  ///
+  /// In en, this message translates to:
+  /// **'Permanent and cannot be undone; uncheck to remove from library index only.'**
+  String get libraryPermanentAndCannotBeUndone;
+
+  /// No description provided for @libraryPlayFolder.
+  ///
+  /// In en, this message translates to:
+  /// **'Play Folder'**
+  String get libraryPlayFolder;
+
+  /// No description provided for @libraryPlaySongsInThisFolder.
+  ///
+  /// In en, this message translates to:
+  /// **'Play songs in this folder'**
+  String get libraryPlaySongsInThisFolder;
+
+  /// No description provided for @libraryPlayThisCopy.
+  ///
+  /// In en, this message translates to:
+  /// **'Play this copy'**
+  String get libraryPlayThisCopy;
+
+  /// No description provided for @libraryPlaybackAutoPicksByAvailability.
+  ///
+  /// In en, this message translates to:
+  /// **'Playback auto-picks by availability > locality > quality; tap Split if two different songs were merged.'**
+  String get libraryPlaybackAutoPicksByAvailability;
+
+  /// No description provided for @libraryPlaybackFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Playback failed: {e}'**
+  String libraryPlaybackFailed(Object e);
+
+  /// No description provided for @libraryPreferred.
+  ///
+  /// In en, this message translates to:
+  /// **'Preferred'**
+  String get libraryPreferred;
+
+  /// No description provided for @libraryPreparingDownloads.
+  ///
+  /// In en, this message translates to:
+  /// **'Preparing Downloads'**
+  String get libraryPreparingDownloads;
+
+  /// No description provided for @libraryPrevious.
+  ///
+  /// In en, this message translates to:
+  /// **'Previous'**
+  String get libraryPrevious;
+
+  /// No description provided for @libraryPreviousPage.
+  ///
+  /// In en, this message translates to:
+  /// **'Previous page'**
+  String get libraryPreviousPage;
+
+  /// No description provided for @libraryQueuedTracksForDownload.
+  ///
+  /// In en, this message translates to:
+  /// **'Queued {accepted} tracks for download'**
+  String libraryQueuedTracksForDownload(Object accepted);
+
+  /// No description provided for @libraryRate.
+  ///
+  /// In en, this message translates to:
+  /// **'Rate'**
+  String get libraryRate;
+
+  /// No description provided for @libraryRecentlyAdded.
+  ///
+  /// In en, this message translates to:
+  /// **'Recently Added'**
+  String get libraryRecentlyAdded;
+
+  /// No description provided for @libraryRecordingId.
+  ///
+  /// In en, this message translates to:
+  /// **'Recording ID'**
+  String get libraryRecordingId;
+
+  /// No description provided for @libraryRefresh.
+  ///
+  /// In en, this message translates to:
+  /// **'Refresh'**
+  String get libraryRefresh;
+
+  /// No description provided for @libraryReleaseId.
+  ///
+  /// In en, this message translates to:
+  /// **'Release ID'**
+  String get libraryReleaseId;
+
+  /// No description provided for @libraryRemove.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove'**
+  String get libraryRemove;
+
+  /// No description provided for @libraryRemoveArtwork.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove Artwork'**
+  String get libraryRemoveArtwork;
+
+  /// No description provided for @libraryRemovedLowerQualityCopiesFrom.
+  ///
+  /// In en, this message translates to:
+  /// **'Removed {count} lower-quality copies from library (files kept)'**
+  String libraryRemovedLowerQualityCopiesFrom(Object count);
+
+  /// No description provided for @libraryRestoreFromBackup.
+  ///
+  /// In en, this message translates to:
+  /// **'Restore from Backup'**
+  String get libraryRestoreFromBackup;
+
+  /// No description provided for @libraryRestoredFromBackup.
+  ///
+  /// In en, this message translates to:
+  /// **'Restored from Backup'**
+  String get libraryRestoredFromBackup;
+
+  /// No description provided for @libraryRestoredFromBackup2.
+  ///
+  /// In en, this message translates to:
+  /// **'Restored from backup: {backupPath}'**
+  String libraryRestoredFromBackup2(Object backupPath);
+
+  /// No description provided for @libraryReturnToTheLibraryTo.
+  ///
+  /// In en, this message translates to:
+  /// **'Return to the library to choose another source.'**
+  String get libraryReturnToTheLibraryTo;
+
+  /// No description provided for @libraryRevertToFileTags.
+  ///
+  /// In en, this message translates to:
+  /// **'Revert to File Tags'**
+  String get libraryRevertToFileTags;
+
+  /// No description provided for @libraryRevertedToFileTags.
+  ///
+  /// In en, this message translates to:
+  /// **'Reverted to file tags'**
+  String get libraryRevertedToFileTags;
+
+  /// No description provided for @librarySaveFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Save failed: {e}'**
+  String librarySaveFailed(Object e);
+
+  /// No description provided for @librarySaveToLibraryOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'Save to Library Only'**
+  String get librarySaveToLibraryOnly;
+
+  /// No description provided for @librarySaveToLibraryOnlyChanges.
+  ///
+  /// In en, this message translates to:
+  /// **'“Save to Library Only” changes what Lekis shows without touching the file. Empty fields don’t overwrite the file’s values.'**
+  String get librarySaveToLibraryOnlyChanges;
+
+  /// No description provided for @librarySavedTagsForSongsTo.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved tags for {count} songs to library (files unchanged)'**
+  String librarySavedTagsForSongsTo(Object count);
+
+  /// No description provided for @librarySavedToLibraryFileUnchanged.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved to library (file unchanged)'**
+  String get librarySavedToLibraryFileUnchanged;
+
+  /// No description provided for @libraryScan.
+  ///
+  /// In en, this message translates to:
+  /// **'Scan'**
+  String get libraryScan;
+
+  /// No description provided for @libraryScanCompleteFilesCheckedUnreadable.
+  ///
+  /// In en, this message translates to:
+  /// **'Scan complete: {checked} files checked, {unreadable} unreadable'**
+  String libraryScanCompleteFilesCheckedUnreadable(
+    Object checked,
+    Object unreadable,
+  );
+
+  /// No description provided for @libraryScanFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Scan failed: {error}'**
+  String libraryScanFailed(Object error);
+
+  /// No description provided for @libraryScanFiles.
+  ///
+  /// In en, this message translates to:
+  /// **'Scan Files'**
+  String get libraryScanFiles;
+
+  /// No description provided for @libraryScanForDamagedFiles.
+  ///
+  /// In en, this message translates to:
+  /// **'Scan for Damaged Files'**
+  String get libraryScanForDamagedFiles;
+
+  /// No description provided for @librarySearchOnlineMusic.
+  ///
+  /// In en, this message translates to:
+  /// **'Search online music'**
+  String get librarySearchOnlineMusic;
+
+  /// No description provided for @librarySelectASourceToBrowse.
+  ///
+  /// In en, this message translates to:
+  /// **'Select a source to browse by folder'**
+  String get librarySelectASourceToBrowse;
+
+  /// No description provided for @librarySelectAnAlbum.
+  ///
+  /// In en, this message translates to:
+  /// **'Select an album'**
+  String get librarySelectAnAlbum;
+
+  /// No description provided for @librarySelected.
+  ///
+  /// In en, this message translates to:
+  /// **'{length} selected'**
+  String librarySelected(Object length);
+
+  /// No description provided for @librarySeparateMultipleArtistsWith.
+  ///
+  /// In en, this message translates to:
+  /// **'Separate multiple artists with “ / ”'**
+  String get librarySeparateMultipleArtistsWith;
+
+  /// No description provided for @librarySeparateMultipleGenresWith.
+  ///
+  /// In en, this message translates to:
+  /// **'Separate multiple genres with “;”'**
+  String get librarySeparateMultipleGenresWith;
+
+  /// No description provided for @libraryShowAllSongs.
+  ///
+  /// In en, this message translates to:
+  /// **'Show all {length} songs'**
+  String libraryShowAllSongs(Object length);
+
+  /// No description provided for @libraryShowLess.
+  ///
+  /// In en, this message translates to:
+  /// **'Show less'**
+  String get libraryShowLess;
+
+  /// No description provided for @librarySomeWritesFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Some Writes Failed'**
+  String get librarySomeWritesFailed;
+
+  /// No description provided for @librarySongs.
+  ///
+  /// In en, this message translates to:
+  /// **'{trackCount} songs'**
+  String librarySongs(Object trackCount);
+
+  /// No description provided for @librarySongs2.
+  ///
+  /// In en, this message translates to:
+  /// **'{length} songs'**
+  String librarySongs2(Object length);
+
+  /// No description provided for @librarySongs3.
+  ///
+  /// In en, this message translates to:
+  /// **'Songs'**
+  String get librarySongs3;
+
+  /// No description provided for @librarySongs4.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} songs'**
+  String librarySongs4(Object count);
+
+  /// No description provided for @librarySongs5.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} songs'**
+  String librarySongs5(Object count);
+
+  /// No description provided for @librarySongsHere.
+  ///
+  /// In en, this message translates to:
+  /// **'{trackCount} songs here'**
+  String librarySongsHere(Object trackCount);
+
+  /// No description provided for @librarySongsSelectedEmptyFieldsStay.
+  ///
+  /// In en, this message translates to:
+  /// **'{length} songs selected · Empty fields stay unchanged'**
+  String librarySongsSelectedEmptyFieldsStay(Object length);
+
+  /// No description provided for @librarySort.
+  ///
+  /// In en, this message translates to:
+  /// **'Sort: {current}'**
+  String librarySort(Object current);
+
+  /// No description provided for @librarySourcesQuality.
+  ///
+  /// In en, this message translates to:
+  /// **'Sources & Quality'**
+  String get librarySourcesQuality;
+
+  /// No description provided for @librarySplit.
+  ///
+  /// In en, this message translates to:
+  /// **'Split'**
+  String get librarySplit;
+
+  /// No description provided for @librarySplitIntoASeparateTrack.
+  ///
+  /// In en, this message translates to:
+  /// **'Split into a separate track'**
+  String get librarySplitIntoASeparateTrack;
+
+  /// No description provided for @librarySplitIntoSeparateTrack.
+  ///
+  /// In en, this message translates to:
+  /// **'Split into separate track'**
+  String get librarySplitIntoSeparateTrack;
+
+  /// No description provided for @libraryStandardGrid.
+  ///
+  /// In en, this message translates to:
+  /// **'Standard Grid'**
+  String get libraryStandardGrid;
+
+  /// No description provided for @libraryStars.
+  ///
+  /// In en, this message translates to:
+  /// **'{star} stars'**
+  String libraryStars(Object star);
+
+  /// No description provided for @librarySucceededFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'{success} succeeded, {failed} failed.'**
+  String librarySucceededFailed(Object success, Object failed);
+
+  /// No description provided for @librarySupportsMp3FlacM4aAac.
+  ///
+  /// In en, this message translates to:
+  /// **'Supports MP3, FLAC, M4A/AAC and OGG/Opus. Remote sources and formats like WAV/APE can’t be written back.'**
+  String get librarySupportsMp3FlacM4aAac;
+
+  /// No description provided for @librarySuspectedFakeLossless.
+  ///
+  /// In en, this message translates to:
+  /// **'Suspected Fake Lossless'**
+  String get librarySuspectedFakeLossless;
+
+  /// No description provided for @librarySwitchLibrarySource.
+  ///
+  /// In en, this message translates to:
+  /// **'Switch library source'**
+  String get librarySwitchLibrarySource;
+
+  /// No description provided for @libraryTapTheHeartOnAny.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap the heart on any song or in Now Playing'**
+  String get libraryTapTheHeartOnAny;
+
+  /// No description provided for @libraryTheLastScanFoundNo.
+  ///
+  /// In en, this message translates to:
+  /// **'The last scan found no damaged or unreadable files. Scan again if your files change.'**
+  String get libraryTheLastScanFoundNo;
+
+  /// No description provided for @libraryThisChangesTheAudioFile.
+  ///
+  /// In en, this message translates to:
+  /// **'This changes the audio file itself, not just your library.\n\nThe original tags are backed up next to the file as <filename>.lekis-tags-backup.json. Writes go through a temporary file and an atomic swap, and are rolled back automatically if something fails.'**
+  String get libraryThisChangesTheAudioFile;
+
+  /// No description provided for @libraryThisQueuesTheLikedSongs.
+  ///
+  /// In en, this message translates to:
+  /// **'This queues the {total} liked songs for download, skipping tracks already on this device.'**
+  String libraryThisQueuesTheLikedSongs(Object total);
+
+  /// No description provided for @libraryTrack.
+  ///
+  /// In en, this message translates to:
+  /// **'Track'**
+  String get libraryTrack;
+
+  /// No description provided for @libraryTrack2.
+  ///
+  /// In en, this message translates to:
+  /// **'Track #{id} · {errorKind}'**
+  String libraryTrack2(Object id, Object errorKind);
+
+  /// No description provided for @libraryTrack3.
+  ///
+  /// In en, this message translates to:
+  /// **'Track: {error}'**
+  String libraryTrack3(Object error);
+
+  /// No description provided for @libraryTrackMustBeN1N9999.
+  ///
+  /// In en, this message translates to:
+  /// **'Track must be 1–9999'**
+  String get libraryTrackMustBeN1N9999;
+
+  /// No description provided for @libraryTrackRestoredFromBackup.
+  ///
+  /// In en, this message translates to:
+  /// **'Track #{id} · Restored from backup'**
+  String libraryTrackRestoredFromBackup(Object id);
+
+  /// No description provided for @libraryTrackSources.
+  ///
+  /// In en, this message translates to:
+  /// **'Track Sources'**
+  String get libraryTrackSources;
+
+  /// No description provided for @libraryTrackWritten.
+  ///
+  /// In en, this message translates to:
+  /// **'Track #{id} · Written'**
+  String libraryTrackWritten(Object id);
+
+  /// No description provided for @libraryTracks.
+  ///
+  /// In en, this message translates to:
+  /// **'{trackCount} tracks'**
+  String libraryTracks(Object trackCount);
+
+  /// No description provided for @libraryTracksInLibrary.
+  ///
+  /// In en, this message translates to:
+  /// **'{tracks} tracks in library'**
+  String libraryTracksInLibrary(Object tracks);
+
+  /// No description provided for @libraryTryAgain.
+  ///
+  /// In en, this message translates to:
+  /// **'Try Again'**
+  String get libraryTryAgain;
+
+  /// No description provided for @libraryUndo.
+  ///
+  /// In en, this message translates to:
+  /// **'Undo'**
+  String get libraryUndo;
+
+  /// No description provided for @libraryUnknownTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Unknown Title'**
+  String get libraryUnknownTitle;
+
+  /// No description provided for @libraryUnlike.
+  ///
+  /// In en, this message translates to:
+  /// **'Unlike'**
+  String get libraryUnlike;
+
+  /// No description provided for @libraryUnreachable.
+  ///
+  /// In en, this message translates to:
+  /// **'Unreachable'**
+  String get libraryUnreachable;
+
+  /// No description provided for @libraryUnreadableFiles.
+  ///
+  /// In en, this message translates to:
+  /// **'Unreadable Files'**
+  String get libraryUnreadableFiles;
+
+  /// No description provided for @libraryView.
+  ///
+  /// In en, this message translates to:
+  /// **'View: {current}'**
+  String libraryView(Object current);
+
+  /// No description provided for @libraryWillRemoveLowerQualityCopies.
+  ///
+  /// In en, this message translates to:
+  /// **'Will remove {length} lower-quality copies (~{totalBytes}):'**
+  String libraryWillRemoveLowerQualityCopies(Object length, Object totalBytes);
+
+  /// No description provided for @libraryWrite.
+  ///
+  /// In en, this message translates to:
+  /// **'Write'**
+  String get libraryWrite;
+
+  /// No description provided for @libraryWriteFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Write Failed'**
+  String get libraryWriteFailed;
+
+  /// No description provided for @libraryWriteFailed2.
+  ///
+  /// In en, this message translates to:
+  /// **'Write failed'**
+  String get libraryWriteFailed2;
+
+  /// No description provided for @libraryWriteToAudioFile.
+  ///
+  /// In en, this message translates to:
+  /// **'Write to Audio File?'**
+  String get libraryWriteToAudioFile;
+
+  /// No description provided for @libraryWriteToFile.
+  ///
+  /// In en, this message translates to:
+  /// **'Write to File'**
+  String get libraryWriteToFile;
+
+  /// No description provided for @libraryWrittenToFile.
+  ///
+  /// In en, this message translates to:
+  /// **'Written to File'**
+  String get libraryWrittenToFile;
+
+  /// No description provided for @libraryYear.
+  ///
+  /// In en, this message translates to:
+  /// **'Year: {error}'**
+  String libraryYear(Object error);
+
+  /// No description provided for @libraryYearMustBeN1000N9999.
+  ///
+  /// In en, this message translates to:
+  /// **'Year must be 1000–9999'**
+  String get libraryYearMustBeN1000N9999;
+
+  /// No description provided for @libraryYourLibraryIsEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'Your Library Is Empty'**
+  String get libraryYourLibraryIsEmpty;
+
+  /// No description provided for @librarytext.
+  ///
+  /// In en, this message translates to:
+  /// **'{failed}: {detail}'**
+  String librarytext(Object failed, Object detail);
+
+  /// No description provided for @miniPlayerMuteScrollToAdjust.
+  ///
+  /// In en, this message translates to:
+  /// **'Mute · {volume}% (scroll to adjust)'**
+  String miniPlayerMuteScrollToAdjust(Object volume);
+
+  /// No description provided for @miniPlayerRemoveFromLiked.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove from Liked'**
+  String get miniPlayerRemoveFromLiked;
+
+  /// No description provided for @miniPlayerShowPanoramicCover.
+  ///
+  /// In en, this message translates to:
+  /// **'Show panoramic cover'**
+  String get miniPlayerShowPanoramicCover;
+
+  /// No description provided for @miniPlayerShowSquareCover.
+  ///
+  /// In en, this message translates to:
+  /// **'Show square cover'**
+  String get miniPlayerShowSquareCover;
+
+  /// No description provided for @miniPlayerUnmuteScrollToAdjust.
+  ///
+  /// In en, this message translates to:
+  /// **'Unmute (scroll to adjust)'**
+  String get miniPlayerUnmuteScrollToAdjust;
+
+  /// No description provided for @nowPlayingAiTranslateLyricsHoldFor.
+  ///
+  /// In en, this message translates to:
+  /// **'AI translate lyrics (hold for options)'**
+  String get nowPlayingAiTranslateLyricsHoldFor;
+
+  /// No description provided for @nowPlayingAiTranslationFailedConfigureIn.
+  ///
+  /// In en, this message translates to:
+  /// **'AI translation failed (configure in Settings → Advanced → AI Lyrics Translation): {reason}'**
+  String nowPlayingAiTranslationFailedConfigureIn(Object reason);
+
+  /// No description provided for @nowPlayingAlbumOptional.
+  ///
+  /// In en, this message translates to:
+  /// **'Album (optional)'**
+  String get nowPlayingAlbumOptional;
+
+  /// No description provided for @nowPlayingAlsoApplyToTheEntire.
+  ///
+  /// In en, this message translates to:
+  /// **'Also apply to the entire album'**
+  String get nowPlayingAlsoApplyToTheEntire;
+
+  /// No description provided for @nowPlayingApply.
+  ///
+  /// In en, this message translates to:
+  /// **'Apply'**
+  String get nowPlayingApply;
+
+  /// No description provided for @nowPlayingArtistOptional.
+  ///
+  /// In en, this message translates to:
+  /// **'Artist (optional)'**
+  String get nowPlayingArtistOptional;
+
+  /// No description provided for @nowPlayingArtworkSearchFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Artwork search failed: {e}'**
+  String nowPlayingArtworkSearchFailed(Object e);
+
+  /// No description provided for @nowPlayingBackToArtwork.
+  ///
+  /// In en, this message translates to:
+  /// **'Back to artwork'**
+  String get nowPlayingBackToArtwork;
+
+  /// No description provided for @nowPlayingBackToCurrent.
+  ///
+  /// In en, this message translates to:
+  /// **'Back to current'**
+  String get nowPlayingBackToCurrent;
+
+  /// No description provided for @nowPlayingBackToStandardPlayer.
+  ///
+  /// In en, this message translates to:
+  /// **'Back to standard player'**
+  String get nowPlayingBackToStandardPlayer;
+
+  /// No description provided for @nowPlayingBacking.
+  ///
+  /// In en, this message translates to:
+  /// **'Backing'**
+  String get nowPlayingBacking;
+
+  /// No description provided for @nowPlayingChangeAudioSource.
+  ///
+  /// In en, this message translates to:
+  /// **'Change audio source'**
+  String get nowPlayingChangeAudioSource;
+
+  /// No description provided for @nowPlayingChars.
+  ///
+  /// In en, this message translates to:
+  /// **'{length} chars'**
+  String nowPlayingChars(Object length);
+
+  /// No description provided for @nowPlayingChooseAnArtist.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose an artist'**
+  String get nowPlayingChooseAnArtist;
+
+  /// No description provided for @nowPlayingChorus.
+  ///
+  /// In en, this message translates to:
+  /// **'Chorus'**
+  String get nowPlayingChorus;
+
+  /// No description provided for @nowPlayingCopyFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy failed: {e}'**
+  String nowPlayingCopyFailed(Object e);
+
+  /// No description provided for @nowPlayingCopyLyrics.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy Lyrics'**
+  String get nowPlayingCopyLyrics;
+
+  /// No description provided for @nowPlayingCopyTrackInfo.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy Track Info'**
+  String get nowPlayingCopyTrackInfo;
+
+  /// No description provided for @nowPlayingCouldNotLoadLyricsVersions.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load lyrics versions. Please retry.'**
+  String get nowPlayingCouldNotLoadLyricsVersions;
+
+  /// No description provided for @nowPlayingCouldNotSwitchLyricsPlease.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not switch lyrics. Please retry.'**
+  String get nowPlayingCouldNotSwitchLyricsPlease;
+
+  /// No description provided for @nowPlayingCoverArt.
+  ///
+  /// In en, this message translates to:
+  /// **'Cover art'**
+  String get nowPlayingCoverArt;
+
+  /// No description provided for @nowPlayingCoverWall.
+  ///
+  /// In en, this message translates to:
+  /// **'Cover Wall'**
+  String get nowPlayingCoverWall;
+
+  /// No description provided for @nowPlayingCurrentCoverSet.
+  ///
+  /// In en, this message translates to:
+  /// **'Current cover set'**
+  String get nowPlayingCurrentCoverSet;
+
+  /// No description provided for @nowPlayingEditArtwork.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit Artwork'**
+  String get nowPlayingEditArtwork;
+
+  /// No description provided for @nowPlayingEditLyrics.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit Lyrics'**
+  String get nowPlayingEditLyrics;
+
+  /// No description provided for @nowPlayingEmbedded.
+  ///
+  /// In en, this message translates to:
+  /// **'Embedded'**
+  String get nowPlayingEmbedded;
+
+  /// No description provided for @nowPlayingExclusiveModeBypassesTheSystem.
+  ///
+  /// In en, this message translates to:
+  /// **'Exclusive mode: bypasses the system mixer'**
+  String get nowPlayingExclusiveModeBypassesTheSystem;
+
+  /// No description provided for @nowPlayingExistingVersions.
+  ///
+  /// In en, this message translates to:
+  /// **'Existing versions'**
+  String get nowPlayingExistingVersions;
+
+  /// No description provided for @nowPlayingFailedToAdjustLyricsOffset.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed to adjust lyrics offset: {e}'**
+  String nowPlayingFailedToAdjustLyricsOffset(Object e);
+
+  /// No description provided for @nowPlayingFailedToCopyLyrics.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed to copy lyrics: {e}'**
+  String nowPlayingFailedToCopyLyrics(Object e);
+
+  /// No description provided for @nowPlayingFailedToLoadCoverWall.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed to load cover wall'**
+  String get nowPlayingFailedToLoadCoverWall;
+
+  /// No description provided for @nowPlayingFailedToOpenArtist.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed to open artist: {error}'**
+  String nowPlayingFailedToOpenArtist(Object error);
+
+  /// No description provided for @nowPlayingFetchEditArtwork.
+  ///
+  /// In en, this message translates to:
+  /// **'Fetch & Edit Artwork'**
+  String get nowPlayingFetchEditArtwork;
+
+  /// No description provided for @nowPlayingFindLyricsVersions.
+  ///
+  /// In en, this message translates to:
+  /// **'Find lyrics versions'**
+  String get nowPlayingFindLyricsVersions;
+
+  /// No description provided for @nowPlayingFormat.
+  ///
+  /// In en, this message translates to:
+  /// **'Format'**
+  String get nowPlayingFormat;
+
+  /// No description provided for @nowPlayingGlobalOffset.
+  ///
+  /// In en, this message translates to:
+  /// **'Global offset'**
+  String get nowPlayingGlobalOffset;
+
+  /// No description provided for @nowPlayingHideAiTranslationHoldFor.
+  ///
+  /// In en, this message translates to:
+  /// **'Hide AI translation (hold for menu)'**
+  String get nowPlayingHideAiTranslationHoldFor;
+
+  /// No description provided for @nowPlayingHideCoverWall.
+  ///
+  /// In en, this message translates to:
+  /// **'Hide Cover Wall'**
+  String get nowPlayingHideCoverWall;
+
+  /// No description provided for @nowPlayingImageUrl.
+  ///
+  /// In en, this message translates to:
+  /// **'Image URL'**
+  String get nowPlayingImageUrl;
+
+  /// No description provided for @nowPlayingLyricsAreNotSyncedWith.
+  ///
+  /// In en, this message translates to:
+  /// **'Lyrics are not synced with playback'**
+  String get nowPlayingLyricsAreNotSyncedWith;
+
+  /// No description provided for @nowPlayingLyricsContent.
+  ///
+  /// In en, this message translates to:
+  /// **'Lyrics content'**
+  String get nowPlayingLyricsContent;
+
+  /// No description provided for @nowPlayingLyricsContentCannotBeEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'Lyrics content cannot be empty'**
+  String get nowPlayingLyricsContentCannotBeEmpty;
+
+  /// No description provided for @nowPlayingLyricsCopied.
+  ///
+  /// In en, this message translates to:
+  /// **'Lyrics copied'**
+  String get nowPlayingLyricsCopied;
+
+  /// No description provided for @nowPlayingLyricsLookupFailedCheckYour.
+  ///
+  /// In en, this message translates to:
+  /// **'Lyrics lookup failed. Check your connection and retry.'**
+  String get nowPlayingLyricsLookupFailedCheckYour;
+
+  /// No description provided for @nowPlayingLyricsN0N5sEarlier.
+  ///
+  /// In en, this message translates to:
+  /// **'Lyrics 0.5s earlier'**
+  String get nowPlayingLyricsN0N5sEarlier;
+
+  /// No description provided for @nowPlayingLyricsN0N5sLater.
+  ///
+  /// In en, this message translates to:
+  /// **'Lyrics 0.5s later'**
+  String get nowPlayingLyricsN0N5sLater;
+
+  /// No description provided for @nowPlayingLyricsOffset.
+  ///
+  /// In en, this message translates to:
+  /// **'Lyrics offset {label}'**
+  String nowPlayingLyricsOffset(Object label);
+
+  /// No description provided for @nowPlayingLyricsPreview.
+  ///
+  /// In en, this message translates to:
+  /// **'Lyrics preview'**
+  String get nowPlayingLyricsPreview;
+
+  /// No description provided for @nowPlayingLyricsSourceIsBusyPlease.
+  ///
+  /// In en, this message translates to:
+  /// **'Lyrics source is busy. Please retry later.'**
+  String get nowPlayingLyricsSourceIsBusyPlease;
+
+  /// No description provided for @nowPlayingLyricsVersionsRefreshedYourCurrent.
+  ///
+  /// In en, this message translates to:
+  /// **'Lyrics versions refreshed. Your current selection is preserved.'**
+  String get nowPlayingLyricsVersionsRefreshedYourCurrent;
+
+  /// No description provided for @nowPlayingLyricsWillAppearOncePlayback.
+  ///
+  /// In en, this message translates to:
+  /// **'Lyrics will appear once playback starts'**
+  String get nowPlayingLyricsWillAppearOncePlayback;
+
+  /// No description provided for @nowPlayingManual.
+  ///
+  /// In en, this message translates to:
+  /// **'Manual'**
+  String get nowPlayingManual;
+
+  /// No description provided for @nowPlayingMoreActions.
+  ///
+  /// In en, this message translates to:
+  /// **'More actions'**
+  String get nowPlayingMoreActions;
+
+  /// No description provided for @nowPlayingN00N01N00FirstLine.
+  ///
+  /// In en, this message translates to:
+  /// **'[00:01.00]First line\n[00:05.00]Second line'**
+  String get nowPlayingN00N01N00FirstLine;
+
+  /// No description provided for @nowPlayingNetease.
+  ///
+  /// In en, this message translates to:
+  /// **'NetEase'**
+  String get nowPlayingNetease;
+
+  /// No description provided for @nowPlayingNext.
+  ///
+  /// In en, this message translates to:
+  /// **'Next · {text}'**
+  String nowPlayingNext(Object text);
+
+  /// No description provided for @nowPlayingNext2.
+  ///
+  /// In en, this message translates to:
+  /// **'Next'**
+  String get nowPlayingNext2;
+
+  /// No description provided for @nowPlayingNoAlbumsInLibraryYet.
+  ///
+  /// In en, this message translates to:
+  /// **'No albums in library yet'**
+  String get nowPlayingNoAlbumsInLibraryYet;
+
+  /// No description provided for @nowPlayingNoAutomaticMatchSelectA.
+  ///
+  /// In en, this message translates to:
+  /// **'No automatic match. Select a candidate below if available.'**
+  String get nowPlayingNoAutomaticMatchSelectA;
+
+  /// No description provided for @nowPlayingNoCoverYet.
+  ///
+  /// In en, this message translates to:
+  /// **'No cover yet'**
+  String get nowPlayingNoCoverYet;
+
+  /// No description provided for @nowPlayingNoEnabledSourcePlugins.
+  ///
+  /// In en, this message translates to:
+  /// **'No enabled source plugins'**
+  String get nowPlayingNoEnabledSourcePlugins;
+
+  /// No description provided for @nowPlayingNoLyricsForThisTrack.
+  ///
+  /// In en, this message translates to:
+  /// **'No lyrics for this track'**
+  String get nowPlayingNoLyricsForThisTrack;
+
+  /// No description provided for @nowPlayingNoLyricsSelectedCheckAvailable.
+  ///
+  /// In en, this message translates to:
+  /// **'No lyrics selected. Check available versions or search again.'**
+  String get nowPlayingNoLyricsSelectedCheckAvailable;
+
+  /// No description provided for @nowPlayingNoMatchingCoversFoundTry.
+  ///
+  /// In en, this message translates to:
+  /// **'No matching covers found. Try adjusting keywords or upload a local image.'**
+  String get nowPlayingNoMatchingCoversFoundTry;
+
+  /// No description provided for @nowPlayingNoMatchingVersions.
+  ///
+  /// In en, this message translates to:
+  /// **'No matching versions'**
+  String get nowPlayingNoMatchingVersions;
+
+  /// No description provided for @nowPlayingNoPlayableMatches.
+  ///
+  /// In en, this message translates to:
+  /// **'No playable matches'**
+  String get nowPlayingNoPlayableMatches;
+
+  /// No description provided for @nowPlayingNowPlaying.
+  ///
+  /// In en, this message translates to:
+  /// **'Now Playing'**
+  String get nowPlayingNowPlaying;
+
+  /// No description provided for @nowPlayingOnline.
+  ///
+  /// In en, this message translates to:
+  /// **'Online'**
+  String get nowPlayingOnline;
+
+  /// No description provided for @nowPlayingPasteImageUrl.
+  ///
+  /// In en, this message translates to:
+  /// **'Paste image URL'**
+  String get nowPlayingPasteImageUrl;
+
+  /// No description provided for @nowPlayingPasteLrcEnhancedLrcTtml.
+  ///
+  /// In en, this message translates to:
+  /// **'Paste LRC / Enhanced LRC / TTML, or write plain text. Takes effect immediately as the \"manual\" version.'**
+  String get nowPlayingPasteLrcEnhancedLrcTtml;
+
+  /// No description provided for @nowPlayingPlainText.
+  ///
+  /// In en, this message translates to:
+  /// **'Plain text'**
+  String get nowPlayingPlainText;
+
+  /// No description provided for @nowPlayingPlayAlbum.
+  ///
+  /// In en, this message translates to:
+  /// **'Play album {title}'**
+  String nowPlayingPlayAlbum(Object title);
+
+  /// No description provided for @nowPlayingPositiveValuesMakeLyricsAppear.
+  ///
+  /// In en, this message translates to:
+  /// **'Positive values make lyrics appear earlier, matching LRC [offset:].'**
+  String get nowPlayingPositiveValuesMakeLyricsAppear;
+
+  /// No description provided for @nowPlayingPreview.
+  ///
+  /// In en, this message translates to:
+  /// **'Preview'**
+  String get nowPlayingPreview;
+
+  /// No description provided for @nowPlayingPreviewArtwork.
+  ///
+  /// In en, this message translates to:
+  /// **'Preview Artwork'**
+  String get nowPlayingPreviewArtwork;
+
+  /// No description provided for @nowPlayingPreviewLyrics.
+  ///
+  /// In en, this message translates to:
+  /// **'Preview lyrics'**
+  String get nowPlayingPreviewLyrics;
+
+  /// No description provided for @nowPlayingPreviewing.
+  ///
+  /// In en, this message translates to:
+  /// **'Previewing'**
+  String get nowPlayingPreviewing;
+
+  /// No description provided for @nowPlayingPrevious.
+  ///
+  /// In en, this message translates to:
+  /// **'Previous'**
+  String get nowPlayingPrevious;
+
+  /// No description provided for @nowPlayingQueue.
+  ///
+  /// In en, this message translates to:
+  /// **'Queue ({queueLength})'**
+  String nowPlayingQueue(Object queueLength);
+
+  /// No description provided for @nowPlayingRateStars.
+  ///
+  /// In en, this message translates to:
+  /// **'Rate ({rating} stars)'**
+  String nowPlayingRateStars(Object rating);
+
+  /// No description provided for @nowPlayingRatingStars.
+  ///
+  /// In en, this message translates to:
+  /// **'Rating: {rating} stars'**
+  String nowPlayingRatingStars(Object rating);
+
+  /// No description provided for @nowPlayingReTranslate.
+  ///
+  /// In en, this message translates to:
+  /// **'Re-translate'**
+  String get nowPlayingReTranslate;
+
+  /// No description provided for @nowPlayingRememberSource.
+  ///
+  /// In en, this message translates to:
+  /// **'Remember source'**
+  String get nowPlayingRememberSource;
+
+  /// No description provided for @nowPlayingResetLyricsOffset.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset lyrics offset'**
+  String get nowPlayingResetLyricsOffset;
+
+  /// No description provided for @nowPlayingRetryLookup.
+  ///
+  /// In en, this message translates to:
+  /// **'Retry lookup'**
+  String get nowPlayingRetryLookup;
+
+  /// No description provided for @nowPlayingSavedSource.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved source'**
+  String get nowPlayingSavedSource;
+
+  /// No description provided for @nowPlayingSearchByTitleAndArtist.
+  ///
+  /// In en, this message translates to:
+  /// **'Search by title and artist'**
+  String get nowPlayingSearchByTitleAndArtist;
+
+  /// No description provided for @nowPlayingSearchFailedRetry.
+  ///
+  /// In en, this message translates to:
+  /// **'Search failed. Retry'**
+  String get nowPlayingSearchFailedRetry;
+
+  /// No description provided for @nowPlayingSearchOnlineCovers.
+  ///
+  /// In en, this message translates to:
+  /// **'Search Online Covers'**
+  String get nowPlayingSearchOnlineCovers;
+
+  /// No description provided for @nowPlayingSearchOnlineCoversUploadA.
+  ///
+  /// In en, this message translates to:
+  /// **'Search online covers, upload a local image, or paste an image URL. Saved locally without modifying audio files.'**
+  String get nowPlayingSearchOnlineCoversUploadA;
+
+  /// No description provided for @nowPlayingSearchVersions.
+  ///
+  /// In en, this message translates to:
+  /// **'Search versions'**
+  String get nowPlayingSearchVersions;
+
+  /// No description provided for @nowPlayingSearchingForLyrics.
+  ///
+  /// In en, this message translates to:
+  /// **'Searching for lyrics…'**
+  String get nowPlayingSearchingForLyrics;
+
+  /// No description provided for @nowPlayingShowAiTranslationHoldFor.
+  ///
+  /// In en, this message translates to:
+  /// **'Show AI translation (hold for menu)'**
+  String get nowPlayingShowAiTranslationHoldFor;
+
+  /// No description provided for @nowPlayingSidecar.
+  ///
+  /// In en, this message translates to:
+  /// **'Sidecar'**
+  String get nowPlayingSidecar;
+
+  /// No description provided for @nowPlayingSomethingWentWrongWhileFetching.
+  ///
+  /// In en, this message translates to:
+  /// **'Something went wrong while fetching lyrics'**
+  String get nowPlayingSomethingWentWrongWhileFetching;
+
+  /// No description provided for @nowPlayingSongTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Song title'**
+  String get nowPlayingSongTitle;
+
+  /// No description provided for @nowPlayingSpeedABLoopChapters.
+  ///
+  /// In en, this message translates to:
+  /// **'Speed ({speedTag}×), A-B Loop & Chapters'**
+  String nowPlayingSpeedABLoopChapters(Object speedTag);
+
+  /// No description provided for @nowPlayingSpeedABLoopChapters2.
+  ///
+  /// In en, this message translates to:
+  /// **'Speed, A-B Loop & Chapters'**
+  String get nowPlayingSpeedABLoopChapters2;
+
+  /// No description provided for @nowPlayingSpeedPlaybackToolsTapTo.
+  ///
+  /// In en, this message translates to:
+  /// **'Speed & playback tools (tap to adjust speed, skip silence, or view chapters)'**
+  String get nowPlayingSpeedPlaybackToolsTapTo;
+
+  /// No description provided for @nowPlayingTapToPlayOrPause.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap to play or pause, swipe left or right to skip, long press to open queue'**
+  String get nowPlayingTapToPlayOrPause;
+
+  /// No description provided for @nowPlayingThisLyricsVersionCannotBe.
+  ///
+  /// In en, this message translates to:
+  /// **'This lyrics version cannot be previewed.'**
+  String get nowPlayingThisLyricsVersionCannotBe;
+
+  /// No description provided for @nowPlayingTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Title'**
+  String get nowPlayingTitle;
+
+  /// No description provided for @nowPlayingTitleOrArtist.
+  ///
+  /// In en, this message translates to:
+  /// **'Title or artist'**
+  String get nowPlayingTitleOrArtist;
+
+  /// No description provided for @nowPlayingTrackDial.
+  ///
+  /// In en, this message translates to:
+  /// **'Track dial'**
+  String get nowPlayingTrackDial;
+
+  /// No description provided for @nowPlayingTrackInfoCopied.
+  ///
+  /// In en, this message translates to:
+  /// **'Track info copied'**
+  String get nowPlayingTrackInfoCopied;
+
+  /// No description provided for @nowPlayingTrackSource.
+  ///
+  /// In en, this message translates to:
+  /// **'Track source: {quality}'**
+  String nowPlayingTrackSource(Object quality);
+
+  /// No description provided for @nowPlayingTranslatedCached.
+  ///
+  /// In en, this message translates to:
+  /// **'Translated ({model}, cached)'**
+  String nowPlayingTranslatedCached(Object model);
+
+  /// No description provided for @nowPlayingTranslationSettings.
+  ///
+  /// In en, this message translates to:
+  /// **'Translation Settings…'**
+  String get nowPlayingTranslationSettings;
+
+  /// No description provided for @nowPlayingUploadImage.
+  ///
+  /// In en, this message translates to:
+  /// **'Upload Image'**
+  String get nowPlayingUploadImage;
+
+  /// No description provided for @nowPlayingUseDefault.
+  ///
+  /// In en, this message translates to:
+  /// **'Use default'**
+  String get nowPlayingUseDefault;
+
+  /// No description provided for @nowPlayingUseThisCover.
+  ///
+  /// In en, this message translates to:
+  /// **'Use This Cover'**
+  String get nowPlayingUseThisCover;
+
+  /// No description provided for @nowPlayingViewAlbum.
+  ///
+  /// In en, this message translates to:
+  /// **'View album {album}'**
+  String nowPlayingViewAlbum(Object album);
+
+  /// No description provided for @nowPlayingViewArtist.
+  ///
+  /// In en, this message translates to:
+  /// **'View artist {artistNames}'**
+  String nowPlayingViewArtist(Object artistNames);
+
+  /// No description provided for @nowPlayingViewSources.
+  ///
+  /// In en, this message translates to:
+  /// **'View Sources'**
+  String get nowPlayingViewSources;
+
+  /// No description provided for @nowPlayingWordByWord.
+  ///
+  /// In en, this message translates to:
+  /// **'Word-by-word'**
+  String get nowPlayingWordByWord;
+
+  /// No description provided for @playerAddToQueue.
+  ///
+  /// In en, this message translates to:
+  /// **'Add to Queue'**
+  String get playerAddToQueue;
+
+  /// No description provided for @playerAfterCurrent.
+  ///
+  /// In en, this message translates to:
+  /// **'After Current'**
+  String get playerAfterCurrent;
+
+  /// No description provided for @playerCheckingQueue.
+  ///
+  /// In en, this message translates to:
+  /// **'Checking Queue'**
+  String get playerCheckingQueue;
+
+  /// No description provided for @playerClearFilter.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear filter'**
+  String get playerClearFilter;
+
+  /// No description provided for @playerClearQueue.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear Queue'**
+  String get playerClearQueue;
+
+  /// No description provided for @playerClearTheQueue.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear the queue?'**
+  String get playerClearTheQueue;
+
+  /// No description provided for @playerClearUpcoming.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear Upcoming'**
+  String get playerClearUpcoming;
+
+  /// No description provided for @playerClearUpcomingTracks.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear upcoming tracks?'**
+  String get playerClearUpcomingTracks;
+
+  /// No description provided for @playerClearedWithFailures.
+  ///
+  /// In en, this message translates to:
+  /// **'Cleared with {failed} failures'**
+  String playerClearedWithFailures(Object failed);
+
+  /// No description provided for @playerCloseQueue.
+  ///
+  /// In en, this message translates to:
+  /// **'Close queue'**
+  String get playerCloseQueue;
+
+  /// No description provided for @playerCopiedFirstOfTracks.
+  ///
+  /// In en, this message translates to:
+  /// **'Copied first {limit} of {length} tracks'**
+  String playerCopiedFirstOfTracks(Object limit, Object length);
+
+  /// No description provided for @playerCopiedQueueTracks.
+  ///
+  /// In en, this message translates to:
+  /// **'Copied {length} queue tracks'**
+  String playerCopiedQueueTracks(Object length);
+
+  /// No description provided for @playerCopyQueue.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy Queue'**
+  String get playerCopyQueue;
+
+  /// No description provided for @playerCouldNotOpenTheVideo.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not open the video. Please try again.'**
+  String get playerCouldNotOpenTheVideo;
+
+  /// No description provided for @playerCouldntAddToQueue.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn’t add to queue'**
+  String get playerCouldntAddToQueue;
+
+  /// No description provided for @playerCustom.
+  ///
+  /// In en, this message translates to:
+  /// **'Custom ({displayLabel})…'**
+  String playerCustom(Object displayLabel);
+
+  /// No description provided for @playerCustomDuration.
+  ///
+  /// In en, this message translates to:
+  /// **'Custom duration…'**
+  String get playerCustomDuration;
+
+  /// No description provided for @playerCustomSleepTimer.
+  ///
+  /// In en, this message translates to:
+  /// **'Custom Sleep Timer'**
+  String get playerCustomSleepTimer;
+
+  /// No description provided for @playerDeleted.
+  ///
+  /// In en, this message translates to:
+  /// **'(Deleted)'**
+  String get playerDeleted;
+
+  /// No description provided for @playerDisableExclusiveMode.
+  ///
+  /// In en, this message translates to:
+  /// **'Disable exclusive mode'**
+  String get playerDisableExclusiveMode;
+
+  /// No description provided for @playerDragToReorder.
+  ///
+  /// In en, this message translates to:
+  /// **'Drag to reorder'**
+  String get playerDragToReorder;
+
+  /// No description provided for @playerDurationMinutesN1N480.
+  ///
+  /// In en, this message translates to:
+  /// **'Duration (minutes, 1–480)'**
+  String get playerDurationMinutesN1N480;
+
+  /// No description provided for @playerEnableExclusiveMode.
+  ///
+  /// In en, this message translates to:
+  /// **'Enable exclusive mode'**
+  String get playerEnableExclusiveMode;
+
+  /// No description provided for @playerEnableSmartShuffle.
+  ///
+  /// In en, this message translates to:
+  /// **'Enable smart shuffle'**
+  String get playerEnableSmartShuffle;
+
+  /// No description provided for @playerEndOfTrack.
+  ///
+  /// In en, this message translates to:
+  /// **'End of Track'**
+  String get playerEndOfTrack;
+
+  /// No description provided for @playerExtendN15Min.
+  ///
+  /// In en, this message translates to:
+  /// **'Extend 15 min'**
+  String get playerExtendN15Min;
+
+  /// No description provided for @playerExtendN5Min.
+  ///
+  /// In en, this message translates to:
+  /// **'Extend 5 min'**
+  String get playerExtendN5Min;
+
+  /// No description provided for @playerFailedToCheckQueue.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed to check queue: {e}'**
+  String playerFailedToCheckQueue(Object e);
+
+  /// No description provided for @playerFailedToClearQueue.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed to clear queue: {e}'**
+  String playerFailedToClearQueue(Object e);
+
+  /// No description provided for @playerFailedToCopyQueue.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed to copy queue: {e}'**
+  String playerFailedToCopyQueue(Object e);
+
+  /// No description provided for @playerFailedToLoadQueue.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed to load queue'**
+  String get playerFailedToLoadQueue;
+
+  /// No description provided for @playerFailedToLoadQueueRetry.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed to load queue. Retry'**
+  String get playerFailedToLoadQueueRetry;
+
+  /// No description provided for @playerFailedToOpenAlbum.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed to open album: {e}'**
+  String playerFailedToOpenAlbum(Object e);
+
+  /// No description provided for @playerFailedToOpenArtist.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed to open artist: {e}'**
+  String playerFailedToOpenArtist(Object e);
+
+  /// No description provided for @playerFailedToReadQueue.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed to read queue: {error}'**
+  String playerFailedToReadQueue(Object error);
+
+  /// No description provided for @playerFailedToSavePlaylist.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed to save playlist: {e}'**
+  String playerFailedToSavePlaylist(Object e);
+
+  /// No description provided for @playerFailedToShuffleQueue.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed to shuffle queue: {e}'**
+  String playerFailedToShuffleQueue(Object e);
+
+  /// No description provided for @playerFailedToSwitchOutputDevice.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed to switch output device'**
+  String get playerFailedToSwitchOutputDevice;
+
+  /// No description provided for @playerFailedToSwitchOutputMode.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed to switch output mode'**
+  String get playerFailedToSwitchOutputMode;
+
+  /// No description provided for @playerFilterQueue.
+  ///
+  /// In en, this message translates to:
+  /// **'Filter queue'**
+  String get playerFilterQueue;
+
+  /// No description provided for @playerFindInQueue.
+  ///
+  /// In en, this message translates to:
+  /// **'Find in Queue'**
+  String get playerFindInQueue;
+
+  /// No description provided for @playerForwardN30Seconds.
+  ///
+  /// In en, this message translates to:
+  /// **'Forward 30 seconds'**
+  String get playerForwardN30Seconds;
+
+  /// No description provided for @playerFullscreenStageF11.
+  ///
+  /// In en, this message translates to:
+  /// **'Fullscreen Stage (F11)'**
+  String get playerFullscreenStageF11;
+
+  /// No description provided for @playerJumpToNowPlaying.
+  ///
+  /// In en, this message translates to:
+  /// **'Jump to Now Playing'**
+  String get playerJumpToNowPlaying;
+
+  /// No description provided for @playerM.
+  ///
+  /// In en, this message translates to:
+  /// **'{minutes}m'**
+  String playerM(Object minutes);
+
+  /// No description provided for @playerMin.
+  ///
+  /// In en, this message translates to:
+  /// **'{mins} min'**
+  String playerMin(Object mins);
+
+  /// No description provided for @playerMin2.
+  ///
+  /// In en, this message translates to:
+  /// **'min'**
+  String get playerMin2;
+
+  /// No description provided for @playerMin3.
+  ///
+  /// In en, this message translates to:
+  /// **'{m} min'**
+  String playerMin3(Object m);
+
+  /// No description provided for @playerMiniPlayerTapToOpen.
+  ///
+  /// In en, this message translates to:
+  /// **'Mini player, tap to open Now Playing, swipe left or right to skip'**
+  String get playerMiniPlayerTapToOpen;
+
+  /// No description provided for @playerMoveDown.
+  ///
+  /// In en, this message translates to:
+  /// **'Move down'**
+  String get playerMoveDown;
+
+  /// No description provided for @playerMoveToBottom.
+  ///
+  /// In en, this message translates to:
+  /// **'Move to bottom'**
+  String get playerMoveToBottom;
+
+  /// No description provided for @playerMoveToNext.
+  ///
+  /// In en, this message translates to:
+  /// **'Move to Next'**
+  String get playerMoveToNext;
+
+  /// No description provided for @playerMoveToTop.
+  ///
+  /// In en, this message translates to:
+  /// **'Move to top'**
+  String get playerMoveToTop;
+
+  /// No description provided for @playerMoveUp.
+  ///
+  /// In en, this message translates to:
+  /// **'Move up'**
+  String get playerMoveUp;
+
+  /// No description provided for @playerN15Min.
+  ///
+  /// In en, this message translates to:
+  /// **'15 min'**
+  String get playerN15Min;
+
+  /// No description provided for @playerN30Min.
+  ///
+  /// In en, this message translates to:
+  /// **'30 min'**
+  String get playerN30Min;
+
+  /// No description provided for @playerN60Min.
+  ///
+  /// In en, this message translates to:
+  /// **'60 min'**
+  String get playerN60Min;
+
+  /// No description provided for @playerN90Min.
+  ///
+  /// In en, this message translates to:
+  /// **'90 min'**
+  String get playerN90Min;
+
+  /// No description provided for @playerNoDuplicateQueueTracks.
+  ///
+  /// In en, this message translates to:
+  /// **'No duplicate queue tracks'**
+  String get playerNoDuplicateQueueTracks;
+
+  /// No description provided for @playerNoMatchingTracks.
+  ///
+  /// In en, this message translates to:
+  /// **'No matching tracks'**
+  String get playerNoMatchingTracks;
+
+  /// No description provided for @playerNoTracksCouldBeSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'No tracks could be saved'**
+  String get playerNoTracksCouldBeSaved;
+
+  /// No description provided for @playerNoUpcomingTracks.
+  ///
+  /// In en, this message translates to:
+  /// **'No upcoming tracks'**
+  String get playerNoUpcomingTracks;
+
+  /// No description provided for @playerNoVideoForThisTrack.
+  ///
+  /// In en, this message translates to:
+  /// **'No video for this track'**
+  String get playerNoVideoForThisTrack;
+
+  /// No description provided for @playerNotEnoughUpcomingTracks.
+  ///
+  /// In en, this message translates to:
+  /// **'Not enough upcoming tracks'**
+  String get playerNotEnoughUpcomingTracks;
+
+  /// No description provided for @playerOpenInBrowser.
+  ///
+  /// In en, this message translates to:
+  /// **'Open in browser'**
+  String get playerOpenInBrowser;
+
+  /// No description provided for @playerOpenNowPlaying.
+  ///
+  /// In en, this message translates to:
+  /// **'Open Now Playing'**
+  String get playerOpenNowPlaying;
+
+  /// No description provided for @playerOpenVideoInBrowser.
+  ///
+  /// In en, this message translates to:
+  /// **'Open video in browser'**
+  String get playerOpenVideoInBrowser;
+
+  /// No description provided for @playerPlayNext.
+  ///
+  /// In en, this message translates to:
+  /// **'Play Next'**
+  String get playerPlayNext;
+
+  /// No description provided for @playerPlaybackProgress.
+  ///
+  /// In en, this message translates to:
+  /// **'Playback progress'**
+  String get playerPlaybackProgress;
+
+  /// No description provided for @playerQueueActions.
+  ///
+  /// In en, this message translates to:
+  /// **'Queue actions'**
+  String get playerQueueActions;
+
+  /// No description provided for @playerQueueChangedSelectTheTrack.
+  ///
+  /// In en, this message translates to:
+  /// **'Queue changed. Select the track again.'**
+  String get playerQueueChangedSelectTheTrack;
+
+  /// No description provided for @playerQueueInfo.
+  ///
+  /// In en, this message translates to:
+  /// **'Queue Info'**
+  String get playerQueueInfo;
+
+  /// No description provided for @playerQueueIsEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'Queue is empty'**
+  String get playerQueueIsEmpty;
+
+  /// No description provided for @playerRandomShuffleTapToTurn.
+  ///
+  /// In en, this message translates to:
+  /// **'Random shuffle (tap to turn off)'**
+  String get playerRandomShuffleTapToTurn;
+
+  /// No description provided for @playerRemoveDuplicateTracks.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove duplicate tracks?'**
+  String get playerRemoveDuplicateTracks;
+
+  /// No description provided for @playerRemoveFromQueue.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove from Queue'**
+  String get playerRemoveFromQueue;
+
+  /// No description provided for @playerRemovedDuplicateEntries.
+  ///
+  /// In en, this message translates to:
+  /// **'Removed {removed} duplicate entries'**
+  String playerRemovedDuplicateEntries(Object removed);
+
+  /// No description provided for @playerRemovedFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Removed {removed}; {failed} failed'**
+  String playerRemovedFailed(Object removed, Object failed);
+
+  /// No description provided for @playerRepeatAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Repeat all'**
+  String get playerRepeatAll;
+
+  /// No description provided for @playerRepeatAllTapForRepeat.
+  ///
+  /// In en, this message translates to:
+  /// **'Repeat all (tap for repeat one)'**
+  String get playerRepeatAllTapForRepeat;
+
+  /// No description provided for @playerRepeatOneTapToTurn.
+  ///
+  /// In en, this message translates to:
+  /// **'Repeat one (tap to turn off)'**
+  String get playerRepeatOneTapToTurn;
+
+  /// No description provided for @playerReplayN10Seconds.
+  ///
+  /// In en, this message translates to:
+  /// **'Replay 10 seconds'**
+  String get playerReplayN10Seconds;
+
+  /// No description provided for @playerSavedTracksTo.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved {saved} tracks to \"{name}\"'**
+  String playerSavedTracksTo(Object saved, Object name);
+
+  /// No description provided for @playerSavedTracksToFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved {saved} tracks to \"{name}\"; {failed} failed'**
+  String playerSavedTracksToFailed(Object saved, Object name, Object failed);
+
+  /// No description provided for @playerShuffle.
+  ///
+  /// In en, this message translates to:
+  /// **'Shuffle'**
+  String get playerShuffle;
+
+  /// No description provided for @playerShuffleUpcoming.
+  ///
+  /// In en, this message translates to:
+  /// **'Shuffle Upcoming'**
+  String get playerShuffleUpcoming;
+
+  /// No description provided for @playerShuffleUpcomingTracks.
+  ///
+  /// In en, this message translates to:
+  /// **'Shuffle upcoming tracks?'**
+  String get playerShuffleUpcomingTracks;
+
+  /// No description provided for @playerShuffledTracks.
+  ///
+  /// In en, this message translates to:
+  /// **'Shuffled {count} tracks'**
+  String playerShuffledTracks(Object count);
+
+  /// No description provided for @playerShuffledWithFailures.
+  ///
+  /// In en, this message translates to:
+  /// **'Shuffled with {failed} failures'**
+  String playerShuffledWithFailures(Object failed);
+
+  /// No description provided for @playerSleepTimer.
+  ///
+  /// In en, this message translates to:
+  /// **'Sleep timer: {displayLabel}'**
+  String playerSleepTimer(Object displayLabel);
+
+  /// No description provided for @playerSleepTimer2.
+  ///
+  /// In en, this message translates to:
+  /// **'Sleep timer'**
+  String get playerSleepTimer2;
+
+  /// No description provided for @playerSleepTimerAboutMinLeft.
+  ///
+  /// In en, this message translates to:
+  /// **'Sleep timer: {displayLabel} (about {minutes} min left)'**
+  String playerSleepTimerAboutMinLeft(Object displayLabel, Object minutes);
+
+  /// No description provided for @playerSmartShuffleTapForRandom.
+  ///
+  /// In en, this message translates to:
+  /// **'Smart shuffle (tap for random)'**
+  String get playerSmartShuffleTapForRandom;
+
+  /// No description provided for @playerStart.
+  ///
+  /// In en, this message translates to:
+  /// **'Start'**
+  String get playerStart;
+
+  /// No description provided for @playerSystemDefault.
+  ///
+  /// In en, this message translates to:
+  /// **'System default'**
+  String get playerSystemDefault;
+
+  /// No description provided for @playerTheInAppPlayerIs.
+  ///
+  /// In en, this message translates to:
+  /// **'The in-app player is unavailable; opened in your browser'**
+  String get playerTheInAppPlayerIs;
+
+  /// No description provided for @playerTheQueueAndCurrentPlayback.
+  ///
+  /// In en, this message translates to:
+  /// **'The queue and current playback will stop.'**
+  String get playerTheQueueAndCurrentPlayback;
+
+  /// No description provided for @playerThisRandomlyReordersTheTracks.
+  ///
+  /// In en, this message translates to:
+  /// **'This randomly reorders the {count} tracks after the current one; playback keeps going.'**
+  String playerThisRandomlyReordersTheTracks(Object count);
+
+  /// No description provided for @playerThisRemovesDuplicateEntriesKeeping.
+  ///
+  /// In en, this message translates to:
+  /// **'This removes {length} duplicate entries, keeping the first occurrence of each track; the currently playing track is never removed.'**
+  String playerThisRemovesDuplicateEntriesKeeping(Object length);
+
+  /// No description provided for @playerThisRemovesTheTracksAfter.
+  ///
+  /// In en, this message translates to:
+  /// **'This removes the {count} tracks after the current one; playback keeps going.'**
+  String playerThisRemovesTheTracksAfter(Object count);
+
+  /// No description provided for @playerThisTrackHasNoAlbum.
+  ///
+  /// In en, this message translates to:
+  /// **'This track has no album'**
+  String get playerThisTrackHasNoAlbum;
+
+  /// No description provided for @playerTotalTime.
+  ///
+  /// In en, this message translates to:
+  /// **'Total Time'**
+  String get playerTotalTime;
+
+  /// No description provided for @playerTotalTracks.
+  ///
+  /// In en, this message translates to:
+  /// **'Total Tracks'**
+  String get playerTotalTracks;
+
+  /// No description provided for @playerTracks.
+  ///
+  /// In en, this message translates to:
+  /// **'{total} tracks'**
+  String playerTracks(Object total);
+
+  /// No description provided for @playerTracks2.
+  ///
+  /// In en, this message translates to:
+  /// **'{upcoming} tracks · {upcomingMs}'**
+  String playerTracks2(Object upcoming, Object upcomingMs);
+
+  /// No description provided for @playerTracks3.
+  ///
+  /// In en, this message translates to:
+  /// **'{length} tracks'**
+  String playerTracks3(Object length);
+
+  /// No description provided for @playerUpcomingTracksCleared.
+  ///
+  /// In en, this message translates to:
+  /// **'Upcoming tracks cleared'**
+  String get playerUpcomingTracksCleared;
+
+  /// No description provided for @playerVideoOpenedInTheApp.
+  ///
+  /// In en, this message translates to:
+  /// **'Video opened in the app'**
+  String get playerVideoOpenedInTheApp;
+
+  /// No description provided for @playerVolume.
+  ///
+  /// In en, this message translates to:
+  /// **'Volume {v}%'**
+  String playerVolume(Object v);
+
+  /// No description provided for @playerWatchVideo.
+  ///
+  /// In en, this message translates to:
+  /// **'Watch video'**
+  String get playerWatchVideo;
+
+  /// No description provided for @playlistAutoDetect.
+  ///
+  /// In en, this message translates to:
+  /// **'Auto detect'**
+  String get playlistAutoDetect;
+
+  /// No description provided for @playlistBetween.
+  ///
+  /// In en, this message translates to:
+  /// **'Between'**
+  String get playlistBetween;
+
+  /// No description provided for @playlistBitDepth.
+  ///
+  /// In en, this message translates to:
+  /// **'Bit Depth'**
+  String get playlistBitDepth;
+
+  /// No description provided for @playlistBitrateKbps.
+  ///
+  /// In en, this message translates to:
+  /// **'Bitrate (kbps)'**
+  String get playlistBitrateKbps;
+
+  /// No description provided for @playlistChooseAFileOrPaste.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a file or paste exported content first'**
+  String get playlistChooseAFileOrPaste;
+
+  /// No description provided for @playlistChooseFile2.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose file'**
+  String get playlistChooseFile2;
+
+  /// No description provided for @playlistCodec.
+  ///
+  /// In en, this message translates to:
+  /// **'Codec'**
+  String get playlistCodec;
+
+  /// No description provided for @playlistContains.
+  ///
+  /// In en, this message translates to:
+  /// **'Contains'**
+  String get playlistContains;
+
+  /// No description provided for @playlistCouldntLoadRules.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t load rules: {e}'**
+  String playlistCouldntLoadRules(Object e);
+
+  /// No description provided for @playlistCouldntReadFile.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t read file: {e}'**
+  String playlistCouldntReadFile(Object e);
+
+  /// No description provided for @playlistDateAdded.
+  ///
+  /// In en, this message translates to:
+  /// **'Date Added'**
+  String get playlistDateAdded;
+
+  /// No description provided for @playlistDeselectListedEntries.
+  ///
+  /// In en, this message translates to:
+  /// **'Deselect {visibleCount} listed entries'**
+  String playlistDeselectListedEntries(Object visibleCount);
+
+  /// No description provided for @playlistDoesNotContain.
+  ///
+  /// In en, this message translates to:
+  /// **'Does Not Contain'**
+  String get playlistDoesNotContain;
+
+  /// No description provided for @playlistDurationMs.
+  ///
+  /// In en, this message translates to:
+  /// **'Duration (ms)'**
+  String get playlistDurationMs;
+
+  /// No description provided for @playlistEditFullPlaylist.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit full playlist'**
+  String get playlistEditFullPlaylist;
+
+  /// No description provided for @playlistEquals.
+  ///
+  /// In en, this message translates to:
+  /// **'Equals'**
+  String get playlistEquals;
+
+  /// No description provided for @playlistExportFormat2.
+  ///
+  /// In en, this message translates to:
+  /// **'Export format'**
+  String get playlistExportFormat2;
+
+  /// No description provided for @playlistFailedToReadFile.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed to read file: {e}'**
+  String playlistFailedToReadFile(Object e);
+
+  /// No description provided for @playlistFallbackPlaylistNameForCsv.
+  ///
+  /// In en, this message translates to:
+  /// **'Fallback playlist name (for CSV or untitled)'**
+  String get playlistFallbackPlaylistNameForCsv;
+
+  /// No description provided for @playlistFolderActions.
+  ///
+  /// In en, this message translates to:
+  /// **'Folder actions'**
+  String get playlistFolderActions;
+
+  /// No description provided for @playlistGreaterOrEqual.
+  ///
+  /// In en, this message translates to:
+  /// **'Greater or Equal'**
+  String get playlistGreaterOrEqual;
+
+  /// No description provided for @playlistGreaterThan.
+  ///
+  /// In en, this message translates to:
+  /// **'Greater Than'**
+  String get playlistGreaterThan;
+
+  /// No description provided for @playlistImportComplete.
+  ///
+  /// In en, this message translates to:
+  /// **'Playlist import complete'**
+  String get playlistImportComplete;
+
+  /// No description provided for @playlistImportItunesSpotify.
+  ///
+  /// In en, this message translates to:
+  /// **'Import iTunes / Spotify'**
+  String get playlistImportItunesSpotify;
+
+  /// No description provided for @playlistImportItunesSpotifyPlaylists.
+  ///
+  /// In en, this message translates to:
+  /// **'Import iTunes / Spotify playlists'**
+  String get playlistImportItunesSpotifyPlaylists;
+
+  /// No description provided for @playlistImportedPlaylistSMatchedTracks.
+  ///
+  /// In en, this message translates to:
+  /// **'Imported {length} playlist(s): matched {totalMatched} / {totalTracks} tracks ({overallRate}%).'**
+  String playlistImportedPlaylistSMatchedTracks(
+    Object length,
+    Object totalMatched,
+    Object totalTracks,
+    Object overallRate,
+  );
+
+  /// No description provided for @playlistIn.
+  ///
+  /// In en, this message translates to:
+  /// **'In'**
+  String get playlistIn;
+
+  /// No description provided for @playlistLastPlayed.
+  ///
+  /// In en, this message translates to:
+  /// **'Last Played'**
+  String get playlistLastPlayed;
+
+  /// No description provided for @playlistLessOrEqual.
+  ///
+  /// In en, this message translates to:
+  /// **'Less or Equal'**
+  String get playlistLessOrEqual;
+
+  /// No description provided for @playlistLessThan.
+  ///
+  /// In en, this message translates to:
+  /// **'Less Than'**
+  String get playlistLessThan;
+
+  /// No description provided for @playlistLoved.
+  ///
+  /// In en, this message translates to:
+  /// **'Loved'**
+  String get playlistLoved;
+
+  /// No description provided for @playlistMatchImport.
+  ///
+  /// In en, this message translates to:
+  /// **'Match & import'**
+  String get playlistMatchImport;
+
+  /// No description provided for @playlistMatchesTracksAgainstYourLibrary.
+  ///
+  /// In en, this message translates to:
+  /// **'Matches tracks against your library by title, artist, album, and duration. Supports iTunes XML, Spotify JSON, and Exportify CSV.'**
+  String get playlistMatchesTracksAgainstYourLibrary;
+
+  /// No description provided for @playlistMatching.
+  ///
+  /// In en, this message translates to:
+  /// **'Matching…'**
+  String get playlistMatching;
+
+  /// No description provided for @playlistMergedFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Merged {added}; {failed} failed'**
+  String playlistMergedFailed(Object added, Object failed);
+
+  /// No description provided for @playlistMergedTracks.
+  ///
+  /// In en, this message translates to:
+  /// **'Merged {added} tracks'**
+  String playlistMergedTracks(Object added);
+
+  /// No description provided for @playlistMoveToFolder.
+  ///
+  /// In en, this message translates to:
+  /// **'Move to folder'**
+  String get playlistMoveToFolder;
+
+  /// No description provided for @playlistNewFolder.
+  ///
+  /// In en, this message translates to:
+  /// **'New folder'**
+  String get playlistNewFolder;
+
+  /// No description provided for @playlistNewPlaylistFolder.
+  ///
+  /// In en, this message translates to:
+  /// **'New playlist folder'**
+  String get playlistNewPlaylistFolder;
+
+  /// No description provided for @playlistNoPlaylistsInThisFolder.
+  ///
+  /// In en, this message translates to:
+  /// **'No playlists in this folder'**
+  String get playlistNoPlaylistsInThisFolder;
+
+  /// No description provided for @playlistNotEquals.
+  ///
+  /// In en, this message translates to:
+  /// **'Not Equals'**
+  String get playlistNotEquals;
+
+  /// No description provided for @playlistNotIn.
+  ///
+  /// In en, this message translates to:
+  /// **'Not In'**
+  String get playlistNotIn;
+
+  /// No description provided for @playlistOnlineCollections.
+  ///
+  /// In en, this message translates to:
+  /// **'Online collections'**
+  String get playlistOnlineCollections;
+
+  /// No description provided for @playlistOpenFirstPlaylist.
+  ///
+  /// In en, this message translates to:
+  /// **'Open first playlist'**
+  String get playlistOpenFirstPlaylist;
+
+  /// No description provided for @playlistPasteClipboard.
+  ///
+  /// In en, this message translates to:
+  /// **'Paste clipboard'**
+  String get playlistPasteClipboard;
+
+  /// No description provided for @playlistPickAXmlJsonCsv.
+  ///
+  /// In en, this message translates to:
+  /// **'Pick a .xml / .json / .csv file or paste text here…'**
+  String get playlistPickAXmlJsonCsv;
+
+  /// No description provided for @playlistPickItunesSpotifyExportFile.
+  ///
+  /// In en, this message translates to:
+  /// **'Pick iTunes / Spotify export file'**
+  String get playlistPickItunesSpotifyExportFile;
+
+  /// No description provided for @playlistPlayCount.
+  ///
+  /// In en, this message translates to:
+  /// **'Play Count'**
+  String get playlistPlayCount;
+
+  /// No description provided for @playlistQualityScore.
+  ///
+  /// In en, this message translates to:
+  /// **'Quality Score'**
+  String get playlistQualityScore;
+
+  /// No description provided for @playlistRating.
+  ///
+  /// In en, this message translates to:
+  /// **'Rating'**
+  String get playlistRating;
+
+  /// No description provided for @playlistRemovedEntries.
+  ///
+  /// In en, this message translates to:
+  /// **'Removed {removed} entries'**
+  String playlistRemovedEntries(Object removed);
+
+  /// No description provided for @playlistRemovedMissingEntries.
+  ///
+  /// In en, this message translates to:
+  /// **'Removed {removed} missing entries'**
+  String playlistRemovedMissingEntries(Object removed);
+
+  /// No description provided for @playlistRenameFolder.
+  ///
+  /// In en, this message translates to:
+  /// **'Rename folder'**
+  String get playlistRenameFolder;
+
+  /// No description provided for @playlistRootNoFolder.
+  ///
+  /// In en, this message translates to:
+  /// **'Root (no folder)'**
+  String get playlistRootNoFolder;
+
+  /// No description provided for @playlistSampleRateHz.
+  ///
+  /// In en, this message translates to:
+  /// **'Sample Rate (Hz)'**
+  String get playlistSampleRateHz;
+
+  /// No description provided for @playlistSavedTracksTo.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved {saved} tracks to \"{name}\"'**
+  String playlistSavedTracksTo(Object saved, Object name);
+
+  /// No description provided for @playlistSavedTracksToFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved {saved} tracks to \"{name}\"; {failed} failed'**
+  String playlistSavedTracksToFailed(Object saved, Object name, Object failed);
+
+  /// No description provided for @playlistSelectAllListedEntries.
+  ///
+  /// In en, this message translates to:
+  /// **'Select all {visibleCount} listed entries'**
+  String playlistSelectAllListedEntries(Object visibleCount);
+
+  /// No description provided for @playlistSelected.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} selected'**
+  String playlistSelected(Object count);
+
+  /// No description provided for @playlistUnmatched.
+  ///
+  /// In en, this message translates to:
+  /// **'Unmatched ({length}):'**
+  String playlistUnmatched(Object length);
+
+  /// No description provided for @pluginAllInstalledPluginsAreUp.
+  ///
+  /// In en, this message translates to:
+  /// **'All installed plugins are up to date.'**
+  String get pluginAllInstalledPluginsAreUp;
+
+  /// No description provided for @pluginAllowAndroidExtension.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow Android extension'**
+  String get pluginAllowAndroidExtension;
+
+  /// No description provided for @pluginAllowRunning.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow running {program}'**
+  String pluginAllowRunning(Object program);
+
+  /// No description provided for @pluginAndroidNativeExtension.
+  ///
+  /// In en, this message translates to:
+  /// **'Android native extension'**
+  String get pluginAndroidNativeExtension;
+
+  /// No description provided for @pluginBack.
+  ///
+  /// In en, this message translates to:
+  /// **'Back'**
+  String get pluginBack;
+
+  /// No description provided for @pluginBrowseSource.
+  ///
+  /// In en, this message translates to:
+  /// **'Browse Source'**
+  String get pluginBrowseSource;
+
+  /// No description provided for @pluginBrowseSourceCatalogs.
+  ///
+  /// In en, this message translates to:
+  /// **'Browse source catalogs'**
+  String get pluginBrowseSourceCatalogs;
+
+  /// No description provided for @pluginCheckFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Check failed: {error}'**
+  String pluginCheckFailed(Object error);
+
+  /// No description provided for @pluginCheckPluginUpdates.
+  ///
+  /// In en, this message translates to:
+  /// **'Check Plugin Updates'**
+  String get pluginCheckPluginUpdates;
+
+  /// No description provided for @pluginCheckingCatalogVersions.
+  ///
+  /// In en, this message translates to:
+  /// **'Checking catalog versions…'**
+  String get pluginCheckingCatalogVersions;
+
+  /// No description provided for @pluginClipboardIsEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'Clipboard is empty'**
+  String get pluginClipboardIsEmpty;
+
+  /// No description provided for @pluginConfirmImport.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm Import'**
+  String get pluginConfirmImport;
+
+  /// No description provided for @pluginCopiedLekisRuleShareCode.
+  ///
+  /// In en, this message translates to:
+  /// **'Copied lekis://rule/ share code'**
+  String get pluginCopiedLekisRuleShareCode;
+
+  /// No description provided for @pluginCopiedRuleJson.
+  ///
+  /// In en, this message translates to:
+  /// **'Copied rule JSON'**
+  String get pluginCopiedRuleJson;
+
+  /// No description provided for @pluginCopyRuleJson.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy Rule JSON'**
+  String get pluginCopyRuleJson;
+
+  /// No description provided for @pluginCopyShareCode.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy Share Code'**
+  String get pluginCopyShareCode;
+
+  /// No description provided for @pluginCreateDeclarativeRule.
+  ///
+  /// In en, this message translates to:
+  /// **'Create Declarative Rule'**
+  String get pluginCreateDeclarativeRule;
+
+  /// No description provided for @pluginDeclarativeRule.
+  ///
+  /// In en, this message translates to:
+  /// **'Declarative Rule'**
+  String get pluginDeclarativeRule;
+
+  /// No description provided for @pluginDeclarativeRulesRunZeroArbitrary.
+  ///
+  /// In en, this message translates to:
+  /// **'Declarative rules run zero arbitrary code and are strictly restricted to the HTTPS domains listed below.'**
+  String get pluginDeclarativeRulesRunZeroArbitrary;
+
+  /// No description provided for @pluginDesktopOnlyInstallTheProgram.
+  ///
+  /// In en, this message translates to:
+  /// **'Desktop only. Install the program first. It can access local files and the network.'**
+  String get pluginDesktopOnlyInstallTheProgram;
+
+  /// No description provided for @pluginEd25519Signed.
+  ///
+  /// In en, this message translates to:
+  /// **'Ed25519 Signed'**
+  String get pluginEd25519Signed;
+
+  /// No description provided for @pluginEditRule.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit Rule'**
+  String get pluginEditRule;
+
+  /// No description provided for @pluginEnableAMusicSourceIn.
+  ///
+  /// In en, this message translates to:
+  /// **'Enable a music source in plugin settings to browse here.'**
+  String get pluginEnableAMusicSourceIn;
+
+  /// No description provided for @pluginEnterASongOrArtist.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a song or artist to test…'**
+  String get pluginEnterASongOrArtist;
+
+  /// No description provided for @pluginFormatJson.
+  ///
+  /// In en, this message translates to:
+  /// **'Format JSON'**
+  String get pluginFormatJson;
+
+  /// No description provided for @pluginImportCommunityRule.
+  ///
+  /// In en, this message translates to:
+  /// **'Import Community Rule'**
+  String get pluginImportCommunityRule;
+
+  /// No description provided for @pluginInstalledImportWillOverwrite.
+  ///
+  /// In en, this message translates to:
+  /// **'Installed — import will overwrite'**
+  String get pluginInstalledImportWillOverwrite;
+
+  /// No description provided for @pluginInvalidSignature.
+  ///
+  /// In en, this message translates to:
+  /// **'Invalid Signature'**
+  String get pluginInvalidSignature;
+
+  /// No description provided for @pluginLoadMore.
+  ///
+  /// In en, this message translates to:
+  /// **'Load more'**
+  String get pluginLoadMore;
+
+  /// No description provided for @pluginMetadata.
+  ///
+  /// In en, this message translates to:
+  /// **'Metadata'**
+  String get pluginMetadata;
+
+  /// No description provided for @pluginMygoCompatibilitySearchPublicCollections.
+  ///
+  /// In en, this message translates to:
+  /// **'MyGO compatibility: search, public collections and direct audio. Web sign-in, remote playback and background transcoding are unavailable.'**
+  String get pluginMygoCompatibilitySearchPublicCollections;
+
+  /// No description provided for @pluginNativeCodeHasTheSame.
+  ///
+  /// In en, this message translates to:
+  /// **'Native code has the same permissions as the app, including app data and network access, without plugin domain restrictions. Only allow plugins you trust. Turning this off blocks future calls; running code may continue.'**
+  String get pluginNativeCodeHasTheSame;
+
+  /// No description provided for @pluginNoCodeTheme.
+  ///
+  /// In en, this message translates to:
+  /// **'No Code (Theme)'**
+  String get pluginNoCodeTheme;
+
+  /// No description provided for @pluginNoMusicHereYet.
+  ///
+  /// In en, this message translates to:
+  /// **'No music here yet'**
+  String get pluginNoMusicHereYet;
+
+  /// No description provided for @pluginNoTracksMatched.
+  ///
+  /// In en, this message translates to:
+  /// **'No tracks matched.'**
+  String get pluginNoTracksMatched;
+
+  /// No description provided for @pluginOpenACollectionFromA.
+  ///
+  /// In en, this message translates to:
+  /// **'Open a collection from a source to subscribe.'**
+  String get pluginOpenACollectionFromA;
+
+  /// No description provided for @pluginOrEnterATrackId.
+  ///
+  /// In en, this message translates to:
+  /// **'Or enter a track ID to test stream directly…'**
+  String get pluginOrEnterATrackId;
+
+  /// No description provided for @pluginPasteFromClipboard.
+  ///
+  /// In en, this message translates to:
+  /// **'Paste from Clipboard'**
+  String get pluginPasteFromClipboard;
+
+  /// No description provided for @pluginPasteJsonLekisRuleShare.
+  ///
+  /// In en, this message translates to:
+  /// **'Paste JSON, lekis://rule/ share code, or pick a .json file'**
+  String get pluginPasteJsonLekisRuleShare;
+
+  /// No description provided for @pluginPasteThePublisherN32Byte.
+  ///
+  /// In en, this message translates to:
+  /// **'Paste the publisher 32-byte Ed25519 public key (Base64) to verify {name}.'**
+  String pluginPasteThePublisherN32Byte(Object name);
+
+  /// No description provided for @pluginPickJsonFile.
+  ///
+  /// In en, this message translates to:
+  /// **'Pick .json File'**
+  String get pluginPickJsonFile;
+
+  /// No description provided for @pluginPlaylistImporter.
+  ///
+  /// In en, this message translates to:
+  /// **'Playlist Importer'**
+  String get pluginPlaylistImporter;
+
+  /// No description provided for @pluginPreviewPermissions.
+  ///
+  /// In en, this message translates to:
+  /// **'Preview Permissions'**
+  String get pluginPreviewPermissions;
+
+  /// No description provided for @pluginRecheck.
+  ///
+  /// In en, this message translates to:
+  /// **'Recheck'**
+  String get pluginRecheck;
+
+  /// No description provided for @pluginRefreshCollection.
+  ///
+  /// In en, this message translates to:
+  /// **'Refresh collection'**
+  String get pluginRefreshCollection;
+
+  /// No description provided for @pluginResultsTracksMs.
+  ///
+  /// In en, this message translates to:
+  /// **'Results: {length} tracks ({latencyMs} ms)'**
+  String pluginResultsTracksMs(Object length, Object latencyMs);
+
+  /// No description provided for @pluginRetryLoadingProcessPermission.
+  ///
+  /// In en, this message translates to:
+  /// **'Retry loading process permission'**
+  String get pluginRetryLoadingProcessPermission;
+
+  /// No description provided for @pluginRule.
+  ///
+  /// In en, this message translates to:
+  /// **'Rule'**
+  String get pluginRule;
+
+  /// No description provided for @pluginRuleDraft.
+  ///
+  /// In en, this message translates to:
+  /// **'Rule Draft'**
+  String get pluginRuleDraft;
+
+  /// No description provided for @pluginRuleJsonLekisRuleShare.
+  ///
+  /// In en, this message translates to:
+  /// **'Rule JSON / lekis://rule/... share code / HTTPS .json URL'**
+  String get pluginRuleJsonLekisRuleShare;
+
+  /// No description provided for @pluginRunSearchTest.
+  ///
+  /// In en, this message translates to:
+  /// **'Run Search Test'**
+  String get pluginRunSearchTest;
+
+  /// No description provided for @pluginRunsReadOnlySearchAnd.
+  ///
+  /// In en, this message translates to:
+  /// **'Runs read-only search and stream permission validation without writing to your library.'**
+  String get pluginRunsReadOnlySearchAnd;
+
+  /// No description provided for @pluginScrobbler.
+  ///
+  /// In en, this message translates to:
+  /// **'Scrobbler'**
+  String get pluginScrobbler;
+
+  /// No description provided for @pluginSearchTestFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Search Test Failed'**
+  String get pluginSearchTestFailed;
+
+  /// No description provided for @pluginSignatureDidNotMatchUnsigned.
+  ///
+  /// In en, this message translates to:
+  /// **'Signature did not match (unsigned or wrong key).'**
+  String get pluginSignatureDidNotMatchUnsigned;
+
+  /// No description provided for @pluginSignatureValidForThisPublic.
+  ///
+  /// In en, this message translates to:
+  /// **'Signature valid for this public key.'**
+  String get pluginSignatureValidForThisPublic;
+
+  /// No description provided for @pluginSignedUnverifiedKey.
+  ///
+  /// In en, this message translates to:
+  /// **'Signed (Unverified Key)'**
+  String get pluginSignedUnverifiedKey;
+
+  /// No description provided for @pluginSource.
+  ///
+  /// In en, this message translates to:
+  /// **'Source'**
+  String get pluginSource;
+
+  /// No description provided for @pluginSourceDisabledOrRemoved.
+  ///
+  /// In en, this message translates to:
+  /// **'Source disabled or removed'**
+  String get pluginSourceDisabledOrRemoved;
+
+  /// No description provided for @pluginStreamResolutionFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Stream Resolution Failed'**
+  String get pluginStreamResolutionFailed;
+
+  /// No description provided for @pluginStreamUrlVerified.
+  ///
+  /// In en, this message translates to:
+  /// **'Stream URL Verified'**
+  String get pluginStreamUrlVerified;
+
+  /// No description provided for @pluginSubscriptions.
+  ///
+  /// In en, this message translates to:
+  /// **'Subscriptions'**
+  String get pluginSubscriptions;
+
+  /// No description provided for @pluginSupportsHttpsCatalogJsonIndex.
+  ///
+  /// In en, this message translates to:
+  /// **'Supports HTTPS catalog.json / index.json, or GitHub shorthand owner/repo'**
+  String get pluginSupportsHttpsCatalogJsonIndex;
+
+  /// No description provided for @pluginTestRule.
+  ///
+  /// In en, this message translates to:
+  /// **'Test Rule'**
+  String get pluginTestRule;
+
+  /// No description provided for @pluginTestSource.
+  ///
+  /// In en, this message translates to:
+  /// **'Test Source'**
+  String get pluginTestSource;
+
+  /// No description provided for @pluginTestStream.
+  ///
+  /// In en, this message translates to:
+  /// **'Test Stream'**
+  String get pluginTestStream;
+
+  /// No description provided for @pluginUnsigned.
+  ///
+  /// In en, this message translates to:
+  /// **'Unsigned'**
+  String get pluginUnsigned;
+
+  /// No description provided for @pluginUpdate.
+  ///
+  /// In en, this message translates to:
+  /// **'Update'**
+  String get pluginUpdate;
+
+  /// No description provided for @pluginUpdateUrlMustBeHttps.
+  ///
+  /// In en, this message translates to:
+  /// **'Update URL must be HTTPS'**
+  String get pluginUpdateUrlMustBeHttps;
+
+  /// No description provided for @pluginValidateSave.
+  ///
+  /// In en, this message translates to:
+  /// **'Validate & Save'**
+  String get pluginValidateSave;
+
+  /// No description provided for @pluginVerificationFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Verification failed: {e}'**
+  String pluginVerificationFailed(Object e);
+
+  /// No description provided for @pluginVerify.
+  ///
+  /// In en, this message translates to:
+  /// **'Verify'**
+  String get pluginVerify;
+
+  /// No description provided for @pluginVerifyEd25519Signature.
+  ///
+  /// In en, this message translates to:
+  /// **'Verify Ed25519 Signature'**
+  String get pluginVerifyEd25519Signature;
+
+  /// No description provided for @pluginVideo.
+  ///
+  /// In en, this message translates to:
+  /// **'Video'**
+  String get pluginVideo;
+
+  /// No description provided for @pluginVisualizer.
+  ///
+  /// In en, this message translates to:
+  /// **'Visualizer'**
+  String get pluginVisualizer;
+
+  /// No description provided for @podcastDaysAgo.
+  ///
+  /// In en, this message translates to:
+  /// **'{days} days ago'**
+  String podcastDaysAgo(Object days);
+
+  /// No description provided for @podcastDownloadRemoveOffline.
+  ///
+  /// In en, this message translates to:
+  /// **'Download / Remove offline'**
+  String get podcastDownloadRemoveOffline;
+
+  /// No description provided for @podcastDownloadingEpisode.
+  ///
+  /// In en, this message translates to:
+  /// **'Downloading episode…'**
+  String get podcastDownloadingEpisode;
+
+  /// No description provided for @podcastEpisodeDownloadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Episode download failed: {e}'**
+  String podcastEpisodeDownloadFailed(Object e);
+
+  /// No description provided for @podcastEpisodeDownloadedForOfflinePlay.
+  ///
+  /// In en, this message translates to:
+  /// **'Episode downloaded for offline play'**
+  String get podcastEpisodeDownloadedForOfflinePlay;
+
+  /// No description provided for @podcastH.
+  ///
+  /// In en, this message translates to:
+  /// **'{hours}h'**
+  String podcastH(Object hours);
+
+  /// No description provided for @podcastHM.
+  ///
+  /// In en, this message translates to:
+  /// **'{hours}h {minutes}m'**
+  String podcastHM(Object hours, Object minutes);
+
+  /// No description provided for @podcastLeft.
+  ///
+  /// In en, this message translates to:
+  /// **'{position} left'**
+  String podcastLeft(Object position);
+
+  /// No description provided for @podcastM.
+  ///
+  /// In en, this message translates to:
+  /// **'{minutes}m'**
+  String podcastM(Object minutes);
+
+  /// No description provided for @podcastOfflineEpisodeRemoved.
+  ///
+  /// In en, this message translates to:
+  /// **'Offline episode removed'**
+  String get podcastOfflineEpisodeRemoved;
+
+  /// No description provided for @podcastPlayed2.
+  ///
+  /// In en, this message translates to:
+  /// **'Played {position}'**
+  String podcastPlayed2(Object position);
+
+  /// No description provided for @podcastS.
+  ///
+  /// In en, this message translates to:
+  /// **'{seconds}s'**
+  String podcastS(Object seconds);
+
+  /// No description provided for @podcastToday.
+  ///
+  /// In en, this message translates to:
+  /// **'Today'**
+  String get podcastToday;
+
+  /// No description provided for @podcastYesterday.
+  ///
+  /// In en, this message translates to:
+  /// **'Yesterday'**
+  String get podcastYesterday;
+
+  /// No description provided for @radioChina.
+  ///
+  /// In en, this message translates to:
+  /// **'China'**
+  String get radioChina;
+
+  /// No description provided for @radioChinese.
+  ///
+  /// In en, this message translates to:
+  /// **'Chinese'**
+  String get radioChinese;
+
+  /// No description provided for @radioClearFilters.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear Filters'**
+  String get radioClearFilters;
+
+  /// No description provided for @radioDeleteCustomStation.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete custom station'**
+  String get radioDeleteCustomStation;
+
+  /// No description provided for @radioEnglish.
+  ///
+  /// In en, this message translates to:
+  /// **'English'**
+  String get radioEnglish;
+
+  /// No description provided for @radioFrench.
+  ///
+  /// In en, this message translates to:
+  /// **'French'**
+  String get radioFrench;
+
+  /// No description provided for @radioGerman.
+  ///
+  /// In en, this message translates to:
+  /// **'German'**
+  String get radioGerman;
+
+  /// No description provided for @radioItalian.
+  ///
+  /// In en, this message translates to:
+  /// **'Italian'**
+  String get radioItalian;
+
+  /// No description provided for @radioJapanese.
+  ///
+  /// In en, this message translates to:
+  /// **'Japanese'**
+  String get radioJapanese;
+
+  /// No description provided for @radioKorean.
+  ///
+  /// In en, this message translates to:
+  /// **'Korean'**
+  String get radioKorean;
+
+  /// No description provided for @radioOnlyHttpAndHttpsAre.
+  ///
+  /// In en, this message translates to:
+  /// **'Only http:// and https:// are supported; no credentials are saved.'**
+  String get radioOnlyHttpAndHttpsAre;
+
+  /// No description provided for @radioPortuguese.
+  ///
+  /// In en, this message translates to:
+  /// **'Portuguese'**
+  String get radioPortuguese;
+
+  /// No description provided for @radioRemoveFromFavorites.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove from favorites'**
+  String get radioRemoveFromFavorites;
+
+  /// No description provided for @radioRussian.
+  ///
+  /// In en, this message translates to:
+  /// **'Russian'**
+  String get radioRussian;
+
+  /// No description provided for @radioSpanish.
+  ///
+  /// In en, this message translates to:
+  /// **'Spanish'**
+  String get radioSpanish;
+
+  /// No description provided for @radioSupportsASingleHttpHttps.
+  ///
+  /// In en, this message translates to:
+  /// **'Supports a single http/https stream URL or pasting an M3U / PLS playlist.'**
+  String get radioSupportsASingleHttpHttps;
+
+  /// No description provided for @searchAlbumCatalogue.
+  ///
+  /// In en, this message translates to:
+  /// **'Album catalogue'**
+  String get searchAlbumCatalogue;
+
+  /// No description provided for @searchAlbums.
+  ///
+  /// In en, this message translates to:
+  /// **'Search albums'**
+  String get searchAlbums;
+
+  /// No description provided for @searchArtist.
+  ///
+  /// In en, this message translates to:
+  /// **'Artist'**
+  String get searchArtist;
+
+  /// No description provided for @searchBrowseSource.
+  ///
+  /// In en, this message translates to:
+  /// **'Browse source'**
+  String get searchBrowseSource;
+
+  /// No description provided for @searchClearAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear all'**
+  String get searchClearAll;
+
+  /// No description provided for @searchCouldNotOpenLink.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not open link'**
+  String get searchCouldNotOpenLink;
+
+  /// No description provided for @searchCouldNotRemoveTheCredential.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not remove the credential'**
+  String get searchCouldNotRemoveTheCredential;
+
+  /// No description provided for @searchCouldNotSaveTheCredential.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not save the credential'**
+  String get searchCouldNotSaveTheCredential;
+
+  /// No description provided for @searchEnterASongArtistOr.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a song, artist, or song URL.'**
+  String get searchEnterASongArtistOr;
+
+  /// No description provided for @searchEnterAnAlbumArtistAnd.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter an album, artist, and two-letter market code'**
+  String get searchEnterAnAlbumArtistAnd;
+
+  /// No description provided for @searchFailedCheckTheToken.
+  ///
+  /// In en, this message translates to:
+  /// **'Search failed. Check the token, market, or connection; expired tokens must be replaced.'**
+  String get searchFailedCheckTheToken;
+
+  /// No description provided for @searchFor.
+  ///
+  /// In en, this message translates to:
+  /// **'Search {name} for “{query}”'**
+  String searchFor(Object name, Object query);
+
+  /// No description provided for @searchIn.
+  ///
+  /// In en, this message translates to:
+  /// **'Search in'**
+  String get searchIn;
+
+  /// No description provided for @searchMarketEGSg.
+  ///
+  /// In en, this message translates to:
+  /// **'Market (e.g. SG)'**
+  String get searchMarketEGSg;
+
+  /// No description provided for @searchNoAlbumsFound.
+  ///
+  /// In en, this message translates to:
+  /// **'No albums found'**
+  String get searchNoAlbumsFound;
+
+  /// No description provided for @searchNoResultsFor.
+  ///
+  /// In en, this message translates to:
+  /// **'No results for \"{query}\"'**
+  String searchNoResultsFor(Object query);
+
+  /// No description provided for @searchOnThisDeviceTheToken.
+  ///
+  /// In en, this message translates to:
+  /// **'On this device the token is kept only in memory until this page closes.'**
+  String get searchOnThisDeviceTheToken;
+
+  /// No description provided for @searchOnlineAlbumCatalogue.
+  ///
+  /// In en, this message translates to:
+  /// **'Online album catalogue'**
+  String get searchOnlineAlbumCatalogue;
+
+  /// No description provided for @searchRecentSearches.
+  ///
+  /// In en, this message translates to:
+  /// **'Recent searches'**
+  String get searchRecentSearches;
+
+  /// No description provided for @searchRemove.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove \"{query}\"'**
+  String searchRemove(Object query);
+
+  /// No description provided for @searchRemoveToken.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove token'**
+  String get searchRemoveToken;
+
+  /// No description provided for @searchReplaceToken.
+  ///
+  /// In en, this message translates to:
+  /// **'Replace token'**
+  String get searchReplaceToken;
+
+  /// No description provided for @searchSaveSecurely.
+  ///
+  /// In en, this message translates to:
+  /// **'Save securely'**
+  String get searchSaveSecurely;
+
+  /// No description provided for @searchShowMoreResults.
+  ///
+  /// In en, this message translates to:
+  /// **'Show more results'**
+  String get searchShowMoreResults;
+
+  /// No description provided for @searchShowingFirstResults.
+  ///
+  /// In en, this message translates to:
+  /// **'Showing first {searchMaxLimit} results'**
+  String searchShowingFirstResults(Object searchMaxLimit);
+
+  /// No description provided for @searchShuffleAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Shuffle all'**
+  String get searchShuffleAll;
+
+  /// No description provided for @searchSongs.
+  ///
+  /// In en, this message translates to:
+  /// **'Search songs'**
+  String get searchSongs;
+
+  /// No description provided for @searchSongsAlbumsArtists.
+  ///
+  /// In en, this message translates to:
+  /// **'Songs, albums, artists'**
+  String get searchSongsAlbumsArtists;
+
+  /// No description provided for @searchSourceUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Source unavailable'**
+  String get searchSourceUnavailable;
+
+  /// No description provided for @searchTryAnotherKeywordOrCheck.
+  ///
+  /// In en, this message translates to:
+  /// **'Try another keyword or check spelling.'**
+  String get searchTryAnotherKeywordOrCheck;
+
+  /// No description provided for @searchUseForThisSession.
+  ///
+  /// In en, this message translates to:
+  /// **'Use for this session'**
+  String get searchUseForThisSession;
+
+  /// No description provided for @searchYouCanAlsoSearchChinese.
+  ///
+  /// In en, this message translates to:
+  /// **'You can also search Chinese names using pinyin.'**
+  String get searchYouCanAlsoSearchChinese;
+
+  /// No description provided for @searchYourLibrary.
+  ///
+  /// In en, this message translates to:
+  /// **'Search Your Library'**
+  String get searchYourLibrary;
+
+  /// No description provided for @settingsAPresetWithThisName.
+  ///
+  /// In en, this message translates to:
+  /// **'A preset with this name already exists.'**
+  String get settingsAPresetWithThisName;
+
+  /// No description provided for @settingsAddApi.
+  ///
+  /// In en, this message translates to:
+  /// **'Add API'**
+  String get settingsAddApi;
+
+  /// No description provided for @settingsAddCustomApiSource.
+  ///
+  /// In en, this message translates to:
+  /// **'Add Custom API Source'**
+  String get settingsAddCustomApiSource;
+
+  /// No description provided for @settingsAdvertiseThisDeviceAsA.
+  ///
+  /// In en, this message translates to:
+  /// **'Advertise this device as a LAN DLNA MediaRenderer speaker'**
+  String get settingsAdvertiseThisDeviceAsA;
+
+  /// No description provided for @settingsAiLyricsTranslation.
+  ///
+  /// In en, this message translates to:
+  /// **'AI Lyrics Translation'**
+  String get settingsAiLyricsTranslation;
+
+  /// No description provided for @settingsAmber.
+  ///
+  /// In en, this message translates to:
+  /// **'Amber'**
+  String get settingsAmber;
+
+  /// No description provided for @settingsAndroidCannotExecuteExternalLlama.
+  ///
+  /// In en, this message translates to:
+  /// **'Android cannot execute external llama-server binaries; use LAN Ollama or an OpenAI-compatible API'**
+  String get settingsAndroidCannotExecuteExternalLlama;
+
+  /// No description provided for @settingsApiBaseUrl.
+  ///
+  /// In en, this message translates to:
+  /// **'API Base URL'**
+  String get settingsApiBaseUrl;
+
+  /// No description provided for @settingsApiKeyCleared.
+  ///
+  /// In en, this message translates to:
+  /// **'API key cleared'**
+  String get settingsApiKeyCleared;
+
+  /// No description provided for @settingsApiKeyNeeded.
+  ///
+  /// In en, this message translates to:
+  /// **'API Key Needed'**
+  String get settingsApiKeyNeeded;
+
+  /// No description provided for @settingsApiKeySaved.
+  ///
+  /// In en, this message translates to:
+  /// **'API key saved'**
+  String get settingsApiKeySaved;
+
+  /// No description provided for @settingsApiKeyToken.
+  ///
+  /// In en, this message translates to:
+  /// **'API Key / Token'**
+  String get settingsApiKeyToken;
+
+  /// No description provided for @settingsAppendUnplayedLibraryTracksWhen.
+  ///
+  /// In en, this message translates to:
+  /// **'Append unplayed library tracks when queue finishes'**
+  String get settingsAppendUnplayedLibraryTracksWhen;
+
+  /// No description provided for @settingsArtworkApi.
+  ///
+  /// In en, this message translates to:
+  /// **'Artwork API'**
+  String get settingsArtworkApi;
+
+  /// No description provided for @settingsArtworkProvidersHigherPriorityRuns.
+  ///
+  /// In en, this message translates to:
+  /// **'Artwork Providers (Higher Priority Runs First)'**
+  String get settingsArtworkProvidersHigherPriorityRuns;
+
+  /// No description provided for @settingsArtworkSources.
+  ///
+  /// In en, this message translates to:
+  /// **'Artwork Sources'**
+  String get settingsArtworkSources;
+
+  /// No description provided for @settingsAssociateMp3FlacM4aWav.
+  ///
+  /// In en, this message translates to:
+  /// **'Associate MP3, FLAC, M4A, WAV, OGG, OPUS & DSF files to open directly in Lekis Music'**
+  String get settingsAssociateMp3FlacM4aWav;
+
+  /// No description provided for @settingsAuthentication.
+  ///
+  /// In en, this message translates to:
+  /// **'Authentication'**
+  String get settingsAuthentication;
+
+  /// No description provided for @settingsAutoContinueRadio.
+  ///
+  /// In en, this message translates to:
+  /// **'Auto-continue radio'**
+  String get settingsAutoContinueRadio;
+
+  /// No description provided for @settingsAutoDeletePlayedPodcasts.
+  ///
+  /// In en, this message translates to:
+  /// **'Auto-delete played podcasts'**
+  String get settingsAutoDeletePlayedPodcasts;
+
+  /// No description provided for @settingsAutoDetectModelsDirApp.
+  ///
+  /// In en, this message translates to:
+  /// **'Auto-detect (models dir / app dir / PATH)'**
+  String get settingsAutoDetectModelsDirApp;
+
+  /// No description provided for @settingsAutoPlayOnStartup.
+  ///
+  /// In en, this message translates to:
+  /// **'Auto-play on startup'**
+  String get settingsAutoPlayOnStartup;
+
+  /// No description provided for @settingsAutoScanLocalMusicOn.
+  ///
+  /// In en, this message translates to:
+  /// **'Auto-Scan Local Music on Startup'**
+  String get settingsAutoScanLocalMusicOn;
+
+  /// No description provided for @settingsAutomaticallyDiscoverStandardLocalMusic.
+  ///
+  /// In en, this message translates to:
+  /// **'Automatically discover standard local music folders and refresh tracks on launch'**
+  String get settingsAutomaticallyDiscoverStandardLocalMusic;
+
+  /// No description provided for @settingsAutomaticallyResumePlaybackAfterRestoring.
+  ///
+  /// In en, this message translates to:
+  /// **'Automatically resume playback after restoring the last queue on launch'**
+  String get settingsAutomaticallyResumePlaybackAfterRestoring;
+
+  /// No description provided for @settingsBackupRestoreFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Backup restore failed: {e}'**
+  String settingsBackupRestoreFailed(Object e);
+
+  /// No description provided for @settingsBatchExportAllPlaylistsM3u8.
+  ///
+  /// In en, this message translates to:
+  /// **'Batch Export All Playlists (.m3u8)'**
+  String get settingsBatchExportAllPlaylistsM3u8;
+
+  /// No description provided for @settingsBatchPlaylistExportFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Batch playlist export failed: {e}'**
+  String settingsBatchPlaylistExportFailed(Object e);
+
+  /// No description provided for @settingsBilingualOutput.
+  ///
+  /// In en, this message translates to:
+  /// **'Bilingual Output'**
+  String get settingsBilingualOutput;
+
+  /// No description provided for @settingsCachedTranslationsAvailableOffline.
+  ///
+  /// In en, this message translates to:
+  /// **'{cacheCount} cached translations (available offline)'**
+  String settingsCachedTranslationsAvailableOffline(Object cacheCount);
+
+  /// No description provided for @settingsCellularStreamingQuality.
+  ///
+  /// In en, this message translates to:
+  /// **'Cellular Streaming Quality'**
+  String get settingsCellularStreamingQuality;
+
+  /// No description provided for @settingsCheckTheJsonFormat.
+  ///
+  /// In en, this message translates to:
+  /// **'Check the JSON format'**
+  String get settingsCheckTheJsonFormat;
+
+  /// No description provided for @settingsChooseDirectPlayOrServer.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose direct play or server transcoding bitrate for Jellyfin / Emby / Subsonic / Plex on mobile data'**
+  String get settingsChooseDirectPlayOrServer;
+
+  /// No description provided for @settingsChooseDirectPlayOrServer2.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose direct play or server transcoding bitrate on mobile data'**
+  String get settingsChooseDirectPlayOrServer2;
+
+  /// No description provided for @settingsChooseFolderForExportedPlaylists.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose folder for exported playlists'**
+  String get settingsChooseFolderForExportedPlaylists;
+
+  /// No description provided for @settingsCircuitOpen.
+  ///
+  /// In en, this message translates to:
+  /// **'Circuit Open'**
+  String get settingsCircuitOpen;
+
+  /// No description provided for @settingsClearKey.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear Key'**
+  String get settingsClearKey;
+
+  /// No description provided for @settingsClearSavedSecret.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear saved secret'**
+  String get settingsClearSavedSecret;
+
+  /// No description provided for @settingsClearedCachedTranslations.
+  ///
+  /// In en, this message translates to:
+  /// **'Cleared {removed} cached translations'**
+  String settingsClearedCachedTranslations(Object removed);
+
+  /// No description provided for @settingsCommaSeparatedEGHome.
+  ///
+  /// In en, this message translates to:
+  /// **'Comma-separated, e.g. Home_5G, Home_2.4G'**
+  String get settingsCommaSeparatedEGHome;
+
+  /// No description provided for @settingsConfigureApiKey.
+  ///
+  /// In en, this message translates to:
+  /// **'Configure {name} API Key'**
+  String settingsConfigureApiKey(Object name);
+
+  /// No description provided for @settingsConnectYourOwnArtworkOr.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect your own artwork or lyrics HTTP API. Secrets are stored encrypted in the OS keychain.'**
+  String get settingsConnectYourOwnArtworkOr;
+
+  /// No description provided for @settingsCopied2.
+  ///
+  /// In en, this message translates to:
+  /// **'Settings Copied'**
+  String get settingsCopied2;
+
+  /// No description provided for @settingsCopyJson.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy JSON'**
+  String get settingsCopyJson;
+
+  /// No description provided for @settingsCopyLightweightSettingsJsonTo.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy lightweight settings JSON to clipboard'**
+  String get settingsCopyLightweightSettingsJsonTo;
+
+  /// No description provided for @settingsCustomApi.
+  ///
+  /// In en, this message translates to:
+  /// **'Custom API'**
+  String get settingsCustomApi;
+
+  /// No description provided for @settingsCustomLrclibBaseUrl.
+  ///
+  /// In en, this message translates to:
+  /// **'Custom LRCLIB Base URL'**
+  String get settingsCustomLrclibBaseUrl;
+
+  /// No description provided for @settingsCustomLrclibMirrorUrl.
+  ///
+  /// In en, this message translates to:
+  /// **'Custom LRCLIB Mirror URL'**
+  String get settingsCustomLrclibMirrorUrl;
+
+  /// No description provided for @settingsDataSaverOnMeteredLow.
+  ///
+  /// In en, this message translates to:
+  /// **'Data Saver on Metered / Low Battery'**
+  String get settingsDataSaverOnMeteredLow;
+
+  /// No description provided for @settingsDeleteAndItsSavedSecret.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete \"{name}\" and its saved secret?'**
+  String settingsDeleteAndItsSavedSecret(Object name);
+
+  /// No description provided for @settingsDeleteCustomApi.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete Custom API'**
+  String get settingsDeleteCustomApi;
+
+  /// No description provided for @settingsDeleteModel.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete Model'**
+  String get settingsDeleteModel;
+
+  /// No description provided for @settingsDeleted.
+  ///
+  /// In en, this message translates to:
+  /// **'Deleted {fileName}'**
+  String settingsDeleted(Object fileName);
+
+  /// No description provided for @settingsDirectImage.
+  ///
+  /// In en, this message translates to:
+  /// **'Direct Image'**
+  String get settingsDirectImage;
+
+  /// No description provided for @settingsDiscoverAudioInStandardLocal.
+  ///
+  /// In en, this message translates to:
+  /// **'Discover audio in standard local folders and sync into your library'**
+  String get settingsDiscoverAudioInStandardLocal;
+
+  /// No description provided for @settingsDlnaReceiverName.
+  ///
+  /// In en, this message translates to:
+  /// **'DLNA Receiver Name'**
+  String get settingsDlnaReceiverName;
+
+  /// No description provided for @settingsDoesNotSupportThisTracks.
+  ///
+  /// In en, this message translates to:
+  /// **'{device} does not support this track\'s format ({format}); using normal output for it'**
+  String settingsDoesNotSupportThisTracks(Object device, Object format);
+
+  /// No description provided for @settingsDownload.
+  ///
+  /// In en, this message translates to:
+  /// **'Download'**
+  String get settingsDownload;
+
+  /// No description provided for @settingsDownloadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Download failed: {errText}'**
+  String settingsDownloadFailed(Object errText);
+
+  /// No description provided for @settingsDownloadOfflineModel.
+  ///
+  /// In en, this message translates to:
+  /// **'Download Offline Model'**
+  String get settingsDownloadOfflineModel;
+
+  /// No description provided for @settingsDownloadStart.
+  ///
+  /// In en, this message translates to:
+  /// **'Download & Start'**
+  String get settingsDownloadStart;
+
+  /// No description provided for @settingsDownloadUrlOptionalMirror.
+  ///
+  /// In en, this message translates to:
+  /// **'Download URL (optional mirror)'**
+  String get settingsDownloadUrlOptionalMirror;
+
+  /// No description provided for @settingsDownloadedStarted.
+  ///
+  /// In en, this message translates to:
+  /// **'Downloaded & started {afterDownloadName}{port}'**
+  String settingsDownloadedStarted(Object afterDownloadName, Object port);
+
+  /// No description provided for @settingsEGMyCoverService.
+  ///
+  /// In en, this message translates to:
+  /// **'e.g. My Cover Service'**
+  String get settingsEGMyCoverService;
+
+  /// No description provided for @settingsEGMyLyricsService.
+  ///
+  /// In en, this message translates to:
+  /// **'e.g. My Lyrics Service'**
+  String get settingsEGMyLyricsService;
+
+  /// No description provided for @settingsEditCustomApiSource.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit Custom API Source'**
+  String get settingsEditCustomApiSource;
+
+  /// No description provided for @settingsEnableAiLyricsTranslation.
+  ///
+  /// In en, this message translates to:
+  /// **'Enable AI Lyrics Translation'**
+  String get settingsEnableAiLyricsTranslation;
+
+  /// No description provided for @settingsEnableDlnaMediarenderer.
+  ///
+  /// In en, this message translates to:
+  /// **'Enable DLNA MediaRenderer'**
+  String get settingsEnableDlnaMediarenderer;
+
+  /// No description provided for @settingsEnterAHostnameOrIp.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a hostname or IP address'**
+  String get settingsEnterAHostnameOrIp;
+
+  /// No description provided for @settingsEnterANameOrJson.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a name or JSON.'**
+  String get settingsEnterANameOrJson;
+
+  /// No description provided for @settingsEnterANewKeyTo.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a new key to replace'**
+  String get settingsEnterANewKeyTo;
+
+  /// No description provided for @settingsEnterAPortFromN1.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a port from 1 to 65535'**
+  String get settingsEnterAPortFromN1;
+
+  /// No description provided for @settingsEnterTheSixDigitCode.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter the six-digit code'**
+  String get settingsEnterTheSixDigitCode;
+
+  /// No description provided for @settingsExportEveryStaticPlaylistAs.
+  ///
+  /// In en, this message translates to:
+  /// **'Export every static playlist as UTF-8 .m3u8 files into a chosen folder'**
+  String get settingsExportEveryStaticPlaylistAs;
+
+  /// No description provided for @settingsExportFullLibraryBackupJson.
+  ///
+  /// In en, this message translates to:
+  /// **'Export Full Library Backup (.json)'**
+  String get settingsExportFullLibraryBackupJson;
+
+  /// No description provided for @settingsExportedPlaylistsTo.
+  ///
+  /// In en, this message translates to:
+  /// **'Exported {written} playlists to {dirPath}'**
+  String settingsExportedPlaylistsTo(Object written, Object dirPath);
+
+  /// No description provided for @settingsExportsSettingsLovedRatingsPlay.
+  ///
+  /// In en, this message translates to:
+  /// **'Exports settings, loved/ratings, play counts, folders, playlists & overlays (excludes all credentials)'**
+  String get settingsExportsSettingsLovedRatingsPlay;
+
+  /// No description provided for @settingsExtraHeadersOptionalKeyValue.
+  ///
+  /// In en, this message translates to:
+  /// **'Extra Headers (optional, Key: Value per line)'**
+  String get settingsExtraHeadersOptionalKeyValue;
+
+  /// No description provided for @settingsExtractEmbeddedCoverFromFirst.
+  ///
+  /// In en, this message translates to:
+  /// **'Extract Embedded Cover from First NAS Album Track'**
+  String get settingsExtractEmbeddedCoverFromFirst;
+
+  /// No description provided for @settingsFailedMs.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed · {elapsedMs} ms'**
+  String settingsFailedMs(Object elapsedMs);
+
+  /// No description provided for @settingsFailedToExtractUpdateArchive.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed to extract update archive: {stderr}'**
+  String settingsFailedToExtractUpdateArchive(Object stderr);
+
+  /// No description provided for @settingsFailedToStartLocalModel.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed to start local model: {errText}'**
+  String settingsFailedToStartLocalModel(Object errText);
+
+  /// No description provided for @settingsFailedToStopLocalServer.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed to stop local server: {errText}'**
+  String settingsFailedToStopLocalServer(Object errText);
+
+  /// No description provided for @settingsForest.
+  ///
+  /// In en, this message translates to:
+  /// **'Forest'**
+  String get settingsForest;
+
+  /// No description provided for @settingsFriendlyName.
+  ///
+  /// In en, this message translates to:
+  /// **'Friendly Name'**
+  String get settingsFriendlyName;
+
+  /// No description provided for @settingsFullBackupExportFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Full backup export failed: {e}'**
+  String settingsFullBackupExportFailed(Object e);
+
+  /// No description provided for @settingsHeaderName.
+  ///
+  /// In en, this message translates to:
+  /// **'Header Name'**
+  String get settingsHeaderName;
+
+  /// No description provided for @settingsHomeScreenWidget.
+  ///
+  /// In en, this message translates to:
+  /// **'Home screen widget'**
+  String get settingsHomeScreenWidget;
+
+  /// No description provided for @settingsHomeWiFiSsids.
+  ///
+  /// In en, this message translates to:
+  /// **'Home Wi-Fi SSIDs'**
+  String get settingsHomeWiFiSsids;
+
+  /// No description provided for @settingsHttpMethod.
+  ///
+  /// In en, this message translates to:
+  /// **'HTTP Method'**
+  String get settingsHttpMethod;
+
+  /// No description provided for @settingsIdleAutoUnload.
+  ///
+  /// In en, this message translates to:
+  /// **'Idle Auto-Unload'**
+  String get settingsIdleAutoUnload;
+
+  /// No description provided for @settingsImportAPreviouslySavedLekis.
+  ///
+  /// In en, this message translates to:
+  /// **'Import a previously saved Lekis backup JSON and restore library state'**
+  String get settingsImportAPreviouslySavedLekis;
+
+  /// No description provided for @settingsImportFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Import failed: {e}'**
+  String settingsImportFailed(Object e);
+
+  /// No description provided for @settingsImportJson.
+  ///
+  /// In en, this message translates to:
+  /// **'Import JSON'**
+  String get settingsImportJson;
+
+  /// No description provided for @settingsImportPreset.
+  ///
+  /// In en, this message translates to:
+  /// **'Import preset'**
+  String get settingsImportPreset;
+
+  /// No description provided for @settingsImportSettings.
+  ///
+  /// In en, this message translates to:
+  /// **'Import Settings'**
+  String get settingsImportSettings;
+
+  /// No description provided for @settingsImportedSettings.
+  ///
+  /// In en, this message translates to:
+  /// **'Imported {applied} settings'**
+  String settingsImportedSettings(Object applied);
+
+  /// No description provided for @settingsInAppUpdateIsNot.
+  ///
+  /// In en, this message translates to:
+  /// **'In-app update is not supported here'**
+  String get settingsInAppUpdateIsNot;
+
+  /// No description provided for @settingsInstallFolderIsNotWritable.
+  ///
+  /// In en, this message translates to:
+  /// **'Install folder is not writable; please download the update manually'**
+  String get settingsInstallFolderIsNotWritable;
+
+  /// No description provided for @settingsInvalidPresetJsonOrUnsupported.
+  ///
+  /// In en, this message translates to:
+  /// **'Invalid preset JSON or unsupported version.'**
+  String get settingsInvalidPresetJsonOrUnsupported;
+
+  /// No description provided for @settingsJsonCopied.
+  ///
+  /// In en, this message translates to:
+  /// **'JSON copied'**
+  String get settingsJsonCopied;
+
+  /// No description provided for @settingsJsonPath.
+  ///
+  /// In en, this message translates to:
+  /// **'JSON Path'**
+  String get settingsJsonPath;
+
+  /// No description provided for @settingsJsonPathCommaSeparatedFallbacks.
+  ///
+  /// In en, this message translates to:
+  /// **'JSON Path (comma-separated fallbacks)'**
+  String get settingsJsonPathCommaSeparatedFallbacks;
+
+  /// No description provided for @settingsJsonPathModeRequiresA.
+  ///
+  /// In en, this message translates to:
+  /// **'JSON path mode requires a field path'**
+  String get settingsJsonPathModeRequiresA;
+
+  /// No description provided for @settingsKeepOriginalAndTranslationOn.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep original and translation on matching timestamps; turn off for translation only.'**
+  String get settingsKeepOriginalAndTranslationOn;
+
+  /// No description provided for @settingsKeySaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Key Saved'**
+  String get settingsKeySaved;
+
+  /// No description provided for @settingsLeaveBlankToKeepExisting.
+  ///
+  /// In en, this message translates to:
+  /// **'Leave blank to keep existing key, or enter new one'**
+  String get settingsLeaveBlankToKeepExisting;
+
+  /// No description provided for @settingsLeaveBlankToRestoreDefault.
+  ///
+  /// In en, this message translates to:
+  /// **'Leave blank to restore default https://lrclib.net'**
+  String get settingsLeaveBlankToRestoreDefault;
+
+  /// No description provided for @settingsLlamaServerBinaryPath.
+  ///
+  /// In en, this message translates to:
+  /// **'llama-server Binary Path'**
+  String get settingsLlamaServerBinaryPath;
+
+  /// No description provided for @settingsLlamaServerPath.
+  ///
+  /// In en, this message translates to:
+  /// **'llama-server Path'**
+  String get settingsLlamaServerPath;
+
+  /// No description provided for @settingsLlamaServerReadyTapTo.
+  ///
+  /// In en, this message translates to:
+  /// **'llama-server ready (tap to override)'**
+  String get settingsLlamaServerReadyTapTo;
+
+  /// No description provided for @settingsLocalDlnaReceiver.
+  ///
+  /// In en, this message translates to:
+  /// **'Local DLNA Receiver'**
+  String get settingsLocalDlnaReceiver;
+
+  /// No description provided for @settingsLocalHyMt3N1N8B.
+  ///
+  /// In en, this message translates to:
+  /// **'Local Hy-MT3 1.8B (GGUF)'**
+  String get settingsLocalHyMt3N1N8B;
+
+  /// No description provided for @settingsLocalInferenceServer.
+  ///
+  /// In en, this message translates to:
+  /// **'Local Inference Server'**
+  String get settingsLocalInferenceServer;
+
+  /// No description provided for @settingsLocalServerStoppedAndMemory.
+  ///
+  /// In en, this message translates to:
+  /// **'Local server stopped and memory freed'**
+  String get settingsLocalServerStoppedAndMemory;
+
+  /// No description provided for @settingsLogsCopied.
+  ///
+  /// In en, this message translates to:
+  /// **'Logs copied'**
+  String get settingsLogsCopied;
+
+  /// No description provided for @settingsLowMemoryNoticeN4Gb.
+  ///
+  /// In en, this message translates to:
+  /// **'Low-Memory Notice (≤ 4 GB)'**
+  String get settingsLowMemoryNoticeN4Gb;
+
+  /// No description provided for @settingsLyricsApi.
+  ///
+  /// In en, this message translates to:
+  /// **'Lyrics API'**
+  String get settingsLyricsApi;
+
+  /// No description provided for @settingsLyricsProvidersHigherPriorityRuns.
+  ///
+  /// In en, this message translates to:
+  /// **'Lyrics Providers (Higher Priority Runs First)'**
+  String get settingsLyricsProvidersHigherPriorityRuns;
+
+  /// No description provided for @settingsLyricsSourceOptions.
+  ///
+  /// In en, this message translates to:
+  /// **'Lyrics Source Options'**
+  String get settingsLyricsSourceOptions;
+
+  /// No description provided for @settingsLyricsSources.
+  ///
+  /// In en, this message translates to:
+  /// **'Lyrics Sources'**
+  String get settingsLyricsSources;
+
+  /// No description provided for @settingsMetadataCustomApis.
+  ///
+  /// In en, this message translates to:
+  /// **'Metadata & Custom APIs'**
+  String get settingsMetadataCustomApis;
+
+  /// No description provided for @settingsModelDownloadedAndSelectedBut.
+  ///
+  /// In en, this message translates to:
+  /// **'Model downloaded and selected, but failed to start: {errText}'**
+  String settingsModelDownloadedAndSelectedBut(Object errText);
+
+  /// No description provided for @settingsModelName.
+  ///
+  /// In en, this message translates to:
+  /// **'Model Name'**
+  String get settingsModelName;
+
+  /// No description provided for @settingsModelsAreNeverBundledAnd.
+  ///
+  /// In en, this message translates to:
+  /// **'Models are never bundled and are downloaded on demand. After download, local mode will be enabled and started automatically. You may replace the URL with a mirror.'**
+  String get settingsModelsAreNeverBundledAnd;
+
+  /// No description provided for @settingsModelsDirectory.
+  ///
+  /// In en, this message translates to:
+  /// **'Models Directory'**
+  String get settingsModelsDirectory;
+
+  /// No description provided for @settingsMoonrise.
+  ///
+  /// In en, this message translates to:
+  /// **'Moonrise'**
+  String get settingsMoonrise;
+
+  /// No description provided for @settingsMoveDown.
+  ///
+  /// In en, this message translates to:
+  /// **'Move Down'**
+  String get settingsMoveDown;
+
+  /// No description provided for @settingsMoveUp.
+  ///
+  /// In en, this message translates to:
+  /// **'Move Up'**
+  String get settingsMoveUp;
+
+  /// No description provided for @settingsN128KbpsLowData.
+  ///
+  /// In en, this message translates to:
+  /// **'128 kbps (Low Data)'**
+  String get settingsN128KbpsLowData;
+
+  /// No description provided for @settingsN15Minutes.
+  ///
+  /// In en, this message translates to:
+  /// **'15 minutes'**
+  String get settingsN15Minutes;
+
+  /// No description provided for @settingsN192KbpsDataSaver.
+  ///
+  /// In en, this message translates to:
+  /// **'192 kbps (Data Saver)'**
+  String get settingsN192KbpsDataSaver;
+
+  /// No description provided for @settingsN1Minute.
+  ///
+  /// In en, this message translates to:
+  /// **'1 minute'**
+  String get settingsN1Minute;
+
+  /// No description provided for @settingsN30Minutes.
+  ///
+  /// In en, this message translates to:
+  /// **'30 minutes'**
+  String get settingsN30Minutes;
+
+  /// No description provided for @settingsN320KbpsRecommended.
+  ///
+  /// In en, this message translates to:
+  /// **'320 kbps (Recommended)'**
+  String get settingsN320KbpsRecommended;
+
+  /// No description provided for @settingsN3Minutes.
+  ///
+  /// In en, this message translates to:
+  /// **'3 minutes'**
+  String get settingsN3Minutes;
+
+  /// No description provided for @settingsN5MinutesDefault.
+  ///
+  /// In en, this message translates to:
+  /// **'5 minutes (default)'**
+  String get settingsN5MinutesDefault;
+
+  /// No description provided for @settingsNever.
+  ///
+  /// In en, this message translates to:
+  /// **'Never'**
+  String get settingsNever;
+
+  /// No description provided for @settingsNoAppBundleFoundIn.
+  ///
+  /// In en, this message translates to:
+  /// **'No .app bundle found in update archive'**
+  String get settingsNoAppBundleFoundIn;
+
+  /// No description provided for @settingsNoLocalLlamaServerFound.
+  ///
+  /// In en, this message translates to:
+  /// **'No local llama-server found; first start auto-downloads the official prebuilt runtime (~16–25 MB), or tap to override'**
+  String get settingsNoLocalLlamaServerFound;
+
+  /// No description provided for @settingsNoLogsYet.
+  ///
+  /// In en, this message translates to:
+  /// **'No logs yet'**
+  String get settingsNoLogsYet;
+
+  /// No description provided for @settingsNoOfflineModelInstalledAuto.
+  ///
+  /// In en, this message translates to:
+  /// **'No offline model installed (auto-starts after download)'**
+  String get settingsNoOfflineModelInstalledAuto;
+
+  /// No description provided for @settingsNoStaticPlaylistsToExport.
+  ///
+  /// In en, this message translates to:
+  /// **'No static playlists to export'**
+  String get settingsNoStaticPlaylistsToExport;
+
+  /// No description provided for @settingsNotRunningFromAApp.
+  ///
+  /// In en, this message translates to:
+  /// **'Not running from a .app bundle; please update from the release page'**
+  String get settingsNotRunningFromAApp;
+
+  /// No description provided for @settingsNotSetAllWiFi.
+  ///
+  /// In en, this message translates to:
+  /// **'Not set (all Wi-Fi treated as Home); set comma-separated SSIDs for accurate LAN failover'**
+  String get settingsNotSetAllWiFi;
+
+  /// No description provided for @settingsNotSetOptionalForOllama.
+  ///
+  /// In en, this message translates to:
+  /// **'Not set (optional for Ollama)'**
+  String get settingsNotSetOptionalForOllama;
+
+  /// No description provided for @settingsOcean.
+  ///
+  /// In en, this message translates to:
+  /// **'Ocean'**
+  String get settingsOcean;
+
+  /// No description provided for @settingsOff.
+  ///
+  /// In en, this message translates to:
+  /// **'Off'**
+  String get settingsOff;
+
+  /// No description provided for @settingsOfflineModelHyMt3N1.
+  ///
+  /// In en, this message translates to:
+  /// **'Offline Model · Hy-MT3 1.8B (2026)'**
+  String get settingsOfflineModelHyMt3N1;
+
+  /// No description provided for @settingsOkMsMatches.
+  ///
+  /// In en, this message translates to:
+  /// **'OK · {elapsedMs} ms · {matchCount} matches'**
+  String settingsOkMsMatches(Object elapsedMs, Object matchCount);
+
+  /// No description provided for @settingsOllamaLocal.
+  ///
+  /// In en, this message translates to:
+  /// **'Ollama (Local)'**
+  String get settingsOllamaLocal;
+
+  /// No description provided for @settingsOn.
+  ///
+  /// In en, this message translates to:
+  /// **'On'**
+  String get settingsOn;
+
+  /// No description provided for @settingsOpenaiCompatibleApi.
+  ///
+  /// In en, this message translates to:
+  /// **'OpenAI-Compatible API'**
+  String get settingsOpenaiCompatibleApi;
+
+  /// No description provided for @settingsOriginalDirectPlay.
+  ///
+  /// In en, this message translates to:
+  /// **'Original (Direct Play)'**
+  String get settingsOriginalDirectPlay;
+
+  /// No description provided for @settingsPasteExportedJson.
+  ///
+  /// In en, this message translates to:
+  /// **'Paste exported JSON'**
+  String get settingsPasteExportedJson;
+
+  /// No description provided for @settingsPasteExportedSettingsJsonTo.
+  ///
+  /// In en, this message translates to:
+  /// **'Paste exported settings JSON to restore'**
+  String get settingsPasteExportedSettingsJsonTo;
+
+  /// No description provided for @settingsPasteYourApiKey.
+  ///
+  /// In en, this message translates to:
+  /// **'Paste your API key'**
+  String get settingsPasteYourApiKey;
+
+  /// No description provided for @settingsPathCopied.
+  ///
+  /// In en, this message translates to:
+  /// **'Path copied'**
+  String get settingsPathCopied;
+
+  /// No description provided for @settingsPauseBackgroundFullTrackStream.
+  ///
+  /// In en, this message translates to:
+  /// **'Pause background full-track stream caching on metered networks or low battery'**
+  String get settingsPauseBackgroundFullTrackStream;
+
+  /// No description provided for @settingsPermanentCache.
+  ///
+  /// In en, this message translates to:
+  /// **'Permanent Cache'**
+  String get settingsPermanentCache;
+
+  /// No description provided for @settingsPickLekisBackupJson.
+  ///
+  /// In en, this message translates to:
+  /// **'Pick Lekis Backup JSON'**
+  String get settingsPickLekisBackupJson;
+
+  /// No description provided for @settingsPlainLrc.
+  ///
+  /// In en, this message translates to:
+  /// **'Plain / LRC'**
+  String get settingsPlainLrc;
+
+  /// No description provided for @settingsPleaseEnterAName.
+  ///
+  /// In en, this message translates to:
+  /// **'Please enter a name'**
+  String get settingsPleaseEnterAName;
+
+  /// No description provided for @settingsPleaseEnterTheAuthHeader.
+  ///
+  /// In en, this message translates to:
+  /// **'Please enter the auth header or query parameter name'**
+  String get settingsPleaseEnterTheAuthHeader;
+
+  /// No description provided for @settingsPostJsonBody.
+  ///
+  /// In en, this message translates to:
+  /// **'POST JSON Body'**
+  String get settingsPostJsonBody;
+
+  /// No description provided for @settingsPreparingRuntimeAndStartingLocal.
+  ///
+  /// In en, this message translates to:
+  /// **'Preparing runtime and starting local model (auto-downloads llama-server on first start)…'**
+  String get settingsPreparingRuntimeAndStartingLocal;
+
+  /// No description provided for @settingsPresetName.
+  ///
+  /// In en, this message translates to:
+  /// **'Preset name'**
+  String get settingsPresetName;
+
+  /// No description provided for @settingsPrivateKey.
+  ///
+  /// In en, this message translates to:
+  /// **'Private Key'**
+  String get settingsPrivateKey;
+
+  /// No description provided for @settingsProvider.
+  ///
+  /// In en, this message translates to:
+  /// **'Provider'**
+  String get settingsProvider;
+
+  /// No description provided for @settingsProviderCircuitBreakersReset.
+  ///
+  /// In en, this message translates to:
+  /// **'Provider circuit breakers reset'**
+  String get settingsProviderCircuitBreakersReset;
+
+  /// No description provided for @settingsQueryParameterName.
+  ///
+  /// In en, this message translates to:
+  /// **'Query Parameter Name'**
+  String get settingsQueryParameterName;
+
+  /// No description provided for @settingsQuickExportSettingsClipboard.
+  ///
+  /// In en, this message translates to:
+  /// **'Quick Export Settings (Clipboard)'**
+  String get settingsQuickExportSettingsClipboard;
+
+  /// No description provided for @settingsQuickImportSettingsClipboard.
+  ///
+  /// In en, this message translates to:
+  /// **'Quick Import Settings (Clipboard)'**
+  String get settingsQuickImportSettingsClipboard;
+
+  /// No description provided for @settingsReadsOnlyTheFirstTrack.
+  ///
+  /// In en, this message translates to:
+  /// **'Reads only the first track header per NAS album when no cover.jpg sidecar exists'**
+  String get settingsReadsOnlyTheFirstTrack;
+
+  /// No description provided for @settingsReceiverDisplayName.
+  ///
+  /// In en, this message translates to:
+  /// **'Receiver Display Name'**
+  String get settingsReceiverDisplayName;
+
+  /// No description provided for @settingsRefresh.
+  ///
+  /// In en, this message translates to:
+  /// **'Refresh'**
+  String get settingsRefresh;
+
+  /// No description provided for @settingsRemoveDownloadedEpisodeFilesOnce.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove downloaded episode files once finished'**
+  String get settingsRemoveDownloadedEpisodeFilesOnce;
+
+  /// No description provided for @settingsResetBreakers.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset Breakers'**
+  String get settingsResetBreakers;
+
+  /// No description provided for @settingsResponseParsing.
+  ///
+  /// In en, this message translates to:
+  /// **'Response Parsing'**
+  String get settingsResponseParsing;
+
+  /// No description provided for @settingsRestore.
+  ///
+  /// In en, this message translates to:
+  /// **'Restore'**
+  String get settingsRestore;
+
+  /// No description provided for @settingsRestoreFullBackup.
+  ///
+  /// In en, this message translates to:
+  /// **'Restore Full Backup'**
+  String get settingsRestoreFullBackup;
+
+  /// No description provided for @settingsRestoreFullBackupJson.
+  ///
+  /// In en, this message translates to:
+  /// **'Restore Full Backup (.json)'**
+  String get settingsRestoreFullBackupJson;
+
+  /// No description provided for @settingsRestoreSettingsLovedRatingsPlay.
+  ///
+  /// In en, this message translates to:
+  /// **'Restore settings, loved/ratings/play counts, folders, playlists, and tag overlays from \"{name}\"? Existing library tracks will not be deleted.'**
+  String settingsRestoreSettingsLovedRatingsPlay(Object name);
+
+  /// No description provided for @settingsRestoredSettingsTrackStatesFolders.
+  ///
+  /// In en, this message translates to:
+  /// **'Restored: {settingsRestored} settings · {userStatesRestored} track states · {foldersRestored} folders · {playlistsRestored} playlists ({playlistItemsRestored} items) · {overlaysRestored} overlays'**
+  String settingsRestoredSettingsTrackStatesFolders(
+    Object settingsRestored,
+    Object userStatesRestored,
+    Object foldersRestored,
+    Object playlistsRestored,
+    Object playlistItemsRestored,
+    Object overlaysRestored,
+  );
+
+  /// No description provided for @settingsRose.
+  ///
+  /// In en, this message translates to:
+  /// **'Rose'**
+  String get settingsRose;
+
+  /// No description provided for @settingsRunTest.
+  ///
+  /// In en, this message translates to:
+  /// **'Run Test'**
+  String get settingsRunTest;
+
+  /// No description provided for @settingsRunningFromAReadOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'Running from a read-only image; move the app to Applications first'**
+  String get settingsRunningFromAReadOnly;
+
+  /// No description provided for @settingsSaveCurrentAppearance.
+  ///
+  /// In en, this message translates to:
+  /// **'Save current appearance'**
+  String get settingsSaveCurrentAppearance;
+
+  /// No description provided for @settingsSaveFullLibraryBackup.
+  ///
+  /// In en, this message translates to:
+  /// **'Save Full Library Backup'**
+  String get settingsSaveFullLibraryBackup;
+
+  /// No description provided for @settingsSaveThisAppearanceOrImport.
+  ///
+  /// In en, this message translates to:
+  /// **'Save this appearance or import a shared preset'**
+  String get settingsSaveThisAppearanceOrImport;
+
+  /// No description provided for @settingsSavedEncryptedInOsCredential.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved encrypted in OS credential store'**
+  String get settingsSavedEncryptedInOsCredential;
+
+  /// No description provided for @settingsSavedFullBackup.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved full backup: {fileName}'**
+  String settingsSavedFullBackup(Object fileName);
+
+  /// No description provided for @settingsSavedSecurelyHidden.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved securely (hidden)'**
+  String get settingsSavedSecurelyHidden;
+
+  /// No description provided for @settingsScanLocalMusicNow.
+  ///
+  /// In en, this message translates to:
+  /// **'Scan Local Music Now'**
+  String get settingsScanLocalMusicNow;
+
+  /// No description provided for @settingsScanningLocalMusicFolders.
+  ///
+  /// In en, this message translates to:
+  /// **'Scanning local music folders…'**
+  String get settingsScanningLocalMusicFolders;
+
+  /// No description provided for @settingsScrapingStrategy.
+  ///
+  /// In en, this message translates to:
+  /// **'Scraping Strategy'**
+  String get settingsScrapingStrategy;
+
+  /// No description provided for @settingsSetApiKey.
+  ///
+  /// In en, this message translates to:
+  /// **'Set API Key'**
+  String get settingsSetApiKey;
+
+  /// No description provided for @settingsSetAsDefaultAudioPlayer.
+  ///
+  /// In en, this message translates to:
+  /// **'Set as Default Audio Player'**
+  String get settingsSetAsDefaultAudioPlayer;
+
+  /// No description provided for @settingsShowTheAiTranslateButton.
+  ///
+  /// In en, this message translates to:
+  /// **'Show the AI translate button on Now Playing lyrics; turning off also unloads the local server.'**
+  String get settingsShowTheAiTranslateButton;
+
+  /// No description provided for @settingsShowsWhatsPlayingOnYour.
+  ///
+  /// In en, this message translates to:
+  /// **'Shows what’s playing on your home screen, with playback controls'**
+  String get settingsShowsWhatsPlayingOnYour;
+
+  /// No description provided for @settingsStopLlamaServerAutomaticallyAfter.
+  ///
+  /// In en, this message translates to:
+  /// **'Stop llama-server automatically after inactivity to reclaim RAM.'**
+  String get settingsStopLlamaServerAutomaticallyAfter;
+
+  /// No description provided for @settingsStoppedToggleOnToStart.
+  ///
+  /// In en, this message translates to:
+  /// **'Stopped (toggle on to start now, or auto-starts on demand)'**
+  String get settingsStoppedToggleOnToStart;
+
+  /// No description provided for @settingsStoredEncryptedInTheOs.
+  ///
+  /// In en, this message translates to:
+  /// **'Stored encrypted in the OS credential store; never saved in plaintext or displayed back.'**
+  String get settingsStoredEncryptedInTheOs;
+
+  /// No description provided for @settingsStoredEncryptedInTheOs2.
+  ///
+  /// In en, this message translates to:
+  /// **'Stored encrypted in the OS credential store; never saved in plaintext or displayed back.'**
+  String get settingsStoredEncryptedInTheOs2;
+
+  /// No description provided for @settingsSwitchTranslationBackend.
+  ///
+  /// In en, this message translates to:
+  /// **'Switch & Translation Backend'**
+  String get settingsSwitchTranslationBackend;
+
+  /// No description provided for @settingsTargetLanguage.
+  ///
+  /// In en, this message translates to:
+  /// **'Target Language'**
+  String get settingsTargetLanguage;
+
+  /// No description provided for @settingsTest.
+  ///
+  /// In en, this message translates to:
+  /// **'Test {name}'**
+  String settingsTest(Object name);
+
+  /// No description provided for @settingsTest2.
+  ///
+  /// In en, this message translates to:
+  /// **'Test'**
+  String get settingsTest2;
+
+  /// No description provided for @settingsTheRecommendedHyMt3N1.
+  ///
+  /// In en, this message translates to:
+  /// **'The recommended Hy-MT3 1.8B (Apache-2.0, Nov 2026) is an independent third-party open-source model. This project and its developers have no commercial partnership, sponsorship, endorsement, or financial affiliation with the model provider (Tencent Hunyuan); it is offered solely for its lightweight size, translation quality, and permissive license. Models are never bundled, and you may use any custom mirror URL, Ollama, or any OpenAI-compatible API instead.'**
+  String get settingsTheRecommendedHyMt3N1;
+
+  /// No description provided for @settingsThirdPartyModelNotice.
+  ///
+  /// In en, this message translates to:
+  /// **'Third-Party Model Notice'**
+  String get settingsThirdPartyModelNotice;
+
+  /// No description provided for @settingsTopLevelValueMustBe.
+  ///
+  /// In en, this message translates to:
+  /// **'Top-level value must be a JSON object'**
+  String get settingsTopLevelValueMustBe;
+
+  /// No description provided for @settingsTrackTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Track Title'**
+  String get settingsTrackTitle;
+
+  /// No description provided for @settingsTranslatesTheFullSongIn.
+  ///
+  /// In en, this message translates to:
+  /// **'Translates the full song in one pass, preserves LRC timestamps, and caches permanently in SQLite.'**
+  String get settingsTranslatesTheFullSongIn;
+
+  /// No description provided for @settingsTranslationCache.
+  ///
+  /// In en, this message translates to:
+  /// **'Translation Cache'**
+  String get settingsTranslationCache;
+
+  /// No description provided for @settingsTranslatorApiKey.
+  ///
+  /// In en, this message translates to:
+  /// **'Translator API Key'**
+  String get settingsTranslatorApiKey;
+
+  /// No description provided for @settingsUnableToReadLyricSettings.
+  ///
+  /// In en, this message translates to:
+  /// **'Unable to read lyric settings'**
+  String get settingsUnableToReadLyricSettings;
+
+  /// No description provided for @settingsUpdateArchiveShaN256Verification.
+  ///
+  /// In en, this message translates to:
+  /// **'Update archive SHA-256 verification failed'**
+  String get settingsUpdateArchiveShaN256Verification;
+
+  /// No description provided for @settingsUpdateKey.
+  ///
+  /// In en, this message translates to:
+  /// **'Update Key'**
+  String get settingsUpdateKey;
+
+  /// No description provided for @settingsUrlTemplate.
+  ///
+  /// In en, this message translates to:
+  /// **'URL Template'**
+  String get settingsUrlTemplate;
+
+  /// No description provided for @settingsUrlTemplateMustStartWith.
+  ///
+  /// In en, this message translates to:
+  /// **'URL template must start with http:// or https://'**
+  String get settingsUrlTemplateMustStartWith;
+
+  /// No description provided for @settingsYourLauncherCantAddIt.
+  ///
+  /// In en, this message translates to:
+  /// **'Your launcher can\'t add it from here. Long-press the home screen → Widgets → Lekis Music.'**
+  String get settingsYourLauncherCantAddIt;
+
+  /// No description provided for @shellBrowse.
+  ///
+  /// In en, this message translates to:
+  /// **'BROWSE'**
+  String get shellBrowse;
+
+  /// No description provided for @shellCloseLyrics.
+  ///
+  /// In en, this message translates to:
+  /// **'Close Lyrics'**
+  String get shellCloseLyrics;
+
+  /// No description provided for @sourcesAboutHMLeft.
+  ///
+  /// In en, this message translates to:
+  /// **'About {hours}h {rest}m left'**
+  String sourcesAboutHMLeft(Object hours, Object rest);
+
+  /// No description provided for @sourcesAboutMLeft.
+  ///
+  /// In en, this message translates to:
+  /// **'About {minutes}m left'**
+  String sourcesAboutMLeft(Object minutes);
+
+  /// No description provided for @sourcesAboutSLeft.
+  ///
+  /// In en, this message translates to:
+  /// **'About {seconds}s left'**
+  String sourcesAboutSLeft(Object seconds);
+
+  /// No description provided for @sourcesAddToLibrary.
+  ///
+  /// In en, this message translates to:
+  /// **'Add to Library'**
+  String get sourcesAddToLibrary;
+
+  /// No description provided for @sourcesAutoScanLocalMusic.
+  ///
+  /// In en, this message translates to:
+  /// **'Auto-Scan Local Music'**
+  String get sourcesAutoScanLocalMusic;
+
+  /// No description provided for @sourcesAutoScanLocalMusic2.
+  ///
+  /// In en, this message translates to:
+  /// **'Auto-scan local music'**
+  String get sourcesAutoScanLocalMusic2;
+
+  /// No description provided for @sourcesBrowseOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'Browse Only'**
+  String get sourcesBrowseOnly;
+
+  /// No description provided for @sourcesBrowsePlay.
+  ///
+  /// In en, this message translates to:
+  /// **'Browse & Play'**
+  String get sourcesBrowsePlay;
+
+  /// No description provided for @sourcesChooseFoldersSongs.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose Folders & Songs'**
+  String get sourcesChooseFoldersSongs;
+
+  /// No description provided for @sourcesConfirmSelection.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm Selection'**
+  String get sourcesConfirmSelection;
+
+  /// No description provided for @sourcesCopyCode.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy code'**
+  String get sourcesCopyCode;
+
+  /// No description provided for @sourcesDeselectAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Deselect All'**
+  String get sourcesDeselectAll;
+
+  /// No description provided for @sourcesDlnaDeviceDescriptionUrl.
+  ///
+  /// In en, this message translates to:
+  /// **'DLNA Device Description URL'**
+  String get sourcesDlnaDeviceDescriptionUrl;
+
+  /// No description provided for @sourcesDone.
+  ///
+  /// In en, this message translates to:
+  /// **'Done'**
+  String get sourcesDone;
+
+  /// No description provided for @sourcesEditSelection.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit Selection'**
+  String get sourcesEditSelection;
+
+  /// No description provided for @sourcesFastIndexingMode.
+  ///
+  /// In en, this message translates to:
+  /// **'Fast Indexing Mode'**
+  String get sourcesFastIndexingMode;
+
+  /// No description provided for @sourcesFoldersSelected.
+  ///
+  /// In en, this message translates to:
+  /// **'{folders} folders selected'**
+  String sourcesFoldersSelected(Object folders);
+
+  /// No description provided for @sourcesFoldersSongs.
+  ///
+  /// In en, this message translates to:
+  /// **'{folders} folders · {files} songs'**
+  String sourcesFoldersSongs(Object folders, Object files);
+
+  /// No description provided for @sourcesFoldersSongsSelected.
+  ///
+  /// In en, this message translates to:
+  /// **'{folders} folders · {files} songs selected'**
+  String sourcesFoldersSongsSelected(Object folders, Object files);
+
+  /// No description provided for @sourcesFoundLocalMusicFolderS.
+  ///
+  /// In en, this message translates to:
+  /// **'Found {addedCount} local music folder(s) and refreshing {rescannedExisting} existing folder(s)'**
+  String sourcesFoundLocalMusicFolderS(
+    Object addedCount,
+    Object rescannedExisting,
+  );
+
+  /// No description provided for @sourcesFoundLocalMusicFolderS2.
+  ///
+  /// In en, this message translates to:
+  /// **'Found {addedCount} local music folder(s) and started scanning'**
+  String sourcesFoundLocalMusicFolderS2(Object addedCount);
+
+  /// No description provided for @sourcesImportingSelectedItems.
+  ///
+  /// In en, this message translates to:
+  /// **'Importing selected items…'**
+  String get sourcesImportingSelectedItems;
+
+  /// No description provided for @sourcesInLibrary.
+  ///
+  /// In en, this message translates to:
+  /// **'In Library'**
+  String get sourcesInLibrary;
+
+  /// No description provided for @sourcesIncludedByParentFolder.
+  ///
+  /// In en, this message translates to:
+  /// **'Included by parent folder'**
+  String get sourcesIncludedByParentFolder;
+
+  /// No description provided for @sourcesIndexInstantlyByFileName.
+  ///
+  /// In en, this message translates to:
+  /// **'Index instantly by file name without reading audio headers; tags load on playback'**
+  String get sourcesIndexInstantlyByFileName;
+
+  /// No description provided for @sourcesNoAudioFilesFoundIn.
+  ///
+  /// In en, this message translates to:
+  /// **'No audio files found in standard local folders — use Add Source to pick a folder'**
+  String get sourcesNoAudioFilesFoundIn;
+
+  /// No description provided for @sourcesNoFoldersOrSongsSelected.
+  ///
+  /// In en, this message translates to:
+  /// **'No folders or songs selected'**
+  String get sourcesNoFoldersOrSongsSelected;
+
+  /// No description provided for @sourcesOnlyScanSelectedFoldersAnd.
+  ///
+  /// In en, this message translates to:
+  /// **'Only scan selected folders and songs — faster for large libraries'**
+  String get sourcesOnlyScanSelectedFoldersAnd;
+
+  /// No description provided for @sourcesOpenPlexAuth.
+  ///
+  /// In en, this message translates to:
+  /// **'Open Plex Auth'**
+  String get sourcesOpenPlexAuth;
+
+  /// No description provided for @sourcesOpenPlexTvLinkAnd.
+  ///
+  /// In en, this message translates to:
+  /// **'Open plex.tv/link and enter this 4-character code, or open the auth page directly:'**
+  String get sourcesOpenPlexTvLinkAnd;
+
+  /// No description provided for @sourcesPinExpiredTapRefreshTo.
+  ///
+  /// In en, this message translates to:
+  /// **'PIN expired. Tap refresh to generate a new one.'**
+  String get sourcesPinExpiredTapRefreshTo;
+
+  /// No description provided for @sourcesPlayFolder.
+  ///
+  /// In en, this message translates to:
+  /// **'Play Folder'**
+  String get sourcesPlayFolder;
+
+  /// No description provided for @sourcesPlayNow.
+  ///
+  /// In en, this message translates to:
+  /// **'Play Now'**
+  String get sourcesPlayNow;
+
+  /// No description provided for @sourcesPlexAuthorizedChooseAServer.
+  ///
+  /// In en, this message translates to:
+  /// **'Plex authorized. Choose a server to connect:'**
+  String get sourcesPlexAuthorizedChooseAServer;
+
+  /// No description provided for @sourcesProcessed.
+  ///
+  /// In en, this message translates to:
+  /// **'Processed {done}'**
+  String sourcesProcessed(Object done);
+
+  /// No description provided for @sourcesRetry2.
+  ///
+  /// In en, this message translates to:
+  /// **'Retry'**
+  String get sourcesRetry2;
+
+  /// No description provided for @sourcesSaveScanSelected.
+  ///
+  /// In en, this message translates to:
+  /// **'Save & Scan Selected'**
+  String get sourcesSaveScanSelected;
+
+  /// No description provided for @sourcesScanAll2.
+  ///
+  /// In en, this message translates to:
+  /// **'Scan All'**
+  String get sourcesScanAll2;
+
+  /// No description provided for @sourcesScanAllAudioFilesUnder.
+  ///
+  /// In en, this message translates to:
+  /// **'Scan all audio files under this source root'**
+  String get sourcesScanAllAudioFilesUnder;
+
+  /// No description provided for @sourcesScanScope.
+  ///
+  /// In en, this message translates to:
+  /// **'Scan Scope'**
+  String get sourcesScanScope;
+
+  /// No description provided for @sourcesScanScope2.
+  ///
+  /// In en, this message translates to:
+  /// **'Scan Scope'**
+  String get sourcesScanScope2;
+
+  /// No description provided for @sourcesScanSelectionMode.
+  ///
+  /// In en, this message translates to:
+  /// **'Scan & Selection Mode'**
+  String get sourcesScanSelectionMode;
+
+  /// No description provided for @sourcesScanStopped.
+  ///
+  /// In en, this message translates to:
+  /// **'Scan stopped'**
+  String get sourcesScanStopped;
+
+  /// No description provided for @sourcesScanningLocalMusic.
+  ///
+  /// In en, this message translates to:
+  /// **'Scanning local music…'**
+  String get sourcesScanningLocalMusic;
+
+  /// No description provided for @sourcesScanningSources.
+  ///
+  /// In en, this message translates to:
+  /// **'Scanning {count} sources'**
+  String sourcesScanningSources(Object count);
+
+  /// No description provided for @sourcesScanningSourcesFailedToStart.
+  ///
+  /// In en, this message translates to:
+  /// **'Scanning {count} sources, {failed} failed to start'**
+  String sourcesScanningSourcesFailedToStart(Object count, Object failed);
+
+  /// No description provided for @sourcesSelectAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Select All'**
+  String get sourcesSelectAll;
+
+  /// No description provided for @sourcesSelectToImport.
+  ///
+  /// In en, this message translates to:
+  /// **'Select to Import'**
+  String get sourcesSelectToImport;
+
+  /// No description provided for @sourcesSelectedFoldersSongs.
+  ///
+  /// In en, this message translates to:
+  /// **'Selected Folders & Songs'**
+  String get sourcesSelectedFoldersSongs;
+
+  /// No description provided for @sourcesSignInWithPlexPin.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in with Plex PIN'**
+  String get sourcesSignInWithPlexPin;
+
+  /// No description provided for @sourcesSignInWithPlexPin2.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in with Plex PIN'**
+  String get sourcesSignInWithPlexPin2;
+
+  /// No description provided for @sourcesSkipAutomaticScanningBrowseAnd.
+  ///
+  /// In en, this message translates to:
+  /// **'Skip automatic scanning; browse and play directly, import favorites on demand'**
+  String get sourcesSkipAutomaticScanningBrowseAnd;
+
+  /// No description provided for @sourcesSongsSelected.
+  ///
+  /// In en, this message translates to:
+  /// **'{files} songs selected'**
+  String sourcesSongsSelected(Object files);
+
+  /// No description provided for @sourcesSourceConnectedOpenBrowseFiles.
+  ///
+  /// In en, this message translates to:
+  /// **'Source connected. Open Browse Files to play or import songs on demand.'**
+  String get sourcesSourceConnectedOpenBrowseFiles;
+
+  /// No description provided for @sourcesStartedScanningLocalMusicFolder.
+  ///
+  /// In en, this message translates to:
+  /// **'Started scanning {rescannedExisting} local music folder(s)'**
+  String sourcesStartedScanningLocalMusicFolder(Object rescannedExisting);
+
+  /// No description provided for @sourcesStopScan.
+  ///
+  /// In en, this message translates to:
+  /// **'Stop Scan'**
+  String get sourcesStopScan;
+
+  /// No description provided for @sourcesThisFolderIsEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'This folder is empty'**
+  String get sourcesThisFolderIsEmpty;
+
+  /// No description provided for @sourcesWaitingForAuthorization.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for authorization…'**
+  String get sourcesWaitingForAuthorization;
+
+  /// No description provided for @statsAlbumNotFoundInLibrary.
+  ///
+  /// In en, this message translates to:
+  /// **'Album not found in library'**
+  String get statsAlbumNotFoundInLibrary;
+
+  /// No description provided for @statsAllTime.
+  ///
+  /// In en, this message translates to:
+  /// **'All Time'**
+  String get statsAllTime;
+
+  /// No description provided for @statsH.
+  ///
+  /// In en, this message translates to:
+  /// **'{whole}h'**
+  String statsH(Object whole);
+
+  /// No description provided for @statsHM.
+  ///
+  /// In en, this message translates to:
+  /// **'{whole}h {minutes}m'**
+  String statsHM(Object whole, Object minutes);
+
+  /// No description provided for @statsListeningByHour.
+  ///
+  /// In en, this message translates to:
+  /// **'Listening by Hour'**
+  String get statsListeningByHour;
+
+  /// No description provided for @statsListeningStats.
+  ///
+  /// In en, this message translates to:
+  /// **'Listening Stats'**
+  String get statsListeningStats;
+
+  /// No description provided for @statsM.
+  ///
+  /// In en, this message translates to:
+  /// **'{total}m'**
+  String statsM(Object total);
+
+  /// No description provided for @statsMonthlyListening.
+  ///
+  /// In en, this message translates to:
+  /// **'Monthly Listening'**
+  String get statsMonthlyListening;
+
+  /// No description provided for @statsNoListeningHistoryYet.
+  ///
+  /// In en, this message translates to:
+  /// **'No listening history yet'**
+  String get statsNoListeningHistoryYet;
+
+  /// No description provided for @statsPlayAFewTracksTo.
+  ///
+  /// In en, this message translates to:
+  /// **'Play a few tracks to see your top artists, albums, and listening hours.'**
+  String get statsPlayAFewTracksTo;
+
+  /// No description provided for @statsPlays.
+  ///
+  /// In en, this message translates to:
+  /// **'Plays'**
+  String get statsPlays;
+
+  /// No description provided for @statsPlays2.
+  ///
+  /// In en, this message translates to:
+  /// **'{plays} plays'**
+  String statsPlays2(Object plays);
+
+  /// No description provided for @statsTimeRange.
+  ///
+  /// In en, this message translates to:
+  /// **'Time range'**
+  String get statsTimeRange;
+
+  /// No description provided for @statsTopAlbums.
+  ///
+  /// In en, this message translates to:
+  /// **'Top Albums'**
+  String get statsTopAlbums;
+
+  /// No description provided for @statsTopArtists.
+  ///
+  /// In en, this message translates to:
+  /// **'Top Artists'**
+  String get statsTopArtists;
+
+  /// No description provided for @statsTopTracks.
+  ///
+  /// In en, this message translates to:
+  /// **'Top Tracks'**
+  String get statsTopTracks;
+
+  /// No description provided for @statsTotalTime.
+  ///
+  /// In en, this message translates to:
+  /// **'Total time'**
+  String get statsTotalTime;
+
+  /// No description provided for @statsTracks.
+  ///
+  /// In en, this message translates to:
+  /// **'Tracks'**
+  String get statsTracks;
+
+  /// No description provided for @statstext.
+  ///
+  /// In en, this message translates to:
+  /// **'{y}'**
+  String statstext(Object y);
+
+  /// No description provided for @syncHttpPushedPulledApplied.
+  ///
+  /// In en, this message translates to:
+  /// **'{stamp} · HTTP Pushed {pushed} / Pulled {pulled} / Applied {applied}'**
+  String syncHttpPushedPulledApplied(
+    Object stamp,
+    Object pushed,
+    Object pulled,
+    Object applied,
+  );
+
+  /// No description provided for @syncPushedPulledApplied.
+  ///
+  /// In en, this message translates to:
+  /// **'{stamp} · Pushed {pushed} / Pulled {pulled} / Applied {applied}'**
+  String syncPushedPulledApplied(
+    Object stamp,
+    Object pushed,
+    Object pulled,
+    Object applied,
+  );
+
+  /// No description provided for @downloadsDownloadFailedDetail.
+  ///
+  /// In en, this message translates to:
+  /// **'Download failed: {detail}'**
+  String downloadsDownloadFailedDetail(Object detail);
+
+  /// No description provided for @downloadsNoMatchingDownloads.
+  ///
+  /// In en, this message translates to:
+  /// **'No matching downloads'**
+  String get downloadsNoMatchingDownloads;
+
+  /// No description provided for @downloadsNothingInFilter.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing in this filter'**
+  String get downloadsNothingInFilter;
+
+  /// No description provided for @downloadsRemoveFailedDetail.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove download failed: {detail}'**
+  String downloadsRemoveFailedDetail(Object detail);
+
+  /// No description provided for @downloadsTotalOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'{size} total'**
+  String downloadsTotalOnly(Object size);
+
+  /// No description provided for @downloadsTotalWithActive.
+  ///
+  /// In en, this message translates to:
+  /// **'{size} total · {active} downloading'**
+  String downloadsTotalWithActive(Object size, int active);
+
+  /// No description provided for @enrichDoneSummary.
+  ///
+  /// In en, this message translates to:
+  /// **'Done: {summary}'**
+  String enrichDoneSummary(Object summary);
+
+  /// No description provided for @libraryCouldntSaveEditsNothingWritten.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Couldn’t save edits for 1 song. Nothing was written.} other{Couldn’t save edits for {count} songs. Nothing was written.}}'**
+  String libraryCouldntSaveEditsNothingWritten(int count);
+
+  /// No description provided for @libraryCouldntSaveSongs.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Couldn’t save 1 song} other{Couldn’t save {count} songs}}'**
+  String libraryCouldntSaveSongs(int count);
+
+  /// No description provided for @libraryDuplicateGroupCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{groups, plural, =1{1 duplicate group} other{{groups} duplicate groups}}'**
+  String libraryDuplicateGroupCount(int groups);
+
+  /// No description provided for @libraryFieldListSeparator.
+  ///
+  /// In en, this message translates to:
+  /// **', '**
+  String get libraryFieldListSeparator;
+
+  /// No description provided for @libraryFieldsWritten.
+  ///
+  /// In en, this message translates to:
+  /// **'Fields written: {fields}'**
+  String libraryFieldsWritten(Object fields);
+
+  /// No description provided for @libraryScanCompleteWithFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'{failed, plural, =1{Scan complete: {checked} files checked, {unreadable} unreadable; 1 source couldn’t be opened} other{Scan complete: {checked} files checked, {unreadable} unreadable; {failed} sources couldn’t be opened}}'**
+  String libraryScanCompleteWithFailed(
+    Object checked,
+    Object unreadable,
+    int failed,
+  );
+
+  /// No description provided for @librarySongCountShort.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 song} other{{count} songs}}'**
+  String librarySongCountShort(int count);
+
+  /// No description provided for @libraryTracksInLibraryPeriod.
+  ///
+  /// In en, this message translates to:
+  /// **'{tracks, plural, =1{1 track in library.} other{{tracks} tracks in library.}}'**
+  String libraryTracksInLibraryPeriod(int tracks);
+
+  /// No description provided for @navPodcasts.
+  ///
+  /// In en, this message translates to:
+  /// **'Podcasts'**
+  String get navPodcasts;
+
+  /// No description provided for @nowPlayingArtistListSeparator.
+  ///
+  /// In en, this message translates to:
+  /// **', '**
+  String get nowPlayingArtistListSeparator;
+
+  /// No description provided for @nowPlayingCoverArtFor.
+  ///
+  /// In en, this message translates to:
+  /// **'Cover art for {title}'**
+  String nowPlayingCoverArtFor(Object title);
+
+  /// No description provided for @nowPlayingCoverArtForBy.
+  ///
+  /// In en, this message translates to:
+  /// **'Cover art for {title} by {artists}'**
+  String nowPlayingCoverArtForBy(Object title, Object artists);
+
+  /// No description provided for @nowPlayingSkipSilence.
+  ///
+  /// In en, this message translates to:
+  /// **'Skip silence'**
+  String get nowPlayingSkipSilence;
+
+  /// No description provided for @nowPlayingTranslateToLang.
+  ///
+  /// In en, this message translates to:
+  /// **'Translate to {lang} ({code})'**
+  String nowPlayingTranslateToLang(Object lang, Object code);
+
+  /// No description provided for @playerAddedToQueue.
+  ///
+  /// In en, this message translates to:
+  /// **'Added to queue'**
+  String get playerAddedToQueue;
+
+  /// No description provided for @playerAddedToQueueCount.
+  ///
+  /// In en, this message translates to:
+  /// **'Added to queue ({count} songs)'**
+  String playerAddedToQueueCount(int count);
+
+  /// No description provided for @playerDeletedTrack.
+  ///
+  /// In en, this message translates to:
+  /// **'Deleted track'**
+  String get playerDeletedTrack;
+
+  /// No description provided for @playerPlayingNext.
+  ///
+  /// In en, this message translates to:
+  /// **'Playing next'**
+  String get playerPlayingNext;
+
+  /// No description provided for @playerPlayingNextCount.
+  ///
+  /// In en, this message translates to:
+  /// **'Playing next ({count} songs)'**
+  String playerPlayingNextCount(int count);
+
+  /// No description provided for @playlistAddedTracksAlready.
+  ///
+  /// In en, this message translates to:
+  /// **'; {already} already in the playlist'**
+  String playlistAddedTracksAlready(int already);
+
+  /// No description provided for @playlistAddedTracksBase.
+  ///
+  /// In en, this message translates to:
+  /// **'Added {added} tracks to \"{name}\"'**
+  String playlistAddedTracksBase(int added, Object name);
+
+  /// No description provided for @playlistAddedTracksFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'; {failed} failed'**
+  String playlistAddedTracksFailed(int failed);
+
+  /// No description provided for @playlistCopiedExport.
+  ///
+  /// In en, this message translates to:
+  /// **'Copied {format} text ({n, plural, =1{1 entry} other{{n} entries}})'**
+  String playlistCopiedExport(Object format, int n);
+
+  /// No description provided for @playlistDetailReorderSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'{n, plural, =1{1 song · reorder with up/down} other{{n} songs · reorder with up/down}}'**
+  String playlistDetailReorderSubtitle(int n);
+
+  /// No description provided for @playlistEntryCountMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'\"{name}\" has {n, plural, =1{1 entry} other{{n} entries}}.'**
+  String playlistEntryCountMessage(Object name, int n);
+
+  /// No description provided for @playlistImportedSummary.
+  ///
+  /// In en, this message translates to:
+  /// **'Imported {matched, plural, =1{1 song} other{{matched} songs}} (of {total, plural, =1{1 entry} other{{total} entries}}).'**
+  String playlistImportedSummary(int matched, int total);
+
+  /// No description provided for @playlistImportedWithMissing.
+  ///
+  /// In en, this message translates to:
+  /// **'Imported {matched, plural, =1{1 song} other{{matched} songs}}; {missing, plural, =1{1 path} other{{missing} paths}} not matched (of {total, plural, =1{1 entry} other{{total} entries}}).'**
+  String playlistImportedWithMissing(int matched, int missing, int total);
+
+  /// No description provided for @playlistMediaServerCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{n, plural, =1{1 media server} other{{n} media servers}}'**
+  String playlistMediaServerCount(int n);
+
+  /// No description provided for @playlistMoreSongs.
+  ///
+  /// In en, this message translates to:
+  /// **'{n, plural, =1{1 more song…} other{{n} more songs…}}'**
+  String playlistMoreSongs(int n);
+
+  /// No description provided for @playlistPreviewMatches.
+  ///
+  /// In en, this message translates to:
+  /// **'Preview: {n, plural, =1{1 match} other{{n} matches}}'**
+  String playlistPreviewMatches(int n);
+
+  /// No description provided for @playlistSmartMatched.
+  ///
+  /// In en, this message translates to:
+  /// **'{n, plural, =1{Smart playlist · 1 match} other{Smart playlist · {n} matches}}'**
+  String playlistSmartMatched(int n);
+
+  /// No description provided for @playlistSmartMatchedCapped.
+  ///
+  /// In en, this message translates to:
+  /// **'Smart playlist · {n}+ matches'**
+  String playlistSmartMatchedCapped(int n);
+
+  /// No description provided for @playlistSongCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{n, plural, =1{1 song} other{{n} songs}}'**
+  String playlistSongCount(int n);
+
+  /// No description provided for @playlistSyncedFromServer.
+  ///
+  /// In en, this message translates to:
+  /// **'Synced {count, plural, =1{1 playlist} other{{count} playlists}} from \"{serverName}\"'**
+  String playlistSyncedFromServer(Object serverName, int count);
+
+  /// No description provided for @playlistSyncedFromServers.
+  ///
+  /// In en, this message translates to:
+  /// **'Synced {count, plural, =1{1 playlist} other{{count} playlists}} from servers'**
+  String playlistSyncedFromServers(int count);
+
+  /// No description provided for @playlistSyncedWithFailures.
+  ///
+  /// In en, this message translates to:
+  /// **'Synced {count, plural, =1{1 playlist} other{{count} playlists}} ({failedServers} failed)'**
+  String playlistSyncedWithFailures(int count, int failedServers);
+
+  /// No description provided for @pluginImportedRulesCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Imported 1 community rule} other{Imported {count} community rules}}'**
+  String pluginImportedRulesCount(int count);
+
+  /// No description provided for @pluginInstalledCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 plugin installed} other{{count} plugins installed}}'**
+  String pluginInstalledCount(int count);
+
+  /// No description provided for @podcastAlreadySubscribedCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} existing'**
+  String podcastAlreadySubscribedCount(int count);
+
+  /// No description provided for @podcastFailedCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} failed'**
+  String podcastFailedCount(int count);
+
+  /// No description provided for @podcastImportFailedCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} failed'**
+  String podcastImportFailedCount(int count);
+
+  /// No description provided for @podcastNewEpisodesCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} new'**
+  String podcastNewEpisodesCount(int count);
+
+  /// No description provided for @podcastRefreshedCount.
+  ///
+  /// In en, this message translates to:
+  /// **'Refreshed {count}'**
+  String podcastRefreshedCount(int count);
+
+  /// No description provided for @podcastSubscribedCount.
+  ///
+  /// In en, this message translates to:
+  /// **'Subscribed {count}'**
+  String podcastSubscribedCount(int count);
+
+  /// No description provided for @searchAppleDeveloperTokenHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter your Apple Music developer token; replace it when it expires.'**
+  String get searchAppleDeveloperTokenHint;
+
+  /// No description provided for @searchResultsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Search Results'**
+  String get searchResultsTitle;
+
+  /// No description provided for @searchSpotifyAccessTokenHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Use your Spotify Web API access token. Replace it when it expires.'**
+  String get searchSpotifyAccessTokenHint;
+
+  /// No description provided for @settingsConfidenceAutoApply.
+  ///
+  /// In en, this message translates to:
+  /// **'Confidence: {percent}% (Auto-apply)'**
+  String settingsConfidenceAutoApply(int percent);
+
+  /// No description provided for @settingsConfidenceReviewQueue.
+  ///
+  /// In en, this message translates to:
+  /// **'Confidence: {percent}% (Review queue)'**
+  String settingsConfidenceReviewQueue(int percent);
+
+  /// No description provided for @settingsDedupeMerged.
+  ///
+  /// In en, this message translates to:
+  /// **'Merged {groups} groups ({tracks} duplicates)'**
+  String settingsDedupeMerged(int groups, int tracks);
+
+  /// No description provided for @settingsDedupeMergedWithFp.
+  ///
+  /// In en, this message translates to:
+  /// **'Merged {groups} groups ({tracks} duplicates), fingerprinted {fingerprinted} files'**
+  String settingsDedupeMergedWithFp(int groups, int tracks, int fingerprinted);
+
+  /// No description provided for @settingsDlnaRunningOnPort.
+  ///
+  /// In en, this message translates to:
+  /// **'Running on port {port} · Cast from phones or UPnP apps to this device'**
+  String settingsDlnaRunningOnPort(Object port);
+
+  /// No description provided for @settingsDownloadsSummary.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} tracks · {size}'**
+  String settingsDownloadsSummary(int count, Object size);
+
+  /// No description provided for @settingsDownloadsSummaryActive.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} tracks · {size} · {active} active'**
+  String settingsDownloadsSummaryActive(int count, Object size, int active);
+
+  /// No description provided for @settingsFileCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{n, plural, =1{1 file} other{{n} files}}'**
+  String settingsFileCount(int n);
+
+  /// No description provided for @settingsLangZhCn.
+  ///
+  /// In en, this message translates to:
+  /// **'Simplified Chinese'**
+  String get settingsLangZhCn;
+
+  /// No description provided for @settingsLangZhTw.
+  ///
+  /// In en, this message translates to:
+  /// **'Traditional Chinese'**
+  String get settingsLangZhTw;
+
+  /// No description provided for @settingsLocalServerRunningIdle.
+  ///
+  /// In en, this message translates to:
+  /// **'Running · 127.0.0.1:{port} · idle {idleSecs}s'**
+  String settingsLocalServerRunningIdle(Object port, Object idleSecs);
+
+  /// No description provided for @settingsLocalServerStarted.
+  ///
+  /// In en, this message translates to:
+  /// **'Local inference server started'**
+  String get settingsLocalServerStarted;
+
+  /// No description provided for @settingsLocalServerStartedPort.
+  ///
+  /// In en, this message translates to:
+  /// **'Local inference server started (127.0.0.1:{port})'**
+  String settingsLocalServerStartedPort(Object port);
+
+  /// No description provided for @settingsLowMemoryWarning.
+  ///
+  /// In en, this message translates to:
+  /// **'Device memory is limited. Running Hy-MT3 1.8B locally recommends > 4 GB RAM; consider a remote OpenAI-compatible or LAN Ollama endpoint to avoid OOM.'**
+  String get settingsLowMemoryWarning;
+
+  /// No description provided for @settingsLowMemoryWarningMb.
+  ///
+  /// In en, this message translates to:
+  /// **'Device memory is limited ({ramMb} MB). Running Hy-MT3 1.8B locally recommends > 4 GB RAM; consider a remote OpenAI-compatible or LAN Ollama endpoint to avoid OOM.'**
+  String settingsLowMemoryWarningMb(Object ramMb);
+
+  /// No description provided for @settingsOfflineModelLanguagesRam.
+  ///
+  /// In en, this message translates to:
+  /// **'102 languages · Rec. RAM ≥ {ramGb} GB'**
+  String settingsOfflineModelLanguagesRam(Object ramGb);
+
+  /// No description provided for @settingsScrobbleQueueEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'Queue empty'**
+  String get settingsScrobbleQueueEmpty;
+
+  /// No description provided for @settingsScrobbleQueued.
+  ///
+  /// In en, this message translates to:
+  /// **'{n} queued'**
+  String settingsScrobbleQueued(int n);
+
+  /// No description provided for @settingsSourcesCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{n, plural, =1{1 source} other{{n} sources}}'**
+  String settingsSourcesCount(int n);
+
+  /// No description provided for @settingsTrackCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{n, plural, =1{1 track} other{{n} tracks}}'**
+  String settingsTrackCount(int n);
+
+  /// No description provided for @sourcesAudioFilesHere.
+  ///
+  /// In en, this message translates to:
+  /// **'{n} audio files here'**
+  String sourcesAudioFilesHere(int n);
+
+  /// No description provided for @sourcesFoundDevices.
+  ///
+  /// In en, this message translates to:
+  /// **'{n, plural, =1{Found 1 device} other{Found {n} devices}}'**
+  String sourcesFoundDevices(int n);
+
+  /// No description provided for @sourcesNoAudioFilesHere.
+  ///
+  /// In en, this message translates to:
+  /// **'No audio files here'**
+  String get sourcesNoAudioFilesHere;
+
+  /// No description provided for @statsUncategorized.
+  ///
+  /// In en, this message translates to:
+  /// **'Uncategorized'**
+  String get statsUncategorized;
 }
 
 class _AppLocalizationsDelegate

@@ -23,8 +23,7 @@ abstract final class SettingsStrings {
   static String get advancedHint => L10n.arb.settingsAdvancedHint;
   static String get pluginsHint => L10n.arb.settingsPluginsHint;
   static String get aboutHint => L10n.arb.settingsAboutHint;
-  static String sourcesCount(int n) =>
-      L10n.tr('$n 个音源', n == 1 ? '1 source' : '$n sources');
+  static String sourcesCount(int n) => L10n.arb.settingsSourcesCount(n);
   static String get sourcesNone => L10n.arb.settingsSourcesNone;
   static String get setupTitle => L10n.arb.settingsSetupTitle;
   static String get setupBody => L10n.arb.settingsSetupBody;
@@ -62,13 +61,8 @@ abstract final class SettingsStrings {
       L10n.arb.settingsUsbStatusOldAndroid(sdk);
   static String usbStatusUnsupported(String device) =>
       L10n.arb.settingsUsbStatusUnsupported(device);
-  static String usbStatusFormatFallback(
-    String device,
-    String format,
-  ) => L10n.tr(
-    '$device 不支持本曲格式（$format），本曲使用普通输出',
-    '$device does not support this track\'s format ($format); using normal output for it',
-  );
+  static String usbStatusFormatFallback(String device, String format) =>
+      L10n.arb.settingsDoesNotSupportThisTracks(device, format);
   static String usbStatusReady(String device) =>
       L10n.arb.settingsUsbStatusReady(device);
   static String usbStatusActive(String device, String format) =>
@@ -205,18 +199,10 @@ abstract final class SettingsStrings {
   static String get unifiedMergeFingerprintHint =>
       L10n.arb.settingsUnifiedMergeFingerprintHint;
   static String get unifiedMergeRunning => L10n.arb.settingsUnifiedMergeRunning;
-  static String unifiedMergeDone(
-    int groups,
-    int tracks,
-    int fingerprinted,
-  ) => L10n.tr(
-    fingerprinted > 0
-        ? '已合并 $groups 组（$tracks 条冗余记录），计算 $fingerprinted 个音频指纹'
-        : '已合并 $groups 组（$tracks 条冗余记录）',
-    fingerprinted > 0
-        ? 'Merged $groups groups ($tracks duplicates), fingerprinted $fingerprinted files'
-        : 'Merged $groups groups ($tracks duplicates)',
-  );
+  static String unifiedMergeDone(int groups, int tracks, int fingerprinted) =>
+      fingerprinted > 0
+      ? L10n.arb.settingsDedupeMergedWithFp(groups, tracks, fingerprinted)
+      : L10n.arb.settingsDedupeMerged(groups, tracks);
   static String get unifiedMergeNone => L10n.arb.settingsUnifiedMergeNone;
 
   static String get storageSection => L10n.arb.settingsStorageSection;
@@ -253,10 +239,8 @@ abstract final class SettingsStrings {
       L10n.arb.settingsStorageConfirmOfflineTitle;
   static String get storageConfirmOfflineBody =>
       L10n.arb.settingsStorageConfirmOfflineBody;
-  static String storageTracksCount(int n) =>
-      L10n.tr('$n 首曲目', n == 1 ? '1 track' : '$n tracks');
-  static String storageFilesCount(int n) =>
-      L10n.tr('$n 个文件', n == 1 ? '1 file' : '$n files');
+  static String storageTracksCount(int n) => L10n.arb.settingsTrackCount(n);
+  static String storageFilesCount(int n) => L10n.arb.settingsFileCount(n);
   static String storageMemoryCacheHint(String mem) =>
       L10n.arb.settingsStorageMemoryCacheHint(mem);
   static String get storageRefresh => L10n.arb.settingsStorageRefresh;
@@ -277,19 +261,16 @@ abstract final class SettingsStrings {
   static String pendingCount(int n) => L10n.arb.settingsPendingCount(n);
   static String get downloads => L10n.arb.settingsDownloads;
   static String get downloadsHint => L10n.arb.settingsDownloadsHint;
-  static String downloadsSummary(int count, String size, int active) => L10n.tr(
-    '$count 首 · $size${active > 0 ? ' · $active 首下载中' : ''}',
-    '$count tracks · $size${active > 0 ? ' · $active active' : ''}',
-  );
+  static String downloadsSummary(int count, String size, int active) =>
+      active > 0
+      ? L10n.arb.settingsDownloadsSummaryActive(count, size, active)
+      : L10n.arb.settingsDownloadsSummary(count, size);
 
   static String get plugins => L10n.arb.settingsPlugins;
   static String get pluginsManage => L10n.arb.settingsPluginsManage;
   static String get pluginsEmpty => L10n.arb.settingsPluginsEmpty;
   static String get pluginLoadFailed => L10n.arb.settingsPluginLoadFailed;
-  static String pluginsInstalled(int n) => L10n.tr(
-    '已安装 $n 个插件',
-    n == 1 ? '1 plugin installed' : '$n plugins installed',
-  );
+  static String pluginsInstalled(int n) => L10n.arb.pluginInstalledCount(n);
 
   static String get scrobbling => L10n.arb.settingsScrobbling;
   static String get scrobbleEnable => L10n.arb.settingsScrobbleEnable;
@@ -320,8 +301,9 @@ abstract final class SettingsStrings {
       L10n.arb.settingsScrobbleNotConfigured;
   static String get scrobbleDisabled => L10n.arb.settingsScrobbleDisabled;
   static String get scrobbleReady => L10n.arb.settingsScrobbleReady;
-  static String scrobbleQueue(int n) =>
-      L10n.tr(n > 0 ? '待补报 $n 条' : '队列为空', n > 0 ? '$n queued' : 'Queue empty');
+  static String scrobbleQueue(int n) => n > 0
+      ? L10n.arb.settingsScrobbleQueued(n)
+      : L10n.arb.settingsScrobbleQueueEmpty;
   static String get scrobbleLastSuccess => L10n.arb.settingsScrobbleLastSuccess;
 
   static String get backup => L10n.arb.settingsBackup;

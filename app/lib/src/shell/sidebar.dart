@@ -82,7 +82,7 @@ class LekisSidebar extends StatelessWidget {
                       horizontal: LekisSpacing.xl,
                     ),
                     child: Text(
-                      context.l10n.pick('浏览', 'BROWSE'),
+                      context.l10n.arb.shellBrowse,
                       style:
                           desktop?.sectionHeader ??
                           text.labelSmall?.copyWith(

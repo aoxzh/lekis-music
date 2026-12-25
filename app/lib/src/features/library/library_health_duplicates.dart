@@ -66,31 +66,13 @@ class _DuplicatesHeader extends StatelessWidget {
       child: SettingsTile(
         icon: Icons.content_copy_rounded,
         title: groups == null
-            ? L10n.tr('正在统计重复歌曲…', 'Counting duplicates…')
-            : L10n.tr(
-                '发现 $groups 组重复',
-                groups == 1 ? '1 duplicate group' : '$groups duplicate groups',
-              ),
+            ? L10n.arb.libraryCountingDuplicates
+            : L10n.arb.libraryDuplicateGroupCount(groups),
         subtitle: Text(
           [
-            if (tracks != null)
-              L10n.tr(
-                '资料库共 $tracks 首曲目。',
-                tracks == 1
-                    ? '1 track in library.'
-                    : '$tracks tracks in library.',
-              ),
-            L10n.tr(
-              '按规范化后的标题、艺人、专辑和 ±2 秒时长匹配；同一组出现多个 '
-                  'MusicBrainz 录音 ID 时视为不同录音。',
-              'Matched by normalized title, artist, album and duration (±2 s). '
-                  'Different MusicBrainz recording IDs in a group count as different recordings.',
-            ),
-            L10n.tr(
-              '建议保留无损、采样率 / 位深 / 比特率更高、文件更大的版本；不会自动删除任何文件。',
-              'Keep the lossless version with the higher sample rate, bit depth or bitrate '
-                  'and larger file. Nothing is deleted automatically.',
-            ),
+            if (tracks != null) L10n.arb.libraryTracksInLibraryPeriod(tracks),
+            L10n.arb.libraryMatchedByNormalizedTitleArtist,
+            L10n.arb.libraryKeepTheLosslessVersionWith,
           ].join('\n'),
         ),
       ),
@@ -149,7 +131,7 @@ class _DuplicateGroupRowState extends ConsumerState<_DuplicateGroupRow> {
               children: [
                 if (keep != null) ...[
                   Text(
-                    l10n.pick('保留版本：', 'Keeping:'),
+                    l10n.arb.libraryKeeping,
                     style: text.labelMedium?.copyWith(
                       color: colors.accent,
                       fontWeight: FontWeight.w600,
@@ -167,9 +149,9 @@ class _DuplicateGroupRowState extends ConsumerState<_DuplicateGroupRow> {
                   const SizedBox(height: LekisSpacing.md),
                 ],
                 Text(
-                  l10n.pick(
-                    '将移除以下 ${targets.length} 个低音质版本（约 ${formatBytes(totalBytes)}）：',
-                    'Will remove ${targets.length} lower-quality copies (~${formatBytes(totalBytes)}):',
+                  l10n.arb.libraryWillRemoveLowerQualityCopies(
+                    targets.length,
+                    formatBytes(totalBytes),
                   ),
                   style: text.labelMedium?.copyWith(
                     color: colors.danger,
@@ -210,7 +192,7 @@ class _DuplicateGroupRowState extends ConsumerState<_DuplicateGroupRow> {
             actions: [
               TextButton(
                 onPressed: () => Navigator.of(context).pop(false),
-                child: Text(l10n.pick('取消', 'Cancel')),
+                child: Text(l10n.arb.actionCancel),
               ),
               FilledButton(
                 key: const ValueKey('duplicate.delete-confirm'),
@@ -321,7 +303,7 @@ class _DuplicateGroupRowState extends ConsumerState<_DuplicateGroupRow> {
       }
     }
     final title = group.title.trim().isEmpty
-        ? l10n.pick('未知标题', 'Unknown Title')
+        ? l10n.arb.libraryUnknownTitle
         : group.title;
     final artist = group.artistLine.trim().isEmpty
         ? l10n.unknownArtist
@@ -330,11 +312,11 @@ class _DuplicateGroupRowState extends ConsumerState<_DuplicateGroupRow> {
     final parts = <String>[
       artist,
       if (album != null && album.isNotEmpty) album,
-      l10n.pick('${group.tracks.length} 个版本', '${group.tracks.length} copies'),
+      l10n.arb.libraryCopies(group.tracks.length),
       if (alreadyUnified) UnifiedStrings.alreadyMerged,
     ];
     if (keep != null && keep.format != null) {
-      parts.add(l10n.pick('建议保留 ${keep.format}', 'Keep ${keep.format}'));
+      parts.add(l10n.arb.libraryKeep(keep.format!));
     }
     return ExpansionTile(
       shape: const Border(),
@@ -516,9 +498,7 @@ class _DuplicateVersionRow extends ConsumerWidget {
                     runSpacing: LekisSpacing.xs,
                     children: [
                       Text(
-                        keep
-                            ? L10n.tr('建议保留', 'Keep')
-                            : L10n.tr('建议删除', 'Remove'),
+                        keep ? L10n.arb.libraryKeep2 : L10n.arb.libraryRemove,
                         style: theme.textTheme.labelMedium?.copyWith(
                           color: keep ? colors.accent : colors.onSurfaceVariant,
                           fontWeight: FontWeight.w600,
@@ -555,7 +535,7 @@ class _DuplicateVersionRow extends ConsumerWidget {
                 icon: Icon(Icons.delete_outline_rounded, color: colors.danger),
               ),
             IconButton(
-              tooltip: context.l10n.pick('播放这个版本', 'Play this copy'),
+              tooltip: context.l10n.arb.libraryPlayThisCopy,
               onPressed: () => ref.read(playerActionsProvider).playTracks([
                 track.trackId.toInt(),
               ]),
@@ -578,12 +558,9 @@ class _EmptyDuplicates extends StatelessWidget {
       child: LekisEmptyState(
         mascot: LekisMascotPose.thumbsUp,
         mascotSize: 112,
-        eyebrow: L10n.tr('重复歌曲', 'Duplicates'),
-        title: L10n.tr('没有发现重复歌曲', 'No Duplicates Found'),
-        message: L10n.tr(
-          '标签越完整，检测越准确。修改标签后回到这里按刷新重新统计；不会读取或修改音频文件。',
-          'Better tags mean better matches. After editing tags, come back and refresh to recount. Audio files are never read or changed.',
-        ),
+        eyebrow: L10n.arb.libraryDuplicates,
+        title: L10n.arb.libraryNoDuplicatesFound,
+        message: L10n.arb.libraryBetterTagsMeanBetterMatches,
       ),
     );
   }

@@ -133,14 +133,9 @@ class LibraryEmptyState extends StatelessWidget {
     final l10n = context.l10n;
     return LekisEmptyState(
       mascot: mascot,
-      eyebrow: l10n.pick('开始使用', 'Get Started'),
-      title: title ?? l10n.pick('资料库还是空的', 'Your Library Is Empty'),
-      message:
-          message ??
-          l10n.pick(
-            '在“音源”里添加本地文件夹、NAS 共享或媒体服务器，Lekis 会自动建立索引。',
-            'Add a local folder, NAS share, or media server in Sources and Lekis will index it automatically.',
-          ),
+      eyebrow: l10n.arb.libraryGetStarted,
+      title: title ?? l10n.arb.libraryYourLibraryIsEmpty,
+      message: message ?? l10n.arb.libraryAddALocalFolderNas,
       action: Wrap(
         alignment: WrapAlignment.center,
         spacing: LekisSpacing.sm,
@@ -149,7 +144,7 @@ class LibraryEmptyState extends StatelessWidget {
           FilledButton.icon(
             onPressed: () => AppShell.openAddSource(context),
             icon: const Icon(Icons.add_rounded),
-            label: Text(l10n.pick('添加音源', 'Add Source')),
+            label: Text(l10n.arb.sourcesAddSource),
           ),
           const AutoScanLocalMusicButton(filled: true),
           OutlinedButton.icon(
@@ -179,7 +174,7 @@ class LoadErrorView extends StatelessWidget {
     final detail = error is CoreError
         ? (kDebugMode
               ? '${(error as CoreError).kind.name}: ${(error as CoreError).detail}'
-              : l10n.pick('核心返回了错误', 'Core returned an error'))
+              : l10n.arb.libraryCoreReturnedAnError)
         : '$error';
     debugPrint('load failed: $detail');
     return Center(
@@ -195,7 +190,7 @@ class LoadErrorView extends StatelessWidget {
             ),
             const SizedBox(height: LekisSpacing.md),
             Text(
-              l10n.pick('加载失败', 'Load Failed'),
+              l10n.arb.libraryLoadFailed,
               style: Theme.of(context).textTheme.titleMedium,
             ),
             const SizedBox(height: LekisSpacing.xs),
@@ -211,7 +206,7 @@ class LoadErrorView extends StatelessWidget {
               const SizedBox(height: LekisSpacing.md),
               OutlinedButton(
                 onPressed: onRetry,
-                child: Text(l10n.pick('重试', 'Retry')),
+                child: Text(l10n.arb.actionRetry),
               ),
             ],
           ],

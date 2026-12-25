@@ -131,11 +131,7 @@ class GenreDetailPage extends ConsumerWidget {
         messenger
           ..hideCurrentSnackBar()
           ..showSnackBar(
-            SnackBar(
-              content: Text(
-                l10n.pick('获取流派歌曲失败：$e', 'Failed to load genre songs: $e'),
-              ),
-            ),
+            SnackBar(content: Text(l10n.arb.libraryFailedToLoadGenreSongs(e))),
           );
         return;
       }
@@ -160,7 +156,7 @@ class GenreDetailPage extends ConsumerWidget {
               const SizedBox(width: LekisSpacing.sm),
               IconButton(
                 key: const ValueKey('genre-download-all'),
-                tooltip: context.l10n.pick('下载全部歌曲', 'Download All Songs'),
+                tooltip: context.l10n.arb.libraryDownloadAllSongs,
                 onPressed: downloadAll,
                 icon: const Icon(Icons.download_for_offline_outlined),
               ),

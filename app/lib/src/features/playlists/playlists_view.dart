@@ -73,7 +73,7 @@ class PlaylistsView extends ConsumerWidget {
   Future<void> _createFolder(BuildContext context, WidgetRef ref) async {
     final name = await askPlaylistName(
       context,
-      title: context.l10n.pick('新建歌单文件夹', 'New playlist folder'),
+      title: context.l10n.arb.playlistNewPlaylistFolder,
       confirm: PlaylistStrings.create,
     );
     if (name == null || !context.mounted) return;
@@ -92,7 +92,7 @@ class PlaylistsView extends ConsumerWidget {
   ) async {
     final name = await askPlaylistName(
       context,
-      title: context.l10n.pick('重命名文件夹', 'Rename folder'),
+      title: context.l10n.arb.playlistRenameFolder,
       initial: folder.name,
       confirm: PlaylistStrings.save,
     );
@@ -128,12 +128,12 @@ class PlaylistsView extends ConsumerWidget {
     const rootSentinel = '__root__';
     final picked = await showLekisActionList<String>(
       context,
-      title: context.l10n.pick('移动到文件夹', 'Move to folder'),
+      title: context.l10n.arb.playlistMoveToFolder,
       actions: [
         LekisMenuAction(
           rootSentinel,
           Icons.folder_off_outlined,
-          context.l10n.pick('根目录（移出文件夹）', 'Root (no folder)'),
+          context.l10n.arb.playlistRootNoFolder,
           enabled: playlist.folderUid != null,
         ),
         for (final folder in folders)
@@ -202,9 +202,7 @@ class PlaylistsView extends ConsumerWidget {
                       ),
                     ),
                     icon: const Icon(Icons.public_rounded),
-                    label: Text(
-                      context.l10n.pick('在线歌单与榜单', 'Online collections'),
-                    ),
+                    label: Text(context.l10n.arb.playlistOnlineCollections),
                   ),
                   OutlinedButton.icon(
                     onPressed: () => _create(context, ref, smart: false),
@@ -219,7 +217,7 @@ class PlaylistsView extends ConsumerWidget {
                   OutlinedButton.icon(
                     onPressed: () => _createFolder(context, ref),
                     icon: const Icon(Icons.create_new_folder_outlined),
-                    label: Text(context.l10n.pick('新建文件夹', 'New folder')),
+                    label: Text(context.l10n.arb.playlistNewFolder),
                   ),
                   OutlinedButton.icon(
                     onPressed: () => _import(context, ref),
@@ -229,12 +227,7 @@ class PlaylistsView extends ConsumerWidget {
                   OutlinedButton.icon(
                     onPressed: () => _importExternal(context, ref),
                     icon: const Icon(Icons.library_add_rounded),
-                    label: Text(
-                      context.l10n.pick(
-                        '导入 iTunes / Spotify',
-                        'Import iTunes / Spotify',
-                      ),
-                    ),
+                    label: Text(context.l10n.arb.playlistImportItunesSpotify),
                   ),
                   if (mediaServers.isNotEmpty)
                     OutlinedButton.icon(
@@ -411,7 +404,7 @@ class _PlaylistFolderGroup extends StatelessWidget {
           children: [
             LekisActionMenuButton<String>(
               title: folder.name,
-              tooltip: context.l10n.pick('文件夹操作', 'Folder actions'),
+              tooltip: context.l10n.arb.playlistFolderActions,
               compact: true,
               onSelected: (value) {
                 switch (value) {
@@ -449,7 +442,7 @@ class _PlaylistFolderGroup extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.symmetric(vertical: LekisSpacing.sm),
               child: Text(
-                context.l10n.pick('文件夹内暂无歌单', 'No playlists in this folder'),
+                context.l10n.arb.playlistNoPlaylistsInThisFolder,
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: colors.onSurfaceVariant,
                 ),
@@ -552,7 +545,7 @@ class _PlaylistTile extends StatelessWidget {
               LekisMenuAction(
                 'move-folder',
                 Icons.drive_file_move_outlined,
-                context.l10n.pick('移动到文件夹', 'Move to folder'),
+                context.l10n.arb.playlistMoveToFolder,
               ),
             if (onEditRules != null)
               LekisMenuAction(

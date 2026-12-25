@@ -264,7 +264,7 @@ class _Header extends StatelessWidget {
               ),
             ),
             IconButton(
-              tooltip: l10n.pick('自动扫描本机音乐', 'Auto-scan local music'),
+              tooltip: l10n.arb.sourcesAutoScanLocalMusic2,
               constraints: const BoxConstraints(
                 minWidth: LekisSizes.touchTargetMin,
                 minHeight: LekisSizes.touchTargetMin,

@@ -259,8 +259,8 @@ class _MiniPlayerViewState extends ConsumerState<MiniPlayerView> {
               key: MiniPlayerView.coverToggleKey,
               size: utilBtnSize,
               tooltip: panorama
-                  ? l10n.pick('切回方形封面', 'Show square cover')
-                  : l10n.pick('展开封面全景', 'Show panoramic cover'),
+                  ? l10n.arb.miniPlayerShowSquareCover
+                  : l10n.arb.miniPlayerShowPanoramicCover,
               foreground: panorama ? accent : fgMuted,
               active: panorama,
               activeColor: accent,
@@ -305,8 +305,8 @@ class _MiniPlayerViewState extends ConsumerState<MiniPlayerView> {
                 key: MiniPlayerView.loveKey,
                 size: 28,
                 tooltip: track?.loved == true
-                    ? l10n.pick('取消喜欢', 'Remove from Liked')
-                    : l10n.pick('喜欢', 'Like'),
+                    ? l10n.arb.miniPlayerRemoveFromLiked
+                    : l10n.arb.libraryLike,
                 foreground: track?.loved == true
                     ? const Color(0xFFFF4D6D)
                     : fgMuted,
@@ -379,10 +379,9 @@ class _MiniPlayerViewState extends ConsumerState<MiniPlayerView> {
                 key: MiniPlayerView.muteKey,
                 size: 28,
                 tooltip: volume <= 0.001
-                    ? l10n.pick('取消静音（滚轮调音量）', 'Unmute (scroll to adjust)')
-                    : l10n.pick(
-                        '静音 · ${(volume * 100).round()}%（滚轮调音量）',
-                        'Mute · ${(volume * 100).round()}% (scroll to adjust)',
+                    ? l10n.arb.miniPlayerUnmuteScrollToAdjust
+                    : l10n.arb.miniPlayerMuteScrollToAdjust(
+                        (volume * 100).round(),
                       ),
                 foreground: volume <= 0.001 ? accent : fgMuted,
                 onPressed: () {

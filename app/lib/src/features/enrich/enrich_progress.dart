@@ -207,37 +207,27 @@ class EnrichProgressBanner extends ConsumerWidget {
     final String headline;
     if (progress.running) {
       final actionName = switch (progress.scope) {
-        EnrichScope.all => l10n.pick('正在补全封面和歌词', 'Fetching artwork & lyrics'),
-        EnrichScope.artwork => l10n.pick('正在补全缺失封面', 'Fetching missing covers'),
-        EnrichScope.lyrics => l10n.pick('正在补全缺失歌词', 'Fetching missing lyrics'),
+        EnrichScope.all => l10n.arb.enrichFetchingArtworkLyrics2,
+        EnrichScope.artwork => l10n.arb.enrichFetchingMissingCovers,
+        EnrichScope.lyrics => l10n.arb.enrichFetchingMissingLyrics2,
       };
       headline = '$actionName · ${progress.completed} / ${progress.total}';
     } else if (progress.cancelled) {
-      headline = l10n.pick(
-        '已取消补全（完成 ${progress.completed} / ${progress.total}）',
-        'Enrichment cancelled (${progress.completed} / ${progress.total})',
+      headline = l10n.arb.enrichEnrichmentCancelled(
+        progress.completed,
+        progress.total,
       );
     } else if (progress.error != null) {
       headline = '${EnrichActionStrings.failed}：${progress.error}';
     } else {
       final summaryParts = [
         if (progress.autoApplied > 0)
-          l10n.pick(
-            '已自动补全 ${progress.autoApplied} 项',
-            'Applied ${progress.autoApplied}',
-          ),
-        if (progress.queued > 0)
-          l10n.pick('${progress.queued} 项待确认', '${progress.queued} to review'),
+          l10n.arb.enrichApplied2(progress.autoApplied),
+        if (progress.queued > 0) l10n.arb.enrichToReview(progress.queued),
       ];
       headline = summaryParts.isEmpty
-          ? l10n.pick(
-              '补全完成（已检查 ${progress.completed} 项，暂未找到新结果）',
-              'Done (${progress.completed} checked, no new matches)',
-            )
-          : l10n.pick(
-              '补全完成：${summaryParts.join('，')}',
-              'Done: ${summaryParts.join(', ')}',
-            );
+          ? l10n.arb.enrichDoneCheckedNoNewMatches(progress.completed)
+          : l10n.arb.enrichDoneSummary(summaryParts.join(l10n.arb.enrichtext));
     }
 
     final String? detail;
@@ -247,12 +237,8 @@ class EnrichProgressBanner extends ConsumerWidget {
             progress.currentTitle!.trim().isNotEmpty)
           progress.currentTitle!.trim(),
         if (progress.autoApplied > 0)
-          l10n.pick(
-            '已应用 ${progress.autoApplied}',
-            'Applied ${progress.autoApplied}',
-          ),
-        if (progress.queued > 0)
-          l10n.pick('待确认 ${progress.queued}', 'Review ${progress.queued}'),
+          l10n.arb.enrichApplied3(progress.autoApplied),
+        if (progress.queued > 0) l10n.arb.enrichReview2(progress.queued),
       ];
       detail = bits.isEmpty ? null : bits.join(' · ');
     } else {
@@ -337,7 +323,7 @@ class EnrichProgressBanner extends ConsumerWidget {
                         child: Text(EnrichActionStrings.review),
                       ),
                     IconButton(
-                      tooltip: l10n.pick('关闭', 'Dismiss'),
+                      tooltip: l10n.arb.enrichDismiss,
                       visualDensity: VisualDensity.compact,
                       onPressed: () =>
                           ref.read(enrichProgressProvider.notifier).dismiss(),

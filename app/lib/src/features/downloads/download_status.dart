@@ -8,24 +8,10 @@ import 'package:lekis/src/bridge/dto.dart';
 import 'package:lekis/src/theme/tokens.dart';
 import 'package:material_ui/material_ui.dart';
 
-void _showFailure(
-  BuildContext context,
-  String zhAction,
-  String enAction,
-  Object error,
-) {
+void _showFailure(BuildContext context, String message) {
   ScaffoldMessenger.of(context)
     ..hideCurrentSnackBar()
-    ..showSnackBar(
-      SnackBar(
-        content: Text(
-          context.l10n.pick(
-            '$zhAction失败：${describeCoreError(error)}',
-            '$enAction failed: ${describeCoreError(error)}',
-          ),
-        ),
-      ),
-    );
+    ..showSnackBar(SnackBar(content: Text(message)));
 }
 
 Future<void> startDownload(
@@ -36,7 +22,12 @@ Future<void> startDownload(
   try {
     await ref.read(downloadsProvider.notifier).downloadTrack(trackId);
   } catch (e) {
-    if (context.mounted) _showFailure(context, '下载', 'Download', e);
+    if (context.mounted) {
+      _showFailure(
+        context,
+        context.l10n.arb.downloadsDownloadFailedDetail(describeCoreError(e)),
+      );
+    }
   }
 }
 
@@ -49,7 +40,12 @@ Future<void> startDownloads(
   try {
     await ref.read(downloadsProvider.notifier).downloadTracks(trackIds);
   } catch (e) {
-    if (context.mounted) _showFailure(context, '下载', 'Download', e);
+    if (context.mounted) {
+      _showFailure(
+        context,
+        context.l10n.arb.downloadsDownloadFailedDetail(describeCoreError(e)),
+      );
+    }
   }
 }
 
@@ -61,17 +57,22 @@ Future<void> removeDownload(
   try {
     await ref.read(downloadsProvider.notifier).removeDownload(trackId);
   } catch (e) {
-    if (context.mounted) _showFailure(context, '删除下载', 'Remove download', e);
+    if (context.mounted) {
+      _showFailure(
+        context,
+        context.l10n.arb.downloadsRemoveFailedDetail(describeCoreError(e)),
+      );
+    }
   }
 }
 
 /// 曲目菜单里的下载动作文案。
 String downloadMenuLabel(OfflineStateDto? state) => switch (state) {
-  null => L10n.tr('下载', 'Download'),
-  OfflineStateDto.queued => L10n.tr('开始下载', 'Start Download'),
-  OfflineStateDto.downloading => L10n.tr('取消下载', 'Cancel Download'),
-  OfflineStateDto.ready => L10n.tr('删除下载', 'Remove Download'),
-  OfflineStateDto.failed => L10n.tr('重试下载', 'Retry Download'),
+  null => L10n.arb.downloadsDownload,
+  OfflineStateDto.queued => L10n.arb.downloadsStartDownload,
+  OfflineStateDto.downloading => L10n.arb.downloadsCancelDownload,
+  OfflineStateDto.ready => L10n.arb.downloadsRemoveDownload,
+  OfflineStateDto.failed => L10n.arb.downloadsRetryDownload,
 };
 
 /// 执行菜单动作：未下载 / 失败 / 排队 → 开始；下载中 / 已下载 → 删除。
@@ -112,7 +113,7 @@ class CompactDownloadProgress extends ConsumerWidget {
       return Padding(
         padding: const EdgeInsets.only(right: LekisSpacing.xs),
         child: Tooltip(
-          message: l10n.pick('已离线缓存', 'Downloaded for offline'),
+          message: l10n.arb.downloadsDownloadedForOffline,
           child: Icon(
             Icons.offline_pin_rounded,
             key: downloadedIconKey,
@@ -128,11 +129,8 @@ class CompactDownloadProgress extends ConsumerWidget {
       padding: const EdgeInsets.only(right: LekisSpacing.xs),
       child: Tooltip(
         message: progress == null
-            ? l10n.pick('正在下载', 'Downloading')
-            : l10n.pick(
-                '正在下载 ${(progress * 100).round()}%',
-                'Downloading ${(progress * 100).round()}%',
-              ),
+            ? l10n.arb.downloadsDownloading
+            : l10n.arb.downloadsDownloading2((progress * 100).round()),
         child: SizedBox.square(
           dimension: 16,
           child: CircularProgressIndicator(
@@ -174,7 +172,7 @@ class TrackDownloadButton extends ConsumerWidget {
     switch (state) {
       case null:
         return IconButton(
-          tooltip: l10n.pick('下载', 'Download'),
+          tooltip: l10n.arb.downloadsDownload,
           visualDensity: VisualDensity.compact,
           constraints: constraints,
           padding: EdgeInsets.zero,
@@ -187,7 +185,7 @@ class TrackDownloadButton extends ConsumerWidget {
         );
       case OfflineStateDto.queued:
         return IconButton(
-          tooltip: l10n.pick('开始下载', 'Start Download'),
+          tooltip: l10n.arb.downloadsStartDownload,
           visualDensity: VisualDensity.compact,
           constraints: constraints,
           padding: EdgeInsets.zero,
@@ -200,7 +198,7 @@ class TrackDownloadButton extends ConsumerWidget {
         );
       case OfflineStateDto.downloading:
         return IconButton(
-          tooltip: l10n.pick('取消下载', 'Cancel Download'),
+          tooltip: l10n.arb.downloadsCancelDownload,
           visualDensity: VisualDensity.compact,
           constraints: constraints,
           padding: EdgeInsets.zero,
@@ -223,7 +221,7 @@ class TrackDownloadButton extends ConsumerWidget {
         );
       case OfflineStateDto.ready:
         return IconButton(
-          tooltip: l10n.pick('已下载', 'Downloaded'),
+          tooltip: l10n.arb.downloadsDownloaded,
           visualDensity: VisualDensity.compact,
           constraints: constraints,
           padding: EdgeInsets.zero,
@@ -232,7 +230,7 @@ class TrackDownloadButton extends ConsumerWidget {
         );
       case OfflineStateDto.failed:
         return IconButton(
-          tooltip: l10n.pick('重试下载', 'Retry Download'),
+          tooltip: l10n.arb.downloadsRetryDownload,
           visualDensity: VisualDensity.compact,
           constraints: constraints,
           padding: EdgeInsets.zero,
@@ -262,8 +260,8 @@ class BatchDownloadButton extends ConsumerWidget {
     final allReady = trackIds.isNotEmpty && trackIds.every(ready.contains);
     return IconButton(
       tooltip: allReady
-          ? l10n.pick('已全部下载', 'All Downloaded')
-          : (tooltip ?? l10n.pick('下载全部', 'Download All')),
+          ? l10n.arb.downloadsAllDownloaded
+          : (tooltip ?? l10n.arb.downloadsDownloadAll),
       onPressed: allReady ? null : () => startDownloads(context, ref, trackIds),
       icon: Icon(
         allReady

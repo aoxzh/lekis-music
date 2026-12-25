@@ -41,8 +41,8 @@ class LovedButton extends ConsumerWidget {
         initialLoved;
     return IconButton(
       tooltip: loved
-          ? context.l10n.pick('取消喜欢', 'Unlike')
-          : context.l10n.pick('喜欢', 'Like'),
+          ? context.l10n.arb.libraryUnlike
+          : context.l10n.arb.libraryLike,
       visualDensity: VisualDensity.compact,
       constraints: compact
           ? const BoxConstraints.tightFor(width: 36, height: 36)
@@ -58,10 +58,7 @@ class LovedButton extends ConsumerWidget {
         if (!ok && context.mounted) {
           _showActionFailure(
             context,
-            context.l10n.pick(
-              '更新收藏失败，请稍后再试',
-              'Failed to update favorite, please try again later',
-            ),
+            context.l10n.arb.libraryFailedToUpdateFavoritePlease,
           );
         }
       },
@@ -136,8 +133,8 @@ class RatingStars extends ConsumerWidget {
         for (var star = 1; star <= 5; star++)
           IconButton(
             tooltip: star == rating
-                ? context.l10n.pick('清除评分', 'Clear Rating')
-                : context.l10n.pick('$star 星', '$star stars'),
+                ? context.l10n.arb.libraryClearRating
+                : context.l10n.arb.libraryStars(star),
             visualDensity: VisualDensity.compact,
             constraints: compact
                 ? const BoxConstraints.tightFor(width: 30, height: 30)
@@ -151,10 +148,7 @@ class RatingStars extends ConsumerWidget {
               if (!ok && context.mounted) {
                 _showActionFailure(
                   context,
-                  context.l10n.pick(
-                    '更新评分失败，请稍后再试',
-                    'Failed to update rating, please try again later',
-                  ),
+                  context.l10n.arb.libraryFailedToUpdateRatingPlease,
                 );
               }
             },
@@ -220,7 +214,7 @@ class _RatingSheetState extends ConsumerState<_RatingSheet> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              context.l10n.pick('评分', 'Rate'),
+              context.l10n.arb.libraryRate,
               style: theme.textTheme.titleLarge,
             ),
             const SizedBox(height: LekisSpacing.xs),
@@ -243,9 +237,8 @@ class _RatingSheetState extends ConsumerState<_RatingSheet> {
               )
             else if (snapshot.hasError)
               Text(
-                context.l10n.pick(
-                  '加载失败：${describeCoreError(snapshot.error!)}',
-                  'Load failed: ${describeCoreError(snapshot.error!)}',
+                context.l10n.arb.libraryLoadFailed2(
+                  describeCoreError(snapshot.error!),
                 ),
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: colors.onSurfaceVariant,

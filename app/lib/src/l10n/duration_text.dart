@@ -8,9 +8,7 @@ import 'package:lekis/src/l10n/app_l10n.dart';
 String formatTotalDuration(Duration d) {
   final h = d.inHours;
   final m = d.inMinutes.remainder(60);
-  if (h > 0) return L10n.tr('$h 小时 $m 分', '${h}h ${m}m');
+  if (h > 0) return L10n.arb.commonHM(h, m);
   final s = d.inSeconds.remainder(60);
-  return s == 0
-      ? L10n.tr('$m 分钟', '${m}m')
-      : L10n.tr('$m 分 $s 秒', '${m}m ${s}s');
+  return s == 0 ? L10n.arb.commonM(m) : L10n.arb.commonMS(m, s);
 }

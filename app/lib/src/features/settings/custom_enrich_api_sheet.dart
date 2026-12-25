@@ -167,37 +167,24 @@ class _CustomEnrichApiPanelState extends State<_CustomEnrichApiPanel> {
     final name = _name.text.trim();
     final url = _url.text.trim();
     if (name.isEmpty) {
-      setState(
-        () => _validationError = l10n.pick('请填写 API 名称', 'Please enter a name'),
-      );
+      setState(() => _validationError = l10n.arb.settingsPleaseEnterAName);
       return;
     }
     if (!url.startsWith('http://') && !url.startsWith('https://')) {
       setState(
-        () => _validationError = l10n.pick(
-          'URL 模板必须以 http:// 或 https:// 开头',
-          'URL template must start with http:// or https://',
-        ),
+        () => _validationError = l10n.arb.settingsUrlTemplateMustStartWith,
       );
       return;
     }
     if ((_authMode == 'header' || _authMode == 'query') &&
         _authParam.text.trim().isEmpty) {
       setState(
-        () => _validationError = l10n.pick(
-          '请填写鉴权头名称或 Query 参数名',
-          'Please enter the auth header or query parameter name',
-        ),
+        () => _validationError = l10n.arb.settingsPleaseEnterTheAuthHeader,
       );
       return;
     }
     if (_responseMode == 'json_path' && _responsePath.text.trim().isEmpty) {
-      setState(
-        () => _validationError = l10n.pick(
-          'JSON 路径模式需要填写提取路径',
-          'JSON path mode requires a field path',
-        ),
-      );
+      setState(() => _validationError = l10n.arb.settingsJsonPathModeRequiresA);
       return;
     }
 
@@ -247,12 +234,9 @@ class _CustomEnrichApiPanelState extends State<_CustomEnrichApiPanel> {
 
     return LekisPanel(
       title: isEdit
-          ? l10n.pick('编辑自定义 API 源', 'Edit Custom API Source')
-          : l10n.pick('添加自定义 API 源', 'Add Custom API Source'),
-      subtitle: l10n.pick(
-        '接入你自己的专辑封面或歌词接口；API Key 仅加密保存在系统钥匙串中。',
-        'Connect your own artwork or lyrics HTTP API. Secrets are stored encrypted in the OS keychain.',
-      ),
+          ? l10n.arb.settingsEditCustomApiSource
+          : l10n.arb.settingsAddCustomApiSource,
+      subtitle: l10n.arb.settingsConnectYourOwnArtworkOr,
       body: SingleChildScrollView(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -263,12 +247,12 @@ class _CustomEnrichApiPanelState extends State<_CustomEnrichApiPanel> {
                 segments: [
                   LekisSegmentItem(
                     value: 'artwork',
-                    label: l10n.pick('专辑封面源', 'Artwork API'),
+                    label: l10n.arb.settingsArtworkApi,
                     icon: Icons.album_outlined,
                   ),
                   LekisSegmentItem(
                     value: 'lyrics',
-                    label: l10n.pick('歌词源', 'Lyrics API'),
+                    label: l10n.arb.settingsLyricsApi,
                     icon: Icons.lyrics_outlined,
                   ),
                 ],
@@ -296,17 +280,17 @@ class _CustomEnrichApiPanelState extends State<_CustomEnrichApiPanel> {
               key: const ValueKey('custom-api.name'),
               controller: _name,
               decoration: InputDecoration(
-                labelText: l10n.pick('名称', 'Name'),
+                labelText: l10n.arb.radioFieldName,
                 hintText: _kind == 'artwork'
-                    ? l10n.pick('例如：我的封面服务', 'e.g. My Cover Service')
-                    : l10n.pick('例如：我的歌词服务', 'e.g. My Lyrics Service'),
+                    ? l10n.arb.settingsEGMyCoverService
+                    : l10n.arb.settingsEGMyLyricsService,
               ),
             ),
             const SizedBox(height: LekisSpacing.md),
             Row(
               children: [
                 Text(
-                  l10n.pick('请求方式', 'HTTP Method'),
+                  l10n.arb.settingsHttpMethod,
                   style: theme.textTheme.labelLarge,
                 ),
                 const Spacer(),
@@ -329,7 +313,7 @@ class _CustomEnrichApiPanelState extends State<_CustomEnrichApiPanel> {
               controller: _url,
               autocorrect: false,
               decoration: InputDecoration(
-                labelText: l10n.pick('URL 模板', 'URL Template'),
+                labelText: l10n.arb.settingsUrlTemplate,
                 hintText: _kind == 'artwork'
                     ? 'https://api.example.com/cover?album={album}&artist={artist}'
                     : 'https://api.example.com/lyrics?title={title}&artist={artist}',
@@ -355,19 +339,19 @@ class _CustomEnrichApiPanelState extends State<_CustomEnrichApiPanel> {
                 autocorrect: false,
                 maxLines: 3,
                 decoration: InputDecoration(
-                  labelText: l10n.pick('POST JSON 请求体模板', 'POST JSON Body'),
+                  labelText: l10n.arb.settingsPostJsonBody,
                 ),
               ),
             ],
             const SizedBox(height: LekisSpacing.md),
             Text(
-              l10n.pick('鉴权方式', 'Authentication'),
+              l10n.arb.settingsAuthentication,
               style: theme.textTheme.labelLarge,
             ),
             const SizedBox(height: LekisSpacing.xs),
             LekisSegmentedControl<String>(
               segments: [
-                LekisSegmentItem(value: 'none', label: l10n.pick('无', 'None')),
+                LekisSegmentItem(value: 'none', label: l10n.arb.enrichNone),
                 const LekisSegmentItem(value: 'bearer', label: 'Bearer'),
                 const LekisSegmentItem(value: 'header', label: 'Header'),
                 const LekisSegmentItem(value: 'query', label: 'Query'),
@@ -389,8 +373,8 @@ class _CustomEnrichApiPanelState extends State<_CustomEnrichApiPanel> {
                 autocorrect: false,
                 decoration: InputDecoration(
                   labelText: _authMode == 'header'
-                      ? l10n.pick('请求头名称', 'Header Name')
-                      : l10n.pick('Query 参数名', 'Query Parameter Name'),
+                      ? l10n.arb.settingsHeaderName
+                      : l10n.arb.settingsQueryParameterName,
                   hintText: _authMode == 'header' ? 'X-API-Key' : 'apikey',
                 ),
               ),
@@ -404,16 +388,10 @@ class _CustomEnrichApiPanelState extends State<_CustomEnrichApiPanel> {
                 autocorrect: false,
                 enabled: !_clearSecret,
                 decoration: InputDecoration(
-                  labelText: l10n.pick('API Key / Token', 'API Key / Token'),
+                  labelText: l10n.arb.settingsApiKeyToken,
                   hintText: widget.hasExistingSecret
-                      ? l10n.pick(
-                          '留空保持已保存密钥，输入新值可覆盖',
-                          'Leave blank to keep existing key, or enter new one',
-                        )
-                      : l10n.pick(
-                          '加密保存至系统钥匙串',
-                          'Saved encrypted in OS credential store',
-                        ),
+                      ? l10n.arb.settingsLeaveBlankToKeepExisting
+                      : l10n.arb.settingsSavedEncryptedInOsCredential,
                 ),
               ),
               if (widget.hasExistingSecret)
@@ -422,7 +400,7 @@ class _CustomEnrichApiPanelState extends State<_CustomEnrichApiPanel> {
                   contentPadding: EdgeInsets.zero,
                   value: _clearSecret,
                   title: Text(
-                    l10n.pick('清除已保存的密钥', 'Clear saved secret'),
+                    l10n.arb.settingsClearSavedSecret,
                     style: theme.textTheme.bodySmall,
                   ),
                   onChanged: (v) => setState(() => _clearSecret = v ?? false),
@@ -430,7 +408,7 @@ class _CustomEnrichApiPanelState extends State<_CustomEnrichApiPanel> {
             ],
             const SizedBox(height: LekisSpacing.md),
             Text(
-              l10n.pick('响应解析模式', 'Response Parsing'),
+              l10n.arb.settingsResponseParsing,
               style: theme.textTheme.labelLarge,
             ),
             const SizedBox(height: LekisSpacing.xs),
@@ -438,17 +416,17 @@ class _CustomEnrichApiPanelState extends State<_CustomEnrichApiPanel> {
               segments: [
                 LekisSegmentItem(
                   value: 'json_path',
-                  label: l10n.pick('JSON 字段路径', 'JSON Path'),
+                  label: l10n.arb.settingsJsonPath,
                 ),
                 if (_kind == 'artwork')
                   LekisSegmentItem(
                     value: 'direct_image',
-                    label: l10n.pick('URL 直出图片', 'Direct Image'),
+                    label: l10n.arb.settingsDirectImage,
                   )
                 else
                   LekisSegmentItem(
                     value: 'plain_text',
-                    label: l10n.pick('纯文本 / LRC', 'Plain / LRC'),
+                    label: l10n.arb.settingsPlainLrc,
                   ),
               ],
               selected: _responseMode,
@@ -461,10 +439,7 @@ class _CustomEnrichApiPanelState extends State<_CustomEnrichApiPanel> {
                 controller: _responsePath,
                 autocorrect: false,
                 decoration: InputDecoration(
-                  labelText: l10n.pick(
-                    'JSON 提取路径（逗号分隔备用路径）',
-                    'JSON Path (comma-separated fallbacks)',
-                  ),
+                  labelText: l10n.arb.settingsJsonPathCommaSeparatedFallbacks,
                   hintText: _kind == 'artwork'
                       ? 'data.0.cover_xl,results[0].artworkUrl100'
                       : 'syncedLyrics,lrc.lyric,plainLyrics',
@@ -476,10 +451,13 @@ class _CustomEnrichApiPanelState extends State<_CustomEnrichApiPanel> {
               children: [
                 Expanded(
                   child: Text(
-                    l10n.pick(
-                      '可信度：${(_confidence * 100).round()}%（${_confidence >= 0.85 ? '自动应用' : '进入待确认'}）',
-                      'Confidence: ${(_confidence * 100).round()}% (${_confidence >= 0.85 ? 'Auto-apply' : 'Review queue'})',
-                    ),
+                    _confidence >= 0.85
+                        ? l10n.arb.settingsConfidenceAutoApply(
+                            (_confidence * 100).round(),
+                          )
+                        : l10n.arb.settingsConfidenceReviewQueue(
+                            (_confidence * 100).round(),
+                          ),
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: colors.onSurfaceVariant,
                     ),
@@ -500,10 +478,7 @@ class _CustomEnrichApiPanelState extends State<_CustomEnrichApiPanel> {
               autocorrect: false,
               maxLines: 2,
               decoration: InputDecoration(
-                labelText: l10n.pick(
-                  '附加请求头（可选，每行 Key: Value）',
-                  'Extra Headers (optional, Key: Value per line)',
-                ),
+                labelText: l10n.arb.settingsExtraHeadersOptionalKeyValue,
                 hintText: 'Referer: https://example.com/',
               ),
             ),
@@ -522,12 +497,12 @@ class _CustomEnrichApiPanelState extends State<_CustomEnrichApiPanel> {
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
-          child: Text(l10n.pick('取消', 'Cancel')),
+          child: Text(l10n.arb.actionCancel),
         ),
         FilledButton(
           key: const ValueKey('custom-api.save'),
           onPressed: _submit,
-          child: Text(l10n.pick('保存', 'Save')),
+          child: Text(l10n.arb.actionSave),
         ),
       ],
     );

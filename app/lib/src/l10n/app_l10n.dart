@@ -110,6 +110,14 @@ class L10n {
   static bool get isTraditionalChineseActive =>
       _isTraditionalChinese(_activeLocale);
 
+  /// 当前生效语种对应的 BCP-47 语言标签（供诊断信息等上报）。
+  static String get activeLocaleTag {
+    if (isJapaneseActive) return 'ja-JP';
+    if (isEnglishActive) return 'en-US';
+    if (isTraditionalChineseActive) return 'zh-TW';
+    return 'zh-CN';
+  }
+
   /// 当前生效语种对应的 `gen-l10n` ARB 文案实例（支持无 `BuildContext` 静态文案表与测试环境）。
   static AppLocalizations get arb {
     if (isJapaneseActive) return _jaArb;
@@ -324,4 +332,14 @@ class L10n {
 
 extension LekisL10nX on BuildContext {
   L10n get l10n => L10n.of(this);
+}
+
+extension L10nArbX on L10n {
+  /// 当前实例语种对应的 `gen-l10n` ARB 文案实例（随 `context.l10n` 自动订阅语言切换）。
+  AppLocalizations get arb {
+    if (isJapanese) return L10n._jaArb;
+    if (isEnglish) return L10n._enArb;
+    if (isTraditionalChinese) return L10n._zhTwArb;
+    return L10n._zhArb;
+  }
 }

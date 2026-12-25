@@ -259,8 +259,8 @@ class _SearchPageState extends ConsumerState<SearchPage> {
           theme.textTheme.bodyLarge?.copyWith(color: colors.onSurfaceVariant),
         ),
         hintText: source == null
-            ? l10n.pick('歌曲、专辑、艺人', 'Songs, albums, artists')
-            : l10n.pick('搜索歌曲', 'Search songs'),
+            ? l10n.arb.searchSongsAlbumsArtists
+            : l10n.arb.searchSongs,
         leading: Icon(
           Icons.search_rounded,
           size: 21,
@@ -269,7 +269,7 @@ class _SearchPageState extends ConsumerState<SearchPage> {
         trailing: [
           if (query.isNotEmpty)
             IconButton(
-              tooltip: l10n.pick('清除', 'Clear'),
+              tooltip: l10n.arb.playlistClearSearch,
               onPressed: _clearQuery,
               icon: const Icon(Icons.close_rounded),
             ),
@@ -295,17 +295,11 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                   ? Icons.library_music_outlined
                   : Icons.travel_explore_rounded,
               text: source == null
-                  ? l10n.pick('搜索你的资料库', 'Search Your Library')
-                  : l10n.pick('搜索在线音乐', 'Search online music'),
+                  ? l10n.arb.searchYourLibrary
+                  : l10n.arb.librarySearchOnlineMusic,
               message: source == null
-                  ? l10n.pick(
-                      '中文名称也支持拼音搜索。',
-                      'You can also search Chinese names using pinyin.',
-                    )
-                  : l10n.pick(
-                      '输入歌名、艺人或歌曲链接。',
-                      'Enter a song, artist, or song URL.',
-                    ),
+                  ? l10n.arb.searchYouCanAlsoSearchChinese
+                  : l10n.arb.searchEnterASongArtistOr,
             );
     } else {
       final data = results.value;
@@ -331,24 +325,15 @@ class _SearchPageState extends ConsumerState<SearchPage> {
         body = _Hint(
           icon: Icons.search_off_rounded,
           mascot: LekisMascotPose.thinking,
-          text: l10n.pick(
-            '没有找到“${query.trim()}”',
-            'No results for "${query.trim()}"',
-          ),
-          message: l10n.pick(
-            '换一个关键词，或检查一下拼写。',
-            'Try another keyword or check spelling.',
-          ),
+          text: l10n.arb.searchNoResultsFor(query.trim()),
+          message: l10n.arb.searchTryAnotherKeywordOrCheck,
           actions: [
             if (source == null)
               for (final plugin in sources)
                 TextButton.icon(
                   icon: const Icon(Icons.travel_explore_rounded, size: 18),
                   label: Text(
-                    l10n.pick(
-                      '在 ${plugin.name} 搜索“${query.trim()}”',
-                      'Search ${plugin.name} for “${query.trim()}”',
-                    ),
+                    l10n.arb.searchFor(plugin.name, query.trim()),
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                   ),

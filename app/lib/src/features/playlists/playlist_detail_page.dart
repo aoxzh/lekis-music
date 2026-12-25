@@ -218,9 +218,7 @@ class _PlaylistDetailViewState extends ConsumerState<PlaylistDetailView> {
                     ),
                     TextButton.icon(
                       icon: const Icon(Icons.edit_outlined),
-                      label: Text(
-                        context.l10n.pick('编辑完整歌单', 'Edit full playlist'),
-                      ),
+                      label: Text(context.l10n.arb.playlistEditFullPlaylist),
                       onPressed: () =>
                           Navigator.of(context)
                               .push(PlaylistDetailPage.route(playlist.id)),

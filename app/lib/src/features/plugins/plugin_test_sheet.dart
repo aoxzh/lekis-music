@@ -182,10 +182,7 @@ class _PluginTestBodyState extends State<_PluginTestBody> {
               ],
             ),
           Text(
-            L10n.tr(
-              '仅在内存中测试搜索与播放地址权限校验，不会向资料库写入任何曲目。',
-              'Runs read-only search and stream permission validation without writing to your library.',
-            ),
+            L10n.arb.pluginRunsReadOnlySearchAnd,
             style: theme.textTheme.bodySmall?.copyWith(
               color: colors.onSurfaceVariant,
             ),
@@ -217,10 +214,7 @@ class _PluginTestBodyState extends State<_PluginTestBody> {
                 child: TextField(
                   controller: _trackIdController,
                   decoration: InputDecoration(
-                    hintText: L10n.tr(
-                      '或直接输入曲目 ID 测试播放解析…',
-                      'Or enter a track ID to test stream directly…',
-                    ),
+                    hintText: L10n.arb.pluginOrEnterATrackId,
                     prefixIcon: const Icon(Icons.play_arrow_rounded),
                   ),
                   onSubmitted: _runStream,
@@ -242,7 +236,7 @@ class _PluginTestBodyState extends State<_PluginTestBody> {
           if (_streamError != null) ...[
             const SizedBox(height: LekisSpacing.md),
             _StatusCard(
-              title: L10n.tr('播放地址解析失败', 'Stream Resolution Failed'),
+              title: L10n.arb.pluginStreamResolutionFailed,
               message: _streamError!,
               isError: true,
             ),
@@ -254,7 +248,7 @@ class _PluginTestBodyState extends State<_PluginTestBody> {
           if (_searchError != null) ...[
             const SizedBox(height: LekisSpacing.md),
             _StatusCard(
-              title: L10n.tr('搜索测试失败', 'Search Test Failed'),
+              title: L10n.arb.pluginSearchTestFailed,
               message: _searchError!,
               isError: true,
             ),
@@ -262,14 +256,14 @@ class _PluginTestBodyState extends State<_PluginTestBody> {
           if (_searchResult != null) ...[
             const SizedBox(height: LekisSpacing.lg),
             SettingsSectionHeader(
-              L10n.tr(
-                '搜索结果：${_searchResult!.tracks.length} 首（${_searchResult!.latencyMs} ms）',
-                'Results: ${_searchResult!.tracks.length} tracks (${_searchResult!.latencyMs} ms)',
+              L10n.arb.pluginResultsTracksMs(
+                _searchResult!.tracks.length,
+                _searchResult!.latencyMs,
               ),
             ),
             if (_searchResult!.tracks.isEmpty)
               Text(
-                L10n.tr('没有匹配到曲目。', 'No tracks matched.'),
+                L10n.arb.pluginNoTracksMatched,
                 style: theme.textTheme.bodyMedium?.copyWith(
                   color: colors.onSurfaceVariant,
                 ),

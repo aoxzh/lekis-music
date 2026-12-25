@@ -529,7 +529,7 @@ class _LekisLoadingSwitcherState extends State<LekisLoadingSwitcher> {
         current = KeyedSubtree(
           key: _skeletonKey,
           child: Semantics(
-            label: context.l10n.pick('正在加载', 'Loading'),
+            label: context.l10n.arb.commonLoading,
             child: ExcludeSemantics(
               child: IgnorePointer(child: LekisShimmer(child: widget.skeleton)),
             ),

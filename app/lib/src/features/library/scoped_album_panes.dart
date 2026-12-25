@@ -60,7 +60,7 @@ class _ScopedAlbumPanesState extends State<ScopedAlbumPanes> {
               ),
             )
           : fold
-          ? Center(child: Text(context.l10n.pick('选择一张专辑', 'Select an album')))
+          ? Center(child: Text(context.l10n.arb.librarySelectAnAlbum))
           : null,
     );
   }

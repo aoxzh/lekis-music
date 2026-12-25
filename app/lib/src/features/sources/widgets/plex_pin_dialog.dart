@@ -132,10 +132,7 @@ class _PlexPinPanelState extends State<_PlexPinPanel> {
       } else if (status.expiresIn <= 0) {
         _timer?.cancel();
         setState(() {
-          _error = context.l10n.pick(
-            '授权码已过期，请点击重新生成',
-            'PIN expired. Tap refresh to generate a new one.',
-          );
+          _error = context.l10n.arb.sourcesPinExpiredTapRefreshTo;
         });
       }
     } catch (_) {
@@ -152,17 +149,14 @@ class _PlexPinPanelState extends State<_PlexPinPanel> {
     final colors = context.lekisColors;
 
     return LekisPanel(
-      title: l10n.pick('Plex 网页 / PIN 快捷登录', 'Sign in with Plex PIN'),
+      title: l10n.arb.sourcesSignInWithPlexPin2,
       body: _buildBody(context, l10n, theme, colors),
       actions: [
         if (_error != null)
-          TextButton(
-            onPressed: _startPin,
-            child: Text(l10n.pick('重新生成', 'Retry')),
-          ),
+          TextButton(onPressed: _startPin, child: Text(l10n.arb.sourcesRetry2)),
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
-          child: Text(l10n.pick('取消', 'Cancel')),
+          child: Text(l10n.arb.actionCancel),
         ),
       ],
     );
@@ -188,12 +182,7 @@ class _PlexPinPanelState extends State<_PlexPinPanel> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(
-            l10n.pick(
-              '已成功授权 Plex 账号，请选择要连接的服务器：',
-              'Plex authorized. Choose a server to connect:',
-            ),
-          ),
+          Text(l10n.arb.sourcesPlexAuthorizedChooseAServer),
           const SizedBox(height: LekisSpacing.md),
           for (final srv in _servers)
             ListTile(
@@ -223,12 +212,7 @@ class _PlexPinPanelState extends State<_PlexPinPanel> {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(
-          l10n.pick(
-            '在浏览器打开 plex.tv/link 输入下方 4 位授权码，或直接点击一键前往授权页：',
-            'Open plex.tv/link and enter this 4-character code, or open the auth page directly:',
-          ),
-        ),
+        Text(l10n.arb.sourcesOpenPlexTvLinkAnd),
         const SizedBox(height: LekisSpacing.lg),
         Container(
           padding: const EdgeInsets.symmetric(vertical: 18),
@@ -254,14 +238,14 @@ class _PlexPinPanelState extends State<_PlexPinPanel> {
             FilledButton.icon(
               onPressed: () => unawaited(openExternalUrl(pin.authUrl)),
               icon: const Icon(Icons.open_in_browser_rounded),
-              label: Text(l10n.pick('打开 Plex 授权页', 'Open Plex Auth')),
+              label: Text(l10n.arb.sourcesOpenPlexAuth),
             ),
             OutlinedButton.icon(
               onPressed: () {
                 unawaited(Clipboard.setData(ClipboardData(text: pin.code)));
               },
               icon: const Icon(Icons.copy_rounded),
-              label: Text(l10n.pick('复制短码', 'Copy code')),
+              label: Text(l10n.arb.sourcesCopyCode),
             ),
           ],
         ),
@@ -275,7 +259,7 @@ class _PlexPinPanelState extends State<_PlexPinPanel> {
             ),
             const SizedBox(width: 8),
             Text(
-              l10n.pick('正在等待浏览器确认授权…', 'Waiting for authorization…'),
+              l10n.arb.sourcesWaitingForAuthorization,
               style: theme.textTheme.bodySmall?.copyWith(
                 color: colors.onSurfaceVariant,
               ),

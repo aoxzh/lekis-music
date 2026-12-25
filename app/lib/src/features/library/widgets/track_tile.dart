@@ -271,31 +271,31 @@ class _TrackTileState extends ConsumerState<TrackTile> {
       LekisMenuAction(
         _TrackMenuAction.addToPlaylist,
         Icons.playlist_add_rounded,
-        context.l10n.pick('添加到歌单', 'Add to Playlist'),
+        context.l10n.arb.playlistAddToPlaylist,
         startsGroup: true,
       ),
       LekisMenuAction(
         _TrackMenuAction.rate,
         Icons.star_outline_rounded,
-        context.l10n.pick('评分', 'Rate'),
+        context.l10n.arb.libraryRate,
       ),
       if (track.isLocal)
         LekisMenuAction(
           _TrackMenuAction.editTags,
           Icons.edit_note_rounded,
-          context.l10n.pick('编辑标签', 'Edit Tags'),
+          context.l10n.arb.libraryEditTags,
         ),
       if (!onlinePlugin && track.id > 0)
         LekisMenuAction(
           _TrackMenuAction.exportMusic,
           Icons.drive_file_move_outline,
-          context.l10n.pick('导出音乐文件', 'Export music file'),
+          context.l10n.arb.libraryExportMusicFile,
         ),
       LekisMenuAction(
         _TrackMenuAction.enrich,
         Icons.auto_fix_high_rounded,
         onlinePlugin
-            ? context.l10n.pick('补全歌词', 'Fetch Lyrics')
+            ? context.l10n.arb.libraryFetchLyrics
             : EnrichActionStrings.action,
         startsGroup: true,
       ),
@@ -431,10 +431,7 @@ class _TrackTileState extends ConsumerState<TrackTile> {
                               size: LekisSpacing.lg,
                             ),
                             LekisActionMenuButton<_TrackMenuAction>(
-                              tooltip: context.l10n.pick(
-                                '更多操作',
-                                'More Actions',
-                              ),
+                              tooltip: context.l10n.arb.libraryMoreActions,
                               title: track.title,
                               artwork: TrackArtwork(
                                 trackId: track.id,
@@ -529,8 +526,8 @@ Future<void> _fetchPluginLyrics(
       SnackBar(
         content: Text(
           result == null
-              ? context.l10n.pick('没有找到歌词', 'No lyrics found')
-              : context.l10n.pick('歌词已更新', 'Lyrics updated'),
+              ? context.l10n.arb.libraryNoLyricsFound
+              : context.l10n.arb.libraryLyricsUpdated,
         ),
       ),
     );

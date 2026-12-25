@@ -3,10 +3,6 @@
 import 'package:lekis/src/l10n/app_l10n.dart';
 import 'package:lekis/src/l10n/duration_text.dart';
 
-String _songs(int n) => n == 1 ? '1 song' : '$n songs';
-String _entries(int n) => n == 1 ? '1 entry' : '$n entries';
-String _paths(int n) => n == 1 ? '1 path' : '$n paths';
-
 abstract final class PlaylistStrings {
   // 通用按钮
   static String get ok => L10n.arb.playlistOk;
@@ -50,8 +46,8 @@ abstract final class PlaylistStrings {
   static String get mergeSmartTarget => L10n.arb.playlistMergeSmartTarget;
   static String get mergingPlaylist => L10n.arb.playlistMergingPlaylist;
   static String mergedPlaylist(int added, int failed) => failed == 0
-      ? L10n.tr('已合并 $added 首曲目', 'Merged $added tracks')
-      : L10n.tr('已合并 $added 首，$failed 首失败', 'Merged $added; $failed failed');
+      ? L10n.arb.playlistMergedTracks(added)
+      : L10n.arb.playlistMergedFailed(added, failed);
   static String get copyPlaylist => L10n.arb.playlistCopyPlaylist;
   static String copiedPlaylist(int n) => L10n.arb.playlistCopiedPlaylist(n);
   static String get nothingToCopy => L10n.arb.playlistNothingToCopy;
@@ -68,11 +64,8 @@ abstract final class PlaylistStrings {
   static String get savePlaylistEmpty => L10n.arb.playlistSavePlaylistEmpty;
   static String savedPlaylistTracks(int saved, int failed, String name) =>
       failed == 0
-      ? L10n.tr('已保存 $saved 首到「$name」', 'Saved $saved tracks to "$name"')
-      : L10n.tr(
-          '已保存 $saved 首到「$name」，$failed 首失败',
-          'Saved $saved tracks to "$name"; $failed failed',
-        );
+      ? L10n.arb.playlistSavedTracksTo(saved, name)
+      : L10n.arb.playlistSavedTracksToFailed(saved, name, failed);
   static String get removeDuplicates => L10n.arb.playlistRemoveDuplicates;
   static String get removeDuplicatesTitle =>
       L10n.arb.playlistRemoveDuplicatesTitle;
@@ -80,11 +73,8 @@ abstract final class PlaylistStrings {
       L10n.arb.playlistRemoveDuplicatesBody(count);
   static String get removingDuplicates => L10n.arb.playlistRemovingDuplicates;
   static String duplicatesRemoved(int removed, int failed) => failed == 0
-      ? L10n.tr('已移除 $removed 个重复条目', 'Removed $removed duplicate entries')
-      : L10n.tr(
-          '已移除 $removed 个，$failed 个失败',
-          'Removed $removed; $failed failed',
-        );
+      ? L10n.arb.playerRemovedDuplicateEntries(removed)
+      : L10n.arb.playerRemovedFailed(removed, failed);
   static String get noDuplicates => L10n.arb.playlistNoDuplicates;
   static String get removeMissing => L10n.arb.playlistRemoveMissing;
   static String get removeMissingTitle => L10n.arb.playlistRemoveMissingTitle;
@@ -92,11 +82,8 @@ abstract final class PlaylistStrings {
       L10n.arb.playlistRemoveMissingBody(count);
   static String get removingMissing => L10n.arb.playlistRemovingMissing;
   static String missingRemoved(int removed, int failed) => failed == 0
-      ? L10n.tr('已移除 $removed 个缺失条目', 'Removed $removed missing entries')
-      : L10n.tr(
-          '已移除 $removed 个，$failed 个失败',
-          'Removed $removed; $failed failed',
-        );
+      ? L10n.arb.playlistRemovedMissingEntries(removed)
+      : L10n.arb.playerRemovedFailed(removed, failed);
   static String get noMissing => L10n.arb.playlistNoMissing;
   static String get selectEntries => L10n.arb.playlistSelectEntries;
   static String get removeSelected => L10n.arb.playlistRemoveSelected;
@@ -107,11 +94,8 @@ abstract final class PlaylistStrings {
   static String get selectionExpired => L10n.arb.playlistSelectionExpired;
   static String get removingSelected => L10n.arb.playlistRemovingSelected;
   static String removedSelected(int removed, int failed) => failed == 0
-      ? L10n.tr('已移除 $removed 个条目', 'Removed $removed entries')
-      : L10n.tr(
-          '已移除 $removed 个，$failed 个失败',
-          'Removed $removed; $failed failed',
-        );
+      ? L10n.arb.playlistRemovedEntries(removed)
+      : L10n.arb.playerRemovedFailed(removed, failed);
   static String get sortPlaylist => L10n.arb.playlistSortPlaylist;
   static String get sortByTitle => L10n.arb.playlistSortByTitle;
   static String get sortByArtist => L10n.arb.playlistSortByArtist;
@@ -133,7 +117,7 @@ abstract final class PlaylistStrings {
   static String get nothingToSort => L10n.arb.playlistNothingToSort;
   static String get alreadySorted => L10n.arb.playlistAlreadySorted;
   static String get smartSubtitle => L10n.arb.playlistSmartSubtitle;
-  static String songCount(int n) => L10n.tr('$n 首歌曲', _songs(n));
+  static String songCount(int n) => L10n.arb.playlistSongCount(n);
   static String get kindSmart => L10n.arb.playlistKindSmart;
   static String get kindPlaylist => L10n.arb.playlistKindPlaylist;
 
@@ -151,17 +135,14 @@ abstract final class PlaylistStrings {
   static String get addToPlaylist => L10n.arb.playlistAddToPlaylist;
   static String get addingTracks => L10n.arb.playlistAddingTracks;
   static String addedTracksTo(int added, int already, int failed, String name) {
-    final zh = StringBuffer('已添加 $added 首到「$name」');
-    final en = StringBuffer('Added $added tracks to "$name"');
+    final buf = StringBuffer(L10n.arb.playlistAddedTracksBase(added, name));
     if (already > 0) {
-      zh.write('，$already 首已在歌单里');
-      en.write('; $already already in the playlist');
+      buf.write(L10n.arb.playlistAddedTracksAlready(already));
     }
     if (failed > 0) {
-      zh.write('，$failed 首失败');
-      en.write('; $failed failed');
+      buf.write(L10n.arb.playlistAddedTracksFailed(failed));
     }
-    return L10n.tr(zh.toString(), en.toString());
+    return buf.toString();
   }
 
   static String get newShort => L10n.arb.playlistNewShort;
@@ -182,17 +163,16 @@ abstract final class PlaylistStrings {
       L10n.arb.playlistPlaylistLoadFailed(e);
   static String detailSubtitle(int n, {Duration? total}) {
     if (total == null || total.inSeconds <= 0) {
-      return L10n.tr('$n 首 · 可上下移动条目', '${_songs(n)} · reorder with up/down');
+      return L10n.arb.playlistDetailReorderSubtitle(n);
     }
-    return '${L10n.tr('$n 首', _songs(n))} · ${formatTotalDuration(total)}';
+    return '${L10n.arb.librarySongCountShort(n)} · ${formatTotalDuration(total)}';
   }
 
   static String entriesLoadFailed(String e) =>
       L10n.arb.playlistEntriesLoadFailed(e);
-  static String smartMatched(int n, bool capped) => L10n.tr(
-    '智能歌单 · 已匹配 $n${capped ? '+' : ''} 首',
-    'Smart playlist · $n${capped ? '+' : ''} ${n == 1 && !capped ? 'match' : 'matches'}',
-  );
+  static String smartMatched(int n, bool capped) => capped
+      ? L10n.arb.playlistSmartMatchedCapped(n)
+      : L10n.arb.playlistSmartMatched(n);
   static String rulesEvalFailed(String e) =>
       L10n.arb.playlistRulesEvalFailed(e);
   static String get downloadPlaylist => L10n.arb.playlistDownloadPlaylist;
@@ -210,18 +190,10 @@ abstract final class PlaylistStrings {
 
   // M3U / XSPF 导入导出
   static String importSummaryEmpty() => L10n.arb.playlistImportSummaryEmpty;
-  static String importSummaryAll(int matched, int total) => L10n.tr(
-    '已导入 $matched 首歌曲（共 $total 条）。',
-    'Imported ${_songs(matched)} (of ${_entries(total)}).',
-  );
-  static String importSummaryPartial(
-    int matched,
-    int missing,
-    int total,
-  ) => L10n.tr(
-    '已导入 $matched 首歌曲，$missing 个路径未匹配（共 $total 条）。',
-    'Imported ${_songs(matched)}; ${_paths(missing)} not matched (of ${_entries(total)}).',
-  );
+  static String importSummaryAll(int matched, int total) =>
+      L10n.arb.playlistImportedSummary(matched, total);
+  static String importSummaryPartial(int matched, int missing, int total) =>
+      L10n.arb.playlistImportedWithMissing(matched, missing, total);
   static String get importedName => L10n.arb.playlistImportedName;
   static String get smartNotExportable => L10n.arb.playlistSmartNotExportable;
   static String get m3uSubtitle => L10n.arb.playlistM3uSubtitle;
@@ -229,18 +201,17 @@ abstract final class PlaylistStrings {
   static String exportFormat(String format) =>
       L10n.arb.playlistExportFormat(format);
   static String exportCount(String name, int n) =>
-      L10n.tr('“$name”共 $n 个条目。', '"$name" has ${_entries(n)}.');
+      L10n.arb.playlistEntryCountMessage(name, n);
   static String get m3uExportHint => L10n.arb.playlistM3uExportHint;
   static String get xspfExportHint => L10n.arb.playlistXspfExportHint;
   static String get copy => L10n.arb.playlistCopy;
   static String get saveFile => L10n.arb.playlistSaveFile;
   static String copied(String format, int n) =>
-      L10n.tr('已复制 $format 文本（$n 个条目）', 'Copied $format text (${_entries(n)})');
+      L10n.arb.playlistCopiedExport(format, n);
   static String saved(String fileName) => L10n.arb.playlistSaved(fileName);
-  static String saveFailed(Object e) => L10n.tr('保存失败：$e', 'Save failed: $e');
+  static String saveFailed(Object e) => L10n.arb.librarySaveFailed(e);
   static String get pickPlaylistFile => L10n.arb.playlistPickPlaylistFile;
-  static String readFileFailed(Object e) =>
-      L10n.tr('读取文件失败：$e', 'Couldn\'t read file: $e');
+  static String readFileFailed(Object e) => L10n.arb.playlistCouldntReadFile(e);
   static String get importNoContent => L10n.arb.playlistImportNoContent;
   static String get chooseFile => L10n.arb.playlistChooseFile;
   static String get pasteFromClipboard => L10n.arb.playlistPasteFromClipboard;
@@ -256,7 +227,7 @@ abstract final class PlaylistStrings {
   // 智能歌单编辑器
   static String get smartRulesTitle => L10n.arb.playlistSmartRulesTitle;
   static String rulesLoadFailed(Object e) =>
-      L10n.tr('规则加载失败：$e', 'Couldn\'t load rules: $e');
+      L10n.arb.playlistCouldntLoadRules(e);
   static String get rulesIntro => L10n.arb.playlistRulesIntro;
   static String get saveRules => L10n.arb.playlistSaveRules;
   static String get condition => L10n.arb.playlistCondition;
@@ -283,20 +254,17 @@ abstract final class PlaylistStrings {
   static String get sort => L10n.arb.playlistSort;
   static String get sortDefault => L10n.arb.playlistSortDefault;
   static String get descending => L10n.arb.playlistDescending;
-  static String moreSongs(int n) =>
-      L10n.tr('还有 $n 首…', n == 1 ? '1 more song…' : '$n more songs…');
+  static String moreSongs(int n) => L10n.arb.playlistMoreSongs(n);
   static String rulesInvalid(String e) => L10n.arb.playlistRulesInvalid(e);
   static String get previewing => L10n.arb.playlistPreviewing;
-  static String previewCount(int n) =>
-      L10n.tr('预览：匹配 $n 首', 'Preview: ${n == 1 ? '1 match' : '$n matches'}');
+  static String previewCount(int n) => L10n.arb.playlistPreviewMatches(n);
 
   // 媒体服务器歌单双向同步
   static String get syncFromServer => L10n.arb.playlistSyncFromServer;
   static String get syncFromServerTitle => L10n.arb.playlistSyncFromServerTitle;
   static String get syncFromServerHint => L10n.arb.playlistSyncFromServerHint;
   static String get syncAllServers => L10n.arb.playlistSyncAllServers;
-  static String serverCount(int n) =>
-      L10n.tr('$n 个媒体服务器', n == 1 ? '1 media server' : '$n media servers');
+  static String serverCount(int n) => L10n.arb.playlistMediaServerCount(n);
   static String get noMediaServers => L10n.arb.playlistNoMediaServers;
   static String syncedServerPlaylists(
     int count, {
@@ -304,21 +272,12 @@ abstract final class PlaylistStrings {
     int failedServers = 0,
   }) {
     if (serverName != null) {
-      return L10n.tr(
-        '已从「$serverName」同步 $count 个歌单',
-        'Synced $count ${count == 1 ? 'playlist' : 'playlists'} from "$serverName"',
-      );
+      return L10n.arb.playlistSyncedFromServer(serverName, count);
     }
     if (failedServers > 0) {
-      return L10n.tr(
-        '已同步 $count 个歌单，$failedServers 个服务器失败',
-        'Synced $count ${count == 1 ? 'playlist' : 'playlists'} ($failedServers failed)',
-      );
+      return L10n.arb.playlistSyncedWithFailures(count, failedServers);
     }
-    return L10n.tr(
-      '已从服务器同步 $count 个歌单',
-      'Synced $count ${count == 1 ? 'playlist' : 'playlists'} from servers',
-    );
+    return L10n.arb.playlistSyncedFromServers(count);
   }
 
   static String get pushToServer => L10n.arb.playlistPushToServer;

@@ -53,14 +53,14 @@ class _ArtistListState extends ConsumerState<ArtistList> {
             children: [
               LekisChoiceChip(
                 key: const ValueKey('artists.filter-all'),
-                label: l10n.pick('全部参与艺人', 'All artists'),
+                label: l10n.arb.libraryAllArtists,
                 selected: !albumOnly,
                 onSelected: (_) =>
                     ref.read(artistRoleAlbumOnlyProvider.notifier).set(false),
               ),
               LekisChoiceChip(
                 key: const ValueKey('artists.filter-album-only'),
-                label: l10n.pick('仅专辑艺人', 'Album artists'),
+                label: l10n.arb.libraryAlbumArtists,
                 selected: albumOnly,
                 onSelected: (_) =>
                     ref.read(artistRoleAlbumOnlyProvider.notifier).set(true),

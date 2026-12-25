@@ -260,7 +260,7 @@ class ConnectSettingsSection extends ConsumerWidget {
           ),
           FilledButton(
             onPressed: () => Navigator.of(context).pop(controller.text),
-            child: Text(context.l10n.pick('保存', 'Save')),
+            child: Text(context.l10n.arb.actionSave),
           ),
         ],
       ),
@@ -336,7 +336,7 @@ Future<String?> showPairingCodeDialog(
               inputFormatters: [FilteringTextInputFormatter.digitsOnly],
               validator: (value) => value?.length == 6
                   ? null
-                  : context.l10n.pick('请输入 6 位配对码', 'Enter the six-digit code'),
+                  : context.l10n.arb.settingsEnterTheSixDigitCode,
               controller: controller,
               autofocus: true,
               keyboardType: TextInputType.number,
@@ -402,10 +402,7 @@ Future<(String, int)?> showAddByAddressDialog(BuildContext context) async {
                   hintText: ConnectStrings.hostHint,
                 ),
                 validator: (value) => (value ?? '').trim().isEmpty
-                    ? context.l10n.pick(
-                        '请输入主机名或 IP 地址',
-                        'Enter a hostname or IP address',
-                      )
+                    ? context.l10n.arb.settingsEnterAHostnameOrIp
                     : null,
               ),
               const SizedBox(height: LekisPanel.fieldGap),
@@ -417,10 +414,7 @@ Future<(String, int)?> showAddByAddressDialog(BuildContext context) async {
                 validator: (value) {
                   final number = int.tryParse((value ?? '').trim());
                   return number == null || number < 1 || number > 65535
-                      ? context.l10n.pick(
-                          '端口范围为 1–65535',
-                          'Enter a port from 1 to 65535',
-                        )
+                      ? context.l10n.arb.settingsEnterAPortFromN1
                       : null;
                 },
               ),

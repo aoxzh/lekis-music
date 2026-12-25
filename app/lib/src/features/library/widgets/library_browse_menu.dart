@@ -28,13 +28,13 @@ class LibraryBrowseMenu extends StatelessWidget {
   Widget build(BuildContext context) => LekisActionMenuButton<_BrowseAction>(
     title: title,
     subtitle: subtitle,
-    tooltip: context.l10n.pick('更多操作：$title', 'More actions for $title'),
+    tooltip: context.l10n.arb.libraryMoreActionsFor(title),
     actions: () => [
       LekisMenuAction(_BrowseAction.open, icon, openLabel),
       LekisMenuAction(
         _BrowseAction.play,
         Icons.play_arrow_rounded,
-        playLabel ?? context.l10n.pick('播放', 'Play'),
+        playLabel ?? context.l10n.arb.actionPlay,
         enabled: onPlay != null,
       ),
     ],

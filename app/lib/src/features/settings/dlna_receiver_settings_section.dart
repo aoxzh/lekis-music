@@ -55,13 +55,13 @@ class _DlnaReceiverSettingsSectionState
     final picked = await showLekisPanel<String>(
       context,
       builder: (dialog) => LekisPanel(
-        title: l10n.pick('DLNA 接收端设备名', 'DLNA Receiver Name'),
+        title: l10n.arb.settingsDlnaReceiverName,
         body: TextField(
           controller: ctrl,
           autofocus: true,
           maxLength: 48,
           decoration: InputDecoration(
-            labelText: l10n.pick('局域网显示名称', 'Friendly Name'),
+            labelText: l10n.arb.settingsFriendlyName,
             hintText: 'Lekis Music',
           ),
           onSubmitted: (v) => Navigator.of(dialog).pop(v),
@@ -69,11 +69,11 @@ class _DlnaReceiverSettingsSectionState
         actions: [
           TextButton(
             onPressed: () => Navigator.of(dialog).pop(),
-            child: Text(l10n.pick('取消', 'Cancel')),
+            child: Text(l10n.arb.actionCancel),
           ),
           FilledButton(
             onPressed: () => Navigator.of(dialog).pop(ctrl.text),
-            child: Text(l10n.pick('保存', 'Save')),
+            child: Text(l10n.arb.actionSave),
           ),
         ],
       ),
@@ -99,31 +99,22 @@ class _DlnaReceiverSettingsSectionState
         : _customName;
 
     return SettingsSection(
-      title: l10n.pick('本机 DLNA 投屏接收端', 'Local DLNA Receiver'),
+      title: l10n.arb.settingsLocalDlnaReceiver,
       children: [
         SettingsSwitchTile(
           key: const ValueKey('dlna-receiver.toggle'),
           icon: Icons.cast_connected_rounded,
-          title: l10n.pick(
-            '启用 DLNA MediaRenderer 接收端',
-            'Enable DLNA MediaRenderer',
-          ),
+          title: l10n.arb.settingsEnableDlnaMediarenderer,
           subtitle: running
-              ? l10n.pick(
-                  '运行中 · 端口 ${status!.port} · 手机/局域网播放器可投屏到本机解码输出',
-                  'Running on port ${status.port} · Cast from phones or UPnP apps to this device',
-                )
-              : l10n.pick(
-                  '开启后将本机作为局域网 DLNA 音箱接收外部投屏音频流',
-                  'Advertise this device as a LAN DLNA MediaRenderer speaker',
-                ),
+              ? l10n.arb.settingsDlnaRunningOnPort(status!.port)
+              : l10n.arb.settingsAdvertiseThisDeviceAsA,
           value: running,
           onChanged: _busy ? null : (v) => _toggle(v, name),
         ),
         SettingsTile(
           key: const ValueKey('dlna-receiver.name'),
           icon: Icons.speaker_rounded,
-          title: l10n.pick('接收端显示名称', 'Receiver Display Name'),
+          title: l10n.arb.settingsReceiverDisplayName,
           subtitle: Text(
             running && status?.locationUrl != null
                 ? '$name · ${status!.locationUrl}'
