@@ -11,12 +11,15 @@ import 'package:lekis/src/features/now_playing/lyrics_stage.dart';
 import 'package:lekis/src/features/now_playing/lyrics_ensemble.dart';
 import 'package:lekis/src/features/now_playing/lyrics_stage_settings.dart';
 import 'package:lekis/src/features/now_playing/now_playing_providers.dart';
+import 'package:lekis/src/features/now_playing/vocal_reduction_provider.dart';
+import 'package:lekis/src/features/player/player_providers.dart';
 import 'package:lekis/src/features/settings/settings_providers.dart';
 import 'package:lekis/src/features/sources/common.dart';
 import 'package:lekis/src/l10n/app_l10n.dart';
 import 'package:lekis/src/bridge/core_api.dart' as core;
 import 'package:lekis/src/bridge/dto.dart' show LyricsFormatDto;
 import 'package:lekis/src/theme/theme.dart';
+import 'package:lekis/src/widgets/lekis_slider.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Lyrics for [trackId]: the Apple Music-style classic view (default), the
@@ -196,54 +199,309 @@ class LyricsView extends ConsumerWidget {
             left: LekisSpacing.md,
             right: LekisSpacing.md,
             bottom: LekisSpacing.md,
-            child: Row(
+            child: _LyricsToolbarOverlay(
+              trackId: trackId,
+              hasLyrics: hasLyrics,
+              synced: synced,
+              offsetMs: offsetMs,
+              showSourceBadge: showSourceBadge,
+              lyricsSource: lyricsSource,
+              lyricsFormat: lyricsFormat,
+              shareableLyrics: shareableLyrics,
+              aiTranslateEnabled: aiTranslateEnabled,
+              aiHasCached: aiTranslation != null,
+              aiActive: aiActive,
+              showOffsetBar: showOffsetBar,
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+/// Bottom overlay toolbar for lyrics: source badge, Sing vocal reduction
+/// toggle + inline slider bar, share card, AI translation, and offset nudge.
+class _LyricsToolbarOverlay extends ConsumerStatefulWidget {
+  const _LyricsToolbarOverlay({
+    required this.trackId,
+    required this.hasLyrics,
+    required this.synced,
+    required this.offsetMs,
+    required this.showSourceBadge,
+    required this.lyricsSource,
+    required this.lyricsFormat,
+    required this.shareableLyrics,
+    required this.aiTranslateEnabled,
+    required this.aiHasCached,
+    required this.aiActive,
+    required this.showOffsetBar,
+  });
+
+  final int trackId;
+  final bool hasLyrics;
+  final bool synced;
+  final int offsetMs;
+  final bool showSourceBadge;
+  final String lyricsSource;
+  final LyricsFormatDto? lyricsFormat;
+  final ParsedLyrics? shareableLyrics;
+  final bool aiTranslateEnabled;
+  final bool aiHasCached;
+  final bool aiActive;
+  final bool showOffsetBar;
+
+  @override
+  ConsumerState<_LyricsToolbarOverlay> createState() =>
+      _LyricsToolbarOverlayState();
+}
+
+class _LyricsToolbarOverlayState extends ConsumerState<_LyricsToolbarOverlay> {
+  bool _singBarOpen = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (_singBarOpen && widget.hasLyrics) ...[
+          Align(
+            alignment: AlignmentDirectional.centerEnd,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 360),
+              child: const _LyricsSingSliderBar(),
+            ),
+          ),
+          const SizedBox(height: LekisSpacing.xs),
+        ],
+        Row(
+          children: [
+            if (widget.showSourceBadge && widget.lyricsSource.isNotEmpty)
+              Flexible(
+                child: _LyricsSourceBadge(
+                  source: widget.lyricsSource,
+                  format: widget.lyricsFormat,
+                ),
+              ),
+            const SizedBox(width: LekisSpacing.xs),
+            Expanded(
+              child: Align(
+                alignment: AlignmentDirectional.centerEnd,
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: AlignmentDirectional.centerEnd,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (widget.hasLyrics) ...[
+                        _LyricsSingButton(
+                          expanded: _singBarOpen,
+                          onPressed: () =>
+                              setState(() => _singBarOpen = !_singBarOpen),
+                        ),
+                        const SizedBox(width: LekisSpacing.xs),
+                        _LyricsShareButton(
+                          trackId: widget.trackId,
+                          lyrics: widget.shareableLyrics,
+                        ),
+                      ],
+                      if (widget.hasLyrics && widget.aiTranslateEnabled) ...[
+                        const SizedBox(width: LekisSpacing.xs),
+                        LyricsAiTranslateButton(
+                          trackId: widget.trackId,
+                          hasCached: widget.aiHasCached,
+                          active: widget.aiActive,
+                        ),
+                      ],
+                      if (widget.hasLyrics &&
+                          widget.showOffsetBar &&
+                          widget.synced) ...[
+                        const SizedBox(width: LekisSpacing.xs),
+                        _LyricsOffsetBar(
+                          trackId: widget.trackId,
+                          offsetMs: widget.offsetMs,
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+/// Compact pill button in the lyrics toolbar to toggle the inline Sing slider.
+class _LyricsSingButton extends ConsumerWidget {
+  const _LyricsSingButton({required this.expanded, required this.onPressed});
+
+  final bool expanded;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final colors = context.lekisColors;
+    final surface = context.lekisSurface;
+    final amount = ref.watch(vocalReductionProvider);
+    final active = amount > VocalReductionNotifier.activeThreshold;
+
+    return Material(
+      color: (active || expanded)
+          ? colors.accentSoft.withValues(alpha: 0.92)
+          : colors.surfaceElevated.withValues(alpha: 0.90),
+      elevation: 0,
+      shape: StadiumBorder(
+        side: BorderSide(
+          color: (active || expanded)
+              ? colors.accent.withValues(alpha: 0.55)
+              : (surface.onMedia ? surface.panelBorder : colors.outline),
+        ),
+      ),
+      child: IconButton(
+        key: const ValueKey('lyrics.sing-button'),
+        tooltip: context.l10n.arb.nowPlayingSingMode,
+        style: LekisButtonStyles.compactIcon(context),
+        onPressed: onPressed,
+        icon: Icon(
+          active ? Icons.mic_off_rounded : Icons.mic_none_rounded,
+          size: 16,
+          color: (active || expanded) ? colors.accent : colors.onSurfaceVariant,
+        ),
+      ),
+    );
+  }
+}
+
+/// Inline compact Sing vocal attenuation bar shown above the lyrics toolbar.
+class _LyricsSingSliderBar extends ConsumerWidget {
+  const _LyricsSingSliderBar();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final arb = context.l10n.arb;
+    final theme = Theme.of(context);
+    final colors = context.lekisColors;
+    final surface = context.lekisSurface;
+    final amount = ref.watch(vocalReductionProvider);
+    final notifier = ref.read(vocalReductionProvider.notifier);
+    final active = amount > VocalReductionNotifier.activeThreshold;
+    final sp = ref.read(playerActionsProvider).signalPath();
+    final exclusiveBypass =
+        sp != null && (sp.isBitPerfect || sp.outputMode == 'exclusive');
+
+    return Material(
+      key: const ValueKey('lyrics.sing-bar'),
+      color: colors.surfaceElevated.withValues(alpha: 0.94),
+      elevation: 0,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(LekisRadius.lg),
+        side: BorderSide(
+          color: active
+              ? colors.accent.withValues(alpha: 0.45)
+              : (surface.onMedia ? surface.panelBorder : colors.outline),
+        ),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: LekisSpacing.sm,
+          vertical: LekisSpacing.xs,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
               children: [
-                if (showSourceBadge && lyricsSource.isNotEmpty)
-                  Flexible(
-                    child: _LyricsSourceBadge(
-                      source: lyricsSource,
-                      format: lyricsFormat,
+                IconButton(
+                  key: const ValueKey('lyrics.sing-toggle'),
+                  tooltip: arb.nowPlayingSingMode,
+                  style: LekisButtonStyles.compactIcon(context),
+                  onPressed: notifier.toggle,
+                  icon: Icon(
+                    active ? Icons.mic_off_rounded : Icons.mic_none_rounded,
+                    size: 16,
+                    color: active ? colors.accent : colors.onSurfaceVariant,
+                  ),
+                ),
+                Text(
+                  arb.nowPlayingVocalOff,
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: colors.onSurfaceVariant,
+                  ),
+                ),
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: LekisSpacing.xs,
+                    ),
+                    child: LekisSlider(
+                      key: const ValueKey('lyrics.sing-slider'),
+                      semanticLabel: arb.nowPlayingVocalReduction,
+                      value: amount.clamp(0.0, 1.0),
+                      min: 0.0,
+                      max: 1.0,
+                      dense: true,
+                      label: '${(amount * 100).round()}%',
+                      onChanged: notifier.setAmount,
                     ),
                   ),
+                ),
+                Text(
+                  arb.nowPlayingVocalMax,
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: colors.onSurfaceVariant,
+                  ),
+                ),
                 const SizedBox(width: LekisSpacing.xs),
-                Expanded(
-                  child: Align(
-                    alignment: AlignmentDirectional.centerEnd,
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      alignment: AlignmentDirectional.centerEnd,
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          if (hasLyrics)
-                            _LyricsShareButton(
-                              trackId: trackId,
-                              lyrics: shareableLyrics,
-                            ),
-                          if (hasLyrics && aiTranslateEnabled) ...[
-                            const SizedBox(width: LekisSpacing.xs),
-                            LyricsAiTranslateButton(
-                              trackId: trackId,
-                              hasCached: aiTranslation != null,
-                              active: aiActive,
-                            ),
-                          ],
-                          if (hasLyrics && showOffsetBar && synced) ...[
-                            const SizedBox(width: LekisSpacing.xs),
-                            _LyricsOffsetBar(
-                              trackId: trackId,
-                              offsetMs: offsetMs,
-                            ),
-                          ],
-                        ],
-                      ),
+                SizedBox(
+                  width: 34,
+                  child: Text(
+                    '${(amount * 100).round()}%',
+                    textAlign: TextAlign.end,
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: active ? colors.accent : colors.onSurfaceVariant,
+                      fontWeight: FontWeight.w600,
+                      fontFeatures: LekisText.tabularFigures,
                     ),
                   ),
                 ),
               ],
             ),
-          ),
-      ],
+            if (exclusiveBypass)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  LekisSpacing.xs,
+                  0,
+                  LekisSpacing.xs,
+                  LekisSpacing.xxs,
+                ),
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.info_outline_rounded,
+                      size: 13,
+                      color: colors.onSurfaceVariant,
+                    ),
+                    const SizedBox(width: LekisSpacing.xs),
+                    Expanded(
+                      child: Text(
+                        arb.nowPlayingVocalExclusiveBypassHint,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: colors.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+          ],
+        ),
+      ),
     );
   }
 }

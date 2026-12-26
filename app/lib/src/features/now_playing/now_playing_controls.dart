@@ -442,10 +442,15 @@ class _NowPlayingQualityRow extends ConsumerWidget {
           if (hasQuality)
             Semantics(
               button: true,
-              label: context.l10n.arb.nowPlayingTrackSource(quality),
+              label: context.l10n.arb.signalPathAndCreditsTitle,
               child: InkWell(
                 key: const ValueKey('now-playing.quality-badge'),
-                onTap: () => showTrackSourcesSheet(
+                onTap: () => showSignalPathCreditsSheet(
+                  context,
+                  ref,
+                  track: trackRowFromTrackDto(track),
+                ),
+                onLongPress: () => showTrackSourcesSheet(
                   context,
                   trackId: track.id.toInt(),
                   trackTitle: track.title,
@@ -469,11 +474,26 @@ class _NowPlayingQualityRow extends ConsumerWidget {
             Tooltip(
               message:
                   context.l10n.arb.nowPlayingExclusiveModeBypassesTheSystem,
-              child: LekisBadge(
-                label: context.l10n.arb.settingsModeExclusive,
-                icon: Icons.high_quality_rounded,
-                variant: LekisBadgeVariant.accent,
-                shape: LekisBadgeShape.pill,
+              child: InkWell(
+                key: const ValueKey('now-playing.exclusive-badge'),
+                onTap: () => showSignalPathCreditsSheet(
+                  context,
+                  ref,
+                  track: trackRowFromTrackDto(track),
+                ),
+                borderRadius: BorderRadius.circular(LekisRadius.pill),
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(minHeight: minHitHeight),
+                  child: Center(
+                    widthFactor: 1,
+                    child: LekisBadge(
+                      label: context.l10n.arb.settingsModeExclusive,
+                      icon: Icons.high_quality_rounded,
+                      variant: LekisBadgeVariant.accent,
+                      shape: LekisBadgeShape.pill,
+                    ),
+                  ),
+                ),
               ),
             ),
           if (showSpeedPill)

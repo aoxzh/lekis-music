@@ -21,6 +21,7 @@ import 'package:lekis/src/features/now_playing/lyrics_parser.dart';
 import 'package:lekis/src/features/now_playing/lyrics_poster_sheet.dart';
 import 'package:lekis/src/features/now_playing/now_playing_providers.dart';
 import 'package:lekis/src/features/now_playing/playback_tools_sheet.dart';
+import 'package:lekis/src/features/now_playing/signal_path_credits_sheet.dart';
 import 'package:lekis/src/features/library/track_sources_sheet.dart';
 import 'package:lekis/src/features/player/player_providers.dart';
 import 'package:lekis/src/features/player/video_action.dart';
@@ -35,6 +36,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../connect/connect_strings.dart';
 import '../connect/play_on_device.dart';
+
+export 'package:lekis/src/features/now_playing/signal_path_credits_sheet.dart'
+    show showSignalPathCreditsSheet, trackRowFromTrackDto;
 
 const BoxConstraints _touchTarget = BoxConstraints(
   minWidth: LekisSizes.touchTargetMin,
@@ -52,6 +56,7 @@ enum _MoreAction {
   viewArtist,
   playOnDevice,
   playbackTools,
+  signalPath,
   editArtwork,
   editLyrics,
   sources,
@@ -384,6 +389,14 @@ class _MoreButton extends ConsumerWidget {
             showPlayOnDeviceSheet(context, ref);
           case _MoreAction.playbackTools:
             showPlaybackToolsSheet(context);
+          case _MoreAction.signalPath:
+            unawaited(
+              showSignalPathCreditsSheet(
+                context,
+                ref,
+                track: trackRowFromTrackDto(track),
+              ),
+            );
           case _MoreAction.editArtwork:
             showArtworkEditor(context, ref, track);
           case _MoreAction.editLyrics:
@@ -491,6 +504,11 @@ class _MoreButton extends ConsumerWidget {
           Icons.edit_note_rounded,
           context.l10n.arb.nowPlayingEditLyrics,
           startsGroup: pluginTrack || track.id <= 0,
+        ),
+        LekisMenuAction(
+          _MoreAction.signalPath,
+          Icons.route_rounded,
+          context.l10n.arb.signalPathAndCreditsTitle,
         ),
         LekisMenuAction(
           _MoreAction.sources,
