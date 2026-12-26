@@ -6,7 +6,7 @@
 
 **开源跨平台本地 / NAS 无损音乐播放器 · 无需部署服务端，开箱即听**
 
-[![最新版本](https://img.shields.io/badge/Release-v1.6.1-6E5BF0.svg)](https://github.com/aoxzh/lekis-music/releases/latest)
+[![最新版本](https://img.shields.io/badge/Release-v1.7.0-6E5BF0.svg)](https://github.com/aoxzh/lekis-music/releases/latest)
 [![开源协议: MPL-2.0](https://img.shields.io/badge/License-MPL--2.0-3B82F6.svg)](LICENSE)
 [![核心: Rust](https://img.shields.io/badge/Core-Rust-F97316.svg)](core/)
 [![界面: Flutter](https://img.shields.io/badge/UI-Flutter-02569B.svg)](app/)
@@ -26,8 +26,8 @@
 <tr>
 <td width="50%" valign="top">
 
-### 免服务端直连 NAS、按需浏览与 VLC 风格自动扫描
-直连 **本地目录、SMB、WebDAV、NFSv3、SFTP 与 DLNA/UPnP 媒体服务器**；支持 **NAS 实时远程文件浏览与免扫描直播**（可选全盘扫描、仅选定目录或极速索引）、**VLC 风格启动静默探测本机常见音乐目录**、全平台**设为默认音频播放器**（支持 MP3 / FLAC / M4A / WAV / OGG / OPUS / DSD 等 17 种纯音频格式双击即播）、桌面拖拽播放及 **`.lekis/index` 共享索引**。
+### 免服务端直连 NAS、文件夹子树递归队列与 VLC 自动扫描
+直连 **本地目录、SMB、WebDAV、NFSv3、SFTP 与 DLNA/UPnP 媒体服务器**；支持 **NAS 实时远程文件浏览与免扫描直播**（可选全盘扫描、仅选定目录或极速索引）、**文件夹子树递归播放 / 下一首 / 加入队列**、**VLC 风格启动静默探测本机常见音乐目录**、全平台**设为默认音频播放器**（支持 MP3 / FLAC / M4A / WAV / OGG / OPUS / DSD 等 17 种纯音频格式双击即播）、桌面拖拽播放及 **`.lekis/index` 共享索引**。
 
 </td>
 <td width="50%" valign="top">
@@ -40,8 +40,8 @@
 <tr>
 <td width="50%" valign="top">
 
-### 发烧级 Rust 引擎与多平台比特完美直出
-原生解码 **FLAC、ALAC、WAV、AIFF、Opus、Ogg、MP3、AAC / HE-AAC、APE、TTA、DSD（DSF/DFF）与 CUE**；样本级无缝播放、**Windows WASAPI 独占**、**Linux ALSA 直出**、**macOS CoreAudio（Beta）**、**Android USB DAC 比特完美直出**（Android 14+ HAL + 纯 Rust `usbfs`）、**EBU R128 响度扫描**、WSOLA 0.5×–3.0× 变速不变调与 10 段均衡器。
+### 发烧级 Rust 引擎、Sing 人声衰减与音频信号路径
+原生解码 **FLAC、ALAC、WAV、AIFF、Opus、Ogg、MP3、AAC / HE-AAC、APE、TTA、DSD（DSF/DFF/DoP）与 CUE**；样本级无缝播放、**Windows WASAPI 独占**、**Linux ALSA 直出**、**macOS CoreAudio（Beta）**、**Android USB DAC 比特完美直出**（Android 14+ HAL + 纯 Rust `usbfs`）、**端到端音频信号路径与演职员检查器**、**实时人声衰减（Sing）**、**EBU R128 响度扫描**、WSOLA 0.5×–3.0× 变速不变调与 10 段 GEQ / PEQ。
 
 </td>
 <td width="50%" valign="top">
@@ -54,8 +54,8 @@
 <tr>
 <td width="50%" valign="top">
 
-### 博朗风便携 CD 机、随身听卡座、车机模式与 DLNA 接收端
-内置四种精细打磨的播放页样式：**博朗工业风便携 CD 机（M-701）**（3D 透视亚克力掀盖 + 暖橡木/深胡桃木桌面）、**阳极氧化拉丝铝 Hi-Fi 随身听双 VU 卡座**、**烟熏聚碳酸酯复古磁带**与**现代封面**；搭配抗眩光**车载大屏模式**（小米澎湃 / 比亚迪 DiLink / AAOS）与 **Android Auto**、**Lekis Connect** 局域网遥控、Chromecast/DLNA 投屏及**本机 DLNA 投屏接收端**。
+### 博朗风 CD 机、无限随心听、歌词海报与车机模式
+内置四种精细打磨的播放页样式：**博朗工业风便携 CD 机（M-701）**（默认，3D 透视亚克力掀盖 + 暖橡木/深胡桃木桌面）、**阳极氧化拉丝铝 Hi-Fi 随身听双 VU 卡座**、**烟熏聚碳酸酯复古磁带**与**现代封面**；新增**无限随心听（Autoplay `∞`）**、**队列播放历史**与**可分享歌词海报卡片**；搭配抗眩光**车载大屏模式**（小米澎湃 / 比亚迪 DiLink / AAOS）与 **Android Auto**、**Lekis Connect** 局域网遥控、Chromecast/DLNA 投屏及**本机 DLNA 投屏接收端**。
 
 </td>
 <td width="50%" valign="top">
@@ -104,17 +104,17 @@
 
 <a id="安装与下载"></a>
 
-## 安装与下载（v1.6.1 正式版）
+## 安装与下载（v1.7.0 正式版）
 
 所有正式产物均由 GitHub Actions 自动构建并附带 `SHA256SUMS.txt` 校验和。
 
 | 平台 | 当前阶段 | 下载与包管理器 |
 |---|---|---|
-| **Windows**（10/11 x64） | **v1.6.1 正式版** | [安装器 EXE / 便携 ZIP](https://github.com/aoxzh/lekis-music/releases/latest) · **WinGet**（`aoxzh.LekisMusic`） |
-| **Android**（8.0+ arm64 · 手机 / 平板 / 车机） | **v1.6.1 正式版** | [正式签名 APK](https://github.com/aoxzh/lekis-music/releases/latest)（含车载大屏、Android Auto 与系统默认音频打开；无需 Google 服务） |
-| **Linux**（x86_64） | **v1.6.1 正式版** | [`x86_64.AppImage`](https://github.com/aoxzh/lekis-music/releases/latest) · **`.deb`** · **`.rpm`** · `.tar.gz` |
-| **macOS**（Apple Silicon） | **v1.6.1 Beta** | [DMG / ZIP](https://github.com/aoxzh/lekis-music/releases/latest) *(CoreAudio 自动切频与 Carbon 全局热键为 Beta)* |
-| **`lekis-node`**（无头 NAS 节点） | **v1.6.1 正式版** | [Linux / macOS / Windows 二进制](https://github.com/aoxzh/lekis-music/releases/latest) · `ghcr.io/aoxzh/lekis-node:latest`（`amd64` / `arm64`） |
+| **Windows**（10/11 x64） | **v1.7.0 正式版** | [安装器 EXE / 便携 ZIP](https://github.com/aoxzh/lekis-music/releases/latest) · **WinGet**（`aoxzh.LekisMusic`） |
+| **Android**（8.0+ arm64 · 手机 / 平板 / 车机） | **v1.7.0 正式版** | [正式签名 APK](https://github.com/aoxzh/lekis-music/releases/latest)（含车载大屏、Android Auto 与系统默认音频打开；无需 Google 服务） |
+| **Linux**（x86_64） | **v1.7.0 正式版** | [`x86_64.AppImage`](https://github.com/aoxzh/lekis-music/releases/latest) · **`.deb`** · **`.rpm`** · `.tar.gz` |
+| **macOS**（Apple Silicon） | **v1.7.0 Beta** | [DMG / ZIP](https://github.com/aoxzh/lekis-music/releases/latest) *(CoreAudio 自动切频与 Carbon 全局热键为 Beta)* |
+| **`lekis-node`**（无头 NAS 节点） | **v1.7.0 正式版** | [Linux / macOS / Windows 二进制](https://github.com/aoxzh/lekis-music/releases/latest) · `ghcr.io/aoxzh/lekis-node:latest`（`amd64` / `arm64`） |
 
 ```powershell
 winget install aoxzh.LekisMusic

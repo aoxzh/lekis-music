@@ -1,0 +1,3 @@
+- Recursive folder subtree play, Play Next & Add to Queue (#22); total track length right timer by default with tap-to-toggle remaining time (#21)
+- Braun M-701 CD Player is now the default Now Playing view; added Autoplay Radio, Vocal Attenuation (Sing), Audio Signal Path & Credits, Lyrics Poster Cards, and Queue History
+- Fixed 11 bugs across PEQ/GEQ DSP, startup restore, crossfade speed/pitch, ALSA ENODEV, Chromecast mDNS, HLC/HTTP sync, E2EE & A-B loop
