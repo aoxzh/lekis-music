@@ -12,8 +12,8 @@
 //! - 输出非有限值会替换成 0，并限制在安全幅度内，防止 NaN / Inf 扩散。
 
 use lekis_types::{ErrorCode, LekisError, Result};
-use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicUsize, Ordering};
-use std::sync::Arc;
+use std::sync::atomic::{fence, AtomicBool, AtomicU32, AtomicU64, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard};
 
 /// 图形均衡器频段数。
 pub const BAND_COUNT: usize = 10;
@@ -445,7 +445,11 @@ fn pack_flags(enabled: bool, kind: PeqFilterKind) -> u32 {
 
 /// 跨线程共享的均衡器参数（同时承载 10 段 GEQ 与最多 32 段 PEQ）。
 ///
-/// 引擎 / 设置线程写，解码线程每个块读一次。内部只有原子量，不加锁、不分配。
+/// 引擎 / 设置线程写，解码线程每个块读一次。
+///
+/// 采用 seqlock：写者之间用 `write_lock` 串行化（只在控制线程上加锁），
+/// 写入前把 `generation` 置为奇数、写完后再置为偶数；读者（音频线程）完全无锁，
+/// 只在读到奇数或前后版本不一致时重试，因此永远不会看到撕裂的 GEQ / PEQ 组合。
 #[derive(Debug)]
 pub struct EqControl {
     enabled: AtomicBool,
@@ -455,7 +459,10 @@ pub struct EqControl {
     peq_preamp_bits: AtomicU32,
     peq_len: AtomicUsize,
     peq_slots: [AtomicPeqSlot; MAX_PEQ_FILTERS],
+    /// seqlock 版本号：奇数 = 写入进行中，偶数 = 稳定。
     generation: AtomicU64,
+    /// 串行化写者；读者从不获取。
+    write_lock: Mutex<()>,
 }
 
 impl Default for EqControl {
@@ -479,25 +486,69 @@ impl EqControl {
             peq_len: AtomicUsize::new(0),
             peq_slots,
             generation: AtomicU64::new(0),
+            write_lock: Mutex::new(()),
+        }
+    }
+
+    /// 开始一次写入：获取写锁，并把版本号推进到奇数。
+    ///
+    /// 返回的守卫必须传给 [`Self::end_write`]。
+    fn begin_write(&self) -> MutexGuard<'_, ()> {
+        let guard = self
+            .write_lock
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let prev = self.generation.fetch_add(1, Ordering::Relaxed);
+        debug_assert!(prev & 1 == 0, "EqControl seqlock writer re-entered");
+        // 保证奇数版本号先于随后的字段写入对读者可见。
+        fence(Ordering::Release);
+        guard
+    }
+
+    /// 结束写入：把版本号推进回偶数（Release 发布全部字段写入），再释放写锁。
+    fn end_write(&self, guard: MutexGuard<'_, ()>) {
+        self.generation.fetch_add(1, Ordering::Release);
+        drop(guard);
+    }
+
+    /// 无锁一致性读取：`read` 闭包只能做 `Relaxed` 原子读，可能被重复调用。
+    #[inline]
+    fn read_consistent<T>(&self, mut read: impl FnMut() -> T) -> T {
+        loop {
+            let before = self.generation.load(Ordering::Acquire);
+            if before & 1 != 0 {
+                std::hint::spin_loop();
+                continue;
+            }
+            let value = read();
+            // 防止上面的 Relaxed 字段读取被重排到 `after` 之后（ARM64）。
+            fence(Ordering::Acquire);
+            let after = self.generation.load(Ordering::Relaxed);
+            if before == after {
+                return value;
+            }
+            std::hint::spin_loop();
         }
     }
 
     /// 写入新的 10 段图形均衡器设置；正在播放的会话会在下一个解码块看到新参数。
     pub fn set(&self, settings: EqSettings) {
         let settings = settings.sanitized();
+        let guard = self.begin_write();
         for (atom, value) in self.bands_bits.iter().zip(settings.bands_db.iter()) {
             atom.store(value.to_bits(), Ordering::Relaxed);
         }
         self.preamp_bits
             .store(settings.preamp_db.to_bits(), Ordering::Relaxed);
         self.enabled.store(settings.enabled, Ordering::Relaxed);
-        self.generation.fetch_add(1, Ordering::Release);
+        self.end_write(guard);
     }
 
     /// 写入新的参数均衡器（PEQ）设置；正在播放的会话在下一个解码块即时生效。
     pub fn set_peq(&self, settings: &PeqSettings) {
         let clean = settings.clone().sanitized();
         let count = clean.filters.len().min(MAX_PEQ_FILTERS);
+        let guard = self.begin_write();
         for (slot, filter) in self.peq_slots.iter().zip(clean.filters.iter()) {
             slot.store(*filter);
         }
@@ -505,55 +556,40 @@ impl EqControl {
         self.peq_preamp_bits
             .store(clean.preamp_db.to_bits(), Ordering::Relaxed);
         self.peq_enabled.store(clean.enabled, Ordering::Relaxed);
-        self.generation.fetch_add(1, Ordering::Release);
+        self.end_write(guard);
     }
 
     /// 当前 10 段图形均衡器设置（诊断 / 设置页回读用）。
     pub fn settings(&self) -> EqSettings {
-        loop {
-            let before = self.generation.load(Ordering::Acquire);
-            let bands_db =
+        let (enabled, preamp_db, bands_db) = self.read_consistent(|| {
+            let bands_db: [f32; BAND_COUNT] =
                 std::array::from_fn(|i| f32::from_bits(self.bands_bits[i].load(Ordering::Relaxed)));
             let preamp_db = f32::from_bits(self.preamp_bits.load(Ordering::Relaxed));
             let enabled = self.enabled.load(Ordering::Relaxed);
-            let after = self.generation.load(Ordering::Acquire);
-            if before == after {
-                return EqSettings {
-                    enabled,
-                    preamp_db: clamp_gain_db(preamp_db),
-                    bands_db,
-                }
-                .sanitized();
-            }
+            (enabled, preamp_db, bands_db)
+        });
+        EqSettings {
+            enabled,
+            preamp_db: clamp_gain_db(preamp_db),
+            bands_db,
         }
+        .sanitized()
     }
 
     /// 当前参数均衡器（PEQ）设置快照。
     pub fn peq_settings(&self) -> PeqSettings {
-        loop {
-            let before = self.generation.load(Ordering::Acquire);
-            let enabled = self.peq_enabled.load(Ordering::Relaxed);
-            let preamp_db = f32::from_bits(self.peq_preamp_bits.load(Ordering::Relaxed));
-            let len = self.peq_len.load(Ordering::Relaxed).min(MAX_PEQ_FILTERS);
-            let mut filters = Vec::with_capacity(len);
-            for slot in self.peq_slots.iter().take(len) {
-                filters.push(slot.load());
-            }
-            let after = self.generation.load(Ordering::Acquire);
-            if before == after {
-                return PeqSettings {
-                    enabled,
-                    preamp_db: clamp_peq_gain_db(preamp_db),
-                    filters,
-                };
-            }
+        let mut defs = [PeqFilter::default(); MAX_PEQ_FILTERS];
+        let (enabled, preamp_db, len) = self.load_peq_into(&mut defs);
+        PeqSettings {
+            enabled,
+            preamp_db,
+            filters: defs[..len].to_vec(),
         }
     }
 
     /// 在解码线程无分配地读取 PEQ 快照到固定数组。
     fn load_peq_into(&self, out: &mut [PeqFilter; MAX_PEQ_FILTERS]) -> (bool, f32, usize) {
-        loop {
-            let before = self.generation.load(Ordering::Acquire);
+        self.read_consistent(|| {
             let enabled = self.peq_enabled.load(Ordering::Relaxed);
             let preamp_db =
                 clamp_peq_gain_db(f32::from_bits(self.peq_preamp_bits.load(Ordering::Relaxed)));
@@ -561,11 +597,25 @@ impl EqControl {
             for (slot, dst) in self.peq_slots.iter().zip(out.iter_mut()).take(len) {
                 *dst = slot.load();
             }
-            let after = self.generation.load(Ordering::Acquire);
-            if before == after {
-                return (enabled, preamp_db, len);
-            }
-        }
+            (enabled, preamp_db, len)
+        })
+    }
+
+    /// 已配置的 PEQ 段数（不论启用与否）。
+    pub fn peq_band_count(&self) -> usize {
+        self.read_consistent(|| self.peq_len.load(Ordering::Relaxed).min(MAX_PEQ_FILTERS))
+    }
+
+    /// 已启用的 PEQ 滤波器段数（无锁一致性读取）。
+    pub fn peq_active_band_count(&self) -> usize {
+        self.read_consistent(|| {
+            let len = self.peq_len.load(Ordering::Relaxed).min(MAX_PEQ_FILTERS);
+            self.peq_slots
+                .iter()
+                .take(len)
+                .filter(|slot| (slot.flags.load(Ordering::Relaxed) & 1) != 0)
+                .count()
+        })
     }
 
     /// 10 段图形均衡器是否启用。
@@ -1216,6 +1266,142 @@ pub fn preset(id: &str) -> Option<&'static EqPreset> {
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
     use super::*;
+
+    /// 生成一组"自洽"的 GEQ 设置：所有频段 = `v`，前级 = `-v`，enabled = `k` 为偶数。
+    fn coherent_geq(k: u32) -> EqSettings {
+        let v = (k % 21) as f32 - 10.0;
+        EqSettings {
+            enabled: k % 2 == 0,
+            preamp_db: -v,
+            bands_db: [v; BAND_COUNT],
+        }
+    }
+
+    fn assert_coherent_geq(s: &EqSettings) {
+        let v = s.bands_db[0];
+        assert!(
+            s.bands_db.iter().all(|b| *b == v),
+            "torn GEQ bands: {:?}",
+            s.bands_db
+        );
+        assert_eq!(s.preamp_db, -v, "torn GEQ preamp vs bands: {s:?}");
+    }
+
+    /// 生成一组"自洽"的 PEQ 设置：len = n，每段 gain = n/4、freq = 100n，前级 = -n/4。
+    fn coherent_peq(k: u32) -> PeqSettings {
+        let n = (k as usize % MAX_PEQ_FILTERS) + 1;
+        let g = n as f32 * 0.25;
+        PeqSettings {
+            enabled: n % 2 == 0,
+            preamp_db: -g,
+            filters: (0..n)
+                .map(|_| PeqFilter {
+                    enabled: true,
+                    kind: PeqFilterKind::Peaking,
+                    frequency_hz: 100.0 * n as f32,
+                    gain_db: g,
+                    q: 1.0,
+                })
+                .collect(),
+        }
+    }
+
+    fn assert_coherent_peq(enabled: bool, preamp: f32, filters: &[PeqFilter]) {
+        let n = filters.len();
+        assert!(n >= 1, "PEQ length must be >= 1 after first write");
+        let g = n as f32 * 0.25;
+        assert_eq!(preamp, -g, "torn PEQ preamp vs len {n}");
+        assert_eq!(enabled, n % 2 == 0, "torn PEQ enabled vs len {n}");
+        for f in filters {
+            assert_eq!(f.gain_db, g, "torn PEQ slot gain vs len {n}: {f:?}");
+            assert_eq!(
+                f.frequency_hz,
+                100.0 * n as f32,
+                "torn PEQ slot freq vs len {n}"
+            );
+        }
+    }
+
+    #[test]
+    fn seqlock_generation_is_even_when_idle_and_advances_by_two() {
+        let control = EqControl::default();
+        assert_eq!(control.generation() & 1, 0);
+        let g0 = control.generation();
+        control.set(coherent_geq(3));
+        assert_eq!(control.generation(), g0 + 2);
+        control.set_peq(&coherent_peq(5));
+        assert_eq!(control.generation(), g0 + 4);
+        assert_eq!(control.peq_band_count(), 6);
+        assert_eq!(control.peq_settings(), coherent_peq(5).sanitized());
+    }
+
+    #[test]
+    fn seqlock_readers_never_observe_torn_geq_or_peq() {
+        use std::sync::atomic::AtomicBool as Flag;
+        use std::thread;
+
+        let control = Arc::new(EqControl::default());
+        control.set(coherent_geq(0));
+        control.set_peq(&coherent_peq(0));
+        let stop = Arc::new(Flag::new(false));
+
+        // 两个写者并发写（验证写者串行化），交替写 GEQ 与 PEQ。
+        let writers: Vec<_> = (0..2u32)
+            .map(|w| {
+                let control = Arc::clone(&control);
+                let stop = Arc::clone(&stop);
+                thread::spawn(move || {
+                    let mut k = w * 7919;
+                    while !stop.load(Ordering::Relaxed) {
+                        control.set(coherent_geq(k));
+                        control.set_peq(&coherent_peq(k.wrapping_mul(31)));
+                        k = k.wrapping_add(1);
+                    }
+                })
+            })
+            .collect();
+
+        let readers: Vec<_> = (0..3)
+            .map(|r| {
+                let control = Arc::clone(&control);
+                thread::spawn(move || {
+                    let mut defs = [PeqFilter::default(); MAX_PEQ_FILTERS];
+                    for i in 0..20_000u32 {
+                        match (i + r) % 3 {
+                            0 => assert_coherent_geq(&control.settings()),
+                            1 => {
+                                let (en, pre, len) = control.load_peq_into(&mut defs);
+                                assert_coherent_peq(en, pre, &defs[..len]);
+                            }
+                            _ => {
+                                let s = control.peq_settings();
+                                assert_coherent_peq(s.enabled, s.preamp_db, &s.filters);
+                            }
+                        }
+                    }
+                })
+            })
+            .collect();
+
+        let mut reader_panic = None;
+        for r in readers {
+            if let Err(e) = r.join() {
+                reader_panic = Some(e);
+            }
+        }
+        stop.store(true, Ordering::Relaxed);
+        for w in writers {
+            w.join().expect("writer thread panicked");
+        }
+        if let Some(e) = reader_panic {
+            std::panic::resume_unwind(e);
+        }
+        assert_eq!(
+            control.generation() & 1,
+            0,
+            "seqlock left odd after writers"
+        );
+    }
 
     fn rms(samples: &[f32]) -> f32 {
         if samples.is_empty() {

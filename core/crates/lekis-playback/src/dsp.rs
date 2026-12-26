@@ -9,7 +9,8 @@
 //! - 带 ~5 ms 前瞻环形缓冲与平滑起音/释放包络的真实峰值限幅器（[`LookAheadLimiter`]，替代旧的瞬时 `tanh` 削波）；
 //! - BS2B 风格耳机立体声交叉馈送（[`CrossfeedProcessor`]）；
 //! - 立体声声道平衡（[`apply_balance`]）；
-//! - 无锁跨线程发烧友 DSP 效果控制句柄（[`DspFxControl`]，含 Crossfeed / Balance / DoP 开关）。
+//! - Mid-Side 频带选择性人声消减（[`VocalAttenuator`]，Sing / 卡拉 OK 模式）；
+//! - 无锁跨线程发烧友 DSP 效果控制句柄（[`DspFxControl`]，含 Crossfeed / Balance / DoP / 人声消减）。
 
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::Arc;
@@ -526,6 +527,8 @@ pub struct DspFxControl {
     crossfeed_feed_db: AtomicU32,
     balance_bits: AtomicU32,
     dop_enabled: AtomicBool,
+    /// 人声消减量（f32 位模式，`0.0..=1.0`，卡拉 OK / Sing 模式）。
+    vocal_reduction_bits: AtomicU32,
 }
 
 impl Default for DspFxControl {
@@ -536,6 +539,7 @@ impl Default for DspFxControl {
             crossfeed_feed_db: AtomicU32::new(DEFAULT_CROSSFEED_FEED_DB.to_bits()),
             balance_bits: AtomicU32::new(0.0f32.to_bits()),
             dop_enabled: AtomicBool::new(false),
+            vocal_reduction_bits: AtomicU32::new(0.0f32.to_bits()),
         }
     }
 }
@@ -604,6 +608,197 @@ impl DspFxControl {
     /// 开关 DSD DoP 直出（仅对独占比特完美模式生效，共享模式自动忽略）。
     pub fn set_dop_enabled(&self, enabled: bool) {
         self.dop_enabled.store(enabled, Ordering::Release);
+    }
+
+    /// 当前人声消减量（`0.0` = 关闭，`1.0` = 最大消减）。
+    pub fn vocal_reduction(&self) -> f32 {
+        sanitize_vocal_amount(f32::from_bits(
+            self.vocal_reduction_bits.load(Ordering::Acquire),
+        ))
+    }
+
+    /// 设置人声消减量（`0.0..=1.0`，越界自动钳制，非有限值视为 `0.0`）。
+    ///
+    /// 仅对共享模式立体声链路生效，比特完美独占模式自动旁路。
+    pub fn set_vocal_reduction(&self, amount: f32) {
+        self.vocal_reduction_bits
+            .store(sanitize_vocal_amount(amount).to_bits(), Ordering::Release);
+    }
+}
+
+fn sanitize_vocal_amount(amount: f32) -> f32 {
+    if amount.is_finite() {
+        amount.clamp(0.0, 1.0)
+    } else {
+        0.0
+    }
+}
+
+/// 人声频带下限（Hz）：低于此的居中内容（底鼓 / 贝斯）保留。
+pub const VOCAL_BAND_LOW_HZ: f32 = 250.0;
+
+/// 人声频带上限（Hz）：高于此的居中内容（镋 / 空气感）保留。
+pub const VOCAL_BAND_HIGH_HZ: f32 = 4_000.0;
+
+/// 低于此消减量视为关闭，完全旁路。
+const VOCAL_BYPASS_EPS: f32 = 0.001;
+
+/// 二阶 Butterworth 双二阶滤波器（RBJ cookbook，Direct Form II Transposed）。
+#[derive(Debug, Clone, Copy)]
+struct VocalBiquad {
+    b0: f32,
+    b1: f32,
+    b2: f32,
+    a1: f32,
+    a2: f32,
+    z1: f32,
+    z2: f32,
+}
+
+impl VocalBiquad {
+    fn design(sample_rate: u32, cutoff_hz: f32, highpass: bool) -> Self {
+        let sr = sample_rate.max(8_000) as f32;
+        let fc = cutoff_hz.clamp(10.0, sr * 0.45);
+        let w0 = 2.0 * std::f32::consts::PI * fc / sr;
+        let (sin, cos) = w0.sin_cos();
+        let alpha = sin / (2.0 * std::f32::consts::FRAC_1_SQRT_2);
+        let a0 = 1.0 + alpha;
+        let (b0, b1, b2) = if highpass {
+            ((1.0 + cos) / 2.0, -(1.0 + cos), (1.0 + cos) / 2.0)
+        } else {
+            ((1.0 - cos) / 2.0, 1.0 - cos, (1.0 - cos) / 2.0)
+        };
+        Self {
+            b0: b0 / a0,
+            b1: b1 / a0,
+            b2: b2 / a0,
+            a1: -2.0 * cos / a0,
+            a2: (1.0 - alpha) / a0,
+            z1: 0.0,
+            z2: 0.0,
+        }
+    }
+
+    #[inline]
+    fn run(&mut self, x: f32) -> f32 {
+        let y = self.b0 * x + self.z1;
+        self.z1 = self.b1 * x - self.a1 * y + self.z2;
+        self.z2 = self.b2 * x - self.a2 * y;
+        y
+    }
+
+    fn reset(&mut self) {
+        self.z1 = 0.0;
+        self.z2 = 0.0;
+    }
+}
+
+/// 实时人声消减（Sing / 卡拉 OK 模式）：Mid-Side 频带选择性衰减。
+///
+/// 把立体声 `(L, R)` 分解为 `M = (L + R) / 2`、`S = (L - R) / 2`，用二阶 Butterworth
+/// 高通（[`VOCAL_BAND_LOW_HZ`]）+ 低通（[`VOCAL_BAND_HIGH_HZ`]）从 `M` 中取出人声频带
+/// `M_vocal`，再重组 `M' = M - amount · M_vocal`、`L' = M' + S`、`R' = M' - S`。
+/// 居中的人声被削弱，而底鼓 / 贝斯（低于频带）、高频空气感和整个侧向（S）声场保留。
+///
+/// - 全程零分配；`amount < 0.001` 且无渐变时完全旁路（样本逐位不变）；
+/// - 消减量变化时在一个处理块内线性渐变，避免开关爆音；
+/// - 只处理立体声，其他声道数直通。
+#[derive(Debug, Clone)]
+pub struct VocalAttenuator {
+    sample_rate: u32,
+    /// 上一块结束时实际生效的消减量。
+    current: f32,
+    /// 目标消减量。
+    target: f32,
+    hp: VocalBiquad,
+    lp: VocalBiquad,
+}
+
+impl VocalAttenuator {
+    /// 按设备采样率创建（初始消减量 `0.0`，即旁路）。
+    pub fn new(sample_rate: u32) -> Self {
+        Self {
+            sample_rate: sample_rate.max(8_000),
+            current: 0.0,
+            target: 0.0,
+            hp: VocalBiquad::design(sample_rate, VOCAL_BAND_LOW_HZ, true),
+            lp: VocalBiquad::design(sample_rate, VOCAL_BAND_HIGH_HZ, false),
+        }
+    }
+
+    /// 设置目标消减量（`0.0..=1.0`，越界钳制）。下一块内平滑过渡。
+    pub fn set_amount(&mut self, amount: f32) {
+        self.target = sanitize_vocal_amount(amount);
+    }
+
+    /// 当前目标消减量。
+    pub fn amount(&self) -> f32 {
+        self.target
+    }
+
+    /// 处理的采样率。
+    pub fn sample_rate(&self) -> u32 {
+        self.sample_rate
+    }
+
+    /// 是否处于完全旁路状态（目标与当前消减量都低于阈值）。
+    pub fn is_bypassed(&self) -> bool {
+        self.target < VOCAL_BYPASS_EPS && self.current < VOCAL_BYPASS_EPS
+    }
+
+    /// 按 [`DspFxControl::vocal_reduction`] 原地处理（关闭时只有一次原子读）。
+    pub fn process_with_control(
+        &mut self,
+        samples: &mut [f32],
+        channels: u16,
+        control: &DspFxControl,
+    ) {
+        self.set_amount(control.vocal_reduction());
+        self.process(samples, channels);
+    }
+}
+
+impl DspNode for VocalAttenuator {
+    fn process(&mut self, samples: &mut [f32], channels: u16) {
+        if self.is_bypassed() {
+            // 从开启渐变到关闭后清掉滤波器历史，下次开启从干净状态起步。
+            if self.hp.z1 != 0.0 || self.hp.z2 != 0.0 || self.lp.z1 != 0.0 || self.lp.z2 != 0.0 {
+                self.hp.reset();
+                self.lp.reset();
+            }
+            self.current = 0.0;
+            return;
+        }
+        if channels != 2 || samples.len() < 2 {
+            return;
+        }
+        let frames = samples.len() / 2;
+        let start = self.current;
+        let step = (self.target - start) / frames as f32;
+        let mut amount = start;
+        for frame in samples.chunks_exact_mut(2) {
+            amount += step;
+            let l = frame[0];
+            let r = frame[1];
+            let mid = 0.5 * (l + r);
+            let side = 0.5 * (l - r);
+            let vocal = self.lp.run(self.hp.run(mid));
+            let mid_out = mid - amount * vocal;
+            frame[0] = mid_out + side;
+            frame[1] = mid_out - side;
+        }
+        self.current = self.target;
+        // 清理非有限状态（输入含 NaN / Inf 时不让滤波器永久中毒）。
+        if !(self.hp.z1.is_finite() && self.lp.z1.is_finite()) {
+            self.hp.reset();
+            self.lp.reset();
+        }
+    }
+
+    fn reset(&mut self) {
+        self.hp.reset();
+        self.lp.reset();
+        self.current = self.target;
     }
 }
 
@@ -783,6 +978,143 @@ impl DspChain {
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
     use super::*;
+
+    fn sine(freq: f32, sr: u32, frames: usize, amp: f32) -> Vec<f32> {
+        (0..frames)
+            .map(|n| amp * (2.0 * std::f32::consts::PI * freq * n as f32 / sr as f32).sin())
+            .collect()
+    }
+
+    fn interleave(l: &[f32], r: &[f32]) -> Vec<f32> {
+        l.iter().zip(r).flat_map(|(a, b)| [*a, *b]).collect()
+    }
+
+    /// 跳过滤波器建立时间后的立体声 RMS。
+    fn steady_rms(samples: &[f32], skip_frames: usize) -> f32 {
+        let tail = &samples[(skip_frames * 2).min(samples.len())..];
+        (tail.iter().map(|s| s * s).sum::<f32>() / tail.len().max(1) as f32).sqrt()
+    }
+
+    fn run_vocal(amount: f32, input: &[f32]) -> Vec<f32> {
+        let mut v = VocalAttenuator::new(48_000);
+        v.set_amount(amount);
+        v.reset(); // 直接以目标量起步（不做渐变）
+        let mut out = input.to_vec();
+        for chunk in out.chunks_mut(1_024) {
+            v.process(chunk, 2);
+        }
+        out
+    }
+
+    #[test]
+    fn vocal_attenuator_zero_amount_is_bit_exact_passthrough() {
+        let l = sine(1_000.0, 48_000, 4_800, 0.5);
+        let r = sine(310.0, 48_000, 4_800, 0.3);
+        let input = interleave(&l, &r);
+        let out = run_vocal(0.0, &input);
+        assert!(
+            out.iter()
+                .zip(&input)
+                .all(|(a, b)| a.to_bits() == b.to_bits()),
+            "amount=0 必须逐位直通"
+        );
+        // 低于阈值同样旁路；非有限 / 越界值钳制。
+        let out = run_vocal(0.000_5, &input);
+        assert_eq!(out, input);
+        let mut v = VocalAttenuator::new(48_000);
+        v.set_amount(f32::NAN);
+        assert_eq!(v.amount(), 0.0);
+        v.set_amount(3.0);
+        assert_eq!(v.amount(), 1.0);
+        v.set_amount(-1.0);
+        assert_eq!(v.amount(), 0.0);
+    }
+
+    #[test]
+    fn vocal_attenuator_strongly_attenuates_centered_vocal_band() {
+        let m = sine(1_000.0, 48_000, 48_000, 0.5);
+        let input = interleave(&m, &m);
+        let out = run_vocal(1.0, &input);
+        let ratio = steady_rms(&out, 4_800) / steady_rms(&input, 4_800);
+        let db = 20.0 * ratio.log10();
+        assert!(db < -30.0, "居中 1 kHz 应被强烈衰减，实际 {db:.1} dB");
+
+        // 半量消减大约 -6 dB。
+        let half = run_vocal(0.5, &input);
+        let half_db = 20.0 * (steady_rms(&half, 4_800) / steady_rms(&input, 4_800)).log10();
+        assert!(
+            (-7.5..-4.5).contains(&half_db),
+            "amount=0.5 应约 -6 dB，实际 {half_db:.1} dB"
+        );
+    }
+
+    #[test]
+    fn vocal_attenuator_preserves_side_content_and_centered_bass() {
+        // 反相立体声 1 kHz（L == -R）：M = 0，必须原样保留。
+        let s = sine(1_000.0, 48_000, 24_000, 0.5);
+        let neg: Vec<f32> = s.iter().map(|x| -x).collect();
+        let anti = interleave(&s, &neg);
+        let out = run_vocal(1.0, &anti);
+        let max_err = out
+            .iter()
+            .zip(&anti)
+            .map(|(a, b)| (a - b).abs())
+            .fold(0.0f32, f32::max);
+        assert!(max_err < 1e-6, "侧向内容不能被改动，最大误差 {max_err}");
+
+        // 硬声像（只有左声道）：S 分量完整保留，整体电平只下降约 M 的一半。
+        let zeros = vec![0.0f32; s.len()];
+        let hard = interleave(&s, &zeros);
+        let out = run_vocal(1.0, &hard);
+        let ratio = steady_rms(&out, 4_800) / steady_rms(&hard, 4_800);
+        assert!(ratio > 0.6, "硬声像内容应大部分保留，实际比例 {ratio:.3}");
+
+        // 居中 80 Hz 贝斯 / 底鼓：低于人声频带，应基本保留。
+        let bass = sine(80.0, 48_000, 48_000, 0.5);
+        let centered = interleave(&bass, &bass);
+        let out = run_vocal(1.0, &centered);
+        let ratio = steady_rms(&out, 9_600) / steady_rms(&centered, 9_600);
+        assert!(
+            (0.85..1.2).contains(&ratio),
+            "居中 80 Hz 应被保留，实际比例 {ratio:.3}"
+        );
+    }
+
+    #[test]
+    fn vocal_attenuator_ramps_and_follows_control() {
+        let control = DspFxControl::default();
+        assert_eq!(control.vocal_reduction(), 0.0);
+        control.set_vocal_reduction(0.75);
+        assert_eq!(control.vocal_reduction(), 0.75);
+        control.set_vocal_reduction(f32::INFINITY);
+        assert_eq!(control.vocal_reduction(), 0.0);
+        control.set_vocal_reduction(1.0);
+
+        let mut v = VocalAttenuator::new(48_000);
+        let m = sine(1_000.0, 48_000, 2_048, 0.5);
+        let mut block = interleave(&m, &m);
+        v.process_with_control(&mut block, 2, &control);
+        assert!(!v.is_bypassed());
+        // 开启的第一块是渐变：块首几乎不变，不会出现阶跃爆音。
+        assert!((block[2] - m[1]).abs() < 1e-3);
+        assert!(block.iter().all(|s| s.is_finite()));
+
+        // 关闭后先渐变一块，再进入完全旁路。
+        control.set_vocal_reduction(0.0);
+        let mut ramp = interleave(&m, &m);
+        v.process_with_control(&mut ramp, 2, &control);
+        let mut pass = interleave(&m, &m);
+        let orig = pass.clone();
+        v.process_with_control(&mut pass, 2, &control);
+        assert!(v.is_bypassed());
+        assert_eq!(pass, orig);
+
+        // 非立体声直通。
+        control.set_vocal_reduction(1.0);
+        let mut mono = m.clone();
+        v.process_with_control(&mut mono, 1, &control);
+        assert_eq!(mono, m);
+    }
 
     #[test]
     fn lookahead_limiter_preserves_quiet_signal_and_caps_hot_transients() {

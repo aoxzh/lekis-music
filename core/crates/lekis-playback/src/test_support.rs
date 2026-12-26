@@ -105,6 +105,10 @@ impl OutputFactory for NullOutputFactory {
         Ok(self.planned)
     }
 
+    fn default_backend_name(&self) -> &'static str {
+        "Null"
+    }
+
     fn create(&self) -> Box<dyn AudioOutput> {
         self.created.fetch_add(1, Ordering::AcqRel);
         Box::new(NullOutput {
@@ -194,6 +198,10 @@ impl AudioOutput for NullOutput {
             let _ = thread.join();
         }
         Ok(())
+    }
+
+    fn backend_name(&self) -> &'static str {
+        "Null"
     }
 }
 

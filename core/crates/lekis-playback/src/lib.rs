@@ -24,6 +24,7 @@ pub mod output;
 pub mod queue;
 pub mod resample;
 pub mod session;
+pub mod signal_path;
 pub mod spatial;
 pub mod sync_sink;
 pub mod tempo;
@@ -43,9 +44,10 @@ pub use decode::{
     VfsMediaSource, NATIVE_OPUS_DECODE_SUPPORTED,
 };
 pub use dsp::{
-    apply_balance, CrossfeedProcessor, DspFxControl, LookAheadLimiter, DEFAULT_CROSSFEED_CUTOFF_HZ,
-    DEFAULT_CROSSFEED_FEED_DB, DEFAULT_LIMITER_CEILING, DEFAULT_LIMITER_LOOKAHEAD_MS,
-    DEFAULT_LIMITER_RELEASE_MS,
+    apply_balance, CrossfeedProcessor, DspFxControl, LookAheadLimiter, VocalAttenuator,
+    DEFAULT_CROSSFEED_CUTOFF_HZ, DEFAULT_CROSSFEED_FEED_DB, DEFAULT_LIMITER_CEILING,
+    DEFAULT_LIMITER_LOOKAHEAD_MS, DEFAULT_LIMITER_RELEASE_MS, VOCAL_BAND_HIGH_HZ,
+    VOCAL_BAND_LOW_HZ,
 };
 pub use engine::{list_output_devices, EngineCommand, PlaybackEngine, PlaybackSnapshot};
 pub use eq::{
@@ -63,6 +65,7 @@ pub use output::{
 pub use queue::Queue;
 pub use resample::FormatConverter;
 pub use session::{CpalOutputFactory, OutputFactory, Session};
+pub use signal_path::{codec_display_name, output_mode_str, SignalPathInfo};
 pub use spatial::{
     decode_s16le, encode_s16le, synthesize_locate_chime, synthesize_sync_click, AudioTap,
     SpatialChannelConfig, SpatialChannelExtractor, SpatialRole,

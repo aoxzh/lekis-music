@@ -13,9 +13,16 @@
 //! 引擎每 200 ms `audible(played_samples)` 读一次。实时输出回调完全不知道时间轴的存在。
 
 use crate::decode::PcmFormat;
-use lekis_types::TrackId;
+use lekis_types::{AudioProps, TrackId};
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex, MutexGuard};
+
+/// 每条曲目边界附带的信号路径元数据（编码 / 采样率 / 位深 / ReplayGain）。
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct TrackSignalMeta {
+    pub props: AudioProps,
+    pub replaygain_db: Option<f32>,
+}
 
 /// 一条曲目边界：从环形缓冲的第 `start_sample` 个**设备格式样本**开始。
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -37,12 +44,18 @@ pub struct AudibleTrack {
     pub splice_count: u64,
 }
 
+#[derive(Debug, Clone)]
+struct TimelineEntry {
+    track: AudibleTrack,
+    meta: Option<TrackSignalMeta>,
+}
+
 #[derive(Debug)]
 struct Inner {
     /// 最近一次「已经听得见」的曲目。
-    current: Option<AudibleTrack>,
+    current: Option<TimelineEntry>,
     /// 解码线程已经写进缓冲、但还没播到的曲目边界。
-    pending: VecDeque<AudibleTrack>,
+    pending: VecDeque<TimelineEntry>,
     /// 下一条边界的 generation。
     next_generation: u64,
 }
@@ -56,14 +69,36 @@ pub struct TrackTimeline {
 impl TrackTimeline {
     /// 建立只含当前曲目的时间轴。
     pub fn new(track_id: TrackId, duration_ms: Option<u64>, format: PcmFormat) -> Self {
+        Self::new_inner(track_id, duration_ms, format, None)
+    }
+
+    /// 建立含信号路径元数据的时间轴。
+    pub(crate) fn new_with_meta(
+        track_id: TrackId,
+        duration_ms: Option<u64>,
+        format: PcmFormat,
+        meta: TrackSignalMeta,
+    ) -> Self {
+        Self::new_inner(track_id, duration_ms, format, Some(meta))
+    }
+
+    fn new_inner(
+        track_id: TrackId,
+        duration_ms: Option<u64>,
+        format: PcmFormat,
+        meta: Option<TrackSignalMeta>,
+    ) -> Self {
         let inner = Inner {
-            current: Some(AudibleTrack {
-                track_id,
-                duration_ms,
-                format,
-                start_sample: 0,
-                generation: 0,
-                splice_count: 0,
+            current: Some(TimelineEntry {
+                track: AudibleTrack {
+                    track_id,
+                    duration_ms,
+                    format,
+                    start_sample: 0,
+                    generation: 0,
+                    splice_count: 0,
+                },
+                meta,
             }),
             pending: VecDeque::new(),
             next_generation: 1,
@@ -85,16 +120,58 @@ impl TrackTimeline {
         format: PcmFormat,
         splice_count: u64,
     ) -> u64 {
-        let mut inner = self.lock();
-        let generation = inner.next_generation;
-        inner.next_generation = inner.next_generation.wrapping_add(1);
-        inner.pending.push_back(AudibleTrack {
+        self.push_boundary_inner(
+            start_sample,
             track_id,
             duration_ms,
             format,
-            start_sample,
-            generation,
             splice_count,
+            None,
+        )
+    }
+
+    /// 附带音源属性与 ReplayGain 的边界登记。
+    pub(crate) fn push_boundary_with_meta(
+        &self,
+        start_sample: u64,
+        track_id: TrackId,
+        duration_ms: Option<u64>,
+        format: PcmFormat,
+        splice_count: u64,
+        meta: TrackSignalMeta,
+    ) -> u64 {
+        self.push_boundary_inner(
+            start_sample,
+            track_id,
+            duration_ms,
+            format,
+            splice_count,
+            Some(meta),
+        )
+    }
+
+    fn push_boundary_inner(
+        &self,
+        start_sample: u64,
+        track_id: TrackId,
+        duration_ms: Option<u64>,
+        format: PcmFormat,
+        splice_count: u64,
+        meta: Option<TrackSignalMeta>,
+    ) -> u64 {
+        let mut inner = self.lock();
+        let generation = inner.next_generation;
+        inner.next_generation = inner.next_generation.wrapping_add(1);
+        inner.pending.push_back(TimelineEntry {
+            track: AudibleTrack {
+                track_id,
+                duration_ms,
+                format,
+                start_sample,
+                generation,
+                splice_count,
+            },
+            meta,
         });
         generation
     }
@@ -111,16 +188,30 @@ impl TrackTimeline {
         splice_count: u64,
     ) -> u64 {
         let mut inner = self.lock();
+        // 尽量保留对应曲目（或当前活跃条目）的信号路径元数据，避免 seek 后丢失 codec 信息。
+        let preserved_meta = inner
+            .pending
+            .iter()
+            .rev()
+            .find(|e| e.track.track_id == track_id)
+            .or(inner
+                .current
+                .as_ref()
+                .filter(|e| e.track.track_id == track_id))
+            .and_then(|e| e.meta.clone());
         let generation = inner.next_generation;
         inner.next_generation = inner.next_generation.wrapping_add(1);
         inner.pending.clear();
-        inner.current = Some(AudibleTrack {
-            track_id,
-            duration_ms,
-            format,
-            start_sample: 0,
-            generation,
-            splice_count,
+        inner.current = Some(TimelineEntry {
+            track: AudibleTrack {
+                track_id,
+                duration_ms,
+                format,
+                start_sample: 0,
+                generation,
+                splice_count,
+            },
+            meta: preserved_meta,
         });
         generation
     }
@@ -130,14 +221,25 @@ impl TrackTimeline {
     /// 会把已经到达的待播边界提升为当前曲目。`played_samples` 是环形缓冲消费者
     /// 真正取走的样本数，所以边界只有到这一刻才「可听」。
     pub fn audible(&self, played_samples: u64) -> Option<AudibleTrack> {
+        self.audible_with_meta(played_samples).map(|(t, _)| t)
+    }
+
+    /// 按「已播放设备样本数」同时取出当前可听曲目及其信号路径元数据。
+    pub(crate) fn audible_with_meta(
+        &self,
+        played_samples: u64,
+    ) -> Option<(AudibleTrack, Option<TrackSignalMeta>)> {
         let mut inner = self.lock();
         while let Some(front) = inner.pending.front() {
-            if front.start_sample > played_samples {
+            if front.track.start_sample > played_samples {
                 break;
             }
             inner.current = inner.pending.pop_front();
         }
-        inner.current.clone()
+        inner
+            .current
+            .as_ref()
+            .map(|e| (e.track.clone(), e.meta.clone()))
     }
 
     /// 解码线程**正在解**的曲目（可能已经拼进缓冲、还没播到）。
@@ -149,8 +251,8 @@ impl TrackTimeline {
         inner
             .pending
             .back()
-            .cloned()
-            .or_else(|| inner.current.clone())
+            .map(|e| e.track.clone())
+            .or_else(|| inner.current.as_ref().map(|e| e.track.clone()))
     }
 
     /// 还有多少条已解码、未播到的曲目边界（诊断 / 测试用）。

@@ -40,10 +40,10 @@ use crate::crossfade::{CrossfadeControl, CrossfadeMixer, LoudnessDetector};
 use crate::decode::{open_decoder, Decoder, NativeSampleFormat, PcmFormat};
 use crate::dsp::{
     apply_balance, db_to_linear, CrossfeedProcessor, DspFxControl, DspNode, FadeControl,
-    LookAheadLimiter, DEFAULT_FADE_MS,
+    LookAheadLimiter, VocalAttenuator, DEFAULT_FADE_MS,
 };
 use crate::eq::{EqControl, ParametricEq};
-use crate::gapless::{AudibleTrack, TrackTimeline};
+use crate::gapless::{AudibleTrack, TrackSignalMeta, TrackTimeline};
 use crate::meter::{AudioLevelMeter, SpectrumTap};
 use crate::output::bitperfect::{choose_decode_path, DecodePath, NativePlan};
 use crate::output::ring_source::{
@@ -51,6 +51,7 @@ use crate::output::ring_source::{
 };
 use crate::output::{AudioOutput, CpalOutput, OutputMode};
 use crate::resample::FormatConverter;
+use crate::signal_path::SessionSignalInfo;
 use crate::spatial::AudioTap;
 use crate::tempo::{TempoControl, TempoProcessor};
 use crate::MediaSource;
@@ -84,6 +85,11 @@ pub trait OutputFactory: Send + Sync + 'static {
 
     /// 创建输出后端实例。
     fn create(&self) -> Box<dyn AudioOutput>;
+
+    /// 默认后端名称（空闲时用于信号路径展示）。
+    fn default_backend_name(&self) -> &'static str {
+        "Audio Output"
+    }
 }
 
 /// 默认输出工厂：cpal（Windows 上是 WASAPI 共享模式，独占请求走 WASAPI 独占）。
@@ -106,6 +112,10 @@ impl OutputFactory for CpalOutputFactory {
 
     fn create(&self) -> Box<dyn AudioOutput> {
         Box::new(CpalOutput::new())
+    }
+
+    fn default_backend_name(&self) -> &'static str {
+        CpalOutput::default_backend_name()
     }
 }
 
@@ -210,8 +220,13 @@ pub struct Session {
     next_token: Arc<AtomicU64>,
     /// 是否真的走了 WASAPI 独占比特完美链路（而不是降级后的共享链路）。
     native_bit_perfect: bool,
+    /// 当前独占流是否启用了 DoP（DSD over PCM）。
+    is_dop: bool,
     /// 输出流**实际**使用的模式：独占打开失败时是 [`OutputMode::Shared`]。
     output_mode: OutputMode,
+    /// 会话首曲的音源属性与 ReplayGain（时间轴元数据缺失时的回退值）。
+    source_props: AudioProps,
+    replaygain_db: Option<f32>,
     /// 共享链路的淡入淡出控制；比特完美链路为 `None`（样本必须逐位不变）。
     fade: Option<FadeControl>,
     /// 输出流当前是否被暂停（暂停时不再做淡出等待）。
@@ -532,11 +547,13 @@ impl Session {
                         };
                         let active = ActiveTrack {
                             track_id: thread_media.track_id,
+                            props: decoder.props().clone(),
                             decoder,
                             converter,
                             format,
                             duration_ms: duration
                                 .or(Some(thread_media.duration_hint_ms).filter(|hint| *hint > 0)),
+                            gain_db: thread_media.gain_db,
                             gain_linear,
                         };
                         let mut equalizer = ParametricEq::new(
@@ -630,7 +647,15 @@ impl Session {
 
         let effective_duration =
             duration_ms.or(Some(media.duration_hint_ms).filter(|hint| *hint > 0));
-        let timeline = TrackTimeline::new(media.track_id, effective_duration, format);
+        let timeline = TrackTimeline::new_with_meta(
+            media.track_id,
+            effective_duration,
+            format,
+            TrackSignalMeta {
+                props: props.clone(),
+                replaygain_db: media.gain_db,
+            },
+        );
         let mut output = output_factory.create();
 
         // PLY-05：独占请求先协商原生格式。
@@ -689,6 +714,7 @@ impl Session {
         };
 
         let mut active_content_format = format;
+        let mut active_is_dop = false;
         let (actual, progress, wire, native_bit_perfect, fade) = match native_setup {
             Some((native, plan, req_fmt, use_dop)) => {
                 if use_dop {
@@ -709,6 +735,7 @@ impl Session {
                 ) {
                     Ok((actual, progress, wire)) => {
                         active_content_format = req_fmt;
+                        active_is_dop = use_dop;
                         if actual != plan.format {
                             tracing::warn!(
                                 target: "playback::output",
@@ -854,7 +881,10 @@ impl Session {
             splices,
             next_token,
             native_bit_perfect,
+            is_dop: active_is_dop,
             output_mode: actual_mode,
+            source_props: props,
+            replaygain_db: media.gain_db,
             fade,
             paused: false,
             output_stopped: false,
@@ -888,6 +918,40 @@ impl Session {
     /// 是否真的走了比特完美链路（独占 + 原生格式 + 无 DSP）。
     pub fn native_bit_perfect(&self) -> bool {
         self.native_bit_perfect
+    }
+
+    /// 当前独占比特完美会话是否正在以 DoP（DSD over PCM）方式输出 DSD。
+    pub fn is_dop(&self) -> bool {
+        self.is_dop
+    }
+
+    /// 当前输出后端名称（如 `"WASAPI"` / `"WASAPI Exclusive"` / `"ALSA Direct"`）。
+    pub fn output_backend(&self) -> &'static str {
+        self.output.backend_name()
+    }
+
+    /// 提取当前会话侧的信号路径遥测信息（随无缝 / 交叉淡变可听边界自动更新）。
+    pub(crate) fn signal_info(&self) -> SessionSignalInfo {
+        let played = self.progress.played_samples();
+        let (content_format, source_props, replaygain_db) = match self
+            .timeline
+            .audible_with_meta(played)
+        {
+            Some((track, Some(meta))) => (track.format, meta.props, meta.replaygain_db),
+            Some((track, None)) => (track.format, self.source_props.clone(), self.replaygain_db),
+            None => (self.format, self.source_props.clone(), self.replaygain_db),
+        };
+        SessionSignalInfo {
+            active: true,
+            source_props: Some(source_props),
+            content_format: Some(content_format),
+            device_format: Some(self.device_format),
+            is_dop: self.is_dop,
+            is_bit_perfect: self.native_bit_perfect,
+            output_backend: self.output.backend_name().to_string(),
+            output_mode: self.output_mode,
+            replaygain_db,
+        }
     }
 
     /// 当前曲目的时长（毫秒）。无缝切换后是下一首的时长。
@@ -1305,10 +1369,12 @@ impl Drop for Session {
 /// 解码线程当前正在解的一首。
 struct ActiveTrack {
     track_id: TrackId,
+    props: AudioProps,
     decoder: Box<dyn Decoder>,
     converter: Option<FormatConverter>,
     format: PcmFormat,
     duration_ms: Option<u64>,
+    gain_db: Option<f32>,
     gain_linear: f32,
 }
 
@@ -1317,10 +1383,12 @@ struct PreparedTrack {
     /// 引擎侧序号：拼接前再核对一次，防止队列被改过还播旧歌。
     token: u64,
     track_id: TrackId,
+    props: AudioProps,
     decoder: Box<dyn Decoder>,
     converter: PreparedConverter,
     format: PcmFormat,
     duration_ms: Option<u64>,
+    gain_db: Option<f32>,
     gain_linear: f32,
 }
 
@@ -1359,6 +1427,34 @@ struct ActiveCrossfade {
     incoming_eof: bool,
     /// 已经向 `TrackTimeline` 推送了下一首的可听边界。
     boundary_pushed: bool,
+    /// 下一首已被混音器消耗的设备帧数（用于边界的起始内容时间）。
+    incoming_frames: u64,
+}
+
+/// 设备帧数换算为毫秒（下一首在交叉淡变中已播放的内容时间）。
+fn frames_to_ms(frames: u64, sample_rate: u32) -> u64 {
+    frames.saturating_mul(1_000) / u64::from(sample_rate.max(1))
+}
+
+/// 把一块设备格式 PCM 送过倍速 / 变调 / 跳过静音处理器。
+///
+/// 旁路（1.0×、0 半音、关闭跳过静音且内部无残留）时零拷贝原样返回 `input`；
+/// 返回 `None` 表示处理器仍在积攒窗口，本块暂无输出。
+fn run_tempo<'a>(
+    input: &'a mut [f32],
+    stretched: &'a mut Vec<f32>,
+    tempo_proc: &mut TempoProcessor,
+    tempo: &TempoControl,
+) -> Option<&'a mut [f32]> {
+    if tempo.is_bypass() && !tempo_proc.has_buffered() {
+        return Some(input);
+    }
+    tempo_proc.process(input, stretched, tempo);
+    if stretched.is_empty() {
+        None
+    } else {
+        Some(stretched.as_mut_slice())
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1381,6 +1477,7 @@ fn decode_loop(
     let mut converted: Vec<f32> = Vec::with_capacity(device_channels * 8_192);
     let mut stretched: Vec<f32> = Vec::with_capacity(device_channels * 8_192);
     let mut mixed: Vec<f32> = Vec::with_capacity(device_channels * 8_192);
+    let mut vocal = VocalAttenuator::new(device_format.sample_rate);
     let mut crossfeed = CrossfeedProcessor::new(device_format.sample_rate);
     let mut limiter = LookAheadLimiter::new(device_format.sample_rate, device_format.channels);
     let mut tempo_proc = TempoProcessor::new(device_format.sample_rate, device_format.channels);
@@ -1454,6 +1551,7 @@ fn decode_loop(
                         }
                         // 滤波器与限幅器前瞻历史同样属于上一段音频，清掉避免 seek 后的爆音。
                         equalizer.reset();
+                        vocal.reset();
                         crossfeed.reset();
                         limiter.reset();
                         tempo_proc.reset();
@@ -1582,33 +1680,51 @@ fn decode_loop(
             let consumed_samples = consumed_frames * device_channels;
             let drain_in = consumed_samples.min(cf.incoming_queue.len());
             cf.incoming_queue.drain(..drain_in);
+            // 本块之前下一首已经混进缓冲的帧数 = 边界处下一首的起始内容位置。
+            let incoming_before = cf.incoming_frames;
+            cf.incoming_frames = cf
+                .incoming_frames
+                .saturating_add((drain_in / device_channels) as u64);
 
             if !mixed.is_empty() {
                 // 在交叉淡入淡出到达中点（50%）时登记下一首的可听边界，UI 同步切到下一首。
+                // 此时下一首已经播了约一半过渡时长，边界的起始位置必须计入这段，
+                // 否则进度条会落后实际声音 `crossfade_ms / 2`。
                 if !cf.boundary_pushed && cf.mixer.progress() >= 0.5 {
                     let start_pushed = ctx.progress.pushed_samples();
                     let splice_count = ctx.splices.fetch_add(1, Ordering::AcqRel) + 1;
-                    ctx.timeline.push_boundary(
+                    ctx.timeline.push_boundary_with_meta(
                         start_pushed,
                         cf.next.track_id,
                         cf.next.duration_ms,
                         cf.next.format,
                         splice_count,
+                        TrackSignalMeta {
+                            props: cf.next.props.clone(),
+                            replaygain_db: cf.next.gain_db,
+                        },
                     );
-                    ctx.base_ms.store(0, Ordering::Release);
+                    ctx.base_ms.store(
+                        frames_to_ms(incoming_before, device_format.sample_rate),
+                        Ordering::Release,
+                    );
                     ctx.eof.store(false, Ordering::Release);
                     cf.boundary_pushed = true;
                 }
-                emit_pcm_chunk(
-                    &mut mixed,
-                    device_format,
-                    equalizer,
-                    &mut crossfeed,
-                    fx,
-                    &mut limiter,
-                    ctx,
-                    tap,
-                );
+                // 交叉淡变期间同样走倍速 / 变调，避免过渡时突然掉回 1.0×。
+                if let Some(out) = run_tempo(&mut mixed, &mut stretched, &mut tempo_proc, tempo) {
+                    emit_pcm_chunk(
+                        out,
+                        device_format,
+                        equalizer,
+                        &mut vocal,
+                        &mut crossfeed,
+                        fx,
+                        &mut limiter,
+                        ctx,
+                        tap,
+                    );
+                }
                 if ctx.stop.load(Ordering::Relaxed) {
                     return;
                 }
@@ -1619,38 +1735,50 @@ fn decode_loop(
                 if !cf.boundary_pushed {
                     let start_pushed = ctx.progress.pushed_samples();
                     let splice_count = ctx.splices.fetch_add(1, Ordering::AcqRel) + 1;
-                    ctx.timeline.push_boundary(
+                    ctx.timeline.push_boundary_with_meta(
                         start_pushed,
                         cf.next.track_id,
                         cf.next.duration_ms,
                         cf.next.format,
                         splice_count,
+                        TrackSignalMeta {
+                            props: cf.next.props.clone(),
+                            replaygain_db: cf.next.gain_db,
+                        },
                     );
-                    ctx.base_ms.store(0, Ordering::Release);
+                    ctx.base_ms.store(
+                        frames_to_ms(cf.incoming_frames, device_format.sample_rate),
+                        Ordering::Release,
+                    );
                     ctx.eof.store(false, Ordering::Release);
                 }
                 // 把 incoming_queue 里已经多解出来的部分原样推出去，保证下一首逐样本连续。
                 if !cf.incoming_queue.is_empty() {
                     let mut rem = std::mem::take(&mut cf.incoming_queue);
-                    emit_pcm_chunk(
-                        &mut rem,
-                        device_format,
-                        equalizer,
-                        &mut crossfeed,
-                        fx,
-                        &mut limiter,
-                        ctx,
-                        tap,
-                    );
+                    cf.incoming_frames = cf
+                        .incoming_frames
+                        .saturating_add((rem.len() / device_channels) as u64);
+                    if let Some(out) = run_tempo(&mut rem, &mut stretched, &mut tempo_proc, tempo) {
+                        emit_pcm_chunk(
+                            out,
+                            device_format,
+                            equalizer,
+                            &mut vocal,
+                            &mut crossfeed,
+                            fx,
+                            &mut limiter,
+                            ctx,
+                            tap,
+                        );
+                    }
                     if ctx.stop.load(Ordering::Relaxed) {
                         return;
                     }
                 }
+                let incoming_frames = cf.incoming_frames;
                 active = cf.next;
-                // 下一首从 0 开始，已播时长大约等于交叉淡变持续时间。
-                active_device_frames = u64::from(device_format.sample_rate)
-                    .saturating_mul(u64::from(crossfade.duration_ms()))
-                    / 1_000;
+                // 下一首已播帧数 = 交叉淡变期间及收尾时已推出的全部下一首帧。
+                active_device_frames = incoming_frames;
                 loudness.reset();
                 tracing::info!(
                     target: "playback::crossfade",
@@ -1715,6 +1843,7 @@ fn decode_loop(
                         device_format,
                         &mut converted,
                         equalizer,
+                        &mut vocal,
                         &mut crossfeed,
                         fx,
                         &mut limiter,
@@ -1734,6 +1863,7 @@ fn decode_loop(
                 ctx,
                 device_format,
                 equalizer,
+                &mut vocal,
                 &mut crossfeed,
                 fx,
                 &mut limiter,
@@ -1755,6 +1885,7 @@ fn decode_loop(
                 ctx,
                 device_format,
                 equalizer,
+                &mut vocal,
                 &mut crossfeed,
                 fx,
                 &mut limiter,
@@ -1819,10 +1950,12 @@ fn decode_loop(
                                 };
                                 let next_active = ActiveTrack {
                                     track_id: next_prep.track_id,
+                                    props: next_prep.props,
                                     decoder: next_prep.decoder,
                                     converter: next_conv,
                                     format: next_prep.format,
                                     duration_ms: next_prep.duration_ms,
+                                    gain_db: next_prep.gain_db,
                                     gain_linear: next_prep.gain_linear,
                                 };
                                 let eff_ms = (remaining_ms as u32).min(cf_ms).max(100);
@@ -1847,6 +1980,7 @@ fn decode_loop(
                                     outgoing_eof: false,
                                     incoming_eof: false,
                                     boundary_pushed: false,
+                                    incoming_frames: 0,
                                 });
                             }
                         }
@@ -1858,19 +1992,14 @@ fn decode_loop(
         // EQ 必须按设备采样率运行，所以放在重采样 / 声道映射之后；
         // 倍速不变调 / 跳过静音在 EQ 前运行（1.0× 且关闭跳过静音时完全旁路零开销）；
         // 限幅也放在 EQ 之后，才能拦住均衡器带来的正增益削波。
-        let final_push: &mut [f32] = if tempo.is_bypass() && !tempo_proc.has_buffered() {
-            to_push
-        } else {
-            tempo_proc.process(to_push, &mut stretched, tempo);
-            if stretched.is_empty() {
-                continue;
-            }
-            &mut stretched
+        let Some(final_push) = run_tempo(to_push, &mut stretched, &mut tempo_proc, tempo) else {
+            continue;
         };
         emit_pcm_chunk(
             final_push,
             device_format,
             equalizer,
+            &mut vocal,
             &mut crossfeed,
             fx,
             &mut limiter,
@@ -1894,6 +2023,7 @@ struct NativeActiveTrack {
 struct PreparedNativeTrack {
     token: u64,
     track_id: TrackId,
+    props: AudioProps,
     decoder: Box<dyn Decoder>,
     format: PcmFormat,
     duration_ms: Option<u64>,
@@ -2039,12 +2169,16 @@ fn decode_loop_native(
                 if let Some(next) = prepared.take() {
                     let start_pushed = ctx.progress.pushed_samples();
                     let splice_count = ctx.splices.fetch_add(1, Ordering::AcqRel) + 1;
-                    let generation = ctx.timeline.push_boundary(
+                    let generation = ctx.timeline.push_boundary_with_meta(
                         start_pushed,
                         next.track_id,
                         next.duration_ms,
                         next.format,
                         splice_count,
+                        TrackSignalMeta {
+                            props: next.props,
+                            replaygain_db: None,
+                        },
                     );
                     ctx.base_ms.store(0, Ordering::Release);
                     ctx.eof.store(false, Ordering::Release);
@@ -2115,9 +2249,11 @@ fn prepare_next_native(
     let duration_ms = decoder
         .duration_ms()
         .or(Some(media.duration_hint_ms).filter(|hint| *hint > 0));
+    let props = decoder.props().clone();
     Ok(Some(PreparedNativeTrack {
         token,
         track_id: media.track_id,
+        props,
         decoder,
         format: expected_format,
         duration_ms,
@@ -2150,13 +2286,16 @@ fn prepare_next(
             None => PreparedConverter::Direct,
         }
     };
+    let props = decoder.props().clone();
     Ok(PreparedTrack {
         token,
         track_id: media.track_id,
+        props,
         decoder,
         converter,
         format,
         duration_ms,
+        gain_db: media.gain_db,
         gain_linear: media.gain_db.map(db_to_linear).unwrap_or(1.0),
     })
 }
@@ -2170,6 +2309,7 @@ fn splice_next(
     device_format: PcmFormat,
     converted: &mut Vec<f32>,
     equalizer: &mut ParametricEq,
+    vocal: &mut VocalAttenuator,
     crossfeed: &mut CrossfeedProcessor,
     fx: &DspFxControl,
     limiter: &mut LookAheadLimiter,
@@ -2199,6 +2339,7 @@ fn splice_next(
                 tail,
                 device_format,
                 equalizer,
+                vocal,
                 crossfeed,
                 fx,
                 limiter,
@@ -2219,12 +2360,16 @@ fn splice_next(
         .pushed_samples()
         .saturating_add(latency_samples);
     let splice_count = ctx.splices.fetch_add(1, Ordering::AcqRel) + 1;
-    let generation = ctx.timeline.push_boundary(
+    let generation = ctx.timeline.push_boundary_with_meta(
         start_pushed,
         next.track_id,
         next.duration_ms,
         next.format,
         splice_count,
+        TrackSignalMeta {
+            props: next.props.clone(),
+            replaygain_db: next.gain_db,
+        },
     );
     ctx.base_ms.store(0, Ordering::Release);
     ctx.eof.store(false, Ordering::Release);
@@ -2252,10 +2397,12 @@ fn splice_next(
 
     *active = ActiveTrack {
         track_id: next.track_id,
+        props: next.props,
         decoder: next.decoder,
         converter,
         format: next.format,
         duration_ms: next.duration_ms,
+        gain_db: next.gain_db,
         gain_linear: next.gain_linear,
     };
     true
@@ -2268,6 +2415,7 @@ fn flush_converter_tail(
     ctx: &mut WorkerCtx,
     device_format: PcmFormat,
     equalizer: &mut ParametricEq,
+    vocal: &mut VocalAttenuator,
     crossfeed: &mut CrossfeedProcessor,
     fx: &DspFxControl,
     limiter: &mut LookAheadLimiter,
@@ -2283,6 +2431,7 @@ fn flush_converter_tail(
             &mut tail,
             device_format,
             equalizer,
+            vocal,
             crossfeed,
             fx,
             limiter,
@@ -2338,12 +2487,13 @@ fn sync_active_format(active: &mut ActiveTrack, device_format: PcmFormat) {
     };
 }
 
-/// 共享链路统一出口：EQ → 交叉馈送 → 声道平衡 → 前瞻限幅 → 可选声场分流 → 推入本机环形缓冲。
+/// 共享链路统一出口：人声消减 → EQ → 交叉馈送 → 声道平衡 → 前瞻限幅 → 可选声场分流 → 推入本机环形缓冲。
 #[allow(clippy::too_many_arguments)]
 fn emit_pcm_chunk(
     samples: &mut [f32],
     device_format: PcmFormat,
     equalizer: &mut ParametricEq,
+    vocal: &mut VocalAttenuator,
     crossfeed: &mut CrossfeedProcessor,
     fx: &DspFxControl,
     limiter: &mut LookAheadLimiter,
@@ -2354,6 +2504,7 @@ fn emit_pcm_chunk(
         samples,
         device_format.channels,
         equalizer,
+        vocal,
         crossfeed,
         fx,
         limiter,
@@ -2434,17 +2585,20 @@ fn apply_gain(samples: &mut [f32], gain_linear: f32, volume_bits: u32, _channels
     }
 }
 
-/// 设备格式样本的最后一级：EQ → 耳机交叉馈送 → 声道平衡 → 流式前瞻峰值限幅。
+/// 设备格式样本的最后一级：人声消减 → EQ → 耳机交叉馈送 → 声道平衡 → 流式前瞻峰值限幅。
 ///
+/// 人声消减必须在交叉馈送与声道平衡之前运行，保证 Mid-Side 居中分离准确。
 /// 返回通过限幅前瞻后可立即写入环形缓冲的有效样本数。
 fn process_output(
     samples: &mut [f32],
     channels: u16,
     equalizer: &mut ParametricEq,
+    vocal: &mut VocalAttenuator,
     crossfeed: &mut CrossfeedProcessor,
     fx: &DspFxControl,
     limiter: &mut LookAheadLimiter,
 ) -> usize {
+    vocal.process_with_control(samples, channels, fx);
     equalizer.process(samples, channels);
     crossfeed.process_with_control(samples, channels, fx);
     apply_balance(samples, channels, fx.balance());

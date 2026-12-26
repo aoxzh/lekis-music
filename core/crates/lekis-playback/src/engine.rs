@@ -24,6 +24,7 @@ use crate::meter::{AudioLevelMeter, AudioLevels, AudioSpectrum, SpectrumTap};
 use crate::output::{AudioOutput, CpalOutput, OutputDevice, OutputMode};
 use crate::queue::{Queue, ShuffleHint};
 use crate::session::{CpalOutputFactory, OutputFactory, Session};
+use crate::signal_path::{build_signal_path, SessionSignalInfo, SignalPathInfo};
 use crate::spatial::AudioTap;
 use crate::tempo::TempoControl;
 use crate::MediaSource;
@@ -156,6 +157,8 @@ pub enum EngineCommand {
     },
     /// 设置立体声声道平衡（`-1.0` 纯左、`0.0` 居中、`+1.0` 纯右）。
     SetBalance(f32),
+    /// 设置实时人声消减量（`0.0..=1.0`，Sing / 卡拉 OK 模式；比特完美模式自动旁路）。
+    SetVocalReduction(f32),
     /// 开关独占比特完美模式下的 DSD DoP（DSD over PCM，0x05/0xFA 标记）输出。
     SetDopEnabled(bool),
     /// 设置或清除 A-B 复读区间（毫秒；任一为 `None` 表示关闭或仅打点 A）。
@@ -247,8 +250,10 @@ pub type ResolveRequest = (TrackId, oneshot::Sender<Result<MediaSource>>);
 pub struct PlaybackEngine {
     commands: mpsc::UnboundedSender<EngineCommand>,
     snapshot: watch::Receiver<PlaybackSnapshot>,
+    session_signal: watch::Receiver<SessionSignalInfo>,
     meter: Arc<AudioLevelMeter>,
     spectrum: Arc<SpectrumTap>,
+    eq: Arc<EqControl>,
     fx: Arc<DspFxControl>,
     tempo: Arc<TempoControl>,
 }
@@ -309,6 +314,10 @@ impl PlaybackEngine {
     ) -> Self {
         let (cmd_tx, cmd_rx) = mpsc::unbounded_channel();
         let (snap_tx, snap_rx) = watch::channel(PlaybackSnapshot::default());
+        let (sig_tx, sig_rx) = watch::channel(SessionSignalInfo::idle(
+            output_factory.default_backend_name(),
+            OutputMode::Shared,
+        ));
         let meter = Arc::new(AudioLevelMeter::new());
         let spectrum = Arc::new(SpectrumTap::new());
         let fx = Arc::new(DspFxControl::default());
@@ -316,8 +325,9 @@ impl PlaybackEngine {
         tokio::spawn(run(
             cmd_rx,
             snap_tx,
+            sig_tx,
             resolver,
-            eq,
+            eq.clone(),
             crossfade,
             tempo.clone(),
             fx.clone(),
@@ -329,8 +339,10 @@ impl PlaybackEngine {
         Self {
             commands: cmd_tx,
             snapshot: snap_rx,
+            session_signal: sig_rx,
             meter,
             spectrum,
+            eq,
             fx,
             tempo,
         }
@@ -388,14 +400,26 @@ impl PlaybackEngine {
         self.spectrum.read_spectrum()
     }
 
-    /// 获取发烧友 DSP 效果控制句柄（Crossfeed / Balance / DoP 实时状态回读）。
+    /// 获取发烧友 DSP 效果控制句柄（Crossfeed / Balance / DoP / Vocal 实时状态回读）。
     pub fn dsp_fx(&self) -> &Arc<DspFxControl> {
         &self.fx
+    }
+
+    /// 获取当前实时人声消减量（`0.0..=1.0`）。
+    pub fn vocal_reduction(&self) -> f32 {
+        self.fx.vocal_reduction()
     }
 
     /// 获取当前变调半音数（`-12.0..=+12.0`）。
     pub fn pitch_semitones(&self) -> f32 {
         self.tempo.pitch_semitones()
+    }
+
+    /// 读取当前实时音频信号路径遥测快照（音源属性、重采样、比特完美 / DoP 与全量 DSP 状态）。
+    pub fn signal_path(&self) -> SignalPathInfo {
+        let session = self.session_signal.borrow().clone();
+        let output_device = self.snapshot.borrow().output_device.clone();
+        build_signal_path(&session, output_device, &self.eq, &self.fx, &self.tempo)
     }
 }
 
@@ -467,6 +491,8 @@ struct State {
     pending: VecDeque<EngineCommand>,
     /// 快照通道（加载期间也要把音量 / 暂停之类的变化推出去）。
     snapshot_tx: watch::Sender<PlaybackSnapshot>,
+    /// 会话侧信号路径遥测通道。
+    session_signal_tx: watch::Sender<SessionSignalInfo>,
 }
 
 struct SourcePreview {
@@ -492,6 +518,7 @@ impl State {
         output_factory: Arc<dyn OutputFactory>,
         inbox: mpsc::UnboundedReceiver<EngineCommand>,
         snapshot_tx: watch::Sender<PlaybackSnapshot>,
+        session_signal_tx: watch::Sender<SessionSignalInfo>,
     ) -> Self {
         let (tx, rx) = mpsc::unbounded_channel();
         Self {
@@ -529,6 +556,7 @@ impl State {
             duck: 1.0,
             pending: VecDeque::new(),
             snapshot_tx,
+            session_signal_tx,
         }
     }
 
@@ -537,9 +565,17 @@ impl State {
         self.snap.volume * self.duck
     }
 
-    /// 把当前快照推给订阅者。
+    /// 把当前快照与会话信号路径遥测推给订阅者。
     fn publish(&self) {
         self.snapshot_tx.send_replace(self.snap.clone());
+        let signal = match self.session.as_ref() {
+            Some(session) => session.signal_info(),
+            None => SessionSignalInfo::idle(
+                self.output_factory.default_backend_name(),
+                self.snap.output_mode,
+            ),
+        };
+        self.session_signal_tx.send_replace(signal);
     }
 
     /// 关掉当前会话（幂等）。会停掉 cpal 流并 join 解码线程。
@@ -787,6 +823,9 @@ impl State {
             }
             EngineCommand::SetBalance(balance) => {
                 self.fx.set_balance(balance);
+            }
+            EngineCommand::SetVocalReduction(amount) => {
+                self.fx.set_vocal_reduction(amount);
             }
             EngineCommand::SetDopEnabled(enabled) => {
                 let prev = self.fx.dop_enabled();
@@ -1590,6 +1629,7 @@ impl State {
 async fn run(
     commands: mpsc::UnboundedReceiver<EngineCommand>,
     snapshot: watch::Sender<PlaybackSnapshot>,
+    session_signal: watch::Sender<SessionSignalInfo>,
     resolver: mpsc::Sender<ResolveRequest>,
     eq: Arc<EqControl>,
     crossfade: Arc<CrossfadeControl>,
@@ -1614,6 +1654,7 @@ async fn run(
         output_factory,
         commands,
         snapshot,
+        session_signal,
     );
     let mut ticker = tokio::time::interval(Duration::from_millis(TICK_MS));
     ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
@@ -2016,6 +2057,7 @@ mod tests {
         }));
         let (_commands, inbox) = mpsc::unbounded_channel();
         let (snapshots, _) = watch::channel(PlaybackSnapshot::default());
+        let (signals, _) = watch::channel(SessionSignalInfo::idle("Null", OutputMode::Shared));
         let mut state = State::new(
             wav_resolver(original.clone(), original),
             Handle::current(),
@@ -2030,6 +2072,7 @@ mod tests {
             factory.clone(),
             inbox,
             snapshots,
+            signals,
         );
         let track = TrackId(1);
         state
@@ -2404,6 +2447,148 @@ mod tests {
             "不能等到第一首自然结束：耗时 {:?}",
             began.elapsed()
         );
+        let _ = engine.send(EngineCommand::Shutdown);
+        tokio::time::sleep(Duration::from_millis(150)).await;
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// 信号路径遥测快照：空闲态、活跃共享播放（含重采样 / ReplayGain / GEQ / PEQ / 人声消减 / 交叉馈送 / 倍速变调）实时一致。
+    #[tokio::test]
+    async fn engine_signal_path_reflects_live_session_and_dsp_state() {
+        use crate::eq::{EqSettings, PeqFilter, PeqFilterKind, PeqSettings};
+
+        let dir = temp_dir("engine-signal-path");
+        let path_a = write_wav(&dir, "a.wav", 8_000, 2, 16_000, 6_000); // 2 s @ 8 kHz 立体声
+        let (tx, mut rx) = mpsc::channel::<ResolveRequest>(8);
+        let path_clone = path_a.clone();
+        tokio::spawn(async move {
+            while let Some((track_id, reply)) = rx.recv().await {
+                let _ = reply.send(Ok(MediaSource {
+                    track_id,
+                    location: MediaLocation::CachedFile {
+                        path: path_clone.to_string_lossy().into_owned(),
+                    },
+                    duration_hint_ms: 2_000,
+                    gain_db: Some(-4.5),
+                    range_ms: None,
+                }));
+            }
+        });
+
+        let eq = Arc::new(EqControl::default());
+        // 设备 16 kHz、音源 8 kHz → 触发重采样。
+        let factory = Arc::new(NullOutputFactory::new(PcmFormat {
+            sample_rate: 16_000,
+            channels: 2,
+        }));
+        let engine = PlaybackEngine::spawn_with_output(
+            tx,
+            eq.clone(),
+            Arc::new(CrossfadeControl::default()),
+            None,
+            factory,
+        );
+
+        // 1) 空闲态遥测。
+        let idle = engine.signal_path();
+        assert_eq!(idle.source_codec, None);
+        assert_eq!(idle.output_sample_rate, None);
+        assert_eq!(idle.output_backend, "Null");
+        assert_eq!(idle.output_mode, "shared");
+        assert!(!idle.is_bit_perfect);
+        assert!(!idle.is_dop);
+        assert!(!idle.resampler_active);
+        assert!(!idle.limiter_active);
+        assert_eq!(idle.replaygain_db, None);
+
+        // 2) 开启各类 DSP 并开始播放。
+        eq.set(EqSettings {
+            enabled: true,
+            preamp_db: -1.5,
+            bands_db: [0.0; 10],
+        });
+        eq.set_peq(&PeqSettings {
+            enabled: true,
+            preamp_db: 0.0,
+            filters: vec![
+                PeqFilter {
+                    enabled: true,
+                    kind: PeqFilterKind::Peaking,
+                    frequency_hz: 500.0,
+                    gain_db: 2.0,
+                    q: 1.0,
+                },
+                PeqFilter {
+                    enabled: true,
+                    kind: PeqFilterKind::HighShelf,
+                    frequency_hz: 4_000.0,
+                    gain_db: -1.0,
+                    q: 0.7,
+                },
+            ],
+        });
+        engine
+            .send(EngineCommand::SetVocalReduction(0.65))
+            .expect("send vocal");
+        engine
+            .send(EngineCommand::SetCrossfeed {
+                enabled: true,
+                cutoff_hz: 700.0,
+                feed_db: 4.5,
+            })
+            .expect("send crossfeed");
+        engine
+            .send(EngineCommand::SetBalance(0.2))
+            .expect("send balance");
+        engine
+            .send(EngineCommand::SetTempo {
+                speed: 1.5,
+                skip_silence: true,
+            })
+            .expect("send tempo");
+        engine
+            .send(EngineCommand::SetPitch(-2.0))
+            .expect("send pitch");
+        engine
+            .send(EngineCommand::SetQueue {
+                tracks: vec![TrackId(1)],
+                start: 0,
+            })
+            .expect("send queue");
+
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while Instant::now() < deadline {
+            if engine.snapshot().state == PlaybackState::Playing {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        assert_eq!(engine.snapshot().state, PlaybackState::Playing);
+        assert!((engine.vocal_reduction() - 0.65).abs() < 1e-6);
+
+        let path = engine.signal_path();
+        assert_eq!(path.source_codec.as_deref(), Some("WAV"));
+        assert_eq!(path.source_sample_rate, Some(8_000));
+        assert_eq!(path.source_bits_per_sample, Some(16));
+        assert_eq!(path.source_channels, Some(2));
+        assert!(!path.is_dop);
+        assert!(!path.is_bit_perfect);
+        assert!(path.resampler_active);
+        assert_eq!(path.output_sample_rate, Some(16_000));
+        assert_eq!(path.output_backend, "Null");
+        assert_eq!(path.output_mode, "shared");
+        assert_eq!(path.replaygain_db, Some(-4.5));
+        assert!(path.geq_active);
+        assert!(path.peq_active);
+        assert_eq!(path.peq_band_count, 2);
+        assert!(path.crossfeed_active);
+        assert!((path.vocal_reduction - 0.65).abs() < 1e-6);
+        assert!((path.balance - 0.2).abs() < 1e-6);
+        assert!((path.tempo_speed - 1.5).abs() < 1e-6);
+        assert!((path.pitch_semitones - (-2.0)).abs() < 1e-6);
+        assert!(path.skip_silence);
+        assert!(path.limiter_active);
+
         let _ = engine.send(EngineCommand::Shutdown);
         tokio::time::sleep(Duration::from_millis(150)).await;
         let _ = std::fs::remove_dir_all(&dir);

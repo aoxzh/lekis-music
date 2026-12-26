@@ -25,6 +25,7 @@ pub mod usb_direct;
 pub mod usb_uac;
 #[cfg(windows)]
 pub mod wasapi_exclusive;
+pub(crate) mod write_fault;
 
 pub use bitperfect::{packing_candidates, NativePacking, NativePlan};
 pub use cpal_output::CpalOutput;
@@ -103,6 +104,11 @@ pub trait AudioOutput: Send {
     /// 当前流**实际**使用的模式（独占请求失败后会降级成共享）。
     fn output_mode(&self) -> OutputMode {
         OutputMode::Shared
+    }
+
+    /// 当前输出后端名称（用于信号路径遥测展示）。
+    fn backend_name(&self) -> &'static str {
+        "Audio Output"
     }
 
     /// 暂停（保持设备打开）。

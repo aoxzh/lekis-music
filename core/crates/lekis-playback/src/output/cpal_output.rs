@@ -117,6 +117,32 @@ impl CpalOutput {
         self.mode
     }
 
+    /// 当前平台默认共享输出后端名称（无活跃流时的信号路径展示用）。
+    pub fn default_backend_name() -> &'static str {
+        cpal::default_host().id().name()
+    }
+
+    /// 当前流实际使用的输出后端名称（用于信号路径遥测）。
+    pub fn backend_name(&self) -> &'static str {
+        #[cfg(windows)]
+        if self.wasapi.is_some() {
+            return "WASAPI Exclusive";
+        }
+        #[cfg(target_os = "linux")]
+        if self.alsa.is_some() {
+            return "ALSA Direct";
+        }
+        #[cfg(target_os = "android")]
+        if self.usb.is_some() {
+            return "USB DAC Direct";
+        }
+        #[cfg(target_os = "macos")]
+        if self.coreaudio_rate.is_some() {
+            return "CoreAudio Hog";
+        }
+        self.host.id().name()
+    }
+
     /// 当前流是否在播放。
     pub fn is_playing(&self) -> bool {
         self.playing
@@ -805,6 +831,10 @@ impl AudioOutput for CpalOutput {
 
     fn output_mode(&self) -> OutputMode {
         CpalOutput::output_mode(self)
+    }
+
+    fn backend_name(&self) -> &'static str {
+        CpalOutput::backend_name(self)
     }
 
     fn pause(&mut self) -> Result<()> {

@@ -11,6 +11,9 @@
 #![cfg(target_os = "linux")]
 
 use super::bitperfect::{pack_into, packing_candidates, NativePacking, NativePlan};
+use super::write_fault::{
+    FaultAction, RecoveryResult, WriteFaultTracker, RECOVERED_FAILURE_BACKOFF,
+};
 use super::NativeSampleSource;
 use crate::decode::{NativeSampleFormat, PcmFormat};
 use alsa::pcm::{Access, Format as AlsaFormat, HwParams, PCM};
@@ -366,6 +369,7 @@ fn audio_thread(
     let mut packed = vec![0u8; configured_period_frames * channels * sample_width];
     let io = pcm.io_bytes();
     let mut paused = false;
+    let mut faults = WriteFaultTracker::new();
 
     loop {
         loop {
@@ -414,21 +418,61 @@ fn audio_thread(
 
         let mut byte_off = 0usize;
         let frame_bytes = channels * sample_width;
+        let mut backoff = false;
         while byte_off < bytes {
             match io.writei(&packed[byte_off..bytes]) {
                 Ok(written_frames) => {
                     if written_frames == 0 {
                         break;
                     }
+                    faults.on_success();
                     byte_off += written_frames * frame_bytes;
                 }
                 Err(err) => {
-                    if pcm.try_recover(err, true).is_err() {
-                        let _ = pcm.prepare();
-                        break;
+                    let recovery = if pcm.try_recover(err, true).is_ok() {
+                        RecoveryResult::Recovered
+                    } else if pcm.prepare().is_ok() {
+                        RecoveryResult::Reprepared
+                    } else {
+                        RecoveryResult::Unrecoverable
+                    };
+                    match faults.on_failure(recovery) {
+                        FaultAction::Retry => std::thread::sleep(RECOVERED_FAILURE_BACKOFF),
+                        FaultAction::SkipChunk => {
+                            backoff = true;
+                            break;
+                        }
+                        FaultAction::Faulted => break,
                     }
                 }
             }
+        }
+
+        if faults.is_faulted() {
+            // 设备已永久丢失（如 USB DAC 拔出 ENODEV）：停止消费样本，不再空转耗尽缓冲，
+            // 释放 PCM 后阻塞等待 Stop（0% CPU）。
+            tracing::warn!(
+                target: "playback::alsa",
+                device = pcm_name,
+                failures = faults.consecutive_failures(),
+                "ALSA hardware device faulted (disconnected?); output halted until stop"
+            );
+            let _ = pcm.drop();
+            wait_for_stop(control_rx);
+            return;
+        }
+        if backoff {
+            std::thread::sleep(RECOVERED_FAILURE_BACKOFF);
+        }
+    }
+}
+
+/// 设备故障后阻塞等待 `Stop`（或控制端断开），忽略暂停 / 恢复。
+fn wait_for_stop(control_rx: &Receiver<Control>) {
+    loop {
+        match control_rx.recv() {
+            Ok(Control::Stop) | Err(_) => return,
+            Ok(Control::Pause | Control::Resume) => {}
         }
     }
 }

@@ -52,6 +52,7 @@ fn samples_per_ms_handles_mono() {
     assert!((samples_per_ms(mono) * 1_000.0 - 48_000.0).abs() < 1e-6);
 }
 
+use crate::crossfade::CrossfadeSettings;
 use crate::test_support::{nonzero_span, temp_dir, write_wav, NullOutputFactory};
 use crate::MediaLocation;
 use std::path::Path;
@@ -1040,4 +1041,146 @@ async fn dop_activates_only_on_bit_perfect_exclusive_dsd_session() {
     shared_session.stop();
 
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// 交叉淡变边界的起始内容时间按设备帧换算。
+#[test]
+fn crossfade_incoming_frames_convert_to_ms() {
+    assert_eq!(frames_to_ms(0, 48_000), 0);
+    assert_eq!(frames_to_ms(24_000, 48_000), 500);
+    assert_eq!(frames_to_ms(1_600, 8_000), 200);
+    // 采样率为 0 不能除零。
+    assert_eq!(frames_to_ms(1_000, 0), 1_000_000);
+}
+
+/// 旁路时 `run_tempo` 零拷贝原样返回；非旁路时走 WSOLA 并改变长度。
+#[test]
+fn run_tempo_bypasses_or_stretches() {
+    let tempo = TempoControl::default();
+    let mut proc = TempoProcessor::new(8_000, 1);
+    let mut stretched = Vec::new();
+    let mut input = vec![0.25f32; 800];
+    let ptr = input.as_ptr();
+    let out = run_tempo(&mut input, &mut stretched, &mut proc, &tempo).expect("bypass output");
+    assert_eq!(out.as_ptr(), ptr, "旁路必须零拷贝");
+    assert_eq!(out.len(), 800);
+
+    tempo.set_speed(2.0);
+    let mut produced = 0usize;
+    let mut consumed = 0usize;
+    for _ in 0..40 {
+        let mut chunk = vec![0.25f32; 800];
+        consumed += chunk.len();
+        if let Some(out) = run_tempo(&mut chunk, &mut stretched, &mut proc, &tempo) {
+            produced += out.len();
+        }
+    }
+    let ratio = produced as f64 / consumed as f64;
+    assert!(
+        (0.4..0.6).contains(&ratio),
+        "2.0× 时输出应约为输入的一半，实际比例 {ratio:.3}"
+    );
+}
+
+/// 两首常数 WAV 之间做交叉淡变的公共装配：返回 (session, factory, 临时目录)。
+async fn start_crossfade_session(
+    label: &str,
+    frames: usize,
+    cf_ms: u32,
+    tempo: Arc<TempoControl>,
+) -> (Session, Arc<NullOutputFactory>, std::path::PathBuf) {
+    let dir = temp_dir(label);
+    let path_a = write_wav(&dir, "a.wav", 8_000, 1, frames, 8_000);
+    let path_b = write_wav(&dir, "b.wav", 8_000, 1, frames, 4_000);
+    let format = PcmFormat {
+        sample_rate: 8_000,
+        channels: 1,
+    };
+    let factory = Arc::new(NullOutputFactory::new(format));
+    let dur_ms = (frames as u64) * 1_000 / 8_000;
+    let media_a = cached_media(1, &path_a, dur_ms);
+    let crossfade = Arc::new(CrossfadeControl::new(CrossfadeSettings::new(cf_ms, false)));
+    let mut session = Session::start_with_all_controls(
+        &media_a,
+        None,
+        OutputMode::Shared,
+        1.0,
+        Handle::current(),
+        Arc::new(EqControl::default()),
+        crossfade,
+        tempo,
+        None,
+        factory.clone(),
+    )
+    .await
+    .expect("start crossfade session");
+    session.queue_next(cached_media(2, &path_b, dur_ms));
+    (session, factory, dir)
+}
+
+/// Bug #10：交叉淡变到达中点切换 UI 时，下一首的进度必须已经包含过渡里播过的那一半，
+/// 而不是从 0:00 开始（否则进度条会落后实际声音 `crossfade_ms / 2`）。
+#[tokio::test]
+async fn crossfade_boundary_position_includes_elapsed_incoming_audio() {
+    let frames = 16_000usize; // 2 s @ 8 kHz
+    let cf_ms = 800u32;
+    let (mut session, _factory, dir) = start_crossfade_session(
+        "xfade-boundary",
+        frames,
+        cf_ms,
+        Arc::new(TempoControl::default()),
+    )
+    .await;
+
+    let deadline = Instant::now() + Duration::from_secs(10);
+    let mut first_pos = None;
+    while Instant::now() < deadline && !session.finished() {
+        if session
+            .audible_track()
+            .is_some_and(|t| t.track_id == TrackId(2))
+        {
+            first_pos = Some(session.position_ms());
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(2)).await;
+    }
+    session.stop();
+    let _ = std::fs::remove_dir_all(&dir);
+
+    let pos = first_pos.expect("第二首应在超时前变为可听");
+    let half = u64::from(cf_ms / 2);
+    assert!(
+        pos + 120 >= half && pos <= half + 250,
+        "切到第二首时位置应约为过渡的一半（{half} ms），实际 {pos} ms"
+    );
+}
+
+/// Bug #10：倍速播放时交叉淡变段也必须经过 TempoProcessor，
+/// 输出总长 ≈ (A + B - 重叠) / 速度；若过渡段掉回 1.0×，会多出约 `重叠 / 2` 帧。
+#[tokio::test]
+async fn crossfade_respects_tempo_speed() {
+    let frames = 16_000usize; // 2 s @ 8 kHz
+    let cf_ms = 800u32; // 6400 帧重叠
+    let tempo = Arc::new(TempoControl::default());
+    tempo.set_speed(2.0);
+    let (mut session, factory, dir) =
+        start_crossfade_session("xfade-tempo", frames, cf_ms, tempo).await;
+
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while Instant::now() < deadline && !session.finished() {
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert!(session.finished(), "两首应在超时前播完");
+    session.stop();
+    let captured = factory.captured();
+    let span = nonzero_span(&captured).len();
+    let _ = std::fs::remove_dir_all(&dir);
+
+    let overlap = (cf_ms as usize) * 8;
+    let expected = (2 * frames - overlap) / 2; // 12800
+    let bypassed_xfade = expected + overlap / 2; // 16000：旧实现
+    assert!(
+        span.abs_diff(expected) < overlap / 4,
+        "2.0× 交叉淡变总输出应约 {expected} 帧（旧实现约 {bypassed_xfade}），实际 {span}"
+    );
 }
