@@ -7816,4 +7816,173 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get playerQueueHistoryActions => '曲の操作';
+
+  @override
+  String get folderPlayWithSubfolders => 'サブフォルダを含めて再生';
+
+  @override
+  String get folderPlayFolderOnly => 'このフォルダのみ再生';
+
+  @override
+  String get folderPlayNextWithSubfolders => 'フォルダとサブフォルダを次に再生';
+
+  @override
+  String get folderAddToQueue => 'フォルダをキューに追加';
+
+  @override
+  String get folderAddWithSubfoldersToQueue => 'フォルダとサブフォルダをキューに追加';
+
+  @override
+  String folderAddedTracksToQueue(int count) {
+    return '$count 曲をキューに追加しました';
+  }
+
+  @override
+  String folderPlayingTracksNext(int count) {
+    return '次に $count 曲を再生します';
+  }
+
+  @override
+  String get folderNoTracksInSubtree => 'このフォルダおよびサブフォルダに曲がありません';
+
+  @override
+  String get playerAutoplay => '自動再生';
+
+  @override
+  String get playerAutoplaySubtitle => 'キューの終了時に似た曲を自動で追加';
+
+  @override
+  String get playerAutoplayEnabled => '自動再生をオンにしました';
+
+  @override
+  String get playerAutoplayDisabled => '自動再生をオフにしました';
+
+  @override
+  String get nowPlayingSingMode => 'シングモード';
+
+  @override
+  String get nowPlayingVocalReduction => 'ボーカル軽減';
+
+  @override
+  String get nowPlayingVocalLevel => 'ボーカル音量';
+
+  @override
+  String get nowPlayingReduceVocals => 'ボーカルを抑える';
+
+  @override
+  String get nowPlayingVocalOff => 'オフ';
+
+  @override
+  String get nowPlayingVocalMax => '最大';
+
+  @override
+  String get nowPlayingVocalExclusiveBypassHint =>
+      '排他ビットパーフェクトモード中は DSP がバイパスされます';
+
+  @override
+  String get signalPathAndCreditsTitle => 'シグナルパスとクレジット';
+
+  @override
+  String get signalPathTab => 'シグナルパス';
+
+  @override
+  String get signalPathCreditsTab => 'クレジット';
+
+  @override
+  String get signalPathBitPerfect => 'ビットパーフェクト';
+
+  @override
+  String get signalPathLossless => 'ロスレス';
+
+  @override
+  String get signalPathResampled => 'リサンプリング';
+
+  @override
+  String get signalPathSource => 'ソース';
+
+  @override
+  String get signalPathDecoder => 'デコーダー';
+
+  @override
+  String get signalPathDspProcessing => 'DSP 処理';
+
+  @override
+  String get signalPathOutput => '出力';
+
+  @override
+  String get signalPathExclusive => '排他';
+
+  @override
+  String get signalPathShared => '共有';
+
+  @override
+  String get signalPathDop => 'DoP';
+
+  @override
+  String get signalPathActive => '有効';
+
+  @override
+  String get signalPathBypassed => 'バイパス';
+
+  @override
+  String get signalPathReplayGain => 'ReplayGain';
+
+  @override
+  String get signalPathIdle => '再生停止中';
+
+  @override
+  String get signalPathLimiter => 'トゥルーピークリミッター';
+
+  @override
+  String get signalPathCrossfeed => 'クロスフィード';
+
+  @override
+  String get signalPathGraphicEq => '10 バンド EQ';
+
+  @override
+  String signalPathParametricEq(int count) {
+    return 'パラメトリック EQ（$count バンド）';
+  }
+
+  @override
+  String get signalPathBalance => 'バランス';
+
+  @override
+  String get signalPathTempoPitch => '再生速度・ピッチ';
+
+  @override
+  String get signalPathSkipSilence => '無音スキップ';
+
+  @override
+  String get signalPathSystemDefaultDevice => 'システム既定';
+
+  @override
+  String get creditsComposer => '作曲者';
+
+  @override
+  String get creditsWork => '作品';
+
+  @override
+  String get creditsMovement => '楽章';
+
+  @override
+  String get creditsAlbumArtist => 'アルバムアーティスト';
+
+  @override
+  String get creditsYear => '年';
+
+  @override
+  String get creditsGenre => 'ジャンル';
+
+  @override
+  String get creditsPlayCount => '再生回数';
+
+  @override
+  String get creditsFilePath => 'ファイルパス';
+
+  @override
+  String get creditsCopyPath => 'パスをコピー';
+
+  @override
+  String get creditsPathCopied => 'パスをコピーしました';
 }

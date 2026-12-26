@@ -163,6 +163,19 @@ Future<List<TrackRowDto>> folderTracks({
   limit: limit,
 );
 
+/// 目录及其全部子目录的曲目（按路径自然序），分页。整棵子树播放用 `PlayContextDto::FolderSubtree`。
+Future<List<TrackRowDto>> folderSubtreeTracks({
+  required PlatformInt64 sourceId,
+  required String path,
+  required int offset,
+  required int limit,
+}) => RustLib.instance.api.crateApiCoreSourcesFolderSubtreeTracks(
+  sourceId: sourceId,
+  path: path,
+  offset: offset,
+  limit: limit,
+);
+
 /// 列出曲目关联的全部来源文件与当前选源状态。
 Future<List<TrackSourceInfoDto>> trackSources({
   required PlatformInt64 trackId,

@@ -139,6 +139,87 @@ impl From<lekis_playback::AudioSpectrum> for AudioSpectrumDto {
     }
 }
 
+/// 实时音频信号路径遥测快照（Signal Path Telemetry）。
+#[derive(Debug, Clone, PartialEq)]
+pub struct SignalPathDto {
+    /// 音源编码名称（如 `"FLAC"` / `"MP3"` / `"DSD"` / `"Opus"`），空闲时为 `None`。
+    pub source_codec: Option<String>,
+    /// 音源采样率（Hz），空闲时为 `None`。
+    pub source_sample_rate: Option<u32>,
+    /// 音源位深（bit；无损如 `Some(16)` / `Some(24)`，DSD 为 `Some(1)`，有损或空闲为 `None`）。
+    pub source_bits_per_sample: Option<u16>,
+    /// 音源声道数，空闲时为 `None`。
+    pub source_channels: Option<u16>,
+    /// 音源码率（kbps），未知或空闲时为 `None`。
+    pub source_bitrate_kbps: Option<u32>,
+    /// 当前是否正在以 DoP（DSD over PCM）方式输出 DSD。
+    pub is_dop: bool,
+    /// 当前是否走真正的比特完美独占链路。
+    pub is_bit_perfect: bool,
+    /// 重采样器是否激活（共享模式下内容采样率与输出设备采样率不同）。
+    pub resampler_active: bool,
+    /// 输出设备实际采样率（Hz），空闲时为 `None`。
+    pub output_sample_rate: Option<u32>,
+    /// 输出后端名称（如 `"WASAPI"` / `"WASAPI Exclusive"` / `"CoreAudio"` / `"ALSA Direct"`）。
+    pub output_backend: String,
+    /// 输出设备 ID（`None` 表示系统默认输出设备）。
+    pub output_device: Option<String>,
+    /// 输出模式标识（`"shared"` 或 `"exclusive"`）。
+    pub output_mode: String,
+    /// 当前生效的 ReplayGain 增益（dB）；未配置、空闲或比特完美模式下为 `None`。
+    pub replaygain_db: Option<f32>,
+    /// 10 段图形均衡器（GEQ）是否生效。
+    pub geq_active: bool,
+    /// 参数均衡器（PEQ）是否生效。
+    pub peq_active: bool,
+    /// 当前生效的 PEQ 滤波器段数（未启用或比特完美旁路时为 `0`）。
+    pub peq_band_count: u32,
+    /// BS2B 耳机交叉馈送是否生效。
+    pub crossfeed_active: bool,
+    /// 实时人声消减量（`0.0..=1.0`，Sing / 卡拉 OK 模式；比特完美下为 `0.0`）。
+    pub vocal_reduction: f32,
+    /// 立体声声道平衡（`-1.0..=1.0`，比特完美下为 `0.0`）。
+    pub balance: f32,
+    /// 播放倍速（`0.5..=3.0`，比特完美下为 `1.0`）。
+    pub tempo_speed: f32,
+    /// 变调半音数（`-12.0..=+12.0`，比特完美下为 `0.0`）。
+    pub pitch_semitones: f32,
+    /// 是否开启跳过静音（比特完美下为 `false`）。
+    pub skip_silence: bool,
+    /// 前瞻真实峰值限幅器是否生效。
+    pub limiter_active: bool,
+}
+
+impl From<lekis_playback::SignalPathInfo> for SignalPathDto {
+    fn from(info: lekis_playback::SignalPathInfo) -> Self {
+        Self {
+            source_codec: info.source_codec,
+            source_sample_rate: info.source_sample_rate,
+            source_bits_per_sample: info.source_bits_per_sample,
+            source_channels: info.source_channels,
+            source_bitrate_kbps: info.source_bitrate_kbps,
+            is_dop: info.is_dop,
+            is_bit_perfect: info.is_bit_perfect,
+            resampler_active: info.resampler_active,
+            output_sample_rate: info.output_sample_rate,
+            output_backend: info.output_backend,
+            output_device: info.output_device,
+            output_mode: info.output_mode,
+            replaygain_db: info.replaygain_db,
+            geq_active: info.geq_active,
+            peq_active: info.peq_active,
+            peq_band_count: info.peq_band_count,
+            crossfeed_active: info.crossfeed_active,
+            vocal_reduction: info.vocal_reduction,
+            balance: info.balance,
+            tempo_speed: info.tempo_speed,
+            pitch_semitones: info.pitch_semitones,
+            skip_silence: info.skip_silence,
+            limiter_active: info.limiter_active,
+        }
+    }
+}
+
 /// 随身听机械按键音效种类。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MechSoundKindDto {
@@ -684,5 +765,51 @@ mod tests {
         assert_eq!(compact.compacted_segments, 12);
         assert_eq!(compact.retained_ops, 340);
         assert_eq!(compact.deleted_segments, 11);
+
+        let signal = SignalPathDto::from(lekis_playback::SignalPathInfo {
+            source_codec: Some("FLAC".into()),
+            source_sample_rate: Some(96_000),
+            source_bits_per_sample: Some(24),
+            source_channels: Some(2),
+            source_bitrate_kbps: Some(2_800),
+            is_dop: false,
+            is_bit_perfect: false,
+            resampler_active: true,
+            output_sample_rate: Some(48_000),
+            output_backend: "WASAPI".into(),
+            output_device: Some("dac-usb".into()),
+            output_mode: "shared".into(),
+            replaygain_db: Some(-4.2),
+            geq_active: false,
+            peq_active: true,
+            peq_band_count: 5,
+            crossfeed_active: true,
+            vocal_reduction: 0.75,
+            balance: -0.1,
+            tempo_speed: 1.25,
+            pitch_semitones: 1.0,
+            skip_silence: true,
+            limiter_active: true,
+        });
+        assert_eq!(signal.source_codec.as_deref(), Some("FLAC"));
+        assert_eq!(signal.source_sample_rate, Some(96_000));
+        assert_eq!(signal.source_bits_per_sample, Some(24));
+        assert_eq!(signal.source_channels, Some(2));
+        assert_eq!(signal.source_bitrate_kbps, Some(2_800));
+        assert!(signal.resampler_active);
+        assert_eq!(signal.output_sample_rate, Some(48_000));
+        assert_eq!(signal.output_backend, "WASAPI");
+        assert_eq!(signal.output_device.as_deref(), Some("dac-usb"));
+        assert_eq!(signal.output_mode, "shared");
+        assert_eq!(signal.replaygain_db, Some(-4.2));
+        assert!(signal.peq_active);
+        assert_eq!(signal.peq_band_count, 5);
+        assert!(signal.crossfeed_active);
+        assert!((signal.vocal_reduction - 0.75).abs() < 1e-6);
+        assert!((signal.balance - (-0.1)).abs() < 1e-6);
+        assert!((signal.tempo_speed - 1.25).abs() < 1e-6);
+        assert!((signal.pitch_semitones - 1.0).abs() < 1e-6);
+        assert!(signal.skip_silence);
+        assert!(signal.limiter_active);
     }
 }

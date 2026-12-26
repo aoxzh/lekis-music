@@ -35,6 +35,8 @@ pub enum PlayContextDto {
     Loved,
     /// 一个文件夹的直属曲目（和 `folder_tracks` 一致）。
     Folder { source_id: i64, path: String },
+    /// 一个文件夹及其全部子文件夹下的递归曲目（Issue #22，和 `folder_subtree_tracks` 一致）。
+    FolderSubtree { source_id: i64, path: String },
     SourceLibrary {
         scope: TrackSourceScopeDto,
         sort: TrackSortDto,
@@ -54,6 +56,10 @@ impl From<PlayContextDto> for lekis_core::TrackContext {
             PlayContextDto::Playlist { playlist_id } => Self::Playlist(t::PlaylistId(playlist_id)),
             PlayContextDto::Loved => Self::Loved,
             PlayContextDto::Folder { source_id, path } => Self::Folder {
+                source_id: t::SourceId(source_id),
+                path,
+            },
+            PlayContextDto::FolderSubtree { source_id, path } => Self::FolderSubtree {
                 source_id: t::SourceId(source_id),
                 path,
             },
@@ -1103,5 +1109,18 @@ mod tests {
             error: Some("read-only".into()),
         });
         assert_eq!(batch.error_kind, Some(ErrorKind::PermissionDenied));
+
+        let ctx: lekis_core::TrackContext = PlayContextDto::FolderSubtree {
+            source_id: 42,
+            path: "Classical/Bach".into(),
+        }
+        .into();
+        match ctx {
+            lekis_core::TrackContext::FolderSubtree { source_id, path } => {
+                assert_eq!(source_id, t::SourceId(42));
+                assert_eq!(path, "Classical/Bach");
+            }
+            other => panic!("unexpected context: {other:?}"),
+        }
     }
 }

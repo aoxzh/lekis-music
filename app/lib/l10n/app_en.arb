@@ -5046,5 +5046,236 @@
   "playerQueueHistoryActions": "Track actions",
   "@playerQueueHistoryActions": {
     "description": "Tooltip of the per-row menu in the queue history tab."
+  },
+  "folderPlayWithSubfolders": "Play with Subfolders",
+  "@folderPlayWithSubfolders": {
+    "description": "Action to play all tracks in a folder and its subfolders."
+  },
+  "folderPlayFolderOnly": "Play Folder Only",
+  "@folderPlayFolderOnly": {
+    "description": "Action to play only direct tracks in the current folder."
+  },
+  "folderPlayNextWithSubfolders": "Play Folder & Subfolders Next",
+  "@folderPlayNextWithSubfolders": {
+    "description": "Action to insert a folder and its subfolders right after the current track."
+  },
+  "folderAddToQueue": "Add Folder to Queue",
+  "@folderAddToQueue": {
+    "description": "Action to append direct tracks of a folder to the queue."
+  },
+  "folderAddWithSubfoldersToQueue": "Add Folder & Subfolders to Queue",
+  "@folderAddWithSubfoldersToQueue": {
+    "description": "Action to append a folder and all subfolder tracks to the queue."
+  },
+  "folderAddedTracksToQueue": "Added {count} tracks to queue",
+  "@folderAddedTracksToQueue": {
+    "description": "Feedback toast after appending folder tracks to the queue.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "folderPlayingTracksNext": "Playing {count} tracks next",
+  "@folderPlayingTracksNext": {
+    "description": "Feedback toast after inserting folder tracks next in the queue.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "folderNoTracksInSubtree": "No tracks in this folder or its subfolders",
+  "@folderNoTracksInSubtree": {
+    "description": "Empty feedback when a folder and its subfolders contain no playable tracks."
+  },
+  "playerAutoplay": "Autoplay",
+  "@playerAutoplay": {
+    "description": "Label for the infinite autoplay toggle in queue and player controls."
+  },
+  "playerAutoplaySubtitle": "Automatically queue similar songs when the queue ends",
+  "@playerAutoplaySubtitle": {
+    "description": "Subtitle/tooltip explaining how Autoplay works."
+  },
+  "playerAutoplayEnabled": "Autoplay enabled",
+  "@playerAutoplayEnabled": {
+    "description": "Feedback message when Autoplay is turned on."
+  },
+  "playerAutoplayDisabled": "Autoplay disabled",
+  "@playerAutoplayDisabled": {
+    "description": "Feedback message when Autoplay is turned off."
+  },
+  "nowPlayingSingMode": "Sing Mode",
+  "@nowPlayingSingMode": {
+    "description": "Title for real-time vocal attenuation / Sing mode."
+  },
+  "nowPlayingVocalReduction": "Vocal Reduction",
+  "@nowPlayingVocalReduction": {
+    "description": "Label for the vocal attenuation slider or feature."
+  },
+  "nowPlayingVocalLevel": "Vocal Level",
+  "@nowPlayingVocalLevel": {
+    "description": "Label indicating the remaining vocal level."
+  },
+  "nowPlayingReduceVocals": "Reduce Vocals",
+  "@nowPlayingReduceVocals": {
+    "description": "Short action/label for lowering vocals in Sing mode."
+  },
+  "nowPlayingVocalOff": "Off",
+  "@nowPlayingVocalOff": {
+    "description": "Minimum/off label for the vocal reduction slider."
+  },
+  "nowPlayingVocalMax": "Max",
+  "@nowPlayingVocalMax": {
+    "description": "Maximum label for the vocal reduction slider."
+  },
+  "nowPlayingVocalExclusiveBypassHint": "Bypassed in exclusive bit-perfect mode",
+  "@nowPlayingVocalExclusiveBypassHint": {
+    "description": "Hint shown when exclusive bit-perfect output bypasses vocal reduction DSP."
+  },
+  "signalPathAndCreditsTitle": "Signal Path & Credits",
+  "@signalPathAndCreditsTitle": {
+    "description": "Sheet title for the Signal Path & Credits inspector."
+  },
+  "signalPathTab": "Signal Path",
+  "@signalPathTab": {
+    "description": "Tab label for the audio signal path view."
+  },
+  "signalPathCreditsTab": "Credits",
+  "@signalPathCreditsTab": {
+    "description": "Tab label for track credits and metadata."
+  },
+  "signalPathBitPerfect": "Bit-Perfect",
+  "@signalPathBitPerfect": {
+    "description": "Badge indicating bit-perfect exclusive output with no DSP or resampling."
+  },
+  "signalPathLossless": "Lossless",
+  "@signalPathLossless": {
+    "description": "Badge indicating lossless audio decoding."
+  },
+  "signalPathResampled": "Resampled",
+  "@signalPathResampled": {
+    "description": "Badge indicating sample-rate conversion is active."
+  },
+  "signalPathSource": "Source",
+  "@signalPathSource": {
+    "description": "Signal path stage label for the audio source file/stream."
+  },
+  "signalPathDecoder": "Decoder",
+  "@signalPathDecoder": {
+    "description": "Signal path stage label for the audio decoder."
+  },
+  "signalPathDspProcessing": "DSP Processing",
+  "@signalPathDspProcessing": {
+    "description": "Signal path stage label for real-time DSP nodes."
+  },
+  "signalPathOutput": "Output",
+  "@signalPathOutput": {
+    "description": "Signal path stage label for the audio output backend and device."
+  },
+  "signalPathExclusive": "Exclusive",
+  "@signalPathExclusive": {
+    "description": "Output mode label for exclusive audio output."
+  },
+  "signalPathShared": "Shared",
+  "@signalPathShared": {
+    "description": "Output mode label for shared system-mixer output."
+  },
+  "signalPathDop": "DoP",
+  "@signalPathDop": {
+    "description": "Short badge label for DSD over PCM output."
+  },
+  "signalPathActive": "Active",
+  "@signalPathActive": {
+    "description": "Status badge indicating a signal path node is active."
+  },
+  "signalPathBypassed": "Bypassed",
+  "@signalPathBypassed": {
+    "description": "Status badge indicating a signal path node is bypassed."
+  },
+  "signalPathReplayGain": "ReplayGain",
+  "@signalPathReplayGain": {
+    "description": "Signal path node label for ReplayGain loudness normalization."
+  },
+  "signalPathIdle": "No audio playing",
+  "@signalPathIdle": {
+    "description": "Empty state label when no audio session is active."
+  },
+  "signalPathLimiter": "True Peak Limiter",
+  "@signalPathLimiter": {
+    "description": "Signal path node label for the lookahead true-peak limiter."
+  },
+  "signalPathCrossfeed": "Crossfeed",
+  "@signalPathCrossfeed": {
+    "description": "Signal path node label for BS2B headphone crossfeed."
+  },
+  "signalPathGraphicEq": "10-Band EQ",
+  "@signalPathGraphicEq": {
+    "description": "Signal path node label for the 10-band graphic equalizer."
+  },
+  "signalPathParametricEq": "Parametric EQ ({count} bands)",
+  "@signalPathParametricEq": {
+    "description": "Signal path node label for the parametric equalizer with active band count.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "signalPathBalance": "Balance",
+  "@signalPathBalance": {
+    "description": "Signal path node label for stereo channel balance."
+  },
+  "signalPathTempoPitch": "Speed & Pitch",
+  "@signalPathTempoPitch": {
+    "description": "Signal path node label for tempo speed and pitch shifting."
+  },
+  "signalPathSkipSilence": "Skip Silence",
+  "@signalPathSkipSilence": {
+    "description": "Signal path node label for silence skipping."
+  },
+  "signalPathSystemDefaultDevice": "System Default",
+  "@signalPathSystemDefaultDevice": {
+    "description": "Output device display name when using the OS default audio device."
+  },
+  "creditsComposer": "Composer",
+  "@creditsComposer": {
+    "description": "Credits row label for composer."
+  },
+  "creditsWork": "Work",
+  "@creditsWork": {
+    "description": "Credits row label for classical work."
+  },
+  "creditsMovement": "Movement",
+  "@creditsMovement": {
+    "description": "Credits row label for classical movement."
+  },
+  "creditsAlbumArtist": "Album Artist",
+  "@creditsAlbumArtist": {
+    "description": "Credits row label for album artist."
+  },
+  "creditsYear": "Year",
+  "@creditsYear": {
+    "description": "Credits row label for release year."
+  },
+  "creditsGenre": "Genre",
+  "@creditsGenre": {
+    "description": "Credits row label for track genre."
+  },
+  "creditsPlayCount": "Play Count",
+  "@creditsPlayCount": {
+    "description": "Credits row label for play count."
+  },
+  "creditsFilePath": "File Path",
+  "@creditsFilePath": {
+    "description": "Credits row label for source file path."
+  },
+  "creditsCopyPath": "Copy Path",
+  "@creditsCopyPath": {
+    "description": "Button label to copy the track file path."
+  },
+  "creditsPathCopied": "Path copied",
+  "@creditsPathCopied": {
+    "description": "Toast confirmation after copying the track file path."
   }
 }

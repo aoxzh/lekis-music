@@ -7730,6 +7730,174 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get playerQueueHistoryActions => '歌曲操作';
+
+  @override
+  String get folderPlayWithSubfolders => '播放（含子文件夹）';
+
+  @override
+  String get folderPlayFolderOnly => '仅播放当前文件夹';
+
+  @override
+  String get folderPlayNextWithSubfolders => '下一首播放（含子文件夹）';
+
+  @override
+  String get folderAddToQueue => '将文件夹加入队列';
+
+  @override
+  String get folderAddWithSubfoldersToQueue => '将文件夹及子文件夹加入队列';
+
+  @override
+  String folderAddedTracksToQueue(int count) {
+    return '已将 $count 首歌曲加入队列';
+  }
+
+  @override
+  String folderPlayingTracksNext(int count) {
+    return '接下来将播放 $count 首歌曲';
+  }
+
+  @override
+  String get folderNoTracksInSubtree => '此文件夹及子文件夹中没有歌曲';
+
+  @override
+  String get playerAutoplay => '自动续播';
+
+  @override
+  String get playerAutoplaySubtitle => '队列播放结束时自动推荐并加入相似歌曲';
+
+  @override
+  String get playerAutoplayEnabled => '已开启自动续播';
+
+  @override
+  String get playerAutoplayDisabled => '已关闭自动续播';
+
+  @override
+  String get nowPlayingSingMode => '伴奏跟唱';
+
+  @override
+  String get nowPlayingVocalReduction => '人声消减';
+
+  @override
+  String get nowPlayingVocalLevel => '人声音量';
+
+  @override
+  String get nowPlayingReduceVocals => '减弱人声';
+
+  @override
+  String get nowPlayingVocalOff => '关闭';
+
+  @override
+  String get nowPlayingVocalMax => '最大';
+
+  @override
+  String get nowPlayingVocalExclusiveBypassHint => '独占比特完美模式下自动旁路，不经过 DSP 处理';
+
+  @override
+  String get signalPathAndCreditsTitle => '信号路径与创作信息';
+
+  @override
+  String get signalPathTab => '信号路径';
+
+  @override
+  String get signalPathCreditsTab => '创作信息';
+
+  @override
+  String get signalPathBitPerfect => '比特完美';
+
+  @override
+  String get signalPathLossless => '无损';
+
+  @override
+  String get signalPathResampled => '重采样';
+
+  @override
+  String get signalPathSource => '音源';
+
+  @override
+  String get signalPathDecoder => '解码器';
+
+  @override
+  String get signalPathDspProcessing => 'DSP 处理';
+
+  @override
+  String get signalPathOutput => '输出';
+
+  @override
+  String get signalPathExclusive => '独占';
+
+  @override
+  String get signalPathShared => '共享';
+
+  @override
+  String get signalPathDop => 'DoP';
+
+  @override
+  String get signalPathActive => '已启用';
+
+  @override
+  String get signalPathBypassed => '已旁路';
+
+  @override
+  String get signalPathReplayGain => '响度均衡 (ReplayGain)';
+
+  @override
+  String get signalPathIdle => '当前未在播放';
+
+  @override
+  String get signalPathLimiter => '真峰值限幅器';
+
+  @override
+  String get signalPathCrossfeed => '耳机交叉馈送';
+
+  @override
+  String get signalPathGraphicEq => '10 段均衡器';
+
+  @override
+  String signalPathParametricEq(int count) {
+    return '参数均衡器（$count 段）';
+  }
+
+  @override
+  String get signalPathBalance => '声道平衡';
+
+  @override
+  String get signalPathTempoPitch => '倍速与变调';
+
+  @override
+  String get signalPathSkipSilence => '跳过静音';
+
+  @override
+  String get signalPathSystemDefaultDevice => '跟随系统默认';
+
+  @override
+  String get creditsComposer => '作曲';
+
+  @override
+  String get creditsWork => '作品';
+
+  @override
+  String get creditsMovement => '乐章';
+
+  @override
+  String get creditsAlbumArtist => '专辑艺人';
+
+  @override
+  String get creditsYear => '年份';
+
+  @override
+  String get creditsGenre => '流派';
+
+  @override
+  String get creditsPlayCount => '播放次数';
+
+  @override
+  String get creditsFilePath => '文件路径';
+
+  @override
+  String get creditsCopyPath => '复制路径';
+
+  @override
+  String get creditsPathCopied => '路径已复制';
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).
@@ -15462,4 +15630,172 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get playerQueueHistoryActions => '歌曲操作';
+
+  @override
+  String get folderPlayWithSubfolders => '播放（含子資料夾）';
+
+  @override
+  String get folderPlayFolderOnly => '僅播放目前資料夾';
+
+  @override
+  String get folderPlayNextWithSubfolders => '下一首播放（含子資料夾）';
+
+  @override
+  String get folderAddToQueue => '將資料夾加入佇列';
+
+  @override
+  String get folderAddWithSubfoldersToQueue => '將資料夾及子資料夾加入佇列';
+
+  @override
+  String folderAddedTracksToQueue(int count) {
+    return '已將 $count 首歌曲加入佇列';
+  }
+
+  @override
+  String folderPlayingTracksNext(int count) {
+    return '接下來將播放 $count 首歌曲';
+  }
+
+  @override
+  String get folderNoTracksInSubtree => '此資料夾及子資料夾中沒有歌曲';
+
+  @override
+  String get playerAutoplay => '自動續播';
+
+  @override
+  String get playerAutoplaySubtitle => '佇列播放結束時自動推薦並加入相似歌曲';
+
+  @override
+  String get playerAutoplayEnabled => '已開啟自動續播';
+
+  @override
+  String get playerAutoplayDisabled => '已關閉自動續播';
+
+  @override
+  String get nowPlayingSingMode => '伴奏跟唱';
+
+  @override
+  String get nowPlayingVocalReduction => '人聲消減';
+
+  @override
+  String get nowPlayingVocalLevel => '人聲音量';
+
+  @override
+  String get nowPlayingReduceVocals => '減弱人聲';
+
+  @override
+  String get nowPlayingVocalOff => '關閉';
+
+  @override
+  String get nowPlayingVocalMax => '最大';
+
+  @override
+  String get nowPlayingVocalExclusiveBypassHint => '獨占位元完美模式下自動旁路，不經過 DSP 處理';
+
+  @override
+  String get signalPathAndCreditsTitle => '訊號路徑與創作資訊';
+
+  @override
+  String get signalPathTab => '訊號路徑';
+
+  @override
+  String get signalPathCreditsTab => '創作資訊';
+
+  @override
+  String get signalPathBitPerfect => '位元完美';
+
+  @override
+  String get signalPathLossless => '無損';
+
+  @override
+  String get signalPathResampled => '重新取樣';
+
+  @override
+  String get signalPathSource => '音源';
+
+  @override
+  String get signalPathDecoder => '解碼器';
+
+  @override
+  String get signalPathDspProcessing => 'DSP 處理';
+
+  @override
+  String get signalPathOutput => '輸出';
+
+  @override
+  String get signalPathExclusive => '獨占';
+
+  @override
+  String get signalPathShared => '共用';
+
+  @override
+  String get signalPathDop => 'DoP';
+
+  @override
+  String get signalPathActive => '已啟用';
+
+  @override
+  String get signalPathBypassed => '已旁路';
+
+  @override
+  String get signalPathReplayGain => '響度均衡 (ReplayGain)';
+
+  @override
+  String get signalPathIdle => '目前未在播放';
+
+  @override
+  String get signalPathLimiter => '真峰值限幅器';
+
+  @override
+  String get signalPathCrossfeed => '耳機交叉饋送';
+
+  @override
+  String get signalPathGraphicEq => '10 段等化器';
+
+  @override
+  String signalPathParametricEq(int count) {
+    return '參數等化器（$count 段）';
+  }
+
+  @override
+  String get signalPathBalance => '聲道平衡';
+
+  @override
+  String get signalPathTempoPitch => '倍速與變調';
+
+  @override
+  String get signalPathSkipSilence => '略過靜音';
+
+  @override
+  String get signalPathSystemDefaultDevice => '跟隨系統預設';
+
+  @override
+  String get creditsComposer => '作曲';
+
+  @override
+  String get creditsWork => '作品';
+
+  @override
+  String get creditsMovement => '樂章';
+
+  @override
+  String get creditsAlbumArtist => '專輯藝人';
+
+  @override
+  String get creditsYear => '年份';
+
+  @override
+  String get creditsGenre => '曲風';
+
+  @override
+  String get creditsPlayCount => '播放次數';
+
+  @override
+  String get creditsFilePath => '檔案路徑';
+
+  @override
+  String get creditsCopyPath => '拷貝路徑';
+
+  @override
+  String get creditsPathCopied => '路徑已拷貝';
 }

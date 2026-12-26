@@ -1019,6 +1019,12 @@ sealed class PlayContextDto with _$PlayContextDto {
     required PlatformInt64 sourceId,
     required String path,
   }) = PlayContextDto_Folder;
+
+  /// 一个文件夹及其全部子文件夹下的递归曲目（Issue #22，和 `folder_subtree_tracks` 一致）。
+  const factory PlayContextDto.folderSubtree({
+    required PlatformInt64 sourceId,
+    required String path,
+  }) = PlayContextDto_FolderSubtree;
   const factory PlayContextDto.sourceLibrary({
     required TrackSourceScopeDto scope,
     required TrackSortDto sort,

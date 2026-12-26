@@ -12,7 +12,7 @@ use crate::{
 use lekis_library::{PlaybackStateRow, TrackContext};
 use lekis_playback::{
     AudioLevels, AudioSpectrum, EngineCommand, MechSoundKind, MechSoundPlayer, OutputDevice,
-    OutputMode, PlaybackSnapshot,
+    OutputMode, PlaybackSnapshot, SignalPathInfo,
 };
 use lekis_types::*;
 use std::future::Future;
@@ -748,6 +748,30 @@ impl PlaybackService {
             .send(EngineCommand::SetBalance(balance))
     }
 
+    /// 获取当前实时人声消减量（`0.0..=1.0`，Sing / 卡拉 OK 模式）。
+    pub fn vocal_reduction(&self) -> f32 {
+        self.services.engine.vocal_reduction()
+    }
+
+    /// 设置实时人声消减量（`0.0..=1.0`，Sing / 卡拉 OK 模式）。
+    ///
+    /// 仅作用于当前会话，不持久化到数据库，避免下次启动时意外静音人声。
+    pub fn set_vocal_reduction(&self, amount: f32) -> Result<()> {
+        let clamped = if amount.is_finite() {
+            amount.clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        self.services
+            .engine
+            .send(EngineCommand::SetVocalReduction(clamped))
+    }
+
+    /// 读取当前实时音频信号路径遥测快照（音源属性、重采样、比特完美 / DoP 与全量 DSP 状态）。
+    pub fn signal_path(&self) -> SignalPathInfo {
+        self.services.engine.signal_path()
+    }
+
     /// 开关独占比特完美模式下的 DSD DoP（DSD over PCM，0x05/0xFA 标记）输出。
     pub fn set_dop_enabled(&self, enabled: bool) -> Result<()> {
         self.services
@@ -1394,6 +1418,21 @@ impl LekisCore {
     /// 设置立体声声道平衡（`-1.0..=1.0`）。
     pub fn set_balance(&self, balance: f32) -> Result<()> {
         self.playback().set_balance(balance)
+    }
+
+    /// 获取当前实时人声消减量（`0.0..=1.0`，Sing / 卡拉 OK 模式）。
+    pub fn vocal_reduction(&self) -> f32 {
+        self.playback().vocal_reduction()
+    }
+
+    /// 设置实时人声消减量（`0.0..=1.0`，Sing / 卡拉 OK 模式；不持久化）。
+    pub fn set_vocal_reduction(&self, amount: f32) -> Result<()> {
+        self.playback().set_vocal_reduction(amount)
+    }
+
+    /// 读取当前实时音频信号路径遥测快照。
+    pub fn signal_path(&self) -> SignalPathInfo {
+        self.playback().signal_path()
     }
 
     /// 开关独占比特完美模式下的 DSD DoP（0x05/0xFA）直出。
@@ -2098,6 +2137,70 @@ mod tests {
 
         core.set_autoplay_enabled(false).await?;
         assert!(!core.autoplay_enabled());
+
+        let _ = std::fs::remove_dir_all(&dir);
+        Ok(())
+    }
+
+    /// 验证实时人声消减（`vocal_reduction` / `set_vocal_reduction`）与信号路径遥测（`signal_path`）
+    /// 在 `lekis-core` 中的端到端透传、钳制与不持久化语义。
+    #[tokio::test]
+    async fn vocal_reduction_and_signal_path_roundtrip_without_persisting() -> Result<()> {
+        let dir = test_dir("vocal-signal-path");
+        {
+            let core = LekisCore::new(CoreConfig::for_tests(&dir), PlatformServices::in_memory())?;
+            assert_eq!(core.vocal_reduction(), 0.0);
+
+            // Clamps values above 1.0 and below 0.0, and maps NaN to 0.0.
+            core.set_vocal_reduction(1.5)?;
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+            while (core.vocal_reduction() - 1.0).abs() > 1e-6
+                && std::time::Instant::now() < deadline
+            {
+                tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+            }
+            assert!((core.vocal_reduction() - 1.0).abs() < 1e-6);
+
+            core.set_vocal_reduction(0.65)?;
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+            while (core.vocal_reduction() - 0.65).abs() > 1e-6
+                && std::time::Instant::now() < deadline
+            {
+                tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+            }
+            assert!((core.vocal_reduction() - 0.65).abs() < 1e-6);
+
+            let path = core.signal_path();
+            assert_eq!(path.output_mode, "shared");
+            assert!(!path.is_bit_perfect);
+            assert!((path.vocal_reduction - 0.65).abs() < 1e-6);
+
+            core.set_vocal_reduction(f32::NAN)?;
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+            while core.vocal_reduction().abs() > 1e-6 && std::time::Instant::now() < deadline {
+                tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+            }
+            assert_eq!(core.vocal_reduction(), 0.0);
+
+            // Set non-zero right before dropping to confirm it does NOT persist across restarts.
+            core.set_vocal_reduction(0.8)?;
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+            while (core.vocal_reduction() - 0.8).abs() > 1e-6
+                && std::time::Instant::now() < deadline
+            {
+                tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+            }
+        }
+
+        let core_restarted =
+            LekisCore::new(CoreConfig::for_tests(&dir), PlatformServices::in_memory())?;
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        assert_eq!(
+            core_restarted.vocal_reduction(),
+            0.0,
+            "vocal reduction must reset to 0.0 on restart"
+        );
+        assert_eq!(core_restarted.signal_path().vocal_reduction, 0.0);
 
         let _ = std::fs::remove_dir_all(&dir);
         Ok(())

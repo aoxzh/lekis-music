@@ -13926,6 +13926,330 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Track actions'**
   String get playerQueueHistoryActions;
+
+  /// Action to play all tracks in a folder and its subfolders.
+  ///
+  /// In en, this message translates to:
+  /// **'Play with Subfolders'**
+  String get folderPlayWithSubfolders;
+
+  /// Action to play only direct tracks in the current folder.
+  ///
+  /// In en, this message translates to:
+  /// **'Play Folder Only'**
+  String get folderPlayFolderOnly;
+
+  /// Action to insert a folder and its subfolders right after the current track.
+  ///
+  /// In en, this message translates to:
+  /// **'Play Folder & Subfolders Next'**
+  String get folderPlayNextWithSubfolders;
+
+  /// Action to append direct tracks of a folder to the queue.
+  ///
+  /// In en, this message translates to:
+  /// **'Add Folder to Queue'**
+  String get folderAddToQueue;
+
+  /// Action to append a folder and all subfolder tracks to the queue.
+  ///
+  /// In en, this message translates to:
+  /// **'Add Folder & Subfolders to Queue'**
+  String get folderAddWithSubfoldersToQueue;
+
+  /// Feedback toast after appending folder tracks to the queue.
+  ///
+  /// In en, this message translates to:
+  /// **'Added {count} tracks to queue'**
+  String folderAddedTracksToQueue(int count);
+
+  /// Feedback toast after inserting folder tracks next in the queue.
+  ///
+  /// In en, this message translates to:
+  /// **'Playing {count} tracks next'**
+  String folderPlayingTracksNext(int count);
+
+  /// Empty feedback when a folder and its subfolders contain no playable tracks.
+  ///
+  /// In en, this message translates to:
+  /// **'No tracks in this folder or its subfolders'**
+  String get folderNoTracksInSubtree;
+
+  /// Label for the infinite autoplay toggle in queue and player controls.
+  ///
+  /// In en, this message translates to:
+  /// **'Autoplay'**
+  String get playerAutoplay;
+
+  /// Subtitle/tooltip explaining how Autoplay works.
+  ///
+  /// In en, this message translates to:
+  /// **'Automatically queue similar songs when the queue ends'**
+  String get playerAutoplaySubtitle;
+
+  /// Feedback message when Autoplay is turned on.
+  ///
+  /// In en, this message translates to:
+  /// **'Autoplay enabled'**
+  String get playerAutoplayEnabled;
+
+  /// Feedback message when Autoplay is turned off.
+  ///
+  /// In en, this message translates to:
+  /// **'Autoplay disabled'**
+  String get playerAutoplayDisabled;
+
+  /// Title for real-time vocal attenuation / Sing mode.
+  ///
+  /// In en, this message translates to:
+  /// **'Sing Mode'**
+  String get nowPlayingSingMode;
+
+  /// Label for the vocal attenuation slider or feature.
+  ///
+  /// In en, this message translates to:
+  /// **'Vocal Reduction'**
+  String get nowPlayingVocalReduction;
+
+  /// Label indicating the remaining vocal level.
+  ///
+  /// In en, this message translates to:
+  /// **'Vocal Level'**
+  String get nowPlayingVocalLevel;
+
+  /// Short action/label for lowering vocals in Sing mode.
+  ///
+  /// In en, this message translates to:
+  /// **'Reduce Vocals'**
+  String get nowPlayingReduceVocals;
+
+  /// Minimum/off label for the vocal reduction slider.
+  ///
+  /// In en, this message translates to:
+  /// **'Off'**
+  String get nowPlayingVocalOff;
+
+  /// Maximum label for the vocal reduction slider.
+  ///
+  /// In en, this message translates to:
+  /// **'Max'**
+  String get nowPlayingVocalMax;
+
+  /// Hint shown when exclusive bit-perfect output bypasses vocal reduction DSP.
+  ///
+  /// In en, this message translates to:
+  /// **'Bypassed in exclusive bit-perfect mode'**
+  String get nowPlayingVocalExclusiveBypassHint;
+
+  /// Sheet title for the Signal Path & Credits inspector.
+  ///
+  /// In en, this message translates to:
+  /// **'Signal Path & Credits'**
+  String get signalPathAndCreditsTitle;
+
+  /// Tab label for the audio signal path view.
+  ///
+  /// In en, this message translates to:
+  /// **'Signal Path'**
+  String get signalPathTab;
+
+  /// Tab label for track credits and metadata.
+  ///
+  /// In en, this message translates to:
+  /// **'Credits'**
+  String get signalPathCreditsTab;
+
+  /// Badge indicating bit-perfect exclusive output with no DSP or resampling.
+  ///
+  /// In en, this message translates to:
+  /// **'Bit-Perfect'**
+  String get signalPathBitPerfect;
+
+  /// Badge indicating lossless audio decoding.
+  ///
+  /// In en, this message translates to:
+  /// **'Lossless'**
+  String get signalPathLossless;
+
+  /// Badge indicating sample-rate conversion is active.
+  ///
+  /// In en, this message translates to:
+  /// **'Resampled'**
+  String get signalPathResampled;
+
+  /// Signal path stage label for the audio source file/stream.
+  ///
+  /// In en, this message translates to:
+  /// **'Source'**
+  String get signalPathSource;
+
+  /// Signal path stage label for the audio decoder.
+  ///
+  /// In en, this message translates to:
+  /// **'Decoder'**
+  String get signalPathDecoder;
+
+  /// Signal path stage label for real-time DSP nodes.
+  ///
+  /// In en, this message translates to:
+  /// **'DSP Processing'**
+  String get signalPathDspProcessing;
+
+  /// Signal path stage label for the audio output backend and device.
+  ///
+  /// In en, this message translates to:
+  /// **'Output'**
+  String get signalPathOutput;
+
+  /// Output mode label for exclusive audio output.
+  ///
+  /// In en, this message translates to:
+  /// **'Exclusive'**
+  String get signalPathExclusive;
+
+  /// Output mode label for shared system-mixer output.
+  ///
+  /// In en, this message translates to:
+  /// **'Shared'**
+  String get signalPathShared;
+
+  /// Short badge label for DSD over PCM output.
+  ///
+  /// In en, this message translates to:
+  /// **'DoP'**
+  String get signalPathDop;
+
+  /// Status badge indicating a signal path node is active.
+  ///
+  /// In en, this message translates to:
+  /// **'Active'**
+  String get signalPathActive;
+
+  /// Status badge indicating a signal path node is bypassed.
+  ///
+  /// In en, this message translates to:
+  /// **'Bypassed'**
+  String get signalPathBypassed;
+
+  /// Signal path node label for ReplayGain loudness normalization.
+  ///
+  /// In en, this message translates to:
+  /// **'ReplayGain'**
+  String get signalPathReplayGain;
+
+  /// Empty state label when no audio session is active.
+  ///
+  /// In en, this message translates to:
+  /// **'No audio playing'**
+  String get signalPathIdle;
+
+  /// Signal path node label for the lookahead true-peak limiter.
+  ///
+  /// In en, this message translates to:
+  /// **'True Peak Limiter'**
+  String get signalPathLimiter;
+
+  /// Signal path node label for BS2B headphone crossfeed.
+  ///
+  /// In en, this message translates to:
+  /// **'Crossfeed'**
+  String get signalPathCrossfeed;
+
+  /// Signal path node label for the 10-band graphic equalizer.
+  ///
+  /// In en, this message translates to:
+  /// **'10-Band EQ'**
+  String get signalPathGraphicEq;
+
+  /// Signal path node label for the parametric equalizer with active band count.
+  ///
+  /// In en, this message translates to:
+  /// **'Parametric EQ ({count} bands)'**
+  String signalPathParametricEq(int count);
+
+  /// Signal path node label for stereo channel balance.
+  ///
+  /// In en, this message translates to:
+  /// **'Balance'**
+  String get signalPathBalance;
+
+  /// Signal path node label for tempo speed and pitch shifting.
+  ///
+  /// In en, this message translates to:
+  /// **'Speed & Pitch'**
+  String get signalPathTempoPitch;
+
+  /// Signal path node label for silence skipping.
+  ///
+  /// In en, this message translates to:
+  /// **'Skip Silence'**
+  String get signalPathSkipSilence;
+
+  /// Output device display name when using the OS default audio device.
+  ///
+  /// In en, this message translates to:
+  /// **'System Default'**
+  String get signalPathSystemDefaultDevice;
+
+  /// Credits row label for composer.
+  ///
+  /// In en, this message translates to:
+  /// **'Composer'**
+  String get creditsComposer;
+
+  /// Credits row label for classical work.
+  ///
+  /// In en, this message translates to:
+  /// **'Work'**
+  String get creditsWork;
+
+  /// Credits row label for classical movement.
+  ///
+  /// In en, this message translates to:
+  /// **'Movement'**
+  String get creditsMovement;
+
+  /// Credits row label for album artist.
+  ///
+  /// In en, this message translates to:
+  /// **'Album Artist'**
+  String get creditsAlbumArtist;
+
+  /// Credits row label for release year.
+  ///
+  /// In en, this message translates to:
+  /// **'Year'**
+  String get creditsYear;
+
+  /// Credits row label for track genre.
+  ///
+  /// In en, this message translates to:
+  /// **'Genre'**
+  String get creditsGenre;
+
+  /// Credits row label for play count.
+  ///
+  /// In en, this message translates to:
+  /// **'Play Count'**
+  String get creditsPlayCount;
+
+  /// Credits row label for source file path.
+  ///
+  /// In en, this message translates to:
+  /// **'File Path'**
+  String get creditsFilePath;
+
+  /// Button label to copy the track file path.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy Path'**
+  String get creditsCopyPath;
+
+  /// Toast confirmation after copying the track file path.
+  ///
+  /// In en, this message translates to:
+  /// **'Path copied'**
+  String get creditsPathCopied;
 }
 
 class _AppLocalizationsDelegate

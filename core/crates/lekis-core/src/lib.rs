@@ -96,7 +96,7 @@ pub use lekis_library::{
 };
 pub use lekis_playback::{
     AudioLevels, CrossfadeControl, EngineCommand, EqControl, MechSoundKind, OutputDevice,
-    OutputMode, PlaybackEngine, PlaybackSnapshot,
+    OutputMode, PlaybackEngine, PlaybackSnapshot, SignalPathInfo,
 };
 pub use lekis_plugin_host::{
     register_native_plugin_executor, AndroidNativeSpec, NativePluginExecutor, NativePluginRequest,

@@ -145,6 +145,16 @@ Future<int> playContext({
   startIndex: startIndex,
 );
 
+/// 把整个浏览上下文里的全部可播放曲目追加到队列末尾，返回入队曲目数。
+Future<int> addContextToQueue({required PlayContextDto context}) => RustLib
+    .instance
+    .api
+    .crateApiCorePlaybackAddContextToQueue(context: context);
+
+/// 把整个浏览上下文里的全部可播放曲目插到当前曲目之后（"下一首播放"），返回入队曲目数。
+Future<int> playContextNext({required PlayContextDto context}) =>
+    RustLib.instance.api.crateApiCorePlaybackPlayContextNext(context: context);
+
 /// 追加到队尾（队列为空时直接开始播放）。
 void addToQueue({required Int64List trackIds}) =>
     RustLib.instance.api.crateApiCorePlaybackAddToQueue(trackIds: trackIds);
@@ -187,6 +197,14 @@ void setRepeat({required RepeatModeDto mode}) =>
 void setShuffle({required ShuffleModeDto mode}) =>
     RustLib.instance.api.crateApiCorePlaybackSetShuffle(mode: mode);
 
+/// 是否已开启 Autoplay / 无限电台（`∞`）。
+bool autoplayEnabled() =>
+    RustLib.instance.api.crateApiCorePlaybackAutoplayEnabled();
+
+/// 开关 Autoplay / 无限电台（`∞`）并持久化。
+Future<void> setAutoplayEnabled({required bool enabled}) => RustLib.instance.api
+    .crateApiCorePlaybackSetAutoplayEnabled(enabled: enabled);
+
 /// 设置播放倍速（`0.5..=3.0`，WSOLA 变速不变调）。
 Future<void> setPlaybackSpeed({required double speed}) =>
     RustLib.instance.api.crateApiCorePlaybackSetPlaybackSpeed(speed: speed);
@@ -209,6 +227,18 @@ void setCrossfeed({
 /// 设置立体声声道平衡（`-1.0` 纯左、`0.0` 居中、`+1.0` 纯右）。
 void setBalance({required double balance}) =>
     RustLib.instance.api.crateApiCorePlaybackSetBalance(balance: balance);
+
+/// 读取当前实时人声消减量（`0.0..=1.0`，Sing / 卡拉 OK 模式）。
+double vocalReduction() =>
+    RustLib.instance.api.crateApiCorePlaybackVocalReduction();
+
+/// 设置实时人声消减量（`0.0..=1.0`，Sing / 卡拉 OK 模式；比特完美独占模式自动旁路）。
+void setVocalReduction({required double amount}) =>
+    RustLib.instance.api.crateApiCorePlaybackSetVocalReduction(amount: amount);
+
+/// 读取当前实时音频信号路径遥测快照（音源属性、重采样、比特完美 / DoP 与全量 DSP 状态）。
+SignalPathDto signalPath() =>
+    RustLib.instance.api.crateApiCorePlaybackSignalPath();
 
 /// 开关独占比特完美模式下的 DSD DoP（DSD over PCM，`0x05`/`0xFA` 标记）输出。
 void setDopEnabled({required bool enabled}) =>

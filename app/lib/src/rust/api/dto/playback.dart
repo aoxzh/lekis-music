@@ -7,7 +7,7 @@ import '../../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
 
 /// 实时立体声输出电平（归一化 RMS，`0.0..=1.0`），供随身听双 VU 表驱动。
 class AudioLevelsDto {
@@ -680,6 +680,159 @@ class ScrobbleStatusDto {
 }
 
 enum ShuffleModeDto { off, random, smart }
+
+/// 实时音频信号路径遥测快照（Signal Path Telemetry）。
+class SignalPathDto {
+  /// 音源编码名称（如 `"FLAC"` / `"MP3"` / `"DSD"` / `"Opus"`），空闲时为 `None`。
+  final String? sourceCodec;
+
+  /// 音源采样率（Hz），空闲时为 `None`。
+  final int? sourceSampleRate;
+
+  /// 音源位深（bit；无损如 `Some(16)` / `Some(24)`，DSD 为 `Some(1)`，有损或空闲为 `None`）。
+  final int? sourceBitsPerSample;
+
+  /// 音源声道数，空闲时为 `None`。
+  final int? sourceChannels;
+
+  /// 音源码率（kbps），未知或空闲时为 `None`。
+  final int? sourceBitrateKbps;
+
+  /// 当前是否正在以 DoP（DSD over PCM）方式输出 DSD。
+  final bool isDop;
+
+  /// 当前是否走真正的比特完美独占链路。
+  final bool isBitPerfect;
+
+  /// 重采样器是否激活（共享模式下内容采样率与输出设备采样率不同）。
+  final bool resamplerActive;
+
+  /// 输出设备实际采样率（Hz），空闲时为 `None`。
+  final int? outputSampleRate;
+
+  /// 输出后端名称（如 `"WASAPI"` / `"WASAPI Exclusive"` / `"CoreAudio"` / `"ALSA Direct"`）。
+  final String outputBackend;
+
+  /// 输出设备 ID（`None` 表示系统默认输出设备）。
+  final String? outputDevice;
+
+  /// 输出模式标识（`"shared"` 或 `"exclusive"`）。
+  final String outputMode;
+
+  /// 当前生效的 ReplayGain 增益（dB）；未配置、空闲或比特完美模式下为 `None`。
+  final double? replaygainDb;
+
+  /// 10 段图形均衡器（GEQ）是否生效。
+  final bool geqActive;
+
+  /// 参数均衡器（PEQ）是否生效。
+  final bool peqActive;
+
+  /// 当前生效的 PEQ 滤波器段数（未启用或比特完美旁路时为 `0`）。
+  final int peqBandCount;
+
+  /// BS2B 耳机交叉馈送是否生效。
+  final bool crossfeedActive;
+
+  /// 实时人声消减量（`0.0..=1.0`，Sing / 卡拉 OK 模式；比特完美下为 `0.0`）。
+  final double vocalReduction;
+
+  /// 立体声声道平衡（`-1.0..=1.0`，比特完美下为 `0.0`）。
+  final double balance;
+
+  /// 播放倍速（`0.5..=3.0`，比特完美下为 `1.0`）。
+  final double tempoSpeed;
+
+  /// 变调半音数（`-12.0..=+12.0`，比特完美下为 `0.0`）。
+  final double pitchSemitones;
+
+  /// 是否开启跳过静音（比特完美下为 `false`）。
+  final bool skipSilence;
+
+  /// 前瞻真实峰值限幅器是否生效。
+  final bool limiterActive;
+
+  const SignalPathDto({
+    this.sourceCodec,
+    this.sourceSampleRate,
+    this.sourceBitsPerSample,
+    this.sourceChannels,
+    this.sourceBitrateKbps,
+    required this.isDop,
+    required this.isBitPerfect,
+    required this.resamplerActive,
+    this.outputSampleRate,
+    required this.outputBackend,
+    this.outputDevice,
+    required this.outputMode,
+    this.replaygainDb,
+    required this.geqActive,
+    required this.peqActive,
+    required this.peqBandCount,
+    required this.crossfeedActive,
+    required this.vocalReduction,
+    required this.balance,
+    required this.tempoSpeed,
+    required this.pitchSemitones,
+    required this.skipSilence,
+    required this.limiterActive,
+  });
+
+  @override
+  int get hashCode =>
+      sourceCodec.hashCode ^
+      sourceSampleRate.hashCode ^
+      sourceBitsPerSample.hashCode ^
+      sourceChannels.hashCode ^
+      sourceBitrateKbps.hashCode ^
+      isDop.hashCode ^
+      isBitPerfect.hashCode ^
+      resamplerActive.hashCode ^
+      outputSampleRate.hashCode ^
+      outputBackend.hashCode ^
+      outputDevice.hashCode ^
+      outputMode.hashCode ^
+      replaygainDb.hashCode ^
+      geqActive.hashCode ^
+      peqActive.hashCode ^
+      peqBandCount.hashCode ^
+      crossfeedActive.hashCode ^
+      vocalReduction.hashCode ^
+      balance.hashCode ^
+      tempoSpeed.hashCode ^
+      pitchSemitones.hashCode ^
+      skipSilence.hashCode ^
+      limiterActive.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is SignalPathDto &&
+          runtimeType == other.runtimeType &&
+          sourceCodec == other.sourceCodec &&
+          sourceSampleRate == other.sourceSampleRate &&
+          sourceBitsPerSample == other.sourceBitsPerSample &&
+          sourceChannels == other.sourceChannels &&
+          sourceBitrateKbps == other.sourceBitrateKbps &&
+          isDop == other.isDop &&
+          isBitPerfect == other.isBitPerfect &&
+          resamplerActive == other.resamplerActive &&
+          outputSampleRate == other.outputSampleRate &&
+          outputBackend == other.outputBackend &&
+          outputDevice == other.outputDevice &&
+          outputMode == other.outputMode &&
+          replaygainDb == other.replaygainDb &&
+          geqActive == other.geqActive &&
+          peqActive == other.peqActive &&
+          peqBandCount == other.peqBandCount &&
+          crossfeedActive == other.crossfeedActive &&
+          vocalReduction == other.vocalReduction &&
+          balance == other.balance &&
+          tempoSpeed == other.tempoSpeed &&
+          pitchSemitones == other.pitchSemitones &&
+          skipSilence == other.skipSilence &&
+          limiterActive == other.limiterActive;
+}
 
 /// 一次手动同步日志快照压缩的结果统计（SYN-05）。
 class SyncCompactionReportDto {

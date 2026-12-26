@@ -744,6 +744,108 @@ class PlayerActions {
     }
   }
 
+  /// 把整个文件夹及其全部子文件夹放进队列并从头播放（Issue #22）。
+  Future<bool> playFolderSubtree(
+    int sourceId,
+    String path, {
+    bool shuffle = false,
+  }) => playContext(
+    PlayContextDto.folderSubtree(sourceId: sourceId, path: path),
+    startIndex: 0,
+    shuffle: shuffle,
+  );
+
+  /// 把整个浏览上下文的可播放曲目追加到队列末尾，返回入队曲目数。
+  Future<int> addContextToQueue(PlayContextDto context) async {
+    try {
+      return await core.addContextToQueue(context: context);
+    } catch (e) {
+      final message = e is CoreError ? '${e.kind.name}: ${e.detail}' : '$e';
+      debugPrint('player addContextToQueue failed: $message');
+      try {
+        _ref
+            .read(playbackErrorProvider.notifier)
+            .report(
+              PlaybackFailure(
+                e is CoreError ? e.detail : message,
+                retry: () => addContextToQueue(context),
+              ),
+            );
+      } catch (_) {
+        // The provider can be gone while the app is shutting down.
+      }
+      return 0;
+    }
+  }
+
+  /// 把整个浏览上下文的可播放曲目插到当前曲目之后（"下一首播放"），返回入队曲目数。
+  Future<int> playContextNext(PlayContextDto context) async {
+    try {
+      return await core.playContextNext(context: context);
+    } catch (e) {
+      final message = e is CoreError ? '${e.kind.name}: ${e.detail}' : '$e';
+      debugPrint('player playContextNext failed: $message');
+      try {
+        _ref
+            .read(playbackErrorProvider.notifier)
+            .report(
+              PlaybackFailure(
+                e is CoreError ? e.detail : message,
+                retry: () => playContextNext(context),
+              ),
+            );
+      } catch (_) {
+        // The provider can be gone while the app is shutting down.
+      }
+      return 0;
+    }
+  }
+
+  /// 查询当前是否已开启 Autoplay / 无限电台（`∞`）。
+  bool autoplayEnabled() {
+    try {
+      return core.autoplayEnabled();
+    } catch (e) {
+      debugPrint('autoplayEnabled failed: $e');
+      return false;
+    }
+  }
+
+  /// 开关 Autoplay / 无限电台（`∞`）并持久化。
+  Future<void> setAutoplayEnabled(bool enabled) async {
+    try {
+      await core.setAutoplayEnabled(enabled: enabled);
+    } catch (e) {
+      debugPrint('setAutoplayEnabled failed: $e');
+    }
+  }
+
+  /// 读取当前实时人声消减量（`0.0..=1.0`，Sing / 卡拉 OK 模式）。
+  double vocalReduction() {
+    try {
+      return core.vocalReduction();
+    } catch (e) {
+      debugPrint('vocalReduction failed: $e');
+      return 0.0;
+    }
+  }
+
+  /// 设置实时人声消减量（`0.0..=1.0`，不持久化；独占比特完美模式自动旁路）。
+  void setVocalReduction(double amount) {
+    final clamped = amount.clamp(0.0, 1.0);
+    _guard('setVocalReduction', () => core.setVocalReduction(amount: clamped));
+  }
+
+  /// 读取当前实时音频信号路径遥测快照；核心未就绪时返回 `null`。
+  SignalPathDto? signalPath() {
+    try {
+      return core.signalPath();
+    } catch (e) {
+      debugPrint('signalPath failed: $e');
+      return null;
+    }
+  }
+
   Future<void> setLoved(int trackId, bool loved) async {
     try {
       await core.setLoved(trackId: trackId, loved: loved);

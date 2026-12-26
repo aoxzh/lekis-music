@@ -8143,4 +8143,176 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get playerQueueHistoryActions => 'Track actions';
+
+  @override
+  String get folderPlayWithSubfolders => 'Play with Subfolders';
+
+  @override
+  String get folderPlayFolderOnly => 'Play Folder Only';
+
+  @override
+  String get folderPlayNextWithSubfolders => 'Play Folder & Subfolders Next';
+
+  @override
+  String get folderAddToQueue => 'Add Folder to Queue';
+
+  @override
+  String get folderAddWithSubfoldersToQueue =>
+      'Add Folder & Subfolders to Queue';
+
+  @override
+  String folderAddedTracksToQueue(int count) {
+    return 'Added $count tracks to queue';
+  }
+
+  @override
+  String folderPlayingTracksNext(int count) {
+    return 'Playing $count tracks next';
+  }
+
+  @override
+  String get folderNoTracksInSubtree =>
+      'No tracks in this folder or its subfolders';
+
+  @override
+  String get playerAutoplay => 'Autoplay';
+
+  @override
+  String get playerAutoplaySubtitle =>
+      'Automatically queue similar songs when the queue ends';
+
+  @override
+  String get playerAutoplayEnabled => 'Autoplay enabled';
+
+  @override
+  String get playerAutoplayDisabled => 'Autoplay disabled';
+
+  @override
+  String get nowPlayingSingMode => 'Sing Mode';
+
+  @override
+  String get nowPlayingVocalReduction => 'Vocal Reduction';
+
+  @override
+  String get nowPlayingVocalLevel => 'Vocal Level';
+
+  @override
+  String get nowPlayingReduceVocals => 'Reduce Vocals';
+
+  @override
+  String get nowPlayingVocalOff => 'Off';
+
+  @override
+  String get nowPlayingVocalMax => 'Max';
+
+  @override
+  String get nowPlayingVocalExclusiveBypassHint =>
+      'Bypassed in exclusive bit-perfect mode';
+
+  @override
+  String get signalPathAndCreditsTitle => 'Signal Path & Credits';
+
+  @override
+  String get signalPathTab => 'Signal Path';
+
+  @override
+  String get signalPathCreditsTab => 'Credits';
+
+  @override
+  String get signalPathBitPerfect => 'Bit-Perfect';
+
+  @override
+  String get signalPathLossless => 'Lossless';
+
+  @override
+  String get signalPathResampled => 'Resampled';
+
+  @override
+  String get signalPathSource => 'Source';
+
+  @override
+  String get signalPathDecoder => 'Decoder';
+
+  @override
+  String get signalPathDspProcessing => 'DSP Processing';
+
+  @override
+  String get signalPathOutput => 'Output';
+
+  @override
+  String get signalPathExclusive => 'Exclusive';
+
+  @override
+  String get signalPathShared => 'Shared';
+
+  @override
+  String get signalPathDop => 'DoP';
+
+  @override
+  String get signalPathActive => 'Active';
+
+  @override
+  String get signalPathBypassed => 'Bypassed';
+
+  @override
+  String get signalPathReplayGain => 'ReplayGain';
+
+  @override
+  String get signalPathIdle => 'No audio playing';
+
+  @override
+  String get signalPathLimiter => 'True Peak Limiter';
+
+  @override
+  String get signalPathCrossfeed => 'Crossfeed';
+
+  @override
+  String get signalPathGraphicEq => '10-Band EQ';
+
+  @override
+  String signalPathParametricEq(int count) {
+    return 'Parametric EQ ($count bands)';
+  }
+
+  @override
+  String get signalPathBalance => 'Balance';
+
+  @override
+  String get signalPathTempoPitch => 'Speed & Pitch';
+
+  @override
+  String get signalPathSkipSilence => 'Skip Silence';
+
+  @override
+  String get signalPathSystemDefaultDevice => 'System Default';
+
+  @override
+  String get creditsComposer => 'Composer';
+
+  @override
+  String get creditsWork => 'Work';
+
+  @override
+  String get creditsMovement => 'Movement';
+
+  @override
+  String get creditsAlbumArtist => 'Album Artist';
+
+  @override
+  String get creditsYear => 'Year';
+
+  @override
+  String get creditsGenre => 'Genre';
+
+  @override
+  String get creditsPlayCount => 'Play Count';
+
+  @override
+  String get creditsFilePath => 'File Path';
+
+  @override
+  String get creditsCopyPath => 'Copy Path';
+
+  @override
+  String get creditsPathCopied => 'Path copied';
 }

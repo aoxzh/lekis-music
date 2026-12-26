@@ -268,6 +268,21 @@ pub async fn folder_tracks(
         .collect())
 }
 
+/// 目录及其全部子目录的曲目（按路径自然序），分页。整棵子树播放用 `PlayContextDto::FolderSubtree`。
+pub async fn folder_subtree_tracks(
+    source_id: i64,
+    path: String,
+    offset: u32,
+    limit: u32,
+) -> Result<Vec<TrackRowDto>, CoreError> {
+    Ok(core()
+        .folder_subtree_tracks(lekis_types::SourceId(source_id), path, offset, limit)
+        .await?
+        .into_iter()
+        .map(Into::into)
+        .collect())
+}
+
 // ---- 统一资料库（SRC-13）----
 
 /// 列出曲目关联的全部来源文件与当前选源状态。

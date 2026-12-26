@@ -204,6 +204,19 @@ pub async fn play_context(context: PlayContextDto, start_index: u32) -> Result<u
         .await?)
 }
 
+/// 把整个浏览上下文里的全部可播放曲目追加到队列末尾，返回入队曲目数。
+pub async fn add_context_to_queue(context: PlayContextDto) -> Result<u32, CoreError> {
+    Ok(core()
+        .playback()
+        .add_context_to_queue(context.into())
+        .await?)
+}
+
+/// 把整个浏览上下文里的全部可播放曲目插到当前曲目之后（"下一首播放"），返回入队曲目数。
+pub async fn play_context_next(context: PlayContextDto) -> Result<u32, CoreError> {
+    Ok(core().playback().play_context_next(context.into()).await?)
+}
+
 /// 追加到队尾（队列为空时直接开始播放）。
 #[frb(sync)]
 pub fn add_to_queue(track_ids: Vec<i64>) -> Result<(), CoreError> {
@@ -275,6 +288,17 @@ pub fn set_shuffle(mode: ShuffleModeDto) -> Result<(), CoreError> {
     Ok(core().playback().set_shuffle(mode.into())?)
 }
 
+/// 是否已开启 Autoplay / 无限电台（`∞`）。
+#[frb(sync)]
+pub fn autoplay_enabled() -> bool {
+    core().playback().autoplay_enabled()
+}
+
+/// 开关 Autoplay / 无限电台（`∞`）并持久化。
+pub async fn set_autoplay_enabled(enabled: bool) -> Result<(), CoreError> {
+    Ok(core().playback().set_autoplay_enabled(enabled).await?)
+}
+
 /// 设置播放倍速（`0.5..=3.0`，WSOLA 变速不变调）。
 pub async fn set_playback_speed(speed: f32) -> Result<(), CoreError> {
     Ok(core().playback().set_playback_speed(speed).await?)
@@ -298,6 +322,24 @@ pub fn set_crossfeed(enabled: bool, cutoff_hz: f32, feed_db: f32) -> Result<(), 
 #[frb(sync)]
 pub fn set_balance(balance: f32) -> Result<(), CoreError> {
     Ok(core().playback().set_balance(balance)?)
+}
+
+/// 读取当前实时人声消减量（`0.0..=1.0`，Sing / 卡拉 OK 模式）。
+#[frb(sync)]
+pub fn vocal_reduction() -> f32 {
+    core().playback().vocal_reduction()
+}
+
+/// 设置实时人声消减量（`0.0..=1.0`，Sing / 卡拉 OK 模式；比特完美独占模式自动旁路）。
+#[frb(sync)]
+pub fn set_vocal_reduction(amount: f32) -> Result<(), CoreError> {
+    Ok(core().playback().set_vocal_reduction(amount)?)
+}
+
+/// 读取当前实时音频信号路径遥测快照（音源属性、重采样、比特完美 / DoP 与全量 DSP 状态）。
+#[frb(sync)]
+pub fn signal_path() -> SignalPathDto {
+    core().playback().signal_path().into()
 }
 
 /// 开关独占比特完美模式下的 DSD DoP（DSD over PCM，`0x05`/`0xFA` 标记）输出。
