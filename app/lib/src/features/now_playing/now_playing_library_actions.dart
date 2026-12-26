@@ -18,6 +18,7 @@ import 'package:lekis/src/features/now_playing/alternate_source_sheet.dart';
 import 'package:lekis/src/features/now_playing/artwork_editor_sheet.dart';
 import 'package:lekis/src/features/now_playing/lyrics_editor_sheet.dart';
 import 'package:lekis/src/features/now_playing/lyrics_parser.dart';
+import 'package:lekis/src/features/now_playing/lyrics_poster_sheet.dart';
 import 'package:lekis/src/features/now_playing/now_playing_providers.dart';
 import 'package:lekis/src/features/now_playing/playback_tools_sheet.dart';
 import 'package:lekis/src/features/library/track_sources_sheet.dart';
@@ -56,6 +57,7 @@ enum _MoreAction {
   sources,
   copyInfo,
   copyLyrics,
+  shareLyrics,
   lyricsEarlier,
   lyricsLater,
   lyricsReset,
@@ -396,6 +398,8 @@ class _MoreButton extends ConsumerWidget {
             unawaited(_copyInfo(context));
           case _MoreAction.copyLyrics:
             unawaited(_copyLyrics(context));
+          case _MoreAction.shareLyrics:
+            unawaited(openLyricsPoster(context, ref, trackId: track.id));
           case _MoreAction.lyricsEarlier:
             unawaited(_adjustLyrics(context, ref, (offset) => offset + 500));
           case _MoreAction.lyricsLater:
@@ -502,6 +506,11 @@ class _MoreButton extends ConsumerWidget {
           _MoreAction.copyLyrics,
           Icons.content_copy_rounded,
           context.l10n.arb.nowPlayingCopyLyrics,
+        ),
+        LekisMenuAction(
+          _MoreAction.shareLyrics,
+          Icons.ios_share_rounded,
+          context.l10n.arb.nowPlayingShareLyricsCard,
         ),
         LekisMenuAction(
           _MoreAction.lyricsEarlier,

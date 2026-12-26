@@ -4936,5 +4936,115 @@
   "settingsScrobbleUserToken": "User Token",
   "@settingsScrobbleUserToken": {
     "description": "Field label for ListenBrainz user token."
+  },
+  "nowPlayingShareLyricsCard": "Share Lyrics Card",
+  "@nowPlayingShareLyricsCard": {
+    "description": "Menu / button that opens the shareable lyrics card editor."
+  },
+  "nowPlayingShareLyricsTitle": "Share Lyrics",
+  "@nowPlayingShareLyricsTitle": {
+    "description": "Title of the lyrics card sheet."
+  },
+  "nowPlayingLyricsPosterPickLines": "Pick up to {max} lines",
+  "@nowPlayingLyricsPosterPickLines": {
+    "description": "Subtitle of the lyrics card sheet.",
+    "placeholders": {
+      "max": {
+        "type": "int"
+      }
+    }
+  },
+  "nowPlayingLyricsPosterLines": "Lines",
+  "@nowPlayingLyricsPosterLines": {
+    "description": "Section label above the selectable lyric lines."
+  },
+  "nowPlayingLyricsPosterLimit": "A card holds up to {max} lines",
+  "@nowPlayingLyricsPosterLimit": {
+    "description": "Hint shown when the user tries to select more lines than allowed.",
+    "placeholders": {
+      "max": {
+        "type": "int"
+      }
+    }
+  },
+  "nowPlayingLyricsPosterStyle": "Style",
+  "@nowPlayingLyricsPosterStyle": {
+    "description": "Section label for the card visual theme."
+  },
+  "nowPlayingLyricsPosterThemeAlbum": "Album",
+  "@nowPlayingLyricsPosterThemeAlbum": {
+    "description": "Card theme tinted from the album artwork."
+  },
+  "nowPlayingLyricsPosterThemeGlass": "Frosted",
+  "@nowPlayingLyricsPosterThemeGlass": {
+    "description": "Translucent frosted-glass card theme."
+  },
+  "nowPlayingLyricsPosterThemeEditorial": "Editorial",
+  "@nowPlayingLyricsPosterThemeEditorial": {
+    "description": "Warm paper card theme with an orange accent."
+  },
+  "nowPlayingLyricsPosterThemeOled": "Black",
+  "@nowPlayingLyricsPosterThemeOled": {
+    "description": "Pure black high-contrast card theme."
+  },
+  "nowPlayingLyricsPosterSquare": "Square",
+  "@nowPlayingLyricsPosterSquare": {
+    "description": "1:1 card aspect ratio."
+  },
+  "nowPlayingLyricsPosterStory": "Story",
+  "@nowPlayingLyricsPosterStory": {
+    "description": "9:16 card aspect ratio."
+  },
+  "nowPlayingLyricsPosterTranslation": "Include translation",
+  "@nowPlayingLyricsPosterTranslation": {
+    "description": "Toggle that adds translation lines to the card."
+  },
+  "nowPlayingLyricsPosterSaveImage": "Save Image",
+  "@nowPlayingLyricsPosterSaveImage": {
+    "description": "Exports the lyrics card as a PNG."
+  },
+  "nowPlayingLyricsPosterCopyText": "Copy Text",
+  "@nowPlayingLyricsPosterCopyText": {
+    "description": "Copies the selected lyrics as a quote."
+  },
+  "nowPlayingLyricsPosterSaved": "Image saved",
+  "@nowPlayingLyricsPosterSaved": {
+    "description": "Status after the card image is saved."
+  },
+  "nowPlayingLyricsPosterSaveFailed": "Couldn't save the image",
+  "@nowPlayingLyricsPosterSaveFailed": {
+    "description": "Status when saving the card image fails."
+  },
+  "nowPlayingLyricsPosterCopied": "Quote copied",
+  "@nowPlayingLyricsPosterCopied": {
+    "description": "Status after the lyric quote is copied."
+  },
+  "nowPlayingLyricsPosterPreview": "Lyrics card preview",
+  "@nowPlayingLyricsPosterPreview": {
+    "description": "Accessibility label of the card preview."
+  },
+  "playerQueueUpNext": "Up Next",
+  "@playerQueueUpNext": {
+    "description": "Queue tab with upcoming tracks."
+  },
+  "playerQueueHistory": "History",
+  "@playerQueueHistory": {
+    "description": "Queue tab with recently played tracks."
+  },
+  "playerQueueHistoryEmpty": "Nothing played yet",
+  "@playerQueueHistoryEmpty": {
+    "description": "Empty state title of the queue history tab."
+  },
+  "playerQueueHistoryEmptyDetail": "Tracks you play will show up here.",
+  "@playerQueueHistoryEmptyDetail": {
+    "description": "Empty state detail of the queue history tab."
+  },
+  "playerQueueHistoryFailed": "Couldn't load history",
+  "@playerQueueHistoryFailed": {
+    "description": "Error state of the queue history tab."
+  },
+  "playerQueueHistoryActions": "Track actions",
+  "@playerQueueHistoryActions": {
+    "description": "Tooltip of the per-row menu in the queue history tab."
   }
 }

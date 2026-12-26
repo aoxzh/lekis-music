@@ -8,6 +8,7 @@ import 'package:lekis/src/features/library/widgets/artwork.dart';
 import 'package:lekis/src/features/library/widgets/track_actions.dart';
 import 'package:lekis/src/features/player/player_providers.dart';
 import 'package:lekis/src/features/player/queue_filter.dart';
+import 'package:lekis/src/features/player/queue_history_list.dart';
 import 'package:lekis/src/features/player/queue_move_next.dart';
 import 'package:lekis/src/features/player/queue_panel.dart';
 import 'package:lekis/src/features/player/queue_removals.dart';
@@ -359,6 +360,82 @@ class _QueueListState extends ConsumerState<QueueList>
   }
 }
 
+/// Mobile queue sheet body with an `Up Next | History` switcher.
+class QueueView extends StatefulWidget {
+  const QueueView({super.key});
+
+  @override
+  State<QueueView> createState() => _QueueViewState();
+}
+
+class _QueueViewState extends State<QueueView> {
+  QueueTab _tab = QueueTab.upNext;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(
+            LekisSpacing.xl,
+            0,
+            LekisSpacing.xl,
+            LekisSpacing.sm,
+          ),
+          child: Consumer(
+            builder: (context, ref, _) {
+              final length = ref.watch(
+                playbackProvider.select((s) => s.queueLength),
+              );
+              return Row(
+                children: [
+                  Flexible(
+                    child: Text(
+                      _tab == QueueTab.history
+                          ? l10n.arb.playerQueueHistory
+                          : l10n.queue,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.titleLarge,
+                    ),
+                  ),
+                  if (_tab == QueueTab.upNext) ...[
+                    const SizedBox(width: LekisSpacing.sm),
+                    Text(
+                      l10n.arb.playerTracks3(length),
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: context.lekisColors.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ],
+              );
+            },
+          ),
+        ),
+        QueueTabSwitcher(
+          selected: _tab,
+          onSelected: (next) => setState(() => _tab = next),
+          padding: const EdgeInsets.fromLTRB(
+            LekisSpacing.xl,
+            0,
+            LekisSpacing.xl,
+            LekisSpacing.sm,
+          ),
+        ),
+        const Divider(height: 1),
+        Expanded(
+          child: _tab == QueueTab.history
+              ? const QueueHistoryList()
+              : const QueueList(),
+        ),
+      ],
+    );
+  }
+}
+
 /// Opens the queue: a right-hand side panel on expanded / wide windows and
 /// on every desktop window, the familiar bottom sheet on medium / compact
 /// phones and tablets.
@@ -378,46 +455,7 @@ Future<void> _showQueueBottomSheet(BuildContext context) {
             ? MediaQuery.viewInsetsOf(context).bottom
             : 0,
       ),
-      child: FractionallySizedBox(
-        heightFactor: 0.62,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                LekisSpacing.xl,
-                0,
-                LekisSpacing.xl,
-                LekisSpacing.sm,
-              ),
-              child: Consumer(
-                builder: (context, ref, _) {
-                  final length = ref.watch(
-                    playbackProvider.select((s) => s.queueLength),
-                  );
-                  return Row(
-                    children: [
-                      Text(
-                        context.l10n.queue,
-                        style: Theme.of(context).textTheme.titleLarge,
-                      ),
-                      const SizedBox(width: LekisSpacing.sm),
-                      Text(
-                        context.l10n.arb.playerTracks3(length),
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: context.lekisColors.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
-                  );
-                },
-              ),
-            ),
-            const Divider(height: 1),
-            const Expanded(child: QueueList()),
-          ],
-        ),
-      ),
+      child: const FractionallySizedBox(heightFactor: 0.62, child: QueueView()),
     ),
   );
 }

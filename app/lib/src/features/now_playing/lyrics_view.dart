@@ -6,6 +6,7 @@ import 'package:lekis/src/features/now_playing/lyrics_ai_translate.dart';
 import 'package:lekis/src/features/now_playing/lyrics_classic.dart';
 import 'package:lekis/src/features/now_playing/lyrics_editor_sheet.dart';
 import 'package:lekis/src/features/now_playing/lyrics_parser.dart';
+import 'package:lekis/src/features/now_playing/lyrics_poster_sheet.dart';
 import 'package:lekis/src/features/now_playing/lyrics_stage.dart';
 import 'package:lekis/src/features/now_playing/lyrics_ensemble.dart';
 import 'package:lekis/src/features/now_playing/lyrics_stage_settings.dart';
@@ -75,6 +76,7 @@ class LyricsView extends ConsumerWidget {
     var offsetMs = 0;
     var lyricsSource = '';
     LyricsFormatDto? lyricsFormat;
+    ParsedLyrics? shareableLyrics;
     final Widget body = lyrics.when(
       // An online lookup can take a few seconds; local ones are instant, so
       // the searching state only appears after a short pause.
@@ -110,6 +112,7 @@ class LyricsView extends ConsumerWidget {
             (showTranslation && aiTranslation != null && !aiHidden)
             ? parseAiTranslatedLyrics(parsed, aiTranslation)
             : parsed;
+        shareableLyrics = effectiveParsed;
         aiActive = showTranslation && aiTranslation != null && !aiHidden;
         final display =
             showTranslation ||
@@ -188,8 +191,7 @@ class LyricsView extends ConsumerWidget {
               Stack(fit: StackFit.expand, children: [...previous, ?current]),
           child: body,
         ),
-        if ((showSourceBadge && lyricsSource.isNotEmpty) ||
-            (hasLyrics && (aiTranslateEnabled || (showOffsetBar && synced))))
+        if ((showSourceBadge && lyricsSource.isNotEmpty) || hasLyrics)
           Positioned(
             left: LekisSpacing.md,
             right: LekisSpacing.md,
@@ -213,15 +215,21 @@ class LyricsView extends ConsumerWidget {
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          if (hasLyrics && aiTranslateEnabled)
+                          if (hasLyrics)
+                            _LyricsShareButton(
+                              trackId: trackId,
+                              lyrics: shareableLyrics,
+                            ),
+                          if (hasLyrics && aiTranslateEnabled) ...[
+                            const SizedBox(width: LekisSpacing.xs),
                             LyricsAiTranslateButton(
                               trackId: trackId,
                               hasCached: aiTranslation != null,
                               active: aiActive,
                             ),
+                          ],
                           if (hasLyrics && showOffsetBar && synced) ...[
-                            if (aiTranslateEnabled)
-                              const SizedBox(width: LekisSpacing.xs),
+                            const SizedBox(width: LekisSpacing.xs),
                             _LyricsOffsetBar(
                               trackId: trackId,
                               offsetMs: offsetMs,
@@ -236,6 +244,42 @@ class LyricsView extends ConsumerWidget {
             ),
           ),
       ],
+    );
+  }
+}
+
+/// Compact pill button in the lyrics toolbar to open the shareable lyrics card.
+class _LyricsShareButton extends ConsumerWidget {
+  const _LyricsShareButton({required this.trackId, this.lyrics});
+
+  final int trackId;
+  final ParsedLyrics? lyrics;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final colors = context.lekisColors;
+    final surface = context.lekisSurface;
+    return Material(
+      color: colors.surfaceElevated.withValues(alpha: 0.90),
+      elevation: 0,
+      shape: StadiumBorder(
+        side: BorderSide(
+          color: surface.onMedia ? surface.panelBorder : colors.outline,
+        ),
+      ),
+      child: IconButton(
+        key: const ValueKey('lyrics.share-card'),
+        tooltip: context.l10n.arb.nowPlayingShareLyricsCard,
+        style: LekisButtonStyles.compactIcon(context),
+        onPressed: () => unawaited(
+          openLyricsPoster(context, ref, trackId: trackId, lyrics: lyrics),
+        ),
+        icon: Icon(
+          Icons.ios_share_rounded,
+          size: 16,
+          color: colors.onSurfaceVariant,
+        ),
+      ),
     );
   }
 }

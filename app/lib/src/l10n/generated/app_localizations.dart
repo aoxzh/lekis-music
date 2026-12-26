@@ -13776,6 +13776,156 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'User Token'**
   String get settingsScrobbleUserToken;
+
+  /// Menu / button that opens the shareable lyrics card editor.
+  ///
+  /// In en, this message translates to:
+  /// **'Share Lyrics Card'**
+  String get nowPlayingShareLyricsCard;
+
+  /// Title of the lyrics card sheet.
+  ///
+  /// In en, this message translates to:
+  /// **'Share Lyrics'**
+  String get nowPlayingShareLyricsTitle;
+
+  /// Subtitle of the lyrics card sheet.
+  ///
+  /// In en, this message translates to:
+  /// **'Pick up to {max} lines'**
+  String nowPlayingLyricsPosterPickLines(int max);
+
+  /// Section label above the selectable lyric lines.
+  ///
+  /// In en, this message translates to:
+  /// **'Lines'**
+  String get nowPlayingLyricsPosterLines;
+
+  /// Hint shown when the user tries to select more lines than allowed.
+  ///
+  /// In en, this message translates to:
+  /// **'A card holds up to {max} lines'**
+  String nowPlayingLyricsPosterLimit(int max);
+
+  /// Section label for the card visual theme.
+  ///
+  /// In en, this message translates to:
+  /// **'Style'**
+  String get nowPlayingLyricsPosterStyle;
+
+  /// Card theme tinted from the album artwork.
+  ///
+  /// In en, this message translates to:
+  /// **'Album'**
+  String get nowPlayingLyricsPosterThemeAlbum;
+
+  /// Translucent frosted-glass card theme.
+  ///
+  /// In en, this message translates to:
+  /// **'Frosted'**
+  String get nowPlayingLyricsPosterThemeGlass;
+
+  /// Warm paper card theme with an orange accent.
+  ///
+  /// In en, this message translates to:
+  /// **'Editorial'**
+  String get nowPlayingLyricsPosterThemeEditorial;
+
+  /// Pure black high-contrast card theme.
+  ///
+  /// In en, this message translates to:
+  /// **'Black'**
+  String get nowPlayingLyricsPosterThemeOled;
+
+  /// 1:1 card aspect ratio.
+  ///
+  /// In en, this message translates to:
+  /// **'Square'**
+  String get nowPlayingLyricsPosterSquare;
+
+  /// 9:16 card aspect ratio.
+  ///
+  /// In en, this message translates to:
+  /// **'Story'**
+  String get nowPlayingLyricsPosterStory;
+
+  /// Toggle that adds translation lines to the card.
+  ///
+  /// In en, this message translates to:
+  /// **'Include translation'**
+  String get nowPlayingLyricsPosterTranslation;
+
+  /// Exports the lyrics card as a PNG.
+  ///
+  /// In en, this message translates to:
+  /// **'Save Image'**
+  String get nowPlayingLyricsPosterSaveImage;
+
+  /// Copies the selected lyrics as a quote.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy Text'**
+  String get nowPlayingLyricsPosterCopyText;
+
+  /// Status after the card image is saved.
+  ///
+  /// In en, this message translates to:
+  /// **'Image saved'**
+  String get nowPlayingLyricsPosterSaved;
+
+  /// Status when saving the card image fails.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t save the image'**
+  String get nowPlayingLyricsPosterSaveFailed;
+
+  /// Status after the lyric quote is copied.
+  ///
+  /// In en, this message translates to:
+  /// **'Quote copied'**
+  String get nowPlayingLyricsPosterCopied;
+
+  /// Accessibility label of the card preview.
+  ///
+  /// In en, this message translates to:
+  /// **'Lyrics card preview'**
+  String get nowPlayingLyricsPosterPreview;
+
+  /// Queue tab with upcoming tracks.
+  ///
+  /// In en, this message translates to:
+  /// **'Up Next'**
+  String get playerQueueUpNext;
+
+  /// Queue tab with recently played tracks.
+  ///
+  /// In en, this message translates to:
+  /// **'History'**
+  String get playerQueueHistory;
+
+  /// Empty state title of the queue history tab.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing played yet'**
+  String get playerQueueHistoryEmpty;
+
+  /// Empty state detail of the queue history tab.
+  ///
+  /// In en, this message translates to:
+  /// **'Tracks you play will show up here.'**
+  String get playerQueueHistoryEmptyDetail;
+
+  /// Error state of the queue history tab.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t load history'**
+  String get playerQueueHistoryFailed;
+
+  /// Tooltip of the per-row menu in the queue history tab.
+  ///
+  /// In en, this message translates to:
+  /// **'Track actions'**
+  String get playerQueueHistoryActions;
 }
 
 class _AppLocalizationsDelegate
