@@ -167,6 +167,18 @@ pub mod settings {
     pub const PLAYBACK_SPEED: &str = "playback.speed";
     /// 跳过静音开关（`"true"` / `"false"`，默认关）。
     pub const SKIP_SILENCE: &str = "playback.skip_silence";
+    /// 变调半音偏移（`"-12.0"`..`"+12.0"`，默认 `"0.0"`）。
+    pub const PITCH_SEMITONES: &str = "playback.pitch_semitones";
+    /// BS2B 耳机立体声交叉馈送开关（`"true"` / `"false"`，默认关）。
+    pub const CROSSFEED_ENABLED: &str = "playback.crossfeed.enabled";
+    /// BS2B 耳机立体声交叉馈送预设（`"default"` / `"cmoy"` / `"jmeier"`）。
+    pub const CROSSFEED_PRESET: &str = "playback.crossfeed.preset";
+    /// 立体声声道平衡（`"-1.0"`..`"+1.0"`，默认 `"0.0"`）。
+    pub const BALANCE: &str = "playback.balance";
+    /// 独占比特完美模式下的 DSD DoP 开关（`"true"` / `"false"`，默认关）。
+    pub const DOP_ENABLED: &str = "playback.dop_enabled";
+    /// 无限电台 / Autoplay（`∞`）开关（`"true"` / `"false"`，默认关）。
+    pub const AUTOPLAY_ENABLED: &str = "playback.autoplay_enabled";
     /// 队列播完自动漫游续播（`"true"` / `"false"`，默认关）。
     pub const AUTO_CONTINUE: &str = "playback.auto_continue";
     /// 启动恢复上次播放队列后自动开始播放（`"true"` / `"false"`，默认关）。

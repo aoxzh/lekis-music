@@ -57,6 +57,13 @@ pub enum TrackContext {
         /// 相对音源根目录的文件夹路径（`/` 分隔，空串 = 根目录）。
         path: String,
     },
+    /// 一个文件夹的整棵子树（含所有子文件夹），按完整路径排序（和 `folder_subtree_tracks` 一致）。
+    FolderSubtree {
+        /// 音源 ID。
+        source_id: lekis_types::SourceId,
+        /// 相对音源根目录的文件夹路径（`/` 分隔，空串 = 整个音源）。
+        path: String,
+    },
 }
 
 pub(crate) const TRACK_ROW_COLUMNS: &str = "t.id, t.title, t.artist_line, a.title, t.duration_ms,
@@ -635,6 +642,12 @@ impl Library {
                 }
                 TrackContext::Folder { source_id, path } => self
                     .folder_track_ids(*source_id, path, offset, PAGE)
+                    .await?
+                    .into_iter()
+                    .map(Some)
+                    .collect(),
+                TrackContext::FolderSubtree { source_id, path } => self
+                    .folder_subtree_track_ids(*source_id, path, offset, PAGE)
                     .await?
                     .into_iter()
                     .map(Some)

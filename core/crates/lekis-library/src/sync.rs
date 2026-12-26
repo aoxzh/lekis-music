@@ -91,6 +91,33 @@ impl Library {
         .await
     }
 
+    /// 读取某个通道上所有已保存的远端设备读取游标（`device_id → last_hlc` 字符串）。
+    ///
+    /// 返回的是 HLC 的字符串形式（`lekis-library` 不依赖 `lekis-sync`，由 `lekis-core` 解析）；
+    /// 空字符串游标会被跳过。HTTP 同步中枢不列举设备，拉取时靠它带上本地记住的游标。
+    pub async fn sync_cursors_for_channel(
+        &self,
+        channel: &str,
+    ) -> Result<std::collections::HashMap<String, String>> {
+        let channel = channel.to_string();
+        self.read(move |c| {
+            let mut stmt = c
+                .prepare_cached(
+                    "SELECT device_id, last_hlc FROM sync_cursor
+                     WHERE channel = ?1 AND last_hlc <> ''",
+                )
+                .db()?;
+            let rows = stmt
+                .query_map(params![channel], |r| {
+                    Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
+                })
+                .db()?;
+            rows.collect::<rusqlite::Result<std::collections::HashMap<_, _>>>()
+                .db()
+        })
+        .await
+    }
+
     /// 记录某个通道对某台远端设备的读取游标。
     pub async fn set_sync_cursor(
         &self,
@@ -145,6 +172,26 @@ mod tests {
             lib.sync_cursor("nas", "dev-b").await?,
             Some("0000000000000000002-00000000-a".to_string())
         );
+
+        assert!(lib.sync_cursors_for_channel("http").await?.is_empty());
+        lib.set_sync_cursor("nas", "dev-c", "0000000000000000009-00000000-c")
+            .await?;
+        lib.set_sync_cursor("http", "dev-d", "0000000000000000005-00000000-d")
+            .await?;
+        lib.set_sync_cursor("nas", "dev-empty", "").await?;
+        let nas = lib.sync_cursors_for_channel("nas").await?;
+        assert_eq!(nas.len(), 2);
+        assert_eq!(
+            nas.get("dev-b").map(String::as_str),
+            Some("0000000000000000002-00000000-a")
+        );
+        assert_eq!(
+            nas.get("dev-c").map(String::as_str),
+            Some("0000000000000000009-00000000-c")
+        );
+        let http = lib.sync_cursors_for_channel("http").await?;
+        assert_eq!(http.len(), 1);
+        assert!(http.contains_key("dev-d"));
         Ok(())
     }
 }

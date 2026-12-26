@@ -211,6 +211,9 @@ impl PlaybackService {
     /// 比特完美独占输出不经过 DSP，因此不受影响（UI 会提示）。
     pub async fn set_equalizer(&self, settings: EqualizerSettings) -> Result<()> {
         let settings = settings.sanitized();
+        self.services
+            .eq_overridden
+            .store(true, std::sync::atomic::Ordering::Release);
         let s = self.services.clone();
         self.run(async move {
             let bands = serde_json::to_string(&settings.bands_db)
@@ -251,6 +254,9 @@ impl PlaybackService {
     /// 保存并立即应用全局参数均衡器（PEQ）设置。
     pub async fn set_parametric_eq(&self, settings: ParametricEqSettings) -> Result<()> {
         let settings = settings.sanitized();
+        self.services
+            .eq_overridden
+            .store(true, std::sync::atomic::Ordering::Release);
         let s = self.services.clone();
         self.run(async move {
             let json = serde_json::to_string(&settings)
@@ -293,6 +299,9 @@ impl PlaybackService {
             return Err(LekisError::invalid("device_id must not be empty"));
         }
         let current_device = self.services.engine.snapshot().output_device;
+        self.services
+            .eq_overridden
+            .store(true, std::sync::atomic::Ordering::Release);
         let s = self.services.clone();
         self.run(async move {
             let raw = s
@@ -313,7 +322,7 @@ impl PlaybackService {
             s.library
                 .set_setting(equalizer::SETTING_DEVICE_EQ_PROFILES, &json)
                 .await?;
-            if current_device.as_deref() == Some(profile.device_id.as_str()) {
+            if equalizer::normalize_device_eq_id(current_device.as_deref()) == profile.device_id {
                 s.eq.set(profile.graphic.to_playback());
                 s.eq.set_peq(&profile.parametric.to_playback());
             }
@@ -324,8 +333,11 @@ impl PlaybackService {
 
     /// 移除某个输出设备的专属 EQ 配置（若当前正使用该设备，恢复全局 EQ）。
     pub async fn remove_device_eq_profile(&self, device_id: String) -> Result<()> {
-        let target = device_id.trim().to_string();
+        let target = equalizer::normalize_device_eq_id(Some(device_id.as_str())).to_string();
         let current_device = self.services.engine.snapshot().output_device;
+        self.services
+            .eq_overridden
+            .store(true, std::sync::atomic::Ordering::Release);
         let s = self.services.clone();
         self.run(async move {
             let raw = s
@@ -339,8 +351,8 @@ impl PlaybackService {
             s.library
                 .set_setting(equalizer::SETTING_DEVICE_EQ_PROFILES, &json)
                 .await?;
-            if current_device.as_deref() == Some(target.as_str()) {
-                apply_eq_for_device_inner(&s, None).await;
+            if equalizer::normalize_device_eq_id(current_device.as_deref()) == target {
+                apply_eq_for_device_inner(&s, current_device.as_deref()).await;
             }
             Ok(())
         })
@@ -350,6 +362,9 @@ impl PlaybackService {
     /// 按目标设备 ID 主动应用对应的专属 EQ 配置；若该设备无专属配置则恢复全局 EQ，
     /// 返回是否命中了设备专属配置。
     pub async fn apply_device_eq_profile(&self, device_id: Option<String>) -> Result<bool> {
+        self.services
+            .eq_overridden
+            .store(true, std::sync::atomic::Ordering::Release);
         let s = self.services.clone();
         self.run(async move { Ok(apply_eq_for_device_inner(&s, device_id.as_deref()).await) })
             .await
@@ -398,6 +413,44 @@ impl PlaybackService {
             .engine
             .send(EngineCommand::SetQueue { tracks, start })?;
         Ok(len)
+    }
+
+    /// 把一个浏览上下文里的全部可播放曲目追加到队列末尾（队列为空时直接开始播放），返回入队曲目数。
+    pub async fn add_context_to_queue(&self, context: TrackContext) -> Result<u32> {
+        let s = self.services.clone();
+        let rows = self
+            .run(async move { s.library.context_track_ids(context).await })
+            .await?;
+        let tracks: Vec<TrackId> = rows.into_iter().flatten().collect();
+        if tracks.is_empty() {
+            return Ok(0);
+        }
+        if self.services.engine.snapshot().queue.is_empty() {
+            self.ensure_not_spatial_member()?;
+        }
+        let count = tracks.len() as u32;
+        self.services
+            .engine
+            .send(EngineCommand::AddToQueue(tracks))?;
+        Ok(count)
+    }
+
+    /// 把一个浏览上下文里的全部可播放曲目插到当前曲目之后（"下一首播放"，队列为空时直接开始播放），返回入队曲目数。
+    pub async fn play_context_next(&self, context: TrackContext) -> Result<u32> {
+        let s = self.services.clone();
+        let rows = self
+            .run(async move { s.library.context_track_ids(context).await })
+            .await?;
+        let tracks: Vec<TrackId> = rows.into_iter().flatten().collect();
+        if tracks.is_empty() {
+            return Ok(0);
+        }
+        if self.services.engine.snapshot().queue.is_empty() {
+            self.ensure_not_spatial_member()?;
+        }
+        let count = tracks.len() as u32;
+        self.services.engine.send(EngineCommand::PlayNext(tracks))?;
+        Ok(count)
     }
 
     /// 追加到队尾（队列为空时直接开始播放）。
@@ -542,14 +595,36 @@ impl PlaybackService {
         Ok(())
     }
 
+    /// 是否已开启 Autoplay / 无限电台（`∞`）。
+    pub fn autoplay_enabled(&self) -> bool {
+        self.services
+            .autoplay_enabled
+            .load(std::sync::atomic::Ordering::Acquire)
+    }
+
+    /// 开关 Autoplay / 无限电台（`∞`）并持久化；打开时立即检查当前队尾是否需要补曲。
+    pub async fn set_autoplay_enabled(&self, enabled: bool) -> Result<()> {
+        self.services
+            .autoplay_enabled
+            .store(enabled, std::sync::atomic::Ordering::Release);
+        if enabled {
+            self.services.autoplay_notify.notify_one();
+        }
+        let s = self.services.clone();
+        self.run(async move {
+            s.library
+                .set_setting(
+                    crate::settings::AUTOPLAY_ENABLED,
+                    if enabled { "true" } else { "false" },
+                )
+                .await
+        })
+        .await
+    }
+
     /// 设置播放倍速（`0.5..=3.0`，WSOLA 变速不变调）并持久化。
     pub async fn set_playback_speed(&self, speed: f32) -> Result<()> {
-        let clamped = if speed.is_finite() {
-            speed.clamp(0.5, 3.0)
-        } else {
-            1.0
-        };
-        let skip = self.services.engine.snapshot().skip_silence;
+        let (clamped, skip) = self.services.set_tracked_speed(speed);
         self.services.engine.send(EngineCommand::SetTempo {
             speed: clamped,
             skip_silence: skip,
@@ -565,10 +640,10 @@ impl PlaybackService {
 
     /// 开关跳过静音（播客长停顿平滑提速跳过）并持久化。
     pub async fn set_skip_silence(&self, enabled: bool) -> Result<()> {
-        let speed = self.services.engine.snapshot().playback_speed;
+        let (speed, skip) = self.services.set_tracked_skip_silence(enabled);
         self.services.engine.send(EngineCommand::SetTempo {
             speed,
-            skip_silence: enabled,
+            skip_silence: skip,
         })?;
         let s = self.services.clone();
         self.run(async move {
@@ -656,6 +731,9 @@ impl PlaybackService {
 
     /// 配置 BS2B 耳机立体声交叉馈送（实时生效，比特完美模式自动旁路）。
     pub fn set_crossfeed(&self, enabled: bool, cutoff_hz: f32, feed_db: f32) -> Result<()> {
+        self.services
+            .crossfeed_enabled
+            .store(enabled, std::sync::atomic::Ordering::Release);
         self.services.engine.send(EngineCommand::SetCrossfeed {
             enabled,
             cutoff_hz,
@@ -682,6 +760,9 @@ impl PlaybackService {
     /// 切换设备时自动检查并应用该设备绑定的专属 EQ 配置（无专属配置则恢复全局 EQ）。
     pub fn set_output_device(&self, device_id: Option<String>) -> Result<()> {
         let target = device_id.clone();
+        self.services
+            .eq_overridden
+            .store(true, std::sync::atomic::Ordering::Release);
         self.services
             .engine
             .send(EngineCommand::SetOutputDevice(device_id))?;
@@ -1072,24 +1153,26 @@ impl PlaybackService {
 }
 
 /// 查找并把设备专属 EQ（或全局 EQ）同步到共享 `EqControl`，返回是否命中设备专属配置。
-async fn apply_eq_for_device_inner(s: &Services, device_id: Option<&str>) -> bool {
-    if let Some(id) = device_id.map(str::trim).filter(|id| !id.is_empty()) {
-        if let Ok(raw) = s
-            .library
-            .get_setting(equalizer::SETTING_DEVICE_EQ_PROFILES)
-            .await
-        {
-            let profiles = equalizer::device_profiles_from_json(raw.as_deref());
-            if let Some(profile) = profiles.into_iter().find(|p| p.device_id == id) {
-                s.eq.set(profile.graphic.to_playback());
-                s.eq.set_peq(&profile.parametric.to_playback());
-                tracing::debug!(
-                    target: "core::eq",
-                    device_id = %id,
-                    "applied per-device EQ profile"
-                );
-                return true;
-            }
+///
+/// `None` 或空串会规范化成 [`equalizer::SYSTEM_DEFAULT_DEVICE_EQ_ID`]（`"__system_default__"`），
+/// 与前端为系统默认输出保存设备配置时使用的键保持一致。
+pub(crate) async fn apply_eq_for_device_inner(s: &Services, device_id: Option<&str>) -> bool {
+    let id = equalizer::normalize_device_eq_id(device_id);
+    if let Ok(raw) = s
+        .library
+        .get_setting(equalizer::SETTING_DEVICE_EQ_PROFILES)
+        .await
+    {
+        let profiles = equalizer::device_profiles_from_json(raw.as_deref());
+        if let Some(profile) = profiles.into_iter().find(|p| p.device_id == id) {
+            s.eq.set(profile.graphic.to_playback());
+            s.eq.set_peq(&profile.parametric.to_playback());
+            tracing::debug!(
+                target: "core::eq",
+                device_id = %id,
+                "applied per-device EQ profile"
+            );
+            return true;
         }
     }
     // 未命中设备专属配置：恢复全局 GEQ + PEQ 设置。
@@ -1337,6 +1420,16 @@ impl LekisCore {
         self.playback().play_context(context, start_index).await
     }
 
+    /// 把一个浏览上下文里的全部可播放曲目追加到队尾，返回入队曲目数。
+    pub async fn add_context_to_queue(&self, context: TrackContext) -> Result<u32> {
+        self.playback().add_context_to_queue(context).await
+    }
+
+    /// 把一个浏览上下文里的全部可播放曲目插到当前曲目之后，返回入队曲目数。
+    pub async fn play_context_next(&self, context: TrackContext) -> Result<u32> {
+        self.playback().play_context_next(context).await
+    }
+
     /// 追加到队尾（队列为空时直接开始播放）。
     pub fn add_to_queue(&self, tracks: Vec<TrackId>) -> Result<()> {
         self.playback().add_to_queue(tracks)
@@ -1395,6 +1488,16 @@ impl LekisCore {
     /// 随机模式。
     pub fn set_shuffle(&self, mode: ShuffleMode) -> Result<()> {
         self.playback().set_shuffle(mode)
+    }
+
+    /// 是否已开启 Autoplay / 无限电台（`∞`）。
+    pub fn autoplay_enabled(&self) -> bool {
+        self.playback().autoplay_enabled()
+    }
+
+    /// 开关 Autoplay / 无限电台（`∞`）并持久化。
+    pub async fn set_autoplay_enabled(&self, enabled: bool) -> Result<()> {
+        self.playback().set_autoplay_enabled(enabled).await
     }
 
     /// 设置播放倍速（`0.5..=3.0`，WSOLA 变速不变调）。
@@ -1662,6 +1765,339 @@ mod tests {
             core.play_local_files(vec![]).await.unwrap_err().code,
             ErrorCode::InvalidArgument
         );
+
+        let _ = std::fs::remove_dir_all(&dir);
+        Ok(())
+    }
+
+    /// Issue #22：`add_context_to_queue` 与 `play_context_next` 解析 `FolderSubtree` 并按预期顺序入队。
+    #[tokio::test]
+    async fn context_queue_append_and_play_next_work_for_folder_subtrees() -> Result<()> {
+        use lekis_library::{ScannedFile, ScannedTags};
+
+        let dir = test_dir("ctx-queue");
+        let core = LekisCore::new(CoreConfig::for_tests(&dir), PlatformServices::in_memory())?;
+        let src = core
+            .add_source(SourceConfig {
+                id: None,
+                kind: SourceKind::Local,
+                name: "Music".into(),
+                addresses: vec![dir.to_string_lossy().into_owned()],
+                root_path: dir.to_string_lossy().into_owned(),
+                credential_ref: None,
+                options: Default::default(),
+                enabled: true,
+            })
+            .await?;
+
+        let mk = |path: &str, title: &str| ScannedFile {
+            source_id: src,
+            path: path.into(),
+            size: 1_000,
+            mtime_ms: 1,
+            tags: ScannedTags {
+                title: title.into(),
+                artists: vec!["Artist".into()],
+                album: Some("Alb".into()),
+                ..Default::default()
+            },
+        };
+        core.services
+            .library
+            .upsert_scanned(vec![
+                mk("Seed/01.flac", "Seed"),
+                mk("Parent/Sub1/01.flac", "Sub1"),
+                mk("Parent/Sub2/01.flac", "Sub2"),
+                mk("Next/A/01.flac", "NextA"),
+                mk("Next/B/01.flac", "NextB"),
+            ])
+            .await?;
+
+        // Empty subtree returns 0 and leaves queue untouched.
+        let empty = core
+            .add_context_to_queue(TrackContext::FolderSubtree {
+                source_id: src,
+                path: "DoesNotExist".into(),
+            })
+            .await?;
+        assert_eq!(empty, 0);
+
+        // Start with Seed in the queue.
+        let started = core
+            .play_context(
+                TrackContext::FolderSubtree {
+                    source_id: src,
+                    path: "Seed".into(),
+                },
+                0,
+            )
+            .await?;
+        assert_eq!(started, 1);
+
+        // Append Parent subtree (nested Sub1 + Sub2) to tail.
+        let appended = core
+            .add_context_to_queue(TrackContext::FolderSubtree {
+                source_id: src,
+                path: "Parent".into(),
+            })
+            .await?;
+        assert_eq!(appended, 2);
+
+        // Insert Next subtree right after current (index 0).
+        let inserted = core
+            .play_context_next(TrackContext::FolderSubtree {
+                source_id: src,
+                path: "Next".into(),
+            })
+            .await?;
+        assert_eq!(inserted, 2);
+
+        // Wait briefly for engine to process queued commands.
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+        while core.playback_snapshot().queue.len() < 5 && std::time::Instant::now() < deadline {
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+        let items = core.queue_items(0, 20).await?;
+        let titles: Vec<&str> = items.iter().map(|r| r.title.as_str()).collect();
+        assert_eq!(titles, ["Seed", "NextA", "NextB", "Sub1", "Sub2"]);
+
+        let _ = std::fs::remove_dir_all(&dir);
+        Ok(())
+    }
+
+    /// Bug #2：重启恢复设置时保留非 1.0 倍速（不被紧随其后的 `skip_silence` 覆盖回 1.0），
+    /// 并恢复 PEQ、Crossfeed、Balance、DoP、Pitch 与 Autoplay。
+    #[tokio::test]
+    async fn startup_restore_preserves_speed_with_skip_silence_and_restores_all_dsp_settings(
+    ) -> Result<()> {
+        let dir = test_dir("startup-restore");
+        {
+            let core1 = LekisCore::new(CoreConfig::for_tests(&dir), PlatformServices::in_memory())?;
+            core1.set_playback_speed(1.75).await?;
+            core1.set_skip_silence(false).await?;
+            core1
+                .import_autoeq_parametric_eq(
+                    "Preamp: -3.5 dB\nFilter 1: ON PK Fc 1000 Hz Gain 2.5 dB Q 1.41".into(),
+                    Some("Studio".into()),
+                )
+                .await?;
+            core1
+                .set_setting(settings::CROSSFEED_ENABLED.into(), "true".into())
+                .await?;
+            core1
+                .set_setting(settings::CROSSFEED_PRESET.into(), "jmeier".into())
+                .await?;
+            core1
+                .set_setting(settings::BALANCE.into(), "-0.35".into())
+                .await?;
+            core1
+                .set_setting(settings::DOP_ENABLED.into(), "true".into())
+                .await?;
+            core1
+                .set_setting(settings::PITCH_SEMITONES.into(), "3.5".into())
+                .await?;
+            core1.set_autoplay_enabled(true).await?;
+        }
+
+        // Cold restart against the exact same data_dir.
+        let core2 = LekisCore::new(CoreConfig::for_tests(&dir), PlatformServices::in_memory())?;
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(3);
+        while std::time::Instant::now() < deadline {
+            let snap = core2.playback_snapshot();
+            let fx = core2.services.engine.dsp_fx();
+            if (snap.playback_speed - 1.75).abs() < 1e-3
+                && core2.autoplay_enabled()
+                && fx.dop_enabled()
+                && fx.crossfeed_enabled()
+                && core2.services.eq.peq_settings().enabled
+            {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(15)).await;
+        }
+
+        let snap = core2.playback_snapshot();
+        assert!(
+            (snap.playback_speed - 1.75).abs() < 1e-3,
+            "expected restored speed 1.75, got {}",
+            snap.playback_speed
+        );
+        assert!(!snap.skip_silence);
+
+        let peq = core2.services.eq.peq_settings();
+        assert!(peq.enabled, "PEQ must be restored on startup");
+        assert!((peq.preamp_db - (-3.5)).abs() < 1e-3);
+        assert_eq!(peq.filters.len(), 1);
+
+        let fx = core2.services.engine.dsp_fx();
+        assert!(fx.crossfeed_enabled(), "Crossfeed must be restored");
+        assert!((fx.crossfeed_cutoff_hz() - 650.0).abs() < 1e-3);
+        assert!((fx.crossfeed_feed_db() - 9.5).abs() < 1e-3);
+        assert!((fx.balance() - (-0.35)).abs() < 1e-3);
+        assert!(fx.dop_enabled(), "DoP must be restored");
+        assert!((core2.services.engine.pitch_semitones() - 3.5).abs() < 1e-3);
+        assert!(core2.autoplay_enabled(), "Autoplay must be restored");
+
+        // Also test speed + skip_silence=true together.
+        core2.set_playback_speed(1.5).await?;
+        core2.set_skip_silence(true).await?;
+        let deadline2 = std::time::Instant::now() + std::time::Duration::from_secs(2);
+        while std::time::Instant::now() < deadline2 {
+            let s = core2.playback_snapshot();
+            if (s.playback_speed - 1.5).abs() < 1e-3 && s.skip_silence {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+        let s = core2.playback_snapshot();
+        assert!((s.playback_speed - 1.5).abs() < 1e-3);
+        assert!(s.skip_silence);
+
+        let _ = std::fs::remove_dir_all(&dir);
+        Ok(())
+    }
+
+    /// Bug #8：System Default（`None` / `""`）与 `"__system_default__"` 键规范化后，
+    /// 系统默认输出的专属 EQ 配置能够立即生效、自动加载并在删除后回退全局 EQ。
+    #[tokio::test]
+    async fn system_default_device_eq_profile_applies_and_reverts_cleanly() -> Result<()> {
+        let dir = test_dir("sys-default-eq");
+        let core = LekisCore::new(CoreConfig::for_tests(&dir), PlatformServices::in_memory())?;
+
+        // Global EQ: disabled, preamp 0.0.
+        core.set_equalizer(EqualizerSettings {
+            enabled: false,
+            preamp_db: 0.0,
+            bands_db: vec![0.0; 10],
+            preset: None,
+        })
+        .await?;
+        assert!(!core.services.eq.settings().enabled);
+
+        // Save a per-device profile keyed under "__system_default__" while current device is None.
+        let sys_geq = EqualizerSettings {
+            enabled: true,
+            preamp_db: -2.0,
+            bands_db: vec![3.0, 2.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 2.0],
+            preset: None,
+        };
+        let sys_profile = DeviceEqProfile {
+            device_id: equalizer::SYSTEM_DEFAULT_DEVICE_EQ_ID.into(),
+            device_name: "System Default".into(),
+            graphic: sys_geq,
+            parametric: ParametricEqSettings::default(),
+        };
+        core.set_device_eq_profile(sys_profile).await?;
+
+        // Because current output_device is None (System Default), it must have applied immediately.
+        let active = core.services.eq.settings();
+        assert!(
+            active.enabled,
+            "System Default profile should apply immediately"
+        );
+        assert!((active.preamp_db - (-2.0)).abs() < 1e-3);
+
+        // Applying with None, empty string, or "__system_default__" all hit the profile.
+        assert!(core.apply_device_eq_profile(None).await?);
+        assert!(core.apply_device_eq_profile(Some("  ".into())).await?);
+        assert!(
+            core.apply_device_eq_profile(Some(equalizer::SYSTEM_DEFAULT_DEVICE_EQ_ID.into()))
+                .await?
+        );
+
+        // Switching to an unknown device misses and restores global (disabled) EQ.
+        assert!(
+            !core
+                .apply_device_eq_profile(Some("bt:headphones".into()))
+                .await?
+        );
+        assert!(!core.services.eq.settings().enabled);
+
+        // Switching back to System Default (None) hits and re-applies the profile.
+        assert!(core.apply_device_eq_profile(None).await?);
+        assert!(core.services.eq.settings().enabled);
+
+        // Removing "__system_default__" while current device is None reverts to global EQ.
+        core.remove_device_eq_profile(equalizer::SYSTEM_DEFAULT_DEVICE_EQ_ID.into())
+            .await?;
+        assert!(!core.services.eq.settings().enabled);
+        assert!(!core.apply_device_eq_profile(None).await?);
+
+        let _ = std::fs::remove_dir_all(&dir);
+        Ok(())
+    }
+
+    /// Autoplay：开关持久化与队尾自动追加推荐曲目端到端验证。
+    #[tokio::test]
+    async fn autoplay_setting_persists_and_appends_candidates_near_queue_end() -> Result<()> {
+        use lekis_library::{ScannedFile, ScannedTags};
+
+        let dir = test_dir("autoplay-e2e");
+        let core = LekisCore::new(CoreConfig::for_tests(&dir), PlatformServices::in_memory())?;
+        assert!(!core.autoplay_enabled());
+
+        let src = core
+            .add_source(SourceConfig {
+                id: None,
+                kind: SourceKind::Local,
+                name: "RadioLib".into(),
+                addresses: vec![dir.to_string_lossy().into_owned()],
+                root_path: dir.to_string_lossy().into_owned(),
+                credential_ref: None,
+                options: Default::default(),
+                enabled: true,
+            })
+            .await?;
+
+        let mut files = Vec::new();
+        for i in 0..15 {
+            files.push(ScannedFile {
+                source_id: src,
+                path: format!("Rock/Track{i:02}.flac"),
+                size: 1_000,
+                mtime_ms: 1,
+                tags: ScannedTags {
+                    title: format!("Track {i:02}"),
+                    artists: vec![format!("Band {}", i % 5)],
+                    album: Some(format!("Album {i}")),
+                    genres: vec!["Rock".into()],
+                    year: Some(2000 + (i % 5)),
+                    ..Default::default()
+                },
+            });
+        }
+        core.services.library.upsert_scanned(files).await?;
+        let first_id = core
+            .services
+            .library
+            .folder_subtree_track_ids(src, "Rock", 0, 1)
+            .await?[0];
+
+        core.set_autoplay_enabled(true).await?;
+        assert!(core.autoplay_enabled());
+        assert_eq!(
+            core.get_setting(settings::AUTOPLAY_ENABLED.into())
+                .await?
+                .as_deref(),
+            Some("true")
+        );
+
+        // Starting a 1-track queue puts remaining == 0 (<= 1), triggering autoplay to append up to 10 tracks.
+        core.play_tracks(vec![first_id], 0)?;
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(3);
+        while core.playback_snapshot().queue.len() <= 1 && std::time::Instant::now() < deadline {
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+        let q = core.playback_snapshot().queue;
+        assert!(
+            q.len() > 1 && q.len() <= 11,
+            "expected autoplay to append 1..=10 tracks, got queue len {}",
+            q.len()
+        );
+        assert_eq!(q[0], first_id);
+
+        core.set_autoplay_enabled(false).await?;
+        assert!(!core.autoplay_enabled());
 
         let _ = std::fs::remove_dir_all(&dir);
         Ok(())
