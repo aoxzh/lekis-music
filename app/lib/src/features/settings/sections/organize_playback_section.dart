@@ -297,6 +297,7 @@ class _PlaybackSection extends ConsumerWidget {
     final autoPlayOnStartup = ref.watch(
       settingProvider(SettingKeys.autoPlayOnStartup),
     );
+    final autoplayEnabled = ref.watch(autoplayEnabledProvider);
     final autoContinue = ref.watch(settingProvider(SettingKeys.autoContinue));
     final podcastAutoDelete = ref.watch(
       settingProvider(SettingKeys.podcastAutoDeletePlayed),
@@ -574,6 +575,17 @@ class _PlaybackSection extends ConsumerWidget {
                       )
                       .set(v ? 'true' : 'false'),
                 ),
+        ),
+        SettingsSwitchTile(
+          key: const ValueKey('playback.autoplay'),
+          icon: Icons.all_inclusive_rounded,
+          title: context.l10n.arb.playerAutoplay,
+          subtitle: context.l10n.arb.playerAutoplaySubtitle,
+          value: autoplayEnabled,
+          onChanged: (v) => settingsGuard(
+            context,
+            () => ref.read(autoplayEnabledProvider.notifier).setEnabled(v),
+          ),
         ),
         SettingsSwitchTile(
           key: const ValueKey('playback.auto-continue'),

@@ -210,6 +210,59 @@ enum _QueueHeaderAction {
   clear,
 }
 
+/// Compact `∞` Autoplay / Infinite Radio toggle button shared by desktop
+/// [QueuePanel] and mobile [QueueView] headers.
+class AutoplayToggleButton extends ConsumerWidget {
+  const AutoplayToggleButton({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final enabled = ref.watch(autoplayEnabledProvider);
+    final colors = context.lekisColors;
+    final arb = context.l10n.arb;
+    final baseStyle = LekisButtonStyles.compactIcon(context);
+    final style = enabled
+        ? baseStyle.copyWith(
+            foregroundColor: WidgetStatePropertyAll(
+              lekisNavForeground(context),
+            ),
+            backgroundColor: WidgetStatePropertyAll(colors.accentSoft),
+          )
+        : baseStyle.copyWith(
+            foregroundColor: WidgetStatePropertyAll(colors.onSurfaceVariant),
+          );
+
+    return Semantics(
+      toggled: enabled,
+      child: IconButton(
+        isSelected: enabled,
+        tooltip: arb.playerAutoplay,
+        style: style,
+        onPressed: () async {
+          bool next;
+          try {
+            next = await ref.read(autoplayEnabledProvider.notifier).toggle();
+          } catch (_) {
+            return;
+          }
+          if (!context.mounted) return;
+          ScaffoldMessenger.maybeOf(context)
+            ?..hideCurrentSnackBar()
+            ..showSnackBar(
+              SnackBar(
+                content: Text(
+                  next ? arb.playerAutoplayEnabled : arb.playerAutoplayDisabled,
+                ),
+                duration: const Duration(seconds: 2),
+              ),
+            );
+        },
+        icon: const Icon(Icons.all_inclusive_rounded),
+      ),
+    );
+  }
+}
+
 class _QueueHeader extends StatelessWidget {
   const _QueueHeader({
     required this.tab,
@@ -263,22 +316,29 @@ class _QueueHeader extends StatelessWidget {
             ),
             const SizedBox(width: LekisSpacing.sm),
             // The title shrinks (ellipsised) before the actions do, so the
-            // header still fits a phone at the largest text sizes.
-            Flexible(
-              child: Text(
-                tab == QueueTab.history
-                    ? context.l10n.arb.playerQueueHistory
-                    : context.l10n.queue,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.titleMedium,
+            // header still fits narrow panels at large text sizes.
+            Expanded(
+              child: Row(
+                children: [
+                  Flexible(
+                    child: Text(
+                      tab == QueueTab.history
+                          ? context.l10n.arb.playerQueueHistory
+                          : context.l10n.queue,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.titleMedium,
+                    ),
+                  ),
+                  if (tab == QueueTab.upNext) ...[
+                    const SizedBox(width: LekisSpacing.xs),
+                    _CountBadge(count: length),
+                  ],
+                ],
               ),
             ),
-            if (tab == QueueTab.upNext) ...[
-              const SizedBox(width: LekisSpacing.sm),
-              _CountBadge(count: length),
-            ],
-            const Spacer(),
+            if (tab == QueueTab.upNext)
+              const AutoplayToggleButton(key: ValueKey('queue-panel.autoplay')),
             if (onInfo != null ||
                 onFind != null ||
                 onCopy != null ||
@@ -291,6 +351,7 @@ class _QueueHeader extends StatelessWidget {
                 title: context.l10n.queue,
                 key: const ValueKey('queue-panel.more'),
                 tooltip: context.l10n.arb.playerQueueActions,
+                compact: true,
 
                 onSelected: (action) {
                   switch (action) {

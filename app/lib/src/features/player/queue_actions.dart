@@ -3,12 +3,15 @@
 // 核心那边是同步调用（只改内存里的队列，队列为空时直接开始播放），
 // 改完会推一次播放状态（queueVersion 变化），队列面板自己刷新。
 
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge.dart' show Int64List;
 
+import 'package:lekis/src/bridge/core_api.dart' as core;
+import 'package:lekis/src/bridge/dto.dart';
 import 'package:lekis/src/features/library/library_actions.dart'
     show describeCoreError;
+import 'package:lekis/src/features/player/player_providers.dart';
 import 'package:lekis/src/l10n/app_l10n.dart';
-import 'package:lekis/src/bridge/core_api.dart' as core;
 import 'package:material_ui/material_ui.dart';
 
 enum QueuePlacement {
@@ -68,4 +71,42 @@ void queueTracks(
     ..showSnackBar(
       SnackBar(content: Text(message), duration: const Duration(seconds: 2)),
     );
+}
+
+/// 把整个浏览上下文（如文件夹或文件夹子树）加入播放队列，并弹出简短提示。
+Future<int> queueContext(
+  BuildContext context,
+  WidgetRef ref,
+  PlayContextDto playContext, {
+  required QueuePlacement where,
+}) async {
+  final actions = ref.read(playerActionsProvider);
+  int count;
+  String message;
+  try {
+    count = switch (where) {
+      QueuePlacement.next => await actions.playContextNext(playContext),
+      QueuePlacement.end => await actions.addContextToQueue(playContext),
+    };
+    if (!context.mounted) return count;
+    final arb = context.l10n.arb;
+    if (count == 0) {
+      message = arb.folderNoTracksInSubtree;
+    } else {
+      message = switch (where) {
+        QueuePlacement.next => arb.folderPlayingTracksNext(count),
+        QueuePlacement.end => arb.folderAddedTracksToQueue(count),
+      };
+    }
+  } catch (error) {
+    count = 0;
+    if (!context.mounted) return 0;
+    message = QueueStrings.failedWith(describeCoreError(error));
+  }
+  ScaffoldMessenger.maybeOf(context)
+    ?..hideCurrentSnackBar()
+    ..showSnackBar(
+      SnackBar(content: Text(message), duration: const Duration(seconds: 2)),
+    );
+  return count;
 }

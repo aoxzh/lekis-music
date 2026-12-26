@@ -391,25 +391,36 @@ class _QueueViewState extends State<QueueView> {
               );
               return Row(
                 children: [
-                  Flexible(
-                    child: Text(
-                      _tab == QueueTab.history
-                          ? l10n.arb.playerQueueHistory
-                          : l10n.queue,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.titleLarge,
+                  Expanded(
+                    child: Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            _tab == QueueTab.history
+                                ? l10n.arb.playerQueueHistory
+                                : l10n.queue,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: Theme.of(context).textTheme.titleLarge,
+                          ),
+                        ),
+                        if (_tab == QueueTab.upNext) ...[
+                          const SizedBox(width: LekisSpacing.sm),
+                          Text(
+                            l10n.arb.playerTracks3(length),
+                            style: Theme.of(context).textTheme.bodySmall
+                                ?.copyWith(
+                                  color: context.lekisColors.onSurfaceVariant,
+                                ),
+                          ),
+                        ],
+                      ],
                     ),
                   ),
-                  if (_tab == QueueTab.upNext) ...[
-                    const SizedBox(width: LekisSpacing.sm),
-                    Text(
-                      l10n.arb.playerTracks3(length),
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: context.lekisColors.onSurfaceVariant,
-                      ),
+                  if (_tab == QueueTab.upNext)
+                    const AutoplayToggleButton(
+                      key: ValueKey('queue-view.autoplay'),
                     ),
-                  ],
                 ],
               );
             },

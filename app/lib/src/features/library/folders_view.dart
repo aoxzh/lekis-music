@@ -6,11 +6,11 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lekis/src/features/library/library_providers.dart';
 import 'package:lekis/src/features/library/widgets/empty_state.dart';
-import 'package:lekis/src/features/library/widgets/library_browse_menu.dart';
 import 'package:lekis/src/features/library/widgets/page_gutter.dart';
 import 'package:lekis/src/features/library/widgets/paged_track_list.dart';
 import 'package:lekis/src/features/library/widgets/press_feedback.dart';
 import 'package:lekis/src/features/player/player_providers.dart';
+import 'package:lekis/src/features/player/queue_actions.dart';
 import 'package:lekis/src/features/sources/source_kind_info.dart';
 import 'package:lekis/src/features/sources/sources_providers.dart';
 import 'package:lekis/src/features/sources/strings.dart';
@@ -21,6 +21,7 @@ import 'package:lekis/src/layout/fold.dart';
 import 'package:lekis/src/bridge/core_api.dart' as core;
 import 'package:lekis/src/bridge/dto.dart';
 import 'package:lekis/src/theme/theme.dart';
+import 'package:lekis/src/widgets/action_menu.dart';
 import 'package:material_ui/material_ui.dart';
 
 class FoldersView extends ConsumerWidget {
@@ -538,10 +539,8 @@ class _FolderHeader extends ConsumerWidget {
               listing.when(
                 loading: () => const SizedBox.shrink(),
                 error: (_, _) => const SizedBox.shrink(),
-                data: (listing) => _PlayFolderButton(
-                  location: location,
-                  trackCount: listing.trackCount,
-                ),
+                data: (listing) =>
+                    _FolderHeaderActions(location: location, listing: listing),
               ),
             ],
           ),
@@ -604,20 +603,171 @@ class _FolderHeader extends ConsumerWidget {
   }
 }
 
-class _PlayFolderButton extends ConsumerWidget {
-  const _PlayFolderButton({required this.location, required this.trackCount});
+bool _hasSubtreeTracks(core.FolderListingDto listing) =>
+    listing.trackCount > 0 || listing.folders.any((f) => f.trackCount > 0);
+
+enum _FolderHeaderAction {
+  playSubtree,
+  playDirect,
+  playNextSubtree,
+  addDirectToQueue,
+  addSubtreeToQueue,
+}
+
+enum _FolderRowAction {
+  open,
+  playSubtree,
+  playDirect,
+  playNextSubtree,
+  addDirectToQueue,
+  addSubtreeToQueue,
+}
+
+class _FolderHeaderActions extends ConsumerWidget {
+  const _FolderHeaderActions({required this.location, required this.listing});
 
   final FolderLocation location;
-  final int trackCount;
+  final core.FolderListingDto listing;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    return FilledButton.tonalIcon(
-      onPressed: trackCount == 0
-          ? null
-          : () => _playFolder(context, ref, location.sourceId, location.path),
-      icon: const Icon(Icons.play_arrow_rounded),
-      label: Text(context.l10n.arb.libraryPlayFolder),
+    final arb = context.l10n.arb;
+    final hasDirectTracks = listing.trackCount > 0;
+    final hasSubfolders = listing.folders.isNotEmpty;
+    final hasSubtreeTracks = _hasSubtreeTracks(listing);
+    final subtreeContext = PlayContextDto.folderSubtree(
+      sourceId: location.sourceId,
+      path: location.path,
+    );
+    final directContext = PlayContextDto.folder(
+      sourceId: location.sourceId,
+      path: location.path,
+    );
+
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        FilledButton.tonalIcon(
+          key: const ValueKey('folder-header.play'),
+          onPressed: !hasSubtreeTracks
+              ? null
+              : () => hasSubfolders
+                    ? _playFolderSubtree(
+                        context,
+                        ref,
+                        location.sourceId,
+                        location.path,
+                      )
+                    : _playFolder(
+                        context,
+                        ref,
+                        location.sourceId,
+                        location.path,
+                      ),
+          icon: const Icon(Icons.play_arrow_rounded),
+          label: Text(
+            hasSubfolders
+                ? arb.folderPlayWithSubfolders
+                : arb.libraryPlayFolder,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+        const SizedBox(width: LekisSpacing.xxs),
+        LekisActionMenuButton<_FolderHeaderAction>(
+          key: const ValueKey('folder-header.more'),
+          title: location.name,
+          subtitle: arb.libraryFoldersSongsHere(
+            listing.folders.length,
+            listing.trackCount,
+          ),
+          tooltip: arb.libraryMoreActionsFor(location.name),
+          compact: true,
+          actions: () => [
+            LekisMenuAction(
+              _FolderHeaderAction.playSubtree,
+              Icons.play_arrow_rounded,
+              arb.folderPlayWithSubfolders,
+              enabled: hasSubtreeTracks,
+            ),
+            if (hasDirectTracks && hasSubfolders)
+              LekisMenuAction(
+                _FolderHeaderAction.playDirect,
+                Icons.playlist_play_rounded,
+                arb.folderPlayFolderOnly,
+              ),
+            LekisMenuAction(
+              _FolderHeaderAction.playNextSubtree,
+              Icons.queue_play_next_rounded,
+              arb.folderPlayNextWithSubfolders,
+              startsGroup: true,
+              enabled: hasSubtreeTracks,
+            ),
+            if (hasDirectTracks)
+              LekisMenuAction(
+                _FolderHeaderAction.addDirectToQueue,
+                Icons.add_to_queue_rounded,
+                arb.folderAddToQueue,
+              ),
+            LekisMenuAction(
+              _FolderHeaderAction.addSubtreeToQueue,
+              Icons.playlist_add_rounded,
+              arb.folderAddWithSubfoldersToQueue,
+              enabled: hasSubtreeTracks,
+            ),
+          ],
+          onSelected: (action) {
+            switch (action) {
+              case _FolderHeaderAction.playSubtree:
+                _playFolderSubtree(
+                  context,
+                  ref,
+                  location.sourceId,
+                  location.path,
+                );
+              case _FolderHeaderAction.playDirect:
+                _playFolder(context, ref, location.sourceId, location.path);
+              case _FolderHeaderAction.playNextSubtree:
+                queueContext(
+                  context,
+                  ref,
+                  subtreeContext,
+                  where: QueuePlacement.next,
+                );
+              case _FolderHeaderAction.addDirectToQueue:
+                queueContext(
+                  context,
+                  ref,
+                  directContext,
+                  where: QueuePlacement.end,
+                );
+              case _FolderHeaderAction.addSubtreeToQueue:
+                queueContext(
+                  context,
+                  ref,
+                  subtreeContext,
+                  where: QueuePlacement.end,
+                );
+            }
+          },
+        ),
+      ],
+    );
+  }
+}
+
+Future<void> _playFolderSubtree(
+  BuildContext context,
+  WidgetRef ref,
+  int sourceId,
+  String path,
+) async {
+  final ok = await ref
+      .read(playerActionsProvider)
+      .playFolderSubtree(sourceId, path);
+  if (!ok && context.mounted) {
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+      SnackBar(content: Text(context.l10n.arb.folderNoTracksInSubtree)),
     );
   }
 }
@@ -719,22 +869,98 @@ class _FolderRow extends ConsumerWidget {
                     onPressed: onBrowseRemote,
                     icon: const Icon(Icons.cloud_queue_rounded, size: 20),
                   ),
-                LibraryBrowseMenu(
+                LekisActionMenuButton<_FolderRowAction>(
                   title: name,
                   subtitle: context.l10n.arb.librarySongs5(count),
-                  openLabel: context.l10n.arb.libraryOpenFolder,
-                  icon: Icons.folder_open_rounded,
-                  onOpen: onTap,
-                  playLabel: context.l10n.arb.libraryPlaySongsInThisFolder,
-                  onPlay: count == 0
-                      ? null
-                      : () => _playFolder(
+                  tooltip: context.l10n.arb.libraryMoreActionsFor(name),
+                  actions: () {
+                    final arb = context.l10n.arb;
+                    final hasTracks = count > 0;
+                    return [
+                      LekisMenuAction(
+                        _FolderRowAction.open,
+                        Icons.folder_open_rounded,
+                        arb.libraryOpenFolder,
+                      ),
+                      LekisMenuAction(
+                        _FolderRowAction.playSubtree,
+                        Icons.play_arrow_rounded,
+                        arb.folderPlayWithSubfolders,
+                        startsGroup: true,
+                        enabled: hasTracks,
+                      ),
+                      LekisMenuAction(
+                        _FolderRowAction.playDirect,
+                        Icons.playlist_play_rounded,
+                        arb.folderPlayFolderOnly,
+                        enabled: hasTracks,
+                      ),
+                      LekisMenuAction(
+                        _FolderRowAction.playNextSubtree,
+                        Icons.queue_play_next_rounded,
+                        arb.folderPlayNextWithSubfolders,
+                        startsGroup: true,
+                        enabled: hasTracks,
+                      ),
+                      LekisMenuAction(
+                        _FolderRowAction.addDirectToQueue,
+                        Icons.add_to_queue_rounded,
+                        arb.folderAddToQueue,
+                        enabled: hasTracks,
+                      ),
+                      LekisMenuAction(
+                        _FolderRowAction.addSubtreeToQueue,
+                        Icons.playlist_add_rounded,
+                        arb.folderAddWithSubfoldersToQueue,
+                        enabled: hasTracks,
+                      ),
+                    ];
+                  },
+                  onSelected: (action) {
+                    final subtreeContext = PlayContextDto.folderSubtree(
+                      sourceId: sourceId,
+                      path: path,
+                    );
+                    final directContext = PlayContextDto.folder(
+                      sourceId: sourceId,
+                      path: path,
+                    );
+                    switch (action) {
+                      case _FolderRowAction.open:
+                        onTap();
+                      case _FolderRowAction.playSubtree:
+                        _playFolderSubtree(context, ref, sourceId, path);
+                      case _FolderRowAction.playDirect:
+                        _playFolder(
                           context,
                           ref,
                           sourceId,
                           path,
                           checkContents: true,
-                        ),
+                        );
+                      case _FolderRowAction.playNextSubtree:
+                        queueContext(
+                          context,
+                          ref,
+                          subtreeContext,
+                          where: QueuePlacement.next,
+                        );
+                      case _FolderRowAction.addDirectToQueue:
+                        queueContext(
+                          context,
+                          ref,
+                          directContext,
+                          where: QueuePlacement.end,
+                        );
+                      case _FolderRowAction.addSubtreeToQueue:
+                        queueContext(
+                          context,
+                          ref,
+                          subtreeContext,
+                          where: QueuePlacement.end,
+                        );
+                    }
+                  },
                 ),
               ],
             ),

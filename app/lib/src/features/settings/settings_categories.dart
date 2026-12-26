@@ -31,6 +31,7 @@ import '../library/library_health_page.dart';
 import '../now_playing/lyrics_ruby.dart';
 import '../now_playing/lyrics_stage_settings.dart';
 import '../now_playing/now_playing_style.dart';
+import '../player/autoplay_provider.dart';
 import '../player/sleep_timer.dart';
 import '../plugins/plugin_builtin_source_tile.dart';
 import '../plugins/plugin_store_guard.dart';
@@ -186,6 +187,9 @@ enum SettingsCategory {
       SettingsStrings.video,
       SettingsStrings.normalize,
       SettingsStrings.sleepTimer,
+      L10n.arb.playerAutoplay,
+      'autoplay',
+      '自动播放',
       EqualizerStrings.title,
       '移动网络',
       '转码',

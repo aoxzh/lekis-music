@@ -16,6 +16,7 @@ import 'package:lekis/src/features/library/library_actions.dart';
 import 'package:lekis/src/features/library/library_providers.dart'
     show PagedList, artistIdForNameProvider;
 import 'package:lekis/src/features/library/widgets/artwork.dart';
+import 'package:lekis/src/features/player/autoplay_provider.dart';
 import 'package:lekis/src/features/player/player_providers.dart';
 import 'package:lekis/src/features/player/queue_filter.dart';
 import 'package:lekis/src/features/player/queue_history_list.dart';
