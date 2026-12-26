@@ -37,6 +37,11 @@ on:
         options:
           - macos-15
           - macos-26
+      macos_only_tag:
+        description: Optional existing release tag (e.g. v1.7.0) to build & attach macOS assets only
+        required: false
+        type: string
+        default: ""
 
 env:
   CARGO_TERM_COLOR: always
@@ -64,6 +69,8 @@ jobs:
       - uses: actions/checkout@v7
       - id: v
         name: Read version from pubspec and check the tag
+        env:
+          MACOS_ONLY_TAG: ${{ inputs.macos_only_tag }}
         run: |
           set -euo pipefail
           full=$(sed -n 's/^version:[[:space:]]*//p' app/pubspec.yaml | head -n1)
@@ -76,6 +83,10 @@ jobs:
               exit 1
             fi
           fi
+          if [[ -n "$MACOS_ONLY_TAG" && "$MACOS_ONLY_TAG" != "v$version" ]]; then
+            echo "::error::macos_only_tag $MACOS_ONLY_TAG does not match app/pubspec.yaml version $full (expected v$version)"
+            exit 1
+          fi
           if [[ "$version" == *-* ]]; then prerelease=true; else prerelease=false; fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "prerelease=$prerelease" >> "$GITHUB_OUTPUT"
@@ -85,6 +96,7 @@ jobs:
     name: android apk
     runs-on: ubuntu-latest
     needs: version
+    if: ${{ inputs.macos_only_tag == '' }}
     env:
       VERSION: ${{ needs.version.outputs.version }}
       LEKIS_KEYSTORE_BASE64: ${{ secrets.LEKIS_KEYSTORE_BASE64 }}
@@ -185,6 +197,7 @@ jobs:
     name: windows x64
     runs-on: windows-latest
     needs: version
+    if: ${{ inputs.macos_only_tag == '' }}
     env:
       VERSION: ${{ needs.version.outputs.version }}
     steps:
@@ -275,6 +288,17 @@ jobs:
             exit 1
           }
 
+      - name: Select Xcode 26+ SDK (required by connectivity_plus)
+        run: |
+          set -euo pipefail
+          ls -d /Applications/Xcode*.app || true
+          xcode26=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -n1 || true)
+          if [ -n "$xcode26" ]; then
+            echo "Selecting Xcode: $xcode26"
+            sudo xcode-select -s "$xcode26/Contents/Developer"
+          fi
+          xcodebuild -version
+
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-apple-darwin
@@ -354,6 +378,7 @@ jobs:
     # 及 AppImageHub 沙箱（Ubuntu 22.04），不会引用过高的 glibc 2.39+ 符号。
     runs-on: ubuntu-22.04
     needs: version
+    if: ${{ inputs.macos_only_tag == '' }}
     env:
       VERSION: ${{ needs.version.outputs.version }}
     steps:
@@ -652,6 +677,7 @@ jobs:
   lekis-node:
     name: lekis-node (${{ matrix.name }})
     needs: version
+    if: ${{ inputs.macos_only_tag == '' }}
     strategy:
       fail-fast: false
       matrix:
@@ -730,6 +756,7 @@ jobs:
     runs-on: ubuntu-latest
     # 复用前置原生 runner 产出的 linux-x64 / linux-arm64 二进制，不再在 QEMU 内编译 Rust（提速 ~3 小时 → ~1 分钟）。
     needs: [version, lekis-node]
+    if: ${{ inputs.macos_only_tag == '' }}
     permissions:
       contents: read
       packages: write
@@ -812,7 +839,7 @@ jobs:
     # 不再阻塞在 macOS 上：先发布 Android / Windows / Linux / lekis-node 产物，
     # macOS 产物完成后由 publish-macos 增量附加并更新 SHA256SUMS.txt。
     needs: [version, android, windows, linux, lekis-node]
-    if: startsWith(github.ref, 'refs/tags/')
+    if: startsWith(github.ref, 'refs/tags/') && inputs.macos_only_tag == ''
     permissions:
       contents: write
     env:
@@ -910,17 +937,19 @@ jobs:
     name: attach macos assets to release
     runs-on: ubuntu-latest
     needs: [version, publish, macos]
-    if: startsWith(github.ref, 'refs/tags/')
+    if: ${{ always() && needs.version.result == 'success' && needs.macos.result == 'success' && ((startsWith(github.ref, 'refs/tags/') && needs.publish.result == 'success') || (github.event_name == 'workflow_dispatch' && inputs.macos_only_tag != '')) }}
     permissions:
       contents: write
     env:
       VERSION: ${{ needs.version.outputs.version }}
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      TARGET_TAG: ${{ inputs.macos_only_tag || github.ref_name }}
     steps:
       - uses: actions/checkout@v7
 
       - name: Skip if a newer release tag already exists
         id: newest
+        if: startsWith(github.ref, 'refs/tags/')
         run: |
           set -euo pipefail
           git fetch --tags --quiet --force
@@ -943,7 +972,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p existing
-          gh release download "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --pattern SHA256SUMS.txt --dir existing || true
+          gh release download "$TARGET_TAG" --repo "$GITHUB_REPOSITORY" --pattern SHA256SUMS.txt --dir existing || true
           (
             cd dist
             find . -maxdepth 1 -type f ! -name 'SHA256SUMS.txt' -printf '%P\n' | sort |
@@ -972,4 +1001,4 @@ jobs:
             echo "::error::expected 4 files to upload (zip, dmg, lekis-node tar.gz, SHA256SUMS.txt), found ${#files[@]}: ${files[*]}"
             exit 1
           fi
-          gh release upload "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" "${files[@]}" --clobber
+          gh release upload "$TARGET_TAG" --repo "$GITHUB_REPOSITORY" "${files[@]}" --clobber
