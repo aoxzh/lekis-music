@@ -4,6 +4,7 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lekis/src/bridge/core_api.dart' as core;
+import 'package:lekis/src/features/now_playing/vocal_reduction_provider.dart';
 import 'package:lekis/src/features/player/player_providers.dart';
 import 'package:lekis/src/l10n/app_l10n.dart';
 import 'package:lekis/src/rust/api/podcast.dart' as podcast_api;
@@ -153,6 +154,8 @@ class _PlaybackToolsContentState extends ConsumerState<_PlaybackToolsContent> {
         const _SpeedControlSection(),
         const SizedBox(height: LekisSpacing.md),
         const _PitchControlSection(),
+        const SizedBox(height: LekisSpacing.md),
+        const _SingModeSection(),
         const SizedBox(height: LekisSpacing.md),
         const _SkipSilenceTile(),
         const Divider(height: LekisSpacing.xl),
@@ -369,6 +372,135 @@ class _PitchControlSection extends ConsumerWidget {
             ),
           ],
         ),
+      ],
+    );
+  }
+}
+
+class _SingModeSection extends ConsumerWidget {
+  const _SingModeSection();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final arb = context.l10n.arb;
+    final theme = Theme.of(context);
+    final colors = context.lekisColors;
+    final amount = ref.watch(vocalReductionProvider);
+    final notifier = ref.read(vocalReductionProvider.notifier);
+    final active = amount > VocalReductionNotifier.activeThreshold;
+    final pct = (amount.clamp(0.0, 1.0) * 100).round();
+    final signalPath = ref.read(playerActionsProvider).signalPath();
+    final isExclusiveBypass =
+        signalPath != null &&
+        (signalPath.isBitPerfect || signalPath.outputMode == 'exclusive');
+
+    return Column(
+      key: const ValueKey('playback-tools.sing-section'),
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Icon(
+              active ? Icons.mic_off_rounded : Icons.mic_none_rounded,
+              size: 18,
+              color: active ? colors.accent : colors.onSurfaceVariant,
+            ),
+            const SizedBox(width: LekisSpacing.sm),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    arb.nowPlayingSingMode,
+                    style: theme.textTheme.labelLarge,
+                  ),
+                  Text(
+                    '${arb.nowPlayingVocalLevel} · $pct%',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: colors.onSurfaceVariant,
+                      fontFeatures: LekisText.tabularFigures,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            LekisSwitch(
+              key: const ValueKey('playback-tools.sing-switch'),
+              semanticLabel: arb.nowPlayingSingMode,
+              value: active,
+              onChanged: (enabled) => notifier.setAmount(
+                enabled ? VocalReductionNotifier.defaultActiveAmount : 0.0,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: LekisSpacing.xs),
+        Row(
+          children: [
+            Text(
+              arb.nowPlayingVocalOff,
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: colors.onSurfaceVariant,
+              ),
+            ),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: LekisSpacing.xs,
+                ),
+                child: LekisSlider(
+                  key: const ValueKey('playback-tools.sing-slider'),
+                  semanticLabel: arb.nowPlayingVocalLevel,
+                  value: amount.clamp(0.0, 1.0),
+                  min: 0.0,
+                  max: 1.0,
+                  divisions: 100,
+                  label: '$pct%',
+                  onChanged: notifier.setAmount,
+                ),
+              ),
+            ),
+            Text(
+              arb.nowPlayingVocalMax,
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: colors.onSurfaceVariant,
+              ),
+            ),
+          ],
+        ),
+        if (isExclusiveBypass) ...[
+          const SizedBox(height: LekisSpacing.xs),
+          Container(
+            key: const ValueKey('playback-tools.sing-exclusive-hint'),
+            padding: const EdgeInsets.symmetric(
+              horizontal: LekisSpacing.md,
+              vertical: LekisSpacing.sm,
+            ),
+            decoration: BoxDecoration(
+              color: colors.surfaceVariant.withValues(alpha: 0.7),
+              borderRadius: BorderRadius.circular(LekisRadius.sm),
+              border: Border.all(color: colors.outline.withValues(alpha: 0.5)),
+            ),
+            child: Row(
+              children: [
+                Icon(
+                  Icons.info_outline_rounded,
+                  size: 16,
+                  color: colors.onSurfaceVariant,
+                ),
+                const SizedBox(width: LekisSpacing.sm),
+                Expanded(
+                  child: Text(
+                    arb.nowPlayingVocalExclusiveBypassHint,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: colors.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
       ],
     );
   }
