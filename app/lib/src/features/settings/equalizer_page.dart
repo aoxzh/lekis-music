@@ -195,13 +195,9 @@ class _EqualizerBody extends ConsumerWidget {
               title: EqualizerStrings.enabled,
               subtitle: EqualizerStrings.enabledHint,
               value: state.enabled,
-              onChanged: (value) => _guard(context, () async {
-                await notifier.setEnabled(value);
-                await syncPeqToCore(
-                  ref.read(peqConfigProvider),
-                  eqEnabled: value,
-                );
-              }),
+              // setEnabled 会按当前模式互斥地同步 GEQ / PEQ 到核心。
+              onChanged: (value) =>
+                  _guard(context, () => notifier.setEnabled(value)),
             ),
             const EqModeSwitchTile(),
             SettingsBlockTile(

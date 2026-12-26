@@ -5,6 +5,7 @@ import 'package:lekis/src/features/library/widgets/track_tile.dart'
     show formatDuration;
 import 'package:lekis/src/features/now_playing/fullscreen_stage_page.dart';
 import 'package:lekis/src/features/player/player_providers.dart';
+import 'package:lekis/src/features/player/timer_display_mode.dart';
 import 'package:lekis/src/features/settings/shortcuts_editor_dialog.dart';
 import 'package:lekis/src/l10n/app_l10n.dart';
 import 'package:lekis/src/platform/ui_profile.dart';
@@ -304,7 +305,8 @@ class TransportControls extends ConsumerWidget {
 // Seek bar
 // ---------------------------------------------------------------------------
 
-/// Seek slider with elapsed / remaining times.
+/// Seek slider with elapsed time and a trailing time that shows the track
+/// length by default; tapping it toggles to the remaining time (Issue #21).
 ///
 /// Watches only [throttledPositionProvider], so it rebuilds a few times per
 /// second at most; while dragging it shows the local drag value.
@@ -367,8 +369,11 @@ class _SeekBarState extends ConsumerState<SeekBar> {
     );
 
     final elapsed = Text(formatDuration(shown.round()), style: timeStyle);
-    final remaining = Text(
-      duration > 0 ? '-${formatDuration(duration - shown.round())}' : '--:--',
+    final remaining = TrailingTimeText(
+      key: const ValueKey('player.seek.trailing-time'),
+      positionMs: shown.round(),
+      durationMs: duration,
+      format: formatDuration,
       style: timeStyle,
     );
 

@@ -20,6 +20,7 @@ import 'package:lekis/src/features/library/library_providers.dart';
 import 'package:lekis/src/features/library/widgets/track_actions.dart';
 import 'package:lekis/src/features/now_playing/now_playing_artwork.dart';
 import 'package:lekis/src/features/now_playing/now_playing_page.dart';
+import 'package:lekis/src/features/now_playing/now_playing_style.dart';
 import 'package:lekis/src/features/now_playing/now_playing_providers.dart';
 import 'package:lekis/src/features/now_playing/now_playing_tint.dart';
 import 'package:lekis/src/features/player/player_providers.dart';
@@ -85,6 +86,8 @@ ProviderContainer _container({
 }) {
   final container = ProviderContainer(
     overrides: [
+      // Classic cover layout (the app default is the CD player).
+      nowPlayingStyleProvider.overrideWith(_CoverStyle.new),
       coreEventSourceProvider.overrideWithValue(const Stream.empty()),
       playbackProvider.overrideWith(_FakePlayback.new),
       positionProvider.overrideWith(_FakePosition.new),
@@ -450,4 +453,9 @@ void main() {
       closeTo(HSLColor.fromColor(start).hue, 1),
     );
   });
+}
+
+class _CoverStyle extends NowPlayingStyleNotifier {
+  @override
+  NowPlayingStyle build() => NowPlayingStyle.cover;
 }

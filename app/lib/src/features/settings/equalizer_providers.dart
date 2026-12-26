@@ -197,15 +197,38 @@ class EqualizerRepository {
   const EqualizerRepository();
 
   /// 读取设置和预设目录。
+  ///
+  /// 10 段 GEQ 与 PEQ 在核心里是两条独立开关；界面上的「启用均衡器」是两者的
+  /// 总开关：PEQ 模式下核心只会启用 PEQ（GEQ 保持关闭），所以总开关取二者之或。
+  /// 若读到旧版本遗留的「GEQ 与 PEQ 同时启用」状态，立即关闭 GEQ 以免串联叠加。
   Future<EqualizerState> load() async {
     final dto = await core.equalizer();
     final presets = core.equalizerPresets();
-    return EqualizerState.fromDto(dto, presets);
+    final state = EqualizerState.fromDto(dto, presets);
+    ParametricEqDto? peq;
+    try {
+      peq = await core.parametricEq();
+    } catch (_) {}
+    if (peq == null || !peq.enabled) return state;
+    if (dto.enabled) {
+      try {
+        await save(state.copyWith(enabled: false));
+      } catch (_) {}
+    }
+    return state.copyWith(enabled: true);
   }
 
   /// 保存（Rust 侧还会再钳制一次）。
   Future<void> save(EqualizerState state) =>
       core.setEqualizer(settings: state.toDto());
+
+  /// 保存并立即应用 PEQ 设置。
+  Future<void> saveParametric(ParametricEqDto settings) =>
+      core.setParametricEq(settings: settings);
+
+  /// 交给 Rust 解析并激活 AutoEQ 文本；失败返回 `null`。
+  Future<List<PeqBand>?> importAutoEq(String rawText, {String? name}) =>
+      importAutoEqToCore(rawText, name: name);
 }
 
 /// 核心读写入口。
@@ -239,12 +262,87 @@ class EqualizerNotifier extends AsyncNotifier<EqualizerState> {
     );
   }
 
-  /// 启用 / 停用，立即保存。
+  /// 启用 / 停用，立即按当前编辑模式同步 GEQ / PEQ（二者互斥）。
   Future<void> setEnabled(bool enabled) async {
     final current = state.value;
     if (current == null) return;
     state = AsyncData(current.withEnabled(enabled));
+    await syncModeToCore();
+  }
+
+  /// 按 [peqConfigProvider] 的编辑模式把 GEQ 与 PEQ **互斥**地同步到核心：
+  ///
+  /// - 参数模式：先关闭核心 GEQ（保留其频段数值），再按总开关启用 PEQ；
+  /// - 图形模式：先关闭核心 PEQ，再按总开关启用 GEQ。
+  ///
+  /// 始终「先关后开」，核心任何时刻都不会同时运行两套均衡器。
+  Future<void> syncModeToCore() async {
+    final peq = ref.read(peqConfigProvider);
+    final enabled = state.value?.enabled ?? false;
+    final repository = ref.read(equalizerRepositoryProvider);
+    Future<void> syncPeq() async {
+      try {
+        await repository.saveParametric(
+          peqConfigToDto(peq, eqEnabled: enabled),
+        );
+      } catch (_) {}
+    }
+
+    if (peq.mode == EqEditorMode.parametric) {
+      await saveNow();
+      await syncPeq();
+    } else {
+      await syncPeq();
+      await saveNow();
+    }
+  }
+
+  /// 应用 AutoEQ 导入：优先由 Rust 解析并激活 PEQ，并把编辑模式切到参数均衡。
+  ///
+  /// 只有 Rust 导入失败时才把曲线近似投影到 10 段 GEQ 作为后备数值；无论哪种情况，
+  /// 最后都经 [syncModeToCore] 同步，确保核心不会把 GEQ 与 PEQ 串联叠加（曾导致
+  /// preamp 与曲线都被应用两次）。
+  Future<void> applyAutoEqImport({
+    required String rawText,
+    required AutoEqParseResult parsed,
+    String? profileName,
+  }) async {
+    final peqNotifier = ref.read(peqConfigProvider.notifier);
+    if (ref.read(peqConfigProvider).mode != EqEditorMode.parametric) {
+      await peqNotifier.setMode(EqEditorMode.parametric);
+    }
+    // 先把核心 GEQ 关掉，避免 importAutoEq 立即激活 PEQ 的瞬间两套均衡器重叠。
     await saveNow();
+
+    List<PeqBand>? rustBands;
+    try {
+      rustBands = await ref
+          .read(equalizerRepositoryProvider)
+          .importAutoEq(rawText, name: profileName);
+    } catch (_) {}
+    final rustOk = rustBands != null && rustBands.isNotEmpty;
+    final bands = rustOk ? rustBands : parsed.bands;
+
+    await peqNotifier.setBands(
+      bands,
+      preampDb: parsed.preampDb,
+      profileName: profileName,
+    );
+
+    if (!rustOk) {
+      final current = state.value;
+      if (current != null) {
+        final approx = approximateGraphic10Bands(bands);
+        var next = current.withPreamp(parsed.preampDb);
+        for (var i = 0; i < equalizerBandCount; i++) {
+          next = next.withBand(i, approx[i]);
+        }
+        _debounce?.cancel();
+        _debounce = null;
+        state = AsyncData(next);
+      }
+    }
+    await syncModeToCore();
   }
 
   /// 修改 preamp，节流保存。
@@ -313,8 +411,14 @@ class EqualizerNotifier extends AsyncNotifier<EqualizerState> {
         _dirty = false;
         final current = state.value;
         if (current == null) return;
+        // PEQ 模式下核心 GEQ 必须保持关闭，避免与 PEQ 串联叠加两遍。
+        final graphicActive =
+            ref.read(peqConfigProvider).mode == EqEditorMode.graphic;
+        final toCore = graphicActive || !current.enabled
+            ? current
+            : current.copyWith(enabled: false);
         try {
-          await ref.read(equalizerRepositoryProvider).save(current);
+          await ref.read(equalizerRepositoryProvider).save(toCore);
           final latest = state.value;
           if (latest != null) {
             state = AsyncData(latest.withSaveError(null));
@@ -352,25 +456,31 @@ PeqFilterType peqFilterKindFromDto(ParametricEqFilterKindDto kind) =>
       ParametricEqFilterKindDto.highPass => PeqFilterType.highPass,
     };
 
-/// 将前端 [PeqConfig] 转为 Rust [ParametricEqDto] 并实时同步到播放引擎。
+/// 将前端 [PeqConfig] 转为 Rust [ParametricEqDto]；仅参数模式且总开关打开时启用。
+ParametricEqDto peqConfigToDto(PeqConfig config, {required bool eqEnabled}) =>
+    ParametricEqDto(
+      enabled: eqEnabled && config.mode == EqEditorMode.parametric,
+      preampDb: config.preampDb,
+      filters: [
+        for (final band in config.bands)
+          ParametricEqFilterDto(
+            enabled: band.enabled,
+            kind: peqFilterKindToDto(band.type),
+            frequencyHz: band.freqHz,
+            gainDb: band.gainDb,
+            q: band.q,
+          ),
+      ],
+      name: config.profileName,
+    );
+
+/// 将前端 [PeqConfig] 实时同步到播放引擎（只改 PEQ；切换模式 / 总开关请用
+/// [EqualizerNotifier.syncModeToCore] 以保证 GEQ 与 PEQ 互斥）。
 Future<void> syncPeqToCore(PeqConfig config, {required bool eqEnabled}) async {
-  final dto = ParametricEqDto(
-    enabled: eqEnabled && config.mode == EqEditorMode.parametric,
-    preampDb: config.preampDb,
-    filters: [
-      for (final band in config.bands)
-        ParametricEqFilterDto(
-          enabled: band.enabled,
-          kind: peqFilterKindToDto(band.type),
-          frequencyHz: band.freqHz,
-          gainDb: band.gainDb,
-          q: band.q,
-        ),
-    ],
-    name: config.profileName,
-  );
   try {
-    await core.setParametricEq(settings: dto);
+    await core.setParametricEq(
+      settings: peqConfigToDto(config, eqEnabled: eqEnabled),
+    );
   } catch (_) {}
 }
 

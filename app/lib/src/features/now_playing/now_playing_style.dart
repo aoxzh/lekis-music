@@ -1,4 +1,4 @@
-// 正在播放页视觉样式：封面（默认）/ 磁带 / 随身听卡座（折叠屏专属优化）/ 便携 CD 机。
+// 正在播放页视觉样式：便携 CD 机（默认）/ 封面 / 磁带 / 随身听卡座（折叠屏专属优化）。
 //
 // 持久化在核心设置库（`ui.now_playing_style`、`ui.walkman_key_sounds`、
 // `ui.walkman_haptics`），首帧前恢复，支持导入导出备份。
@@ -26,7 +26,7 @@ enum NowPlayingStyle {
 
   static NowPlayingStyle fromStorage(String? value) => values.firstWhere(
     (s) => s.storageValue == value,
-    orElse: () => NowPlayingStyle.cover,
+    orElse: () => NowPlayingStyle.cdPlayer,
   );
 }
 
@@ -36,10 +36,11 @@ final nowPlayingStyleProvider =
     );
 
 class NowPlayingStyleNotifier extends Notifier<NowPlayingStyle> {
+  /// 退出全屏机身模式时返回的常规样式（默认封面，即使首次启动默认是 CD 机）。
   NowPlayingStyle _lastStandardStyle = NowPlayingStyle.cover;
 
   @override
-  NowPlayingStyle build() => NowPlayingStyle.cover;
+  NowPlayingStyle build() => NowPlayingStyle.cdPlayer;
 
   Future<void> set(NowPlayingStyle value) async {
     if (!value.isFullDeck) {

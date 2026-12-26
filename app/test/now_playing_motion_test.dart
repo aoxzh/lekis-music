@@ -14,6 +14,7 @@ import 'package:lekis/src/features/library/widgets/artwork.dart';
 import 'package:lekis/src/features/now_playing/now_playing_artwork.dart';
 import 'package:lekis/src/features/now_playing/now_playing_background.dart';
 import 'package:lekis/src/features/now_playing/now_playing_page.dart';
+import 'package:lekis/src/features/now_playing/now_playing_style.dart';
 import 'package:lekis/src/features/now_playing/now_playing_tint.dart';
 import 'package:lekis/src/features/player/mini_player.dart';
 import 'package:lekis/src/features/player/player_providers.dart';
@@ -103,6 +104,8 @@ PaletteDto _palette(int primary, int secondary, int onPrimary) => PaletteDto(
   late _FakeActions actions;
   final container = ProviderContainer(
     overrides: [
+      // Classic cover layout (the app default is the CD player).
+      nowPlayingStyleProvider.overrideWith(_CoverStyle.new),
       coreEventSourceProvider.overrideWithValue(const Stream.empty()),
       playbackProvider.overrideWith(playback ?? _FakePlayback.new),
       positionProvider.overrideWith(_FakePosition.new),
@@ -238,6 +241,8 @@ void main() {
     final playback = _MutablePlayback();
     final container = ProviderContainer(
       overrides: [
+        // Classic cover layout (the app default is the CD player).
+        nowPlayingStyleProvider.overrideWith(_CoverStyle.new),
         coreEventSourceProvider.overrideWithValue(const Stream.empty()),
         playbackProvider.overrideWith(() => playback),
         positionProvider.overrideWith(_FakePosition.new),
@@ -364,4 +369,9 @@ void main() {
     expect(actions.nexts, 1);
     expect(tester.takeException(), isNull);
   });
+}
+
+class _CoverStyle extends NowPlayingStyleNotifier {
+  @override
+  NowPlayingStyle build() => NowPlayingStyle.cover;
 }

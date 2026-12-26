@@ -10,6 +10,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lekis/src/features/now_playing/now_playing_style.dart';
+import 'package:lekis/src/features/player/timer_display_mode.dart';
 import 'package:lekis/src/features/playlists/playlist_providers.dart';
 import 'package:lekis/src/features/settings/settings_providers.dart';
 import 'package:lekis/src/features/settings/theme_preference.dart';
@@ -38,6 +39,7 @@ const _backupKeys = [
   nowPlayingStyleSettingKey,
   walkmanKeySoundsSettingKey,
   walkmanHapticsSettingKey,
+  timerShowRemainingSettingKey,
   navBarPositionSettingKey,
   'ui.lyrics_stage',
   'ui.lyrics_sparks',
@@ -359,6 +361,12 @@ class SettingsBackupSection extends ConsumerWidget {
         await ref
             .read(walkmanHapticsProvider.notifier)
             .set(wmHaptics != 'false');
+      }
+      final timerRemaining = decoded[timerShowRemainingSettingKey];
+      if (timerRemaining is String) {
+        await ref
+            .read(showRemainingTimeProvider.notifier)
+            .set(timerRemaining == 'true');
       }
       if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(

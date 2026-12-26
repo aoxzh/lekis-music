@@ -10,6 +10,7 @@ import 'package:lekis/src/features/library/widgets/artwork.dart';
 import 'package:lekis/src/features/library/widgets/track_tile.dart';
 import 'package:lekis/src/features/library/library_providers.dart';
 import 'package:lekis/src/features/now_playing/now_playing_artwork.dart';
+import 'package:lekis/src/features/now_playing/now_playing_style.dart';
 import 'package:lekis/src/features/player/player_providers.dart';
 import 'package:lekis/src/features/player/widgets/current_track.dart';
 import 'package:lekis/src/bridge/dto.dart';
@@ -46,6 +47,11 @@ class _Api implements RustLibApi {
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _CoverStyle extends NowPlayingStyleNotifier {
+  @override
+  NowPlayingStyle build() => NowPlayingStyle.cover;
 }
 
 class _Playback extends PlaybackController {
@@ -101,6 +107,8 @@ void main() {
   }) {
     final value = ProviderContainer.test(
       overrides: [
+        // Render full cover artwork rather than the CD player default.
+        nowPlayingStyleProvider.overrideWith(_CoverStyle.new),
         coreEventSourceProvider.overrideWithValue(events),
         playbackProvider.overrideWith(_Playback.new),
         downloadStateProvider.overrideWith((ref, id) => null),

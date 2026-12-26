@@ -120,8 +120,15 @@ void main() {
       expect(NowPlayingStyle.cdPlayer.storageValue, 'cd_player');
       expect(NowPlayingStyle.cdPlayer.isFullDeck, isTrue);
       expect(NowPlayingStyle.cover.isFullDeck, isFalse);
-      // Previously saved 'vinyl' preference cleanly falls back to standard cover.
-      expect(NowPlayingStyle.fromStorage('vinyl'), NowPlayingStyle.cover);
+      // Unknown / legacy values (e.g. 'vinyl') fall back to the CD player default.
+      expect(NowPlayingStyle.fromStorage('vinyl'), NowPlayingStyle.cdPlayer);
+      expect(NowPlayingStyle.fromStorage(null), NowPlayingStyle.cdPlayer);
+    });
+
+    test('CD player is the default Now Playing style', () {
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+      expect(container.read(nowPlayingStyleProvider), NowPlayingStyle.cdPlayer);
     });
 
     test('open acrylic lid stays compact and resolution-independent across heights', () {
