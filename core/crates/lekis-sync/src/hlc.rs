@@ -75,6 +75,14 @@ impl HlcClock {
         self.last.clone()
     }
 
+    /// 本机时钟当前的最新时间戳（最后一次 `tick` / `observe` 的结果）。
+    ///
+    /// 拿一份时钟副本去做异步同步后，用 `observe(copy.last(), now)` 把它合并回共享时钟，
+    /// 而不是直接覆盖（那会把同步期间的本机 tick 回滚掉）。
+    pub fn last(&self) -> &Hlc {
+        &self.last
+    }
+
     /// 收到远端时间戳后推进本机时钟，保证之后的本机事件一定排在它后面。
     pub fn observe(&mut self, remote: &Hlc, now_ms: i64) {
         let wall = now_ms.max(self.last.wall_ms).max(remote.wall_ms);
@@ -115,6 +123,34 @@ mod tests {
         };
         c.observe(&remote, 1001);
         assert!(c.tick(1002) > remote);
+    }
+
+    #[test]
+    fn last_reports_latest_and_merging_copy_never_rolls_back() {
+        let mut shared = HlcClock::new("a");
+        assert_eq!(shared.last().wall_ms, 0);
+        let t0 = shared.tick(1_000);
+        assert_eq!(shared.last(), &t0);
+
+        // A copy goes off to sync and observes a remote op...
+        let mut copy = shared.clone();
+        copy.observe(
+            &Hlc {
+                wall_ms: 1_200,
+                counter: 4,
+                device: "b".into(),
+            },
+            1_100,
+        );
+        // ...while the shared clock keeps ticking locally (further ahead).
+        let local = shared.tick(5_000);
+        shared.observe(copy.last(), 5_000);
+        let next = shared.tick(5_000);
+        assert!(
+            next > local,
+            "local tick during sync must not be rolled back"
+        );
+        assert!(next > *copy.last());
     }
 
     #[test]

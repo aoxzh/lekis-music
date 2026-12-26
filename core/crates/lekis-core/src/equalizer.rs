@@ -18,6 +18,17 @@ pub const SETTING_PEQ: &str = "playback.eq.peq";
 /// 资料库设置键：按输出设备 ID 存储的 EQ 配置表 JSON。
 pub const SETTING_DEVICE_EQ_PROFILES: &str = "playback.eq.device_profiles";
 
+/// 系统默认输出设备在 `DeviceEqProfile.device_id` 中使用的固定键。
+pub const SYSTEM_DEFAULT_DEVICE_EQ_ID: &str = "__system_default__";
+
+/// 把输出设备 ID 规范化成设备专属 EQ 表的查找键：`None` 或空串映射到 [`SYSTEM_DEFAULT_DEVICE_EQ_ID`]。
+pub fn normalize_device_eq_id(device_id: Option<&str>) -> &str {
+    device_id
+        .map(str::trim)
+        .filter(|id| !id.is_empty())
+        .unwrap_or(SYSTEM_DEFAULT_DEVICE_EQ_ID)
+}
+
 /// 10 段图形均衡器设置（给 UI / FFI 用的可序列化模型）。
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct EqualizerSettings {

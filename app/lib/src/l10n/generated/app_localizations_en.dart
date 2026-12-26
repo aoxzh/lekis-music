@@ -8063,4 +8063,84 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsScrobbleUserToken => 'User Token';
+
+  @override
+  String get nowPlayingShareLyricsCard => 'Share Lyrics Card';
+
+  @override
+  String get nowPlayingShareLyricsTitle => 'Share Lyrics';
+
+  @override
+  String nowPlayingLyricsPosterPickLines(int max) {
+    return 'Pick up to $max lines';
+  }
+
+  @override
+  String get nowPlayingLyricsPosterLines => 'Lines';
+
+  @override
+  String nowPlayingLyricsPosterLimit(int max) {
+    return 'A card holds up to $max lines';
+  }
+
+  @override
+  String get nowPlayingLyricsPosterStyle => 'Style';
+
+  @override
+  String get nowPlayingLyricsPosterThemeAlbum => 'Album';
+
+  @override
+  String get nowPlayingLyricsPosterThemeGlass => 'Frosted';
+
+  @override
+  String get nowPlayingLyricsPosterThemeEditorial => 'Editorial';
+
+  @override
+  String get nowPlayingLyricsPosterThemeOled => 'Black';
+
+  @override
+  String get nowPlayingLyricsPosterSquare => 'Square';
+
+  @override
+  String get nowPlayingLyricsPosterStory => 'Story';
+
+  @override
+  String get nowPlayingLyricsPosterTranslation => 'Include translation';
+
+  @override
+  String get nowPlayingLyricsPosterSaveImage => 'Save Image';
+
+  @override
+  String get nowPlayingLyricsPosterCopyText => 'Copy Text';
+
+  @override
+  String get nowPlayingLyricsPosterSaved => 'Image saved';
+
+  @override
+  String get nowPlayingLyricsPosterSaveFailed => 'Couldn\'t save the image';
+
+  @override
+  String get nowPlayingLyricsPosterCopied => 'Quote copied';
+
+  @override
+  String get nowPlayingLyricsPosterPreview => 'Lyrics card preview';
+
+  @override
+  String get playerQueueUpNext => 'Up Next';
+
+  @override
+  String get playerQueueHistory => 'History';
+
+  @override
+  String get playerQueueHistoryEmpty => 'Nothing played yet';
+
+  @override
+  String get playerQueueHistoryEmptyDetail =>
+      'Tracks you play will show up here.';
+
+  @override
+  String get playerQueueHistoryFailed => 'Couldn\'t load history';
+
+  @override
+  String get playerQueueHistoryActions => 'Track actions';
 }

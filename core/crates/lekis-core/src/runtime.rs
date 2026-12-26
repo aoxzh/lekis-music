@@ -77,6 +77,19 @@ pub(crate) struct Services {
     pub(crate) network_env: std::sync::RwLock<crate::platform::NetworkEnvironment>,
     /// 计费网络 / 低电量下是否暂停后台缓存与重型任务（`network.pause_on_metered`，默认开）。
     pub(crate) pause_on_metered: std::sync::atomic::AtomicBool,
+    /// 已下发的播放倍速（`f32::to_bits`），避免 `apply_setting` 读到异步 `engine.snapshot()` 的旧值。
+    pub(crate) playback_speed_bits: std::sync::atomic::AtomicU32,
+    /// 已下发的跳过静音开关，与 `playback_speed_bits` 配套避免互相覆盖。
+    pub(crate) skip_silence: std::sync::atomic::AtomicBool,
+    /// 已下发的 BS2B 耳机交叉馈送开关与预设名。
+    pub(crate) crossfeed_enabled: std::sync::atomic::AtomicBool,
+    pub(crate) crossfeed_preset: std::sync::Mutex<String>,
+    /// Autoplay / 无限电台（`∞`）开关（`playback.autoplay_enabled`，默认关）。
+    pub(crate) autoplay_enabled: std::sync::atomic::AtomicBool,
+    /// Autoplay 开关打开时立即唤醒后台监听任务检查当前队尾。
+    pub(crate) autoplay_notify: Arc<tokio::sync::Notify>,
+    /// 外部调用方已显式更新过 EQ（避免后台启动恢复任务晚到时覆盖刚设置的设备 EQ）。
+    pub(crate) eq_overridden: std::sync::atomic::AtomicBool,
     /// 本地离线 `HY-MT 1.8B` `llama-server` 进程管理器（阶段 C1）。
     pub(crate) hymt_server: Arc<lekis_enrich::HyMtServerManager>,
     /// 正在进行的 `HY-MT` 模型下载进度表。
@@ -325,6 +338,45 @@ impl Services {
         }
     }
 
+    pub(crate) fn set_tracked_speed(&self, speed: f32) -> (f32, bool) {
+        let clamped = if speed.is_finite() {
+            speed.clamp(0.5, 3.0)
+        } else {
+            1.0
+        };
+        self.playback_speed_bits
+            .store(clamped.to_bits(), std::sync::atomic::Ordering::Release);
+        let skip = self.skip_silence.load(std::sync::atomic::Ordering::Acquire);
+        (clamped, skip)
+    }
+
+    pub(crate) fn set_tracked_skip_silence(&self, enabled: bool) -> (f32, bool) {
+        self.skip_silence
+            .store(enabled, std::sync::atomic::Ordering::Release);
+        let speed = f32::from_bits(
+            self.playback_speed_bits
+                .load(std::sync::atomic::Ordering::Acquire),
+        );
+        (speed, enabled)
+    }
+
+    fn apply_tracked_crossfeed(&self) {
+        let enabled = self
+            .crossfeed_enabled
+            .load(std::sync::atomic::Ordering::Acquire);
+        let preset = self
+            .crossfeed_preset
+            .lock()
+            .map(|p| p.clone())
+            .unwrap_or_else(|_| "default".into());
+        let (cutoff_hz, feed_db) = crossfeed_preset_params(&preset);
+        let _ = self.engine.send(EngineCommand::SetCrossfeed {
+            enabled,
+            cutoff_hz,
+            feed_db,
+        });
+    }
+
     /// 让一个设置项立即生效（启动时和每次 `set_setting` 后调用）。
     pub(crate) fn apply_setting(&self, key: &str, value: Option<&str>) {
         match key {
@@ -361,6 +413,10 @@ impl Services {
                 self.eq.set(current);
             }
             settings::EQ_PRESET => {}
+            crate::equalizer::SETTING_PEQ => {
+                let peq = crate::equalizer::peq_from_json(value);
+                self.eq.set_peq(&peq.to_playback());
+            }
             settings::CROSSFADE_MS => {
                 let ms = value
                     .and_then(|v| v.trim().parse::<u32>().ok())
@@ -392,21 +448,72 @@ impl Services {
                 let speed = value
                     .and_then(|v| v.trim().parse::<f32>().ok())
                     .unwrap_or(1.0);
-                let skip = self.engine.snapshot().skip_silence;
+                let (speed, skip_silence) = self.set_tracked_speed(speed);
                 let _ = self.engine.send(EngineCommand::SetTempo {
                     speed,
-                    skip_silence: skip,
+                    skip_silence,
                 });
             }
             settings::SKIP_SILENCE => {
                 let enabled = value
                     .map(|v| v.trim() == "true" || v.trim() == "1")
                     .unwrap_or(false);
-                let speed = self.engine.snapshot().playback_speed;
+                let (speed, skip_silence) = self.set_tracked_skip_silence(enabled);
                 let _ = self.engine.send(EngineCommand::SetTempo {
                     speed,
-                    skip_silence: enabled,
+                    skip_silence,
                 });
+            }
+            settings::PITCH_SEMITONES => {
+                let semitones = value
+                    .and_then(|v| v.trim().parse::<f32>().ok())
+                    .filter(|v| v.is_finite())
+                    .map(|v| v.clamp(-12.0, 12.0))
+                    .unwrap_or(0.0);
+                let _ = self.engine.send(EngineCommand::SetPitch(semitones));
+            }
+            settings::CROSSFEED_ENABLED => {
+                let enabled = value
+                    .map(|v| v.trim() == "true" || v.trim() == "1")
+                    .unwrap_or(false);
+                self.crossfeed_enabled
+                    .store(enabled, std::sync::atomic::Ordering::Release);
+                self.apply_tracked_crossfeed();
+            }
+            settings::CROSSFEED_PRESET => {
+                let preset = value
+                    .map(str::trim)
+                    .filter(|v| !v.is_empty())
+                    .unwrap_or("default")
+                    .to_string();
+                if let Ok(mut guard) = self.crossfeed_preset.lock() {
+                    *guard = preset;
+                }
+                self.apply_tracked_crossfeed();
+            }
+            settings::BALANCE => {
+                let balance = value
+                    .and_then(|v| v.trim().parse::<f32>().ok())
+                    .filter(|v| v.is_finite())
+                    .map(|v| v.clamp(-1.0, 1.0))
+                    .unwrap_or(0.0);
+                let _ = self.engine.send(EngineCommand::SetBalance(balance));
+            }
+            settings::DOP_ENABLED => {
+                let enabled = value
+                    .map(|v| v.trim() == "true" || v.trim() == "1")
+                    .unwrap_or(false);
+                let _ = self.engine.send(EngineCommand::SetDopEnabled(enabled));
+            }
+            settings::AUTOPLAY_ENABLED => {
+                let enabled = value
+                    .map(|v| v.trim() == "true" || v.trim() == "1")
+                    .unwrap_or(false);
+                self.autoplay_enabled
+                    .store(enabled, std::sync::atomic::Ordering::Release);
+                if enabled {
+                    self.autoplay_notify.notify_one();
+                }
             }
             settings::HOME_SSIDS => {
                 if let Ok(env) = self.network_env.read() {
@@ -573,6 +680,13 @@ pub(crate) fn build_services(
         watchers: std::sync::Mutex::new(std::collections::HashMap::new()),
         network_env: std::sync::RwLock::new(crate::platform::NetworkEnvironment::default()),
         pause_on_metered: std::sync::atomic::AtomicBool::new(true),
+        playback_speed_bits: std::sync::atomic::AtomicU32::new(1.0f32.to_bits()),
+        skip_silence: std::sync::atomic::AtomicBool::new(false),
+        crossfeed_enabled: std::sync::atomic::AtomicBool::new(false),
+        crossfeed_preset: std::sync::Mutex::new("default".into()),
+        autoplay_enabled: std::sync::atomic::AtomicBool::new(false),
+        autoplay_notify: Arc::new(tokio::sync::Notify::new()),
+        eq_overridden: std::sync::atomic::AtomicBool::new(false),
         hymt_server: Arc::new(lekis_enrich::HyMtServerManager::new()),
         hymt_downloads: Arc::default(),
     });
@@ -587,17 +701,39 @@ pub(crate) fn build_services(
                 settings::EQ_BANDS,
                 settings::EQ_PREAMP,
                 settings::EQ_ENABLED,
+                crate::equalizer::SETTING_PEQ,
                 settings::CROSSFADE_SMART_SILENCE,
                 settings::CROSSFADE_MS,
                 settings::STREAM_CACHE_LIMIT_MB,
                 settings::PLAYBACK_SPEED,
                 settings::SKIP_SILENCE,
+                settings::PITCH_SEMITONES,
+                settings::CROSSFEED_PRESET,
+                settings::CROSSFEED_ENABLED,
+                settings::BALANCE,
+                settings::DOP_ENABLED,
+                settings::AUTOPLAY_ENABLED,
                 settings::HOME_SSIDS,
                 settings::MOBILE_STREAM_QUALITY,
                 settings::PAUSE_ON_METERED,
             ] {
-                let value = s.library.get_setting(key).await.ok().flatten();
-                s.apply_setting(key, value.as_deref());
+                if matches!(
+                    key,
+                    settings::EQ_BANDS
+                        | settings::EQ_PREAMP
+                        | settings::EQ_ENABLED
+                        | crate::equalizer::SETTING_PEQ
+                ) && s.eq_overridden.load(std::sync::atomic::Ordering::Acquire)
+                {
+                    continue;
+                }
+                if let Some(value) = s.library.get_setting(key).await.ok().flatten() {
+                    s.apply_setting(key, Some(value.as_str()));
+                }
+            }
+            // 若用户为系统默认输出保存了专属 EQ 配置，且启动期间外部尚未改写 EQ，则直接应用。
+            if !s.eq_overridden.load(std::sync::atomic::Ordering::Acquire) {
+                let _ = crate::services::playback::apply_eq_for_device_inner(&s, None).await;
             }
             // 上报设置 / 凭据 / 待补报队列在后台读入，不阻塞启动。
             s.scrobble.load().await;
@@ -627,6 +763,8 @@ pub(crate) fn build_services(
         services.scrobble.clone(),
         services.library.clone(),
     ));
+    // Autoplay / 无限电台（`playback.autoplay_enabled = true` 时在队列临近末尾自动追加推荐曲目）。
+    handle.spawn(autoplay_watcher(services.clone()));
     // 队列播完自动漫游续播（`playback.auto_continue = true` 时生效）。
     handle.spawn(auto_continue_watcher(services.clone()));
     // 快速入库曲目（时长为 0 的文件名兜底行）在首次起播时后台按需补读真实标签。
@@ -640,6 +778,150 @@ pub(crate) fn build_services(
     }));
 
     Ok(services)
+}
+
+/// BS2B 交叉馈送预设参数（与 UI `equalizer_page.dart` 中 `_CrossfeedPreset` 保持一致）。
+fn crossfeed_preset_params(preset: &str) -> (f32, f32) {
+    match preset {
+        "cmoy" => (700.0, 6.0),
+        "jmeier" => (650.0, 9.5),
+        _ => (700.0, 4.5),
+    }
+}
+
+/// 每次 Autoplay 追加的推荐曲目上限。
+const AUTOPLAY_BATCH_SIZE: usize = 10;
+
+/// Autoplay 队尾去重守卫：防止同一个队列尾部在进度刷新 / 状态微变时被反复触发。
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub(crate) struct AutoplayGuard {
+    last_triggered: Option<(u64, usize, Option<TrackId>)>,
+}
+
+impl AutoplayGuard {
+    /// 判断当前快照是否应触发 Autoplay 补曲；若应触发，记录当前队尾签名并返回种子曲目 ID。
+    pub(crate) fn check_and_arm(
+        &mut self,
+        snap: &lekis_playback::PlaybackSnapshot,
+        enabled: bool,
+    ) -> Option<TrackId> {
+        if !enabled {
+            self.last_triggered = None;
+            return None;
+        }
+        if snap.repeat != RepeatMode::Off || snap.queue.is_empty() {
+            return None;
+        }
+        if !matches!(
+            snap.state,
+            PlaybackState::Playing
+                | PlaybackState::Loading
+                | PlaybackState::Buffering
+                | PlaybackState::Paused
+        ) {
+            return None;
+        }
+        let idx = snap.queue_index? as usize;
+        let remaining_after_current = snap.queue.len().saturating_sub(idx + 1);
+        if remaining_after_current > 1 {
+            return None;
+        }
+        let seed = snap.track_id.or_else(|| snap.queue.last().copied())?;
+        if seed.0 <= 0
+            || PodcastEpisodeId::from_track_id(seed).is_some()
+            || RadioStationId::from_track_id(seed).is_some()
+        {
+            return None;
+        }
+        let tail_key = (
+            snap.queue_version,
+            snap.queue.len(),
+            snap.queue.last().copied(),
+        );
+        if self.last_triggered == Some(tail_key) {
+            return None;
+        }
+        self.last_triggered = Some(tail_key);
+        Some(seed)
+    }
+}
+
+/// Autoplay / 无限电台（`∞`）后台监听任务：
+/// 当 `playback.autoplay_enabled == true`、`RepeatMode::Off` 且队列剩余待播曲目 `<= 1` 时，
+/// 离线拉取最多 10 首风格/艺人/作曲者/年代相近的曲目通过 `EngineCommand::AddToQueue` 追加。
+async fn autoplay_watcher(services: Arc<Services>) {
+    let mut rx = services.engine.subscribe();
+    let mut guard = AutoplayGuard::default();
+
+    loop {
+        tokio::select! {
+            res = rx.changed() => {
+                if res.is_err() {
+                    break;
+                }
+            }
+            _ = services.autoplay_notify.notified() => {}
+        }
+
+        let enabled = services
+            .autoplay_enabled
+            .load(std::sync::atomic::Ordering::Acquire);
+        let snap = rx.borrow().clone();
+        let Some(seed) = guard.check_and_arm(&snap, enabled) else {
+            continue;
+        };
+
+        let exclude: Vec<TrackId> = snap.queue.iter().copied().collect();
+        let jitter_seed = (now_ms() as u64) ^ (snap.queue_version.wrapping_mul(0x9E37_79B9));
+        let candidates = match services
+            .library
+            .autoplay_candidates_seeded(seed, &exclude, AUTOPLAY_BATCH_SIZE, jitter_seed)
+            .await
+        {
+            Ok(list) => list,
+            Err(e) => {
+                tracing::warn!(target: "core::autoplay", error = %e, "autoplay candidate query failed");
+                continue;
+            }
+        };
+        if candidates.is_empty() {
+            continue;
+        }
+
+        // 查询期间若用户关闭了 Autoplay 或开启了循环，放弃本次追加。
+        if !services
+            .autoplay_enabled
+            .load(std::sync::atomic::Ordering::Acquire)
+        {
+            continue;
+        }
+        let latest = services.engine.snapshot();
+        if latest.repeat != RepeatMode::Off {
+            continue;
+        }
+        let current_set: std::collections::HashSet<TrackId> =
+            latest.queue.iter().copied().collect();
+        let to_append: Vec<TrackId> = candidates
+            .into_iter()
+            .filter(|id| !current_set.contains(id))
+            .collect();
+        if to_append.is_empty() {
+            continue;
+        }
+        let count = to_append.len();
+        if services
+            .engine
+            .send(EngineCommand::AddToQueue(to_append))
+            .is_ok()
+        {
+            tracing::info!(
+                target: "core::autoplay",
+                seed = %seed,
+                appended = count,
+                "appended autoplay radio tracks"
+            );
+        }
+    }
 }
 
 /// 当队列在 `RepeatMode::Off` 下自然播完，且用户开启了 `playback.auto_continue` 时，
@@ -990,5 +1272,58 @@ mod watcher_tests {
             release_watcher_scan(&cancels, src, flag);
         }
         assert!(try_claim_watcher_scan(&cancels, src).is_some());
+    }
+
+    #[test]
+    fn autoplay_guard_triggers_once_per_tail_and_respects_repeat_and_remaining() {
+        let mut guard = AutoplayGuard::default();
+        let mut snap = lekis_playback::PlaybackSnapshot {
+            state: PlaybackState::Playing,
+            track_id: Some(TrackId(1)),
+            queue: Arc::from(vec![TrackId(1), TrackId(2), TrackId(3)]),
+            queue_len: 3,
+            queue_index: Some(0),
+            queue_version: 1,
+            repeat: RepeatMode::Off,
+            ..Default::default()
+        };
+
+        // Remaining = 2 (> 1): must not trigger.
+        assert_eq!(guard.check_and_arm(&snap, true), None);
+
+        // Advance to index 1 -> remaining = 1 (<= 1): triggers with seed TrackId(2).
+        snap.queue_index = Some(1);
+        snap.track_id = Some(TrackId(2));
+        // Disabled -> no trigger.
+        assert_eq!(guard.check_and_arm(&snap, false), None);
+        // Repeat On -> no trigger.
+        snap.repeat = RepeatMode::All;
+        assert_eq!(guard.check_and_arm(&snap, true), None);
+        snap.repeat = RepeatMode::Off;
+
+        // First trigger fires.
+        assert_eq!(guard.check_and_arm(&snap, true), Some(TrackId(2)));
+        // Duplicate rapid tick on the exact same queue tail must be suppressed.
+        snap.position_ms = 5_000;
+        assert_eq!(guard.check_and_arm(&snap, true), None);
+
+        // Synthetic podcast / radio IDs must never seed autoplay.
+        let mut pod_snap = snap.clone();
+        pod_snap.queue_version = 2;
+        pod_snap.track_id = Some(PodcastEpisodeId(5).track_id());
+        assert_eq!(guard.check_and_arm(&pod_snap, true), None);
+
+        // Once queue advances to a new tail (new version/len), guard arms again.
+        snap.queue = Arc::from(vec![TrackId(1), TrackId(2), TrackId(3), TrackId(4)]);
+        snap.queue_len = 4;
+        snap.queue_version = 3;
+        snap.queue_index = Some(3);
+        snap.track_id = Some(TrackId(4));
+        assert_eq!(guard.check_and_arm(&snap, true), Some(TrackId(4)));
+        assert_eq!(guard.check_and_arm(&snap, true), None);
+
+        // Toggling off resets the guard so re-enabling can trigger again.
+        assert_eq!(guard.check_and_arm(&snap, false), None);
+        assert_eq!(guard.check_and_arm(&snap, true), Some(TrackId(4)));
     }
 }

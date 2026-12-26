@@ -7651,6 +7651,85 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get settingsScrobbleUserToken => '用户令牌';
+
+  @override
+  String get nowPlayingShareLyricsCard => '分享歌词卡片';
+
+  @override
+  String get nowPlayingShareLyricsTitle => '分享歌词';
+
+  @override
+  String nowPlayingLyricsPosterPickLines(int max) {
+    return '最多选择 $max 行';
+  }
+
+  @override
+  String get nowPlayingLyricsPosterLines => '歌词';
+
+  @override
+  String nowPlayingLyricsPosterLimit(int max) {
+    return '一张卡片最多 $max 行';
+  }
+
+  @override
+  String get nowPlayingLyricsPosterStyle => '样式';
+
+  @override
+  String get nowPlayingLyricsPosterThemeAlbum => '专辑色';
+
+  @override
+  String get nowPlayingLyricsPosterThemeGlass => '磨砂';
+
+  @override
+  String get nowPlayingLyricsPosterThemeEditorial => '纸本';
+
+  @override
+  String get nowPlayingLyricsPosterThemeOled => '纯黑';
+
+  @override
+  String get nowPlayingLyricsPosterSquare => '方形';
+
+  @override
+  String get nowPlayingLyricsPosterStory => '竖版';
+
+  @override
+  String get nowPlayingLyricsPosterTranslation => '附带翻译';
+
+  @override
+  String get nowPlayingLyricsPosterSaveImage => '保存图片';
+
+  @override
+  String get nowPlayingLyricsPosterCopyText => '复制文字';
+
+  @override
+  String get nowPlayingLyricsPosterSaved => '图片已保存';
+
+  @override
+  String get nowPlayingLyricsPosterSaveFailed => '图片保存失败';
+
+  @override
+  String get nowPlayingLyricsPosterCopied => '已复制引文';
+
+  @override
+  String get nowPlayingLyricsPosterPreview => '歌词卡片预览';
+
+  @override
+  String get playerQueueUpNext => '接下来';
+
+  @override
+  String get playerQueueHistory => '历史';
+
+  @override
+  String get playerQueueHistoryEmpty => '还没有播放过歌曲';
+
+  @override
+  String get playerQueueHistoryEmptyDetail => '播放过的歌曲会出现在这里。';
+
+  @override
+  String get playerQueueHistoryFailed => '播放历史加载失败';
+
+  @override
+  String get playerQueueHistoryActions => '歌曲操作';
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).
@@ -15304,4 +15383,83 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get settingsScrobbleUserToken => '使用者權杖';
+
+  @override
+  String get nowPlayingShareLyricsCard => '分享歌詞卡片';
+
+  @override
+  String get nowPlayingShareLyricsTitle => '分享歌詞';
+
+  @override
+  String nowPlayingLyricsPosterPickLines(int max) {
+    return '最多選擇 $max 行';
+  }
+
+  @override
+  String get nowPlayingLyricsPosterLines => '歌詞';
+
+  @override
+  String nowPlayingLyricsPosterLimit(int max) {
+    return '一張卡片最多 $max 行';
+  }
+
+  @override
+  String get nowPlayingLyricsPosterStyle => '樣式';
+
+  @override
+  String get nowPlayingLyricsPosterThemeAlbum => '專輯色';
+
+  @override
+  String get nowPlayingLyricsPosterThemeGlass => '霧面';
+
+  @override
+  String get nowPlayingLyricsPosterThemeEditorial => '紙本';
+
+  @override
+  String get nowPlayingLyricsPosterThemeOled => '純黑';
+
+  @override
+  String get nowPlayingLyricsPosterSquare => '方形';
+
+  @override
+  String get nowPlayingLyricsPosterStory => '直式';
+
+  @override
+  String get nowPlayingLyricsPosterTranslation => '附上翻譯';
+
+  @override
+  String get nowPlayingLyricsPosterSaveImage => '儲存圖片';
+
+  @override
+  String get nowPlayingLyricsPosterCopyText => '拷貝文字';
+
+  @override
+  String get nowPlayingLyricsPosterSaved => '圖片已儲存';
+
+  @override
+  String get nowPlayingLyricsPosterSaveFailed => '圖片儲存失敗';
+
+  @override
+  String get nowPlayingLyricsPosterCopied => '已拷貝引文';
+
+  @override
+  String get nowPlayingLyricsPosterPreview => '歌詞卡片預覽';
+
+  @override
+  String get playerQueueUpNext => '接下來';
+
+  @override
+  String get playerQueueHistory => '歷史';
+
+  @override
+  String get playerQueueHistoryEmpty => '還沒有播放過歌曲';
+
+  @override
+  String get playerQueueHistoryEmptyDetail => '播放過的歌曲會出現在這裡。';
+
+  @override
+  String get playerQueueHistoryFailed => '播放歷史載入失敗';
+
+  @override
+  String get playerQueueHistoryActions => '歌曲操作';
 }

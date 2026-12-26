@@ -7737,4 +7737,83 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get settingsScrobbleUserToken => 'ユーザートークン';
+
+  @override
+  String get nowPlayingShareLyricsCard => '歌詞カードを共有';
+
+  @override
+  String get nowPlayingShareLyricsTitle => '歌詞をシェア';
+
+  @override
+  String nowPlayingLyricsPosterPickLines(int max) {
+    return '最大 $max 行まで選べます';
+  }
+
+  @override
+  String get nowPlayingLyricsPosterLines => '歌詞';
+
+  @override
+  String nowPlayingLyricsPosterLimit(int max) {
+    return '1 枚のカードは最大 $max 行です';
+  }
+
+  @override
+  String get nowPlayingLyricsPosterStyle => 'スタイル';
+
+  @override
+  String get nowPlayingLyricsPosterThemeAlbum => 'アルバム';
+
+  @override
+  String get nowPlayingLyricsPosterThemeGlass => 'すりガラス';
+
+  @override
+  String get nowPlayingLyricsPosterThemeEditorial => 'ペーパー';
+
+  @override
+  String get nowPlayingLyricsPosterThemeOled => 'ブラック';
+
+  @override
+  String get nowPlayingLyricsPosterSquare => 'スクエア';
+
+  @override
+  String get nowPlayingLyricsPosterStory => 'ストーリー';
+
+  @override
+  String get nowPlayingLyricsPosterTranslation => '翻訳も入れる';
+
+  @override
+  String get nowPlayingLyricsPosterSaveImage => '画像を保存';
+
+  @override
+  String get nowPlayingLyricsPosterCopyText => 'テキストをコピー';
+
+  @override
+  String get nowPlayingLyricsPosterSaved => '画像を保存しました';
+
+  @override
+  String get nowPlayingLyricsPosterSaveFailed => '画像を保存できませんでした';
+
+  @override
+  String get nowPlayingLyricsPosterCopied => '引用をコピーしました';
+
+  @override
+  String get nowPlayingLyricsPosterPreview => '歌詞カードのプレビュー';
+
+  @override
+  String get playerQueueUpNext => '次に再生';
+
+  @override
+  String get playerQueueHistory => '履歴';
+
+  @override
+  String get playerQueueHistoryEmpty => 'まだ何も再生していません';
+
+  @override
+  String get playerQueueHistoryEmptyDetail => '再生した曲がここに並びます。';
+
+  @override
+  String get playerQueueHistoryFailed => '履歴を読み込めませんでした';
+
+  @override
+  String get playerQueueHistoryActions => '曲の操作';
 }

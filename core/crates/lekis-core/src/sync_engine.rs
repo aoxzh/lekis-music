@@ -116,10 +116,19 @@ pub(crate) async fn pull_and_apply(
     device_id: &str,
     clock: &mut lekis_sync::HlcClock,
 ) -> Result<SyncReport> {
-    // 先问通道要"每个远端设备读到哪了"。
-    let mut cursors: Vec<(String, Hlc)> = Vec::new();
-    for remote in channel.devices().await? {
+    // 先从本地 sync_cursor 载入该通道已保存的全部远端游标（HTTP 等不列举设备的通道靠它发送 since），
+    // 再补充 channel.devices() 报告的远端设备。
+    let mut cursor_map: BTreeMap<String, Hlc> = BTreeMap::new();
+    for (remote, raw) in library.sync_cursors_for_channel(channel.name()).await? {
         if remote == device_id {
+            continue;
+        }
+        if let Some(hlc) = parse_hlc(&raw) {
+            cursor_map.insert(remote, hlc);
+        }
+    }
+    for remote in channel.devices().await? {
+        if remote == device_id || cursor_map.contains_key(&remote) {
             continue;
         }
         if let Some(raw) = library
@@ -127,9 +136,10 @@ pub(crate) async fn pull_and_apply(
             .await?
             .and_then(|s| parse_hlc(&s))
         {
-            cursors.push((remote, raw));
+            cursor_map.insert(remote, raw);
         }
     }
+    let cursors: Vec<(String, Hlc)> = cursor_map.into_iter().collect();
 
     let ops = channel.pull(&cursors).await?;
     if ops.is_empty() {
@@ -991,6 +1001,107 @@ mod tests {
             sync_once(ch_b.as_ref(), &lib_b_reopened, "dev-b", &mut clock_b, &bus).await?;
         assert_eq!(r_newer.applied, 1);
         assert!(!lib_b_reopened.user_state(uid).await?.loved);
+        Ok(())
+    }
+
+    /// Bug #5：`channel.devices()` 返回空时（如 `HttpSyncChannel`），`pull_and_apply`
+    /// 仍必须把本地 `sync_cursor` 表中该通道已保存的远端游标传给 `channel.pull(&since)`。
+    #[tokio::test]
+    async fn pull_and_apply_sends_persisted_cursors_even_when_devices_is_empty() -> Result<()> {
+        use async_trait::async_trait;
+        use std::sync::Mutex;
+
+        struct EmptyDevicesChannel {
+            seen_since: Mutex<Vec<Vec<(String, Hlc)>>>,
+            remote_ops: Mutex<Vec<SyncOp>>,
+        }
+
+        #[async_trait]
+        impl SyncChannel for EmptyDevicesChannel {
+            fn name(&self) -> &str {
+                "http:test-hub"
+            }
+
+            async fn push(&self, _ops: &[SyncOp]) -> Result<()> {
+                Ok(())
+            }
+
+            async fn pull(&self, since: &[(String, Hlc)]) -> Result<Vec<SyncOp>> {
+                self.seen_since.lock().unwrap().push(since.to_vec());
+                let ops = self.remote_ops.lock().unwrap().clone();
+                Ok(ops
+                    .into_iter()
+                    .filter(|op| {
+                        since
+                            .iter()
+                            .find(|(d, _)| d == &op.hlc.device)
+                            .map(|(_, c)| op.hlc > *c)
+                            .unwrap_or(true)
+                    })
+                    .collect())
+            }
+            // Deliberately inherits default `devices()` which returns `Ok(Vec::new())`.
+        }
+
+        let dir = temp_dir("http-cursors");
+        let library = lib(&dir);
+        let initial_cursor = Hlc {
+            wall_ms: 1_000,
+            counter: 2,
+            device: "dev-remote".into(),
+        };
+        let self_cursor = Hlc {
+            wall_ms: 9_999,
+            counter: 0,
+            device: "dev-local".into(),
+        };
+        library
+            .set_sync_cursor("http:test-hub", "dev-remote", &initial_cursor.to_string())
+            .await?;
+        library
+            .set_sync_cursor("http:test-hub", "dev-local", &self_cursor.to_string())
+            .await?;
+        library
+            .set_sync_cursor("other-channel", "dev-other", &initial_cursor.to_string())
+            .await?;
+
+        let new_remote_op = SyncOp {
+            hlc: Hlc {
+                wall_ms: 2_000,
+                counter: 0,
+                device: "dev-remote".into(),
+            },
+            entity: EntityKind::Setting,
+            entity_id: "ui.theme".into(),
+            field: "value".into(),
+            value: Some(serde_json::json!("light")),
+        };
+        let channel = EmptyDevicesChannel {
+            seen_since: Mutex::new(Vec::new()),
+            remote_ops: Mutex::new(vec![new_remote_op.clone()]),
+        };
+        let mut clock = lekis_sync::HlcClock::new("dev-local");
+
+        let r1 = pull_and_apply(&channel, &library, "dev-local", &mut clock).await?;
+        assert_eq!(r1.pulled, 1);
+        assert_eq!(r1.applied, 1);
+
+        // Second pull should send the newly updated cursor and receive 0 ops.
+        let r2 = pull_and_apply(&channel, &library, "dev-local", &mut clock).await?;
+        assert_eq!(r2.pulled, 0);
+
+        let calls = channel.seen_since.lock().unwrap();
+        assert_eq!(calls.len(), 2);
+        assert_eq!(
+            calls[0],
+            vec![("dev-remote".to_string(), initial_cursor)],
+            "first pull must send persisted remote cursor and omit self/other-channel cursors"
+        );
+        assert_eq!(
+            calls[1],
+            vec![("dev-remote".to_string(), new_remote_op.hlc)],
+            "second pull must send updated cursor"
+        );
         Ok(())
     }
 }

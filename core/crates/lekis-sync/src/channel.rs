@@ -252,7 +252,12 @@ impl NasFolderChannel {
             .filter(|e| e.meta.kind == EntryKind::File && is_segment_file(&e.path))
             .cloned()
             .collect();
-        if segment_entries.is_empty() {
+        // 开启 E2EE 后，遗留的明文快照也要折进加密快照并删除（即使没有任何分片）。
+        let legacy_plain_snapshot = self.encryption.is_some()
+            && entries.iter().any(|e| {
+                e.meta.kind == EntryKind::File && e.path.file_name() == Some(SNAPSHOT_FILE)
+            });
+        if segment_entries.is_empty() && !legacy_plain_snapshot {
             return Ok(CompactionReport::default());
         }
         segment_entries.sort_by(|a, b| a.path.as_str().cmp(b.path.as_str()));
@@ -354,6 +359,28 @@ impl NasFolderChannel {
             .write_atomic(&snap_path, Bytes::from(encoded))
             .await?;
 
+        // SYN-07 迁移：加密快照已经包含旧明文快照的全部内容，明文副本不能留在 NAS 上。
+        if self.encryption.is_some() {
+            match self.root.delete_file(&dir.join(SNAPSHOT_FILE)).await {
+                Ok(()) => {
+                    tracing::info!(
+                        target: "sync",
+                        device = %self.device_id,
+                        "已删除迁移到加密快照的旧明文同步快照"
+                    );
+                }
+                Err(e) if e.code == ErrorCode::NotFound => {}
+                Err(e) => {
+                    tracing::warn!(
+                        target: "sync",
+                        device = %self.device_id,
+                        error = %e,
+                        "删除旧明文同步快照失败"
+                    );
+                }
+            }
+        }
+
         let mut deleted = 0usize;
         for path in &compacted_paths {
             match self.root.delete_file(path).await {
@@ -392,8 +419,19 @@ impl NasFolderChannel {
         let mut count = 0usize;
         let mut total_bytes = 0u64;
         let mut oldest_ms: Option<i64> = None;
+        // 开启 E2EE 后本机目录里还有明文文件：立即压缩迁移（加密对端不再读明文）。
+        let mut legacy_plaintext = false;
         for entry in entries {
-            if entry.meta.kind != EntryKind::File || !is_segment_file(&entry.path) {
+            if entry.meta.kind != EntryKind::File {
+                continue;
+            }
+            if self.encryption.is_some()
+                && (entry.path.file_name() == Some(SNAPSHOT_FILE)
+                    || (is_segment_file(&entry.path) && !is_encrypted_segment(&entry.path)))
+            {
+                legacy_plaintext = true;
+            }
+            if !is_segment_file(&entry.path) {
                 continue;
             }
             if is_encrypted_segment(&entry.path) && self.encryption.is_none() {
@@ -415,7 +453,7 @@ impl NasFolderChannel {
             && oldest_ms
                 .is_some_and(|oldest| now.saturating_sub(oldest) >= self.compaction.max_age_ms);
 
-        if too_many || too_big || too_old {
+        if too_many || too_big || too_old || legacy_plaintext {
             match self.compact().await {
                 Ok(report) => {
                     tracing::info!(
@@ -543,8 +581,8 @@ impl SyncChannel for NasFolderChannel {
                 }
             };
 
-            // 1) 先检查快照文件（SYN-05）。
-            for &snap_name in snapshot_candidates(self.encryption.is_some()) {
+            // 1) 先检查快照文件（SYN-05）。开启 E2EE 时只认加密快照：明文快照没有认证，不可信。
+            for &snap_name in pull_snapshot_candidates(self.encryption.is_some()) {
                 let is_enc = snap_name == ENCRYPTED_SNAPSHOT_FILE;
                 let has_snap = files.iter().any(|f| {
                     f.meta.kind == EntryKind::File && f.path.file_name() == Some(snap_name)
@@ -599,6 +637,14 @@ impl SyncChannel for NasFolderChannel {
                     tracing::debug!(
                         path = %log.path,
                         "跳过加密同步日志（当前设备未配置加密口令）"
+                    );
+                    continue;
+                }
+                if !is_enc && self.encryption.is_some() {
+                    // 开启 E2EE 后不接受未认证的明文操作；对端开启 E2EE 后会把它们压缩进加密快照。
+                    tracing::debug!(
+                        path = %log.path,
+                        "跳过明文同步日志（当前设备已启用端到端加密）"
                     );
                     continue;
                 }
@@ -825,6 +871,17 @@ fn advance_hlc(slot: &mut Option<Hlc>, candidate: &Hlc) {
 fn snapshot_candidates(encrypted_enabled: bool) -> &'static [&'static str] {
     if encrypted_enabled {
         &[ENCRYPTED_SNAPSHOT_FILE, SNAPSHOT_FILE]
+    } else {
+        &[SNAPSHOT_FILE]
+    }
+}
+
+/// 拉取其他设备时认哪些快照：开启 E2EE 后只认加密快照（明文快照未经认证）。
+///
+/// 压缩本机目录时仍用 [`snapshot_candidates`]：自己的旧明文快照要折进加密快照再删除。
+fn pull_snapshot_candidates(encrypted_enabled: bool) -> &'static [&'static str] {
+    if encrypted_enabled {
+        &[ENCRYPTED_SNAPSHOT_FILE]
     } else {
         &[SNAPSHOT_FILE]
     }
@@ -1387,6 +1444,76 @@ mod tests {
         writer.push(std::slice::from_ref(&op2)).await?;
         assert!(dev_dir.join(ENCRYPTED_SNAPSHOT_FILE).is_file());
         assert_eq!(good_reader.pull(&[]).await?, vec![op1, op2]);
+        Ok(())
+    }
+
+    /// Bug #9：从明文迁移到 E2EE 后，压缩必须删除旧的明文 `snapshot.cbor.zst`，
+    /// 且开启 E2EE 的对端在 `pull` 时不得静默采纳未认证的明文快照或分片。
+    #[tokio::test]
+    async fn e2ee_migration_removes_legacy_plaintext_snapshot_and_rejects_unauthenticated_plaintext(
+    ) -> Result<()> {
+        let dir = TempDir::new("e2ee-migration")?;
+        let vfs = dir.local_vfs()?;
+        let dev_dir = dir.path().join(".lekis").join("sync").join("dev-a");
+
+        // 1) 先用明文通道写入并压缩，生成明文 snapshot.cbor.zst。
+        let plain_writer = NasFolderChannel::new(vfs.clone(), "dev-a");
+        let legacy_op = op(1_000, 0, "dev-a", "loved");
+        plain_writer.push(std::slice::from_ref(&legacy_op)).await?;
+        plain_writer.compact().await?;
+        assert!(dev_dir.join(SNAPSHOT_FILE).is_file());
+
+        // 未压缩前，开启 E2EE 的对端绝不采纳未认证的明文快照或明文分片。
+        let enc_reader = NasFolderChannel::new(vfs.clone(), "dev-b").with_encryption(Some(
+            SyncEncryptionConfig::with_iterations("migration-key", 10_000)?,
+        ));
+        let plain_seg_op = op(1_500, 0, "dev-a", "rating");
+        plain_writer
+            .push(std::slice::from_ref(&plain_seg_op))
+            .await?;
+        assert!(
+            enc_reader.pull(&[]).await?.is_empty(),
+            "E2EE peer must ignore unauthenticated plaintext snapshot and segments"
+        );
+
+        // 2) dev-a 开启 E2EE 并执行压缩（即使没有新分片也能迁移旧明文快照）。
+        let enc_writer = NasFolderChannel::new(vfs.clone(), "dev-a").with_encryption(Some(
+            SyncEncryptionConfig::with_iterations("migration-key", 10_000)?,
+        ));
+        enc_writer.compact().await?;
+
+        assert!(
+            dev_dir.join(ENCRYPTED_SNAPSHOT_FILE).is_file(),
+            "encrypted snapshot must be created"
+        );
+        assert!(
+            !dev_dir.join(SNAPSHOT_FILE).exists(),
+            "legacy plaintext snapshot.cbor.zst must be deleted after E2EE compaction"
+        );
+        let remaining_plain_logs: Vec<_> = std::fs::read_dir(&dev_dir)?
+            .filter_map(|e| e.ok())
+            .filter(|e| e.file_name().to_string_lossy().ends_with(LOG_SUFFIX))
+            .collect();
+        assert!(
+            remaining_plain_logs.is_empty(),
+            "legacy plaintext segments must be deleted after E2EE compaction"
+        );
+
+        // 3) 迁移完成后，E2EE 对端可以从加密快照完整拉取历史操作。
+        let pulled = enc_reader.pull(&[]).await?;
+        assert_eq!(pulled, vec![legacy_op.clone(), plain_seg_op.clone()]);
+
+        // 4) 即使恶意写入一个伪造的明文快照或分片，E2EE 对端也绝不采纳。
+        let spoofed_op = op(9_000, 0, "dev-a", "spoofed");
+        let spoof_writer = NasFolderChannel::new(vfs.clone(), "dev-a");
+        spoof_writer.push(std::slice::from_ref(&spoofed_op)).await?;
+        let pulled_again = enc_reader.pull(&[]).await?;
+        assert_eq!(
+            pulled_again,
+            vec![legacy_op, plain_seg_op],
+            "spoofed plaintext segment must be ignored when E2EE is enabled"
+        );
+
         Ok(())
     }
 

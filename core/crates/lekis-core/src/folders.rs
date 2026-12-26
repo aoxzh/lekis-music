@@ -31,4 +31,21 @@ impl LekisCore {
         self.run(async move { s.library.folder_tracks(source, &path, offset, limit).await })
             .await
     }
+
+    /// 目录整棵子树（含所有子文件夹，`""` = 整个音源）的曲目，按完整路径排序，分页。
+    pub async fn folder_subtree_tracks(
+        &self,
+        source: SourceId,
+        path: String,
+        offset: u32,
+        limit: u32,
+    ) -> Result<Vec<TrackRow>> {
+        let s = self.services.clone();
+        self.run(async move {
+            s.library
+                .folder_subtree_tracks(source, &path, offset, limit)
+                .await
+        })
+        .await
+    }
 }

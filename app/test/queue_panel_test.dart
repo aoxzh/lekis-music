@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:lekis/src/features/downloads/downloads_providers.dart';
 import 'package:lekis/src/features/library/library_providers.dart';
 import 'package:lekis/src/features/now_playing/now_playing_page.dart';
+import 'package:lekis/src/features/now_playing/now_playing_style.dart';
 import 'package:lekis/src/features/player/player_providers.dart';
 import 'package:lekis/src/features/player/queue_panel.dart';
 import 'package:lekis/src/features/player/queue_removals.dart';
@@ -86,6 +87,8 @@ PagedList<TrackRowDto> _queueList() => PagedList<TrackRowDto>(
   late _FakeActions actions;
   final container = ProviderContainer(
     overrides: [
+      // Classic cover layout (the app default is the CD player).
+      nowPlayingStyleProvider.overrideWith(_CoverStyle.new),
       playbackProvider.overrideWith(() => _FakePlayback(40)),
       positionProvider.overrideWith(_FakePosition.new),
       currentTrackProvider.overrideWith((ref) async => null),
@@ -132,6 +135,8 @@ void main() {
     var rejectNext = true;
     final container = ProviderContainer(
       overrides: [
+        // Classic cover layout (the app default is the CD player).
+        nowPlayingStyleProvider.overrideWith(_CoverStyle.new),
         playbackProvider.overrideWith(() => playback),
         queueListProvider.overrideWith((ref) {
           ref.watch(playbackProvider.select((state) => state.queueVersion));
@@ -307,4 +312,9 @@ void main() {
     expect(find.byType(QueuePanel), findsNothing);
     expect(tester.takeException(), isNull);
   });
+}
+
+class _CoverStyle extends NowPlayingStyleNotifier {
+  @override
+  NowPlayingStyle build() => NowPlayingStyle.cover;
 }

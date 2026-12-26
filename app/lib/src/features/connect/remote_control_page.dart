@@ -16,6 +16,7 @@ import '../../layout/fold.dart';
 import '../../bridge/dto.dart';
 import '../../theme/theme.dart';
 import '../../widgets/lekis_slider.dart';
+import '../player/timer_display_mode.dart';
 import 'cast_providers.dart';
 import 'connect_active.dart';
 import 'connect_gateway.dart';
@@ -515,8 +516,11 @@ class _RemoteControlsState extends State<_RemoteControls> {
             children: [
               Text(_fmt(position), style: theme.textTheme.bodySmall),
               const Spacer(),
-              Text(
-                duration <= 0 ? '--:--' : '-${_fmt(duration - position)}',
+              TrailingTimeText(
+                key: const ValueKey('connect.remote.trailing-time'),
+                positionMs: position,
+                durationMs: duration,
+                format: _fmt,
                 style: theme.textTheme.bodySmall,
               ),
             ],
@@ -877,8 +881,10 @@ class _CastRemoteControlPageState extends ConsumerState<CastRemoteControlPage> {
                     children: [
                       Text(_fmt(pos), style: theme.textTheme.bodySmall),
                       const Spacer(),
-                      Text(
-                        duration <= 0 ? '--:--' : _fmt(duration),
+                      TrailingTimeText(
+                        positionMs: pos,
+                        durationMs: duration,
+                        format: _fmt,
                         style: theme.textTheme.bodySmall,
                       ),
                     ],

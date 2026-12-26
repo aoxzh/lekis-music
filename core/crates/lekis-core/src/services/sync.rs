@@ -125,7 +125,7 @@ impl SyncService {
             )
             .await?;
             if let Ok(mut guard) = s.clock.lock() {
-                *guard = clock;
+                guard.observe(clock.last(), now_ms());
             }
             Ok(report)
         })
@@ -205,7 +205,7 @@ impl SyncService {
             )
             .await?;
             if let Ok(mut guard) = s.clock.lock() {
-                *guard = clock;
+                guard.observe(clock.last(), now_ms());
             }
             Ok(report)
         })
@@ -378,6 +378,103 @@ mod tests {
         let _ = std::fs::remove_dir_all(&share);
         let _ = std::fs::remove_dir_all(&dir_a);
         let _ = std::fs::remove_dir_all(&dir_b);
+        Ok(())
+    }
+
+    /// Bug #4：异步同步 I/O 期间发生的本地时钟推进绝不能在同步结束时被旧克隆覆盖回滚。
+    #[tokio::test]
+    async fn sync_now_merges_clock_without_rolling_back_concurrent_local_ticks() -> Result<()> {
+        use async_trait::async_trait;
+        use bytes::Bytes;
+        use lekis_vfs::{DirEntry, FileMeta, Vfs, VfsCapabilities, VfsPath};
+        use std::ops::Range;
+        use tokio::sync::Notify;
+
+        struct DelayedListVfs {
+            inner: Arc<dyn Vfs>,
+            entered: Arc<Notify>,
+            release: Arc<Notify>,
+            gate_once: std::sync::atomic::AtomicBool,
+        }
+
+        #[async_trait]
+        impl Vfs for DelayedListVfs {
+            fn kind(&self) -> SourceKind {
+                self.inner.kind()
+            }
+            fn capabilities(&self) -> VfsCapabilities {
+                self.inner.capabilities()
+            }
+            async fn list_dir(&self, dir: &VfsPath) -> Result<Vec<DirEntry>> {
+                if self
+                    .gate_once
+                    .swap(false, std::sync::atomic::Ordering::AcqRel)
+                {
+                    self.entered.notify_one();
+                    self.release.notified().await;
+                }
+                self.inner.list_dir(dir).await
+            }
+            async fn stat(&self, path: &VfsPath) -> Result<FileMeta> {
+                self.inner.stat(path).await
+            }
+            async fn read_range(&self, path: &VfsPath, range: Range<u64>) -> Result<Bytes> {
+                self.inner.read_range(path, range).await
+            }
+            async fn write_atomic(&self, path: &VfsPath, data: Bytes) -> Result<()> {
+                self.inner.write_atomic(path, data).await
+            }
+            async fn create_dir_all(&self, dir: &VfsPath) -> Result<()> {
+                self.inner.create_dir_all(dir).await
+            }
+            async fn delete_file(&self, path: &VfsPath) -> Result<()> {
+                self.inner.delete_file(path).await
+            }
+        }
+
+        let share = test_dir("clock-share");
+        let dir = test_dir("clock-core");
+        let core = LekisCore::new(CoreConfig::for_tests(&dir), PlatformServices::in_memory())?;
+        let inner_vfs: Arc<dyn Vfs> = Arc::new(lekis_vfs::local::LocalVfs::new(&share)?);
+        let entered = Arc::new(Notify::new());
+        let release = Arc::new(Notify::new());
+        let slow_vfs: Arc<dyn Vfs> = Arc::new(DelayedListVfs {
+            inner: inner_vfs,
+            entered: entered.clone(),
+            release: release.clone(),
+            gate_once: std::sync::atomic::AtomicBool::new(true),
+        });
+
+        let sync_svc = core.sync();
+        let sync_task = tokio::spawn(async move { sync_svc.sync_now(slow_vfs).await });
+
+        // Wait until `sync_now` has cloned `s.clock` and entered async VFS I/O.
+        entered.notified().await;
+
+        // Advance the shared clock far into the future while sync I/O is in flight.
+        let future_ms = now_ms() + 60_000;
+        let local_tick = {
+            let mut guard = core.services.clock.lock().unwrap();
+            guard.tick(future_ms)
+        };
+
+        release.notify_one();
+        sync_task.await.unwrap()?;
+
+        // After sync finishes, the shared clock must still be >= local_tick and next tick strictly > local_tick.
+        let after_last = core.services.clock.lock().unwrap().last().clone();
+        assert!(
+            after_last >= local_tick,
+            "sync_now rolled back shared clock: after={after_last} < local={local_tick}"
+        );
+        let next_tick = core.services.clock.lock().unwrap().tick(now_ms());
+        assert!(
+            next_tick > local_tick,
+            "subsequent tick must stay strictly monotonic: next={next_tick} <= local={local_tick}"
+        );
+
+        let _ = std::fs::remove_dir_all(&share);
+        let _ = std::fs::remove_dir_all(&dir);
         Ok(())
     }
 }

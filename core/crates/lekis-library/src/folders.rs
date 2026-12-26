@@ -235,6 +235,89 @@ impl Library {
         .await
     }
 
+    /// 目录 `path` 整棵子树的曲目（含所有子文件夹，`""` = 整个音源），按完整路径排序，分页。
+    ///
+    /// 走 `file(source_id, path)` 索引上的子树范围扫描；一首歌在子树里有多个文件时只出现一次
+    /// （按它最靠前的路径排位）。
+    pub async fn folder_subtree_tracks(
+        &self,
+        source: SourceId,
+        path: &str,
+        offset: u32,
+        limit: u32,
+    ) -> Result<Vec<TrackRow>> {
+        if limit == 0 || limit > TrackQuery::MAX_LIMIT {
+            return Err(LekisError::invalid(format!(
+                "limit must be 1..={}",
+                TrackQuery::MAX_LIMIT
+            )));
+        }
+        let dir = normalize_folder_path(path)?;
+        let (_prefix, lo, hi) = subtree_bounds(&dir);
+        let sql = format!(
+            "SELECT {}
+             FROM track t
+             JOIN track_file tf ON tf.track_id = t.id
+             JOIN file f ON f.id = tf.file_id
+             LEFT JOIN album a ON a.id = t.album_id
+             LEFT JOIN user_state u ON u.track_uid = t.uid
+             WHERE f.source_id = ?1 AND f.path > ?2 AND f.path < ?3
+             GROUP BY t.id
+             ORDER BY MIN(f.path), t.id
+             LIMIT ?4 OFFSET ?5",
+            crate::tracks::TRACK_ROW_COLUMNS
+        );
+        self.read(move |c| {
+            let mut stmt = c.prepare_cached(&sql).db()?;
+            let rows = stmt
+                .query_map(
+                    params![source.0, lo, hi, limit, offset],
+                    crate::tracks::map_track_row,
+                )
+                .db()?;
+            rows.collect::<rusqlite::Result<Vec<_>>>().db()
+        })
+        .await
+    }
+
+    /// 目录整棵子树的曲目 ID（`TrackContext::FolderSubtree` 用），顺序同 [`Self::folder_subtree_tracks`]。
+    pub async fn folder_subtree_track_ids(
+        &self,
+        source: SourceId,
+        path: &str,
+        offset: u32,
+        limit: u32,
+    ) -> Result<Vec<TrackId>> {
+        if limit == 0 || limit > TrackQuery::MAX_LIMIT {
+            return Err(LekisError::invalid(format!(
+                "limit must be 1..={}",
+                TrackQuery::MAX_LIMIT
+            )));
+        }
+        let dir = normalize_folder_path(path)?;
+        let (_prefix, lo, hi) = subtree_bounds(&dir);
+        self.read(move |c| {
+            let mut stmt = c
+                .prepare_cached(
+                    "SELECT tf.track_id
+                     FROM file f
+                     JOIN track_file tf ON tf.file_id = f.id
+                     WHERE f.source_id = ?1 AND f.path > ?2 AND f.path < ?3
+                     GROUP BY tf.track_id
+                     ORDER BY MIN(f.path), tf.track_id
+                     LIMIT ?4 OFFSET ?5",
+                )
+                .db()?;
+            let rows = stmt
+                .query_map(params![source.0, lo, hi, limit, offset], |r| {
+                    Ok(TrackId(r.get(0)?))
+                })
+                .db()?;
+            rows.collect::<rusqlite::Result<Vec<_>>>().db()
+        })
+        .await
+    }
+
     /// 目录的全部直属曲目 ID（`TrackContext::Folder` 用）。
     pub(crate) async fn folder_track_ids(
         &self,
@@ -379,6 +462,127 @@ mod tests {
 
         assert!(lib.list_folder(src, "Nope").await?.folders.is_empty());
         assert!(lib.folder_tracks(src, "..", 0, 10).await.is_err());
+        Ok(())
+    }
+
+    fn titles(rows: &[TrackRow]) -> Vec<&str> {
+        rows.iter().map(|t| t.title.as_str()).collect()
+    }
+
+    #[tokio::test]
+    async fn subtree_includes_nested_folders_in_path_order() -> Result<()> {
+        let lib = temp_library("folders-subtree")?;
+        let src = source(&lib, "music").await?;
+        let other = source(&lib, "other").await?;
+        lib.upsert_scanned(vec![
+            file(src, "loose.flac", "Loose"),
+            // `Artist` itself has no direct tracks: only nested album folders.
+            file(src, "Artist/Album 2/01 c.flac", "C"),
+            file(src, "Artist/Album 1/02 b.flac", "B"),
+            file(src, "Artist/Album 1/01 a.flac", "A"),
+            file(src, "Artist/Album 1/CD2/01 d.flac", "D"),
+            // Sibling sharing the name prefix must not leak into `Artist`.
+            file(src, "Artist2/x.flac", "X"),
+            file(src, "Artist-Live/y.flac", "Y"),
+            file(other, "Artist/z.flac", "Z"),
+        ])
+        .await?;
+
+        // Direct-only listing of the empty parent is empty...
+        assert!(lib.folder_tracks(src, "Artist", 0, 50).await?.is_empty());
+        // ...but its subtree contains every nested track, ordered by full path.
+        let subtree = lib.folder_subtree_tracks(src, "/Artist/", 0, 50).await?;
+        assert_eq!(titles(&subtree), ["A", "B", "D", "C"]);
+
+        let ids = lib.folder_subtree_track_ids(src, "Artist", 0, 50).await?;
+        assert_eq!(ids, subtree.iter().map(|t| t.id).collect::<Vec<_>>());
+        // Paging is stable.
+        let page = lib.folder_subtree_track_ids(src, "Artist", 1, 2).await?;
+        assert_eq!(page, ids[1..3]);
+
+        // Root subtree = every track of this source (not the other source).
+        let root = lib.folder_subtree_tracks(src, "", 0, 50).await?;
+        // Binary path order: '-' < '/' < '2' < lowercase.
+        assert_eq!(titles(&root), ["Y", "A", "B", "D", "C", "X", "Loose"]);
+        assert_eq!(
+            lib.folder_subtree_track_ids(src, "/", 0, 50).await?.len(),
+            7
+        );
+
+        // Leaf folder subtree == direct tracks + its nested CD2.
+        let album1 = lib
+            .folder_subtree_tracks(src, "Artist/Album 1", 0, 50)
+            .await?;
+        assert_eq!(titles(&album1), ["A", "B", "D"]);
+
+        // Context resolution: subtree vs direct-only stay distinct.
+        let ctx = lib
+            .context_track_ids(TrackContext::FolderSubtree {
+                source_id: src,
+                path: "Artist".into(),
+            })
+            .await?;
+        assert_eq!(ctx, ids.iter().copied().map(Some).collect::<Vec<_>>());
+        let direct = lib
+            .context_track_ids(TrackContext::Folder {
+                source_id: src,
+                path: "Artist".into(),
+            })
+            .await?;
+        assert!(direct.is_empty());
+
+        assert!(lib
+            .folder_subtree_tracks(src, "Nope", 0, 10)
+            .await?
+            .is_empty());
+        assert!(lib
+            .folder_subtree_track_ids(src, "a/../b", 0, 10)
+            .await
+            .is_err());
+        assert!(lib.folder_subtree_tracks(src, "", 0, 0).await.is_err());
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn subtree_deduplicates_tracks_with_multiple_files() -> Result<()> {
+        let lib = temp_library("folders-subtree-dedup")?;
+        let src = source(&lib, "music").await?;
+        lib.upsert_scanned(vec![
+            file(src, "Box/Disc 1/01 a.flac", "A"),
+            file(src, "Box/Disc 2/01 b.flac", "B"),
+        ])
+        .await?;
+        let a = lib
+            .folder_subtree_track_ids(src, "Box/Disc 1", 0, 10)
+            .await?[0];
+        // Attach a second file (in another nested folder) to the same track.
+        lib.write(move |c| {
+            c.execute(
+                "INSERT INTO file (source_id, path, size, mtime_ms, last_seen_at)
+                 VALUES (?1, 'Box/Zeta/a-copy.flac', 1000, 1, 1)",
+                params![src.0],
+            )
+            .db()?;
+            let file_id = c.last_insert_rowid();
+            c.execute(
+                "INSERT INTO track_file (track_id, file_id, source_id, external_id, quality_score)
+                 VALUES (?1, ?2, ?3, '', 0)",
+                params![a.0, file_id, src.0],
+            )
+            .db()?;
+            Ok(())
+        })
+        .await?;
+
+        let subtree = lib.folder_subtree_tracks(src, "Box", 0, 50).await?;
+        assert_eq!(
+            titles(&subtree),
+            ["A", "B"],
+            "track A listed once, at its first path"
+        );
+        let ids = lib.folder_subtree_track_ids(src, "Box", 0, 50).await?;
+        assert_eq!(ids.len(), 2);
+        assert_eq!(ids[0], a);
         Ok(())
     }
 }

@@ -183,10 +183,14 @@ class PlaybackController extends Notifier<PlaybackUiState> {
     ref.listen<AsyncValue<CoreEventDto>>(coreEventsProvider, (_, next) {
       final event = next.value;
       if (event is CoreEventDto_PlaybackChanged) {
+        // A-B 循环点只属于当前曲目；换曲后必须清掉，否则新曲目会沿用旧区间。
+        final trackChanged = event.trackId != state.trackId;
         state = state.copyWith(
           state: event.state,
           trackId: () => event.trackId,
           durationMs: event.durationMs.toInt(),
+          abLoopAMs: trackChanged ? () => null : null,
+          abLoopBMs: trackChanged ? () => null : null,
         );
       } else if (event is CoreEventDto_QueueChanged) {
         state = state.copyWith(

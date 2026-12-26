@@ -18,6 +18,7 @@ import 'package:lekis/src/features/library/library_providers.dart'
 import 'package:lekis/src/features/library/widgets/artwork.dart';
 import 'package:lekis/src/features/player/player_providers.dart';
 import 'package:lekis/src/features/player/queue_filter.dart';
+import 'package:lekis/src/features/player/queue_history_list.dart';
 import 'package:lekis/src/features/player/queue_move_next.dart';
 import 'package:lekis/src/features/player/queue_removals.dart';
 import 'package:lekis/src/features/playlists/add_to_playlist_sheet.dart';
@@ -82,6 +83,7 @@ class _QueuePanelState extends ConsumerState<QueuePanel>
   PagedList<TrackRowDto>? _shown;
   int _shownVersion = 0;
   bool _jumpedToCurrent = false;
+  QueueTab _tab = QueueTab.upNext;
 
   @override
   void dispose() {
@@ -192,164 +194,198 @@ class _QueuePanelState extends ConsumerState<QueuePanel>
           children: [
             if (widget.showHeader) ...[
               _QueueHeader(
+                tab: _tab,
                 length: queueLength,
-                onCopy: queueLength == 0 ? null : () => _copyQueue(context),
-                onSaveAsPlaylist: queueLength == 0
-                    ? null
-                    : () => _saveQueueAsPlaylist(context),
-                onClear: queueLength == 0 ? null : () => _confirmClear(context),
+                onCopy: _tab == QueueTab.upNext && queueLength > 0
+                    ? () => _copyQueue(context)
+                    : null,
+                onSaveAsPlaylist: _tab == QueueTab.upNext && queueLength > 0
+                    ? () => _saveQueueAsPlaylist(context)
+                    : null,
+                onClear: _tab == QueueTab.upNext && queueLength > 0
+                    ? () => _confirmClear(context)
+                    : null,
                 onShuffleUpcoming:
-                    currentIndex == null || currentIndex + 2 >= queueLength
+                    _tab != QueueTab.upNext ||
+                        currentIndex == null ||
+                        currentIndex + 2 >= queueLength
                     ? null
                     : () => _shuffleUpcoming(context),
                 onClearUpcoming:
-                    currentIndex == null || currentIndex + 1 >= queueLength
+                    _tab != QueueTab.upNext ||
+                        currentIndex == null ||
+                        currentIndex + 1 >= queueLength
                     ? null
                     : () => _clearUpcoming(context),
-                onDedupe: queueLength < 2 ? null : () => _dedupeQueue(context),
-                onInfo: queueLength == 0 ? null : () => _showQueueInfo(context),
-                onFind: queueLength == 0 ? null : _filterFocus.requestFocus,
-                onJumpToCurrent: currentIndex == null
-                    ? null
-                    : () => _jumpToCurrent(currentIndex),
+                onDedupe: _tab == QueueTab.upNext && queueLength >= 2
+                    ? () => _dedupeQueue(context)
+                    : null,
+                onInfo: _tab == QueueTab.upNext && queueLength > 0
+                    ? () => _showQueueInfo(context)
+                    : null,
+                onFind: _tab == QueueTab.upNext && queueLength > 0
+                    ? _filterFocus.requestFocus
+                    : null,
+                onJumpToCurrent: _tab == QueueTab.upNext && currentIndex != null
+                    ? () => _jumpToCurrent(currentIndex)
+                    : null,
                 onClose: widget.onClose,
+              ),
+              QueueTabSwitcher(
+                selected: _tab,
+                onSelected: (next) => setState(() => _tab = next),
               ),
               Divider(height: 1, color: colors.outline),
             ],
             Expanded(
-              child: QueueFilter(
-                controller: _filter,
-                focusNode: _filterFocus,
-                child: ListenableBuilder(
-                  listenable: latest,
-                  builder: (context, _) {
-                    final list = _present(latest, version);
-                    final shownVersion = _shownVersion;
-                    if (queueLength == 0) {
-                      return _QueueEmpty(
-                        message: context.l10n.arb.playerQueueIsEmpty,
-                        colors: colors,
-                        theme: theme,
-                      );
-                    }
-                    if (list.error != null && list.itemCount == 0) {
-                      return Center(
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              context.l10n.arb.playerFailedToLoadQueue,
-                              style: theme.textTheme.bodySmall?.copyWith(
-                                color: colors.onSurfaceVariant,
-                              ),
-                            ),
-                            const SizedBox(height: LekisSpacing.sm),
-                            TextButton(
-                              onPressed: list.retry,
-                              child: Text(context.l10n.arb.actionRetry),
-                            ),
-                          ],
-                        ),
-                      );
-                    }
-                    if (list.isInitialLoading) {
-                      return const Center(
-                        child: SizedBox.square(
-                          dimension: 22,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        ),
-                      );
-                    }
-
-                    final rowCount = list.itemCount;
-                    _scheduleJump(currentIndex, rowCount);
-
-                    return Scrollbar(
-                      controller: _scroll,
-                      interactive: true,
-                      child: ListView.builder(
-                        key: const ValueKey('queue-panel.list'),
-                        controller: _scroll,
-                        itemExtent: QueuePanel.rowExtent,
-                        itemCount: rowCount,
-                        itemBuilder: (context, index) {
-                          final row = list.itemAt(index);
-                          if (row == null) {
-                            return _QueueRowPlaceholder(colors: colors);
+              child: _tab == QueueTab.history
+                  ? const QueueHistoryList(compact: true)
+                  : QueueFilter(
+                      controller: _filter,
+                      focusNode: _filterFocus,
+                      child: ListenableBuilder(
+                        listenable: latest,
+                        builder: (context, _) {
+                          final list = _present(latest, version);
+                          final shownVersion = _shownVersion;
+                          if (queueLength == 0) {
+                            return _QueueEmpty(
+                              message: context.l10n.arb.playerQueueIsEmpty,
+                              colors: colors,
+                              theme: theme,
+                            );
                           }
-                          final removing = removals.isRemoving(
-                            index,
-                            shownVersion,
-                            version,
-                          );
-                          void remove() {
-                            if (mounted) {
-                              removals.remove(
-                                this.context,
-                                index,
-                                shownVersion,
-                              );
-                            }
-                          }
-
-                          final moveToNext =
-                              identical(list, latest) && !removing
-                              ? queueMoveToNext(ref, index)
-                              : null;
-                          return ListMotionRow(
-                            key: ValueKey('queue-panel.entry-$index-${row.id}'),
-                            motion: _motion,
-                            index: index,
-                            child: AnimatedSlide(
-                              offset: removing
-                                  ? const Offset(0.15, 0)
-                                  : Offset.zero,
-                              duration: MediaQuery.disableAnimationsOf(context)
-                                  ? Duration.zero
-                                  : LekisMotion.fast,
-                              child: AnimatedOpacity(
-                                opacity: removing ? 0 : 1,
-                                duration:
-                                    MediaQuery.disableAnimationsOf(context)
-                                    ? Duration.zero
-                                    : LekisMotion.fast,
-                                child: _QueueRow(
-                                  key: ValueKey('queue-panel.row-$index'),
-                                  row: row,
-                                  current: index == currentIndex,
-                                  onPlay: () => ref
-                                      .read(playerActionsProvider)
-                                      .playQueueAt(index),
-                                  onMenu: (pointer) => _showRowMenu(
-                                    context,
-                                    row,
-                                    index,
-                                    moveToNext,
-                                    remove,
-                                    shownVersion,
-                                    pointer,
+                          if (list.error != null && list.itemCount == 0) {
+                            return Center(
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    context.l10n.arb.playerFailedToLoadQueue,
+                                    style: theme.textTheme.bodySmall?.copyWith(
+                                      color: colors.onSurfaceVariant,
+                                    ),
                                   ),
-                                  onRemove: remove,
-                                  onMoveUp: index > 0
-                                      ? () => ref
-                                            .read(playerActionsProvider)
-                                            .moveQueueItem(index, index - 1)
-                                      : null,
-                                  onMoveDown: index + 1 < rowCount
-                                      ? () => ref
-                                            .read(playerActionsProvider)
-                                            .moveQueueItem(index, index + 1)
-                                      : null,
+                                  const SizedBox(height: LekisSpacing.sm),
+                                  TextButton(
+                                    onPressed: list.retry,
+                                    child: Text(context.l10n.arb.actionRetry),
+                                  ),
+                                ],
+                              ),
+                            );
+                          }
+                          if (list.isInitialLoading) {
+                            return const Center(
+                              child: SizedBox.square(
+                                dimension: 22,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
                                 ),
                               ),
+                            );
+                          }
+
+                          final rowCount = list.itemCount;
+                          _scheduleJump(currentIndex, rowCount);
+
+                          return Scrollbar(
+                            controller: _scroll,
+                            interactive: true,
+                            child: ListView.builder(
+                              key: const ValueKey('queue-panel.list'),
+                              controller: _scroll,
+                              itemExtent: QueuePanel.rowExtent,
+                              itemCount: rowCount,
+                              itemBuilder: (context, index) {
+                                final row = list.itemAt(index);
+                                if (row == null) {
+                                  return _QueueRowPlaceholder(colors: colors);
+                                }
+                                final removing = removals.isRemoving(
+                                  index,
+                                  shownVersion,
+                                  version,
+                                );
+                                void remove() {
+                                  if (mounted) {
+                                    removals.remove(
+                                      this.context,
+                                      index,
+                                      shownVersion,
+                                    );
+                                  }
+                                }
+
+                                final moveToNext =
+                                    identical(list, latest) && !removing
+                                    ? queueMoveToNext(ref, index)
+                                    : null;
+                                return ListMotionRow(
+                                  key: ValueKey(
+                                    'queue-panel.entry-$index-${row.id}',
+                                  ),
+                                  motion: _motion,
+                                  index: index,
+                                  child: AnimatedSlide(
+                                    offset: removing
+                                        ? const Offset(0.15, 0)
+                                        : Offset.zero,
+                                    duration:
+                                        MediaQuery.disableAnimationsOf(context)
+                                        ? Duration.zero
+                                        : LekisMotion.fast,
+                                    child: AnimatedOpacity(
+                                      opacity: removing ? 0 : 1,
+                                      duration:
+                                          MediaQuery.disableAnimationsOf(
+                                            context,
+                                          )
+                                          ? Duration.zero
+                                          : LekisMotion.fast,
+                                      child: _QueueRow(
+                                        key: ValueKey('queue-panel.row-$index'),
+                                        row: row,
+                                        current: index == currentIndex,
+                                        onPlay: () => ref
+                                            .read(playerActionsProvider)
+                                            .playQueueAt(index),
+                                        onMenu: (pointer) => _showRowMenu(
+                                          context,
+                                          row,
+                                          index,
+                                          moveToNext,
+                                          remove,
+                                          shownVersion,
+                                          pointer,
+                                        ),
+                                        onRemove: remove,
+                                        onMoveUp: index > 0
+                                            ? () => ref
+                                                  .read(playerActionsProvider)
+                                                  .moveQueueItem(
+                                                    index,
+                                                    index - 1,
+                                                  )
+                                            : null,
+                                        onMoveDown: index + 1 < rowCount
+                                            ? () => ref
+                                                  .read(playerActionsProvider)
+                                                  .moveQueueItem(
+                                                    index,
+                                                    index + 1,
+                                                  )
+                                            : null,
+                                      ),
+                                    ),
+                                  ),
+                                );
+                              },
                             ),
                           );
                         },
                       ),
-                    );
-                  },
-                ),
-              ),
+                    ),
             ),
           ],
         ),

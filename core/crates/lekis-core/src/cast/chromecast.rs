@@ -132,7 +132,9 @@ fn discover_blocking(timeout: Duration) -> Result<Vec<CastDevice>> {
                 );
             }
             Ok(_) => {}
-            Err(_) => break,
+            // 100ms 轮询片超时时通道仍连接，必须继续等待直到 `deadline` 到期；仅在通道断开时提前退出。
+            Err(_) if rx.is_disconnected() => break,
+            Err(_) => continue,
         }
     }
     let _ = mdns.stop_browse(SERVICE_TYPE);

@@ -212,6 +212,7 @@ enum _QueueHeaderAction {
 
 class _QueueHeader extends StatelessWidget {
   const _QueueHeader({
+    required this.tab,
     required this.length,
     this.onCopy,
     this.onSaveAsPlaylist,
@@ -225,6 +226,7 @@ class _QueueHeader extends StatelessWidget {
     this.onClose,
   });
 
+  final QueueTab tab;
   final int length;
   final VoidCallback? onCopy;
   final VoidCallback? onSaveAsPlaylist;
@@ -253,7 +255,9 @@ class _QueueHeader extends StatelessWidget {
         child: Row(
           children: [
             Icon(
-              Icons.queue_music_rounded,
+              tab == QueueTab.history
+                  ? Icons.history_rounded
+                  : Icons.queue_music_rounded,
               size: LekisSpacing.xl,
               color: colors.onSurfaceVariant,
             ),
@@ -262,14 +266,18 @@ class _QueueHeader extends StatelessWidget {
             // header still fits a phone at the largest text sizes.
             Flexible(
               child: Text(
-                context.l10n.queue,
+                tab == QueueTab.history
+                    ? context.l10n.arb.playerQueueHistory
+                    : context.l10n.queue,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: theme.textTheme.titleMedium,
               ),
             ),
-            const SizedBox(width: LekisSpacing.sm),
-            _CountBadge(count: length),
+            if (tab == QueueTab.upNext) ...[
+              const SizedBox(width: LekisSpacing.sm),
+              _CountBadge(count: length),
+            ],
             const Spacer(),
             if (onInfo != null ||
                 onFind != null ||
