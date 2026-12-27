@@ -30,16 +30,41 @@ class LekisSidebar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.lekisColors;
-    final text = Theme.of(context).textTheme;
-    final scheme = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final text = theme.textTheme;
+    final scheme = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
     final desktop = UiProfile.current.isDesktop
         ? LekisDesktopText.of(context)
         : null;
+    final topWash = Color.alphaBlend(
+      colors.accent.withValues(alpha: isDark ? 0.065 : 0.04),
+      colors.surfaceElevated,
+    );
+    final brandStyle = (text.titleLarge ?? LekisText.title2).copyWith(
+      color: scheme.onSurface,
+      fontSize: desktop != null ? 19 : null,
+      fontWeight: FontWeight.w700,
+      letterSpacing: -0.2,
+    );
 
     return Material(
       color: scheme.surface,
       child: DecoratedBox(
         decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            stops: const [0.0, 0.34, 1.0],
+            colors: [
+              topWash,
+              scheme.surface,
+              Color.alphaBlend(
+                colors.surfaceElevated.withValues(alpha: isDark ? 0.25 : 0.15),
+                scheme.surface,
+              ),
+            ],
+          ),
           border: Border(right: BorderSide(color: colors.outline)),
         ),
         child: SafeArea(
@@ -53,24 +78,27 @@ class LekisSidebar extends StatelessWidget {
                 children: [
                   Padding(
                     padding: const EdgeInsets.fromLTRB(
-                      LekisSpacing.xl,
+                      LekisSpacing.lg + LekisSpacing.xs,
                       LekisSpacing.lg,
-                      LekisSpacing.xl,
+                      LekisSpacing.lg,
                       LekisSpacing.xl,
                     ),
                     child: Row(
                       children: [
                         const _MoonMark(size: 36),
-                        const SizedBox(width: LekisSpacing.md),
+                        const SizedBox(
+                          width: LekisSpacing.sm + LekisSpacing.xxs,
+                        ),
                         Expanded(
-                          child: Text(
-                            context.l10n.brandShort,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: text.titleLarge?.copyWith(
-                              color: scheme.onSurface,
-                              fontWeight: FontWeight.w700,
-                              letterSpacing: -0.2,
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: AlignmentDirectional.centerStart,
+                            child: Text(
+                              context.l10n.brandShort,
+                              key: const ValueKey('sidebar.brand-title'),
+                              maxLines: 1,
+                              softWrap: false,
+                              style: brandStyle,
                             ),
                           ),
                         ),
@@ -280,6 +308,15 @@ class _SidebarItem extends StatelessWidget {
             decoration: BoxDecoration(
               color: selected ? colors.accentSoft : Colors.transparent,
               borderRadius: radius,
+              border: selected
+                  ? Border.all(
+                      color: colors.accent.withValues(
+                        alpha: Theme.of(context).brightness == Brightness.dark
+                            ? 0.24
+                            : 0.16,
+                      ),
+                    )
+                  : null,
             ),
             child: Row(
               children: [

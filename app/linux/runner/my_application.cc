@@ -9,10 +9,14 @@ struct _MyApplication {
   GtkApplication parent_instance;
   char** dart_entrypoint_arguments;
   GtkWindow* window;
+  FlView* view;
   FlMethodChannel* drop_channel;
   FlMethodChannel* open_audio_channel;
+  FlMethodChannel* window_channel;
+  GtkCssProvider* window_css_provider;
   GPtrArray* pending_open_files;
   gboolean open_audio_dart_ready;
+  gboolean integrated_chrome;
 };
 
 static void present_existing_window(MyApplication* self) {
@@ -80,12 +84,169 @@ static void open_audio_method_call_cb(FlMethodChannel* /*channel*/,
   fl_method_call_respond(method_call, response, nullptr);
 }
 
+static gboolean is_tiling_desktop_token(const gchar* token) {
+  static const char* const kTilingWms[] = {
+      "i3",         "sway",      "hyprland", "bspwm",    "dwm",
+      "awesome",    "river",     "qtile",    "xmonad",   "herbstluftwm",
+      "leftwm",     "niri",      "ratpoison", "spectrwm",
+  };
+  for (gsize i = 0; i < G_N_ELEMENTS(kTilingWms); ++i) {
+    if (g_strcmp0(token, kTilingWms[i]) == 0) {
+      return TRUE;
+    }
+  }
+  return FALSE;
+}
+
+static gboolean env_is_truthy(const gchar* value) {
+  if (value == nullptr) {
+    return FALSE;
+  }
+  g_autofree gchar* trimmed = g_strdup(value);
+  g_strstrip(trimmed);
+  return g_ascii_strcasecmp(trimmed, "1") == 0 ||
+         g_ascii_strcasecmp(trimmed, "true") == 0 ||
+         g_ascii_strcasecmp(trimmed, "yes") == 0;
+}
+
+static gboolean env_is_falsy(const gchar* value) {
+  if (value == nullptr) {
+    return FALSE;
+  }
+  g_autofree gchar* trimmed = g_strdup(value);
+  g_strstrip(trimmed);
+  return g_ascii_strcasecmp(trimmed, "0") == 0 ||
+         g_ascii_strcasecmp(trimmed, "false") == 0 ||
+         g_ascii_strcasecmp(trimmed, "no") == 0;
+}
+
+// Decides whether to hide the native GTK titlebar in favor of Lekis's
+// integrated Flutter desktop chrome. Mirrors
+// `shouldUseLinuxIntegratedChrome()` in `linux_window_chrome.dart`.
+static gboolean should_use_integrated_chrome() {
+  if (env_is_truthy(g_getenv("LEKIS_NATIVE_TITLEBAR"))) {
+    return FALSE;
+  }
+  const gchar* csd_override = g_getenv("LEKIS_LINUX_CSD");
+  if (env_is_falsy(csd_override)) {
+    return FALSE;
+  }
+  if (env_is_truthy(csd_override)) {
+    return TRUE;
+  }
+
+  static const char* const kTilingEnvVars[] = {
+      "SWAYSOCK",
+      "HYPRLAND_INSTANCE_SIGNATURE",
+      "I3SOCK",
+  };
+  for (gsize i = 0; i < G_N_ELEMENTS(kTilingEnvVars); ++i) {
+    const gchar* v = g_getenv(kTilingEnvVars[i]);
+    if (v != nullptr && v[0] != '\0') {
+      return FALSE;
+    }
+  }
+
+  static const char* const kDesktopEnvVars[] = {
+      "XDG_CURRENT_DESKTOP",
+      "XDG_SESSION_DESKTOP",
+      "DESKTOP_SESSION",
+  };
+  for (gsize i = 0; i < G_N_ELEMENTS(kDesktopEnvVars); ++i) {
+    const gchar* raw = g_getenv(kDesktopEnvVars[i]);
+    if (raw == nullptr || raw[0] == '\0') {
+      continue;
+    }
+    gchar** parts = g_strsplit(raw, ":", -1);
+    gboolean is_tiling = FALSE;
+    for (int j = 0; parts != nullptr && parts[j] != nullptr; ++j) {
+      g_autofree gchar* lowered = g_ascii_strdown(parts[j], -1);
+      g_strstrip(lowered);
+      if (is_tiling_desktop_token(lowered)) {
+        is_tiling = TRUE;
+        break;
+      }
+    }
+    g_strfreev(parts);
+    if (is_tiling) {
+      return FALSE;
+    }
+  }
+  return TRUE;
+}
+
+// Keeps the GTK window background, Flutter view clear color, and native GTK
+// theme preference aligned with Lekis's Moonlit-Indigo palette to eliminate
+// white startup flashes and jarring light-mode native dialogs/chrome.
+static void apply_window_appearance(MyApplication* self, gboolean dark) {
+  GtkSettings* settings = gtk_settings_get_default();
+  if (settings != nullptr) {
+    g_object_set(G_OBJECT(settings), "gtk-application-prefer-dark-theme",
+                 dark ? TRUE : FALSE, nullptr);
+  }
+
+  const gchar* bg_hex = dark ? "#08070F" : "#F8F7FC";
+  if (self->view != nullptr) {
+    GdkRGBA background_color;
+    gdk_rgba_parse(&background_color, bg_hex);
+    fl_view_set_background_color(self->view, &background_color);
+  }
+
+  if (self->window != nullptr) {
+    if (self->window_css_provider == nullptr) {
+      self->window_css_provider = gtk_css_provider_new();
+      gtk_style_context_add_provider(
+          gtk_widget_get_style_context(GTK_WIDGET(self->window)),
+          GTK_STYLE_PROVIDER(self->window_css_provider),
+          GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
+    }
+    g_autofree gchar* css =
+        g_strdup_printf("window { background-color: %s; }", bg_hex);
+    gtk_css_provider_load_from_data(self->window_css_provider, css, -1,
+                                    nullptr);
+  }
+}
+
+static void window_method_call_cb(FlMethodChannel* /*channel*/,
+                                  FlMethodCall* method_call,
+                                  gpointer user_data) {
+  auto* self = MY_APPLICATION(user_data);
+  const gchar* method = fl_method_call_get_name(method_call);
+  FlValue* args = fl_method_call_get_args(method_call);
+  g_autoptr(FlMethodResponse) response = nullptr;
+
+  if (g_strcmp0(method, "setWindowTitle") == 0) {
+    if (args != nullptr && fl_value_get_type(args) == FL_VALUE_TYPE_STRING) {
+      const gchar* title = fl_value_get_string(args);
+      if (title != nullptr && title[0] != '\0' && self->window != nullptr) {
+        gtk_window_set_title(self->window, title);
+      }
+    }
+    response = FL_METHOD_RESPONSE(fl_method_success_response_new(nullptr));
+  } else if (g_strcmp0(method, "setDarkCaption") == 0) {
+    if (args != nullptr && fl_value_get_type(args) == FL_VALUE_TYPE_BOOL) {
+      apply_window_appearance(self, fl_value_get_bool(args) ? TRUE : FALSE);
+    }
+    response = FL_METHOD_RESPONSE(fl_method_success_response_new(nullptr));
+  } else if (g_strcmp0(method, "isIntegratedChrome") == 0) {
+    g_autoptr(FlValue) result =
+        fl_value_new_bool(self->integrated_chrome != FALSE);
+    response = FL_METHOD_RESPONSE(fl_method_success_response_new(result));
+  } else {
+    response = FL_METHOD_RESPONSE(fl_method_not_implemented_response_new());
+  }
+  fl_method_call_respond(method_call, response, nullptr);
+}
+
 static void on_window_destroy(GtkWidget* /*widget*/, gpointer user_data) {
   auto* self = MY_APPLICATION(user_data);
   self->window = nullptr;
+  self->view = nullptr;
   self->open_audio_dart_ready = FALSE;
   g_clear_object(&self->drop_channel);
   g_clear_object(&self->open_audio_channel);
+  g_clear_object(&self->window_channel);
+  g_clear_object(&self->window_css_provider);
 }
 
 static void on_drag_data_received(GtkWidget* /*widget*/,
@@ -234,6 +395,10 @@ static void my_application_activate(GApplication* application) {
   g_signal_connect(window, "destroy", G_CALLBACK(on_window_destroy), self);
   gtk_window_set_default_size(window, 1280, 720);
   gtk_window_set_title(window, localized_app_title());
+  self->integrated_chrome = should_use_integrated_chrome();
+  if (self->integrated_chrome) {
+    gtk_window_set_decorated(window, FALSE);
+  }
 
   g_autoptr(FlDartProject) project = fl_dart_project_new();
   fl_dart_project_set_enable_impeller(project, should_enable_impeller());
@@ -241,9 +406,8 @@ static void my_application_activate(GApplication* application) {
       project, self->dart_entrypoint_arguments);
 
   FlView* view = fl_view_new(project);
-  GdkRGBA background_color;
-  gdk_rgba_parse(&background_color, "#000000");
-  fl_view_set_background_color(view, &background_color);
+  self->view = view;
+  apply_window_appearance(self, TRUE);
   gtk_widget_show(GTK_WIDGET(view));
   gtk_container_add(GTK_CONTAINER(window), GTK_WIDGET(view));
 
@@ -270,6 +434,13 @@ static void my_application_activate(GApplication* application) {
       messenger, "dev.lekis/open_audio", FL_METHOD_CODEC(open_codec));
   fl_method_channel_set_method_call_handler(
       self->open_audio_channel, open_audio_method_call_cb, self, nullptr);
+
+  g_autoptr(FlStandardMethodCodec) window_codec =
+      fl_standard_method_codec_new();
+  self->window_channel = fl_method_channel_new(
+      messenger, "lekis/window", FL_METHOD_CODEC(window_codec));
+  fl_method_channel_set_method_call_handler(
+      self->window_channel, window_method_call_cb, self, nullptr);
 
   static GtkTargetEntry drop_targets[] = {
       {const_cast<gchar*>("text/uri-list"), 0, 0},
@@ -363,6 +534,9 @@ static void my_application_dispose(GObject* object) {
   g_clear_pointer(&self->pending_open_files, g_ptr_array_unref);
   g_clear_object(&self->drop_channel);
   g_clear_object(&self->open_audio_channel);
+  g_clear_object(&self->window_channel);
+  g_clear_object(&self->window_css_provider);
+  self->view = nullptr;
   self->window = nullptr;
   G_OBJECT_CLASS(my_application_parent_class)->dispose(object);
 }

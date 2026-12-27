@@ -15,6 +15,7 @@ import 'l10n/app_l10n.dart';
 import 'l10n/app_locale.dart';
 import 'l10n/generated/app_localizations.dart';
 import 'platform/global_hotkeys.dart';
+import 'platform/linux_window_chrome.dart';
 import 'platform/network_context.dart';
 import 'platform/ui_profile.dart';
 import 'platform/window_caption.dart';
@@ -103,9 +104,14 @@ class LekisApp extends ConsumerWidget {
             locale: Localizations.localeOf(context),
             child: WindowCaptionSync(
               child: WindowsTaskbarSync(
-                // Desktop only: the window can shrink into the mini player.
+                // Desktop only: the window can shrink into the mini player, and
+                // Linux uses integrated CSD chrome on stacking desktops.
                 child: UiProfile.current.isDesktop
-                    ? MiniModeHost(child: child ?? const SizedBox.shrink())
+                    ? MiniModeHost(
+                        child: LinuxWindowChrome(
+                          child: child ?? const SizedBox.shrink(),
+                        ),
+                      )
                     : child ?? const SizedBox.shrink(),
               ),
             ),

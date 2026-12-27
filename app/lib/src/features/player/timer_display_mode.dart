@@ -11,6 +11,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../bridge/core_api.dart' as core;
 import '../../l10n/app_l10n.dart';
+import '../../theme/theme.dart';
 
 const String timerShowRemainingSettingKey = 'ui.timer_show_remaining';
 
@@ -98,7 +99,16 @@ class TrailingTimeText extends ConsumerWidget {
       showRemaining: showRemaining,
       format: format,
     );
-    final text = Text(label, style: style);
+    final effectiveStyle = (style ?? const TextStyle()).copyWith(
+      fontFeatures: style?.fontFeatures ?? LekisText.tabularFigures,
+    );
+    final text = Text(
+      label,
+      maxLines: 1,
+      softWrap: false,
+      overflow: TextOverflow.visible,
+      style: effectiveStyle,
+    );
     if (durationMs <= 0) return text;
     return Semantics(
       button: true,

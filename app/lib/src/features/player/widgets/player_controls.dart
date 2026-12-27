@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lekis/src/features/command_palette/command_palette.dart';
@@ -341,6 +343,7 @@ class _SeekBarState extends ConsumerState<SeekBar> {
       color: widget.inlineTimes
           ? theme.colorScheme.onSurfaceVariant
           : theme.colorScheme.onSurface.withValues(alpha: 0.78),
+      letterSpacing: 0,
       fontFeatures: LekisText.tabularFigures,
     );
 
@@ -368,7 +371,13 @@ class _SeekBarState extends ConsumerState<SeekBar> {
       flush: !widget.inlineTimes,
     );
 
-    final elapsed = Text(formatDuration(shown.round()), style: timeStyle);
+    final elapsed = Text(
+      formatDuration(shown.round()),
+      maxLines: 1,
+      softWrap: false,
+      overflow: TextOverflow.visible,
+      style: timeStyle,
+    );
     final remaining = TrailingTimeText(
       key: const ValueKey('player.seek.trailing-time'),
       positionMs: shown.round(),
@@ -378,13 +387,20 @@ class _SeekBarState extends ConsumerState<SeekBar> {
     );
 
     if (widget.inlineTimes) {
-      // Fixed-width time labels with a gap, so the thumb never runs into the
-      // text and the track doesn't jitter as the digits change.
-      const timeWidth = LekisSpacing.xxxl;
+      // Scale-aware minimum width so digits never jitter during playback and
+      // never wrap to two lines (e.g. `-0:5\n6`) under HiDPI text scaling on
+      // Linux or hour-long tracks (`-1:05:23`).
+      final baseSize = timeStyle?.fontSize ?? LekisType.caption.size;
+      final scaledSize = MediaQuery.textScalerOf(context).scale(baseSize);
+      final hasHours = duration >= 3600000;
+      final minTimeWidth = math.max(
+        LekisSpacing.xxxl,
+        (scaledSize * (hasHours ? 5.2 : 4.2)).ceilToDouble(),
+      );
       return Row(
         children: [
-          SizedBox(
-            width: timeWidth,
+          ConstrainedBox(
+            constraints: BoxConstraints(minWidth: minTimeWidth),
             child: Align(
               alignment: AlignmentDirectional.centerEnd,
               child: elapsed,
@@ -393,8 +409,8 @@ class _SeekBarState extends ConsumerState<SeekBar> {
           const SizedBox(width: LekisSpacing.md),
           Expanded(child: slider),
           const SizedBox(width: LekisSpacing.md),
-          SizedBox(
-            width: timeWidth,
+          ConstrainedBox(
+            constraints: BoxConstraints(minWidth: minTimeWidth),
             child: Align(
               alignment: AlignmentDirectional.centerStart,
               child: remaining,

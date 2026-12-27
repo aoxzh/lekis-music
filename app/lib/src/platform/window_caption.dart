@@ -37,9 +37,10 @@ Map<String, String> buildWindowsTaskbarLabels(L10n l10n) => <String, String>{
   ),
 };
 
-/// Tells the Windows runner to paint its caption light or dark and keeps the
-/// native window title, taskbar tooltips, and Jump List labels aligned with
-/// the active language. Also syncs window title on macOS.
+/// Tells the Windows and Linux runners to paint their caption / GTK chrome
+/// light or dark and keeps the native window title (and Windows taskbar
+/// tooltips & Jump List labels) aligned with the active language. Also syncs
+/// window title on macOS.
 class WindowCaptionSync extends StatefulWidget {
   const WindowCaptionSync({super.key, required this.child});
 
@@ -59,11 +60,12 @@ class _WindowCaptionSyncState extends State<WindowCaptionSync> {
   bool get _isWindows =>
       !kIsWeb && defaultTargetPlatform == TargetPlatform.windows;
   bool get _isMacOS => !kIsWeb && defaultTargetPlatform == TargetPlatform.macOS;
+  bool get _isLinux => !kIsWeb && defaultTargetPlatform == TargetPlatform.linux;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (!_isWindows && !_isMacOS) return;
+    if (!_isWindows && !_isMacOS && !_isLinux) return;
 
     final l10n = context.l10n;
     final title = l10n.appName;
@@ -74,7 +76,7 @@ class _WindowCaptionSyncState extends State<WindowCaptionSync> {
           .catchError((Object _) {});
     }
 
-    if (!_isWindows) return;
+    if (!_isWindows && !_isLinux) return;
 
     final brightness = Theme.of(context).brightness;
     if (brightness != _sent) {
@@ -83,6 +85,8 @@ class _WindowCaptionSyncState extends State<WindowCaptionSync> {
           .invokeMethod<void>('setDarkCaption', brightness == Brightness.dark)
           .catchError((Object _) {});
     }
+
+    if (!_isWindows) return;
 
     final labels = buildWindowsTaskbarLabels(l10n);
     final signature = labels.values.join('|');

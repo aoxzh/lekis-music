@@ -43,19 +43,41 @@ List<String> _fallbackFor(Locale locale) {
           ? const ['Yu Gothic UI', 'Meiryo', 'MS PGothic', 'Noto Sans JP']
           : isApple
           ? const ['Hiragino Sans', 'YuGothic', 'Noto Sans JP']
-          : const ['Noto Sans CJK JP', 'Noto Sans JP', 'Droid Sans Japanese'],
+          : const [
+              'Noto Sans CJK JP',
+              'Noto Sans JP',
+              'Source Han Sans JP',
+              'Droid Sans Japanese',
+              'Droid Sans Fallback',
+              'sans-serif',
+            ],
     'ko' =>
       isWin
           ? const ['Malgun Gothic', 'Noto Sans KR']
           : isApple
           ? const ['Apple SD Gothic Neo', 'Noto Sans KR']
-          : const ['Noto Sans CJK KR', 'Noto Sans KR'],
+          : const [
+              'Noto Sans CJK KR',
+              'Noto Sans KR',
+              'Source Han Sans KR',
+              'Droid Sans Fallback',
+              'sans-serif',
+            ],
     _ =>
       isWin
           ? const ['Microsoft YaHei UI', 'Microsoft YaHei', 'Noto Sans SC']
           : isApple
           ? const ['PingFang SC', 'Hiragino Sans GB', 'Noto Sans SC']
-          : const ['Noto Sans CJK SC', 'Noto Sans SC', 'Source Han Sans CN'],
+          : const [
+              'Noto Sans CJK SC',
+              'Noto Sans SC',
+              'Source Han Sans CN',
+              'Source Han Sans SC',
+              'WenQuanYi Micro Hei',
+              'WenQuanYi Zen Hei',
+              'Droid Sans Fallback',
+              'sans-serif',
+            ],
   };
 }
 

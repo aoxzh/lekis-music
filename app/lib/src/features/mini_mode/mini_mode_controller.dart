@@ -19,6 +19,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:nativeapi/nativeapi.dart' as na show DisplayManager;
 import 'package:window_manager/window_manager.dart';
 
+import '../../platform/linux_window_chrome.dart';
 import '../../platform/ui_profile.dart';
 import '../../bridge/core_api.dart' as core;
 
@@ -157,6 +158,14 @@ class _NativeMiniWindowGateway implements MiniWindowGateway {
     }
   }
 
+  /// On Linux stacking desktops, `my_application.cc` already keeps the GTK
+  /// window undecorated for [LinuxWindowChrome]. Mutating `titleBarStyle` via
+  /// `window_manager` there would either trigger cnativeapi's 132 px X11
+  /// shadow gutter (on `TitleBarStyle.hidden`) or re-enable native GTK
+  /// decorations causing a double titlebar (on `TitleBarStyle.normal`).
+  bool get _usesLinuxIntegratedChrome =>
+      !kIsWeb && Platform.isLinux && shouldUseLinuxIntegratedChrome();
+
   // Deliberately does not resolve the window: at the first frame the window
   // is not shown (so not active) yet.
   @override
@@ -178,7 +187,8 @@ class _NativeMiniWindowGateway implements MiniWindowGateway {
       alwaysOnTop: w.isAlwaysOnTop,
       resizable: w.isResizable,
       maximizable: w.isMaximizable,
-      titleBarHidden: w.titleBarStyle == TitleBarStyle.hidden,
+      titleBarHidden:
+          _usesLinuxIntegratedChrome || w.titleBarStyle == TitleBarStyle.hidden,
       minimumSize: w.minimumSize.toSize(),
     );
   }
@@ -237,7 +247,9 @@ class _NativeMiniWindowGateway implements MiniWindowGateway {
     await _setRunnerCompact(true);
     w.minimumSize = const Size(200, 72).toNative();
     w.isMaximizable = false;
-    w.titleBarStyle = TitleBarStyle.hidden;
+    if (!_usesLinuxIntegratedChrome) {
+      w.titleBarStyle = TitleBarStyle.hidden;
+    }
     w.isResizable = false;
     w.bounds = bounds.toNative();
     w.isAlwaysOnTop = true;
@@ -251,9 +263,11 @@ class _NativeMiniWindowGateway implements MiniWindowGateway {
     if (w == null) throw StateError('the app window is unavailable');
     w.isAlwaysOnTop = snapshot.alwaysOnTop;
     w.isResizable = snapshot.resizable;
-    w.titleBarStyle = snapshot.titleBarHidden
-        ? TitleBarStyle.hidden
-        : TitleBarStyle.normal;
+    if (!_usesLinuxIntegratedChrome) {
+      w.titleBarStyle = snapshot.titleBarHidden
+          ? TitleBarStyle.hidden
+          : TitleBarStyle.normal;
+    }
     w.isMaximizable = snapshot.maximizable;
     await _setRunnerCompact(false);
     w.minimumSize = snapshot.minimumSize.toNative();

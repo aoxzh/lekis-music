@@ -13,6 +13,7 @@ import 'package:lekis/src/features/library/widgets/track_actions.dart'
     show LovedButton;
 import 'package:lekis/src/features/now_playing/fullscreen_stage_page.dart';
 import 'package:lekis/src/features/now_playing/now_playing_providers.dart';
+import 'package:lekis/src/features/now_playing/now_playing_tint.dart';
 import 'package:lekis/src/features/player/player_providers.dart';
 import 'package:lekis/src/features/player/queue_view.dart';
 import 'package:lekis/src/features/player/sleep_timer.dart';
@@ -249,6 +250,27 @@ class PlayerBar extends ConsumerWidget {
       },
     );
 
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final palette = hasTrack
+        ? ref.watch(nowPlayingPaletteProvider(theme.brightness))
+        : null;
+    final ambientPrimary = palette != null
+        ? Color(0xFF000000 | (palette.primary & 0xFFFFFF))
+        : null;
+    final barSurface = ambientPrimary != null
+        ? Color.alphaBlend(
+            ambientPrimary.withValues(alpha: isDark ? 0.08 : 0.045),
+            colors.surfaceElevated,
+          )
+        : colors.surfaceElevated;
+    final barTopBorder = ambientPrimary != null
+        ? Color.alphaBlend(
+            ambientPrimary.withValues(alpha: isDark ? 0.24 : 0.16),
+            colors.outline,
+          )
+        : colors.outline;
+
     return PlayerShortcuts(
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -256,13 +278,18 @@ class PlayerBar extends ConsumerWidget {
         children: [
           // "正在 xx 上播放" while controlling another device (Connect).
           const ConnectRemoteStrip(),
-          Material(
-            color: colors.surfaceElevated,
-            child: DecoratedBox(
-              // One hairline on top separates the bar from the content.
-              decoration: BoxDecoration(
-                border: Border(top: BorderSide(color: colors.outline)),
-              ),
+          AnimatedContainer(
+            duration: LekisMotion.normal,
+            curve: Curves.easeOutCubic,
+            // One hairline on top separates the bar from the content, tinted
+            // gently by the active album artwork when playing. Placed outside
+            // [Material] so ink highlights and ripples paint above the fill.
+            decoration: BoxDecoration(
+              color: barSurface,
+              border: Border(top: BorderSide(color: barTopBorder)),
+            ),
+            child: Material(
+              type: MaterialType.transparency,
               // The bar is at least the design height, but grows with the
               // system text size so the transport labels and the seek times
               // never clip (users who scale text up on the desktop still get

@@ -1,14 +1,15 @@
 // Lekis themes (light / dark / OLED black) built from design tokens.
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../platform/ui_profile.dart';
 import 'page_transitions.dart';
+import 'system_fonts.dart';
 import 'theme_settings.dart';
 import 'tokens.dart';
 
+export 'system_fonts.dart';
 export 'tokens.dart';
 
 Color _onAccent(Color color) =>
@@ -114,8 +115,8 @@ abstract final class LekisText {
   }
 
   static TextStyle _withFonts(TextStyle style) => style.copyWith(
-    fontFamily: _SystemFonts.family,
-    fontFamilyFallback: _SystemFonts.fallback,
+    fontFamily: LekisSystemFonts.family,
+    fontFamilyFallback: LekisSystemFonts.fallback,
   );
 }
 
@@ -226,39 +227,6 @@ class LekisDesktopText {
   final TextStyle secondary;
 }
 
-/// System fonts with CJK coverage per platform (no bundled fonts).
-abstract final class _SystemFonts {
-  static String? get family => switch (defaultTargetPlatform) {
-    TargetPlatform.windows => 'Segoe UI Variable Text',
-    TargetPlatform.linux => 'Noto Sans',
-    TargetPlatform.macOS || TargetPlatform.iOS => '.AppleSystemUIFont',
-    // Android: Roboto + system Noto CJK fallback is already correct.
-    _ => null,
-  };
-
-  static List<String>? get fallback => switch (defaultTargetPlatform) {
-    TargetPlatform.windows => const [
-      'Segoe UI',
-      'Microsoft YaHei UI',
-      'Microsoft YaHei',
-      'Yu Gothic UI',
-      'Malgun Gothic',
-      'Segoe UI Emoji',
-    ],
-    TargetPlatform.linux => const [
-      'Noto Sans CJK SC',
-      'Noto Sans CJK JP',
-      'Noto Sans CJK KR',
-      'Source Han Sans SC',
-      'WenQuanYi Micro Hei',
-      'DejaVu Sans',
-      'Noto Color Emoji',
-    ],
-    TargetPlatform.macOS || TargetPlatform.iOS => const ['PingFang SC'],
-    _ => null,
-  };
-}
-
 TextTheme _textTheme(Color onSurface, Color onSurfaceVariant) {
   TextStyle s(LekisTypeToken t, [Color? color]) =>
       t.toStyle().copyWith(color: color ?? onSurface);
@@ -282,8 +250,8 @@ TextTheme _textTheme(Color onSurface, Color onSurfaceVariant) {
     labelMedium: label(LekisType.caption),
     labelSmall: s(LekisType.caption, onSurfaceVariant),
   ).apply(
-    fontFamily: _SystemFonts.family,
-    fontFamilyFallback: _SystemFonts.fallback,
+    fontFamily: LekisSystemFonts.family,
+    fontFamilyFallback: LekisSystemFonts.fallback,
   );
 }
 
@@ -517,9 +485,32 @@ ThemeData _buildTheme({
     scaffoldBackgroundColor: onMedia ? Colors.transparent : background,
     canvasColor: background,
     textTheme: textTheme,
-    fontFamily: _SystemFonts.family,
-    fontFamilyFallback: _SystemFonts.fallback,
+    fontFamily: LekisSystemFonts.family,
+    fontFamilyFallback: LekisSystemFonts.fallback,
     extensions: [colors, surfaceStyle],
+    scrollbarTheme: ScrollbarThemeData(
+      radius: const Radius.circular(LekisRadius.pill),
+      thickness: WidgetStateProperty.resolveWith((states) {
+        if (states.contains(WidgetState.dragged) ||
+            states.contains(WidgetState.hovered)) {
+          return 7;
+        }
+        return desktop ? 5 : 4;
+      }),
+      thumbColor: WidgetStateProperty.resolveWith((states) {
+        if (states.contains(WidgetState.dragged)) {
+          return onSurface.withValues(alpha: isDark ? 0.48 : 0.44);
+        }
+        if (states.contains(WidgetState.hovered)) {
+          return onSurface.withValues(alpha: isDark ? 0.34 : 0.32);
+        }
+        return onSurface.withValues(alpha: isDark ? 0.18 : 0.18);
+      }),
+      trackColor: const WidgetStatePropertyAll(Colors.transparent),
+      trackBorderColor: const WidgetStatePropertyAll(Colors.transparent),
+      crossAxisMargin: 2,
+      mainAxisMargin: 4,
+    ),
     iconTheme: IconThemeData(color: iconForeground ?? onSurface),
     dividerTheme: DividerThemeData(
       color: colors.outline,
