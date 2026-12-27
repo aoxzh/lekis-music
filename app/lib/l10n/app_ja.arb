@@ -2359,5 +2359,17 @@
   "paneResizeFolderTreeHint": "フォルダツリーパネルの幅を調整（ダブルクリックでリセット）",
   "paneResizeContextPanelHint": "サイドパネルの幅を調整（ダブルクリックでリセット）",
   "folderExpandAction": "{name} を展開",
-  "folderCollapseAction": "{name} を折りたたむ"
+  "folderCollapseAction": "{name} を折りたたむ",
+  "nowPlayingSeekToLyricLine": "{timestamp} にシーク",
+  "nowPlayingLyricsTimingOffset": "歌詞タイミング調整",
+  "homeRecentlyAddedAlbums": "最近追加したアルバム",
+  "homeRecentlyAddedSongs": "最近追加した曲",
+  "homeQuickDownloaded": "ダウンロード済み",
+  "librarySelectAll": "すべて選択",
+  "libraryDeselectAll": "選択を解除",
+  "libraryBatchSelectCapped": "先頭 {count} 曲を選択しました（一括選択上限）",
+  "libraryBatchFavorited": "{count} 曲をお気に入りに追加しました",
+  "libraryBatchUnfavorited": "{count} 曲をお気に入りから削除しました",
+  "libraryBatchQueuedDownloads": "{count} 曲をオフラインダウンロードに追加しました",
+  "libraryBatchAlreadyDownloaded": "選択した曲はすでにオフラインで利用できます"
 }

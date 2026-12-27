@@ -14,15 +14,22 @@ class LovedOverridesController extends Notifier<Map<int, bool>> {
   @override
   Map<int, bool> build() => const {};
 
-  /// 先改 UI，桥接调用失败时恢复原值。返回是否成功。
+  /// 先改 UI，桥接调用失败时仅回滚该曲目，避免并发批量写入互相覆盖。返回是否成功。
   Future<bool> set(int trackId, bool loved) async {
-    final before = Map<int, bool>.of(state);
+    final hadBefore = state.containsKey(trackId);
+    final beforeValue = state[trackId];
     state = {...state, trackId: loved};
     try {
       await core.setLoved(trackId: trackId, loved: loved);
       return true;
     } catch (e) {
-      state = before;
+      final reverted = Map<int, bool>.of(state);
+      if (hadBefore) {
+        reverted[trackId] = beforeValue!;
+      } else {
+        reverted.remove(trackId);
+      }
+      state = reverted;
       debugPrint('setLoved($trackId, $loved) failed: $e');
       return false;
     }

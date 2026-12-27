@@ -1,6 +1,8 @@
 import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lekis/src/features/downloads/downloads_providers.dart';
+import 'package:lekis/src/features/home/compact_track_shelf.dart';
 import 'package:lekis/src/features/home/home_providers.dart';
 import 'package:lekis/src/features/home/playback_history_page.dart';
 import 'package:lekis/src/features/library/album_detail_page.dart';
@@ -27,6 +29,8 @@ import 'package:lekis/src/widgets/brand_mark.dart';
 import 'package:lekis/src/widgets/liquid_glass.dart';
 import 'package:lekis/src/widgets/skeleton.dart';
 import 'package:material_ui/material_ui.dart';
+
+export 'package:lekis/src/features/home/compact_track_shelf.dart';
 
 /// Home: continue listening, recently added, most played.
 class HomePage extends ConsumerWidget {
@@ -60,6 +64,9 @@ class HomePage extends ConsumerWidget {
       mostAsync,
     ].any((a) => !a.hasValue && !a.hasError);
     final lovedCount = ref.watch(lovedCountProvider).value ?? 0;
+    final downloadedCount = empty
+        ? 0
+        : ref.watch(downloadsSummaryProvider.select((s) => s.readyCount));
     final quickGenres = ref.watch(homeQuickGenresProvider).value ?? const [];
     final hasTrack = ref.watch(playbackProvider.select((s) => s.hasTrack));
     final gutter = pageGutterOf(context);
@@ -117,6 +124,7 @@ class HomePage extends ConsumerWidget {
                   ref.invalidate(mostPlayedProvider);
                   ref.invalidate(lovedCountProvider);
                   ref.invalidate(homeQuickGenresProvider);
+                  ref.invalidate(downloadsProvider);
                   await ref.read(recentlyAddedAlbumsProvider.future);
                 },
                 child: CustomScrollView(
@@ -137,6 +145,7 @@ class HomePage extends ConsumerWidget {
                           gutter: gutter,
                           hasTracks: !empty,
                           lovedCount: lovedCount,
+                          downloadedCount: downloadedCount,
                           hasMostPlayed: most.isNotEmpty,
                           genres: quickGenres,
                           onShuffleLibrary: () => actions.playContext(
@@ -149,6 +158,7 @@ class HomePage extends ConsumerWidget {
                             const PlayContextDto.loved(),
                             shuffle: true,
                           ),
+                          onOpenDownloads: () => openDownloads(context),
                           onPlayMostPlayed: () =>
                               actions.playRows(most, shuffle: true),
                           onPlayGenre: (name) => actions.playContext(
@@ -200,13 +210,16 @@ class HomePage extends ConsumerWidget {
                               ),
                             if (recentAlbums.isNotEmpty)
                               AlbumShelf(
-                                title: l10n.recentlyAdded,
+                                key: const ValueKey('home.recent-albums-shelf'),
+                                title: l10n.arb.homeRecentlyAddedAlbums,
                                 albums: recentAlbums,
-                              )
-                            else if (recent.isNotEmpty)
-                              TrackShelf(
-                                title: l10n.recentlyAdded,
+                              ),
+                            if (recent.isNotEmpty)
+                              CompactTrackShelf(
+                                key: const ValueKey('home.recent-songs-shelf'),
+                                title: l10n.arb.homeRecentlyAddedSongs,
                                 tracks: recent,
+                                trailing: trackShelfActions(recent),
                               ),
                             if (most.isNotEmpty)
                               TrackShelf(
@@ -647,10 +660,12 @@ class HomeQuickMixStrip extends StatelessWidget {
     required this.gutter,
     required this.hasTracks,
     required this.lovedCount,
+    this.downloadedCount = 0,
     required this.hasMostPlayed,
     required this.genres,
     required this.onShuffleLibrary,
     required this.onPlayLoved,
+    this.onOpenDownloads,
     required this.onPlayMostPlayed,
     required this.onPlayGenre,
   });
@@ -658,16 +673,19 @@ class HomeQuickMixStrip extends StatelessWidget {
   final double gutter;
   final bool hasTracks;
   final int lovedCount;
+  final int downloadedCount;
   final bool hasMostPlayed;
   final List<GenreCountDto> genres;
   final VoidCallback onShuffleLibrary;
   final VoidCallback onPlayLoved;
+  final VoidCallback? onOpenDownloads;
   final VoidCallback onPlayMostPlayed;
   final ValueChanged<String> onPlayGenre;
 
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
+    final colors = context.lekisColors;
     final items = <Widget>[
       if (hasTracks)
         _QuickMixCapsule(
@@ -681,6 +699,14 @@ class HomeQuickMixStrip extends StatelessWidget {
           icon: Icons.favorite_rounded,
           label: l10n.quickLiked,
           onTap: onPlayLoved,
+        ),
+      if (downloadedCount > 0 && onOpenDownloads != null)
+        _QuickMixCapsule(
+          key: const ValueKey('home.quick-downloaded'),
+          icon: Icons.offline_pin_rounded,
+          iconColorOverride: colors.aurora,
+          label: '${l10n.arb.homeQuickDownloaded} · $downloadedCount',
+          onTap: onOpenDownloads!,
         ),
       if (hasMostPlayed)
         _QuickMixCapsule(
@@ -719,16 +745,19 @@ class HomeQuickMixStrip extends StatelessWidget {
 
 class _QuickMixCapsule extends StatelessWidget {
   const _QuickMixCapsule({
+    super.key,
     required this.icon,
     required this.label,
     required this.onTap,
     this.accent = false,
+    this.iconColorOverride,
   });
 
   final IconData icon;
   final String label;
   final VoidCallback onTap;
   final bool accent;
+  final Color? iconColorOverride;
 
   @override
   Widget build(BuildContext context) {
@@ -737,7 +766,8 @@ class _QuickMixCapsule extends StatelessWidget {
     final fg = accent
         ? theme.colorScheme.onSecondaryContainer
         : theme.colorScheme.onSurface;
-    final iconColor = accent ? fg : colors.onSurfaceVariant;
+    final iconColor =
+        iconColorOverride ?? (accent ? fg : colors.onSurfaceVariant);
     final minHeight = UiProfile.current.isMobile
         ? 44.0
         : LekisSizes.buttonHeightDesktop;

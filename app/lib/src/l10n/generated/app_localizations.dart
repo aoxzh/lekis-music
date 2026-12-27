@@ -14292,6 +14292,78 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Collapse {name}'**
   String folderCollapseAction(String name);
+
+  /// Tooltip and semantics label for the inline scroll-to-seek pill on synced lyrics.
+  ///
+  /// In en, this message translates to:
+  /// **'Seek to {timestamp}'**
+  String nowPlayingSeekToLyricLine(String timestamp);
+
+  /// Tooltip for the lyrics toolbar toggle that opens the inline ±0.5s timing offset bar.
+  ///
+  /// In en, this message translates to:
+  /// **'Lyrics timing offset'**
+  String get nowPlayingLyricsTimingOffset;
+
+  /// Home shelf header for recently added albums.
+  ///
+  /// In en, this message translates to:
+  /// **'Recently Added Albums'**
+  String get homeRecentlyAddedAlbums;
+
+  /// Home compact shelf header for recently added songs.
+  ///
+  /// In en, this message translates to:
+  /// **'Recently Added Songs'**
+  String get homeRecentlyAddedSongs;
+
+  /// Home quick-entry pill label for opening downloaded offline tracks.
+  ///
+  /// In en, this message translates to:
+  /// **'Downloaded'**
+  String get homeQuickDownloaded;
+
+  /// Batch multi-select toolbar button to select all tracks in the current list.
+  ///
+  /// In en, this message translates to:
+  /// **'Select All'**
+  String get librarySelectAll;
+
+  /// Batch multi-select toolbar button to deselect all currently selected tracks.
+  ///
+  /// In en, this message translates to:
+  /// **'Deselect All'**
+  String get libraryDeselectAll;
+
+  /// Toast shown when Select All reaches the single-batch limit on a very large list.
+  ///
+  /// In en, this message translates to:
+  /// **'Selected the first {count} songs (batch limit)'**
+  String libraryBatchSelectCapped(int count);
+
+  /// Toast shown after batch-favoriting selected tracks.
+  ///
+  /// In en, this message translates to:
+  /// **'Added {count} songs to favorites'**
+  String libraryBatchFavorited(int count);
+
+  /// Toast shown after batch-unfavoriting selected tracks.
+  ///
+  /// In en, this message translates to:
+  /// **'Removed {count} songs from favorites'**
+  String libraryBatchUnfavorited(int count);
+
+  /// Toast shown after enqueueing selected tracks for offline download.
+  ///
+  /// In en, this message translates to:
+  /// **'Queued {count} songs for offline download'**
+  String libraryBatchQueuedDownloads(int count);
+
+  /// Toast shown when batch download finds all selected tracks are already local or downloaded.
+  ///
+  /// In en, this message translates to:
+  /// **'Selected songs are already available offline'**
+  String get libraryBatchAlreadyDownloaded;
 }
 
 class _AppLocalizationsDelegate

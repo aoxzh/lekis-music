@@ -22,6 +22,8 @@ import 'package:lekis/src/theme/theme.dart';
 import 'package:lekis/src/widgets/lekis_slider.dart';
 import 'package:material_ui/material_ui.dart';
 
+part 'lyrics_offset_controls.dart';
+
 /// Lyrics for [trackId]: the Apple Music-style classic view (default), the
 /// opt-in word-by-word stage, plain text, or an empty state.
 ///
@@ -257,6 +259,30 @@ class _LyricsToolbarOverlay extends ConsumerStatefulWidget {
 
 class _LyricsToolbarOverlayState extends ConsumerState<_LyricsToolbarOverlay> {
   bool _singBarOpen = false;
+  late bool _offsetBarOpen = widget.showOffsetBar;
+
+  @override
+  void didUpdateWidget(covariant _LyricsToolbarOverlay oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.showOffsetBar != widget.showOffsetBar) {
+      _offsetBarOpen = widget.showOffsetBar;
+      if (_offsetBarOpen) _singBarOpen = false;
+    }
+  }
+
+  void _toggleSingBar() {
+    setState(() {
+      _singBarOpen = !_singBarOpen;
+      if (_singBarOpen) _offsetBarOpen = false;
+    });
+  }
+
+  void _toggleOffsetBar() {
+    setState(() {
+      _offsetBarOpen = !_offsetBarOpen;
+      if (_offsetBarOpen) _singBarOpen = false;
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -270,6 +296,20 @@ class _LyricsToolbarOverlayState extends ConsumerState<_LyricsToolbarOverlay> {
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 360),
               child: const _LyricsSingSliderBar(),
+            ),
+          ),
+          const SizedBox(height: LekisSpacing.xs),
+        ],
+        if (_offsetBarOpen && widget.hasLyrics && widget.synced) ...[
+          Align(
+            alignment: AlignmentDirectional.centerEnd,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: AlignmentDirectional.centerEnd,
+              child: _LyricsOffsetBar(
+                trackId: widget.trackId,
+                offsetMs: widget.offsetMs,
+              ),
             ),
           ),
           const SizedBox(height: LekisSpacing.xs),
@@ -296,8 +336,7 @@ class _LyricsToolbarOverlayState extends ConsumerState<_LyricsToolbarOverlay> {
                       if (widget.hasLyrics) ...[
                         _LyricsSingButton(
                           expanded: _singBarOpen,
-                          onPressed: () =>
-                              setState(() => _singBarOpen = !_singBarOpen),
+                          onPressed: _toggleSingBar,
                         ),
                         const SizedBox(width: LekisSpacing.xs),
                         _LyricsShareButton(
@@ -313,13 +352,12 @@ class _LyricsToolbarOverlayState extends ConsumerState<_LyricsToolbarOverlay> {
                           active: widget.aiActive,
                         ),
                       ],
-                      if (widget.hasLyrics &&
-                          widget.showOffsetBar &&
-                          widget.synced) ...[
+                      if (widget.hasLyrics && widget.synced) ...[
                         const SizedBox(width: LekisSpacing.xs),
-                        _LyricsOffsetBar(
-                          trackId: widget.trackId,
+                        _LyricsOffsetToggleButton(
                           offsetMs: widget.offsetMs,
+                          expanded: _offsetBarOpen,
+                          onPressed: _toggleOffsetBar,
                         ),
                       ],
                     ],
@@ -345,17 +383,19 @@ class _LyricsSingButton extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.lekisColors;
     final surface = context.lekisSurface;
+    final theme = Theme.of(context);
     final amount = ref.watch(vocalReductionProvider);
     final active = amount > VocalReductionNotifier.activeThreshold;
+    final highlighted = active || expanded;
 
     return Material(
-      color: (active || expanded)
-          ? colors.accentSoft.withValues(alpha: 0.92)
+      color: highlighted
+          ? Color.alphaBlend(colors.accentSoft, colors.surfaceElevated)
           : colors.surfaceElevated.withValues(alpha: 0.90),
       elevation: 0,
       shape: StadiumBorder(
         side: BorderSide(
-          color: (active || expanded)
+          color: highlighted
               ? colors.accent.withValues(alpha: 0.55)
               : (surface.onMedia ? surface.panelBorder : colors.outline),
         ),
@@ -368,7 +408,9 @@ class _LyricsSingButton extends ConsumerWidget {
         icon: Icon(
           active ? Icons.mic_off_rounded : Icons.mic_none_rounded,
           size: 16,
-          color: (active || expanded) ? colors.accent : colors.onSurfaceVariant,
+          color: highlighted
+              ? theme.colorScheme.onSecondaryContainer
+              : colors.onSurfaceVariant,
         ),
       ),
     );
@@ -595,96 +637,6 @@ class _LyricsSourceBadge extends StatelessWidget {
               color: colors.onSurfaceVariant,
             ),
           ),
-        ),
-      ),
-    );
-  }
-}
-
-/// Small always-available offset control over synced lyrics: nudge the
-/// timestamps without opening the lyrics editor.
-class _LyricsOffsetBar extends ConsumerWidget {
-  const _LyricsOffsetBar({required this.trackId, required this.offsetMs});
-
-  final int trackId;
-  final int offsetMs;
-
-  Future<void> _set(BuildContext context, WidgetRef ref, int next) async {
-    final value = next.clamp(-60000, 60000);
-    try {
-      await core.setLyricsOffset(trackId: trackId, offsetMs: value);
-      ref.invalidate(lyricsProvider(trackId));
-    } catch (e) {
-      if (!context.mounted) return;
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          SnackBar(
-            content: Text(
-              context.l10n.arb.nowPlayingFailedToAdjustLyricsOffset(
-                describeCoreErrorDetail(e),
-              ),
-            ),
-          ),
-        );
-    }
-  }
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final colors = context.lekisColors;
-    final theme = Theme.of(context);
-    final seconds = (offsetMs / 1000).toStringAsFixed(1);
-    final label = '${offsetMs >= 0 ? '+' : ''}${seconds}s';
-    final l10n = context.l10n;
-    final surface = context.lekisSurface;
-    return Material(
-      color: colors.surfaceElevated.withValues(alpha: 0.90),
-      elevation: 0,
-      shape: StadiumBorder(
-        side: BorderSide(
-          color: surface.onMedia ? surface.panelBorder : colors.outline,
-        ),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: LekisSpacing.xxs),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            IconButton(
-              tooltip: l10n.arb.nowPlayingLyricsN0N5sEarlier,
-              style: LekisButtonStyles.compactIcon(context),
-              onPressed: offsetMs >= 60000
-                  ? null
-                  : () => _set(context, ref, offsetMs + 500),
-              icon: const Icon(Icons.fast_rewind_rounded),
-            ),
-            SizedBox(
-              width: 48,
-              child: Text(
-                label,
-                textAlign: TextAlign.center,
-                style: theme.textTheme.labelSmall?.copyWith(
-                  color: theme.colorScheme.onSurface,
-                  fontFeatures: LekisText.tabularFigures,
-                ),
-              ),
-            ),
-            IconButton(
-              tooltip: l10n.arb.nowPlayingLyricsN0N5sLater,
-              style: LekisButtonStyles.compactIcon(context),
-              onPressed: offsetMs <= -60000
-                  ? null
-                  : () => _set(context, ref, offsetMs - 500),
-              icon: const Icon(Icons.fast_forward_rounded),
-            ),
-            IconButton(
-              tooltip: l10n.arb.nowPlayingResetLyricsOffset,
-              style: LekisButtonStyles.compactIcon(context),
-              onPressed: offsetMs == 0 ? null : () => _set(context, ref, 0),
-              icon: const Icon(Icons.restart_alt_rounded),
-            ),
-          ],
         ),
       ),
     );

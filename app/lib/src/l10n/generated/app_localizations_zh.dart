@@ -7923,6 +7923,52 @@ class AppLocalizationsZh extends AppLocalizations {
   String folderCollapseAction(String name) {
     return '收起 $name';
   }
+
+  @override
+  String nowPlayingSeekToLyricLine(String timestamp) {
+    return '跳转到 $timestamp';
+  }
+
+  @override
+  String get nowPlayingLyricsTimingOffset => '歌词时间偏移';
+
+  @override
+  String get homeRecentlyAddedAlbums => '最近添加专辑';
+
+  @override
+  String get homeRecentlyAddedSongs => '最近添加歌曲';
+
+  @override
+  String get homeQuickDownloaded => '已下载';
+
+  @override
+  String get librarySelectAll => '全选';
+
+  @override
+  String get libraryDeselectAll => '取消全选';
+
+  @override
+  String libraryBatchSelectCapped(int count) {
+    return '已选中前 $count 首歌曲（达到单次批量上限）';
+  }
+
+  @override
+  String libraryBatchFavorited(int count) {
+    return '已将 $count 首歌曲加入喜欢';
+  }
+
+  @override
+  String libraryBatchUnfavorited(int count) {
+    return '已将 $count 首歌曲移出喜欢';
+  }
+
+  @override
+  String libraryBatchQueuedDownloads(int count) {
+    return '已将 $count 首歌曲加入离线下载队列';
+  }
+
+  @override
+  String get libraryBatchAlreadyDownloaded => '所选歌曲均已离线可用';
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).
@@ -15848,4 +15894,50 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String folderCollapseAction(String name) {
     return '收合 $name';
   }
+
+  @override
+  String nowPlayingSeekToLyricLine(String timestamp) {
+    return '跳轉到 $timestamp';
+  }
+
+  @override
+  String get nowPlayingLyricsTimingOffset => '歌詞時間偏移';
+
+  @override
+  String get homeRecentlyAddedAlbums => '最近新增專輯';
+
+  @override
+  String get homeRecentlyAddedSongs => '最近新增歌曲';
+
+  @override
+  String get homeQuickDownloaded => '已下載';
+
+  @override
+  String get librarySelectAll => '全選';
+
+  @override
+  String get libraryDeselectAll => '取消全選';
+
+  @override
+  String libraryBatchSelectCapped(int count) {
+    return '已選取前 $count 首歌曲（達單次批次上限）';
+  }
+
+  @override
+  String libraryBatchFavorited(int count) {
+    return '已將 $count 首歌曲加入最愛';
+  }
+
+  @override
+  String libraryBatchUnfavorited(int count) {
+    return '已將 $count 首歌曲移出最愛';
+  }
+
+  @override
+  String libraryBatchQueuedDownloads(int count) {
+    return '已將 $count 首歌曲加入離線下載佇列';
+  }
+
+  @override
+  String get libraryBatchAlreadyDownloaded => '所選歌曲均已離線可用';
 }

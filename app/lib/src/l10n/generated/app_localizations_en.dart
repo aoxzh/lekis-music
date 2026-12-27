@@ -8344,4 +8344,51 @@ class AppLocalizationsEn extends AppLocalizations {
   String folderCollapseAction(String name) {
     return 'Collapse $name';
   }
+
+  @override
+  String nowPlayingSeekToLyricLine(String timestamp) {
+    return 'Seek to $timestamp';
+  }
+
+  @override
+  String get nowPlayingLyricsTimingOffset => 'Lyrics timing offset';
+
+  @override
+  String get homeRecentlyAddedAlbums => 'Recently Added Albums';
+
+  @override
+  String get homeRecentlyAddedSongs => 'Recently Added Songs';
+
+  @override
+  String get homeQuickDownloaded => 'Downloaded';
+
+  @override
+  String get librarySelectAll => 'Select All';
+
+  @override
+  String get libraryDeselectAll => 'Deselect All';
+
+  @override
+  String libraryBatchSelectCapped(int count) {
+    return 'Selected the first $count songs (batch limit)';
+  }
+
+  @override
+  String libraryBatchFavorited(int count) {
+    return 'Added $count songs to favorites';
+  }
+
+  @override
+  String libraryBatchUnfavorited(int count) {
+    return 'Removed $count songs from favorites';
+  }
+
+  @override
+  String libraryBatchQueuedDownloads(int count) {
+    return 'Queued $count songs for offline download';
+  }
+
+  @override
+  String get libraryBatchAlreadyDownloaded =>
+      'Selected songs are already available offline';
 }

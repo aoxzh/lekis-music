@@ -2359,5 +2359,17 @@
   "paneResizeFolderTreeHint": "調整資料夾樹寬度（按兩下重設）",
   "paneResizeContextPanelHint": "調整右側面板寬度（按兩下重設）",
   "folderExpandAction": "展開 {name}",
-  "folderCollapseAction": "收合 {name}"
+  "folderCollapseAction": "收合 {name}",
+  "nowPlayingSeekToLyricLine": "跳轉到 {timestamp}",
+  "nowPlayingLyricsTimingOffset": "歌詞時間偏移",
+  "homeRecentlyAddedAlbums": "最近新增專輯",
+  "homeRecentlyAddedSongs": "最近新增歌曲",
+  "homeQuickDownloaded": "已下載",
+  "librarySelectAll": "全選",
+  "libraryDeselectAll": "取消全選",
+  "libraryBatchSelectCapped": "已選取前 {count} 首歌曲（達單次批次上限）",
+  "libraryBatchFavorited": "已將 {count} 首歌曲加入最愛",
+  "libraryBatchUnfavorited": "已將 {count} 首歌曲移出最愛",
+  "libraryBatchQueuedDownloads": "已將 {count} 首歌曲加入離線下載佇列",
+  "libraryBatchAlreadyDownloaded": "所選歌曲均已離線可用"
 }

@@ -8011,4 +8011,50 @@ class AppLocalizationsJa extends AppLocalizations {
   String folderCollapseAction(String name) {
     return '$name を折りたたむ';
   }
+
+  @override
+  String nowPlayingSeekToLyricLine(String timestamp) {
+    return '$timestamp にシーク';
+  }
+
+  @override
+  String get nowPlayingLyricsTimingOffset => '歌詞タイミング調整';
+
+  @override
+  String get homeRecentlyAddedAlbums => '最近追加したアルバム';
+
+  @override
+  String get homeRecentlyAddedSongs => '最近追加した曲';
+
+  @override
+  String get homeQuickDownloaded => 'ダウンロード済み';
+
+  @override
+  String get librarySelectAll => 'すべて選択';
+
+  @override
+  String get libraryDeselectAll => '選択を解除';
+
+  @override
+  String libraryBatchSelectCapped(int count) {
+    return '先頭 $count 曲を選択しました（一括選択上限）';
+  }
+
+  @override
+  String libraryBatchFavorited(int count) {
+    return '$count 曲をお気に入りに追加しました';
+  }
+
+  @override
+  String libraryBatchUnfavorited(int count) {
+    return '$count 曲をお気に入りから削除しました';
+  }
+
+  @override
+  String libraryBatchQueuedDownloads(int count) {
+    return '$count 曲をオフラインダウンロードに追加しました';
+  }
+
+  @override
+  String get libraryBatchAlreadyDownloaded => '選択した曲はすでにオフラインで利用できます';
 }

@@ -5315,5 +5315,78 @@
         "type": "String"
       }
     }
+  },
+  "nowPlayingSeekToLyricLine": "Seek to {timestamp}",
+  "@nowPlayingSeekToLyricLine": {
+    "description": "Tooltip and semantics label for the inline scroll-to-seek pill on synced lyrics.",
+    "placeholders": {
+      "timestamp": {
+        "type": "String"
+      }
+    }
+  },
+  "nowPlayingLyricsTimingOffset": "Lyrics timing offset",
+  "@nowPlayingLyricsTimingOffset": {
+    "description": "Tooltip for the lyrics toolbar toggle that opens the inline ±0.5s timing offset bar."
+  },
+  "homeRecentlyAddedAlbums": "Recently Added Albums",
+  "@homeRecentlyAddedAlbums": {
+    "description": "Home shelf header for recently added albums."
+  },
+  "homeRecentlyAddedSongs": "Recently Added Songs",
+  "@homeRecentlyAddedSongs": {
+    "description": "Home compact shelf header for recently added songs."
+  },
+  "homeQuickDownloaded": "Downloaded",
+  "@homeQuickDownloaded": {
+    "description": "Home quick-entry pill label for opening downloaded offline tracks."
+  },
+  "librarySelectAll": "Select All",
+  "@librarySelectAll": {
+    "description": "Batch multi-select toolbar button to select all tracks in the current list."
+  },
+  "libraryDeselectAll": "Deselect All",
+  "@libraryDeselectAll": {
+    "description": "Batch multi-select toolbar button to deselect all currently selected tracks."
+  },
+  "libraryBatchSelectCapped": "Selected the first {count} songs (batch limit)",
+  "@libraryBatchSelectCapped": {
+    "description": "Toast shown when Select All reaches the single-batch limit on a very large list.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "libraryBatchFavorited": "Added {count} songs to favorites",
+  "@libraryBatchFavorited": {
+    "description": "Toast shown after batch-favoriting selected tracks.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "libraryBatchUnfavorited": "Removed {count} songs from favorites",
+  "@libraryBatchUnfavorited": {
+    "description": "Toast shown after batch-unfavoriting selected tracks.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "libraryBatchQueuedDownloads": "Queued {count} songs for offline download",
+  "@libraryBatchQueuedDownloads": {
+    "description": "Toast shown after enqueueing selected tracks for offline download.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "libraryBatchAlreadyDownloaded": "Selected songs are already available offline",
+  "@libraryBatchAlreadyDownloaded": {
+    "description": "Toast shown when batch download finds all selected tracks are already local or downloaded."
   }
 }

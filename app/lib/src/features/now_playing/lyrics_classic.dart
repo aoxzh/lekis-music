@@ -17,6 +17,7 @@ import 'dart:async';
 import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart' show PointerScrollEvent;
 import 'package:flutter/physics.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -25,10 +26,12 @@ import 'package:lekis/src/features/now_playing/lyrics_parser.dart';
 import 'package:lekis/src/features/now_playing/lyrics_ruby.dart';
 import 'package:lekis/src/features/now_playing/now_playing_route.dart';
 import 'package:lekis/src/features/player/player_providers.dart';
+import 'package:lekis/src/l10n/app_l10n.dart';
 import 'package:lekis/src/theme/theme.dart';
 import 'package:material_ui/material_ui.dart';
 
 part 'lyrics_classic_karaoke.dart';
+part 'lyrics_classic_scroll_seek.dart';
 
 /// Where the active line sits, as a fraction of the viewport height.
 const double _activeLineAnchor = 0.24;
@@ -118,6 +121,7 @@ class ClassicLyrics extends ConsumerStatefulWidget {
 class _ClassicLyricsState extends ConsumerState<ClassicLyrics>
     with SingleTickerProviderStateMixin {
   final _scroll = ScrollController();
+  final _viewportKey = GlobalKey();
   final _contentKey = GlobalKey();
   final _introKey = GlobalKey();
   late List<GlobalKey> _lineKeys = _keysFor(widget.lyrics);
@@ -125,9 +129,15 @@ class _ClassicLyricsState extends ConsumerState<ClassicLyrics>
     vsync: this,
   )..addListener(_onSpringTick);
 
+  /// Line index currently closest to the vertical center while the user
+  /// manually scrolls the lyrics list. Kept in a [ValueNotifier] so the
+  /// scroll-to-seek guide updates smoothly without rebuilding the lyrics column.
+  final ValueNotifier<int?> _focusedLine = ValueNotifier<int?>(null);
+
   /// Active item: -1 = intro dots (or nothing yet), otherwise a line index.
   int? _active;
   bool _userScrolling = false;
+  bool _programmaticScroll = false;
   Timer? _resumeTimer;
 
   static List<GlobalKey> _keysFor(ParsedLyrics l) =>
@@ -148,24 +158,37 @@ class _ClassicLyricsState extends ConsumerState<ClassicLyrics>
     super.didUpdateWidget(old);
     if (old.lyrics != widget.lyrics) {
       _lineKeys = _keysFor(widget.lyrics);
-      // 换了一份歌词（例如在线补全 / 手动编辑）：下一帧重新跟随当前句，
-      // 否则会停在旧歌词的滚动位置。
+      // 换了一份歌词（例如在线补全 / 手动编辑 / 偏移调整）：取消手动浏览状态并
+      // 下一帧重新跟随当前句，否则会停在旧歌词的滚动位置。
+      _resumeTimer?.cancel();
+      _userScrolling = false;
       _active = null;
+      _focusedLine.value = null;
     }
   }
 
   @override
   void dispose() {
     _resumeTimer?.cancel();
+    _focusedLine.dispose();
     _spring.dispose();
     _scroll.dispose();
     super.dispose();
   }
 
+  void _jumpProgrammatically(double offset) {
+    _programmaticScroll = true;
+    try {
+      _scroll.jumpTo(offset);
+    } finally {
+      _programmaticScroll = false;
+    }
+  }
+
   void _onSpringTick() {
     if (!_scroll.hasClients || _userScrolling) return;
     final pos = _scroll.position;
-    _scroll.jumpTo(
+    _jumpProgrammatically(
       _spring.value.clamp(pos.minScrollExtent, pos.maxScrollExtent),
     );
   }
@@ -193,7 +216,7 @@ class _ClassicLyricsState extends ConsumerState<ClassicLyrics>
     target = target.clamp(pos.minScrollExtent, pos.maxScrollExtent);
     if (!animate) {
       _spring.stop();
-      _scroll.jumpTo(target);
+      _jumpProgrammatically(target);
       return;
     }
     final velocity = _spring.isAnimating ? _spring.velocity : 0.0;
@@ -208,19 +231,90 @@ class _ClassicLyricsState extends ConsumerState<ClassicLyrics>
     );
   }
 
-  bool _onScrollNotification(ScrollNotification n) {
-    if (n is ScrollStartNotification && n.dragDetails != null) {
-      _spring.stop();
-      _resumeTimer?.cancel();
+  int? _findCenteredLineIndex() {
+    final viewportBox =
+        _viewportKey.currentContext?.findRenderObject() as RenderBox?;
+    if (viewportBox == null || !viewportBox.attached || !viewportBox.hasSize) {
+      return null;
+    }
+    final centerY = viewportBox.size.height * 0.5;
+    int? bestIndex;
+    var bestDistance = double.infinity;
+    final lines = widget.lyrics.lines;
+    for (var i = 0; i < lines.length && i < _lineKeys.length; i++) {
+      if (lines[i].isInstrumental) continue;
+      final box = _lineKeys[i].currentContext?.findRenderObject() as RenderBox?;
+      if (box == null || !box.attached || !box.hasSize) continue;
+      final topLeft = box.localToGlobal(Offset.zero, ancestor: viewportBox);
+      final lineCenterY = topLeft.dy + box.size.height * 0.5;
+      final distance = (lineCenterY - centerY).abs();
+      if (distance < bestDistance) {
+        bestDistance = distance;
+        bestIndex = i;
+      }
+    }
+    return bestIndex;
+  }
+
+  void _updateFocusedLine() {
+    if (!mounted || !_userScrolling) return;
+    final next = _findCenteredLineIndex();
+    if (next != null && _focusedLine.value != next) {
+      _focusedLine.value = next;
+    }
+  }
+
+  void _scheduleResume() {
+    _resumeTimer?.cancel();
+    _resumeTimer = Timer(_resumeFollowAfter, () {
+      if (!mounted) return;
+      setState(() => _userScrolling = false);
+      _focusedLine.value = null;
+      _follow(_active ?? -1);
+    });
+  }
+
+  void _beginUserScroll({bool scheduleResume = false}) {
+    _spring.stop();
+    _resumeTimer?.cancel();
+    if (!_userScrolling) {
       // Browsing by hand: drop the depth blur so every line is readable.
-      if (!_userScrolling) setState(() => _userScrolling = true);
+      setState(() => _userScrolling = true);
+    }
+    _updateFocusedLine();
+    if (scheduleResume) {
+      _scheduleResume();
+    }
+  }
+
+  void _seekToLine(int index) {
+    if (index < 0 || index >= widget.lyrics.lines.length) return;
+    final targetMs = widget.lyrics.lines[index].startMs;
+    _resumeTimer?.cancel();
+    _spring.stop();
+    if (_userScrolling) {
+      setState(() => _userScrolling = false);
+    }
+    _focusedLine.value = null;
+    ref.read(playerActionsProvider).seek(targetMs);
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => mounted ? _follow(index, animate: !widget.lowPower) : null,
+    );
+  }
+
+  bool _onScrollNotification(ScrollNotification n) {
+    if (_programmaticScroll) return false;
+    if (n is ScrollStartNotification && n.dragDetails != null) {
+      _beginUserScroll(scheduleResume: false);
+    } else if (n is ScrollUpdateNotification) {
+      if (!_userScrolling && n.dragDetails != null) {
+        _beginUserScroll(scheduleResume: false);
+      } else if (_userScrolling) {
+        _updateFocusedLine();
+      }
     } else if (n is ScrollEndNotification && _userScrolling) {
-      _resumeTimer?.cancel();
-      _resumeTimer = Timer(_resumeFollowAfter, () {
-        if (!mounted) return;
-        setState(() => _userScrolling = false);
-        _follow(_active ?? -1);
-      });
+      _updateFocusedLine();
+      _scheduleResume();
     }
     return false;
   }
@@ -247,7 +341,6 @@ class _ClassicLyricsState extends ConsumerState<ClassicLyrics>
       );
     });
 
-    final actions = ref.read(playerActionsProvider);
     // No depth blur while Now Playing is still flying in / out: every
     // blurred line is an offscreen layer re-rendered each frame.
     final blurOn =
@@ -260,56 +353,88 @@ class _ClassicLyricsState extends ConsumerState<ClassicLyrics>
         final h = constraints.maxHeight.isFinite
             ? constraints.maxHeight
             : MediaQuery.sizeOf(context).height;
-        return NotificationListener<ScrollNotification>(
-          onNotification: _onScrollNotification,
-          child: _edgeFade(
-            child: SingleChildScrollView(
-              controller: _scroll,
-              padding: EdgeInsets.only(
-                top: h * _activeLineAnchor,
-                bottom: h * (1 - _activeLineAnchor),
-                left: _horizontalPadding,
-                right: _horizontalPadding,
-              ),
-              child: Align(
-                alignment: Alignment.topLeft,
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(maxWidth: _lineWidth),
-                  // 弹簧滚动每帧只改偏移：内容自成一层，不必重绘。
-                  child: RepaintBoundary(
-                    child: Column(
-                      key: _contentKey,
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        if (_hasIntro)
-                          _InterludeDots(
-                            key: _introKey,
-                            style: widget.style,
-                            active: active < 0,
-                            startMs: 0,
-                            endMs: lyrics.lines.first.startMs,
+        return Listener(
+          onPointerSignal: (event) {
+            if (event is PointerScrollEvent &&
+                event.scrollDelta.dy != 0 &&
+                _scroll.hasClients &&
+                _scroll.position.maxScrollExtent > 0) {
+              _beginUserScroll(scheduleResume: true);
+              WidgetsBinding.instance.addPostFrameCallback(
+                (_) => _updateFocusedLine(),
+              );
+            }
+          },
+          child: Stack(
+            key: _viewportKey,
+            fit: StackFit.expand,
+            children: [
+              NotificationListener<ScrollNotification>(
+                onNotification: _onScrollNotification,
+                child: _edgeFade(
+                  child: SingleChildScrollView(
+                    controller: _scroll,
+                    padding: EdgeInsets.only(
+                      top: h * _activeLineAnchor,
+                      bottom: h * (1 - _activeLineAnchor),
+                      left: _horizontalPadding,
+                      right: _horizontalPadding,
+                    ),
+                    child: Align(
+                      alignment: Alignment.topLeft,
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(maxWidth: _lineWidth),
+                        // 弹簧滚动每帧只改偏移：内容自成一层，不必重绘。
+                        child: RepaintBoundary(
+                          child: Column(
+                            key: _contentKey,
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              if (_hasIntro)
+                                _InterludeDots(
+                                  key: _introKey,
+                                  style: widget.style,
+                                  active: active < 0,
+                                  startMs: 0,
+                                  endMs: lyrics.lines.first.startMs,
+                                ),
+                              for (var i = 0; i < lyrics.lines.length; i++)
+                                _LyricLineTile(
+                                  key: _lineKeys[i],
+                                  line: lyrics.lines[i],
+                                  nextStartMs: i + 1 < lyrics.lines.length
+                                      ? lyrics.lines[i + 1].startMs
+                                      : null,
+                                  style: widget.style,
+                                  // Before the first line, distances count from the
+                                  // intro so the opening lines read as "upcoming".
+                                  distance: i - active,
+                                  blur: blurOn,
+                                  lowPower: widget.lowPower,
+                                  onTap: () => _seekToLine(i),
+                                ),
+                            ],
                           ),
-                        for (var i = 0; i < lyrics.lines.length; i++)
-                          _LyricLineTile(
-                            key: _lineKeys[i],
-                            line: lyrics.lines[i],
-                            nextStartMs: i + 1 < lyrics.lines.length
-                                ? lyrics.lines[i + 1].startMs
-                                : null,
-                            style: widget.style,
-                            // Before the first line, distances count from the
-                            // intro so the opening lines read as "upcoming".
-                            distance: i - active,
-                            blur: blurOn,
-                            lowPower: widget.lowPower,
-                            onTap: () => actions.seek(lyrics.lines[i].startMs),
-                          ),
-                      ],
+                        ),
+                      ),
                     ),
                   ),
                 ),
               ),
-            ),
+              Positioned.fill(
+                child: Align(
+                  alignment: Alignment.center,
+                  child: _ScrollSeekGuide(
+                    visible: _userScrolling,
+                    focusedLine: _focusedLine,
+                    lines: lyrics.lines,
+                    horizontalPadding: _horizontalPadding,
+                    lowPower: widget.lowPower,
+                    onSeek: _seekToLine,
+                  ),
+                ),
+              ),
+            ],
           ),
         );
       },

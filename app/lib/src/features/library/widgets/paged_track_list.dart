@@ -1,6 +1,8 @@
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lekis/src/features/downloads/downloads_providers.dart';
+import 'package:lekis/src/features/library/library_actions.dart';
 import 'package:lekis/src/features/library/library_providers.dart';
 import 'package:lekis/src/features/library/tag_editor_dialog.dart';
 import 'package:lekis/src/features/library/widgets/alphabet_index_bar.dart';
@@ -53,50 +55,287 @@ class PagedTrackList extends ConsumerStatefulWidget {
 }
 
 class _PagedTrackListState extends ConsumerState<PagedTrackList> {
+  static const int _batchSelectCap = 2000;
+
   final _controller = ScrollController();
-  final Set<int> _selected = <int>{};
+  final Map<int, TrackRowDto> _selected = <int, TrackRowDto>{};
+  bool _allSelected = false;
+  bool _batchBusy = false;
+  int _batchOpId = 0;
+  Completer<void>? _pendingPageWait;
+
+  void _cancelPendingPageWait() {
+    final wait = _pendingPageWait;
+    _pendingPageWait = null;
+    if (wait != null && !wait.isCompleted) {
+      wait.complete();
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant PagedTrackList oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.list != widget.list) {
+      _selected.clear();
+      _allSelected = false;
+      _batchBusy = false;
+      _batchOpId++;
+      _cancelPendingPageWait();
+    }
+  }
 
   @override
   void dispose() {
+    _cancelPendingPageWait();
     _controller.dispose();
     super.dispose();
   }
 
-  void _toggleSelected(int trackId) {
+  void _toggleSelected(TrackRowDto row) {
     setState(() {
-      if (!_selected.add(trackId)) _selected.remove(trackId);
+      if (_selected.containsKey(row.id)) {
+        _selected.remove(row.id);
+        _allSelected = false;
+      } else {
+        _selected[row.id] = row;
+      }
     });
   }
 
   void _clearSelection() {
     if (_selected.isEmpty) return;
-    setState(_selected.clear);
+    setState(() {
+      _selected.clear();
+      _allSelected = false;
+    });
   }
 
-  void _onRowTap(int index, int trackId) {
+  void _onRowTap(int index, TrackRowDto row) {
     if (_selected.isNotEmpty) {
-      _toggleSelected(trackId);
+      _toggleSelected(row);
     } else {
       _play(index);
     }
   }
 
+  bool get _isAllSelected {
+    if (_selected.isEmpty) return false;
+    if (_allSelected) return true;
+    final total = widget.list.itemCount;
+    return total > 0 && _selected.length >= total;
+  }
+
+  void _showSnack(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  Future<({List<TrackRowDto> items, bool truncated})> _collectTracksUpTo(
+    PagedList<TrackRowDto> list,
+    int limit,
+  ) async {
+    final out = <TrackRowDto>[];
+    final seen = <int>{};
+    var index = 0;
+    while (out.length < limit) {
+      if (!mounted || widget.list != list || list.error != null) break;
+      if (index >= list.itemCount) break;
+      TrackRowDto? row;
+      try {
+        row = list.itemAt(index);
+      } on FlutterError {
+        break;
+      }
+      if (row == null) {
+        // Wait for PagedList to finish loading the requested page, tolerating
+        // unrelated notifications (e.g. _probeTotal or adjacent prefetches)
+        // and safe against disposal if the caller swaps lists mid-flight.
+        final deadline = DateTime.now().add(const Duration(seconds: 5));
+        for (var waits = 0; waits < 8 && row == null; waits++) {
+          final remaining = deadline.difference(DateTime.now());
+          if (remaining <= Duration.zero) break;
+          final completer = Completer<void>();
+          _pendingPageWait = completer;
+          void onChange() {
+            if (!completer.isCompleted) completer.complete();
+          }
+
+          try {
+            list.addListener(onChange);
+          } on FlutterError {
+            _pendingPageWait = null;
+            break;
+          }
+          try {
+            await completer.future.timeout(remaining, onTimeout: () {});
+          } finally {
+            if (identical(_pendingPageWait, completer)) {
+              _pendingPageWait = null;
+            }
+            try {
+              list.removeListener(onChange);
+            } on FlutterError {
+              // The previous PagedList was disposed while awaiting.
+            }
+          }
+          if (!mounted || widget.list != list || list.error != null) break;
+          if (index >= list.itemCount) break;
+          try {
+            row = list.itemAt(index);
+          } on FlutterError {
+            break;
+          }
+        }
+      }
+      if (row == null) break;
+      if (seen.add(row.id)) out.add(row);
+      index++;
+    }
+    final truncated =
+        mounted &&
+        widget.list == list &&
+        out.length >= limit &&
+        list.itemCount > out.length;
+    return (items: out, truncated: truncated);
+  }
+
+  Future<void> _toggleSelectAll() async {
+    if (_batchBusy) return;
+    if (_isAllSelected) {
+      _clearSelection();
+      return;
+    }
+    final list = widget.list;
+    final opId = ++_batchOpId;
+    setState(() => _batchBusy = true);
+    try {
+      final result = await _collectTracksUpTo(list, _batchSelectCap);
+      if (!mounted || widget.list != list || _batchOpId != opId) return;
+      setState(() {
+        _selected
+          ..clear()
+          ..addEntries(result.items.map((r) => MapEntry(r.id, r)));
+        _allSelected = _selected.isNotEmpty;
+      });
+      if (result.truncated) {
+        _showSnack(
+          context.l10n.arb.libraryBatchSelectCapped(result.items.length),
+        );
+      }
+    } catch (e) {
+      if (mounted && widget.list == list && _batchOpId == opId) {
+        _showSnack(describeCoreError(e));
+      }
+    } finally {
+      if (mounted && _batchOpId == opId) {
+        setState(() => _batchBusy = false);
+      }
+    }
+  }
+
+  bool _allSelectedLoved(Map<int, bool> overrides) {
+    if (_selected.isEmpty) return false;
+    return _selected.values.every((row) => overrides[row.id] ?? row.loved);
+  }
+
+  Future<void> _batchToggleFavorite() async {
+    if (_batchBusy || _selected.isEmpty) return;
+    final overrides = ref.read(lovedOverridesProvider);
+    final rows = _selected.values.toList(growable: false);
+    final targetLoved = !_allSelectedLoved(overrides);
+    final toUpdate = [
+      for (final row in rows)
+        if ((overrides[row.id] ?? row.loved) != targetLoved) row.id,
+    ];
+    final ids = toUpdate.isEmpty ? [for (final row in rows) row.id] : toUpdate;
+    final opId = ++_batchOpId;
+    setState(() => _batchBusy = true);
+    var succeeded = 0;
+    var failed = 0;
+    try {
+      final actions = ref.read(libraryActionsProvider);
+      const chunkSize = 16;
+      for (var i = 0; i < ids.length; i += chunkSize) {
+        if (!mounted || _batchOpId != opId) return;
+        final chunk = ids.skip(i).take(chunkSize);
+        final results = await Future.wait([
+          for (final id in chunk) actions.setLoved(id, targetLoved),
+        ]);
+        if (!mounted || _batchOpId != opId) return;
+        for (final ok in results) {
+          if (ok) {
+            succeeded++;
+          } else {
+            failed++;
+          }
+        }
+      }
+      if (!mounted || _batchOpId != opId) return;
+      final arb = context.l10n.arb;
+      if (succeeded > 0) {
+        _showSnack(
+          targetLoved
+              ? arb.libraryBatchFavorited(succeeded)
+              : arb.libraryBatchUnfavorited(succeeded),
+        );
+        if (failed == 0) _clearSelection();
+      } else if (failed > 0) {
+        _showSnack(arb.libraryFailedToUpdateFavoritePlease);
+      }
+    } finally {
+      if (mounted && _batchOpId == opId) {
+        setState(() => _batchBusy = false);
+      }
+    }
+  }
+
+  Future<void> _batchDownload() async {
+    if (_batchBusy || _selected.isEmpty) return;
+    final ids = _selected.keys.toList(growable: false);
+    final opId = ++_batchOpId;
+    setState(() => _batchBusy = true);
+    try {
+      final queued = await ref
+          .read(downloadsProvider.notifier)
+          .downloadTracks(ids);
+      if (!mounted || _batchOpId != opId) return;
+      final arb = context.l10n.arb;
+      _showSnack(
+        queued > 0
+            ? arb.libraryBatchQueuedDownloads(queued)
+            : arb.libraryBatchAlreadyDownloaded,
+      );
+      _clearSelection();
+    } catch (e) {
+      if (!mounted || _batchOpId != opId) return;
+      _showSnack(
+        context.l10n.arb.downloadsDownloadFailedDetail(describeCoreError(e)),
+      );
+    } finally {
+      if (mounted && _batchOpId == opId) {
+        setState(() => _batchBusy = false);
+      }
+    }
+  }
+
   Future<void> _editSelectedTags() async {
-    final ids = _selected.toList(growable: false);
+    final ids = _selected.keys.toList(growable: false);
     if (ids.isEmpty) return;
     await showBatchTagEditor(context, trackIds: ids);
     if (mounted) _clearSelection();
   }
 
   void _queueSelected(QueuePlacement where) {
-    final ids = _selected.toList(growable: false);
+    final ids = _selected.keys.toList(growable: false);
     if (ids.isEmpty) return;
     queueTracks(context, ids, where: where);
     _clearSelection();
   }
 
   Future<void> _addSelectedToPlaylist() async {
-    final ids = _selected.toList(growable: false);
+    final ids = _selected.keys.toList(growable: false);
     if (ids.isEmpty) return;
     final added = await showAddTracksToPlaylistSheet(
       context,
@@ -179,9 +418,9 @@ class _PagedTrackListState extends ConsumerState<PagedTrackList> {
             track: row,
             onlinePlugin: widget.pluginId != null,
             pluginId: widget.pluginId,
-            selected: _selected.contains(row.id),
-            onTap: () => _onRowTap(i, row.id),
-            onLongPress: () => _toggleSelected(row.id),
+            selected: _selected.containsKey(row.id),
+            onTap: () => _onRowTap(i, row),
+            onLongPress: () => _toggleSelected(row),
           );
         },
       ),
@@ -203,7 +442,7 @@ class _PagedTrackListState extends ConsumerState<PagedTrackList> {
                     scrollEndPadding(context) +
                     (_selected.isEmpty
                         ? 0
-                        : LekisSizes.touchTargetMin + LekisSpacing.xl),
+                        : LekisSizes.touchTargetMin * 2 + LekisSpacing.xl),
               ),
             ),
           ],
@@ -211,6 +450,14 @@ class _PagedTrackListState extends ConsumerState<PagedTrackList> {
       ),
     );
     final flatChrome = _selected.isNotEmpty || showIndex;
+    final arb = context.l10n.arb;
+    final colors = context.lekisColors;
+    final lovedOverrides = _selected.isEmpty
+        ? const <int, bool>{}
+        : ref.watch(lovedOverridesProvider);
+    final allLoved = _allSelectedLoved(lovedOverrides);
+    final allSelected = _isAllSelected;
+
     return Stack(
       children: [
         Positioned.fill(child: content),
@@ -242,6 +489,7 @@ class _PagedTrackListState extends ConsumerState<PagedTrackList> {
               child: Align(
                 alignment: Alignment.bottomCenter,
                 child: LekisGlassCapsule(
+                  key: const ValueKey('paged-track-list.batch-toolbar'),
                   radius: LekisRadius.lg,
                   child: Material(
                     type: MaterialType.transparency,
@@ -250,40 +498,131 @@ class _PagedTrackListState extends ConsumerState<PagedTrackList> {
                         horizontal: LekisSpacing.md,
                         vertical: LekisSpacing.sm,
                       ),
-                      child: Wrap(
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        alignment: WrapAlignment.center,
-                        spacing: LekisSpacing.sm,
-                        runSpacing: LekisSpacing.xs,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
                         children: [
-                          Text(
-                            context.l10n.arb.librarySelected(_selected.length),
-                            style: Theme.of(context).textTheme.bodyMedium,
+                          Wrap(
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            alignment: WrapAlignment.center,
+                            spacing: LekisSpacing.xs,
+                            runSpacing: LekisSpacing.xs,
+                            children: [
+                              Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: LekisSpacing.xs,
+                                ),
+                                child: Text(
+                                  arb.librarySelected(_selected.length),
+                                  style: Theme.of(context).textTheme.labelLarge
+                                      ?.copyWith(
+                                        fontWeight: FontWeight.w600,
+                                        fontFeatures: LekisText.tabularFigures,
+                                      ),
+                                ),
+                              ),
+                              TextButton.icon(
+                                key: const ValueKey(
+                                  'paged-track-list.select-all',
+                                ),
+                                onPressed: _batchBusy ? null : _toggleSelectAll,
+                                icon: Icon(
+                                  allSelected
+                                      ? Icons.deselect_rounded
+                                      : Icons.done_all_rounded,
+                                  size: 18,
+                                ),
+                                label: Text(
+                                  allSelected
+                                      ? arb.libraryDeselectAll
+                                      : arb.librarySelectAll,
+                                ),
+                              ),
+                              TextButton(
+                                key: const ValueKey(
+                                  'paged-track-list.clear-selection',
+                                ),
+                                onPressed: _batchBusy ? null : _clearSelection,
+                                child: Text(arb.libraryClear),
+                              ),
+                            ],
                           ),
-                          TextButton(
-                            onPressed: _clearSelection,
-                            child: Text(context.l10n.arb.libraryClear),
-                          ),
-                          OutlinedButton.icon(
-                            onPressed: () =>
-                                _queueSelected(QueuePlacement.next),
-                            icon: const Icon(Icons.queue_play_next_rounded),
-                            label: Text(QueueStrings.playNext),
-                          ),
-                          OutlinedButton.icon(
-                            onPressed: () => _queueSelected(QueuePlacement.end),
-                            icon: const Icon(Icons.add_to_queue_rounded),
-                            label: Text(QueueStrings.addToQueue),
-                          ),
-                          OutlinedButton.icon(
-                            onPressed: _addSelectedToPlaylist,
-                            icon: const Icon(Icons.playlist_add_rounded),
-                            label: Text(context.l10n.arb.homeAddToPlaylist),
-                          ),
-                          FilledButton.icon(
-                            onPressed: _editSelectedTags,
-                            icon: const Icon(Icons.edit_note_rounded),
-                            label: Text(context.l10n.arb.libraryBatchEditTags),
+                          const SizedBox(height: LekisSpacing.xs),
+                          Wrap(
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            alignment: WrapAlignment.center,
+                            spacing: LekisSpacing.sm,
+                            runSpacing: LekisSpacing.xs,
+                            children: [
+                              OutlinedButton.icon(
+                                key: const ValueKey(
+                                  'paged-track-list.batch-favorite',
+                                ),
+                                onPressed: _batchBusy
+                                    ? null
+                                    : _batchToggleFavorite,
+                                icon: Icon(
+                                  allLoved
+                                      ? Icons.favorite_rounded
+                                      : Icons.favorite_border_rounded,
+                                  color: allLoved ? colors.accent : null,
+                                ),
+                                label: Text(
+                                  allLoved
+                                      ? arb.libraryUnlike
+                                      : arb.libraryLike,
+                                ),
+                              ),
+                              OutlinedButton.icon(
+                                key: const ValueKey(
+                                  'paged-track-list.batch-download',
+                                ),
+                                onPressed: _batchBusy ? null : _batchDownload,
+                                icon: const Icon(
+                                  Icons.download_for_offline_outlined,
+                                ),
+                                label: Text(arb.downloadsDownload),
+                              ),
+                              OutlinedButton.icon(
+                                key: const ValueKey(
+                                  'paged-track-list.batch-play-next',
+                                ),
+                                onPressed: _batchBusy
+                                    ? null
+                                    : () => _queueSelected(QueuePlacement.next),
+                                icon: const Icon(Icons.queue_play_next_rounded),
+                                label: Text(QueueStrings.playNext),
+                              ),
+                              OutlinedButton.icon(
+                                key: const ValueKey(
+                                  'paged-track-list.batch-add-queue',
+                                ),
+                                onPressed: _batchBusy
+                                    ? null
+                                    : () => _queueSelected(QueuePlacement.end),
+                                icon: const Icon(Icons.add_to_queue_rounded),
+                                label: Text(QueueStrings.addToQueue),
+                              ),
+                              OutlinedButton.icon(
+                                key: const ValueKey(
+                                  'paged-track-list.batch-add-playlist',
+                                ),
+                                onPressed: _batchBusy
+                                    ? null
+                                    : _addSelectedToPlaylist,
+                                icon: const Icon(Icons.playlist_add_rounded),
+                                label: Text(arb.homeAddToPlaylist),
+                              ),
+                              FilledButton.icon(
+                                key: const ValueKey(
+                                  'paged-track-list.batch-edit-tags',
+                                ),
+                                onPressed: _batchBusy
+                                    ? null
+                                    : _editSelectedTags,
+                                icon: const Icon(Icons.edit_note_rounded),
+                                label: Text(arb.libraryBatchEditTags),
+                              ),
+                            ],
                           ),
                         ],
                       ),
