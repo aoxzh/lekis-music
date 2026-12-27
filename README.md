@@ -6,7 +6,7 @@
 
 **Open-Source, Cross-Platform Local & NAS Hi-Fi Music Player — Zero Server Required**
 
-[![Release](https://img.shields.io/badge/Release-v1.7.0-6E5BF0.svg)](https://github.com/aoxzh/lekis-music/releases/latest)
+[![Release](https://img.shields.io/badge/Release-v1.8.0-6E5BF0.svg)](https://github.com/aoxzh/lekis-music/releases/latest)
 [![License: MPL-2.0](https://img.shields.io/badge/License-MPL--2.0-3B82F6.svg)](LICENSE)
 [![Core: Rust](https://img.shields.io/badge/Core-Rust-F97316.svg)](core/)
 [![UI: Flutter](https://img.shields.io/badge/UI-Flutter-02569B.svg)](app/)
@@ -26,8 +26,8 @@
 <tr>
 <td width="50%" valign="top">
 
-### Zero-Server NAS, Recursive Folder Queueing & VLC-Style Auto-Scan
-Stream directly from **Local folders, SMB, WebDAV, NFSv3, SFTP, and DLNA/UPnP MediaServers** with **on-demand remote file browsing & instant streaming** (no mandatory full-drive scan), **recursive folder subtree play / Play Next / Add to Queue**, **VLC-style proactive local music auto-scan** on startup, **cross-platform Default Audio Player & Open-With** for **17 audio formats** (`.mp3`, `.flac`, `.m4a`, `.wav`, `.ogg`, `.opus`, `.dsf`, etc.), desktop **drag-and-drop**, LAN auto-discovery, Home Wi-Fi failover, and **`.lekis/index` shared scan indexes**.
+### Zero-Server NAS, Hierarchical Folder Tree & VLC-Style Auto-Scan
+Stream directly from **Local folders, SMB, WebDAV, NFSv3, SFTP, and DLNA/UPnP MediaServers** with **on-demand remote file browsing & instant streaming** (no mandatory full-drive scan), an **always-visible hierarchical folder tree & recursive subtree queueing**, **natural numeric sorting** (+ Release Year / File Modified), **VLC-style proactive local music auto-scan** on startup, **cross-platform Default Audio Player & Open-With** for **17 audio formats** (`.mp3`, `.flac`, `.m4a`, `.wav`, `.ogg`, `.opus`, `.dsf`, etc.), desktop **drag-and-drop**, LAN auto-discovery, Home Wi-Fi failover, and **`.lekis/index` shared scan indexes**.
 
 </td>
 <td width="50%" valign="top">
@@ -41,13 +41,13 @@ First-class client for **OpenSubsonic (Navidrome, Gonic), Jellyfin, Emby, and Pl
 <td width="50%" valign="top">
 
 ### Audiophile Rust Audio Engine, Sing DSP & Signal Path
-Native decoding (**FLAC, ALAC, WAV, AIFF, Opus, Ogg, MP3, AAC / HE-AAC, APE, TTA, DSD/DoP, CUE**), sample-accurate **gapless**, **Windows WASAPI Exclusive**, **Linux ALSA direct**, **macOS CoreAudio (Beta)**, **Android USB DAC bit-perfect output** (Android 14+ HAL + pure-Rust `usbfs` UAC1/UAC2), **Audio Signal Path & Song Credits Inspector**, **real-time Vocal Attenuation (Sing)**, background **EBU R128 loudness scan** + ReplayGain Auto anti-clipping, pure-Rust **WSOLA** speed (0.5×–3.0×), and 10-band GEQ / PEQ.
+Native decoding (**FLAC, ALAC, WAV, AIFF, Opus, Ogg, MP3, AAC / HE-AAC, APE, TTA, DSD/DoP, CUE**), sample-accurate **gapless** with **unplayable-track auto-skip**, **Windows WASAPI Exclusive**, **Linux ALSA direct**, **macOS CoreAudio (Beta)**, **Android USB DAC bit-perfect output** (Android 14+ HAL + pure-Rust `usbfs` UAC1/UAC2), **Audio Signal Path & Song Credits Inspector**, **real-time Vocal Attenuation (Sing)**, background **EBU R128 loudness scan** + ReplayGain Auto anti-clipping, pure-Rust **WSOLA** speed (0.5×–3.0×), and 10-band GEQ / PEQ with **9 Sound-Style & 10 Headphone AutoEQ presets**.
 
 </td>
 <td width="50%" valign="top">
 
-### Desktop Craft: Mini Player, Command Palette & Lyrics
-Ground-up redesigned **album-tinted Desktop Mini Player** (unobstructed cover/panorama mode, Love/Mute/scrub bar, floating Volume HUD), **`Ctrl+K` / `⌘+K` Quick Command Palette** & **`Ctrl+/`** shortcuts sheet, **Auto-Play on Startup**, custom sleep timer (1–480 min), zero-key **artwork & word-by-word karaoke lyrics** (with **Windows Direct2D / Linux GTK3 / macOS floating lyrics** & **`F11` Fullscreen Stage**), opt-in **AI lyrics translation**, and **4-language UI** (EN / 简 / 繁 / 日本語).
+### Desktop Craft: Resizable Panes, Linux Chrome & Scroll-to-Seek Lyrics
+**Resizable split panes** (sidebar, folder tree, right queue/lyrics panel) & **automatic last-view restoration**, integrated **Linux CSD window chrome & uniform CJK typography**, album-tinted **Desktop Mini Player**, **`Ctrl+K` / `⌘+K` Quick Command Palette**, **Lyrics Scroll-to-Seek & instant `±0.5s` offset toggle**, **Visual Genre Cards**, **Recently Added Songs & batch favorite/download**, **Play History cleanup**, zero-key **artwork & word-by-word karaoke lyrics** (**Windows Direct2D / Linux GTK3 / macOS floating lyrics** & **`F11` Fullscreen Stage**), opt-in **AI lyrics translation**, and **4-language UI** (EN / 简 / 繁 / 日本語).
 
 </td>
 </tr>
@@ -105,17 +105,17 @@ Licensed under **MPL-2.0**. No accounts, no ads, no telemetry, no Google Play Se
 <a id="installation"></a>
 <a id="platforms"></a>
 
-## Installation (v1.7.0)
+## Installation (v1.8.0)
 
 All release artifacts are built automatically by GitHub Actions with verifiable `SHA256SUMS.txt`.
 
 | Platform | Status | Download / Package Manager |
 |---|---|---|
-| **Windows** (10/11 x64) | **v1.7.0 Stable** | [Installer EXE / Portable ZIP](https://github.com/aoxzh/lekis-music/releases/latest) · **WinGet** (`aoxzh.LekisMusic`) |
-| **Android** (8.0+, arm64 · Phone / Tablet / Car) | **v1.7.0 Stable** | [Signed APK](https://github.com/aoxzh/lekis-music/releases/latest) (Android Auto, Car Mode & Default Audio Open-With; no Google Play Services) |
-| **Linux** (x86_64) | **v1.7.0 Stable** | [`x86_64.AppImage`](https://github.com/aoxzh/lekis-music/releases/latest) · **`.deb`** · **`.rpm`** · `.tar.gz` |
-| **macOS** (Apple Silicon) | **v1.7.0 Beta** | [DMG / ZIP](https://github.com/aoxzh/lekis-music/releases/latest) *(CoreAudio auto sample-rate & Carbon hotkeys are Beta)* |
-| **`lekis-node`** (Headless NAS Hub) | **v1.7.0 Stable** | [Linux / macOS / Windows binaries](https://github.com/aoxzh/lekis-music/releases/latest) · `ghcr.io/aoxzh/lekis-node:latest` (`amd64` / `arm64`) |
+| **Windows** (10/11 x64) | **v1.8.0 Stable** | [Installer EXE / Portable ZIP](https://github.com/aoxzh/lekis-music/releases/latest) · **WinGet** (`aoxzh.LekisMusic`) |
+| **Android** (8.0+, arm64 · Phone / Tablet / Car) | **v1.8.0 Stable** | [Signed APK](https://github.com/aoxzh/lekis-music/releases/latest) (Android Auto, Car Mode & Default Audio Open-With; no Google Play Services) |
+| **Linux** (x86_64) | **v1.8.0 Stable** | [`x86_64.AppImage`](https://github.com/aoxzh/lekis-music/releases/latest) · **`.deb`** · **`.rpm`** · `.tar.gz` |
+| **macOS** (Apple Silicon) | **v1.8.0 Beta** | [DMG / ZIP](https://github.com/aoxzh/lekis-music/releases/latest) *(CoreAudio auto sample-rate & Carbon hotkeys are Beta)* |
+| **`lekis-node`** (Headless NAS Hub) | **v1.8.0 Stable** | [Linux / macOS / Windows binaries](https://github.com/aoxzh/lekis-music/releases/latest) · `ghcr.io/aoxzh/lekis-node:latest` (`amd64` / `arm64`) |
 
 ```powershell
 winget install aoxzh.LekisMusic

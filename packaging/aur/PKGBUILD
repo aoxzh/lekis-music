@@ -1,6 +1,6 @@
 # Maintainer: aoxzh <aoxzh@users.noreply.github.com>
 pkgname=lekis-bin
-pkgver=1.7.0
+pkgver=1.8.0
 pkgrel=1
 pkgdesc="Hi-Fi music player for local libraries, NAS shares, and media servers (Rust core + Flutter UI)"
 arch=('x86_64')
@@ -26,11 +26,11 @@ source=(
   "dev.lekis.lekis.appdata.xml::https://raw.githubusercontent.com/aoxzh/lekis-music/v${pkgver}/packaging/linux/dev.lekis.lekis.appdata.xml"
   "dev.lekis.lekis.png::https://raw.githubusercontent.com/aoxzh/lekis-music/v${pkgver}/app/assets/brand/mark.png"
 )
-# Replace 'SKIP' with the lekis-1.7.0-linux-x64.tar.gz SHA-256 from v1.7.0 SHA256SUMS.txt before pushing to AUR.
+# Replace 'SKIP' with the lekis-1.8.0-linux-x64.tar.gz SHA-256 from v1.8.0 SHA256SUMS.txt before pushing to AUR.
 sha256sums=(
   'SKIP'
   '3f99104a7153970af620fb8e10756d50e81423a2be3d04fd635f74586efebdbb'
-  'e81e4e452e99e995bdf08a445fc46ba2ea4b2663207864c602a80624e9a396cf'
+  '1e00132f7759c719aca5619de56a123c3b173232cde10e85c0622c116f79bd9f'
   'a98f7e774b487a13781d36c370437522ad603c631222cff5a28cd0fe6dacae80'
 )
 

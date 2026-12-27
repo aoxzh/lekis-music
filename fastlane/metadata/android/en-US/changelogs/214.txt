@@ -1,0 +1,3 @@
+- Desktop ergonomics (#23): resizable split panes, always-visible hierarchical folder tree, and last-view restoration on launch
+- Linux visual polish (uniform CJK sans-serif typography, integrated dark CSD titlebar, HiDPI non-wrapping timestamps)
+- Lyrics Scroll-to-Seek & instant ±0.5s offset, visual genre cards, Home recently added songs & batch favorite/download, auto-skip unplayable, 9 sound-style EQ presets, natural numeric + release year/file modified sort, and play history cleanup
