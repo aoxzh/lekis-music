@@ -1,0 +1,3 @@
+- Fix Linux integrated titlebar turning grey and losing the close button when hovering caption controls (#23)
+- Fix saved audio output device (e.g. USB DAC) and exclusive mode showing System Default on restart until clicking Refresh, and auto-reconnect offline DACs on refresh (#23)
+- Fix disconnected output device blank dropdown, backup import output/theme sync, folder tree guide repaint on pane resize, scroll-seek CurvedAnimation disposal, and direct-close session saving
