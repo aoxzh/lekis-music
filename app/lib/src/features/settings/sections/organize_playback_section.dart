@@ -349,6 +349,21 @@ class _PlaybackSection extends ConsumerWidget {
         ? sleepState.displayLabel
         : kind.label;
 
+    final deviceChoices = [
+      SettingsChoice<String?>(null, SettingsStrings.systemDefault),
+      for (final d in output.devices)
+        SettingsChoice<String?>(
+          d.id,
+          d.isDefault ? SettingsStrings.defaultSuffix(d.name) : d.name,
+        ),
+      if (output.selectedDeviceId != null &&
+          !output.devices.any((d) => d.id == output.selectedDeviceId))
+        SettingsChoice<String?>(
+          output.selectedDeviceId,
+          output.selectedDeviceId!,
+        ),
+    ];
+
     return SettingsSection(
       title: SettingsStrings.playback,
       children: [
@@ -366,14 +381,7 @@ class _PlaybackSection extends ConsumerWidget {
               ),
               const SizedBox(width: LekisSpacing.xs),
             ],
-            choices: [
-              SettingsChoice<String?>(null, SettingsStrings.systemDefault),
-              for (final d in output.devices)
-                SettingsChoice<String?>(
-                  d.id,
-                  d.isDefault ? SettingsStrings.defaultSuffix(d.name) : d.name,
-                ),
-            ],
+            choices: deviceChoices,
             onChanged: (id) =>
                 settingsGuard(context, () => notifier.selectDevice(id)),
           )
@@ -400,16 +408,7 @@ class _PlaybackSection extends ConsumerWidget {
                     value: output.selectedDeviceId,
                     onChanged: (id) =>
                         settingsGuard(context, () => notifier.selectDevice(id)),
-                    choices: [
-                      SettingsChoice(null, SettingsStrings.systemDefault),
-                      for (final d in output.devices)
-                        SettingsChoice(
-                          d.id,
-                          d.isDefault
-                              ? SettingsStrings.defaultSuffix(d.name)
-                              : d.name,
-                        ),
-                    ],
+                    choices: deviceChoices,
                   ),
           ),
         SettingsSwitchTile(

@@ -45,7 +45,7 @@ class _ScrollSeekGuideState extends State<_ScrollSeekGuide>
     value: widget.visible ? 1.0 : 0.0,
   )..addStatusListener(_onFadeStatus);
 
-  late final Animation<double> _curvedFade = CurvedAnimation(
+  late final CurvedAnimation _curvedFade = CurvedAnimation(
     parent: _fade,
     curve: Curves.easeOutCubic,
     reverseCurve: Curves.easeInCubic,
@@ -98,6 +98,7 @@ class _ScrollSeekGuideState extends State<_ScrollSeekGuide>
   void dispose() {
     widget.focusedLine.removeListener(_onFocusedChange);
     _fade.removeStatusListener(_onFadeStatus);
+    _curvedFade.dispose();
     _fade.dispose();
     super.dispose();
   }

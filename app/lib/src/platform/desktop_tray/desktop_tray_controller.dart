@@ -301,6 +301,7 @@ class DesktopTrayController {
     final settings = _ref.read(desktopTraySettingsProvider);
     if (!settings.trayEnabled || !settings.closeToTray || _trayIcon == null) {
       // Closing the window is the only way out when there is no tray icon.
+      unawaited(_ref.read(playbackSessionProvider).saveNow());
       unawaited(_ref.read(lastViewPersistenceProvider).saveNow());
       return;
     }

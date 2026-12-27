@@ -893,6 +893,94 @@ void main() {
       );
       expect(calls.where((c) => c.method == 'setTaskbarLabels'), isEmpty);
     });
+
+    testWidgets(
+      'hovering close/minimize/maximize inside MaterialApp.builder (no Overlay ancestor) shows tooltip without crashing and still closes window',
+      (tester) async {
+        final gateway = _FakeLinuxWindowGateway();
+        tester.view.physicalSize = const Size(1280, 720);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              coreEventSourceProvider.overrideWithValue(const Stream.empty()),
+              playbackProvider.overrideWith(
+                () => _FixedPlayback(const PlaybackUiState()),
+              ),
+              currentTrackProvider.overrideWith((ref) async => null),
+              currentArtworkProvider.overrideWith((ref) async => null),
+            ],
+            child: MaterialApp(
+              theme: lekisDarkTheme(),
+              // Exact production wiring in LekisApp: LinuxWindowChrome sits
+              // in MaterialApp.builder ABOVE Navigator & Overlay.
+              builder: (context, child) => LekisLocale(
+                locale: const Locale('zh', 'CN'),
+                child: LinuxWindowChrome(
+                  gateway: gateway,
+                  enabledOverride: true,
+                  child: child ?? const SizedBox.shrink(),
+                ),
+              ),
+              home: const Scaffold(body: Text('Body')),
+            ),
+          ),
+        );
+        await tester.pump();
+
+        final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+        await mouse.addPointer(location: Offset.zero);
+        addTearDown(mouse.removePointer);
+
+        // Hover over Close button past the 500 ms tooltip wait duration.
+        await mouse.moveTo(
+          tester.getCenter(find.byKey(LinuxWindowChrome.closeKey)),
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 650));
+
+        expect(tester.takeException(), isNull);
+        expect(find.byType(ErrorWidget), findsNothing);
+        expect(find.byKey(LinuxWindowChrome.hoverTooltipKey), findsOneWidget);
+        expect(find.text('关闭'), findsOneWidget);
+        // Title area stays visible (not collapsed to 0 px by an ErrorWidget).
+        expect(find.text('月兔音乐'), findsOneWidget);
+
+        // Moving to Maximize shows the hover tooltip without crashing.
+        await mouse.moveTo(
+          tester.getCenter(find.byKey(LinuxWindowChrome.maximizeKey)),
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 600));
+        expect(tester.takeException(), isNull);
+        expect(find.byType(ErrorWidget), findsNothing);
+        expect(find.text('最大化'), findsOneWidget);
+
+        // Moving to Minimize shows the hover tooltip without crashing.
+        await mouse.moveTo(
+          tester.getCenter(find.byKey(LinuxWindowChrome.minimizeKey)),
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 600));
+        expect(tester.takeException(), isNull);
+        expect(find.byType(ErrorWidget), findsNothing);
+        expect(find.text('最小化'), findsOneWidget);
+
+        // Clicking Close after hovering dismisses tooltip and closes window.
+        await mouse.moveTo(
+          tester.getCenter(find.byKey(LinuxWindowChrome.closeKey)),
+        );
+        await tester.pump(const Duration(milliseconds: 600));
+        await tester.tap(find.byKey(LinuxWindowChrome.closeKey));
+        await tester.pump();
+        expect(tester.takeException(), isNull);
+        expect(find.byType(ErrorWidget), findsNothing);
+        expect(find.byKey(LinuxWindowChrome.hoverTooltipKey), findsNothing);
+        expect(gateway.closeCalls, 1);
+      },
+    );
   });
 }
 

@@ -1,5 +1,7 @@
 // 设置页的状态：输出设备 / 模式、存在核心里的开关、关于信息。
 
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -234,6 +236,41 @@ class PlaybackOutputState {
   );
 }
 
+/// 音频输出设备与模式的核心边界（可在单元测试中替换）。
+class PlaybackOutputGateway {
+  const PlaybackOutputGateway({
+    this.playbackSnapshot = core.playbackSnapshot,
+    this.listOutputDevices = core.listOutputDevices,
+    this.setOutputDevice = _defaultSetOutputDevice,
+    this.setOutputMode = _defaultSetOutputMode,
+    this.getSetting = _defaultGetSetting,
+    this.setSetting = _defaultSetSetting,
+  });
+
+  final PlaybackSnapshotDto Function() playbackSnapshot;
+  final List<OutputDeviceDto> Function() listOutputDevices;
+  final void Function(String? deviceId) setOutputDevice;
+  final OutputModeDto Function(OutputModeDto mode) setOutputMode;
+  final Future<String?> Function(String key) getSetting;
+  final Future<void> Function(String key, String value) setSetting;
+
+  static void _defaultSetOutputDevice(String? deviceId) =>
+      core.setOutputDevice(deviceId: deviceId);
+
+  static OutputModeDto _defaultSetOutputMode(OutputModeDto mode) =>
+      core.setOutputMode(mode: mode);
+
+  static Future<String?> _defaultGetSetting(String key) =>
+      core.getSetting(key: key);
+
+  static Future<void> _defaultSetSetting(String key, String value) =>
+      core.setSetting(key: key, value: value);
+}
+
+final playbackOutputGatewayProvider = Provider<PlaybackOutputGateway>(
+  (_) => const PlaybackOutputGateway(),
+);
+
 /// 输出设备与输出模式。
 final playbackOutputProvider =
     NotifierProvider<PlaybackOutputNotifier, PlaybackOutputState>(
@@ -241,14 +278,20 @@ final playbackOutputProvider =
     );
 
 class PlaybackOutputNotifier extends Notifier<PlaybackOutputState> {
+  bool _userEdited = false;
+  int _refreshGeneration = 0;
+
+  PlaybackOutputGateway get _gateway => ref.read(playbackOutputGatewayProvider);
+
   @override
   PlaybackOutputState build() => _read();
 
   PlaybackOutputState _read() {
     try {
-      final snapshot = core.playbackSnapshot();
+      final gateway = _gateway;
+      final snapshot = gateway.playbackSnapshot();
       return PlaybackOutputState(
-        devices: core.listOutputDevices(),
+        devices: gateway.listOutputDevices(),
         selectedDeviceId: snapshot.outputDevice,
         mode: snapshot.outputMode,
       );
@@ -257,11 +300,122 @@ class PlaybackOutputNotifier extends Notifier<PlaybackOutputState> {
     }
   }
 
-  void refresh() => state = _read();
+  void refresh() {
+    final next = _read();
+    state = next;
+    // 若启动时外接 DAC 尚未就绪导致引擎停在系统默认，后续接上 DAC 并点击刷新时
+    // 自动接回之前保存的设备（仅当用户本轮未手动改选时触发）。
+    if (next.error == null &&
+        next.selectedDeviceId == null &&
+        !_userEdited &&
+        next.devices.isNotEmpty) {
+      final generation = ++_refreshGeneration;
+      unawaited(_reapplySavedIfReconnected(next.devices, generation));
+    }
+  }
+
+  Future<void> _reapplySavedIfReconnected(
+    List<OutputDeviceDto> devices,
+    int generation,
+  ) async {
+    try {
+      final gateway = _gateway;
+      final savedId = await gateway.getSetting(SettingKeys.outputDevice);
+      if (!ref.mounted || _userEdited || generation != _refreshGeneration) {
+        return;
+      }
+      if (savedId == null || savedId.isEmpty) return;
+      final device = devices.where((d) => d.id == savedId).firstOrNull;
+      if (device == null) return;
+      gateway.setOutputDevice(device.id);
+      var effectiveMode = state.mode;
+      final savedMode = await gateway.getSetting(SettingKeys.outputMode);
+      if (!ref.mounted || _userEdited || generation != _refreshGeneration) {
+        return;
+      }
+      if (savedMode == OutputModeDto.exclusive.name &&
+          device.supportsExclusive) {
+        effectiveMode = gateway.setOutputMode(OutputModeDto.exclusive);
+      }
+      adoptRestored(
+        devices: devices,
+        selectedDeviceId: device.id,
+        mode: effectiveMode,
+      );
+    } catch (_) {}
+  }
+
+  /// 同步启动恢复（或备份恢复）得到的输出设备与模式到界面状态，避免首帧缓存停在
+  /// 「跟随系统默认」直到手动刷新才更新。
+  void adoptRestored({
+    required List<OutputDeviceDto> devices,
+    required String? selectedDeviceId,
+    required OutputModeDto mode,
+    bool force = false,
+  }) {
+    if (!force && _userEdited) {
+      state = state.copyWith(devices: devices);
+      return;
+    }
+    state = PlaybackOutputState(
+      devices: devices,
+      selectedDeviceId: selectedDeviceId,
+      mode: mode,
+    );
+  }
+
+  /// 把已保存的输出设备 / 模式恢复到核心，并立即对齐 [playbackOutputProvider] 状态。
+  /// 设备当前不在线时保持系统默认且不覆盖已保存的设备 ID，失败静默。
+  Future<void> restoreSaved({bool force = false}) async {
+    try {
+      final gateway = _gateway;
+      final savedId = await gateway.getSetting(SettingKeys.outputDevice);
+      final savedMode = await gateway.getSetting(SettingKeys.outputMode);
+      if (!ref.mounted) return;
+      final devices = gateway.listOutputDevices();
+      if (!force && _userEdited) {
+        state = state.copyWith(devices: devices);
+        return;
+      }
+      final snapshot = gateway.playbackSnapshot();
+      final matched = (savedId != null && savedId.isNotEmpty)
+          ? devices.where((d) => d.id == savedId).firstOrNull
+          : null;
+
+      String? effectiveDeviceId = snapshot.outputDevice;
+      if (matched != null) {
+        gateway.setOutputDevice(matched.id);
+        effectiveDeviceId = matched.id;
+      } else if (force && (savedId == null || savedId.isEmpty)) {
+        gateway.setOutputDevice(null);
+        effectiveDeviceId = null;
+      }
+
+      var effectiveMode = snapshot.outputMode;
+      final targetDevice =
+          matched ?? devices.where((d) => d.isDefault).firstOrNull;
+      if (savedMode == OutputModeDto.exclusive.name &&
+          targetDevice?.supportsExclusive == true) {
+        effectiveMode = gateway.setOutputMode(OutputModeDto.exclusive);
+      } else if (force && savedMode == OutputModeDto.shared.name) {
+        effectiveMode = gateway.setOutputMode(OutputModeDto.shared);
+      }
+
+      adoptRestored(
+        devices: devices,
+        selectedDeviceId: effectiveDeviceId,
+        mode: effectiveMode,
+        force: force,
+      );
+    } catch (_) {}
+  }
 
   /// 切换输出设备（`null` = 跟随系统）。失败时抛出核心错误。
   Future<void> selectDevice(String? id) async {
-    core.setOutputDevice(deviceId: id);
+    final gateway = _gateway;
+    _userEdited = true;
+    _refreshGeneration++;
+    gateway.setOutputDevice(id);
     state = id == null
         ? state.copyWith(clearSelected: true)
         : state.copyWith(selectedDeviceId: id);
@@ -270,7 +424,7 @@ class PlaybackOutputNotifier extends Notifier<PlaybackOutputState> {
     if (state.mode == OutputModeDto.exclusive && !state.exclusiveSupported) {
       await setMode(OutputModeDto.shared);
     }
-    await core.setSetting(key: SettingKeys.outputDevice, value: id ?? '');
+    await gateway.setSetting(SettingKeys.outputDevice, id ?? '');
   }
 
   /// 切换输出模式。失败时抛出核心错误。
@@ -278,10 +432,13 @@ class PlaybackOutputNotifier extends Notifier<PlaybackOutputState> {
   /// 核心返回实际使用的模式（Android 上由 USB DAC 直出开关决定），界面以它为准；
   /// 请求被拒时不改写保存的设置。
   Future<void> setMode(OutputModeDto mode) async {
-    final effective = core.setOutputMode(mode: mode);
+    final gateway = _gateway;
+    _userEdited = true;
+    _refreshGeneration++;
+    final effective = gateway.setOutputMode(mode);
     state = state.copyWith(mode: effective);
     if (effective != mode) return;
-    await core.setSetting(key: SettingKeys.outputMode, value: mode.name);
+    await gateway.setSetting(SettingKeys.outputMode, mode.name);
   }
 
   /// 别处（USB DAC 直出开关）已经让核心换了模式：只同步界面。
@@ -290,13 +447,19 @@ class PlaybackOutputNotifier extends Notifier<PlaybackOutputState> {
   }
 }
 
-/// 启动时把上次保存的输出设备 / 模式交回核心（由应用外壳在核心初始化后调用）。
+/// 启动时把上次保存的输出设备 / 模式交回核心，并立即同步到 [playbackOutputProvider]。
 /// 设备已经不存在时跟随系统默认。失败静默。
-Future<void> restorePlaybackOutput() async {
+Future<void> restorePlaybackOutput([ProviderContainer? container]) async {
+  if (container != null) {
+    await container.read(playbackOutputProvider.notifier).restoreSaved();
+    return;
+  }
   try {
     final deviceId = await core.getSetting(key: SettingKeys.outputDevice);
     final devices = core.listOutputDevices();
-    final device = devices.where((d) => d.id == deviceId).firstOrNull;
+    final device = (deviceId != null && deviceId.isNotEmpty)
+        ? devices.where((d) => d.id == deviceId).firstOrNull
+        : null;
     if (device != null) core.setOutputDevice(deviceId: device.id);
     final mode = await core.getSetting(key: SettingKeys.outputMode);
     if (mode == OutputModeDto.exclusive.name &&
@@ -307,6 +470,10 @@ Future<void> restorePlaybackOutput() async {
     }
   } catch (_) {}
 }
+
+/// 在界面中（例如恢复备份后）把已保存的输出设备 / 模式重新应用到核心与界面状态。
+Future<void> restorePlaybackOutputWithRef(WidgetRef ref, {bool force = true}) =>
+    ref.read(playbackOutputProvider.notifier).restoreSaved(force: force);
 
 @immutable
 class AboutInfo {

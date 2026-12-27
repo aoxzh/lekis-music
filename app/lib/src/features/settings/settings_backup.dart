@@ -170,6 +170,8 @@ class SettingsBackupSection extends ConsumerWidget {
       );
       if (confirmed != true || !context.mounted) return;
       final report = await core.importFullBackup(rawJson: raw);
+      await restoreThemePreferenceWithRef(ref);
+      await restorePlaybackOutputWithRef(ref);
       ref.invalidate(playlistsProvider);
       ref.invalidate(playlistFoldersProvider);
       if (!context.mounted) return;
@@ -392,6 +394,10 @@ class SettingsBackupSection extends ConsumerWidget {
         ref
             .read(paneLayoutProvider.notifier)
             .adopt(PaneLayoutState.fromJsonString(paneWidths));
+      }
+      if (decoded.containsKey(SettingKeys.outputDevice) ||
+          decoded.containsKey(SettingKeys.outputMode)) {
+        await restorePlaybackOutputWithRef(ref);
       }
       if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(

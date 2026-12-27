@@ -93,7 +93,7 @@ Future<void> _startBackgroundServices(
 ) async {
   try {
     await Future.wait([
-      restorePlaybackOutput(),
+      restorePlaybackOutput(container),
       initSystemMediaSession(),
       desktopTray.initialize(),
     ]);

@@ -719,6 +719,8 @@ class _TreeGuidePainter extends CustomPainter {
   @override
   bool shouldRepaint(_TreeGuidePainter oldDelegate) =>
       depth != oldDelegate.depth ||
+      indentPerLevel != oldDelegate.indentPerLevel ||
+      startOffset != oldDelegate.startOffset ||
       color != oldDelegate.color ||
       isRtl != oldDelegate.isRtl;
 }

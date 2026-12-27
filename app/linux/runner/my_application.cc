@@ -232,6 +232,11 @@ static void window_method_call_cb(FlMethodChannel* /*channel*/,
     g_autoptr(FlValue) result =
         fl_value_new_bool(self->integrated_chrome != FALSE);
     response = FL_METHOD_RESPONSE(fl_method_success_response_new(result));
+  } else if (g_strcmp0(method, "closeWindow") == 0) {
+    if (self->window != nullptr) {
+      gtk_window_close(self->window);
+    }
+    response = FL_METHOD_RESPONSE(fl_method_success_response_new(nullptr));
   } else {
     response = FL_METHOD_RESPONSE(fl_method_not_implemented_response_new());
   }

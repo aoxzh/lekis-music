@@ -15,9 +15,11 @@
 // bspwm, dwm, etc.) or when the user opts out via `LEKIS_NATIVE_TITLEBAR=1` or
 // `LEKIS_LINUX_CSD=0`.
 
+import 'dart:async';
 import 'dart:io' show Platform;
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:window_manager/window_manager.dart';
@@ -272,11 +274,22 @@ class _NativeLinuxWindowChromeGateway implements LinuxWindowChromeGateway {
     } catch (_) {}
   }
 
+  static const MethodChannel _windowChannel = MethodChannel('lekis/window');
+
   @override
   void close() {
     try {
-      _resolve()?.close();
+      final w = _resolve();
+      if (w != null) {
+        w.close();
+        return;
+      }
     } catch (_) {}
+    unawaited(
+      _windowChannel
+          .invokeMethod<void>('closeWindow')
+          .catchError((Object _) {}),
+    );
   }
 }
 
@@ -311,6 +324,7 @@ class LinuxWindowChrome extends ConsumerStatefulWidget {
   static const Key maximizeKey = ValueKey('linux-titlebar.maximize');
   static const Key closeKey = ValueKey('linux-titlebar.close');
   static const Key frameBorderKey = ValueKey('linux-window.frame-border');
+  static const Key hoverTooltipKey = ValueKey('linux-titlebar.hover-tooltip');
 
   /// Key for an individual perimeter resize strip (used in widget tests).
   static Key resizeEdgeKey(ResizeEdge edge) =>
@@ -321,6 +335,8 @@ class LinuxWindowChrome extends ConsumerStatefulWidget {
 }
 
 class _LinuxWindowChromeState extends ConsumerState<LinuxWindowChrome> {
+  static const Duration _tooltipDelay = Duration(milliseconds: 500);
+
   late final LinuxWindowChromeGateway _gateway =
       widget.gateway ?? _NativeLinuxWindowChromeGateway();
   VoidCallback? _unlisten;
@@ -329,6 +345,10 @@ class _LinuxWindowChromeState extends ConsumerState<LinuxWindowChrome> {
   bool _focused = true;
   bool _maximized = false;
   bool _fullScreen = false;
+
+  Timer? _tooltipTimer;
+  String? _visibleTooltip;
+  double _visibleTooltipRightInset = LekisSpacing.xs;
 
   bool get _enabled =>
       widget.enabledOverride ?? shouldUseLinuxIntegratedChrome();
@@ -343,9 +363,39 @@ class _LinuxWindowChromeState extends ConsumerState<LinuxWindowChrome> {
 
   @override
   void dispose() {
+    _tooltipTimer?.cancel();
+    _tooltipTimer = null;
     _unlisten?.call();
     _unlisten = null;
     super.dispose();
+  }
+
+  void _onButtonHoverChanged(String? label, double rightInset) {
+    _tooltipTimer?.cancel();
+    _tooltipTimer = null;
+    if (label == null || _fullScreen) {
+      if (_visibleTooltip != null && mounted) {
+        setState(() => _visibleTooltip = null);
+      }
+      return;
+    }
+    if (_visibleTooltip != null) {
+      // Moving directly between adjacent caption buttons updates immediately.
+      if (mounted) {
+        setState(() {
+          _visibleTooltip = label;
+          _visibleTooltipRightInset = rightInset;
+        });
+      }
+      return;
+    }
+    _tooltipTimer = Timer(_tooltipDelay, () {
+      if (!mounted || _fullScreen) return;
+      setState(() {
+        _visibleTooltip = label;
+        _visibleTooltipRightInset = rightInset;
+      });
+    });
   }
 
   void _tryAttach() {
@@ -369,10 +419,15 @@ class _LinuxWindowChromeState extends ConsumerState<LinuxWindowChrome> {
         fullScreen == _fullScreen) {
       return;
     }
+    if (fullScreen) {
+      _tooltipTimer?.cancel();
+      _tooltipTimer = null;
+    }
     if (!notify) {
       _focused = focused;
       _maximized = maximized;
       _fullScreen = fullScreen;
+      if (fullScreen) _visibleTooltip = null;
       return;
     }
     if (!mounted) return;
@@ -380,6 +435,7 @@ class _LinuxWindowChromeState extends ConsumerState<LinuxWindowChrome> {
       _focused = focused;
       _maximized = maximized;
       _fullScreen = fullScreen;
+      if (fullScreen) _visibleTooltip = null;
     });
   }
 
@@ -483,11 +539,13 @@ class _LinuxWindowChromeState extends ConsumerState<LinuxWindowChrome> {
   Widget build(BuildContext context) {
     if (!_enabled) return widget.child;
 
+    final theme = Theme.of(context);
     final colors = context.lekisColors;
     final borderColor = _focused
         ? colors.outline
         : colors.outline.withValues(alpha: 0.48);
     final showFrameAndResize = !_fullScreen && !_maximized;
+    final tooltipText = _fullScreen ? null : _visibleTooltip;
 
     // Keep one stable `Stack -> Column -> [slot0, Expanded(child)]` structure
     // across maximize, restore, and fullscreen transitions so neither
@@ -503,10 +561,49 @@ class _LinuxWindowChromeState extends ConsumerState<LinuxWindowChrome> {
                     focused: _focused,
                     maximized: _maximized,
                     gateway: _gateway,
+                    onButtonHoverChanged: _onButtonHoverChanged,
                   ),
             Expanded(child: widget.child),
           ],
         ),
+        if (tooltipText != null)
+          Positioned(
+            top: kLinuxTitleBarHeight + 4,
+            right: _visibleTooltipRightInset,
+            child: IgnorePointer(
+              child: DecoratedBox(
+                key: LinuxWindowChrome.hoverTooltipKey,
+                decoration: BoxDecoration(
+                  color: colors.surfaceElevated,
+                  borderRadius: BorderRadius.circular(LekisRadius.xs),
+                  border: Border.all(color: colors.outline),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.28),
+                      blurRadius: 8,
+                      offset: const Offset(0, 3),
+                    ),
+                  ],
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: LekisSpacing.sm,
+                    vertical: LekisSpacing.xs,
+                  ),
+                  child: Text(
+                    tooltipText,
+                    maxLines: 1,
+                    softWrap: false,
+                    style: (theme.textTheme.labelSmall ?? LekisText.caption)
+                        .copyWith(
+                          color: theme.colorScheme.onSurface,
+                          decoration: TextDecoration.none,
+                        ),
+                  ),
+                ),
+              ),
+            ),
+          ),
         if (showFrameAndResize) ..._buildResizeEdges(),
         if (showFrameAndResize)
           Positioned.fill(
@@ -529,11 +626,13 @@ class _LinuxTitleBar extends ConsumerWidget {
     required this.focused,
     required this.maximized,
     required this.gateway,
+    required this.onButtonHoverChanged,
   });
 
   final bool focused;
   final bool maximized;
   final LinuxWindowChromeGateway gateway;
+  final void Function(String? label, double rightInset) onButtonHoverChanged;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -680,6 +779,8 @@ class _LinuxTitleBar extends ConsumerWidget {
                 tooltip: l10n.pick('最小化', 'Minimize', zhTw: '最小化', ja: '最小化'),
                 focused: focused,
                 onPressed: gateway.minimize,
+                onHoverChanged: (label) =>
+                    onButtonHoverChanged(label, LekisSpacing.xs + 68),
               ),
               _WindowControlButton(
                 key: LinuxWindowChrome.maximizeKey,
@@ -691,6 +792,8 @@ class _LinuxTitleBar extends ConsumerWidget {
                     : l10n.pick('最大化', 'Maximize', zhTw: '最大化', ja: '最大化'),
                 focused: focused,
                 onPressed: maximized ? gateway.unmaximize : gateway.maximize,
+                onHoverChanged: (label) =>
+                    onButtonHoverChanged(label, LekisSpacing.xs + 34),
               ),
               _WindowControlButton(
                 key: LinuxWindowChrome.closeKey,
@@ -699,6 +802,8 @@ class _LinuxTitleBar extends ConsumerWidget {
                 focused: focused,
                 isClose: true,
                 onPressed: gateway.close,
+                onHoverChanged: (label) =>
+                    onButtonHoverChanged(label, LekisSpacing.xs),
               ),
               const SizedBox(width: LekisSpacing.xs),
             ],
@@ -718,6 +823,7 @@ class _WindowControlButton extends StatefulWidget {
     required this.tooltip,
     required this.focused,
     required this.onPressed,
+    required this.onHoverChanged,
     this.isClose = false,
   });
 
@@ -725,6 +831,7 @@ class _WindowControlButton extends StatefulWidget {
   final String tooltip;
   final bool focused;
   final VoidCallback onPressed;
+  final ValueChanged<String?> onHoverChanged;
   final bool isClose;
 
   @override
@@ -759,44 +866,53 @@ class _WindowControlButtonState extends State<_WindowControlButton> {
       fg = scheme.onSurface.withValues(alpha: widget.focused ? 0.78 : 0.45);
     }
 
+    // Do NOT use Material [Tooltip] here: [LinuxWindowChrome] is mounted in
+    // `MaterialApp.builder` above `Navigator` (with no [Overlay] ancestor), so
+    // `Tooltip`'s `OverlayPortal` throws `No Overlay widget found` after 500 ms
+    // of hover and replaces the close button with a wide gray `ErrorWidget`.
     return Semantics(
       button: true,
       label: widget.tooltip,
-      child: Tooltip(
-        message: widget.tooltip,
-        waitDuration: const Duration(milliseconds: 500),
-        child: MouseRegion(
-          cursor: SystemMouseCursors.click,
-          onEnter: (_) => setState(() => _hovered = true),
-          onExit: (_) => setState(() {
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        onEnter: (_) {
+          setState(() => _hovered = true);
+          widget.onHoverChanged(widget.tooltip);
+        },
+        onExit: (_) {
+          setState(() {
             _hovered = false;
             _pressed = false;
-          }),
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTapDown: (_) => setState(() => _pressed = true),
-            onTapUp: (_) => setState(() => _pressed = false),
-            onTapCancel: () => setState(() => _pressed = false),
-            onTap: widget.onPressed,
-            child: SizedBox(
-              width: 34,
-              height: kLinuxTitleBarHeight,
-              child: Center(
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 110),
-                  width: 26,
-                  height: 24,
-                  decoration: BoxDecoration(
-                    color: bg,
-                    borderRadius: BorderRadius.circular(7),
-                  ),
-                  child: Center(
-                    child: CustomPaint(
-                      size: const Size.square(10),
-                      painter: _WindowControlPainter(
-                        kind: widget.kind,
-                        color: fg,
-                      ),
+          });
+          widget.onHoverChanged(null);
+        },
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTapDown: (_) {
+            setState(() => _pressed = true);
+            widget.onHoverChanged(null);
+          },
+          onTapUp: (_) => setState(() => _pressed = false),
+          onTapCancel: () => setState(() => _pressed = false),
+          onTap: widget.onPressed,
+          child: SizedBox(
+            width: 34,
+            height: kLinuxTitleBarHeight,
+            child: Center(
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 110),
+                width: 26,
+                height: 24,
+                decoration: BoxDecoration(
+                  color: bg,
+                  borderRadius: BorderRadius.circular(7),
+                ),
+                child: Center(
+                  child: CustomPaint(
+                    size: const Size.square(10),
+                    painter: _WindowControlPainter(
+                      kind: widget.kind,
+                      color: fg,
                     ),
                   ),
                 ),
