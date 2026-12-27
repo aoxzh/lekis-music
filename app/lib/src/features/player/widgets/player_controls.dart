@@ -389,7 +389,9 @@ class _SeekBarState extends ConsumerState<SeekBar> {
     if (widget.inlineTimes) {
       // Scale-aware minimum width so digits never jitter during playback and
       // never wrap to two lines (e.g. `-0:5\n6`) under HiDPI text scaling on
-      // Linux or hour-long tracks (`-1:05:23`).
+      // Linux or hour-long tracks (`-1:05:23`). When the desktop player bar is
+      // squeezed (e.g. 480–600 dp at 1.5x–2.0x text scale), cap each time slot
+      // with FittedBox(scaleDown) so the row never overflows horizontally.
       final baseSize = timeStyle?.fontSize ?? LekisType.caption.size;
       final scaledSize = MediaQuery.textScalerOf(context).scale(baseSize);
       final hasHours = duration >= 3600000;
@@ -397,26 +399,69 @@ class _SeekBarState extends ConsumerState<SeekBar> {
         LekisSpacing.xxxl,
         (scaledSize * (hasHours ? 5.2 : 4.2)).ceilToDouble(),
       );
-      return Row(
-        children: [
-          ConstrainedBox(
-            constraints: BoxConstraints(minWidth: minTimeWidth),
-            child: Align(
-              alignment: AlignmentDirectional.centerEnd,
-              child: elapsed,
-            ),
-          ),
-          const SizedBox(width: LekisSpacing.md),
-          Expanded(child: slider),
-          const SizedBox(width: LekisSpacing.md),
-          ConstrainedBox(
-            constraints: BoxConstraints(minWidth: minTimeWidth),
-            child: Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: remaining,
-            ),
-          ),
-        ],
+      return LayoutBuilder(
+        builder: (context, constraints) {
+          const minSliderWidth = 48.0;
+          final maxWidth = constraints.maxWidth;
+          final spacious =
+              !constraints.hasBoundedWidth ||
+              maxWidth >=
+                  minTimeWidth * 2 + LekisSpacing.md * 2 + minSliderWidth;
+          if (spacious) {
+            return Row(
+              children: [
+                ConstrainedBox(
+                  constraints: BoxConstraints(minWidth: minTimeWidth),
+                  child: Align(
+                    alignment: AlignmentDirectional.centerEnd,
+                    child: elapsed,
+                  ),
+                ),
+                const SizedBox(width: LekisSpacing.md),
+                Expanded(child: slider),
+                const SizedBox(width: LekisSpacing.md),
+                ConstrainedBox(
+                  constraints: BoxConstraints(minWidth: minTimeWidth),
+                  child: Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: remaining,
+                  ),
+                ),
+              ],
+            );
+          }
+          if (maxWidth < minSliderWidth + LekisSpacing.sm * 4) {
+            return slider;
+          }
+          final gap = maxWidth < 200 ? LekisSpacing.xs : LekisSpacing.sm;
+          final slotWidth = math.max(
+            0.0,
+            (maxWidth - gap * 2 - minSliderWidth) / 2,
+          );
+          return Row(
+            children: [
+              SizedBox(
+                width: slotWidth,
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: AlignmentDirectional.centerEnd,
+                  child: elapsed,
+                ),
+              ),
+              SizedBox(width: gap),
+              Expanded(child: slider),
+              SizedBox(width: gap),
+              SizedBox(
+                width: slotWidth,
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: AlignmentDirectional.centerStart,
+                  child: remaining,
+                ),
+              ),
+            ],
+          );
+        },
       );
     }
     return Column(
