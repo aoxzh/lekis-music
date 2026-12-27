@@ -749,6 +749,10 @@ pub enum TrackSort {
     RecentlyAdded,
     /// 最常播放。
     MostPlayed,
+    /// 按发行年份（新到旧，未知年份排在最后）。
+    ReleaseYear,
+    /// 按文件修改日期（最新修改在前）。
+    FileModified,
 }
 
 /// Source copies to include in a paginated track listing.

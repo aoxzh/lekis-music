@@ -379,6 +379,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   EnrichReportDto dco_decode_enrich_report_dto(dynamic raw);
 
   @protected
+  EqPresetCategoryDto dco_decode_eq_preset_category_dto(dynamic raw);
+
+  @protected
   EqualizerDto dco_decode_equalizer_dto(dynamic raw);
 
   @protected
@@ -1623,6 +1626,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   EnrichReportDto sse_decode_enrich_report_dto(SseDeserializer deserializer);
+
+  @protected
+  EqPresetCategoryDto sse_decode_eq_preset_category_dto(
+    SseDeserializer deserializer,
+  );
 
   @protected
   EqualizerDto sse_decode_equalizer_dto(SseDeserializer deserializer);
@@ -3203,6 +3211,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_enrich_report_dto(
     EnrichReportDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_eq_preset_category_dto(
+    EqPresetCategoryDto self,
     SseSerializer serializer,
   );
 

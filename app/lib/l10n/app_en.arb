@@ -5388,5 +5388,136 @@
   "libraryBatchAlreadyDownloaded": "Selected songs are already available offline",
   "@libraryBatchAlreadyDownloaded": {
     "description": "Toast shown when batch download finds all selected tracks are already local or downloaded."
+  },
+  "settingsAutoSkipUnplayable": "Auto-skip unplayable tracks",
+  "@settingsAutoSkipUnplayable": {
+    "description": "Playback setting toggle to automatically skip tracks that fail to resolve or open."
+  },
+  "settingsAutoSkipUnplayableHint": "Automatically advance to the next playable track when a file is missing or fails to open",
+  "@settingsAutoSkipUnplayableHint": {
+    "description": "Subtitle explaining the auto-skip unplayable tracks setting."
+  },
+  "playerSkippedUnplayableTrack": "Skipped unplayable track: {title}",
+  "@playerSkippedUnplayableTrack": {
+    "description": "Toast shown when playback automatically skips an unplayable track whose title is known.",
+    "placeholders": {
+      "title": {}
+    }
+  },
+  "playerSkippedUnplayableTrackGeneric": "Skipped an unplayable track",
+  "@playerSkippedUnplayableTrackGeneric": {
+    "description": "Toast shown when playback automatically skips an unplayable track without a known title."
+  },
+  "eqCategoryStyles": "Sound Styles",
+  "@eqCategoryStyles": {
+    "description": "Segmented tab label for music-genre and sound-signature equalizer presets."
+  },
+  "eqCategoryHeadphones": "Headphones",
+  "@eqCategoryHeadphones": {
+    "description": "Segmented tab label for headphone AutoEQ compensation presets."
+  },
+  "eqPresetFlat": "Flat",
+  "@eqPresetFlat": {
+    "description": "Quick reset chip label for flat 0 dB equalizer response."
+  },
+  "eqPresetPop": "Pop",
+  "@eqPresetPop": {
+    "description": "Sound-style equalizer preset name: Pop."
+  },
+  "eqPresetRock": "Rock",
+  "@eqPresetRock": {
+    "description": "Sound-style equalizer preset name: Rock."
+  },
+  "eqPresetJazz": "Jazz",
+  "@eqPresetJazz": {
+    "description": "Sound-style equalizer preset name: Jazz."
+  },
+  "eqPresetElectronic": "Electronic",
+  "@eqPresetElectronic": {
+    "description": "Sound-style equalizer preset name: Electronic."
+  },
+  "eqPresetVocal": "Vocal",
+  "@eqPresetVocal": {
+    "description": "Sound-style equalizer preset name: Vocal."
+  },
+  "eqPresetBassBoost": "Bass Boost",
+  "@eqPresetBassBoost": {
+    "description": "Sound-style equalizer preset name: Bass Boost."
+  },
+  "eqPresetClassical": "Classical",
+  "@eqPresetClassical": {
+    "description": "Sound-style equalizer preset name: Classical."
+  },
+  "eqPresetAcoustic": "Acoustic",
+  "@eqPresetAcoustic": {
+    "description": "Sound-style equalizer preset name: Acoustic."
+  },
+  "eqPresetLateNight": "Late Night",
+  "@eqPresetLateNight": {
+    "description": "Sound-style equalizer preset name: Late Night / Soft."
+  },
+  "eqStylePopDesc": "Full low-mids and crisp vocal presence for modern pop",
+  "@eqStylePopDesc": {
+    "description": "Description for the Pop equalizer style preset."
+  },
+  "eqStyleRockDesc": "Punchy drums and forward guitars with cleaner mids",
+  "@eqStyleRockDesc": {
+    "description": "Description for the Rock equalizer style preset."
+  },
+  "eqStyleJazzDesc": "Warm upright bass and smooth brass highs with instrument separation",
+  "@eqStyleJazzDesc": {
+    "description": "Description for the Jazz equalizer style preset."
+  },
+  "eqStyleElectronicDesc": "Deep sub-bass extension and sparkling synth harmonics",
+  "@eqStyleElectronicDesc": {
+    "description": "Description for the Electronic equalizer style preset."
+  },
+  "eqStyleVocalDesc": "Focused vocal clarity with tamed rumble and sibilance",
+  "@eqStyleVocalDesc": {
+    "description": "Description for the Vocal equalizer style preset."
+  },
+  "eqStyleBassBoostDesc": "Strong sub and mid-bass punch while keeping vocals clear",
+  "@eqStyleBassBoostDesc": {
+    "description": "Description for the Bass Boost equalizer style preset."
+  },
+  "eqStyleClassicalDesc": "Wide soundstage and natural string air for dynamic music",
+  "@eqStyleClassicalDesc": {
+    "description": "Description for the Classical equalizer style preset."
+  },
+  "eqStyleAcousticDesc": "Warm wooden resonance and crisp string transients",
+  "@eqStyleAcousticDesc": {
+    "description": "Description for the Acoustic equalizer style preset."
+  },
+  "eqStyleLateNightDesc": "Gentle low-volume loudness contour with softer upper mids",
+  "@eqStyleLateNightDesc": {
+    "description": "Description for the Late Night equalizer style preset."
+  },
+  "librarySortReleaseYear": "Release Year",
+  "@librarySortReleaseYear": {
+    "description": "Library sort option ordering tracks or albums by release year."
+  },
+  "librarySortFileModified": "File Modified",
+  "@librarySortFileModified": {
+    "description": "Library sort option ordering tracks or albums by file modification time."
+  },
+  "historyRemoveFromHistory": "Remove from history",
+  "@historyRemoveFromHistory": {
+    "description": "Action label to remove a single track from playback history."
+  },
+  "historyRemovedTrack": "Removed from playback history",
+  "@historyRemovedTrack": {
+    "description": "Toast confirmation after removing a track from playback history."
+  },
+  "historyClearAll": "Clear history",
+  "@historyClearAll": {
+    "description": "Action label and dialog title for clearing all playback history."
+  },
+  "historyClearAllConfirm": "Remove all tracks from playback history? Your favorites, ratings, and playlists will not be affected.",
+  "@historyClearAllConfirm": {
+    "description": "Confirmation message before clearing all playback history."
+  },
+  "historyCleared": "Playback history cleared",
+  "@historyCleared": {
+    "description": "Toast confirmation after clearing all playback history."
   }
 }

@@ -8057,4 +8057,104 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get libraryBatchAlreadyDownloaded => '選択した曲はすでにオフラインで利用できます';
+
+  @override
+  String get settingsAutoSkipUnplayable => '再生できない曲を自動でスキップ';
+
+  @override
+  String get settingsAutoSkipUnplayableHint =>
+      'ファイルが見つからない・開けないときに次の再生可能な曲へ自動で進みます';
+
+  @override
+  String playerSkippedUnplayableTrack(Object title) {
+    return '再生できない曲をスキップしました：$title';
+  }
+
+  @override
+  String get playerSkippedUnplayableTrackGeneric => '再生できない曲をスキップしました';
+
+  @override
+  String get eqCategoryStyles => 'サウンドスタイル';
+
+  @override
+  String get eqCategoryHeadphones => 'ヘッドホン';
+
+  @override
+  String get eqPresetFlat => 'フラット';
+
+  @override
+  String get eqPresetPop => 'ポップ';
+
+  @override
+  String get eqPresetRock => 'ロック';
+
+  @override
+  String get eqPresetJazz => 'ジャズ';
+
+  @override
+  String get eqPresetElectronic => 'エレクトロニック';
+
+  @override
+  String get eqPresetVocal => 'ボーカル';
+
+  @override
+  String get eqPresetBassBoost => '低音強調';
+
+  @override
+  String get eqPresetClassical => 'クラシック';
+
+  @override
+  String get eqPresetAcoustic => 'アコースティック';
+
+  @override
+  String get eqPresetLateNight => 'ナイト';
+
+  @override
+  String get eqStylePopDesc => '豊かな中低域とクリアなボーカル、現代ポップス向け';
+
+  @override
+  String get eqStyleRockDesc => '迫力あるドラムと前に出るギター、すっきりした中域';
+
+  @override
+  String get eqStyleJazzDesc => '温かみのあるベースと滑らかな金管、楽器の分離感を重視';
+
+  @override
+  String get eqStyleElectronicDesc => '深いサブベースと煌びやかなシンセ倍音、ダンス・EDM向け';
+
+  @override
+  String get eqStyleVocalDesc => 'ボーカルの明瞭さを際立たせ、低域の籠りと歯擦音を抑えます';
+
+  @override
+  String get eqStyleBassBoostDesc => '力強い低音とサブベースを増強しつつ中域の明瞭さを維持';
+
+  @override
+  String get eqStyleClassicalDesc => '広い音場と自然な弦の空気感、ダイナミクスを活かします';
+
+  @override
+  String get eqStyleAcousticDesc => '温かな胴鳴りと自然な弦の響き、フォークやアコースティック向け';
+
+  @override
+  String get eqStyleLateNightDesc => '小音量向けの等ラウドネス補正と耳当たりを抑えた柔らかな中高域';
+
+  @override
+  String get librarySortReleaseYear => 'リリース年';
+
+  @override
+  String get librarySortFileModified => 'ファイル更新日時';
+
+  @override
+  String get historyRemoveFromHistory => '再生履歴から削除';
+
+  @override
+  String get historyRemovedTrack => '再生履歴から削除しました';
+
+  @override
+  String get historyClearAll => '履歴をすべて消去';
+
+  @override
+  String get historyClearAllConfirm =>
+      '再生履歴をすべて消去しますか？お気に入り・評価・プレイリストには影響しません。';
+
+  @override
+  String get historyCleared => '再生履歴を消去しました';
 }

@@ -7,8 +7,8 @@
 use crate::db::DbResultExt;
 use crate::tracks::{map_track_row, TRACK_ROW_COLUMNS};
 use crate::Library;
-use lekis_types::{LekisError, Result, TrackRow};
-use rusqlite::params;
+use lekis_types::{LekisError, Result, TrackId, TrackRow};
+use rusqlite::{params, OptionalExtension};
 
 /// The filter shared by every aggregate. `?1` is an optional year and `NULL` means "all time".
 const YEAR_FILTER: &str = "(?1 IS NULL
@@ -331,6 +331,58 @@ impl Library {
         })
         .await
     }
+
+    /// Remove a single track from playback history (`play_event` rows + `user_state.last_played`).
+    ///
+    /// Unrelated user state such as favorites (`loved`), ratings, and play counts are preserved.
+    pub async fn remove_play_history_track(&self, track_id: TrackId) -> Result<bool> {
+        self.write(move |c| {
+            let tx = c.transaction().db()?;
+            let uid: Option<String> = tx
+                .query_row(
+                    "SELECT uid FROM track WHERE id = ?1",
+                    params![track_id.0],
+                    |r| r.get(0),
+                )
+                .optional()
+                .db()?;
+            let Some(uid) = uid else {
+                return Ok(false);
+            };
+            let deleted_events = tx
+                .execute("DELETE FROM play_event WHERE track_uid = ?1", params![uid])
+                .db()?;
+            let cleared_last = tx
+                .execute(
+                    "UPDATE user_state SET last_played = NULL
+                     WHERE track_uid = ?1 AND last_played IS NOT NULL",
+                    params![uid],
+                )
+                .db()?;
+            tx.commit().db()?;
+            Ok(deleted_events > 0 || cleared_last > 0)
+        })
+        .await
+    }
+
+    /// Clear all playback history (`play_event` rows + `user_state.last_played`).
+    ///
+    /// Preserves favorites (`loved`), ratings, playlists, and library metadata.
+    pub async fn clear_play_history(&self) -> Result<u64> {
+        self.write(move |c| {
+            let tx = c.transaction().db()?;
+            let deleted_events = tx.execute("DELETE FROM play_event", []).db()?;
+            let cleared_last = tx
+                .execute(
+                    "UPDATE user_state SET last_played = NULL WHERE last_played IS NOT NULL",
+                    [],
+                )
+                .db()?;
+            tx.commit().db()?;
+            Ok((deleted_events.max(cleared_last)) as u64)
+        })
+        .await
+    }
 }
 
 #[cfg(test)]
@@ -445,6 +497,46 @@ mod tests {
                 .code,
             lekis_types::ErrorCode::InvalidArgument
         );
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn remove_and_clear_play_history_preserve_loved_and_ratings() -> Result<()> {
+        let lib = temp_library("listening-hygiene")?;
+        let a = seed(&lib, "Song A", "Artist A", "Album A").await?;
+        let b = seed(&lib, "Song B", "Artist B", "Album B").await?;
+        let ua = lib.get_track(a.id).await?.uid;
+        let ub = lib.get_track(b.id).await?.uid;
+
+        lib.set_loved(ua.clone(), true).await?;
+        lib.set_rating(ua.clone(), 5).await?;
+        lib.record_play(ua.clone(), "dev".into(), 60_000, 1_735_689_600_000)
+            .await?;
+        lib.record_play(ub.clone(), "dev".into(), 90_000, 1_735_689_700_000)
+            .await?;
+
+        assert_eq!(lib.recently_played(10).await?.len(), 2);
+        assert_eq!(lib.listening_summary(None, 10).await?.total_plays, 2);
+
+        // Removing a single track drops it from recently_played and play_event without losing loved/rating.
+        assert!(lib.remove_play_history_track(a.id).await?);
+        assert!(!lib.remove_play_history_track(a.id).await?);
+        let recent = lib.recently_played(10).await?;
+        assert_eq!(recent.len(), 1);
+        assert_eq!(recent[0].id, b.id);
+        assert_eq!(lib.listening_summary(None, 10).await?.total_plays, 1);
+
+        let state_a = lib.user_state(ua.clone()).await?;
+        assert!(state_a.loved);
+        assert_eq!(state_a.rating, Some(5));
+
+        // Clearing all history empties recently_played and play_event while keeping loved intact.
+        assert!(lib.clear_play_history().await? >= 1);
+        assert!(lib.recently_played(10).await?.is_empty());
+        assert_eq!(lib.listening_summary(None, 10).await?.total_plays, 0);
+        let state_a_after = lib.user_state(ua).await?;
+        assert!(state_a_after.loved);
+        assert_eq!(state_a_after.rating, Some(5));
         Ok(())
     }
 }

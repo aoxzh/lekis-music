@@ -129,6 +129,12 @@ pub enum CoreEventDto {
     OfflineRemoved {
         track_id: i64,
     },
+    /// 队列中无法播放的曲目已被自动跳过。
+    TrackSkipped {
+        track_id: i64,
+        title: String,
+        reason: String,
+    },
 }
 
 impl From<t::CoreEvent> for CoreEventDto {
@@ -254,6 +260,15 @@ impl From<t::CoreEvent> for CoreEventDto {
             E::OfflineRemoved { track_id } => Self::OfflineRemoved {
                 track_id: track_id.0,
             },
+            E::TrackSkipped {
+                track_id,
+                title,
+                reason,
+            } => Self::TrackSkipped {
+                track_id: track_id.0,
+                title,
+                reason,
+            },
         }
     }
 }
@@ -336,10 +351,19 @@ mod tests {
             t::CoreEvent::OfflineRemoved {
                 track_id: t::TrackId(9),
             },
+            t::CoreEvent::TrackSkipped {
+                track_id: t::TrackId(12),
+                title: "Broken Song".into(),
+                reason: "file missing".into(),
+            },
         ];
 
         let dtos: Vec<CoreEventDto> = events.into_iter().map(Into::into).collect();
-        assert_eq!(dtos.len(), 15);
+        assert_eq!(dtos.len(), 16);
+        assert!(matches!(
+            dtos[15],
+            CoreEventDto::TrackSkipped { track_id: 12, .. }
+        ));
         assert!(matches!(
             dtos[10],
             CoreEventDto::ScanFailed {

@@ -1374,7 +1374,15 @@ class TrackRowDto {
           isLocal == other.isLocal;
 }
 
-enum TrackSortDto { title, artist, album, recentlyAdded, mostPlayed }
+enum TrackSortDto {
+  title,
+  artist,
+  album,
+  recentlyAdded,
+  mostPlayed,
+  releaseYear,
+  fileModified,
+}
 
 @freezed
 sealed class TrackSourceScopeDto with _$TrackSourceScopeDto {

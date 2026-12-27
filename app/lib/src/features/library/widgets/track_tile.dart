@@ -56,6 +56,7 @@ enum _TrackMenuAction {
   artwork,
   sources,
   download,
+  remove,
 }
 
 /// Fixed-height song row (so long lists can use `itemExtent`).
@@ -70,6 +71,8 @@ class TrackTile extends ConsumerStatefulWidget {
     this.selected = false,
     this.onlinePlugin = false,
     this.pluginId,
+    this.onRemove,
+    this.removeLabel,
   });
 
   /// Height of every row – use as `ListView.itemExtent`. 56 dp: the 48 dp
@@ -93,6 +96,10 @@ class TrackTile extends ConsumerStatefulWidget {
   /// Explicit source context, since NAS/server tracks are also non-local.
   final bool onlinePlugin;
   final String? pluginId;
+
+  /// Optional context-specific remove action appended to the track menu.
+  final VoidCallback? onRemove;
+  final String? removeLabel;
 
   @override
   ConsumerState<TrackTile> createState() => _TrackTileState();
@@ -243,6 +250,8 @@ class _TrackTileState extends ConsumerState<TrackTile> {
           );
         case _TrackMenuAction.download:
           runDownloadMenuAction(context, ref, track.id, downloadState);
+        case _TrackMenuAction.remove:
+          widget.onRemove?.call();
       }
     }
 
@@ -323,6 +332,14 @@ class _TrackTileState extends ConsumerState<TrackTile> {
               : Icons.download_done_rounded,
           downloadMenuLabel(downloadState),
         ),
+      if (widget.onRemove != null)
+        LekisMenuAction(
+          _TrackMenuAction.remove,
+          Icons.delete_outline_rounded,
+          widget.removeLabel ?? context.l10n.arb.historyRemoveFromHistory,
+          startsGroup: true,
+          destructive: true,
+        ),
     ];
 
     // Right-click (mouse, trackpad, stylus button) opens the same menu at
@@ -362,10 +379,12 @@ class _TrackTileState extends ConsumerState<TrackTile> {
                     child: LayoutBuilder(
                       builder: (context, constraints) {
                         // Metadata is secondary: on phones show just the codec,
-                        // never a full-width badge that squeezes the title.
+                        // and hide the badge on ultra-narrow rows (< 340 dp) so
+                        // title/subtitle never overflow at large text scales.
                         final compact = constraints.maxWidth < 560;
                         final quality = track.qualityBadge;
-                        final qualityLabel = quality == null
+                        final qualityLabel =
+                            quality == null || constraints.maxWidth < 340
                             ? null
                             : compact
                             ? _compactQualityLabel(quality)

@@ -163,9 +163,17 @@ void main() {
         'Album',
         'Recently Added',
         'Most Played',
+        'Release Year',
+        'File Modified',
       ]) {
         expect(find.text(label), findsWidgets);
       }
+      await tester.tap(find.text('Release Year'));
+      await tester.pumpAndSettle();
+      expect(container.read(songSortProvider), TrackSortDto.releaseYear);
+
+      await tester.tap(find.byIcon(Icons.sort_rounded));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Most Played'));
       await tester.pumpAndSettle();
       expect(container.read(songSortProvider), TrackSortDto.mostPlayed);

@@ -8391,4 +8391,114 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get libraryBatchAlreadyDownloaded =>
       'Selected songs are already available offline';
+
+  @override
+  String get settingsAutoSkipUnplayable => 'Auto-skip unplayable tracks';
+
+  @override
+  String get settingsAutoSkipUnplayableHint =>
+      'Automatically advance to the next playable track when a file is missing or fails to open';
+
+  @override
+  String playerSkippedUnplayableTrack(Object title) {
+    return 'Skipped unplayable track: $title';
+  }
+
+  @override
+  String get playerSkippedUnplayableTrackGeneric =>
+      'Skipped an unplayable track';
+
+  @override
+  String get eqCategoryStyles => 'Sound Styles';
+
+  @override
+  String get eqCategoryHeadphones => 'Headphones';
+
+  @override
+  String get eqPresetFlat => 'Flat';
+
+  @override
+  String get eqPresetPop => 'Pop';
+
+  @override
+  String get eqPresetRock => 'Rock';
+
+  @override
+  String get eqPresetJazz => 'Jazz';
+
+  @override
+  String get eqPresetElectronic => 'Electronic';
+
+  @override
+  String get eqPresetVocal => 'Vocal';
+
+  @override
+  String get eqPresetBassBoost => 'Bass Boost';
+
+  @override
+  String get eqPresetClassical => 'Classical';
+
+  @override
+  String get eqPresetAcoustic => 'Acoustic';
+
+  @override
+  String get eqPresetLateNight => 'Late Night';
+
+  @override
+  String get eqStylePopDesc =>
+      'Full low-mids and crisp vocal presence for modern pop';
+
+  @override
+  String get eqStyleRockDesc =>
+      'Punchy drums and forward guitars with cleaner mids';
+
+  @override
+  String get eqStyleJazzDesc =>
+      'Warm upright bass and smooth brass highs with instrument separation';
+
+  @override
+  String get eqStyleElectronicDesc =>
+      'Deep sub-bass extension and sparkling synth harmonics';
+
+  @override
+  String get eqStyleVocalDesc =>
+      'Focused vocal clarity with tamed rumble and sibilance';
+
+  @override
+  String get eqStyleBassBoostDesc =>
+      'Strong sub and mid-bass punch while keeping vocals clear';
+
+  @override
+  String get eqStyleClassicalDesc =>
+      'Wide soundstage and natural string air for dynamic music';
+
+  @override
+  String get eqStyleAcousticDesc =>
+      'Warm wooden resonance and crisp string transients';
+
+  @override
+  String get eqStyleLateNightDesc =>
+      'Gentle low-volume loudness contour with softer upper mids';
+
+  @override
+  String get librarySortReleaseYear => 'Release Year';
+
+  @override
+  String get librarySortFileModified => 'File Modified';
+
+  @override
+  String get historyRemoveFromHistory => 'Remove from history';
+
+  @override
+  String get historyRemovedTrack => 'Removed from playback history';
+
+  @override
+  String get historyClearAll => 'Clear history';
+
+  @override
+  String get historyClearAllConfirm =>
+      'Remove all tracks from playback history? Your favorites, ratings, and playlists will not be affected.';
+
+  @override
+  String get historyCleared => 'Playback history cleared';
 }

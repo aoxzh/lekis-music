@@ -19,6 +19,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge.dart' show Int64List;
 import 'package:lekis/src/bridge/core_events.dart';
 import 'package:lekis/src/features/library/library_providers.dart';
 import 'package:lekis/src/features/player/playback_session.dart';
+import 'package:lekis/src/l10n/app_l10n.dart';
 import 'package:lekis/src/bridge/core_api.dart' as core;
 import 'package:lekis/src/bridge/dto.dart';
 import 'package:lekis/src/rust/api/error.dart';
@@ -204,6 +205,14 @@ class PlaybackController extends Notifier<PlaybackUiState> {
           repeat: event.repeat,
           shuffle: event.shuffle,
         );
+      } else if (event is CoreEventDto_TrackSkipped) {
+        final title = event.title.trim();
+        final message = title.isEmpty
+            ? L10n.arb.playerSkippedUnplayableTrackGeneric
+            : L10n.arb.playerSkippedUnplayableTrack(title);
+        ref
+            .read(playbackErrorProvider.notifier)
+            .report(PlaybackFailure(message));
       }
     });
 

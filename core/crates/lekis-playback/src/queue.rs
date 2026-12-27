@@ -152,6 +152,11 @@ impl Queue {
         self.cursor
     }
 
+    /// 恢复播放顺序游标到指定位置（越界时忽略；自动跳过整批失败时用于回滚到起点）。
+    pub(crate) fn set_position(&mut self, pos: Option<usize>) {
+        self.cursor = pos.filter(|&p| p < self.order.len());
+    }
+
     /// 删除播放顺序里第 `pos` 首，返回被删的曲目。
     ///
     /// 删的是当前曲目时，游标落到原来的下一首（没有下一首就落到新的最后一首）。

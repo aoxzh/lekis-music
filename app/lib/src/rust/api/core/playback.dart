@@ -336,6 +336,16 @@ Future<void> recordPlay({
   msPlayed: msPlayed,
 );
 
+/// 从播放历史（最近播放）中移除单首曲目，不影响收藏与评分。
+Future<void> removePlayHistoryTrack({required PlatformInt64 trackId}) => RustLib
+    .instance
+    .api
+    .crateApiCorePlaybackRemovePlayHistoryTrack(trackId: trackId);
+
+/// 清空全部播放历史，不影响收藏、评分与歌单。
+Future<void> clearPlayHistory() =>
+    RustLib.instance.api.crateApiCorePlaybackClearPlayHistory();
+
 /// 桌面端直接拖入本地音频文件或目录立即播放（不强制入库），返回入队曲目数。
 Future<int> playLocalFiles({required List<String> paths}) =>
     RustLib.instance.api.crateApiCorePlaybackPlayLocalFiles(paths: paths);

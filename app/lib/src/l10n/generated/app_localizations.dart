@@ -14364,6 +14364,198 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Selected songs are already available offline'**
   String get libraryBatchAlreadyDownloaded;
+
+  /// Playback setting toggle to automatically skip tracks that fail to resolve or open.
+  ///
+  /// In en, this message translates to:
+  /// **'Auto-skip unplayable tracks'**
+  String get settingsAutoSkipUnplayable;
+
+  /// Subtitle explaining the auto-skip unplayable tracks setting.
+  ///
+  /// In en, this message translates to:
+  /// **'Automatically advance to the next playable track when a file is missing or fails to open'**
+  String get settingsAutoSkipUnplayableHint;
+
+  /// Toast shown when playback automatically skips an unplayable track whose title is known.
+  ///
+  /// In en, this message translates to:
+  /// **'Skipped unplayable track: {title}'**
+  String playerSkippedUnplayableTrack(Object title);
+
+  /// Toast shown when playback automatically skips an unplayable track without a known title.
+  ///
+  /// In en, this message translates to:
+  /// **'Skipped an unplayable track'**
+  String get playerSkippedUnplayableTrackGeneric;
+
+  /// Segmented tab label for music-genre and sound-signature equalizer presets.
+  ///
+  /// In en, this message translates to:
+  /// **'Sound Styles'**
+  String get eqCategoryStyles;
+
+  /// Segmented tab label for headphone AutoEQ compensation presets.
+  ///
+  /// In en, this message translates to:
+  /// **'Headphones'**
+  String get eqCategoryHeadphones;
+
+  /// Quick reset chip label for flat 0 dB equalizer response.
+  ///
+  /// In en, this message translates to:
+  /// **'Flat'**
+  String get eqPresetFlat;
+
+  /// Sound-style equalizer preset name: Pop.
+  ///
+  /// In en, this message translates to:
+  /// **'Pop'**
+  String get eqPresetPop;
+
+  /// Sound-style equalizer preset name: Rock.
+  ///
+  /// In en, this message translates to:
+  /// **'Rock'**
+  String get eqPresetRock;
+
+  /// Sound-style equalizer preset name: Jazz.
+  ///
+  /// In en, this message translates to:
+  /// **'Jazz'**
+  String get eqPresetJazz;
+
+  /// Sound-style equalizer preset name: Electronic.
+  ///
+  /// In en, this message translates to:
+  /// **'Electronic'**
+  String get eqPresetElectronic;
+
+  /// Sound-style equalizer preset name: Vocal.
+  ///
+  /// In en, this message translates to:
+  /// **'Vocal'**
+  String get eqPresetVocal;
+
+  /// Sound-style equalizer preset name: Bass Boost.
+  ///
+  /// In en, this message translates to:
+  /// **'Bass Boost'**
+  String get eqPresetBassBoost;
+
+  /// Sound-style equalizer preset name: Classical.
+  ///
+  /// In en, this message translates to:
+  /// **'Classical'**
+  String get eqPresetClassical;
+
+  /// Sound-style equalizer preset name: Acoustic.
+  ///
+  /// In en, this message translates to:
+  /// **'Acoustic'**
+  String get eqPresetAcoustic;
+
+  /// Sound-style equalizer preset name: Late Night / Soft.
+  ///
+  /// In en, this message translates to:
+  /// **'Late Night'**
+  String get eqPresetLateNight;
+
+  /// Description for the Pop equalizer style preset.
+  ///
+  /// In en, this message translates to:
+  /// **'Full low-mids and crisp vocal presence for modern pop'**
+  String get eqStylePopDesc;
+
+  /// Description for the Rock equalizer style preset.
+  ///
+  /// In en, this message translates to:
+  /// **'Punchy drums and forward guitars with cleaner mids'**
+  String get eqStyleRockDesc;
+
+  /// Description for the Jazz equalizer style preset.
+  ///
+  /// In en, this message translates to:
+  /// **'Warm upright bass and smooth brass highs with instrument separation'**
+  String get eqStyleJazzDesc;
+
+  /// Description for the Electronic equalizer style preset.
+  ///
+  /// In en, this message translates to:
+  /// **'Deep sub-bass extension and sparkling synth harmonics'**
+  String get eqStyleElectronicDesc;
+
+  /// Description for the Vocal equalizer style preset.
+  ///
+  /// In en, this message translates to:
+  /// **'Focused vocal clarity with tamed rumble and sibilance'**
+  String get eqStyleVocalDesc;
+
+  /// Description for the Bass Boost equalizer style preset.
+  ///
+  /// In en, this message translates to:
+  /// **'Strong sub and mid-bass punch while keeping vocals clear'**
+  String get eqStyleBassBoostDesc;
+
+  /// Description for the Classical equalizer style preset.
+  ///
+  /// In en, this message translates to:
+  /// **'Wide soundstage and natural string air for dynamic music'**
+  String get eqStyleClassicalDesc;
+
+  /// Description for the Acoustic equalizer style preset.
+  ///
+  /// In en, this message translates to:
+  /// **'Warm wooden resonance and crisp string transients'**
+  String get eqStyleAcousticDesc;
+
+  /// Description for the Late Night equalizer style preset.
+  ///
+  /// In en, this message translates to:
+  /// **'Gentle low-volume loudness contour with softer upper mids'**
+  String get eqStyleLateNightDesc;
+
+  /// Library sort option ordering tracks or albums by release year.
+  ///
+  /// In en, this message translates to:
+  /// **'Release Year'**
+  String get librarySortReleaseYear;
+
+  /// Library sort option ordering tracks or albums by file modification time.
+  ///
+  /// In en, this message translates to:
+  /// **'File Modified'**
+  String get librarySortFileModified;
+
+  /// Action label to remove a single track from playback history.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove from history'**
+  String get historyRemoveFromHistory;
+
+  /// Toast confirmation after removing a track from playback history.
+  ///
+  /// In en, this message translates to:
+  /// **'Removed from playback history'**
+  String get historyRemovedTrack;
+
+  /// Action label and dialog title for clearing all playback history.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear history'**
+  String get historyClearAll;
+
+  /// Confirmation message before clearing all playback history.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove all tracks from playback history? Your favorites, ratings, and playlists will not be affected.'**
+  String get historyClearAllConfirm;
+
+  /// Toast confirmation after clearing all playback history.
+  ///
+  /// In en, this message translates to:
+  /// **'Playback history cleared'**
+  String get historyCleared;
 }
 
 class _AppLocalizationsDelegate

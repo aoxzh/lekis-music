@@ -7,6 +7,7 @@ import '../../l10n/app_l10n.dart';
 import '../../bridge/core_api.dart' as core;
 import '../../bridge/dto.dart';
 import '../../theme/theme.dart';
+import '../../widgets/lekis_glass_controls.dart';
 import '../../widgets/lekis_slider.dart';
 import '../sources/common.dart';
 import 'equalizer_providers.dart';
@@ -170,20 +171,84 @@ class _LoadError extends ConsumerWidget {
   );
 }
 
-class _EqualizerBody extends ConsumerWidget {
+String _presetDisplayName(BuildContext context, EqualizerPresetDto preset) {
+  final arb = context.l10n.arb;
+  return switch (preset.id) {
+    'style-pop' => arb.eqPresetPop,
+    'style-rock' => arb.eqPresetRock,
+    'style-jazz' => arb.eqPresetJazz,
+    'style-electronic' => arb.eqPresetElectronic,
+    'style-vocal' => arb.eqPresetVocal,
+    'style-bass-boost' => arb.eqPresetBassBoost,
+    'style-classical' => arb.eqPresetClassical,
+    'style-acoustic' => arb.eqPresetAcoustic,
+    'style-late-night' => arb.eqPresetLateNight,
+    _ => preset.name,
+  };
+}
+
+String _presetDisplayDescription(
+  BuildContext context,
+  EqualizerPresetDto preset,
+) {
+  final arb = context.l10n.arb;
+  return switch (preset.id) {
+    'style-pop' => arb.eqStylePopDesc,
+    'style-rock' => arb.eqStyleRockDesc,
+    'style-jazz' => arb.eqStyleJazzDesc,
+    'style-electronic' => arb.eqStyleElectronicDesc,
+    'style-vocal' => arb.eqStyleVocalDesc,
+    'style-bass-boost' => arb.eqStyleBassBoostDesc,
+    'style-classical' => arb.eqStyleClassicalDesc,
+    'style-acoustic' => arb.eqStyleAcousticDesc,
+    'style-late-night' => arb.eqStyleLateNightDesc,
+    _ => preset.description,
+  };
+}
+
+class _EqualizerBody extends ConsumerStatefulWidget {
   const _EqualizerBody({required this.state});
 
   final EqualizerState state;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_EqualizerBody> createState() => _EqualizerBodyState();
+}
+
+class _EqualizerBodyState extends ConsumerState<_EqualizerBody> {
+  EqPresetCategoryDto? _selectedCategory;
+
+  @override
+  Widget build(BuildContext context) {
+    final state = widget.state;
     final notifier = ref.read(equalizerProvider.notifier);
     final output = ref.watch(playbackOutputProvider);
     final exclusive = output.mode == OutputModeDto.exclusive;
     final theme = Theme.of(context);
     final colors = context.lekisColors;
+    final arb = context.l10n.arb;
     final preset = state.currentPreset;
     final eqMode = ref.watch(peqConfigProvider.select((c) => c.mode));
+
+    final stylePresets = [
+      for (final item in state.presets)
+        if (item.category == EqPresetCategoryDto.style) item,
+    ];
+    final headphonePresets = [
+      for (final item in state.presets)
+        if (item.category == EqPresetCategoryDto.headphone) item,
+    ];
+    final hasBothCategories =
+        stylePresets.isNotEmpty && headphonePresets.isNotEmpty;
+    final activeCategory =
+        _selectedCategory ??
+        preset?.category ??
+        (stylePresets.isNotEmpty
+            ? EqPresetCategoryDto.style
+            : EqPresetCategoryDto.headphone);
+    final activeHeadphoneId = preset?.category == EqPresetCategoryDto.headphone
+        ? preset!.id
+        : '';
 
     return SettingsListView(
       children: [
@@ -201,28 +266,82 @@ class _EqualizerBody extends ConsumerWidget {
             ),
             const EqModeSwitchTile(),
             SettingsBlockTile(
-              icon: Icons.headphones_outlined,
+              icon: activeCategory == EqPresetCategoryDto.style
+                  ? Icons.music_note_rounded
+                  : Icons.headphones_outlined,
               title: EqualizerStrings.preset,
               hint: preset == null
                   ? '${EqualizerStrings.currentPreset}：${EqualizerStrings.custom}'
-                  : '${EqualizerStrings.currentPreset}：${preset.name} — ${preset.description}',
-              child: SettingsSelectField<String>(
-                key: const Key('equalizer-preset-dropdown'),
-                title: EqualizerStrings.preset,
-                icon: Icons.headphones_outlined,
-                value: state.presetId ?? '',
-                choices: [
-                  SettingsChoice('', EqualizerStrings.custom),
-                  for (final item in state.presets)
-                    SettingsChoice(item.id, item.name),
+                  : '${EqualizerStrings.currentPreset}：${_presetDisplayName(context, preset)} — ${_presetDisplayDescription(context, preset)}',
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (hasBothCategories) ...[
+                    LekisSegmentedControl<EqPresetCategoryDto>(
+                      key: const Key('equalizer-preset-category'),
+                      segments: [
+                        LekisSegmentItem(
+                          value: EqPresetCategoryDto.style,
+                          icon: Icons.music_note_rounded,
+                          label: arb.eqCategoryStyles,
+                        ),
+                        LekisSegmentItem(
+                          value: EqPresetCategoryDto.headphone,
+                          icon: Icons.headphones_outlined,
+                          label: arb.eqCategoryHeadphones,
+                        ),
+                      ],
+                      selected: activeCategory,
+                      onSelected: (category) =>
+                          setState(() => _selectedCategory = category),
+                    ),
+                    const SizedBox(height: LekisSpacing.sm),
+                  ],
+                  if (activeCategory == EqPresetCategoryDto.style &&
+                      stylePresets.isNotEmpty)
+                    Wrap(
+                      spacing: LekisSpacing.sm,
+                      runSpacing: LekisSpacing.xs,
+                      children: [
+                        LekisChoiceChip(
+                          key: const Key('equalizer-style-flat'),
+                          label: arb.eqPresetFlat,
+                          selected: state.presetId == null && state.isFlat,
+                          onSelected: (_) =>
+                              _guard(context, notifier.resetFlat),
+                        ),
+                        for (final item in stylePresets)
+                          LekisChoiceChip(
+                            key: Key('equalizer-style-${item.id}'),
+                            label: _presetDisplayName(context, item),
+                            selected: state.presetId == item.id,
+                            onSelected: (_) => _guard(
+                              context,
+                              () => notifier.applyPreset(item.id),
+                            ),
+                          ),
+                      ],
+                    )
+                  else
+                    SettingsSelectField<String>(
+                      key: const Key('equalizer-preset-dropdown'),
+                      title: EqualizerStrings.preset,
+                      icon: Icons.headphones_outlined,
+                      value: activeHeadphoneId,
+                      choices: [
+                        SettingsChoice('', EqualizerStrings.custom),
+                        for (final item in headphonePresets)
+                          SettingsChoice(item.id, item.name),
+                      ],
+                      onChanged: (id) {
+                        if (id.isEmpty) {
+                          _guard(context, notifier.resetFlat);
+                        } else {
+                          _guard(context, () => notifier.applyPreset(id));
+                        }
+                      },
+                    ),
                 ],
-                onChanged: (id) {
-                  if (id.isEmpty) {
-                    _guard(context, notifier.resetFlat);
-                  } else {
-                    _guard(context, () => notifier.applyPreset(id));
-                  }
-                },
               ),
             ),
             SettingsBlockTile(

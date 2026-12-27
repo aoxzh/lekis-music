@@ -182,4 +182,13 @@ pub enum CoreEvent {
         /// 曲目。
         track_id: TrackId,
     },
+    /// 队列中的曲目因无法解析或打开流而被自动跳过。
+    TrackSkipped {
+        /// 被跳过的曲目 ID。
+        track_id: TrackId,
+        /// 曲目标题（无法读取元数据时为空字符串）。
+        title: String,
+        /// 跳过原因（解析或解码 / 打开输出流失败说明）。
+        reason: String,
+    },
 }

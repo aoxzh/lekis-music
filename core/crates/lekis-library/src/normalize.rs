@@ -46,16 +46,53 @@ pub fn norm_key(s: &str) -> String {
         .to_lowercase()
 }
 
-/// 排序键。中文转成拼音，这样"阿"排在"B"前面。
+/// 自然数字排序的零填充宽度（覆盖 16 位十进制整数，避免 `"Track 10"` 排在 `"Track 2"` 前面）。
+const NATURAL_NUMBER_WIDTH: usize = 16;
+
+/// 把字符串中的连续数字片段（含全角数字 `０..９`）左补零，使 SQLite 字典序等同于自然数字排序。
+fn pad_numeric_runs(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut digits = String::new();
+    let flush_digits = |digits: &mut String, out: &mut String| {
+        if digits.is_empty() {
+            return;
+        }
+        let trimmed = digits.trim_start_matches('0');
+        let significant = if trimmed.is_empty() { "0" } else { trimmed };
+        if significant.len() < NATURAL_NUMBER_WIDTH {
+            for _ in 0..(NATURAL_NUMBER_WIDTH - significant.len()) {
+                out.push('0');
+            }
+        }
+        out.push_str(significant);
+        digits.clear();
+    };
+
+    for c in s.chars() {
+        if c.is_ascii_digit() {
+            digits.push(c);
+        } else if ('\u{FF10}'..='\u{FF19}').contains(&c) {
+            let ascii = (b'0' + (c as u32 - 0xFF10) as u8) as char;
+            digits.push(ascii);
+        } else {
+            flush_digits(&mut digits, &mut out);
+            out.push(c);
+        }
+    }
+    flush_digits(&mut digits, &mut out);
+    out
+}
+
+/// 排序键：去英文冠词、中文转拼音、连续数字自然零填充（`Track 2` < `Track 10`）。
 pub fn sort_key(s: &str) -> String {
     let lower = norm_key(s);
     // 去掉英文的冠词前缀，和其他播放器保持一致。
-    for prefix in ["the ", "a ", "an "] {
-        if let Some(rest) = lower.strip_prefix(prefix) {
-            return pinyin_of(rest).to_lowercase();
-        }
-    }
-    pinyin_of(&lower).to_lowercase()
+    let stripped = ["the ", "a ", "an "]
+        .into_iter()
+        .find_map(|prefix| lower.strip_prefix(prefix))
+        .unwrap_or(&lower);
+    let pinyin = pinyin_of(stripped).to_lowercase();
+    pad_numeric_runs(&pinyin)
 }
 
 /// 汉字转全拼，非汉字原样保留。`周杰伦 - 晴天` → `zhoujielun - qingtian`。
@@ -237,5 +274,20 @@ mod tests {
         assert!(keys.contains("aidoru"), "{keys}");
         let q = fts_query("アイドル").unwrap_or_default();
         assert!(q.contains("あいどる") || q.contains("aidoru"), "{q}");
+    }
+
+    #[test]
+    fn sort_key_uses_natural_numeric_ordering() {
+        assert!(sort_key("Track 2") < sort_key("Track 10"));
+        assert!(sort_key("CD 2") < sort_key("CD 10"));
+        assert!(sort_key("Symphony No. 9") < sort_key("Symphony No. 40"));
+        assert!(sort_key("第2章") < sort_key("第10章"));
+        assert!(sort_key("第２章") < sort_key("第１０章"));
+        assert_eq!(sort_key("Track 02"), sort_key("Track 2"));
+        assert!(sort_key("21 Guns") < sort_key("100 Years"));
+        // Pinyin + article stripping still work identically for non-numeric strings.
+        assert!(sort_key("阿信") < sort_key("Bob"));
+        assert_eq!(sort_key("The Beatles"), "beatles");
+        assert_eq!(sort_key("周杰伦"), "zhoujielun");
     }
 }

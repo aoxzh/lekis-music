@@ -103,6 +103,13 @@ sealed class CoreEventDto with _$CoreEventDto {
   /// 离线下载记录被删除。
   const factory CoreEventDto.offlineRemoved({required PlatformInt64 trackId}) =
       CoreEventDto_OfflineRemoved;
+
+  /// 队列中无法播放的曲目已被自动跳过。
+  const factory CoreEventDto.trackSkipped({
+    required PlatformInt64 trackId,
+    required String title,
+    required String reason,
+  }) = CoreEventDto_TrackSkipped;
 }
 
 enum LibraryScopeDto { catalog, playlists, userState, sources }

@@ -1,5 +1,5 @@
 use crate::migrations;
-use crate::normalize::norm_key;
+use crate::normalize::{norm_key, sort_key};
 use lekis_types::{ErrorCode, LekisError, Result};
 use rusqlite::functions::FunctionFlags;
 use rusqlite::{Connection, OpenFlags};
@@ -68,7 +68,7 @@ fn configure(conn: &Connection) -> Result<()> {
 /// 去重 / 健康报告在 SQL 里按规范化标题、艺人、专辑聚合。SQLite 本身不认简繁和
 /// Unicode 大小写，所以把 [`norm_key`] 注册成标量函数，避免把十万行拉到内存里。
 /// 只读连接也要注册，否则同一个查询在写线程上能跑、在查询线程上报 "no such function"。
-fn register_functions(conn: &Connection) -> Result<()> {
+pub(crate) fn register_functions(conn: &Connection) -> Result<()> {
     conn.create_scalar_function(
         "lekis_norm",
         1,
@@ -76,6 +76,16 @@ fn register_functions(conn: &Connection) -> Result<()> {
         |ctx| {
             let value: Option<String> = ctx.get(0)?;
             Ok(value.map(|s| norm_key(&s)).unwrap_or_default())
+        },
+    )
+    .db()?;
+    conn.create_scalar_function(
+        "lekis_sort_key",
+        1,
+        FunctionFlags::SQLITE_UTF8 | FunctionFlags::SQLITE_DETERMINISTIC,
+        |ctx| {
+            let value: Option<String> = ctx.get(0)?;
+            Ok(value.map(|s| sort_key(&s)).unwrap_or_default())
         },
     )
     .db()

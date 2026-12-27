@@ -1161,7 +1161,16 @@ fn db_to_linear(db: f32) -> f32 {
     10f32.powf(db / 20.0)
 }
 
-/// 一个内置预设。
+/// 内置均衡器预设分类。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EqPresetCategory {
+    /// 通用音乐风格 / 听感预设（流行、摇滚、爵士、人声等）。
+    Style,
+    /// 耳机型号 AutoEQ 风格近似补偿预设。
+    Headphone,
+}
+
+/// 一个内置预设（音乐风格预设与 AutoEQ 风格耳机预设）。
 #[derive(Debug, Clone, Copy)]
 pub struct EqPreset {
     /// 稳定 ID，写进 `playback.eq.preset`。
@@ -1170,6 +1179,8 @@ pub struct EqPreset {
     pub name: &'static str,
     /// 说明（来源 / 适用场景）。
     pub description: &'static str,
+    /// 预设分类（风格预设 vs 耳机 AutoEQ 预设）。
+    pub category: EqPresetCategory,
     /// 建议 preamp（dB）。
     pub preamp_db: f32,
     /// 10 段增益（dB），顺序同 [`BAND_FREQUENCIES_HZ`]。
@@ -1183,12 +1194,87 @@ impl EqPreset {
     }
 }
 
-/// 内置的 AutoEQ 风格预设。
+/// 内置 10 段均衡器预设列表（9 款音乐风格预设 + 10 款 AutoEQ 风格耳机预设）。
 pub const PRESETS: &[EqPreset] = &[
+    // ---- 音乐风格 / 听感预设（Style）----
+    EqPreset {
+        id: "style-pop",
+        name: "Pop",
+        description: "饱满中低频与明亮人声细节，适合流行与现代制作",
+        category: EqPresetCategory::Style,
+        preamp_db: -3.5,
+        bands_db: [-1.0, 1.5, 3.0, 2.0, 0.0, -0.5, 1.0, 2.5, 3.0, 1.5],
+    },
+    EqPreset {
+        id: "style-rock",
+        name: "Rock",
+        description: "强化鼓点冲击力与吉他临场感，适当收敛中频拥挤",
+        category: EqPresetCategory::Style,
+        preamp_db: -4.5,
+        bands_db: [4.0, 3.0, 1.5, -1.0, -2.0, -0.5, 2.0, 3.5, 4.0, 3.0],
+    },
+    EqPreset {
+        id: "style-jazz",
+        name: "Jazz",
+        description: "温暖低音提琴厚度与顺滑铜管高频，兼顾器乐分离度",
+        category: EqPresetCategory::Style,
+        preamp_db: -3.0,
+        bands_db: [2.5, 2.0, 1.0, 1.5, -1.0, -1.0, 0.5, 1.5, 2.5, 2.0],
+    },
+    EqPreset {
+        id: "style-electronic",
+        name: "Electronic",
+        description: "深沉次低频下潜与清脆合成器泛音，适合电音与舞曲",
+        category: EqPresetCategory::Style,
+        preamp_db: -5.0,
+        bands_db: [5.0, 4.5, 2.0, 0.0, -2.0, 0.5, 1.5, 3.0, 4.0, 3.5],
+    },
+    EqPreset {
+        id: "style-vocal",
+        name: "Vocal",
+        description: "突出人声质感与咬字清晰度，轻度收敛低频轰鸣与齿音",
+        category: EqPresetCategory::Style,
+        preamp_db: -3.5,
+        bands_db: [-2.5, -1.5, -0.5, 1.0, 2.5, 3.5, 3.0, 1.5, 0.0, -1.0],
+    },
+    EqPreset {
+        id: "style-bass-boost",
+        name: "Bass Boost",
+        description: "强劲低频与次低频增益，同时保持中频人声不浑浊",
+        category: EqPresetCategory::Style,
+        preamp_db: -6.0,
+        bands_db: [6.0, 5.0, 3.5, 1.5, 0.0, 0.0, 0.0, 0.0, 0.5, 0.5],
+    },
+    EqPreset {
+        id: "style-classical",
+        name: "Classical",
+        description: "开阔声场与自然弦乐空气感，保留大动态层次",
+        category: EqPresetCategory::Style,
+        preamp_db: -3.5,
+        bands_db: [3.0, 2.0, 0.5, -0.5, -1.0, -0.5, 0.5, 2.0, 3.0, 3.5],
+    },
+    EqPreset {
+        id: "style-acoustic",
+        name: "Acoustic",
+        description: "温润箱体共鸣与自然拨弦瞬态，适合民谣与不插电现场",
+        category: EqPresetCategory::Style,
+        preamp_db: -3.0,
+        bands_db: [1.5, 1.5, 1.0, 0.5, 1.5, 1.5, 2.0, 2.5, 2.0, 1.0],
+    },
+    EqPreset {
+        id: "style-late-night",
+        name: "Late Night",
+        description: "低音量等响补偿并柔化中高频刺激，适合夜间轻声聆听",
+        category: EqPresetCategory::Style,
+        preamp_db: -3.0,
+        bands_db: [3.0, 2.5, 1.0, 0.0, -0.5, -1.5, -2.0, -1.5, 1.0, 1.5],
+    },
+    // ---- 耳机型号 AutoEQ 风格预设（Headphone）----
     EqPreset {
         id: "sony-wh-1000xm5",
         name: "Sony WH-1000XM5",
         description: "降低低频轰鸣、轻微提升高频细节（近似）",
+        category: EqPresetCategory::Headphone,
         preamp_db: -5.5,
         bands_db: [4.5, 4.0, 2.0, 0.0, -1.5, -2.0, -1.0, 0.5, 2.0, 2.5],
     },
@@ -1196,6 +1282,7 @@ pub const PRESETS: &[EqPreset] = &[
         id: "apple-airpods-pro-2",
         name: "Apple AirPods Pro 2",
         description: "收敛低频、平衡中高频（近似）",
+        category: EqPresetCategory::Headphone,
         preamp_db: -3.0,
         bands_db: [2.5, 2.0, 0.5, -0.5, -1.0, -0.5, 0.0, 0.5, 1.5, 1.0],
     },
@@ -1203,6 +1290,7 @@ pub const PRESETS: &[EqPreset] = &[
         id: "sennheiser-hd-600",
         name: "Sennheiser HD 600",
         description: "接近中性的微调，保留自然中频（近似）",
+        category: EqPresetCategory::Headphone,
         preamp_db: -2.0,
         bands_db: [0.5, 0.5, 0.0, -0.5, -0.5, 0.0, 0.5, 0.5, 0.0, -0.5],
     },
@@ -1210,6 +1298,7 @@ pub const PRESETS: &[EqPreset] = &[
         id: "sennheiser-hd-650",
         name: "Sennheiser HD 650",
         description: "减少一点中低频厚度，补足空气感（近似）",
+        category: EqPresetCategory::Headphone,
         preamp_db: -1.5,
         bands_db: [1.0, 0.5, 0.0, -0.5, -0.5, 0.0, 0.5, 0.5, 0.0, -1.0],
     },
@@ -1217,6 +1306,7 @@ pub const PRESETS: &[EqPreset] = &[
         id: "beyerdynamic-dt-770-pro",
         name: "Beyerdynamic DT 770 Pro",
         description: "压低低频与刺耳高频，适合封闭式监听（近似）",
+        category: EqPresetCategory::Headphone,
         preamp_db: -4.5,
         bands_db: [-3.0, -2.0, -0.5, 0.5, 0.0, -0.5, 0.0, 1.5, 2.0, 1.0],
     },
@@ -1224,6 +1314,7 @@ pub const PRESETS: &[EqPreset] = &[
         id: "moondrop-aria",
         name: "Moondrop Aria",
         description: "柔化高频、增加一点低频下潜（近似）",
+        category: EqPresetCategory::Headphone,
         preamp_db: -2.5,
         bands_db: [1.5, 1.0, 0.0, -0.5, 0.0, 0.5, 0.5, 0.5, 0.0, -0.5],
     },
@@ -1231,6 +1322,7 @@ pub const PRESETS: &[EqPreset] = &[
         id: "7hz-salnotes-zero",
         name: "7Hz Salnotes Zero",
         description: "补足低频、保留清晰的极高频（近似）",
+        category: EqPresetCategory::Headphone,
         preamp_db: -2.0,
         bands_db: [2.5, 1.5, 0.0, -0.5, 0.5, 0.5, 0.0, 0.5, 0.0, -0.5],
     },
@@ -1238,6 +1330,7 @@ pub const PRESETS: &[EqPreset] = &[
         id: "apple-airpods-max",
         name: "Apple AirPods Max",
         description: "收敛低频、提升高频通透度（近似）",
+        category: EqPresetCategory::Headphone,
         preamp_db: -4.0,
         bands_db: [3.0, 2.0, 0.5, -0.5, -1.0, -0.5, 0.0, 0.5, 1.5, 1.0],
     },
@@ -1245,6 +1338,7 @@ pub const PRESETS: &[EqPreset] = &[
         id: "sony-wf-1000xm5",
         name: "Sony WF-1000XM5",
         description: "减少低频堆积、平衡人声（近似）",
+        category: EqPresetCategory::Headphone,
         preamp_db: -4.0,
         bands_db: [3.5, 2.5, 0.5, -0.5, -1.0, -0.5, 0.0, 0.5, 1.5, 1.0],
     },
@@ -1252,6 +1346,7 @@ pub const PRESETS: &[EqPreset] = &[
         id: "sennheiser-ie-600",
         name: "Sennheiser IE 600",
         description: "轻微低频增益与高频顺滑（近似）",
+        category: EqPresetCategory::Headphone,
         preamp_db: -2.0,
         bands_db: [1.0, 0.5, 0.0, -0.5, 0.0, 0.5, 0.5, 0.5, 0.0, -0.5],
     },
@@ -1632,9 +1727,21 @@ Filter 5: ON LP Fc 18500 Hz Q 0.707
 
     #[test]
     fn presets_are_complete_and_in_range() {
-        assert!(PRESETS.len() >= 8, "至少要有 8 个内置预设");
+        let styles: Vec<_> = PRESETS
+            .iter()
+            .filter(|p| p.category == EqPresetCategory::Style)
+            .collect();
+        let headphones: Vec<_> = PRESETS
+            .iter()
+            .filter(|p| p.category == EqPresetCategory::Headphone)
+            .collect();
+        assert!(styles.len() >= 9, "至少要有 9 个音乐风格预设");
+        assert!(headphones.len() >= 10, "现有 10 个耳机预设必须完整保留");
+
+        let mut ids = std::collections::HashSet::new();
         for preset in PRESETS {
             assert!(!preset.id.is_empty());
+            assert!(ids.insert(preset.id), "预设 ID 重复: {}", preset.id);
             assert!(!preset.name.is_empty());
             assert!(preset.preamp_db >= MIN_GAIN_DB && preset.preamp_db <= MAX_GAIN_DB);
             assert!(
@@ -1645,8 +1752,25 @@ Filter 5: ON LP Fc 18500 Hz Q 0.707
                 "{} 的频段越界",
                 preset.id
             );
+            // Style presets should carry enough headroom so peak boosts never clip.
+            if preset.category == EqPresetCategory::Style {
+                let peak = preset.bands_db.iter().copied().fold(0.0f32, f32::max);
+                assert!(
+                    preset.preamp_db <= -peak + 1e-4,
+                    "style preset {} preamp {} should offset peak +{peak} dB",
+                    preset.id,
+                    preset.preamp_db
+                );
+            }
         }
-        assert!(preset("sennheiser-hd-600").is_some());
+        assert_eq!(
+            preset("style-pop").map(|p| p.category),
+            Some(EqPresetCategory::Style)
+        );
+        assert_eq!(
+            preset("sennheiser-hd-600").map(|p| p.category),
+            Some(EqPresetCategory::Headphone)
+        );
         assert!(preset("not-a-real-headphone").is_none());
     }
 

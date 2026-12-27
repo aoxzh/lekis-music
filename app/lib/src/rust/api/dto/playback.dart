@@ -7,7 +7,7 @@ import '../../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
 
 /// 实时立体声输出电平（归一化 RMS，`0.0..=1.0`），供随身听双 VU 表驱动。
 class AudioLevelsDto {
@@ -95,6 +95,15 @@ class DeviceEqProfileDto {
           parametric == other.parametric;
 }
 
+/// 内置均衡器预设分类。
+enum EqPresetCategoryDto {
+  /// 通用音乐风格 / 听感预设。
+  style,
+
+  /// 耳机型号 AutoEQ 风格预设。
+  headphone,
+}
+
 /// 10 段均衡器设置（PLY-04）。
 class EqualizerDto {
   /// 是否启用。
@@ -142,6 +151,9 @@ class EqualizerPresetDto {
   /// 来源 / 适用场景说明。
   final String description;
 
+  /// 预设分类（音乐风格 vs 耳机型号）。
+  final EqPresetCategoryDto category;
+
   /// 建议 preamp（dB）。
   final double preampDb;
 
@@ -152,6 +164,7 @@ class EqualizerPresetDto {
     required this.id,
     required this.name,
     required this.description,
+    required this.category,
     required this.preampDb,
     required this.bandsDb,
   });
@@ -161,6 +174,7 @@ class EqualizerPresetDto {
       id.hashCode ^
       name.hashCode ^
       description.hashCode ^
+      category.hashCode ^
       preampDb.hashCode ^
       bandsDb.hashCode;
 
@@ -172,6 +186,7 @@ class EqualizerPresetDto {
           id == other.id &&
           name == other.name &&
           description == other.description &&
+          category == other.category &&
           preampDb == other.preampDb &&
           bandsDb == other.bandsDb;
 }

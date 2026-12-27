@@ -74,9 +74,19 @@ pub enum TrackSortDto {
     Album,
     RecentlyAdded,
     MostPlayed,
+    ReleaseYear,
+    FileModified,
 }
 
-mirror_enum!(TrackSortDto <=> TrackSort { Title, Artist, Album, RecentlyAdded, MostPlayed });
+mirror_enum!(TrackSortDto <=> TrackSort {
+    Title,
+    Artist,
+    Album,
+    RecentlyAdded,
+    MostPlayed,
+    ReleaseYear,
+    FileModified
+});
 
 /// Which source copies qualify a track for this list.
 #[derive(Debug, Clone)]

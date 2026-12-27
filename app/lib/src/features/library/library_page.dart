@@ -400,12 +400,16 @@ class _SortMenu extends ConsumerWidget {
       TrackSortDto.album => l10n.arb.enrichTagAlbum,
       TrackSortDto.recentlyAdded => l10n.arb.libraryRecentlyAdded,
       TrackSortDto.mostPlayed => l10n.arb.libraryMostPlayed,
+      TrackSortDto.releaseYear => l10n.arb.librarySortReleaseYear,
+      TrackSortDto.fileModified => l10n.arb.librarySortFileModified,
     };
     final options = albums
         ? const [
             TrackSortDto.title,
             TrackSortDto.artist,
             TrackSortDto.recentlyAdded,
+            TrackSortDto.releaseYear,
+            TrackSortDto.fileModified,
           ]
         : TrackSortDto.values;
     return LekisActionMenuButton<TrackSortDto>(
@@ -423,6 +427,8 @@ class _SortMenu extends ConsumerWidget {
               TrackSortDto.album => Icons.album_outlined,
               TrackSortDto.recentlyAdded => Icons.schedule_rounded,
               TrackSortDto.mostPlayed => Icons.play_circle_outline_rounded,
+              TrackSortDto.releaseYear => Icons.calendar_today_outlined,
+              TrackSortDto.fileModified => Icons.update_rounded,
             },
             label(sort),
             selected: sort == current,

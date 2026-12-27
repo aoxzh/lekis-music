@@ -978,6 +978,32 @@ impl PlaybackService {
         .await
     }
 
+    /// 从播放历史（最近播放与播放记录）中移除单首曲目，不影响收藏与评分。
+    pub async fn remove_play_history_track(&self, id: TrackId) -> Result<()> {
+        let s = self.services.clone();
+        self.run(async move {
+            let _ = s.library.remove_play_history_track(id).await?;
+            s.events.emit(CoreEvent::LibraryChanged {
+                scope: LibraryScope::UserState,
+            });
+            Ok(())
+        })
+        .await
+    }
+
+    /// 清空全部播放历史（最近播放与播放记录），不影响收藏、评分与歌单。
+    pub async fn clear_play_history(&self) -> Result<()> {
+        let s = self.services.clone();
+        self.run(async move {
+            let _ = s.library.clear_play_history().await?;
+            s.events.emit(CoreEvent::LibraryChanged {
+                scope: LibraryScope::UserState,
+            });
+            Ok(())
+        })
+        .await
+    }
+
     /// 当前上报设置（不含明文凭据）。
     pub fn scrobble_settings(&self) -> ScrobbleSettings {
         self.services.scrobble.settings()
@@ -1628,6 +1654,16 @@ impl LekisCore {
         self.playback().record_play(id, ms_played).await
     }
 
+    /// 从播放历史中移除单首曲目，不影响收藏与评分。
+    pub async fn remove_play_history_track(&self, id: TrackId) -> Result<()> {
+        self.playback().remove_play_history_track(id).await
+    }
+
+    /// 清空全部播放历史，不影响收藏、评分与歌单。
+    pub async fn clear_play_history(&self) -> Result<()> {
+        self.playback().clear_play_history().await
+    }
+
     /// 当前上报设置（不含明文凭据）。
     pub fn scrobble_settings(&self) -> ScrobbleSettings {
         self.playback().scrobble_settings()
@@ -2202,6 +2238,231 @@ mod tests {
         );
         assert_eq!(core_restarted.signal_path().vocal_reduction, 0.0);
 
+        let _ = std::fs::remove_dir_all(&dir);
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn remove_and_clear_play_history_update_recent_and_emit_user_state_event() -> Result<()> {
+        let dir = test_dir("play-history-hygiene");
+        let core = LekisCore::new(CoreConfig::for_tests(&dir), PlatformServices::in_memory())?;
+
+        let source = core
+            .add_source(SourceConfig {
+                id: None,
+                kind: SourceKind::Local,
+                name: "local".into(),
+                addresses: vec![dir.to_string_lossy().into_owned()],
+                root_path: dir.to_string_lossy().into_owned(),
+                credential_ref: None,
+                options: Default::default(),
+                enabled: true,
+            })
+            .await?;
+
+        core.services
+            .library
+            .upsert_scanned(vec![
+                lekis_library::ScannedFile {
+                    source_id: source,
+                    path: "a.flac".into(),
+                    size: 100,
+                    mtime_ms: 1,
+                    tags: lekis_library::ScannedTags {
+                        title: "Alpha".into(),
+                        artists: vec!["Artist".into()],
+                        duration_ms: 120_000,
+                        ..Default::default()
+                    },
+                },
+                lekis_library::ScannedFile {
+                    source_id: source,
+                    path: "b.flac".into(),
+                    size: 100,
+                    mtime_ms: 2,
+                    tags: lekis_library::ScannedTags {
+                        title: "Beta".into(),
+                        artists: vec!["Artist".into()],
+                        duration_ms: 120_000,
+                        ..Default::default()
+                    },
+                },
+            ])
+            .await?;
+
+        let tracks = core
+            .list_tracks(TrackQuery {
+                sort: TrackSort::Title,
+                offset: 0,
+                limit: 10,
+            })
+            .await?;
+        assert_eq!(tracks.len(), 2);
+        let a = tracks[0].id;
+        let b = tracks[1].id;
+
+        core.set_loved(a, true).await?;
+        core.record_play(a, 60_000).await?;
+        core.record_play(b, 60_000).await?;
+        assert_eq!(core.recently_played(10).await?.len(), 2);
+
+        let seen = Arc::new(std::sync::Mutex::new(Vec::<CoreEvent>::new()));
+        struct Collector(Arc<std::sync::Mutex<Vec<CoreEvent>>>);
+        impl crate::EventListener for Collector {
+            fn on_event(&self, event: CoreEvent) {
+                if let Ok(mut g) = self.0.lock() {
+                    g.push(event);
+                }
+            }
+        }
+        core.services.events.add(Arc::new(Collector(seen.clone())));
+
+        core.remove_play_history_track(a).await?;
+        let after_remove = core.recently_played(10).await?;
+        assert_eq!(after_remove.len(), 1);
+        assert_eq!(after_remove[0].id, b);
+        assert_eq!(core.loved_tracks(0, 10).await?.len(), 1);
+
+        core.clear_play_history().await?;
+        assert!(core.recently_played(10).await?.is_empty());
+        assert_eq!(core.loved_tracks(0, 10).await?.len(), 1);
+
+        let user_state_events = seen
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|e| {
+                matches!(
+                    e,
+                    CoreEvent::LibraryChanged {
+                        scope: LibraryScope::UserState
+                    }
+                )
+            })
+            .count();
+        assert!(user_state_events >= 2);
+
+        drop(core);
+        let _ = std::fs::remove_dir_all(&dir);
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn auto_skip_unplayable_emits_track_skipped_event_with_title_and_honors_setting(
+    ) -> Result<()> {
+        let dir = test_dir("auto-skip-core");
+        let core = LekisCore::new(CoreConfig::for_tests(&dir), PlatformServices::in_memory())?;
+
+        let source = core
+            .add_source(SourceConfig {
+                id: None,
+                kind: SourceKind::Local,
+                name: "local".into(),
+                addresses: vec![dir.to_string_lossy().into_owned()],
+                root_path: dir.to_string_lossy().into_owned(),
+                credential_ref: None,
+                options: Default::default(),
+                enabled: true,
+            })
+            .await?;
+
+        // Both files are missing on disk, so Track 1 fails and auto-skips to Track 2, emitting TrackSkipped with Track 1's title.
+        core.services
+            .library
+            .upsert_scanned(vec![
+                lekis_library::ScannedFile {
+                    source_id: source,
+                    path: "missing_1.flac".into(),
+                    size: 100,
+                    mtime_ms: 1,
+                    tags: lekis_library::ScannedTags {
+                        title: "Missing First Track".into(),
+                        artists: vec!["Artist".into()],
+                        duration_ms: 120_000,
+                        ..Default::default()
+                    },
+                },
+                lekis_library::ScannedFile {
+                    source_id: source,
+                    path: "missing_2.flac".into(),
+                    size: 100,
+                    mtime_ms: 2,
+                    tags: lekis_library::ScannedTags {
+                        title: "Missing Second Track".into(),
+                        artists: vec!["Artist".into()],
+                        duration_ms: 120_000,
+                        ..Default::default()
+                    },
+                },
+            ])
+            .await?;
+
+        let tracks = core
+            .list_tracks(TrackQuery {
+                sort: TrackSort::Title,
+                offset: 0,
+                limit: 10,
+            })
+            .await?;
+        assert_eq!(tracks.len(), 2);
+        let first_id = tracks[0].id;
+        let second_id = tracks[1].id;
+
+        let seen = Arc::new(std::sync::Mutex::new(Vec::<CoreEvent>::new()));
+        struct Collector(Arc<std::sync::Mutex<Vec<CoreEvent>>>);
+        impl crate::EventListener for Collector {
+            fn on_event(&self, event: CoreEvent) {
+                if let Ok(mut g) = self.0.lock() {
+                    g.push(event);
+                }
+            }
+        }
+        core.services.events.add(Arc::new(Collector(seen.clone())));
+
+        core.play_tracks(vec![first_id, second_id], 0)?;
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(3);
+        while std::time::Instant::now() < deadline {
+            let has_skip = seen.lock().unwrap().iter().any(|e| {
+                matches!(
+                    e,
+                    CoreEvent::TrackSkipped { track_id, title, .. }
+                        if *track_id == first_id && title == "Missing First Track"
+                )
+            });
+            if has_skip {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+        assert!(
+            seen.lock().unwrap().iter().any(|e| {
+                matches!(
+                    e,
+                    CoreEvent::TrackSkipped { track_id, title, reason }
+                        if *track_id == first_id
+                            && title == "Missing First Track"
+                            && !reason.is_empty()
+                )
+            }),
+            "expected TrackSkipped event with track title and non-empty reason"
+        );
+
+        // Disabling `playback.auto_skip_unplayable` prevents emitting TrackSkipped.
+        core.set_setting(crate::settings::AUTO_SKIP_UNPLAYABLE.into(), "false".into())
+            .await?;
+        seen.lock().unwrap().clear();
+        core.play_tracks(vec![first_id, second_id], 0)?;
+        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+        assert!(
+            !seen
+                .lock()
+                .unwrap()
+                .iter()
+                .any(|e| matches!(e, CoreEvent::TrackSkipped { .. })),
+            "auto-skip disabled should not emit TrackSkipped"
+        );
+
+        drop(core);
         let _ = std::fs::remove_dir_all(&dir);
         Ok(())
     }

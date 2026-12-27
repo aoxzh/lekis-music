@@ -384,6 +384,14 @@ impl Services {
                 let enabled = value.map(|v| v.trim() != "false").unwrap_or(true);
                 let _ = self.engine.send(EngineCommand::SetGapless(enabled));
             }
+            settings::AUTO_SKIP_UNPLAYABLE => {
+                let enabled = value
+                    .map(|v| v.trim() != "false" && v.trim() != "0")
+                    .unwrap_or(true);
+                let _ = self
+                    .engine
+                    .send(EngineCommand::SetAutoSkipUnplayable(enabled));
+            }
             settings::REPLAYGAIN => self
                 .resolver
                 .set_replaygain_mode(resolver::ReplayGainMode::from_setting(value)),
@@ -640,6 +648,11 @@ pub(crate) fn build_services(
     );
     handle.spawn(resolver.clone().run(resolve_rx));
     handle.spawn(events::forward_playback(engine.subscribe(), events.clone()));
+    handle.spawn(events::forward_skipped_tracks(
+        engine.subscribe_skips(),
+        library.clone(),
+        events.clone(),
+    ));
     let scrobbler = Arc::new(scrobble::Scrobbler::new(
         library.clone(),
         platform.credentials.clone(),
@@ -697,6 +710,7 @@ pub(crate) fn build_services(
         handle.spawn(async move {
             for key in [
                 settings::GAPLESS,
+                settings::AUTO_SKIP_UNPLAYABLE,
                 settings::REPLAYGAIN,
                 settings::EQ_BANDS,
                 settings::EQ_PREAMP,

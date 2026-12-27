@@ -276,6 +276,17 @@ impl From<EqualizerDto> for lekis_core::EqualizerSettings {
     }
 }
 
+/// 内置均衡器预设分类。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EqPresetCategoryDto {
+    /// 通用音乐风格 / 听感预设。
+    Style,
+    /// 耳机型号 AutoEQ 风格预设。
+    Headphone,
+}
+
+mirror_enum!(EqPresetCategoryDto <=> lekis_playback::EqPresetCategory { Style, Headphone });
+
 /// 内置均衡器预设。
 #[derive(Debug, Clone)]
 pub struct EqualizerPresetDto {
@@ -285,6 +296,8 @@ pub struct EqualizerPresetDto {
     pub name: String,
     /// 来源 / 适用场景说明。
     pub description: String,
+    /// 预设分类（音乐风格 vs 耳机型号）。
+    pub category: EqPresetCategoryDto,
     /// 建议 preamp（dB）。
     pub preamp_db: f32,
     /// 10 段增益（dB）。
@@ -297,6 +310,7 @@ impl From<&lekis_playback::EqPreset> for EqualizerPresetDto {
             id: value.id.to_string(),
             name: value.name.to_string(),
             description: value.description.to_string(),
+            category: value.category.into(),
             preamp_db: value.preamp_db,
             bands_db: value.bands_db.to_vec(),
         }

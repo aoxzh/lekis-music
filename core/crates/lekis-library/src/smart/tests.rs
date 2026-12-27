@@ -1175,3 +1175,17 @@ fn field_and_op_names_are_stable() {
         "nsp 的 isNot 应当映射成 ne"
     );
 }
+
+#[test]
+fn nsp_sort_parses_release_year_and_file_modified() -> Result<()> {
+    for (raw, expected) in [
+        ("year", TrackSort::ReleaseYear),
+        ("releaseYear", TrackSort::ReleaseYear),
+        ("dateModified", TrackSort::FileModified),
+        ("fileModified", TrackSort::FileModified),
+    ] {
+        let parsed = SmartRules::parse(&format!(r#"{{"all": [], "sort": "{raw}"}}"#))?;
+        assert_eq!(parsed.sort, Some(expected), "failed for sort {raw:?}");
+    }
+    Ok(())
+}

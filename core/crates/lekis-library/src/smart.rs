@@ -955,10 +955,13 @@ fn nsp_sort(raw: &JsonValue) -> Result<TrackSort> {
         "album" => TrackSort::Album,
         "dateadded" | "recentlyadded" | "albumdateadded" => TrackSort::RecentlyAdded,
         "playcount" | "mostplayed" => TrackSort::MostPlayed,
+        "year" | "releaseyear" => TrackSort::ReleaseYear,
+        "datemodified" | "filemodified" => TrackSort::FileModified,
         _ => {
             return Err(LekisError::invalid(format!(
                 "smart playlist sort {name:?} is not supported; expected title, artist, album, \
-                 dateAdded, recentlyAdded, playCount or mostPlayed"
+                 dateAdded, recentlyAdded, playCount, mostPlayed, year, releaseYear, dateModified \
+                 or fileModified"
             )))
         }
     };
@@ -1618,6 +1621,22 @@ fn order_sql(rules: &SmartRules) -> &'static str {
         (TrackSort::RecentlyAdded, true) => "t.created_at DESC, t.id DESC",
         (TrackSort::MostPlayed, false) => "COALESCE(u.play_count, 0), t.id",
         (TrackSort::MostPlayed, true) => "COALESCE(u.play_count, 0) DESC, t.id DESC",
+        (TrackSort::ReleaseYear, false) => {
+            "COALESCE(NULLIF(t.year, 0), NULLIF(a.year, 0)) IS NULL,
+             COALESCE(NULLIF(t.year, 0), NULLIF(a.year, 0)), t.title_sort_key, t.id"
+        }
+        (TrackSort::ReleaseYear, true) => {
+            "COALESCE(NULLIF(t.year, 0), NULLIF(a.year, 0)) IS NULL,
+             COALESCE(NULLIF(t.year, 0), NULLIF(a.year, 0)) DESC, t.title_sort_key, t.id"
+        }
+        (TrackSort::FileModified, false) => {
+            "COALESCE((SELECT MAX(NULLIF(f.mtime_ms, 0)) FROM track_file tf JOIN file f ON f.id = tf.file_id
+                       WHERE tf.track_id = t.id), t.created_at), t.id"
+        }
+        (TrackSort::FileModified, true) => {
+            "COALESCE((SELECT MAX(NULLIF(f.mtime_ms, 0)) FROM track_file tf JOIN file f ON f.id = tf.file_id
+                       WHERE tf.track_id = t.id), t.created_at) DESC, t.id DESC"
+        }
     }
 }
 

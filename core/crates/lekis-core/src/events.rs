@@ -1,9 +1,10 @@
 //! 事件总线：把核心事件分发给所有监听者。
 
-use lekis_playback::PlaybackSnapshot;
+use lekis_library::Library;
+use lekis_playback::{PlaybackSnapshot, SkippedTrackNotice};
 use lekis_types::CoreEvent;
 use std::sync::{Arc, RwLock};
-use tokio::sync::watch;
+use tokio::sync::{broadcast, watch};
 
 /// 事件监听者。**回调在核心线程上触发**，实现方要自己切回 UI 线程，并且不能阻塞。
 pub trait EventListener: Send + Sync {
@@ -75,5 +76,37 @@ pub(crate) async fn forward_playback(mut rx: watch::Receiver<PlaybackSnapshot>, 
             });
         }
         last = snap;
+    }
+}
+
+/// 把播放引擎的自动跳过通知补全曲目标题后转成 [`CoreEvent::TrackSkipped`]。
+pub(crate) async fn forward_skipped_tracks(
+    mut rx: broadcast::Receiver<SkippedTrackNotice>,
+    library: Library,
+    bus: EventBus,
+) {
+    loop {
+        match rx.recv().await {
+            Ok(notice) => {
+                let title = library
+                    .get_track(notice.track_id)
+                    .await
+                    .map(|t| t.title)
+                    .unwrap_or_default();
+                bus.emit(CoreEvent::TrackSkipped {
+                    track_id: notice.track_id,
+                    title,
+                    reason: notice.reason,
+                });
+            }
+            Err(broadcast::error::RecvError::Lagged(skipped)) => {
+                tracing::debug!(
+                    target: "playback",
+                    skipped,
+                    "skipped-track event forwarder lagged"
+                );
+            }
+            Err(broadcast::error::RecvError::Closed) => break,
+        }
     }
 }

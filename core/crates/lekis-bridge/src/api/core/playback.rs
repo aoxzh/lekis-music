@@ -484,6 +484,18 @@ pub async fn record_play(track_id: i64, ms_played: u64) -> Result<(), CoreError>
         .await?)
 }
 
+/// 从播放历史（最近播放）中移除单首曲目，不影响收藏与评分。
+pub async fn remove_play_history_track(track_id: i64) -> Result<(), CoreError> {
+    Ok(core()
+        .remove_play_history_track(lekis_types::TrackId(track_id))
+        .await?)
+}
+
+/// 清空全部播放历史，不影响收藏、评分与歌单。
+pub async fn clear_play_history() -> Result<(), CoreError> {
+    Ok(core().clear_play_history().await?)
+}
+
 /// 桌面端直接拖入本地音频文件或目录立即播放（不强制入库），返回入队曲目数。
 pub async fn play_local_files(paths: Vec<String>) -> Result<u32, CoreError> {
     Ok(core().play_local_files(paths).await?)
@@ -507,7 +519,16 @@ mod tests {
     #[test]
     fn equalizer_presets_are_well_formed_ten_band_dtos() {
         let presets = equalizer_presets();
-        assert!(!presets.is_empty());
+        let style_count = presets
+            .iter()
+            .filter(|p| p.category == EqPresetCategoryDto::Style)
+            .count();
+        let headphone_count = presets
+            .iter()
+            .filter(|p| p.category == EqPresetCategoryDto::Headphone)
+            .count();
+        assert!(style_count >= 9);
+        assert!(headphone_count >= 10);
         for preset in presets {
             assert!(!preset.id.is_empty());
             assert!(!preset.name.is_empty());

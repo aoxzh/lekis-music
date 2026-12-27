@@ -9,6 +9,7 @@ use lekis_playback::eq::{
     clamp_peq_gain_db, parse_autoeq_parametric_eq as parse_playback_autoeq, PeqFilter,
     PeqFilterKind, PeqSettings, MAX_PEQ_FILTERS,
 };
+pub use lekis_playback::EqPresetCategory;
 use lekis_playback::{EqPreset, EqSettings, BAND_COUNT, MAX_GAIN_DB, MIN_GAIN_DB};
 use lekis_types::Result;
 
@@ -305,9 +306,17 @@ fn clamp_db(value: f32) -> f32 {
     }
 }
 
-/// 内置预设（AutoEQ 风格近似曲线）。
+/// 内置预设（音乐风格预设与 AutoEQ 风格耳机预设）。
 pub fn presets() -> &'static [EqPreset] {
     lekis_playback::EQ_PRESETS
+}
+
+/// 按分类筛选内置预设。
+pub fn presets_by_category(category: EqPresetCategory) -> Vec<&'static EqPreset> {
+    lekis_playback::EQ_PRESETS
+        .iter()
+        .filter(|preset| preset.category == category)
+        .collect()
 }
 
 /// 按 ID 查找预设。
@@ -383,7 +392,10 @@ mod tests {
 
     #[test]
     fn at_least_eight_presets_are_available() {
-        assert!(presets().len() >= 8);
+        assert!(presets().len() >= 19);
+        assert!(presets_by_category(EqPresetCategory::Style).len() >= 9);
+        assert!(presets_by_category(EqPresetCategory::Headphone).len() >= 10);
+        assert!(preset("style-pop").is_some());
         assert!(preset("apple-airpods-pro-2").is_some());
         assert!(preset("does-not-exist").is_none());
     }

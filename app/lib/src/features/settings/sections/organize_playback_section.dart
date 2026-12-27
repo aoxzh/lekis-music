@@ -279,6 +279,9 @@ class _PlaybackSection extends ConsumerWidget {
     final output = ref.watch(playbackOutputProvider);
     final notifier = ref.read(playbackOutputProvider.notifier);
     final gapless = ref.watch(settingProvider(SettingKeys.gapless));
+    final autoSkipUnplayable = ref.watch(
+      settingProvider(SettingKeys.autoSkipUnplayable),
+    );
     final crossfadeSetting = ref.watch(
       settingProvider(SettingKeys.crossfadeMs),
     );
@@ -420,6 +423,24 @@ class _PlaybackSection extends ConsumerWidget {
                   context,
                   () => ref
                       .read(settingProvider(SettingKeys.gapless).notifier)
+                      .set(v ? 'true' : 'false'),
+                ),
+        ),
+        SettingsSwitchTile(
+          key: const ValueKey('playback.auto-skip-unplayable'),
+          icon: Icons.skip_next_rounded,
+          title: L10n.arb.settingsAutoSkipUnplayable,
+          subtitle: L10n.arb.settingsAutoSkipUnplayableHint,
+          value: autoSkipUnplayable.value != 'false',
+          onChanged: autoSkipUnplayable.isLoading
+              ? null
+              : (v) => settingsGuard(
+                  context,
+                  () => ref
+                      .read(
+                        settingProvider(SettingKeys.autoSkipUnplayable)
+                            .notifier,
+                      )
                       .set(v ? 'true' : 'false'),
                 ),
         ),

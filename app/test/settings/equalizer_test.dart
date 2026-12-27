@@ -11,12 +11,14 @@ import 'package:material_ui/material_ui.dart';
 EqualizerPresetDto _preset({
   String id = 'sennheiser-hd-600',
   String name = 'Sennheiser HD 600',
+  EqPresetCategoryDto category = EqPresetCategoryDto.headphone,
   double preamp = -2,
   List<double>? bands,
 }) => EqualizerPresetDto(
   id: id,
   name: name,
   description: '接近中性的微调',
+  category: category,
   preampDb: preamp,
   bandsDb: Float32List.fromList(
     bands ?? const [0.5, 0.5, 0, -0.5, -0.5, 0, 0.5, 0.5, 0, -0.5],
@@ -225,5 +227,80 @@ void main() {
 
     expect(tester.takeException(), isNull);
     expect(find.byType(Slider), findsNWidgets(equalizerBandCount + 1));
+  });
+
+  testWidgets('segmented switcher toggles Sound Styles chips and Headphones', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(800, 1400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final popPreset = _preset(
+      id: 'style-pop',
+      name: 'Pop',
+      category: EqPresetCategoryDto.style,
+      preamp: -3.5,
+      bands: const [-1, 1.5, 3, 2, 0, -0.5, 1, 2.5, 3, 1.5],
+    );
+    final rockPreset = _preset(
+      id: 'style-rock',
+      name: 'Rock',
+      category: EqPresetCategoryDto.style,
+      preamp: -4.5,
+      bands: const [4, 3, 1.5, -1, -2, -0.5, 2, 3.5, 4, 3],
+    );
+    final hd600 = _preset(category: EqPresetCategoryDto.headphone);
+
+    final repository = _FakeRepository(
+      EqualizerState.fromDto(
+        EqualizerDto(
+          enabled: true,
+          preampDb: 0,
+          bandsDb: Float32List(equalizerBandCount),
+          preset: null,
+        ),
+        [popPreset, rockPreset, hd600],
+      ),
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [equalizerRepositoryProvider.overrideWithValue(repository)],
+        child: MaterialApp(
+          theme: lekisLightTheme(),
+          home: const EqualizerPage(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Defaults to Sound Styles when style presets are available.
+    expect(find.byKey(const Key('equalizer-preset-category')), findsOneWidget);
+    expect(find.byKey(const Key('equalizer-style-style-pop')), findsOneWidget);
+    expect(find.byKey(const Key('equalizer-style-flat')), findsOneWidget);
+
+    // One-tap style preset applies immediately.
+    await tester.tap(find.byKey(const Key('equalizer-style-style-pop')));
+    await tester.pumpAndSettle();
+    expect(repository.saves.last.presetId, 'style-pop');
+    expect(repository.saves.last.preampDb, -3.5);
+
+    // Flat chip resets cleanly.
+    await tester.tap(find.byKey(const Key('equalizer-style-flat')));
+    await tester.pumpAndSettle();
+    expect(repository.saves.last.presetId, isNull);
+    expect(repository.saves.last.isFlat, isTrue);
+
+    // Switch to Headphones tab and pick a headphone AutoEQ preset.
+    await tester.tap(find.text('耳机型号'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('equalizer-preset-dropdown')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('equalizer-preset-dropdown')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Sennheiser HD 600').last);
+    await tester.pumpAndSettle();
+    expect(repository.saves.last.presetId, 'sennheiser-hd-600');
   });
 }

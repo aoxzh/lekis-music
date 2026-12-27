@@ -49,11 +49,14 @@ pub use dsp::{
     DEFAULT_LIMITER_LOOKAHEAD_MS, DEFAULT_LIMITER_RELEASE_MS, VOCAL_BAND_HIGH_HZ,
     VOCAL_BAND_LOW_HZ,
 };
-pub use engine::{list_output_devices, EngineCommand, PlaybackEngine, PlaybackSnapshot};
+pub use engine::{
+    list_output_devices, EngineCommand, PlaybackEngine, PlaybackSnapshot, SkippedTrackNotice,
+};
 pub use eq::{
-    parse_autoeq_parametric_eq, preset as eq_preset, EqControl, EqPreset, EqSettings, ParametricEq,
-    PeqFilter, PeqFilterKind, PeqSettings, BAND_COUNT, BAND_FREQUENCIES_HZ, DEFAULT_Q, MAX_GAIN_DB,
-    MAX_PEQ_FILTERS, MAX_PEQ_GAIN_DB, MIN_GAIN_DB, MIN_PEQ_GAIN_DB, PRESETS as EQ_PRESETS,
+    parse_autoeq_parametric_eq, preset as eq_preset, EqControl, EqPreset, EqPresetCategory,
+    EqSettings, ParametricEq, PeqFilter, PeqFilterKind, PeqSettings, BAND_COUNT,
+    BAND_FREQUENCIES_HZ, DEFAULT_Q, MAX_GAIN_DB, MAX_PEQ_FILTERS, MAX_PEQ_GAIN_DB, MIN_GAIN_DB,
+    MIN_PEQ_GAIN_DB, PRESETS as EQ_PRESETS,
 };
 pub use gapless::{AudibleTrack, TrackTimeline};
 pub use mech_sfx::{synthesize_mech_sound, MechSoundKind, MechSoundPlayer, MECH_SAMPLE_RATE};

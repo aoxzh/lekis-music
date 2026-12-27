@@ -12,6 +12,9 @@ abstract final class SettingKeys {
   /// 关闭后曲目播完、输出放空再开下一首（交叉淡入淡出照常），不做样本级拼接。
   static const gapless = 'playback.gapless';
 
+  /// `true` / `false`，默认开。队列中的曲目无法解析或打开时自动跳至下一首可播放曲目。
+  static const autoSkipUnplayable = 'playback.auto_skip_unplayable';
+
   /// 交叉淡入淡出时长（毫秒，0 表示关闭，最大 12000）。
   static const crossfadeMs = 'playback.crossfade_ms';
 

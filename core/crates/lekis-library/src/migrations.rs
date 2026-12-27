@@ -39,9 +39,11 @@ const MIGRATIONS: &[(i64, &str)] = &[
         18,
         include_str!("../migrations/0018_v1_library_and_folders.sql"),
     ),
+    (19, include_str!("../migrations/0019_natural_sort_keys.sql")),
 ];
 
 pub(crate) fn run(conn: &mut Connection) -> Result<bool> {
+    crate::db::register_functions(conn)?;
     conn.execute_batch(
         "CREATE TABLE IF NOT EXISTS schema_migrations (
            version    INTEGER PRIMARY KEY,
@@ -100,7 +102,7 @@ mod tests {
                 row.get(0)
             })
             .db()?;
-        assert_eq!(version, 18);
+        assert_eq!(version, 19);
         let has_translation_cache: i64 = conn
             .query_row(
                 "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='lyrics_translation_cache'",
@@ -128,6 +130,54 @@ mod tests {
             )
             .db()?;
         assert_eq!(has_stream_cache, 1);
+        Ok(())
+    }
+
+    #[test]
+    fn natural_sort_migration_refreshes_existing_numeric_keys() -> Result<()> {
+        let mut conn = Connection::open_in_memory().db()?;
+        conn.execute_batch("CREATE TABLE schema_migrations(version INTEGER PRIMARY KEY, applied_at INTEGER NOT NULL)").db()?;
+        for &(version, sql) in MIGRATIONS.iter().take_while(|(v, _)| *v <= 18) {
+            conn.execute_batch(sql).db()?;
+            conn.execute("INSERT INTO schema_migrations VALUES(?1,0)", [version])
+                .db()?;
+        }
+        conn.execute_batch(
+            "INSERT INTO album(id,title,sort_title,title_norm,artist_line,artist_norm,created_at) VALUES
+               (1,'CD 10','cd 10','cd 10','A','a',0),
+               (2,'CD 2','cd 2','cd 2','A','a',0);
+             INSERT INTO track(uid,title,title_sort_key,created_at,updated_at) VALUES
+               ('u1','Track 10','track 10',0,0),
+               ('u2','Track 2','track 2',0,0);",
+        )
+        .db()?;
+
+        assert!(run(&mut conn)?);
+        let tracks: Vec<String> = {
+            let mut stmt = conn
+                .prepare("SELECT title FROM track ORDER BY title_sort_key, id")
+                .db()?;
+            let rows = stmt
+                .query_map([], |r| r.get(0))
+                .db()?
+                .collect::<rusqlite::Result<Vec<_>>>()
+                .db()?;
+            rows
+        };
+        assert_eq!(tracks, vec!["Track 2", "Track 10"]);
+
+        let albums: Vec<String> = {
+            let mut stmt = conn
+                .prepare("SELECT title FROM album ORDER BY sort_title, id")
+                .db()?;
+            let rows = stmt
+                .query_map([], |r| r.get(0))
+                .db()?
+                .collect::<rusqlite::Result<Vec<_>>>()
+                .db()?;
+            rows
+        };
+        assert_eq!(albums, vec!["CD 2", "CD 10"]);
         Ok(())
     }
 }

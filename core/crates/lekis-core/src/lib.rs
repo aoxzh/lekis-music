@@ -95,8 +95,8 @@ pub use lekis_library::{
     PlaylistFolder, SourceInfo, TagWriteResult, TrackContext, TrackUserState,
 };
 pub use lekis_playback::{
-    AudioLevels, CrossfadeControl, EngineCommand, EqControl, MechSoundKind, OutputDevice,
-    OutputMode, PlaybackEngine, PlaybackSnapshot, SignalPathInfo,
+    AudioLevels, CrossfadeControl, EngineCommand, EqControl, EqPresetCategory, MechSoundKind,
+    OutputDevice, OutputMode, PlaybackEngine, PlaybackSnapshot, SignalPathInfo,
 };
 pub use lekis_plugin_host::{
     register_native_plugin_executor, AndroidNativeSpec, NativePluginExecutor, NativePluginRequest,
@@ -145,6 +145,8 @@ use tokio::runtime::{Handle, Runtime};
 pub mod settings {
     /// 是否提前解析下一首（`"true"` / `"false"`，默认开）。
     pub const GAPLESS: &str = "playback.gapless";
+    /// 遇到无法播放的曲目时是否自动跳到下一首（`"true"` / `"false"`，默认开）。
+    pub const AUTO_SKIP_UNPLAYABLE: &str = "playback.auto_skip_unplayable";
     /// ReplayGain：`track`（默认）/ `album` / `off`。
     pub const REPLAYGAIN: &str = "playback.replaygain";
     /// 均衡器开关：`true` / `false`（默认关，PLY-04）。

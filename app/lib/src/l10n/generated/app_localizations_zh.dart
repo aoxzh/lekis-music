@@ -7969,6 +7969,104 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get libraryBatchAlreadyDownloaded => '所选歌曲均已离线可用';
+
+  @override
+  String get settingsAutoSkipUnplayable => '自动跳过无法播放的歌曲';
+
+  @override
+  String get settingsAutoSkipUnplayableHint => '曲目缺失或无法打开时自动跳到下一首可播放歌曲，避免队列中断';
+
+  @override
+  String playerSkippedUnplayableTrack(Object title) {
+    return '已自动跳过无法播放的歌曲：$title';
+  }
+
+  @override
+  String get playerSkippedUnplayableTrackGeneric => '已自动跳过无法播放的歌曲';
+
+  @override
+  String get eqCategoryStyles => '风格预设';
+
+  @override
+  String get eqCategoryHeadphones => '耳机型号';
+
+  @override
+  String get eqPresetFlat => '平直';
+
+  @override
+  String get eqPresetPop => '流行';
+
+  @override
+  String get eqPresetRock => '摇滚';
+
+  @override
+  String get eqPresetJazz => '爵士';
+
+  @override
+  String get eqPresetElectronic => '电子';
+
+  @override
+  String get eqPresetVocal => '人声';
+
+  @override
+  String get eqPresetBassBoost => '低音增强';
+
+  @override
+  String get eqPresetClassical => '古典';
+
+  @override
+  String get eqPresetAcoustic => '原声';
+
+  @override
+  String get eqPresetLateNight => '深夜柔声';
+
+  @override
+  String get eqStylePopDesc => '饱满中低频与明亮人声细节，适合流行与现代制作';
+
+  @override
+  String get eqStyleRockDesc => '强化鼓点冲击力与吉他临场感，适当收敛中频拥挤';
+
+  @override
+  String get eqStyleJazzDesc => '温暖低音提琴厚度与顺滑铜管高频，兼顾器乐分离度';
+
+  @override
+  String get eqStyleElectronicDesc => '深沉次低频下潜与清脆合成器泛音，适合电音与舞曲';
+
+  @override
+  String get eqStyleVocalDesc => '突出人声质感与咬字清晰度，轻度收敛低频轰鸣与齿音';
+
+  @override
+  String get eqStyleBassBoostDesc => '强劲低频与次低频增益，同时保持中频人声不浑浊';
+
+  @override
+  String get eqStyleClassicalDesc => '开阔声场与自然弦乐空气感，保留大动态层次';
+
+  @override
+  String get eqStyleAcousticDesc => '温润箱体共鸣与自然拨弦瞬态，适合民谣与不插电现场';
+
+  @override
+  String get eqStyleLateNightDesc => '低音量等响补偿并柔化中高频刺激，适合夜间轻声聆听';
+
+  @override
+  String get librarySortReleaseYear => '发行年份';
+
+  @override
+  String get librarySortFileModified => '文件修改日期';
+
+  @override
+  String get historyRemoveFromHistory => '从播放历史移除';
+
+  @override
+  String get historyRemovedTrack => '已从播放历史移除';
+
+  @override
+  String get historyClearAll => '清空播放历史';
+
+  @override
+  String get historyClearAllConfirm => '确定要清空全部播放历史吗？收藏、评分和歌单不会受到影响。';
+
+  @override
+  String get historyCleared => '已清空播放历史';
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).
@@ -15940,4 +16038,102 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get libraryBatchAlreadyDownloaded => '所選歌曲均已離線可用';
+
+  @override
+  String get settingsAutoSkipUnplayable => '自動略過無法播放的歌曲';
+
+  @override
+  String get settingsAutoSkipUnplayableHint => '曲目缺失或無法開啟時自動跳至下一首可播放歌曲，避免佇列中斷';
+
+  @override
+  String playerSkippedUnplayableTrack(Object title) {
+    return '已自動略過無法播放的歌曲：$title';
+  }
+
+  @override
+  String get playerSkippedUnplayableTrackGeneric => '已自動略過無法播放的歌曲';
+
+  @override
+  String get eqCategoryStyles => '風格預設';
+
+  @override
+  String get eqCategoryHeadphones => '耳機型號';
+
+  @override
+  String get eqPresetFlat => '平直';
+
+  @override
+  String get eqPresetPop => '流行';
+
+  @override
+  String get eqPresetRock => '搖滾';
+
+  @override
+  String get eqPresetJazz => '爵士';
+
+  @override
+  String get eqPresetElectronic => '電子';
+
+  @override
+  String get eqPresetVocal => '人聲';
+
+  @override
+  String get eqPresetBassBoost => '低音增強';
+
+  @override
+  String get eqPresetClassical => '古典';
+
+  @override
+  String get eqPresetAcoustic => '原聲';
+
+  @override
+  String get eqPresetLateNight => '深夜柔聲';
+
+  @override
+  String get eqStylePopDesc => '飽滿中低頻與明亮人聲細節，適合流行與現代製作';
+
+  @override
+  String get eqStyleRockDesc => '強化鼓點衝擊力與吉他臨場感，適當收斂中頻擁擠';
+
+  @override
+  String get eqStyleJazzDesc => '溫暖低音提琴厚度與滑順銅管高頻，兼顧器樂分離度';
+
+  @override
+  String get eqStyleElectronicDesc => '深沉次低頻下潛與清脆合成器泛音，適合電音與舞曲';
+
+  @override
+  String get eqStyleVocalDesc => '突顯人聲質感與咬字清晰度，輕度收斂低頻轟鳴與齒音';
+
+  @override
+  String get eqStyleBassBoostDesc => '強勁低頻與次低頻增益，同時保持中頻人聲不混濁';
+
+  @override
+  String get eqStyleClassicalDesc => '開闊音場與自然弦樂空氣感，保留大動態層次';
+
+  @override
+  String get eqStyleAcousticDesc => '溫潤箱體共鳴與自然撥弦瞬態，適合民謠與不插電現場';
+
+  @override
+  String get eqStyleLateNightDesc => '低音量等響補償並柔化中高頻刺激，適合夜間輕聲聆聽';
+
+  @override
+  String get librarySortReleaseYear => '發行年份';
+
+  @override
+  String get librarySortFileModified => '檔案修改日期';
+
+  @override
+  String get historyRemoveFromHistory => '從播放紀錄移除';
+
+  @override
+  String get historyRemovedTrack => '已從播放紀錄移除';
+
+  @override
+  String get historyClearAll => '清除播放紀錄';
+
+  @override
+  String get historyClearAllConfirm => '確定要清除全部播放紀錄嗎？收藏、評分與播放清單不會受到影響。';
+
+  @override
+  String get historyCleared => '已清除播放紀錄';
 }

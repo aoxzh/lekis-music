@@ -300,6 +300,19 @@ impl Library {
                    WHERE t.album_id = a.id) DESC, a.sort_title, a.id"
             }
             TrackSort::Album => "a.sort_title, a.id",
+            TrackSort::ReleaseYear => {
+                "COALESCE(NULLIF(a.year, 0),
+                    (SELECT MAX(NULLIF(t.year, 0)) FROM catalog_track t WHERE t.album_id = a.id)) IS NULL,
+                 COALESCE(NULLIF(a.year, 0),
+                    (SELECT MAX(NULLIF(t.year, 0)) FROM catalog_track t WHERE t.album_id = a.id)) DESC,
+                 a.sort_title, a.id"
+            }
+            TrackSort::FileModified => {
+                "COALESCE((SELECT MAX(NULLIF(f.mtime_ms, 0)) FROM catalog_track t
+                    JOIN track_file tf ON tf.track_id = t.id
+                    JOIN file f ON f.id = tf.file_id
+                   WHERE t.album_id = a.id), a.created_at) DESC, a.id DESC"
+            }
         };
         let sql = format!(
             "SELECT {ALBUM_COLUMNS} FROM catalog_album a ORDER BY {order} LIMIT ? OFFSET ?"

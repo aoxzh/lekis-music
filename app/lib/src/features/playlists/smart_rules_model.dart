@@ -57,6 +57,8 @@ Map<TrackSortDto, String> get smartSortLabels => {
   TrackSortDto.album: L10n.arb.enrichTagAlbum,
   TrackSortDto.recentlyAdded: L10n.arb.libraryRecentlyAdded,
   TrackSortDto.mostPlayed: L10n.arb.libraryMostPlayed,
+  TrackSortDto.releaseYear: L10n.arb.librarySortReleaseYear,
+  TrackSortDto.fileModified: L10n.arb.librarySortFileModified,
 };
 
 List<RuleOpDto> smartOpsForField(RuleFieldDto field) =>

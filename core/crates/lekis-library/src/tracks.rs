@@ -158,6 +158,15 @@ fn track_order(sort: TrackSort) -> &'static str {
         TrackSort::Album => "a.title, t.disc_no, t.track_no, t.id",
         TrackSort::RecentlyAdded => "t.created_at DESC, t.id DESC",
         TrackSort::MostPlayed => "COALESCE(u.play_count, 0) DESC, t.id",
+        TrackSort::ReleaseYear => {
+            "COALESCE(NULLIF(t.year, 0), NULLIF(a.year, 0)) IS NULL,
+             COALESCE(NULLIF(t.year, 0), NULLIF(a.year, 0)) DESC,
+             a.sort_title, t.disc_no, t.track_no, t.title_sort_key, t.id"
+        }
+        TrackSort::FileModified => {
+            "COALESCE((SELECT MAX(NULLIF(f.mtime_ms, 0)) FROM track_file tf JOIN file f ON f.id = tf.file_id
+                       WHERE tf.track_id = t.id), t.created_at) DESC, t.id DESC"
+        }
     }
 }
 
@@ -1414,6 +1423,153 @@ mod tests {
             .is_empty());
 
         let _ = std::fs::remove_dir_all(&dir);
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn sort_by_release_year_file_modified_and_natural_title() -> Result<()> {
+        let lib = crate::db::test_util::temp_library("extended-sort")?;
+        let source = lib
+            .add_source(lekis_types::SourceConfig {
+                id: None,
+                kind: lekis_types::SourceKind::Local,
+                name: "local".into(),
+                addresses: vec![],
+                root_path: "/music".into(),
+                credential_ref: None,
+                options: Default::default(),
+                enabled: true,
+            })
+            .await?;
+
+        lib.upsert_scanned(vec![
+            crate::ScannedFile {
+                source_id: source,
+                path: "t10.flac".into(),
+                size: 10,
+                mtime_ms: 1_000,
+                tags: crate::ScannedTags {
+                    title: "Track 10".into(),
+                    artists: vec!["A".into()],
+                    album: Some("CD 10".into()),
+                    year: Some(2010),
+                    ..Default::default()
+                },
+            },
+            crate::ScannedFile {
+                source_id: source,
+                path: "t2.flac".into(),
+                size: 10,
+                mtime_ms: 3_000,
+                tags: crate::ScannedTags {
+                    title: "Track 2".into(),
+                    artists: vec!["A".into()],
+                    album: Some("CD 2".into()),
+                    year: Some(2024),
+                    ..Default::default()
+                },
+            },
+            crate::ScannedFile {
+                source_id: source,
+                path: "t1.flac".into(),
+                size: 10,
+                mtime_ms: 2_000,
+                tags: crate::ScannedTags {
+                    title: "Track 1".into(),
+                    artists: vec!["A".into()],
+                    album: Some("Unknown Year Album".into()),
+                    year: None,
+                    ..Default::default()
+                },
+            },
+        ])
+        .await?;
+
+        let by_title: Vec<String> = lib
+            .list_track_rows(TrackQuery {
+                sort: TrackSort::Title,
+                offset: 0,
+                limit: 10,
+            })
+            .await?
+            .into_iter()
+            .map(|r| r.title)
+            .collect();
+        assert_eq!(by_title, vec!["Track 1", "Track 2", "Track 10"]);
+
+        let by_year: Vec<String> = lib
+            .list_track_rows(TrackQuery {
+                sort: TrackSort::ReleaseYear,
+                offset: 0,
+                limit: 10,
+            })
+            .await?
+            .into_iter()
+            .map(|r| r.title)
+            .collect();
+        assert_eq!(by_year, vec!["Track 2", "Track 10", "Track 1"]);
+
+        let by_mtime: Vec<String> = lib
+            .list_track_rows(TrackQuery {
+                sort: TrackSort::FileModified,
+                offset: 0,
+                limit: 10,
+            })
+            .await?
+            .into_iter()
+            .map(|r| r.title)
+            .collect();
+        assert_eq!(by_mtime, vec!["Track 2", "Track 1", "Track 10"]);
+
+        let albums_by_year: Vec<String> = lib
+            .list_albums(TrackSort::ReleaseYear, 0, 10)
+            .await?
+            .into_iter()
+            .map(|a| a.title)
+            .collect();
+        assert_eq!(albums_by_year, vec!["CD 2", "CD 10", "Unknown Year Album"]);
+
+        let albums_by_mtime: Vec<String> = lib
+            .list_albums(TrackSort::FileModified, 0, 10)
+            .await?
+            .into_iter()
+            .map(|a| a.title)
+            .collect();
+        assert_eq!(albums_by_mtime, vec!["CD 2", "Unknown Year Album", "CD 10"]);
+
+        // A track whose file has mtime_ms == 0 falls back to t.created_at instead of sinking to 1970.
+        lib.upsert_scanned(vec![crate::ScannedFile {
+            source_id: source,
+            path: "zero_mtime.flac".into(),
+            size: 10,
+            mtime_ms: 0,
+            tags: crate::ScannedTags {
+                title: "Zero Mtime Recent".into(),
+                artists: vec!["A".into()],
+                album: Some("Zero Mtime Album".into()),
+                ..Default::default()
+            },
+        }])
+        .await?;
+        let by_mtime_with_zero: Vec<String> = lib
+            .list_track_rows(TrackQuery {
+                sort: TrackSort::FileModified,
+                offset: 0,
+                limit: 10,
+            })
+            .await?
+            .into_iter()
+            .map(|r| r.title)
+            .collect();
+        assert_eq!(by_mtime_with_zero[0], "Zero Mtime Recent");
+
+        let albums_by_mtime_with_zero: Vec<String> = lib
+            .list_albums(TrackSort::FileModified, 0, 10)
+            .await?
+            .into_iter()
+            .map(|a| a.title)
+            .collect();
+        assert_eq!(albums_by_mtime_with_zero[0], "Zero Mtime Album");
         Ok(())
     }
 }
