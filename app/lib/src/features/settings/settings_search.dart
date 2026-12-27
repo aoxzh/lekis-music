@@ -178,6 +178,11 @@ List<SettingsSearchItem> searchSettings(WidgetRef ref, String query) {
       L10n.arb.settingsAutoPlayOnStartup,
       '启动 自动播放 运行 自动续播 开机 恢复播放 startup auto play launch resume',
     ),
+    _Group.playback.item(
+      'playback.auto-skip-unplayable',
+      L10n.arb.settingsAutoSkipUnplayable,
+      '自动跳过 无法播放 损坏 失效 队列 跳过 auto skip unplayable broken missing corrupted queue',
+    ),
     _Group.storage.item(
       'settings.storage',
       SettingsStrings.storage,

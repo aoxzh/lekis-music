@@ -29,6 +29,7 @@ import 'widgets/settings_widgets.dart';
 
 const _backupKeys = [
   SettingKeys.gapless,
+  SettingKeys.autoSkipUnplayable,
   SettingKeys.video,
   SettingKeys.replayGain,
   autoplayEnabledSettingKey,
