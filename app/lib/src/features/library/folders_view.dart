@@ -3,7 +3,11 @@
 // 窄窗口一列到底（面包屑 + 子文件夹 + 直属曲目）；宽窗口左边是目录导航、
 // 右边是当前目录的曲目。曲目列表复用 PagedTrackList，目录再大也只按页取。
 
+import 'dart:async';
+import 'dart:math' as math;
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lekis/src/features/library/folder_tree_state.dart';
 import 'package:lekis/src/features/library/library_providers.dart';
 import 'package:lekis/src/features/library/widgets/empty_state.dart';
 import 'package:lekis/src/features/library/widgets/page_gutter.dart';
@@ -18,12 +22,15 @@ import 'package:lekis/src/features/sources/widgets/remote_source_browser.dart';
 import 'package:lekis/src/l10n/app_l10n.dart';
 import 'package:lekis/src/layout/adaptive_two_pane.dart';
 import 'package:lekis/src/layout/fold.dart';
+import 'package:lekis/src/layout/pane_layout_providers.dart';
+import 'package:lekis/src/platform/ui_profile.dart';
 import 'package:lekis/src/bridge/core_api.dart' as core;
 import 'package:lekis/src/bridge/dto.dart';
 import 'package:lekis/src/theme/theme.dart';
 import 'package:lekis/src/widgets/action_menu.dart';
 import 'package:material_ui/material_ui.dart';
 
+part 'folder_tree.dart';
 part 'folders_view_widgets.dart';
 
 class FoldersView extends ConsumerWidget {
@@ -51,9 +58,24 @@ class FoldersView extends ConsumerWidget {
       );
     }
 
+    final folderTreeWidth = ref.watch(
+      paneLayoutProvider.select((s) => s.folderTreeWidth),
+    );
+    final layoutNotifier = ref.read(paneLayoutProvider.notifier);
+
     return AdaptiveTwoPane(
       primaryFraction: 0.36,
-      primary: _NavigationPane(location: selected, scope: scope),
+      resizable: true,
+      primaryWidth: folderTreeWidth,
+      minPrimaryWidth: PaneLayoutBounds.folderTreeMin,
+      maxPrimaryWidth: PaneLayoutBounds.folderTreeMax,
+      minSecondaryWidth: PaneLayoutBounds.folderTracksMin,
+      dividerKey: const ValueKey('folder-pane-resize-handle'),
+      dividerSemanticLabel: context.l10n.arb.paneResizeFolderTreeHint,
+      onPrimaryWidthChanged: layoutNotifier.setFolderTreeWidth,
+      onPrimaryWidthChangeEnd: () => unawaited(layoutNotifier.persist()),
+      onResetPrimaryWidth: layoutNotifier.resetFolderTreeWidth,
+      primary: FolderTreePane(scope: scope),
       secondary: selected == null
           ? const _PickPrompt()
           : _FolderTracksView(
@@ -182,147 +204,6 @@ class FolderRootsList extends ConsumerWidget {
           },
         );
       },
-    );
-  }
-}
-
-/// 宽窗口左栏：根目录列表，或当前目录的子文件夹。
-class _NavigationPane extends ConsumerWidget {
-  const _NavigationPane({required this.location, required this.scope});
-
-  final FolderLocation? location;
-  final LibraryScope scope;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final location = this.location;
-    if (location == null) {
-      return FolderRootsList(
-        scope: scope,
-        onOpen: (root) {
-          ref
-              .read(selectedFolderProvider.notifier)
-              .set(
-                FolderLocation(
-                  sourceId: root.sourceId,
-                  sourceName: root.name,
-                  path: '',
-                ),
-              );
-        },
-      );
-    }
-
-    final key = folderKeyOf(location);
-    final listing = ref.watch(folderListingProvider(key));
-    final gutter = pageGutterOf(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Padding(
-          padding: EdgeInsets.fromLTRB(
-            gutter,
-            LekisSpacing.md,
-            gutter,
-            LekisSpacing.sm,
-          ),
-          child: FolderBreadcrumb(
-            location: location,
-            onRoots: () => ref.read(selectedFolderProvider.notifier).set(null),
-            onSourceRoot: () => _enter(ref, location, ''),
-            onPath: (path) => _enter(ref, location, path),
-          ),
-        ),
-        Expanded(
-          child: listing.when(
-            loading: () => const Center(child: CircularProgressIndicator()),
-            error: (e, _) => LoadErrorView(
-              error: e,
-              onRetry: () => ref.invalidate(folderListingProvider(key)),
-            ),
-            data: (listing) => _FolderChildren(
-              location: location,
-              listing: listing,
-              onOpen: (entry) => _enter(ref, location, entry.path),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
-  static void _enter(WidgetRef ref, FolderLocation from, String path) {
-    ref
-        .read(selectedFolderProvider.notifier)
-        .set(
-          FolderLocation(
-            sourceId: from.sourceId,
-            sourceName: from.sourceName,
-            path: path,
-          ),
-        );
-  }
-}
-
-class _FolderChildren extends StatelessWidget {
-  const _FolderChildren({
-    required this.location,
-    required this.listing,
-    required this.onOpen,
-  });
-
-  final FolderLocation location;
-  final core.FolderListingDto listing;
-  final ValueChanged<core.FolderEntryDto> onOpen;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = context.lekisColors;
-    final gutter = pageGutterOf(context);
-    return ListView(
-      padding: EdgeInsets.fromLTRB(
-        gutter - LekisSpacing.sm,
-        0,
-        gutter - LekisSpacing.sm,
-        scrollEndPadding(context),
-      ),
-      children: [
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: LekisSpacing.sm),
-          child: Text(
-            context.l10n.arb.libraryFoldersSongsHere(
-              listing.folders.length,
-              listing.trackCount,
-            ),
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: colors.onSurfaceVariant,
-              fontFeatures: LekisText.tabularFigures,
-            ),
-          ),
-        ),
-        const SizedBox(height: LekisSpacing.sm),
-        if (listing.folders.isEmpty)
-          Padding(
-            padding: const EdgeInsets.all(LekisSpacing.sm),
-            child: Text(
-              context.l10n.arb.libraryNoSubfolders,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: colors.onSurfaceVariant,
-              ),
-            ),
-          )
-        else
-          for (final entry in listing.folders)
-            _FolderRow(
-              icon: Icons.folder_outlined,
-              sourceId: location.sourceId,
-              path: entry.path,
-              name: entry.name,
-              count: entry.trackCount,
-              onTap: () => onOpen(entry),
-            ),
-      ],
     );
   }
 }
@@ -483,6 +364,22 @@ class _FolderTracksView extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final key = folderKeyOf(location);
     final list = ref.watch(folderTracksListProvider(key));
+    void navigateTo(String? path) {
+      if (path == null) {
+        ref.read(selectedFolderProvider.notifier).set(null);
+        return;
+      }
+      final next = FolderLocation(
+        sourceId: location.sourceId,
+        sourceName: location.sourceName,
+        path: path,
+      );
+      ref.read(selectedFolderProvider.notifier).set(next);
+      ref
+          .read(folderTreeExpansionProvider.notifier)
+          .expandAncestors(next, includeSelf: true);
+    }
+
     return PagedTrackList(
       list: list,
       showHeaderWhenEmpty: true,
@@ -490,7 +387,10 @@ class _FolderTracksView extends ConsumerWidget {
         sourceId: location.sourceId,
         path: location.path,
       ),
-      header: _FolderHeader(location: location),
+      header: Padding(
+        padding: const EdgeInsets.only(top: LekisSpacing.xs),
+        child: _FolderHeader(location: location, onBackTo: navigateTo),
+      ),
       empty: const _NoDirectTracks(),
     );
   }

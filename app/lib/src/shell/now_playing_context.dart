@@ -15,9 +15,12 @@ import 'package:lekis/src/theme/tokens.dart';
 import 'package:material_ui/material_ui.dart';
 
 class NowPlayingContextPanel extends ConsumerWidget {
-  const NowPlayingContextPanel({super.key});
+  const NowPlayingContextPanel({super.key, this.panelWidth});
 
   static const double width = LekisSizes.desktopQueuePanelWidth;
+
+  /// Optional custom logical width (defaults to [width]).
+  final double? panelWidth;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -31,7 +34,7 @@ class NowPlayingContextPanel extends ConsumerWidget {
 
     return SizedBox(
       key: const ValueKey('context-panel'),
-      width: width,
+      width: panelWidth ?? width,
       child: SafeArea(
         left: false,
         bottom: false,

@@ -30,6 +30,9 @@ import 'package:lekis/src/features/player/player_providers.dart';
 import 'package:lekis/src/features/player/player_bar.dart';
 import 'package:lekis/src/features/settings/app_updater_provider.dart';
 import 'package:lekis/src/features/sources/sources_page.dart';
+import 'package:lekis/src/l10n/app_l10n.dart';
+import 'package:lekis/src/layout/pane_layout_providers.dart';
+import 'package:lekis/src/layout/resizable_pane_divider.dart';
 import 'package:lekis/src/layout/window_size.dart';
 import 'package:lekis/src/platform/android_home_widget.dart';
 import 'package:lekis/src/platform/file_drop.dart';
@@ -37,6 +40,7 @@ import 'package:lekis/src/theme/tokens.dart';
 
 import 'destinations.dart';
 import 'nav_bar_position.dart';
+import 'navigation_state.dart';
 import 'now_playing_context.dart';
 import 'routes.dart';
 import 'shell_chrome.dart';
@@ -85,19 +89,14 @@ class _AppShellState extends ConsumerState<AppShell> {
     for (final _ in _destinations) MaterialApp.createMaterialHeroController(),
   ];
 
-  // Dev / screenshot builds can open on another tab:
-  // --dart-define=LEKIS_START_TAB=library
-  static const _startTab = String.fromEnvironment('LEKIS_START_TAB');
-
-  LekisDestination _current = LekisDestination.values.firstWhere(
-    (d) => d.name == _startTab,
-    orElse: () => LekisDestination.home,
-  );
-
   /// Only mount each top-level tab on first visit so idle tabs (Search,
   /// Podcasts, Sources, Settings) do not allocate widget trees & caches at
   /// startup.
-  late final Set<LekisDestination> _mountedTabs = {_current};
+  late final Set<LekisDestination> _mountedTabs = {
+    ref.read(activeDestinationProvider),
+  };
+
+  LekisDestination get _current => ref.read(activeDestinationProvider);
 
   NavigatorState? get _currentNavigator =>
       _navigatorKeys[_current.index].currentState;
@@ -132,10 +131,8 @@ class _AppShellState extends ConsumerState<AppShell> {
       _currentNavigator?.popUntil((route) => route.isFirst);
       return;
     }
-    setState(() {
-      _mountedTabs.add(destination);
-      _current = destination;
-    });
+    _mountedTabs.add(destination);
+    ref.read(activeDestinationProvider.notifier).set(destination);
   }
 
   void _openAddSource() {
@@ -160,16 +157,17 @@ class _AppShellState extends ConsumerState<AppShell> {
     if (navigator != null && navigator.canPop()) {
       navigator.pop();
     } else if (_current != LekisDestination.home) {
-      setState(() {
-        _mountedTabs.add(LekisDestination.home);
-        _current = LekisDestination.home;
-      });
+      _mountedTabs.add(LekisDestination.home);
+      ref.read(activeDestinationProvider.notifier).set(LekisDestination.home);
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final tabCanPop = _currentNavigator?.canPop() ?? false;
+    final current = ref.watch(activeDestinationProvider);
+    _mountedTabs.add(current);
+    final tabCanPop =
+        _navigatorKeys[current.index].currentState?.canPop() ?? false;
 
     final tabs = KeyedSubtree(
       key: _tabsKey,
@@ -183,7 +181,7 @@ class _AppShellState extends ConsumerState<AppShell> {
           return false;
         },
         child: IndexedStack(
-          index: _current.index,
+          index: current.index,
           sizing: StackFit.expand,
           children: [
             for (final d in _destinations)
@@ -191,7 +189,7 @@ class _AppShellState extends ConsumerState<AppShell> {
                 _TabNavigator(
                   key: ValueKey(d),
                   page: d.buildPage(sourcesPageKey: _sourcesPageKey),
-                  active: d == _current,
+                  active: d == current,
                   navigatorKey: _navigatorKeys[d.index],
                   heroController: _heroControllers[d.index],
                 )
@@ -206,7 +204,7 @@ class _AppShellState extends ConsumerState<AppShell> {
     final mode = _chromeModeOf(context, navPos);
     final content = ShellChrome(mode: mode, navPosition: navPos, child: tabs);
     return PopScope<Object?>(
-      canPop: _current == LekisDestination.home && !tabCanPop,
+      canPop: current == LekisDestination.home && !tabCanPop,
       onPopInvokedWithResult: _onSystemBack,
       // Starts Connect once (listen + advertise + browse) and shows the
       // pairing code when another device asks to pair with this one.
@@ -215,23 +213,23 @@ class _AppShellState extends ConsumerState<AppShell> {
           child: ConnectRuntimeHost(
             child: switch (mode) {
               ShellChromeMode.bottomBar => _BottomBarLayout(
-                current: _current,
+                current: current,
                 onSelected: _select,
                 content: content,
               ),
               ShellChromeMode.sideTabs => _SideTabsLayout(
-                current: _current,
+                current: current,
                 onSelected: _select,
                 position: navPos,
                 content: content,
               ),
               ShellChromeMode.rail => _RailLayout(
-                current: _current,
+                current: current,
                 onSelected: _select,
                 content: content,
               ),
               ShellChromeMode.sidebar => _SidebarLayout(
-                current: _current,
+                current: current,
                 onSelected: _select,
                 content: content,
               ),
@@ -533,7 +531,7 @@ class _RailLayout extends StatelessWidget {
 
 /// Desktop (Spotify / Apple Music): sidebar | content | optional context
 /// panel, with the persistent player bar along the whole bottom edge.
-class _SidebarLayout extends StatelessWidget {
+class _SidebarLayout extends ConsumerWidget {
   const _SidebarLayout({
     required this.current,
     required this.onSelected,
@@ -545,9 +543,18 @@ class _SidebarLayout extends StatelessWidget {
   final Widget content;
 
   @override
-  Widget build(BuildContext context) {
-    // Room for content plus the 320 dp lyrics / queue panel.
+  Widget build(BuildContext context, WidgetRef ref) {
+    // Room for content plus the resizable lyrics / queue panel.
     final sidePanel = context.widthClass >= WindowWidthClass.large;
+    final paneLayout = ref.watch(paneLayoutProvider);
+    final layoutNotifier = ref.read(paneLayoutProvider.notifier);
+    final sidePaneOpen =
+        sidePanel &&
+        ref.watch(desktopSidePaneProvider) != null &&
+        ref.watch(
+          playbackProvider.select((s) => s.hasTrack && s.trackId != null),
+        );
+
     return Scaffold(
       // The content below gets a MediaQuery read from *outside* this
       // Scaffold, i.e. still carrying the keyboard inset. If this Scaffold
@@ -555,20 +562,110 @@ class _SidebarLayout extends StatelessWidget {
       // it a second time and a form with the keyboard up (Sources > Add >
       // host) went blank on the Fold5. Leave the keyboard to the page.
       resizeToAvoidBottomInset: false,
-      body: Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          LekisSidebar(selected: current, onSelected: onSelected),
-          Expanded(
-            child: MediaQuery.removePadding(
-              context: context,
-              removeLeft: true,
-              removeBottom: true,
-              child: content,
-            ),
-          ),
-          if (sidePanel) const NowPlayingContextPanel(),
-        ],
+      body: LayoutBuilder(
+        builder: (context, constraints) {
+          final mqPadding = MediaQuery.paddingOf(context);
+          final isRtl = Directionality.of(context) == TextDirection.rtl;
+          final startInset = isRtl ? mqPadding.right : mqPadding.left;
+          final endInset = isRtl ? mqPadding.left : mqPadding.right;
+          final usableWidth = (constraints.maxWidth - startInset - endInset)
+              .clamp(0.0, constraints.maxWidth)
+              .toDouble();
+          final initialSidebar = clampSidebarWidth(
+            paneLayout.sidebarWidth,
+            windowWidth: usableWidth,
+          );
+          final contextPanelWidth = sidePaneOpen
+              ? clampContextPanelWidth(
+                  paneLayout.contextPanelWidth,
+                  windowWidth: usableWidth,
+                  activeSidebarWidth: initialSidebar,
+                )
+              : 0.0;
+          final sidebarWidth = clampSidebarWidth(
+            paneLayout.sidebarWidth,
+            windowWidth: usableWidth,
+            activeRightPanelWidth: contextPanelWidth,
+          );
+          final arb = context.l10n.arb;
+
+          return Stack(
+            children: [
+              Positioned.fill(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    LekisSidebar(
+                      selected: current,
+                      onSelected: onSelected,
+                      width: sidebarWidth,
+                    ),
+                    Expanded(
+                      child: MediaQuery.removePadding(
+                        context: context,
+                        removeLeft: true,
+                        removeBottom: true,
+                        child: content,
+                      ),
+                    ),
+                    if (sidePanel)
+                      NowPlayingContextPanel(
+                        panelWidth: sidePaneOpen ? contextPanelWidth : null,
+                      ),
+                  ],
+                ),
+              ),
+              PositionedDirectional(
+                top: 0,
+                bottom: 0,
+                start:
+                    startInset + sidebarWidth - PaneResizeHandle.hitWidth / 2,
+                width: PaneResizeHandle.hitWidth,
+                child: PaneResizeHandle(
+                  key: const ValueKey('sidebar-resize-handle'),
+                  currentExtent: sidebarWidth,
+                  semanticLabel: arb.paneResizeSidebarHint,
+                  onExtentChanged: (next) => layoutNotifier.setSidebarWidth(
+                    clampSidebarWidth(
+                      next,
+                      windowWidth: usableWidth,
+                      activeRightPanelWidth: contextPanelWidth,
+                    ),
+                  ),
+                  onExtentChangeEnd: () => unawaited(layoutNotifier.persist()),
+                  onReset: layoutNotifier.resetSidebarWidth,
+                ),
+              ),
+              if (sidePaneOpen)
+                PositionedDirectional(
+                  top: 0,
+                  bottom: 0,
+                  end:
+                      endInset +
+                      contextPanelWidth -
+                      PaneResizeHandle.hitWidth / 2,
+                  width: PaneResizeHandle.hitWidth,
+                  child: PaneResizeHandle(
+                    key: const ValueKey('context-panel-resize-handle'),
+                    currentExtent: contextPanelWidth,
+                    invertDelta: true,
+                    semanticLabel: arb.paneResizeContextPanelHint,
+                    onExtentChanged: (next) =>
+                        layoutNotifier.setContextPanelWidth(
+                          clampContextPanelWidth(
+                            next,
+                            windowWidth: usableWidth,
+                            activeSidebarWidth: sidebarWidth,
+                          ),
+                        ),
+                    onExtentChangeEnd: () =>
+                        unawaited(layoutNotifier.persist()),
+                    onReset: layoutNotifier.resetContextPanelWidth,
+                  ),
+                ),
+            ],
+          );
+        },
       ),
       // As the bottom bar, snack bars float above the player instead of
       // covering it. The bar opens Now Playing from its artwork / title only;

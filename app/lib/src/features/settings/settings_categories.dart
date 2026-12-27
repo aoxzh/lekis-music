@@ -19,6 +19,7 @@ import '../../bridge/dto.dart';
 import '../../rust/api/storage.dart' as storage_api;
 import '../../shell/app_shell.dart';
 import '../../shell/nav_bar_position.dart';
+import '../../shell/navigation_state.dart';
 import '../../theme/theme_settings.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/brand_mark.dart';
@@ -219,6 +220,11 @@ enum SettingsCategory {
       '随身听',
       'Walkman',
       SettingsStrings.navBarPosition,
+      L10n.arb.settingsRememberLastView,
+      '启动时恢复上次页面',
+      '记住上次页面',
+      'restore last view',
+      'startup',
       SettingsStrings.lyrics,
       SettingsStrings.lyricsStage,
       SettingsStrings.lyricsPresets,

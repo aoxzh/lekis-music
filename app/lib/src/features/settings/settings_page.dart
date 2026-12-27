@@ -29,6 +29,7 @@ import '../sources/sources_providers.dart';
 import 'app_updater_provider.dart';
 import 'desktop_settings_view.dart';
 import 'settings_categories.dart';
+import 'settings_providers.dart';
 import 'settings_search.dart';
 import 'strings.dart';
 import 'widgets/settings_widgets.dart';
@@ -48,9 +49,11 @@ class SettingsPage extends ConsumerStatefulWidget {
 }
 
 class _SettingsPageState extends ConsumerState<SettingsPage> {
-  /// 宽窗口右栏显示的分类。
-  SettingsCategory _selected = SettingsCategory.playback;
   SettingsSearchItem? _target;
+
+  SettingsCategory _resolveCategory(String? name) =>
+      SettingsCategory.values.where((c) => c.name == name).firstOrNull ??
+      SettingsCategory.playback;
 
   @override
   void initState() {
@@ -65,8 +68,10 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
   void _open(SettingsCategory category, {SettingsSearchItem? target}) {
     FocusManager.instance.primaryFocus?.unfocus();
     if (isWideLayout(context)) {
+      ref
+          .read(selectedSettingsCategoryNameProvider.notifier)
+          .set(category.name);
       setState(() {
-        _selected = category;
         _target = target;
       });
     } else {
@@ -87,16 +92,19 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
   @override
   Widget build(BuildContext context) {
     final wide = isWideLayout(context);
+    final selected = _resolveCategory(
+      ref.watch(selectedSettingsCategoryNameProvider),
+    );
     if (wide && UiProfile.current.desktopSettings) {
       return DesktopSettingsView(
-        selected: _selected,
+        selected: selected,
         onSelected: _open,
         target: _target,
         onSearchSelected: _openSearch,
       );
     }
     final list = SettingsHomeList(
-      selected: wide ? _selected : null,
+      selected: wide ? selected : null,
       onOpen: _open,
       onSearchSelected: _openSearch,
     );
@@ -108,8 +116,8 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
               primaryFraction: 0.38,
               primary: list,
               secondary: KeyedSubtree(
-                key: ValueKey(_selected),
-                child: _selected.detail(_target),
+                key: ValueKey(selected),
+                child: selected.detail(_target),
               ),
             ),
     );

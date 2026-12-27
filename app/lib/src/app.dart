@@ -20,6 +20,7 @@ import 'platform/network_context.dart';
 import 'platform/ui_profile.dart';
 import 'platform/window_caption.dart';
 import 'shell/app_shell.dart';
+import 'shell/navigation_state.dart';
 import 'theme/theme.dart';
 import 'theme/theme_settings.dart';
 
@@ -33,8 +34,9 @@ class LekisApp extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    // 常驻服务：播放会话保存 / 恢复，以及播放历史计数。
+    // 常驻服务：播放会话保存 / 恢复、上次视图持久化，以及播放历史计数。
     ref.watch(playbackSessionProvider);
+    ref.watch(lastViewPersistenceProvider);
     ref.watch(playHistoryProvider);
     ref.watch(networkContextProvider);
     ref.watch(globalHotkeysProvider);

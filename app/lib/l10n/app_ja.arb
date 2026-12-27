@@ -2352,5 +2352,12 @@
   "creditsPlayCount": "再生回数",
   "creditsFilePath": "ファイルパス",
   "creditsCopyPath": "パスをコピー",
-  "creditsPathCopied": "パスをコピーしました"
+  "creditsPathCopied": "パスをコピーしました",
+  "settingsRememberLastView": "起動時に前回の画面を復元",
+  "settingsRememberLastViewHint": "アプリを再起動したとき、ホームではなく前回開いていたタブやフォルダに戻ります",
+  "paneResizeSidebarHint": "ナビゲーションサイドバーの幅を調整（ダブルクリックでリセット）",
+  "paneResizeFolderTreeHint": "フォルダツリーパネルの幅を調整（ダブルクリックでリセット）",
+  "paneResizeContextPanelHint": "サイドパネルの幅を調整（ダブルクリックでリセット）",
+  "folderExpandAction": "{name} を展開",
+  "folderCollapseAction": "{name} を折りたたむ"
 }

@@ -23,6 +23,7 @@ import '../../features/now_playing/now_playing_backdrop.dart';
 import '../../features/player/playback_session.dart';
 import '../../features/player/player_providers.dart';
 import '../../features/settings/desktop_tray_settings.dart';
+import '../../shell/navigation_state.dart';
 import '../../l10n/app_l10n.dart';
 import '../../l10n/app_locale.dart';
 import 'desktop_tray_menu_state.dart';
@@ -300,10 +301,12 @@ class DesktopTrayController {
     final settings = _ref.read(desktopTraySettingsProvider);
     if (!settings.trayEnabled || !settings.closeToTray || _trayIcon == null) {
       // Closing the window is the only way out when there is no tray icon.
+      unawaited(_ref.read(lastViewPersistenceProvider).saveNow());
       return;
     }
     event.request.cancel();
     _ref.read(playbackSessionProvider).scheduleSave(delay: Duration.zero);
+    unawaited(_ref.read(lastViewPersistenceProvider).saveNow());
     _window?.hide();
     _trimBackgroundCaches();
   }
@@ -363,10 +366,10 @@ class DesktopTrayController {
       debugPrint('desktop tray: pause on quit failed: $error');
     }
     try {
-      await _ref
-          .read(playbackSessionProvider)
-          .saveNow()
-          .timeout(const Duration(seconds: 2));
+      await Future.wait([
+        _ref.read(playbackSessionProvider).saveNow(),
+        _ref.read(lastViewPersistenceProvider).saveNow(),
+      ]).timeout(const Duration(seconds: 2));
     } catch (error) {
       debugPrint('desktop tray: save on quit failed: $error');
     }

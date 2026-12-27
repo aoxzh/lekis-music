@@ -16,6 +16,7 @@ class _AppearanceSection extends ConsumerWidget {
     final walkmanKeySounds = ref.watch(walkmanKeySoundsProvider);
     final walkmanHaptics = ref.watch(walkmanHapticsProvider);
     final navBarPosition = ref.watch(navBarPositionProvider);
+    final rememberLastView = ref.watch(rememberLastViewProvider);
     final accent = ref.watch(accentProvider);
     final profile = UiProfile.current;
     void setTheme(ThemePreference p) =>
@@ -206,6 +207,17 @@ class _AppearanceSection extends ConsumerWidget {
                   ),
                 ),
             ],
+          ),
+        ),
+        SettingsSwitchTile(
+          key: const ValueKey('settings-remember-last-view'),
+          icon: Icons.history_rounded,
+          title: l10n.arb.settingsRememberLastView,
+          subtitle: l10n.arb.settingsRememberLastViewHint,
+          value: rememberLastView,
+          onChanged: (on) => settingsGuard(
+            context,
+            () => ref.read(rememberLastViewProvider.notifier).set(on),
           ),
         ),
         // Mobile keeps the bottom / left / right floating navigation bar choice.

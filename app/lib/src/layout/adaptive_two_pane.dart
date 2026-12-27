@@ -1,8 +1,11 @@
 // List/detail style two-pane layout that respects hinges and folds.
 
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
 import 'fold.dart';
+import 'resizable_pane_divider.dart';
 import 'window_size.dart';
 
 /// Shows [primary] alone on narrow windows and [primary] + [secondary]
@@ -13,6 +16,11 @@ import 'window_size.dart';
 /// crease: a vertical hinge splits left/right, a horizontal hinge (tabletop
 /// posture) splits top/bottom.
 ///
+/// When [resizable] is `true` on a non-hinge horizontal split, the divider can
+/// be dragged horizontally (with hover highlight, `resizeColumn` cursor, and
+/// double-click reset) while clamping to [minPrimaryWidth], [maxPrimaryWidth],
+/// and preserving at least [minSecondaryWidth] for [secondary].
+///
 /// Both panes keep their state when the arrangement changes (resize, fold,
 /// unfold), because each lives under a stable [GlobalKey].
 class AdaptiveTwoPane extends StatefulWidget {
@@ -21,13 +29,38 @@ class AdaptiveTwoPane extends StatefulWidget {
     required this.primary,
     this.secondary,
     this.primaryFraction = 0.4,
+    this.resizable = false,
+    this.primaryWidth,
+    this.minPrimaryWidth = 200,
+    this.maxPrimaryWidth = 600,
+    this.minSecondaryWidth = 280,
+    this.onPrimaryWidthChanged,
+    this.onPrimaryWidthChangeEnd,
+    this.onResetPrimaryWidth,
+    this.dividerKey,
+    this.dividerSemanticLabel,
   }) : assert(primaryFraction > 0 && primaryFraction < 1);
 
   final Widget primary;
   final Widget? secondary;
 
-  /// Share of the width given to [primary] when there is no hinge.
+  /// Share of the width given to [primary] when there is no hinge and
+  /// [primaryWidth] is not set.
   final double primaryFraction;
+
+  /// Enables horizontal drag resizing on non-hinge wide splits.
+  final bool resizable;
+
+  /// Explicit preferred pixel width for [primary] when [resizable] is `true`.
+  final double? primaryWidth;
+  final double minPrimaryWidth;
+  final double maxPrimaryWidth;
+  final double minSecondaryWidth;
+  final ValueChanged<double>? onPrimaryWidthChanged;
+  final VoidCallback? onPrimaryWidthChangeEnd;
+  final VoidCallback? onResetPrimaryWidth;
+  final Key? dividerKey;
+  final String? dividerSemanticLabel;
 
   @override
   State<AdaptiveTwoPane> createState() => _AdaptiveTwoPaneState();
@@ -99,13 +132,65 @@ class _AdaptiveTwoPaneState extends State<AdaptiveTwoPane> {
         }
 
         if (widthClass >= WindowWidthClass.expanded) {
-          return _split(
+          final desiredExtent =
+              widget.primaryWidth ?? (size.width * widget.primaryFraction);
+          final double firstExtent;
+          if (widget.resizable) {
+            final minPrimary = math.min(widget.minPrimaryWidth, size.width / 2);
+            final maxBySecondary = math.max(
+              minPrimary,
+              size.width - widget.minSecondaryWidth,
+            );
+            final upper = math.min(widget.maxPrimaryWidth, maxBySecondary);
+            firstExtent = desiredExtent.clamp(minPrimary, upper).toDouble();
+          } else {
+            firstExtent = desiredExtent;
+          }
+          final split = _split(
             axis: Axis.horizontal,
             first: primary,
-            firstExtent: size.width * widget.primaryFraction,
+            firstExtent: firstExtent,
             gap: 0,
             second: second,
             divider: true,
+          );
+          if (!widget.resizable || widget.onPrimaryWidthChanged == null) {
+            return split;
+          }
+          return Stack(
+            children: [
+              Positioned.fill(child: split),
+              PositionedDirectional(
+                top: 0,
+                bottom: 0,
+                start: firstExtent - PaneResizeHandle.hitWidth / 2,
+                width: PaneResizeHandle.hitWidth,
+                child: PaneResizeHandle(
+                  key: widget.dividerKey,
+                  currentExtent: firstExtent,
+                  onExtentChanged: (next) {
+                    final minPrimary = math.min(
+                      widget.minPrimaryWidth,
+                      size.width / 2,
+                    );
+                    final maxBySecondary = math.max(
+                      minPrimary,
+                      size.width - widget.minSecondaryWidth,
+                    );
+                    final upper = math.min(
+                      widget.maxPrimaryWidth,
+                      maxBySecondary,
+                    );
+                    widget.onPrimaryWidthChanged!(
+                      next.clamp(minPrimary, upper).toDouble(),
+                    );
+                  },
+                  onExtentChangeEnd: widget.onPrimaryWidthChangeEnd,
+                  onReset: widget.onResetPrimaryWidth,
+                  semanticLabel: widget.dividerSemanticLabel,
+                ),
+              ),
+            ],
           );
         }
 

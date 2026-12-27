@@ -7898,6 +7898,31 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get creditsPathCopied => '路径已复制';
+
+  @override
+  String get settingsRememberLastView => '启动时恢复上次页面';
+
+  @override
+  String get settingsRememberLastViewHint => '重新打开应用时自动回到上次浏览的页面和文件夹';
+
+  @override
+  String get paneResizeSidebarHint => '调整导航侧栏宽度（双击重置）';
+
+  @override
+  String get paneResizeFolderTreeHint => '调整文件夹树宽度（双击重置）';
+
+  @override
+  String get paneResizeContextPanelHint => '调整右侧面板宽度（双击重置）';
+
+  @override
+  String folderExpandAction(String name) {
+    return '展开 $name';
+  }
+
+  @override
+  String folderCollapseAction(String name) {
+    return '收起 $name';
+  }
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).
@@ -15798,4 +15823,29 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get creditsPathCopied => '路徑已拷貝';
+
+  @override
+  String get settingsRememberLastView => '啟動時恢復上次頁面';
+
+  @override
+  String get settingsRememberLastViewHint => '重新開啟應用時自動回到上次瀏覽的頁面與資料夾';
+
+  @override
+  String get paneResizeSidebarHint => '調整導覽側欄寬度（按兩下重設）';
+
+  @override
+  String get paneResizeFolderTreeHint => '調整資料夾樹寬度（按兩下重設）';
+
+  @override
+  String get paneResizeContextPanelHint => '調整右側面板寬度（按兩下重設）';
+
+  @override
+  String folderExpandAction(String name) {
+    return '展開 $name';
+  }
+
+  @override
+  String folderCollapseAction(String name) {
+    return '收合 $name';
+  }
 }

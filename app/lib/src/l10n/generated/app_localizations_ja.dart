@@ -7985,4 +7985,30 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get creditsPathCopied => 'パスをコピーしました';
+
+  @override
+  String get settingsRememberLastView => '起動時に前回の画面を復元';
+
+  @override
+  String get settingsRememberLastViewHint =>
+      'アプリを再起動したとき、ホームではなく前回開いていたタブやフォルダに戻ります';
+
+  @override
+  String get paneResizeSidebarHint => 'ナビゲーションサイドバーの幅を調整（ダブルクリックでリセット）';
+
+  @override
+  String get paneResizeFolderTreeHint => 'フォルダツリーパネルの幅を調整（ダブルクリックでリセット）';
+
+  @override
+  String get paneResizeContextPanelHint => 'サイドパネルの幅を調整（ダブルクリックでリセット）';
+
+  @override
+  String folderExpandAction(String name) {
+    return '$name を展開';
+  }
+
+  @override
+  String folderCollapseAction(String name) {
+    return '$name を折りたたむ';
+  }
 }

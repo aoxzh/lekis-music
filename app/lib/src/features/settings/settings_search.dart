@@ -15,6 +15,10 @@ import 'widgets/settings_widgets.dart';
 
 enum _Group {
   organize(SettingsCategory.organize, '整理资料库 本机扫描 本地音乐 organize local scan'),
+  appearance(
+    SettingsCategory.appearance,
+    '外观 启动 恢复 上次 页面 appearance startup restore',
+  ),
   lyrics(SettingsCategory.appearance, '歌词 lyrics'),
   overlay(SettingsCategory.appearance, '桌面歌词 悬浮 desktop lyrics overlay'),
   playback(SettingsCategory.playback, '音频输出 audio output'),
@@ -73,6 +77,11 @@ List<SettingsSearchItem> searchSettings(WidgetRef ref, String query) {
   final audio = _Group.audio.item;
   final plugin = _Group.plugins.item;
   final entries = [
+    _Group.appearance.item(
+      'settings-remember-last-view',
+      L10n.arb.settingsRememberLastView,
+      '启动 恢复 上次 页面 记住 视图 文件夹 退出 重启 startup restore last view remember page folder',
+    ),
     lyric(
       'lyrics.presets',
       SettingsStrings.lyricsPresets,

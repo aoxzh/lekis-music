@@ -5277,5 +5277,43 @@
   "creditsPathCopied": "Path copied",
   "@creditsPathCopied": {
     "description": "Toast confirmation after copying the track file path."
+  },
+  "settingsRememberLastView": "Restore last view on startup",
+  "@settingsRememberLastView": {
+    "description": "Toggle to reopen the last visited tab and folder when the app starts."
+  },
+  "settingsRememberLastViewHint": "Reopen the last visited tab and folder instead of starting on Home",
+  "@settingsRememberLastViewHint": {
+    "description": "Subtitle explaining the restore last view on startup setting."
+  },
+  "paneResizeSidebarHint": "Resize navigation sidebar (double-click to reset)",
+  "@paneResizeSidebarHint": {
+    "description": "Accessibility label for the draggable divider next to the navigation sidebar."
+  },
+  "paneResizeFolderTreeHint": "Resize folder tree pane (double-click to reset)",
+  "@paneResizeFolderTreeHint": {
+    "description": "Accessibility label for the draggable divider between the folder tree and track list."
+  },
+  "paneResizeContextPanelHint": "Resize side panel (double-click to reset)",
+  "@paneResizeContextPanelHint": {
+    "description": "Accessibility label for the draggable divider next to the queue/lyrics side panel."
+  },
+  "folderExpandAction": "Expand {name}",
+  "@folderExpandAction": {
+    "description": "Tooltip and semantics label for expanding a folder node in the folder tree.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "folderCollapseAction": "Collapse {name}",
+  "@folderCollapseAction": {
+    "description": "Tooltip and semantics label for collapsing a folder node in the folder tree.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
   }
 }

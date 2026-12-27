@@ -17,8 +17,10 @@ import 'package:lekis/src/features/settings/settings_providers.dart';
 import 'package:lekis/src/features/settings/theme_preference.dart';
 import 'package:lekis/src/l10n/app_l10n.dart';
 import 'package:lekis/src/l10n/app_locale.dart';
+import 'package:lekis/src/layout/pane_layout_providers.dart';
 import 'package:lekis/src/bridge/core_api.dart' as core;
 import 'package:lekis/src/shell/nav_bar_position.dart';
+import 'package:lekis/src/shell/navigation_state.dart';
 import 'package:lekis/src/widgets/adaptive_panel.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -43,6 +45,8 @@ const _backupKeys = [
   walkmanHapticsSettingKey,
   timerShowRemainingSettingKey,
   navBarPositionSettingKey,
+  SettingKeys.rememberLastView,
+  SettingKeys.paneWidths,
   'ui.lyrics_stage',
   'ui.lyrics_sparks',
 ];
@@ -375,6 +379,18 @@ class SettingsBackupSection extends ConsumerWidget {
         await ref
             .read(autoplayEnabledProvider.notifier)
             .setEnabled(autoplay == 'true');
+      }
+      final rememberLastView = decoded[SettingKeys.rememberLastView];
+      if (rememberLastView is String) {
+        ref
+            .read(rememberLastViewProvider.notifier)
+            .adopt(rememberLastView != 'false');
+      }
+      final paneWidths = decoded[SettingKeys.paneWidths];
+      if (paneWidths is String) {
+        ref
+            .read(paneLayoutProvider.notifier)
+            .adopt(PaneLayoutState.fromJsonString(paneWidths));
       }
       if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(

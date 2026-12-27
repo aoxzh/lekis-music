@@ -8315,4 +8315,33 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get creditsPathCopied => 'Path copied';
+
+  @override
+  String get settingsRememberLastView => 'Restore last view on startup';
+
+  @override
+  String get settingsRememberLastViewHint =>
+      'Reopen the last visited tab and folder instead of starting on Home';
+
+  @override
+  String get paneResizeSidebarHint =>
+      'Resize navigation sidebar (double-click to reset)';
+
+  @override
+  String get paneResizeFolderTreeHint =>
+      'Resize folder tree pane (double-click to reset)';
+
+  @override
+  String get paneResizeContextPanelHint =>
+      'Resize side panel (double-click to reset)';
+
+  @override
+  String folderExpandAction(String name) {
+    return 'Expand $name';
+  }
+
+  @override
+  String folderCollapseAction(String name) {
+    return 'Collapse $name';
+  }
 }

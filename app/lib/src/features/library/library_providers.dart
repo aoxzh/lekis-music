@@ -820,6 +820,9 @@ class LibrarySourceNotifier extends Notifier<LibraryScope> {
     ref.read(selectedFolderProvider.notifier).set(null);
     state = value;
   }
+
+  /// Restores saved scope without clearing restored sub-view selections.
+  void adopt(LibraryScope value) => state = value;
 }
 
 final librarySourceProvider =

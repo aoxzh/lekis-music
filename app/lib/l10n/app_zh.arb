@@ -2352,5 +2352,12 @@
   "creditsPlayCount": "播放次数",
   "creditsFilePath": "文件路径",
   "creditsCopyPath": "复制路径",
-  "creditsPathCopied": "路径已复制"
+  "creditsPathCopied": "路径已复制",
+  "settingsRememberLastView": "启动时恢复上次页面",
+  "settingsRememberLastViewHint": "重新打开应用时自动回到上次浏览的页面和文件夹",
+  "paneResizeSidebarHint": "调整导航侧栏宽度（双击重置）",
+  "paneResizeFolderTreeHint": "调整文件夹树宽度（双击重置）",
+  "paneResizeContextPanelHint": "调整右侧面板宽度（双击重置）",
+  "folderExpandAction": "展开 {name}",
+  "folderCollapseAction": "收起 {name}"
 }

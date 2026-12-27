@@ -14250,6 +14250,48 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Path copied'**
   String get creditsPathCopied;
+
+  /// Toggle to reopen the last visited tab and folder when the app starts.
+  ///
+  /// In en, this message translates to:
+  /// **'Restore last view on startup'**
+  String get settingsRememberLastView;
+
+  /// Subtitle explaining the restore last view on startup setting.
+  ///
+  /// In en, this message translates to:
+  /// **'Reopen the last visited tab and folder instead of starting on Home'**
+  String get settingsRememberLastViewHint;
+
+  /// Accessibility label for the draggable divider next to the navigation sidebar.
+  ///
+  /// In en, this message translates to:
+  /// **'Resize navigation sidebar (double-click to reset)'**
+  String get paneResizeSidebarHint;
+
+  /// Accessibility label for the draggable divider between the folder tree and track list.
+  ///
+  /// In en, this message translates to:
+  /// **'Resize folder tree pane (double-click to reset)'**
+  String get paneResizeFolderTreeHint;
+
+  /// Accessibility label for the draggable divider next to the queue/lyrics side panel.
+  ///
+  /// In en, this message translates to:
+  /// **'Resize side panel (double-click to reset)'**
+  String get paneResizeContextPanelHint;
+
+  /// Tooltip and semantics label for expanding a folder node in the folder tree.
+  ///
+  /// In en, this message translates to:
+  /// **'Expand {name}'**
+  String folderExpandAction(String name);
+
+  /// Tooltip and semantics label for collapsing a folder node in the folder tree.
+  ///
+  /// In en, this message translates to:
+  /// **'Collapse {name}'**
+  String folderCollapseAction(String name);
 }
 
 class _AppLocalizationsDelegate

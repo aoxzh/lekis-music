@@ -2352,5 +2352,12 @@
   "creditsPlayCount": "播放次數",
   "creditsFilePath": "檔案路徑",
   "creditsCopyPath": "拷貝路徑",
-  "creditsPathCopied": "路徑已拷貝"
+  "creditsPathCopied": "路徑已拷貝",
+  "settingsRememberLastView": "啟動時恢復上次頁面",
+  "settingsRememberLastViewHint": "重新開啟應用時自動回到上次瀏覽的頁面與資料夾",
+  "paneResizeSidebarHint": "調整導覽側欄寬度（按兩下重設）",
+  "paneResizeFolderTreeHint": "調整資料夾樹寬度（按兩下重設）",
+  "paneResizeContextPanelHint": "調整右側面板寬度（按兩下重設）",
+  "folderExpandAction": "展開 {name}",
+  "folderCollapseAction": "收合 {name}"
 }

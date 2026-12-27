@@ -17,12 +17,14 @@ import 'package:lekis/src/features/settings/settings_providers.dart';
 import 'package:lekis/src/features/settings/theme_preference.dart';
 import 'package:lekis/src/features/sources/local_auto_scanner.dart';
 import 'package:lekis/src/l10n/app_locale.dart';
+import 'package:lekis/src/layout/pane_layout_providers.dart';
 import 'package:lekis/src/platform/default_audio_player.dart';
 import 'package:lekis/src/platform/desktop_tray/desktop_tray_controller.dart';
 import 'package:lekis/src/platform/android_home_widget.dart';
 import 'package:lekis/src/platform/media_session.dart';
 import 'package:lekis/src/rust/frb_generated.dart';
 import 'package:lekis/src/shell/nav_bar_position.dart';
+import 'package:lekis/src/shell/navigation_state.dart';
 
 Future<void> main(List<String> args) async {
   captureLaunchArguments(args);
@@ -57,7 +59,7 @@ Future<void> main(List<String> args) async {
     return;
   }
 
-  // 主题、语言和桌面托盘开关要在首帧前恢复，避免闪一下默认值；
+  // 主题、语言、分栏宽度、上次视图和桌面托盘开关要在首帧前恢复，避免闪一下默认值；
   // 播放输出和媒体会话不阻塞首帧，runApp 之后再初始化。
   final container = ProviderContainer();
   await Future.wait([
@@ -67,6 +69,8 @@ Future<void> main(List<String> args) async {
     restoreNavBarPosition(container),
     restoreAlbumViewMode(container),
     restoreDesktopTraySettings(container),
+    restorePaneLayout(container),
+    restoreLastViewState(container),
   ]);
 
   // 先把窗口关闭钩子挂上（同步），保证第一下关闭按钮就遵守“最小化到托盘”；

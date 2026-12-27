@@ -22,10 +22,14 @@ class LekisSidebar extends StatelessWidget {
     super.key,
     required this.selected,
     required this.onSelected,
+    this.width,
   });
 
   final LekisDestination selected;
   final ValueChanged<LekisDestination> onSelected;
+
+  /// Optional custom logical width (defaults to [LekisSizes.desktopSidebarWidth]).
+  final double? width;
 
   @override
   Widget build(BuildContext context) {
@@ -71,7 +75,7 @@ class LekisSidebar extends StatelessWidget {
           right: false,
           bottom: false,
           child: SizedBox(
-            width: LekisSizes.desktopSidebarWidth,
+            width: width ?? LekisSizes.desktopSidebarWidth,
             child: _FillOrScroll(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,

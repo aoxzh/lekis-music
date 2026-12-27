@@ -136,6 +136,15 @@ abstract final class SettingKeys {
 
   /// 播放页 / 全屏舞台实时音频频谱可视化开关（`true` / `false`，默认 `false`）。
   static const spectrumVisualizer = 'ui.spectrum_visualizer';
+
+  /// 桌面端可拖拽分栏宽度 JSON（导航侧栏 / 右侧上下文面板 / 文件夹树）。
+  static const paneWidths = 'ui.pane_widths';
+
+  /// 启动时恢复上次退出前的页面与目录位置（`true` 默认 / `false`）。
+  static const rememberLastView = 'ui.remember_last_view';
+
+  /// 上次活跃视图的持久化状态 JSON（顶层页、资料库子标签、文件夹路径等）。
+  static const lastViewState = 'ui.last_view_state';
 }
 
 enum ReplayGainMode {
@@ -317,3 +326,19 @@ final aboutInfoProvider = Provider<AboutInfo>((ref) {
     deviceId: safe(core.deviceId),
   );
 });
+
+/// 宽窗口设置页当前选中的分类名（如 `playback`、`appearance`），用于重启恢复。
+class SelectedSettingsCategoryNameNotifier extends Notifier<String?> {
+  @override
+  String? build() => null;
+
+  void set(String? name) {
+    if (state == name) return;
+    state = name;
+  }
+}
+
+final selectedSettingsCategoryNameProvider =
+    NotifierProvider<SelectedSettingsCategoryNameNotifier, String?>(
+      SelectedSettingsCategoryNameNotifier.new,
+    );
