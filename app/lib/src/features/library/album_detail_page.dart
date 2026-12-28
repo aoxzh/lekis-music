@@ -159,7 +159,12 @@ class AlbumDetailView extends ConsumerWidget {
                 ),
               ),
             if (tracks.hasError)
-              SliverToBoxAdapter(child: LoadErrorView(error: tracks.error!)),
+              SliverToBoxAdapter(
+                child: LoadErrorView(
+                  error: tracks.error!,
+                  onRetry: () => ref.invalidate(albumTracksProvider(albumId)),
+                ),
+              ),
             RouteEntrance.sliver(
               order: 2,
               sliver: SliverPadding(

@@ -30,6 +30,9 @@ class _LekisLocaleState extends State<LekisLocale> {
 
   void _syncLocale(Locale? locale) {
     L10n._activeLocale = locale;
+    if (L10n._hasSyncedLocale && L10n._lastSyncedLocale == locale) return;
+    L10n._hasSyncedLocale = true;
+    L10n._lastSyncedLocale = locale;
     try {
       core.setUiLocale(locale: L10n.activeLocaleTag);
     } catch (_) {
@@ -95,6 +98,8 @@ class L10n {
   });
 
   static Locale? _activeLocale;
+  static Locale? _lastSyncedLocale;
+  static bool _hasSyncedLocale = false;
   static final AppLocalizations _zhArb = AppLocalizationsZh();
   static final AppLocalizations _zhTwArb = AppLocalizationsZhTw();
   static final AppLocalizations _enArb = AppLocalizationsEn();

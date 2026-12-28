@@ -125,7 +125,11 @@ class HomePage extends ConsumerWidget {
                   ref.invalidate(lovedCountProvider);
                   ref.invalidate(homeQuickGenresProvider);
                   ref.invalidate(downloadsProvider);
-                  await ref.read(recentlyAddedAlbumsProvider.future);
+                  try {
+                    await ref.read(recentlyAddedAlbumsProvider.future);
+                  } catch (e) {
+                    debugPrint('home refresh failed: $e');
+                  }
                 },
                 child: CustomScrollView(
                   slivers: [

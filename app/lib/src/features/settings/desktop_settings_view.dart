@@ -120,11 +120,17 @@ class _DesktopSettingsViewState extends ConsumerState<DesktopSettingsView> {
       return false;
     }
     final keys = HardwareKeyboard.instance;
-    if (!(keys.isControlPressed || keys.isMetaPressed) || !mounted) {
+    if (!(keys.isControlPressed || keys.isMetaPressed) ||
+        keys.isAltPressed ||
+        keys.isShiftPressed ||
+        !mounted) {
       return false;
     }
     if (!TickerMode.valuesOf(context).enabled) return false;
-    if (!(ModalRoute.of(context)?.isCurrent ?? true)) return false;
+    if (ModalRoute.isCurrentOf(context) == false ||
+        ModalRoute.isCurrentOf(Navigator.of(context).context) == false) {
+      return false;
+    }
     void focusSearch() {
       _searchFocus.requestFocus();
       _search.selection = TextSelection(

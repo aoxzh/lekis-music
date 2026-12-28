@@ -35,10 +35,17 @@ Future<void> initAndroidMediaSession() async {
     builder: LekisAudioHandler.new,
     config: AudioServiceConfig(
       androidNotificationChannelId: 'dev.lekis.lekis.playback',
-      androidNotificationChannelName: L10n.tr('播放控制', 'Playback'),
+      androidNotificationChannelName: L10n.tr(
+        '播放控制',
+        'Playback',
+        zhTw: '播放控制',
+        ja: '再生コントロール',
+      ),
       androidNotificationChannelDescription: L10n.tr(
         '月兔音乐播放控制',
         'Lekis Music playback controls',
+        zhTw: '月兔音樂播放控制',
+        ja: 'Lekis Music の再生コントロール',
       ),
       androidNotificationIcon: 'mipmap/ic_launcher_monochrome',
       androidStopForegroundOnPause: false,
@@ -498,27 +505,32 @@ class LekisAudioHandler extends BaseAudioHandler with SeekHandler {
         return [
           MediaItem(
             id: _rootRecent,
-            title: L10n.tr('最近播放', 'Recently Played'),
+            title: L10n.tr(
+              '最近播放',
+              'Recently Played',
+              zhTw: '最近播放',
+              ja: '最近再生した曲',
+            ),
             playable: false,
           ),
           MediaItem(
             id: _rootLoved,
-            title: L10n.tr('我喜欢的', 'Favorites'),
+            title: L10n.tr('我喜欢的', 'Favorites', zhTw: '我的最愛', ja: 'お気に入り'),
             playable: false,
           ),
           MediaItem(
             id: _rootPlaylists,
-            title: L10n.tr('歌单', 'Playlists'),
+            title: L10n.tr('歌单', 'Playlists', zhTw: '播放清單', ja: 'プレイリスト'),
             playable: false,
           ),
           MediaItem(
             id: _rootAlbums,
-            title: L10n.tr('专辑', 'Albums'),
+            title: L10n.tr('专辑', 'Albums', zhTw: '專輯', ja: 'アルバム'),
             playable: false,
           ),
           MediaItem(
             id: _rootArtists,
-            title: L10n.tr('艺人', 'Artists'),
+            title: L10n.tr('艺人', 'Artists', zhTw: '藝人', ja: 'アーティスト'),
             playable: false,
           ),
         ];

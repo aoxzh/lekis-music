@@ -30,27 +30,49 @@ class DownloadsPage extends ConsumerWidget {
 
   static const int _lovedBatchCap = 2000;
 
-  Future<({List<int> ids, bool truncated})> _lovedIds() async {
+  Future<({List<int> ids, bool hadAny, bool truncated})> _lovedIds() async {
     final ids = <int>[];
     var offset = 0;
+    var hadAny = false;
     var truncated = false;
     while (ids.length < _lovedBatchCap) {
       final page = await core.lovedTracks(offset: offset, limit: 200);
-      ids.addAll(page.map((track) => track.id));
+      if (page.isNotEmpty) hadAny = true;
+      for (final track in page) {
+        if (!track.isLocal) {
+          ids.add(track.id);
+          if (ids.length >= _lovedBatchCap) break;
+        }
+      }
       if (page.length < 200) break;
       offset += 200;
       if (ids.length >= _lovedBatchCap) {
-        final probe = await core.lovedTracks(offset: offset, limit: 1);
-        truncated = probe.isNotEmpty;
+        final probe = await core.lovedTracks(offset: offset, limit: 200);
+        truncated = probe.any((track) => !track.isLocal);
         break;
       }
     }
-    return (ids: ids, truncated: truncated);
+    return (ids: ids, hadAny: hadAny, truncated: truncated);
   }
 
   Future<void> _downloadLoved(BuildContext context, WidgetRef ref) async {
     final l10n = context.l10n;
-    final batch = await _lovedIds();
+    final ({List<int> ids, bool hadAny, bool truncated}) batch;
+    try {
+      batch = await _lovedIds();
+    } catch (e) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(
+              l10n.arb.downloadsDownloadFailedDetail(describeCoreError(e)),
+            ),
+          ),
+        );
+      return;
+    }
     final ids = batch.ids;
     if (!context.mounted) return;
     if (ids.isEmpty) {
@@ -59,12 +81,14 @@ class DownloadsPage extends ConsumerWidget {
         ..showSnackBar(
           SnackBar(
             content: Text(
-              l10n.pick(
-                '还没有喜欢的歌曲',
-                'No liked songs yet',
-                zhTw: '還沒有最愛歌曲',
-                ja: 'お気に入りの曲はまだありません',
-              ),
+              batch.hadAny
+                  ? l10n.arb.libraryNoTracksAvailableToDownload
+                  : l10n.pick(
+                      '还没有喜欢的歌曲',
+                      'No liked songs yet',
+                      zhTw: '還沒有最愛歌曲',
+                      ja: 'お気に入りの曲はまだありません',
+                    ),
             ),
           ),
         );
@@ -128,14 +152,40 @@ class DownloadsPage extends ConsumerWidget {
 
   Future<void> _downloadMostPlayed(BuildContext context, WidgetRef ref) async {
     final l10n = context.l10n;
-    final tracks = await core.mostPlayed(limit: 50);
-    final ids = tracks.map((track) => track.id).toList(growable: false);
+    final List<int> ids;
+    final bool hadAny;
+    try {
+      final tracks = await core.mostPlayed(limit: 50);
+      hadAny = tracks.isNotEmpty;
+      ids = [
+        for (final track in tracks)
+          if (!track.isLocal) track.id,
+      ];
+    } catch (e) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(
+              l10n.arb.downloadsDownloadFailedDetail(describeCoreError(e)),
+            ),
+          ),
+        );
+      return;
+    }
     if (!context.mounted) return;
     if (ids.isEmpty) {
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
         ..showSnackBar(
-          SnackBar(content: Text(l10n.arb.downloadsNoPlaybackHistoryYet)),
+          SnackBar(
+            content: Text(
+              hadAny
+                  ? l10n.arb.libraryNoTracksAvailableToDownload
+                  : l10n.arb.downloadsNoPlaybackHistoryYet,
+            ),
+          ),
         );
       return;
     }

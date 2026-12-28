@@ -55,38 +55,38 @@ final lanDiscoveryProvider =
     );
 
 class LanDiscoveryNotifier extends Notifier<LanDiscoveryState> {
-  bool _disposed = false;
-
   /// 每次扫描的序号：关页 / 重扫时旧结果直接丢弃。
   int _run = 0;
 
   @override
   LanDiscoveryState build() {
-    ref.onDispose(() => _disposed = true);
+    ref.onDispose(() {
+      _run++;
+    });
     return const LanDiscoveryState();
   }
 
   /// 扫一遍局域网。已有扫描在进行时直接返回。
   Future<void> scan() async {
-    if (_disposed || state.scanning) return;
+    if (!ref.mounted || state.scanning) return;
     final run = ++_run;
     state = const LanDiscoveryState(scanning: true);
     try {
       final found = await ref.read(lanScannerProvider)();
-      if (_disposed || run != _run) return;
+      if (!ref.mounted || run != _run) return;
       state = LanDiscoveryState(
         hasScanned: true,
         results: List.unmodifiable(_prioritize(found)),
       );
     } catch (e) {
-      if (_disposed || run != _run) return;
+      if (!ref.mounted || run != _run) return;
       state = LanDiscoveryState(hasScanned: true, error: e);
     }
   }
 
   /// 打开「添加音源」时自动扫一次：已经扫过或正在扫就什么都不做。
   Future<void> ensureScanned() async {
-    if (_disposed || state.scanning || state.hasScanned) return;
+    if (!ref.mounted || state.scanning || state.hasScanned) return;
     await scan();
   }
 

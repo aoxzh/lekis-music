@@ -98,13 +98,20 @@ class _FileDropHostState extends ConsumerState<FileDropHost> {
     final l10n = context.l10n;
     final folderSummary = dirs.length == 1
         ? _basename(dirs.first)
-        : l10n.pick('${dirs.length} 个文件夹', '${dirs.length} folders');
+        : l10n.pick(
+            '${dirs.length} 个文件夹',
+            '${dirs.length} folders',
+            zhTw: '${dirs.length} 個資料夾',
+            ja: '${dirs.length} 個のフォルダ',
+          );
     final choice = await showLekisPanel<_DropFolderAction>(
       context,
       builder: (dialog) => LekisPanel(
         title: l10n.pick(
           '拖入文件夹：$folderSummary',
           'Dropped folder: $folderSummary',
+          zhTw: '拖入資料夾：$folderSummary',
+          ja: 'ドロップされたフォルダ：$folderSummary',
         ),
         body: Column(
           mainAxisSize: MainAxisSize.min,
@@ -114,17 +121,28 @@ class _FileDropHostState extends ConsumerState<FileDropHost> {
               l10n.pick(
                 '选择如何打开拖入的音乐文件夹：',
                 'Choose how to open the dropped music folder:',
+                zhTw: '選擇如何開啟拖入的音樂資料夾：',
+                ja: 'ドロップされた音楽フォルダの開き方を選択してください：',
               ),
             ),
             const SizedBox(height: LekisSpacing.md),
             ListTile(
               contentPadding: EdgeInsets.zero,
               leading: const Icon(Icons.play_circle_outline_rounded),
-              title: Text(l10n.pick('立即播放文件夹内音乐', 'Play audio inside now')),
+              title: Text(
+                l10n.pick(
+                  '立即播放文件夹内音乐',
+                  'Play audio inside now',
+                  zhTw: '立即播放資料夾內音樂',
+                  ja: 'フォルダ内の音楽を今すぐ再生',
+                ),
+              ),
               subtitle: Text(
                 l10n.pick(
                   '临时加载并立即开始播放，不改曲库目录设置',
                   'Play immediately without modifying library sources',
+                  zhTw: '暫時載入並立即開始播放，不變更媒體庫資料夾設定',
+                  ja: 'ライブラリソースを変更せずに一時的に読み込んで再生します',
                 ),
               ),
               onTap: () => Navigator.of(dialog).pop(_DropFolderAction.playNow),
@@ -133,12 +151,19 @@ class _FileDropHostState extends ConsumerState<FileDropHost> {
               contentPadding: EdgeInsets.zero,
               leading: const Icon(Icons.create_new_folder_outlined),
               title: Text(
-                l10n.pick('添加为本地音源目录并扫描', 'Add as local library source & scan'),
+                l10n.pick(
+                  '添加为本地音源目录并扫描',
+                  'Add as local library source & scan',
+                  zhTw: '新增為本機來源資料夾並掃描',
+                  ja: 'ローカルソースとして追加してスキャン',
+                ),
               ),
               subtitle: Text(
                 l10n.pick(
                   '导入到月兔资料库并自动监听后续文件变化',
                   'Index into your library and watch for future changes',
+                  zhTw: '匯入至月兔媒體庫並自動監聽後續檔案變更',
+                  ja: 'ライブラリに取り込み、以降のファイル変更を自動で監視します',
                 ),
               ),
               onTap: () =>
@@ -149,7 +174,7 @@ class _FileDropHostState extends ConsumerState<FileDropHost> {
         actions: [
           TextButton(
             onPressed: () => Navigator.of(dialog).pop(),
-            child: Text(l10n.pick('取消', 'Cancel')),
+            child: Text(l10n.pick('取消', 'Cancel', zhTw: '取消', ja: 'キャンセル')),
           ),
         ],
       ),
@@ -171,6 +196,8 @@ class _FileDropHostState extends ConsumerState<FileDropHost> {
         context.l10n.pick(
           '已开始播放 $count 首本地音频',
           'Playing $count local track(s)',
+          zhTw: '已開始播放 $count 首本機音訊',
+          ja: '$count 曲のローカルオーディオを再生しています',
         ),
       );
     } catch (e) {
@@ -203,6 +230,8 @@ class _FileDropHostState extends ConsumerState<FileDropHost> {
         context.l10n.pick(
           '已添加 $added 个本地音源目录并开始扫描',
           'Added $added local source(s) and started scanning',
+          zhTw: '已新增 $added 個本機來源資料夾並開始掃描',
+          ja: '$added 件のローカルソースを追加し、スキャンを開始しました',
         ),
       );
     } catch (e) {

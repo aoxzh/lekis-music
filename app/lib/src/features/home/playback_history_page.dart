@@ -17,6 +17,7 @@ import 'package:lekis/src/l10n/app_l10n.dart';
 import 'package:lekis/src/bridge/core_api.dart' as core;
 import 'package:lekis/src/bridge/dto.dart';
 import 'package:lekis/src/theme/theme.dart';
+import 'package:lekis/src/widgets/adaptive_panel.dart';
 import 'package:lekis/src/widgets/skeleton.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -111,11 +112,11 @@ class _PlaybackHistoryPageState extends ConsumerState<PlaybackHistoryPage> {
   Future<void> _confirmAndClearAll() async {
     if (_clearing) return;
     final l10n = context.l10n.arb;
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text(l10n.historyClearAll),
-        content: Text(l10n.historyClearAllConfirm),
+    final confirmed = await showLekisPanel<bool>(
+      context,
+      builder: (dialogContext) => LekisPanel(
+        title: l10n.historyClearAll,
+        body: Text(l10n.historyClearAllConfirm),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(false),

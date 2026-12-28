@@ -431,6 +431,7 @@ final desktopShortcutsProvider =
 
 class DesktopShortcutsNotifier extends Notifier<DesktopShortcutConfig> {
   bool _loaded = false;
+  bool _userEdited = false;
 
   @override
   DesktopShortcutConfig build() {
@@ -441,11 +442,23 @@ class DesktopShortcutsNotifier extends Notifier<DesktopShortcutConfig> {
     return DesktopShortcutConfig.defaults();
   }
 
+  /// Hydrates a restored shortcut configuration without writing back to storage.
+  void adopt(DesktopShortcutConfig config) {
+    _userEdited = true;
+    _loaded = true;
+    state = config;
+    try {
+      syncGlobalHotkeysToRust(config);
+    } catch (_) {}
+  }
+
   Future<void> _restoreFromCore() async {
     try {
       final raw = await core.getSetting(key: SettingKeys.desktopShortcuts);
+      if (!ref.mounted || _userEdited) return;
       if (raw != null && raw.isNotEmpty) {
         final decoded = DesktopShortcutConfig.decodeJson(raw);
+        if (!ref.mounted || _userEdited) return;
         state = decoded;
         try {
           syncGlobalHotkeysToRust(decoded);
@@ -461,6 +474,7 @@ class DesktopShortcutsNotifier extends Notifier<DesktopShortcutConfig> {
     ShortcutBinding binding, {
     DesktopShortcutAction? swapWith,
   }) async {
+    _userEdited = true;
     final previous = state;
     var next = state.copyWithBinding(action, binding);
     if (swapWith != null) {
@@ -491,6 +505,7 @@ class DesktopShortcutsNotifier extends Notifier<DesktopShortcutConfig> {
       setBinding(action, DesktopShortcutConfig.defaults().bindingFor(action));
 
   Future<void> resetAll() async {
+    _userEdited = true;
     final previous = state;
     final next = DesktopShortcutConfig.defaults();
     state = next;

@@ -74,12 +74,10 @@ class LekisPageTransitionsBuilder extends PageTransitionsBuilder {
     Widget child,
   ) {
     if (lekisReduceMotion(context)) {
-      return FadeTransition(
-        opacity: CurvedAnimation(
-          parent: animation,
-          curve: _reducedIn,
-          reverseCurve: _reducedOut,
-        ),
+      return _ReducedFadeTransition(
+        animation: animation,
+        curve: _reducedIn,
+        reverseCurve: _reducedOut,
         child: child,
       );
     }
@@ -94,4 +92,54 @@ class LekisPageTransitionsBuilder extends PageTransitionsBuilder {
       child,
     );
   }
+}
+
+class _ReducedFadeTransition extends StatefulWidget {
+  const _ReducedFadeTransition({
+    required this.animation,
+    required this.curve,
+    required this.reverseCurve,
+    required this.child,
+  });
+
+  final Animation<double> animation;
+  final Curve curve;
+  final Curve reverseCurve;
+  final Widget child;
+
+  @override
+  State<_ReducedFadeTransition> createState() => _ReducedFadeTransitionState();
+}
+
+class _ReducedFadeTransitionState extends State<_ReducedFadeTransition> {
+  late CurvedAnimation _opacity = CurvedAnimation(
+    parent: widget.animation,
+    curve: widget.curve,
+    reverseCurve: widget.reverseCurve,
+  );
+
+  @override
+  void didUpdateWidget(covariant _ReducedFadeTransition oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.animation != widget.animation ||
+        oldWidget.curve != widget.curve ||
+        oldWidget.reverseCurve != widget.reverseCurve) {
+      _opacity.dispose();
+      _opacity = CurvedAnimation(
+        parent: widget.animation,
+        curve: widget.curve,
+        reverseCurve: widget.reverseCurve,
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    _opacity.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      FadeTransition(opacity: _opacity, child: widget.child);
 }

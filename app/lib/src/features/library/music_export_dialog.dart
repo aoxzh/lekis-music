@@ -88,8 +88,13 @@ class _ExportDialogState extends State<_ExportDialog> {
       canPop: !busy,
       child: LekisPanel(
         title: widget.isAlbum
-            ? pick('导出整张专辑', 'Export album')
-            : pick('导出音乐文件', 'Export music file'),
+            ? pick('导出整张专辑', 'Export album', zhTw: '匯出整張專輯', ja: 'アルバムを書き出し')
+            : pick(
+                '导出音乐文件',
+                'Export music file',
+                zhTw: '匯出音樂檔案',
+                ja: '音楽ファイルを書き出し',
+              ),
         scrollBody: false,
         body: SizedBox(
           width: 440,
@@ -107,7 +112,12 @@ class _ExportDialogState extends State<_ExportDialog> {
                         icon: const Icon(Icons.folder_open),
                         label: Text(
                           directory?.toString() ??
-                              pick('选择目录…', 'Choose folder…'),
+                              pick(
+                                '选择目录…',
+                                'Choose folder…',
+                                zhTw: '選擇資料夾…',
+                                ja: 'フォルダを選択…',
+                              ),
                         ),
                       ),
                       const SizedBox(height: 12),
@@ -115,7 +125,12 @@ class _ExportDialogState extends State<_ExportDialog> {
                         enabled: !busy,
                         initialValue: template,
                         decoration: InputDecoration(
-                          labelText: pick('文件名模板', 'Filename template'),
+                          labelText: pick(
+                            '文件名模板',
+                            'Filename template',
+                            zhTw: '檔案名稱範本',
+                            ja: 'ファイル名テンプレート',
+                          ),
                           helperText:
                               '{title}  {artist}  {album}  {disc}  {track}',
                           helperMaxLines: 2,
@@ -124,7 +139,14 @@ class _ExportDialogState extends State<_ExportDialog> {
                       ),
                       CheckboxListTile(
                         contentPadding: EdgeInsets.zero,
-                        title: Text(pick('嵌入封面', 'Embed artwork')),
+                        title: Text(
+                          pick(
+                            '嵌入封面',
+                            'Embed artwork',
+                            zhTw: '嵌入封面',
+                            ja: 'アートワークを埋め込む',
+                          ),
+                        ),
                         value: artwork,
                         onChanged: busy
                             ? null
@@ -132,7 +154,14 @@ class _ExportDialogState extends State<_ExportDialog> {
                       ),
                       CheckboxListTile(
                         contentPadding: EdgeInsets.zero,
-                        title: Text(pick('嵌入歌词', 'Embed lyrics')),
+                        title: Text(
+                          pick(
+                            '嵌入歌词',
+                            'Embed lyrics',
+                            zhTw: '嵌入歌詞',
+                            ja: '歌詞を埋め込む',
+                          ),
+                        ),
                         value: lyrics,
                         onChanged: busy
                             ? null
@@ -142,6 +171,8 @@ class _ExportDialogState extends State<_ExportDialog> {
                         pick(
                           '保留原音频格式，同名文件会跳过并列出。',
                           'Keeps the audio format. Existing filenames are skipped and reported.',
+                          zhTw: '保留原音訊格式，同名檔案會略過並列出。',
+                          ja: '元のオーディオ形式を保持します。同名のファイルはスキップして一覧表示します。',
                         ),
                       ),
                       if (error != null) SelectableText(error!),
@@ -157,6 +188,8 @@ class _ExportDialogState extends State<_ExportDialog> {
                       pick(
                         '已导出 $successful / ${rows.length} 首',
                         'Exported $successful of ${rows.length} tracks',
+                        zhTw: '已匯出 $successful / ${rows.length} 首',
+                        ja: '${rows.length} 曲中 $successful 曲を書き出しました',
                       ),
                     ),
                     Flexible(
@@ -186,14 +219,14 @@ class _ExportDialogState extends State<_ExportDialog> {
         actions: [
           TextButton(
             onPressed: busy ? null : () => Navigator.pop(context),
-            child: Text(pick('关闭', 'Close')),
+            child: Text(pick('关闭', 'Close', zhTw: '關閉', ja: '閉じる')),
           ),
           if (rows == null)
             FilledButton(
               onPressed: busy || directory == null || template.trim().isEmpty
                   ? null
                   : export,
-              child: Text(pick('导出', 'Export')),
+              child: Text(pick('导出', 'Export', zhTw: '匯出', ja: '書き出し')),
             ),
         ],
       ),

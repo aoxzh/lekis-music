@@ -53,7 +53,12 @@ Future<bool> openDesktopVideoWindow({
       configuration: CreateConfiguration(
         title: (title != null && title.trim().isNotEmpty)
             ? title.trim()
-            : L10n.tr('月兔音乐 · 视频', 'Lekis Music · Video'),
+            : L10n.tr(
+                '月兔音乐 · 视频',
+                'Lekis Music · Video',
+                zhTw: '月兔音樂 · 影片',
+                ja: 'Lekis Music · 動画',
+              ),
         windowWidth: 960,
         windowHeight: 600,
         titleBar: const TitleBarOptions(

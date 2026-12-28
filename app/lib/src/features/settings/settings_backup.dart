@@ -9,11 +9,17 @@ import 'dart:io';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lekis/src/features/library/library_actions.dart'
+    show lovedOverridesProvider, ratingOverridesProvider;
+import 'package:lekis/src/features/library/library_providers.dart'
+    show likedTracksListProvider, lovedCountProvider;
 import 'package:lekis/src/features/now_playing/now_playing_style.dart';
 import 'package:lekis/src/features/player/autoplay_provider.dart';
 import 'package:lekis/src/features/player/timer_display_mode.dart';
 import 'package:lekis/src/features/playlists/playlist_providers.dart';
 import 'package:lekis/src/features/settings/settings_providers.dart';
+import 'package:lekis/src/features/settings/shortcuts_editor_dialog.dart'
+    show DesktopShortcutConfig, desktopShortcutsProvider;
 import 'package:lekis/src/features/settings/theme_preference.dart';
 import 'package:lekis/src/l10n/app_l10n.dart';
 import 'package:lekis/src/l10n/app_locale.dart';
@@ -171,11 +177,7 @@ class SettingsBackupSection extends ConsumerWidget {
       );
       if (confirmed != true || !context.mounted) return;
       final report = await core.importFullBackup(rawJson: raw);
-      await restoreThemePreferenceWithRef(ref);
-      await restorePlaybackOutputWithRef(ref);
-      await restoreListDensityWithRef(ref);
-      ref.invalidate(playlistsProvider);
-      ref.invalidate(playlistFoldersProvider);
+      await _syncRestoredSettings(ref, fullBackup: true);
       if (!context.mounted) return;
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
@@ -332,81 +334,17 @@ class SettingsBackupSection extends ConsumerWidget {
     try {
       var applied = 0;
       for (final entry in decoded.entries) {
-        if (!_backupKeys.contains(entry.key)) continue;
+        if (!_backupKeys.contains(entry.key) &&
+            entry.key != SettingKeys.desktopShortcuts) {
+          continue;
+        }
         final value = entry.value;
         if (value is! String) continue;
         await core.setSetting(key: entry.key, value: value);
         ref.invalidate(settingProvider(entry.key));
         applied++;
       }
-      final theme = decoded[themeSettingKey];
-      if (theme is String) {
-        await setThemePreference(ref, ThemePreference.fromStorage(theme));
-      }
-      final navPos = decoded[navBarPositionSettingKey];
-      if (navPos is String) {
-        await ref
-            .read(navBarPositionProvider.notifier)
-            .set(NavBarPosition.fromStorage(navPos));
-      }
-      final locale = decoded[appLocaleSettingKey];
-      if (locale is String) {
-        await ref
-            .read(appLocaleProvider.notifier)
-            .set(AppLocalePreference.fromStorage(locale));
-      }
-      final npStyle = decoded[nowPlayingStyleSettingKey];
-      if (npStyle is String) {
-        await ref
-            .read(nowPlayingStyleProvider.notifier)
-            .set(NowPlayingStyle.fromStorage(npStyle));
-      }
-      final wmSounds = decoded[walkmanKeySoundsSettingKey];
-      if (wmSounds is String) {
-        await ref
-            .read(walkmanKeySoundsProvider.notifier)
-            .set(wmSounds != 'false');
-      }
-      final wmHaptics = decoded[walkmanHapticsSettingKey];
-      if (wmHaptics is String) {
-        await ref
-            .read(walkmanHapticsProvider.notifier)
-            .set(wmHaptics != 'false');
-      }
-      final timerRemaining = decoded[timerShowRemainingSettingKey];
-      if (timerRemaining is String) {
-        await ref
-            .read(showRemainingTimeProvider.notifier)
-            .set(timerRemaining == 'true');
-      }
-      final autoplay = decoded[autoplayEnabledSettingKey];
-      if (autoplay is String) {
-        await ref
-            .read(autoplayEnabledProvider.notifier)
-            .setEnabled(autoplay == 'true');
-      }
-      final rememberLastView = decoded[SettingKeys.rememberLastView];
-      if (rememberLastView is String) {
-        ref
-            .read(rememberLastViewProvider.notifier)
-            .adopt(rememberLastView != 'false');
-      }
-      final paneWidths = decoded[SettingKeys.paneWidths];
-      if (paneWidths is String) {
-        ref
-            .read(paneLayoutProvider.notifier)
-            .adopt(PaneLayoutState.fromJsonString(paneWidths));
-      }
-      final listDensity = decoded[SettingKeys.listDensity];
-      if (listDensity is String) {
-        ref
-            .read(listDensityProvider.notifier)
-            .adopt(ListDensity.fromStorage(listDensity));
-      }
-      if (decoded.containsKey(SettingKeys.outputDevice) ||
-          decoded.containsKey(SettingKeys.outputMode)) {
-        await restorePlaybackOutputWithRef(ref);
-      }
+      await _syncRestoredSettings(ref, decoded: decoded, fullBackup: false);
       if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -419,5 +357,121 @@ class SettingsBackupSection extends ConsumerWidget {
         SnackBar(content: Text(context.l10n.arb.settingsImportFailed(e))),
       );
     }
+  }
+}
+
+/// Re-hydrates all UI, layout, playback, shortcut, and user-state providers
+/// after either a full library backup restore or a clipboard settings import.
+Future<void> _syncRestoredSettings(
+  WidgetRef ref, {
+  Map<String, dynamic>? decoded,
+  required bool fullBackup,
+}) async {
+  Future<String?> readSetting(String key) async {
+    if (!fullBackup) {
+      final raw = decoded?[key];
+      return raw is String ? raw : null;
+    }
+    try {
+      return await core.getSetting(key: key);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  if (fullBackup) {
+    for (final key in _backupKeys) {
+      ref.invalidate(settingProvider(key));
+    }
+    ref.invalidate(settingProvider(SettingKeys.desktopShortcuts));
+    await restoreThemePreferenceWithRef(ref);
+    await restorePlaybackOutputWithRef(ref);
+    await restoreListDensityWithRef(ref);
+  } else {
+    final theme = await readSetting(themeSettingKey);
+    if (theme != null) {
+      await setThemePreference(ref, ThemePreference.fromStorage(theme));
+    }
+    final listDensity = await readSetting(SettingKeys.listDensity);
+    if (listDensity != null) {
+      ref
+          .read(listDensityProvider.notifier)
+          .adopt(ListDensity.fromStorage(listDensity));
+    }
+    if (decoded != null &&
+        (decoded.containsKey(SettingKeys.outputDevice) ||
+            decoded.containsKey(SettingKeys.outputMode))) {
+      await restorePlaybackOutputWithRef(ref);
+    }
+  }
+
+  final navPos = await readSetting(navBarPositionSettingKey);
+  if (navPos != null) {
+    ref
+        .read(navBarPositionProvider.notifier)
+        .restore(NavBarPosition.fromStorage(navPos));
+  }
+  final locale = await readSetting(appLocaleSettingKey);
+  if (locale != null) {
+    ref
+        .read(appLocaleProvider.notifier)
+        .restore(AppLocalePreference.fromStorage(locale));
+  }
+  final npStyle = await readSetting(nowPlayingStyleSettingKey);
+  if (npStyle != null) {
+    ref
+        .read(nowPlayingStyleProvider.notifier)
+        .restore(NowPlayingStyle.fromStorage(npStyle));
+  }
+  final wmSounds = await readSetting(walkmanKeySoundsSettingKey);
+  if (wmSounds != null) {
+    ref.read(walkmanKeySoundsProvider.notifier).restore(wmSounds != 'false');
+  }
+  final wmHaptics = await readSetting(walkmanHapticsSettingKey);
+  if (wmHaptics != null) {
+    ref.read(walkmanHapticsProvider.notifier).restore(wmHaptics != 'false');
+  }
+  final timerRemaining = await readSetting(timerShowRemainingSettingKey);
+  if (timerRemaining != null) {
+    ref
+        .read(showRemainingTimeProvider.notifier)
+        .restore(timerRemaining == 'true');
+  }
+  final autoplay = await readSetting(autoplayEnabledSettingKey);
+  if (autoplay != null) {
+    try {
+      await ref
+          .read(autoplayEnabledProvider.notifier)
+          .setEnabled(autoplay == 'true');
+    } catch (_) {}
+  }
+  final rememberLastView = await readSetting(SettingKeys.rememberLastView);
+  if (rememberLastView != null) {
+    ref
+        .read(rememberLastViewProvider.notifier)
+        .adopt(rememberLastView != 'false');
+  }
+  final paneWidths = await readSetting(SettingKeys.paneWidths);
+  if (paneWidths != null) {
+    ref
+        .read(paneLayoutProvider.notifier)
+        .adopt(PaneLayoutState.fromJsonString(paneWidths));
+  }
+  final shortcuts = await readSetting(SettingKeys.desktopShortcuts);
+  if (shortcuts != null && shortcuts.isNotEmpty) {
+    try {
+      ref
+          .read(desktopShortcutsProvider.notifier)
+          .adopt(DesktopShortcutConfig.decodeJson(shortcuts));
+    } catch (_) {}
+  }
+
+  if (fullBackup) {
+    ref.invalidate(playlistsProvider);
+    ref.invalidate(playlistFoldersProvider);
+    ref.invalidate(likedTracksListProvider);
+    ref.invalidate(lovedCountProvider);
+    ref.invalidate(lovedOverridesProvider);
+    ref.invalidate(ratingOverridesProvider);
   }
 }

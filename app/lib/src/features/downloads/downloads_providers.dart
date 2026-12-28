@@ -20,14 +20,15 @@ class DownloadsController extends AsyncNotifier<DownloadsState> {
   Timer? _progress;
   final Map<int, ({int downloaded, int? total})> _pendingProgress = {};
   int _structureVersion = 0;
-  bool _disposed = false;
 
   @override
   Future<DownloadsState> build() async {
     ref.onDispose(() {
-      _disposed = true;
       _reload?.cancel();
+      _reload = null;
       _progress?.cancel();
+      _progress = null;
+      _pendingProgress.clear();
     });
     ref.listen<AsyncValue<CoreEventDto>>(coreEventsProvider, _onEvent);
     return _load();
@@ -55,7 +56,7 @@ class DownloadsController extends AsyncNotifier<DownloadsState> {
 
   void _flushProgress() {
     _progress = null;
-    if (_disposed || _pendingProgress.isEmpty) return;
+    if (!ref.mounted || _pendingProgress.isEmpty) return;
     final pending = Map<int, ({int downloaded, int? total})>.of(
       _pendingProgress,
     );
@@ -73,7 +74,7 @@ class DownloadsController extends AsyncNotifier<DownloadsState> {
   }
 
   void _scheduleReload() {
-    if (_disposed) return;
+    if (!ref.mounted) return;
     _clearProgress();
     _reload?.cancel();
     _reload = Timer(const Duration(milliseconds: 150), () {
@@ -127,14 +128,14 @@ class DownloadsController extends AsyncNotifier<DownloadsState> {
   Future<void> refresh() async {
     _clearProgress();
     final next = await AsyncValue.guard(_load);
-    if (!_disposed) state = next;
+    if (ref.mounted) state = next;
   }
 
   Future<void> _refreshQuietly() async {
     _clearProgress();
     try {
       final data = await _load(previous: state.value);
-      if (!_disposed) state = AsyncData(data);
+      if (ref.mounted) state = AsyncData(data);
     } catch (e) {
       debugPrint('refresh downloads failed: $e');
     }

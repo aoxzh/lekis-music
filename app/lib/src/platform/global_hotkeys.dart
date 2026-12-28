@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lekis/src/bridge/core_api.dart' as core;
 import 'package:lekis/src/features/desktop_lyrics/desktop_lyrics_controller.dart';
+import 'package:lekis/src/features/library/library_actions.dart';
 import 'package:lekis/src/features/player/player_providers.dart';
 import 'package:lekis/src/features/settings/shortcuts_editor_dialog.dart';
 import 'package:lekis/src/rust/api/global_hotkeys.dart' as hotkeys;
@@ -70,17 +71,19 @@ final globalHotkeysProvider = Provider<void>((ref) {
         case 'toggle_loved':
           final trackId = ref.read(playbackProvider).trackId;
           if (trackId != null && trackId > 0) {
-            unawaited(
-              core
-                  .getTrack(trackId: trackId)
-                  .then(
-                    (track) =>
-                        core.setLoved(trackId: trackId, loved: !track.loved),
-                  )
-                  .catchError((Object e) {
-                    debugPrint('global hotkey toggle_loved failed: $e');
-                  }),
-            );
+            unawaited(() async {
+              try {
+                final overrides = ref.read(lovedOverridesProvider);
+                final currentLoved = overrides.containsKey(trackId)
+                    ? overrides[trackId]!
+                    : (await core.getTrack(trackId: trackId)).loved;
+                await ref
+                    .read(libraryActionsProvider)
+                    .setLoved(trackId, !currentLoved);
+              } catch (e) {
+                debugPrint('global hotkey toggle_loved failed: $e');
+              }
+            }());
           }
         case 'toggle_lyrics':
           unawaited(ref.read(desktopLyricsProvider.notifier).toggleVisible());

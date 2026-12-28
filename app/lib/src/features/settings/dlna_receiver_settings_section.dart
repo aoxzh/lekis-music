@@ -27,8 +27,8 @@ class _DlnaReceiverSettingsSectionState
   bool _busy = false;
   String _customName = 'Lekis Music';
 
-  Future<void> _toggle(bool enable, String currentName) async {
-    if (_busy) return;
+  Future<bool> _toggle(bool enable, String currentName) async {
+    if (_busy) return false;
     setState(() => _busy = true);
     try {
       if (enable) {
@@ -37,11 +37,14 @@ class _DlnaReceiverSettingsSectionState
       } else {
         await cast_api.stopDlnaReceiver();
       }
+      if (!mounted) return true;
       ref.invalidate(dlnaReceiverStatusProvider);
+      return true;
     } catch (e) {
       if (mounted) {
         showFeatureSnack(context, describeCoreError(e));
       }
+      return false;
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -79,11 +82,13 @@ class _DlnaReceiverSettingsSectionState
       ),
     );
     ctrl.dispose();
+    if (!mounted) return;
     final trimmed = picked?.trim();
     if (trimmed == null || trimmed.isEmpty) return;
     setState(() => _customName = trimmed);
     if (running) {
-      await _toggle(false, trimmed);
+      final stopped = await _toggle(false, trimmed);
+      if (!mounted || !stopped) return;
       await _toggle(true, trimmed);
     }
   }
