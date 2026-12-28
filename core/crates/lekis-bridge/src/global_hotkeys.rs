@@ -705,6 +705,8 @@ mod platform {
         if tid != 0 {
             // SAFETY: posting our private reload message to our own hotkey thread queue.
             let _ = unsafe { PostThreadMessageW(tid, WM_RELOAD_HOTKEYS, WPARAM(0), LPARAM(0)) };
+        } else if sink_slot().lock().is_ok_and(|g| g.is_some()) {
+            ensure_worker_started();
         }
     }
 
@@ -732,15 +734,12 @@ mod platform {
         }
     }
 
-    pub(super) fn subscribe(sink: StreamSink<String>) {
-        if let Ok(mut slot) = sink_slot().lock() {
-            *slot = Some(sink);
-        }
+    fn ensure_worker_started() {
         if STARTED.swap(true, Ordering::AcqRel) {
             return;
         }
 
-        let _ = std::thread::Builder::new()
+        let spawned = std::thread::Builder::new()
             .name("lekis-global-hotkeys".to_string())
             .spawn(move || {
                 // SAFETY: returns current Win32 thread ID.
@@ -750,7 +749,9 @@ mod platform {
                 let mut registered = register_active();
                 let mut msg = MSG::default();
                 // SAFETY: blocking Win32 message loop for this thread's registered hotkeys.
-                while unsafe { GetMessageW(&mut msg, None, 0, 0) }.as_bool() {
+                // `GetMessageW` returns > 0 for a message, 0 for WM_QUIT, and -1 on error
+                // (`BOOL(-1).as_bool()` would be true and spin forever).
+                while unsafe { GetMessageW(&mut msg, None, 0, 0) }.0 > 0 {
                     if msg.message == WM_RELOAD_HOTKEYS {
                         unregister_all(&registered);
                         registered = register_active();
@@ -773,17 +774,55 @@ mod platform {
                 WORKER_TID.store(0, Ordering::Release);
                 STARTED.store(false, Ordering::Release);
             });
+        if spawned.is_err() {
+            STARTED.store(false, Ordering::Release);
+        }
+    }
+
+    pub(super) fn subscribe(sink: StreamSink<String>) {
+        if let Ok(mut slot) = sink_slot().lock() {
+            *slot = Some(sink);
+        }
+        ensure_worker_started();
     }
 }
 
 #[cfg(target_os = "macos")]
 mod platform {
     use super::*;
-    use core::ffi::c_void;
+    use core::ffi::{c_int, c_void};
     use std::sync::atomic::{AtomicBool, Ordering};
 
     static STARTED: AtomicBool = AtomicBool::new(false);
     static HANDLER_INSTALLED: AtomicBool = AtomicBool::new(false);
+
+    #[repr(C)]
+    struct DispatchQueue {
+        _private: [u8; 0],
+    }
+
+    extern "C" {
+        static _dispatch_main_q: DispatchQueue;
+        fn dispatch_async_f(
+            queue: *const c_void,
+            context: *mut c_void,
+            work: unsafe extern "C" fn(*mut c_void),
+        );
+        fn pthread_main_np() -> c_int;
+    }
+
+    fn run_on_main_queue(work: unsafe extern "C" fn(*mut c_void)) {
+        // SAFETY: `pthread_main_np` and `dispatch_async_f` are standard macOS libSystem APIs,
+        // and `_dispatch_main_q` is the global serial main queue required by Carbon HIToolbox.
+        unsafe {
+            if pthread_main_np() != 0 {
+                work(std::ptr::null_mut());
+            } else {
+                let main_q = std::ptr::addr_of!(_dispatch_main_q).cast::<c_void>();
+                dispatch_async_f(main_q, std::ptr::null_mut(), work);
+            }
+        }
+    }
 
     fn sink_slot() -> &'static Mutex<Option<StreamSink<String>>> {
         static SINK: OnceLock<Mutex<Option<StreamSink<String>>>> = OnceLock::new();
@@ -876,9 +915,11 @@ mod platform {
                     .map(|(_, act)| act.clone())
             };
             if let Some(act) = action {
-                let guard = sink_slot().lock().unwrap_or_else(|e| e.into_inner());
+                let mut guard = sink_slot().lock().unwrap_or_else(|e| e.into_inner());
                 if let Some(s) = guard.as_ref() {
-                    let _ = s.add(act);
+                    if s.add(act).is_err() {
+                        *guard = None;
+                    }
                 }
             }
         }
@@ -929,22 +970,8 @@ mod platform {
         }
     }
 
-    #[allow(dead_code)]
-    pub(super) fn notify_bindings_changed() {
-        if STARTED.load(Ordering::Acquire) {
-            register_all_macos();
-        }
-    }
-
-    pub(super) fn subscribe(sink: StreamSink<String>) {
-        {
-            let mut guard = sink_slot().lock().unwrap_or_else(|e| e.into_inner());
-            *guard = Some(sink);
-        }
-        if STARTED.swap(true, Ordering::AcqRel) {
-            return;
-        }
-        // SAFETY: installing a single application-wide Carbon hotkey event handler.
+    unsafe extern "C" fn init_and_register_on_main(_ctx: *mut c_void) {
+        // SAFETY: executing on the macOS main queue; installing a single Carbon hotkey handler.
         unsafe {
             let target = GetApplicationEventTarget();
             if target.is_null() {
@@ -974,13 +1001,37 @@ mod platform {
         }
         register_all_macos();
     }
+
+    unsafe extern "C" fn re_register_on_main(_ctx: *mut c_void) {
+        if STARTED.load(Ordering::Acquire) {
+            register_all_macos();
+        }
+    }
+
+    #[allow(dead_code)]
+    pub(super) fn notify_bindings_changed() {
+        if STARTED.load(Ordering::Acquire) {
+            run_on_main_queue(re_register_on_main);
+        }
+    }
+
+    pub(super) fn subscribe(sink: StreamSink<String>) {
+        {
+            let mut guard = sink_slot().lock().unwrap_or_else(|e| e.into_inner());
+            *guard = Some(sink);
+        }
+        if STARTED.swap(true, Ordering::AcqRel) {
+            return;
+        }
+        run_on_main_queue(init_and_register_on_main);
+    }
 }
 
 #[cfg(target_os = "linux")]
 mod platform {
     use super::*;
     use std::ffi::{c_char, c_int, c_long, c_uint, c_ulong, c_void, CStr, CString};
-    use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+    use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
     use std::time::{Duration, Instant};
 
     const RTLD_LAZY: c_int = 1;
@@ -1011,6 +1062,10 @@ mod platform {
     #[allow(dead_code)]
     pub(super) fn notify_bindings_changed() {
         BINDINGS_GEN.fetch_add(1, Ordering::Release);
+        // 若后台快捷键线程之前因所有按键冲突或异常退出，重新绑定时自动拉起。
+        if sink_slot().lock().is_ok_and(|g| g.is_some()) {
+            ensure_worker_started();
+        }
     }
 
     fn has_session_dbus() -> bool {
@@ -1032,15 +1087,12 @@ mod platform {
         false
     }
 
-    pub(super) fn subscribe(sink: StreamSink<String>) {
-        if let Ok(mut slot) = sink_slot().lock() {
-            *slot = Some(sink);
-        }
+    fn ensure_worker_started() {
         if STARTED.swap(true, Ordering::AcqRel) {
             return;
         }
 
-        let _ = std::thread::Builder::new()
+        let spawned = std::thread::Builder::new()
             .name("lekis-linux-hotkeys".to_string())
             .spawn(move || {
                 let is_wayland = std::env::var_os("WAYLAND_DISPLAY")
@@ -1070,17 +1122,40 @@ mod platform {
 
                 STARTED.store(false, Ordering::Release);
             });
+        if spawned.is_err() {
+            STARTED.store(false, Ordering::Release);
+        }
+    }
+
+    pub(super) fn subscribe(sink: StreamSink<String>) {
+        if let Ok(mut slot) = sink_slot().lock() {
+            *slot = Some(sink);
+        }
+        ensure_worker_started();
     }
 
     // ---- X11 后端（dlopen("libX11.so.6")）----
 
-    static X11_GRAB_ERROR: AtomicBool = AtomicBool::new(false);
+    type FnErrorHandler = unsafe extern "C" fn(*mut c_void, *mut c_void) -> c_int;
 
-    unsafe extern "C" fn x11_grab_error_handler(
-        _display: *mut c_void,
-        _event: *mut c_void,
-    ) -> c_int {
-        X11_GRAB_ERROR.store(true, Ordering::Release);
+    static X11_GRAB_ERROR: AtomicBool = AtomicBool::new(false);
+    static OUR_X11_DISPLAY: AtomicUsize = AtomicUsize::new(0);
+    static PREV_X11_ERROR_HANDLER: AtomicUsize = AtomicUsize::new(0);
+
+    /// 按 `Display*` 隔离 X11 错误：只拦截我们自己专有连接上的 `XGrabKey` 冲突错误，
+    /// 其他连接（GTK / Flutter 主窗口）的错误一律透明透传给先前安装的错误处理器，
+    /// 且安装后不做回写恢复，彻底消除与 GTK/Flutter `XSetErrorHandler` 的竞态覆盖。
+    unsafe extern "C" fn x11_grab_error_handler(display: *mut c_void, event: *mut c_void) -> c_int {
+        let our_display = OUR_X11_DISPLAY.load(Ordering::Acquire);
+        if our_display != 0 && (display as usize) == our_display {
+            X11_GRAB_ERROR.store(true, Ordering::Release);
+            return 0;
+        }
+        let prev_ptr = PREV_X11_ERROR_HANDLER.load(Ordering::Acquire);
+        if prev_ptr != 0 {
+            let prev: FnErrorHandler = unsafe { std::mem::transmute(prev_ptr) };
+            return unsafe { prev(display, event) };
+        }
         0
     }
 
@@ -1099,7 +1174,6 @@ mod platform {
         type FnSync = unsafe extern "C" fn(*mut c_void, c_int) -> c_int;
         type FnPending = unsafe extern "C" fn(*mut c_void) -> c_int;
         type FnNextEvent = unsafe extern "C" fn(*mut c_void, *mut c_void) -> c_int;
-        type FnErrorHandler = unsafe extern "C" fn(*mut c_void, *mut c_void) -> c_int;
         type FnSetErrorHandler =
             unsafe extern "C" fn(Option<FnErrorHandler>) -> Option<FnErrorHandler>;
 
@@ -1156,11 +1230,19 @@ mod platform {
         if display.is_null() {
             return Err("XOpenDisplay returned null".to_string());
         }
+        OUR_X11_DISPLAY.store(display as usize, Ordering::Release);
+        let our_handler_ptr = x11_grab_error_handler as *const () as usize;
+        if let Some(prev_fn) = unsafe { set_error_handler(Some(x11_grab_error_handler)) } {
+            let prev_ptr = prev_fn as *const () as usize;
+            if prev_ptr != 0 && prev_ptr != our_handler_ptr {
+                PREV_X11_ERROR_HANDLER.store(prev_ptr, Ordering::Release);
+            }
+        }
         let root = unsafe { default_root(display) };
 
-        let grab_all = |bound: &mut Vec<(c_uint, c_uint, String)>| -> bool {
-            X11_GRAB_ERROR.store(false, Ordering::Release);
-            let prev = unsafe { set_error_handler(Some(x11_grab_error_handler)) };
+        // 逐个按键（及其 CapsLock/NumLock 组合）同步检查错误：单个快捷键被桌面环境占用
+        // （如 GNOME/KDE 锁屏 Ctrl+Alt+L、显示桌面 Ctrl+Alt+D）时仅跳过冲突项，其余快捷键保持生效。
+        let grab_all = |bound: &mut Vec<(c_uint, c_uint, Vec<c_uint>, String)>| {
             bound.clear();
             for (action, parsed) in active_parsed_bindings() {
                 let Some((keysym, mods)) = to_x11_keysym_and_mods(&parsed) else {
@@ -1170,46 +1252,52 @@ mod platform {
                 if code == 0 {
                     continue;
                 }
+                let mut grabbed_mods = Vec::with_capacity(EXTRA_MODS.len());
                 for extra in EXTRA_MODS {
+                    let combo = mods | extra;
+                    X11_GRAB_ERROR.store(false, Ordering::Release);
                     unsafe {
                         grab_key(
                             display,
                             c_int::from(code),
-                            mods | extra,
+                            combo,
                             root,
                             0,
                             GRAB_MODE_ASYNC,
                             GRAB_MODE_ASYNC,
                         );
+                        sync(display, 0);
+                    }
+                    if !X11_GRAB_ERROR.load(Ordering::Acquire) {
+                        grabbed_mods.push(combo);
                     }
                 }
-                bound.push((c_uint::from(code), mods, action));
+                if !grabbed_mods.is_empty() {
+                    bound.push((c_uint::from(code), mods, grabbed_mods, action));
+                } else {
+                    tracing::warn!(
+                        target: "global_hotkeys",
+                        action = %action,
+                        "X11 hotkey already grabbed by WM/another app; skipping conflicting binding"
+                    );
+                }
             }
-            unsafe {
-                sync(display, 0);
-                set_error_handler(prev);
-            }
-            !bound.is_empty() && !X11_GRAB_ERROR.load(Ordering::Acquire)
         };
 
-        let ungrab_all = |bound: &[(c_uint, c_uint, String)]| {
-            for (code, mods, _) in bound {
-                for extra in EXTRA_MODS {
+        let ungrab_all = |bound: &[(c_uint, c_uint, Vec<c_uint>, String)]| {
+            for (code, _, grabbed_mods, _) in bound {
+                for combo in grabbed_mods {
                     unsafe {
-                        ungrab_key(display, *code as c_int, *mods | extra, root);
+                        ungrab_key(display, *code as c_int, *combo, root);
                     }
                 }
             }
             unsafe { sync(display, 0) };
         };
 
-        let mut bound: Vec<(c_uint, c_uint, String)> = Vec::new();
+        let mut bound: Vec<(c_uint, c_uint, Vec<c_uint>, String)> = Vec::new();
         let mut current_gen = BINDINGS_GEN.load(Ordering::Acquire);
-        if !grab_all(&mut bound) {
-            ungrab_all(&bound);
-            unsafe { close_display(display) };
-            return Err("X11 XGrabKey failed or no keycodes bound".to_string());
-        }
+        grab_all(&mut bound);
 
         // 只比较我们实际使用的 4 个修饰键位（Shift / Control / Mod1(Alt) / Mod4(Super)），
         // 忽略 CapsLock / NumLock 与鼠标按键位，并要求精确匹配而非子集匹配。
@@ -1220,7 +1308,7 @@ mod platform {
             if generation != current_gen {
                 current_gen = generation;
                 ungrab_all(&bound);
-                let _ = grab_all(&mut bound);
+                grab_all(&mut bound);
             }
 
             while unsafe { pending(display) } > 0 {
@@ -1229,14 +1317,22 @@ mod platform {
                     let clean_state = ev.state & RELEVANT_MODS;
                     let matched = bound
                         .iter()
-                        .find(|(c, m, _)| *c == ev.keycode && clean_state == *m);
-                    if let Some((_, _, action)) = matched {
+                        .find(|(c, m, _, _)| *c == ev.keycode && clean_state == *m);
+                    if let Some((_, _, _, action)) = matched {
                         dispatch_action(action.clone());
                     }
                 }
             }
+            if sink_slot().lock().is_ok_and(|g| g.is_none()) {
+                break;
+            }
             std::thread::sleep(Duration::from_millis(35));
         }
+
+        ungrab_all(&bound);
+        OUR_X11_DISPLAY.store(0, Ordering::Release);
+        unsafe { close_display(display) };
+        Ok(())
     }
 
     // ---- Wayland org.freedesktop.portal.GlobalShortcuts D-Bus 后端（dlopen libgio-2.0）----

@@ -150,6 +150,12 @@ pub enum ConnectEvent {
 pub trait ConnectListener: Send + Sync {
     /// 收到事件。
     fn on_connect_event(&self, event: ConnectEvent);
+
+    /// 投递事件并返回监听者是否仍存活；返回 `false` 时自动从监听列表移除。
+    fn try_on_connect_event(&self, event: ConnectEvent) -> bool {
+        self.on_connect_event(event);
+        true
+    }
 }
 
 /// mDNS 看到的 / 手动添加的设备。
@@ -185,6 +191,8 @@ pub(crate) struct ConnectHub {
     peers: peers::PeerStore,
     listeners: RwLock<Vec<Arc<dyn ConnectListener>>>,
     state: Mutex<HubState>,
+    /// 串行化 `connect_start` / `connect_stop`，防止并发启动泄漏多余监听端口与任务。
+    start_lock: tokio::sync::Mutex<()>,
     /// 最近的配对请求时间（被控端限流）。
     pair_attempts: Mutex<Vec<Instant>>,
     next_conn: std::sync::atomic::AtomicU64,
@@ -201,6 +209,7 @@ impl ConnectHub {
             peers: peers::PeerStore::open(data_dir.join("connect_peers.json"), credentials),
             listeners: RwLock::new(Vec::new()),
             state: Mutex::new(HubState::default()),
+            start_lock: tokio::sync::Mutex::new(()),
             pair_attempts: Mutex::new(Vec::new()),
             next_conn: std::sync::atomic::AtomicU64::new(1),
         }
@@ -215,8 +224,16 @@ impl ConnectHub {
             Ok(l) => l.clone(),
             Err(_) => return,
         };
-        for l in listeners {
-            l.on_connect_event(event.clone());
+        let mut dead = Vec::new();
+        for l in &listeners {
+            if !l.try_on_connect_event(event.clone()) {
+                dead.push(Arc::clone(l));
+            }
+        }
+        if !dead.is_empty() {
+            if let Ok(mut list) = self.listeners.write() {
+                list.retain(|existing| !dead.iter().any(|d| Arc::ptr_eq(existing, d)));
+            }
         }
     }
 
@@ -232,8 +249,13 @@ impl ConnectHub {
         self.settings().map(|s| s.allow_control).unwrap_or(false)
     }
 
+    pub(crate) fn is_started(&self) -> bool {
+        self.with_state(|s| s.started).unwrap_or(false)
+    }
+
     pub(crate) fn port(&self) -> u16 {
-        self.with_state(|s| s.port).unwrap_or(0)
+        self.with_state(|s| if s.started { s.port } else { 0 })
+            .unwrap_or(0)
     }
 
     pub(crate) fn device_addr(&self, device_id: &str) -> Option<(String, u16)> {
@@ -428,7 +450,12 @@ impl LekisCore {
     pub async fn connect_start(&self, options: ConnectStartOptions) -> Result<u16> {
         let s = self.services.clone();
         self.run(async move {
-            if let Some(port) = s.connect.with_state(|st| st.started.then_some(st.port)).flatten() {
+            let _lifecycle = s.connect.start_lock.lock().await;
+            if let Some(port) = s
+                .connect
+                .with_state(|st| (st.started && st.port != 0).then_some(st.port))
+                .flatten()
+            {
                 return Ok(port);
             }
             let settings = load_settings(&s).await;
@@ -469,17 +496,22 @@ impl LekisCore {
     pub async fn connect_stop(&self) -> Result<()> {
         let s = self.services.clone();
         self.run(async move {
+            let _lifecycle = s.connect.start_lock.lock().await;
             let _ = spatial_group::stop_group(s.clone()).await;
-            let (mdns, task, sessions) = s
+            let (mdns, task, sessions, had_controllers) = s
                 .connect
                 .with_state(|st| {
                     st.started = false;
+                    st.port = 0;
                     st.devices.clear();
                     st.pending.clear();
+                    let had_controllers = !st.controllers.is_empty();
+                    st.controllers.clear();
                     (
                         st.mdns.take(),
                         st.accept_task.take(),
                         st.sessions.drain().map(|(_, v)| v).collect::<Vec<_>>(),
+                        had_controllers,
                     )
                 })
                 .unwrap_or_default();
@@ -493,6 +525,10 @@ impl LekisCore {
                 session.close().await;
             }
             s.connect.emit_devices();
+            if had_controllers {
+                s.connect
+                    .emit(ConnectEvent::ControllersChanged { names: Vec::new() });
+            }
             Ok(())
         })
         .await
@@ -782,12 +818,14 @@ impl LekisCore {
         let s = self.services.clone();
         self.run(async move {
             let session = session_for(&s, &device_id).await?;
-            let items = describe_for(&s, &session, &tracks).await?;
+            let (items, adjusted_start, exact_start_kept) =
+                describe_for(&s, &session, &tracks, start).await?;
+            let adjusted_position = if exact_start_kept { position_ms } else { 0 };
             match session
                 .request(protocol::Request::SetQueue {
                     items,
-                    start,
-                    position_ms,
+                    start: adjusted_start,
+                    position_ms: adjusted_position,
                     play,
                 })
                 .await?
@@ -906,11 +944,15 @@ async fn session_for(s: &Arc<Services>, device_id: &str) -> Result<Arc<client::S
 }
 
 /// 给要发出去的曲目生成描述，局域网流地址指向本机（对方连过来时看到的那个地址）。
+///
+/// 若 `start` 之前的某些曲目无法描述而被跳过，同步修正新的 `start` 下标；
+/// 返回 `(items, adjusted_start, exact_start_kept)`。
 async fn describe_for(
     s: &Arc<Services>,
     session: &client::Session,
     tracks: &[TrackId],
-) -> Result<Vec<protocol::TrackRef>> {
+    start: u32,
+) -> Result<(Vec<protocol::TrackRef>, u32, bool)> {
     let sources: HashMap<_, _> = s
         .library
         .list_sources()
@@ -924,7 +966,8 @@ async fn describe_for(
         v4 => v4.to_string(),
     };
     let mut out = Vec::with_capacity(tracks.len());
-    for &id in tracks {
+    let mut kept_indices = Vec::with_capacity(tracks.len());
+    for (idx, &id) in tracks.iter().enumerate() {
         // 电台 / 播客用原始地址，不经过本机。
         let streamable = id.0 > 0;
         let stream_url = if streamable && port != 0 {
@@ -941,11 +984,47 @@ async fn describe_for(
             None
         };
         match media::describe_track(s, &sources, id, stream_url).await {
-            Ok(r) => out.push(r),
+            Ok(r) => {
+                kept_indices.push(idx);
+                out.push(r);
+            }
             Err(e) => {
                 tracing::debug!(target: "connect", %id, error = %e, "skip undescribable track")
             }
         }
     }
-    Ok(out)
+    let (adjusted_start, exact_start_kept) = adjust_start_index(&kept_indices, start as usize);
+    Ok((out, adjusted_start, exact_start_kept))
+}
+
+/// 根据保留下来的原始下标列表修正 `start`：
+/// - 若原 `start` 本身保留，返回它在新列表中的下标和 `exact = true`；
+/// - 否则指向原 `start` 之后第一个保留曲目（或末尾曲目），且 `exact = false`。
+fn adjust_start_index(kept_indices: &[usize], start_idx: usize) -> (u32, bool) {
+    if kept_indices.is_empty() {
+        return (0, false);
+    }
+    if let Some(pos) = kept_indices.iter().position(|&orig| orig >= start_idx) {
+        let exact = kept_indices[pos] == start_idx;
+        (pos as u32, exact)
+    } else {
+        ((kept_indices.len() - 1) as u32, false)
+    }
+}
+
+#[cfg(test)]
+mod connect_index_tests {
+    use super::*;
+
+    #[test]
+    fn adjust_start_index_tracks_skipped_prefix_and_target() {
+        // 原 [0, 1, 2]，跳过 0，start=2 -> 新下标 1，精确命中。
+        assert_eq!(adjust_start_index(&[1, 2], 2), (1, true));
+        // 原 [0, 1, 2]，跳过目标 1，start=1 -> 落到下一首 2（新下标 1），exact=false。
+        assert_eq!(adjust_start_index(&[0, 2], 1), (1, false));
+        // 原 [0, 1, 2]，跳过末尾目标 2，start=2 -> 钳位到最后有效项 1，exact=false。
+        assert_eq!(adjust_start_index(&[0, 1], 2), (1, false));
+        // 全部被跳过 -> (0, false)。
+        assert_eq!(adjust_start_index(&[], 0), (0, false));
+    }
 }

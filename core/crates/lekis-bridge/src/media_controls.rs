@@ -46,12 +46,16 @@ mod desktop {
         Tick {
             position_ms: u64,
         },
+        #[cfg(target_os = "linux")]
+        Volume {
+            volume: f32,
+        },
     }
 
     struct ChannelListener(Mutex<Sender<Msg>>);
 
-    impl lekis_core::EventListener for ChannelListener {
-        fn on_event(&self, event: CoreEvent) {
+    impl ChannelListener {
+        fn send_event(&self, event: CoreEvent) -> bool {
             let msg = match event {
                 CoreEvent::PlaybackChanged {
                     state,
@@ -65,15 +69,28 @@ mod desktop {
                     duration_ms,
                 },
                 CoreEvent::PositionTick { position_ms, .. } => Msg::Tick { position_ms },
-                _ => return,
+                #[cfg(target_os = "linux")]
+                CoreEvent::PlaybackOptionsChanged { volume, .. } => Msg::Volume { volume },
+                _ => return true,
             };
-            if let Ok(tx) = self.0.lock() {
-                let _ = tx.send(msg);
+            match self.0.lock() {
+                Ok(tx) => tx.send(msg).is_ok(),
+                Err(_) => false,
             }
         }
     }
 
-    /// 启动媒体控件线程。重复调用只启动一次。调用方保证核心已初始化。
+    impl lekis_core::EventListener for ChannelListener {
+        fn on_event(&self, event: CoreEvent) {
+            let _ = self.send_event(event);
+        }
+
+        fn try_on_event(&self, event: CoreEvent) -> bool {
+            self.send_event(event)
+        }
+    }
+
+    /// 启动媒体控件线程。重复调用只启动一次；若初始化失败会复位标志允许后续重试。调用方保证核心已初始化。
     pub(crate) fn enable() -> bool {
         if STARTED.swap(true, Ordering::SeqCst) {
             return true;
@@ -85,6 +102,7 @@ mod desktop {
                 if let Err(e) = run(tx, rx) {
                     tracing::warn!(target: "media_controls", "system media controls unavailable: {e}");
                 }
+                STARTED.store(false, Ordering::SeqCst);
             });
         if spawned.is_err() {
             STARTED.store(false, Ordering::SeqCst);
@@ -152,7 +170,11 @@ mod desktop {
             snap.duration_ms,
         );
         #[cfg(target_os = "linux")]
-        let _ = controls.set_volume(f64::from(snap.volume));
+        let mut last_volume: f32 = {
+            let v = snap.volume.clamp(0.0, 1.0);
+            let _ = controls.set_volume(f64::from(v));
+            v
+        };
 
         core().add_listener(Arc::new(ChannelListener(Mutex::new(tx))));
 
@@ -165,6 +187,16 @@ mod desktop {
                     duration_ms,
                 } => state.apply_playback(&mut controls, s, track_id, position_ms, duration_ms),
                 Msg::Tick { position_ms } => state.apply_tick(&mut controls, position_ms),
+                #[cfg(target_os = "linux")]
+                Msg::Volume { volume } => {
+                    let v = volume.clamp(0.0, 1.0);
+                    if (v - last_volume).abs() > f32::EPSILON {
+                        last_volume = v;
+                        if let Err(e) = controls.set_volume(f64::from(v)) {
+                            tracing::debug!(target: "media_controls", "set_volume failed: {e:?}");
+                        }
+                    }
+                }
             }
         }
         Ok(())

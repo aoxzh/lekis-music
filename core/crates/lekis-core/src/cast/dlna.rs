@@ -13,16 +13,28 @@ use std::time::Duration;
 
 const AV_TRANSPORT: URN = URN::service("schemas-upnp-org", "AVTransport", 1);
 const RENDERING_CONTROL: URN = URN::service("schemas-upnp-org", "RenderingControl", 1);
+const DLNA_CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
+const DLNA_ACTION_TIMEOUT: Duration = Duration::from_secs(8);
 
 /// 发现局域网内支持 `AVTransport:1` 的 DLNA / UPnP 音频渲染设备。
 pub async fn discover(timeout: Duration) -> Result<Vec<CastDevice>> {
     let target = SearchTarget::URN(AV_TRANSPORT);
-    let devices = rupnp::discover(&target, timeout, None)
-        .await
-        .map_err(|e| LekisError::new(ErrorCode::Network, format!("upnp discover: {e}")))?;
+    let devices = tokio::time::timeout(
+        timeout + Duration::from_secs(2),
+        rupnp::discover(&target, timeout, None),
+    )
+    .await
+    .map_err(|_| LekisError::new(ErrorCode::Network, "upnp discover timeout"))?
+    .map_err(|e| LekisError::new(ErrorCode::Network, format!("upnp discover: {e}")))?;
     let mut devices = std::pin::pin!(devices);
+    let deadline = tokio::time::Instant::now() + timeout + Duration::from_secs(2);
     let mut found: HashMap<String, CastDevice> = HashMap::new();
-    while let Ok(Some(dev)) = devices.try_next().await {
+    while let Some(rem) = deadline.checked_duration_since(tokio::time::Instant::now()) {
+        let next = match tokio::time::timeout(rem, devices.try_next()).await {
+            Ok(Ok(Some(dev))) => dev,
+            _ => break,
+        };
+        let dev = next;
         if dev.find_service(&AV_TRANSPORT).is_none() {
             continue;
         }
@@ -89,8 +101,9 @@ impl DlnaSession {
         let uri: rupnp::http::Uri = location_url
             .parse()
             .map_err(|e| LekisError::invalid(format!("invalid dlna url {location_url}: {e}")))?;
-        let device = Device::from_url(uri)
+        let device = tokio::time::timeout(DLNA_CONNECT_TIMEOUT, Device::from_url(uri))
             .await
+            .map_err(|_| LekisError::new(ErrorCode::Network, "dlna device xml timeout"))?
             .map_err(|e| LekisError::new(ErrorCode::Network, format!("dlna device xml: {e}")))?;
         let av_transport = device.find_service(&AV_TRANSPORT).cloned().ok_or_else(|| {
             LekisError::new(
@@ -181,9 +194,13 @@ impl DlnaSession {
         let args = format!(
             "<InstanceID>0</InstanceID><Channel>Master</Channel><DesiredVolume>{level}</DesiredVolume>"
         );
-        rc.action(self.device.url(), "SetVolume", &args)
-            .await
-            .map_err(|e| LekisError::new(ErrorCode::Network, format!("dlna SetVolume: {e}")))?;
+        tokio::time::timeout(
+            DLNA_ACTION_TIMEOUT,
+            rc.action(self.device.url(), "SetVolume", &args),
+        )
+        .await
+        .map_err(|_| LekisError::new(ErrorCode::Network, "dlna SetVolume timeout"))?
+        .map_err(|e| LekisError::new(ErrorCode::Network, format!("dlna SetVolume: {e}")))?;
         Ok(())
     }
 
@@ -191,14 +208,17 @@ impl DlnaSession {
         let Some(rc) = &self.rendering_control else {
             return Ok(1.0);
         };
-        let resp = rc
-            .action(
+        let resp = tokio::time::timeout(
+            DLNA_ACTION_TIMEOUT,
+            rc.action(
                 self.device.url(),
                 "GetVolume",
                 "<InstanceID>0</InstanceID><Channel>Master</Channel>",
-            )
-            .await
-            .map_err(|e| LekisError::new(ErrorCode::Network, format!("dlna GetVolume: {e}")))?;
+            ),
+        )
+        .await
+        .map_err(|_| LekisError::new(ErrorCode::Network, "dlna GetVolume timeout"))?
+        .map_err(|e| LekisError::new(ErrorCode::Network, format!("dlna GetVolume: {e}")))?;
         let vol = resp
             .get("CurrentVolume")
             .and_then(|s| s.trim().parse::<f32>().ok())
@@ -242,10 +262,13 @@ impl DlnaSession {
     }
 
     async fn av_action(&self, name: &str, args: &str) -> Result<HashMap<String, String>> {
-        self.av_transport
-            .action(self.device.url(), name, args)
-            .await
-            .map_err(|e| LekisError::new(ErrorCode::Network, format!("dlna {name}: {e}")))
+        tokio::time::timeout(
+            DLNA_ACTION_TIMEOUT,
+            self.av_transport.action(self.device.url(), name, args),
+        )
+        .await
+        .map_err(|_| LekisError::new(ErrorCode::Network, format!("dlna {name} timeout")))?
+        .map_err(|e| LekisError::new(ErrorCode::Network, format!("dlna {name}: {e}")))
     }
 }
 

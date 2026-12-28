@@ -97,21 +97,59 @@ async fn handle_connection(socket: TcpStream, s: Weak<Services>) {
     }
 }
 
+/// 任务被取消时（例如 `connect_stop()` 中止 `accept_loop`）自动中止派生子任务的 RAII 守卫。
+struct AbortOnDrop(Option<tokio::task::AbortHandle>);
+
+impl AbortOnDrop {
+    fn new(handle: tokio::task::AbortHandle) -> Self {
+        Self(Some(handle))
+    }
+
+    fn disarm(&mut self) {
+        self.0 = None;
+    }
+}
+
+impl Drop for AbortOnDrop {
+    fn drop(&mut self) {
+        if let Some(handle) = self.0.take() {
+            handle.abort();
+        }
+    }
+}
+
+/// 控制连接退出或被取消时自动注销控制端列表的 RAII 守卫。
+struct ControllerGuard {
+    services: Arc<Services>,
+    id: u64,
+    peer_id: String,
+}
+
+impl Drop for ControllerGuard {
+    fn drop(&mut self) {
+        self.services.connect.controller_left(self.id);
+        tracing::info!(target: "connect", peer = %self.peer_id, "controller disconnected");
+    }
+}
+
 /// 跑完一条控制连接：握手 + 请求 / 推送，直到任一方断开。
 async fn serve_control(socket: TcpStream, s: Arc<Services>) -> Result<()> {
     let (read_half, write_half) = socket.into_split();
     let (out, out_rx) = mpsc::channel::<Msg>(OUT_QUEUE);
     let writer = tokio::spawn(write_loop(write_half, out_rx));
+    let mut writer_guard = AbortOnDrop::new(writer.abort_handle());
     // 读和写各用一个任务：主循环用通道收消息，这样请求处理、状态推送和「允许控制」检查
     // 都不会把读到一半的行丢掉（`read_msg` 本身不能被取消）。
     let (incoming, incoming_rx) = mpsc::channel::<Result<Msg>>(IN_QUEUE);
     let reader = tokio::spawn(read_loop(read_half, incoming));
+    let _reader_guard = AbortOnDrop::new(reader.abort_handle());
 
     let result = session(&s, incoming_rx, &out).await;
 
-    // 收尾：断开读任务（它可能还卡在套接字上），再把写任务剩下的写完。
-    reader.abort();
+    // 正常收尾：先中止读任务，再放行写任务把队列里剩余回复刷出后退出。
+    drop(_reader_guard);
     drop(out);
+    writer_guard.disarm();
     let _ = writer.await;
     result
 }
@@ -251,10 +289,12 @@ async fn session(
     }
     tracing::info!(target: "connect", peer = %peer.device_id, name = %peer.name, "controller connected");
     let controller = s.connect.controller_joined(peer.name.clone());
-    let result = control(s, &peer, &mut incoming, out).await;
-    s.connect.controller_left(controller);
-    tracing::info!(target: "connect", peer = %peer.device_id, "controller disconnected");
-    result
+    let _controller_guard = ControllerGuard {
+        services: Arc::clone(s),
+        id: controller,
+        peer_id: peer.device_id.clone(),
+    };
+    control(s, &peer, &mut incoming, out).await
 }
 
 /// 已经配对过：校验控制端 `Auth` 里的 [mac]，回 `AuthOk`。
@@ -1039,5 +1079,55 @@ mod tests {
 
         rt.block_on(host.connect_stop()).expect("stop host");
         rt.block_on(slave.connect_stop()).expect("stop slave");
+        assert_eq!(host.connect_port(), 0);
+        assert_eq!(slave.connect_port(), 0);
+    }
+
+    #[test]
+    fn connect_stop_resets_port_and_concurrent_start_reuses_single_port() {
+        let rt = tokio::runtime::Builder::new_multi_thread()
+            .enable_all()
+            .build()
+            .expect("runtime");
+        let node = Arc::new(core("connect_lifecycle"));
+        let opts = ConnectStartOptions {
+            port: Some(0),
+            mdns: false,
+        };
+        let (p1, p2) = rt.block_on(async {
+            let a = node.clone();
+            let b = node.clone();
+            let (r1, r2) = tokio::join!(a.connect_start(opts), b.connect_start(opts));
+            (r1.expect("start 1"), r2.expect("start 2"))
+        });
+        assert_ne!(p1, 0);
+        assert_eq!(
+            p1, p2,
+            "concurrent connect_start must serialize on one port"
+        );
+        assert_eq!(node.connect_port(), p1);
+
+        let events = Arc::new(Events(Mutex::new(Vec::new())));
+        node.add_connect_listener(events.clone());
+        let _conn_id = node
+            .services
+            .connect
+            .controller_joined("Remote Phone".into());
+
+        rt.block_on(node.connect_stop()).expect("stop");
+        assert_eq!(node.connect_port(), 0);
+        assert!(!node.services.connect.is_started());
+        let last_controllers =
+            events
+                .0
+                .lock()
+                .expect("events")
+                .iter()
+                .rev()
+                .find_map(|ev| match ev {
+                    ConnectEvent::ControllersChanged { names } => Some(names.clone()),
+                    _ => None,
+                });
+        assert_eq!(last_controllers, Some(Vec::new()));
     }
 }

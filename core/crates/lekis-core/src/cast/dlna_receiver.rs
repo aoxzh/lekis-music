@@ -16,12 +16,19 @@ use axum::routing::{get, post};
 use axum::Router;
 use lekis_playback::EngineCommand;
 use lekis_types::{ErrorCode, LekisError, PlaybackState, Result};
-use std::net::{Ipv4Addr, SocketAddr, UdpSocket};
+use quick_xml::events::Event;
+use quick_xml::{Reader, XmlVersion};
+use socket2::{Domain, Protocol, Socket, Type};
+use std::net::{Ipv4Addr, SocketAddr, SocketAddrV4, UdpSocket};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::time::Duration;
 use tokio::sync::{watch, Mutex};
 
 const SSDP_ADDR: Ipv4Addr = Ipv4Addr::new(239, 255, 255, 250);
 const SSDP_PORT: u16 = 1900;
+/// `CACHE-CONTROL: max-age=1800` 的一半以内定期重发 `ssdp:alive`，防止局域网控制端老化移除。
+const SSDP_ALIVE_REFRESH_INTERVAL: Duration = Duration::from_secs(600);
 
 /// 本机 DLNA 渲染器接收端的运行状态。
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -45,6 +52,7 @@ struct ReceiverState {
     friendly_name: String,
     current_uri: Arc<Mutex<String>>,
     current_meta: Arc<Mutex<String>>,
+    stopped: Arc<AtomicBool>,
     muted: Arc<Mutex<bool>>,
     pre_mute_volume: Arc<Mutex<f32>>,
 }
@@ -60,10 +68,15 @@ impl RunningReceiver {
         self.status.clone()
     }
 
-    pub(crate) fn stop(self) {
+    pub(crate) async fn stop(self) {
         let _ = self.shutdown.send(true);
-        for task in self.tasks {
-            task.abort();
+        for mut task in self.tasks {
+            if tokio::time::timeout(Duration::from_secs(2), &mut task)
+                .await
+                .is_err()
+            {
+                task.abort();
+            }
         }
     }
 }
@@ -89,7 +102,8 @@ pub(crate) async fn start(
         .local_addr()
         .map_err(|e| LekisError::internal(format!("dlna receiver addr: {e}")))?
         .port();
-    let local_ip = detect_lan_ipv4().unwrap_or(Ipv4Addr::LOCALHOST);
+    let lan_ip = detect_lan_ipv4();
+    let local_ip = lan_ip.unwrap_or(Ipv4Addr::LOCALHOST);
     let location_url = format!("http://{local_ip}:{port}/device.xml");
 
     let state = ReceiverState {
@@ -98,6 +112,7 @@ pub(crate) async fn start(
         friendly_name: name.clone(),
         current_uri: Arc::new(Mutex::new(String::new())),
         current_meta: Arc::new(Mutex::new(String::new())),
+        stopped: Arc::new(AtomicBool::new(true)),
         muted: Arc::new(Mutex::new(false)),
         pre_mute_volume: Arc::new(Mutex::new(1.0)),
     };
@@ -118,7 +133,7 @@ pub(crate) async fn start(
     let ssdp_loc = location_url.clone();
     let ssdp_udn = udn.clone();
     let ssdp_task = tokio::spawn(async move {
-        run_ssdp_responder(ssdp_loc, ssdp_udn, ssdp_shutdown).await;
+        run_ssdp_responder(ssdp_loc, ssdp_udn, lan_ip, ssdp_shutdown).await;
     });
 
     let status = DlnaReceiverStatus {
@@ -303,6 +318,7 @@ async fn handle_avtransport_soap(
                         stream_url: Some(uri),
                     },
                 });
+                st.stopped.store(false, Ordering::Release);
                 let _ = st.services.engine.send(EngineCommand::SetQueue {
                     tracks: vec![track_id],
                     start: 0,
@@ -311,6 +327,7 @@ async fn handle_avtransport_soap(
             String::new()
         }
         "Play" => {
+            st.stopped.store(false, Ordering::Release);
             let _ = st.services.engine.send(EngineCommand::Play);
             String::new()
         }
@@ -319,6 +336,7 @@ async fn handle_avtransport_soap(
             String::new()
         }
         "Stop" => {
+            st.stopped.store(true, Ordering::Release);
             let _ = st.services.engine.send(EngineCommand::Pause);
             let _ = st.services.engine.send(EngineCommand::Seek(0));
             String::new()
@@ -334,9 +352,13 @@ async fn handle_avtransport_soap(
         "GetTransportInfo" => {
             let snap = st.services.engine.snapshot();
             let state = match snap.state {
-                PlaybackState::Playing => "PLAYING",
-                PlaybackState::Paused => "PAUSED_PLAYBACK",
+                PlaybackState::Playing => {
+                    st.stopped.store(false, Ordering::Release);
+                    "PLAYING"
+                }
                 PlaybackState::Loading | PlaybackState::Buffering => "TRANSITIONING",
+                _ if st.stopped.load(Ordering::Acquire) => "STOPPED",
+                PlaybackState::Paused => "PAUSED_PLAYBACK",
                 PlaybackState::Idle | PlaybackState::Ended => "STOPPED",
             };
             format!(
@@ -402,7 +424,10 @@ async fn handle_rendering_control_soap(
             if let Some(raw) = xml_tag_text(&body_str, "DesiredVolume") {
                 if let Ok(v) = raw.trim().parse::<u32>() {
                     let norm = (v.min(100) as f32) / 100.0;
+                    let mut muted = st.muted.lock().await;
+                    *muted = false;
                     *st.pre_mute_volume.lock().await = norm;
+                    drop(muted);
                     let _ = st.services.engine.send(EngineCommand::SetVolume(norm));
                 }
             }
@@ -444,8 +469,24 @@ async fn handle_connection_manager_soap(headers: HeaderMap) -> impl IntoResponse
     soap_ok(svc, &action, inner)
 }
 
+fn sanitize_soap_action(action: &str) -> String {
+    let cleaned: String = action
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || *c == '_' || *c == '-')
+        .collect();
+    if cleaned
+        .chars()
+        .next()
+        .is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
+    {
+        cleaned
+    } else {
+        "Action".to_string()
+    }
+}
+
 fn soap_ok(service: &str, action: &str, inner: &str) -> impl IntoResponse {
-    let act = if action.is_empty() { "Action" } else { action };
+    let act = sanitize_soap_action(action);
     let body = format!(
         concat!(
             r#"<?xml version="1.0" encoding="utf-8"?>"#,
@@ -454,7 +495,7 @@ fn soap_ok(service: &str, action: &str, inner: &str) -> impl IntoResponse {
             r#"<s:Body><u:{act}Response xmlns:u="{svc}">{inner}</u:{act}Response></s:Body></s:Envelope>"#
         ),
         act = act,
-        svc = service,
+        svc = xml_escape(service),
         inner = inner,
     );
     (
@@ -494,38 +535,80 @@ fn parse_didl_summary(didl: &str, uri: &str) -> (String, String, Option<String>,
     (title, artist, album, duration_ms)
 }
 
+fn local_name_eq(name: &str, expected: &str) -> bool {
+    let bare = name.rsplit_once(':').map_or(name, |(_, b)| b);
+    bare.eq_ignore_ascii_case(expected)
+}
+
 fn xml_tag_text(xml: &str, local: &str) -> Option<String> {
-    let mut pos = 0usize;
-    while let Some(open) = xml[pos..].find('<') {
-        let start = pos + open + 1;
-        let end = start + xml[start..].find('>')?;
-        let tag = &xml[start..end];
-        pos = end + 1;
-        if tag.starts_with('/') || tag.starts_with('?') || tag.starts_with('!') {
-            continue;
-        }
-        let name = tag
-            .split_whitespace()
-            .next()
-            .unwrap_or("")
-            .trim_end_matches('/');
-        let bare = name.rsplit_once(':').map_or(name, |(_, b)| b);
-        if bare.eq_ignore_ascii_case(local) {
-            if tag.ends_with('/') {
-                return Some(String::new());
+    let mut reader = Reader::from_str(xml);
+    reader.config_mut().trim_text(false);
+    let mut depth = 0usize;
+    let mut capturing = false;
+    let mut buf = String::new();
+    loop {
+        match reader.read_event() {
+            Ok(Event::Start(e)) => {
+                if capturing {
+                    depth += 1;
+                } else if local_name_eq(e.name().as_ref(), local) {
+                    capturing = true;
+                    depth = 1;
+                }
             }
-            let close = xml[pos..].find("</")?;
-            return Some(xml_unescape(xml[pos..pos + close].trim()));
+            Ok(Event::Empty(e)) => {
+                if !capturing && local_name_eq(e.name().as_ref(), local) {
+                    return Some(String::new());
+                }
+            }
+            Ok(Event::Text(text)) if capturing => {
+                let raw = text.into_inner();
+                let decoded = quick_xml::escape::unescape(&raw)
+                    .map(|c| c.into_owned())
+                    .unwrap_or_else(|_| raw.into_owned());
+                buf.push_str(&decoded);
+            }
+            Ok(Event::CData(cdata)) if capturing => {
+                buf.push_str(&cdata.into_inner());
+            }
+            Ok(Event::GeneralRef(reference)) if capturing => {
+                let raw = format!("&{};", reference.as_ref());
+                match quick_xml::escape::unescape(&raw) {
+                    Ok(v) => buf.push_str(&v),
+                    Err(_) => buf.push_str(&raw),
+                }
+            }
+            Ok(Event::End(_)) if capturing => {
+                depth = depth.saturating_sub(1);
+                if depth == 0 {
+                    return Some(buf.trim().to_string());
+                }
+            }
+            Ok(Event::Eof) | Err(_) => break,
+            _ => {}
         }
     }
-    None
+    capturing.then(|| buf.trim().to_string())
 }
 
 fn xml_attr_value(xml: &str, attr: &str) -> Option<String> {
-    let needle = format!("{attr}=\"");
-    let start = xml.find(&needle)? + needle.len();
-    let end = start + xml[start..].find('"')?;
-    Some(xml[start..end].to_string())
+    let mut reader = Reader::from_str(xml);
+    loop {
+        match reader.read_event() {
+            Ok(Event::Start(e)) | Ok(Event::Empty(e)) => {
+                for a in e.attributes().with_checks(false).flatten() {
+                    if local_name_eq(a.key.as_ref(), attr) {
+                        if let Ok(val) = a.normalized_value(XmlVersion::Implicit1_0) {
+                            return Some(val.into_owned());
+                        }
+                    }
+                }
+            }
+            Ok(Event::Eof) | Err(_) => break,
+            _ => {}
+        }
+    }
+    None
 }
 
 fn parse_hms_ms(raw: &str) -> Option<u64> {
@@ -558,49 +641,95 @@ fn xml_escape(raw: &str) -> String {
         .replace('\'', "&apos;")
 }
 
-fn xml_unescape(raw: &str) -> String {
-    raw.replace("&lt;", "<")
-        .replace("&gt;", ">")
-        .replace("&quot;", "\"")
-        .replace("&apos;", "'")
-        .replace("&amp;", "&")
+fn is_virtual_iface_name(name: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+    [
+        "docker",
+        "veth",
+        "br-",
+        "virbr",
+        "vmnet",
+        "vbox",
+        "wsl",
+        "hyper-v",
+        "vethernet",
+        "tailscale",
+        "utun",
+        "tun",
+        "tap",
+        "wg",
+        "lo",
+    ]
+    .iter()
+    .any(|prefix| lower.starts_with(prefix) || lower.contains("vethernet"))
+}
+
+fn select_best_lan_ipv4(candidates: &[(String, Ipv4Addr)]) -> Option<Ipv4Addr> {
+    candidates
+        .iter()
+        .filter(|(_, ip)| !ip.is_loopback() && !ip.is_unspecified())
+        .min_by_key(|(name, ip)| {
+            let virtual_pen = u8::from(is_virtual_iface_name(name));
+            let octets = ip.octets();
+            let range_rank = if ip.is_link_local() {
+                4u8
+            } else if octets[0] == 192 && octets[1] == 168 {
+                0u8
+            } else if octets[0] == 10 {
+                1u8
+            } else if octets[0] == 172 && (16..=31).contains(&octets[1]) {
+                2u8
+            } else {
+                3u8
+            };
+            (virtual_pen, range_rank)
+        })
+        .map(|(_, ip)| *ip)
 }
 
 fn detect_lan_ipv4() -> Option<Ipv4Addr> {
-    let sock = UdpSocket::bind("0.0.0.0:0").ok()?;
-    sock.connect("8.8.8.8:80").ok()?;
-    match sock.local_addr().ok()?.ip() {
-        std::net::IpAddr::V4(ip) if !ip.is_loopback() => Some(ip),
-        _ => None,
+    // 1) 优先通过本机路由表确定默认出口网卡，避免多网卡/Docker/WSL 场景误选虚拟网桥。
+    if let Ok(sock) = UdpSocket::bind("0.0.0.0:0") {
+        if sock.connect("8.8.8.8:80").is_ok() {
+            if let Ok(addr) = sock.local_addr() {
+                if let std::net::IpAddr::V4(ip) = addr.ip() {
+                    if !ip.is_loopback() && !ip.is_unspecified() && !ip.is_link_local() {
+                        return Some(ip);
+                    }
+                }
+            }
+        }
+    }
+    // 2) 离线纯局域网（无默认外网网关）时枚举本机网络接口，挑选非回环 LAN IPv4。
+    let addrs = if_addrs::get_if_addrs().ok()?;
+    let candidates: Vec<(String, Ipv4Addr)> = addrs
+        .into_iter()
+        .filter(|iface| !iface.is_loopback())
+        .filter_map(|iface| match iface.addr.ip() {
+            std::net::IpAddr::V4(ip) => Some((iface.name, ip)),
+            std::net::IpAddr::V6(_) => None,
+        })
+        .collect();
+    select_best_lan_ipv4(&candidates)
+}
+
+fn ssdp_usn(udn: &str, nt: &str) -> String {
+    if nt == udn {
+        udn.to_string()
+    } else {
+        format!("{udn}::{nt}")
     }
 }
 
-async fn run_ssdp_responder(
-    location_url: String,
-    udn: String,
-    mut shutdown: watch::Receiver<bool>,
+async fn send_ssdp_alive(
+    sock: &tokio::net::UdpSocket,
+    multicast: SocketAddr,
+    location_url: &str,
+    udn: &str,
+    targets: &[String],
 ) {
-    let std_sock = match bind_ssdp_socket() {
-        Ok(s) => s,
-        Err(e) => {
-            tracing::debug!(target: "core::dlna_receiver", error = %e, "SSDP multicast socket unavailable; HTTP renderer remains active");
-            return;
-        }
-    };
-    if std_sock.set_nonblocking(true).is_err() {
-        return;
-    }
-    let Ok(sock) = tokio::net::UdpSocket::from_std(std_sock) else {
-        return;
-    };
-    let multicast = SocketAddr::from((SSDP_ADDR, SSDP_PORT));
-    let targets = [
-        "upnp:rootdevice",
-        "urn:schemas-upnp-org:device:MediaRenderer:1",
-        "urn:schemas-upnp-org:service:AVTransport:1",
-        "urn:schemas-upnp-org:service:RenderingControl:1",
-    ];
     for nt in targets {
+        let usn = ssdp_usn(udn, nt);
         let notify = format!(
             "NOTIFY * HTTP/1.1\r\n\
              HOST: 239.255.255.250:1900\r\n\
@@ -609,15 +738,72 @@ async fn run_ssdp_responder(
              NT: {nt}\r\n\
              NTS: ssdp:alive\r\n\
              SERVER: LekisMusic/1.0 UPnP/1.1\r\n\
-             USN: {udn}::{nt}\r\n\r\n"
+             USN: {usn}\r\n\r\n"
         );
         let _ = sock.send_to(notify.as_bytes(), multicast).await;
     }
+}
+
+async fn send_ssdp_byebye(
+    sock: &tokio::net::UdpSocket,
+    multicast: SocketAddr,
+    udn: &str,
+    targets: &[String],
+) {
+    for nt in targets {
+        let usn = ssdp_usn(udn, nt);
+        let notify = format!(
+            "NOTIFY * HTTP/1.1\r\n\
+             HOST: 239.255.255.250:1900\r\n\
+             NT: {nt}\r\n\
+             NTS: ssdp:byebye\r\n\
+             USN: {usn}\r\n\r\n"
+        );
+        let _ = sock.send_to(notify.as_bytes(), multicast).await;
+    }
+}
+
+async fn run_ssdp_responder(
+    location_url: String,
+    udn: String,
+    lan_ip: Option<Ipv4Addr>,
+    mut shutdown: watch::Receiver<bool>,
+) {
+    let std_sock = match bind_ssdp_socket(lan_ip) {
+        Ok(s) => s,
+        Err(e) => {
+            tracing::warn!(target: "core::dlna_receiver", error = %e, "SSDP multicast socket unavailable; HTTP renderer remains active");
+            return;
+        }
+    };
+    let Ok(sock) = tokio::net::UdpSocket::from_std(std_sock) else {
+        return;
+    };
+    let multicast = SocketAddr::from((SSDP_ADDR, SSDP_PORT));
+    let targets: Vec<String> = vec![
+        "upnp:rootdevice".to_string(),
+        udn.clone(),
+        "urn:schemas-upnp-org:device:MediaRenderer:1".to_string(),
+        "urn:schemas-upnp-org:service:AVTransport:1".to_string(),
+        "urn:schemas-upnp-org:service:RenderingControl:1".to_string(),
+        "urn:schemas-upnp-org:service:ConnectionManager:1".to_string(),
+    ];
+    send_ssdp_alive(&sock, multicast, &location_url, &udn, &targets).await;
+
+    let mut refresh = tokio::time::interval(SSDP_ALIVE_REFRESH_INTERVAL);
+    refresh.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    refresh.tick().await;
 
     let mut buf = [0u8; 4096];
     loop {
         tokio::select! {
-            _ = shutdown.changed() => break,
+            _ = shutdown.changed() => {
+                send_ssdp_byebye(&sock, multicast, &udn, &targets).await;
+                break;
+            }
+            _ = refresh.tick() => {
+                send_ssdp_alive(&sock, multicast, &location_url, &udn, &targets).await;
+            }
             res = sock.recv_from(&mut buf) => {
                 let Ok((n, from)) = res else { continue };
                 let text = String::from_utf8_lossy(&buf[..n]);
@@ -632,10 +818,7 @@ async fn run_ssdp_responder(
                     })
                     .unwrap_or("");
                 let matched = st.eq_ignore_ascii_case("ssdp:all")
-                    || st.eq_ignore_ascii_case("upnp:rootdevice")
-                    || st.eq_ignore_ascii_case("urn:schemas-upnp-org:device:MediaRenderer:1")
-                    || st.eq_ignore_ascii_case("urn:schemas-upnp-org:service:AVTransport:1")
-                    || st.eq_ignore_ascii_case("urn:schemas-upnp-org:service:RenderingControl:1");
+                    || targets.iter().any(|t| t.eq_ignore_ascii_case(st));
                 if !matched {
                     continue;
                 }
@@ -644,6 +827,7 @@ async fn run_ssdp_responder(
                 } else {
                     st
                 };
+                let usn = ssdp_usn(&udn, reply_st);
                 let reply = format!(
                     "HTTP/1.1 200 OK\r\n\
                      CACHE-CONTROL: max-age=1800\r\n\
@@ -651,7 +835,7 @@ async fn run_ssdp_responder(
                      LOCATION: {location_url}\r\n\
                      SERVER: LekisMusic/1.0 UPnP/1.1\r\n\
                      ST: {reply_st}\r\n\
-                     USN: {udn}::{reply_st}\r\n\r\n"
+                     USN: {usn}\r\n\r\n"
                 );
                 let _ = sock.send_to(reply.as_bytes(), from).await;
             }
@@ -659,10 +843,26 @@ async fn run_ssdp_responder(
     }
 }
 
-fn bind_ssdp_socket() -> std::io::Result<UdpSocket> {
-    let sock = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, SSDP_PORT))?;
-    let _ = sock.join_multicast_v4(&SSDP_ADDR, &Ipv4Addr::UNSPECIFIED);
-    Ok(sock)
+fn bind_ssdp_socket(lan_ip: Option<Ipv4Addr>) -> std::io::Result<UdpSocket> {
+    let sock = Socket::new(Domain::IPV4, Type::DGRAM, Some(Protocol::UDP))?;
+    sock.set_reuse_address(true)?;
+    #[cfg(all(unix, not(target_os = "solaris"), not(target_os = "illumos")))]
+    {
+        let _ = sock.set_reuse_port(true);
+    }
+    sock.bind(&SocketAddrV4::new(Ipv4Addr::UNSPECIFIED, SSDP_PORT).into())?;
+    sock.set_nonblocking(true)?;
+    let iface = lan_ip
+        .filter(|ip| !ip.is_loopback() && !ip.is_unspecified())
+        .unwrap_or(Ipv4Addr::UNSPECIFIED);
+    if iface != Ipv4Addr::UNSPECIFIED {
+        let _ = sock.set_multicast_if_v4(&iface);
+    }
+    let std_sock: UdpSocket = sock.into();
+    if std_sock.join_multicast_v4(&SSDP_ADDR, &iface).is_err() && iface != Ipv4Addr::UNSPECIFIED {
+        let _ = std_sock.join_multicast_v4(&SSDP_ADDR, &Ipv4Addr::UNSPECIFIED);
+    }
+    Ok(std_sock)
 }
 
 #[cfg(test)]
@@ -680,5 +880,36 @@ mod tests {
         assert_eq!(artist, "Adele");
         assert_eq!(album.as_deref(), Some("25"));
         assert_eq!(dur, 250_000);
+    }
+
+    #[test]
+    fn xml_parser_handles_cdata_entities_and_single_quoted_attrs() {
+        let soap = r#"<s:Envelope><s:Body><u:SetAVTransportURI><CurrentURI><![CDATA[http://192.168.1.5:8080/a&b.flac]]></CurrentURI><CurrentURIMetaData><![CDATA[<DIDL-Lite><item><dc:title>Rock &amp; Roll</dc:title><upnp:artist>A &lt;B&gt;</upnp:artist><res duration='00:02:30'>http://x/1.flac</res></item></DIDL-Lite>]]></CurrentURIMetaData></u:SetAVTransportURI></s:Body></s:Envelope>"#;
+        let uri = xml_tag_text(soap, "CurrentURI").unwrap();
+        assert_eq!(uri, "http://192.168.1.5:8080/a&b.flac");
+        let meta = xml_tag_text(soap, "CurrentURIMetaData").unwrap();
+        let (title, artist, _, dur) = parse_didl_summary(&meta, &uri);
+        assert_eq!(title, "Rock & Roll");
+        assert_eq!(artist, "A <B>");
+        assert_eq!(dur, 150_000);
+    }
+
+    #[test]
+    fn sanitizes_untrusted_soap_action_names() {
+        assert_eq!(sanitize_soap_action("Play"), "Play");
+        assert_eq!(sanitize_soap_action("Play\"><evil/>"), "Playevil");
+        assert_eq!(sanitize_soap_action("123bad"), "Action");
+        assert_eq!(sanitize_soap_action(""), "Action");
+    }
+
+    #[test]
+    fn selects_physical_lan_ipv4_over_virtual_and_link_local() {
+        let chosen = select_best_lan_ipv4(&[
+            ("lo".into(), Ipv4Addr::LOCALHOST),
+            ("docker0".into(), Ipv4Addr::new(172, 17, 0, 1)),
+            ("eth0".into(), Ipv4Addr::new(169, 254, 10, 2)),
+            ("wlan0".into(), Ipv4Addr::new(192, 168, 1, 42)),
+        ]);
+        assert_eq!(chosen, Some(Ipv4Addr::new(192, 168, 1, 42)));
     }
 }

@@ -49,8 +49,10 @@ regex = "1"
 zip.workspace = true
 # 多地址媒体服务器故障转移（SRC-14）实现 MediaServer trait。
 async-trait.workspace = true
-# 本机 DLNA MediaRenderer 接收端（CST-04）HTTP/SOAP 服务。
+# 本机 DLNA MediaRenderer 接收端（CST-04）HTTP/SOAP 服务与 SSDP 组播发现。
 axum.workspace = true
+socket2 = "0.6"
+if-addrs = "0.13"
 # 后台 EBU R128 响度计算（PLY-03）。
 ebur128.workspace = true
 
