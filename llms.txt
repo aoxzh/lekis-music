@@ -1,10 +1,10 @@
-# Lekis Music (月兔音乐) — v1.9.0
+# Lekis Music (月兔音乐) — v1.10.0
 
 > Open-source, cross-platform local and NAS lossless music player built with Rust and Flutter. No server required.
 
 ## Canonical Identity
 - **Name**: Lekis Music (Chinese: 月兔音乐)
-- **Version**: v1.9.0 (Formal Release; macOS ships as Beta)
+- **Version**: v1.10.0 (Formal Release; macOS ships as Beta)
 - **Website**: https://lekis.aoxzh.org
 - **Repository**: https://github.com/aoxzh/lekis-music
 - **Sister Project**: Fira Player (焰狮影院) — https://github.com/aoxzh/fira-player (Open-source zero-server local & NAS 4K HDR / Dolby Vision media player and poster wall built with Rust and Flutter)
