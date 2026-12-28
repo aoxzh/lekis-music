@@ -141,8 +141,9 @@ void main() {
         overrides: [
           lastViewStorageProvider.overrideWithValue(
             LastViewStorage(
-              readSetting: (key) async =>
-                  key == SettingKeys.lastViewState ? saved.toJsonString() : null,
+              readSetting: (key) async => key == SettingKeys.lastViewState
+                  ? saved.toJsonString()
+                  : null,
               writeSetting: (key, value) async {},
               folderRoots: () async => roots,
               listSources: () async => const [
@@ -174,7 +175,10 @@ void main() {
                   ],
                   trackCount: 15,
                 ),
-                'Rock/90s' => const FolderListingDto(folders: [], trackCount: 15),
+                'Rock/90s' => const FolderListingDto(
+                  folders: [],
+                  trackCount: 15,
+                ),
                 'Pop' => const FolderListingDto(folders: [], trackCount: 20),
                 _ => const FolderListingDto(folders: [], trackCount: 0),
               },
@@ -186,24 +190,26 @@ void main() {
           libraryIsEmptyProvider.overrideWith((_) async => false),
           sourcesProvider.overrideWith(_FakeSources.new),
           scopedFolderRootsProvider.overrideWith((ref, scope) async => roots),
-          folderListingProvider.overrideWith((ref, key) async => switch (key.path) {
-            '' => const FolderListingDto(
-              folders: [
-                FolderEntryDto(name: 'Rock', path: 'Rock', trackCount: 30),
-                FolderEntryDto(name: 'Pop', path: 'Pop', trackCount: 20),
-              ],
-              trackCount: 0,
-            ),
-            'Rock' => const FolderListingDto(
-              folders: [
-                FolderEntryDto(name: '90s', path: 'Rock/90s', trackCount: 15),
-              ],
-              trackCount: 15,
-            ),
-            'Rock/90s' => const FolderListingDto(folders: [], trackCount: 15),
-            'Pop' => const FolderListingDto(folders: [], trackCount: 20),
-            _ => const FolderListingDto(folders: [], trackCount: 0),
-          }),
+          folderListingProvider.overrideWith(
+            (ref, key) async => switch (key.path) {
+              '' => const FolderListingDto(
+                folders: [
+                  FolderEntryDto(name: 'Rock', path: 'Rock', trackCount: 30),
+                  FolderEntryDto(name: 'Pop', path: 'Pop', trackCount: 20),
+                ],
+                trackCount: 0,
+              ),
+              'Rock' => const FolderListingDto(
+                folders: [
+                  FolderEntryDto(name: '90s', path: 'Rock/90s', trackCount: 15),
+                ],
+                trackCount: 15,
+              ),
+              'Rock/90s' => const FolderListingDto(folders: [], trackCount: 15),
+              'Pop' => const FolderListingDto(folders: [], trackCount: 20),
+              _ => const FolderListingDto(folders: [], trackCount: 0),
+            },
+          ),
           folderTracksListProvider.overrideWith((ref, key) {
             final list = PagedList<TrackRowDto>(fetch: (_, _) async => []);
             ref.onDispose(list.dispose);

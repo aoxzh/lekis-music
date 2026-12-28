@@ -541,9 +541,7 @@ class _TrackTileState extends ConsumerState<TrackTile> {
                         children: [
                           leading,
                           SizedBox(
-                            width: compact
-                                ? LekisSpacing.sm
-                                : LekisSpacing.md,
+                            width: compact ? LekisSpacing.sm : LekisSpacing.md,
                           ),
                           Expanded(
                             child: Column(

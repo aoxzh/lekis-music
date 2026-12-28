@@ -191,8 +191,10 @@ void main() {
       await tester.drag(scrollable, const Offset(0, -350));
       await tester.pumpAndSettle();
 
-      final scrolledOffset =
-          tester.state<ScrollableState>(scrollable).position.pixels;
+      final scrolledOffset = tester
+          .state<ScrollableState>(scrollable)
+          .position
+          .pixels;
       expect(scrolledOffset, greaterThan(100));
 
       // Switch to History tab and back to Up Next: PageStorageKey restores offset.
@@ -213,8 +215,10 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      final restoredOffset =
-          tester.state<ScrollableState>(scrollable).position.pixels;
+      final restoredOffset = tester
+          .state<ScrollableState>(scrollable)
+          .position
+          .pixels;
       expect(restoredOffset, closeTo(scrolledOffset, 1));
       expect(tester.takeException(), isNull);
     },

@@ -533,9 +533,7 @@ class _QueueRowState extends State<_QueueRow> {
     final row = widget.row;
     final current = widget.current;
     final isCompact = widget.density == ListDensity.compact;
-    final artSize = isCompact
-        ? 32.0
-        : LekisSizes.listArtwork - LekisSpacing.md;
+    final artSize = isCompact ? 32.0 : LekisSizes.listArtwork - LekisSpacing.md;
     final verticalMargin = isCompact ? 1.0 : LekisSpacing.xxs;
     final lineGap = isCompact ? 0.0 : LekisSpacing.xxs;
     final currentBg = Color.alphaBlend(

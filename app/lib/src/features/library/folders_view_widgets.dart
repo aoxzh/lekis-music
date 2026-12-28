@@ -80,10 +80,7 @@ class _FolderHeader extends ConsumerWidget {
                 // Icon (20) + icon/label gap (8) + horizontal button padding (40)
                 // + safety margin (12) + gap + more menu button.
                 actionsWidth =
-                    labelWidth +
-                    80.0 +
-                    LekisSpacing.xs +
-                    moreButtonWidth;
+                    labelWidth + 80.0 + LekisSpacing.xs + moreButtonWidth;
               }
 
               final fitsSingleRow =

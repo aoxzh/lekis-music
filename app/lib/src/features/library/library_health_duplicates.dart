@@ -86,10 +86,7 @@ String _normalizedDuplicatePath(String path) =>
 /// Returns `true` when [track] looks like a CUE sheet slice or shares the same
 /// underlying file path with another entry in [group]. Physical single-track
 /// deletion must be disabled for such entries so sibling tracks are not lost.
-bool isSharedOrCueDuplicate(
-  DuplicateTrackDto track,
-  DuplicateGroupDto group,
-) {
+bool isSharedOrCueDuplicate(DuplicateTrackDto track, DuplicateGroupDto group) {
   final normPath = _normalizedDuplicatePath(track.path);
   final lowerPath = normPath.toLowerCase();
   if (lowerPath.endsWith('.cue') ||
@@ -225,7 +222,9 @@ class _DuplicateGroupRowState extends ConsumerState<_DuplicateGroupRow> {
                         zhTw: '包含 CUE 或多曲共享檔案，已停用刪除磁碟檔案以保護其他曲目。',
                         ja: 'CUE または複数曲で共有されているファイルを含むため、他の曲を保護するためディスク削除は無効です。',
                       ),
-                      key: const ValueKey('duplicate.shared-cue-dialog-warning'),
+                      key: const ValueKey(
+                        'duplicate.shared-cue-dialog-warning',
+                      ),
                       style: text.bodySmall?.copyWith(
                         color: colors.danger,
                         fontWeight: FontWeight.w600,
@@ -410,8 +409,8 @@ class _DuplicateGroupRowState extends ConsumerState<_DuplicateGroupRow> {
           _DuplicateVersionRow(
             track: track,
             title: title,
-            isSharedOrCue: !track.suggestedKeep &&
-                isSharedOrCueDuplicate(track, group),
+            isSharedOrCue:
+                !track.suggestedKeep && isSharedOrCueDuplicate(track, group),
             onDelete:
                 !track.suggestedKeep &&
                     track.sourceId != null &&

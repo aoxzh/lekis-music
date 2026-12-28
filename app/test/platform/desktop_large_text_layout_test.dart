@@ -132,14 +132,15 @@ List<TrackRowDto> _mixedFolderTracks() => [
   ),
 ];
 
-PagedList<TrackRowDto> _paged(List<TrackRowDto> items) => PagedList<TrackRowDto>(
-  pageSize: 50,
-  count: () async => items.length,
-  fetch: (offset, limit) async {
-    if (offset >= items.length) return const [];
-    return items.sublist(offset, (offset + limit).clamp(0, items.length));
-  },
-);
+PagedList<TrackRowDto> _paged(List<TrackRowDto> items) =>
+    PagedList<TrackRowDto>(
+      pageSize: 50,
+      count: () async => items.length,
+      fetch: (offset, limit) async {
+        if (offset >= items.length) return const [];
+        return items.sublist(offset, (offset + limit).clamp(0, items.length));
+      },
+    );
 
 double _effectiveFontSize(WidgetTester tester, Finder textFinder) {
   final element = tester.element(textFinder);
@@ -279,9 +280,8 @@ void main() {
                   child: MaterialApp(
                     theme: lekisDarkTheme(),
                     builder: (context, child) => MediaQuery(
-                      data: MediaQuery.of(
-                        context,
-                      ).copyWith(textScaler: TextScaler.linear(scale)),
+                      data: MediaQuery.of(context)
+                          .copyWith(textScaler: TextScaler.linear(scale)),
                       child: child!,
                     ),
                     home: Scaffold(
@@ -304,7 +304,9 @@ void main() {
             await tester.pumpAndSettle();
 
             // 1. Folder title `1.绝对的声音-TAS 1996` is NOT truncated!
-            final titleFinder = find.byKey(const ValueKey('folder-header.title'));
+            final titleFinder = find.byKey(
+              const ValueKey('folder-header.title'),
+            );
             expect(titleFinder, findsOneWidget);
             final titleParagraph = tester.renderObject<RenderParagraph>(
               titleFinder,
@@ -437,9 +439,8 @@ void main() {
               child: MaterialApp(
                 theme: lekisDarkTheme(),
                 builder: (context, child) => MediaQuery(
-                  data: MediaQuery.of(
-                    context,
-                  ).copyWith(textScaler: const TextScaler.linear(2.0)),
+                  data: MediaQuery.of(context)
+                      .copyWith(textScaler: const TextScaler.linear(2.0)),
                   child: child!,
                 ),
                 home: const AppShell(),
@@ -510,193 +511,198 @@ void main() {
     );
   });
 
-  group('Long queue at 200% scale: Locate Current Track & hover/focus actions', () {
-    testWidgets(
-      'Locate Current Track scrolls highlighted row accurately into viewport at 200% scale',
-      (tester) async {
-        UiProfile.debugOverride = UiProfile.desktop;
-        addTearDown(() => UiProfile.debugOverride = null);
+  group(
+    'Long queue at 200% scale: Locate Current Track & hover/focus actions',
+    () {
+      testWidgets(
+        'Locate Current Track scrolls highlighted row accurately into viewport at 200% scale',
+        (tester) async {
+          UiProfile.debugOverride = UiProfile.desktop;
+          addTearDown(() => UiProfile.debugOverride = null);
 
-        tester.view.devicePixelRatio = 1.0;
-        tester.view.physicalSize = const Size(540, 800);
-        addTearDown(tester.view.reset);
+          tester.view.devicePixelRatio = 1.0;
+          tester.view.physicalSize = const Size(540, 800);
+          addTearDown(tester.view.reset);
 
-        const total = 240;
-        const currentIndex = 135;
-        final queueTracks = [
-          for (var i = 0; i < total; i++)
-            TrackRowDto(
-              id: i + 1,
-              title: 'Queue Item $i',
-              artistLine: 'Artist $i',
-              durationMs: BigInt.from(200000),
-              loved: false,
-              isLocal: true,
-            ),
-        ];
-        final list = PagedList<TrackRowDto>(
-          pageSize: 60,
-          count: () async => queueTracks.length,
-          fetch: (offset, limit) async {
-            if (offset >= queueTracks.length) return const [];
-            return queueTracks.sublist(
-              offset,
-              (offset + limit).clamp(0, queueTracks.length),
-            );
-          },
-        );
-        addTearDown(list.dispose);
-
-        final container = ProviderContainer(
-          overrides: [
-            listDensityProvider.overrideWith(_FixedListDensity.new),
-            playbackProvider.overrideWith(
-              () => _FixedPlayback(
-                const PlaybackUiState(
-                  state: PlaybackStateDto.playing,
-                  trackId: currentIndex + 1,
-                  durationMs: 200000,
-                  queueLength: total,
-                  queueIndex: currentIndex,
-                ),
+          const total = 240;
+          const currentIndex = 135;
+          final queueTracks = [
+            for (var i = 0; i < total; i++)
+              TrackRowDto(
+                id: i + 1,
+                title: 'Queue Item $i',
+                artistLine: 'Artist $i',
+                durationMs: BigInt.from(200000),
+                loved: false,
+                isLocal: true,
               ),
-            ),
-            queueListProvider.overrideWith((ref) => list),
-            trackArtworkProvider.overrideWith((ref, id) async => null),
-          ],
-        );
-        addTearDown(container.dispose);
+          ];
+          final list = PagedList<TrackRowDto>(
+            pageSize: 60,
+            count: () async => queueTracks.length,
+            fetch: (offset, limit) async {
+              if (offset >= queueTracks.length) return const [];
+              return queueTracks.sublist(
+                offset,
+                (offset + limit).clamp(0, queueTracks.length),
+              );
+            },
+          );
+          addTearDown(list.dispose);
 
-        await tester.pumpWidget(
-          UncontrolledProviderScope(
-            container: container,
-            child: LekisLocale(
-              locale: const Locale('en', 'US'),
-              child: MaterialApp(
-                theme: lekisDarkTheme(),
-                builder: (context, child) => MediaQuery(
-                  data: MediaQuery.of(context).copyWith(
-                    textScaler: const TextScaler.linear(2.0),
-                    disableAnimations: true,
+          final container = ProviderContainer(
+            overrides: [
+              listDensityProvider.overrideWith(_FixedListDensity.new),
+              playbackProvider.overrideWith(
+                () => _FixedPlayback(
+                  const PlaybackUiState(
+                    state: PlaybackStateDto.playing,
+                    trackId: currentIndex + 1,
+                    durationMs: 200000,
+                    queueLength: total,
+                    queueIndex: currentIndex,
                   ),
-                  child: child!,
                 ),
-                home: const Scaffold(body: QueuePanel()),
+              ),
+              queueListProvider.overrideWith((ref) => list),
+              trackArtworkProvider.overrideWith((ref, id) async => null),
+            ],
+          );
+          addTearDown(container.dispose);
+
+          await tester.pumpWidget(
+            UncontrolledProviderScope(
+              container: container,
+              child: LekisLocale(
+                locale: const Locale('en', 'US'),
+                child: MaterialApp(
+                  theme: lekisDarkTheme(),
+                  builder: (context, child) => MediaQuery(
+                    data: MediaQuery.of(context).copyWith(
+                      textScaler: const TextScaler.linear(2.0),
+                      disableAnimations: true,
+                    ),
+                    child: child!,
+                  ),
+                  home: const Scaffold(body: QueuePanel()),
+                ),
               ),
             ),
-          ),
-        );
-        await tester.pumpAndSettle();
+          );
+          await tester.pumpAndSettle();
 
-        final listFinder = find.byKey(const ValueKey('queue-panel.list'));
-        final listView = tester.widget<ListView>(listFinder);
-        final computedExtent = listView.itemExtent!;
-        expect(computedExtent, greaterThan(QueuePanel.rowExtent));
+          final listFinder = find.byKey(const ValueKey('queue-panel.list'));
+          final listView = tester.widget<ListView>(listFinder);
+          final computedExtent = listView.itemExtent!;
+          expect(computedExtent, greaterThan(QueuePanel.rowExtent));
 
-        // Scroll far away to the very start of the queue.
-        final controller = listView.controller!;
-        controller.jumpTo(0);
-        await tester.pumpAndSettle();
-        expect(
-          find.byKey(const ValueKey('queue-panel.row-$currentIndex')),
-          findsNothing,
-        );
+          // Scroll far away to the very start of the queue.
+          final controller = listView.controller!;
+          controller.jumpTo(0);
+          await tester.pumpAndSettle();
+          expect(
+            find.byKey(const ValueKey('queue-panel.row-$currentIndex')),
+            findsNothing,
+          );
 
-        // Tap "Locate Current Track" button.
-        await tester.tap(
-          find.byKey(const ValueKey('queue-panel.jump-current')),
-        );
-        await tester.pumpAndSettle();
+          // Tap "Locate Current Track" button.
+          await tester.tap(
+            find.byKey(const ValueKey('queue-panel.jump-current')),
+          );
+          await tester.pumpAndSettle();
 
-        // Highlighted current row must be accurately inside the viewport!
-        final currentRow = find.byKey(
-          const ValueKey('queue-panel.row-$currentIndex'),
-        );
-        expect(currentRow, findsOneWidget);
-        final listRect = tester.getRect(listFinder);
-        final rowRect = tester.getRect(currentRow);
-        expect(rowRect.top, greaterThanOrEqualTo(listRect.top - 1));
-        expect(rowRect.bottom, lessThanOrEqualTo(listRect.bottom + 1));
+          // Highlighted current row must be accurately inside the viewport!
+          final currentRow = find.byKey(
+            const ValueKey('queue-panel.row-$currentIndex'),
+          );
+          expect(currentRow, findsOneWidget);
+          final listRect = tester.getRect(listFinder);
+          final rowRect = tester.getRect(currentRow);
+          expect(rowRect.top, greaterThanOrEqualTo(listRect.top - 1));
+          expect(rowRect.bottom, lessThanOrEqualTo(listRect.bottom + 1));
 
-        // More menu button is always visible; move/remove hidden until hover.
-        expect(
-          find.byKey(const ValueKey('queue-panel.row-more-$currentIndex')),
-          findsOneWidget,
-        );
-        expect(
-          find.descendant(
+          // More menu button is always visible; move/remove hidden until hover.
+          expect(
+            find.byKey(const ValueKey('queue-panel.row-more-$currentIndex')),
+            findsOneWidget,
+          );
+          expect(
+            find.descendant(
+              of: currentRow,
+              matching: find.byTooltip('Move up'),
+            ),
+            findsNothing,
+          );
+
+          // Hover reveals Move up / Move down / Remove actions.
+          final mouse = await tester.createGesture(
+            kind: PointerDeviceKind.mouse,
+          );
+          addTearDown(mouse.removePointer);
+          await mouse.addPointer(location: Offset.zero);
+          await mouse.moveTo(tester.getCenter(currentRow));
+          await tester.pumpAndSettle();
+
+          expect(
+            find.descendant(
+              of: currentRow,
+              matching: find.byTooltip('Move up'),
+            ),
+            findsOneWidget,
+          );
+          expect(
+            find.descendant(
+              of: currentRow,
+              matching: find.byTooltip('Move down'),
+            ),
+            findsOneWidget,
+          );
+          expect(
+            find.descendant(
+              of: currentRow,
+              matching: find.byTooltip('Remove from Queue'),
+            ),
+            findsOneWidget,
+          );
+
+          // Moving pointer away hides quick actions again.
+          await mouse.moveTo(Offset.zero);
+          await tester.pumpAndSettle();
+          expect(
+            find.descendant(
+              of: currentRow,
+              matching: find.byTooltip('Move up'),
+            ),
+            findsNothing,
+          );
+
+          // Keyboard focus also reveals quick actions.
+          final rowTitle = find.descendant(
             of: currentRow,
-            matching: find.byTooltip('Move up'),
-          ),
-          findsNothing,
-        );
-
-        // Hover reveals Move up / Move down / Remove actions.
-        final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
-        addTearDown(mouse.removePointer);
-        await mouse.addPointer(location: Offset.zero);
-        await mouse.moveTo(tester.getCenter(currentRow));
-        await tester.pumpAndSettle();
-
-        expect(
-          find.descendant(
-            of: currentRow,
-            matching: find.byTooltip('Move up'),
-          ),
-          findsOneWidget,
-        );
-        expect(
-          find.descendant(
-            of: currentRow,
-            matching: find.byTooltip('Move down'),
-          ),
-          findsOneWidget,
-        );
-        expect(
-          find.descendant(
-            of: currentRow,
-            matching: find.byTooltip('Remove from Queue'),
-          ),
-          findsOneWidget,
-        );
-
-        // Moving pointer away hides quick actions again.
-        await mouse.moveTo(Offset.zero);
-        await tester.pumpAndSettle();
-        expect(
-          find.descendant(
-            of: currentRow,
-            matching: find.byTooltip('Move up'),
-          ),
-          findsNothing,
-        );
-
-        // Keyboard focus also reveals quick actions.
-        final rowTitle = find.descendant(
-          of: currentRow,
-          matching: find.text('Queue Item $currentIndex'),
-        );
-        final focusNode = Focus.of(tester.element(rowTitle));
-        focusNode.requestFocus();
-        await tester.pumpAndSettle();
-        expect(
-          find.descendant(
-            of: currentRow,
-            matching: find.byTooltip('Move up'),
-          ),
-          findsOneWidget,
-        );
-        expect(
-          find.descendant(
-            of: currentRow,
-            matching: find.byTooltip('Remove from Queue'),
-          ),
-          findsOneWidget,
-        );
-        expect(tester.takeException(), isNull);
-      },
-    );
-  });
+            matching: find.text('Queue Item $currentIndex'),
+          );
+          final focusNode = Focus.of(tester.element(rowTitle));
+          focusNode.requestFocus();
+          await tester.pumpAndSettle();
+          expect(
+            find.descendant(
+              of: currentRow,
+              matching: find.byTooltip('Move up'),
+            ),
+            findsOneWidget,
+          );
+          expect(
+            find.descendant(
+              of: currentRow,
+              matching: find.byTooltip('Remove from Queue'),
+            ),
+            findsOneWidget,
+          );
+          expect(tester.takeException(), isNull);
+        },
+      );
+    },
+  );
 
   group('Uniform-album folder deduplication vs mixed folder display', () {
     Future<void> pumpFolder(
@@ -773,7 +779,10 @@ void main() {
           find.byKey(const ValueKey('folder-header.shared-quality')),
           findsOneWidget,
         );
-        expect(find.textContaining('The Absolute Sound - TAS 1996'), findsOneWidget);
+        expect(
+          find.textContaining('The Absolute Sound - TAS 1996'),
+          findsOneWidget,
+        );
         expect(find.text('FLAC 16/44.1'), findsOneWidget);
 
         // Individual TrackTile rows only show artist, without repeating album/badge.
@@ -786,11 +795,17 @@ void main() {
           findsNothing,
         );
         expect(
-          find.descendant(of: firstTile, matching: find.byType(TrackQualityBadge)),
+          find.descendant(
+            of: firstTile,
+            matching: find.byType(TrackQualityBadge),
+          ),
           findsNothing,
         );
         expect(
-          find.descendant(of: firstTile, matching: find.text('Reference Artist 1')),
+          find.descendant(
+            of: firstTile,
+            matching: find.text('Reference Artist 1'),
+          ),
           findsOneWidget,
         );
         expect(tester.takeException(), isNull);
@@ -867,9 +882,8 @@ void main() {
                 child: MaterialApp(
                   theme: lekisDarkTheme(),
                   builder: (context, child) => MediaQuery(
-                    data: MediaQuery.of(
-                      context,
-                    ).copyWith(textScaler: TextScaler.linear(scale)),
+                    data: MediaQuery.of(context)
+                        .copyWith(textScaler: TextScaler.linear(scale)),
                     child: child!,
                   ),
                   home: Scaffold(
@@ -890,7 +904,9 @@ void main() {
           await tester.pumpAndSettle();
 
           final trackTileFinder = find.byType(TrackTile).first;
-          final queueRowFinder = find.byKey(const ValueKey('queue-panel.row-0'));
+          final queueRowFinder = find.byKey(
+            const ValueKey('queue-panel.row-0'),
+          );
           final trackTitleFinder = find
               .descendant(
                 of: trackTileFinder,
@@ -926,12 +942,14 @@ void main() {
           expect(
             compactTrackHeight,
             lessThan(comfortableTrackHeight),
-            reason: 'Compact track row must be shorter than comfortable at ${scale}x',
+            reason:
+                'Compact track row must be shorter than comfortable at ${scale}x',
           );
           expect(
             compactQueueHeight,
             lessThan(comfortableQueueHeight),
-            reason: 'Compact queue row must be shorter than comfortable at ${scale}x',
+            reason:
+                'Compact queue row must be shorter than comfortable at ${scale}x',
           );
           // Text sizes must stay completely unchanged!
           expect(compactTrackFont, equals(comfortableTrackFont));

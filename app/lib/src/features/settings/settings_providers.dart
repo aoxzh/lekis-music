@@ -170,10 +170,9 @@ enum ListDensity {
   );
 }
 
-final listDensityProvider =
-    NotifierProvider<ListDensityNotifier, ListDensity>(
-      ListDensityNotifier.new,
-    );
+final listDensityProvider = NotifierProvider<ListDensityNotifier, ListDensity>(
+  ListDensityNotifier.new,
+);
 
 class ListDensityNotifier extends Notifier<ListDensity> {
   bool _hydrated = false;

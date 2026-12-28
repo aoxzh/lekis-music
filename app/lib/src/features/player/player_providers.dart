@@ -501,10 +501,7 @@ class PlayerActions {
   /// with an empty list, so no extra FFI API is needed.
   void clearQueue() {
     _guard('clearQueue', () {
-      core.playTracks(
-        trackIds: Int64List.fromList(const <int>[]),
-        start: 0,
-      );
+      core.playTracks(trackIds: Int64List.fromList(const <int>[]), start: 0);
       _ref.read(playbackSessionProvider).scheduleSave(delay: Duration.zero);
     });
   }

@@ -508,9 +508,7 @@ Future<void> _showQueueBottomSheet(BuildContext context) {
       ),
       child: FractionallySizedBox(
         heightFactor: 1.0,
-        child: QueueView(
-          onClose: () => Navigator.of(context).maybePop(),
-        ),
+        child: QueueView(onClose: () => Navigator.of(context).maybePop()),
       ),
     ),
   );
