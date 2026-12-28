@@ -506,6 +506,41 @@ class PlayerActions {
     });
   }
 
+  /// Maximum queue size captured in memory for one-tap Undo restoration.
+  static const int maxUndoSnapshotSize = 2000;
+
+  /// Captures the current queue IDs and index for Undo, returning `null` if
+  /// the queue is empty, too large, or fails to read.
+  Future<({List<int> ids, int startIndex})?> captureQueueSnapshot() async {
+    final playback = _ref.read(playbackProvider);
+    final length = playback.queueLength;
+    if (length <= 0 || length > maxUndoSnapshotSize) return null;
+    final startVersion = playback.queueVersion;
+    try {
+      final ids = <int>[];
+      await for (final rows in queuePages(length)) {
+        if (_ref.read(playbackProvider).queueVersion != startVersion) {
+          return null;
+        }
+        ids.addAll(rows.map((r) => r.id));
+      }
+      if (ids.isEmpty ||
+          _ref.read(playbackProvider).queueVersion != startVersion) {
+        return null;
+      }
+      final idx = (playback.queueIndex ?? 0).clamp(0, ids.length - 1);
+      return (ids: ids, startIndex: idx);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Restores a previously captured queue snapshot via `playTracks`.
+  void restoreQueue(List<int> trackIds, {required int startIndex}) {
+    if (trackIds.isEmpty) return;
+    playTracks(trackIds, start: startIndex.clamp(0, trackIds.length - 1));
+  }
+
   void next() => _guard('next', core.next);
   void previous() => _guard('previous', core.previous);
 

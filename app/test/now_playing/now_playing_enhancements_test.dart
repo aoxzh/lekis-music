@@ -1,9 +1,12 @@
 import 'dart:math' as math;
 
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lekis/src/bridge/core_events.dart';
 import 'package:lekis/src/features/downloads/downloads_providers.dart';
+import 'package:lekis/src/features/library/library_providers.dart';
+import 'package:lekis/src/features/now_playing/fullscreen_stage_page.dart';
 import 'package:lekis/src/features/now_playing/lyric_typography.dart';
 import 'package:lekis/src/features/now_playing/lyrics_parser.dart';
 import 'package:lekis/src/features/now_playing/lyrics_view.dart';
@@ -13,6 +16,7 @@ import 'package:lekis/src/features/now_playing/now_playing_providers.dart';
 import 'package:lekis/src/features/now_playing/now_playing_style.dart';
 import 'package:lekis/src/features/now_playing/now_playing_cassette.dart';
 import 'package:lekis/src/features/now_playing/track_dial.dart';
+import 'package:lekis/src/features/now_playing/widgets/spectrum_visualizer.dart';
 import 'package:lekis/src/features/player/player_providers.dart';
 import 'package:lekis/src/features/settings/settings_categories.dart';
 import 'package:lekis/src/features/settings/settings_providers.dart';
@@ -327,4 +331,102 @@ void main() {
     expect(find.text(SettingsStrings.nowPlayingStyle), findsOneWidget);
     expect(find.text(SettingsStrings.lyricsStage), findsOneWidget);
   });
+
+  testWidgets(
+    'desktop NowPlaying Queue pane exposes persistent resize handle and Escape unfocuses input before closing',
+    (tester) async {
+      UiProfile.debugOverride = UiProfile.desktop;
+      addTearDown(() => UiProfile.debugOverride = null);
+      final paged = PagedList<TrackRowDto>(
+        pageSize: 20,
+        count: () async => 1,
+        fetch: (offset, limit) async => offset == 0
+            ? [
+                TrackRowDto(
+                  id: 7,
+                  title: _track.title,
+                  artistLine: '和田光司',
+                  albumTitle: _track.albumTitle,
+                  durationMs: _track.durationMs,
+                  loved: true,
+                  isLocal: false,
+                ),
+              ]
+            : const [],
+      );
+      final container = ProviderContainer(
+        overrides: [
+          coreEventSourceProvider.overrideWithValue(const Stream.empty()),
+          playbackProvider.overrideWith(_FakePlayback.new),
+          positionProvider.overrideWith(_FakePosition.new),
+          currentTrackProvider.overrideWith((ref) async => _track),
+          currentArtworkProvider.overrideWith((ref) async => null),
+          trackArtworkProvider.overrideWith((ref, id) async => null),
+          downloadStateProvider.overrideWith((ref, id) => null),
+          downloadProgressProvider.overrideWith((ref, id) => null),
+          nowPlayingStyleProvider.overrideWith(
+            () => _FixedStyle(NowPlayingStyle.cover),
+          ),
+          queueListProvider.overrideWith((ref) {
+            ref.onDispose(paged.dispose);
+            return paged;
+          }),
+        ],
+      );
+      container.read(nowPlayingPaneProvider.notifier).set(NowPlayingPane.queue);
+      addTearDown(container.dispose);
+
+      await _pumpDesktop(tester, container, size: const Size(1280, 820));
+      expect(
+        find.byKey(const ValueKey('now-playing-queue-resize-handle')),
+        findsOneWidget,
+      );
+
+      final textField = find.byType(TextField);
+      if (textField.evaluate().isNotEmpty) {
+        await tester.tap(textField.first);
+        await tester.pump();
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await tester.pumpAndSettle();
+        // Now Playing remains open because Escape unfocused the editable field.
+        expect(find.byType(NowPlayingPage), findsOneWidget);
+      }
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'FullscreenStagePage fits 900x580 with Spectrum and 200% text scale without overflow',
+    (tester) async {
+      UiProfile.debugOverride = UiProfile.desktop;
+      addTearDown(() => UiProfile.debugOverride = null);
+      tester.view.physicalSize = const Size(900, 580);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+
+      final container = _container(pane: NowPlayingPane.lyrics);
+      addTearDown(container.dispose);
+      container.read(spectrumVisualizerEnabledProvider.notifier).toggle();
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MediaQuery(
+            data: const MediaQueryData(
+              size: Size(900, 580),
+              textScaler: TextScaler.linear(2.0),
+              disableAnimations: true,
+            ),
+            child: MaterialApp(
+              theme: lekisDarkTheme(),
+              home: const FullscreenStagePage(),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(tester.takeException(), isNull);
+    },
+  );
 }

@@ -53,32 +53,12 @@ class PlayerShortcuts extends ConsumerWidget {
     final playPauseBinding = config.bindingFor(DesktopShortcutAction.playPause);
     final playPauseActivator = playPauseBinding.toActivator();
 
-    final navigationBindings = <ShortcutActivator, VoidCallback>{
-      config.bindingFor(DesktopShortcutAction.nextTrack).toActivator():
-          actions.next,
-      config.bindingFor(DesktopShortcutAction.previousTrack).toActivator():
-          actions.previous,
-      config.bindingFor(DesktopShortcutAction.volumeUp).toActivator(): () =>
-          volume(0.05),
-      config.bindingFor(DesktopShortcutAction.volumeDown).toActivator(): () =>
-          volume(-0.05),
-      config.bindingFor(DesktopShortcutAction.seekForward).toActivator(): () =>
-          actions.seekRelative(const Duration(seconds: 10)),
-      config.bindingFor(DesktopShortcutAction.seekBackward).toActivator(): () =>
-          actions.seekRelative(const Duration(seconds: -10)),
-      config.bindingFor(DesktopShortcutAction.toggleMute).toActivator():
-          actions.toggleMute,
+    final globalBindings = <ShortcutActivator, VoidCallback>{
       if (UiProfile.current.isDesktop) ...{
         config
             .bindingFor(DesktopShortcutAction.commandPalette)
             .toActivator(): () =>
             showCommandPalette(context),
-        config
-            .bindingFor(DesktopShortcutAction.showShortcuts)
-            .toActivator(): () =>
-            showKeyboardShortcutsDialog(context),
-        const SingleActivator(LogicalKeyboardKey.slash, shift: true): () =>
-            showKeyboardShortcutsDialog(context),
         config
             .bindingFor(DesktopShortcutAction.fullscreenStage)
             .toActivator(): () {
@@ -97,6 +77,28 @@ class PlayerShortcuts extends ConsumerWidget {
       },
     };
 
+    final navigationBindings = <ShortcutActivator, VoidCallback>{
+      config.bindingFor(DesktopShortcutAction.nextTrack).toActivator():
+          actions.next,
+      config.bindingFor(DesktopShortcutAction.previousTrack).toActivator():
+          actions.previous,
+      config.bindingFor(DesktopShortcutAction.volumeUp).toActivator(): () =>
+          volume(0.05),
+      config.bindingFor(DesktopShortcutAction.volumeDown).toActivator(): () =>
+          volume(-0.05),
+      config.bindingFor(DesktopShortcutAction.seekForward).toActivator(): () =>
+          actions.seekRelative(const Duration(seconds: 10)),
+      config.bindingFor(DesktopShortcutAction.seekBackward).toActivator(): () =>
+          actions.seekRelative(const Duration(seconds: -10)),
+      config.bindingFor(DesktopShortcutAction.toggleMute).toActivator():
+          actions.toggleMute,
+      if (UiProfile.current.isDesktop)
+        config
+            .bindingFor(DesktopShortcutAction.showShortcuts)
+            .toActivator(): () =>
+            showKeyboardShortcutsDialog(context),
+    };
+
     return Focus(
       canRequestFocus: false,
       skipTraversal: true,
@@ -111,6 +113,12 @@ class PlayerShortcuts extends ConsumerWidget {
         }
         final editable = focusedEditableText();
         final isTextInput = editable != null && !editable.widget.readOnly;
+        for (final entry in globalBindings.entries) {
+          if (entry.key.accepts(event, keyboard)) {
+            entry.value();
+            return KeyEventResult.handled;
+          }
+        }
         if (!isTextInput && playPauseActivator.accepts(event, keyboard)) {
           actions.playPause();
           return KeyEventResult.handled;

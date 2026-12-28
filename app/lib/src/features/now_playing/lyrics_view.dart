@@ -430,6 +430,7 @@ class _LyricsSingSliderBar extends ConsumerWidget {
     final amount = ref.watch(vocalReductionProvider);
     final notifier = ref.read(vocalReductionProvider.notifier);
     final active = amount > VocalReductionNotifier.activeThreshold;
+    ref.watch(playbackOutputProvider);
     final sp = ref.read(playerActionsProvider).signalPath();
     final exclusiveBypass =
         sp != null && (sp.isBitPerfect || sp.outputMode == 'exclusive');

@@ -242,7 +242,7 @@ class SheetGrabber extends StatelessWidget {
         theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.4);
     return SizedBox(
       key: const ValueKey('lekis-sheet.grabber'),
-      height: LekisSpacing.lg,
+      height: LekisSpacing.xxl,
       child: Center(
         child: Container(
           width: size.width,

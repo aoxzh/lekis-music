@@ -3,7 +3,9 @@
 
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lekis/src/bridge/core_api.dart' as core;
 import 'package:lekis/src/features/library/widgets/artwork.dart';
 import 'package:lekis/src/features/library/widgets/track_actions.dart';
 import 'package:lekis/src/features/player/player_providers.dart';
@@ -15,7 +17,8 @@ import 'package:lekis/src/features/player/queue_removals.dart';
 import 'package:lekis/src/features/playlists/add_to_playlist_sheet.dart';
 import 'package:lekis/src/l10n/app_l10n.dart';
 import 'package:lekis/src/bridge/dto.dart';
-import 'package:lekis/src/shell/nav_icon.dart' show lekisReduceMotion;
+import 'package:lekis/src/shell/nav_icon.dart'
+    show lekisNavForeground, lekisReduceMotion;
 import 'package:lekis/src/theme/tokens.dart';
 import 'package:lekis/src/widgets/list_motion.dart';
 import 'package:lekis/src/widgets/action_menu.dart';
@@ -23,10 +26,13 @@ import 'package:lekis/src/widgets/adaptive_panel.dart';
 import 'package:material_ui/material_ui.dart';
 
 class QueueList extends ConsumerStatefulWidget {
-  const QueueList({super.key, this.compact = false});
+  const QueueList({super.key, this.compact = false, this.jumpSignal});
 
   /// Dense rows for the 320 dp context panel.
   final bool compact;
+
+  /// Optional signal incremented by [QueueView] to jump to the current track.
+  final ValueListenable<int>? jumpSignal;
 
   @override
   ConsumerState<QueueList> createState() => _QueueListState();
@@ -49,15 +55,121 @@ class _QueueListState extends ConsumerState<QueueList>
   bool _initialScrollDone = false;
   Timer? _settleFallback;
 
+  /// Extra bidirectional pages loaded around the initial 30-track preview
+  /// window so mobile users can browse the entire queue beyond 30 tracks.
+  List<TrackRowDto> _prepended = const [];
+  List<TrackRowDto> _appended = const [];
+  int _extraVersion = -1;
+  bool _loadingEarlier = false;
+  bool _loadingMore = false;
+
+  static const int _pageChunk = 30;
   static const double _estimatedRowExtent = 68.0;
 
   @override
+  void initState() {
+    super.initState();
+    widget.jumpSignal?.addListener(_onJumpSignal);
+  }
+
+  @override
+  void didUpdateWidget(covariant QueueList oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.jumpSignal != widget.jumpSignal) {
+      oldWidget.jumpSignal?.removeListener(_onJumpSignal);
+      widget.jumpSignal?.addListener(_onJumpSignal);
+    }
+  }
+
+  @override
   void dispose() {
+    widget.jumpSignal?.removeListener(_onJumpSignal);
     _settleFallback?.cancel();
     _scroll.dispose();
     _motion.dispose();
     _filter.dispose();
     super.dispose();
+  }
+
+  void _onJumpSignal() {
+    if (!mounted) return;
+    if (_filter.text.isNotEmpty) {
+      _filter.clear();
+    }
+    final playback = ref.read(playbackProvider);
+    final current = playback.queueIndex;
+    if (current == null) return;
+    final previewStart = queuePreviewStart(playback.queueLength, current);
+    final activeStart = previewStart - _prepended.length;
+    final localCurrent = current - activeStart;
+    if (localCurrent < 0) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_scroll.hasClients) return;
+      final target =
+          ((localCurrent - 1).clamp(0, localCurrent) * _estimatedRowExtent)
+              .clamp(0.0, _scroll.position.maxScrollExtent)
+              .toDouble();
+      if (MediaQuery.disableAnimationsOf(context)) {
+        _scroll.jumpTo(target);
+      } else {
+        _scroll.animateTo(
+          target,
+          duration: LekisMotion.normal,
+          curve: Curves.easeOutCubic,
+        );
+      }
+    });
+  }
+
+  Future<void> _loadEarlier(int currentStart, int version) async {
+    if (_loadingEarlier || currentStart <= 0) return;
+    setState(() => _loadingEarlier = true);
+    final fetchStart = (currentStart - _pageChunk).clamp(0, currentStart);
+    final count = currentStart - fetchStart;
+    try {
+      final rows = await core.queueItems(offset: fetchStart, limit: count);
+      if (!mounted || ref.read(playbackProvider).queueVersion != version) {
+        return;
+      }
+      if (rows.isEmpty) return;
+      final prevPixels = _scroll.hasClients ? _scroll.position.pixels : 0.0;
+      setState(() {
+        _extraVersion = version;
+        _prepended = [...rows, ..._prepended];
+      });
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || !_scroll.hasClients) return;
+        final delta = rows.length * _estimatedRowExtent;
+        _scroll.jumpTo(
+          (prevPixels + delta).clamp(0.0, _scroll.position.maxScrollExtent),
+        );
+      });
+    } catch (_) {
+      // Keep the existing window interactive on transient load errors.
+    } finally {
+      if (mounted) setState(() => _loadingEarlier = false);
+    }
+  }
+
+  Future<void> _loadMore(int nextOffset, int queueLength, int version) async {
+    if (_loadingMore || nextOffset >= queueLength) return;
+    setState(() => _loadingMore = true);
+    final limit = (queueLength - nextOffset).clamp(1, _pageChunk);
+    try {
+      final rows = await core.queueItems(offset: nextOffset, limit: limit);
+      if (!mounted || ref.read(playbackProvider).queueVersion != version) {
+        return;
+      }
+      if (rows.isEmpty) return;
+      setState(() {
+        _extraVersion = version;
+        _appended = [..._appended, ...rows];
+      });
+    } catch (_) {
+      // Keep the existing window interactive on transient load errors.
+    } finally {
+      if (mounted) setState(() => _loadingMore = false);
+    }
   }
 
   void _scheduleInitialScrollToCurrent(int? localCurrent, int itemCount) {
@@ -166,10 +278,19 @@ class _QueueListState extends ConsumerState<QueueList>
         ),
       ),
     );
-    final start = queuePreviewStart(playback.queueLength, playback.queueIndex);
+    final previewStart = queuePreviewStart(
+      playback.queueLength,
+      playback.queueIndex,
+    );
+    if (_extraVersion != playback.version) {
+      _prepended = const [];
+      _appended = const [];
+      _extraVersion = playback.version;
+    }
     final actions = ref.read(playerActionsProvider);
     final colors = context.lekisColors;
     final theme = Theme.of(context);
+    final l10n = context.l10n;
     // Phone-width sheets: tighter insets so the title keeps its room next to
     // the heart, menu and drag handle.
     final narrow = compact || MediaQuery.sizeOf(context).width < 560;
@@ -186,33 +307,43 @@ class _QueueListState extends ConsumerState<QueueList>
       ),
       error: (e, _) => Center(
         child: Text(
-          context.l10n.arb.playerFailedToLoadQueue,
+          l10n.arb.playerFailedToLoadQueue,
           style: theme.textTheme.bodySmall?.copyWith(
             color: colors.onSurfaceVariant,
           ),
         ),
       ),
       data: (data) {
-        final items = _present(data, start, playback.version);
+        final combined = (_prepended.isEmpty && _appended.isEmpty)
+            ? data
+            : [..._prepended, ...data, ..._appended];
+        final start = (previewStart - _prepended.length).clamp(
+          0,
+          playback.queueLength,
+        );
+        final items = _present(combined, start, playback.version);
         final shownVersion = _shownVersion;
         final shownStart = _shownStart;
         if (items.isEmpty) {
           return Center(
             child: Text(
-              context.l10n.arb.playerQueueIsEmpty,
+              l10n.arb.playerQueueIsEmpty,
               style: theme.textTheme.bodySmall?.copyWith(
                 color: colors.onSurfaceVariant,
               ),
             ),
           );
         }
+        final hasEarlier = start > 0;
+        final loadedEnd = start + items.length;
+        final hasMore = loadedEnd < playback.queueLength;
         final localCurrent = playback.queueIndex != null
             ? playback.queueIndex! - start
             : items.indexWhere((r) => r.id == playback.trackId);
         if (localCurrent >= 0 && localCurrent < items.length) {
           _scheduleInitialScrollToCurrent(localCurrent, items.length);
         }
-        return ReorderableListView.builder(
+        final list = ReorderableListView.builder(
           key: const PageStorageKey<String>('mobile-queue.list'),
           scrollController: _scroll,
           padding: const EdgeInsets.symmetric(vertical: LekisSpacing.sm),
@@ -243,6 +374,7 @@ class _QueueListState extends ConsumerState<QueueList>
                 ? actualIndex == playback.queueIndex
                 : row.id == playback.trackId;
             final artSize = compact ? 36.0 : 44.0;
+            final navFg = lekisNavForeground(context);
             return ListMotionRow(
               key: ValueKey(key),
               motion: _motion,
@@ -274,13 +406,11 @@ class _QueueListState extends ConsumerState<QueueList>
                       ),
                     ),
                     title: Text(
-                      row.title.isEmpty
-                          ? context.l10n.arb.playerDeleted
-                          : row.title,
+                      row.title.isEmpty ? l10n.arb.playerDeleted : row.title,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.bodyMedium?.copyWith(
-                        color: isCurrent ? colors.accent : null,
+                        color: isCurrent ? navFg : null,
                         fontWeight: isCurrent ? FontWeight.w600 : null,
                       ),
                     ),
@@ -305,7 +435,7 @@ class _QueueListState extends ConsumerState<QueueList>
                             child: Icon(
                               Icons.graphic_eq_rounded,
                               size: 18,
-                              color: colors.accent,
+                              color: navFg,
                             ),
                           ),
                         if (!compact)
@@ -385,6 +515,48 @@ class _QueueListState extends ConsumerState<QueueList>
             );
           },
         );
+        if (!hasEarlier && !hasMore) return list;
+        return Column(
+          children: [
+            if (hasEarlier)
+              TextButton.icon(
+                key: const ValueKey('mobile-queue.load-earlier'),
+                onPressed: _loadingEarlier
+                    ? null
+                    : () => _loadEarlier(start, playback.version),
+                icon: _loadingEarlier
+                    ? const SizedBox.square(
+                        dimension: 14,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.expand_less_rounded, size: 18),
+                label: Text(
+                  '${l10n.pick('加载更早', 'Load earlier', zhTw: '載入更早', ja: '前を読み込む')} ($start)',
+                ),
+              ),
+            Expanded(child: list),
+            if (hasMore)
+              TextButton.icon(
+                key: const ValueKey('mobile-queue.load-more'),
+                onPressed: _loadingMore
+                    ? null
+                    : () => _loadMore(
+                        loadedEnd,
+                        playback.queueLength,
+                        playback.version,
+                      ),
+                icon: _loadingMore
+                    ? const SizedBox.square(
+                        dimension: 14,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.expand_more_rounded, size: 18),
+                label: Text(
+                  '${l10n.pick('加载更多', 'Load more', zhTw: '載入更多', ja: 'さらに読み込む')} (${playback.queueLength - loadedEnd})',
+                ),
+              ),
+          ],
+        );
       },
     );
   }
@@ -403,24 +575,36 @@ class QueueView extends StatefulWidget {
 
 class _QueueViewState extends State<QueueView> {
   QueueTab _tab = QueueTab.upNext;
+  final _jumpSignal = ValueNotifier<int>(0);
+
+  @override
+  void dispose() {
+    _jumpSignal.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
+    final horizontalInset = MediaQuery.sizeOf(context).width >= 600
+        ? LekisSpacing.lg
+        : LekisSpacing.xl;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(
-            LekisSpacing.xl,
+          padding: EdgeInsets.fromLTRB(
+            horizontalInset,
             0,
-            LekisSpacing.xl,
+            horizontalInset,
             LekisSpacing.sm,
           ),
           child: Consumer(
             builder: (context, ref, _) {
-              final length = ref.watch(
-                playbackProvider.select((s) => s.queueLength),
+              final queue = ref.watch(
+                playbackProvider.select(
+                  (s) => (length: s.queueLength, index: s.queueIndex),
+                ),
               );
               return Row(
                 children: [
@@ -440,7 +624,7 @@ class _QueueViewState extends State<QueueView> {
                         if (_tab == QueueTab.upNext) ...[
                           const SizedBox(width: LekisSpacing.sm),
                           Text(
-                            l10n.arb.playerTracks3(length),
+                            l10n.arb.playerTracks3(queue.length),
                             style: Theme.of(context).textTheme.bodySmall
                                 ?.copyWith(
                                   color: context.lekisColors.onSurfaceVariant,
@@ -450,6 +634,13 @@ class _QueueViewState extends State<QueueView> {
                       ],
                     ),
                   ),
+                  if (_tab == QueueTab.upNext && queue.index != null)
+                    IconButton(
+                      key: const ValueKey('queue-view.jump-to-current'),
+                      tooltip: l10n.arb.playerJumpToNowPlaying,
+                      onPressed: () => _jumpSignal.value++,
+                      icon: const Icon(Icons.my_location_rounded),
+                    ),
                   if (_tab == QueueTab.upNext)
                     const AutoplayToggleButton(
                       key: ValueKey('queue-view.autoplay'),
@@ -469,10 +660,10 @@ class _QueueViewState extends State<QueueView> {
         QueueTabSwitcher(
           selected: _tab,
           onSelected: (next) => setState(() => _tab = next),
-          padding: const EdgeInsets.fromLTRB(
-            LekisSpacing.xl,
+          padding: EdgeInsets.fromLTRB(
+            horizontalInset,
             0,
-            LekisSpacing.xl,
+            horizontalInset,
             LekisSpacing.sm,
           ),
         ),
@@ -480,7 +671,7 @@ class _QueueViewState extends State<QueueView> {
         Expanded(
           child: _tab == QueueTab.history
               ? const QueueHistoryList()
-              : const QueueList(),
+              : QueueList(jumpSignal: _jumpSignal),
         ),
       ],
     );

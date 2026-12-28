@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge.dart' show Int64List;
 import 'package:flutter_test/flutter_test.dart';
@@ -259,5 +260,25 @@ void main() {
     api.gate!.complete();
     await play;
     expect(api.played, isNull);
+  });
+
+  testWidgets('Escape clears active queue filter and rows show action menu', (
+    tester,
+  ) async {
+    await open(tester, const QueuePanel());
+    await type(tester, 'echo');
+    expect(row(4), findsOneWidget);
+    expect(
+      find.descendant(of: row(4), matching: find.byTooltip('队列操作')),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.byType(TextField));
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Track 0'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 }

@@ -48,6 +48,64 @@ final activeDestinationProvider =
       ActiveDestinationNotifier.new,
     );
 
+/// Callback contract allowing a nested navigator inside a tab (such as phone
+/// folder browsing) to participate in system Back and tab re-tap pop-to-root.
+class TabSubBackHandler {
+  const TabSubBackHandler({
+    required this.canPop,
+    required this.pop,
+    required this.popToRoot,
+  });
+
+  final bool Function() canPop;
+  final bool Function() pop;
+  final VoidCallback popToRoot;
+}
+
+class TabSubBackRegistry extends ChangeNotifier {
+  final Map<LekisDestination, TabSubBackHandler> _handlers = {};
+  bool _disposed = false;
+
+  void register(LekisDestination tab, TabSubBackHandler handler) {
+    if (_disposed) return;
+    _handlers[tab] = handler;
+    notifyListeners();
+  }
+
+  void unregister(LekisDestination tab, TabSubBackHandler handler) {
+    if (!identical(_handlers[tab], handler)) return;
+    _handlers.remove(tab);
+    if (_disposed || !hasListeners) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!_disposed && hasListeners) notifyListeners();
+    });
+  }
+
+  void notifyChanged() {
+    if (_disposed) return;
+    notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    _handlers.clear();
+    super.dispose();
+  }
+
+  bool canPop(LekisDestination tab) => _handlers[tab]?.canPop() ?? false;
+
+  bool pop(LekisDestination tab) => _handlers[tab]?.pop() ?? false;
+
+  void popToRoot(LekisDestination tab) => _handlers[tab]?.popToRoot();
+}
+
+final tabSubBackProvider = Provider<TabSubBackRegistry>((ref) {
+  final registry = TabSubBackRegistry();
+  ref.onDispose(registry.dispose);
+  return registry;
+});
+
 /// Whether startup restores the last visited page and folder (enabled by default).
 class RememberLastViewNotifier extends Notifier<bool> {
   @override

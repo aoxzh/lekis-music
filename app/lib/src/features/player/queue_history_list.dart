@@ -13,6 +13,8 @@ import 'package:lekis/src/features/player/player_providers.dart';
 import 'package:lekis/src/features/player/queue_actions.dart';
 import 'package:lekis/src/features/player/queue_panel.dart';
 import 'package:lekis/src/features/playlists/add_to_playlist_sheet.dart';
+import 'package:lekis/src/features/settings/settings_providers.dart'
+    show listDensityProvider;
 import 'package:lekis/src/l10n/app_l10n.dart';
 import 'package:lekis/src/shell/nav_icon.dart' show lekisNavForeground;
 import 'package:lekis/src/theme/theme.dart';
@@ -161,12 +163,16 @@ class QueueHistoryList extends ConsumerWidget {
         }
         final actions = ref.read(playerActionsProvider);
         final enqueue = ref.read(queueHistoryEnqueueProvider);
+        final density = ref.watch(listDensityProvider);
+        final compactExtent = compact
+            ? QueuePanel.rowExtentFor(context, density: density)
+            : null;
         return ListView.builder(
           key: const ValueKey('queue-history.list'),
           padding: EdgeInsets.symmetric(
             vertical: compact ? LekisSpacing.xs : LekisSpacing.sm,
           ),
-          itemExtent: compact ? QueuePanel.rowExtent : null,
+          itemExtent: compactExtent,
           itemCount: tracks.length,
           itemBuilder: (context, index) {
             final row = tracks[index];
@@ -264,6 +270,7 @@ class _HistoryRow extends StatelessWidget {
             ),
             actions: actions,
           );
+    if (!context.mounted) return;
     if (chosen != null) _dispatch(chosen);
   }
 
@@ -307,69 +314,66 @@ class _HistoryRow extends StatelessWidget {
               color: current ? colors.accentSoft : null,
               borderRadius: BorderRadius.circular(LekisRadius.sm),
             ),
-            child: MediaQuery.withClampedTextScaling(
-              maxScaleFactor: 1.3,
-              child: Row(
-                children: [
-                  SizedBox.square(
-                    dimension: artSize,
-                    child: TrackArtwork(
-                      trackId: row.id,
-                      hasArtwork: row.artworkId != null || !row.isLocal,
-                      radius: LekisRadius.artworkList,
-                      placeholderLabel: row.title,
-                    ),
+            child: Row(
+              children: [
+                SizedBox.square(
+                  dimension: artSize,
+                  child: TrackArtwork(
+                    trackId: row.id,
+                    hasArtwork: row.artworkId != null || !row.isLocal,
+                    radius: LekisRadius.artworkList,
+                    placeholderLabel: row.title,
                   ),
-                  const SizedBox(width: LekisSpacing.sm),
-                  Expanded(
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.bodyMedium?.copyWith(
-                            color: current ? lekisNavForeground(context) : null,
-                            fontWeight: current ? FontWeight.w600 : null,
-                          ),
+                ),
+                const SizedBox(width: LekisSpacing.sm),
+                Expanded(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: current ? lekisNavForeground(context) : null,
+                          fontWeight: current ? FontWeight.w600 : null,
                         ),
-                        Text(
-                          _subtitle(context),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: colors.onSurfaceVariant,
-                            fontFeatures: LekisText.tabularFigures,
-                          ),
+                      ),
+                      Text(
+                        _subtitle(context),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: colors.onSurfaceVariant,
+                          fontFeatures: LekisText.tabularFigures,
                         ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
-                  IconButton(
-                    tooltip: QueueStrings.playNext,
-                    style: LekisButtonStyles.compactIcon(context),
-                    color: colors.onSurfaceVariant,
-                    onPressed: onPlayNext,
-                    icon: const Icon(Icons.queue_play_next_rounded, size: 18),
+                ),
+                IconButton(
+                  tooltip: QueueStrings.playNext,
+                  style: LekisButtonStyles.compactIcon(context),
+                  color: colors.onSurfaceVariant,
+                  onPressed: onPlayNext,
+                  icon: const Icon(Icons.queue_play_next_rounded, size: 18),
+                ),
+                LekisActionMenuButton<_HistoryRowAction>(
+                  title: title,
+                  subtitle: row.artistLine,
+                  artwork: TrackArtwork(
+                    trackId: row.id,
+                    hasArtwork: row.artworkId != null || !row.isLocal,
+                    placeholderLabel: row.title,
                   ),
-                  LekisActionMenuButton<_HistoryRowAction>(
-                    title: title,
-                    subtitle: row.artistLine,
-                    artwork: TrackArtwork(
-                      trackId: row.id,
-                      hasArtwork: row.artworkId != null || !row.isLocal,
-                      placeholderLabel: row.title,
-                    ),
-                    compact: true,
-                    tooltip: context.l10n.arb.playerQueueHistoryActions,
-                    onSelected: _dispatch,
-                    actions: () => _menuActions(context),
-                  ),
-                ],
-              ),
+                  compact: true,
+                  tooltip: context.l10n.arb.playerQueueHistoryActions,
+                  onSelected: _dispatch,
+                  actions: () => _menuActions(context),
+                ),
+              ],
             ),
           ),
         ),

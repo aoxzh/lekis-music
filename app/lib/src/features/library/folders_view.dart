@@ -26,6 +26,8 @@ import 'package:lekis/src/layout/pane_layout_providers.dart';
 import 'package:lekis/src/platform/ui_profile.dart';
 import 'package:lekis/src/bridge/core_api.dart' as core;
 import 'package:lekis/src/bridge/dto.dart';
+import 'package:lekis/src/shell/destinations.dart';
+import 'package:lekis/src/shell/navigation_state.dart';
 import 'package:lekis/src/theme/theme.dart';
 import 'package:lekis/src/widgets/action_menu.dart';
 import 'package:material_ui/material_ui.dart';
@@ -204,6 +206,11 @@ class FolderRootsList extends ConsumerWidget {
               in ref.watch(sourcesProvider).value ?? const <SourceConfigDto>[])
             if (s.id != null) s.id!.toInt(): s,
         };
+        final textScale = MediaQuery.textScalerOf(context).scale(14) / 14;
+        final rowExtent = math.max(
+          LekisSizes.touchTargetMin + LekisSpacing.md,
+          24.0 + 22.0 * textScale,
+        );
         return ListView.builder(
           padding: EdgeInsets.fromLTRB(
             gutter - LekisSpacing.sm,
@@ -211,7 +218,7 @@ class FolderRootsList extends ConsumerWidget {
             gutter - LekisSpacing.sm,
             scrollEndPadding(context),
           ),
-          itemExtent: LekisSizes.touchTargetMin + LekisSpacing.md,
+          itemExtent: rowExtent,
           itemCount: roots.length,
           itemBuilder: (context, i) {
             final root = roots[i];
@@ -353,7 +360,7 @@ class _FolderRoutePage extends MaterialPage<void> {
   final FolderLocation location;
 }
 
-class _NarrowFoldersNavigator extends ConsumerWidget {
+class _NarrowFoldersNavigator extends ConsumerStatefulWidget {
   const _NarrowFoldersNavigator({
     required this.scope,
     required this.activeFolder,
@@ -364,13 +371,73 @@ class _NarrowFoldersNavigator extends ConsumerWidget {
   final FolderLocation? activeFolder;
   final ValueChanged<FolderLocation?> onSelect;
 
+  @override
+  ConsumerState<_NarrowFoldersNavigator> createState() =>
+      _NarrowFoldersNavigatorState();
+}
+
+class _NarrowFoldersNavigatorState
+    extends ConsumerState<_NarrowFoldersNavigator> {
+  final _navKey = GlobalKey<NavigatorState>(debugLabel: 'folders-narrow-nav');
+  late final TabSubBackRegistry _registry;
+  late final TabSubBackHandler _handler;
+
+  @override
+  void initState() {
+    super.initState();
+    _registry = ref.read(tabSubBackProvider);
+    _handler = TabSubBackHandler(
+      canPop: () =>
+          (_navKey.currentState?.canPop() ?? false) ||
+          widget.activeFolder != null,
+      pop: () {
+        final nav = _navKey.currentState;
+        if (nav != null && nav.canPop()) {
+          nav.pop();
+          return true;
+        }
+        final folder = widget.activeFolder;
+        if (folder != null) {
+          widget.onSelect(_parentFolderOf(folder));
+          return true;
+        }
+        return false;
+      },
+      popToRoot: () {
+        _navKey.currentState?.popUntil((route) => route.isFirst);
+        if (widget.activeFolder != null) {
+          widget.onSelect(null);
+        }
+      },
+    );
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _registry.register(LekisDestination.library, _handler);
+    });
+  }
+
+  @override
+  void didUpdateWidget(covariant _NarrowFoldersNavigator oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.activeFolder != widget.activeFolder) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _registry.notifyChanged();
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _registry.unregister(LekisDestination.library, _handler);
+    super.dispose();
+  }
+
   List<Page<void>> _buildPages() {
     final pages = <Page<void>>[
       MaterialPage<void>(
-        key: ValueKey('folder-roots:$scope'),
+        key: ValueKey('folder-roots:${widget.scope}'),
         child: FolderRootsList(
-          scope: scope,
-          onOpen: (root) => onSelect(
+          scope: widget.scope,
+          onOpen: (root) => widget.onSelect(
             FolderLocation(
               sourceId: root.sourceId,
               sourceName: root.name,
@@ -380,7 +447,7 @@ class _NarrowFoldersNavigator extends ConsumerWidget {
         ),
       ),
     ];
-    final folder = activeFolder;
+    final folder = widget.activeFolder;
     if (folder == null) return pages;
 
     final segments = folder.segments;
@@ -394,7 +461,7 @@ class _NarrowFoldersNavigator extends ConsumerWidget {
         _FolderRoutePage(
           key: ValueKey('folder-page:${loc.sourceId}:${loc.path}'),
           location: loc,
-          child: _NarrowFolderPage(location: loc, onSelect: onSelect),
+          child: _NarrowFolderPage(location: loc, onSelect: widget.onSelect),
         ),
       );
     }
@@ -402,17 +469,17 @@ class _NarrowFoldersNavigator extends ConsumerWidget {
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final folder = activeFolder;
+  Widget build(BuildContext context) {
+    final folder = widget.activeFolder;
     return PopScope(
       canPop: folder == null,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop && folder != null) {
-          onSelect(_parentFolderOf(folder));
+          widget.onSelect(_parentFolderOf(folder));
         }
       },
       child: Navigator(
-        key: ValueKey('folders-narrow-nav:$scope'),
+        key: _navKey,
         pages: _buildPages(),
         onDidRemovePage: (page) {
           if (page is _FolderRoutePage) {
@@ -421,12 +488,12 @@ class _NarrowFoldersNavigator extends ConsumerWidget {
                 current.sourceId == page.location.sourceId &&
                 current.path == page.location.path) {
               WidgetsBinding.instance.addPostFrameCallback((_) {
-                if (!context.mounted) return;
+                if (!mounted) return;
                 final latest = ref.read(selectedFolderProvider);
                 if (latest != null &&
                     latest.sourceId == page.location.sourceId &&
                     latest.path == page.location.path) {
-                  onSelect(_parentFolderOf(page.location));
+                  widget.onSelect(_parentFolderOf(page.location));
                 }
               });
             }

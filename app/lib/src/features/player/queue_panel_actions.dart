@@ -1,11 +1,38 @@
 part of 'queue_panel.dart';
 
 extension _QueuePanelActions on _QueuePanelState {
+  void _showQueueUndoSnack(
+    BuildContext context,
+    String message,
+    ({List<int> ids, int startIndex})? snapshot,
+  ) {
+    if (!context.mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    final actions = ref.read(playerActionsProvider);
+    final undoLabel = context.l10n.arb.libraryUndo;
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(message),
+          action: snapshot == null
+              ? null
+              : SnackBarAction(
+                  label: undoLabel,
+                  onPressed: () => actions.restoreQueue(
+                    snapshot.ids,
+                    startIndex: snapshot.startIndex,
+                  ),
+                ),
+        ),
+      );
+  }
+
   Future<void> _clearUpcoming(BuildContext context) async {
     final playback = ref.read(playbackProvider);
-    final current = playback.queueIndex;
-    final length = playback.queueLength;
-    if (current == null || current + 1 >= length) {
+    final initialCurrent = playback.queueIndex;
+    final initialLength = playback.queueLength;
+    if (initialCurrent == null || initialCurrent + 1 >= initialLength) {
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
         ..showSnackBar(
@@ -13,12 +40,14 @@ extension _QueuePanelActions on _QueuePanelState {
         );
       return;
     }
-    final count = length - current - 1;
+    final initialCount = initialLength - initialCurrent - 1;
     final confirmed = await showLekisPanel<bool>(
       context,
       builder: (dialog) => LekisPanel(
         title: context.l10n.arb.playerClearUpcomingTracks,
-        body: Text(context.l10n.arb.playerThisRemovesTheTracksAfter(count)),
+        body: Text(
+          context.l10n.arb.playerThisRemovesTheTracksAfter(initialCount),
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(dialog).pop(false),
@@ -33,6 +62,25 @@ extension _QueuePanelActions on _QueuePanelState {
     );
     if (confirmed != true || !context.mounted) return;
 
+    // Re-read live queue state after the async confirmation dialog so a track
+    // advance or queue edit never shifts removal onto the wrong indices.
+    final latest = ref.read(playbackProvider);
+    final current = latest.queueIndex;
+    final length = latest.queueLength;
+    if (current == null || current + 1 >= length) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(content: Text(context.l10n.arb.playerNoUpcomingTracks)),
+        );
+      return;
+    }
+
+    final snapshot = await ref
+        .read(playerActionsProvider)
+        .captureQueueSnapshot();
+    if (!context.mounted) return;
+
     var failed = 0;
     try {
       for (var i = length - 1; i > current; i--) {
@@ -43,17 +91,13 @@ extension _QueuePanelActions on _QueuePanelState {
         }
       }
       if (context.mounted) {
-        ScaffoldMessenger.of(context)
-          ..hideCurrentSnackBar()
-          ..showSnackBar(
-            SnackBar(
-              content: Text(
-                failed == 0
-                    ? context.l10n.arb.playerUpcomingTracksCleared
-                    : context.l10n.arb.playerClearedWithFailures(failed),
-              ),
-            ),
-          );
+        _showQueueUndoSnack(
+          context,
+          failed == 0
+              ? context.l10n.arb.playerUpcomingTracksCleared
+              : context.l10n.arb.playerClearedWithFailures(failed),
+          snapshot,
+        );
       }
     } catch (e) {
       if (context.mounted) {
@@ -70,9 +114,9 @@ extension _QueuePanelActions on _QueuePanelState {
 
   Future<void> _shuffleUpcoming(BuildContext context) async {
     final playback = ref.read(playbackProvider);
-    final current = playback.queueIndex;
-    final length = playback.queueLength;
-    if (current == null || current + 2 >= length) {
+    final initialCurrent = playback.queueIndex;
+    final initialLength = playback.queueLength;
+    if (initialCurrent == null || initialCurrent + 2 >= initialLength) {
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
         ..showSnackBar(
@@ -82,12 +126,14 @@ extension _QueuePanelActions on _QueuePanelState {
         );
       return;
     }
-    final count = length - current - 1;
+    final initialCount = initialLength - initialCurrent - 1;
     final confirmed = await showLekisPanel<bool>(
       context,
       builder: (dialog) => LekisPanel(
         title: context.l10n.arb.playerShuffleUpcomingTracks,
-        body: Text(context.l10n.arb.playerThisRandomlyReordersTheTracks(count)),
+        body: Text(
+          context.l10n.arb.playerThisRandomlyReordersTheTracks(initialCount),
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(dialog).pop(false),
@@ -101,6 +147,23 @@ extension _QueuePanelActions on _QueuePanelState {
       ),
     );
     if (confirmed != true || !context.mounted) return;
+
+    // Re-read live queue state after confirmation so we never move the active
+    // track or read past the end of a shrunken queue.
+    final latest = ref.read(playbackProvider);
+    final current = latest.queueIndex;
+    final length = latest.queueLength;
+    if (current == null || current + 2 >= length) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(context.l10n.arb.playerNotEnoughUpcomingTracks),
+          ),
+        );
+      return;
+    }
+    final count = length - current - 1;
 
     final random = math.Random();
     var failed = 0;
@@ -142,6 +205,7 @@ extension _QueuePanelActions on _QueuePanelState {
 
   Future<void> _dedupeQueue(BuildContext context) async {
     final playback = ref.read(playbackProvider);
+    final startVersion = playback.queueVersion;
     final current = playback.queueIndex;
     final length = playback.queueLength;
     if (length < 2) return;
@@ -163,7 +227,19 @@ extension _QueuePanelActions on _QueuePanelState {
 
     final seen = <int>{};
     final duplicates = <int>[];
+    final scannedIds = length <= PlayerActions.maxUndoSnapshotSize
+        ? <int>[]
+        : null;
     try {
+      // Pre-seed seen with the currently playing track ID so earlier
+      // duplicates of the current track are removed too (while keeping the
+      // playing row itself).
+      if (current != null && current >= 0 && current < length) {
+        final currentRow = await core.queueItems(offset: current, limit: 1);
+        if (currentRow.isNotEmpty) {
+          seen.add(currentRow.first.id);
+        }
+      }
       var offset = 0;
       while (offset < length) {
         final page = await core.queueItems(
@@ -174,6 +250,7 @@ extension _QueuePanelActions on _QueuePanelState {
         for (var i = 0; i < page.length; i++) {
           final index = offset + i;
           final id = page[i].id;
+          scannedIds?.add(id);
           if (index == current) {
             // Never remove the row that is currently playing.
             seen.add(id);
@@ -200,6 +277,17 @@ extension _QueuePanelActions on _QueuePanelState {
     }
     await closeProgress();
     if (!context.mounted) return;
+
+    if (ref.read(playbackProvider).queueVersion != startVersion) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(context.l10n.arb.playerQueueChangedSelectTheTrack),
+          ),
+        );
+      return;
+    }
 
     if (duplicates.isEmpty) {
       ScaffoldMessenger.of(context)
@@ -235,6 +323,24 @@ extension _QueuePanelActions on _QueuePanelState {
     );
     if (confirmed != true || !context.mounted) return;
 
+    if (ref.read(playbackProvider).queueVersion != startVersion) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(context.l10n.arb.playerQueueChangedSelectTheTrack),
+          ),
+        );
+      return;
+    }
+
+    final snapshot = scannedIds != null && scannedIds.isNotEmpty
+        ? (
+            ids: scannedIds,
+            startIndex: (current ?? 0).clamp(0, scannedIds.length - 1),
+          )
+        : null;
+
     duplicates.sort((a, b) => b.compareTo(a));
     var removed = 0;
     var failed = 0;
@@ -247,17 +353,13 @@ extension _QueuePanelActions on _QueuePanelState {
       }
     }
     if (context.mounted) {
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          SnackBar(
-            content: Text(
-              failed == 0
-                  ? context.l10n.arb.playerRemovedDuplicateEntries(removed)
-                  : context.l10n.arb.playerRemovedFailed(removed, failed),
-            ),
-          ),
-        );
+      _showQueueUndoSnack(
+        context,
+        failed == 0
+            ? context.l10n.arb.playerRemovedDuplicateEntries(removed)
+            : context.l10n.arb.playerRemovedFailed(removed, failed),
+        snapshot,
+      );
     }
   }
 
@@ -496,7 +598,11 @@ extension _QueuePanelActions on _QueuePanelState {
       ),
     );
     if (confirmed == true && context.mounted) {
-      ref.read(playerActionsProvider).clearQueue();
+      final actions = ref.read(playerActionsProvider);
+      final snapshot = await actions.captureQueueSnapshot();
+      if (!context.mounted) return;
+      actions.clearQueue();
+      _showQueueUndoSnack(context, l10n.arb.playerClearQueue, snapshot);
     }
   }
 

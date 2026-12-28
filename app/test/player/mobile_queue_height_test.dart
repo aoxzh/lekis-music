@@ -11,8 +11,27 @@ import 'package:lekis/src/features/player/queue_history_list.dart';
 import 'package:lekis/src/features/player/queue_view.dart';
 import 'package:lekis/src/l10n/app_l10n.dart';
 import 'package:lekis/src/platform/ui_profile.dart';
+import 'package:lekis/src/rust/frb_generated.dart';
+import 'package:lekis/src/shell/nav_icon.dart' show lekisNavForeground;
 import 'package:lekis/src/theme/theme.dart';
+import 'package:lekis/src/widgets/adaptive_panel.dart' show SheetGrabber;
 import 'package:material_ui/material_ui.dart';
+
+class _QueueItemsApi implements RustLibApi {
+  _QueueItemsApi(this.total);
+  final int total;
+
+  @override
+  Future<List<TrackRowDto>> crateApiCorePlaybackQueueItems({
+    required int offset,
+    required int limit,
+  }) async => [
+    for (var i = offset; i < (offset + limit).clamp(0, total); i++) _track(i),
+  ];
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
 
 class _TestPlayback extends PlaybackController {
   _TestPlayback(this._initial);
@@ -256,4 +275,103 @@ void main() {
     expect(find.byType(QueueView), findsNothing);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'onMedia glass queue sheet widens SheetGrabber hit area and keeps high-contrast active title',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(390, 844);
+      addTearDown(tester.view.reset);
+
+      final container = makeContainer(currentIndex: 5, queueLength: 30);
+      addTearDown(container.dispose);
+
+      final onMediaTheme = lekisOnMediaTheme(
+        scene: const Color(0xFF1A1B20),
+        foreground: const Color(0xFFF5F6FA),
+        accent: const Color(0xFF5C6BC0),
+        onAccent: Colors.white,
+      );
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: LekisLocale(
+            locale: const Locale('en', 'US'),
+            child: MaterialApp(
+              theme: onMediaTheme,
+              home: Scaffold(
+                body: Center(
+                  child: Builder(
+                    builder: (context) => ElevatedButton(
+                      onPressed: () => showQueueSheet(context),
+                      child: const Text('Open Queue'),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Open Queue'));
+      await tester.pumpAndSettle();
+
+      final grabber = find.byType(SheetGrabber);
+      expect(grabber, findsOneWidget);
+      expect(tester.getSize(grabber).height, greaterThanOrEqualTo(28));
+      expect(
+        find.byKey(const ValueKey('queue-view.jump-to-current')),
+        findsOneWidget,
+      );
+
+      final titleWidget = tester.widget<Text>(find.text('Queue Track 5'));
+      final expectedColor = lekisNavForeground(
+        tester.element(find.text('Queue Track 5')),
+      );
+      expect(titleWidget.style?.color, expectedColor);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'mobile queue loads earlier and more tracks beyond 30-track cap',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(390, 844);
+      addTearDown(tester.view.reset);
+
+      RustLib.initMock(api: _QueueItemsApi(80));
+      addTearDown(RustLib.dispose);
+
+      final container = makeContainer(currentIndex: 20, queueLength: 80);
+      addTearDown(container.dispose);
+
+      await tester.pumpWidget(host(container));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Open Queue'));
+      await tester.pumpAndSettle();
+
+      final loadEarlier = find.byKey(
+        const ValueKey('mobile-queue.load-earlier'),
+      );
+      final loadMore = find.byKey(const ValueKey('mobile-queue.load-more'));
+      expect(loadEarlier, findsOneWidget);
+      expect(loadMore, findsOneWidget);
+
+      await tester.tap(loadEarlier);
+      await tester.pumpAndSettle();
+      // Queue started at 19 (20 - 1), prepended 19 rows -> now starts at 0.
+      expect(loadEarlier, findsNothing);
+
+      await tester.tap(loadMore);
+      await tester.pumpAndSettle();
+      // Queue had 19..48 (30), loaded 30 more (49..78) -> 1 track left (79).
+      expect(find.textContaining('Load more (1)'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
 }

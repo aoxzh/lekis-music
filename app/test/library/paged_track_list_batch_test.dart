@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lekis/src/bridge/dto.dart';
@@ -346,6 +347,86 @@ void main() {
 
         // Selection cleared cleanly on swap; no stale rows or FlutterError.
         expect(find.text('New Track 1'), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('paged-track-list.batch-toolbar')),
+          findsNothing,
+        );
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'Ctrl+Click toggles, Shift+Click selects range, Escape clears selection, and local-only download reports unavailable',
+      (tester) async {
+        tester.view.physicalSize = const Size(960, 760);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+
+        final localTracks = [
+          for (var i = 0; i < 5; i++)
+            TrackRowDto(
+              id: i + 1,
+              title: 'Local Track ${i + 1}',
+              artistLine: 'Artist ${i + 1}',
+              durationMs: BigInt.from(180000),
+              loved: false,
+              isLocal: true,
+            ),
+        ];
+        final list = _paged(localTracks, pageSize: 10);
+        addTearDown(list.dispose);
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              playbackProvider.overrideWith(_FakePlayback.new),
+              downloadsProvider.overrideWith(_FakeDownloadsController.new),
+            ],
+            child: LekisLocale(
+              locale: const Locale('en'),
+              child: MaterialApp(
+                theme: lekisDarkTheme(),
+                home: Scaffold(body: PagedTrackList(list: list)),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // Ctrl+Click selects Track 1.
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+        await tester.tap(find.text('Local Track 1'));
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+        await tester.pumpAndSettle();
+        expect(find.text('1 selected'), findsOneWidget);
+
+        // Shift+Click on Track 4 selects contiguous range 1..4.
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+        await tester.tap(find.text('Local Track 4'));
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+        await tester.pumpAndSettle();
+        expect(find.text('4 selected'), findsOneWidget);
+
+        // Batch download on local-only selection distinguishes unavailable from already downloaded.
+        await tester.tap(
+          find.byKey(const ValueKey('paged-track-list.batch-download')),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('No tracks available to download'), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('paged-track-list.batch-toolbar')),
+          findsNothing,
+        );
+
+        // Re-select and clear with Escape.
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+        await tester.tap(find.text('Local Track 2'));
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+        await tester.pumpAndSettle();
+        expect(find.text('1 selected'), findsOneWidget);
+
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await tester.pumpAndSettle();
         expect(
           find.byKey(const ValueKey('paged-track-list.batch-toolbar')),
           findsNothing,

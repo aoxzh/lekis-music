@@ -1,11 +1,21 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lekis/src/bridge/core_api.dart' as core;
+import 'package:lekis/src/bridge/dto.dart';
+import 'package:lekis/src/features/library/album_detail_page.dart';
+import 'package:lekis/src/features/library/artist_detail_page.dart';
+import 'package:lekis/src/features/library/library_providers.dart'
+    show artistIdForNameProvider;
+import 'package:lekis/src/features/library/widgets/artwork.dart';
 import 'package:lekis/src/features/player/player_providers.dart';
 import 'package:lekis/src/features/player/queue_move_next.dart';
+import 'package:lekis/src/features/player/queue_removals.dart';
+import 'package:lekis/src/features/playlists/add_to_playlist_sheet.dart';
 import 'package:lekis/src/l10n/app_l10n.dart';
-import 'package:lekis/src/bridge/dto.dart';
 import 'package:lekis/src/theme/tokens.dart';
+import 'package:lekis/src/widgets/action_menu.dart';
 import 'package:material_ui/material_ui.dart';
 
 class QueueFilter extends ConsumerWidget {
@@ -19,6 +29,15 @@ class QueueFilter extends ConsumerWidget {
   final TextEditingController controller;
   final FocusNode? focusNode;
   final Widget child;
+
+  void _handleEscape() {
+    if (controller.text.isNotEmpty) {
+      controller.clear();
+    } else {
+      focusNode?.unfocus();
+      FocusManager.instance.primaryFocus?.unfocus();
+    }
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -36,20 +55,26 @@ class QueueFilter extends ConsumerWidget {
           children: [
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: LekisSpacing.sm),
-              child: TextField(
-                controller: controller,
-                focusNode: focusNode,
-                textInputAction: TextInputAction.search,
-                decoration: InputDecoration(
-                  labelText: context.l10n.arb.playerFilterQueue,
-                  prefixIcon: const Icon(Icons.search_rounded),
-                  suffixIcon: value.text.isEmpty
-                      ? null
-                      : IconButton(
-                          tooltip: context.l10n.arb.playerClearFilter,
-                          onPressed: controller.clear,
-                          icon: const Icon(Icons.clear_rounded),
-                        ),
+              child: CallbackShortcuts(
+                bindings: {
+                  const SingleActivator(LogicalKeyboardKey.escape):
+                      _handleEscape,
+                },
+                child: TextField(
+                  controller: controller,
+                  focusNode: focusNode,
+                  textInputAction: TextInputAction.search,
+                  decoration: InputDecoration(
+                    labelText: context.l10n.arb.playerFilterQueue,
+                    prefixIcon: const Icon(Icons.search_rounded),
+                    suffixIcon: value.text.isEmpty
+                        ? null
+                        : IconButton(
+                            tooltip: context.l10n.arb.playerClearFilter,
+                            onPressed: controller.clear,
+                            icon: const Icon(Icons.clear_rounded),
+                          ),
+                  ),
                 ),
               ),
             ),
@@ -70,6 +95,8 @@ class QueueFilter extends ConsumerWidget {
   }
 }
 
+enum _QueueFilterAction { next, album, artist, playlist, remove }
+
 class _QueueMatches extends ConsumerStatefulWidget {
   const _QueueMatches({
     required super.key,
@@ -87,7 +114,7 @@ class _QueueMatches extends ConsumerStatefulWidget {
 }
 
 class _QueueMatchesState extends ConsumerState<_QueueMatches> {
-  final _rows = <({int id, String title, String artist})>[];
+  final _rows = <TrackRowDto>[];
   final _matches = <int>[];
   late StreamSubscription<List<TrackRowDto>> _scan;
   bool _loading = true;
@@ -104,9 +131,7 @@ class _QueueMatchesState extends ConsumerState<_QueueMatches> {
       (rows) {
         setState(() {
           final offset = _rows.length;
-          for (final row in rows) {
-            _rows.add((id: row.id, title: row.title, artist: row.artistLine));
-          }
+          _rows.addAll(rows);
           _matchFrom(offset);
         });
       },
@@ -123,7 +148,7 @@ class _QueueMatchesState extends ConsumerState<_QueueMatches> {
     for (var index = offset; index < _rows.length; index++) {
       final row = _rows[index];
       if (row.title.toLowerCase().contains(widget.query) ||
-          row.artist.toLowerCase().contains(widget.query)) {
+          row.artistLine.toLowerCase().contains(widget.query)) {
         _matches.add(index);
       }
     }
@@ -142,6 +167,133 @@ class _QueueMatchesState extends ConsumerState<_QueueMatches> {
   void dispose() {
     _scan.cancel();
     super.dispose();
+  }
+
+  List<LekisMenuAction<_QueueFilterAction>> _actionsFor(
+    BuildContext context,
+    TrackRowDto row,
+    VoidCallback? moveToNext,
+  ) {
+    final l10n = context.l10n.arb;
+    return [
+      if (moveToNext != null)
+        LekisMenuAction(
+          _QueueFilterAction.next,
+          Icons.queue_play_next_rounded,
+          moveToNextLabel(context),
+        ),
+      if (row.albumTitle?.isNotEmpty == true)
+        LekisMenuAction(
+          _QueueFilterAction.album,
+          Icons.album_outlined,
+          l10n.downloadsViewAlbum,
+        ),
+      if (row.artistLine.isNotEmpty)
+        LekisMenuAction(
+          _QueueFilterAction.artist,
+          Icons.person_outline_rounded,
+          l10n.downloadsViewArtist,
+        ),
+      LekisMenuAction(
+        _QueueFilterAction.playlist,
+        Icons.playlist_add_rounded,
+        l10n.playlistAddToPlaylist,
+        startsGroup: true,
+      ),
+      LekisMenuAction(
+        _QueueFilterAction.remove,
+        Icons.close_rounded,
+        l10n.playerRemoveFromQueue,
+        destructive: true,
+        startsGroup: true,
+      ),
+    ];
+  }
+
+  Future<void> _handleAction(
+    BuildContext context,
+    _QueueFilterAction action,
+    TrackRowDto row,
+    int index,
+    VoidCallback? moveToNext,
+  ) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final l10n = context.l10n.arb;
+    switch (action) {
+      case _QueueFilterAction.next:
+        moveToNext?.call();
+      case _QueueFilterAction.album:
+        try {
+          final track = await core.getTrack(trackId: row.id);
+          final albumId = track.albumId;
+          if (albumId == null) {
+            messenger
+              ..hideCurrentSnackBar()
+              ..showSnackBar(
+                SnackBar(content: Text(l10n.playerThisTrackHasNoAlbum)),
+              );
+            return;
+          }
+          if (!context.mounted) return;
+          await Navigator.of(context)
+              .push(AlbumDetailPage.route(albumId.toInt()));
+        } catch (e) {
+          messenger
+            ..hideCurrentSnackBar()
+            ..showSnackBar(
+              SnackBar(content: Text(l10n.playerFailedToOpenAlbum(e))),
+            );
+        }
+      case _QueueFilterAction.artist:
+        try {
+          final name = row.artistLine.split(' / ').first.trim();
+          final id = await ref.read(artistIdForNameProvider(name).future);
+          if (id == null) {
+            messenger
+              ..hideCurrentSnackBar()
+              ..showSnackBar(
+                SnackBar(content: Text(l10n.downloadsArtistNotFoundInLibrary)),
+              );
+            return;
+          }
+          if (!context.mounted) return;
+          await Navigator.of(context).push(ArtistDetailPage.route(id));
+        } catch (e) {
+          messenger
+            ..hideCurrentSnackBar()
+            ..showSnackBar(
+              SnackBar(content: Text(l10n.playerFailedToOpenArtist(e))),
+            );
+        }
+      case _QueueFilterAction.playlist:
+        await showAddToPlaylistSheet(
+          context,
+          trackId: row.id,
+          trackTitle: row.title,
+        );
+      case _QueueFilterAction.remove:
+        if (mounted) {
+          ref
+              .read(queueRemovalsProvider.notifier)
+              .remove(this.context, index, widget.version);
+        }
+    }
+  }
+
+  Future<void> _openContextMenu(
+    BuildContext context,
+    Offset pointer,
+    TrackRowDto row,
+    int index,
+    VoidCallback? moveToNext,
+  ) async {
+    final chosen = await showLekisPointerMenu<_QueueFilterAction>(
+      context,
+      pointer,
+      _actionsFor(context, row, moveToNext),
+    );
+    if (!context.mounted || chosen == null) return;
+    await _handleAction(context, chosen, row, index, moveToNext);
   }
 
   @override
@@ -179,38 +331,73 @@ class _QueueMatchesState extends ConsumerState<_QueueMatches> {
               final index = _matches[resultIndex];
               final row = _rows[index];
               final move = queueMoveToNext(ref, index);
-              return ListTile(
-                key: ValueKey('queue-filter.row-$index'),
-                selected: index == current,
-                leading: Text('${index + 1}'),
-                title: Text(
-                  row.title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+              return GestureDetector(
+                onSecondaryTapUp: (details) => unawaited(
+                  _openContextMenu(
+                    context,
+                    details.globalPosition,
+                    row,
+                    index,
+                    move,
+                  ),
                 ),
-                subtitle: Text(
-                  row.artist,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                onTap: () {
-                  if (ref.read(playbackProvider).queueVersion ==
-                      widget.version) {
-                    ref
-                        .read(playerActionsProvider)
-                        .playQueueAt(
-                          index,
-                          loadedIds: _rows.map((row) => row.id),
-                        );
-                  }
-                },
-                trailing: move == null
-                    ? null
-                    : IconButton(
-                        tooltip: moveToNextLabel(context),
-                        icon: const Icon(Icons.queue_play_next_rounded),
-                        onPressed: move,
+                child: ListTile(
+                  key: ValueKey('queue-filter.row-$index'),
+                  selected: index == current,
+                  leading: SizedBox.square(
+                    dimension: 36,
+                    child: TrackArtwork(
+                      trackId: row.id,
+                      hasArtwork: row.artworkId != null || !row.isLocal,
+                      radius: LekisRadius.artworkList,
+                      placeholderLabel: row.title,
+                    ),
+                  ),
+                  title: Text(
+                    row.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  subtitle: Text(
+                    row.artistLine.isEmpty
+                        ? '#${index + 1}'
+                        : '#${index + 1} · ${row.artistLine}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  onTap: () {
+                    if (ref.read(playbackProvider).queueVersion ==
+                        widget.version) {
+                      ref
+                          .read(playerActionsProvider)
+                          .playQueueAt(
+                            index,
+                            loadedIds: _rows.map((row) => row.id),
+                          );
+                    }
+                  },
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (move != null)
+                        IconButton(
+                          tooltip: moveToNextLabel(context),
+                          icon: const Icon(Icons.queue_play_next_rounded),
+                          onPressed: move,
+                        ),
+                      LekisActionMenuButton<_QueueFilterAction>(
+                        title: row.title,
+                        subtitle: row.artistLine,
+                        compact: true,
+                        tooltip: context.l10n.arb.playerQueueActions,
+                        actions: () => _actionsFor(context, row, move),
+                        onSelected: (action) => unawaited(
+                          _handleAction(context, action, row, index, move),
+                        ),
                       ),
+                    ],
+                  ),
+                ),
               );
             },
           ),

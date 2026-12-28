@@ -14,6 +14,7 @@ import 'package:lekis/src/bridge/dto.dart';
 import 'package:lekis/src/features/library/library_providers.dart';
 import 'package:lekis/src/features/player/mini_player.dart';
 import 'package:lekis/src/features/player/player_bar.dart';
+import 'package:lekis/src/features/player/player_providers.dart';
 import 'package:lekis/src/features/sources/discovery_providers.dart';
 import 'package:lekis/src/features/sources/sources_providers.dart';
 import 'package:lekis/src/features/sync/sync_providers.dart';
@@ -35,6 +36,16 @@ class _EmptySources extends SourcesNotifier {
 class _DisabledSync extends SyncController {
   @override
   Future<SyncUiState> build() async => const SyncUiState();
+}
+
+class _ActivePlayback extends PlaybackController {
+  @override
+  PlaybackUiState build() => const PlaybackUiState(
+    state: PlaybackStateDto.playing,
+    trackId: 1,
+    queueLength: 1,
+    queueIndex: 0,
+  );
 }
 
 class _FixedNavPos extends NavBarPositionNotifier {
@@ -206,4 +217,51 @@ void main() {
     expect(find.byType(LekisTabBar), findsNothing);
     expect(find.byType(MiniPlayer), findsNothing);
   });
+
+  testWidgets(
+    'desktop 840-1199 dp window suppresses un-toggleable overlay drawer',
+    (tester) async {
+      _profile(UiProfile.desktop);
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(1000, 800);
+      addTearDown(tester.view.reset);
+
+      final container = ProviderContainer(
+        retry: (_, _) => null,
+        overrides: [
+          coreEventSourceProvider.overrideWithValue(const Stream.empty()),
+          libraryIsEmptyProvider.overrideWith((_) async => true),
+          sourcesProvider.overrideWith(_EmptySources.new),
+          syncControllerProvider.overrideWith(_DisabledSync.new),
+          lanScannerProvider.overrideWithValue(() async => []),
+          navBarPositionProvider.overrideWith(
+            () => _FixedNavPos(NavBarPosition.bottom),
+          ),
+          playbackProvider.overrideWith(_ActivePlayback.new),
+        ],
+      );
+      addTearDown(container.dispose);
+      container
+          .read(desktopSidePaneProvider.notifier)
+          .set(DesktopSidePane.queue);
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp(theme: lekisDarkTheme(), home: const AppShell()),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        find.byKey(const ValueKey('context-panel-overlay-drawer')),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const ValueKey('context-panel-overlay-scrim')),
+        findsNothing,
+      );
+      expect(find.byType(PlayerBar), findsOneWidget);
+    },
+  );
 }

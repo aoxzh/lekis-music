@@ -1,5 +1,6 @@
 import 'package:lekis/src/features/connect/device_picker.dart';
 
+import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' show lerpDouble;
 
@@ -34,6 +35,8 @@ import 'package:lekis/src/features/settings/settings_providers.dart'
 import 'package:lekis/src/l10n/app_l10n.dart';
 import 'package:lekis/src/layout/adaptive_two_pane.dart';
 import 'package:lekis/src/layout/fold.dart';
+import 'package:lekis/src/layout/pane_layout_providers.dart';
+import 'package:lekis/src/layout/resizable_pane_divider.dart';
 import 'package:lekis/src/layout/window_size.dart';
 import 'package:lekis/src/platform/ui_profile.dart';
 import 'package:lekis/src/bridge/dto.dart';
@@ -122,10 +125,12 @@ class _NowPlayingPageState extends ConsumerState<NowPlayingPage> {
               return KeyEventResult.ignored;
             }
             final editable = focusedEditableText();
-            if (editable != null &&
-                !editable.widget.readOnly &&
-                !editable.textEditingValue.composing.isCollapsed) {
-              return KeyEventResult.ignored;
+            if (editable != null && !editable.widget.readOnly) {
+              if (!editable.textEditingValue.composing.isCollapsed) {
+                return KeyEventResult.ignored;
+              }
+              FocusManager.instance.primaryFocus?.unfocus();
+              return KeyEventResult.handled;
             }
             _close();
             return KeyEventResult.handled;
@@ -419,16 +424,66 @@ class _NowPlayingLayoutState extends ConsumerState<_NowPlayingLayout>
         if (pane == NowPlayingPane.queue) {
           mode = 'cover|controls|queue';
           final roomyQueue = size.width >= 1360;
-          regions = Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Expanded(
-                child: roomyQueue
-                    ? _Split(fraction: 0.55, first: artwork, second: controls())
-                    : const _DesktopArtworkControlsColumn(),
-              ),
-              SizedBox(width: QueuePanel.width, child: sidePane),
-            ],
+          final savedQueueWidth = ref.watch(
+            paneLayoutProvider.select((s) => s.contextPanelWidth),
+          );
+          final layoutNotifier = ref.read(paneLayoutProvider.notifier);
+          regions = LayoutBuilder(
+            builder: (context, constraints) {
+              final textScale = MediaQuery.textScalerOf(context).scale(14) / 14;
+              final queueWidth = clampContextPanelWidth(
+                savedQueueWidth,
+                windowWidth: constraints.maxWidth,
+                activeSidebarWidth: 0,
+                textScale: textScale,
+              );
+              return Stack(
+                children: [
+                  Positioned.fill(
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Expanded(
+                          child: roomyQueue
+                              ? _Split(
+                                  fraction: 0.55,
+                                  first: artwork,
+                                  second: controls(),
+                                )
+                              : const _DesktopArtworkControlsColumn(),
+                        ),
+                        SizedBox(width: queueWidth, child: sidePane),
+                      ],
+                    ),
+                  ),
+                  PositionedDirectional(
+                    top: 0,
+                    bottom: 0,
+                    end: queueWidth - PaneResizeHandle.hitWidth / 2,
+                    width: PaneResizeHandle.hitWidth,
+                    child: PaneResizeHandle(
+                      key: const ValueKey('now-playing-queue-resize-handle'),
+                      currentExtent: queueWidth,
+                      invertDelta: true,
+                      semanticLabel:
+                          context.l10n.arb.paneResizeContextPanelHint,
+                      onExtentChanged: (next) =>
+                          layoutNotifier.setContextPanelWidth(
+                            clampContextPanelWidth(
+                              next,
+                              windowWidth: constraints.maxWidth,
+                              activeSidebarWidth: 0,
+                              textScale: textScale,
+                            ),
+                          ),
+                      onExtentChangeEnd: () =>
+                          unawaited(layoutNotifier.persist()),
+                      onReset: layoutNotifier.resetContextPanelWidth,
+                    ),
+                  ),
+                ],
+              );
+            },
           );
         } else {
           // 宽屏带歌词采用经典双栏：左侧居中的「封面/磁带 + 完整宽控制区」，
@@ -467,7 +522,13 @@ class _NowPlayingLayoutState extends ConsumerState<_NowPlayingLayout>
             first: Column(
               children: [
                 Expanded(child: artwork),
-                const NowPlayingControls(),
+                Flexible(
+                  fit: FlexFit.loose,
+                  child: SingleChildScrollView(
+                    primary: false,
+                    child: const NowPlayingControls(),
+                  ),
+                ),
                 const SizedBox(height: LekisSpacing.xl),
               ],
             ),
@@ -547,7 +608,16 @@ class _NowPlayingLayoutState extends ConsumerState<_NowPlayingLayout>
             children: [
               topBar,
               Expanded(child: switcher(compact: true)),
-              const NowPlayingControls(),
+              Flexible(
+                flex: 0,
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(maxHeight: size.height * 0.58),
+                  child: const SingleChildScrollView(
+                    primary: false,
+                    child: NowPlayingControls(),
+                  ),
+                ),
+              ),
               const SizedBox(height: LekisSpacing.lg),
             ],
           ),

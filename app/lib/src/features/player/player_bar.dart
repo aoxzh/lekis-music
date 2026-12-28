@@ -509,11 +509,59 @@ class _SecondaryOverflowButton extends ConsumerWidget {
                 );
             }
           case _SecondaryBarAction.sleepTimer:
-            final mins = await showCustomSleepTimerDialog(context);
-            if (mins != null) {
-              ref
-                  .read(sleepTimerProvider.notifier)
-                  .setCustom(Duration(minutes: mins));
+            final timer = ref.read(sleepTimerProvider);
+            final chosen = await showLekisActionList<Object>(
+              context,
+              title: L10n.arb.playerSleepTimer2,
+              actions: [
+                for (final kind in SleepTimerKind.presets)
+                  LekisMenuAction<Object>(
+                    kind,
+                    switch (kind) {
+                      SleepTimerKind.off => Icons.timer_off_outlined,
+                      SleepTimerKind.endOfTrack => Icons.skip_next_rounded,
+                      _ => Icons.timer_outlined,
+                    },
+                    kind.label,
+                    selected: kind == timer.kind,
+                  ),
+                LekisMenuAction<Object>(
+                  'custom',
+                  Icons.tune_rounded,
+                  timer.kind == SleepTimerKind.custom
+                      ? L10n.arb.playerCustom(timer.displayLabel)
+                      : L10n.arb.playerCustomDuration,
+                  selected: timer.kind == SleepTimerKind.custom,
+                  startsGroup: true,
+                ),
+                if (timer.endsAt != null) ...[
+                  LekisMenuAction<Object>(
+                    'extend5',
+                    Icons.more_time_rounded,
+                    L10n.arb.playerExtendN5Min,
+                    startsGroup: true,
+                  ),
+                  LekisMenuAction<Object>(
+                    'extend15',
+                    Icons.more_time_rounded,
+                    L10n.arb.playerExtendN15Min,
+                  ),
+                ],
+              ],
+            );
+            if (chosen == null || !context.mounted) return;
+            final notifier = ref.read(sleepTimerProvider.notifier);
+            if (chosen is SleepTimerKind) {
+              notifier.set(chosen);
+            } else if (chosen == 'custom') {
+              final mins = await showCustomSleepTimerDialog(context);
+              if (mins != null) {
+                notifier.setCustom(Duration(minutes: mins));
+              }
+            } else if (chosen == 'extend5') {
+              notifier.extend(const Duration(minutes: 5));
+            } else if (chosen == 'extend15') {
+              notifier.extend(const Duration(minutes: 15));
             }
           case _SecondaryBarAction.miniMode:
             ref.read(miniModeProvider.notifier).enter();
@@ -683,7 +731,14 @@ class _VolumePopoverButton extends ConsumerStatefulWidget {
 class _VolumePopoverButtonState extends ConsumerState<_VolumePopoverButton> {
   final OverlayPortalController _portal = OverlayPortalController();
   final LayerLink _link = LayerLink();
+  final FocusNode _popoverFocus = FocusNode(debugLabel: 'volume-popover');
   double _beforeMute = 1;
+
+  @override
+  void dispose() {
+    _popoverFocus.dispose();
+    super.dispose();
+  }
 
   IconData _iconFor(double volume) => volume == 0
       ? Icons.volume_off_rounded
@@ -707,6 +762,11 @@ class _VolumePopoverButtonState extends ConsumerState<_VolumePopoverButton> {
         _portal.hide();
       } else {
         _portal.show();
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && _portal.isShowing) {
+            _popoverFocus.requestFocus();
+          }
+        });
       }
     });
   }
@@ -735,87 +795,105 @@ class _VolumePopoverButtonState extends ConsumerState<_VolumePopoverButton> {
             bindings: {
               const SingleActivator(LogicalKeyboardKey.escape): _hidePopover,
             },
-            child: Stack(
-              children: [
-                Positioned.fill(
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.translucent,
-                    onTap: _hidePopover,
+            child: Focus(
+              focusNode: _popoverFocus,
+              autofocus: true,
+              child: Stack(
+                children: [
+                  Positioned.fill(
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.translucent,
+                      onTap: _hidePopover,
+                    ),
                   ),
-                ),
-                CompositedTransformFollower(
-                  link: _link,
-                  showWhenUnlinked: false,
-                  targetAnchor: Alignment.topCenter,
-                  followerAnchor: Alignment.bottomCenter,
-                  offset: const Offset(0, -LekisSpacing.sm),
-                  child: _WheelVolume(
-                    child: Material(
-                      key: PlayerBar.volumePopoverKey,
-                      elevation: 10,
-                      color: colors.surfaceElevated,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(LekisRadius.lg),
-                        side: BorderSide(color: colors.outline),
-                      ),
-                      child: SizedBox(
-                        width: 52,
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            vertical: LekisSpacing.sm,
-                          ),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(
-                                '$currentPct%',
-                                style: Theme.of(context).textTheme.labelSmall
-                                    ?.copyWith(
-                                      color: colors.onSurfaceVariant,
-                                      fontFeatures: LekisText.tabularFigures,
-                                    ),
+                  CompositedTransformFollower(
+                    link: _link,
+                    showWhenUnlinked: false,
+                    targetAnchor: Alignment.topCenter,
+                    followerAnchor: Alignment.bottomCenter,
+                    offset: const Offset(0, -LekisSpacing.sm),
+                    child: _WheelVolume(
+                      child: Material(
+                        key: PlayerBar.volumePopoverKey,
+                        elevation: 10,
+                        color: colors.surfaceElevated,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(LekisRadius.lg),
+                          side: BorderSide(color: colors.outline),
+                        ),
+                        child: IntrinsicWidth(
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(
+                              minWidth: 52,
+                              maxWidth: 96,
+                            ),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: LekisSpacing.xs,
+                                vertical: LekisSpacing.sm,
                               ),
-                              const SizedBox(height: LekisSpacing.xs),
-                              SizedBox(
-                                height: 136,
-                                child: RotatedBox(
-                                  quarterTurns: 3,
-                                  child: LekisSlider(
-                                    value: currentVol,
-                                    semanticFormatterCallback: (v) => context
-                                        .l10n
-                                        .arb
-                                        .playerVolume((v * 100).round()),
-                                    onChanged: (v) => ref
-                                        .read(playerActionsProvider)
-                                        .setVolume(v),
-                                    trackHeight: LekisSliderGeometry.track,
-                                    dense: true,
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    '$currentPct%',
+                                    maxLines: 1,
+                                    softWrap: false,
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .labelSmall
+                                        ?.copyWith(
+                                          color: colors.onSurfaceVariant,
+                                          fontFeatures:
+                                              LekisText.tabularFigures,
+                                        ),
                                   ),
-                                ),
+                                  const SizedBox(height: LekisSpacing.xs),
+                                  SizedBox(
+                                    width: 40,
+                                    height: 136,
+                                    child: RotatedBox(
+                                      quarterTurns: 3,
+                                      child: LekisSlider(
+                                        value: currentVol,
+                                        semanticFormatterCallback: (v) =>
+                                            context.l10n.arb.playerVolume(
+                                              (v * 100).round(),
+                                            ),
+                                        onChanged: (v) => ref
+                                            .read(playerActionsProvider)
+                                            .setVolume(v),
+                                        trackHeight: LekisSliderGeometry.track,
+                                        dense: true,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(height: LekisSpacing.xs),
+                                  IconButton(
+                                    tooltip: currentVol == 0
+                                        ? context.l10n.unmute
+                                        : context.l10n.mute,
+                                    style: LekisButtonStyles.compactIcon(
+                                      context,
+                                    ),
+                                    onPressed: () => _toggleMute(currentVol),
+                                    icon: Icon(
+                                      _iconFor(currentVol),
+                                      color: currentVol == 0
+                                          ? colors.onSurfaceVariant
+                                          : colors.accent,
+                                    ),
+                                  ),
+                                ],
                               ),
-                              const SizedBox(height: LekisSpacing.xs),
-                              IconButton(
-                                tooltip: currentVol == 0
-                                    ? context.l10n.unmute
-                                    : context.l10n.mute,
-                                style: LekisButtonStyles.compactIcon(context),
-                                onPressed: () => _toggleMute(currentVol),
-                                icon: Icon(
-                                  _iconFor(currentVol),
-                                  color: currentVol == 0
-                                      ? colors.onSurfaceVariant
-                                      : colors.accent,
-                                ),
-                              ),
-                            ],
+                            ),
                           ),
                         ),
                       ),
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           );
         },

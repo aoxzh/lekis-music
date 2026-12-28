@@ -1,5 +1,7 @@
 import 'dart:async';
+import 'dart:math' as math;
 
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lekis/src/features/downloads/downloads_providers.dart';
 import 'package:lekis/src/features/library/library_actions.dart';
@@ -68,6 +70,7 @@ class _PagedTrackListState extends ConsumerState<PagedTrackList> {
 
   final _controller = ScrollController();
   final Map<int, TrackRowDto> _selected = <int, TrackRowDto>{};
+  int? _selectionAnchor;
   bool _allSelected = false;
   bool _batchBusy = false;
   int _batchOpId = 0;
@@ -86,6 +89,7 @@ class _PagedTrackListState extends ConsumerState<PagedTrackList> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.list != widget.list) {
       _selected.clear();
+      _selectionAnchor = null;
       _allSelected = false;
       _batchBusy = false;
       _batchOpId++;
@@ -94,13 +98,39 @@ class _PagedTrackListState extends ConsumerState<PagedTrackList> {
   }
 
   @override
+  void initState() {
+    super.initState();
+    HardwareKeyboard.instance.addHandler(_handleKeyEvent);
+  }
+
+  bool _handleKeyEvent(KeyEvent event) {
+    if (!mounted || _selected.isEmpty) return false;
+    if (event is! KeyDownEvent ||
+        event.logicalKey != LogicalKeyboardKey.escape) {
+      return false;
+    }
+    if (ModalRoute.of(context)?.isCurrent == false) return false;
+    // Let focused text inputs handle Escape (e.g. search bar / filter).
+    final focusCtx = FocusManager.instance.primaryFocus?.context;
+    if (focusCtx != null &&
+        focusCtx.mounted &&
+        ((focusCtx is StatefulElement && focusCtx.state is EditableTextState) ||
+            focusCtx.findAncestorStateOfType<EditableTextState>() != null)) {
+      return false;
+    }
+    _clearSelection();
+    return true;
+  }
+
+  @override
   void dispose() {
+    HardwareKeyboard.instance.removeHandler(_handleKeyEvent);
     _cancelPendingPageWait();
     _controller.dispose();
     super.dispose();
   }
 
-  void _toggleSelected(TrackRowDto row) {
+  void _toggleSelected(TrackRowDto row, {int? index}) {
     setState(() {
       if (_selected.containsKey(row.id)) {
         _selected.remove(row.id);
@@ -108,6 +138,19 @@ class _PagedTrackListState extends ConsumerState<PagedTrackList> {
       } else {
         _selected[row.id] = row;
       }
+      if (index != null) _selectionAnchor = index;
+    });
+  }
+
+  void _selectRange(int from, int to) {
+    final start = math.min(from, to);
+    final end = math.max(from, to);
+    setState(() {
+      for (var i = start; i <= end; i++) {
+        final item = widget.list.itemAt(i);
+        if (item != null) _selected[item.id] = item;
+      }
+      _allSelected = false;
     });
   }
 
@@ -115,14 +158,27 @@ class _PagedTrackListState extends ConsumerState<PagedTrackList> {
     if (_selected.isEmpty) return;
     setState(() {
       _selected.clear();
+      _selectionAnchor = null;
       _allSelected = false;
     });
   }
 
   void _onRowTap(int index, TrackRowDto row) {
+    final keyboard = HardwareKeyboard.instance;
+    final toggleMod = keyboard.isControlPressed || keyboard.isMetaPressed;
+    final rangeMod = keyboard.isShiftPressed;
+    if (rangeMod && _selectionAnchor != null) {
+      _selectRange(_selectionAnchor!, index);
+      return;
+    }
+    if (toggleMod) {
+      _toggleSelected(row, index: index);
+      return;
+    }
     if (_selected.isNotEmpty) {
-      _toggleSelected(row);
+      _toggleSelected(row, index: index);
     } else {
+      _selectionAnchor = index;
       _play(index);
     }
   }
@@ -309,7 +365,7 @@ class _PagedTrackListState extends ConsumerState<PagedTrackList> {
         if (!row.isLocal) row.id,
     ];
     if (downloadableIds.isEmpty) {
-      _showSnack(context.l10n.arb.libraryBatchAlreadyDownloaded);
+      _showSnack(context.l10n.arb.libraryNoTracksAvailableToDownload);
       _clearSelection();
       return;
     }
@@ -457,7 +513,7 @@ class _PagedTrackListState extends ConsumerState<PagedTrackList> {
             pluginId: widget.pluginId,
             selected: _selected.containsKey(row.id),
             onTap: () => _onRowTap(i, row),
-            onLongPress: () => _toggleSelected(row),
+            onLongPress: () => _toggleSelected(row, index: i),
           );
         },
       ),

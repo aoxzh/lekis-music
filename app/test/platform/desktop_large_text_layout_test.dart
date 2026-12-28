@@ -1053,10 +1053,7 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(spy.calls, isEmpty);
-        expect(
-          find.text('Selected songs are already available offline'),
-          findsOneWidget,
-        );
+        expect(find.text('No tracks available to download'), findsOneWidget);
         expect(tester.takeException(), isNull);
       },
     );

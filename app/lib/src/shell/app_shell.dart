@@ -128,8 +128,10 @@ class _AppShellState extends ConsumerState<AppShell> {
       unawaited(ref.read(appUpdaterProvider.notifier).checkOncePerDay());
     }
     if (destination == _current) {
-      // Re-selecting the active tab returns to its root.
+      // Re-selecting the active tab returns to its root (including nested
+      // sub-navigators such as phone folder browsing).
       _currentNavigator?.popUntil((route) => route.isFirst);
+      ref.read(tabSubBackProvider).popToRoot(destination);
       return;
     }
     _mountedTabs.add(destination);
@@ -157,6 +159,8 @@ class _AppShellState extends ConsumerState<AppShell> {
     final navigator = _currentNavigator;
     if (navigator != null && navigator.canPop()) {
       navigator.pop();
+    } else if (ref.read(tabSubBackProvider).pop(_current)) {
+      // Handled by a nested sub-navigator inside the current tab.
     } else if (_current != LekisDestination.home) {
       _mountedTabs.add(LekisDestination.home);
       ref.read(activeDestinationProvider.notifier).set(LekisDestination.home);
@@ -166,9 +170,11 @@ class _AppShellState extends ConsumerState<AppShell> {
   @override
   Widget build(BuildContext context) {
     final current = ref.watch(activeDestinationProvider);
+    final subBack = ref.watch(tabSubBackProvider);
     _mountedTabs.add(current);
     final tabCanPop =
-        _navigatorKeys[current.index].currentState?.canPop() ?? false;
+        (_navigatorKeys[current.index].currentState?.canPop() ?? false) ||
+        subBack.canPop(current);
 
     final tabs = KeyedSubtree(
       key: _tabsKey,
@@ -204,9 +210,18 @@ class _AppShellState extends ConsumerState<AppShell> {
     final navPos = ref.watch(navBarPositionProvider);
     final mode = _chromeModeOf(context, navPos);
     final content = ShellChrome(mode: mode, navPosition: navPos, child: tabs);
-    return PopScope<Object?>(
-      canPop: current == LekisDestination.home && !tabCanPop,
-      onPopInvokedWithResult: _onSystemBack,
+    return ListenableBuilder(
+      listenable: subBack,
+      builder: (context, child) {
+        final canPopNow =
+            (_navigatorKeys[current.index].currentState?.canPop() ?? false) ||
+            subBack.canPop(current);
+        return PopScope<Object?>(
+          canPop: current == LekisDestination.home && !canPopNow && !tabCanPop,
+          onPopInvokedWithResult: _onSystemBack,
+          child: child!,
+        );
+      },
       // Starts Connect once (listen + advertise + browse) and shows the
       // pairing code when another device asks to pair with this one.
       child: FileDropHost(
@@ -581,7 +596,12 @@ class _SidebarLayout extends ConsumerWidget {
                 textScale: textScale,
               );
           final sidePaneDocked = sidePaneRequested && dockInline;
-          final sidePaneOverlay = sidePaneRequested && !dockInline;
+          // Only show the overlay drawer when PlayerBar has sidePanel enabled
+          // (large windows with tight inline width); on 840–1199 dp windows
+          // PlayerBar opens modal Queue/Now Playing instead of toggling the
+          // side pane, so suppressing the overlay avoids un-toggleable scrims
+          // and duplicate queue modals.
+          final sidePaneOverlay = sidePanel && sidePaneRequested && !dockInline;
 
           final initialSidebar = clampSidebarWidth(
             paneLayout.sidebarWidth,
