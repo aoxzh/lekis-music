@@ -270,10 +270,13 @@ export interface RuleRequestSpec {
 export interface RuleExtractObject {
   path?: string;
   regex?: string;
-  group?: number;
+  group?: number | string;
   all?: boolean;
   template?: string;
-  default?: string;
+  default?: unknown;
+  /** 顺序应用的变换管道（宿主同时兼容别名 `transforms`）。 */
+  transform?: Array<string | Record<string, unknown>>;
+  /** `transform` 的兼容别名。 */
   transforms?: Array<string | Record<string, unknown>>;
 }
 
@@ -290,17 +293,24 @@ export interface RuleSpec {
   qualityMap?: Partial<Record<StreamParams["quality"], string>>;
   search?: {
     steps?: RuleStepSpec[];
-    request: RuleRequestSpec;
+    request?: RuleRequestSpec;
     list: RuleExtractExpr;
     fields: Record<string, RuleExtractExpr>;
+    /** 下一页游标提取器（宿主同时兼容别名 `next`）。 */
+    nextCursor?: RuleExtractExpr;
+    /** `nextCursor` 的兼容别名。 */
     next?: RuleExtractExpr;
     pageParam?: { start?: number; mode?: "page" | "offset" };
   };
   stream?: {
     steps?: RuleStepSpec[];
+    request?: RuleRequestSpec;
     url: RuleExtractExpr;
     headers?: Record<string, string>;
     mimeType?: RuleExtractExpr;
+    /** 签名有效期（秒，宿主自动换算为 `expiresAt` 毫秒时间戳）。 */
+    ttlSec?: number;
+    /** 显式过期时间戳提取器（Unix 毫秒时间戳，优先于 `ttlSec`）。 */
     expiresAt?: RuleExtractExpr;
   };
   browse?: {
@@ -344,6 +354,10 @@ export interface PluginManifest {
   updateUrl?: string;
   signature?: string;
   publicKey?: string;
+  /** 可选入口文件 SHA-256 摘要（64 位十六进制），参与 Ed25519 清单签名校验。 */
+  entrySha256?: string;
+  /** 可选插件内文件 SHA-256 完整性校验表（相对路径 -> 64 位十六进制）。 */
+  integrity?: Record<string, string>;
   rule?: RuleSpec;
 }
 

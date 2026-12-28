@@ -306,8 +306,10 @@ pub(crate) async fn ingest_missing_with_cache(
 
         let mut loaded: Option<(Vec<u8>, &'static str, Option<String>)> = None;
         let mut reused_id: Option<ArtworkId> = None;
+        let mut is_track_specific_sidecar = false;
 
         if let Some(matched) = resolve_sidecar_cover(vfs.as_ref(), &path, cache).await {
+            is_track_specific_sidecar = matched.is_track_specific;
             let key = matched.path.as_str().to_string();
             if let Some(&art_id) = path_artwork.get(&key) {
                 reused_id = Some(art_id);
@@ -316,6 +318,7 @@ pub(crate) async fn ingest_missing_with_cache(
             }
         }
         if reused_id.is_none() && loaded.is_none() {
+            is_track_specific_sidecar = false;
             if mode == IngestMode::SidecarAndEmbedded {
                 if let Some(bytes) = read_embedded(vfs.as_ref(), &path).await {
                     loaded = Some((bytes, "embedded", None));
@@ -331,9 +334,13 @@ pub(crate) async fn ingest_missing_with_cache(
             }
         }
 
+        // 曲目专属侧车（`<track>.jpg`）只能绑定到当前曲目，不得覆写整张专辑封面。
         let target = ArtworkTarget {
-            track_id: candidate.album_id.is_none().then_some(candidate.track_id),
-            album_id: candidate.album_id,
+            track_id: (is_track_specific_sidecar || candidate.album_id.is_none())
+                .then_some(candidate.track_id),
+            album_id: (!is_track_specific_sidecar)
+                .then_some(candidate.album_id)
+                .flatten(),
             replace_album: false,
         };
 
@@ -453,7 +460,9 @@ pub(crate) async fn find_and_store_for_track(
                 let target = ArtworkTarget {
                     track_id: (matched.is_track_specific || track.album_id.is_none())
                         .then_some(track_id),
-                    album_id: track.album_id,
+                    album_id: (!matched.is_track_specific)
+                        .then_some(track.album_id)
+                        .flatten(),
                     replace_album: false,
                 };
                 if enrich::store_artwork_bytes(

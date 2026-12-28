@@ -117,6 +117,7 @@ impl Library {
                      FROM source s
                      JOIN file f ON f.source_id = s.id
                      JOIN track_file tf ON tf.file_id = f.id
+                     WHERE s.enabled = 1
                      GROUP BY s.id
                      ORDER BY s.name COLLATE NOCASE, s.id",
                 )
@@ -143,8 +144,10 @@ impl Library {
             let mut stmt = c
                 .prepare_cached(
                     "SELECT f.path, tf.track_id
-                     FROM file f JOIN track_file tf ON tf.file_id = f.id
-                     WHERE f.source_id = ?1 AND f.path > ?2 AND f.path < ?3",
+                     FROM file f
+                     JOIN source s ON s.id = f.source_id
+                     JOIN track_file tf ON tf.file_id = f.id
+                     WHERE f.source_id = ?1 AND s.enabled = 1 AND f.path > ?2 AND f.path < ?3",
                 )
                 .db()?;
             let rows = stmt
@@ -213,9 +216,10 @@ impl Library {
              FROM track t
              JOIN track_file tf ON tf.track_id = t.id
              JOIN file f ON f.id = tf.file_id
+             JOIN source s ON s.id = f.source_id
              LEFT JOIN album a ON a.id = t.album_id
              LEFT JOIN user_state u ON u.track_uid = t.uid
-             WHERE f.source_id = ?1 AND f.path > ?2 AND f.path < ?3
+             WHERE f.source_id = ?1 AND s.enabled = 1 AND f.path > ?2 AND f.path < ?3
                AND instr(substr(f.path, ?4), '/') = 0
              GROUP BY t.id
              ORDER BY MIN(f.path), t.id
@@ -259,9 +263,10 @@ impl Library {
              FROM track t
              JOIN track_file tf ON tf.track_id = t.id
              JOIN file f ON f.id = tf.file_id
+             JOIN source s ON s.id = f.source_id
              LEFT JOIN album a ON a.id = t.album_id
              LEFT JOIN user_state u ON u.track_uid = t.uid
-             WHERE f.source_id = ?1 AND f.path > ?2 AND f.path < ?3
+             WHERE f.source_id = ?1 AND s.enabled = 1 AND f.path > ?2 AND f.path < ?3
              GROUP BY t.id
              ORDER BY MIN(f.path), t.id
              LIMIT ?4 OFFSET ?5",
@@ -301,8 +306,9 @@ impl Library {
                 .prepare_cached(
                     "SELECT tf.track_id
                      FROM file f
+                     JOIN source s ON s.id = f.source_id
                      JOIN track_file tf ON tf.file_id = f.id
-                     WHERE f.source_id = ?1 AND f.path > ?2 AND f.path < ?3
+                     WHERE f.source_id = ?1 AND s.enabled = 1 AND f.path > ?2 AND f.path < ?3
                      GROUP BY tf.track_id
                      ORDER BY MIN(f.path), tf.track_id
                      LIMIT ?4 OFFSET ?5",

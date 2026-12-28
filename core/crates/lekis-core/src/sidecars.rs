@@ -188,7 +188,13 @@ pub(crate) async fn persist_metadata_for_track(
         .is_some();
 
     for file in files {
-        if !file.source_kind.is_filesystem() || file.path.is_empty() {
+        if !file.source_kind.is_filesystem()
+            || file.path.is_empty()
+            || file
+                .cue_path
+                .as_deref()
+                .is_some_and(|p| !p.trim().is_empty())
+        {
             continue;
         }
         let Some(path) = VfsPath::parse(&file.path) else {
@@ -249,7 +255,13 @@ pub(crate) async fn recent_enrich_misses(
     let mut skip_lyrics = false;
     let mut skip_artwork = false;
     for file in files {
-        if !file.source_kind.is_filesystem() || file.path.is_empty() {
+        if !file.source_kind.is_filesystem()
+            || file.path.is_empty()
+            || file
+                .cue_path
+                .as_deref()
+                .is_some_and(|p| !p.trim().is_empty())
+        {
             continue;
         }
         let Some(path) = VfsPath::parse(&file.path) else {
@@ -336,7 +348,13 @@ async fn persist_for_track_checked(
     let mut written_album_dirs = HashSet::new();
 
     for file in files {
-        if !file.source_kind.is_filesystem() || file.path.is_empty() {
+        if !file.source_kind.is_filesystem()
+            || file.path.is_empty()
+            || file
+                .cue_path
+                .as_deref()
+                .is_some_and(|p| !p.trim().is_empty())
+        {
             continue;
         }
         let Some(path) = VfsPath::parse(&file.path) else {

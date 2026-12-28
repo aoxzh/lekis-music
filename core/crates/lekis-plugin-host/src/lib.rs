@@ -22,14 +22,17 @@ pub use manifest::{
     AndroidNativeSpec, Capability, Compatibility, NativeSpec, PluginKind, PluginManifest,
     RuntimeKind,
 };
-pub use permission::Permissions;
+pub use permission::{
+    has_backslash_in_authority, host_matches_pattern, is_valid_network_host_pattern, Permissions,
+};
 pub use rule::{
     decode_rule_import_bundle, encode_rule_share_code, RuleRuntime, RuleSpec, RULE_SHARE_PREFIX,
 };
 pub use runtime::{JsPoolConfig, JsRuntime, PluginError, PluginRuntime};
 pub use signing::{
     canonical_manifest_bytes, find_available_updates, is_newer_semver, parse_semver,
-    verify_manifest_signature, CatalogPluginEntry, PluginUpdateInfo,
+    sha256_file_hex, verify_entry_integrity, verify_manifest_signature, verify_package_signature,
+    CatalogPluginEntry, EntryIntegrityStatus, PluginUpdateInfo,
 };
 pub use wasm::{WasmRuntime, DEFAULT_FUEL_LIMIT};
 

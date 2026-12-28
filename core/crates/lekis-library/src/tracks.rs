@@ -154,8 +154,10 @@ pub(crate) fn split_tag_genres(genre: &str) -> Vec<String> {
 fn track_order(sort: TrackSort) -> &'static str {
     match sort {
         TrackSort::Title => "t.title_sort_key, t.id",
-        TrackSort::Artist => "t.artist_line, a.title, t.disc_no, t.track_no, t.id",
-        TrackSort::Album => "a.title, t.disc_no, t.track_no, t.id",
+        TrackSort::Artist => {
+            "lekis_sort_key(t.artist_line), a.sort_title, t.disc_no, t.track_no, t.title_sort_key, t.id"
+        }
+        TrackSort::Album => "a.sort_title, t.disc_no, t.track_no, t.title_sort_key, t.id",
         TrackSort::RecentlyAdded => "t.created_at DESC, t.id DESC",
         TrackSort::MostPlayed => "COALESCE(u.play_count, 0) DESC, t.id",
         TrackSort::ReleaseYear => {
@@ -1570,6 +1572,24 @@ mod tests {
             .map(|a| a.title)
             .collect();
         assert_eq!(albums_by_mtime_with_zero[0], "Zero Mtime Album");
+
+        // TrackSort::Album uses natural sort key (`CD 2` before `CD 10`).
+        let by_album_natural: Vec<String> = lib
+            .list_track_rows(TrackQuery {
+                sort: TrackSort::Album,
+                offset: 0,
+                limit: 10,
+            })
+            .await?
+            .into_iter()
+            .filter_map(|r| r.album_title)
+            .collect();
+        let pos_cd2 = by_album_natural.iter().position(|a| a == "CD 2").unwrap();
+        let pos_cd10 = by_album_natural.iter().position(|a| a == "CD 10").unwrap();
+        assert!(
+            pos_cd2 < pos_cd10,
+            "expected CD 2 before CD 10 in TrackSort::Album, got {by_album_natural:?}"
+        );
         Ok(())
     }
 }

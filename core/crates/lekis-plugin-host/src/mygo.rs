@@ -115,6 +115,23 @@ pub(crate) fn install<'js>(ctx: &Ctx<'js>, host: &Arc<HostBridge>) -> rquickjs::
     Ok(())
 }
 
+/// Remove temporary MyGO bootstrap globals after closures have captured them.
+pub(crate) fn remove_internal_globals<'js>(ctx: &Ctx<'js>) -> rquickjs::Result<()> {
+    let globals = ctx.globals();
+    for name in [
+        "__mygo_arch",
+        "__mygo_md5",
+        "__mygo_url",
+        "__mygo_fetch_start",
+        "__mygo_fetch_poll",
+        "__mygo_fetch_forget",
+        "__mygo_exports",
+    ] {
+        let _ = globals.remove(name);
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
@@ -333,5 +350,63 @@ mod tests {
             .await
             .is_err());
         assert!(start.elapsed() < Duration::from_secs(1));
+    }
+
+    #[tokio::test]
+    async fn internal_host_globals_are_removed_and_disallowed_apis_cannot_be_bypassed() {
+        let runtime = load(
+            r#"
+            export function search() {
+                const leaked = [
+                    "__lekis_spawn",
+                    "__lekis_open_url",
+                    "__lekis_web_sign_in",
+                    "__lekis_http",
+                    "__lekis_native_call",
+                    "__lekis_native_available",
+                    "__lekis_setting_get",
+                    "__lekis_setting_set",
+                    "__lekis_storage_get",
+                    "__lekis_storage_set",
+                    "__lekis_storage_del",
+                    "__lekis_storage_keys",
+                    "__lekis_log",
+                    "__lekis_app",
+                    "__lekis_translate",
+                    "__lekis_crypto_md5",
+                    "__lekis_check_deadline",
+                    "__mygo_arch",
+                    "__mygo_md5",
+                    "__mygo_url",
+                    "__mygo_fetch_start",
+                    "__mygo_fetch_poll",
+                    "__mygo_fetch_forget",
+                    "__mygo_exports",
+                    "__mygo_pending",
+                    "__mygo_tick"
+                ].filter(name => typeof globalThis[name] !== "undefined");
+                return { tracks: [{ id: "1", name: leaked.join(",") || "clean" }] };
+            }
+            "#,
+            Duration::ZERO,
+        );
+        let result = runtime
+            .call(Capability::Search, json!({"query":"x"}))
+            .await
+            .unwrap();
+        assert_eq!(result["items"][0]["title"], "clean");
+
+        let native_runtime = load(
+            "export function stream() { return host.native.call('op', {}); }",
+            Duration::ZERO,
+        );
+        assert_eq!(
+            native_runtime
+                .call(Capability::Stream, json!({"id":"x"}))
+                .await
+                .unwrap_err()
+                .code,
+            lekis_types::ErrorCode::Unsupported
+        );
     }
 }

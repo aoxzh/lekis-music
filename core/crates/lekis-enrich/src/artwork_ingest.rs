@@ -58,7 +58,7 @@ pub async fn fetch_image(url: &str) -> Result<Vec<u8>> {
     let parsed = reqwest::Url::parse(url)
         .map_err(|e| LekisError::invalid(format!("封面地址无法解析：{e}")))?;
     let client = image_http_client()?;
-    let response = client.get(parsed).send().await.map_err(http::network)?;
+    let mut response = client.get(parsed).send().await.map_err(http::network)?;
     let status = response.status();
     if !status.is_success() {
         return Err(http::status(status.as_u16(), "下载封面"));
@@ -82,17 +82,24 @@ pub async fn fetch_image(url: &str) -> Result<Vec<u8>> {
             ));
         }
     }
-    let bytes = response.bytes().await.map_err(http::network)?;
-    if bytes.len() > MAX_IMAGE_BYTES {
-        return Err(LekisError::invalid(format!(
-            "封面太大（{} 字节），超过上限 {MAX_IMAGE_BYTES}",
-            bytes.len()
-        )));
+    let mut bytes = Vec::with_capacity(
+        response
+            .content_length()
+            .map(|n| (n as usize).min(MAX_IMAGE_BYTES))
+            .unwrap_or(0),
+    );
+    while let Some(chunk) = response.chunk().await.map_err(http::network)? {
+        if bytes.len().saturating_add(chunk.len()) > MAX_IMAGE_BYTES {
+            return Err(LekisError::invalid(format!(
+                "封面太大（超过上限 {MAX_IMAGE_BYTES} 字节）"
+            )));
+        }
+        bytes.extend_from_slice(&chunk);
     }
     if bytes.is_empty() {
         return Err(LekisError::new(ErrorCode::Decode, "封面响应为空"));
     }
-    Ok(bytes.to_vec())
+    Ok(bytes)
 }
 
 /// Bound image dimensions/allocation before decoding untrusted provider artwork.

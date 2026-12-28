@@ -120,7 +120,7 @@ pub(crate) fn scoped_query(scope: Option<TrackSourceScope>, sql: &str) -> (Strin
         SELECT t.* FROM track t WHERE EXISTS (
             SELECT 1 FROM track_file tf JOIN source s ON s.id = tf.source_id
             LEFT JOIN file f ON f.id = tf.file_id AND f.source_id = s.id
-            WHERE tf.track_id = t.id AND {predicate})
+            WHERE tf.track_id = t.id AND s.enabled = 1 AND {predicate})
         ), catalog_album AS NOT MATERIALIZED (
             SELECT a.* FROM album a WHERE EXISTS (
                 SELECT 1 FROM catalog_track t WHERE t.album_id = a.id)
@@ -139,11 +139,10 @@ pub(crate) fn query(sql: impl AsRef<str>) -> String {
         "WITH catalog_track AS NOT MATERIALIZED (
            SELECT t.* FROM track t
            WHERE (t.uid NOT LIKE 'plugin:%' AND NOT EXISTS (
-             SELECT 1 FROM track_file tf JOIN source s ON s.id = tf.source_id
-             WHERE tf.track_id = t.id AND s.kind = 'plugin'))
+             SELECT 1 FROM track_file tf WHERE tf.track_id = t.id))
            OR EXISTS (
              SELECT 1 FROM track_file tf JOIN source s ON s.id = tf.source_id
-             WHERE tf.track_id = t.id AND s.kind <> 'plugin')
+             WHERE tf.track_id = t.id AND s.kind <> 'plugin' AND s.enabled = 1)
          ), catalog_album AS NOT MATERIALIZED (
            SELECT a.* FROM album a WHERE EXISTS (
              SELECT 1 FROM catalog_track t WHERE t.album_id = a.id)
@@ -592,6 +591,67 @@ mod tests {
             Ok(())
         }).await?;
         assert_eq!(lib.track_count().await?, 3);
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn disabled_source_is_excluded_from_catalog_search_and_folders() -> Result<()> {
+        let lib = temp_library("disabled-source")?;
+        let s1 = source(&lib, SourceKind::Local, "Enabled Local").await?;
+        let s2 = source(&lib, SourceKind::Local, "Disabled Local").await?;
+
+        lib.upsert_scanned(vec![
+            ScannedFile {
+                source_id: s1,
+                path: "keep.flac".into(),
+                size: 100,
+                mtime_ms: 1,
+                tags: ScannedTags {
+                    title: "Keep Track".into(),
+                    artists: vec!["Keep Artist".into()],
+                    album: Some("Keep Album".into()),
+                    duration_ms: 1000,
+                    ..Default::default()
+                },
+            },
+            ScannedFile {
+                source_id: s2,
+                path: "hide.flac".into(),
+                size: 100,
+                mtime_ms: 1,
+                tags: ScannedTags {
+                    title: "Hidden Track".into(),
+                    artists: vec!["Hidden Artist".into()],
+                    album: Some("Hidden Album".into()),
+                    duration_ms: 1000,
+                    ..Default::default()
+                },
+            },
+        ])
+        .await?;
+
+        assert_eq!(lib.track_count().await?, 2);
+        assert_eq!(lib.folder_roots().await?.len(), 2);
+
+        let mut cfg = lib.get_source(s2).await?;
+        cfg.enabled = false;
+        lib.update_source(cfg).await?;
+
+        assert_eq!(lib.track_count().await?, 1);
+        let tracks = lib
+            .list_track_rows(TrackQuery {
+                sort: TrackSort::Title,
+                offset: 0,
+                limit: 10,
+            })
+            .await?;
+        assert_eq!(tracks.len(), 1);
+        assert_eq!(tracks[0].title, "Keep Track");
+        assert!(lib.search("Hidden", 10).await?.tracks.is_empty());
+        let roots = lib.folder_roots().await?;
+        assert_eq!(roots.len(), 1);
+        assert_eq!(roots[0].source_id, s1);
+        assert!(lib.folder_tracks(s2, "", 0, 10).await?.is_empty());
         Ok(())
     }
 }

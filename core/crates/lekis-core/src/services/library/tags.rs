@@ -134,11 +134,33 @@ impl LibraryService {
         Ok(result)
     }
 
-    /// 从备份恢复上一份原标签；成功后清除覆盖层。
+    /// 从备份恢复上一份原标签；成功后清除覆盖层并写入同步操作与侧车元数据。
     pub async fn restore_track_tags(&self, id: TrackId) -> Result<TagWriteResult> {
         let s = self.services.clone();
         let result = self
-            .run(async move { s.library.restore_track_tags(id).await })
+            .run(async move {
+                let result = s.library.restore_track_tags(id).await?;
+                if let Ok(track) = s.library.get_track(id).await {
+                    let op = sync_engine::track_overlay_op(
+                        &s.clock,
+                        &track.uid.0,
+                        "tag_overrides_json",
+                        None,
+                    );
+                    let _ = s
+                        .library
+                        .enqueue_sync_op(op.hlc.to_string(), op_json(&op)?)
+                        .await;
+                }
+                if let Err(error) = sidecars::persist_metadata_for_track(&s, id).await {
+                    tracing::debug!(
+                        target: "core::sidecars",
+                        code = %error.code.as_str(),
+                        "updating sidecar after tag restore failed"
+                    );
+                }
+                Ok(result)
+            })
             .await?;
         self.emit_library_changed();
         Ok(result)

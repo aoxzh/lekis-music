@@ -1423,6 +1423,7 @@ async fn plugin_manager_wires_artwork_scrobble_metadata_playlist_import_and_open
                 name: "Luna",
                 imageUrl: "https://cdn.example.com/artist.jpg",
                 tracks: [{ id: "a1", title: "Phase 1", artists: ["Luna"], durationMs: 120000 }],
+                albums: [{ id: "alb-1", title: "Full Moon", artists: ["Luna"], year: 2025, artworkUrl: "https://cdn.example.com/album.jpg" }],
             };
         }
         "#,
@@ -1532,7 +1533,140 @@ async fn plugin_manager_wires_artwork_scrobble_metadata_playlist_import_and_open
         art_detail.image_url.as_deref(),
         Some("https://cdn.example.com/artist.jpg")
     );
+    assert_eq!(art_detail.albums.len(), 1);
+    assert_eq!(art_detail.albums[0].id, "alb-1");
+    assert_eq!(art_detail.albums[0].title, "Full Moon");
+    assert_eq!(
+        art_detail.albums[0].artwork_url.as_deref(),
+        Some("https://cdn.example.com/album.jpg")
+    );
 
     let _ = fs::remove_dir_all(root);
     Ok(())
+}
+
+#[tokio::test]
+async fn password_settings_use_credential_store_and_migrate_legacy_kv() -> Result<()> {
+    let root = test_root("password-creds");
+    let source = root.join("source");
+    write_plugin(&source, "dev.lekis.test.secret");
+    let library = Library::open(&root.join("library.sqlite"))?;
+    let creds = Arc::new(crate::MemoryCredentialStore::default());
+    let manager = PluginManager::new(&root, library.clone()).with_credentials(creds.clone());
+    manager.install(&source).await?;
+
+    // Writing a password setting stores it in CredentialStore and NOT in SQLite kv.
+    manager
+        .set_setting("dev.lekis.test.secret", "apiKey", "secret-token-1")
+        .await?;
+    let kv_key = "plugin.setting.dev.lekis.test.secret.apiKey";
+    assert_eq!(library.get_setting(kv_key).await?, None);
+    assert_eq!(
+        crate::CredentialStore::get(creds.as_ref(), kv_key).as_deref(),
+        Some("\"secret-token-1\"")
+    );
+
+    // Simulate a legacy plaintext SQLite kv entry and verify read migration.
+    crate::CredentialStore::delete(creds.as_ref(), kv_key)?;
+    library.set_setting(kv_key, "\"legacy-secret\"").await?;
+    let settings = manager.settings("dev.lekis.test.secret").await?;
+    let api_key = settings.iter().find(|s| s.key == "apiKey").unwrap();
+    assert!(api_key.has_value);
+    assert!(api_key.value.is_none());
+    assert_eq!(library.get_setting(kv_key).await?, None);
+    assert_eq!(
+        crate::CredentialStore::get(creds.as_ref(), kv_key).as_deref(),
+        Some("\"legacy-secret\"")
+    );
+
+    // Removing the plugin clears its secrets from CredentialStore too.
+    manager.remove("dev.lekis.test.secret").await?;
+    assert_eq!(crate::CredentialStore::get(creds.as_ref(), kv_key), None);
+
+    let _ = fs::remove_dir_all(root);
+    Ok(())
+}
+
+#[tokio::test]
+async fn signature_status_distinguishes_self_signed_from_trusted_and_catches_entry_tampering(
+) -> Result<()> {
+    use base64::Engine as _;
+    use ring::rand::SystemRandom;
+    use ring::signature::{Ed25519KeyPair, KeyPair as _};
+
+    let rng = SystemRandom::new();
+    let pkcs8 = Ed25519KeyPair::generate_pkcs8(&rng).unwrap();
+    let kp = Ed25519KeyPair::from_pkcs8(pkcs8.as_ref()).unwrap();
+    let pub_b64 = base64::engine::general_purpose::STANDARD.encode(kp.public_key().as_ref());
+
+    let root = test_root("signed-plugin");
+    let pkg = root.join("pkg");
+    fs::create_dir_all(&pkg)?;
+    let entry_code = "export function lyrics() { return { format: 'lrc', content: '[00:01.00]Hello', translation: '[00:01.00]你好' }; }\n";
+    fs::write(pkg.join("index.js"), entry_code)?;
+    let entry_sha256 = lekis_plugin_host::sha256_file_hex(&pkg.join("index.js"))?;
+
+    let unsigned_manifest = serde_json::json!({
+        "id": "dev.lekis.test.signed",
+        "name": "Signed Plugin",
+        "version": "1.0.0",
+        "apiVersion": "1.3",
+        "minAppVersion": "0.1.0",
+        "runtime": "js",
+        "entry": "index.js",
+        "entrySha256": entry_sha256,
+        "kinds": ["lyrics"],
+        "permissions": { "network": ["example.com"] },
+        "publicKey": pub_b64,
+    });
+    let canonical = lekis_plugin_host::canonical_manifest_bytes(&unsigned_manifest.to_string())?;
+    let sig_b64 = base64::engine::general_purpose::STANDARD.encode(kp.sign(&canonical).as_ref());
+    let mut signed_manifest = unsigned_manifest;
+    signed_manifest["signature"] = serde_json::Value::String(sig_b64);
+    fs::write(pkg.join("plugin.json"), signed_manifest.to_string())?;
+
+    let (library, manager) = open_manager(&root);
+    let installed = manager.install(&pkg).await?;
+    // Without host-pinned trusted keys, an embedded self-signed key must NOT be reported as "signed_valid".
+    assert_eq!(installed.signature_status, "self_signed");
+
+    // With host-pinned trusted publisher key, the same valid package is "signed_valid".
+    let trusted_mgr =
+        PluginManager::new(&root, library.clone()).with_trusted_public_keys(vec![pub_b64.clone()]);
+    let listed = trusted_mgr.list().await?;
+    assert_eq!(listed[0].signature_status, "signed_valid");
+    assert!(trusted_mgr.verify_manifest_signature("dev.lekis.test.signed", &pub_b64)?);
+
+    // Tampering with index.js on disk invalidates signature status AND blocks execution.
+    fs::write(
+        root.join("plugins/dev.lekis.test.signed/index.js"),
+        b"export function lyrics() { return { format: 'plain', content: 'pwned' }; }\n",
+    )?;
+    let tampered_list = trusted_mgr.list().await?;
+    assert_eq!(tampered_list[0].signature_status, "signed_invalid");
+    assert!(!trusted_mgr.verify_manifest_signature("dev.lekis.test.signed", &pub_b64)?);
+    assert!(trusted_mgr
+        .call(
+            "dev.lekis.test.signed",
+            Capability::Lyrics,
+            serde_json::json!({"track":{"title":"t","artists":["a"]}})
+        )
+        .await
+        .is_err());
+
+    let _ = fs::remove_dir_all(root);
+    Ok(())
+}
+
+#[test]
+fn plugin_lyrics_translation_merges_with_primary_lrc() {
+    let merged = lyrics::merge_plugin_lyrics_translation(
+        lekis_types::LyricsFormat::Lrc,
+        "[00:01.00]Hello\n[00:05.50]World",
+        "[00:01.000]你好\n[00:05.500]世界",
+    );
+    assert_eq!(
+        merged,
+        "[00:01.00]Hello\n[00:01.00]你好\n[00:05.50]World\n[00:05.50]世界"
+    );
 }

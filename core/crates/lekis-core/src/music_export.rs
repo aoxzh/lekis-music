@@ -170,6 +170,16 @@ async fn export_track(
         if !file.source_kind.is_filesystem() || file.path.is_empty() {
             continue;
         }
+        if file
+            .cue_path
+            .as_deref()
+            .is_some_and(|p| !p.trim().is_empty())
+            || file.start_ms > 0
+            || file.end_ms.is_some()
+        {
+            last_error = LekisError::unsupported("暂不支持直接导出 CUE 整轨虚拟分轨");
+            continue;
+        }
         let Some(path) = VfsPath::parse(&file.path) else {
             continue;
         };

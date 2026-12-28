@@ -1,22 +1,40 @@
 // Clean-room implementation of documented MyGO host contracts.
 (() => {
   "use strict";
+  const _storageGet = globalThis.__lekis_storage_get;
+  const _storageSet = globalThis.__lekis_storage_set;
+  const _storageDel = globalThis.__lekis_storage_del;
+  const _mygoArch = globalThis.__mygo_arch;
+  const _mygoMd5 = globalThis.__mygo_md5;
+  const _mygoUrl = globalThis.__mygo_url;
+  const _mygoFetchStart = globalThis.__mygo_fetch_start;
+  const _mygoFetchPoll = globalThis.__mygo_fetch_poll;
+  const _mygoFetchForget = globalThis.__mygo_fetch_forget;
+
   const unsupported = name => { throw new PluginError("unsupported", `MyGO ${name} is not supported by Lekis`); };
   host.platform = host.app.platform === "macos" ? "darwin" : host.app.platform;
-  host.arch = globalThis.__mygo_arch;
+  host.arch = _mygoArch;
   host.language = () => host.app.locale;
+  host.native = {
+    get available() { return false; },
+    call() { unsupported("native extensions"); },
+  };
+  host.http = {
+    request() { unsupported("host.http"); },
+    get() { unsupported("host.http"); },
+  };
   host.spawn = () => unsupported("background process handles");
   for (const name of ["dir", "dataDir"]) Object.defineProperty(host, name, { get: () => unsupported("filesystem paths") });
   for (const name of ["openURL", "signInPrompt", "waitForRedirect", "webSignIn", "removeDataDir"]) host[name] = () => unsupported(name);
   host.storage = {
     get(key) {
-      const value = __lekis_storage_get(String(key));
+      const value = _storageGet(String(key));
       return value === undefined ? null : JSON.parse(value);
     },
-    set(key, value) { __lekis_storage_set(String(key), JSON.stringify(value)); },
-    remove(key) { __lekis_storage_del(String(key)); },
+    set(key, value) { _storageSet(String(key), JSON.stringify(value)); },
+    remove(key) { _storageDel(String(key)); },
   };
-  host.crypto = { md5: text => __mygo_md5(String(text)), aesEcbEncrypt: () => unsupported("AES-ECB") };
+  host.crypto = { md5: text => _mygoMd5(String(text)), aesEcbEncrypt: () => unsupported("AES-ECB") };
   const nativeSetting = host.setting;
   host.setting = key => {
     const value = nativeSetting(key);
@@ -67,17 +85,17 @@
   }
   class URL {
     constructor(input, base) {
-      this._parts = JSON.parse(__mygo_url(String(input), base === undefined ? undefined : String(base)));
+      this._parts = JSON.parse(_mygoUrl(String(input), base === undefined ? undefined : String(base)));
       this._params = new URLSearchParams(this._parts.search);
       this._params._change = () => { this.search = this._params.toString(); };
     }
     get href() { return this._parts.href; }
-    set href(value) { this._parts = JSON.parse(__mygo_url(String(value))); this._params = new URLSearchParams(this._parts.search); this._params._change = () => { this.search = this._params.toString(); }; }
+    set href(value) { this._parts = JSON.parse(_mygoUrl(String(value))); this._params = new URLSearchParams(this._parts.search); this._params._change = () => { this.search = this._params.toString(); }; }
     get searchParams() { return this._params; }
     get search() { return this._parts.search; }
     set search(value) {
       value = String(value).replace(/^\?/, "");
-      const old = this._parts; this._parts = JSON.parse(__mygo_url(old.href.split(/[?#]/)[0] + (value ? `?${value}` : "") + old.hash));
+      const old = this._parts; this._parts = JSON.parse(_mygoUrl(old.href.split(/[?#]/)[0] + (value ? `?${value}` : "") + old.hash));
       this._params._pairs = new URLSearchParams(value)._pairs;
     }
     toString() { return this.href; }
@@ -114,16 +132,16 @@
   globalThis.fetch = (input, options = {}) => new Promise((resolve, reject) => {
     if (options.signal?.aborted) { reject(options.signal.reason); return; }
     if (options.body !== undefined && typeof options.body !== "string") { reject(new PluginError("unsupported", "Only text fetch bodies are supported")); return; }
-    const id = __mygo_fetch_start(JSON.stringify({ url: String(input), method: options.method || "GET", headers: Object.fromEntries(new Headers(options.headers)), body: options.body, redirect: options.redirect, timeoutMs: options.timeoutMs }));
+    const id = _mygoFetchStart(JSON.stringify({ url: String(input), method: options.method || "GET", headers: Object.fromEntries(new Headers(options.headers)), body: options.body, redirect: options.redirect, timeoutMs: options.timeoutMs }));
     requests.set(id, { resolve, reject, signal: options.signal });
   });
-  globalThis.__mygo_pending = () => timers.size > 0 || requests.size > 0;
-  globalThis.__mygo_tick = () => {
+  const pending = () => timers.size > 0 || requests.size > 0;
+  const tick = () => {
     const now = Date.now();
     for (const [id, timer] of Array.from(timers)) if (timer.at <= now && timers.has(id)) { timers.delete(id); timer.callback(...timer.args); }
     for (const [id, request] of requests) {
-      if (request.signal?.aborted) { requests.delete(id); __mygo_fetch_forget(id); request.reject(request.signal.reason); continue; }
-      const value = __mygo_fetch_poll(id);
+      if (request.signal?.aborted) { requests.delete(id); _mygoFetchForget(id); request.reject(request.signal.reason); continue; }
+      const value = _mygoFetchPoll(id);
       if (value === undefined) continue;
       requests.delete(id);
       const envelope = JSON.parse(value);
@@ -135,4 +153,5 @@
     }
   };
   Object.assign(globalThis, { Headers, URLSearchParams, URL, AbortController, AbortSignal });
+  return { pending, tick };
 })();

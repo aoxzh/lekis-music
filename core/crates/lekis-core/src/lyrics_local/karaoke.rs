@@ -22,11 +22,14 @@ pub(super) enum Format {
 
 impl Format {
     pub(super) fn from_ext(ext: &str) -> Option<Self> {
-        match ext {
-            "qrc" | "QRC" => Some(Self::Qrc),
-            "yrc" | "YRC" => Some(Self::Yrc),
-            "krc" | "KRC" => Some(Self::Krc),
-            _ => None,
+        if ext.eq_ignore_ascii_case("qrc") {
+            Some(Self::Qrc)
+        } else if ext.eq_ignore_ascii_case("yrc") {
+            Some(Self::Yrc)
+        } else if ext.eq_ignore_ascii_case("krc") {
+            Some(Self::Krc)
+        } else {
+            None
         }
     }
 }

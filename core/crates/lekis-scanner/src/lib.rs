@@ -603,6 +603,32 @@ impl Scanner {
             if cue_file.size == 0 || cue_file.size > cue::MAX_CUE_BYTES {
                 continue;
             }
+            let dir = parent_dir(cue_file.path.as_str());
+            let Some(candidates) = by_dir.get(dir) else {
+                continue;
+            };
+            // 增量复用：若 .cue 与关联音频文件的 (size, mtime_ms) 均未变化，跳过 VFS 读取与重入库。
+            let dir_audio: Vec<(String, u64, i64)> = candidates
+                .iter()
+                .map(|f| (f.path.as_str().to_string(), f.size, f.mtime_ms))
+                .collect();
+            if let Ok(Some(reused_audio_paths)) = self
+                .library
+                .touch_cue_sheet_if_unchanged(
+                    source_id,
+                    cue_file.path.as_str().to_string(),
+                    cue_file.size,
+                    cue_file.mtime_ms,
+                    dir_audio,
+                )
+                .await
+            {
+                for audio_path in reused_audio_paths {
+                    covered.insert(audio_path);
+                }
+                continue;
+            }
+
             let raw = match vfs.read_range(&cue_file.path, 0..cue_file.size).await {
                 Ok(bytes) => bytes,
                 Err(e) => {
@@ -619,10 +645,6 @@ impl Scanner {
                 }
             };
 
-            let dir = parent_dir(cue_file.path.as_str());
-            let Some(candidates) = by_dir.get(dir) else {
-                continue;
-            };
             let candidate_paths: Vec<lekis_vfs::VfsPath> =
                 candidates.iter().map(|f| f.path.clone()).collect();
             let unique_refs: std::collections::HashSet<&str> = parsed
@@ -653,6 +675,8 @@ impl Scanner {
                 }
             }
 
+            let mut cue_upserted_any = false;
+            let mut cue_had_error = false;
             for (audio_path_str, (audio_file, entries)) in grouped {
                 // 只有该音频文件被拆成多首（或明确由 CUE 声明），才覆盖原整轨。
                 let base_tags = self.read_tags(vfs, audio_file).await.ok();
@@ -735,8 +759,10 @@ impl Scanner {
                         report.added += stats.added;
                         report.updated += stats.updated;
                         covered.insert(audio_path_str);
+                        cue_upserted_any = true;
                     }
                     Err(e) => {
+                        cue_had_error = true;
                         tracing::warn!(
                             target: "scanner::cue",
                             cue = %cue_file.path,
@@ -746,6 +772,17 @@ impl Scanner {
                         );
                     }
                 }
+            }
+            if cue_upserted_any && !cue_had_error {
+                let _ = self
+                    .library
+                    .record_cue_fingerprint(
+                        source_id,
+                        cue_file.path.as_str().to_string(),
+                        cue_file.size,
+                        cue_file.mtime_ms,
+                    )
+                    .await;
             }
         }
         covered

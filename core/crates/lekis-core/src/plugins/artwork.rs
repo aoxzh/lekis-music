@@ -21,12 +21,19 @@ struct ArtworkReference {
 }
 
 fn permitted_url(permissions: &Permissions, raw: &str) -> Result<url::Url> {
-    if raw.len() > 8192 || !permissions.allows_url(raw) {
+    let trimmed = raw.trim();
+    if trimmed.len() > 8192
+        || lekis_plugin_host::has_backslash_in_authority(trimmed)
+        || !permissions.allows_url(trimmed)
+    {
         return Err(LekisError::unsupported("封面地址超出插件声明的网络权限"));
     }
-    let url = url::Url::parse(raw).map_err(|_| LekisError::invalid("封面地址无效"))?;
+    let url = url::Url::parse(trimmed).map_err(|_| LekisError::invalid("封面地址无效"))?;
     if !url.username().is_empty() || url.password().is_some() {
         return Err(LekisError::unsupported("封面地址不能包含登录凭据"));
+    }
+    if !permissions.allows_url(url.as_str()) {
+        return Err(LekisError::unsupported("封面地址超出插件声明的网络权限"));
     }
     Ok(url)
 }

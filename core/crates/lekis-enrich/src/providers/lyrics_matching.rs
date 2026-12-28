@@ -528,19 +528,26 @@ fn confidence_direct(hint: &TrackHint, matched: &TrackHint) -> Option<f32> {
 
 pub(super) fn has_synced_hit(candidates: &[super::Candidate<super::LyricsPayload>]) -> bool {
     candidates.iter().any(|c| {
-        c.payload.format == LyricsFormat::Lrc
+        c.payload.format != LyricsFormat::Plain
             && c.provider_confidence >= super::super::AUTO_APPLY_THRESHOLD
     })
 }
 
 pub(super) fn sort(candidates: &mut Vec<super::Candidate<super::LyricsPayload>>) {
     candidates.sort_by(|a, b| {
-        // Strong synced lyrics precede a plain fallback. A low-confidence synced
-        // candidate must not hide a reliable plain transcription of the right song.
+        // Strong synced lyrics (TTML > EnhancedLrc > Lrc) precede a plain fallback.
+        // A low-confidence synced candidate must not hide a reliable plain transcription of the right song.
         let rank = |c: &super::Candidate<super::LyricsPayload>| {
+            let format_tier = match c.payload.format {
+                LyricsFormat::Ttml => 3u8,
+                LyricsFormat::EnhancedLrc => 2u8,
+                LyricsFormat::Lrc => 1u8,
+                LyricsFormat::Plain => 0u8,
+            };
             (
                 c.provider_confidence >= super::super::AUTO_APPLY_THRESHOLD,
-                c.payload.format == LyricsFormat::Lrc,
+                format_tier > 0,
+                format_tier,
             )
         };
         rank(b)

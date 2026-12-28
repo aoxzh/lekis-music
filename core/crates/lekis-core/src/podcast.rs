@@ -34,6 +34,15 @@ const FEED_TIMEOUT: Duration = Duration::from_secs(30);
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(8);
 /// RSS 最大体积。
 const MAX_FEED_BYTES: usize = 32 * 1024 * 1024;
+/// 单集离线下载最大体积（1 GiB）。
+const MAX_EPISODE_BYTES: u64 = 1024 * 1024 * 1024;
+/// 单集离线下载流式空闲超时。
+const DOWNLOAD_IDLE_TIMEOUT: Duration = Duration::from_secs(30);
+/// 外部 JSON 章节请求超时与体积上限。
+const CHAPTERS_TIMEOUT: Duration = Duration::from_secs(15);
+const MAX_CHAPTERS_BYTES: usize = 2 * 1024 * 1024;
+/// 单集时长上限（1000 小时），防止异常/无穷大 `itunes:duration` 导致溢出。
+const MAX_DURATION_MS: u64 = 1_000 * 3_600 * 1_000;
 /// 简介最多保留多少字符。
 const MAX_DESCRIPTION_CHARS: usize = 4000;
 /// 用户代理（部分托管平台拒绝空 UA）。
@@ -101,12 +110,63 @@ fn fnv1a_hex(input: &str) -> String {
     format!("{hash:016x}")
 }
 
-fn podcast_chapters_key(guid: &str) -> String {
-    format!("podcast.chapters.{}", fnv1a_hex(guid))
+fn podcast_chapters_key(podcast_id: PodcastId, guid: &str) -> String {
+    format!("podcast.chapters.{}.{}", podcast_id.0, fnv1a_hex(guid))
 }
 
-fn podcast_chapters_url_key(guid: &str) -> String {
-    format!("podcast.chapters_url.{}", fnv1a_hex(guid))
+fn podcast_chapters_url_key(podcast_id: PodcastId, guid: &str) -> String {
+    format!("podcast.chapters_url.{}.{}", podcast_id.0, fnv1a_hex(guid))
+}
+
+/// 等待当前播客单集停止/切歌后再自动删除离线文件的队列（避免在 Windows 播放中直接 unlink 导致文件锁孤儿）。
+static PENDING_AUTO_DELETE: std::sync::LazyLock<
+    std::sync::Mutex<std::collections::HashSet<PodcastEpisodeId>>,
+> = std::sync::LazyLock::new(|| std::sync::Mutex::new(std::collections::HashSet::new()));
+
+fn schedule_pending_auto_delete(id: PodcastEpisodeId) {
+    if let Ok(mut set) = PENDING_AUTO_DELETE.lock() {
+        set.insert(id);
+    }
+}
+
+fn cancel_pending_auto_delete(id: PodcastEpisodeId) {
+    if let Ok(mut set) = PENDING_AUTO_DELETE.lock() {
+        set.remove(&id);
+    }
+}
+
+fn snapshot_pending_auto_deletes(
+    active_episode: Option<PodcastEpisodeId>,
+    active_released: bool,
+) -> Vec<PodcastEpisodeId> {
+    let Ok(set) = PENDING_AUTO_DELETE.lock() else {
+        return Vec::new();
+    };
+    set.iter()
+        .copied()
+        .filter(|id| active_released || Some(*id) != active_episode)
+        .collect()
+}
+
+/// 临时 `.part` 下载文件守卫：任务被取消或提前返回时自动删除残余文件。
+struct PartFileGuard(Option<std::path::PathBuf>);
+
+impl PartFileGuard {
+    fn new(path: std::path::PathBuf) -> Self {
+        Self(Some(path))
+    }
+
+    fn disarm(&mut self) {
+        self.0 = None;
+    }
+}
+
+impl Drop for PartFileGuard {
+    fn drop(&mut self) {
+        if let Some(path) = self.0.take() {
+            let _ = std::fs::remove_file(path);
+        }
+    }
 }
 
 /// 解析后的 RSS。
@@ -271,6 +331,11 @@ impl PodcastClient {
                 format!("request {url} returned HTTP {status}"),
             ));
         }
+        let content_type_charset = response
+            .headers()
+            .get(reqwest::header::CONTENT_TYPE)
+            .and_then(|v| v.to_str().ok())
+            .and_then(extract_http_charset);
         if response
             .content_length()
             .is_some_and(|len| len as usize > MAX_FEED_BYTES)
@@ -278,9 +343,9 @@ impl PodcastClient {
             return Err(LekisError::invalid(format!("{url} is too large")));
         }
         let mut body = Vec::new();
-        while let Some(chunk) = response
-            .chunk()
+        while let Some(chunk) = tokio::time::timeout(timeout, response.chunk())
             .await
+            .map_err(|_| LekisError::new(ErrorCode::Network, format!("read {url} timed out")))?
             .map_err(|e| LekisError::new(ErrorCode::Network, format!("read {url} failed: {e}")))?
         {
             if body.len() + chunk.len() > MAX_FEED_BYTES {
@@ -288,8 +353,69 @@ impl PodcastClient {
             }
             body.extend_from_slice(&chunk);
         }
-        Ok(String::from_utf8_lossy(&body).into_owned())
+        Ok(decode_text_bytes(&body, content_type_charset.as_deref()))
     }
+}
+
+/// 从 `Content-Type: application/xml; charset=Shift_JIS` 中提取 `charset` 参数。
+fn extract_http_charset(content_type: &str) -> Option<String> {
+    for part in content_type.split(';').skip(1) {
+        let trimmed = part.trim();
+        if let Some((k, v)) = trimmed.split_once('=') {
+            if k.trim().eq_ignore_ascii_case("charset") {
+                let cleaned = v.trim().trim_matches('"').trim_matches('\'').trim();
+                if !cleaned.is_empty() {
+                    return Some(cleaned.to_string());
+                }
+            }
+        }
+    }
+    None
+}
+
+/// 从 XML 头部 `<?xml version="1.0" encoding="..."?>` 中提取编码声明。
+fn extract_xml_prolog_encoding(bytes: &[u8]) -> Option<String> {
+    let prefix = &bytes[..bytes.len().min(256)];
+    let text = String::from_utf8_lossy(prefix);
+    let trimmed = text.trim_start_matches('\u{feff}').trim_start();
+    let prolog_end = trimmed.find("?>")?;
+    let prolog = &trimmed[..prolog_end];
+    if !prolog.starts_with("<?xml") {
+        return None;
+    }
+    let lower = prolog.to_ascii_lowercase();
+    let idx = lower.find("encoding")?;
+    let after = prolog[idx + "encoding".len()..].trim_start();
+    let after = after.strip_prefix('=')?.trim_start();
+    let quote = after.chars().next()?;
+    if quote != '"' && quote != '\'' {
+        return None;
+    }
+    let rest = &after[1..];
+    let end = rest.find(quote)?;
+    let enc = rest[..end].trim();
+    (!enc.is_empty()).then(|| enc.to_string())
+}
+
+/// 按 BOM、HTTP `Content-Type` 或 XML `encoding="..."` 解码可能非 UTF-8 的 RSS/Atom 文本。
+fn decode_text_bytes(bytes: &[u8], http_charset: Option<&str>) -> String {
+    if let Some((enc, bom_len)) = encoding_rs::Encoding::for_bom(bytes) {
+        let (decoded, _, _) = enc.decode(&bytes[bom_len..]);
+        return decoded.into_owned();
+    }
+    let declared = http_charset
+        .map(str::to_string)
+        .or_else(|| extract_xml_prolog_encoding(bytes));
+    if let Some(label) = declared {
+        if let Some(enc) = encoding_rs::Encoding::for_label(label.as_bytes()) {
+            let (decoded, _, _) = enc.decode(bytes);
+            return decoded.into_owned();
+        }
+    }
+    if let Ok(utf8) = std::str::from_utf8(bytes) {
+        return utf8.to_string();
+    }
+    String::from_utf8_lossy(bytes).into_owned()
 }
 
 fn clean_country(country: &str) -> Option<String> {
@@ -963,12 +1089,19 @@ pub fn parse_duration_ms(raw: &str) -> Option<u64> {
     let mut total = 0f64;
     for part in &parts {
         let value: f64 = part.trim().parse().ok()?;
-        if value.is_nan() || value < 0.0 {
+        if !value.is_finite() || value < 0.0 {
             return None;
         }
         total = total * 60.0 + value;
+        if !total.is_finite() {
+            return None;
+        }
     }
-    Some((total * 1000.0).round() as u64)
+    let ms = (total * 1000.0).round();
+    if !ms.is_finite() || ms < 0.0 || ms > MAX_DURATION_MS as f64 {
+        return None;
+    }
+    Some(ms as u64)
 }
 
 /// RSS `pubDate`（RFC 822 / 2822，宽松）或 ISO 8601 / RFC 3339。返回 Unix 毫秒。
@@ -1118,30 +1251,53 @@ fn format_date(ms: i64) -> String {
 }
 
 /// 简介里的 HTML → 纯文本：块级标签换行，其余标签去掉，常见实体解码，空白折叠。
+///
+/// 仅当 `<` 后紧跟合法 HTML 标签/注释起始字符且存在配对 `>` 时才当作标签剥离，
+/// 避免把标题或文案中的 `"A < B"`、`"C++ <3"` 误截断。
 pub fn html_to_text(html: &str) -> String {
     let mut out = String::with_capacity(html.len());
     let mut chars = html.chars().peekable();
     while let Some(c) = chars.next() {
         if c == '<' {
-            let mut tag = String::new();
-            for t in chars.by_ref() {
-                if t == '>' {
-                    break;
+            let looks_like_tag_start = chars
+                .peek()
+                .is_some_and(|next| next.is_ascii_alphabetic() || matches!(next, '/' | '!' | '?'));
+            if looks_like_tag_start {
+                let mut probe = chars.clone();
+                let mut tag = String::new();
+                let mut found_close = false;
+                for t in probe.by_ref() {
+                    if t == '>' {
+                        found_close = true;
+                        break;
+                    }
+                    // 非注释标签内再次出现 `<` 说明前面的 `<` 并非标签。
+                    if t == '<' && !tag.starts_with("!--") {
+                        break;
+                    }
+                    tag.push(t);
+                    if tag.len() > 4096 {
+                        break;
+                    }
                 }
-                tag.push(t);
+                if found_close {
+                    chars = probe;
+                    let name = tag
+                        .trim_start_matches('/')
+                        .split(|ch: char| ch.is_whitespace() || ch == '/')
+                        .next()
+                        .unwrap_or("")
+                        .to_ascii_lowercase();
+                    if matches!(
+                        name.as_str(),
+                        "br" | "p" | "div" | "li" | "ul" | "ol" | "h1" | "h2" | "h3" | "h4" | "tr"
+                    ) {
+                        out.push('\n');
+                    }
+                    continue;
+                }
             }
-            let name = tag
-                .trim_start_matches('/')
-                .split(|ch: char| ch.is_whitespace() || ch == '/')
-                .next()
-                .unwrap_or("")
-                .to_ascii_lowercase();
-            if matches!(
-                name.as_str(),
-                "br" | "p" | "div" | "li" | "ul" | "ol" | "h1" | "h2" | "h3" | "h4" | "tr"
-            ) {
-                out.push('\n');
-            }
+            out.push('<');
             continue;
         }
         if c == '&' {
@@ -1428,8 +1584,8 @@ pub(crate) fn episode_track_row(episode: &PodcastEpisode) -> TrackRow {
 /// 根据当前进度判断是否算「听完」。
 pub(crate) fn is_finished(position_ms: u64, duration_ms: u64) -> bool {
     duration_ms > 0
-        && (position_ms + PLAYED_REMAINING_MS >= duration_ms
-            || position_ms * 100 >= duration_ms * 97)
+        && (position_ms.saturating_add(PLAYED_REMAINING_MS) >= duration_ms
+            || u128::from(position_ms) * 100 >= u128::from(duration_ms) * 97)
 }
 
 // ---------------------------------------------------------------------------
@@ -1632,9 +1788,11 @@ impl LekisCore {
             .run(async move {
                 let start = (start as usize).min(episodes.len() - 1);
                 let first = s.library.podcast_episode(episodes[start]).await?;
+                cancel_pending_auto_delete(first.id);
                 let resume = if first.played { 0 } else { first.position_ms };
+                let played_flag = if first.played { Some(false) } else { None };
                 s.library
-                    .podcast_update_progress(first.id, resume, None, now_ms())
+                    .podcast_update_progress(first.id, resume, played_flag, now_ms())
                     .await?;
                 let tracks: Vec<TrackId> = episodes.iter().map(|id| id.track_id()).collect();
                 Ok((tracks, start, resume))
@@ -1698,25 +1856,51 @@ impl LekisCore {
         let s = self.services.clone();
         self.run(async move {
             let ep = s.library.podcast_episode(episode_id).await?;
-            let key = podcast_chapters_key(&ep.guid);
+            let key = podcast_chapters_key(ep.podcast_id, &ep.guid);
             if let Ok(Some(raw)) = s.library.get_setting(&key).await {
                 if let Ok(list) = serde_json::from_str::<Vec<PodcastChapter>>(&raw) {
                     return Ok(list);
                 }
             }
-            let url_key = podcast_chapters_url_key(&ep.guid);
+            let url_key = podcast_chapters_url_key(ep.podcast_id, &ep.guid);
             let Some(url) = s.library.get_setting(&url_key).await.ok().flatten() else {
                 return Ok(Vec::new());
             };
-            let resp = s.podcast.client.get(&url).send().await.map_err(|e| {
+            let url = validate_http_url(&url)?;
+            let mut resp = tokio::time::timeout(
+                CHAPTERS_TIMEOUT,
+                s.podcast.client.get(&url).timeout(CHAPTERS_TIMEOUT).send(),
+            )
+            .await
+            .map_err(|_| LekisError::new(ErrorCode::Network, "fetch podcast chapters timed out"))?
+            .map_err(|e| {
                 LekisError::new(ErrorCode::Network, format!("fetch podcast chapters: {e}"))
             })?;
             if !resp.status().is_success() {
                 return Ok(Vec::new());
             }
-            let body = resp.text().await.map_err(|e| {
-                LekisError::new(ErrorCode::Network, format!("read podcast chapters: {e}"))
-            })?;
+            if resp
+                .content_length()
+                .is_some_and(|len| len > MAX_CHAPTERS_BYTES as u64)
+            {
+                return Err(LekisError::invalid("podcast chapters file is too large"));
+            }
+            let mut bytes = Vec::new();
+            while let Some(chunk) = tokio::time::timeout(CHAPTERS_TIMEOUT, resp.chunk())
+                .await
+                .map_err(|_| {
+                    LekisError::new(ErrorCode::Network, "read podcast chapters timed out")
+                })?
+                .map_err(|e| {
+                    LekisError::new(ErrorCode::Network, format!("read podcast chapters: {e}"))
+                })?
+            {
+                if bytes.len() + chunk.len() > MAX_CHAPTERS_BYTES {
+                    return Err(LekisError::invalid("podcast chapters file is too large"));
+                }
+                bytes.extend_from_slice(&chunk);
+            }
+            let body = String::from_utf8_lossy(&bytes);
             #[derive(Deserialize)]
             struct JsonChaptersDoc {
                 #[serde(default)]
@@ -1739,7 +1923,10 @@ impl LekisCore {
                 .chapters
                 .into_iter()
                 .filter(|c| {
-                    !c.title.trim().is_empty() && c.start_time.is_finite() && c.start_time >= 0.0
+                    !c.title.trim().is_empty()
+                        && c.start_time.is_finite()
+                        && c.start_time >= 0.0
+                        && c.start_time * 1_000.0 <= MAX_DURATION_MS as f64
                 })
                 .map(|c| PodcastChapter {
                     start_ms: (c.start_time * 1_000.0) as u64,
@@ -1762,6 +1949,7 @@ impl LekisCore {
         let s = self.services.clone();
         let path = self
             .run(async move {
+                cancel_pending_auto_delete(episode_id);
                 let ep = s.library.podcast_episode(episode_id).await?;
                 let dir = s.config.data_dir.join("podcast_offline");
                 tokio::fs::create_dir_all(&dir).await?;
@@ -1786,90 +1974,120 @@ impl LekisCore {
                     .unwrap_or_else(|| "mp3".to_string());
                 let final_path = dir.join(format!("ep-{}.{}", episode_id.0, ext));
                 let part_path = dir.join(format!("ep-{}.{}.part", episode_id.0, now_ms()));
+                let mut part_guard = PartFileGuard::new(part_path.clone());
 
-                let mut resp = s
-                    .podcast
-                    .client
-                    .get(&ep.audio_url)
-                    .send()
-                    .await
-                    .map_err(|e| {
-                        LekisError::new(
-                            ErrorCode::Network,
-                            format!("podcast download: {}", e.without_url()),
-                        )
-                    })?;
-                let expected_len = lekis_playback::decode::url_source::validate_audio_response_headers(
-                    resp.status(),
-                    resp.headers(),
-                    true,
-                )?;
+                let mut resp = tokio::time::timeout(
+                    DOWNLOAD_IDLE_TIMEOUT,
+                    s.podcast.client.get(&ep.audio_url).send(),
+                )
+                .await
+                .map_err(|_| {
+                    LekisError::new(ErrorCode::Network, "podcast download request timed out")
+                })?
+                .map_err(|e| {
+                    LekisError::new(
+                        ErrorCode::Network,
+                        format!("podcast download: {}", e.without_url()),
+                    )
+                })?;
+                let expected_len =
+                    lekis_playback::decode::url_source::validate_audio_response_headers(
+                        resp.status(),
+                        resp.headers(),
+                        true,
+                    )?;
+                if expected_len.is_some_and(|n| n > MAX_EPISODE_BYTES) {
+                    return Err(LekisError::invalid("podcast episode exceeds 1 GiB size cap"));
+                }
                 use tokio::io::AsyncWriteExt;
                 let mut file = tokio::fs::File::create(&part_path).await?;
                 let mut sniff_buf = Vec::with_capacity(512);
                 let mut sniff_checked = false;
                 let mut written: u64 = 0;
                 loop {
-                    match resp.chunk().await {
-                        Ok(Some(bytes)) => {
+                    let next_chunk =
+                        tokio::time::timeout(DOWNLOAD_IDLE_TIMEOUT, resp.chunk()).await;
+                    match next_chunk {
+                        Ok(Ok(Some(bytes))) => {
+                            if written.saturating_add(bytes.len() as u64) > MAX_EPISODE_BYTES {
+                                drop(file);
+                                return Err(LekisError::invalid(
+                                    "podcast episode exceeds 1 GiB size cap",
+                                ));
+                            }
                             if !sniff_checked {
                                 let take = (512 - sniff_buf.len()).min(bytes.len());
                                 sniff_buf.extend_from_slice(&bytes[..take]);
                                 if sniff_buf.len() >= 512 {
-                                    if let Err(e) =
-                                        lekis_playback::decode::url_source::validate_audio_payload_prefix(&sniff_buf)
-                                    {
-                                        drop(file);
-                                        let _ = tokio::fs::remove_file(&part_path).await;
-                                        return Err(e);
-                                    }
+                                    lekis_playback::decode::url_source::validate_audio_payload_prefix(&sniff_buf)?;
                                     sniff_checked = true;
                                 }
                             }
-                            if let Err(e) = file.write_all(&bytes).await {
-                                drop(file);
-                                let _ = tokio::fs::remove_file(&part_path).await;
-                                return Err(e.into());
-                            }
+                            file.write_all(&bytes).await?;
                             written = written.saturating_add(bytes.len() as u64);
                         }
-                        Ok(None) => break,
-                        Err(e) => {
+                        Ok(Ok(None)) => break,
+                        Ok(Err(e)) => {
                             drop(file);
-                            let _ = tokio::fs::remove_file(&part_path).await;
                             return Err(LekisError::new(
                                 ErrorCode::Network,
                                 format!("podcast download stream: {}", e.without_url()),
                             ));
                         }
+                        Err(_) => {
+                            drop(file);
+                            return Err(LekisError::new(
+                                ErrorCode::Network,
+                                "podcast download idle timed out",
+                            ));
+                        }
                     }
                 }
                 if !sniff_checked {
-                    if let Err(e) =
-                        lekis_playback::decode::url_source::validate_audio_payload_prefix(&sniff_buf)
-                    {
-                        drop(file);
-                        let _ = tokio::fs::remove_file(&part_path).await;
-                        return Err(e);
-                    }
+                    lekis_playback::decode::url_source::validate_audio_payload_prefix(&sniff_buf)?;
                 }
-                if let Err(e) = lekis_playback::decode::url_source::validate_audio_transfer_len(
+                lekis_playback::decode::url_source::validate_audio_transfer_len(
                     written,
                     expected_len,
-                ) {
-                    drop(file);
-                    let _ = tokio::fs::remove_file(&part_path).await;
-                    return Err(e);
-                }
+                )?;
                 file.flush().await?;
                 drop(file);
-                // Windows 上 rename 不会覆盖已存在的目标文件，重下前先移除旧文件。
-                let _ = tokio::fs::remove_file(&final_path).await;
+
+                let offline_key = podcast_offline_key(episode_id);
+                let previous_path = s
+                    .library
+                    .get_setting(&offline_key)
+                    .await
+                    .ok()
+                    .flatten()
+                    .map(|p| p.trim().to_string())
+                    .filter(|p| !p.is_empty());
+
+                // 若该单集正在播放且目标文件已存在，先释放播放句柄再覆盖，避免 Windows 共享违例。
+                if final_path.exists()
+                    && s.engine.snapshot().track_id == Some(episode_id.track_id())
+                {
+                    evict_episode_playback_handle(&s, episode_id).await;
+                }
+                if final_path.exists() {
+                    if let Err(err) = tokio::fs::remove_file(&final_path).await {
+                        if err.kind() != std::io::ErrorKind::NotFound {
+                            return Err(err.into());
+                        }
+                    }
+                }
                 tokio::fs::rename(&part_path, &final_path).await?;
+                part_guard.disarm();
                 let path_str = final_path.to_string_lossy().to_string();
-                s.library
-                    .set_setting(&podcast_offline_key(episode_id), &path_str)
-                    .await?;
+                s.library.set_setting(&offline_key, &path_str).await?;
+
+                // 若重下后扩展名变化（例如 `.mp3` -> `.m4a`），顺手清理旧扩展名文件以免孤儿残留。
+                if let Some(prev) = previous_path {
+                    let prev_path = std::path::PathBuf::from(&prev);
+                    if prev_path != final_path {
+                        let _ = tokio::fs::remove_file(&prev_path).await;
+                    }
+                }
                 Ok(path_str)
             })
             .await?;
@@ -1878,17 +2096,41 @@ impl LekisCore {
     }
 
     /// 删除已离线下载的播客单集本地文件。
+    ///
+    /// 删除前先驱逐活跃播放句柄（解决 Windows 文件锁）；仅在文件成功移除或已不存在时才清除离线记录键。
     pub async fn podcast_delete_episode_download(
         &self,
         episode_id: PodcastEpisodeId,
     ) -> Result<()> {
         let s = self.services.clone();
         self.run(async move {
+            cancel_pending_auto_delete(episode_id);
             let key = podcast_offline_key(episode_id);
-            if let Ok(Some(path)) = s.library.get_setting(&key).await {
-                let _ = tokio::fs::remove_file(&path).await;
+            let Some(path) = s
+                .library
+                .get_setting(&key)
+                .await?
+                .map(|p| p.trim().to_string())
+                .filter(|p| !p.is_empty())
+            else {
+                return Ok(());
+            };
+            // 先释放可能持有该文件的解码器/输出句柄，再删除磁盘文件。
+            evict_episode_playback_handle(&s, episode_id).await;
+            match tokio::fs::remove_file(&path).await {
+                Ok(()) => {
+                    s.library.set_setting(&key, "").await?;
+                }
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                    s.library.set_setting(&key, "").await?;
+                }
+                Err(e) => {
+                    return Err(LekisError::new(
+                        ErrorCode::Io,
+                        format!("failed to remove downloaded podcast file {path}: {e}"),
+                    ));
+                }
             }
-            let _ = s.library.set_setting(&key, "").await;
             Ok(())
         })
         .await?;
@@ -1922,20 +2164,86 @@ impl LekisCore {
     }
 }
 
+async fn evict_episode_playback_handle(
+    s: &std::sync::Arc<crate::Services>,
+    episode_id: PodcastEpisodeId,
+) {
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    if s.engine
+        .send(lekis_playback::EngineCommand::EvictTrack {
+            track_id: episode_id.track_id(),
+            remove_from_queue: false,
+            reply: tx,
+        })
+        .is_ok()
+    {
+        let _ = tokio::time::timeout(Duration::from_secs(5), rx).await;
+    }
+}
+
+async fn try_remove_offline_episode_file(
+    library: &lekis_library::Library,
+    episode_id: PodcastEpisodeId,
+) -> bool {
+    let key = podcast_offline_key(episode_id);
+    let Ok(Some(path)) = library.get_setting(&key).await else {
+        return true;
+    };
+    let path = path.trim().to_string();
+    if path.is_empty() {
+        return true;
+    }
+    match tokio::fs::remove_file(&path).await {
+        Ok(()) => {
+            let _ = library.set_setting(&key, "").await;
+            true
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            let _ = library.set_setting(&key, "").await;
+            true
+        }
+        Err(e) => {
+            tracing::debug!(
+                target: "core::podcast",
+                episode_id = episode_id.0,
+                error = %e,
+                "deferred podcast offline cleanup still blocked by open handle"
+            );
+            false
+        }
+    }
+}
+
 /// 保存播放会话时顺带写回播客进度（供 `PlaybackService` 调用）。
 pub(crate) async fn save_progress(
     handle: &tokio::runtime::Handle,
     services: &std::sync::Arc<crate::Services>,
     snap: &crate::PlaybackSnapshot,
 ) -> Result<()> {
-    let Some(episode_id) = snap.track_id.and_then(PodcastEpisodeId::from_track_id) else {
-        return Ok(());
-    };
+    let current_episode = snap.track_id.and_then(PodcastEpisodeId::from_track_id);
+    let state = snap.state;
     let position = snap.position_ms;
-    let ended = snap.state == lekis_types::PlaybackState::Ended;
+    let ended = state == lekis_types::PlaybackState::Ended;
+    let inactive = matches!(
+        state,
+        lekis_types::PlaybackState::Ended | lekis_types::PlaybackState::Idle
+    );
     let duration = snap.duration_ms;
     let s = services.clone();
     let finished = crate::run_on(handle, async move {
+        // 先处理已切歌或已结束的延迟自动清理单集（不在播放中删文件，且仅在 remove_file 成功/NotFound 时清键）。
+        for pending_id in snapshot_pending_auto_deletes(current_episode, inactive) {
+            if Some(pending_id) == current_episode && ended {
+                evict_episode_playback_handle(&s, pending_id).await;
+            }
+            if try_remove_offline_episode_file(&s.library, pending_id).await {
+                cancel_pending_auto_delete(pending_id);
+            }
+        }
+
+        let Some(episode_id) = current_episode else {
+            return Ok(false);
+        };
         let episode = s.library.podcast_episode(episode_id).await?;
         let duration = if duration > 0 {
             duration
@@ -1947,7 +2255,9 @@ pub(crate) async fn save_progress(
             s.library
                 .podcast_update_progress(episode_id, 0, Some(true), now_ms())
                 .await?;
-            // 播客已听单集自动清理离线文件（默认开启，节省存储空间）。
+            // 播客已听单集自动清理离线文件（默认开启，节省存储空间）：
+            // 不在 97% 播放中直接 unlink（避免 Windows 文件锁孤儿 / Unix 倒带失败），
+            // 仅在 Ended 时立刻释放句柄删除，播放中则延迟到 Ended 或切歌后清理。
             let auto_clean = s
                 .library
                 .get_setting(crate::settings::PODCAST_AUTO_DELETE_PLAYED)
@@ -1957,17 +2267,22 @@ pub(crate) async fn save_progress(
                 .map(|v| v.trim() != "false" && v.trim() != "0")
                 .unwrap_or(true);
             if auto_clean {
-                let key = podcast_offline_key(episode_id);
-                if let Ok(Some(path)) = s.library.get_setting(&key).await {
-                    if !path.trim().is_empty() {
-                        let _ = tokio::fs::remove_file(&path).await;
-                        let _ = s.library.set_setting(&key, "").await;
+                if ended {
+                    evict_episode_playback_handle(&s, episode_id).await;
+                    if try_remove_offline_episode_file(&s.library, episode_id).await {
+                        cancel_pending_auto_delete(episode_id);
+                    } else {
+                        schedule_pending_auto_delete(episode_id);
                     }
+                } else {
+                    schedule_pending_auto_delete(episode_id);
                 }
             }
         } else if position > 0 {
+            cancel_pending_auto_delete(episode_id);
+            let clear_played = if episode.played { Some(false) } else { None };
             s.library
-                .podcast_update_progress(episode_id, position, None, now_ms())
+                .podcast_update_progress(episode_id, position, clear_played, now_ms())
                 .await?;
         }
         Ok(finished && !episode.played)
@@ -2020,14 +2335,14 @@ async fn fetch_and_store(
                 if let Ok(raw) = serde_json::to_string(&list) {
                     let _ = s
                         .library
-                        .set_setting(&podcast_chapters_key(&guid), &raw)
+                        .set_setting(&podcast_chapters_key(stored.id, &guid), &raw)
                         .await;
                 }
             }
             for (guid, url) in chapters_urls {
                 let _ = s
                     .library
-                    .set_setting(&podcast_chapters_url_key(&guid), &url)
+                    .set_setting(&podcast_chapters_url_key(stored.id, &guid), &url)
                     .await;
             }
             Ok(stored)
@@ -2083,3 +2398,57 @@ async fn refresh_many(
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests;
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod podcast_reliability_tests {
+    use super::*;
+
+    #[test]
+    fn parse_duration_ms_rejects_inf_nan_and_huge_values_and_is_finished_never_overflows() {
+        assert_eq!(parse_duration_ms("inf"), None);
+        assert_eq!(parse_duration_ms("infinity"), None);
+        assert_eq!(parse_duration_ms("NaN"), None);
+        assert_eq!(parse_duration_ms("-5"), None);
+        assert_eq!(parse_duration_ms("99999999999999999999"), None);
+        assert_eq!(parse_duration_ms("01:02:03"), Some(3_723_000));
+        // Even with u64::MAX, is_finished must never overflow.
+        assert!(!is_finished(1000, u64::MAX));
+        assert!(is_finished(u64::MAX, u64::MAX));
+    }
+
+    #[test]
+    fn html_to_text_preserves_angle_brackets_in_titles_while_stripping_real_tags() {
+        assert_eq!(html_to_text("A < B"), "A < B");
+        assert_eq!(
+            html_to_text("Top 5 < 10 &amp; C++ <3 Rust"),
+            "Top 5 < 10 & C++ <3 Rust"
+        );
+        assert_eq!(html_to_text("1 < 2 and 3 > 2"), "1 < 2 and 3 > 2");
+        assert_eq!(html_to_text("Hello <b>World</b>!"), "Hello World!");
+        assert_eq!(
+            html_to_text("Unclosed <tag without close"),
+            "Unclosed <tag without close"
+        );
+    }
+
+    #[test]
+    fn chapter_keys_are_scoped_by_podcast_id_and_guid() {
+        assert_ne!(
+            podcast_chapters_key(PodcastId(1), "ep-1"),
+            podcast_chapters_key(PodcastId(2), "ep-1")
+        );
+        assert_ne!(
+            podcast_chapters_url_key(PodcastId(1), "ep-1"),
+            podcast_chapters_url_key(PodcastId(2), "ep-1")
+        );
+    }
+
+    #[test]
+    fn decode_text_bytes_handles_non_utf8_xml_encoding() {
+        let (gbk_bytes, _, _) = encoding_rs::GBK
+            .encode("<?xml version=\"1.0\" encoding=\"GBK\"?><rss><title>中文播客</title></rss>");
+        let decoded = decode_text_bytes(&gbk_bytes, None);
+        assert!(decoded.contains("中文播客"), "decoded={decoded}");
+    }
+}

@@ -174,7 +174,7 @@ pub struct SearchRule {
     /// 每条曲目的字段提取规则。
     pub fields: TrackFieldsRule,
     /// 可选下一页游标提取。
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default, alias = "next", skip_serializing_if = "Option::is_none")]
     pub next_cursor: Option<FieldExtractor>,
     /// 可选页码/偏移量自动翻页规则。
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -202,6 +202,9 @@ pub struct StreamRule {
     /// 可选签名有效期（秒，宿主自动换算为 `expiresAt` 毫秒时间戳）。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ttl_sec: Option<u64>,
+    /// 可选过期时间戳提取器（Unix 毫秒时间戳；优先于 `ttlSec`）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expires_at: Option<FieldExtractor>,
 }
 
 /// 浏览根目录下的静态入口项。
@@ -268,7 +271,7 @@ pub struct BrowseFetchRule {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub folder_fields: Option<FolderFieldsRule>,
     /// 可选下一页游标提取。
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default, alias = "next", skip_serializing_if = "Option::is_none")]
     pub next_cursor: Option<FieldExtractor>,
     /// 可选页码翻页配置。
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -374,7 +377,7 @@ pub struct DetailedExtractor {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub default: Option<Value>,
     /// 顺序应用的变换管道。
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[serde(default, alias = "transforms", skip_serializing_if = "Vec::is_empty")]
     pub transform: Vec<TransformOp>,
 }
 
@@ -434,6 +437,9 @@ impl RuleSpec {
             validate_extractor(&stream.url)?;
             if let Some(mime) = &stream.mime_type {
                 validate_extractor(mime)?;
+            }
+            if let Some(expires_at) = &stream.expires_at {
+                validate_extractor(expires_at)?;
             }
         }
         if let Some(browse) = &self.browse {
@@ -1008,9 +1014,21 @@ fn execute_stream(spec: &RuleSpec, ctx: &mut EvalContext<'_>, params: &Value) ->
             out["mimeType"] = Value::String(mime);
         }
     }
-    if let Some(ttl_sec) = stream.ttl_sec {
-        let expires = (lekis_types::now_ms() as u64).saturating_add(ttl_sec.saturating_mul(1000));
-        out["expiresAt"] = json!(expires);
+    if let Some(expires_ext) = &stream.expires_at {
+        let val = eval_extractor(expires_ext, &payload, None, ctx)?;
+        let parsed = val
+            .as_u64()
+            .or_else(|| val.as_str().and_then(|s| s.trim().parse::<u64>().ok()));
+        if let Some(expires) = parsed.filter(|&v| v > 0) {
+            out["expiresAt"] = json!(expires);
+        }
+    }
+    if out.get("expiresAt").is_none() {
+        if let Some(ttl_sec) = stream.ttl_sec {
+            let expires =
+                (lekis_types::now_ms() as u64).saturating_add(ttl_sec.saturating_mul(1000));
+            out["expiresAt"] = json!(expires);
+        }
     }
     Ok(out)
 }
@@ -2496,5 +2514,72 @@ mod tests {
         assert!(caps.contains(&Capability::Search));
         assert!(caps.contains(&Capability::Stream));
         assert!(caps.contains(&Capability::Browse));
+    }
+
+    #[tokio::test]
+    async fn accepts_sdk_aliases_transforms_next_and_expires_at() {
+        let manifest = PluginManifest::parse(
+            r#"{
+                "id": "dev.lekis.test.sdkalias",
+                "name": "SDK Alias",
+                "version": "1.0.0",
+                "apiVersion": "1.3",
+                "minAppVersion": "0.1.0",
+                "runtime": "rule",
+                "kinds": ["source"],
+                "permissions": { "network": ["api.example.com"] },
+                "rule": {
+                    "baseUrl": "https://api.example.com",
+                    "search": {
+                        "request": { "url": "{{baseUrl}}/search?q={{query}}" },
+                        "list": "$.items[*]",
+                        "fields": {
+                            "id": "$.id",
+                            "title": { "path": "$.name", "transforms": ["trim"] }
+                        },
+                        "next": "$.cursor"
+                    },
+                    "stream": {
+                        "request": { "url": "{{baseUrl}}/stream/{{id}}" },
+                        "url": "$.url",
+                        "expiresAt": "$.exp"
+                    }
+                }
+            }"#,
+        )
+        .unwrap();
+        let spec = RuleSpec::parse(manifest.rule.as_ref().unwrap()).unwrap();
+        let perms = Permissions::new(&manifest.permissions, &[]);
+        let transport = Arc::new(MockTransport {
+            handler: Box::new(|req| {
+                if req.url.contains("/search") {
+                    Ok(HttpResponse::text(
+                        200,
+                        BTreeMap::new(),
+                        r#"{"items":[{"id":"1","name":"  Hello  "}],"cursor":"page-2"}"#,
+                    ))
+                } else {
+                    Ok(HttpResponse::text(
+                        200,
+                        BTreeMap::new(),
+                        r#"{"url":"https://api.example.com/1.flac","exp":4102444800000}"#,
+                    ))
+                }
+            }),
+        });
+        let runtime = RuleRuntime::load_with_transport(manifest, perms, spec, transport).unwrap();
+        let search = runtime
+            .call(Capability::Search, json!({ "query": "hi" }))
+            .await
+            .unwrap();
+        assert_eq!(search["items"][0]["title"], "Hello");
+        assert_eq!(search["next"], "page-2");
+
+        let stream = runtime
+            .call(Capability::Stream, json!({ "id": "1", "quality": "high" }))
+            .await
+            .unwrap();
+        assert_eq!(stream["url"], "https://api.example.com/1.flac");
+        assert_eq!(stream["expiresAt"], 4_102_444_800_000u64);
     }
 }

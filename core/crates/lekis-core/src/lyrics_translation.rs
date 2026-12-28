@@ -277,17 +277,28 @@ async fn translate_track(
 
     if !force_refresh {
         if let Some(row) = services.library.get_lyrics_translation(&hash, &key).await? {
-            return Ok(TrackLyricsTranslation {
-                track_id: track_id.0,
-                target_lang: lang,
-                bilingual,
-                backend: row.backend,
-                model: row.model,
-                translated_lrc: row.translated_lrc,
-                from_cache: true,
-                aligned_lines: 0,
-                total_lines: 0,
-            });
+            // 旧版本曾把原始 TTML XML 整段送去翻译并缓存为破损 XML；命中此类脏缓存时自动忽略并重新翻译。
+            let cached_head = row
+                .translated_lrc
+                .trim_start_matches('\u{feff}')
+                .trim_start();
+            let looks_corrupt_xml = lyrics.format == lekis_types::LyricsFormat::Ttml
+                && (cached_head.starts_with("<?xml")
+                    || cached_head.starts_with("<tt")
+                    || row.translated_lrc.contains("</p>"));
+            if !looks_corrupt_xml {
+                return Ok(TrackLyricsTranslation {
+                    track_id: track_id.0,
+                    target_lang: lang,
+                    bilingual,
+                    backend: row.backend,
+                    model: row.model,
+                    translated_lrc: row.translated_lrc,
+                    from_cache: true,
+                    aligned_lines: 0,
+                    total_lines: 0,
+                });
+            }
         }
     }
 

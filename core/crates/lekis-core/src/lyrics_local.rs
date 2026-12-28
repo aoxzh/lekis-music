@@ -108,6 +108,7 @@ pub(super) fn make(content: String, source: &str) -> Lyrics {
 
 /// 按内容判断格式：有 `[mm:ss` 时间戳是 LRC，行内还有 `<mm:ss` 是逐字 LRC，`<tt` 开头是 TTML。
 pub(crate) fn detect_format(content: &str) -> LyricsFormat {
+    let content = content.trim_start_matches('\u{feff}');
     let head = content.trim_start();
     if head.starts_with("<?xml") || head.starts_with("<tt") {
         return LyricsFormat::Ttml;
@@ -405,5 +406,17 @@ mod tests {
     fn decodes_bom() {
         assert_eq!(decode_text(b"\xEF\xBB\xBFabc"), "abc");
         assert_eq!(decode_text(&[0xFF, 0xFE, b'a', 0, b'b', 0]), "ab");
+        assert_eq!(
+            detect_format("\u{feff}<?xml version=\"1.0\"?><tt></tt>"),
+            LyricsFormat::Ttml
+        );
+        assert_eq!(
+            detect_format("\u{feff}[00:01.00]<00:01.00>hi"),
+            LyricsFormat::EnhancedLrc
+        );
+        assert_eq!(detect_format("\u{feff}[00:01.00]hi"), LyricsFormat::Lrc);
+        assert!(karaoke::Format::from_ext("Qrc").is_some());
+        assert!(karaoke::Format::from_ext("Krc").is_some());
+        assert!(karaoke::Format::from_ext("Yrc").is_some());
     }
 }

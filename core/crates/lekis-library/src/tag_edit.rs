@@ -445,8 +445,14 @@ impl Library {
             tokio::task::spawn_blocking(move || write_tags_with_backup(&path, &overrides))
                 .await
                 .map_err(|e| LekisError::internal(format!("tag write task failed: {e}")))??;
-        self.refresh_file_metadata(target.file_id, written.file_size, written.file_mtime_ms)
-            .await;
+        self.sync_written_file_and_base_tags(
+            id,
+            target.file_id,
+            written.file_size,
+            written.file_mtime_ms,
+            written.current_tags,
+        )
+        .await;
         Ok(TagWriteResult {
             track_id: id,
             file_path,
@@ -457,7 +463,7 @@ impl Library {
 
     /// 从标签备份恢复上一份原标签（优先读取缓存备份目录，兼容旧版同目录备份并在恢复后自动清理）。
     ///
-    /// 成功后清除数据库覆盖层，让界面回到文件里的真实标签。
+    /// 成功后同步恢复基础曲目表并清除数据库覆盖层，让界面回到文件里的真实标签。
     pub async fn restore_track_tags(&self, id: TrackId) -> Result<TagWriteResult> {
         let target = self.local_tag_target(id, true).await?;
         let path = target.path.clone();
@@ -466,8 +472,14 @@ impl Library {
         let restored = tokio::task::spawn_blocking(move || restore_tags_with_backup(&path))
             .await
             .map_err(|e| LekisError::internal(format!("tag restore task failed: {e}")))??;
-        self.refresh_file_metadata(target.file_id, restored.file_size, restored.file_mtime_ms)
-            .await;
+        self.sync_written_file_and_base_tags(
+            id,
+            target.file_id,
+            restored.file_size,
+            restored.file_mtime_ms,
+            restored.current_tags,
+        )
+        .await;
         self.clear_track_tag_overrides(id).await?;
         Ok(TagWriteResult {
             track_id: id,
@@ -584,14 +596,187 @@ impl Library {
         .await
     }
 
-    async fn refresh_file_metadata(&self, file_id: i64, size: u64, mtime_ms: i64) {
+    async fn sync_written_file_and_base_tags(
+        &self,
+        track_id: TrackId,
+        file_id: i64,
+        size: u64,
+        mtime_ms: i64,
+        tags: TrackTagOverrides,
+    ) {
         let result = self
             .write(move |c| {
-                c.execute(
+                let tx = c.transaction().db()?;
+                let now = now_ms();
+                tx.execute(
                     "UPDATE file SET size = ?2, mtime_ms = ?3, last_seen_at = ?4 WHERE id = ?1",
-                    params![file_id, size as i64, mtime_ms, now_ms()],
+                    params![file_id, size as i64, mtime_ms, now],
                 )
                 .db()?;
+
+                let existing_title: Option<String> = tx
+                    .query_row(
+                        "SELECT title FROM track WHERE id = ?1",
+                        params![track_id.0],
+                        |r| r.get(0),
+                    )
+                    .optional()
+                    .db()?;
+                let Some(existing_title) = existing_title else {
+                    tx.commit().db()?;
+                    return Ok(());
+                };
+
+                let title = tags
+                    .title
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .map(str::to_owned)
+                    .unwrap_or(existing_title);
+                let title_sort = crate::normalize::sort_key(&title);
+
+                let artists: Vec<String> = tags
+                    .artist
+                    .as_deref()
+                    .map(|raw| {
+                        raw.split(" / ")
+                            .map(str::trim)
+                            .filter(|s| !s.is_empty())
+                            .map(str::to_owned)
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                let artist_line = artists.join(" / ");
+
+                let album_artists: Vec<String> = tags
+                    .album_artist
+                    .as_deref()
+                    .map(|raw| {
+                        raw.split(" / ")
+                            .map(str::trim)
+                            .filter(|s| !s.is_empty())
+                            .map(str::to_owned)
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                let album_artist_line = if album_artists.is_empty() {
+                    artist_line.clone()
+                } else {
+                    album_artists.join(" / ")
+                };
+
+                let album_id = match tags
+                    .album
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                {
+                    Some(album_title) => {
+                        let aid = crate::scanned::upsert_album(
+                            &tx,
+                            album_title,
+                            &album_artist_line,
+                            tags.year,
+                            now,
+                        )?;
+                        let aa_list = if album_artists.is_empty() {
+                            &artists
+                        } else {
+                            &album_artists
+                        };
+                        for (pos, name) in aa_list.iter().enumerate() {
+                            let artist_id = crate::scanned::upsert_artist(&tx, name)?;
+                            tx.execute(
+                                "INSERT OR IGNORE INTO album_artist (album_id, artist_id, position)
+                                 VALUES (?1, ?2, ?3)",
+                                params![aid, artist_id, pos as i64],
+                            )
+                            .db()?;
+                            crate::browse::ensure_artist_index(&tx, artist_id)?;
+                        }
+                        crate::browse::ensure_album_index(&tx, Some(aid))?;
+                        Some(aid)
+                    }
+                    None => None,
+                };
+
+                tx.execute(
+                    "UPDATE track
+                     SET title = ?2,
+                         title_sort_key = ?3,
+                         artist_line = ?4,
+                         album_id = ?5,
+                         track_no = ?6,
+                         disc_no = ?7,
+                         year = ?8,
+                         composer = ?9,
+                         mbid_recording = ?10,
+                         updated_at = ?11
+                     WHERE id = ?1",
+                    params![
+                        track_id.0,
+                        title,
+                        title_sort,
+                        artist_line,
+                        album_id,
+                        tags.track_no,
+                        tags.disc_no,
+                        tags.year,
+                        tags.composer,
+                        tags.musicbrainz_track_id,
+                        now,
+                    ],
+                )
+                .db()?;
+
+                tx.execute(
+                    "DELETE FROM track_artist WHERE track_id = ?1",
+                    params![track_id.0],
+                )
+                .db()?;
+                for (pos, name) in artists.iter().enumerate() {
+                    let artist_id = crate::scanned::upsert_artist(&tx, name)?;
+                    tx.execute(
+                        "INSERT OR IGNORE INTO track_artist (track_id, artist_id, role, position)
+                         VALUES (?1, ?2, 'main', ?3)",
+                        params![track_id.0, artist_id, pos as i64],
+                    )
+                    .db()?;
+                    crate::browse::ensure_artist_index(&tx, artist_id)?;
+                }
+
+                tx.execute(
+                    "DELETE FROM track_genre WHERE track_id = ?1",
+                    params![track_id.0],
+                )
+                .db()?;
+                if let Some(raw_genre) = tags.genre.as_deref() {
+                    for name in raw_genre
+                        .split(';')
+                        .map(str::trim)
+                        .filter(|s| !s.is_empty())
+                    {
+                        let genre_id: i64 = tx
+                            .query_row(
+                                "INSERT INTO genre (name) VALUES (?1)
+                                 ON CONFLICT (name) DO UPDATE SET name = genre.name
+                                 RETURNING id",
+                                params![name],
+                                |r| r.get(0),
+                            )
+                            .db()?;
+                        tx.execute(
+                            "INSERT OR IGNORE INTO track_genre (track_id, genre_id) VALUES (?1, ?2)",
+                            params![track_id.0, genre_id],
+                        )
+                        .db()?;
+                    }
+                }
+
+                crate::browse::refresh_track_index(&tx, track_id.0)?;
+                crate::scanned::sweep_orphans(&tx)?;
+                tx.commit().db()?;
                 Ok(())
             })
             .await;
@@ -600,7 +785,7 @@ impl Library {
                 target: "library",
                 file_id,
                 error = %error,
-                "tag write succeeded but file metadata refresh failed"
+                "tag write succeeded but base DB sync failed"
             );
         }
     }
@@ -675,7 +860,19 @@ fn join_source_path(root: &str, relative: &str) -> Result<PathBuf> {
     Ok(Path::new(root).join(relative_path))
 }
 
-/// 备份文件路径：`<缓存/临时备份目录>/<文件名>-<路径哈希>.lekis-tags-backup.json`。
+/// 将字符串按 UTF-8 字符边界截断至不超过 `max_bytes` 字节，防止长 CJK 文件名触发 `ENAMETOOLONG`。
+fn truncate_utf8_bytes(input: &str, max_bytes: usize) -> &str {
+    if input.len() <= max_bytes {
+        return input;
+    }
+    let mut end = max_bytes;
+    while end > 0 && !input.is_char_boundary(end) {
+        end -= 1;
+    }
+    &input[..end]
+}
+
+/// 备份文件路径：`<缓存/临时备份目录>/<截断文件名>-<路径哈希>.lekis-tags-backup.json`。
 ///
 /// 不再写进用户音乐目录，避免在专辑文件夹里残留隐藏/JSON 备份文件。
 pub fn backup_path_for(file: &Path) -> PathBuf {
@@ -694,8 +891,9 @@ pub fn backup_path_for(file: &Path) -> PathBuf {
             }
         })
         .collect();
+    let truncated = truncate_utf8_bytes(&safe_name, 120);
     let hash = path_hash64(file);
-    dir.join(format!("{safe_name}-{hash:016x}{TAG_BACKUP_SUFFIX}"))
+    dir.join(format!("{truncated}-{hash:016x}{TAG_BACKUP_SUFFIX}"))
 }
 
 /// 旧版同目录备份路径（仅用于向后兼容恢复旧版本留下的备份）。
@@ -718,7 +916,7 @@ fn read_file_tags(path: &Path) -> Result<TrackTagOverrides> {
     }
     let tagged = probe_file(path)?;
     ensure_supported(tagged.file_type(), path)?;
-    let Some(tag) = tagged.primary_tag() else {
+    let Some(tag) = tagged.primary_tag().or_else(|| tagged.first_tag()) else {
         return Ok(TrackTagOverrides::default());
     };
     Ok(snapshot_from_tag(tag))
@@ -854,6 +1052,7 @@ struct TagWriteOutput {
     backup_path: String,
     file_size: u64,
     file_mtime_ms: i64,
+    current_tags: TrackTagOverrides,
 }
 
 fn write_tags_with_backup(file: &Path, overrides: &TrackTagOverrides) -> Result<TagWriteOutput> {
@@ -938,6 +1137,7 @@ fn write_tags_with_backup(file: &Path, overrides: &TrackTagOverrides) -> Result<
         backup_path: backup_path.to_string_lossy().into_owned(),
         file_size: new_metadata.len(),
         file_mtime_ms: modified_ms(&new_metadata),
+        current_tags: written,
     })
 }
 
@@ -990,20 +1190,33 @@ fn values_equivalent(field: TagField, expected: &str, actual: &str) -> bool {
 }
 
 fn write_tags_atomic(file: &Path, values: &TrackTagOverrides, explicit_all: bool) -> Result<()> {
-    let metadata = std::fs::metadata(file).map_err(|e| io_error("读取音频文件信息", file, e))?;
+    // 若路径为符号链接，解析真实目标再执行同目录原子替换，避免用普通文件覆盖破坏符号链接。
+    let is_symlink = std::fs::symlink_metadata(file)
+        .map(|m| m.file_type().is_symlink())
+        .unwrap_or(false);
+    let target_buf;
+    let target: &Path = if is_symlink {
+        target_buf =
+            std::fs::canonicalize(file).map_err(|e| io_error("解析符号链接目标", file, e))?;
+        &target_buf
+    } else {
+        file
+    };
+    let metadata =
+        std::fs::metadata(target).map_err(|e| io_error("读取音频文件信息", target, e))?;
     if metadata.permissions().readonly() {
         return Err(LekisError::new(
             ErrorCode::PermissionDenied,
-            format!("文件是只读的：{}", file.to_string_lossy()),
+            format!("文件是只读的：{}", target.to_string_lossy()),
         ));
     }
-    let parent = file.parent().ok_or_else(|| {
-        LekisError::invalid(format!("文件没有父目录：{}", file.to_string_lossy()))
+    let parent = target.parent().ok_or_else(|| {
+        LekisError::invalid(format!("文件没有父目录：{}", target.to_string_lossy()))
     })?;
-    let temp = temp_path(parent, file)?;
+    let temp = temp_path(parent, target)?;
     let cleanup = TempFileGuard(&temp);
 
-    std::fs::copy(file, &temp).map_err(|e| io_error("复制到临时文件", &temp, e))?;
+    std::fs::copy(target, &temp).map_err(|e| io_error("复制到临时文件", &temp, e))?;
     apply_tags_to_path(&temp, values, explicit_all)?;
     std::fs::set_permissions(&temp, metadata.permissions())
         .map_err(|e| io_error("保留文件权限", &temp, e))?;
@@ -1015,17 +1228,17 @@ fn write_tags_atomic(file: &Path, values: &TrackTagOverrides, explicit_all: bool
     {
         let _ = handle.sync_all();
     }
-    std::fs::rename(&temp, file).map_err(|e| {
+    std::fs::rename(&temp, target).map_err(|e| {
         if is_file_busy(&e) {
             LekisError::new(
                 ErrorCode::PermissionDenied,
                 format!(
                     "文件可能正在播放或被其它程序占用：{}（{e}）",
-                    file.to_string_lossy()
+                    target.to_string_lossy()
                 ),
             )
         } else {
-            io_error("替换音频文件", file, e)
+            io_error("替换音频文件", target, e)
         }
     })?;
     cleanup.disarm();
@@ -1033,17 +1246,26 @@ fn write_tags_atomic(file: &Path, values: &TrackTagOverrides, explicit_all: bool
 }
 
 fn apply_tags_to_path(path: &Path, values: &TrackTagOverrides, explicit_all: bool) -> Result<()> {
-    let mut tag = {
+    let (mut tag, fallback_snapshot) = {
         let tagged = probe_file(path)?;
         let file_type = tagged.file_type();
         ensure_supported(file_type, path)?;
         let tag_type = primary_tag_type(file_type, path)?;
-        tagged
-            .primary_tag()
-            .cloned()
-            .unwrap_or_else(|| Tag::new(tag_type))
+        if let Some(primary) = tagged.primary_tag() {
+            (primary.clone(), None)
+        } else {
+            // 例如仅含 ID3v1 的 MP3：`primary_tag()` 为 None，若直接新建空白 ID3v2 写入单个字段，
+            // 新建的 ID3v2 会遮盖原有 ID3v1 导致其余字段丢失。先从 `first_tag()` 迁移已有字段。
+            let fallback = (!explicit_all)
+                .then(|| tagged.first_tag().map(snapshot_from_tag))
+                .flatten();
+            (Tag::new(tag_type), fallback)
+        }
     };
 
+    if let Some(existing) = fallback_snapshot {
+        write_fields(path, &mut tag, &existing, false)?;
+    }
     write_fields(path, &mut tag, values, explicit_all)?;
     save_generic_tag(path, tag)
 }
@@ -1267,6 +1489,7 @@ struct RestoreOutput {
     backup_path: String,
     file_size: u64,
     file_mtime_ms: i64,
+    current_tags: TrackTagOverrides,
 }
 
 fn restore_tags_with_backup(file: &Path) -> Result<RestoreOutput> {
@@ -1301,6 +1524,7 @@ fn restore_tags_with_backup(file: &Path) -> Result<RestoreOutput> {
         backup_path: backup_path.to_string_lossy().into_owned(),
         file_size: metadata.len(),
         file_mtime_ms: modified_ms(&metadata),
+        current_tags: restored,
     })
 }
 
@@ -1326,8 +1550,9 @@ fn temp_path(parent: &Path, file: &Path) -> Result<PathBuf> {
         .file_name()
         .map(|name| name.to_string_lossy().into_owned())
         .unwrap_or_else(|| "track".to_owned());
+    let truncated = truncate_utf8_bytes(&name, 120);
     Ok(parent.join(format!(
-        ".{name}.lekis-tag-{}-{stamp}.tmp",
+        ".{truncated}.lekis-tag-{}-{stamp}.tmp",
         std::process::id()
     )))
 }
@@ -2017,6 +2242,47 @@ mod tests {
         assert_eq!(
             std::path::PathBuf::from(&written.file_path),
             env.root.join("song.wav")
+        );
+    }
+
+    #[tokio::test]
+    async fn write_track_tags_syncs_base_db_rows_and_long_cjk_names_stay_under_255_bytes() {
+        let env = setup("base-sync-cjk", SourceKind::Local).await;
+        let id = add_file(&env, "sync.mp3", MP3_FIXTURE, "原始标题").await;
+        env.library
+            .set_track_tag_overrides(
+                id,
+                TrackTagOverrides {
+                    title: Some("写回后的新标题".into()),
+                    artist: Some("新歌手".into()),
+                    album: Some("新专辑".into()),
+                    ..Default::default()
+                },
+            )
+            .await
+            .unwrap();
+        env.library.write_track_tags(id).await.unwrap();
+        // 清除覆盖层后，基础表已被同步更新，UI 不应退回写回前的旧标题。
+        env.library.clear_track_tag_overrides(id).await.unwrap();
+        let row = env.library.track_row(id).await.unwrap();
+        assert_eq!(row.title, "写回后的新标题");
+        assert_eq!(row.artist_line, "新歌手");
+        assert_eq!(row.album_title.as_deref(), Some("新专辑"));
+
+        // 80 个汉字（240 UTF-8 字节）的文件名生成的备份与临时文件名长度均须远低于 255 字节。
+        let long_cjk = format!("{}.flac", "测".repeat(80));
+        let fake_path = env.root.join(&long_cjk);
+        let backup = backup_path_for(&fake_path);
+        let tmp = temp_path(&env.root, &fake_path).unwrap();
+        assert!(
+            backup.file_name().unwrap().len() <= 200,
+            "backup filename too long: {}",
+            backup.file_name().unwrap().len()
+        );
+        assert!(
+            tmp.file_name().unwrap().len() <= 200,
+            "temp filename too long: {}",
+            tmp.file_name().unwrap().len()
         );
     }
 }

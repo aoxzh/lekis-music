@@ -7,11 +7,15 @@
 //!   64 字节签名（base64）；
 //! - 更新检查（[`is_newer_semver`] / [`find_available_updates`]）：比对已安装插件与社区目录清单。
 
+use crate::manifest::{PluginManifest, RuntimeKind};
 use base64::Engine as _;
 use lekis_types::{ErrorCode, LekisError, Result};
+use ring::digest::{Context as Sha256Context, SHA256};
 use ring::signature::{UnparsedPublicKey, ED25519};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
+use std::io::Read as _;
+use std::path::Path;
 
 /// 递归把 JSON 对象的键按字典序规范化，并移除顶层 `signature` 字段。
 pub fn canonical_manifest_bytes(raw_manifest_json: &str) -> Result<Vec<u8>> {
@@ -79,6 +83,161 @@ pub fn verify_manifest_signature(
                 "plugin manifest Ed25519 signature verification failed",
             )
         })
+}
+
+/// 可执行入口文件完整性状态。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EntryIntegrityStatus {
+    /// 清单覆盖了所有可执行入口文件的 SHA-256 摘要且磁盘文件全部校验通过（或插件无外部可执行入口）。
+    Verified,
+    /// 未发现已声明摘要篡改，但至少一个可执行入口文件未在清单中绑定 SHA-256 摘要。
+    Unbound,
+}
+
+/// 流式计算文件的 SHA-256（小写 64 位十六进制）。
+pub fn sha256_file_hex(path: &Path) -> Result<String> {
+    let mut file = std::fs::File::open(path)?;
+    let mut ctx = Sha256Context::new(&SHA256);
+    let mut buf = [0u8; 64 * 1024];
+    loop {
+        let n = file.read(&mut buf)?;
+        if n == 0 {
+            break;
+        }
+        ctx.update(&buf[..n]);
+    }
+    Ok(hex::encode(ctx.finish().as_ref()))
+}
+
+fn is_valid_sha256_hex(raw: &str) -> bool {
+    let trimmed = raw.trim();
+    trimmed.len() == 64 && trimmed.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
+fn verify_one_file_digest(plugin_root: &Path, rel_path: &str, expected_hex: &str) -> Result<()> {
+    let expected = expected_hex.trim();
+    if !is_valid_sha256_hex(expected) {
+        return Err(LekisError::new(
+            ErrorCode::PermissionDenied,
+            format!("invalid SHA-256 digest declared for plugin file `{rel_path}`"),
+        ));
+    }
+    let canonical = crate::native::validate_plugin_entry(plugin_root, rel_path).map_err(|e| {
+        LekisError::new(
+            ErrorCode::PermissionDenied,
+            format!(
+                "plugin integrity file `{rel_path}` invalid or missing: {}",
+                e.message
+            ),
+        )
+    })?;
+    let actual = sha256_file_hex(&canonical)?;
+    if !actual.eq_ignore_ascii_case(expected) {
+        return Err(LekisError::new(
+            ErrorCode::PermissionDenied,
+            format!("plugin file `{rel_path}` SHA-256 mismatch (file tampered)"),
+        ));
+    }
+    Ok(())
+}
+
+/// 校验插件目录中声明的入口 / 完整性文件 SHA-256 摘要。
+///
+/// - 只要清单声明了 `entrySha256` 或 `integrity`，所有声明文件都必须存在于插件目录内（禁止越界/符号链接）且 SHA-256 完全匹配；
+/// - 当 `require_signed_coverage` 为 `true` 时，还要求所有可执行入口文件（`entry` 与 `native.android.entry`）都被摘要覆盖，否则拒绝。
+pub fn verify_entry_integrity(
+    plugin_root: &Path,
+    manifest: &PluginManifest,
+    require_signed_coverage: bool,
+) -> Result<EntryIntegrityStatus> {
+    if let Some(expected) = manifest
+        .entry_sha256
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        let Some(entry_rel) = manifest.entry.as_deref() else {
+            return Err(LekisError::new(
+                ErrorCode::PermissionDenied,
+                "plugin manifest declares entrySha256 without entry",
+            ));
+        };
+        verify_one_file_digest(plugin_root, entry_rel, expected)?;
+    }
+    for (rel_path, expected) in &manifest.integrity {
+        verify_one_file_digest(plugin_root, rel_path, expected)?;
+    }
+
+    let mut required_entries: Vec<&str> = Vec::new();
+    match manifest.runtime {
+        RuntimeKind::Js | RuntimeKind::Wasm => {
+            if let Some(entry) = manifest.entry.as_deref() {
+                required_entries.push(entry);
+            }
+        }
+        RuntimeKind::Rule => {
+            if manifest.rule.is_none() {
+                if let Some(entry) = manifest.entry.as_deref() {
+                    required_entries.push(entry);
+                }
+            }
+        }
+        RuntimeKind::None => {}
+    }
+    if let Some(android) = manifest
+        .native
+        .as_ref()
+        .and_then(|native| native.android.as_ref())
+    {
+        required_entries.push(android.entry.as_str());
+    }
+
+    let all_covered = required_entries.iter().all(|rel| {
+        let covered_by_entry = manifest.entry.as_deref() == Some(*rel)
+            && manifest
+                .entry_sha256
+                .as_deref()
+                .is_some_and(|s| !s.trim().is_empty());
+        let covered_by_map = manifest
+            .integrity
+            .get(*rel)
+            .is_some_and(|s| !s.trim().is_empty());
+        covered_by_entry || covered_by_map
+    });
+
+    if all_covered {
+        Ok(EntryIntegrityStatus::Verified)
+    } else if require_signed_coverage {
+        Err(LekisError::new(
+            ErrorCode::PermissionDenied,
+            "signed plugin manifest does not bind SHA-256 digests for all executable entry files",
+        ))
+    } else {
+        Ok(EntryIntegrityStatus::Unbound)
+    }
+}
+
+/// 使用受信公钥同时校验插件清单的 Ed25519 签名与全部可执行入口文件的 SHA-256 完整性。
+pub fn verify_package_signature(
+    plugin_root: &Path,
+    raw_manifest_json: &str,
+    manifest: &PluginManifest,
+    trusted_public_key_b64: &str,
+) -> Result<()> {
+    let sig = manifest
+        .signature
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| {
+            LekisError::new(
+                ErrorCode::PermissionDenied,
+                "plugin manifest has no Ed25519 signature",
+            )
+        })?;
+    verify_manifest_signature(raw_manifest_json, sig, trusted_public_key_b64)?;
+    verify_entry_integrity(plugin_root, manifest, true)?;
+    Ok(())
 }
 
 /// 社区插件目录里的单条发布信息。
@@ -253,5 +412,70 @@ mod tests {
         assert_eq!(updates.len(), 1);
         assert_eq!(updates[0].id, "dev.lekis.a");
         assert_eq!(updates[0].latest_version, "1.1.0");
+    }
+
+    #[test]
+    fn package_signature_verifies_entry_sha256_and_rejects_unbound_or_tampered_entry() {
+        let rng = SystemRandom::new();
+        let pkcs8 = Ed25519KeyPair::generate_pkcs8(&rng).unwrap();
+        let kp = Ed25519KeyPair::from_pkcs8(pkcs8.as_ref()).unwrap();
+        let pub_b64 = base64::engine::general_purpose::STANDARD.encode(kp.public_key().as_ref());
+
+        let dir =
+            std::env::temp_dir().join(format!("lekis-signing-integrity-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join("index.js"),
+            b"export function lyrics() { return null; }\n",
+        )
+        .unwrap();
+        let digest = sha256_file_hex(&dir.join("index.js")).unwrap();
+
+        let make_signed = |entry_sha: Option<&str>| -> (String, PluginManifest) {
+            let mut val = serde_json::json!({
+                "id": "dev.lekis.signed",
+                "name": "Signed",
+                "version": "1.0.0",
+                "apiVersion": "1.3",
+                "minAppVersion": "0.1.0",
+                "runtime": "js",
+                "entry": "index.js",
+                "kinds": ["lyrics"],
+                "permissions": { "network": ["example.com"] }
+            });
+            if let Some(d) = entry_sha {
+                val["entrySha256"] = serde_json::Value::String(d.to_string());
+            }
+            let canonical = canonical_manifest_bytes(&val.to_string()).unwrap();
+            let sig =
+                base64::engine::general_purpose::STANDARD.encode(kp.sign(&canonical).as_ref());
+            val["signature"] = serde_json::Value::String(sig);
+            let raw = val.to_string();
+            let manifest = PluginManifest::parse(&raw).unwrap();
+            (raw, manifest)
+        };
+
+        // Signed without entrySha256 must fail package verification.
+        let (raw_unbound, manifest_unbound) = make_signed(None);
+        assert!(verify_package_signature(&dir, &raw_unbound, &manifest_unbound, &pub_b64).is_err());
+        assert_eq!(
+            verify_entry_integrity(&dir, &manifest_unbound, false).unwrap(),
+            EntryIntegrityStatus::Unbound
+        );
+
+        // Signed with matching entrySha256 passes.
+        let (raw_bound, manifest_bound) = make_signed(Some(&digest));
+        verify_package_signature(&dir, &raw_bound, &manifest_bound, &pub_b64).unwrap();
+
+        // Tampering with index.js fails verification.
+        std::fs::write(
+            dir.join("index.js"),
+            b"export function lyrics() { return 'evil'; }\n",
+        )
+        .unwrap();
+        assert!(verify_package_signature(&dir, &raw_bound, &manifest_bound, &pub_b64).is_err());
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

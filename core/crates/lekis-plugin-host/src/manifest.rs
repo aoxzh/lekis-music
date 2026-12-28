@@ -272,6 +272,12 @@ pub struct PluginManifest {
     /// 可选发布者 Ed25519 公钥（base64，32 字节原始公钥）。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub public_key: Option<String>,
+    /// 可选入口文件 SHA-256 摘要（64 位十六进制），参与清单 Ed25519 签名校验以防入口篡改。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub entry_sha256: Option<String>,
+    /// 可选文件 SHA-256 完整性校验表（插件内相对路径 → 64 位十六进制 SHA-256），参与清单签名。
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub integrity: BTreeMap<String, String>,
     /// 声明式社区规则定义（`runtime == "rule"` 时可内联，也可省略并通过 `entry` 指向 JSON 文件）。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rule: Option<serde_json::Value>,
@@ -381,6 +387,24 @@ impl PluginManifest {
                 }
             }
             RuntimeKind::None => {}
+        }
+        for host in self
+            .permissions
+            .network
+            .iter()
+            .chain(self.permissions.request_headers.keys())
+        {
+            let trimmed = host.trim();
+            if trimmed == "*" || trimmed == "*." {
+                return Err(LekisError::unsupported(
+                    "plugins must declare explicit network domains, not `*` or `*.`",
+                ));
+            }
+            if !crate::permission::is_valid_network_host_pattern(trimmed) {
+                return Err(LekisError::invalid(format!(
+                    "invalid network host pattern in manifest: `{host}`"
+                )));
+            }
         }
         if self.kinds.is_empty() {
             return Err(LekisError::invalid("`kinds` must not be empty"));
@@ -600,7 +624,13 @@ fn normalize_mygo(value: &mut serde_json::Value) -> Result<()> {
         .transpose()
         .map_err(|_| LekisError::invalid("MyGO network permissions must be domain strings"))?
         .unwrap_or_default();
-    if network.iter().any(|host| host == "*" || host.contains('{')) {
+    if network.iter().any(|host| {
+        let trimmed = host.trim();
+        trimmed == "*"
+            || trimmed == "*."
+            || trimmed.contains('{')
+            || !crate::permission::is_valid_network_host_pattern(trimmed)
+    }) {
         return Err(LekisError::unsupported("MyGO wildcard-all and dynamic network permissions are not supported; declare explicit domains"));
     }
     if let Some(process) = permissions.get("process") {
