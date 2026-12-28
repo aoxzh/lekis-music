@@ -317,15 +317,9 @@ impl MediaServer for Jellyfin {
             &format!("/Audio/{}/Lyrics", encode_path_segment(external_id)),
             &[],
         )?;
-        // Never forward the server token through redirects, even to another origin.
-        let client = reqwest::Client::builder()
-            .user_agent(http::USER_AGENT)
-            .timeout(http::TIMEOUT)
-            .connect_timeout(http::CONNECT_TIMEOUT)
-            .redirect(reqwest::redirect::Policy::none())
-            .build()
-            .map_err(http::network)?;
-        let response = client
+        // 复用已安装同源/防降级重定向策略的 `self.client`，避免逐次重建客户端并防止跨源泄露 token。
+        let response = self
+            .client
             .get(url)
             .header(self.auth_header_name(), &self.api_key)
             .send()
@@ -578,6 +572,7 @@ impl MediaServer for Jellyfin {
             .map_err(|e| LekisError::internal(format!("jellyfin playlist entries: {e}")))?;
         let entry_id = index
             .and_then(|idx| parsed.items.get(idx))
+            .filter(|item| item.id == track_external_id)
             .or_else(|| {
                 parsed
                     .items

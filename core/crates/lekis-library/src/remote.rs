@@ -44,6 +44,8 @@ pub struct RemoteUpsertStats {
     pub added: u64,
     /// 更新。
     pub updated: u64,
+    /// 本次同步从该源清理掉的远端已删除条目数。
+    pub removed: u64,
 }
 
 impl Library {
@@ -104,6 +106,7 @@ impl Library {
                     params![source_id.0, json],
                 )
                 .db()?;
+            stats.removed = deleted as u64;
             tracing::debug!(target: "library", source_id = ?source_id, deleted, "pruned remote tracks");
             crate::scanned::sweep_orphans(&tx)?;
             tx.commit().db()?;
@@ -648,7 +651,8 @@ mod tests {
             stats,
             RemoteUpsertStats {
                 added: 2,
-                updated: 0
+                updated: 0,
+                removed: 0,
             }
         );
         assert_eq!(lib.remote_track_count(src).await?, 2);
@@ -658,6 +662,7 @@ mod tests {
             .upsert_remote_tracks(src, vec![row("s1", "晴天")])
             .await?;
         assert_eq!(again.added, 0);
+        assert_eq!(again.removed, 1);
         assert_eq!(lib.remote_track_count(src).await?, 1);
 
         let rows = lib

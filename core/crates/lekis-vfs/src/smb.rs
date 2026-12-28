@@ -523,11 +523,15 @@ impl Vfs for SmbVfs {
             Box::pin(async move {
                 let mut conn = session.conn.clone();
                 // 先整块写临时文件（crate 内部按 MaxWriteSize 自动分包），再原子改名覆盖。
-                session
+                if let Err(e) = session
                     .tree
                     .write_file(&mut conn, &tmp_remote, &payload)
-                    .await?;
-                session
+                    .await
+                {
+                    let _ = session.tree.delete_file(&mut conn, &tmp_remote).await;
+                    return Err(e);
+                }
+                if let Err(e) = session
                     .tree
                     .rename_with(
                         &mut conn,
@@ -535,7 +539,11 @@ impl Vfs for SmbVfs {
                         &remote,
                         smb2::RenameOptions::new().replace_if_exists(true),
                     )
-                    .await?;
+                    .await
+                {
+                    let _ = session.tree.delete_file(&mut conn, &tmp_remote).await;
+                    return Err(e);
+                }
                 Ok(())
             })
         })
@@ -604,25 +612,34 @@ fn filetime_ms(time: smb2::pack::FileTime) -> i64 {
 ///
 /// `smb2` 的错误消息只含 `addr`/路径/状态码，不含密码，可以安全带出。
 fn smb_err(err: smb2::Error) -> LekisError {
-    let code = match err.kind() {
-        smb2::ErrorKind::NotFound => ErrorCode::NotFound,
-        smb2::ErrorKind::AccessDenied => ErrorCode::PermissionDenied,
-        smb2::ErrorKind::AuthRequired
-        | smb2::ErrorKind::SigningRequired
-        | smb2::ErrorKind::GuestSessionRefused => ErrorCode::Auth,
-        smb2::ErrorKind::Unsupported => ErrorCode::Unsupported,
-        smb2::ErrorKind::TimedOut
-        | smb2::ErrorKind::ConnectionLost
-        | smb2::ErrorKind::SessionExpired => ErrorCode::Network,
-        smb2::ErrorKind::Cancelled => ErrorCode::Cancelled,
-        smb2::ErrorKind::AlreadyExists
-        | smb2::ErrorKind::IsADirectory
-        | smb2::ErrorKind::NotADirectory
-        | smb2::ErrorKind::InvalidName
-        | smb2::ErrorKind::InvalidData => ErrorCode::InvalidArgument,
-        smb2::ErrorKind::TooLarge => ErrorCode::InvalidArgument,
-        smb2::ErrorKind::DiskFull | smb2::ErrorKind::SharingViolation => ErrorCode::Io,
-        _ => ErrorCode::Io,
+    /// NTSTATUS `STATUS_MEDIA_WRITE_PROTECTED`（只读 SMB 共享常返回此状态，smb2 将其归为 `Other`）。
+    const STATUS_MEDIA_WRITE_PROTECTED: u32 = 0xC000_00A2;
+    let code = if err
+        .status()
+        .is_some_and(|s| s.0 == STATUS_MEDIA_WRITE_PROTECTED)
+    {
+        ErrorCode::PermissionDenied
+    } else {
+        match err.kind() {
+            smb2::ErrorKind::NotFound => ErrorCode::NotFound,
+            smb2::ErrorKind::AccessDenied => ErrorCode::PermissionDenied,
+            smb2::ErrorKind::AuthRequired
+            | smb2::ErrorKind::SigningRequired
+            | smb2::ErrorKind::GuestSessionRefused => ErrorCode::Auth,
+            smb2::ErrorKind::Unsupported => ErrorCode::Unsupported,
+            smb2::ErrorKind::TimedOut
+            | smb2::ErrorKind::ConnectionLost
+            | smb2::ErrorKind::SessionExpired => ErrorCode::Network,
+            smb2::ErrorKind::Cancelled => ErrorCode::Cancelled,
+            smb2::ErrorKind::AlreadyExists
+            | smb2::ErrorKind::IsADirectory
+            | smb2::ErrorKind::NotADirectory
+            | smb2::ErrorKind::InvalidName
+            | smb2::ErrorKind::InvalidData => ErrorCode::InvalidArgument,
+            smb2::ErrorKind::TooLarge => ErrorCode::InvalidArgument,
+            smb2::ErrorKind::DiskFull | smb2::ErrorKind::SharingViolation => ErrorCode::Io,
+            _ => ErrorCode::Io,
+        }
     };
     LekisError::new(code, format!("smb: {err}"))
 }

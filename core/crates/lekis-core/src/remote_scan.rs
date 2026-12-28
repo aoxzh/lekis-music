@@ -8,7 +8,7 @@ use lekis_library::{Library, RemoteTrackRow};
 use lekis_providers::{MediaServer, RemoteTrack};
 use lekis_types::{CoreEvent, LekisError, LibraryScope, PlaylistId, Result, ScanPhase, SourceId};
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 /// 本地歌单与媒体服务器远端歌单的双向绑定信息（保存在 `setting` 表里，零表结构变更）。
@@ -189,25 +189,62 @@ pub(crate) async fn sync_source(
     server.ping().await?;
 
     let mut all: Vec<RemoteTrackRow> = Vec::new();
+    let mut seen_ids: HashSet<String> = HashSet::new();
     let mut offset: u32 = 0;
     loop {
         let page = server.list_tracks(offset, PAGE_SIZE, None).await?;
+        if page.is_empty() {
+            break;
+        }
         let got = page.len() as u32;
-        all.extend(page.iter().map(to_row));
+        let mut new_in_page = 0usize;
+        for track in &page {
+            if seen_ids.insert(track.external_id.clone()) {
+                all.push(to_row(track));
+                new_in_page += 1;
+            }
+        }
         events.emit(CoreEvent::ScanProgress {
             source_id,
             phase: ScanPhase::ReadingTags,
             done: all.len() as u64,
             total: None,
         });
-        if got < PAGE_SIZE {
+        if new_in_page == 0 {
+            tracing::warn!(
+                target: "core",
+                %source_id,
+                offset,
+                got,
+                "media server pagination returned only duplicate IDs; stopping"
+            );
             break;
         }
-        offset += got;
+        offset = offset.saturating_add(got);
         // 防御：某些服务器在 offset 超界时还会重复返回最后一页。
         if offset > 5_000_000 {
             return Err(LekisError::internal(
                 "media server pagination did not terminate",
+            ));
+        }
+    }
+
+    // 安全护栏：若本地已有曲目但服务器本次返回空列表（常见于服务端重建索引或瞬时异常），
+    // 拒绝执行整库清理，避免一次空同步把整个远端曲库全部清空。
+    if all.is_empty() {
+        let existing_count = library.remote_track_count(source_id).await?;
+        if existing_count > 0 {
+            tracing::warn!(
+                target: "core",
+                %source_id,
+                existing_count,
+                "media server returned empty catalog for non-empty source; refusing to prune"
+            );
+            return Err(LekisError::new(
+                lekis_types::ErrorCode::Network,
+                format!(
+                    "媒体服务器返回空曲库（本地已有 {existing_count} 首），已中止同步以防止误清空资料库"
+                ),
             ));
         }
     }
@@ -241,7 +278,7 @@ pub(crate) async fn sync_source(
         source_id,
         added: stats.added,
         updated: stats.updated,
-        removed: 0,
+        removed: stats.removed,
     });
     tracing::info!(target: "core", %source_id, total, ?stats, "media server sync finished");
     Ok(total)
@@ -354,9 +391,86 @@ mod tests {
         let server = Arc::new(FakeServer::new(1200));
         let n = sync_source(server.clone(), lib.clone(), source_id, EventBus::default()).await?;
         assert_eq!(n, 1200);
-        // 1200 首 / 每页 500 → 3 次请求（500 + 500 + 200）。
-        assert_eq!(server.calls.load(Ordering::Relaxed), 3);
+        // 1200 首 / 每页 500 → 4 次请求（500 + 500 + 200 + 0 空页终止，防止低页上限服务器截断）。
+        assert_eq!(server.calls.load(Ordering::Relaxed), 4);
         assert_eq!(lib.remote_track_count(source_id).await?, 1200);
+
+        // 服务器瞬时返回空列表时，不得清空已有 1200 首远端曲库。
+        let empty_server = Arc::new(FakeServer::new(0));
+        let err = sync_source(empty_server, lib.clone(), source_id, EventBus::default())
+            .await
+            .unwrap_err();
+        assert_eq!(err.code, lekis_types::ErrorCode::Network);
+        assert_eq!(lib.remote_track_count(source_id).await?, 1200);
+
+        // 服务器页大小上限小于 PAGE_SIZE (例如仅返回 100/页) 时也必须完整分页，并汇报真实删除数。
+        struct CappedServer {
+            total: u32,
+            cap: usize,
+        }
+        #[async_trait]
+        impl MediaServer for CappedServer {
+            fn kind(&self) -> SourceKind {
+                SourceKind::OpenSubsonic
+            }
+            async fn ping(&self) -> Result<()> {
+                Ok(())
+            }
+            async fn list_tracks(
+                &self,
+                offset: u32,
+                limit: u32,
+                _since_ms: Option<i64>,
+            ) -> Result<Vec<RemoteTrack>> {
+                let start = offset as usize;
+                let end = (start + (limit as usize).min(self.cap)).min(self.total as usize);
+                if start >= end {
+                    return Ok(Vec::new());
+                }
+                Ok((start..end)
+                    .map(|i| RemoteTrack {
+                        external_album_id: None,
+                        album_artists: vec![],
+                        disc_no: None,
+                        track_no: None,
+                        external_id: format!("id{i}"),
+                        title: format!("曲目{i}"),
+                        artists: vec!["周杰伦".into()],
+                        album: Some("叶惠美".into()),
+                        duration_ms: 200_000,
+                        mbid_recording: None,
+                        cover_id: None,
+                    })
+                    .collect())
+            }
+            async fn stream(&self, _id: &str, _q: StreamQuality) -> Result<StreamTarget> {
+                Err(LekisError::not_implemented("fake stream"))
+            }
+            async fn scrobble(&self, _id: &str, _at: i64) -> Result<()> {
+                Ok(())
+            }
+        }
+
+        struct CaptureRemoved(Arc<Mutex<Option<u64>>>);
+        impl crate::EventListener for CaptureRemoved {
+            fn on_event(&self, event: CoreEvent) {
+                if let CoreEvent::ScanFinished { removed, .. } = event {
+                    *self.0.lock().unwrap() = Some(removed);
+                }
+            }
+        }
+
+        let bus = EventBus::default();
+        let captured = Arc::new(Mutex::new(None));
+        bus.add(Arc::new(CaptureRemoved(captured.clone())));
+        let capped = Arc::new(CappedServer {
+            total: 350,
+            cap: 100,
+        });
+        let n2 = sync_source(capped, lib.clone(), source_id, bus).await?;
+        assert_eq!(n2, 350);
+        assert_eq!(lib.remote_track_count(source_id).await?, 350);
+        assert_eq!(*captured.lock().unwrap(), Some(850));
         Ok(())
     }
 

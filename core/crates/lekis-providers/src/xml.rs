@@ -66,8 +66,10 @@ impl XmlElement {
 
 /// 解析 XML 文本，返回根元素。
 pub(crate) fn parse(xml: &str) -> Result<XmlElement> {
+    // 不要开启 `trim_text(true)`：`quick-xml` 0.42 把 `Event::GeneralRef`（如 `&amp;`）
+    // 与前后文本拆成独立事件，开启 `trim_text(true)` 会把实体前后的空格剪掉
+    // （如 `"Simon &amp; Garfunkel"` 变成 `"Simon&Garfunkel"`），改为在 `Event::End` 统一 trim。
     let mut reader = Reader::from_str(xml);
-    reader.config_mut().trim_text(true);
 
     // 用显式的栈代替递归：Plex 的嵌套最深也就 MediaContainer > Track > Media > Part。
     let mut stack: Vec<XmlElement> = Vec::new();
@@ -86,8 +88,12 @@ pub(crate) fn parse(xml: &str) -> Result<XmlElement> {
             }
             Event::End(_) => {
                 // 栈顶就是刚结束的元素；没有栈说明 XML 不平衡（read_event 一般会先报错，
-                // 这里只是保险，不让它 panic）。
-                if let Some(element) = stack.pop() {
+                // 这里只是保险，不让它 panic）。统一在结束标签处 trim 首尾空白，保留实体前后空格。
+                if let Some(mut element) = stack.pop() {
+                    let trimmed = element.text.trim();
+                    if trimmed.len() != element.text.len() {
+                        element.text = trimmed.to_string();
+                    }
                     attach(&mut stack, &mut root, element);
                 }
             }
@@ -188,6 +194,26 @@ mod tests {
             parse(r#"<a t="Simon &amp; Garfunkel"><b>The Sound of Silence</b></a>"#).unwrap();
         assert_eq!(root.attr("t"), Some("Simon & Garfunkel"));
         assert_eq!(root.child("b").unwrap().text, "The Sound of Silence");
+    }
+
+    #[test]
+    fn preserves_spaces_around_entities_in_text_and_escaped_didl() {
+        let root = parse("<title>  Simon &amp; Garfunkel  </title>").unwrap();
+        assert_eq!(root.text, "Simon & Garfunkel");
+
+        let soap = parse(
+            "<Result>&lt;DIDL-Lite&gt;&lt;item id=&quot;1&quot; parentID=&quot;0&quot;&gt;&lt;dc:title&gt;Rock &amp;amp; Roll&lt;/dc:title&gt;&lt;/item&gt;&lt;/DIDL-Lite&gt;</Result>",
+        )
+        .unwrap();
+        assert_eq!(
+            soap.text,
+            r#"<DIDL-Lite><item id="1" parentID="0"><dc:title>Rock &amp; Roll</dc:title></item></DIDL-Lite>"#
+        );
+        let didl = parse(&soap.text).unwrap();
+        let item = didl.child("item").unwrap();
+        assert_eq!(item.attr("id"), Some("1"));
+        assert_eq!(item.attr("parentID"), Some("0"));
+        assert_eq!(item.child("title").unwrap().text, "Rock & Roll");
     }
 
     #[test]

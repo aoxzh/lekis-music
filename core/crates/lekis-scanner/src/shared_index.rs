@@ -210,6 +210,17 @@ pub async fn load_previous_scan(vfs: &dyn Vfs) -> Result<Option<PreviousScan>> {
     let entries = match vfs.list_dir(&index).await {
         Ok(entries) => entries,
         Err(e) if e.code == ErrorCode::NotFound => return Ok(None),
+        Err(e) if e.code == ErrorCode::PermissionDenied => {
+            if vfs.stat(&VfsPath::root()).await.is_ok() {
+                tracing::debug!(
+                    target: "scanner::shared_index",
+                    error = %e,
+                    "shared index directory returned PermissionDenied while share root is readable; treating as no previous scan"
+                );
+                return Ok(None);
+            }
+            return Err(e);
+        }
         Err(e) => return Err(e),
     };
 
@@ -944,5 +955,67 @@ mod tests {
         assert_ne!(a, c);
         assert_eq!(fnv1a(""), 0xcbf2_9ce4_8422_2325);
         assert_eq!(shard_count(&HashMap::new()), 0);
+    }
+
+    #[tokio::test]
+    async fn load_previous_scan_tolerates_dotfile_403_only_when_root_is_readable() {
+        use async_trait::async_trait;
+        use lekis_types::SourceKind;
+        use lekis_vfs::{DirEntry, FileMeta, VfsCapabilities};
+
+        struct DotfileForbiddenVfs {
+            root_readable: bool,
+        }
+
+        #[async_trait]
+        impl Vfs for DotfileForbiddenVfs {
+            fn kind(&self) -> SourceKind {
+                SourceKind::WebDav
+            }
+            fn capabilities(&self) -> VfsCapabilities {
+                VfsCapabilities {
+                    writable: false,
+                    watch: false,
+                    reliable_dir_mtime: false,
+                    suggested_concurrency: 1,
+                }
+            }
+            async fn list_dir(&self, _dir: &VfsPath) -> Result<Vec<DirEntry>> {
+                Err(LekisError::new(ErrorCode::PermissionDenied, "dotfile 403"))
+            }
+            async fn stat(&self, path: &VfsPath) -> Result<FileMeta> {
+                if path.is_root() && self.root_readable {
+                    Ok(FileMeta {
+                        kind: EntryKind::Dir,
+                        size: 0,
+                        mtime_ms: 0,
+                    })
+                } else {
+                    Err(LekisError::new(ErrorCode::PermissionDenied, "root 403"))
+                }
+            }
+            async fn read_range(&self, _p: &VfsPath, _r: std::ops::Range<u64>) -> Result<Bytes> {
+                Ok(Bytes::new())
+            }
+            async fn write_atomic(&self, _p: &VfsPath, _d: Bytes) -> Result<()> {
+                Err(LekisError::new(ErrorCode::PermissionDenied, "ro"))
+            }
+            async fn create_dir_all(&self, _d: &VfsPath) -> Result<()> {
+                Err(LekisError::new(ErrorCode::PermissionDenied, "ro"))
+            }
+        }
+
+        assert!(load_previous_scan(&DotfileForbiddenVfs {
+            root_readable: true
+        })
+        .await
+        .unwrap()
+        .is_none());
+        let err = load_previous_scan(&DotfileForbiddenVfs {
+            root_readable: false,
+        })
+        .await
+        .unwrap_err();
+        assert_eq!(err.code, ErrorCode::PermissionDenied);
     }
 }

@@ -173,12 +173,22 @@ impl NfsVfs {
             .await
             .map_err(|_| LekisError::internal("NFS 连接池信号量已关闭"))?;
 
+        const NFS_OP_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(45);
         let mut session = match self.pool.lock().await.pop() {
             Some(existing) => existing,
             None => self.mount().await?,
         };
 
-        match f(&mut session.conn, &session.root).await {
+        let first_res =
+            match tokio::time::timeout(NFS_OP_TIMEOUT, f(&mut session.conn, &session.root)).await {
+                Ok(res) => res,
+                Err(_) => Err(LekisError::new(
+                    ErrorCode::Network,
+                    format!("NFS RPC 操作超时（{}）", self.target.host),
+                )),
+            };
+
+        match first_res {
             Ok(value) => {
                 self.pool.lock().await.push(session);
                 Ok(value)
@@ -197,7 +207,17 @@ impl NfsVfs {
                     return Err(err);
                 }
                 let mut fresh = self.mount().await?;
-                match f(&mut fresh.conn, &fresh.root).await {
+                let retry_res =
+                    match tokio::time::timeout(NFS_OP_TIMEOUT, f(&mut fresh.conn, &fresh.root))
+                        .await
+                    {
+                        Ok(res) => res,
+                        Err(_) => Err(LekisError::new(
+                            ErrorCode::Network,
+                            format!("NFS RPC 重试超时（{}）", self.target.host),
+                        )),
+                    };
+                match retry_res {
                     Ok(value) => {
                         self.pool.lock().await.push(fresh);
                         Ok(value)
@@ -220,6 +240,18 @@ impl NfsVfs {
 
     /// 真正去 mountd 那里挂载导出目录，并记下根文件句柄。
     async fn mount(&self) -> Result<NfsSession> {
+        const NFS_MOUNT_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(20);
+        tokio::time::timeout(NFS_MOUNT_TIMEOUT, self.mount_inner())
+            .await
+            .map_err(|_| {
+                LekisError::new(
+                    ErrorCode::Network,
+                    format!("NFS 挂载超时（{}）", self.target.host),
+                )
+            })?
+    }
+
+    async fn mount_inner(&self) -> Result<NfsSession> {
         let host = resolve_host(&self.target.host, self.target.pmap_port).await?;
 
         let mut builder =
@@ -501,8 +533,16 @@ impl Vfs for NfsVfs {
                 let name = path
                     .file_name()
                     .ok_or_else(|| LekisError::invalid(format!("NFS: 目标不是文件：{path}")))?;
-                let parent_fh = resolve_fh(conn, root, &parent).await?;
-                remove_file(conn, &parent_fh, name).await
+                let parent_fh = match resolve_fh(conn, root, &parent).await {
+                    Ok(fh) => fh,
+                    Err(e) if e.code == ErrorCode::NotFound => return Ok(()),
+                    Err(e) => return Err(e),
+                };
+                match remove_file(conn, &parent_fh, name).await {
+                    Ok(()) => Ok(()),
+                    Err(e) if e.code == ErrorCode::NotFound => Ok(()),
+                    Err(e) => Err(e),
+                }
             })
         })
         .await
@@ -648,7 +688,9 @@ where
     let mut out = Vec::new();
     let mut cookie: nfs3::cookie3 = 0;
     let mut cookieverf = nfs3::cookieverf3::default();
+    let mut seen_cookies = std::collections::HashSet::new();
     loop {
+        let prev_cookie = cookie;
         let args = nfs3::READDIRPLUS3args {
             dir: dir.clone(),
             cookie,
@@ -705,9 +747,15 @@ where
                 return Err(crate::too_many_entries(&"NFS", MAX_ENTRIES));
             }
         }
-        // 页尾判断：`eof` 为真说明这是最后一页；否则用本页最后一个 cookie 继续问。
+        // 页尾判断：`eof` 为真说明这是最后一页；否则验证 cookie 确实前进且未循环，防止服务器死循环。
         if eof {
             break;
+        }
+        if cookie == prev_cookie || !seen_cookies.insert(cookie) {
+            return Err(LekisError::new(
+                ErrorCode::Decode,
+                "NFS: READDIRPLUS 返回重复的 cookie，中止分页防止死循环",
+            ));
         }
     }
     Ok(out)
@@ -721,7 +769,9 @@ where
     let mut out = Vec::new();
     let mut cookie: nfs3::cookie3 = 0;
     let mut cookieverf = nfs3::cookieverf3::default();
+    let mut seen_cookies = std::collections::HashSet::new();
     loop {
+        let prev_cookie = cookie;
         let args = nfs3::READDIR3args {
             dir: dir.clone(),
             cookie,
@@ -745,10 +795,8 @@ where
                 "NFS: READDIR 返回空页但未到末尾",
             ));
         }
-        let mut advanced = false;
         for entry in entries {
             cookie = entry.cookie;
-            advanced = true;
             if let Some(name) = decode_name(&entry.name.0) {
                 if usable_entry_name(&name) {
                     out.push(name);
@@ -758,8 +806,14 @@ where
                 return Err(crate::too_many_entries(&"NFS", MAX_ENTRIES));
             }
         }
-        if eof || !advanced {
+        if eof {
             break;
+        }
+        if cookie == prev_cookie || !seen_cookies.insert(cookie) {
+            return Err(LekisError::new(
+                ErrorCode::Decode,
+                "NFS: READDIR 返回重复的 cookie，中止分页防止死循环",
+            ));
         }
     }
     Ok(out)
@@ -931,41 +985,51 @@ pub async fn list_exports(url: &str) -> Result<Vec<crate::ShareInfo>> {
         .parse()
         .map_err(|_| LekisError::new(ErrorCode::Network, "NFS: 主机地址不合法"))?;
     let net = |e: std::io::Error| LekisError::new(ErrorCode::Network, format!("NFS 连接失败：{e}"));
-    let mount_port = match target.mount_port {
-        Some(port) => port,
-        None => {
-            let io = TokioConnector
-                .connect(SocketAddr::new(ip, target.pmap_port))
-                .await
-                .map_err(net)?;
-            let mut portmapper = nfs3_client::PortmapperClient::new(io);
-            portmapper
-                .getport(
-                    nfs3_client::nfs3_types::mount::PROGRAM,
-                    nfs3_client::nfs3_types::mount::VERSION,
-                    nfs3_client::nfs3_types::portmap::IPPROTO_TCP,
-                )
-                .await
-                .map_err(|e| {
-                    LekisError::new(ErrorCode::Network, format!("NFS portmapper 失败：{e}"))
-                })?
-        }
-    };
-    let io = TokioConnector
-        .connect(SocketAddr::new(ip, mount_port))
-        .await
-        .map_err(net)?;
-    let mut mount = nfs3_client::MountClient::new(io);
-    let exports = mount.export().await.map_err(rpc_err)?;
-    Ok(exports
-        .0
-        .into_iter()
-        .map(|node| crate::ShareInfo {
-            name: String::from_utf8_lossy(node.ex_dir.0.as_ref()).into_owned(),
-            comment: String::new(),
-        })
-        .filter(|s| !s.name.is_empty())
-        .collect())
+    const LIST_EXPORTS_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(20);
+    tokio::time::timeout(LIST_EXPORTS_TIMEOUT, async {
+        let mount_port = match target.mount_port {
+            Some(port) => port,
+            None => {
+                let io = TokioConnector
+                    .connect(SocketAddr::new(ip, target.pmap_port))
+                    .await
+                    .map_err(net)?;
+                let mut portmapper = nfs3_client::PortmapperClient::new(io);
+                portmapper
+                    .getport(
+                        nfs3_client::nfs3_types::mount::PROGRAM,
+                        nfs3_client::nfs3_types::mount::VERSION,
+                        nfs3_client::nfs3_types::portmap::IPPROTO_TCP,
+                    )
+                    .await
+                    .map_err(|e| {
+                        LekisError::new(ErrorCode::Network, format!("NFS portmapper 失败：{e}"))
+                    })?
+            }
+        };
+        let io = TokioConnector
+            .connect(SocketAddr::new(ip, mount_port))
+            .await
+            .map_err(net)?;
+        let mut mount = nfs3_client::MountClient::new(io);
+        let exports = mount.export().await.map_err(rpc_err)?;
+        Ok(exports
+            .0
+            .into_iter()
+            .map(|node| crate::ShareInfo {
+                name: String::from_utf8_lossy(node.ex_dir.0.as_ref()).into_owned(),
+                comment: String::new(),
+            })
+            .filter(|s| !s.name.is_empty())
+            .collect())
+    })
+    .await
+    .map_err(|_| {
+        LekisError::new(
+            ErrorCode::Network,
+            format!("NFS 列导出超时（{}）", target.host),
+        )
+    })?
 }
 
 /// 解析 `nfs://host[:port]/export[?subdir=a/b]`。
@@ -989,6 +1053,10 @@ fn parse_nfs_target(url: &str, require_export: bool) -> Result<NfsTarget> {
         Some(idx) => (&rest[..idx], &rest[idx..]),
         None => (rest, ""),
     };
+    // 兼容历史上或用户手工输入的 `nfs://user@host/export`：剥离 userinfo，避免把 `user@host` 交给 DNS。
+    let authority = authority
+        .rsplit_once('@')
+        .map_or(authority, |(_, host_part)| host_part);
 
     // 主机 + 可选端口。IPv6 用 `[::1]` 形式。
     let (host, port_part) = if let Some(stripped) = authority.strip_prefix('[') {
@@ -1019,7 +1087,7 @@ fn parse_nfs_target(url: &str, require_export: bool) -> Result<NfsTarget> {
             "NFS 地址必须带导出路径，例如 nfs://192.168.1.10/volume1/music",
         ));
     }
-    if export.contains("..") {
+    if export.split('/').any(|s| s == "..") {
         return Err(LekisError::invalid("NFS 导出路径不允许包含 `..`"));
     }
 
@@ -1035,7 +1103,7 @@ fn parse_nfs_target(url: &str, require_export: bool) -> Result<NfsTarget> {
         auth: NfsAuth::Null,
     };
 
-    let mut auth_mode: Option<&str> = None;
+    let mut auth_mode: Option<String> = None;
     let mut uid: Option<u32> = None;
     let mut gid: Option<u32> = None;
     let mut gids: Vec<u32> = Vec::new();
@@ -1056,22 +1124,25 @@ fn parse_nfs_target(url: &str, require_export: bool) -> Result<NfsTarget> {
             "nfsport" => target.nfs_port = parse_port(Some(value))?,
             "privileged" => target.privileged = matches!(value, "1" | "true" | "yes"),
             "uid" if !value.is_empty() => {
+                let decoded = percent_decode(value);
                 uid = Some(
-                    value
+                    decoded
                         .parse::<u32>()
-                        .map_err(|_| LekisError::invalid(format!("NFS uid 不合法：{value}")))?,
+                        .map_err(|_| LekisError::invalid(format!("NFS uid 不合法：{decoded}")))?,
                 );
             }
             "gid" if !value.is_empty() => {
+                let decoded = percent_decode(value);
                 gid = Some(
-                    value
+                    decoded
                         .parse::<u32>()
-                        .map_err(|_| LekisError::invalid(format!("NFS gid 不合法：{value}")))?,
+                        .map_err(|_| LekisError::invalid(format!("NFS gid 不合法：{decoded}")))?,
                 );
             }
             "gids" if !value.is_empty() => {
-                for raw_gid in value.split(',').filter(|s| !s.is_empty()) {
-                    let parsed = raw_gid.parse::<u32>().map_err(|_| {
+                let decoded = percent_decode(value);
+                for raw_gid in decoded.split(',').filter(|s| !s.is_empty()) {
+                    let parsed = raw_gid.trim().parse::<u32>().map_err(|_| {
                         LekisError::invalid(format!("NFS 附加 gid 不合法：{raw_gid}"))
                     })?;
                     gids.push(parsed);
@@ -1080,7 +1151,7 @@ fn parse_nfs_target(url: &str, require_export: bool) -> Result<NfsTarget> {
             "machinename" if !value.is_empty() => {
                 machinename = Some(percent_decode(value));
             }
-            "auth" => auth_mode = Some(value),
+            "auth" => auth_mode = Some(percent_decode(value)),
             "subdir" => {
                 let raw = percent_decode(&value.replace('+', " "));
                 target.subdir = VfsPath::parse(&raw)
@@ -1093,7 +1164,7 @@ fn parse_nfs_target(url: &str, require_export: bool) -> Result<NfsTarget> {
         }
     }
 
-    let wants_unix = match auth_mode.map(str::to_ascii_lowercase).as_deref() {
+    let wants_unix = match auth_mode.as_deref().map(str::to_ascii_lowercase).as_deref() {
         Some("unix" | "sys" | "auth_unix") => true,
         Some("null" | "none" | "auth_null" | "") => false,
         Some(other) => {
@@ -1343,5 +1414,22 @@ mod tests {
 
         assert!(parse_nfs_url("nfs://nas/export?uid=abc").is_err());
         assert!(parse_nfs_url("nfs://nas/export?auth=kerberos").is_err());
+
+        // Percent-encoded gids (100%2C200), auth (auth%5Funix), userinfo@, and a..b export path.
+        let encoded = parse_nfs_url(
+            "nfs://alice@nas/volume1/a..b?auth=auth%5Funix&uid=1000&gid=100&gids=100%2C200",
+        )
+        .expect("encoded options and a..b export must parse");
+        assert_eq!(encoded.host, "nas");
+        assert_eq!(encoded.export, "/volume1/a..b");
+        assert_eq!(
+            encoded.auth,
+            NfsAuth::Unix {
+                uid: 1000,
+                gid: 100,
+                gids: vec![100, 200],
+                machinename: "lekis".into(),
+            }
+        );
     }
 }

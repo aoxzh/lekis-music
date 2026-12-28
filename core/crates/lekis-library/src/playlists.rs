@@ -924,6 +924,11 @@ impl Library {
             let pid = match pid {
                 Some(id) => id,
                 None => {
+                    if track_uid.is_none() {
+                        // 收到尚未在本地存在的歌单的墓碑操作：不要凭空造出幽灵 "Synced Playlist"。
+                        tx.commit().db()?;
+                        return Ok(());
+                    }
                     tx.execute(
                         "INSERT INTO playlist (uid, name, kind, created_at, updated_at, deleted)
                          VALUES (?1, 'Synced Playlist', 'static', ?2, ?2, 0)",
@@ -1489,6 +1494,24 @@ mod tests {
         assert_eq!(
             err_code(lib.delete_playlist(b).await),
             Some(ErrorCode::NotFound)
+        );
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn sync_tombstone_for_unknown_playlist_does_not_create_ghost_playlist() -> Result<()> {
+        let lib = temp_library("playlists-sync-tombstone")?;
+        lib.apply_playlist_item_from_sync(
+            "pl-never-existed".into(),
+            "item-dead".into(),
+            None,
+            None,
+            1_000,
+        )
+        .await?;
+        assert!(
+            lib.list_playlists().await?.is_empty(),
+            "orphan item tombstone must not create a ghost 'Synced Playlist'"
         );
         Ok(())
     }

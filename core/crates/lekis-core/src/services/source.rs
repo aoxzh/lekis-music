@@ -1305,8 +1305,8 @@ async fn forget_sources_using(s: &Services, credential_ref: &str) {
     }
 }
 
-/// 保存音源前把关：地址里不能带密码一类的秘密（会原样进 `library.sqlite`）。
-/// 界面总是把秘密放进凭据库；这里防的是手填 / 粘贴的地址。
+/// 保存音源前把关：地址和 `options` 里都不能带密码 / API Key / Token 一类的明文秘密
+/// （会原样进 `library.sqlite`）。界面总是把秘密放进凭据库；这里防的是手填 / 粘贴或误写 options。
 fn reject_inline_secrets(config: &SourceConfig) -> Result<()> {
     if config
         .addresses
@@ -1315,6 +1315,28 @@ fn reject_inline_secrets(config: &SourceConfig) -> Result<()> {
     {
         return Err(LekisError::invalid(
             "密码 / 私钥密码不能写在地址里，请填到对应的密码栏（会加密保存）",
+        ));
+    }
+    let has_secret_option = config.options.iter().any(|(k, v)| {
+        if v.trim().is_empty() {
+            return false;
+        }
+        let lower = k.to_ascii_lowercase();
+        matches!(
+            lower.as_str(),
+            "api_key"
+                | "apikey"
+                | "token"
+                | "password"
+                | "passphrase"
+                | "key_passphrase"
+                | "secret"
+                | "private_key"
+        )
+    });
+    if has_secret_option {
+        return Err(LekisError::invalid(
+            "密码 / Token / API Key 不能保存在 options 中，请改用凭据库（credential_ref）",
         ));
     }
     Ok(())
@@ -1358,6 +1380,47 @@ mod tests {
         assert!(!cfg.addresses[0].contains("key_passphrase"));
         assert!(cfg.addresses[0].contains("timeout=5"));
         assert!(!cfg.options.contains_key("token"));
+    }
+
+    #[test]
+    fn reject_inline_secrets_blocks_secret_options() {
+        for key in ["api_key", "token", "password", "passphrase", "private_key"] {
+            let cfg = SourceConfig {
+                id: None,
+                kind: SourceKind::Jellyfin,
+                name: "JF".into(),
+                addresses: vec!["https://jf.local".into()],
+                root_path: String::new(),
+                credential_ref: None,
+                options: [(key.to_string(), "super-secret".to_string())]
+                    .into_iter()
+                    .collect(),
+                enabled: true,
+            };
+            let err = reject_inline_secrets(&cfg).unwrap_err();
+            assert_eq!(
+                err.code,
+                ErrorCode::InvalidArgument,
+                "option {key} must be rejected"
+            );
+        }
+        // Non-secret options (e.g., username, auth=key) remain allowed.
+        let ok_cfg = SourceConfig {
+            id: None,
+            kind: SourceKind::Sftp,
+            name: "NAS".into(),
+            addresses: vec!["sftp://nas.local/music".into()],
+            root_path: String::new(),
+            credential_ref: Some("cred-1".into()),
+            options: [
+                ("username".into(), "alice".into()),
+                ("auth".into(), "key".into()),
+            ]
+            .into_iter()
+            .collect(),
+            enabled: true,
+        };
+        assert!(reject_inline_secrets(&ok_cfg).is_ok());
     }
 
     #[tokio::test]

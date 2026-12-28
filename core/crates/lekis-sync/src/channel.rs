@@ -36,7 +36,7 @@ use crate::crypto::SyncEncryptionConfig;
 use crate::{merge, EntityKind, Hlc, SyncOp};
 use async_trait::async_trait;
 use bytes::Bytes;
-use lekis_types::{ErrorCode, LekisError, Result};
+use lekis_types::{ErrorCode, LekisError, Result, SourceId};
 use lekis_vfs::{EntryKind, Vfs, VfsPath};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
@@ -174,6 +174,8 @@ pub struct NasFolderChannel {
     root: Arc<dyn Vfs>,
     /// 本机设备 ID，同时也是本机日志目录名。
     device_id: String,
+    /// 通道名（用作 `sync_cursor` 表的键；默认 `"nas-folder"`，可通过 `with_name`/`for_source` 按源隔离）。
+    channel_name: String,
     /// 可选端到端加密配置（SYN-07）。
     encryption: Option<Arc<SyncEncryptionConfig>>,
     /// 分片压缩与快照归档策略（SYN-05）。
@@ -188,10 +190,29 @@ impl NasFolderChannel {
         Self {
             root,
             device_id: device_id.into(),
+            channel_name: "nas-folder".to_string(),
             encryption: None,
             compaction: CompactionConfig::default(),
             seq: AtomicU64::new(0),
         }
+    }
+
+    /// 为指定音源创建独立命名空间的 NAS 同步通道，避免多个共享目录共用同一个 `sync_cursor`。
+    pub fn for_source(
+        root: Arc<dyn Vfs>,
+        device_id: impl Into<String>,
+        source_id: SourceId,
+    ) -> Self {
+        Self::new(root, device_id).with_name(format!("nas-folder:{}", source_id.0))
+    }
+
+    /// 自定义通道名（用作 `sync_cursor` 键）；空串回落为默认 `"nas-folder"`。
+    pub fn with_name(mut self, name: impl Into<String>) -> Self {
+        let name = name.into();
+        if !name.trim().is_empty() {
+            self.channel_name = name;
+        }
+        self
     }
 
     /// 启用端到端加密（SYN-07）：使用口令派生 AES-256-GCM 密钥并以 `.cbor.zst.enc` 写入。
@@ -507,7 +528,7 @@ impl NasFolderChannel {
 #[async_trait]
 impl SyncChannel for NasFolderChannel {
     fn name(&self) -> &str {
-        "nas-folder"
+        &self.channel_name
     }
 
     async fn push(&self, ops: &[SyncOp]) -> Result<()> {
@@ -590,10 +611,8 @@ impl SyncChannel for NasFolderChannel {
 
             let files = match self.root.list_dir(&entry.path).await {
                 Ok(files) => files,
-                Err(e) => {
-                    tracing::warn!(device = %device, error = %e, "列出设备同步目录失败，跳过");
-                    continue;
-                }
+                Err(e) if e.code == ErrorCode::NotFound => continue,
+                Err(e) => return Err(e),
             };
 
             // 1) 先检查快照文件（SYN-05）。开启 E2EE 时只认加密快照：明文快照没有认证，不可信。
@@ -632,10 +651,10 @@ impl SyncChannel for NasFolderChannel {
                         }
                     }
                     Ok(None) => {}
-                    Err(e) if e.code == ErrorCode::Auth => return Err(e),
-                    Err(e) => {
-                        tracing::warn!(path = %snap_path, error = %e, "同步快照损坏，跳过");
+                    Err(e) if matches!(e.code, ErrorCode::Decode | ErrorCode::Unsupported) => {
+                        tracing::warn!(path = %snap_path, error = %e, "同步快照损坏或版本不支持，跳过");
                     }
+                    Err(e) => return Err(e),
                 }
             }
 
@@ -680,16 +699,16 @@ impl SyncChannel for NasFolderChannel {
                 {
                     Ok(Some(loaded)) => loaded,
                     Ok(None) => continue,
-                    Err(e) if e.code == ErrorCode::Auth => return Err(e),
-                    Err(e) => {
-                        // 单个文件坏掉不影响整体同步：跳过它。
+                    Err(e) if matches!(e.code, ErrorCode::Decode | ErrorCode::Unsupported) => {
+                        // 单个文件损坏或版本不支持时跳过，不阻塞其余分片。
                         tracing::warn!(
                             path = %log.path,
                             error = %e,
-                            "同步日志损坏，跳过",
+                            "同步日志损坏或版本不支持，跳过",
                         );
                         continue;
                     }
+                    Err(e) => return Err(e),
                 };
                 if loaded.header.format_version > FORMAT_VERSION {
                     tracing::debug!(
@@ -1665,6 +1684,96 @@ mod tests {
             Err(e) => assert_eq!(e.code, ErrorCode::Auth),
             Ok(_) => return Err(LekisError::internal("expected Auth error on pull")),
         }
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn pull_propagates_transient_read_errors_and_supports_scoped_names() -> Result<()> {
+        let dir = TempDir::new("transient-pull")?;
+        let local = dir.local_vfs()?;
+
+        let writer = NasFolderChannel::for_source(local.clone(), "dev-a", SourceId(7));
+        assert_eq!(writer.name(), "nas-folder:7");
+        assert_eq!(
+            NasFolderChannel::new(local.clone(), "dev-a")
+                .with_name("custom-share")
+                .name(),
+            "custom-share"
+        );
+        writer.push(&[op(1_000, 0, "dev-a", "loved")]).await?;
+        writer.push(&[op(2_000, 0, "dev-a", "rating")]).await?;
+
+        struct FailFirstSegmentVfs {
+            inner: Arc<dyn Vfs>,
+            err_code: ErrorCode,
+        }
+
+        #[async_trait]
+        impl Vfs for FailFirstSegmentVfs {
+            fn kind(&self) -> SourceKind {
+                self.inner.kind()
+            }
+
+            fn capabilities(&self) -> VfsCapabilities {
+                self.inner.capabilities()
+            }
+
+            async fn list_dir(&self, dir: &VfsPath) -> Result<Vec<DirEntry>> {
+                self.inner.list_dir(dir).await
+            }
+
+            async fn stat(&self, path: &VfsPath) -> Result<FileMeta> {
+                self.inner.stat(path).await
+            }
+
+            async fn read_range(&self, path: &VfsPath, range: Range<u64>) -> Result<Bytes> {
+                if path.as_str().contains("0000000001000") {
+                    return Err(LekisError::new(self.err_code, "transient read error"));
+                }
+                self.inner.read_range(path, range).await
+            }
+
+            async fn write_atomic(&self, path: &VfsPath, data: Bytes) -> Result<()> {
+                self.inner.write_atomic(path, data).await
+            }
+
+            async fn create_dir_all(&self, dir: &VfsPath) -> Result<()> {
+                self.inner.create_dir_all(dir).await
+            }
+        }
+
+        for code in [ErrorCode::Network, ErrorCode::Io, ErrorCode::RateLimited] {
+            let flaky = NasFolderChannel::new(
+                Arc::new(FailFirstSegmentVfs {
+                    inner: local.clone(),
+                    err_code: code,
+                }),
+                "dev-b",
+            );
+            match flaky.pull(&[]).await {
+                Err(err) => assert_eq!(
+                    err.code, code,
+                    "transient error {code:?} must abort pull instead of advancing cursor past missing ops"
+                ),
+                Ok(_) => {
+                    return Err(LekisError::internal(format!(
+                        "expected transient error {code:?} to abort pull"
+                    )));
+                }
+            }
+        }
+
+        // Decode error on one segment must still be skipped so later healthy segments apply.
+        let corrupt = NasFolderChannel::new(
+            Arc::new(FailFirstSegmentVfs {
+                inner: local.clone(),
+                err_code: ErrorCode::Decode,
+            }),
+            "dev-b",
+        );
+        let ops = corrupt.pull(&[]).await?;
+        assert_eq!(ops.len(), 1);
+        assert_eq!(ops[0].field, "rating");
         Ok(())
     }
 }
