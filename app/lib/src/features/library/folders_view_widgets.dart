@@ -476,6 +476,14 @@ Future<void> _playFolder(
   }
 }
 
+SourceConfigDto? _sourceById(WidgetRef ref, int sourceId) {
+  final sources = ref.read(sourcesProvider).value ?? const <SourceConfigDto>[];
+  for (final s in sources) {
+    if (s.id?.toInt() == sourceId) return s;
+  }
+  return null;
+}
+
 class _FolderRow extends ConsumerWidget {
   const _FolderRow({
     required this.icon,
@@ -547,16 +555,7 @@ class _FolderRow extends ConsumerWidget {
                     final arb = context.l10n.arb;
                     final hasTracks = count > 0;
                     final fileGateway = ref.read(localFileGatewayProvider);
-                    final sources =
-                        ref.read(sourcesProvider).value ??
-                        const <SourceConfigDto>[];
-                    SourceConfigDto? source;
-                    for (final s in sources) {
-                      if (s.id?.toInt() == sourceId) {
-                        source = s;
-                        break;
-                      }
-                    }
+                    final source = _sourceById(ref, sourceId);
                     final canReveal =
                         fileGateway.canReveal &&
                         source?.kind == SourceKindDto.local;
@@ -629,8 +628,18 @@ class _FolderRow extends ConsumerWidget {
                           revealLocalFolder(context, ref, sourceId, path),
                         );
                       case _FolderRowAction.rescanSource:
+                        final source = _sourceById(ref, sourceId);
+                        final sourceName =
+                            (source != null && source.name.isNotEmpty)
+                            ? source.name
+                            : name;
                         unawaited(
-                          rescanFolderSource(context, ref, sourceId, name),
+                          rescanFolderSource(
+                            context,
+                            ref,
+                            sourceId,
+                            sourceName,
+                          ),
                         );
                       case _FolderRowAction.playSubtree:
                         _playFolderSubtree(context, ref, sourceId, path);

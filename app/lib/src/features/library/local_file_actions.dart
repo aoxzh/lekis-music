@@ -146,8 +146,16 @@ String parentVfsFolderPath(String relativePath) {
 
 void _showSnack(BuildContext context, String message) {
   if (!context.mounted) return;
-  ScaffoldMessenger.maybeOf(context)
-    ?..hideCurrentSnackBar()
+  _showSnackWithMessenger(ScaffoldMessenger.maybeOf(context), message);
+}
+
+void _showSnackWithMessenger(
+  ScaffoldMessengerState? messenger,
+  String message,
+) {
+  if (messenger == null || !messenger.mounted) return;
+  messenger
+    ..hideCurrentSnackBar()
     ..showSnackBar(SnackBar(content: Text(message)));
 }
 
@@ -391,7 +399,12 @@ Future<bool> deleteLocalTrackFileFlow(
   WidgetRef ref,
   TrackRowDto row,
 ) async {
-  final gateway = ref.read(localFileGatewayProvider);
+  // Capture container and messenger before the first await so unmounting the
+  // originating row during EvictTrack/LibraryChanged cannot dispose `ref` or
+  // drop the confirmation toast.
+  final container = ProviderScope.containerOf(context, listen: false);
+  final messenger = ScaffoldMessenger.maybeOf(context);
+  final gateway = container.read(localFileGatewayProvider);
   final arb = context.l10n.arb;
 
   if (row.id <= 0 || !row.isLocal) {
@@ -440,7 +453,7 @@ Future<bool> deleteLocalTrackFileFlow(
     return false;
   }
 
-  final isCurrent = ref.read(playbackProvider).trackId == row.id;
+  final isCurrent = container.read(playbackProvider).trackId == row.id;
   final result = await showLekisPanel<_DeleteDialogResult>(
     context,
     builder: (dialog) => _DeleteLocalTrackDialog(
@@ -458,20 +471,20 @@ Future<bool> deleteLocalTrackFileFlow(
       trackId: row.id,
       moveToTrash: result.moveToTrash,
     );
-    ref.invalidate(queueHistoryProvider);
-    if (!context.mounted) return true;
+    container.invalidate(queueHistoryProvider);
     final title = row.title.isEmpty ? arb.playerDeleted : row.title;
     final msg = outcome.trashed
         ? (gateway.isWindows
               ? arb.localFileRecycled(title)
               : arb.localFileTrashed(title))
         : arb.localFileDeleted(title);
-    _showSnack(context, msg);
+    _showSnackWithMessenger(messenger, msg);
     return true;
   } catch (e) {
-    if (context.mounted) {
-      _showSnack(context, arb.localFileDeleteFailed(describeCoreError(e)));
-    }
+    _showSnackWithMessenger(
+      messenger,
+      arb.localFileDeleteFailed(describeCoreError(e)),
+    );
     return false;
   }
 }
@@ -484,7 +497,12 @@ Future<bool> batchDeleteLocalTrackFilesFlow(
   List<TrackRowDto> rows,
 ) async {
   if (rows.isEmpty) return false;
-  final gateway = ref.read(localFileGatewayProvider);
+  // Capture container and messenger before the first await so unmounting the
+  // originating list during EvictTrack/LibraryChanged cannot dispose `ref` or
+  // drop the summary toast.
+  final container = ProviderScope.containerOf(context, listen: false);
+  final messenger = ScaffoldMessenger.maybeOf(context);
+  final gateway = container.read(localFileGatewayProvider);
   final arb = context.l10n.arb;
 
   final deletable = <({TrackRowDto row, LocalTrackFileInfoDto info})>[];
@@ -567,15 +585,14 @@ Future<bool> batchDeleteLocalTrackFilesFlow(
     await closeProgress();
   }
 
-  ref.invalidate(queueHistoryProvider);
-  if (!context.mounted) return deleted > 0;
+  container.invalidate(queueHistoryProvider);
   final totalSkipped = skipped + failed;
   final msg = trashedCount > 0
       ? (gateway.isWindows
             ? arb.localFileBatchRecycledResult(deleted, totalSkipped)
             : arb.localFileBatchTrashedResult(deleted, totalSkipped))
       : arb.localFileBatchDeletedResult(deleted, totalSkipped);
-  _showSnack(context, msg);
+  _showSnackWithMessenger(messenger, msg);
   return deleted > 0;
 }
 

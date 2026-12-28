@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/gestures.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -56,6 +58,10 @@ class _FakeLocalFileGateway implements LocalFileGateway {
     required bool moveToTrash,
   }) async {
     deletedCalls.add((trackId: trackId, moveToTrash: moveToTrash));
+    final hook = onDeleteLocalTrackFile;
+    if (hook != null) {
+      await hook();
+    }
     final path = infos[trackId]?.absolutePath ?? '';
     return DeleteLocalTrackResultDto(
       deletedPath: path,
@@ -64,6 +70,8 @@ class _FakeLocalFileGateway implements LocalFileGateway {
       queueEvicted: true,
     );
   }
+
+  Future<void> Function()? onDeleteLocalTrackFile;
 
   @override
   Future<String?> sourceLocalFolderPath({
@@ -685,4 +693,95 @@ void main() {
     await tester.pumpAndSettle();
     expect(gateway.revealedFiles, [r'D:\Music\Credits.flac']);
   });
+
+  testWidgets(
+    'deleteLocalTrackFileFlow survives caller unmount during delete',
+    (tester) async {
+      final gate = Completer<void>();
+      final gateway = _FakeLocalFileGateway(
+        infos: {1: _localInfo(10, absolutePath: r'D:\Music\Ephemeral.flac')},
+      )..onDeleteLocalTrackFile = () => gate.future;
+      final showCaller = ValueNotifier<bool>(true);
+      var historyLoads = 0;
+      Future<bool>? flowFuture;
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            localFileGatewayProvider.overrideWithValue(gateway),
+            playbackProvider.overrideWith(
+              () => _StubPlayback(const PlaybackUiState()),
+            ),
+            sourcesProvider.overrideWith(() => _StaticSources(const [])),
+            queueHistoryProvider.overrideWith((ref) async {
+              historyLoads++;
+              return const <TrackRowDto>[];
+            }),
+          ],
+          child: LekisLocale(
+            locale: const Locale('en'),
+            child: MaterialApp(
+              locale: const Locale('en'),
+              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              supportedLocales: AppLocalizations.supportedLocales,
+              theme: lekisDarkTheme(),
+              home: Scaffold(
+                body: Consumer(
+                  builder: (context, ref, _) {
+                    // Keep queueHistoryProvider watched outside the unmounted
+                    // caller so invalidation triggers a fresh load.
+                    ref.watch(queueHistoryProvider);
+                    return ValueListenableBuilder<bool>(
+                      valueListenable: showCaller,
+                      builder: (_, visible, _) {
+                        if (!visible) return const Text('Row removed');
+                        return Consumer(
+                          builder: (rowCtx, rowRef, _) => ElevatedButton(
+                            onPressed: () {
+                              flowFuture = deleteLocalTrackFileFlow(
+                                rowCtx,
+                                rowRef,
+                                _track(1, title: 'Ephemeral'),
+                              );
+                            },
+                            child: const Text('Delete Ephemeral'),
+                          ),
+                        );
+                      },
+                    );
+                  },
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(historyLoads, 1);
+
+      await tester.tap(find.text('Delete Ephemeral'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('local-delete.confirm')));
+      // Finish the dialog pop animation so deleteLocalTrackFile is in flight
+      // and suspended on gate.future.
+      await tester.pumpAndSettle();
+      expect(gateway.deletedCalls, [(trackId: 1, moveToTrash: true)]);
+
+      // Simulate EvictTrack / LibraryChanged unmounting the originating row
+      // before deleteLocalTrackFile resolves.
+      showCaller.value = false;
+      await tester.pump();
+      expect(find.text('Row removed'), findsOneWidget);
+
+      gate.complete();
+      final result = await flowFuture;
+      await tester.pumpAndSettle();
+
+      expect(result, isTrue);
+      expect(tester.takeException(), isNull);
+      expect(historyLoads, 2);
+      expect(find.text('Moved "Ephemeral" to Recycle Bin'), findsOneWidget);
+      showCaller.dispose();
+    },
+  );
 }
