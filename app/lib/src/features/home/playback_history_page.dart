@@ -303,7 +303,10 @@ class _PlaybackHistoryPageState extends ConsumerState<PlaybackHistoryPage> {
                 gutter - LekisSpacing.sm,
                 scrollEndPadding(context),
               ),
-              itemExtent: TrackTile.extent,
+              itemExtent: TrackTile.extentFor(
+                context,
+                density: ref.watch(listDensityProvider),
+              ),
               itemCount: visible.length,
               itemBuilder: (context, i) {
                 final track = visible[i];

@@ -902,11 +902,10 @@ pub fn validate_audio_payload_prefix(prefix: &[u8]) -> Result<()> {
                 .iter()
                 .copied()
                 .find(|b| !b.is_ascii_whitespace());
-            let is_json_container = match (trimmed[0], after_open) {
-                (b'{', Some(b'"' | b'}')) => true,
-                (b'[', Some(b'{' | b'"' | b']')) => true,
-                _ => false,
-            };
+            let is_json_container = matches!(
+                (trimmed[0], after_open),
+                (b'{', Some(b'"' | b'}')) | (b'[', Some(b'{' | b'"' | b']'))
+            );
             if is_json_container {
                 return Err(LekisError::new(
                     ErrorCode::Decode,

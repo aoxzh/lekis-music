@@ -23,6 +23,8 @@ import 'package:lekis/src/features/player/queue_actions.dart';
 import 'package:lekis/src/features/player/video_action.dart';
 import 'package:lekis/src/features/settings/settings_providers.dart'
     show ListDensity, listDensityProvider;
+export 'package:lekis/src/features/settings/settings_providers.dart'
+    show ListDensity, listDensityProvider;
 import 'package:lekis/src/l10n/app_l10n.dart';
 import 'package:lekis/src/bridge/dto.dart';
 import 'package:lekis/src/shell/nav_icon.dart' show lekisNavForeground;
@@ -514,14 +516,19 @@ class _TrackTileState extends ConsumerState<TrackTile> {
                   child: LayoutBuilder(
                     builder: (context, constraints) {
                       // Metadata is secondary: on phones show just the codec,
-                      // and hide the badge on ultra-narrow rows (< 340 dp) so
-                      // title/subtitle never overflow at large text scales.
+                      // and hide the badge on narrow rows (scaled by text scale)
+                      // so title/subtitle never overflow at large text scales.
+                      final textScale =
+                          MediaQuery.textScalerOf(context).scale(14) / 14;
                       final compact = constraints.maxWidth < 560;
+                      final qualityMinWidth =
+                          340.0 + ((textScale - 1.0).clamp(0.0, 1.5) * 140.0);
                       final quality = widget.showQualityBadge
                           ? track.qualityBadge
                           : null;
                       final qualityLabel =
-                          quality == null || constraints.maxWidth < 340
+                          quality == null ||
+                              constraints.maxWidth < qualityMinWidth
                           ? null
                           : compact
                           ? _compactQualityLabel(quality)

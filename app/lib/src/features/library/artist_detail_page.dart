@@ -176,7 +176,10 @@ class _ArtistDetailViewState extends ConsumerState<ArtistDetailView> {
                 horizontal: gutter - LekisSpacing.sm,
               ),
               sliver: SliverFixedExtentList.builder(
-                itemExtent: TrackTile.extent,
+                itemExtent: TrackTile.extentFor(
+                  context,
+                  density: ref.watch(listDensityProvider),
+                ),
                 itemCount: shown.length,
                 itemBuilder: (context, i) => TrackTile(
                   track: shown[i],

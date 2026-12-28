@@ -326,7 +326,10 @@ class _Results extends ConsumerWidget {
         SliverPadding(
           padding: EdgeInsets.symmetric(horizontal: gutter - LekisSpacing.sm),
           sliver: SliverFixedExtentList.builder(
-            itemExtent: TrackTile.extent,
+            itemExtent: TrackTile.extentFor(
+              context,
+              density: ref.watch(listDensityProvider),
+            ),
             itemCount: showTracks ? tracks.length : 0,
             itemBuilder: (context, i) => TrackTile(
               track: tracks[i],

@@ -12,8 +12,6 @@ import 'package:lekis/src/features/library/widgets/track_tile.dart';
 import 'package:lekis/src/features/player/player_providers.dart';
 import 'package:lekis/src/features/player/queue_actions.dart';
 import 'package:lekis/src/features/playlists/add_to_playlist_sheet.dart';
-import 'package:lekis/src/features/settings/settings_providers.dart'
-    show listDensityProvider;
 import 'package:lekis/src/l10n/app_l10n.dart';
 import 'package:lekis/src/bridge/dto.dart';
 import 'package:lekis/src/theme/theme.dart';

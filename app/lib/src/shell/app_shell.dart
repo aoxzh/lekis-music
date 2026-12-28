@@ -631,8 +631,10 @@ class _SidebarLayout extends ConsumerWidget {
                         child: content,
                       ),
                     ),
-                    if (sidePaneDocked)
-                      NowPlayingContextPanel(panelWidth: contextPanelWidth),
+                    if (dockInline)
+                      NowPlayingContextPanel(
+                        panelWidth: sidePaneDocked ? contextPanelWidth : null,
+                      ),
                   ],
                 ),
               ),

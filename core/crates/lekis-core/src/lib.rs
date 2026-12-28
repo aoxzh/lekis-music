@@ -345,3 +345,7 @@ impl Drop for LekisCore {
 
 #[cfg(test)]
 mod core_tests;
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
+mod regression_audit;

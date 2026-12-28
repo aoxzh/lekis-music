@@ -774,7 +774,10 @@ class _SmartPlaylistBody extends ConsumerWidget {
           SliverPadding(
             padding: EdgeInsets.symmetric(horizontal: gutter - LekisSpacing.sm),
             sliver: SliverFixedExtentList.builder(
-              itemExtent: TrackTile.extent,
+              itemExtent: TrackTile.extentFor(
+                context,
+                density: ref.watch(listDensityProvider),
+              ),
               itemCount: rows.length,
               itemBuilder: (context, i) => TrackTile(
                 track: rows[i],
