@@ -45,9 +45,9 @@ mod unified;
 pub use artwork::{cache_relative_path, ArtworkCandidate, ArtworkRow};
 pub use autoplay::{AUTOPLAY_MAX_LIMIT, AUTOPLAY_RECENT_PLAYS};
 pub use backup::{
-    export_all_playlists_m3u, export_full_backup, import_full_backup, BackupPlaylist,
-    BackupPlaylistFolder, BackupPlaylistItem, BackupRestoreReport, BackupTrackOverlay,
-    BackupUserState, FullBackupDocument, FULL_BACKUP_VERSION,
+    export_all_playlists_m3u, export_full_backup, import_full_backup, BackupPlayEvent,
+    BackupPlaylist, BackupPlaylistFolder, BackupPlaylistItem, BackupRestoreReport,
+    BackupTrackOverlay, BackupUserState, FullBackupDocument, FULL_BACKUP_VERSION,
 };
 pub use browse::{ComposerCount, DecadeCount, LetterOffset};
 pub use db::{DbResultExt, Library};
@@ -69,7 +69,9 @@ pub use lyrics::{LyricSearchVersion, LyricsRow, LyricsTranslationRow};
 pub use offline::{OfflineDownload, OfflineStats};
 pub use playback_state::PlaybackStateRow;
 pub use playlist_io::{parse_m3u, M3uEntry, PlaylistImportReport};
-pub use playlists::{Playlist, PlaylistEntry, PlaylistFolder, PlaylistItem, PlaylistKind};
+pub use playlists::{
+    Playlist, PlaylistEntry, PlaylistFolder, PlaylistItem, PlaylistItemPager, PlaylistKind,
+};
 pub use podcast::MAX_EPISODES_PER_FEED;
 pub use remote::{RemoteTrackRow, RemoteUpsertStats};
 pub use scanned::{

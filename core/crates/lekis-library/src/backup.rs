@@ -8,7 +8,7 @@ use crate::{DbResultExt, Library, PlaylistKind};
 use lekis_types::{now_ms, LekisError, PlaylistId, Result};
 use rusqlite::{params, OptionalExtension};
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 /// 全量备份格式版本号。
 pub const FULL_BACKUP_VERSION: u32 = 1;
@@ -36,6 +36,37 @@ pub struct FullBackupDocument {
     /// 元数据覆盖层、手工标签修改与歌词时间偏移。
     #[serde(default)]
     pub track_overlays: Vec<BackupTrackOverlay>,
+    /// 已计入的播放事件台账（用于全量恢复后与跨设备同步幂等去重，避免重复累加播放次数）。
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub play_events: Vec<BackupPlayEvent>,
+}
+
+fn default_true() -> bool {
+    true
+}
+
+/// 备份中的已计入播放事件（用于全量恢复后同步去重与播放历史保留）。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BackupPlayEvent {
+    /// 跨设备稳定曲目 UID。
+    pub track_uid: String,
+    /// 元数据回落提示：标题。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    /// 元数据回落提示：艺人。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub artist: Option<String>,
+    /// 记录此次播放的设备 ID。
+    pub device_id: String,
+    /// 播放开始时间戳（Unix 毫秒）。
+    pub started_at: i64,
+    /// 实际播放时长（毫秒）。
+    #[serde(default)]
+    pub played_ms: i64,
+    /// 是否算作一次完整播放。
+    #[serde(default = "default_true")]
+    pub completed: bool,
 }
 
 /// 备份中的单曲用户状态。
@@ -101,6 +132,9 @@ pub struct BackupPlaylist {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct BackupPlaylistItem {
+    /// 条目在歌单内的跨设备稳定唯一 ID（兼容旧备份，缺失时回退为 `position_key`）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub item_uid: Option<String>,
     /// 位置键。
     pub position_key: String,
     /// 曲目 UID。
@@ -250,16 +284,19 @@ pub async fn export_full_backup(library: &Library) -> Result<String> {
                     let (pid, uid, name, kind, rules_json, folder_uid) = row.db()?;
                     let mut item_stmt = c
                         .prepare(
-                            "SELECT position_key, track_uid, added_at
-                             FROM playlist_item WHERE playlist_id = ?1 ORDER BY position_key",
+                            "SELECT item_uid, position_key, track_uid, added_at
+                             FROM playlist_item
+                             WHERE playlist_id = ?1
+                             ORDER BY position_key, item_uid",
                         )
                         .db()?;
                     let items = item_stmt
                         .query_map(params![pid], |r| {
                             Ok(BackupPlaylistItem {
-                                position_key: r.get(0)?,
-                                track_uid: r.get(1)?,
-                                added_at: r.get(2)?,
+                                item_uid: Some(r.get(0)?),
+                                position_key: r.get(1)?,
+                                track_uid: r.get(2)?,
+                                added_at: r.get(3)?,
                             })
                         })
                         .db()?
@@ -303,6 +340,42 @@ pub async fn export_full_backup(library: &Library) -> Result<String> {
                 }
             }
 
+            let mut play_events = Vec::new();
+            {
+                let mut seen_events: HashSet<(String, String, i64)> = HashSet::new();
+                let mut stmt = c
+                    .prepare(
+                        "SELECT pe.track_uid, t.title, t.artist_line, pe.device_id, pe.started_at, pe.played_ms, pe.completed
+                         FROM play_event pe
+                         LEFT JOIN track t ON t.uid = pe.track_uid
+                         ORDER BY pe.started_at, pe.id",
+                    )
+                    .db()?;
+                let rows = stmt
+                    .query_map([], |r| {
+                        Ok(BackupPlayEvent {
+                            track_uid: r.get(0)?,
+                            title: r.get(1)?,
+                            artist: r.get(2)?,
+                            device_id: r.get(3)?,
+                            started_at: r.get(4)?,
+                            played_ms: r.get(5)?,
+                            completed: r.get::<_, i64>(6)? != 0,
+                        })
+                    })
+                    .db()?;
+                for row in rows {
+                    let ev = row.db()?;
+                    if seen_events.insert((
+                        ev.track_uid.clone(),
+                        ev.device_id.clone(),
+                        ev.started_at,
+                    )) {
+                        play_events.push(ev);
+                    }
+                }
+            }
+
             Ok(FullBackupDocument {
                 version: FULL_BACKUP_VERSION,
                 exported_at: now_ms(),
@@ -311,6 +384,7 @@ pub async fn export_full_backup(library: &Library) -> Result<String> {
                 playlist_folders,
                 playlists,
                 track_overlays,
+                play_events,
             })
         })
         .await?;
@@ -415,6 +489,53 @@ pub async fn import_full_backup(library: &Library, raw_json: &str) -> Result<Bac
                 report.user_states_restored += 1;
             }
 
+            for ev in &doc.play_events {
+                let exists_track: Option<i64> = tx
+                    .query_row(
+                        "SELECT id FROM track WHERE uid = ?1",
+                        params![ev.track_uid],
+                        |r| r.get(0),
+                    )
+                    .optional()
+                    .db()?;
+                let target_uid = if exists_track.is_some() {
+                    ev.track_uid.clone()
+                } else if let (Some(t), Some(a)) = (&ev.title, &ev.artist) {
+                    meta_uid_map
+                        .get(&(
+                            crate::normalize::norm_key(t),
+                            crate::normalize::norm_key(a),
+                        ))
+                        .cloned()
+                        .unwrap_or_else(|| ev.track_uid.clone())
+                } else {
+                    ev.track_uid.clone()
+                };
+                let already_recorded: Option<i64> = tx
+                    .query_row(
+                        "SELECT id FROM play_event
+                         WHERE track_uid = ?1 AND device_id = ?2 AND started_at = ?3",
+                        params![target_uid, ev.device_id, ev.started_at],
+                        |r| r.get(0),
+                    )
+                    .optional()
+                    .db()?;
+                if already_recorded.is_none() {
+                    tx.execute(
+                        "INSERT INTO play_event (track_uid, device_id, started_at, played_ms, completed, scrobbled)
+                         VALUES (?1, ?2, ?3, ?4, ?5, 1)",
+                        params![
+                            target_uid,
+                            ev.device_id,
+                            ev.started_at,
+                            ev.played_ms,
+                            i64::from(ev.completed)
+                        ],
+                    )
+                    .db()?;
+                }
+            }
+
             for folder in &doc.playlist_folders {
                 tx.execute(
                     "INSERT INTO playlist_folder (uid, name, sort_order, created_at, updated_at, deleted)
@@ -457,13 +578,19 @@ pub async fn import_full_backup(library: &Library, raw_json: &str) -> Result<Bac
                 report.playlists_restored += 1;
 
                 for item in &pl.items {
+                    let item_uid = item
+                        .item_uid
+                        .as_deref()
+                        .filter(|s| !s.trim().is_empty())
+                        .unwrap_or(&item.position_key);
                     tx.execute(
-                        "INSERT INTO playlist_item (playlist_id, position_key, track_uid, added_at)
-                         VALUES (?1, ?2, ?3, ?4)
-                         ON CONFLICT (playlist_id, position_key) DO UPDATE SET
+                        "INSERT INTO playlist_item (playlist_id, item_uid, position_key, track_uid, added_at)
+                         VALUES (?1, ?2, ?3, ?4, ?5)
+                         ON CONFLICT (playlist_id, item_uid) DO UPDATE SET
+                           position_key = excluded.position_key,
                            track_uid = excluded.track_uid,
                            added_at = excluded.added_at",
-                        params![pid, item.position_key, item.track_uid, item.added_at],
+                        params![pid, item_uid, item.position_key, item.track_uid, item.added_at],
                     )
                     .db()?;
                     report.playlist_items_restored += 1;
@@ -618,6 +745,91 @@ mod tests {
         assert_eq!(dst.get_setting("ui.theme").await?.as_deref(), Some("dark"));
         assert_eq!(dst.list_playlist_folders().await?.len(), 1);
         assert_eq!(dst.list_playlists().await?.len(), 1);
+
+        let _ = std::fs::remove_dir_all(&root);
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn full_backup_preserves_item_uids_play_events_and_accepts_legacy_json() -> Result<()> {
+        let root = std::env::temp_dir().join(format!("lekis-backup-compat-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root)?;
+
+        // 1) Legacy v1 JSON without itemUid or playEvents still imports cleanly.
+        let legacy_json = r#"{
+          "version": 1,
+          "exportedAt": 1700000000000,
+          "settings": {"ui.theme": "light"},
+          "userStates": [{"trackUid": "mb:legacy-1", "loved": true, "playCount": 3}],
+          "playlistFolders": [],
+          "playlists": [{
+            "uid": "pl-legacy",
+            "name": "Legacy",
+            "kind": "static",
+            "items": [
+              {"positionKey": "i", "trackUid": "mb:legacy-1", "addedAt": 100}
+            ]
+          }],
+          "trackOverlays": []
+        }"#;
+        let legacy_dst = Library::open(&root.join("legacy.sqlite"))?;
+        let report = import_full_backup(&legacy_dst, legacy_json).await?;
+        assert_eq!(report.playlists_restored, 1);
+        assert_eq!(report.playlist_items_restored, 1);
+        let pl = legacy_dst.list_playlists().await?;
+        let items = legacy_dst.all_playlist_items(pl[0].id).await?;
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0].item.item_uid, "i");
+        assert_eq!(items[0].item.position_key, "i");
+
+        // 2) New backup preserves concurrent items sharing a position_key AND play_events ledger.
+        let src = Library::open(&root.join("new_src.sqlite"))?;
+        src.apply_playlist_item_from_sync(
+            "pl-shared".into(),
+            "item-a".into(),
+            Some("i".into()),
+            Some("t-x".into()),
+            10,
+        )
+        .await?;
+        src.apply_playlist_item_from_sync(
+            "pl-shared".into(),
+            "item-b".into(),
+            Some("i".into()),
+            Some("t-y".into()),
+            20,
+        )
+        .await?;
+        src.record_play(TrackUid("t-x".into()), "dev-a".into(), 180_000, 123_456)
+            .await?;
+
+        let exported = export_full_backup(&src).await?;
+        let dst = Library::open(&root.join("new_dst.sqlite"))?;
+        import_full_backup(&dst, &exported).await?;
+        // Re-importing the same backup is idempotent.
+        import_full_backup(&dst, &exported).await?;
+
+        let dst_pls = dst.list_playlists().await?;
+        let dst_items = dst.all_playlist_items(dst_pls[0].id).await?;
+        assert_eq!(dst_items.len(), 2);
+        assert_eq!(dst_items[0].item.item_uid, "item-a");
+        assert_eq!(dst_items[1].item.item_uid, "item-b");
+        assert_eq!(dst.user_state(TrackUid("t-x".into())).await?.play_count, 1);
+
+        // Replaying the already-restored play event from sync must be deduplicated.
+        let inserted = dst
+            .record_play_event_from_sync("t-x".into(), "dev-a".into(), 123_456, 180_000, true)
+            .await?;
+        assert!(!inserted);
+        assert_eq!(dst.user_state(TrackUid("t-x".into())).await?.play_count, 1);
+
+        // A subsequent real play increments from 1 to 2.
+        let inserted2 = dst
+            .record_play_event_from_sync("t-x".into(), "dev-a".into(), 200_000, 180_000, true)
+            .await?;
+        assert!(inserted2);
+        assert_eq!(dst.user_state(TrackUid("t-x".into())).await?.play_count, 2);
 
         let _ = std::fs::remove_dir_all(&root);
         Ok(())

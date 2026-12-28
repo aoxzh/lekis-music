@@ -100,12 +100,64 @@ pub struct Playlist {
 /// 歌单里的一个条目（不含曲目信息）。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PlaylistItem {
+    /// 条目在歌单内的跨设备稳定唯一 ID（与排序位置键解耦）。
+    pub item_uid: String,
     /// 曲目的跨设备稳定 ID。
     pub track_uid: String,
-    /// 位置键：按字典序排序就是歌单顺序。
+    /// 位置键：按字典序排序就是歌单顺序（同位置键按 `item_uid` 确定性次级排序）。
     pub position_key: String,
     /// 加入时间（Unix 毫秒）。
     pub added_at: i64,
+}
+
+/// 按合法页长（`<= TrackQuery::MAX_LIMIT`）分页读取歌单条目的共享迭代器。
+///
+/// 所有需要读取完整歌单条目的内部路径（服务器歌单拉取/推送、批量解析等）均应复用本迭代器，
+/// 严格遵守分页上限，并在任何数据库读取失败时立即返回错误而非静默吞错。
+pub struct PlaylistItemPager<'a> {
+    library: &'a Library,
+    playlist_id: PlaylistId,
+    offset: u32,
+    page_size: u32,
+    done: bool,
+}
+
+impl<'a> PlaylistItemPager<'a> {
+    /// 创建一个从头开始按最大合法页长分页读取指定歌单的迭代器。
+    fn new(library: &'a Library, playlist_id: PlaylistId) -> Self {
+        Self {
+            library,
+            playlist_id,
+            offset: 0,
+            page_size: MAX_LIMIT,
+            done: false,
+        }
+    }
+
+    /// 读取下一页条目；全部读完时返回 `Ok(None)`，任何错误直接返回给调用方。
+    pub async fn next_page(&mut self) -> Result<Option<Vec<PlaylistEntry>>> {
+        if self.done {
+            return Ok(None);
+        }
+        let page = self
+            .library
+            .playlist_items(self.playlist_id, self.offset, self.page_size)
+            .await?;
+        let got = page.len() as u32;
+        if got < self.page_size {
+            self.done = true;
+        } else {
+            self.offset = self
+                .offset
+                .checked_add(got)
+                .ok_or_else(|| LekisError::internal("playlist pagination offset overflow"))?;
+        }
+        if page.is_empty() {
+            Ok(None)
+        } else {
+            Ok(Some(page))
+        }
+    }
 }
 
 /// 歌单里的一个条目，附带曲目信息（列表页直接渲染用）。
@@ -270,7 +322,7 @@ impl Library {
         .await
     }
 
-    /// 分页取歌单条目（按位置键排序），顺带 JOIN 出曲目信息。
+    /// 分页取歌单条目（按位置键主序、`item_uid` 确定性次序排序），顺带 JOIN 出曲目信息。
     ///
     /// 找不到曲目的条目照样返回，`track` 为 `None`（PL-05 占位）。
     /// `limit` 必须在 `1..=TrackQuery::MAX_LIMIT`，否则返回 [`LekisError::invalid`]。
@@ -282,13 +334,13 @@ impl Library {
     ) -> Result<Vec<PlaylistEntry>> {
         check_limit(limit)?;
         let sql = format!(
-            "SELECT {TRACK_ROW_COLUMNS}, pi.track_uid, pi.position_key, pi.added_at
+            "SELECT {TRACK_ROW_COLUMNS}, pi.item_uid, pi.track_uid, pi.position_key, pi.added_at
              FROM playlist_item pi
              LEFT JOIN track t ON t.uid = pi.track_uid
              LEFT JOIN album a ON a.id = t.album_id
              LEFT JOIN user_state u ON u.track_uid = t.uid
              WHERE pi.playlist_id = ?1
-             ORDER BY pi.position_key
+             ORDER BY pi.position_key, pi.item_uid
              LIMIT ?2 OFFSET ?3"
         );
         self.read(move |c| {
@@ -299,9 +351,10 @@ impl Library {
                     // 第 0 列是 t.id：LEFT JOIN 没命中时是 NULL。
                     let track_id: Option<i64> = r.get(0)?;
                     let item = PlaylistItem {
-                        track_uid: r.get(11)?,
-                        position_key: r.get(12)?,
-                        added_at: r.get(13)?,
+                        item_uid: r.get(11)?,
+                        track_uid: r.get(12)?,
+                        position_key: r.get(13)?,
+                        added_at: r.get(14)?,
                     };
                     let track = match track_id {
                         Some(_) => Some(map_track_row(r)?),
@@ -313,6 +366,21 @@ impl Library {
             rows.collect::<rusqlite::Result<Vec<_>>>().db()
         })
         .await
+    }
+
+    /// 返回按合法页长（`<= TrackQuery::MAX_LIMIT`）分页遍历歌单条目的共享迭代器。
+    pub fn playlist_item_pager(&self, id: PlaylistId) -> PlaylistItemPager<'_> {
+        PlaylistItemPager::new(self, id)
+    }
+
+    /// 通过共享分页迭代器完整读取歌单全部条目；任何读取错误都会直接返回，绝不静默吞错。
+    pub async fn all_playlist_items(&self, id: PlaylistId) -> Result<Vec<PlaylistEntry>> {
+        let mut pager = self.playlist_item_pager(id);
+        let mut all = Vec::new();
+        while let Some(page) = pager.next_page().await? {
+            all.extend(page);
+        }
+        Ok(all)
     }
 
     /// 往歌单里加一首歌，返回新条目的位置键。
@@ -331,28 +399,129 @@ impl Library {
         before_key: Option<&str>,
         after_key: Option<&str>,
     ) -> Result<String> {
+        let item = self
+            .add_to_playlist_inner(
+                id,
+                track_uid,
+                before_key,
+                after_key,
+                None::<fn(&str, &PlaylistItem) -> Result<(String, String)>>,
+            )
+            .await?;
+        Ok(item.position_key)
+    }
+
+    /// 往歌单里加一首歌，并在同一数据库事务内原子写入待发送同步操作，返回新建的 [`PlaylistItem`]。
+    pub async fn add_to_playlist_with_sync<F>(
+        &self,
+        id: PlaylistId,
+        track_uid: TrackUid,
+        before_key: Option<&str>,
+        after_key: Option<&str>,
+        build_sync_op: F,
+    ) -> Result<PlaylistItem>
+    where
+        F: FnOnce(&str, &PlaylistItem) -> Result<(String, String)> + Send + 'static,
+    {
+        self.add_to_playlist_inner(id, track_uid, before_key, after_key, Some(build_sync_op))
+            .await
+    }
+
+    async fn add_to_playlist_inner<F>(
+        &self,
+        id: PlaylistId,
+        track_uid: TrackUid,
+        before_key: Option<&str>,
+        after_key: Option<&str>,
+        build_sync_op: Option<F>,
+    ) -> Result<PlaylistItem>
+    where
+        F: FnOnce(&str, &PlaylistItem) -> Result<(String, String)> + Send + 'static,
+    {
         let before = before_key.map(str::to_string);
         let after = after_key.map(str::to_string);
         let track_uid = track_uid.0;
         self.write(move |conn| {
             let tx = conn.transaction().db()?;
             let now = now_ms();
-            ensure_playlist(&tx, id)?;
-            let key = insert_position(&tx, id, before.as_deref(), after.as_deref())?;
+            let playlist_uid = ensure_playlist_uid(&tx, id)?;
+            let position_key = insert_position(&tx, id, before.as_deref(), after.as_deref())?;
+            let item_uid = new_playlist_uid();
             tx.execute(
-                "INSERT INTO playlist_item (playlist_id, position_key, track_uid, added_at)
-                 VALUES (?1, ?2, ?3, ?4)",
-                params![id.0, &key, &track_uid, now],
+                "INSERT INTO playlist_item (playlist_id, item_uid, position_key, track_uid, added_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5)",
+                params![id.0, &item_uid, &position_key, &track_uid, now],
             )
             .db()?;
             touch(&tx, id, now)?;
+            let item = PlaylistItem {
+                item_uid,
+                track_uid,
+                position_key,
+                added_at: now,
+            };
+            if let Some(build) = build_sync_op {
+                let (hlc, op_json) = build(&playlist_uid, &item)?;
+                enqueue_sync_op_tx(&tx, &hlc, &op_json, now)?;
+            }
             tx.commit().db()?;
-            Ok(key)
+            Ok(item)
         })
         .await
     }
 
-    /// 按位置键删掉一个条目。
+    /// 在单个事务内按顺序批量追加多首曲目到歌单末尾，返回新建的条目列表。
+    pub async fn append_to_playlist(
+        &self,
+        id: PlaylistId,
+        track_uids: Vec<TrackUid>,
+    ) -> Result<Vec<PlaylistItem>> {
+        if track_uids.is_empty() {
+            return Ok(Vec::new());
+        }
+        self.write(move |conn| {
+            let tx = conn.transaction().db()?;
+            let now = now_ms();
+            ensure_playlist(&tx, id)?;
+            let mut last_key: Option<String> = tx
+                .query_row(
+                    "SELECT position_key FROM playlist_item WHERE playlist_id = ?1
+                     ORDER BY position_key DESC, item_uid DESC LIMIT 1",
+                    params![id.0],
+                    |r| r.get(0),
+                )
+                .optional()
+                .db()?;
+            let mut added = Vec::with_capacity(track_uids.len());
+            {
+                let mut stmt = tx
+                    .prepare_cached(
+                        "INSERT INTO playlist_item (playlist_id, item_uid, position_key, track_uid, added_at)
+                         VALUES (?1, ?2, ?3, ?4, ?5)",
+                    )
+                    .db()?;
+                for uid in track_uids {
+                    let position_key = key_between(last_key.as_deref(), None);
+                    let item_uid = new_playlist_uid();
+                    stmt.execute(params![id.0, &item_uid, &position_key, &uid.0, now])
+                        .db()?;
+                    last_key = Some(position_key.clone());
+                    added.push(PlaylistItem {
+                        item_uid,
+                        track_uid: uid.0,
+                        position_key,
+                        added_at: now,
+                    });
+                }
+            }
+            touch(&tx, id, now)?;
+            tx.commit().db()?;
+            Ok(added)
+        })
+        .await
+    }
+
+    /// 按条目标识（优先匹配 `item_uid`，兼容匹配 `position_key`）删掉单个条目。
     ///
     /// 歌单或条目不存在返回 [`LekisError::not_found`]。
     pub async fn remove_from_playlist(
@@ -361,27 +530,64 @@ impl Library {
         position_key: &str,
         expected_track_uid: Option<&str>,
     ) -> Result<()> {
-        let key = position_key.to_string();
+        let _ = self
+            .remove_from_playlist_inner(
+                id,
+                position_key,
+                expected_track_uid,
+                None::<fn(&str, &PlaylistItem) -> Result<(String, String)>>,
+            )
+            .await?;
+        Ok(())
+    }
+
+    /// 在同一事务内删除匹配的单个歌单条目并原子写入墓碑同步操作，返回被删除的 [`PlaylistItem`]。
+    pub async fn remove_from_playlist_with_sync<F>(
+        &self,
+        id: PlaylistId,
+        item_selector: &str,
+        expected_track_uid: Option<&str>,
+        build_sync_op: F,
+    ) -> Result<PlaylistItem>
+    where
+        F: FnOnce(&str, &PlaylistItem) -> Result<(String, String)> + Send + 'static,
+    {
+        self.remove_from_playlist_inner(id, item_selector, expected_track_uid, Some(build_sync_op))
+            .await
+    }
+
+    async fn remove_from_playlist_inner<F>(
+        &self,
+        id: PlaylistId,
+        item_selector: &str,
+        expected_track_uid: Option<&str>,
+        build_sync_op: Option<F>,
+    ) -> Result<PlaylistItem>
+    where
+        F: FnOnce(&str, &PlaylistItem) -> Result<(String, String)> + Send + 'static,
+    {
+        let selector = item_selector.to_string();
         let expected_track_uid = expected_track_uid.map(str::to_owned);
         self.write(move |conn| {
             let tx = conn.transaction().db()?;
             let now = now_ms();
-            ensure_playlist(&tx, id)?;
-            let n = tx
-                .execute(
-                    "DELETE FROM playlist_item WHERE playlist_id = ?1 AND position_key = ?2
-                       AND (?3 IS NULL OR track_uid = ?3)",
-                    params![id.0, key, expected_track_uid],
-                )
-                .db()?;
-            if n == 0 {
-                return Err(LekisError::not_found(format!(
-                    "playlist item {key} in playlist {id}"
-                )));
-            }
+            let playlist_uid = ensure_playlist_uid(&tx, id)?;
+            let target = find_playlist_item(&tx, id, &selector, expected_track_uid.as_deref())?
+                .ok_or_else(|| {
+                    LekisError::not_found(format!("playlist item {selector} in playlist {id}"))
+                })?;
+            tx.execute(
+                "DELETE FROM playlist_item WHERE playlist_id = ?1 AND item_uid = ?2",
+                params![id.0, &target.item_uid],
+            )
+            .db()?;
             touch(&tx, id, now)?;
+            if let Some(build) = build_sync_op {
+                let (hlc, op_json) = build(&playlist_uid, &target)?;
+                enqueue_sync_op_tx(&tx, &hlc, &op_json, now)?;
+            }
             tx.commit().db()?;
-            Ok(())
+            Ok(target)
         })
         .await
     }
@@ -396,36 +602,79 @@ impl Library {
         before_key: Option<&str>,
         after_key: Option<&str>,
     ) -> Result<()> {
-        let old = position_key.to_string();
+        let _ = self
+            .move_playlist_item_inner(
+                id,
+                position_key,
+                before_key,
+                after_key,
+                None::<fn(&str, &str, &PlaylistItem) -> Result<(String, String)>>,
+            )
+            .await?;
+        Ok(())
+    }
+
+    /// 在同一事务内移动单个歌单条目并原子写入同步操作，返回移动后的 [`PlaylistItem`]。
+    ///
+    /// 回调参数依次为 `(playlist_uid, old_position_key, moved_item)`，避免外层通过翻页反查曲目。
+    pub async fn move_playlist_item_with_sync<F>(
+        &self,
+        id: PlaylistId,
+        item_selector: &str,
+        before_key: Option<&str>,
+        after_key: Option<&str>,
+        build_sync_op: F,
+    ) -> Result<PlaylistItem>
+    where
+        F: FnOnce(&str, &str, &PlaylistItem) -> Result<(String, String)> + Send + 'static,
+    {
+        self.move_playlist_item_inner(
+            id,
+            item_selector,
+            before_key,
+            after_key,
+            Some(build_sync_op),
+        )
+        .await
+    }
+
+    async fn move_playlist_item_inner<F>(
+        &self,
+        id: PlaylistId,
+        item_selector: &str,
+        before_key: Option<&str>,
+        after_key: Option<&str>,
+        build_sync_op: Option<F>,
+    ) -> Result<PlaylistItem>
+    where
+        F: FnOnce(&str, &str, &PlaylistItem) -> Result<(String, String)> + Send + 'static,
+    {
+        let selector = item_selector.to_string();
         let before = before_key.map(str::to_string);
         let after = after_key.map(str::to_string);
         self.write(move |conn| {
             let tx = conn.transaction().db()?;
             let now = now_ms();
-            ensure_playlist(&tx, id)?;
-            let exists: Option<i64> = tx
-                .query_row(
-                    "SELECT 1 FROM playlist_item WHERE playlist_id = ?1 AND position_key = ?2",
-                    params![id.0, old],
-                    |r| r.get(0),
-                )
-                .optional()
-                .db()?;
-            if exists.is_none() {
-                return Err(LekisError::not_found(format!(
-                    "playlist item {old} in playlist {id}"
-                )));
-            }
+            let playlist_uid = ensure_playlist_uid(&tx, id)?;
+            let mut target = find_playlist_item(&tx, id, &selector, None)?.ok_or_else(|| {
+                LekisError::not_found(format!("playlist item {selector} in playlist {id}"))
+            })?;
+            let old_position_key = target.position_key.clone();
             let new_key = insert_position(&tx, id, before.as_deref(), after.as_deref())?;
             tx.execute(
                 "UPDATE playlist_item SET position_key = ?3
-                 WHERE playlist_id = ?1 AND position_key = ?2",
-                params![id.0, &old, &new_key],
+                 WHERE playlist_id = ?1 AND item_uid = ?2",
+                params![id.0, &target.item_uid, &new_key],
             )
             .db()?;
+            target.position_key = new_key;
             touch(&tx, id, now)?;
+            if let Some(build) = build_sync_op {
+                let (hlc, op_json) = build(&playlist_uid, &old_position_key, &target)?;
+                enqueue_sync_op_tx(&tx, &hlc, &op_json, now)?;
+            }
             tx.commit().db()?;
-            Ok(())
+            Ok(target)
         })
         .await
     }
@@ -554,7 +803,7 @@ impl Library {
                      JOIN track t ON t.uid = pi.track_uid
                      LEFT JOIN album a ON a.id = t.album_id
                      WHERE pi.playlist_id = ?1 AND art IS NOT NULL
-                     ORDER BY pi.position_key
+                     ORDER BY pi.position_key, pi.item_uid
                      LIMIT 4",
                 )
                 .db()?;
@@ -650,11 +899,14 @@ impl Library {
         .await
     }
 
-    /// 从同步操作物化一条歌单条目（新增/更新位置键，或 `track_uid == None` 墓碑删除）。
+    /// 从同步操作物化一条歌单条目（按独立 `item_uid` 新增/更新位置键，或 `track_uid == None` 墓碑删除）。
+    ///
+    /// 兼容旧版本同步操作：当 `position_key` 为 `None` 时回退使用 `item_uid` 作为位置键。
     pub async fn apply_playlist_item_from_sync(
         &self,
         playlist_uid: String,
-        position_key: String,
+        item_uid: String,
+        position_key: Option<String>,
         track_uid: Option<String>,
         added_at: i64,
     ) -> Result<()> {
@@ -682,19 +934,21 @@ impl Library {
                 }
             };
             if let Some(tuid) = track_uid {
+                let pos_key = position_key.unwrap_or_else(|| item_uid.clone());
                 tx.execute(
-                    "INSERT INTO playlist_item (playlist_id, position_key, track_uid, added_at)
-                     VALUES (?1, ?2, ?3, ?4)
-                     ON CONFLICT (playlist_id, position_key) DO UPDATE SET
+                    "INSERT INTO playlist_item (playlist_id, item_uid, position_key, track_uid, added_at)
+                     VALUES (?1, ?2, ?3, ?4, ?5)
+                     ON CONFLICT (playlist_id, item_uid) DO UPDATE SET
+                       position_key = excluded.position_key,
                        track_uid = excluded.track_uid,
                        added_at = excluded.added_at",
-                    params![pid, position_key, tuid, added_at],
+                    params![pid, item_uid, pos_key, tuid, added_at],
                 )
                 .db()?;
             } else {
                 tx.execute(
-                    "DELETE FROM playlist_item WHERE playlist_id = ?1 AND position_key = ?2",
-                    params![pid, position_key],
+                    "DELETE FROM playlist_item WHERE playlist_id = ?1 AND item_uid = ?2",
+                    params![pid, item_uid],
                 )
                 .db()?;
             }
@@ -843,6 +1097,23 @@ fn insert_position(
     before: Option<&str>,
     after: Option<&str>,
 ) -> Result<String> {
+    if let (Some(b), Some(a)) = (before, after) {
+        if b < a {
+            return Ok(key_between(Some(b), Some(a)));
+        }
+        // 相邻条目因并发追加共享相同 position_key 时，取下一个严格更大的位置键作为上界。
+        let next_after: Option<String> = tx
+            .query_row(
+                "SELECT position_key FROM playlist_item
+                 WHERE playlist_id = ?1 AND position_key > ?2
+                 ORDER BY position_key ASC LIMIT 1",
+                params![id.0, b],
+                |r| r.get(0),
+            )
+            .optional()
+            .db()?;
+        return Ok(key_between(Some(b), next_after.as_deref()));
+    }
     if before.is_some() || after.is_some() {
         return Ok(key_between(before, after));
     }
@@ -850,7 +1121,7 @@ fn insert_position(
     let last: Option<String> = tx
         .query_row(
             "SELECT position_key FROM playlist_item WHERE playlist_id = ?1
-             ORDER BY position_key DESC LIMIT 1",
+             ORDER BY position_key DESC, item_uid DESC LIMIT 1",
             params![id.0],
             |r| r.get(0),
         )
@@ -859,20 +1130,81 @@ fn insert_position(
     Ok(key_between(last.as_deref(), None))
 }
 
-/// 确认歌单存在且没被写墓碑（读写都先过这一关，错误语义才一致）。
-fn ensure_playlist(conn: &rusqlite::Connection, id: PlaylistId) -> Result<()> {
-    let alive: Option<i64> = conn
+/// 在事务内定位单个歌单条目：优先精确匹配 `item_uid`，找不到时兼容按 `position_key` 匹配第一条。
+fn find_playlist_item(
+    tx: &Transaction<'_>,
+    id: PlaylistId,
+    selector: &str,
+    expected_track_uid: Option<&str>,
+) -> Result<Option<PlaylistItem>> {
+    let by_uid: Option<PlaylistItem> = tx
         .query_row(
-            "SELECT id FROM playlist WHERE id = ?1 AND deleted = 0",
-            params![id.0],
-            |r| r.get(0),
+            "SELECT item_uid, track_uid, position_key, added_at
+             FROM playlist_item
+             WHERE playlist_id = ?1 AND item_uid = ?2
+               AND (?3 IS NULL OR track_uid = ?3)",
+            params![id.0, selector, expected_track_uid],
+            |r| {
+                Ok(PlaylistItem {
+                    item_uid: r.get(0)?,
+                    track_uid: r.get(1)?,
+                    position_key: r.get(2)?,
+                    added_at: r.get(3)?,
+                })
+            },
         )
         .optional()
         .db()?;
-    match alive {
-        Some(_) => Ok(()),
-        None => Err(not_found(id)),
+    if by_uid.is_some() {
+        return Ok(by_uid);
     }
+    tx.query_row(
+        "SELECT item_uid, track_uid, position_key, added_at
+         FROM playlist_item
+         WHERE playlist_id = ?1 AND position_key = ?2
+           AND (?3 IS NULL OR track_uid = ?3)
+         ORDER BY item_uid
+         LIMIT 1",
+        params![id.0, selector, expected_track_uid],
+        |r| {
+            Ok(PlaylistItem {
+                item_uid: r.get(0)?,
+                track_uid: r.get(1)?,
+                position_key: r.get(2)?,
+                added_at: r.get(3)?,
+            })
+        },
+    )
+    .optional()
+    .db()
+}
+
+/// 在当前写事务内原子写入待发送同步操作。
+fn enqueue_sync_op_tx(tx: &Transaction<'_>, hlc: &str, op_json: &str, now: i64) -> Result<()> {
+    tx.execute(
+        "INSERT OR IGNORE INTO sync_outbox (hlc, op_json, created_at) VALUES (?1, ?2, ?3)",
+        params![hlc, op_json, now],
+    )
+    .db()?;
+    Ok(())
+}
+
+/// 确认歌单存在且没被写墓碑并返回其跨设备稳定 UID。
+fn ensure_playlist_uid(conn: &rusqlite::Connection, id: PlaylistId) -> Result<String> {
+    conn.query_row(
+        "SELECT uid FROM playlist WHERE id = ?1 AND deleted = 0",
+        params![id.0],
+        |r| r.get(0),
+    )
+    .optional()
+    .db()?
+    .ok_or_else(|| not_found(id))
+}
+
+/// 确认歌单存在且没被写墓碑（读写都先过这一关，错误语义才一致）。
+fn ensure_playlist(conn: &rusqlite::Connection, id: PlaylistId) -> Result<()> {
+    let _ = ensure_playlist_uid(conn, id)?;
+    Ok(())
 }
 
 /// 写操作统一刷新 `updated_at`（同步时用来判断这个歌单变没变）。
@@ -897,6 +1229,9 @@ fn not_found(id: PlaylistId) -> LekisError {
 pub(crate) fn new_playlist_uid() -> String {
     use std::collections::hash_map::RandomState;
     use std::hash::{BuildHasher, Hasher};
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    static UID_SEQ: AtomicU64 = AtomicU64::new(0);
 
     fn random(seed: u64) -> u64 {
         let mut h = RandomState::new().build_hasher();
@@ -904,10 +1239,11 @@ pub(crate) fn new_playlist_uid() -> String {
         h.finish()
     }
 
+    let seq = UID_SEQ.fetch_add(1, Ordering::Relaxed);
     let ts = now_ms().max(0) as u64;
-    let r1 = random(1);
-    let r2 = random(2);
-    let r3 = random(3);
+    let r1 = random(seq.wrapping_mul(3).wrapping_add(1));
+    let r2 = random(seq.wrapping_mul(3).wrapping_add(2));
+    let r3 = random(seq.wrapping_mul(3).wrapping_add(3));
     format!(
         "{:08x}-{:04x}-7{:03x}-{:04x}-{:012x}",
         (ts >> 16) as u32,

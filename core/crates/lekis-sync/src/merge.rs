@@ -70,4 +70,54 @@ mod tests {
         let state = forward.values().next().map(|s| s.value.clone());
         assert_eq!(state, Some(Some(json!(false))));
     }
+
+    #[test]
+    fn concurrent_playlist_items_at_same_position_key_both_survive_merge() {
+        let op_a = SyncOp {
+            hlc: Hlc {
+                wall_ms: 1_000,
+                counter: 0,
+                device: "dev-a".into(),
+            },
+            entity: EntityKind::PlaylistItem,
+            entity_id: "pl-1/item-a".into(),
+            field: "entry".into(),
+            value: Some(json!({
+                "itemUid": "item-a",
+                "positionKey": "i",
+                "trackUid": "X",
+                "addedAt": 1_000,
+            })),
+        };
+        let op_b = SyncOp {
+            hlc: Hlc {
+                wall_ms: 2_000,
+                counter: 0,
+                device: "dev-b".into(),
+            },
+            entity: EntityKind::PlaylistItem,
+            entity_id: "pl-1/item-b".into(),
+            field: "entry".into(),
+            value: Some(json!({
+                "itemUid": "item-b",
+                "positionKey": "i",
+                "trackUid": "Y",
+                "addedAt": 2_000,
+            })),
+        };
+        let forward = merge([&op_a, &op_b]);
+        let reverse = merge([&op_b, &op_a]);
+        assert_eq!(forward, reverse);
+        assert_eq!(forward.len(), 2);
+        assert!(forward.contains_key(&(
+            EntityKind::PlaylistItem,
+            "pl-1/item-a".into(),
+            "entry".into()
+        )));
+        assert!(forward.contains_key(&(
+            EntityKind::PlaylistItem,
+            "pl-1/item-b".into(),
+            "entry".into()
+        )));
+    }
 }

@@ -11,6 +11,9 @@ use lekis_library::{
 };
 use lekis_types::*;
 
+/// 推送本地歌单到媒体服务器时的单批曲目上限（避免 OpenSubsonic / Plex 查询串过长）。
+const REMOTE_PLAYLIST_PUSH_BATCH_SIZE: usize = 200;
+
 impl LibraryService {
     /// 新建歌单。
     pub async fn create_playlist(&self, name: String) -> Result<PlaylistId> {
@@ -146,28 +149,27 @@ impl LibraryService {
         let uid_copy = track_uid.clone();
         let key = self
             .run(async move {
-                let pos = s
+                let s_op = s.clone();
+                let item = s
                     .library
-                    .add_to_playlist(
+                    .add_to_playlist_with_sync(
                         id,
                         TrackUid(track_uid),
                         before_key.as_deref(),
                         after_key.as_deref(),
+                        move |playlist_uid, added| {
+                            let op = sync_engine::playlist_item_op(
+                                &s_op.clock,
+                                playlist_uid,
+                                &added.item_uid,
+                                Some(&added.position_key),
+                                Some(&added.track_uid),
+                                added.added_at,
+                            );
+                            Ok((op.hlc.to_string(), op_json(&op)?))
+                        },
                     )
                     .await?;
-                if let Ok(pl) = s.library.get_playlist(id).await {
-                    let op = sync_engine::playlist_item_op(
-                        &s.clock,
-                        &pl.uid,
-                        &pos,
-                        Some(&uid_copy),
-                        now_ms(),
-                    );
-                    let _ = s
-                        .library
-                        .enqueue_sync_op(op.hlc.to_string(), op_json(&op)?)
-                        .await;
-                }
                 if let Some(link) = load_remote_playlist_link(&s.library, id).await {
                     let source_id = SourceId(link.source_id);
                     if let Ok(Some(ext_id)) = s
@@ -192,7 +194,7 @@ impl LibraryService {
                         });
                     }
                 }
-                Ok(pos)
+                Ok(item.position_key)
             })
             .await?;
         self.services.events.emit(CoreEvent::LibraryChanged {
@@ -211,37 +213,33 @@ impl LibraryService {
         let s = self.services.clone();
         self.run(async move {
             let link = load_remote_playlist_link(&s.library, id).await;
-            let removed_uid = if link.is_some() {
-                if let Some(uid) = expected_track_uid.clone() {
-                    Some(uid)
-                } else {
-                    s.library
-                        .playlist_items(id, 0, 1000)
-                        .await
-                        .ok()
-                        .and_then(|items| {
-                            items
-                                .into_iter()
-                                .find(|e| e.item.position_key == position_key)
-                                .map(|e| e.item.track_uid)
-                        })
-                }
-            } else {
-                None
-            };
-            s.library
-                .remove_from_playlist(id, &position_key, expected_track_uid.as_deref())
+            let s_op = s.clone();
+            let removed = s
+                .library
+                .remove_from_playlist_with_sync(
+                    id,
+                    &position_key,
+                    expected_track_uid.as_deref(),
+                    move |playlist_uid, item| {
+                        let op = sync_engine::playlist_item_op(
+                            &s_op.clock,
+                            playlist_uid,
+                            &item.item_uid,
+                            None,
+                            None,
+                            0,
+                        );
+                        Ok((op.hlc.to_string(), op_json(&op)?))
+                    },
+                )
                 .await?;
-            if let Ok(pl) = s.library.get_playlist(id).await {
-                let op = sync_engine::playlist_item_op(&s.clock, &pl.uid, &position_key, None, 0);
-                let _ = s
-                    .library
-                    .enqueue_sync_op(op.hlc.to_string(), op_json(&op)?)
-                    .await;
-            }
-            if let (Some(link), Some(uid)) = (link, removed_uid) {
+            if let Some(link) = link {
                 let source_id = SourceId(link.source_id);
-                if let Ok(Some(ext_id)) = s.library.find_external_id_by_uid(source_id, &uid).await {
+                if let Ok(Some(ext_id)) = s
+                    .library
+                    .find_external_id_by_uid(source_id, &removed.track_uid)
+                    .await
+                {
                     let resolver = s.resolver.clone();
                     tokio::spawn(async move {
                         if let Ok(server) = resolver.server_for(source_id).await {
@@ -288,19 +286,48 @@ impl LibraryService {
         let s = self.services.clone();
         self.run(async move {
             let playlist = s.library.get_playlist(id).await?;
-            let items = s.library.playlist_items(id, 0, 1000).await?;
             let mut ext_ids = Vec::new();
-            for item in items {
-                if let Ok(Some(ext)) = s
-                    .library
-                    .find_external_id_by_uid(source_id, &item.item.track_uid)
-                    .await
-                {
-                    ext_ids.push(ext);
+            let mut unmatched = 0usize;
+            let mut pager = s.library.playlist_item_pager(id);
+            while let Some(page) = pager.next_page().await? {
+                for item in page {
+                    if let Some(ext) = s
+                        .library
+                        .find_external_id_by_uid(source_id, &item.item.track_uid)
+                        .await?
+                    {
+                        ext_ids.push(ext);
+                    } else {
+                        unmatched += 1;
+                    }
                 }
             }
+            if unmatched > 0 {
+                tracing::warn!(
+                    target: "core::remote_playlist",
+                    playlist_id = id.0,
+                    %source_id,
+                    matched = ext_ids.len(),
+                    unmatched,
+                    "skipping local playlist tracks without remote IDs on target server"
+                );
+            }
             let server = s.resolver.server_for(source_id).await?;
-            let created = server.create_playlist(&playlist.name, &ext_ids).await?;
+            let first_len = ext_ids.len().min(REMOTE_PLAYLIST_PUSH_BATCH_SIZE);
+            let created = server
+                .create_playlist(&playlist.name, &ext_ids[..first_len])
+                .await?;
+            let remaining = &ext_ids[first_len..];
+            if !remaining.is_empty() {
+                if created.external_id.trim().is_empty() {
+                    return Err(LekisError::internal(
+                        "media server created playlist without ID; cannot append remaining batches",
+                    ));
+                }
+                for chunk in remaining.chunks(REMOTE_PLAYLIST_PUSH_BATCH_SIZE) {
+                    server.add_to_playlist(&created.external_id, chunk).await?;
+                }
+            }
             if !created.external_id.trim().is_empty() {
                 save_remote_playlist_link(
                     &s.library,
@@ -327,48 +354,27 @@ impl LibraryService {
     ) -> Result<()> {
         let s = self.services.clone();
         self.run(async move {
-            let moved_uid = s
+            let s_op = s.clone();
+            let _ = s
                 .library
-                .playlist_items(id, 0, 5000)
-                .await
-                .ok()
-                .and_then(|items| {
-                    items
-                        .into_iter()
-                        .find(|e| e.item.position_key == position_key)
-                        .map(|e| e.item.track_uid)
-                });
-            s.library
-                .move_playlist_item(
+                .move_playlist_item_with_sync(
                     id,
                     &position_key,
                     before_key.as_deref(),
                     after_key.as_deref(),
+                    move |playlist_uid, _old_position_key, moved| {
+                        let op = sync_engine::playlist_item_op(
+                            &s_op.clock,
+                            playlist_uid,
+                            &moved.item_uid,
+                            Some(&moved.position_key),
+                            Some(&moved.track_uid),
+                            moved.added_at,
+                        );
+                        Ok((op.hlc.to_string(), op_json(&op)?))
+                    },
                 )
                 .await?;
-            if let (Ok(pl), Some(tuid)) = (s.library.get_playlist(id).await, moved_uid) {
-                let del_op =
-                    sync_engine::playlist_item_op(&s.clock, &pl.uid, &position_key, None, 0);
-                let _ = s
-                    .library
-                    .enqueue_sync_op(del_op.hlc.to_string(), op_json(&del_op)?)
-                    .await;
-                if let Ok(items) = s.library.playlist_items(id, 0, 5000).await {
-                    if let Some(new_item) = items.into_iter().find(|e| e.item.track_uid == tuid) {
-                        let add_op = sync_engine::playlist_item_op(
-                            &s.clock,
-                            &pl.uid,
-                            &new_item.item.position_key,
-                            Some(&tuid),
-                            new_item.item.added_at,
-                        );
-                        let _ = s
-                            .library
-                            .enqueue_sync_op(add_op.hlc.to_string(), op_json(&add_op)?)
-                            .await;
-                    }
-                }
-            }
             Ok(())
         })
         .await?;

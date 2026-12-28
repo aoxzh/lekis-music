@@ -8,7 +8,7 @@ use lekis_library::{Library, RemoteTrackRow};
 use lekis_providers::{MediaServer, RemoteTrack};
 use lekis_types::{CoreEvent, LekisError, LibraryScope, PlaylistId, Result, ScanPhase, SourceId};
 use serde::{Deserialize, Serialize};
-use std::collections::HashSet;
+use std::collections::HashMap;
 use std::sync::Arc;
 
 /// 本地歌单与媒体服务器远端歌单的双向绑定信息（保存在 `setting` 表里，零表结构变更）。
@@ -111,7 +111,7 @@ pub(crate) async fn sync_remote_playlists(
             }
         };
 
-        let _ = save_remote_playlist_link(
+        save_remote_playlist_link(
             &library,
             local_id,
             &RemotePlaylistLink {
@@ -119,25 +119,31 @@ pub(crate) async fn sync_remote_playlists(
                 remote_id: detail.external_id.clone(),
             },
         )
-        .await;
+        .await?;
 
-        let mut existing_uids: HashSet<String> = HashSet::new();
-        if let Ok(items) = library.playlist_items(local_id, 0, 1000).await {
-            for item in items {
-                existing_uids.insert(item.item.track_uid);
-            }
+        // 使用共享分页迭代器读取全部现有条目；读取失败立即中止，绝不退回空集合导致重复追加。
+        let existing_items = library.all_playlist_items(local_id).await?;
+        let mut remaining_existing: HashMap<String, usize> = HashMap::new();
+        for entry in existing_items {
+            *remaining_existing.entry(entry.item.track_uid).or_insert(0) += 1;
         }
 
+        // 按曲目出现次数（多重集）增量补齐缺失条目：既保证重复拉取幂等，又保留有意重复歌曲。
+        let mut to_append = Vec::new();
         for ext_id in &detail.track_external_ids {
-            if let Ok(Some(track_id)) = library.find_track_by_external(source_id, ext_id).await {
-                if let Ok(track) = library.get_track(track_id).await {
-                    if existing_uids.insert(track.uid.0.clone()) {
-                        let _ = library
-                            .add_to_playlist(local_id, track.uid, None, None)
-                            .await;
+            if let Some(track_id) = library.find_track_by_external(source_id, ext_id).await? {
+                let track = library.get_track(track_id).await?;
+                if let Some(count) = remaining_existing.get_mut(&track.uid.0) {
+                    if *count > 0 {
+                        *count -= 1;
+                        continue;
                     }
                 }
+                to_append.push(track.uid);
             }
+        }
+        if !to_append.is_empty() {
+            library.append_to_playlist(local_id, to_append).await?;
         }
         synced += 1;
     }

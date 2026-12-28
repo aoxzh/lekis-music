@@ -34,7 +34,7 @@ pub enum EntityKind {
     TrackOverlay,
     /// 歌单属性（名称、规则……），ID 是歌单 uid。
     Playlist,
-    /// 歌单条目，ID 是 `歌单uid/位置键`。
+    /// 歌单条目，ID 是 `歌单uid/条目uid`（同时兼容旧版 `歌单uid/位置键`）。
     PlaylistItem,
     /// 播放记录（只追加，不合并），ID 是事件 uid。
     PlayEvent,

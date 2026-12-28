@@ -225,6 +225,12 @@ async fn apply_merged(
         folder_uid: Option<Option<String>>,
         deleted: Option<bool>,
     }
+    struct PlaylistItemPatch {
+        item_uid: String,
+        position_key: String,
+        track_uid: String,
+        added_at: i64,
+    }
     #[derive(Default)]
     struct OverlayPatch {
         overlay_json: Option<String>,
@@ -234,7 +240,7 @@ async fn apply_merged(
 
     let mut track_states: BTreeMap<String, TrackStatePatch> = BTreeMap::new();
     let mut playlists: BTreeMap<String, PlaylistPatch> = BTreeMap::new();
-    let mut playlist_items: BTreeMap<(String, String), Option<(String, i64)>> = BTreeMap::new();
+    let mut playlist_items: BTreeMap<(String, String), Option<PlaylistItemPatch>> = BTreeMap::new();
     let mut overlays: BTreeMap<String, OverlayPatch> = BTreeMap::new();
     let mut play_events: Vec<serde_json::Value> = Vec::new();
     let mut settings: BTreeMap<String, Option<serde_json::Value>> = BTreeMap::new();
@@ -327,21 +333,39 @@ async fn apply_merged(
                 }
             }
             EntityKind::PlaylistItem => {
-                if let Some((pl_uid, pos_key)) = entity_id.split_once('/') {
+                if let Some((pl_uid, item_or_pos_key)) = entity_id.split_once('/') {
                     let parsed = state.value.as_ref().and_then(|v| {
                         let tuid = v
                             .get("trackUid")
                             .or_else(|| v.get("track_uid"))
                             .and_then(|x| x.as_str())
                             .or_else(|| v.as_str())?;
+                        let item_uid = v
+                            .get("itemUid")
+                            .or_else(|| v.get("item_uid"))
+                            .and_then(|x| x.as_str())
+                            .filter(|s| !s.trim().is_empty())
+                            .unwrap_or(item_or_pos_key);
+                        let pos_key = v
+                            .get("positionKey")
+                            .or_else(|| v.get("position_key"))
+                            .and_then(|x| x.as_str())
+                            .filter(|s| !s.trim().is_empty())
+                            .unwrap_or(item_or_pos_key);
                         let added = v
                             .get("addedAt")
                             .or_else(|| v.get("added_at"))
                             .and_then(|x| x.as_i64())
                             .unwrap_or_else(lekis_types::now_ms);
-                        Some((tuid.to_string(), added))
+                        Some(PlaylistItemPatch {
+                            item_uid: item_uid.to_string(),
+                            position_key: pos_key.to_string(),
+                            track_uid: tuid.to_string(),
+                            added_at: added,
+                        })
                     });
-                    playlist_items.insert((pl_uid.to_string(), pos_key.to_string()), parsed);
+                    playlist_items
+                        .insert((pl_uid.to_string(), item_or_pos_key.to_string()), parsed);
                 }
             }
             EntityKind::TrackOverlay => {
@@ -416,13 +440,18 @@ async fn apply_merged(
             .await?;
         applied += 1;
     }
-    for ((pl_uid, pos_key), item) in playlist_items {
-        let (track_uid, added_at) = match item {
-            Some((tuid, added)) => (Some(tuid), added),
-            None => (None, lekis_types::now_ms()),
+    for ((pl_uid, entity_item_key), item) in playlist_items {
+        let (item_uid, pos_key, track_uid, added_at) = match item {
+            Some(patch) => (
+                patch.item_uid,
+                Some(patch.position_key),
+                Some(patch.track_uid),
+                patch.added_at,
+            ),
+            None => (entity_item_key, None, None, lekis_types::now_ms()),
         };
         library
-            .apply_playlist_item_from_sync(pl_uid, pos_key, track_uid, added_at)
+            .apply_playlist_item_from_sync(pl_uid, item_uid, pos_key, track_uid, added_at)
             .await?;
         applied += 1;
     }
@@ -580,24 +609,29 @@ pub(crate) fn playlist_op(
     }
 }
 
-/// 造一条歌单条目同步操作（`track_uid == None` 表示墓碑删除）。
+/// 造一条歌单条目同步操作（以独立 `item_uid` 作为实体身份；`track_uid == None` 表示墓碑删除）。
 pub(crate) fn playlist_item_op(
     clock: &std::sync::Mutex<lekis_sync::HlcClock>,
     playlist_uid: &str,
-    position_key: &str,
+    item_uid: &str,
+    position_key: Option<&str>,
     track_uid: Option<&str>,
     added_at: i64,
 ) -> SyncOp {
     SyncOp {
         hlc: next_hlc(clock),
         entity: EntityKind::PlaylistItem,
-        entity_id: format!("{playlist_uid}/{position_key}"),
+        entity_id: format!("{playlist_uid}/{item_uid}"),
         field: "entry".to_string(),
         value: track_uid.map(|uid| {
-            serde_json::json!({
-                "trackUid": uid,
-                "addedAt": added_at,
-            })
+            let mut map = serde_json::Map::new();
+            map.insert("itemUid".to_string(), serde_json::json!(item_uid));
+            if let Some(pos) = position_key {
+                map.insert("positionKey".to_string(), serde_json::json!(pos));
+            }
+            map.insert("trackUid".to_string(), serde_json::json!(uid));
+            map.insert("addedAt".to_string(), serde_json::json!(added_at));
+            serde_json::Value::Object(map)
         }),
     }
 }
@@ -861,7 +895,14 @@ mod tests {
             "name",
             Some(serde_json::json!("Drive Mix")),
         );
-        let op2 = playlist_item_op(&clock_a_lock, "pl-uid-1", "a0", Some("mb:t1"), 12345);
+        let op2 = playlist_item_op(
+            &clock_a_lock,
+            "pl-uid-1",
+            "item-uid-1",
+            Some("a0"),
+            Some("mb:t1"),
+            12345,
+        );
         let op3 = play_event_op(&clock_a_lock, "mb:t1", "dev-a", 99999, 180_000, true);
         for op in [&op1, &op2, &op3] {
             lib_a
@@ -1102,6 +1143,71 @@ mod tests {
             vec![("dev-remote".to_string(), new_remote_op.hlc)],
             "second pull must send updated cursor"
         );
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn legacy_playlist_item_ops_without_position_key_remain_compatible() -> Result<()> {
+        let share = temp_dir("share-legacy-pl");
+        let dir_b = temp_dir("b-legacy-pl");
+        let lib_b = lib(&dir_b);
+        let share_vfs = vfs(&share);
+        let ch_a = channel_for(share_vfs.clone(), "dev-a");
+        let ch_b = channel_for(share_vfs.clone(), "dev-b");
+        let mut clock_b = lekis_sync::HlcClock::new("dev-b");
+        let bus = EventBus::default();
+
+        // Legacy peer emits PlaylistItem with entity_id = "<pl>/<pos>" and no positionKey field.
+        ch_a.push(&[
+            SyncOp {
+                hlc: Hlc {
+                    wall_ms: 1_000,
+                    counter: 0,
+                    device: "dev-legacy".into(),
+                },
+                entity: EntityKind::Playlist,
+                entity_id: "pl-old".into(),
+                field: "name".into(),
+                value: Some(serde_json::json!("Old List")),
+            },
+            SyncOp {
+                hlc: Hlc {
+                    wall_ms: 1_001,
+                    counter: 0,
+                    device: "dev-legacy".into(),
+                },
+                entity: EntityKind::PlaylistItem,
+                entity_id: "pl-old/i".into(),
+                field: "entry".into(),
+                value: Some(serde_json::json!({"trackUid": "mb:old-1", "addedAt": 1001})),
+            },
+        ])
+        .await?;
+
+        sync_once(ch_b.as_ref(), &lib_b, "dev-b", &mut clock_b, &bus).await?;
+        let pls = lib_b.list_playlists().await?;
+        assert_eq!(pls.len(), 1);
+        let items = lib_b.all_playlist_items(pls[0].id).await?;
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0].item.item_uid, "i");
+        assert_eq!(items[0].item.position_key, "i");
+        assert_eq!(items[0].item.track_uid, "mb:old-1");
+
+        // Legacy tombstone for "pl-old/i" removes that item cleanly.
+        ch_a.push(&[SyncOp {
+            hlc: Hlc {
+                wall_ms: 2_000,
+                counter: 0,
+                device: "dev-legacy".into(),
+            },
+            entity: EntityKind::PlaylistItem,
+            entity_id: "pl-old/i".into(),
+            field: "entry".into(),
+            value: None,
+        }])
+        .await?;
+        sync_once(ch_b.as_ref(), &lib_b, "dev-b", &mut clock_b, &bus).await?;
+        assert!(lib_b.all_playlist_items(pls[0].id).await?.is_empty());
         Ok(())
     }
 }

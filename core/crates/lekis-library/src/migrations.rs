@@ -40,6 +40,7 @@ const MIGRATIONS: &[(i64, &str)] = &[
         include_str!("../migrations/0018_v1_library_and_folders.sql"),
     ),
     (19, include_str!("../migrations/0019_natural_sort_keys.sql")),
+    (20, include_str!("../migrations/0020_playlist_item_uid.sql")),
 ];
 
 pub(crate) fn run(conn: &mut Connection) -> Result<bool> {
@@ -102,7 +103,7 @@ mod tests {
                 row.get(0)
             })
             .db()?;
-        assert_eq!(version, 19);
+        assert_eq!(version, 20);
         let has_translation_cache: i64 = conn
             .query_row(
                 "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='lyrics_translation_cache'",
@@ -178,6 +179,77 @@ mod tests {
             rows
         };
         assert_eq!(albums, vec!["CD 2", "CD 10"]);
+        Ok(())
+    }
+
+    #[test]
+    fn playlist_item_uid_migration_backfills_and_allows_shared_position_keys() -> Result<()> {
+        let mut conn = Connection::open_in_memory().db()?;
+        crate::db::register_functions(&conn)?;
+        conn.execute_batch(
+            "CREATE TABLE schema_migrations(version INTEGER PRIMARY KEY, applied_at INTEGER NOT NULL)",
+        )
+        .db()?;
+        for &(version, sql) in MIGRATIONS.iter().take_while(|(v, _)| *v <= 19) {
+            conn.execute_batch(sql).db()?;
+            conn.execute("INSERT INTO schema_migrations VALUES(?1,0)", [version])
+                .db()?;
+        }
+        conn.execute_batch(
+            "INSERT INTO playlist(id, uid, name, kind, created_at, updated_at, deleted)
+               VALUES(1, 'pl-1', 'Road', 'static', 0, 0, 0);
+             INSERT INTO playlist_item(playlist_id, position_key, track_uid, added_at) VALUES
+               (1, 'i', 'track-a', 100),
+               (1, 'r', 'track-b', 200);",
+        )
+        .db()?;
+
+        assert!(run(&mut conn)?);
+
+        // 既有条目保留顺序并回填 item_uid = position_key。
+        let migrated: Vec<(String, String, String)> = {
+            let mut stmt = conn
+                .prepare(
+                    "SELECT item_uid, position_key, track_uid FROM playlist_item
+                     WHERE playlist_id = 1 ORDER BY position_key, item_uid",
+                )
+                .db()?;
+            let rows = stmt
+                .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+                .db()?
+                .collect::<rusqlite::Result<Vec<_>>>()
+                .db()?;
+            rows
+        };
+        assert_eq!(
+            migrated,
+            vec![
+                ("i".into(), "i".into(), "track-a".into()),
+                ("r".into(), "r".into(), "track-b".into()),
+            ]
+        );
+
+        // 新表允许同 position_key 的不同 item_uid 共存，且省略 item_uid 时自动生成唯一默认值。
+        conn.execute(
+            "INSERT INTO playlist_item(playlist_id, item_uid, position_key, track_uid, added_at)
+             VALUES(1, 'item-concurrent', 'i', 'track-c', 300)",
+            [],
+        )
+        .db()?;
+        conn.execute(
+            "INSERT INTO playlist_item(playlist_id, position_key, track_uid, added_at)
+             VALUES(1, 'i', 'track-d', 400)",
+            [],
+        )
+        .db()?;
+        let count: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM playlist_item WHERE playlist_id = 1 AND position_key = 'i'",
+                [],
+                |r| r.get(0),
+            )
+            .db()?;
+        assert_eq!(count, 3);
         Ok(())
     }
 }
