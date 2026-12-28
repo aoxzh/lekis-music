@@ -43,11 +43,26 @@ refactor(core): 按领域拆分为独立 Service
 - ❌ 非商用或专有许可：不得引入；
 - `cargo deny check licenses` 必须通过。
 
-## 5. 法律红线
+## 5. 版本号与发版规范
+
+本项目遵循严格的语义化版本（`MAJOR.MINOR.PATCH+BUILD`，每次发版均递增 Android `+BUILD` 整数），详细发版清单见 [`.agents/rules/versioning-and-release.md`](.agents/rules/versioning-and-release.md)：
+
+- **修订号 Patch（`x.y.Z`，日常迭代默认）**：缺陷修复、1–3 个社区 Issue 响应、单项聚焦设置或交互调整、稳定性/安全加固、多语言与排版打磨。
+- **次版本号 Minor（`x.Y.0`）**：仅用于里程碑功能、新子系统/音源/协议、数据库或同步 Schema 升级，或每周/双周多特性汇总发布（目标不超过约 1 次/周）。
+- **主版本号 Major（`X.0.0`）**：架构级重构、不兼容的存储/协议变更或代际重设计。
+- **合并发布**：非阻塞修复优先在 `main` 上攒批，避免一天内多次打 Tag（除非修复 P0 阻塞问题）。
+
+标准发版流程：
+1. 同步更新全部 **23 个发版文件**（含 `app/pubspec.yaml`、`app_updater.dart`、`core/Cargo.toml`/`Cargo.lock`、`CHANGELOG.md`、`docs/releases/release-notes-<ver>.md`、`fastlane` ≤500 字日志、`README*.md`、`llms.txt`、`website/index.html` 与 `packaging/` 全套 11 个清单及 AUR `appdata.xml` SHA-256）；
+2. 通过本地隐私、Rust（fmt/clippy/test/doc/locked metadata）与 Flutter（format/analyze/test）全量校验；
+3. 推送 `main` 并确认 CI 全绿后打 `v<ver>` Tag 推送，盯守 `release.yml`（如 macOS Runner 超时则通过 `gh workflow run release.yml -f macos_only_tag=v<ver>` 补传），核验 14/14 产物与 `SHA256SUMS.txt`；
+4. 产物上线后回复本次修复的社区 Issue 并附上版本链接（保留开启状态等待反馈确认）。
+
+## 6. 法律红线
 
 - **不要**往仓库提交任何第三方受版权保护流媒体的音源插件或破解代码。
 
-## 6. 隐私自检
+## 7. 隐私自检
 
 本仓库完全公开，提交前必须运行 [`tools/check-privacy.sh`](tools/check-privacy.sh)（Windows 下为 [`tools/check-privacy.ps1`](tools/check-privacy.ps1)），拦截本机绝对路径、个人邮箱、Token、私钥与凭据文件：
 
