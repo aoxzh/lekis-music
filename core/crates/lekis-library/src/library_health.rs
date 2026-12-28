@@ -592,7 +592,9 @@ impl Library {
             .read(move |c| {
                 let mut stmt = c
                     .prepare_cached(
-                        "SELECT tf.track_id, s.root_path, f.path
+                        "SELECT tf.track_id,
+                                COALESCE(NULLIF(TRIM(s.root_path), ''), json_extract(s.addresses_json, '$[0]'), ''),
+                                f.path
                          FROM track_file tf
                          JOIN file f ON f.id = tf.file_id
                          JOIN source s ON s.id = tf.source_id
@@ -661,7 +663,8 @@ impl Library {
         self.read(move |c| {
             let mut stmt = c
                 .prepare_cached(
-                    "SELECT s.root_path, f.path
+                    "SELECT COALESCE(NULLIF(TRIM(s.root_path), ''), json_extract(s.addresses_json, '$[0]'), ''),
+                            f.path
                      FROM track_file tf
                      JOIN file f ON f.id = tf.file_id
                      JOIN source s ON s.id = tf.source_id
@@ -2035,6 +2038,106 @@ mod tests {
             analysis.likely_fake_lossless,
             "16 kHz 截断 WAV 应被频谱检测器识别: {analysis:?}"
         );
+        Ok(())
+    }
+
+    /// Issue #23：旧数据库中本地音源 `root_path = ''` 时，`resolve_local_file_paths` 与
+    /// `scan_fake_lossless_spectral` 必须回退到 `addresses_json[0]` 而不是静默跳过全部曲目。
+    #[tokio::test]
+    async fn local_health_queries_fall_back_to_addresses_when_root_path_is_empty() -> Result<()> {
+        let lib = temp_library("health-empty-root-fallback")?;
+        let dir =
+            std::env::temp_dir().join(format!("lekis-health-empty-root-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir)?;
+
+        let sr = 44_100u32;
+        let freqs: Vec<f64> = (1..=31).map(|k| f64::from(k) * 500.0).collect();
+        let pcm = synth_multitone(sr, SPECTRUM_FFT_SIZE * 3, &freqs);
+        let wav_path = dir.join("cutoff_legacy.wav");
+        let data_bytes = (pcm.len() * 2) as u32;
+        let mut wav = Vec::with_capacity(44 + data_bytes as usize);
+        wav.extend_from_slice(b"RIFF");
+        wav.extend_from_slice(&(36 + data_bytes).to_le_bytes());
+        wav.extend_from_slice(b"WAVE");
+        wav.extend_from_slice(b"fmt ");
+        wav.extend_from_slice(&16u32.to_le_bytes());
+        wav.extend_from_slice(&1u16.to_le_bytes());
+        wav.extend_from_slice(&1u16.to_le_bytes());
+        wav.extend_from_slice(&sr.to_le_bytes());
+        wav.extend_from_slice(&(sr * 2).to_le_bytes());
+        wav.extend_from_slice(&2u16.to_le_bytes());
+        wav.extend_from_slice(&16u16.to_le_bytes());
+        wav.extend_from_slice(b"data");
+        wav.extend_from_slice(&data_bytes.to_le_bytes());
+        for s in pcm {
+            let i = (s.clamp(-1.0, 1.0) * 32767.0) as i16;
+            wav.extend_from_slice(&i.to_le_bytes());
+        }
+        std::fs::write(&wav_path, &wav)?;
+
+        let root_str = dir.to_string_lossy().into_owned();
+        let src = lib
+            .add_source(SourceConfig {
+                id: None,
+                kind: SourceKind::Local,
+                name: "LegacyLocal".into(),
+                addresses: vec![root_str.clone()],
+                root_path: String::new(),
+                credential_ref: None,
+                options: BTreeMap::new(),
+                enabled: true,
+            })
+            .await?;
+        // 强制清成旧库状态 root_path = ''，验证 SQL 查询级回退。
+        lib.write(move |c| {
+            c.execute(
+                "UPDATE source SET root_path = '' WHERE id = ?1",
+                params![src.0],
+            )
+            .db()?;
+            Ok(())
+        })
+        .await?;
+
+        lib.upsert_scanned(vec![ScannedFile {
+            source_id: src,
+            path: "cutoff_legacy.wav".into(),
+            size: wav.len() as u64,
+            mtime_ms: 1,
+            tags: ScannedTags {
+                title: "Cutoff Legacy".into(),
+                artists: vec!["Artist".into()],
+                album: Some("Album".into()),
+                duration_ms: 1_000,
+                audio: Some(AudioProps {
+                    codec: Codec::Wav,
+                    sample_rate: sr,
+                    bit_depth: Some(16),
+                    channels: 1,
+                    bitrate_kbps: Some(705),
+                }),
+                ..Default::default()
+            },
+        }])
+        .await?;
+        let tid = lib
+            .list_track_rows(lekis_types::TrackQuery {
+                sort: lekis_types::TrackSort::Title,
+                offset: 0,
+                limit: 10,
+            })
+            .await?[0]
+            .id;
+
+        let resolved = lib.resolve_local_file_paths(vec![tid]).await?;
+        assert_eq!(resolved, vec![(tid, wav_path.clone())]);
+
+        let spectral = lib.scan_fake_lossless_spectral(10).await?;
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(spectral.len(), 1);
+        assert_eq!(spectral[0].0, tid);
+        assert!(spectral[0].1.likely_fake_lossless);
         Ok(())
     }
 }

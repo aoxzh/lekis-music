@@ -174,6 +174,55 @@ enum WorkerCmd {
     Stop,
 }
 
+/// 共享追踪集合：记录所有已投递给会话（尚未释放）的预装 / 交叉淡变曲目 ID，
+/// 使 `evict_track_sync` 对与当前会话完全无关的曲目零等待返回 `NotHeld`。
+#[derive(Default)]
+struct TrackedNextTracks {
+    pending_cmds: Vec<(u64, TrackId)>,
+    worker_held: Vec<TrackId>,
+}
+
+impl TrackedNextTracks {
+    fn register_queued(&mut self, token: u64, track_id: TrackId) {
+        self.pending_cmds.push((token, track_id));
+    }
+
+    fn cancel_queued(&mut self, token: u64) {
+        self.pending_cmds.retain(|(t, _)| *t != token);
+    }
+
+    fn sync_worker(
+        &mut self,
+        consumed_token: Option<u64>,
+        prepared_id: Option<TrackId>,
+        preparing_ids: &[TrackId],
+        xfade_next_id: Option<TrackId>,
+    ) {
+        if let Some(tok) = consumed_token {
+            self.pending_cmds.retain(|(t, _)| *t != tok);
+        }
+        self.worker_held.clear();
+        if let Some(id) = prepared_id {
+            self.worker_held.push(id);
+        }
+        if let Some(id) = xfade_next_id {
+            if !self.worker_held.contains(&id) {
+                self.worker_held.push(id);
+            }
+        }
+        for &id in preparing_ids {
+            if !self.worker_held.contains(&id) {
+                self.worker_held.push(id);
+            }
+        }
+    }
+
+    fn contains(&self, track_id: TrackId) -> bool {
+        self.pending_cmds.iter().any(|(_, id)| *id == track_id)
+            || self.worker_held.contains(&track_id)
+    }
+}
+
 /// 解码线程持有的共享句柄。
 struct WorkerCtx<T = f32> {
     writer: RingSourceWriter<T>,
@@ -193,8 +242,107 @@ struct WorkerCtx<T = f32> {
     seek_epoch: Arc<AtomicU64>,
     /// 解码线程最近处理过的 `seek_epoch`。
     seen_seek_epoch: u64,
+    /// 每次投递 `WorkerCmd::EvictNext` 时递增，用于在不丢弃样本的前提下唤醒暂停态满缓冲写入。
+    evict_epoch: Arc<AtomicU64>,
+    /// 解码线程最近处理过的 `evict_epoch`。
+    seen_evict_epoch: u64,
     /// 停机时需要同步 join 对应预装线程的曲目 ID（仅在磁盘删除驱逐时设置）。
     releasing_track: Arc<Mutex<Option<TrackId>>>,
+    /// 共享追踪的预装 / 交叉淡变曲目集合。
+    tracked_next: Arc<Mutex<TrackedNextTracks>>,
+    /// 被 `EvictNext` 唤醒提前中止写入时暂存的未推送尾部样本（恢复后无损补推）。
+    pending_pcm: Vec<T>,
+    /// `pending_pcm` 中已推送的偏移量。
+    pending_pcm_offset: usize,
+}
+
+impl<T: Copy> WorkerCtx<T> {
+    /// 把样本推入环形缓冲；若暂停态下被 `EvictNext` 唤醒提前返回，把剩余尾部无损暂存到 `pending_pcm`。
+    fn push_samples(&mut self, samples: &[T]) {
+        if samples.is_empty() {
+            return;
+        }
+        if self.pending_pcm_offset < self.pending_pcm.len() {
+            if !self.stop.load(Ordering::Relaxed)
+                && self.seek_epoch.load(Ordering::Acquire) == self.seen_seek_epoch
+            {
+                self.pending_pcm.extend_from_slice(samples);
+            }
+            return;
+        }
+        let seek_epoch = self.seek_epoch.clone();
+        let seen_seek_epoch = self.seen_seek_epoch;
+        let evict_epoch = self.evict_epoch.clone();
+        let seen_evict_epoch = self.seen_evict_epoch;
+        let written = self.writer.push_blocking_until(samples, &self.stop, || {
+            seek_epoch.load(Ordering::Acquire) != seen_seek_epoch
+                || evict_epoch.load(Ordering::Acquire) != seen_evict_epoch
+        });
+        self.progress.add_pushed(written as u64);
+        if written < samples.len()
+            && !self.stop.load(Ordering::Relaxed)
+            && self.seek_epoch.load(Ordering::Acquire) == self.seen_seek_epoch
+        {
+            self.pending_pcm.extend_from_slice(&samples[written..]);
+        }
+    }
+
+    /// 尝试排空 `pending_pcm`；返回 `true` 表示已全部推完，返回 `false` 表示缓冲仍满（继续轮询命令）。
+    fn drain_pending_pcm(&mut self) -> bool {
+        if self.pending_pcm_offset >= self.pending_pcm.len() {
+            return true;
+        }
+        if self.writer.vacant_len() == 0 {
+            return false;
+        }
+        let seek_epoch = self.seek_epoch.clone();
+        let seen_seek_epoch = self.seen_seek_epoch;
+        let evict_epoch = self.evict_epoch.clone();
+        let seen_evict_epoch = self.seen_evict_epoch;
+        let remaining = &self.pending_pcm[self.pending_pcm_offset..];
+        let written = self.writer.push_blocking_until(remaining, &self.stop, || {
+            seek_epoch.load(Ordering::Acquire) != seen_seek_epoch
+                || evict_epoch.load(Ordering::Acquire) != seen_evict_epoch
+        });
+        self.progress.add_pushed(written as u64);
+        self.pending_pcm_offset += written;
+        if self.pending_pcm_offset >= self.pending_pcm.len() {
+            self.pending_pcm.clear();
+            self.pending_pcm_offset = 0;
+            true
+        } else {
+            false
+        }
+    }
+
+    /// EOF 退出前确保任何暂存尾音都完整推入缓冲（仅在 `stop` 置位时提前结束）。
+    fn flush_pending_pcm_blocking(&mut self) {
+        if self.pending_pcm_offset < self.pending_pcm.len() {
+            let remaining = &self.pending_pcm[self.pending_pcm_offset..];
+            let written = self.writer.push_blocking(remaining, &self.stop);
+            self.progress.add_pushed(written as u64);
+            self.pending_pcm.clear();
+            self.pending_pcm_offset = 0;
+        }
+    }
+
+    /// Seek 清空旧样本时同步丢弃尚未推送的旧尾音。
+    fn clear_pending_pcm(&mut self) {
+        self.pending_pcm.clear();
+        self.pending_pcm_offset = 0;
+    }
+
+    fn sync_tracked_next(
+        &self,
+        consumed_token: Option<u64>,
+        prepared_id: Option<TrackId>,
+        preparing_ids: &[TrackId],
+        xfade_next_id: Option<TrackId>,
+    ) {
+        if let Ok(mut guard) = self.tracked_next.lock() {
+            guard.sync_worker(consumed_token, prepared_id, preparing_ids, xfade_next_id);
+        }
+    }
 }
 
 /// 引擎侧交给解码线程的链路配置。
@@ -248,8 +396,12 @@ pub struct Session {
     next_token: Arc<AtomicU64>,
     /// 投递 seek 时递增，打断暂停态下的满缓冲写入等待。
     seek_epoch: Arc<AtomicU64>,
+    /// 投递 `EvictNext` 时递增，唤醒暂停态满缓冲写入而不丢样本。
+    evict_epoch: Arc<AtomicU64>,
     /// 停机时需要同步 join 对应预装线程的曲目 ID。
     releasing_track: Arc<Mutex<Option<TrackId>>>,
+    /// 共享追踪的预装 / 交叉淡变曲目集合（供 `evict_track_sync` 快速短路无关曲目）。
+    tracked_next: Arc<Mutex<TrackedNextTracks>>,
     /// 是否真的走了 WASAPI 独占比特完美链路（而不是降级后的共享链路）。
     native_bit_perfect: bool,
     /// 当前独占流是否启用了 DoP（DSD over PCM）。
@@ -495,7 +647,9 @@ impl Session {
         let splices = Arc::new(AtomicU64::new(0));
         let next_token = Arc::new(AtomicU64::new(0));
         let seek_epoch = Arc::new(AtomicU64::new(0));
+        let evict_epoch = Arc::new(AtomicU64::new(0));
         let releasing_track = Arc::new(Mutex::new(None));
+        let tracked_next = Arc::new(Mutex::new(TrackedNextTracks::default()));
         let gain_linear = media.gain_db.map(db_to_linear).unwrap_or(1.0);
 
         // 解码线程先把「打开解码器」做完再回报格式，这样引擎能按真实格式建缓冲和输出流。
@@ -520,7 +674,9 @@ impl Session {
         let t_splices = splices.clone();
         let t_next_token = next_token.clone();
         let t_seek_epoch = seek_epoch.clone();
+        let t_evict_epoch = evict_epoch.clone();
         let t_releasing_track = releasing_track.clone();
+        let t_tracked_next = tracked_next.clone();
         let t_eq = eq.clone();
         let t_crossfade = crossfade.clone();
         let t_tempo = tempo.clone();
@@ -568,7 +724,12 @@ impl Session {
                             next_token: t_next_token,
                             seek_epoch: t_seek_epoch,
                             seen_seek_epoch: 0,
+                            evict_epoch: t_evict_epoch,
+                            seen_evict_epoch: 0,
                             releasing_track: t_releasing_track,
+                            tracked_next: t_tracked_next,
+                            pending_pcm: Vec::new(),
+                            pending_pcm_offset: 0,
                         };
                         let converter = match FormatConverter::new(format, device_format) {
                             Ok(converter) => converter,
@@ -642,7 +803,12 @@ impl Session {
                             next_token: t_next_token,
                             seek_epoch: t_seek_epoch,
                             seen_seek_epoch: 0,
+                            evict_epoch: t_evict_epoch,
+                            seen_evict_epoch: 0,
                             releasing_track: t_releasing_track,
+                            tracked_next: t_tracked_next,
+                            pending_pcm: Vec::new(),
+                            pending_pcm_offset: 0,
                         };
                         decode_loop_native(
                             NativeActiveTrack {
@@ -918,7 +1084,9 @@ impl Session {
             splices,
             next_token,
             seek_epoch,
+            evict_epoch,
             releasing_track,
+            tracked_next,
             native_bit_perfect,
             is_dop: active_is_dop,
             output_mode: actual_mode,
@@ -1066,6 +1234,10 @@ impl Session {
     /// 格式不一致则保留到 EOF 由引擎重建独占流以切换硬件时钟。
     pub fn queue_next(&mut self, media: MediaSource) {
         let token = self.next_token.fetch_add(1, Ordering::AcqRel) + 1;
+        let track_id = media.track_id;
+        if let Ok(mut guard) = self.tracked_next.lock() {
+            guard.register_queued(token, track_id);
+        }
         if self
             .commands
             .send(WorkerCmd::QueueNext {
@@ -1074,6 +1246,9 @@ impl Session {
             })
             .is_err()
         {
+            if let Ok(mut guard) = self.tracked_next.lock() {
+                guard.cancel_queued(token);
+            }
             tracing::debug!(target: "playback::gapless", "decode thread has stopped, cannot queue next");
         }
     }
@@ -1092,7 +1267,18 @@ impl Session {
         {
             return EvictSessionOutcome::HeldByActive;
         }
+        // 快速短路：若该曲目既不是当前活跃/可听曲目，也不在任何预装/交叉淡变追踪集合中，
+        // 无需唤醒（甚至打断）可能处于暂停满缓冲状态的解码线程，直接返回 NotHeld。
+        let maybe_held = self
+            .tracked_next
+            .lock()
+            .map(|guard| guard.contains(track_id))
+            .unwrap_or(true);
+        if !maybe_held {
+            return EvictSessionOutcome::NotHeld;
+        }
         let (ack_tx, ack_rx) = mpsc::channel();
+        self.evict_epoch.fetch_add(1, Ordering::AcqRel);
         if self
             .commands
             .send(WorkerCmd::EvictNext {
@@ -1103,7 +1289,7 @@ impl Session {
         {
             return EvictSessionOutcome::NotHeld;
         }
-        match ack_rx.recv_timeout(Duration::from_millis(150)) {
+        match ack_rx.recv_timeout(Duration::from_millis(500)) {
             Ok(EvictWorkerOutcome::HeldByActive) => EvictSessionOutcome::HeldByActive,
             Ok(EvictWorkerOutcome::Cleared { evicted: true }) => EvictSessionOutcome::ClearedNext,
             Ok(EvictWorkerOutcome::Cleared { evicted: false }) => EvictSessionOutcome::NotHeld,
@@ -1583,6 +1769,10 @@ impl<R> PreparingTracker<R> {
         self.rx.recv_timeout(timeout)
     }
 
+    fn track_ids(&self) -> Vec<TrackId> {
+        self.threads.iter().map(|(id, _)| *id).collect()
+    }
+
     fn join_track(&mut self, track_id: TrackId) -> bool {
         let mut joined = false;
         let mut i = 0;
@@ -1652,7 +1842,9 @@ fn decode_loop(
             return;
         }
         // 0) 收预装线程的结果（打开解码器可能很慢，不能卡住这里）。
+        let mut prepare_changed = false;
         while let Ok(message) = prepare_tracker.try_recv() {
+            prepare_changed = true;
             prepare_tracker.reap_finished();
             if preparing_token == Some(message.token) {
                 preparing_token = None;
@@ -1685,12 +1877,22 @@ fn decode_loop(
                 }
             }
         }
+        if prepare_changed {
+            let prep_ids = prepare_tracker.track_ids();
+            ctx.sync_tracked_next(
+                None,
+                prepared.as_ref().map(|p| p.track_id),
+                &prep_ids,
+                xfade.as_ref().map(|cf| cf.next.track_id),
+            );
+        }
 
         // 1) 处理控制命令（seek / 预装 / 取消预装 / 同步驱逐 / stop）。
         loop {
             match commands.try_recv() {
                 Ok(WorkerCmd::Seek(ms)) => {
                     ctx.seen_seek_epoch = ctx.seek_epoch.load(Ordering::Acquire);
+                    ctx.clear_pending_pcm();
                     // 交叉淡变后半段（boundary_pushed == true）UI 和时间轴已切到下一首：
                     // 先把 active 晋升为 cf.next，确保 seek 作用于听得见的那一首而非已淡出的旧歌。
                     if let Some(cf) = xfade.take() {
@@ -1698,6 +1900,13 @@ fn decode_loop(
                             active = cf.next;
                         }
                     }
+                    let prep_ids = prepare_tracker.track_ids();
+                    ctx.sync_tracked_next(
+                        None,
+                        prepared.as_ref().map(|p| p.track_id),
+                        &prep_ids,
+                        None,
+                    );
                     if let Some(outcome) = apply_seek(
                         &mut *active.decoder,
                         ctx,
@@ -1760,6 +1969,13 @@ fn decode_loop(
                             );
                         }
                     }
+                    let prep_ids = prepare_tracker.track_ids();
+                    ctx.sync_tracked_next(
+                        Some(token),
+                        prepared.as_ref().map(|p| p.track_id),
+                        &prep_ids,
+                        xfade.as_ref().map(|cf| cf.next.track_id),
+                    );
                 }
                 Ok(WorkerCmd::ClearNext) => {
                     prepared = None;
@@ -1769,9 +1985,17 @@ fn decode_loop(
                     if xfade.as_ref().is_some_and(|cf| !cf.boundary_pushed) {
                         xfade = None;
                     }
+                    let prep_ids = prepare_tracker.track_ids();
+                    ctx.sync_tracked_next(
+                        None,
+                        None,
+                        &prep_ids,
+                        xfade.as_ref().map(|cf| cf.next.track_id),
+                    );
                     tracing::debug!(target: "playback::gapless", "gapless next track cleared");
                 }
                 Ok(WorkerCmd::EvictNext { track_id, ack }) => {
+                    ctx.seen_evict_epoch = ctx.evict_epoch.load(Ordering::Acquire);
                     let mut evicted = false;
                     if prepared.as_ref().is_some_and(|p| p.track_id == track_id) {
                         prepared = None;
@@ -1800,6 +2024,13 @@ fn decode_loop(
                             let _ = prepare_tx.send(msg);
                         }
                     }
+                    let prep_ids = prepare_tracker.track_ids();
+                    ctx.sync_tracked_next(
+                        None,
+                        prepared.as_ref().map(|p| p.track_id),
+                        &prep_ids,
+                        xfade.as_ref().map(|cf| cf.next.track_id),
+                    );
                     let held_active = active.track_id == track_id
                         || xfade
                             .as_ref()
@@ -1825,6 +2056,12 @@ fn decode_loop(
                 std::thread::sleep(PUMP_INTERVAL);
                 continue;
             }
+        }
+
+        // 1.75) 若上次因 `EvictNext` 唤醒暂存了未写完的样本尾部，优先无损排空。
+        if !ctx.drain_pending_pcm() {
+            std::thread::sleep(PUMP_INTERVAL);
+            continue;
         }
 
         // 2) 缓冲快满了就等消费者腾地方。
@@ -2006,6 +2243,8 @@ fn decode_loop(
                 // 下一首已播帧数 = 交叉淡变期间及收尾时已推出的全部下一首帧。
                 active_device_frames = incoming_frames;
                 loudness.reset();
+                let prep_ids = prepare_tracker.track_ids();
+                ctx.sync_tracked_next(None, prepared.as_ref().map(|p| p.track_id), &prep_ids, None);
                 tracing::info!(
                     target: "playback::crossfade",
                     track = %active.track_id,
@@ -2081,6 +2320,8 @@ fn decode_loop(
                     ) {
                         active_device_frames = 0;
                         loudness.reset();
+                        let prep_ids = prepare_tracker.track_ids();
+                        ctx.sync_tracked_next(None, None, &prep_ids, None);
                         continue;
                     }
                     // 停止标志在拼接过程中被置位：直接收尾。
@@ -2116,6 +2357,7 @@ fn decode_loop(
                 tap,
             );
             flush_limiter_tail(&mut limiter, device_format, ctx, tap);
+            ctx.flush_pending_pcm_blocking();
             ctx.eof.store(true, Ordering::Release);
             return;
         }
@@ -2310,7 +2552,9 @@ fn decode_loop_native(
             return;
         }
         // 0) 收集比特完美预装线程结果。
+        let mut prepare_changed = false;
         while let Ok(msg) = prepare_tracker.try_recv() {
+            prepare_changed = true;
             prepare_tracker.reap_finished();
             if preparing_token == Some(msg.token) {
                 preparing_token = None;
@@ -2344,12 +2588,17 @@ fn decode_loop_native(
                 }
             }
         }
+        if prepare_changed {
+            let prep_ids = prepare_tracker.track_ids();
+            ctx.sync_tracked_next(None, prepared.as_ref().map(|p| p.track_id), &prep_ids, None);
+        }
 
         // 1) 控制命令。
         loop {
             match commands.try_recv() {
                 Ok(WorkerCmd::Seek(ms)) => {
                     ctx.seen_seek_epoch = ctx.seek_epoch.load(Ordering::Acquire);
+                    ctx.clear_pending_pcm();
                     if let Some(outcome) = apply_seek_native(&mut *active.decoder, ctx, ms) {
                         pending_flush_seq = outcome.pending_flush;
                     }
@@ -2380,12 +2629,22 @@ fn decode_loop_native(
                     {
                         prepare_tracker.push(target_track_id, join);
                     }
+                    let prep_ids = prepare_tracker.track_ids();
+                    ctx.sync_tracked_next(
+                        Some(token),
+                        prepared.as_ref().map(|p| p.track_id),
+                        &prep_ids,
+                        None,
+                    );
                 }
                 Ok(WorkerCmd::ClearNext) => {
                     prepared = None;
                     preparing_token = None;
+                    let prep_ids = prepare_tracker.track_ids();
+                    ctx.sync_tracked_next(None, None, &prep_ids, None);
                 }
                 Ok(WorkerCmd::EvictNext { track_id, ack }) => {
+                    ctx.seen_evict_epoch = ctx.evict_epoch.load(Ordering::Acquire);
                     let mut evicted = false;
                     if prepared.as_ref().is_some_and(|p| p.track_id == track_id) {
                         prepared = None;
@@ -2415,6 +2674,13 @@ fn decode_loop_native(
                             let _ = prepare_tx.send(msg);
                         }
                     }
+                    let prep_ids = prepare_tracker.track_ids();
+                    ctx.sync_tracked_next(
+                        None,
+                        prepared.as_ref().map(|p| p.track_id),
+                        &prep_ids,
+                        None,
+                    );
                     let outcome = if active.track_id == track_id {
                         EvictWorkerOutcome::HeldByActive
                     } else {
@@ -2436,6 +2702,12 @@ fn decode_loop_native(
                 std::thread::sleep(PUMP_INTERVAL);
                 continue;
             }
+        }
+
+        // 1.75) 若上次因 `EvictNext` 唤醒暂存了未写完的样本尾部，优先无损排空。
+        if !ctx.drain_pending_pcm() {
+            std::thread::sleep(PUMP_INTERVAL);
+            continue;
         }
 
         // 2) 缓冲快满了就等消费者腾地方。
@@ -2504,9 +2776,12 @@ fn decode_loop_native(
                     active.decoder = next.decoder;
                     active.format = next.format;
                     active.duration_ms = next.duration_ms;
+                    let prep_ids = prepare_tracker.track_ids();
+                    ctx.sync_tracked_next(None, None, &prep_ids, None);
                     continue;
                 }
             }
+            ctx.flush_pending_pcm_blocking();
             ctx.eof.store(true, Ordering::Release);
             return;
         }
@@ -2514,12 +2789,7 @@ fn decode_loop_native(
         if buffer.is_empty() {
             continue;
         }
-        let seek_epoch = ctx.seek_epoch.clone();
-        let seen_seek_epoch = ctx.seen_seek_epoch;
-        let written = ctx.writer.push_blocking_until(&buffer, &ctx.stop, || {
-            seek_epoch.load(Ordering::Acquire) != seen_seek_epoch
-        });
-        ctx.progress.add_pushed(written as u64);
+        ctx.push_samples(&buffer);
     }
 }
 
@@ -2930,12 +3200,7 @@ fn push_pcm_to_ring(
             );
         }
     }
-    let seek_epoch = ctx.seek_epoch.clone();
-    let seen_seek_epoch = ctx.seen_seek_epoch;
-    let written = ctx.writer.push_blocking_until(samples, &ctx.stop, || {
-        seek_epoch.load(Ordering::Acquire) != seen_seek_epoch
-    });
-    ctx.progress.add_pushed(written as u64);
+    ctx.push_samples(samples);
 }
 
 /// 每毫秒的样本数（采样率 × 声道数 / 1000），用于把「已播放样本数」换算成毫秒。

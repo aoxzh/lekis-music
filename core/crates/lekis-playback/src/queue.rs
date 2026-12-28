@@ -332,6 +332,11 @@ impl Queue {
         }
     }
 
+    /// 仅缓存智能随机的艺人 / 偏好提示，不重排当前播放顺序与游标（用于恢复已保存队列）。
+    pub fn seed_smart_hints(&mut self, hints: HashMap<TrackId, ShuffleHint>) {
+        self.smart_hints = hints;
+    }
+
     /// 设置随机模式。当前曲目保持不变。
     ///
     /// - `ShuffleMode::Random`：标准 Fisher-Yates 随机；
@@ -850,5 +855,29 @@ mod tests {
         assert!(q.is_empty());
         assert_eq!(q.position(), None);
         assert_eq!(q.current(), None);
+    }
+
+    #[test]
+    fn seed_smart_hints_preserves_restored_order_and_cursor() {
+        let saved = vec![TrackId(5), TrackId(2), TrackId(9), TrackId(1), TrackId(7)];
+        let mut q = Queue::default();
+        q.restore_ordered(saved.clone(), 2, ShuffleMode::Smart, RepeatMode::All);
+
+        let mut hints = HashMap::new();
+        for (idx, &id) in saved.iter().enumerate() {
+            hints.insert(
+                id,
+                ShuffleHint {
+                    artist_key: format!("artist-{}", idx % 2),
+                    weight: if idx == 0 { 2.0 } else { 1.0 },
+                },
+            );
+        }
+        q.seed_smart_hints(hints);
+
+        // seed_smart_hints 绝不能重排已恢复的顺序或把游标重置到 0。
+        assert_eq!(q.ordered(), saved);
+        assert_eq!(q.position(), Some(2));
+        assert_eq!(q.current(), Some(TrackId(9)));
     }
 }

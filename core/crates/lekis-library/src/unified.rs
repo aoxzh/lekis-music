@@ -119,7 +119,9 @@ impl Library {
             }
             let row: Option<LocalFileRow> = conn
                 .query_row(
-                    "SELECT tf.source_id, s.root_path, s.options_json,
+                    "SELECT tf.source_id,
+                            COALESCE(NULLIF(TRIM(s.root_path), ''), json_extract(s.addresses_json, '$[0]'), ''),
+                            s.options_json,
                             f.id, f.path, COALESCE(f.size, 0), f.audio_json
                        FROM track_file tf
                        JOIN source s ON s.id = tf.source_id

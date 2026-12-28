@@ -230,6 +230,32 @@ impl NasFolderChannel {
         })
     }
 
+    /// 列出 `.lekis/sync` 下的设备目录。
+    ///
+    /// - 目录不存在（`NotFound`）：返回空；
+    /// - 仅隐藏目录 `.lekis/sync` 被拒（`PermissionDenied`，如只读 WebDAV 的 dotfile 屏蔽规则）
+    ///   且共享根目录本身可读时，视为暂无可读同步日志返回空；若整个共享无权访问或 401 鉴权失败则原样报错。
+    async fn list_sync_root(&self) -> Result<Vec<lekis_vfs::DirEntry>> {
+        let root = sync_root();
+        match self.root.list_dir(&root).await {
+            Ok(entries) => Ok(entries),
+            Err(e) if e.code == ErrorCode::NotFound => Ok(Vec::new()),
+            Err(e) if e.code == ErrorCode::PermissionDenied => {
+                if self.root.stat(&VfsPath::root()).await.is_ok() {
+                    tracing::warn!(
+                        target: "sync",
+                        error = %e,
+                        "sync directory .lekis/sync returned PermissionDenied while share root is readable; treating as no remote sync logs"
+                    );
+                    Ok(Vec::new())
+                } else {
+                    Err(e)
+                }
+            }
+            Err(e) => Err(e),
+        }
+    }
+
     /// 手动执行一次本机日志目录的快照压缩与旧分片清理（SYN-05）。
     ///
     /// 先原子写入合并后的快照文件，再尽力删除已折入快照的旧分片（若底层 VFS 不支持删文件则优雅保留）。
@@ -531,12 +557,7 @@ impl SyncChannel for NasFolderChannel {
     }
 
     async fn devices(&self) -> Result<Vec<String>> {
-        let root = sync_root();
-        let entries = match self.root.list_dir(&root).await {
-            Ok(entries) => entries,
-            Err(e) if e.code == ErrorCode::NotFound => return Ok(Vec::new()),
-            Err(e) => return Err(e),
-        };
+        let entries = self.list_sync_root().await?;
         Ok(entries
             .into_iter()
             .filter(|e| e.meta.kind == EntryKind::Dir)
@@ -546,13 +567,7 @@ impl SyncChannel for NasFolderChannel {
     }
 
     async fn pull(&self, since: &[(String, Hlc)]) -> Result<Vec<SyncOp>> {
-        let root = sync_root();
-        let devices = match self.root.list_dir(&root).await {
-            Ok(entries) => entries,
-            // 还没人写过任何同步日志：空的，不是错误。
-            Err(e) if e.code == ErrorCode::NotFound => return Ok(Vec::new()),
-            Err(e) => return Err(e),
-        };
+        let devices = self.list_sync_root().await?;
 
         let mut out = Vec::new();
         for entry in devices {
@@ -1554,5 +1569,102 @@ mod tests {
         async fn create_dir_all(&self, _dir: &VfsPath) -> Result<()> {
             Err(LekisError::unsupported("read-only test vfs"))
         }
+    }
+
+    /// Issue #26：只读 WebDAV 服务阻止访问 `.lekis/sync`（返回 403 PermissionDenied），
+    /// 但共享根目录本身可读（`stat("")` 成功）时，`devices()` / `pull()` 视为无远端同步日志；
+    /// 若整个共享无权访问或 401 鉴权失败，则必须原样向上报错。
+    #[tokio::test]
+    async fn dotfile_permission_denied_is_ignored_only_when_share_root_is_readable() -> Result<()> {
+        struct ConfigurableSyncVfs {
+            list_err: ErrorCode,
+            root_readable: bool,
+        }
+
+        #[async_trait]
+        impl Vfs for ConfigurableSyncVfs {
+            fn kind(&self) -> SourceKind {
+                SourceKind::WebDav
+            }
+
+            fn capabilities(&self) -> VfsCapabilities {
+                VfsCapabilities {
+                    writable: true,
+                    watch: false,
+                    reliable_dir_mtime: false,
+                    suggested_concurrency: 1,
+                }
+            }
+
+            async fn list_dir(&self, _dir: &VfsPath) -> Result<Vec<DirEntry>> {
+                Err(LekisError::new(self.list_err, "blocked .lekis/sync"))
+            }
+
+            async fn stat(&self, path: &VfsPath) -> Result<FileMeta> {
+                if path.is_root() && self.root_readable {
+                    Ok(FileMeta {
+                        kind: EntryKind::Dir,
+                        size: 0,
+                        mtime_ms: 0,
+                    })
+                } else {
+                    Err(LekisError::new(self.list_err, "root inaccessible"))
+                }
+            }
+
+            async fn read_range(&self, _path: &VfsPath, _range: Range<u64>) -> Result<Bytes> {
+                Ok(Bytes::new())
+            }
+
+            async fn write_atomic(&self, _path: &VfsPath, _data: Bytes) -> Result<()> {
+                Err(LekisError::new(ErrorCode::PermissionDenied, "read-only"))
+            }
+
+            async fn create_dir_all(&self, _dir: &VfsPath) -> Result<()> {
+                Err(LekisError::new(ErrorCode::PermissionDenied, "read-only"))
+            }
+        }
+
+        // 1) 共享根目录可读，但 .lekis/sync 被 nginx/WebDAV 屏蔽（403）-> 优雅返回空。
+        let dotfile_blocked = NasFolderChannel::new(
+            Arc::new(ConfigurableSyncVfs {
+                list_err: ErrorCode::PermissionDenied,
+                root_readable: true,
+            }),
+            "dev-b",
+        );
+        assert!(dotfile_blocked.devices().await?.is_empty());
+        assert!(dotfile_blocked.pull(&[]).await?.is_empty());
+
+        // 2) 整个共享目录都无权访问（403）-> 必须报错。
+        let share_forbidden = NasFolderChannel::new(
+            Arc::new(ConfigurableSyncVfs {
+                list_err: ErrorCode::PermissionDenied,
+                root_readable: false,
+            }),
+            "dev-b",
+        );
+        match share_forbidden.devices().await {
+            Err(e) => assert_eq!(e.code, ErrorCode::PermissionDenied),
+            Ok(_) => return Err(LekisError::internal("expected PermissionDenied on devices")),
+        }
+        match share_forbidden.pull(&[]).await {
+            Err(e) => assert_eq!(e.code, ErrorCode::PermissionDenied),
+            Ok(_) => return Err(LekisError::internal("expected PermissionDenied on pull")),
+        }
+
+        // 3) 401 Auth 失败 -> 即使假设根返回其它错误也绝不能吞掉鉴权错误。
+        let auth_failed = NasFolderChannel::new(
+            Arc::new(ConfigurableSyncVfs {
+                list_err: ErrorCode::Auth,
+                root_readable: true,
+            }),
+            "dev-b",
+        );
+        match auth_failed.pull(&[]).await {
+            Err(e) => assert_eq!(e.code, ErrorCode::Auth),
+            Ok(_) => return Err(LekisError::internal("expected Auth error on pull")),
+        }
+        Ok(())
     }
 }

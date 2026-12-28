@@ -301,7 +301,12 @@ impl Library {
             let mut stmt = c
                 .prepare_cached(
                     "SELECT pi.item_uid, t.title, t.artist_line, t.duration_ms,
-                            f.path, s.kind, s.root_path, tf.external_id
+                            f.path, s.kind,
+                            CASE WHEN s.kind = 'local'
+                                 THEN COALESCE(NULLIF(TRIM(s.root_path), ''), json_extract(s.addresses_json, '$[0]'), '')
+                                 ELSE s.root_path
+                            END,
+                            tf.external_id
                      FROM playlist_item pi
                      LEFT JOIN track t ON t.uid = pi.track_uid
                      LEFT JOIN track_file tf ON tf.track_id = t.id
@@ -459,7 +464,12 @@ impl Library {
             let mut stmt = c
                 .prepare_cached(
                     "SELECT pi.item_uid, t.title, t.artist_line, t.duration_ms,
-                            f.path, s.kind, s.root_path, tf.external_id
+                            f.path, s.kind,
+                            CASE WHEN s.kind = 'local'
+                                 THEN COALESCE(NULLIF(TRIM(s.root_path), ''), json_extract(s.addresses_json, '$[0]'), '')
+                                 ELSE s.root_path
+                            END,
+                            tf.external_id
                      FROM playlist_item pi
                      LEFT JOIN track t ON t.uid = pi.track_uid
                      LEFT JOIN track_file tf ON tf.track_id = t.id
@@ -603,7 +613,12 @@ impl LookupIndex {
         };
         let mut stmt = tx
             .prepare(
-                "SELECT t.uid, f.path, s.root_path, tf.external_id
+                "SELECT t.uid, f.path,
+                        CASE WHEN s.kind = 'local'
+                             THEN COALESCE(NULLIF(TRIM(s.root_path), ''), json_extract(s.addresses_json, '$[0]'), '')
+                             ELSE s.root_path
+                        END,
+                        tf.external_id
                  FROM track_file tf
                  JOIN track t ON t.id = tf.track_id
                  JOIN source s ON s.id = tf.source_id
@@ -1275,6 +1290,56 @@ mod tests {
         );
         let xspf = lib.export_playlist_xspf(pl).await?;
         assert_eq!(xspf.matches("<location>").count(), 2, "xspf={xspf}");
+        Ok(())
+    }
+
+    /// Issue #23：旧数据库中本地音源 `root_path = ''` 且路径在 `addresses_json[0]` 时，
+    /// M3U / XSPF 导出与导入路径索引都必须回退到 `addresses[0]`。
+    #[tokio::test]
+    async fn playlist_io_falls_back_to_addresses_when_local_root_path_is_empty() -> Result<()> {
+        let lib = temp_library("playlist-io-empty-root")?;
+        let src = lib
+            .add_source(SourceConfig {
+                id: None,
+                kind: SourceKind::Local,
+                name: "Local".into(),
+                addresses: vec!["/srv/music".into()],
+                root_path: String::new(),
+                credential_ref: None,
+                options: BTreeMap::new(),
+                enabled: true,
+            })
+            .await?;
+        lib.write(move |c| {
+            c.execute(
+                "UPDATE source SET root_path = '' WHERE id = ?1",
+                params![src.0],
+            )
+            .db()?;
+            Ok(())
+        })
+        .await?;
+        add_file(&lib, src, "Album/01.flac", "晴天", "周杰伦").await?;
+        let uid = track_uid(&lib, "晴天").await?;
+        let pl = lib.create_playlist("导出测试", None).await?;
+        lib.add_to_playlist(pl, uid, None, None).await?;
+
+        let m3u = lib.export_playlist_m3u(pl).await?;
+        assert!(
+            m3u.contains("/srv/music/Album/01.flac"),
+            "M3U export should resolve addresses[0]: {m3u}"
+        );
+        let xspf = lib.export_playlist_xspf(pl).await?;
+        assert!(
+            xspf.contains("file:///srv/music/Album/01.flac"),
+            "XSPF export should resolve addresses[0]: {xspf}"
+        );
+
+        let imported = lib
+            .import_playlist_m3u("导入测试", "#EXTM3U\n/srv/music/Album/01.flac\n")
+            .await?;
+        assert_eq!(imported.matched, 1);
+        assert!(imported.missing.is_empty());
         Ok(())
     }
 }

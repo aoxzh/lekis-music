@@ -25,7 +25,7 @@ use quick_xml::Reader;
 use reqwest::header::AUTHORIZATION;
 use reqwest::{Method, RequestBuilder, Response, StatusCode};
 use std::ops::Range;
-use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
 
 /// PROPFIND 请求体：只问三个属性，尽量小。
 const PROPFIND_BODY: &str = r#"<?xml version="1.0" encoding="utf-8"?>
@@ -58,6 +58,13 @@ struct DigestChallenge {
     stale: bool,
 }
 
+/// Digest 认证状态：挑战参数与单调 `nc` 计数同锁保护，防止并发请求重复发送 `nc=00000001`。
+#[derive(Debug, Clone)]
+struct DigestState {
+    challenge: DigestChallenge,
+    next_nc: u32,
+}
+
 /// WebDAV 文件系统。
 pub struct WebDavVfs {
     /// 源根 URL（已去掉结尾 `/`，**已剥掉 userinfo**）。
@@ -72,10 +79,8 @@ pub struct WebDavVfs {
     has_credentials: bool,
     /// HTTP 客户端（连接池 + 跳转策略）。
     client: reqwest::Client,
-    /// 服务器给的 Digest 挑战；有值后所有请求都走 Digest。
-    digest: tokio::sync::Mutex<Option<DigestChallenge>>,
-    /// Digest 的 nonce 计数（`nc`）。
-    nc: AtomicU32,
+    /// 服务器给的 Digest 挑战与 `nc` 计数；有值后所有请求都走 Digest。
+    digest: tokio::sync::Mutex<Option<DigestState>>,
     /// Digest 的 cnonce（每个实例固定，够用）。
     cnonce: String,
     /// 是否真的从服务器拿到过 `getlastmodified`。
@@ -103,7 +108,6 @@ impl WebDavVfs {
             has_credentials,
             client,
             digest: tokio::sync::Mutex::new(None),
-            nc: AtomicU32::new(1),
             cnonce: cnonce(),
             saw_mtime: AtomicBool::new(false),
         })
@@ -121,8 +125,15 @@ impl WebDavVfs {
     where
         F: Fn() -> RequestBuilder,
     {
-        let challenge = self.digest.lock().await.clone();
-        let rb = self.apply_auth(build(), challenge.as_ref(), method, url);
+        let sent_digest: Option<(DigestChallenge, u32)> = {
+            let mut guard = self.digest.lock().await;
+            guard.as_mut().map(|state| {
+                let nc = state.next_nc;
+                state.next_nc = state.next_nc.wrapping_add(1).max(1);
+                (state.challenge.clone(), nc)
+            })
+        };
+        let rb = self.apply_auth(build(), sent_digest.as_ref(), method, url);
         let resp = rb.send().await.map_err(net_err)?;
 
         if resp.status() != StatusCode::UNAUTHORIZED || !self.has_credentials {
@@ -137,24 +148,62 @@ impl WebDavVfs {
         else {
             return Ok(resp);
         };
-        let should_retry = match &challenge {
+        let sent_nonce = sent_digest.as_ref().map(|(ch, _)| ch.nonce.as_str());
+        let should_retry = match sent_nonce {
             None => true,
-            Some(old) => fresh.stale || old.nonce != fresh.nonce,
+            Some(old_nonce) => fresh.stale || old_nonce != fresh.nonce,
         };
         if !should_retry {
             return Ok(resp);
         }
+        // 同锁原子轮换挑战并分配严格唯一的 `nc`：并发任务命中同一次 `stale=true` 时，
+        // 首位写入新 nonce 并使用 `nc=1`，其余任务顺延 `nc=2, 3, ...`，避免 RFC 7616 重放拒登。
+        let (retry_challenge, retry_nc, prev_state_for_rollback) = {
+            let mut guard = self.digest.lock().await;
+            match guard.as_mut() {
+                Some(state)
+                    if state.challenge.nonce == fresh.nonce
+                        && sent_nonce != Some(fresh.nonce.as_str()) =>
+                {
+                    let nc = state.next_nc;
+                    state.next_nc = state.next_nc.wrapping_add(1).max(1);
+                    (state.challenge.clone(), nc, None)
+                }
+                Some(state) if sent_nonce.is_some_and(|old| state.challenge.nonce != old) => {
+                    let nc = state.next_nc;
+                    state.next_nc = state.next_nc.wrapping_add(1).max(1);
+                    (state.challenge.clone(), nc, None)
+                }
+                _ => {
+                    let prev = guard.replace(DigestState {
+                        challenge: fresh.clone(),
+                        next_nc: 2,
+                    });
+                    (fresh.clone(), 1u32, Some(prev))
+                }
+            }
+        };
         tracing::debug!(
             target: "vfs::webdav",
-            realm = %fresh.realm,
+            realm = %retry_challenge.realm,
             stale = fresh.stale,
-            "服务器要求 Digest 认证或刷新 nonce，重置 nc 并重试请求"
+            nc = retry_nc,
+            "服务器要求 Digest 认证或刷新 nonce，重试请求"
         );
-        self.nc.store(1, Ordering::Relaxed);
-        let rb = self.apply_auth(build(), Some(&fresh), method, url);
+        let retry_pair = (retry_challenge.clone(), retry_nc);
+        let rb = self.apply_auth(build(), Some(&retry_pair), method, url);
         let resp = rb.send().await.map_err(net_err)?;
-        if resp.status() != StatusCode::UNAUTHORIZED {
-            *self.digest.lock().await = Some(fresh);
+        if resp.status() == StatusCode::UNAUTHORIZED {
+            // 若是本任务率先安装了新 nonce 但重试仍 401（如密码错误），且期间无其他任务推进，则回滚旧状态。
+            if let Some(prev) = prev_state_for_rollback {
+                let mut guard = self.digest.lock().await;
+                if guard
+                    .as_ref()
+                    .is_some_and(|s| s.challenge.nonce == retry_challenge.nonce && s.next_nc == 2)
+                {
+                    *guard = prev;
+                }
+            }
         }
         Ok(resp)
     }
@@ -163,20 +212,19 @@ impl WebDavVfs {
     fn apply_auth(
         &self,
         rb: RequestBuilder,
-        challenge: Option<&DigestChallenge>,
+        digest: Option<&(DigestChallenge, u32)>,
         method: &str,
         url: &str,
     ) -> RequestBuilder {
-        if let Some(ch) = challenge {
+        if let Some((ch, nc)) = digest {
             let uri = request_uri(url);
-            let nc = self.nc.fetch_add(1, Ordering::Relaxed);
             let header = digest_authorization(
                 &self.user,
                 &self.password,
                 ch,
                 method,
                 &uri,
-                nc,
+                *nc,
                 &self.cnonce,
             );
             return rb.header(AUTHORIZATION, header);
@@ -382,9 +430,23 @@ impl Vfs for WebDavVfs {
                 .send("MKCOL", &url, || self.client.request(mkcol.clone(), &url))
                 .await?;
             let status = resp.status();
-            // 201 新建；405 已存在（RFC 4918 允许两种语义，都当成功）。
-            if status.is_success() || status == StatusCode::METHOD_NOT_ALLOWED {
+            if status.is_success() {
                 continue;
+            }
+            // RFC 4918 中 MKCOL 返回 405 既可能是「目录已存在」，也可能是「只读服务禁止 MKCOL」；
+            // 仅在 stat(PROPFIND Depth: 0) 确认目录确实存在时放行，否则按 PermissionDenied 报错，
+            // 防止后续嵌套 MKCOL/PUT 撞上 409 Conflict 被误报成 InvalidArgument。
+            if status == StatusCode::METHOD_NOT_ALLOWED {
+                match self.stat(&prefix).await {
+                    Ok(meta) if meta.kind == EntryKind::Dir => continue,
+                    Ok(_) => return Err(status_err(status, "MKCOL")),
+                    Err(e)
+                        if matches!(e.code, ErrorCode::NotFound | ErrorCode::PermissionDenied) =>
+                    {
+                        return Err(status_err(status, "MKCOL"));
+                    }
+                    Err(e) => return Err(e),
+                }
             }
             return Err(status_err(status, "MKCOL"));
         }
@@ -855,6 +917,7 @@ fn status_err(status: StatusCode, what: &str) -> LekisError {
         405 if matches!(what, "PUT" | "MOVE" | "DELETE" | "MKCOL") => ErrorCode::PermissionDenied,
         409 | 422 | 423 => ErrorCode::InvalidArgument,
         429 => ErrorCode::RateLimited,
+        501 => ErrorCode::Unsupported,
         500..=599 => ErrorCode::Network,
         400..=499 => ErrorCode::InvalidArgument,
         _ => ErrorCode::Io,
@@ -1142,6 +1205,14 @@ mod tests {
             ErrorCode::RateLimited
         );
         assert_eq!(
+            status_err(StatusCode::NOT_IMPLEMENTED, "MKCOL").code,
+            ErrorCode::Unsupported
+        );
+        assert_eq!(
+            status_err(StatusCode::NOT_IMPLEMENTED, "PUT").code,
+            ErrorCode::Unsupported
+        );
+        assert_eq!(
             status_err(StatusCode::BAD_GATEWAY, "GET").code,
             ErrorCode::Network
         );
@@ -1182,15 +1253,17 @@ mod tests {
         });
 
         let vfs = WebDavVfs::new(&format!("http://alice:pw@{addr}/dav"), None).unwrap();
-        *vfs.digest.lock().await = Some(DigestChallenge {
-            realm: "NAS".to_string(),
-            nonce: "nonce1".to_string(),
-            qop: Some("auth".to_string()),
-            opaque: None,
-            algorithm: Some("MD5".to_string()),
-            stale: false,
+        *vfs.digest.lock().await = Some(DigestState {
+            challenge: DigestChallenge {
+                realm: "NAS".to_string(),
+                nonce: "nonce1".to_string(),
+                qop: Some("auth".to_string()),
+                opaque: None,
+                algorithm: Some("MD5".to_string()),
+                stale: false,
+            },
+            next_nc: 9,
         });
-        vfs.nc.store(9, Ordering::Relaxed);
         let resp = vfs
             .send("GET", &format!("http://{addr}/dav/a.flac"), || {
                 vfs.client.get(format!("http://{addr}/dav/a.flac"))
@@ -1198,10 +1271,189 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(resp.status(), StatusCode::OK);
+        let state = vfs.digest.lock().await;
         assert_eq!(
-            vfs.digest.lock().await.as_ref().map(|d| d.nonce.as_str()),
+            state.as_ref().map(|d| d.challenge.nonce.as_str()),
             Some("nonce2")
         );
+        assert_eq!(state.as_ref().map(|d| d.next_nc), Some(2));
         server.await.unwrap();
+    }
+
+    /// Issue #26：只读 WebDAV 在目录不存在时对 MKCOL 返回 405，再通过 PROPFIND Depth: 0
+    /// 探测返回 404 时，`create_dir_all` 必须立即返回 `PermissionDenied`（不能放行导致后续 409）。
+    #[tokio::test]
+    async fn create_dir_all_405_with_missing_dir_returns_permission_denied() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        use tokio::net::TcpListener;
+
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            let mut methods = Vec::new();
+            for _ in 0..2 {
+                let (mut stream, _) = listener.accept().await.unwrap();
+                let mut buf = [0u8; 4096];
+                let n = stream.read(&mut buf).await.unwrap();
+                let req = String::from_utf8_lossy(&buf[..n]);
+                let first_line = req.lines().next().unwrap_or("").to_string();
+                methods.push(first_line.clone());
+                let resp = if first_line.starts_with("MKCOL ") {
+                    "HTTP/1.1 405 Method Not Allowed\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                } else {
+                    assert!(
+                        first_line.starts_with("PROPFIND "),
+                        "expected PROPFIND verification after MKCOL 405, got: {first_line}"
+                    );
+                    "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                };
+                stream.write_all(resp.as_bytes()).await.unwrap();
+            }
+            methods
+        });
+
+        let vfs = WebDavVfs::new(&format!("http://{addr}/dav"), None).unwrap();
+        let dir = VfsPath::parse(".lekis/sync/dev-a").unwrap();
+        let err = vfs.create_dir_all(&dir).await.unwrap_err();
+        assert_eq!(err.code, ErrorCode::PermissionDenied);
+
+        let methods = server.await.unwrap();
+        assert_eq!(
+            methods.len(),
+            2,
+            "must stop at first missing segment: {methods:?}"
+        );
+        assert!(methods[0].starts_with("MKCOL /dav/.lekis"));
+        assert!(methods[1].starts_with("PROPFIND /dav/.lekis"));
+    }
+
+    /// RFC 4918：当目录确实已存在且 MKCOL 返回 405 时，PROPFIND Depth: 0 返回 collection 应视为成功。
+    #[tokio::test]
+    async fn create_dir_all_405_with_existing_dir_succeeds() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        use tokio::net::TcpListener;
+
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            for _ in 0..2 {
+                let (mut stream, _) = listener.accept().await.unwrap();
+                let mut buf = [0u8; 4096];
+                let n = stream.read(&mut buf).await.unwrap();
+                let req = String::from_utf8_lossy(&buf[..n]);
+                let first_line = req.lines().next().unwrap_or("");
+                let resp = if first_line.starts_with("MKCOL ") {
+                    "HTTP/1.1 405 Method Not Allowed\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".to_string()
+                } else {
+                    let body = r#"<?xml version="1.0" encoding="utf-8"?>
+<d:multistatus xmlns:d="DAV:">
+  <d:response>
+    <d:href>/dav/.lekis/</d:href>
+    <d:propstat>
+      <d:prop><d:resourcetype><d:collection/></d:resourcetype></d:prop>
+      <d:status>HTTP/1.1 200 OK</d:status>
+    </d:propstat>
+  </d:response>
+</d:multistatus>"#;
+                    format!(
+                        "HTTP/1.1 207 Multi-Status\r\nContent-Type: application/xml\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                        body.len(),
+                        body
+                    )
+                };
+                stream.write_all(resp.as_bytes()).await.unwrap();
+            }
+        });
+
+        let vfs = WebDavVfs::new(&format!("http://{addr}/dav"), None).unwrap();
+        let dir = VfsPath::parse(".lekis").unwrap();
+        vfs.create_dir_all(&dir).await.unwrap();
+        server.await.unwrap();
+    }
+
+    /// 并发请求同时遭遇 Digest `stale=true` nonce 轮换时，必须通过单锁原子递增分配唯一 `nc`，
+    /// 绝不发出重复的 `nc=00000001`。
+    #[tokio::test]
+    async fn digest_concurrent_stale_rotation_uses_unique_nc() {
+        use std::collections::BTreeSet;
+        use std::sync::Arc;
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        use tokio::net::TcpListener;
+
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let seen_ncs = Arc::new(tokio::sync::Mutex::new(Vec::<String>::new()));
+        let seen_ncs_srv = seen_ncs.clone();
+        let server = tokio::spawn(async move {
+            // 4 个并发初始请求（持 nonce1 -> 401 stale=true nonce2）+ 4 个重试请求（持 nonce2 -> 200）。
+            for _ in 0..8 {
+                let (mut stream, _) = listener.accept().await.unwrap();
+                let seen = seen_ncs_srv.clone();
+                tokio::spawn(async move {
+                    let mut buf = [0u8; 4096];
+                    let n = stream.read(&mut buf).await.unwrap();
+                    let req = String::from_utf8_lossy(&buf[..n]).to_string();
+                    let resp = if req.contains("nonce=\"nonce2\"") {
+                        let nc = req
+                            .split("nc=")
+                            .nth(1)
+                            .and_then(|s| s.split([',', '\r', '\n', ' ']).next())
+                            .unwrap_or("")
+                            .to_string();
+                        seen.lock().await.push(nc);
+                        "HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok"
+                    } else {
+                        "HTTP/1.1 401 Unauthorized\r\nWWW-Authenticate: Digest realm=\"NAS\", nonce=\"nonce2\", qop=\"auth\", stale=true\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                    };
+                    stream.write_all(resp.as_bytes()).await.unwrap();
+                });
+            }
+        });
+
+        let vfs = Arc::new(WebDavVfs::new(&format!("http://alice:pw@{addr}/dav"), None).unwrap());
+        *vfs.digest.lock().await = Some(DigestState {
+            challenge: DigestChallenge {
+                realm: "NAS".to_string(),
+                nonce: "nonce1".to_string(),
+                qop: Some("auth".to_string()),
+                opaque: None,
+                algorithm: Some("MD5".to_string()),
+                stale: false,
+            },
+            next_nc: 5,
+        });
+
+        let mut handles = Vec::new();
+        for i in 0..4 {
+            let vfs = vfs.clone();
+            let url = format!("http://{addr}/dav/t{i}.flac");
+            handles.push(tokio::spawn(async move {
+                let resp = vfs
+                    .send("GET", &url, || vfs.client.get(&url))
+                    .await
+                    .unwrap();
+                assert_eq!(resp.status(), StatusCode::OK);
+            }));
+        }
+        for h in handles {
+            h.await.unwrap();
+        }
+        server.await.unwrap();
+
+        let ncs = seen_ncs.lock().await.clone();
+        assert_eq!(ncs.len(), 4, "all 4 retries must use nonce2: {ncs:?}");
+        let unique: BTreeSet<String> = ncs.iter().cloned().collect();
+        assert_eq!(
+            unique.len(),
+            4,
+            "concurrent retries must never reuse the same nc: {ncs:?}"
+        );
+        assert_eq!(
+            unique,
+            ["00000001", "00000002", "00000003", "00000004"]
+                .into_iter()
+                .map(str::to_string)
+                .collect()
+        );
     }
 }

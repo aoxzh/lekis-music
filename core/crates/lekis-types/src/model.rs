@@ -70,6 +70,25 @@ pub struct SourceConfig {
     pub enabled: bool,
 }
 
+impl SourceConfig {
+    /// 返回本地音源的有效根目录路径：优先使用 `root_path`，若为空（例如旧版 UI 仅填写了
+    /// `addresses[0]`）则回退到首个非空 `addresses` 条目；非本地音源返回 `None`。
+    pub fn effective_local_root(&self) -> Option<&str> {
+        if self.kind != SourceKind::Local {
+            return None;
+        }
+        let root = self.root_path.trim();
+        if !root.is_empty() {
+            return Some(root);
+        }
+        self.addresses
+            .iter()
+            .map(String::as_str)
+            .map(str::trim)
+            .find(|a| !a.is_empty())
+    }
+}
+
 // ---------------------------------------------------------------------------
 // 网络电台（SRC-11）
 // ---------------------------------------------------------------------------

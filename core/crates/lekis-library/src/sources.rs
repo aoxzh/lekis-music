@@ -70,12 +70,24 @@ impl SourceRow {
     fn into_info(self) -> Result<SourceInfo> {
         let kind: SourceKind = serde_json::from_value(serde_json::Value::String(self.kind))
             .map_err(|e| LekisError::internal(format!("bad source kind: {e}")))?;
+        let addresses: Vec<String> = serde_json::from_str(&self.addresses_json).unwrap_or_default();
+        let root_path = if kind == SourceKind::Local && self.root_path.trim().is_empty() {
+            addresses
+                .iter()
+                .map(String::as_str)
+                .map(str::trim)
+                .find(|a| !a.is_empty())
+                .unwrap_or("")
+                .to_string()
+        } else {
+            self.root_path
+        };
         let config = SourceConfig {
             id: Some(SourceId(self.id)),
             kind,
             name: self.name,
-            addresses: serde_json::from_str(&self.addresses_json).unwrap_or_default(),
-            root_path: self.root_path,
+            addresses,
+            root_path,
             credential_ref: self.credential_ref,
             options: serde_json::from_str(&self.options_json).unwrap_or_default(),
             enabled: self.enabled != 0,
@@ -89,10 +101,19 @@ impl SourceRow {
     }
 }
 
+/// 写库时规范化 `root_path`：本地音源若未填 `root_path`，自动镜像 `addresses[0]`。
+fn normalized_source_root_path(cfg: &SourceConfig) -> String {
+    if let Some(root) = cfg.effective_local_root() {
+        return root.to_string();
+    }
+    cfg.root_path.clone()
+}
+
 impl Library {
     /// 新增音源，返回 ID。
     pub async fn add_source(&self, cfg: SourceConfig) -> Result<SourceId> {
         let kind = kind_to_str(cfg.kind)?;
+        let root_path = normalized_source_root_path(&cfg);
         let addresses = serde_json::to_string(&cfg.addresses)
             .map_err(|e| LekisError::internal(e.to_string()))?;
         let options =
@@ -106,7 +127,7 @@ impl Library {
                     kind,
                     cfg.name,
                     addresses,
-                    cfg.root_path,
+                    root_path,
                     cfg.credential_ref,
                     options,
                     cfg.enabled as i64,
@@ -172,6 +193,7 @@ impl Library {
             .id
             .ok_or_else(|| LekisError::invalid("update_source needs a source id"))?;
         let kind = kind_to_str(cfg.kind)?;
+        let root_path = normalized_source_root_path(&cfg);
         let addresses = serde_json::to_string(&cfg.addresses)
             .map_err(|e| LekisError::internal(e.to_string()))?;
         let options =
@@ -187,7 +209,7 @@ impl Library {
                         kind,
                         cfg.name,
                         addresses,
-                        cfg.root_path,
+                        root_path,
                         cfg.credential_ref,
                         options,
                         cfg.enabled as i64,
@@ -383,6 +405,47 @@ mod tests {
         assert!(info.last_scan_at.is_some());
         assert_eq!(info.last_scan_error_code, None);
         assert_eq!(info.last_scan_error, None);
+        Ok(())
+    }
+
+    /// Issue #23：本地音源写入时 `root_path` 为空应自动镜像 `addresses[0]`，
+    /// 且对旧数据库中已存的 `root_path = ''` 读出时也必须回退到 `addresses[0]`。
+    #[tokio::test]
+    async fn local_source_normalizes_empty_root_path_on_write_and_legacy_read() -> Result<()> {
+        let lib = temp_library("sources-local-root-fallback")?;
+        let local_cfg = SourceConfig {
+            id: None,
+            kind: SourceKind::Local,
+            name: "Local Music".into(),
+            addresses: vec!["/srv/music".into()],
+            root_path: String::new(),
+            credential_ref: None,
+            options: BTreeMap::new(),
+            enabled: true,
+        };
+        assert_eq!(local_cfg.effective_local_root(), Some("/srv/music"));
+
+        let id = lib.add_source(local_cfg).await?;
+        assert_eq!(lib.get_source(id).await?.root_path, "/srv/music");
+
+        // 编辑时若再次传入空 root_path，update_source 也必须规范化。
+        let mut edited = lib.get_source(id).await?;
+        edited.addresses = vec!["/srv/music-2".into()];
+        edited.root_path.clear();
+        lib.update_source(edited).await?;
+        assert_eq!(lib.get_source(id).await?.root_path, "/srv/music-2");
+
+        // 模拟升级前的旧数据库行（root_path = ''，addresses_json = '["/srv/music-2"]'）。
+        lib.write(move |c| {
+            c.execute(
+                "UPDATE source SET root_path = '' WHERE id = ?1",
+                params![id.0],
+            )
+            .db()?;
+            Ok(())
+        })
+        .await?;
+        assert_eq!(lib.get_source(id).await?.root_path, "/srv/music-2");
         Ok(())
     }
 }

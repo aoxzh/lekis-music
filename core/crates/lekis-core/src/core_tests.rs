@@ -801,6 +801,105 @@ fn restore_playback_state_preserves_shuffled_order_and_nonzero_index() -> Result
     Ok(())
 }
 
+/// 恢复 `ShuffleMode::Smart` 队列时，异步注入艺人/偏好提示不得触发 `rebuild_order`
+/// 覆盖刚恢复的队列顺序或把非零游标重置为 0。
+#[test]
+fn restore_playback_state_preserves_smart_shuffle_order_and_nonzero_index() -> Result<()> {
+    let (core, root, source_id, _events, rt) = core_with_local_tracks(
+        "session-smart-shuffle-order",
+        &[
+            "01. A.flac",
+            "02. B.flac",
+            "03. C.flac",
+            "04. D.flac",
+            "05. E.flac",
+        ],
+    )?;
+    rt.block_on(async {
+        // 写入不同艺人及红心/评分偏好，确保异步收集出的 `ShuffleHint` 非空。
+        let lib = core.library().services.library.clone();
+        let files: Vec<lekis_library::ScannedFile> = [
+            ("01. A.flac", "A", "Artist 1"),
+            ("02. B.flac", "B", "Artist 2"),
+            ("03. C.flac", "C", "Artist 1"),
+            ("04. D.flac", "D", "Artist 3"),
+            ("05. E.flac", "E", "Artist 2"),
+        ]
+        .into_iter()
+        .map(|(path, title, artist)| lekis_library::ScannedFile {
+            source_id,
+            path: path.into(),
+            size: 1_000,
+            mtime_ms: 2,
+            tags: lekis_library::ScannedTags {
+                title: title.into(),
+                artists: vec![artist.into()],
+                album: Some("Smart Album".into()),
+                duration_ms: 60_000,
+                ..Default::default()
+            },
+        })
+        .collect();
+        lib.upsert_scanned(files).await?;
+
+        let rows = core
+            .list_tracks(TrackQuery {
+                sort: TrackSort::Title,
+                offset: 0,
+                limit: 10,
+            })
+            .await?;
+        assert_eq!(rows.len(), 5);
+        core.set_loved(rows[0].id, true).await?;
+        core.set_rating(rows[2].id, 5).await?;
+
+        let saved_order = vec![rows[3].id, rows[1].id, rows[4].id, rows[0].id, rows[2].id];
+        lib.save_playback_state(PlaybackStateRow {
+            queue: saved_order.clone(),
+            current_index: 2,
+            position_ms: 9_876,
+            shuffle: ShuffleMode::Smart,
+            repeat: RepeatMode::All,
+            volume: 0.65,
+            updated_at: now_ms(),
+        })
+        .await?;
+
+        assert!(core.restore_playback_state().await?);
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(3);
+        while std::time::Instant::now() < deadline {
+            let snap = core.playback_snapshot();
+            if snap.queue_len == 5 && (snap.volume - 0.65).abs() < 1e-6 {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+        // 等待异步 `refresh_smart_shuffle_hints_for` 查询 SQLite 并投递 `SetShuffleHints` 完成。
+        tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+
+        let snap = core.playback_snapshot();
+        assert_eq!(
+            &*snap.queue,
+            saved_order.as_slice(),
+            "Smart shuffle hints must not reshuffle a restored queue"
+        );
+        assert_eq!(
+            snap.queue_index,
+            Some(2),
+            "Smart shuffle hints must not reset restored non-zero cursor to 0"
+        );
+        assert_eq!(snap.track_id, Some(saved_order[2]));
+        assert_eq!(snap.shuffle, ShuffleMode::Smart);
+        assert_eq!(snap.repeat, RepeatMode::All);
+        assert_eq!(snap.position_ms, 9_876);
+        assert_ne!(snap.state, PlaybackState::Playing);
+        Ok::<_, LekisError>(())
+    })?;
+    drop(core);
+    let _ = std::fs::remove_dir_all(&root);
+    Ok(())
+}
+
 #[test]
 fn playback_session_auto_play_on_startup_resumes_playing() -> Result<()> {
     let root = std::env::temp_dir().join(format!("lekis-core-autoplay-{}", std::process::id()));

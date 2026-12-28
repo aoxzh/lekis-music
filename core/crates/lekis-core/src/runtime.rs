@@ -194,8 +194,11 @@ impl Services {
             .options
             .get("volume_mount_point")
             .map(std::path::Path::new);
+        let Some(configured_root) = source.effective_local_root() else {
+            return;
+        };
         let Ok(local) =
-            lekis_vfs::LocalVfs::open_or_relink(&source.root_path, volume_id, stored_mount)
+            lekis_vfs::LocalVfs::open_or_relink(configured_root, volume_id, stored_mount)
         else {
             return;
         };
@@ -2007,6 +2010,68 @@ mod watcher_tests {
         watcher.abort();
         let _ = engine.send(EngineCommand::Shutdown);
         tokio::time::sleep(Duration::from_millis(60)).await;
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Issue #23：本地音源仅在 `addresses[0]` 配置目录而 `root_path == ""` 时，
+    /// `start_local_watcher` 必须通过 `effective_local_root()` 成功启动实时目录监听。
+    #[tokio::test]
+    async fn start_local_watcher_resolves_root_from_addresses_when_root_path_is_empty() {
+        let dir =
+            std::env::temp_dir().join(format!("lekis-watcher-empty-root-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let music = dir.join("music");
+        std::fs::create_dir_all(&music).unwrap();
+        let core = crate::LekisCore::new(
+            crate::CoreConfig::for_tests(&dir),
+            crate::PlatformServices::in_memory(),
+        )
+        .expect("create core");
+
+        let sid = core
+            .add_source(SourceConfig {
+                id: None,
+                kind: SourceKind::Local,
+                name: "UI Local".into(),
+                addresses: vec![music.to_string_lossy().into_owned()],
+                root_path: String::new(),
+                credential_ref: None,
+                options: Default::default(),
+                enabled: true,
+            })
+            .await
+            .expect("add local source");
+        assert!(
+            core.services.watchers.lock().unwrap().contains_key(&sid),
+            "watcher should start when add_source gets empty root_path"
+        );
+
+        // 也直接用 root_path == "" 的 SourceConfig 调 register_vfs（覆盖旧库启动恢复路径）。
+        core.services.forget_source(sid);
+        assert!(!core.services.watchers.lock().unwrap().contains_key(&sid));
+        let legacy_cfg = SourceConfig {
+            id: Some(sid),
+            kind: SourceKind::Local,
+            name: "UI Local".into(),
+            addresses: vec![music.to_string_lossy().into_owned()],
+            root_path: String::new(),
+            credential_ref: None,
+            options: Default::default(),
+            enabled: true,
+        };
+        let services = core.services.clone();
+        core.run(async move {
+            services.register_vfs(&legacy_cfg);
+            Ok(())
+        })
+        .await
+        .expect("register_vfs");
+        assert!(
+            core.services.watchers.lock().unwrap().contains_key(&sid),
+            "watcher must also start for legacy SourceConfig with empty root_path"
+        );
+
+        drop(core);
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

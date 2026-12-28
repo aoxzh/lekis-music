@@ -1425,3 +1425,80 @@ async fn pause_seek_resume_keeps_pushed_and_played_synced_without_truncation() {
         "expected ~8000 post-seek samples played without truncation, got {played}"
     );
 }
+
+/// 暂停且环形缓冲完全写满时：
+/// 1) 驱逐与当前会话无关的曲目必须零阻塞立刻返回 `NotHeld`（不得因满缓冲超时误判 `HeldByActive`）；
+/// 2) 驱逐已预装的下一首必须通过 `evict_epoch` 唤醒解码线程返回 `ClearedNext`，且恢复播放后不丢失任何尾部样本。
+#[tokio::test]
+async fn evict_track_while_paused_with_full_ring_buffer_does_not_timeout_or_drop_samples() {
+    let dir = temp_dir("pause-full-evict");
+    // 2.0 s @ 8 kHz 单声道（16_000 样本 >> 300 ms 环形缓冲 2_400 样本，暂停后必写满缓冲）。
+    let path_a = write_wav(&dir, "a.wav", 8_000, 1, 16_000, 12_000);
+    let path_b = write_wav(&dir, "b.wav", 8_000, 1, 8_000, 8_000);
+    let format = PcmFormat {
+        sample_rate: 8_000,
+        channels: 1,
+    };
+    let factory = Arc::new(NullOutputFactory::new(format));
+    let mut session = Session::start_with_all_controls(
+        &cached_media(1, &path_a, 2_000),
+        None,
+        OutputMode::Shared,
+        1.0,
+        Handle::current(),
+        Arc::new(EqControl::default()),
+        Arc::new(CrossfadeControl::default()),
+        Arc::new(TempoControl::default()),
+        None,
+        factory,
+    )
+    .await
+    .expect("start session");
+
+    // 播一小段后暂停，并等待解码线程把环形缓冲彻底填满并停在 push_blocking_until。
+    let play_deadline = Instant::now() + Duration::from_secs(5);
+    while session.progress.played_samples() < 1_600 && Instant::now() < play_deadline {
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    session.pause().expect("pause");
+    tokio::time::sleep(Duration::from_millis(150)).await;
+
+    // 1) 无关曲目 999：快速短路，立刻返回 NotHeld。
+    let t0 = Instant::now();
+    let unrelated = session.evict_track_sync(TrackId(999));
+    assert_eq!(unrelated, EvictSessionOutcome::NotHeld);
+    assert!(
+        t0.elapsed() < Duration::from_millis(100),
+        "unrelated eviction should short-circuit without waiting: {:?}",
+        t0.elapsed()
+    );
+
+    // 2) 在暂停满缓冲状态下预装曲目 2，再驱逐曲目 2：必须返回 ClearedNext 而非超时 HeldByActive，
+    //    且底层文件句柄释放后可以直接从磁盘删除。
+    session.queue_next(cached_media(2, &path_b, 1_000));
+    tokio::time::sleep(Duration::from_millis(60)).await;
+    let evicted_next = session.evict_track_sync(TrackId(2));
+    assert_eq!(evicted_next, EvictSessionOutcome::ClearedNext);
+    std::fs::remove_file(&path_b).expect("preloaded track file handle must be released");
+
+    // 3) 恢复播放 Track 1：必须播完剩余全部样本且 pushed == played（无尾部丢样）。
+    session.resume().expect("resume");
+    let finish_deadline = Instant::now() + Duration::from_secs(10);
+    while !session.finished() && Instant::now() < finish_deadline {
+        tokio::time::sleep(Duration::from_millis(15)).await;
+    }
+    assert!(session.finished(), "resumed track must finish cleanly");
+    let pushed = session.progress.pushed_samples();
+    let played = session.progress.played_samples();
+    session.stop();
+    let _ = std::fs::remove_dir_all(&dir);
+
+    assert_eq!(
+        pushed, played,
+        "no samples may be dropped on EvictNext wake"
+    );
+    assert!(
+        (15_000..=16_500).contains(&played),
+        "expected full 16000 samples played, got {played}"
+    );
+}

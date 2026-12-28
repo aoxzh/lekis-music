@@ -524,7 +524,9 @@ impl Library {
 
             let row: Option<(String, String, i64, String)> = c
                 .query_row(
-                    "SELECT s.kind, s.root_path, f.id, f.path
+                    "SELECT s.kind,
+                            COALESCE(NULLIF(TRIM(s.root_path), ''), json_extract(s.addresses_json, '$[0]'), ''),
+                            f.id, f.path
                      FROM track_file tf
                      JOIN source s ON s.id = tf.source_id
                      JOIN file f ON f.id = tf.file_id
@@ -1948,5 +1950,73 @@ mod tests {
         assert_eq!(write_err.code, lekis_types::ErrorCode::Unsupported);
         let restore_err = env.library.restore_track_tags(tid).await.unwrap_err();
         assert_eq!(restore_err.code, lekis_types::ErrorCode::Unsupported);
+    }
+
+    /// Issue #23：旧数据库中本地音源 `root_path = ''`、路径仅存于 `addresses_json[0]` 时，
+    /// 本地标签读写必须通过 SQL 回退正确解析文件绝对路径。
+    #[tokio::test]
+    async fn local_tag_target_falls_back_to_addresses_when_root_path_is_empty() {
+        let env = setup("empty-root-fallback", SourceKind::Local).await;
+        std::fs::write(env.root.join("song.wav"), WAV_FIXTURE).unwrap();
+        let root_str = env.root.to_string_lossy().into_owned();
+        let sid = env.source_id;
+        env.library
+            .write(move |c| {
+                c.execute(
+                    "UPDATE source SET root_path = '', addresses_json = ?1 WHERE id = ?2",
+                    params![serde_json::to_string(&vec![root_str]).unwrap(), sid.0],
+                )
+                .db()?;
+                Ok(())
+            })
+            .await
+            .unwrap();
+        env.library
+            .upsert_scanned(vec![crate::ScannedFile {
+                source_id: sid,
+                path: "song.wav".into(),
+                size: WAV_FIXTURE.len() as u64,
+                mtime_ms: 10,
+                tags: crate::ScannedTags {
+                    title: "Legacy".into(),
+                    artists: vec!["Artist".into()],
+                    album: Some("Album".into()),
+                    duration_ms: 1_000,
+                    ..Default::default()
+                },
+            }])
+            .await
+            .unwrap();
+        let tid = env
+            .library
+            .list_track_rows(lekis_types::TrackQuery {
+                sort: lekis_types::TrackSort::Title,
+                offset: 0,
+                limit: 10,
+            })
+            .await
+            .unwrap()[0]
+            .id;
+
+        env.library
+            .set_track_tag_overrides(
+                tid,
+                TrackTagOverrides {
+                    title: Some("Updated Title".into()),
+                    ..Default::default()
+                },
+            )
+            .await
+            .unwrap();
+        let written = env
+            .library
+            .write_track_tags(tid)
+            .await
+            .expect("write_track_tags should resolve addresses[0] fallback");
+        assert_eq!(written.track_id, tid);
+        assert_eq!(
+            std::path::PathBuf::from(&written.file_path),
+            env.root.join("song.wav")
+        );
     }
 }

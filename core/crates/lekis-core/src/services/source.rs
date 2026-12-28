@@ -70,13 +70,16 @@ impl SourceService {
     }
 
     /// 添加音源。
-    pub async fn add_source(&self, config: SourceConfig) -> Result<SourceId> {
+    pub async fn add_source(&self, mut config: SourceConfig) -> Result<SourceId> {
         let s = self.services.clone();
         self.run(async move {
             if config.addresses.is_empty() {
                 return Err(LekisError::invalid("source must have at least one address"));
             }
             reject_inline_secrets(&config)?;
+            if let Some(root) = config.effective_local_root().map(str::to_string) {
+                config.root_path = root;
+            }
             let mut stored = config.clone();
             let id = s.library.add_source(config).await?;
             stored.id = Some(id);
@@ -90,7 +93,7 @@ impl SourceService {
     }
 
     /// 修改音源（`config.id` 必须有值）。旧的连接 / 客户端会被丢掉，下次按新配置重建。
-    pub async fn update_source(&self, config: SourceConfig) -> Result<()> {
+    pub async fn update_source(&self, mut config: SourceConfig) -> Result<()> {
         let s = self.services.clone();
         self.run(async move {
             let id = config
@@ -100,6 +103,9 @@ impl SourceService {
                 return Err(LekisError::invalid("source must have at least one address"));
             }
             reject_inline_secrets(&config)?;
+            if let Some(root) = config.effective_local_root().map(str::to_string) {
+                config.root_path = root;
+            }
             s.library.update_source(config.clone()).await?;
             s.forget_source(id);
             s.register_vfs(&config);

@@ -219,8 +219,12 @@ impl LibraryService {
                 .get("volume_mount_point")
                 .map(|v| v.trim())
                 .filter(|v| !v.is_empty());
-            let abs_path =
-                resolve_local_path(&source.root_path, volume_id, volume_mount, &vfs_path)?;
+            let Some(root_path) = source.effective_local_root() else {
+                return Err(LekisError::invalid(
+                    "local source root must be an absolute path",
+                ));
+            };
+            let abs_path = resolve_local_path(root_path, volume_id, volume_mount, &vfs_path)?;
             if tokio::fs::metadata(&abs_path)
                 .await
                 .is_ok_and(|m| m.is_dir())
@@ -1158,6 +1162,103 @@ mod tests {
         assert!(!offline_file.exists());
         assert!(!stream_file.exists());
         assert_eq!(core.playback_snapshot().queue_len, 0);
+
+        drop(core);
+        let _ = std::fs::remove_dir_all(&dir);
+        Ok(())
+    }
+
+    /// Issue #23：旧版 UI 添加的本地音源在 SQLite 中 `root_path = ''`、绝对路径仅存于
+    /// `addresses_json[0]` 时，`track_local_file_info`、`source_local_folder_path` 与
+    /// `delete_local_track_file` 必须全部通过回退路径正常工作。
+    #[tokio::test]
+    async fn empty_root_path_legacy_local_source_supports_info_folder_and_delete() -> Result<()> {
+        let dir = test_dir("legacy-empty-root");
+        let music = dir.join("music");
+        let sub = music.join("Artist").join("Album");
+        std::fs::create_dir_all(&sub).unwrap();
+        let wav_path = sub.join("01. Legacy.wav");
+        write_pcm_wav(&wav_path, 4_000);
+        let expected_size = std::fs::metadata(&wav_path).unwrap().len();
+
+        let core = LekisCore::new(CoreConfig::for_tests(&dir), PlatformServices::in_memory())?;
+        // 1) 写时规范化：add_source 传入空 root_path 自动镜像 addresses[0]。
+        let sid = core
+            .add_source(SourceConfig {
+                id: None,
+                kind: SourceKind::Local,
+                name: "Legacy Local".into(),
+                addresses: vec![music.to_string_lossy().into_owned()],
+                root_path: String::new(),
+                credential_ref: None,
+                options: Default::default(),
+                enabled: true,
+            })
+            .await?;
+        let saved_sources = core.list_sources().await?;
+        let saved = saved_sources.iter().find(|s| s.id == Some(sid)).unwrap();
+        assert_eq!(PathBuf::from(&saved.root_path), music);
+
+        // 2) 模拟已存在旧库：直接把 SQLite 中该源的 root_path 置空，验证读时回退。
+        let db_path = dir.join("data").join("library.sqlite");
+        {
+            let conn = rusqlite::Connection::open(&db_path).expect("open sqlite");
+            conn.execute(
+                "UPDATE source SET root_path = '' WHERE id = ?1",
+                rusqlite::params![sid.0],
+            )
+            .expect("clear root_path");
+        }
+
+        let lib = core.library().services.library.clone();
+        lib.upsert_scanned(vec![ScannedFile {
+            source_id: sid,
+            path: "Artist/Album/01. Legacy.wav".into(),
+            size: expected_size,
+            mtime_ms: 1,
+            tags: ScannedTags {
+                title: "Legacy Track".into(),
+                artists: vec!["Artist".into()],
+                album: Some("Album".into()),
+                duration_ms: 500,
+                ..Default::default()
+            },
+        }])
+        .await?;
+        let track_id = core
+            .list_tracks(TrackQuery {
+                sort: TrackSort::Title,
+                offset: 0,
+                limit: 10,
+            })
+            .await?[0]
+            .id;
+
+        let info = core
+            .track_local_file_info(track_id)
+            .await?
+            .expect("local info with empty root_path");
+        assert_eq!(PathBuf::from(&info.absolute_path), wav_path);
+        assert!(info.exists_on_disk);
+        assert!(info.can_delete_file);
+
+        assert_eq!(
+            core.source_local_folder_path(sid, String::new())
+                .await?
+                .map(PathBuf::from),
+            Some(music.clone())
+        );
+        assert_eq!(
+            core.source_local_folder_path(sid, "Artist/Album".into())
+                .await?
+                .map(PathBuf::from),
+            Some(sub.clone())
+        );
+
+        let res = core.delete_local_track_file(track_id, false).await?;
+        assert_eq!(PathBuf::from(&res.deleted_path), wav_path);
+        assert!(res.track_removed);
+        assert!(!wav_path.exists());
 
         drop(core);
         let _ = std::fs::remove_dir_all(&dir);

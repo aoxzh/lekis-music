@@ -241,7 +241,14 @@ pub enum EngineCommand {
         b_ms: Option<u64>,
     },
     /// 注入智能随机（PLY-09）的曲目艺人 / 偏好提示。
-    SetShuffleHints(HashMap<TrackId, ShuffleHint>),
+    SetShuffleHints {
+        /// 曲目艺人 / 偏好提示表。
+        hints: HashMap<TrackId, ShuffleHint>,
+        /// 是否在当前为 `ShuffleMode::Smart` 时立即重排队列；恢复已保存队列时传 `false`。
+        rebuild: bool,
+        /// 可选的期望队列版本；若异步收集期间队列版本已变化则忽略此次注入。
+        expected_queue_version: Option<u64>,
+    },
     /// 开关无法播放曲目时自动跳过到下一首（`playback.auto_skip_unplayable`，默认开启）。
     SetAutoSkipUnplayable(bool),
     /// 声场编组开关切换时，按需重建输出流（例如独占比特完美切到共享模式以激活 PCM 分流）。
@@ -973,18 +980,9 @@ impl State {
                             EvictSessionOutcome::HeldByActive => {
                                 evicted = true;
                                 let pos = session.position_ms();
+                                let was_playing = self.snap.state == PlaybackState::Playing;
                                 self.close_session_releasing(track_id);
-                                self.current_media = None;
-                                self.queued_media = None;
-                                self.queued_next = None;
-                                self.gapless_next_invalidated = false;
-                                self.last_track_generation = 0;
-                                self.last_audible_splice_count = 0;
-                                self.last_decoded_splice_count = 0;
-                                self.snap.position_ms = pos;
-                                if self.snap.state == PlaybackState::Playing {
-                                    self.snap.state = PlaybackState::Paused;
-                                }
+                                self.reopen_after_close(pos, was_playing).await;
                             }
                         }
                     }
@@ -1318,13 +1316,26 @@ impl State {
                 self.snap.ab_loop_a_ms = a;
                 self.snap.ab_loop_b_ms = b;
             }
-            EngineCommand::SetShuffleHints(hints) => {
-                let before = self.queue.ordered();
-                self.queue.set_smart_hints(hints);
-                if self.queue.ordered() != before {
-                    self.queue_dirty = true;
-                    self.invalidate_gapless_next();
-                    self.spawn_prefetch();
+            EngineCommand::SetShuffleHints {
+                hints,
+                rebuild,
+                expected_queue_version,
+            } => {
+                if let Some(expected) = expected_queue_version {
+                    if self.snap.queue_version != expected {
+                        return;
+                    }
+                }
+                if rebuild {
+                    let before = self.queue.ordered();
+                    self.queue.set_smart_hints(hints);
+                    if self.queue.ordered() != before {
+                        self.queue_dirty = true;
+                        self.invalidate_gapless_next();
+                        self.spawn_prefetch();
+                    }
+                } else {
+                    self.queue.seed_smart_hints(hints);
                 }
             }
             EngineCommand::SetVolume(v) => {
@@ -4320,6 +4331,93 @@ mod tests {
             );
             assert_eq!(final_snap.state, PlaybackState::Ended);
             assert_eq!(final_snap.queue.as_ref(), &[TrackId(1)]);
+        }
+
+        /// 暂停状态下驱逐无关曲目（含 `remove_from_queue = false` 与 `true`）绝不能因满缓冲超时
+        /// 拆毁当前暂停曲目的会话或将进度重置为 0。
+        #[tokio::test]
+        async fn evict_unrelated_track_while_paused_preserves_paused_track_and_position() {
+            let dir = temp_dir("evict-paused-unrelated");
+            let a = write_wav(&dir, "a.wav", 8_000, 1, 24_000, 12_000); // 3.0 s
+            let b = write_wav(&dir, "b.wav", 8_000, 1, 8_000, 6_000); // 1.0 s
+            let output = Arc::new(NullOutputFactory::new(PcmFormat {
+                sample_rate: 8_000,
+                channels: 1,
+            }));
+            let engine = PlaybackEngine::spawn_with_test_output(wav_resolver(a, b), output);
+
+            engine
+                .send(EngineCommand::SetQueue {
+                    tracks: vec![TrackId(1), TrackId(2)],
+                    start: 0,
+                })
+                .unwrap();
+            wait_for_position(&engine, TrackId(1), 350).await;
+
+            engine.send(EngineCommand::Pause).unwrap();
+            let pause_deadline = Instant::now() + Duration::from_secs(2);
+            while engine.snapshot().state != PlaybackState::Paused
+                && Instant::now() < pause_deadline
+            {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+            assert_eq!(engine.snapshot().state, PlaybackState::Paused);
+            // 等解码线程填满暂停中的环形缓冲。
+            tokio::time::sleep(Duration::from_millis(180)).await;
+            let paused_pos = engine.snapshot().position_ms;
+            assert!(
+                paused_pos >= 300,
+                "expected paused position >= 300ms, got {paused_pos}"
+            );
+
+            // 1) 驱逐队列外无关曲目（remove_from_queue = false）。
+            let (tx1, rx1) = oneshot::channel();
+            engine
+                .send(EngineCommand::EvictTrack {
+                    track_id: TrackId(99),
+                    remove_from_queue: false,
+                    reply: tx1,
+                })
+                .unwrap();
+            let evicted_unrelated = rx1.await.unwrap();
+            assert!(!evicted_unrelated);
+
+            // 2) 驱逐已预装的下一首（remove_from_queue = false，如存在其他音源副本）。
+            let (tx2, rx2) = oneshot::channel();
+            engine
+                .send(EngineCommand::EvictTrack {
+                    track_id: TrackId(2),
+                    remove_from_queue: false,
+                    reply: tx2,
+                })
+                .unwrap();
+            let _ = rx2.await.unwrap();
+
+            let snap_after = engine.snapshot();
+            assert_eq!(snap_after.state, PlaybackState::Paused);
+            assert_eq!(snap_after.track_id, Some(TrackId(1)));
+            assert!(
+                snap_after.position_ms + 100 >= paused_pos,
+                "paused position must not reset to 0: before={paused_pos}, after={}",
+                snap_after.position_ms
+            );
+
+            // 3) 恢复播放必须从暂停位置继续前进，而非重头从 0 开始。
+            engine.send(EngineCommand::Play).unwrap();
+            tokio::time::sleep(Duration::from_millis(250)).await;
+            let resumed = engine.snapshot();
+            let _ = engine.send(EngineCommand::Shutdown);
+            tokio::time::sleep(Duration::from_millis(40)).await;
+            let _ = std::fs::remove_dir_all(&dir);
+
+            assert_eq!(resumed.state, PlaybackState::Playing);
+            assert_eq!(resumed.track_id, Some(TrackId(1)));
+            assert!(
+                resumed.position_ms >= paused_pos,
+                "resumed position {} must continue from paused position {}",
+                resumed.position_ms,
+                paused_pos
+            );
         }
     }
 }

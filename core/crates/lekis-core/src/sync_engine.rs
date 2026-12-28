@@ -1484,4 +1484,121 @@ mod tests {
         );
         Ok(())
     }
+
+    /// Issue #26：只读 WebDAV 同时屏蔽隐藏目录 `.lekis/sync`（对 MKCOL/PUT/PROPFIND `.lekis/sync`
+    /// 均返回 403 PermissionDenied，但共享根 `stat("")` 可读）时，`sync_once` 应保留 outbox、
+    /// 干净完成并回到 `Idle`，不卡死在 `Syncing` 也不误报 `Unavailable`。
+    #[tokio::test]
+    async fn sync_once_on_read_only_share_blocking_dotfile_sync_dir_returns_idle() -> Result<()> {
+        use async_trait::async_trait;
+        use bytes::Bytes;
+        use lekis_types::{LekisError, SourceKind};
+        use lekis_vfs::{DirEntry, EntryKind, FileMeta, Vfs, VfsCapabilities, VfsPath};
+        use std::ops::Range;
+
+        struct DotfileBlockedReadOnlyWebDav;
+
+        #[async_trait]
+        impl Vfs for DotfileBlockedReadOnlyWebDav {
+            fn kind(&self) -> SourceKind {
+                SourceKind::WebDav
+            }
+
+            fn capabilities(&self) -> VfsCapabilities {
+                VfsCapabilities {
+                    writable: true,
+                    watch: false,
+                    reliable_dir_mtime: false,
+                    suggested_concurrency: 1,
+                }
+            }
+
+            async fn list_dir(&self, dir: &VfsPath) -> Result<Vec<DirEntry>> {
+                if dir.as_str().starts_with(".lekis") {
+                    Err(LekisError::new(
+                        ErrorCode::PermissionDenied,
+                        "403 dotfiles denied",
+                    ))
+                } else {
+                    Ok(Vec::new())
+                }
+            }
+
+            async fn stat(&self, path: &VfsPath) -> Result<FileMeta> {
+                if path.is_root() {
+                    Ok(FileMeta {
+                        kind: EntryKind::Dir,
+                        size: 0,
+                        mtime_ms: 0,
+                    })
+                } else {
+                    Err(LekisError::new(
+                        ErrorCode::PermissionDenied,
+                        "403 dotfiles denied",
+                    ))
+                }
+            }
+
+            async fn read_range(&self, _path: &VfsPath, _range: Range<u64>) -> Result<Bytes> {
+                Ok(Bytes::new())
+            }
+
+            async fn write_atomic(&self, _path: &VfsPath, _data: Bytes) -> Result<()> {
+                Err(LekisError::new(
+                    ErrorCode::PermissionDenied,
+                    "405 read-only webdav",
+                ))
+            }
+
+            async fn create_dir_all(&self, _dir: &VfsPath) -> Result<()> {
+                Err(LekisError::new(
+                    ErrorCode::PermissionDenied,
+                    "405 read-only webdav",
+                ))
+            }
+        }
+
+        let dir_b = temp_dir("b-dotfile-403");
+        let lib_b = lib(&dir_b);
+        let local_op = SyncOp {
+            hlc: Hlc {
+                wall_ms: 6_000,
+                counter: 1,
+                device: "dev-b".into(),
+            },
+            entity: EntityKind::Setting,
+            entity_id: "ui.language".into(),
+            field: "value".into(),
+            value: Some(serde_json::json!("en")),
+        };
+        lib_b
+            .enqueue_sync_op(
+                local_op.hlc.to_string(),
+                serde_json::to_string(&local_op).unwrap(),
+            )
+            .await?;
+
+        let channel = channel_for(Arc::new(DotfileBlockedReadOnlyWebDav), "dev-b");
+        let mut clock_b = lekis_sync::HlcClock::new("dev-b");
+        let states = Arc::new(std::sync::Mutex::new(Vec::new()));
+        struct SyncStateRecorder(Arc<std::sync::Mutex<Vec<SyncState>>>);
+        impl crate::events::EventListener for SyncStateRecorder {
+            fn on_event(&self, event: CoreEvent) {
+                if let CoreEvent::SyncStatus { state } = event {
+                    self.0.lock().unwrap().push(state);
+                }
+            }
+        }
+        let bus = EventBus::default();
+        bus.add(Arc::new(SyncStateRecorder(states.clone())));
+
+        let report = sync_once(channel.as_ref(), &lib_b, "dev-b", &mut clock_b, &bus).await?;
+        assert_eq!(report, SyncReport::default());
+        assert_eq!(lib_b.pending_sync_ops(10).await?.len(), 1);
+        assert_eq!(
+            *states.lock().unwrap(),
+            vec![SyncState::Syncing, SyncState::Idle]
+        );
+        Ok(())
+    }
 }

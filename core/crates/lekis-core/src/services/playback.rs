@@ -397,7 +397,7 @@ impl PlaybackService {
             start: start as usize,
         })?;
         if let Some(ids) = smart_ids {
-            self.refresh_smart_shuffle_hints_for(ids);
+            self.refresh_smart_shuffle_hints_for(ids, true);
         }
         Ok(())
     }
@@ -425,7 +425,7 @@ impl PlaybackService {
             .engine
             .send(EngineCommand::SetQueue { tracks, start })?;
         if let Some(ids) = smart_ids {
-            self.refresh_smart_shuffle_hints_for(ids);
+            self.refresh_smart_shuffle_hints_for(ids, true);
         }
         Ok(len)
     }
@@ -685,12 +685,13 @@ impl PlaybackService {
         if snap.queue.is_empty() {
             return;
         }
-        self.refresh_smart_shuffle_hints_for(snap.queue.iter().copied().collect());
+        self.refresh_smart_shuffle_hints_for(snap.queue.iter().copied().collect(), true);
     }
 
     /// 异步收集指定曲目列表的艺人信息与红心/评分偏好，直接喂给播放引擎做智能随机打散，
     /// 避免刚发送异步 `SetQueue` 后立即读取旧 `engine.snapshot().queue` 产生的竞态。
-    fn refresh_smart_shuffle_hints_for(&self, ids: Vec<TrackId>) {
+    /// `rebuild == false` 时仅写入提示缓存，不重排已恢复的队列顺序与游标。
+    fn refresh_smart_shuffle_hints_for(&self, ids: Vec<TrackId>, rebuild: bool) {
         if ids.is_empty() {
             return;
         }
@@ -727,7 +728,11 @@ impl PlaybackService {
                 }
             }
             if !hints.is_empty() {
-                let _ = s.engine.send(EngineCommand::SetShuffleHints(hints));
+                let _ = s.engine.send(EngineCommand::SetShuffleHints {
+                    hints,
+                    rebuild,
+                    expected_queue_version: None,
+                });
             }
         });
     }
@@ -943,7 +948,8 @@ impl PlaybackService {
             repeat: state.repeat,
         })?;
         if let Some(ids) = smart_ids {
-            self.refresh_smart_shuffle_hints_for(ids);
+            // 仅缓存智能随机提示供后续切歌/重新洗牌使用，绝不重排刚恢复的队列顺序与游标。
+            self.refresh_smart_shuffle_hints_for(ids, false);
         }
         // 引擎按命令顺序处理：未开启启动自动播放时立刻暂停；开启则直接从保存进度续播。
         if !auto_play {
