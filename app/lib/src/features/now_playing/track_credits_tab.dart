@@ -64,6 +64,10 @@ class _CreditsTab extends ConsumerWidget {
     final playCount = loaded?.playCount ?? currentTrack?.playCount.toInt();
     final replaygainDb = signalPath?.replaygainDb;
     final filePath = _clean(loaded?.filePath);
+    final fileGateway = ref.read(localFileGatewayProvider);
+    final isLocalTrack = track?.isLocal ?? currentTrack?.isLocal ?? false;
+    final canRevealTrack =
+        fileGateway.canReveal && trackId != null && trackId > 0 && isLocalTrack;
 
     final rows = <({String label, String value, bool tabular})>[
       if (title != null)
@@ -142,17 +146,35 @@ class _CreditsTab extends ConsumerWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
+                Wrap(
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: LekisSpacing.xs,
+                  runSpacing: LekisSpacing.xxs,
                   children: [
-                    Expanded(
-                      child: Text(
-                        arb.creditsFilePath,
-                        style: theme.textTheme.labelMedium?.copyWith(
-                          color: colors.onSurfaceVariant,
-                          fontWeight: FontWeight.w600,
-                        ),
+                    Text(
+                      arb.creditsFilePath,
+                      style: theme.textTheme.labelMedium?.copyWith(
+                        color: colors.onSurfaceVariant,
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
+                    if (canRevealTrack)
+                      TextButton.icon(
+                        key: const ValueKey('credits.reveal-path'),
+                        onPressed: () =>
+                            unawaited(revealLocalTrack(context, ref, trackId)),
+                        icon: const Icon(Icons.folder_open_rounded, size: 15),
+                        label: Text(
+                          revealFileMenuLabel(context, gateway: fileGateway),
+                        ),
+                        style: TextButton.styleFrom(
+                          visualDensity: VisualDensity.compact,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: LekisSpacing.sm,
+                            vertical: LekisSpacing.xs,
+                          ),
+                        ),
+                      ),
                     TextButton.icon(
                       key: const ValueKey('credits.copy-path'),
                       onPressed: () =>

@@ -8079,6 +8079,172 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get settingsListDensityCompact => '紧凑';
+
+  @override
+  String get localFileShowInExplorer => '在文件资源管理器中显示';
+
+  @override
+  String get localFileRevealInFinder => '在访达中显示';
+
+  @override
+  String get localFileShowInFileManager => '在文件管理器中显示';
+
+  @override
+  String get localFileShowFolderInExplorer => '在文件资源管理器中显示文件夹';
+
+  @override
+  String get localFileRevealFolderInFinder => '在访达中显示文件夹';
+
+  @override
+  String get localFileShowFolderInFileManager => '在文件管理器中显示文件夹';
+
+  @override
+  String get localFileLocateInLibraryFolder => '在资料库文件夹中定位';
+
+  @override
+  String get localFileDeleteFromDisk => '从磁盘删除文件…';
+
+  @override
+  String get localFileBatchDelete => '删除本地文件…';
+
+  @override
+  String get localFileMissingOnDisk => '磁盘上找不到该文件';
+
+  @override
+  String get localFileRevealFailed => '无法打开文件管理器';
+
+  @override
+  String get localFileFolderNotFound => '在资料库中找不到该曲目所在文件夹';
+
+  @override
+  String get localFileNotLocal => '仅支持从磁盘删除本地文件';
+
+  @override
+  String get localFileDeleteBlockedTitle => '无法删除此文件';
+
+  @override
+  String get localFileDeleteBlockedCue => '此曲目来自 CUE 整轨镜像，删除它会破坏整张专辑文件及其他曲目。';
+
+  @override
+  String localFileDeleteBlockedShared(int count) {
+    return '此音频文件被 $count 首曲目共用，为防止误删已阻止删除。';
+  }
+
+  @override
+  String get localFileDeleteBlockedGeneric => '当前无法安全删除此文件。';
+
+  @override
+  String get localFileDeleteTitle => '删除本地文件？';
+
+  @override
+  String localFileDeleteOtherSourcesNote(int count) {
+    return '仅删除此本地文件副本，资料库中仍保留另外 $count 个音源。';
+  }
+
+  @override
+  String get localFileDeleteNowPlayingNote => '此曲目正在播放，删除后将切到下一首或停止播放。';
+
+  @override
+  String get localFileMoveToTrash => '移至回收站';
+
+  @override
+  String get localFileMoveToRecycleBin => '移至回收站';
+
+  @override
+  String get localFileTrashHint => '稍后可从系统回收站恢复该文件。';
+
+  @override
+  String get localFileRecycleBinHint => '稍后可从回收站恢复该文件。';
+
+  @override
+  String get localFilePermanentDeleteWarning => '这将从磁盘永久删除该文件，且无法撤销。';
+
+  @override
+  String get localFileConfirmTrash => '移至回收站';
+
+  @override
+  String get localFileConfirmRecycleBin => '移至回收站';
+
+  @override
+  String get localFileConfirmDeletePermanently => '永久删除';
+
+  @override
+  String localFileTrashed(String title) {
+    return '已将“$title”移至回收站';
+  }
+
+  @override
+  String localFileRecycled(String title) {
+    return '已将“$title”移至回收站';
+  }
+
+  @override
+  String localFileDeleted(String title) {
+    return '已从磁盘删除“$title”';
+  }
+
+  @override
+  String localFileDeleteFailed(String error) {
+    return '删除文件失败：$error';
+  }
+
+  @override
+  String localFileInspectFailed(String error) {
+    return '无法读取本地文件信息：$error';
+  }
+
+  @override
+  String get localFileBatchDeleteTitle => '删除本地文件？';
+
+  @override
+  String localFileBatchDeleteSummary(int count, String size) {
+    return '将删除 $count 个本地文件（共 $size）。';
+  }
+
+  @override
+  String localFileBatchDeleteSkipped(int count) {
+    return '将跳过 $count 个项目（CUE、共用文件、非本地或缺失）。';
+  }
+
+  @override
+  String get localFileBatchDeleteNone => '所选项目中没有可安全删除的本地文件。';
+
+  @override
+  String get localFileBatchDeleting => '正在删除本地文件…';
+
+  @override
+  String localFileBatchTrashedResult(int deleted, int skipped) {
+    return '已将 $deleted 个文件移至回收站，跳过 $skipped 个。';
+  }
+
+  @override
+  String localFileBatchRecycledResult(int deleted, int skipped) {
+    return '已将 $deleted 个文件移至回收站，跳过 $skipped 个。';
+  }
+
+  @override
+  String localFileBatchDeletedResult(int deleted, int skipped) {
+    return '已从磁盘永久删除 $deleted 个文件，跳过 $skipped 个。';
+  }
+
+  @override
+  String get localFileRescanSource => '重新扫描音源';
+
+  @override
+  String localFileRescanStarted(String name) {
+    return '已开始重新扫描“$name”';
+  }
+
+  @override
+  String localFileRescanFailed(String error) {
+    return '重新扫描音源失败：$error';
+  }
+
+  @override
+  String get cmdPaletteShowCurrentTrackInFileManager => '在文件管理器中显示当前曲目';
+
+  @override
+  String get cmdPaletteLocateCurrentTrackInFolder => '在资料库文件夹中定位当前曲目';
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).
@@ -16160,4 +16326,170 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get settingsListDensityCompact => '緊湊';
+
+  @override
+  String get localFileShowInExplorer => '在檔案總管中顯示';
+
+  @override
+  String get localFileRevealInFinder => '在 Finder 中顯示';
+
+  @override
+  String get localFileShowInFileManager => '在檔案管理員中顯示';
+
+  @override
+  String get localFileShowFolderInExplorer => '在檔案總管中顯示資料夾';
+
+  @override
+  String get localFileRevealFolderInFinder => '在 Finder 中顯示資料夾';
+
+  @override
+  String get localFileShowFolderInFileManager => '在檔案管理員中顯示資料夾';
+
+  @override
+  String get localFileLocateInLibraryFolder => '在媒體庫資料夾中定位';
+
+  @override
+  String get localFileDeleteFromDisk => '從磁碟刪除檔案…';
+
+  @override
+  String get localFileBatchDelete => '刪除本機檔案…';
+
+  @override
+  String get localFileMissingOnDisk => '磁碟上找不到此檔案';
+
+  @override
+  String get localFileRevealFailed => '無法開啟檔案管理員';
+
+  @override
+  String get localFileFolderNotFound => '在媒體庫中找不到此曲目所在資料夾';
+
+  @override
+  String get localFileNotLocal => '僅支援從磁碟刪除本機檔案';
+
+  @override
+  String get localFileDeleteBlockedTitle => '無法刪除此檔案';
+
+  @override
+  String get localFileDeleteBlockedCue => '此曲目來自 CUE 整軌映像，刪除它會破壞整張專輯檔案及其他曲目。';
+
+  @override
+  String localFileDeleteBlockedShared(int count) {
+    return '此音訊檔案被 $count 首曲目共用，為防止誤刪已阻止刪除。';
+  }
+
+  @override
+  String get localFileDeleteBlockedGeneric => '目前無法安全刪除此檔案。';
+
+  @override
+  String get localFileDeleteTitle => '刪除本機檔案？';
+
+  @override
+  String localFileDeleteOtherSourcesNote(int count) {
+    return '僅刪除此本機檔案副本，媒體庫中仍保留另外 $count 個來源。';
+  }
+
+  @override
+  String get localFileDeleteNowPlayingNote => '此曲目正在播放，刪除後將跳至下一首或停止播放。';
+
+  @override
+  String get localFileMoveToTrash => '移至資源回收筒';
+
+  @override
+  String get localFileMoveToRecycleBin => '移至資源回收筒';
+
+  @override
+  String get localFileTrashHint => '稍後可從系統資源回收筒還原此檔案。';
+
+  @override
+  String get localFileRecycleBinHint => '稍後可從資源回收筒還原此檔案。';
+
+  @override
+  String get localFilePermanentDeleteWarning => '這將從磁碟永久刪除此檔案，且無法復原。';
+
+  @override
+  String get localFileConfirmTrash => '移至資源回收筒';
+
+  @override
+  String get localFileConfirmRecycleBin => '移至資源回收筒';
+
+  @override
+  String get localFileConfirmDeletePermanently => '永久刪除';
+
+  @override
+  String localFileTrashed(String title) {
+    return '已將「$title」移至資源回收筒';
+  }
+
+  @override
+  String localFileRecycled(String title) {
+    return '已將「$title」移至資源回收筒';
+  }
+
+  @override
+  String localFileDeleted(String title) {
+    return '已從磁碟刪除「$title」';
+  }
+
+  @override
+  String localFileDeleteFailed(String error) {
+    return '刪除檔案失敗：$error';
+  }
+
+  @override
+  String localFileInspectFailed(String error) {
+    return '無法讀取本機檔案資訊：$error';
+  }
+
+  @override
+  String get localFileBatchDeleteTitle => '刪除本機檔案？';
+
+  @override
+  String localFileBatchDeleteSummary(int count, String size) {
+    return '將刪除 $count 個本機檔案（共 $size）。';
+  }
+
+  @override
+  String localFileBatchDeleteSkipped(int count) {
+    return '將略過 $count 個項目（CUE、共用檔案、非本機或遺失）。';
+  }
+
+  @override
+  String get localFileBatchDeleteNone => '所選項目中沒有可安全刪除的本機檔案。';
+
+  @override
+  String get localFileBatchDeleting => '正在刪除本機檔案…';
+
+  @override
+  String localFileBatchTrashedResult(int deleted, int skipped) {
+    return '已將 $deleted 個檔案移至資源回收筒，略過 $skipped 個。';
+  }
+
+  @override
+  String localFileBatchRecycledResult(int deleted, int skipped) {
+    return '已將 $deleted 個檔案移至資源回收筒，略過 $skipped 個。';
+  }
+
+  @override
+  String localFileBatchDeletedResult(int deleted, int skipped) {
+    return '已從磁碟永久刪除 $deleted 個檔案，略過 $skipped 個。';
+  }
+
+  @override
+  String get localFileRescanSource => '重新掃描來源';
+
+  @override
+  String localFileRescanStarted(String name) {
+    return '已開始重新掃描「$name」';
+  }
+
+  @override
+  String localFileRescanFailed(String error) {
+    return '重新掃描來源失敗：$error';
+  }
+
+  @override
+  String get cmdPaletteShowCurrentTrackInFileManager => '在檔案管理員中顯示目前曲目';
+
+  @override
+  String get cmdPaletteLocateCurrentTrackInFolder => '在媒體庫資料夾中定位目前曲目';
 }

@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lekis/src/bridge/core_api.dart' as core;
 import 'package:lekis/src/bridge/dto.dart';
+import 'package:lekis/src/features/library/local_file_actions.dart';
 import 'package:lekis/src/features/library/track_sources_sheet.dart'
     show trackSourcesProvider;
 import 'package:lekis/src/features/now_playing/vocal_reduction_provider.dart';
@@ -116,19 +117,29 @@ final trackCreditsProvider = FutureProvider.autoDispose
       }
 
       String? filePath;
-      try {
-        final sources = await ref.watch(trackSourcesProvider(trackId).future);
-        if (sources.isNotEmpty) {
-          final preferred = sources.firstWhere(
-            (s) => s.preferred && s.path.trim().isNotEmpty,
-            orElse: () => sources.firstWhere(
-              (s) => s.path.trim().isNotEmpty,
-              orElse: () => sources.first,
-            ),
-          );
-          filePath = _clean(preferred.path);
-        }
-      } catch (_) {}
+      if (detail?.isLocal ?? true) {
+        try {
+          final localInfo = await ref
+              .read(localFileGatewayProvider)
+              .trackLocalFileInfo(trackId);
+          filePath = _clean(localInfo?.absolutePath);
+        } catch (_) {}
+      }
+      if (filePath == null) {
+        try {
+          final sources = await ref.watch(trackSourcesProvider(trackId).future);
+          if (sources.isNotEmpty) {
+            final preferred = sources.firstWhere(
+              (s) => s.preferred && s.path.trim().isNotEmpty,
+              orElse: () => sources.firstWhere(
+                (s) => s.path.trim().isNotEmpty,
+                orElse: () => sources.first,
+              ),
+            );
+            filePath = _clean(preferred.path);
+          }
+        } catch (_) {}
+      }
 
       if (detail == null &&
           overrides == null &&

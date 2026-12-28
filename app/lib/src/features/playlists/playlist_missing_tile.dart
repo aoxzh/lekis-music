@@ -362,7 +362,7 @@ class _RebindMissingTrackPanelState extends State<_RebindMissingTrackPanel> {
       );
       await core.removeFromPlaylist(
         playlistId: widget.playlistId,
-        positionKey: widget.entry.positionKey,
+        positionKey: widget.entry.itemUid,
         expectedTrackUid: widget.entry.trackUid,
       );
       if (mounted) Navigator.of(context).pop(true);

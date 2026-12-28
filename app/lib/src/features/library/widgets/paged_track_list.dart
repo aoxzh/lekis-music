@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lekis/src/features/downloads/downloads_providers.dart';
 import 'package:lekis/src/features/library/library_actions.dart';
 import 'package:lekis/src/features/library/library_providers.dart';
+import 'package:lekis/src/features/library/local_file_actions.dart';
 import 'package:lekis/src/features/library/tag_editor_dialog.dart';
 import 'package:lekis/src/features/library/widgets/alphabet_index_bar.dart';
 import 'package:lekis/src/features/library/widgets/empty_state.dart';
@@ -402,6 +403,18 @@ class _PagedTrackListState extends ConsumerState<PagedTrackList> {
     if (mounted) _clearSelection();
   }
 
+  Future<void> _deleteSelectedLocalFiles() async {
+    final rows = _selected.values.toList(growable: false);
+    if (rows.isEmpty) return;
+    setState(() => _batchBusy = true);
+    try {
+      final deleted = await batchDeleteLocalTrackFilesFlow(context, ref, rows);
+      if (mounted && deleted) _clearSelection();
+    } finally {
+      if (mounted) setState(() => _batchBusy = false);
+    }
+  }
+
   void _queueSelected(QueuePlacement where) {
     final ids = _selected.keys.toList(growable: false);
     if (ids.isEmpty) return;
@@ -715,6 +728,26 @@ class _PagedTrackListState extends ConsumerState<PagedTrackList> {
                                 icon: const Icon(Icons.edit_note_rounded),
                                 label: Text(arb.libraryBatchEditTags),
                               ),
+                              if (widget.pluginId == null &&
+                                  _selected.values.any(
+                                    (row) => row.isLocal && row.id > 0,
+                                  ))
+                                OutlinedButton.icon(
+                                  key: const ValueKey(
+                                    'paged-track-list.batch-delete-local',
+                                  ),
+                                  style: OutlinedButton.styleFrom(
+                                    foregroundColor: colors.danger,
+                                    side: BorderSide(color: colors.danger),
+                                  ),
+                                  onPressed: _batchBusy
+                                      ? null
+                                      : _deleteSelectedLocalFiles,
+                                  icon: const Icon(
+                                    Icons.delete_forever_outlined,
+                                  ),
+                                  label: Text(arb.localFileBatchDelete),
+                                ),
                             ],
                           ),
                         ],

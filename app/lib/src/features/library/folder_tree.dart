@@ -557,12 +557,27 @@ class _FolderTreeRow extends ConsumerWidget {
                       compact: true,
                       actions: () {
                         final hasTracks = node.trackCount > 0;
+                        final fileGateway = ref.read(localFileGatewayProvider);
+                        final isLocalSource =
+                            node.source?.kind == SourceKindDto.local ||
+                            scope == const LibraryScope.local();
+                        final canReveal =
+                            fileGateway.canReveal && isLocalSource;
                         return [
                           LekisMenuAction(
                             _FolderRowAction.open,
                             Icons.folder_open_rounded,
                             arb.libraryOpenFolder,
                           ),
+                          if (canReveal)
+                            LekisMenuAction(
+                              _FolderRowAction.revealFolder,
+                              Icons.folder_open_outlined,
+                              revealFolderMenuLabel(
+                                context,
+                                gateway: fileGateway,
+                              ),
+                            ),
                           LekisMenuAction(
                             _FolderRowAction.playSubtree,
                             Icons.play_arrow_rounded,
@@ -595,6 +610,12 @@ class _FolderTreeRow extends ConsumerWidget {
                             arb.folderAddWithSubfoldersToQueue,
                             enabled: hasTracks,
                           ),
+                          LekisMenuAction(
+                            _FolderRowAction.rescanSource,
+                            Icons.refresh_rounded,
+                            arb.localFileRescanSource,
+                            startsGroup: true,
+                          ),
                         ];
                       },
                       onSelected: (action) {
@@ -609,6 +630,24 @@ class _FolderTreeRow extends ConsumerWidget {
                         switch (action) {
                           case _FolderRowAction.open:
                             _selectAndOpen(context, ref);
+                          case _FolderRowAction.revealFolder:
+                            unawaited(
+                              revealLocalFolder(
+                                context,
+                                ref,
+                                node.sourceId,
+                                node.path,
+                              ),
+                            );
+                          case _FolderRowAction.rescanSource:
+                            unawaited(
+                              rescanFolderSource(
+                                context,
+                                ref,
+                                node.sourceId,
+                                node.sourceName,
+                              ),
+                            );
                           case _FolderRowAction.playSubtree:
                             _playFolderSubtree(
                               context,

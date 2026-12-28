@@ -6,6 +6,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lekis/src/bridge/core_api.dart' as core;
+import 'package:lekis/src/features/library/local_file_actions.dart';
 import 'package:lekis/src/features/library/widgets/artwork.dart';
 import 'package:lekis/src/features/library/widgets/track_actions.dart';
 import 'package:lekis/src/features/player/player_providers.dart';
@@ -385,129 +386,269 @@ class _QueueListState extends ConsumerState<QueueList>
                   padding: const EdgeInsets.symmetric(
                     vertical: LekisSpacing.xxs / 2,
                   ),
-                  child: ListTile(
-                    dense: compact,
-                    visualDensity: compact ? VisualDensity.compact : null,
-                    contentPadding: EdgeInsets.symmetric(
-                      horizontal: narrow ? LekisSpacing.sm : LekisSpacing.lg,
-                    ),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(LekisRadius.sm),
-                    ),
-                    tileColor: isCurrent ? colors.accentSoft : null,
-                    onTap: () => actions.playQueueAt(actualIndex),
-                    leading: SizedBox.square(
-                      dimension: artSize,
-                      child: TrackArtwork(
-                        trackId: row.id,
-                        hasArtwork: row.artworkId != null || !row.isLocal,
-                        radius: LekisRadius.artworkList,
-                        placeholderLabel: row.title,
-                      ),
-                    ),
-                    title: Text(
-                      row.title.isEmpty ? l10n.arb.playerDeleted : row.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: isCurrent ? navFg : null,
-                        fontWeight: isCurrent ? FontWeight.w600 : null,
-                      ),
-                    ),
-                    subtitle: row.artistLine.isEmpty
-                        ? null
-                        : Text(
-                            row.artistLine,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: colors.onSurfaceVariant,
-                            ),
-                          ),
-                    trailing: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        if (isCurrent)
-                          Padding(
-                            padding: const EdgeInsets.only(
-                              right: LekisSpacing.xs,
-                            ),
-                            child: Icon(
-                              Icons.graphic_eq_rounded,
-                              size: 18,
-                              color: navFg,
-                            ),
-                          ),
-                        if (!compact)
-                          LovedButton(
-                            trackId: row.id,
-                            initialLoved: row.loved,
-                            size: 18,
-                          ),
-                        LekisActionMenuButton<String>(
-                          title: row.title,
-                          subtitle: row.artistLine,
-                          compact: true,
-
-                          tooltip: context.l10n.arb.playerQueueActions,
-                          onSelected: (value) {
-                            switch (value) {
-                              case 'next':
-                                moveToNext?.call();
-                              case 'playlist':
-                                showAddToPlaylistSheet(
-                                  context,
-                                  trackId: row.id,
-                                  trackTitle: row.title,
-                                );
-                              case 'remove':
-                                if (mounted) {
-                                  removals.remove(
-                                    this.context,
-                                    removalIndex,
-                                    shownVersion,
-                                  );
-                                }
-                            }
-                          },
-                          actions: () => [
-                            if (moveToNext != null)
-                              LekisMenuAction(
-                                'next',
-                                Icons.queue_play_next_rounded,
-                                moveToNextLabel(context),
-                              ),
+                  child: GestureDetector(
+                    onSecondaryTapUp: (details) async {
+                      final fileGateway = ref.read(localFileGatewayProvider);
+                      final canLocate = row.id > 0;
+                      final canReveal =
+                          canLocate && row.isLocal && fileGateway.canReveal;
+                      final canDeleteFile = canLocate && row.isLocal;
+                      final chosen = await showLekisPointerMenu<String>(
+                        context,
+                        details.globalPosition,
+                        [
+                          if (moveToNext != null)
                             LekisMenuAction(
-                              'playlist',
-                              Icons.playlist_add_rounded,
-                              context.l10n.arb.playlistAddToPlaylist,
+                              'next',
+                              Icons.queue_play_next_rounded,
+                              moveToNextLabel(context),
                             ),
+                          LekisMenuAction(
+                            'playlist',
+                            Icons.playlist_add_rounded,
+                            context.l10n.arb.playlistAddToPlaylist,
+                          ),
+                          if (canLocate)
                             LekisMenuAction(
-                              'remove',
-                              Icons.close_rounded,
-                              context.l10n.arb.playerRemoveFromQueue,
-                              destructive: true,
+                              'locate',
+                              Icons.drive_file_move_outlined,
+                              context.l10n.arb.localFileLocateInLibraryFolder,
                               startsGroup: true,
                             ),
-                          ],
-                        ),
-                        ReorderableDragStartListener(
-                          index: i,
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: LekisSpacing.xs,
-                              vertical: LekisSpacing.sm,
+                          if (canReveal)
+                            LekisMenuAction(
+                              'reveal',
+                              Icons.folder_open_rounded,
+                              revealFileMenuLabel(
+                                context,
+                                gateway: fileGateway,
+                              ),
                             ),
-                            child: Icon(
-                              Icons.drag_handle_rounded,
-                              size: 20,
-                              color: colors.onSurfaceVariant,
-                              semanticLabel:
-                                  context.l10n.arb.playerDragToReorder,
+                          LekisMenuAction(
+                            'remove',
+                            Icons.close_rounded,
+                            context.l10n.arb.playerRemoveFromQueue,
+                            destructive: true,
+                            startsGroup: true,
+                          ),
+                          if (canDeleteFile)
+                            LekisMenuAction(
+                              'delete',
+                              Icons.delete_forever_outlined,
+                              context.l10n.arb.localFileDeleteFromDisk,
+                              destructive: true,
+                            ),
+                        ],
+                      );
+                      if (!context.mounted || chosen == null) return;
+                      switch (chosen) {
+                        case 'next':
+                          moveToNext?.call();
+                        case 'playlist':
+                          unawaited(
+                            showAddToPlaylistSheet(
+                              context,
+                              trackId: row.id,
+                              trackTitle: row.title,
+                            ),
+                          );
+                        case 'locate':
+                          unawaited(
+                            locateTrackInLibraryFolder(context, ref, row),
+                          );
+                        case 'reveal':
+                          unawaited(revealLocalTrack(context, ref, row.id));
+                        case 'remove':
+                          if (mounted) {
+                            removals.remove(
+                              this.context,
+                              removalIndex,
+                              shownVersion,
+                            );
+                          }
+                        case 'delete':
+                          unawaited(
+                            deleteLocalTrackFileFlow(context, ref, row),
+                          );
+                      }
+                    },
+                    child: ListTile(
+                      dense: compact,
+                      visualDensity: compact ? VisualDensity.compact : null,
+                      contentPadding: EdgeInsets.symmetric(
+                        horizontal: narrow ? LekisSpacing.sm : LekisSpacing.lg,
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(LekisRadius.sm),
+                      ),
+                      tileColor: isCurrent ? colors.accentSoft : null,
+                      onTap: () => actions.playQueueAt(actualIndex),
+                      leading: SizedBox.square(
+                        dimension: artSize,
+                        child: TrackArtwork(
+                          trackId: row.id,
+                          hasArtwork: row.artworkId != null || !row.isLocal,
+                          radius: LekisRadius.artworkList,
+                          placeholderLabel: row.title,
+                        ),
+                      ),
+                      title: Text(
+                        row.title.isEmpty ? l10n.arb.playerDeleted : row.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: isCurrent ? navFg : null,
+                          fontWeight: isCurrent ? FontWeight.w600 : null,
+                        ),
+                      ),
+                      subtitle: row.artistLine.isEmpty
+                          ? null
+                          : Text(
+                              row.artistLine,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: colors.onSurfaceVariant,
+                              ),
+                            ),
+                      trailing: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (isCurrent)
+                            Padding(
+                              padding: const EdgeInsets.only(
+                                right: LekisSpacing.xs,
+                              ),
+                              child: Icon(
+                                Icons.graphic_eq_rounded,
+                                size: 18,
+                                color: navFg,
+                              ),
+                            ),
+                          if (!compact)
+                            LovedButton(
+                              trackId: row.id,
+                              initialLoved: row.loved,
+                              size: 18,
+                            ),
+                          LekisActionMenuButton<String>(
+                            title: row.title,
+                            subtitle: row.artistLine,
+                            compact: true,
+
+                            tooltip: context.l10n.arb.playerQueueActions,
+                            onSelected: (value) {
+                              switch (value) {
+                                case 'next':
+                                  moveToNext?.call();
+                                case 'playlist':
+                                  showAddToPlaylistSheet(
+                                    context,
+                                    trackId: row.id,
+                                    trackTitle: row.title,
+                                  );
+                                case 'locate':
+                                  unawaited(
+                                    locateTrackInLibraryFolder(
+                                      context,
+                                      ref,
+                                      row,
+                                    ),
+                                  );
+                                case 'reveal':
+                                  unawaited(
+                                    revealLocalTrack(context, ref, row.id),
+                                  );
+                                case 'remove':
+                                  if (mounted) {
+                                    removals.remove(
+                                      this.context,
+                                      removalIndex,
+                                      shownVersion,
+                                    );
+                                  }
+                                case 'delete':
+                                  unawaited(
+                                    deleteLocalTrackFileFlow(context, ref, row),
+                                  );
+                              }
+                            },
+                            actions: () {
+                              final fileGateway = ref.read(
+                                localFileGatewayProvider,
+                              );
+                              final canLocate = row.id > 0;
+                              final canReveal =
+                                  canLocate &&
+                                  row.isLocal &&
+                                  fileGateway.canReveal;
+                              final canDeleteFile = canLocate && row.isLocal;
+                              return [
+                                if (moveToNext != null)
+                                  LekisMenuAction(
+                                    'next',
+                                    Icons.queue_play_next_rounded,
+                                    moveToNextLabel(context),
+                                  ),
+                                LekisMenuAction(
+                                  'playlist',
+                                  Icons.playlist_add_rounded,
+                                  context.l10n.arb.playlistAddToPlaylist,
+                                ),
+                                if (canLocate)
+                                  LekisMenuAction(
+                                    'locate',
+                                    Icons.drive_file_move_outlined,
+                                    context
+                                        .l10n
+                                        .arb
+                                        .localFileLocateInLibraryFolder,
+                                    startsGroup: true,
+                                  ),
+                                if (canReveal)
+                                  LekisMenuAction(
+                                    'reveal',
+                                    Icons.folder_open_rounded,
+                                    revealFileMenuLabel(
+                                      context,
+                                      gateway: fileGateway,
+                                    ),
+                                  ),
+                                LekisMenuAction(
+                                  'remove',
+                                  Icons.close_rounded,
+                                  context.l10n.arb.playerRemoveFromQueue,
+                                  destructive: true,
+                                  startsGroup: true,
+                                ),
+                                if (canDeleteFile)
+                                  LekisMenuAction(
+                                    'delete',
+                                    Icons.delete_forever_outlined,
+                                    context.l10n.arb.localFileDeleteFromDisk,
+                                    destructive: true,
+                                  ),
+                              ];
+                            },
+                          ),
+                          ReorderableDragStartListener(
+                            index: i,
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: LekisSpacing.xs,
+                                vertical: LekisSpacing.sm,
+                              ),
+                              child: Icon(
+                                Icons.drag_handle_rounded,
+                                size: 20,
+                                color: colors.onSurfaceVariant,
+                                semanticLabel:
+                                    context.l10n.arb.playerDragToReorder,
+                              ),
                             ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
                 ),

@@ -180,7 +180,7 @@ Future<void> sortPlaylistFlow(
       try {
         await core.movePlaylistItem(
           playlistId: playlist.id,
-          positionKey: entry.positionKey,
+          positionKey: entry.itemUid,
         );
       } catch (_) {
         failed++;
@@ -347,7 +347,7 @@ Future<void> removePlaylistDuplicatesFlow(
       try {
         await core.removeFromPlaylist(
           playlistId: playlist.id,
-          positionKey: entry.positionKey,
+          positionKey: entry.itemUid,
           expectedTrackUid: entry.trackUid,
         );
         removed++;
@@ -433,7 +433,7 @@ Future<void> removeMissingPlaylistEntriesFlow(
       try {
         await core.removeFromPlaylist(
           playlistId: playlist.id,
-          positionKey: entry.positionKey,
+          positionKey: entry.itemUid,
           expectedTrackUid: entry.trackUid,
         );
         removed++;

@@ -8,6 +8,7 @@ import 'package:lekis/src/features/library/album_detail_page.dart';
 import 'package:lekis/src/features/library/artist_detail_page.dart';
 import 'package:lekis/src/features/library/library_providers.dart'
     show artistIdForNameProvider;
+import 'package:lekis/src/features/library/local_file_actions.dart';
 import 'package:lekis/src/features/library/widgets/artwork.dart';
 import 'package:lekis/src/features/player/player_providers.dart';
 import 'package:lekis/src/features/player/queue_move_next.dart';
@@ -95,7 +96,16 @@ class QueueFilter extends ConsumerWidget {
   }
 }
 
-enum _QueueFilterAction { next, album, artist, playlist, remove }
+enum _QueueFilterAction {
+  next,
+  album,
+  artist,
+  playlist,
+  locateInLibraryFolder,
+  revealInFolder,
+  remove,
+  deleteFromDisk,
+}
 
 class _QueueMatches extends ConsumerStatefulWidget {
   const _QueueMatches({
@@ -175,6 +185,10 @@ class _QueueMatchesState extends ConsumerState<_QueueMatches> {
     VoidCallback? moveToNext,
   ) {
     final l10n = context.l10n.arb;
+    final fileGateway = ref.read(localFileGatewayProvider);
+    final canLocate = row.id > 0;
+    final canReveal = canLocate && row.isLocal && fileGateway.canReveal;
+    final canDeleteFile = canLocate && row.isLocal;
     return [
       if (moveToNext != null)
         LekisMenuAction(
@@ -200,6 +214,19 @@ class _QueueMatchesState extends ConsumerState<_QueueMatches> {
         l10n.playlistAddToPlaylist,
         startsGroup: true,
       ),
+      if (canLocate)
+        LekisMenuAction(
+          _QueueFilterAction.locateInLibraryFolder,
+          Icons.drive_file_move_outlined,
+          l10n.localFileLocateInLibraryFolder,
+          startsGroup: true,
+        ),
+      if (canReveal)
+        LekisMenuAction(
+          _QueueFilterAction.revealInFolder,
+          Icons.folder_open_rounded,
+          revealFileMenuLabel(context, gateway: fileGateway),
+        ),
       LekisMenuAction(
         _QueueFilterAction.remove,
         Icons.close_rounded,
@@ -207,6 +234,13 @@ class _QueueMatchesState extends ConsumerState<_QueueMatches> {
         destructive: true,
         startsGroup: true,
       ),
+      if (canDeleteFile)
+        LekisMenuAction(
+          _QueueFilterAction.deleteFromDisk,
+          Icons.delete_forever_outlined,
+          l10n.localFileDeleteFromDisk,
+          destructive: true,
+        ),
     ];
   }
 
@@ -271,6 +305,12 @@ class _QueueMatchesState extends ConsumerState<_QueueMatches> {
           trackId: row.id,
           trackTitle: row.title,
         );
+      case _QueueFilterAction.locateInLibraryFolder:
+        await locateTrackInLibraryFolder(context, ref, row);
+      case _QueueFilterAction.revealInFolder:
+        await revealLocalTrack(context, ref, row.id);
+      case _QueueFilterAction.deleteFromDisk:
+        await deleteLocalTrackFileFlow(context, ref, row);
       case _QueueFilterAction.remove:
         if (mounted) {
           ref

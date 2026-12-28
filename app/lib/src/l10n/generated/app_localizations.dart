@@ -14580,6 +14580,282 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Compact'**
   String get settingsListDensityCompact;
+
+  /// Action label to reveal a local audio file in Windows Explorer.
+  ///
+  /// In en, this message translates to:
+  /// **'Show in Explorer'**
+  String get localFileShowInExplorer;
+
+  /// Action label to reveal a local audio file in macOS Finder.
+  ///
+  /// In en, this message translates to:
+  /// **'Reveal in Finder'**
+  String get localFileRevealInFinder;
+
+  /// Action label to reveal a local audio file in the system file manager.
+  ///
+  /// In en, this message translates to:
+  /// **'Show in File Manager'**
+  String get localFileShowInFileManager;
+
+  /// Action label to open a library folder in Windows Explorer.
+  ///
+  /// In en, this message translates to:
+  /// **'Show Folder in Explorer'**
+  String get localFileShowFolderInExplorer;
+
+  /// Action label to open a library folder in macOS Finder.
+  ///
+  /// In en, this message translates to:
+  /// **'Reveal Folder in Finder'**
+  String get localFileRevealFolderInFinder;
+
+  /// Action label to open a library folder in the system file manager.
+  ///
+  /// In en, this message translates to:
+  /// **'Show Folder in File Manager'**
+  String get localFileShowFolderInFileManager;
+
+  /// Action label to jump to the track's parent folder inside Library -> Folders.
+  ///
+  /// In en, this message translates to:
+  /// **'Locate in Library Folder'**
+  String get localFileLocateInLibraryFolder;
+
+  /// Destructive menu action to delete a local audio file from disk.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete File from Disk…'**
+  String get localFileDeleteFromDisk;
+
+  /// Multi-select toolbar button to delete selected local audio files.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete Local Files…'**
+  String get localFileBatchDelete;
+
+  /// SnackBar message shown when attempting to reveal a missing local file.
+  ///
+  /// In en, this message translates to:
+  /// **'File not found on disk'**
+  String get localFileMissingOnDisk;
+
+  /// SnackBar message shown when revealing a file or folder fails.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not open the file manager'**
+  String get localFileRevealFailed;
+
+  /// SnackBar message shown when a track's folder cannot be resolved.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not find this track\'s folder in the library'**
+  String get localFileFolderNotFound;
+
+  /// SnackBar message shown when trying to delete a non-local track file.
+  ///
+  /// In en, this message translates to:
+  /// **'Only local files can be deleted from disk'**
+  String get localFileNotLocal;
+
+  /// Dialog title shown when deleting a local file is blocked for safety.
+  ///
+  /// In en, this message translates to:
+  /// **'Cannot Delete This File'**
+  String get localFileDeleteBlockedTitle;
+
+  /// Explanation shown when deletion is blocked because the track is part of a CUE sheet.
+  ///
+  /// In en, this message translates to:
+  /// **'This track comes from a CUE disc image. Deleting it would affect the whole album image and other tracks.'**
+  String get localFileDeleteBlockedCue;
+
+  /// Explanation shown when deletion is blocked because multiple tracks reference the same file.
+  ///
+  /// In en, this message translates to:
+  /// **'This audio file is shared by {count} tracks. Remove the split references before deleting.'**
+  String localFileDeleteBlockedShared(int count);
+
+  /// Fallback explanation shown when deletion is blocked for safety.
+  ///
+  /// In en, this message translates to:
+  /// **'This file cannot be deleted safely right now.'**
+  String get localFileDeleteBlockedGeneric;
+
+  /// Confirmation dialog title for deleting a single local audio file.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete Local File?'**
+  String get localFileDeleteTitle;
+
+  /// Note explaining that other sources for the same unified track remain.
+  ///
+  /// In en, this message translates to:
+  /// **'Only this local file copy will be deleted. {count} other source(s) remain in your library.'**
+  String localFileDeleteOtherSourcesNote(int count);
+
+  /// Note warning that deleting the currently playing track advances or stops playback.
+  ///
+  /// In en, this message translates to:
+  /// **'This track is currently playing. Playback will advance or stop.'**
+  String get localFileDeleteNowPlayingNote;
+
+  /// Toggle label to move deleted file to OS Trash (macOS/Linux).
+  ///
+  /// In en, this message translates to:
+  /// **'Move to Trash'**
+  String get localFileMoveToTrash;
+
+  /// Toggle label to move deleted file to Windows Recycle Bin.
+  ///
+  /// In en, this message translates to:
+  /// **'Move to Recycle Bin'**
+  String get localFileMoveToRecycleBin;
+
+  /// Helper text when Move to Trash is enabled.
+  ///
+  /// In en, this message translates to:
+  /// **'You can restore the file later from the system Trash.'**
+  String get localFileTrashHint;
+
+  /// Helper text when Move to Recycle Bin is enabled.
+  ///
+  /// In en, this message translates to:
+  /// **'You can restore the file later from the Recycle Bin.'**
+  String get localFileRecycleBinHint;
+
+  /// Destructive warning when permanent delete is selected.
+  ///
+  /// In en, this message translates to:
+  /// **'This will permanently delete the file from disk and cannot be undone.'**
+  String get localFilePermanentDeleteWarning;
+
+  /// Confirm button label for moving to Trash.
+  ///
+  /// In en, this message translates to:
+  /// **'Move to Trash'**
+  String get localFileConfirmTrash;
+
+  /// Confirm button label for moving to Recycle Bin.
+  ///
+  /// In en, this message translates to:
+  /// **'Move to Recycle Bin'**
+  String get localFileConfirmRecycleBin;
+
+  /// Confirm button label for permanent deletion.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete Permanently'**
+  String get localFileConfirmDeletePermanently;
+
+  /// SnackBar message after moving a track file to Trash.
+  ///
+  /// In en, this message translates to:
+  /// **'Moved \"{title}\" to Trash'**
+  String localFileTrashed(String title);
+
+  /// SnackBar message after moving a track file to Recycle Bin.
+  ///
+  /// In en, this message translates to:
+  /// **'Moved \"{title}\" to Recycle Bin'**
+  String localFileRecycled(String title);
+
+  /// SnackBar message after permanently deleting a track file.
+  ///
+  /// In en, this message translates to:
+  /// **'Deleted \"{title}\" from disk'**
+  String localFileDeleted(String title);
+
+  /// SnackBar message when deleting a local file fails.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed to delete file: {error}'**
+  String localFileDeleteFailed(String error);
+
+  /// SnackBar message when querying local file metadata fails.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not inspect local file: {error}'**
+  String localFileInspectFailed(String error);
+
+  /// Confirmation dialog title for batch local file deletion.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete Local Files?'**
+  String get localFileBatchDeleteTitle;
+
+  /// Summary line in batch delete confirmation dialog.
+  ///
+  /// In en, this message translates to:
+  /// **'Ready to delete {count} local file(s) ({size}).'**
+  String localFileBatchDeleteSummary(int count, String size);
+
+  /// Skipped item count note in batch delete confirmation dialog.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} item(s) will be skipped (CUE, shared, remote, or missing).'**
+  String localFileBatchDeleteSkipped(int count);
+
+  /// SnackBar message when none of the selected tracks can be deleted safely.
+  ///
+  /// In en, this message translates to:
+  /// **'No deletable local files in the selection.'**
+  String get localFileBatchDeleteNone;
+
+  /// Progress dialog title while deleting selected local files.
+  ///
+  /// In en, this message translates to:
+  /// **'Deleting local files…'**
+  String get localFileBatchDeleting;
+
+  /// SnackBar summary after batch moving files to Trash.
+  ///
+  /// In en, this message translates to:
+  /// **'Moved {deleted} file(s) to Trash, skipped {skipped}.'**
+  String localFileBatchTrashedResult(int deleted, int skipped);
+
+  /// SnackBar summary after batch moving files to Recycle Bin.
+  ///
+  /// In en, this message translates to:
+  /// **'Moved {deleted} file(s) to Recycle Bin, skipped {skipped}.'**
+  String localFileBatchRecycledResult(int deleted, int skipped);
+
+  /// SnackBar summary after batch permanently deleting files.
+  ///
+  /// In en, this message translates to:
+  /// **'Deleted {deleted} file(s) from disk, skipped {skipped}.'**
+  String localFileBatchDeletedResult(int deleted, int skipped);
+
+  /// Action label to trigger a rescan of a folder's source.
+  ///
+  /// In en, this message translates to:
+  /// **'Rescan Source'**
+  String get localFileRescanSource;
+
+  /// SnackBar message when a folder source rescan starts.
+  ///
+  /// In en, this message translates to:
+  /// **'Rescan started for \"{name}\"'**
+  String localFileRescanStarted(String name);
+
+  /// SnackBar message when starting a folder source rescan fails.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed to rescan source: {error}'**
+  String localFileRescanFailed(String error);
+
+  /// Command palette action to reveal the currently playing local file.
+  ///
+  /// In en, this message translates to:
+  /// **'Show Current Track in File Manager'**
+  String get cmdPaletteShowCurrentTrackInFileManager;
+
+  /// Command palette action to jump to the currently playing track's library folder.
+  ///
+  /// In en, this message translates to:
+  /// **'Locate Current Track in Library Folder'**
+  String get cmdPaletteLocateCurrentTrackInFolder;
 }
 
 class _AppLocalizationsDelegate

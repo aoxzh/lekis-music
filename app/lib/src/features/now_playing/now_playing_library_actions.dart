@@ -10,6 +10,7 @@ import 'package:lekis/src/features/downloads/downloads_providers.dart';
 import 'package:lekis/src/features/library/album_detail_page.dart';
 import 'package:lekis/src/features/library/artist_detail_page.dart';
 import 'package:lekis/src/features/library/library_actions.dart';
+import 'package:lekis/src/features/library/local_file_actions.dart';
 import 'package:lekis/src/features/library/library_providers.dart'
     show artistIdForNameProvider;
 import 'package:lekis/src/features/library/widgets/artwork.dart';
@@ -60,12 +61,15 @@ enum _MoreAction {
   editArtwork,
   editLyrics,
   sources,
+  locateInLibraryFolder,
+  revealInFolder,
   copyInfo,
   copyLyrics,
   shareLyrics,
   lyricsEarlier,
   lyricsLater,
   lyricsReset,
+  deleteFromDisk,
 }
 
 List<String> nowPlayingArtistNames(TrackDto track) => {
@@ -407,6 +411,24 @@ class _MoreButton extends ConsumerWidget {
               trackId: track.id,
               trackTitle: track.title,
             );
+          case _MoreAction.locateInLibraryFolder:
+            unawaited(
+              locateTrackInLibraryFolder(
+                context,
+                ref,
+                trackRowFromTrackDto(track),
+              ),
+            );
+          case _MoreAction.revealInFolder:
+            unawaited(revealLocalTrack(context, ref, track.id));
+          case _MoreAction.deleteFromDisk:
+            unawaited(
+              deleteLocalTrackFileFlow(
+                context,
+                ref,
+                trackRowFromTrackDto(track),
+              ),
+            );
           case _MoreAction.copyInfo:
             unawaited(_copyInfo(context));
           case _MoreAction.copyLyrics:
@@ -515,6 +537,24 @@ class _MoreButton extends ConsumerWidget {
           Icons.storage_rounded,
           context.l10n.arb.nowPlayingViewSources,
         ),
+        if (!pluginTrack && track.id > 0)
+          LekisMenuAction(
+            _MoreAction.locateInLibraryFolder,
+            Icons.drive_file_move_outlined,
+            context.l10n.arb.localFileLocateInLibraryFolder,
+          ),
+        if (!pluginTrack &&
+            track.id > 0 &&
+            track.isLocal &&
+            ref.read(localFileGatewayProvider).canReveal)
+          LekisMenuAction(
+            _MoreAction.revealInFolder,
+            Icons.folder_open_rounded,
+            revealFileMenuLabel(
+              context,
+              gateway: ref.read(localFileGatewayProvider),
+            ),
+          ),
         LekisMenuAction(
           _MoreAction.copyInfo,
           Icons.copy_all_rounded,
@@ -546,6 +586,14 @@ class _MoreButton extends ConsumerWidget {
           Icons.restart_alt_rounded,
           context.l10n.arb.nowPlayingResetLyricsOffset,
         ),
+        if (!pluginTrack && track.id > 0 && track.isLocal)
+          LekisMenuAction(
+            _MoreAction.deleteFromDisk,
+            Icons.delete_forever_outlined,
+            context.l10n.arb.localFileDeleteFromDisk,
+            destructive: true,
+            startsGroup: true,
+          ),
       ],
     );
   }

@@ -227,15 +227,19 @@ enum _FolderHeaderAction {
   playNextSubtree,
   addDirectToQueue,
   addSubtreeToQueue,
+  revealFolder,
+  rescanSource,
 }
 
 enum _FolderRowAction {
   open,
+  revealFolder,
   playSubtree,
   playDirect,
   playNextSubtree,
   addDirectToQueue,
   addSubtreeToQueue,
+  rescanSource,
 }
 
 class _FolderHeaderActions extends ConsumerWidget {
@@ -299,39 +303,66 @@ class _FolderHeaderActions extends ConsumerWidget {
           ),
           tooltip: arb.libraryMoreActionsFor(location.name),
           compact: true,
-          actions: () => [
-            LekisMenuAction(
-              _FolderHeaderAction.playSubtree,
-              Icons.play_arrow_rounded,
-              arb.folderPlayWithSubfolders,
-              enabled: hasSubtreeTracks,
-            ),
-            if (hasDirectTracks && hasSubfolders)
+          actions: () {
+            final fileGateway = ref.read(localFileGatewayProvider);
+            final sources =
+                ref.read(sourcesProvider).value ?? const <SourceConfigDto>[];
+            SourceConfigDto? source;
+            for (final s in sources) {
+              if (s.id?.toInt() == location.sourceId) {
+                source = s;
+                break;
+              }
+            }
+            final canReveal =
+                fileGateway.canReveal && source?.kind == SourceKindDto.local;
+            return [
               LekisMenuAction(
-                _FolderHeaderAction.playDirect,
-                Icons.playlist_play_rounded,
-                arb.folderPlayFolderOnly,
+                _FolderHeaderAction.playSubtree,
+                Icons.play_arrow_rounded,
+                arb.folderPlayWithSubfolders,
+                enabled: hasSubtreeTracks,
               ),
-            LekisMenuAction(
-              _FolderHeaderAction.playNextSubtree,
-              Icons.queue_play_next_rounded,
-              arb.folderPlayNextWithSubfolders,
-              startsGroup: true,
-              enabled: hasSubtreeTracks,
-            ),
-            if (hasDirectTracks)
+              if (hasDirectTracks && hasSubfolders)
+                LekisMenuAction(
+                  _FolderHeaderAction.playDirect,
+                  Icons.playlist_play_rounded,
+                  arb.folderPlayFolderOnly,
+                ),
               LekisMenuAction(
-                _FolderHeaderAction.addDirectToQueue,
-                Icons.add_to_queue_rounded,
-                arb.folderAddToQueue,
+                _FolderHeaderAction.playNextSubtree,
+                Icons.queue_play_next_rounded,
+                arb.folderPlayNextWithSubfolders,
+                startsGroup: true,
+                enabled: hasSubtreeTracks,
               ),
-            LekisMenuAction(
-              _FolderHeaderAction.addSubtreeToQueue,
-              Icons.playlist_add_rounded,
-              arb.folderAddWithSubfoldersToQueue,
-              enabled: hasSubtreeTracks,
-            ),
-          ],
+              if (hasDirectTracks)
+                LekisMenuAction(
+                  _FolderHeaderAction.addDirectToQueue,
+                  Icons.add_to_queue_rounded,
+                  arb.folderAddToQueue,
+                ),
+              LekisMenuAction(
+                _FolderHeaderAction.addSubtreeToQueue,
+                Icons.playlist_add_rounded,
+                arb.folderAddWithSubfoldersToQueue,
+                enabled: hasSubtreeTracks,
+              ),
+              if (canReveal)
+                LekisMenuAction(
+                  _FolderHeaderAction.revealFolder,
+                  Icons.folder_open_outlined,
+                  revealFolderMenuLabel(context, gateway: fileGateway),
+                  startsGroup: true,
+                ),
+              LekisMenuAction(
+                _FolderHeaderAction.rescanSource,
+                Icons.refresh_rounded,
+                arb.localFileRescanSource,
+                startsGroup: !canReveal,
+              ),
+            ];
+          },
           onSelected: (action) {
             switch (action) {
               case _FolderHeaderAction.playSubtree:
@@ -363,6 +394,24 @@ class _FolderHeaderActions extends ConsumerWidget {
                   ref,
                   subtreeContext,
                   where: QueuePlacement.end,
+                );
+              case _FolderHeaderAction.revealFolder:
+                unawaited(
+                  revealLocalFolder(
+                    context,
+                    ref,
+                    location.sourceId,
+                    location.path,
+                  ),
+                );
+              case _FolderHeaderAction.rescanSource:
+                unawaited(
+                  rescanFolderSource(
+                    context,
+                    ref,
+                    location.sourceId,
+                    location.sourceName,
+                  ),
                 );
             }
           },
@@ -497,12 +546,32 @@ class _FolderRow extends ConsumerWidget {
                   actions: () {
                     final arb = context.l10n.arb;
                     final hasTracks = count > 0;
+                    final fileGateway = ref.read(localFileGatewayProvider);
+                    final sources =
+                        ref.read(sourcesProvider).value ??
+                        const <SourceConfigDto>[];
+                    SourceConfigDto? source;
+                    for (final s in sources) {
+                      if (s.id?.toInt() == sourceId) {
+                        source = s;
+                        break;
+                      }
+                    }
+                    final canReveal =
+                        fileGateway.canReveal &&
+                        source?.kind == SourceKindDto.local;
                     return [
                       LekisMenuAction(
                         _FolderRowAction.open,
                         Icons.folder_open_rounded,
                         arb.libraryOpenFolder,
                       ),
+                      if (canReveal)
+                        LekisMenuAction(
+                          _FolderRowAction.revealFolder,
+                          Icons.folder_open_outlined,
+                          revealFolderMenuLabel(context, gateway: fileGateway),
+                        ),
                       LekisMenuAction(
                         _FolderRowAction.playSubtree,
                         Icons.play_arrow_rounded,
@@ -535,6 +604,12 @@ class _FolderRow extends ConsumerWidget {
                         arb.folderAddWithSubfoldersToQueue,
                         enabled: hasTracks,
                       ),
+                      LekisMenuAction(
+                        _FolderRowAction.rescanSource,
+                        Icons.refresh_rounded,
+                        arb.localFileRescanSource,
+                        startsGroup: true,
+                      ),
                     ];
                   },
                   onSelected: (action) {
@@ -549,6 +624,14 @@ class _FolderRow extends ConsumerWidget {
                     switch (action) {
                       case _FolderRowAction.open:
                         onTap();
+                      case _FolderRowAction.revealFolder:
+                        unawaited(
+                          revealLocalFolder(context, ref, sourceId, path),
+                        );
+                      case _FolderRowAction.rescanSource:
+                        unawaited(
+                          rescanFolderSource(context, ref, sourceId, name),
+                        );
                       case _FolderRowAction.playSubtree:
                         _playFolderSubtree(context, ref, sourceId, path);
                       case _FolderRowAction.playDirect:

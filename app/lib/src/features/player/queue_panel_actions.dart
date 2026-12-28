@@ -388,6 +388,10 @@ extension _QueuePanelActions on _QueuePanelState {
     final length = ref.read(playbackProvider).queueLength;
     final loved = ref.read(lovedOverridesProvider)[row.id] ?? row.loved;
     final downloadState = ref.read(downloadStateProvider(row.id));
+    final fileGateway = ref.read(localFileGatewayProvider);
+    final canLocate = row.id > 0;
+    final canReveal = canLocate && row.isLocal && fileGateway.canReveal;
+    final canDeleteFile = canLocate && row.isLocal;
     final messenger = ScaffoldMessenger.of(context);
     final l10n = context.l10n;
     final actions = [
@@ -428,6 +432,19 @@ extension _QueuePanelActions on _QueuePanelState {
           OfflineStateDto.downloading => Icons.close_rounded,
           OfflineStateDto.queued => Icons.download_rounded,
         }, downloadMenuLabel(downloadState)),
+      if (canLocate)
+        LekisMenuAction(
+          _QueueRowAction.locateInLibraryFolder,
+          Icons.drive_file_move_outlined,
+          l10n.arb.localFileLocateInLibraryFolder,
+          startsGroup: true,
+        ),
+      if (canReveal)
+        LekisMenuAction(
+          _QueueRowAction.revealInFolder,
+          Icons.folder_open_rounded,
+          revealFileMenuLabel(context, gateway: fileGateway),
+        ),
       LekisMenuAction(
         _QueueRowAction.up,
         Icons.keyboard_arrow_up_rounded,
@@ -460,6 +477,13 @@ extension _QueuePanelActions on _QueuePanelState {
         destructive: true,
         startsGroup: true,
       ),
+      if (canDeleteFile)
+        LekisMenuAction(
+          _QueueRowAction.deleteFromDisk,
+          Icons.delete_forever_outlined,
+          l10n.arb.localFileDeleteFromDisk,
+          destructive: true,
+        ),
     ];
     final action = pointer == null
         ? await showLekisActionList(
@@ -498,6 +522,12 @@ extension _QueuePanelActions on _QueuePanelState {
         );
       case _QueueRowAction.download:
         await runDownloadMenuAction(context, ref, row.id, downloadState);
+      case _QueueRowAction.locateInLibraryFolder:
+        await locateTrackInLibraryFolder(context, ref, row);
+      case _QueueRowAction.revealInFolder:
+        await revealLocalTrack(context, ref, row.id);
+      case _QueueRowAction.deleteFromDisk:
+        await deleteLocalTrackFileFlow(context, ref, row);
       case _QueueRowAction.remove:
         remove();
       case _QueueRowAction.up ||

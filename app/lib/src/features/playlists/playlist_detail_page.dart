@@ -107,7 +107,7 @@ class _PlaylistDetailViewState extends ConsumerState<PlaylistDetailView> {
     await _run(() async {
       await core.movePlaylistItem(
         playlistId: playlist.id,
-        positionKey: entry.positionKey,
+        positionKey: entry.itemUid,
         beforeKey: before,
         afterKey: after,
       );
@@ -137,7 +137,7 @@ class _PlaylistDetailViewState extends ConsumerState<PlaylistDetailView> {
     await _run(() async {
       await core.movePlaylistItem(
         playlistId: playlist.id,
-        positionKey: moved.positionKey,
+        positionKey: moved.itemUid,
         beforeKey: before,
         afterKey: after,
       );
@@ -149,7 +149,7 @@ class _PlaylistDetailViewState extends ConsumerState<PlaylistDetailView> {
     await _run(() async {
       await core.removeFromPlaylist(
         playlistId: playlist.id,
-        positionKey: entry.positionKey,
+        positionKey: entry.itemUid,
         expectedTrackUid: entry.trackUid,
       );
       _refresh();
@@ -387,7 +387,7 @@ class _StaticPlaylistBodyState extends ConsumerState<_StaticPlaylistBody> {
         try {
           await core.removeFromPlaylist(
             playlistId: playlist.id,
-            positionKey: entry.positionKey,
+            positionKey: entry.itemUid,
             expectedTrackUid: entry.trackUid,
           );
           removed++;
@@ -427,10 +427,10 @@ class _StaticPlaylistBodyState extends ConsumerState<_StaticPlaylistBody> {
         offset: 0,
         limit: 1,
       );
-      if (first.isEmpty || first.first.positionKey == entry.positionKey) return;
+      if (first.isEmpty || first.first.itemUid == entry.itemUid) return;
       await core.movePlaylistItem(
         playlistId: widget.playlist.id,
-        positionKey: entry.positionKey,
+        positionKey: entry.itemUid,
         afterKey: first.first.positionKey,
       );
       if (!mounted) return;
@@ -446,7 +446,7 @@ class _StaticPlaylistBodyState extends ConsumerState<_StaticPlaylistBody> {
     try {
       await core.movePlaylistItem(
         playlistId: widget.playlist.id,
-        positionKey: entry.positionKey,
+        positionKey: entry.itemUid,
       );
       if (!mounted) return;
       ref.invalidate(playlistEntriesProvider(widget.playlist.id));

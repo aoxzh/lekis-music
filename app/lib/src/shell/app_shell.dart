@@ -172,9 +172,6 @@ class _AppShellState extends ConsumerState<AppShell> {
     final current = ref.watch(activeDestinationProvider);
     final subBack = ref.watch(tabSubBackProvider);
     _mountedTabs.add(current);
-    final tabCanPop =
-        (_navigatorKeys[current.index].currentState?.canPop() ?? false) ||
-        subBack.canPop(current);
 
     final tabs = KeyedSubtree(
       key: _tabsKey,
@@ -217,7 +214,7 @@ class _AppShellState extends ConsumerState<AppShell> {
             (_navigatorKeys[current.index].currentState?.canPop() ?? false) ||
             subBack.canPop(current);
         return PopScope<Object?>(
-          canPop: current == LekisDestination.home && !canPopNow && !tabCanPop,
+          canPop: current == LekisDestination.home && !canPopNow,
           onPopInvokedWithResult: _onSystemBack,
           child: child!,
         );

@@ -8169,4 +8169,172 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get settingsListDensityCompact => 'コンパクト';
+
+  @override
+  String get localFileShowInExplorer => 'エクスプローラーで表示';
+
+  @override
+  String get localFileRevealInFinder => 'Finder で表示';
+
+  @override
+  String get localFileShowInFileManager => 'ファイルマネージャーで表示';
+
+  @override
+  String get localFileShowFolderInExplorer => 'エクスプローラーでフォルダを表示';
+
+  @override
+  String get localFileRevealFolderInFinder => 'Finder でフォルダを表示';
+
+  @override
+  String get localFileShowFolderInFileManager => 'ファイルマネージャーでフォルダを表示';
+
+  @override
+  String get localFileLocateInLibraryFolder => 'ライブラリフォルダで表示';
+
+  @override
+  String get localFileDeleteFromDisk => 'ディスクからファイルを削除…';
+
+  @override
+  String get localFileBatchDelete => 'ローカルファイルを削除…';
+
+  @override
+  String get localFileMissingOnDisk => 'ディスク上にファイルが見つかりません';
+
+  @override
+  String get localFileRevealFailed => 'ファイルマネージャーを開けませんでした';
+
+  @override
+  String get localFileFolderNotFound => 'ライブラリ内でこの曲のフォルダが見つかりません';
+
+  @override
+  String get localFileNotLocal => 'ディスクから削除できるのはローカルファイルのみです';
+
+  @override
+  String get localFileDeleteBlockedTitle => 'このファイルは削除できません';
+
+  @override
+  String get localFileDeleteBlockedCue =>
+      'この曲は CUE ディスクイメージに含まれています。削除するとアルバム全体と他の曲に影響します。';
+
+  @override
+  String localFileDeleteBlockedShared(int count) {
+    return 'この音声ファイルは $count 件の曲で共有されているため、削除できません。';
+  }
+
+  @override
+  String get localFileDeleteBlockedGeneric => '現在このファイルを安全に削除できません。';
+
+  @override
+  String get localFileDeleteTitle => 'ローカルファイルを削除しますか？';
+
+  @override
+  String localFileDeleteOtherSourcesNote(int count) {
+    return 'このローカルコピーのみが削除されます。ライブラリ内に他に $count 件のソースが残ります。';
+  }
+
+  @override
+  String get localFileDeleteNowPlayingNote => 'この曲は現在再生中です。削除すると次の曲へ進むか停止します。';
+
+  @override
+  String get localFileMoveToTrash => 'ゴミ箱に移動';
+
+  @override
+  String get localFileMoveToRecycleBin => 'ごみ箱に移動';
+
+  @override
+  String get localFileTrashHint => 'あとでシステムのゴミ箱から復元できます。';
+
+  @override
+  String get localFileRecycleBinHint => 'あとでごみ箱から復元できます。';
+
+  @override
+  String get localFilePermanentDeleteWarning =>
+      'この操作はディスクからファイルを完全に削除し、元に戻せません。';
+
+  @override
+  String get localFileConfirmTrash => 'ゴミ箱に移動';
+
+  @override
+  String get localFileConfirmRecycleBin => 'ごみ箱に移動';
+
+  @override
+  String get localFileConfirmDeletePermanently => '完全に削除';
+
+  @override
+  String localFileTrashed(String title) {
+    return '「$title」をゴミ箱に移動しました';
+  }
+
+  @override
+  String localFileRecycled(String title) {
+    return '「$title」をごみ箱に移動しました';
+  }
+
+  @override
+  String localFileDeleted(String title) {
+    return '「$title」をディスクから削除しました';
+  }
+
+  @override
+  String localFileDeleteFailed(String error) {
+    return 'ファイルの削除に失敗しました: $error';
+  }
+
+  @override
+  String localFileInspectFailed(String error) {
+    return 'ローカルファイル情報を取得できませんでした: $error';
+  }
+
+  @override
+  String get localFileBatchDeleteTitle => 'ローカルファイルを削除しますか？';
+
+  @override
+  String localFileBatchDeleteSummary(int count, String size) {
+    return '$count 件のローカルファイル（$size）を削除します。';
+  }
+
+  @override
+  String localFileBatchDeleteSkipped(int count) {
+    return '$count 件をスキップします（CUE、共有ファイル、リモート、または見つからないファイル）。';
+  }
+
+  @override
+  String get localFileBatchDeleteNone => '選択項目に安全に削除できるローカルファイルがありません。';
+
+  @override
+  String get localFileBatchDeleting => 'ローカルファイルを削除中…';
+
+  @override
+  String localFileBatchTrashedResult(int deleted, int skipped) {
+    return '$deleted 件をゴミ箱に移動し、$skipped 件をスキップしました。';
+  }
+
+  @override
+  String localFileBatchRecycledResult(int deleted, int skipped) {
+    return '$deleted 件をごみ箱に移動し、$skipped 件をスキップしました。';
+  }
+
+  @override
+  String localFileBatchDeletedResult(int deleted, int skipped) {
+    return '$deleted 件をディスクから完全に削除し、$skipped 件をスキップしました。';
+  }
+
+  @override
+  String get localFileRescanSource => 'ソースを再スキャン';
+
+  @override
+  String localFileRescanStarted(String name) {
+    return '「$name」の再スキャンを開始しました';
+  }
+
+  @override
+  String localFileRescanFailed(String error) {
+    return 'ソースの再スキャンに失敗しました: $error';
+  }
+
+  @override
+  String get cmdPaletteShowCurrentTrackInFileManager => '現在の曲をファイルマネージャーで表示';
+
+  @override
+  String get cmdPaletteLocateCurrentTrackInFolder => '現在の曲をライブラリフォルダで表示';
 }

@@ -5535,5 +5535,271 @@
   "settingsListDensityCompact": "Compact",
   "@settingsListDensityCompact": {
     "description": "Denser compact list row density option."
+  },
+  "localFileShowInExplorer": "Show in Explorer",
+  "@localFileShowInExplorer": {
+    "description": "Action label to reveal a local audio file in Windows Explorer."
+  },
+  "localFileRevealInFinder": "Reveal in Finder",
+  "@localFileRevealInFinder": {
+    "description": "Action label to reveal a local audio file in macOS Finder."
+  },
+  "localFileShowInFileManager": "Show in File Manager",
+  "@localFileShowInFileManager": {
+    "description": "Action label to reveal a local audio file in the system file manager."
+  },
+  "localFileShowFolderInExplorer": "Show Folder in Explorer",
+  "@localFileShowFolderInExplorer": {
+    "description": "Action label to open a library folder in Windows Explorer."
+  },
+  "localFileRevealFolderInFinder": "Reveal Folder in Finder",
+  "@localFileRevealFolderInFinder": {
+    "description": "Action label to open a library folder in macOS Finder."
+  },
+  "localFileShowFolderInFileManager": "Show Folder in File Manager",
+  "@localFileShowFolderInFileManager": {
+    "description": "Action label to open a library folder in the system file manager."
+  },
+  "localFileLocateInLibraryFolder": "Locate in Library Folder",
+  "@localFileLocateInLibraryFolder": {
+    "description": "Action label to jump to the track's parent folder inside Library -> Folders."
+  },
+  "localFileDeleteFromDisk": "Delete File from Disk…",
+  "@localFileDeleteFromDisk": {
+    "description": "Destructive menu action to delete a local audio file from disk."
+  },
+  "localFileBatchDelete": "Delete Local Files…",
+  "@localFileBatchDelete": {
+    "description": "Multi-select toolbar button to delete selected local audio files."
+  },
+  "localFileMissingOnDisk": "File not found on disk",
+  "@localFileMissingOnDisk": {
+    "description": "SnackBar message shown when attempting to reveal a missing local file."
+  },
+  "localFileRevealFailed": "Could not open the file manager",
+  "@localFileRevealFailed": {
+    "description": "SnackBar message shown when revealing a file or folder fails."
+  },
+  "localFileFolderNotFound": "Could not find this track's folder in the library",
+  "@localFileFolderNotFound": {
+    "description": "SnackBar message shown when a track's folder cannot be resolved."
+  },
+  "localFileNotLocal": "Only local files can be deleted from disk",
+  "@localFileNotLocal": {
+    "description": "SnackBar message shown when trying to delete a non-local track file."
+  },
+  "localFileDeleteBlockedTitle": "Cannot Delete This File",
+  "@localFileDeleteBlockedTitle": {
+    "description": "Dialog title shown when deleting a local file is blocked for safety."
+  },
+  "localFileDeleteBlockedCue": "This track comes from a CUE disc image. Deleting it would affect the whole album image and other tracks.",
+  "@localFileDeleteBlockedCue": {
+    "description": "Explanation shown when deletion is blocked because the track is part of a CUE sheet."
+  },
+  "localFileDeleteBlockedShared": "This audio file is shared by {count} tracks. Remove the split references before deleting.",
+  "@localFileDeleteBlockedShared": {
+    "description": "Explanation shown when deletion is blocked because multiple tracks reference the same file.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "localFileDeleteBlockedGeneric": "This file cannot be deleted safely right now.",
+  "@localFileDeleteBlockedGeneric": {
+    "description": "Fallback explanation shown when deletion is blocked for safety."
+  },
+  "localFileDeleteTitle": "Delete Local File?",
+  "@localFileDeleteTitle": {
+    "description": "Confirmation dialog title for deleting a single local audio file."
+  },
+  "localFileDeleteOtherSourcesNote": "Only this local file copy will be deleted. {count} other source(s) remain in your library.",
+  "@localFileDeleteOtherSourcesNote": {
+    "description": "Note explaining that other sources for the same unified track remain.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "localFileDeleteNowPlayingNote": "This track is currently playing. Playback will advance or stop.",
+  "@localFileDeleteNowPlayingNote": {
+    "description": "Note warning that deleting the currently playing track advances or stops playback."
+  },
+  "localFileMoveToTrash": "Move to Trash",
+  "@localFileMoveToTrash": {
+    "description": "Toggle label to move deleted file to OS Trash (macOS/Linux)."
+  },
+  "localFileMoveToRecycleBin": "Move to Recycle Bin",
+  "@localFileMoveToRecycleBin": {
+    "description": "Toggle label to move deleted file to Windows Recycle Bin."
+  },
+  "localFileTrashHint": "You can restore the file later from the system Trash.",
+  "@localFileTrashHint": {
+    "description": "Helper text when Move to Trash is enabled."
+  },
+  "localFileRecycleBinHint": "You can restore the file later from the Recycle Bin.",
+  "@localFileRecycleBinHint": {
+    "description": "Helper text when Move to Recycle Bin is enabled."
+  },
+  "localFilePermanentDeleteWarning": "This will permanently delete the file from disk and cannot be undone.",
+  "@localFilePermanentDeleteWarning": {
+    "description": "Destructive warning when permanent delete is selected."
+  },
+  "localFileConfirmTrash": "Move to Trash",
+  "@localFileConfirmTrash": {
+    "description": "Confirm button label for moving to Trash."
+  },
+  "localFileConfirmRecycleBin": "Move to Recycle Bin",
+  "@localFileConfirmRecycleBin": {
+    "description": "Confirm button label for moving to Recycle Bin."
+  },
+  "localFileConfirmDeletePermanently": "Delete Permanently",
+  "@localFileConfirmDeletePermanently": {
+    "description": "Confirm button label for permanent deletion."
+  },
+  "localFileTrashed": "Moved \"{title}\" to Trash",
+  "@localFileTrashed": {
+    "description": "SnackBar message after moving a track file to Trash.",
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "localFileRecycled": "Moved \"{title}\" to Recycle Bin",
+  "@localFileRecycled": {
+    "description": "SnackBar message after moving a track file to Recycle Bin.",
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "localFileDeleted": "Deleted \"{title}\" from disk",
+  "@localFileDeleted": {
+    "description": "SnackBar message after permanently deleting a track file.",
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "localFileDeleteFailed": "Failed to delete file: {error}",
+  "@localFileDeleteFailed": {
+    "description": "SnackBar message when deleting a local file fails.",
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "localFileInspectFailed": "Could not inspect local file: {error}",
+  "@localFileInspectFailed": {
+    "description": "SnackBar message when querying local file metadata fails.",
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "localFileBatchDeleteTitle": "Delete Local Files?",
+  "@localFileBatchDeleteTitle": {
+    "description": "Confirmation dialog title for batch local file deletion."
+  },
+  "localFileBatchDeleteSummary": "Ready to delete {count} local file(s) ({size}).",
+  "@localFileBatchDeleteSummary": {
+    "description": "Summary line in batch delete confirmation dialog.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "localFileBatchDeleteSkipped": "{count} item(s) will be skipped (CUE, shared, remote, or missing).",
+  "@localFileBatchDeleteSkipped": {
+    "description": "Skipped item count note in batch delete confirmation dialog.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "localFileBatchDeleteNone": "No deletable local files in the selection.",
+  "@localFileBatchDeleteNone": {
+    "description": "SnackBar message when none of the selected tracks can be deleted safely."
+  },
+  "localFileBatchDeleting": "Deleting local files…",
+  "@localFileBatchDeleting": {
+    "description": "Progress dialog title while deleting selected local files."
+  },
+  "localFileBatchTrashedResult": "Moved {deleted} file(s) to Trash, skipped {skipped}.",
+  "@localFileBatchTrashedResult": {
+    "description": "SnackBar summary after batch moving files to Trash.",
+    "placeholders": {
+      "deleted": {
+        "type": "int"
+      },
+      "skipped": {
+        "type": "int"
+      }
+    }
+  },
+  "localFileBatchRecycledResult": "Moved {deleted} file(s) to Recycle Bin, skipped {skipped}.",
+  "@localFileBatchRecycledResult": {
+    "description": "SnackBar summary after batch moving files to Recycle Bin.",
+    "placeholders": {
+      "deleted": {
+        "type": "int"
+      },
+      "skipped": {
+        "type": "int"
+      }
+    }
+  },
+  "localFileBatchDeletedResult": "Deleted {deleted} file(s) from disk, skipped {skipped}.",
+  "@localFileBatchDeletedResult": {
+    "description": "SnackBar summary after batch permanently deleting files.",
+    "placeholders": {
+      "deleted": {
+        "type": "int"
+      },
+      "skipped": {
+        "type": "int"
+      }
+    }
+  },
+  "localFileRescanSource": "Rescan Source",
+  "@localFileRescanSource": {
+    "description": "Action label to trigger a rescan of a folder's source."
+  },
+  "localFileRescanStarted": "Rescan started for \"{name}\"",
+  "@localFileRescanStarted": {
+    "description": "SnackBar message when a folder source rescan starts.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "localFileRescanFailed": "Failed to rescan source: {error}",
+  "@localFileRescanFailed": {
+    "description": "SnackBar message when starting a folder source rescan fails.",
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "cmdPaletteShowCurrentTrackInFileManager": "Show Current Track in File Manager",
+  "@cmdPaletteShowCurrentTrackInFileManager": {
+    "description": "Command palette action to reveal the currently playing local file."
+  },
+  "cmdPaletteLocateCurrentTrackInFolder": "Locate Current Track in Library Folder",
+  "@cmdPaletteLocateCurrentTrackInFolder": {
+    "description": "Command palette action to jump to the currently playing track's library folder."
   }
 }

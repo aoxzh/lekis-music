@@ -192,11 +192,14 @@ enum _QueueRowAction {
   love,
   playlist,
   download,
+  locateInLibraryFolder,
+  revealInFolder,
   up,
   down,
   top,
   bottom,
   remove,
+  deleteFromDisk,
 }
 
 enum _QueueHeaderAction {

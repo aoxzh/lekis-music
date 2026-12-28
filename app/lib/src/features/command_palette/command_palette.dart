@@ -14,6 +14,7 @@ import 'package:lekis/src/bridge/dto.dart';
 import 'package:lekis/src/features/car_mode/car_mode_page.dart';
 import 'package:lekis/src/features/library/album_detail_page.dart';
 import 'package:lekis/src/features/library/artist_detail_page.dart';
+import 'package:lekis/src/features/library/local_file_actions.dart';
 import 'package:lekis/src/features/now_playing/fullscreen_stage_page.dart';
 import 'package:lekis/src/features/now_playing/now_playing_style.dart';
 import 'package:lekis/src/features/now_playing/playback_tools_sheet.dart';
@@ -132,6 +133,8 @@ class _CommandPaletteDialogState extends ConsumerState<_CommandPaletteDialog> {
 
   List<_PaletteEntry> _buildEntries() {
     final playback = ref.read(playbackProvider);
+    final currentTrack = ref.read(currentTrackProvider).value;
+    final fileGateway = ref.read(localFileGatewayProvider);
     final actions = ref.read(playerActionsProvider);
     final styleNotifier = ref.read(nowPlayingStyleProvider.notifier);
     final isMac = defaultTargetPlatform == TargetPlatform.macOS;
@@ -246,6 +249,43 @@ class _CommandPaletteDialogState extends ConsumerState<_CommandPaletteDialog> {
         keywords: 'car mode auto driving 车载 驾驶',
         onRun: (ctx) => Navigator.of(ctx).push(CarModePage.route()),
       ),
+      if (currentTrack != null && currentTrack.id > 0)
+        _PaletteEntry(
+          kind: _PaletteKind.action,
+          icon: Icons.drive_file_move_outlined,
+          title: L10n.arb.cmdPaletteLocateCurrentTrackInFolder,
+          keywords: 'locate folder library directory 定位 文件夹 目录',
+          onRun: (ctx) => locateTrackInLibraryFolderWithContainer(
+            ctx,
+            ProviderScope.containerOf(ctx, listen: false),
+            TrackRowDto(
+              id: currentTrack.id,
+              title: currentTrack.title,
+              artistLine: currentTrack.artists.join(' / '),
+              albumTitle: currentTrack.albumTitle,
+              durationMs: currentTrack.durationMs,
+              artworkId: currentTrack.artworkId,
+              qualityBadge: currentTrack.qualityBadge,
+              loved: currentTrack.loved,
+              isLocal: currentTrack.isLocal,
+            ),
+          ),
+        ),
+      if (currentTrack != null &&
+          currentTrack.id > 0 &&
+          currentTrack.isLocal &&
+          fileGateway.canReveal)
+        _PaletteEntry(
+          kind: _PaletteKind.action,
+          icon: Icons.folder_open_rounded,
+          title: L10n.arb.cmdPaletteShowCurrentTrackInFileManager,
+          keywords: 'reveal show explorer finder file manager 文件管理器 资源管理器 访达',
+          onRun: (ctx) => revealLocalTrackWithContainer(
+            ctx,
+            ProviderScope.containerOf(ctx, listen: false),
+            currentTrack.id,
+          ),
+        ),
       _PaletteEntry(
         kind: _PaletteKind.action,
         icon: Icons.keyboard_rounded,

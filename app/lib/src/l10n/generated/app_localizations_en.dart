@@ -8514,4 +8514,180 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsListDensityCompact => 'Compact';
+
+  @override
+  String get localFileShowInExplorer => 'Show in Explorer';
+
+  @override
+  String get localFileRevealInFinder => 'Reveal in Finder';
+
+  @override
+  String get localFileShowInFileManager => 'Show in File Manager';
+
+  @override
+  String get localFileShowFolderInExplorer => 'Show Folder in Explorer';
+
+  @override
+  String get localFileRevealFolderInFinder => 'Reveal Folder in Finder';
+
+  @override
+  String get localFileShowFolderInFileManager => 'Show Folder in File Manager';
+
+  @override
+  String get localFileLocateInLibraryFolder => 'Locate in Library Folder';
+
+  @override
+  String get localFileDeleteFromDisk => 'Delete File from Disk…';
+
+  @override
+  String get localFileBatchDelete => 'Delete Local Files…';
+
+  @override
+  String get localFileMissingOnDisk => 'File not found on disk';
+
+  @override
+  String get localFileRevealFailed => 'Could not open the file manager';
+
+  @override
+  String get localFileFolderNotFound =>
+      'Could not find this track\'s folder in the library';
+
+  @override
+  String get localFileNotLocal => 'Only local files can be deleted from disk';
+
+  @override
+  String get localFileDeleteBlockedTitle => 'Cannot Delete This File';
+
+  @override
+  String get localFileDeleteBlockedCue =>
+      'This track comes from a CUE disc image. Deleting it would affect the whole album image and other tracks.';
+
+  @override
+  String localFileDeleteBlockedShared(int count) {
+    return 'This audio file is shared by $count tracks. Remove the split references before deleting.';
+  }
+
+  @override
+  String get localFileDeleteBlockedGeneric =>
+      'This file cannot be deleted safely right now.';
+
+  @override
+  String get localFileDeleteTitle => 'Delete Local File?';
+
+  @override
+  String localFileDeleteOtherSourcesNote(int count) {
+    return 'Only this local file copy will be deleted. $count other source(s) remain in your library.';
+  }
+
+  @override
+  String get localFileDeleteNowPlayingNote =>
+      'This track is currently playing. Playback will advance or stop.';
+
+  @override
+  String get localFileMoveToTrash => 'Move to Trash';
+
+  @override
+  String get localFileMoveToRecycleBin => 'Move to Recycle Bin';
+
+  @override
+  String get localFileTrashHint =>
+      'You can restore the file later from the system Trash.';
+
+  @override
+  String get localFileRecycleBinHint =>
+      'You can restore the file later from the Recycle Bin.';
+
+  @override
+  String get localFilePermanentDeleteWarning =>
+      'This will permanently delete the file from disk and cannot be undone.';
+
+  @override
+  String get localFileConfirmTrash => 'Move to Trash';
+
+  @override
+  String get localFileConfirmRecycleBin => 'Move to Recycle Bin';
+
+  @override
+  String get localFileConfirmDeletePermanently => 'Delete Permanently';
+
+  @override
+  String localFileTrashed(String title) {
+    return 'Moved \"$title\" to Trash';
+  }
+
+  @override
+  String localFileRecycled(String title) {
+    return 'Moved \"$title\" to Recycle Bin';
+  }
+
+  @override
+  String localFileDeleted(String title) {
+    return 'Deleted \"$title\" from disk';
+  }
+
+  @override
+  String localFileDeleteFailed(String error) {
+    return 'Failed to delete file: $error';
+  }
+
+  @override
+  String localFileInspectFailed(String error) {
+    return 'Could not inspect local file: $error';
+  }
+
+  @override
+  String get localFileBatchDeleteTitle => 'Delete Local Files?';
+
+  @override
+  String localFileBatchDeleteSummary(int count, String size) {
+    return 'Ready to delete $count local file(s) ($size).';
+  }
+
+  @override
+  String localFileBatchDeleteSkipped(int count) {
+    return '$count item(s) will be skipped (CUE, shared, remote, or missing).';
+  }
+
+  @override
+  String get localFileBatchDeleteNone =>
+      'No deletable local files in the selection.';
+
+  @override
+  String get localFileBatchDeleting => 'Deleting local files…';
+
+  @override
+  String localFileBatchTrashedResult(int deleted, int skipped) {
+    return 'Moved $deleted file(s) to Trash, skipped $skipped.';
+  }
+
+  @override
+  String localFileBatchRecycledResult(int deleted, int skipped) {
+    return 'Moved $deleted file(s) to Recycle Bin, skipped $skipped.';
+  }
+
+  @override
+  String localFileBatchDeletedResult(int deleted, int skipped) {
+    return 'Deleted $deleted file(s) from disk, skipped $skipped.';
+  }
+
+  @override
+  String get localFileRescanSource => 'Rescan Source';
+
+  @override
+  String localFileRescanStarted(String name) {
+    return 'Rescan started for \"$name\"';
+  }
+
+  @override
+  String localFileRescanFailed(String error) {
+    return 'Failed to rescan source: $error';
+  }
+
+  @override
+  String get cmdPaletteShowCurrentTrackInFileManager =>
+      'Show Current Track in File Manager';
+
+  @override
+  String get cmdPaletteLocateCurrentTrackInFolder =>
+      'Locate Current Track in Library Folder';
 }

@@ -12,6 +12,7 @@ import 'package:lekis/src/features/downloads/download_status.dart';
 import 'package:lekis/src/features/downloads/downloads_providers.dart';
 import 'package:lekis/src/features/enrich/enrich_actions.dart';
 import 'package:lekis/src/features/library/artwork_actions.dart';
+import 'package:lekis/src/features/library/local_file_actions.dart';
 import 'package:lekis/src/features/library/tag_editor_dialog.dart';
 import 'package:lekis/src/features/library/music_export_dialog.dart';
 import 'package:lekis/src/features/library/track_sources_sheet.dart';
@@ -59,11 +60,14 @@ enum _TrackMenuAction {
   rate,
   editTags,
   exportMusic,
+  locateInLibraryFolder,
+  revealInFolder,
   enrich,
   artwork,
   sources,
   download,
   remove,
+  deleteFromDisk,
 }
 
 /// Album and audio-quality metadata shared identically by every track in a
@@ -349,6 +353,12 @@ class _TrackTileState extends ConsumerState<TrackTile> {
       switch (action) {
         case _TrackMenuAction.exportMusic:
           showMusicExport(context, trackId: track.id);
+        case _TrackMenuAction.locateInLibraryFolder:
+          unawaited(locateTrackInLibraryFolder(context, ref, track));
+        case _TrackMenuAction.revealInFolder:
+          unawaited(revealLocalTrack(context, ref, track.id));
+        case _TrackMenuAction.deleteFromDisk:
+          unawaited(deleteLocalTrackFileFlow(context, ref, track));
         case _TrackMenuAction.video:
           watchTrackVideo(context, trackId: track.id, pluginId: pluginId);
         case _TrackMenuAction.videoExternal:
@@ -443,6 +453,24 @@ class _TrackTileState extends ConsumerState<TrackTile> {
           Icons.drive_file_move_outline,
           context.l10n.arb.libraryExportMusicFile,
         ),
+      if (!onlinePlugin && track.id > 0)
+        LekisMenuAction(
+          _TrackMenuAction.locateInLibraryFolder,
+          Icons.folder_special_outlined,
+          context.l10n.arb.localFileLocateInLibraryFolder,
+        ),
+      if (!onlinePlugin &&
+          track.id > 0 &&
+          track.isLocal &&
+          ref.read(localFileGatewayProvider).canReveal)
+        LekisMenuAction(
+          _TrackMenuAction.revealInFolder,
+          Icons.folder_open_rounded,
+          revealFileMenuLabel(
+            context,
+            gateway: ref.read(localFileGatewayProvider),
+          ),
+        ),
       LekisMenuAction(
         _TrackMenuAction.enrich,
         Icons.auto_fix_high_rounded,
@@ -480,6 +508,14 @@ class _TrackTileState extends ConsumerState<TrackTile> {
           Icons.delete_outline_rounded,
           widget.removeLabel ?? context.l10n.arb.historyRemoveFromHistory,
           startsGroup: true,
+          destructive: true,
+        ),
+      if (!onlinePlugin && track.id > 0 && track.isLocal)
+        LekisMenuAction(
+          _TrackMenuAction.deleteFromDisk,
+          Icons.delete_forever_outlined,
+          context.l10n.arb.localFileDeleteFromDisk,
+          startsGroup: widget.onRemove == null,
           destructive: true,
         ),
     ];

@@ -7,6 +7,7 @@ import 'package:lekis/src/bridge/core_api.dart' as core;
 import 'package:lekis/src/bridge/dto.dart';
 import 'package:lekis/src/features/library/library_providers.dart'
     show LekisRefX;
+import 'package:lekis/src/features/library/local_file_actions.dart';
 import 'package:lekis/src/features/library/widgets/artwork.dart';
 import 'package:lekis/src/features/player/playback_session.dart';
 import 'package:lekis/src/features/player/player_providers.dart';
@@ -106,7 +107,14 @@ class QueueTabSwitcher extends StatelessWidget {
   }
 }
 
-enum _HistoryRowAction { playNext, addToQueue, addToPlaylist }
+enum _HistoryRowAction {
+  playNext,
+  addToQueue,
+  addToPlaylist,
+  locateInLibraryFolder,
+  revealInFolder,
+  deleteFromDisk,
+}
 
 /// Scrollable list of recently played tracks with tap-to-play and queue
 /// actions (`Play Next`, `Add to Queue`, `Add to Playlist`).
@@ -190,6 +198,12 @@ class QueueHistoryList extends ConsumerWidget {
                 trackId: row.id,
                 trackTitle: row.title,
               ),
+              onLocateInFolder: () =>
+                  unawaited(locateTrackInLibraryFolder(context, ref, row)),
+              onRevealInFolder: () =>
+                  unawaited(revealLocalTrack(context, ref, row.id)),
+              onDeleteFromDisk: () =>
+                  unawaited(deleteLocalTrackFileFlow(context, ref, row)),
             );
           },
         );
@@ -198,7 +212,7 @@ class QueueHistoryList extends ConsumerWidget {
   }
 }
 
-class _HistoryRow extends StatelessWidget {
+class _HistoryRow extends ConsumerWidget {
   const _HistoryRow({
     super.key,
     required this.row,
@@ -208,6 +222,9 @@ class _HistoryRow extends StatelessWidget {
     required this.onPlayNext,
     required this.onAddToQueue,
     required this.onAddToPlaylist,
+    required this.onLocateInFolder,
+    required this.onRevealInFolder,
+    required this.onDeleteFromDisk,
   });
 
   final TrackRowDto row;
@@ -217,26 +234,58 @@ class _HistoryRow extends StatelessWidget {
   final VoidCallback onPlayNext;
   final VoidCallback onAddToQueue;
   final VoidCallback onAddToPlaylist;
+  final VoidCallback onLocateInFolder;
+  final VoidCallback onRevealInFolder;
+  final VoidCallback onDeleteFromDisk;
 
-  List<LekisMenuAction<_HistoryRowAction>> _menuActions(BuildContext context) =>
-      [
+  List<LekisMenuAction<_HistoryRowAction>> _menuActions(
+    BuildContext context,
+    LocalFileGateway fileGateway,
+  ) {
+    final arb = context.l10n.arb;
+    final canLocate = row.id > 0;
+    final canReveal = canLocate && row.isLocal && fileGateway.canReveal;
+    final canDeleteFile = canLocate && row.isLocal;
+    return [
+      LekisMenuAction(
+        _HistoryRowAction.playNext,
+        Icons.queue_play_next_rounded,
+        QueueStrings.playNext,
+      ),
+      LekisMenuAction(
+        _HistoryRowAction.addToQueue,
+        Icons.add_to_queue_rounded,
+        QueueStrings.addToQueue,
+      ),
+      LekisMenuAction(
+        _HistoryRowAction.addToPlaylist,
+        Icons.playlist_add_rounded,
+        arb.playlistAddToPlaylist,
+        startsGroup: true,
+      ),
+      if (canLocate)
         LekisMenuAction(
-          _HistoryRowAction.playNext,
-          Icons.queue_play_next_rounded,
-          QueueStrings.playNext,
-        ),
-        LekisMenuAction(
-          _HistoryRowAction.addToQueue,
-          Icons.add_to_queue_rounded,
-          QueueStrings.addToQueue,
-        ),
-        LekisMenuAction(
-          _HistoryRowAction.addToPlaylist,
-          Icons.playlist_add_rounded,
-          context.l10n.arb.playlistAddToPlaylist,
+          _HistoryRowAction.locateInLibraryFolder,
+          Icons.drive_file_move_outlined,
+          arb.localFileLocateInLibraryFolder,
           startsGroup: true,
         ),
-      ];
+      if (canReveal)
+        LekisMenuAction(
+          _HistoryRowAction.revealInFolder,
+          Icons.folder_open_rounded,
+          revealFileMenuLabel(context, gateway: fileGateway),
+        ),
+      if (canDeleteFile)
+        LekisMenuAction(
+          _HistoryRowAction.deleteFromDisk,
+          Icons.delete_forever_outlined,
+          arb.localFileDeleteFromDisk,
+          destructive: true,
+          startsGroup: true,
+        ),
+    ];
+  }
 
   void _dispatch(_HistoryRowAction action) {
     switch (action) {
@@ -246,11 +295,21 @@ class _HistoryRow extends StatelessWidget {
         onAddToQueue();
       case _HistoryRowAction.addToPlaylist:
         onAddToPlaylist();
+      case _HistoryRowAction.locateInLibraryFolder:
+        onLocateInFolder();
+      case _HistoryRowAction.revealInFolder:
+        onRevealInFolder();
+      case _HistoryRowAction.deleteFromDisk:
+        onDeleteFromDisk();
     }
   }
 
-  Future<void> _openContextMenu(BuildContext context, Offset? pointer) async {
-    final actions = _menuActions(context);
+  Future<void> _openContextMenu(
+    BuildContext context,
+    WidgetRef ref,
+    Offset? pointer,
+  ) async {
+    final actions = _menuActions(context, ref.read(localFileGatewayProvider));
     final chosen = pointer != null
         ? await showLekisPointerMenu<_HistoryRowAction>(
             context,
@@ -282,7 +341,7 @@ class _HistoryRow extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final colors = context.lekisColors;
     final title = row.title.isEmpty
@@ -298,9 +357,9 @@ class _HistoryRow extends StatelessWidget {
         type: MaterialType.transparency,
         child: InkWell(
           onTap: onPlay,
-          onLongPress: () => unawaited(_openContextMenu(context, null)),
+          onLongPress: () => unawaited(_openContextMenu(context, ref, null)),
           onSecondaryTapUp: (event) =>
-              unawaited(_openContextMenu(context, event.globalPosition)),
+              unawaited(_openContextMenu(context, ref, event.globalPosition)),
           child: Container(
             margin: EdgeInsets.symmetric(
               horizontal: compact ? LekisSpacing.sm : LekisSpacing.sm,
@@ -371,7 +430,8 @@ class _HistoryRow extends StatelessWidget {
                   compact: true,
                   tooltip: context.l10n.arb.playerQueueHistoryActions,
                   onSelected: _dispatch,
-                  actions: () => _menuActions(context),
+                  actions: () =>
+                      _menuActions(context, ref.read(localFileGatewayProvider)),
                 ),
               ],
             ),
