@@ -2403,5 +2403,9 @@
   "historyRemovedTrack": "已从播放历史移除",
   "historyClearAll": "清空播放历史",
   "historyClearAllConfirm": "确定要清空全部播放历史吗？收藏、评分和歌单不会受到影响。",
-  "historyCleared": "已清空播放历史"
+  "historyCleared": "已清空播放历史",
+  "settingsListDensity": "列表密度",
+  "settingsListDensityHint": "调整曲目与播放队列的行间距，不缩小字体大小",
+  "settingsListDensityComfortable": "舒适",
+  "settingsListDensityCompact": "紧凑"
 }

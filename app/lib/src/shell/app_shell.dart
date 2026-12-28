@@ -15,6 +15,7 @@
 // GlobalKey so resizing / folding only re-arranges the chrome around it.
 
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -548,8 +549,7 @@ class _SidebarLayout extends ConsumerWidget {
     final sidePanel = context.widthClass >= WindowWidthClass.large;
     final paneLayout = ref.watch(paneLayoutProvider);
     final layoutNotifier = ref.read(paneLayoutProvider.notifier);
-    final sidePaneOpen =
-        sidePanel &&
+    final sidePaneRequested =
         ref.watch(desktopSidePaneProvider) != null &&
         ref.watch(
           playbackProvider.select((s) => s.hasTrack && s.trackId != null),
@@ -565,28 +565,51 @@ class _SidebarLayout extends ConsumerWidget {
       body: LayoutBuilder(
         builder: (context, constraints) {
           final mqPadding = MediaQuery.paddingOf(context);
+          final textScale = MediaQuery.textScalerOf(context).scale(14) / 14;
           final isRtl = Directionality.of(context) == TextDirection.rtl;
           final startInset = isRtl ? mqPadding.right : mqPadding.left;
           final endInset = isRtl ? mqPadding.left : mqPadding.right;
           final usableWidth = (constraints.maxWidth - startInset - endInset)
               .clamp(0.0, constraints.maxWidth)
               .toDouble();
+          final dockInline =
+              sidePanel &&
+              canDockContextPanelInline(
+                windowWidth: usableWidth,
+                sidebarWidth: paneLayout.sidebarWidth,
+                contextPanelWidth: paneLayout.contextPanelWidth,
+                textScale: textScale,
+              );
+          final sidePaneDocked = sidePaneRequested && dockInline;
+          final sidePaneOverlay = sidePaneRequested && !dockInline;
+
           final initialSidebar = clampSidebarWidth(
             paneLayout.sidebarWidth,
             windowWidth: usableWidth,
+            textScale: textScale,
           );
-          final contextPanelWidth = sidePaneOpen
+          final contextPanelWidth = sidePaneDocked
               ? clampContextPanelWidth(
                   paneLayout.contextPanelWidth,
                   windowWidth: usableWidth,
                   activeSidebarWidth: initialSidebar,
+                  textScale: textScale,
                 )
               : 0.0;
           final sidebarWidth = clampSidebarWidth(
             paneLayout.sidebarWidth,
             windowWidth: usableWidth,
             activeRightPanelWidth: contextPanelWidth,
+            textScale: textScale,
           );
+          final overlayMaxWidth = math.max(
+            PaneLayoutBounds.contextPanelMin,
+            usableWidth - LekisSpacing.xl,
+          );
+          final overlayPanelWidth = paneLayout.contextPanelWidth
+              .clamp(PaneLayoutBounds.contextPanelMin, overlayMaxWidth)
+              .toDouble();
+          final colors = context.lekisColors;
           final arb = context.l10n.arb;
 
           return Stack(
@@ -608,10 +631,8 @@ class _SidebarLayout extends ConsumerWidget {
                         child: content,
                       ),
                     ),
-                    if (sidePanel)
-                      NowPlayingContextPanel(
-                        panelWidth: sidePaneOpen ? contextPanelWidth : null,
-                      ),
+                    if (sidePaneDocked)
+                      NowPlayingContextPanel(panelWidth: contextPanelWidth),
                   ],
                 ),
               ),
@@ -630,13 +651,14 @@ class _SidebarLayout extends ConsumerWidget {
                       next,
                       windowWidth: usableWidth,
                       activeRightPanelWidth: contextPanelWidth,
+                      textScale: textScale,
                     ),
                   ),
                   onExtentChangeEnd: () => unawaited(layoutNotifier.persist()),
                   onReset: layoutNotifier.resetSidebarWidth,
                 ),
               ),
-              if (sidePaneOpen)
+              if (sidePaneDocked)
                 PositionedDirectional(
                   top: 0,
                   bottom: 0,
@@ -656,6 +678,7 @@ class _SidebarLayout extends ConsumerWidget {
                             next,
                             windowWidth: usableWidth,
                             activeSidebarWidth: sidebarWidth,
+                            textScale: textScale,
                           ),
                         ),
                     onExtentChangeEnd: () =>
@@ -663,6 +686,33 @@ class _SidebarLayout extends ConsumerWidget {
                     onReset: layoutNotifier.resetContextPanelWidth,
                   ),
                 ),
+              if (sidePaneOverlay) ...[
+                Positioned.fill(
+                  child: GestureDetector(
+                    key: const ValueKey('context-panel-overlay-scrim'),
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () =>
+                        ref.read(desktopSidePaneProvider.notifier).set(null),
+                    child: ColoredBox(
+                      color: colors.scrim.withValues(alpha: 0.36),
+                    ),
+                  ),
+                ),
+                PositionedDirectional(
+                  top: 0,
+                  bottom: 0,
+                  end: endInset,
+                  width: overlayPanelWidth,
+                  child: Material(
+                    key: const ValueKey('context-panel-overlay-drawer'),
+                    elevation: 12,
+                    color: Colors.transparent,
+                    child: NowPlayingContextPanel(
+                      panelWidth: overlayPanelWidth,
+                    ),
+                  ),
+                ),
+              ],
             ],
           );
         },

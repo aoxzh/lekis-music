@@ -5519,5 +5519,21 @@
   "historyCleared": "Playback history cleared",
   "@historyCleared": {
     "description": "Toast confirmation after clearing all playback history."
+  },
+  "settingsListDensity": "List density",
+  "@settingsListDensity": {
+    "description": "Appearance setting label controlling vertical spacing of track and queue rows."
+  },
+  "settingsListDensityHint": "Adjust row spacing in track and queue lists without shrinking text size",
+  "@settingsListDensityHint": {
+    "description": "Subtitle explaining that list density changes row spacing without clamping text scale."
+  },
+  "settingsListDensityComfortable": "Comfortable",
+  "@settingsListDensityComfortable": {
+    "description": "Default comfortable list row density option."
+  },
+  "settingsListDensityCompact": "Compact",
+  "@settingsListDensityCompact": {
+    "description": "Denser compact list row density option."
   }
 }

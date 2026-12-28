@@ -8067,6 +8067,18 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get historyCleared => '已清空播放历史';
+
+  @override
+  String get settingsListDensity => '列表密度';
+
+  @override
+  String get settingsListDensityHint => '调整曲目与播放队列的行间距，不缩小字体大小';
+
+  @override
+  String get settingsListDensityComfortable => '舒适';
+
+  @override
+  String get settingsListDensityCompact => '紧凑';
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).
@@ -16136,4 +16148,16 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get historyCleared => '已清除播放紀錄';
+
+  @override
+  String get settingsListDensity => '清單密度';
+
+  @override
+  String get settingsListDensityHint => '調整曲目與播放佇列的行間距，不縮小字體大小';
+
+  @override
+  String get settingsListDensityComfortable => '舒適';
+
+  @override
+  String get settingsListDensityCompact => '緊湊';
 }

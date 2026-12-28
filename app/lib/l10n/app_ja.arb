@@ -2403,5 +2403,9 @@
   "historyRemovedTrack": "再生履歴から削除しました",
   "historyClearAll": "履歴をすべて消去",
   "historyClearAllConfirm": "再生履歴をすべて消去しますか？お気に入り・評価・プレイリストには影響しません。",
-  "historyCleared": "再生履歴を消去しました"
+  "historyCleared": "再生履歴を消去しました",
+  "settingsListDensity": "リストの密度",
+  "settingsListDensityHint": "文字サイズを縮小せずに曲リストやキューの行間を調整します",
+  "settingsListDensityComfortable": "標準",
+  "settingsListDensityCompact": "コンパクト"
 }

@@ -303,8 +303,8 @@ class _QueueHeader extends StatelessWidget {
         onClose == null ? LekisSpacing.lg : LekisSpacing.sm,
         LekisSpacing.xs,
       ),
-      child: SizedBox(
-        height: LekisSizes.touchTargetMin,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: LekisSizes.touchTargetMin),
         child: Row(
           children: [
             Icon(
@@ -468,11 +468,14 @@ class _CountBadge extends StatelessWidget {
   }
 }
 
-class _QueueRow extends StatelessWidget {
+class _QueueRow extends StatefulWidget {
   const _QueueRow({
     super.key,
+    required this.index,
     required this.row,
     required this.current,
+    required this.density,
+    required this.showDivider,
     required this.onPlay,
     required this.onMenu,
     required this.onRemove,
@@ -480,8 +483,11 @@ class _QueueRow extends StatelessWidget {
     required this.onMoveDown,
   });
 
+  final int index;
   final TrackRowDto row;
   final bool current;
+  final ListDensity density;
+  final bool showDivider;
   final VoidCallback onPlay;
   final ValueChanged<Offset?> onMenu;
   final VoidCallback onRemove;
@@ -489,108 +495,197 @@ class _QueueRow extends StatelessWidget {
   final VoidCallback? onMoveDown;
 
   @override
+  State<_QueueRow> createState() => _QueueRowState();
+}
+
+class _QueueRowState extends State<_QueueRow> {
+  final _moreKey = GlobalKey();
+  bool _hovered = false;
+  bool _focused = false;
+
+  bool get _showQuickActions => _hovered || _focused;
+
+  void _setHovered(bool value) {
+    if (_hovered == value) return;
+    setState(() => _hovered = value);
+  }
+
+  void _setFocused(bool value) {
+    if (_focused == value) return;
+    setState(() => _focused = value);
+  }
+
+  void _openMoreMenu() {
+    final box = _moreKey.currentContext?.findRenderObject();
+    if (box is RenderBox && box.hasSize && UiProfile.current.isDesktop) {
+      final anchor = box.localToGlobal(Offset(box.size.width, box.size.height));
+      widget.onMenu(anchor);
+      return;
+    }
+    widget.onMenu(null);
+  }
+
+  @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = context.lekisColors;
+    final isDark = theme.brightness == Brightness.dark;
+    final row = widget.row;
+    final current = widget.current;
+    final isCompact = widget.density == ListDensity.compact;
+    final artSize = isCompact
+        ? 32.0
+        : LekisSizes.listArtwork - LekisSpacing.md;
+    final verticalMargin = isCompact ? 1.0 : LekisSpacing.xxs;
+    final lineGap = isCompact ? 0.0 : LekisSpacing.xxs;
+    final currentBg = Color.alphaBlend(
+      colors.accent.withValues(alpha: isDark ? 0.22 : 0.14),
+      colors.accentSoft,
+    );
+    final currentBorder = Border.all(
+      color: colors.accent.withValues(alpha: isDark ? 0.48 : 0.34),
+    );
+    final dividerColor = colors.outline.withValues(alpha: isDark ? 0.26 : 0.34);
+
     return Semantics(
       button: true,
       selected: current,
       label:
           '${row.title.isEmpty ? context.l10n.arb.playerDeletedTrack : row.title}'
           '${row.artistLine.isEmpty ? '' : ', ${row.artistLine}'}',
-      child: Material(
-        type: MaterialType.transparency,
-        child: InkWell(
-          onTap: onPlay,
-          onLongPress: () => onMenu(null),
-          onSecondaryTapUp: (event) => onMenu(event.globalPosition),
-          child: AnimatedContainer(
-            duration: MediaQuery.disableAnimationsOf(context)
-                ? Duration.zero
-                : LekisMotion.fast,
-            margin: const EdgeInsets.symmetric(
-              horizontal: LekisSpacing.sm,
-              vertical: LekisSpacing.xxs,
-            ),
-            padding: const EdgeInsets.only(
-              left: LekisSpacing.sm,
-              right: LekisSpacing.xxs,
-            ),
-            decoration: BoxDecoration(
-              color: current ? colors.accentSoft : null,
-              borderRadius: BorderRadius.circular(LekisRadius.sm),
-            ),
-            // Fixed 64 dp rows (the list's itemExtent): cap the system text
-            // scale so the two single-line labels never clip the row.
-            child: MediaQuery.withClampedTextScaling(
-              maxScaleFactor: 1.3,
-              child: Row(
-                children: [
-                  SizedBox.square(
-                    dimension: LekisSizes.listArtwork - LekisSpacing.md,
-                    child: TrackArtwork(
-                      trackId: row.id,
-                      hasArtwork: row.artworkId != null || !row.isLocal,
-                      radius: LekisRadius.artworkList,
-                      placeholderLabel: row.title,
-                    ),
+      child: Focus(
+        skipTraversal: true,
+        onFocusChange: _setFocused,
+        child: MouseRegion(
+          onEnter: (_) => _setHovered(true),
+          onExit: (_) => _setHovered(false),
+          child: Material(
+            type: MaterialType.transparency,
+            child: InkWell(
+              onTap: widget.onPlay,
+              onLongPress: () => widget.onMenu(null),
+              onSecondaryTapUp: (event) => widget.onMenu(event.globalPosition),
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  border: widget.showDivider
+                      ? Border(
+                          bottom: BorderSide(color: dividerColor, width: 0.5),
+                        )
+                      : null,
+                ),
+                child: AnimatedContainer(
+                  duration: MediaQuery.disableAnimationsOf(context)
+                      ? Duration.zero
+                      : LekisMotion.fast,
+                  margin: EdgeInsets.symmetric(
+                    horizontal: LekisSpacing.sm,
+                    vertical: verticalMargin,
                   ),
-                  const SizedBox(width: LekisSpacing.sm),
-                  Expanded(
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          row.title.isEmpty
-                              ? context.l10n.arb.playerDeleted
-                              : row.title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.bodyMedium?.copyWith(
-                            color: current ? lekisNavForeground(context) : null,
-                            fontWeight: current ? FontWeight.w600 : null,
+                  padding: const EdgeInsets.only(
+                    left: LekisSpacing.sm,
+                    right: LekisSpacing.xxs,
+                  ),
+                  decoration: BoxDecoration(
+                    color: current ? currentBg : null,
+                    borderRadius: BorderRadius.circular(LekisRadius.sm),
+                    border: current ? currentBorder : null,
+                  ),
+                  child: Row(
+                    children: [
+                      if (current) ...[
+                        Container(
+                          width: 3,
+                          height: artSize * 0.65,
+                          decoration: BoxDecoration(
+                            color: colors.accent,
+                            borderRadius: BorderRadius.circular(
+                              LekisRadius.pill,
+                            ),
                           ),
                         ),
-                        Text(
-                          row.artistLine.isEmpty ? '—' : row.artistLine,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: colors.onSurfaceVariant,
+                        const SizedBox(width: LekisSpacing.xs + 2),
+                      ],
+                      SizedBox.square(
+                        dimension: artSize,
+                        child: TrackArtwork(
+                          trackId: row.id,
+                          hasArtwork: row.artworkId != null || !row.isLocal,
+                          radius: LekisRadius.artworkList,
+                          placeholderLabel: row.title,
+                        ),
+                      ),
+                      const SizedBox(width: LekisSpacing.sm),
+                      Expanded(
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              row.title.isEmpty
+                                  ? context.l10n.arb.playerDeleted
+                                  : row.title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.bodyMedium?.copyWith(
+                                color: current
+                                    ? lekisNavForeground(context)
+                                    : null,
+                                fontWeight: current ? FontWeight.w600 : null,
+                              ),
+                            ),
+                            if (lineGap > 0) SizedBox(height: lineGap),
+                            Text(
+                              row.artistLine.isEmpty ? '—' : row.artistLine,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: colors.onSurfaceVariant,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      if (current)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: LekisSpacing.xxs,
                           ),
+                          child: Icon(
+                            Icons.graphic_eq_rounded,
+                            size: 18,
+                            color: colors.accent,
+                          ),
+                        ),
+                      if (_showQuickActions) ...[
+                        _QueueAction(
+                          icon: Icons.keyboard_arrow_up_rounded,
+                          tooltip: context.l10n.arb.playerMoveUp,
+                          onPressed: widget.onMoveUp,
+                        ),
+                        _QueueAction(
+                          icon: Icons.keyboard_arrow_down_rounded,
+                          tooltip: context.l10n.arb.playerMoveDown,
+                          onPressed: widget.onMoveDown,
+                        ),
+                        _QueueAction(
+                          icon: Icons.close_rounded,
+                          tooltip: context.l10n.arb.playerRemoveFromQueue,
+                          onPressed: widget.onRemove,
+                          destructive: true,
                         ),
                       ],
-                    ),
-                  ),
-                  if (current)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: LekisSpacing.xxs,
+                      _QueueAction(
+                        key: _moreKey,
+                        buttonKey: ValueKey(
+                          'queue-panel.row-more-${widget.index}',
+                        ),
+                        icon: Icons.more_horiz_rounded,
+                        tooltip: context.l10n.arb.libraryMoreActions,
+                        onPressed: _openMoreMenu,
                       ),
-                      child: Icon(
-                        Icons.graphic_eq_rounded,
-                        size: 18,
-                        color: lekisNavForeground(context),
-                      ),
-                    ),
-                  _QueueAction(
-                    icon: Icons.keyboard_arrow_up_rounded,
-                    tooltip: context.l10n.arb.playerMoveUp,
-                    onPressed: onMoveUp,
+                    ],
                   ),
-                  _QueueAction(
-                    icon: Icons.keyboard_arrow_down_rounded,
-                    tooltip: context.l10n.arb.playerMoveDown,
-                    onPressed: onMoveDown,
-                  ),
-                  _QueueAction(
-                    icon: Icons.close_rounded,
-                    tooltip: context.l10n.arb.playerRemoveFromQueue,
-                    onPressed: onRemove,
-                    destructive: true,
-                  ),
-                ],
+                ),
               ),
             ),
           ),
@@ -602,12 +697,15 @@ class _QueueRow extends StatelessWidget {
 
 class _QueueAction extends StatelessWidget {
   const _QueueAction({
+    super.key,
+    this.buttonKey,
     required this.icon,
     required this.tooltip,
     required this.onPressed,
     this.destructive = false,
   });
 
+  final Key? buttonKey;
   final IconData icon;
   final String tooltip;
   final VoidCallback? onPressed;
@@ -617,6 +715,7 @@ class _QueueAction extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.lekisColors;
     return IconButton(
+      key: buttonKey,
       tooltip: tooltip,
       onPressed: onPressed,
       style: LekisButtonStyles.compactIcon(context),

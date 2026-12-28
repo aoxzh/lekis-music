@@ -8157,4 +8157,16 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get historyCleared => '再生履歴を消去しました';
+
+  @override
+  String get settingsListDensity => 'リストの密度';
+
+  @override
+  String get settingsListDensityHint => '文字サイズを縮小せずに曲リストやキューの行間を調整します';
+
+  @override
+  String get settingsListDensityComfortable => '標準';
+
+  @override
+  String get settingsListDensityCompact => 'コンパクト';
 }

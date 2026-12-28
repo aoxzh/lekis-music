@@ -25,6 +25,8 @@ import 'package:lekis/src/features/player/queue_removals.dart';
 import 'package:lekis/src/features/playlists/add_to_playlist_sheet.dart';
 import 'package:lekis/src/features/playlists/playlist_actions.dart';
 import 'package:lekis/src/features/playlists/playlist_providers.dart';
+import 'package:lekis/src/features/settings/settings_providers.dart'
+    show ListDensity, listDensityProvider;
 import 'package:lekis/src/l10n/app_l10n.dart';
 import 'package:lekis/src/l10n/duration_text.dart';
 import 'package:lekis/src/layout/window_size.dart';
@@ -64,8 +66,44 @@ class QueuePanel extends ConsumerStatefulWidget {
   /// `false` nests the list under an existing tab header.
   final bool showHeader;
 
-  /// Fixed row height; also used to jump to the current item.
+  /// Baseline row height at 100% text scale and comfortable density (64 dp).
   static const double rowExtent = LekisSizes.listArtwork + LekisSpacing.sm * 2;
+
+  /// Computes the queue row height from actual font metrics, active
+  /// [TextScaler], and [density]. Shared between `ListView.itemExtent` and
+  /// "Locate Current Track" scroll offset calculation so jumping lands
+  /// accurately in view across 100%–200%+ text scaling.
+  static double rowExtentFor(
+    BuildContext context, {
+    ListDensity density = ListDensity.comfortable,
+  }) {
+    final theme = Theme.of(context);
+    final scaler = MediaQuery.textScalerOf(context);
+    final direction = Directionality.maybeOf(context) ?? TextDirection.ltr;
+
+    double measureLine(TextStyle style) {
+      final painter = TextPainter(
+        text: TextSpan(text: 'Ag中文', style: style),
+        maxLines: 1,
+        textDirection: direction,
+        textScaler: scaler,
+      )..layout();
+      final h = painter.height;
+      painter.dispose();
+      return h;
+    }
+
+    final titleH = measureLine(theme.textTheme.bodyMedium ?? LekisText.callout);
+    final artistH = measureLine(theme.textTheme.bodySmall ?? LekisText.caption);
+    final isCompact = density == ListDensity.compact;
+    final lineGap = isCompact ? 0.0 : LekisSpacing.xxs;
+    final verticalChrome = isCompact ? 14.0 : 24.0;
+    final minHeight = isCompact ? 52.0 : rowExtent;
+    return math.max(
+      minHeight,
+      (titleH + artistH + lineGap + verticalChrome).ceilToDouble(),
+    );
+  }
 
   @override
   ConsumerState<QueuePanel> createState() => _QueuePanelState();
@@ -84,6 +122,7 @@ class _QueuePanelState extends ConsumerState<QueuePanel>
   PagedList<TrackRowDto>? _shown;
   int _shownVersion = 0;
   bool _jumpedToCurrent = false;
+  double _rowExtent = QueuePanel.rowExtent;
   QueueTab _tab = QueueTab.upNext;
 
   @override
@@ -112,16 +151,22 @@ class _QueuePanelState extends ConsumerState<QueuePanel>
     return _shown = latest;
   }
 
-  void _scheduleJump(int? currentIndex, int rowCount) {
+  double _targetOffsetFor(int currentIndex, double rowExtent) {
+    final viewport = _scroll.position.viewportDimension;
+    final contextLead = math.min(
+      rowExtent * 2,
+      math.max(0.0, (viewport - rowExtent) / 2),
+    );
+    final raw = math.max(0.0, currentIndex * rowExtent - contextLead);
+    return raw.clamp(0.0, _scroll.position.maxScrollExtent).toDouble();
+  }
+
+  void _scheduleJump(int? currentIndex, int rowCount, double rowExtent) {
     if (_jumpedToCurrent || currentIndex == null || rowCount == 0) return;
     _jumpedToCurrent = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !_scroll.hasClients) return;
-      final target = math.max(
-        0.0,
-        currentIndex * QueuePanel.rowExtent - QueuePanel.rowExtent * 2,
-      );
-      _scroll.jumpTo(target.clamp(0.0, _scroll.position.maxScrollExtent));
+      _scroll.jumpTo(_targetOffsetFor(currentIndex, _rowExtent));
     });
   }
 
@@ -129,15 +174,14 @@ class _QueuePanelState extends ConsumerState<QueuePanel>
     if (_filter.text.isNotEmpty) {
       _jumpedToCurrent = false;
       _filter.clear();
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || currentIndex == null || !_scroll.hasClients) return;
+        _scroll.jumpTo(_targetOffsetFor(currentIndex, _rowExtent));
+      });
+      return;
     }
     if (currentIndex == null || !_scroll.hasClients) return;
-    final target = math.max(
-      0.0,
-      currentIndex * QueuePanel.rowExtent - QueuePanel.rowExtent * 2,
-    );
-    final clamped = target
-        .clamp(0.0, _scroll.position.maxScrollExtent)
-        .toDouble();
+    final clamped = _targetOffsetFor(currentIndex, _rowExtent);
     if (MediaQuery.disableAnimationsOf(context)) {
       _scroll.jumpTo(clamped);
     } else {
@@ -157,6 +201,9 @@ class _QueuePanelState extends ConsumerState<QueuePanel>
 
     final colors = context.lekisColors;
     final theme = Theme.of(context);
+    final density = ref.watch(listDensityProvider);
+    final rowExtent = QueuePanel.rowExtentFor(context, density: density);
+    _rowExtent = rowExtent;
     final queueLength = ref.watch(
       playbackProvider.select((s) => s.queueLength),
     );
@@ -236,7 +283,7 @@ class _QueuePanelState extends ConsumerState<QueuePanel>
                 selected: _tab,
                 onSelected: (next) => setState(() => _tab = next),
               ),
-              Divider(height: 1, color: colors.outline),
+              Divider(height: 1, color: colors.outline.withValues(alpha: 0.5)),
             ],
             Expanded(
               child: _tab == QueueTab.history
@@ -288,7 +335,7 @@ class _QueuePanelState extends ConsumerState<QueuePanel>
                           }
 
                           final rowCount = list.itemCount;
-                          _scheduleJump(currentIndex, rowCount);
+                          _scheduleJump(currentIndex, rowCount, rowExtent);
 
                           return Scrollbar(
                             controller: _scroll,
@@ -296,7 +343,7 @@ class _QueuePanelState extends ConsumerState<QueuePanel>
                             child: ListView.builder(
                               key: const ValueKey('queue-panel.list'),
                               controller: _scroll,
-                              itemExtent: QueuePanel.rowExtent,
+                              itemExtent: rowExtent,
                               itemCount: rowCount,
                               itemBuilder: (context, index) {
                                 final row = list.itemAt(index);
@@ -346,8 +393,14 @@ class _QueuePanelState extends ConsumerState<QueuePanel>
                                           : LekisMotion.fast,
                                       child: _QueueRow(
                                         key: ValueKey('queue-panel.row-$index'),
+                                        index: index,
                                         row: row,
                                         current: index == currentIndex,
+                                        density: density,
+                                        showDivider:
+                                            index != currentIndex &&
+                                            index + 1 != currentIndex &&
+                                            index + 1 < rowCount,
                                         onPlay: () => ref
                                             .read(playerActionsProvider)
                                             .playQueueAt(index),

@@ -17,6 +17,7 @@ class _AppearanceSection extends ConsumerWidget {
     final walkmanHaptics = ref.watch(walkmanHapticsProvider);
     final navBarPosition = ref.watch(navBarPositionProvider);
     final rememberLastView = ref.watch(rememberLastViewProvider);
+    final listDensity = ref.watch(listDensityProvider);
     final accent = ref.watch(accentProvider);
     final profile = UiProfile.current;
     void setTheme(ThemePreference p) =>
@@ -28,6 +29,10 @@ class _AppearanceSection extends ConsumerWidget {
     void setNowPlayingStyle(NowPlayingStyle s) => settingsGuard(
       context,
       () => ref.read(nowPlayingStyleProvider.notifier).set(s),
+    );
+    void setListDensity(ListDensity d) => settingsGuard(
+      context,
+      () => ref.read(listDensityProvider.notifier).set(d),
     );
     return SettingsSection(
       title: l10n.appearance,
@@ -80,6 +85,24 @@ class _AppearanceSection extends ConsumerWidget {
               SettingsChoice(NowPlayingStyle.cdPlayer, l10n.styleCdPlayer),
             ],
             onChanged: setNowPlayingStyle,
+          ),
+          SettingsDropdownTile<ListDensity>(
+            key: const ValueKey('settings-list-density'),
+            icon: Icons.view_agenda_outlined,
+            title: l10n.arb.settingsListDensity,
+            subtitle: l10n.arb.settingsListDensityHint,
+            value: listDensity,
+            choices: [
+              SettingsChoice(
+                ListDensity.comfortable,
+                l10n.arb.settingsListDensityComfortable,
+              ),
+              SettingsChoice(
+                ListDensity.compact,
+                l10n.arb.settingsListDensityCompact,
+              ),
+            ],
+            onChanged: setListDensity,
           ),
         ] else ...[
           SettingsBlockTile(
@@ -154,6 +177,26 @@ class _AppearanceSection extends ConsumerWidget {
                     onSelected: (_) => setNowPlayingStyle(styleValue),
                   ),
               ],
+            ),
+          ),
+          SettingsBlockTile(
+            key: const ValueKey('settings-list-density'),
+            icon: Icons.view_agenda_outlined,
+            title: l10n.arb.settingsListDensity,
+            hint: l10n.arb.settingsListDensityHint,
+            child: LekisSegmentedControl<ListDensity>(
+              segments: [
+                LekisSegmentItem(
+                  value: ListDensity.comfortable,
+                  label: l10n.arb.settingsListDensityComfortable,
+                ),
+                LekisSegmentItem(
+                  value: ListDensity.compact,
+                  label: l10n.arb.settingsListDensityCompact,
+                ),
+              ],
+              selected: listDensity,
+              onSelected: setListDensity,
             ),
           ),
         ],

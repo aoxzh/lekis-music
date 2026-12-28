@@ -12,12 +12,17 @@ import 'package:lekis/src/features/library/widgets/track_tile.dart';
 import 'package:lekis/src/features/player/player_providers.dart';
 import 'package:lekis/src/features/player/queue_actions.dart';
 import 'package:lekis/src/features/playlists/add_to_playlist_sheet.dart';
+import 'package:lekis/src/features/settings/settings_providers.dart'
+    show listDensityProvider;
 import 'package:lekis/src/l10n/app_l10n.dart';
 import 'package:lekis/src/bridge/dto.dart';
 import 'package:lekis/src/theme/theme.dart';
 import 'package:lekis/src/widgets/liquid_glass.dart';
 import 'package:lekis/src/widgets/skeleton.dart';
 import 'package:material_ui/material_ui.dart';
+
+export 'package:lekis/src/features/library/widgets/track_tile.dart'
+    show SharedTrackMetadata, TrackQualityBadge;
 
 /// A song list over a [PagedList] that stays smooth at 100k+ rows:
 /// fixed `itemExtent`, pages fetched on demand, small thumbnails only.
@@ -31,6 +36,7 @@ class PagedTrackList extends ConsumerStatefulWidget {
     this.indexOffsets,
     this.playContext,
     this.pluginId,
+    this.deduplicateSharedMetadata,
   });
 
   final PagedList<TrackRowDto> list;
@@ -49,6 +55,11 @@ class PagedTrackList extends ConsumerStatefulWidget {
   /// 上下文中的位置开播，而不是只播放已加载的几页。
   final PlayContextDto? playContext;
   final String? pluginId;
+
+  /// Whether to suppress per-row album / quality badge repetition when all
+  /// tracks in the list share identical values. Defaults to `true` for folder
+  /// track lists ([PlayContextDto_Folder]) and `false` elsewhere.
+  final bool? deduplicateSharedMetadata;
 
   @override
   ConsumerState<PagedTrackList> createState() => _PagedTrackListState();
@@ -293,13 +304,23 @@ class _PagedTrackListState extends ConsumerState<PagedTrackList> {
 
   Future<void> _batchDownload() async {
     if (_batchBusy || _selected.isEmpty) return;
-    final ids = _selected.keys.toList(growable: false);
+    // Match single-track download availability: local tracks are already on
+    // disk and should not be counted as newly queued downloads.
+    final downloadableIds = [
+      for (final row in _selected.values)
+        if (!row.isLocal) row.id,
+    ];
+    if (downloadableIds.isEmpty) {
+      _showSnack(context.l10n.arb.libraryBatchAlreadyDownloaded);
+      _clearSelection();
+      return;
+    }
     final opId = ++_batchOpId;
     setState(() => _batchBusy = true);
     try {
       final queued = await ref
           .read(downloadsProvider.notifier)
-          .downloadTracks(ids);
+          .downloadTracks(downloadableIds);
       if (!mounted || _batchOpId != opId) return;
       final arb = context.l10n.arb;
       _showSnack(
@@ -398,6 +419,14 @@ class _PagedTrackListState extends ConsumerState<PagedTrackList> {
       }
       return empty;
     }
+    final density = ref.watch(listDensityProvider);
+    final rowExtent = TrackTile.extentFor(context, density: density);
+    final deduplicate =
+        widget.deduplicateSharedMetadata ??
+        widget.playContext is PlayContextDto_Folder;
+    final shared = deduplicate
+        ? SharedTrackMetadata.detectFromPagedList(list)
+        : SharedTrackMetadata.empty;
     final offsets = widget.indexOffsets;
     final showIndex =
         offsets != null && offsets.length >= 2 && list.itemCount >= 15;
@@ -409,13 +438,23 @@ class _PagedTrackListState extends ConsumerState<PagedTrackList> {
         0,
       ),
       sliver: SliverFixedExtentList.builder(
-        itemExtent: TrackTile.extent,
+        itemExtent: rowExtent,
         itemCount: list.itemCount,
         itemBuilder: (context, i) {
           final row = list.itemAt(i);
           if (row == null) return SkeletonTrackTile(index: i);
+          final hideAlbum =
+              shared.albumTitle != null &&
+              row.albumTitle?.trim() == shared.albumTitle;
+          final hideQuality =
+              shared.qualityBadge != null &&
+              row.qualityBadge?.trim() == shared.qualityBadge;
           return TrackTile(
             track: row,
+            density: density,
+            extentOverride: rowExtent,
+            showAlbum: !hideAlbum,
+            showQualityBadge: !hideQuality,
             onlinePlugin: widget.pluginId != null,
             pluginId: widget.pluginId,
             selected: _selected.containsKey(row.id),
@@ -473,7 +512,7 @@ class _PagedTrackListState extends ConsumerState<PagedTrackList> {
                   onSelect: (row) => jumpScrollControllerToRow(
                     _controller,
                     rowIndex: row,
-                    itemExtent: TrackTile.extent,
+                    itemExtent: rowExtent,
                   ),
                 ),
               ),

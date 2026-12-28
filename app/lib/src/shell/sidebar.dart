@@ -6,6 +6,8 @@
 // On desktop the sidebar uses [LekisDesktopType], the scale every desktop
 // pane shares (14 px entries, 12 px muted group labels).
 
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
 import 'package:lekis/src/l10n/app_l10n.dart';
@@ -281,6 +283,16 @@ class _SidebarItem extends StatelessWidget {
         );
 
     final itemLabel = destination.labelOf(context);
+    final textScale = MediaQuery.textScalerOf(context).scale(14) / 14;
+    final extraScale = (textScale - 1.0).clamp(0.0, 1.5);
+    final iconSize = (20.0 * (1.0 + extraScale * 0.35)).clamp(20.0, 28.0);
+    final markerHeight = (18.0 * (1.0 + extraScale * 0.35)).clamp(18.0, 26.0);
+    final baseHeight = desktop != null
+        ? LekisSpacing.xxl + LekisSpacing.sm
+        : LekisSizes.touchTargetMin;
+    final minHeight = math.max(baseHeight, 16.0 + 20.0 * textScale);
+    final verticalPad = textScale > 1.15 ? LekisSpacing.xs : 0.0;
+
     return Semantics(
       container: true,
       selected: selected,
@@ -302,12 +314,12 @@ class _SidebarItem extends StatelessWidget {
           child: AnimatedContainer(
             duration: reduce ? LekisMotion.fast : LekisMotion.normal,
             curve: Curves.easeOut,
-            height: desktop != null
-                ? LekisSpacing.xxl + LekisSpacing.sm
-                : LekisSizes.touchTargetMin,
-            padding: const EdgeInsets.only(
-              left: LekisSpacing.sm,
-              right: LekisSpacing.md,
+            constraints: BoxConstraints(minHeight: minHeight),
+            padding: EdgeInsets.fromLTRB(
+              LekisSpacing.sm,
+              verticalPad,
+              LekisSpacing.md,
+              verticalPad,
             ),
             decoration: BoxDecoration(
               color: selected ? colors.accentSoft : Colors.transparent,
@@ -324,12 +336,16 @@ class _SidebarItem extends StatelessWidget {
             ),
             child: Row(
               children: [
-                _SidebarMarker(selected: selected, reduce: reduce),
+                _SidebarMarker(
+                  selected: selected,
+                  reduce: reduce,
+                  height: markerHeight,
+                ),
                 const SizedBox(width: LekisSpacing.md),
                 LekisNavIcon(
                   destination: destination,
                   selected: selected,
-                  size: 20,
+                  size: iconSize,
                   reducedMotion: reduce,
                 ),
                 const SizedBox(width: LekisSpacing.md),
@@ -357,17 +373,22 @@ class _SidebarItem extends StatelessWidget {
 /// Accent presence marker, grown with the standard spring so the sidebar uses
 /// the same motion language as the bottom bar.
 class _SidebarMarker extends StatelessWidget {
-  const _SidebarMarker({required this.selected, required this.reduce});
+  const _SidebarMarker({
+    required this.selected,
+    required this.reduce,
+    this.height = 18,
+  });
 
   final bool selected;
   final bool reduce;
+  final double height;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.lekisColors;
     return SizedBox(
       width: 3,
-      height: 18,
+      height: height,
       child: TweenAnimationBuilder<double>(
         tween: Tween(end: selected ? 1.0 : 0.0),
         duration: reduce

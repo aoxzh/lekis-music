@@ -1,9 +1,12 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:lekis/src/bridge/core_api.dart' as core;
 import 'package:lekis/src/features/now_playing/now_playing_providers.dart';
 import 'package:lekis/src/features/library/library_actions.dart'
     show describeCoreError;
+import 'package:lekis/src/features/library/library_providers.dart'
+    show PagedList;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lekis/src/features/downloads/download_status.dart';
 import 'package:lekis/src/features/downloads/downloads_providers.dart';
@@ -18,10 +21,12 @@ import 'package:lekis/src/features/playlists/add_to_playlist_sheet.dart';
 import 'package:lekis/src/features/player/player_providers.dart';
 import 'package:lekis/src/features/player/queue_actions.dart';
 import 'package:lekis/src/features/player/video_action.dart';
+import 'package:lekis/src/features/settings/settings_providers.dart'
+    show ListDensity, listDensityProvider;
 import 'package:lekis/src/l10n/app_l10n.dart';
 import 'package:lekis/src/bridge/dto.dart';
 import 'package:lekis/src/shell/nav_icon.dart' show lekisNavForeground;
-import 'package:lekis/src/theme/tokens.dart';
+import 'package:lekis/src/theme/theme.dart';
 import 'package:lekis/src/features/library/widgets/press_feedback.dart';
 import 'package:lekis/src/widgets/action_menu.dart';
 import 'package:lekis/src/widgets/lekis_badge.dart';
@@ -59,6 +64,85 @@ enum _TrackMenuAction {
   remove,
 }
 
+/// Album and audio-quality metadata shared identically by every track in a
+/// folder, allowing the folder header to show it once while rows omit repeats.
+@immutable
+class SharedTrackMetadata {
+  const SharedTrackMetadata({this.albumTitle, this.qualityBadge});
+
+  static const empty = SharedTrackMetadata();
+
+  final String? albumTitle;
+  final String? qualityBadge;
+
+  bool get isEmpty => albumTitle == null && qualityBadge == null;
+
+  /// Detects album title and quality badge shared identically across [tracks].
+  /// Requires at least 2 tracks so single-track lists keep metadata on the row.
+  static SharedTrackMetadata detect(Iterable<TrackRowDto> tracks) {
+    var count = 0;
+    String? sharedAlbum;
+    var albumUniform = true;
+    String? sharedQuality;
+    var qualityUniform = true;
+
+    for (final track in tracks) {
+      count++;
+      final album = track.albumTitle?.trim();
+      if (album == null || album.isEmpty) {
+        albumUniform = false;
+      } else if (sharedAlbum == null) {
+        sharedAlbum = album;
+      } else if (sharedAlbum != album) {
+        albumUniform = false;
+      }
+
+      final quality = track.qualityBadge?.trim();
+      if (quality == null || quality.isEmpty) {
+        qualityUniform = false;
+      } else if (sharedQuality == null) {
+        sharedQuality = quality;
+      } else if (sharedQuality != quality) {
+        qualityUniform = false;
+      }
+
+      if (!albumUniform && !qualityUniform && count >= 2) {
+        return empty;
+      }
+    }
+    if (count < 2) return empty;
+    return SharedTrackMetadata(
+      albumTitle: albumUniform ? sharedAlbum : null,
+      qualityBadge: qualityUniform ? sharedQuality : null,
+    );
+  }
+
+  /// Detects shared metadata from the loaded tracks of [list] without
+  /// triggering additional page loads.
+  static SharedTrackMetadata detectFromPagedList(PagedList<TrackRowDto> list) {
+    if (list.isEmpty || list.isInitialLoading) return empty;
+    final (loaded, _) = list.loadedWindow(0);
+    if (loaded.length < 2) return empty;
+    return detect(loaded);
+  }
+}
+
+double _measureSingleLineHeight(
+  TextStyle style,
+  TextScaler textScaler,
+  TextDirection textDirection,
+) {
+  final painter = TextPainter(
+    text: TextSpan(text: 'Ag中文', style: style),
+    maxLines: 1,
+    textDirection: textDirection,
+    textScaler: textScaler,
+  )..layout();
+  final height = painter.height;
+  painter.dispose();
+  return height;
+}
+
 /// Fixed-height song row (so long lists can use `itemExtent`).
 class TrackTile extends ConsumerStatefulWidget {
   const TrackTile({
@@ -68,6 +152,10 @@ class TrackTile extends ConsumerStatefulWidget {
     this.onLongPress,
     this.leadingNumber,
     this.showArtwork = true,
+    this.showAlbum = true,
+    this.showQualityBadge = true,
+    this.density,
+    this.extentOverride,
     this.selected = false,
     this.onlinePlugin = false,
     this.pluginId,
@@ -75,10 +163,40 @@ class TrackTile extends ConsumerStatefulWidget {
     this.removeLabel,
   });
 
-  /// Height of every row – use as `ListView.itemExtent`. 56 dp: the 48 dp
-  /// artwork with a slim margin, so the library reads denser than Home while
-  /// the row and its buttons stay 48 dp touch targets.
+  /// Baseline row height at 100% text scale and comfortable density (56 dp).
   static double get extent => LekisSizes.listArtwork + LekisSpacing.sm;
+
+  /// Computes the row height from actual font metrics, active [TextScaler],
+  /// and [density] so title and subtitle scale cleanly up to 200%+ without
+  /// clipping or overflow while keeping a shared `itemExtent` for long lists.
+  static double extentFor(
+    BuildContext context, {
+    ListDensity density = ListDensity.comfortable,
+  }) {
+    final theme = Theme.of(context);
+    final scaler = MediaQuery.textScalerOf(context);
+    final direction = Directionality.maybeOf(context) ?? TextDirection.ltr;
+    final titleStyle = theme.textTheme.bodyLarge ?? LekisText.body;
+    final subtitleStyle = theme.textTheme.bodySmall ?? LekisText.caption;
+    final titleH = _measureSingleLineHeight(titleStyle, scaler, direction);
+    final subtitleH = _measureSingleLineHeight(
+      subtitleStyle,
+      scaler,
+      direction,
+    );
+    final badgeH =
+        _measureSingleLineHeight(LekisText.microBadge, scaler, direction) +
+        LekisSpacing.xxs * 2;
+    final secondLineH = math.max(subtitleH, badgeH);
+    final isCompact = density == ListDensity.compact;
+    final lineGap = isCompact ? 0.0 : LekisSpacing.xxs;
+    final verticalPad = isCompact ? 6.0 : 14.0;
+    final minHeight = isCompact ? LekisSizes.touchTargetMin : extent;
+    return math.max(
+      minHeight,
+      (titleH + secondLineH + lineGap + verticalPad + 2.0).ceilToDouble(),
+    );
+  }
 
   final TrackRowDto track;
   final VoidCallback onTap;
@@ -89,6 +207,20 @@ class TrackTile extends ConsumerStatefulWidget {
   /// Shown instead of artwork (album track lists).
   final int? leadingNumber;
   final bool showArtwork;
+
+  /// Whether to append album title in the subtitle (suppressed when a folder
+  /// header already shows the shared album name).
+  final bool showAlbum;
+
+  /// Whether to render the per-row quality badge (suppressed when a folder
+  /// header already shows the shared quality badge).
+  final bool showQualityBadge;
+
+  /// Optional density override; defaults to [listDensityProvider].
+  final ListDensity? density;
+
+  /// Optional precomputed height (shared with parent `SliverFixedExtentList`).
+  final double? extentOverride;
 
   /// 批量选择时高亮。
   final bool selected;
@@ -136,6 +268,13 @@ class _TrackTileState extends ConsumerState<TrackTile> {
     final pluginId = widget.pluginId;
     final theme = Theme.of(context);
     final colors = context.lekisColors;
+    final ListDensity density =
+        widget.density ?? ref.watch(listDensityProvider);
+    final rowExtent =
+        widget.extentOverride ?? TrackTile.extentFor(context, density: density);
+    final artSize = density == ListDensity.compact
+        ? 40.0
+        : LekisSizes.listArtwork;
     final isCurrent = ref.watch(
       playbackProvider.select((s) => s.trackId == track.id),
     );
@@ -143,7 +282,8 @@ class _TrackTileState extends ConsumerState<TrackTile> {
     final albumTitle = track.albumTitle?.trim();
     final subtitle = [
       track.artistLine,
-      if (leadingNumber == null &&
+      if (widget.showAlbum &&
+          leadingNumber == null &&
           albumTitle != null &&
           albumTitle != track.title.trim())
         albumTitle,
@@ -155,8 +295,8 @@ class _TrackTileState extends ConsumerState<TrackTile> {
 
     Widget leading;
     if (leadingNumber != null) {
-      leading = SizedBox(
-        width: LekisSizes.listArtwork,
+      leading = ConstrainedBox(
+        constraints: BoxConstraints(minWidth: artSize),
         child: Center(
           child: isCurrent
               ? Icon(Icons.graphic_eq_rounded, color: colors.accent)
@@ -171,7 +311,7 @@ class _TrackTileState extends ConsumerState<TrackTile> {
       );
     } else if (showArtwork) {
       leading = SizedBox.square(
-        dimension: LekisSizes.listArtwork,
+        dimension: artSize,
         child: TrackArtwork(
           trackId: track.id,
           hasArtwork: track.artworkId != null || !track.isLocal,
@@ -353,135 +493,141 @@ class _TrackTileState extends ConsumerState<TrackTile> {
       button: true,
       selected: selected,
       label: '${track.title}, ${track.artistLine}',
-      // Fixed 56 dp rows: cap the system text scale so a two-line title /
-      // artist still fits the row at the largest accessibility sizes
-      // instead of clipping (the row height is also the list's itemExtent).
-      child: MediaQuery.withClampedTextScaling(
-        maxScaleFactor: 1.3,
-        child: MouseRegion(
-          onEnter: (_) => _onHoverChange(true),
-          onExit: (_) => _onHoverChange(false),
-          child: PressFeedback(
-            child: InkWell(
-              onTap: widget.onTap,
-              onLongPress: widget.onLongPress,
-              onSecondaryTapUp: (details) =>
-                  openContextMenu(details.globalPosition),
-              borderRadius: BorderRadius.circular(LekisRadius.sm),
-              child: ColoredBox(
-                color: selected ? colors.accentSoft : Colors.transparent,
-                child: SizedBox(
-                  height: TrackTile.extent,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: LekisSpacing.sm,
-                    ),
-                    child: LayoutBuilder(
-                      builder: (context, constraints) {
-                        // Metadata is secondary: on phones show just the codec,
-                        // and hide the badge on ultra-narrow rows (< 340 dp) so
-                        // title/subtitle never overflow at large text scales.
-                        final compact = constraints.maxWidth < 560;
-                        final quality = track.qualityBadge;
-                        final qualityLabel =
-                            quality == null || constraints.maxWidth < 340
-                            ? null
-                            : compact
-                            ? _compactQualityLabel(quality)
-                            : quality;
-                        final hasSubtitle = subtitle.isNotEmpty;
-                        return Row(
-                          children: [
-                            leading,
-                            SizedBox(
-                              width: compact
-                                  ? LekisSpacing.sm
-                                  : LekisSpacing.md,
-                            ),
-                            Expanded(
-                              child: Column(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  LekisMarqueeText(
-                                    track.title,
-                                    active: isCurrent || _hovered,
-                                    style: theme.textTheme.bodyLarge?.copyWith(
-                                      color: isCurrent
-                                          ? lekisNavForeground(context)
-                                          : null,
-                                      fontWeight: isCurrent
-                                          ? FontWeight.w600
-                                          : null,
-                                    ),
+      child: MouseRegion(
+        onEnter: (_) => _onHoverChange(true),
+        onExit: (_) => _onHoverChange(false),
+        child: PressFeedback(
+          child: InkWell(
+            onTap: widget.onTap,
+            onLongPress: widget.onLongPress,
+            onSecondaryTapUp: (details) =>
+                openContextMenu(details.globalPosition),
+            borderRadius: BorderRadius.circular(LekisRadius.sm),
+            child: ColoredBox(
+              color: selected ? colors.accentSoft : Colors.transparent,
+              child: SizedBox(
+                height: rowExtent,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: LekisSpacing.sm,
+                  ),
+                  child: LayoutBuilder(
+                    builder: (context, constraints) {
+                      // Metadata is secondary: on phones show just the codec,
+                      // and hide the badge on ultra-narrow rows (< 340 dp) so
+                      // title/subtitle never overflow at large text scales.
+                      final compact = constraints.maxWidth < 560;
+                      final quality = widget.showQualityBadge
+                          ? track.qualityBadge
+                          : null;
+                      final qualityLabel =
+                          quality == null || constraints.maxWidth < 340
+                          ? null
+                          : compact
+                          ? _compactQualityLabel(quality)
+                          : quality;
+                      final hasSubtitle = subtitle.isNotEmpty;
+                      final lineGap = density == ListDensity.compact
+                          ? 0.0
+                          : LekisSpacing.xxs;
+                      return Row(
+                        children: [
+                          leading,
+                          SizedBox(
+                            width: compact
+                                ? LekisSpacing.sm
+                                : LekisSpacing.md,
+                          ),
+                          Expanded(
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                LekisMarqueeText(
+                                  track.title,
+                                  active: isCurrent || _hovered,
+                                  style: theme.textTheme.bodyLarge?.copyWith(
+                                    color: isCurrent
+                                        ? lekisNavForeground(context)
+                                        : null,
+                                    fontWeight: isCurrent
+                                        ? FontWeight.w600
+                                        : null,
                                   ),
-                                  if (hasSubtitle || qualityLabel != null)
-                                    Row(
-                                      children: [
-                                        if (hasSubtitle)
-                                          Flexible(
-                                            child: Text(
-                                              subtitle,
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
-                                              style: theme.textTheme.bodySmall
-                                                  ?.copyWith(
-                                                    color:
-                                                        colors.onSurfaceVariant,
-                                                  ),
-                                            ),
+                                ),
+                                if (hasSubtitle || qualityLabel != null) ...[
+                                  if (lineGap > 0) SizedBox(height: lineGap),
+                                  Row(
+                                    children: [
+                                      if (hasSubtitle)
+                                        Flexible(
+                                          child: Text(
+                                            subtitle,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: theme.textTheme.bodySmall
+                                                ?.copyWith(
+                                                  color:
+                                                      colors.onSurfaceVariant,
+                                                ),
                                           ),
-                                        if (qualityLabel != null) ...[
-                                          if (hasSubtitle)
-                                            const SizedBox(
-                                              width: LekisSpacing.xs + 2,
-                                            ),
-                                          _QualityBadge(label: qualityLabel),
-                                        ],
+                                        ),
+                                      if (qualityLabel != null) ...[
+                                        if (hasSubtitle)
+                                          const SizedBox(
+                                            width: LekisSpacing.xs + 2,
+                                          ),
+                                        Flexible(
+                                          flex: 0,
+                                          child: TrackQualityBadge(
+                                            label: qualityLabel,
+                                          ),
+                                        ),
                                       ],
-                                    ),
+                                    ],
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: LekisSpacing.xs),
+                          CompactDownloadProgress(trackId: track.id),
+                          LovedButton(
+                            trackId: track.id,
+                            initialLoved: track.loved,
+                            size: LekisSpacing.lg,
+                          ),
+                          LekisActionMenuButton<_TrackMenuAction>(
+                            tooltip: context.l10n.arb.libraryMoreActions,
+                            title: track.title,
+                            artwork: TrackArtwork(
+                              trackId: track.id,
+                              hasArtwork:
+                                  track.artworkId != null || !track.isLocal,
+                              placeholderLabel: track.title,
+                            ),
+                            subtitle: track.artistLine,
+                            compact: true,
+                            actions: menuItems,
+                            onSelected: onMenu,
+                          ),
+                          const SizedBox(width: LekisSpacing.xs),
+                          ConstrainedBox(
+                            constraints: const BoxConstraints(minWidth: 44),
+                            child: Text(
+                              formatDuration(track.durationMs.toInt()),
+                              textAlign: TextAlign.end,
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: colors.onSurfaceVariant,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
                                 ],
                               ),
                             ),
-                            const SizedBox(width: LekisSpacing.xs),
-                            CompactDownloadProgress(trackId: track.id),
-                            LovedButton(
-                              trackId: track.id,
-                              initialLoved: track.loved,
-                              size: LekisSpacing.lg,
-                            ),
-                            LekisActionMenuButton<_TrackMenuAction>(
-                              tooltip: context.l10n.arb.libraryMoreActions,
-                              title: track.title,
-                              artwork: TrackArtwork(
-                                trackId: track.id,
-                                hasArtwork:
-                                    track.artworkId != null || !track.isLocal,
-                                placeholderLabel: track.title,
-                              ),
-                              subtitle: track.artistLine,
-                              compact: true,
-                              actions: menuItems,
-                              onSelected: onMenu,
-                            ),
-                            const SizedBox(width: LekisSpacing.xs),
-                            ConstrainedBox(
-                              constraints: const BoxConstraints(minWidth: 44),
-                              child: Text(
-                                formatDuration(track.durationMs.toInt()),
-                                textAlign: TextAlign.end,
-                                style: theme.textTheme.bodySmall?.copyWith(
-                                  color: colors.onSurfaceVariant,
-                                  fontFeatures: const [
-                                    FontFeature.tabularFigures(),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ],
-                        );
-                      },
-                    ),
+                          ),
+                        ],
+                      );
+                    },
                   ),
                 ),
               ),
@@ -493,8 +639,9 @@ class _TrackTileState extends ConsumerState<TrackTile> {
   }
 }
 
-class _QualityBadge extends StatelessWidget {
-  const _QualityBadge({required this.label});
+/// Neutral tag badge showing audio codec / quality (e.g. `FLAC 16/44.1`).
+class TrackQualityBadge extends StatelessWidget {
+  const TrackQualityBadge({super.key, required this.label});
   final String label;
 
   @override

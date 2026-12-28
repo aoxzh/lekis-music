@@ -2403,5 +2403,9 @@
   "historyRemovedTrack": "已從播放紀錄移除",
   "historyClearAll": "清除播放紀錄",
   "historyClearAllConfirm": "確定要清除全部播放紀錄嗎？收藏、評分與播放清單不會受到影響。",
-  "historyCleared": "已清除播放紀錄"
+  "historyCleared": "已清除播放紀錄",
+  "settingsListDensity": "清單密度",
+  "settingsListDensityHint": "調整曲目與播放佇列的行間距，不縮小字體大小",
+  "settingsListDensityComfortable": "舒適",
+  "settingsListDensityCompact": "緊湊"
 }

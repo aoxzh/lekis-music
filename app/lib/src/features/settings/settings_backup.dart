@@ -48,6 +48,7 @@ const _backupKeys = [
   navBarPositionSettingKey,
   SettingKeys.rememberLastView,
   SettingKeys.paneWidths,
+  SettingKeys.listDensity,
   'ui.lyrics_stage',
   'ui.lyrics_sparks',
 ];
@@ -172,6 +173,7 @@ class SettingsBackupSection extends ConsumerWidget {
       final report = await core.importFullBackup(rawJson: raw);
       await restoreThemePreferenceWithRef(ref);
       await restorePlaybackOutputWithRef(ref);
+      await restoreListDensityWithRef(ref);
       ref.invalidate(playlistsProvider);
       ref.invalidate(playlistFoldersProvider);
       if (!context.mounted) return;
@@ -394,6 +396,12 @@ class SettingsBackupSection extends ConsumerWidget {
         ref
             .read(paneLayoutProvider.notifier)
             .adopt(PaneLayoutState.fromJsonString(paneWidths));
+      }
+      final listDensity = decoded[SettingKeys.listDensity];
+      if (listDensity is String) {
+        ref
+            .read(listDensityProvider.notifier)
+            .adopt(ListDensity.fromStorage(listDensity));
       }
       if (decoded.containsKey(SettingKeys.outputDevice) ||
           decoded.containsKey(SettingKeys.outputMode)) {

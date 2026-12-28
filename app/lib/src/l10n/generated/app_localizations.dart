@@ -14556,6 +14556,30 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Playback history cleared'**
   String get historyCleared;
+
+  /// Appearance setting label controlling vertical spacing of track and queue rows.
+  ///
+  /// In en, this message translates to:
+  /// **'List density'**
+  String get settingsListDensity;
+
+  /// Subtitle explaining that list density changes row spacing without clamping text scale.
+  ///
+  /// In en, this message translates to:
+  /// **'Adjust row spacing in track and queue lists without shrinking text size'**
+  String get settingsListDensityHint;
+
+  /// Default comfortable list row density option.
+  ///
+  /// In en, this message translates to:
+  /// **'Comfortable'**
+  String get settingsListDensityComfortable;
+
+  /// Denser compact list row density option.
+  ///
+  /// In en, this message translates to:
+  /// **'Compact'**
+  String get settingsListDensityCompact;
 }
 
 class _AppLocalizationsDelegate

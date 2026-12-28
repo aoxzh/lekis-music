@@ -150,6 +150,96 @@ abstract final class SettingKeys {
 
   /// 上次活跃视图的持久化状态 JSON（顶层页、资料库子标签、文件夹路径等）。
   static const lastViewState = 'ui.last_view_state';
+
+  /// 曲目与播放队列列表的行间距密度：`comfortable`（默认）/ `compact`。
+  static const listDensity = 'ui.list_density';
+}
+
+/// Independent spacing density for track & queue lists. Changes vertical row
+/// padding and spacing without shrinking or clamping text size.
+enum ListDensity {
+  comfortable('comfortable'),
+  compact('compact');
+
+  const ListDensity(this.storageValue);
+  final String storageValue;
+
+  static ListDensity fromStorage(String? value) => values.firstWhere(
+    (d) => d.storageValue == value,
+    orElse: () => ListDensity.comfortable,
+  );
+}
+
+final listDensityProvider =
+    NotifierProvider<ListDensityNotifier, ListDensity>(
+      ListDensityNotifier.new,
+    );
+
+class ListDensityNotifier extends Notifier<ListDensity> {
+  bool _hydrated = false;
+  bool _userEdited = false;
+
+  @override
+  ListDensity build() {
+    if (!_hydrated) {
+      _hydrated = true;
+      unawaited(_loadSaved());
+    }
+    return ListDensity.comfortable;
+  }
+
+  Future<void> _loadSaved() async {
+    try {
+      final raw = await core.getSetting(key: SettingKeys.listDensity);
+      if (!ref.mounted || _userEdited || raw == null) return;
+      state = ListDensity.fromStorage(raw);
+    } catch (_) {
+      // Ignore when native core is unavailable (e.g. widget tests).
+    }
+  }
+
+  /// Optimistically updates and persists list density; rolls back on error.
+  Future<void> set(ListDensity value) async {
+    _userEdited = true;
+    if (state == value) return;
+    final previous = state;
+    state = value;
+    try {
+      await core.setSetting(
+        key: SettingKeys.listDensity,
+        value: value.storageValue,
+      );
+    } catch (_) {
+      state = previous;
+      rethrow;
+    }
+  }
+
+  /// Adopts a restored/imported value without writing back to core storage.
+  void adopt(ListDensity value) {
+    _userEdited = true;
+    state = value;
+  }
+}
+
+/// Restores saved [ListDensity] from core storage without writing back.
+Future<void> restoreListDensity(ProviderContainer container) async {
+  try {
+    final raw = await core.getSetting(key: SettingKeys.listDensity);
+    if (raw == null) return;
+    container
+        .read(listDensityProvider.notifier)
+        .adopt(ListDensity.fromStorage(raw));
+  } catch (_) {}
+}
+
+/// Restores saved [ListDensity] into [listDensityProvider] via [WidgetRef].
+Future<void> restoreListDensityWithRef(WidgetRef ref) async {
+  try {
+    final raw = await core.getSetting(key: SettingKeys.listDensity);
+    if (raw == null) return;
+    ref.read(listDensityProvider.notifier).adopt(ListDensity.fromStorage(raw));
+  } catch (_) {}
 }
 
 enum ReplayGainMode {

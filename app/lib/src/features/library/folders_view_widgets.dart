@@ -12,9 +12,11 @@ class _FolderHeader extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final key = folderKeyOf(location);
     final listing = ref.watch(folderListingProvider(key));
+    final trackList = ref.watch(folderTracksListProvider(key));
     final theme = Theme.of(context);
     final colors = context.lekisColors;
     final gutter = pageGutterOf(context);
+    final arb = context.l10n.arb;
 
     return Padding(
       padding: EdgeInsets.fromLTRB(gutter, 0, gutter, LekisSpacing.sm),
@@ -29,31 +31,109 @@ class _FolderHeader extends ConsumerWidget {
               onPath: onBackTo!,
             ),
           const SizedBox(height: LekisSpacing.xs),
-          Row(
-            children: [
-              if (onOpen == null) ...[
-                Expanded(
-                  child: Text(
-                    location.name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.titleLarge,
-                  ),
-                ),
-                const SizedBox(width: LekisSpacing.sm),
-              ],
-              listing.when(
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final listingData = listing.value;
+              final actionsWidget = listing.when(
                 loading: () => const SizedBox.shrink(),
                 error: (_, _) => const SizedBox.shrink(),
-                data: (listing) =>
-                    _FolderHeaderActions(location: location, listing: listing),
-              ),
-            ],
+                data: (data) =>
+                    _FolderHeaderActions(location: location, listing: data),
+              );
+
+              if (onOpen != null) {
+                return Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: actionsWidget,
+                );
+              }
+
+              final titleStyle = theme.textTheme.titleLarge ?? LekisText.title2;
+              final textScaler = MediaQuery.textScalerOf(context);
+              final textDirection =
+                  Directionality.maybeOf(context) ?? TextDirection.ltr;
+
+              double measureTextWidth(String value, TextStyle style) {
+                final painter = TextPainter(
+                  text: TextSpan(text: value, style: style),
+                  maxLines: 1,
+                  textDirection: textDirection,
+                  textScaler: textScaler,
+                )..layout();
+                final w = painter.width;
+                painter.dispose();
+                return w;
+              }
+
+              final titleWidth = measureTextWidth(location.name, titleStyle);
+              var actionsWidth = 0.0;
+              if (listingData != null) {
+                final playLabel = listingData.folders.isNotEmpty
+                    ? arb.folderPlayWithSubfolders
+                    : arb.libraryPlayFolder;
+                final buttonTextStyle =
+                    theme.textTheme.labelLarge ?? LekisText.callout;
+                final labelWidth = measureTextWidth(playLabel, buttonTextStyle);
+                final moreButtonWidth = UiProfile.current.isDesktop
+                    ? 36.0
+                    : LekisSizes.touchTargetMin;
+                // Icon (20) + icon/label gap (8) + horizontal button padding (40)
+                // + safety margin (12) + gap + more menu button.
+                actionsWidth =
+                    labelWidth +
+                    80.0 +
+                    LekisSpacing.xs +
+                    moreButtonWidth;
+              }
+
+              final fitsSingleRow =
+                  listingData == null ||
+                  (titleWidth + LekisSpacing.sm + actionsWidth) <=
+                      constraints.maxWidth;
+
+              if (fitsSingleRow) {
+                return Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        location.name,
+                        key: const ValueKey('folder-header.title'),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: titleStyle,
+                      ),
+                    ),
+                    if (listingData != null) ...[
+                      const SizedBox(width: LekisSpacing.sm),
+                      actionsWidget,
+                    ],
+                  ],
+                );
+              }
+
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    location.name,
+                    key: const ValueKey('folder-header.title'),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: titleStyle,
+                  ),
+                  const SizedBox(height: LekisSpacing.sm),
+                  Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: actionsWidget,
+                  ),
+                ],
+              );
+            },
           ),
           const SizedBox(height: LekisSpacing.xxs),
           listing.when(
             loading: () => Text(
-              context.l10n.arb.libraryLoadingFolder,
+              arb.libraryLoadingFolder,
               style: theme.textTheme.bodySmall?.copyWith(
                 color: colors.onSurfaceVariant,
               ),
@@ -63,20 +143,52 @@ class _FolderHeader extends ConsumerWidget {
             ),
             data: (listing) {
               final folders = onOpen != null ? listing.folders : const [];
+              final countLabel = onOpen != null
+                  ? arb.libraryFoldersSongsHere(
+                      listing.folders.length,
+                      listing.trackCount,
+                    )
+                  : arb.librarySongsHere(listing.trackCount);
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text(
-                    onOpen != null
-                        ? context.l10n.arb.libraryFoldersSongsHere(
-                            listing.folders.length,
-                            listing.trackCount,
-                          )
-                        : context.l10n.arb.librarySongsHere(listing.trackCount),
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: colors.onSurfaceVariant,
-                      fontFeatures: LekisText.tabularFigures,
-                    ),
+                  ListenableBuilder(
+                    listenable: trackList,
+                    builder: (context, _) {
+                      final shared = SharedTrackMetadata.detectFromPagedList(
+                        trackList,
+                      );
+                      final subtitleStyle = theme.textTheme.bodySmall?.copyWith(
+                        color: colors.onSurfaceVariant,
+                        fontFeatures: LekisText.tabularFigures,
+                      );
+                      if (shared.isEmpty) {
+                        return Text(countLabel, style: subtitleStyle);
+                      }
+                      return Wrap(
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        spacing: LekisSpacing.sm,
+                        runSpacing: LekisSpacing.xs,
+                        children: [
+                          Text(countLabel, style: subtitleStyle),
+                          if (shared.albumTitle != null)
+                            Text(
+                              '·  ${shared.albumTitle!}',
+                              key: const ValueKey('folder-header.shared-album'),
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: colors.onSurfaceVariant,
+                              ),
+                            ),
+                          if (shared.qualityBadge != null)
+                            TrackQualityBadge(
+                              key: const ValueKey(
+                                'folder-header.shared-quality',
+                              ),
+                              label: shared.qualityBadge!,
+                            ),
+                        ],
+                      );
+                    },
                   ),
                   if (onOpen != null && folders.isNotEmpty) ...[
                     const SizedBox(height: LekisSpacing.sm),
@@ -93,7 +205,7 @@ class _FolderHeader extends ConsumerWidget {
                   ] else if (onOpen != null) ...[
                     const SizedBox(height: LekisSpacing.xs),
                     Text(
-                      context.l10n.arb.libraryNoSubfolders,
+                      arb.libraryNoSubfolders,
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: colors.onSurfaceVariant,
                       ),
@@ -150,8 +262,10 @@ class _FolderHeaderActions extends ConsumerWidget {
       path: location.path,
     );
 
-    return Row(
-      mainAxisSize: MainAxisSize.min,
+    return Wrap(
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: LekisSpacing.xs,
+      runSpacing: LekisSpacing.xs,
       children: [
         FilledButton.tonalIcon(
           key: const ValueKey('folder-header.play'),
@@ -179,7 +293,6 @@ class _FolderHeaderActions extends ConsumerWidget {
             overflow: TextOverflow.ellipsis,
           ),
         ),
-        const SizedBox(width: LekisSpacing.xxs),
         LekisActionMenuButton<_FolderHeaderAction>(
           key: const ValueKey('folder-header.more'),
           title: location.name,
@@ -340,12 +453,17 @@ class _FolderRow extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final colors = context.lekisColors;
+    final textScale = MediaQuery.textScalerOf(context).scale(14) / 14;
+    final minHeight = math.max(
+      LekisSizes.touchTargetMin + LekisSpacing.sm,
+      20.0 + 21.0 * textScale,
+    );
     return PressFeedback(
       child: InkWell(
         borderRadius: BorderRadius.circular(LekisRadius.sm),
         onTap: onTap,
-        child: SizedBox(
-          height: LekisSizes.touchTargetMin + LekisSpacing.sm,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minHeight: minHeight),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: LekisSpacing.sm),
             child: Row(

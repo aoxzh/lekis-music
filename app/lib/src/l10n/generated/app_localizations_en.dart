@@ -8501,4 +8501,17 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get historyCleared => 'Playback history cleared';
+
+  @override
+  String get settingsListDensity => 'List density';
+
+  @override
+  String get settingsListDensityHint =>
+      'Adjust row spacing in track and queue lists without shrinking text size';
+
+  @override
+  String get settingsListDensityComfortable => 'Comfortable';
+
+  @override
+  String get settingsListDensityCompact => 'Compact';
 }

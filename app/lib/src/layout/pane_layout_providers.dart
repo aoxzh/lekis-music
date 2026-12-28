@@ -37,17 +37,68 @@ abstract final class PaneLayoutBounds {
   static const double minCenterContentWidth = 360;
 }
 
+/// Effective minimum width preserved for the center content pane.
+///
+/// At 100% text scale this equals [PaneLayoutBounds.minCenterContentWidth]
+/// (360 dp). At larger text scales it grows proportionally so headers and
+/// lists remain legible before docking the right context panel inline.
+double effectiveMinCenterContentWidth({double textScale = 1.0}) {
+  final scale = textScale.isFinite ? textScale.clamp(1.0, 2.5).toDouble() : 1.0;
+  return PaneLayoutBounds.minCenterContentWidth + (scale - 1.0) * 260.0;
+}
+
+/// Whether the right context panel (queue / lyrics) has enough room to dock
+/// inline beside the sidebar and center content without squeezing the center
+/// pane too narrow.
+///
+/// When `false`, the shell collapses the open context panel into a right-edge
+/// overlay drawer while keeping the user's saved [sidebarWidth] and
+/// [contextPanelWidth] untouched so they restore automatically when the window
+/// widens again.
+bool canDockContextPanelInline({
+  required double windowWidth,
+  required double sidebarWidth,
+  required double contextPanelWidth,
+  double textScale = 1.0,
+}) {
+  if (!windowWidth.isFinite || windowWidth < 1200) return false;
+  final scale = textScale.isFinite ? textScale.clamp(1.0, 2.5).toDouble() : 1.0;
+  final minCenter = effectiveMinCenterContentWidth(textScale: scale);
+  final effectiveSidebar = _sanitize(
+    sidebarWidth,
+    fallback: PaneLayoutBounds.sidebarDefault,
+  ).clamp(PaneLayoutBounds.sidebarMin, PaneLayoutBounds.sidebarMax);
+  final effectivePanel = _sanitize(
+    contextPanelWidth,
+    fallback: PaneLayoutBounds.contextPanelDefault,
+  ).clamp(PaneLayoutBounds.contextPanelMin, PaneLayoutBounds.contextPanelMax);
+
+  if (windowWidth - effectiveSidebar - effectivePanel >= minCenter) {
+    return true;
+  }
+  final minTotal =
+      PaneLayoutBounds.sidebarMin +
+      minCenter +
+      PaneLayoutBounds.contextPanelMin;
+  if (windowWidth < minTotal) return false;
+  // At high text scale, prefer collapsing into an overlay drawer rather than
+  // squeezing the user's preferred sidebar/queue widths and center pane.
+  if (scale >= 1.5) return false;
+  return (windowWidth - effectiveSidebar - PaneLayoutBounds.contextPanelMin) >=
+      minCenter;
+}
+
 /// Clamps [desired] sidebar width to safe responsive bounds for [windowWidth].
 double clampSidebarWidth(
   double desired, {
   required double windowWidth,
   double activeRightPanelWidth = 0,
+  double textScale = 1.0,
 }) {
+  final minCenter = effectiveMinCenterContentWidth(textScale: textScale);
   final availableMax = math.max(
     PaneLayoutBounds.sidebarMin,
-    windowWidth -
-        PaneLayoutBounds.minCenterContentWidth -
-        activeRightPanelWidth,
+    windowWidth - minCenter - activeRightPanelWidth,
   );
   final upper = math.min(PaneLayoutBounds.sidebarMax, availableMax);
   return _sanitize(
@@ -61,10 +112,12 @@ double clampContextPanelWidth(
   double desired, {
   required double windowWidth,
   double activeSidebarWidth = 0,
+  double textScale = 1.0,
 }) {
+  final minCenter = effectiveMinCenterContentWidth(textScale: textScale);
   final availableMax = math.max(
     PaneLayoutBounds.contextPanelMin,
-    windowWidth - PaneLayoutBounds.minCenterContentWidth - activeSidebarWidth,
+    windowWidth - minCenter - activeSidebarWidth,
   );
   final upper = math.min(PaneLayoutBounds.contextPanelMax, availableMax);
   return _sanitize(

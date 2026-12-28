@@ -173,12 +173,16 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    addTearDown(mouse.removePointer);
+    await mouse.addPointer(location: Offset.zero);
+
     Future<void> remove(int index) async {
+      final row = find.byKey(ValueKey('queue-panel.row-$index'));
+      await mouse.moveTo(tester.getCenter(row));
+      await tester.pump();
       await tester.tap(
-        find.descendant(
-          of: find.byKey(ValueKey('queue-panel.row-$index')),
-          matching: find.byTooltip('从队列移除'),
-        ),
+        find.descendant(of: row, matching: find.byTooltip('从队列移除')),
       );
       await tester.pump();
     }
@@ -233,6 +237,13 @@ void main() {
     await tester.tap(currentRow);
     await tester.pump();
     expect(actions.played, [40]);
+
+    // Move/remove buttons are revealed on hover (or keyboard focus).
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    addTearDown(mouse.removePointer);
+    await mouse.addPointer(location: Offset.zero);
+    await mouse.moveTo(tester.getCenter(currentRow));
+    await tester.pump();
 
     await tester.tap(
       find.descendant(of: currentRow, matching: find.byTooltip('上移')),

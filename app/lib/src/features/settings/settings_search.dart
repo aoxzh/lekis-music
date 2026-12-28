@@ -78,6 +78,11 @@ List<SettingsSearchItem> searchSettings(WidgetRef ref, String query) {
   final plugin = _Group.plugins.item;
   final entries = [
     _Group.appearance.item(
+      'settings-list-density',
+      L10n.arb.settingsListDensity,
+      '列表密度 行距 行高 间距 紧凑 舒适 大字 list density spacing compact comfortable row height',
+    ),
+    _Group.appearance.item(
       'settings-remember-last-view',
       L10n.arb.settingsRememberLastView,
       '启动 恢复 上次 页面 记住 视图 文件夹 退出 重启 startup restore last view remember page folder',
