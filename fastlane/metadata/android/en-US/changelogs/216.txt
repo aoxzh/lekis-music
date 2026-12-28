@@ -1,0 +1,3 @@
+- Full-screen mobile queue sheet with scroll preservation and drag/close dismissal (#24)
+- Phone-width last-folder restoration and responsive GenreCard grid in scoped library views
+- P0 CUE/shared-file duplicate cleanup protection, playlist sync & server push/pull pagination fixes, playback/cache resilience, and desktop large-text + List Density upgrades
