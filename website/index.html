@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Lekis Music · 月兔音乐 — Open-Source Local &amp; NAS Lossless Music Player</title>
   <meta name="description" content="Lekis Music (月兔音乐) v1.9.0 — Open-source (MPL-2.0), cross-platform local &amp; NAS lossless music player built with Rust and Flutter. Resizable desktop split panes, hierarchical folder tree, last-view restore, Linux CSD chrome, Lyrics Scroll-to-Seek, Visual Genre Cards, 9 Sound-Style EQ presets, auto-skip unplayable, natural numeric sort, zero-server SMB/WebDAV/NFS/SFTP/DLNA, Braun M-701 CD Player, Sing vocal attenuation, Audio Signal Path, E2EE HLC sync, WASAPI &amp; USB DAC bit-perfect, Android Car Mode &amp; Plugin API 1.3." />
-  <meta name="keywords" content="Lekis Music, 月兔音乐, v1.9.0, NAS music player, lossless music player, SMB, WebDAV, NFS, SFTP, DLNA, folder tree, resizable panes, Linux CSD, lyrics scroll-to-seek, EQ presets, natural sort, Opus, PEQ, DSP, FFT, DoP, Sing vocal attenuation, Audio Signal Path, Autoplay, Lyrics Poster, E2EE sync, Navidrome, Jellyfin, Plex PIN, WASAPI bit-perfect, USB DAC, Braun CD Player, Command Palette, Default Audio Player, Android Car Mode, Android Auto, Rust Flutter, community plugins" />
+  <meta name="keywords" content="Lekis Music, 月兔音乐, v1.9.0, NAS music player, lossless music player, SMB, WebDAV, NFS, SFTP, DLNA, folder tree, resizable panes, Linux CSD, lyrics scroll-to-seek, EQ presets, natural sort, Opus, PEQ, DSP, FFT, DoP, Sing vocal attenuation, Audio Signal Path, Autoplay, Lyrics Poster, E2EE sync, Navidrome, Jellyfin, Plex PIN, WASAPI bit-perfect, USB DAC, Braun CD Player, Command Palette, Default Audio Player, Android Car Mode, Android Auto, Rust Flutter, community plugins, Fira Player, 焰狮影院" />
   <meta name="theme-color" content="#060711" />
   <meta name="color-scheme" content="dark light" />
   <link rel="canonical" href="https://lekis.aoxzh.org/" />
@@ -907,8 +907,9 @@
     .dl-meta a:hover { text-decoration: underline; text-underline-offset: 3px; }
     .dl-meta .sep { margin: 0 4px; color: var(--faint); }
 
-    /* ---------- Origin ---------- */
-    .origin { padding-top: 36px; padding-bottom: 36px; }
+    /* ---------- Origin & Sister Project ---------- */
+    .origin { padding-top: 36px; padding-bottom: 20px; }
+    .sister { padding-top: 0; padding-bottom: 36px; }
     .origin-box {
       display: flex;
       align-items: center;
@@ -925,9 +926,33 @@
       box-shadow: 0 0 0 1px var(--glass-border-strong), 0 18px 40px rgba(0, 0, 0, 0.36);
       transform: rotate(-4deg);
     }
-    .origin-box h3 { font-size: 1.35rem; font-weight: 800; margin-bottom: 8px; letter-spacing: -0.015em; }
+    .origin-box h3, .sister-box h2 { font-size: 1.35rem; font-weight: 800; margin-bottom: 8px; letter-spacing: -0.015em; line-height: 1.3; }
     .origin-box p { color: var(--muted); max-width: 760px; }
     .origin-box strong { color: var(--lavender); }
+    .sister-emblem {
+      width: 128px;
+      height: 128px;
+      border-radius: 30%;
+      flex: none;
+      display: grid;
+      place-items: center;
+      background:
+        radial-gradient(circle at 30% 24%, rgba(255, 184, 56, 0.28), transparent 62%),
+        linear-gradient(145deg, rgba(255, 107, 26, 0.22), rgba(18, 16, 30, 0.72));
+      border: 1px solid rgba(255, 166, 84, 0.38);
+      box-shadow: 0 0 0 1px var(--glass-border-strong), 0 18px 40px rgba(255, 107, 26, 0.18), inset 0 1px 0 rgba(255, 232, 200, 0.36);
+    }
+    [data-theme="light"] .sister-emblem {
+      background:
+        radial-gradient(circle at 30% 24%, rgba(255, 184, 56, 0.34), transparent 64%),
+        linear-gradient(145deg, rgba(255, 107, 26, 0.14), rgba(255, 255, 255, 0.78));
+      border-color: rgba(235, 112, 36, 0.34);
+      box-shadow: 0 0 0 1px var(--glass-border-strong), 0 16px 34px rgba(217, 75, 24, 0.14), inset 0 1.5px 0 rgba(255, 255, 255, 0.96);
+    }
+    .sister-emblem svg { width: 72px; height: 72px; }
+    .sister-body { min-width: 0; }
+    .origin-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
+    .origin-actions .btn { min-height: 40px; padding: 9px 18px; font-size: 0.86rem; }
 
     /* ---------- FAQ ---------- */
     .faq { max-width: 840px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
@@ -1006,6 +1031,8 @@
       .stat:nth-child(3) { border-left: 0; }
       .stat:nth-child(n + 3) { border-top: 1px solid var(--glass-border); }
       .origin-box { flex-direction: column; text-align: center; padding: 30px 22px; gap: 20px; }
+      .sister-body .badge { margin-inline: auto; }
+      .origin-actions { justify-content: center; }
       .showcase-bar { justify-content: center; }
     }
     @media (max-width: 620px) {
@@ -1375,6 +1402,50 @@
       </div>
     </section>
 
+    <section id="sister" class="sister">
+      <div class="container">
+        <article class="origin-box sister-box lg-surface">
+          <div class="sister-emblem" aria-hidden="true">
+            <svg viewBox="0 0 64 64" fill="none">
+              <defs>
+                <linearGradient id="fira-flame" x1="12" y1="8" x2="54" y2="56" gradientUnits="userSpaceOnUse">
+                  <stop offset="0%" stop-color="#ffb838"/>
+                  <stop offset="55%" stop-color="#ff6b1a"/>
+                  <stop offset="100%" stop-color="#d93b18"/>
+                </linearGradient>
+              </defs>
+              <path d="M34.5 9c1.2 7.4-2.8 12.2-6.8 16.5-4.3 4.6-8.2 9.2-8.2 16.1 0 7.5 5.9 13.4 13.3 13.4 8.2 0 14.7-6.5 14.7-15.2 0-7.7-4.5-13.2-7.8-17.2-.9 3.2-2.6 5.3-4.9 6.2 1.8-6.4 2.1-13.6-.3-19.8Z" fill="url(#fira-flame)" opacity="0.22"/>
+              <rect x="13" y="16" width="38" height="32" rx="9" stroke="url(#fira-flame)" stroke-width="2.6" fill="rgba(255, 107, 26, 0.12)"/>
+              <path d="M28 25.5 40 32l-12 6.5v-13Z" fill="url(#fira-flame)"/>
+            </svg>
+          </div>
+          <div class="sister-body">
+            <div class="badge"><span class="en">Sister Project</span><span class="zh">姊妹项目</span></div>
+            <h2>
+              <span class="en">Fira Player (<span lang="zh-CN">焰狮影院</span>) — 4K HDR NAS &amp; Local Cinema</span>
+              <span class="zh">焰狮影院（Fira Player）— 4K HDR 本地与 NAS 影音播放器</span>
+            </h2>
+            <p>
+              <span class="en">Looking for video &amp; home theater? <strong>Fira Player</strong> is Lekis Music's open-source sister project for <strong>4K HDR / Dolby Vision</strong> movies, TV series, anime, and personal poster walls. Built with Rust &amp; Flutter (dual <code>libmpv</code> + Android Media3 engine), it streams directly from SMB, WebDAV, NFS, SFTP, OpenList/Alist, or Jellyfin / Emby / Plex with interactive Blu-ray BDMV/ISO menus, dual subtitles, Trakt sync, and the same zero-server, MPL-2.0, zero-telemetry philosophy.</span>
+              <span class="zh">如果你也在寻找同源的影音播放器与个人海报墙，欢迎体验月兔音乐的姊妹项目 <strong>焰狮影院（Fira Player）</strong>。同样基于 Rust + Flutter 打造（<code>libmpv</code> 与 Android Media3 双内核），免服务端直连 SMB / WebDAV / NFS / SFTP / OpenList（Alist）并原生兼容 Jellyfin / Emby / Plex 直连，支持 4K HDR / 杜比视界、蓝光原盘菜单、双语字幕与 Trakt 同步，延续相同的 MPL-2.0 开源理念与零遥测承诺。</span>
+            </p>
+            <div class="origin-actions">
+              <a class="btn btn-glass" href="https://github.com/aoxzh/fira-player" target="_blank" rel="noopener">
+                <svg aria-hidden="true"><use href="#i-github"/></svg>
+                <span class="en">Fira Player on GitHub</span>
+                <span class="zh">访问焰狮影院 GitHub</span>
+              </a>
+              <a class="btn btn-glass" href="https://github.com/aoxzh/fira-player/releases" target="_blank" rel="noopener">
+                <svg aria-hidden="true"><use href="#i-download"/></svg>
+                <span class="en">Download Fira Player →</span>
+                <span class="zh">下载焰狮影院 →</span>
+              </a>
+            </div>
+          </div>
+        </article>
+      </div>
+    </section>
+
     <section id="faq">
       <div class="container">
         <div class="sec-head">
@@ -1403,6 +1474,10 @@
             <summary><span class="en">Do I need plugins to play my music?</span><span class="zh">不装插件就不能播放音乐吗？</span></summary>
             <p><span class="en">No. Local folders, NAS shares, and media servers work without any plugin. Plugins are optional and only add online sources; install them from Settings → Advanced → Plugins or Add Source → Import an online source.</span><span class="zh">不需要。本地文件夹、NAS 共享和媒体服务器无需插件即可播放；插件是可选的，只用于增加在线音源。可在「设置 → 高级 → 插件」或「添加音源 → 导入在线音源」中安装。</span></p>
           </details>
+          <details class="lg-surface">
+            <summary><span class="en">How is Lekis Music related to Fira Player?</span><span class="zh">月兔音乐与焰狮影院（Fira Player）是什么关系？</span></summary>
+            <p><span class="en"><a href="https://github.com/aoxzh/fira-player" target="_blank" rel="noopener">Fira Player</a> (<span lang="zh-CN">焰狮影院</span>) is Lekis Music's sister project for local and NAS 4K HDR / Dolby Vision video playback and personal poster walls. Both are built with Rust and Flutter and share the same zero-server NAS VFS, HLC multi-device sync architecture, MPL-2.0 open-source license, and zero-telemetry privacy commitment.</span><span class="zh"><a href="https://github.com/aoxzh/fira-player" target="_blank" rel="noopener">焰狮影院（Fira Player）</a>是月兔音乐的影音姊妹项目，专注于本地与 NAS 4K HDR / 杜比视界影音播放与个人海报墙。两者同样由 Rust 与 Flutter 打造，共享免服务端 NAS VFS、HLC 跨端同步架构、MPL-2.0 开源协议与零遥测隐私承诺。</span></p>
+          </details>
         </div>
       </div>
     </section>
@@ -1421,6 +1496,7 @@
           <a href="https://github.com/aoxzh/lekis-music/issues" target="_blank" rel="noopener">Issues</a>
           <a href="https://github.com/aoxzh/lekis-music/tree/main/plugin-sdk" target="_blank" rel="noopener">Plugin SDK</a>
           <a href="#plugins">Plugins</a>
+          <a href="https://github.com/aoxzh/fira-player" target="_blank" rel="noopener"><span class="en">Fira Player (Sister)</span><span class="zh">焰狮影院（姊妹项目）</span></a>
           <a href="https://x.com/aoxzh" target="_blank" rel="noopener">X (@aoxzh)</a>
           <a href="llms.txt">llms.txt</a>
         </nav>

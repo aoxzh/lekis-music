@@ -16,7 +16,7 @@
 
 </div>
 
-> **Lekis Music** (*月兔音乐*) is a privacy-first, open-source music player powered by a **Rust audio & library core** and a **Flutter UI**. Stream lossless audio directly from local folders or your NAS (**SMB / WebDAV / NFS / SFTP**) with **zero server setup** — including **on-demand remote folder browsing & instant streaming**, **VLC-style proactive local music auto-scan**, and **cross-platform Default Audio Player (17 formats)** — or connect **Navidrome / OpenSubsonic, Jellyfin, Emby, and Plex** with two-way sync. Built for **100,000+ track libraries** (~0.3 s cold start), **sample-accurate gapless playback**, **bit-perfect output**, and **zero telemetry**.
+> **Lekis Music** (*月兔音乐*) is a privacy-first, open-source music player powered by a **Rust audio & library core** and a **Flutter UI**. Stream lossless audio directly from local folders or your NAS (**SMB / WebDAV / NFS / SFTP**) with **zero server setup** — including **on-demand remote folder browsing & instant streaming**, **VLC-style proactive local music auto-scan**, and **cross-platform Default Audio Player (17 formats)** — or connect **Navidrome / OpenSubsonic, Jellyfin, Emby, and Plex** with two-way sync. Built for **100,000+ track libraries** (~0.3 s cold start), **sample-accurate gapless playback**, **bit-perfect output**, and **zero telemetry**. Looking for video & home theater? Check out our sister project **[Fira Player](https://github.com/aoxzh/fira-player)** (*焰狮影院*) — a zero-server 4K HDR / Dolby Vision NAS media player & poster wall built with Rust & Flutter.
 
 ---
 
@@ -219,9 +219,17 @@ Lekis implements Android's standard `MediaSession` + `MediaStyle` protocol, whic
 
 </details>
 
+<details>
+<summary><strong>How is Lekis Music related to Fira Player?</strong></summary>
+
+**[Fira Player](https://github.com/aoxzh/fira-player)** (*焰狮影院*) is Lekis Music's sister project for local & NAS 4K HDR / Dolby Vision video playback and personal poster walls. Both are built with Rust and Flutter and share the same zero-server Rust VFS, HLC multi-device sync architecture, MPL-2.0 open-source philosophy, and zero-telemetry privacy guarantee.
+
+</details>
+
 ---
 
-## Documentation & License
+## Sister Project, Documentation & License
 
-- [Architecture Guide](docs/ARCHITECTURE.md) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [Plugin SDK](plugin-sdk/README.md) · [Packaging Guide](packaging/README.md) · [Third-Party Notices](THIRD_PARTY_NOTICES.md)
+- **Sister Project:** **[Fira Player (焰狮影院)](https://github.com/aoxzh/fira-player)** — Open-Source Zero-Server Local & NAS 4K HDR / Dolby Vision Media Player & Poster Wall
+- **Docs & References:** [Architecture Guide](docs/ARCHITECTURE.md) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [Plugin SDK](plugin-sdk/README.md) · [Packaging Guide](packaging/README.md) · [Third-Party Notices](THIRD_PARTY_NOTICES.md)
 - Licensed under the [Mozilla Public License 2.0 (MPL-2.0)](LICENSE).

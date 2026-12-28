@@ -16,7 +16,7 @@
 
 </div>
 
-> **月兔音乐（Lekis Music）** 是一款隐私优先、开源免费（MPL-2.0）的高解析音乐播放器，由 **Rust 音频与曲库核心** + **Flutter 跨平台界面** 驱动。**无需在 NAS 上部署任何服务端**，支持 **VLC 风格本机音乐主动扫描**、**17 种纯音频格式默认播放器与双击即播** 以及 **SMB / WebDAV / NFS / SFTP 按需浏览直播**；同时也原生接入 **Navidrome / OpenSubsonic、Jellyfin、Emby、Plex** 并支持双向写回与歌单同步。专为 **10 万首级大曲库**（~0.3 秒冷启动）、**样本级无缝播放** 与 **比特完美输出** 打造。
+> **月兔音乐（Lekis Music）** 是一款隐私优先、开源免费（MPL-2.0）的高解析音乐播放器，由 **Rust 音频与曲库核心** + **Flutter 跨平台界面** 驱动。**无需在 NAS 上部署任何服务端**，支持 **VLC 风格本机音乐主动扫描**、**17 种纯音频格式默认播放器与双击即播** 以及 **SMB / WebDAV / NFS / SFTP 按需浏览直播**；同时也原生接入 **Navidrome / OpenSubsonic、Jellyfin、Emby、Plex** 并支持双向写回与歌单同步。专为 **10 万首级大曲库**（~0.3 秒冷启动）、**样本级无缝播放** 与 **比特完美输出** 打造。如果你也在寻找同源的本地 / NAS 4K HDR 影音播放器与海报墙，欢迎关注姊妹项目 **[焰狮影院（Fira Player）](https://github.com/aoxzh/fira-player)**。
 
 ---
 
@@ -215,9 +215,17 @@ cd app && flutter build macos --release
 
 </details>
 
+<details>
+<summary><strong>月兔音乐与焰狮影院（Fira Player）是什么关系？</strong></summary>
+
+**[焰狮影院（Fira Player）](https://github.com/aoxzh/fira-player)** 是月兔音乐的影音姊妹项目，专注于本地与 NAS 4K HDR / 杜比视界影音播放与个人海报墙。两者同样采用 Rust + Flutter 架构，共享同一套免服务端 Rust VFS、HLC 跨端同步架构、MPL-2.0 开源理念与零遥测隐私承诺。
+
+</details>
+
 ---
 
-## 文档与开源协议
+## 姊妹项目、文档与开源协议
 
-- [架构文档](docs/ARCHITECTURE.md) · [更新日志](CHANGELOG.md) · [贡献指南](CONTRIBUTING.md) · [插件 SDK](plugin-sdk/README.md) · [软件源分发指南](packaging/README.md) · [第三方许可声明](THIRD_PARTY_NOTICES.md)
+- **姊妹项目：** **[焰狮影院（Fira Player）](https://github.com/aoxzh/fira-player)** — 开源跨平台免服务端本地 / NAS 4K HDR 影音播放器与个人海报墙
+- **参考文档：** [架构文档](docs/ARCHITECTURE.md) · [更新日志](CHANGELOG.md) · [贡献指南](CONTRIBUTING.md) · [插件 SDK](plugin-sdk/README.md) · [软件源分发指南](packaging/README.md) · [第三方许可声明](THIRD_PARTY_NOTICES.md)
 - 本项目采用 [Mozilla Public License 2.0 (MPL-2.0)](LICENSE) 开源协议。
