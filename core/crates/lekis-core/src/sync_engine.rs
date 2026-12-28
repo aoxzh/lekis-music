@@ -11,7 +11,7 @@ use crate::events::EventBus;
 use lekis_library::Library;
 use lekis_sync::channel::NasFolderChannel;
 use lekis_sync::{merge, EntityKind, Hlc, HttpSyncChannel, SyncChannel, SyncOp};
-use lekis_types::{CoreEvent, Result, SyncState};
+use lekis_types::{CoreEvent, ErrorCode, Result, SyncState};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
@@ -557,6 +557,10 @@ pub(crate) fn parse_hlc(raw: &str) -> Option<Hlc> {
 }
 
 /// 完整同步一轮。
+///
+/// 只读共享（如只读 WebDAV 返回 HTTP 403/405 映射出的 `PermissionDenied`，或不支持写入的
+/// `Unsupported`）会跳过推送（保留本机 `sync_outbox`，绝不丢数据）并继续执行拉取，避免整轮
+/// 同步被无写权限阻断。
 pub(crate) async fn sync_once(
     channel: &dyn SyncChannel,
     library: &Library,
@@ -567,8 +571,33 @@ pub(crate) async fn sync_once(
     events.emit(CoreEvent::SyncStatus {
         state: SyncState::Syncing,
     });
-    let pushed = push(channel, library, 1000).await?;
-    let mut report = pull_and_apply(channel, library, device_id, clock).await?;
+    let pushed = match push(channel, library, 1000).await {
+        Ok(n) => n,
+        Err(e) if matches!(e.code, ErrorCode::PermissionDenied | ErrorCode::Unsupported) => {
+            tracing::warn!(
+                target: "sync",
+                channel = channel.name(),
+                error = %e,
+                "sync share is read-only; skipping push and continuing with pull"
+            );
+            0
+        }
+        Err(e) => {
+            events.emit(CoreEvent::SyncStatus {
+                state: SyncState::Unavailable,
+            });
+            return Err(e);
+        }
+    };
+    let mut report = match pull_and_apply(channel, library, device_id, clock).await {
+        Ok(report) => report,
+        Err(e) => {
+            events.emit(CoreEvent::SyncStatus {
+                state: SyncState::Unavailable,
+            });
+            return Err(e);
+        }
+    };
     report.pushed = pushed;
     events.emit(CoreEvent::SyncStatus {
         state: SyncState::Idle,
@@ -1277,6 +1306,181 @@ mod tests {
         assert_eq!(
             lib_b.get_setting("sync.auto_interval_secs").await?,
             Some("120".into())
+        );
+        Ok(())
+    }
+
+    /// Issue #26：只读共享（如只读 WebDAV 在 MKCOL/PUT 返回 403/405）推送返回
+    /// PermissionDenied/Unsupported 时，sync_once 应保留 outbox、继续拉取并恢复 Idle。
+    #[tokio::test]
+    async fn sync_once_on_read_only_share_skips_push_keeps_outbox_and_pulls() -> Result<()> {
+        use async_trait::async_trait;
+
+        struct PushDeniedChannel {
+            code: ErrorCode,
+            inner: Arc<dyn SyncChannel>,
+        }
+
+        #[async_trait]
+        impl SyncChannel for PushDeniedChannel {
+            fn name(&self) -> &str {
+                self.inner.name()
+            }
+
+            async fn push(&self, _ops: &[SyncOp]) -> Result<()> {
+                Err(lekis_types::LekisError::new(
+                    self.code,
+                    "read-only webdav share",
+                ))
+            }
+
+            async fn pull(&self, since: &[(String, Hlc)]) -> Result<Vec<SyncOp>> {
+                self.inner.pull(since).await
+            }
+
+            async fn devices(&self) -> Result<Vec<String>> {
+                self.inner.devices().await
+            }
+        }
+
+        for code in [ErrorCode::PermissionDenied, ErrorCode::Unsupported] {
+            let share = temp_dir("share-ro-sync");
+            let dir_b = temp_dir("b-ro-sync");
+            let lib_b = lib(&dir_b);
+            let share_vfs = vfs(&share);
+            let ch_a = channel_for(share_vfs.clone(), "dev-a");
+            let ch_b_inner = channel_for(share_vfs, "dev-b");
+            let ch_b = PushDeniedChannel {
+                code,
+                inner: ch_b_inner,
+            };
+            let mut clock_b = lekis_sync::HlcClock::new("dev-b");
+            let states = Arc::new(std::sync::Mutex::new(Vec::new()));
+            struct SyncStateRecorder(Arc<std::sync::Mutex<Vec<SyncState>>>);
+            impl crate::events::EventListener for SyncStateRecorder {
+                fn on_event(&self, event: CoreEvent) {
+                    if let CoreEvent::SyncStatus { state } = event {
+                        self.0.lock().unwrap().push(state);
+                    }
+                }
+            }
+            let bus = EventBus::default();
+            bus.add(Arc::new(SyncStateRecorder(states.clone())));
+
+            // Seed a remote op from writable device A.
+            ch_a.push(&[SyncOp {
+                hlc: Hlc {
+                    wall_ms: 5_000,
+                    counter: 1,
+                    device: "dev-a".into(),
+                },
+                entity: EntityKind::Setting,
+                entity_id: "ui.theme".into(),
+                field: "value".into(),
+                value: Some(serde_json::json!("dark")),
+            }])
+            .await?;
+
+            // Queue a local outbox op on read-only device B.
+            let local_op = SyncOp {
+                hlc: Hlc {
+                    wall_ms: 6_000,
+                    counter: 1,
+                    device: "dev-b".into(),
+                },
+                entity: EntityKind::Setting,
+                entity_id: "ui.language".into(),
+                field: "value".into(),
+                value: Some(serde_json::json!("en")),
+            };
+            lib_b
+                .enqueue_sync_op(
+                    local_op.hlc.to_string(),
+                    serde_json::to_string(&local_op).unwrap(),
+                )
+                .await?;
+
+            let report = sync_once(&ch_b, &lib_b, "dev-b", &mut clock_b, &bus).await?;
+            assert_eq!(report.pushed, 0);
+            assert_eq!(report.pulled, 1);
+            assert_eq!(report.applied, 1);
+            assert_eq!(lib_b.get_setting("ui.theme").await?, Some("dark".into()));
+            // Pending local op must NOT be discarded when push is skipped.
+            assert_eq!(lib_b.pending_sync_ops(10).await?.len(), 1);
+
+            assert_eq!(
+                *states.lock().unwrap(),
+                vec![SyncState::Syncing, SyncState::Idle]
+            );
+        }
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn sync_once_emits_unavailable_on_non_permission_push_error() -> Result<()> {
+        use async_trait::async_trait;
+
+        struct NetworkFailChannel;
+
+        #[async_trait]
+        impl SyncChannel for NetworkFailChannel {
+            fn name(&self) -> &str {
+                "net-fail"
+            }
+
+            async fn push(&self, _ops: &[SyncOp]) -> Result<()> {
+                Err(lekis_types::LekisError::new(
+                    ErrorCode::Network,
+                    "connection reset",
+                ))
+            }
+
+            async fn pull(&self, _since: &[(String, Hlc)]) -> Result<Vec<SyncOp>> {
+                Ok(Vec::new())
+            }
+        }
+
+        let dir_b = temp_dir("b-net-fail");
+        let lib_b = lib(&dir_b);
+        let local_op = SyncOp {
+            hlc: Hlc {
+                wall_ms: 6_000,
+                counter: 1,
+                device: "dev-b".into(),
+            },
+            entity: EntityKind::Setting,
+            entity_id: "ui.language".into(),
+            field: "value".into(),
+            value: Some(serde_json::json!("en")),
+        };
+        lib_b
+            .enqueue_sync_op(
+                local_op.hlc.to_string(),
+                serde_json::to_string(&local_op).unwrap(),
+            )
+            .await?;
+
+        let mut clock_b = lekis_sync::HlcClock::new("dev-b");
+        let states = Arc::new(std::sync::Mutex::new(Vec::new()));
+        struct SyncStateRecorder(Arc<std::sync::Mutex<Vec<SyncState>>>);
+        impl crate::events::EventListener for SyncStateRecorder {
+            fn on_event(&self, event: CoreEvent) {
+                if let CoreEvent::SyncStatus { state } = event {
+                    self.0.lock().unwrap().push(state);
+                }
+            }
+        }
+        let bus = EventBus::default();
+        bus.add(Arc::new(SyncStateRecorder(states.clone())));
+
+        let err = sync_once(&NetworkFailChannel, &lib_b, "dev-b", &mut clock_b, &bus)
+            .await
+            .unwrap_err();
+        assert_eq!(err.code, ErrorCode::Network);
+
+        assert_eq!(
+            *states.lock().unwrap(),
+            vec![SyncState::Syncing, SyncState::Unavailable]
         );
         Ok(())
     }

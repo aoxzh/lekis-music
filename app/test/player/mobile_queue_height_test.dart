@@ -374,4 +374,42 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets(
+    'mobile queue shows total count and auto-loads more tracks when scrolling near end',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(390, 844);
+      addTearDown(tester.view.reset);
+
+      RustLib.initMock(api: _QueueItemsApi(80));
+      addTearDown(RustLib.dispose);
+
+      final container = makeContainer(currentIndex: 0, queueLength: 80);
+      addTearDown(container.dispose);
+
+      await tester.pumpWidget(host(container));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Open Queue'));
+      await tester.pumpAndSettle();
+
+      // Header displays the full queue length, not just the 30-track preview window.
+      expect(find.text('80 tracks'), findsOneWidget);
+      expect(find.textContaining('Load more (50)'), findsOneWidget);
+
+      final scrollable = find
+          .descendant(
+            of: find.byKey(const PageStorageKey<String>('mobile-queue.list')),
+            matching: find.byType(Scrollable),
+          )
+          .first;
+      // Scroll near the end of the initial 30-track window to trigger auto-loading.
+      await tester.drag(scrollable, const Offset(0, -2500));
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('Load more (20)'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
 }

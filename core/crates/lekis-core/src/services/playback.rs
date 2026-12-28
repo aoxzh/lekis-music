@@ -1971,6 +1971,80 @@ mod tests {
         Ok(())
     }
 
+    /// Issue #25：WebDAV 嵌套子文件夹超过 30 首与 500 首分页上限时，
+    /// `play_context`、`play_context_next` 与 `add_context_to_queue` 必须把全部曲目入队。
+    #[tokio::test]
+    async fn play_context_folder_subtree_queues_all_tracks_past_30_and_500() -> Result<()> {
+        use lekis_library::{ScannedFile, ScannedTags};
+
+        let dir = test_dir("ctx-queue-550");
+        let core = LekisCore::new(CoreConfig::for_tests(&dir), PlatformServices::in_memory())?;
+        let src = core
+            .add_source(SourceConfig {
+                id: None,
+                kind: SourceKind::WebDav,
+                name: "WebDAV".into(),
+                addresses: vec!["https://example.invalid/dav".into()],
+                root_path: String::new(),
+                credential_ref: None,
+                options: Default::default(),
+                enabled: true,
+            })
+            .await?;
+
+        let total = 550usize;
+        let files: Vec<ScannedFile> = (0..total)
+            .map(|i| ScannedFile {
+                source_id: src,
+                path: format!(
+                    "Root/Sub{:02}/Child{:02}/{:03}.flac",
+                    i / 50,
+                    (i / 10) % 5,
+                    i
+                ),
+                size: 1_000,
+                mtime_ms: 1,
+                tags: ScannedTags {
+                    title: format!("T{i:03}"),
+                    artists: vec!["Artist".into()],
+                    album: Some("Alb".into()),
+                    ..Default::default()
+                },
+            })
+            .collect();
+        core.services.library.upsert_scanned(files).await?;
+
+        let ctx = TrackContext::FolderSubtree {
+            source_id: src,
+            path: "Root".into(),
+        };
+        let started = core.play_context(ctx.clone(), 0).await?;
+        assert_eq!(started, total as u32);
+
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+        while core.playback_snapshot().queue.len() < total && std::time::Instant::now() < deadline {
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+        assert_eq!(core.playback_snapshot().queue.len(), total);
+
+        let appended = core.add_context_to_queue(ctx.clone()).await?;
+        assert_eq!(appended, total as u32);
+        let inserted = core.play_context_next(ctx).await?;
+        assert_eq!(inserted, total as u32);
+
+        let expected = total * 3;
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+        while core.playback_snapshot().queue.len() < expected
+            && std::time::Instant::now() < deadline
+        {
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+        assert_eq!(core.playback_snapshot().queue.len(), expected);
+
+        let _ = std::fs::remove_dir_all(&dir);
+        Ok(())
+    }
+
     /// Bug #2：重启恢复设置时保留非 1.0 倍速（不被紧随其后的 `skip_silence` 覆盖回 1.0），
     /// 并恢复 PEQ、Crossfeed、Balance、DoP、Pitch 与 Autoplay。
     #[tokio::test]

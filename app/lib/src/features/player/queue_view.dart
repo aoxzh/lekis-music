@@ -657,6 +657,27 @@ class _QueueListState extends ConsumerState<QueueList>
           },
         );
         if (!hasEarlier && !hasMore) return list;
+        final scrollable = NotificationListener<ScrollNotification>(
+          onNotification: (notification) {
+            if (notification is! ScrollUpdateNotification) return false;
+            final metrics = notification.metrics;
+            if (metrics.axis != Axis.vertical || metrics.maxScrollExtent <= 0) {
+              return false;
+            }
+            if (hasMore && !_loadingMore && metrics.extentAfter < 160) {
+              unawaited(
+                _loadMore(loadedEnd, playback.queueLength, playback.version),
+              );
+            } else if (hasEarlier &&
+                !_loadingEarlier &&
+                metrics.pixels <= 16 &&
+                notification.dragDetails != null) {
+              unawaited(_loadEarlier(start, playback.version));
+            }
+            return false;
+          },
+          child: list,
+        );
         return Column(
           children: [
             if (hasEarlier)
@@ -675,7 +696,7 @@ class _QueueListState extends ConsumerState<QueueList>
                   '${l10n.pick('加载更早', 'Load earlier', zhTw: '載入更早', ja: '前を読み込む')} ($start)',
                 ),
               ),
-            Expanded(child: list),
+            Expanded(child: scrollable),
             if (hasMore)
               TextButton.icon(
                 key: const ValueKey('mobile-queue.load-more'),

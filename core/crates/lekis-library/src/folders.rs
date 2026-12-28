@@ -585,4 +585,51 @@ mod tests {
         assert_eq!(ids[0], a);
         Ok(())
     }
+
+    /// Issue #25：嵌套子文件夹超过 30 首与单页上限（500 首）时（含 WebDAV 源），
+    /// `folder_subtree_tracks` 与 `context_track_ids(FolderSubtree)` 必须返回全部曲目。
+    #[tokio::test]
+    async fn subtree_returns_all_tracks_past_30_and_page_limit_on_webdav() -> Result<()> {
+        let lib = temp_library("folders-subtree-large-webdav")?;
+        let src = lib
+            .add_source(SourceConfig {
+                id: None,
+                kind: SourceKind::WebDav,
+                name: "dav".into(),
+                addresses: vec!["https://example.invalid/dav".into()],
+                root_path: String::new(),
+                credential_ref: None,
+                options: BTreeMap::new(),
+                enabled: true,
+            })
+            .await?;
+
+        let total = 550usize;
+        let mut files = Vec::with_capacity(total);
+        for i in 0..total {
+            let disc = i / 50;
+            let track = i % 50;
+            let path = format!("Box/Disc {disc:02}/Sub/{track:02} Track {i:03}.flac");
+            files.push(file(src, &path, &format!("Track {i:03}")));
+        }
+        lib.upsert_scanned(files).await?;
+
+        let all_ids = lib
+            .context_track_ids(TrackContext::FolderSubtree {
+                source_id: src,
+                path: "Box".into(),
+            })
+            .await?;
+        assert_eq!(all_ids.len(), total);
+        assert!(all_ids.iter().all(Option::is_some));
+
+        let page1 = lib.folder_subtree_tracks(src, "Box", 0, 500).await?;
+        let page2 = lib.folder_subtree_tracks(src, "Box", 500, 500).await?;
+        assert_eq!(page1.len(), 500);
+        assert_eq!(page2.len(), 50);
+        let paged_ids: Vec<Option<TrackId>> =
+            page1.into_iter().chain(page2).map(|r| Some(r.id)).collect();
+        assert_eq!(paged_ids, all_ids);
+        Ok(())
+    }
 }

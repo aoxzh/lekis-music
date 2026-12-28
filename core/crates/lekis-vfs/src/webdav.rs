@@ -850,6 +850,9 @@ fn status_err(status: StatusCode, what: &str) -> LekisError {
         401 => ErrorCode::Auth,
         403 => ErrorCode::PermissionDenied,
         404 => ErrorCode::NotFound,
+        // 只读 WebDAV 服务对写入方法常返回 405 Method Not Allowed（MKCOL 已在
+        // create_dir_all 里按 RFC 4918 将 405 视为目录已存在）。
+        405 if matches!(what, "PUT" | "MOVE" | "DELETE" | "MKCOL") => ErrorCode::PermissionDenied,
         409 | 422 | 423 => ErrorCode::InvalidArgument,
         429 => ErrorCode::RateLimited,
         500..=599 => ErrorCode::Network,
@@ -1122,6 +1125,17 @@ mod tests {
         assert_eq!(
             status_err(StatusCode::FORBIDDEN, "GET").code,
             ErrorCode::PermissionDenied
+        );
+        for write_method in ["PUT", "MOVE", "DELETE", "MKCOL"] {
+            assert_eq!(
+                status_err(StatusCode::METHOD_NOT_ALLOWED, write_method).code,
+                ErrorCode::PermissionDenied,
+                "405 on {write_method} should map to PermissionDenied"
+            );
+        }
+        assert_eq!(
+            status_err(StatusCode::METHOD_NOT_ALLOWED, "PROPFIND").code,
+            ErrorCode::InvalidArgument
         );
         assert_eq!(
             status_err(StatusCode::TOO_MANY_REQUESTS, "GET").code,

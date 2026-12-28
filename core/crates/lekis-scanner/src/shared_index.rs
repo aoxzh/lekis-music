@@ -369,8 +369,19 @@ pub(crate) async fn write_source_index(
             written_by: device_id.to_string(),
             written_at_ms: now,
         };
-        write_shard(vfs, &header, &entries).await?;
-        written += 1;
+        match write_shard(vfs, &header, &entries).await {
+            Ok(()) => written += 1,
+            Err(e) if matches!(e.code, ErrorCode::PermissionDenied | ErrorCode::Unsupported) => {
+                tracing::debug!(
+                    target: "scanner::shared_index",
+                    dir = %dir_path,
+                    error = %e,
+                    "shared index is not writable, skipping remaining shards"
+                );
+                return Ok(written);
+            }
+            Err(e) => return Err(e),
+        }
     }
     tracing::debug!(
         target: "scanner::shared_index",
@@ -645,6 +656,97 @@ mod tests {
             .await
             .unwrap_err();
         assert_eq!(err.code, ErrorCode::PermissionDenied);
+    }
+
+    /// Issue #26：WebDAV 等协议在探测写入前只能上报 writable=true，真正 MKCOL/PUT 才返回
+    /// PermissionDenied/Unsupported；write_source_index 应优雅跳过而非中断。
+    #[tokio::test]
+    async fn write_source_index_skips_when_writable_probe_returns_permission_denied() {
+        use async_trait::async_trait;
+        use lekis_types::{SourceId, SourceKind};
+        use lekis_vfs::{DirEntry, FileMeta, VfsCapabilities};
+        use std::sync::atomic::{AtomicUsize, Ordering};
+
+        struct LateReadOnlyWebDav {
+            write_attempts: AtomicUsize,
+            code: ErrorCode,
+        }
+
+        #[async_trait]
+        impl Vfs for LateReadOnlyWebDav {
+            fn kind(&self) -> SourceKind {
+                SourceKind::WebDav
+            }
+
+            fn capabilities(&self) -> VfsCapabilities {
+                VfsCapabilities {
+                    writable: true,
+                    watch: false,
+                    reliable_dir_mtime: false,
+                    suggested_concurrency: 4,
+                }
+            }
+
+            async fn list_dir(&self, _dir: &VfsPath) -> Result<Vec<DirEntry>> {
+                Ok(Vec::new())
+            }
+
+            async fn stat(&self, _path: &VfsPath) -> Result<FileMeta> {
+                Ok(FileMeta {
+                    kind: EntryKind::Dir,
+                    size: 0,
+                    mtime_ms: 0,
+                })
+            }
+
+            async fn read_range(
+                &self,
+                _path: &VfsPath,
+                _range: std::ops::Range<u64>,
+            ) -> Result<Bytes> {
+                Ok(Bytes::new())
+            }
+
+            async fn create_dir_all(&self, _dir: &VfsPath) -> Result<()> {
+                self.write_attempts.fetch_add(1, Ordering::Relaxed);
+                Err(LekisError::new(self.code, "read-only webdav"))
+            }
+
+            async fn write_atomic(&self, _path: &VfsPath, _data: Bytes) -> Result<()> {
+                self.write_attempts.fetch_add(1, Ordering::Relaxed);
+                Err(LekisError::new(self.code, "read-only webdav"))
+            }
+        }
+
+        let files = vec![
+            lekis_library::ScannedFile {
+                source_id: SourceId(1),
+                path: "AlbumA/01.flac".into(),
+                size: 100,
+                mtime_ms: 1,
+                tags: sample_tags("A"),
+            },
+            lekis_library::ScannedFile {
+                source_id: SourceId(1),
+                path: "AlbumB/01.flac".into(),
+                size: 100,
+                mtime_ms: 1,
+                tags: sample_tags("B"),
+            },
+        ];
+        for code in [ErrorCode::PermissionDenied, ErrorCode::Unsupported] {
+            let vfs = LateReadOnlyWebDav {
+                write_attempts: AtomicUsize::new(0),
+                code,
+            };
+            let written = write_source_index(&vfs, "dev-a", &files).await.unwrap();
+            assert_eq!(written, 0);
+            assert_eq!(
+                vfs.write_attempts.load(Ordering::Relaxed),
+                1,
+                "should stop after the first read-only rejection"
+            );
+        }
     }
 
     /// 损坏的分片返回 `None`，不返回错误（一个坏分片不能中断整次扫描）。
