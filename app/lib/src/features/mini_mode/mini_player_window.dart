@@ -601,7 +601,13 @@ class _MiniPlayerViewState extends ConsumerState<MiniPlayerView> {
             decoration: BoxDecoration(
               border: Border.all(color: borderColor, width: 1.0),
             ),
-            child: Semantics(label: l10n.miniPlayerMode, child: body),
+            child: Semantics(
+              label: l10n.miniPlayerMode,
+              child: MediaQuery.withClampedTextScaling(
+                maxScaleFactor: 1.25,
+                child: body,
+              ),
+            ),
           ),
         ),
       ),

@@ -14,6 +14,17 @@ import '../sources/sources_providers.dart';
 import 'sync_providers.dart';
 import 'sync_strings.dart';
 
+/// Resolves [sync]'s saved source ID only when it still matches an existing
+/// sync-capable filesystem source (returning `null` if that source was deleted).
+int? _resolvedSyncSourceId(WidgetRef ref, SyncUiState? sync) {
+  final id = sync?.sourceId;
+  if (id == null) return null;
+  final sources = ref.watch(sourcesProvider).value ?? const <SourceConfigDto>[];
+  return sources.any((s) => s.id == id && isSyncCapableSource(s.kind))
+      ? id
+      : null;
+}
+
 /// 多设备同步设置页的全部段落。
 List<Widget> buildSyncSettingsSections() => const [
   _SyncChannelSection(),
@@ -282,7 +293,9 @@ class _SyncSecurityMaintenanceSectionState
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final sync = ref.watch(syncControllerProvider).value;
-    final sourceId = sync?.sourceId;
+    final sourceId = _resolvedSyncSourceId(ref, sync);
+    final isSyncing =
+        (sync?.busy ?? false) || sync?.status == SyncStateDto.syncing;
 
     return SettingsSection(
       title: l10n.pick(
@@ -340,7 +353,7 @@ class _SyncSecurityMaintenanceSectionState
           ),
           trailing: FilledButton.tonalIcon(
             key: const ValueKey('sync.compact-button'),
-            onPressed: sourceId == null || _compacting || (sync?.busy ?? false)
+            onPressed: sourceId == null || _compacting || isSyncing
                 ? null
                 : () => _compactNow(sourceId),
             icon: _compacting
@@ -530,6 +543,8 @@ class _SyncStatusSection extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final sync = ref.watch(syncControllerProvider).value ?? const SyncUiState();
+    final activeSourceId = _resolvedSyncSourceId(ref, sync);
+    final isSyncing = sync.busy || sync.status == SyncStateDto.syncing;
     final colors = context.lekisColors;
     final statusText = switch (sync.status) {
       SyncStateDto.syncing => SyncStrings.syncing,
@@ -547,12 +562,12 @@ class _SyncStatusSection extends ConsumerWidget {
       title: SyncStrings.sectionStatus,
       children: [
         SettingsTile(
-          icon: sync.busy
+          icon: isSyncing
               ? Icons.sync_rounded
               : sync.status == SyncStateDto.unavailable
               ? Icons.sync_problem_outlined
               : Icons.cloud_done_outlined,
-          title: sync.busy ? SyncStrings.syncing : SyncStrings.idle,
+          title: isSyncing ? SyncStrings.syncing : SyncStrings.idle,
           subtitle: Text(
             statusText,
             style: sync.status == SyncStateDto.unavailable
@@ -561,7 +576,7 @@ class _SyncStatusSection extends ConsumerWidget {
           ),
           trailing: FilledButton.tonalIcon(
             key: const ValueKey('sync.now-button'),
-            onPressed: sync.sourceId == null || sync.busy
+            onPressed: activeSourceId == null || isSyncing
                 ? null
                 : () async {
                     final report = await ref
@@ -579,7 +594,7 @@ class _SyncStatusSection extends ConsumerWidget {
                       );
                     }
                   },
-            icon: sync.busy
+            icon: isSyncing
                 ? const SizedBox.square(
                     dimension: 16,
                     child: CircularProgressIndicator(strokeWidth: 2),

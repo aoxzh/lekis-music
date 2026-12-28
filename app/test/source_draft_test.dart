@@ -3,18 +3,58 @@ import 'package:lekis/src/features/sources/source_draft.dart';
 import 'package:lekis/src/bridge/dto.dart';
 
 void main() {
-  test('a local source takes its name from the folder', () {
-    final draft = SourceDraft(
-      kind: SourceKindDto.local,
-      path: '/storage/emulated/0/Music/',
-    );
+  test(
+    'a local source takes its name from the folder and populates rootPath',
+    () {
+      final draft = SourceDraft(
+        kind: SourceKindDto.local,
+        path: '/storage/emulated/0/Music/',
+      );
 
-    final config = draft.toConfig();
+      final config = draft.toConfig();
 
-    expect(config.name, 'Music');
-    expect(config.addresses, ['/storage/emulated/0/Music/']);
-    expect(config.rootPath, isEmpty);
-  });
+      expect(config.name, 'Music');
+      expect(config.addresses, ['/storage/emulated/0/Music/']);
+      expect(config.rootPath, '/storage/emulated/0/Music/');
+    },
+  );
+
+  test(
+    'editing a local source preserves and updates rootPath consistently',
+    () {
+      const legacy = SourceConfigDto(
+        id: 3,
+        kind: SourceKindDto.local,
+        name: 'FLAC',
+        addresses: ['/music/flac'],
+        rootPath: '',
+        options: {},
+        enabled: true,
+      );
+
+      final draft = SourceDraft.fromConfig(legacy);
+      expect(draft.path, '/music/flac');
+      expect(draft.toConfig(id: 3).rootPath, '/music/flac');
+
+      draft.path = '  /music/hires  ';
+      final updated = draft.toConfig(id: 3);
+      expect(updated.addresses, ['/music/hires']);
+      expect(updated.rootPath, '/music/hires');
+
+      const rootPathOnly = SourceConfigDto(
+        id: 4,
+        kind: SourceKindDto.local,
+        name: 'USB',
+        addresses: [],
+        rootPath: '/mnt/usb/music',
+        options: {},
+        enabled: true,
+      );
+      final restored = SourceDraft.fromConfig(rootPathOnly);
+      expect(restored.path, '/mnt/usb/music');
+      expect(restored.toConfig(id: 4).rootPath, '/mnt/usb/music');
+    },
+  );
 
   test('http URLs get a scheme and lose trailing slashes', () {
     expect(normalizeHttpUrl('nas.local:4533/'), 'http://nas.local:4533');

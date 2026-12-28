@@ -127,11 +127,13 @@ class LekisApp extends ConsumerWidget {
             ),
           ),
         );
-        if (identical(effectiveScaler, mediaQuery.textScaler)) {
-          return appContent;
-        }
+        // Always keep MediaQuery in the wrapper chain so crossing 100% font
+        // scale never unmounts/remounts WindowCaptionSync, WindowsTaskbarSync,
+        // MiniModeHost, or LinuxWindowChrome.
         return MediaQuery(
-          data: mediaQuery.copyWith(textScaler: effectiveScaler),
+          data: identical(effectiveScaler, mediaQuery.textScaler)
+              ? mediaQuery
+              : mediaQuery.copyWith(textScaler: effectiveScaler),
           child: appContent,
         );
       },

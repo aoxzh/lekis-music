@@ -71,6 +71,8 @@ Future<void> main(List<String> args) async {
     restoreDesktopTraySettings(container),
     restorePaneLayout(container),
     restoreLastViewState(container),
+    restoreListDensity(container),
+    restoreFontScale(container),
   ]);
 
   // 先把窗口关闭钩子挂上（同步），保证第一下关闭按钮就遵守“最小化到托盘”；

@@ -106,6 +106,17 @@ void main() {
     });
   });
 
+  group('buildWindowsOpenCommand', () {
+    test('uses explorer.exe directly and preserves shell metacharacters', () {
+      final cmd = buildWindowsOpenCommand(
+        '  C:/Music/R&B 100%|Live^2! (Deluxe),Mix.mp3  ',
+      );
+      expect(cmd.executable, 'explorer.exe');
+      expect(cmd.executable.toLowerCase(), isNot('cmd'));
+      expect(cmd.arguments, [r'C:\Music\R&B 100%|Live^2! (Deluxe),Mix.mp3']);
+    });
+  });
+
   group('existence checks', () {
     late Directory temp;
     late File file;

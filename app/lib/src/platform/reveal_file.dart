@@ -161,6 +161,19 @@ Future<bool> revealDirectory(String path) async {
   return revealFile(normalized);
 }
 
+/// Builds the Windows command to open [path] with its default shell handler.
+///
+/// Launches `explorer.exe` directly without `cmd /c start` so shell
+/// metacharacters (`&`, `%`, `|`, `^`, `!`, parentheses) in audio filenames
+/// such as `C:\Music\R&B.mp3` are never interpreted or split by `cmd.exe`.
+@visibleForTesting
+({String executable, List<String> arguments}) buildWindowsOpenCommand(
+  String path,
+) => (
+  executable: 'explorer.exe',
+  arguments: [normalizeRevealPath(path, isWindows: true)],
+);
+
 /// Opens [path] with the platform's default application. Returns false when
 /// unsupported, missing on disk, or the process could not start.
 Future<bool> openFile(String path) async {
@@ -171,12 +184,12 @@ Future<bool> openFile(String path) async {
   }
   try {
     if (Platform.isWindows) {
-      await Process.start('cmd', [
-        '/c',
-        'start',
-        '',
-        normalized,
-      ], mode: ProcessStartMode.detached);
+      final command = buildWindowsOpenCommand(normalized);
+      await Process.start(
+        command.executable,
+        command.arguments,
+        mode: ProcessStartMode.detached,
+      );
       return true;
     }
     if (Platform.isMacOS) {

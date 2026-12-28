@@ -138,10 +138,13 @@ class SourceDraft {
     final fastScan = sourceFastScanOf(config);
     switch (config.kind) {
       case SourceKindDto.local:
+        final effectivePath = address.trim().isNotEmpty
+            ? address.trim()
+            : config.rootPath.trim();
         return SourceDraft(
           kind: config.kind,
           name: config.name,
-          path: address,
+          path: effectivePath,
           scanMode: scanMode,
           includeFolders: includeFolders,
           includeFiles: includeFiles,
@@ -400,7 +403,7 @@ class SourceDraft {
       kind: kind,
       name: name.trim().isEmpty ? defaultName() : name.trim(),
       addresses: addresses,
-      rootPath: '',
+      rootPath: kind == SourceKindDto.local ? address : '',
       credentialRef: ref.isEmpty ? null : ref,
       options: options,
       enabled: true,

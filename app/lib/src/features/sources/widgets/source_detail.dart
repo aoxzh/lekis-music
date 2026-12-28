@@ -35,6 +35,7 @@ class SourceDetail extends ConsumerStatefulWidget {
 class _SourceDetailState extends ConsumerState<SourceDetail> {
   bool _testing = false;
   bool _deleting = false;
+  bool _syncing = false;
 
   @override
   Widget build(BuildContext context) {
@@ -60,7 +61,7 @@ class _SourceDetailState extends ConsumerState<SourceDetail> {
     final credentialSaved =
         credentialRef.isNotEmpty &&
         core.hasCredential(credentialRef: credentialRef);
-    final busy = _testing || _deleting;
+    final busy = _testing || _deleting || _syncing;
     // 测试连接、凭据、备用地址只属于网络音源（NAS、媒体服务器）。
     final network = source.kind.isNetwork;
     final remoteFs = network && source.kind.isFilesystem;
@@ -216,8 +217,16 @@ class _SourceDetailState extends ConsumerState<SourceDetail> {
                 ),
                 if (source.kind.isFilesystem)
                   OutlinedButton.icon(
+                    key: const ValueKey('source-sync-now'),
                     onPressed: busy ? null : () => _sync(context),
-                    icon: const Icon(Icons.sync),
+                    icon: _syncing
+                        ? const SizedBox.square(
+                            dimension: LekisSpacing.lg,
+                            child: CircularProgressIndicator(
+                              strokeWidth: LekisSpacing.xxs,
+                            ),
+                          )
+                        : const Icon(Icons.sync),
                     label: Text(SourcesStrings.syncNow),
                   ),
                 TextButton.icon(
@@ -412,6 +421,8 @@ class _SourceDetailState extends ConsumerState<SourceDetail> {
   }
 
   Future<void> _sync(BuildContext context) async {
+    if (_syncing) return;
+    setState(() => _syncing = true);
     try {
       final r = await ref.read(sourceActionsProvider).syncNow(widget.sourceId);
       if (context.mounted) {
@@ -426,6 +437,8 @@ class _SourceDetailState extends ConsumerState<SourceDetail> {
       }
     } catch (e) {
       if (context.mounted) showFeatureSnack(context, describeCoreError(e));
+    } finally {
+      if (mounted) setState(() => _syncing = false);
     }
   }
 }

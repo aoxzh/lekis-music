@@ -141,6 +141,67 @@ void main() {
         expect(find.byType(FullscreenStagePage), findsNothing);
       },
     );
+
+    testWidgets(
+      'replacing WindowsTaskbarSync keeps taskbarAction handler active after old state disposes',
+      (tester) async {
+        debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+        addTearDown(() => debugDefaultTargetPlatformOverride = null);
+
+        const channel = MethodChannel('lekis/window');
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(channel, (_) async => null);
+        addTearDown(
+          () => TestDefaultBinaryMessengerBinding
+              .instance
+              .defaultBinaryMessenger
+              .setMockMethodCallHandler(channel, null),
+        );
+
+        final keyNotifier = ValueNotifier<String>('first');
+        addTearDown(keyNotifier.dispose);
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              playbackProvider.overrideWith(
+                () => _StubPlaybackController(
+                  const PlaybackUiState(
+                    state: PlaybackStateDto.playing,
+                    trackId: 42,
+                  ),
+                ),
+              ),
+            ],
+            child: ValueListenableBuilder<String>(
+              valueListenable: keyNotifier,
+              builder: (context, tag, _) => MaterialApp(
+                builder: (context, child) => WindowsTaskbarSync(
+                  key: ValueKey(tag),
+                  child: child ?? const SizedBox.shrink(),
+                ),
+                home: const Scaffold(body: Text('Home')),
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+
+        // Force old WindowsTaskbarSync to dispose after new one runs initState.
+        keyNotifier.value = 'second';
+        await tester.pump();
+
+        final codec = const StandardMethodCodec();
+        final encoded = codec.encodeMethodCall(
+          const MethodCall('taskbarAction', 'fullscreen'),
+        );
+        await TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .handlePlatformMessage('lekis/window', encoded, (_) {});
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(find.byType(FullscreenStagePage), findsOneWidget);
+      },
+    );
   });
 
   group('Android MediaSession rating / repeat / shuffle mappers', () {

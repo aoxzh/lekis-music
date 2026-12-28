@@ -21,6 +21,7 @@ import 'package:lekis/src/features/player/player_providers.dart';
 import 'package:lekis/src/features/settings/settings_categories.dart';
 import 'package:lekis/src/features/settings/settings_providers.dart';
 import 'package:lekis/src/features/settings/strings.dart';
+import 'package:lekis/src/l10n/app_l10n.dart';
 import 'package:lekis/src/platform/ui_profile.dart';
 import 'package:lekis/src/bridge/dto.dart';
 import 'package:lekis/src/theme/theme.dart';
@@ -427,6 +428,54 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 50));
       expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'FullscreenStagePage fits narrow mobile viewports (360-430dp) with Spectrum at 200% text scale',
+    (tester) async {
+      for (final size in const [
+        Size(360, 640),
+        Size(390, 844),
+        Size(430, 932),
+      ]) {
+        tester.view.physicalSize = size;
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+
+        final container = _container(pane: NowPlayingPane.lyrics);
+        addTearDown(container.dispose);
+        container.read(spectrumVisualizerEnabledProvider.notifier).toggle();
+
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            key: ValueKey(size),
+            container: container,
+            child: LekisLocale(
+              locale: const Locale('en'),
+              child: MaterialApp(
+                theme: lekisDarkTheme(),
+                builder: (context, child) => MediaQuery(
+                  data: MediaQuery.of(context).copyWith(
+                    size: size,
+                    textScaler: const TextScaler.linear(2.0),
+                    disableAnimations: true,
+                  ),
+                  child: child ?? const SizedBox.shrink(),
+                ),
+                home: const FullscreenStagePage(),
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 50));
+        expect(tester.takeException(), isNull, reason: 'size=$size');
+        expect(
+          find.byKey(const ValueKey('fullscreen-stage.spectrum-toggle')),
+          findsOneWidget,
+        );
+      }
     },
   );
 }

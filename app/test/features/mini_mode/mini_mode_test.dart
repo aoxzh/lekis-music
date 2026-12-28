@@ -206,6 +206,7 @@ void main() {
       Size size = kMiniWindowSize,
       bool loved = false,
       double volume = 0.72,
+      double textScale = 1.0,
     }) async {
       UiProfile.debugOverride = UiProfile.desktop;
       addTearDown(() => UiProfile.debugOverride = null);
@@ -219,6 +220,7 @@ void main() {
 
       await tester.pumpWidget(
         ProviderScope(
+          key: UniqueKey(),
           retry: (_, _) => null,
           overrides: [
             coreEventSourceProvider.overrideWithValue(const Stream.empty()),
@@ -249,6 +251,11 @@ void main() {
             locale: const Locale('en'),
             child: MaterialApp(
               theme: lekisDarkTheme(),
+              builder: (context, child) => MediaQuery(
+                data: MediaQuery.of(context)
+                    .copyWith(textScaler: TextScaler.linear(textScale)),
+                child: child ?? const SizedBox.shrink(),
+              ),
               home: const MiniPlayerView(),
             ),
           ),
@@ -322,6 +329,23 @@ void main() {
       expect(find.byKey(MiniPlayerView.loveKey), findsNothing);
       expect(find.byKey(MiniPlayerView.muteKey), findsNothing);
     });
+
+    testWidgets(
+      'MiniPlayerView renders without overflow at 70%, 200%, and 250% font scale',
+      (tester) async {
+        for (final size in [kMiniWindowSize, const Size(200, 72)]) {
+          for (final scale in [0.7, 2.0, 2.5]) {
+            await pumpMini(tester, size: size, textScale: scale);
+            expect(
+              tester.takeException(),
+              isNull,
+              reason: 'size=$size scale=$scale',
+            );
+            expect(find.text('Moonlit Sonata'), findsOneWidget);
+          }
+        }
+      },
+    );
 
     testWidgets(
       'MiniModeHost preserves full-window widget state across enter/exit',

@@ -360,149 +360,167 @@ class _FullscreenStagePageState extends ConsumerState<FullscreenStagePage> {
                         child: Align(
                           alignment: Alignment.topRight,
                           child: Padding(
-                            padding: const EdgeInsets.only(top: 12, right: 20),
+                            padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
                             child: AnimatedOpacity(
                               duration: const Duration(milliseconds: 220),
                               opacity: _chromeVisible ? 1 : 0,
                               child: IgnorePointer(
                                 ignoring: !_chromeVisible,
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    ClipRRect(
-                                      borderRadius: BorderRadius.circular(
-                                        LekisRadius.pill,
-                                      ),
-                                      child: BackdropFilter(
-                                        filter: ImageFilter.blur(
-                                          sigmaX: 16,
-                                          sigmaY: 16,
+                                child: MediaQuery.withClampedTextScaling(
+                                  maxScaleFactor: 1.25,
+                                  child: Wrap(
+                                    alignment: WrapAlignment.end,
+                                    spacing: 10,
+                                    runSpacing: 8,
+                                    children: [
+                                      ClipRRect(
+                                        borderRadius: BorderRadius.circular(
+                                          LekisRadius.pill,
                                         ),
-                                        child: Material(
-                                          color: showSpectrum
-                                              ? tint.primary.withValues(
-                                                  alpha: 0.35,
-                                                )
-                                              : Colors.black.withValues(
-                                                  alpha: 0.40,
+                                        child: BackdropFilter(
+                                          filter: ImageFilter.blur(
+                                            sigmaX: 16,
+                                            sigmaY: 16,
+                                          ),
+                                          child: Material(
+                                            color: showSpectrum
+                                                ? tint.primary.withValues(
+                                                    alpha: 0.35,
+                                                  )
+                                                : Colors.black.withValues(
+                                                    alpha: 0.40,
+                                                  ),
+                                            shape: StadiumBorder(
+                                              side: BorderSide(
+                                                color: Colors.white.withValues(
+                                                  alpha: 0.18,
                                                 ),
-                                          shape: StadiumBorder(
-                                            side: BorderSide(
-                                              color: Colors.white.withValues(
-                                                alpha: 0.18,
                                               ),
                                             ),
-                                          ),
-                                          child: InkWell(
-                                            key: const ValueKey(
-                                              'fullscreen-stage.spectrum-toggle',
-                                            ),
-                                            customBorder: const StadiumBorder(),
-                                            onTap: () => ref
-                                                .read(
-                                                  spectrumVisualizerEnabledProvider
-                                                      .notifier,
-                                                )
-                                                .toggle(),
-                                            child: Padding(
-                                              padding:
-                                                  const EdgeInsets.symmetric(
-                                                    horizontal: 12,
-                                                    vertical: 9,
-                                                  ),
-                                              child: Row(
-                                                mainAxisSize: MainAxisSize.min,
-                                                children: [
-                                                  const Icon(
-                                                    Icons.equalizer_rounded,
-                                                    size: 18,
-                                                    color: Colors.white,
-                                                  ),
-                                                  const SizedBox(width: 6),
-                                                  Text(
-                                                    l10n.pick(
-                                                      '频谱',
-                                                      'Spectrum',
-                                                      zhTw: '頻譜',
-                                                      ja: 'スペクトラム',
+                                            child: InkWell(
+                                              key: const ValueKey(
+                                                'fullscreen-stage.spectrum-toggle',
+                                              ),
+                                              customBorder:
+                                                  const StadiumBorder(),
+                                              onTap: () => ref
+                                                  .read(
+                                                    spectrumVisualizerEnabledProvider
+                                                        .notifier,
+                                                  )
+                                                  .toggle(),
+                                              child: Padding(
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                      horizontal: 12,
+                                                      vertical: 9,
                                                     ),
-                                                    style: const TextStyle(
-                                                      fontSize: 13,
-                                                      fontWeight:
-                                                          FontWeight.w600,
+                                                child: Row(
+                                                  mainAxisSize:
+                                                      MainAxisSize.min,
+                                                  children: [
+                                                    const Icon(
+                                                      Icons.equalizer_rounded,
+                                                      size: 18,
                                                       color: Colors.white,
                                                     ),
-                                                  ),
-                                                ],
-                                              ),
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                    const SizedBox(width: 10),
-                                    ClipRRect(
-                                      borderRadius: BorderRadius.circular(
-                                        LekisRadius.pill,
-                                      ),
-                                      child: BackdropFilter(
-                                        filter: ImageFilter.blur(
-                                          sigmaX: 16,
-                                          sigmaY: 16,
-                                        ),
-                                        child: Material(
-                                          color: Colors.black.withValues(
-                                            alpha: 0.40,
-                                          ),
-                                          shape: StadiumBorder(
-                                            side: BorderSide(
-                                              color: Colors.white.withValues(
-                                                alpha: 0.18,
-                                              ),
-                                            ),
-                                          ),
-                                          child: InkWell(
-                                            customBorder: const StadiumBorder(),
-                                            onTap: () =>
-                                                Navigator.of(context).pop(),
-                                            child: Padding(
-                                              padding:
-                                                  const EdgeInsets.symmetric(
-                                                    horizontal: 14,
-                                                    vertical: 9,
-                                                  ),
-                                              child: Row(
-                                                mainAxisSize: MainAxisSize.min,
-                                                children: [
-                                                  const Icon(
-                                                    Icons
-                                                        .fullscreen_exit_rounded,
-                                                    size: 18,
-                                                    color: Colors.white,
-                                                  ),
-                                                  const SizedBox(width: 6),
-                                                  Text(
-                                                    l10n.pick(
-                                                      '退出全屏 (Esc)',
-                                                      'Exit Fullscreen (Esc)',
-                                                      zhTw: '退出全螢幕 (Esc)',
-                                                      ja: '全画面を終了 (Esc)',
+                                                    const SizedBox(width: 6),
+                                                    Flexible(
+                                                      child: Text(
+                                                        l10n.pick(
+                                                          '频谱',
+                                                          'Spectrum',
+                                                          zhTw: '頻譜',
+                                                          ja: 'スペクトラム',
+                                                        ),
+                                                        maxLines: 1,
+                                                        overflow: TextOverflow
+                                                            .ellipsis,
+                                                        style: const TextStyle(
+                                                          fontSize: 13,
+                                                          fontWeight:
+                                                              FontWeight.w600,
+                                                          color: Colors.white,
+                                                        ),
+                                                      ),
                                                     ),
-                                                    style: const TextStyle(
-                                                      fontSize: 13,
-                                                      fontWeight:
-                                                          FontWeight.w600,
+                                                  ],
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                      ClipRRect(
+                                        borderRadius: BorderRadius.circular(
+                                          LekisRadius.pill,
+                                        ),
+                                        child: BackdropFilter(
+                                          filter: ImageFilter.blur(
+                                            sigmaX: 16,
+                                            sigmaY: 16,
+                                          ),
+                                          child: Material(
+                                            color: Colors.black.withValues(
+                                              alpha: 0.40,
+                                            ),
+                                            shape: StadiumBorder(
+                                              side: BorderSide(
+                                                color: Colors.white.withValues(
+                                                  alpha: 0.18,
+                                                ),
+                                              ),
+                                            ),
+                                            child: InkWell(
+                                              customBorder:
+                                                  const StadiumBorder(),
+                                              onTap: () =>
+                                                  Navigator.of(context).pop(),
+                                              child: Padding(
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                      horizontal: 14,
+                                                      vertical: 9,
+                                                    ),
+                                                child: Row(
+                                                  mainAxisSize:
+                                                      MainAxisSize.min,
+                                                  children: [
+                                                    const Icon(
+                                                      Icons
+                                                          .fullscreen_exit_rounded,
+                                                      size: 18,
                                                       color: Colors.white,
                                                     ),
-                                                  ),
-                                                ],
+                                                    const SizedBox(width: 6),
+                                                    Flexible(
+                                                      child: Text(
+                                                        l10n.pick(
+                                                          '退出全屏 (Esc)',
+                                                          'Exit Fullscreen (Esc)',
+                                                          zhTw: '退出全螢幕 (Esc)',
+                                                          ja: '全画面を終了 (Esc)',
+                                                        ),
+                                                        maxLines: 1,
+                                                        overflow: TextOverflow
+                                                            .ellipsis,
+                                                        style: const TextStyle(
+                                                          fontSize: 13,
+                                                          fontWeight:
+                                                              FontWeight.w600,
+                                                          color: Colors.white,
+                                                        ),
+                                                      ),
+                                                    ),
+                                                  ],
+                                                ),
                                               ),
                                             ),
                                           ),
                                         ),
                                       ),
-                                    ),
-                                  ],
+                                    ],
+                                  ),
                                 ),
                               ),
                             ),
@@ -558,8 +576,11 @@ class _FullscreenStagePageState extends ConsumerState<FullscreenStagePage> {
                                           child: const Column(
                                             mainAxisSize: MainAxisSize.min,
                                             children: [
-                                              TransportControls(
-                                                showModes: true,
+                                              FittedBox(
+                                                fit: BoxFit.scaleDown,
+                                                child: TransportControls(
+                                                  showModes: true,
+                                                ),
                                               ),
                                               SeekBar(inlineTimes: true),
                                             ],

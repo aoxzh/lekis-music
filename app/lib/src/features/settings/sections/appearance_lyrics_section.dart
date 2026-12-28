@@ -418,9 +418,37 @@ class _FontScaleTileState extends ConsumerState<_FontScaleTile> {
                 style: theme.textTheme.labelSmall
                     ?.merge(tickStyle)
                     .copyWith(color: colors.onSurfaceVariant),
-                child: const Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [Text('70%'), Text('100%'), Text('200%')],
+                child: const Stack(
+                  alignment: AlignmentDirectional.centerStart,
+                  children: [
+                    Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: Text(
+                        '70%',
+                        key: ValueKey('settings-font-scale-tick-min'),
+                      ),
+                    ),
+                    Align(
+                      alignment: AlignmentDirectional(
+                        ((kFontScaleDefault - kFontScaleMin) /
+                                    (kFontScaleMax - kFontScaleMin)) *
+                                2 -
+                            1,
+                        0,
+                      ),
+                      child: Text(
+                        '100%',
+                        key: ValueKey('settings-font-scale-tick-default'),
+                      ),
+                    ),
+                    Align(
+                      alignment: AlignmentDirectional.centerEnd,
+                      child: Text(
+                        '200%',
+                        key: ValueKey('settings-font-scale-tick-max'),
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ),

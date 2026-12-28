@@ -36,6 +36,7 @@ import 'widgets/settings_widgets.dart';
 const _backupKeys = [
   SettingKeys.gapless,
   SettingKeys.autoSkipUnplayable,
+  SettingKeys.autoPlayOnStartup,
   SettingKeys.video,
   SettingKeys.replayGain,
   autoplayEnabledSettingKey,
@@ -59,6 +60,16 @@ const _backupKeys = [
   'ui.lyrics_stage',
   'ui.lyrics_sparks',
 ];
+
+@visibleForTesting
+List<String> get settingsBackupKeys => _backupKeys;
+
+void _showBackupSnack(ScaffoldMessengerState? messenger, String message) {
+  if (messenger == null || !messenger.mounted) return;
+  messenger
+    ..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(content: Text(message)));
+}
 
 TextStyle? _monospace(BuildContext context) {
   final theme = Theme.of(context);
@@ -89,7 +100,7 @@ class SettingsBackupSection extends ConsumerWidget {
           icon: Icons.restore_page_outlined,
           title: l10n.arb.settingsRestoreFullBackupJson,
           subtitle: Text(l10n.arb.settingsImportAPreviouslySavedLekis),
-          onTap: () => _importFullBackup(context, ref),
+          onTap: () => _importFullBackup(context),
         ),
         SettingsTile(
           key: const ValueKey('backup.batch-m3u8'),
@@ -108,7 +119,7 @@ class SettingsBackupSection extends ConsumerWidget {
           icon: Icons.download_outlined,
           title: l10n.arb.settingsQuickImportSettingsClipboard,
           subtitle: Text(l10n.arb.settingsPasteExportedSettingsJsonTo),
-          onTap: () => _import(context, ref),
+          onTap: () => _import(context),
         ),
       ],
     );
@@ -145,7 +156,11 @@ class SettingsBackupSection extends ConsumerWidget {
     }
   }
 
-  Future<void> _importFullBackup(BuildContext context, WidgetRef ref) async {
+  Future<void> _importFullBackup(BuildContext context) async {
+    // Capture container and messenger before the first await so navigating
+    // away from Settings mid-restore never touches a disposed WidgetRef.
+    final container = ProviderScope.containerOf(context, listen: false);
+    final messenger = ScaffoldMessenger.maybeOf(context);
     final l10n = context.l10n;
     try {
       final file = await FilePicker.pickFile(
@@ -178,31 +193,20 @@ class SettingsBackupSection extends ConsumerWidget {
       );
       if (confirmed != true || !context.mounted) return;
       final report = await core.importFullBackup(rawJson: raw);
-      await _syncRestoredSettings(ref, fullBackup: true);
-      if (!context.mounted) return;
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          SnackBar(
-            content: Text(
-              l10n.arb.settingsRestoredSettingsTrackStatesFolders(
-                report.settingsRestored,
-                report.userStatesRestored,
-                report.foldersRestored,
-                report.playlistsRestored,
-                report.playlistItemsRestored,
-                report.overlaysRestored,
-              ),
-            ),
-          ),
-        );
+      await syncRestoredSettings(container, fullBackup: true);
+      _showBackupSnack(
+        messenger,
+        l10n.arb.settingsRestoredSettingsTrackStatesFolders(
+          report.settingsRestored,
+          report.userStatesRestored,
+          report.foldersRestored,
+          report.playlistsRestored,
+          report.playlistItemsRestored,
+          report.overlaysRestored,
+        ),
+      );
     } catch (e) {
-      if (!context.mounted) return;
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          SnackBar(content: Text(l10n.arb.settingsBackupRestoreFailed(e))),
-        );
+      _showBackupSnack(messenger, l10n.arb.settingsBackupRestoreFailed(e));
     }
   }
 
@@ -278,7 +282,10 @@ class SettingsBackupSection extends ConsumerWidget {
     );
   }
 
-  Future<void> _import(BuildContext context, WidgetRef ref) async {
+  Future<void> _import(BuildContext context) async {
+    final container = ProviderScope.containerOf(context, listen: false);
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    final arb = context.l10n.arb;
     final controller = TextEditingController();
     String? error;
     final decoded = await showLekisPanel<Map<String, dynamic>>(
@@ -342,33 +349,37 @@ class SettingsBackupSection extends ConsumerWidget {
         final value = entry.value;
         if (value is! String) continue;
         await core.setSetting(key: entry.key, value: value);
-        ref.invalidate(settingProvider(entry.key));
+        container.invalidate(settingProvider(entry.key));
         applied++;
       }
-      await _syncRestoredSettings(ref, decoded: decoded, fullBackup: false);
-      if (!context.mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(context.l10n.arb.settingsImportedSettings(applied)),
-        ),
+      await syncRestoredSettings(
+        container,
+        decoded: decoded,
+        fullBackup: false,
       );
+      _showBackupSnack(messenger, arb.settingsImportedSettings(applied));
     } catch (e) {
-      if (!context.mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(context.l10n.arb.settingsImportFailed(e))),
-      );
+      _showBackupSnack(messenger, arb.settingsImportFailed(e));
     }
   }
 }
 
 /// Re-hydrates all UI, layout, playback, shortcut, and user-state providers
 /// after either a full library backup restore or a clipboard settings import.
-Future<void> _syncRestoredSettings(
-  WidgetRef ref, {
+///
+/// Uses the root [ProviderContainer] instead of a page [WidgetRef] so
+/// unmounting the Settings page mid-restore never throws a disposed-ref error.
+@visibleForTesting
+Future<void> syncRestoredSettings(
+  ProviderContainer container, {
   Map<String, dynamic>? decoded,
   required bool fullBackup,
+  Future<String?> Function(String key)? readSettingOverride,
 }) async {
   Future<String?> readSetting(String key) async {
+    if (readSettingOverride != null) {
+      return readSettingOverride(key);
+    }
     if (!fullBackup) {
       final raw = decoded?[key];
       return raw is String ? raw : null;
@@ -382,102 +393,129 @@ Future<void> _syncRestoredSettings(
 
   if (fullBackup) {
     for (final key in _backupKeys) {
-      ref.invalidate(settingProvider(key));
+      container.invalidate(settingProvider(key));
     }
-    ref.invalidate(settingProvider(SettingKeys.desktopShortcuts));
-    await restoreThemePreferenceWithRef(ref);
-    await restorePlaybackOutputWithRef(ref);
-    await restoreListDensityWithRef(ref);
-    await restoreFontScaleWithRef(ref);
+    container.invalidate(settingProvider(SettingKeys.desktopShortcuts));
+    if (readSettingOverride == null) {
+      await restoreThemePreference(container);
+      await container
+          .read(playbackOutputProvider.notifier)
+          .restoreSaved(force: true);
+      await restoreListDensity(container);
+      await restoreFontScale(container);
+    } else {
+      final theme = await readSetting(themeSettingKey);
+      if (theme != null) {
+        applyThemePreference(container, ThemePreference.fromStorage(theme));
+      }
+      final listDensity = await readSetting(SettingKeys.listDensity);
+      if (listDensity != null) {
+        container
+            .read(listDensityProvider.notifier)
+            .adopt(ListDensity.fromStorage(listDensity));
+      }
+      final fontScale = parseFontScale(
+        await readSetting(SettingKeys.fontScale),
+      );
+      if (fontScale != null) {
+        container.read(fontScaleProvider.notifier).adopt(fontScale);
+      }
+    }
   } else {
     final theme = await readSetting(themeSettingKey);
     if (theme != null) {
-      await setThemePreference(ref, ThemePreference.fromStorage(theme));
+      applyThemePreference(container, ThemePreference.fromStorage(theme));
     }
     final listDensity = await readSetting(SettingKeys.listDensity);
     if (listDensity != null) {
-      ref
+      container
           .read(listDensityProvider.notifier)
           .adopt(ListDensity.fromStorage(listDensity));
     }
     final fontScale = parseFontScale(await readSetting(SettingKeys.fontScale));
     if (fontScale != null) {
-      ref.read(fontScaleProvider.notifier).adopt(fontScale);
+      container.read(fontScaleProvider.notifier).adopt(fontScale);
     }
     if (decoded != null &&
         (decoded.containsKey(SettingKeys.outputDevice) ||
             decoded.containsKey(SettingKeys.outputMode))) {
-      await restorePlaybackOutputWithRef(ref);
+      await container
+          .read(playbackOutputProvider.notifier)
+          .restoreSaved(force: true);
     }
   }
 
   final navPos = await readSetting(navBarPositionSettingKey);
   if (navPos != null) {
-    ref
+    container
         .read(navBarPositionProvider.notifier)
         .restore(NavBarPosition.fromStorage(navPos));
   }
   final locale = await readSetting(appLocaleSettingKey);
   if (locale != null) {
-    ref
+    container
         .read(appLocaleProvider.notifier)
         .restore(AppLocalePreference.fromStorage(locale));
   }
   final npStyle = await readSetting(nowPlayingStyleSettingKey);
   if (npStyle != null) {
-    ref
+    container
         .read(nowPlayingStyleProvider.notifier)
         .restore(NowPlayingStyle.fromStorage(npStyle));
   }
   final wmSounds = await readSetting(walkmanKeySoundsSettingKey);
   if (wmSounds != null) {
-    ref.read(walkmanKeySoundsProvider.notifier).restore(wmSounds != 'false');
+    container
+        .read(walkmanKeySoundsProvider.notifier)
+        .restore(wmSounds != 'false');
   }
   final wmHaptics = await readSetting(walkmanHapticsSettingKey);
   if (wmHaptics != null) {
-    ref.read(walkmanHapticsProvider.notifier).restore(wmHaptics != 'false');
+    container
+        .read(walkmanHapticsProvider.notifier)
+        .restore(wmHaptics != 'false');
   }
   final timerRemaining = await readSetting(timerShowRemainingSettingKey);
   if (timerRemaining != null) {
-    ref
+    container
         .read(showRemainingTimeProvider.notifier)
         .restore(timerRemaining == 'true');
   }
   final autoplay = await readSetting(autoplayEnabledSettingKey);
   if (autoplay != null) {
     try {
-      await ref
+      await container
           .read(autoplayEnabledProvider.notifier)
           .setEnabled(autoplay == 'true');
     } catch (_) {}
   }
   final rememberLastView = await readSetting(SettingKeys.rememberLastView);
   if (rememberLastView != null) {
-    ref
+    container
         .read(rememberLastViewProvider.notifier)
         .adopt(rememberLastView != 'false');
   }
   final paneWidths = await readSetting(SettingKeys.paneWidths);
   if (paneWidths != null) {
-    ref
+    container
         .read(paneLayoutProvider.notifier)
         .adopt(PaneLayoutState.fromJsonString(paneWidths));
   }
   final shortcuts = await readSetting(SettingKeys.desktopShortcuts);
   if (shortcuts != null && shortcuts.isNotEmpty) {
     try {
-      ref
+      container
           .read(desktopShortcutsProvider.notifier)
           .adopt(DesktopShortcutConfig.decodeJson(shortcuts));
     } catch (_) {}
   }
 
   if (fullBackup) {
-    ref.invalidate(playlistsProvider);
-    ref.invalidate(playlistFoldersProvider);
-    ref.invalidate(likedTracksListProvider);
-    ref.invalidate(lovedCountProvider);
-    ref.invalidate(lovedOverridesProvider);
-    ref.invalidate(ratingOverridesProvider);
+    container.invalidate(playlistsProvider);
+    container.invalidate(playlistFoldersProvider);
+    container.invalidate(likedTracksListProvider);
+    container.invalidate(lovedCountProvider);
+    container.invalidate(lovedOverridesProvider);
+    container.invalidate(ratingOverridesProvider);
   }
 }

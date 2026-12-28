@@ -22,13 +22,19 @@ const MethodChannel _desktopWindowChannel = MethodChannel('lekis/window');
 const int kLowBatteryThresholdPercent = 20;
 
 /// 根据当前连接判断是否在外；断网（或拿不到信息）时返回 `null`，表示不改。
+///
+/// 当系统仅上报 `vpn`（不含 `wifi` / `ethernet`，例如移动端蜂窝 + WireGuard /
+/// Tailscale 隧道）时视为外出，避免核心停留在旧的局域网状态。
 @visibleForTesting
 bool? awayFromConnectivity(List<ConnectivityResult> results) {
   final home = results.any(
     (r) => r == ConnectivityResult.wifi || r == ConnectivityResult.ethernet,
   );
   if (home) return false;
-  if (results.contains(ConnectivityResult.mobile)) return true;
+  if (results.contains(ConnectivityResult.mobile) ||
+      results.contains(ConnectivityResult.vpn)) {
+    return true;
+  }
   return null;
 }
 
@@ -395,70 +401,123 @@ Future<bool> _detectLowBattery() async {
   return false;
 }
 
-/// 常驻服务：监听连接变化、Wi-Fi SSID 与电量状态并上报核心。在 `LekisApp` 里 watch。
-final networkContextProvider = Provider<void>((ref) {
-  final connectivity = Connectivity();
-  String? lastSignature;
-  List<ConnectivityResult>? lastResults;
-  var disposed = false;
+/// Coordinates async Wi-Fi SSID / battery telemetry probes with a monotonic
+/// generation counter so a slow probe from an earlier connectivity event can
+/// never overwrite a newer handoff (e.g. Wi-Fi → cellular).
+@visibleForTesting
+class NetworkContextCoordinator {
+  NetworkContextCoordinator({
+    required this.detectWifiSsid,
+    required this.detectLowBattery,
+    required this.reportEnvironment,
+    required this.reportAwayFallback,
+  });
+
+  final Future<String?> Function(List<ConnectivityResult> results)
+  detectWifiSsid;
+  final Future<bool> Function() detectLowBattery;
+  final Future<void> Function({
+    required bool away,
+    required bool metered,
+    required bool lowBattery,
+    required String? currentSsid,
+  })
+  reportEnvironment;
+  final void Function(bool away) reportAwayFallback;
+
+  String? _lastSignature;
+  List<ConnectivityResult>? _lastResults;
+  int _applyGeneration = 0;
+  bool _disposed = false;
+
+  List<ConnectivityResult>? get lastResults => _lastResults;
 
   Future<void> apply(List<ConnectivityResult> results) async {
-    if (disposed) return;
-    lastResults = results;
+    if (_disposed) return;
+    _lastResults = results;
+    final generation = ++_applyGeneration;
     final away = awayFromConnectivity(results);
     if (away == null) return;
     final metered = results.contains(ConnectivityResult.mobile);
     final telemetry = await Future.wait<Object?>([
-      _detectCurrentWifiSsid(results),
-      _detectLowBattery(),
+      detectWifiSsid(results),
+      detectLowBattery(),
     ]);
-    if (disposed) return;
+    if (_disposed || generation != _applyGeneration) return;
     final ssid = telemetry[0] as String?;
     final lowBattery = (telemetry[1] as bool?) ?? false;
     final signature = '$away|$metered|$lowBattery|${ssid ?? ''}';
-    if (signature == lastSignature) return;
-    lastSignature = signature;
+    if (signature == _lastSignature) return;
+    _lastSignature = signature;
     debugPrint(
       'network context: ${away ? 'away' : 'home'} metered=$metered '
       'lowBattery=$lowBattery ssid=${ssid ?? '-'} ($results)',
     );
     try {
-      await core.setNetworkEnvironment(
+      await reportEnvironment(
         away: away,
         metered: metered,
         lowBattery: lowBattery,
         currentSsid: ssid,
       );
     } catch (_) {
-      core.setNetworkAway(away: away);
+      if (_disposed || generation != _applyGeneration) return;
+      reportAwayFallback(away);
     }
   }
+
+  void dispose() {
+    _disposed = true;
+    _applyGeneration++;
+  }
+}
+
+/// 常驻服务：监听连接变化、Wi-Fi SSID 与电量状态并上报核心。在 `LekisApp` 里 watch。
+final networkContextProvider = Provider<void>((ref) {
+  final connectivity = Connectivity();
+  final coordinator = NetworkContextCoordinator(
+    detectWifiSsid: _detectCurrentWifiSsid,
+    detectLowBattery: _detectLowBattery,
+    reportEnvironment:
+        ({
+          required away,
+          required metered,
+          required lowBattery,
+          required currentSsid,
+        }) => core.setNetworkEnvironment(
+          away: away,
+          metered: metered,
+          lowBattery: lowBattery,
+          currentSsid: currentSsid,
+        ),
+    reportAwayFallback: (away) => core.setNetworkAway(away: away),
+  );
 
   StreamSubscription<List<ConnectivityResult>>? sub;
   Timer? pollTimer;
   try {
     sub = connectivity.onConnectivityChanged.listen(
-      (results) => unawaited(apply(results)),
+      (results) => unawaited(coordinator.apply(results)),
       onError: (Object e) => debugPrint('connectivity: $e'),
     );
     unawaited(
       connectivity
           .checkConnectivity()
-          .then(apply)
+          .then(coordinator.apply)
           .catchError((Object e) => debugPrint('connectivity: $e')),
     );
     // 电量变化不触发网络连接回调，每 60 秒轻轮询一次（仅状态变化时上报核心）。
     pollTimer = Timer.periodic(const Duration(seconds: 60), (_) {
-      final results = lastResults;
+      final results = coordinator.lastResults;
       if (results != null) {
-        unawaited(apply(results));
+        unawaited(coordinator.apply(results));
       }
     });
   } catch (e) {
     debugPrint('connectivity unavailable: $e');
   }
   ref.onDispose(() {
-    disposed = true;
+    coordinator.dispose();
     pollTimer?.cancel();
     sub?.cancel();
   });

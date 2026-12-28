@@ -1,20 +1,35 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lekis/src/app.dart';
 import 'package:lekis/src/bridge/core_events.dart';
 import 'package:lekis/src/bridge/dto.dart';
 import 'package:lekis/src/features/downloads/downloads_providers.dart';
+import 'package:lekis/src/features/library/library_providers.dart';
+import 'package:lekis/src/features/now_playing/fullscreen_stage_page.dart';
 import 'package:lekis/src/features/now_playing/now_playing_artwork.dart';
 import 'package:lekis/src/features/now_playing/now_playing_page.dart';
 import 'package:lekis/src/features/now_playing/now_playing_providers.dart';
 import 'package:lekis/src/features/now_playing/now_playing_style.dart';
+import 'package:lekis/src/features/player/playback_session.dart';
 import 'package:lekis/src/features/player/player_providers.dart';
 import 'package:lekis/src/features/settings/settings_categories.dart';
 import 'package:lekis/src/features/settings/settings_providers.dart';
 import 'package:lekis/src/features/settings/settings_search.dart';
+import 'package:lekis/src/features/sources/discovery_providers.dart';
+import 'package:lekis/src/features/sources/sources_providers.dart';
+import 'package:lekis/src/features/sync/sync_providers.dart';
 import 'package:lekis/src/l10n/app_l10n.dart';
 import 'package:lekis/src/l10n/app_locale.dart';
 import 'package:lekis/src/l10n/generated/app_localizations.dart';
+import 'package:lekis/src/platform/global_hotkeys.dart';
+import 'package:lekis/src/platform/network_context.dart';
+import 'package:lekis/src/platform/ui_profile.dart';
+import 'package:lekis/src/platform/window_caption.dart';
+import 'package:lekis/src/shell/nav_bar_position.dart';
+import 'package:lekis/src/shell/navigation_state.dart';
 import 'package:lekis/src/theme/theme.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -61,6 +76,51 @@ class _NullSettings extends SettingNotifier {
 
   @override
   Future<String?> build() async => null;
+}
+
+class _EmptySources extends SourcesNotifier {
+  @override
+  Future<List<SourceConfigDto>> build() async => const [];
+}
+
+class _DisabledSync extends SyncController {
+  @override
+  Future<SyncUiState> build() async => const SyncUiState();
+}
+
+class _FixedNavPos extends NavBarPositionNotifier {
+  @override
+  NavBarPosition build() => NavBarPosition.bottom;
+
+  @override
+  Future<void> set(NavBarPosition value) async => state = value;
+}
+
+class _NoopPlaybackSession extends PlaybackSessionController {
+  _NoopPlaybackSession(super.ref);
+
+  @override
+  void start() {}
+
+  @override
+  void dispose() {}
+}
+
+class _NoopPlayHistory extends PlayHistoryTracker {
+  _NoopPlayHistory(super.ref);
+
+  @override
+  void dispose() {}
+}
+
+class _NoopLastViewPersistence extends LastViewPersistenceController {
+  _NoopLastViewPersistence(super.ref);
+
+  @override
+  void start() {}
+
+  @override
+  void dispose() {}
 }
 
 TrackDto _sampleTrack({
@@ -363,6 +423,161 @@ void main() {
         );
       }
     });
+
+    testWidgets(
+      'font scale slider places 100% tick proportionally along 70%..200%',
+      (tester) async {
+        tester.view.physicalSize = const Size(360, 800);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+
+        final container = ProviderContainer(
+          overrides: [
+            fontScaleProvider.overrideWith(() => _MemoryFontScale(1.0)),
+            settingProvider.overrideWith2((key) => _NullSettings(key)),
+          ],
+        );
+        addTearDown(container.dispose);
+
+        await tester.pumpWidget(
+          _wrapWithLocale(
+            Scaffold(
+              body: ListView(children: SettingsCategory.appearance.sections),
+            ),
+            container: container,
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final tile = find.byKey(const ValueKey('settings-font-scale'));
+        await tester.scrollUntilVisible(tile, 200);
+        await tester.pumpAndSettle();
+
+        final minRect = tester.getRect(
+          find.byKey(const ValueKey('settings-font-scale-tick-min')),
+        );
+        final defaultRect = tester.getRect(
+          find.byKey(const ValueKey('settings-font-scale-tick-default')),
+        );
+        final maxRect = tester.getRect(
+          find.byKey(const ValueKey('settings-font-scale-tick-max')),
+        );
+
+        expect(defaultRect.left, greaterThan(minRect.right));
+        expect(maxRect.left, greaterThan(defaultRect.right));
+
+        final span = maxRect.right - minRect.left;
+        final fraction = (defaultRect.center.dx - minRect.left) / span;
+        const expected =
+            (kFontScaleDefault - kFontScaleMin) /
+            (kFontScaleMax - kFontScaleMin);
+        expect(fraction, closeTo(expected, 0.08));
+      },
+    );
+
+    testWidgets(
+      'LekisApp preserves host widgets and Windows taskbar handler when crossing 100% font scale',
+      (tester) async {
+        debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+        UiProfile.debugOverride = UiProfile.desktop;
+        addTearDown(() {
+          debugDefaultTargetPlatformOverride = null;
+          UiProfile.debugOverride = null;
+        });
+        tester.view.physicalSize = const Size(1200, 800);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+
+        const channel = MethodChannel('lekis/window');
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(channel, (_) async => null);
+        addTearDown(
+          () => TestDefaultBinaryMessengerBinding
+              .instance
+              .defaultBinaryMessenger
+              .setMockMethodCallHandler(channel, null),
+        );
+
+        final scaleNotifier = _MemoryFontScale(1.0);
+        final container = ProviderContainer(
+          overrides: [
+            fontScaleProvider.overrideWith(() => scaleNotifier),
+            coreEventSourceProvider.overrideWithValue(const Stream.empty()),
+            playbackProvider.overrideWith(_FakePlayback.new),
+            positionProvider.overrideWith(_FakePosition.new),
+            currentTrackProvider.overrideWith((_) async => _sampleTrack()),
+            currentArtworkProvider.overrideWith((_) async => null),
+            libraryIsEmptyProvider.overrideWith((_) async => true),
+            sourcesProvider.overrideWith(_EmptySources.new),
+            syncControllerProvider.overrideWith(_DisabledSync.new),
+            lanScannerProvider.overrideWithValue(() async => const []),
+            navBarPositionProvider.overrideWith(_FixedNavPos.new),
+            settingProvider.overrideWith2((key) => _NullSettings(key)),
+            playbackSessionProvider.overrideWith(_NoopPlaybackSession.new),
+            lastViewPersistenceProvider.overrideWith(
+              _NoopLastViewPersistence.new,
+            ),
+            playHistoryProvider.overrideWith(_NoopPlayHistory.new),
+            networkContextProvider.overrideWith((_) {}),
+            globalHotkeysProvider.overrideWith((_) {}),
+            artworkPrefetchProvider.overrideWith((_) {}),
+          ],
+        );
+        addTearDown(container.dispose);
+
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: container,
+            child: const LekisApp(),
+          ),
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 50));
+
+        final captionStateBefore = tester.state(find.byType(WindowCaptionSync));
+        final taskbarStateBefore = tester.state(
+          find.byType(WindowsTaskbarSync),
+        );
+
+        // Cross from 100% -> 150% -> 100%: host wrapper states must stay identical.
+        await scaleNotifier.set(1.50);
+        await tester.pump();
+        expect(
+          identical(
+            tester.state(find.byType(WindowCaptionSync)),
+            captionStateBefore,
+          ),
+          isTrue,
+        );
+        expect(
+          identical(
+            tester.state(find.byType(WindowsTaskbarSync)),
+            taskbarStateBefore,
+          ),
+          isTrue,
+        );
+
+        await scaleNotifier.set(1.00);
+        await tester.pump();
+        expect(
+          identical(
+            tester.state(find.byType(WindowsTaskbarSync)),
+            taskbarStateBefore,
+          ),
+          isTrue,
+        );
+
+        // Windows taskbar Jump List action must still work after crossing 100%.
+        final encoded = const StandardMethodCodec().encodeMethodCall(
+          const MethodCall('taskbarAction', 'fullscreen'),
+        );
+        await TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .handlePlatformMessage('lekis/window', encoded, (_) {});
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(find.byType(FullscreenStagePage), findsOneWidget);
+      },
+    );
   });
 
   group('Now Playing typography & compact DAP layout', () {

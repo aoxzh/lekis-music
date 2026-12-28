@@ -114,6 +114,9 @@ class WindowsTaskbarSync extends ConsumerStatefulWidget {
 }
 
 class _WindowsTaskbarSyncState extends ConsumerState<WindowsTaskbarSync> {
+  static Object? _activeHandlerToken;
+
+  final Object _handlerToken = Object();
   bool? _sentPlaying;
 
   bool get _isWindows =>
@@ -123,13 +126,15 @@ class _WindowsTaskbarSyncState extends ConsumerState<WindowsTaskbarSync> {
   void initState() {
     super.initState();
     if (_isWindows) {
+      _activeHandlerToken = _handlerToken;
       WindowCaptionSync._channel.setMethodCallHandler(_onWindowCall);
     }
   }
 
   @override
   void dispose() {
-    if (_isWindows) {
+    if (_isWindows && identical(_activeHandlerToken, _handlerToken)) {
+      _activeHandlerToken = null;
       WindowCaptionSync._channel.setMethodCallHandler(null);
     }
     super.dispose();

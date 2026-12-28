@@ -56,6 +56,15 @@ void _apply(
   oled.set(pref.usesOledBlack);
 }
 
+/// Applies [pref] directly to [container] without writing back to core storage.
+void applyThemePreference(ProviderContainer container, ThemePreference pref) {
+  _apply(
+    container.read(themeModeProvider.notifier),
+    container.read(oledBlackProvider.notifier),
+    pref,
+  );
+}
+
 /// 启动时从核心读回保存的外观偏好。核心未初始化或读取失败时保持默认（跟随系统）。
 Future<void> restoreThemePreference(ProviderContainer container) async {
   final pref = await _load();
