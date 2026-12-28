@@ -826,6 +826,17 @@ impl SourceService {
     ) -> Result<bool> {
         let s = self.services.clone();
         self.run(async move {
+            // 统一规范化路径，避免前导斜杠等差异绕过资料库的共享文件 / CUE 检查。
+            let normalized_path = lekis_vfs::VfsPath::parse(&path)
+                .map(|p| p.as_str().to_string())
+                .unwrap_or_else(|| path.clone());
+
+            // 删除磁盘文件与清理资料库记录前，先校验该文件是否被多首曲目共享或属于 CUE 整轨。
+            let exists_in_library = s
+                .library
+                .ensure_file_copy_deletable(source_id, normalized_path.clone())
+                .await?;
+
             if delete_source_file {
                 let source = s
                     .library
@@ -846,6 +857,9 @@ impl SourceService {
                         "媒体服务器来源不支持直接删除源文件，请取消勾选磁盘删除，仅从资料库移除",
                     ));
                 }
+                if !exists_in_library {
+                    return Ok(false);
+                }
                 let vfs = match s.vfs_get(source_id) {
                     Some(v) => v,
                     None => {
@@ -854,12 +868,15 @@ impl SourceService {
                         v
                     }
                 };
-                let vfs_path = lekis_vfs::VfsPath::parse(&path)
+                let vfs_path = lekis_vfs::VfsPath::parse(&normalized_path)
                     .ok_or_else(|| LekisError::invalid("文件路径非法"))?;
                 vfs.delete_file(&vfs_path).await?;
             }
 
-            let removed = s.library.remove_file_copy(source_id, path).await?;
+            let removed = s
+                .library
+                .remove_file_copy(source_id, normalized_path)
+                .await?;
             if removed {
                 s.events.emit(CoreEvent::LibraryChanged {
                     scope: LibraryScope::Catalog,

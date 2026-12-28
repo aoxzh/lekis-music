@@ -268,8 +268,23 @@ best AS (
 ";
 
 /// 重复检测的公共 CTE，末尾的 `groups` 只包含真正要报告的重复组。
+///
+/// 共享底层文件（多首曲目共用同一个 `file_id`）以及 CUE 分轨整轨文件
+/// （带有 `cue_path` / `start_ms` / `end_ms`）不能参与单曲重复清理候选，
+/// 防止删除其中一首曲目的低音质副本时连带毁掉同整轨里的其他曲目。
 const DUPLICATE_CTE: &str = "
-WITH ranked_files AS (
+WITH file_usage AS (
+  SELECT file_id,
+         COUNT(DISTINCT track_id) AS track_count,
+         MAX(CASE WHEN (cue_path IS NOT NULL AND TRIM(cue_path) <> '')
+                       OR start_ms > 0
+                       OR end_ms IS NOT NULL
+                  THEN 1 ELSE 0 END) AS is_cue
+  FROM track_file
+  WHERE file_id IS NOT NULL
+  GROUP BY file_id
+),
+ranked_files AS (
   SELECT f.id AS file_id, t.id AS track_id, t.title, t.title_sort_key,
          t.artist_line, t.album_id, a.title AS album_title, t.duration_ms,
          t.mbid_recording, f.path, f.size, f.audio_json, tf.quality_score,
@@ -278,9 +293,11 @@ WITH ranked_files AS (
            PARTITION BY f.id ORDER BY tf.quality_score DESC, t.id
          ) AS rn
   FROM file f
+  JOIN file_usage fu ON fu.file_id = f.id
   JOIN track_file tf ON tf.file_id = f.id
   JOIN track t ON t.id = tf.track_id
   LEFT JOIN album a ON a.id = t.album_id
+  WHERE fu.track_count = 1 AND fu.is_cue = 0
 ),
 versions AS (
   SELECT file_id, track_id, title, title_sort_key, artist_line, album_id,

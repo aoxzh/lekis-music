@@ -9,7 +9,7 @@ use crate::Library;
 use lekis_types::{now_ms, AudioProps, ReplayGain, Result, SourceId, TrackUid};
 use rusqlite::{params, OptionalExtension, Transaction};
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 /// 音质打分（SRC-13）。同一个曲目有多个文件时，`lekis-core` 按这个分数选源。
 ///
@@ -142,14 +142,22 @@ impl Library {
             let tx = conn.transaction().db()?;
             let mut stats = UpsertStats::default();
             let mut relinked = false;
+            let mut newly_created_tracks: HashSet<i64> = HashSet::new();
+            let mut relink_candidates: Vec<RelinkCandidate> = Vec::new();
             for file in &batch {
-                let outcome = upsert_one(&tx, file)?;
+                let outcome = upsert_one(&tx, file, &mut newly_created_tracks)?;
                 relinked |= outcome.relinked;
+                relink_candidates.extend(outcome.relink_candidates);
                 if outcome.is_new {
                     stats.added += 1;
                 } else {
                     stats.updated += 1;
                 }
+            }
+            // 将用户数据迁移延迟到整批路径全部更新完毕后再判定，避免路径交换（顺序/反向/跨批）
+            // 时把暂时失联曲目的收藏、评分和歌单引用误迁给另一首曲目。
+            if !relink_candidates.is_empty() {
+                apply_deferred_relink_carry_over(&tx, &relink_candidates)?;
             }
             // 有文件换了曲目（标签改了、或者之前只用文件名兜底），原来的曲目可能成了孤儿。
             if relinked {
@@ -1148,15 +1156,100 @@ pub(crate) fn sweep_orphans(tx: &Transaction<'_>) -> Result<()> {
 }
 
 /// 返回 `true` 表示新增，`false` 表示更新。
+/// 单条文件换绑后待延迟评估的用户数据迁移候选。
+struct RelinkCandidate {
+    old_track_id: i64,
+    new_track_id: i64,
+    /// 目标曲目在本次批次前是否已作为另一首独立曲目存在并关联着其他文件。
+    target_was_preexisting: bool,
+}
+
 /// [`upsert_one`] 的结果。
 struct UpsertOutcome {
     /// 这个文件第一次入库。
     is_new: bool,
     /// 文件原来挂在另一首曲目上（标签变了，曲目身份跟着变），已经解开旧的关联。
     relinked: bool,
+    /// 本文件解绑旧曲目后产生的迁移候选，延迟到整批扫描落库后再判断是否真正可迁移。
+    relink_candidates: Vec<RelinkCandidate>,
 }
 
-fn upsert_one(tx: &Transaction<'_>, f: &ScannedFile) -> Result<UpsertOutcome> {
+fn has_conflicting_mbid(tx: &Transaction<'_>, old_id: i64, new_id: i64) -> Result<bool> {
+    let fetch_mbid = |id: i64| -> Result<Option<String>> {
+        let raw: Option<String> = tx
+            .query_row(
+                "SELECT mbid_recording FROM track WHERE id = ?1",
+                params![id],
+                |r| r.get(0),
+            )
+            .optional()
+            .db()?
+            .flatten();
+        Ok(raw
+            .map(|s| s.trim().to_ascii_lowercase())
+            .filter(|s| !s.is_empty()))
+    };
+    Ok(matches!(
+        (fetch_mbid(old_id)?, fetch_mbid(new_id)?),
+        (Some(a), Some(b)) if a != b
+    ))
+}
+
+fn apply_deferred_relink_carry_over(
+    tx: &Transaction<'_>,
+    candidates: &[RelinkCandidate],
+) -> Result<()> {
+    let mut by_old: BTreeMap<i64, (HashSet<i64>, bool)> = BTreeMap::new();
+    for cand in candidates {
+        if cand.old_track_id == cand.new_track_id {
+            continue;
+        }
+        let entry = by_old
+            .entry(cand.old_track_id)
+            .or_insert_with(|| (HashSet::new(), false));
+        entry.0.insert(cand.new_track_id);
+        entry.1 |= cand.target_was_preexisting;
+    }
+
+    for (old_id, (targets, target_was_preexisting)) in by_old {
+        // 目标曲目原本就作为另一首已关联文件的曲目存在（例如跨 500 条批次的文件路径对调，
+        // 或路径被另一首已存在曲目覆盖），禁止把旧曲目的收藏/评分/歌单迁移过去。
+        if target_was_preexisting {
+            continue;
+        }
+        // 旧曲目若被拆向多个不同新曲目，归属不明确，不自动迁移。
+        if targets.len() != 1 {
+            continue;
+        }
+        let Some(&new_id) = targets.iter().next() else {
+            continue;
+        };
+        let still_linked: bool = tx
+            .query_row(
+                "SELECT EXISTS (SELECT 1 FROM track_file WHERE track_id = ?1)",
+                params![old_id],
+                |r| r.get(0),
+            )
+            .db()?;
+        // 整批更新后旧曲目仍挂着其他文件（如同批次路径对调后另一文件重新挂回该曲目），
+        // 说明它并未消失，绝对不能迁移其用户数据。
+        if still_linked {
+            continue;
+        }
+        // 两条曲目都有明确的 MusicBrainz 录音 ID 且互不相同，证明是两首不同录音，禁止自动继承用户数据。
+        if has_conflicting_mbid(tx, old_id, new_id)? {
+            continue;
+        }
+        carry_over_user_data(tx, old_id, new_id)?;
+    }
+    Ok(())
+}
+
+fn upsert_one(
+    tx: &Transaction<'_>,
+    f: &ScannedFile,
+    newly_created_tracks: &mut HashSet<i64>,
+) -> Result<UpsertOutcome> {
     let now = now_ms();
     let t = &f.tags;
     let audio_json = t
@@ -1215,6 +1308,13 @@ fn upsert_one(tx: &Transaction<'_>, f: &ScannedFile) -> Result<UpsertOutcome> {
     let replaygain_json = serde_json::to_string(&t.replaygain).map_err(json_err)?;
     let quality_badge = t.audio.as_ref().map(AudioProps::quality_badge);
 
+    let existing_track_id: Option<i64> = tx
+        .query_row("SELECT id FROM track WHERE uid = ?1", params![uid.0], |r| {
+            r.get(0)
+        })
+        .optional()
+        .db()?;
+
     let track_id: i64 = tx
         .query_row(
             "INSERT INTO track (uid, title, title_sort_key, artist_line, album_id, track_no, disc_no,
@@ -1253,6 +1353,25 @@ fn upsert_one(tx: &Transaction<'_>, f: &ScannedFile) -> Result<UpsertOutcome> {
             |r| r.get(0),
         )
         .db()?;
+    if existing_track_id.is_none() {
+        newly_created_tracks.insert(track_id);
+    }
+
+    // 在写入新 track_file 之前判断目标曲目是否原本就已存在且关联着其他文件。
+    // 跨批次路径交换中（例如 000.flac 与 501.flac 对调，跨越 500 条批次边界），
+    // 第 1 批处理 000.flac 指向曲目 B 时，B 仍关联着尚未处理的 501.flac，
+    // 据此可立即识别出 B 是既有独立曲目，阻止把曲目 A 的用户数据误迁给 B。
+    let target_was_preexisting = !newly_created_tracks.contains(&track_id)
+        && tx
+            .query_row(
+                "SELECT EXISTS (
+                     SELECT 1 FROM track_file
+                      WHERE track_id = ?1 AND (file_id IS NULL OR file_id != ?2)
+                 )",
+                params![track_id, file_id],
+                |r| r.get::<_, bool>(0),
+            )
+            .db()?;
 
     // SRC-13：quality_score 按编码 / 位深 / 采样率 / 码率打分，统一资料库选源时按它排序。
     // 同一首歌在同一源上换了文件（file_id 变了）时会新增一行，旧行随 file 级联删除。
@@ -1283,21 +1402,14 @@ fn upsert_one(tx: &Transaction<'_>, f: &ScannedFile) -> Result<UpsertOutcome> {
         )
         .db()?
         > 0;
-    for old in previous {
-        let still_linked: bool = tx
-            .query_row(
-                "SELECT EXISTS (SELECT 1 FROM track_file WHERE track_id = ?1)",
-                params![old],
-                |r| r.get(0),
-            )
-            .db()?;
-        // 旧曲目没有别的文件了：这是同一首歌换了标签（补全了文件名兜底的标签、
-        // 用户改标签写回文件……），不是两首歌。把用户数据跟过来，否则旧曲目被
-        // 清理后，喜欢 / 播放次数 / 歌单条目都会悄悄丢掉。
-        if !still_linked {
-            carry_over_user_data(tx, old, track_id)?;
-        }
-    }
+    let relink_candidates = previous
+        .into_iter()
+        .map(|old_track_id| RelinkCandidate {
+            old_track_id,
+            new_track_id: track_id,
+            target_was_preexisting,
+        })
+        .collect();
 
     for (pos, name) in t.artists.iter().enumerate() {
         let artist_id = upsert_artist(tx, name)?;
@@ -1364,7 +1476,11 @@ fn upsert_one(tx: &Transaction<'_>, f: &ScannedFile) -> Result<UpsertOutcome> {
     // `refresh_track_index`，它会读取 overlay / tag_overrides。
     crate::browse::refresh_track_index(tx, track_id)?;
 
-    Ok(UpsertOutcome { is_new, relinked })
+    Ok(UpsertOutcome {
+        is_new,
+        relinked,
+        relink_candidates,
+    })
 }
 
 fn upsert_artist(tx: &Transaction<'_>, name: &str) -> Result<i64> {

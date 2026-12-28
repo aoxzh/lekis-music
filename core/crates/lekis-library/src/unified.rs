@@ -10,8 +10,8 @@ use crate::Library;
 use lekis_types::{
     now_ms, AudioProps, LekisError, Result, SourceId, SourceKind, TrackId, TrackUid,
 };
-use rusqlite::{params, OptionalExtension, Transaction};
-use std::collections::{HashMap, HashSet};
+use rusqlite::{params, Connection, OptionalExtension, Transaction};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 /// 统一资料库自动合并结果统计（SRC-13）。
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -159,6 +159,17 @@ impl Library {
                 tx.execute(
                     "DELETE FROM track_file WHERE track_id = ?1",
                     params![old_id.0],
+                )
+                .db()?;
+
+                tx.execute(
+                    "UPDATE track
+                        SET mbid_recording = COALESCE(
+                                NULLIF(TRIM(mbid_recording), ''),
+                                (SELECT NULLIF(TRIM(mbid_recording), '') FROM track WHERE id = ?2)
+                            )
+                      WHERE id = ?1",
+                    params![keep_id.0, old_id.0],
                 )
                 .db()?;
 
@@ -323,20 +334,30 @@ impl Library {
         .await
     }
 
+    /// 删除重复副本前的安全检查：确认该文件未被多首曲目共享且不属于 CUE 分轨整轨文件。
+    ///
+    /// - 返回 `Ok(true)`：文件存在于资料库中，且仅绑定单一非 CUE 曲目，可安全执行单曲清理；
+    /// - 返回 `Ok(false)`：资料库中不存在该 `(source_id, path)` 文件记录；
+    /// - 返回 `Err(Unsupported)`：该文件关联了多首曲目或包含 CUE 分轨信息，拒绝单曲删除。
+    pub async fn ensure_file_copy_deletable(
+        &self,
+        source_id: SourceId,
+        path: String,
+    ) -> Result<bool> {
+        self.read(move |conn| {
+            check_file_copy_deletable(conn, source_id, &path).map(|id| id.is_some())
+        })
+        .await
+    }
+
     /// 从资料库移除某一个来源文件副本（`file` + `track_file`），
     /// 若该副本对应的曲目还有其他更高音质来源则只更新音质徽标，否则连带清理孤儿曲目/专辑/艺人。
+    ///
+    /// 若该文件被多首曲目共享或属于 CUE 分轨整轨文件，拒绝移除并返回错误以保护同文件其他曲目。
     pub async fn remove_file_copy(&self, source_id: SourceId, path: String) -> Result<bool> {
         self.write(move |conn| {
             let tx = conn.transaction().db()?;
-            let file_id: Option<i64> = tx
-                .query_row(
-                    "SELECT id FROM file WHERE source_id = ?1 AND path = ?2",
-                    params![source_id.0, path],
-                    |r| r.get(0),
-                )
-                .optional()
-                .db()?;
-            let Some(file_id) = file_id else {
+            let Some(file_id) = check_file_copy_deletable(&tx, source_id, &path)? else {
                 return Ok(false);
             };
 
@@ -463,150 +484,211 @@ impl Library {
         .await
     }
 
+    /// 按已识别的候选匹配边（例如声学指纹命中对）执行安全跨源自动合并。
+    ///
+    /// 与 [`Self::auto_merge_cross_source_tracks`] 共享同一套整簇冲突校验逻辑：
+    /// 校验整个候选集合的 `mbid_recording` 冲突、版本词隔离与用户手动拆分记录
+    /// （`unified_split_pair`），无 MBID 曲目不会把多个互斥录音桥接合并成同一首。
+    pub async fn auto_merge_matching_track_pairs(
+        &self,
+        pairs: Vec<(TrackId, TrackId)>,
+    ) -> Result<UnifiedAutoMergeStats> {
+        if pairs.is_empty() {
+            return Ok(UnifiedAutoMergeStats::default());
+        }
+        let (nodes, split_pairs) = self.load_merge_cluster_nodes(false).await?;
+        if nodes.len() < 2 {
+            return Ok(UnifiedAutoMergeStats::default());
+        }
+        let index_by_id: HashMap<TrackId, usize> = nodes
+            .iter()
+            .enumerate()
+            .map(|(idx, n)| (n.id, idx))
+            .collect();
+
+        let mut edges: Vec<(usize, usize)> = Vec::new();
+        for (a, b) in pairs {
+            if a == b {
+                continue;
+            }
+            let (Some(&ia), Some(&ib)) = (index_by_id.get(&a), index_by_id.get(&b)) else {
+                continue;
+            };
+            if has_distinct_sources(&nodes[ia].sources, &nodes[ib].sources) {
+                edges.push((ia, ib));
+            }
+        }
+        if edges.is_empty() {
+            return Ok(UnifiedAutoMergeStats::default());
+        }
+
+        let clusters = resolve_safe_merge_clusters(&nodes, &edges, &split_pairs);
+        self.apply_merge_clusters(&nodes, clusters).await
+    }
+
+    async fn load_merge_cluster_nodes(
+        &self,
+        positive_duration_only: bool,
+    ) -> Result<(Vec<MergeClusterNode>, HashSet<(String, String)>)> {
+        self.read(move |c| {
+            let mut pairs = HashSet::new();
+            {
+                let mut stmt = c
+                    .prepare_cached("SELECT uid_a, uid_b FROM unified_split_pair")
+                    .db()?;
+                let rows = stmt
+                    .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))
+                    .db()?;
+                for row in rows {
+                    pairs.insert(row.db()?);
+                }
+            }
+
+            let mut source_map: HashMap<i64, (HashSet<SourceId>, i64)> = HashMap::new();
+            {
+                let mut stmt = c
+                    .prepare_cached("SELECT track_id, source_id, quality_score FROM track_file")
+                    .db()?;
+                let rows = stmt
+                    .query_map([], |r| {
+                        Ok((
+                            r.get::<_, i64>(0)?,
+                            SourceId(r.get(1)?),
+                            r.get::<_, i64>(2)?,
+                        ))
+                    })
+                    .db()?;
+                for row in rows {
+                    let (tid, sid, q) = row.db()?;
+                    let entry = source_map
+                        .entry(tid)
+                        .or_insert_with(|| (HashSet::new(), i64::MIN));
+                    entry.0.insert(sid);
+                    entry.1 = entry.1.max(q);
+                }
+            }
+
+            let sql = if positive_duration_only {
+                "SELECT id, uid, title, artist_line, duration_ms, mbid_recording
+                   FROM track
+                  WHERE duration_ms > 0"
+            } else {
+                "SELECT id, uid, title, artist_line, duration_ms, mbid_recording
+                   FROM track"
+            };
+            let mut stmt = c.prepare_cached(sql).db()?;
+            let rows = stmt
+                .query_map([], |r| {
+                    let id: i64 = r.get(0)?;
+                    let uid: String = r.get(1)?;
+                    let title: String = r.get(2)?;
+                    let artist: String = r.get(3)?;
+                    let duration_ms: i64 = r.get(4)?;
+                    let mbid: Option<String> = r.get(5)?;
+                    Ok((id, uid, title, artist, duration_ms, mbid))
+                })
+                .db()?;
+
+            let mut out = Vec::new();
+            for row in rows {
+                let (id, uid, title, artist, duration_ms, mbid) = row.db()?;
+                let Some((sources, max_quality)) = source_map.remove(&id) else {
+                    continue;
+                };
+                if sources.is_empty() {
+                    continue;
+                }
+                out.push(MergeClusterNode {
+                    id: TrackId(id),
+                    uid,
+                    version_tag: extract_version_tag(&title),
+                    title_norm: norm_key(&title),
+                    artist_norm: norm_key(&artist),
+                    duration_ms,
+                    mbid: mbid
+                        .map(|s| s.trim().to_ascii_lowercase())
+                        .filter(|s| !s.is_empty()),
+                    max_quality,
+                    sources,
+                });
+            }
+            Ok((out, pairs))
+        })
+        .await
+    }
+
+    async fn apply_merge_clusters(
+        &self,
+        nodes: &[MergeClusterNode],
+        clusters: Vec<Vec<usize>>,
+    ) -> Result<UnifiedAutoMergeStats> {
+        let mut stats = UnifiedAutoMergeStats::default();
+        for indices in clusters {
+            if indices.len() < 2 {
+                continue;
+            }
+            // 保留音质最高（其次 ID 最小）的那一条。
+            let Some(&keep_idx) = indices
+                .iter()
+                .max_by_key(|&&idx| (nodes[idx].max_quality, std::cmp::Reverse(nodes[idx].id.0)))
+            else {
+                continue;
+            };
+            let keep_id = nodes[keep_idx].id;
+            let absorb: Vec<TrackId> = indices
+                .iter()
+                .filter(|&&idx| idx != keep_idx)
+                .map(|&idx| nodes[idx].id)
+                .collect();
+            if absorb.is_empty() {
+                continue;
+            }
+            let merged = self.merge_tracks(keep_id, absorb).await?;
+            if merged > 0 {
+                stats.groups += 1;
+                stats.merged_tracks += merged;
+            }
+        }
+        Ok(stats)
+    }
+
     /// 跨音源自动合并同一首歌（SRC-13）：
     ///
     /// 扫描入库时完全一致的 `(artist, title, album, duration)` 已经自动归并；
     /// 本方法进一步处理跨音源常见的细微差异：
     /// - 相同 `mbid_recording`；
     /// - 时长相差 ≤ 3 秒，且规范化标题相似度 ≥ 0.92、规范化艺人相似度 ≥ 0.88（`strsim::jaro_winkler`），
-    ///   同时严格排除版本冲突（Live / Remix / Instrumental / Acoustic / Demo / Acapella）
-    ///   与用户手动拆分记录（`unified_split_pair`）；
+    ///   同时在整个候选聚类上校验 `mbid_recording` 冲突、版本词隔离（Live / Remix / Instrumental /
+    ///   Acoustic / Demo / Acapella）与用户手动拆分记录（`unified_split_pair`）；
+    /// - 当无 MBID 曲目同时匹配多个互斥录音（或已手动拆分的曲目）时，绝不将其桥接合并，留待用户确认；
     /// - 仅合并来自**不同音源**的重复曲目，同音源内的重复文件保留给「资料库检查」供用户决策。
     pub async fn auto_merge_cross_source_tracks(&self) -> Result<UnifiedAutoMergeStats> {
-        #[derive(Clone)]
-        struct Candidate {
-            id: TrackId,
-            uid: String,
-            title_norm: String,
-            artist_norm: String,
-            version_tag: &'static str,
-            duration_ms: i64,
-            mbid: Option<String>,
-            max_quality: i64,
-            sources: HashSet<SourceId>,
-        }
+        let (mut sorted, split_pairs) = self.load_merge_cluster_nodes(true).await?;
 
-        let (candidates, split_pairs): (Vec<Candidate>, HashSet<(String, String)>) = self
-            .read(|c| {
-                let mut pairs = HashSet::new();
-                {
-                    let mut stmt = c
-                        .prepare_cached("SELECT uid_a, uid_b FROM unified_split_pair")
-                        .db()?;
-                    let rows = stmt
-                        .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))
-                        .db()?;
-                    for row in rows {
-                        pairs.insert(row.db()?);
-                    }
-                }
-
-                let mut source_map: HashMap<i64, (HashSet<SourceId>, i64)> = HashMap::new();
-                {
-                    let mut stmt = c
-                        .prepare_cached("SELECT track_id, source_id, quality_score FROM track_file")
-                        .db()?;
-                    let rows = stmt
-                        .query_map([], |r| {
-                            Ok((
-                                r.get::<_, i64>(0)?,
-                                SourceId(r.get(1)?),
-                                r.get::<_, i64>(2)?,
-                            ))
-                        })
-                        .db()?;
-                    for row in rows {
-                        let (tid, sid, q) = row.db()?;
-                        let entry = source_map
-                            .entry(tid)
-                            .or_insert_with(|| (HashSet::new(), i64::MIN));
-                        entry.0.insert(sid);
-                        entry.1 = entry.1.max(q);
-                    }
-                }
-
-                let mut stmt = c
-                    .prepare_cached(
-                        "SELECT id, uid, title, artist_line, duration_ms, mbid_recording
-                           FROM track
-                          WHERE duration_ms > 0",
-                    )
-                    .db()?;
-                let rows = stmt
-                    .query_map([], |r| {
-                        let id: i64 = r.get(0)?;
-                        let uid: String = r.get(1)?;
-                        let title: String = r.get(2)?;
-                        let artist: String = r.get(3)?;
-                        let duration_ms: i64 = r.get(4)?;
-                        let mbid: Option<String> = r.get(5)?;
-                        Ok((id, uid, title, artist, duration_ms, mbid))
-                    })
-                    .db()?;
-
-                let mut out = Vec::new();
-                for row in rows {
-                    let (id, uid, title, artist, duration_ms, mbid) = row.db()?;
-                    let Some((sources, max_quality)) = source_map.remove(&id) else {
-                        continue;
-                    };
-                    if sources.is_empty() {
-                        continue;
-                    }
-                    out.push(Candidate {
-                        id: TrackId(id),
-                        uid,
-                        version_tag: extract_version_tag(&title),
-                        title_norm: norm_key(&title),
-                        artist_norm: norm_key(&artist),
-                        duration_ms,
-                        mbid: mbid.filter(|s| !s.trim().is_empty()),
-                        max_quality,
-                        sources,
-                    });
-                }
-                Ok((out, pairs))
-            })
-            .await?;
-
-        if candidates.len() < 2 {
+        if sorted.len() < 2 {
             return Ok(UnifiedAutoMergeStats::default());
         }
 
         // 先按时长排序，用双指针滑动窗口（≤ 3000ms）把比较复杂度从 O(N²) 降到近似 O(N)。
-        let mut sorted = candidates;
         sorted.sort_by_key(|c| (c.duration_ms, c.id.0));
-
-        // 并查集记录可以合并的下标。
         let n = sorted.len();
-        let mut parent: Vec<usize> = (0..n).collect();
-        fn find(p: &mut [usize], mut x: usize) -> usize {
-            while p[x] != x {
-                p[x] = p[p[x]];
-                x = p[x];
-            }
-            x
-        }
-        let mut unite = |a: usize, b: usize| {
-            let ra = find(&mut parent, a);
-            let rb = find(&mut parent, b);
-            if ra != rb {
-                parent[rb] = ra;
-            }
-        };
+        let mut edges: Vec<(usize, usize)> = Vec::new();
 
-        // 1) 同 MBID 跨源直接合并。
-        let mut by_mbid: HashMap<&str, usize> = HashMap::new();
+        // 1) 同 MBID 跨源建立候选匹配边（全对全，确保与输入顺序无关）。
+        let mut by_mbid: HashMap<&str, Vec<usize>> = HashMap::new();
         for (i, c) in sorted.iter().enumerate() {
             if let Some(m) = c.mbid.as_deref() {
-                if let Some(&prev) = by_mbid.get(m) {
-                    if !is_split_blocked(&sorted[prev].uid, &c.uid, &split_pairs)
-                        && has_distinct_sources(&sorted[prev].sources, &c.sources)
+                by_mbid.entry(m).or_default().push(i);
+            }
+        }
+        for group in by_mbid.values() {
+            for (pos, &i) in group.iter().enumerate() {
+                for &j in &group[(pos + 1)..] {
+                    if !nodes_conflict(&sorted[i], &sorted[j], &split_pairs)
+                        && has_distinct_sources(&sorted[i].sources, &sorted[j].sources)
                     {
-                        unite(prev, i);
+                        edges.push((i, j));
                     }
-                } else {
-                    by_mbid.insert(m, i);
                 }
             }
         }
@@ -625,15 +707,7 @@ impl Library {
                 if !has_distinct_sources(&a.sources, &b.sources) {
                     continue;
                 }
-                if a.version_tag != b.version_tag {
-                    continue;
-                }
-                if let (Some(ma), Some(mb)) = (a.mbid.as_deref(), b.mbid.as_deref()) {
-                    if ma != mb {
-                        continue;
-                    }
-                }
-                if is_split_blocked(&a.uid, &b.uid, &split_pairs) {
+                if nodes_conflict(a, b, &split_pairs) {
                     continue;
                 }
                 if b.title_norm.is_empty() || b.artist_norm.is_empty() {
@@ -647,45 +721,213 @@ impl Library {
                 if artist_sim < 0.88 {
                     continue;
                 }
-                unite(i, j);
+                edges.push((i, j));
             }
         }
 
-        let mut clusters: HashMap<usize, Vec<usize>> = HashMap::new();
-        for i in 0..n {
-            let root = find(&mut parent, i);
-            clusters.entry(root).or_default().push(i);
-        }
-
-        let mut stats = UnifiedAutoMergeStats::default();
-        for indices in clusters.into_values() {
-            if indices.len() < 2 {
-                continue;
-            }
-            // 保留音质最高（其次 ID 最小）的那一条。
-            let Some(&keep_idx) = indices
-                .iter()
-                .max_by_key(|&&idx| (sorted[idx].max_quality, std::cmp::Reverse(sorted[idx].id.0)))
-            else {
-                continue;
-            };
-            let keep_id = sorted[keep_idx].id;
-            let absorb: Vec<TrackId> = indices
-                .iter()
-                .filter(|&&idx| idx != keep_idx)
-                .map(|&idx| sorted[idx].id)
-                .collect();
-            if absorb.is_empty() {
-                continue;
-            }
-            let merged = self.merge_tracks(keep_id, absorb).await?;
-            if merged > 0 {
-                stats.groups += 1;
-                stats.merged_tracks += merged;
-            }
-        }
-        Ok(stats)
+        let clusters = resolve_safe_merge_clusters(&sorted, &edges, &split_pairs);
+        self.apply_merge_clusters(&sorted, clusters).await
     }
+}
+
+#[derive(Clone)]
+struct MergeClusterNode {
+    id: TrackId,
+    uid: String,
+    title_norm: String,
+    artist_norm: String,
+    version_tag: &'static str,
+    duration_ms: i64,
+    mbid: Option<String>,
+    max_quality: i64,
+    sources: HashSet<SourceId>,
+}
+
+fn check_file_copy_deletable(
+    conn: &Connection,
+    source_id: SourceId,
+    path: &str,
+) -> Result<Option<i64>> {
+    let file_id: Option<i64> = conn
+        .query_row(
+            "SELECT id FROM file WHERE source_id = ?1 AND path = ?2",
+            params![source_id.0, path],
+            |r| r.get(0),
+        )
+        .optional()
+        .db()?;
+    let Some(file_id) = file_id else {
+        return Ok(None);
+    };
+
+    let (track_count, has_cue): (i64, bool) = conn
+        .query_row(
+            "SELECT COUNT(DISTINCT track_id),
+                    COALESCE(MAX(CASE WHEN (cue_path IS NOT NULL AND TRIM(cue_path) <> '')
+                                           OR start_ms > 0
+                                           OR end_ms IS NOT NULL
+                                      THEN 1 ELSE 0 END), 0)
+               FROM track_file
+              WHERE file_id = ?1",
+            params![file_id],
+            |r| Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)? != 0)),
+        )
+        .db()?;
+
+    if has_cue {
+        return Err(LekisError::unsupported(format!(
+            "该文件属于 CUE 整轨分轨文件（关联 {track_count} 首曲目），为保护同整轨的其他曲目，已拒绝单曲删除"
+        )));
+    }
+    if track_count > 1 {
+        return Err(LekisError::unsupported(format!(
+            "该文件被 {track_count} 首曲目共同引用，为保护其他曲目，已拒绝单曲删除"
+        )));
+    }
+    Ok(Some(file_id))
+}
+
+fn nodes_conflict(
+    a: &MergeClusterNode,
+    b: &MergeClusterNode,
+    split_pairs: &HashSet<(String, String)>,
+) -> bool {
+    if a.version_tag != b.version_tag {
+        return true;
+    }
+    if let (Some(ma), Some(mb)) = (a.mbid.as_deref(), b.mbid.as_deref()) {
+        if ma != mb {
+            return true;
+        }
+    }
+    is_split_blocked(&a.uid, &b.uid, split_pairs)
+}
+
+fn cluster_is_conflict_free(
+    indices: &[usize],
+    nodes: &[MergeClusterNode],
+    split_pairs: &HashSet<(String, String)>,
+) -> bool {
+    for (pos, &i) in indices.iter().enumerate() {
+        for &j in &indices[(pos + 1)..] {
+            if nodes_conflict(&nodes[i], &nodes[j], split_pairs) {
+                return false;
+            }
+        }
+    }
+    true
+}
+
+fn cluster_has_multiple_sources(indices: &[usize], nodes: &[MergeClusterNode]) -> bool {
+    let mut union: HashSet<SourceId> = HashSet::new();
+    for &i in indices {
+        union.extend(&nodes[i].sources);
+        if union.len() >= 2 {
+            return true;
+        }
+    }
+    false
+}
+
+fn connected_components(node_indices: &[usize], edges: &[(usize, usize)]) -> Vec<Vec<usize>> {
+    if node_indices.is_empty() {
+        return Vec::new();
+    }
+    let pos_by_node: HashMap<usize, usize> = node_indices
+        .iter()
+        .enumerate()
+        .map(|(pos, &idx)| (idx, pos))
+        .collect();
+    let m = node_indices.len();
+    let mut parent: Vec<usize> = (0..m).collect();
+    fn find(p: &mut [usize], mut x: usize) -> usize {
+        while p[x] != x {
+            p[x] = p[p[x]];
+            x = p[x];
+        }
+        x
+    }
+    for &(u, v) in edges {
+        let (Some(&pu), Some(&pv)) = (pos_by_node.get(&u), pos_by_node.get(&v)) else {
+            continue;
+        };
+        let ru = find(&mut parent, pu);
+        let rv = find(&mut parent, pv);
+        if ru != rv {
+            parent[rv] = ru;
+        }
+    }
+    let mut groups: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
+    for (pos, &idx) in node_indices.iter().enumerate() {
+        let root = find(&mut parent, pos);
+        groups.entry(root).or_default().push(idx);
+    }
+    groups.into_values().collect()
+}
+
+/// 根据候选匹配边解析安全可合并的曲目簇（与输入顺序无关）：
+/// - 对整个连通分量做全对全冲突检查（`mbid_recording`、`version_tag`、`unified_split_pair`）；
+/// - 若整个连通分量无冲突且跨多个音源，则直接合并；
+/// - 若分量存在冲突（例如无 MBID 曲目桥接了两个不同 MBID 录音，或第三方曲目桥接了一对手动拆分曲目），
+///   则拒绝自动合并该分量中的无 MBID / 桥接曲目，仅允许同 MBID 内部且完全无冲突的跨源子簇合并。
+fn resolve_safe_merge_clusters(
+    nodes: &[MergeClusterNode],
+    edges: &[(usize, usize)],
+    split_pairs: &HashSet<(String, String)>,
+) -> Vec<Vec<usize>> {
+    let valid_edges: Vec<(usize, usize)> = edges
+        .iter()
+        .copied()
+        .filter(|&(u, v)| u != v && !nodes_conflict(&nodes[u], &nodes[v], split_pairs))
+        .collect();
+    if valid_edges.is_empty() {
+        return Vec::new();
+    }
+
+    let all_indices: Vec<usize> = (0..nodes.len()).collect();
+    let mut out: Vec<Vec<usize>> = Vec::new();
+
+    for comp in connected_components(&all_indices, &valid_edges) {
+        if comp.len() < 2 {
+            continue;
+        }
+        if cluster_is_conflict_free(&comp, nodes, split_pairs) {
+            if cluster_has_multiple_sources(&comp, nodes) {
+                out.push(comp);
+            }
+            continue;
+        }
+
+        // 存在簇内冲突：不合并无 MBID 曲目（避免把其错误归入任意一方或充当桥接节点），
+        // 仅在各自明确相同 MBID 的节点子集内重新求连通分量并再次全簇校验。
+        let mut by_mbid: BTreeMap<&str, Vec<usize>> = BTreeMap::new();
+        for &idx in &comp {
+            if let Some(m) = nodes[idx].mbid.as_deref() {
+                by_mbid.entry(m).or_default().push(idx);
+            }
+        }
+        for mbid_nodes in by_mbid.into_values() {
+            if mbid_nodes.len() < 2 {
+                continue;
+            }
+            for sub in connected_components(&mbid_nodes, &valid_edges) {
+                if sub.len() >= 2
+                    && cluster_is_conflict_free(&sub, nodes, split_pairs)
+                    && cluster_has_multiple_sources(&sub, nodes)
+                {
+                    out.push(sub);
+                }
+            }
+        }
+    }
+
+    out.sort_by_key(|c| {
+        c.iter()
+            .map(|&idx| nodes[idx].id.0)
+            .min()
+            .unwrap_or(i64::MAX)
+    });
+    out
 }
 
 fn ordered_uid_pair(a: &str, b: &str) -> (String, String) {
@@ -908,5 +1150,54 @@ mod tests {
             .unwrap_err();
         assert_eq!(err.code, lekis_types::ErrorCode::InvalidArgument);
         Ok(())
+    }
+
+    #[test]
+    fn resolve_safe_merge_clusters_blocks_bridges_and_merges_safe_mbid_subclusters() {
+        let mk = |id: i64, uid: &str, mbid: Option<&str>, src: i64| MergeClusterNode {
+            id: TrackId(id),
+            uid: uid.into(),
+            title_norm: "song".into(),
+            artist_norm: "artist".into(),
+            version_tag: "",
+            duration_ms: 180_000,
+            mbid: mbid.map(str::to_string),
+            max_quality: 600,
+            sources: [SourceId(src)].into_iter().collect(),
+        };
+
+        // 1) Two FIRST tracks + one SECOND track + one no-MBID bridge:
+        //    Only the two FIRST tracks merge; SECOND and no-MBID stay isolated.
+        let nodes = vec![
+            mk(1, "u1", Some("first"), 1),
+            mk(2, "u2", Some("first"), 2),
+            mk(3, "u3", Some("second"), 3),
+            mk(4, "u4", None, 4),
+        ];
+        let edges = vec![(0, 1), (0, 3), (1, 3), (2, 3)];
+        let clusters = resolve_safe_merge_clusters(&nodes, &edges, &HashSet::new());
+        assert_eq!(clusters, vec![vec![0, 1]]);
+
+        // 2) Two-hop no-MBID bridge chain: FIRST -- None1 -- None2 -- SECOND -> zero merges.
+        let chain = vec![
+            mk(1, "u1", Some("first"), 1),
+            mk(2, "u2", None, 2),
+            mk(3, "u3", None, 3),
+            mk(4, "u4", Some("second"), 4),
+        ];
+        let chain_edges = vec![(0, 1), (1, 2), (2, 3)];
+        let chain_clusters = resolve_safe_merge_clusters(&chain, &chain_edges, &HashSet::new());
+        assert!(chain_clusters.is_empty());
+
+        // 3) Manual split pair (u1, u2) bridged by u3 -> zero merges.
+        let split_nodes = vec![
+            mk(1, "u1", None, 1),
+            mk(2, "u2", None, 2),
+            mk(3, "u3", None, 3),
+        ];
+        let mut splits = HashSet::new();
+        splits.insert(ordered_uid_pair("u1", "u2"));
+        let split_clusters = resolve_safe_merge_clusters(&split_nodes, &[(0, 2), (1, 2)], &splits);
+        assert!(split_clusters.is_empty());
     }
 }

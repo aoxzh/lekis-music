@@ -11,7 +11,6 @@ use crate::{LekisCore, Services};
 use lekis_playback::{open_decoder, MediaLocation, MediaSource};
 use lekis_types::{CoreEvent, LekisError, LibraryScope, Result, SourceId, TrackId};
 use rusty_chromaprint::{match_fingerprints, Configuration, Fingerprinter};
-use std::collections::HashMap;
 use tokio::runtime::Handle;
 
 /// 音频指纹分析最多解码前 60 秒（足以稳定区分任意录音，同时保持快速）。
@@ -214,40 +213,34 @@ impl LekisCore {
                     }
                 }
 
-                // 声学指纹跨源比对并合并。
+                // 声学指纹跨源比对：收集候选匹配边后交由统一聚类器校验整个集合的 MBID 冲突与手动拆分记录。
                 let all_fps = s.library.track_fingerprints().await?;
-                let decoded: Vec<(TrackId, SourceId, i64, Vec<u32>)> = all_fps
+                let decoded: Vec<(TrackId, SourceId, Vec<u32>)> = all_fps
                     .into_iter()
-                    .filter_map(|(tid, sid, q, enc)| {
-                        decode_fingerprint(&enc).map(|v| (tid, sid, q, v))
+                    .filter_map(|(tid, sid, _q, enc)| {
+                        decode_fingerprint(&enc).map(|v| (tid, sid, v))
                     })
                     .collect();
 
-                let mut merged_into: HashMap<TrackId, TrackId> = HashMap::new();
+                let mut matched_pairs: Vec<(TrackId, TrackId)> = Vec::new();
                 for i in 0..decoded.len() {
-                    let (tid_a, sid_a, q_a, ref fp_a) = decoded[i];
-                    if merged_into.contains_key(&tid_a) {
-                        continue;
-                    }
-                    for (tid_b, sid_b, q_b, fp_b) in decoded.iter().skip(i + 1) {
-                        if tid_a == *tid_b || sid_a == *sid_b || merged_into.contains_key(tid_b) {
+                    let (tid_a, sid_a, ref fp_a) = decoded[i];
+                    for (tid_b, sid_b, fp_b) in decoded.iter().skip(i + 1) {
+                        if tid_a == *tid_b || sid_a == *sid_b {
                             continue;
                         }
                         if fingerprints_match(fp_a, fp_b) {
-                            let (keep, absorb) = if q_a >= *q_b {
-                                (tid_a, *tid_b)
-                            } else {
-                                (*tid_b, tid_a)
-                            };
-                            if let Ok(n) = s.library.merge_tracks(keep, vec![absorb]).await {
-                                if n > 0 {
-                                    merged_into.insert(absorb, keep);
-                                    report.merged_groups += 1;
-                                    report.merged_tracks += n;
-                                }
-                            }
+                            matched_pairs.push((tid_a, *tid_b));
                         }
                     }
+                }
+                if !matched_pairs.is_empty() {
+                    let fp_stats = s
+                        .library
+                        .auto_merge_matching_track_pairs(matched_pairs)
+                        .await?;
+                    report.merged_groups += fp_stats.groups;
+                    report.merged_tracks += fp_stats.merged_tracks;
                 }
             }
 
