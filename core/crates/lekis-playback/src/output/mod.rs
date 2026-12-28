@@ -60,6 +60,10 @@ pub enum OutputMode {
 pub trait SampleSource: Send {
     /// 填满 `out`；数据不够时补静音，并返回实际写入的样本数。
     fn fill(&mut self, out: &mut [f32]) -> usize;
+
+    /// 当输出后端实际协商的格式与规划格式不同时（如 Android USB 锁频回退共享流），
+    /// 在启动回调线程前通知样本源同步实际采样率与声道数。
+    fn update_format(&mut self, _actual: PcmFormat) {}
 }
 
 /// 比特完美输出用的样本源（PLY-05）。

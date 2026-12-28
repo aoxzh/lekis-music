@@ -421,7 +421,8 @@ impl SpectrumTap {
         let start = end.wrapping_sub(SPECTRUM_FFT_SIZE);
 
         for i in 0..SPECTRUM_FFT_SIZE {
-            let sample = f32::from_bits(self.ring[(start + i) & MASK].load(Ordering::Relaxed));
+            let sample =
+                f32::from_bits(self.ring[start.wrapping_add(i) & MASK].load(Ordering::Relaxed));
             let windowed = if sample.is_finite() {
                 sample * ws.hann[i]
             } else {
@@ -630,5 +631,21 @@ mod tests {
         assert_eq!(out, dop_frames, "DoP samples must remain bit-exact");
         assert_eq!(meter_arc.read(), AudioLevels::default());
         assert!(tap_arc.read_spectrum().bands.iter().all(|&b| b == 0.0));
+    }
+
+    #[test]
+    fn read_spectrum_before_full_fft_window_does_not_overflow() {
+        let tap = SpectrumTap::new();
+        // 1..=2047 帧阶段 `end.wrapping_sub(2048)` 接近 `usize::MAX`，不得在 debug 模式下溢出 panic。
+        for count in [1usize, 64, 512, 2047] {
+            let tap = SpectrumTap::new();
+            let samples = vec![0.25f32; count * 2];
+            tap.observe_f32(&samples, 2, 48_000);
+            let spec = tap.read_spectrum();
+            assert_eq!(spec.bands.len(), SPECTRUM_BANDS);
+            assert!(spec.bands.iter().all(|b| b.is_finite()));
+        }
+        let empty = tap.read_spectrum();
+        assert_eq!(empty.bands.len(), SPECTRUM_BANDS);
     }
 }

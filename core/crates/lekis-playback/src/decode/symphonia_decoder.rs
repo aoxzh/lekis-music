@@ -15,12 +15,12 @@ use symphonia::core::audio::sample::SampleFormat;
 use symphonia::core::audio::GenericAudioBufferRef;
 use symphonia::core::codecs::audio::well_known as codec_ids;
 use symphonia::core::codecs::audio::{AudioCodecParameters, AudioDecoder, AudioDecoderOptions};
-use symphonia::core::errors::Error as SymError;
+use symphonia::core::errors::{Error as SymError, SeekErrorKind};
 use symphonia::core::formats::probe::Hint;
 use symphonia::core::formats::{FormatOptions, FormatReader, SeekMode, SeekTo, TrackType};
 use symphonia::core::io::{MediaSource, MediaSourceStream, MediaSourceStreamOptions};
 use symphonia::core::meta::MetadataOptions;
-use symphonia::core::units::{Time, TimeBase};
+use symphonia::core::units::{Time, TimeBase, Timestamp};
 
 /// symphonia 解码器。
 pub struct SymphoniaDecoder {
@@ -31,8 +31,13 @@ pub struct SymphoniaDecoder {
     time_base: Option<TimeBase>,
     /// 已输出的总样本数（= 帧数 × 声道数）。
     samples_out: u64,
-    /// seek 之后需要丢掉的前导帧数（Accurate seek 落在目标点之前时补齐用）。
-    skip_frames: u64,
+    /// seek 之后需要丢掉前导帧直到到达该目标时间戳（按 `packet.pts + packet.trim_start`
+    /// 精确换算，避免双裁 LAME `enc_delay` 或误计 Vorbis 首包静音帧）。
+    seek_target_ts: Option<Timestamp>,
+    /// 防御性记录上一包的 `first_valid_ts`，防止异常容器 PTS 不递增时死循环丢包。
+    seek_prev_pkt_ts: Option<Timestamp>,
+    /// 是否远端流（VFS / HTTP，不预构建 seek 索引；远端 MP3 使用 `SeekMode::Coarse` 避免从 0 线性扫包）。
+    is_remote: bool,
     pcm: PcmFormat,
     props: AudioProps,
     duration_ms: Option<u64>,
@@ -184,7 +189,9 @@ impl SymphoniaDecoder {
             track_id,
             time_base,
             samples_out: 0,
-            skip_frames: 0,
+            seek_target_ts: None,
+            seek_prev_pkt_ts: None,
+            is_remote: !prebuild_seek_index,
             pcm: PcmFormat {
                 sample_rate,
                 channels,
@@ -271,14 +278,41 @@ impl SymphoniaDecoder {
                         self.props.channels = (self.pcm.channels.min(255)) as u8;
                     }
                     let mut start = 0usize;
-                    if self.skip_frames > 0 {
-                        let per_frame = usize::from(self.pcm.channels.max(1));
-                        let decoded_frames = (total / per_frame) as u64;
-                        let skip_f = self.skip_frames.min(decoded_frames);
-                        self.skip_frames -= skip_f;
-                        start = (skip_f as usize).saturating_mul(per_frame).min(total);
-                        if start >= total {
-                            continue;
+                    if let Some(target_ts) = self.seek_target_ts {
+                        let first_valid_ts = packet.pts.saturating_add(packet.trim_start);
+                        if self
+                            .seek_prev_pkt_ts
+                            .is_some_and(|prev| first_valid_ts <= prev)
+                        {
+                            // 容器 PTS 未递增时停止丢包，防止异常流丢空整轨。
+                            self.seek_target_ts = None;
+                            self.seek_prev_pkt_ts = None;
+                        } else if first_valid_ts >= target_ts {
+                            self.seek_target_ts = None;
+                            self.seek_prev_pkt_ts = None;
+                        } else if let Some(tb) = self.time_base {
+                            let per_frame = usize::from(self.pcm.channels.max(1));
+                            let decoded_frames = (total / per_frame) as u64;
+                            let delta_ticks =
+                                i128::from(target_ts.get()) - i128::from(first_valid_ts.get());
+                            let numer = i128::from(tb.numer.get());
+                            let denom = i128::from(tb.denom.get());
+                            let rate = i128::from(self.pcm.sample_rate.max(1));
+                            let skip_f_i128 =
+                                (delta_ticks.saturating_mul(numer).saturating_mul(rate)
+                                    + denom / 2)
+                                    / denom;
+                            let skip_f = u64::try_from(skip_f_i128.max(0)).unwrap_or(u64::MAX);
+                            if skip_f >= decoded_frames {
+                                self.seek_prev_pkt_ts = Some(first_valid_ts);
+                                continue;
+                            }
+                            self.seek_target_ts = None;
+                            self.seek_prev_pkt_ts = None;
+                            start = (skip_f as usize).saturating_mul(per_frame).min(total);
+                        } else {
+                            self.seek_target_ts = None;
+                            self.seek_prev_pkt_ts = None;
                         }
                     }
                     match sink {
@@ -422,50 +456,120 @@ impl Decoder for SymphoniaDecoder {
     }
 
     fn seek(&mut self, position_ms: u64) -> Result<u64> {
-        let requested = match self.duration_ms {
-            Some(total) => position_ms.min(total),
-            None => position_ms,
-        };
-        let nanos = i128::from(requested).saturating_mul(1_000_000);
-        let Some(time) = Time::try_from_nanos_i128(nanos) else {
+        // 跳转到曲目末尾或超出总时长时直接短路置 EOF：
+        // FLAC / MP4 / MP3 demuxer 对 `ts == num_frames` 会报 OutOfRange / UnexpectedEof
+        //（FLAC 还会把 reader 停在 EOF 导致后续无法恢复）。
+        if let Some(total) = self.duration_ms {
+            if position_ms >= total {
+                self.eof = true;
+                self.seek_target_ts = None;
+                self.seek_prev_pkt_ts = None;
+                self.samples_out = total
+                    .saturating_mul(u64::from(self.pcm.sample_rate))
+                    .saturating_mul(u64::from(self.pcm.channels))
+                    / 1000;
+                return Ok(total);
+            }
+        }
+        let requested = position_ms;
+        let target_nanos = i128::from(requested).saturating_mul(1_000_000);
+        let Some(target_time) = Time::try_from_nanos_i128(target_nanos) else {
             return Err(LekisError::invalid(format!(
                 "seek target {requested} ms out of range"
             )));
         };
-        let seeked = self
-            .format
-            .seek(
-                SeekMode::Accurate,
-                SeekTo::Time {
-                    time,
-                    track_id: Some(self.track_id),
-                },
-            )
-            .map_err(|e| LekisError::new(ErrorCode::Decode, format!("seek failed: {e}")))?;
+
+        // RFC 7845 §4.7：Opus seek 后需要提前 80 ms 预热 LPC/MDCT 状态，再丢弃前导帧到目标点。
+        const OPUS_SEEK_PREROLL_MS: u64 = 80;
+        let seek_ms = if self.props.codec == Codec::Opus {
+            requested.saturating_sub(OPUS_SEEK_PREROLL_MS)
+        } else {
+            requested
+        };
+        let seek_nanos = i128::from(seek_ms).saturating_mul(1_000_000);
+        let Some(seek_time) = Time::try_from_nanos_i128(seek_nanos) else {
+            return Err(LekisError::invalid(format!(
+                "seek target {seek_ms} ms out of range"
+            )));
+        };
+
+        // 远端 MP3 无内置 seek 表：Accurate 会倒回字节 0 线性扫包，改用 Coarse 避免大流量卡顿。
+        let seek_mode = if self.is_remote && self.props.codec == Codec::Mp3 {
+            SeekMode::Coarse
+        } else {
+            SeekMode::Accurate
+        };
+
+        let seeked = match self.format.seek(
+            seek_mode,
+            SeekTo::Time {
+                time: seek_time,
+                track_id: Some(self.track_id),
+            },
+        ) {
+            Ok(seeked) => seeked,
+            Err(SymError::SeekError(SeekErrorKind::Unseekable))
+                if seek_mode == SeekMode::Coarse =>
+            {
+                self.format
+                    .seek(
+                        SeekMode::Accurate,
+                        SeekTo::Time {
+                            time: seek_time,
+                            track_id: Some(self.track_id),
+                        },
+                    )
+                    .map_err(|e| LekisError::new(ErrorCode::Decode, format!("seek failed: {e}")))?
+            }
+            Err(e) => {
+                return Err(LekisError::new(
+                    ErrorCode::Decode,
+                    format!("seek failed: {e}"),
+                ))
+            }
+        };
 
         self.decoder.reset();
         self.eof = false;
+        self.seek_prev_pkt_ts = None;
 
-        // Accurate seek 只保证落在目标点之前的最近同步点（对 WAV 这类按包切分的就是包边界，
-        // 8000 Hz 下常见是 1152 帧一包）。所以还要多跳一点：把 required_ts 与 actual_ts
-        // 之间的帧数记下来，下一次 decode 时丢弃，播放位置才会真正落在 `requested` 上。
-        let skip_ns = match self.time_base {
-            Some(tb) => {
-                let req = tb.calc_time_saturating(seeked.required_ts).as_nanos();
-                let act = tb.calc_time_saturating(seeked.actual_ts).as_nanos();
-                (req - act).max(0)
-            }
-            None => 0,
+        // 目标时间戳以用户请求的 `requested` 为准（Opus 预热 seek 的 `required_ts` 是提前 80 ms 的）。
+        let target_ts = if self.props.codec == Codec::Opus {
+            self.time_base
+                .and_then(|tb| tb.calc_timestamp(target_time))
+                .unwrap_or(seeked.required_ts)
+        } else {
+            seeked.required_ts
         };
-        let rate = i128::from(self.pcm.sample_rate.max(1));
-        let skip_frames = (skip_ns.saturating_mul(rate) / 1_000_000_000).max(0);
-        self.skip_frames = u64::try_from(skip_frames).unwrap_or(u64::MAX);
-        // 既然下一次 decode 会把这几帧扔掉，实际输出位置就是请求的位置本身。
-        self.samples_out = requested
+
+        // 若实际落点超过目标（如 FLAC 过冲或 Coarse seek），如实汇报 actual_ms；
+        // 若落在目标之前，记下 `seek_target_ts` 在 `decode_into` 里按包时间戳精确裁切。
+        let actual_ms = if seeked.actual_ts > target_ts {
+            self.seek_target_ts = None;
+            match self.time_base {
+                Some(tb) => {
+                    let ms = tb.calc_time_saturating(seeked.actual_ts).as_millis();
+                    let clamped = u64::try_from(ms.max(0)).unwrap_or(requested);
+                    match self.duration_ms {
+                        Some(total) => clamped.min(total),
+                        None => clamped,
+                    }
+                }
+                None => requested,
+            }
+        } else if seeked.actual_ts < target_ts && self.time_base.is_some() {
+            self.seek_target_ts = Some(target_ts);
+            requested
+        } else {
+            self.seek_target_ts = None;
+            requested
+        };
+
+        self.samples_out = actual_ms
             .saturating_mul(u64::from(self.pcm.sample_rate))
             .saturating_mul(u64::from(self.pcm.channels))
             / 1000;
-        Ok(requested)
+        Ok(actual_ms)
     }
 }
 
@@ -990,5 +1094,30 @@ pub(crate) mod tests {
             decoder.codec_params().channels.as_ref().map(|c| c.count()),
             Some(2)
         );
+    }
+
+    #[test]
+    fn seek_at_or_past_duration_short_circuits_to_eof_without_error() {
+        let bytes = wav_bytes(44_100, 2, 44_100); // exact 1000 ms
+        let mut dec =
+            SymphoniaDecoder::open_source(Box::new(std::io::Cursor::new(bytes)), Some("wav"))
+                .expect("open wav");
+        let total = dec.duration_ms().expect("wav duration");
+        assert_eq!(total, 1_000);
+
+        // Seeking exactly to duration_ms or past it must succeed and mark EOF.
+        assert_eq!(dec.seek(total).expect("seek to exact EOF"), total);
+        let mut out = Vec::new();
+        assert!(!dec.decode_next(&mut out).expect("eof after seek"));
+        assert!(out.is_empty());
+
+        assert_eq!(dec.seek(total + 5_000).expect("seek past EOF"), total);
+        assert!(!dec.decode_next(&mut out).expect("eof after seek past end"));
+
+        // Seeking back into the track must recover cleanly from EOF.
+        let pos = dec.seek(500).expect("seek back to 500ms");
+        assert!((pos as i64 - 500).abs() <= 10);
+        assert!(dec.decode_next(&mut out).expect("decode after recovery"));
+        assert!(!out.is_empty());
     }
 }

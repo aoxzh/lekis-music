@@ -639,16 +639,20 @@ impl EqControl {
     }
 }
 
-/// 单个双二阶滤波器（Direct Form II Transposed）。
+/// 单个双二阶滤波器（Direct Form II Transposed，全 `f64` 系数与状态）。
+///
+/// 在 192–384 kHz 等高采样率（如 Android USB HAL 默认共享率）下，低频（10–31 Hz）
+/// biquad 极点极度贴近单位圆，`f32` 量化会导致 Jury 稳定性违约（指数振荡）或
+/// `cos(w0) == 1.0f32`（LowPass 完全静音）；使用 `f64` 系数与状态可彻底消除该问题。
 #[derive(Debug, Clone, Copy)]
 struct Biquad {
-    b0: f32,
-    b1: f32,
-    b2: f32,
-    a1: f32,
-    a2: f32,
-    z1: f32,
-    z2: f32,
+    b0: f64,
+    b1: f64,
+    b2: f64,
+    a1: f64,
+    a2: f64,
+    z1: f64,
+    z2: f64,
 }
 
 impl Biquad {
@@ -662,18 +666,22 @@ impl Biquad {
         z2: 0.0,
     };
 
-    fn from_normalized(b0: f32, b1: f32, b2: f32, a0: f32, a1: f32, a2: f32) -> Self {
-        if !a0.is_finite() || a0.abs() < f32::MIN_POSITIVE {
+    fn from_normalized(b0: f64, b1: f64, b2: f64, a0: f64, a1: f64, a2: f64) -> Self {
+        if !a0.is_finite() || a0.abs() < f64::MIN_POSITIVE {
             return Self::IDENTITY;
         }
         let c = [b0 / a0, b1 / a0, b2 / a0, a1 / a0, a2 / a0];
-        if c.iter().all(|v| v.is_finite()) {
+        let a1_n = c[3];
+        let a2_n = c[4];
+        // Jury 二阶稳定性充要条件：|a2| < 1 && 1 + a1 + a2 > 0 && 1 - a1 + a2 > 0。
+        let stable = a2_n.abs() < 1.0 && (1.0 + a1_n + a2_n) > 0.0 && (1.0 - a1_n + a2_n) > 0.0;
+        if c.iter().all(|v| v.is_finite()) && stable {
             Self {
                 b0: c[0],
                 b1: c[1],
                 b2: c[2],
-                a1: c[3],
-                a2: c[4],
+                a1: a1_n,
+                a2: a2_n,
                 z1: 0.0,
                 z2: 0.0,
             }
@@ -703,7 +711,10 @@ impl Biquad {
 
     /// RBJ cookbook peaking EQ。频率非法 / 非有限参数时返回直通。
     fn peaking(sample_rate: u32, frequency: f32, q: f32, gain_db: f32) -> Self {
-        let rate = sample_rate.max(8_000) as f32;
+        let rate = f64::from(sample_rate.max(8_000));
+        let frequency = f64::from(frequency);
+        let q = f64::from(q);
+        let gain_db = f64::from(gain_db);
         if !frequency.is_finite()
             || frequency <= 0.0
             || frequency >= rate * 0.49
@@ -714,8 +725,8 @@ impl Biquad {
         {
             return Self::IDENTITY;
         }
-        let a = 10f32.powf(gain_db / 40.0);
-        let w0 = 2.0 * std::f32::consts::PI * frequency / rate;
+        let a = 10f64.powf(gain_db / 40.0);
+        let w0 = 2.0 * std::f64::consts::PI * frequency / rate;
         let cos_w0 = w0.cos();
         let sin_w0 = w0.sin();
         let alpha = sin_w0 / (2.0 * q);
@@ -731,7 +742,10 @@ impl Biquad {
 
     /// RBJ cookbook low-shelf filter。
     fn low_shelf(sample_rate: u32, frequency: f32, q: f32, gain_db: f32) -> Self {
-        let rate = sample_rate.max(8_000) as f32;
+        let rate = f64::from(sample_rate.max(8_000));
+        let frequency = f64::from(frequency);
+        let q = f64::from(q);
+        let gain_db = f64::from(gain_db);
         if !frequency.is_finite()
             || frequency <= 0.0
             || frequency >= rate * 0.49
@@ -742,8 +756,8 @@ impl Biquad {
         {
             return Self::IDENTITY;
         }
-        let a = 10f32.powf(gain_db / 40.0);
-        let w0 = 2.0 * std::f32::consts::PI * frequency / rate;
+        let a = 10f64.powf(gain_db / 40.0);
+        let w0 = 2.0 * std::f64::consts::PI * frequency / rate;
         let cos_w0 = w0.cos();
         let sin_w0 = w0.sin();
         let alpha = sin_w0 / (2.0 * q);
@@ -760,7 +774,10 @@ impl Biquad {
 
     /// RBJ cookbook high-shelf filter。
     fn high_shelf(sample_rate: u32, frequency: f32, q: f32, gain_db: f32) -> Self {
-        let rate = sample_rate.max(8_000) as f32;
+        let rate = f64::from(sample_rate.max(8_000));
+        let frequency = f64::from(frequency);
+        let q = f64::from(q);
+        let gain_db = f64::from(gain_db);
         if !frequency.is_finite()
             || frequency <= 0.0
             || frequency >= rate * 0.49
@@ -771,8 +788,8 @@ impl Biquad {
         {
             return Self::IDENTITY;
         }
-        let a = 10f32.powf(gain_db / 40.0);
-        let w0 = 2.0 * std::f32::consts::PI * frequency / rate;
+        let a = 10f64.powf(gain_db / 40.0);
+        let w0 = 2.0 * std::f64::consts::PI * frequency / rate;
         let cos_w0 = w0.cos();
         let sin_w0 = w0.sin();
         let alpha = sin_w0 / (2.0 * q);
@@ -789,7 +806,9 @@ impl Biquad {
 
     /// RBJ cookbook 2nd-order low-pass filter。
     fn low_pass(sample_rate: u32, frequency: f32, q: f32) -> Self {
-        let rate = sample_rate.max(8_000) as f32;
+        let rate = f64::from(sample_rate.max(8_000));
+        let frequency = f64::from(frequency);
+        let q = f64::from(q);
         if !frequency.is_finite()
             || frequency <= 0.0
             || frequency >= rate * 0.49
@@ -798,13 +817,16 @@ impl Biquad {
         {
             return Self::IDENTITY;
         }
-        let w0 = 2.0 * std::f32::consts::PI * frequency / rate;
+        let w0 = 2.0 * std::f64::consts::PI * frequency / rate;
         let cos_w0 = w0.cos();
+        // 使用半角恒等式 `1 - cos(w0) = 2 * sin^2(w0 / 2)` 避免超高采样率低频处相消误差。
+        let sin_half = (w0 * 0.5).sin();
+        let one_minus_cos = 2.0 * sin_half * sin_half;
         let alpha = w0.sin() / (2.0 * q);
         Self::from_normalized(
-            (1.0 - cos_w0) * 0.5,
-            1.0 - cos_w0,
-            (1.0 - cos_w0) * 0.5,
+            one_minus_cos * 0.5,
+            one_minus_cos,
+            one_minus_cos * 0.5,
             1.0 + alpha,
             -2.0 * cos_w0,
             1.0 - alpha,
@@ -813,7 +835,9 @@ impl Biquad {
 
     /// RBJ cookbook 2nd-order high-pass filter。
     fn high_pass(sample_rate: u32, frequency: f32, q: f32) -> Self {
-        let rate = sample_rate.max(8_000) as f32;
+        let rate = f64::from(sample_rate.max(8_000));
+        let frequency = f64::from(frequency);
+        let q = f64::from(q);
         if !frequency.is_finite()
             || frequency <= 0.0
             || frequency >= rate * 0.49
@@ -822,13 +846,15 @@ impl Biquad {
         {
             return Self::IDENTITY;
         }
-        let w0 = 2.0 * std::f32::consts::PI * frequency / rate;
+        let w0 = 2.0 * std::f64::consts::PI * frequency / rate;
         let cos_w0 = w0.cos();
+        let cos_half = (w0 * 0.5).cos();
+        let one_plus_cos = 2.0 * cos_half * cos_half;
         let alpha = w0.sin() / (2.0 * q);
         Self::from_normalized(
-            (1.0 + cos_w0) * 0.5,
-            -(1.0 + cos_w0),
-            (1.0 + cos_w0) * 0.5,
+            one_plus_cos * 0.5,
+            -one_plus_cos,
+            one_plus_cos * 0.5,
             1.0 + alpha,
             -2.0 * cos_w0,
             1.0 - alpha,
@@ -845,7 +871,7 @@ impl Biquad {
     }
 
     #[inline]
-    fn process(&mut self, x: f32) -> f32 {
+    fn process(&mut self, x: f64) -> f64 {
         let y = self.b0.mul_add(x, self.z1);
         self.z1 = self.b1.mul_add(x, self.z2 - self.a1 * y);
         self.z2 = self.b2 * x - self.a2 * y;
@@ -994,13 +1020,17 @@ impl ParametricEq {
             }
         } else if !self.peq_active || gen_changed || first_block {
             let was_active = self.peq_active;
+            let prev_defs = self.peq_defs;
+            let prev_count = self.peq_count;
             let (en, preamp, count) = self.control.load_peq_into(&mut self.peq_defs);
             self.peq_active = en;
             self.peq_preamp = preamp;
             self.peq_count = count;
-            self.rebuild_peq();
             if !was_active {
+                self.rebuild_peq();
                 self.reset_peq_filters();
+            } else {
+                self.rebuild_peq_with_prev(&prev_defs, prev_count);
             }
         }
         self.generation = current_gen;
@@ -1033,22 +1063,23 @@ impl ParametricEq {
         }
         let frames = samples.len() / channels;
         let geq_preamp = if geq_run {
-            db_to_linear(self.current_preamp)
+            f64::from(db_to_linear(self.current_preamp))
         } else {
             1.0
         };
         let peq_preamp = if peq_run {
-            db_to_linear(self.peq_preamp)
+            f64::from(db_to_linear(self.peq_preamp))
         } else {
             1.0
         };
+        let safety_limit = f64::from(SAFETY_LIMIT);
         let peq_count = self.peq_count;
         let mut non_finite = false;
 
         for frame in 0..frames {
             let start = frame * channels;
             for channel in 0..channels {
-                let mut value = samples[start + channel];
+                let mut value = f64::from(samples[start + channel]);
                 if geq_run {
                     value *= geq_preamp;
                     let base = channel * BAND_COUNT;
@@ -1066,7 +1097,7 @@ impl ParametricEq {
                     }
                 }
                 if value.is_finite() {
-                    samples[start + channel] = value.clamp(-SAFETY_LIMIT, SAFETY_LIMIT);
+                    samples[start + channel] = value.clamp(-safety_limit, safety_limit) as f32;
                 } else {
                     samples[start + channel] = 0.0;
                     non_finite = true;
@@ -1127,7 +1158,8 @@ impl ParametricEq {
 
     fn rebuild_peq(&mut self) {
         for band in 0..MAX_PEQ_FILTERS {
-            let coeffs = if band < self.peq_count {
+            let is_active = band < self.peq_count && self.peq_defs[band].enabled;
+            let coeffs = if is_active {
                 Biquad::from_peq(self.sample_rate, self.peq_defs[band])
             } else {
                 Biquad::IDENTITY
@@ -1135,6 +1167,37 @@ impl ParametricEq {
             for channel in 0..self.channels {
                 let index = channel * MAX_PEQ_FILTERS + band;
                 self.peq_biquads[index].copy_coeffs_from(coeffs);
+                if !is_active {
+                    self.peq_biquads[index].reset();
+                }
+            }
+        }
+    }
+
+    /// 逐段重建 PEQ 系数：当某段被关闭、超出 `peq_count`、重新开启或滤波器类型变更时
+    /// 清零其 `z1`/`z2` 状态，避免残留历史在重新启用或换型时产生爆音；
+    /// 同一类型实时拖动参数时保留状态实现无爆音平滑过渡。
+    fn rebuild_peq_with_prev(
+        &mut self,
+        prev_defs: &[PeqFilter; MAX_PEQ_FILTERS],
+        prev_count: usize,
+    ) {
+        for (band, prev_def) in prev_defs.iter().enumerate() {
+            let is_active = band < self.peq_count && self.peq_defs[band].enabled;
+            let was_active = band < prev_count && prev_def.enabled;
+            let kind_changed = is_active && was_active && self.peq_defs[band].kind != prev_def.kind;
+            let should_reset = !is_active || !was_active || kind_changed;
+            let coeffs = if is_active {
+                Biquad::from_peq(self.sample_rate, self.peq_defs[band])
+            } else {
+                Biquad::IDENTITY
+            };
+            for channel in 0..self.channels {
+                let index = channel * MAX_PEQ_FILTERS + band;
+                self.peq_biquads[index].copy_coeffs_from(coeffs);
+                if should_reset {
+                    self.peq_biquads[index].reset();
+                }
             }
         }
     }
@@ -1816,5 +1879,145 @@ Filter 5: ON LP Fc 18500 Hz Q 0.707
             assert_eq!(frame[1], 0.0, "右声道输入为 0 时输出也必须为 0");
         }
         assert!(left.iter().any(|sample| sample.abs() > 0.25));
+    }
+
+    #[test]
+    fn f64_biquads_stay_stable_at_192khz_and_384khz_and_lowpass_is_not_silent() {
+        let mk = |kind: PeqFilterKind, frequency_hz: f32, gain_db: f32, q: f32, enabled: bool| {
+            PeqFilter {
+                enabled,
+                kind,
+                frequency_hz,
+                gain_db,
+                q,
+            }
+        };
+        for rate in [192_000u32, 384_000] {
+            // 1) Low-frequency PEQ bands (10 Hz, 20 Hz, 31 Hz) must stay strictly stable (no blowup).
+            let control = Arc::new(EqControl::default());
+            control.set_peq(&PeqSettings {
+                enabled: true,
+                preamp_db: 0.0,
+                filters: vec![
+                    mk(PeqFilterKind::Peaking, 10.0, 12.0, 4.0, true),
+                    mk(PeqFilterKind::LowShelf, 20.0, 10.0, 0.707, true),
+                    mk(PeqFilterKind::Peaking, 31.0, -8.0, 3.0, true),
+                    mk(PeqFilterKind::HighPass, 15.0, 0.0, 0.707, true),
+                ],
+            });
+            let mut eq = ParametricEq::new(control, rate, 2);
+            let mut buf = vec![0.0f32; 8_192 * 2];
+            // Impulse followed by quiet sine to catch any pole outside the unit circle.
+            buf[0] = 0.5;
+            buf[1] = 0.5;
+            for i in 1..8_192 {
+                let s = (2.0 * std::f32::consts::PI * 440.0 * i as f32 / rate as f32).sin() * 0.1;
+                buf[i * 2] = s;
+                buf[i * 2 + 1] = s;
+            }
+            eq.process(&mut buf, 2);
+            let peak = buf.iter().fold(0.0f32, |acc, &v| acc.max(v.abs()));
+            assert!(
+                buf.iter().all(|s| s.is_finite()) && peak < 2.0,
+                "EQ unstable at {rate} Hz: peak={peak}"
+            );
+
+            // 2) 10 Hz LowPass at 192 kHz / 384 kHz must pass DC instead of collapsing to 0.0 silence.
+            let lp_ctrl = Arc::new(EqControl::default());
+            lp_ctrl.set_peq(&PeqSettings {
+                enabled: true,
+                preamp_db: 0.0,
+                filters: vec![mk(PeqFilterKind::LowPass, 10.0, 0.0, 0.707, true)],
+            });
+            let mut lp_eq = ParametricEq::new(lp_ctrl, rate, 1);
+            // Feed ~0.25 s of constant DC (0.5) so 10 Hz LPF rises well above 0.4.
+            let n = (rate as usize) / 4;
+            let mut dc = vec![0.5f32; n];
+            lp_eq.process(&mut dc, 1);
+            let tail = dc[n - 1];
+            assert!(
+                tail.is_finite() && (tail - 0.5).abs() < 0.05,
+                "10 Hz LowPass at {rate} Hz collapsed/drifted: tail={tail}"
+            );
+        }
+    }
+
+    #[test]
+    fn peq_resets_band_state_on_disable_and_kind_change() {
+        let mk = |kind: PeqFilterKind, frequency_hz: f32, gain_db: f32, q: f32, enabled: bool| {
+            PeqFilter {
+                enabled,
+                kind,
+                frequency_hz,
+                gain_db,
+                q,
+            }
+        };
+        let control = Arc::new(EqControl::default());
+        control.set_peq(&PeqSettings {
+            enabled: true,
+            preamp_db: 0.0,
+            filters: vec![
+                mk(PeqFilterKind::Peaking, 100.0, 12.0, 4.0, true),
+                mk(PeqFilterKind::Peaking, 1_000.0, 6.0, 1.0, true),
+            ],
+        });
+        let mut eq = ParametricEq::new(control.clone(), 48_000, 1);
+        // Excite band 0 so z1/z2 become large and non-zero.
+        let mut excite = sine(48_000, 100.0, 256);
+        eq.process(&mut excite, 1);
+        assert!(
+            eq.peq_biquads[0].z1.abs() > 1e-3 || eq.peq_biquads[0].z2.abs() > 1e-3,
+            "band 0 state should be excited"
+        );
+
+        // Disable band 0 while band 1 keeps PEQ active: band 0 state must be zeroed immediately.
+        control.set_peq(&PeqSettings {
+            enabled: true,
+            preamp_db: 0.0,
+            filters: vec![
+                mk(PeqFilterKind::Peaking, 100.0, 12.0, 4.0, false),
+                mk(PeqFilterKind::Peaking, 1_000.0, 6.0, 1.0, true),
+            ],
+        });
+        let mut zero_block = vec![0.0f32; 64];
+        eq.process(&mut zero_block, 1);
+        assert_eq!(eq.peq_biquads[0].z1, 0.0);
+        assert_eq!(eq.peq_biquads[0].z2, 0.0);
+
+        // Re-enable band 0 with band 1 disabled, feed silence -> output must be exact 0.0.
+        control.set_peq(&PeqSettings {
+            enabled: true,
+            preamp_db: 0.0,
+            filters: vec![
+                mk(PeqFilterKind::Peaking, 100.0, 12.0, 4.0, true),
+                mk(PeqFilterKind::Peaking, 1_000.0, 6.0, 1.0, false),
+            ],
+        });
+        let mut silence = vec![0.0f32; 64];
+        eq.process(&mut silence, 1);
+        assert!(
+            silence.iter().all(|&s| s == 0.0),
+            "re-enabling band 0 leaked stale state: {:?}",
+            &silence[..8]
+        );
+
+        // Excite band 0 again, then switch its kind from Peaking -> HighPass: state must reset.
+        let mut excite2 = sine(48_000, 100.0, 256);
+        eq.process(&mut excite2, 1);
+        assert!(eq.peq_biquads[0].z1.abs() > 1e-3 || eq.peq_biquads[0].z2.abs() > 1e-3);
+
+        control.set_peq(&PeqSettings {
+            enabled: true,
+            preamp_db: 0.0,
+            filters: vec![mk(PeqFilterKind::HighPass, 200.0, 0.0, 0.707, true)],
+        });
+        let mut silence2 = vec![0.0f32; 64];
+        eq.process(&mut silence2, 1);
+        assert!(
+            silence2.iter().all(|&s| s == 0.0),
+            "changing PEQ filter kind leaked stale state: {:?}",
+            &silence2[..8]
+        );
     }
 }

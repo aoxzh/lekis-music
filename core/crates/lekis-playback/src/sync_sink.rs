@@ -161,7 +161,7 @@ impl SyncAudioSink {
         let stop = Arc::new(AtomicBool::new(false));
         let clock_offset_us = Arc::new(AtomicI64::new(initial_clock_offset_us));
         let calibration_us = Arc::new(AtomicI64::new(i64::from(calibration_ms) * 1_000));
-        let gain_bits = Arc::new(AtomicU32::new(gain.clamp(0.0, 2.0).to_bits()));
+        let gain_bits = Arc::new(AtomicU32::new(sanitize_gain(gain).to_bits()));
         let muted_atom = Arc::new(AtomicBool::new(muted));
         let drift_us = Arc::new(AtomicI64::new(0));
         let rate_ppm = Arc::new(AtomicI32::new(0));
@@ -276,7 +276,7 @@ impl SyncAudioSink {
     /// 热更新设备音量增益与静音状态。
     pub fn set_gain_and_mute(&self, gain: f32, muted: bool) {
         self.gain_bits
-            .store(gain.clamp(0.0, 2.0).to_bits(), Ordering::Release);
+            .store(sanitize_gain(gain).to_bits(), Ordering::Release);
         self.muted.store(muted, Ordering::Release);
     }
 
@@ -688,7 +688,7 @@ fn feeder_loop(
             1.0 + adjust
         };
 
-        let gain = f32::from_bits(gain_bits.load(Ordering::Acquire)).clamp(0.0, 2.0);
+        let gain = sanitize_gain(f32::from_bits(gain_bits.load(Ordering::Acquire)));
         let is_muted = muted.load(Ordering::Acquire);
 
         resample_and_push_block(
@@ -748,6 +748,24 @@ fn push_silence_us(
     }
 }
 
+#[inline]
+fn sanitize_gain(gain: f32) -> f32 {
+    if gain.is_finite() {
+        gain.clamp(0.0, 2.0)
+    } else {
+        0.0
+    }
+}
+
+#[inline]
+fn finite_or_zero(sample: f32) -> f32 {
+    if sample.is_finite() {
+        sample
+    } else {
+        0.0
+    }
+}
+
 /// 带分数倍速线性插值的轻量重采样器（同时把单声道扩展成双声道镜像输出）。
 #[allow(clippy::too_many_arguments)]
 fn resample_and_push_block(
@@ -778,16 +796,22 @@ fn resample_and_push_block(
     let est_frames = ((in_frames as f64) / step).ceil() as usize + 4;
     out_buf.reserve(est_frames * out_channels);
 
-    let effective_gain = if muted { 0.0 } else { gain };
+    let effective_gain = if muted { 0.0 } else { sanitize_gain(gain) };
+    let safe_prev_l = finite_or_zero(*prev_l);
+    let safe_prev_r = finite_or_zero(*prev_r);
 
     let read_lr = |idx: isize| -> (f32, f32) {
         if idx < 0 {
-            return (*prev_l, *prev_r);
+            return (safe_prev_l, safe_prev_r);
         }
         let u = (idx as usize).min(in_frames - 1);
         let base = u * in_ch;
-        let l = samples[base];
-        let r = if in_ch >= 2 { samples[base + 1] } else { l };
+        let l = finite_or_zero(samples[base]);
+        let r = if in_ch >= 2 {
+            finite_or_zero(samples[base + 1])
+        } else {
+            l
+        };
         (l, r)
     };
 
@@ -798,8 +822,8 @@ fn resample_and_push_block(
         let frac = (pos - (idx0 as f64)) as f32;
         let (l0, r0) = read_lr(idx0 - 1);
         let (l1, r1) = read_lr(idx0);
-        let l = (l0 + (l1 - l0) * frac) * effective_gain;
-        let r = (r0 + (r1 - r0) * frac) * effective_gain;
+        let l = finite_or_zero((l0 + (l1 - l0) * frac) * effective_gain);
+        let r = finite_or_zero((r0 + (r1 - r0) * frac) * effective_gain);
         if out_channels >= 2 {
             out_buf.push(l);
             out_buf.push(r);
@@ -998,5 +1022,41 @@ mod tests {
             stats.rate_ppm
         );
         sink.stop();
+    }
+
+    #[test]
+    fn non_finite_gain_and_samples_are_sanitized() {
+        assert_eq!(sanitize_gain(f32::NAN), 0.0);
+        assert_eq!(sanitize_gain(f32::INFINITY), 0.0);
+        assert_eq!(sanitize_gain(3.0), 2.0);
+
+        let (mut writer, mut source, progress) = crate::output::ring_source::ring_buffer(1024, 2);
+        let stop = AtomicBool::new(false);
+        let mut frac = 0.0;
+        let mut prev_l = f32::NAN;
+        let mut prev_r = f32::INFINITY;
+        let mut out_buf = Vec::new();
+        resample_and_push_block(
+            &[f32::NAN, 0.5, f32::INFINITY, -0.5],
+            2,
+            48_000,
+            48_000,
+            2,
+            1.0,
+            f32::NAN,
+            false,
+            &mut frac,
+            &mut prev_l,
+            &mut prev_r,
+            &mut out_buf,
+            &mut writer,
+            &progress,
+            &stop,
+        );
+        assert!(out_buf.iter().all(|s| s.is_finite()));
+        assert!(prev_l.is_finite() && prev_r.is_finite());
+        let mut drained = vec![0.0f32; out_buf.len()];
+        source.fill(&mut drained);
+        assert!(drained.iter().all(|s| s.is_finite()));
     }
 }

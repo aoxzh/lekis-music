@@ -183,16 +183,19 @@ object UsbAudioBridge {
         }
     }
 
-    /** Activity 结束时：清掉首选混音器属性并关闭 USB Host 连接，让系统恢复普通混音。 */
+    /**
+     * Activity 结束时调用：通知 Rust 在后台无活跃播放流时归还首选混音器属性并释放 usbfs 会话。
+     *
+     * 绝不在此处直接 `closeOpenConnectionLocked()`：当 `AudioService` 正在后台使用 USB DAC 播放时，
+     * `lekis-usbfs-out` 线程仍在对该 fd 执行 `ioctl`/`poll`，强行 `conn.close()` 会立刻打断后台播放
+     * 并引发 fd 复用竞态。`openConnection` 统一由 Rust `OwnedUsbHostSession::drop` 在流线程 `join()`
+     * 完成后通过 `usb_close` 关闭。
+     */
     fun release() {
         try {
             nativeRelease()
         } catch (e: Throwable) {
             Log.w(TAG, "release failed", e)
-        } finally {
-            synchronized(usbLock) {
-                closeOpenConnectionLocked()
-            }
         }
     }
 

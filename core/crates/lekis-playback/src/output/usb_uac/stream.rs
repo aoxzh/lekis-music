@@ -950,7 +950,9 @@ impl UrbSlab {
         fb: FeedbackEndpoint,
     ) -> std::result::Result<(), i32> {
         let slot = self.out_slots + fb_idx;
-        let len = (fb.max_packet_size as usize).min(self.fb_buf_stride).max(4);
+        // Full-Speed UAC1 反馈端点 `wMaxPacketSize` 为 3 字节（10.14 格式），
+        // High-Speed UAC2 为 4 字节（16.16 格式）；不得强制抬到 4 字节以免触发 -EINVAL/EOVERFLOW。
+        let len = (fb.max_packet_size as usize).clamp(3, self.fb_buf_stride);
         self.fb_slice_mut(fb_idx)[..len].fill(0);
         let buf_ptr = self.fb_buf[fb_idx * self.fb_buf_stride..]
             .as_mut_ptr()
@@ -1130,7 +1132,7 @@ impl UsbUacStream {
         let fb_ep = stream.feedback_endpoint;
         let fb_slots = if fb_ep.is_some() { FEEDBACK_URBS } else { 0 };
         let fb_buf_stride = fb_ep
-            .map(|f| (f.max_packet_size as usize).clamp(4, 16))
+            .map(|f| (f.max_packet_size as usize).clamp(3, 16))
             .unwrap_or(0);
 
         let paused = Arc::new(AtomicBool::new(false));
@@ -1455,16 +1457,9 @@ fn run_iso_loop(
                 revents: 0,
             };
             // SAFETY: `pfd` 指向单个有效 `pollfd`。
-            let pret = unsafe { libc::poll(&mut pfd, 1, REAP_POLL_TIMEOUT_MS) };
-            if pret > 0 && (pfd.revents & (libc::POLLERR | libc::POLLHUP | libc::POLLNVAL)) != 0 {
-                // 设备拔出时再做一次 nonblock reap 确认，避免误判。
-                if let Err(e) = slab.reap_nonblock(fd) {
-                    if is_disconnect_errno(e) {
-                        is_disc = true;
-                        break;
-                    }
-                }
-            }
+            // POLLOUT / POLLERR / POLLHUP / POLLNVAL 唤醒后统一交由下一轮主 reap 循环处理：
+            // 既能正常回收并重提已完成 URB（不丢槽位），也能在 `REAPURBNDELAY` 返回 ENODEV/EBADF 时断开。
+            let _ = unsafe { libc::poll(&mut pfd, 1, REAP_POLL_TIMEOUT_MS) };
         }
     }
 
