@@ -730,7 +730,12 @@ class _PagedTrackListState extends ConsumerState<PagedTrackList> {
                               ),
                               if (widget.pluginId == null &&
                                   _selected.values.any(
-                                    (row) => row.isLocal && row.id > 0,
+                                    (row) => canDeleteLocalFile(
+                                      row,
+                                      gateway: ref.read(
+                                        localFileGatewayProvider,
+                                      ),
+                                    ),
                                   ))
                                 OutlinedButton.icon(
                                   key: const ValueKey(

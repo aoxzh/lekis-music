@@ -300,10 +300,10 @@ class _StaticPlaylistBodyState extends ConsumerState<_StaticPlaylistBody> {
 
   void _toggleSelected(PlaylistEntryDto entry) {
     setState(() {
-      if (_selectedKeys[entry.positionKey] == entry.trackUid) {
-        _selectedKeys.remove(entry.positionKey);
+      if (_selectedKeys[entry.itemUid] == entry.trackUid) {
+        _selectedKeys.remove(entry.itemUid);
       } else {
-        _selectedKeys[entry.positionKey] = entry.trackUid;
+        _selectedKeys[entry.itemUid] = entry.trackUid;
       }
       _selecting = _selectedKeys.isNotEmpty;
     });
@@ -324,7 +324,7 @@ class _StaticPlaylistBodyState extends ConsumerState<_StaticPlaylistBody> {
   ) async {
     final entries = [
       for (final entry in rows)
-        if (selectedKeys.contains(entry.positionKey)) entry,
+        if (selectedKeys.contains(entry.itemUid)) entry,
     ];
     if (entries.isEmpty) {
       // Position keys can change under the selection (sort, merge, a move from
@@ -486,13 +486,12 @@ class _StaticPlaylistBodyState extends ConsumerState<_StaticPlaylistBody> {
                           false)))
                 entry,
           ];
-    // Position keys are rewritten whenever a row moves, so a selection made
-    // before a sort/merge/move may point at keys that no longer exist. Only
-    // show and act on keys that are still in the current list.
+    // Item UIDs uniquely identify each row even when two entries collide on
+    // positionKey (e.g. after multi-device sync). Only show and act on entries
+    // that are still in the current list.
     final selectedKeys = {
       for (final entry in rows)
-        if (_selectedKeys[entry.positionKey] == entry.trackUid)
-          entry.positionKey,
+        if (_selectedKeys[entry.itemUid] == entry.trackUid) entry.itemUid,
     };
 
     final content = CustomScrollView(
@@ -663,7 +662,7 @@ class _StaticPlaylistBodyState extends ConsumerState<_StaticPlaylistBody> {
     if (!_selecting) return content;
     final allVisibleSelected =
         visible.isNotEmpty &&
-        visible.every((entry) => selectedKeys.contains(entry.positionKey));
+        visible.every((entry) => selectedKeys.contains(entry.itemUid));
     return Stack(
       children: [
         Positioned.fill(child: content),
@@ -682,9 +681,9 @@ class _StaticPlaylistBodyState extends ConsumerState<_StaticPlaylistBody> {
                   : () => setState(() {
                       for (final entry in visible) {
                         if (allVisibleSelected) {
-                          _selectedKeys.remove(entry.positionKey);
+                          _selectedKeys.remove(entry.itemUid);
                         } else {
-                          _selectedKeys[entry.positionKey] = entry.trackUid;
+                          _selectedKeys[entry.itemUid] = entry.trackUid;
                         }
                       }
                     }),

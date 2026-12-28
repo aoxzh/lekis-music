@@ -4,11 +4,14 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lekis/src/bridge/dto.dart';
+import 'package:lekis/src/features/command_palette/command_palette.dart';
 import 'package:lekis/src/features/downloads/downloads_providers.dart';
 import 'package:lekis/src/features/library/folder_tree_state.dart';
 import 'package:lekis/src/features/library/library_providers.dart';
 import 'package:lekis/src/features/library/local_file_actions.dart';
 import 'package:lekis/src/features/library/widgets/paged_track_list.dart';
+import 'package:lekis/src/features/now_playing/now_playing_library_actions.dart';
+import 'package:lekis/src/features/now_playing/now_playing_providers.dart';
 import 'package:lekis/src/features/now_playing/signal_path_credits_sheet.dart';
 import 'package:lekis/src/features/player/player_providers.dart';
 import 'package:lekis/src/features/player/queue_history_list.dart';
@@ -17,6 +20,7 @@ import 'package:lekis/src/features/player/queue_view.dart';
 import 'package:lekis/src/features/sources/sources_providers.dart';
 import 'package:lekis/src/l10n/app_l10n.dart';
 import 'package:lekis/src/l10n/generated/app_localizations.dart';
+import 'package:lekis/src/rust/frb_generated.dart';
 import 'package:lekis/src/shell/destinations.dart';
 import 'package:lekis/src/shell/navigation_state.dart';
 import 'package:lekis/src/theme/theme.dart';
@@ -25,6 +29,7 @@ import 'package:material_ui/material_ui.dart';
 class _FakeLocalFileGateway implements LocalFileGateway {
   _FakeLocalFileGateway({
     this.canReveal = true,
+    this.canDeleteLocalFiles = true,
     this.isWindows = true,
     Map<int, LocalTrackFileInfoDto?>? infos,
     Map<int, List<TrackSourceInfoDto>>? sources,
@@ -34,6 +39,8 @@ class _FakeLocalFileGateway implements LocalFileGateway {
 
   @override
   final bool canReveal;
+  @override
+  final bool canDeleteLocalFiles;
   @override
   final bool isWindows;
   @override
@@ -357,33 +364,41 @@ void main() {
     expect(gateway.deletedCalls, isEmpty);
   });
 
-  testWidgets('deleteLocalTrackFileFlow mobile forces permanent delete', (
-    tester,
-  ) async {
-    final gateway = _FakeLocalFileGateway(canReveal: false, isWindows: false);
-    gateway.infos[1] = _localInfo(10);
-    await tester.pumpWidget(
-      _harness(
-        gateway: gateway,
-        locale: const Locale('en'),
-        builder: (context, ref) => ElevatedButton(
-          onPressed: () => deleteLocalTrackFileFlow(context, ref, _track(1)),
-          child: const Text('Delete Mobile'),
+  testWidgets(
+    'deleteLocalTrackFileFlow without trash support forces permanent delete',
+    (tester) async {
+      final gateway = _FakeLocalFileGateway(
+        canReveal: false,
+        canDeleteLocalFiles: true,
+        isWindows: false,
+      );
+      gateway.infos[1] = _localInfo(10);
+      await tester.pumpWidget(
+        _harness(
+          gateway: gateway,
+          locale: const Locale('en'),
+          builder: (context, ref) => ElevatedButton(
+            onPressed: () => deleteLocalTrackFileFlow(context, ref, _track(1)),
+            child: const Text('Delete No Trash'),
+          ),
         ),
-      ),
-    );
+      );
 
-    await tester.tap(find.text('Delete Mobile'));
-    await tester.pumpAndSettle();
-    expect(
-      find.byKey(const ValueKey('local-delete.trash-toggle')),
-      findsNothing,
-    );
-    expect(find.textContaining('permanently delete the file'), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('local-delete.confirm')));
-    await tester.pumpAndSettle();
-    expect(gateway.deletedCalls, [(trackId: 1, moveToTrash: false)]);
-  });
+      await tester.tap(find.text('Delete No Trash'));
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('local-delete.trash-toggle')),
+        findsNothing,
+      );
+      expect(
+        find.textContaining('permanently delete the file'),
+        findsOneWidget,
+      );
+      await tester.tap(find.byKey(const ValueKey('local-delete.confirm')));
+      await tester.pumpAndSettle();
+      expect(gateway.deletedCalls, [(trackId: 1, moveToTrash: false)]);
+    },
+  );
 
   testWidgets('batchDeleteLocalTrackFilesFlow skips CUE/shared/remote', (
     tester,
@@ -784,4 +799,391 @@ void main() {
       showCaller.dispose();
     },
   );
+
+  test('canDeleteLocalFile and canLocateTrackInFolder gate platforms and plugin tracks', () {
+    final local = _track(1, isLocal: true);
+    final remote = _track(2, isLocal: false);
+    final synthetic = _track(-1, isLocal: true);
+
+    expect(supportsLocalFileDelete(isDesktopOverride: true), isTrue);
+    expect(supportsLocalFileDelete(isDesktopOverride: false), isFalse);
+    expect(canDeleteLocalFile(local, isDesktopOverride: true), isTrue);
+    expect(canDeleteLocalFile(local, isDesktopOverride: false), isFalse);
+    expect(
+      canDeleteLocalFile(local, isDesktopOverride: true, onlinePlugin: true),
+      isFalse,
+    );
+    expect(canDeleteLocalFile(remote, isDesktopOverride: true), isFalse);
+    expect(canDeleteLocalFile(synthetic, isDesktopOverride: true), isFalse);
+
+    expect(canLocateTrackInFolder(local), isTrue);
+    expect(canLocateTrackInFolder(local, onlinePlugin: true), isFalse);
+    expect(
+      canLocateTrackInFolder(remote, trackUid: 'plugin:bili:BV123'),
+      isFalse,
+    );
+    expect(canLocateTrackInFolder(synthetic), isFalse);
+  });
+
+  testWidgets(
+    'mobile (canDeleteLocalFiles=false) hides Delete from Disk across menus and blocks direct delete flow',
+    (tester) async {
+      final mobileGateway = _FakeLocalFileGateway(
+        canReveal: false,
+        canDeleteLocalFiles: false,
+        isWindows: false,
+        infos: {1: _localInfo(10)},
+      );
+      final rows = [_track(1, title: 'Mobile Local Track')];
+      final paged = PagedList<TrackRowDto>(
+        pageSize: 20,
+        count: () async => rows.length,
+        fetch: (offset, limit) async => rows.skip(offset).take(limit).toList(),
+      );
+      addTearDown(paged.dispose);
+
+      // 1. Direct deleteLocalTrackFileFlow returns false without calling core.
+      await tester.pumpWidget(
+        _harness(
+          gateway: mobileGateway,
+          locale: const Locale('en'),
+          builder: (context, ref) => ElevatedButton(
+            onPressed: () => deleteLocalTrackFileFlow(context, ref, rows.first),
+            child: const Text('Try Direct Delete'),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Try Direct Delete'));
+      await tester.pumpAndSettle();
+      expect(mobileGateway.deletedCalls, isEmpty);
+      expect(find.byKey(const ValueKey('local-delete.confirm')), findsNothing);
+
+      // 2. TrackTile context menu & PagedTrackList batch toolbar hide delete.
+      await tester.pumpWidget(
+        _harness(
+          gateway: mobileGateway,
+          locale: const Locale('en'),
+          builder: (_, _) => PagedTrackList(list: paged),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.text('Mobile Local Track'),
+        buttons: kSecondaryButton,
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Delete File from Disk…'), findsNothing);
+      await tester.tapAt(const Offset(5, 5));
+      await tester.pumpAndSettle();
+
+      await tester.longPress(find.text('Mobile Local Track'));
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('paged-track-list.batch-delete-local')),
+        findsNothing,
+      );
+
+      // 3. QueueList & QueueHistoryList hide delete.
+      await tester.pumpWidget(
+        _harness(
+          gateway: mobileGateway,
+          locale: const Locale('en'),
+          playback: const PlaybackUiState(queueIndex: 0, queueLength: 1),
+          queueRows: rows,
+          historyRows: rows,
+          builder: (_, _) => const Column(
+            children: [
+              Expanded(child: QueueList()),
+              Expanded(child: QueueHistoryList(compact: true)),
+            ],
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.descendant(
+          of: find.byType(QueueList),
+          matching: find.text('Mobile Local Track'),
+        ),
+        buttons: kSecondaryButton,
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Delete File from Disk…'), findsNothing);
+      await tester.tapAt(const Offset(5, 5));
+      await tester.pumpAndSettle();
+
+      await tester.tap(
+        find.descendant(
+          of: find.byType(QueueHistoryList),
+          matching: find.text('Mobile Local Track'),
+        ),
+        buttons: kSecondaryButton,
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Delete File from Disk…'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'locateTrackInLibraryFolder rejects plugin and non-filesystem sources without stranding user in NAS scope',
+    (tester) async {
+      final gateway = _FakeLocalFileGateway(
+        sources: {
+          10: [
+            TrackSourceInfoDto(
+              sourceId: 50,
+              sourceName: 'Plugin Source',
+              sourceKind: SourceKindDto.plugin,
+              path: 'plugin/item/1',
+              sizeBytes: BigInt.from(100),
+              qualityScore: 10,
+              preferred: true,
+            ),
+          ],
+          11: [
+            TrackSourceInfoDto(
+              sourceId: 51,
+              sourceName: 'Jellyfin',
+              sourceKind: SourceKindDto.jellyfin,
+              path: 'items/abc',
+              sizeBytes: BigInt.from(100),
+              qualityScore: 10,
+              preferred: true,
+            ),
+          ],
+        },
+      );
+      late WidgetRef capturedRef;
+      await tester.pumpWidget(
+        _harness(
+          gateway: gateway,
+          locale: const Locale('en'),
+          builder: (context, ref) {
+            capturedRef = ref;
+            return Column(
+              children: [
+                ElevatedButton(
+                  onPressed: () => locateTrackInLibraryFolder(
+                    context,
+                    ref,
+                    _track(10, isLocal: false),
+                  ),
+                  child: const Text('Locate Plugin'),
+                ),
+                ElevatedButton(
+                  onPressed: () => locateTrackInLibraryFolder(
+                    context,
+                    ref,
+                    _track(11, isLocal: false),
+                  ),
+                  child: const Text('Locate Jellyfin'),
+                ),
+              ],
+            );
+          },
+        ),
+      );
+
+      final initialScope = capturedRef.read(librarySourceProvider);
+      await tester.tap(find.text('Locate Plugin'));
+      await tester.pumpAndSettle();
+      expect(capturedRef.read(librarySourceProvider), initialScope);
+      expect(capturedRef.read(selectedFolderProvider), isNull);
+      expect(
+        find.text("Could not find this track's folder in the library"),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.text('Locate Jellyfin'));
+      await tester.pumpAndSettle();
+      expect(capturedRef.read(librarySourceProvider), initialScope);
+      expect(capturedRef.read(selectedFolderProvider), isNull);
+    },
+  );
+
+  testWidgets(
+    'CommandPalette hides Locate and Reveal actions for plugin tracks',
+    (tester) async {
+      tester.view.physicalSize = const Size(1200, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+
+      final gateway = _FakeLocalFileGateway(canReveal: true, isWindows: true);
+      final pluginTrack = TrackDto(
+        id: 99,
+        uid: 'plugin:bili:BV1xx',
+        title: 'Online Plugin Song',
+        artists: const ['Creator'],
+        durationMs: BigInt.from(180000),
+        genres: const [],
+        loved: false,
+        playCount: 0,
+        isLocal: false,
+      );
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            localFileGatewayProvider.overrideWithValue(gateway),
+            playbackProvider.overrideWith(
+              () => _StubPlayback(const PlaybackUiState(trackId: 99)),
+            ),
+            currentTrackProvider.overrideWith((ref) async => pluginTrack),
+          ],
+          child: LekisLocale(
+            locale: const Locale('en'),
+            child: MaterialApp(
+              locale: const Locale('en'),
+              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              supportedLocales: AppLocalizations.supportedLocales,
+              theme: lekisDarkTheme(),
+              home: Scaffold(
+                body: Builder(
+                  builder: (context) => ElevatedButton(
+                    onPressed: () => showCommandPalette(context),
+                    child: const Text('Open Palette'),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Open Palette'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const ValueKey('command-palette.input')),
+        'locate',
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Locate Current Track in Library Folder'), findsNothing);
+      expect(find.text('Show Current Track in File Manager'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'NowPlayingLibraryActions lyrics offset adjust survives widget unmount without disposed WidgetRef error',
+    (tester) async {
+      tester.view.physicalSize = const Size(800, 1200);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+
+      final offsetGate = Completer<void>();
+      final fakeApi = _LyricsOffsetFakeApi(offsetGate);
+      RustLib.initMock(api: fakeApi);
+      addTearDown(RustLib.dispose);
+
+      final gateway = _FakeLocalFileGateway(canDeleteLocalFiles: false);
+      final showActions = ValueNotifier<bool>(true);
+      addTearDown(showActions.dispose);
+      var lyricsLoads = 0;
+
+      final track = TrackDto(
+        id: 7,
+        uid: 'local:7',
+        title: 'Midnight',
+        artists: const ['Moon'],
+        durationMs: BigInt.from(210000),
+        genres: const [],
+        loved: false,
+        playCount: 1,
+        isLocal: true,
+      );
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            localFileGatewayProvider.overrideWithValue(gateway),
+            playbackProvider.overrideWith(
+              () => _StubPlayback(const PlaybackUiState(trackId: 7)),
+            ),
+            currentTrackProvider.overrideWith((ref) async => track),
+            downloadStateProvider.overrideWith((ref, id) => null),
+            downloadProgressProvider.overrideWith((ref, id) => null),
+            trackArtworkProvider.overrideWith((ref, id) async => null),
+            lyricsProvider(7).overrideWith((ref) async {
+              lyricsLoads++;
+              return null;
+            }),
+          ],
+          child: LekisLocale(
+            locale: const Locale('en'),
+            child: MaterialApp(
+              locale: const Locale('en'),
+              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              supportedLocales: AppLocalizations.supportedLocales,
+              theme: lekisDarkTheme(),
+              home: Scaffold(
+                body: Consumer(
+                  builder: (context, ref, _) {
+                    ref.watch(lyricsProvider(7));
+                    return ValueListenableBuilder<bool>(
+                      valueListenable: showActions,
+                      builder: (_, visible, _) => visible
+                          ? const NowPlayingLibraryActions()
+                          : const Text('Unmounted'),
+                    );
+                  },
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(lyricsLoads, 1);
+
+      await tester.tap(find.byKey(const ValueKey('now-playing.more')));
+      await tester.pumpAndSettle();
+      // Mobile delete gate also hides Delete File from Disk in Now Playing.
+      expect(find.text('Delete File from Disk…'), findsNothing);
+
+      final earlierItem = find.text('Lyrics 0.5s earlier');
+      expect(earlierItem, findsOneWidget);
+      await tester.tap(earlierItem);
+      await tester.pumpAndSettle();
+
+      // Unmount NowPlayingLibraryActions while setLyricsOffset is still in flight.
+      showActions.value = false;
+      await tester.pump();
+      expect(find.text('Unmounted'), findsOneWidget);
+
+      offsetGate.complete();
+      await tester.pumpAndSettle();
+
+      expect(fakeApi.savedOffsetMs, 500);
+      expect(lyricsLoads, 2);
+      expect(tester.takeException(), isNull);
+    },
+  );
+}
+
+class _LyricsOffsetFakeApi implements RustLibApi {
+  _LyricsOffsetFakeApi(this.offsetGate);
+  final Completer<void> offsetGate;
+  int? savedOffsetMs;
+
+  @override
+  Future<LyricsDto?> crateApiCoreEnrichLyrics({required int trackId}) async =>
+      const LyricsDto(
+        format: LyricsFormatDto.lrc,
+        content: '[00:01.00]Hello',
+        source: 'embedded',
+        offsetMs: 0,
+        confidence: 1.0,
+      );
+
+  @override
+  Future<void> crateApiCoreEnrichSetLyricsOffset({
+    required int trackId,
+    required int offsetMs,
+  }) async {
+    savedOffsetMs = offsetMs;
+    await offsetGate.future;
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

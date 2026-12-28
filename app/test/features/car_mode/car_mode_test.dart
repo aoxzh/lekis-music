@@ -54,7 +54,11 @@ class _FakeCarApi implements RustLibApi {
   Future<List<TrackRowDto>> crateApiCorePlaybackQueueItems({
     required int offset,
     required int limit,
-  }) async => queue;
+  }) async {
+    if (offset >= queue.length) return const [];
+    final end = (offset + limit).clamp(0, queue.length);
+    return queue.sublist(offset, end);
+  }
 
   @override
   Future<List<PlaylistDto>> crateApiCorePlaylistsListPlaylists() async =>
@@ -74,13 +78,19 @@ class _FakeCarApi implements RustLibApi {
 }
 
 class _FixedPlayback extends PlaybackController {
+  _FixedPlayback({this.queueLength = 2, this.queueIndex = 0, this.trackId = 1});
+
+  final int queueLength;
+  final int queueIndex;
+  final int trackId;
+
   @override
-  PlaybackUiState build() => const PlaybackUiState(
+  PlaybackUiState build() => PlaybackUiState(
     state: PlaybackStateDto.playing,
-    trackId: 1,
+    trackId: trackId,
     durationMs: 205000,
-    queueLength: 2,
-    queueIndex: 0,
+    queueLength: queueLength,
+    queueIndex: queueIndex,
   );
 }
 
@@ -150,6 +160,8 @@ void main() {
   Future<_SpyCarActions> pumpCarMode(
     WidgetTester tester, {
     Size size = const Size(1280, 720),
+    int queueLength = 2,
+    int queueIndex = 0,
   }) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = size;
@@ -162,7 +174,13 @@ void main() {
         retry: (_, _) => null,
         overrides: [
           coreEventSourceProvider.overrideWithValue(const Stream.empty()),
-          playbackProvider.overrideWith(_FixedPlayback.new),
+          playbackProvider.overrideWith(
+            () => _FixedPlayback(
+              queueLength: queueLength,
+              queueIndex: queueIndex,
+              trackId: queueIndex + 1,
+            ),
+          ),
           positionProvider.overrideWith(_FixedPosition.new),
           playerActionsProvider.overrideWith(_SpyCarActions.new),
           currentTrackProvider.overrideWith(
@@ -271,6 +289,35 @@ void main() {
       await pumpCarMode(tester, size: const Size(900, 420));
       expect(tester.takeException(), isNull);
       expect(find.byIcon(Icons.pause_rounded), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'queue tab pages beyond 80 tracks and jumps to playing track past index 80',
+    (tester) async {
+      final largeQueue = [
+        for (var i = 0; i < 150; i++)
+          _track(i + 1, 'Highway Track $i', 'Driver $i'),
+      ];
+      RustLib.dispose();
+      RustLib.initMock(api: _FakeCarApi(queue: largeQueue));
+
+      final actions = await pumpCarMode(
+        tester,
+        queueLength: largeQueue.length,
+        queueIndex: 120,
+      );
+
+      await tester.tap(find.text('Queue'));
+      await tester.pumpAndSettle();
+
+      // Track 120 (well beyond the legacy 80-track cap) is immediately in view
+      // and tappable.
+      expect(find.text('Highway Track 120'), findsOneWidget);
+      await tester.tap(find.text('Highway Track 121'));
+      await tester.pump();
+      expect(actions.calls.last, startsWith('playQueueAt:121:'));
+      expect(tester.takeException(), isNull);
     },
   );
 }

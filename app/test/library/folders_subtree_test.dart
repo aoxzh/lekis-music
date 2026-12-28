@@ -10,6 +10,8 @@ import 'package:lekis/src/features/library/library_providers.dart';
 import 'package:lekis/src/features/player/player_providers.dart';
 import 'package:lekis/src/features/sources/sources_providers.dart';
 import 'package:lekis/src/l10n/app_l10n.dart';
+import 'package:lekis/src/rust/api/error.dart';
+import 'package:lekis/src/rust/frb_generated.dart';
 import 'package:lekis/src/theme/theme.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -385,4 +387,105 @@ void main() {
       findsOneWidget,
     );
   });
+
+  testWidgets(
+    'folder play and queueContext do not mask CoreError with empty-folder toast',
+    (tester) async {
+      tester.view.physicalSize = const Size(500, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+
+      RustLib.initMock(api: _FailingContextApi());
+      addTearDown(RustLib.dispose);
+
+      final container = ProviderContainer(
+        overrides: [
+          sourcesProvider.overrideWith(_FakeSources.new),
+          scopedFolderRootsProvider.overrideWith(
+            (ref, scope) async => const [
+              FolderRootDto(sourceId: 1, name: 'Music', trackCount: 12),
+            ],
+          ),
+          folderListingProvider.overrideWith(
+            (ref, key) async => const FolderListingDto(
+              folders: [
+                FolderEntryDto(name: 'Sub', path: 'Sub', trackCount: 12),
+              ],
+              trackCount: 0,
+            ),
+          ),
+          folderTracksListProvider.overrideWith((ref, key) {
+            final list = PagedList<TrackRowDto>(
+              fetch: (_, _) async => const [],
+            );
+            ref.onDispose(list.dispose);
+            return list;
+          }),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      await tester.pumpWidget(_host(container));
+      await tester.pumpAndSettle();
+
+      // 1. Play with Subfolders throws CoreError -> reports playbackErrorProvider
+      // and must NOT show "No tracks in this folder or its subfolders".
+      await tester.tap(find.byTooltip('More actions for Music'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Play with Subfolders'));
+      await tester.pumpAndSettle();
+
+      expect(
+        container.read(playbackErrorProvider)?.message,
+        contains('WebDAV 503'),
+      );
+      expect(
+        find.text('No tracks in this folder or its subfolders'),
+        findsNothing,
+      );
+
+      // 2. Add Folder & Subfolders to Queue throws CoreError -> reports
+      // playbackErrorProvider and must NOT overwrite with empty-folder toast.
+      container.read(playbackErrorProvider.notifier).clear();
+      await tester.tap(find.byTooltip('More actions for Music'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Add Folder & Subfolders to Queue'));
+      await tester.pumpAndSettle();
+
+      expect(
+        container.read(playbackErrorProvider)?.message,
+        contains('WebDAV 503'),
+      );
+      expect(
+        find.text('No tracks in this folder or its subfolders'),
+        findsNothing,
+      );
+    },
+  );
+}
+
+class _FailingContextApi implements RustLibApi {
+  @override
+  Future<int> crateApiCorePlaybackPlayContext({
+    required PlayContextDto context,
+    required int startIndex,
+  }) async {
+    throw const CoreError(
+      kind: ErrorKind.network,
+      detail: 'WebDAV 503 unavailable',
+    );
+  }
+
+  @override
+  Future<int> crateApiCorePlaybackAddContextToQueue({
+    required PlayContextDto context,
+  }) async {
+    throw const CoreError(
+      kind: ErrorKind.network,
+      detail: 'WebDAV 503 unavailable',
+    );
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

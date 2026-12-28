@@ -404,10 +404,21 @@ final currentArtworkProvider = FutureProvider<ArtworkDto?>((ref) async {
   return ref.watch(trackArtworkProvider(id).future);
 });
 
+/// Number of tracks fetched per window by [queuePreviewProvider] and mobile
+/// [QueueList] paging.
+const int queuePreviewPageSize = 30;
+
 /// First queue index included in [queuePreviewProvider].
+///
+/// Anchors one track before [currentIndex]. When the queue is longer than
+/// [queuePreviewPageSize], clamps the start so positions near the tail still
+/// fetch a full page instead of shrinking to 1–2 rows.
 int queuePreviewStart(int length, int? currentIndex) {
   if (length <= 0) return 0;
-  return ((currentIndex ?? 0) - 1).clamp(0, length - 1);
+  final maxStart = length > queuePreviewPageSize
+      ? length - queuePreviewPageSize
+      : length - 1;
+  return ((currentIndex ?? 0) - 1).clamp(0, maxStart);
 }
 
 /// A short window around the current item, for the queue sheet / side panel.
@@ -421,7 +432,7 @@ final queuePreviewProvider = FutureProvider.autoDispose<List<TrackRowDto>>((
   final index = ref.watch(playbackProvider.select((s) => s.queueIndex));
   if (length == 0) return const [];
   final start = queuePreviewStart(length, index);
-  final limit = (length - start).clamp(1, 30);
+  final limit = (length - start).clamp(1, queuePreviewPageSize);
   return core.queueItems(offset: start, limit: limit);
 });
 
@@ -698,6 +709,12 @@ class PlayerActions {
     await playContext(PlayContextDto.album(albumId: albumId));
   }
 
+  /// Monotonically incremented whenever a context play/enqueue command fails
+  /// and reports to [playbackErrorProvider], allowing callers to distinguish
+  /// core errors from genuinely empty folders/contexts.
+  int _contextErrorSeq = 0;
+  int get contextErrorSeq => _contextErrorSeq;
+
   /// 按核心播放上下文开播（资料库随机、收藏、流派、专辑等），支持先开启随机模式。
   Future<bool> playContext(
     PlayContextDto context, {
@@ -709,9 +726,13 @@ class PlayerActions {
       _guard('setShuffle', () => core.setShuffle(mode: ShuffleModeDto.random));
     }
     try {
-      await core.playContext(context: context, startIndex: startIndex);
-      return true;
+      final count = await core.playContext(
+        context: context,
+        startIndex: startIndex,
+      );
+      return count > 0;
     } catch (e) {
+      _contextErrorSeq++;
       final message = e is CoreError ? '${e.kind.name}: ${e.detail}' : '$e';
       debugPrint('player playContext failed: $message');
       try {
@@ -774,19 +795,10 @@ class PlayerActions {
   }
 
   /// 把整个文件夹放进队列并从头播放（目录可以大于内存里的已加载窗口）。
-  Future<bool> playFolder(int sourceId, String path) async {
-    try {
-      await core.playContext(
-        context: PlayContextDto.folder(sourceId: sourceId, path: path),
-        startIndex: 0,
-      );
-      return true;
-    } catch (e) {
-      final message = e is CoreError ? '${e.kind.name}: ${e.detail}' : '$e';
-      debugPrint('player playFolder failed: $message');
-      return false;
-    }
-  }
+  Future<bool> playFolder(int sourceId, String path) => playContext(
+    PlayContextDto.folder(sourceId: sourceId, path: path),
+    startIndex: 0,
+  );
 
   /// 把整个文件夹及其全部子文件夹放进队列并从头播放（Issue #22）。
   Future<bool> playFolderSubtree(
@@ -804,6 +816,7 @@ class PlayerActions {
     try {
       return await core.addContextToQueue(context: context);
     } catch (e) {
+      _contextErrorSeq++;
       final message = e is CoreError ? '${e.kind.name}: ${e.detail}' : '$e';
       debugPrint('player addContextToQueue failed: $message');
       try {
@@ -827,6 +840,7 @@ class PlayerActions {
     try {
       return await core.playContextNext(context: context);
     } catch (e) {
+      _contextErrorSeq++;
       final message = e is CoreError ? '${e.kind.name}: ${e.detail}' : '$e';
       debugPrint('player playContextNext failed: $message');
       try {

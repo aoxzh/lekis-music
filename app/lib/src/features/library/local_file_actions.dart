@@ -27,6 +27,9 @@ import 'package:lekis/src/features/player/player_providers.dart'
     show playbackProvider;
 import 'package:lekis/src/features/player/queue_history_list.dart'
     show queueHistoryProvider;
+import 'package:lekis/src/features/player/video_target.dart'
+    show PluginTrackRef;
+import 'package:lekis/src/features/sources/source_kind_info.dart';
 import 'package:lekis/src/features/sources/sources_providers.dart'
     show sourceActionsProvider, sourcesProvider;
 import 'package:lekis/src/l10n/app_l10n.dart';
@@ -43,6 +46,7 @@ import 'package:material_ui/material_ui.dart';
 /// file manager helpers.
 abstract interface class LocalFileGateway {
   bool get canReveal;
+  bool get canDeleteLocalFiles;
   bool get isWindows;
   bool get isMacOS;
 
@@ -60,11 +64,51 @@ abstract interface class LocalFileGateway {
   Future<bool> revealDirectory(String path);
 }
 
+/// Whether the current platform allows direct disk deletion of local audio
+/// files (desktop platforms only: Windows, macOS, Linux).
+///
+/// Android 11+ Scoped Storage and the iOS sandbox reject direct POSIX unlink
+/// on shared media libraries without OS-mediated delete dialogs.
+bool supportsLocalFileDelete({bool? isDesktopOverride}) {
+  if (isDesktopOverride != null) return isDesktopOverride;
+  return Platform.isWindows || Platform.isMacOS || Platform.isLinux;
+}
+
+/// Whether [row] should expose "Delete File from Disk" in track/queue menus.
+bool canDeleteLocalFile(
+  TrackRowDto row, {
+  LocalFileGateway? gateway,
+  bool onlinePlugin = false,
+  bool? isDesktopOverride,
+}) {
+  if (onlinePlugin || row.id <= 0 || !row.isLocal) return false;
+  if (isDesktopOverride != null) return isDesktopOverride;
+  return gateway?.canDeleteLocalFiles ?? supportsLocalFileDelete();
+}
+
+/// Whether [row] can be located in Library → Folders.
+///
+/// Excludes synthetic negative IDs (podcasts/Connect) and online plugin tracks.
+bool canLocateTrackInFolder(
+  TrackRowDto row, {
+  bool onlinePlugin = false,
+  String? trackUid,
+}) {
+  if (onlinePlugin || row.id <= 0) return false;
+  if (trackUid != null && PluginTrackRef.fromUid(trackUid) != null) {
+    return false;
+  }
+  return true;
+}
+
 class _CoreLocalFileGateway implements LocalFileGateway {
   const _CoreLocalFileGateway();
 
   @override
   bool get canReveal => canRevealFiles;
+
+  @override
+  bool get canDeleteLocalFiles => supportsLocalFileDelete();
 
   @override
   bool get isWindows => Platform.isWindows;
@@ -311,20 +355,19 @@ Future<bool> locateTrackInLibraryFolderWithContainer(
   if (sourceId == null || relativePath == null) {
     try {
       final sources = await gateway.trackSources(row.id);
-      if (sources.isNotEmpty) {
-        final chosen = sources.firstWhere(
-          (s) => s.preferred && s.path.trim().isNotEmpty,
-          orElse: () => sources.firstWhere(
-            (s) => s.path.trim().isNotEmpty,
-            orElse: () => sources.first,
-          ),
+      final fsSources = [
+        for (final s in sources)
+          if (s.sourceKind.isFilesystem && s.path.trim().isNotEmpty) s,
+      ];
+      if (fsSources.isNotEmpty) {
+        final chosen = fsSources.firstWhere(
+          (s) => s.preferred,
+          orElse: () => fsSources.first,
         );
-        if (chosen.path.trim().isNotEmpty) {
-          sourceId = chosen.sourceId.toInt();
-          sourceName = chosen.sourceName;
-          relativePath = chosen.path;
-          sourceKind = chosen.sourceKind;
-        }
+        sourceId = chosen.sourceId.toInt();
+        sourceName = chosen.sourceName;
+        relativePath = chosen.path;
+        sourceKind = chosen.sourceKind;
       }
     } catch (_) {
       // Handled by not-found message below.
@@ -332,7 +375,15 @@ Future<bool> locateTrackInLibraryFolderWithContainer(
   }
 
   if (!context.mounted) return false;
-  if (sourceId == null || relativePath == null) {
+  final targetScope = switch (sourceKind) {
+    SourceKindDto.local => const LibraryScope.local(),
+    SourceKindDto.smb ||
+    SourceKindDto.webDav ||
+    SourceKindDto.nfs ||
+    SourceKindDto.sftp => const LibraryScope.nas(),
+    _ => null,
+  };
+  if (sourceId == null || relativePath == null || targetScope == null) {
     _showSnack(context, arb.localFileFolderNotFound);
     return false;
   }
@@ -360,9 +411,6 @@ Future<bool> locateTrackInLibraryFolderWithContainer(
         : sourceName,
     path: parentVfsFolderPath(relativePath),
   );
-  final targetScope = sourceKind == SourceKindDto.local
-      ? const LibraryScope.local()
-      : const LibraryScope.nas();
 
   // Dismiss any active Now Playing route, sheet, or nested detail route.
   final localNav = Navigator.maybeOf(context);
@@ -406,6 +454,11 @@ Future<bool> deleteLocalTrackFileFlow(
   final messenger = ScaffoldMessenger.maybeOf(context);
   final gateway = container.read(localFileGatewayProvider);
   final arb = context.l10n.arb;
+
+  if (!gateway.canDeleteLocalFiles) {
+    _showSnack(context, arb.localFileDeleteBlockedGeneric);
+    return false;
+  }
 
   if (row.id <= 0 || !row.isLocal) {
     _showSnack(context, arb.localFileNotLocal);
@@ -504,6 +557,11 @@ Future<bool> batchDeleteLocalTrackFilesFlow(
   final messenger = ScaffoldMessenger.maybeOf(context);
   final gateway = container.read(localFileGatewayProvider);
   final arb = context.l10n.arb;
+
+  if (!gateway.canDeleteLocalFiles) {
+    _showSnack(context, arb.localFileDeleteBlockedGeneric);
+    return false;
+  }
 
   final deletable = <({TrackRowDto row, LocalTrackFileInfoDto info})>[];
   var skipped = 0;

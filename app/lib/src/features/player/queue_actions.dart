@@ -81,6 +81,7 @@ Future<int> queueContext(
   required QueuePlacement where,
 }) async {
   final actions = ref.read(playerActionsProvider);
+  final errorBefore = actions.contextErrorSeq;
   int count;
   String message;
   try {
@@ -91,6 +92,9 @@ Future<int> queueContext(
     if (!context.mounted) return count;
     final arb = context.l10n.arb;
     if (count == 0) {
+      // PlayerActions already reported the underlying CoreError (with Retry)
+      // via playbackErrorProvider; do not overwrite it with an empty toast.
+      if (actions.contextErrorSeq != errorBefore) return 0;
       message = arb.folderNoTracksInSubtree;
     } else {
       message = switch (where) {

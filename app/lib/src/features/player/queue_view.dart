@@ -56,16 +56,35 @@ class _QueueListState extends ConsumerState<QueueList>
   bool _initialScrollDone = false;
   Timer? _settleFallback;
 
-  /// Extra bidirectional pages loaded around the initial 30-track preview
-  /// window so mobile users can browse the entire queue beyond 30 tracks.
+  /// Base preview slice resolved from [queuePreviewProvider], paired with the
+  /// [queueVersion] and [queuePreviewStart] it belongs to so stale rows kept
+  /// visible via `skipLoadingOnReload: true` never mix with a shifted window.
+  List<TrackRowDto>? _baseData;
+  int _baseVersion = -1;
+  int _baseStart = 0;
+
+  /// Extra bidirectional pages loaded around [_baseData] so mobile users can
+  /// browse the entire queue beyond 30 tracks seamlessly.
   List<TrackRowDto> _prepended = const [];
   List<TrackRowDto> _appended = const [];
-  int _extraVersion = -1;
+
+  /// Memoized `[..._prepended, ..._baseData, ..._appended]` list so unrelated
+  /// rebuilds (e.g. optimistic drag-reorder or loading indicators) keep
+  /// `identical(_combined, _source)` intact.
+  List<TrackRowDto> _combined = const [];
+  int _pageGeneration = 0;
   bool _loadingEarlier = false;
   bool _loadingMore = false;
 
-  static const int _pageChunk = 30;
+  static const int _pageChunk = queuePreviewPageSize;
   static const double _estimatedRowExtent = 68.0;
+
+  void _rebuildCombined() {
+    final base = _baseData ?? const <TrackRowDto>[];
+    _combined = (_prepended.isEmpty && _appended.isEmpty)
+        ? base
+        : [..._prepended, ...base, ..._appended];
+  }
 
   @override
   void initState() {
@@ -100,10 +119,12 @@ class _QueueListState extends ConsumerState<QueueList>
     final playback = ref.read(playbackProvider);
     final current = playback.queueIndex;
     if (current == null) return;
-    final previewStart = queuePreviewStart(playback.queueLength, current);
-    final activeStart = previewStart - _prepended.length;
+    final activeStart = (_baseStart - _prepended.length).clamp(
+      0,
+      playback.queueLength,
+    );
     final localCurrent = current - activeStart;
-    if (localCurrent < 0) return;
+    if (localCurrent < 0 || localCurrent >= _combined.length) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !_scroll.hasClients) return;
       final target =
@@ -122,54 +143,82 @@ class _QueueListState extends ConsumerState<QueueList>
     });
   }
 
-  Future<void> _loadEarlier(int currentStart, int version) async {
+  Future<void> _loadEarlier(
+    int currentStart,
+    int version,
+    int baseStart,
+    int generation,
+  ) async {
     if (_loadingEarlier || currentStart <= 0) return;
     setState(() => _loadingEarlier = true);
     final fetchStart = (currentStart - _pageChunk).clamp(0, currentStart);
     final count = currentStart - fetchStart;
     try {
       final rows = await core.queueItems(offset: fetchStart, limit: count);
-      if (!mounted || ref.read(playbackProvider).queueVersion != version) {
+      if (!mounted || generation != _pageGeneration) return;
+      final latest = ref.read(playbackProvider);
+      if (latest.queueVersion != version ||
+          queuePreviewStart(latest.queueLength, latest.queueIndex) !=
+              baseStart) {
         return;
       }
       if (rows.isEmpty) return;
+      final prevMaxExtent = _scroll.hasClients
+          ? _scroll.position.maxScrollExtent
+          : 0.0;
       final prevPixels = _scroll.hasClients ? _scroll.position.pixels : 0.0;
       setState(() {
-        _extraVersion = version;
         _prepended = [...rows, ..._prepended];
+        _rebuildCombined();
       });
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted || !_scroll.hasClients) return;
-        final delta = rows.length * _estimatedRowExtent;
-        _scroll.jumpTo(
-          (prevPixels + delta).clamp(0.0, _scroll.position.maxScrollExtent),
-        );
+        final newMaxExtent = _scroll.position.maxScrollExtent;
+        final measuredDelta = newMaxExtent - prevMaxExtent;
+        final delta = measuredDelta > 0
+            ? measuredDelta
+            : rows.length * _estimatedRowExtent;
+        _scroll.jumpTo((prevPixels + delta).clamp(0.0, newMaxExtent));
       });
     } catch (_) {
       // Keep the existing window interactive on transient load errors.
     } finally {
-      if (mounted) setState(() => _loadingEarlier = false);
+      if (mounted && generation == _pageGeneration) {
+        setState(() => _loadingEarlier = false);
+      }
     }
   }
 
-  Future<void> _loadMore(int nextOffset, int queueLength, int version) async {
+  Future<void> _loadMore(
+    int nextOffset,
+    int queueLength,
+    int version,
+    int baseStart,
+    int generation,
+  ) async {
     if (_loadingMore || nextOffset >= queueLength) return;
     setState(() => _loadingMore = true);
     final limit = (queueLength - nextOffset).clamp(1, _pageChunk);
     try {
       final rows = await core.queueItems(offset: nextOffset, limit: limit);
-      if (!mounted || ref.read(playbackProvider).queueVersion != version) {
+      if (!mounted || generation != _pageGeneration) return;
+      final latest = ref.read(playbackProvider);
+      if (latest.queueVersion != version ||
+          queuePreviewStart(latest.queueLength, latest.queueIndex) !=
+              baseStart) {
         return;
       }
       if (rows.isEmpty) return;
       setState(() {
-        _extraVersion = version;
         _appended = [..._appended, ...rows];
+        _rebuildCombined();
       });
     } catch (_) {
       // Keep the existing window interactive on transient load errors.
     } finally {
-      if (mounted) setState(() => _loadingMore = false);
+      if (mounted && generation == _pageGeneration) {
+        setState(() => _loadingMore = false);
+      }
     }
   }
 
@@ -283,11 +332,6 @@ class _QueueListState extends ConsumerState<QueueList>
       playback.queueLength,
       playback.queueIndex,
     );
-    if (_extraVersion != playback.version) {
-      _prepended = const [];
-      _appended = const [];
-      _extraVersion = playback.version;
-    }
     final actions = ref.read(playerActionsProvider);
     final colors = context.lekisColors;
     final theme = Theme.of(context);
@@ -315,14 +359,34 @@ class _QueueListState extends ConsumerState<QueueList>
         ),
       ),
       data: (data) {
-        final combined = (_prepended.isEmpty && _appended.isEmpty)
-            ? data
-            : [..._prepended, ...data, ..._appended];
-        final start = (previewStart - _prepended.length).clamp(
+        final initialized = _baseData != null;
+        if (!initialized ||
+            (!rows.isLoading &&
+                (!identical(data, _baseData) ||
+                    _baseVersion != playback.version ||
+                    _baseStart != previewStart))) {
+          final windowShifted =
+              !initialized ||
+              _baseVersion != playback.version ||
+              _baseStart != previewStart;
+          if (windowShifted) {
+            _prepended = const [];
+            _appended = const [];
+            _pageGeneration++;
+            _loadingEarlier = false;
+            _loadingMore = false;
+          }
+          _baseData = data;
+          _baseVersion = playback.version;
+          _baseStart = previewStart;
+          _rebuildCombined();
+        }
+        final activeVersion = _baseVersion;
+        final start = (_baseStart - _prepended.length).clamp(
           0,
           playback.queueLength,
         );
-        final items = _present(combined, start, playback.version);
+        final items = _present(_combined, start, activeVersion);
         final shownVersion = _shownVersion;
         final shownStart = _shownStart;
         if (items.isEmpty) {
@@ -389,10 +453,20 @@ class _QueueListState extends ConsumerState<QueueList>
                   child: GestureDetector(
                     onSecondaryTapUp: (details) async {
                       final fileGateway = ref.read(localFileGatewayProvider);
-                      final canLocate = row.id > 0;
+                      final currentTrack = ref.read(currentTrackProvider).value;
+                      final rowUid = currentTrack?.id == row.id
+                          ? currentTrack?.uid
+                          : null;
+                      final canLocate = canLocateTrackInFolder(
+                        row,
+                        trackUid: rowUid,
+                      );
                       final canReveal =
                           canLocate && row.isLocal && fileGateway.canReveal;
-                      final canDeleteFile = canLocate && row.isLocal;
+                      final canDeleteFile = canDeleteLocalFile(
+                        row,
+                        gateway: fileGateway,
+                      );
                       final chosen = await showLekisPointerMenu<String>(
                         context,
                         details.globalPosition,
@@ -577,12 +651,24 @@ class _QueueListState extends ConsumerState<QueueList>
                               final fileGateway = ref.read(
                                 localFileGatewayProvider,
                               );
-                              final canLocate = row.id > 0;
+                              final currentTrack = ref
+                                  .read(currentTrackProvider)
+                                  .value;
+                              final rowUid = currentTrack?.id == row.id
+                                  ? currentTrack?.uid
+                                  : null;
+                              final canLocate = canLocateTrackInFolder(
+                                row,
+                                trackUid: rowUid,
+                              );
                               final canReveal =
                                   canLocate &&
                                   row.isLocal &&
                                   fileGateway.canReveal;
-                              final canDeleteFile = canLocate && row.isLocal;
+                              final canDeleteFile = canDeleteLocalFile(
+                                row,
+                                gateway: fileGateway,
+                              );
                               return [
                                 if (moveToNext != null)
                                   LekisMenuAction(
@@ -657,22 +743,53 @@ class _QueueListState extends ConsumerState<QueueList>
           },
         );
         if (!hasEarlier && !hasMore) return list;
+        final generation = _pageGeneration;
+        final baseStart = _baseStart;
         final scrollable = NotificationListener<ScrollNotification>(
           onNotification: (notification) {
-            if (notification is! ScrollUpdateNotification) return false;
+            if (rows.isLoading) return false;
             final metrics = notification.metrics;
-            if (metrics.axis != Axis.vertical || metrics.maxScrollExtent <= 0) {
-              return false;
-            }
-            if (hasMore && !_loadingMore && metrics.extentAfter < 160) {
-              unawaited(
-                _loadMore(loadedEnd, playback.queueLength, playback.version),
-              );
-            } else if (hasEarlier &&
-                !_loadingEarlier &&
-                metrics.pixels <= 16 &&
-                notification.dragDetails != null) {
-              unawaited(_loadEarlier(start, playback.version));
+            if (metrics.axis != Axis.vertical) return false;
+            if (notification is ScrollUpdateNotification) {
+              if (metrics.maxScrollExtent <= 0) return false;
+              if (hasMore && !_loadingMore && metrics.extentAfter < 240) {
+                unawaited(
+                  _loadMore(
+                    loadedEnd,
+                    playback.queueLength,
+                    activeVersion,
+                    baseStart,
+                    generation,
+                  ),
+                );
+              } else if (hasEarlier &&
+                  !_loadingEarlier &&
+                  metrics.pixels <= 80 &&
+                  (notification.scrollDelta ?? 0) < 0) {
+                unawaited(
+                  _loadEarlier(start, activeVersion, baseStart, generation),
+                );
+              }
+            } else if (notification is OverscrollNotification) {
+              if (hasEarlier &&
+                  !_loadingEarlier &&
+                  notification.overscroll < 0) {
+                unawaited(
+                  _loadEarlier(start, activeVersion, baseStart, generation),
+                );
+              } else if (hasMore &&
+                  !_loadingMore &&
+                  notification.overscroll > 0) {
+                unawaited(
+                  _loadMore(
+                    loadedEnd,
+                    playback.queueLength,
+                    activeVersion,
+                    baseStart,
+                    generation,
+                  ),
+                );
+              }
             }
             return false;
           },
@@ -683,9 +800,14 @@ class _QueueListState extends ConsumerState<QueueList>
             if (hasEarlier)
               TextButton.icon(
                 key: const ValueKey('mobile-queue.load-earlier'),
-                onPressed: _loadingEarlier
+                onPressed: (_loadingEarlier || rows.isLoading)
                     ? null
-                    : () => _loadEarlier(start, playback.version),
+                    : () => _loadEarlier(
+                        start,
+                        activeVersion,
+                        baseStart,
+                        generation,
+                      ),
                 icon: _loadingEarlier
                     ? const SizedBox.square(
                         dimension: 14,
@@ -700,12 +822,14 @@ class _QueueListState extends ConsumerState<QueueList>
             if (hasMore)
               TextButton.icon(
                 key: const ValueKey('mobile-queue.load-more'),
-                onPressed: _loadingMore
+                onPressed: (_loadingMore || rows.isLoading)
                     ? null
                     : () => _loadMore(
                         loadedEnd,
                         playback.queueLength,
-                        playback.version,
+                        activeVersion,
+                        baseStart,
+                        generation,
                       ),
                 icon: _loadingMore
                     ? const SizedBox.square(

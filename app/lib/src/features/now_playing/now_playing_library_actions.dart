@@ -283,38 +283,39 @@ class _MoreButton extends ConsumerWidget {
     WidgetRef ref,
     int Function(int current) next,
   ) async {
+    // Capture container and messenger before the first await so unmounting the
+    // Now Playing controls while adjusting lyrics never throws a disposed-ref
+    // StateError or drops the feedback SnackBar.
+    final container = ProviderScope.containerOf(context, listen: false);
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    final arb = context.l10n.arb;
     try {
       final current = await core.lyrics(trackId: track.id);
       if (current == null) {
-        if (!context.mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(context.l10n.arb.nowPlayingNoLyricsForThisTrack),
-          ),
-        );
+        if (messenger != null && messenger.mounted) {
+          messenger.showSnackBar(
+            SnackBar(content: Text(arb.nowPlayingNoLyricsForThisTrack)),
+          );
+        }
         return;
       }
       final offset = next(current.offsetMs).clamp(-60000, 60000);
       await core.setLyricsOffset(trackId: track.id, offsetMs: offset);
-      ref.invalidate(lyricsProvider(track.id));
-      if (!context.mounted) return;
+      container.invalidate(lyricsProvider(track.id));
       final label = '${offset >= 0 ? '+' : ''}${offset}ms';
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          SnackBar(
-            content: Text(context.l10n.arb.nowPlayingLyricsOffset(label)),
-          ),
-        );
+      if (messenger != null && messenger.mounted) {
+        messenger
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(content: Text(arb.nowPlayingLyricsOffset(label))),
+          );
+      }
     } catch (e) {
-      if (!context.mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            context.l10n.arb.nowPlayingFailedToAdjustLyricsOffset(e),
-          ),
-        ),
-      );
+      if (messenger != null && messenger.mounted) {
+        messenger.showSnackBar(
+          SnackBar(content: Text(arb.nowPlayingFailedToAdjustLyricsOffset(e))),
+        );
+      }
     }
   }
 
@@ -586,7 +587,11 @@ class _MoreButton extends ConsumerWidget {
           Icons.restart_alt_rounded,
           context.l10n.arb.nowPlayingResetLyricsOffset,
         ),
-        if (!pluginTrack && track.id > 0 && track.isLocal)
+        if (canDeleteLocalFile(
+          trackRowFromTrackDto(track),
+          gateway: ref.read(localFileGatewayProvider),
+          onlinePlugin: pluginTrack,
+        ))
           LekisMenuAction(
             _MoreAction.deleteFromDisk,
             Icons.delete_forever_outlined,

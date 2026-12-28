@@ -427,10 +427,10 @@ Future<void> _playFolderSubtree(
   int sourceId,
   String path,
 ) async {
-  final ok = await ref
-      .read(playerActionsProvider)
-      .playFolderSubtree(sourceId, path);
-  if (!ok && context.mounted) {
+  final actions = ref.read(playerActionsProvider);
+  final errorBefore = actions.contextErrorSeq;
+  final ok = await actions.playFolderSubtree(sourceId, path);
+  if (!ok && context.mounted && actions.contextErrorSeq == errorBefore) {
     ScaffoldMessenger.maybeOf(context)?.showSnackBar(
       SnackBar(content: Text(context.l10n.arb.folderNoTracksInSubtree)),
     );
@@ -468,8 +468,10 @@ Future<void> _playFolder(
     }
   }
   if (!context.mounted) return;
-  final ok = await ref.read(playerActionsProvider).playFolder(sourceId, path);
-  if (!ok && context.mounted) {
+  final actions = ref.read(playerActionsProvider);
+  final errorBefore = actions.contextErrorSeq;
+  final ok = await actions.playFolder(sourceId, path);
+  if (!ok && context.mounted && actions.contextErrorSeq == errorBefore) {
     ScaffoldMessenger.maybeOf(context)?.showSnackBar(
       SnackBar(content: Text(context.l10n.arb.libraryCannotPlayThisFolder)),
     );

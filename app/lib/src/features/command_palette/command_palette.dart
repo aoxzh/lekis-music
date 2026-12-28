@@ -20,6 +20,8 @@ import 'package:lekis/src/features/now_playing/now_playing_style.dart';
 import 'package:lekis/src/features/now_playing/playback_tools_sheet.dart';
 import 'package:lekis/src/features/player/player_providers.dart';
 import 'package:lekis/src/features/player/sleep_timer.dart';
+import 'package:lekis/src/features/player/video_target.dart'
+    show PluginTrackRef;
 import 'package:lekis/src/features/settings/equalizer_page.dart';
 import 'package:lekis/src/features/settings/shortcuts_editor_dialog.dart';
 import 'package:lekis/src/l10n/app_l10n.dart';
@@ -249,7 +251,9 @@ class _CommandPaletteDialogState extends ConsumerState<_CommandPaletteDialog> {
         keywords: 'car mode auto driving 车载 驾驶',
         onRun: (ctx) => Navigator.of(ctx).push(CarModePage.route()),
       ),
-      if (currentTrack != null && currentTrack.id > 0)
+      if (currentTrack != null &&
+          currentTrack.id > 0 &&
+          PluginTrackRef.fromUid(currentTrack.uid) == null)
         _PaletteEntry(
           kind: _PaletteKind.action,
           icon: Icons.drive_file_move_outlined,
@@ -273,6 +277,7 @@ class _CommandPaletteDialogState extends ConsumerState<_CommandPaletteDialog> {
         ),
       if (currentTrack != null &&
           currentTrack.id > 0 &&
+          PluginTrackRef.fromUid(currentTrack.uid) == null &&
           currentTrack.isLocal &&
           fileGateway.canReveal)
         _PaletteEntry(

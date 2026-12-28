@@ -186,9 +186,11 @@ class _QueueMatchesState extends ConsumerState<_QueueMatches> {
   ) {
     final l10n = context.l10n.arb;
     final fileGateway = ref.read(localFileGatewayProvider);
-    final canLocate = row.id > 0;
+    final currentTrack = ref.read(currentTrackProvider).value;
+    final rowUid = currentTrack?.id == row.id ? currentTrack?.uid : null;
+    final canLocate = canLocateTrackInFolder(row, trackUid: rowUid);
     final canReveal = canLocate && row.isLocal && fileGateway.canReveal;
-    final canDeleteFile = canLocate && row.isLocal;
+    final canDeleteFile = canDeleteLocalFile(row, gateway: fileGateway);
     return [
       if (moveToNext != null)
         LekisMenuAction(

@@ -240,12 +240,13 @@ class _HistoryRow extends ConsumerWidget {
 
   List<LekisMenuAction<_HistoryRowAction>> _menuActions(
     BuildContext context,
-    LocalFileGateway fileGateway,
-  ) {
+    LocalFileGateway fileGateway, {
+    String? rowUid,
+  }) {
     final arb = context.l10n.arb;
-    final canLocate = row.id > 0;
+    final canLocate = canLocateTrackInFolder(row, trackUid: rowUid);
     final canReveal = canLocate && row.isLocal && fileGateway.canReveal;
-    final canDeleteFile = canLocate && row.isLocal;
+    final canDeleteFile = canDeleteLocalFile(row, gateway: fileGateway);
     return [
       LekisMenuAction(
         _HistoryRowAction.playNext,
@@ -309,7 +310,13 @@ class _HistoryRow extends ConsumerWidget {
     WidgetRef ref,
     Offset? pointer,
   ) async {
-    final actions = _menuActions(context, ref.read(localFileGatewayProvider));
+    final currentTrack = ref.read(currentTrackProvider).value;
+    final rowUid = currentTrack?.id == row.id ? currentTrack?.uid : null;
+    final actions = _menuActions(
+      context,
+      ref.read(localFileGatewayProvider),
+      rowUid: rowUid,
+    );
     final chosen = pointer != null
         ? await showLekisPointerMenu<_HistoryRowAction>(
             context,
@@ -430,8 +437,17 @@ class _HistoryRow extends ConsumerWidget {
                   compact: true,
                   tooltip: context.l10n.arb.playerQueueHistoryActions,
                   onSelected: _dispatch,
-                  actions: () =>
-                      _menuActions(context, ref.read(localFileGatewayProvider)),
+                  actions: () {
+                    final currentTrack = ref.read(currentTrackProvider).value;
+                    final rowUid = currentTrack?.id == row.id
+                        ? currentTrack?.uid
+                        : null;
+                    return _menuActions(
+                      context,
+                      ref.read(localFileGatewayProvider),
+                      rowUid: rowUid,
+                    );
+                  },
                 ),
               ],
             ),

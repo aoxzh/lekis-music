@@ -109,7 +109,7 @@ class PlaylistMissingTrackTile extends ConsumerWidget {
     }
 
     return InkWell(
-      key: ValueKey('playlist.missing.${entry.positionKey}'),
+      key: ValueKey('playlist.missing.${entry.itemUid}'),
       onTap: selecting ? onToggleSelect : openRebind,
       onLongPress: onToggleSelect,
       borderRadius: BorderRadius.circular(LekisRadius.sm),
@@ -209,7 +209,7 @@ class PlaylistMissingTrackTile extends ConsumerWidget {
             if (!selecting) ...[
               const SizedBox(width: LekisSpacing.xs),
               TextButton.icon(
-                key: ValueKey('playlist.missing.rebind.${entry.positionKey}'),
+                key: ValueKey('playlist.missing.rebind.${entry.itemUid}'),
                 onPressed: openRebind,
                 icon: const Icon(Icons.find_replace_rounded, size: 16),
                 label: Text(

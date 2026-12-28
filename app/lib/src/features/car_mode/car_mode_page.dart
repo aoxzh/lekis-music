@@ -8,6 +8,7 @@
 // - 支持方向盘媒体键（MediaPlayPause / MediaTrackNext / MediaTrackPrevious）与空格/方向键。
 
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -15,6 +16,8 @@ import 'package:material_ui/material_ui.dart';
 
 import 'package:lekis/src/bridge/core_api.dart' as core;
 import 'package:lekis/src/bridge/dto.dart';
+import 'package:lekis/src/features/library/library_providers.dart'
+    show PagedList;
 import 'package:lekis/src/features/library/widgets/artwork.dart';
 import 'package:lekis/src/features/player/player_providers.dart';
 import 'package:lekis/src/features/player/widgets/current_track.dart';
@@ -38,10 +41,12 @@ class CarModePage extends ConsumerStatefulWidget {
 
 class _CarModePageState extends ConsumerState<CarModePage> {
   final _focusNode = FocusNode();
+  final _queueScroll = ScrollController();
   _CarBrowseTab _tab = _CarBrowseTab.recent;
   List<TrackRowDto> _tracks = const [];
   List<PlaylistDto> _playlists = const [];
   bool _loading = true;
+  bool _jumpedToQueueCurrent = false;
   int _loadSeq = 0;
 
   @override
@@ -52,12 +57,22 @@ class _CarModePageState extends ConsumerState<CarModePage> {
 
   @override
   void dispose() {
+    _queueScroll.dispose();
     _focusNode.dispose();
     super.dispose();
   }
 
   Future<void> _loadTab(_CarBrowseTab tab) async {
     final seq = ++_loadSeq;
+    if (tab == _CarBrowseTab.queue) {
+      setState(() {
+        _tab = tab;
+        _loading = false;
+        _jumpedToQueueCurrent = false;
+      });
+      ref.invalidate(queueListProvider);
+      return;
+    }
     setState(() {
       _tab = tab;
       _loading = true;
@@ -71,8 +86,7 @@ class _CarModePageState extends ConsumerState<CarModePage> {
           final rows = await core.lovedTracks(offset: 0, limit: 80);
           if (mounted && seq == _loadSeq) setState(() => _tracks = rows);
         case _CarBrowseTab.queue:
-          final rows = await core.queueItems(offset: 0, limit: 80);
-          if (mounted && seq == _loadSeq) setState(() => _tracks = rows);
+          break;
         case _CarBrowseTab.playlists:
           final pls = await core.listPlaylists();
           if (mounted && seq == _loadSeq) setState(() => _playlists = pls);
@@ -295,7 +309,9 @@ class _CarModePageState extends ConsumerState<CarModePage> {
           ),
         ),
         Expanded(
-          child: _loading
+          child: _tab == _CarBrowseTab.queue
+              ? _buildQueueList(context, actions)
+              : _loading
               ? const Center(child: CircularProgressIndicator())
               : _tab == _CarBrowseTab.playlists
               ? _buildPlaylistsGrid(context, actions)
@@ -389,6 +405,176 @@ class _CarModePageState extends ConsumerState<CarModePage> {
     );
   }
 
+  Widget _buildQueueList(BuildContext context, PlayerActions actions) {
+    final colors = context.lekisColors;
+    final scheme = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+    final queue = ref.watch(
+      playbackProvider.select(
+        (s) => (length: s.queueLength, index: s.queueIndex),
+      ),
+    );
+    final PagedList<TrackRowDto> queueList = ref.watch(queueListProvider);
+    final textScale = MediaQuery.textScalerOf(context).scale(14) / 14;
+    const itemGap = LekisSpacing.sm + LekisSpacing.xxs;
+    final rowExtent = math.max(84.0, 32.0 + 52.0 * textScale) + itemGap;
+
+    return ListenableBuilder(
+      listenable: queueList,
+      builder: (context, _) {
+        if (queue.length == 0 || queueList.isEmpty) {
+          return Center(
+            child: Text(
+              context.l10n.arb.carModeNoTracks,
+              style: textTheme.titleLarge?.copyWith(
+                color: colors.onSurfaceVariant,
+              ),
+            ),
+          );
+        }
+        if (!_jumpedToQueueCurrent && queue.index != null) {
+          _jumpedToQueueCurrent = true;
+          final targetIndex = queue.index!.clamp(0, queue.length - 1);
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (!mounted || !_queueScroll.hasClients) return;
+            final target = ((targetIndex - 1).clamp(0, targetIndex) * rowExtent)
+                .clamp(0.0, _queueScroll.position.maxScrollExtent)
+                .toDouble();
+            if ((_queueScroll.offset - target).abs() > 1) {
+              _queueScroll.jumpTo(target);
+            }
+          });
+        }
+        return ListView.builder(
+          key: const ValueKey('car-mode.queue-list'),
+          controller: _queueScroll,
+          padding: const EdgeInsets.fromLTRB(
+            LekisSpacing.lg,
+            LekisSpacing.xs + LekisSpacing.xxs,
+            LekisSpacing.lg,
+            LekisSpacing.xl,
+          ),
+          itemExtent: rowExtent,
+          itemCount: queue.length,
+          itemBuilder: (context, index) {
+            final t = queueList.itemAt(index);
+            final isCurrent = queue.index == index;
+            if (t == null) {
+              return Padding(
+                padding: const EdgeInsets.only(bottom: itemGap),
+                child: Material(
+                  color: colors.surfaceElevated.withValues(alpha: 0.6),
+                  borderRadius: BorderRadius.circular(LekisRadius.lg),
+                ),
+              );
+            }
+            return Padding(
+              padding: const EdgeInsets.only(bottom: itemGap),
+              child: _buildTrackCard(
+                track: t,
+                isCurrent: isCurrent,
+                colors: colors,
+                scheme: scheme,
+                textTheme: textTheme,
+                onTap: () {
+                  final (loadedPrefix, _) = queueList.loadedWindow(0);
+                  unawaited(
+                    actions.playQueueAt(
+                      index,
+                      loadedIds: [for (final r in loadedPrefix) r.id],
+                    ),
+                  );
+                },
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  Widget _buildTrackCard({
+    required TrackRowDto track,
+    required LekisColors colors,
+    required ColorScheme scheme,
+    required TextTheme textTheme,
+    required VoidCallback onTap,
+    bool isCurrent = false,
+  }) {
+    return Material(
+      color: isCurrent ? colors.accentSoft : colors.surfaceElevated,
+      borderRadius: BorderRadius.circular(LekisRadius.lg),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(LekisRadius.lg),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: LekisSpacing.md + LekisSpacing.xxs,
+            vertical: LekisSpacing.md,
+          ),
+          child: Row(
+            children: [
+              SizedBox.square(
+                dimension: 58,
+                child: TrackArtwork(
+                  trackId: track.id,
+                  hasArtwork: track.artworkId != null || !track.isLocal,
+                  radius: LekisRadius.artworkGrid,
+                  placeholderLabel: track.title,
+                ),
+              ),
+              const SizedBox(width: LekisSpacing.lg),
+              Expanded(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      track.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: textTheme.titleLarge?.copyWith(
+                        color: isCurrent ? colors.accent : scheme.onSurface,
+                        fontWeight: isCurrent ? FontWeight.w600 : null,
+                      ),
+                    ),
+                    const SizedBox(height: LekisSpacing.xxs),
+                    Text(
+                      track.artistLine,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: textTheme.bodyLarge?.copyWith(
+                        color: colors.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (isCurrent)
+                Padding(
+                  padding: const EdgeInsets.only(right: LekisSpacing.sm),
+                  child: Icon(
+                    Icons.graphic_eq_rounded,
+                    color: colors.accent,
+                    size: 24,
+                  ),
+                ),
+              if (track.loved)
+                Padding(
+                  padding: const EdgeInsets.only(right: LekisSpacing.sm),
+                  child: Icon(
+                    Icons.favorite_rounded,
+                    color: colors.danger,
+                    size: 24,
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _buildTracksList(BuildContext context, PlayerActions actions) {
     final colors = context.lekisColors;
     final scheme = Theme.of(context).colorScheme;
@@ -413,77 +599,12 @@ class _CarModePageState extends ConsumerState<CarModePage> {
           const SizedBox(height: LekisSpacing.sm + LekisSpacing.xxs),
       itemBuilder: (context, index) {
         final t = _tracks[index];
-        return Material(
-          color: colors.surfaceElevated,
-          borderRadius: BorderRadius.circular(LekisRadius.lg),
-          child: InkWell(
-            borderRadius: BorderRadius.circular(LekisRadius.lg),
-            onTap: () {
-              if (_tab == _CarBrowseTab.queue) {
-                unawaited(
-                  actions.playQueueAt(
-                    index,
-                    loadedIds: [for (final r in _tracks) r.id],
-                  ),
-                );
-              } else {
-                actions.playRows(_tracks, start: index);
-              }
-            },
-            child: Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: LekisSpacing.md + LekisSpacing.xxs,
-                vertical: LekisSpacing.md,
-              ),
-              child: Row(
-                children: [
-                  SizedBox.square(
-                    dimension: 58,
-                    child: TrackArtwork(
-                      trackId: t.id,
-                      hasArtwork: t.artworkId != null || !t.isLocal,
-                      radius: LekisRadius.artworkGrid,
-                      placeholderLabel: t.title,
-                    ),
-                  ),
-                  const SizedBox(width: LekisSpacing.lg),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          t.title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: textTheme.titleLarge?.copyWith(
-                            color: scheme.onSurface,
-                          ),
-                        ),
-                        const SizedBox(height: LekisSpacing.xxs),
-                        Text(
-                          t.artistLine,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: textTheme.bodyLarge?.copyWith(
-                            color: colors.onSurfaceVariant,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  if (t.loved)
-                    Padding(
-                      padding: const EdgeInsets.only(right: LekisSpacing.sm),
-                      child: Icon(
-                        Icons.favorite_rounded,
-                        color: colors.danger,
-                        size: 24,
-                      ),
-                    ),
-                ],
-              ),
-            ),
-          ),
+        return _buildTrackCard(
+          track: t,
+          colors: colors,
+          scheme: scheme,
+          textTheme: textTheme,
+          onTap: () => actions.playRows(_tracks, start: index),
         );
       },
     );

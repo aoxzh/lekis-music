@@ -389,9 +389,11 @@ extension _QueuePanelActions on _QueuePanelState {
     final loved = ref.read(lovedOverridesProvider)[row.id] ?? row.loved;
     final downloadState = ref.read(downloadStateProvider(row.id));
     final fileGateway = ref.read(localFileGatewayProvider);
-    final canLocate = row.id > 0;
+    final currentTrack = ref.read(currentTrackProvider).value;
+    final rowUid = currentTrack?.id == row.id ? currentTrack?.uid : null;
+    final canLocate = canLocateTrackInFolder(row, trackUid: rowUid);
     final canReveal = canLocate && row.isLocal && fileGateway.canReveal;
-    final canDeleteFile = canLocate && row.isLocal;
+    final canDeleteFile = canDeleteLocalFile(row, gateway: fileGateway);
     final messenger = ScaffoldMessenger.of(context);
     final l10n = context.l10n;
     final actions = [

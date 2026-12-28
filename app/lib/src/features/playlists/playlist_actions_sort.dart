@@ -125,7 +125,7 @@ Future<void> sortPlaylistFlow(
   };
   var same = true;
   for (var i = 0; i < rows.length; i++) {
-    if (rows[i].positionKey != target[i].positionKey) {
+    if (rows[i].itemUid != target[i].itemUid) {
       same = false;
       break;
     }

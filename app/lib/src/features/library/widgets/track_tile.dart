@@ -453,7 +453,7 @@ class _TrackTileState extends ConsumerState<TrackTile> {
           Icons.drive_file_move_outline,
           context.l10n.arb.libraryExportMusicFile,
         ),
-      if (!onlinePlugin && track.id > 0)
+      if (canLocateTrackInFolder(track, onlinePlugin: onlinePlugin))
         LekisMenuAction(
           _TrackMenuAction.locateInLibraryFolder,
           Icons.folder_special_outlined,
@@ -510,7 +510,11 @@ class _TrackTileState extends ConsumerState<TrackTile> {
           startsGroup: true,
           destructive: true,
         ),
-      if (!onlinePlugin && track.id > 0 && track.isLocal)
+      if (canDeleteLocalFile(
+        track,
+        gateway: ref.read(localFileGatewayProvider),
+        onlinePlugin: onlinePlugin,
+      ))
         LekisMenuAction(
           _TrackMenuAction.deleteFromDisk,
           Icons.delete_forever_outlined,
