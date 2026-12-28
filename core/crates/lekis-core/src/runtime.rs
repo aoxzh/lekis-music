@@ -189,16 +189,23 @@ impl Services {
         source: &SourceConfig,
         vfs: Arc<dyn lekis_vfs::Vfs>,
     ) {
-        let Ok(local) = lekis_vfs::LocalVfs::new(&source.root_path) else {
+        let volume_id = source.options.get("volume_id").map(String::as_str);
+        let stored_mount = source
+            .options
+            .get("volume_mount_point")
+            .map(std::path::Path::new);
+        let Ok(local) =
+            lekis_vfs::LocalVfs::open_or_relink(&source.root_path, volume_id, stored_mount)
+        else {
             return;
         };
+        let root_path = local.root().to_path_buf();
         let Ok((guard, mut rx)) = local.watch() else {
             return;
         };
         let events = self.events.clone();
         let library = self.library.clone();
         let scan_cancels = self.scan_cancels.clone();
-        let root_path = std::path::PathBuf::from(&source.root_path);
         let scanner = Scanner::new(library.clone(), Arc::new(LoftyTagReader));
         let handle = match Handle::try_current() {
             Ok(h) => h,
@@ -206,8 +213,7 @@ impl Services {
         };
         let task = handle.spawn(async move {
             let debounce = std::time::Duration::from_millis(1_500);
-            // 预先收集一次目录 mtime 快照（仅针对已入库文件的父目录及根目录），
-            // 这样首次增量事件就能剪枝所有未改动的兄弟专辑目录。
+            // 预先收集一次目录 mtime 快照（仅针对已入库文件的父目录及根目录）。
             let mut cached_dirs: std::collections::HashMap<String, i64> =
                 seed_cached_dir_mtimes(&library, source_id, vfs.as_ref()).await;
 
@@ -233,6 +239,19 @@ impl Services {
                     }
                 }
 
+                // 重新读取最新源配置，遵循启用状态、Manual/Selected 扫描范围与 fast_scan 设置。
+                let Ok(current_cfg) = library.get_source(source_id).await else {
+                    return;
+                };
+                if !current_cfg.enabled
+                    || crate::source_browse::scan_mode(&current_cfg)
+                        == crate::source_browse::SourceScanMode::Manual
+                {
+                    continue;
+                }
+                let scope = crate::source_browse::parse_scan_scope(&current_cfg);
+                let fast_mode = crate::source_browse::is_fast_scan(&current_cfg);
+
                 // 与 `scan_cancels` 协调去重：如果同 `source_id` 已有活跃扫描，
                 // 等待其结束（期间持续合并新到来的脏目录），避免双扫描争抢 DB 与磁盘。
                 let cancel = loop {
@@ -256,7 +275,6 @@ impl Services {
                         for (path, size, mtime_ms) in rows {
                             prev.insert_file(path, size, mtime_ms);
                         }
-                        // 只保留不在本次脏目录集合中的目录 mtime，让扫描器剪枝所有未改动子树。
                         for (dir, mtime_ms) in &cached_dirs {
                             if !dirty_dirs.contains(dir) {
                                 prev.insert_dir(dir.clone(), *mtime_ms);
@@ -268,6 +286,8 @@ impl Services {
                 };
                 let emit_ev = events.clone();
                 let options = lekis_scanner::ScanOptions {
+                    scope,
+                    fast_mode,
                     cancel: Some(cancel.clone()),
                     ..Default::default()
                 };

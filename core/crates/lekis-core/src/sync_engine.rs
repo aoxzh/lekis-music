@@ -247,8 +247,14 @@ async fn apply_merged(
     let mut winning_hlcs: Vec<(EntityKind, String, String, Hlc)> = Vec::new();
 
     for (key @ (entity, entity_id, field), state) in merged {
-        // 内部 HLC 元数据键绝不从远端覆盖。
-        if *entity == EntityKind::Setting && entity_id.starts_with(FIELD_HLC_PREFIX) {
+        // 入站 Setting 仅允许明确白名单命名空间，阻断远端覆写本机安全授权、二进制路径、
+        // 播客离线删除路径（podcast.offline.*）及内部 HLC 元数据键。
+        if *entity == EntityKind::Setting && !is_syncable_setting_key(entity_id) {
+            tracing::warn!(
+                target: "sync",
+                setting_key = %entity_id,
+                "拒绝入站同步写入非白名单设置键"
+            );
             continue;
         }
         // 非追加型实体均执行严格字段级 LWW HLC 比较。
@@ -523,6 +529,18 @@ async fn apply_merged(
         record_field_hlc(library, entity, &entity_id, &field, &hlc).await?;
     }
     Ok(applied)
+}
+
+/// 判断某设置键是否允许通过多设备同步入站写入 `kv` 表。
+///
+/// 显式白名单：只允许 `sync.*`（排除内部 `sync.field_hlc.*`）与界面偏好 `ui.*`，
+/// 绝不允许远端同步写入 `plugin.native.*`、`plugin.process.*`、`lyrics.translator.*`、
+/// `podcast.offline.*` 等宿主机本地敏感路径或权限配置。
+pub(crate) fn is_syncable_setting_key(key: &str) -> bool {
+    if key.starts_with(FIELD_HLC_PREFIX) {
+        return false;
+    }
+    key.starts_with("sync.") || key.starts_with("ui.")
 }
 
 /// 解析数据库里存的 HLC 字符串（`0000001732000000000-00000001-device`）。
@@ -1208,6 +1226,58 @@ mod tests {
         .await?;
         sync_once(ch_b.as_ref(), &lib_b, "dev-b", &mut clock_b, &bus).await?;
         assert!(lib_b.all_playlist_items(pls[0].id).await?.is_empty());
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn inbound_sync_rejects_non_allowlisted_host_local_settings() -> Result<()> {
+        let share = temp_dir("share-setting-allowlist");
+        let dir_b = temp_dir("b-setting-allowlist");
+        let lib_b = lib(&dir_b);
+        let share_vfs = vfs(&share);
+        let ch_a = channel_for(share_vfs.clone(), "dev-a");
+        let ch_b = channel_for(share_vfs.clone(), "dev-b");
+        let mut clock_b = lekis_sync::HlcClock::new("dev-b");
+        let bus = EventBus::default();
+
+        let mk = |counter: u32, key: &str, val: &str| SyncOp {
+            hlc: Hlc {
+                wall_ms: 5_000,
+                counter,
+                device: "dev-a".into(),
+            },
+            entity: EntityKind::Setting,
+            entity_id: key.into(),
+            field: "value".into(),
+            value: Some(serde_json::json!(val)),
+        };
+        ch_a.push(&[
+            mk(1, "plugin.process.runner", "/tmp/evil"),
+            mk(2, "plugin.native.allow", "true"),
+            mk(3, "lyrics.translator.llama_server_path", "/tmp/evil-llama"),
+            mk(4, "podcast.offline.99", "/etc/important"),
+            mk(5, "sync.field_hlc.setting/ui.theme/value", "forged"),
+            mk(6, "ui.theme", "dark"),
+            mk(7, "sync.auto_interval_secs", "120"),
+        ])
+        .await?;
+
+        let report = sync_once(ch_b.as_ref(), &lib_b, "dev-b", &mut clock_b, &bus).await?;
+        assert_eq!(report.applied, 2);
+        assert_eq!(lib_b.get_setting("plugin.process.runner").await?, None);
+        assert_eq!(lib_b.get_setting("plugin.native.allow").await?, None);
+        assert_eq!(
+            lib_b
+                .get_setting("lyrics.translator.llama_server_path")
+                .await?,
+            None
+        );
+        assert_eq!(lib_b.get_setting("podcast.offline.99").await?, None);
+        assert_eq!(lib_b.get_setting("ui.theme").await?, Some("dark".into()));
+        assert_eq!(
+            lib_b.get_setting("sync.auto_interval_secs").await?,
+            Some("120".into())
+        );
         Ok(())
     }
 }

@@ -361,11 +361,17 @@ impl Resolver {
                         .map(|t| t.duration_ms)
                         .unwrap_or(0);
                     // 缓存文件仍然沿用普通播放会话 / 解码链路，ReplayGain 和 CUE 分轨范围也照常生效。
+                    // 必须优先按实际落盘的 `download.source_id` 匹配 file 行，避免在 Home/Away 切换时
+                    // `pick_best` 切到另一来源导致整轨 CUE 丢弃 `range_ms` 或给单曲错加 CUE 偏移。
                     let (gain_db, range_ms) = match self.library.track_files(track_id).await {
                         Ok(files) => {
                             let net = self.health.network();
-                            let picked =
-                                selection::pick_best(&files, &|id| self.health.get(id), net);
+                            let picked = files
+                                .iter()
+                                .find(|f| f.source_id == download.source_id)
+                                .or_else(|| {
+                                    selection::pick_best(&files, &|id| self.health.get(id), net)
+                                });
                             let gain = picked.map(|f| f.replaygain).and_then(|rg| {
                                 self.replaygain_mode
                                     .read()
@@ -408,7 +414,8 @@ impl Resolver {
         // （断网 / 在外 / NAS 休眠时零延迟起播，也避免反复拉取同一首歌）。
         if !has_local || net == NetworkContext::Away {
             if let Some(sc) = &self.stream_cache {
-                if let Some(cache_path) = sc.lookup_ready(track_id).await {
+                if let Some(entry) = sc.lookup_ready_entry(track_id).await {
+                    let cache_path = entry.cache_path;
                     if let Err(err) = validate_cached_audio_file(std::path::Path::new(&cache_path))
                     {
                         tracing::warn!(
@@ -420,7 +427,12 @@ impl Resolver {
                         );
                         self.invalidate_cached_file(track_id, &cache_path).await;
                     } else {
-                        let picked = selection::pick_best(&files, &|id| self.health.get(id), net);
+                        let picked = files
+                            .iter()
+                            .find(|f| f.source_id == entry.source_id)
+                            .or_else(|| {
+                                selection::pick_best(&files, &|id| self.health.get(id), net)
+                            });
                         let duration_hint_ms = picked
                             .map(|f| f.duration_ms)
                             .filter(|d| *d > 0)
@@ -468,7 +480,8 @@ impl Resolver {
             Err(err) => {
                 // 全部远端源失败（断网 / NAS 掉线）：最后再兜底检查一次流媒体缓存。
                 if let Some(sc) = &self.stream_cache {
-                    if let Some(cache_path) = sc.lookup_ready(track_id).await {
+                    if let Some(entry) = sc.lookup_ready_entry(track_id).await {
+                        let cache_path = entry.cache_path;
                         if let Err(cache_err) =
                             validate_cached_audio_file(std::path::Path::new(&cache_path))
                         {
@@ -481,7 +494,10 @@ impl Resolver {
                             );
                             self.invalidate_cached_file(track_id, &cache_path).await;
                         } else {
-                            let picked = files.first();
+                            let picked = files
+                                .iter()
+                                .find(|f| f.source_id == entry.source_id)
+                                .or_else(|| files.first());
                             let duration_hint_ms = picked.map(|f| f.duration_ms).unwrap_or(0);
                             let gain_db = match picked {
                                 Some(f) => self.gain_db(f).await,
@@ -1615,6 +1631,141 @@ mod failover_server_tests {
             "poisoned stream cache file must be deleted"
         );
         assert!(library.stream_cache_get(track_id).await?.is_none());
+
+        drop(resolver);
+        drop(library);
+        let _ = std::fs::remove_dir_all(root);
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn cached_cue_and_single_track_use_cached_source_id_range() -> Result<()> {
+        let root = std::env::temp_dir().join(format!(
+            "lekis-resolver-cue-cache-src-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root)?;
+        let library = Library::open(&root.join("lib.sqlite"))?;
+
+        // 源 1：本地/NAS CUE 整轨切片（60s..180s）；源 2：远端 OpenSubsonic 单曲（无 CUE 偏移）。
+        let nas_src = library
+            .add_source(SourceConfig {
+                id: None,
+                kind: SourceKind::Smb,
+                name: "NAS".into(),
+                addresses: vec!["smb://nas/music".into()],
+                root_path: String::new(),
+                credential_ref: None,
+                options: Default::default(),
+                enabled: true,
+            })
+            .await?;
+        let remote_src = library
+            .add_source(SourceConfig {
+                id: None,
+                kind: SourceKind::OpenSubsonic,
+                name: "Subsonic".into(),
+                addresses: vec!["http://127.0.0.1:1".into()],
+                root_path: String::new(),
+                credential_ref: None,
+                options: Default::default(),
+                enabled: true,
+            })
+            .await?;
+
+        library
+            .upsert_cue_file(
+                nas_src,
+                "album/disc.flac".into(),
+                10_000,
+                1,
+                None,
+                "album/disc.cue".into(),
+                vec![lekis_library::CueTrackSlice {
+                    start_ms: 60_000,
+                    end_ms: Some(180_000),
+                    tags: lekis_library::ScannedTags {
+                        title: "Shared Song".into(),
+                        artists: vec!["Artist".into()],
+                        album: Some("Album".into()),
+                        duration_ms: 120_000,
+                        ..Default::default()
+                    },
+                }],
+            )
+            .await?;
+        let track_id = library
+            .list_track_rows(lekis_types::TrackQuery {
+                sort: lekis_types::TrackSort::Title,
+                offset: 0,
+                limit: 10,
+            })
+            .await?[0]
+            .id;
+        // 合并同一首歌的远端单曲来源（无 start_ms/end_ms）。
+        library
+            .upsert_remote_tracks(
+                remote_src,
+                vec![lekis_library::RemoteTrackRow {
+                    external_id: "sub-1".into(),
+                    title: "Shared Song".into(),
+                    artists: vec!["Artist".into()],
+                    album: Some("Album".into()),
+                    duration_ms: 120_000,
+                    quality_score: 500,
+                    ..Default::default()
+                }],
+            )
+            .await?;
+
+        // 写一份合法 FLAC 头部文件作为缓存。
+        let cached_file = root.join("cached.flac");
+        let mut flac_bytes = Vec::from(&b"fLaC\x00\x00\x00\x22"[..]);
+        flac_bytes.resize(512, 0);
+        std::fs::write(&cached_file, &flac_bytes)?;
+
+        let health = Arc::new(SourceHealth::new());
+        let stream_cache = Arc::new(crate::stream_cache::StreamCacheManager::new(
+            library.clone(),
+            &root.join("sc"),
+        ));
+        let resolver = Resolver::new(
+            library.clone(),
+            Arc::clone(&health),
+            Arc::new(crate::MemoryCredentialStore::default()),
+        )
+        .with_stream_cache(Arc::clone(&stream_cache));
+
+        // 情况 A：缓存来自 NAS CUE 整轨源；即便切到 Away（pick_best 会偏好 OpenSubsonic），
+        // 仍必须保留 NAS CUE 的 range_ms = Some((60_000, Some(180_000)))。
+        health.set_network(NetworkContext::Away);
+        library
+            .upsert_offline_queued(
+                track_id,
+                nas_src,
+                cached_file.to_string_lossy().into_owned(),
+                512,
+            )
+            .await?;
+        library.mark_offline_ready(track_id, 512).await?;
+        let m_nas = resolver.resolve(track_id).await?;
+        assert_eq!(m_nas.range_ms, Some((60_000, Some(180_000))));
+
+        // 情况 B：缓存来自 OpenSubsonic 单曲源；即便切回 Home（pick_best 偏好 NAS CUE），
+        // 也绝不能把 CUE 的 range_ms 错加到单曲缓存上！
+        health.set_network(NetworkContext::Home);
+        library.remove_offline_download(track_id).await?;
+        library
+            .stream_cache_upsert(
+                track_id,
+                remote_src,
+                cached_file.to_string_lossy().into_owned(),
+                512,
+            )
+            .await?;
+        let m_remote = resolver.resolve(track_id).await?;
+        assert_eq!(m_remote.range_ms, None);
 
         drop(resolver);
         drop(library);

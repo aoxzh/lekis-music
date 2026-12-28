@@ -538,22 +538,8 @@ impl SourceService {
             .id
             .ok_or_else(|| LekisError::invalid("source missing id"))?;
 
-        // 本地目录被删除/移动后要明确报错并落库，而不是把空目录当成“扫描成功”
-        // （把资料库清空）。`content://` 等非路径地址交给平台 VFS 处理。
-        if source.kind == SourceKind::Local {
-            if let Some(address) = source.addresses.first() {
-                let path = address.strip_prefix("file://").unwrap_or(address);
-                if !path.contains("://") && !std::path::Path::new(path).is_dir() {
-                    let e = LekisError::new(
-                        ErrorCode::NotFound,
-                        format!("local source folder is missing: {path}"),
-                    );
-                    s.scan_failed(source_id, &e).await;
-                    return Err(e);
-                }
-            }
-        }
-
+        // 先打开 VFS（本地源会执行 `LocalVfs::open_or_relink`，支持移动硬盘换盘符/挂载点），
+        // 再校验实际生效的根目录是否存在，避免把临时缺失目录误扫成空库，也不阻断卷重定位（SRC-01）。
         let vfs = match s.open_vfs(&source) {
             Ok(vfs) => vfs,
             Err(e) => {
@@ -561,6 +547,36 @@ impl SourceService {
                 return Err(e);
             }
         };
+        if source.kind == SourceKind::Local {
+            if let Some(address) = source.addresses.first() {
+                let path = address.strip_prefix("file://").unwrap_or(address);
+                if !path.contains("://") {
+                    match vfs.stat(&lekis_vfs::VfsPath::root()).await {
+                        Ok(meta) if meta.kind == lekis_vfs::EntryKind::Dir => {}
+                        Ok(_) => {
+                            let e = LekisError::new(
+                                ErrorCode::NotFound,
+                                format!("local source folder is missing: {path}"),
+                            );
+                            s.scan_failed(source_id, &e).await;
+                            return Err(e);
+                        }
+                        Err(e) => {
+                            let err = if e.code == ErrorCode::NotFound {
+                                LekisError::new(
+                                    ErrorCode::NotFound,
+                                    format!("local source folder is missing: {path}"),
+                                )
+                            } else {
+                                e
+                            };
+                            s.scan_failed(source_id, &err).await;
+                            return Err(err);
+                        }
+                    }
+                }
+            }
+        }
         // 播放引擎要按 Range 读这个音源里的音频文件，先登记进去。
         s.vfs_put(source_id, vfs.clone());
 
@@ -1146,25 +1162,47 @@ impl LekisCore {
     }
 }
 
+/// 解码 URL userinfo 里的 percent 编码字节（无效序列原样保留）。
+fn percent_decode_userinfo(raw: &str) -> String {
+    let bytes = raw.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' && i + 2 < bytes.len() {
+            let hex = |b: u8| match b {
+                b'0'..=b'9' => Some(b - b'0'),
+                b'a'..=b'f' => Some(b - b'a' + 10),
+                b'A'..=b'F' => Some(b - b'A' + 10),
+                _ => None,
+            };
+            if let (Some(hi), Some(lo)) = (hex(bytes[i + 1]), hex(bytes[i + 2])) {
+                out.push((hi << 4) | lo);
+                i += 3;
+                continue;
+            }
+        }
+        out.push(bytes[i]);
+        i += 1;
+    }
+    String::from_utf8(out).unwrap_or_else(|_| raw.to_string())
+}
+
 /// 从旧配置里剥出内嵌密码：地址 userinfo 优先，其次是 options 里的
-/// `api_key` / `token`。会就地清理地址和 options，返回找到的明文。
+/// `api_key` / `token`。会就地清理**全部**地址和 options，返回找到的明文。
 fn take_embedded_secret(config: &mut SourceConfig) -> Option<String> {
     let mut secret = None;
     for address in &mut config.addresses {
         let Ok(mut url) = url::Url::parse(address) else {
             continue;
         };
-        let Some(password) = url.password().map(str::to_string) else {
+        let Some(password) = url.password().map(percent_decode_userinfo) else {
             continue;
         };
-        if !password.is_empty() {
+        if secret.is_none() && !password.is_empty() {
             secret = Some(password);
         }
         let _ = url.set_password(None);
         *address = url.to_string();
-        if secret.is_some() {
-            break;
-        }
     }
     // SFTP 私钥文件的 passphrase（`?key_passphrase=`）：同样搬进凭据库，
     // SFTP 用私钥文件登录时把凭据当成 passphrase。
@@ -1366,5 +1404,30 @@ mod tests {
 
         let _ = std::fs::remove_dir_all(&dir);
         Ok(())
+    }
+
+    #[test]
+    fn take_embedded_secret_strips_all_addresses_and_decodes_percent() {
+        let mut cfg = SourceConfig {
+            id: None,
+            kind: SourceKind::WebDav,
+            name: "DAV".into(),
+            addresses: vec![
+                "https://alice:p%40ss%2Fword%201@lan.local/dav".into(),
+                "https://alice:second_secret@wan.example.com/dav".into(),
+            ],
+            root_path: String::new(),
+            credential_ref: None,
+            options: Default::default(),
+            enabled: true,
+        };
+        let secret = take_embedded_secret(&mut cfg);
+        assert_eq!(secret.as_deref(), Some("p@ss/word 1"));
+        assert!(!cfg.addresses[0].contains("p%40ss"));
+        assert!(
+            !cfg.addresses[1].contains("second_secret"),
+            "second address password must also be stripped: {}",
+            cfg.addresses[1]
+        );
     }
 }

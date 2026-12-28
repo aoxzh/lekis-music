@@ -4,10 +4,9 @@
 //! 收集下一层，再进入下一层。同一层里互不依赖，所以不需要 `Arc<dyn Vfs>` —— 所有 future
 //! 都借用同一个 `&dyn Vfs`，在同一个任务里并发推进。
 //!
-//! 增量扫描（[`walk_source`] 传 `previous`）有两级复用：
-//! 1. **目录级**：`VfsCapabilities::reliable_dir_mtime` 为真时，`stat` 每个目录，
-//!    如果 mtime 和上一次一样就整棵子树复用上一次的文件列表，不再 `list_dir`；
-//! 2. **文件级**：`(size, mtime_ms)` 和上一次完全一致的文件直接复用，不用再读标签。
+//! 增量扫描（[`walk_source`] 传 `previous`）按文件级复用：
+//! `(size, mtime_ms)` 和上一次完全一致的文件直接复用，不用再读标签；
+//! 目录树仍按层遍历，避免操作系统目录 mtime 不反映嵌套子目录变更或遗漏 `.cue` 文件。
 
 use crate::PreviousScan;
 use futures_util::stream::{self, StreamExt};
@@ -117,10 +116,10 @@ pub async fn walk_source_with_options(
 ) -> Result<WalkOutcome> {
     let caps = vfs.capabilities();
     let concurrency = clamp_concurrency(caps.suggested_concurrency);
-    // 目录 mtime 不可靠的协议（SMB 某些实现、WebDAV）不做目录级剪枝，也不记录 mtime，
-    // 但文件级复用（size + mtime）依然有效。
+    // 记录目录 mtime 仅作元数据保留（要求 mtime > 0），不做目录子树剪枝：
+    // 操作系统目录 mtime 不会在深层子目录修改时更新，且 CUE 整轨文件不在共享索引分片中，
+    // 剪枝子树会导致漏扫子目录改动或误删 CUE 专辑。
     let record_dirs = caps.reliable_dir_mtime;
-    let prune_source = if record_dirs { previous } else { None };
 
     let (seed_folders, explicit_files): (Vec<VfsPath>, Vec<VfsPath>) = match scope {
         ScanScope::All => (vec![VfsPath::root()], Vec::new()),
@@ -169,7 +168,7 @@ pub async fn walk_source_with_options(
             return Err(LekisError::new(ErrorCode::Cancelled, "scan cancelled"));
         }
         let outcomes: Vec<DirOutcome> = stream::iter(std::mem::take(&mut level))
-            .map(|dir| inspect_dir(vfs, dir, prune_source, record_dirs, cancel))
+            .map(|dir| inspect_dir(vfs, dir, record_dirs, cancel))
             .buffer_unordered(concurrency)
             .collect()
             .await;
@@ -198,16 +197,6 @@ pub async fn walk_source_with_options(
                     );
                     outcome.incomplete.push(dir);
                 }
-                DirOutcome::Reused { dir, mtime_ms } => {
-                    if is_first_level && root_set.contains(dir.as_str()) {
-                        root_succeeded += 1;
-                    }
-                    outcome.dirs.insert(dir.as_str().to_string(), mtime_ms);
-                    // `Reused` 只会在 `prune_source` 是 `Some` 时产生。
-                    if let Some(previous) = prune_source {
-                        reuse_subtree(previous, &dir, &mut outcome);
-                    }
-                }
                 DirOutcome::Listed {
                     dir,
                     mtime_ms,
@@ -216,7 +205,7 @@ pub async fn walk_source_with_options(
                     if is_first_level && root_set.contains(dir.as_str()) {
                         root_succeeded += 1;
                     }
-                    if record_dirs {
+                    if record_dirs && mtime_ms > 0 {
                         outcome.dirs.insert(dir.as_str().to_string(), mtime_ms);
                     }
                     let mut sidecars = Vec::new();
@@ -402,13 +391,6 @@ enum DirOutcome {
         /// 目录项。
         entries: Vec<DirEntry>,
     },
-    /// 目录 mtime 没变，整棵子树复用。
-    Reused {
-        /// 目录。
-        dir: VfsPath,
-        /// 目录 mtime。
-        mtime_ms: i64,
-    },
     /// `list_dir` / 根目录 `stat` 失败。
     Failed {
         /// 目录。
@@ -420,11 +402,10 @@ enum DirOutcome {
     Cancelled,
 }
 
-/// 处理单个目录：必要时 `stat` 判断能否复用，否则 `list_dir`。
+/// 处理单个目录：必要时 `stat` 记录 mtime（仅当 `mtime_ms > 0`），并始终 `list_dir` 以发现子目录变更与 `.cue`。
 async fn inspect_dir(
     vfs: &dyn Vfs,
     dir: VfsPath,
-    previous: Option<&PreviousScan>,
     record_dirs: bool,
     cancel: Option<&AtomicBool>,
 ) -> DirOutcome {
@@ -434,15 +415,11 @@ async fn inspect_dir(
     let mut mtime_ms = 0i64;
     if record_dirs {
         match vfs.stat(&dir).await {
-            Ok(meta) => {
+            Ok(meta) if meta.mtime_ms > 0 => {
                 mtime_ms = meta.mtime_ms;
-                if previous.is_some_and(|p| p.dirs.get(dir.as_str()) == Some(&mtime_ms)) {
-                    return DirOutcome::Reused { dir, mtime_ms };
-                }
             }
+            Ok(_) => {}
             Err(e) => {
-                // 目录 mtime 拿不到不影响正确性（某些协议连根目录都不给 stat），
-                // 只是这次不能做目录级剪枝。
                 tracing::debug!(
                     target: "scanner",
                     %dir,
@@ -463,34 +440,6 @@ async fn inspect_dir(
         },
         Err(error) => DirOutcome::Failed { dir, error },
     }
-}
-
-/// 把上一次扫描里该目录子树下的文件全部算成"已见、未变"。
-fn reuse_subtree(previous: &PreviousScan, dir: &VfsPath, outcome: &mut WalkOutcome) {
-    let prefix = dir.as_str();
-    let mut reused = 0usize;
-    for (path, (size, mtime_ms)) in &previous.files {
-        if !is_under(prefix, path) {
-            continue;
-        }
-        match VfsPath::parse(path) {
-            Some(parsed) => {
-                outcome.unchanged.push(FoundFile {
-                    path: parsed,
-                    size: *size,
-                    mtime_ms: *mtime_ms,
-                });
-                reused += 1;
-            }
-            // 共享索引可能来自别的设备，路径不合法时只跳过这一条。
-            None => tracing::warn!(
-                target: "scanner",
-                path = %path,
-                "invalid path in previous scan, skipping"
-            ),
-        }
-    }
-    tracing::debug!(target: "scanner", %dir, reused, "directory mtime unchanged, reusing subtree");
 }
 
 /// `path` 是否在 `prefix` 目录（含所有后代）之下。`prefix` 为空表示根目录。
@@ -650,39 +599,46 @@ mod tests {
         assert!(outcome.dirs.is_empty());
     }
 
-    /// 目录级复用：mtime 没变的子树不再 list_dir（用"如果列了就报错"来证明没列）。
+    /// 父目录 mtime 没变时仍必须遍历子目录：能捕获嵌套子目录的编辑/新增，以及同树下的 `.cue` 专辑，
+    /// 同时未改动文件仍按 `(size, mtime_ms)` 复用。
     #[tokio::test]
-    async fn unchanged_directory_subtree_is_not_listed() {
+    async fn unchanged_parent_dir_mtime_still_detects_nested_edit_and_cue() {
         let vfs = FakeVfs::new(caps(true, 2));
         vfs.add_dir("keep");
-        vfs.add_dir("other");
+        vfs.add_dir("keep/sub");
+        vfs.add_dir("keep/cue_album");
         vfs.add_file("keep/a.flac", 1, 10);
         vfs.add_file("keep/sub/b.flac", 2, 20);
-        vfs.add_file("other/c.flac", 3, 30);
+        vfs.add_file("keep/cue_album/disc.flac", 300, 30);
+        vfs.add_file("keep/cue_album/disc.cue", 40, 30);
+        vfs.set_dir_mtime("keep", 1_000);
+        vfs.set_dir_mtime("keep/sub", 2_000);
+        vfs.set_dir_mtime("keep/cue_album", 3_000);
 
         let mut previous = PreviousScan::default();
         previous.files.insert("keep/a.flac".into(), (1, 10));
         previous.files.insert("keep/sub/b.flac".into(), (2, 20));
-        previous.dirs.insert("keep".into(), vfs.dir_mtime("keep"));
-        previous
-            .dirs
-            .insert("keep/sub".into(), vfs.dir_mtime("keep/sub"));
+        previous.dirs.insert("keep".into(), 1_000);
+        previous.dirs.insert("keep/sub".into(), 2_000);
+        previous.dirs.insert("keep/cue_album".into(), 3_000);
 
-        // 根和 other 会真的被列出来；keep 有 mtime 记录且没变 → 不列。
-        vfs.set_list_error("keep");
-        vfs.set_list_error("keep/sub");
+        // 模拟深层子目录里的文件被修改，且父目录 `keep` 的 mtime 保持不变（OS 正常行为）。
+        vfs.set_file_size("keep/sub/b.flac", 99);
+        vfs.set_dir_mtime("keep/sub", 2_500);
 
         let outcome = walk_source(&vfs, Some(&previous)).await.unwrap();
+        assert_eq!(names(&outcome.unchanged), vec!["keep/a.flac".to_string()]);
         assert_eq!(
-            names(&outcome.unchanged),
-            vec!["keep/a.flac".to_string(), "keep/sub/b.flac".to_string()]
+            names(&outcome.changed),
+            vec![
+                "keep/cue_album/disc.flac".to_string(),
+                "keep/sub/b.flac".to_string(),
+            ]
         );
-        assert_eq!(names(&outcome.changed), vec!["other/c.flac".to_string()]);
-        // 目录 mtime 被记录下来了（根 / keep / other），供下一轮使用
-        assert!(outcome.dirs.contains_key(""));
-        assert!(outcome.dirs.contains_key("keep"));
-        assert!(outcome.dirs.contains_key("other"));
-        assert!(!outcome.dirs.contains_key("keep/sub"), "剪掉的子树不会再列");
+        assert_eq!(
+            names(&outcome.cues),
+            vec!["keep/cue_album/disc.cue".to_string()]
+        );
     }
 
     /// 目录 mtime 变了就正常往下列。
@@ -740,21 +696,31 @@ mod tests {
         assert!(outcome.dirs.contains_key("album/sub"));
     }
 
-    /// 根目录 mtime 没变时整个源一次 `list_dir` 都不发。
+    /// 根目录 mtime 没变或为 0（未知）时仍会遍历子目录，并在文件未变时走文件级复用。
     #[tokio::test]
-    async fn unchanged_root_subtree_is_not_listed_at_all() {
+    async fn unchanged_root_still_walks_subdirectories_and_skips_zero_mtime_record() {
         let vfs = FakeVfs::new(caps(true, 2));
         vfs.add_dir("album");
         vfs.add_file("album/a.flac", 1, 10);
+        vfs.set_dir_mtime("", 0);
+        vfs.set_dir_mtime("album", 0);
 
         let mut previous = PreviousScan::new();
         previous.insert_file("album/a.flac", 1, 10);
-        previous.insert_dir("", vfs.dir_mtime(""));
+        previous.insert_dir("", 0);
+        previous.insert_dir("album", 0);
 
         let outcome = walk_source(&vfs, Some(&previous)).await.unwrap();
         assert_eq!(names(&outcome.unchanged), vec!["album/a.flac".to_string()]);
         assert!(outcome.changed.is_empty());
-        assert!(vfs.list_calls().is_empty(), "rows should not be listed");
+        assert!(
+            !outcome.dirs.contains_key(""),
+            "mtime == 0 must not be recorded"
+        );
+        assert!(
+            !outcome.dirs.contains_key("album"),
+            "mtime == 0 must not be recorded"
+        );
     }
 
     /// `suggested_concurrency == 0` 时按默认并发跑，仍然能遍历完。

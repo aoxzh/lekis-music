@@ -96,11 +96,13 @@ impl Library {
             let now = now_ms();
             let mut inserted = 0u64;
             {
-                // `track_id IS ?3` 而不是 `=`：SQLite 里 NULL = NULL 是 NULL，`IS` 才能匹配空值。
+                // `track_id IS ?3` / `album_id IS ?4`：SQLite 里 NULL = NULL 是 NULL，`IS` 才能匹配空值，
+                // 避免不同专辑的专辑级候选（track_id IS NULL）互相覆盖。
                 let mut find = tx
                     .prepare(
                         "SELECT id FROM enrich_candidate
-                         WHERE state = 'pending' AND kind = ?1 AND source = ?2 AND track_id IS ?3",
+                         WHERE state = 'pending' AND kind = ?1 AND source = ?2
+                           AND track_id IS ?3 AND album_id IS ?4",
                     )
                     .db()?;
                 let mut update = tx
@@ -120,7 +122,12 @@ impl Library {
                 for c in &batch {
                     let existing: Option<i64> = find
                         .query_row(
-                            params![c.kind, c.source, c.track_id.map(|t| t.0)],
+                            params![
+                                c.kind,
+                                c.source,
+                                c.track_id.map(|t| t.0),
+                                c.album_id.map(|a| a.0)
+                            ],
                             |r| r.get(0),
                         )
                         .optional()
@@ -155,6 +162,20 @@ impl Library {
             }
             tx.commit().db()?;
             Ok(inserted)
+        })
+        .await
+    }
+
+    /// 按主键读取单条仍处于 `pending` 状态的候选（供 `accept_candidate` 跨页精准定位）。
+    pub async fn get_pending_candidate(&self, id: i64) -> Result<Option<EnrichCandidateRow>> {
+        let sql = format!(
+            "SELECT {CANDIDATE_COLUMNS} FROM enrich_candidate
+             WHERE id = ?1 AND state = 'pending'"
+        );
+        self.read(move |c| {
+            c.query_row(&sql, params![id], map_candidate_row)
+                .optional()
+                .db()
         })
         .await
     }
@@ -221,7 +242,7 @@ impl Library {
                                FROM track_file tf
                                JOIN source s ON s.id = tf.source_id
                                WHERE tf.track_id = enrich_candidate.track_id
-                                 AND s.kind IN ('local', 'smb', 'webdav', 'nfs', 'sftp')
+                                 AND s.kind IN ('local', 'smb', 'web_dav', 'nfs', 'sftp')
                              ))
                          OR (album_id IS NOT NULL AND EXISTS (
                            SELECT 1
@@ -461,6 +482,30 @@ mod tests {
         assert_eq!(pending[0].album_id, Some(album));
         // 后一条覆盖了前一条的 payload。
         assert_eq!(pending[0].payload_json, "{\"a\":2}");
+
+        // 不同专辑的专辑级候选（track_id 均为 NULL）不得互相覆盖。
+        let album2 = lib
+            .write(|c| {
+                let now = now_ms();
+                c.execute(
+                    "INSERT INTO album (title, title_norm, created_at) VALUES ('七里香', '七里香', ?1)",
+                    params![now],
+                )
+                .db()?;
+                Ok(AlbumId(c.last_insert_rowid()))
+            })
+            .await?;
+        let mut c3 = candidate(None, "artwork", "coverartarchive", "{\"a\":3}");
+        c3.album_id = Some(album2);
+        assert_eq!(lib.insert_enrich_candidates(vec![c3]).await?, 1);
+        let pending2 = lib.list_pending_candidates(10).await?;
+        assert_eq!(pending2.len(), 2);
+        assert_eq!(
+            lib.get_pending_candidate(pending2[1].id)
+                .await?
+                .map(|r| r.album_id),
+            Some(Some(album2))
+        );
 
         // limit 越界是 invalid。
         assert_eq!(

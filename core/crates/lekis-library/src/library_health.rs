@@ -351,7 +351,7 @@ const MISSING_COVER_SQL: &str = "
       FROM track_file tf
       JOIN source s ON s.id = tf.source_id
       WHERE tf.track_id = b.track_id
-        AND s.kind IN ('local', 'smb', 'webdav', 'nfs', 'sftp')
+        AND s.kind IN ('local', 'smb', 'web_dav', 'nfs', 'sftp')
     )
   )
 ";

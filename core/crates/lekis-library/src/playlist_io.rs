@@ -300,7 +300,7 @@ impl Library {
 
             let mut stmt = c
                 .prepare_cached(
-                    "SELECT pi.position_key, t.title, t.artist_line, t.duration_ms,
+                    "SELECT pi.item_uid, t.title, t.artist_line, t.duration_ms,
                             f.path, s.kind, s.root_path, tf.external_id
                      FROM playlist_item pi
                      LEFT JOIN track t ON t.uid = pi.track_uid
@@ -308,14 +308,14 @@ impl Library {
                      LEFT JOIN file f ON f.id = tf.file_id
                      LEFT JOIN source s ON s.id = tf.source_id
                      WHERE pi.playlist_id = ?1
-                     ORDER BY pi.position_key, tf.quality_score DESC, s.priority DESC,
+                     ORDER BY pi.position_key, pi.item_uid, tf.quality_score DESC, s.priority DESC,
                               s.id, tf.file_id",
                 )
                 .db()?;
             let rows = stmt
                 .query_map(params![id.0], |r| {
                     Ok(ExportRow {
-                        position_key: r.get(0)?,
+                        item_uid: r.get(0)?,
                         title: r.get(1)?,
                         artist_line: r.get(2)?,
                         duration_ms: r.get(3)?,
@@ -331,8 +331,9 @@ impl Library {
             let mut seen = std::collections::HashSet::new();
             for row in rows {
                 let row = row.db()?;
-                // 一个条目可能有多个文件（本地 + 服务器），只取排在最前面的那个。
-                if !seen.insert(row.position_key.clone()) {
+                // 一个条目可能有多个文件（本地 + 服务器），只取排在最前面的那个；
+                // 用 item_uid 去重，保留同步合并后可能共享同一 position_key 的并发条目。
+                if !seen.insert(row.item_uid.clone()) {
                     continue;
                 }
                 let Some(path) = row.export_path() else {
@@ -457,7 +458,7 @@ impl Library {
 
             let mut stmt = c
                 .prepare_cached(
-                    "SELECT pi.position_key, t.title, t.artist_line, t.duration_ms,
+                    "SELECT pi.item_uid, t.title, t.artist_line, t.duration_ms,
                             f.path, s.kind, s.root_path, tf.external_id
                      FROM playlist_item pi
                      LEFT JOIN track t ON t.uid = pi.track_uid
@@ -465,14 +466,14 @@ impl Library {
                      LEFT JOIN file f ON f.id = tf.file_id
                      LEFT JOIN source s ON s.id = tf.source_id
                      WHERE pi.playlist_id = ?1
-                     ORDER BY pi.position_key, tf.quality_score DESC, s.priority DESC,
+                     ORDER BY pi.position_key, pi.item_uid, tf.quality_score DESC, s.priority DESC,
                               s.id, tf.file_id",
                 )
                 .db()?;
             let rows = stmt
                 .query_map(params![id.0], |r| {
                     Ok(ExportRow {
-                        position_key: r.get(0)?,
+                        item_uid: r.get(0)?,
                         title: r.get(1)?,
                         artist_line: r.get(2)?,
                         duration_ms: r.get(3)?,
@@ -493,7 +494,7 @@ impl Library {
             let mut seen = std::collections::HashSet::new();
             for row in rows {
                 let row = row.db()?;
-                if !seen.insert(row.position_key.clone()) {
+                if !seen.insert(row.item_uid.clone()) {
                     continue;
                 }
                 let Some(path) = row.export_path() else {
@@ -530,7 +531,7 @@ impl Library {
 }
 
 struct ExportRow {
-    position_key: String,
+    item_uid: String,
     title: Option<String>,
     artist_line: Option<String>,
     duration_ms: Option<i64>,
@@ -1235,6 +1236,45 @@ mod tests {
         lib.set_playlist_rules(smart, Some(&rules)).await?;
         let err = lib.export_playlist_xspf(smart).await.unwrap_err();
         assert_eq!(err.code, lekis_types::ErrorCode::InvalidArgument);
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn export_m3u_and_xspf_preserve_colliding_position_key_items() -> Result<()> {
+        let lib = temp_library("export-colliding-pos")?;
+        let src = local_source(&lib, "/music").await?;
+        add_file(&lib, src, "a.flac", "晴天", "周杰伦").await?;
+        add_file(&lib, src, "b.flac", "以父之名", "周杰伦").await?;
+        let uid_a = track_uid(&lib, "晴天").await?;
+        let uid_b = track_uid(&lib, "以父之名").await?;
+        let pl = lib.create_playlist("并发歌单", None).await?;
+        let pl_uid = lib.get_playlist(pl).await?.uid;
+
+        // 两条来自不同设备并发插入的条目共享同一个 position_key，但 item_uid 不同。
+        lib.apply_playlist_item_from_sync(
+            pl_uid.clone(),
+            "item-1".into(),
+            Some("i".into()),
+            Some(uid_a.0),
+            10,
+        )
+        .await?;
+        lib.apply_playlist_item_from_sync(
+            pl_uid,
+            "item-2".into(),
+            Some("i".into()),
+            Some(uid_b.0),
+            20,
+        )
+        .await?;
+
+        let m3u = lib.export_playlist_m3u(pl).await?;
+        assert!(
+            m3u.contains("晴天") && m3u.contains("以父之名"),
+            "m3u={m3u}"
+        );
+        let xspf = lib.export_playlist_xspf(pl).await?;
+        assert_eq!(xspf.matches("<location>").count(), 2, "xspf={xspf}");
         Ok(())
     }
 }

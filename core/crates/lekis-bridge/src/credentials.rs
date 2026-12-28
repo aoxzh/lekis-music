@@ -88,14 +88,8 @@ impl FileCredentials {
     /// 当前加密方案；文件损坏时记一条警告并从空开始，不让 App 起不来。
     pub(crate) fn open(dir: &Path) -> Self {
         let path = dir.join(FILE_NAME);
-        #[cfg(any(target_os = "macos", target_os = "linux"))]
-        let backend = unix_keyring::UnixBackend::resolve(dir);
-
-        #[cfg(any(target_os = "macos", target_os = "linux"))]
-        let active_scheme = backend.scheme().to_string();
-        #[cfg(not(any(target_os = "macos", target_os = "linux")))]
-        let active_scheme = SCHEME.to_string();
-
+        // 先读磁盘文件再初始化 OS 钥匙串：若磁盘已存在 keyring 加密的密文，
+        // 禁止在钥匙串查找失败（锁屏 / 拒绝授权 / 升级后 ACL 变更）时重建并覆盖主密钥。
         let disk_opt = match std::fs::read(&path) {
             Ok(bytes) => match serde_json::from_slice::<OnDisk>(&bytes) {
                 Ok(disk) => Some(disk),
@@ -106,6 +100,16 @@ impl FileCredentials {
             },
             Err(_) => None,
         };
+
+        #[cfg(any(target_os = "macos", target_os = "linux"))]
+        let allow_create_keyring = should_allow_keyring_create(disk_opt.as_ref(), KEYRING_SCHEME);
+        #[cfg(any(target_os = "macos", target_os = "linux"))]
+        let backend = unix_keyring::UnixBackend::resolve(dir, allow_create_keyring);
+
+        #[cfg(any(target_os = "macos", target_os = "linux"))]
+        let active_scheme = backend.scheme().to_string();
+        #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+        let active_scheme = SCHEME.to_string();
 
         let mut should_persist = false;
         #[cfg(any(target_os = "macos", target_os = "linux"))]
@@ -204,15 +208,7 @@ impl FileCredentials {
             }
             #[cfg(any(target_os = "macos", target_os = "linux"))]
             Some(disk) if disk.scheme == KEYRING_SCHEME && active_scheme == KEYFILE_SCHEME => {
-                tracing::warn!(
-                    target: "bridge",
-                    "OS keyring is currently unavailable/locked; preserving existing keyring-encrypted credentials without downgrading"
-                );
-                StoreState {
-                    scheme: disk.scheme,
-                    entries: disk.entries,
-                    locked: true,
-                }
+                locked_state_for_unavailable_keyring(disk)
             }
             Some(disk) => {
                 tracing::warn!(target: "bridge", scheme = %disk.scheme, "credential store scheme mismatch, ignoring stored secrets");
@@ -467,6 +463,37 @@ mod aead_envelope {
     }
 }
 
+/// 判断当前是否允许在 OS 钥匙串中创建全新的主密钥。
+///
+/// 若磁盘上已经存在由 `KEYRING_SCHEME` 加密且非空的凭据文件，则绝对不允许在查找失败时
+/// 生成新密钥并覆盖旧主密钥（否则现有密文将永久无法解密）。
+#[cfg_attr(
+    not(any(target_os = "macos", target_os = "linux", test)),
+    allow(dead_code)
+)]
+fn should_allow_keyring_create(disk: Option<&OnDisk>, keyring_scheme: &str) -> bool {
+    !disk.is_some_and(|d| d.scheme == keyring_scheme && !d.entries.is_empty())
+}
+
+/// 当磁盘凭据由 `KEYRING_SCHEME` 加密、但当前只能降级到 `KEYFILE_SCHEME` 时的状态构造。
+///
+/// 保持 `locked = true` 且保留原密文不被覆盖。
+#[cfg_attr(
+    not(any(target_os = "macos", target_os = "linux", test)),
+    allow(dead_code)
+)]
+fn locked_state_for_unavailable_keyring(disk: OnDisk) -> StoreState {
+    tracing::warn!(
+        target: "bridge",
+        "OS keyring is currently unavailable/locked; preserving existing keyring-encrypted credentials without downgrading"
+    );
+    StoreState {
+        scheme: disk.scheme,
+        entries: disk.entries,
+        locked: true,
+    }
+}
+
 /// macOS Keychain / Linux Secret Service 主密钥管理（写入一律走 stdin 管道，不落命令行参数）。
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 mod unix_keyring {
@@ -487,8 +514,8 @@ mod unix_keyring {
     }
 
     impl UnixBackend {
-        pub(super) fn resolve(dir: &Path) -> Self {
-            match load_or_create_os_key() {
+        pub(super) fn resolve(dir: &Path, allow_create_keyring: bool) -> Self {
+            match load_or_create_os_key(allow_create_keyring) {
                 Ok(key) => Self {
                     scheme: KEYRING_SCHEME,
                     key,
@@ -618,7 +645,10 @@ mod unix_keyring {
     }
 
     #[cfg(target_os = "macos")]
-    fn load_or_create_os_key() -> std::result::Result<[u8; 32], String> {
+    fn load_or_create_os_key(allow_create: bool) -> std::result::Result<[u8; 32], String> {
+        /// `security find-generic-password` 在条目确实不存在时的退出码（`errSecItemNotFound`）。
+        const ERR_SEC_ITEM_NOT_FOUND: i32 = 44;
+
         // 读取：不传密钥参数，直接从 stdout 获取。
         let out = Command::new("/usr/bin/security")
             .args(["find-generic-password", "-s", SERVICE, "-a", ACCOUNT, "-w"])
@@ -628,11 +658,19 @@ mod unix_keyring {
             .map_err(|e| format!("spawn security: {e}"))?;
         if out.status.success() {
             let text = String::from_utf8_lossy(&out.stdout);
-            if let Some(key) = decode_key_b64(&text) {
-                return Ok(key);
-            }
+            return decode_key_b64(&text)
+                .ok_or_else(|| "macOS Keychain returned invalid master key".to_string());
         }
-        // 写入：通过 `security -i` 交互式 stdin 管道传入，避免密钥出现在 `ps` 命令行参数中。
+        // 仅当条目明确不存在（exit 44）且磁盘上没有已有 keyring 密文时才允许创建新主密钥；
+        // 锁屏、拒绝弹窗或升级后 ACL 变更等瞬态失败绝不覆盖已有主密钥。
+        if !allow_create || out.status.code() != Some(ERR_SEC_ITEM_NOT_FOUND) {
+            return Err(format!(
+                "macOS Keychain lookup failed (exit={:?}, allow_create={allow_create}): {}",
+                out.status.code(),
+                String::from_utf8_lossy(&out.stderr).trim()
+            ));
+        }
+        // 写入：通过 `security -i` 交互式 stdin 管道传入，且不传 `-U`，禁止覆盖已有条目。
         let key = aead_envelope::generate_key().map_err(|e| e.to_string())?;
         let encoded = base64::engine::general_purpose::STANDARD.encode(key);
         let mut child = Command::new("/usr/bin/security")
@@ -644,7 +682,7 @@ mod unix_keyring {
             .map_err(|e| format!("spawn security -i: {e}"))?;
         if let Some(mut stdin) = child.stdin.take() {
             let cmd = format!(
-                "add-generic-password -U -s {SERVICE} -a {ACCOUNT} -l \"Lekis Music Master Credential Key\" -w \"{encoded}\"\n"
+                "add-generic-password -s {SERVICE} -a {ACCOUNT} -l \"Lekis Music Master Credential Key\" -w \"{encoded}\"\n"
             );
             stdin
                 .write_all(cmd.as_bytes())
@@ -675,29 +713,77 @@ mod unix_keyring {
     }
 
     #[cfg(target_os = "linux")]
-    fn load_or_create_os_key() -> std::result::Result<[u8; 32], String> {
-        if std::env::var_os("DBUS_SESSION_BUS_ADDRESS").is_none() {
-            return Err("DBUS_SESSION_BUS_ADDRESS is not set".into());
-        }
-        if let Ok(key) = load_or_create_secret_tool() {
-            return Ok(key);
-        }
-        load_or_create_kwallet()
+    enum LinuxKeyringLookup {
+        Found([u8; 32]),
+        NotFound,
+        Error(String),
     }
 
     #[cfg(target_os = "linux")]
-    fn load_or_create_secret_tool() -> std::result::Result<[u8; 32], String> {
-        let out = Command::new("secret-tool")
+    fn load_or_create_os_key(allow_create: bool) -> std::result::Result<[u8; 32], String> {
+        if std::env::var_os("DBUS_SESSION_BUS_ADDRESS").is_none() {
+            return Err("DBUS_SESSION_BUS_ADDRESS is not set".into());
+        }
+        let st = lookup_secret_tool();
+        if let LinuxKeyringLookup::Found(key) = st {
+            return Ok(key);
+        }
+        let kw = lookup_kwallet();
+        if let LinuxKeyringLookup::Found(key) = kw {
+            return Ok(key);
+        }
+        if !allow_create {
+            return Err(
+                "OS keyring lookup failed while keyring-encrypted credentials exist; refusing to regenerate master key"
+                    .into(),
+            );
+        }
+        if matches!(st, LinuxKeyringLookup::NotFound) {
+            if let Ok(key) = store_secret_tool() {
+                return Ok(key);
+            }
+        }
+        if matches!(kw, LinuxKeyringLookup::NotFound) {
+            return store_kwallet();
+        }
+        let reason = match (st, kw) {
+            (LinuxKeyringLookup::Error(e), _) | (_, LinuxKeyringLookup::Error(e)) => e,
+            _ => "no Linux keyring backend accepted master key creation".to_string(),
+        };
+        Err(reason)
+    }
+
+    #[cfg(target_os = "linux")]
+    fn lookup_secret_tool() -> LinuxKeyringLookup {
+        let out = match Command::new("secret-tool")
             .args(["lookup", "application", SERVICE, "key", ACCOUNT])
             .stdin(Stdio::null())
             .stderr(Stdio::piped())
             .output()
-            .map_err(|e| format!("secret-tool lookup: {e}"))?;
+        {
+            Ok(o) => o,
+            Err(e) => return LinuxKeyringLookup::Error(format!("secret-tool lookup: {e}")),
+        };
         if out.status.success() {
-            if let Some(key) = decode_key_b64(&String::from_utf8_lossy(&out.stdout)) {
-                return Ok(key);
-            }
+            return match decode_key_b64(&String::from_utf8_lossy(&out.stdout)) {
+                Some(key) => LinuxKeyringLookup::Found(key),
+                None => LinuxKeyringLookup::Error("secret-tool returned invalid master key".into()),
+            };
         }
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        if out.status.code() == Some(1) && out.stdout.is_empty() && stderr.trim().is_empty() {
+            LinuxKeyringLookup::NotFound
+        } else {
+            LinuxKeyringLookup::Error(format!(
+                "secret-tool lookup failed (exit={:?}): {}",
+                out.status.code(),
+                stderr.trim()
+            ))
+        }
+    }
+
+    #[cfg(target_os = "linux")]
+    fn store_secret_tool() -> std::result::Result<[u8; 32], String> {
         let key = aead_envelope::generate_key().map_err(|e| e.to_string())?;
         let encoded = base64::engine::general_purpose::STANDARD.encode(key);
         let mut child = Command::new("secret-tool")
@@ -733,18 +819,40 @@ mod unix_keyring {
     }
 
     #[cfg(target_os = "linux")]
-    fn load_or_create_kwallet() -> std::result::Result<[u8; 32], String> {
-        let out = Command::new("kwallet-query")
+    fn lookup_kwallet() -> LinuxKeyringLookup {
+        let out = match Command::new("kwallet-query")
             .args(["-f", SERVICE, "-r", ACCOUNT, "kdewallet"])
             .stdin(Stdio::null())
             .stderr(Stdio::piped())
             .output()
-            .map_err(|e| format!("kwallet-query read: {e}"))?;
+        {
+            Ok(o) => o,
+            Err(e) => return LinuxKeyringLookup::Error(format!("kwallet-query read: {e}")),
+        };
         if out.status.success() {
-            if let Some(key) = decode_key_b64(&String::from_utf8_lossy(&out.stdout)) {
-                return Ok(key);
-            }
+            return match decode_key_b64(&String::from_utf8_lossy(&out.stdout)) {
+                Some(key) => LinuxKeyringLookup::Found(key),
+                None => {
+                    LinuxKeyringLookup::Error("kwallet-query returned invalid master key".into())
+                }
+            };
         }
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        if stderr.contains("Failed to read entry")
+            || (out.status.code() == Some(1) && stderr.trim().is_empty())
+        {
+            LinuxKeyringLookup::NotFound
+        } else {
+            LinuxKeyringLookup::Error(format!(
+                "kwallet-query read failed (exit={:?}): {}",
+                out.status.code(),
+                stderr.trim()
+            ))
+        }
+    }
+
+    #[cfg(target_os = "linux")]
+    fn store_kwallet() -> std::result::Result<[u8; 32], String> {
         let key = aead_envelope::generate_key().map_err(|e| e.to_string())?;
         let encoded = base64::engine::general_purpose::STANDARD.encode(key);
         let mut child = Command::new("kwallet-query")
@@ -1165,5 +1273,35 @@ mod tests {
         tampered[last] ^= 0x01;
         assert!(aead_envelope::decrypt(&key_a, &tampered).is_err());
         assert!(aead_envelope::decrypt(&key_a, &[0u8; 8]).is_err());
+    }
+
+    #[test]
+    fn existing_keyring_entries_forbid_key_regeneration_and_enter_locked_state() {
+        const TEST_KEYRING_SCHEME: &str = "macos-keychain-aes-gcm-v1";
+        let mut entries = BTreeMap::new();
+        entries.insert("smb.nas".to_string(), "ciphertext-payload".to_string());
+        let disk = OnDisk {
+            version: 1,
+            scheme: TEST_KEYRING_SCHEME.to_string(),
+            entries: entries.clone(),
+        };
+        assert!(
+            !should_allow_keyring_create(Some(&disk), TEST_KEYRING_SCHEME),
+            "existing keyring-encrypted store must forbid master key regeneration"
+        );
+        assert!(should_allow_keyring_create(None, TEST_KEYRING_SCHEME));
+        assert!(should_allow_keyring_create(
+            Some(&OnDisk {
+                version: 1,
+                scheme: TEST_KEYRING_SCHEME.to_string(),
+                entries: BTreeMap::new(),
+            }),
+            TEST_KEYRING_SCHEME
+        ));
+
+        let locked = locked_state_for_unavailable_keyring(disk);
+        assert!(locked.locked);
+        assert_eq!(locked.scheme, TEST_KEYRING_SCHEME);
+        assert_eq!(locked.entries, entries);
     }
 }

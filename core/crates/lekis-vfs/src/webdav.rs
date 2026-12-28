@@ -55,6 +55,7 @@ struct DigestChallenge {
     qop: Option<String>,
     opaque: Option<String>,
     algorithm: Option<String>,
+    stale: bool,
 }
 
 /// WebDAV 文件系统。
@@ -124,11 +125,10 @@ impl WebDavVfs {
         let rb = self.apply_auth(build(), challenge.as_ref(), method, url);
         let resp = rb.send().await.map_err(net_err)?;
 
-        if resp.status() != StatusCode::UNAUTHORIZED || !self.has_credentials || challenge.is_some()
-        {
+        if resp.status() != StatusCode::UNAUTHORIZED || !self.has_credentials {
             return Ok(resp);
         }
-        // 第一次 401：看服务器是不是想要 Digest。
+        // 首次 401 切 Digest，或 Digest nonce 轮换（stale=true / 新 nonce）时重置 nc=1 重试一次。
         let Some(fresh) = resp
             .headers()
             .get("www-authenticate")
@@ -137,11 +137,20 @@ impl WebDavVfs {
         else {
             return Ok(resp);
         };
+        let should_retry = match &challenge {
+            None => true,
+            Some(old) => fresh.stale || old.nonce != fresh.nonce,
+        };
+        if !should_retry {
+            return Ok(resp);
+        }
         tracing::debug!(
             target: "vfs::webdav",
             realm = %fresh.realm,
-            "服务器要求 Digest 认证，重试请求"
+            stale = fresh.stale,
+            "服务器要求 Digest 认证或刷新 nonce，重置 nc 并重试请求"
         );
+        self.nc.store(1, Ordering::Relaxed);
         let rb = self.apply_auth(build(), Some(&fresh), method, url);
         let resp = rb.send().await.map_err(net_err)?;
         if resp.status() != StatusCode::UNAUTHORIZED {
@@ -757,6 +766,7 @@ fn parse_digest_challenge(raw: &str) -> Option<DigestChallenge> {
             "qop" => challenge.qop = Some(value),
             "opaque" => challenge.opaque = Some(value),
             "algorithm" => challenge.algorithm = Some(value),
+            "stale" => challenge.stale = value.eq_ignore_ascii_case("true"),
             _ => {}
         }
     }
@@ -1063,6 +1073,7 @@ mod tests {
             qop: Some("auth".to_string()),
             opaque: Some("5ccc069c403ebaf9f0171e9517f40e41".to_string()),
             algorithm: Some("MD5".to_string()),
+            stale: false,
         };
         let header = digest_authorization(
             "Mufasa",
@@ -1120,5 +1131,63 @@ mod tests {
             status_err(StatusCode::BAD_GATEWAY, "GET").code,
             ErrorCode::Network
         );
+    }
+
+    #[test]
+    fn digest_challenge_parses_stale_flag() {
+        let ch =
+            parse_digest_challenge(r#"Digest realm="NAS", nonce="n2", qop="auth", stale=true"#)
+                .expect("parse stale challenge");
+        assert_eq!(ch.nonce, "n2");
+        assert!(ch.stale);
+    }
+
+    #[tokio::test]
+    async fn digest_rotates_nonce_on_stale_401() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        use tokio::net::TcpListener;
+
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            for step in 1..=2 {
+                let (mut stream, _) = listener.accept().await.unwrap();
+                let mut buf = [0u8; 4096];
+                let n = stream.read(&mut buf).await.unwrap();
+                let req = String::from_utf8_lossy(&buf[..n]);
+                let resp = if step == 1 {
+                    assert!(req.contains("nonce=\"nonce1\""), "req1={req}");
+                    "HTTP/1.1 401 Unauthorized\r\nWWW-Authenticate: Digest realm=\"NAS\", nonce=\"nonce2\", qop=\"auth\", stale=true\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                } else {
+                    assert!(req.contains("nonce=\"nonce2\""), "req2={req}");
+                    assert!(req.contains("nc=00000001"), "req2 must reset nc=1: {req}");
+                    "HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok"
+                };
+                stream.write_all(resp.as_bytes()).await.unwrap();
+            }
+        });
+
+        let vfs = WebDavVfs::new(&format!("http://alice:pw@{addr}/dav"), None).unwrap();
+        *vfs.digest.lock().await = Some(DigestChallenge {
+            realm: "NAS".to_string(),
+            nonce: "nonce1".to_string(),
+            qop: Some("auth".to_string()),
+            opaque: None,
+            algorithm: Some("MD5".to_string()),
+            stale: false,
+        });
+        vfs.nc.store(9, Ordering::Relaxed);
+        let resp = vfs
+            .send("GET", &format!("http://{addr}/dav/a.flac"), || {
+                vfs.client.get(format!("http://{addr}/dav/a.flac"))
+            })
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), StatusCode::OK);
+        assert_eq!(
+            vfs.digest.lock().await.as_ref().map(|d| d.nonce.as_str()),
+            Some("nonce2")
+        );
+        server.await.unwrap();
     }
 }

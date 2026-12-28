@@ -471,16 +471,30 @@ pub fn parse_spotify_csv(content: &str, fallback_name: &str) -> Result<Vec<Exter
         .into_iter()
         .map(|h| h.trim().to_ascii_lowercase())
         .collect();
-    let col = |names: &[&str]| -> Option<usize> {
+    let col = |exact: &[&str], contains: &[&str]| -> Option<usize> {
         header
             .iter()
-            .position(|h| names.iter().any(|n| h == n || h.contains(n)))
+            .position(|h| exact.iter().any(|n| h == n))
+            .or_else(|| {
+                header
+                    .iter()
+                    .position(|h| contains.iter().any(|n| h.contains(n)))
+            })
     };
-    let title_col = col(&["track name", "song", "title", "name"])
-        .ok_or_else(|| LekisError::invalid("CSV 缺少曲名列（Track Name / Title）"))?;
-    let artist_col = col(&["artist name(s)", "artist name", "artist"]);
-    let album_col = col(&["album name", "album"]);
-    let duration_col = col(&["duration (ms)", "duration_ms", "duration"]);
+    let title_col = col(
+        &["track name", "song name", "song", "title", "name"],
+        &["track name", "song name", "track title", "title"],
+    )
+    .ok_or_else(|| LekisError::invalid("CSV 缺少曲名列（Track Name / Title）"))?;
+    let artist_col = col(
+        &["artist name(s)", "artist name", "artist", "artists"],
+        &["artist name", "artist"],
+    );
+    let album_col = col(&["album name", "album"], &["album name", "album"]);
+    let duration_col = col(
+        &["duration (ms)", "duration_ms", "duration"],
+        &["duration (ms)", "duration_ms", "duration"],
+    );
 
     let mut tracks = Vec::new();
     for row in rows {
@@ -832,6 +846,12 @@ mod tests {
             .await?;
         assert_eq!(csv_reports[0].matched, 1);
         assert_eq!(csv_reports[0].total, 1);
+
+        // 表头中 `Playlist Name` / `Artist Name(s)` 出现在 `Track Name` 之前时，绝不能误匹配裸 `"name"` 子串。
+        let reordered_csv = "Playlist Name,Artist Name(s),Track Name,Album Name\n\"My List\",\"Queen\",\"Bohemian Rhapsody\",\"A Night at the Opera\"\n";
+        let parsed = parse_spotify_csv(reordered_csv, "Fallback")?;
+        assert_eq!(parsed[0].tracks[0].title, "Bohemian Rhapsody");
+        assert_eq!(parsed[0].tracks[0].artist, "Queen");
         Ok(())
     }
 }

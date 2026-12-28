@@ -386,12 +386,18 @@ impl PlaybackService {
         if !is_empty {
             self.ensure_not_spatial_member()?;
         }
+        let smart_ids =
+            if !is_empty && self.services.engine.snapshot().shuffle == ShuffleMode::Smart {
+                Some(tracks.clone())
+            } else {
+                None
+            };
         self.services.engine.send(EngineCommand::SetQueue {
             tracks,
             start: start as usize,
         })?;
-        if !is_empty && self.services.engine.snapshot().shuffle == ShuffleMode::Smart {
-            self.refresh_smart_shuffle_hints();
+        if let Some(ids) = smart_ids {
+            self.refresh_smart_shuffle_hints_for(ids);
         }
         Ok(())
     }
@@ -410,9 +416,17 @@ impl PlaybackService {
         let (tracks, start) = queue_from_rows(rows, start_index as usize)
             .ok_or_else(|| LekisError::invalid("nothing playable in this context"))?;
         let len = tracks.len() as u32;
+        let smart_ids = if self.services.engine.snapshot().shuffle == ShuffleMode::Smart {
+            Some(tracks.clone())
+        } else {
+            None
+        };
         self.services
             .engine
             .send(EngineCommand::SetQueue { tracks, start })?;
+        if let Some(ids) = smart_ids {
+            self.refresh_smart_shuffle_hints_for(ids);
+        }
         Ok(len)
     }
 
@@ -671,7 +685,15 @@ impl PlaybackService {
         if snap.queue.is_empty() {
             return;
         }
-        let ids: Vec<TrackId> = snap.queue.iter().copied().collect();
+        self.refresh_smart_shuffle_hints_for(snap.queue.iter().copied().collect());
+    }
+
+    /// 异步收集指定曲目列表的艺人信息与红心/评分偏好，直接喂给播放引擎做智能随机打散，
+    /// 避免刚发送异步 `SetQueue` 后立即读取旧 `engine.snapshot().queue` 产生的竞态。
+    fn refresh_smart_shuffle_hints_for(&self, ids: Vec<TrackId>) {
+        if ids.is_empty() {
+            return;
+        }
         let s = self.services.clone();
         self.handle.spawn(async move {
             let mut hints = std::collections::HashMap::with_capacity(ids.len());

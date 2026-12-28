@@ -214,14 +214,16 @@ pub fn read_cover_art(path: &VfsPath, data: &PartialFile) -> Result<Option<Vec<u
     Ok(None)
 }
 
-/// 读内嵌歌词（ID3 USLT / Vorbis LYRICS / MP4 ©lyr）。没有时返回 `None`。
+/// 读内嵌歌词（ID3 USLT / Vorbis LYRICS / UNSYNCEDLYRICS / MP4 ©lyr）。没有时返回 `None`。
 pub fn read_lyrics(path: &VfsPath, data: &PartialFile) -> Result<Option<String>> {
     let tagged = read_tagged_file(path, data, false)?;
     for tag in tagged.tags() {
-        if let Some(text) = tag.get_string(ItemKey::Lyrics) {
-            let text = text.trim();
-            if !text.is_empty() {
-                return Ok(Some(text.to_string()));
+        for key in [ItemKey::Lyrics, ItemKey::UnsyncLyrics] {
+            if let Some(text) = tag.get_string(key) {
+                let text = text.trim();
+                if !text.is_empty() {
+                    return Ok(Some(text.to_string()));
+                }
             }
         }
     }
@@ -375,9 +377,9 @@ impl View<'_> {
         }
         // 离头近就扩头部，否则扩尾部（WAV / MP4 的元数据常在音频数据之后）。
         if at < self.data.size / 2 {
-            want.head = want.head.max(end + AUDIO_SLACK);
+            want.head = want.head.max(end.saturating_add(AUDIO_SLACK));
         } else {
-            want.tail = want.tail.max(self.data.size - at);
+            want.tail = want.tail.max(self.data.size.saturating_sub(at));
         }
     }
 }
@@ -399,15 +401,21 @@ fn read_u32(b: &[u8], endian: Endian) -> u64 {
 /// FLAC：`fLaC` 之后一串 metadata block，每块 4 字节头（最后一块的标志位 + 24 位长度）。
 fn walk_flac(view: &View<'_>, mut pos: u64, want: &mut WantedWindow) {
     for _ in 0..128 {
+        let Some(hdr_end) = pos.checked_add(4) else {
+            return;
+        };
         let Some(block) = view.bytes(pos, 4) else {
             // 下一个块头还没读到：先扩到这里，调用方会再来一轮。
-            view.need(pos, pos + 4, want);
+            view.need(pos, hdr_end, want);
             return;
         };
         let last = block[0] & 0x80 != 0;
         let len = (u64::from(block[1]) << 16) | (u64::from(block[2]) << 8) | u64::from(block[3]);
-        view.need(pos, pos + 4 + len, want);
-        pos += 4 + len;
+        let Some(end) = hdr_end.checked_add(len) else {
+            return;
+        };
+        view.need(pos, end, want);
+        pos = end;
         if last {
             return;
         }
@@ -425,17 +433,29 @@ fn walk_chunks(
 ) {
     let size = view.data.size;
     for _ in 0..64 {
-        if pos + 8 > size {
+        let Some(hdr_end) = pos.checked_add(8) else {
+            return;
+        };
+        if hdr_end > size {
             return;
         }
         let Some(header) = view.bytes(pos, 8) else {
-            view.need(pos, pos + 8, want);
+            view.need(pos, hdr_end, want);
             return;
         };
         let len = read_u32(&header[4..8], endian);
-        let end = (pos + 8 + len + (len & 1)).min(size);
+        let Some(end) = hdr_end
+            .checked_add(len)
+            .and_then(|v| v.checked_add(len & 1))
+        else {
+            return;
+        };
+        let end = end.min(size);
         if &header[..4] != audio {
             view.need(pos, end, want);
+        }
+        if end <= pos {
+            return;
         }
         pos = end;
     }
@@ -446,32 +466,47 @@ fn walk_chunks(
 fn walk_mp4(view: &View<'_>, mut pos: u64, want: &mut WantedWindow) {
     let size = view.data.size;
     for _ in 0..64 {
-        if pos + 8 > size {
+        let Some(hdr_end) = pos.checked_add(8) else {
+            return;
+        };
+        if hdr_end > size {
             return;
         }
         let Some(header) = view.bytes(pos, 8) else {
-            view.need(pos, pos + 8, want);
+            view.need(pos, hdr_end, want);
             return;
         };
         let mut len = read_u32(&header[..4], Endian::Big);
         let is_mdat = &header[4..8] == b"mdat";
         if len == 1 {
-            let Some(ext) = view.bytes(pos + 8, 8) else {
-                view.need(pos, pos + 16, want);
+            let Some(ext_end) = hdr_end.checked_add(8) else {
+                return;
+            };
+            let Some(ext) = view.bytes(hdr_end, 8) else {
+                view.need(pos, ext_end, want);
                 return;
             };
             len = u64::from_be_bytes([
                 ext[0], ext[1], ext[2], ext[3], ext[4], ext[5], ext[6], ext[7],
             ]);
+            if len < 16 {
+                return;
+            }
         } else if len == 0 {
-            len = size - pos;
+            len = size.saturating_sub(pos);
         }
         if len < 8 {
             return;
         }
-        let end = (pos + len).min(size);
+        let Some(end) = pos.checked_add(len) else {
+            return;
+        };
+        let end = end.min(size);
         if !is_mdat {
             view.need(pos, end, want);
+        }
+        if end <= pos {
+            return;
         }
         pos = end;
     }

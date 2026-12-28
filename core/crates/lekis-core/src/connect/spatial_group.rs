@@ -759,9 +759,10 @@ pub(crate) async fn start_or_update_group(
         }
     }
 
-    // 同步路由器里的主机配置与远端槽位。
+    // 同步路由器里的主机配置与远端槽位（先保存旧状态，若后续远端握手/推流部分失败则完整回滚）。
+    let was_active = s.connect.spatial.tap.active.load(Ordering::Acquire);
     let mut newly_created_tokens: HashMap<String, String> = HashMap::new();
-    {
+    let (prev_host_included, prev_host_delay_ms, prev_host_extractor) = {
         let mut router = s
             .connect
             .spatial
@@ -769,20 +770,15 @@ pub(crate) async fn start_or_update_group(
             .router
             .lock()
             .map_err(|_| LekisError::internal("spatial router poisoned"))?;
+        let sr = router.last_sample_rate;
+        let prev_included = router.host_included;
+        let prev_delay = router.host_delay_ms;
+        let prev_extractor = std::mem::replace(
+            &mut router.host_extractor,
+            SpatialChannelExtractor::new(sr, host_cfg),
+        );
         router.host_included = host_included;
         router.host_delay_ms = host_delay_ms;
-        router.host_extractor.set_config(host_cfg);
-
-        // 移除不在新列表中的远端槽位（同时中止其推流任务）。
-        router.remotes.retain_mut(|slot| {
-            let keep = new_remote_ids.contains(&slot.device_id);
-            if !keep {
-                if let Some(task) = slot.push_task.take() {
-                    task.abort();
-                }
-            }
-            keep
-        });
 
         for (cfg, _, _, _) in &remote_updates {
             let ch_cfg = SpatialChannelConfig {
@@ -802,7 +798,6 @@ pub(crate) async fn start_or_update_group(
             } else {
                 let token = crypto::random_hex(16)?;
                 let (tx, rx) = mpsc::channel(MEMBER_QUEUE_CAP);
-                let sr = router.last_sample_rate;
                 newly_created_tokens.insert(cfg.device_id.clone(), token.clone());
                 router.remotes.push(RemoteStreamSlot {
                     device_id: cfg.device_id.clone(),
@@ -820,7 +815,8 @@ pub(crate) async fn start_or_update_group(
                 });
             }
         }
-    }
+        (prev_included, prev_delay, prev_extractor)
+    };
 
     // 先激活 Tap，确保从设备连上立刻有流可读；并切共享模式兼容独占比特完美。
     s.connect.spatial.tap.set_active(true);
@@ -830,8 +826,17 @@ pub(crate) async fn start_or_update_group(
 
     // 逐台远端设备做时钟测距、下发 Join / Update，并采用主控直推模式建流（彻底避开反向建连/Tailscale/防火墙问题）。
     let mut clock_stats = HashMap::new();
+    let mut newly_joined_peers: Vec<String> = Vec::new();
+    let mut join_err: Option<LekisError> = None;
+
     for (cfg, _, _, already_joined) in &remote_updates {
-        let session = session_for(&s, &cfg.device_id).await?;
+        let session = match session_for(&s, &cfg.device_id).await {
+            Ok(sess) => sess,
+            Err(e) => {
+                join_err = Some(e);
+                break;
+            }
+        };
         let (offset_us, rtt_ms, rtt_us) = measure_clock_offset(&session).await.unwrap_or((0, 0, 0));
         clock_stats.insert(cfg.device_id.clone(), (offset_us, rtt_ms, rtt_us));
 
@@ -845,7 +850,7 @@ pub(crate) async fn start_or_update_group(
                 .map(|r| r.last_sample_rate)
                 .unwrap_or(48_000);
             let channels = lekis_playback::SpatialRole::from(cfg.role).output_channels();
-            session
+            if let Err(e) = session
                 .request(Request::JoinSpatialGroup {
                     group_id: group_id.clone(),
                     host_name: local_name.clone(),
@@ -861,22 +866,23 @@ pub(crate) async fn start_or_update_group(
                     now_playing_title: now_title.clone(),
                     now_playing_artist: now_artist.clone(),
                 })
-                .await?;
+                .await
+            {
+                join_err = Some(e);
+                break;
+            }
+            newly_joined_peers.push(cfg.device_id.clone());
 
             // 主控端沿同一条已验证可达的 `(peer_host, peer_port)` 主动推流到从设备的 `PUT /spatial-in/<token>`。
-            let (peer_host, peer_port) = s
-                .connect
-                .device_addr(&cfg.device_id)
-                .ok_or_else(|| LekisError::not_found("spatial peer address not found"))?;
+            let Some((peer_host, peer_port)) = s.connect.device_addr(&cfg.device_id) else {
+                join_err = Some(LekisError::not_found("spatial peer address not found"));
+                break;
+            };
             let push_socket = match connect_host_push_stream(&peer_host, peer_port, token).await {
                 Ok(sock) => sock,
                 Err(e) => {
-                    let _ = session
-                        .request(Request::LeaveSpatialGroup {
-                            group_id: group_id.clone(),
-                        })
-                        .await;
-                    return Err(e);
+                    join_err = Some(e);
+                    break;
                 }
             };
             if let Some((dev_id, rx, connected)) = s.connect.spatial.tap.take_stream_receiver(token)
@@ -894,7 +900,7 @@ pub(crate) async fn start_or_update_group(
                 s.connect.spatial.tap.set_push_task(token, handle);
             }
         } else if *already_joined {
-            session
+            if let Err(e) = session
                 .request(Request::UpdateSpatialMember {
                     group_id: group_id.clone(),
                     role: cfg.role,
@@ -905,8 +911,60 @@ pub(crate) async fn start_or_update_group(
                     now_playing_title: now_title.clone(),
                     now_playing_artist: now_artist.clone(),
                 })
-                .await?;
+                .await
+            {
+                join_err = Some(e);
+                break;
+            }
         }
+    }
+
+    if let Some(err) = join_err {
+        // 发生部分失败：通知已加入的新远端退出、中止已启动的推流任务、恢复路由器状态，
+        // 若原先未处于空间声场激活态则关闭 Tap 并刷新输出模式，避免宿主机被永久静音。
+        for peer_id in &newly_joined_peers {
+            if let Ok(session) = session_for(&s, peer_id).await {
+                let _ = session
+                    .request(Request::LeaveSpatialGroup {
+                        group_id: group_id.clone(),
+                    })
+                    .await;
+            }
+        }
+        let created_tokens: std::collections::HashSet<&str> =
+            newly_created_tokens.values().map(String::as_str).collect();
+        if let Ok(mut router) = s.connect.spatial.tap.router.lock() {
+            router.remotes.retain_mut(|slot| {
+                let is_new = created_tokens.contains(slot.token.as_str());
+                if is_new {
+                    if let Some(task) = slot.push_task.take() {
+                        task.abort();
+                    }
+                }
+                !is_new
+            });
+            router.host_included = prev_host_included;
+            router.host_delay_ms = prev_host_delay_ms;
+            router.host_extractor = prev_host_extractor;
+        }
+        if !was_active {
+            s.connect.spatial.tap.set_active(false);
+            let _ = s.engine.send(EngineCommand::RefreshOutputMode);
+        }
+        return Err(err);
+    }
+
+    // 全部新成员握手成功后，再移除不在新列表中的旧远端槽位（同时中止其推流任务）。
+    if let Ok(mut router) = s.connect.spatial.tap.router.lock() {
+        router.remotes.retain_mut(|slot| {
+            let keep = new_remote_ids.contains(&slot.device_id);
+            if !keep {
+                if let Some(task) = slot.push_task.take() {
+                    task.abort();
+                }
+            }
+            keep
+        });
     }
 
     // 启动（或重启）后台周期时钟同步任务。

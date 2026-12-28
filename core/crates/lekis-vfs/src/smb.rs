@@ -404,12 +404,12 @@ impl Vfs for SmbVfs {
             .await?;
         let mut out = Vec::with_capacity(entries.len());
         for entry in entries {
-            // `.` / `..` 由服务器返回时会话层已过滤；再兜一层。
-            if entry.name == "." || entry.name == ".." || entry.name.is_empty() {
+            // 跳过 `.` / `..` / 空名或包含路径分隔符的异常远程条目。
+            let Some(path) = dir.try_join(&entry.name) else {
                 continue;
-            }
+            };
             out.push(DirEntry {
-                path: dir.join(&entry.name),
+                path,
                 meta: FileMeta {
                     kind: if entry.is_directory {
                         EntryKind::Dir

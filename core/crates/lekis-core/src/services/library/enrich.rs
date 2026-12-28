@@ -581,13 +581,10 @@ impl LibraryService {
     pub async fn accept_candidate(&self, id: i64) -> Result<()> {
         let s = self.services.clone();
         self.run(async move {
-            let pending = s
+            let row = s
                 .library
-                .list_pending_candidates(TrackQuery::MAX_LIMIT)
-                .await?;
-            let row = pending
-                .into_iter()
-                .find(|r| r.id == id)
+                .get_pending_candidate(id)
+                .await?
                 .ok_or_else(|| LekisError::not_found(format!("enrich candidate {id}")))?;
             s.enrich.apply_candidate(&s.library, &row).await?;
             // 封面类候选在 apply_candidate 落盘后已被 dismiss_stale_artwork_candidates 清理，
@@ -629,37 +626,57 @@ impl LibraryService {
     /// 全部接受。
     pub async fn accept_all_candidates(&self) -> Result<u64> {
         let s = self.services.clone();
-        let n = self
+        let (applied, remaining) = self
             .run(async move {
-                // 逐条应用内容再改状态，否则 accepted 了但数据没写进去。
-                let pending = s
-                    .library
-                    .list_pending_candidates(TrackQuery::MAX_LIMIT)
-                    .await?;
+                // 逐条应用内容再改状态，循环翻页处理超过单页上限的候选；
+                // 封面候选在 apply_candidate 落盘后会被 dismiss_stale_artwork_candidates 自动归档，
+                // 因此忽略 accept_candidate 返回的 NotFound，避免中断批量接受。
                 let mut applied = 0u64;
-                for row in &pending {
-                    if s.enrich.apply_candidate(&s.library, row).await.is_ok() {
-                        s.library.accept_candidate(row.id).await?;
-                        if let Err(error) = sidecars::persist_for_candidate(&s, row).await {
-                            tracing::debug!(
-                                target: "lekis_core::enrich",
-                                code = %error.code.as_str(),
-                                "persisting accepted candidate sidecars failed"
-                            );
+                let mut skipped_ids = std::collections::HashSet::new();
+                loop {
+                    let pending = s
+                        .library
+                        .list_pending_candidates(TrackQuery::MAX_LIMIT)
+                        .await?;
+                    let mut progressed = false;
+                    for row in &pending {
+                        if skipped_ids.contains(&row.id) {
+                            continue;
                         }
-                        applied += 1;
+                        if s.enrich.apply_candidate(&s.library, row).await.is_ok() {
+                            if let Err(e) = s.library.accept_candidate(row.id).await {
+                                if e.code != ErrorCode::NotFound {
+                                    return Err(e);
+                                }
+                            }
+                            if let Err(error) = sidecars::persist_for_candidate(&s, row).await {
+                                tracing::debug!(
+                                    target: "lekis_core::enrich",
+                                    code = %error.code.as_str(),
+                                    "persisting accepted candidate sidecars failed"
+                                );
+                            }
+                            applied += 1;
+                            progressed = true;
+                        } else {
+                            skipped_ids.insert(row.id);
+                        }
+                    }
+                    if !progressed || (pending.len() as u32) < TrackQuery::MAX_LIMIT {
+                        break;
                     }
                 }
-                Ok(applied)
+                let remaining = s.library.pending_candidate_count().await? as u32;
+                Ok::<(u64, u32), LekisError>((applied, remaining))
             })
             .await?;
         self.services
             .events
-            .emit(CoreEvent::EnrichQueueChanged { pending: 0 });
+            .emit(CoreEvent::EnrichQueueChanged { pending: remaining });
         self.services.events.emit(CoreEvent::LibraryChanged {
             scope: LibraryScope::Catalog,
         });
-        Ok(n)
+        Ok(applied)
     }
 
     /// 当前生效的歌词（ENR-03）。

@@ -43,6 +43,35 @@ pub struct FingerprintCandidate {
     pub end_ms: Option<u64>,
 }
 
+/// 曲目优先级最高的本地文件副本详情（供「在文件管理器中显示」与「从磁盘安全删除」检查使用）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LocalTrackFileCopy {
+    /// 所属本地音源 ID。
+    pub source_id: SourceId,
+    /// 音源配置的根目录路径。
+    pub root_path: String,
+    /// 可移动卷唯一标识（来自 `source.options_json.volume_id`，供 `LocalVfs::open_or_relink` 定位）。
+    pub volume_id: Option<String>,
+    /// 上次记录的卷挂载点（来自 `source.options_json.volume_mount_point`）。
+    pub volume_mount_point: Option<String>,
+    /// 源内规范化相对路径（`file.path`）。
+    pub relative_path: String,
+    /// 文件大小（字节）。
+    pub size_bytes: u64,
+    /// 音质徽章（如 `FLAC 24/96`）。
+    pub format: Option<String>,
+    /// 共享同一底层 `file.id` 的曲目总数（`> 1` 时拒绝单曲删除）。
+    pub shared_track_count: u32,
+    /// 是否属于 CUE 整轨分轨文件。
+    pub is_cue: bool,
+    /// 该曲目除当前本地副本之外的其他音源副本数（`> 0` 时删除本地副本不会移除曲目）。
+    pub other_source_count: u32,
+    /// 是否允许安全删除该本地文件副本。
+    pub can_delete_file: bool,
+    /// 若禁止删除，给出拦截原因。
+    pub delete_blocked_reason: Option<String>,
+}
+
 /// 一首歌下面的一个可播放来源（本地文件 / NAS 文件 / 媒体服务器曲目）。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TrackSourceEntry {
@@ -67,6 +96,131 @@ pub struct TrackSourceEntry {
 }
 
 impl Library {
+    /// 查询曲目优先级最高的本地文件副本详情（Issue #23 展示路径与删除前安全检查）。
+    ///
+    /// - 合成曲目 ID（`track_id <= 0`）或无本地文件副本时返回 `Ok(None)`；
+    /// - 复用 `check_file_copy_deletable` 判定 CUE 与多曲目共享保护。
+    pub async fn local_track_file_copy(
+        &self,
+        track_id: TrackId,
+    ) -> Result<Option<LocalTrackFileCopy>> {
+        if track_id.0 <= 0 {
+            return Ok(None);
+        }
+        self.read(move |conn| {
+            struct LocalFileRow {
+                source_id_raw: i64,
+                root_path: String,
+                options_json: String,
+                file_id: i64,
+                relative_path: String,
+                size: i64,
+                audio_json: Option<String>,
+            }
+            let row: Option<LocalFileRow> = conn
+                .query_row(
+                    "SELECT tf.source_id, s.root_path, s.options_json,
+                            f.id, f.path, COALESCE(f.size, 0), f.audio_json
+                       FROM track_file tf
+                       JOIN source s ON s.id = tf.source_id
+                       JOIN file f ON f.id = tf.file_id
+                      WHERE tf.track_id = ?1
+                        AND s.kind = 'local'
+                        AND tf.file_id IS NOT NULL
+                   ORDER BY tf.quality_score DESC, f.id ASC
+                      LIMIT 1",
+                    params![track_id.0],
+                    |r| {
+                        Ok(LocalFileRow {
+                            source_id_raw: r.get(0)?,
+                            root_path: r.get(1)?,
+                            options_json: r.get(2)?,
+                            file_id: r.get(3)?,
+                            relative_path: r.get(4)?,
+                            size: r.get(5)?,
+                            audio_json: r.get(6)?,
+                        })
+                    },
+                )
+                .optional()
+                .db()?;
+            let Some(LocalFileRow {
+                source_id_raw,
+                root_path,
+                options_json,
+                file_id,
+                relative_path,
+                size,
+                audio_json,
+            }) = row
+            else {
+                return Ok(None);
+            };
+            let source_id = SourceId(source_id_raw);
+            let options: HashMap<String, String> =
+                serde_json::from_str(&options_json).unwrap_or_default();
+            let volume_id = options
+                .get("volume_id")
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty());
+            let volume_mount_point = options
+                .get("volume_mount_point")
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty());
+            let format = audio_json
+                .as_deref()
+                .and_then(|j| serde_json::from_str::<AudioProps>(j).ok())
+                .map(|a| a.quality_badge());
+
+            let (shared_track_count, is_cue): (i64, bool) = conn
+                .query_row(
+                    "SELECT COUNT(DISTINCT track_id),
+                            COALESCE(MAX(CASE WHEN (cue_path IS NOT NULL AND TRIM(cue_path) <> '')
+                                                   OR start_ms > 0
+                                                   OR end_ms IS NOT NULL
+                                              THEN 1 ELSE 0 END), 0)
+                       FROM track_file
+                      WHERE file_id = ?1",
+                    params![file_id],
+                    |r| Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)? != 0)),
+                )
+                .db()?;
+            let other_source_count: i64 = conn
+                .query_row(
+                    "SELECT COUNT(*)
+                       FROM track_file
+                      WHERE track_id = ?1
+                        AND NOT (source_id = ?2 AND file_id IS ?3)",
+                    params![track_id.0, source_id.0, file_id],
+                    |r| r.get(0),
+                )
+                .db()?;
+
+            let (can_delete_file, delete_blocked_reason) =
+                match check_file_copy_deletable(conn, source_id, &relative_path) {
+                    Ok(Some(_)) => (true, None),
+                    Ok(None) => (false, Some("资料库中未找到对应的本地文件记录".to_string())),
+                    Err(e) => (false, Some(e.message)),
+                };
+
+            Ok(Some(LocalTrackFileCopy {
+                source_id,
+                root_path,
+                volume_id,
+                volume_mount_point,
+                relative_path,
+                size_bytes: size.max(0) as u64,
+                format,
+                shared_track_count: shared_track_count.max(0) as u32,
+                is_cue,
+                other_source_count: other_source_count.max(0) as u32,
+                can_delete_file,
+                delete_blocked_reason,
+            }))
+        })
+        .await
+    }
+
     /// 列出 `track_id` 关联的全部音源文件，按音质分降序排列。
     pub async fn track_source_entries(&self, track_id: TrackId) -> Result<Vec<TrackSourceEntry>> {
         self.read(move |conn| {
@@ -147,11 +301,14 @@ impl Library {
                     continue;
                 }
 
-                // 挪移 track_file：遇到完全相同 (source, file, external) 时跳过避免主键冲突。
+                // 挪移 track_file：保留 CUE 分轨边界（start_ms / end_ms / cue_path），
+                // 遇到完全相同 (source, file, external) 时跳过避免主键冲突。
                 tx.execute(
                     "INSERT OR IGNORE INTO track_file
-                       (track_id, file_id, source_id, external_id, quality_score)
-                     SELECT ?1, file_id, source_id, external_id, quality_score
+                       (track_id, file_id, source_id, external_id, quality_score,
+                        start_ms, end_ms, cue_path)
+                     SELECT ?1, file_id, source_id, external_id, quality_score,
+                            start_ms, end_ms, cue_path
                        FROM track_file WHERE track_id = ?2",
                     params![keep_id.0, old_id.0],
                 )
@@ -217,27 +374,28 @@ impl Library {
             }
 
             let ext_key = external_id.clone().unwrap_or_default();
-            let quality: Option<i64> = if let Some(fid) = file_id {
-                tx.query_row(
-                    "SELECT quality_score FROM track_file
-                      WHERE track_id = ?1 AND source_id = ?2 AND file_id = ?3",
-                    params![track_id.0, source_id.0, fid],
-                    |r| r.get(0),
-                )
-                .optional()
-                .db()?
-            } else {
-                tx.query_row(
-                    "SELECT quality_score FROM track_file
-                      WHERE track_id = ?1 AND source_id = ?2 AND file_id IS NULL
-                        AND COALESCE(external_id, '') = ?3",
-                    params![track_id.0, source_id.0, ext_key],
-                    |r| r.get(0),
-                )
-                .optional()
-                .db()?
-            };
-            let Some(quality_score) = quality else {
+            let entry_meta: Option<(i64, i64, Option<i64>, Option<String>)> =
+                if let Some(fid) = file_id {
+                    tx.query_row(
+                        "SELECT quality_score, start_ms, end_ms, cue_path FROM track_file
+                          WHERE track_id = ?1 AND source_id = ?2 AND file_id = ?3",
+                        params![track_id.0, source_id.0, fid],
+                        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+                    )
+                    .optional()
+                    .db()?
+                } else {
+                    tx.query_row(
+                        "SELECT quality_score, start_ms, end_ms, cue_path FROM track_file
+                          WHERE track_id = ?1 AND source_id = ?2 AND file_id IS NULL
+                            AND COALESCE(external_id, '') = ?3",
+                        params![track_id.0, source_id.0, ext_key],
+                        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+                    )
+                    .optional()
+                    .db()?
+                };
+            let Some((quality_score, start_ms, end_ms, cue_path)) = entry_meta else {
                 return Err(LekisError::not_found("track source entry not found"));
             };
 
@@ -258,10 +416,12 @@ impl Library {
                     "INSERT INTO track
                        (uid, title, sort_title, title_sort_key, artist_line, album_id,
                         track_no, disc_no, year, duration_ms, mbid_recording,
-                        replaygain_json, quality_badge, artwork_id, created_at, updated_at)
+                        replaygain_json, quality_badge, artwork_id,
+                        composer, work, movement, created_at, updated_at)
                      SELECT ?1, title, sort_title, title_sort_key, artist_line, album_id,
                             track_no, disc_no, year, duration_ms, NULL,
-                            replaygain_json, quality_badge, artwork_id, ?2, ?2
+                            replaygain_json, quality_badge, artwork_id,
+                            composer, work, movement, ?2, ?2
                        FROM track WHERE id = ?3
                      RETURNING id",
                     params![new_uid.0, now, track_id.0],
@@ -282,7 +442,7 @@ impl Library {
             )
             .db()?;
 
-            // 把目标 track_file 移到新曲目。
+            // 把目标 track_file 移到新曲目，完整保留 CUE 分轨字段（start_ms / end_ms / cue_path）。
             if let Some(fid) = file_id {
                 tx.execute(
                     "DELETE FROM track_file
@@ -291,9 +451,19 @@ impl Library {
                 )
                 .db()?;
                 tx.execute(
-                    "INSERT INTO track_file (track_id, file_id, source_id, external_id, quality_score)
-                     VALUES (?1, ?2, ?3, '', ?4)",
-                    params![new_id, fid, source_id.0, quality_score],
+                    "INSERT INTO track_file
+                       (track_id, file_id, source_id, external_id, quality_score,
+                        start_ms, end_ms, cue_path)
+                     VALUES (?1, ?2, ?3, '', ?4, ?5, ?6, ?7)",
+                    params![
+                        new_id,
+                        fid,
+                        source_id.0,
+                        quality_score,
+                        start_ms,
+                        end_ms,
+                        cue_path
+                    ],
                 )
                 .db()?;
             } else {
@@ -305,9 +475,19 @@ impl Library {
                 )
                 .db()?;
                 tx.execute(
-                    "INSERT INTO track_file (track_id, file_id, source_id, external_id, quality_score)
-                     VALUES (?1, NULL, ?2, ?3, ?4)",
-                    params![new_id, source_id.0, ext_key, quality_score],
+                    "INSERT INTO track_file
+                       (track_id, file_id, source_id, external_id, quality_score,
+                        start_ms, end_ms, cue_path)
+                     VALUES (?1, NULL, ?2, ?3, ?4, ?5, ?6, ?7)",
+                    params![
+                        new_id,
+                        source_id.0,
+                        ext_key,
+                        quality_score,
+                        start_ms,
+                        end_ms,
+                        cue_path
+                    ],
                 )
                 .db()?;
             }
@@ -317,9 +497,11 @@ impl Library {
             crate::browse::refresh_track_index(&tx, new_id)?;
             // 记录手动拆分对，防止自动合并再次把用户拆开的两首歌合回去。
             let old_uid: String = tx
-                .query_row("SELECT uid FROM track WHERE id = ?1", params![track_id.0], |r| {
-                    r.get(0)
-                })
+                .query_row(
+                    "SELECT uid FROM track WHERE id = ?1",
+                    params![track_id.0],
+                    |r| r.get(0),
+                )
                 .db()?;
             let (ua, ub) = ordered_uid_pair(&old_uid, &new_uid.0);
             tx.execute(
@@ -400,10 +582,22 @@ impl Library {
     }
 
     /// 保存某个文件的音频指纹（十六进制编码的 Chromaprint u32 序列）。
+    ///
+    /// CUE 整轨文件与多曲目共享文件禁止写入单文件指纹，防止跨源自动合并把整张专辑塌缩成一首歌。
     pub async fn set_file_fingerprint(&self, file_id: i64, fingerprint: String) -> Result<()> {
         self.write(move |c| {
             c.execute(
-                "UPDATE file SET fingerprint = ?2 WHERE id = ?1",
+                "UPDATE file
+                    SET fingerprint = ?2
+                  WHERE id = ?1
+                    AND NOT EXISTS (
+                        SELECT 1 FROM track_file tf
+                         WHERE tf.file_id = file.id
+                           AND ((tf.cue_path IS NOT NULL AND TRIM(tf.cue_path) <> '')
+                                OR tf.start_ms > 0
+                                OR tf.end_ms IS NOT NULL)
+                    )
+                    AND (SELECT COUNT(DISTINCT track_id) FROM track_file WHERE file_id = file.id) <= 1",
                 params![file_id, fingerprint],
             )
             .db()?;
@@ -412,7 +606,8 @@ impl Library {
         .await
     }
 
-    /// 列出已保存音频指纹的文件（`(track_id, source_id, quality_score, fingerprint)`）。
+    /// 列出已保存音频指纹的单曲文件（`(track_id, source_id, quality_score, fingerprint)`），
+    /// 自动排除 CUE 整轨与多曲目共享文件。
     pub async fn track_fingerprints(&self) -> Result<Vec<(TrackId, SourceId, i64, String)>> {
         self.read(|c| {
             let mut stmt = c
@@ -420,7 +615,11 @@ impl Library {
                     "SELECT tf.track_id, tf.source_id, tf.quality_score, f.fingerprint
                        FROM track_file tf
                        JOIN file f ON f.id = tf.file_id
-                      WHERE f.fingerprint IS NOT NULL AND f.fingerprint <> ''",
+                      WHERE f.fingerprint IS NOT NULL AND f.fingerprint <> ''
+                        AND (tf.cue_path IS NULL OR TRIM(tf.cue_path) = '')
+                        AND tf.start_ms = 0
+                        AND tf.end_ms IS NULL
+                        AND (SELECT COUNT(DISTINCT tf2.track_id) FROM track_file tf2 WHERE tf2.file_id = f.id) = 1",
                 )
                 .db()?;
             let rows = stmt
@@ -438,7 +637,8 @@ impl Library {
         .await
     }
 
-    /// 找出跨源但尚未计算音频指纹的本地/文件系统文件（按时长桶分组，仅取有跨源同时长候选的文件）。
+    /// 找出跨源但尚未计算音频指纹的本地/文件系统单曲文件（按时长桶分组，仅取有跨源同时长候选的文件），
+    /// 自动排除 CUE 整轨与多曲目共享文件。
     pub async fn fingerprint_candidates(&self, limit: u32) -> Result<Vec<FingerprintCandidate>> {
         self.read(move |c| {
             let mut stmt = c
@@ -451,6 +651,10 @@ impl Library {
                        JOIN source s ON s.id = tf.source_id
                       WHERE f.fingerprint IS NULL
                         AND t.duration_ms >= 15000
+                        AND (tf.cue_path IS NULL OR TRIM(tf.cue_path) = '')
+                        AND tf.start_ms = 0
+                        AND tf.end_ms IS NULL
+                        AND (SELECT COUNT(DISTINCT tf3.track_id) FROM track_file tf3 WHERE tf3.file_id = f.id) = 1
                         AND EXISTS (
                             SELECT 1
                               FROM track t2

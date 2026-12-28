@@ -66,6 +66,7 @@ pub(crate) struct DlnaTransportStatus {
     pub(crate) is_playing: bool,
     pub(crate) position_ms: u64,
     pub(crate) duration_ms: u64,
+    pub(crate) track_uri: Option<String>,
 }
 
 impl DlnaTransportStatus {
@@ -227,11 +228,16 @@ impl DlnaSession {
             .get("TrackDuration")
             .and_then(|s| parse_dlna_time(s))
             .unwrap_or(0);
+        let track_uri = pos_info
+            .get("TrackURI")
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty());
         Ok(DlnaTransportStatus {
             transport_state,
             is_playing,
             position_ms: pos_ms,
             duration_ms: dur_ms,
+            track_uri,
         })
     }
 

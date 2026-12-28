@@ -81,16 +81,27 @@ impl StreamCacheManager {
         });
     }
 
-    /// 查询该曲目是否有可用的本机流媒体缓存；若磁盘文件存在则刷新 LRU 并返回路径。
-    pub(crate) async fn lookup_ready(&self, track_id: TrackId) -> Option<String> {
+    /// 查询该曲目是否有可用的本机流媒体缓存；若磁盘文件存在则刷新 LRU 并返回完整条目（含 `source_id`）。
+    pub(crate) async fn lookup_ready_entry(
+        &self,
+        track_id: TrackId,
+    ) -> Option<lekis_library::StreamCacheEntry> {
         let entry = self.library.stream_cache_get(track_id).await.ok()??;
         if Path::new(&entry.cache_path).is_file() {
             let _ = self.library.stream_cache_touch(track_id).await;
-            return Some(entry.cache_path);
+            return Some(entry);
         }
         // 磁盘文件被系统清理掉了：顺手清掉失效数据库记录。
         let _ = self.library.stream_cache_remove(track_id).await;
         None
+    }
+
+    /// 查询该曲目是否有可用的本机流媒体缓存；若磁盘文件存在则刷新 LRU 并返回路径。
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub(crate) async fn lookup_ready(&self, track_id: TrackId) -> Option<String> {
+        self.lookup_ready_entry(track_id)
+            .await
+            .map(|entry| entry.cache_path)
     }
 
     /// 作废指定曲目的流媒体缓存条目并删除磁盘文件（例如解码发现损坏或错误载荷污染时）。

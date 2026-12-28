@@ -284,6 +284,11 @@ fn cover_art_artist(id: lekis_types::ArtistId) -> String {
     format!("ar{}", id.0)
 }
 
+/// 歌单/直指封面行 id：`aw<artwork id>`（避免与裸数字曲目 ID 冲突）。
+fn cover_art_artwork(id: lekis_types::ArtworkId) -> String {
+    format!("aw{}", id.0)
+}
+
 /// `getCoverArt` 里解的 id 指向哪种实体。
 #[derive(Debug, Clone, Copy)]
 enum CoverArtRef {
@@ -293,6 +298,10 @@ enum CoverArtRef {
     Album(lekis_types::AlbumId),
     /// 艺人（`ar5`）。
     Artist(lekis_types::ArtistId),
+    /// 封面行（`aw7`，供歌单封面使用）。
+    Artwork(lekis_types::ArtworkId),
+    /// 歌单（`pl9`）。
+    Playlist(lekis_types::PlaylistId),
 }
 
 /// 解析 `getCoverArt?id=`。
@@ -300,12 +309,20 @@ fn parse_cover_art_id(raw: &str) -> Result<CoverArtRef> {
     let raw = raw.trim();
     let invalid = || {
         LekisError::invalid(format!(
-            "parameter id: expected a cover art id like t12 / a3 / ar5, got {raw:?}"
+            "parameter id: expected a cover art id like t12 / a3 / ar5 / aw7 / pl9, got {raw:?}"
         ))
     };
     if let Some(rest) = raw.strip_prefix("ar") {
         let id = rest.parse::<i64>().map_err(|_| invalid())?;
         return Ok(CoverArtRef::Artist(lekis_types::ArtistId(id)));
+    }
+    if let Some(rest) = raw.strip_prefix("aw") {
+        let id = rest.parse::<i64>().map_err(|_| invalid())?;
+        return Ok(CoverArtRef::Artwork(lekis_types::ArtworkId(id)));
+    }
+    if let Some(rest) = raw.strip_prefix("pl") {
+        let id = rest.parse::<i64>().map_err(|_| invalid())?;
+        return Ok(CoverArtRef::Playlist(lekis_types::PlaylistId(id)));
     }
     if let Some(rest) = raw.strip_prefix('a') {
         let id = rest.parse::<i64>().map_err(|_| invalid())?;
@@ -854,11 +871,27 @@ async fn get_music_folders(
 // 艺人
 // ---------------------------------------------------------------------------
 
+/// 拉取全部艺人（循环翻页，不因 `MAX_PAGE = 500` 截断大曲库）。
+async fn fetch_all_artists(state: &AppState) -> Result<Vec<Artist>> {
+    let mut all = Vec::new();
+    let mut offset = 0u32;
+    loop {
+        let batch = state.core.list_artists(offset, MAX_PAGE).await?;
+        let n = batch.len() as u32;
+        all.extend(batch);
+        if n < MAX_PAGE {
+            break;
+        }
+        offset = offset.saturating_add(n);
+    }
+    Ok(all)
+}
+
 /// `getArtists`：按首字母分组的艺人列表（ID3 版本）。
 async fn get_artists(
     State(state): State<AppState>,
 ) -> std::result::Result<Json<Value>, SubsonicError> {
-    let artists = state.core.list_artists(0, MAX_PAGE).await?;
+    let artists = fetch_all_artists(&state).await?;
     let starred = load_starred_map(&state, STARRED_ARTISTS_KEY).await;
     let covers = artist_cover_flags(state.library_db_path.clone()).await;
     Ok(ok(json!({
@@ -873,7 +906,7 @@ async fn get_artists(
 async fn get_indexes(
     State(state): State<AppState>,
 ) -> std::result::Result<Json<Value>, SubsonicError> {
-    let artists = state.core.list_artists(0, MAX_PAGE).await?;
+    let artists = fetch_all_artists(&state).await?;
     let starred = load_starred_map(&state, STARRED_ARTISTS_KEY).await;
     let covers = artist_cover_flags(state.library_db_path.clone()).await;
     let last_modified = library_last_modified_ms(&state.library_db_path).await;
@@ -895,7 +928,20 @@ async fn get_artist(
     let id = required_id(&params, "id")?;
     let artist_id = lekis_types::ArtistId(id);
     let artist_detail = state.core.get_artist(artist_id).await?;
-    let albums = state.core.artist_albums(artist_id, 0, MAX_PAGE).await?;
+    let mut albums = Vec::new();
+    let mut offset = 0u32;
+    loop {
+        let batch = state
+            .core
+            .artist_albums(artist_id, offset, MAX_PAGE)
+            .await?;
+        let n = batch.len() as u32;
+        albums.extend(batch);
+        if n < MAX_PAGE {
+            break;
+        }
+        offset = offset.saturating_add(n);
+    }
     let starred_artists = load_starred_map(&state, STARRED_ARTISTS_KEY).await;
     let starred_albums = load_starred_map(&state, STARRED_ALBUMS_KEY).await;
     let has_cover =
@@ -1080,18 +1126,26 @@ async fn get_album_list2(
                     }
                 }
             }
-            // 再合并包含已收藏曲目的专辑。
-            let loved = state.core.loved_tracks(0, MAX_PAGE).await?;
-            for row in loved {
-                if let Ok(track) = state.core.get_track(row.id).await {
-                    if let Some(aid) = track.album_id {
-                        if seen.insert(aid) {
-                            if let Ok(alb) = state.core.get_album(aid).await {
-                                items.push((alb, starred_albums.get(&aid.0).copied()));
+            // 再合并包含已收藏曲目的专辑（循环翻页避免超过 500 首收藏被截断）。
+            let mut loved_offset = 0u32;
+            loop {
+                let loved = state.core.loved_tracks(loved_offset, MAX_PAGE).await?;
+                let n = loved.len() as u32;
+                for row in loved {
+                    if let Ok(track) = state.core.get_track(row.id).await {
+                        if let Some(aid) = track.album_id {
+                            if seen.insert(aid) {
+                                if let Ok(alb) = state.core.get_album(aid).await {
+                                    items.push((alb, starred_albums.get(&aid.0).copied()));
+                                }
                             }
                         }
                     }
                 }
+                if n < MAX_PAGE {
+                    break;
+                }
+                loved_offset = loved_offset.saturating_add(n);
             }
             let page: Vec<Value> = items
                 .iter()
@@ -1162,22 +1216,30 @@ async fn get_album_list2(
             let Some(genre) = params.get("genre").map(str::trim).filter(|s| !s.is_empty()) else {
                 return Err(LekisError::invalid("missing parameter: genre").into());
             };
-            let tracks = state
-                .core
-                .genre_tracks(genre.to_string(), 0, MAX_PAGE)
-                .await?;
             let mut seen = HashSet::new();
             let mut albums = Vec::new();
-            for row in tracks {
-                if let Ok(track) = state.core.get_track(row.id).await {
-                    if let Some(aid) = track.album_id {
-                        if seen.insert(aid) {
-                            if let Ok(alb) = state.core.get_album(aid).await {
-                                albums.push(alb);
+            let mut genre_offset = 0u32;
+            loop {
+                let tracks = state
+                    .core
+                    .genre_tracks(genre.to_string(), genre_offset, MAX_PAGE)
+                    .await?;
+                let n = tracks.len() as u32;
+                for row in tracks {
+                    if let Ok(track) = state.core.get_track(row.id).await {
+                        if let Some(aid) = track.album_id {
+                            if seen.insert(aid) {
+                                if let Ok(alb) = state.core.get_album(aid).await {
+                                    albums.push(alb);
+                                }
                             }
                         }
                     }
                 }
+                if n < MAX_PAGE {
+                    break;
+                }
+                genre_offset = genre_offset.saturating_add(n);
             }
             let page: Vec<Value> = albums
                 .iter()
@@ -1213,14 +1275,17 @@ async fn get_album_list2(
 // 曲目
 // ---------------------------------------------------------------------------
 
-/// `getSong?id=`：单曲详情。
+/// `getSong?id=`：单曲详情（附带用户收藏、评分与播放次数）。
 async fn get_song(
     State(state): State<AppState>,
     RawQuery(raw): RawQuery,
 ) -> std::result::Result<Json<Value>, SubsonicError> {
     let params = Params::from_raw(&raw);
     let id = required_id(&params, "id")?;
-    let track = state.core.get_track(lekis_types::TrackId(id)).await?;
+    let (track, user_state) = state
+        .core
+        .get_track_with_state(lekis_types::TrackId(id))
+        .await?;
     let row = TrackRow {
         id: track.id,
         title: track.title.clone(),
@@ -1237,10 +1302,17 @@ async fn get_song(
             .audio
             .as_ref()
             .map(lekis_types::AudioProps::quality_badge),
-        loved: false,
+        loved: user_state.loved,
         is_local: false,
     };
-    Ok(ok(json!({ "song": song(&row, Some(&track)) })))
+    let mut obj = song(&row, Some(&track));
+    if let Some(rating) = user_state.rating {
+        obj["userRating"] = json!(rating);
+    }
+    if user_state.play_count > 0 {
+        obj["playCount"] = json!(user_state.play_count);
+    }
+    Ok(ok(json!({ "song": obj })))
 }
 
 /// `getRandomSongs?size=&genre=&fromYear=&toYear=`：基于 SQL `ORDER BY RANDOM()` 抽取随机曲目。
@@ -1356,9 +1428,69 @@ async fn search3(
     let artist_offset = params.u32_or("artistOffset", 0);
 
     if query.trim().is_empty() {
-        // 空查询是合法的（客户端偶尔用它探活），直接给空结果，不要拿空串去全表 LIKE。
+        // OpenSubsonic 规范：`query=""`（或空字符串）用于全库分页同步，按 offset/count
+        // 返回曲目/专辑/艺人，同时严格尊重显式传入的 `0`（例如 `artistCount=0&albumCount=0`）。
+        let mut artist_rows = Vec::new();
+        let mut remaining = artist_count;
+        let mut offset = artist_offset;
+        while remaining > 0 {
+            let take = remaining.min(MAX_PAGE);
+            let batch = state.core.list_artists(offset, take).await?;
+            let n = batch.len() as u32;
+            artist_rows.extend(batch);
+            if n < take {
+                break;
+            }
+            offset = offset.saturating_add(n);
+            remaining = remaining.saturating_sub(n);
+        }
+
+        let mut album_rows = Vec::new();
+        let mut remaining = album_count;
+        let mut offset = album_offset;
+        while remaining > 0 {
+            let take = remaining.min(MAX_PAGE);
+            let batch = state
+                .core
+                .list_albums(TrackSort::Title, offset, take)
+                .await?;
+            let n = batch.len() as u32;
+            album_rows.extend(batch);
+            if n < take {
+                break;
+            }
+            offset = offset.saturating_add(n);
+            remaining = remaining.saturating_sub(n);
+        }
+
+        let mut song_rows = Vec::new();
+        let mut remaining = song_count;
+        let mut offset = song_offset;
+        while remaining > 0 {
+            let take = remaining.min(MAX_PAGE);
+            let batch = state
+                .core
+                .list_tracks(lekis_types::TrackQuery {
+                    sort: TrackSort::Title,
+                    offset,
+                    limit: take,
+                })
+                .await?;
+            let n = batch.len() as u32;
+            song_rows.extend(batch);
+            if n < take {
+                break;
+            }
+            offset = offset.saturating_add(n);
+            remaining = remaining.saturating_sub(n);
+        }
+
         return Ok(ok(json!({
-            "searchResult3": { "artist": [], "album": [], "song": [] }
+            "searchResult3": {
+                "artist": artist_rows.iter().map(artist).collect::<Vec<_>>(),
+                "album": album_rows.iter().map(album).collect::<Vec<_>>(),
+                "song": songs(&state, &song_rows, false).await,
+            }
         })));
     }
 
@@ -1370,23 +1502,11 @@ async fn search3(
         (start, end)
     };
 
-    let (start, end) = slice(
-        results.tracks.len(),
-        song_offset,
-        if song_count == 0 { 20 } else { song_count },
-    );
+    let (start, end) = slice(results.tracks.len(), song_offset, song_count);
     let song_rows = &results.tracks[start..end];
-    let (start, end) = slice(
-        results.albums.len(),
-        album_offset,
-        if album_count == 0 { 20 } else { album_count },
-    );
+    let (start, end) = slice(results.albums.len(), album_offset, album_count);
     let albums = &results.albums[start..end];
-    let (start, end) = slice(
-        results.artists.len(),
-        artist_offset,
-        if artist_count == 0 { 20 } else { artist_count },
-    );
+    let (start, end) = slice(results.artists.len(), artist_offset, artist_count);
     let artists = &results.artists[start..end];
 
     Ok(ok(json!({
@@ -1639,7 +1759,7 @@ fn playlist_object(playlist: &lekis_library::Playlist) -> Value {
     set_opt(
         &mut obj,
         "coverArt",
-        playlist.artwork_id.map(|id| json!(id.0.to_string())),
+        playlist.artwork_id.map(|id| json!(cover_art_artwork(id))),
     );
     obj
 }
@@ -1665,7 +1785,20 @@ async fn get_playlist(
     let id = required_id(&params, "id")?;
     let playlist_id = lekis_types::PlaylistId(id);
     let playlist = state.core.get_playlist(playlist_id).await?;
-    let entries = state.core.playlist_items(playlist_id, 0, MAX_PAGE).await?;
+    let mut entries = Vec::new();
+    let mut offset = 0u32;
+    loop {
+        let batch = state
+            .core
+            .playlist_items(playlist_id, offset, MAX_PAGE)
+            .await?;
+        let n = batch.len() as u32;
+        entries.extend(batch);
+        if n < MAX_PAGE {
+            break;
+        }
+        offset = offset.saturating_add(n);
+    }
 
     // `track: None` 是「曲目已不在库里」的占位条目，Subsonic 没有这个概念，跳过。
     let rows = entries
@@ -1911,6 +2044,14 @@ async fn resolve_cover_art(
                 }
             }
             Ok(None)
+        }
+        CoverArtRef::Artwork(artwork_id) => state.core.get_artwork(artwork_id).await.map(Some),
+        CoverArtRef::Playlist(playlist_id) => {
+            let playlist = state.core.get_playlist(playlist_id).await?;
+            match playlist.artwork_id {
+                Some(artwork_id) => state.core.get_artwork(artwork_id).await.map(Some),
+                None => Ok(None),
+            }
         }
     }
 }
@@ -2739,14 +2880,25 @@ mod tests {
             parse_cover_art_id("ar5"),
             Ok(CoverArtRef::Artist(lekis_types::ArtistId(5)))
         ));
+        assert!(matches!(
+            parse_cover_art_id("aw7"),
+            Ok(CoverArtRef::Artwork(lekis_types::ArtworkId(7)))
+        ));
+        assert!(matches!(
+            parse_cover_art_id("pl9"),
+            Ok(CoverArtRef::Playlist(lekis_types::PlaylistId(9)))
+        ));
         assert!(parse_cover_art_id("t").is_err());
         assert!(parse_cover_art_id("a").is_err());
         assert!(parse_cover_art_id("ar").is_err());
+        assert!(parse_cover_art_id("aw").is_err());
+        assert!(parse_cover_art_id("pl").is_err());
         assert!(parse_cover_art_id("t12x").is_err());
-        // 曲目、专辑与艺人用不同前缀，所以 id 不会撞车。
+        // 曲目、专辑、艺人与歌单封面用不同前缀，所以 id 不会撞车。
         assert_eq!(cover_art_track(lekis_types::TrackId(1)), "t1");
         assert_eq!(cover_art_album(lekis_types::AlbumId(1)), "a1");
         assert_eq!(cover_art_artist(lekis_types::ArtistId(1)), "ar1");
+        assert_eq!(cover_art_artwork(lekis_types::ArtworkId(1)), "aw1");
     }
 
     #[tokio::test]

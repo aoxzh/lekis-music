@@ -36,7 +36,13 @@ fn validate_device_id(id: &str) -> lekis_types::Result<&str> {
 fn open_channel(state: &AppState, device_id: &str) -> lekis_types::Result<NasFolderChannel> {
     let dir = state.sync_dir.as_path();
     std::fs::create_dir_all(dir)?;
-    let vfs = Arc::new(LocalVfs::new(dir)?);
+    // `LEKIS_DATA_DIR` 允许配置为相对路径，而 `LocalVfs::new` 要求绝对路径。
+    let abs_dir = if dir.is_absolute() {
+        dir.to_path_buf()
+    } else {
+        std::env::current_dir()?.join(dir)
+    };
+    let vfs = Arc::new(LocalVfs::new(&abs_dir)?);
     Ok(NasFolderChannel::new(vfs, device_id.to_string()))
 }
 

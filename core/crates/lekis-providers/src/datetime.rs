@@ -52,11 +52,15 @@ pub(crate) fn parse_iso8601_ms(text: &str) -> Option<i64> {
     let (second, millis) = match second_part.split_once('.') {
         Some((sec, frac)) => {
             let sec: i64 = sec.parse().ok()?;
-            // 小数部分按毫秒截断（"5" → 500ms，"567" → 567ms）。
+            // 小数部分按毫秒截断（"5" → 500ms，"05" → 50ms，"005" → 5ms，"5678" → 567ms）。
             let frac: String = frac.chars().take(3).collect();
-            let frac: u32 = frac.parse().ok()?;
-            let scale = 10u32.pow(3 - frac.to_string().len() as u32);
-            (sec, frac * scale)
+            if frac.is_empty() || !frac.bytes().all(|b| b.is_ascii_digit()) {
+                return None;
+            }
+            let digits = frac.len() as u32;
+            let val: u32 = frac.parse().ok()?;
+            let scale = 10u32.pow(3 - digits);
+            (sec, val * scale)
         }
         None => (second_part.parse().ok()?, 0),
     };
@@ -109,6 +113,12 @@ mod tests {
             parse_iso8601_ms("2024-05-01T12:34:56Z"),
             Some(1_714_566_896_000)
         );
+        // 带前导零的小数毫秒（".005Z" = 5ms，而不是 500ms）
+        assert_eq!(parse_iso8601_ms("1970-01-01T00:00:00.5Z"), Some(500));
+        assert_eq!(parse_iso8601_ms("1970-01-01T00:00:00.05Z"), Some(50));
+        assert_eq!(parse_iso8601_ms("1970-01-01T00:00:00.005Z"), Some(5));
+        assert_eq!(parse_iso8601_ms("1970-01-01T00:00:00.0059Z"), Some(5));
+        assert_eq!(parse_iso8601_ms("1970-01-01T00:00:00.000Z"), Some(0));
     }
 
     #[test]

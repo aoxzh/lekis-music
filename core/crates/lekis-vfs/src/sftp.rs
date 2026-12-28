@@ -457,6 +457,50 @@ fn user_known_hosts() -> Option<PathBuf> {
         .filter(|p| p.exists())
 }
 
+fn check_server_key_with_paths(
+    host: &str,
+    port: u16,
+    server_public_key: &russh::keys::PublicKeyOrCertificate,
+    user: Option<&std::path::Path>,
+    own: Option<&std::path::Path>,
+) -> bool {
+    let key = match server_public_key {
+        russh::keys::PublicKeyOrCertificate::PublicKey { key, .. } => key,
+        _ => {
+            // 未配置 CA 信任链，拒绝证书形式的主机密钥，避免绕过 known_hosts / TOFU 校验。
+            tracing::warn!(
+                target: "vfs::sftp",
+                host = %host,
+                port,
+                "服务器给出证书形式的主机密钥，未配置 CA 校验，拒绝连接"
+            );
+            return false;
+        }
+    };
+    let verdict = verify_host_key(host, port, key, user, own);
+    match verdict {
+        HostKeyVerdict::Known => true,
+        HostKeyVerdict::Learned => {
+            tracing::warn!(
+                target: "vfs::sftp",
+                host = %host,
+                port,
+                "首次连接这台服务器，已记录主机密钥（TOFU）"
+            );
+            true
+        }
+        HostKeyVerdict::Changed => {
+            tracing::warn!(
+                target: "vfs::sftp",
+                host = %host,
+                port,
+                "主机密钥和记录的不一致，拒绝连接"
+            );
+            false
+        }
+    }
+}
+
 impl russh::client::Handler for HostKeyVerifier {
     type Error = russh::Error;
 
@@ -464,51 +508,18 @@ impl russh::client::Handler for HostKeyVerifier {
     ///
     /// - 用户的 `~/.ssh/known_hosts` 或 Lekis 自己的记录里有且一致 → 接受；
     /// - 都没有（首次连接）→ 接受并记进 Lekis 的记录，之后必须一致；
-    /// - 有记录但不一致 → **拒绝**。
+    /// - 有记录但不一致，或服务器给出未经 CA 校验的主机证书 → **拒绝**。
     async fn check_server_key(
         &mut self,
         server_public_key: &russh::keys::PublicKeyOrCertificate,
     ) -> std::result::Result<bool, Self::Error> {
-        let key = match server_public_key {
-            russh::keys::PublicKeyOrCertificate::PublicKey { key, .. } => key,
-            _ => {
-                // 证书形式的主机密钥需要配 CA 才能验，本实现没有 CA 配置，接受并记录。
-                tracing::debug!(
-                    target: "vfs::sftp",
-                    host = %self.host,
-                    "服务器给出证书形式的主机密钥，未配置 CA，按接受处理"
-                );
-                return Ok(true);
-            }
-        };
-        let verdict = verify_host_key(
+        Ok(check_server_key_with_paths(
             &self.host,
             self.port,
-            key,
+            server_public_key,
             user_known_hosts().as_deref(),
             own_known_hosts().as_deref(),
-        );
-        match verdict {
-            HostKeyVerdict::Known => Ok(true),
-            HostKeyVerdict::Learned => {
-                tracing::warn!(
-                    target: "vfs::sftp",
-                    host = %self.host,
-                    port = self.port,
-                    "首次连接这台服务器，已记录主机密钥（TOFU）"
-                );
-                Ok(true)
-            }
-            HostKeyVerdict::Changed => {
-                tracing::warn!(
-                    target: "vfs::sftp",
-                    host = %self.host,
-                    port = self.port,
-                    "主机密钥和记录的不一致，拒绝连接"
-                );
-                Ok(false)
-            }
-        }
+        ))
     }
 }
 
@@ -1057,5 +1068,57 @@ mod tests {
             .expect("encode openssh");
         let decoded = russh::keys::decode_secret_key(&openssh, None).expect("decode RSA key");
         assert!(decoded.algorithm().is_rsa());
+    }
+
+    #[test]
+    fn host_certificate_is_rejected_without_ca() {
+        use russh::keys::ssh_key::rand_core::{TryCryptoRng, TryRng};
+
+        struct TestRng(u64);
+        impl TryRng for TestRng {
+            type Error = std::convert::Infallible;
+            fn try_next_u32(&mut self) -> std::result::Result<u32, Self::Error> {
+                Ok(self.try_next_u64()? as u32)
+            }
+            fn try_next_u64(&mut self) -> std::result::Result<u64, Self::Error> {
+                self.0 = self.0.wrapping_add(0x9e37_79b9_7f4a_7c15);
+                let mut z = self.0;
+                z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+                z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+                Ok(z ^ (z >> 31))
+            }
+            fn try_fill_bytes(&mut self, dst: &mut [u8]) -> std::result::Result<(), Self::Error> {
+                for chunk in dst.chunks_mut(8) {
+                    let bytes = self.try_next_u64()?.to_le_bytes();
+                    chunk.copy_from_slice(&bytes[..chunk.len()]);
+                }
+                Ok(())
+            }
+        }
+        impl TryCryptoRng for TestRng {}
+
+        let mut rng = TestRng(0x1234_5678_9abc_def0);
+        let ca_key = russh::keys::PrivateKey::random(&mut rng, russh::keys::Algorithm::Ed25519)
+            .expect("generate ca key");
+        let host_key = russh::keys::PrivateKey::random(&mut rng, russh::keys::Algorithm::Ed25519)
+            .expect("generate host key");
+        let mut builder = russh::keys::ssh_key::certificate::Builder::new_with_random_nonce(
+            &mut rng,
+            host_key.public_key(),
+            0,
+            u64::MAX,
+        )
+        .expect("cert builder");
+        builder
+            .cert_type(russh::keys::ssh_key::certificate::CertType::Host)
+            .expect("cert type");
+        builder.valid_principal("nas.local").expect("principal");
+        let cert = builder.sign(&ca_key).expect("sign host cert");
+        let offered = russh::keys::PublicKeyOrCertificate::from(cert);
+
+        assert!(
+            !check_server_key_with_paths("nas.local", 22, &offered, None, None),
+            "host certificate must be rejected when no CA trust is configured"
+        );
     }
 }

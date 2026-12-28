@@ -469,13 +469,20 @@ impl Vfs for NfsVfs {
                         name: nfs_name(&tmp_name),
                     },
                     to: nfs3::diropargs3 {
-                        dir: parent_fh,
+                        dir: parent_fh.clone(),
                         name: nfs_name(name),
                     },
                 };
-                match conn.rename(&rename).await.map_err(rpc_err)? {
-                    nfs3::Nfs3Result::Ok(_) => Ok(()),
-                    nfs3::Nfs3Result::Err((code, _)) => Err(nfsstat_err(code, "rename")),
+                match conn.rename(&rename).await {
+                    Ok(nfs3::Nfs3Result::Ok(_)) => Ok(()),
+                    Ok(nfs3::Nfs3Result::Err((code, _))) => {
+                        let _ = remove_file(conn, &parent_fh, &tmp_name).await;
+                        Err(nfsstat_err(code, "rename"))
+                    }
+                    Err(e) => {
+                        let _ = remove_file(conn, &parent_fh, &tmp_name).await;
+                        Err(rpc_err(e))
+                    }
                 }
             })
         })
@@ -777,16 +784,18 @@ where
         };
         match conn.write(&args).await.map_err(rpc_err)? {
             nfs3::Nfs3Result::Ok(ok) => {
-                if ok.count as usize != chunk.len() {
+                let written = ok.count as usize;
+                // RFC 1813 允许服务器按自身 wtmax 返回短写；仅在 0 字节（无进展）或越界时报错。
+                if written == 0 || written > chunk.len() {
                     return Err(LekisError::new(
                         ErrorCode::Io,
                         format!("NFS: 短写 {}/{}", ok.count, chunk.len()),
                     ));
                 }
+                pos += written;
             }
             nfs3::Nfs3Result::Err((code, _)) => return Err(nfsstat_err(code, "write")),
         }
-        pos = end;
     }
     Ok(())
 }

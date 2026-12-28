@@ -486,6 +486,8 @@ impl Scanner {
                 .remove_unseen_files(source_id, started_at)
                 .await?;
         }
+        // 所有 500 条批次与未见文件都处理完毕后再统一清扫孤儿曲目，避免跨批次路径交换在批间误删曲目。
+        self.library.sweep_orphan_records().await?;
         self.library.mark_scanned(source_id).await?;
         progress(CoreEvent::ScanFinished {
             source_id,
@@ -569,7 +571,11 @@ impl Scanner {
         if batch.is_empty() {
             return Ok(());
         }
-        let stats = self.library.upsert_scanned(std::mem::take(batch)).await?;
+        // 扫描循环内延迟清扫孤儿，直到整次扫描收尾再统一 sweep，保护跨批次路径交换的曲目 ID 与附属数据。
+        let stats = self
+            .library
+            .upsert_scanned_batch(std::mem::take(batch), false)
+            .await?;
         report.added += stats.added;
         report.updated += stats.updated;
         Ok(())

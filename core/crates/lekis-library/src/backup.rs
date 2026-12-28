@@ -471,12 +471,15 @@ pub async fn import_full_backup(library: &Library, raw_json: &str) -> Result<Bac
                 };
                 tx.execute(
                     "INSERT INTO user_state (track_uid, loved, rating, play_count, last_played)
-                     VALUES (?1, ?2, ?3, ?4, ?5)
+                     VALUES (?1, ?2, NULLIF(?3, 0), ?4, NULLIF(?5, 0))
                      ON CONFLICT (track_uid) DO UPDATE SET
                        loved = MAX(user_state.loved, excluded.loved),
-                       rating = COALESCE(excluded.rating, user_state.rating),
+                       rating = COALESCE(NULLIF(excluded.rating, 0), user_state.rating),
                        play_count = MAX(user_state.play_count, excluded.play_count),
-                       last_played = MAX(COALESCE(user_state.last_played, 0), COALESCE(excluded.last_played, 0))",
+                       last_played = NULLIF(
+                           MAX(COALESCE(user_state.last_played, 0), COALESCE(excluded.last_played, 0)),
+                           0
+                       )",
                     params![
                         target_uid,
                         i64::from(st.loved),
@@ -628,6 +631,9 @@ pub async fn import_full_backup(library: &Library, raw_json: &str) -> Result<Bac
                     )
                     .db()?;
                 }
+                if ov.overlay_json.is_some() || ov.tag_overrides_json.is_some() {
+                    crate::browse::refresh_track_index(&tx, tid)?;
+                }
                 report.overlays_restored += 1;
             }
 
@@ -657,7 +663,20 @@ pub async fn export_all_playlists_m3u(library: &Library) -> Result<BTreeMap<Stri
                 }
             })
             .collect();
-        let key = format!("{}.m3u8", safe_name.trim());
+        let base = safe_name.trim();
+        let base = if base.is_empty() { "playlist" } else { base };
+        let mut key = format!("{base}.m3u8");
+        if out.contains_key(&key) {
+            let mut suffix = 2u32;
+            loop {
+                let candidate = format!("{base} ({suffix}).m3u8");
+                if !out.contains_key(&candidate) {
+                    key = candidate;
+                    break;
+                }
+                suffix += 1;
+            }
+        }
         out.insert(key, m3u);
     }
     Ok(out)
@@ -830,6 +849,13 @@ mod tests {
             .await?;
         assert!(inserted2);
         assert_eq!(dst.user_state(TrackUid("t-x".into())).await?.play_count, 2);
+
+        // 同名歌单批量导出为 M3U8 时生成唯一文件名而不互相覆盖。
+        dst.create_playlist("DupList", None).await?;
+        dst.create_playlist("DupList", None).await?;
+        let m3us = export_all_playlists_m3u(&dst).await?;
+        assert!(m3us.contains_key("DupList.m3u8"));
+        assert!(m3us.contains_key("DupList (2).m3u8"));
 
         let _ = std::fs::remove_dir_all(&root);
         Ok(())

@@ -27,12 +27,36 @@ impl VfsPath {
         Some(Self(parts.join("/")))
     }
 
-    /// 拼接一个子项名称。
-    pub fn join(&self, name: &str) -> Self {
+    /// 安全拼接单个子项名称；若包含路径分隔符（`/`、`\`）、NUL、`.`、`..` 或为空则返回 `None`。
+    pub fn try_join(&self, name: &str) -> Option<Self> {
+        if name.is_empty() || name == "." || name == ".." || name.contains(['/', '\\', '\0']) {
+            return None;
+        }
         if self.0.is_empty() {
-            Self(name.to_string())
+            Some(Self(name.to_string()))
         } else {
-            Self(format!("{}/{}", self.0, name))
+            Some(Self(format!("{}/{}", self.0, name)))
+        }
+    }
+
+    /// 拼接一个子项名称（自动校验并过滤分隔符/越界片段，保证不会破坏路径不变量）。
+    pub fn join(&self, name: &str) -> Self {
+        if let Some(joined) = self.try_join(name) {
+            return joined;
+        }
+        // 兜底：若调用方传入了多段或异常名称，按单段剥离分隔符与越界段，不产生 `..` 或 `\`。
+        let sanitized: Vec<&str> = name
+            .split(['/', '\\', '\0'])
+            .filter(|part| !matches!(*part, "" | "." | ".."))
+            .collect();
+        if sanitized.is_empty() {
+            return self.clone();
+        }
+        let tail = sanitized.join("/");
+        if self.0.is_empty() {
+            Self(tail)
+        } else {
+            Self(format!("{}/{}", self.0, tail))
         }
     }
 
@@ -104,5 +128,23 @@ mod tests {
             VfsPath::parse(".hidden").unwrap_or_default().extension(),
             None
         );
+    }
+
+    #[test]
+    fn try_join_and_join_validate_separators() {
+        let base = VfsPath::parse("Music").unwrap_or_default();
+        assert_eq!(
+            base.try_join("song.flac").map(|p| p.0),
+            Some("Music/song.flac".into())
+        );
+        assert!(base.try_join("..").is_none());
+        assert!(base.try_join(".").is_none());
+        assert!(base.try_join("").is_none());
+        assert!(base.try_join("a/b").is_none());
+        assert!(base.try_join("a\\b").is_none());
+        assert!(base.try_join("bad\0name").is_none());
+
+        assert_eq!(base.join("../escape\\x").as_str(), "Music/escape/x");
+        assert_eq!(base.join("..").as_str(), "Music");
     }
 }

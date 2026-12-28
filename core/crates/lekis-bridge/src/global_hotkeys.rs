@@ -694,6 +694,11 @@ mod platform {
     static STARTED: AtomicBool = AtomicBool::new(false);
     static WORKER_TID: AtomicU32 = AtomicU32::new(0);
 
+    fn sink_slot() -> &'static Mutex<Option<StreamSink<String>>> {
+        static SINK: OnceLock<Mutex<Option<StreamSink<String>>>> = OnceLock::new();
+        SINK.get_or_init(|| Mutex::new(None))
+    }
+
     #[allow(dead_code)]
     pub(super) fn notify_bindings_changed() {
         let tid = WORKER_TID.load(Ordering::Acquire);
@@ -728,6 +733,9 @@ mod platform {
     }
 
     pub(super) fn subscribe(sink: StreamSink<String>) {
+        if let Ok(mut slot) = sink_slot().lock() {
+            *slot = Some(sink);
+        }
         if STARTED.swap(true, Ordering::AcqRel) {
             return;
         }
@@ -751,8 +759,12 @@ mod platform {
                     if msg.message == WM_HOTKEY {
                         let id = msg.wParam.0 as i32;
                         if let Some((_, action)) = registered.iter().find(|(rid, _)| *rid == id) {
-                            if sink.add(action.clone()).is_err() {
-                                break;
+                            if let Ok(mut slot) = sink_slot().lock() {
+                                if let Some(sink) = slot.as_ref() {
+                                    if sink.add(action.clone()).is_err() {
+                                        *slot = None;
+                                    }
+                                }
                             }
                         }
                     }
@@ -976,6 +988,21 @@ mod platform {
     static STARTED: AtomicBool = AtomicBool::new(false);
     static BINDINGS_GEN: AtomicU64 = AtomicU64::new(0);
 
+    fn sink_slot() -> &'static Mutex<Option<StreamSink<String>>> {
+        static SINK: OnceLock<Mutex<Option<StreamSink<String>>>> = OnceLock::new();
+        SINK.get_or_init(|| Mutex::new(None))
+    }
+
+    fn dispatch_action(action: String) {
+        if let Ok(mut slot) = sink_slot().lock() {
+            if let Some(sink) = slot.as_ref() {
+                if sink.add(action).is_err() {
+                    *slot = None;
+                }
+            }
+        }
+    }
+
     extern "C" {
         fn dlopen(filename: *const c_char, flag: c_int) -> *mut c_void;
         fn dlsym(handle: *mut c_void, symbol: *const c_char) -> *mut c_void;
@@ -1006,6 +1033,9 @@ mod platform {
     }
 
     pub(super) fn subscribe(sink: StreamSink<String>) {
+        if let Ok(mut slot) = sink_slot().lock() {
+            *slot = Some(sink);
+        }
         if STARTED.swap(true, Ordering::AcqRel) {
             return;
         }
@@ -1019,19 +1049,19 @@ mod platform {
                 if is_wayland {
                     // Wayland 会话：优先尝试 XDG GlobalShortcuts Portal（兼容 GNOME / KDE / Hyprland），
                     // 若不可用则回退到 XWayland X11 Grab。
-                    if let Err(portal_err) = run_wayland_portal(&sink) {
+                    if let Err(portal_err) = run_wayland_portal() {
                         tracing::debug!(
                             target: "global_hotkeys",
                             "Wayland GlobalShortcuts portal unavailable ({portal_err}); falling back to X11"
                         );
-                        if let Err(x11_err) = run_x11(&sink) {
+                        if let Err(x11_err) = run_x11() {
                             tracing::debug!(
                                 target: "global_hotkeys",
                                 "X11 global hotkeys unavailable: {x11_err}"
                             );
                         }
                     }
-                } else if let Err(x11_err) = run_x11(&sink) {
+                } else if let Err(x11_err) = run_x11() {
                     tracing::debug!(
                         target: "global_hotkeys",
                         "X11 global hotkeys unavailable: {x11_err}"
@@ -1054,7 +1084,7 @@ mod platform {
         0
     }
 
-    fn run_x11(sink: &StreamSink<String>) -> Result<(), String> {
+    fn run_x11() -> Result<(), String> {
         const GRAB_MODE_ASYNC: c_int = 1;
         const KEY_PRESS: c_int = 2;
         const EXTRA_MODS: [c_uint; 4] = [0, 0x0002, 0x0010, 0x0012];
@@ -1181,8 +1211,9 @@ mod platform {
             return Err("X11 XGrabKey failed or no keycodes bound".to_string());
         }
 
-        // Mask out LockMask (CapsLock) and Mod2Mask (NumLock) when matching incoming modifiers.
-        const IGNORE_MODS: c_uint = 0x0002 | 0x0010;
+        // 只比较我们实际使用的 4 个修饰键位（Shift / Control / Mod1(Alt) / Mod4(Super)），
+        // 忽略 CapsLock / NumLock 与鼠标按键位，并要求精确匹配而非子集匹配。
+        const RELEVANT_MODS: c_uint = 0x0001 | 0x0004 | 0x0008 | 0x0040;
         let mut ev: XKeyEvent = unsafe { std::mem::zeroed() };
         loop {
             let generation = BINDINGS_GEN.load(Ordering::Acquire);
@@ -1195,17 +1226,12 @@ mod platform {
             while unsafe { pending(display) } > 0 {
                 unsafe { next_event(display, (&mut ev as *mut XKeyEvent).cast::<c_void>()) };
                 if ev.kind == KEY_PRESS {
-                    let clean_state = ev.state & !IGNORE_MODS;
+                    let clean_state = ev.state & RELEVANT_MODS;
                     let matched = bound
                         .iter()
-                        .find(|(c, m, _)| *c == ev.keycode && (clean_state & *m) == *m)
-                        .or_else(|| bound.iter().find(|(c, _, _)| *c == ev.keycode));
+                        .find(|(c, m, _)| *c == ev.keycode && clean_state == *m);
                     if let Some((_, _, action)) = matched {
-                        if sink.add(action.clone()).is_err() {
-                            ungrab_all(&bound);
-                            unsafe { close_display(display) };
-                            return Ok(());
-                        }
+                        dispatch_action(action.clone());
                     }
                 }
             }
@@ -1432,11 +1458,23 @@ mod platform {
         state.done.store(true, Ordering::Release);
     }
 
-    struct ActivatedCallbackState<'a> {
+    struct ActivatedCallbackState {
         api: *const GioApi,
         session_handle: String,
-        sink: &'a StreamSink<String>,
-        closed: std::sync::atomic::AtomicBool,
+    }
+
+    struct SignalSubGuard<'a> {
+        api: &'a GioApi,
+        conn: *mut c_void,
+        sub_id: c_uint,
+    }
+
+    impl Drop for SignalSubGuard<'_> {
+        fn drop(&mut self) {
+            if self.sub_id != 0 {
+                unsafe { (self.api.signal_unsubscribe)(self.conn, self.sub_id) };
+            }
+        }
     }
 
     unsafe extern "C" fn on_shortcut_activated(
@@ -1451,7 +1489,7 @@ mod platform {
         if parameters.is_null() || user_data.is_null() {
             return;
         }
-        let state = unsafe { &mut *user_data.cast::<ActivatedCallbackState<'_>>() };
+        let state = unsafe { &mut *user_data.cast::<ActivatedCallbackState>() };
         let api = unsafe { &*state.api };
         let count = unsafe { (api.variant_n_children)(parameters) };
         if count < 2 {
@@ -1474,8 +1512,8 @@ mod platform {
                 let ptr = unsafe { (api.variant_get_string)(id_v, std::ptr::null_mut()) };
                 if !ptr.is_null() {
                     if let Ok(action) = unsafe { CStr::from_ptr(ptr) }.to_str() {
-                        if !action.is_empty() && state.sink.add(action.to_string()).is_err() {
-                            state.closed.store(true, Ordering::Release);
+                        if !action.is_empty() {
+                            dispatch_action(action.to_string());
                         }
                     }
                 }
@@ -1553,7 +1591,7 @@ mod platform {
         Ok(())
     }
 
-    fn run_wayland_portal(sink: &StreamSink<String>) -> Result<(), String> {
+    fn run_wayland_portal() -> Result<(), String> {
         const G_BUS_TYPE_SESSION: c_int = 2;
 
         if !has_session_dbus() {
@@ -1606,6 +1644,11 @@ mod platform {
             let req_path_c = CString::new(expected_req_path.as_str()).map_err(|_| "req path")?;
             let create_method_c = CString::new("CreateSession").map_err(|_| "create method")?;
 
+            let create_params_text = format!(
+                "({{'handle_token': <'{req_token}'>, 'session_handle_token': <'{session_token}'>}},)"
+            );
+            let create_params = parse_gvariant(&api, "(a{sv})", &create_params_text)?;
+
             let mut resp_state = Box::new(CreateSessionResponse {
                 api: &api,
                 done: std::sync::atomic::AtomicBool::new(false),
@@ -1626,11 +1669,13 @@ mod platform {
                     std::ptr::null_mut(),
                 )
             };
+            // RAII 守卫确保任何提前返回路径都在 resp_state 释放前取消订阅，杜绝悬空回调指针（UAF）。
+            let resp_guard = SignalSubGuard {
+                api: &api,
+                conn,
+                sub_id: resp_sub,
+            };
 
-            let create_params_text = format!(
-                "({{'handle_token': <'{req_token}'>, 'session_handle_token': <'{session_token}'>}},)"
-            );
-            let create_params = parse_gvariant(&api, "(a{sv})", &create_params_text)?;
             let mut call_err: *mut c_void = std::ptr::null_mut();
             let create_reply = unsafe {
                 (api.call_sync)(
@@ -1652,7 +1697,6 @@ mod platform {
                 unsafe { (api.error_free)(call_err) };
             }
             if create_reply.is_null() {
-                unsafe { (api.signal_unsubscribe)(conn, resp_sub) };
                 return Err("GlobalShortcuts.CreateSession unsupported".to_string());
             }
             unsafe { (api.variant_unref)(create_reply) };
@@ -1664,7 +1708,7 @@ mod platform {
                     std::thread::sleep(Duration::from_millis(15));
                 }
             }
-            unsafe { (api.signal_unsubscribe)(conn, resp_sub) };
+            drop(resp_guard);
 
             let done = resp_state.done.load(Ordering::Acquire);
             if !done || resp_state.code != 0 {
@@ -1683,8 +1727,6 @@ mod platform {
             let mut act_state = Box::new(ActivatedCallbackState {
                 api: &api,
                 session_handle: session_handle.clone(),
-                sink,
-                closed: std::sync::atomic::AtomicBool::new(false),
             });
             let act_sub = unsafe {
                 (api.signal_subscribe)(
@@ -1696,24 +1738,26 @@ mod platform {
                     std::ptr::null(),
                     0,
                     on_shortcut_activated,
-                    (&mut *act_state as *mut ActivatedCallbackState<'_>).cast::<c_void>(),
+                    (&mut *act_state as *mut ActivatedCallbackState).cast::<c_void>(),
                     std::ptr::null_mut(),
                 )
+            };
+            let _act_guard = SignalSubGuard {
+                api: &api,
+                conn,
+                sub_id: act_sub,
             };
 
             let mut bind_seq = 1u64;
             let mut current_gen = BINDINGS_GEN.load(Ordering::Acquire);
-            if let Err(e) = bind_portal_shortcuts(
+            bind_portal_shortcuts(
                 &api,
                 conn,
                 &session_handle,
                 &format!("lekis_bind_{pid}_{bind_seq}"),
-            ) {
-                unsafe { (api.signal_unsubscribe)(conn, act_sub) };
-                return Err(e);
-            }
+            )?;
 
-            while !act_state.closed.load(Ordering::Acquire) {
+            loop {
                 let generation = BINDINGS_GEN.load(Ordering::Acquire);
                 if generation != current_gen {
                     current_gen = generation;
@@ -1728,9 +1772,6 @@ mod platform {
                 while unsafe { (api.main_context_iteration)(ctx, 0) } != 0 {}
                 std::thread::sleep(Duration::from_millis(30));
             }
-
-            unsafe { (api.signal_unsubscribe)(conn, act_sub) };
-            Ok(())
         })();
 
         unsafe {

@@ -427,14 +427,29 @@ fn parse_didl_audio_item(item: &XmlElement, base: Option<&Url>) -> Option<DlnaTr
         .child("class")
         .map(|c| c.text.trim().to_ascii_lowercase())
         .unwrap_or_default();
-    let res = item.children_named("res").find(|r| {
-        let proto = r
-            .attr("protocolInfo")
-            .unwrap_or_default()
-            .to_ascii_lowercase();
-        let url = r.text.trim();
-        !url.is_empty() && (proto.contains("audio") || class.contains("audioitem"))
-    })?;
+    let res = item
+        .children_named("res")
+        .find(|r| {
+            let proto = r
+                .attr("protocolInfo")
+                .unwrap_or_default()
+                .to_ascii_lowercase();
+            let url = r.text.trim();
+            !url.is_empty() && proto.contains("audio")
+        })
+        .or_else(|| {
+            if !class.contains("audioitem") {
+                return None;
+            }
+            item.children_named("res").find(|r| {
+                let proto = r
+                    .attr("protocolInfo")
+                    .unwrap_or_default()
+                    .to_ascii_lowercase();
+                let url = r.text.trim();
+                !url.is_empty() && !proto.contains("image/") && !proto.contains("video/")
+            })
+        })?;
     let raw_url = res.text.trim();
     let stream_url = resolve_url(raw_url, base)?;
     let title = item
@@ -548,6 +563,23 @@ mod tests {
             entry.artwork_url.as_deref(),
             Some("http://192.168.1.9:8200/art/1.jpg")
         );
+    }
+
+    #[test]
+    fn didl_skips_leading_image_res_and_picks_audio_stream() {
+        let xml = r#"<DIDL-Lite xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:upnp="urn:schemas-upnp-org:metadata-1-0/upnp/">
+            <item id="64$2">
+                <dc:title>Cover First</dc:title>
+                <upnp:artist>Artist</upnp:artist>
+                <upnp:class>object.item.audioItem.musicTrack</upnp:class>
+                <res protocolInfo="http-get:*:image/jpeg:DLNA.ORG_PN=JPEG_TN">/covers/2.jpg</res>
+                <res protocolInfo="http-get:*:audio/flac:*" duration="0:02:10">/media/2.flac</res>
+            </item>
+        </DIDL-Lite>"#;
+        let root = xml::parse(xml).unwrap();
+        let base = Url::parse("http://192.168.1.9:8200/rootDesc.xml").unwrap();
+        let entry = parse_didl_audio_item(&root.children[0], Some(&base)).unwrap();
+        assert_eq!(entry.stream_url, "http://192.168.1.9:8200/media/2.flac");
     }
 
     #[tokio::test]

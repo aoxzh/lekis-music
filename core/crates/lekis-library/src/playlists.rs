@@ -1069,12 +1069,15 @@ impl Library {
         self.write(move |conn| {
             conn.execute(
                 "INSERT INTO user_state (track_uid, loved, rating, play_count, last_played)
-                 VALUES (?1, COALESCE(?2, 0), ?3, COALESCE(?4, 0), ?5)
+                 VALUES (?1, COALESCE(?2, 0), NULLIF(?3, 0), COALESCE(?4, 0), NULLIF(?5, 0))
                  ON CONFLICT (track_uid) DO UPDATE SET
                    loved = COALESCE(?2, user_state.loved),
-                   rating = COALESCE(?3, user_state.rating),
+                   rating = CASE WHEN ?3 IS NULL THEN user_state.rating ELSE NULLIF(?3, 0) END,
                    play_count = MAX(user_state.play_count, COALESCE(?4, 0)),
-                   last_played = MAX(COALESCE(user_state.last_played, 0), COALESCE(?5, 0))",
+                   last_played = NULLIF(
+                       MAX(COALESCE(user_state.last_played, 0), COALESCE(?5, 0)),
+                       0
+                   )",
                 params![
                     track_uid,
                     loved.map(i64::from),

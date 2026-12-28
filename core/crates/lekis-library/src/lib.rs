@@ -86,4 +86,6 @@ pub use tag_edit::{
     TagWriteResult, TAG_BACKUP_SUFFIX, TAG_BACKUP_VERSION,
 };
 pub use tracks::{TrackContext, TrackFile, TrackUserState};
-pub use unified::{FingerprintCandidate, TrackSourceEntry, UnifiedAutoMergeStats};
+pub use unified::{
+    FingerprintCandidate, LocalTrackFileCopy, TrackSourceEntry, UnifiedAutoMergeStats,
+};

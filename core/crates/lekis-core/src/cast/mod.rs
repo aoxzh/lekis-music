@@ -100,6 +100,19 @@ enum ActiveBackend {
     Dlna(dlna::DlnaSession),
 }
 
+/// 已通过 `SetNextAVTransportURI` 预装到 DLNA 渲染器的下一曲目信息，
+/// 供轮询 `TrackURI` 时识别设备已无缝切到下一首，避免再调 `load_item` 重播 `N+1`。
+#[derive(Debug, Clone)]
+struct ArmedDlnaNext {
+    queue_index: usize,
+    track_id: TrackId,
+    stream_url: String,
+    title: String,
+    artist: String,
+    album: String,
+    duration_ms: u64,
+}
+
 struct ActiveCast {
     session_gen: u64,
     device: CastDevice,
@@ -112,8 +125,8 @@ struct ActiveCast {
     observed_playing: bool,
     /// 是否由用户主动暂停（主动暂停不触发自动续播）。
     user_paused: bool,
-    /// DLNA 已调用过 `SetNextAVTransportURI` 的目标曲目，避免重复发送。
-    dlna_next_armed_for: Option<TrackId>,
+    /// DLNA 已调用过 `SetNextAVTransportURI` 的目标曲目，避免重复发送并检测无缝切换。
+    dlna_next_armed: Option<ArmedDlnaNext>,
     /// 后台自动续播监控任务句柄。
     monitor_task: Option<tokio::task::JoinHandle<()>>,
 }
@@ -370,23 +383,35 @@ async fn poll_and_check_advance(s: &Arc<Services>, session_gen: u64) -> MonitorA
             next_cast_queue_index(active.queue.len(), active.queue_index, repeat).and_then(
                 |next_idx| {
                     let next_id = active.queue[next_idx];
-                    (active.dlna_next_armed_for != Some(next_id))
-                        .then(|| (active.device.clone(), next_id))
+                    let already_armed = active
+                        .dlna_next_armed
+                        .as_ref()
+                        .is_some_and(|a| a.queue_index == next_idx && a.track_id == next_id);
+                    (!already_armed).then(|| (active.device.clone(), next_idx, next_id))
                 },
             )
         } else {
             None
         }
     };
-    if let Some((device, next_id)) = dlna_preload_candidate {
+    if let Some((device, next_idx, next_id)) = dlna_preload_candidate {
         let port = s.connect.port();
         if let Ok(next_item) = prepare_media_item_with_services(s, port, &device, next_id, 0).await
         {
             let mut guard = s.cast.active.lock().await;
             if let Some(active) = guard.as_mut().filter(|a| a.session_gen == session_gen) {
                 if let ActiveBackend::Dlna(sess) = &active.backend {
-                    let _ = sess.set_next_item(&next_item).await;
-                    active.dlna_next_armed_for = Some(next_id);
+                    if sess.set_next_item(&next_item).await.is_ok() {
+                        active.dlna_next_armed = Some(ArmedDlnaNext {
+                            queue_index: next_idx,
+                            track_id: next_id,
+                            stream_url: next_item.stream_url,
+                            title: next_item.title,
+                            artist: next_item.artist,
+                            album: next_item.album,
+                            duration_ms: next_item.duration_ms,
+                        });
+                    }
                 }
             }
         }
@@ -415,6 +440,36 @@ async fn poll_and_check_advance(s: &Arc<Services>, session_gen: u64) -> MonitorA
         },
         ActiveBackend::Dlna(sess) => match sess.poll_transport_status().await {
             Ok(st) => {
+                // 若设备已按 `SetNextAVTransportURI` 无缝切到预装的下一首（`TrackURI` 命中），
+                // 仅推进本地队列指针与元数据，绝不再调用 `load_item` 重复播放 `N+1`。
+                let gapless_hit = active.dlna_next_armed.as_ref().is_some_and(|armed| {
+                    st.track_uri.as_deref() == Some(armed.stream_url.as_str())
+                });
+                if gapless_hit {
+                    if let Some(armed) = active.dlna_next_armed.take() {
+                        active.queue_index = armed.queue_index;
+                        active.state.track_id = Some(armed.track_id);
+                        active.state.title = armed.title;
+                        active.state.artist = armed.artist;
+                        active.state.album = armed.album;
+                        active.state.duration_ms = if st.duration_ms > 0 {
+                            st.duration_ms
+                        } else {
+                            armed.duration_ms
+                        };
+                        active.state.position_ms = st.position_ms;
+                        active.state.is_playing = st.is_playing;
+                        active.observed_playing = st.is_playing;
+                        tracing::info!(
+                            target: "core::cast",
+                            track_id = %armed.track_id,
+                            queue_index = armed.queue_index,
+                            device = %active.state.device_name,
+                            "DLNA renderer advanced gaplessly via SetNextAVTransportURI"
+                        );
+                        return MonitorAction::Continue;
+                    }
+                }
                 active.state.is_playing = st.is_playing;
                 active.state.position_ms = st.position_ms;
                 if st.duration_ms > 0 {
@@ -439,7 +494,7 @@ async fn poll_and_check_advance(s: &Arc<Services>, session_gen: u64) -> MonitorA
             let next_track_id = active.queue[next_index];
             // 立即标记 `observed_playing = false`，避免下一拍重复触发续播。
             active.observed_playing = false;
-            active.dlna_next_armed_for = None;
+            active.dlna_next_armed = None;
             MonitorAction::Advance {
                 device: active.device.clone(),
                 next_index,
@@ -478,7 +533,7 @@ async fn advance_cast_to(
     active.queue_index = next_index;
     active.observed_playing = false;
     active.user_paused = false;
-    active.dlna_next_armed_for = None;
+    active.dlna_next_armed = None;
     active.state.is_playing = true;
     active.state.position_ms = 0;
     active.state.duration_ms = item.duration_ms;
@@ -599,7 +654,7 @@ impl LekisCore {
                     queue_index,
                     observed_playing: false,
                     user_paused: false,
-                    dlna_next_armed_for: None,
+                    dlna_next_armed: None,
                     monitor_task: Some(monitor),
                 });
                 Ok::<_, LekisError>(state)

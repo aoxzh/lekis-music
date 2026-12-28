@@ -1794,36 +1794,77 @@ impl LekisCore {
                     .send()
                     .await
                     .map_err(|e| {
-                        LekisError::new(ErrorCode::Network, format!("podcast download: {e}"))
+                        LekisError::new(
+                            ErrorCode::Network,
+                            format!("podcast download: {}", e.without_url()),
+                        )
                     })?;
-                if !resp.status().is_success() {
-                    return Err(LekisError::new(
-                        ErrorCode::Network,
-                        format!("podcast download HTTP {}", resp.status().as_u16()),
-                    ));
-                }
+                let expected_len = lekis_playback::decode::url_source::validate_audio_response_headers(
+                    resp.status(),
+                    resp.headers(),
+                    true,
+                )?;
                 use tokio::io::AsyncWriteExt;
                 let mut file = tokio::fs::File::create(&part_path).await?;
+                let mut sniff_buf = Vec::with_capacity(512);
+                let mut sniff_checked = false;
+                let mut written: u64 = 0;
                 loop {
                     match resp.chunk().await {
                         Ok(Some(bytes)) => {
+                            if !sniff_checked {
+                                let take = (512 - sniff_buf.len()).min(bytes.len());
+                                sniff_buf.extend_from_slice(&bytes[..take]);
+                                if sniff_buf.len() >= 512 {
+                                    if let Err(e) =
+                                        lekis_playback::decode::url_source::validate_audio_payload_prefix(&sniff_buf)
+                                    {
+                                        drop(file);
+                                        let _ = tokio::fs::remove_file(&part_path).await;
+                                        return Err(e);
+                                    }
+                                    sniff_checked = true;
+                                }
+                            }
                             if let Err(e) = file.write_all(&bytes).await {
+                                drop(file);
                                 let _ = tokio::fs::remove_file(&part_path).await;
                                 return Err(e.into());
                             }
+                            written = written.saturating_add(bytes.len() as u64);
                         }
                         Ok(None) => break,
                         Err(e) => {
+                            drop(file);
                             let _ = tokio::fs::remove_file(&part_path).await;
                             return Err(LekisError::new(
                                 ErrorCode::Network,
-                                format!("podcast download stream: {e}"),
+                                format!("podcast download stream: {}", e.without_url()),
                             ));
                         }
                     }
                 }
+                if !sniff_checked {
+                    if let Err(e) =
+                        lekis_playback::decode::url_source::validate_audio_payload_prefix(&sniff_buf)
+                    {
+                        drop(file);
+                        let _ = tokio::fs::remove_file(&part_path).await;
+                        return Err(e);
+                    }
+                }
+                if let Err(e) = lekis_playback::decode::url_source::validate_audio_transfer_len(
+                    written,
+                    expected_len,
+                ) {
+                    drop(file);
+                    let _ = tokio::fs::remove_file(&part_path).await;
+                    return Err(e);
+                }
                 file.flush().await?;
                 drop(file);
+                // Windows 上 rename 不会覆盖已存在的目标文件，重下前先移除旧文件。
+                let _ = tokio::fs::remove_file(&final_path).await;
                 tokio::fs::rename(&part_path, &final_path).await?;
                 let path_str = final_path.to_string_lossy().to_string();
                 s.library

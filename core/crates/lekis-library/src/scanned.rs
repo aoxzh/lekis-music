@@ -136,8 +136,19 @@ pub struct CueTrackSlice {
 }
 
 impl Library {
-    /// 批量写入扫描结果（一个事务）。
+    /// 批量写入扫描结果（一个事务），并在本批发生文件换绑时立即清扫孤儿曲目。
     pub async fn upsert_scanned(&self, batch: Vec<ScannedFile>) -> Result<UpsertStats> {
+        self.upsert_scanned_batch(batch, true).await
+    }
+
+    /// 批量写入扫描结果（一个事务）；当 `sweep == false` 时延迟孤儿清扫，
+    /// 由扫描器在全部批次写入完成后统一调用 [`Self::sweep_orphan_records`]，
+    /// 避免跨批次路径交换（如 `000.flac` ↔ `501.flac`）在第一批结束时误删尚待第二批重连的曲目。
+    pub async fn upsert_scanned_batch(
+        &self,
+        batch: Vec<ScannedFile>,
+        sweep: bool,
+    ) -> Result<UpsertStats> {
         self.write(move |conn| {
             let tx = conn.transaction().db()?;
             let mut stats = UpsertStats::default();
@@ -160,11 +171,22 @@ impl Library {
                 apply_deferred_relink_carry_over(&tx, &relink_candidates)?;
             }
             // 有文件换了曲目（标签改了、或者之前只用文件名兜底），原来的曲目可能成了孤儿。
-            if relinked {
+            if sweep && relinked {
                 sweep_orphans(&tx)?;
             }
             tx.commit().db()?;
             Ok(stats)
+        })
+        .await
+    }
+
+    /// 统一清扫没有任何 `track_file` 关联的孤儿曲目、空专辑、空艺人及其 FTS5 索引行。
+    pub async fn sweep_orphan_records(&self) -> Result<()> {
+        self.write(move |conn| {
+            let tx = conn.transaction().db()?;
+            sweep_orphans(&tx)?;
+            tx.commit().db()?;
+            Ok(())
         })
         .await
     }
@@ -668,7 +690,18 @@ impl Library {
                     )
                     .db()?;
                 for dir in &dirs {
-                    let prefix = format!("{}/", dir.trim_end_matches('/'));
+                    let trimmed = dir.trim_matches('/');
+                    if trimmed.is_empty() {
+                        // 根目录 `""` 覆盖整个音源下所有文件。
+                        touched += tx
+                            .execute(
+                                "UPDATE file SET last_seen_at = ?2 WHERE source_id = ?1",
+                                params![source_id.0, now],
+                            )
+                            .db()? as u64;
+                        break;
+                    }
+                    let prefix = format!("{trimmed}/");
                     touched += stmt.execute(params![source_id.0, prefix, now]).db()? as u64;
                 }
             }
@@ -1072,8 +1105,11 @@ pub(crate) fn carry_over_user_data(tx: &Transaction<'_>, old_id: i64, new_id: i6
                loved = MAX(user_state.loved, excluded.loved),
                rating = COALESCE(user_state.rating, excluded.rating),
                play_count = user_state.play_count + excluded.play_count,
-               last_played = MAX(COALESCE(user_state.last_played, 0),
-                                 COALESCE(excluded.last_played, 0))",
+               last_played = NULLIF(
+                   MAX(COALESCE(user_state.last_played, 0),
+                       COALESCE(excluded.last_played, 0)),
+                   0
+               )",
             params![old_uid, new_uid],
         )
         .db()?;
@@ -1792,6 +1828,45 @@ mod tests {
             })
             .await?;
         assert!(lib.scannable_files(other).await?.is_empty());
+        Ok(())
+    }
+
+    /// `touch_files_under` 传入根目录 `""` 时必须刷新该源下全部文件（含根级文件），
+    /// 防止 `remove_unseen_files` 误删根目录下的所有曲目。
+    #[tokio::test]
+    async fn touch_files_under_root_preserves_all_files_against_remove_unseen() -> Result<()> {
+        let lib = temp_library("touch-root")?;
+        let source_id = lib
+            .add_source(SourceConfig {
+                id: None,
+                kind: SourceKind::Local,
+                name: "Music".into(),
+                addresses: vec!["/music".into()],
+                root_path: String::new(),
+                credential_ref: None,
+                options: BTreeMap::new(),
+                enabled: true,
+            })
+            .await?;
+        lib.upsert_scanned(vec![
+            sample(source_id, "root_song.flac", "根曲目"),
+            sample(source_id, "sub/nested.flac", "嵌套曲目"),
+        ])
+        .await?;
+
+        let cutoff = now_ms() + 1;
+        tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+        let touched = lib
+            .touch_files_under(source_id, vec![String::new()])
+            .await?;
+        assert_eq!(touched, 2);
+
+        let removed = lib.remove_unseen_files(source_id, cutoff).await?;
+        assert_eq!(
+            removed, 0,
+            "root touch must prevent remove_unseen_files wipe"
+        );
+        assert_eq!(lib.scannable_files(source_id).await?.len(), 2);
         Ok(())
     }
 }

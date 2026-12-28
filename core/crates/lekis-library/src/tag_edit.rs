@@ -327,8 +327,8 @@ impl Library {
         fields: TrackTagOverrides,
     ) -> Result<()> {
         let fields = normalize_overrides(fields)?;
-        // 远程曲目（或没有本地文件）不能编辑标签。
-        self.local_tag_target(id).await?;
+        // 远程曲目（或没有本地文件）不能编辑标签；CUE / 共享文件仍允许保存数据库覆盖层。
+        self.local_tag_target(id, false).await?;
         let json = if fields.is_empty() {
             None
         } else {
@@ -413,7 +413,7 @@ impl Library {
     ///
     /// 用于编辑对话框预填字段。远程曲目 / 不支持的格式返回相应错误。
     pub async fn read_track_file_tags(&self, id: TrackId) -> Result<TrackTagOverrides> {
-        let target = self.local_tag_target(id).await?;
+        let target = self.local_tag_target(id, false).await?;
         tokio::task::spawn_blocking(move || read_file_tags(&target.path))
             .await
             .map_err(|e| LekisError::internal(format!("tag read task failed: {e}")))?
@@ -424,7 +424,7 @@ impl Library {
     /// 写之前在应用缓存/临时备份目录生成 `<文件名>-<路径哈希>.lekis-tags-backup.json`（不污染音乐目录）；
     /// 临时文件 + 原子替换，保留权限。失败时会尝试恢复原标签，返回的错误里会说明恢复是否失败。
     pub async fn write_track_tags(&self, id: TrackId) -> Result<TagWriteResult> {
-        let target = self.local_tag_target(id).await?;
+        let target = self.local_tag_target(id, true).await?;
         let overrides = self
             .track_tag_overrides(id)
             .await?
@@ -459,7 +459,7 @@ impl Library {
     ///
     /// 成功后清除数据库覆盖层，让界面回到文件里的真实标签。
     pub async fn restore_track_tags(&self, id: TrackId) -> Result<TagWriteResult> {
-        let target = self.local_tag_target(id).await?;
+        let target = self.local_tag_target(id, true).await?;
         let path = target.path.clone();
         let file_path = path.to_string_lossy().into_owned();
         let fields: Vec<String> = FIELDS.iter().map(|field| field.key().to_owned()).collect();
@@ -503,7 +503,14 @@ impl Library {
     }
 
     /// 找这首歌优先级最高的本地文件。
-    async fn local_tag_target(&self, id: TrackId) -> Result<LocalTagTarget> {
+    ///
+    /// 当 `require_unshared_non_cue` 为真（写回或恢复磁盘标签）时，拒绝 CUE 整轨与多曲目共享文件，
+    /// 避免单曲操作覆盖同一整轨音频文件上其他曲目的标签。
+    async fn local_tag_target(
+        &self,
+        id: TrackId,
+        require_unshared_non_cue: bool,
+    ) -> Result<LocalTagTarget> {
         self.read(move |c| {
             let exists: Option<i64> = c
                 .query_row("SELECT id FROM track WHERE id = ?1", params![id.0], |r| {
@@ -535,6 +542,31 @@ impl Library {
                     "只有本地文件源里的曲目才能编辑标签",
                 ));
             };
+            if require_unshared_non_cue {
+                let (track_count, has_cue): (i64, bool) = c
+                    .query_row(
+                        "SELECT COUNT(DISTINCT track_id),
+                                COALESCE(MAX(CASE WHEN (cue_path IS NOT NULL AND TRIM(cue_path) <> '')
+                                                       OR start_ms > 0
+                                                       OR end_ms IS NOT NULL
+                                                  THEN 1 ELSE 0 END), 0)
+                           FROM track_file
+                          WHERE file_id = ?1",
+                        params![file_id],
+                        |r| Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)? != 0)),
+                    )
+                    .db()?;
+                if has_cue {
+                    return Err(LekisError::unsupported(format!(
+                        "该文件属于 CUE 整轨分轨文件（关联 {track_count} 首曲目），为保护同整轨的其他曲目，不支持直接写回或恢复整轨文件标签（可仅保存资料库覆盖）"
+                    )));
+                }
+                if track_count > 1 {
+                    return Err(LekisError::unsupported(format!(
+                        "该文件被 {track_count} 首曲目共同引用，为保护其他曲目，不支持直接写回或恢复文件标签（可仅保存资料库覆盖）"
+                    )));
+                }
+            }
             let joined = join_source_path(&root, &relative)?;
             if !joined.exists() {
                 return Err(LekisError::not_found(format!(
@@ -1849,5 +1881,72 @@ mod tests {
             !legacy_path.exists(),
             "恢复旧版备份后应自动清理音乐目录中的旧备份"
         );
+    }
+
+    #[tokio::test]
+    async fn write_and_restore_reject_cue_tracks_while_db_overrides_work() {
+        let env = setup("cue-tag-guard", SourceKind::Local).await;
+        std::fs::write(env.root.join("disc.wav"), WAV_FIXTURE).unwrap();
+        env.library
+            .upsert_cue_file(
+                env.source_id,
+                "disc.wav".into(),
+                WAV_FIXTURE.len() as u64,
+                10,
+                None,
+                "disc.cue".into(),
+                vec![
+                    crate::CueTrackSlice {
+                        start_ms: 0,
+                        end_ms: Some(120_000),
+                        tags: crate::ScannedTags {
+                            title: "Track 1".into(),
+                            artists: vec!["Artist".into()],
+                            album: Some("Disc".into()),
+                            duration_ms: 120_000,
+                            ..Default::default()
+                        },
+                    },
+                    crate::CueTrackSlice {
+                        start_ms: 120_000,
+                        end_ms: None,
+                        tags: crate::ScannedTags {
+                            title: "Track 2".into(),
+                            artists: vec!["Artist".into()],
+                            album: Some("Disc".into()),
+                            duration_ms: 120_000,
+                            ..Default::default()
+                        },
+                    },
+                ],
+            )
+            .await
+            .unwrap();
+        let rows = env
+            .library
+            .list_track_rows(lekis_types::TrackQuery {
+                sort: lekis_types::TrackSort::Title,
+                offset: 0,
+                limit: 10,
+            })
+            .await
+            .unwrap();
+        let tid = rows[0].id;
+        // 资料库覆盖层仍然允许保存。
+        env.library
+            .set_track_tag_overrides(
+                tid,
+                TrackTagOverrides {
+                    title: Some("Custom Cue Title".into()),
+                    ..Default::default()
+                },
+            )
+            .await
+            .unwrap();
+        // 但写回磁盘和从备份恢复必须拒绝，避免破坏整轨文件。
+        let write_err = env.library.write_track_tags(tid).await.unwrap_err();
+        assert_eq!(write_err.code, lekis_types::ErrorCode::Unsupported);
+        let restore_err = env.library.restore_track_tags(tid).await.unwrap_err();
+        assert_eq!(restore_err.code, lekis_types::ErrorCode::Unsupported);
     }
 }

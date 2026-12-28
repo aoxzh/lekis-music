@@ -5,7 +5,7 @@
 //! 由 `lekis-core` 把 `RemoteTrack` 转换过来。
 
 use crate::db::DbResultExt;
-use crate::normalize::{norm_key, search_keys, sort_key};
+use crate::normalize::{norm_key, sort_key};
 use crate::Library;
 use lekis_types::{now_ms, Result, SourceId, TrackUid};
 use rusqlite::{params, Transaction};
@@ -214,8 +214,10 @@ fn upsert_remote_one(
             }
             for (pos, name) in t.album_artists.iter().enumerate() {
                 let artist_id = upsert_artist(tx, name)?;
+                crate::browse::ensure_artist_index(tx, artist_id)?;
                 tx.execute("INSERT OR IGNORE INTO album_artist (album_id, artist_id, position) VALUES (?1, ?2, ?3)", params![id, artist_id, pos as i64]).db()?;
             }
+            crate::browse::refresh_album_index(tx, Some(id))?;
             Some(id)
         }
         _ => None,
@@ -321,6 +323,7 @@ fn upsert_remote_one(
     .db()?;
     for (pos, name) in t.artists.iter().enumerate() {
         let artist_id = upsert_artist(tx, name)?;
+        crate::browse::ensure_artist_index(tx, artist_id)?;
         tx.execute(
             "INSERT OR IGNORE INTO track_artist (track_id, artist_id, role, position)
              VALUES (?1, ?2, 'main', ?3)",
@@ -329,16 +332,7 @@ fn upsert_remote_one(
         .db()?;
     }
 
-    let keys = search_keys(&[&t.title, &artist_line, t.album.as_deref().unwrap_or("")]);
-    crate::browse::write_index_row(
-        tx,
-        crate::browse::INDEX_TRACK,
-        track_id,
-        &t.title,
-        &artist_line,
-        &keys,
-        true,
-    )?;
+    crate::browse::refresh_track_index(tx, track_id)?;
 
     Ok(is_new)
 }
@@ -702,6 +696,40 @@ mod tests {
         let files = lib.track_files(rows[0].id).await?;
         assert_eq!(files.len(), 2);
         assert!(files.iter().all(|f| !f.source_kind.is_filesystem()));
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn remote_upsert_indexes_artist_album_and_preserves_track_overlay() -> Result<()> {
+        let lib = temp_library("remote-fts-overlay")?;
+        let src = server_source(&lib).await?;
+        let mut r = row("r1", "Original Title");
+        r.artists = vec!["Remote Composer".into()];
+        r.album = Some("Remote Symphony".into());
+        r.album_artists = vec!["Remote Orchestra".into()];
+        lib.upsert_remote_tracks(src, vec![r.clone()]).await?;
+
+        // 艺人、专辑与曲目都应进入 FTS5 索引。
+        assert_eq!(lib.search("Remote Composer", 10).await?.artists.len(), 1);
+        assert_eq!(lib.search("Remote Orchestra", 10).await?.artists.len(), 1);
+        assert_eq!(lib.search("Remote Symphony", 10).await?.albums.len(), 1);
+        assert_eq!(lib.search("Original Title", 10).await?.tracks.len(), 1);
+
+        // 写入补全覆盖层后再次同步远端曲目，FTS5 搜索仍应保留覆盖层标题。
+        let track_id = lib.search("Original Title", 10).await?.tracks[0].id;
+        lib.set_track_overlay(
+            track_id,
+            Some(lekis_types::TrackOverlay {
+                title: Some("Enriched Custom Title".into()),
+                ..Default::default()
+            }),
+        )
+        .await?;
+        lib.upsert_remote_tracks(src, vec![r]).await?;
+        assert_eq!(
+            lib.search("Enriched Custom Title", 10).await?.tracks.len(),
+            1
+        );
         Ok(())
     }
 }

@@ -226,7 +226,19 @@ async fn export_track(
                         &art.hash,
                         art.width.unwrap_or(1024),
                     );
-                    Some(sidecars::webp_to_jpeg(&tokio::fs::read(cached).await?)?)
+                    match tokio::fs::read(&cached).await {
+                        Ok(bytes) => Some(sidecars::webp_to_jpeg(&bytes)?),
+                        Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
+                            tracing::debug!(
+                                target: "core::export",
+                                %id,
+                                path = %cached.display(),
+                                "artwork cache file missing, falling back to sidecar cover"
+                            );
+                            artwork_local::load_sidecar_cover(vfs.as_ref(), &path).await
+                        }
+                        Err(err) => return Err(err.into()),
+                    }
                 }
                 None => artwork_local::load_sidecar_cover(vfs.as_ref(), &path).await,
             }

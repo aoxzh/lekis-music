@@ -841,3 +841,352 @@ async fn fingerprint_pair_merge_respects_mbid_conflicts_and_manual_splits() -> R
     assert_eq!(core.count_tracks().await?, 4);
     Ok(())
 }
+
+/// Issue #23: `local_track_file_copy` 精准解析本地最高优先级副本、多源计数与 CUE/共享删除保护。
+#[tokio::test]
+async fn local_track_file_copy_reports_normal_cue_and_multisource_tracks() -> Result<()> {
+    let sandbox = Sandbox::new("local-track-file-copy");
+    let (core, lib) = sandbox.core_and_lib("device")?;
+    let (local_src, local_dir) = sandbox.local(&core, "music").await?;
+
+    // 合成曲目 ID（电台/播客）直接返回 None。
+    assert_eq!(
+        lib.local_track_file_copy(lekis_types::TrackId(-1)).await?,
+        None
+    );
+    assert_eq!(
+        lib.local_track_file_copy(lekis_types::TrackId(0)).await?,
+        None
+    );
+
+    // 1) 普通本地单曲：允许安全删除。
+    lib.upsert_scanned(vec![scanned_file(local_src, "solo.flac", "Solo", None)])
+        .await?;
+    let solo_id = all_rows(&core)
+        .await?
+        .into_iter()
+        .find(|r| r.title == "Solo")
+        .unwrap()
+        .id;
+    let info = lib.local_track_file_copy(solo_id).await?.unwrap();
+    assert_eq!(info.source_id, local_src);
+    assert_eq!(info.root_path, local_dir.to_string_lossy());
+    assert_eq!(info.relative_path, "solo.flac");
+    assert_eq!(info.shared_track_count, 1);
+    assert!(!info.is_cue);
+    assert_eq!(info.other_source_count, 0);
+    assert!(info.can_delete_file);
+    assert!(info.delete_blocked_reason.is_none());
+
+    // 2) CUE 整轨分轨：拒绝单曲删除，暴露原因与 shared_track_count。
+    lib.upsert_cue_file(
+        local_src,
+        "album/disc.flac".into(),
+        9_000,
+        10,
+        None,
+        "album/disc.cue".into(),
+        vec![
+            CueTrackSlice {
+                start_ms: 0,
+                end_ms: Some(120_000),
+                tags: ScannedTags {
+                    title: "Cue One".into(),
+                    artists: vec!["Band".into()],
+                    album: Some("Live".into()),
+                    duration_ms: 120_000,
+                    ..Default::default()
+                },
+            },
+            CueTrackSlice {
+                start_ms: 120_000,
+                end_ms: None,
+                tags: ScannedTags {
+                    title: "Cue Two".into(),
+                    artists: vec!["Band".into()],
+                    album: Some("Live".into()),
+                    duration_ms: 140_000,
+                    ..Default::default()
+                },
+            },
+        ],
+    )
+    .await?;
+    let cue_id = all_rows(&core)
+        .await?
+        .into_iter()
+        .find(|r| r.title == "Cue One")
+        .unwrap()
+        .id;
+    let cue_info = lib.local_track_file_copy(cue_id).await?.unwrap();
+    assert!(cue_info.is_cue);
+    assert_eq!(cue_info.shared_track_count, 2);
+    assert!(!cue_info.can_delete_file);
+    assert!(cue_info.delete_blocked_reason.is_some());
+
+    // 3) 跨源曲目：本地 + 远端副本，other_source_count == 1。
+    let remote_src = lib
+        .add_source(SourceConfig {
+            id: None,
+            kind: SourceKind::OpenSubsonic,
+            name: "Sub".into(),
+            addresses: vec!["http://127.0.0.1:1".into()],
+            root_path: String::new(),
+            credential_ref: None,
+            options: Default::default(),
+            enabled: true,
+        })
+        .await?;
+    lib.upsert_remote_tracks(
+        remote_src,
+        vec![lekis_library::RemoteTrackRow {
+            external_id: "sub-solo".into(),
+            title: "Solo".into(),
+            artists: vec!["Artist".into()],
+            album: Some("Album".into()),
+            duration_ms: 180_000,
+            quality_score: 500,
+            ..Default::default()
+        }],
+    )
+    .await?;
+    let multi_info = lib.local_track_file_copy(solo_id).await?.unwrap();
+    assert_eq!(multi_info.other_source_count, 1);
+    assert!(multi_info.can_delete_file);
+    Ok(())
+}
+
+/// P0 #1: CUE 整轨文件不得进入声学指纹候选或指纹匹配，且 `merge_tracks` 与 `split_track_source`
+/// 必须保留 `start_ms`、`end_ms`、`cue_path` 与古典字段（`composer`/`work`/`movement`）。
+#[tokio::test]
+async fn cue_album_excluded_from_fingerprint_and_preserves_bounds_on_merge_split() -> Result<()> {
+    let sandbox = Sandbox::new("cue-fp-merge-split");
+    let (core, lib) = sandbox.core_and_lib("device")?;
+    let (src_a, _) = sandbox.local(&core, "a").await?;
+    let (src_b, _) = sandbox.local(&core, "b").await?;
+
+    lib.upsert_cue_file(
+        src_a,
+        "symphony/disc.flac".into(),
+        50_000,
+        10,
+        None,
+        "symphony/disc.cue".into(),
+        vec![
+            CueTrackSlice {
+                start_ms: 0,
+                end_ms: Some(180_000),
+                tags: ScannedTags {
+                    title: "Allegro".into(),
+                    artists: vec!["Orchestra".into()],
+                    album: Some("Symphony No. 5".into()),
+                    duration_ms: 180_000,
+                    composer: Some("Beethoven".into()),
+                    work: Some("Symphony No. 5".into()),
+                    movement: Some("I. Allegro con brio".into()),
+                    ..Default::default()
+                },
+            },
+            CueTrackSlice {
+                start_ms: 180_000,
+                end_ms: None,
+                tags: ScannedTags {
+                    title: "Andante".into(),
+                    artists: vec!["Orchestra".into()],
+                    album: Some("Symphony No. 5".into()),
+                    duration_ms: 180_000,
+                    composer: Some("Beethoven".into()),
+                    work: Some("Symphony No. 5".into()),
+                    movement: Some("II. Andante con moto".into()),
+                    ..Default::default()
+                },
+            },
+        ],
+    )
+    .await?;
+
+    // 另一来源有一首同时长的单曲：CUE 整轨绝不能被当作指纹候选或塌缩整张专辑。
+    lib.upsert_scanned(vec![scanned_file(src_b, "other.flac", "Other Song", None)])
+        .await?;
+
+    assert!(
+        lib.fingerprint_candidates(50)
+            .await?
+            .iter()
+            .all(|c| c.path != "symphony/disc.flac"),
+        "CUE disc image must be excluded from fingerprint_candidates"
+    );
+
+    let rows = all_rows(&core).await?;
+    let allegro = rows.iter().find(|r| r.title == "Allegro").unwrap().id;
+    let andante = rows.iter().find(|r| r.title == "Andante").unwrap().id;
+    let other = rows.iter().find(|r| r.title == "Other Song").unwrap().id;
+
+    // 即使显式写指纹，CUE 整轨文件也不会被写入或返回到 track_fingerprints。
+    let cue_file_id = lib.track_source_entries(andante).await?[0].file_id.unwrap();
+    lib.set_file_fingerprint(cue_file_id, "deadbeef".repeat(20))
+        .await?;
+    assert!(lib.track_fingerprints().await?.is_empty());
+
+    // 手动把 `andante`（CUE 分轨 180s..None）合并到 `other`，再拆分出来，校验边界与古典字段均保留。
+    core.merge_tracks(other, vec![andante]).await?;
+    let merged_files = lib.track_files(other).await?;
+    let moved_cue = merged_files
+        .iter()
+        .find(|f| f.source_id == src_a)
+        .expect("CUE track_file moved onto keep track");
+    assert_eq!(moved_cue.start_ms, 180_000);
+    assert_eq!(moved_cue.end_ms, None);
+    assert_eq!(moved_cue.cue_path.as_deref(), Some("symphony/disc.cue"));
+
+    // 先把 classical 字段落在 `allegro` 上，再合并一个来源后拆出，验证 split 保留 cue 列与 classical 列。
+    let src_c = lib
+        .add_source(SourceConfig {
+            id: None,
+            kind: SourceKind::OpenSubsonic,
+            name: "Sub".into(),
+            addresses: vec!["http://127.0.0.1:1".into()],
+            root_path: String::new(),
+            credential_ref: None,
+            options: Default::default(),
+            enabled: true,
+        })
+        .await?;
+    lib.upsert_remote_tracks(
+        src_c,
+        vec![lekis_library::RemoteTrackRow {
+            external_id: "sub-allegro".into(),
+            title: "Allegro".into(),
+            artists: vec!["Orchestra".into()],
+            album: Some("Symphony No. 5".into()),
+            duration_ms: 180_000,
+            quality_score: 500,
+            ..Default::default()
+        }],
+    )
+    .await?;
+    let allegro_cue_entry = lib
+        .track_source_entries(allegro)
+        .await?
+        .into_iter()
+        .find(|e| e.source_id == src_a)
+        .unwrap();
+    let split_id = core
+        .split_track_source(
+            allegro,
+            src_a,
+            allegro_cue_entry.file_id,
+            allegro_cue_entry.external_id,
+        )
+        .await?;
+    let split_files = lib.track_files(split_id).await?;
+    assert_eq!(split_files.len(), 1);
+    assert_eq!(split_files[0].start_ms, 0);
+    assert_eq!(split_files[0].end_ms, Some(180_000));
+    assert_eq!(
+        split_files[0].cue_path.as_deref(),
+        Some("symphony/disc.cue")
+    );
+
+    let composer_tracks = lib.list_composer_tracks("Beethoven", 0, 10).await?;
+    assert!(
+        composer_tracks.iter().any(|r| r.id == split_id),
+        "split track must preserve classical composer column"
+    );
+    Ok(())
+}
+
+/// P1 #7: 跨 500 条批次路径交换在延迟 `sweep_orphan_records` 下完整保留 `TrackId`、歌词、标签覆盖与封面引用。
+#[tokio::test]
+async fn cross_500_batch_deferred_sweep_preserves_track_id_and_bound_data() -> Result<()> {
+    let sandbox = Sandbox::new("cross-batch-deferred-sweep");
+    let (core, lib) = sandbox.core_and_lib("device")?;
+    let (src, _) = sandbox.local(&core, "music").await?;
+
+    let mut files = Vec::with_capacity(502);
+    files.push(scanned_file(src, "000.flac", "TrackA", Some(FIRST)));
+    for i in 1..=500 {
+        files.push(scanned_file(
+            src,
+            &format!("{i:03}.flac"),
+            &format!("Filler-{i:03}"),
+            None,
+        ));
+    }
+    files.push(scanned_file(src, "501.flac", "TrackB", Some(SECOND)));
+
+    lib.upsert_scanned_batch(files[..500].to_vec(), false)
+        .await?;
+    lib.upsert_scanned_batch(files[500..].to_vec(), false)
+        .await?;
+    lib.sweep_orphan_records().await?;
+
+    let rows = all_rows(&core).await?;
+    let orig_a = rows.iter().find(|r| r.title == "TrackA").unwrap().id;
+    let orig_b = rows.iter().find(|r| r.title == "TrackB").unwrap().id;
+
+    // 绑定与 track.id 强相关的歌词、标签覆盖与封面。
+    lib.save_lyrics(
+        orig_a,
+        lekis_types::Lyrics {
+            format: lekis_types::LyricsFormat::Lrc,
+            content: "[00:01.00]Keep me alive".into(),
+            source: "manual".into(),
+            offset_ms: 0,
+            confidence: 1.0,
+        },
+    )
+    .await?;
+    lib.apply_sidecar_tag_overrides(
+        orig_a,
+        lekis_types::TrackTagOverrides {
+            title: Some("TrackA Custom".into()),
+            ..Default::default()
+        },
+    )
+    .await?;
+    let art_id = lib
+        .upsert_artwork(
+            "aabbccdd00112233".into(),
+            "embedded".into(),
+            Some(500),
+            Some(500),
+            None,
+        )
+        .await?;
+    lib.set_track_artwork(orig_a, Some(art_id)).await?;
+
+    // 跨批次互换 000.flac 与 501.flac。
+    let p0 = files[0].path.clone();
+    let p_last = files[501].path.clone();
+    files[0].path = p_last;
+    files[501].path = p0;
+    files.sort_by(|x, y| x.path.cmp(&y.path));
+
+    lib.upsert_scanned_batch(files[..500].to_vec(), false)
+        .await?;
+    lib.upsert_scanned_batch(files[500..].to_vec(), false)
+        .await?;
+    lib.sweep_orphan_records().await?;
+
+    let after_a = core.get_track(orig_a).await?;
+    let after_b = core.get_track(orig_b).await?;
+    assert_eq!(
+        after_a.id, orig_a,
+        "TrackA id must survive cross-batch swap"
+    );
+    assert_eq!(
+        after_b.id, orig_b,
+        "TrackB id must survive cross-batch swap"
+    );
+    assert_eq!(after_a.artwork_id, Some(art_id));
+    assert_eq!(
+        lib.active_lyrics(orig_a).await?.map(|l| l.content),
+        Some("[00:01.00]Keep me alive".to_string())
+    );
+    assert_eq!(
+        lib.track_tag_overrides(orig_a).await?.and_then(|o| o.title),
+        Some("TrackA Custom".to_string())
+    );
+    Ok(())
+}
