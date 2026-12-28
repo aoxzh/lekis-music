@@ -853,6 +853,30 @@ impl SourceService {
                 .ensure_file_copy_deletable(source_id, normalized_path.clone())
                 .await?;
 
+            // 查出该文件唯一绑定的曲目及其余音源副本数，用于同步释放播放句柄与清理孤立缓存。
+            let bound_track = if exists_in_library {
+                let tid = s
+                    .library
+                    .find_track_ids_by_paths(source_id, vec![normalized_path.clone()])
+                    .await?
+                    .remove(&normalized_path);
+                if let Some(tid) = tid {
+                    let other_source_count = s
+                        .library
+                        .track_source_entries(tid)
+                        .await
+                        .unwrap_or_default()
+                        .into_iter()
+                        .filter(|e| !(e.source_id == source_id && e.path == normalized_path))
+                        .count();
+                    Some((tid, other_source_count))
+                } else {
+                    None
+                }
+            } else {
+                None
+            };
+
             if delete_source_file {
                 let source = s
                     .library
@@ -876,6 +900,15 @@ impl SourceService {
                 if !exists_in_library {
                     return Ok(false);
                 }
+                // 删除磁盘源文件前同步释放播放引擎句柄（解除 Windows 共享锁）。
+                if let Some((tid, other_source_count)) = bound_track {
+                    crate::services::library::local_file::evict_track_from_engine(
+                        &s,
+                        tid,
+                        other_source_count == 0,
+                    )
+                    .await;
+                }
                 let vfs = match s.vfs_get(source_id) {
                     Some(v) => v,
                     None => {
@@ -887,6 +920,14 @@ impl SourceService {
                 let vfs_path = lekis_vfs::VfsPath::parse(&normalized_path)
                     .ok_or_else(|| LekisError::invalid("文件路径非法"))?;
                 vfs.delete_file(&vfs_path).await?;
+            } else if let Some((tid, 0)) = bound_track {
+                crate::services::library::local_file::evict_track_from_engine(&s, tid, true).await;
+            }
+
+            // 若该副本是曲目的唯一来源，先于 remove_file_copy 清理离线与流媒体磁盘缓存，
+            // 避免 sweep_orphans 级联删行后在磁盘留下孤立缓存文件。
+            if let Some((tid, 0)) = bound_track {
+                crate::services::library::local_file::cleanup_removed_track_caches(&s, tid).await;
             }
 
             let removed = s

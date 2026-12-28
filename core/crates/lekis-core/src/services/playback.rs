@@ -928,15 +928,23 @@ impl PlaybackService {
             return Ok(false);
         };
         let engine = &self.services.engine;
-        // 先把音量压到 0 再装队列：SetQueue 会照常打开输出流，压低音量保证
-        // 恢复过程（以及 seek 到保存位置前）不会漏出一小段声音；最后再把用户音量还回去。
+        let smart_ids = if state.shuffle == ShuffleMode::Smart && !state.queue.is_empty() {
+            Some(state.queue.clone())
+        } else {
+            None
+        };
+        // 先把音量压到 0 再装队列：RestoreQueue 会原样恢复保存的队列顺序与精确游标而不重新洗牌，
+        // 压低音量保证恢复过程（以及 seek 到保存位置前）不会漏出一小段声音；最后再把用户音量还回去。
         engine.send(EngineCommand::SetVolume(0.0))?;
-        engine.send(EngineCommand::SetShuffle(state.shuffle))?;
-        engine.send(EngineCommand::SetRepeat(state.repeat))?;
-        engine.send(EngineCommand::SetQueue {
+        engine.send(EngineCommand::RestoreQueue {
             tracks: state.queue,
             start: state.current_index as usize,
+            shuffle: state.shuffle,
+            repeat: state.repeat,
         })?;
+        if let Some(ids) = smart_ids {
+            self.refresh_smart_shuffle_hints_for(ids);
+        }
         // 引擎按命令顺序处理：未开启启动自动播放时立刻暂停；开启则直接从保存进度续播。
         if !auto_play {
             engine.send(EngineCommand::Pause)?;

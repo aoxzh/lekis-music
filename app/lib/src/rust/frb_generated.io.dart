@@ -190,6 +190,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PlatformInt64 dco_decode_box_autoadd_i_64(dynamic raw);
 
   @protected
+  LocalTrackFileInfoDto dco_decode_box_autoadd_local_track_file_info_dto(
+    dynamic raw,
+  );
+
+  @protected
   LyricsDto dco_decode_box_autoadd_lyrics_dto(dynamic raw);
 
   @protected
@@ -318,6 +323,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   DecadeCountDto dco_decode_decade_count_dto(dynamic raw);
+
+  @protected
+  DeleteLocalTrackResultDto dco_decode_delete_local_track_result_dto(
+    dynamic raw,
+  );
 
   @protected
   DesktopLyricsClockDto dco_decode_desktop_lyrics_clock_dto(dynamic raw);
@@ -733,6 +743,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ListeningSummaryDto dco_decode_listening_summary_dto(dynamic raw);
 
   @protected
+  LocalTrackFileInfoDto dco_decode_local_track_file_info_dto(dynamic raw);
+
+  @protected
   LoudnessScanReportDto dco_decode_loudness_scan_report_dto(dynamic raw);
 
   @protected
@@ -806,6 +819,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PlatformInt64? dco_decode_opt_box_autoadd_i_64(dynamic raw);
+
+  @protected
+  LocalTrackFileInfoDto? dco_decode_opt_box_autoadd_local_track_file_info_dto(
+    dynamic raw,
+  );
 
   @protected
   LyricsDto? dco_decode_opt_box_autoadd_lyrics_dto(dynamic raw);
@@ -1369,6 +1387,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PlatformInt64 sse_decode_box_autoadd_i_64(SseDeserializer deserializer);
 
   @protected
+  LocalTrackFileInfoDto sse_decode_box_autoadd_local_track_file_info_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   LyricsDto sse_decode_box_autoadd_lyrics_dto(SseDeserializer deserializer);
 
   @protected
@@ -1533,6 +1556,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   DecadeCountDto sse_decode_decade_count_dto(SseDeserializer deserializer);
+
+  @protected
+  DeleteLocalTrackResultDto sse_decode_delete_local_track_result_dto(
+    SseDeserializer deserializer,
+  );
 
   @protected
   DesktopLyricsClockDto sse_decode_desktop_lyrics_clock_dto(
@@ -2094,6 +2122,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  LocalTrackFileInfoDto sse_decode_local_track_file_info_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   LoudnessScanReportDto sse_decode_loudness_scan_report_dto(
     SseDeserializer deserializer,
   );
@@ -2183,6 +2216,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PlatformInt64? sse_decode_opt_box_autoadd_i_64(SseDeserializer deserializer);
+
+  @protected
+  LocalTrackFileInfoDto? sse_decode_opt_box_autoadd_local_track_file_info_dto(
+    SseDeserializer deserializer,
+  );
 
   @protected
   LyricsDto? sse_decode_opt_box_autoadd_lyrics_dto(
@@ -2891,6 +2929,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_local_track_file_info_dto(
+    LocalTrackFileInfoDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_lyrics_dto(
     LyricsDto self,
     SseSerializer serializer,
@@ -3097,6 +3141,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_decade_count_dto(
     DecadeCountDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_delete_local_track_result_dto(
+    DeleteLocalTrackResultDto self,
     SseSerializer serializer,
   );
 
@@ -3803,6 +3853,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_local_track_file_info_dto(
+    LocalTrackFileInfoDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_loudness_scan_report_dto(
     LoudnessScanReportDto self,
     SseSerializer serializer,
@@ -3916,6 +3972,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_i_64(
     PlatformInt64? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_local_track_file_info_dto(
+    LocalTrackFileInfoDto? self,
     SseSerializer serializer,
   );
 

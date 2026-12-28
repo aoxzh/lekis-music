@@ -38,6 +38,7 @@ void main() {
           (ref) async => [
             for (final (index, row) in rows.indexed)
               PlaylistEntryDto(
+                itemUid: 'item-$index',
                 trackUid: '${row.id}',
                 positionKey: '$index',
                 addedAt: 0,
@@ -85,6 +86,7 @@ void main() {
       final entries = List.generate(
         8,
         (index) => PlaylistEntryDto(
+          itemUid: 'item-$index',
           trackUid: index < 2 ? 'repeat' : 'track-$index',
           positionKey: 'pos-$index',
           addedAt: 0,

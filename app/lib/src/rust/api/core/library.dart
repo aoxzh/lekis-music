@@ -452,3 +452,28 @@ Future<AcoustIdMatchDto?> identifyTrackByFingerprint({
 }) => RustLib.instance.api.crateApiCoreLibraryIdentifyTrackByFingerprint(
   trackId: trackId,
 );
+
+/// 查询曲目优先级最高的本地文件副本详情（含移动硬盘重定位后的实时绝对路径与可删状态）。
+Future<LocalTrackFileInfoDto?> trackLocalFileInfo({
+  required PlatformInt64 trackId,
+}) => RustLib.instance.api.crateApiCoreLibraryTrackLocalFileInfo(
+  trackId: trackId,
+);
+
+/// 安全删除曲目的本地音频文件副本（支持桌面回收站或永久删除；自动释放播放句柄并保护 CUE/共享文件）。
+Future<DeleteLocalTrackResultDto> deleteLocalTrackFile({
+  required PlatformInt64 trackId,
+  required bool moveToTrash,
+}) => RustLib.instance.api.crateApiCoreLibraryDeleteLocalTrackFile(
+  trackId: trackId,
+  moveToTrash: moveToTrash,
+);
+
+/// 解析本地音源中指定相对子目录的实时本机绝对路径（空串解析根目录；非本地音源或目录不存在返回 `None`）。
+Future<String?> sourceLocalFolderPath({
+  required PlatformInt64 sourceId,
+  required String relativePath,
+}) => RustLib.instance.api.crateApiCoreLibrarySourceLocalFolderPath(
+  sourceId: sourceId,
+  relativePath: relativePath,
+);

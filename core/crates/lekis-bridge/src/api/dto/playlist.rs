@@ -71,6 +71,8 @@ impl From<lekis_library::Playlist> for PlaylistDto {
 /// 歌单里的一条（`track` 为 `None` 表示占位，PL-05）。
 #[derive(Debug, Clone)]
 pub struct PlaylistEntryDto {
+    /// 条目在歌单内的跨设备稳定唯一 ID（与排序位置键解耦，可用于精确删除/重排）。
+    pub item_uid: String,
     /// 曲目 uid。
     pub track_uid: String,
     /// 位置键（CRDT 排序用）。
@@ -84,6 +86,7 @@ pub struct PlaylistEntryDto {
 impl From<lekis_library::PlaylistEntry> for PlaylistEntryDto {
     fn from(e: lekis_library::PlaylistEntry) -> Self {
         Self {
+            item_uid: e.item.item_uid,
             track_uid: e.item.track_uid,
             position_key: e.item.position_key,
             added_at: e.item.added_at,

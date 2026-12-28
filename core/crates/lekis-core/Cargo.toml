@@ -54,8 +54,13 @@ axum.workspace = true
 # 后台 EBU R128 响度计算（PLY-03）。
 ebur128.workspace = true
 
+[target.'cfg(any(target_os = "windows", target_os = "macos", target_os = "linux"))'.dependencies]
+# 桌面端删除本地文件时优先移入系统回收站 / 废纸篓（Issue #23）。
+trash = "5"
+
 [dev-dependencies]
-# 测试里造 PNG 封面（缩略图按需生成、接受封面候选）。
+# 测试里造 PNG 封面（缩略图按需生成、接受封面候选）与构造多曲目共享文件场景。
+rusqlite.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread", "macros"] }
 
 [lints]

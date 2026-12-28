@@ -685,3 +685,36 @@ pub async fn identify_track_by_fingerprint(
         .await?
         .map(Into::into))
 }
+
+// ---- 本地文件展示与安全删除（Issue #23）----
+
+/// 查询曲目优先级最高的本地文件副本详情（含移动硬盘重定位后的实时绝对路径与可删状态）。
+pub async fn track_local_file_info(
+    track_id: i64,
+) -> Result<Option<LocalTrackFileInfoDto>, CoreError> {
+    Ok(core()
+        .track_local_file_info(lekis_types::TrackId(track_id))
+        .await?
+        .map(Into::into))
+}
+
+/// 安全删除曲目的本地音频文件副本（支持桌面回收站或永久删除；自动释放播放句柄并保护 CUE/共享文件）。
+pub async fn delete_local_track_file(
+    track_id: i64,
+    move_to_trash: bool,
+) -> Result<DeleteLocalTrackResultDto, CoreError> {
+    Ok(core()
+        .delete_local_track_file(lekis_types::TrackId(track_id), move_to_trash)
+        .await?
+        .into())
+}
+
+/// 解析本地音源中指定相对子目录的实时本机绝对路径（空串解析根目录；非本地音源或目录不存在返回 `None`）。
+pub async fn source_local_folder_path(
+    source_id: i64,
+    relative_path: String,
+) -> Result<Option<String>, CoreError> {
+    Ok(core()
+        .source_local_folder_path(lekis_types::SourceId(source_id), relative_path)
+        .await?)
+}

@@ -97,7 +97,7 @@ pub struct CastPlaybackState {
 #[allow(clippy::large_enum_variant)]
 enum ActiveBackend {
     Chromecast(chromecast::CastSession),
-    Dlna(dlna::DlnaSession),
+    Dlna(Arc<dlna::DlnaSession>),
 }
 
 /// 已通过 `SetNextAVTransportURI` 预装到 DLNA 渲染器的下一曲目信息，
@@ -125,6 +125,8 @@ struct ActiveCast {
     observed_playing: bool,
     /// 是否由用户主动暂停（主动暂停不触发自动续播）。
     user_paused: bool,
+    /// 当前正在播放曲目对应的局域网流地址（用于区分重复 TrackId 复用 token 时的 DLNA 无缝切曲误判）。
+    current_stream_url: Option<String>,
     /// DLNA 已调用过 `SetNextAVTransportURI` 的目标曲目，避免重复发送并检测无缝切换。
     dlna_next_armed: Option<ArmedDlnaNext>,
     /// 后台自动续播监控任务句柄。
@@ -368,8 +370,30 @@ enum MonitorAction {
     },
 }
 
+/// 判定 DLNA 渲染器上报的 `TrackURI` 与播放位置是否表明已无缝切入预装的下一首。
+///
+/// 同一 `TrackId` 在 Connect 流服务中会复用同一个 token（如 `RepeatMode::One`、单曲 `RepeatMode::All`
+/// 或相邻重复 `[A, A]`），此时 `armed_stream_url == current_stream_url`；仅在播放进度明显回绕
+/// （回退超过 3 秒）时才认定发生了曲目切换，防止每拍轮询反复误推进并重发 `SetNextAVTransportURI`。
+fn is_dlna_gapless_hit(
+    armed_stream_url: &str,
+    current_stream_url: Option<&str>,
+    reported_track_uri: Option<&str>,
+    reported_position_ms: u64,
+    prev_position_ms: u64,
+) -> bool {
+    if reported_track_uri != Some(armed_stream_url) {
+        return false;
+    }
+    if current_stream_url == Some(armed_stream_url) {
+        reported_position_ms.saturating_add(3_000) < prev_position_ms
+    } else {
+        true
+    }
+}
+
 async fn poll_and_check_advance(s: &Arc<Services>, session_gen: u64) -> MonitorAction {
-    // 1) 若 DLNA 正在播放且尚未给当前曲目预装下一首，尝试 SetNextAVTransportURI（不持锁准备媒体）。
+    // 1) 若 DLNA 正在播放且尚未给当前曲目预装下一首，尝试 SetNextAVTransportURI（不持锁准备媒体与发起 LAN SOAP）。
     let dlna_preload_candidate = {
         let guard = s.cast.active.lock().await;
         let Some(active) = guard.as_ref() else {
@@ -378,40 +402,53 @@ async fn poll_and_check_advance(s: &Arc<Services>, session_gen: u64) -> MonitorA
         if active.session_gen != session_gen {
             return MonitorAction::Stop;
         }
-        if matches!(active.backend, ActiveBackend::Dlna(_)) && active.observed_playing {
-            let repeat = s.engine.snapshot().repeat;
-            next_cast_queue_index(active.queue.len(), active.queue_index, repeat).and_then(
-                |next_idx| {
-                    let next_id = active.queue[next_idx];
-                    let already_armed = active
-                        .dlna_next_armed
-                        .as_ref()
-                        .is_some_and(|a| a.queue_index == next_idx && a.track_id == next_id);
-                    (!already_armed).then(|| (active.device.clone(), next_idx, next_id))
-                },
-            )
+        if let ActiveBackend::Dlna(sess) = &active.backend {
+            if active.observed_playing {
+                let repeat = s.engine.snapshot().repeat;
+                next_cast_queue_index(active.queue.len(), active.queue_index, repeat).and_then(
+                    |next_idx| {
+                        let next_id = active.queue[next_idx];
+                        let already_armed = active
+                            .dlna_next_armed
+                            .as_ref()
+                            .is_some_and(|a| a.queue_index == next_idx && a.track_id == next_id);
+                        (!already_armed).then(|| {
+                            (
+                                active.device.clone(),
+                                sess.clone(),
+                                active.queue_index,
+                                next_idx,
+                                next_id,
+                            )
+                        })
+                    },
+                )
+            } else {
+                None
+            }
         } else {
             None
         }
     };
-    if let Some((device, next_idx, next_id)) = dlna_preload_candidate {
+    if let Some((device, dlna_sess, cur_idx, next_idx, next_id)) = dlna_preload_candidate {
         let port = s.connect.port();
         if let Ok(next_item) = prepare_media_item_with_services(s, port, &device, next_id, 0).await
         {
-            let mut guard = s.cast.active.lock().await;
-            if let Some(active) = guard.as_mut().filter(|a| a.session_gen == session_gen) {
-                if let ActiveBackend::Dlna(sess) = &active.backend {
-                    if sess.set_next_item(&next_item).await.is_ok() {
-                        active.dlna_next_armed = Some(ArmedDlnaNext {
-                            queue_index: next_idx,
-                            track_id: next_id,
-                            stream_url: next_item.stream_url,
-                            title: next_item.title,
-                            artist: next_item.artist,
-                            album: next_item.album,
-                            duration_ms: next_item.duration_ms,
-                        });
-                    }
+            if dlna_sess.set_next_item(&next_item).await.is_ok() {
+                let mut guard = s.cast.active.lock().await;
+                if let Some(active) = guard
+                    .as_mut()
+                    .filter(|a| a.session_gen == session_gen && a.queue_index == cur_idx)
+                {
+                    active.dlna_next_armed = Some(ArmedDlnaNext {
+                        queue_index: next_idx,
+                        track_id: next_id,
+                        stream_url: next_item.stream_url,
+                        title: next_item.title,
+                        artist: next_item.artist,
+                        album: next_item.album,
+                        duration_ms: next_item.duration_ms,
+                    });
                 }
             }
         }
@@ -440,14 +477,21 @@ async fn poll_and_check_advance(s: &Arc<Services>, session_gen: u64) -> MonitorA
         },
         ActiveBackend::Dlna(sess) => match sess.poll_transport_status().await {
             Ok(st) => {
-                // 若设备已按 `SetNextAVTransportURI` 无缝切到预装的下一首（`TrackURI` 命中），
+                // 若设备已按 `SetNextAVTransportURI` 无缝切到预装的下一首（`TrackURI` 命中且排除同 URI 误判），
                 // 仅推进本地队列指针与元数据，绝不再调用 `load_item` 重复播放 `N+1`。
                 let gapless_hit = active.dlna_next_armed.as_ref().is_some_and(|armed| {
-                    st.track_uri.as_deref() == Some(armed.stream_url.as_str())
+                    is_dlna_gapless_hit(
+                        &armed.stream_url,
+                        active.current_stream_url.as_deref(),
+                        st.track_uri.as_deref(),
+                        st.position_ms,
+                        active.state.position_ms,
+                    )
                 });
                 if gapless_hit {
                     if let Some(armed) = active.dlna_next_armed.take() {
                         active.queue_index = armed.queue_index;
+                        active.current_stream_url = Some(armed.stream_url);
                         active.state.track_id = Some(armed.track_id);
                         active.state.title = armed.title;
                         active.state.artist = armed.artist;
@@ -533,6 +577,7 @@ async fn advance_cast_to(
     active.queue_index = next_index;
     active.observed_playing = false;
     active.user_paused = false;
+    active.current_stream_url = Some(item.stream_url);
     active.dlna_next_armed = None;
     active.state.is_playing = true;
     active.state.position_ms = 0;
@@ -624,7 +669,7 @@ impl LekisCore {
                             LekisError::invalid("DLNA device is missing location URL")
                         })?;
                         let sess = dlna::DlnaSession::connect_and_load(loc, &item).await?;
-                        ActiveBackend::Dlna(sess)
+                        ActiveBackend::Dlna(Arc::new(sess))
                     }
                 };
 
@@ -643,6 +688,7 @@ impl LekisCore {
                     artist: item.artist,
                     album: item.album,
                 };
+                let current_stream_url = Some(item.stream_url);
                 let monitor = spawn_cast_monitor(s.clone(), session_gen);
                 let mut guard = s.cast.active.lock().await;
                 *guard = Some(ActiveCast {
@@ -654,6 +700,7 @@ impl LekisCore {
                     queue_index,
                     observed_playing: false,
                     user_paused: false,
+                    current_stream_url,
                     dlna_next_armed: None,
                     monitor_task: Some(monitor),
                 });
@@ -925,5 +972,52 @@ mod tests {
         assert_eq!(next_cast_queue_index(3, 2, RepeatMode::All), Some(0));
         assert_eq!(next_cast_queue_index(3, 1, RepeatMode::One), Some(1));
         assert_eq!(next_cast_queue_index(0, 0, RepeatMode::All), None);
+    }
+
+    #[test]
+    fn dlna_gapless_hit_guards_repeated_track_token_reuse() {
+        let url_a = "http://192.168.1.2:41831/stream/tokA.flac";
+        let url_b = "http://192.168.1.2:41831/stream/tokB.flac";
+
+        // 不同曲目（不同 URI）：只要 TrackURI 切到 B 就命中。
+        assert!(!is_dlna_gapless_hit(
+            url_b,
+            Some(url_a),
+            Some(url_a),
+            12_000,
+            10_000
+        ));
+        assert!(is_dlna_gapless_hit(
+            url_b,
+            Some(url_a),
+            Some(url_b),
+            500,
+            180_000
+        ));
+
+        // 同一 TrackId 复用 token（RepeatMode::One / 单曲循环 / [A, A]）：
+        // 正常向前播放绝不误判为无缝切曲。
+        assert!(!is_dlna_gapless_hit(
+            url_a,
+            Some(url_a),
+            Some(url_a),
+            12_000,
+            10_500
+        ));
+        assert!(!is_dlna_gapless_hit(
+            url_a,
+            Some(url_a),
+            Some(url_a),
+            10_000,
+            12_000
+        ));
+        // 仅在进度明显回绕（回退 > 3 秒）时判定已切入下一次播放。
+        assert!(is_dlna_gapless_hit(
+            url_a,
+            Some(url_a),
+            Some(url_a),
+            1_000,
+            180_000
+        ));
     }
 }

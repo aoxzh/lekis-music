@@ -10,7 +10,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'package:freezed_annotation/freezed_annotation.dart' hide protected;
 part 'library.freezed.dart';
 
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
 
 /// AcoustID 声学指纹识别结果（ENR-05）。
 class AcoustIdMatchDto {
@@ -306,6 +306,45 @@ class DecadeCountDto {
           runtimeType == other.runtimeType &&
           decade == other.decade &&
           trackCount == other.trackCount;
+}
+
+/// 删除本地曲目文件后的执行摘要（Issue #23）。
+class DeleteLocalTrackResultDto {
+  /// 已删除（或已确认不存在）的本机绝对路径。
+  final String deletedPath;
+
+  /// 是否实际移入了系统回收站 / 废纸篓。
+  final bool trashed;
+
+  /// 该曲目是否因无其他剩余来源而从资料库移除。
+  final bool trackRemoved;
+
+  /// 该曲目是否已从播放队列中同步驱逐。
+  final bool queueEvicted;
+
+  const DeleteLocalTrackResultDto({
+    required this.deletedPath,
+    required this.trashed,
+    required this.trackRemoved,
+    required this.queueEvicted,
+  });
+
+  @override
+  int get hashCode =>
+      deletedPath.hashCode ^
+      trashed.hashCode ^
+      trackRemoved.hashCode ^
+      queueEvicted.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is DeleteLocalTrackResultDto &&
+          runtimeType == other.runtimeType &&
+          deletedPath == other.deletedPath &&
+          trashed == other.trashed &&
+          trackRemoved == other.trackRemoved &&
+          queueEvicted == other.queueEvicted;
 }
 
 /// 一组重复曲目。
@@ -860,6 +899,87 @@ class ListeningSummaryDto {
           topArtists == other.topArtists &&
           topAlbums == other.topAlbums &&
           topTracks == other.topTracks;
+}
+
+/// 曲目优先级最高的本地文件副本实时信息（Issue #23）。
+class LocalTrackFileInfoDto {
+  /// 所属本地音源 ID。
+  final PlatformInt64 sourceId;
+
+  /// 源内规范化相对路径。
+  final String relativePath;
+
+  /// 经移动硬盘重定位与路径校验后的本机绝对路径。
+  final String absolutePath;
+
+  /// 文件大小（字节）。
+  final BigInt sizeBytes;
+
+  /// 音质徽章（如 `FLAC 24/96`）。
+  final String? format;
+
+  /// 文件当前是否存在于磁盘上。
+  final bool existsOnDisk;
+
+  /// 共享同一底层文件的曲目总数。
+  final int sharedTrackCount;
+
+  /// 是否属于 CUE 整轨分轨文件。
+  final bool isCue;
+
+  /// 除当前本地副本之外的其他音源副本数。
+  final int otherSourceCount;
+
+  /// 是否允许安全删除该本地文件副本。
+  final bool canDeleteFile;
+
+  /// 若禁止删除，给出拦截原因。
+  final String? deleteBlockedReason;
+
+  const LocalTrackFileInfoDto({
+    required this.sourceId,
+    required this.relativePath,
+    required this.absolutePath,
+    required this.sizeBytes,
+    this.format,
+    required this.existsOnDisk,
+    required this.sharedTrackCount,
+    required this.isCue,
+    required this.otherSourceCount,
+    required this.canDeleteFile,
+    this.deleteBlockedReason,
+  });
+
+  @override
+  int get hashCode =>
+      sourceId.hashCode ^
+      relativePath.hashCode ^
+      absolutePath.hashCode ^
+      sizeBytes.hashCode ^
+      format.hashCode ^
+      existsOnDisk.hashCode ^
+      sharedTrackCount.hashCode ^
+      isCue.hashCode ^
+      otherSourceCount.hashCode ^
+      canDeleteFile.hashCode ^
+      deleteBlockedReason.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is LocalTrackFileInfoDto &&
+          runtimeType == other.runtimeType &&
+          sourceId == other.sourceId &&
+          relativePath == other.relativePath &&
+          absolutePath == other.absolutePath &&
+          sizeBytes == other.sizeBytes &&
+          format == other.format &&
+          existsOnDisk == other.existsOnDisk &&
+          sharedTrackCount == other.sharedTrackCount &&
+          isCue == other.isCue &&
+          otherSourceCount == other.otherSourceCount &&
+          canDeleteFile == other.canDeleteFile &&
+          deleteBlockedReason == other.deleteBlockedReason;
 }
 
 /// EBU R128 响度扫描报告（PLY-03）。

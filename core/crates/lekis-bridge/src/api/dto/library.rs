@@ -172,6 +172,75 @@ impl From<t::TrackRow> for TrackRowDto {
     }
 }
 
+/// 曲目优先级最高的本地文件副本实时信息（Issue #23）。
+#[derive(Debug, Clone)]
+pub struct LocalTrackFileInfoDto {
+    /// 所属本地音源 ID。
+    pub source_id: i64,
+    /// 源内规范化相对路径。
+    pub relative_path: String,
+    /// 经移动硬盘重定位与路径校验后的本机绝对路径。
+    pub absolute_path: String,
+    /// 文件大小（字节）。
+    pub size_bytes: u64,
+    /// 音质徽章（如 `FLAC 24/96`）。
+    pub format: Option<String>,
+    /// 文件当前是否存在于磁盘上。
+    pub exists_on_disk: bool,
+    /// 共享同一底层文件的曲目总数。
+    pub shared_track_count: u32,
+    /// 是否属于 CUE 整轨分轨文件。
+    pub is_cue: bool,
+    /// 除当前本地副本之外的其他音源副本数。
+    pub other_source_count: u32,
+    /// 是否允许安全删除该本地文件副本。
+    pub can_delete_file: bool,
+    /// 若禁止删除，给出拦截原因。
+    pub delete_blocked_reason: Option<String>,
+}
+
+impl From<lekis_core::LocalTrackFileInfo> for LocalTrackFileInfoDto {
+    fn from(info: lekis_core::LocalTrackFileInfo) -> Self {
+        Self {
+            source_id: info.source_id.0,
+            relative_path: info.relative_path,
+            absolute_path: info.absolute_path,
+            size_bytes: info.size_bytes,
+            format: info.format,
+            exists_on_disk: info.exists_on_disk,
+            shared_track_count: info.shared_track_count,
+            is_cue: info.is_cue,
+            other_source_count: info.other_source_count,
+            can_delete_file: info.can_delete_file,
+            delete_blocked_reason: info.delete_blocked_reason,
+        }
+    }
+}
+
+/// 删除本地曲目文件后的执行摘要（Issue #23）。
+#[derive(Debug, Clone)]
+pub struct DeleteLocalTrackResultDto {
+    /// 已删除（或已确认不存在）的本机绝对路径。
+    pub deleted_path: String,
+    /// 是否实际移入了系统回收站 / 废纸篓。
+    pub trashed: bool,
+    /// 该曲目是否因无其他剩余来源而从资料库移除。
+    pub track_removed: bool,
+    /// 该曲目是否已从播放队列中同步驱逐。
+    pub queue_evicted: bool,
+}
+
+impl From<lekis_core::DeleteLocalTrackResult> for DeleteLocalTrackResultDto {
+    fn from(r: lekis_core::DeleteLocalTrackResult) -> Self {
+        Self {
+            deleted_path: r.deleted_path,
+            trashed: r.trashed,
+            track_removed: r.track_removed,
+            queue_evicted: r.queue_evicted,
+        }
+    }
+}
+
 /// 月度/小时听歌柱状图的一格（DIS-06）。
 #[derive(Debug, Clone, Copy, Default)]
 pub struct ListeningBucketDto {
@@ -1119,6 +1188,30 @@ mod tests {
             error: Some("read-only".into()),
         });
         assert_eq!(batch.error_kind, Some(ErrorKind::PermissionDenied));
+
+        let local_info = LocalTrackFileInfoDto::from(lekis_core::LocalTrackFileInfo {
+            source_id: t::SourceId(3),
+            relative_path: "Artist/Album/01.flac".into(),
+            absolute_path: "/music/Artist/Album/01.flac".into(),
+            size_bytes: 123_456,
+            format: Some("FLAC 24/96".into()),
+            exists_on_disk: true,
+            shared_track_count: 1,
+            is_cue: false,
+            other_source_count: 1,
+            can_delete_file: true,
+            delete_blocked_reason: None,
+        });
+        assert_eq!(local_info.source_id, 3);
+        assert!(local_info.can_delete_file);
+
+        let del_res = DeleteLocalTrackResultDto::from(lekis_core::DeleteLocalTrackResult {
+            deleted_path: "/music/Artist/Album/01.flac".into(),
+            trashed: true,
+            track_removed: false,
+            queue_evicted: false,
+        });
+        assert!(del_res.trashed);
 
         let ctx: lekis_core::TrackContext = PlayContextDto::FolderSubtree {
             source_id: 42,

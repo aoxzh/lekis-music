@@ -127,6 +127,9 @@ class PlaylistDto {
 
 /// 歌单里的一条（`track` 为 `None` 表示占位，PL-05）。
 class PlaylistEntryDto {
+  /// 条目在歌单内的跨设备稳定唯一 ID（与排序位置键解耦，可用于精确删除/重排）。
+  final String itemUid;
+
   /// 曲目 uid。
   final String trackUid;
 
@@ -140,6 +143,7 @@ class PlaylistEntryDto {
   final TrackRowDto? track;
 
   const PlaylistEntryDto({
+    required this.itemUid,
     required this.trackUid,
     required this.positionKey,
     required this.addedAt,
@@ -148,6 +152,7 @@ class PlaylistEntryDto {
 
   @override
   int get hashCode =>
+      itemUid.hashCode ^
       trackUid.hashCode ^
       positionKey.hashCode ^
       addedAt.hashCode ^
@@ -158,6 +163,7 @@ class PlaylistEntryDto {
       identical(this, other) ||
       other is PlaylistEntryDto &&
           runtimeType == other.runtimeType &&
+          itemUid == other.itemUid &&
           trackUid == other.trackUid &&
           positionKey == other.positionKey &&
           addedAt == other.addedAt &&

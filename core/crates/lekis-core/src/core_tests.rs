@@ -740,6 +740,68 @@ fn playback_session_roundtrip_restores_paused() -> Result<()> {
 }
 
 #[test]
+fn restore_playback_state_preserves_shuffled_order_and_nonzero_index() -> Result<()> {
+    let (core, root, _source, _events, rt) = core_with_local_tracks(
+        "session-shuffle-order",
+        &[
+            "01. A.flac",
+            "02. B.flac",
+            "03. C.flac",
+            "04. D.flac",
+            "05. E.flac",
+        ],
+    )?;
+    rt.block_on(async {
+        let rows = core
+            .list_tracks(TrackQuery {
+                sort: TrackSort::Title,
+                offset: 0,
+                limit: 10,
+            })
+            .await?;
+        assert_eq!(rows.len(), 5);
+        // 构造一个已洗牌的非自然顺序队列，并把当前游标定在下标 2（非 0）。
+        let saved_order = vec![rows[3].id, rows[1].id, rows[4].id, rows[0].id, rows[2].id];
+        core.library()
+            .services
+            .library
+            .save_playback_state(PlaybackStateRow {
+                queue: saved_order.clone(),
+                current_index: 2,
+                position_ms: 12_345,
+                shuffle: ShuffleMode::Random,
+                repeat: RepeatMode::All,
+                volume: 0.55,
+                updated_at: now_ms(),
+            })
+            .await?;
+
+        assert!(core.restore_playback_state().await?);
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(3);
+        while std::time::Instant::now() < deadline {
+            let snap = core.playback_snapshot();
+            if snap.queue_len == 5 && (snap.volume - 0.55).abs() < 1e-6 {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+
+        let snap = core.playback_snapshot();
+        assert_eq!(&*snap.queue, saved_order.as_slice());
+        assert_eq!(snap.queue_index, Some(2));
+        assert_eq!(snap.track_id, Some(saved_order[2]));
+        assert_eq!(snap.shuffle, ShuffleMode::Random);
+        assert_eq!(snap.repeat, RepeatMode::All);
+        assert_eq!(snap.position_ms, 12_345);
+        assert_ne!(snap.state, PlaybackState::Playing);
+        Ok::<_, LekisError>(())
+    })?;
+    drop(core);
+    let _ = std::fs::remove_dir_all(&root);
+    Ok(())
+}
+
+#[test]
 fn playback_session_auto_play_on_startup_resumes_playing() -> Result<()> {
     let root = std::env::temp_dir().join(format!("lekis-core-autoplay-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);

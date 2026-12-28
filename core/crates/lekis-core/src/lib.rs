@@ -125,8 +125,9 @@ pub use radio::{
 pub use scrobble::{ScrobbleSettings, ScrobbleSettingsInput, ScrobbleStatus};
 pub use selection::{NetworkContext, Reachability, SourceHealth};
 pub use services::{
-    ArtworkChange, CastService, LibraryService, PlaybackService, PluginService, PodcastService,
-    SourceService, SyncService, TrackSourceInfo, TrackStreamMeta,
+    ArtworkChange, CastService, DeleteLocalTrackResult, LibraryService, LocalTrackFileInfo,
+    PlaybackService, PluginService, PodcastService, SourceService, SyncService, TrackSourceInfo,
+    TrackStreamMeta,
 };
 pub use source_browse::{SourceFileEntry, SourceListing, SourceScanMode};
 pub use storage::{StorageCategory, StorageUsage};

@@ -884,11 +884,47 @@ impl AutoplayGuard {
     }
 }
 
+/// 判定异步拉取完 Autoplay 候选后，当前引擎快照是否仍与触发时一致且允许追加曲目。
+///
+/// 防止用户在异步查询期间清空队列、切歌、关闭 Autoplay 或开启循环后，旧推荐结果把已清空的队列重新拉起播放。
+pub(crate) fn should_apply_autoplay(
+    armed_snap: &lekis_playback::PlaybackSnapshot,
+    latest: &lekis_playback::PlaybackSnapshot,
+    enabled: bool,
+) -> bool {
+    enabled
+        && latest.repeat == RepeatMode::Off
+        && latest.queue_version == armed_snap.queue_version
+        && !latest.queue.is_empty()
+        && latest.state != PlaybackState::Ended
+        && latest.state != PlaybackState::Idle
+}
+
 /// Autoplay / 无限电台（`∞`）后台监听任务：
 /// 当 `playback.autoplay_enabled == true`、`RepeatMode::Off` 且队列剩余待播曲目 `<= 1` 时，
 /// 离线拉取最多 10 首风格/艺人/作曲者/年代相近的曲目通过 `EngineCommand::AddToQueue` 追加。
 async fn autoplay_watcher(services: Arc<Services>) {
-    let mut rx = services.engine.subscribe();
+    let engine = services.engine.clone();
+    let library = services.library.clone();
+    let notify = services.autoplay_notify.clone();
+    run_autoplay_watcher(engine, library, notify, move || {
+        services
+            .autoplay_enabled
+            .load(std::sync::atomic::Ordering::Acquire)
+    })
+    .await;
+}
+
+/// 可独立注入引擎与资料库的 Autoplay 监听核心（便于无声卡环境下直接做集成测试）。
+pub(crate) async fn run_autoplay_watcher<F>(
+    engine: PlaybackEngine,
+    library: Library,
+    autoplay_notify: Arc<tokio::sync::Notify>,
+    is_enabled: F,
+) where
+    F: Fn() -> bool,
+{
+    let mut rx = engine.subscribe();
     let mut guard = AutoplayGuard::default();
 
     loop {
@@ -898,12 +934,10 @@ async fn autoplay_watcher(services: Arc<Services>) {
                     break;
                 }
             }
-            _ = services.autoplay_notify.notified() => {}
+            _ = autoplay_notify.notified() => {}
         }
 
-        let enabled = services
-            .autoplay_enabled
-            .load(std::sync::atomic::Ordering::Acquire);
+        let enabled = is_enabled();
         let snap = rx.borrow().clone();
         let Some(seed) = guard.check_and_arm(&snap, enabled) else {
             continue;
@@ -911,8 +945,7 @@ async fn autoplay_watcher(services: Arc<Services>) {
 
         let exclude: Vec<TrackId> = snap.queue.iter().copied().collect();
         let jitter_seed = (now_ms() as u64) ^ (snap.queue_version.wrapping_mul(0x9E37_79B9));
-        let candidates = match services
-            .library
+        let candidates = match library
             .autoplay_candidates_seeded(seed, &exclude, AUTOPLAY_BATCH_SIZE, jitter_seed)
             .await
         {
@@ -926,15 +959,10 @@ async fn autoplay_watcher(services: Arc<Services>) {
             continue;
         }
 
-        // 查询期间若用户关闭了 Autoplay 或开启了循环，放弃本次追加。
-        if !services
-            .autoplay_enabled
-            .load(std::sync::atomic::Ordering::Acquire)
-        {
-            continue;
-        }
-        let latest = services.engine.snapshot();
-        if latest.repeat != RepeatMode::Off {
+        // 查询期间若用户关闭了 Autoplay、开启了循环、清空了队列或切换了队列版本，放弃本次追加。
+        let still_enabled = is_enabled();
+        let latest = engine.snapshot();
+        if !should_apply_autoplay(&snap, &latest, still_enabled) {
             continue;
         }
         let current_set: std::collections::HashSet<TrackId> =
@@ -947,11 +975,7 @@ async fn autoplay_watcher(services: Arc<Services>) {
             continue;
         }
         let count = to_append.len();
-        if services
-            .engine
-            .send(EngineCommand::AddToQueue(to_append))
-            .is_ok()
-        {
+        if engine.send(EngineCommand::AddToQueue(to_append)).is_ok() {
             tracing::info!(
                 target: "core::autoplay",
                 seed = %seed,
@@ -1681,6 +1705,304 @@ mod watcher_tests {
         let overridden = engine.snapshot();
         assert_eq!(overridden.track_id, Some(long_id));
         assert_eq!(overridden.state, PlaybackState::Playing);
+
+        watcher.abort();
+        let _ = engine.send(EngineCommand::Shutdown);
+        tokio::time::sleep(Duration::from_millis(60)).await;
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn should_apply_autoplay_rejects_cleared_ended_or_replaced_queue() {
+        let armed = lekis_playback::PlaybackSnapshot {
+            state: PlaybackState::Playing,
+            repeat: RepeatMode::Off,
+            queue_version: 7,
+            queue: Arc::from([TrackId(1)]),
+            queue_len: 1,
+            queue_index: Some(0),
+            track_id: Some(TrackId(1)),
+            ..Default::default()
+        };
+
+        // 正常同版本播放中：允许。
+        assert!(should_apply_autoplay(&armed, &armed, true));
+        // 关闭开关：拒绝。
+        assert!(!should_apply_autoplay(&armed, &armed, false));
+
+        // 用户清空了队列（queue_version 变化且队列为空 + Ended）：必须拒绝，绝不能复活播放。
+        let mut cleared = armed.clone();
+        cleared.queue_version = 8;
+        cleared.queue = Arc::from([]);
+        cleared.queue_len = 0;
+        cleared.queue_index = None;
+        cleared.track_id = None;
+        cleared.state = PlaybackState::Ended;
+        assert!(!should_apply_autoplay(&armed, &cleared, true));
+
+        // 即使 queue_version 相同，只要已进入 Ended / Idle 或队列已空，也必须拒绝。
+        let mut ended_same_ver = armed.clone();
+        ended_same_ver.state = PlaybackState::Ended;
+        assert!(!should_apply_autoplay(&armed, &ended_same_ver, true));
+
+        let mut idle_same_ver = armed.clone();
+        idle_same_ver.state = PlaybackState::Idle;
+        assert!(!should_apply_autoplay(&armed, &idle_same_ver, true));
+
+        // 用户换了新队列（queue_version 递增）：必须拒绝，避免旧推荐污染新队列。
+        let mut replaced = armed.clone();
+        replaced.queue_version = 9;
+        replaced.queue = Arc::from([TrackId(99)]);
+        replaced.track_id = Some(TrackId(99));
+        assert!(!should_apply_autoplay(&armed, &replaced, true));
+    }
+
+    #[tokio::test]
+    async fn autoplay_watcher_does_not_resurrect_cleared_queue() {
+        use lekis_library::{ScannedFile, ScannedTags};
+        use lekis_playback::decode::PcmFormat;
+        use lekis_playback::output::{AudioOutput, OutputDevice, OutputMode, SampleSource};
+        use lekis_playback::session::OutputFactory;
+        use lekis_playback::{MediaLocation, MediaSource};
+        use std::sync::atomic::AtomicBool;
+        use std::time::{Duration, Instant};
+
+        struct HeadlessOutput {
+            fmt: PcmFormat,
+            stop: Arc<AtomicBool>,
+            paused: Arc<AtomicBool>,
+            worker: Option<std::thread::JoinHandle<()>>,
+        }
+        impl AudioOutput for HeadlessOutput {
+            fn devices(&self) -> Result<Vec<OutputDevice>> {
+                Ok(Vec::new())
+            }
+            fn start(
+                &mut self,
+                _device_id: Option<&str>,
+                _format: PcmFormat,
+                _mode: OutputMode,
+                mut source: Box<dyn SampleSource>,
+            ) -> Result<PcmFormat> {
+                let stop = self.stop.clone();
+                let paused = self.paused.clone();
+                let fmt = self.fmt;
+                self.worker = Some(std::thread::spawn(move || {
+                    std::thread::sleep(Duration::from_millis(30));
+                    let mut buf = vec![0.0f32; 400];
+                    while !stop.load(Ordering::Acquire) {
+                        if paused.load(Ordering::Acquire) {
+                            std::thread::sleep(Duration::from_millis(10));
+                            continue;
+                        }
+                        source.fill(&mut buf);
+                        std::thread::sleep(Duration::from_millis(20));
+                    }
+                }));
+                Ok(fmt)
+            }
+            fn pause(&mut self) -> Result<()> {
+                self.paused.store(true, Ordering::Release);
+                Ok(())
+            }
+            fn resume(&mut self) -> Result<()> {
+                self.paused.store(false, Ordering::Release);
+                Ok(())
+            }
+            fn stop(&mut self) -> Result<()> {
+                self.stop.store(true, Ordering::Release);
+                if let Some(h) = self.worker.take() {
+                    let _ = h.join();
+                }
+                Ok(())
+            }
+        }
+        impl Drop for HeadlessOutput {
+            fn drop(&mut self) {
+                let _ = self.stop();
+            }
+        }
+        struct HeadlessFactory(PcmFormat);
+        impl OutputFactory for HeadlessFactory {
+            fn plan_format(
+                &self,
+                _device_id: Option<&str>,
+                _requested: PcmFormat,
+            ) -> Result<PcmFormat> {
+                Ok(self.0)
+            }
+            fn create(&self) -> Box<dyn AudioOutput> {
+                Box::new(HeadlessOutput {
+                    fmt: self.0,
+                    stop: Arc::new(AtomicBool::new(false)),
+                    paused: Arc::new(AtomicBool::new(false)),
+                    worker: None,
+                })
+            }
+            fn default_backend_name(&self) -> &'static str {
+                "Headless"
+            }
+        }
+
+        fn write_pcm_wav(path: &std::path::Path, frames: u32) {
+            let sample_rate = 8_000u32;
+            let channels = 1u16;
+            let bits = 16u16;
+            let block_align = channels * (bits / 8);
+            let data_len = frames * u32::from(block_align);
+            let mut buf = Vec::with_capacity(44 + data_len as usize);
+            buf.extend_from_slice(b"RIFF");
+            buf.extend_from_slice(&(36 + data_len).to_le_bytes());
+            buf.extend_from_slice(b"WAVEfmt ");
+            buf.extend_from_slice(&16u32.to_le_bytes());
+            buf.extend_from_slice(&1u16.to_le_bytes());
+            buf.extend_from_slice(&channels.to_le_bytes());
+            buf.extend_from_slice(&sample_rate.to_le_bytes());
+            buf.extend_from_slice(&(sample_rate * u32::from(block_align)).to_le_bytes());
+            buf.extend_from_slice(&block_align.to_le_bytes());
+            buf.extend_from_slice(&bits.to_le_bytes());
+            buf.extend_from_slice(b"data");
+            buf.extend_from_slice(&data_len.to_le_bytes());
+            buf.resize(44 + data_len as usize, 0);
+            std::fs::write(path, buf).unwrap();
+        }
+
+        let dir = std::env::temp_dir().join(format!(
+            "lekis-autoplay-clear-headless-{}-{}",
+            std::process::id(),
+            now_ms()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let wav_a = dir.join("a.wav");
+        let wav_b = dir.join("b.wav");
+        write_pcm_wav(&wav_a, 32_000);
+        write_pcm_wav(&wav_b, 32_000);
+
+        let library = Library::open(&dir.join("lib.sqlite")).unwrap();
+        let src = library
+            .add_source(SourceConfig {
+                id: None,
+                kind: SourceKind::Local,
+                name: "Local".into(),
+                addresses: vec![dir.to_string_lossy().into_owned()],
+                root_path: dir.to_string_lossy().into_owned(),
+                credential_ref: None,
+                options: Default::default(),
+                enabled: true,
+            })
+            .await
+            .unwrap();
+        library
+            .upsert_scanned(vec![
+                ScannedFile {
+                    source_id: src,
+                    path: "a.wav".into(),
+                    size: 64_044,
+                    mtime_ms: 1,
+                    tags: ScannedTags {
+                        title: "Alpha".into(),
+                        artists: vec!["Same Artist".into()],
+                        genres: vec!["Jazz".into()],
+                        duration_ms: 4_000,
+                        ..Default::default()
+                    },
+                },
+                ScannedFile {
+                    source_id: src,
+                    path: "b.wav".into(),
+                    size: 64_044,
+                    mtime_ms: 1,
+                    tags: ScannedTags {
+                        title: "Beta".into(),
+                        artists: vec!["Same Artist".into()],
+                        genres: vec!["Jazz".into()],
+                        duration_ms: 4_000,
+                        ..Default::default()
+                    },
+                },
+            ])
+            .await
+            .unwrap();
+        let rows = library
+            .list_track_rows(TrackQuery {
+                sort: TrackSort::Title,
+                offset: 0,
+                limit: 10,
+            })
+            .await
+            .unwrap();
+        let a_id = rows.iter().find(|r| r.title == "Alpha").unwrap().id;
+        let b_id = rows.iter().find(|r| r.title == "Beta").unwrap().id;
+
+        let (res_tx, mut res_rx) =
+            tokio::sync::mpsc::channel::<lekis_playback::engine::ResolveRequest>(16);
+        let p_a = wav_a.to_string_lossy().into_owned();
+        let p_b = wav_b.to_string_lossy().into_owned();
+        tokio::spawn(async move {
+            while let Some((tid, reply)) = res_rx.recv().await {
+                let path = if tid == a_id {
+                    p_a.clone()
+                } else {
+                    p_b.clone()
+                };
+                let _ = reply.send(Ok(MediaSource {
+                    track_id: tid,
+                    location: MediaLocation::CachedFile { path },
+                    duration_hint_ms: 4_000,
+                    gain_db: None,
+                    range_ms: None,
+                }));
+            }
+        });
+
+        let factory = Arc::new(HeadlessFactory(PcmFormat {
+            sample_rate: 8_000,
+            channels: 1,
+        }));
+        let engine = PlaybackEngine::spawn_with_output_factory(res_tx, None, factory);
+        let autoplay_enabled = Arc::new(AtomicBool::new(true));
+        let autoplay_notify = Arc::new(tokio::sync::Notify::new());
+        let flag = autoplay_enabled.clone();
+        let watcher = tokio::spawn(run_autoplay_watcher(
+            engine.clone(),
+            library.clone(),
+            autoplay_notify.clone(),
+            move || flag.load(std::sync::atomic::Ordering::Acquire),
+        ));
+
+        // 入队 1 首曲目触发 Autoplay 后立刻清空队列：队列必须保持为空，绝不能被异步推荐复活。
+        engine
+            .send(EngineCommand::SetQueue {
+                tracks: vec![a_id],
+                start: 0,
+            })
+            .unwrap();
+        autoplay_notify.notify_one();
+        engine
+            .send(EngineCommand::SetQueue {
+                tracks: Vec::new(),
+                start: 0,
+            })
+            .unwrap();
+        tokio::time::sleep(Duration::from_millis(250)).await;
+        assert_eq!(engine.snapshot().queue_len, 0);
+        assert_ne!(engine.snapshot().state, PlaybackState::Playing);
+
+        // 正常在队列播放到末尾且未清空时，Autoplay 仍然按预期追加候选曲目 b_id。
+        engine
+            .send(EngineCommand::SetQueue {
+                tracks: vec![a_id],
+                start: 0,
+            })
+            .unwrap();
+        let deadline = Instant::now() + Duration::from_secs(3);
+        while Instant::now() < deadline {
+            if engine.snapshot().queue.contains(&b_id) {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        assert!(engine.snapshot().queue.contains(&b_id));
 
         watcher.abort();
         let _ = engine.send(EngineCommand::Shutdown);
