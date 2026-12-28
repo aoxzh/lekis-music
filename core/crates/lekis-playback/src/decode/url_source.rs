@@ -156,7 +156,14 @@ fn fetch_chunk_with_client(
                 )),
                 attempts,
             ),
-            Ok(data) => (Ok(data.to_vec()), attempts),
+            Ok(data) => {
+                if start == 0 {
+                    if let Err(err) = validate_audio_payload_prefix(&data) {
+                        return (Err(err), attempts);
+                    }
+                }
+                (Ok(data.to_vec()), attempts)
+            }
             Err(e) => (
                 Err(LekisError::new(
                     ErrorCode::Network,
@@ -284,6 +291,12 @@ impl HttpRangeSource {
                             ));
                         }
                         self.content_type = Some(ct);
+                    }
+                    if header_u64(resp.headers(), CONTENT_LENGTH) == Some(0) {
+                        return Err(LekisError::new(
+                            ErrorCode::Decode,
+                            "server returned empty audio response (content-length: 0)",
+                        ));
                     }
                     let ranges_disabled = resp
                         .headers()
@@ -631,6 +644,9 @@ impl HttpRangeSource {
                 format!("cannot read stream of {safe_url}: {e}"),
             )
         })?;
+        if self.pos == 0 && n > 0 {
+            validate_audio_payload_prefix(&buf[..n])?;
+        }
         self.pos += n as u64;
         self.bytes_read += n as u64;
         Ok(n)
@@ -732,6 +748,21 @@ fn header_u64(
         .and_then(|v| v.trim().parse::<u64>().ok())
 }
 
+/// 从 `Content-Range: bytes 0-0/12345` 里取 `(start, end, total)`。
+fn parse_content_range(headers: &reqwest::header::HeaderMap) -> Option<(u64, u64, u64)> {
+    let raw = headers.get(CONTENT_RANGE)?.to_str().ok()?.trim();
+    let rest = raw
+        .strip_prefix("bytes ")
+        .or_else(|| raw.strip_prefix("BYTES "))?
+        .trim();
+    let (span, total_str) = rest.split_once('/')?;
+    let total = total_str.trim().parse::<u64>().ok()?;
+    let (start_str, end_str) = span.trim().split_once('-')?;
+    let start = start_str.trim().parse::<u64>().ok()?;
+    let end = end_str.trim().parse::<u64>().ok()?;
+    Some((start, end, total))
+}
+
 /// 从 `Content-Range: bytes 0-0/12345` 里取总长度（`*` 表示未知）。
 fn content_range_total(headers: &reqwest::header::HeaderMap) -> Option<u64> {
     let raw = headers.get(CONTENT_RANGE)?.to_str().ok()?;
@@ -740,23 +771,198 @@ fn content_range_total(headers: &reqwest::header::HeaderMap) -> Option<u64> {
 }
 
 /// 读取并规范化 `Content-Type` 头（仅保留主类型，去掉 `; charset=...` 并转小写）。
-fn normalized_content_type(headers: &reqwest::header::HeaderMap) -> Option<String> {
+pub fn normalized_content_type(headers: &reqwest::header::HeaderMap) -> Option<String> {
     let raw = headers.get(CONTENT_TYPE)?.to_str().ok()?;
     let mime = raw.split(';').next()?.trim().to_ascii_lowercase();
     (!mime.is_empty()).then_some(mime)
 }
 
-/// 明确不属于音频流的响应类型（常见于反代登录页、群晖入口页或错误 JSON/XML）。
-fn is_non_audio_content_type(mime: &str) -> bool {
-    matches!(
-        mime,
-        "text/html"
-            | "application/xhtml+xml"
-            | "application/json"
-            | "text/plain"
-            | "application/xml"
-            | "text/xml"
-    )
+/// 明确不属于音频流的响应类型（常见于反代登录页、群晖入口页或错误 JSON/XML/纯文本）。
+pub fn is_non_audio_content_type(mime: &str) -> bool {
+    mime.starts_with("text/")
+        || mime.ends_with("+json")
+        || mime.ends_with("+xml")
+        || matches!(
+            mime,
+            "application/xhtml+xml"
+                | "application/json"
+                | "application/xml"
+                | "application/javascript"
+        )
+}
+
+/// 校验 HTTP 音频下载 / 缓存响应头（状态码、Content-Type、空长度、不完整 206 分段）。
+///
+/// `expect_full_body` 为 `true` 时，遇到 `206 Partial Content` 仅当 `Content-Range` 明确覆盖
+/// `0..total` 完整文件时放行，否则视为不完整分段响应拒绝。
+/// 返回响应声明的预期总字节数（若有）。
+pub fn validate_audio_response_headers(
+    status: StatusCode,
+    headers: &reqwest::header::HeaderMap,
+    expect_full_body: bool,
+) -> Result<Option<u64>> {
+    if !status.is_success() {
+        return Err(map_status(status, "audio stream"));
+    }
+    if let Some(ct) = normalized_content_type(headers) {
+        if is_non_audio_content_type(&ct) {
+            return Err(LekisError::new(
+                ErrorCode::Decode,
+                format!("server returned non-audio content-type '{ct}'"),
+            ));
+        }
+    }
+    let content_length = header_u64(headers, CONTENT_LENGTH);
+    if content_length == Some(0) {
+        return Err(LekisError::new(
+            ErrorCode::Decode,
+            "server returned empty audio response (content-length: 0)",
+        ));
+    }
+    if expect_full_body && status == StatusCode::PARTIAL_CONTENT {
+        match parse_content_range(headers) {
+            Some((start, end, total))
+                if start == 0 && total > 0 && end.saturating_add(1) == total =>
+            {
+                return Ok(Some(total));
+            }
+            _ => {
+                return Err(LekisError::new(
+                    ErrorCode::Decode,
+                    "server returned incomplete partial audio response (HTTP 206)",
+                ));
+            }
+        }
+    }
+    Ok(content_length)
+}
+
+/// 检查音频响应开头的字节魔数，拒绝混在 `application/octet-stream` 或无 `Content-Type`
+/// 响应里的 HTML / XML / JSON 协议错误体，同时保留真正二进制音频流的格式探测能力。
+pub fn validate_audio_payload_prefix(prefix: &[u8]) -> Result<()> {
+    if prefix.is_empty() {
+        return Err(LekisError::new(ErrorCode::Decode, "empty audio payload"));
+    }
+    let slice = prefix.strip_prefix(&[0xEF, 0xBB, 0xBF]).unwrap_or(prefix);
+    let trimmed = match slice.iter().position(|b| !b.is_ascii_whitespace()) {
+        Some(pos) => &slice[pos..],
+        None => {
+            return Err(LekisError::new(
+                ErrorCode::Decode,
+                "whitespace-only non-audio payload",
+            ));
+        }
+    };
+    let inspect_len = trimmed.len().min(512);
+    let head_lower: Vec<u8> = trimmed[..trimmed.len().min(64)]
+        .iter()
+        .map(u8::to_ascii_lowercase)
+        .collect();
+
+    const HTML_PREFIXES: &[&[u8]] = &[
+        b"<!doctype",
+        b"<html",
+        b"<head",
+        b"<body",
+        b"<title",
+        b"<script",
+        b"<meta",
+        b"<!--",
+    ];
+    if HTML_PREFIXES.iter().any(|p| head_lower.starts_with(p)) {
+        return Err(LekisError::new(
+            ErrorCode::Decode,
+            "server returned HTML error payload instead of audio",
+        ));
+    }
+
+    const XML_PREFIXES: &[&[u8]] = &[
+        b"<?xml",
+        b"<subsonic-response",
+        b"<error",
+        b"<response",
+        b"<rss",
+        b"<feed",
+    ];
+    if XML_PREFIXES.iter().any(|p| head_lower.starts_with(p)) {
+        return Err(LekisError::new(
+            ErrorCode::Decode,
+            "server returned XML error payload instead of audio",
+        ));
+    }
+
+    if trimmed[0] == b'{' || trimmed[0] == b'[' {
+        let sample = &trimmed[..inspect_len];
+        let looks_text = std::str::from_utf8(sample).is_ok_and(|text| {
+            text.bytes()
+                .all(|b| b == b'\t' || b == b'\n' || b == b'\r' || b >= 0x20)
+        });
+        if looks_text {
+            let after_open = trimmed[1..]
+                .iter()
+                .copied()
+                .find(|b| !b.is_ascii_whitespace());
+            let is_json_container = match (trimmed[0], after_open) {
+                (b'{', Some(b'"' | b'}')) => true,
+                (b'[', Some(b'{' | b'"' | b']')) => true,
+                _ => false,
+            };
+            if is_json_container {
+                return Err(LekisError::new(
+                    ErrorCode::Decode,
+                    "server returned JSON error payload instead of audio",
+                ));
+            }
+        }
+    }
+
+    Ok(())
+}
+
+/// 校验已写入字节数：拒绝空体和少于声明 `Content-Length` 的截断响应。
+pub fn validate_audio_transfer_len(written: u64, expected: Option<u64>) -> Result<()> {
+    if written == 0 {
+        return Err(LekisError::new(ErrorCode::Decode, "empty audio payload"));
+    }
+    if let Some(expected) = expected {
+        if written != expected {
+            return Err(LekisError::new(
+                ErrorCode::Decode,
+                format!("truncated audio payload: received {written} of {expected} bytes"),
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// 对磁盘上的缓存 / 离线音频文件做轻量头部校验（空文件或 HTML/XML/JSON 污染即视为失效）。
+pub fn validate_cached_audio_file(path: &std::path::Path) -> Result<()> {
+    let mut file = std::fs::File::open(path).map_err(|e| {
+        LekisError::new(
+            ErrorCode::Io,
+            format!("cannot open cached audio {}: {e}", path.display()),
+        )
+    })?;
+    let meta = file.metadata().map_err(|e| {
+        LekisError::new(
+            ErrorCode::Io,
+            format!("cannot stat cached audio {}: {e}", path.display()),
+        )
+    })?;
+    if meta.len() == 0 {
+        return Err(LekisError::new(
+            ErrorCode::Decode,
+            "cached audio file is empty",
+        ));
+    }
+    let mut buf = [0u8; 512];
+    let n = file.read(&mut buf).map_err(|e| {
+        LekisError::new(
+            ErrorCode::Io,
+            format!("cannot read cached audio {}: {e}", path.display()),
+        )
+    })?;
+    validate_audio_payload_prefix(&buf[..n])
 }
 
 /// 把 HTTP 状态码映射成播放侧的 [`ErrorCode`]。
@@ -1344,5 +1550,101 @@ mod tests {
             !err.message.contains("deadbeef") && !err.message.contains("alice"),
             "error leaked query credentials: {err}"
         );
+    }
+
+    #[test]
+    fn shared_audio_validation_rejects_error_payloads_and_allows_binary_audio() {
+        use reqwest::header::{HeaderMap, HeaderValue};
+
+        // Explicit non-audio content types are rejected.
+        for ct in [
+            "application/json; charset=utf-8",
+            "text/html",
+            "application/xml",
+            "text/xml",
+            "text/plain",
+            "application/problem+json",
+        ] {
+            let mut h = HeaderMap::new();
+            h.insert(CONTENT_TYPE, HeaderValue::from_str(ct).unwrap());
+            let err = validate_audio_response_headers(StatusCode::OK, &h, true).unwrap_err();
+            assert_eq!(err.code, ErrorCode::Decode, "ct={ct}");
+        }
+
+        // Empty Content-Length and incomplete 206 responses are rejected.
+        let mut h_empty = HeaderMap::new();
+        h_empty.insert(CONTENT_LENGTH, HeaderValue::from_static("0"));
+        assert_eq!(
+            validate_audio_response_headers(StatusCode::OK, &h_empty, true)
+                .unwrap_err()
+                .code,
+            ErrorCode::Decode
+        );
+
+        let mut h_partial = HeaderMap::new();
+        h_partial.insert(CONTENT_RANGE, HeaderValue::from_static("bytes 0-99/1000"));
+        assert_eq!(
+            validate_audio_response_headers(StatusCode::PARTIAL_CONTENT, &h_partial, true)
+                .unwrap_err()
+                .code,
+            ErrorCode::Decode
+        );
+
+        // Full 206 covering the entire file is accepted.
+        let mut h_full_partial = HeaderMap::new();
+        h_full_partial.insert(CONTENT_RANGE, HeaderValue::from_static("bytes 0-999/1000"));
+        assert_eq!(
+            validate_audio_response_headers(StatusCode::PARTIAL_CONTENT, &h_full_partial, true)
+                .unwrap(),
+            Some(1000)
+        );
+
+        // Generic application/octet-stream headers pass header check so format probing works.
+        let mut h_octet = HeaderMap::new();
+        h_octet.insert(
+            CONTENT_TYPE,
+            HeaderValue::from_static("application/octet-stream"),
+        );
+        h_octet.insert(CONTENT_LENGTH, HeaderValue::from_static("4096"));
+        assert_eq!(
+            validate_audio_response_headers(StatusCode::OK, &h_octet, true).unwrap(),
+            Some(4096)
+        );
+
+        // Magic sniffing rejects HTML/XML/JSON error bodies even with generic headers.
+        for bad in [
+            br#"{"subsonic-response":{"status":"failed","error":{"code":40}}}"#.as_slice(),
+            b"  \n<!DOCTYPE html><html><body>Login</body></html>".as_slice(),
+            b"<?xml version=\"1.0\"?><subsonic-response status=\"failed\"/>".as_slice(),
+            b"<html lang=\"en\"></html>".as_slice(),
+            b"".as_slice(),
+            b"   \r\n\t ".as_slice(),
+        ] {
+            assert_eq!(
+                validate_audio_payload_prefix(bad).unwrap_err().code,
+                ErrorCode::Decode
+            );
+        }
+
+        // Real audio headers (FLAC, WAV, MP3, Ogg) pass magic sniffing.
+        for good in [
+            b"fLaC\x00\x00\x00\x22\x10\x00".as_slice(),
+            b"RIFF\x24\x00\x00\x00WAVEfmt ".as_slice(),
+            b"ID3\x03\x00\x00\x00\x00\x00\x10".as_slice(),
+            b"OggS\x00\x02\x00\x00\x00\x00".as_slice(),
+        ] {
+            assert!(validate_audio_payload_prefix(good).is_ok());
+        }
+
+        // Truncated transfer length is rejected.
+        assert_eq!(
+            validate_audio_transfer_len(50, Some(100)).unwrap_err().code,
+            ErrorCode::Decode
+        );
+        assert_eq!(
+            validate_audio_transfer_len(0, None).unwrap_err().code,
+            ErrorCode::Decode
+        );
+        assert!(validate_audio_transfer_len(100, Some(100)).is_ok());
     }
 }

@@ -10,6 +10,9 @@
 use crate::events::EventBus;
 use crate::Services;
 use lekis_library::{Library, OfflineDownload, TrackFile};
+use lekis_playback::decode::url_source::{
+    validate_audio_payload_prefix, validate_audio_response_headers, validate_audio_transfer_len,
+};
 use lekis_playback::{MediaLocation, MediaSource};
 use lekis_types::{ErrorCode, LekisError, OfflineState, Result, SourceId, TrackId};
 use std::path::{Path, PathBuf};
@@ -44,8 +47,19 @@ const EVENT_INTERVAL: Duration = Duration::from_millis(100);
 /// 进度落库的最小间隔。
 const DB_INTERVAL: Duration = Duration::from_millis(1_000);
 
+/// 单曲离线下载调度的明确结果，供批量下载精确统计真正新增入队的任务数。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ScheduleOutcome {
+    /// 成功新建了一条下载任务（已写入 `queued` 并启动后台任务）。
+    Queued,
+    /// 该曲目已有本机文件副本或已完成离线缓存，无需重复下载。
+    AlreadyAvailable,
+    /// 该曲目已在下载队列中或正在下载（幂等跳过）。
+    Skipped,
+}
+
 /// 建一个下载任务（立即返回，真正的解析 / 拷贝在后台跑）。
-pub(crate) async fn schedule(s: &Arc<Services>, track_id: TrackId) -> Result<()> {
+pub(crate) async fn schedule(s: &Arc<Services>, track_id: TrackId) -> Result<ScheduleOutcome> {
     // 曲目必须存在；离线记录可以不存在（第一次下载）。
     let files = s.library.track_files(track_id).await?;
     if files
@@ -53,17 +67,17 @@ pub(crate) async fn schedule(s: &Arc<Services>, track_id: TrackId) -> Result<()>
         .any(|f| f.source_kind == lekis_types::SourceKind::Local)
     {
         // 本机已经存在本地文件副本，无需重复下载到离线缓存。
-        return Ok(());
+        return Ok(ScheduleOutcome::AlreadyAvailable);
     }
     let first = files
         .first()
         .ok_or_else(|| LekisError::not_found(format!("no playable file for track {track_id}")))?;
     if let Some(existing) = current_row(&s.library, track_id).await? {
         if existing.state == OfflineState::Ready && Path::new(&existing.cache_path).is_file() {
-            return Ok(());
+            return Ok(ScheduleOutcome::AlreadyAvailable);
         }
         if existing.state == OfflineState::Downloading && active(s, track_id) {
-            return Ok(());
+            return Ok(ScheduleOutcome::Skipped);
         }
     }
 
@@ -71,7 +85,7 @@ pub(crate) async fn schedule(s: &Arc<Services>, track_id: TrackId) -> Result<()>
     if let Ok(mut map) = s.downloads.lock() {
         if let Some(existing) = map.get(&track_id) {
             if !existing.load(Ordering::Relaxed) {
-                return Ok(());
+                return Ok(ScheduleOutcome::Skipped);
             }
         }
         map.insert(track_id, token.clone());
@@ -122,7 +136,7 @@ pub(crate) async fn schedule(s: &Arc<Services>, track_id: TrackId) -> Result<()>
             }
         }
     });
-    Ok(())
+    Ok(ScheduleOutcome::Queued)
 }
 
 fn active(s: &Arc<Services>, track_id: TrackId) -> bool {
@@ -390,10 +404,19 @@ async fn run_download_inner(
             let vfs_path = lekis_vfs::VfsPath::parse(path)
                 .ok_or_else(|| LekisError::invalid(format!("invalid vfs path: {path}")))?;
             let meta = vfs.stat(&vfs_path).await.ok();
-            if let Some(meta) = meta {
-                progress.set_total(Some(meta.size));
+            let expected_len = meta.as_ref().map(|m| m.size);
+            if let Some(size) = expected_len {
+                progress.set_total(Some(size));
             }
-            copy_vfs(&vfs, &vfs_path, &mut writer, &mut progress, &cancel).await
+            copy_vfs(
+                &vfs,
+                &vfs_path,
+                expected_len,
+                &mut writer,
+                &mut progress,
+                &cancel,
+            )
+            .await
         }
         MediaLocation::Url { url, headers } => {
             copy_http(url, headers, &mut writer, &mut progress, &cancel).await
@@ -532,11 +555,14 @@ async fn media_total_hint(s: &Arc<Services>, media: &MediaSource) -> Result<Opti
 async fn copy_vfs(
     vfs: &Arc<dyn lekis_vfs::Vfs>,
     path: &lekis_vfs::VfsPath,
+    expected_len: Option<u64>,
     writer: &mut CacheWriter,
     progress: &mut Progress<'_>,
     cancel: &AtomicBool,
 ) -> Result<u64> {
     let mut offset = 0u64;
+    let mut sniff_buf: Vec<u8> = Vec::with_capacity(512);
+    let mut sniffed = false;
     loop {
         if cancel.load(Ordering::Relaxed) {
             return Err(LekisError::new(ErrorCode::Io, "cancelled"));
@@ -544,6 +570,17 @@ async fn copy_vfs(
         let chunk = vfs.read_range(path, offset..offset + CHUNK).await?;
         if chunk.is_empty() {
             break;
+        }
+        if !sniffed {
+            let need = 512usize.saturating_sub(sniff_buf.len());
+            if need > 0 {
+                let take = need.min(chunk.len());
+                sniff_buf.extend_from_slice(&chunk[..take]);
+            }
+            if sniff_buf.len() >= 64 {
+                validate_audio_payload_prefix(&sniff_buf)?;
+                sniffed = true;
+            }
         }
         writer.write(&chunk).await?;
         offset += chunk.len() as u64;
@@ -553,6 +590,10 @@ async fn copy_vfs(
             break;
         }
     }
+    if !sniffed {
+        validate_audio_payload_prefix(&sniff_buf)?;
+    }
+    validate_audio_transfer_len(offset, expected_len)?;
     Ok(offset)
 }
 
@@ -574,15 +615,12 @@ async fn copy_http(
             format!("offline download request: {}", e.without_url()),
         )
     })?;
-    if !response.status().is_success() {
-        return Err(LekisError::new(
-            ErrorCode::Network,
-            format!("offline download HTTP {}", response.status()),
-        ));
-    }
-    let total = response.content_length();
-    progress.set_total(total.or(progress.total));
+    let expected_len =
+        validate_audio_response_headers(response.status(), response.headers(), true)?;
+    progress.set_total(expected_len.or(progress.total));
     let mut offset = 0u64;
+    let mut sniff_buf: Vec<u8> = Vec::with_capacity(512);
+    let mut sniffed = false;
     while let Some(chunk) = response.chunk().await.map_err(|e| {
         LekisError::new(
             ErrorCode::Network,
@@ -592,10 +630,25 @@ async fn copy_http(
         if cancel.load(Ordering::Relaxed) {
             return Err(LekisError::new(ErrorCode::Io, "cancelled"));
         }
+        if !sniffed {
+            let need = 512usize.saturating_sub(sniff_buf.len());
+            if need > 0 {
+                let take = need.min(chunk.len());
+                sniff_buf.extend_from_slice(&chunk[..take]);
+            }
+            if sniff_buf.len() >= 64 {
+                validate_audio_payload_prefix(&sniff_buf)?;
+                sniffed = true;
+            }
+        }
         writer.write(&chunk).await?;
         offset += chunk.len() as u64;
         progress.report(offset).await?;
     }
+    if !sniffed {
+        validate_audio_payload_prefix(&sniff_buf)?;
+    }
+    validate_audio_transfer_len(offset, expected_len)?;
     Ok(offset)
 }
 

@@ -7,6 +7,9 @@
 //! - 再次播放或断网 / NAS 不可达时，选源层优先命中本机缓存，无需重新拉取。
 
 use lekis_library::Library;
+use lekis_playback::decode::url_source::{
+    validate_audio_payload_prefix, validate_audio_response_headers, validate_audio_transfer_len,
+};
 use lekis_playback::{MediaLocation, MediaSource};
 use lekis_types::{ErrorCode, LekisError, Result, SourceId, SourceKind, TrackId};
 use std::collections::HashSet;
@@ -88,6 +91,21 @@ impl StreamCacheManager {
         // 磁盘文件被系统清理掉了：顺手清掉失效数据库记录。
         let _ = self.library.stream_cache_remove(track_id).await;
         None
+    }
+
+    /// 作废指定曲目的流媒体缓存条目并删除磁盘文件（例如解码发现损坏或错误载荷污染时）。
+    pub(crate) async fn invalidate(&self, track_id: TrackId, expected_path: Option<&str>) -> bool {
+        let Some(entry) = self.library.stream_cache_get(track_id).await.ok().flatten() else {
+            return false;
+        };
+        if let Some(expected) = expected_path {
+            if entry.cache_path != expected {
+                return false;
+            }
+        }
+        let _ = self.library.stream_cache_remove(track_id).await;
+        let _ = tokio::fs::remove_file(&entry.cache_path).await;
+        true
     }
 
     /// 启动后台任务缓存刚解析出的远端曲目（幂等去重、不阻塞播放启动）。
@@ -186,12 +204,16 @@ impl StreamCacheManager {
                 let Some(vpath) = lekis_vfs::VfsPath::parse(path) else {
                     return Ok(());
                 };
-                if let Ok(meta) = vfs.stat(&vpath).await {
-                    if meta.size > max_bytes || meta.size == 0 {
-                        return Ok(());
+                let expected_len = match vfs.stat(&vpath).await {
+                    Ok(meta) => {
+                        if meta.size > max_bytes || meta.size == 0 {
+                            return Ok(());
+                        }
+                        Some(meta.size)
                     }
-                }
-                copy_vfs_to_part(&vfs, &vpath, &part_path, max_bytes).await
+                    Err(_) => None,
+                };
+                copy_vfs_to_part(&vfs, &vpath, expected_len, &part_path, max_bytes).await
             }
             MediaLocation::Url { url, headers } => {
                 copy_http_to_part(url, headers, &part_path, max_bytes).await
@@ -271,6 +293,7 @@ impl StreamCacheManager {
 async fn copy_vfs_to_part(
     vfs: &Arc<dyn lekis_vfs::Vfs>,
     path: &lekis_vfs::VfsPath,
+    expected_len: Option<u64>,
     part_path: &Path,
     max_bytes: u64,
 ) -> Result<u64> {
@@ -278,6 +301,8 @@ async fn copy_vfs_to_part(
         .await
         .map_err(|e| LekisError::new(ErrorCode::Io, format!("create stream cache part: {e}")))?;
     let mut offset = 0u64;
+    let mut sniff_buf: Vec<u8> = Vec::with_capacity(512);
+    let mut sniffed = false;
     loop {
         let chunk = vfs.read_range(path, offset..offset + CHUNK).await?;
         if chunk.is_empty() {
@@ -290,6 +315,17 @@ async fn copy_vfs_to_part(
                 "track exceeds stream cache limit",
             ));
         }
+        if !sniffed {
+            let need = 512usize.saturating_sub(sniff_buf.len());
+            if need > 0 {
+                let take = need.min(chunk.len());
+                sniff_buf.extend_from_slice(&chunk[..take]);
+            }
+            if sniff_buf.len() >= 64 {
+                validate_audio_payload_prefix(&sniff_buf)?;
+                sniffed = true;
+            }
+        }
         file.write_all(&chunk)
             .await
             .map_err(|e| LekisError::new(ErrorCode::Io, format!("write stream cache: {e}")))?;
@@ -297,6 +333,10 @@ async fn copy_vfs_to_part(
             break;
         }
     }
+    if !sniffed {
+        validate_audio_payload_prefix(&sniff_buf)?;
+    }
+    validate_audio_transfer_len(offset, expected_len)?;
     file.flush()
         .await
         .map_err(|e| LekisError::new(ErrorCode::Io, format!("flush stream cache: {e}")))?;
@@ -320,13 +360,8 @@ async fn copy_http_to_part(
             format!("stream cache http: {}", e.without_url()),
         )
     })?;
-    if !resp.status().is_success() {
-        return Err(LekisError::new(
-            ErrorCode::Network,
-            format!("stream cache HTTP {}", resp.status()),
-        ));
-    }
-    if let Some(len) = resp.content_length() {
+    let expected_len = validate_audio_response_headers(resp.status(), resp.headers(), true)?;
+    if let Some(len) = expected_len {
         if len > max_bytes {
             return Err(LekisError::new(
                 ErrorCode::Unsupported,
@@ -338,6 +373,8 @@ async fn copy_http_to_part(
         .await
         .map_err(|e| LekisError::new(ErrorCode::Io, format!("create stream cache part: {e}")))?;
     let mut total = 0u64;
+    let mut sniff_buf: Vec<u8> = Vec::with_capacity(512);
+    let mut sniffed = false;
     while let Some(chunk) = resp.chunk().await.map_err(|e| {
         LekisError::new(
             ErrorCode::Network,
@@ -351,10 +388,25 @@ async fn copy_http_to_part(
                 "remote file exceeds stream cache limit",
             ));
         }
+        if !sniffed {
+            let need = 512usize.saturating_sub(sniff_buf.len());
+            if need > 0 {
+                let take = need.min(chunk.len());
+                sniff_buf.extend_from_slice(&chunk[..take]);
+            }
+            if sniff_buf.len() >= 64 {
+                validate_audio_payload_prefix(&sniff_buf)?;
+                sniffed = true;
+            }
+        }
         file.write_all(&chunk)
             .await
             .map_err(|e| LekisError::new(ErrorCode::Io, format!("write stream cache: {e}")))?;
     }
+    if !sniffed {
+        validate_audio_payload_prefix(&sniff_buf)?;
+    }
+    validate_audio_transfer_len(total, expected_len)?;
     file.flush()
         .await
         .map_err(|e| LekisError::new(ErrorCode::Io, format!("flush stream cache: {e}")))?;
@@ -726,6 +778,7 @@ mod tests {
         let err_vfs = copy_vfs_to_part(
             &vfs,
             &lekis_vfs::VfsPath::parse("big.flac").unwrap(),
+            Some(big_body.len() as u64),
             &part3,
             1024,
         )

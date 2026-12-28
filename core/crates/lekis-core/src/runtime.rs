@@ -618,14 +618,16 @@ pub(crate) fn build_services(
     // 播放引擎和后台任务都要在运行时上下文里创建。
     let _guard = handle.enter();
     let (resolve_tx, resolve_rx) = tokio::sync::mpsc::channel(16);
+    let (invalidate_tx, invalidate_rx) = tokio::sync::mpsc::channel(16);
     let eq = Arc::new(EqControl::default());
     let crossfade = Arc::new(CrossfadeControl::default());
     let connect = connect::ConnectHub::new(&config.data_dir, platform.credentials.clone());
-    let engine = PlaybackEngine::spawn_with_controls_and_tap(
+    let engine = PlaybackEngine::spawn_with_controls_tap_and_cache_invalidator(
         resolve_tx,
         eq.clone(),
         crossfade.clone(),
         Some(connect.spatial_tap()),
+        Some(invalidate_tx),
     );
     plugins::PluginManager::recover_interrupted_installs(&config.data_dir)?;
     let plugins = Arc::new(
@@ -644,9 +646,11 @@ pub(crate) fn build_services(
             platform.credentials.clone(),
         )
         .with_plugins(plugins.clone())
-        .with_stream_cache(stream_cache.clone()),
+        .with_stream_cache(stream_cache.clone())
+        .with_events(events.clone()),
     );
     handle.spawn(resolver.clone().run(resolve_rx));
+    handle.spawn(resolver.clone().run_cache_invalidator(invalidate_rx));
     handle.spawn(events::forward_playback(engine.subscribe(), events.clone()));
     handle.spawn(events::forward_skipped_tracks(
         engine.subscribe_skips(),
@@ -938,28 +942,46 @@ async fn autoplay_watcher(services: Arc<Services>) {
     }
 }
 
+/// 判定给定结束元信息与快照是否允许执行 Auto-Continue 漫游续播。
+///
+/// 仅在 `PlaybackEndReason::Natural`、非空队列、`RepeatMode::Off` 且队列版本号与结束元信息一致时返回 `true`。
+pub(crate) fn should_trigger_auto_continue(
+    info: lekis_playback::engine::PlaybackEndInfo,
+    snap: &lekis_playback::PlaybackSnapshot,
+) -> bool {
+    info.reason == lekis_playback::engine::PlaybackEndReason::Natural
+        && snap.state == PlaybackState::Ended
+        && snap.repeat == RepeatMode::Off
+        && snap.queue_version == info.queue_version
+        && !snap.queue.is_empty()
+}
+
 /// 当队列在 `RepeatMode::Off` 下自然播完，且用户开启了 `playback.auto_continue` 时，
 /// 从本地/NAS 曲库自动挑选最多 12 首相关或未听过的曲目接续播放。
 async fn auto_continue_watcher(services: Arc<Services>) {
-    let mut rx = services.engine.subscribe();
-    let mut last_state = rx.borrow().state;
-    let mut last_track: Option<TrackId> = rx.borrow().track_id;
+    run_auto_continue_watcher(services.engine.clone(), services.library.clone()).await;
+}
 
-    while rx.changed().await.is_ok() {
-        let snap = rx.borrow().clone();
-        let transitioned_to_ended =
-            last_state == PlaybackState::Playing && snap.state == PlaybackState::Ended;
-        let prev_track = last_track;
-        last_state = snap.state;
-        if snap.track_id.is_some() {
-            last_track = snap.track_id;
-        }
+/// 可独立注入引擎与资料库的 Auto-Continue 监听核心（便于无声卡环境下直接做集成测试）。
+pub(crate) async fn run_auto_continue_watcher(engine: PlaybackEngine, library: Library) {
+    let mut end_rx = engine.subscribe_end_info();
+    let mut last_handled_seq = 0u64;
 
-        if !transitioned_to_ended || snap.repeat != RepeatMode::Off {
+    while end_rx.changed().await.is_ok() {
+        let Some(info) = *end_rx.borrow_and_update() else {
+            continue;
+        };
+        if info.seq == last_handled_seq {
             continue;
         }
-        let enabled = services
-            .library
+        last_handled_seq = info.seq;
+
+        let snap = engine.snapshot();
+        if !should_trigger_auto_continue(info, &snap) {
+            continue;
+        }
+
+        let enabled = library
             .get_setting(settings::AUTO_CONTINUE)
             .await
             .ok()
@@ -970,7 +992,7 @@ async fn auto_continue_watcher(services: Arc<Services>) {
             continue;
         }
         // 只对音乐曲库漫游，跳过播客单集/电台
-        if let Some(tid) = prev_track {
+        if let Some(tid) = info.last_track_id {
             if PodcastEpisodeId::from_track_id(tid).is_some()
                 || RadioStationId::from_track_id(tid).is_some()
             {
@@ -978,8 +1000,7 @@ async fn auto_continue_watcher(services: Arc<Services>) {
             }
         }
         let existing: std::collections::HashSet<TrackId> = snap.queue.iter().copied().collect();
-        let candidates = services
-            .library
+        let candidates = library
             .list_track_rows(TrackQuery {
                 sort: TrackSort::RecentlyAdded,
                 offset: 0,
@@ -996,14 +1017,26 @@ async fn auto_continue_watcher(services: Arc<Services>) {
         if next_tracks.is_empty() {
             continue;
         }
+        // 异步选歌完成后再次校验结束序号与队列版本，确保不会覆盖期间的用户清空或切歌操作。
+        let latest_end = engine.end_info();
+        let latest_snap = engine.snapshot();
+        if latest_end != Some(info) || !should_trigger_auto_continue(info, &latest_snap) {
+            tracing::debug!(
+                target: "core::auto_continue",
+                expected_version = info.queue_version,
+                current_version = latest_snap.queue_version,
+                "discarded stale auto-continue selection after user action"
+            );
+            continue;
+        }
         // 简单打散避免每次漫游都完全相同
         let seed = (now_ms() as usize) % next_tracks.len();
         next_tracks.rotate_left(seed);
-        if services
-            .engine
-            .send(EngineCommand::SetQueue {
+        if engine
+            .send(EngineCommand::AutoContinueQueue {
+                expected_queue_version: info.queue_version,
+                expected_end_seq: info.seq,
                 tracks: next_tracks,
-                start: 0,
             })
             .is_ok()
         {
@@ -1339,5 +1372,299 @@ mod watcher_tests {
         // Toggling off resets the guard so re-enabling can trigger again.
         assert_eq!(guard.check_and_arm(&snap, false), None);
         assert_eq!(guard.check_and_arm(&snap, true), Some(TrackId(4)));
+    }
+
+    #[tokio::test]
+    async fn auto_continue_watcher_headless_respects_clear_pause_natural_and_override() {
+        use lekis_library::{ScannedFile, ScannedTags};
+        use lekis_playback::decode::PcmFormat;
+        use lekis_playback::output::{AudioOutput, OutputDevice, OutputMode, SampleSource};
+        use lekis_playback::session::OutputFactory;
+        use lekis_playback::{MediaLocation, MediaSource};
+        use std::sync::atomic::AtomicBool;
+        use std::time::{Duration, Instant};
+
+        struct HeadlessOutput {
+            fmt: PcmFormat,
+            stop: Arc<AtomicBool>,
+            paused: Arc<AtomicBool>,
+            worker: Option<std::thread::JoinHandle<()>>,
+        }
+        impl AudioOutput for HeadlessOutput {
+            fn devices(&self) -> Result<Vec<OutputDevice>> {
+                Ok(Vec::new())
+            }
+            fn start(
+                &mut self,
+                _device_id: Option<&str>,
+                _format: PcmFormat,
+                _mode: OutputMode,
+                mut source: Box<dyn SampleSource>,
+            ) -> Result<PcmFormat> {
+                let stop = self.stop.clone();
+                let paused = self.paused.clone();
+                let fmt = self.fmt;
+                self.worker = Some(std::thread::spawn(move || {
+                    std::thread::sleep(Duration::from_millis(30));
+                    let mut buf = vec![0.0f32; 400];
+                    while !stop.load(Ordering::Acquire) {
+                        if paused.load(Ordering::Acquire) {
+                            std::thread::sleep(Duration::from_millis(10));
+                            continue;
+                        }
+                        source.fill(&mut buf);
+                        std::thread::sleep(Duration::from_millis(20));
+                    }
+                }));
+                Ok(fmt)
+            }
+            fn pause(&mut self) -> Result<()> {
+                self.paused.store(true, Ordering::Release);
+                Ok(())
+            }
+            fn resume(&mut self) -> Result<()> {
+                self.paused.store(false, Ordering::Release);
+                Ok(())
+            }
+            fn stop(&mut self) -> Result<()> {
+                self.stop.store(true, Ordering::Release);
+                if let Some(h) = self.worker.take() {
+                    let _ = h.join();
+                }
+                Ok(())
+            }
+        }
+        impl Drop for HeadlessOutput {
+            fn drop(&mut self) {
+                let _ = self.stop();
+            }
+        }
+        struct HeadlessFactory(PcmFormat);
+        impl OutputFactory for HeadlessFactory {
+            fn plan_format(
+                &self,
+                _device_id: Option<&str>,
+                _requested: PcmFormat,
+            ) -> Result<PcmFormat> {
+                Ok(self.0)
+            }
+            fn create(&self) -> Box<dyn AudioOutput> {
+                Box::new(HeadlessOutput {
+                    fmt: self.0,
+                    stop: Arc::new(AtomicBool::new(false)),
+                    paused: Arc::new(AtomicBool::new(false)),
+                    worker: None,
+                })
+            }
+            fn default_backend_name(&self) -> &'static str {
+                "Headless"
+            }
+        }
+
+        fn write_pcm_wav(path: &std::path::Path, frames: usize) {
+            let sample_rate = 8_000u32;
+            let channels = 1u16;
+            let bits = 16u16;
+            let block_align = channels * bits / 8;
+            let data_len = (frames as u32) * u32::from(block_align);
+            let mut buf = Vec::with_capacity(44 + data_len as usize);
+            buf.extend_from_slice(b"RIFF");
+            buf.extend_from_slice(&(36 + data_len).to_le_bytes());
+            buf.extend_from_slice(b"WAVEfmt ");
+            buf.extend_from_slice(&16u32.to_le_bytes());
+            buf.extend_from_slice(&1u16.to_le_bytes());
+            buf.extend_from_slice(&channels.to_le_bytes());
+            buf.extend_from_slice(&sample_rate.to_le_bytes());
+            buf.extend_from_slice(&(sample_rate * u32::from(block_align)).to_le_bytes());
+            buf.extend_from_slice(&block_align.to_le_bytes());
+            buf.extend_from_slice(&bits.to_le_bytes());
+            buf.extend_from_slice(b"data");
+            buf.extend_from_slice(&data_len.to_le_bytes());
+            buf.resize(44 + data_len as usize, 0);
+            std::fs::write(path, buf).unwrap();
+        }
+
+        let dir = std::env::temp_dir().join(format!(
+            "lekis-auto-continue-headless-{}-{}",
+            std::process::id(),
+            now_ms()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let wav_long = dir.join("long.wav");
+        let wav_short = dir.join("short.wav");
+        write_pcm_wav(&wav_long, 32_000); // ~4 s
+        write_pcm_wav(&wav_short, 2_400); // ~0.3 s
+
+        let library = Library::open(&dir.join("lib.sqlite")).unwrap();
+        let src = library
+            .add_source(SourceConfig {
+                id: None,
+                kind: SourceKind::Local,
+                name: "Local".into(),
+                addresses: vec![dir.to_string_lossy().into_owned()],
+                root_path: dir.to_string_lossy().into_owned(),
+                credential_ref: None,
+                options: Default::default(),
+                enabled: true,
+            })
+            .await
+            .unwrap();
+        library
+            .upsert_scanned(vec![
+                ScannedFile {
+                    source_id: src,
+                    path: "long.wav".into(),
+                    size: 64_044,
+                    mtime_ms: 1,
+                    tags: ScannedTags {
+                        title: "Long".into(),
+                        duration_ms: 4_000,
+                        ..Default::default()
+                    },
+                },
+                ScannedFile {
+                    source_id: src,
+                    path: "short.wav".into(),
+                    size: 4_844,
+                    mtime_ms: 1,
+                    tags: ScannedTags {
+                        title: "Short".into(),
+                        duration_ms: 300,
+                        ..Default::default()
+                    },
+                },
+            ])
+            .await
+            .unwrap();
+        library
+            .set_setting(settings::AUTO_CONTINUE, "true")
+            .await
+            .unwrap();
+        let rows = library
+            .list_track_rows(TrackQuery {
+                sort: TrackSort::Title,
+                offset: 0,
+                limit: 10,
+            })
+            .await
+            .unwrap();
+        let long_id = rows.iter().find(|r| r.title == "Long").unwrap().id;
+        let short_id = rows.iter().find(|r| r.title == "Short").unwrap().id;
+
+        let (res_tx, mut res_rx) =
+            tokio::sync::mpsc::channel::<lekis_playback::engine::ResolveRequest>(16);
+        let p_long = wav_long.to_string_lossy().into_owned();
+        let p_short = wav_short.to_string_lossy().into_owned();
+        tokio::spawn(async move {
+            while let Some((tid, reply)) = res_rx.recv().await {
+                let path = if tid == long_id {
+                    p_long.clone()
+                } else {
+                    p_short.clone()
+                };
+                let _ = reply.send(Ok(MediaSource {
+                    track_id: tid,
+                    location: MediaLocation::CachedFile { path },
+                    duration_hint_ms: if tid == long_id { 4_000 } else { 300 },
+                    gain_db: None,
+                    range_ms: None,
+                }));
+            }
+        });
+
+        let factory = Arc::new(HeadlessFactory(PcmFormat {
+            sample_rate: 8_000,
+            channels: 1,
+        }));
+        let engine = PlaybackEngine::spawn_with_output_factory(res_tx, None, factory);
+        let watcher = tokio::spawn(run_auto_continue_watcher(engine.clone(), library.clone()));
+
+        // 1) Clearing while Playing must stay stopped (queue_len == 0).
+        engine
+            .send(EngineCommand::SetQueue {
+                tracks: vec![long_id],
+                start: 0,
+            })
+            .unwrap();
+        let deadline = Instant::now() + Duration::from_secs(3);
+        while engine.snapshot().state != PlaybackState::Playing && Instant::now() < deadline {
+            tokio::time::sleep(Duration::from_millis(15)).await;
+        }
+        assert_eq!(engine.snapshot().state, PlaybackState::Playing);
+        engine
+            .send(EngineCommand::SetQueue {
+                tracks: Vec::new(),
+                start: 0,
+            })
+            .unwrap();
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        assert_eq!(engine.snapshot().queue_len, 0);
+
+        // 2) Clearing while Paused must also stay stopped (queue_len == 0).
+        engine
+            .send(EngineCommand::SetQueue {
+                tracks: vec![long_id],
+                start: 0,
+            })
+            .unwrap();
+        let deadline = Instant::now() + Duration::from_secs(3);
+        while engine.snapshot().state != PlaybackState::Playing && Instant::now() < deadline {
+            tokio::time::sleep(Duration::from_millis(15)).await;
+        }
+        engine.send(EngineCommand::Pause).unwrap();
+        let deadline = Instant::now() + Duration::from_secs(2);
+        while engine.snapshot().state != PlaybackState::Paused && Instant::now() < deadline {
+            tokio::time::sleep(Duration::from_millis(15)).await;
+        }
+        engine
+            .send(EngineCommand::SetQueue {
+                tracks: Vec::new(),
+                start: 0,
+            })
+            .unwrap();
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        assert_eq!(engine.snapshot().queue_len, 0);
+
+        // 3) Natural end DOES trigger auto-continue and loads the other library track (long_id).
+        engine
+            .send(EngineCommand::SetQueue {
+                tracks: vec![short_id],
+                start: 0,
+            })
+            .unwrap();
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while Instant::now() < deadline {
+            let s = engine.snapshot();
+            if s.track_id == Some(long_id) && s.state == PlaybackState::Playing {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        let roaming = engine.snapshot();
+        assert_eq!(roaming.track_id, Some(long_id));
+        assert_eq!(roaming.state, PlaybackState::Playing);
+
+        // 4) Clearing and immediately playing a chosen track is never overwritten.
+        engine
+            .send(EngineCommand::SetQueue {
+                tracks: Vec::new(),
+                start: 0,
+            })
+            .unwrap();
+        engine
+            .send(EngineCommand::SetQueue {
+                tracks: vec![long_id],
+                start: 0,
+            })
+            .unwrap();
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        let overridden = engine.snapshot();
+        assert_eq!(overridden.track_id, Some(long_id));
+        assert_eq!(overridden.state, PlaybackState::Playing);
+
+        watcher.abort();
+        let _ = engine.send(EngineCommand::Shutdown);
+        tokio::time::sleep(Duration::from_millis(60)).await;
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

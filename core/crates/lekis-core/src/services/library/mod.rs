@@ -695,18 +695,25 @@ impl LibraryService {
     /// 已下载且缓存文件还在时不重复下载；可重复调用。
     pub async fn download_track(&self, id: TrackId) -> Result<()> {
         let s = self.services.clone();
-        self.run(async move { offline::schedule(&s, id).await })
-            .await
+        self.run(async move {
+            offline::schedule(&s, id).await?;
+            Ok(())
+        })
+        .await
     }
 
-    /// 批量加入下载队列，返回成功入队 / 已在下载的条数。
+    /// 批量加入下载队列，仅返回真正新建并入队的下载任务数（本机已有副本或已在队列/已就绪的不计入）。
     pub async fn download_tracks(&self, ids: Vec<TrackId>) -> Result<u32> {
         let s = self.services.clone();
         self.run(async move {
             let mut count = 0u32;
             for id in ids {
                 match offline::schedule(&s, id).await {
-                    Ok(()) => count += 1,
+                    Ok(offline::ScheduleOutcome::Queued) => count += 1,
+                    Ok(
+                        offline::ScheduleOutcome::AlreadyAvailable
+                        | offline::ScheduleOutcome::Skipped,
+                    ) => {}
                     Err(e) => tracing::warn!(
                         target: "core::offline",
                         %id,

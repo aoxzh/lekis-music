@@ -27,8 +27,8 @@ use crate::session::{CpalOutputFactory, OutputFactory, Session};
 use crate::signal_path::{build_signal_path, SessionSignalInfo, SignalPathInfo};
 use crate::spatial::AudioTap;
 use crate::tempo::TempoControl;
-use crate::MediaSource;
-use lekis_types::{LekisError, PlaybackState, RepeatMode, Result, ShuffleMode, TrackId};
+use crate::{MediaLocation, MediaSource};
+use lekis_types::{ErrorCode, LekisError, PlaybackState, RepeatMode, Result, ShuffleMode, TrackId};
 use std::collections::{HashMap, VecDeque};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -55,6 +55,33 @@ pub struct SkippedTrackNotice {
     /// 失败原因（解析或解码 / 打开输出流失败说明）。
     pub reason: String,
 }
+
+/// 队列 / 播放结束的原因，用于明确区分自然播完队列与用户主动清空或失败停止。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PlaybackEndReason {
+    /// 队列在 `RepeatMode::Off` 下自然播完最后一首（唯一允许触发 Auto-Continue 漫游续播的原因）。
+    Natural,
+    /// 用户或上层主动清空队列（如 `SetQueue { tracks: vec![] }` 或删光队列）。
+    Cleared,
+    /// 手动切到队尾之外或不可恢复的停止。
+    Stopped,
+}
+
+/// 结束态元信息，与 [`PlaybackSnapshot`] 同步发布，供 Auto-Continue 等监听方精确判定结束原因与队列代次。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PlaybackEndInfo {
+    /// 结束原因。
+    pub reason: PlaybackEndReason,
+    /// 结束时刻对应的队列版本号（`PlaybackSnapshot::queue_version`）。
+    pub queue_version: u64,
+    /// 结束时刻关联的曲目 ID（自然播完时为刚结束的那一首）。
+    pub last_track_id: Option<TrackId>,
+    /// 单调递增的结束序号，用于区分不同次结束事件。
+    pub seq: u64,
+}
+
+/// 播放引擎在解码本地缓存 / 离线文件失败时，通知上层作废该损坏缓存项的请求。
+pub type CacheInvalidationRequest = (TrackId, String, oneshot::Sender<()>);
 
 /// 列出系统里的音频输出设备（PLY-05）。
 ///
@@ -95,6 +122,16 @@ pub enum EngineCommand {
         tracks: Vec<TrackId>,
         /// 从哪一首开始。
         start: usize,
+    },
+    /// Auto-Continue 异步选歌完成后的条件入队：仅当引擎仍处于同一次自然结束且队列版本未变时生效，
+    /// 避免异步查询期间用户清空队列或切歌被旧漫游结果覆盖。
+    AutoContinueQueue {
+        /// 触发漫游时的队列版本号。
+        expected_queue_version: u64,
+        /// 触发漫游时的自然结束序号。
+        expected_end_seq: u64,
+        /// 漫游选出的新队列曲目。
+        tracks: Vec<TrackId>,
     },
     /// 播放 / 继续。
     Play,
@@ -268,6 +305,7 @@ pub struct PlaybackEngine {
     commands: mpsc::UnboundedSender<EngineCommand>,
     snapshot: watch::Receiver<PlaybackSnapshot>,
     session_signal: watch::Receiver<SessionSignalInfo>,
+    end_info: watch::Receiver<Option<PlaybackEndInfo>>,
     skipped_tx: broadcast::Sender<SkippedTrackNotice>,
     meter: Arc<AudioLevelMeter>,
     spectrum: Arc<SpectrumTap>,
@@ -286,6 +324,7 @@ impl PlaybackEngine {
             Arc::new(EqControl::default()),
             Arc::new(CrossfadeControl::default()),
             None,
+            None,
             Arc::new(CpalOutputFactory),
         )
     }
@@ -299,6 +338,7 @@ impl PlaybackEngine {
             eq,
             Arc::new(CrossfadeControl::default()),
             None,
+            None,
             Arc::new(CpalOutputFactory),
         )
     }
@@ -309,7 +349,14 @@ impl PlaybackEngine {
         eq: Arc<EqControl>,
         crossfade: Arc<CrossfadeControl>,
     ) -> Self {
-        Self::spawn_with_output(resolver, eq, crossfade, None, Arc::new(CpalOutputFactory))
+        Self::spawn_with_output(
+            resolver,
+            eq,
+            crossfade,
+            None,
+            None,
+            Arc::new(CpalOutputFactory),
+        )
     }
 
     /// 同时接入均衡器、交叉淡入淡出与可选多设备声场 PCM 分流钩子。
@@ -319,7 +366,48 @@ impl PlaybackEngine {
         crossfade: Arc<CrossfadeControl>,
         tap: Option<Arc<dyn AudioTap>>,
     ) -> Self {
-        Self::spawn_with_output(resolver, eq, crossfade, tap, Arc::new(CpalOutputFactory))
+        Self::spawn_with_output(
+            resolver,
+            eq,
+            crossfade,
+            tap,
+            None,
+            Arc::new(CpalOutputFactory),
+        )
+    }
+
+    /// 同时接入均衡器、交叉淡入淡出、多设备声场分流钩子以及损坏缓存作废通道。
+    pub fn spawn_with_controls_tap_and_cache_invalidator(
+        resolver: mpsc::Sender<ResolveRequest>,
+        eq: Arc<EqControl>,
+        crossfade: Arc<CrossfadeControl>,
+        tap: Option<Arc<dyn AudioTap>>,
+        cache_invalidator: Option<mpsc::Sender<CacheInvalidationRequest>>,
+    ) -> Self {
+        Self::spawn_with_output(
+            resolver,
+            eq,
+            crossfade,
+            tap,
+            cache_invalidator,
+            Arc::new(CpalOutputFactory),
+        )
+    }
+
+    /// 使用指定的输出后端工厂启动引擎（便于在无声卡环境下进行集成验证）。
+    pub fn spawn_with_output_factory(
+        resolver: mpsc::Sender<ResolveRequest>,
+        cache_invalidator: Option<mpsc::Sender<CacheInvalidationRequest>>,
+        output_factory: Arc<dyn OutputFactory>,
+    ) -> Self {
+        Self::spawn_with_output(
+            resolver,
+            Arc::new(EqControl::default()),
+            Arc::new(CrossfadeControl::default()),
+            None,
+            cache_invalidator,
+            output_factory,
+        )
     }
 
     /// 和 [`Self::spawn`] 一样，但使用指定的输出后端工厂（测试注入空输出）。
@@ -328,6 +416,7 @@ impl PlaybackEngine {
         eq: Arc<EqControl>,
         crossfade: Arc<CrossfadeControl>,
         tap: Option<Arc<dyn AudioTap>>,
+        cache_invalidator: Option<mpsc::Sender<CacheInvalidationRequest>>,
         output_factory: Arc<dyn OutputFactory>,
     ) -> Self {
         let (cmd_tx, cmd_rx) = mpsc::unbounded_channel();
@@ -336,6 +425,7 @@ impl PlaybackEngine {
             output_factory.default_backend_name(),
             OutputMode::Shared,
         ));
+        let (end_tx, end_rx) = watch::channel(None);
         let (skipped_tx, _) = broadcast::channel(SKIPPED_CHANNEL_CAP);
         let meter = Arc::new(AudioLevelMeter::new());
         let spectrum = Arc::new(SpectrumTap::new());
@@ -345,8 +435,10 @@ impl PlaybackEngine {
             cmd_rx,
             snap_tx,
             sig_tx,
+            end_tx,
             skipped_tx.clone(),
             resolver,
+            cache_invalidator,
             eq.clone(),
             crossfade,
             tempo.clone(),
@@ -360,6 +452,7 @@ impl PlaybackEngine {
             commands: cmd_tx,
             snapshot: snap_rx,
             session_signal: sig_rx,
+            end_info: end_rx,
             skipped_tx,
             meter,
             spectrum,
@@ -380,8 +473,19 @@ impl PlaybackEngine {
             Arc::new(EqControl::default()),
             Arc::new(CrossfadeControl::default()),
             None,
+            None,
             output_factory,
         )
+    }
+
+    /// 当前结束态元信息（处于播放/加载/暂停或尚未结束时为 `None`）。
+    pub fn end_info(&self) -> Option<PlaybackEndInfo> {
+        *self.end_info.borrow()
+    }
+
+    /// 订阅结束态元信息变化。
+    pub fn subscribe_end_info(&self) -> watch::Receiver<Option<PlaybackEndInfo>> {
+        self.end_info.clone()
     }
 
     /// 发送命令。
@@ -465,6 +569,8 @@ struct State {
     queue: Queue,
     snap: PlaybackSnapshot,
     resolver: mpsc::Sender<ResolveRequest>,
+    /// 缓存 / 离线文件解码失败时通知上层作废该缓存项的通道。
+    cache_invalidator: Option<mpsc::Sender<CacheInvalidationRequest>>,
     /// 解码线程里做 VFS 阻塞读要用。
     handle: Handle,
     /// 当前曲目的播放会话（没在播时为 `None`）。
@@ -534,6 +640,10 @@ struct State {
     snapshot_tx: watch::Sender<PlaybackSnapshot>,
     /// 会话侧信号路径遥测通道。
     session_signal_tx: watch::Sender<SessionSignalInfo>,
+    /// 结束态元信息及其发布通道。
+    end_info: Option<PlaybackEndInfo>,
+    end_seq: u64,
+    end_info_tx: watch::Sender<Option<PlaybackEndInfo>>,
 }
 
 struct SourcePreview {
@@ -547,6 +657,7 @@ impl State {
     #[allow(clippy::too_many_arguments)]
     fn new(
         resolver: mpsc::Sender<ResolveRequest>,
+        cache_invalidator: Option<mpsc::Sender<CacheInvalidationRequest>>,
         handle: Handle,
         snap: PlaybackSnapshot,
         eq: Arc<EqControl>,
@@ -560,6 +671,7 @@ impl State {
         inbox: mpsc::UnboundedReceiver<EngineCommand>,
         snapshot_tx: watch::Sender<PlaybackSnapshot>,
         session_signal_tx: watch::Sender<SessionSignalInfo>,
+        end_info_tx: watch::Sender<Option<PlaybackEndInfo>>,
         skipped_tx: broadcast::Sender<SkippedTrackNotice>,
     ) -> Self {
         let (tx, rx) = mpsc::unbounded_channel();
@@ -567,6 +679,7 @@ impl State {
             queue: Queue::default(),
             snap,
             resolver,
+            cache_invalidator,
             handle,
             session: None,
             preview: None,
@@ -601,7 +714,26 @@ impl State {
             pending: VecDeque::new(),
             snapshot_tx,
             session_signal_tx,
+            end_info: None,
+            end_seq: 0,
+            end_info_tx,
         }
+    }
+
+    /// 记录一次明确的播放结束原因（调用前需先完成 `refresh_queue_fields` 以确保版本号一致）。
+    fn record_end(&mut self, reason: PlaybackEndReason) {
+        self.end_seq = self.end_seq.wrapping_add(1);
+        self.end_info = Some(PlaybackEndInfo {
+            reason,
+            queue_version: self.snap.queue_version,
+            last_track_id: self.snap.track_id,
+            seq: self.end_seq,
+        });
+    }
+
+    /// 清除结束态标记（恢复播放、重新加载或进入暂停态时调用）。
+    fn clear_end(&mut self) {
+        self.end_info = None;
     }
 
     /// 实际给输出的音量：用户音量 × 闪避系数。
@@ -611,6 +743,14 @@ impl State {
 
     /// 把当前快照与会话信号路径遥测推给订阅者。
     fn publish(&self) {
+        self.end_info_tx.send_if_modified(|current| {
+            if *current != self.end_info {
+                *current = self.end_info;
+                true
+            } else {
+                false
+            }
+        });
         self.snapshot_tx.send_replace(self.snap.clone());
         let signal = match self.session.as_ref() {
             Some(session) => session.signal_info(),
@@ -671,6 +811,56 @@ impl State {
                 self.queue.set(tracks, start);
                 self.prefetched.clear();
                 self.snap.position_ms = 0;
+                if self.queue.is_empty() {
+                    self.close_session();
+                    self.ab_loop_a_ms = None;
+                    self.ab_loop_b_ms = None;
+                    self.snap.ab_loop_a_ms = None;
+                    self.snap.ab_loop_b_ms = None;
+                    self.current_media = None;
+                    self.queued_media = None;
+                    self.queued_next = None;
+                    self.gapless_next_invalidated = false;
+                    self.last_track_generation = 0;
+                    self.last_audible_splice_count = 0;
+                    self.last_decoded_splice_count = 0;
+                    self.snap.duration_ms = 0;
+                    self.snap.state = PlaybackState::Ended;
+                    self.refresh_queue_fields();
+                    self.record_end(PlaybackEndReason::Cleared);
+                } else {
+                    self.load_current().await;
+                }
+            }
+            EngineCommand::AutoContinueQueue {
+                expected_queue_version,
+                expected_end_seq,
+                tracks,
+            } => {
+                if tracks.is_empty() {
+                    return;
+                }
+                let still_same_natural_end = self.snap.state == PlaybackState::Ended
+                    && self.snap.queue_version == expected_queue_version
+                    && self.snap.repeat == RepeatMode::Off
+                    && !self.queue.is_empty()
+                    && self.end_info.is_some_and(|info| {
+                        info.reason == PlaybackEndReason::Natural && info.seq == expected_end_seq
+                    });
+                if !still_same_natural_end {
+                    tracing::debug!(
+                        target: "playback",
+                        expected_queue_version,
+                        current_queue_version = self.snap.queue_version,
+                        expected_end_seq,
+                        "ignoring stale auto-continue queue after state or queue changed"
+                    );
+                    return;
+                }
+                self.queue_dirty = true;
+                self.queue.set(tracks, 0);
+                self.prefetched.clear();
+                self.snap.position_ms = 0;
                 self.load_current().await;
             }
             EngineCommand::Play => {
@@ -679,9 +869,11 @@ impl State {
                         tracing::warn!(target: "playback", error = %e, "cannot resume output");
                     } else {
                         self.snap.state = PlaybackState::Playing;
+                        self.clear_end();
                     }
-                } else if self.snap.track_id.is_some() {
-                    // 上次解析失败（或会话已结束）：重新加载。
+                } else if self.queue.current().is_some() {
+                    // 上次解析失败、或队尾自然结束后重新起播当前曲目。
+                    self.snap.position_ms = 0;
                     self.load_current().await;
                 }
             }
@@ -693,21 +885,30 @@ impl State {
                         }
                     }
                     self.snap.state = PlaybackState::Paused;
+                    self.clear_end();
                 }
             }
             EngineCommand::Next => {
-                self.queue.advance(true);
+                if self.queue.advance(true).is_none() {
+                    self.close_session();
+                    self.snap.position_ms = 0;
+                    self.snap.state = PlaybackState::Ended;
+                    self.refresh_queue_fields();
+                    self.record_end(PlaybackEndReason::Stopped);
+                    return;
+                }
                 self.snap.position_ms = 0;
                 self.load_current().await;
             }
             EngineCommand::Previous => {
-                let moved_back = if self.snap.position_ms <= 3_000 {
-                    let prev_pos = self.queue.position();
-                    self.queue.previous();
-                    self.queue.position() != prev_pos
-                } else {
-                    false
-                };
+                let moved_back =
+                    if self.snap.state == PlaybackState::Ended || self.snap.position_ms <= 3_000 {
+                        let prev_pos = self.queue.position();
+                        self.queue.previous();
+                        self.queue.position() != prev_pos
+                    } else {
+                        false
+                    };
                 self.snap.position_ms = 0;
                 let dir = if moved_back {
                     AutoSkipDirection::Backward
@@ -808,6 +1009,8 @@ impl State {
                         self.snap.track_id = None;
                         self.snap.duration_ms = 0;
                         self.snap.state = PlaybackState::Idle;
+                        self.refresh_queue_fields();
+                        self.record_end(PlaybackEndReason::Cleared);
                     } else if self.snap.state == PlaybackState::Playing {
                         self.load_current().await;
                     } else {
@@ -1102,6 +1305,7 @@ impl State {
                 self.close_session();
                 self.snap.state = PlaybackState::Ended;
                 self.refresh_queue_fields();
+                self.record_end(PlaybackEndReason::Natural);
                 return;
             }
             self.load_current().await;
@@ -1313,6 +1517,7 @@ impl State {
             0
         };
         let mut consecutive_skips = 0usize;
+        let mut retried_corrupt_cache = false;
 
         loop {
             self.close_session();
@@ -1332,9 +1537,11 @@ impl State {
                 self.snap.state = PlaybackState::Ended;
                 self.snap.position_ms = 0;
                 self.snap.duration_ms = 0;
+                self.record_end(PlaybackEndReason::Stopped);
                 return;
             };
 
+            self.clear_end();
             self.snap.state = PlaybackState::Loading;
             self.snap.position_ms = 0;
             // 让界面马上看到"正在加载"（解析 / 打开网络源可能要好几秒）。
@@ -1477,6 +1684,38 @@ impl State {
                         Err(e) => {
                             // 没有音频设备、格式不支持、文件坏了……都不 panic。
                             tracing::warn!(target: "playback", %track_id, error = %e, "cannot start playback session");
+                            // 本地缓存 / 离线文件解码或探测失败：作废损坏缓存条目并向原源执行一次有界重试。
+                            if !retried_corrupt_cache
+                                && matches!(
+                                    e.code,
+                                    ErrorCode::Decode | ErrorCode::Unsupported | ErrorCode::Io
+                                )
+                            {
+                                if let MediaLocation::CachedFile { path } = &start_media.location {
+                                    tracing::warn!(
+                                        target: "playback",
+                                        %track_id,
+                                        path = %path,
+                                        error = %e,
+                                        "cached audio failed to decode; invalidating cache and retrying original source"
+                                    );
+                                    self.invalidate_cached_media(track_id, path.clone()).await;
+                                    self.prefetched.retain(|(id, _)| *id != track_id);
+                                    if self
+                                        .queued_media
+                                        .as_ref()
+                                        .is_some_and(|(id, _)| *id == track_id)
+                                    {
+                                        self.queued_media = None;
+                                    }
+                                    retried_corrupt_cache = true;
+                                    if pause_after {
+                                        self.snap.state = PlaybackState::Paused;
+                                        return;
+                                    }
+                                    continue;
+                                }
+                            }
                             if pause_after {
                                 self.snap.state = PlaybackState::Paused;
                                 return;
@@ -1526,19 +1765,22 @@ impl State {
                 let prev_pos = self.queue.position();
                 let advanced = match skip_dir {
                     AutoSkipDirection::Forward => {
-                        if self.queue.peek_next().is_some() {
-                            self.queue.advance(false).is_some() && self.queue.position() != prev_pos
-                        } else {
-                            false
-                        }
+                        // 失败自动跳过按用户方向寻找「不同」的候选曲目：即使处于 RepeatMode::One，
+                        // 也必须越过当前坏曲目继续前进，并防止绕回起点死循环。
+                        self.queue.advance(true).is_some()
+                            && self.queue.position() != prev_pos
+                            && self.queue.position() != initial_pos
                     }
                     AutoSkipDirection::Backward => {
-                        self.queue.previous().is_some() && self.queue.position() != prev_pos
+                        self.queue.previous().is_some()
+                            && self.queue.position() != prev_pos
+                            && self.queue.position() != initial_pos
                     }
                     AutoSkipDirection::None => false,
                 };
                 if advanced {
                     consecutive_skips += 1;
+                    retried_corrupt_cache = false;
                     tracing::info!(
                         target: "playback",
                         skipped_track = %track_id,
@@ -1568,6 +1810,17 @@ impl State {
             }
             self.snap.state = PlaybackState::Paused;
             return;
+        }
+    }
+
+    /// 通知上层作废损坏的本地缓存 / 离线条目并等待其完成，确保后续重试直接回源。
+    async fn invalidate_cached_media(&mut self, track_id: TrackId, path: String) {
+        let Some(tx) = self.cache_invalidator.clone() else {
+            return;
+        };
+        let (ack_tx, ack_rx) = oneshot::channel();
+        if tx.send((track_id, path, ack_tx)).await.is_ok() {
+            let _ = ack_rx.await;
         }
     }
 
@@ -1776,7 +2029,7 @@ impl State {
     fn refresh_queue_fields(&mut self) {
         self.snap.queue_len = self.queue.len() as u32;
         self.snap.queue_index = self.queue.position().map(|i| i as u32);
-        self.snap.track_id = self.queue.current().or(self.snap.track_id);
+        self.snap.track_id = self.queue.current();
         self.snap.repeat = self.queue.repeat();
         self.snap.shuffle = self.queue.shuffle();
         if self.queue_dirty {
@@ -1792,8 +2045,10 @@ async fn run(
     commands: mpsc::UnboundedReceiver<EngineCommand>,
     snapshot: watch::Sender<PlaybackSnapshot>,
     session_signal: watch::Sender<SessionSignalInfo>,
+    end_info: watch::Sender<Option<PlaybackEndInfo>>,
     skipped_tx: broadcast::Sender<SkippedTrackNotice>,
     resolver: mpsc::Sender<ResolveRequest>,
+    cache_invalidator: Option<mpsc::Sender<CacheInvalidationRequest>>,
     eq: Arc<EqControl>,
     crossfade: Arc<CrossfadeControl>,
     tempo: Arc<TempoControl>,
@@ -1805,6 +2060,7 @@ async fn run(
 ) {
     let mut state = State::new(
         resolver,
+        cache_invalidator,
         Handle::current(),
         PlaybackSnapshot::default(),
         eq,
@@ -1818,6 +2074,7 @@ async fn run(
         commands,
         snapshot,
         session_signal,
+        end_info,
         skipped_tx,
     );
     let mut ticker = tokio::time::interval(Duration::from_millis(TICK_MS));
@@ -2222,9 +2479,11 @@ mod tests {
         let (_commands, inbox) = mpsc::unbounded_channel();
         let (snapshots, _) = watch::channel(PlaybackSnapshot::default());
         let (signals, _) = watch::channel(SessionSignalInfo::idle("Null", OutputMode::Shared));
+        let (end_info_tx, _) = watch::channel(None);
         let (skipped_tx, _) = broadcast::channel(SKIPPED_CHANNEL_CAP);
         let mut state = State::new(
             wav_resolver(original.clone(), original),
+            None,
             Handle::current(),
             PlaybackSnapshot::default(),
             Arc::default(),
@@ -2238,6 +2497,7 @@ mod tests {
             inbox,
             snapshots,
             signals,
+            end_info_tx,
             skipped_tx,
         );
         let track = TrackId(1);
@@ -2652,6 +2912,7 @@ mod tests {
             eq.clone(),
             Arc::new(CrossfadeControl::default()),
             None,
+            None,
             factory,
         );
 
@@ -3065,5 +3326,397 @@ mod tests {
         let _ = engine.send(EngineCommand::Shutdown);
         tokio::time::sleep(Duration::from_millis(80)).await;
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    mod regression_audit {
+        use super::*;
+        use std::sync::atomic::{AtomicUsize, Ordering};
+
+        async fn start_at_end(
+            tag: &str,
+            action: EngineCommand,
+        ) -> (PlaybackSnapshot, PlaybackSnapshot) {
+            let dir = temp_dir(tag);
+            let a = write_wav(&dir, "a.wav", 8000, 1, 8000, 0);
+            let b = write_wav(&dir, "b.wav", 8000, 1, 8000, 0);
+            let output = Arc::new(NullOutputFactory::new(PcmFormat {
+                sample_rate: 8000,
+                channels: 1,
+            }));
+            let engine = PlaybackEngine::spawn_with_test_output(wav_resolver(a, b), output);
+            engine
+                .send(EngineCommand::SetQueue {
+                    tracks: vec![TrackId(1), TrackId(2)],
+                    start: 1,
+                })
+                .unwrap();
+            wait_for_position(&engine, TrackId(2), 100).await;
+            let end = Instant::now() + Duration::from_secs(4);
+            while engine.snapshot().state != PlaybackState::Ended && Instant::now() < end {
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+            let before = engine.snapshot();
+            assert_eq!(before.state, PlaybackState::Ended);
+            assert_eq!(before.queue_len, 2);
+            assert_eq!(before.track_id, Some(TrackId(2)));
+            assert_eq!(before.queue_index, Some(1));
+            assert_eq!(
+                engine.end_info().map(|i| i.reason),
+                Some(PlaybackEndReason::Natural)
+            );
+            engine.send(action).unwrap();
+            let end = Instant::now() + Duration::from_secs(2);
+            while engine.snapshot().state != PlaybackState::Playing && Instant::now() < end {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+            let after = engine.snapshot();
+            let _ = engine.send(EngineCommand::Shutdown);
+            tokio::time::sleep(Duration::from_millis(40)).await;
+            let _ = std::fs::remove_dir_all(&dir);
+            assert_eq!(
+                after.state,
+                PlaybackState::Playing,
+                "track = {:?}, index = {:?}, length = {}",
+                after.track_id,
+                after.queue_index,
+                after.queue_len
+            );
+            (before, after)
+        }
+
+        #[tokio::test]
+        async fn play_after_natural_end() {
+            let (_before, after) = start_at_end("after-end-play", EngineCommand::Play).await;
+            assert_eq!(after.track_id, Some(TrackId(2)));
+            assert_eq!(after.queue_index, Some(1));
+        }
+
+        #[tokio::test]
+        async fn previous_after_natural_end() {
+            let (_before, after) = start_at_end("after-end-prev", EngineCommand::Previous).await;
+            assert_eq!(after.track_id, Some(TrackId(1)));
+            assert_eq!(after.queue_index, Some(0));
+        }
+
+        #[tokio::test]
+        async fn single_track_play_and_previous_after_natural_end() {
+            let dir = temp_dir("single-after-end");
+            let a = write_wav(&dir, "a.wav", 8000, 1, 4000, 0);
+            let output = Arc::new(NullOutputFactory::new(PcmFormat {
+                sample_rate: 8000,
+                channels: 1,
+            }));
+            let engine = PlaybackEngine::spawn_with_test_output(wav_resolver(a.clone(), a), output);
+            engine
+                .send(EngineCommand::SetQueue {
+                    tracks: vec![TrackId(1)],
+                    start: 0,
+                })
+                .unwrap();
+            wait_for_position(&engine, TrackId(1), 50).await;
+            let deadline = Instant::now() + Duration::from_secs(4);
+            while engine.snapshot().state != PlaybackState::Ended && Instant::now() < deadline {
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+            let ended = engine.snapshot();
+            assert_eq!(ended.state, PlaybackState::Ended);
+            assert_eq!(ended.track_id, Some(TrackId(1)));
+            assert_eq!(ended.queue_index, Some(0));
+
+            // Play restarts the single track.
+            engine.send(EngineCommand::Play).unwrap();
+            wait_for_position(&engine, TrackId(1), 50).await;
+            let deadline = Instant::now() + Duration::from_secs(4);
+            while engine.snapshot().state != PlaybackState::Ended && Instant::now() < deadline {
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+            assert_eq!(engine.snapshot().state, PlaybackState::Ended);
+
+            // Previous also restarts the single track cleanly.
+            engine.send(EngineCommand::Previous).unwrap();
+            let deadline = Instant::now() + Duration::from_secs(2);
+            while engine.snapshot().state != PlaybackState::Playing && Instant::now() < deadline {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+            let restarted = engine.snapshot();
+            assert_eq!(restarted.state, PlaybackState::Playing);
+            assert_eq!(restarted.track_id, Some(TrackId(1)));
+            assert_eq!(restarted.queue_index, Some(0));
+
+            let _ = engine.send(EngineCommand::Shutdown);
+            tokio::time::sleep(Duration::from_millis(40)).await;
+            let _ = std::fs::remove_dir_all(&dir);
+        }
+
+        #[tokio::test]
+        async fn shuffle_play_and_previous_after_natural_end() {
+            let dir = temp_dir("shuffle-after-end");
+            let a = write_wav(&dir, "a.wav", 8000, 1, 4000, 0);
+            let b = write_wav(&dir, "b.wav", 8000, 1, 4000, 0);
+            let output = Arc::new(NullOutputFactory::new(PcmFormat {
+                sample_rate: 8000,
+                channels: 1,
+            }));
+            let engine = PlaybackEngine::spawn_with_test_output(wav_resolver(a, b), output);
+            engine
+                .send(EngineCommand::SetShuffle(ShuffleMode::Random))
+                .unwrap();
+            engine
+                .send(EngineCommand::SetQueue {
+                    tracks: vec![TrackId(1), TrackId(2), TrackId(3)],
+                    start: 0,
+                })
+                .unwrap();
+            // Advance manually to the last item in shuffled play order and let it finish naturally.
+            wait_for_position(&engine, TrackId(1), 50).await;
+            let ordered: Vec<TrackId> = engine.snapshot().queue.to_vec();
+            assert_eq!(ordered.len(), 3);
+            engine.send(EngineCommand::Next).unwrap();
+            tokio::time::sleep(Duration::from_millis(60)).await;
+            engine.send(EngineCommand::Next).unwrap();
+
+            let deadline = Instant::now() + Duration::from_secs(5);
+            while engine.snapshot().state != PlaybackState::Ended && Instant::now() < deadline {
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+            let ended = engine.snapshot();
+            assert_eq!(ended.state, PlaybackState::Ended);
+            assert_eq!(ended.queue_index, Some(2));
+            assert_eq!(ended.track_id, Some(ordered[2]));
+
+            // Previous steps back to ordered[1].
+            engine.send(EngineCommand::Previous).unwrap();
+            let deadline = Instant::now() + Duration::from_secs(2);
+            while Instant::now() < deadline {
+                let s = engine.snapshot();
+                if s.state == PlaybackState::Playing && s.track_id == Some(ordered[1]) {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+            let prev = engine.snapshot();
+            assert_eq!(prev.state, PlaybackState::Playing);
+            assert_eq!(prev.track_id, Some(ordered[1]));
+            assert_eq!(prev.queue_index, Some(1));
+
+            let _ = engine.send(EngineCommand::Shutdown);
+            tokio::time::sleep(Duration::from_millis(40)).await;
+            let _ = std::fs::remove_dir_all(&dir);
+        }
+
+        #[tokio::test]
+        async fn next_skips_missing_file_in_repeat_one() {
+            let dir = temp_dir("repeat-one-next");
+            let good = write_wav(&dir, "ok.wav", 8000, 1, 16000, 0);
+            let (tx, mut rx) = mpsc::channel::<ResolveRequest>(8);
+            tokio::spawn(async move {
+                while let Some((id, reply)) = rx.recv().await {
+                    let media = if id == TrackId(2) {
+                        Err(LekisError::not_found("missing second file"))
+                    } else {
+                        Ok(media_for(id, &good, 2000))
+                    };
+                    let _ = reply.send(media);
+                }
+            });
+            let output = Arc::new(NullOutputFactory::new(PcmFormat {
+                sample_rate: 8000,
+                channels: 1,
+            }));
+            let engine = PlaybackEngine::spawn_with_test_output(tx, output);
+            let mut skips = engine.subscribe_skips();
+            engine
+                .send(EngineCommand::SetRepeat(RepeatMode::One))
+                .unwrap();
+            engine
+                .send(EngineCommand::SetQueue {
+                    tracks: vec![TrackId(1), TrackId(2), TrackId(3)],
+                    start: 0,
+                })
+                .unwrap();
+            wait_for_position(&engine, TrackId(1), 100).await;
+            engine.send(EngineCommand::Next).unwrap();
+            let end = Instant::now() + Duration::from_secs(2);
+            while Instant::now() < end {
+                let snap = engine.snapshot();
+                if snap.state == PlaybackState::Paused
+                    || snap.track_id == Some(TrackId(3)) && snap.state == PlaybackState::Playing
+                {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+            let snap = engine.snapshot();
+            let _ = engine.send(EngineCommand::Shutdown);
+            tokio::time::sleep(Duration::from_millis(40)).await;
+            let _ = std::fs::remove_dir_all(&dir);
+            assert_eq!(
+                (snap.track_id, snap.state, snap.repeat),
+                (Some(TrackId(3)), PlaybackState::Playing, RepeatMode::One)
+            );
+            let notice = skips.try_recv().expect("expected single skip notice");
+            assert_eq!(notice.track_id, TrackId(2));
+            assert!(
+                skips.try_recv().is_err(),
+                "expected exactly one skip notice"
+            );
+        }
+
+        #[tokio::test]
+        async fn repeat_one_all_unplayable_is_bounded() {
+            let attempts = Arc::new(AtomicUsize::new(0));
+            let attempts_bg = attempts.clone();
+            let (tx, mut rx) = mpsc::channel::<ResolveRequest>(16);
+            tokio::spawn(async move {
+                while let Some((_id, reply)) = rx.recv().await {
+                    attempts_bg.fetch_add(1, Ordering::SeqCst);
+                    let _ = reply.send(Err(LekisError::not_found("all broken")));
+                }
+            });
+            let output = Arc::new(NullOutputFactory::new(PcmFormat {
+                sample_rate: 8000,
+                channels: 1,
+            }));
+            let engine = PlaybackEngine::spawn_with_test_output(tx, output);
+            engine
+                .send(EngineCommand::SetRepeat(RepeatMode::One))
+                .unwrap();
+            engine
+                .send(EngineCommand::SetQueue {
+                    tracks: vec![TrackId(1), TrackId(2), TrackId(3)],
+                    start: 0,
+                })
+                .unwrap();
+            let deadline = Instant::now() + Duration::from_secs(2);
+            while engine.snapshot().state != PlaybackState::Paused && Instant::now() < deadline {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+            let snap = engine.snapshot();
+            let _ = engine.send(EngineCommand::Shutdown);
+            assert_eq!(snap.state, PlaybackState::Paused);
+            assert_eq!(snap.repeat, RepeatMode::One);
+            assert_eq!(snap.track_id, Some(TrackId(1)));
+            // 3 tracks -> tries each once (3 attempts total), never loops back onto Track 1.
+            assert_eq!(attempts.load(Ordering::SeqCst), 3);
+        }
+
+        #[tokio::test]
+        async fn corrupt_cached_file_invalidates_and_retries_original_source_once() {
+            let dir = temp_dir("corrupt-cache-retry");
+            std::fs::create_dir_all(&dir).unwrap();
+            let corrupt = dir.join("poisoned.flac");
+            std::fs::write(
+                &corrupt,
+                b"not-valid-audio-bytes-corrupt-binary\x00\x01\x02",
+            )
+            .unwrap();
+            let good = write_wav(&dir, "real.wav", 8000, 1, 16000, 4000);
+
+            let invalidated = Arc::new(AtomicUsize::new(0));
+            let invalidated_bg = invalidated.clone();
+            let (inv_tx, mut inv_rx) = mpsc::channel::<CacheInvalidationRequest>(4);
+            let corrupt_for_inv = corrupt.clone();
+            tokio::spawn(async move {
+                while let Some((track_id, path, ack)) = inv_rx.recv().await {
+                    assert_eq!(track_id, TrackId(1));
+                    assert_eq!(path, corrupt_for_inv.to_string_lossy());
+                    invalidated_bg.fetch_add(1, Ordering::SeqCst);
+                    let _ = std::fs::remove_file(&path);
+                    let _ = ack.send(());
+                }
+            });
+
+            let resolve_calls = Arc::new(AtomicUsize::new(0));
+            let resolve_calls_bg = resolve_calls.clone();
+            let (res_tx, mut res_rx) = mpsc::channel::<ResolveRequest>(8);
+            let corrupt_for_res = corrupt.clone();
+            let good_for_res = good.clone();
+            tokio::spawn(async move {
+                while let Some((id, reply)) = res_rx.recv().await {
+                    let call = resolve_calls_bg.fetch_add(1, Ordering::SeqCst);
+                    let media = if call == 0 && corrupt_for_res.exists() {
+                        media_for(id, &corrupt_for_res, 2000)
+                    } else {
+                        media_for(id, &good_for_res, 2000)
+                    };
+                    let _ = reply.send(Ok(media));
+                }
+            });
+
+            let output = Arc::new(NullOutputFactory::new(PcmFormat {
+                sample_rate: 8000,
+                channels: 1,
+            }));
+            let engine = PlaybackEngine::spawn_with_output_factory(res_tx, Some(inv_tx), output);
+            engine
+                .send(EngineCommand::SetQueue {
+                    tracks: vec![TrackId(1)],
+                    start: 0,
+                })
+                .unwrap();
+
+            wait_for_position(&engine, TrackId(1), 50).await;
+            let snap = engine.snapshot();
+            assert_eq!(snap.state, PlaybackState::Playing);
+            assert_eq!(snap.track_id, Some(TrackId(1)));
+            assert_eq!(invalidated.load(Ordering::SeqCst), 1);
+            assert_eq!(resolve_calls.load(Ordering::SeqCst), 2);
+            assert!(!corrupt.exists());
+
+            let _ = engine.send(EngineCommand::Shutdown);
+            tokio::time::sleep(Duration::from_millis(40)).await;
+            let _ = std::fs::remove_dir_all(&dir);
+        }
+
+        #[tokio::test]
+        async fn end_reason_distinguishes_cleared_from_natural_and_rejects_stale_auto_continue() {
+            let dir = temp_dir("end-reason");
+            let a = write_wav(&dir, "a.wav", 8000, 1, 16000, 0);
+            let output = Arc::new(NullOutputFactory::new(PcmFormat {
+                sample_rate: 8000,
+                channels: 1,
+            }));
+            let engine = PlaybackEngine::spawn_with_test_output(wav_resolver(a.clone(), a), output);
+            engine
+                .send(EngineCommand::SetQueue {
+                    tracks: vec![TrackId(1)],
+                    start: 0,
+                })
+                .unwrap();
+            wait_for_position(&engine, TrackId(1), 50).await;
+
+            // Clearing queue records Cleared (never Natural).
+            engine
+                .send(EngineCommand::SetQueue {
+                    tracks: Vec::new(),
+                    start: 0,
+                })
+                .unwrap();
+            let deadline = Instant::now() + Duration::from_secs(2);
+            while engine.snapshot().queue_len != 0 && Instant::now() < deadline {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+            let snap = engine.snapshot();
+            let info = engine.end_info().expect("cleared end info");
+            assert_eq!(snap.queue_len, 0);
+            assert_eq!(snap.track_id, None);
+            assert_eq!(snap.queue_index, None);
+            assert_eq!(info.reason, PlaybackEndReason::Cleared);
+
+            // Stale AutoContinueQueue against a cleared queue is ignored.
+            engine
+                .send(EngineCommand::AutoContinueQueue {
+                    expected_queue_version: snap.queue_version,
+                    expected_end_seq: info.seq,
+                    tracks: vec![TrackId(2)],
+                })
+                .unwrap();
+            tokio::time::sleep(Duration::from_millis(80)).await;
+            assert_eq!(engine.snapshot().queue_len, 0);
+
+            let _ = engine.send(EngineCommand::Shutdown);
+            tokio::time::sleep(Duration::from_millis(40)).await;
+            let _ = std::fs::remove_dir_all(&dir);
+        }
     }
 }

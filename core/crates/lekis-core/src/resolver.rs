@@ -12,9 +12,11 @@
 //! 和用户音量合成一个系数乘一次；比特完美独占链路会明确忽略它（保持源码位模式）。
 //! 设置页已经暴露这个开关，桥接层通过通用的 `get_setting` / `set_setting` 读写。
 
+use crate::events::EventBus;
 use crate::selection::{self, MobileStreamQuality, NetworkContext, Reachability, SourceHealth};
 use lekis_library::{Library, TrackFile};
-use lekis_playback::engine::ResolveRequest;
+use lekis_playback::decode::url_source::validate_cached_audio_file;
+use lekis_playback::engine::{CacheInvalidationRequest, ResolveRequest};
 use lekis_playback::{MediaLocation, MediaSource};
 use lekis_providers::MediaServer;
 use lekis_types::{ErrorCode, LekisError, Result, SourceConfig, SourceId, SourceKind, TrackId};
@@ -42,6 +44,8 @@ pub(crate) struct Resolver {
     connect: Arc<crate::connect::media::RemoteMediaRegistry>,
     /// NAS / 远端流媒体自动播放缓存（OFF-03）。
     stream_cache: Option<Arc<crate::stream_cache::StreamCacheManager>>,
+    /// 事件总线（离线缓存被检测损坏作废时推送状态变更）。
+    events: Option<EventBus>,
 }
 
 /// ReplayGain 补偿方式（PLY-03，设置项 `playback.replaygain`）。
@@ -109,6 +113,7 @@ impl Resolver {
             background_throttled: std::sync::atomic::AtomicBool::new(false),
             connect: Arc::default(),
             stream_cache: None,
+            events: None,
         }
     }
 
@@ -124,6 +129,12 @@ impl Resolver {
         stream_cache: Arc<crate::stream_cache::StreamCacheManager>,
     ) -> Self {
         self.stream_cache = Some(stream_cache);
+        self
+    }
+
+    /// 接入事件总线（用于损坏离线缓存作废时广播状态更新）。
+    pub(crate) fn with_events(mut self, events: EventBus) -> Self {
+        self.events = Some(events);
         self
     }
 
@@ -180,6 +191,72 @@ impl Resolver {
                 tracing::warn!(target: "core", %track_id, error = %e, "resolve failed");
             }
             let _ = reply.send(result);
+        }
+    }
+
+    /// 播放引擎的损坏缓存作废循环：删除被污染或无法解码的本地缓存并回源重试。
+    pub(crate) async fn run_cache_invalidator(
+        self: Arc<Self>,
+        mut requests: mpsc::Receiver<CacheInvalidationRequest>,
+    ) {
+        while let Some((track_id, path, ack)) = requests.recv().await {
+            self.invalidate_cached_file(track_id, &path).await;
+            let _ = ack.send(());
+        }
+    }
+
+    /// 作废指定曲目的损坏本地缓存（覆盖流媒体自动缓存、离线下载与播客离线单集）。
+    pub(crate) async fn invalidate_cached_file(&self, track_id: TrackId, path: &str) {
+        if let Some(sc) = &self.stream_cache {
+            if sc.invalidate(track_id, Some(path)).await {
+                tracing::warn!(
+                    target: "core::stream_cache",
+                    %track_id,
+                    path = %path,
+                    "invalidated poisoned or corrupt stream cache entry"
+                );
+            }
+        }
+        if let Ok(Some(row)) = self.library.offline_download(track_id).await {
+            if row.cache_path == path && row.state == lekis_types::OfflineState::Ready {
+                let _ = tokio::fs::remove_file(path).await;
+                let reason = lekis_types::tr!(
+                    "离线缓存文件已损坏或非音频载荷，请重新下载",
+                    "Offline cached audio is invalid or corrupted, please download again"
+                );
+                let _ = self
+                    .library
+                    .mark_offline_failed(track_id, reason.clone())
+                    .await;
+                if let Some(events) = &self.events {
+                    events.emit(lekis_types::CoreEvent::OfflineChanged {
+                        track_id,
+                        state: lekis_types::OfflineState::Failed,
+                        error: Some(reason),
+                    });
+                }
+                tracing::warn!(
+                    target: "core::offline",
+                    %track_id,
+                    path = %path,
+                    "invalidated poisoned or corrupt offline cache entry"
+                );
+            }
+        }
+        if let Some(episode_id) = lekis_types::PodcastEpisodeId::from_track_id(track_id) {
+            let local_key = crate::podcast::podcast_offline_key(episode_id);
+            if self
+                .library
+                .get_setting(&local_key)
+                .await
+                .ok()
+                .flatten()
+                .as_deref()
+                == Some(path)
+            {
+                let _ = tokio::fs::remove_file(path).await;
+                let _ = self.library.set_setting(&local_key, "").await;
+            }
         }
     }
 
@@ -264,48 +341,64 @@ impl Resolver {
         // OFF-03：已经有完整缓存时优先播本机文件。即使 NAS / 服务器暂时离线也能播。
         if let Some(download) = self.library.offline_ready_download(track_id).await? {
             if std::path::Path::new(&download.cache_path).is_file() {
-                let duration_hint_ms = self
-                    .library
-                    .get_track(track_id)
-                    .await
-                    .map(|t| t.duration_ms)
-                    .unwrap_or(0);
-                // 缓存文件仍然沿用普通播放会话 / 解码链路，ReplayGain 和 CUE 分轨范围也照常生效。
-                let (gain_db, range_ms) = match self.library.track_files(track_id).await {
-                    Ok(files) => {
-                        let net = self.health.network();
-                        let picked = selection::pick_best(&files, &|id| self.health.get(id), net);
-                        let gain = picked.map(|f| f.replaygain).and_then(|rg| {
-                            self.replaygain_mode
-                                .read()
-                                .ok()
-                                .map(|m| m.pick(&rg))
-                                .unwrap_or_default()
-                        });
-                        let range = picked
-                            .filter(|f| f.start_ms > 0 || f.end_ms.is_some())
-                            .map(|f| (f.start_ms, f.end_ms));
-                        (gain, range)
-                    }
-                    Err(_) => (None, None),
-                };
-                tracing::debug!(target: "core", %track_id, "playing offline cache");
-                return Ok(MediaSource {
-                    track_id,
-                    location: MediaLocation::CachedFile {
-                        path: download.cache_path,
-                    },
-                    duration_hint_ms,
-                    gain_db,
-                    range_ms,
-                });
+                if let Err(err) =
+                    validate_cached_audio_file(std::path::Path::new(&download.cache_path))
+                {
+                    tracing::warn!(
+                        target: "core::offline",
+                        %track_id,
+                        path = %download.cache_path,
+                        error = %err,
+                        "offline cache failed validation; invalidating and falling back to source"
+                    );
+                    self.invalidate_cached_file(track_id, &download.cache_path)
+                        .await;
+                } else {
+                    let duration_hint_ms = self
+                        .library
+                        .get_track(track_id)
+                        .await
+                        .map(|t| t.duration_ms)
+                        .unwrap_or(0);
+                    // 缓存文件仍然沿用普通播放会话 / 解码链路，ReplayGain 和 CUE 分轨范围也照常生效。
+                    let (gain_db, range_ms) = match self.library.track_files(track_id).await {
+                        Ok(files) => {
+                            let net = self.health.network();
+                            let picked =
+                                selection::pick_best(&files, &|id| self.health.get(id), net);
+                            let gain = picked.map(|f| f.replaygain).and_then(|rg| {
+                                self.replaygain_mode
+                                    .read()
+                                    .ok()
+                                    .map(|m| m.pick(&rg))
+                                    .unwrap_or_default()
+                            });
+                            let range = picked
+                                .filter(|f| f.start_ms > 0 || f.end_ms.is_some())
+                                .map(|f| (f.start_ms, f.end_ms));
+                            (gain, range)
+                        }
+                        Err(_) => (None, None),
+                    };
+                    tracing::debug!(target: "core", %track_id, "playing offline cache");
+                    return Ok(MediaSource {
+                        track_id,
+                        location: MediaLocation::CachedFile {
+                            path: download.cache_path,
+                        },
+                        duration_hint_ms,
+                        gain_db,
+                        range_ms,
+                    });
+                }
+            } else {
+                tracing::warn!(
+                    target: "core",
+                    %track_id,
+                    path = %download.cache_path,
+                    "offline cache missing, falling back to source"
+                );
             }
-            tracing::warn!(
-                target: "core",
-                %track_id,
-                path = %download.cache_path,
-                "offline cache missing, falling back to source"
-            );
         }
         let files = self.library.track_files(track_id).await?;
         let net = self.health.network();
@@ -316,26 +409,38 @@ impl Resolver {
         if !has_local || net == NetworkContext::Away {
             if let Some(sc) = &self.stream_cache {
                 if let Some(cache_path) = sc.lookup_ready(track_id).await {
-                    let picked = selection::pick_best(&files, &|id| self.health.get(id), net);
-                    let duration_hint_ms = picked
-                        .map(|f| f.duration_ms)
-                        .filter(|d| *d > 0)
-                        .unwrap_or(0);
-                    let gain_db = match picked {
-                        Some(f) => self.gain_db(f).await,
-                        None => None,
-                    };
-                    let range_ms = picked
-                        .filter(|f| f.start_ms > 0 || f.end_ms.is_some())
-                        .map(|f| (f.start_ms, f.end_ms));
-                    tracing::debug!(target: "core::stream_cache", %track_id, "playing stream cache hit");
-                    return Ok(MediaSource {
-                        track_id,
-                        location: MediaLocation::CachedFile { path: cache_path },
-                        duration_hint_ms,
-                        gain_db,
-                        range_ms,
-                    });
+                    if let Err(err) = validate_cached_audio_file(std::path::Path::new(&cache_path))
+                    {
+                        tracing::warn!(
+                            target: "core::stream_cache",
+                            %track_id,
+                            path = %cache_path,
+                            error = %err,
+                            "stream cache failed validation; invalidating and falling back to source"
+                        );
+                        self.invalidate_cached_file(track_id, &cache_path).await;
+                    } else {
+                        let picked = selection::pick_best(&files, &|id| self.health.get(id), net);
+                        let duration_hint_ms = picked
+                            .map(|f| f.duration_ms)
+                            .filter(|d| *d > 0)
+                            .unwrap_or(0);
+                        let gain_db = match picked {
+                            Some(f) => self.gain_db(f).await,
+                            None => None,
+                        };
+                        let range_ms = picked
+                            .filter(|f| f.start_ms > 0 || f.end_ms.is_some())
+                            .map(|f| (f.start_ms, f.end_ms));
+                        tracing::debug!(target: "core::stream_cache", %track_id, "playing stream cache hit");
+                        return Ok(MediaSource {
+                            track_id,
+                            location: MediaLocation::CachedFile { path: cache_path },
+                            duration_hint_ms,
+                            gain_db,
+                            range_ms,
+                        });
+                    }
                 }
             }
         }
@@ -364,27 +469,40 @@ impl Resolver {
                 // 全部远端源失败（断网 / NAS 掉线）：最后再兜底检查一次流媒体缓存。
                 if let Some(sc) = &self.stream_cache {
                     if let Some(cache_path) = sc.lookup_ready(track_id).await {
-                        let picked = files.first();
-                        let duration_hint_ms = picked.map(|f| f.duration_ms).unwrap_or(0);
-                        let gain_db = match picked {
-                            Some(f) => self.gain_db(f).await,
-                            None => None,
-                        };
-                        let range_ms = picked
-                            .filter(|f| f.start_ms > 0 || f.end_ms.is_some())
-                            .map(|f| (f.start_ms, f.end_ms));
-                        tracing::info!(
-                            target: "core::stream_cache",
-                            %track_id,
-                            "remote sources unavailable, falling back to stream cache"
-                        );
-                        return Ok(MediaSource {
-                            track_id,
-                            location: MediaLocation::CachedFile { path: cache_path },
-                            duration_hint_ms,
-                            gain_db,
-                            range_ms,
-                        });
+                        if let Err(cache_err) =
+                            validate_cached_audio_file(std::path::Path::new(&cache_path))
+                        {
+                            tracing::warn!(
+                                target: "core::stream_cache",
+                                %track_id,
+                                path = %cache_path,
+                                error = %cache_err,
+                                "fallback stream cache failed validation; invalidating"
+                            );
+                            self.invalidate_cached_file(track_id, &cache_path).await;
+                        } else {
+                            let picked = files.first();
+                            let duration_hint_ms = picked.map(|f| f.duration_ms).unwrap_or(0);
+                            let gain_db = match picked {
+                                Some(f) => self.gain_db(f).await,
+                                None => None,
+                            };
+                            let range_ms = picked
+                                .filter(|f| f.start_ms > 0 || f.end_ms.is_some())
+                                .map(|f| (f.start_ms, f.end_ms));
+                            tracing::info!(
+                                target: "core::stream_cache",
+                                %track_id,
+                                "remote sources unavailable, falling back to stream cache"
+                            );
+                            return Ok(MediaSource {
+                                track_id,
+                                location: MediaLocation::CachedFile { path: cache_path },
+                                duration_hint_ms,
+                                gain_db,
+                                range_ms,
+                            });
+                        }
                     }
                 }
                 Err(err)
@@ -1342,5 +1460,165 @@ mod failover_server_tests {
             ErrorCode::NotFound
         );
         assert_eq!(server.current.load(Ordering::Relaxed), 1);
+    }
+
+    #[tokio::test]
+    async fn resolver_invalidates_poisoned_offline_and_stream_cache_and_falls_back_to_source(
+    ) -> Result<()> {
+        let root = std::env::temp_dir().join(format!(
+            "lekis-resolver-poison-{}-{}",
+            std::process::id(),
+            lekis_types::now_ms()
+        ));
+        std::fs::create_dir_all(&root)?;
+        let library = Library::open(&root.join("library.sqlite"))?;
+        let source_id = library
+            .add_source(SourceConfig {
+                id: None,
+                kind: SourceKind::OpenSubsonic,
+                name: "Mock".into(),
+                addresses: vec!["http://127.0.0.1:9".into()],
+                root_path: String::new(),
+                credential_ref: None,
+                options: Default::default(),
+                enabled: true,
+            })
+            .await?;
+        library
+            .upsert_remote_tracks(
+                source_id,
+                vec![lekis_library::RemoteTrackRow {
+                    external_id: "song-1".into(),
+                    title: "Song".into(),
+                    artists: vec!["Artist".into()],
+                    album: None,
+                    external_album_id: None,
+                    album_artists: vec![],
+                    disc_no: None,
+                    track_no: None,
+                    duration_ms: 120_000,
+                    mbid_recording: None,
+                    quality_score: 150,
+                }],
+            )
+            .await?;
+        let track_id = library
+            .list_track_rows(lekis_types::TrackQuery {
+                sort: lekis_types::TrackSort::Title,
+                offset: 0,
+                limit: 10,
+            })
+            .await?[0]
+            .id;
+
+        struct GoodServer;
+        #[async_trait::async_trait]
+        impl MediaServer for GoodServer {
+            fn kind(&self) -> SourceKind {
+                SourceKind::OpenSubsonic
+            }
+            async fn ping(&self) -> Result<()> {
+                Ok(())
+            }
+            async fn list_tracks(
+                &self,
+                _: u32,
+                _: u32,
+                _: Option<i64>,
+            ) -> Result<Vec<RemoteTrack>> {
+                Ok(Vec::new())
+            }
+            async fn stream(&self, _: &str, _: StreamQuality) -> Result<StreamTarget> {
+                Ok(StreamTarget {
+                    url: "http://127.0.0.1:9/rest/stream.view?id=song-1".into(),
+                    headers: Vec::new(),
+                    seekable: true,
+                })
+            }
+            async fn scrobble(&self, _: &str, _: i64) -> Result<()> {
+                Ok(())
+            }
+        }
+
+        let sc = Arc::new(crate::stream_cache::StreamCacheManager::new(
+            library.clone(),
+            &root,
+        ));
+        // Prevent background caching from hitting the dummy port.
+        sc.set_limit_mb(0);
+        let resolver = Resolver::new(
+            library.clone(),
+            Arc::new(SourceHealth::new()),
+            Arc::new(crate::MemoryCredentialStore::default()),
+        )
+        .with_stream_cache(sc.clone());
+        resolver
+            .servers
+            .lock()
+            .unwrap()
+            .insert(source_id, Arc::new(GoodServer));
+
+        // 1) Plant a poisoned JSON payload as a Ready offline download.
+        let bad_offline = root.join("poison_offline.bin");
+        std::fs::write(
+            &bad_offline,
+            br#"{"subsonic-response":{"status":"failed","error":{"code":40,"message":"Login required"}}}"#,
+        )?;
+        library
+            .upsert_offline_queued(
+                track_id,
+                source_id,
+                bad_offline.to_string_lossy().into_owned(),
+                88,
+            )
+            .await?;
+        library.mark_offline_ready(track_id, 88).await?;
+
+        let media = resolver.resolve(track_id).await?;
+        assert!(
+            matches!(media.location, MediaLocation::Url { .. }),
+            "resolver must bypass and invalidate poisoned offline cache: {:?}",
+            media.location
+        );
+        assert!(
+            !bad_offline.exists(),
+            "poisoned offline file must be deleted"
+        );
+        assert_eq!(
+            library.offline_download(track_id).await?.unwrap().state,
+            lekis_types::OfflineState::Failed
+        );
+
+        // 2) Plant a poisoned HTML payload as a stream cache entry.
+        let bad_stream = root.join("poison_stream.bin");
+        std::fs::write(
+            &bad_stream,
+            b"<!DOCTYPE html><html><body>Login</body></html>",
+        )?;
+        library
+            .stream_cache_upsert(
+                track_id,
+                source_id,
+                bad_stream.to_string_lossy().into_owned(),
+                46,
+            )
+            .await?;
+
+        let media2 = resolver.resolve(track_id).await?;
+        assert!(
+            matches!(media2.location, MediaLocation::Url { .. }),
+            "resolver must bypass and invalidate poisoned stream cache: {:?}",
+            media2.location
+        );
+        assert!(
+            !bad_stream.exists(),
+            "poisoned stream cache file must be deleted"
+        );
+        assert!(library.stream_cache_get(track_id).await?.is_none());
+
+        drop(resolver);
+        drop(library);
+        let _ = std::fs::remove_dir_all(root);
+        Ok(())
     }
 }

@@ -86,8 +86,12 @@ impl Queue {
     }
 
     /// 前进到下一首。`user_initiated` 为 `true` 时（用户点了"下一首"），单曲循环也会切歌。
+    ///
+    /// 当 `RepeatMode::Off` 且已处于队列末尾时返回 `None`，但保留当前游标在末曲位置（不置空），
+    /// 以便队尾自然结束后快照曲目与索引保持一致，且用户点击播放或上一首仍可正常恢复。
     pub fn advance(&mut self, user_initiated: bool) -> Option<TrackId> {
-        self.cursor = self.next_cursor(user_initiated);
+        let next = self.next_cursor(user_initiated)?;
+        self.cursor = Some(next);
         self.current()
     }
 
@@ -602,5 +606,49 @@ mod tests {
             let b = &hints[&pair[1]].artist_key;
             assert_ne!(a, b, "same artist appeared back-to-back in {ordered:?}");
         }
+    }
+
+    #[test]
+    fn natural_end_preserves_recoverable_cursor_across_modes() {
+        // Sequential multi-track: advancing past the tail returns None but preserves the last track.
+        let mut q = Queue::default();
+        q.set(ids(2), 1);
+        assert_eq!(q.advance(false), None);
+        assert_eq!(q.position(), Some(1));
+        assert_eq!(q.current(), Some(TrackId(2)));
+        assert_eq!(q.previous(), Some(TrackId(1)));
+        assert_eq!(q.position(), Some(0));
+
+        // Single-track queue: natural end preserves index 0; previous stays at index 0.
+        let mut single = Queue::default();
+        single.set(ids(1), 0);
+        assert_eq!(single.advance(false), None);
+        assert_eq!(single.position(), Some(0));
+        assert_eq!(single.current(), Some(TrackId(1)));
+        assert_eq!(single.previous(), Some(TrackId(1)));
+        assert_eq!(single.position(), Some(0));
+
+        // Shuffled queue: advancing to the end preserves the final track in play order,
+        // and previous steps back to the second-to-last track in play order.
+        let mut shuf = Queue::default();
+        shuf.set(ids(5), 0);
+        shuf.set_shuffle(ShuffleMode::Random, 99);
+        let ordered = shuf.ordered();
+        while shuf.advance(false).is_some() {}
+        assert_eq!(shuf.position(), Some(4));
+        assert_eq!(shuf.current(), Some(ordered[4]));
+        assert_eq!(shuf.previous(), Some(ordered[3]));
+        assert_eq!(shuf.position(), Some(3));
+    }
+
+    #[test]
+    fn repeat_one_user_advance_moves_to_different_track() {
+        let mut q = Queue::default();
+        q.set(ids(3), 0);
+        q.set_repeat(RepeatMode::One);
+        assert_eq!(q.advance(false), Some(TrackId(1)));
+        assert_eq!(q.advance(true), Some(TrackId(2)));
+        assert_eq!(q.advance(true), Some(TrackId(3)));
+        assert_eq!(q.advance(true), Some(TrackId(1)));
     }
 }
