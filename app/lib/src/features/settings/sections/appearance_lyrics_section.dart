@@ -200,6 +200,7 @@ class _AppearanceSection extends ConsumerWidget {
             ),
           ),
         ],
+        const _FontScaleTile(),
         if (npStyle.isFullDeck) ...[
           SettingsSwitchTile(
             key: const ValueKey('settings-walkman-key-sounds'),
@@ -313,6 +314,188 @@ String _accentLabel(L10n l10n, LekisAccent accent) => switch (accent) {
   LekisAccent.rose => l10n.arb.settingsRose,
   LekisAccent.amber => l10n.arb.settingsAmber,
 };
+
+class _FontScaleTile extends ConsumerStatefulWidget {
+  const _FontScaleTile();
+
+  @override
+  ConsumerState<_FontScaleTile> createState() => _FontScaleTileState();
+}
+
+class _FontScaleTileState extends ConsumerState<_FontScaleTile> {
+  double? _draft;
+  bool _dragging = false;
+
+  void _commit(double next) {
+    final normalized = normalizeFontScale(next);
+    setState(() {
+      _draft = null;
+      _dragging = false;
+    });
+    settingsGuard(
+      context,
+      () => ref.read(fontScaleProvider.notifier).set(normalized),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final theme = Theme.of(context);
+    final colors = context.lekisColors;
+    final savedScale = ref.watch(fontScaleProvider);
+    final effectiveScale = normalizeFontScale(_draft ?? savedScale);
+    final isCustom = (effectiveScale - kFontScaleDefault).abs() >= 0.001;
+
+    final currentScaler = MediaQuery.textScalerOf(context);
+    final currentFactor = currentScaler.scale(1.0);
+    final baseSystemFactor = savedScale > 0
+        ? currentFactor / savedScale
+        : currentFactor;
+    final previewScaler = composeFontTextScaler(
+      TextScaler.linear(baseSystemFactor),
+      effectiveScale,
+    );
+
+    const tickStyle = TextStyle(fontFeatures: [FontFeature.tabularFigures()]);
+
+    return SettingsBlockTile(
+      key: const ValueKey('settings-font-scale'),
+      icon: Icons.text_fields_rounded,
+      title: l10n.arb.settingsFontScale,
+      hint: l10n.arb.settingsFontScaleHint,
+      trailing: MediaQuery.withClampedTextScaling(
+        maxScaleFactor: 1.25,
+        child: Text(
+          formatFontScalePercent(effectiveScale),
+          key: const ValueKey('settings-font-scale-value'),
+          style: theme.textTheme.labelLarge?.copyWith(
+            color: isCustom ? colors.accent : colors.onSurfaceVariant,
+            fontWeight: FontWeight.w600,
+            fontFeatures: const [FontFeature.tabularFigures()],
+          ),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SliderTheme(
+            data: SliderTheme.of(context).copyWith(
+              trackHeight: 4,
+              thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 8),
+              overlayShape: const RoundSliderOverlayShape(overlayRadius: 18),
+            ),
+            child: Slider(
+              key: const ValueKey('settings-font-scale-slider'),
+              value: effectiveScale,
+              min: kFontScaleMin,
+              max: kFontScaleMax,
+              divisions: ((kFontScaleMax - kFontScaleMin) / kFontScaleStep)
+                  .round(),
+              label: formatFontScalePercent(effectiveScale),
+              onChangeStart: (v) {
+                setState(() {
+                  _dragging = true;
+                  _draft = normalizeFontScale(v);
+                });
+              },
+              onChanged: (v) {
+                final next = normalizeFontScale(v);
+                if (_dragging) {
+                  setState(() => _draft = next);
+                } else {
+                  _commit(next);
+                }
+              },
+              onChangeEnd: _commit,
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: LekisSpacing.xs),
+            child: MediaQuery.withClampedTextScaling(
+              maxScaleFactor: 1.25,
+              child: DefaultTextStyle.merge(
+                style: theme.textTheme.labelSmall
+                    ?.merge(tickStyle)
+                    .copyWith(color: colors.onSurfaceVariant),
+                child: const Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [Text('70%'), Text('100%'), Text('200%')],
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: LekisSpacing.sm),
+          DecoratedBox(
+            decoration: settingsPanelDecoration(context),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: LekisSpacing.md,
+                vertical: LekisSpacing.sm,
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  Expanded(
+                    child: MediaQuery(
+                      data: MediaQuery.of(context)
+                          .copyWith(textScaler: previewScaler),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            l10n.arb.settingsFontScalePreviewTitle,
+                            key: const ValueKey(
+                              'settings-font-scale-preview-title',
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.titleMedium?.copyWith(
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          const SizedBox(height: LekisSpacing.xxs),
+                          Text(
+                            l10n.arb.settingsFontScalePreviewSubtitle,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: colors.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  if (isCustom) ...[
+                    const SizedBox(width: LekisSpacing.sm),
+                    MediaQuery.withClampedTextScaling(
+                      maxScaleFactor: 1.25,
+                      child: TextButton(
+                        key: const ValueKey('settings-font-scale-reset'),
+                        style: TextButton.styleFrom(
+                          visualDensity: VisualDensity.compact,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: LekisSpacing.sm,
+                          ),
+                          minimumSize: const Size(0, 32),
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        ),
+                        onPressed: () => _commit(kFontScaleDefault),
+                        child: Text(l10n.arb.settingsFontScaleReset),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
 
 class _LyricsSection extends ConsumerWidget {
   const _LyricsSection();

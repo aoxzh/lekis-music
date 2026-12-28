@@ -2453,5 +2453,10 @@
   "localFileRescanStarted": "已開始重新掃描「{name}」",
   "localFileRescanFailed": "重新掃描來源失敗：{error}",
   "cmdPaletteShowCurrentTrackInFileManager": "在檔案管理員中顯示目前曲目",
-  "cmdPaletteLocateCurrentTrackInFolder": "在媒體庫資料夾中定位目前曲目"
+  "cmdPaletteLocateCurrentTrackInFolder": "在媒體庫資料夾中定位目前曲目",
+  "settingsFontScale": "字體大小",
+  "settingsFontScaleHint": "在系統字級基礎上按 70% 至 200% 縮放介面文字",
+  "settingsFontScaleReset": "重設 100%",
+  "settingsFontScalePreviewTitle": "海面上的月光",
+  "settingsFontScalePreviewSubtitle": "月兔 · 夜航精選"
 }

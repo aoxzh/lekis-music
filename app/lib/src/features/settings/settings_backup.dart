@@ -55,6 +55,7 @@ const _backupKeys = [
   SettingKeys.rememberLastView,
   SettingKeys.paneWidths,
   SettingKeys.listDensity,
+  SettingKeys.fontScale,
   'ui.lyrics_stage',
   'ui.lyrics_sparks',
 ];
@@ -387,6 +388,7 @@ Future<void> _syncRestoredSettings(
     await restoreThemePreferenceWithRef(ref);
     await restorePlaybackOutputWithRef(ref);
     await restoreListDensityWithRef(ref);
+    await restoreFontScaleWithRef(ref);
   } else {
     final theme = await readSetting(themeSettingKey);
     if (theme != null) {
@@ -397,6 +399,10 @@ Future<void> _syncRestoredSettings(
       ref
           .read(listDensityProvider.notifier)
           .adopt(ListDensity.fromStorage(listDensity));
+    }
+    final fontScale = parseFontScale(await readSetting(SettingKeys.fontScale));
+    if (fontScale != null) {
+      ref.read(fontScaleProvider.notifier).adopt(fontScale);
     }
     if (decoded != null &&
         (decoded.containsKey(SettingKeys.outputDevice) ||

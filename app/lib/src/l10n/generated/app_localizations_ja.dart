@@ -8337,4 +8337,19 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get cmdPaletteLocateCurrentTrackInFolder => '現在の曲をライブラリフォルダで表示';
+
+  @override
+  String get settingsFontScale => '文字サイズ';
+
+  @override
+  String get settingsFontScaleHint => 'システム設定に対してアプリ全体の文字を 70%〜200% に拡大・縮小します';
+
+  @override
+  String get settingsFontScaleReset => '100% に戻す';
+
+  @override
+  String get settingsFontScalePreviewTitle => '海面に映る月光';
+
+  @override
+  String get settingsFontScalePreviewSubtitle => 'Lekis · 夜航セレクション';
 }

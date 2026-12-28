@@ -2453,5 +2453,10 @@
   "localFileRescanStarted": "「{name}」の再スキャンを開始しました",
   "localFileRescanFailed": "ソースの再スキャンに失敗しました: {error}",
   "cmdPaletteShowCurrentTrackInFileManager": "現在の曲をファイルマネージャーで表示",
-  "cmdPaletteLocateCurrentTrackInFolder": "現在の曲をライブラリフォルダで表示"
+  "cmdPaletteLocateCurrentTrackInFolder": "現在の曲をライブラリフォルダで表示",
+  "settingsFontScale": "文字サイズ",
+  "settingsFontScaleHint": "システム設定に対してアプリ全体の文字を 70%〜200% に拡大・縮小します",
+  "settingsFontScaleReset": "100% に戻す",
+  "settingsFontScalePreviewTitle": "海面に映る月光",
+  "settingsFontScalePreviewSubtitle": "Lekis · 夜航セレクション"
 }

@@ -11,10 +11,11 @@ class _TopBar extends ConsumerWidget {
     final showDial =
         ref.watch(settingProvider(SettingKeys.lyricsDialButton)).value ==
         'true';
+    final compact = context.widthClass == WindowWidthClass.compact;
     return Padding(
-      padding: const EdgeInsets.symmetric(
+      padding: EdgeInsets.symmetric(
         horizontal: LekisSpacing.lg,
-        vertical: LekisSpacing.sm,
+        vertical: compact ? LekisSpacing.xs : LekisSpacing.sm,
       ),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -266,6 +267,8 @@ class NowPlayingControls extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final compact = context.widthClass == WindowWidthClass.compact;
+    final sectionGap = compact ? LekisSpacing.sm : LekisSpacing.md;
     return ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: nowPlayingControlsMaxWidth),
       child: Padding(
@@ -280,18 +283,18 @@ class NowPlayingControls extends StatelessWidget {
               ),
               child: LayoutBuilder(
                 builder: (context, constraints) => _NowPlayingTitle(
-                  compact: context.widthClass == WindowWidthClass.compact,
+                  compact: compact,
                   showRating: constraints.maxWidth >= _inlineRatingMinWidth,
                 ),
               ),
             ),
-            const SizedBox(height: LekisSpacing.md),
+            SizedBox(height: sectionGap),
             const _OptionalSpectrumStrip(),
             const Padding(
               padding: EdgeInsets.symmetric(horizontal: _controlsGridInset),
               child: SeekBar(),
             ),
-            const SizedBox(height: LekisSpacing.md),
+            SizedBox(height: sectionGap),
             const Center(
               child: FittedBox(
                 fit: BoxFit.scaleDown,
@@ -299,13 +302,13 @@ class NowPlayingControls extends StatelessWidget {
               ),
             ),
             if (!platformHasSystemVolume) ...[
-              const SizedBox(height: LekisSpacing.md),
+              SizedBox(height: sectionGap),
               const Padding(
                 padding: EdgeInsets.symmetric(horizontal: _controlsGridInset),
                 child: VolumeControl(expand: true),
               ),
             ],
-            const SizedBox(height: LekisSpacing.md),
+            SizedBox(height: sectionGap),
             const NowPlayingActions(),
           ],
         ),
@@ -342,8 +345,12 @@ class _NowPlayingTitle extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final track = ref.watch(currentTrackProvider).value;
-    final titleStyle = Theme.of(context).textTheme.titleLarge
-        ?.copyWith(fontWeight: FontWeight.w700);
+    final titleStyle = Theme.of(context).textTheme.titleLarge?.copyWith(
+      fontSize: compact ? 18 : 20,
+      fontWeight: FontWeight.w600,
+      height: 1.2,
+      letterSpacing: -0.1,
+    );
     final titleText = track?.title ?? context.l10n.notPlaying;
     final Widget title = compact
         ? Text(
@@ -360,7 +367,7 @@ class _NowPlayingTitle extends ConsumerWidget {
             style: titleStyle,
           );
     if (track == null) return title;
-    final subtitle = _NowPlayingSubtitle(track: track);
+    final subtitle = _NowPlayingSubtitle(track: track, compact: compact);
     final actions = NowPlayingLibraryActions(showRating: showRating);
     Widget withActions(Widget leading) => Row(
       crossAxisAlignment: CrossAxisAlignment.center,
@@ -377,7 +384,7 @@ class _NowPlayingTitle extends ConsumerWidget {
         children: [
           title,
           withActions(subtitle),
-          _NowPlayingQualityRow(track: track, topSpacing: LekisSpacing.xs),
+          _NowPlayingQualityRow(track: track, topSpacing: LekisSpacing.xxs),
         ],
       );
     }
@@ -527,9 +534,10 @@ class _NowPlayingQualityRow extends ConsumerWidget {
 }
 
 class _NowPlayingSubtitle extends ConsumerWidget {
-  const _NowPlayingSubtitle({required this.track});
+  const _NowPlayingSubtitle({required this.track, this.compact = false});
 
   final TrackDto track;
+  final bool compact;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -540,9 +548,14 @@ class _NowPlayingSubtitle extends ConsumerWidget {
     final albumId = track.albumId;
     final hasArtist = artists.isNotEmpty;
     final hasAlbum = album != null && album.isNotEmpty;
-    final subtitleStyle = theme.textTheme.bodyLarge?.copyWith(
-      color: theme.colorScheme.onSurfaceVariant,
-    );
+    final subtitleStyle =
+        (compact
+                ? theme.textTheme.bodyMedium?.copyWith(
+                    fontSize: 14,
+                    height: 1.25,
+                  )
+                : theme.textTheme.bodyLarge)
+            ?.copyWith(color: theme.colorScheme.onSurfaceVariant);
     return LayoutBuilder(
       builder: (context, constraints) {
         final maxW = constraints.maxWidth;

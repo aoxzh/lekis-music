@@ -344,8 +344,16 @@ class _NowPlayingLayoutState extends ConsumerState<_NowPlayingLayout>
       lowPower: widget.lowPower,
     );
 
+    final compact = context.widthClass == WindowWidthClass.compact;
     final artwork = Padding(
-      padding: const EdgeInsets.all(LekisSpacing.xl),
+      padding: compact
+          ? const EdgeInsets.fromLTRB(
+              LekisSpacing.lg,
+              LekisSpacing.xs,
+              LekisSpacing.lg,
+              LekisSpacing.sm,
+            )
+          : const EdgeInsets.all(LekisSpacing.xl),
       child: NowPlayingArtwork(showDial: pane == NowPlayingPane.dial),
     );
 
@@ -618,7 +626,7 @@ class _NowPlayingLayoutState extends ConsumerState<_NowPlayingLayout>
                   ),
                 ),
               ),
-              const SizedBox(height: LekisSpacing.lg),
+              const SizedBox(height: LekisSpacing.sm),
             ],
           ),
         ),

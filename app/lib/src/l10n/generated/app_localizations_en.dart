@@ -8690,4 +8690,20 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get cmdPaletteLocateCurrentTrackInFolder =>
       'Locate Current Track in Library Folder';
+
+  @override
+  String get settingsFontScale => 'Font size';
+
+  @override
+  String get settingsFontScaleHint =>
+      'Scale interface text from 70% to 200% on top of the system setting';
+
+  @override
+  String get settingsFontScaleReset => 'Reset 100%';
+
+  @override
+  String get settingsFontScalePreviewTitle => 'Moonlight on the Sea';
+
+  @override
+  String get settingsFontScalePreviewSubtitle => 'Lekis · Nocturne Sessions';
 }

@@ -78,6 +78,12 @@ List<SettingsSearchItem> searchSettings(WidgetRef ref, String query) {
   final plugin = _Group.plugins.item;
   final entries = [
     _Group.appearance.item(
+      'settings-font-scale',
+      L10n.arb.settingsFontScale,
+      '字体大小 字号 缩放 比例 文字大小 大字 小字 放大 缩小 字體大小 文字サイズ '
+          'font size font scale text scale zoom accessibility dap',
+    ),
+    _Group.appearance.item(
       'settings-list-density',
       L10n.arb.settingsListDensity,
       '列表密度 行距 行高 间距 紧凑 舒适 大字 list density spacing compact comfortable row height',

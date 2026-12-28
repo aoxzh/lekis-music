@@ -10,6 +10,8 @@ import 'features/mini_mode/mini_player_window.dart';
 import 'features/player/playback_session.dart';
 import 'features/player/player_providers.dart';
 import 'features/player/widgets/player_controls.dart';
+import 'features/settings/settings_providers.dart'
+    show composeFontTextScaler, fontScaleProvider;
 import 'features/settings/update_prompt.dart';
 import 'l10n/app_l10n.dart';
 import 'l10n/app_locale.dart';
@@ -45,6 +47,7 @@ class LekisApp extends ConsumerWidget {
     final oled = ref.watch(oledBlackProvider);
     final accent = ref.watch(accentProvider);
     final appLocale = ref.watch(appLocaleProvider);
+    final fontScale = ref.watch(fontScaleProvider);
 
     ref.listen<PlaybackFailure?>(playbackErrorProvider, (previous, next) {
       if (next == null || next.message.isEmpty) return;
@@ -100,7 +103,12 @@ class LekisApp extends ConsumerWidget {
                       ? Brightness.light
                       : Brightness.dark,
                 );
-        return AnnotatedRegion<SystemUiOverlayStyle>(
+        final mediaQuery = MediaQuery.of(context);
+        final effectiveScaler = composeFontTextScaler(
+          mediaQuery.textScaler,
+          fontScale,
+        );
+        final appContent = AnnotatedRegion<SystemUiOverlayStyle>(
           value: overlay,
           child: LekisLocale(
             locale: Localizations.localeOf(context),
@@ -118,6 +126,13 @@ class LekisApp extends ConsumerWidget {
               ),
             ),
           ),
+        );
+        if (identical(effectiveScaler, mediaQuery.textScaler)) {
+          return appContent;
+        }
+        return MediaQuery(
+          data: mediaQuery.copyWith(textScaler: effectiveScaler),
+          child: appContent,
         );
       },
       // 空格播放/暂停、媒体键等快捷键在整个应用里生效；内部包裹 FocusScope

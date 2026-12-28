@@ -5801,5 +5801,25 @@
   "cmdPaletteLocateCurrentTrackInFolder": "Locate Current Track in Library Folder",
   "@cmdPaletteLocateCurrentTrackInFolder": {
     "description": "Command palette action to jump to the currently playing track's library folder."
+  },
+  "settingsFontScale": "Font size",
+  "@settingsFontScale": {
+    "description": "Appearance setting title for custom application-wide text scaling (70% to 200%)."
+  },
+  "settingsFontScaleHint": "Scale interface text from 70% to 200% on top of the system setting",
+  "@settingsFontScaleHint": {
+    "description": "Helper text describing the custom font scaling slider."
+  },
+  "settingsFontScaleReset": "Reset 100%",
+  "@settingsFontScaleReset": {
+    "description": "Compact button label to reset custom font scaling back to 100%."
+  },
+  "settingsFontScalePreviewTitle": "Moonlight on the Sea",
+  "@settingsFontScalePreviewTitle": {
+    "description": "Sample track title displayed in the live font size preview card."
+  },
+  "settingsFontScalePreviewSubtitle": "Lekis · Nocturne Sessions",
+  "@settingsFontScalePreviewSubtitle": {
+    "description": "Sample artist and album line displayed in the live font size preview card."
   }
 }

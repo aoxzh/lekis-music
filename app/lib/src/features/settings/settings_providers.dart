@@ -153,6 +153,139 @@ abstract final class SettingKeys {
 
   /// 曲目与播放队列列表的行间距密度：`comfortable`（默认）/ `compact`。
   static const listDensity = 'ui.list_density';
+
+  /// 应用内自定义字体缩放倍率（0.70–2.00，默认 1.00），在系统字号缩放基础上叠加。
+  static const fontScale = 'ui.font_scale';
+}
+
+/// Minimum user-selectable custom font scale (70%).
+const double kFontScaleMin = 0.70;
+
+/// Maximum user-selectable custom font scale (200%).
+const double kFontScaleMax = 2.00;
+
+/// Default custom font scale (100%, defers untouched to system text scaler).
+const double kFontScaleDefault = 1.00;
+
+/// Step increment for the custom font scale slider (5%).
+const double kFontScaleStep = 0.05;
+
+/// Upper safety bound when composing OS accessibility scaling with custom scale.
+const double kEffectiveTextScaleMax = 2.50;
+
+/// Clamps [value] into `[kFontScaleMin, kFontScaleMax]` and snaps to 5% steps.
+double normalizeFontScale(double value) {
+  if (!value.isFinite) return kFontScaleDefault;
+  final clamped = value.clamp(kFontScaleMin, kFontScaleMax);
+  return ((clamped * 20).round() / 20.0).clamp(kFontScaleMin, kFontScaleMax);
+}
+
+/// Parses a persisted font scale string, returning `null` when missing/invalid.
+double? parseFontScale(String? raw) {
+  if (raw == null) return null;
+  final parsed = double.tryParse(raw.trim());
+  if (parsed == null || !parsed.isFinite) return null;
+  return normalizeFontScale(parsed);
+}
+
+/// Formats a font scale multiplier as an integer percentage label (e.g. `115%`).
+String formatFontScalePercent(double value) =>
+    '${(normalizeFontScale(value) * 100).round()}%';
+
+/// Composes the OS accessibility [systemScaler] with [customScale].
+///
+/// Returns [systemScaler] untouched when [customScale] is effectively `1.0` so
+/// existing layouts and tests keep the exact system scaling behavior.
+TextScaler composeFontTextScaler(TextScaler systemScaler, double customScale) {
+  final scale = normalizeFontScale(customScale);
+  if ((scale - kFontScaleDefault).abs() < 0.001) return systemScaler;
+  final systemFactor = systemScaler.scale(1.0);
+  final safeSystem = systemFactor.isFinite && systemFactor > 0
+      ? systemFactor
+      : 1.0;
+  final combined = (safeSystem * scale).clamp(
+    kFontScaleMin,
+    kEffectiveTextScaleMax,
+  );
+  return TextScaler.linear(combined);
+}
+
+final fontScaleProvider = NotifierProvider<FontScaleNotifier, double>(
+  FontScaleNotifier.new,
+);
+
+class FontScaleNotifier extends Notifier<double> {
+  bool _hydrated = false;
+  bool _userEdited = false;
+
+  @override
+  double build() {
+    if (!_hydrated) {
+      _hydrated = true;
+      unawaited(_loadSaved());
+    }
+    return kFontScaleDefault;
+  }
+
+  Future<void> _loadSaved() async {
+    try {
+      final raw = await core.getSetting(key: SettingKeys.fontScale);
+      final parsed = parseFontScale(raw);
+      if (!ref.mounted || _userEdited || parsed == null) return;
+      state = parsed;
+    } catch (_) {
+      // Ignore when native core is unavailable (e.g. widget tests).
+    }
+  }
+
+  /// Optimistically updates and persists custom font scale; rolls back on error.
+  Future<void> set(double value) async {
+    _userEdited = true;
+    final normalized = normalizeFontScale(value);
+    if ((state - normalized).abs() < 0.001) return;
+    final previous = state;
+    state = normalized;
+    try {
+      await core.setSetting(
+        key: SettingKeys.fontScale,
+        value: normalized.toStringAsFixed(2),
+      );
+    } catch (_) {
+      state = previous;
+      rethrow;
+    }
+  }
+
+  /// Resets custom font scale back to `1.00` (100%).
+  Future<void> reset() => set(kFontScaleDefault);
+
+  /// Adopts a restored/imported value without writing back to core storage.
+  void adopt(double value) {
+    _userEdited = true;
+    state = normalizeFontScale(value);
+  }
+}
+
+/// Restores saved custom font scale from core storage without writing back.
+Future<void> restoreFontScale(ProviderContainer container) async {
+  try {
+    final parsed = parseFontScale(
+      await core.getSetting(key: SettingKeys.fontScale),
+    );
+    if (parsed == null) return;
+    container.read(fontScaleProvider.notifier).adopt(parsed);
+  } catch (_) {}
+}
+
+/// Restores saved custom font scale into [fontScaleProvider] via [WidgetRef].
+Future<void> restoreFontScaleWithRef(WidgetRef ref) async {
+  try {
+    final parsed = parseFontScale(
+      await core.getSetting(key: SettingKeys.fontScale),
+    );
+    if (parsed == null) return;
+    ref.read(fontScaleProvider.notifier).adopt(parsed);
+  } catch (_) {}
 }
 
 /// Independent spacing density for track & queue lists. Changes vertical row

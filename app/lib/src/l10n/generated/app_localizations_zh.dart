@@ -8245,6 +8245,21 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get cmdPaletteLocateCurrentTrackInFolder => '在资料库文件夹中定位当前曲目';
+
+  @override
+  String get settingsFontScale => '字体大小';
+
+  @override
+  String get settingsFontScaleHint => '在系统字号基础上按 70% 至 200% 缩放界面文字';
+
+  @override
+  String get settingsFontScaleReset => '重置 100%';
+
+  @override
+  String get settingsFontScalePreviewTitle => '海面上的月光';
+
+  @override
+  String get settingsFontScalePreviewSubtitle => '月兔 · 夜航精选';
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).
@@ -16492,4 +16507,19 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get cmdPaletteLocateCurrentTrackInFolder => '在媒體庫資料夾中定位目前曲目';
+
+  @override
+  String get settingsFontScale => '字體大小';
+
+  @override
+  String get settingsFontScaleHint => '在系統字級基礎上按 70% 至 200% 縮放介面文字';
+
+  @override
+  String get settingsFontScaleReset => '重設 100%';
+
+  @override
+  String get settingsFontScalePreviewTitle => '海面上的月光';
+
+  @override
+  String get settingsFontScalePreviewSubtitle => '月兔 · 夜航精選';
 }

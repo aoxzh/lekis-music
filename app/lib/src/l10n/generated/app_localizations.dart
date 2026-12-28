@@ -14856,6 +14856,36 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Locate Current Track in Library Folder'**
   String get cmdPaletteLocateCurrentTrackInFolder;
+
+  /// Appearance setting title for custom application-wide text scaling (70% to 200%).
+  ///
+  /// In en, this message translates to:
+  /// **'Font size'**
+  String get settingsFontScale;
+
+  /// Helper text describing the custom font scaling slider.
+  ///
+  /// In en, this message translates to:
+  /// **'Scale interface text from 70% to 200% on top of the system setting'**
+  String get settingsFontScaleHint;
+
+  /// Compact button label to reset custom font scaling back to 100%.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset 100%'**
+  String get settingsFontScaleReset;
+
+  /// Sample track title displayed in the live font size preview card.
+  ///
+  /// In en, this message translates to:
+  /// **'Moonlight on the Sea'**
+  String get settingsFontScalePreviewTitle;
+
+  /// Sample artist and album line displayed in the live font size preview card.
+  ///
+  /// In en, this message translates to:
+  /// **'Lekis · Nocturne Sessions'**
+  String get settingsFontScalePreviewSubtitle;
 }
 
 class _AppLocalizationsDelegate
