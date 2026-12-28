@@ -1,0 +1,255 @@
+// Widget tests for GitHub Issue #24: Mobile queue sheet spans the entire
+// usable screen height, preserves scroll position, and supports dismissal.
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:lekis/src/bridge/dto.dart';
+import 'package:lekis/src/features/library/library_providers.dart';
+import 'package:lekis/src/features/player/autoplay_provider.dart';
+import 'package:lekis/src/features/player/player_providers.dart';
+import 'package:lekis/src/features/player/queue_history_list.dart';
+import 'package:lekis/src/features/player/queue_view.dart';
+import 'package:lekis/src/l10n/app_l10n.dart';
+import 'package:lekis/src/platform/ui_profile.dart';
+import 'package:lekis/src/theme/theme.dart';
+import 'package:material_ui/material_ui.dart';
+
+class _TestPlayback extends PlaybackController {
+  _TestPlayback(this._initial);
+  final PlaybackUiState _initial;
+
+  @override
+  PlaybackUiState build() => _initial;
+
+  void bumpVersion() =>
+      state = state.copyWith(queueVersion: state.queueVersion + 1);
+}
+
+class _TestAutoplay extends AutoplayEnabledNotifier {
+  @override
+  bool build() => false;
+}
+
+class _NoopActions extends PlayerActions {
+  _NoopActions(super.ref);
+}
+
+TrackRowDto _track(int index) => TrackRowDto(
+  id: index + 1,
+  title: 'Queue Track $index',
+  artistLine: 'Artist $index',
+  albumTitle: 'Album',
+  durationMs: BigInt.from(180000),
+  isLocal: true,
+  loved: false,
+);
+
+void main() {
+  setUp(() {
+    UiProfile.debugOverride = UiProfile.mobile;
+  });
+
+  tearDown(() {
+    UiProfile.debugOverride = null;
+  });
+
+  ProviderContainer makeContainer({
+    int currentIndex = 5,
+    int queueLength = 30,
+  }) {
+    final start = queuePreviewStart(queueLength, currentIndex);
+    final rows = [
+      for (var i = 0; i < (queueLength - start).clamp(0, 30); i++)
+        _track(start + i),
+    ];
+    return ProviderContainer(
+      overrides: [
+        playbackProvider.overrideWith(
+          () => _TestPlayback(
+            PlaybackUiState(
+              state: PlaybackStateDto.playing,
+              trackId: currentIndex + 1,
+              queueLength: queueLength,
+              queueIndex: currentIndex,
+            ),
+          ),
+        ),
+        queuePreviewProvider.overrideWith((ref) async => rows),
+        queueHistoryProvider.overrideWith((ref) async => const []),
+        autoplayEnabledProvider.overrideWith(_TestAutoplay.new),
+        playerActionsProvider.overrideWith(_NoopActions.new),
+        trackArtworkProvider.overrideWith((ref, id) async => null),
+      ],
+    );
+  }
+
+  Widget host(
+    ProviderContainer container, {
+    EdgeInsets safeArea = EdgeInsets.zero,
+  }) => UncontrolledProviderScope(
+    container: container,
+    child: LekisLocale(
+      locale: const Locale('en', 'US'),
+      child: MaterialApp(
+        theme: lekisDarkTheme(),
+        builder: (context, child) {
+          final mq = MediaQuery.of(context);
+          return MediaQuery(
+            data: mq.copyWith(padding: safeArea, viewPadding: safeArea),
+            child: child!,
+          );
+        },
+        home: Scaffold(
+          body: Center(
+            child: Builder(
+              builder: (context) => ElevatedButton(
+                onPressed: () => showQueueSheet(context),
+                child: const Text('Open Queue'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+
+  testWidgets(
+    'mobile queue sheet spans entire usable screen height on 390x844 with safe area',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(390, 844);
+      addTearDown(tester.view.reset);
+
+      final container = makeContainer();
+      addTearDown(container.dispose);
+
+      await tester.pumpWidget(
+        host(container, safeArea: const EdgeInsets.only(top: 44, bottom: 34)),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Open Queue'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(QueueView), findsOneWidget);
+      final sheetRect = tester.getRect(find.byType(BottomSheet));
+      // Usable height = 844 - 44 (top safe area) = 800.
+      expect(sheetRect.top, closeTo(44, 1));
+      expect(sheetRect.bottom, closeTo(844, 1));
+      expect(sheetRect.height, closeTo(800, 1));
+      // Much taller than the legacy 62% cap (844 * 0.62 = 523.3).
+      expect(sheetRect.height, greaterThan(844 * 0.90));
+      // Current track (Queue Track 5) is visible immediately.
+      expect(find.text('Queue Track 5'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'mobile queue sheet spans entire screen height on 1080x2160 phone (360x720 logical)',
+    (tester) async {
+      tester.view.devicePixelRatio = 3;
+      tester.view.physicalSize = const Size(1080, 2160);
+      addTearDown(tester.view.reset);
+
+      final container = makeContainer();
+      addTearDown(container.dispose);
+
+      await tester.pumpWidget(host(container));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Open Queue'));
+      await tester.pumpAndSettle();
+
+      final sheetRect = tester.getRect(find.byType(BottomSheet));
+      expect(sheetRect.height, closeTo(720, 1));
+      expect(find.text('Queue Track 5'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'preserves scroll position across rebuilds and Up Next <-> History tab switches',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(390, 844);
+      addTearDown(tester.view.reset);
+
+      final container = makeContainer(currentIndex: 1, queueLength: 30);
+      addTearDown(container.dispose);
+
+      await tester.pumpWidget(host(container));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Open Queue'));
+      await tester.pumpAndSettle();
+
+      final scrollable = find.descendant(
+        of: find.byType(ReorderableListView),
+        matching: find.byType(Scrollable),
+      );
+      await tester.drag(scrollable, const Offset(0, -350));
+      await tester.pumpAndSettle();
+
+      final scrolledOffset =
+          tester.state<ScrollableState>(scrollable).position.pixels;
+      expect(scrolledOffset, greaterThan(100));
+
+      // Switch to History tab and back to Up Next: PageStorageKey restores offset.
+      await tester.tap(
+        find.descendant(
+          of: find.byKey(const ValueKey('queue-tab.switcher')),
+          matching: find.text('History'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(QueueHistoryList), findsOneWidget);
+
+      await tester.tap(
+        find.descendant(
+          of: find.byKey(const ValueKey('queue-tab.switcher')),
+          matching: find.text('Up Next'),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final restoredOffset =
+          tester.state<ScrollableState>(scrollable).position.pixels;
+      expect(restoredOffset, closeTo(scrolledOffset, 1));
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('supports dismissal via close button and downward drag', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 844);
+    addTearDown(tester.view.reset);
+
+    final container = makeContainer();
+    addTearDown(container.dispose);
+
+    await tester.pumpWidget(host(container));
+    await tester.pumpAndSettle();
+
+    // 1. Dismiss via header close button.
+    await tester.tap(find.text('Open Queue'));
+    await tester.pumpAndSettle();
+    expect(find.byType(QueueView), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('queue-view.close')));
+    await tester.pumpAndSettle();
+    expect(find.byType(QueueView), findsNothing);
+
+    // 2. Dismiss via dragging down from the queue header.
+    await tester.tap(find.text('Open Queue'));
+    await tester.pumpAndSettle();
+    expect(find.byType(QueueView), findsOneWidget);
+
+    await tester.fling(find.text('Queue'), const Offset(0, 500), 1200);
+    await tester.pumpAndSettle();
+    expect(find.byType(QueueView), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+}

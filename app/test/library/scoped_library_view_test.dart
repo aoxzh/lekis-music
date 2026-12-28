@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:lekis/src/features/downloads/downloads_providers.dart';
 import 'package:lekis/src/features/library/album_detail_page.dart';
 import 'package:lekis/src/features/library/folders_view.dart';
+import 'package:lekis/src/features/library/genres_view.dart';
 import 'package:lekis/src/features/library/library_providers.dart';
 import 'package:lekis/src/features/library/scoped_library_view.dart';
 import 'package:lekis/src/features/library/widgets/album_card.dart';
@@ -158,6 +159,95 @@ const _album = AlbumDto(
 );
 
 void main() {
+  testWidgets('regression_audit: library shows the genre cards', (
+    tester,
+  ) async {
+    const genres = [
+      GenreCountDto(name: 'Jazz', trackCount: 4),
+      GenreCountDto(name: 'Rock', trackCount: 8),
+    ];
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          scopedGenrePageProvider.overrideWith(
+            (ref, scope) =>
+                (offset, limit) async =>
+                    genres.skip(offset).take(limit).toList(),
+          ),
+        ],
+        child: MaterialApp(
+          theme: lekisDarkTheme(),
+          home: const Scaffold(
+            body: ScopedLibraryView(
+              scope: _local,
+              segment: LibrarySegment.genres,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Jazz'), findsOneWidget);
+    expect(find.text('Rock'), findsOneWidget);
+    expect(find.byType(GenreCard), findsNWidgets(2));
+  });
+
+  testWidgets(
+    'tapping a scoped GenreCard lists only tracks from that source scope',
+    (tester) async {
+      const genres = [
+        GenreCountDto(name: 'Jazz', trackCount: 1),
+        GenreCountDto(name: 'Rock', trackCount: 2),
+      ];
+      final localTrack = _row(101);
+      final nasTrack = _row(202);
+      final loadedScopes = <(LibraryScope, String)>[];
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            scopedGenrePageProvider.overrideWith(
+              (ref, scope) =>
+                  (offset, limit) async =>
+                      genres.skip(offset).take(limit).toList(),
+            ),
+            scopedGenreTracksLoaderProvider.overrideWith(
+              (ref, scope) => (genreName) async {
+                loadedScopes.add((scope, genreName));
+                return (
+                  tracks: scope == _local ? [localTrack] : [nasTrack],
+                  albums: const <AlbumDto>[],
+                );
+              },
+            ),
+            playbackProvider.overrideWith(_Idle.new),
+            playerActionsProvider.overrideWith(_Player.new),
+            downloadStateProvider.overrideWith((ref, id) => null),
+            downloadProgressProvider.overrideWith((ref, id) => null),
+          ],
+          child: MaterialApp(
+            theme: lekisDarkTheme(),
+            home: const Scaffold(
+              body: ScopedLibraryView(
+                scope: _nas,
+                segment: LibrarySegment.genres,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byType(GenreCard), findsNWidgets(2));
+      await tester.tap(find.byKey(const ValueKey('genre-card.Jazz')));
+      await tester.pumpAndSettle();
+
+      expect(loadedScopes, [(_nas, 'Jazz')]);
+      expect(find.text('Track 202'), findsOneWidget);
+      expect(find.text('Track 101'), findsNothing);
+    },
+  );
+
   testWidgets(
     'folders and playlists delegate the explicit scope before reading tracks',
     (tester) async {

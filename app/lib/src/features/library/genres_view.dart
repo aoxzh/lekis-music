@@ -30,6 +30,25 @@ int genreGridColumns(double width) {
   );
 }
 
+/// Responsive card height for [GenreCard] grids, scaled with system text size.
+double genreCardHeight(BuildContext context) {
+  final theme = Theme.of(context);
+  final scaler = MediaQuery.textScalerOf(context);
+  final titleLine =
+      scaler.scale(theme.textTheme.titleMedium?.fontSize ?? 16) * 1.2;
+  final countLine =
+      scaler.scale(theme.textTheme.labelSmall?.fontSize ?? 11) * 1.35;
+  return math.max(
+    118.0,
+    LekisSpacing.md * 2 +
+        28 +
+        10 +
+        titleLine * 2 +
+        LekisSpacing.xxs +
+        countLine,
+  );
+}
+
 /// Curated visual style (gradient pair + semantic icon) for a genre card.
 @immutable
 class GenreCardStyle {
@@ -381,14 +400,25 @@ GenreCardStyle genreCardStyleFor(String genreName) {
   );
 }
 
-class GenreList extends ConsumerStatefulWidget {
-  const GenreList({super.key});
+/// Reusable responsive grid of [GenreCard]s shared by [GenreList] and
+/// [ScopedLibraryView].
+class GenreCardsGrid extends StatefulWidget {
+  const GenreCardsGrid({
+    super.key,
+    required this.itemCount,
+    required this.itemAt,
+    required this.onTap,
+  });
+
+  final int itemCount;
+  final GenreCountDto? Function(int index) itemAt;
+  final ValueChanged<GenreCountDto> onTap;
 
   @override
-  ConsumerState<GenreList> createState() => _GenreListState();
+  State<GenreCardsGrid> createState() => _GenreCardsGridState();
 }
 
-class _GenreListState extends ConsumerState<GenreList> {
+class _GenreCardsGridState extends State<GenreCardsGrid> {
   final _controller = ScrollController();
 
   @override
@@ -399,8 +429,94 @@ class _GenreListState extends ConsumerState<GenreList> {
 
   @override
   Widget build(BuildContext context) {
-    final genres = ref.watch(genresProvider);
     final gutter = pageGutterOf(context);
+    final colors = context.lekisColors;
+    final cardHeight = genreCardHeight(context);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final innerWidth = math.max(0.0, constraints.maxWidth - gutter * 2);
+        final columns = genreGridColumns(innerWidth);
+        return Scrollbar(
+          controller: _controller,
+          interactive: true,
+          child: GridView.builder(
+            key: const ValueKey('genres.grid'),
+            controller: _controller,
+            padding: EdgeInsets.fromLTRB(
+              gutter,
+              LekisSpacing.sm,
+              gutter,
+              scrollEndPadding(context),
+            ),
+            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: columns,
+              crossAxisSpacing: LekisSpacing.md,
+              mainAxisSpacing: LekisSpacing.md,
+              mainAxisExtent: cardHeight,
+            ),
+            itemCount: widget.itemCount,
+            itemBuilder: (context, i) {
+              final genre = widget.itemAt(i);
+              if (genre == null) {
+                return DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: colors.surfaceElevated,
+                    borderRadius: BorderRadius.circular(LekisRadius.lg),
+                  ),
+                );
+              }
+              return GenreCard(
+                key: ValueKey('genre-card.${genre.name}'),
+                genre: genre,
+                onTap: () => widget.onTap(genre),
+              );
+            },
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// Paged wrapper over [GenreCardsGrid] for source-scoped genre browsing.
+class PagedGenreCardsGrid extends StatelessWidget {
+  const PagedGenreCardsGrid({
+    super.key,
+    required this.list,
+    required this.empty,
+    required this.onTap,
+  });
+
+  final PagedList<GenreCountDto> list;
+  final Widget empty;
+  final ValueChanged<GenreCountDto> onTap;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: list,
+    builder: (context, _) {
+      if (list.isInitialLoading) {
+        return const Center(child: CircularProgressIndicator());
+      }
+      if (list.error != null) {
+        return LoadErrorView(error: list.error!, onRetry: list.retry);
+      }
+      if (list.isEmpty) return empty;
+      return GenreCardsGrid(
+        itemCount: list.itemCount,
+        itemAt: list.itemAt,
+        onTap: onTap,
+      );
+    },
+  );
+}
+
+class GenreList extends ConsumerWidget {
+  const GenreList({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final genres = ref.watch(genresProvider);
     return genres.when(
       loading: () => const Center(child: CircularProgressIndicator()),
       error: (e, _) => LoadErrorView(
@@ -409,57 +525,11 @@ class _GenreListState extends ConsumerState<GenreList> {
       ),
       data: (genres) {
         if (genres.isEmpty) return const LibraryEmptyState();
-        final theme = Theme.of(context);
-        final scaler = MediaQuery.textScalerOf(context);
-        final titleLine =
-            scaler.scale(theme.textTheme.titleMedium?.fontSize ?? 16) * 1.2;
-        final countLine =
-            scaler.scale(theme.textTheme.labelSmall?.fontSize ?? 11) * 1.35;
-        final cardHeight = math.max(
-          118.0,
-          LekisSpacing.md * 2 +
-              28 +
-              10 +
-              titleLine * 2 +
-              LekisSpacing.xxs +
-              countLine,
-        );
-        return LayoutBuilder(
-          builder: (context, constraints) {
-            final innerWidth = math.max(0.0, constraints.maxWidth - gutter * 2);
-            final columns = genreGridColumns(innerWidth);
-            return Scrollbar(
-              controller: _controller,
-              interactive: true,
-              child: GridView.builder(
-                key: const ValueKey('genres.grid'),
-                controller: _controller,
-                padding: EdgeInsets.fromLTRB(
-                  gutter,
-                  LekisSpacing.sm,
-                  gutter,
-                  scrollEndPadding(context),
-                ),
-                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: columns,
-                  crossAxisSpacing: LekisSpacing.md,
-                  mainAxisSpacing: LekisSpacing.md,
-                  mainAxisExtent: cardHeight,
-                ),
-                itemCount: genres.length,
-                itemBuilder: (context, i) {
-                  final genre = genres[i];
-                  return GenreCard(
-                    key: ValueKey('genre-card.${genre.name}'),
-                    genre: genre,
-                    onTap: () =>
-                        Navigator.of(context)
-                            .push(GenreDetailPage.route(genre.name)),
-                  );
-                },
-              ),
-            );
-          },
+        return GenreCardsGrid(
+          itemCount: genres.length,
+          itemAt: (i) => genres[i],
+          onTap: (genre) =>
+              Navigator.of(context).push(GenreDetailPage.route(genre.name)),
         );
       },
     );

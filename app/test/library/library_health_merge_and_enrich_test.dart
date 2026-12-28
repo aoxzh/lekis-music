@@ -214,17 +214,21 @@ void main() {
         findsOneWidget,
       );
 
-      // Tap Delete Lower-Quality -> confirmation dialog -> confirms disk deletion of the MP3 copy
+      // Tap Delete Lower-Quality -> confirmation dialog defaults disk deletion OFF;
+      // user explicitly opts in to confirm disk deletion of the MP3 copy.
       await tester.ensureVisible(
         find.byKey(const ValueKey('duplicate.delete-lower.20')),
       );
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('duplicate.delete-lower.20')));
       await tester.pumpAndSettle();
-      expect(
-        find.byKey(const ValueKey('duplicate.delete-disk-toggle')),
-        findsOneWidget,
+      final diskToggle = find.byKey(
+        const ValueKey('duplicate.delete-disk-toggle'),
       );
+      expect(diskToggle, findsOneWidget);
+      expect(tester.widget<CheckboxListTile>(diskToggle).value, isFalse);
+      await tester.tap(diskToggle);
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('duplicate.delete-confirm')));
       await tester.pumpAndSettle();
       expect(gateway.deletedFiles, [(1, '/local/yequ.mp3', true)]);

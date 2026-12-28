@@ -9,6 +9,8 @@ import 'package:lekis/src/features/library/album_detail_page.dart'
     show PlayShuffleButtons;
 import 'package:lekis/src/features/library/albums_view.dart' show AlbumGrid;
 import 'package:lekis/src/features/library/folders_view.dart';
+import 'package:lekis/src/features/library/genres_view.dart'
+    show GenreCardsGrid, PagedGenreCardsGrid;
 import 'package:lekis/src/features/library/library_providers.dart';
 export 'package:lekis/src/features/library/library_providers.dart'
     show
@@ -77,6 +79,17 @@ final scopedTrackMetadataFetcherProvider = Provider.autoDispose
             scope: scope.toDto(),
             trackIds: Int64List.fromList(ids),
           ),
+    );
+
+typedef ScopedGenreTracksLoader =
+    Future<({List<TrackRowDto> tracks, List<AlbumDto> albums})> Function(
+      String genreName,
+    );
+
+final scopedGenreTracksLoaderProvider = Provider.autoDispose
+    .family<ScopedGenreTracksLoader, LibraryScope>(
+      (ref, scope) =>
+          (genreName) => loadScopedGenreTracks(scope, genreName),
     );
 
 final _catalogProvider = FutureProvider.autoDispose
@@ -217,24 +230,22 @@ class ScopedLibraryView extends ConsumerWidget {
       key: ValueKey(scope),
       scope: scope,
     ),
-    LibrarySegment.genres => _ScopedPagedBrowseList<GenreCountDto>(
+    LibrarySegment.genres => PagedGenreCardsGrid(
       key: ValueKey(scope),
       list: ref.watch(scopedGenresListProvider(scope)),
       empty: _Empty(scope: scope, segment: LibrarySegment.genres),
-      itemBuilder: (context, genre) => ListTile(
-        title: Text(genre.name),
-        subtitle: Text(_songCount(context, genre.trackCount)),
-        trailing: const Icon(Icons.chevron_right_rounded),
-        onTap: () => Navigator.of(context).push(
+      onTap: (genre) {
+        final loadTracks = ref.read(scopedGenreTracksLoaderProvider(scope));
+        Navigator.of(context).push(
           MaterialPageRoute<void>(
             builder: (_) => _ScopedFutureSongsPage(
               scope: scope,
               title: genre.name,
-              loader: () => loadScopedGenreTracks(scope, genre.name),
+              loader: () => loadTracks(genre.name),
             ),
           ),
-        ),
-      ),
+        );
+      },
     ),
   };
 }
@@ -611,6 +622,16 @@ class _ScopedLibraryRowsViewState extends ConsumerState<ScopedLibraryRowsView> {
       final names = counts.keys.toList()
         ..sort((a, b) => a.name.compareTo(b.name));
       if (names.isEmpty) return const _Empty();
+      if (segment == LibrarySegment.genres) {
+        return GenreCardsGrid(
+          itemCount: names.length,
+          itemAt: (i) =>
+              GenreCountDto(name: names[i].name, trackCount: counts[names[i]]!),
+          onTap: (genre) => setState(
+            () => _group = names.firstWhere((n) => n.name == genre.name),
+          ),
+        );
+      }
       final artist = segment == LibrarySegment.artists;
       return ListView.builder(
         padding: EdgeInsets.symmetric(horizontal: pageGutterOf(context)),

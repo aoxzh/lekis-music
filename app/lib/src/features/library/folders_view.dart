@@ -33,6 +33,52 @@ import 'package:material_ui/material_ui.dart';
 part 'folder_tree.dart';
 part 'folders_view_widgets.dart';
 
+FolderLocation? _parentFolderOf(FolderLocation location) {
+  if (location.path.isEmpty) return null;
+  final segments = location.segments;
+  if (segments.length <= 1) {
+    return FolderLocation(
+      sourceId: location.sourceId,
+      sourceName: location.sourceName,
+      path: '',
+    );
+  }
+  return FolderLocation(
+    sourceId: location.sourceId,
+    sourceName: location.sourceName,
+    path: location.pathAt(segments.length - 1),
+  );
+}
+
+void _selectFolderLocation(WidgetRef ref, FolderLocation? next) {
+  ref.read(selectedFolderProvider.notifier).set(next);
+  if (next != null) {
+    ref
+        .read(folderTreeExpansionProvider.notifier)
+        .expandAncestors(next, includeSelf: true);
+  }
+}
+
+/// Resolves [selected] against [rootsAsync] so deleted or out-of-scope folders
+/// fall back cleanly to the root list instead of stranding the user.
+FolderLocation? _resolveActiveFolder(
+  FolderLocation? selected,
+  AsyncValue<List<core.FolderRootDto>> rootsAsync,
+) {
+  if (selected == null) return null;
+  if (rootsAsync.hasError) return null;
+  final roots = rootsAsync.value;
+  if (roots == null) return selected;
+  final match = roots.where((r) => r.sourceId == selected.sourceId).firstOrNull;
+  if (match == null) return null;
+  if (match.name == selected.sourceName) return selected;
+  return FolderLocation(
+    sourceId: match.sourceId,
+    sourceName: match.name,
+    path: selected.path,
+  );
+}
+
 class FoldersView extends ConsumerWidget {
   const FoldersView({super.key, this.scope = const LibraryScope.local()});
 
@@ -41,20 +87,15 @@ class FoldersView extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final selected = ref.watch(selectedFolderProvider);
+    final rootsAsync = ref.watch(scopedFolderRootsProvider(scope));
+    final activeFolder = _resolveActiveFolder(selected, rootsAsync);
     final twoPane = isWideLayout(context) || context.fold.isSeparating;
 
     if (!twoPane) {
-      return FolderRootsList(
+      return _NarrowFoldersNavigator(
         scope: scope,
-        onOpen: (root) => _openFolderPage(
-          context,
-          FolderLocation(
-            sourceId: root.sourceId,
-            sourceName: root.name,
-            path: '',
-          ),
-          ModalRoute.of(context)!,
-        ),
+        activeFolder: activeFolder,
+        onSelect: (next) => _selectFolderLocation(ref, next),
       );
     }
 
@@ -76,11 +117,11 @@ class FoldersView extends ConsumerWidget {
       onPrimaryWidthChangeEnd: () => unawaited(layoutNotifier.persist()),
       onResetPrimaryWidth: layoutNotifier.resetFolderTreeWidth,
       primary: FolderTreePane(scope: scope),
-      secondary: selected == null
+      secondary: activeFolder == null
           ? const _PickPrompt()
           : _FolderTracksView(
-              key: ValueKey('${selected.sourceId}:${selected.path}'),
-              location: selected,
+              key: ValueKey('${activeFolder.sourceId}:${activeFolder.path}'),
+              location: activeFolder,
             ),
     );
   }
@@ -188,14 +229,17 @@ class FolderRootsList extends ConsumerWidget {
               name: root.name,
               count: root.trackCount,
               onBrowseRemote: canBrowseLive
-                  ? () =>
-                        Navigator.of(context)
-                            .push(RemoteSourceBrowserPage.route(source))
+                  ? () => Navigator.of(
+                      context,
+                      rootNavigator: true,
+                    ).push(RemoteSourceBrowserPage.route(source))
                   : null,
               onTap: () {
                 if (canBrowseLive && root.trackCount == 0) {
-                  Navigator.of(context)
-                      .push(RemoteSourceBrowserPage.route(source));
+                  Navigator.of(
+                    context,
+                    rootNavigator: true,
+                  ).push(RemoteSourceBrowserPage.route(source));
                 } else {
                   onOpen(root);
                 }
@@ -299,24 +343,105 @@ class FolderBreadcrumb extends StatelessWidget {
   }
 }
 
-void _openFolderPage(
-  BuildContext context,
-  FolderLocation location,
-  ModalRoute<dynamic> origin,
-) {
-  Navigator.of(context).push<void>(
-    MaterialPageRoute<void>(
-      settings: RouteSettings(arguments: location),
-      builder: (_) => _FolderPage(location: location, origin: origin),
-    ),
-  );
-}
-
-class _FolderPage extends ConsumerWidget {
-  const _FolderPage({required this.location, required this.origin});
+class _FolderRoutePage extends MaterialPage<void> {
+  const _FolderRoutePage({
+    required super.key,
+    required this.location,
+    required super.child,
+  });
 
   final FolderLocation location;
-  final ModalRoute<dynamic> origin;
+}
+
+class _NarrowFoldersNavigator extends ConsumerWidget {
+  const _NarrowFoldersNavigator({
+    required this.scope,
+    required this.activeFolder,
+    required this.onSelect,
+  });
+
+  final LibraryScope scope;
+  final FolderLocation? activeFolder;
+  final ValueChanged<FolderLocation?> onSelect;
+
+  List<Page<void>> _buildPages() {
+    final pages = <Page<void>>[
+      MaterialPage<void>(
+        key: ValueKey('folder-roots:$scope'),
+        child: FolderRootsList(
+          scope: scope,
+          onOpen: (root) => onSelect(
+            FolderLocation(
+              sourceId: root.sourceId,
+              sourceName: root.name,
+              path: '',
+            ),
+          ),
+        ),
+      ),
+    ];
+    final folder = activeFolder;
+    if (folder == null) return pages;
+
+    final segments = folder.segments;
+    for (var depth = 0; depth <= segments.length; depth++) {
+      final loc = FolderLocation(
+        sourceId: folder.sourceId,
+        sourceName: folder.sourceName,
+        path: depth == 0 ? '' : folder.pathAt(depth),
+      );
+      pages.add(
+        _FolderRoutePage(
+          key: ValueKey('folder-page:${loc.sourceId}:${loc.path}'),
+          location: loc,
+          child: _NarrowFolderPage(location: loc, onSelect: onSelect),
+        ),
+      );
+    }
+    return pages;
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final folder = activeFolder;
+    return PopScope(
+      canPop: folder == null,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && folder != null) {
+          onSelect(_parentFolderOf(folder));
+        }
+      },
+      child: Navigator(
+        key: ValueKey('folders-narrow-nav:$scope'),
+        pages: _buildPages(),
+        onDidRemovePage: (page) {
+          if (page is _FolderRoutePage) {
+            final current = ref.read(selectedFolderProvider);
+            if (current != null &&
+                current.sourceId == page.location.sourceId &&
+                current.path == page.location.path) {
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                if (!context.mounted) return;
+                final latest = ref.read(selectedFolderProvider);
+                if (latest != null &&
+                    latest.sourceId == page.location.sourceId &&
+                    latest.path == page.location.path) {
+                  onSelect(_parentFolderOf(page.location));
+                }
+              });
+            }
+          }
+        },
+      ),
+    );
+  }
+}
+
+class _NarrowFolderPage extends ConsumerWidget {
+  const _NarrowFolderPage({required this.location, required this.onSelect});
+
+  final FolderLocation location;
+  final ValueChanged<FolderLocation?> onSelect;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -325,31 +450,46 @@ class _FolderPage extends ConsumerWidget {
       sourceName: location.sourceName,
       path: path,
     );
-    void backTo(String? path) {
-      final target = path == null ? null : at(path);
-      Navigator.of(context).popUntil(
-        (route) =>
-            route == origin ||
-            (target != null && route.settings.arguments == target) ||
-            route.isFirst,
-      );
-    }
+    void navigateTo(String? path) => onSelect(path == null ? null : at(path));
 
-    return Scaffold(
-      appBar: AppBar(title: Text(location.name)),
-      body: PagedTrackList(
-        list: ref.watch(folderTracksListProvider(folderKeyOf(location))),
-        showHeaderWhenEmpty: true,
-        playContext: PlayContextDto.folder(
-          sourceId: location.sourceId,
-          path: location.path,
-        ),
-        header: _FolderHeader(
-          location: location,
-          onBackTo: backTo,
-          onOpen: (path) => _openFolderPage(context, at(path), origin),
-        ),
-        empty: const _NoDirectTracks(),
+    return Material(
+      color: Theme.of(context).scaffoldBackgroundColor,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              BackButton(
+                key: const ValueKey('folder-narrow.back'),
+                onPressed: () => onSelect(_parentFolderOf(location)),
+              ),
+              Expanded(
+                child: Text(
+                  location.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+              ),
+            ],
+          ),
+          Expanded(
+            child: PagedTrackList(
+              list: ref.watch(folderTracksListProvider(folderKeyOf(location))),
+              showHeaderWhenEmpty: true,
+              playContext: PlayContextDto.folder(
+                sourceId: location.sourceId,
+                path: location.path,
+              ),
+              header: _FolderHeader(
+                location: location,
+                onBackTo: navigateTo,
+                onOpen: (path) => onSelect(at(path)),
+              ),
+              empty: const _NoDirectTracks(),
+            ),
+          ),
+        ],
       ),
     );
   }

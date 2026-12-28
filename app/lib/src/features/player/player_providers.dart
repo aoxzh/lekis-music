@@ -194,10 +194,13 @@ class PlaybackController extends Notifier<PlaybackUiState> {
           abLoopBMs: trackChanged ? () => null : null,
         );
       } else if (event is CoreEventDto_QueueChanged) {
+        final cleared = event.length == 0 && event.currentIndex == null;
         state = state.copyWith(
           queueLength: event.length,
           queueIndex: () => event.currentIndex,
           queueVersion: state.queueVersion + 1,
+          abLoopAMs: cleared ? () => null : null,
+          abLoopBMs: cleared ? () => null : null,
         );
       } else if (event is CoreEventDto_PlaybackOptionsChanged) {
         state = state.copyWith(
@@ -497,13 +500,13 @@ class PlayerActions {
   /// Clear the queue and stop playback. Uses the same SetQueue bridge path
   /// with an empty list, so no extra FFI API is needed.
   void clearQueue() {
-    _guard(
-      'clearQueue',
-      () => core.playTracks(
+    _guard('clearQueue', () {
+      core.playTracks(
         trackIds: Int64List.fromList(const <int>[]),
         start: 0,
-      ),
-    );
+      );
+      _ref.read(playbackSessionProvider).scheduleSave(delay: Duration.zero);
+    });
   }
 
   void next() => _guard('next', core.next);

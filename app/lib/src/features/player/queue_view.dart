@@ -35,6 +35,7 @@ class QueueList extends ConsumerStatefulWidget {
 class _QueueListState extends ConsumerState<QueueList>
     with SingleTickerProviderStateMixin {
   late final ListMotion _motion = ListMotion(vsync: this);
+  final _scroll = ScrollController();
   final _filter = TextEditingController();
 
   /// Last provider data diffed against, and the order on screen (which a
@@ -45,14 +46,35 @@ class _QueueListState extends ConsumerState<QueueList>
 
   int _shownVersion = 0;
   int _shownStart = 0;
+  bool _initialScrollDone = false;
   Timer? _settleFallback;
+
+  static const double _estimatedRowExtent = 68.0;
 
   @override
   void dispose() {
     _settleFallback?.cancel();
+    _scroll.dispose();
     _motion.dispose();
     _filter.dispose();
     super.dispose();
+  }
+
+  void _scheduleInitialScrollToCurrent(int? localCurrent, int itemCount) {
+    if (_initialScrollDone || localCurrent == null || itemCount == 0) return;
+    _initialScrollDone = true;
+    // When queuePreviewStart already places the current track at index 0 or 1,
+    // it is already at the top of the viewport; only jump if it is further down.
+    if (localCurrent <= 1) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_scroll.hasClients) return;
+      final target = ((localCurrent - 1) * _estimatedRowExtent)
+          .clamp(0.0, _scroll.position.maxScrollExtent)
+          .toDouble();
+      if (target > 0) {
+        _scroll.jumpTo(target);
+      }
+    });
   }
 
   static List<Object> _keysOf(List<TrackRowDto> rows) =>
@@ -184,7 +206,15 @@ class _QueueListState extends ConsumerState<QueueList>
             ),
           );
         }
+        final localCurrent = playback.queueIndex != null
+            ? playback.queueIndex! - start
+            : items.indexWhere((r) => r.id == playback.trackId);
+        if (localCurrent >= 0 && localCurrent < items.length) {
+          _scheduleInitialScrollToCurrent(localCurrent, items.length);
+        }
         return ReorderableListView.builder(
+          key: const PageStorageKey<String>('mobile-queue.list'),
+          scrollController: _scroll,
           padding: const EdgeInsets.symmetric(vertical: LekisSpacing.sm),
           buildDefaultDragHandles: false,
           proxyDecorator: (child, index, animation) => Material(
@@ -362,7 +392,10 @@ class _QueueListState extends ConsumerState<QueueList>
 
 /// Mobile queue sheet body with an `Up Next | History` switcher.
 class QueueView extends StatefulWidget {
-  const QueueView({super.key});
+  const QueueView({super.key, this.onClose});
+
+  /// Optional close callback shown in the sheet header when non-null.
+  final VoidCallback? onClose;
 
   @override
   State<QueueView> createState() => _QueueViewState();
@@ -421,6 +454,13 @@ class _QueueViewState extends State<QueueView> {
                     const AutoplayToggleButton(
                       key: ValueKey('queue-view.autoplay'),
                     ),
+                  if (widget.onClose != null)
+                    IconButton(
+                      key: const ValueKey('queue-view.close'),
+                      tooltip: l10n.arb.playerCloseQueue,
+                      onPressed: widget.onClose,
+                      icon: const Icon(Icons.close_rounded),
+                    ),
                 ],
               );
             },
@@ -466,7 +506,12 @@ Future<void> _showQueueBottomSheet(BuildContext context) {
             ? MediaQuery.viewInsetsOf(context).bottom
             : 0,
       ),
-      child: const FractionallySizedBox(heightFactor: 0.62, child: QueueView()),
+      child: FractionallySizedBox(
+        heightFactor: 1.0,
+        child: QueueView(
+          onClose: () => Navigator.of(context).maybePop(),
+        ),
+      ),
     ),
   );
 }

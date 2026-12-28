@@ -80,6 +80,42 @@ class _DuplicatesHeader extends StatelessWidget {
   }
 }
 
+String _normalizedDuplicatePath(String path) =>
+    path.trim().replaceAll('\\', '/');
+
+/// Returns `true` when [track] looks like a CUE sheet slice or shares the same
+/// underlying file path with another entry in [group]. Physical single-track
+/// deletion must be disabled for such entries so sibling tracks are not lost.
+bool isSharedOrCueDuplicate(
+  DuplicateTrackDto track,
+  DuplicateGroupDto group,
+) {
+  final normPath = _normalizedDuplicatePath(track.path);
+  final lowerPath = normPath.toLowerCase();
+  if (lowerPath.endsWith('.cue') ||
+      lowerPath.contains('.cue#') ||
+      lowerPath.contains('.cue:') ||
+      lowerPath.contains('#track')) {
+    return true;
+  }
+  final formatLower = (track.format ?? '').toLowerCase();
+  final codecLower = (track.codec ?? '').toLowerCase();
+  if (formatLower.contains('cue') || codecLower.contains('cue')) {
+    return true;
+  }
+  if (normPath.isNotEmpty) {
+    var sameFileCount = 0;
+    for (final other in group.tracks) {
+      if (other.sourceId == track.sourceId &&
+          _normalizedDuplicatePath(other.path) == normPath) {
+        sameFileCount++;
+        if (sameFileCount > 1) return true;
+      }
+    }
+  }
+  return false;
+}
+
 class _DuplicateGroupRow extends ConsumerStatefulWidget {
   const _DuplicateGroupRow({required this.group});
 
@@ -103,19 +139,28 @@ class _DuplicateGroupRowState extends ConsumerState<_DuplicateGroupRow> {
 
   List<DuplicateTrackDto> _lowerQualityCopies(DuplicateGroupDto group) => [
     for (final t in group.tracks)
-      if (!t.suggestedKeep && t.sourceId != null && t.path.trim().isNotEmpty) t,
+      if (!t.suggestedKeep &&
+          t.sourceId != null &&
+          t.path.trim().isNotEmpty &&
+          !isSharedOrCueDuplicate(t, group))
+        t,
   ];
+
+  bool _hasProtectedSharedOrCueCopies(DuplicateGroupDto group) => group.tracks
+      .any((t) => !t.suggestedKeep && isSharedOrCueDuplicate(t, group));
 
   Future<void> _deleteCopies(
     List<DuplicateTrackDto> targets,
     DuplicateTrackDto? keep,
   ) async {
     if (_deleting || targets.isEmpty) return;
+    final group = widget.group;
+    final hasSharedCue = targets.any((t) => isSharedOrCueDuplicate(t, group));
     final totalBytes = targets.fold<int>(
       0,
       (sum, t) => sum + t.sizeBytes.toInt(),
     );
-    var deleteDisk = true;
+    var deleteDisk = false;
     final confirmed = await showLekisPanel<bool>(
       context,
       builder: (context) => StatefulBuilder(
@@ -170,18 +215,43 @@ class _DuplicateGroupRowState extends ConsumerState<_DuplicateGroupRow> {
                     ),
                   ),
                 const SizedBox(height: LekisSpacing.sm),
+                if (hasSharedCue)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: LekisSpacing.xs),
+                    child: Text(
+                      l10n.pick(
+                        '包含 CUE 或多曲共享文件，已禁止删除磁盘文件以保护其他曲目。',
+                        'Includes CUE or shared multi-track files; disk deletion is disabled to protect sibling tracks.',
+                        zhTw: '包含 CUE 或多曲共享檔案，已停用刪除磁碟檔案以保護其他曲目。',
+                        ja: 'CUE または複数曲で共有されているファイルを含むため、他の曲を保護するためディスク削除は無効です。',
+                      ),
+                      key: const ValueKey('duplicate.shared-cue-dialog-warning'),
+                      style: text.bodySmall?.copyWith(
+                        color: colors.danger,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
                 CheckboxListTile(
                   key: const ValueKey('duplicate.delete-disk-toggle'),
                   contentPadding: EdgeInsets.zero,
                   controlAffinity: ListTileControlAffinity.leading,
-                  value: deleteDisk,
-                  onChanged: (v) =>
-                      setDialogState(() => deleteDisk = v ?? true),
+                  value: hasSharedCue ? false : deleteDisk,
+                  onChanged: hasSharedCue
+                      ? null
+                      : (v) => setDialogState(() => deleteDisk = v ?? false),
                   title: Text(UnifiedStrings.deleteDiskToggle),
                   subtitle: Text(
-                    UnifiedStrings.deleteDiskHint,
+                    deleteDisk && !hasSharedCue
+                        ? UnifiedStrings.deleteDiskHint
+                        : l10n.pick(
+                            '默认仅从资料库移除记录，保留磁盘原文件',
+                            'By default, removes from library only and keeps files on disk',
+                            zhTw: '預設僅從媒體庫移除紀錄，保留磁碟原檔案',
+                            ja: '既定ではライブラリからのみ削除し、ディスク上のファイルは保持します',
+                          ),
                     style: text.bodySmall?.copyWith(
-                      color: deleteDisk
+                      color: deleteDisk && !hasSharedCue
                           ? colors.danger
                           : colors.onSurfaceVariant,
                     ),
@@ -206,6 +276,7 @@ class _DuplicateGroupRowState extends ConsumerState<_DuplicateGroupRow> {
       ),
     );
     if (confirmed != true || !mounted) return;
+    final effectiveDeleteDisk = hasSharedCue ? false : deleteDisk;
 
     setState(() => _deleting = true);
     var deletedCount = 0;
@@ -220,7 +291,7 @@ class _DuplicateGroupRowState extends ConsumerState<_DuplicateGroupRow> {
           final ok = await gateway.deleteDuplicateFile(
             sourceId: sid.toInt(),
             path: t.path,
-            deleteSourceFile: deleteDisk,
+            deleteSourceFile: effectiveDeleteDisk,
           );
           if (ok) {
             deletedCount++;
@@ -233,13 +304,13 @@ class _DuplicateGroupRowState extends ConsumerState<_DuplicateGroupRow> {
       ref.invalidate(libraryHealthSummaryProvider);
       ref.invalidate(duplicateGroupListProvider);
       if (mounted) {
-        if (deletedCount > 0) {
+        if (deletedCount > 0 && lastError == null) {
           showFeatureSnack(
             context,
             UnifiedStrings.deleteDone(
               deletedCount,
               formatBytes(freedBytes),
-              disk: deleteDisk,
+              disk: effectiveDeleteDisk,
             ),
           );
         } else if (lastError != null) {
@@ -339,12 +410,52 @@ class _DuplicateGroupRowState extends ConsumerState<_DuplicateGroupRow> {
           _DuplicateVersionRow(
             track: track,
             title: title,
+            isSharedOrCue: !track.suggestedKeep &&
+                isSharedOrCueDuplicate(track, group),
             onDelete:
                 !track.suggestedKeep &&
                     track.sourceId != null &&
-                    track.path.trim().isNotEmpty
+                    track.path.trim().isNotEmpty &&
+                    !isSharedOrCueDuplicate(track, group)
                 ? () => _deleteCopies([track], keep)
                 : null,
+          ),
+        if (_hasProtectedSharedOrCueCopies(group))
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+              settingsTextInset,
+              LekisSpacing.xs,
+              settingsRowInset,
+              LekisSpacing.xs,
+            ),
+            child: Row(
+              key: ValueKey('duplicate.shared-cue-banner.${group.keepTrackId}'),
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.only(top: 1),
+                  child: Icon(
+                    Icons.shield_outlined,
+                    size: 16,
+                    color: colors.accent,
+                  ),
+                ),
+                const SizedBox(width: LekisSpacing.xs),
+                Expanded(
+                  child: Text(
+                    l10n.pick(
+                      '检测到 CUE 分轨或共享文件，已从单曲删除候选中排除以保护同文件下的其他曲目。',
+                      'CUE or shared multi-track files are excluded from single-track deletion to protect sibling tracks.',
+                      zhTw: '偵測到 CUE 分軌或共享檔案，已從單曲刪除候選中排除以保護同檔案下的其他曲目。',
+                      ja: 'CUE トラックまたは共有ファイルは、同じファイル内の他の曲を保護するため単曲削除の対象から除外されています。',
+                    ),
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: colors.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
         if (group.tracks.length > 1)
           Padding(
@@ -429,11 +540,13 @@ class _DuplicateVersionRow extends ConsumerWidget {
   const _DuplicateVersionRow({
     required this.track,
     required this.title,
+    this.isSharedOrCue = false,
     this.onDelete,
   });
 
   final DuplicateTrackDto track;
   final String title;
+  final bool isSharedOrCue;
   final VoidCallback? onDelete;
 
   @override
@@ -474,9 +587,15 @@ class _DuplicateVersionRow extends ConsumerWidget {
               child: Icon(
                 keep
                     ? Icons.check_circle_rounded
+                    : isSharedOrCue
+                    ? Icons.shield_outlined
                     : Icons.delete_outline_rounded,
                 size: 18,
-                color: keep ? colors.accent : colors.onSurfaceVariant,
+                color: keep
+                    ? colors.accent
+                    : isSharedOrCue
+                    ? colors.accent
+                    : colors.onSurfaceVariant,
               ),
             ),
             const SizedBox(width: LekisSpacing.sm),
@@ -517,11 +636,30 @@ class _DuplicateVersionRow extends ConsumerWidget {
                     const SizedBox(height: LekisSpacing.xxs),
                     Text(tech, style: meta),
                   ],
+                  if (isSharedOrCue) ...[
+                    const SizedBox(height: LekisSpacing.xxs),
+                    Text(
+                      context.l10n.pick(
+                        'CUE / 多曲共享文件 · 已禁止单曲物理删除',
+                        'CUE / shared multi-track file · single-track deletion disabled',
+                        zhTw: 'CUE / 多曲共享檔案 · 已停用單曲實體刪除',
+                        ja: 'CUE / 複数曲共有ファイル · 単曲物理削除は無効',
+                      ),
+                      key: ValueKey(
+                        'duplicate.shared-cue-warning.${track.trackId}',
+                      ),
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: colors.danger,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),
             if (onDelete != null)
               IconButton(
+                key: ValueKey('duplicate.delete-row.${track.trackId}'),
                 tooltip: UnifiedStrings.deleteThisCopy,
                 onPressed: onDelete,
                 icon: Icon(Icons.delete_outline_rounded, color: colors.danger),

@@ -11,6 +11,7 @@ import 'package:lekis/src/features/library/folder_tree_state.dart';
 import 'package:lekis/src/features/library/folders_view.dart';
 import 'package:lekis/src/features/library/library_providers.dart';
 import 'package:lekis/src/features/player/player_bar.dart';
+import 'package:lekis/src/features/player/player_providers.dart';
 import 'package:lekis/src/features/settings/settings_categories.dart';
 import 'package:lekis/src/features/settings/settings_providers.dart';
 import 'package:lekis/src/features/sources/discovery_providers.dart';
@@ -50,7 +51,331 @@ class _FixedNavPos extends NavBarPositionNotifier {
   Future<void> set(NavBarPosition value) async => state = value;
 }
 
+class _IdlePlayer extends PlaybackController {
+  @override
+  PlaybackUiState build() => const PlaybackUiState();
+}
+
 void main() {
+  testWidgets('regression_audit: phone opens the restored folder', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 844);
+    addTearDown(tester.view.reset);
+    const saved = LastViewSnapshot(
+      destination: LekisDestination.library,
+      libraryScope: LibraryScope.local(),
+      librarySegment: LibrarySegment.folders,
+      folderSourceId: 7,
+      folderSourceName: 'SONG',
+      folderPath: 'Pop',
+    );
+    const roots = [FolderRootDto(sourceId: 7, name: 'SONG', trackCount: 50)];
+    const listing = FolderListingDto(folders: [], trackCount: 50);
+    final container = ProviderContainer.test(
+      overrides: [
+        lastViewStorageProvider.overrideWithValue(
+          LastViewStorage(
+            readSetting: (key) async =>
+                key == SettingKeys.lastViewState ? saved.toJsonString() : null,
+            writeSetting: (key, value) async {},
+            folderRoots: () async => roots,
+            listSources: () async => const [
+              SourceConfigDto(
+                id: 7,
+                kind: SourceKindDto.local,
+                name: 'SONG',
+                addresses: ['/song'],
+                rootPath: '',
+                options: {},
+                enabled: true,
+              ),
+            ],
+            listFolder: (sourceId, path) async => listing,
+            listPlugins: () async => const [],
+          ),
+        ),
+        coreEventSourceProvider.overrideWithValue(const Stream.empty()),
+        playbackProvider.overrideWith(_IdlePlayer.new),
+        libraryIsEmptyProvider.overrideWith((_) async => false),
+        sourcesProvider.overrideWith(_FakeSources.new),
+        scopedFolderRootsProvider.overrideWith((ref, scope) async => roots),
+        folderListingProvider.overrideWith((ref, key) async => listing),
+        folderTracksListProvider.overrideWith((ref, key) {
+          final list = PagedList<TrackRowDto>(fetch: (_, _) async => []);
+          ref.onDispose(list.dispose);
+          return list;
+        }),
+        syncControllerProvider.overrideWith(_DisabledSync.new),
+        lanScannerProvider.overrideWithValue(() async => []),
+        navBarPositionProvider.overrideWith(_FixedNavPos.new),
+      ],
+    );
+    await restoreLastViewState(container);
+    expect(container.read(selectedFolderProvider)?.path, 'Pop');
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(theme: lekisDarkTheme(), home: const AppShell()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(FoldersView), findsOneWidget);
+    expect(
+      find.text('Pop'),
+      findsWidgets,
+      reason:
+          'Restored Pop but found ${find.byType(FolderRootsList).evaluate().length} root list(s)',
+    );
+  });
+
+  group('Case #14: responsive folder restoration & navigation (390 / 800 / 1280)', () {
+    ProviderContainer makeResponsiveContainer({
+      required LastViewSnapshot saved,
+      List<FolderRootDto> roots = const [
+        FolderRootDto(sourceId: 7, name: 'SONG', trackCount: 50),
+      ],
+    }) {
+      return ProviderContainer.test(
+        overrides: [
+          lastViewStorageProvider.overrideWithValue(
+            LastViewStorage(
+              readSetting: (key) async =>
+                  key == SettingKeys.lastViewState ? saved.toJsonString() : null,
+              writeSetting: (key, value) async {},
+              folderRoots: () async => roots,
+              listSources: () async => const [
+                SourceConfigDto(
+                  id: 7,
+                  kind: SourceKindDto.local,
+                  name: 'SONG',
+                  addresses: ['/song'],
+                  rootPath: '',
+                  options: {},
+                  enabled: true,
+                ),
+              ],
+              listFolder: (sourceId, path) async => switch (path) {
+                '' => const FolderListingDto(
+                  folders: [
+                    FolderEntryDto(name: 'Rock', path: 'Rock', trackCount: 30),
+                    FolderEntryDto(name: 'Pop', path: 'Pop', trackCount: 20),
+                  ],
+                  trackCount: 0,
+                ),
+                'Rock' => const FolderListingDto(
+                  folders: [
+                    FolderEntryDto(
+                      name: '90s',
+                      path: 'Rock/90s',
+                      trackCount: 15,
+                    ),
+                  ],
+                  trackCount: 15,
+                ),
+                'Rock/90s' => const FolderListingDto(folders: [], trackCount: 15),
+                'Pop' => const FolderListingDto(folders: [], trackCount: 20),
+                _ => const FolderListingDto(folders: [], trackCount: 0),
+              },
+              listPlugins: () async => const [],
+            ),
+          ),
+          coreEventSourceProvider.overrideWithValue(const Stream.empty()),
+          playbackProvider.overrideWith(_IdlePlayer.new),
+          libraryIsEmptyProvider.overrideWith((_) async => false),
+          sourcesProvider.overrideWith(_FakeSources.new),
+          scopedFolderRootsProvider.overrideWith((ref, scope) async => roots),
+          folderListingProvider.overrideWith((ref, key) async => switch (key.path) {
+            '' => const FolderListingDto(
+              folders: [
+                FolderEntryDto(name: 'Rock', path: 'Rock', trackCount: 30),
+                FolderEntryDto(name: 'Pop', path: 'Pop', trackCount: 20),
+              ],
+              trackCount: 0,
+            ),
+            'Rock' => const FolderListingDto(
+              folders: [
+                FolderEntryDto(name: '90s', path: 'Rock/90s', trackCount: 15),
+              ],
+              trackCount: 15,
+            ),
+            'Rock/90s' => const FolderListingDto(folders: [], trackCount: 15),
+            'Pop' => const FolderListingDto(folders: [], trackCount: 20),
+            _ => const FolderListingDto(folders: [], trackCount: 0),
+          }),
+          folderTracksListProvider.overrideWith((ref, key) {
+            final list = PagedList<TrackRowDto>(fetch: (_, _) async => []);
+            ref.onDispose(list.dispose);
+            return list;
+          }),
+          syncControllerProvider.overrideWith(_DisabledSync.new),
+          lanScannerProvider.overrideWithValue(() async => []),
+          navBarPositionProvider.overrideWith(_FixedNavPos.new),
+        ],
+      );
+    }
+
+    testWidgets(
+      'phone (390) restores nested folder, supports Back & breadcrumbs, and syncs selectedFolderProvider',
+      (tester) async {
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = const Size(390, 844);
+        addTearDown(tester.view.reset);
+
+        const saved = LastViewSnapshot(
+          destination: LekisDestination.library,
+          libraryScope: LibraryScope.local(),
+          librarySegment: LibrarySegment.folders,
+          folderSourceId: 7,
+          folderSourceName: 'SONG',
+          folderPath: 'Rock/90s',
+        );
+        final container = makeResponsiveContainer(saved: saved);
+        await restoreLastViewState(container);
+
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: container,
+            child: MaterialApp(theme: lekisDarkTheme(), home: const AppShell()),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.byType(FoldersView), findsOneWidget);
+        expect(find.text('90s'), findsWidgets);
+        expect(find.byType(FolderRootsList), findsNothing);
+        expect(container.read(selectedFolderProvider)?.path, 'Rock/90s');
+
+        // Back from Rock/90s -> Rock.
+        await tester.tap(find.byKey(const ValueKey('folder-narrow.back')));
+        await tester.pumpAndSettle();
+        expect(container.read(selectedFolderProvider)?.path, 'Rock');
+        expect(find.text('Rock'), findsWidgets);
+
+        // Entering 90s again updates selectedFolderProvider.
+        await tester.tap(find.text('90s'));
+        await tester.pumpAndSettle();
+        expect(container.read(selectedFolderProvider)?.path, 'Rock/90s');
+
+        // Breadcrumb to source root SONG updates selectedFolderProvider to ''.
+        await tester.tap(find.widgetWithText(TextButton, 'SONG'));
+        await tester.pumpAndSettle();
+        expect(container.read(selectedFolderProvider)?.path, '');
+
+        // Back from source root SONG returns to FolderRootsList and clears selection.
+        await tester.tap(find.byKey(const ValueKey('folder-narrow.back')));
+        await tester.pumpAndSettle();
+        expect(container.read(selectedFolderProvider), isNull);
+        expect(find.byType(FolderRootsList), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'preserves restored folder seamlessly across 390 <-> 800 <-> 1280 width transitions',
+      (tester) async {
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = const Size(390, 844);
+        addTearDown(tester.view.reset);
+
+        const saved = LastViewSnapshot(
+          destination: LekisDestination.library,
+          libraryScope: LibraryScope.local(),
+          librarySegment: LibrarySegment.folders,
+          folderSourceId: 7,
+          folderSourceName: 'SONG',
+          folderPath: 'Pop',
+        );
+        final container = makeResponsiveContainer(saved: saved);
+        await restoreLastViewState(container);
+
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: container,
+            child: MaterialApp(theme: lekisDarkTheme(), home: const AppShell()),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // 390 (phone): shows Pop inline inside FoldersView.
+        expect(find.byType(FoldersView), findsOneWidget);
+        expect(find.text('Pop'), findsWidgets);
+        expect(find.byType(FolderRootsList), findsNothing);
+
+        // Resize to 800 (medium): still shows Pop in narrow navigator.
+        tester.view.physicalSize = const Size(800, 900);
+        await tester.pumpAndSettle();
+        expect(find.byType(FoldersView), findsOneWidget);
+        expect(find.text('Pop'), findsWidgets);
+        expect(find.byType(FolderRootsList), findsNothing);
+
+        // Resize to 1280 (wide): switches cleanly to two-pane tree + tracks.
+        tester.view.physicalSize = const Size(1280, 900);
+        await tester.pumpAndSettle();
+        expect(
+          find.byKey(const ValueKey('folder-tree-node:7:Pop')),
+          findsOneWidget,
+        );
+        expect(container.read(selectedFolderProvider)?.path, 'Pop');
+
+        // Navigate in wide mode to Rock, then shrink back to 390.
+        await tester.tap(find.byKey(const ValueKey('folder-tree-node:7:Rock')));
+        await tester.pumpAndSettle();
+        expect(container.read(selectedFolderProvider)?.path, 'Rock');
+
+        tester.view.physicalSize = const Size(390, 844);
+        await tester.pumpAndSettle();
+        expect(find.byType(FoldersView), findsOneWidget);
+        expect(find.text('Rock'), findsWidgets);
+        expect(find.byType(FolderRootsList), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'invalid or out-of-scope selectedFolderProvider falls back to FolderRootsList on phone',
+      (tester) async {
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = const Size(390, 844);
+        addTearDown(tester.view.reset);
+
+        const saved = LastViewSnapshot(
+          destination: LekisDestination.library,
+          libraryScope: LibraryScope.local(),
+          librarySegment: LibrarySegment.folders,
+          folderSourceId: 999,
+          folderSourceName: 'Gone',
+          folderPath: 'Missing',
+        );
+        final container = makeResponsiveContainer(saved: saved);
+        // Simulate a stale in-memory selection for a removed source.
+        container
+            .read(selectedFolderProvider.notifier)
+            .set(
+              const FolderLocation(
+                sourceId: 999,
+                sourceName: 'Gone',
+                path: 'Missing',
+              ),
+            );
+
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: container,
+            child: MaterialApp(
+              theme: lekisDarkTheme(),
+              home: const Scaffold(body: FoldersView()),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.byType(FolderRootsList), findsOneWidget);
+        expect(find.text('SONG'), findsOneWidget);
+        expect(find.text('Missing'), findsNothing);
+      },
+    );
+  });
+
   group('LastViewSnapshot JSON serialization', () {
     test('round-trips full navigation state', () {
       const snap = LastViewSnapshot(

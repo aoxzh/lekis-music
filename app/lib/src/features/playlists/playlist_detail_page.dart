@@ -427,7 +427,7 @@ class _StaticPlaylistBodyState extends ConsumerState<_StaticPlaylistBody> {
         offset: 0,
         limit: 1,
       );
-      if (first.isEmpty) return;
+      if (first.isEmpty || first.first.positionKey == entry.positionKey) return;
       await core.movePlaylistItem(
         playlistId: widget.playlist.id,
         positionKey: entry.positionKey,
