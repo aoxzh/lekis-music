@@ -1,0 +1,3 @@
+- Local & Playlists (#23): fix local source absolute-path error on UI-added folders & existing DBs; desktop-only disk delete; complete itemUid & Win32 openFile
+- Mobile Queue (#25): fix stale-window duplicates, >30 reorder snapback & tail/upward auto-paging; remove Car Mode 80-track cap
+- WebDAV (#26), Font Scale (#27) & Stability: harden read-only/Digest sync & UI; fix 100% rebuild, startup flash & 200% overflow; preserve Smart shuffle & fix EvictTrack/network races
