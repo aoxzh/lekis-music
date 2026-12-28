@@ -231,7 +231,8 @@ pub struct SpatialChannelExtractor {
     sample_rate: u32,
     config: SpatialChannelConfig,
     lfe_lpf: BiquadLowPass,
-    surround_lpf: OnePoleLowPass,
+    surround_lpf_l: OnePoleLowPass,
+    surround_lpf_r: OnePoleLowPass,
     surround_delay_l: DelayLine,
     surround_delay_r: DelayLine,
 }
@@ -246,7 +247,8 @@ impl SpatialChannelExtractor {
             sample_rate: sr,
             config,
             lfe_lpf: BiquadLowPass::new(sr, 120.0),
-            surround_lpf: OnePoleLowPass::new(sr, 6_500.0),
+            surround_lpf_l: OnePoleLowPass::new(sr, 6_500.0),
+            surround_lpf_r: OnePoleLowPass::new(sr, 6_500.0),
             surround_delay_l: DelayLine::new(delay_l),
             surround_delay_r: DelayLine::new(delay_r),
         }
@@ -273,7 +275,8 @@ impl SpatialChannelExtractor {
     /// 跳转 / 切歌时重置滤波器与延迟线历史。
     pub fn reset(&mut self) {
         self.lfe_lpf.reset();
-        self.surround_lpf.reset();
+        self.surround_lpf_l.reset();
+        self.surround_lpf_r.reset();
         self.surround_delay_l.reset();
         self.surround_delay_r.reset();
     }
@@ -329,7 +332,7 @@ impl SpatialChannelExtractor {
                 SpatialRole::SurroundLeft => {
                     let raw = sl_native.unwrap_or_else(|| {
                         let diff = (l - r) * 0.65 + l * 0.20;
-                        let filtered = self.surround_lpf.process(diff);
+                        let filtered = self.surround_lpf_l.process(diff);
                         self.surround_delay_l.process(filtered)
                     });
                     out.push(soft_limit(raw * gain));
@@ -337,7 +340,7 @@ impl SpatialChannelExtractor {
                 SpatialRole::SurroundRight => {
                     let raw = sr_native.unwrap_or_else(|| {
                         let diff = (r - l) * 0.65 + r * 0.20;
-                        let filtered = self.surround_lpf.process(diff);
+                        let filtered = self.surround_lpf_r.process(diff);
                         self.surround_delay_r.process(filtered)
                     });
                     out.push(soft_limit(raw * gain));
@@ -401,12 +404,12 @@ impl SpatialChannelExtractor {
                         }
                         SpatialRole::SurroundLeft => sl_native.unwrap_or_else(|| {
                             let diff = (l - r) * 0.65 + l * 0.20;
-                            let filtered = self.surround_lpf.process(diff);
+                            let filtered = self.surround_lpf_l.process(diff);
                             self.surround_delay_l.process(filtered)
                         }),
                         SpatialRole::SurroundRight => sr_native.unwrap_or_else(|| {
                             let diff = (r - l) * 0.65 + r * 0.20;
-                            let filtered = self.surround_lpf.process(diff);
+                            let filtered = self.surround_lpf_r.process(diff);
                             self.surround_delay_r.process(filtered)
                         }),
                         SpatialRole::CustomPosition => {
@@ -465,12 +468,12 @@ impl SpatialChannelExtractor {
         }
         let sl = sl_native.unwrap_or_else(|| {
             let diff = (l - r) * 0.65 + l * 0.20;
-            let filtered = self.surround_lpf.process(diff);
+            let filtered = self.surround_lpf_l.process(diff);
             self.surround_delay_l.process(filtered)
         });
         let sr = sr_native.unwrap_or_else(|| {
             let diff = (r - l) * 0.65 + r * 0.20;
-            let filtered = self.surround_lpf.process(diff);
+            let filtered = self.surround_lpf_r.process(diff);
             self.surround_delay_r.process(filtered)
         });
         let rear_mix = sl * w_l + sr * w_r;
@@ -728,5 +731,73 @@ mod tests {
         assert!(click.iter().any(|v| v.abs() > 0.2));
         assert!(chime.iter().all(|v| v.abs() <= 1.0));
         assert!(click.iter().all(|v| v.abs() <= 1.0));
+    }
+
+    /// Bug #30d：后半球 2D 渲染的左右环绕低通滤波器必须各自独立，
+    /// 避免反相 `(l - r)` / `(r - l)` 共用同一状态相互抵消。
+    #[test]
+    fn custom_2d_rear_uses_independent_left_and_right_surround_lpfs() {
+        let sr = 48_000u32;
+        let frames = 4_000usize;
+        // 构造反相低频立体声信号 (l = +s, r = -s)：
+        // 左环绕输入 diff_l = +1.5 * s，右环绕输入 diff_r = -1.5 * s。
+        let mut antiphase = Vec::with_capacity(frames * 2);
+        for i in 0..frames {
+            let s = (2.0 * PI * 300.0 * (i as f32) / sr as f32).sin() * 0.4;
+            antiphase.push(s);
+            antiphase.push(-s);
+        }
+
+        // 正后偏左（x = -0.7, y = -0.7）与独立 SurroundLeft 的低通特性应保持一致（不会因共享 LPF 衰减过半）。
+        let mut rear_left = SpatialChannelExtractor::new(
+            sr,
+            SpatialChannelConfig {
+                role: SpatialRole::CustomPosition,
+                x: -0.99,
+                y: -0.99,
+                ..Default::default()
+            },
+        );
+        // 用独立 SurroundLeft 做参照（x = -1, y = -1 时 rear_amount ≈ 0.707, w_l 偏左）。
+        let mut ref_sl = SpatialChannelExtractor::new(
+            sr,
+            SpatialChannelConfig {
+                role: SpatialRole::SurroundLeft,
+                ..Default::default()
+            },
+        );
+        // 校验纯后方（x = 0, y = -1，w_l == w_r == cos(π/4)）时，
+        // 只要 L/R LPF 独立，sl 与 sr 经 14ms/19ms 不对称延迟不会抵消，且能量显著大于共享单 LPF。
+        let mut pure_rear = SpatialChannelExtractor::new(
+            sr,
+            SpatialChannelConfig {
+                role: SpatialRole::CustomPosition,
+                x: -0.2,
+                y: -0.98,
+                ..Default::default()
+            },
+        );
+        let mut out_rear = Vec::new();
+        let mut out_sl = Vec::new();
+        let mut out_pure = Vec::new();
+        rear_left.extract_into(&antiphase, 2, &mut out_rear);
+        ref_sl.extract_into(&antiphase, 2, &mut out_sl);
+        pure_rear.extract_into(&antiphase, 2, &mut out_pure);
+
+        let rms = |xs: &[f32]| -> f32 {
+            let tail = &xs[xs.len() / 2..];
+            (tail.iter().map(|v| v * v).sum::<f32>() / tail.len() as f32).sqrt()
+        };
+        assert!(
+            rms(&out_rear) > 0.20,
+            "rear-left custom_2d energy too low: {}",
+            rms(&out_rear)
+        );
+        assert!(
+            rms(&out_pure) > rms(&out_sl) * 0.45,
+            "rear custom_2d should preserve ambient L-R signal without cross-channel LPF cancellation: pure={}, sl={}",
+            rms(&out_pure),
+            rms(&out_sl)
+        );
     }
 }

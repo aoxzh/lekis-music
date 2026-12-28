@@ -1184,3 +1184,244 @@ async fn crossfade_respects_tempo_speed() {
         "2.0× 交叉淡变总输出应约 {expected} 帧（旧实现约 {bypassed_xfade}），实际 {span}"
     );
 }
+
+/// Bug #10：交叉淡变后半段（`boundary_pushed == true`、UI 已切到 Track 2 但 `active` 仍是 Track 1）
+/// 执行 `Seek` 时，必须先晋升 `active = cf.next` 并跳转到 Track 2，不得退回 Track 1。
+#[tokio::test]
+async fn crossfade_second_half_seek_targets_incoming_track() {
+    let frames = 20_000usize; // 2.5 s @ 8 kHz
+    let cf_ms = 1_000u32;
+    let (mut session, _factory, dir) = start_crossfade_session(
+        "xfade-2nd-seek",
+        frames,
+        cf_ms,
+        Arc::new(TempoControl::default()),
+    )
+    .await;
+
+    let deadline = Instant::now() + Duration::from_secs(10);
+    let mut reached_b = false;
+    while Instant::now() < deadline && !session.finished() {
+        if session
+            .audible_track()
+            .is_some_and(|t| t.track_id == TrackId(2))
+        {
+            reached_b = true;
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    assert!(
+        reached_b,
+        "Track 2 must become audible at crossfade midpoint"
+    );
+
+    session
+        .seek(1_600)
+        .expect("seek during 2nd half of crossfade");
+    let seek_deadline = Instant::now() + Duration::from_secs(3);
+    while Instant::now() < seek_deadline {
+        if session.position_ms() >= 1_500 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    let audible = session.audible_track().expect("audible track");
+    let active = session.active_track_id();
+    let pos = session.position_ms();
+    session.stop();
+    let _ = std::fs::remove_dir_all(&dir);
+
+    assert_eq!(audible.track_id, TrackId(2));
+    assert_eq!(active, Some(TrackId(2)));
+    assert!(
+        pos >= 1_500,
+        "expected seek position >= 1500 ms on Track 2, got {pos}"
+    );
+}
+
+/// Bug #10：交叉淡变后半段执行 `ClearNext`（例如用户修改下一首或切换循环模式）
+/// 不得杀掉已可听的 Track 2 并回退到旧歌 Track 1。
+#[tokio::test]
+async fn crossfade_second_half_clear_next_keeps_incoming_track_playing() {
+    let frames = 20_000usize; // 2.5 s @ 8 kHz
+    let cf_ms = 1_000u32;
+    let (mut session, _factory, dir) = start_crossfade_session(
+        "xfade-2nd-clear",
+        frames,
+        cf_ms,
+        Arc::new(TempoControl::default()),
+    )
+    .await;
+
+    let deadline = Instant::now() + Duration::from_secs(10);
+    let mut reached_b = false;
+    while Instant::now() < deadline && !session.finished() {
+        if session
+            .audible_track()
+            .is_some_and(|t| t.track_id == TrackId(2))
+        {
+            reached_b = true;
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    assert!(
+        reached_b,
+        "Track 2 must become audible at crossfade midpoint"
+    );
+
+    session.clear_next();
+    let finish_deadline = Instant::now() + Duration::from_secs(10);
+    while Instant::now() < finish_deadline && !session.finished() {
+        tokio::time::sleep(Duration::from_millis(15)).await;
+    }
+    assert!(session.finished(), "Track 2 should finish normally");
+    let audible = session.audible_track().expect("audible track");
+    let active = session.active_track_id();
+    session.stop();
+    let _ = std::fs::remove_dir_all(&dir);
+
+    assert_eq!(audible.track_id, TrackId(2));
+    assert_eq!(active, Some(TrackId(2)));
+}
+
+/// Bug #10：交叉淡变 `A (8 kHz) -> B (16 kHz)` 后半段预装 `C (8 kHz)`（设备 16 kHz），
+/// `QueueNext` 必须按 `cf.next.format`（16 kHz）而非 `active.format`（8 kHz）规划转换器，
+/// 确保 C 正确重采样到 16 kHz 而非错复用 B 的直通转换器（2× 播放）。
+#[tokio::test]
+async fn crossfade_second_half_queue_next_uses_incoming_format_for_mixed_rates() {
+    let dir = temp_dir("xfade-2nd-mixed-rate");
+    let path_a = write_wav(&dir, "a.wav", 8_000, 1, 20_000, 8_000); // 2.5 s @ 8 kHz
+    let path_b = write_wav(&dir, "b.wav", 16_000, 1, 40_000, 6_000); // 2.5 s @ 16 kHz
+    let path_c = write_wav(&dir, "c.wav", 8_000, 1, 8_000, 10_000); // 1.0 s @ 8 kHz -> 16_000 device frames
+
+    let device_fmt = PcmFormat {
+        sample_rate: 16_000,
+        channels: 1,
+    };
+    let factory = Arc::new(NullOutputFactory::new(device_fmt));
+    let crossfade = Arc::new(CrossfadeControl::new(CrossfadeSettings::new(1_000, false)));
+    let mut session = Session::start_with_all_controls(
+        &cached_media(1, &path_a, 2_500),
+        None,
+        OutputMode::Shared,
+        1.0,
+        Handle::current(),
+        Arc::new(EqControl::default()),
+        crossfade,
+        Arc::new(TempoControl::default()),
+        None,
+        factory,
+    )
+    .await
+    .expect("start mixed-rate crossfade session");
+    session.queue_next(cached_media(2, &path_b, 2_500));
+
+    let deadline = Instant::now() + Duration::from_secs(10);
+    let mut queued_c = false;
+    while Instant::now() < deadline && !session.finished() {
+        if !queued_c
+            && session
+                .audible_track()
+                .is_some_and(|t| t.track_id == TrackId(2))
+        {
+            // 正处于 A -> B 交叉淡变后半段：此时预装与 A 同采样率但与 B 不同采样率的 C。
+            session.queue_next(cached_media(3, &path_c, 1_000));
+            queued_c = true;
+        }
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    assert!(
+        queued_c,
+        "should have queued C during 2nd half of crossfade"
+    );
+    assert!(session.finished(), "A -> B -> C should finish cleanly");
+    let audible_c = session.audible_track().expect("audible track C");
+    let total_pushed = session.progress.pushed_samples();
+    session.stop();
+    let _ = std::fs::remove_dir_all(&dir);
+
+    assert_eq!(audible_c.track_id, TrackId(3));
+    // B (2.5s) -> C 也会触发交叉淡变：C 的总设备样本数 = 边界前已混入样本 (base_ms * 16) + 边界后样本。
+    // C 为 1.0 s @ 8 kHz，正确重采样至 16 kHz 后总计约 16_000 样本；若错复用 B 的 Direct 转换器则只有 ~8_000 样本。
+    let c_after_boundary = total_pushed.saturating_sub(audible_c.start_sample);
+    let c_total_device_samples = c_after_boundary.saturating_add(audible_c.base_ms * 16);
+    assert!(
+        (14_000..=18_000).contains(&c_total_device_samples),
+        "Track C must be resampled 8k->16k (~16000 total device samples), got {c_total_device_samples} (after_boundary={c_after_boundary}, base_ms={})",
+        audible_c.base_ms
+    );
+}
+
+/// Bug #12：暂停状态下 seek 必须等音频回调恢复并确认清空后再推入新样本，
+/// 避免恢复瞬间被 `cons.clear()` 截断 seek 后首段音频并导致 `pushed > played` 永久失步。
+#[tokio::test]
+async fn pause_seek_resume_keeps_pushed_and_played_synced_without_truncation() {
+    let dir = temp_dir("pause-seek-sync");
+    let frames = 16_000usize; // 2.0 s @ 8 kHz
+    let path = write_wav(&dir, "tone.wav", 8_000, 1, frames, 12_000);
+    let format = PcmFormat {
+        sample_rate: 8_000,
+        channels: 1,
+    };
+    let factory = Arc::new(NullOutputFactory::new(format));
+    let mut session = Session::start_with_all_controls(
+        &cached_media(1, &path, 2_000),
+        None,
+        OutputMode::Shared,
+        1.0,
+        Handle::current(),
+        Arc::new(EqControl::default()),
+        Arc::new(CrossfadeControl::default()),
+        Arc::new(TempoControl::default()),
+        None,
+        factory,
+    )
+    .await
+    .expect("start session");
+
+    let play_deadline = Instant::now() + Duration::from_secs(5);
+    while session.progress.played_samples() < 1_600 && Instant::now() < play_deadline {
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    session.pause().expect("pause");
+    tokio::time::sleep(Duration::from_millis(40)).await;
+
+    // 暂停态 seek 到 1000 ms（剩 1000 ms = 8000 样本）；等超过 250 ms flush 超时窗口。
+    session.seek(1_000).expect("seek while paused");
+    tokio::time::sleep(Duration::from_millis(350)).await;
+
+    // 恢复前解码线程不得往未清空的环形缓冲里预推 post-seek 样本。
+    assert_eq!(
+        session.progress.pushed_samples(),
+        0,
+        "decode thread must not push post-seek samples before flush ack"
+    );
+    let paused_pos = session.position_ms();
+    assert!(
+        (900..=1_100).contains(&paused_pos),
+        "paused position after seek should reflect 1000 ms, got {paused_pos}"
+    );
+
+    session.resume().expect("resume");
+    let finish_deadline = Instant::now() + Duration::from_secs(10);
+    while !session.finished() && Instant::now() < finish_deadline {
+        tokio::time::sleep(Duration::from_millis(15)).await;
+    }
+    assert!(session.finished(), "resumed track must finish cleanly");
+    let pushed = session.progress.pushed_samples();
+    let played = session.progress.played_samples();
+    session.stop();
+    let _ = std::fs::remove_dir_all(&dir);
+
+    assert_eq!(
+        pushed, played,
+        "pushed and played must match exactly at EOF after pause-seek"
+    );
+    // 剩余 1.0 s @ 8 kHz ≈ 8000 样本，不能被截断成 < 6000 样本。
+    assert!(
+        (7_200..=8_800).contains(&played),
+        "expected ~8000 post-seek samples played without truncation, got {played}"
+    );
+}

@@ -121,11 +121,12 @@ impl VfsMediaSource {
         IoError::other(e.to_string())
     }
 
-    /// 查找起点恰好为 `start` 且能覆盖 `self.pos` 的缓存块，命中后提升至 LRU 队尾。
-    fn lookup_lru(&mut self, start: u64, pos: u64) -> Option<usize> {
-        let idx = self.chunks.iter().position(|c| {
-            c.start == start && pos >= c.start && pos < c.start + c.data.len() as u64
-        })?;
+    /// 查找任意覆盖 `pos` 的缓存块，命中后提升至 LRU 队尾。
+    fn lookup_lru(&mut self, pos: u64) -> Option<usize> {
+        let idx = self
+            .chunks
+            .iter()
+            .position(|c| pos >= c.start && pos < c.start + c.data.len() as u64)?;
         if idx + 1 < self.chunks.len() {
             if let Some(chunk) = self.chunks.remove(idx) {
                 self.chunks.push_back(chunk);
@@ -138,6 +139,12 @@ impl VfsMediaSource {
 
     fn has_chunk(&self, start: u64) -> bool {
         self.chunks.iter().any(|c| c.start == start)
+    }
+
+    fn has_chunk_covering(&self, pos: u64) -> bool {
+        self.chunks
+            .iter()
+            .any(|c| pos >= c.start && pos < c.start + c.data.len() as u64)
     }
 
     fn cache_put(&mut self, start: u64, data: Bytes) {
@@ -223,8 +230,8 @@ impl VfsMediaSource {
         if chunk_end >= len || chunk_end.saturating_sub(self.pos) > margin {
             return;
         }
-        let next_start = (chunk_end / self.chunk_bytes) * self.chunk_bytes;
-        if next_start < chunk_end || next_start >= len || self.has_chunk(next_start) {
+        let next_start = chunk_end;
+        if next_start >= len || self.has_chunk_covering(next_start) {
             return;
         }
         let Ok(mut guard) = self.prefetch.lock() else {
@@ -283,20 +290,35 @@ impl Read for VfsMediaSource {
         self.harvest_prefetch();
 
         let aligned_start = (self.pos / self.chunk_bytes) * self.chunk_bytes;
-        let idx = match self.lookup_lru(aligned_start, self.pos) {
+        let idx = match self.lookup_lru(self.pos) {
             Some(idx) => idx,
             None => {
-                // 缓存未命中：若后台预取正在拉这一块直接复用结果，否则同步拉一整对齐块。
-                let data = match self.await_in_flight_prefetch(aligned_start) {
-                    Some(res) => res?,
-                    None => self.fetch_chunk(aligned_start)?,
+                // 缓存未命中：若对齐块已存在但长度不足以覆盖 self.pos（说明底层 VFS 限制单次返回长度），
+                // 直接从非对齐的 self.pos 读取，避免重复拉取同一短块导致假 EOF。
+                let fetch_start = if self.has_chunk(aligned_start) {
+                    self.pos
+                } else {
+                    aligned_start
                 };
-                if data.is_empty() || self.pos >= aligned_start + data.len() as u64 {
+                let data = match self.await_in_flight_prefetch(fetch_start) {
+                    Some(res) => res?,
+                    None => self.fetch_chunk(fetch_start)?,
+                };
+                if !data.is_empty() && self.pos < fetch_start + data.len() as u64 {
+                    self.cache_put(fetch_start, data);
+                    self.chunks.len() - 1
+                } else if fetch_start != self.pos && !data.is_empty() {
+                    self.cache_put(fetch_start, data);
+                    let direct = self.fetch_chunk(self.pos)?;
+                    if direct.is_empty() {
+                        return Ok(0);
+                    }
+                    self.cache_put(self.pos, direct);
+                    self.chunks.len() - 1
+                } else {
                     // 长度未知或文件已被截断：到达 EOF。
                     return Ok(0);
                 }
-                self.cache_put(aligned_start, data);
-                self.chunks.len() - 1
             }
         };
 
@@ -380,7 +402,8 @@ mod tests {
     /// VFS 适配器必须能从任意偏移读出正确的字节（symphonia 的 seek 依赖它）。
     #[test]
     fn vfs_source_reads_and_seeks() {
-        let rt = tokio::runtime::Builder::new_current_thread()
+        let rt = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(1)
             .enable_all()
             .build()
             .expect("build runtime");
@@ -485,5 +508,156 @@ mod tests {
         assert_eq!(src.read_ops(), ops_before, "recent chunk must hit cache");
 
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Bug #30a：底层 VFS 单次 `read_range` 返回长度小于 `chunk_bytes` 时，
+    /// 顺序读与跨边界 seek 都不得提前返回 EOF。
+    #[test]
+    fn short_vfs_range_reads_do_not_trigger_premature_eof() {
+        use lekis_types::SourceKind;
+        use lekis_vfs::{DirEntry, EntryKind, FileMeta, VfsCapabilities};
+        use std::future::Future;
+        use std::ops::Range;
+        use std::pin::Pin;
+
+        struct CappedVfs {
+            data: Vec<u8>,
+            max_read: usize,
+        }
+
+        impl Vfs for CappedVfs {
+            fn kind(&self) -> SourceKind {
+                SourceKind::Local
+            }
+
+            fn capabilities(&self) -> VfsCapabilities {
+                VfsCapabilities {
+                    writable: false,
+                    watch: false,
+                    reliable_dir_mtime: false,
+                    suggested_concurrency: 1,
+                }
+            }
+
+            fn list_dir<'life0, 'life1, 'async_trait>(
+                &'life0 self,
+                _dir: &'life1 VfsPath,
+            ) -> Pin<Box<dyn Future<Output = Result<Vec<DirEntry>>> + Send + 'async_trait>>
+            where
+                'life0: 'async_trait,
+                'life1: 'async_trait,
+                Self: 'async_trait,
+            {
+                Box::pin(async { Ok(Vec::new()) })
+            }
+
+            fn stat<'life0, 'life1, 'async_trait>(
+                &'life0 self,
+                _path: &'life1 VfsPath,
+            ) -> Pin<Box<dyn Future<Output = Result<FileMeta>> + Send + 'async_trait>>
+            where
+                'life0: 'async_trait,
+                'life1: 'async_trait,
+                Self: 'async_trait,
+            {
+                let size = self.data.len() as u64;
+                Box::pin(async move {
+                    Ok(FileMeta {
+                        kind: EntryKind::File,
+                        size,
+                        mtime_ms: 0,
+                    })
+                })
+            }
+
+            fn read_range<'life0, 'life1, 'async_trait>(
+                &'life0 self,
+                _path: &'life1 VfsPath,
+                range: Range<u64>,
+            ) -> Pin<Box<dyn Future<Output = Result<Bytes>> + Send + 'async_trait>>
+            where
+                'life0: 'async_trait,
+                'life1: 'async_trait,
+                Self: 'async_trait,
+            {
+                let start = (range.start as usize).min(self.data.len());
+                let requested_end = (range.end as usize).min(self.data.len());
+                let end = requested_end.min(start.saturating_add(self.max_read));
+                let slice = Bytes::copy_from_slice(&self.data[start..end]);
+                Box::pin(async move { Ok(slice) })
+            }
+
+            fn write_atomic<'life0, 'life1, 'async_trait>(
+                &'life0 self,
+                _path: &'life1 VfsPath,
+                _data: Bytes,
+            ) -> Pin<Box<dyn Future<Output = Result<()>> + Send + 'async_trait>>
+            where
+                'life0: 'async_trait,
+                'life1: 'async_trait,
+                Self: 'async_trait,
+            {
+                Box::pin(async { Err(LekisError::unsupported("read-only")) })
+            }
+
+            fn create_dir_all<'life0, 'life1, 'async_trait>(
+                &'life0 self,
+                _path: &'life1 VfsPath,
+            ) -> Pin<Box<dyn Future<Output = Result<()>> + Send + 'async_trait>>
+            where
+                'life0: 'async_trait,
+                'life1: 'async_trait,
+                Self: 'async_trait,
+            {
+                Box::pin(async { Err(LekisError::unsupported("read-only")) })
+            }
+        }
+
+        let rt = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(1)
+            .enable_all()
+            .build()
+            .expect("build runtime");
+        let total = 40 * 1024usize;
+        let data: Vec<u8> = (0..total).map(|i| ((i * 31) % 251) as u8).collect();
+        let vfs: Arc<dyn Vfs> = Arc::new(CappedVfs {
+            data: data.clone(),
+            max_read: 4 * 1024,
+        });
+        let path = VfsPath::parse("capped.bin").unwrap();
+
+        // chunk_bytes = 16 KiB，但底层 VFS 每次最多只返回 4 KiB。
+        let mut src = VfsMediaSource::with_cache_config(
+            vfs.clone(),
+            path.clone(),
+            Some(total as u64),
+            rt.handle().clone(),
+            16 * 1024,
+            4,
+        );
+        let mut got = Vec::with_capacity(total);
+        let mut buf = [0u8; 2048];
+        loop {
+            let n = src.read(&mut buf).expect("read capped vfs");
+            if n == 0 {
+                break;
+            }
+            got.extend_from_slice(&buf[..n]);
+        }
+        assert_eq!(got, data);
+
+        // 冷缓存直接 seek 到 10 KiB（对齐起点 0，单次返回仅 0..4 KiB）。
+        let mut cold = VfsMediaSource::with_cache_config(
+            vfs,
+            path,
+            Some(total as u64),
+            rt.handle().clone(),
+            16 * 1024,
+            4,
+        );
+        cold.seek(SeekFrom::Start(10_000)).expect("seek");
+        let mut slice = [0u8; 1024];
+        cold.read_exact(&mut slice).expect("read after seek");
+        assert_eq!(&slice[..], &data[10_000..11_024]);
     }
 }

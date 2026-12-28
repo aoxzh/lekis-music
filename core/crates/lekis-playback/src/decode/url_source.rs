@@ -58,11 +58,14 @@ const USER_AGENT: &str = "Lekis/0.1 (playback)";
 
 /// 一块缓存数据。
 struct CachedChunk {
-    /// 这一块在文件里的起始偏移（`CHUNK_BYTES` 对齐）。
+    /// 这一块在文件里的起始偏移（通常按 `CHUNK_BYTES` 对齐；服务器限长返回时按实际起点存储）。
     start: u64,
     /// 这一块的字节。
     data: Vec<u8>,
 }
+
+/// 跨多次短读累积开头字节进行音频魔数校验的最大长度。
+const HEADER_VALIDATE_BYTES: usize = 512;
 
 /// 后台预取线程的结果。
 struct PrefetchOutput {
@@ -203,6 +206,10 @@ pub struct HttpRangeSource {
     prefetch: Arc<Mutex<Option<PrefetchWorker>>>,
     /// 不可 seek 时的流式响应体。
     stream: Option<Box<dyn Read + Send + Sync>>,
+    /// 跨多次短读累积的流开头字节（用于 HTML/XML/JSON 错误页检测）。
+    header_prefix: Vec<u8>,
+    /// 是否已完成流开头音频载荷校验。
+    header_validated: bool,
     /// 服务端返回的规范化 MIME 类型（小写、去掉 `; charset=...`），供 symphonia 探测与排障使用。
     content_type: Option<String>,
     /// 累计读到的字节数（诊断用）。
@@ -239,6 +246,8 @@ impl HttpRangeSource {
             chunks: VecDeque::new(),
             prefetch: Arc::new(Mutex::new(None)),
             stream: None,
+            header_prefix: Vec::new(),
+            header_validated: false,
             content_type: None,
             bytes_read: 0,
             requests: 0,
@@ -499,6 +508,13 @@ impl HttpRangeSource {
         self.chunks.iter().position(|c| c.start == start)
     }
 
+    /// 找任意一块覆盖 `pos` 的缓存块（兼容服务端返回短于 `CHUNK_BYTES` 的非对齐块）。
+    fn chunk_covering(&self, pos: u64) -> Option<usize> {
+        self.chunks
+            .iter()
+            .position(|c| pos >= c.start && pos < c.start + c.data.len() as u64)
+    }
+
     /// 放入一块缓存，超出上限丢最旧的。
     fn cache_put(&mut self, start: u64, data: Vec<u8>) {
         if let Some(idx) = self.chunk_index(start) {
@@ -510,11 +526,36 @@ impl HttpRangeSource {
         }
     }
 
-    /// 丢掉起点是 `start` 的缓存（块已经耗尽时用）。
-    fn cache_drop(&mut self, start: u64) {
-        if let Some(idx) = self.chunk_index(start) {
-            let _ = self.chunks.remove(idx);
+    /// 跨多次短读累积流开头的最多 [`HEADER_VALIDATE_BYTES`] 字节并校验非音频错误响应体。
+    fn validate_stream_prefix(&mut self, chunk: &[u8], at_eof: bool) -> Result<()> {
+        if self.header_validated {
+            return Ok(());
         }
+        if !chunk.is_empty() && self.header_prefix.len() < HEADER_VALIDATE_BYTES {
+            let take = (HEADER_VALIDATE_BYTES - self.header_prefix.len()).min(chunk.len());
+            self.header_prefix.extend_from_slice(&chunk[..take]);
+        }
+        let finished = at_eof || self.header_prefix.len() >= HEADER_VALIDATE_BYTES;
+        if self.header_prefix.is_empty() {
+            if finished {
+                self.header_validated = true;
+            }
+            return Ok(());
+        }
+        let body = self
+            .header_prefix
+            .strip_prefix(&[0xEF, 0xBB, 0xBF])
+            .unwrap_or(&self.header_prefix);
+        let has_non_ws = body.iter().any(|b| !b.is_ascii_whitespace());
+        if has_non_ws || finished {
+            validate_audio_payload_prefix(&self.header_prefix)?;
+        }
+        if finished {
+            self.header_validated = true;
+            self.header_prefix.clear();
+            self.header_prefix.shrink_to_fit();
+        }
+        Ok(())
     }
 
     /// 可 seek 时的读：按块取数据，块不满就补一次 Range。
@@ -526,28 +567,45 @@ impl HttpRangeSource {
         self.harvest_prefetch();
 
         let want = usize::try_from((len - self.pos).min(buf.len() as u64)).unwrap_or(buf.len());
-        let start = self.pos / CHUNK_BYTES * CHUNK_BYTES;
+        let aligned_start = self.pos / CHUNK_BYTES * CHUNK_BYTES;
 
-        // 缓存命中要求这一块还能覆盖住当前游标（服务器少给字节时旧块会"用完"）。
-        let usable = self.chunk_index(start).filter(|&idx| {
-            let chunk = &self.chunks[idx];
-            self.pos >= chunk.start && self.pos < chunk.start + chunk.data.len() as u64
-        });
-        let idx = match usable {
+        // 先查任意覆盖当前游标的缓存块；未命中时若对齐起点已有更短的块（说明服务端限制单次 206 大小），
+        // 直接从非对齐的 self.pos 请求，避免重复拉同一段短块导致假 EOF。
+        let idx = match self.chunk_covering(self.pos) {
             Some(idx) => idx,
             None => {
-                self.cache_drop(start);
-                let data = match self.await_in_flight_prefetch(start) {
+                let fetch_start = if self.chunk_index(aligned_start).is_some() {
+                    self.pos
+                } else {
+                    aligned_start
+                };
+                let data = match self.await_in_flight_prefetch(fetch_start) {
                     Some(Ok(data)) => data,
-                    Some(Err(_)) | None => self.fetch_chunk(start)?,
+                    Some(Err(_)) | None => self.fetch_chunk(fetch_start)?,
                 };
                 self.bytes_read += data.len() as u64;
-                self.cache_put(start, data);
-                // 刚放进去的块在队尾；长度未知的情况下按起点再查一次。
-                self.chunk_index(start).unwrap_or(0)
+                if self.pos < fetch_start + data.len() as u64 {
+                    self.cache_put(fetch_start, data);
+                    self.chunk_index(fetch_start).unwrap_or(0)
+                } else if fetch_start != self.pos {
+                    // 对齐请求返回的字节数不足以覆盖 self.pos：保留该对齐块，改从 self.pos 直接请求。
+                    if !data.is_empty() {
+                        self.cache_put(fetch_start, data);
+                    }
+                    let direct = self.fetch_chunk(self.pos)?;
+                    self.bytes_read += direct.len() as u64;
+                    if direct.is_empty() {
+                        return Ok(0);
+                    }
+                    self.cache_put(self.pos, direct);
+                    self.chunk_index(self.pos).unwrap_or(0)
+                } else {
+                    return Ok(0);
+                }
             }
         };
 
+        let read_start = self.pos;
         let (chunk_end, copied) = {
             let chunk = &self.chunks[idx];
             let offset = usize::try_from(self.pos - chunk.start).unwrap_or(0);
@@ -556,6 +614,10 @@ impl HttpRangeSource {
             buf[..n].copy_from_slice(&chunk.data[offset..offset + n]);
             (chunk.start + chunk.data.len() as u64, n)
         };
+        if !self.header_validated && read_start == self.header_prefix.len() as u64 {
+            let at_eof = read_start + copied as u64 >= len;
+            self.validate_stream_prefix(&buf[..copied], at_eof)?;
+        }
         self.pos += copied as u64;
         self.maybe_prefetch(chunk_end);
         Ok(copied)
@@ -569,8 +631,8 @@ impl HttpRangeSource {
         if chunk_end >= len || chunk_end.saturating_sub(self.pos) > PREFETCH_MARGIN {
             return;
         }
-        let next_start = chunk_end / CHUNK_BYTES * CHUNK_BYTES;
-        if next_start < chunk_end || next_start >= len || self.chunk_index(next_start).is_some() {
+        let next_start = chunk_end;
+        if next_start >= len || self.chunk_covering(next_start).is_some() {
             return;
         }
         let Ok(mut guard) = self.prefetch.lock() else {
@@ -644,9 +706,7 @@ impl HttpRangeSource {
                 format!("cannot read stream of {safe_url}: {e}"),
             )
         })?;
-        if self.pos == 0 && n > 0 {
-            validate_audio_payload_prefix(&buf[..n])?;
-        }
+        self.validate_stream_prefix(&buf[..n], n == 0)?;
         self.pos += n as u64;
         self.bytes_read += n as u64;
         Ok(n)
@@ -893,7 +953,15 @@ pub fn validate_audio_payload_prefix(prefix: &[u8]) -> Result<()> {
 
     if trimmed[0] == b'{' || trimmed[0] == b'[' {
         let sample = &trimmed[..inspect_len];
-        let looks_text = std::str::from_utf8(sample).is_ok_and(|text| {
+        let valid_text = match std::str::from_utf8(sample) {
+            Ok(text) => Some(text),
+            Err(err) if err.error_len().is_none() && inspect_len < trimmed.len() => {
+                // 仅在 512 字节截断处切开了多字节 UTF-8 字符时回退到有效前缀。
+                std::str::from_utf8(&sample[..err.valid_up_to()]).ok()
+            }
+            Err(_) => None,
+        };
+        let looks_text = valid_text.is_some_and(|text| {
             text.bytes()
                 .all(|b| b == b'\t' || b == b'\n' || b == b'\r' || b >= 0x20)
         });
@@ -1040,6 +1108,8 @@ mod tests {
         required_header: Option<(String, String)>,
         drop_get_requests: usize,
         content_type: Option<String>,
+        /// 若为 `Some(max)`，每个 HTTP 206 Range 响应最多返回 `max` 字节（模拟限流代理/CDN）。
+        max_range_bytes: Option<usize>,
     }
 
     impl Behaviour {
@@ -1053,6 +1123,7 @@ mod tests {
                 required_header: None,
                 drop_get_requests: 0,
                 content_type: None,
+                max_range_bytes: None,
             }
         }
     }
@@ -1252,7 +1323,10 @@ mod tests {
                     )?;
                     return Ok(());
                 }
-                let end = last.min(total - 1) as usize;
+                let mut end = last.min(total - 1) as usize;
+                if let Some(cap) = behaviour.max_range_bytes {
+                    end = end.min(first as usize + cap.saturating_sub(1));
+                }
                 let slice = &behaviour.body[first as usize..=end];
                 write!(
                     stream,
@@ -1645,5 +1719,83 @@ mod tests {
             ErrorCode::Decode
         );
         assert!(validate_audio_transfer_len(100, Some(100)).is_ok());
+    }
+
+    /// Bug #28a：JSON 错误响应体的非 ASCII 多字节 UTF-8 字符恰好跨过 512 字节边界时，
+    /// 切片不能触发无效 UTF-8 而绕过非音频校验。
+    #[test]
+    fn json_payload_with_multibyte_utf8_crossing_512_byte_boundary_is_rejected() {
+        let prefix = br#"{"error":"msg","#;
+        // 填 ASCII 到 511 字节，再放一个 3 字节中文字符跨过 512 字节边界。
+        let mut payload = Vec::from(&prefix[..]);
+        payload.extend_from_slice(br#""pad":""#);
+        while payload.len() < 511 {
+            payload.push(b'a');
+        }
+        payload.extend_from_slice("乐".as_bytes()); // bytes 511..514
+        payload.extend_from_slice(br#""}"#);
+        assert!(payload.len() > 512);
+        let err = validate_audio_payload_prefix(&payload).expect_err("UTF-8 JSON must be rejected");
+        assert_eq!(err.code, ErrorCode::Decode);
+    }
+
+    /// Bug #28a：不可 seek 流式响应被拆成多次 < 9 字节短读时，HTML 错误体仍必须在累积足够前缀后被拒绝。
+    #[test]
+    fn streaming_small_reads_still_reject_html_error_body() {
+        let mut behaviour =
+            Behaviour::new(b"<!DOCTYPE html><html><body>502 Bad Gateway</body></html>".to_vec());
+        behaviour.send_length = false;
+        behaviour.support_range = false;
+        let server = FakeServer::start(behaviour);
+
+        let mut source = open(&server, Vec::new());
+        assert!(!source.is_seekable());
+        let mut tiny = [0u8; 4];
+        let mut saw_err = None;
+        for _ in 0..8 {
+            match source.read(&mut tiny) {
+                Ok(0) => break,
+                Ok(_) => {}
+                Err(e) => {
+                    saw_err = Some(e);
+                    break;
+                }
+            }
+        }
+        let err = saw_err.expect("HTML error payload across 4-byte reads must fail");
+        assert_eq!(err.kind(), ErrorKind::InvalidData);
+    }
+
+    /// Bug #30a：服务器将单次 206 Range 响应上限压到 64 KiB（< 256 KiB CHUNK_BYTES）时，
+    /// 顺序读完整文件及随机 seek 都不得在 64 KiB 处假 EOF。
+    #[test]
+    fn short_range_206_responses_do_not_trigger_premature_eof() {
+        let total = 200 * 1024usize;
+        let body = pattern(total);
+        let mut behaviour = Behaviour::new(body.clone());
+        behaviour.max_range_bytes = Some(64 * 1024);
+        let server = FakeServer::start(behaviour);
+
+        // 1) 顺序完整读取 200 KiB。
+        let mut source = open(&server, Vec::new());
+        let mut got = Vec::with_capacity(total);
+        let mut chunk = [0u8; 8 * 1024];
+        loop {
+            let n = source.read(&mut chunk).expect("ranged read");
+            if n == 0 {
+                break;
+            }
+            got.extend_from_slice(&chunk[..n]);
+        }
+        assert_eq!(got.len(), total);
+        assert_eq!(got, body);
+
+        // 2) 冷缓存直接 seek 到第一个 256 KiB 块内但超过 64 KiB 上限的位置。
+        let mut cold = open(&server, Vec::new());
+        cold.seek(SeekFrom::Start(100_000))
+            .expect("seek past 64 KiB cap");
+        let mut slice = [0u8; 4096];
+        cold.read_exact(&mut slice).expect("read after seek");
+        assert_eq!(&slice[..], &body[100_000..104_096]);
     }
 }

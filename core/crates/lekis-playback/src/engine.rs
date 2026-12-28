@@ -23,7 +23,7 @@ use crate::gapless::AudibleTrack;
 use crate::meter::{AudioLevelMeter, AudioLevels, AudioSpectrum, SpectrumTap};
 use crate::output::{AudioOutput, CpalOutput, OutputDevice, OutputMode};
 use crate::queue::{Queue, ShuffleHint};
-use crate::session::{CpalOutputFactory, OutputFactory, Session};
+use crate::session::{CpalOutputFactory, EvictSessionOutcome, OutputFactory, Session};
 use crate::signal_path::{build_signal_path, SessionSignalInfo, SignalPathInfo};
 use crate::spatial::AudioTap;
 use crate::tempo::TempoControl;
@@ -116,6 +116,26 @@ pub enum EngineCommand {
     },
     /// Discard cached sources and reload the specified track if currently open.
     ReloadSource(TrackId),
+    /// 同步释放指定曲目的所有文件句柄与缓存（并可选从队列中彻底移除），用于删除本地文件前解除 Windows 文件锁。
+    EvictTrack {
+        /// 待驱逐的曲目 ID。
+        track_id: TrackId,
+        /// `true` 表示从播放队列中彻底移除所有出现项；`false` 表示保留队列（存在其他可用源），仅释放当前句柄。
+        remove_from_queue: bool,
+        /// 仅在所有解码/预装文件句柄同步关闭完成后发送是否发生过驱逐的结果。
+        reply: oneshot::Sender<bool>,
+    },
+    /// 按已保存的播放顺序原样恢复队列与精确游标（不重新洗牌），用于启动状态恢复。
+    RestoreQueue {
+        /// 已按播放顺序排列的曲目列表。
+        tracks: Vec<TrackId>,
+        /// 精确起始下标。
+        start: usize,
+        /// 恢复的随机模式标志。
+        shuffle: ShuffleMode,
+        /// 恢复的循环模式标志。
+        repeat: RepeatMode,
+    },
     /// 用一组曲目替换队列并开始播放。
     SetQueue {
         /// 曲目。
@@ -771,6 +791,15 @@ impl State {
         self.spectrum.reset();
     }
 
+    /// 关掉当前会话并额外等待所有打开 `track_id` 的后台预装线程回收（用于删盘前彻底释放 OS 文件句柄）。
+    fn close_session_releasing(&mut self, track_id: TrackId) {
+        if let Some(mut session) = self.session.take() {
+            session.stop_releasing(track_id);
+        }
+        self.meter.reset();
+        self.spectrum.reset();
+    }
+
     /// 处理一条命令（不含 Shutdown）。
     async fn handle(&mut self, cmd: EngineCommand) {
         if self.preview.is_some()
@@ -804,6 +833,195 @@ impl State {
                 self.queued_media = None;
                 if self.snap.track_id == Some(track) {
                     self.reopen_session().await;
+                }
+            }
+            EngineCommand::EvictTrack {
+                track_id,
+                remove_from_queue,
+                reply,
+            } => {
+                self.drain_prefetch();
+                let mut evicted = self.prefetched.iter().any(|(id, _)| *id == track_id);
+                self.invalidate_prefetch();
+                if self
+                    .queued_media
+                    .as_ref()
+                    .is_some_and(|(id, _)| *id == track_id)
+                {
+                    self.queued_media = None;
+                    evicted = true;
+                }
+                if self.queued_next == Some(track_id) {
+                    self.queued_next = None;
+                    evicted = true;
+                }
+
+                if remove_from_queue {
+                    let outcome = self.queue.remove_track(track_id);
+                    if outcome.removed_count > 0 {
+                        self.queue_dirty = true;
+                        evicted = true;
+                    }
+                    let audible_is_target = self
+                        .session
+                        .as_ref()
+                        .is_some_and(|s| s.audible_track().map(|t| t.track_id) == Some(track_id));
+                    if outcome.was_current
+                        || audible_is_target
+                        || self.snap.track_id == Some(track_id)
+                    {
+                        let was_playing = self.snap.state == PlaybackState::Playing;
+                        self.close_session_releasing(track_id);
+                        self.ab_loop_a_ms = None;
+                        self.ab_loop_b_ms = None;
+                        self.snap.ab_loop_a_ms = None;
+                        self.snap.ab_loop_b_ms = None;
+                        self.current_media = None;
+                        self.queued_media = None;
+                        self.queued_next = None;
+                        self.gapless_next_invalidated = false;
+                        self.last_track_generation = 0;
+                        self.last_audible_splice_count = 0;
+                        self.last_decoded_splice_count = 0;
+                        self.snap.position_ms = 0;
+                        evicted = true;
+                        if self.queue.is_empty() {
+                            self.snap.track_id = None;
+                            self.snap.duration_ms = 0;
+                            self.snap.state = PlaybackState::Idle;
+                            self.refresh_queue_fields();
+                            self.record_end(PlaybackEndReason::Cleared);
+                        } else if was_playing {
+                            self.load_current().await;
+                        } else {
+                            self.snap.track_id = self.queue.current();
+                            self.snap.duration_ms = 0;
+                            if self.snap.state != PlaybackState::Idle {
+                                self.snap.state = PlaybackState::Paused;
+                            }
+                            self.refresh_queue_fields();
+                        }
+                    } else {
+                        let mut needs_reopen = self
+                            .current_media
+                            .as_ref()
+                            .is_some_and(|m| m.track_id == track_id);
+                        if let Some(session) = self.session.as_mut() {
+                            match session.evict_track_sync(track_id) {
+                                EvictSessionOutcome::NotHeld => {}
+                                EvictSessionOutcome::ClearedNext => {
+                                    evicted = true;
+                                }
+                                EvictSessionOutcome::HeldByActive => {
+                                    evicted = true;
+                                    needs_reopen = true;
+                                }
+                            }
+                        }
+                        if needs_reopen {
+                            let resume_at = self
+                                .session
+                                .as_ref()
+                                .map(|s| s.position_ms())
+                                .unwrap_or(self.snap.position_ms);
+                            let was_playing = self.snap.state == PlaybackState::Playing;
+                            self.close_session_releasing(track_id);
+                            self.reopen_after_close(resume_at, was_playing).await;
+                        }
+                    }
+                    self.refresh_queue_fields();
+                    self.sync_gapless_next();
+                    self.spawn_prefetch();
+                    self.pump_gapless();
+                } else {
+                    let is_current_audible = self.snap.track_id == Some(track_id)
+                        || self
+                            .current_media
+                            .as_ref()
+                            .is_some_and(|m| m.track_id == track_id)
+                        || self.session.as_ref().is_some_and(|s| {
+                            s.audible_track().map(|t| t.track_id) == Some(track_id)
+                        });
+                    if is_current_audible {
+                        let pos = self
+                            .session
+                            .as_ref()
+                            .map(|s| s.position_ms())
+                            .unwrap_or(self.snap.position_ms);
+                        let had_session = self.session.is_some();
+                        self.close_session_releasing(track_id);
+                        self.current_media = None;
+                        self.queued_media = None;
+                        self.queued_next = None;
+                        self.gapless_next_invalidated = false;
+                        self.last_track_generation = 0;
+                        self.last_audible_splice_count = 0;
+                        self.last_decoded_splice_count = 0;
+                        self.snap.position_ms = pos;
+                        if self.snap.state == PlaybackState::Playing {
+                            self.snap.state = PlaybackState::Paused;
+                        }
+                        if had_session {
+                            evicted = true;
+                        }
+                    } else if let Some(session) = self.session.as_mut() {
+                        match session.evict_track_sync(track_id) {
+                            EvictSessionOutcome::NotHeld => {}
+                            EvictSessionOutcome::ClearedNext => {
+                                evicted = true;
+                            }
+                            EvictSessionOutcome::HeldByActive => {
+                                evicted = true;
+                                let pos = session.position_ms();
+                                self.close_session_releasing(track_id);
+                                self.current_media = None;
+                                self.queued_media = None;
+                                self.queued_next = None;
+                                self.gapless_next_invalidated = false;
+                                self.last_track_generation = 0;
+                                self.last_audible_splice_count = 0;
+                                self.last_decoded_splice_count = 0;
+                                self.snap.position_ms = pos;
+                                if self.snap.state == PlaybackState::Playing {
+                                    self.snap.state = PlaybackState::Paused;
+                                }
+                            }
+                        }
+                    }
+                    self.refresh_queue_fields();
+                }
+                let _ = reply.send(evicted);
+                return;
+            }
+            EngineCommand::RestoreQueue {
+                tracks,
+                start,
+                shuffle,
+                repeat,
+            } => {
+                self.queue_dirty = true;
+                self.queue.restore_ordered(tracks, start, shuffle, repeat);
+                self.invalidate_prefetch();
+                self.snap.position_ms = 0;
+                if self.queue.is_empty() {
+                    self.close_session();
+                    self.ab_loop_a_ms = None;
+                    self.ab_loop_b_ms = None;
+                    self.snap.ab_loop_a_ms = None;
+                    self.snap.ab_loop_b_ms = None;
+                    self.current_media = None;
+                    self.queued_media = None;
+                    self.queued_next = None;
+                    self.gapless_next_invalidated = false;
+                    self.last_track_generation = 0;
+                    self.last_audible_splice_count = 0;
+                    self.last_decoded_splice_count = 0;
+                    self.snap.duration_ms = 0;
+                    self.snap.state = PlaybackState::Ended;
+                    self.refresh_queue_fields();
+                    self.record_end(PlaybackEndReason::Cleared);
+                } else {
+                    self.load_current().await;
                 }
             }
             EngineCommand::SetQueue { tracks, start } => {
@@ -1222,6 +1440,10 @@ impl State {
         }
         let resume_at = self.session.as_ref().map(|s| s.position_ms()).unwrap_or(0);
         let was_playing = self.snap.state == PlaybackState::Playing;
+        self.reopen_after_close(resume_at, was_playing).await;
+    }
+
+    async fn reopen_after_close(&mut self, resume_at: u64, was_playing: bool) {
         self.load_current_with_skip(AutoSkipDirection::None).await;
         if self.session.is_none() {
             return;
@@ -1329,7 +1551,8 @@ impl State {
             }
         } else {
             self.refresh_queue_fields();
-            // 预解析结果可能刚到：收集后交给会话预装。
+            // 若解码侧刚完成无缝拼接前移，立即发起下一首预解析并收割已就绪的预装。
+            self.spawn_prefetch();
             self.drain_prefetch();
             self.pump_gapless();
         }
@@ -1453,13 +1676,16 @@ impl State {
 
     /// 可听曲目变了：只有**自然拼接**才推进队列；seek 重建只同步曲目信息。
     fn handle_audible_boundary(&mut self, track: &AudibleTrack, decoded_splices: u64) {
-        self.ab_loop_a_ms = None;
-        self.ab_loop_b_ms = None;
-        self.snap.ab_loop_a_ms = None;
-        self.snap.ab_loop_b_ms = None;
         let natural = track
             .splice_count
             .saturating_sub(self.last_audible_splice_count);
+        // 仅当真正切到另一首（自然拼接或换曲）时才清除 A-B 复读；同曲 seek（含 A-B 回跳）保留区间。
+        if natural > 0 || self.snap.track_id != Some(track.track_id) {
+            self.ab_loop_a_ms = None;
+            self.ab_loop_b_ms = None;
+            self.snap.ab_loop_a_ms = None;
+            self.snap.ab_loop_b_ms = None;
+        }
         if natural > 0 {
             for _ in 0..natural {
                 self.queue.advance(false);
@@ -1595,6 +1821,7 @@ impl State {
                                     }
                                     Some(
                                         cmd @ (EngineCommand::SetQueue { .. }
+                                        | EngineCommand::RestoreQueue { .. }
                                         | EngineCommand::Next
                                         | EngineCommand::Previous),
                                     ) => {
@@ -1737,6 +1964,7 @@ impl State {
                 match cmd {
                     EngineCommand::Shutdown
                     | EngineCommand::SetQueue { .. }
+                    | EngineCommand::RestoreQueue { .. }
                     | EngineCommand::Next
                     | EngineCommand::Previous => {
                         self.pending.push_front(cmd);
@@ -1890,7 +2118,7 @@ impl State {
             return;
         };
         if self.queued_next == Some(next)
-            || self.snap.track_id == Some(next)
+            || self.current_media.as_ref().map(|m| m.track_id) == Some(next)
             || self.prefetched.iter().any(|(id, _)| *id == next)
         {
             return;
@@ -1938,8 +2166,13 @@ impl State {
         if self.queued_next == Some(next) {
             return;
         }
-        // repeat-one：队列往后看还是当前曲目，直接用当前媒体再预装一份。
-        let media = if Some(next) == self.queue.peek_next_steps(0) {
+        // repeat-one 或相同曲目紧邻：仅当 current_media 本身就是 next 时才直接复用，
+        // 避免双曲 RepeatMode::All / [A, B, A] 在 B 提前拼接后误将 media_B 复用为 A。
+        let media = if self
+            .current_media
+            .as_ref()
+            .is_some_and(|m| m.track_id == next)
+        {
             self.current_media.clone()
         } else {
             self.take_prefetched(next)
@@ -2007,10 +2240,24 @@ impl State {
         }
     }
 
-    /// 队列游标或顺序变化后核对一次：预装的下一首还是不是当前队列的下一首。
+    /// 队列游标或顺序变化后核对一次：预装或已提前拼接的下一首还是不是当前队列的下一首。
     fn sync_gapless_next(&mut self) {
         // 先把解码侧已经拼接的曲目前移，避免把「已经接上的那一首」当成过期预装清掉。
         self.observe_decoded_splices();
+        if let Some(session) = self.session.as_ref() {
+            let decoded_ahead = session
+                .splice_count()
+                .saturating_sub(self.last_audible_splice_count);
+            if decoded_ahead > 0 {
+                let expected = usize::try_from(decoded_ahead)
+                    .ok()
+                    .and_then(|steps| self.queue.peek_next_steps(steps));
+                if session.active_track_id() != expected {
+                    self.invalidate_gapless_next();
+                    return;
+                }
+            }
+        }
         let Some(queued) = self.queued_next else {
             return;
         };
@@ -3717,6 +3964,362 @@ mod tests {
             let _ = engine.send(EngineCommand::Shutdown);
             tokio::time::sleep(Duration::from_millis(40)).await;
             let _ = std::fs::remove_dir_all(&dir);
+        }
+
+        #[tokio::test]
+        async fn evict_track_synchronously_releases_handles_and_updates_queue_states() {
+            let dir = temp_dir("evict-track");
+            let file_a = write_wav(&dir, "a.wav", 8_000, 1, 24_000, 10_000);
+            let file_b = write_wav(&dir, "b.wav", 8_000, 1, 24_000, 8_000);
+            let file_c = write_wav(&dir, "c.wav", 8_000, 1, 24_000, 6_000);
+            let file_d = write_wav(&dir, "d.wav", 8_000, 1, 24_000, 4_000);
+
+            let paths = Arc::new(HashMap::from([
+                (TrackId(1), file_a.clone()),
+                (TrackId(2), file_b.clone()),
+                (TrackId(3), file_c.clone()),
+                (TrackId(4), file_d.clone()),
+            ]));
+            let paths_bg = paths.clone();
+            let (res_tx, mut res_rx) = mpsc::channel::<ResolveRequest>(32);
+            tokio::spawn(async move {
+                while let Some((id, reply)) = res_rx.recv().await {
+                    let res = paths_bg
+                        .get(&id)
+                        .map(|p| media_for(id, p, 3_000))
+                        .ok_or_else(|| LekisError::not_found("missing"));
+                    let _ = reply.send(res);
+                }
+            });
+
+            let output = Arc::new(NullOutputFactory::new(PcmFormat {
+                sample_rate: 8_000,
+                channels: 1,
+            }));
+            let engine = PlaybackEngine::spawn_with_test_output(res_tx, output);
+
+            // 1) Playing [1, 2, 1]: evicting Track 1 removes all occurrences, releases handle, and advances to 2.
+            engine
+                .send(EngineCommand::SetQueue {
+                    tracks: vec![TrackId(1), TrackId(2), TrackId(1)],
+                    start: 0,
+                })
+                .unwrap();
+            wait_for_position(&engine, TrackId(1), 60).await;
+
+            let (tx, rx) = oneshot::channel();
+            engine
+                .send(EngineCommand::EvictTrack {
+                    track_id: TrackId(1),
+                    remove_from_queue: true,
+                    reply: tx,
+                })
+                .unwrap();
+            assert!(rx.await.unwrap(), "Track 1 should report evicted");
+            // Windows 文件锁验证：reply 回来后立刻删盘必须成功。
+            std::fs::remove_file(&file_a).expect("delete file_a immediately after EvictTrack");
+            wait_for_position(&engine, TrackId(2), 40).await;
+            let snap = engine.snapshot();
+            assert_eq!(snap.queue.as_ref(), &[TrackId(2)]);
+            assert_eq!(snap.track_id, Some(TrackId(2)));
+            assert_eq!(snap.state, PlaybackState::Playing);
+
+            // 2) Gapless preloaded next track: add [3, 4], let Track 3 preload, evict Track 3 without stopping Track 2.
+            engine
+                .send(EngineCommand::AddToQueue(vec![TrackId(3), TrackId(4)]))
+                .unwrap();
+            tokio::time::sleep(Duration::from_millis(80)).await;
+            let (tx, rx) = oneshot::channel();
+            engine
+                .send(EngineCommand::EvictTrack {
+                    track_id: TrackId(3),
+                    remove_from_queue: true,
+                    reply: tx,
+                })
+                .unwrap();
+            assert!(rx.await.unwrap(), "preloaded Track 3 should report evicted");
+            std::fs::remove_file(&file_c).expect("delete preloaded file_c immediately");
+            let snap = engine.snapshot();
+            assert_eq!(snap.track_id, Some(TrackId(2)));
+            assert_eq!(snap.state, PlaybackState::Playing);
+            assert_eq!(snap.queue.as_ref(), &[TrackId(2), TrackId(4)]);
+
+            // 3) Paused current track: pause Track 2, evict Track 2 -> advances snap.track_id to 4 without auto-playing.
+            engine.send(EngineCommand::Pause).unwrap();
+            let deadline = Instant::now() + Duration::from_secs(2);
+            while engine.snapshot().state != PlaybackState::Paused && Instant::now() < deadline {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+            let (tx, rx) = oneshot::channel();
+            engine
+                .send(EngineCommand::EvictTrack {
+                    track_id: TrackId(2),
+                    remove_from_queue: true,
+                    reply: tx,
+                })
+                .unwrap();
+            assert!(rx.await.unwrap());
+            std::fs::remove_file(&file_b).expect("delete paused file_b immediately");
+            let snap = engine.snapshot();
+            assert_eq!(snap.track_id, Some(TrackId(4)));
+            assert_eq!(snap.state, PlaybackState::Paused);
+
+            // 4) Resume Track 4, then EvictTrack with remove_from_queue = false (other sources remain).
+            engine.send(EngineCommand::Play).unwrap();
+            wait_for_position(&engine, TrackId(4), 40).await;
+            let (tx, rx) = oneshot::channel();
+            engine
+                .send(EngineCommand::EvictTrack {
+                    track_id: TrackId(4),
+                    remove_from_queue: false,
+                    reply: tx,
+                })
+                .unwrap();
+            assert!(rx.await.unwrap());
+            let snap = engine.snapshot();
+            assert_eq!(snap.queue.as_ref(), &[TrackId(4)]);
+            assert_eq!(snap.track_id, Some(TrackId(4)));
+            // 5) Evict last remaining track with remove_from_queue = true -> Idle + Cleared (no Auto-Continue hijack).
+            let (tx, rx) = oneshot::channel();
+            engine
+                .send(EngineCommand::EvictTrack {
+                    track_id: TrackId(4),
+                    remove_from_queue: true,
+                    reply: tx,
+                })
+                .unwrap();
+            assert!(rx.await.unwrap());
+            std::fs::remove_file(&file_d).expect("delete file_d immediately");
+            let snap = engine.snapshot();
+            let end = engine.end_info().expect("end info recorded");
+            assert_eq!(snap.state, PlaybackState::Idle);
+            assert_eq!(snap.queue_len, 0);
+            assert_eq!(snap.track_id, None);
+            assert_eq!(end.reason, PlaybackEndReason::Cleared);
+
+            let _ = engine.send(EngineCommand::Shutdown);
+            tokio::time::sleep(Duration::from_millis(40)).await;
+            let _ = std::fs::remove_dir_all(&dir);
+        }
+
+        #[tokio::test]
+        async fn restore_queue_preserves_shuffled_order_and_exact_index() {
+            let dir = temp_dir("restore-queue");
+            let wav = write_wav(&dir, "a.wav", 8_000, 1, 16_000, 8_000);
+            let output = Arc::new(NullOutputFactory::new(PcmFormat {
+                sample_rate: 8_000,
+                channels: 1,
+            }));
+            let engine =
+                PlaybackEngine::spawn_with_test_output(wav_resolver(wav.clone(), wav), output);
+
+            let saved = vec![TrackId(4), TrackId(2), TrackId(5), TrackId(1), TrackId(3)];
+            engine
+                .send(EngineCommand::RestoreQueue {
+                    tracks: saved.clone(),
+                    start: 2,
+                    shuffle: ShuffleMode::Random,
+                    repeat: RepeatMode::All,
+                })
+                .unwrap();
+            wait_for_position(&engine, TrackId(5), 40).await;
+
+            let snap = engine.snapshot();
+            assert_eq!(snap.queue.as_ref(), saved.as_slice());
+            assert_eq!(snap.queue_index, Some(2));
+            assert_eq!(snap.track_id, Some(TrackId(5)));
+            assert_eq!(snap.shuffle, ShuffleMode::Random);
+            assert_eq!(snap.repeat, RepeatMode::All);
+
+            let _ = engine.send(EngineCommand::Shutdown);
+            tokio::time::sleep(Duration::from_millis(40)).await;
+            let _ = std::fs::remove_dir_all(&dir);
+        }
+
+        /// Bug #8：A-B 复读到达 B 点跳回 A 后不得在下一个 tick 被 `handle_audible_boundary` 清空，
+        /// 且手动同曲 Seek 也应保留 A-B 复读区间。
+        #[tokio::test]
+        async fn ab_loop_repeats_multiple_times_and_survives_same_track_seek() {
+            let dir = temp_dir("ab-loop-repeat");
+            let wav = write_wav(&dir, "long.wav", 8_000, 1, 32_000, 8_000); // 4.0 s
+            let output = Arc::new(NullOutputFactory::new(PcmFormat {
+                sample_rate: 8_000,
+                channels: 1,
+            }));
+            let engine =
+                PlaybackEngine::spawn_with_test_output(wav_resolver(wav.clone(), wav), output);
+
+            engine
+                .send(EngineCommand::SetQueue {
+                    tracks: vec![TrackId(1)],
+                    start: 0,
+                })
+                .unwrap();
+            wait_for_position(&engine, TrackId(1), 60).await;
+
+            engine
+                .send(EngineCommand::SetAbLoop {
+                    a_ms: Some(150),
+                    b_ms: Some(550),
+                })
+                .unwrap();
+
+            let set_deadline = Instant::now() + Duration::from_secs(2);
+            while engine.snapshot().ab_loop_b_ms != Some(550) && Instant::now() < set_deadline {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+            assert_eq!(engine.snapshot().ab_loop_a_ms, Some(150));
+            assert_eq!(engine.snapshot().ab_loop_b_ms, Some(550));
+
+            // 持续观察直到完成 >= 2 次 A->B 回跳：A-B 区间不得消失，且位置不得越界跑远。
+            let mut loop_backs = 0usize;
+            let mut prev_pos = 0u64;
+            let end = Instant::now() + Duration::from_secs(4);
+            while Instant::now() < end && loop_backs < 2 {
+                let snap = engine.snapshot();
+                assert_eq!(snap.ab_loop_a_ms, Some(150), "A-B loop A must survive");
+                assert_eq!(snap.ab_loop_b_ms, Some(550), "A-B loop B must survive");
+                assert!(
+                    snap.position_ms < 1_000,
+                    "A-B loop must not escape past B (550 ms), got {} ms",
+                    snap.position_ms
+                );
+                if prev_pos >= 250 && snap.position_ms + 80 < prev_pos {
+                    loop_backs += 1;
+                }
+                prev_pos = snap.position_ms;
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+            assert!(
+                loop_backs >= 2,
+                "expected at least 2 A-B loop wrap-arounds, observed {loop_backs}"
+            );
+
+            // 同曲手动 Seek 也必须保留 A-B 复读区间。
+            engine.send(EngineCommand::Seek(250)).unwrap();
+            tokio::time::sleep(Duration::from_millis(300)).await;
+            let snap = engine.snapshot();
+            assert_eq!(snap.ab_loop_a_ms, Some(150));
+            assert_eq!(snap.ab_loop_b_ms, Some(550));
+
+            let _ = engine.send(EngineCommand::Shutdown);
+            tokio::time::sleep(Duration::from_millis(40)).await;
+            let _ = std::fs::remove_dir_all(&dir);
+        }
+
+        /// Bug #9：2 首曲目的 `RepeatMode::All` 队列无缝拼接必须按 `A -> B -> A -> B` 交替播放真实媒体，
+        /// 不得在 B 提前拼接后把 `media_B` 误当 `A` 无限循环。
+        #[tokio::test]
+        async fn two_track_repeat_all_gapless_alternates_media_a_b_a_b() {
+            let dir = temp_dir("two-track-repeat-all");
+            // A 幅值显著高于 B，便于从捕获波形验证第 3 段真的播回了 A 而非重复 B。
+            let a = write_wav(&dir, "a.wav", 8_000, 1, 4_000, 20_000); // 0.5 s, amp ~0.61
+            let b = write_wav(&dir, "b.wav", 8_000, 1, 4_000, 4_000); // 0.5 s, amp ~0.12
+            let output = Arc::new(NullOutputFactory::new(PcmFormat {
+                sample_rate: 8_000,
+                channels: 1,
+            }));
+            let engine = PlaybackEngine::spawn_with_test_output(wav_resolver(a, b), output.clone());
+
+            engine
+                .send(EngineCommand::SetRepeat(RepeatMode::All))
+                .unwrap();
+            engine
+                .send(EngineCommand::SetQueue {
+                    tracks: vec![TrackId(1), TrackId(2)],
+                    start: 0,
+                })
+                .unwrap();
+
+            let mut sequence: Vec<TrackId> = Vec::new();
+            let deadline = Instant::now() + Duration::from_secs(6);
+            while Instant::now() < deadline && sequence.len() < 4 {
+                if let Some(id) = engine.snapshot().track_id {
+                    if sequence.last() != Some(&id) {
+                        sequence.push(id);
+                    }
+                }
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+            // 再播 150 ms 确保第 4 段已进输出捕获。
+            tokio::time::sleep(Duration::from_millis(150)).await;
+            let _ = engine.send(EngineCommand::Shutdown);
+            tokio::time::sleep(Duration::from_millis(40)).await;
+            let captured = output.captured();
+            let _ = std::fs::remove_dir_all(&dir);
+
+            assert_eq!(
+                sequence,
+                vec![TrackId(1), TrackId(2), TrackId(1), TrackId(2)],
+                "expected A -> B -> A -> B sequence"
+            );
+            // 抽样检查第 1 段（A）、第 2 段（B）、第 3 段（A）中段幅值：第 3 段必须回到高幅值 A！
+            let avg_abs = |start: usize, len: usize| -> f32 {
+                let slice = &captured[start.min(captured.len())..(start + len).min(captured.len())];
+                if slice.is_empty() {
+                    return 0.0;
+                }
+                slice.iter().map(|s| s.abs()).sum::<f32>() / slice.len() as f32
+            };
+            let span_start = captured.iter().position(|&s| s.abs() > 0.05).unwrap_or(0);
+            let seg1 = avg_abs(span_start + 1_500, 1_000);
+            let seg2 = avg_abs(span_start + 5_500, 1_000);
+            let seg3 = avg_abs(span_start + 9_500, 1_000);
+            assert!(
+                seg1 > 0.4 && seg2 < 0.25 && seg3 > 0.4,
+                "3rd segment must play media A (~0.6), not repeat B (~0.12): seg1={seg1:.3}, seg2={seg2:.3}, seg3={seg3:.3}"
+            );
+        }
+
+        /// Bug #17：在 2 曲 `RepeatMode::Off` 队列中，当 B 已经提前拼接进 300 ms 缓冲且
+        /// `queued_next == None` 时执行 `RemoveFromQueue(1)`，引擎必须重建会话使删除立刻生效，
+        /// 不得继续播完已被删除的 B。
+        #[tokio::test]
+        async fn remove_already_spliced_next_track_when_queued_next_is_none_honors_edit() {
+            let dir = temp_dir("remove-spliced-next");
+            let a = write_wav(&dir, "a.wav", 8_000, 1, 5_600, 16_000); // 0.7 s
+            let b = write_wav(&dir, "b.wav", 8_000, 1, 8_000, 4_000); // 1.0 s
+            let output = Arc::new(NullOutputFactory::new(PcmFormat {
+                sample_rate: 8_000,
+                channels: 1,
+            }));
+            let engine = PlaybackEngine::spawn_with_test_output(wav_resolver(a, b), output);
+
+            engine
+                .send(EngineCommand::SetQueue {
+                    tracks: vec![TrackId(1), TrackId(2)],
+                    start: 0,
+                })
+                .unwrap();
+            // 等到 Track 1 播到约 450 ms（距结尾 ~250 ms < 300 ms 缓冲，解码器此时已提前拼接 B，
+            // 且 RepeatMode::Off 下 B 之后无曲目，queued_next == None）。
+            wait_for_position(&engine, TrackId(1), 430).await;
+
+            engine.send(EngineCommand::RemoveFromQueue(1)).unwrap();
+
+            let mut saw_track_2 = false;
+            let deadline = Instant::now() + Duration::from_secs(4);
+            while Instant::now() < deadline {
+                let snap = engine.snapshot();
+                if snap.track_id == Some(TrackId(2)) {
+                    saw_track_2 = true;
+                }
+                if snap.state == PlaybackState::Ended {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(15)).await;
+            }
+            let final_snap = engine.snapshot();
+            let _ = engine.send(EngineCommand::Shutdown);
+            tokio::time::sleep(Duration::from_millis(40)).await;
+            let _ = std::fs::remove_dir_all(&dir);
+
+            assert!(
+                !saw_track_2,
+                "deleted Track 2 must never become audible after RemoveFromQueue"
+            );
+            assert_eq!(final_snap.state, PlaybackState::Ended);
+            assert_eq!(final_snap.queue.as_ref(), &[TrackId(1)]);
         }
     }
 }

@@ -372,6 +372,140 @@ impl TempoProcessor {
 
         control.set_effective_speed(last_effective);
     }
+
+    /// 流结尾（EOF）排空内部尚未凑满 WSOLA / 变调窗口的尾部样本，避免末尾 68–120 ms 被截断。
+    pub fn flush(&mut self, out: &mut Vec<f32>, control: &TempoControl) {
+        out.clear();
+        if !self.has_buffered() {
+            return;
+        }
+
+        let target_speed = control.speed();
+        let pitch_semitones = control.pitch_semitones();
+        let pitch_active = pitch_semitones.abs() >= 0.01;
+        let pitch_ratio = if pitch_active {
+            2.0f64.powf(f64::from(pitch_semitones) / 12.0)
+        } else {
+            1.0
+        };
+        let ch = self.channels;
+        let win = self.win_frames;
+        let half = self.half_frames;
+
+        self.wsola_out.clear();
+
+        // 先对剩余满窗数据走完 WSOLA 重叠相加，避免剩余段退化成 1.0×。
+        while self.in_buf.len() / ch >= win {
+            let total_frames = self.in_buf.len() / ch;
+            let avail_delta = (total_frames - win).min(self.search_delta);
+            let best_offset = if self.has_prev && avail_delta > 0 {
+                find_best_offset(&self.in_buf, &self.prev_tail, half, avail_delta, ch)
+            } else {
+                0
+            };
+
+            if self.has_prev {
+                for f in 0..half {
+                    let w = self.hann[f];
+                    let src_idx = (best_offset + f) * ch;
+                    let tail_idx = f * ch;
+                    for c in 0..ch {
+                        self.wsola_out
+                            .push(self.prev_tail[tail_idx + c] + self.in_buf[src_idx + c] * w);
+                    }
+                }
+            } else {
+                for f in 0..half {
+                    let src_idx = (best_offset + f) * ch;
+                    for c in 0..ch {
+                        self.wsola_out.push(self.in_buf[src_idx + c]);
+                    }
+                }
+                self.has_prev = true;
+            }
+
+            for f in 0..half {
+                let w = self.hann[half + f];
+                let src_idx = (best_offset + half + f) * ch;
+                let tail_idx = f * ch;
+                for c in 0..ch {
+                    self.prev_tail[tail_idx + c] = self.in_buf[src_idx + c] * w;
+                }
+            }
+
+            let wsola_speed = f64::from(target_speed) / pitch_ratio;
+            let ideal_step = (half as f64) * wsola_speed + self.frac_advance;
+            let step_frames = (ideal_step.floor() as usize).max(1);
+            self.frac_advance = ideal_step - (step_frames as f64);
+
+            let drain_frames = step_frames.min(total_frames);
+            self.in_buf.drain(..drain_frames * ch);
+        }
+
+        // 排空不足一窗的最后残留与上一段窗口尾巴。
+        let avail_frames = self.in_buf.len() / ch;
+        if self.has_prev {
+            let n = avail_frames.min(half);
+            for f in 0..n {
+                let w = self.hann[f];
+                for c in 0..ch {
+                    let tail = self.prev_tail[f * ch + c];
+                    let cur = self.in_buf[f * ch + c];
+                    self.wsola_out.push(tail + cur * w);
+                }
+            }
+            if n < half {
+                self.wsola_out
+                    .extend_from_slice(&self.prev_tail[n * ch..half * ch]);
+            }
+            if avail_frames > n {
+                self.wsola_out.extend_from_slice(&self.in_buf[n * ch..]);
+            }
+            self.has_prev = false;
+        } else if !self.in_buf.is_empty() {
+            self.wsola_out.extend_from_slice(&self.in_buf);
+        }
+        self.in_buf.clear();
+
+        if pitch_active {
+            self.pitch_buf.extend_from_slice(&self.wsola_out);
+            let total_pitch_frames = self.pitch_buf.len() / ch;
+            if total_pitch_frames > 0 {
+                let limit = total_pitch_frames as f64;
+                while self.pitch_pos < limit {
+                    let idx = (self.pitch_pos.floor() as usize).min(total_pitch_frames - 1);
+                    let frac = (self.pitch_pos - idx as f64) as f32;
+                    let i0 = idx.saturating_sub(1);
+                    let i1 = idx;
+                    let i2 = (idx + 1).min(total_pitch_frames - 1);
+                    let i3 = (idx + 2).min(total_pitch_frames - 1);
+                    for c in 0..ch {
+                        let y0 = self.pitch_buf[i0 * ch + c];
+                        let y1 = self.pitch_buf[i1 * ch + c];
+                        let y2 = self.pitch_buf[i2 * ch + c];
+                        let y3 = self.pitch_buf[i3 * ch + c];
+                        out.push(catmull_rom(y0, y1, y2, y3, frac));
+                    }
+                    self.pitch_pos += pitch_ratio;
+                }
+            }
+            self.pitch_buf.clear();
+            self.pitch_pos = 0.0;
+        } else {
+            if !self.pitch_buf.is_empty() {
+                let start_frame = (self.pitch_pos.floor() as usize).min(self.pitch_buf.len() / ch);
+                out.extend_from_slice(&self.pitch_buf[start_frame * ch..]);
+                self.pitch_buf.clear();
+                self.pitch_pos = 0.0;
+            }
+            out.extend_from_slice(&self.wsola_out);
+        }
+
+        self.prev_tail.fill(0.0);
+        self.silent_frames = 0;
+        self.frac_advance = 0.0;
+        self.wsola_out.clear();
+    }
 }
 
 #[inline]
@@ -560,5 +694,48 @@ mod tests {
             input.len(),
             out.len()
         );
+    }
+
+    /// Bug #30b：不足 WSOLA 缓冲窗口（< 68 ms）的短音频在 EOF 必须通过 `flush()` 完整吐出，
+    /// 不得静默吞掉整段音频或残留内部缓冲。
+    #[test]
+    fn flush_emits_short_clip_and_empties_internal_buffers() {
+        let sr = 48_000u32;
+        let short_clip = sine_wave(sr, 440.0, 0.04, 2); // 40 ms < 67.5 ms window
+
+        // 1.5x speed
+        let ctrl = TempoControl::default();
+        ctrl.set_speed(1.5);
+        let mut proc = TempoProcessor::new(sr, 2);
+        let mut out = Vec::new();
+        proc.process(&short_clip, &mut out, &ctrl);
+        assert!(out.is_empty(), "40ms clip is buffered before flush");
+        assert!(proc.has_buffered());
+
+        let mut flushed = Vec::new();
+        proc.flush(&mut flushed, &ctrl);
+        assert!(
+            !flushed.is_empty(),
+            "flush must emit buffered short clip at 1.5x speed"
+        );
+        assert!(flushed.iter().all(|s| s.is_finite()));
+        assert!(flushed.iter().any(|s| s.abs() > 0.1));
+        assert!(!proc.has_buffered());
+
+        // -6 semitones pitch shift
+        let ctrl_pitch = TempoControl::default();
+        ctrl_pitch.set_pitch_semitones(-6.0);
+        let mut proc_pitch = TempoProcessor::new(sr, 2);
+        let mut out_pitch = Vec::new();
+        proc_pitch.process(&short_clip, &mut out_pitch, &ctrl_pitch);
+        let mut flushed_pitch = Vec::new();
+        proc_pitch.flush(&mut flushed_pitch, &ctrl_pitch);
+        assert!(
+            !flushed_pitch.is_empty(),
+            "flush must emit buffered short clip with pitch shift"
+        );
+        assert!(flushed_pitch.iter().all(|s| s.is_finite()));
+        assert!(flushed_pitch.iter().any(|s| s.abs() > 0.1));
+        assert!(!proc_pitch.has_buffered());
     }
 }

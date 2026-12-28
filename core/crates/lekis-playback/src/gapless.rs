@@ -35,6 +35,8 @@ pub struct AudibleTrack {
     pub format: PcmFormat,
     /// 这一首的第一个样本在环形缓冲时间轴上的位置（设备格式样本数）。
     pub start_sample: u64,
+    /// 该边界对应的起始内容时间（毫秒；自然无缝拼接为 `0`，seek / 交叉淡变中点边界为实际偏移）。
+    pub base_ms: u64,
     /// 单调递增的边界序号（seek 重建边界也会 +1）。
     pub generation: u64,
     /// 到这条边界为止，**已经拼接**过多少次下一首（seek 不会增加）。
@@ -95,6 +97,7 @@ impl TrackTimeline {
                     duration_ms,
                     format,
                     start_sample: 0,
+                    base_ms: 0,
                     generation: 0,
                     splice_count: 0,
                 },
@@ -126,11 +129,13 @@ impl TrackTimeline {
             duration_ms,
             format,
             splice_count,
+            0,
             None,
         )
     }
 
-    /// 附带音源属性与 ReplayGain 的边界登记。
+    /// 附带音源属性、起始内容时间偏移与 ReplayGain 的边界登记。
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn push_boundary_with_meta(
         &self,
         start_sample: u64,
@@ -138,6 +143,7 @@ impl TrackTimeline {
         duration_ms: Option<u64>,
         format: PcmFormat,
         splice_count: u64,
+        base_ms: u64,
         meta: TrackSignalMeta,
     ) -> u64 {
         self.push_boundary_inner(
@@ -146,10 +152,12 @@ impl TrackTimeline {
             duration_ms,
             format,
             splice_count,
+            base_ms,
             Some(meta),
         )
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn push_boundary_inner(
         &self,
         start_sample: u64,
@@ -157,6 +165,7 @@ impl TrackTimeline {
         duration_ms: Option<u64>,
         format: PcmFormat,
         splice_count: u64,
+        base_ms: u64,
         meta: Option<TrackSignalMeta>,
     ) -> u64 {
         let mut inner = self.lock();
@@ -168,6 +177,7 @@ impl TrackTimeline {
                 duration_ms,
                 format,
                 start_sample,
+                base_ms,
                 generation,
                 splice_count,
             },
@@ -186,6 +196,18 @@ impl TrackTimeline {
         duration_ms: Option<u64>,
         format: PcmFormat,
         splice_count: u64,
+    ) -> u64 {
+        self.rebase_at(track_id, duration_ms, format, splice_count, 0)
+    }
+
+    /// 带起始内容时间偏移（毫秒）的时间轴重建，避免后续拼接覆写共享 `base_ms`。
+    pub fn rebase_at(
+        &self,
+        track_id: TrackId,
+        duration_ms: Option<u64>,
+        format: PcmFormat,
+        splice_count: u64,
+        base_ms: u64,
     ) -> u64 {
         let mut inner = self.lock();
         // 尽量保留对应曲目（或当前活跃条目）的信号路径元数据，避免 seek 后丢失 codec 信息。
@@ -208,6 +230,7 @@ impl TrackTimeline {
                 duration_ms,
                 format,
                 start_sample: 0,
+                base_ms,
                 generation,
                 splice_count,
             },
@@ -348,5 +371,25 @@ mod tests {
         assert_eq!(timeline.audible(150).unwrap().track_id, track(2));
         assert_eq!(timeline.audible(250).unwrap().track_id, track(3));
         assert_eq!(timeline.audible(250).unwrap().splice_count, 2);
+    }
+
+    /// Bug #17：seek 到 Track A 末尾后立刻发生无缝拼接推入 Track B，
+    /// Track A 的 `base_ms` 不得被 Track B 的 `0` 覆写。
+    #[test]
+    fn per_track_base_ms_survives_immediate_splice_before_audible_observation() {
+        let timeline = TrackTimeline::new(track(1), Some(180_000), fmt());
+        let seek_gen = timeline.rebase_at(track(1), Some(180_000), fmt(), 0, 179_900);
+        // 解码线程几乎立刻拼接 Track 2（base_ms = 0）。
+        let splice_gen = timeline.push_boundary(9_600, track(2), Some(200_000), fmt(), 1);
+        // 在 Track 1 仍可听期间，audible 必须保留 179_900 ms，绝不能跳回 0。
+        let before = timeline.audible(1_000).unwrap();
+        assert_eq!(before.track_id, track(1));
+        assert_eq!(before.generation, seek_gen);
+        assert_eq!(before.base_ms, 179_900);
+        // 到达拼接样本后，Track 2 的 base_ms 才是 0。
+        let after = timeline.audible(9_600).unwrap();
+        assert_eq!(after.track_id, track(2));
+        assert_eq!(after.generation, splice_gen);
+        assert_eq!(after.base_ms, 0);
     }
 }

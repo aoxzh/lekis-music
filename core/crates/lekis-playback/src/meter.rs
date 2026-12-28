@@ -25,6 +25,18 @@ const SPECTRUM_MIN_HZ: f32 = 20.0;
 /// 频谱显示最高频率（Hz）。
 const SPECTRUM_MAX_HZ: f32 = 20_000.0;
 
+/// 比特完美原生 `i32` 样本流在实时电平表 / FFT 频谱中的解释方式。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum NativeMeterMode {
+    /// 左对齐有符号 32 位整数 PCM（`Int16` / `Int24` / `Int32`）。
+    #[default]
+    Int32,
+    /// 样本位模式实际为 `f32::to_bits() as i32`（`NativeSampleFormat::Float32`）。
+    Float32Bits,
+    /// DSD over PCM（DoP，含 `0x05`/`0xFA` 标记字节，非线性 PCM，跳过观测并复位静音）。
+    SkipDop,
+}
+
 /// 左右声道归一化 RMS 电平（范围 `0.0..=1.0`）。
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct AudioLevels {
@@ -143,6 +155,48 @@ impl AudioLevelMeter {
             let left = ((sum_l * inv).sqrt() as f32).clamp(0.0, 1.0);
             let right = ((sum_r * inv).sqrt() as f32).clamp(0.0, 1.0);
             self.store(left, right);
+        }
+    }
+
+    /// 只读观测以 `f32::to_bits() as i32` 形式存储在 `i32` 槽位中的原生浮点样本块，绝不修改原位模式。
+    pub fn observe_f32_bits(&self, samples: &[i32], channels: u16) {
+        let ch = usize::from(channels.max(1));
+        let frames = samples.len() / ch;
+        if frames == 0 {
+            self.reset();
+            return;
+        }
+        let (mut sum_l, mut sum_r) = (0.0f64, 0.0f64);
+        if ch == 1 {
+            for &raw in &samples[..frames] {
+                let s = f32::from_bits(raw as u32);
+                let v = if s.is_finite() { f64::from(s) } else { 0.0 };
+                sum_l += v * v;
+            }
+            let rms = ((sum_l / frames as f64).sqrt() as f32).clamp(0.0, 1.0);
+            self.store(rms, rms);
+        } else {
+            for frame in samples.chunks_exact(ch) {
+                let sl = f32::from_bits(frame[0] as u32);
+                let sr = f32::from_bits(frame[1] as u32);
+                let l = if sl.is_finite() { f64::from(sl) } else { 0.0 };
+                let r = if sr.is_finite() { f64::from(sr) } else { 0.0 };
+                sum_l += l * l;
+                sum_r += r * r;
+            }
+            let inv = 1.0 / frames as f64;
+            let left = ((sum_l * inv).sqrt() as f32).clamp(0.0, 1.0);
+            let right = ((sum_r * inv).sqrt() as f32).clamp(0.0, 1.0);
+            self.store(left, right);
+        }
+    }
+
+    /// 按 [`NativeMeterMode`] 分发比特完美原生 `i32` 样本观测（`Int32` / `Float32Bits` / `SkipDop`）。
+    pub fn observe_native_i32(&self, samples: &[i32], channels: u16, mode: NativeMeterMode) {
+        match mode {
+            NativeMeterMode::Int32 => self.observe_i32(samples, channels),
+            NativeMeterMode::Float32Bits => self.observe_f32_bits(samples, channels),
+            NativeMeterMode::SkipDop => self.reset(),
         }
     }
 
@@ -284,6 +338,53 @@ impl SpectrumTap {
             }
         }
         self.write_pos.store(pos, Ordering::Release);
+    }
+
+    /// 实时回调线程：只读观测以 `f32::to_bits() as i32` 存储的原生浮点样本（无锁、无分配）。
+    pub fn observe_f32_bits(&self, samples: &[i32], channels: u16, sample_rate: u32) {
+        let ch = usize::from(channels.max(1));
+        let frames = samples.len() / ch;
+        if frames == 0 {
+            return;
+        }
+        if sample_rate > 0 {
+            self.sample_rate.store(sample_rate, Ordering::Relaxed);
+        }
+        let mut pos = self.write_pos.load(Ordering::Relaxed);
+        const MASK: usize = SPECTRUM_FFT_SIZE - 1;
+        if ch == 1 {
+            for &raw in &samples[..frames] {
+                let s = f32::from_bits(raw as u32);
+                let v = if s.is_finite() { s } else { 0.0 };
+                self.ring[pos & MASK].store(v.to_bits(), Ordering::Relaxed);
+                pos = pos.wrapping_add(1);
+            }
+        } else {
+            for frame in samples.chunks_exact(ch) {
+                let l = f32::from_bits(frame[0] as u32);
+                let r = f32::from_bits(frame[1] as u32);
+                let m = 0.5 * (l + r);
+                let v = if m.is_finite() { m } else { 0.0 };
+                self.ring[pos & MASK].store(v.to_bits(), Ordering::Relaxed);
+                pos = pos.wrapping_add(1);
+            }
+        }
+        self.write_pos.store(pos, Ordering::Release);
+    }
+
+    /// 按 [`NativeMeterMode`] 分发比特完美原生 `i32` 频谱观测（`Int32` / `Float32Bits` / `SkipDop`）。
+    pub fn observe_native_i32(
+        &self,
+        samples: &[i32],
+        channels: u16,
+        sample_rate: u32,
+        mode: NativeMeterMode,
+    ) {
+        match mode {
+            NativeMeterMode::Int32 => self.observe_i32(samples, channels, sample_rate),
+            NativeMeterMode::Float32Bits => self.observe_f32_bits(samples, channels, sample_rate),
+            NativeMeterMode::SkipDop => self.reset(),
+        }
     }
 
     /// 清空采样环和频谱快照（暂停 / 停止 / flush 时调用，无锁）。
@@ -452,5 +553,82 @@ mod tests {
         tap.reset();
         let cleared = tap.read_spectrum();
         assert!(cleared.bands.iter().all(|&v| v == 0.0));
+    }
+
+    /// Bug #30c：比特完美独占模式下的 `Float32Bits`（如 MP3/AAC/Opus/Float WAV）与
+    /// `SkipDop`（DSD DoP）不得把浮点位模式或 `0x05`/`0xFA` 标记当成有符号 `i32` 整数 PCM。
+    #[test]
+    fn native_float32_bits_and_dop_meter_modes_avoid_garbage() {
+        let meter = AudioLevelMeter::new();
+        let tap = SpectrumTap::new();
+        let sr = 48_000u32;
+
+        // 1) Float32Bits 近静音 ±1e-4f32：若误当 i32 会算出 ~0.44 满屏噪声；正确模式应接近 1e-4。
+        let near_silent: Vec<i32> = (0..1024)
+            .flat_map(|i| {
+                let v = if i % 2 == 0 { 1e-4f32 } else { -1e-4f32 };
+                let bits = v.to_bits() as i32;
+                [bits, bits]
+            })
+            .collect();
+        meter.observe_native_i32(&near_silent, 2, NativeMeterMode::Float32Bits);
+        let quiet = meter.read();
+        assert!(
+            quiet.left < 0.001 && quiet.right < 0.001,
+            "near-silent Float32Bits must not peg VU meter: {quiet:?}"
+        );
+
+        // 2) Float32Bits 1 kHz 正弦：VU 与 FFT 频谱必须准确识别幅值与峰值频带。
+        let frames = 4_096usize;
+        let mut sine_bits = Vec::with_capacity(frames * 2);
+        for i in 0..frames {
+            let s = (2.0 * std::f32::consts::PI * 1_000.0 * i as f32 / sr as f32).sin() * 0.8;
+            let bits = s.to_bits() as i32;
+            sine_bits.push(bits);
+            sine_bits.push(bits);
+        }
+        meter.observe_native_i32(&sine_bits, 2, NativeMeterMode::Float32Bits);
+        let levels = meter.read();
+        let expected_rms = 0.8 / std::f32::consts::SQRT_2;
+        assert!((levels.left - expected_rms).abs() < 0.02);
+        assert!((levels.right - expected_rms).abs() < 0.02);
+
+        tap.observe_native_i32(&sine_bits, 2, sr, NativeMeterMode::Float32Bits);
+        let spec = tap.read_spectrum();
+        let (peak_idx, &peak_val) = spec
+            .bands
+            .iter()
+            .enumerate()
+            .max_by(|a, b| a.1.total_cmp(b.1))
+            .unwrap();
+        let expected_idx = (0.5663 * SPECTRUM_BANDS as f32).round() as usize;
+        assert!(
+            peak_idx.abs_diff(expected_idx) <= 2 && peak_val > 0.7,
+            "Float32Bits 1kHz peak expected ~{expected_idx}, got {peak_idx} ({peak_val})"
+        );
+
+        // 3) SkipDop：DoP 0x05/0xFA 帧通过 RingSource<i32> 必须保持输出位完全不变，同时 VU/FFT 清零。
+        let dop_frames: Vec<i32> = (0..128)
+            .flat_map(|i| {
+                let marker: u32 = if i % 2 == 0 { 0x05 } else { 0xFA };
+                let word = ((marker << 24) | 0x00AA_5500) as i32;
+                [word, word]
+            })
+            .collect();
+        let meter_arc = Arc::new(meter);
+        let tap_arc = Arc::new(tap);
+        let (mut writer, mut source, _progress) =
+            crate::output::ring_source::ring_buffer_of::<i32>(2048, 2);
+        source = source
+            .with_sample_rate(176_400)
+            .with_native_meter_mode(NativeMeterMode::SkipDop)
+            .with_meter(meter_arc.clone())
+            .with_spectrum(tap_arc.clone());
+        assert_eq!(writer.push(&dop_frames), dop_frames.len());
+        let mut out = vec![0i32; dop_frames.len()];
+        assert_eq!(source.fill_samples(&mut out), dop_frames.len());
+        assert_eq!(out, dop_frames, "DoP samples must remain bit-exact");
+        assert_eq!(meter_arc.read(), AudioLevels::default());
+        assert!(tap_arc.read_spectrum().bands.iter().all(|&b| b == 0.0));
     }
 }

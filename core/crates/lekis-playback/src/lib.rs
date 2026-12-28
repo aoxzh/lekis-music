@@ -60,12 +60,14 @@ pub use eq::{
 };
 pub use gapless::{AudibleTrack, TrackTimeline};
 pub use mech_sfx::{synthesize_mech_sound, MechSoundKind, MechSoundPlayer, MECH_SAMPLE_RATE};
-pub use meter::{AudioLevelMeter, AudioLevels, AudioSpectrum, SpectrumTap, SPECTRUM_BANDS};
+pub use meter::{
+    AudioLevelMeter, AudioLevels, AudioSpectrum, NativeMeterMode, SpectrumTap, SPECTRUM_BANDS,
+};
 pub use output::{
     AudioOutput, CpalOutput, NativePacking, NativePlan, NativeSampleSource, OutputDevice,
     OutputMode, SampleSource,
 };
-pub use queue::Queue;
+pub use queue::{Queue, RemoveTrackOutcome};
 pub use resample::FormatConverter;
 pub use session::{CpalOutputFactory, OutputFactory, Session};
 pub use signal_path::{codec_display_name, output_mode_str, SignalPathInfo};

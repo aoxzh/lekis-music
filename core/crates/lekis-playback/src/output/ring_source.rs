@@ -14,7 +14,7 @@
 //! ```
 
 use crate::dsp::{FadeControl, FadeRamp, DEFAULT_FADE_MS};
-use crate::meter::{AudioLevelMeter, SpectrumTap};
+use crate::meter::{AudioLevelMeter, NativeMeterMode, SpectrumTap};
 use crate::output::{NativeSampleSource, SampleSource};
 use ringbuf::traits::{Consumer, Observer, Producer, Split};
 use ringbuf::{HeapCons, HeapProd, HeapRb};
@@ -43,9 +43,20 @@ impl<T: Copy> RingSourceWriter<T> {
     ///
     /// `stop` 变 `true` 时立即返回已写入的数量，保证停止命令不会卡住解码线程。
     pub fn push_blocking(&mut self, samples: &[T], stop: &AtomicBool) -> usize {
+        self.push_blocking_until(samples, stop, || false)
+    }
+
+    /// 与 [`Self::push_blocking`] 相同，但在 `abort()` 返回 `true` 时也会提前返回已写入数量
+    /// （例如暂停状态下收到新的 `Seek` 命令，避免解码线程卡死在满缓冲写入里无法响应跳转）。
+    pub fn push_blocking_until(
+        &mut self,
+        samples: &[T],
+        stop: &AtomicBool,
+        mut abort: impl FnMut() -> bool,
+    ) -> usize {
         let mut written = 0;
         while written < samples.len() {
-            if stop.load(Ordering::Relaxed) {
+            if stop.load(Ordering::Relaxed) || abort() {
                 break;
             }
             written += self.prod.push_slice(&samples[written..]);
@@ -157,6 +168,11 @@ impl RingProgress {
         }
     }
 
+    /// 检查指定的清空握手序号是否已被消费者确认。
+    pub fn is_flush_acked(&self, seq: u64) -> bool {
+        self.flush_ack.load(Ordering::Acquire) >= seq
+    }
+
     fn on_flushed(&self, seq: u64) {
         self.flush_ack.store(seq, Ordering::Release);
     }
@@ -186,6 +202,8 @@ pub struct RingSource<T = f32> {
     meter: Option<Arc<AudioLevelMeter>>,
     /// 可选的无锁 FFT 频谱采集器（只读观测，不改写样本）。
     spectrum: Option<Arc<SpectrumTap>>,
+    /// 比特完美 `i32` 链路的电平表/频谱观测模式（共享 `f32` 链路忽略）。
+    native_meter_mode: NativeMeterMode,
 }
 
 /// 输出回调侧的淡入淡出状态（包络 + 跨线程目标）。
@@ -215,27 +233,60 @@ impl FadeSamples for i32 {
 
 /// 实时电平表与频谱采集只读观测特征：共享 `f32` 与比特完美 `i32` 均不改写样本。
 trait MeterSamples: Sized {
-    fn observe_meter(samples: &[Self], meter: &AudioLevelMeter, channels: u16);
-    fn observe_spectrum(samples: &[Self], spectrum: &SpectrumTap, channels: u16, sample_rate: u32);
+    fn observe_meter(
+        samples: &[Self],
+        meter: &AudioLevelMeter,
+        channels: u16,
+        mode: NativeMeterMode,
+    );
+    fn observe_spectrum(
+        samples: &[Self],
+        spectrum: &SpectrumTap,
+        channels: u16,
+        sample_rate: u32,
+        mode: NativeMeterMode,
+    );
 }
 
 impl MeterSamples for f32 {
-    fn observe_meter(samples: &[Self], meter: &AudioLevelMeter, channels: u16) {
+    fn observe_meter(
+        samples: &[Self],
+        meter: &AudioLevelMeter,
+        channels: u16,
+        _mode: NativeMeterMode,
+    ) {
         meter.observe_f32(samples, channels);
     }
 
-    fn observe_spectrum(samples: &[Self], spectrum: &SpectrumTap, channels: u16, sample_rate: u32) {
+    fn observe_spectrum(
+        samples: &[Self],
+        spectrum: &SpectrumTap,
+        channels: u16,
+        sample_rate: u32,
+        _mode: NativeMeterMode,
+    ) {
         spectrum.observe_f32(samples, channels, sample_rate);
     }
 }
 
 impl MeterSamples for i32 {
-    fn observe_meter(samples: &[Self], meter: &AudioLevelMeter, channels: u16) {
-        meter.observe_i32(samples, channels);
+    fn observe_meter(
+        samples: &[Self],
+        meter: &AudioLevelMeter,
+        channels: u16,
+        mode: NativeMeterMode,
+    ) {
+        meter.observe_native_i32(samples, channels, mode);
     }
 
-    fn observe_spectrum(samples: &[Self], spectrum: &SpectrumTap, channels: u16, sample_rate: u32) {
-        spectrum.observe_i32(samples, channels, sample_rate);
+    fn observe_spectrum(
+        samples: &[Self],
+        spectrum: &SpectrumTap,
+        channels: u16,
+        sample_rate: u32,
+        mode: NativeMeterMode,
+    ) {
+        spectrum.observe_native_i32(samples, channels, sample_rate, mode);
     }
 }
 
@@ -267,6 +318,12 @@ impl<T: Copy + Default + FadeSamples + MeterSamples> RingSource<T> {
     /// 设置输出设备采样率（用于播放原点记录与频谱横轴换算）。
     pub fn with_sample_rate(mut self, sample_rate: u32) -> Self {
         self.sample_rate = sample_rate;
+        self
+    }
+
+    /// 设置比特完美 `i32` 链路电平表与频谱的样本解释方式（`Int32` / `Float32Bits` / `SkipDop`）。
+    pub fn with_native_meter_mode(mut self, mode: NativeMeterMode) -> Self {
+        self.native_meter_mode = mode;
         self
     }
 
@@ -327,14 +384,20 @@ impl<T: Copy + Default + FadeSamples + MeterSamples> RingSource<T> {
         }
         if let Some(meter) = self.meter.as_ref() {
             if n > 0 {
-                T::observe_meter(&out[..n], meter, self.channels);
+                T::observe_meter(&out[..n], meter, self.channels, self.native_meter_mode);
             } else {
                 meter.reset();
             }
         }
         if let Some(spectrum) = self.spectrum.as_ref() {
             if n > 0 {
-                T::observe_spectrum(&out[..n], spectrum, self.channels, self.sample_rate);
+                T::observe_spectrum(
+                    &out[..n],
+                    spectrum,
+                    self.channels,
+                    self.sample_rate,
+                    self.native_meter_mode,
+                );
             } else {
                 spectrum.reset();
             }
@@ -422,6 +485,7 @@ pub fn ring_buffer_of<T: Copy>(
             fade: None,
             meter: None,
             spectrum: None,
+            native_meter_mode: NativeMeterMode::Int32,
         },
         progress,
     )

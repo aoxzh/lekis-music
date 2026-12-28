@@ -44,7 +44,7 @@ use crate::dsp::{
 };
 use crate::eq::{EqControl, ParametricEq};
 use crate::gapless::{AudibleTrack, TrackSignalMeta, TrackTimeline};
-use crate::meter::{AudioLevelMeter, SpectrumTap};
+use crate::meter::{AudioLevelMeter, NativeMeterMode, SpectrumTap};
 use crate::output::bitperfect::{choose_decode_path, DecodePath, NativePlan};
 use crate::output::ring_source::{
     ring_buffer_faded, ring_buffer_of, RingProgress, RingSourceWriter,
@@ -58,7 +58,7 @@ use crate::MediaSource;
 use lekis_types::{AudioProps, LekisError, Result, TrackId};
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tokio::runtime::Handle;
 use tokio::sync::oneshot;
@@ -129,6 +129,26 @@ const SPATIAL_LEAD_SILENCE_MS: u64 = 240;
 /// 解码线程等待缓冲腾地方时的轮询间隔。
 const PUMP_INTERVAL: Duration = Duration::from_millis(3);
 
+/// 同步驱逐某曲目预装句柄时解码线程的反馈。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum EvictWorkerOutcome {
+    /// 曲目正处于活跃解码或交叉淡变中，需要引擎关闭/重建会话以释放句柄。
+    HeldByActive,
+    /// 曲目未占用活跃解码器，所有预装及后台预装线程均已同步释放。
+    Cleared { evicted: bool },
+}
+
+/// [`Session::evict_track_sync`] 的结果。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum EvictSessionOutcome {
+    /// 该曲目未在当前会话中打开。
+    NotHeld,
+    /// 该曲目仅作为预装下一首打开，已同步释放且未打断当前播放。
+    ClearedNext,
+    /// 该曲目处于活跃/交叉淡变状态（或解码线程繁忙超时），调用方需关闭/重建会话。
+    HeldByActive,
+}
+
 /// 发给解码线程的命令。
 enum WorkerCmd {
     /// 跳转到指定毫秒并清空缓冲里的旧样本。
@@ -145,6 +165,11 @@ enum WorkerCmd {
     },
     /// 取消预装（队列被编辑、关闭无缝播放、手动切歌）。
     ClearNext,
+    /// 同步检查并释放指定曲目的预装解码器及后台预装线程（Windows 删文件前避免句柄锁定）。
+    EvictNext {
+        track_id: TrackId,
+        ack: Sender<EvictWorkerOutcome>,
+    },
     /// 立即结束解码线程。
     Stop,
 }
@@ -156,8 +181,6 @@ struct WorkerCtx<T = f32> {
     stop: Arc<AtomicBool>,
     /// 音量（f32 的位模式，实时线程/解码线程只读）。
     volume: Arc<AtomicU32>,
-    /// seek 之后的播放位置基准（毫秒）。
-    base_ms: Arc<AtomicU64>,
     /// 解码器已到达流结尾。
     eof: Arc<AtomicBool>,
     /// 曲目边界时间轴（PLY-01）。
@@ -166,6 +189,12 @@ struct WorkerCtx<T = f32> {
     splices: Arc<AtomicU64>,
     /// 引擎侧的预装序号。
     next_token: Arc<AtomicU64>,
+    /// 每次投递 `WorkerCmd::Seek` 时递增，用于打断暂停态下的满缓冲 `push_blocking`。
+    seek_epoch: Arc<AtomicU64>,
+    /// 解码线程最近处理过的 `seek_epoch`。
+    seen_seek_epoch: u64,
+    /// 停机时需要同步 join 对应预装线程的曲目 ID（仅在磁盘删除驱逐时设置）。
+    releasing_track: Arc<Mutex<Option<TrackId>>>,
 }
 
 /// 引擎侧交给解码线程的链路配置。
@@ -201,7 +230,6 @@ pub struct Session {
     progress: RingProgress,
     stop: Arc<AtomicBool>,
     volume: Arc<AtomicU32>,
-    base_ms: Arc<AtomicU64>,
     eof: Arc<AtomicBool>,
     commands: Sender<WorkerCmd>,
     thread: Option<std::thread::JoinHandle<()>>,
@@ -218,6 +246,10 @@ pub struct Session {
     splices: Arc<AtomicU64>,
     /// 预装下一首的序号（取消 / 替换时递增）。
     next_token: Arc<AtomicU64>,
+    /// 投递 seek 时递增，打断暂停态下的满缓冲写入等待。
+    seek_epoch: Arc<AtomicU64>,
+    /// 停机时需要同步 join 对应预装线程的曲目 ID。
+    releasing_track: Arc<Mutex<Option<TrackId>>>,
     /// 是否真的走了 WASAPI 独占比特完美链路（而不是降级后的共享链路）。
     native_bit_perfect: bool,
     /// 当前独占流是否启用了 DoP（DSD over PCM）。
@@ -460,9 +492,10 @@ impl Session {
         let stop = Arc::new(AtomicBool::new(false));
         let volume_atom = Arc::new(AtomicU32::new(volume.clamp(0.0, 1.0).to_bits()));
         let eof = Arc::new(AtomicBool::new(false));
-        let base_ms = Arc::new(AtomicU64::new(0));
         let splices = Arc::new(AtomicU64::new(0));
         let next_token = Arc::new(AtomicU64::new(0));
+        let seek_epoch = Arc::new(AtomicU64::new(0));
+        let releasing_track = Arc::new(Mutex::new(None));
         let gain_linear = media.gain_db.map(db_to_linear).unwrap_or(1.0);
 
         // 解码线程先把「打开解码器」做完再回报格式，这样引擎能按真实格式建缓冲和输出流。
@@ -483,10 +516,11 @@ impl Session {
         let thread_media = media.clone();
         let t_stop = stop.clone();
         let t_volume = volume_atom.clone();
-        let t_base = base_ms.clone();
         let t_eof = eof.clone();
         let t_splices = splices.clone();
         let t_next_token = next_token.clone();
+        let t_seek_epoch = seek_epoch.clone();
+        let t_releasing_track = releasing_track.clone();
         let t_eq = eq.clone();
         let t_crossfade = crossfade.clone();
         let t_tempo = tempo.clone();
@@ -528,11 +562,13 @@ impl Session {
                             progress,
                             stop: t_stop,
                             volume: t_volume,
-                            base_ms: t_base,
                             eof: t_eof,
                             timeline,
                             splices: t_splices,
                             next_token: t_next_token,
+                            seek_epoch: t_seek_epoch,
+                            seen_seek_epoch: 0,
+                            releasing_track: t_releasing_track,
                         };
                         let converter = match FormatConverter::new(format, device_format) {
                             Ok(converter) => converter,
@@ -600,11 +636,13 @@ impl Session {
                             progress,
                             stop: t_stop,
                             volume: t_volume,
-                            base_ms: t_base,
                             eof: t_eof,
                             timeline,
                             splices: t_splices,
                             next_token: t_next_token,
+                            seek_epoch: t_seek_epoch,
+                            seen_seek_epoch: 0,
+                            releasing_track: t_releasing_track,
                         };
                         decode_loop_native(
                             NativeActiveTrack {
@@ -869,7 +907,6 @@ impl Session {
             progress,
             stop,
             volume: volume_atom,
-            base_ms,
             eof,
             commands: cmd_tx,
             thread: Some(join),
@@ -880,6 +917,8 @@ impl Session {
             timeline,
             splices,
             next_token,
+            seek_epoch,
+            releasing_track,
             native_bit_perfect,
             is_dop: active_is_dop,
             output_mode: actual_mode,
@@ -967,7 +1006,7 @@ impl Session {
     /// 上一首尾巴不算下一首的时间）。
     pub fn position_ms(&self) -> u64 {
         let track = self.audible_track();
-        let base = self.base_ms.load(Ordering::Acquire);
+        let base = track.as_ref().map(|t| t.base_ms).unwrap_or(0);
         if self.samples_per_ms <= 0.0 {
             return base;
         }
@@ -1046,6 +1085,41 @@ impl Session {
         let _ = self.commands.send(WorkerCmd::ClearNext);
     }
 
+    /// 同步驱逐指定曲目的预装解码器与后台预装线程（用于磁盘删除前释放 OS 文件句柄）。
+    pub(crate) fn evict_track_sync(&mut self, track_id: TrackId) -> EvictSessionOutcome {
+        if self.audible_track().map(|t| t.track_id) == Some(track_id)
+            || self.active_track_id() == Some(track_id)
+        {
+            return EvictSessionOutcome::HeldByActive;
+        }
+        let (ack_tx, ack_rx) = mpsc::channel();
+        if self
+            .commands
+            .send(WorkerCmd::EvictNext {
+                track_id,
+                ack: ack_tx,
+            })
+            .is_err()
+        {
+            return EvictSessionOutcome::NotHeld;
+        }
+        match ack_rx.recv_timeout(Duration::from_millis(150)) {
+            Ok(EvictWorkerOutcome::HeldByActive) => EvictSessionOutcome::HeldByActive,
+            Ok(EvictWorkerOutcome::Cleared { evicted: true }) => EvictSessionOutcome::ClearedNext,
+            Ok(EvictWorkerOutcome::Cleared { evicted: false }) => EvictSessionOutcome::NotHeld,
+            Err(mpsc::RecvTimeoutError::Timeout) => EvictSessionOutcome::HeldByActive,
+            Err(mpsc::RecvTimeoutError::Disconnected) => EvictSessionOutcome::NotHeld,
+        }
+    }
+
+    /// 停机并额外确保所有正在打开 `track_id` 的后台预装线程都被 join 回收后再返回。
+    pub(crate) fn stop_releasing(&mut self, track_id: TrackId) {
+        if let Ok(mut guard) = self.releasing_track.lock() {
+            *guard = Some(track_id);
+        }
+        self.stop();
+    }
+
     /// 跳转到指定位置。真正的解码器 seek 在解码线程上做，这里只投递命令。
     ///
     /// 共享模式先让输出回调把 20 ms 淡出走完，再投递 seek；flush 会把包络重置到
@@ -1060,6 +1134,7 @@ impl Session {
         } else if !self.paused {
             self.fade_out_and_wait();
         }
+        self.seek_epoch.fetch_add(1, Ordering::AcqRel);
         let result = self
             .commands
             .send(WorkerCmd::Seek(position_ms))
@@ -1339,7 +1414,16 @@ fn setup_native_output(
         buffer_capacity(plan.format, BUFFER_MS),
         plan.format.channels,
     );
-    source = source.with_sample_rate(plan.format.sample_rate);
+    let meter_mode = if use_dop {
+        NativeMeterMode::SkipDop
+    } else if native == NativeSampleFormat::Float32 {
+        NativeMeterMode::Float32Bits
+    } else {
+        NativeMeterMode::Int32
+    };
+    source = source
+        .with_sample_rate(plan.format.sample_rate)
+        .with_native_meter_mode(meter_mode);
     if let Some(meter) = meter {
         source = source.with_meter(meter);
     }
@@ -1457,6 +1541,74 @@ fn run_tempo<'a>(
     }
 }
 
+/// 追踪后台预装线程与结果通道：在 `EvictNext` 或 `stop_releasing` 退出时同步 join 指定曲目的预装线程，
+/// 确保 Windows 上删除文件前不会残留后台线程持有的文件句柄。
+struct PreparingTracker<R> {
+    threads: Vec<(TrackId, std::thread::JoinHandle<()>)>,
+    rx: Receiver<R>,
+    releasing_track: Arc<Mutex<Option<TrackId>>>,
+}
+
+impl<R> PreparingTracker<R> {
+    fn new(rx: Receiver<R>, releasing_track: Arc<Mutex<Option<TrackId>>>) -> Self {
+        Self {
+            threads: Vec::new(),
+            rx,
+            releasing_track,
+        }
+    }
+
+    fn reap_finished(&mut self) {
+        let mut i = 0;
+        while i < self.threads.len() {
+            if self.threads[i].1.is_finished() {
+                let (_, handle) = self.threads.swap_remove(i);
+                let _ = handle.join();
+            } else {
+                i += 1;
+            }
+        }
+    }
+
+    fn push(&mut self, track_id: TrackId, handle: std::thread::JoinHandle<()>) {
+        self.reap_finished();
+        self.threads.push((track_id, handle));
+    }
+
+    fn try_recv(&self) -> std::result::Result<R, TryRecvError> {
+        self.rx.try_recv()
+    }
+
+    fn recv_timeout(&self, timeout: Duration) -> std::result::Result<R, mpsc::RecvTimeoutError> {
+        self.rx.recv_timeout(timeout)
+    }
+
+    fn join_track(&mut self, track_id: TrackId) -> bool {
+        let mut joined = false;
+        let mut i = 0;
+        while i < self.threads.len() {
+            if self.threads[i].0 == track_id {
+                let (_, handle) = self.threads.swap_remove(i);
+                let _ = handle.join();
+                joined = true;
+            } else {
+                i += 1;
+            }
+        }
+        joined
+    }
+}
+
+impl<R> Drop for PreparingTracker<R> {
+    fn drop(&mut self) {
+        let target = self.releasing_track.lock().ok().and_then(|g| *g);
+        if let Some(track_id) = target {
+            self.join_track(track_id);
+        }
+        while self.rx.try_recv().is_ok() {}
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 fn decode_loop(
     mut active: ActiveTrack,
@@ -1484,6 +1636,7 @@ fn decode_loop(
     let mut loudness = LoudnessDetector::new(device_format.sample_rate, device_format.channels);
     let pump_threshold = device_channels * 1_024;
 
+    let mut prepare_tracker = PreparingTracker::new(prepare_rx, ctx.releasing_track.clone());
     // 已经预装好、等当前曲目进入尾段或 EOF 的下一首。
     let mut prepared: Option<PreparedTrack> = None;
     let mut preparing_token: Option<u64> = None;
@@ -1491,13 +1644,16 @@ fn decode_loop(
     let mut xfade: Option<ActiveCrossfade> = None;
     // 当前曲目已输出的设备帧数（用于估算距结尾的剩余时长，seek 时同步重置）。
     let mut active_device_frames: u64 = 0;
+    // 暂停态 seek 后等待音频回调确认 flush 的握手序号：确认前暂停解码推样，避免新样本被清掉或 pushed 虚高。
+    let mut pending_flush_seq: Option<u64> = None;
 
     loop {
         if ctx.stop.load(Ordering::Relaxed) {
             return;
         }
         // 0) 收预装线程的结果（打开解码器可能很慢，不能卡住这里）。
-        while let Ok(message) = prepare_rx.try_recv() {
+        while let Ok(message) = prepare_tracker.try_recv() {
+            prepare_tracker.reap_finished();
             if preparing_token == Some(message.token) {
                 preparing_token = None;
             }
@@ -1530,11 +1686,19 @@ fn decode_loop(
             }
         }
 
-        // 1) 处理控制命令（seek / 预装 / 取消预装 / stop）。
+        // 1) 处理控制命令（seek / 预装 / 取消预装 / 同步驱逐 / stop）。
         loop {
             match commands.try_recv() {
                 Ok(WorkerCmd::Seek(ms)) => {
-                    if let Some(actual) = apply_seek(
+                    ctx.seen_seek_epoch = ctx.seek_epoch.load(Ordering::Acquire);
+                    // 交叉淡变后半段（boundary_pushed == true）UI 和时间轴已切到下一首：
+                    // 先把 active 晋升为 cf.next，确保 seek 作用于听得见的那一首而非已淡出的旧歌。
+                    if let Some(cf) = xfade.take() {
+                        if cf.boundary_pushed {
+                            active = cf.next;
+                        }
+                    }
+                    if let Some(outcome) = apply_seek(
                         &mut *active.decoder,
                         ctx,
                         ms,
@@ -1542,9 +1706,11 @@ fn decode_loop(
                         active.duration_ms,
                         active.format,
                     ) {
-                        xfade = None;
-                        active_device_frames =
-                            actual.saturating_mul(u64::from(device_format.sample_rate)) / 1_000;
+                        pending_flush_seq = outcome.pending_flush;
+                        active_device_frames = outcome
+                            .actual_ms
+                            .saturating_mul(u64::from(device_format.sample_rate))
+                            / 1_000;
                         // seek 后重采样器里的 overlap 和残留样本都是上一段的，必须清掉。
                         if let Some(converter) = active.converter.as_mut() {
                             converter.reset();
@@ -1562,7 +1728,12 @@ fn decode_loop(
                     prepared = None;
                     preparing_token = Some(token);
                     let media = *media;
-                    let content_format = active.format;
+                    let target_track_id = media.track_id;
+                    // 若正在交叉淡变（A -> B），新预装的 C 紧跟 B 而非 A，需按 B 的格式决定是否复用转换器。
+                    let content_format = xfade
+                        .as_ref()
+                        .map(|cf| cf.next.format)
+                        .unwrap_or(active.format);
                     let handle = handle.clone();
                     let results = prepare_tx.clone();
                     let spawned = std::thread::Builder::new()
@@ -1572,28 +1743,87 @@ fn decode_loop(
                                 prepare_next(&media, token, content_format, device_format, &handle);
                             let _ = results.send(PreparedResult { token, result });
                         });
-                    if let Err(e) = spawned {
-                        tracing::warn!(
-                            target: "playback::gapless",
-                            error = %e,
-                            "cannot spawn pre-open thread; track boundary will fall back to a session restart"
-                        );
-                    } else {
-                        tracing::debug!(
-                            target: "playback::gapless",
-                            token,
-                            "next track queued for gapless playback"
-                        );
+                    match spawned {
+                        Ok(join) => {
+                            prepare_tracker.push(target_track_id, join);
+                            tracing::debug!(
+                                target: "playback::gapless",
+                                token,
+                                "next track queued for gapless playback"
+                            );
+                        }
+                        Err(e) => {
+                            tracing::warn!(
+                                target: "playback::gapless",
+                                error = %e,
+                                "cannot spawn pre-open thread; track boundary will fall back to a session restart"
+                            );
+                        }
                     }
                 }
                 Ok(WorkerCmd::ClearNext) => {
                     prepared = None;
                     preparing_token = None;
-                    xfade = None;
+                    // 交叉淡变后半段（boundary_pushed == true）下一首已可听：保留 xfade 收尾，
+                    // 仅取消后续预装，避免杀掉正在听的下一首并倒回旧歌。
+                    if xfade.as_ref().is_some_and(|cf| !cf.boundary_pushed) {
+                        xfade = None;
+                    }
                     tracing::debug!(target: "playback::gapless", "gapless next track cleared");
+                }
+                Ok(WorkerCmd::EvictNext { track_id, ack }) => {
+                    let mut evicted = false;
+                    if prepared.as_ref().is_some_and(|p| p.track_id == track_id) {
+                        prepared = None;
+                        preparing_token = None;
+                        evicted = true;
+                    }
+                    if prepare_tracker.join_track(track_id) {
+                        evicted = true;
+                        // 丢弃刚才 join 的预装线程送进通道的句柄结果。
+                        let mut kept = Vec::new();
+                        while let Ok(msg) = prepare_tracker.try_recv() {
+                            if msg
+                                .result
+                                .as_ref()
+                                .is_ok_and(|track| track.track_id == track_id)
+                            {
+                                evicted = true;
+                                if preparing_token == Some(msg.token) {
+                                    preparing_token = None;
+                                }
+                            } else {
+                                kept.push(msg);
+                            }
+                        }
+                        for msg in kept {
+                            let _ = prepare_tx.send(msg);
+                        }
+                    }
+                    let held_active = active.track_id == track_id
+                        || xfade
+                            .as_ref()
+                            .is_some_and(|cf| cf.next.track_id == track_id);
+                    let outcome = if held_active {
+                        EvictWorkerOutcome::HeldByActive
+                    } else {
+                        EvictWorkerOutcome::Cleared { evicted }
+                    };
+                    let _ = ack.send(outcome);
                 }
                 Ok(WorkerCmd::Stop) | Err(TryRecvError::Disconnected) => return,
                 Err(TryRecvError::Empty) => break,
+            }
+        }
+
+        // 1.5) 暂停态 seek 尚未被回调确认清空：暂缓继续解码写缓冲，防止新样本被延迟清空误删。
+        if let Some(seq) = pending_flush_seq {
+            if ctx.progress.is_flush_acked(seq) {
+                ctx.progress.reset_samples();
+                pending_flush_seq = None;
+            } else {
+                std::thread::sleep(PUMP_INTERVAL);
+                continue;
             }
         }
 
@@ -1693,20 +1923,18 @@ fn decode_loop(
                 if !cf.boundary_pushed && cf.mixer.progress() >= 0.5 {
                     let start_pushed = ctx.progress.pushed_samples();
                     let splice_count = ctx.splices.fetch_add(1, Ordering::AcqRel) + 1;
+                    let base_ms = frames_to_ms(incoming_before, device_format.sample_rate);
                     ctx.timeline.push_boundary_with_meta(
                         start_pushed,
                         cf.next.track_id,
                         cf.next.duration_ms,
                         cf.next.format,
                         splice_count,
+                        base_ms,
                         TrackSignalMeta {
                             props: cf.next.props.clone(),
                             replaygain_db: cf.next.gain_db,
                         },
-                    );
-                    ctx.base_ms.store(
-                        frames_to_ms(incoming_before, device_format.sample_rate),
-                        Ordering::Release,
                     );
                     ctx.eof.store(false, Ordering::Release);
                     cf.boundary_pushed = true;
@@ -1735,20 +1963,18 @@ fn decode_loop(
                 if !cf.boundary_pushed {
                     let start_pushed = ctx.progress.pushed_samples();
                     let splice_count = ctx.splices.fetch_add(1, Ordering::AcqRel) + 1;
+                    let base_ms = frames_to_ms(cf.incoming_frames, device_format.sample_rate);
                     ctx.timeline.push_boundary_with_meta(
                         start_pushed,
                         cf.next.track_id,
                         cf.next.duration_ms,
                         cf.next.format,
                         splice_count,
+                        base_ms,
                         TrackSignalMeta {
                             props: cf.next.props.clone(),
                             replaygain_db: cf.next.gain_db,
                         },
-                    );
-                    ctx.base_ms.store(
-                        frames_to_ms(cf.incoming_frames, device_format.sample_rate),
-                        Ordering::Release,
                     );
                     ctx.eof.store(false, Ordering::Release);
                 }
@@ -1808,7 +2034,8 @@ fn decode_loop(
             let token_now = ctx.next_token.load(Ordering::Acquire);
             let gapless = crossfade.gapless();
             if prepared.is_none() && preparing_token == Some(token_now) && gapless {
-                if let Ok(message) = prepare_rx.recv_timeout(Duration::from_millis(120)) {
+                if let Ok(message) = prepare_tracker.recv_timeout(Duration::from_millis(120)) {
+                    prepare_tracker.reap_finished();
                     if preparing_token == Some(message.token) {
                         preparing_token = None;
                     }
@@ -1842,6 +2069,9 @@ fn decode_loop(
                         ctx,
                         device_format,
                         &mut converted,
+                        &mut stretched,
+                        &mut tempo_proc,
+                        tempo,
                         equalizer,
                         &mut vocal,
                         &mut crossfeed,
@@ -1857,16 +2087,32 @@ fn decode_loop(
                     return;
                 }
             }
-            // 没有可用的下一首：把转换器尾巴与前瞻限幅器延迟尾音完整吐出，再报 EOF。
+            // 没有可用的下一首：依次排空转换器尾巴、变速/变调处理器残留与前瞻限幅器尾音，再报 EOF。
             flush_converter_tail(
                 &mut active,
                 ctx,
+                device_format,
+                &mut stretched,
+                &mut tempo_proc,
+                tempo,
+                equalizer,
+                &mut vocal,
+                &mut crossfeed,
+                fx,
+                &mut limiter,
+                tap,
+            );
+            flush_tempo_tail(
+                &mut tempo_proc,
+                tempo,
+                &mut stretched,
                 device_format,
                 equalizer,
                 &mut vocal,
                 &mut crossfeed,
                 fx,
                 &mut limiter,
+                ctx,
                 tap,
             );
             flush_limiter_tail(&mut limiter, device_format, ctx, tap);
@@ -1884,6 +2130,9 @@ fn decode_loop(
                 &mut active,
                 ctx,
                 device_format,
+                &mut stretched,
+                &mut tempo_proc,
+                tempo,
                 equalizer,
                 &mut vocal,
                 &mut crossfeed,
@@ -2051,15 +2300,18 @@ fn decode_loop_native(
     let mut buffer: Vec<i32> = Vec::with_capacity(usize::from(channels) * 4_096);
     let pump_threshold = usize::from(channels) * 1_024;
     let (prepare_tx, prepare_rx) = mpsc::channel::<PreparedNativeResult>();
+    let mut prepare_tracker = PreparingTracker::new(prepare_rx, ctx.releasing_track.clone());
     let mut prepared: Option<PreparedNativeTrack> = None;
     let mut preparing_token: Option<u64> = None;
+    let mut pending_flush_seq: Option<u64> = None;
 
     loop {
         if ctx.stop.load(Ordering::Relaxed) {
             return;
         }
         // 0) 收集比特完美预装线程结果。
-        while let Ok(msg) = prepare_rx.try_recv() {
+        while let Ok(msg) = prepare_tracker.try_recv() {
+            prepare_tracker.reap_finished();
             if preparing_token == Some(msg.token) {
                 preparing_token = None;
             }
@@ -2097,18 +2349,22 @@ fn decode_loop_native(
         loop {
             match commands.try_recv() {
                 Ok(WorkerCmd::Seek(ms)) => {
-                    apply_seek_native(&mut *active.decoder, ctx, ms);
+                    ctx.seen_seek_epoch = ctx.seek_epoch.load(Ordering::Acquire);
+                    if let Some(outcome) = apply_seek_native(&mut *active.decoder, ctx, ms) {
+                        pending_flush_seq = outcome.pending_flush;
+                    }
                 }
                 Ok(WorkerCmd::QueueNext { media, token }) => {
                     prepared = None;
                     preparing_token = Some(token);
                     let media = *media;
+                    let target_track_id = media.track_id;
                     let expected_fmt = active.format;
                     let expected_native = active.native;
                     let expected_dop = active.use_dop;
                     let h = handle.clone();
                     let tx = prepare_tx.clone();
-                    let _ = std::thread::Builder::new()
+                    if let Ok(join) = std::thread::Builder::new()
                         .name("lekis-prepare-native".to_string())
                         .spawn(move || {
                             let res = prepare_next_native(
@@ -2120,14 +2376,65 @@ fn decode_loop_native(
                                 &h,
                             );
                             let _ = tx.send(PreparedNativeResult { token, result: res });
-                        });
+                        })
+                    {
+                        prepare_tracker.push(target_track_id, join);
+                    }
                 }
                 Ok(WorkerCmd::ClearNext) => {
                     prepared = None;
                     preparing_token = None;
                 }
+                Ok(WorkerCmd::EvictNext { track_id, ack }) => {
+                    let mut evicted = false;
+                    if prepared.as_ref().is_some_and(|p| p.track_id == track_id) {
+                        prepared = None;
+                        preparing_token = None;
+                        evicted = true;
+                    }
+                    if prepare_tracker.join_track(track_id) {
+                        evicted = true;
+                        let mut kept = Vec::new();
+                        while let Ok(msg) = prepare_tracker.try_recv() {
+                            if msg
+                                .result
+                                .as_ref()
+                                .ok()
+                                .and_then(|o| o.as_ref())
+                                .is_some_and(|track| track.track_id == track_id)
+                            {
+                                evicted = true;
+                                if preparing_token == Some(msg.token) {
+                                    preparing_token = None;
+                                }
+                            } else {
+                                kept.push(msg);
+                            }
+                        }
+                        for msg in kept {
+                            let _ = prepare_tx.send(msg);
+                        }
+                    }
+                    let outcome = if active.track_id == track_id {
+                        EvictWorkerOutcome::HeldByActive
+                    } else {
+                        EvictWorkerOutcome::Cleared { evicted }
+                    };
+                    let _ = ack.send(outcome);
+                }
                 Ok(WorkerCmd::Stop) | Err(TryRecvError::Disconnected) => return,
                 Err(TryRecvError::Empty) => break,
+            }
+        }
+
+        // 1.5) 暂停态 seek 等待回调确认清空后再继续解码写缓冲。
+        if let Some(seq) = pending_flush_seq {
+            if ctx.progress.is_flush_acked(seq) {
+                ctx.progress.reset_samples();
+                pending_flush_seq = None;
+            } else {
+                std::thread::sleep(PUMP_INTERVAL);
+                continue;
             }
         }
 
@@ -2152,7 +2459,8 @@ fn decode_loop_native(
             // 若下一首预装线程正在后台打开且尚未超时，短暂等待避免短曲目错失同格式拼接。
             let token_now = ctx.next_token.load(Ordering::Acquire);
             if prepared.is_none() && preparing_token == Some(token_now) && crossfade.gapless() {
-                if let Ok(msg) = prepare_rx.recv_timeout(Duration::from_millis(120)) {
+                if let Ok(msg) = prepare_tracker.recv_timeout(Duration::from_millis(120)) {
+                    prepare_tracker.reap_finished();
                     if preparing_token == Some(msg.token) {
                         preparing_token = None;
                     }
@@ -2175,12 +2483,12 @@ fn decode_loop_native(
                         next.duration_ms,
                         next.format,
                         splice_count,
+                        0,
                         TrackSignalMeta {
                             props: next.props,
                             replaygain_db: None,
                         },
                     );
-                    ctx.base_ms.store(0, Ordering::Release);
                     ctx.eof.store(false, Ordering::Release);
                     tracing::info!(
                         target: "playback::gapless",
@@ -2206,7 +2514,11 @@ fn decode_loop_native(
         if buffer.is_empty() {
             continue;
         }
-        let written = ctx.writer.push_blocking(&buffer, &ctx.stop);
+        let seek_epoch = ctx.seek_epoch.clone();
+        let seen_seek_epoch = ctx.seen_seek_epoch;
+        let written = ctx.writer.push_blocking_until(&buffer, &ctx.stop, || {
+            seek_epoch.load(Ordering::Acquire) != seen_seek_epoch
+        });
         ctx.progress.add_pushed(written as u64);
     }
 }
@@ -2308,6 +2620,9 @@ fn splice_next(
     ctx: &mut WorkerCtx,
     device_format: PcmFormat,
     converted: &mut Vec<f32>,
+    stretched: &mut Vec<f32>,
+    tempo_proc: &mut TempoProcessor,
+    tempo: &TempoControl,
     equalizer: &mut ParametricEq,
     vocal: &mut VocalAttenuator,
     crossfeed: &mut CrossfeedProcessor,
@@ -2317,7 +2632,26 @@ fn splice_next(
 ) -> bool {
     let format_changed = next.format != active.format;
     let (converter, mut flushed) = match next.converter {
-        PreparedConverter::Reuse => (active.converter.take(), None),
+        PreparedConverter::Reuse if !format_changed => (active.converter.take(), None),
+        PreparedConverter::Reuse => {
+            // 防御性校验：即使预装阶段误判 Reuse（例如交叉淡变或中途格式变更），也绝不复用不匹配的重采样器。
+            let mut tail = Vec::new();
+            if let Some(mut old) = active.converter.take() {
+                old.finish(&mut tail);
+            }
+            let rebuilt = match FormatConverter::new(next.format, device_format) {
+                Ok(converter) => converter,
+                Err(e) => {
+                    tracing::warn!(
+                        target: "playback::resample",
+                        error = %e,
+                        "cannot rebuild format converter during gapless splice; playing without conversion"
+                    );
+                    None
+                }
+            };
+            (rebuilt, Some(tail))
+        }
         PreparedConverter::Direct => {
             let mut tail = Vec::new();
             if let Some(mut old) = active.converter.take() {
@@ -2335,17 +2669,19 @@ fn splice_next(
     };
     if let Some(tail) = flushed.as_mut() {
         if !tail.is_empty() {
-            emit_pcm_chunk(
-                tail,
-                device_format,
-                equalizer,
-                vocal,
-                crossfeed,
-                fx,
-                limiter,
-                ctx,
-                tap,
-            );
+            if let Some(out) = run_tempo(tail, stretched, tempo_proc, tempo) {
+                emit_pcm_chunk(
+                    out,
+                    device_format,
+                    equalizer,
+                    vocal,
+                    crossfeed,
+                    fx,
+                    limiter,
+                    ctx,
+                    tap,
+                );
+            }
             if ctx.stop.load(Ordering::Relaxed) {
                 return false;
             }
@@ -2366,12 +2702,12 @@ fn splice_next(
         next.duration_ms,
         next.format,
         splice_count,
+        0,
         TrackSignalMeta {
             props: next.props.clone(),
             replaygain_db: next.gain_db,
         },
     );
-    ctx.base_ms.store(0, Ordering::Release);
     ctx.eof.store(false, Ordering::Release);
 
     let buffered_samples = ctx.writer.occupied_len();
@@ -2408,12 +2744,15 @@ fn splice_next(
     true
 }
 
-/// 曲目结束且没有下一首可接时，把转换器里不足一块的尾巴吐出来。
+/// 曲目结束且没有下一首可接时，把转换器里不足一块的尾巴吐出来（经由变速/变调处理器保持顺序）。
 #[allow(clippy::too_many_arguments)]
 fn flush_converter_tail(
     active: &mut ActiveTrack,
     ctx: &mut WorkerCtx,
     device_format: PcmFormat,
+    stretched: &mut Vec<f32>,
+    tempo_proc: &mut TempoProcessor,
+    tempo: &TempoControl,
     equalizer: &mut ParametricEq,
     vocal: &mut VocalAttenuator,
     crossfeed: &mut CrossfeedProcessor,
@@ -2427,8 +2766,44 @@ fn flush_converter_tail(
     let mut tail = Vec::new();
     converter.finish(&mut tail);
     if !tail.is_empty() {
+        if let Some(out) = run_tempo(&mut tail, stretched, tempo_proc, tempo) {
+            emit_pcm_chunk(
+                out,
+                device_format,
+                equalizer,
+                vocal,
+                crossfeed,
+                fx,
+                limiter,
+                ctx,
+                tap,
+            );
+        }
+    }
+}
+
+/// 曲目自然结束时排空变速/变调处理器内部尚未凑满窗口的尾段样本，避免末尾 68–120 ms 被截断。
+#[allow(clippy::too_many_arguments)]
+fn flush_tempo_tail(
+    tempo_proc: &mut TempoProcessor,
+    tempo: &TempoControl,
+    stretched: &mut Vec<f32>,
+    device_format: PcmFormat,
+    equalizer: &mut ParametricEq,
+    vocal: &mut VocalAttenuator,
+    crossfeed: &mut CrossfeedProcessor,
+    fx: &DspFxControl,
+    limiter: &mut LookAheadLimiter,
+    ctx: &mut WorkerCtx,
+    tap: Option<&Arc<dyn AudioTap>>,
+) {
+    if !tempo_proc.has_buffered() {
+        return;
+    }
+    tempo_proc.flush(stretched, tempo);
+    if !stretched.is_empty() {
         emit_pcm_chunk(
-            &mut tail,
+            stretched,
             device_format,
             equalizer,
             vocal,
@@ -2555,7 +2930,11 @@ fn push_pcm_to_ring(
             );
         }
     }
-    let written = ctx.writer.push_blocking(samples, &ctx.stop);
+    let seek_epoch = ctx.seek_epoch.clone();
+    let seen_seek_epoch = ctx.seen_seek_epoch;
+    let written = ctx.writer.push_blocking_until(samples, &ctx.stop, || {
+        seek_epoch.load(Ordering::Acquire) != seen_seek_epoch
+    });
     ctx.progress.add_pushed(written as u64);
 }
 
@@ -2605,6 +2984,13 @@ fn process_output(
     limiter.process_streaming(samples, channels)
 }
 
+/// 解码器 seek 的执行结果。
+struct SeekOutcome {
+    actual_ms: u64,
+    /// 若清空握手超时（如处于暂停态），记录待音频回调恢复后确认的 flush 序号。
+    pending_flush: Option<u64>,
+}
+
 /// 在解码线程上执行一次 seek：先跳解码器，再清空缓冲里还没播的旧样本。
 ///
 /// `track_id` / `duration` / `format` 是解码线程**正在解**的那一首。它可能已经拼接了
@@ -2617,52 +3003,64 @@ fn apply_seek(
     track_id: TrackId,
     duration_ms: Option<u64>,
     format: PcmFormat,
-) -> Option<u64> {
-    let actual = seek_decoder(decoder, &ctx.progress, &ctx.base_ms, &ctx.stop, position_ms)?;
+) -> Option<SeekOutcome> {
+    let outcome = seek_decoder(decoder, &ctx.progress, &ctx.stop, position_ms)?;
     let splice_count = ctx.splices.load(Ordering::Acquire);
-    ctx.timeline
-        .rebase(track_id, duration_ms, format, splice_count);
-    Some(actual)
+    ctx.timeline.rebase_at(
+        track_id,
+        duration_ms,
+        format,
+        splice_count,
+        outcome.actual_ms,
+    );
+    Some(outcome)
 }
 
-/// 比特完美链路的 seek：只重置缓冲与位置基准；独占链路只有一首，时间轴无需重建。
-fn apply_seek_native(decoder: &mut dyn Decoder, ctx: &mut WorkerCtx<i32>, position_ms: u64) {
-    if seek_decoder(decoder, &ctx.progress, &ctx.base_ms, &ctx.stop, position_ms).is_some() {
-        if let Some(active) = ctx.timeline.active() {
-            let splice_count = ctx.splices.load(Ordering::Acquire);
-            ctx.timeline.rebase(
-                active.track_id,
-                active.duration_ms,
-                active.format,
-                splice_count,
-            );
-        }
+/// 比特完美链路的 seek：重置缓冲、位置基准与时间轴。
+fn apply_seek_native(
+    decoder: &mut dyn Decoder,
+    ctx: &mut WorkerCtx<i32>,
+    position_ms: u64,
+) -> Option<SeekOutcome> {
+    let outcome = seek_decoder(decoder, &ctx.progress, &ctx.stop, position_ms)?;
+    if let Some(active) = ctx.timeline.active() {
+        let splice_count = ctx.splices.load(Ordering::Acquire);
+        ctx.timeline.rebase_at(
+            active.track_id,
+            active.duration_ms,
+            active.format,
+            splice_count,
+            outcome.actual_ms,
+        );
     }
+    Some(outcome)
 }
 
-/// 公共 seek 实现，返回解码器实际落到的位置（失败时 `None`）。
+/// 公共 seek 实现，返回解码器实际落到的位置与可选挂起 flush 序号（失败时 `None`）。
 fn seek_decoder(
     decoder: &mut dyn Decoder,
     progress: &RingProgress,
-    base_ms: &AtomicU64,
     stop: &AtomicBool,
     position_ms: u64,
-) -> Option<u64> {
+) -> Option<SeekOutcome> {
     match decoder.seek(position_ms) {
         Ok(actual) => {
-            // 让实时回调丢掉旧数据（回调若没在跑，握手会超时，也照样继续）。
+            // 让实时回调丢掉旧数据（暂停态回调未运行时握手会超时，由调用方暂缓推样直至回调确认）。
             let seq = progress.request_flush();
             let acked = progress.wait_flush_ack(seq, stop, Duration::from_millis(250));
             progress.reset_samples();
-            base_ms.store(actual, Ordering::Release);
             if !acked {
                 tracing::debug!(
                     target: "playback",
                     position_ms = actual,
-                    "flush was not acknowledged by the audio callback in time"
+                    flush_seq = seq,
+                    "flush was not acknowledged by the audio callback in time; deferring post-seek decode until resumed"
                 );
             }
-            Some(actual)
+            Some(SeekOutcome {
+                actual_ms: actual,
+                pending_flush: (!acked).then_some(seq),
+            })
         }
         Err(e) => {
             tracing::warn!(target: "playback", position_ms, error = %e, "seek failed");

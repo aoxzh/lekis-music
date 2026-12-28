@@ -3,6 +3,15 @@
 use lekis_types::{RepeatMode, ShuffleMode, TrackId};
 use std::collections::HashMap;
 
+/// 从队列中按曲目 ID 删除所有出现项后的结果。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RemoveTrackOutcome {
+    /// 删除的总条数。
+    pub removed_count: usize,
+    /// 删除前当前曲目是否就是被删除的曲目。
+    pub was_current: bool,
+}
+
 /// 智能随机（PLY-09）的曲目画像提示：按艺人打散、按听歌偏好轻度加权。
 #[derive(Debug, Clone, PartialEq)]
 pub struct ShuffleHint {
@@ -43,6 +52,28 @@ impl Queue {
     pub fn set(&mut self, items: Vec<TrackId>, start: usize) {
         self.items = items;
         self.rebuild_order(Some(start));
+    }
+
+    /// 按已保存的播放顺序原样恢复队列与精确游标，绝不重新洗牌。
+    ///
+    /// 用于应用重启恢复上次播放状态：保留随机/循环模式标志的同时保持既有的播放顺序与历史记录。
+    pub fn restore_ordered(
+        &mut self,
+        tracks: Vec<TrackId>,
+        start: usize,
+        shuffle: ShuffleMode,
+        repeat: RepeatMode,
+    ) {
+        let len = tracks.len();
+        self.items = tracks;
+        self.order = (0..len).collect();
+        self.cursor = if len == 0 {
+            None
+        } else {
+            Some(start.min(len - 1))
+        };
+        self.shuffle = shuffle;
+        self.repeat = repeat;
     }
 
     /// 当前曲目。
@@ -187,6 +218,63 @@ impl Queue {
             };
         }
         Some(removed)
+    }
+
+    /// 删除队列中所有等于 `track_id` 的条目，同时保持游标语义一致。
+    ///
+    /// - 若被删条目不含当前曲目，当前曲目保持不变（仅按前方删除数量修正游标偏移）；
+    /// - 若当前曲目也在删除范围内，游标落到其后的下一首存活曲目（无下一首则落到新的末曲；队列清空则为 `None`）。
+    pub fn remove_track(&mut self, track_id: TrackId) -> RemoveTrackOutcome {
+        let was_current = self.current() == Some(track_id);
+        let old_cursor = self.cursor;
+        let mut removed_before_cursor = 0usize;
+        let mut removed_count = 0usize;
+        let mut new_order = Vec::with_capacity(self.order.len());
+
+        for (pos, &item_idx) in self.order.iter().enumerate() {
+            if self.items.get(item_idx) == Some(&track_id) {
+                removed_count += 1;
+                if old_cursor.is_some_and(|c| pos < c) {
+                    removed_before_cursor += 1;
+                }
+            } else {
+                new_order.push(item_idx);
+            }
+        }
+
+        if removed_count == 0 {
+            return RemoveTrackOutcome {
+                removed_count: 0,
+                was_current: false,
+            };
+        }
+
+        let mut new_items = Vec::with_capacity(self.items.len().saturating_sub(removed_count));
+        let mut index_map = vec![usize::MAX; self.items.len()];
+        for (old_idx, &id) in self.items.iter().enumerate() {
+            if id != track_id {
+                index_map[old_idx] = new_items.len();
+                new_items.push(id);
+            }
+        }
+        for idx in &mut new_order {
+            *idx = index_map[*idx];
+        }
+        self.items = new_items;
+        self.order = new_order;
+        self.cursor = if self.order.is_empty() {
+            None
+        } else {
+            old_cursor.map(|c| {
+                c.saturating_sub(removed_before_cursor)
+                    .min(self.order.len() - 1)
+            })
+        };
+
+        RemoveTrackOutcome {
+            removed_count,
+            was_current,
+        }
     }
 
     /// 把播放顺序里第 `from` 首挪到 `to`。当前曲目不变。越界时返回 `false`。
@@ -650,5 +738,117 @@ mod tests {
         assert_eq!(q.advance(true), Some(TrackId(2)));
         assert_eq!(q.advance(true), Some(TrackId(3)));
         assert_eq!(q.advance(true), Some(TrackId(1)));
+    }
+
+    #[test]
+    fn remove_track_evicts_all_occurrences_and_preserves_cursor_semantics() {
+        // Non-current track appearing both before and after cursor.
+        let mut q = Queue::default();
+        q.set(
+            vec![TrackId(1), TrackId(2), TrackId(1), TrackId(3), TrackId(1)],
+            1,
+        ); // current = TrackId(2) at pos 1
+        let outcome = q.remove_track(TrackId(1));
+        assert_eq!(
+            outcome,
+            RemoveTrackOutcome {
+                removed_count: 3,
+                was_current: false,
+            }
+        );
+        assert_eq!(q.ordered(), vec![TrackId(2), TrackId(3)]);
+        assert_eq!(q.current(), Some(TrackId(2)));
+        assert_eq!(q.position(), Some(0));
+
+        // Removing a non-existent track is a no-op.
+        assert_eq!(
+            q.remove_track(TrackId(99)),
+            RemoveTrackOutcome {
+                removed_count: 0,
+                was_current: false,
+            }
+        );
+
+        // Removing current track that appears multiple times advances to next surviving track.
+        let mut q2 = Queue::default();
+        q2.set(vec![TrackId(10), TrackId(20), TrackId(20), TrackId(30)], 1); // current = TrackId(20) at pos 1
+        let outcome = q2.remove_track(TrackId(20));
+        assert_eq!(
+            outcome,
+            RemoveTrackOutcome {
+                removed_count: 2,
+                was_current: true,
+            }
+        );
+        assert_eq!(q2.ordered(), vec![TrackId(10), TrackId(30)]);
+        assert_eq!(q2.current(), Some(TrackId(30)));
+        assert_eq!(q2.position(), Some(1));
+
+        // Removing current track at tail falls back to new last surviving track.
+        let mut q3 = Queue::default();
+        q3.set(vec![TrackId(20), TrackId(10), TrackId(20)], 2);
+        let outcome = q3.remove_track(TrackId(20));
+        assert_eq!(
+            outcome,
+            RemoveTrackOutcome {
+                removed_count: 2,
+                was_current: true,
+            }
+        );
+        assert_eq!(q3.ordered(), vec![TrackId(10)]);
+        assert_eq!(q3.current(), Some(TrackId(10)));
+        assert_eq!(q3.position(), Some(0));
+
+        // Removing the last remaining track empties the queue and clears cursor.
+        let outcome = q3.remove_track(TrackId(10));
+        assert_eq!(
+            outcome,
+            RemoveTrackOutcome {
+                removed_count: 1,
+                was_current: true,
+            }
+        );
+        assert!(q3.is_empty());
+        assert_eq!(q3.current(), None);
+        assert_eq!(q3.position(), None);
+
+        // Works cleanly in shuffled mode (order permutation differs from items).
+        let mut shuf = Queue::default();
+        shuf.set(
+            vec![TrackId(1), TrackId(2), TrackId(3), TrackId(2), TrackId(4)],
+            0,
+        );
+        shuf.set_shuffle(ShuffleMode::Random, 77);
+        assert_eq!(shuf.current(), Some(TrackId(1)));
+        let target = TrackId(2);
+        let out = shuf.remove_track(target);
+        assert!(!out.was_current);
+        assert_eq!(out.removed_count, 2);
+        assert_eq!(shuf.current(), Some(TrackId(1)));
+        assert!(!shuf.ordered().contains(&target));
+    }
+
+    #[test]
+    fn restore_ordered_preserves_saved_order_and_cursor_without_reshuffling() {
+        let saved = vec![TrackId(5), TrackId(2), TrackId(9), TrackId(1), TrackId(7)];
+        let mut q = Queue::default();
+        q.restore_ordered(saved.clone(), 2, ShuffleMode::Random, RepeatMode::All);
+        assert_eq!(q.ordered(), saved);
+        assert_eq!(q.position(), Some(2));
+        assert_eq!(q.current_index(), Some(2));
+        assert_eq!(q.current(), Some(TrackId(9)));
+        assert_eq!(q.shuffle(), ShuffleMode::Random);
+        assert_eq!(q.repeat(), RepeatMode::All);
+
+        // Out-of-bounds start clamps to last item; empty queue clears cursor.
+        q.restore_ordered(saved.clone(), 99, ShuffleMode::Smart, RepeatMode::One);
+        assert_eq!(q.ordered(), saved);
+        assert_eq!(q.position(), Some(4));
+        assert_eq!(q.current(), Some(TrackId(7)));
+
+        q.restore_ordered(Vec::new(), 0, ShuffleMode::Random, RepeatMode::Off);
+        assert!(q.is_empty());
+        assert_eq!(q.position(), None);
+        assert_eq!(q.current(), None);
     }
 }
