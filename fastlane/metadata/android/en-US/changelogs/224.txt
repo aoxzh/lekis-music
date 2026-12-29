@@ -1,0 +1,6 @@
+v2.0.1:
+- #31: safer cross-source merge, slot & duplicate SQL fixes, and upgrade rescan repair
+- #23: Linux ALSA DAC exact/card-shift restore, offline-DAC safe fallback, and window close/tray host guard
+- #32/#26: monotonic VFS epoch fencing and DSD/APE transient I/O error classification
+- Hardened in-app updater (lekis-node filter, ABI & two-stage checks) and backdrop cache eviction
+- macOS arm64-only CI and cross-compile hardening
