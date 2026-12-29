@@ -229,6 +229,12 @@ abstract final class SourcesStrings {
   static String get browseFiles => L10n.arb.sourcesBrowsePlay;
   static String get manageScanScope => L10n.arb.sourcesScanScope;
   static String get stopScan => L10n.arb.sourcesStopScan;
+  static String get stoppingScan => L10n.tr(
+    '正在停止扫描…',
+    'Stopping scan…',
+    zhTw: '正在停止掃描…',
+    ja: 'スキャンを停止中…',
+  );
   static String get scanCancelled => L10n.arb.sourcesScanStopped;
   static String get importToLibrary => L10n.arb.sourcesAddToLibrary;
   static String get importStarted => L10n.arb.sourcesImportingSelectedItems;

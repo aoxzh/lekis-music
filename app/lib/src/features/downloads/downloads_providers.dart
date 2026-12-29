@@ -30,12 +30,12 @@ class DownloadsController extends AsyncNotifier<DownloadsState> {
       _progress = null;
       _pendingProgress.clear();
     });
-    ref.listen<AsyncValue<CoreEventDto>>(coreEventsProvider, _onEvent);
+    ref.listen<SequencedCoreEvent>(offlineCoreEventProvider, _onEvent);
     return _load();
   }
 
-  void _onEvent(AsyncValue<CoreEventDto>? _, AsyncValue<CoreEventDto> next) {
-    final event = next.value;
+  void _onEvent(SequencedCoreEvent? _, SequencedCoreEvent next) {
+    final event = next.event;
     if (event == null) return;
     if (event is CoreEventDto_OfflineProgress) {
       final current = state.value;
@@ -239,27 +239,40 @@ final downloadSortProvider =
       DownloadSortController.new,
     );
 
-/// 某首歌的下载状态（列表行 / 正在播放用）。只随状态变化重建。
+/// Only recomputes when the download list's structure (row set / state / stats)
+/// changes — never on 5 Hz byte-progress ticks.
+final _downloadsStructureProvider = Provider<DownloadsState?>((ref) {
+  ref.watch(downloadsProvider.select((a) => a.value?.structureVersion));
+  return ref.read(downloadsProvider).value;
+});
+
+/// 某首歌的下载状态（列表行 / 正在播放用）。只随结构变化重建，不受 5 Hz 进度 tick 影响。
 final downloadStateProvider = Provider.autoDispose
     .family<OfflineStateDto?, int>((ref, id) {
-      return ref.watch(downloadsProvider).value?.entryFor(id)?.state;
+      return ref.watch(
+        _downloadsStructureProvider.select((s) => s?.entryFor(id)?.state),
+      );
     });
 
-/// 正在下载曲目的 0..1 进度；其他状态返回 `null`。
+/// 正在下载曲目的 0..1 进度；其他状态返回 `null`。仅当前曲目进度变化时通知。
 final downloadProgressProvider = Provider.autoDispose.family<double?, int>((
   ref,
   id,
 ) {
-  final entry = ref.watch(downloadsProvider).value?.entryFor(id);
-  if (entry == null || !entry.isActive) return null;
-  return entry.progress;
+  return ref.watch(
+    downloadsProvider.select((a) {
+      final entry = a.value?.entryFor(id);
+      if (entry == null || !entry.isActive) return null;
+      return entry.progress;
+    }),
+  );
 });
 
-/// 设置页 / 角标用的轻量汇总。值不变时不会因为进度 tick 重建界面。
+/// 设置页 / 角标用的轻量汇总。仅随结构变化重建，不受 5 Hz 进度 tick 影响。
 typedef DownloadsSummary = ({int readyCount, int totalBytes, int activeCount});
 
 final downloadsSummaryProvider = Provider<DownloadsSummary>((ref) {
-  final state = ref.watch(downloadsProvider).value;
+  final state = ref.watch(_downloadsStructureProvider);
   return (
     readyCount: state?.readyCount ?? 0,
     totalBytes: state?.totalBytes ?? 0,

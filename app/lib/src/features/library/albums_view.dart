@@ -127,6 +127,7 @@ class _AlbumGridState extends ConsumerState<AlbumGrid> {
         child: LekisShimmer(
           child: ListView.builder(
             controller: _controller,
+            scrollCacheExtent: ScrollCacheExtent.pixels(listExtent * 10),
             padding: EdgeInsets.fromLTRB(
               gutter - LekisSpacing.sm,
               LekisSpacing.xs,
@@ -210,6 +211,7 @@ class _AlbumGridState extends ConsumerState<AlbumGrid> {
         return GridView.builder(
           controller: controller,
           physics: physics,
+          scrollCacheExtent: const ScrollCacheExtent.pixels(640),
           padding: EdgeInsets.fromLTRB(
             gutter,
             LekisSpacing.sm,

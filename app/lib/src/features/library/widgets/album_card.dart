@@ -63,104 +63,114 @@ class _ArtworkCardFrameState extends State<ArtworkCardFrame> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = context.lekisColors;
-    final scale = _pressed
+    final reduceMotion = lekisReduceMotion(context);
+    final scale = reduceMotion
+        ? 1.0
+        : _pressed
         ? _pressScale
         : _hovered
         ? _hoverScale
         : 1.0;
-    return Semantics(
-      button: true,
-      selected: widget.selected,
-      label: widget.semanticLabel ?? widget.title,
-      child: MouseRegion(
-        cursor: SystemMouseCursors.click,
-        onEnter: (_) => setState(() => _hovered = true),
-        onExit: (_) => setState(() => _hovered = false),
-        child: GestureDetector(
-          onTapDown: (_) => setState(() => _pressed = true),
-          onTapUp: (_) => setState(() => _pressed = false),
-          onTapCancel: () => setState(() => _pressed = false),
-          onTap: widget.onTap,
-          child: FocusableActionDetector(
-            actions: {
-              ActivateIntent: CallbackAction<ActivateIntent>(
-                onInvoke: (_) {
-                  widget.onTap();
-                  return null;
-                },
-              ),
-            },
-            onShowFocusHighlight: (v) => setState(() => _hovered = v),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Stack(
-                  children: [
-                    AnimatedScale(
-                      scale: scale,
-                      duration: LekisMotion.fast,
-                      curve: Curves.easeOutCubic,
-                      child: DecoratedBox(
-                        position: DecorationPosition.foreground,
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(
-                            LekisRadius.artworkGrid,
+    return RepaintBoundary(
+      child: Semantics(
+        button: true,
+        selected: widget.selected,
+        label: widget.semanticLabel ?? widget.title,
+        child: MouseRegion(
+          cursor: SystemMouseCursors.click,
+          onEnter: (_) => setState(() => _hovered = true),
+          onExit: (_) => setState(() => _hovered = false),
+          child: GestureDetector(
+            onTapDown: (_) => setState(() => _pressed = true),
+            onTapUp: (_) => setState(() => _pressed = false),
+            onTapCancel: () => setState(() => _pressed = false),
+            onTap: widget.onTap,
+            child: FocusableActionDetector(
+              actions: {
+                ActivateIntent: CallbackAction<ActivateIntent>(
+                  onInvoke: (_) {
+                    widget.onTap();
+                    return null;
+                  },
+                ),
+              },
+              onShowFocusHighlight: (v) => setState(() => _hovered = v),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Stack(
+                    children: [
+                      AnimatedScale(
+                        scale: scale,
+                        duration: reduceMotion
+                            ? Duration.zero
+                            : LekisMotion.fast,
+                        curve: Curves.easeOutCubic,
+                        child: RepaintBoundary(
+                          child: DecoratedBox(
+                            position: DecorationPosition.foreground,
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(
+                                LekisRadius.artworkGrid,
+                              ),
+                              border: widget.selected
+                                  ? Border.all(
+                                      color: colors.accent,
+                                      width: LekisSpacing.xxs,
+                                    )
+                                  : null,
+                            ),
+                            child: widget.artwork,
                           ),
-                          border: widget.selected
-                              ? Border.all(
-                                  color: colors.accent,
-                                  width: LekisSpacing.xxs,
-                                )
-                              : null,
                         ),
-                        child: widget.artwork,
                       ),
-                    ),
-                    if (widget.menu != null)
-                      PositionedDirectional(
-                        top: 0,
-                        end: 0,
-                        child: Material(
-                          type: MaterialType.transparency,
-                          child: Stack(
-                            alignment: Alignment.center,
-                            children: [
-                              DecoratedBox(
-                                decoration: BoxDecoration(
-                                  shape: BoxShape.circle,
-                                  color: colors.surfaceElevated.withValues(
-                                    alpha: 0.91,
+                      if (widget.menu != null)
+                        PositionedDirectional(
+                          top: 0,
+                          end: 0,
+                          child: Material(
+                            type: MaterialType.transparency,
+                            child: Stack(
+                              alignment: Alignment.center,
+                              children: [
+                                DecoratedBox(
+                                  decoration: BoxDecoration(
+                                    shape: BoxShape.circle,
+                                    color: colors.surfaceElevated.withValues(
+                                      alpha: 0.91,
+                                    ),
+                                  ),
+                                  child: const SizedBox.square(
+                                    dimension:
+                                        LekisSpacing.xl + LekisSpacing.xs,
                                   ),
                                 ),
-                                child: const SizedBox.square(
-                                  dimension: LekisSpacing.xl + LekisSpacing.xs,
-                                ),
-                              ),
-                              widget.menu!,
-                            ],
+                                widget.menu!,
+                              ],
+                            ),
                           ),
                         ),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: LekisSpacing.sm),
-                Text(
-                  widget.title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.titleSmall,
-                ),
-                if (widget.subtitle != null)
+                    ],
+                  ),
+                  const SizedBox(height: LekisSpacing.sm),
                   Text(
-                    widget.subtitle!,
+                    widget.title,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: colors.onSurfaceVariant,
-                    ),
+                    style: theme.textTheme.titleSmall,
                   ),
-              ],
+                  if (widget.subtitle != null)
+                    Text(
+                      widget.subtitle!,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: colors.onSurfaceVariant,
+                      ),
+                    ),
+                ],
+              ),
             ),
           ),
         ),
@@ -417,68 +427,71 @@ class AlbumListTile extends StatelessWidget {
         l10n.arb.librarySongCountShort(album.trackCount),
     ].join(' · ');
 
-    return PressFeedback(
-      child: InkWell(
-        borderRadius: BorderRadius.circular(LekisRadius.sm),
-        onTap: onTap,
-        child: Ink(
-          decoration: BoxDecoration(
-            color: selected ? colors.accentSoft : null,
-            borderRadius: BorderRadius.circular(LekisRadius.sm),
-          ),
-          padding: const EdgeInsets.symmetric(horizontal: LekisSpacing.sm),
-          child: Row(
-            children: [
-              SizedBox.square(
-                dimension: LekisSizes.listArtwork,
-                child: useListedArtwork
-                    ? ArtworkImage(
-                        hash: album.artworkHash,
-                        radius: LekisRadius.artworkList,
-                        placeholderSeed: album.id,
-                        placeholderIcon: Icons.album_rounded,
-                        placeholderLabel: album.title,
-                      )
-                    : AlbumArtHero(
-                        album: album,
-                        tag: heroTag,
-                        radius: LekisRadius.artworkList,
-                      ),
-              ),
-              const SizedBox(width: LekisSpacing.md),
-              Expanded(
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      album.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.bodyLarge?.copyWith(
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                    if (meta.isNotEmpty)
+    return RepaintBoundary(
+      child: PressFeedback(
+        child: InkWell(
+          borderRadius: BorderRadius.circular(LekisRadius.sm),
+          onTap: onTap,
+          child: Ink(
+            decoration: BoxDecoration(
+              color: selected ? colors.accentSoft : null,
+              borderRadius: BorderRadius.circular(LekisRadius.sm),
+            ),
+            padding: const EdgeInsets.symmetric(horizontal: LekisSpacing.sm),
+            child: Row(
+              children: [
+                SizedBox.square(
+                  dimension: LekisSizes.listArtwork,
+                  child: useListedArtwork
+                      ? ArtworkImage(
+                          hash: album.artworkHash,
+                          size: LekisSizes.listArtwork,
+                          radius: LekisRadius.artworkList,
+                          placeholderSeed: album.id,
+                          placeholderIcon: Icons.album_rounded,
+                          placeholderLabel: album.title,
+                        )
+                      : AlbumArtHero(
+                          album: album,
+                          tag: heroTag,
+                          radius: LekisRadius.artworkList,
+                        ),
+                ),
+                const SizedBox(width: LekisSpacing.md),
+                Expanded(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
                       Text(
-                        meta,
+                        album.title,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: colors.onSurfaceVariant,
+                        style: theme.textTheme.bodyLarge?.copyWith(
+                          fontWeight: FontWeight.w500,
                         ),
                       ),
-                  ],
+                      if (meta.isNotEmpty)
+                        Text(
+                          meta,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: colors.onSurfaceVariant,
+                          ),
+                        ),
+                    ],
+                  ),
                 ),
-              ),
-              if (menu != null)
-                menu!
-              else
-                Icon(
-                  Icons.chevron_right_rounded,
-                  color: colors.onSurfaceVariant,
-                ),
-            ],
+                if (menu != null)
+                  menu!
+                else
+                  Icon(
+                    Icons.chevron_right_rounded,
+                    color: colors.onSurfaceVariant,
+                  ),
+              ],
+            ),
           ),
         ),
       ),

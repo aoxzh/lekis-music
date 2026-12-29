@@ -1,11 +1,14 @@
-// Compact queue preview used by the mobile bottom sheet. Wide windows use
-// the full, paged QueuePanel instead.
+// Full-queue virtualized view used by the mobile bottom sheet (and compact
+// context embeds). Wide windows use QueuePanel instead.
 
 import 'dart:async';
+import 'dart:collection';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lekis/src/bridge/core_api.dart' as core;
+import 'package:lekis/src/bridge/dto.dart';
 import 'package:lekis/src/features/library/local_file_actions.dart';
 import 'package:lekis/src/features/library/widgets/artwork.dart';
 import 'package:lekis/src/features/library/widgets/track_actions.dart';
@@ -17,14 +20,25 @@ import 'package:lekis/src/features/player/queue_panel.dart';
 import 'package:lekis/src/features/player/queue_removals.dart';
 import 'package:lekis/src/features/playlists/add_to_playlist_sheet.dart';
 import 'package:lekis/src/l10n/app_l10n.dart';
-import 'package:lekis/src/bridge/dto.dart';
-import 'package:lekis/src/shell/nav_icon.dart'
-    show lekisNavForeground, lekisReduceMotion;
-import 'package:lekis/src/theme/tokens.dart';
-import 'package:lekis/src/widgets/list_motion.dart';
+import 'package:lekis/src/shell/nav_icon.dart' show lekisNavForeground;
+import 'package:lekis/src/theme/theme.dart';
 import 'package:lekis/src/widgets/action_menu.dart';
 import 'package:lekis/src/widgets/adaptive_panel.dart';
 import 'package:material_ui/material_ui.dart';
+
+part 'queue_view_row.dart';
+
+/// Memoized cache key for [QueueList.rowExtentFor].
+typedef _QueueExtentCacheKey = (
+  bool compact,
+  TextDirection direction,
+  TextScaler scaler,
+  TextStyle? bodyMedium,
+  TextStyle? bodySmall,
+);
+
+_QueueExtentCacheKey? _lastQueueExtentKey;
+double? _lastQueueExtentValue;
 
 class QueueList extends ConsumerStatefulWidget {
   const QueueList({super.key, this.compact = false, this.jumpSignal});
@@ -35,44 +49,95 @@ class QueueList extends ConsumerStatefulWidget {
   /// Optional signal incremented by [QueueView] to jump to the current track.
   final ValueListenable<int>? jumpSignal;
 
+  /// Computes a fixed row height from active font metrics and [TextScaler] so
+  /// `ReorderableListView.builder` can use an exact `itemExtent` across the
+  /// entire `0..queueLength` virtualized range (zero prepend jumps, Issue #30).
+  static double rowExtentFor(BuildContext context, {bool compact = false}) {
+    final theme = Theme.of(context);
+    final scaler = MediaQuery.textScalerOf(context);
+    final direction = Directionality.maybeOf(context) ?? TextDirection.ltr;
+    final bodyMedium = theme.textTheme.bodyMedium;
+    final bodySmall = theme.textTheme.bodySmall;
+    final cacheKey = (compact, direction, scaler, bodyMedium, bodySmall);
+    if (_lastQueueExtentKey == cacheKey && _lastQueueExtentValue != null) {
+      return _lastQueueExtentValue!;
+    }
+
+    double measure(TextStyle style) {
+      final painter = TextPainter(
+        text: TextSpan(text: 'Ag中文', style: style),
+        maxLines: 1,
+        textDirection: direction,
+        textScaler: scaler,
+      )..layout();
+      final h = painter.height;
+      painter.dispose();
+      return h;
+    }
+
+    final titleH = measure(bodyMedium ?? LekisText.callout);
+    final subtitleH = measure(bodySmall ?? LekisText.caption);
+    final minHeight = compact ? 56.0 : 68.0;
+    final verticalChrome = compact ? 18.0 : 26.0;
+    final extent = math.max(
+      minHeight,
+      (titleH + subtitleH + verticalChrome).ceilToDouble(),
+    );
+    _lastQueueExtentKey = cacheKey;
+    _lastQueueExtentValue = extent;
+    return extent;
+  }
+
   @override
   ConsumerState<QueueList> createState() => _QueueListState();
 }
 
-class _QueueListState extends ConsumerState<QueueList>
-    with SingleTickerProviderStateMixin {
-  late final ListMotion _motion = ListMotion(vsync: this);
-  final _scroll = ScrollController();
+class _QueueListState extends ConsumerState<QueueList> {
+  static const PageStorageKey<String> _listStorageKey = PageStorageKey<String>(
+    'mobile-queue.list',
+  );
+  static const int _pageSize = 100;
+  static const int _maxCachedPages = 20;
+  static const int _prefetchThreshold = 24;
+
+  ScrollController? _scroll;
   final _filter = TextEditingController();
 
-  /// Last provider data diffed against, and the order on screen (which a
-  /// drag may have changed ahead of the core's reply).
-  List<TrackRowDto>? _source;
-  List<TrackRowDto>? _optimistic;
-  List<Object> _shownKeys = const [];
+  // Sparse LRU page cache over the full `0..queueLength` range.
+  // ignore: prefer_collection_literals
+  final LinkedHashMap<int, List<TrackRowDto>> _pages =
+      LinkedHashMap<int, List<TrackRowDto>>();
+  final Set<int> _inFlight = <int>{};
+  final Set<int> _failedPages = <int>{};
 
-  int _shownVersion = 0;
-  int _shownStart = 0;
-  bool _initialScrollDone = false;
+  // Immediate preview slice seeded from [queuePreviewProvider] so opening the
+  // queue renders the current track on frame 0 with zero extra FFI wait.
+  List<TrackRowDto> _seedRows = const [];
+  int _seedStart = 0;
+  List<TrackRowDto>? _lastPreviewData;
+  int _lastPreviewStart = -1;
+
+  int _shownVersion = -1;
+  int _shownLength = 0;
+  int _cacheGeneration = 0;
+  double _rowExtent = 68.0;
+
+  // O(1) optimistic drag-reorder overlay (avoids copying a large queue list).
+  ({int from, int to})? _optimisticMove;
   Timer? _settleFallback;
 
-  /// Contiguous loaded queue window `[_windowStart .. _windowStart + len)`
-  /// seeded from [queuePreviewProvider] and expanded seamlessly in both
-  /// directions on scroll without pinned Load earlier / Load more buttons.
-  List<TrackRowDto>? _windowRows;
-  int _windowStart = 0;
-  int _windowVersion = -1;
-  List<TrackRowDto>? _lastBaseData;
-  int _lastBaseStart = -1;
-  int _pageGeneration = 0;
-  bool _loadingEarlier = false;
-  bool _loadingMore = false;
-  bool _refillingWindow = false;
-  bool _autoFillScheduled = false;
-  int _autoFillFailedVersion = -1;
-
-  static const int _pageChunk = 100;
-  static const double _estimatedRowExtent = 68.0;
+  ScrollController _ensureScrollController({
+    required int? currentIndex,
+    required int itemCount,
+    required double rowExtent,
+  }) {
+    final existing = _scroll;
+    if (existing != null) return existing;
+    final initialOffset = (currentIndex != null && itemCount > 0)
+        ? math.max(0.0, (currentIndex.clamp(0, itemCount - 1) - 1) * rowExtent)
+        : 0.0;
+    return _scroll = ScrollController(initialScrollOffset: initialOffset);
+  }
 
   @override
   void initState() {
@@ -93,10 +158,16 @@ class _QueueListState extends ConsumerState<QueueList>
   void dispose() {
     widget.jumpSignal?.removeListener(_onJumpSignal);
     _settleFallback?.cancel();
-    _scroll.dispose();
-    _motion.dispose();
+    _scroll?.dispose();
     _filter.dispose();
     super.dispose();
+  }
+
+  double _targetOffsetFor(int currentIndex, double rowExtent) {
+    final raw = math.max(0.0, (currentIndex - 1) * rowExtent);
+    final scroll = _scroll;
+    if (scroll == null || !scroll.hasClients) return raw;
+    return raw.clamp(0.0, scroll.position.maxScrollExtent).toDouble();
   }
 
   void _onJumpSignal() {
@@ -106,34 +177,17 @@ class _QueueListState extends ConsumerState<QueueList>
     }
     final playback = ref.read(playbackProvider);
     final current = playback.queueIndex;
-    if (current == null) return;
-    final rows = _windowRows;
-    if (rows == null || rows.isEmpty) return;
-    final localCurrent = current - _windowStart;
-    if (localCurrent < 0 || localCurrent >= rows.length) {
-      // Current track is outside the loaded window: re-anchor via provider.
-      setState(() {
-        _windowRows = null;
-        _lastBaseData = null;
-        _pageGeneration++;
-        _loadingEarlier = false;
-        _loadingMore = false;
-        _refillingWindow = false;
-        _initialScrollDone = false;
-      });
-      ref.invalidate(queuePreviewProvider);
-      return;
-    }
+    if (current == null || playback.queueLength <= 0) return;
+    final clamped = current.clamp(0, playback.queueLength - 1);
+    _prefetchAround(clamped, playback.queueLength);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || !_scroll.hasClients) return;
-      final target =
-          ((localCurrent - 1).clamp(0, localCurrent) * _estimatedRowExtent)
-              .clamp(0.0, _scroll.position.maxScrollExtent)
-              .toDouble();
+      final scroll = _scroll;
+      if (!mounted || scroll == null || !scroll.hasClients) return;
+      final target = _targetOffsetFor(clamped, _rowExtent);
       if (MediaQuery.disableAnimationsOf(context)) {
-        _scroll.jumpTo(target);
+        scroll.jumpTo(target);
       } else {
-        _scroll.animateTo(
+        scroll.animateTo(
           target,
           duration: LekisMotion.normal,
           curve: Curves.easeOutCubic,
@@ -142,338 +196,212 @@ class _QueueListState extends ConsumerState<QueueList>
     });
   }
 
-  /// Merges a freshly resolved [queuePreviewProvider] window into our
-  /// contiguous loaded range so track advance, removal, or drag-reorder never
-  /// collapses an expanded queue back to 30 rows.
-  void _syncPreviewWindow({
+  void _syncQueueSnapshot({
     required List<TrackRowDto> data,
     required int previewStart,
     required int version,
     required int queueLength,
     required bool isReloading,
+    required int? currentIndex,
   }) {
-    if (_windowRows == null) {
-      _windowRows = data;
-      _windowStart = previewStart;
-      _windowVersion = version;
-      _lastBaseData = data;
-      _lastBaseStart = previewStart;
+    if (_shownVersion == -1) {
+      _shownVersion = version;
+      _shownLength = queueLength;
+      _seedRows = data;
+      _seedStart = previewStart;
+      _lastPreviewData = data;
+      _lastPreviewStart = previewStart;
+      if (currentIndex != null && queueLength > data.length) {
+        _prefetchAround(currentIndex, queueLength);
+      }
       return;
     }
+
+    // While a queue edit is reloading [queuePreviewProvider], keep the
+    // previous rows & version stable so rapid removals / drag animations do
+    // not jump or resolve against mismatched indices.
     if (isReloading) return;
-    if (identical(data, _lastBaseData) &&
-        _windowVersion == version &&
-        _lastBaseStart == previewStart) {
+
+    if (identical(data, _lastPreviewData) &&
+        _shownVersion == version &&
+        _shownLength == queueLength &&
+        _lastPreviewStart == previewStart) {
       return;
     }
 
-    final existing = _windowRows!;
-    final existingStart = _windowStart;
-    final existingEnd = existingStart + existing.length;
-    final previewEnd = previewStart + data.length;
+    _lastPreviewData = data;
+    _lastPreviewStart = previewStart;
+    final versionChanged = _shownVersion != version || _shownLength != queueLength;
+    _seedRows = data;
+    _seedStart = previewStart;
 
-    if (_windowVersion == version) {
-      // Same queue version (e.g. playback advanced track N -> N+1): preserve
-      // the full loaded window if it overlaps/touches the new preview slice.
-      _lastBaseData = data;
-      _lastBaseStart = previewStart;
-      final overlapsOrTouches =
-          previewStart <= existingEnd && previewEnd >= existingStart;
-      if (!overlapsOrTouches) {
-        _windowRows = data;
-        _windowStart = previewStart;
-        _pageGeneration++;
-        _loadingEarlier = false;
-        _loadingMore = false;
-        _refillingWindow = false;
-        return;
-      }
-      final needPrefix = previewStart < existingStart
-          ? data.sublist(
-              0,
-              (existingStart - previewStart).clamp(0, data.length),
-            )
-          : const <TrackRowDto>[];
-      final needSuffix = previewEnd > existingEnd
-          ? data.sublist(
-              (existingEnd - previewStart).clamp(0, data.length),
-              data.length,
-            )
-          : const <TrackRowDto>[];
-      if (needPrefix.isNotEmpty || needSuffix.isNotEmpty) {
-        _windowRows = [...needPrefix, ...existing, ...needSuffix];
-        _windowStart = needPrefix.isNotEmpty ? previewStart : existingStart;
-      }
+    if (!versionChanged) {
+      // Same queue version (e.g. playback advanced N -> N+1): preserve the
+      // entire page cache and never jump the user's scroll position.
       return;
     }
 
-    // Queue version changed (remove, reorder, add, or new queue).
-    _lastBaseData = data;
-    _lastBaseStart = previewStart;
-    final hadExpanded =
-        (existingStart < previewStart || existingEnd > previewEnd) &&
-        queueLength > data.length;
-    _pageGeneration++;
-    _loadingEarlier = false;
-    _loadingMore = false;
-    if (!hadExpanded) {
-      _windowRows = data;
-      _windowStart = previewStart;
-      _windowVersion = version;
-      _refillingWindow = false;
+    // Queue version changed (remove, reorder, add, or new queue): drop stale
+    // cached pages and quietly re-fetch around the visible viewport so scroll
+    // position remains intact without collapsing back to 30 rows.
+    _shownVersion = version;
+    _shownLength = queueLength;
+    _optimisticMove = null;
+    _settleFallback?.cancel();
+    _pages.clear();
+    _inFlight.clear();
+    _failedPages.clear();
+    _cacheGeneration++;
+
+    final scroll = _scroll;
+    if (scroll != null && scroll.hasClients && queueLength > 0) {
+      final visibleStart = (scroll.position.pixels / _rowExtent)
+          .floor()
+          .clamp(0, queueLength - 1);
+      _prefetchAround(visibleStart, queueLength);
+    } else if (currentIndex != null && queueLength > 0) {
+      _prefetchAround(currentIndex, queueLength);
+    }
+  }
+
+  void _prefetchAround(int index, int queueLength) {
+    if (queueLength <= 0) return;
+    final clamped = index.clamp(0, queueLength - 1);
+    final page = clamped ~/ _pageSize;
+    _schedulePageFetch(page, queueLength);
+    if (page > 0) _schedulePageFetch(page - 1, queueLength);
+    if ((page + 1) * _pageSize < queueLength) {
+      _schedulePageFetch(page + 1, queueLength);
+    }
+  }
+
+  void _schedulePageFetch(int page, int queueLength) {
+    if (page < 0 ||
+        page * _pageSize >= queueLength ||
+        _pages.containsKey(page) ||
+        _inFlight.contains(page) ||
+        _failedPages.contains(page)) {
       return;
     }
-
-    // Keep the user's expanded range intact across edits by re-hydrating the
-    // surrounding prefix/suffix for the new queue version without collapsing
-    // scroll back to 30 rows.
-    final targetStart = existingStart.clamp(0, previewStart);
-    final targetEnd = existingEnd.clamp(previewEnd, queueLength);
-    final gen = _pageGeneration;
-    _refillingWindow = true;
+    _inFlight.add(page);
+    final gen = _cacheGeneration;
+    final version = _shownVersion;
+    final offset = page * _pageSize;
+    final limit = math.min(_pageSize, queueLength - offset);
     unawaited(
-      _refillExpandedWindow(
-        targetStart: targetStart,
-        targetEnd: targetEnd,
-        baseStart: previewStart,
-        baseData: data,
-        version: version,
+      _fetchPage(
+        page: page,
+        offset: offset,
+        limit: limit,
         generation: gen,
+        version: version,
       ),
     );
   }
 
-  Future<List<TrackRowDto>> _fetchQueueRange(int offset, int count) async {
-    final result = <TrackRowDto>[];
-    var cursor = offset;
-    var remaining = count;
-    while (remaining > 0) {
-      final step = remaining > 500 ? 500 : remaining;
-      final page = await core.queueItems(offset: cursor, limit: step);
-      if (page.isEmpty) break;
-      result.addAll(page);
-      cursor += page.length;
-      remaining -= page.length;
-      if (page.length < step) break;
-    }
-    return result;
-  }
-
-  Future<void> _refillExpandedWindow({
-    required int targetStart,
-    required int targetEnd,
-    required int baseStart,
-    required List<TrackRowDto> baseData,
-    required int version,
+  Future<void> _fetchPage({
+    required int page,
+    required int offset,
+    required int limit,
     required int generation,
+    required int version,
   }) async {
     try {
-      final prefixCount = (baseStart - targetStart).clamp(0, baseStart);
-      final baseEnd = baseStart + baseData.length;
-      final suffixCount = (targetEnd - baseEnd).clamp(0, targetEnd);
-      final prefix = prefixCount > 0
-          ? await _fetchQueueRange(targetStart, prefixCount)
-          : const <TrackRowDto>[];
-      final suffix = suffixCount > 0
-          ? await _fetchQueueRange(baseEnd, suffixCount)
-          : const <TrackRowDto>[];
-      if (!mounted || generation != _pageGeneration) return;
-      if (ref.read(playbackProvider).queueVersion != version) return;
-      setState(() {
-        _windowStart = baseStart - prefix.length;
-        _windowRows = [...prefix, ...baseData, ...suffix];
-        _windowVersion = version;
-        _refillingWindow = false;
-      });
-    } catch (_) {
-      if (!mounted || generation != _pageGeneration) return;
-      setState(() {
-        _windowStart = baseStart;
-        _windowRows = baseData;
-        _windowVersion = version;
-        _refillingWindow = false;
-      });
-    }
-  }
-
-  Future<void> _loadEarlier(int version, int generation) async {
-    final currentStart = _windowStart;
-    if (_loadingEarlier || _refillingWindow || currentStart <= 0) return;
-    setState(() => _loadingEarlier = true);
-    final fetchStart = (currentStart - _pageChunk).clamp(0, currentStart);
-    final count = currentStart - fetchStart;
-    try {
-      final rows = await core.queueItems(offset: fetchStart, limit: count);
-      if (!mounted || generation != _pageGeneration) return;
-      if (ref.read(playbackProvider).queueVersion != version) return;
-      if (_windowStart != currentStart || rows.isEmpty) return;
-      final prevMaxExtent = _scroll.hasClients
-          ? _scroll.position.maxScrollExtent
-          : 0.0;
-      final prevPixels = _scroll.hasClients ? _scroll.position.pixels : 0.0;
-      setState(() {
-        _windowRows = [...rows, ...?_windowRows];
-        _windowStart = (_windowStart - rows.length).clamp(0, currentStart);
-      });
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted || !_scroll.hasClients) return;
-        final newMaxExtent = _scroll.position.maxScrollExtent;
-        final measuredDelta = newMaxExtent - prevMaxExtent;
-        final delta = measuredDelta > 0
-            ? measuredDelta
-            : rows.length * _estimatedRowExtent;
-        _scroll.jumpTo((prevPixels + delta).clamp(0.0, newMaxExtent));
-      });
-    } catch (_) {
-      // Keep the existing window interactive on transient load errors.
-    } finally {
-      if (mounted && generation == _pageGeneration) {
-        setState(() => _loadingEarlier = false);
+      final rows = await core.queueItems(offset: offset, limit: limit);
+      if (!mounted || generation != _cacheGeneration) return;
+      _inFlight.remove(page);
+      if (ref.read(playbackProvider).queueVersion != version &&
+          _shownVersion != version) {
+        return;
       }
-    }
-  }
-
-  Future<void> _loadMore(int queueLength, int version, int generation) async {
-    final nextOffset = _windowStart + (_windowRows?.length ?? 0);
-    if (_loadingMore || _refillingWindow || nextOffset >= queueLength) return;
-    setState(() => _loadingMore = true);
-    final limit = (queueLength - nextOffset).clamp(1, _pageChunk);
-    try {
-      final rows = await core.queueItems(offset: nextOffset, limit: limit);
-      if (!mounted || generation != _pageGeneration) return;
-      if (ref.read(playbackProvider).queueVersion != version) return;
-      final liveEnd = _windowStart + (_windowRows?.length ?? 0);
-      if (liveEnd != nextOffset) return;
       if (rows.isEmpty) {
-        _autoFillFailedVersion = version;
+        _failedPages.add(page);
         return;
       }
       setState(() {
-        _windowRows = [...?_windowRows, ...rows];
+        _pages.remove(page);
+        _pages[page] = rows;
+        while (_pages.length > _maxCachedPages) {
+          _pages.remove(_pages.keys.first);
+        }
       });
     } catch (_) {
-      _autoFillFailedVersion = version;
-      // Keep the existing window interactive on transient load errors.
-    } finally {
-      if (mounted && generation == _pageGeneration) {
-        setState(() => _loadingMore = false);
-      }
+      if (!mounted || generation != _cacheGeneration) return;
+      _inFlight.remove(page);
+      // Avoid retrying endlessly when running in widget tests without a core
+      // mock or when a transient read fails for this queue version.
+      _failedPages.add(page);
     }
   }
 
-  void _scheduleAutoFillIfViewportShort({
-    required bool hasMore,
-    required int queueLength,
-    required int version,
-    required int generation,
-  }) {
-    if (!hasMore ||
-        _loadingMore ||
-        _refillingWindow ||
-        _autoFillScheduled ||
-        _autoFillFailedVersion == version) {
-      return;
+  int _mapOptimisticIndex(int displayIndex) {
+    final move = _optimisticMove;
+    if (move == null) return displayIndex;
+    final (:from, :to) = move;
+    if (displayIndex == to) return from;
+    if (from < to && displayIndex >= from && displayIndex < to) {
+      return displayIndex + 1;
     }
-    _autoFillScheduled = true;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      _autoFillScheduled = false;
-      if (!mounted ||
-          generation != _pageGeneration ||
-          !_scroll.hasClients ||
-          _autoFillFailedVersion == version) {
-        return;
-      }
-      if (_scroll.position.maxScrollExtent <= 0) {
-        unawaited(_loadMore(queueLength, version, generation));
-      }
-    });
-  }
-
-  void _scheduleInitialScrollToCurrent(int? localCurrent, int itemCount) {
-    if (_initialScrollDone || localCurrent == null || itemCount == 0) return;
-    _initialScrollDone = true;
-    // When queuePreviewStart already places the current track at index 0 or 1,
-    // it is already at the top of the viewport; only jump if it is further down.
-    if (localCurrent <= 1) return;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || !_scroll.hasClients) return;
-      final target = ((localCurrent - 1) * _estimatedRowExtent)
-          .clamp(0.0, _scroll.position.maxScrollExtent)
-          .toDouble();
-      if (target > 0) {
-        _scroll.jumpTo(target);
-      }
-    });
-  }
-
-  static List<Object> _keysOf(List<TrackRowDto> rows) =>
-      occurrenceKeys(rows, (row) => row.id);
-
-  /// Fresh provider data: animate from what is on screen to it.
-  List<TrackRowDto> _present(List<TrackRowDto> items, int start, int version) {
-    if (!identical(items, _source)) {
-      final keys = _keysOf(items);
-      final removals = ref.read(queueRemovalsProvider.notifier);
-      // Collapsed rows already left the screen; diff without them.
-      final old = [
-        for (var i = 0; i < _shownKeys.length; i++)
-          if (!removals.isRemoving(_shownStart + i, _shownVersion, version))
-            _shownKeys[i],
-      ];
-      _motion.listChanged(
-        old: (i) => old[i],
-        oldLength: old.length,
-        now: (i) => keys[i],
-        nowLength: keys.length,
-        animate: _source != null && !lekisReduceMotion(context),
-      );
-      _source = items;
-      _optimistic = null;
-      _shownVersion = version;
-      _shownStart = start;
-      _settleFallback?.cancel();
-      _shownKeys = keys;
+    if (to < from && displayIndex > to && displayIndex <= from) {
+      return displayIndex - 1;
     }
-    return _optimistic ?? items;
+    return displayIndex;
   }
 
-  /// If the core does not answer an edit, put the rows back as they were.
+  TrackRowDto? _itemAt(int sourceIndex, int queueLength) {
+    if (sourceIndex < 0 || sourceIndex >= queueLength) return null;
+    final seedEnd = _seedStart + _seedRows.length;
+    if (sourceIndex >= _seedStart && sourceIndex < seedEnd) {
+      // Opportunistically warm adjacent pages while the user views the seeded
+      // window so swiping up toward index 0 or down past +30 is instant.
+      if (queueLength > _seedRows.length) {
+        final page = sourceIndex ~/ _pageSize;
+        if (sourceIndex == _seedStart && _seedStart > 0) {
+          _schedulePageFetch((_seedStart - 1) ~/ _pageSize, queueLength);
+        }
+        if (sourceIndex == seedEnd - 1 && seedEnd < queueLength) {
+          _schedulePageFetch(seedEnd ~/ _pageSize, queueLength);
+        }
+        _schedulePageFetch(page, queueLength);
+      }
+      return _seedRows[sourceIndex - _seedStart];
+    }
+
+    final page = sourceIndex ~/ _pageSize;
+    final cached = _pages.remove(page);
+    if (cached == null) {
+      _schedulePageFetch(page, queueLength);
+      return null;
+    }
+    _pages[page] = cached; // touch LRU
+    final offsetInPage = sourceIndex - page * _pageSize;
+    if (offsetInPage >= cached.length - _prefetchThreshold) {
+      _schedulePageFetch(page + 1, queueLength);
+    }
+    if (offsetInPage < _prefetchThreshold) {
+      _schedulePageFetch(page - 1, queueLength);
+    }
+    return offsetInPage < cached.length ? cached[offsetInPage] : null;
+  }
+
+  /// If the core does not answer an edit, revert the optimistic move.
   void _armFallback() {
     _settleFallback?.cancel();
     _settleFallback = Timer(const Duration(seconds: 2), () {
       if (!mounted) return;
-      final source = _source;
-      setState(() {
-        if (_optimistic != null && source != null) {
-          final from = _shownKeys;
-          final keys = _keysOf(source);
-          _motion.listChanged(
-            old: (i) => from[i],
-            oldLength: from.length,
-            now: (i) => keys[i],
-            nowLength: keys.length,
-            animate: !lekisReduceMotion(context),
-          );
-          _shownKeys = keys;
-        }
-        _optimistic = null;
-      });
+      if (_optimisticMove != null) {
+        setState(() => _optimisticMove = null);
+      }
     });
   }
 
-  void _reorder(List<TrackRowDto> shown, int start, int from, int to) {
+  void _reorder(int from, int to) {
     if (from == to) return;
-    // onReorderItem's [to] already accounts for the row leaving [from].
-    final moved = List.of(shown);
-    moved.insert(to, moved.removeAt(from));
     setState(() {
-      _optimistic = moved;
-      _shownKeys = _keysOf(moved);
-      // The dragged row was dropped in place by the list itself.
-      _motion.settle();
+      _optimisticMove = (from: from, to: to);
     });
     _armFallback();
-    ref.read(playerActionsProvider).moveQueueItem(start + from, start + to);
+    ref.read(playerActionsProvider).moveQueueItem(from, to);
   }
 
   @override
@@ -503,13 +431,13 @@ class _QueueListState extends ConsumerState<QueueList>
     final colors = context.lekisColors;
     final theme = Theme.of(context);
     final l10n = context.l10n;
-    // Phone-width sheets: tighter insets so the title keeps its room next to
-    // the heart, menu and drag handle.
     final narrow = compact || MediaQuery.sizeOf(context).width < 560;
+    final rowExtent = QueueList.rowExtentFor(context, compact: compact);
+    _rowExtent = rowExtent;
 
     return rows.when(
-      // Edits re-fetch the window; keep the rows up meanwhile so they can
-      // animate to the new order instead of flashing a spinner.
+      // Edits re-fetch the window; keep rows visible meanwhile instead of
+      // flashing a spinner.
       skipLoadingOnReload: true,
       loading: () => const Center(
         child: SizedBox.square(
@@ -537,23 +465,17 @@ class _QueueListState extends ConsumerState<QueueList>
         ),
       ),
       data: (data) {
-        _syncPreviewWindow(
+        _syncQueueSnapshot(
           data: data,
           previewStart: previewStart,
           version: playback.version,
           queueLength: playback.queueLength,
           isReloading: rows.isLoading,
+          currentIndex: playback.queueIndex,
         );
-        final activeVersion = _windowVersion;
-        final start = _windowStart.clamp(0, playback.queueLength);
-        final items = _present(
-          _windowRows ?? const <TrackRowDto>[],
-          start,
-          activeVersion,
-        );
+        final itemCount = _shownLength;
         final shownVersion = _shownVersion;
-        final shownStart = _shownStart;
-        if (items.isEmpty) {
+        if (itemCount == 0 || (_seedRows.isEmpty && _pages.isEmpty)) {
           return Center(
             child: Text(
               l10n.arb.playerQueueIsEmpty,
@@ -563,419 +485,74 @@ class _QueueListState extends ConsumerState<QueueList>
             ),
           );
         }
-        final hasEarlier = start > 0;
-        final loadedEnd = start + items.length;
-        final hasMore = loadedEnd < playback.queueLength;
-        final localCurrent = playback.queueIndex != null
-            ? playback.queueIndex! - start
-            : items.indexWhere((r) => r.id == playback.trackId);
-        if (localCurrent >= 0 && localCurrent < items.length) {
-          _scheduleInitialScrollToCurrent(localCurrent, items.length);
-        }
-        final list = ReorderableListView.builder(
-          key: const PageStorageKey<String>('mobile-queue.list'),
-          scrollController: _scroll,
-          padding: const EdgeInsets.symmetric(vertical: LekisSpacing.sm),
-          buildDefaultDragHandles: false,
-          proxyDecorator: (child, index, animation) => Material(
-            elevation: 6,
-            color: colors.surfaceElevated,
-            borderRadius: BorderRadius.circular(LekisRadius.sm),
-            child: child,
-          ),
-          onReorderItem: (oldIndex, newIndex) =>
-              _reorder(items, start, oldIndex, newIndex),
-          itemCount: items.length,
-          itemBuilder: (context, i) {
-            final row = items[i];
-            final actualIndex = start + i;
-            final key = _shownKeys[i];
-            final removalIndex = shownStart + i;
-            final removing = removals.isRemoving(
-              removalIndex,
-              shownVersion,
-              playback.version,
-            );
-            final moveToNext = rows.isLoading || _optimistic != null || removing
-                ? null
-                : queueMoveToNext(ref, actualIndex);
-            final isCurrent = playback.queueIndex != null
-                ? actualIndex == playback.queueIndex
-                : row.id == playback.trackId;
-            final artSize = compact ? 36.0 : 44.0;
-            final navFg = lekisNavForeground(context);
-            return ListMotionRow(
-              key: ValueKey(key),
-              motion: _motion,
-              index: i,
-              child: ListRowCollapse(
-                collapsed: removing,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    vertical: LekisSpacing.xxs / 2,
-                  ),
-                  child: GestureDetector(
-                    onSecondaryTapUp: (details) async {
-                      final fileGateway = ref.read(localFileGatewayProvider);
-                      final currentTrack = ref.read(currentTrackProvider).value;
-                      final rowUid = currentTrack?.id == row.id
-                          ? currentTrack?.uid
-                          : null;
-                      final canLocate = canLocateTrackInFolder(
-                        row,
-                        trackUid: rowUid,
-                      );
-                      final canReveal =
-                          canLocate && row.isLocal && fileGateway.canReveal;
-                      final canDeleteFile = canDeleteLocalFile(
-                        row,
-                        gateway: fileGateway,
-                      );
-                      final chosen = await showLekisPointerMenu<String>(
-                        context,
-                        details.globalPosition,
-                        [
-                          if (moveToNext != null)
-                            LekisMenuAction(
-                              'next',
-                              Icons.queue_play_next_rounded,
-                              moveToNextLabel(context),
-                            ),
-                          LekisMenuAction(
-                            'playlist',
-                            Icons.playlist_add_rounded,
-                            context.l10n.arb.playlistAddToPlaylist,
-                          ),
-                          if (canLocate)
-                            LekisMenuAction(
-                              'locate',
-                              Icons.drive_file_move_outlined,
-                              context.l10n.arb.localFileLocateInLibraryFolder,
-                              startsGroup: true,
-                            ),
-                          if (canReveal)
-                            LekisMenuAction(
-                              'reveal',
-                              Icons.folder_open_rounded,
-                              revealFileMenuLabel(
-                                context,
-                                gateway: fileGateway,
-                              ),
-                            ),
-                          LekisMenuAction(
-                            'remove',
-                            Icons.close_rounded,
-                            context.l10n.arb.playerRemoveFromQueue,
-                            destructive: true,
-                            startsGroup: true,
-                          ),
-                          if (canDeleteFile)
-                            LekisMenuAction(
-                              'delete',
-                              Icons.delete_forever_outlined,
-                              context.l10n.arb.localFileDeleteFromDisk,
-                              destructive: true,
-                            ),
-                        ],
-                      );
-                      if (!context.mounted || chosen == null) return;
-                      switch (chosen) {
-                        case 'next':
-                          moveToNext?.call();
-                        case 'playlist':
-                          unawaited(
-                            showAddToPlaylistSheet(
-                              context,
-                              trackId: row.id,
-                              trackTitle: row.title,
-                            ),
-                          );
-                        case 'locate':
-                          unawaited(
-                            locateTrackInLibraryFolder(context, ref, row),
-                          );
-                        case 'reveal':
-                          unawaited(revealLocalTrack(context, ref, row.id));
-                        case 'remove':
-                          if (mounted) {
-                            removals.remove(
-                              this.context,
-                              removalIndex,
-                              shownVersion,
-                            );
-                          }
-                        case 'delete':
-                          unawaited(
-                            deleteLocalTrackFileFlow(context, ref, row),
-                          );
-                      }
-                    },
-                    child: ListTile(
-                      dense: compact,
-                      visualDensity: compact ? VisualDensity.compact : null,
-                      contentPadding: EdgeInsets.symmetric(
-                        horizontal: narrow ? LekisSpacing.sm : LekisSpacing.lg,
-                      ),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(LekisRadius.sm),
-                      ),
-                      tileColor: isCurrent ? colors.accentSoft : null,
-                      onTap: () => actions.playQueueAt(actualIndex),
-                      leading: SizedBox.square(
-                        dimension: artSize,
-                        child: TrackArtwork(
-                          trackId: row.id,
-                          hasArtwork: row.artworkId != null || !row.isLocal,
-                          radius: LekisRadius.artworkList,
-                          placeholderLabel: row.title,
-                        ),
-                      ),
-                      title: Text(
-                        row.title.isEmpty ? l10n.arb.playerDeleted : row.title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          color: isCurrent ? navFg : null,
-                          fontWeight: isCurrent ? FontWeight.w600 : null,
-                        ),
-                      ),
-                      subtitle: row.artistLine.isEmpty
-                          ? null
-                          : Text(
-                              row.artistLine,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: theme.textTheme.bodySmall?.copyWith(
-                                color: colors.onSurfaceVariant,
-                              ),
-                            ),
-                      trailing: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          if (isCurrent)
-                            Padding(
-                              padding: const EdgeInsets.only(
-                                right: LekisSpacing.xs,
-                              ),
-                              child: Icon(
-                                Icons.graphic_eq_rounded,
-                                size: 18,
-                                color: navFg,
-                              ),
-                            ),
-                          if (!compact)
-                            LovedButton(
-                              trackId: row.id,
-                              initialLoved: row.loved,
-                              size: 18,
-                            ),
-                          LekisActionMenuButton<String>(
-                            title: row.title,
-                            subtitle: row.artistLine,
-                            compact: true,
 
-                            tooltip: context.l10n.arb.playerQueueActions,
-                            onSelected: (value) {
-                              switch (value) {
-                                case 'next':
-                                  moveToNext?.call();
-                                case 'playlist':
-                                  showAddToPlaylistSheet(
-                                    context,
-                                    trackId: row.id,
-                                    trackTitle: row.title,
-                                  );
-                                case 'locate':
-                                  unawaited(
-                                    locateTrackInLibraryFolder(
-                                      context,
-                                      ref,
-                                      row,
-                                    ),
-                                  );
-                                case 'reveal':
-                                  unawaited(
-                                    revealLocalTrack(context, ref, row.id),
-                                  );
-                                case 'remove':
-                                  if (mounted) {
-                                    removals.remove(
-                                      this.context,
-                                      removalIndex,
-                                      shownVersion,
-                                    );
-                                  }
-                                case 'delete':
-                                  unawaited(
-                                    deleteLocalTrackFileFlow(context, ref, row),
-                                  );
-                              }
-                            },
-                            actions: () {
-                              final fileGateway = ref.read(
-                                localFileGatewayProvider,
-                              );
-                              final currentTrack = ref
-                                  .read(currentTrackProvider)
-                                  .value;
-                              final rowUid = currentTrack?.id == row.id
-                                  ? currentTrack?.uid
-                                  : null;
-                              final canLocate = canLocateTrackInFolder(
-                                row,
-                                trackUid: rowUid,
-                              );
-                              final canReveal =
-                                  canLocate &&
-                                  row.isLocal &&
-                                  fileGateway.canReveal;
-                              final canDeleteFile = canDeleteLocalFile(
-                                row,
-                                gateway: fileGateway,
-                              );
-                              return [
-                                if (moveToNext != null)
-                                  LekisMenuAction(
-                                    'next',
-                                    Icons.queue_play_next_rounded,
-                                    moveToNextLabel(context),
-                                  ),
-                                LekisMenuAction(
-                                  'playlist',
-                                  Icons.playlist_add_rounded,
-                                  context.l10n.arb.playlistAddToPlaylist,
-                                ),
-                                if (canLocate)
-                                  LekisMenuAction(
-                                    'locate',
-                                    Icons.drive_file_move_outlined,
-                                    context
-                                        .l10n
-                                        .arb
-                                        .localFileLocateInLibraryFolder,
-                                    startsGroup: true,
-                                  ),
-                                if (canReveal)
-                                  LekisMenuAction(
-                                    'reveal',
-                                    Icons.folder_open_rounded,
-                                    revealFileMenuLabel(
-                                      context,
-                                      gateway: fileGateway,
-                                    ),
-                                  ),
-                                LekisMenuAction(
-                                  'remove',
-                                  Icons.close_rounded,
-                                  context.l10n.arb.playerRemoveFromQueue,
-                                  destructive: true,
-                                  startsGroup: true,
-                                ),
-                                if (canDeleteFile)
-                                  LekisMenuAction(
-                                    'delete',
-                                    Icons.delete_forever_outlined,
-                                    context.l10n.arb.localFileDeleteFromDisk,
-                                    destructive: true,
-                                  ),
-                              ];
-                            },
-                          ),
-                          ReorderableDragStartListener(
-                            index: i,
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: LekisSpacing.xs,
-                                vertical: LekisSpacing.sm,
-                              ),
-                              child: Icon(
-                                Icons.drag_handle_rounded,
-                                size: 20,
-                                color: colors.onSurfaceVariant,
-                                semanticLabel:
-                                    context.l10n.arb.playerDragToReorder,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            );
-          },
+        final scroll = _ensureScrollController(
+          currentIndex: playback.queueIndex,
+          itemCount: itemCount,
+          rowExtent: rowExtent,
         );
-        final generation = _pageGeneration;
-        _scheduleAutoFillIfViewportShort(
-          hasMore: hasMore,
-          queueLength: playback.queueLength,
-          version: activeVersion,
-          generation: generation,
-        );
-        final scrollable = Scrollbar(
-          controller: _scroll,
-          child: NotificationListener<ScrollNotification>(
-            onNotification: (notification) {
-              if (rows.isLoading || _refillingWindow) return false;
-              final metrics = notification.metrics;
-              if (metrics.axis != Axis.vertical) return false;
-              if (notification is ScrollUpdateNotification) {
-                if (hasMore && !_loadingMore && metrics.extentAfter < 600) {
-                  unawaited(
-                    _loadMore(playback.queueLength, activeVersion, generation),
-                  );
-                } else if (hasEarlier &&
-                    !_loadingEarlier &&
-                    metrics.pixels <= 300 &&
-                    (notification.scrollDelta ?? 0) < 0) {
-                  unawaited(_loadEarlier(activeVersion, generation));
-                }
-              } else if (notification is OverscrollNotification) {
-                if (hasEarlier &&
-                    !_loadingEarlier &&
-                    notification.overscroll < 0) {
-                  unawaited(_loadEarlier(activeVersion, generation));
-                } else if (hasMore &&
-                    !_loadingMore &&
-                    notification.overscroll > 0) {
-                  unawaited(
-                    _loadMore(playback.queueLength, activeVersion, generation),
-                  );
-                }
-              } else if (notification is ScrollEndNotification) {
-                if (hasEarlier && !_loadingEarlier && metrics.pixels <= 16) {
-                  unawaited(_loadEarlier(activeVersion, generation));
-                } else if (hasMore &&
-                    !_loadingMore &&
-                    metrics.extentAfter < 240) {
-                  unawaited(
-                    _loadMore(playback.queueLength, activeVersion, generation),
-                  );
-                }
+
+        return Scrollbar(
+          controller: scroll,
+          child: ReorderableListView.builder(
+            key: _listStorageKey,
+            scrollController: scroll,
+            itemExtent: rowExtent,
+            scrollCacheExtent: ScrollCacheExtent.pixels(rowExtent * 12),
+            padding: const EdgeInsets.symmetric(vertical: LekisSpacing.sm),
+            buildDefaultDragHandles: false,
+            proxyDecorator: (child, index, animation) => Material(
+              elevation: 6,
+              color: colors.surfaceElevated,
+              borderRadius: BorderRadius.circular(LekisRadius.sm),
+              child: child,
+            ),
+            onReorderItem: (oldIndex, newIndex) => _reorder(oldIndex, newIndex),
+            itemCount: itemCount,
+            itemBuilder: (context, displayIndex) {
+              final sourceIndex = _mapOptimisticIndex(displayIndex);
+              final row = _itemAt(sourceIndex, itemCount);
+              if (row == null) {
+                return _QueuePlaceholderRow(
+                  key: ValueKey('mobile-queue.placeholder-$sourceIndex'),
+                  compact: compact,
+                  narrow: narrow,
+                );
               }
-              return false;
+              final removing = removals.isRemoving(
+                displayIndex,
+                shownVersion,
+                playback.version,
+              );
+              final moveToNext =
+                  rows.isLoading || _optimisticMove != null || removing
+                  ? null
+                  : queueMoveToNext(ref, displayIndex);
+              final isCurrent = playback.queueIndex != null
+                  ? displayIndex == playback.queueIndex
+                  : row.id == playback.trackId;
+              return _QueueRowTile(
+                key: ValueKey('mobile-queue.row-$sourceIndex-${row.id}'),
+                row: row,
+                displayIndex: displayIndex,
+                actualIndex: displayIndex,
+                removalIndex: displayIndex,
+                shownVersion: shownVersion,
+                isCurrent: isCurrent,
+                removing: removing,
+                compact: compact,
+                narrow: narrow,
+                moveToNext: moveToNext,
+                onPlay: () => actions.playQueueAt(displayIndex),
+                onRemove: () {
+                  if (mounted) {
+                    removals.remove(this.context, displayIndex, shownVersion);
+                  }
+                },
+                ref: ref,
+              );
             },
-            child: list,
           ),
-        );
-        if (!_loadingEarlier && !_loadingMore && !_refillingWindow) {
-          return scrollable;
-        }
-        return Column(
-          children: [
-            if (_loadingEarlier)
-              const LinearProgressIndicator(
-                key: ValueKey('mobile-queue.loading-earlier'),
-                minHeight: 2,
-              ),
-            Expanded(child: scrollable),
-            if (_loadingMore || _refillingWindow)
-              const LinearProgressIndicator(
-                key: ValueKey('mobile-queue.loading-more'),
-                minHeight: 2,
-              ),
-          ],
         );
       },
     );

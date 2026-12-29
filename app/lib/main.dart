@@ -119,16 +119,16 @@ Future<void> _startBackgroundServices(
   final handledExternalOpen = await initExternalAudioOpenHandling();
 
   // 首帧之后再恢复上次的播放会话（输出设备/模式已就绪）。
-  // 若外部 Open-With 已起播，先同步 playbackProvider 使 hasTrack 为 true，
-  // 再调用 restore() 以开启后续会话保存并自动跳过旧会话恢复。
+  // 若外部 Open-With 已起播，先同步 playbackProvider 使界面立即反映曲目，
+  // 并以 skipLoad: true 标记会话已就绪，确保既不覆盖外部音频、又不禁用后续自动保存。
   if (handledExternalOpen) {
     for (var i = 0; i < 10; i++) {
       container.invalidate(playbackProvider);
       if (container.read(playbackProvider).hasTrack) break;
       await Future<void>.delayed(const Duration(milliseconds: 25));
     }
-  }
-  if (!handledExternalOpen || container.read(playbackProvider).hasTrack) {
+    await container.read(playbackSessionProvider).restore(skipLoad: true);
+  } else {
     await container.read(playbackSessionProvider).restore();
   }
 

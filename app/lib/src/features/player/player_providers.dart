@@ -181,8 +181,8 @@ PlaybackSnapshotDto? _safeSnapshot() {
 class PlaybackController extends Notifier<PlaybackUiState> {
   @override
   PlaybackUiState build() {
-    ref.listen<AsyncValue<CoreEventDto>>(coreEventsProvider, (_, next) {
-      final event = next.value;
+    ref.listen<SequencedCoreEvent>(playbackCoreEventProvider, (_, next) {
+      final event = next.event;
       if (event is CoreEventDto_PlaybackChanged) {
         // A-B 循环点只属于当前曲目；换曲后必须清掉，否则新曲目会沿用旧区间。
         final trackChanged = event.trackId != state.trackId;
@@ -274,14 +274,17 @@ final artworkPrefetchProvider = Provider<void>((ref) {
     });
   }
 
-  ref.listen<PlaybackUiState>(playbackProvider, (_, next) {
-    final key = '${next.trackId}:${next.queueIndex}';
-    if (key == last) return;
-    last = key;
-    final index = next.queueIndex;
-    if (index == null) return;
-    scheduleNext(next, index);
-  });
+  ref.listen<(int?, int?)>(
+    playbackProvider.select((s) => (s.trackId, s.queueIndex)),
+    (_, next) {
+      final (trackId, index) = next;
+      final key = '$trackId:$index';
+      if (key == last) return;
+      last = key;
+      if (index == null) return;
+      scheduleNext(ref.read(playbackProvider), index);
+    },
+  );
 });
 
 Future<void> _prefetchNextArtwork(
@@ -444,9 +447,16 @@ final queuePreviewProvider = FutureProvider.autoDispose<List<TrackRowDto>>((
 final queueListProvider = Provider.autoDispose<PagedList<TrackRowDto>>((ref) {
   ref.watch(playbackProvider.select((s) => s.queueVersion));
   final length = ref.watch(playbackProvider.select((s) => s.queueLength));
+  final initialIndex = ref.read(playbackProvider).queueIndex ?? 0;
+  const pageSize = 100;
+  final initialPage = length > 0
+      ? initialIndex.clamp(0, length - 1) ~/ pageSize
+      : 0;
   final list = PagedList<TrackRowDto>(
     fetch: (offset, limit) => core.queueItems(offset: offset, limit: limit),
-    pageSize: 100,
+    pageSize: pageSize,
+    initialPage: initialPage,
+    initialTotal: length,
     count: () async => length,
   );
   ref.onDispose(list.dispose);
