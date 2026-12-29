@@ -2,18 +2,26 @@
 
 格式参照 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号用语义化版本（**Patch `x.y.Z` 为日常缺陷修复、小功能与社区 Issue 迭代默认选项，Minor `x.Y.0` 仅用于里程碑特性发布**）；只记用户看得见的变化和影响发布的工程变更，内部重构和测试不列。
 
-## [1.10.3] - 2026-12-29
+## [1.11.0] - 2026-12-29
 
-### 社区反馈修复（#28、#29、#30、#26）
+### 音频规格直读、信号路径与全端界面精修（#23）
 
-- **修复重扫完成后永不停止与取消失效（#28）**：调整文件系统扫描事件顺序，将 `ScanFinished` 严格延迟至共享索引写入及后置封面/侧车水合（`ScanPhase::Artwork`）全部完成后发出，避免后置封面进度把 UI 重新拉回扫描中并留下无法响应的 `Stop` 按钮；补充后置水合取消校验与并发扫描覆盖保护，确保旧任务不会误清状态；为媒体服务器同步（OpenSubsonic / Jellyfin / Emby / Plex）接入可取消令牌，并修复本地文件监听（Watcher）重复发出 `ScanFinished` 及异常退出漏发 `ScanFailed` 的问题；客户端同步补齐 `ScanFailed` 刷新扫描历史与 `cancelScan` 兜底归位。
-- **移除 2000 张专辑封面扫描上限并加速封面与侧车扫描（#29、#26）**：彻底移除 `artwork_candidates` 的 `2000` 条与 `sidecar_hydrate_targets` 的 `10,000` 条 SQL 截断上限，防止大型曲库无封面专辑反复占满配额导致后续专辑永远无法扫到封面；对共享同张目录封面（如 `cover.jpg`）的候选去重，并以有界并发（最多 8 路）抓取/转码入库，将原先逐图触发的全表 `dismiss_stale_artwork_candidates()` 合并为单次批末清理，同时修复并发写入临时文件名碰撞（唯一 `pid.seq` 后缀）；增量重扫跳过未变化目录并避免冗余 `PROPFIND` / `list_dir` 探测。
-- **重扫目录遍历网络请求优化（#26）**：文件系统 BFS 遍历直接复用父目录 `list_dir` 已返回的 `entry.meta.mtime_ms`，省去每个子目录一次多余的 `vfs.stat` 网络往返，显著降低 WebDAV / SMB / NFS / SFTP 重扫耗时。
-- **重构移动端播放队列为完整可滚动虚拟列表（#30）**：移除移动端 `QueueList` 脆弱的 30 首预览窗口、`Load earlier` / `Load more` 按钮及易漂移的手工滚动补偿，统一复用桌面端同源完整分页 `queueListProvider`（`PagedList`）+ 固定行高 `ReorderableListView.builder(itemExtent: ...)` + 滚动条，彻底根治中途下滑反而跳到更下方曲目的问题；支持任意规模队列平滑上下滑动、O(1) 乐观拖拽重排、删除动效及 200% 大字号自适应行高。
+- **实时 DAC / DSD 音频规格胶囊与信号路径升级（#23）**：底栏、正在播放页与音频信号路径页新增直观的实时格式/采样率/位深/声道与输出链路徽标（借鉴 foobar2000 属性核对体验），支持 **DSD64 / DSD128 / DSD256 / DSD512** 速率直显与 **`DSD · DoP`** 清晰标注（不再仅显示模糊的 `DoP`），明确区分**比特完美直出（Bit-Perfect）**与**共享模式重采样（Resampled）**状态，方便与外接 DAC 面板实时核对。
+- **全端视觉工艺与流畅度升级**：精修桌面侧栏、导航底栏、底栏播控、独立浮动音量气泡、Mini 播放器、首页曲目货架、正在播放页（封面/氛围背景/控制区/频谱仪）、全屏舞台、歌词滑动定位与卡拉 OK 排版、均衡器/PEQ 编辑器、设置页、搜索页与歌单详情页；引入按事件域拆分的 `core_events.dart` 重建隔离、`artworkPathResolverProvider` 路径 LRU 缓存及 `QueueList` / `QueuePanel` 行高缓存，显著降低滚动与播放跳动时的无效重绘。
 
-### 客户端核心修复
+### 社区反馈修复（#28、#29、#30、#26、#25、#18）
 
-- **修复深索引队列首次跳转截断与无效分页请求**：为 `PagedList` 补充 `initialTotal`、`initialPage` 及无副作用的 `peekAt`，修复桌面/移动端打开超 200 首播放队列且当前曲目位于靠后位置时首次自动跳转被截断在 ~200 行以及 `ListMotion` 差量回调误触多余翻页请求的问题。
+- **修复重扫完成后永不停止与取消失效（#28）**：引入 RAII 扫描守卫 `ScanGuard` 与可唤醒取消句柄 `ScanCancelHandle`（`AtomicBool` + `Notify`），将 `ScanFinished` 严格延迟至共享索引写入及后置封面/侧车水合（`ScanPhase::Artwork`）全部完成后发出；在扫描遍历、标签读取、共享索引写入、封面/侧车回填及媒体服务器同步（OpenSubsonic / Jellyfin / Emby / Plex）全链路接入可中断网络 I/O（`run_cancellable_io`），点击「停止扫描」即使遇到挂起的 WebDAV 请求也能即时中断；同步修复本地监听（Watcher）重复终态与客户端取消状态兜底归位。
+- **移除 2000 张封面上限、键集分页与有界并发入库（#29、#26）**：采用键集分页（`artwork_candidates_page`）与全量侧车查询彻底移除 2,000 张封面与 10,000 条侧车截断上限，保持恒定内存占用且无封面/坏图专辑不再饿死后续曲库；合并页内共享封面（如 `cover.jpg`）去重、1–8 路有界并发下载与 WebP 编码、批末单次 `dismiss_stale_artwork_candidates()` 清理及唯一临时文件名原子落盘；选择性/增量扫描仅在已遍历缓存目录内回填封面与侧车，杜绝范围外多余 `list_dir` / `PROPFIND`。
+- **只读 WebDAV / NAS 重扫提速与 SQLite v21 热路径索引（#26）**：新增数据库迁移 **v21（`0021_hot_query_indexes.sql`）** 为专辑/艺人排序、封面候选、收藏/最近播放、音源质量与过期候选清理补充 10 条复合/部分二级索引；BFS 遍历复用父目录 `list_dir` 的 `mtime_ms` 消除每个子目录多余 `stat`，支持未变更 `.cue` 指纹跳过与并发标签解析，共享索引写入前先探测可写性并缓存只读状态，大幅缩短只读 WebDAV 重扫耗时。
+- **移动端播放队列重构为完整虚拟滚动列表（#30、#25）**：彻底移除移动端 30 首预览窗口与分段按钮，统一复用桌面端 `queueListProvider`（`PagedList`）与固定行高 `ReorderableListView.builder` + 滚动条，根治中途下滑反向跳偏；支持按当前曲目直接初始化滚动偏移（打开 2,000 首深索引队列零误拉第 0 页）、O(1) 乐观拖拽高亮对齐、带 `initialTotal` 时的首屏错误重试及同步完成后队列状态即时刷新。
+- **冷启动外部打开与自启播放兼容（#18）**：通过系统「打开方式」或语音搜索冷启动播放外部音频时，跳过旧会话恢复同时保持后续播放会话自动持久化生效。
+
+### 播放核心、网络存储、投屏、插件与客户端全面加固
+
+- **播放引擎与 DSP 加固**：全面加固 `url_source` / `media_source` / `symphonia` / `opus` 解码与错误恢复、双精度 `f64` 均衡器滤波、重采样器、CoreAudio 与 Android USB DAC 音频链路；支持 DoP 开关开启时下一首 DSD 曲目自动退出非 DoP 无缝拼接以重新协商独占 DoP 输出；新增 `start_paused` 与 `initial_position_ms` 启动前预定位避免恢复会话或切设备漏声。
+- **网络存储、同步、插件、播客与投屏加固**：加固 WebDAV（只读探测、跨源重定向拦截、Digest 并发认证）、SMB、NFS、SFTP、OpenSubsonic / Jellyfin / Plex / DLNA 媒体源与 `lekis-node`；升级多设备同步通道游标迁移（平滑承接旧 `"nas-folder"` 游标防止升级后已清空历史复活或播放次数翻倍）；将平台密钥库注入 `PluginManager` 保护插件密码设置，并加固 JS/WASM/规则插件权限与签名校验、标签写回、CUE 变更用户数据继承、播客与电台播放、Chromecast/DLNA/Connect/SpatialGroup/Scrobble 及跨平台全局热键。
+- **客户端生命周期与 200% 大字排版加固**：修复多处异步操作后访问已销毁 `WidgetRef` / `BuildContext`、定时睡眠、播客详情、资料库补全测试弹窗、命令面板与设置备份还原的边界缺陷，并确保窄屏与 200% 字号下队列、车载模式与设置页无溢出。
 
 ## [1.10.2] - 2026-12-28
 

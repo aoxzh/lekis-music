@@ -1,3 +1,6 @@
-- Rescan & Cancel (#28): emit ScanFinished strictly after artwork hydration so Stop/Rescan never wedge; wire cancel tokens for hydration, shared-index writes & media servers; harden watcher & UI cancel
-- Unlimited Covers & Faster Rescan (#29, #26): remove 2000 artwork & 10k sidecar caps; deduplicate & parallelize cover ingest; skip redundant per-dir stat & stale-dismiss DB sweeps
-- Mobile Queue (#30): replace 30-row preview buttons with full fixed-extent scrollable queue & fix deep-index jumps
+v1.11.0:
+- Live DAC/DSD spec badge (DSD64-512, DSD · DoP, bit-perfect vs resampled) & Signal Path polish (#23)
+- Fixed rescans stuck active after artwork finishes + instant cancel on hung WebDAV/media servers (#28)
+- Unlimited keyset-paginated & concurrent artwork scanning, SQLite v21 hot indexes & faster WebDAV rescans (#29, #26)
+- Unified full scrollable mobile queue replacing preview buttons (#30)
+- Deep playback/DSP, sync, VFS, plugin, cast & 200% text-scale hardening
