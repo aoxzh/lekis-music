@@ -247,11 +247,17 @@ class _SearchPageState extends ConsumerState<SearchPage> {
             borderRadius: BorderRadius.circular(LekisRadius.md),
           ),
         ),
+        overlayColor: WidgetStateProperty.resolveWith(
+          (states) => states.contains(WidgetState.hovered)
+              ? colors.accentSoft.withValues(alpha: 0.18)
+              : null,
+        ),
         side: WidgetStateProperty.resolveWith(
           (states) => BorderSide(
             color: states.contains(WidgetState.focused)
                 ? theme.colorScheme.primary
-                : colors.outline,
+                : colors.outline.withValues(alpha: 0.85),
+            width: states.contains(WidgetState.focused) ? 1.5 : 1.0,
           ),
         ),
         textStyle: WidgetStatePropertyAll(theme.textTheme.bodyLarge),

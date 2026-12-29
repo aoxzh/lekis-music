@@ -11,8 +11,11 @@ import 'package:lekis/src/bridge/dto.dart';
 import 'package:lekis/src/features/library/local_file_actions.dart';
 import 'package:lekis/src/features/library/track_sources_sheet.dart'
     show trackSourcesProvider;
+import 'package:lekis/src/features/now_playing/audio_spec_format.dart';
 import 'package:lekis/src/features/now_playing/vocal_reduction_provider.dart';
 import 'package:lekis/src/features/player/player_providers.dart';
+import 'package:lekis/src/features/settings/settings_providers.dart'
+    show playbackOutputProvider;
 import 'package:lekis/src/l10n/app_l10n.dart';
 import 'package:lekis/src/l10n/generated/app_localizations.dart';
 import 'package:lekis/src/layout/window_size.dart';
@@ -282,12 +285,13 @@ class _SignalPathCreditsSheetState
     final arb = context.l10n.arb;
     final theme = Theme.of(context);
 
-    // 订阅关键播放与人声消减状态，保证面板打开期间切换曲目或 DSP 后能实时刷新。
+    // 订阅关键播放、输出模式与人声消减状态，保证面板打开期间切换曲目、独占/DoP 或 DSP 后能实时刷新。
     ref.watch(
       playbackProvider.select(
         (s) => (s.trackId, s.state, s.playbackSpeed, s.skipSilence),
       ),
     );
+    ref.watch(playbackOutputProvider);
     ref.watch(vocalReductionProvider);
     final signalPath = ref.read(playerActionsProvider).signalPath();
 

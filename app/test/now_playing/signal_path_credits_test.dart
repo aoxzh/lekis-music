@@ -182,8 +182,8 @@ void main() {
     },
   );
 
-  testWidgets('renders DoP badge when DSD over PCM is active', (tester) async {
-    tester.view.physicalSize = const Size(520, 680);
+  testWidgets('renders DSD64 · DoP badge without false resampler when DoP is active', (tester) async {
+    tester.view.physicalSize = const Size(520, 820);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
 
@@ -193,7 +193,16 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Bit-Perfect'), findsOneWidget);
-    expect(find.text('DoP'), findsOneWidget);
+    expect(find.text('DSD64 · DoP'), findsWidgets);
+    expect(find.text('DoP'), findsNothing);
+    expect(
+      find.byKey(const ValueKey('signal-path.node.resampler')),
+      findsNothing,
+    );
+    expect(
+      find.byKey(const ValueKey('signal-path.properties-card')),
+      findsOneWidget,
+    );
     expect(find.textContaining('DSD over PCM'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });

@@ -166,10 +166,6 @@ class _NowPlayingArtworkState extends ConsumerState<NowPlayingArtwork>
     final artStyle = widget.showDial
         ? NowPlayingStyle.cover
         : ref.watch(nowPlayingStyleProvider);
-    final isPlaying = ref.watch(playbackProvider.select((s) => s.isPlaying));
-    final progress = artStyle == NowPlayingStyle.cassette
-        ? ref.watch(progressProvider)
-        : 0.0;
     final accent = Theme.of(context).colorScheme.primary;
     final spec = _CoverSpec(
       trackId: track?.id,
@@ -187,11 +183,9 @@ class _NowPlayingArtworkState extends ConsumerState<NowPlayingArtwork>
         widget.showDial ? TrackDial(cover: coverDeck) : coverDeck,
       NowPlayingStyle.cassette ||
       NowPlayingStyle.walkman ||
-      NowPlayingStyle.cdPlayer => CassetteArtwork(
+      NowPlayingStyle.cdPlayer => _LiveCassetteArtwork(
         cover: coverDeck,
         title: track?.title ?? 'Lekis',
-        isPlaying: isPlaying,
-        progress: progress,
         reducedMotion: reducedMotion,
         accent: accent,
       ),
@@ -242,6 +236,61 @@ class _NowPlayingArtworkState extends ConsumerState<NowPlayingArtwork>
                       final dx = _swipe.value;
                       final away = (dx / _width).abs().clamp(0.0, 1.0);
                       final baseScale = _scale.value;
+                      // Smoothly ease ambient elevation as the cover scales
+                      // down when paused and lifts forward while playing.
+                      final lift =
+                          ((baseScale - _pausedScale) / (1.0 - _pausedScale))
+                              .clamp(0.0, 1.0);
+                      final showFramedCover =
+                          artStyle == NowPlayingStyle.cover && !widget.showDial;
+                      final Widget framed = showFramedCover
+                          ? DecoratedBox(
+                              decoration: BoxDecoration(
+                                borderRadius: borderRadius,
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: Colors.black.withValues(
+                                      alpha: 0.24 + 0.18 * lift,
+                                    ),
+                                    blurRadius: 18 + 18 * lift,
+                                    spreadRadius: -4,
+                                    offset: Offset(0, 8 + 8 * lift),
+                                  ),
+                                  BoxShadow(
+                                    color: accent.withValues(
+                                      alpha: 0.08 + 0.08 * lift,
+                                    ),
+                                    blurRadius: 26 + 14 * lift,
+                                    spreadRadius: -10,
+                                    offset: const Offset(0, 4),
+                                  ),
+                                ],
+                              ),
+                              child: ClipRRect(
+                                borderRadius: borderRadius,
+                                clipBehavior: Clip.antiAlias,
+                                child: DecoratedBox(
+                                  position: DecorationPosition.foreground,
+                                  decoration: BoxDecoration(
+                                    borderRadius: borderRadius,
+                                    border: Border.all(
+                                      color: Colors.white.withValues(
+                                        alpha: 0.14,
+                                      ),
+                                      width: 0.8,
+                                    ),
+                                  ),
+                                  child: child,
+                                ),
+                              ),
+                            )
+                          : artStyle == NowPlayingStyle.cover
+                          ? ClipRRect(
+                              borderRadius: borderRadius,
+                              clipBehavior: Clip.antiAlias,
+                              child: child,
+                            )
+                          : child!;
                       return Opacity(
                         opacity: (1 - away * 0.55).clamp(0.0, 1.0),
                         child: Transform.translate(
@@ -251,19 +300,13 @@ class _NowPlayingArtworkState extends ConsumerState<NowPlayingArtwork>
                             angle: dx / _width * 0.06,
                             child: Transform.scale(
                               scale: baseScale * (1 - away * 0.06),
-                              child: artStyle == NowPlayingStyle.cover
-                                  ? ClipRRect(
-                                      borderRadius: borderRadius,
-                                      clipBehavior: Clip.antiAlias,
-                                      child: child,
-                                    )
-                                  : child,
+                              child: framed,
                             ),
                           ),
                         ),
                       );
                     },
-                    child: visual,
+                    child: RepaintBoundary(child: visual),
                   ),
                 ),
               ),
@@ -271,6 +314,37 @@ class _NowPlayingArtworkState extends ConsumerState<NowPlayingArtwork>
           },
         ),
       ),
+    );
+  }
+}
+
+/// Isolates 4Hz playback progress ticks inside a leaf [ConsumerWidget] so
+/// [NowPlayingArtwork] (cover deck, gestures, semantics, springs) never
+/// rebuilds while the cassette reel progresses.
+class _LiveCassetteArtwork extends ConsumerWidget {
+  const _LiveCassetteArtwork({
+    required this.cover,
+    required this.title,
+    required this.reducedMotion,
+    required this.accent,
+  });
+
+  final Widget cover;
+  final String title;
+  final bool reducedMotion;
+  final Color accent;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final isPlaying = ref.watch(playbackProvider.select((s) => s.isPlaying));
+    final progress = ref.watch(progressProvider);
+    return CassetteArtwork(
+      cover: cover,
+      title: title,
+      isPlaying: isPlaying,
+      progress: progress,
+      reducedMotion: reducedMotion,
+      accent: accent,
     );
   }
 }

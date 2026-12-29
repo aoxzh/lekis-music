@@ -39,6 +39,10 @@ class _KaraokeLineState extends ConsumerState<_KaraokeLine>
       playbackProvider.select((s) => s.isPlaying),
       (_, _) => _sync(),
     );
+    ref.listenManual<double>(
+      playbackProvider.select((s) => s.playbackSpeed),
+      (_, _) => _sync(),
+    );
   }
 
   @override
@@ -56,10 +60,10 @@ class _KaraokeLineState extends ConsumerState<_KaraokeLine>
   }
 
   void _sync() {
-    _clock.sync(
-      ref.read(positionProvider),
-      ref.read(playbackProvider.select((s) => s.isPlaying)),
+    final (isPlaying, speed) = ref.read(
+      playbackProvider.select((s) => (s.isPlaying, s.playbackSpeed)),
     );
+    _clock.sync(ref.read(positionProvider), isPlaying, speed: speed);
     _onClock();
   }
 
@@ -448,15 +452,17 @@ class _InterludeDotsState extends ConsumerState<_InterludeDots>
       ),
       child: dots,
     );
-    return AnimatedOpacity(
-      opacity: widget.active ? 1 : 0.35,
-      duration: LekisMotion.slow,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(
-          horizontal: LekisSpacing.sm,
-          vertical: LekisSpacing.lg,
+    return RepaintBoundary(
+      child: AnimatedOpacity(
+        opacity: widget.active ? 1 : 0.35,
+        duration: LekisMotion.slow,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: LekisSpacing.sm,
+            vertical: LekisSpacing.lg,
+          ),
+          child: Align(alignment: Alignment.centerLeft, child: dots),
         ),
-        child: Align(alignment: Alignment.centerLeft, child: dots),
       ),
     );
   }

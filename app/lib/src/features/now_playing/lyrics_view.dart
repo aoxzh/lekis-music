@@ -295,7 +295,7 @@ class _LyricsToolbarOverlayState extends ConsumerState<_LyricsToolbarOverlay> {
             alignment: AlignmentDirectional.centerEnd,
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 360),
-              child: const _LyricsSingSliderBar(),
+              child: const RepaintBoundary(child: _LyricsSingSliderBar()),
             ),
           ),
           const SizedBox(height: LekisSpacing.xs),

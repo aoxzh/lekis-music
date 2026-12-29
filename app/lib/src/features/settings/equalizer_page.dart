@@ -472,6 +472,7 @@ class _BandSlider extends StatelessWidget {
     final theme = Theme.of(context);
     final colors = context.lekisColors;
     final label = equalizerBandLabel(index);
+    final active = value.abs() >= 0.05;
     return SizedBox(
       width: 64,
       // The band graph is a fixed-height drawing (dB readout + 172 dp fader +
@@ -485,15 +486,26 @@ class _BandSlider extends StatelessWidget {
               height: 22,
               child: FittedBox(
                 fit: BoxFit.scaleDown,
-                child: Text(
-                  _dbLabel(value),
-                  maxLines: 1,
-                  softWrap: false,
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    color: value.abs() < 0.05
-                        ? colors.onSurfaceVariant
-                        : colors.accent,
-                    fontFeatures: LekisText.tabularFigures,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: LekisSpacing.xs,
+                    vertical: 1,
+                  ),
+                  decoration: active
+                      ? BoxDecoration(
+                          color: colors.accentSoft.withValues(alpha: 0.65),
+                          borderRadius: BorderRadius.circular(LekisRadius.pill),
+                        )
+                      : null,
+                  child: Text(
+                    _dbLabel(value),
+                    maxLines: 1,
+                    softWrap: false,
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: active ? colors.accent : colors.onSurfaceVariant,
+                      fontWeight: active ? FontWeight.w600 : FontWeight.w500,
+                      fontFeatures: LekisText.tabularFigures,
+                    ),
                   ),
                 ),
               ),
@@ -501,21 +513,34 @@ class _BandSlider extends StatelessWidget {
             SizedBox(
               height: 172,
               width: 40,
-              child: RotatedBox(
-                quarterTurns: 3,
-                child: LekisSlider(
-                  key: Key('equalizer-band-$index'),
-                  value: value,
-                  min: equalizerMinGainDb,
-                  max: equalizerMaxGainDb,
-                  divisions: 48,
-                  label: '$label Hz ${_dbLabel(value)}',
-                  semanticFormatterCallback: (value) =>
-                      '$label Hz ${_dbLabel(value)}',
-                  onChanged: onChanged,
-                  onChangeEnd: onChangeEnd,
-                  trackHeight: LekisSliderGeometry.track,
-                ),
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  // Subtle 0 dB centerline reference mark behind the fader.
+                  IgnorePointer(
+                    child: Container(
+                      width: 18,
+                      height: 1,
+                      color: colors.outline.withValues(alpha: 0.6),
+                    ),
+                  ),
+                  RotatedBox(
+                    quarterTurns: 3,
+                    child: LekisSlider(
+                      key: Key('equalizer-band-$index'),
+                      value: value,
+                      min: equalizerMinGainDb,
+                      max: equalizerMaxGainDb,
+                      divisions: 48,
+                      label: '$label Hz ${_dbLabel(value)}',
+                      semanticFormatterCallback: (value) =>
+                          '$label Hz ${_dbLabel(value)}',
+                      onChanged: onChanged,
+                      onChangeEnd: onChangeEnd,
+                      trackHeight: LekisSliderGeometry.track,
+                    ),
+                  ),
+                ],
               ),
             ),
             const SizedBox(height: LekisSpacing.xs),
@@ -524,7 +549,10 @@ class _BandSlider extends StatelessWidget {
               maxLines: 1,
               softWrap: false,
               style: theme.textTheme.labelSmall?.copyWith(
-                color: colors.onSurfaceVariant,
+                color: active
+                    ? theme.colorScheme.onSurface
+                    : colors.onSurfaceVariant,
+                fontWeight: active ? FontWeight.w600 : FontWeight.w500,
                 fontFeatures: LekisText.tabularFigures,
               ),
             ),
@@ -757,6 +785,12 @@ class _AudiophileDspTilesState extends ConsumerState<AudiophileDspTiles> {
               ),
               if (_balance.abs() >= 0.04)
                 TextButton(
+                  style: TextButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: LekisSpacing.sm,
+                    ),
+                  ),
                   onPressed: () => _setBalance(0.0, persist: true),
                   child: Text(l10n.pick('归中', 'Center', zhTw: '歸中', ja: '中央')),
                 ),

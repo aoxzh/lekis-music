@@ -54,11 +54,36 @@ class _PlaylistHeader extends ConsumerWidget {
     return LayoutBuilder(
       builder: (context, constraints) {
         final wide = constraints.maxWidth >= 560;
-        final art = PlaylistCover(
-          playlist: playlist,
-          size: wide ? 132 : 104,
-          radius: LekisRadius.artworkGrid,
-          iconSize: wide ? 52 : 42,
+        final artSize = wide ? 136.0 : 108.0;
+        final artRadius = BorderRadius.circular(LekisRadius.artworkGrid);
+        final art = DecoratedBox(
+          decoration: BoxDecoration(
+            borderRadius: artRadius,
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.22),
+                blurRadius: 18,
+                spreadRadius: -4,
+                offset: const Offset(0, 8),
+              ),
+            ],
+          ),
+          child: DecoratedBox(
+            position: DecorationPosition.foreground,
+            decoration: BoxDecoration(
+              borderRadius: artRadius,
+              border: Border.all(
+                color: Colors.white.withValues(alpha: 0.14),
+                width: 0.8,
+              ),
+            ),
+            child: PlaylistCover(
+              playlist: playlist,
+              size: artSize,
+              radius: LekisRadius.artworkGrid,
+              iconSize: wide ? 52 : 42,
+            ),
+          ),
         );
 
         final info = Column(
@@ -66,30 +91,32 @@ class _PlaylistHeader extends ConsumerWidget {
               ? CrossAxisAlignment.start
               : CrossAxisAlignment.center,
           children: [
-            Row(
-              mainAxisSize: MainAxisSize.min,
+            Wrap(
+              alignment: wide ? WrapAlignment.start : WrapAlignment.center,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: LekisSpacing.sm,
+              runSpacing: LekisSpacing.xs,
               children: [
-                Flexible(
-                  child: Semantics(
-                    header: true,
-                    child: Text(
-                      playlist.name,
-                      textAlign: wide ? TextAlign.start : TextAlign.center,
-                      style: theme.textTheme.headlineSmall?.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
+                Semantics(
+                  header: true,
+                  child: Text(
+                    playlist.name,
+                    textAlign: wide ? TextAlign.start : TextAlign.center,
+                    style: theme.textTheme.headlineSmall?.copyWith(
+                      fontWeight: FontWeight.w700,
                     ),
                   ),
                 ),
-                const SizedBox(width: LekisSpacing.sm),
                 PlaylistKindChip(playlist: playlist),
               ],
             ),
             const SizedBox(height: LekisSpacing.xs),
             Text(
               subtitle,
+              textAlign: wide ? TextAlign.start : TextAlign.center,
               style: theme.textTheme.bodySmall?.copyWith(
                 color: colors.onSurfaceVariant,
+                fontFeatures: LekisText.tabularFigures,
               ),
             ),
             const SizedBox(height: LekisSpacing.lg),
@@ -274,22 +301,44 @@ class _PlaylistHeader extends ConsumerWidget {
           ],
         );
 
-        if (!wide) {
-          return Column(
-            children: [
-              art,
-              const SizedBox(height: LekisSpacing.lg),
-              info,
-            ],
-          );
-        }
-        return Row(
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: [
-            art,
-            const SizedBox(width: LekisSpacing.xl),
-            Expanded(child: info),
-          ],
+        final headerBody = !wide
+            ? Column(
+                children: [
+                  art,
+                  const SizedBox(height: LekisSpacing.lg),
+                  info,
+                ],
+              )
+            : Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  art,
+                  const SizedBox(width: LekisSpacing.xl),
+                  Expanded(child: info),
+                ],
+              );
+
+        return Container(
+          key: const ValueKey('playlist.detail.hero-card'),
+          padding: EdgeInsets.all(wide ? LekisSpacing.xl : LekisSpacing.lg),
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [
+                Color.alphaBlend(
+                  colors.accentSoft.withValues(alpha: 0.36),
+                  colors.surfaceElevated,
+                ),
+                colors.surfaceElevated,
+              ],
+            ),
+            borderRadius: BorderRadius.circular(LekisRadius.lg),
+            border: Border.all(
+              color: colors.outline.withValues(alpha: 0.65),
+            ),
+          ),
+          child: headerBody,
         );
       },
     );
@@ -320,7 +369,10 @@ class _SelectionBar extends StatelessWidget {
     return Material(
       elevation: 8,
       color: colors.surfaceElevated,
-      borderRadius: BorderRadius.circular(LekisRadius.lg),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(LekisRadius.lg),
+        side: BorderSide(color: colors.outline.withValues(alpha: 0.85)),
+      ),
       child: Padding(
         padding: const EdgeInsets.symmetric(
           horizontal: LekisSpacing.md,
