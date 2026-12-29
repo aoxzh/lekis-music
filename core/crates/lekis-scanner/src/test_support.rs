@@ -23,6 +23,7 @@ pub struct FakeVfs {
     list_errors: Arc<Mutex<BTreeSet<String>>>,
     stat_errors: Arc<Mutex<BTreeSet<String>>>,
     list_calls: Arc<Mutex<Vec<String>>>,
+    stat_calls: Arc<Mutex<Vec<String>>>,
     next_mtime: Arc<Mutex<i64>>,
 }
 
@@ -37,6 +38,7 @@ impl FakeVfs {
             list_errors: Arc::new(Mutex::new(BTreeSet::new())),
             stat_errors: Arc::new(Mutex::new(BTreeSet::new())),
             list_calls: Arc::new(Mutex::new(Vec::new())),
+            stat_calls: Arc::new(Mutex::new(Vec::new())),
             next_mtime: Arc::new(Mutex::new(1_000)),
         }
     }
@@ -163,6 +165,11 @@ impl FakeVfs {
     pub fn list_calls(&self) -> Vec<String> {
         self.list_calls.lock().expect("poisoned").clone()
     }
+
+    /// 到目前为止 `stat` 被调用的路径（按调用顺序）。
+    pub fn stat_calls(&self) -> Vec<String> {
+        self.stat_calls.lock().expect("poisoned").clone()
+    }
 }
 
 /// 父目录（根目录的空字符串没有父目录）。
@@ -253,6 +260,10 @@ impl Vfs for FakeVfs {
 
     async fn stat(&self, path: &VfsPath) -> Result<FileMeta> {
         let key = path.as_str().to_string();
+        self.stat_calls
+            .lock()
+            .expect("fake vfs poisoned")
+            .push(key.clone());
         if self.stat_errors.lock().expect("poisoned").contains(&key) {
             return Err(not_found(&key));
         }

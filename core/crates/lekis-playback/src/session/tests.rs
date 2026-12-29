@@ -1632,6 +1632,7 @@ async fn evict_next_during_paused_eof_tail_flush_does_not_deadlock_and_supports_
     };
     let factory = Arc::new(NullOutputFactory::new(device_fmt));
     let crossfade = Arc::new(CrossfadeControl::new(CrossfadeSettings::new(0, false)));
+    crossfade.set_gapless(false);
     let mut session = Session::start_with_all_controls(
         &cached_media(1, &path_a, 400),
         None,
@@ -1705,6 +1706,7 @@ async fn evict_next_during_paused_eof_tail_flush_resumes_cleanly_to_eof() {
     };
     let factory = Arc::new(NullOutputFactory::new(device_fmt));
     let crossfade = Arc::new(CrossfadeControl::new(CrossfadeSettings::new(0, false)));
+    crossfade.set_gapless(false);
     let mut session = Session::start_with_all_controls(
         &cached_media(1, &path_a, 400),
         None,

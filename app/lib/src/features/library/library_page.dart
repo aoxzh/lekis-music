@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lekis/src/features/library/composers_decades_page.dart';
 import 'package:lekis/src/features/library/cover_flow_page.dart';
@@ -329,21 +330,31 @@ class _CategoryStripState extends State<_CategoryStrip> {
   Widget build(BuildContext context) => Semantics(
     label: context.l10n.arb.libraryCategory,
     container: true,
-    child: SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      padding: EdgeInsets.symmetric(horizontal: widget.gutter),
-      child: Row(
-        children: [
-          for (final (index, entry) in widget.categories.entries.indexed) ...[
-            if (index > 0) const SizedBox(width: LekisSpacing.sm),
-            LekisChoiceChip(
-              key: _keys[entry.key],
-              label: entry.value,
-              selected: entry.key == widget.selected,
-              onSelected: (_) => widget.onSelected(entry.key),
-            ),
+    child: ScrollConfiguration(
+      behavior: ScrollConfiguration.of(context).copyWith(
+        dragDevices: const {
+          PointerDeviceKind.touch,
+          PointerDeviceKind.mouse,
+          PointerDeviceKind.trackpad,
+          PointerDeviceKind.stylus,
+        },
+      ),
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        padding: EdgeInsets.symmetric(horizontal: widget.gutter),
+        child: Row(
+          children: [
+            for (final (index, entry) in widget.categories.entries.indexed) ...[
+              if (index > 0) const SizedBox(width: LekisSpacing.sm),
+              LekisChoiceChip(
+                key: _keys[entry.key],
+                label: entry.value,
+                selected: entry.key == widget.selected,
+                onSelected: (_) => widget.onSelected(entry.key),
+              ),
+            ],
           ],
-        ],
+        ),
       ),
     ),
   );

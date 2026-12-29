@@ -41,7 +41,7 @@ import 'package:lekis/src/theme/theme.dart';
 import 'package:lekis/src/widgets/action_menu.dart';
 import 'package:material_ui/material_ui.dart';
 
-part 'scoped_library_view_widgets.dart';
+part 'scoped_library_view_sections.dart';
 
 Future<List<T>> _drainPages<T>(Ref ref, PageFetcher<T> fetch) async {
   final out = <T>[];
@@ -727,10 +727,3 @@ class _ScopedLibraryRowsViewState extends ConsumerState<ScopedLibraryRowsView> {
     );
   }
 }
-
-String _songCount(BuildContext context, int count) => context.l10n.pick(
-  '$count 首歌曲',
-  '$count ${count == 1 ? 'song' : 'songs'}',
-  zhTw: '$count 首歌曲',
-  ja: '$count 曲',
-);

@@ -26,23 +26,29 @@ enum SpectrumVisualizerMode { bars, wave }
 typedef SpectrumFftReader = List<double>? Function();
 
 /// 默认从 Rust 无锁 64 段对数 FFT 频谱 FFI (`core.getAudioSpectrum`) 读取；
-/// 测试环境或未初始化 FFI 时自动退回 `null` 走 RMS 平滑合成。
-final spectrumFftReaderProvider = Provider<SpectrumFftReader>(
-  (ref) => () {
+/// 复用固定浮点缓冲避免每帧分配新列表，测试环境或未初始化 FFI 时自动退回 `null`。
+final spectrumFftReaderProvider = Provider<SpectrumFftReader>((ref) {
+  Float64List? scratch;
+  return () {
     try {
       final snapshot = core.getAudioSpectrum();
       final bands = snapshot.bands;
       if (bands.isEmpty) return null;
-      return List<double>.generate(
-        bands.length,
-        (i) => bands[i].isFinite ? bands[i].clamp(0.0, 1.0) : 0.0,
-        growable: false,
-      );
+      var buf = scratch;
+      if (buf == null || buf.length != bands.length) {
+        buf = Float64List(bands.length);
+        scratch = buf;
+      }
+      for (var i = 0; i < bands.length; i++) {
+        final v = bands[i];
+        buf[i] = v.isFinite ? v.clamp(0.0, 1.0) : 0.0;
+      }
+      return buf;
     } catch (_) {
       return null;
     }
-  },
-);
+  };
+});
 
 /// 播放页 / 全屏舞台频谱可视化显示开关（持久化至核心设置，默认关闭）。
 final spectrumVisualizerEnabledProvider =
@@ -65,7 +71,7 @@ class SpectrumVisualizerEnabledNotifier extends Notifier<bool> {
   Future<void> _restore() async {
     try {
       final raw = await core.getSetting(key: SettingKeys.spectrumVisualizer);
-      if (raw == 'true') state = true;
+      if (ref.mounted && raw == 'true') state = true;
     } catch (_) {
       // 测试环境未初始化核心时保持默认关闭。
     }
@@ -125,11 +131,16 @@ class SpectrumVisualizer extends ConsumerStatefulWidget {
 
 class _SpectrumVisualizerState extends ConsumerState<SpectrumVisualizer>
     with SingleTickerProviderStateMixin {
+  static const double _ffiPollIntervalSec = 1.0 / 60.0;
+
   final Float32List _bands = Float32List(SpectrumVisualizer.bandCount);
   final Float32List _peaks = Float32List(SpectrumVisualizer.bandCount);
+  final Float32List _targets = Float32List(SpectrumVisualizer.bandCount);
+  final _SpectrumShaderCache _shaderCache = _SpectrumShaderCache();
   final ValueNotifier<int> _paintTick = ValueNotifier<int>(0);
   late final Ticker _ticker;
   Duration _lastElapsed = Duration.zero;
+  double _ffiPollAccum = _ffiPollIntervalSec;
   double _phase = 0;
 
   bool get _reducedMotion =>
@@ -204,48 +215,57 @@ class _SpectrumVisualizerState extends ConsumerState<SpectrumVisualizer>
     _lastElapsed = elapsed;
 
     final playing = ref.read(playbackProvider.select((s) => s.isPlaying));
-    final fft = playing ? ref.read(spectrumFftReaderProvider)() : null;
+    _phase += dt * (playing ? 5.2 : 1.0);
+    _ffiPollAccum += dt;
 
-    double rmsLeft = 0;
-    double rmsRight = 0;
-    if (playing && fft == null) {
-      try {
-        final levels = core.audioLevels();
-        rmsLeft = levels.left.clamp(0.0, 1.0);
-        rmsRight = levels.right.clamp(0.0, 1.0);
-      } catch (_) {}
+    // 限制 FFI 频谱 / 电平轮询至 ~60Hz，120/144Hz 高刷屏仍保持逐帧平滑插值而不增加桥接开销。
+    if (!playing) {
+      for (var i = 0; i < SpectrumVisualizer.bandCount; i++) {
+        _targets[i] = 0.0;
+      }
+      _ffiPollAccum = _ffiPollIntervalSec;
+    } else if (_ffiPollAccum >= _ffiPollIntervalSec) {
+      _ffiPollAccum %= _ffiPollIntervalSec;
+      final fft = ref.read(spectrumFftReaderProvider)();
+      if (fft != null && fft.isNotEmpty) {
+        for (var i = 0; i < SpectrumVisualizer.bandCount; i++) {
+          final start = (i * fft.length ~/ SpectrumVisualizer.bandCount).clamp(
+            0,
+            fft.length - 1,
+          );
+          final end = math
+              .max(
+                start + 1,
+                ((i + 1) * fft.length) ~/ SpectrumVisualizer.bandCount,
+              )
+              .clamp(start + 1, fft.length);
+          var acc = 0.0;
+          for (var j = start; j < end; j++) {
+            acc += fft[j].clamp(0.0, 1.0);
+          }
+          _targets[i] = (acc / (end - start)).clamp(0.0, 1.0);
+        }
+      } else {
+        var rmsLeft = 0.0;
+        var rmsRight = 0.0;
+        try {
+          final levels = core.audioLevels();
+          rmsLeft = levels.left.clamp(0.0, 1.0);
+          rmsRight = levels.right.clamp(0.0, 1.0);
+        } catch (_) {}
+        for (var i = 0; i < SpectrumVisualizer.bandCount; i++) {
+          _targets[i] = _synthesizeBand(i, rmsLeft, rmsRight);
+        }
+      }
     }
 
-    _phase += dt * (playing ? 5.2 : 1.0);
     final attack = 1.0 - math.exp(-dt * 24.0);
     final release = 1.0 - math.exp(-dt * 7.5);
     final peakFall = dt * 0.52;
 
     var anyActive = false;
     for (var i = 0; i < SpectrumVisualizer.bandCount; i++) {
-      final double target;
-      if (!playing) {
-        target = 0.0;
-      } else if (fft != null && fft.isNotEmpty) {
-        final start = (i * fft.length ~/ SpectrumVisualizer.bandCount).clamp(
-          0,
-          fft.length - 1,
-        );
-        final end = math
-            .max(
-              start + 1,
-              ((i + 1) * fft.length) ~/ SpectrumVisualizer.bandCount,
-            )
-            .clamp(start + 1, fft.length);
-        var acc = 0.0;
-        for (var j = start; j < end; j++) {
-          acc += fft[j].clamp(0.0, 1.0);
-        }
-        target = (acc / (end - start)).clamp(0.0, 1.0);
-      } else {
-        target = _synthesizeBand(i, rmsLeft, rmsRight);
-      }
-
+      final target = _targets[i];
       final prev = _bands[i];
       final alpha = target > prev ? attack : release;
       final next = (prev + (target - prev) * alpha).clamp(0.0, 1.0);
@@ -309,6 +329,7 @@ class _SpectrumVisualizerState extends ConsumerState<SpectrumVisualizer>
             mode: mode,
             primary: primary,
             secondary: secondary,
+            shaderCache: _shaderCache,
             repaint: _paintTick,
           ),
         ),
@@ -353,6 +374,49 @@ class _SpectrumVisualizerState extends ConsumerState<SpectrumVisualizer>
   }
 }
 
+class _SpectrumShaderCache {
+  Size? _size;
+  Color? _primary;
+  Color? _secondary;
+  SpectrumVisualizerMode? _mode;
+  Shader? _shader;
+
+  Shader resolve({
+    required Size size,
+    required Color primary,
+    required Color secondary,
+    required SpectrumVisualizerMode mode,
+  }) {
+    if (_shader != null &&
+        _size == size &&
+        _primary == primary &&
+        _secondary == secondary &&
+        _mode == mode) {
+      return _shader!;
+    }
+    _size = size;
+    _primary = primary;
+    _secondary = secondary;
+    _mode = mode;
+    final gradient = mode == SpectrumVisualizerMode.bars
+        ? LinearGradient(
+            begin: Alignment.bottomCenter,
+            end: Alignment.topCenter,
+            colors: [primary.withValues(alpha: 0.42), primary, secondary],
+            stops: const [0.0, 0.72, 1.0],
+          )
+        : LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [
+              primary.withValues(alpha: 0.45),
+              primary.withValues(alpha: 0.04),
+            ],
+          );
+    return _shader = gradient.createShader(Offset.zero & size);
+  }
+}
+
 class _SpectrumPainter extends CustomPainter {
   _SpectrumPainter({
     required this.bands,
@@ -360,6 +424,7 @@ class _SpectrumPainter extends CustomPainter {
     required this.mode,
     required this.primary,
     required this.secondary,
+    required this.shaderCache,
     required super.repaint,
   });
 
@@ -368,6 +433,14 @@ class _SpectrumPainter extends CustomPainter {
   final SpectrumVisualizerMode mode;
   final Color primary;
   final Color secondary;
+  final _SpectrumShaderCache shaderCache;
+  final Paint _barPaint = Paint();
+  final Paint _peakPaint = Paint();
+  final Paint _waveFillPaint = Paint();
+  final Paint _waveStrokePaint = Paint()
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = 2.0
+    ..strokeCap = StrokeCap.round;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -387,15 +460,13 @@ class _SpectrumPainter extends CustomPainter {
     final maxH = size.height - 4.0;
     final radius = Radius.circular(math.min(barW * 0.45, 3.0));
 
-    final barPaint = Paint()
-      ..shader = LinearGradient(
-        begin: Alignment.bottomCenter,
-        end: Alignment.topCenter,
-        colors: [primary.withValues(alpha: 0.42), primary, secondary],
-        stops: const [0.0, 0.72, 1.0],
-      ).createShader(Offset.zero & size);
-
-    final peakPaint = Paint()..color = secondary.withValues(alpha: 0.9);
+    _barPaint.shader = shaderCache.resolve(
+      size: size,
+      primary: primary,
+      secondary: secondary,
+      mode: mode,
+    );
+    _peakPaint.color = secondary.withValues(alpha: 0.9);
 
     for (var i = 0; i < n; i++) {
       final level = bands[i].clamp(0.0, 1.0);
@@ -408,7 +479,7 @@ class _SpectrumPainter extends CustomPainter {
           topLeft: radius,
           topRight: radius,
         ),
-        barPaint,
+        _barPaint,
       );
 
       final peak = peaks[i].clamp(0.0, 1.0);
@@ -422,7 +493,7 @@ class _SpectrumPainter extends CustomPainter {
             Rect.fromLTWH(left, peakY, barW, 2.0),
             const Radius.circular(1.0),
           ),
-          peakPaint,
+          _peakPaint,
         );
       }
     }
@@ -458,26 +529,16 @@ class _SpectrumPainter extends CustomPainter {
       ..close();
     strokePath.lineTo(size.width, lastY);
 
-    canvas.drawPath(
-      fillPath,
-      Paint()
-        ..shader = LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [
-            primary.withValues(alpha: 0.45),
-            primary.withValues(alpha: 0.04),
-          ],
-        ).createShader(Offset.zero & size),
+    _waveFillPaint.shader = shaderCache.resolve(
+      size: size,
+      primary: primary,
+      secondary: secondary,
+      mode: mode,
     );
-    canvas.drawPath(
-      strokePath,
-      Paint()
-        ..color = secondary
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2.0
-        ..strokeCap = StrokeCap.round,
-    );
+    _waveStrokePaint.color = secondary;
+
+    canvas.drawPath(fillPath, _waveFillPaint);
+    canvas.drawPath(strokePath, _waveStrokePaint);
   }
 
   @override

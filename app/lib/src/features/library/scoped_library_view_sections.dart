@@ -1,5 +1,12 @@
 part of 'scoped_library_view.dart';
 
+String _songCount(BuildContext context, int count) => context.l10n.pick(
+  '$count 首歌曲',
+  '$count ${count == 1 ? 'song' : 'songs'}',
+  zhTw: '$count 首歌曲',
+  ja: '$count 曲',
+);
+
 class _Empty extends StatelessWidget {
   const _Empty({this.scope, this.segment});
   final LibraryScope? scope;

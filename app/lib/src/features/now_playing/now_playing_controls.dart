@@ -30,37 +30,45 @@ class _TopBar extends ConsumerWidget {
             onPressed: onClose,
             icon: const Icon(Icons.keyboard_arrow_down_rounded),
           ),
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (showDial)
-                ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 160),
-                  child: TextButton.icon(
-                    key: const ValueKey('now-playing.top-bar.dial'),
-                    style: TextButton.styleFrom(
-                      foregroundColor: Theme.of(context).colorScheme.onSurface,
+          Flexible(
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (showDial)
+                  Flexible(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 168),
+                      child: TextButton.icon(
+                        key: const ValueKey('now-playing.top-bar.dial'),
+                        style: TextButton.styleFrom(
+                          foregroundColor: Theme.of(
+                            context,
+                          ).colorScheme.onSurface,
+                        ),
+                        icon: Icon(
+                          dial ? Icons.image_outlined : Icons.speed_rounded,
+                        ),
+                        label: Text(
+                          dial
+                              ? context.l10n.arb.nowPlayingBackToArtwork
+                              : context.l10n.arb.nowPlayingTrackDial,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        onPressed: () => ref
+                            .read(nowPlayingPaneProvider.notifier)
+                            .set(
+                              dial ? NowPlayingPane.cover : NowPlayingPane.dial,
+                            ),
+                      ),
                     ),
-                    icon: Icon(
-                      dial ? Icons.image_outlined : Icons.speed_rounded,
-                    ),
-                    label: Text(
-                      dial
-                          ? context.l10n.arb.nowPlayingBackToArtwork
-                          : context.l10n.arb.nowPlayingTrackDial,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    onPressed: () => ref
-                        .read(nowPlayingPaneProvider.notifier)
-                        .set(dial ? NowPlayingPane.cover : NowPlayingPane.dial),
                   ),
+                NowPlayingStyleMenuButton(
+                  key: const ValueKey('now-playing.top-bar.style'),
+                  showLabel: context.widthClass != WindowWidthClass.compact,
                 ),
-              NowPlayingStyleMenuButton(
-                key: const ValueKey('now-playing.top-bar.style'),
-                showLabel: context.widthClass != WindowWidthClass.compact,
-              ),
-            ],
+              ],
+            ),
           ),
         ],
       ),
@@ -123,6 +131,14 @@ class NowPlayingActions extends ConsumerWidget {
         key: key,
         tooltip: tooltip,
         isSelected: selected,
+        style: selected
+            ? IconButton.styleFrom(
+                backgroundColor: scheme.primary.withValues(alpha: 0.16),
+                hoverColor: scheme.primary.withValues(alpha: 0.22),
+              )
+            : IconButton.styleFrom(
+                hoverColor: scheme.onSurface.withValues(alpha: 0.08),
+              ),
         constraints: const BoxConstraints(
           minWidth: LekisSizes.touchTargetMin,
           minHeight: LekisSizes.touchTargetMin,
@@ -292,7 +308,7 @@ class NowPlayingControls extends StatelessWidget {
             const _OptionalSpectrumStrip(),
             const Padding(
               padding: EdgeInsets.symmetric(horizontal: _controlsGridInset),
-              child: SeekBar(),
+              child: RepaintBoundary(child: SeekBar()),
             ),
             SizedBox(height: sectionGap),
             const Center(
@@ -406,7 +422,7 @@ class _NowPlayingTitle extends ConsumerWidget {
   }
 }
 
-/// 独立高对比度描边胶囊音频规格标签（如 `FLAC 24/48`）与独占输出标记。
+/// 独立高对比度描边胶囊音频规格标签（如 `FLAC 24/48`、`DSD64 · DoP`）与独占输出标记。
 class _NowPlayingQualityRow extends ConsumerWidget {
   const _NowPlayingQualityRow({required this.track, this.topSpacing = 0});
 
@@ -415,15 +431,38 @@ class _NowPlayingQualityRow extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final quality = track.qualityBadge;
-    final hasQuality = quality != null && quality.isNotEmpty;
-    final exclusive =
+    final arb = context.l10n.arb;
+    final exclusiveSetting =
         ref.watch(playbackOutputProvider).mode == OutputModeDto.exclusive;
-    final (isPodcast, speed, skipSilence) = ref.watch(
+    final (
+      playingTrackId,
+      playbackState,
+      isPodcast,
+      speed,
+      skipSilence,
+    ) = ref.watch(
       playbackProvider.select(
-        (s) => (s.isPodcast, s.playbackSpeed, s.skipSilence),
+        (s) => (s.trackId, s.state, s.isPodcast, s.playbackSpeed, s.skipSilence),
       ),
     );
+    final rawSignalPath =
+        playingTrackId == track.id && playbackState != PlaybackStateDto.idle
+        ? ref.read(playerActionsProvider).signalPath()
+        : null;
+    final quality = formatNowPlayingQualityBadge(
+      rawQualityBadge: track.qualityBadge,
+      signalPath: rawSignalPath,
+      dopLabel: arb.signalPathDop,
+    );
+    final hasQuality = quality != null && quality.isNotEmpty;
+    final isBitPerfect = rawSignalPath?.isBitPerfect ?? false;
+    final exclusive =
+        exclusiveSetting ||
+        isBitPerfect ||
+        rawSignalPath?.outputMode == 'exclusive';
+    final isDsd =
+        (rawSignalPath != null && isDsdSignalPath(rawSignalPath)) ||
+        (quality != null && quality.toUpperCase().startsWith('DSD'));
     final speedAdjusted = (speed - 1.0).abs() > 0.03;
     final showSpeedPill = isPodcast || speedAdjusted || skipSilence;
     if (!hasQuality && !exclusive && !showSpeedPill) {
@@ -434,7 +473,7 @@ class _NowPlayingQualityRow extends ConsumerWidget {
         ? '${speed.toStringAsFixed(1)}×'
         : '${speed.toStringAsFixed(2)}×';
     final speedPillLabel = skipSilence
-        ? '$speedText · ${context.l10n.arb.nowPlayingSkipSilence}'
+        ? '$speedText · ${arb.nowPlayingSkipSilence}'
         : speedText;
     final speedActive = speedAdjusted || skipSilence;
     final minHitHeight = UiProfile.current.isMobile ? 40.0 : 28.0;
@@ -449,29 +488,35 @@ class _NowPlayingQualityRow extends ConsumerWidget {
           if (hasQuality)
             Semantics(
               button: true,
-              label: context.l10n.arb.signalPathAndCreditsTitle,
-              child: InkWell(
-                key: const ValueKey('now-playing.quality-badge'),
-                onTap: () => showSignalPathCreditsSheet(
-                  context,
-                  ref,
-                  track: trackRowFromTrackDto(track),
-                ),
-                onLongPress: () => showTrackSourcesSheet(
-                  context,
-                  trackId: track.id.toInt(),
-                  trackTitle: track.title,
-                ),
-                borderRadius: BorderRadius.circular(LekisRadius.pill),
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(minHeight: minHitHeight),
-                  child: Center(
-                    widthFactor: 1,
-                    child: LekisBadge(
-                      label: quality,
-                      variant: LekisBadgeVariant.onMedia,
-                      shape: LekisBadgeShape.pill,
-                      onMediaBorder: true,
+              label: arb.signalPathAndCreditsTitle,
+              child: Tooltip(
+                message: arb.signalPathAndCreditsTitle,
+                child: InkWell(
+                  key: const ValueKey('now-playing.quality-badge'),
+                  onTap: () => showSignalPathCreditsSheet(
+                    context,
+                    ref,
+                    track: trackRowFromTrackDto(track),
+                  ),
+                  onLongPress: () => showTrackSourcesSheet(
+                    context,
+                    trackId: track.id.toInt(),
+                    trackTitle: track.title,
+                  ),
+                  borderRadius: BorderRadius.circular(LekisRadius.pill),
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(minHeight: minHitHeight),
+                    child: Center(
+                      widthFactor: 1,
+                      child: LekisBadge(
+                        label: quality,
+                        icon: isDsd ? Icons.high_quality_rounded : null,
+                        variant: isDsd
+                            ? LekisBadgeVariant.moon
+                            : LekisBadgeVariant.onMedia,
+                        shape: LekisBadgeShape.pill,
+                        onMediaBorder: !isDsd,
+                      ),
                     ),
                   ),
                 ),
@@ -479,8 +524,7 @@ class _NowPlayingQualityRow extends ConsumerWidget {
             ),
           if (exclusive)
             Tooltip(
-              message:
-                  context.l10n.arb.nowPlayingExclusiveModeBypassesTheSystem,
+              message: arb.nowPlayingExclusiveModeBypassesTheSystem,
               child: InkWell(
                 key: const ValueKey('now-playing.exclusive-badge'),
                 onTap: () => showSignalPathCreditsSheet(
@@ -494,8 +538,12 @@ class _NowPlayingQualityRow extends ConsumerWidget {
                   child: Center(
                     widthFactor: 1,
                     child: LekisBadge(
-                      label: context.l10n.arb.settingsModeExclusive,
-                      icon: Icons.high_quality_rounded,
+                      label: isBitPerfect
+                          ? arb.signalPathBitPerfect
+                          : arb.settingsModeExclusive,
+                      icon: isBitPerfect
+                          ? Icons.verified_rounded
+                          : Icons.high_quality_rounded,
                       variant: LekisBadgeVariant.accent,
                       shape: LekisBadgeShape.pill,
                     ),
@@ -505,7 +553,7 @@ class _NowPlayingQualityRow extends ConsumerWidget {
             ),
           if (showSpeedPill)
             Tooltip(
-              message: context.l10n.arb.nowPlayingSpeedPlaybackToolsTapTo,
+              message: arb.nowPlayingSpeedPlaybackToolsTapTo,
               child: InkWell(
                 key: const ValueKey('now-playing.speed-pill'),
                 onTap: () => showPlaybackToolsSheet(context),

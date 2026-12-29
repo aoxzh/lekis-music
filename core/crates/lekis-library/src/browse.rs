@@ -45,11 +45,15 @@ fn bucket_letter(sort_key: &str) -> char {
     }
 }
 
-fn collect_letter_offsets(keys: impl Iterator<Item = String>) -> Vec<LetterOffset> {
+fn collect_letter_offsets_from_rows(
+    mut rows: rusqlite::Rows<'_>,
+) -> Result<Vec<LetterOffset>> {
     let mut out: Vec<LetterOffset> = Vec::with_capacity(27);
     let mut seen: [bool; 27] = [false; 27];
-    for (idx, key) in keys.enumerate() {
-        let ch = bucket_letter(&key);
+    let mut idx = 0u32;
+    while let Some(row) = rows.next().db()? {
+        let key = row.get_ref(0).db()?.as_str().unwrap_or("");
+        let ch = bucket_letter(key);
         let slot = if ch.is_ascii_uppercase() {
             (ch as u8 - b'A') as usize
         } else {
@@ -59,11 +63,12 @@ fn collect_letter_offsets(keys: impl Iterator<Item = String>) -> Vec<LetterOffse
             seen[slot] = true;
             out.push(LetterOffset {
                 letter: ch.to_string(),
-                offset: idx as u32,
+                offset: idx,
             });
         }
+        idx = idx.saturating_add(1);
     }
-    out
+    Ok(out)
 }
 
 /// 分页上限，和 `TrackQuery::MAX_LIMIT` 保持一致。
@@ -479,7 +484,7 @@ impl Library {
 
     /// 按标题排序时，歌曲列表每个首字母（`#` / `A`–`Z`）的起始行号（UIX-05）。
     ///
-    /// 走 `idx_track_sort` 覆盖索引，10 万首歌也只需几毫秒。
+    /// 走 `idx_track_sort` 覆盖索引并流式读取首字母，避免 10 万首曲目逐行分配 `String`。
     pub async fn track_title_index_offsets(&self) -> Result<Vec<LetterOffset>> {
         self.read(|c| {
             let mut stmt = c
@@ -487,12 +492,8 @@ impl Library {
                     "SELECT title_sort_key FROM catalog_track ORDER BY title_sort_key, id",
                 ))
                 .db()?;
-            let rows = stmt
-                .query_map([], |r| r.get::<_, String>(0))
-                .db()?
-                .collect::<rusqlite::Result<Vec<_>>>()
-                .db()?;
-            Ok(collect_letter_offsets(rows.into_iter()))
+            let rows = stmt.query([]).db()?;
+            collect_letter_offsets_from_rows(rows)
         })
         .await
     }
@@ -505,12 +506,8 @@ impl Library {
                     &crate::catalog::query("SELECT COALESCE(sort_name, name) FROM catalog_artist ORDER BY COALESCE(sort_name, name), id"),
                 )
                 .db()?;
-            let rows = stmt
-                .query_map([], |r| r.get::<_, String>(0))
-                .db()?
-                .collect::<rusqlite::Result<Vec<_>>>()
-                .db()?;
-            Ok(collect_letter_offsets(rows.into_iter()))
+            let rows = stmt.query([]).db()?;
+            collect_letter_offsets_from_rows(rows)
         })
         .await
     }

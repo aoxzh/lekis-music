@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lekis/src/features/library/widgets/artwork.dart';
 import 'package:lekis/src/features/player/player_providers.dart';
 import 'package:lekis/src/l10n/app_l10n.dart';
+import 'package:lekis/src/shell/nav_icon.dart' show lekisReduceMotion;
 import 'package:lekis/src/theme/theme.dart';
 import 'package:lekis/src/widgets/marquee_text.dart';
 import 'package:material_ui/material_ui.dart';
@@ -14,16 +15,21 @@ class CurrentArtwork extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final hash = ref.watch(currentArtworkProvider).value?.hash;
-    final track = ref.watch(currentTrackProvider).value;
+    final hash = ref.watch(currentArtworkProvider.select((a) => a.value?.hash));
+    final trackMeta = ref.watch(
+      currentTrackProvider.select(
+        (a) => a.value == null ? null : (a.value!.id, a.value!.title),
+      ),
+    );
+    final reduceMotion = lekisReduceMotion(context);
     return AnimatedSwitcher(
-      duration: LekisMotion.normal,
+      duration: reduceMotion ? Duration.zero : LekisMotion.normal,
       child: ArtworkImage(
         key: ValueKey(hash),
         hash: hash,
         radius: radius,
-        placeholderSeed: track?.id.hashCode ?? 0,
-        placeholderLabel: track?.title,
+        placeholderSeed: trackMeta?.$1.hashCode ?? 0,
+        placeholderLabel: trackMeta?.$2,
       ),
     );
   }
@@ -45,13 +51,19 @@ class CurrentTrackText extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
-    final track = ref.watch(currentTrackProvider).value;
-    final title = track?.title ?? context.l10n.notPlaying;
-    final subtitle = track == null
+    final meta = ref.watch(
+      currentTrackProvider.select((a) {
+        final t = a.value;
+        if (t == null) return null;
+        return (t.title, t.artists.join(' / '), t.albumTitle);
+      }),
+    );
+    final title = meta?.$1 ?? context.l10n.notPlaying;
+    final subtitle = meta == null
         ? ''
         : [
-            track.artists.join(' / '),
-            ?track.albumTitle,
+            meta.$2,
+            ?meta.$3,
           ].where((s) => s.isNotEmpty).join(' — ');
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -59,7 +71,7 @@ class CurrentTrackText extends ConsumerWidget {
       children: [
         LekisMarqueeText(
           title,
-          active: track != null,
+          active: meta != null,
           style: titleStyle ?? theme.textTheme.titleSmall,
         ),
         if (subtitle.isNotEmpty)

@@ -37,9 +37,9 @@ part 'lyrics_classic_scroll_seek.dart';
 const double _activeLineAnchor = 0.24;
 
 /// Inactive lines further than this from the active one skip the blur layer
-/// (they have faded to the inactive opacity anyway; every blurred line is
-/// one more offscreen layer per frame while the list springs).
-const int _blurWindow = 4;
+/// (they have faded to the inactive opacity anyway; keeping this tight bounds
+/// offscreen GPU layers during active-line transitions).
+const int _blurWindow = 2;
 
 /// After the user scrolls by hand, auto-follow resumes after this pause.
 const Duration _resumeFollowAfter = Duration(seconds: 3);
@@ -66,11 +66,11 @@ double _lineOpacity(int distance) => switch (distance) {
 };
 
 /// Blur for a line [distance] lines away: neighbours stay sharp, the rest
-/// soften gradually so the eye lands on the active line.
+/// soften subtly so the eye lands on the active line without heavy GPU cost.
 double _lineBlur(int distance) {
   final d = distance.abs();
   if (d <= 1) return 0;
-  return ((d - 1) * 0.8).clamp(0.0, LekisType.lyricsInactiveBlur * 2);
+  return ((d - 1) * 0.7).clamp(0.0, LekisType.lyricsInactiveBlur);
 }
 
 /// Soft top / bottom fade so lines dissolve into the edges.
@@ -501,14 +501,30 @@ class _LyricLineTile extends StatelessWidget {
     // 透明度直接写进文字颜色，而不是包一层 Opacity：Opacity 介于 0 和 1
     // 之间时每行都要 saveLayer，几十行歌词滚动时就是几十个离屏层。颜色
     // 变化只触发重绘、不触发重新排版。
+    final activeGlow = active && !lowPower && fg.computeLuminance() > 0.5
+        ? [
+            Shadow(
+              color: fg.withValues(alpha: 0.16),
+              blurRadius: 12,
+            ),
+          ]
+        : null;
+    final focusedLineStyle = activeGlow == null
+        ? lineStyle
+        : lineStyle.copyWith(shadows: activeGlow);
+
     Widget content(double opacity) {
       // Only the active line gets a word-by-word wipe; everything else is a
       // plain Text, so resting lines cost nothing extra per playback tick.
       final primary = active && line.hasWordTimings
-          ? _KaraokeLine(line: line, style: lineStyle, lowPower: lowPower)
+          ? _KaraokeLine(
+              line: line,
+              style: focusedLineStyle,
+              lowPower: lowPower,
+            )
           : RubyLyricText(
               text: line.text,
-              style: lineStyle.copyWith(
+              style: focusedLineStyle.copyWith(
                 color: fg.withValues(alpha: fg.a * opacity),
               ),
               opacity: opacity,
@@ -538,18 +554,22 @@ class _LyricLineTile extends StatelessWidget {
     final sigma = blur && distance.abs() <= _blurWindow
         ? _lineBlur(distance)
         : 0.0;
-    child = TweenAnimationBuilder<double>(
-      tween: Tween(end: sigma),
-      duration: LekisMotion.slow,
-      curve: Curves.easeOutCubic,
-      builder: (context, s, child) => s < 0.05
-          ? child!
-          : ImageFiltered(
-              imageFilter: ImageFilter.blur(sigmaX: s, sigmaY: s),
-              child: child,
-            ),
-      child: child,
-    );
+    if (!lowPower || sigma >= 0.05) {
+      child = TweenAnimationBuilder<double>(
+        tween: Tween(end: sigma),
+        duration: lowPower ? Duration.zero : LekisMotion.normal,
+        curve: Curves.easeOutCubic,
+        builder: (context, s, child) => s < 0.05
+            ? child!
+            : RepaintBoundary(
+                child: ImageFiltered(
+                  imageFilter: ImageFilter.blur(sigmaX: s, sigmaY: s),
+                  child: child,
+                ),
+              ),
+        child: child,
+      );
+    }
     return Semantics(
       button: true,
       selected: active,

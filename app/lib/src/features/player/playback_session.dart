@@ -42,22 +42,30 @@ class PlaybackSessionController with WidgetsBindingObserver {
   /// 在 Provider 初始化时调用：注册生命周期观察者和状态监听。
   void start() {
     WidgetsBinding.instance.addObserver(this);
-    _ref.listen<PlaybackUiState>(playbackProvider, (prev, next) {
-      if (prev == null) return;
-      // 暂停 / 结束 / 队列变化 / 切歌都值得保存；播放中的进度由定时器负责。
-      if (prev.state != next.state ||
-          prev.trackId != next.trackId ||
-          prev.queueVersion != next.queueVersion ||
-          prev.queueLength != next.queueLength) {
+    _ref.listen<(PlaybackStateDto, int?, int, int)>(
+      playbackProvider.select(
+        (s) => (s.state, s.trackId, s.queueVersion, s.queueLength),
+      ),
+      (prev, next) {
+        if (prev == null || prev == next) return;
+        // 暂停 / 结束 / 队列变化 / 切歌都值得保存；播放中的进度由定时器负责。
         scheduleSave();
-      }
-    });
+      },
+    );
     _periodic = Timer.periodic(playbackSaveInterval, (_) {
       final p = _ref.read(playbackProvider);
       if (p.isPlaying && p.hasTrack) {
         unawaited(saveNow());
       }
     });
+  }
+
+  /// Marks the session lifecycle as initialized without loading the previous
+  /// saved session (e.g. cold-start external "Open With" playback), ensuring
+  /// subsequent autosaves remain active for the rest of the session.
+  void markRestored() {
+    if (_disposed) return;
+    _restored = true;
   }
 
   /// 冷启动后恢复上次的会话。只调用一次，必须在首帧之后（不阻塞 UI）。
@@ -158,8 +166,13 @@ final playHistoryRevisionProvider = NotifierProvider<PlayHistoryRevision, int>(
 
 class PlayHistoryTracker {
   PlayHistoryTracker(this._ref) {
-    _ref.listen<int>(positionProvider, (_, _) => _onTick());
-    _ref.listen<PlaybackUiState>(playbackProvider, (_, _) => _onTick());
+    _ref.listen<int>(throttledPositionProvider, (_, _) => _onTick());
+    _ref.listen<(PlaybackStateDto, int?, int?, int)>(
+      playbackProvider.select(
+        (s) => (s.state, s.trackId, s.queueIndex, s.durationMs),
+      ),
+      (_, _) => _onTick(),
+    );
   }
 
   final Ref _ref;

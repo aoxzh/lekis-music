@@ -70,6 +70,10 @@ class QueuePanel extends ConsumerStatefulWidget {
   /// Baseline row height at 100% text scale and comfortable density (64 dp).
   static const double rowExtent = LekisSizes.listArtwork + LekisSpacing.sm * 2;
 
+  static (ListDensity, TextDirection, TextScaler, TextStyle?, TextStyle?)?
+  _lastRowExtentKey;
+  static double? _lastRowExtentValue;
+
   /// Computes the queue row height from actual font metrics, active
   /// [TextScaler], and [density]. Shared between `ListView.itemExtent` and
   /// "Locate Current Track" scroll offset calculation so jumping lands
@@ -81,6 +85,12 @@ class QueuePanel extends ConsumerStatefulWidget {
     final theme = Theme.of(context);
     final scaler = MediaQuery.textScalerOf(context);
     final direction = Directionality.maybeOf(context) ?? TextDirection.ltr;
+    final bodyMedium = theme.textTheme.bodyMedium;
+    final bodySmall = theme.textTheme.bodySmall;
+    final cacheKey = (density, direction, scaler, bodyMedium, bodySmall);
+    if (_lastRowExtentKey == cacheKey && _lastRowExtentValue != null) {
+      return _lastRowExtentValue!;
+    }
 
     double measureLine(TextStyle style) {
       final painter = TextPainter(
@@ -94,16 +104,19 @@ class QueuePanel extends ConsumerStatefulWidget {
       return h;
     }
 
-    final titleH = measureLine(theme.textTheme.bodyMedium ?? LekisText.callout);
-    final artistH = measureLine(theme.textTheme.bodySmall ?? LekisText.caption);
+    final titleH = measureLine(bodyMedium ?? LekisText.callout);
+    final artistH = measureLine(bodySmall ?? LekisText.caption);
     final isCompact = density == ListDensity.compact;
     final lineGap = isCompact ? 0.0 : LekisSpacing.xxs;
     final verticalChrome = isCompact ? 14.0 : 24.0;
     final minHeight = isCompact ? 52.0 : rowExtent;
-    return math.max(
+    final extent = math.max(
       minHeight,
       (titleH + artistH + lineGap + verticalChrome).ceilToDouble(),
     );
+    _lastRowExtentKey = cacheKey;
+    _lastRowExtentValue = extent;
+    return extent;
   }
 
   @override
@@ -345,6 +358,9 @@ class _QueuePanelState extends ConsumerState<QueuePanel>
                               key: const ValueKey('queue-panel.list'),
                               controller: _scroll,
                               itemExtent: rowExtent,
+                              scrollCacheExtent: ScrollCacheExtent.pixels(
+                                rowExtent * 10,
+                              ),
                               itemCount: rowCount,
                               itemBuilder: (context, index) {
                                 final row = list.itemAt(index);

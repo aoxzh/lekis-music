@@ -1209,6 +1209,29 @@ pub(crate) async fn store_artwork_bytes(
     raw: Vec<u8>,
     source: &str,
 ) -> Result<ArtworkId> {
+    store_artwork_bytes_inner(cache_dir, library, target, raw, source, true).await
+}
+
+/// 批量回填封面时复用：写入缓存与数据库，但把 `dismiss_stale_artwork_candidates()` 推迟到整批结束，
+/// 避免每张专辑各触发一次全表 SQLite 写事务（O(N²)）。
+pub(crate) async fn store_artwork_bytes_batch_item(
+    cache_dir: &std::path::Path,
+    library: &Library,
+    target: ArtworkTarget,
+    raw: Vec<u8>,
+    source: &str,
+) -> Result<ArtworkId> {
+    store_artwork_bytes_inner(cache_dir, library, target, raw, source, false).await
+}
+
+async fn store_artwork_bytes_inner(
+    cache_dir: &std::path::Path,
+    library: &Library,
+    target: ArtworkTarget,
+    raw: Vec<u8>,
+    source: &str,
+    dismiss_stale: bool,
+) -> Result<ArtworkId> {
     let tiers =
         tokio::task::spawn_blocking(move || artwork_ingest::process_tiers(&raw, &ARTWORK_TIERS))
             .await
@@ -1255,8 +1278,10 @@ pub(crate) async fn store_artwork_bytes(
             }
         }
     }
-    // 封面落盘生效后，自动清理该曲目及所属专辑下所有已过期的待确认封面候选。
-    let _ = library.dismiss_stale_artwork_candidates().await;
+    if dismiss_stale {
+        // 封面落盘生效后，自动清理该曲目及所属专辑下所有已过期的待确认封面候选。
+        let _ = library.dismiss_stale_artwork_candidates().await;
+    }
     Ok(artwork_id)
 }
 

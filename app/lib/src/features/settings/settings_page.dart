@@ -168,13 +168,19 @@ class _SettingsHomeListState extends ConsumerState<SettingsHomeList> {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.lekisColors;
     final query = _search.text.trim().toLowerCase();
     final items = searchSettings(ref, query);
     final categories = SettingsCategory.values.where((c) => c.matches(query));
     return Column(
       children: [
         Padding(
-          padding: EdgeInsets.symmetric(horizontal: pageGutterOf(context)),
+          padding: EdgeInsets.fromLTRB(
+            pageGutterOf(context),
+            LekisSpacing.xs,
+            pageGutterOf(context),
+            LekisSpacing.xs,
+          ),
           child: TextField(
             key: const ValueKey('settings-mobile-search'),
             controller: _search,
@@ -188,8 +194,13 @@ class _SettingsHomeListState extends ConsumerState<SettingsHomeList> {
               }
             },
             decoration: InputDecoration(
+              filled: true,
+              fillColor: colors.surfaceElevated,
               hintText: context.l10n.searchSettingsHint,
-              prefixIcon: const Icon(Icons.search_rounded),
+              prefixIcon: Icon(
+                Icons.search_rounded,
+                color: colors.onSurfaceVariant,
+              ),
               suffixIcon: _search.text.isEmpty
                   ? null
                   : IconButton(
@@ -197,6 +208,20 @@ class _SettingsHomeListState extends ConsumerState<SettingsHomeList> {
                       icon: const Icon(Icons.close_rounded),
                       onPressed: () => setState(_search.clear),
                     ),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(LekisRadius.md),
+                borderSide: BorderSide.none,
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(LekisRadius.md),
+                borderSide: BorderSide(
+                  color: colors.outline.withValues(alpha: 0.75),
+                ),
+              ),
+              focusedBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(LekisRadius.md),
+                borderSide: BorderSide(color: colors.accent, width: 1.5),
+              ),
             ),
           ),
         ),
@@ -206,10 +231,25 @@ class _SettingsHomeListState extends ConsumerState<SettingsHomeList> {
                   children: [
                     if (items.isEmpty && categories.isEmpty)
                       Padding(
-                        padding: const EdgeInsets.all(settingsRowInset),
-                        child: Text(
-                          SettingsStrings.searchEmpty,
-                          style: Theme.of(context).textTheme.bodyMedium,
+                        padding: const EdgeInsets.all(LekisSpacing.xl),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.search_off_rounded,
+                              size: 28,
+                              color: colors.onSurfaceVariant.withValues(
+                                alpha: 0.7,
+                              ),
+                            ),
+                            const SizedBox(height: LekisSpacing.sm),
+                            Text(
+                              SettingsStrings.searchEmpty,
+                              textAlign: TextAlign.center,
+                              style: Theme.of(context).textTheme.bodyMedium
+                                  ?.copyWith(color: colors.onSurfaceVariant),
+                            ),
+                          ],
                         ),
                       ),
                     for (final item in items)
@@ -322,9 +362,16 @@ class SettingsSetupCard extends StatelessWidget {
         LekisSpacing.xl,
       ),
       child: DecoratedBox(
-        decoration: UiProfile.current.desktopSettings
-            ? settingsCardDecoration(context)
-            : settingsPanelDecoration(context),
+        decoration: BoxDecoration(
+          color: Color.alphaBlend(
+            colors.accentSoft.withValues(alpha: 0.28),
+            colors.surfaceElevated,
+          ),
+          borderRadius: BorderRadius.circular(
+            UiProfile.current.desktopSettings ? LekisRadius.sm : LekisRadius.md,
+          ),
+          border: Border.all(color: colors.accent.withValues(alpha: 0.28)),
+        ),
         child: Padding(
           padding: const EdgeInsets.all(LekisSpacing.lg),
           child: Column(
@@ -332,12 +379,26 @@ class SettingsSetupCard extends StatelessWidget {
             children: [
               Row(
                 children: [
-                  Icon(Icons.library_music_outlined, color: colors.accent),
+                  Container(
+                    width: 36,
+                    height: 36,
+                    decoration: BoxDecoration(
+                      color: colors.accentSoft,
+                      borderRadius: BorderRadius.circular(LekisRadius.sm),
+                    ),
+                    child: Icon(
+                      Icons.library_music_outlined,
+                      size: 20,
+                      color: colors.accent,
+                    ),
+                  ),
                   const SizedBox(width: LekisSpacing.md),
                   Expanded(
                     child: Text(
                       SettingsStrings.setupTitle,
-                      style: theme.textTheme.titleMedium,
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                   ),
                 ],

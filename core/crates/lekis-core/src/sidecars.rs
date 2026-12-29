@@ -523,6 +523,7 @@ pub(crate) async fn persist_for_candidate(
 ///
 /// 整趟回填共享同一个 [`DirListingCache`]，并优先复用扫描遍历阶段已经拿到的 `walk_dir_files`，
 /// 避免对 WebDAV / NAS 再次发出一整轮 `list_dir` / `PROPFIND` 请求。
+/// 若在封面或侧车回填期间收到取消信号，立即返回 `Err(Cancelled)` 供上层发出终态事件。
 #[allow(clippy::too_many_arguments)]
 pub(crate) async fn hydrate_source_after_scan(
     services: Arc<Services>,
@@ -531,21 +532,24 @@ pub(crate) async fn hydrate_source_after_scan(
     vfs: Arc<dyn Vfs>,
     include_embedded_artwork: bool,
     fast_mode: bool,
+    only_cached_dirs: bool,
     walk_dir_files: std::collections::HashMap<String, Vec<lekis_scanner::SidecarEntry>>,
-    cancel: Option<Arc<AtomicBool>>,
+    incomplete_dirs: Vec<VfsPath>,
+    cancel: Option<Arc<crate::runtime::ScanCancelHandle>>,
 ) -> Result<()> {
     let cancel_ref = cancel.as_deref();
-    if cancel_ref.is_some_and(|c| c.load(Ordering::Relaxed)) {
-        return Ok(());
+    if cancel_ref.is_some_and(crate::runtime::ScanCancelHandle::is_cancelled) {
+        return Err(LekisError::new(ErrorCode::Cancelled, "scan cancelled"));
     }
     let mut cache = DirListingCache::new();
     cache.seed(walk_dir_files);
+    cache.seed_failed(&incomplete_dirs);
     let mode = if include_embedded_artwork {
         IngestMode::SidecarAndEmbedded
     } else {
         IngestMode::SidecarOnly
     };
-    if let Err(error) = artwork_local::ingest_missing_with_cache(
+    match artwork_local::ingest_missing_with_cache(
         services.clone(),
         source_id,
         source_kind,
@@ -557,16 +561,20 @@ pub(crate) async fn hydrate_source_after_scan(
     )
     .await
     {
-        tracing::warn!(
-            target: "core::sidecars",
-            %source_id,
-            error = %error,
-            "artwork sidecar ingest failed"
-        );
+        Ok(_) => {}
+        Err(error) if error.code == ErrorCode::Cancelled => return Err(error),
+        Err(error) => {
+            tracing::warn!(
+                target: "core::sidecars",
+                %source_id,
+                error = %error,
+                "artwork sidecar ingest failed"
+            );
+        }
     }
 
-    if cancel_ref.is_some_and(|c| c.load(Ordering::Relaxed)) {
-        return Ok(());
+    if cancel_ref.is_some_and(crate::runtime::ScanCancelHandle::is_cancelled) {
+        return Err(LekisError::new(ErrorCode::Cancelled, "scan cancelled"));
     }
 
     let targets = services
@@ -593,25 +601,49 @@ pub(crate) async fn hydrate_source_after_scan(
             .parent()
             .map(|p| p.as_str().to_string())
             .unwrap_or_default();
+        if only_cached_dirs && !cache.contains_dir(&dir) {
+            continue;
+        }
         by_dir.entry(dir).or_default().push(target);
     }
 
     let mut lyrics_hydrated = 0usize;
     let mut meta_hydrated = 0usize;
+    let mut cancelled = false;
+    let cancel_flag = cancel_ref.map(|c| c.flag.as_ref());
+    let cancel_notify = cancel_ref.map(|c| c.notify.as_ref());
 
-    for (dir_str, dir_targets) in by_dir {
-        if cancel_ref.is_some_and(|c| c.load(Ordering::Relaxed)) {
+    'dirs: for (dir_str, dir_targets) in by_dir {
+        if cancel_ref.is_some_and(crate::runtime::ScanCancelHandle::is_cancelled) {
+            cancelled = true;
             break;
         }
         let dir = VfsPath::parse(&dir_str).unwrap_or_else(VfsPath::root);
-        let Some(files) = cache.get(vfs.as_ref(), &dir).await.map(<[_]>::to_vec) else {
-            continue;
+        let files = match cache.get_cancellable(vfs.as_ref(), &dir, cancel_ref).await {
+            Ok(Some(list)) => list.to_vec(),
+            Ok(None) => continue,
+            Err(e) if e.code == ErrorCode::Cancelled => {
+                cancelled = true;
+                break;
+            }
+            Err(_) => continue,
         };
         let dir_meta = if let Some(meta_file) = find_file_ci(&files, DIR_META_FILE) {
             if (1..=MAX_DIR_META_BYTES).contains(&meta_file.size) {
                 let meta_path = dir.join(&meta_file.name);
-                match vfs.read_range(&meta_path, 0..meta_file.size).await {
+                match lekis_scanner::run_cancellable_io(
+                    vfs.read_range(&meta_path, 0..meta_file.size),
+                    cancel_flag,
+                    cancel_notify,
+                    lekis_scanner::SCAN_IO_TIMEOUT,
+                )
+                .await
+                {
                     Ok(raw) => parse_dir_meta(&raw),
+                    Err(e) if e.code == ErrorCode::Cancelled => {
+                        cancelled = true;
+                        break;
+                    }
                     Err(_) => None,
                 }
             } else {
@@ -622,24 +654,41 @@ pub(crate) async fn hydrate_source_after_scan(
         };
 
         for target in dir_targets {
+            if cancel_ref.is_some_and(crate::runtime::ScanCancelHandle::is_cancelled) {
+                cancelled = true;
+                break 'dirs;
+            }
             let Some(path) = VfsPath::parse(&target.path) else {
                 continue;
             };
             let mut has_lyrics = target.has_active_lyrics;
             if !has_lyrics {
-                if let Some(text) =
-                    lyrics_local::read_sidecar_from_listing(vfs.as_ref(), &path, &files).await
+                match lyrics_local::read_sidecar_from_listing_cancellable(
+                    vfs.as_ref(),
+                    &path,
+                    &files,
+                    cancel_ref,
+                )
+                .await
                 {
-                    let lyrics = lyrics_local::make(text, "sidecar");
-                    if services
-                        .library
-                        .save_lyrics(target.track_id, lyrics)
-                        .await
-                        .is_ok()
-                    {
-                        has_lyrics = true;
-                        lyrics_hydrated += 1;
+                    Ok(Some(text)) => {
+                        let lyrics = lyrics_local::make(text, "sidecar");
+                        if services
+                            .library
+                            .save_lyrics(target.track_id, lyrics)
+                            .await
+                            .is_ok()
+                        {
+                            has_lyrics = true;
+                            lyrics_hydrated += 1;
+                        }
                     }
+                    Ok(None) => {}
+                    Err(e) if e.code == ErrorCode::Cancelled => {
+                        cancelled = true;
+                        break 'dirs;
+                    }
+                    Err(_) => {}
                 }
             }
 
@@ -699,6 +748,9 @@ pub(crate) async fn hydrate_source_after_scan(
             meta_hydrated,
             "hydrated directory sidecars after scan"
         );
+    }
+    if cancelled || cancel_ref.is_some_and(crate::runtime::ScanCancelHandle::is_cancelled) {
+        return Err(LekisError::new(ErrorCode::Cancelled, "scan cancelled"));
     }
     Ok(())
 }
@@ -1301,7 +1353,9 @@ mod tests {
             vfs,
             false,
             false,
+            false,
             std::collections::HashMap::new(),
+            Vec::new(),
             None,
         )
         .await

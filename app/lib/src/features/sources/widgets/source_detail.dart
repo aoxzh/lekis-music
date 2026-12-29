@@ -423,8 +423,12 @@ class _SourceDetailState extends ConsumerState<SourceDetail> {
   }
 
   void _cancelScan(BuildContext context) {
+    final wasScanning =
+        ref.read(sourceRuntimeProvider)[widget.sourceId]?.scanning ?? false;
     final stopped = ref.read(sourceActionsProvider).cancelScan(widget.sourceId);
     if (stopped) {
+      showFeatureSnack(context, SourcesStrings.stoppingScan);
+    } else if (wasScanning) {
       showFeatureSnack(context, SourcesStrings.scanCancelled);
     }
   }

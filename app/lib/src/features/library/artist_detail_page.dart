@@ -94,27 +94,27 @@ class _ArtistDetailViewState extends ConsumerState<ArtistDetailView> {
                 if (totalDuration != null && totalDuration.inSeconds > 0)
                   formatTotalDuration(totalDuration),
               ].join(' · ');
+        final density = ref.watch(listDensityProvider);
+        final tileExtent = TrackTile.extentFor(context, density: density);
         return CustomScrollView(
           key: PageStorageKey('artist-$artistId'),
           slivers: [
-            SliverPadding(
-              padding: EdgeInsets.fromLTRB(gutter, LekisSpacing.lg, gutter, 0),
-              sliver: SliverToBoxAdapter(
-                child: _ArtistHeader(
-                  artistId: artist.id,
-                  name: artist.name,
-                  meta: meta,
-                  trackIds: [for (final track in tracks) track.id],
-                  onPlay: tracks.isEmpty
-                      ? null
-                      : () => actions.playRows(tracks),
-                  onShuffle: tracks.isEmpty
-                      ? null
-                      : () => actions.playRows(tracks, shuffle: true),
-                  onCopy: tracks.isEmpty
-                      ? null
-                      : () => copyTrackListAsText(context, tracks),
-                ),
+            SliverToBoxAdapter(
+              child: _ArtistHeader(
+                artistId: artist.id,
+                gutter: gutter,
+                name: artist.name,
+                meta: meta,
+                trackIds: [for (final track in tracks) track.id],
+                onPlay: tracks.isEmpty
+                    ? null
+                    : () => actions.playRows(tracks),
+                onShuffle: tracks.isEmpty
+                    ? null
+                    : () => actions.playRows(tracks, shuffle: true),
+                onCopy: tracks.isEmpty
+                    ? null
+                    : () => copyTrackListAsText(context, tracks),
               ),
             ),
             if (albums.isNotEmpty)
@@ -181,13 +181,12 @@ class _ArtistDetailViewState extends ConsumerState<ArtistDetailView> {
                 horizontal: gutter - LekisSpacing.sm,
               ),
               sliver: SliverFixedExtentList.builder(
-                itemExtent: TrackTile.extentFor(
-                  context,
-                  density: ref.watch(listDensityProvider),
-                ),
+                itemExtent: tileExtent,
                 itemCount: shown.length,
                 itemBuilder: (context, i) => TrackTile(
                   track: shown[i],
+                  density: density,
+                  extentOverride: tileExtent,
                   onTap: () => actions.playRows(tracks, start: i),
                 ),
               ),
@@ -291,9 +290,10 @@ class _ArtistSkeleton extends StatelessWidget {
 /// Narrow portrait windows keep the centred stack; anything wider or in
 /// landscape puts a smaller avatar on the left so the albums shelf below
 /// stays on the first screen.
-class _ArtistHeader extends StatelessWidget {
+class _ArtistHeader extends ConsumerWidget {
   const _ArtistHeader({
     required this.artistId,
+    required this.gutter,
     required this.name,
     this.meta,
     required this.trackIds,
@@ -303,6 +303,7 @@ class _ArtistHeader extends StatelessWidget {
   });
 
   final int artistId;
+  final double gutter;
   final String name;
   final String? meta;
   final List<int> trackIds;
@@ -317,97 +318,157 @@ class _ArtistHeader extends StatelessWidget {
   static const double _rowFrom = LekisSizes.gridArtworkMin * 3.5;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final colors = context.lekisColors;
+    final palette = ref.watch(
+      artistArtworkProvider(artistId).select((a) => a.value?.palette),
+    );
+    final ambient = palette != null
+        ? Color(0xFF000000 | (palette.primary & 0xFFFFFF))
+        : colors.accent;
+    final bg = theme.scaffoldBackgroundColor;
     final landscape =
         MediaQuery.orientationOf(context) == Orientation.landscape;
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final row = landscape || constraints.maxWidth >= _rowFrom;
-        final title = Semantics(
-          header: true,
-          child: Text(
-            name,
-            textAlign: row ? TextAlign.start : TextAlign.center,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: theme.textTheme.headlineSmall?.copyWith(
-              fontWeight: FontWeight.w700,
-            ),
+
+    Widget framedAvatar(double size) => DecoratedBox(
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        boxShadow: [
+          BoxShadow(
+            color: ambient.withValues(alpha: isDark ? 0.24 : 0.14),
+            blurRadius: 20,
+            offset: const Offset(0, 6),
           ),
-        );
-        final metaText = meta == null
-            ? null
-            : Text(
-                meta!,
+        ],
+      ),
+      child: DecoratedBox(
+        position: DecorationPosition.foreground,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          border: Border.all(
+            color: Colors.white.withValues(alpha: isDark ? 0.16 : 0.70),
+            width: 1.5,
+          ),
+        ),
+        child: ArtistAvatar(name: name, artistId: artistId, size: size),
+      ),
+    );
+
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          stops: const [0.0, 0.74, 1.0],
+          colors: [
+            Color.alphaBlend(
+              ambient.withValues(alpha: isDark ? 0.15 : 0.085),
+              bg,
+            ),
+            Color.alphaBlend(
+              ambient.withValues(alpha: isDark ? 0.035 : 0.02),
+              bg,
+            ),
+            bg,
+          ],
+        ),
+      ),
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(
+          gutter,
+          LekisSpacing.lg,
+          gutter,
+          LekisSpacing.md,
+        ),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final row = landscape || constraints.maxWidth >= _rowFrom;
+            final title = Semantics(
+              header: true,
+              child: Text(
+                name,
                 textAlign: row ? TextAlign.start : TextAlign.center,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
+                style: theme.textTheme.headlineSmall?.copyWith(
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: -0.25,
                 ),
-              );
-        final buttons = Wrap(
-          alignment: row ? WrapAlignment.start : WrapAlignment.center,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          spacing: LekisSpacing.sm,
-          runSpacing: LekisSpacing.xs,
-          children: [
-            PlayShuffleButtons(onPlay: onPlay, onShuffle: onShuffle),
-            if (trackIds.isNotEmpty)
-              BatchDownloadButton(
-                trackIds: trackIds,
-                tooltip: context.l10n.arb.libraryDownloadAllSongs,
               ),
-            if (onCopy != null)
-              IconButton(
-                tooltip: context.l10n.arb.playlistCopyTrackList,
-                onPressed: onCopy,
-                icon: const Icon(Icons.content_copy_rounded),
-              ),
-          ],
-        );
-        if (!row) {
-          return Column(
-            children: [
-              ArtistAvatar(
-                name: name,
-                artistId: artistId,
-                size: LekisSizes.gridArtworkMin,
-              ),
-              const SizedBox(height: LekisSpacing.lg),
-              title,
-              if (metaText != null) ...[
-                const SizedBox(height: LekisSpacing.xxs),
-                metaText,
+            );
+            final metaText = meta == null
+                ? null
+                : Text(
+                    meta!,
+                    textAlign: row ? TextAlign.start : TextAlign.center,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                      fontFeatures: LekisText.tabularFigures,
+                    ),
+                  );
+            final buttons = Wrap(
+              alignment: row ? WrapAlignment.start : WrapAlignment.center,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: LekisSpacing.sm,
+              runSpacing: LekisSpacing.xs,
+              children: [
+                PlayShuffleButtons(onPlay: onPlay, onShuffle: onShuffle),
+                if (trackIds.isNotEmpty)
+                  BatchDownloadButton(
+                    trackIds: trackIds,
+                    tooltip: context.l10n.arb.libraryDownloadAllSongs,
+                  ),
+                if (onCopy != null)
+                  IconButton(
+                    tooltip: context.l10n.arb.playlistCopyTrackList,
+                    onPressed: onCopy,
+                    icon: const Icon(Icons.content_copy_rounded),
+                  ),
               ],
-              const SizedBox(height: LekisSpacing.lg),
-              buttons,
-            ],
-          );
-        }
-        return Row(
-          children: [
-            ArtistAvatar(name: name, artistId: artistId, size: _compactAvatar),
-            const SizedBox(width: LekisSpacing.xl),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
+            );
+            if (!row) {
+              return Column(
                 children: [
+                  framedAvatar(LekisSizes.gridArtworkMin),
+                  const SizedBox(height: LekisSpacing.lg),
                   title,
                   if (metaText != null) ...[
                     const SizedBox(height: LekisSpacing.xxs),
                     metaText,
                   ],
-                  const SizedBox(height: LekisSpacing.md),
+                  const SizedBox(height: LekisSpacing.lg),
                   buttons,
                 ],
-              ),
-            ),
-          ],
-        );
-      },
+              );
+            }
+            return Row(
+              children: [
+                framedAvatar(_compactAvatar),
+                const SizedBox(width: LekisSpacing.xl),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      title,
+                      if (metaText != null) ...[
+                        const SizedBox(height: LekisSpacing.xxs),
+                        metaText,
+                      ],
+                      const SizedBox(height: LekisSpacing.md),
+                      buttons,
+                    ],
+                  ),
+                ),
+              ],
+            );
+          },
+        ),
+      ),
     );
   }
 }

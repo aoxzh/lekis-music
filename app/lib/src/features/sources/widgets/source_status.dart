@@ -96,14 +96,17 @@ class ScanProgressView extends StatelessWidget {
     final style = dense
         ? theme.textTheme.bodySmall
         : theme.textTheme.bodyMedium;
-    final count = runtime.phase == null
+    final phaseText = runtime.cancelling
+        ? SourcesStrings.stoppingScan
+        : scanPhaseLabel(runtime.phase);
+    final count = runtime.phase == null || runtime.cancelling
         ? ''
         : SourcesStrings.scanCount(runtime.done, runtime.total);
-    final eta = runtime.eta;
+    final eta = runtime.cancelling ? null : runtime.eta;
     final etaLabel = eta == null ? '' : SourcesStrings.scanEta(eta);
     return Semantics(
       liveRegion: true,
-      label: '${scanPhaseLabel(runtime.phase)} $count $etaLabel',
+      label: '$phaseText $count $etaLabel',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
@@ -112,7 +115,7 @@ class ScanProgressView extends StatelessWidget {
             children: [
               Expanded(
                 child: Text(
-                  scanPhaseLabel(runtime.phase),
+                  phaseText,
                   style: style?.copyWith(color: colors.onSurfaceVariant),
                   overflow: TextOverflow.ellipsis,
                 ),
@@ -146,7 +149,7 @@ class ScanProgressView extends StatelessWidget {
           ClipRRect(
             borderRadius: BorderRadius.circular(LekisRadius.pill),
             child: LinearProgressIndicator(
-              value: runtime.fraction,
+              value: runtime.cancelling ? null : runtime.fraction,
               color: colors.accent,
               backgroundColor: colors.accentSoft,
             ),

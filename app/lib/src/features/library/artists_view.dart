@@ -115,6 +115,7 @@ class _ArtistListState extends ConsumerState<ArtistList> {
       child: LekisShimmer(
         child: ListView.builder(
           controller: _controller,
+          scrollCacheExtent: ScrollCacheExtent.pixels(ArtistList.extent * 10),
           padding: EdgeInsets.fromLTRB(
             gutter - LekisSpacing.sm,
             0,

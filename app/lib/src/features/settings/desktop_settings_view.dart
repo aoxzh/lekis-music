@@ -353,8 +353,14 @@ class _DesktopSettingsViewState extends ConsumerState<DesktopSettingsView> {
               style: theme.textTheme.bodyMedium,
               decoration: InputDecoration(
                 isDense: true,
+                filled: true,
+                fillColor: colors.surfaceElevated,
                 hintText: context.l10n.searchSettingsHint,
-                prefixIcon: const Icon(Icons.search_rounded, size: 18),
+                prefixIcon: Icon(
+                  Icons.search_rounded,
+                  size: 18,
+                  color: colors.onSurfaceVariant,
+                ),
                 suffixIcon: _search.text.isEmpty
                     ? null
                     : IconButton(
@@ -364,15 +370,17 @@ class _DesktopSettingsViewState extends ConsumerState<DesktopSettingsView> {
                         icon: const Icon(Icons.close_rounded),
                       ),
                 border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(LekisRadius.xs),
+                  borderRadius: BorderRadius.circular(LekisRadius.sm),
                   borderSide: BorderSide.none,
                 ),
                 enabledBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(LekisRadius.xs),
-                  borderSide: BorderSide(color: colors.outline),
+                  borderRadius: BorderRadius.circular(LekisRadius.sm),
+                  borderSide: BorderSide(
+                    color: colors.outline.withValues(alpha: 0.8),
+                  ),
                 ),
                 focusedBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(LekisRadius.xs),
+                  borderRadius: BorderRadius.circular(LekisRadius.sm),
                   borderSide: BorderSide(color: colors.accent, width: 1.5),
                 ),
               ),
@@ -381,10 +389,22 @@ class _DesktopSettingsViewState extends ConsumerState<DesktopSettingsView> {
           Expanded(
             child: groups.isEmpty
                 ? Padding(
-                    padding: const EdgeInsets.all(LekisSpacing.md),
-                    child: Text(
-                      SettingsStrings.searchEmpty,
-                      style: type.secondary,
+                    padding: const EdgeInsets.all(LekisSpacing.lg),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Icon(
+                          Icons.search_off_rounded,
+                          size: 22,
+                          color: colors.onSurfaceVariant.withValues(alpha: 0.7),
+                        ),
+                        const SizedBox(height: LekisSpacing.xs),
+                        Text(
+                          SettingsStrings.searchEmpty,
+                          style: type.secondary,
+                        ),
+                      ],
                     ),
                   )
                 : FocusTraversalGroup(
@@ -502,53 +522,65 @@ class _NavItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final colors = context.lekisColors;
     final type = LekisDesktopText.of(context);
-    final radius = BorderRadius.circular(LekisRadius.xs);
-    Widget item = Material(
-      color: selected
-          ? theme.colorScheme.onSurface.withValues(alpha: 0.07)
-          : Colors.transparent,
-      borderRadius: radius,
-      child: InkWell(
+    final radius = BorderRadius.circular(LekisRadius.sm);
+    final selectedBg = Color.alphaBlend(
+      colors.accentSoft.withValues(alpha: 0.42),
+      colors.surfaceElevated,
+    );
+    Widget item = Padding(
+      padding: const EdgeInsets.symmetric(vertical: 1.5),
+      child: Material(
+        color: selected ? selectedBg : Colors.transparent,
         borderRadius: radius,
-        onTap: onTap,
-        child: SizedBox(
-          height: LekisSpacing.xxl + LekisSpacing.sm,
-          child: Row(
-            children: [
-              AnimatedContainer(
-                duration: LekisMotion.fast,
-                width: 3,
-                height: selected ? LekisSpacing.lg : 0,
-                decoration: BoxDecoration(
-                  color: colors.accent,
-                  borderRadius: BorderRadius.circular(LekisRadius.pill),
-                ),
+        child: InkWell(
+          borderRadius: radius,
+          hoverColor: colors.accentSoft.withValues(alpha: 0.30),
+          focusColor: colors.accentSoft.withValues(alpha: 0.40),
+          onTap: onTap,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(
+              minHeight: LekisSpacing.xxl + LekisSpacing.sm,
+            ),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: LekisSpacing.xs),
+              child: Row(
+                children: [
+                  AnimatedContainer(
+                    duration: LekisMotion.fast,
+                    curve: Curves.easeOutCubic,
+                    width: 3,
+                    height: selected ? LekisSpacing.lg : 0,
+                    decoration: BoxDecoration(
+                      color: colors.accent,
+                      borderRadius: BorderRadius.circular(LekisRadius.pill),
+                    ),
+                  ),
+                  const SizedBox(width: LekisSpacing.sm + 1),
+                  Icon(
+                    icon,
+                    size: LekisSpacing.lg + LekisSpacing.xxs,
+                    color: selected
+                        ? lekisNavForeground(context)
+                        : colors.onSurfaceVariant,
+                  ),
+                  const SizedBox(width: LekisSpacing.md),
+                  Expanded(
+                    child: Text(
+                      title,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: selected ? type.itemSelected : type.item,
+                    ),
+                  ),
+                  if (trailing != null) ...[
+                    trailing!,
+                    const SizedBox(width: LekisSpacing.sm),
+                  ],
+                ],
               ),
-              const SizedBox(width: LekisSpacing.sm + 1),
-              Icon(
-                icon,
-                size: LekisSpacing.lg + LekisSpacing.xxs,
-                color: selected
-                    ? lekisNavForeground(context)
-                    : colors.onSurfaceVariant,
-              ),
-              const SizedBox(width: LekisSpacing.md),
-              Expanded(
-                child: Text(
-                  title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: selected ? type.itemSelected : type.item,
-                ),
-              ),
-              if (trailing != null) ...[
-                trailing!,
-                const SizedBox(width: LekisSpacing.sm),
-              ],
-            ],
+            ),
           ),
         ),
       ),

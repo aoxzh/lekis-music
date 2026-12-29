@@ -15,6 +15,7 @@ import 'package:lekis/src/features/player/player_providers.dart';
 import 'package:lekis/src/features/player/widgets/current_track.dart';
 import 'package:lekis/src/features/player/widgets/player_controls.dart';
 import 'package:lekis/src/l10n/app_l10n.dart';
+import 'package:lekis/src/shell/nav_icon.dart' show lekisReduceMotion;
 import 'package:lekis/src/theme/theme.dart';
 import 'package:lekis/src/widgets/liquid_glass.dart';
 import 'package:material_ui/material_ui.dart';
@@ -133,7 +134,7 @@ class _MiniPlayerState extends ConsumerState<MiniPlayer>
     final width = _cardKey.currentContext?.size?.width ?? 1;
     final v = d.primaryVelocity ?? 0;
     final dx = _swipe.value;
-    final reducedMotion = MediaQuery.disableAnimationsOf(context);
+    final reducedMotion = lekisReduceMotion(context);
     final commit =
         dx.abs() > width * _skipFraction ||
         (v.abs() > _skipVelocity && v.sign == dx.sign);
@@ -337,25 +338,36 @@ class MiniPlayerFace extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.lekisColors;
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final reduceMotion = lekisReduceMotion(context);
     final tint = NowPlayingTint.resolve(
-      ref.watch(nowPlayingPaletteProvider(Theme.of(context).brightness)),
-      Theme.of(context).colorScheme,
+      ref.watch(nowPlayingPaletteProvider(theme.brightness)),
+      theme.colorScheme,
     );
-    // Only the hairline progress picks up the cover colour; the surface is
-    // the same neutral glass as the tab bar.
+    // Only the hairline progress and delicate leading artwork bleed pick up the
+    // cover colour; the surface stays the same crisp elevated capsule as the
+    // tab bar.
     final progressColor = readableAccent(tint.primary, colors.surfaceElevated);
     const artSize = LekisSizes.miniPlayerHeight - LekisSpacing.sm * 2;
+    const artRadius = LekisRadius.miniPlayer - LekisSpacing.sm;
 
     final Widget row = Padding(
       // Capsule ends: keep the artwork and the last button inside the curve.
       padding: const EdgeInsets.symmetric(horizontal: LekisSpacing.sm),
       child: Row(
         children: [
-          const SizedBox.square(
-            dimension: artSize,
-            // Concentric with the capsule: an inner circle-ish cover.
-            child: CurrentArtwork(
-              radius: LekisRadius.miniPlayer - LekisSpacing.sm,
+          DecoratedBox(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(artRadius),
+              border: Border.all(
+                color: colors.outline.withValues(alpha: isDark ? 0.65 : 0.45),
+              ),
+            ),
+            child: const SizedBox.square(
+              dimension: artSize,
+              // Concentric with the capsule: an inner circle-ish cover.
+              child: CurrentArtwork(radius: artRadius),
             ),
           ),
           const SizedBox(width: LekisSpacing.md),
@@ -386,38 +398,61 @@ class MiniPlayerFace extends ConsumerWidget {
       ),
     );
 
-    return LekisGlassCapsule(
-      key: cardKey,
-      radius: LekisRadius.miniPlayer,
-      child: Material(
-        type: MaterialType.transparency,
-        child: SizedBox(
-          height: LekisSizes.miniPlayerHeight,
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              Positioned.fill(
-                child: IgnorePointer(
-                  child: AnimatedContainer(
-                    duration: MediaQuery.disableAnimationsOf(context)
-                        ? Duration.zero
-                        : LekisMotion.fast,
-                    color: hovered
-                        ? Theme.of(context).colorScheme.onSurface
-                              .withValues(alpha: 0.06)
-                        : Colors.transparent,
+    return RepaintBoundary(
+      child: LekisGlassCapsule(
+        key: cardKey,
+        radius: LekisRadius.miniPlayer,
+        child: Material(
+          type: MaterialType.transparency,
+          child: SizedBox(
+            height: LekisSizes.miniPlayerHeight,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                Positioned.fill(
+                  child: IgnorePointer(
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: AlignmentDirectional.centerStart,
+                          end: AlignmentDirectional.centerEnd,
+                          stops: const [0.0, 0.45, 1.0],
+                          colors: [
+                            tint.primary.withValues(
+                              alpha: isDark ? 0.12 : 0.06,
+                            ),
+                            tint.primary.withValues(
+                              alpha: isDark ? 0.03 : 0.015,
+                            ),
+                            Colors.transparent,
+                          ],
+                        ),
+                      ),
+                    ),
                   ),
                 ),
-              ),
-              contentBuilder?.call(row) ?? row,
-              // Along the straight bottom edge only, clear of the round ends.
-              Positioned(
-                left: LekisRadius.miniPlayer,
-                right: LekisRadius.miniPlayer,
-                bottom: 0,
-                child: _MiniProgressBar(color: progressColor),
-              ),
-            ],
+                Positioned.fill(
+                  child: IgnorePointer(
+                    child: AnimatedContainer(
+                      duration: reduceMotion ? Duration.zero : LekisMotion.fast,
+                      color: hovered
+                          ? theme.colorScheme.onSurface.withValues(alpha: 0.06)
+                          : Colors.transparent,
+                    ),
+                  ),
+                ),
+                contentBuilder?.call(row) ?? row,
+                // Along the straight bottom edge only, clear of the round ends.
+                Positioned(
+                  left: LekisRadius.miniPlayer,
+                  right: LekisRadius.miniPlayer,
+                  bottom: 0,
+                  child: RepaintBoundary(
+                    child: _MiniProgressBar(color: progressColor),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),

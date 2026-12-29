@@ -286,8 +286,39 @@ pub struct AudioProps {
 }
 
 impl AudioProps {
-    /// 界面上显示的音质标签，例如 `FLAC 24/96`、`MP3 320`。
+    /// 根据 DSD 采样率推导规范的倍率档位名称（如 `DSD64`、`DSD128`、`DSD256`、`DSD512`、`DSD1024`）。
+    ///
+    /// 同时兼容 44.1 kHz 族（2.8224 MHz × N）与 48 kHz 族（3.072 MHz × N）；无法归档时返回 `None`。
+    pub fn dsd_rate_label(sample_rate: u32) -> Option<&'static str> {
+        const DSD64_44: u32 = 2_822_400;
+        const DSD64_48: u32 = 3_072_000;
+        const TIERS: &[(u32, &str)] = &[
+            (DSD64_44, "DSD64"),
+            (DSD64_48, "DSD64"),
+            (DSD64_44 * 2, "DSD128"),
+            (DSD64_48 * 2, "DSD128"),
+            (DSD64_44 * 4, "DSD256"),
+            (DSD64_48 * 4, "DSD256"),
+            (DSD64_44 * 8, "DSD512"),
+            (DSD64_48 * 8, "DSD512"),
+            (DSD64_44 * 16, "DSD1024"),
+            (DSD64_48 * 16, "DSD1024"),
+        ];
+        for &(rate, label) in TIERS {
+            if sample_rate.abs_diff(rate) <= rate / 100 {
+                return Some(label);
+            }
+        }
+        None
+    }
+
+    /// 界面上显示的音质标签，例如 `FLAC 24/96`、`DSD64`、`MP3 320`。
     pub fn quality_badge(&self) -> String {
+        if self.codec == Codec::Dsd {
+            return Self::dsd_rate_label(self.sample_rate)
+                .unwrap_or("DSD")
+                .to_string();
+        }
         let name = match &self.codec {
             Codec::Mp3 => "MP3",
             Codec::Aac => "AAC",
@@ -834,4 +865,54 @@ pub struct GenreCount {
     pub name: String,
     /// 这个流派下的曲目数。
     pub track_count: u32,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn quality_badge_formats_dsd_tiers_and_pcm_rates() {
+        let dsd = |sr: u32| AudioProps {
+            codec: Codec::Dsd,
+            sample_rate: sr,
+            bit_depth: Some(1),
+            channels: 2,
+            bitrate_kbps: Some(5645),
+        };
+        assert_eq!(dsd(2_822_400).quality_badge(), "DSD64");
+        assert_eq!(dsd(3_072_000).quality_badge(), "DSD64");
+        assert_eq!(dsd(5_644_800).quality_badge(), "DSD128");
+        assert_eq!(dsd(11_289_600).quality_badge(), "DSD256");
+        assert_eq!(dsd(22_579_200).quality_badge(), "DSD512");
+        assert_eq!(dsd(45_158_400).quality_badge(), "DSD1024");
+        assert_eq!(dsd(0).quality_badge(), "DSD");
+
+        let flac = AudioProps {
+            codec: Codec::Flac,
+            sample_rate: 96_000,
+            bit_depth: Some(24),
+            channels: 2,
+            bitrate_kbps: Some(2800),
+        };
+        assert_eq!(flac.quality_badge(), "FLAC 24/96");
+
+        let cd = AudioProps {
+            codec: Codec::Flac,
+            sample_rate: 44_100,
+            bit_depth: Some(16),
+            channels: 2,
+            bitrate_kbps: Some(900),
+        };
+        assert_eq!(cd.quality_badge(), "FLAC 16/44.1");
+
+        let mp3 = AudioProps {
+            codec: Codec::Mp3,
+            sample_rate: 44_100,
+            bit_depth: None,
+            channels: 2,
+            bitrate_kbps: Some(320),
+        };
+        assert_eq!(mp3.quality_badge(), "MP3 320");
+    }
 }

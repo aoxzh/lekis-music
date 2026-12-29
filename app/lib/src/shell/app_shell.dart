@@ -279,11 +279,13 @@ class _TabNavigator extends StatelessWidget {
           excluding: !active,
           child: HeroControllerScope(
             controller: heroController,
-            child: Navigator(
-              key: navigatorKey,
-              onGenerateRoute: (settings) => MaterialPageRoute<void>(
-                settings: settings,
-                builder: (_) => page,
+            child: RepaintBoundary(
+              child: Navigator(
+                key: navigatorKey,
+                onGenerateRoute: (settings) => MaterialPageRoute<void>(
+                  settings: settings,
+                  builder: (_) => page,
+                ),
               ),
             ),
           ),
@@ -316,30 +318,32 @@ class _BottomBarLayout extends ConsumerWidget {
       // still scrolls clear (see scrollEndPadding).
       extendBody: true,
       body: content,
-      bottomNavigationBar: _BottomChromeFade(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            // A slim capsule exactly as wide as the tab capsule below it, with
-            // a gap between them: two stacked pills, not one crowded slab.
-            Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: LekisSpacing.lg - LekisSizes.miniPlayerMargin,
-              ),
-              child: Center(
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(
-                    maxWidth:
-                        LekisTabBar.horizontalMaxWidth(context) +
-                        LekisSizes.miniPlayerMargin * 2,
+      bottomNavigationBar: RepaintBoundary(
+        child: _BottomChromeFade(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // A slim capsule exactly as wide as the tab capsule below it, with
+              // a gap between them: two stacked pills, not one crowded slab.
+              Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: LekisSpacing.lg - LekisSizes.miniPlayerMargin,
+                ),
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxWidth:
+                          LekisTabBar.horizontalMaxWidth(context) +
+                          LekisSizes.miniPlayerMargin * 2,
+                    ),
+                    child: const MiniPlayer(),
                   ),
-                  child: const MiniPlayer(),
                 ),
               ),
-            ),
-            LekisTabBar(selected: current, onSelected: onSelected),
-          ],
+              LekisTabBar(selected: current, onSelected: onSelected),
+            ],
+          ),
         ),
       ),
     );
@@ -740,9 +744,11 @@ class _SidebarLayout extends ConsumerWidget {
       // covering it. The bar opens Now Playing from its artwork / title only;
       // its lyrics / queue buttons toggle the context panel when there is
       // room for it.
-      bottomNavigationBar: SafeArea(
-        top: false,
-        child: PlayerBar(sidePanel: sidePanel),
+      bottomNavigationBar: RepaintBoundary(
+        child: SafeArea(
+          top: false,
+          child: PlayerBar(sidePanel: sidePanel),
+        ),
       ),
     );
   }

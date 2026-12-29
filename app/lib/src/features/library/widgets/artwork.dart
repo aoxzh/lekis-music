@@ -15,6 +15,7 @@ class ArtworkImage extends StatelessWidget {
     super.key,
     required this.hash,
     this.radius,
+    this.size,
     this.placeholderIcon = Icons.music_note_rounded,
     this.placeholderSeed = 0,
     this.placeholderLabel,
@@ -22,6 +23,10 @@ class ArtworkImage extends StatelessWidget {
 
   final String? hash;
   final double? radius;
+
+  /// Optional known logical square side. When supplied (e.g. fixed-size list
+  /// thumbnails), skips [AspectRatio] and [LayoutBuilder] on every scroll frame.
+  final double? size;
   final IconData placeholderIcon;
 
   /// Seed for the deterministic gradient used when there is no cover yet.
@@ -30,72 +35,101 @@ class ArtworkImage extends StatelessWidget {
   /// Optional initial shown in the placeholder (album / artist name).
   final String? placeholderLabel;
 
+  static String _resolveArtworkPath(
+    BuildContext context,
+    String hash,
+    int width,
+  ) {
+    try {
+      final container = ProviderScope.containerOf(context, listen: false);
+      return container.read(artworkPathResolverProvider)(hash, width);
+    } catch (_) {
+      return artworkFilePath(hash, width);
+    }
+  }
+
+  Widget _buildImage(BuildContext context, double logical) {
+    final h = hash;
+    if (h == null) {
+      return ArtworkPlaceholder(
+        icon: placeholderIcon,
+        seed: placeholderSeed,
+        label: placeholderLabel,
+        size: size ?? logical,
+      );
+    }
+    final px = logical * MediaQuery.devicePixelRatioOf(context);
+    final bucket = artworkBucketFor(px);
+    // Quantize decodeWidth to the bucket so window resizes and neighbouring
+    // views share one decoded imageCache entry instead of duplicating
+    // uncompressed RGBA bitmaps at every pixel width.
+    final decodeWidth = bucket;
+    Widget placeholder(BuildContext _, Object _, StackTrace? _) =>
+        ArtworkPlaceholder(
+          icon: placeholderIcon,
+          seed: placeholderSeed,
+          label: placeholderLabel,
+          size: size ?? logical,
+        );
+    return Image.file(
+      File(_resolveArtworkPath(context, h, bucket)),
+      key: ValueKey('$h@$bucket'),
+      fit: BoxFit.cover,
+      cacheWidth: decodeWidth,
+      gaplessPlayback: true,
+      filterQuality: FilterQuality.medium,
+      frameBuilder: _fadeIn,
+      // Smaller buckets may not be generated yet → fall back to the
+      // always-present large one, still decoded at small size.
+      errorBuilder: bucket == artworkFallbackWidth
+          ? placeholder
+          : (_, _, _) => Image.file(
+              File(_resolveArtworkPath(context, h, artworkFallbackWidth)),
+              fit: BoxFit.cover,
+              cacheWidth: decodeWidth,
+              gaplessPlayback: true,
+              filterQuality: FilterQuality.medium,
+              frameBuilder: _fadeIn,
+              errorBuilder: placeholder,
+            ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final r = radius ?? LekisRadius.artworkList;
-    return AspectRatio(
-      aspectRatio: 1,
-      child: DecoratedBox(
-        position: DecorationPosition.foreground,
-        // A hairline rim: white covers need an edge on the light surface,
-        // dark covers need one on the dark surface, and on-media panels get
-        // the foreground-alpha rim from the theme's outline. Square copies
-        // (the blurred background, hero washes) skip it.
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(r),
-          border: r > 0
-              ? Border.all(color: Theme.of(context).colorScheme.outline)
-              : null,
-        ),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(r),
-          child: LayoutBuilder(
+    final fixedSize = size;
+    final Widget content = fixedSize != null
+        ? _buildImage(context, fixedSize)
+        : LayoutBuilder(
             builder: (context, constraints) {
-              final h = hash;
-              if (h == null) {
-                return ArtworkPlaceholder(
-                  icon: placeholderIcon,
-                  seed: placeholderSeed,
-                  label: placeholderLabel,
-                );
-              }
               final logical = constraints.biggest.shortestSide.isFinite
                   ? constraints.biggest.shortestSide
                   : LekisSizes.listArtwork;
-              final px = logical * MediaQuery.devicePixelRatioOf(context);
-              final bucket = artworkBucketFor(px);
-              // Quantize decodeWidth to the bucket so window resizes and
-              // neighbouring views share one decoded imageCache entry instead
-              // of duplicating uncompressed RGBA bitmaps at every pixel width.
-              final decodeWidth = bucket;
-              Widget placeholder(BuildContext _, Object _, StackTrace? _) =>
-                  ArtworkPlaceholder(icon: placeholderIcon);
-              return Image.file(
-                File(artworkFilePath(h, bucket)),
-                key: ValueKey('$h@$bucket'),
-                fit: BoxFit.cover,
-                cacheWidth: decodeWidth,
-                gaplessPlayback: true,
-                filterQuality: FilterQuality.medium,
-                frameBuilder: _fadeIn,
-                // Smaller buckets may not be generated yet → fall back to the
-                // always-present large one, still decoded at small size.
-                errorBuilder: bucket == artworkFallbackWidth
-                    ? placeholder
-                    : (_, _, _) => Image.file(
-                        File(artworkFilePath(h, artworkFallbackWidth)),
-                        fit: BoxFit.cover,
-                        cacheWidth: decodeWidth,
-                        gaplessPlayback: true,
-                        frameBuilder: _fadeIn,
-                        errorBuilder: placeholder,
-                      ),
-              );
+              return _buildImage(context, logical);
             },
-          ),
-        ),
+          );
+    final framed = DecoratedBox(
+      position: DecorationPosition.foreground,
+      // A hairline rim: white covers need an edge on the light surface,
+      // dark covers need one on the dark surface, and on-media panels get
+      // the foreground-alpha rim from the theme's outline. Square copies
+      // (the blurred background, hero washes) skip it.
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(r),
+        border: r > 0
+            ? Border.all(color: Theme.of(context).colorScheme.outline)
+            : null,
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(r),
+        child: content,
       ),
     );
+    if (fixedSize != null) {
+      return SizedBox.square(dimension: fixedSize, child: framed);
+    }
+    return AspectRatio(aspectRatio: 1, child: framed);
   }
 
   static Widget _fadeIn(
@@ -151,6 +185,7 @@ class ArtworkPlaceholder extends StatelessWidget {
     this.icon = Icons.music_note_rounded,
     this.seed = 0,
     this.label,
+    this.size,
   });
 
   final IconData icon;
@@ -160,6 +195,45 @@ class ArtworkPlaceholder extends StatelessWidget {
 
   /// Optional initial (album, artist) shown instead of the icon.
   final String? label;
+
+  /// Optional known logical side; skips [LayoutBuilder] when provided.
+  final double? size;
+
+  Widget _buildBody(double side, Color fg, String? initial) => Stack(
+    fit: StackFit.expand,
+    children: [
+      Positioned(
+        right: -side * 0.18,
+        top: -side * 0.22,
+        child: Container(
+          width: side * 0.7,
+          height: side * 0.7,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: fg.withValues(alpha: 0.07),
+            border: Border.all(color: fg.withValues(alpha: 0.10)),
+          ),
+        ),
+      ),
+      Center(
+        child: initial != null && side < _initialMaxSide
+            ? Text(
+                initial,
+                style: TextStyle(
+                  fontSize: side * _initialScale,
+                  fontWeight: FontWeight.w600,
+                  color: fg.withValues(alpha: _initialOpacity),
+                  height: 1,
+                ),
+              )
+            : Icon(
+                icon,
+                size: side * _iconScale,
+                color: fg.withValues(alpha: 0.55),
+              ),
+      ),
+    ],
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -172,6 +246,7 @@ class ArtworkPlaceholder extends StatelessWidget {
     final initial = label == null || label!.trim().isEmpty
         ? null
         : label!.trim().characters.first.toUpperCase();
+    final fixedSize = size;
 
     return DecoratedBox(
       decoration: BoxDecoration(
@@ -181,48 +256,16 @@ class ArtworkPlaceholder extends StatelessWidget {
           colors: [start, end],
         ),
       ),
-      child: LayoutBuilder(
-        builder: (context, c) {
-          final side = c.biggest.shortestSide.isFinite
-              ? c.biggest.shortestSide
-              : 48.0;
-          return Stack(
-            fit: StackFit.expand,
-            children: [
-              Positioned(
-                right: -side * 0.18,
-                top: -side * 0.22,
-                child: Container(
-                  width: side * 0.7,
-                  height: side * 0.7,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: fg.withValues(alpha: 0.07),
-                    border: Border.all(color: fg.withValues(alpha: 0.10)),
-                  ),
-                ),
-              ),
-              Center(
-                child: initial != null && side < _initialMaxSide
-                    ? Text(
-                        initial,
-                        style: TextStyle(
-                          fontSize: side * _initialScale,
-                          fontWeight: FontWeight.w600,
-                          color: fg.withValues(alpha: _initialOpacity),
-                          height: 1,
-                        ),
-                      )
-                    : Icon(
-                        icon,
-                        size: side * _iconScale,
-                        color: fg.withValues(alpha: 0.55),
-                      ),
-              ),
-            ],
-          );
-        },
-      ),
+      child: fixedSize != null
+          ? _buildBody(fixedSize, fg, initial)
+          : LayoutBuilder(
+              builder: (context, c) {
+                final side = c.biggest.shortestSide.isFinite
+                    ? c.biggest.shortestSide
+                    : 48.0;
+                return _buildBody(side, fg, initial);
+              },
+            ),
     );
   }
 }
@@ -232,27 +275,45 @@ class TrackArtwork extends ConsumerWidget {
   const TrackArtwork({
     super.key,
     required this.trackId,
+    this.artworkId,
     this.hasArtwork = true,
+    this.size,
     this.radius,
     this.placeholderLabel,
   });
 
   final int trackId;
 
+  /// When known from [TrackRowDto.artworkId], resolves through the shared
+  /// immutable [artworkByIdProvider] so all tracks on an album share one FFI /
+  /// SQLite lookup and never invalidate during catalog scan bursts.
+  final int? artworkId;
+
   /// `false` skips the lookup for a local row with no artwork id.
   /// Online rows must still resolve: the core may lazily cache their cover
   /// before an artwork id has been assigned. URLs and authorization stay there.
   final bool hasArtwork;
+  final double? size;
   final double? radius;
   final String? placeholderLabel;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final hash = hasArtwork
-        ? ref.watch(trackArtworkProvider(trackId)).value?.hash
-        : null;
+    final String? hash;
+    if (!hasArtwork) {
+      hash = null;
+    } else if (artworkId != null) {
+      hash = ref.watch(
+        artworkByIdProvider(artworkId!).select((v) => v.value?.hash),
+      );
+    } else {
+      hash = ref.watch(
+        trackArtworkProvider(trackId).select((v) => v.value?.hash),
+      );
+    }
     return ArtworkImage(
       hash: hash,
+      size: size,
       radius: radius,
       placeholderSeed: trackId,
       placeholderLabel: placeholderLabel,
@@ -261,16 +322,28 @@ class TrackArtwork extends ConsumerWidget {
 }
 
 class AlbumArtwork extends ConsumerWidget {
-  const AlbumArtwork({super.key, required this.album, this.radius});
+  const AlbumArtwork({
+    super.key,
+    required this.album,
+    this.radius,
+    this.size,
+  });
 
   final AlbumDto album;
   final double? radius;
+  final double? size;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final hash = ref.watch(albumArtworkProvider(album.id)).value?.hash;
+    final listedHash = album.artworkHash;
+    final hash = (listedHash != null && listedHash.isNotEmpty)
+        ? listedHash
+        : ref.watch(
+            albumArtworkProvider(album.id).select((v) => v.value?.hash),
+          );
     return ArtworkImage(
       hash: hash,
+      size: size,
       radius: radius ?? LekisRadius.artworkGrid,
       placeholderIcon: Icons.album_rounded,
       placeholderSeed: album.id,
@@ -294,12 +367,9 @@ class ArtistAvatar extends ConsumerWidget {
     final id = artistId;
     final hash = id == null
         ? null
-        : ref.watch(artistArtworkProvider(id)).value?.hash;
+        : ref.watch(artistArtworkProvider(id).select((v) => v.value?.hash));
     if (hash != null) {
-      return SizedBox.square(
-        dimension: s,
-        child: ArtworkImage(hash: hash, radius: s / 2),
-      );
+      return ArtworkImage(hash: hash, size: s, radius: s / 2);
     }
     final colors = context.lekisColors;
     final initial = name.trim().isEmpty

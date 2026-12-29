@@ -188,7 +188,15 @@ class _Results extends ConsumerWidget {
     final showArtists =
         filter == _SearchFilter.all || filter == _SearchFilter.artists;
 
-    Widget sectionTitle(String t, {List<Widget> actions = const []}) => Padding(
+    final density = ref.watch(listDensityProvider);
+    final tileExtent = TrackTile.extentFor(context, density: density);
+    final colors = context.lekisColors;
+
+    Widget sectionTitle(
+      String t, {
+      int? count,
+      List<Widget> actions = const [],
+    }) => Padding(
       padding: EdgeInsets.fromLTRB(
         gutter,
         LekisSpacing.xl,
@@ -200,7 +208,39 @@ class _Results extends ConsumerWidget {
           Expanded(
             child: Semantics(
               header: true,
-              child: Text(t, style: theme.textTheme.titleLarge),
+              child: Row(
+                children: [
+                  Flexible(
+                    child: Text(
+                      t,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.titleLarge,
+                    ),
+                  ),
+                  if (count != null) ...[
+                    const SizedBox(width: LekisSpacing.sm),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: LekisSpacing.sm,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: colors.surfaceVariant,
+                        borderRadius: BorderRadius.circular(LekisRadius.pill),
+                      ),
+                      child: Text(
+                        '$count',
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: colors.onSurfaceVariant,
+                          fontWeight: FontWeight.w600,
+                          fontFeatures: LekisText.tabularFigures,
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
             ),
           ),
           ...actions,
@@ -254,6 +294,7 @@ class _Results extends ConsumerWidget {
           SliverToBoxAdapter(
             child: sectionTitle(
               l10n.segSongs,
+              count: tracks.length,
               actions: [
                 IconButton(
                   tooltip: l10n.arb.homePlayAll,
@@ -326,13 +367,12 @@ class _Results extends ConsumerWidget {
         SliverPadding(
           padding: EdgeInsets.symmetric(horizontal: gutter - LekisSpacing.sm),
           sliver: SliverFixedExtentList.builder(
-            itemExtent: TrackTile.extentFor(
-              context,
-              density: ref.watch(listDensityProvider),
-            ),
+            itemExtent: tileExtent,
             itemCount: showTracks ? tracks.length : 0,
             itemBuilder: (context, i) => TrackTile(
               track: tracks[i],
+              density: density,
+              extentOverride: tileExtent,
               onlinePlugin: pluginId != null,
               pluginId: pluginId,
               onTap: () =>
@@ -354,7 +394,9 @@ class _Results extends ConsumerWidget {
             ),
           ),
         if (showArtists && artists.isNotEmpty)
-          SliverToBoxAdapter(child: sectionTitle(l10n.segArtists)),
+          SliverToBoxAdapter(
+            child: sectionTitle(l10n.segArtists, count: artists.length),
+          ),
         SliverPadding(
           padding: EdgeInsets.symmetric(horizontal: gutter - LekisSpacing.sm),
           sliver: SliverList.builder(
@@ -421,54 +463,74 @@ class _Hint extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final colors = context.lekisColors;
     return ListView(
       padding: EdgeInsets.symmetric(
         horizontal: pageGutterOf(context),
-        vertical: 28,
+        vertical: 24,
       ),
       children: [
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            if (mascot case final pose?)
-              LekisMascot(pose: pose, size: 96)
-            else
-              DecoratedBox(
-                decoration: BoxDecoration(
-                  color: context.lekisColors.surfaceVariant,
-                  borderRadius: BorderRadius.circular(LekisRadius.md),
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.all(12),
-                  child: Icon(
-                    icon,
-                    size: 24,
-                    color: context.lekisColors.onSurfaceVariant,
-                  ),
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: _searchPaneWidth),
+            child: Container(
+              padding: const EdgeInsets.all(LekisSpacing.lg),
+              decoration: BoxDecoration(
+                color: colors.surfaceElevated.withValues(alpha: 0.72),
+                borderRadius: BorderRadius.circular(LekisRadius.md),
+                border: Border.all(
+                  color: colors.outline.withValues(alpha: 0.55),
                 ),
               ),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
+              child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Semantics(
-                    header: true,
-                    child: Text(text, style: theme.textTheme.titleLarge),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    message,
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: context.lekisColors.onSurfaceVariant,
+                  if (mascot case final pose?)
+                    LekisMascot(pose: pose, size: 88)
+                  else
+                    DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: colors.accentSoft.withValues(alpha: 0.65),
+                        borderRadius: BorderRadius.circular(LekisRadius.md),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.all(12),
+                        child: Icon(icon, size: 24, color: colors.accent),
+                      ),
+                    ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Semantics(
+                          header: true,
+                          child: Text(
+                            text,
+                            style: theme.textTheme.titleMedium?.copyWith(
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          message,
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: colors.onSurfaceVariant,
+                          ),
+                        ),
+                        if (actions.isNotEmpty) ...[
+                          const SizedBox(height: LekisSpacing.xs),
+                          Wrap(spacing: LekisSpacing.sm, children: actions),
+                        ],
+                      ],
                     ),
                   ),
-                  if (actions.isNotEmpty)
-                    Wrap(spacing: LekisSpacing.sm, children: actions),
                 ],
               ),
             ),
-          ],
+          ),
         ),
       ],
     );
@@ -491,6 +553,7 @@ class _RecentSearches extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final colors = context.lekisColors;
     final l10n = context.l10n;
     return ListView(
       padding: EdgeInsets.fromLTRB(
@@ -505,6 +568,7 @@ class _RecentSearches extends StatelessWidget {
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: _searchPaneWidth),
             child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Row(
                   children: [
@@ -513,7 +577,9 @@ class _RecentSearches extends StatelessWidget {
                         header: true,
                         child: Text(
                           l10n.arb.searchRecentSearches,
-                          style: theme.textTheme.titleMedium,
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
                       ),
                     ),
@@ -526,29 +592,55 @@ class _RecentSearches extends StatelessWidget {
                     ),
                   ],
                 ),
-                for (final query in queries)
-                  ListTile(
-                    key: ValueKey(query),
-                    contentPadding: const EdgeInsetsDirectional.only(start: 8),
-                    minTileHeight: 48,
-                    leading: Icon(
-                      Icons.history_rounded,
-                      size: 18,
-                      color: context.lekisColors.onSurfaceVariant,
-                    ),
-                    title: Text(
-                      query,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.bodyLarge,
-                    ),
-                    onTap: () => onPick(query),
-                    trailing: IconButton(
-                      tooltip: l10n.arb.searchRemove(query),
-                      onPressed: () => onRemove(query),
-                      icon: const Icon(Icons.close_rounded, size: 16),
+                const SizedBox(height: LekisSpacing.xs),
+                Material(
+                  color: colors.surfaceElevated,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(LekisRadius.md),
+                    side: BorderSide(
+                      color: colors.outline.withValues(alpha: 0.65),
                     ),
                   ),
+                  clipBehavior: Clip.antiAlias,
+                  child: Column(
+                    children: [
+                      for (var i = 0; i < queries.length; i++) ...[
+                        if (i > 0)
+                          Divider(
+                            height: 1,
+                            indent: LekisSpacing.xl + LekisSpacing.md,
+                            color: colors.outline.withValues(alpha: 0.45),
+                          ),
+                        ListTile(
+                          key: ValueKey(queries[i]),
+                          hoverColor: colors.accentSoft.withValues(alpha: 0.32),
+                          contentPadding: const EdgeInsetsDirectional.only(
+                            start: LekisSpacing.md,
+                            end: LekisSpacing.xs,
+                          ),
+                          minTileHeight: 48,
+                          leading: Icon(
+                            Icons.history_rounded,
+                            size: 18,
+                            color: colors.onSurfaceVariant,
+                          ),
+                          title: Text(
+                            queries[i],
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.bodyLarge,
+                          ),
+                          onTap: () => onPick(queries[i]),
+                          trailing: IconButton(
+                            tooltip: l10n.arb.searchRemove(queries[i]),
+                            onPressed: () => onRemove(queries[i]),
+                            icon: const Icon(Icons.close_rounded, size: 16),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
               ],
             ),
           ),

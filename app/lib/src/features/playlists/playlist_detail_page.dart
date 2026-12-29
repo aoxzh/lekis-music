@@ -451,6 +451,7 @@ class _StaticPlaylistBodyState extends ConsumerState<_StaticPlaylistBody> {
       if (mounted) showPlaylistError(context, e);
     } finally {
       await closeProgress();
+      progress.dispose();
       if (mounted) {
         setState(() {
           _selecting = false;
@@ -613,8 +614,13 @@ class _StaticPlaylistBodyState extends ConsumerState<_StaticPlaylistBody> {
                 onChanged: (value) => setState(() => _query = value),
                 textInputAction: TextInputAction.search,
                 decoration: InputDecoration(
+                  filled: true,
+                  fillColor: context.lekisColors.surfaceElevated,
                   hintText: PlaylistStrings.searchPlaylist,
-                  prefixIcon: const Icon(Icons.search_rounded),
+                  prefixIcon: Icon(
+                    Icons.search_rounded,
+                    color: context.lekisColors.onSurfaceVariant,
+                  ),
                   suffixIcon: _query.isEmpty
                       ? null
                       : IconButton(
@@ -626,6 +632,23 @@ class _StaticPlaylistBodyState extends ConsumerState<_StaticPlaylistBody> {
                           icon: const Icon(Icons.close_rounded),
                         ),
                   isDense: true,
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(LekisRadius.md),
+                    borderSide: BorderSide.none,
+                  ),
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(LekisRadius.md),
+                    borderSide: BorderSide(
+                      color: context.lekisColors.outline.withValues(alpha: 0.7),
+                    ),
+                  ),
+                  focusedBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(LekisRadius.md),
+                    borderSide: BorderSide(
+                      color: context.lekisColors.accent,
+                      width: 1.5,
+                    ),
+                  ),
                 ),
               ),
             ),
@@ -751,6 +774,8 @@ class _SmartPlaylistBody extends ConsumerWidget {
     final rules = ref.watch(playlistRulesProvider(playlist.id));
     final gutter = pageGutterOf(context);
     final rows = tracks.value ?? const <TrackRowDto>[];
+    final density = ref.watch(listDensityProvider);
+    final tileExtent = TrackTile.extentFor(context, density: density);
 
     return CustomScrollView(
       key: PageStorageKey('smart-playlist-${playlist.id}'),
@@ -814,13 +839,12 @@ class _SmartPlaylistBody extends ConsumerWidget {
           SliverPadding(
             padding: EdgeInsets.symmetric(horizontal: gutter - LekisSpacing.sm),
             sliver: SliverFixedExtentList.builder(
-              itemExtent: TrackTile.extentFor(
-                context,
-                density: ref.watch(listDensityProvider),
-              ),
+              itemExtent: tileExtent,
               itemCount: rows.length,
               itemBuilder: (context, i) => TrackTile(
                 track: rows[i],
+                density: density,
+                extentOverride: tileExtent,
                 onTap: () =>
                     playPlaylistContext(context, playlist, startIndex: i),
               ),

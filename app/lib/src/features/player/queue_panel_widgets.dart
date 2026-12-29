@@ -610,7 +610,9 @@ class _QueueRowState extends State<_QueueRow> {
                         dimension: artSize,
                         child: TrackArtwork(
                           trackId: row.id,
+                          artworkId: row.artworkId,
                           hasArtwork: row.artworkId != null || !row.isLocal,
+                          size: artSize,
                           radius: LekisRadius.artworkList,
                           placeholderLabel: row.title,
                         ),
