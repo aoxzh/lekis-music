@@ -874,6 +874,23 @@ mod tests {
         std::fs::write(remote_dir.join("track_0.flac"), b"lossless-stream-payload").unwrap();
 
         let library = Library::open(&root.join("library.sqlite")).unwrap();
+        // Avoid colliding with SourceId(1) in the process-global `vfs_access` registry
+        // while other `lekis-core` tests run in parallel.
+        for i in 0..50 {
+            let _ = library
+                .add_source(SourceConfig {
+                    id: None,
+                    kind: SourceKind::Local,
+                    name: format!("pad-{i}"),
+                    addresses: vec![remote_dir.to_string_lossy().into_owned()],
+                    root_path: String::new(),
+                    credential_ref: None,
+                    options: BTreeMap::new(),
+                    enabled: false,
+                })
+                .await
+                .unwrap();
+        }
         let (source_id, tracks) = seed_tracks(&library, SourceKind::WebDav, &remote_dir, 1).await;
         let vfs: Arc<dyn lekis_vfs::Vfs> = Arc::new(LocalVfs::new(&remote_dir).unwrap());
         lekis_playback::vfs_access::install(source_id, vfs);

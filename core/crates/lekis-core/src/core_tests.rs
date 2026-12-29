@@ -61,21 +61,14 @@ fn end_to_end_scan_of_local_folder() -> Result<()> {
             })
             .await?;
         core.start_scan(source).await?;
-        // 等待后台扫描完成。
-        for _ in 0..100 {
-            if core
-                .list_tracks(TrackQuery {
-                    sort: TrackSort::Title,
-                    offset: 0,
-                    limit: 10,
-                })
-                .await?
-                .len()
-                == 1
-            {
+        // 等待后台扫描与后置封面/侧车水合全部结束（ScanFinished 在水合完成后发出）。
+        for _ in 0..400 {
+            if seen(&events).iter().any(
+                |e| matches!(e, CoreEvent::ScanFinished { source_id, .. } if *source_id == source),
+            ) {
                 break;
             }
-            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+            tokio::time::sleep(std::time::Duration::from_millis(25)).await;
         }
         let rows = core
             .list_tracks(TrackQuery {
