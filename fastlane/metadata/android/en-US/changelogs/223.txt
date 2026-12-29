@@ -1,0 +1,5 @@
+v2.0.0:
+- v2.0 architecture overhaul: pure-Rust Hi-Fi audio focus, 4-layer identity & two-phase content-sig scanner (SQLite v22, permutation-invariant move/swap preservation)
+- Instance-injected VfsProvider (per-source singleflight), io_bridge timeout safety & #32 WebDAV transient error guard (stops false skip storms)
+- Typed PlayableId/EphemeralMediaKind boundaries & 10 modularized Rust subsystems
+- Redesigned Classic Now Playing fluid blur backdrop & clean tap-to-seek lyrics

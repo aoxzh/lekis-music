@@ -2,6 +2,29 @@
 
 格式参照 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号用语义化版本（**Patch `x.y.Z` 为日常缺陷修复、小功能与社区 Issue 迭代默认选项，Minor `x.Y.0` 仅用于里程碑特性发布**）；只记用户看得见的变化和影响发布的工程变更，内部重构和测试不列。
 
+## [2.0.0] - 2026-12-29
+
+### v2.0 架构全面重构与领域聚焦
+
+- **专注纯 Rust 高解析音频体验**：明确产品与仓库边界——月兔音乐（Lekis Music）v2.0 全面聚焦无损本地/NAS 音乐、播客/有声书与网络电台；本地/NAS 4K HDR 影视与海报墙能力归属姐妹项目 [Fira Player](https://github.com/aoxzh/fira-player)，不在音乐主仓引入视频依赖。
+- **核心模块瘦身与自动化架构守卫**：将 10 个 2,200–4,867 行 Rust 巨型文件（`engine`、`session`、`services/playback`、`url_source`、`rule`、`runtime`、`podcast`、`library_health`、`scanned`、`tag_edit`）拆分为职责单一、单文件 `< 900` 行的子模块，并上线自动化 Rust 与 Flutter `architecture_guard` 守卫套件，强制执行 `<= 1,000` 行上限、禁止新增全局互斥注册表及禁止 OS 解码线程裸调 `tokio::time::timeout`。
+
+### 四层身份模型与内容签名两阶段扫描器（SQLite v22）
+
+- **四层身份严格解耦**：明确区分物理文件（`(source_id, path)` + 零额外 I/O 内容签名 `file.content_sig`）、资料库曲目（`LibraryTrackId` + 保守 `CatalogIdentity`）、跨设备 HLC 同步键（`TrackUid`）与运行时播放目标（`PlayableId` + `EphemeralMediaKind`），消除临时/合成播放条目污染资料库、歌单与同步日志的隐患。
+- **两阶段扫描、软墓碑与顺序无关保证**：新增数据库迁移 **v22（`0022_v2_file_sig_and_tombstone.sql`）** 引入 `file.content_sig` 与 `track.missing_since` 软墓碑；重扫时通过 `file_ingest` 写入物理内容签名，再经 `UserDataMigrator` 与扫末 `orphan_gc` 精准识别移动/重命名与跨批路径互换并自动继承收藏、评分与歌单；抽离 `lekis_types::filename_meta` 统一文件名兜底解析，通过正序、逆序、随机及逐条分批扫描的**全排列不变性测试（Permutation-Invariant Tests）**。
+
+### 实例注入 VFS、跨线程超时安全与 WebDAV 稳定性修复（#32）
+
+- **移除全局 VFS 单例，全面实例注入 `Arc<dyn VfsProvider>`**：删除进程全局 `vfs_access` 静态注册表，引入按音源异步单飞（Singleflight）懒打开的 `VfsProvider` 依赖注入机制，彻底消除多线程竞态与绕过 `Resolver` 时的「音源连接未就绪」问题。
+- **统一 `io_bridge` 跨运行时阻塞超时安全**：所有解码与流媒体线程上的定时异步 I/O 统一经由 `lekis_playback::io_bridge::block_on_timeout` 调度，彻底杜绝 OS 线程在 Tokio 运行时外构造超时引发的崩溃。
+- **修复远端/WebDAV 瞬时网络错误触发连环误跳歌（#32）**：保留原始远端/WebDAV 瞬时错误码（网络抖动、超时、限流、认证失效等），将瞬时传输故障与损坏单曲在类型层严格分离；遇到瞬时故障时仅执行单次有界重试并在恢复失败后干净暂停提示，不再误判为「曲目损坏」引发整队列连环自动跳过风暴。
+
+### 全新「封面」播放页流体模糊背景与极简歌词体验
+
+- **Apple Music 风格流体专辑封面高斯模糊背景**：移除旧版「封面」播放页的粗糙颗粒噪点与浑浊底色，改用多层饱和度增强与重度高斯模糊的实时专辑封面流体层叠加自适应暗色遮罩与径向暗角，播放时呈现细腻呼吸缓动、暂停或低功耗/减动效模式下零 GPU 占用，并匹配悬浮封面阴影与半透明磨砂白控制组件。
+- **重构同步歌词交互与景深排版**：彻底移除右侧冗余竖条、贯穿横线、遮挡文字的时间戳胶囊与滚动条；改为直接点击/轻触任意歌词行精准跳转、悬停呈现半透明磨砂胶囊与右侧非遮挡等宽时间戳、上下 `ShaderMask` 渐变融出、非当前行景深轻模糊（悬停或手动滚动时平滑还原清晰）以及 3.5 秒空闲自动恢复跟随，完整兼容 70%–200% 全局字体缩放。
+
 ## [1.11.2] - 2026-12-29
 
 ### 社区反馈深度修复（#31）
