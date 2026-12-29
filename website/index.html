@@ -40,7 +40,7 @@
     "isAccessibleForFree": true,
     "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
     "author": { "@type": "Person", "name": "aoxzh", "url": "https://x.com/aoxzh" },
-    "description": "Open-source, privacy-first local and NAS lossless music player built with Rust and Flutter. v1.11.2 gates all bottom-right lyrics overlay buttons behind Appearance settings (clean by default), hardens synthetic/ephemeral tracks against playlist corruption and errors, fixes Settings search reveal for Font Size & Storage, and preserves AI translations when sharing lyrics from the More menu, building on v1.11.1 (#31) and v1.11.0 (#23, #28, #29, #30)."
+    "description": "Open-source, privacy-first local and NAS lossless music player built with Rust and Flutter. v1.11.2 fixes a VFS decoder-thread timeout panic and missing VFS registration for duplicate-copy audition (#31), adds filename track/disc disambiguation for same-title album tracks (#31), gates all bottom-right lyrics overlay buttons behind Appearance settings (clean by default), hardens synthetic/ephemeral tracks against playlist corruption and errors, fixes Settings search reveal for Font Size & Storage, and preserves AI translations when sharing lyrics from the More menu."
   }
   </script>
 
@@ -1108,8 +1108,8 @@
   </svg>
 
   <div class="announce">
-    <span class="en">🎉 Lekis Music v1.11.2 is here — Clean Appearance-Gated Lyrics Overlay Controls, Synthetic-Track Hardening &amp; Settings Search Polish, plus #31 Duplicate Fixes &amp; Live DAC/DSD Spec Pill!</span>
-    <span class="zh">🎉 月兔音乐 v1.11.2 发布——歌词页右下角按钮接入外观控制、临时合成曲目与歌单加固、设置搜索定位修复，并延续 #31 重复修复与实时 DAC/DSD 规格胶囊！</span>
+    <span class="en">🎉 Lekis Music v1.11.2 is here — VFS Audition &amp; Numbered-Track Duplicate Fixes (#31), Clean Appearance-Gated Lyrics Overlay Controls, Synthetic-Track Hardening &amp; Settings Search Polish!</span>
+    <span class="zh">🎉 月兔音乐 v1.11.2 发布——彻底修复 #31 VFS 副本试听解码崩溃与文件名曲号防误判重复、歌词页右下角按钮接入外观控制、临时合成曲目与设置搜索精修！</span>
     <a href="#download"><span class="en">Download v1.11.2 →</span><span class="zh">下载 v1.11.2 →</span></a>
   </div>
 
@@ -1358,7 +1358,7 @@
             <h2><span class="en">Download Lekis Music</span><span class="zh">下载月兔音乐</span></h2>
             <p><span class="en">Latest: <strong>v1.11.2</strong> (2026-12-29). Built by GitHub Actions with SHA-256 checksums.</span><span class="zh">最新版本：<strong>v1.11.2</strong>（2026-12-29），由 GitHub Actions 自动构建并附带 SHA-256 校验和。</span></p>
           </div>
-          <p class="whats-new lg-surface"><span class="en">New in v1.11.2: Gates all bottom-right lyrics overlay buttons (Sing, Share Lyrics, and ±0.5s Offset pill/bar) behind Settings → Appearance → Lyrics (clean by default; still available in More &amp; Playback Tools), preserves active AI translation in More → Share Lyrics Card, guards ephemeral/synthetic tracks (Duplicates copy audition, direct file play, radio/podcast) against playlist corruption and raw errors, and fixes Settings search reveal for Font Size &amp; Storage.</span><span class="zh">v1.11.2 更新：歌词页右下角全部浮层按钮（伴奏跟唱、分享歌词及 ±0.5s 偏移胶囊/偏移条）接入「设置 → 外观 → 歌词」开关控制（默认隐藏，对应入口仍在「更多」菜单与播放工具中可用），从「更多」菜单分享歌词同步保留当前 AI 译文；加固重复歌曲副本试听等临时合成曲目的歌单与操作防护；修复设置搜索定位「字体大小」与「存储管理」的高亮滚动问题。</span></p>
+          <p class="whats-new lg-surface"><span class="en">New in v1.11.2: Fixes VFS decoder-thread timeout panic &amp; missing VFS registration for duplicate-copy audition / direct source playback (#31) and disambiguates same-album, same-title numbered tracks (#31); gates all bottom-right lyrics overlay buttons (Sing, Share Lyrics, and ±0.5s Offset pill/bar) behind Settings → Appearance → Lyrics (clean by default; still available in More &amp; Playback Tools), preserves active AI translation in More → Share Lyrics Card, guards ephemeral/synthetic tracks against playlist corruption and raw errors, and fixes Settings search reveal for Font Size &amp; Storage.</span><span class="zh">v1.11.2 更新：修复重复歌曲副本试听与直播音源时的 VFS 解码线程超时崩溃与连接注册遗漏，并新增同专辑同标题曲目的文件名曲号/碟号消歧防误判重复（#31）；歌词页右下角全部浮层按钮（伴奏跟唱、分享歌词及 ±0.5s 偏移胶囊/偏移条）接入「设置 → 外观 → 歌词」开关控制（默认隐藏，对应入口仍在「更多」菜单与播放工具中可用），从「更多」菜单分享歌词同步保留当前 AI 译文；加固临时合成曲目的歌单与操作防护；修复设置搜索定位「字体大小」与「存储管理」的高亮滚动问题。</span></p>
           <div class="dl-grid">
             <a class="dl-card lg-surface" href="https://github.com/aoxzh/lekis-music/releases/download/v1.11.2/lekis-1.11.2-android-arm64.apk" rel="noopener">
               <div class="plat"><svg aria-hidden="true"><use href="#i-android"/></svg>Android &amp; Car</div>

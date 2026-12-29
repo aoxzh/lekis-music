@@ -1,4 +1,5 @@
 v1.11.2:
-- Gated lyrics overlay buttons behind Appearance -> Lyrics toggles (Sing, Share Lyrics, and ±0.5s Offset pill/bar; hidden by default, still in More / Playback Tools)
-- Guarded ephemeral/synthetic tracks (Duplicates copy audition, direct file play, radio/podcast) against playlist corruption & unsupported-action errors
-- Fixed Settings search reveal for Font Scale & Storage; More -> Share Lyrics now keeps active AI translations
+- Fixed VFS decoder timeout panic & VFS registration in duplicate-copy audition / direct source playback (#31)
+- Kept same-album, same-title tracks with distinct numbered filenames separate during scan & duplicate check (#31)
+- Gated lyrics overlay buttons (Sing, Share, ±0.5s Offset) behind Appearance -> Lyrics (hidden by default)
+- Guarded synthetic/ephemeral tracks against playlist & action errors; fixed Settings search reveal & More -> Share AI translation

@@ -4,6 +4,14 @@
 
 ## [1.11.2] - 2026-12-29
 
+### 社区反馈深度修复（#31）
+
+- **修复「重复歌曲」副本试听与 VFS 音源直播解码崩溃及连接未就绪（#31）**：
+  - 修复 `open_decoder` 在专用解码 OS 线程中于 Tokio 运行时上下文之外直接构造 `tokio::time::timeout` 导致的运行期崩溃，将 `vfs.stat` 超时包裹移入 `handle.block_on(async { ... })` 内执行，彻底修复 VFS 曲目与副本试听开播异常。
+  - `play_track_copy` 与 `play_source_files` 在入队合成曲目前显式调用 `lekis_playback::vfs_access::install` 注册对应音源 VFS 实例，解决绕过 `Resolver::media_source` 时可能出现的「音源连接未就绪」报错。
+- **扩展同专辑同标题曲目的文件名曲号 / 碟号消歧（#31）**：
+  - 数据库层新增确定性 SQLite 标量函数 `lekis_path_track_no` / `lekis_path_disc_no`，重复检测（`DUPLICATE_CTE`）与扫描入库碰撞消歧（`uid_collides_with_distinct_track`）现在会同时识别文件名前导曲号与碟号（如 `03.99% (インスト).mp3` 与 `04.上弦の月 (インスト).mp3`、`1-02.flac` 与 `1-03.flac`），防止缺少曲号标签且内嵌标题相同的同专辑不同歌曲被误合并或误判重复，同时继续正确识别同曲多格式副本（如 `03.flac` 与 `03.mp3`）并保护重扫时的路径互换稳定性。
+
 ### 外观控制与体验修复
 
 - **歌词页右下角浮层按钮全面接入「设置 → 外观 → 歌词」控制**：

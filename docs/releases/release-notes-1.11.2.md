@@ -1,10 +1,18 @@
 # Lekis Music v1.11.2 (2026-12-29)
 
-**月兔音乐（Lekis Music）v1.11.2** 为体验优化与缺陷修复修订版（Patch），将歌词页右下角全部浮层按钮接入「设置 → 外观 → 歌词」开关控制（默认保持干净无遮挡），同时修复临时合成曲目（含重复歌曲副本试听）在歌单与播放页操作中的越界问题、设置搜索定位高亮缺失及更多菜单分享歌词未带入 AI 译文的细节。
+**月兔音乐（Lekis Music）v1.11.2** 为社区问题深度修复与体验优化修订版（Patch）：彻底修复 #31 重复歌曲副本试听/VFS 直播的解码线程崩溃与连接注册遗漏、补强同专辑同标题按文件名曲号/碟号的消歧防误判；将歌词页右下角全部浮层按钮接入「设置 → 外观 → 歌词」开关控制（默认保持干净无遮挡）；同时加固临时合成曲目的歌单与播放页操作、修复设置搜索定位高亮及更多菜单分享歌词保留 AI 译文。
 
 ---
 
 ## 中文更新说明
+
+### 社区反馈深度修复（#31）
+
+- **修复副本试听与 VFS 音源直播的解码线程崩溃及连接未就绪（#31）**：
+  - 修复 `open_decoder` 在非 Tokio 解码线程上直接构造 `tokio::time::timeout` 导致的运行期崩溃，将 `vfs.stat` 超时包裹在 `handle.block_on(async { ... })` 内执行。
+  - `play_track_copy` 与 `play_source_files` 在入队合成曲目前显式调用 `vfs_access::install` 注册音源 VFS，防止绕过 `Resolver::media_source` 时报「音源连接未就绪」。
+- **同专辑同标题曲目按文件名曲号 / 碟号消歧（#31）**：
+  - 新增 `lekis_path_track_no` / `lekis_path_disc_no` SQLite 标量函数，并同步增强扫描入库与 `DUPLICATE_CTE` 重复检测：即使内嵌标题完全相同且缺失曲号标签，只要文件名带有不同前导曲号或碟号（如 `03.99% (インスト).mp3` 与 `04.上弦の月 (インスト).mp3`、`1-02.flac` 与 `1-03.flac`），也不会被折叠或误判重复；同曲多格式副本（如 `03.flac` 与 `03.mp3`）与路径互换重扫仍保持正常识别。
 
 ### 外观控制与体验修复
 
@@ -37,7 +45,15 @@
 
 ## English Release Notes
 
-**Lekis Music v1.11.2** is a polish and bug-fix patch release that puts every bottom-right lyrics overlay button under **Settings → Appearance → Lyrics** toggles (clean by default), hardens synthetic/ephemeral tracks (including Duplicates copy audition) against playlist corruption and raw errors, fixes Settings search reveal for Font Scale and Storage, and ensures sharing lyrics from the More menu preserves active AI translations.
+**Lekis Music v1.11.2** is a bug-fix and polish patch release that resolves #31 follow-up issues (fixing a decoder-thread Tokio timeout panic and missing VFS registration during duplicate-copy audition / direct source playback, plus filename track/disc number disambiguation for same-title album tracks), puts every bottom-right lyrics overlay button under **Settings → Appearance → Lyrics** toggles (clean by default), hardens synthetic/ephemeral tracks against playlist corruption and raw errors, fixes Settings search reveal for Font Scale and Storage, and preserves active AI translations when sharing lyrics from the More menu.
+
+### Community Bug Fixes (#31)
+
+- **Fix VFS Decoder-Thread Timeout Panic & VFS Registration (#31)**:
+  - Wrapped `tokio::time::timeout(VFS_STAT_TIMEOUT, vfs.stat(...))` inside `handle.block_on(async { ... })` in `open_decoder` so opening `MediaLocation::Vfs` on the dedicated non-Tokio decoder thread no longer panics when auditioning duplicate copies or streaming VFS sources.
+  - Explicitly installed the opened VFS into `vfs_access` inside `play_track_copy` and `play_source_files` so synthetic `ConnectMediaId` tracks that bypass `Resolver::media_source` always resolve their VFS cleanly.
+- **Disambiguate Same-Album, Same-Title Numbered Files (#31)**:
+  - Registered deterministic SQLite scalar functions `lekis_path_track_no` and `lekis_path_disc_no` and extended both `DUPLICATE_CTE` and scanner UID collision disambiguation to separate same-album files with identical embedded titles and missing track-number tags when filenames carry distinct leading track/disc numbers (e.g., `03.99% (インスト).mp3` vs `04.上弦の月 (インスト).mp3`, `1-02.flac` vs `1-03.flac`), while continuing to detect same-track multi-format duplicates (`03.flac` vs `03.mp3`) and staying stable across filename swaps.
 
 ### Appearance Controls & Bug Fixes
 
