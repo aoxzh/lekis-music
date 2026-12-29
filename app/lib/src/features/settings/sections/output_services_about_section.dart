@@ -384,7 +384,7 @@ class _StorageSection extends ConsumerWidget {
     return SettingsSection(
       title: SettingsStrings.storageSection,
       children: [
-        const StorageSettingsTile(),
+        const StorageSettingsTile(key: ValueKey('settings.storage')),
         SettingsDropdownTile<String>(
           key: const ValueKey('offline.quality'),
           icon: Icons.high_quality_outlined,

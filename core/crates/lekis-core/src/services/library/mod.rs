@@ -621,6 +621,9 @@ impl LibraryService {
 
     /// 给一首歌打分（1~5；0 表示清除评分）。
     pub async fn set_rating(&self, id: TrackId, rating: i64) -> Result<()> {
+        if id.0 <= 0 {
+            return Err(LekisError::unsupported("临时播放条目不支持评分"));
+        }
         let s = self.services.clone();
         self.run(async move {
             let track = s.library.get_track(id).await?;

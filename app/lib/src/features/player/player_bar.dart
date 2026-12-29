@@ -721,7 +721,9 @@ class _CurrentLovedButton extends ConsumerWidget {
             async.value == null ? null : (async.value!.id, async.value!.loved),
       ),
     );
-    if (trackInfo == null) return const SizedBox.shrink();
+    if (trackInfo == null || !canLoveTrackId(trackInfo.$1)) {
+      return const SizedBox.shrink();
+    }
     return LovedButton(
       key: const ValueKey('player-bar.loved'),
       trackId: trackInfo.$1,

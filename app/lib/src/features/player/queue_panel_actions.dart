@@ -394,18 +394,21 @@ extension _QueuePanelActions on _QueuePanelState {
           Icons.person_outline_rounded,
           l10n.arb.downloadsViewArtist,
         ),
-      LekisMenuAction(
-        _QueueRowAction.love,
-        loved ? Icons.favorite_rounded : Icons.favorite_border_rounded,
-        loved ? l10n.arb.libraryUnlike : l10n.arb.libraryLike,
-        startsGroup: true,
-      ),
-      LekisMenuAction(
-        _QueueRowAction.playlist,
-        Icons.playlist_add_rounded,
-        l10n.arb.playlistAddToPlaylist,
-      ),
-      if (!row.isLocal || downloadState != null)
+      if (canLoveTrackId(row.id))
+        LekisMenuAction(
+          _QueueRowAction.love,
+          loved ? Icons.favorite_rounded : Icons.favorite_border_rounded,
+          loved ? l10n.arb.libraryUnlike : l10n.arb.libraryLike,
+          startsGroup: true,
+        ),
+      if (isLibraryTrackId(row.id))
+        LekisMenuAction(
+          _QueueRowAction.playlist,
+          Icons.playlist_add_rounded,
+          l10n.arb.playlistAddToPlaylist,
+          startsGroup: !canLoveTrackId(row.id),
+        ),
+      if (isLibraryTrackId(row.id) && (!row.isLocal || downloadState != null))
         LekisMenuAction(_QueueRowAction.download, switch (downloadState) {
           null => Icons.download_for_offline_outlined,
           OfflineStateDto.ready => Icons.delete_outline_rounded,
@@ -652,6 +655,11 @@ extension _QueuePanelActions on _QueuePanelState {
         final rows = await core.queueItems(offset: offset, limit: 200);
         if (rows.isEmpty) break;
         for (final row in rows) {
+          if (!isLibraryTrackId(row.id)) {
+            failed++;
+            progress.value = (progress.value + 1).clamp(0, length);
+            continue;
+          }
           try {
             final track = await core.getTrack(trackId: row.id);
             await core.addToPlaylist(

@@ -210,12 +210,13 @@ class _QueueMatchesState extends ConsumerState<_QueueMatches> {
           Icons.person_outline_rounded,
           l10n.downloadsViewArtist,
         ),
-      LekisMenuAction(
-        _QueueFilterAction.playlist,
-        Icons.playlist_add_rounded,
-        l10n.playlistAddToPlaylist,
-        startsGroup: true,
-      ),
+      if (isLibraryTrackId(row.id))
+        LekisMenuAction(
+          _QueueFilterAction.playlist,
+          Icons.playlist_add_rounded,
+          l10n.playlistAddToPlaylist,
+          startsGroup: true,
+        ),
       if (canLocate)
         LekisMenuAction(
           _QueueFilterAction.locateInLibraryFolder,

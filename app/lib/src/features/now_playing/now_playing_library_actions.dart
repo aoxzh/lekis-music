@@ -131,23 +131,29 @@ class NowPlayingLibraryActions extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final track = ref.watch(currentTrackProvider).value;
     if (track == null) return const SizedBox.shrink();
+    final libraryTrack = isLibraryTrackId(track.id);
+    final canLove = canLoveTrackId(track.id);
     final rating = ratingOf(ref, track.id, track.rating?.toInt()) ?? 0;
     // 未评分时不在“喜欢”爱心旁并排显示空心五角星，避免“双收藏”语义混淆；
     // 已评分时展示带数字的星标胶囊（★ 4），未评分时入口留在“更多”菜单中。
-    final showInlineRating = showRating && rating > 0;
+    final showInlineRating = libraryTrack && showRating && rating > 0;
     return Row(
       key: const ValueKey('now-playing.library-actions'),
       mainAxisSize: MainAxisSize.min,
       children: [
-        CompactDownloadProgress(trackId: track.id),
-        LovedButton(
-          trackId: track.id,
-          initialLoved: track.loved,
-          size: LekisSpacing.xl,
-          compact: false,
-        ),
+        if (libraryTrack) CompactDownloadProgress(trackId: track.id),
+        if (canLove)
+          LovedButton(
+            trackId: track.id,
+            initialLoved: track.loved,
+            size: LekisSpacing.xl,
+            compact: false,
+          ),
         if (showInlineRating) _RatingButton(track: track),
-        _MoreButton(track: track, includeRating: !showInlineRating),
+        _MoreButton(
+          track: track,
+          includeRating: libraryTrack && !showInlineRating,
+        ),
       ],
     );
   }
@@ -321,7 +327,10 @@ class _MoreButton extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final downloadState = ref.watch(downloadStateProvider(track.id));
+    final libraryTrack = isLibraryTrackId(track.id);
+    final downloadState = libraryTrack
+        ? ref.watch(downloadStateProvider(track.id))
+        : null;
     final artists = nowPlayingArtistNames(track);
     final pluginTrack = PluginTrackRef.fromUid(track.uid) != null;
     final video =
@@ -457,13 +466,13 @@ class _MoreButton extends ConsumerWidget {
             Icons.open_in_new_rounded,
             openVideoInBrowserLabel(context),
           ),
-        if (!track.isLocal && track.id > 0)
+        if (!track.isLocal && libraryTrack)
           LekisMenuAction(
             _MoreAction.alternateSource,
             Icons.swap_horiz_rounded,
             context.l10n.arb.nowPlayingChangeAudioSource,
           ),
-        if (includeRating)
+        if (includeRating && libraryTrack)
           LekisMenuAction(
             _MoreAction.rate,
             rating > 0 ? Icons.star_rounded : Icons.star_outline_rounded,
@@ -471,7 +480,7 @@ class _MoreButton extends ConsumerWidget {
                 ? context.l10n.arb.nowPlayingRateStars(rating)
                 : context.l10n.arb.libraryRate,
           ),
-        if (!track.isLocal || downloadState != null)
+        if (libraryTrack && (!track.isLocal || downloadState != null))
           LekisMenuAction(_MoreAction.download, switch (downloadState) {
             null => Icons.download_for_offline_outlined,
             OfflineStateDto.ready => Icons.delete_outline_rounded,
@@ -479,12 +488,13 @@ class _MoreButton extends ConsumerWidget {
             OfflineStateDto.downloading => Icons.close_rounded,
             OfflineStateDto.queued => Icons.download_rounded,
           }, downloadMenuLabel(downloadState)),
-        LekisMenuAction(
-          _MoreAction.addToPlaylist,
-          Icons.playlist_add_rounded,
-          context.l10n.arb.playlistAddToPlaylist,
-          startsGroup: true,
-        ),
+        if (libraryTrack)
+          LekisMenuAction(
+            _MoreAction.addToPlaylist,
+            Icons.playlist_add_rounded,
+            context.l10n.arb.playlistAddToPlaylist,
+            startsGroup: true,
+          ),
         if (track.albumId != null)
           LekisMenuAction(
             _MoreAction.viewAlbum,
@@ -511,7 +521,7 @@ class _MoreButton extends ConsumerWidget {
         ),
         // Editors live in the menu, not as a floating button over the lyrics
         // (iOS 26 puts them with the rest of the lyric controls).
-        if (!pluginTrack && track.id > 0)
+        if (!pluginTrack && libraryTrack)
           LekisMenuAction(
             _MoreAction.editArtwork,
             missingCover
@@ -522,30 +532,33 @@ class _MoreButton extends ConsumerWidget {
                 : context.l10n.arb.nowPlayingEditArtwork,
             startsGroup: true,
           ),
-        LekisMenuAction(
-          _MoreAction.editLyrics,
-          Icons.edit_note_rounded,
-          context.l10n.arb.nowPlayingEditLyrics,
-          startsGroup: pluginTrack || track.id <= 0,
-        ),
+        if (libraryTrack)
+          LekisMenuAction(
+            _MoreAction.editLyrics,
+            Icons.edit_note_rounded,
+            context.l10n.arb.nowPlayingEditLyrics,
+            startsGroup: pluginTrack,
+          ),
         LekisMenuAction(
           _MoreAction.signalPath,
           Icons.route_rounded,
           context.l10n.arb.signalPathAndCreditsTitle,
+          startsGroup: !libraryTrack,
         ),
-        LekisMenuAction(
-          _MoreAction.sources,
-          Icons.storage_rounded,
-          context.l10n.arb.nowPlayingViewSources,
-        ),
-        if (!pluginTrack && track.id > 0)
+        if (libraryTrack)
+          LekisMenuAction(
+            _MoreAction.sources,
+            Icons.storage_rounded,
+            context.l10n.arb.nowPlayingViewSources,
+          ),
+        if (!pluginTrack && libraryTrack)
           LekisMenuAction(
             _MoreAction.locateInLibraryFolder,
             Icons.drive_file_move_outlined,
             context.l10n.arb.localFileLocateInLibraryFolder,
           ),
         if (!pluginTrack &&
-            track.id > 0 &&
+            libraryTrack &&
             track.isLocal &&
             ref.read(localFileGatewayProvider).canReveal)
           LekisMenuAction(
@@ -561,32 +574,37 @@ class _MoreButton extends ConsumerWidget {
           Icons.copy_all_rounded,
           context.l10n.arb.nowPlayingCopyTrackInfo,
         ),
-        LekisMenuAction(
-          _MoreAction.copyLyrics,
-          Icons.content_copy_rounded,
-          context.l10n.arb.nowPlayingCopyLyrics,
-        ),
-        LekisMenuAction(
-          _MoreAction.shareLyrics,
-          Icons.ios_share_rounded,
-          context.l10n.arb.nowPlayingShareLyricsCard,
-        ),
-        LekisMenuAction(
-          _MoreAction.lyricsEarlier,
-          Icons.fast_rewind_rounded,
-          context.l10n.arb.nowPlayingLyricsN0N5sEarlier,
-          startsGroup: true,
-        ),
-        LekisMenuAction(
-          _MoreAction.lyricsLater,
-          Icons.fast_forward_rounded,
-          context.l10n.arb.nowPlayingLyricsN0N5sLater,
-        ),
-        LekisMenuAction(
-          _MoreAction.lyricsReset,
-          Icons.restart_alt_rounded,
-          context.l10n.arb.nowPlayingResetLyricsOffset,
-        ),
+        if (libraryTrack)
+          LekisMenuAction(
+            _MoreAction.copyLyrics,
+            Icons.content_copy_rounded,
+            context.l10n.arb.nowPlayingCopyLyrics,
+          ),
+        if (libraryTrack)
+          LekisMenuAction(
+            _MoreAction.shareLyrics,
+            Icons.ios_share_rounded,
+            context.l10n.arb.nowPlayingShareLyricsCard,
+          ),
+        if (libraryTrack)
+          LekisMenuAction(
+            _MoreAction.lyricsEarlier,
+            Icons.fast_rewind_rounded,
+            context.l10n.arb.nowPlayingLyricsN0N5sEarlier,
+            startsGroup: true,
+          ),
+        if (libraryTrack)
+          LekisMenuAction(
+            _MoreAction.lyricsLater,
+            Icons.fast_forward_rounded,
+            context.l10n.arb.nowPlayingLyricsN0N5sLater,
+          ),
+        if (libraryTrack)
+          LekisMenuAction(
+            _MoreAction.lyricsReset,
+            Icons.restart_alt_rounded,
+            context.l10n.arb.nowPlayingResetLyricsOffset,
+          ),
         if (canDeleteLocalFile(
           trackRowFromTrackDto(track),
           gateway: ref.read(localFileGatewayProvider),

@@ -137,6 +137,16 @@ impl LibraryService {
             .await
     }
 
+    /// 判断是否为不可持久化的临时/合成曲目 UID（副本试听、未入库直播、拖入文件、DLNA、电台、播客）。
+    ///
+    /// 这些 UID 在本地 `track` 表中永远没有对应曲目，写入歌单或同步日志只会留下无法播放的幽灵条目。
+    fn is_ephemeral_track_uid(uid: &str) -> bool {
+        matches!(
+            uid.split_once(':').map(|(prefix, _)| prefix),
+            Some("copy" | "vfs" | "drop" | "dlna" | "radio" | "podcast")
+        )
+    }
+
     /// 往歌单加曲目，返回新的位置键；若关联了媒体服务器歌单则异步写回。
     pub async fn add_to_playlist(
         &self,
@@ -145,6 +155,11 @@ impl LibraryService {
         before_key: Option<String>,
         after_key: Option<String>,
     ) -> Result<String> {
+        if Self::is_ephemeral_track_uid(&track_uid) {
+            return Err(LekisError::unsupported(
+                "临时播放条目不在资料库中，无法添加到歌单",
+            ));
+        }
         let s = self.services.clone();
         let uid_copy = track_uid.clone();
         let key = self

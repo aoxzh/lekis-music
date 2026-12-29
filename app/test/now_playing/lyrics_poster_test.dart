@@ -5,9 +5,11 @@ import 'dart:typed_data';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lekis/src/bridge/core_api.dart' as core;
 import 'package:lekis/src/bridge/dto.dart';
 import 'package:lekis/src/features/library/library_providers.dart'
     show trackArtworkProvider;
+import 'package:lekis/src/features/now_playing/lyrics_ai_translate.dart';
 import 'package:lekis/src/features/now_playing/lyrics_parser.dart';
 import 'package:lekis/src/features/now_playing/lyrics_poster_card.dart';
 import 'package:lekis/src/features/now_playing/lyrics_poster_sheet.dart';
@@ -373,6 +375,122 @@ void main() {
         settings: {SettingKeys.lyricsShareButton: 'true'},
       );
       expect(find.byKey(const ValueKey('lyrics.share-card')), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('LyricsView omits lyrics search action for synthetic track IDs', (
+    tester,
+  ) async {
+    const syntheticId = -(connectMediaTrackOffset + 7);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          lyricsProvider(syntheticId).overrideWith((ref) async => null),
+          lyricsPrefetchProvider.overrideWith((ref) {}),
+          settingProvider.overrideWith2((k) => _StaticSetting(k)),
+          positionProvider.overrideWith(_ZeroPosition.new),
+          playbackProvider.overrideWith(_IdlePlayback.new),
+        ],
+        child: MaterialApp(
+          theme: lekisDarkTheme(),
+          home: const Scaffold(body: LyricsView(trackId: syntheticId)),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byType(TextButton), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+    'openLyricsPoster merges active AI translation when opened from More menu',
+    (tester) async {
+      tester.view.physicalSize = const Size(960, 740);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+
+      const original = ParsedLyrics(
+        synced: true,
+        source: 'lrclib',
+        format: LyricsFormatDto.lrc,
+        lines: [
+          LyricLine(0, 'Hello midnight'),
+          LyricLine(4000, 'Neon reflections'),
+        ],
+      );
+      const aiDto = core.TrackLyricsTranslationDto(
+        trackId: 1,
+        targetLang: 'zh-CN',
+        bilingual: true,
+        backend: 'openai_compatible',
+        model: 'hy-mt3-1.8b',
+        translatedLrc:
+            '[00:00.00]Hello midnight\n[00:00.00]你好午夜\n'
+            '[00:04.00]Neon reflections\n[00:04.00]霓虹倒影',
+        fromCache: true,
+        alignedLines: 2,
+        totalLines: 2,
+      );
+      final track = TrackDto(
+        id: 1,
+        uid: 'h:track-1',
+        title: 'Midnight Signal',
+        artists: const ['Luna Echo'],
+        durationMs: BigInt.from(180000),
+        genres: const [],
+        loved: false,
+        playCount: 0,
+        isLocal: true,
+      );
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            lyricsProvider(1).overrideWith((ref) async => original),
+            lyricsAiTranslationProvider(1).overrideWith((ref) async => aiDto),
+            currentTrackProvider.overrideWith((ref) async => track),
+            trackArtworkProvider(1).overrideWith((ref) async => null),
+            settingProvider.overrideWith2(
+              (k) => _StaticSetting(k, {
+                SettingKeys.lyricsTranslatorEnabled: 'true',
+                SettingKeys.lyricsTranslation: 'true',
+              }),
+            ),
+            positionProvider.overrideWith(_ZeroPosition.new),
+            playbackProvider.overrideWith(_IdlePlayback.new),
+          ],
+          child: MaterialApp(
+            theme: lekisDarkTheme(),
+            home: Scaffold(
+              body: Consumer(
+                builder: (context, ref, _) {
+                  // Pre-warm async providers before tapping.
+                  ref.watch(lyricsProvider(1));
+                  ref.watch(lyricsAiTranslationProvider(1));
+                  ref.watch(currentTrackProvider);
+                  ref.watch(
+                    settingProvider(SettingKeys.lyricsTranslatorEnabled),
+                  );
+                  ref.watch(settingProvider(SettingKeys.lyricsTranslation));
+                  return ElevatedButton(
+                    onPressed: () => openLyricsPoster(context, ref, trackId: 1),
+                    child: const Text('Open Poster'),
+                  );
+                },
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Open Poster'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(LyricsPosterSheet), findsOneWidget);
+      expect(find.text('你好午夜'), findsWidgets);
       expect(tester.takeException(), isNull);
     },
   );

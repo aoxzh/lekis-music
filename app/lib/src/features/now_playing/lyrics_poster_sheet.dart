@@ -14,10 +14,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lekis/src/bridge/core_api.dart' as core;
 import 'package:lekis/src/features/library/library_providers.dart'
     show trackArtworkProvider;
+import 'package:lekis/src/features/now_playing/lyrics_ai_translate.dart';
 import 'package:lekis/src/features/now_playing/lyrics_parser.dart';
 import 'package:lekis/src/features/now_playing/lyrics_poster_card.dart';
 import 'package:lekis/src/features/now_playing/now_playing_providers.dart';
 import 'package:lekis/src/features/player/player_providers.dart';
+import 'package:lekis/src/features/settings/settings_providers.dart';
 import 'package:lekis/src/l10n/app_l10n.dart';
 import 'package:lekis/src/layout/window_size.dart';
 import 'package:lekis/src/platform/ui_profile.dart';
@@ -79,26 +81,41 @@ Future<void> openLyricsPoster(
   // Read everything from [ref] before the first await: the caller (a menu
   // or the lyrics pane) may rebuild away meanwhile.
   final cached = lyrics ?? ref.read(lyricsProvider(trackId)).value;
+  final showTranslation =
+      ref.read(settingProvider(SettingKeys.lyricsTranslation)).value != 'false';
+  final aiTranslateEnabled =
+      ref.read(settingProvider(SettingKeys.lyricsTranslatorEnabled)).value ==
+      'true';
+  final aiTranslation = lyrics == null && aiTranslateEnabled
+      ? ref.read(lyricsAiTranslationProvider(trackId)).value
+      : null;
+  final aiHidden = ref.read(lyricsAiHiddenTracksProvider).contains(trackId);
   final current = ref.read(currentTrackProvider).value;
   final playback = ref.read(playbackProvider);
   final positionMs = ref.read(positionProvider);
   try {
-    var lyrics = cached;
-    if (lyrics == null) {
+    var resolved = cached;
+    if (resolved == null) {
       final dto = await core.lyrics(trackId: trackId);
-      lyrics = dto == null || dto.content.trim().isEmpty
+      resolved = dto == null || dto.content.trim().isEmpty
           ? null
           : ParsedLyrics.parse(dto);
     }
-    if (lyrics == null || lyrics.lines.every((l) => l.isInstrumental)) {
+    if (resolved == null || resolved.lines.every((l) => l.isInstrumental)) {
       snack(l10n.arb.nowPlayingNoLyricsForThisTrack);
       return;
+    }
+    if (lyrics == null &&
+        showTranslation &&
+        aiTranslation != null &&
+        !aiHidden) {
+      resolved = parseAiTranslatedLyrics(resolved, aiTranslation);
     }
     final track = current != null && current.id == trackId
         ? current
         : await core.getTrack(trackId: trackId);
     final active = playback.trackId == trackId
-        ? lyrics.indexAt(positionMs)
+        ? resolved.indexAt(positionMs)
         : -1;
     if (!context.mounted) return;
     await showLyricsPosterSheet(
@@ -106,7 +123,7 @@ Future<void> openLyricsPoster(
       trackId: trackId,
       title: track.title,
       artist: track.artists.where((a) => a.trim().isNotEmpty).join(' / '),
-      lyrics: lyrics,
+      lyrics: resolved,
       activeIndex: active,
     );
   } catch (_) {

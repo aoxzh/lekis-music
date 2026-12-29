@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -18,6 +20,9 @@ import 'package:lekis/src/features/player/player_providers.dart';
 import 'package:lekis/src/features/settings/settings_categories.dart';
 import 'package:lekis/src/features/settings/settings_providers.dart';
 import 'package:lekis/src/features/settings/settings_search.dart';
+import 'package:lekis/src/features/settings/storage_management_page.dart';
+import 'package:lekis/src/features/settings/widgets/settings_reveal.dart';
+import 'package:lekis/src/features/settings/widgets/settings_widgets.dart';
 import 'package:lekis/src/features/sources/discovery_providers.dart';
 import 'package:lekis/src/features/sources/sources_providers.dart';
 import 'package:lekis/src/features/sync/sync_providers.dart';
@@ -423,6 +428,68 @@ void main() {
         );
       }
     });
+
+    testWidgets(
+      'SettingsReveal highlights settings-font-scale and settings.storage',
+      (tester) async {
+        final fontToken = Object();
+        final fontContainer = ProviderContainer(
+          overrides: [
+            fontScaleProvider.overrideWith(() => _MemoryFontScale(1.0)),
+            settingProvider.overrideWith2((key) => _NullSettings(key)),
+          ],
+        );
+        addTearDown(fontContainer.dispose);
+
+        await tester.pumpWidget(
+          _wrapWithLocale(
+            SettingsReveal(
+              target: const ValueKey('settings-font-scale'),
+              request: fontToken,
+              child: Scaffold(
+                body: ListView(children: SettingsCategory.appearance.sections),
+              ),
+            ),
+            container: fontContainer,
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.byKey(ObjectKey(fontToken)), findsOneWidget);
+
+        final storageToken = Object();
+        final storageContainer = ProviderContainer(
+          overrides: [
+            settingProvider.overrideWith2((key) => _NullSettings(key)),
+            storageUsageProvider.overrideWith(
+              (ref) => Completer<Never>().future,
+            ),
+          ],
+        );
+        addTearDown(storageContainer.dispose);
+
+        await tester.pumpWidget(
+          _wrapWithLocale(
+            SettingsReveal(
+              target: const ValueKey('settings.storage'),
+              request: storageToken,
+              child: const Scaffold(
+                body: SingleChildScrollView(
+                  child: SettingsGroup(
+                    children: [
+                      StorageSettingsTile(key: ValueKey('settings.storage')),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            container: storageContainer,
+          ),
+        );
+        await tester.pump();
+        expect(find.byKey(ObjectKey(storageToken)), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
 
     testWidgets(
       'font scale slider places 100% tick proportionally along 70%..200%',

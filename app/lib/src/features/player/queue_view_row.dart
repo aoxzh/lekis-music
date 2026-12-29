@@ -46,11 +46,12 @@ class _QueueRowTile extends StatelessWidget {
           Icons.queue_play_next_rounded,
           moveToNextLabel(context),
         ),
-      LekisMenuAction(
-        'playlist',
-        Icons.playlist_add_rounded,
-        arb.playlistAddToPlaylist,
-      ),
+      if (isLibraryTrackId(row.id))
+        LekisMenuAction(
+          'playlist',
+          Icons.playlist_add_rounded,
+          arb.playlistAddToPlaylist,
+        ),
       if (canLocate)
         LekisMenuAction(
           'locate',
@@ -189,7 +190,7 @@ class _QueueRowTile extends StatelessWidget {
                         color: navFg,
                       ),
                     ),
-                  if (!compact)
+                  if (!compact && canLoveTrackId(row.id))
                     LovedButton(
                       trackId: row.id,
                       initialLoved: row.loved,

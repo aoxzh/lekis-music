@@ -200,7 +200,7 @@ class _AppearanceSection extends ConsumerWidget {
             ),
           ),
         ],
-        const _FontScaleTile(),
+        const _FontScaleTile(key: ValueKey('settings-font-scale')),
         if (npStyle.isFullDeck) ...[
           SettingsSwitchTile(
             key: const ValueKey('settings-walkman-key-sounds'),
@@ -316,7 +316,7 @@ String _accentLabel(L10n l10n, LekisAccent accent) => switch (accent) {
 };
 
 class _FontScaleTile extends ConsumerStatefulWidget {
-  const _FontScaleTile();
+  const _FontScaleTile({super.key});
 
   @override
   ConsumerState<_FontScaleTile> createState() => _FontScaleTileState();
@@ -360,7 +360,6 @@ class _FontScaleTileState extends ConsumerState<_FontScaleTile> {
     const tickStyle = TextStyle(fontFeatures: [FontFeature.tabularFigures()]);
 
     return SettingsBlockTile(
-      key: const ValueKey('settings-font-scale'),
       icon: Icons.text_fields_rounded,
       title: l10n.arb.settingsFontScale,
       hint: l10n.arb.settingsFontScaleHint,

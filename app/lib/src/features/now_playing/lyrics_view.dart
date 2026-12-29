@@ -97,7 +97,9 @@ class LyricsView extends ConsumerWidget {
         icon: Icons.lyrics_outlined,
         title: l10n.noLyrics,
         detail: l10n.arb.nowPlayingSomethingWentWrongWhileFetching,
-        onSearch: () => showLyricsEditor(context, ref, trackId),
+        onSearch: isLibraryTrackId(trackId)
+            ? () => showLyricsEditor(context, ref, trackId)
+            : null,
       ),
       data: (parsed) {
         // Lyrics made only of blank / instrumental lines would render as an
@@ -108,7 +110,9 @@ class LyricsView extends ConsumerWidget {
             icon: Icons.lyrics_outlined,
             title: l10n.noLyrics,
             detail: l10n.arb.nowPlayingNoLyricsSelectedCheckAvailable,
-            onSearch: () => showLyricsEditor(context, ref, trackId),
+            onSearch: isLibraryTrackId(trackId)
+                ? () => showLyricsEditor(context, ref, trackId)
+                : null,
           );
         }
         hasLyrics = true;

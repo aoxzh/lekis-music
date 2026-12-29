@@ -1307,6 +1307,72 @@ async fn issue_31_numeric_album_tracks_never_false_duplicate_and_play_exact_copy
         copy_track.uid.0
     );
 
+    // 合成副本条目不得污染歌单，也不得对评分/歌词接口触发外键或 NotFound 异常。
+    let pl = core.create_playlist("Audition".to_string()).await?;
+    for ephemeral_uid in [
+        copy_track.uid.0.clone(),
+        "vfs:1:NumberedAlbum/02.wav".to_string(),
+        "drop:/tmp/02.wav".to_string(),
+        "dlna:http://127.0.0.1/a.flac".to_string(),
+        "radio:42".to_string(),
+        "podcast:guid-1".to_string(),
+    ] {
+        let err = core
+            .add_to_playlist(pl, ephemeral_uid.clone(), None, None)
+            .await
+            .expect_err("ephemeral UID must be rejected by add_to_playlist");
+        assert_eq!(
+            err.code,
+            lekis_types::ErrorCode::Unsupported,
+            "uid={ephemeral_uid}, err={err:?}"
+        );
+    }
+    assert!(
+        core.playlist_items(pl, 0, 20).await?.is_empty(),
+        "rejected ephemeral UIDs must not leave ghost items in playlist"
+    );
+    assert_eq!(
+        core.set_rating(second_copy_tid, 5)
+            .await
+            .expect_err("rating synthetic copy must be unsupported")
+            .code,
+        lekis_types::ErrorCode::Unsupported
+    );
+    assert_eq!(
+        core.set_lyrics_offset(second_copy_tid, 500)
+            .await
+            .expect_err("lyrics offset on synthetic copy must be unsupported")
+            .code,
+        lekis_types::ErrorCode::Unsupported
+    );
+    assert_eq!(
+        core.set_lyrics(
+            second_copy_tid,
+            lekis_types::Lyrics {
+                format: lekis_types::LyricsFormat::Plain,
+                content: "hello".into(),
+                source: "manual".into(),
+                offset_ms: 0,
+                confidence: 1.0,
+            },
+        )
+        .await
+        .expect_err("saving manual lyrics on synthetic copy must be unsupported")
+        .code,
+        lekis_types::ErrorCode::Unsupported
+    );
+    assert_eq!(
+        core.search_lyric_versions(second_copy_tid, "02".into(), "Artist".into())
+            .await
+            .expect_err("searching lyrics for synthetic copy must be unsupported")
+            .code,
+        lekis_types::ErrorCode::Unsupported
+    );
+    assert!(core
+        .stored_lyric_versions(second_copy_tid)
+        .await?
+        .is_empty());
+
     // 模拟旧版空标题遗留库：即使 duration_ms > 0，只要 title 为空，
     // duplicate_groups 也不应误报，且再次扫描后会自动拆回独立曲目。
     lib.write(move |c| {

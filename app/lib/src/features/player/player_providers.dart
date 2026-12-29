@@ -44,6 +44,22 @@ int? podcastEpisodeIdFromTrackId(int? trackId) {
   return null;
 }
 
+/// Whether [trackId] refers to a persisted library track (`id > 0`), rather
+/// than a synthetic radio, podcast, Connect, or ephemeral file-copy ID.
+bool isLibraryTrackId(int trackId) => trackId > 0;
+
+/// Whether [trackId] refers to a synthetic radio station ID.
+bool isRadioTrackId(int trackId) =>
+    trackId < 0 && trackId > -podcastEpisodeTrackOffset;
+
+/// Whether favorite/loved state is persisted by the core for [trackId].
+///
+/// Library tracks and radio stations persist favorites; podcast episodes and
+/// ephemeral `ConnectMediaId` items (e.g. `playTrackCopy`, `playSourceFiles`,
+/// `playLocalFiles`) do not.
+bool canLoveTrackId(int trackId) =>
+    isLibraryTrackId(trackId) || isRadioTrackId(trackId);
+
 @immutable
 class PlaybackUiState {
   const PlaybackUiState({

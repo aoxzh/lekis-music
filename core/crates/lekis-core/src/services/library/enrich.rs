@@ -757,6 +757,9 @@ impl LibraryService {
 
     /// 将已存储的版本设为当前歌词（验证该版本确实属于此曲目）。
     pub async fn activate_lyrics(&self, id: TrackId, lyrics_id: i64) -> Result<()> {
+        if id.0 <= 0 {
+            return Err(LekisError::unsupported("临时播放条目不支持编辑歌词"));
+        }
         let s = self.services.clone();
         self.run(async move {
             s.library.activate_lyrics(id, lyrics_id).await?;
@@ -791,6 +794,9 @@ impl LibraryService {
         &self,
         id: TrackId,
     ) -> Result<Vec<lekis_library::LyricSearchVersion>> {
+        if id.0 <= 0 {
+            return Ok(Vec::new());
+        }
         let s = self.services.clone();
         self.run(async move { s.library.stored_lyric_versions(id).await })
             .await
@@ -803,6 +809,9 @@ impl LibraryService {
         title: String,
         artist: String,
     ) -> Result<Vec<lekis_library::LyricSearchVersion>> {
+        if id.0 <= 0 {
+            return Err(LekisError::unsupported("临时播放条目不支持搜索歌词"));
+        }
         let s = self.services.clone();
         self.run(async move {
             s.enrich
@@ -814,6 +823,9 @@ impl LibraryService {
 
     /// 手动导入 / 粘贴歌词（ENR-07）。
     pub async fn set_lyrics(&self, id: TrackId, lyrics: Lyrics) -> Result<i64> {
+        if id.0 <= 0 {
+            return Err(LekisError::unsupported("临时播放条目不支持编辑歌词"));
+        }
         let s = self.services.clone();
         let created = self
             .run(async move {
@@ -836,6 +848,9 @@ impl LibraryService {
 
     /// 调整歌词整体偏移（ENR-07），并同步到目录 `.lekis-meta.json`。
     pub async fn set_lyrics_offset(&self, id: TrackId, offset_ms: i32) -> Result<()> {
+        if id.0 <= 0 {
+            return Err(LekisError::unsupported("临时播放条目不支持调整歌词偏移"));
+        }
         let s = self.services.clone();
         self.run(async move {
             s.library.set_lyrics_offset(id, offset_ms).await?;

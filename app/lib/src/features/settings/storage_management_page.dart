@@ -62,7 +62,6 @@ class StorageSettingsTile extends ConsumerWidget {
       error: (_, _) => SettingsStrings.storageHint,
     );
     return SettingsTile(
-      key: const ValueKey('settings.storage'),
       icon: Icons.storage_rounded,
       title: SettingsStrings.storage,
       subtitle: Text(subtitle),
