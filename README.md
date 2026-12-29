@@ -12,7 +12,7 @@
 [![UI: Flutter](https://img.shields.io/badge/UI-Flutter-02569B.svg)](app/)
 [![Platforms](https://img.shields.io/badge/Platforms-Windows%20%7C%20Android%20%26%20Car%20%7C%20Linux%20%7C%20macOS%20Beta-10B981.svg)](#installation)
 
-**English** · **[简体中文](README.zh-CN.md)** · **[🌐 Website](https://lekis.aoxzh.org)** · **[Releases](https://github.com/aoxzh/lekis-music/releases)** · **[Changelog](CHANGELOG.md)** · **[Plugin SDK](plugin-sdk/)**
+**English** · **[简体中文](README.zh-CN.md)** · **[🌐 Website](https://lekis.aoxzh.org)** · **[Releases](https://github.com/aoxzh/lekis-music/releases)** · **[Changelog](CHANGELOG.md)** · **[Contributors](#contributors)** · **[Plugin SDK](plugin-sdk/)**
 
 </div>
 
@@ -233,3 +233,19 @@ Lekis implements Android's standard `MediaSession` + `MediaStyle` protocol, whic
 - **Sister Project:** **[Fira Player (焰狮影院)](https://github.com/aoxzh/fira-player)** — Open-Source Zero-Server Local & NAS 4K HDR / Dolby Vision Media Player & Poster Wall
 - **Docs & References:** [Architecture Guide](docs/ARCHITECTURE.md) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [Plugin SDK](plugin-sdk/README.md) · [Packaging Guide](packaging/README.md) · [Third-Party Notices](THIRD_PARTY_NOTICES.md)
 - Licensed under the [Mozilla Public License 2.0 (MPL-2.0)](LICENSE).
+
+---
+
+<a id="contributors"></a>
+
+## Contributors
+
+Lekis Music is shaped by everyone who tells us what broke, suggests what is missing, or contributes code. Thank you to our community contributors:
+
+[Andrew Gaydenko](https://github.com/gaydenko) · [hal-pixel](https://github.com/hal-pixel) · [daguodong2024](https://github.com/daguodong2024) · [rbphadke](https://github.com/rbphadke) · [mrlvj](https://github.com/mrlvj) · [kelebaba1024-lang](https://github.com/kelebaba1024-lang) · [diaomin07](https://github.com/diaomin07) · [Sunray](https://github.com/sunraysun)
+
+**How to become a contributor:**
+- **Open an [Issue](https://github.com/aoxzh/lekis-music/issues/new/choose)** — report a bug or suggest a feature; once accepted and shipped as a code change, you will be listed here.
+- **Submit a Pull Request** — contribute code, fixes, translations, or docs (see [CONTRIBUTING.md](CONTRIBUTING.md)); once merged, you will be listed here.
+
+<sub>Maintainers and bots are not listed. If you want your name updated or removed, please <a href="https://github.com/aoxzh/lekis-music/issues/new">open an issue</a>.</sub>

@@ -12,7 +12,7 @@
 [![界面: Flutter](https://img.shields.io/badge/UI-Flutter-02569B.svg)](app/)
 [![支持平台](https://img.shields.io/badge/Platforms-Windows%20%7C%20Android%20%E4%B8%8E%E8%BD%A6%E6%9C%BA%20%7C%20Linux%20%7C%20macOS%20Beta-10B981.svg)](#安装与下载)
 
-**[English](README.md)** · **简体中文** · **[🌐 官网](https://lekis.aoxzh.org)** · **[Releases 下载](https://github.com/aoxzh/lekis-music/releases)** · **[更新日志](CHANGELOG.md)** · **[插件 SDK](plugin-sdk/)**
+**[English](README.md)** · **简体中文** · **[🌐 官网](https://lekis.aoxzh.org)** · **[Releases 下载](https://github.com/aoxzh/lekis-music/releases)** · **[更新日志](CHANGELOG.md)** · **[贡献者](#贡献者)** · **[插件 SDK](plugin-sdk/)**
 
 </div>
 
@@ -229,3 +229,20 @@ cd app && flutter build macos --release
 - **姊妹项目：** **[焰狮影院（Fira Player）](https://github.com/aoxzh/fira-player)** — 开源跨平台免服务端本地 / NAS 4K HDR 影音播放器与个人海报墙
 - **参考文档：** [架构文档](docs/ARCHITECTURE.md) · [更新日志](CHANGELOG.md) · [贡献指南](CONTRIBUTING.md) · [插件 SDK](plugin-sdk/README.md) · [软件源分发指南](packaging/README.md) · [第三方许可声明](THIRD_PARTY_NOTICES.md)
 - 本项目采用 [Mozilla Public License 2.0 (MPL-2.0)](LICENSE) 开源协议。
+
+---
+
+<a id="contributors"></a>
+<a id="贡献者"></a>
+
+## 贡献者
+
+月兔音乐是由每一位反馈问题、提出建议或贡献代码的社区伙伴共同打磨出来的。感谢以下贡献者：
+
+[Andrew Gaydenko](https://github.com/gaydenko) · [hal-pixel](https://github.com/hal-pixel) · [daguodong2024](https://github.com/daguodong2024) · [rbphadke](https://github.com/rbphadke) · [mrlvj](https://github.com/mrlvj) · [kelebaba1024-lang](https://github.com/kelebaba1024-lang) · [diaomin07](https://github.com/diaomin07) · [Sunray](https://github.com/sunraysun)
+
+**如何成为贡献者：**
+- **提交 [Issue](https://github.com/aoxzh/lekis-music/issues/new/choose)** — 反馈 Bug 或提出功能建议，只要被采纳并落地为代码改动，就会加入上面的贡献者名单。
+- **提交 Pull Request** — 贡献代码、修复、多语言翻译或文档（详见 [贡献指南](CONTRIBUTING.md)），合并后即会加入名单。
+
+<sub>维护者与机器人不计入；如需修改展示名称或不希望被列出，欢迎<a href="https://github.com/aoxzh/lekis-music/issues/new">提交 Issue</a> 告知。</sub>
