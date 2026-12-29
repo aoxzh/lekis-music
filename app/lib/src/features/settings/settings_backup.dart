@@ -60,6 +60,11 @@ const _backupKeys = [
   SettingKeys.desktopShortcuts,
   'ui.lyrics_stage',
   'ui.lyrics_sparks',
+  SettingKeys.lyricsDialButton,
+  SettingKeys.lyricsSourceBadge,
+  SettingKeys.lyricsSingButton,
+  SettingKeys.lyricsShareButton,
+  SettingKeys.lyricsOffsetBar,
 ];
 
 @visibleForTesting

@@ -113,6 +113,31 @@ List<SettingsSearchItem> searchSettings(WidgetRef ref, String query) {
       SettingsStrings.lyricsTranslation,
       '显示歌词翻译 显示译文 罗马音 show translations romanisation',
     ),
+    lyric(
+      'lyrics.dial-button',
+      SettingsStrings.lyricsDialButton,
+      '曲目刻度 按钮 播放页 右上角 track dial button',
+    ),
+    lyric(
+      'lyrics.source-badge',
+      SettingsStrings.lyricsSourceBadge,
+      '歌词来源 左下角 格式 source badge provenance lrc',
+    ),
+    lyric(
+      'lyrics.sing-button',
+      SettingsStrings.lyricsSingButton,
+      '伴奏跟唱 麦克风 人声消除 sing karaoke mic vocal reduction',
+    ),
+    lyric(
+      'lyrics.share-button',
+      SettingsStrings.lyricsShareButton,
+      '分享歌词 歌词卡片 海报 share lyrics card poster',
+    ),
+    lyric(
+      'lyrics.offset-bar',
+      SettingsStrings.lyricsOffsetBar,
+      '歌词偏移 时间轴 提前 延后 ±0.5s offset bar timing nudge',
+    ),
     if (style.stage != null)
       lyric('lyrics.sparks', SettingsStrings.lyricsSparks, '火花 sparks'),
     if (!style.isStage)

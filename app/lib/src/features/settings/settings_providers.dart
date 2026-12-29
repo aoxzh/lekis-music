@@ -60,6 +60,8 @@ abstract final class SettingKeys {
   /// 播放页歌词浮层：默认都不显示（`true` 才显示）。
   static const lyricsDialButton = 'ui.lyrics_dial_button';
   static const lyricsSourceBadge = 'ui.lyrics_source_badge';
+  static const lyricsSingButton = 'ui.lyrics_sing_button';
+  static const lyricsShareButton = 'ui.lyrics_share_button';
   static const lyricsOffsetBar = 'ui.lyrics_offset_bar';
 
   /// 补全结果写入音源目录：`false` 关闭；缺省开启。

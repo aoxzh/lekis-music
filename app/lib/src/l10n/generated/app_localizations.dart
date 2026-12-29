@@ -4475,6 +4475,30 @@ abstract class AppLocalizations {
   /// **'Show the source and format at the bottom-left of the lyrics, e.g. \"Online · LRC\" (hidden by default)'**
   String get settingsLyricsSourceBadgeHint;
 
+  /// No description provided for @settingsLyricsSingButton.
+  ///
+  /// In en, this message translates to:
+  /// **'Show Sing button'**
+  String get settingsLyricsSingButton;
+
+  /// No description provided for @settingsLyricsSingButtonHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Show the vocal reduction shortcut at the bottom-right of the lyrics (hidden by default; still available in Playback Tools)'**
+  String get settingsLyricsSingButtonHint;
+
+  /// No description provided for @settingsLyricsShareButton.
+  ///
+  /// In en, this message translates to:
+  /// **'Show share lyrics button'**
+  String get settingsLyricsShareButton;
+
+  /// No description provided for @settingsLyricsShareButtonHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Show the share lyrics card shortcut at the bottom-right of the lyrics (hidden by default; still available in the More menu)'**
+  String get settingsLyricsShareButtonHint;
+
   /// No description provided for @settingsLyricsOffsetBar.
   ///
   /// In en, this message translates to:

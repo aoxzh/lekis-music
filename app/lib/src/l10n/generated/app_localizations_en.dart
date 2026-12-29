@@ -2416,6 +2416,20 @@ class AppLocalizationsEn extends AppLocalizations {
       'Show the source and format at the bottom-left of the lyrics, e.g. \"Online · LRC\" (hidden by default)';
 
   @override
+  String get settingsLyricsSingButton => 'Show Sing button';
+
+  @override
+  String get settingsLyricsSingButtonHint =>
+      'Show the vocal reduction shortcut at the bottom-right of the lyrics (hidden by default; still available in Playback Tools)';
+
+  @override
+  String get settingsLyricsShareButton => 'Show share lyrics button';
+
+  @override
+  String get settingsLyricsShareButtonHint =>
+      'Show the share lyrics card shortcut at the bottom-right of the lyrics (hidden by default; still available in the More menu)';
+
+  @override
   String get settingsLyricsOffsetBar => 'Show lyrics offset bar';
 
   @override

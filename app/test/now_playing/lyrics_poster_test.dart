@@ -333,43 +333,58 @@ void main() {
     expect(find.byKey(const ValueKey('lyrics-poster.status')), findsOneWidget);
   });
 
-  testWidgets('LyricsView displays share card button only when lyrics exist', (
-    tester,
-  ) async {
-    Future<void> mount(ParsedLyrics? lyrics) async {
-      await tester.pumpWidget(
-        ProviderScope(
-          key: UniqueKey(),
-          overrides: [
-            lyricsProvider(1).overrideWith((ref) async => lyrics),
-            lyricsPrefetchProvider.overrideWith((ref) {}),
-            settingProvider.overrideWith2(_NullSetting.new),
-            positionProvider.overrideWith(_ZeroPosition.new),
-            playbackProvider.overrideWith(_IdlePlayback.new),
-          ],
-          child: MaterialApp(
-            theme: lekisDarkTheme(),
-            home: const Scaffold(body: LyricsView(trackId: 1)),
+  testWidgets(
+    'LyricsView hides share card button by default and shows it only when enabled with lyrics',
+    (tester) async {
+      Future<void> mount(
+        ParsedLyrics? lyrics, {
+        Map<String, String?> settings = const {},
+      }) async {
+        await tester.pumpWidget(
+          ProviderScope(
+            key: UniqueKey(),
+            overrides: [
+              lyricsProvider(1).overrideWith((ref) async => lyrics),
+              lyricsPrefetchProvider.overrideWith((ref) {}),
+              settingProvider.overrideWith2((k) => _StaticSetting(k, settings)),
+              positionProvider.overrideWith(_ZeroPosition.new),
+              playbackProvider.overrideWith(_IdlePlayback.new),
+            ],
+            child: MaterialApp(
+              theme: lekisDarkTheme(),
+              home: const Scaffold(body: LyricsView(trackId: 1)),
+            ),
           ),
-        ),
+        );
+        await tester.pumpAndSettle();
+      }
+
+      // Hidden by default even when lyrics exist.
+      await mount(_sampleLyrics(synced: false));
+      expect(find.byKey(const ValueKey('lyrics.share-card')), findsNothing);
+
+      // Still hidden when enabled in Appearance if no lyrics exist.
+      await mount(null, settings: {SettingKeys.lyricsShareButton: 'true'});
+      expect(find.byKey(const ValueKey('lyrics.share-card')), findsNothing);
+
+      // Visible when enabled in Appearance and lyrics exist.
+      await mount(
+        _sampleLyrics(synced: false),
+        settings: {SettingKeys.lyricsShareButton: 'true'},
       );
-      await tester.pumpAndSettle();
-    }
-
-    await mount(null);
-    expect(find.byKey(const ValueKey('lyrics.share-card')), findsNothing);
-
-    await mount(_sampleLyrics(synced: false));
-    expect(find.byKey(const ValueKey('lyrics.share-card')), findsOneWidget);
-    expect(tester.takeException(), isNull);
-  });
+      expect(find.byKey(const ValueKey('lyrics.share-card')), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
 }
 
-class _NullSetting extends SettingNotifier {
-  _NullSetting(super.key);
+class _StaticSetting extends SettingNotifier {
+  _StaticSetting(super.key, [this._values = const {}]);
+
+  final Map<String, String?> _values;
 
   @override
-  Future<String?> build() async => null;
+  Future<String?> build() async => _values[key];
 }
 
 class _ZeroPosition extends PositionController {

@@ -155,6 +155,12 @@ abstract final class SettingsStrings {
   static String get lyricsSourceBadge => L10n.arb.settingsLyricsSourceBadge;
   static String get lyricsSourceBadgeHint =>
       L10n.arb.settingsLyricsSourceBadgeHint;
+  static String get lyricsSingButton => L10n.arb.settingsLyricsSingButton;
+  static String get lyricsSingButtonHint =>
+      L10n.arb.settingsLyricsSingButtonHint;
+  static String get lyricsShareButton => L10n.arb.settingsLyricsShareButton;
+  static String get lyricsShareButtonHint =>
+      L10n.arb.settingsLyricsShareButtonHint;
   static String get lyricsOffsetBar => L10n.arb.settingsLyricsOffsetBar;
   static String get lyricsOffsetBarHint => L10n.arb.settingsLyricsOffsetBarHint;
   static String get rubyOff => L10n.arb.settingsRubyOff;

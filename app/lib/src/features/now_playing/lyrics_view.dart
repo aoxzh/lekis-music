@@ -65,6 +65,12 @@ class LyricsView extends ConsumerWidget {
     final showSourceBadge =
         ref.watch(settingProvider(SettingKeys.lyricsSourceBadge)).value ==
         'true';
+    final showSingButton =
+        ref.watch(settingProvider(SettingKeys.lyricsSingButton)).value ==
+        'true';
+    final showShareButton =
+        ref.watch(settingProvider(SettingKeys.lyricsShareButton)).value ==
+        'true';
     final showOffsetBar =
         ref.watch(settingProvider(SettingKeys.lyricsOffsetBar)).value == 'true';
     final aiTranslateEnabled =
@@ -185,6 +191,13 @@ class LyricsView extends ConsumerWidget {
     //
     // No floating edit button over the first lyric line any more: 编辑歌词
     // lives in the title row's “更多” menu (now_playing_library_actions).
+    final showToolbar =
+        (showSourceBadge && lyricsSource.isNotEmpty) ||
+        (hasLyrics &&
+            (showSingButton ||
+                showShareButton ||
+                aiTranslateEnabled ||
+                (synced && showOffsetBar)));
     return Stack(
       fit: StackFit.expand,
       children: [
@@ -196,7 +209,7 @@ class LyricsView extends ConsumerWidget {
               Stack(fit: StackFit.expand, children: [...previous, ?current]),
           child: body,
         ),
-        if ((showSourceBadge && lyricsSource.isNotEmpty) || hasLyrics)
+        if (showToolbar)
           Positioned(
             left: LekisSpacing.md,
             right: LekisSpacing.md,
@@ -210,6 +223,8 @@ class LyricsView extends ConsumerWidget {
               lyricsSource: lyricsSource,
               lyricsFormat: lyricsFormat,
               shareableLyrics: shareableLyrics,
+              showSingButton: showSingButton,
+              showShareButton: showShareButton,
               aiTranslateEnabled: aiTranslateEnabled,
               aiHasCached: aiTranslation != null,
               aiActive: aiActive,
@@ -233,6 +248,8 @@ class _LyricsToolbarOverlay extends ConsumerStatefulWidget {
     required this.lyricsSource,
     required this.lyricsFormat,
     required this.shareableLyrics,
+    required this.showSingButton,
+    required this.showShareButton,
     required this.aiTranslateEnabled,
     required this.aiHasCached,
     required this.aiActive,
@@ -247,6 +264,8 @@ class _LyricsToolbarOverlay extends ConsumerStatefulWidget {
   final String lyricsSource;
   final LyricsFormatDto? lyricsFormat;
   final ParsedLyrics? shareableLyrics;
+  final bool showSingButton;
+  final bool showShareButton;
   final bool aiTranslateEnabled;
   final bool aiHasCached;
   final bool aiActive;
@@ -264,6 +283,9 @@ class _LyricsToolbarOverlayState extends ConsumerState<_LyricsToolbarOverlay> {
   @override
   void didUpdateWidget(covariant _LyricsToolbarOverlay oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (!widget.showSingButton && _singBarOpen) {
+      _singBarOpen = false;
+    }
     if (oldWidget.showOffsetBar != widget.showOffsetBar) {
       _offsetBarOpen = widget.showOffsetBar;
       if (_offsetBarOpen) _singBarOpen = false;
@@ -286,11 +308,32 @@ class _LyricsToolbarOverlayState extends ConsumerState<_LyricsToolbarOverlay> {
 
   @override
   Widget build(BuildContext context) {
+    final actions = <Widget>[
+      if (widget.hasLyrics && widget.showSingButton)
+        _LyricsSingButton(expanded: _singBarOpen, onPressed: _toggleSingBar),
+      if (widget.hasLyrics && widget.showShareButton)
+        _LyricsShareButton(
+          trackId: widget.trackId,
+          lyrics: widget.shareableLyrics,
+        ),
+      if (widget.hasLyrics && widget.aiTranslateEnabled)
+        LyricsAiTranslateButton(
+          trackId: widget.trackId,
+          hasCached: widget.aiHasCached,
+          active: widget.aiActive,
+        ),
+      if (widget.hasLyrics && widget.synced && widget.showOffsetBar)
+        _LyricsOffsetToggleButton(
+          offsetMs: widget.offsetMs,
+          expanded: _offsetBarOpen,
+          onPressed: _toggleOffsetBar,
+        ),
+    ];
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (_singBarOpen && widget.hasLyrics) ...[
+        if (_singBarOpen && widget.hasLyrics && widget.showSingButton) ...[
           Align(
             alignment: AlignmentDirectional.centerEnd,
             child: ConstrainedBox(
@@ -300,7 +343,10 @@ class _LyricsToolbarOverlayState extends ConsumerState<_LyricsToolbarOverlay> {
           ),
           const SizedBox(height: LekisSpacing.xs),
         ],
-        if (_offsetBarOpen && widget.hasLyrics && widget.synced) ...[
+        if (_offsetBarOpen &&
+            widget.hasLyrics &&
+            widget.synced &&
+            widget.showOffsetBar) ...[
           Align(
             alignment: AlignmentDirectional.centerEnd,
             child: FittedBox(
@@ -323,48 +369,27 @@ class _LyricsToolbarOverlayState extends ConsumerState<_LyricsToolbarOverlay> {
                   format: widget.lyricsFormat,
                 ),
               ),
-            const SizedBox(width: LekisSpacing.xs),
-            Expanded(
-              child: Align(
-                alignment: AlignmentDirectional.centerEnd,
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
+            if (actions.isNotEmpty) ...[
+              const SizedBox(width: LekisSpacing.xs),
+              Expanded(
+                child: Align(
                   alignment: AlignmentDirectional.centerEnd,
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      if (widget.hasLyrics) ...[
-                        _LyricsSingButton(
-                          expanded: _singBarOpen,
-                          onPressed: _toggleSingBar,
-                        ),
-                        const SizedBox(width: LekisSpacing.xs),
-                        _LyricsShareButton(
-                          trackId: widget.trackId,
-                          lyrics: widget.shareableLyrics,
-                        ),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: AlignmentDirectional.centerEnd,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        for (var i = 0; i < actions.length; i++) ...[
+                          if (i > 0) const SizedBox(width: LekisSpacing.xs),
+                          actions[i],
+                        ],
                       ],
-                      if (widget.hasLyrics && widget.aiTranslateEnabled) ...[
-                        const SizedBox(width: LekisSpacing.xs),
-                        LyricsAiTranslateButton(
-                          trackId: widget.trackId,
-                          hasCached: widget.aiHasCached,
-                          active: widget.aiActive,
-                        ),
-                      ],
-                      if (widget.hasLyrics && widget.synced) ...[
-                        const SizedBox(width: LekisSpacing.xs),
-                        _LyricsOffsetToggleButton(
-                          offsetMs: widget.offsetMs,
-                          expanded: _offsetBarOpen,
-                          onPressed: _toggleOffsetBar,
-                        ),
-                      ],
-                    ],
+                    ),
                   ),
                 ),
               ),
-            ),
+            ],
           ],
         ),
       ],

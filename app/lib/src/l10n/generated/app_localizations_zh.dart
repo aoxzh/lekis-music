@@ -2343,6 +2343,20 @@ class AppLocalizationsZh extends AppLocalizations {
       '在歌词左下角显示来源和格式，例如「在线歌词 · LRC」，默认隐藏';
 
   @override
+  String get settingsLyricsSingButton => '显示伴奏跟唱按钮';
+
+  @override
+  String get settingsLyricsSingButtonHint =>
+      '在歌词右下角显示伴奏跟唱快捷按钮，默认隐藏；「更多 → 播放工具」里仍可调整';
+
+  @override
+  String get settingsLyricsShareButton => '显示分享歌词按钮';
+
+  @override
+  String get settingsLyricsShareButtonHint =>
+      '在歌词右下角显示分享歌词卡片快捷按钮，默认隐藏；「更多」菜单里仍可分享';
+
+  @override
   String get settingsLyricsOffsetBar => '显示歌词偏移快捷条';
 
   @override
@@ -10638,6 +10652,20 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   @override
   String get settingsLyricsSourceBadgeHint =>
       '在歌詞左下角顯示來源和格式，例如「線上歌詞 · LRC」，預設隱藏';
+
+  @override
+  String get settingsLyricsSingButton => '顯示伴奏跟唱按鈕';
+
+  @override
+  String get settingsLyricsSingButtonHint =>
+      '在歌詞右下角顯示伴奏跟唱快捷按鈕，預設隱藏；「更多 → 播放工具」裡仍可調整';
+
+  @override
+  String get settingsLyricsShareButton => '顯示分享歌詞按鈕';
+
+  @override
+  String get settingsLyricsShareButtonHint =>
+      '在歌詞右下角顯示分享歌詞卡片快捷按鈕，預設隱藏；「更多」選單裡仍可分享';
 
   @override
   String get settingsLyricsOffsetBar => '顯示歌詞偏移快捷條';

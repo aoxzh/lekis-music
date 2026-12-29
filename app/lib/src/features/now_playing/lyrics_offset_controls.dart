@@ -83,8 +83,9 @@ class _LyricsOffsetToggleButton extends StatelessWidget {
   }
 }
 
-/// Small always-available offset control over synced lyrics: nudge the
-/// timestamps without opening the lyrics editor.
+/// Opt-in offset control over synced lyrics (shown when
+/// [SettingKeys.lyricsOffsetBar] is enabled): nudge the timestamps without
+/// opening the lyrics editor.
 class _LyricsOffsetBar extends ConsumerWidget {
   const _LyricsOffsetBar({required this.trackId, required this.offsetMs});
 

@@ -51,11 +51,13 @@ class _ZeroPosition extends PositionController {
   int build() => 0;
 }
 
-class _NullSetting extends SettingNotifier {
-  _NullSetting(super.key);
+class _StaticSetting extends SettingNotifier {
+  _StaticSetting(super.key, [this._values = const {}]);
+
+  final Map<String, String?> _values;
 
   @override
-  Future<String?> build() async => null;
+  Future<String?> build() async => _values[key];
 }
 
 ParsedLyrics _sampleLyrics() => const ParsedLyrics(
@@ -162,8 +164,48 @@ void main() {
     },
   );
 
+  testWidgets('LyricsView hides Sing pill by default when setting is off', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(480, 720);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        key: UniqueKey(),
+        overrides: [
+          playerActionsProvider.overrideWith(
+            (ref) => _FakePlayerActions(
+              ref,
+              initialVocal: 0.0,
+              snapshot: _sharedSignalPath,
+            ),
+          ),
+          lyricsProvider(1).overrideWith((ref) async => _sampleLyrics()),
+          lyricsPrefetchProvider.overrideWith((ref) {}),
+          settingProvider.overrideWith2((k) => _StaticSetting(k)),
+          positionProvider.overrideWith(_ZeroPosition.new),
+          playbackProvider.overrideWith(_FakePlayback.new),
+        ],
+        child: LekisLocale(
+          locale: const Locale('en'),
+          child: MaterialApp(
+            theme: lekisDarkTheme(),
+            home: const Scaffold(body: LyricsView(trackId: 1)),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('lyrics.sing-button')), findsNothing);
+    expect(find.byKey(const ValueKey('lyrics.sing-bar')), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets(
-    'LyricsView Sing pill opens inline slider bar and toggles vocals cleanly',
+    'LyricsView Sing pill opens inline slider bar and toggles vocals cleanly when enabled',
     (tester) async {
       late _FakePlayerActions actions;
       for (final size in [const Size(320, 640), const Size(960, 720)]) {
@@ -185,7 +227,10 @@ void main() {
               }),
               lyricsProvider(1).overrideWith((ref) async => _sampleLyrics()),
               lyricsPrefetchProvider.overrideWith((ref) {}),
-              settingProvider.overrideWith2(_NullSetting.new),
+              settingProvider.overrideWith2(
+                (k) =>
+                    _StaticSetting(k, {SettingKeys.lyricsSingButton: 'true'}),
+              ),
               positionProvider.overrideWith(_ZeroPosition.new),
               playbackProvider.overrideWith(_FakePlayback.new),
             ],

@@ -2370,6 +2370,20 @@ class AppLocalizationsJa extends AppLocalizations {
       '歌詞の左下に取得元と形式（例：「オンライン · LRC」）を表示します（デフォルトでは非表示）';
 
   @override
+  String get settingsLyricsSingButton => 'シングボタンを表示';
+
+  @override
+  String get settingsLyricsSingButtonHint =>
+      '歌詞の右下にボーカル低減のショートカットを表示します（デフォルトでは非表示。「再生ツール」からも調整できます）';
+
+  @override
+  String get settingsLyricsShareButton => '歌詞共有ボタンを表示';
+
+  @override
+  String get settingsLyricsShareButtonHint =>
+      '歌詞の右下に歌詞カード共有のショートカットを表示します（デフォルトでは非表示。「その他」メニューからも共有できます）';
+
+  @override
   String get settingsLyricsOffsetBar => '歌詞オフセットバーを表示';
 
   @override

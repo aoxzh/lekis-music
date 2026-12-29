@@ -541,6 +541,10 @@ class _LyricsSection extends ConsumerWidget {
     final sourceBadge = ref.watch(
       settingProvider(SettingKeys.lyricsSourceBadge),
     );
+    final singButton = ref.watch(settingProvider(SettingKeys.lyricsSingButton));
+    final shareButton = ref.watch(
+      settingProvider(SettingKeys.lyricsShareButton),
+    );
     final offsetBar = ref.watch(settingProvider(SettingKeys.lyricsOffsetBar));
     final scale =
         fontScale.value == '0.85' ||
@@ -643,6 +647,32 @@ class _LyricsSection extends ConsumerWidget {
             context,
             () => ref
                 .read(settingProvider(SettingKeys.lyricsSourceBadge).notifier)
+                .set(on ? 'true' : 'false'),
+          ),
+        ),
+        SettingsSwitchTile(
+          key: const ValueKey('lyrics.sing-button'),
+          icon: Icons.mic_none_rounded,
+          title: SettingsStrings.lyricsSingButton,
+          subtitle: SettingsStrings.lyricsSingButtonHint,
+          value: singButton.value == 'true',
+          onChanged: (on) => settingsGuard(
+            context,
+            () => ref
+                .read(settingProvider(SettingKeys.lyricsSingButton).notifier)
+                .set(on ? 'true' : 'false'),
+          ),
+        ),
+        SettingsSwitchTile(
+          key: const ValueKey('lyrics.share-button'),
+          icon: Icons.ios_share_rounded,
+          title: SettingsStrings.lyricsShareButton,
+          subtitle: SettingsStrings.lyricsShareButtonHint,
+          value: shareButton.value == 'true',
+          onChanged: (on) => settingsGuard(
+            context,
+            () => ref
+                .read(settingProvider(SettingKeys.lyricsShareButton).notifier)
                 .set(on ? 'true' : 'false'),
           ),
         ),

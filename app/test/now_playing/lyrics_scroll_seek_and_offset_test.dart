@@ -233,7 +233,60 @@ void main() {
 
   group('LyricsView instant ±0.5s offset toggle', () {
     testWidgets(
-      'exposes toggle on synced lyrics even when setting is off and adjusts offset',
+      'hides offset toggle, bar, sing, and share buttons by default when disabled',
+      (tester) async {
+        tester.view.physicalSize = const Size(480, 760);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+
+        for (final settingValues in [
+          const <String, String?>{},
+          const <String, String?>{SettingKeys.lyricsOffsetBar: 'false'},
+        ]) {
+          final container = ProviderContainer(
+            overrides: [
+              playbackProvider.overrideWith(_FakePlayback.new),
+              positionProvider.overrideWith(() => _FakePosition(5000)),
+              lyricsProvider.overrideWith(
+                (ref, id) async => _longSyncedLyrics(),
+              ),
+              lyricsStyleProvider.overrideWithValue(LyricsStyle.classic),
+              settingProvider.overrideWith2(
+                (k) => _StaticSetting(k, settingValues),
+              ),
+            ],
+          );
+          addTearDown(container.dispose);
+
+          await tester.pumpWidget(
+            UncontrolledProviderScope(
+              container: container,
+              child: MaterialApp(
+                theme: lekisDarkTheme(),
+                home: const Scaffold(body: LyricsView(trackId: 7)),
+              ),
+            ),
+          );
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 300));
+
+          expect(
+            find.byKey(const ValueKey('lyrics.offset-toggle')),
+            findsNothing,
+          );
+          expect(find.byKey(const ValueKey('lyrics.offset-bar')), findsNothing);
+          expect(
+            find.byKey(const ValueKey('lyrics.sing-button')),
+            findsNothing,
+          );
+          expect(find.byKey(const ValueKey('lyrics.share-card')), findsNothing);
+          expect(tester.takeException(), isNull);
+        }
+      },
+    );
+
+    testWidgets(
+      'shows toggle and bar when lyricsOffsetBar is enabled and adjusts offset',
       (tester) async {
         tester.view.physicalSize = const Size(480, 760);
         tester.view.devicePixelRatio = 1;
@@ -251,7 +304,7 @@ void main() {
             ),
             lyricsStyleProvider.overrideWithValue(LyricsStyle.classic),
             settingProvider.overrideWith2(
-              (k) => _StaticSetting(k, {SettingKeys.lyricsOffsetBar: 'false'}),
+              (k) => _StaticSetting(k, {SettingKeys.lyricsOffsetBar: 'true'}),
             ),
             lyricsOffsetSetterProvider.overrideWithValue((
               trackId,
@@ -276,17 +329,12 @@ void main() {
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 300));
 
-        // Toggle pill is always present; offset bar starts collapsed.
+        // When enabled in Appearance, both toggle pill and inline bar appear.
         expect(
           find.byKey(const ValueKey('lyrics.offset-toggle')),
           findsOneWidget,
         );
         expect(find.text('±0.5s'), findsOneWidget);
-        expect(find.byKey(const ValueKey('lyrics.offset-bar')), findsNothing);
-
-        // Open the inline offset bar on demand.
-        await tester.tap(find.byKey(const ValueKey('lyrics.offset-toggle')));
-        await tester.pump();
         expect(find.byKey(const ValueKey('lyrics.offset-bar')), findsOneWidget);
 
         // Earlier (+500ms), then reset (0ms).
@@ -307,10 +355,14 @@ void main() {
         await tester.pump(const Duration(milliseconds: 50));
         expect(recordedOffsets.last, (7, -500));
 
-        // Collapse again via toggle pill.
+        // Collapse and re-open via toggle pill.
         await tester.tap(find.byKey(const ValueKey('lyrics.offset-toggle')));
         await tester.pump();
         expect(find.byKey(const ValueKey('lyrics.offset-bar')), findsNothing);
+
+        await tester.tap(find.byKey(const ValueKey('lyrics.offset-toggle')));
+        await tester.pump();
+        expect(find.byKey(const ValueKey('lyrics.offset-bar')), findsOneWidget);
         expect(tester.takeException(), isNull);
       },
     );

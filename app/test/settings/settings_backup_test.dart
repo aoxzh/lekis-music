@@ -19,6 +19,11 @@ void main() {
       expect(settingsBackupKeys, contains(SettingKeys.autoPlayOnStartup));
       expect(settingsBackupKeys, contains(SettingKeys.fontScale));
       expect(settingsBackupKeys, contains(SettingKeys.listDensity));
+      expect(settingsBackupKeys, contains(SettingKeys.lyricsDialButton));
+      expect(settingsBackupKeys, contains(SettingKeys.lyricsSourceBadge));
+      expect(settingsBackupKeys, contains(SettingKeys.lyricsSingButton));
+      expect(settingsBackupKeys, contains(SettingKeys.lyricsShareButton));
+      expect(settingsBackupKeys, contains(SettingKeys.lyricsOffsetBar));
     },
   );
 
