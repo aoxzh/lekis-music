@@ -65,8 +65,25 @@ class _FakeActions extends PlayerActions {
   void moveQueueItem(int from, int to) => moved.add((from, to));
 }
 
+PagedList<TrackRowDto> _pagedQueue(
+  List<TrackRowDto> items, {
+  Future<List<TrackRowDto>> Function(int offset, int limit)? fetch,
+  int initialPage = 0,
+}) => PagedList<TrackRowDto>(
+  fetch:
+      fetch ??
+      (offset, limit) async {
+        if (offset >= items.length) return const [];
+        final end = (offset + limit).clamp(0, items.length);
+        return items.sublist(offset, end);
+      },
+  pageSize: 100,
+  initialTotal: items.length,
+  initialPage: initialPage,
+);
+
 void main() {
-  testWidgets('remove from a refreshing preview uses the visible occurrence', (
+  testWidgets('remove from a refreshing list uses the visible occurrence', (
     tester,
   ) async {
     final queue = [for (var index = 0; index < 12; index++) _row(index)];
@@ -79,11 +96,25 @@ void main() {
     final container = ProviderContainer(
       overrides: [
         playbackProvider.overrideWith(() => playback),
-        queuePreviewProvider.overrideWith((ref) async {
+        queueListProvider.overrideWith((ref) {
           final version = ref.watch(
             playbackProvider.select((s) => s.queueVersion),
           );
-          return version == 0 ? queue.skip(4).toList() : refresh.future;
+          final list = _pagedQueue(
+            queue,
+            fetch: (offset, limit) => version == 0
+                ? Future.value(
+                    offset >= queue.length
+                        ? const []
+                        : queue.sublist(
+                            offset,
+                            (offset + limit).clamp(0, queue.length),
+                          ),
+                  )
+                : refresh.future,
+          );
+          ref.onDispose(list.dispose);
+          return list;
         }),
         queueRemoveCommandProvider.overrideWith((ref) => queue.removeAt),
         trackArtworkProvider.overrideWith((ref, id) async => null),
@@ -121,21 +152,24 @@ void main() {
     await remove(find.text('曲目 6'));
     expect(queue, expected);
     expect(find.text('队列已变化，请重新选择曲目'), findsOneWidget);
-    refresh.complete(queue.skip(3).toList());
+    refresh.complete(List.of(queue));
     await tester.pumpAndSettle();
   });
 
-  testWidgets('move to next uses the selected occurrence in the preview', (
+  testWidgets('move to next uses the selected occurrence in the full queue', (
     tester,
   ) async {
-    final playback = _FakePlayback(5, 20);
+    final rows = [for (var i = 0; i < 20; i++) i == 7 ? _row(5) : _row(i)];
+    final playback = _FakePlayback(5, rows.length);
     late _FakeActions actions;
     final container = ProviderContainer(
       overrides: [
         playbackProvider.overrideWith(() => playback),
-        queuePreviewProvider.overrideWith(
-          (ref) async => [_row(4), _row(5), _row(6), _row(5), _row(8)],
-        ),
+        queueListProvider.overrideWith((ref) {
+          final list = _pagedQueue(rows);
+          ref.onDispose(list.dispose);
+          return list;
+        }),
         playerActionsProvider.overrideWith(
           (ref) => actions = _FakeActions(ref),
         ),
@@ -154,26 +188,31 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    Future<void> openMenu(int row) async {
-      await tester.tap(find.byTooltip('队列操作').at(row));
+    Future<void> openMenuFor(Finder title) async {
+      final row = find.ancestor(of: title, matching: find.byType(ListTile));
+      await tester.tap(
+        find.descendant(of: row, matching: find.byTooltip('队列操作')),
+      );
       await tester.pumpAndSettle();
     }
 
-    for (final row in [1, 2]) {
-      await openMenu(row);
+    // Current track (5) and already-next track (6) omit "Move to next".
+    for (final title in [find.text('曲目 5').first, find.text('曲目 6')]) {
+      await openMenuFor(title);
       expect(find.text('移到下一首'), findsNothing);
       tester.state<NavigatorState>(find.byType(Navigator)).pop();
       await tester.pumpAndSettle();
     }
 
-    await openMenu(3);
+    // Second occurrence of track 5 is at index 7 -> move to index 6.
+    await openMenuFor(find.text('曲目 5').last);
     await tester.tap(find.text('移到下一首'));
     await tester.pumpAndSettle();
     expect(actions.moved, [(7, 6)]);
     expect(actions.played, isEmpty);
     expect(actions.removed, isEmpty);
 
-    await openMenu(4);
+    await openMenuFor(find.text('曲目 8'));
     playback.queueEdited();
     await tester.pump();
     await tester.tap(find.text('移到下一首'));
@@ -182,57 +221,60 @@ void main() {
     expect(find.text('队列已变化，请重新选择曲目'), findsOneWidget);
   });
 
-  testWidgets(
-    'QueueList maps tap and remove through queuePreviewStart offset',
-    (tester) async {
-      // Queue has 20 tracks, playing index 5 -> preview window starts at 4.
-      const currentIndex = 5;
-      const start = 4;
-      expect(queuePreviewStart(20, currentIndex), start);
+  testWidgets('QueueList maps tap and remove directly to full queue indices', (
+    tester,
+  ) async {
+    const currentIndex = 5;
+    final rows = [for (var i = 0; i < 20; i++) _row(i)];
 
-      late _FakeActions actions;
-      final container = ProviderContainer(
-        overrides: [
-          playbackProvider.overrideWith(() => _FakePlayback(currentIndex, 20)),
-          queuePreviewProvider.overrideWith(
-            (ref) async => [for (var i = 0; i < 4; i++) _row(start + i)],
-          ),
-          playerActionsProvider.overrideWith(
-            (ref) => actions = _FakeActions(ref),
-          ),
-          queueRemoveCommandProvider.overrideWith(
-            (ref) => actions.removeQueueAt,
-          ),
-          trackArtworkProvider.overrideWith((ref, trackId) async => null),
-        ],
-      );
-      addTearDown(container.dispose);
-
-      await tester.pumpWidget(
-        UncontrolledProviderScope(
-          container: container,
-          child: MaterialApp(
-            theme: lekisDarkTheme(),
-            home: const Scaffold(body: QueueList()),
-          ),
+    late _FakeActions actions;
+    final container = ProviderContainer(
+      overrides: [
+        playbackProvider.overrideWith(() => _FakePlayback(currentIndex, 20)),
+        queueListProvider.overrideWith((ref) {
+          final list = _pagedQueue(rows);
+          ref.onDispose(list.dispose);
+          return list;
+        }),
+        playerActionsProvider.overrideWith(
+          (ref) => actions = _FakeActions(ref),
         ),
-      );
-      await tester.pumpAndSettle();
+        queueRemoveCommandProvider.overrideWith((ref) => actions.removeQueueAt),
+        trackArtworkProvider.overrideWith((ref, trackId) async => null),
+      ],
+    );
+    addTearDown(container.dispose);
 
-      // Tap the third visible item -> actual queue index 4 + 2 = 6.
-      await tester.tap(find.text('曲目 6'));
-      await tester.pump();
-      expect(actions.played, [6]);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          theme: lekisDarkTheme(),
+          home: const Scaffold(body: QueueList()),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
 
-      // Remove the second visible item via its overflow menu -> actual index 5.
-      await tester.tap(find.byTooltip('队列操作').at(1));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('从队列移除'));
-      await tester.pumpAndSettle();
-      expect(actions.removed, [5]);
+    // Tap track 6 -> actual queue index 6.
+    await tester.tap(find.text('曲目 6'));
+    await tester.pump();
+    expect(actions.played, [6]);
 
-      // Drag handles are present for touch reordering.
-      expect(find.byIcon(Icons.drag_handle_rounded), findsNWidgets(4));
-    },
-  );
+    // Remove track 5 via its overflow menu -> actual index 5.
+    final row5 = find.ancestor(
+      of: find.text('曲目 5'),
+      matching: find.byType(ListTile),
+    );
+    await tester.tap(
+      find.descendant(of: row5, matching: find.byTooltip('队列操作')),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('从队列移除'));
+    await tester.pumpAndSettle();
+    expect(actions.removed, [5]);
+
+    // Drag handles are present for touch reordering.
+    expect(find.byIcon(Icons.drag_handle_rounded), findsWidgets);
+  });
 }

@@ -172,6 +172,7 @@ Widget _harness({
   );
   final effectiveLocale = locale ?? const Locale('en');
   return ProviderScope(
+    key: UniqueKey(),
     overrides: [
       localFileGatewayProvider.overrideWithValue(gateway),
       playbackProvider.overrideWith(() => _StubPlayback(playback)),

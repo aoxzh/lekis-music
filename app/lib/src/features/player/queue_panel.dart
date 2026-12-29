@@ -141,9 +141,9 @@ class _QueuePanelState extends ConsumerState<QueuePanel>
     if (shown != null && latest.isInitialLoading) return shown;
     if (shown != null && latest.error == null) {
       _motion.listChanged(
-        old: (i) => shown.itemAt(i)?.id,
+        old: (i) => shown.peekAt(i)?.id,
         oldLength: shown.itemCount,
-        now: (i) => latest.itemAt(i)?.id,
+        now: (i) => latest.peekAt(i)?.id,
         nowLength: latest.itemCount,
         animate: !lekisReduceMotion(context),
       );

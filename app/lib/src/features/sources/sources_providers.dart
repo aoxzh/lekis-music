@@ -45,6 +45,7 @@ final sourceScanHistoryProvider = FutureProvider<Map<int, SourceInfoDto>>((
     final event = next.value;
     final refresh = switch (event) {
       CoreEventDto_ScanFinished() => true,
+      CoreEventDto_ScanFailed() => true,
       CoreEventDto_SourceReachability(:final reachable) => !reachable,
       CoreEventDto_LibraryChanged(:final scope) =>
         scope == LibraryScopeDto.sources,
@@ -290,6 +291,21 @@ class SourceRuntimeNotifier extends Notifier<Map<int, SourceRuntime>> {
       ),
     );
   }
+
+  /// Failsafe: clears stale `scanning` state if the backend no longer tracks an
+  /// active scan for [id] (e.g. after a missed terminal event).
+  void markScanStopped(int id) {
+    final before = _get(id);
+    if (!before.scanning) return;
+    _put(
+      id,
+      before.copyWith(
+        scanning: false,
+        clearPhase: true,
+        clearScanStartedAt: true,
+      ),
+    );
+  }
 }
 
 /// 添加音源的结果。`scanError` 非空表示音源已保存，但第一次扫描没能开始；
@@ -404,7 +420,13 @@ class SourceActions {
   }
 
   /// 停止一个正在进行的音源扫描。
-  bool cancelScan(int id) => core.cancelScan(sourceId: id);
+  bool cancelScan(int id) {
+    final stopped = core.cancelScan(sourceId: id);
+    if (!stopped) {
+      _ref.read(sourceRuntimeProvider.notifier).markScanStopped(id);
+    }
+    return stopped;
+  }
 
   /// 浏览已保存文件系统音源下的目录（含子文件夹与音频文件，附带已入库标记）。
   Future<SourceListingDto> browseSaved(int sourceId, String path) =>

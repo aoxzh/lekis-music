@@ -444,10 +444,17 @@ final queuePreviewProvider = FutureProvider.autoDispose<List<TrackRowDto>>((
 final queueListProvider = Provider.autoDispose<PagedList<TrackRowDto>>((ref) {
   ref.watch(playbackProvider.select((s) => s.queueVersion));
   final length = ref.watch(playbackProvider.select((s) => s.queueLength));
+  final currentIndex = ref.read(playbackProvider).queueIndex ?? 0;
+  const pageSize = 100;
+  final initialPage = length > 0
+      ? (currentIndex.clamp(0, length - 1)) ~/ pageSize
+      : 0;
   final list = PagedList<TrackRowDto>(
     fetch: (offset, limit) => core.queueItems(offset: offset, limit: limit),
-    pageSize: 100,
+    pageSize: pageSize,
     count: () async => length,
+    initialTotal: length,
+    initialPage: initialPage,
   );
   ref.onDispose(list.dispose);
   return list;

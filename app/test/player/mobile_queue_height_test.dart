@@ -1,8 +1,6 @@
 // Widget tests for GitHub Issue #24: Mobile queue sheet spans the entire
 // usable screen height, preserves scroll position, and supports dismissal.
 
-import 'dart:async';
-
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lekis/src/bridge/dto.dart';
@@ -99,12 +97,8 @@ void main() {
   ProviderContainer makeContainer({
     int currentIndex = 5,
     int queueLength = 30,
+    bool useMockApi = false,
   }) {
-    final start = queuePreviewStart(queueLength, currentIndex);
-    final rows = [
-      for (var i = 0; i < (queueLength - start).clamp(0, 30); i++)
-        _track(start + i),
-    ];
     return ProviderContainer(
       overrides: [
         playbackProvider.overrideWith(
@@ -117,7 +111,24 @@ void main() {
             ),
           ),
         ),
-        queuePreviewProvider.overrideWith((ref) async => rows),
+        if (!useMockApi)
+          queueListProvider.overrideWith((ref) {
+            final list = PagedList<TrackRowDto>(
+              fetch: (offset, limit) async {
+                if (offset >= queueLength) return const [];
+                final end = (offset + limit).clamp(0, queueLength);
+                return [for (var i = offset; i < end; i++) _track(i)];
+              },
+              pageSize: 100,
+              count: () async => queueLength,
+              initialTotal: queueLength,
+              initialPage: queueLength > 0
+                  ? (currentIndex.clamp(0, queueLength - 1)) ~/ 100
+                  : 0,
+            );
+            ref.onDispose(list.dispose);
+            return list;
+          }),
         queueHistoryProvider.overrideWith((ref) async => const []),
         autoplayEnabledProvider.overrideWith(_TestAutoplay.new),
         playerActionsProvider.overrideWith(_NoopActions.new),
@@ -361,7 +372,7 @@ void main() {
   );
 
   testWidgets(
-    'mobile queue loads earlier and more tracks beyond 30-track cap',
+    'swiping down from mid-queue scrolls smoothly toward track 0 without jumping lower (#30)',
     (tester) async {
       tester.view.devicePixelRatio = 1;
       tester.view.physicalSize = const Size(390, 844);
@@ -370,46 +381,11 @@ void main() {
       RustLib.initMock(api: _QueueItemsApi(80));
       addTearDown(RustLib.dispose);
 
-      final container = makeContainer(currentIndex: 20, queueLength: 80);
-      addTearDown(container.dispose);
-
-      await tester.pumpWidget(host(container));
-      await tester.pumpAndSettle();
-
-      await tester.tap(find.text('Open Queue'));
-      await tester.pumpAndSettle();
-
-      final loadEarlier = find.byKey(
-        const ValueKey('mobile-queue.load-earlier'),
+      final container = makeContainer(
+        currentIndex: 20,
+        queueLength: 80,
+        useMockApi: true,
       );
-      final loadMore = find.byKey(const ValueKey('mobile-queue.load-more'));
-      expect(loadEarlier, findsOneWidget);
-      expect(loadMore, findsOneWidget);
-
-      await tester.tap(loadEarlier);
-      await tester.pumpAndSettle();
-      // Queue started at 19 (20 - 1), prepended 19 rows -> now starts at 0.
-      expect(loadEarlier, findsNothing);
-
-      await tester.tap(loadMore);
-      await tester.pumpAndSettle();
-      // Queue had 19..48 (30), loaded 30 more (49..78) -> 1 track left (79).
-      expect(find.textContaining('Load more (1)'), findsOneWidget);
-      expect(tester.takeException(), isNull);
-    },
-  );
-
-  testWidgets(
-    'mobile queue shows total count and auto-loads more tracks when scrolling near end',
-    (tester) async {
-      tester.view.devicePixelRatio = 1;
-      tester.view.physicalSize = const Size(390, 844);
-      addTearDown(tester.view.reset);
-
-      RustLib.initMock(api: _QueueItemsApi(80));
-      addTearDown(RustLib.dispose);
-
-      final container = makeContainer(currentIndex: 0, queueLength: 80);
       addTearDown(container.dispose);
 
       await tester.pumpWidget(host(container));
@@ -418,88 +394,86 @@ void main() {
       await tester.tap(find.text('Open Queue'));
       await tester.pumpAndSettle();
 
-      // Header displays the full queue length, not just the 30-track preview window.
-      expect(find.text('80 tracks'), findsOneWidget);
-      expect(find.textContaining('Load more (50)'), findsOneWidget);
-
-      final scrollable = find
-          .descendant(
-            of: find.byKey(const PageStorageKey<String>('mobile-queue.list')),
-            matching: find.byType(Scrollable),
-          )
-          .first;
-      // Scroll near the end of the initial 30-track window to trigger auto-loading.
-      await tester.drag(scrollable, const Offset(0, -2500));
-      await tester.pumpAndSettle();
-
-      expect(find.textContaining('Load more (20)'), findsOneWidget);
-      expect(tester.takeException(), isNull);
-    },
-  );
-
-  testWidgets(
-    'tail-of-queue position loads full 30-row window and auto-loads earlier on fling/overscroll',
-    (tester) async {
-      tester.view.devicePixelRatio = 1;
-      tester.view.physicalSize = const Size(390, 844);
-      addTearDown(tester.view.reset);
-
-      // Tail clamp keeps a full 30-track window for queues > 30 while keeping
-      // smaller queues anchored at currentIndex - 1.
-      expect(queuePreviewStart(20, 5), 4);
-      expect(queuePreviewStart(80, 79), 50);
-      expect(queuePreviewStart(879, 878), 849);
-
-      RustLib.initMock(api: _QueueItemsApi(80));
-      addTearDown(RustLib.dispose);
-
-      final container = makeContainer(currentIndex: 79, queueLength: 80);
-      addTearDown(container.dispose);
-
-      await tester.pumpWidget(host(container));
-      await tester.pumpAndSettle();
-
-      await tester.tap(find.text('Open Queue'));
-      await tester.pumpAndSettle();
-
-      // Starts at 50..79 (full 30-row window) with current Track 79 visible.
-      expect(find.text('Queue Track 79'), findsOneWidget);
-      expect(find.textContaining('Load earlier (50)'), findsOneWidget);
-      expect(
-        find.byKey(const ValueKey('mobile-queue.load-more')),
-        findsNothing,
-      );
-
-      final scrollable = find
-          .descendant(
-            of: find.byKey(const PageStorageKey<String>('mobile-queue.list')),
-            matching: find.byType(Scrollable),
-          )
-          .first;
-      // Fling upward to the top (ballistic momentum with dragDetails == null)
-      // to auto-load an earlier 30-track chunk.
-      await tester.fling(scrollable, const Offset(0, 3000), 2500);
-      await tester.pumpAndSettle();
-
-      expect(find.textContaining('Load earlier (20)'), findsOneWidget);
-
-      // Pull down at pixels == 0 (ClampingScrollPhysics OverscrollNotification)
-      // to auto-load the remaining 20 earlier tracks down to index 0.
-      await tester.drag(scrollable, const Offset(0, 4000));
-      await tester.pumpAndSettle();
-      await tester.drag(scrollable, const Offset(0, 400));
-      await tester.pumpAndSettle();
-
+      // Continuous full-queue list: no Load earlier / Load more buttons.
       expect(
         find.byKey(const ValueKey('mobile-queue.load-earlier')),
         findsNothing,
       );
+      expect(
+        find.byKey(const ValueKey('mobile-queue.load-more')),
+        findsNothing,
+      );
+      expect(find.text('Queue Track 20'), findsOneWidget);
+
+      final scrollable = find
+          .descendant(
+            of: find.byKey(const PageStorageKey<String>('mobile-queue.list')),
+            matching: find.byType(Scrollable),
+          )
+          .first;
+      final state = tester.state<ScrollableState>(scrollable);
+      final initialOffset = state.position.pixels;
+      expect(initialOffset, greaterThan(0));
+
+      // Swiping down (positive dy) must scroll strictly upward toward Track 0,
+      // never jumping lower below the current track.
+      await tester.drag(scrollable, const Offset(0, 400));
+      await tester.pumpAndSettle();
+      expect(state.position.pixels, lessThan(initialOffset));
+
+      await tester.fling(scrollable, const Offset(0, 3000), 2500);
+      await tester.pumpAndSettle();
+      expect(state.position.pixels, equals(0));
+      expect(find.text('Queue Track 0'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );
 
   testWidgets(
-    'continuous downward scrolling seamlessly pages past 30, 60, and 90 tracks in an 879-track queue',
+    'tail-of-queue position opens on current track and scrolls cleanly to beginning',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(390, 844);
+      addTearDown(tester.view.reset);
+
+      RustLib.initMock(api: _QueueItemsApi(250));
+      addTearDown(RustLib.dispose);
+
+      final container = makeContainer(
+        currentIndex: 249,
+        queueLength: 250,
+        useMockApi: true,
+      );
+      addTearDown(container.dispose);
+
+      await tester.pumpWidget(host(container));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Open Queue'));
+      await tester.pumpAndSettle();
+
+      // Opens directly at page 2 (tracks 200..249) with Track 249 in view.
+      expect(find.text('250 tracks'), findsOneWidget);
+      expect(find.text('Queue Track 249'), findsOneWidget);
+
+      final scrollable = find
+          .descendant(
+            of: find.byKey(const PageStorageKey<String>('mobile-queue.list')),
+            matching: find.byType(Scrollable),
+          )
+          .first;
+      // Scroll smoothly up past the page boundary into page 1.
+      final state = tester.state<ScrollableState>(scrollable);
+      final beforeOffset = state.position.pixels;
+      await tester.drag(scrollable, const Offset(0, 2000));
+      await tester.pumpAndSettle();
+      expect(state.position.pixels, lessThan(beforeOffset));
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'continuous downward scrolling seamlessly pages through an 879-track queue',
     (tester) async {
       tester.view.devicePixelRatio = 1;
       tester.view.physicalSize = const Size(390, 844);
@@ -508,7 +482,11 @@ void main() {
       RustLib.initMock(api: _QueueItemsApi(879));
       addTearDown(RustLib.dispose);
 
-      final container = makeContainer(currentIndex: 0, queueLength: 879);
+      final container = makeContainer(
+        currentIndex: 0,
+        queueLength: 879,
+        useMockApi: true,
+      );
       addTearDown(container.dispose);
 
       await tester.pumpWidget(host(container));
@@ -518,7 +496,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('879 tracks'), findsOneWidget);
-      expect(find.textContaining('Load more (849)'), findsOneWidget);
+      expect(find.text('Queue Track 0'), findsOneWidget);
 
       final scrollable = find
           .descendant(
@@ -526,22 +504,18 @@ void main() {
             matching: find.byType(Scrollable),
           )
           .first;
-      // Drag through multiple chunks sequentially; each scroll past the end
-      // auto-loads another 30-track page without capping.
-      for (var step = 0; step < 3; step++) {
-        await tester.drag(scrollable, const Offset(0, -2400));
-        await tester.pumpAndSettle();
-      }
-      // Initial 30 + at least 3 auto-loaded chunks = >= 120 tracks loaded.
-      expect(find.textContaining('Load more (849)'), findsNothing);
-      expect(find.textContaining('Load more (819)'), findsNothing);
-      expect(find.textContaining('Load more (789)'), findsNothing);
+      final state = tester.state<ScrollableState>(scrollable);
+      // Jump straight to the very end of the 879-track queue (page 8).
+      state.position.jumpTo(state.position.maxScrollExtent);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Queue Track 878'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );
 
   testWidgets(
-    'drag-reorder past 30 tracks keeps optimistic order instead of snapping back',
+    'drag-reorder keeps optimistic order in place until core acknowledges',
     (tester) async {
       tester.view.devicePixelRatio = 1;
       tester.view.physicalSize = const Size(390, 844);
@@ -551,8 +525,6 @@ void main() {
       addTearDown(RustLib.dispose);
 
       late _NoopActions spyActions;
-      final start = queuePreviewStart(80, 0);
-      final initialRows = [for (var i = 0; i < 30; i++) _track(start + i)];
       final container = ProviderContainer(
         overrides: [
           playbackProvider.overrideWith(
@@ -565,7 +537,6 @@ void main() {
               ),
             ),
           ),
-          queuePreviewProvider.overrideWith((ref) async => initialRows),
           queueHistoryProvider.overrideWith((ref) async => const []),
           autoplayEnabledProvider.overrideWith(_TestAutoplay.new),
           playerActionsProvider.overrideWith(
@@ -582,13 +553,8 @@ void main() {
       await tester.tap(find.text('Open Queue'));
       await tester.pumpAndSettle();
 
-      // Load a second page (tracks 30..59) so _appended is non-empty.
-      await tester.tap(find.byKey(const ValueKey('mobile-queue.load-more')));
-      await tester.pumpAndSettle();
-      expect(find.textContaining('Load more (20)'), findsOneWidget);
-
-      // Reorder item 2 -> 0 while _appended is populated: optimistic state must
-      // persist on screen until the core acknowledges the edit.
+      // Reorder item 2 -> 0: optimistic overlay must stay in place until the
+      // core acknowledges the edit.
       final list = tester.widget<ReorderableListView>(
         find.byType(ReorderableListView),
       );
@@ -601,26 +567,24 @@ void main() {
       expect(
         topOfMoved,
         lessThan(topOfFirst),
-        reason:
-            'optimistic reorder must stay in place when >30 rows are loaded',
+        reason: 'optimistic reorder must stay in place until acknowledged',
       );
       expect(tester.takeException(), isNull);
     },
   );
 
   testWidgets(
-    'previewStart shift and reload never duplicate rows or shift actualIndex',
+    'jump-to-current scrolls straight back to playing track across pages',
     (tester) async {
       tester.view.devicePixelRatio = 1;
       tester.view.physicalSize = const Size(390, 844);
       addTearDown(tester.view.reset);
 
-      RustLib.initMock(api: _QueueItemsApi(80));
+      RustLib.initMock(api: _QueueItemsApi(260));
       addTearDown(RustLib.dispose);
 
       late _TestPlayback playback;
       late _NoopActions spyActions;
-      Completer<List<TrackRowDto>>? pendingShift;
 
       final container = ProviderContainer(
         overrides: [
@@ -629,27 +593,11 @@ void main() {
               const PlaybackUiState(
                 state: PlaybackStateDto.playing,
                 trackId: 1,
-                queueLength: 80,
+                queueLength: 260,
                 queueIndex: 0,
               ),
             ),
           ),
-          queuePreviewProvider.overrideWith((ref) async {
-            ref.watch(playbackProvider.select((s) => s.queueVersion));
-            final idx = ref.watch(playbackProvider.select((s) => s.queueIndex));
-            final len = ref.watch(
-              playbackProvider.select((s) => s.queueLength),
-            );
-            final start = queuePreviewStart(len, idx);
-            final pending = pendingShift;
-            if (start == 39 && pending != null) {
-              return pending.future;
-            }
-            return [
-              for (var i = 0; i < (len - start).clamp(0, 30); i++)
-                _track(start + i),
-            ];
-          }),
           queueHistoryProvider.overrideWith((ref) async => const []),
           autoplayEnabledProvider.overrideWith(_TestAutoplay.new),
           playerActionsProvider.overrideWith(
@@ -665,37 +613,23 @@ void main() {
 
       await tester.tap(find.text('Open Queue'));
       await tester.pumpAndSettle();
+      expect(find.text('Queue Track 0'), findsOneWidget);
 
-      // Append tracks 30..59 while at index 0.
-      await tester.tap(find.byKey(const ValueKey('mobile-queue.load-more')));
-      await tester.pumpAndSettle();
-      expect(find.textContaining('Load more (20)'), findsOneWidget);
-
-      // Jump to track 40 (previewStart shifts from 0 -> 39) while keeping the
-      // new preview load suspended: Load more must be disabled while reloading
-      // so stale rows cannot trigger overlapping fetches.
-      pendingShift = Completer<List<TrackRowDto>>();
-      playback.jumpTo(40, bumpVersion: false);
+      // Advance playback to track 150 and tap Jump to Now Playing.
+      playback.jumpTo(150, bumpVersion: false);
       await tester.pump();
 
-      final loadMoreDuringReload = tester.widget<TextButton>(
-        find.byKey(const ValueKey('mobile-queue.load-more')),
+      await tester.tap(
+        find.byKey(const ValueKey('queue-view.jump-to-current')),
       );
-      expect(loadMoreDuringReload.onPressed, isNull);
-
-      // Complete the shifted preview [39..68]: stale _appended [30..59] must
-      // be cleared (no duplicate Track 40, remaining tail is 80 - 69 = 11).
-      pendingShift.complete([for (var i = 39; i < 69; i++) _track(i)]);
       await tester.pumpAndSettle();
 
-      expect(find.text('Queue Track 40'), findsOneWidget);
-      expect(find.textContaining('Load earlier (39)'), findsOneWidget);
-      expect(find.textContaining('Load more (11)'), findsOneWidget);
+      expect(find.text('Queue Track 150'), findsOneWidget);
 
-      // Tapping Queue Track 41 maps cleanly to actualIndex 41.
-      await tester.tap(find.text('Queue Track 41'));
+      // Tapping Queue Track 151 maps directly to actualIndex 151.
+      await tester.tap(find.text('Queue Track 151'));
       await tester.pump();
-      expect(spyActions.played, [41]);
+      expect(spyActions.played, [151]);
       expect(tester.takeException(), isNull);
     },
   );
