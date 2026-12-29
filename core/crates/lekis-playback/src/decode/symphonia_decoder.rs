@@ -9,7 +9,7 @@
 //! 所以我们不需要自己算 LAME 延迟，只要别关掉 gapless。
 
 use super::opus_decoder::RustyOpusAudioDecoder;
-use super::{Decoder, NativeSampleFormat, PcmFormat};
+use super::{classify_io_error, map_symphonia_probe_error, Decoder, NativeSampleFormat, PcmFormat};
 use lekis_types::{AudioProps, Codec, ErrorCode, LekisError, Result};
 use symphonia::core::audio::sample::SampleFormat;
 use symphonia::core::audio::GenericAudioBufferRef;
@@ -119,13 +119,7 @@ impl SymphoniaDecoder {
 
         let format = symphonia::default::get_probe()
             .probe(&hint, mss, fmt_opts, MetadataOptions::default())
-            .map_err(|e| {
-                let msg = match mime_type {
-                    Some(ct) => format!("probe failed (content-type={ct}): {e}"),
-                    None => format!("probe failed: {e}"),
-                };
-                LekisError::new(ErrorCode::Decode, msg)
-            })?;
+            .map_err(|e| map_symphonia_probe_error(e, mime_type))?;
 
         let (track_id, codec_params, time_base, track_duration, num_frames) = {
             let track = format
@@ -229,10 +223,7 @@ impl SymphoniaDecoder {
                     return Ok(false);
                 }
                 Err(SymError::IoError(e)) => {
-                    return Err(LekisError::new(
-                        ErrorCode::Io,
-                        format!("read packet failed: {e}"),
-                    ))
+                    return Err(classify_io_error(&e, "read packet failed", ErrorCode::Io))
                 }
                 Err(e) => {
                     tracing::debug!(target: "playback::decode", error = %e, "format error, treating as end of stream");

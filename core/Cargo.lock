@@ -2575,6 +2575,7 @@ version = "1.11.2"
 dependencies = [
  "alsa",
  "ape-decoder",
+ "async-trait",
  "bytes",
  "cpal",
  "dsd2pcm",

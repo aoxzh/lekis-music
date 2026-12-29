@@ -77,7 +77,11 @@ async fn main() -> Result<()> {
     };
     let handle = tokio::runtime::Handle::current();
     let (format, samples) = tokio::task::spawn_blocking(move || -> Result<_> {
-        let mut decoder = open_decoder(&media, &handle)?;
+        let mut decoder = open_decoder(
+            &media,
+            &handle,
+            std::sync::Arc::new(lekis_playback::NoopVfsProvider),
+        )?;
         let format = decoder.format();
         let target = format.sample_rate as usize * format.channels as usize * 2;
         let mut samples = Vec::new();

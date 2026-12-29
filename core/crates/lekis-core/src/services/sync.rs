@@ -609,10 +609,6 @@ mod tests {
         assert!(!cur_1.is_empty());
         assert!(!cur_2.is_empty());
 
-        lekis_playback::vfs_access::uninstall(remote_sid_1);
-        lekis_playback::vfs_access::uninstall(remote_sid_2);
-        lekis_playback::vfs_access::uninstall(local_sid_1);
-        lekis_playback::vfs_access::uninstall(local_sid_2);
         let _ = std::fs::remove_dir_all(&share_1);
         let _ = std::fs::remove_dir_all(&share_2);
         let _ = std::fs::remove_dir_all(&dir_remote);
@@ -780,8 +776,6 @@ mod tests {
             .await?;
         assert!(!migrated.is_empty());
 
-        lekis_playback::vfs_access::uninstall(remote_sid);
-        lekis_playback::vfs_access::uninstall(local_sid);
         let _ = std::fs::remove_dir_all(&share);
         let _ = std::fs::remove_dir_all(&dir_remote);
         let _ = std::fs::remove_dir_all(&dir_local);

@@ -11,7 +11,7 @@ use crate::Services;
 use base64::Engine as _;
 use ebur128::{EbuR128, Mode};
 use lekis_enrich::{AcoustIdClient, AcoustIdMatch};
-use lekis_playback::{open_decoder, MediaLocation, MediaSource};
+use lekis_playback::{open_decoder, MediaLocation, MediaSource, VfsProvider};
 use lekis_types::{CoreEvent, LekisError, LibraryScope, ReplayGain, Result, TrackId};
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -62,9 +62,12 @@ pub(crate) async fn scan_missing_loudness(
             range_ms: None,
         };
         let h = handle.clone();
-        let measured = tokio::task::spawn_blocking(move || measure_replaygain_blocking(&media, &h))
-            .await
-            .map_err(|e| LekisError::internal(format!("loudness worker join: {e}")))?;
+        let vfs_provider: Arc<dyn VfsProvider> = s.vfs_provider.clone();
+        let measured = tokio::task::spawn_blocking(move || {
+            measure_replaygain_blocking(&media, &h, vfs_provider)
+        })
+        .await
+        .map_err(|e| LekisError::internal(format!("loudness worker join: {e}")))?;
         match measured {
             Ok(rg) => {
                 if s.library.update_file_replaygain(file_id, rg).await.is_ok() {
@@ -93,8 +96,12 @@ pub(crate) async fn scan_missing_loudness(
 }
 
 /// 同步解码单个音频文件并计算 EBU R128 整体响度与真实峰值。
-fn measure_replaygain_blocking(media: &MediaSource, handle: &Handle) -> Result<ReplayGain> {
-    let mut decoder = open_decoder(media, handle)?;
+fn measure_replaygain_blocking(
+    media: &MediaSource,
+    handle: &Handle,
+    vfs_provider: Arc<dyn VfsProvider>,
+) -> Result<ReplayGain> {
+    let mut decoder = open_decoder(media, handle, vfs_provider)?;
     let fmt = decoder.format();
     let sample_rate = fmt.sample_rate;
     let channels = fmt.channels;
@@ -159,9 +166,11 @@ pub(crate) async fn identify_track_by_fingerprint(
     let track = s.library.get_track(track_id).await?;
     let (_, media) = s.resolver.resolve_file(track_id).await?;
     let h = handle.clone();
-    let raw_fp = tokio::task::spawn_blocking(move || compute_fingerprint_blocking(&media, &h))
-        .await
-        .map_err(|e| LekisError::internal(format!("fingerprint worker join: {e}")))??;
+    let vfs_provider: Arc<dyn VfsProvider> = s.vfs_provider.clone();
+    let raw_fp =
+        tokio::task::spawn_blocking(move || compute_fingerprint_blocking(&media, &h, vfs_provider))
+            .await
+            .map_err(|e| LekisError::internal(format!("fingerprint worker join: {e}")))??;
     if raw_fp.is_empty() {
         return Err(LekisError::invalid("未能生成有效的声学指纹"));
     }
@@ -299,8 +308,11 @@ mod tests {
             range_ms: None,
         };
 
-        let rg_loud = measure_replaygain_blocking(&make_media(&loud_wav), &handle).unwrap();
-        let rg_quiet = measure_replaygain_blocking(&make_media(&quiet_wav), &handle).unwrap();
+        let noop = Arc::new(lekis_playback::NoopVfsProvider);
+        let rg_loud =
+            measure_replaygain_blocking(&make_media(&loud_wav), &handle, noop.clone()).unwrap();
+        let rg_quiet =
+            measure_replaygain_blocking(&make_media(&quiet_wav), &handle, noop.clone()).unwrap();
 
         let loud_gain = rg_loud.track_gain_db.unwrap();
         let quiet_gain = rg_quiet.track_gain_db.unwrap();
@@ -323,11 +335,12 @@ mod tests {
 
         // Pure digital silence has -inf LUFS and must return InvalidArgument.
         let silent_err =
-            measure_replaygain_blocking(&make_media(&silent_wav), &handle).unwrap_err();
+            measure_replaygain_blocking(&make_media(&silent_wav), &handle, noop.clone())
+                .unwrap_err();
         assert_eq!(silent_err.code, ErrorCode::InvalidArgument);
 
         // Corrupt bytes fail cleanly.
-        assert!(measure_replaygain_blocking(&make_media(&corrupt_wav), &handle).is_err());
+        assert!(measure_replaygain_blocking(&make_media(&corrupt_wav), &handle, noop).is_err());
 
         let _ = std::fs::remove_dir_all(&root);
     }

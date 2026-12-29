@@ -4,7 +4,7 @@
 //! `Read + Seek` 流按需定位并仅读取单帧字节（约 30–150 KiB），避免整轨数百 MiB
 //! 读入内存；同时保留 16/24-bit 比特完美输出与精确 seek。
 
-use super::{Decoder, NativeSampleFormat, PcmFormat};
+use super::{classify_io_error, Decoder, NativeSampleFormat, PcmFormat};
 use lekis_types::{AudioProps, Codec, ErrorCode, LekisError, Result};
 use oxideav_tta::{FrameDescriptor, StreamHeader};
 use std::io::{Cursor, Read, Seek, SeekFrom};
@@ -46,13 +46,13 @@ impl<R: Read + Seek + Send> TtaAudioDecoder<R> {
         let total_file_bytes = reader.seek(SeekFrom::End(0)).ok();
         reader
             .seek(SeekFrom::Start(0))
-            .map_err(|e| LekisError::new(ErrorCode::Io, format!("seek tta start failed: {e}")))?;
+            .map_err(|e| classify_io_error(&e, "seek tta start failed", ErrorCode::Io))?;
 
         let id3_skip = skip_id3v2_prefix(&mut reader)?;
         let mut raw_header = [0u8; TTA1_HEADER_LEN];
-        reader.read_exact(&mut raw_header).map_err(|e| {
-            LekisError::new(ErrorCode::Decode, format!("read tta header failed: {e}"))
-        })?;
+        reader
+            .read_exact(&mut raw_header)
+            .map_err(|e| classify_io_error(&e, "read tta header failed", ErrorCode::Decode))?;
         if &raw_header[0..4] != b"TTA1" {
             return Err(LekisError::new(
                 ErrorCode::Decode,
@@ -103,12 +103,7 @@ impl<R: Read + Seek + Send> TtaAudioDecoder<R> {
         prefix.resize(TTA1_HEADER_LEN + seek_table_len, 0);
         reader
             .read_exact(&mut prefix[TTA1_HEADER_LEN..])
-            .map_err(|e| {
-                LekisError::new(
-                    ErrorCode::Decode,
-                    format!("read tta seek table failed: {e}"),
-                )
-            })?;
+            .map_err(|e| classify_io_error(&e, "read tta seek table failed", ErrorCode::Decode))?;
 
         let (header, mut frames, seek_table_ok) = {
             let parsed = oxideav_tta::Decoder::new(&prefix)

@@ -8,9 +8,10 @@
 //!   [`crate::selection`] 自动挑最佳音源。
 
 use crate::{LekisCore, Services};
-use lekis_playback::{open_decoder, MediaLocation, MediaSource};
+use lekis_playback::{open_decoder, MediaLocation, MediaSource, VfsProvider};
 use lekis_types::{CoreEvent, LekisError, LibraryScope, Result, SourceId, TrackId};
 use rusty_chromaprint::{match_fingerprints, Configuration, Fingerprinter};
+use std::sync::Arc;
 use tokio::runtime::Handle;
 
 /// 音频指纹分析最多解码前 60 秒（足以稳定区分任意录音，同时保持快速）。
@@ -34,8 +35,9 @@ pub struct UnifiedMergeReport {
 pub(crate) fn compute_fingerprint_blocking(
     media: &MediaSource,
     handle: &Handle,
+    vfs_provider: Arc<dyn VfsProvider>,
 ) -> Result<Vec<u32>> {
-    let mut decoder = open_decoder(media, handle)?;
+    let mut decoder = open_decoder(media, handle, vfs_provider)?;
     let fmt = decoder.format();
     let sample_rate = fmt.sample_rate;
     let channels = fmt.channels;
@@ -174,14 +176,6 @@ impl LekisCore {
                     if !cand.source_kind.is_filesystem() {
                         continue;
                     }
-                    // 确保 VFS 已打开。
-                    if lekis_playback::vfs_access::resolve(cand.source_id).is_none() {
-                        if let Ok(src) = s.library.get_source(cand.source_id).await {
-                            if let Ok(vfs) = s.open_vfs(&src) {
-                                lekis_playback::vfs_access::install(cand.source_id, vfs);
-                            }
-                        }
-                    }
                     let range_ms = (cand.start_ms > 0 || cand.end_ms.is_some())
                         .then_some((cand.start_ms, cand.end_ms));
                     let media = MediaSource {
@@ -195,8 +189,9 @@ impl LekisCore {
                         range_ms,
                     };
                     let h = handle.clone();
+                    let vfs_provider: Arc<dyn VfsProvider> = s.vfs_provider.clone();
                     let fp_res = tokio::task::spawn_blocking(move || {
-                        compute_fingerprint_blocking(&media, &h)
+                        compute_fingerprint_blocking(&media, &h, vfs_provider)
                     })
                     .await;
                     if let Ok(Ok(raw)) = fp_res {
