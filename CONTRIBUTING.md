@@ -2,11 +2,14 @@
 
 ## 1. 开始之前
 
-1. 先阅读 [架构与分层规范](docs/ARCHITECTURE.md) 与 [README](README.md)，确认改动所属层级：
-   - 业务逻辑与状态管理统一放在 Rust 核心（`core/`）对应领域 Service（`lekis-core/src/services/`）中；
-   - FFI 桥接层（`lekis-bridge/src/api/`）只做 DTO 转换与薄转发，禁止堆砌业务逻辑；
-   - Flutter 端（`app/`）只负责界面展示、交互与平台外壳。
-2. 遵循前端 UI 尺寸与复用约束：单文件推荐控制在 **800 行以内**（硬上限 **1,000 行**），复用 `app/lib/src/widgets/` 与已有业务 Sheet，避免在多个 feature 中复制近似组件（`app/test/architecture_guard_test.dart` 会自动校验）。
+1. 先阅读 [架构与分层规范（v2.0）](docs/ARCHITECTURE.md)、[架构治理规则](.agents/rules/architecture-governance.md) 与 [README](README.md)，确认改动所属产品范围与层级：
+   - **产品范围**：Lekis Music（月兔音乐）专注**高保真音乐、播客/有声书与网络电台**（纯 Rust 音频管线）；本地/NAS 4K HDR 影视播放、NFO/TMDB 刮削与海报墙需求请移步姊妹项目 **[Fira Player（焰狮影院）](https://github.com/aoxzh/fira-player)**，不在此仓库提交影视功能或视频解码器 PR。非标准第三方数据源/刮削请以沙箱插件实现，禁止硬编码进 `lekis-providers`。
+   - **分层职责**：业务逻辑与状态管理统一放在 Rust 核心（`core/`）对应领域 Service（`lekis-core/src/services/`）中；FFI 桥接层（`lekis-bridge/src/api/`）只做 DTO 转换与薄转发；Flutter 端（`app/`）只负责界面展示、交互与平台外壳。
+2. 遵循双端架构与可维护性守卫（CI 自动校验）：
+   - **单文件上限**：Rust（`core/crates/**/*.rs`）与 Flutter UI（`app/lib/src/{features,theme,shell}/`）手写文件均推荐控制在 **800 行以内**，硬上限 **1,000 行**；Rust 历史超限文件受 `LEGACY_RATCHET` 只降不升棘轮约束（禁止新增条目或抬高上限）；
+   - **Rust 守卫（`core/crates/lekis-core/tests/architecture_guard.rs`）**：校验文件行数与棘轮、禁止在 `lekis-playback` 新增 `OnceLock<Mutex<...>>` 全局可变服务注册表（须使用显式注入 `Arc<dyn VfsProvider>`）、强制跨线程异步超时收口至 `lekis_playback::io_bridge::block_on_timeout`；
+   - **Flutter 守卫（`app/test/architecture_guard_test.dart`）**：校验文件行数、复用 `app/lib/src/widgets/` 与已有业务 Sheet，禁止在多个 feature 中复制同名 `*_sheet.dart` / `*_dialog.dart`；
+   - **反面条原则**：跨 crate 纯解析逻辑保持单一真相来源（如 `lekis_types::filename_meta`），避免在身份识别、扫描、VFS 或播放队列状态机上堆叠第 3 个启发式补丁（Rule of Two Patches）。
 
 ## 2. 分支与提交
 
@@ -28,8 +31,9 @@ refactor(core): 按领域拆分为独立 Service
 
 - 一次 PR 聚焦一件事。
 - 必须通过全部检查：
-  - Rust：`cargo fmt --check`、`cargo clippy --workspace --all-targets -- -D warnings`、`cargo test --workspace`、`RUSTDOCFLAGS=-D warnings cargo doc --workspace --no-deps`、`cargo deny check`；
-  - Flutter：`flutter analyze`、`flutter test`。
+  - Rust：`cargo fmt --check`、`cargo clippy --workspace --all-targets -- -D warnings`、`cargo test --workspace`（含 `cargo test -p lekis-core --test architecture_guard` 架构守卫）、`RUSTDOCFLAGS=-D warnings cargo doc --workspace --no-deps`、`cargo deny check`；
+  - Flutter：`flutter analyze`、`flutter test`（含 `app/test/architecture_guard_test.dart`）。
+- 涉及扫描器、身份识别（`content_sig` / `CatalogIdentity` / `TrackUid`）或 `UserDataMigrator` 的改动，必须附带并通过**置换不变性测试**（正序 / 逆序 / 乱序 / 单条分批扫描结果一致）。
 - 修改了 `lekis-bridge/src/api/` 时，必须在同一提交中运行 `cd app && flutter_rust_bridge_codegen generate` 并提交生成的绑定。
 - 修改数据库表结构时，**只能新增迁移文件**，不得修改已发布的迁移文件。
 - 修改设计 Token 时，同步更新 `design/tokens.json` 与 `app/lib/src/theme/tokens.dart`。
