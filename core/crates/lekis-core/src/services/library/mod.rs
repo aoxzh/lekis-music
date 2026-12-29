@@ -8,7 +8,7 @@ pub mod tags;
 pub use local_file::{DeleteLocalTrackResult, LocalTrackFileInfo};
 
 use crate::{
-    connect, health, offline, podcast, radio,
+    health, offline, podcast, radio,
     runtime::{op_json, run_on, Services},
     sync_engine, HealthScanReport, LekisCore,
 };
@@ -163,21 +163,24 @@ impl LibraryService {
     pub async fn get_track(&self, id: TrackId) -> Result<Track> {
         let s = self.services.clone();
         self.run(async move {
-            if let Some(station_id) = RadioStationId::from_track_id(id) {
-                let station = s.library.radio_station(station_id).await?;
-                return Ok(radio::station_track(&station));
+            match id.classify() {
+                PlayableId::RadioStation(station_id) => {
+                    let station = s.library.radio_station(station_id).await?;
+                    Ok(radio::station_track(&station))
+                }
+                PlayableId::PodcastEpisode(episode_id) => {
+                    let episode = s.library.podcast_episode(episode_id).await?;
+                    Ok(podcast::episode_track(&episode))
+                }
+                PlayableId::ConnectMedia(media_id) => s
+                    .resolver
+                    .connect()
+                    .get(media_id)
+                    .map(|media| media.as_track(id))
+                    .ok_or_else(|| LekisError::not_found("远端曲目已失效")),
+                PlayableId::LibraryTrack(lib_id) => s.library.get_track(lib_id.track_id()).await,
+                PlayableId::Invalid(_) => Err(LekisError::not_found("曲目不存在")),
             }
-            if let Some(episode_id) = PodcastEpisodeId::from_track_id(id) {
-                let episode = s.library.podcast_episode(episode_id).await?;
-                return Ok(podcast::episode_track(&episode));
-            }
-            if let Some(media) = connect::media::remote_media(&s, id) {
-                return Ok(media.as_track(id));
-            }
-            if ConnectMediaId::from_track_id(id).is_some() {
-                return Err(LekisError::not_found("远端曲目已失效"));
-            }
-            s.library.get_track(id).await
         })
         .await
     }
@@ -186,41 +189,36 @@ impl LibraryService {
     pub async fn get_track_with_state(&self, id: TrackId) -> Result<(Track, TrackUserState)> {
         let s = self.services.clone();
         self.run(async move {
-            if let Some(station_id) = RadioStationId::from_track_id(id) {
-                let station = s.library.radio_station(station_id).await?;
-                let state = TrackUserState {
-                    loved: station.favorite,
-                    rating: None,
-                    play_count: 0,
-                    updated_hlc: None,
-                };
-                return Ok((radio::station_track(&station), state));
+            let empty_state = |loved| TrackUserState {
+                loved,
+                rating: None,
+                play_count: 0,
+                updated_hlc: None,
+            };
+            match id.classify() {
+                PlayableId::RadioStation(station_id) => {
+                    let st = s.library.radio_station(station_id).await?;
+                    Ok((radio::station_track(&st), empty_state(st.favorite)))
+                }
+                PlayableId::PodcastEpisode(episode_id) => {
+                    let ep = s.library.podcast_episode(episode_id).await?;
+                    Ok((podcast::episode_track(&ep), empty_state(false)))
+                }
+                PlayableId::ConnectMedia(media_id) => {
+                    let media = s
+                        .resolver
+                        .connect()
+                        .get(media_id)
+                        .ok_or_else(|| LekisError::not_found("远端曲目已失效"))?;
+                    Ok((media.as_track(id), empty_state(false)))
+                }
+                PlayableId::LibraryTrack(lib_id) => {
+                    let track = s.library.get_track(lib_id.track_id()).await?;
+                    let state = s.library.user_state(track.uid.clone()).await?;
+                    Ok((track, state))
+                }
+                PlayableId::Invalid(_) => Err(LekisError::not_found("曲目不存在")),
             }
-            if let Some(episode_id) = PodcastEpisodeId::from_track_id(id) {
-                let episode = s.library.podcast_episode(episode_id).await?;
-                let state = TrackUserState {
-                    loved: false,
-                    rating: None,
-                    play_count: 0,
-                    updated_hlc: None,
-                };
-                return Ok((podcast::episode_track(&episode), state));
-            }
-            if let Some(media) = connect::media::remote_media(&s, id) {
-                let state = TrackUserState {
-                    loved: false,
-                    rating: None,
-                    play_count: 0,
-                    updated_hlc: None,
-                };
-                return Ok((media.as_track(id), state));
-            }
-            if ConnectMediaId::from_track_id(id).is_some() {
-                return Err(LekisError::not_found("远端曲目已失效"));
-            }
-            let track = s.library.get_track(id).await?;
-            let state = s.library.user_state(track.uid.clone()).await?;
-            Ok((track, state))
         })
         .await
     }
@@ -391,9 +389,10 @@ impl LibraryService {
 
     /// 查询曲目最佳可流式读取的文件系统副本元数据（供 `lekis-node` `stream` / `download` 使用，NOD-06）。
     pub async fn stat_track_stream(&self, id: TrackId) -> Result<TrackStreamMeta> {
+        let lib_id = id.require_library_track("读取曲目文件流")?;
         let s = self.services.clone();
         self.run(async move {
-            let files = s.library.track_files(id).await?;
+            let files = s.library.track_files(lib_id.track_id()).await?;
             let chosen = files
                 .into_iter()
                 .filter(|f| f.source_kind.is_filesystem() && !f.path.is_empty())
@@ -541,23 +540,22 @@ impl LibraryService {
 
     /// 收藏 / 取消收藏。
     ///
-    /// 电台的负合成 ID 映射到电台收藏；普通曲目走原有 `user_state` 和同步日志。
+    /// 电台的负合成 ID 映射到电台收藏；资料库曲目走原有 `user_state` 和同步日志；
+    /// 播客单集、临时/远端曲目及非法 ID 返回统一的 `Unsupported` 错误。
     pub async fn set_loved(&self, id: TrackId, loved: bool) -> Result<()> {
-        if let Some(station_id) = RadioStationId::from_track_id(id) {
-            crate::services::PlaybackService::new(self.handle.clone(), self.services.clone())
-                .radio_set_favorite(station_id, loved)
-                .await?;
-            return Ok(());
-        }
-        // 播客单集没有收藏（订阅在节目级别）；远端曲目不在本机资料库里。
-        if PodcastEpisodeId::from_track_id(id).is_some()
-            || ConnectMediaId::from_track_id(id).is_some()
-        {
-            return Ok(());
-        }
+        let lib_id = match id.classify() {
+            PlayableId::RadioStation(station_id) => {
+                crate::services::PlaybackService::new(self.handle.clone(), self.services.clone())
+                    .radio_set_favorite(station_id, loved)
+                    .await?;
+                return Ok(());
+            }
+            _ => id.require_library_track("收藏")?,
+        };
+        let track_id = lib_id.track_id();
         let s = self.services.clone();
         self.run(async move {
-            let track = s.library.get_track(id).await?;
+            let track = s.library.get_track(track_id).await?;
             s.library.set_loved(track.uid.clone(), loved).await?;
             // SYN-01：同时记一条同步操作，等同步时推给其他设备。
             let op = sync_engine::track_state_op(
@@ -574,7 +572,7 @@ impl LibraryService {
             });
             // 媒体服务器红心双向写回（OpenSubsonic / Jellyfin / Emby / Plex），
             // 在后台尽力投递，不阻塞本地点击也不因断网报错。
-            if let Ok(files) = s.library.track_files(id).await {
+            if let Ok(files) = s.library.track_files(track_id).await {
                 let targets: Vec<(SourceId, String)> = files
                     .into_iter()
                     .filter(|f| {
@@ -621,12 +619,10 @@ impl LibraryService {
 
     /// 给一首歌打分（1~5；0 表示清除评分）。
     pub async fn set_rating(&self, id: TrackId, rating: i64) -> Result<()> {
-        if id.0 <= 0 {
-            return Err(LekisError::unsupported("临时播放条目不支持评分"));
-        }
+        let lib_id = id.require_library_track("评分")?;
         let s = self.services.clone();
         self.run(async move {
-            let track = s.library.get_track(id).await?;
+            let track = s.library.get_track(lib_id.track_id()).await?;
             s.library.set_rating(track.uid.clone(), rating).await?;
             let op = sync_engine::track_state_op(
                 &s.clock,
@@ -744,9 +740,10 @@ impl LibraryService {
     ///
     /// 已下载且缓存文件还在时不重复下载；可重复调用。
     pub async fn download_track(&self, id: TrackId) -> Result<()> {
+        let lib_id = id.require_library_track("离线下载")?;
         let s = self.services.clone();
         self.run(async move {
-            offline::schedule(&s, id).await?;
+            offline::schedule(&s, lib_id.track_id()).await?;
             Ok(())
         })
         .await
@@ -758,7 +755,10 @@ impl LibraryService {
         self.run(async move {
             let mut count = 0u32;
             for id in ids {
-                match offline::schedule(&s, id).await {
+                let Some(lib_id) = id.as_library_track() else {
+                    continue;
+                };
+                match offline::schedule(&s, lib_id.track_id()).await {
                     Ok(offline::ScheduleOutcome::Queued) => count += 1,
                     Ok(
                         offline::ScheduleOutcome::AlreadyAvailable
@@ -793,15 +793,20 @@ impl LibraryService {
 
     /// 某首歌的离线状态；没有记录时为 `None`。
     pub async fn offline_status(&self, id: TrackId) -> Result<Option<OfflineDownload>> {
+        let Some(lib_id) = id.as_library_track() else {
+            return Ok(None);
+        };
         let s = self.services.clone();
-        self.run(async move { s.library.offline_download(id).await })
+        self.run(async move { s.library.offline_download(lib_id.track_id()).await })
             .await
     }
 
     /// 删除离线记录和缓存文件；正在下载时同时取消。
     pub async fn remove_download(&self, id: TrackId) -> Result<()> {
+        let lib_id = id.require_library_track("移除离线下载")?;
         let s = self.services.clone();
-        self.run(async move { offline::remove(&s, id).await }).await
+        self.run(async move { offline::remove(&s, lib_id.track_id()).await })
+            .await
     }
 
     /// 收藏列表。
@@ -948,10 +953,13 @@ impl LibraryService {
         &self,
         id: TrackId,
     ) -> Result<Option<lekis_enrich::AcoustIdMatch>> {
+        let lib_id = id.require_library_track("声学指纹识别")?;
         let s = self.services.clone();
         let h = self.handle.clone();
-        self.run(async move { crate::loudness::identify_track_by_fingerprint(&s, id, &h).await })
-            .await
+        self.run(async move {
+            crate::loudness::identify_track_by_fingerprint(&s, lib_id.track_id(), &h).await
+        })
+        .await
     }
 }
 
@@ -1412,174 +1420,4 @@ impl LekisCore {
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
-mod tests {
-    use super::*;
-    use crate::{CoreConfig, PlatformServices};
-
-    fn test_dir(name: &str) -> std::path::PathBuf {
-        static SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-        let dir = std::env::temp_dir().join(format!(
-            "lekis-library-svc-{name}-{}-{}",
-            std::process::id(),
-            SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
-        ));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).expect("mkdir");
-        dir
-    }
-
-    #[tokio::test]
-    async fn source_scoped_artists_genres_and_loved_tracks_paginate_cleanly() -> Result<()> {
-        let dir = test_dir("scoped");
-        let core = LekisCore::new(CoreConfig::for_tests(&dir), PlatformServices::in_memory())?;
-
-        let local_sid = core
-            .add_source(SourceConfig {
-                id: None,
-                kind: SourceKind::Local,
-                name: "Local".into(),
-                addresses: vec![dir.to_string_lossy().into_owned()],
-                root_path: dir.to_string_lossy().into_owned(),
-                credential_ref: None,
-                options: Default::default(),
-                enabled: true,
-            })
-            .await?;
-        let nas_sid = core
-            .add_source(SourceConfig {
-                id: None,
-                kind: SourceKind::WebDav,
-                name: "NAS".into(),
-                addresses: vec!["http://127.0.0.1:8080/music".into()],
-                root_path: String::new(),
-                credential_ref: None,
-                options: Default::default(),
-                enabled: true,
-            })
-            .await?;
-
-        let lib = core.library().services.library.clone();
-        lib.upsert_scanned(vec![
-            lekis_library::ScannedFile {
-                source_id: local_sid,
-                path: "a.flac".into(),
-                size: 100,
-                mtime_ms: 1,
-                tags: lekis_library::ScannedTags {
-                    title: "Alpha".into(),
-                    artists: vec!["Local Artist A".into()],
-                    album: Some("Local Album".into()),
-                    genres: vec!["Jazz".into()],
-                    duration_ms: 180_000,
-                    ..Default::default()
-                },
-            },
-            lekis_library::ScannedFile {
-                source_id: local_sid,
-                path: "b.flac".into(),
-                size: 100,
-                mtime_ms: 2,
-                tags: lekis_library::ScannedTags {
-                    title: "Beta".into(),
-                    artists: vec!["Local Artist B".into()],
-                    album: Some("Local Album".into()),
-                    genres: vec!["Jazz".into(), "Ambient".into()],
-                    duration_ms: 200_000,
-                    ..Default::default()
-                },
-            },
-            lekis_library::ScannedFile {
-                source_id: nas_sid,
-                path: "c.flac".into(),
-                size: 100,
-                mtime_ms: 3,
-                tags: lekis_library::ScannedTags {
-                    title: "Gamma".into(),
-                    artists: vec!["NAS Artist".into()],
-                    album: Some("NAS Album".into()),
-                    genres: vec!["Classical".into()],
-                    duration_ms: 240_000,
-                    ..Default::default()
-                },
-            },
-        ])
-        .await?;
-
-        let all = core
-            .list_tracks(TrackQuery {
-                sort: TrackSort::Title,
-                offset: 0,
-                limit: 10,
-            })
-            .await?;
-        assert_eq!(all.len(), 3);
-        let alpha_id = all.iter().find(|t| t.title == "Alpha").unwrap().id;
-        let gamma_id = all.iter().find(|t| t.title == "Gamma").unwrap().id;
-
-        // Mark one local track and one NAS track as loved + rate local track.
-        core.set_loved(alpha_id, true).await?;
-        core.set_loved(gamma_id, true).await?;
-        core.set_rating(alpha_id, 5).await?;
-
-        // Source-scoped artists: local only sees Local Artist A & B, paginated.
-        let local_artists = core
-            .list_artists_by_source(TrackSourceScope::Local, 0, 10)
-            .await?;
-        assert_eq!(local_artists.len(), 2);
-        assert!(local_artists.iter().all(|a| a.name.starts_with("Local")));
-
-        let page1 = core
-            .list_artists_by_source(TrackSourceScope::Local, 0, 1)
-            .await?;
-        let page2 = core
-            .list_artists_by_source(TrackSourceScope::Local, 1, 1)
-            .await?;
-        assert_eq!(page1.len(), 1);
-        assert_eq!(page2.len(), 1);
-        assert_ne!(page1[0].id, page2[0].id);
-
-        let nas_artists = core
-            .list_artists_by_source(TrackSourceScope::Nas, 0, 10)
-            .await?;
-        assert_eq!(nas_artists.len(), 1);
-        assert_eq!(nas_artists[0].name, "NAS Artist");
-
-        // Source-scoped genres: local sees Jazz (2) and Ambient (1); NAS sees Classical (1).
-        let local_genres = core
-            .list_genres_by_source(TrackSourceScope::Local, 0, 10)
-            .await?;
-        assert_eq!(local_genres.len(), 2);
-        assert_eq!(local_genres[0].name, "Jazz");
-        assert_eq!(local_genres[0].track_count, 2);
-
-        let nas_genres = core
-            .list_genres_by_source(TrackSourceScope::Nas, 0, 10)
-            .await?;
-        assert_eq!(nas_genres.len(), 1);
-        assert_eq!(nas_genres[0].name, "Classical");
-
-        // Source-scoped loved tracks: isolated per source scope.
-        let local_loved = core
-            .list_loved_tracks_by_source(TrackSourceScope::Local, 0, 10)
-            .await?;
-        assert_eq!(local_loved.len(), 1);
-        assert_eq!(local_loved[0].id, alpha_id);
-        assert!(local_loved[0].loved);
-
-        let nas_loved = core
-            .list_loved_tracks_by_source(TrackSourceScope::Nas, 0, 10)
-            .await?;
-        assert_eq!(nas_loved.len(), 1);
-        assert_eq!(nas_loved[0].id, gamma_id);
-
-        // Settings round-trip.
-        core.set_setting("ui.test_key".into(), "42".into()).await?;
-        assert_eq!(
-            core.get_setting("ui.test_key".into()).await?.as_deref(),
-            Some("42")
-        );
-
-        let _ = std::fs::remove_dir_all(&dir);
-        Ok(())
-    }
-}
+mod tests;

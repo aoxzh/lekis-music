@@ -246,6 +246,7 @@ impl LibraryService {
     /// 先复用同目录已有侧车（`cover.jpg` / 同名 `.lrc`）与 `.lekis-meta.json` 近期无匹配标记；
     /// 仍缺失时再联网查询：分数 ≥ 0.85 的直接应用并写回侧车，0.5~0.85 进待确认队列，< 0.5 丢弃。
     pub async fn enrich_track(&self, id: TrackId) -> Result<EnrichReport> {
+        let id = id.require_library_track("补全元数据")?.track_id();
         let s = self.services.clone();
         let report = self
             .run(async move { enrich_one_with_sidecars(&s, id, EnrichSkip::default()).await })
@@ -296,6 +297,9 @@ impl LibraryService {
                 let mut phase2: Vec<(TrackId, String, EnrichSkip)> = Vec::new();
 
                 for id in ids {
+                    let Some(id) = id.as_library_track().map(LibraryTrackId::track_id) else {
+                        continue;
+                    };
                     if !seen_tracks.insert(id) {
                         continue;
                     }
@@ -722,13 +726,11 @@ impl LibraryService {
         Ok(applied)
     }
 
-    /// 当前生效的歌词（ENR-03）。
-    ///
-    /// 电台没有歌词：直接返回 `None`，不查库、不发网络请求。
+    /// 当前生效的歌词（ENR-03）。非资料库合成曲目直接返回 `None`。
     pub async fn lyrics(&self, id: TrackId) -> Result<Option<Lyrics>> {
-        if id.0 < 0 {
+        let Some(id) = id.as_library_track().map(LibraryTrackId::track_id) else {
             return Ok(None);
-        }
+        };
         let s = self.services.clone();
         self.run(async move {
             if let Some(found) = s.library.active_lyrics(id).await? {
@@ -742,14 +744,14 @@ impl LibraryService {
             }
             lookup_online_lyrics(&s, id, false).await
         })
-            .await
+        .await
     }
 
     /// 显式重试在线歌词查找，绕过短期失败缓存；保留当前已选择的版本。
     pub async fn retry_lyrics(&self, id: TrackId) -> Result<Option<Lyrics>> {
-        if id.0 < 0 {
+        let Some(id) = id.as_library_track().map(LibraryTrackId::track_id) else {
             return Ok(None);
-        }
+        };
         let s = self.services.clone();
         self.run(async move { lookup_online_lyrics(&s, id, true).await })
             .await
@@ -757,18 +759,12 @@ impl LibraryService {
 
     /// 将已存储的版本设为当前歌词（验证该版本确实属于此曲目）。
     pub async fn activate_lyrics(&self, id: TrackId, lyrics_id: i64) -> Result<()> {
-        if id.0 <= 0 {
-            return Err(LekisError::unsupported("临时播放条目不支持编辑歌词"));
-        }
+        let id = id.require_library_track("编辑歌词")?.track_id();
         let s = self.services.clone();
         self.run(async move {
             s.library.activate_lyrics(id, lyrics_id).await?;
-            if let Err(error) = sidecars::persist_for_track(&s, id, true).await {
-                tracing::debug!(
-                    target: "core::sidecars",
-                    code = %error.code.as_str(),
-                    "persisting activated lyrics sidecar failed"
-                );
+            if let Err(e) = sidecars::persist_for_track(&s, id, true).await {
+                tracing::debug!(target: "core::sidecars", code = %e.code.as_str(), "persisting activated lyrics sidecar failed");
             }
             Ok(())
         })
@@ -781,9 +777,9 @@ impl LibraryService {
 
     /// 这首歌所有可用歌词（按来源优先级排序，供用户切换）。
     pub async fn lyrics_versions(&self, id: TrackId) -> Result<Vec<LyricsRow>> {
-        if id.0 < 0 {
+        let Some(id) = id.as_library_track().map(LibraryTrackId::track_id) else {
             return Ok(Vec::new());
-        }
+        };
         let s = self.services.clone();
         self.run(async move { s.library.list_lyrics(id).await })
             .await
@@ -794,9 +790,9 @@ impl LibraryService {
         &self,
         id: TrackId,
     ) -> Result<Vec<lekis_library::LyricSearchVersion>> {
-        if id.0 <= 0 {
+        let Some(id) = id.as_library_track().map(LibraryTrackId::track_id) else {
             return Ok(Vec::new());
-        }
+        };
         let s = self.services.clone();
         self.run(async move { s.library.stored_lyric_versions(id).await })
             .await
@@ -809,9 +805,7 @@ impl LibraryService {
         title: String,
         artist: String,
     ) -> Result<Vec<lekis_library::LyricSearchVersion>> {
-        if id.0 <= 0 {
-            return Err(LekisError::unsupported("临时播放条目不支持搜索歌词"));
-        }
+        let id = id.require_library_track("搜索歌词")?.track_id();
         let s = self.services.clone();
         self.run(async move {
             s.enrich
@@ -823,19 +817,13 @@ impl LibraryService {
 
     /// 手动导入 / 粘贴歌词（ENR-07）。
     pub async fn set_lyrics(&self, id: TrackId, lyrics: Lyrics) -> Result<i64> {
-        if id.0 <= 0 {
-            return Err(LekisError::unsupported("临时播放条目不支持编辑歌词"));
-        }
+        let id = id.require_library_track("编辑歌词")?.track_id();
         let s = self.services.clone();
         let created = self
             .run(async move {
                 let created = s.library.save_selected_lyrics(id, lyrics).await?;
-                if let Err(error) = sidecars::persist_for_track(&s, id, true).await {
-                    tracing::debug!(
-                        target: "core::sidecars",
-                        code = %error.code.as_str(),
-                        "persisting edited lyrics sidecar failed"
-                    );
+                if let Err(e) = sidecars::persist_for_track(&s, id, true).await {
+                    tracing::debug!(target: "core::sidecars", code = %e.code.as_str(), "persisting edited lyrics sidecar failed");
                 }
                 Ok(created)
             })
@@ -848,9 +836,7 @@ impl LibraryService {
 
     /// 调整歌词整体偏移（ENR-07），并同步到目录 `.lekis-meta.json`。
     pub async fn set_lyrics_offset(&self, id: TrackId, offset_ms: i32) -> Result<()> {
-        if id.0 <= 0 {
-            return Err(LekisError::unsupported("临时播放条目不支持调整歌词偏移"));
-        }
+        let id = id.require_library_track("调整歌词偏移")?.track_id();
         let s = self.services.clone();
         self.run(async move {
             s.library.set_lyrics_offset(id, offset_ms).await?;
@@ -861,37 +847,33 @@ impl LibraryService {
                     "lyrics_offset_ms",
                     Some(serde_json::json!(i64::from(offset_ms))),
                 );
-                let _ = s
-                    .library
-                    .enqueue_sync_op(op.hlc.to_string(), op_json(&op)?)
-                    .await;
+                let _ = s.library.enqueue_sync_op(op.hlc.to_string(), op_json(&op)?).await;
             }
-            if let Err(error) = sidecars::persist_metadata_for_track(&s, id).await {
-                tracing::debug!(
-                    target: "core::sidecars",
-                    code = %error.code.as_str(),
-                    "persisting lyrics offset sidecar failed"
-                );
+            if let Err(e) = sidecars::persist_metadata_for_track(&s, id).await {
+                tracing::debug!(target: "core::sidecars", code = %e.code.as_str(), "persisting lyrics offset sidecar failed");
             }
             Ok(())
         })
         .await
     }
 
-    /// 曲目的生效封面（曲目级优先，回落专辑级）。电台没有本地封面。
+    /// 曲目的生效封面（曲目级优先，回落专辑级）。电台与播客没有本地封面。
     pub async fn artwork(&self, id: TrackId) -> Result<Option<lekis_library::ArtworkRow>> {
-        if ConnectMediaId::from_track_id(id).is_some() {
-            let s = self.services.clone();
-            return self
-                .run(async move { connect::media::remote_artwork(&s, id).await })
-                .await;
-        }
-        if id.0 < 0 {
-            return Ok(None);
-        }
         let s = self.services.clone();
-        self.run(async move { Ok(s.plugins.artwork_for_track(id, false).await) })
-            .await
+        match id.classify() {
+            PlayableId::ConnectMedia(_) => {
+                self.run(async move { connect::media::remote_artwork(&s, id).await })
+                    .await
+            }
+            PlayableId::LibraryTrack(lib_id) => {
+                let id = lib_id.track_id();
+                self.run(async move { Ok(s.plugins.artwork_for_track(id, false).await) })
+                    .await
+            }
+            PlayableId::RadioStation(_)
+            | PlayableId::PodcastEpisode(_)
+            | PlayableId::Invalid(_) => Ok(None),
+        }
     }
 
     /// 封面文件在本机缓存里的绝对路径（UI 取图用）。
@@ -907,6 +889,7 @@ impl LibraryService {
         id: TrackId,
         artwork_id: Option<ArtworkId>,
     ) -> Result<()> {
+        let id = id.require_library_track("设置曲目封面")?.track_id();
         let s = self.services.clone();
         self.run(async move {
             match artwork_id {
@@ -914,12 +897,8 @@ impl LibraryService {
                 None => s.library.set_track_artwork(id, None).await?,
             }
             if artwork_id.is_some() {
-                if let Err(error) = sidecars::persist_for_track(&s, id, true).await {
-                    tracing::debug!(
-                        target: "core::sidecars",
-                        code = %error.code.as_str(),
-                        "persisting selected artwork sidecar failed"
-                    );
+                if let Err(e) = sidecars::persist_for_track(&s, id, true).await {
+                    tracing::debug!(target: "core::sidecars", code = %e.code.as_str(), "persisting selected artwork sidecar failed");
                 }
             }
             Ok(())
@@ -939,10 +918,11 @@ impl LibraryService {
         artist: String,
         album: Option<String>,
     ) -> Result<Vec<ArtworkSearchResult>> {
+        let id = track_id.require_library_track("搜索封面候选")?.track_id();
         let s = self.services.clone();
         self.run(async move {
             s.enrich
-                .manual_artwork_search(&s.library, track_id, title, artist, album)
+                .manual_artwork_search(&s.library, id, title, artist, album)
                 .await
         })
         .await
@@ -977,6 +957,9 @@ impl LibraryService {
         check_artwork_image(&image)?;
         if track_ids.is_empty() && album_id.is_none() {
             return Err(LekisError::invalid("没有指定要换封面的曲目或专辑"));
+        }
+        for &id in &track_ids {
+            id.require_library_track("设置曲目封面")?;
         }
         let s = self.services.clone();
         let change = self
@@ -1054,6 +1037,9 @@ impl LibraryService {
 
     /// 撤销 [`Self::set_artwork_from_image`]：把曲目和专辑的封面改回原样。
     pub async fn restore_artwork(&self, change: ArtworkChange) -> Result<()> {
+        for &(id, _) in &change.previous_tracks {
+            id.require_library_track("恢复曲目封面")?;
+        }
         let s = self.services.clone();
         self.run(async move {
             for (id, previous) in change.previous_tracks {
