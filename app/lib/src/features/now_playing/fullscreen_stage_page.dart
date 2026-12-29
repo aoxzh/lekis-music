@@ -21,6 +21,7 @@ import 'package:lekis/src/features/now_playing/widgets/spectrum_visualizer.dart'
 import 'package:lekis/src/features/player/player_providers.dart';
 import 'package:lekis/src/features/player/widgets/current_track.dart';
 import 'package:lekis/src/features/player/widgets/player_controls.dart';
+import 'package:lekis/src/features/settings/shortcuts_editor_dialog.dart';
 import 'package:lekis/src/l10n/app_l10n.dart';
 import 'package:lekis/src/theme/theme.dart';
 
@@ -105,13 +106,21 @@ class _FullscreenStagePageState extends ConsumerState<FullscreenStagePage> {
     if (event is! KeyDownEvent) return KeyEventResult.ignored;
     _revealChrome();
     final key = event.logicalKey;
-    if (key == LogicalKeyboardKey.escape || key == LogicalKeyboardKey.f11) {
+    final shortcuts = ref.read(desktopShortcutsProvider);
+    final keyboard = HardwareKeyboard.instance;
+    if (key == LogicalKeyboardKey.escape ||
+        shortcuts
+            .bindingFor(DesktopShortcutAction.fullscreenStage)
+            .toActivator()
+            .accepts(event, keyboard)) {
       Navigator.of(context).pop();
       return KeyEventResult.handled;
     }
-    final actions = ref.read(playerActionsProvider);
-    if (key == LogicalKeyboardKey.space) {
-      actions.playPause();
+    if (shortcuts
+        .bindingFor(DesktopShortcutAction.playPause)
+        .toActivator()
+        .accepts(event, keyboard)) {
+      ref.read(playerActionsProvider).playPause();
       return KeyEventResult.handled;
     }
     return KeyEventResult.ignored;

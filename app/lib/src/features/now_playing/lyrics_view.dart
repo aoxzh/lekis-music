@@ -494,16 +494,20 @@ class _LyricsSingSliderBar extends ConsumerWidget {
                 ),
                 Text(
                   arb.nowPlayingVocalMax,
+                  maxLines: 1,
+                  softWrap: false,
                   style: theme.textTheme.labelSmall?.copyWith(
                     color: colors.onSurfaceVariant,
                   ),
                 ),
                 const SizedBox(width: LekisSpacing.xs),
-                SizedBox(
-                  width: 34,
+                ConstrainedBox(
+                  constraints: const BoxConstraints(minWidth: 36),
                   child: Text(
                     '${(amount * 100).round()}%',
                     textAlign: TextAlign.end,
+                    maxLines: 1,
+                    softWrap: false,
                     style: theme.textTheme.labelSmall?.copyWith(
                       color: active ? colors.accent : colors.onSurfaceVariant,
                       fontWeight: FontWeight.w600,

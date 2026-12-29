@@ -9,6 +9,8 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge.dart' show Int64List;
 import 'package:lekis/src/features/player/player_providers.dart';
 import 'package:lekis/src/features/podcasts/podcast_strings.dart';
 import 'package:lekis/src/bridge/core_api.dart' as core;
+import 'package:lekis/src/bridge/core_events.dart';
+import 'package:lekis/src/bridge/dto.dart';
 import 'package:lekis/src/rust/api/podcast.dart' as rust;
 
 export 'package:lekis/src/rust/api/podcast.dart'
@@ -152,6 +154,41 @@ final podcastNowPlayingTrackIdProvider = Provider<int?>(
   (ref) => ref.watch(playbackProvider.select((s) => s.trackId)),
 );
 
+/// 播客播放状态信号：当单集暂停、停止或切歌时通知列表刷新进度与最新状态。
+final podcastPlaybackSignalProvider =
+    Provider<(int? trackId, PlaybackStateDto state)?>((ref) {
+      var hasEventSource = false;
+      try {
+        ref.read(coreEventSourceProvider);
+        hasEventSource = true;
+      } catch (_) {}
+      if (!hasEventSource) {
+        return null;
+      }
+      return ref.watch(playbackProvider.select((s) => (s.trackId, s.state)));
+    });
+
+void _invalidateOnPodcastPlaybackSettle(Ref ref) {
+  ref.listen<(int?, PlaybackStateDto)?>(podcastPlaybackSignalProvider, (
+    prev,
+    next,
+  ) {
+    if (prev == null || next == null) return;
+    final (prevTrackId, prevState) = prev;
+    final (nextTrackId, nextState) = next;
+    if (podcastEpisodeIdFromTrackId(prevTrackId) == null) return;
+    final trackSwitched = prevTrackId != nextTrackId;
+    final pausedOrEnded =
+        prevState != nextState &&
+        (nextState == PlaybackStateDto.paused ||
+            nextState == PlaybackStateDto.ended ||
+            nextState == PlaybackStateDto.idle);
+    if (trackSwitched || pausedOrEnded) {
+      ref.invalidateSelf();
+    }
+  });
+}
+
 /// 系统地区对应的默认目录地区（不在列表里时用中国大陆）。
 @visibleForTesting
 String defaultPodcastRegion([String? countryCode]) {
@@ -239,13 +276,19 @@ final podcastSubscriptionsProvider = FutureProvider<List<rust.PodcastDto>>(
   (ref) => ref.read(podcastApiProvider).subscriptions(),
 );
 
-final podcastLatestProvider = FutureProvider<List<rust.PodcastEpisodeDto>>(
-  (ref) => ref.read(podcastApiProvider).latest(30),
-);
+final podcastLatestProvider = FutureProvider<List<rust.PodcastEpisodeDto>>((
+  ref,
+) {
+  _invalidateOnPodcastPlaybackSettle(ref);
+  return ref.read(podcastApiProvider).latest(30);
+});
 
-final podcastInProgressProvider = FutureProvider<List<rust.PodcastEpisodeDto>>(
-  (ref) => ref.read(podcastApiProvider).inProgress(20),
-);
+final podcastInProgressProvider = FutureProvider<List<rust.PodcastEpisodeDto>>((
+  ref,
+) {
+  _invalidateOnPodcastPlaybackSettle(ref);
+  return ref.read(podcastApiProvider).inProgress(20);
+});
 
 final podcastDetailProvider = FutureProvider.family<rust.PodcastDto, int>(
   (ref, id) => ref.read(podcastApiProvider).get(id),
@@ -258,11 +301,13 @@ class PodcastEpisodesState {
     required this.episodes,
     required this.hasMore,
     this.loadingMore = false,
+    this.loadMoreError,
   });
 
   final List<rust.PodcastEpisodeDto> episodes;
   final bool hasMore;
   final bool loadingMore;
+  final Object? loadMoreError;
 }
 
 final podcastEpisodesProvider =
@@ -288,9 +333,10 @@ class PodcastEpisodesNotifier extends AsyncNotifier<PodcastEpisodesState> {
     );
   }
 
-  Future<void> loadMore() async {
+  Future<void> loadMore({bool retry = false}) async {
     final current = state.value;
     if (current == null || !current.hasMore || current.loadingMore) return;
+    if (!retry && current.loadMoreError != null) return;
     state = AsyncData(
       PodcastEpisodesState(
         episodes: current.episodes,
@@ -302,6 +348,7 @@ class PodcastEpisodesNotifier extends AsyncNotifier<PodcastEpisodesState> {
       final next = await ref
           .read(podcastApiProvider)
           .episodes(podcastId, current.episodes.length, podcastEpisodePageSize);
+      if (!ref.mounted) return;
       state = AsyncData(
         PodcastEpisodesState(
           episodes: [...current.episodes, ...next],
@@ -309,8 +356,14 @@ class PodcastEpisodesNotifier extends AsyncNotifier<PodcastEpisodesState> {
         ),
       );
     } catch (e) {
-      state = AsyncData(current);
-      rethrow;
+      if (!ref.mounted) return;
+      state = AsyncData(
+        PodcastEpisodesState(
+          episodes: current.episodes,
+          hasMore: current.hasMore,
+          loadMoreError: e,
+        ),
+      );
     }
   }
 }

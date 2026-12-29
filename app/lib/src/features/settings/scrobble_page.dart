@@ -131,9 +131,10 @@ class _ScrobbleSettingsSectionState
     );
     await settingsGuard(context, () async {
       await ref.read(scrobbleProvider.notifier).save(input);
+      if (!mounted) return;
       // 保存成功后清空输入框里的明文；已保存状态用 has* 布尔值展示。
       _clearInputs();
-      if (snack && mounted) {
+      if (snack) {
         showFeatureSnack(context, SettingsStrings.scrobbleSaved);
       }
     });
@@ -154,22 +155,23 @@ class _ScrobbleSettingsSectionState
     );
     await settingsGuard(context, () async {
       await ref.read(scrobbleProvider.notifier).save(input);
+      if (!mounted) return;
       _clearInputs();
     });
   }
 
   Future<void> _test() async {
+    final container = ProviderScope.containerOf(context, listen: false);
     try {
-      await ref.read(scrobbleProvider.notifier).test();
-      final error = ref.read(scrobbleProvider).status?.lastError;
-      if (mounted) {
-        showFeatureSnack(
-          context,
-          error == null
-              ? SettingsStrings.scrobbleTestOk
-              : '${SettingsStrings.scrobbleTestFailed}：$error',
-        );
-      }
+      await container.read(scrobbleProvider.notifier).test();
+      if (!mounted) return;
+      final error = container.read(scrobbleProvider).status?.lastError;
+      showFeatureSnack(
+        context,
+        error == null
+            ? SettingsStrings.scrobbleTestOk
+            : '${SettingsStrings.scrobbleTestFailed}：$error',
+      );
     } catch (e) {
       if (mounted) {
         showFeatureSnack(

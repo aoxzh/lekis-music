@@ -147,13 +147,16 @@ class _ArtistDetailViewState extends ConsumerState<ArtistDetailView> {
                   LekisSpacing.sm,
                 ),
                 sliver: SliverToBoxAdapter(
-                  child: Row(
+                  child: Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: LekisSpacing.sm,
+                    runSpacing: LekisSpacing.xs,
                     children: [
                       Text(
                         context.l10n.arb.librarySongs3,
                         style: theme.textTheme.titleLarge,
                       ),
-                      const Spacer(),
                       if (canExpand)
                         TextButton(
                           key: const ValueKey('artist-songs-toggle'),
@@ -165,6 +168,8 @@ class _ArtistDetailViewState extends ConsumerState<ArtistDetailView> {
                                 : context.l10n.arb.libraryShowAllSongs(
                                     tracks.length,
                                   ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                           ),
                         ),
                     ],
@@ -342,25 +347,24 @@ class _ArtistHeader extends StatelessWidget {
                   color: theme.colorScheme.onSurfaceVariant,
                 ),
               );
-        final buttons = Row(
-          mainAxisSize: MainAxisSize.min,
+        final buttons = Wrap(
+          alignment: row ? WrapAlignment.start : WrapAlignment.center,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: LekisSpacing.sm,
+          runSpacing: LekisSpacing.xs,
           children: [
             PlayShuffleButtons(onPlay: onPlay, onShuffle: onShuffle),
-            if (trackIds.isNotEmpty) ...[
-              const SizedBox(width: LekisSpacing.sm),
+            if (trackIds.isNotEmpty)
               BatchDownloadButton(
                 trackIds: trackIds,
                 tooltip: context.l10n.arb.libraryDownloadAllSongs,
               ),
-            ],
-            if (onCopy != null) ...[
-              const SizedBox(width: LekisSpacing.sm),
+            if (onCopy != null)
               IconButton(
                 tooltip: context.l10n.arb.playlistCopyTrackList,
                 onPressed: onCopy,
                 icon: const Icon(Icons.content_copy_rounded),
               ),
-            ],
           ],
         );
         if (!row) {

@@ -65,9 +65,10 @@ class EqModeSwitchTile extends ConsumerWidget {
         ],
         selected: mode,
         onSelected: (next) => unawaited(() async {
-          await ref.read(peqConfigProvider.notifier).setMode(next);
+          final container = ProviderScope.containerOf(context, listen: false);
+          await container.read(peqConfigProvider.notifier).setMode(next);
           // GEQ 与 PEQ 互斥：切到 PEQ 时关闭核心 GEQ，切回图形时关闭 PEQ。
-          await ref.read(equalizerProvider.notifier).syncModeToCore();
+          await container.read(equalizerProvider.notifier).syncModeToCore();
         }()),
       ),
     );
@@ -212,6 +213,7 @@ class PeqEditorSection extends ConsumerWidget {
   const PeqEditorSection({super.key});
 
   Future<void> _openAutoEqImport(BuildContext context, WidgetRef ref) async {
+    final container = ProviderScope.containerOf(context, listen: false);
     final imported =
         await showLekisPanel<({String rawText, AutoEqParseResult parsed})>(
           context,
@@ -220,7 +222,7 @@ class PeqEditorSection extends ConsumerWidget {
     if (imported == null || !imported.parsed.isValid) return;
 
     final profileName = 'AutoEQ (${imported.parsed.bands.length} bands)';
-    await ref
+    await container
         .read(equalizerProvider.notifier)
         .applyAutoEqImport(
           rawText: imported.rawText,
@@ -235,13 +237,16 @@ class PeqEditorSection extends ConsumerWidget {
     int index,
     PeqBand band,
   ) async {
+    final container = ProviderScope.containerOf(context, listen: false);
     final updated = await showLekisPanel<PeqBand>(
       context,
       builder: (_) => _PeqBandEditPanel(band: band),
     );
     if (updated != null) {
-      await ref.read(peqConfigProvider.notifier).updateBand(index, updated);
-      await ref.read(equalizerProvider.notifier).syncModeToCore();
+      await container
+          .read(peqConfigProvider.notifier)
+          .updateBand(index, updated);
+      await container.read(equalizerProvider.notifier).syncModeToCore();
     }
   }
 

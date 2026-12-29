@@ -282,7 +282,8 @@ class _DuplicateGroupRowState extends ConsumerState<_DuplicateGroupRow> {
     var freedBytes = 0;
     Object? lastError;
     try {
-      final gateway = ref.read(unifiedLibraryGatewayProvider);
+      final container = ProviderScope.containerOf(context, listen: false);
+      final gateway = container.read(unifiedLibraryGatewayProvider);
       for (final t in targets) {
         final sid = t.sourceId;
         if (sid == null) continue;
@@ -300,8 +301,8 @@ class _DuplicateGroupRowState extends ConsumerState<_DuplicateGroupRow> {
           lastError = e;
         }
       }
-      ref.invalidate(libraryHealthSummaryProvider);
-      ref.invalidate(duplicateGroupListProvider);
+      container.invalidate(libraryHealthSummaryProvider);
+      container.invalidate(duplicateGroupListProvider);
       if (mounted) {
         if (deletedCount > 0 && lastError == null) {
           showFeatureSnack(
@@ -332,13 +333,14 @@ class _DuplicateGroupRowState extends ConsumerState<_DuplicateGroupRow> {
       }
       return;
     }
+    final container = ProviderScope.containerOf(context, listen: false);
     setState(() => _merging = true);
     try {
-      final merged = await ref
+      final merged = await container
           .read(unifiedLibraryGatewayProvider)
           .mergeTracks(keepId, absorb);
-      ref.invalidate(libraryHealthSummaryProvider);
-      ref.invalidate(duplicateGroupListProvider);
+      container.invalidate(libraryHealthSummaryProvider);
+      container.invalidate(duplicateGroupListProvider);
       if (mounted) {
         showFeatureSnack(
           context,

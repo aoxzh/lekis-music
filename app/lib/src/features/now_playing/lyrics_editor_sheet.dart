@@ -21,12 +21,13 @@ Future<void> showLyricsEditor(
   WidgetRef ref,
   int trackId,
 ) async {
+  final container = ProviderScope.containerOf(context, listen: false);
   await showLekisPanel<void>(
     context,
     dismissible: false,
     builder: (_) => _LyricsEditorSheet(trackId: trackId),
   );
-  ref.invalidate(lyricsProvider(trackId));
+  container.invalidate(lyricsProvider(trackId));
 }
 
 class _LyricsEditorSheet extends ConsumerStatefulWidget {
@@ -199,14 +200,17 @@ class _LyricsEditorSheetState extends ConsumerState<_LyricsEditorSheet> {
   void _leavePreview() => setState(() => _previewing = null);
 
   Future<void> _activate(LyricsRowDto version) async {
+    final container = ProviderScope.containerOf(context, listen: false);
+    final trackId = widget.trackId;
     setState(() {
       _saving = true;
       _error = null;
       _notice = null;
     });
     try {
-      await core.activateLyrics(trackId: widget.trackId, lyricsId: version.id);
-      ref.invalidate(lyricsProvider(widget.trackId));
+      await core.activateLyrics(trackId: trackId, lyricsId: version.id);
+      container.invalidate(lyricsProvider(trackId));
+      if (!mounted) return;
       await _load();
     } catch (_) {
       if (!mounted) return;
@@ -219,14 +223,17 @@ class _LyricsEditorSheetState extends ConsumerState<_LyricsEditorSheet> {
   }
 
   Future<void> _retry() async {
+    final container = ProviderScope.containerOf(context, listen: false);
+    final trackId = widget.trackId;
     setState(() {
       _saving = true;
       _error = null;
       _notice = null;
     });
     try {
-      final result = await core.retryLyrics(trackId: widget.trackId);
-      ref.invalidate(lyricsProvider(widget.trackId));
+      final result = await core.retryLyrics(trackId: trackId);
+      container.invalidate(lyricsProvider(trackId));
+      if (!mounted) return;
       await _load(preserveDraft: true);
       if (!mounted) return;
       setState(

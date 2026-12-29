@@ -40,14 +40,15 @@ Future<bool> showRebindMissingTrackPanel(
   required int playlistId,
   required PlaylistEntryDto entry,
 }) async {
+  final container = ProviderScope.containerOf(context, listen: false);
   final rebound = await showLekisPanel<bool>(
     context,
     builder: (_) =>
         _RebindMissingTrackPanel(playlistId: playlistId, entry: entry),
   );
   if (rebound == true) {
-    ref.invalidate(playlistEntriesProvider(playlistId));
-    ref.invalidate(playlistsProvider);
+    container.invalidate(playlistEntriesProvider(playlistId));
+    container.invalidate(playlistsProvider);
     return true;
   }
   return false;

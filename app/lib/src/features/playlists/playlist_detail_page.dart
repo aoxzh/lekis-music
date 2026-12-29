@@ -81,12 +81,12 @@ class _PlaylistDetailViewState extends ConsumerState<PlaylistDetailView> {
     }
   }
 
-  void _refresh() {
-    ref.invalidate(playlistProvider(widget.playlistId));
-    ref.invalidate(playlistEntriesProvider(widget.playlistId));
-    ref.invalidate(smartPlaylistTracksProvider(widget.playlistId));
-    ref.invalidate(playlistRulesProvider(widget.playlistId));
-    ref.invalidate(playlistsProvider);
+  void _invalidatePlaylist(ProviderContainer container, int playlistId) {
+    container.invalidate(playlistProvider(playlistId));
+    container.invalidate(playlistEntriesProvider(playlistId));
+    container.invalidate(smartPlaylistTracksProvider(playlistId));
+    container.invalidate(playlistRulesProvider(playlistId));
+    container.invalidate(playlistsProvider);
   }
 
   Future<void> _move(
@@ -97,6 +97,8 @@ class _PlaylistDetailViewState extends ConsumerState<PlaylistDetailView> {
   }) async {
     if (up && index == 0) return;
     if (!up && index >= entries.length - 1) return;
+    final container = ProviderScope.containerOf(context, listen: false);
+    final playlistId = widget.playlistId;
     final entry = entries[index];
     final before = up
         ? (index >= 2 ? entries[index - 2].positionKey : null)
@@ -111,7 +113,7 @@ class _PlaylistDetailViewState extends ConsumerState<PlaylistDetailView> {
         beforeKey: before,
         afterKey: after,
       );
-      _refresh();
+      _invalidatePlaylist(container, playlistId);
     });
   }
 
@@ -125,6 +127,8 @@ class _PlaylistDetailViewState extends ConsumerState<PlaylistDetailView> {
     if (newIndex == oldIndex || newIndex < 0 || newIndex >= entries.length) {
       return;
     }
+    final container = ProviderScope.containerOf(context, listen: false);
+    final playlistId = widget.playlistId;
     final moved = entries[oldIndex];
     final remaining = [
       for (var i = 0; i < entries.length; i++)
@@ -141,18 +145,20 @@ class _PlaylistDetailViewState extends ConsumerState<PlaylistDetailView> {
         beforeKey: before,
         afterKey: after,
       );
-      _refresh();
+      _invalidatePlaylist(container, playlistId);
     });
   }
 
   Future<void> _remove(PlaylistDto playlist, PlaylistEntryDto entry) async {
+    final container = ProviderScope.containerOf(context, listen: false);
+    final playlistId = widget.playlistId;
     await _run(() async {
       await core.removeFromPlaylist(
         playlistId: playlist.id,
         positionKey: entry.itemUid,
         expectedTrackUid: entry.trackUid,
       );
-      _refresh();
+      _invalidatePlaylist(container, playlistId);
     });
   }
 
@@ -161,8 +167,27 @@ class _PlaylistDetailViewState extends ConsumerState<PlaylistDetailView> {
     final loaded = ref.watch(playlistProvider(widget.playlistId));
     if (loaded.hasError) {
       return Center(
-        child: Text(
-          PlaylistStrings.playlistLoadFailed(describeCoreError(loaded.error!)),
+        child: Padding(
+          padding: const EdgeInsets.all(LekisSpacing.xl),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                PlaylistStrings.playlistLoadFailed(
+                  describeCoreError(loaded.error!),
+                ),
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: LekisSpacing.md),
+              OutlinedButton.icon(
+                key: const ValueKey('playlist.detail.retry'),
+                onPressed: () =>
+                    ref.invalidate(playlistProvider(widget.playlistId)),
+                icon: const Icon(Icons.refresh_rounded),
+                label: Text(context.l10n.arb.actionRetry),
+              ),
+            ],
+          ),
         ),
       );
     }
@@ -184,8 +209,24 @@ class _PlaylistDetailViewState extends ConsumerState<PlaylistDetailView> {
           : const AsyncData(<TrackRowDto>[]);
       return tracks.when(
         error: (error, _) => Center(
-          child: Text(
-            PlaylistStrings.entriesLoadFailed(describeCoreError(error)),
+          child: Padding(
+            padding: const EdgeInsets.all(LekisSpacing.xl),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  PlaylistStrings.entriesLoadFailed(describeCoreError(error)),
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: LekisSpacing.md),
+                OutlinedButton.icon(
+                  key: const ValueKey('playlist.scoped-entries.retry'),
+                  onPressed: () => ref.invalidate(provider),
+                  icon: const Icon(Icons.refresh_rounded),
+                  label: Text(context.l10n.arb.actionRetry),
+                ),
+              ],
+            ),
           ),
         ),
         loading: () => const Center(child: CircularProgressIndicator()),

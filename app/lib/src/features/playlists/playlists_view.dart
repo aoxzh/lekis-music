@@ -71,6 +71,7 @@ class PlaylistsView extends ConsumerWidget {
   }
 
   Future<void> _createFolder(BuildContext context, WidgetRef ref) async {
+    final container = ProviderScope.containerOf(context, listen: false);
     final name = await askPlaylistName(
       context,
       title: context.l10n.arb.playlistNewPlaylistFolder,
@@ -79,7 +80,7 @@ class PlaylistsView extends ConsumerWidget {
     if (name == null || !context.mounted) return;
     try {
       await core.createPlaylistFolder(name: name);
-      ref.invalidate(playlistFoldersProvider);
+      container.invalidate(playlistFoldersProvider);
     } catch (e) {
       if (context.mounted) showPlaylistError(context, e);
     }
@@ -90,6 +91,7 @@ class PlaylistsView extends ConsumerWidget {
     WidgetRef ref,
     PlaylistFolderDto folder,
   ) async {
+    final container = ProviderScope.containerOf(context, listen: false);
     final name = await askPlaylistName(
       context,
       title: context.l10n.arb.playlistRenameFolder,
@@ -99,7 +101,7 @@ class PlaylistsView extends ConsumerWidget {
     if (name == null || !context.mounted) return;
     try {
       await core.renamePlaylistFolder(uid: folder.uid, name: name);
-      ref.invalidate(playlistFoldersProvider);
+      container.invalidate(playlistFoldersProvider);
     } catch (e) {
       if (context.mounted) showPlaylistError(context, e);
     }
@@ -110,10 +112,11 @@ class PlaylistsView extends ConsumerWidget {
     WidgetRef ref,
     PlaylistFolderDto folder,
   ) async {
+    final container = ProviderScope.containerOf(context, listen: false);
     try {
       await core.deletePlaylistFolder(uid: folder.uid);
-      ref.invalidate(playlistFoldersProvider);
-      ref.invalidate(playlistsProvider);
+      container.invalidate(playlistFoldersProvider);
+      container.invalidate(playlistsProvider);
     } catch (e) {
       if (context.mounted) showPlaylistError(context, e);
     }
@@ -125,6 +128,7 @@ class PlaylistsView extends ConsumerWidget {
     PlaylistDto playlist,
     List<PlaylistFolderDto> folders,
   ) async {
+    final container = ProviderScope.containerOf(context, listen: false);
     const rootSentinel = '__root__';
     final picked = await showLekisActionList<String>(
       context,
@@ -151,8 +155,8 @@ class PlaylistsView extends ConsumerWidget {
         playlistId: playlist.id,
         folderUid: picked == rootSentinel ? null : picked,
       );
-      ref.invalidate(playlistsProvider);
-      ref.invalidate(playlistFoldersProvider);
+      container.invalidate(playlistsProvider);
+      container.invalidate(playlistFoldersProvider);
     } catch (e) {
       if (context.mounted) showPlaylistError(context, e);
     }

@@ -84,12 +84,63 @@ class _CommandPaletteDialogState extends ConsumerState<_CommandPaletteDialog> {
   final _textController = TextEditingController();
   final _focusNode = FocusNode(debugLabel: 'command-palette.input');
   final _scrollController = ScrollController();
+  final _itemKeys = <int, GlobalKey>{};
 
   Timer? _debounce;
   int _searchGen = 0;
   bool _searching = false;
   SearchResultsDto? _results;
   int _selectedIndex = 0;
+
+  GlobalKey _keyForIndex(int index) =>
+      _itemKeys.putIfAbsent(index, () => GlobalKey());
+
+  void _scrollToSelected(int index, int count, {required bool movingDown}) {
+    if (count <= 0) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_scrollController.hasClients) return;
+      final position = _scrollController.position;
+      if (index == 0) {
+        _scrollController.jumpTo(position.minScrollExtent);
+        return;
+      }
+      if (index >= count - 1) {
+        _scrollController.jumpTo(position.maxScrollExtent);
+        return;
+      }
+      final itemCtx = _itemKeys[index]?.currentContext;
+      if (itemCtx != null && itemCtx.mounted) {
+        unawaited(
+          Scrollable.ensureVisible(
+            itemCtx,
+            alignmentPolicy: movingDown
+                ? ScrollPositionAlignmentPolicy.keepVisibleAtEnd
+                : ScrollPositionAlignmentPolicy.keepVisibleAtStart,
+          ),
+        );
+        return;
+      }
+      final target = (position.maxScrollExtent * (index / (count - 1))).clamp(
+        position.minScrollExtent,
+        position.maxScrollExtent,
+      );
+      _scrollController.jumpTo(target);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        final ctx = _itemKeys[index]?.currentContext;
+        if (ctx != null && ctx.mounted) {
+          unawaited(
+            Scrollable.ensureVisible(
+              ctx,
+              alignmentPolicy: movingDown
+                  ? ScrollPositionAlignmentPolicy.keepVisibleAtEnd
+                  : ScrollPositionAlignmentPolicy.keepVisibleAtStart,
+            ),
+          );
+        }
+      });
+    });
+  }
 
   @override
   void dispose() {
@@ -102,6 +153,9 @@ class _CommandPaletteDialogState extends ConsumerState<_CommandPaletteDialog> {
 
   void _onQueryChanged(String raw) {
     setState(() => _selectedIndex = 0);
+    if (_scrollController.hasClients) {
+      _scrollController.jumpTo(_scrollController.position.minScrollExtent);
+    }
     _debounce?.cancel();
     final q = raw.trim();
     if (q.isEmpty) {
@@ -139,8 +193,10 @@ class _CommandPaletteDialogState extends ConsumerState<_CommandPaletteDialog> {
     final fileGateway = ref.read(localFileGatewayProvider);
     final actions = ref.read(playerActionsProvider);
     final styleNotifier = ref.read(nowPlayingStyleProvider.notifier);
+    final shortcuts = ref.watch(desktopShortcutsProvider);
     final isMac = defaultTargetPlatform == TargetPlatform.macOS;
-    final mod = isMac ? '⌘' : 'Ctrl';
+    String shortcutOf(DesktopShortcutAction action) =>
+        shortcuts.bindingFor(action).displayLabel(isMac: isMac);
 
     final quickActions = <_PaletteEntry>[
       _PaletteEntry(
@@ -151,7 +207,7 @@ class _CommandPaletteDialogState extends ConsumerState<_CommandPaletteDialog> {
         title: playback.isPlaying
             ? L10n.arb.cmdPalettePausePlayback
             : L10n.arb.cmdPaletteResumePlayback,
-        shortcut: 'Space',
+        shortcut: shortcutOf(DesktopShortcutAction.playPause),
         keywords: 'play pause 播放 暂停',
         onRun: (_) => actions.playPause(),
       ),
@@ -159,7 +215,7 @@ class _CommandPaletteDialogState extends ConsumerState<_CommandPaletteDialog> {
         kind: _PaletteKind.action,
         icon: Icons.skip_next_rounded,
         title: L10n.arb.cmdPaletteNextTrack,
-        shortcut: '$mod+→',
+        shortcut: shortcutOf(DesktopShortcutAction.nextTrack),
         keywords: 'next skip 下一首 切歌',
         onRun: (_) => actions.next(),
       ),
@@ -167,7 +223,7 @@ class _CommandPaletteDialogState extends ConsumerState<_CommandPaletteDialog> {
         kind: _PaletteKind.action,
         icon: Icons.skip_previous_rounded,
         title: L10n.arb.cmdPalettePreviousTrack,
-        shortcut: '$mod+←',
+        shortcut: shortcutOf(DesktopShortcutAction.previousTrack),
         keywords: 'previous prev 上一首',
         onRun: (_) => actions.previous(),
       ),
@@ -179,7 +235,7 @@ class _CommandPaletteDialogState extends ConsumerState<_CommandPaletteDialog> {
         title: playback.volume <= 0.001
             ? L10n.arb.cmdPaletteUnmuteAudio
             : L10n.arb.cmdPaletteMuteAudio,
-        shortcut: 'M',
+        shortcut: shortcutOf(DesktopShortcutAction.toggleMute),
         keywords: 'mute unmute volume 静音 音量',
         onRun: (_) => actions.toggleMute(),
       ),
@@ -198,9 +254,10 @@ class _CommandPaletteDialogState extends ConsumerState<_CommandPaletteDialog> {
         subtitle: L10n.arb.cmdPaletteCountdownWithSmoothVolumeFade,
         keywords: 'sleep timer countdown bedtime 睡眠 定时 倒计时',
         onRun: (ctx) async {
+          final container = ProviderScope.containerOf(ctx, listen: false);
           final mins = await showCustomSleepTimerDialog(ctx);
           if (mins != null) {
-            ref
+            container
                 .read(sleepTimerProvider.notifier)
                 .setCustom(Duration(minutes: mins));
           }
@@ -219,9 +276,22 @@ class _CommandPaletteDialogState extends ConsumerState<_CommandPaletteDialog> {
         kind: _PaletteKind.action,
         icon: Icons.fullscreen_rounded,
         title: L10n.arb.cmdPaletteFullscreenStageMode,
-        shortcut: 'F11',
+        shortcut: shortcutOf(DesktopShortcutAction.fullscreenStage),
         keywords: 'fullscreen stage lyrics 全屏 舞台 歌词',
-        onRun: (ctx) => Navigator.of(ctx).push(FullscreenStagePage.route()),
+        onRun: (ctx) {
+          final container = ProviderScope.containerOf(ctx, listen: false);
+          if (!container.read(playbackProvider).hasTrack) return;
+          final nav = Navigator.maybeOf(ctx, rootNavigator: true);
+          if (nav == null) return;
+          var alreadyOpen = false;
+          nav.popUntil((route) {
+            alreadyOpen = route.settings.name == '/fullscreen-stage';
+            return true;
+          });
+          if (!alreadyOpen) {
+            nav.push(FullscreenStagePage.route());
+          }
+        },
       ),
       _PaletteEntry(
         kind: _PaletteKind.action,
@@ -295,7 +365,7 @@ class _CommandPaletteDialogState extends ConsumerState<_CommandPaletteDialog> {
         kind: _PaletteKind.action,
         icon: Icons.keyboard_rounded,
         title: L10n.arb.cmdPaletteKeyboardShortcuts,
-        shortcut: '$mod+/',
+        shortcut: shortcutOf(DesktopShortcutAction.showShortcuts),
         keywords: 'keyboard shortcuts hotkeys help 快捷键 帮助',
         onRun: (ctx) => showKeyboardShortcutsDialog(ctx),
       ),
@@ -411,22 +481,38 @@ class _CommandPaletteDialogState extends ConsumerState<_CommandPaletteDialog> {
               }
               if (event.logicalKey == LogicalKeyboardKey.arrowDown) {
                 if (entries.isNotEmpty) {
+                  final nextIndex = (safeIndex + 1) % entries.length;
                   setState(() {
-                    _selectedIndex = (safeIndex + 1) % entries.length;
+                    _selectedIndex = nextIndex;
                   });
+                  _scrollToSelected(
+                    nextIndex,
+                    entries.length,
+                    movingDown: true,
+                  );
                 }
                 return KeyEventResult.handled;
               }
               if (event.logicalKey == LogicalKeyboardKey.arrowUp) {
                 if (entries.isNotEmpty) {
+                  final nextIndex =
+                      (safeIndex - 1 + entries.length) % entries.length;
                   setState(() {
-                    _selectedIndex =
-                        (safeIndex - 1 + entries.length) % entries.length;
+                    _selectedIndex = nextIndex;
                   });
+                  _scrollToSelected(
+                    nextIndex,
+                    entries.length,
+                    movingDown: false,
+                  );
                 }
                 return KeyEventResult.handled;
               }
-              if (event.logicalKey == LogicalKeyboardKey.enter) {
+              if (event.logicalKey == LogicalKeyboardKey.enter ||
+                  event.logicalKey == LogicalKeyboardKey.numpadEnter) {
+                if (!_textController.value.composing.isCollapsed) {
+                  return KeyEventResult.ignored;
+                }
                 if (entries.isNotEmpty) {
                   _execute(entries[safeIndex]);
                 }
@@ -513,6 +599,7 @@ class _CommandPaletteDialogState extends ConsumerState<_CommandPaletteDialog> {
                             final item = entries[index];
                             final selected = index == safeIndex;
                             return InkWell(
+                              key: _keyForIndex(index),
                               onTap: () => _execute(item),
                               onHover: (hovered) {
                                 if (hovered && _selectedIndex != index) {
@@ -612,10 +699,14 @@ class _CommandPaletteDialogState extends ConsumerState<_CommandPaletteDialog> {
                   ),
                   child: Row(
                     children: [
-                      Text(
-                        L10n.arb.cmdPaletteSelectEnterRunEscClose,
-                        style: theme.textTheme.labelSmall?.copyWith(
-                          color: scheme.onSurfaceVariant,
+                      Flexible(
+                        child: Text(
+                          L10n.arb.cmdPaletteSelectEnterRunEscClose,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: scheme.onSurfaceVariant,
+                          ),
                         ),
                       ),
                     ],

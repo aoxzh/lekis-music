@@ -66,9 +66,12 @@ class _DownloadTile extends ConsumerWidget {
   }
 
   Future<void> _remove(BuildContext context, WidgetRef ref) async {
+    final container = ProviderScope.containerOf(context, listen: false);
     if (!await _confirmRemove(context)) return;
     try {
-      await ref.read(downloadsProvider.notifier).removeDownload(entry.trackId);
+      await container
+          .read(downloadsProvider.notifier)
+          .removeDownload(entry.trackId);
     } catch (e) {
       if (context.mounted) {
         ScaffoldMessenger.of(context)
@@ -103,13 +106,16 @@ class _DownloadTile extends ConsumerWidget {
         ..hideCurrentSnackBar()
         ..showSnackBar(
           SnackBar(
-            content: Text(context.l10n.arb.downloadsFailedToCopyPath(e)),
+            content: Text(
+              context.l10n.arb.downloadsFailedToCopyPath(describeCoreError(e)),
+            ),
           ),
         );
     }
   }
 
   Future<void> _showActions(BuildContext context, WidgetRef ref) async {
+    final container = ProviderScope.containerOf(context, listen: false);
     final l10n = context.l10n;
     final track = entry.track;
     final action = await showLekisActionList(
@@ -179,7 +185,7 @@ class _DownloadTile extends ConsumerWidget {
       case 'artist':
         final name = track?.artists.first.trim();
         if (name == null || name.isEmpty) return;
-        final id = await ref.read(artistIdForNameProvider(name).future);
+        final id = await container.read(artistIdForNameProvider(name).future);
         if (id == null) {
           if (!context.mounted) return;
           ScaffoldMessenger.of(context)

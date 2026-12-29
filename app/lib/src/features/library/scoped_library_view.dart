@@ -11,6 +11,8 @@ import 'package:lekis/src/features/library/albums_view.dart' show AlbumGrid;
 import 'package:lekis/src/features/library/folders_view.dart';
 import 'package:lekis/src/features/library/genres_view.dart'
     show GenreCardsGrid, PagedGenreCardsGrid;
+import 'package:lekis/src/features/library/library_actions.dart'
+    show describeCoreError;
 import 'package:lekis/src/features/library/library_providers.dart';
 export 'package:lekis/src/features/library/library_providers.dart'
     show
@@ -298,8 +300,9 @@ class _AlbumMenu extends ConsumerWidget {
               }
             } catch (error) {
               if (context.mounted) {
-                ScaffoldMessenger.of(context)
-                    .showSnackBar(SnackBar(content: Text(error.toString())));
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(content: Text(describeCoreError(error))),
+                );
               }
             } finally {
               sub.close();

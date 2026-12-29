@@ -1,6 +1,8 @@
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lekis/src/features/library/library_actions.dart'
+    show describeCoreError;
 import 'package:lekis/src/features/player/player_providers.dart';
 import 'package:lekis/src/features/plugins/plugins_providers.dart';
 import 'package:lekis/src/l10n/app_l10n.dart';
@@ -155,7 +157,9 @@ class _AlternateSourceState extends ConsumerState<_AlternateSourceSheet> {
             future: _saved,
             builder: (context, snapshot) {
               final saved = snapshot.data;
-              if (snapshot.hasError) return Text('${snapshot.error}');
+              if (snapshot.hasError) {
+                return Text(describeCoreError(snapshot.error!));
+              }
               if (saved == null) return const SizedBox.shrink();
               return ListTile(
                 contentPadding: EdgeInsets.zero,
@@ -184,7 +188,7 @@ class _AlternateSourceState extends ConsumerState<_AlternateSourceSheet> {
           const SizedBox(height: LekisSpacing.md),
           sources.when(
             loading: () => const Center(child: CircularProgressIndicator()),
-            error: (error, _) => Text('$error'),
+            error: (error, _) => Text(describeCoreError(error)),
             data: (plugins) {
               final enabled = plugins.where(
                 (p) =>

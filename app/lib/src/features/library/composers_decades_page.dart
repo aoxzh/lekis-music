@@ -151,6 +151,16 @@ class _DecadesTab extends ConsumerWidget {
             ),
           );
         }
+        final textScaler = MediaQuery.textScalerOf(context);
+        final textTheme = Theme.of(context).textTheme;
+        final headlineSize = textTheme.headlineSmall?.fontSize ?? 24.0;
+        final bodySize = textTheme.bodySmall?.fontSize ?? 12.0;
+        final computedExtent =
+            textScaler.scale(headlineSize) * 1.35 +
+            textScaler.scale(bodySize) * 1.45 +
+            LekisSpacing.md * 2 +
+            LekisSpacing.lg;
+        final tileExtent = computedExtent < 112.0 ? 112.0 : computedExtent;
         return GridView.builder(
           padding: EdgeInsets.fromLTRB(
             gutter,
@@ -158,11 +168,11 @@ class _DecadesTab extends ConsumerWidget {
             gutter,
             scrollEndPadding(context),
           ),
-          gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+          gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
             maxCrossAxisExtent: 200,
             mainAxisSpacing: LekisSpacing.md,
             crossAxisSpacing: LekisSpacing.md,
-            childAspectRatio: 1.5,
+            mainAxisExtent: tileExtent,
           ),
           itemCount: items.length,
           itemBuilder: (context, i) {
@@ -189,11 +199,15 @@ class _DecadesTab extends ConsumerWidget {
                     children: [
                       Text(
                         label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: Theme.of(context).textTheme.headlineSmall
                             ?.copyWith(fontWeight: FontWeight.w700),
                       ),
                       Text(
                         l10n.arb.libraryTracks(item.trackCount),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: Theme.of(context).textTheme.bodySmall?.copyWith(
                           color: context.lekisColors.onSurfaceVariant,
                         ),

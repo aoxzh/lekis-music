@@ -34,6 +34,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../l10n/app_l10n.dart';
 import '../../shell/app_shell.dart';
 import '../../shell/nav_icon.dart' show lekisNavForeground;
+import '../../shell/navigation_state.dart';
 import '../../theme/theme.dart';
 import '../downloads/downloads_providers.dart';
 import '../enrich/enrich_providers.dart';
@@ -84,15 +85,43 @@ class DesktopSettingsView extends ConsumerStatefulWidget {
 class _DesktopSettingsViewState extends ConsumerState<DesktopSettingsView> {
   final _search = TextEditingController();
   final _searchFocus = FocusNode(debugLabel: 'settings.search');
+  late final TabSubBackRegistry _subBackRegistry;
+  late final TabSubBackHandler _subBackHandler;
   bool _showingDetail = false;
+  bool _isSinglePane = false;
 
   String get _query => _search.text.trim().toLowerCase();
+
+  void _setShowingDetail(bool showing) {
+    if (_showingDetail == showing) return;
+    setState(() => _showingDetail = showing);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _subBackRegistry.notifyChanged();
+    });
+  }
 
   @override
   void initState() {
     super.initState();
     _search.addListener(_onQueryChanged);
     HardwareKeyboard.instance.addHandler(_onKey);
+    _subBackRegistry = ref.read(tabSubBackProvider);
+    _subBackHandler = TabSubBackHandler(
+      canPop: () => _isSinglePane && _showingDetail,
+      pop: () {
+        if (!_isSinglePane || !_showingDetail) return false;
+        _setShowingDetail(false);
+        return true;
+      },
+      popToRoot: () {
+        if (_showingDetail) _setShowingDetail(false);
+      },
+    );
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        _subBackRegistry.register(LekisDestination.settings, _subBackHandler);
+      }
+    });
   }
 
   @override
@@ -100,11 +129,15 @@ class _DesktopSettingsViewState extends ConsumerState<DesktopSettingsView> {
     super.didUpdateWidget(oldWidget);
     if (widget.target != null && widget.target != oldWidget.target) {
       _showingDetail = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _subBackRegistry.notifyChanged();
+      });
     }
   }
 
   @override
   void dispose() {
+    _subBackRegistry.unregister(LekisDestination.settings, _subBackHandler);
     HardwareKeyboard.instance.removeHandler(_onKey);
     _search.dispose();
     _searchFocus.dispose();
@@ -140,7 +173,7 @@ class _DesktopSettingsViewState extends ConsumerState<DesktopSettingsView> {
     }
 
     if (_showingDetail) {
-      setState(() => _showingDetail = false);
+      _setShowingDetail(false);
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) focusSearch();
       });
@@ -158,7 +191,14 @@ class _DesktopSettingsViewState extends ConsumerState<DesktopSettingsView> {
       child: LayoutBuilder(
         builder: (context, constraints) {
           final width = constraints.maxWidth;
-          if (width < _kSinglePaneBreakpoint) {
+          final singlePane = width < _kSinglePaneBreakpoint;
+          if (_isSinglePane != singlePane) {
+            _isSinglePane = singlePane;
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (mounted) _subBackRegistry.notifyChanged();
+            });
+          }
+          if (singlePane) {
             return _showingDetail
                 ? _detail(context, showBackButton: true)
                 : _nav(context, singlePane: true);
@@ -205,7 +245,7 @@ class _DesktopSettingsViewState extends ConsumerState<DesktopSettingsView> {
           item: item,
           onTap: () {
             if (singlePane && !item.inPlugins) {
-              setState(() => _showingDetail = true);
+              _setShowingDetail(true);
             }
             widget.onSearchSelected(item);
           },
@@ -215,7 +255,7 @@ class _DesktopSettingsViewState extends ConsumerState<DesktopSettingsView> {
         ? null
         : () {
             if (singlePane && !results.first.inPlugins) {
-              setState(() => _showingDetail = true);
+              _setShowingDetail(true);
             }
             widget.onSearchSelected(results.first);
           };
@@ -255,7 +295,7 @@ class _DesktopSettingsViewState extends ConsumerState<DesktopSettingsView> {
                   ? Badge.count(count: pending)
                   : null,
               onTap: () {
-                if (singlePane) setState(() => _showingDetail = true);
+                if (singlePane) _setShowingDetail(true);
                 widget.onSelected(c);
               },
             ),
@@ -381,9 +421,7 @@ class _DesktopSettingsViewState extends ConsumerState<DesktopSettingsView> {
             child: Row(
               children: [
                 if (showBackButton) ...[
-                  BackButton(
-                    onPressed: () => setState(() => _showingDetail = false),
-                  ),
+                  BackButton(onPressed: () => _setShowingDetail(false)),
                   const SizedBox(width: LekisSpacing.xs),
                 ],
                 Expanded(

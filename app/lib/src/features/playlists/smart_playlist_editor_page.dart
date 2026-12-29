@@ -14,6 +14,7 @@ import 'package:lekis/src/features/playlists/smart_rules_model.dart';
 import 'package:lekis/src/features/library/widgets/artwork.dart';
 import 'package:lekis/src/bridge/core_api.dart' as core;
 import 'package:lekis/src/bridge/dto.dart';
+import 'package:lekis/src/l10n/app_l10n.dart';
 import 'package:lekis/src/theme/theme.dart';
 import 'package:lekis/src/widgets/lekis_glass_controls.dart';
 import 'package:material_ui/material_ui.dart';
@@ -149,13 +150,15 @@ class _SmartPlaylistEditorPageState
 
   Future<void> _save() async {
     if (_saving) return;
+    final container = ProviderScope.containerOf(context, listen: false);
+    final playlistId = widget.playlistId;
     setState(() => _saving = true);
     try {
-      await core.setPlaylistRules(playlistId: widget.playlistId, rules: _rules);
-      ref.invalidate(playlistRulesProvider(widget.playlistId));
-      ref.invalidate(smartPlaylistTracksProvider(widget.playlistId));
-      ref.invalidate(playlistProvider(widget.playlistId));
-      ref.invalidate(playlistsProvider);
+      await core.setPlaylistRules(playlistId: playlistId, rules: _rules);
+      container.invalidate(playlistRulesProvider(playlistId));
+      container.invalidate(smartPlaylistTracksProvider(playlistId));
+      container.invalidate(playlistProvider(playlistId));
+      container.invalidate(playlistsProvider);
       if (!mounted) return;
       Navigator.of(context).pop(true);
     } catch (e) {
@@ -191,7 +194,33 @@ class _SmartPlaylistEditorPageState
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : _loadError != null
-          ? Center(child: Text(PlaylistStrings.rulesLoadFailed(_loadError!)))
+          ? Center(
+              child: Padding(
+                padding: const EdgeInsets.all(LekisSpacing.xl),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      PlaylistStrings.rulesLoadFailed(_loadError!),
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: LekisSpacing.md),
+                    OutlinedButton.icon(
+                      key: const ValueKey('smart-playlist.rules.retry'),
+                      onPressed: () {
+                        setState(() {
+                          _loading = true;
+                          _loadError = null;
+                        });
+                        unawaited(_load());
+                      },
+                      icon: const Icon(Icons.refresh_rounded),
+                      label: Text(context.l10n.arb.actionRetry),
+                    ),
+                  ],
+                ),
+              ),
+            )
           : _buildEditor(context),
     );
   }

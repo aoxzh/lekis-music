@@ -29,13 +29,14 @@ Future<void> showArtworkEditor(
   WidgetRef ref,
   TrackDto track,
 ) async {
+  final container = ProviderScope.containerOf(context, listen: false);
   await showLekisPanel<void>(
     context,
     dismissible: false,
     builder: (_) => _ArtworkEditorSheet(track: track),
   );
-  ref.invalidate(currentArtworkProvider);
-  ref.invalidate(currentTrackProvider);
+  container.invalidate(currentArtworkProvider);
+  container.invalidate(currentTrackProvider);
 }
 
 class _ArtworkEditorSheet extends ConsumerStatefulWidget {
@@ -133,6 +134,7 @@ class _ArtworkEditorSheetState extends ConsumerState<_ArtworkEditorSheet> {
 
   void _notifyApplied(ArtworkChangeDto change) {
     final messenger = ScaffoldMessenger.maybeOf(context);
+    final container = ProviderScope.containerOf(context, listen: false);
     messenger
       ?..hideCurrentSnackBar()
       ..showSnackBar(
@@ -143,14 +145,16 @@ class _ArtworkEditorSheetState extends ConsumerState<_ArtworkEditorSheet> {
             onPressed: () async {
               try {
                 await core.restoreArtwork(change: change);
-                ref.invalidate(currentArtworkProvider);
-                ref.invalidate(currentTrackProvider);
+                container.invalidate(currentArtworkProvider);
+                container.invalidate(currentTrackProvider);
+                if (!messenger.mounted) return;
                 messenger
                   ..hideCurrentSnackBar()
                   ..showSnackBar(
                     SnackBar(content: Text(ArtworkActionStrings.restored)),
                   );
               } catch (e) {
+                if (!messenger.mounted) return;
                 messenger
                   ..hideCurrentSnackBar()
                   ..showSnackBar(
@@ -653,26 +657,32 @@ class _ArtworkCandidateTile extends StatelessWidget {
                   ),
                   Positioned(
                     left: 6,
+                    right: 6,
                     bottom: 6,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 6,
-                        vertical: 2,
-                      ),
-                      decoration: BoxDecoration(
-                        color: Colors.black.withValues(alpha: 0.65),
-                        borderRadius: BorderRadius.circular(
-                          LekisRadius.artworkList,
+                    child: Align(
+                      alignment: Alignment.bottomLeft,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 2,
                         ),
-                      ),
-                      child: Text(
-                        sizeText == null
-                            ? _sourceLabel(item.source)
-                            : '${_sourceLabel(item.source)} · $sizeText',
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 10,
-                          fontWeight: FontWeight.w500,
+                        decoration: BoxDecoration(
+                          color: Colors.black.withValues(alpha: 0.65),
+                          borderRadius: BorderRadius.circular(
+                            LekisRadius.artworkList,
+                          ),
+                        ),
+                        child: Text(
+                          sizeText == null
+                              ? _sourceLabel(item.source)
+                              : '${_sourceLabel(item.source)} · $sizeText',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 10,
+                            fontWeight: FontWeight.w500,
+                          ),
                         ),
                       ),
                     ),

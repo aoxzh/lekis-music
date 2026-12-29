@@ -136,7 +136,7 @@ class _ListeningStatsPageState extends ConsumerState<ListeningStatsPage> {
                               ja: '再生統計の読み込みに失敗しました',
                             ),
                           ),
-                          subtitle: Text('$e'),
+                          subtitle: Text(describeCoreErrorDetail(e)),
                           trailing: TextButton.icon(
                             onPressed: () {
                               ref.invalidate(listeningYearsProvider);
@@ -488,7 +488,13 @@ class _StatsBody extends ConsumerWidget {
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
         ..showSnackBar(
-          SnackBar(content: Text(context.l10n.arb.playerFailedToOpenArtist(e))),
+          SnackBar(
+            content: Text(
+              context.l10n.arb.playerFailedToOpenArtist(
+                describeCoreErrorDetail(e),
+              ),
+            ),
+          ),
         );
     }
   }
@@ -527,7 +533,13 @@ class _StatsBody extends ConsumerWidget {
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
         ..showSnackBar(
-          SnackBar(content: Text(context.l10n.arb.playerFailedToOpenAlbum(e))),
+          SnackBar(
+            content: Text(
+              context.l10n.arb.playerFailedToOpenAlbum(
+                describeCoreErrorDetail(e),
+              ),
+            ),
+          ),
         );
     }
   }

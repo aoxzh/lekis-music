@@ -81,6 +81,8 @@ class SharedTrackMetadata {
   final String? albumTitle;
   final String? qualityBadge;
 
+  static String describeError(Object error) => describeCoreError(error);
+
   bool get isEmpty => albumTitle == null && qualityBadge == null;
 
   /// Detects album title and quality badge shared identically across [tracks].
@@ -704,9 +706,10 @@ Future<void> _fetchPluginLyrics(
   WidgetRef ref,
   int id,
 ) async {
+  final container = ProviderScope.containerOf(context, listen: false);
   try {
     final result = await core.retryLyrics(trackId: id);
-    ref.invalidate(lyricsProvider(id));
+    container.invalidate(lyricsProvider(id));
     if (!context.mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(

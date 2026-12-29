@@ -1,5 +1,7 @@
 // 节目详情（SRC-12）：封面、简介、订阅、单集列表（分页）。
 
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lekis/src/features/library/widgets/empty_state.dart';
@@ -161,8 +163,11 @@ class _PodcastDetailPageState extends ConsumerState<PodcastDetailPage> {
             if (n.metrics.extentAfter < 400 &&
                 state != null &&
                 state.hasMore &&
-                !state.loadingMore) {
-              ref.read(podcastEpisodesProvider(id).notifier).loadMore();
+                !state.loadingMore &&
+                state.loadMoreError == null) {
+              unawaited(
+                ref.read(podcastEpisodesProvider(id).notifier).loadMore(),
+              );
             }
             return false;
           },
@@ -181,7 +186,19 @@ class _PodcastDetailPageState extends ConsumerState<PodcastDetailPage> {
                       height: 120,
                       child: Center(child: CircularProgressIndicator()),
                     ),
-                    error: (e, _) => Text(describeCoreError(e)),
+                    error: (e, _) => Row(
+                      children: [
+                        Expanded(child: Text(describeCoreError(e))),
+                        const SizedBox(width: LekisSpacing.sm),
+                        TextButton.icon(
+                          key: const ValueKey('podcast.detail.retry'),
+                          onPressed: () =>
+                              ref.invalidate(podcastDetailProvider(id)),
+                          icon: const Icon(Icons.refresh_rounded),
+                          label: Text(PodcastStrings.retry),
+                        ),
+                      ],
+                    ),
                     data: (podcast) => _Header(
                       podcast: podcast,
                       busy: _busy,
@@ -213,7 +230,23 @@ class _PodcastDetailPageState extends ConsumerState<PodcastDetailPage> {
                   SliverToBoxAdapter(
                     child: Padding(
                       padding: EdgeInsets.all(gutter),
-                      child: Text(describeCoreError(e)),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            describeCoreError(e),
+                            textAlign: TextAlign.center,
+                          ),
+                          const SizedBox(height: LekisSpacing.md),
+                          FilledButton.icon(
+                            key: const ValueKey('podcast.episodes.retry'),
+                            onPressed: () =>
+                                ref.invalidate(podcastEpisodesProvider(id)),
+                            icon: const Icon(Icons.refresh_rounded),
+                            label: Text(PodcastStrings.retry),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ],
@@ -241,6 +274,37 @@ class _PodcastDetailPageState extends ConsumerState<PodcastDetailPage> {
                             state.episodes.length + (state.hasMore ? 1 : 0),
                         itemBuilder: (context, index) {
                           if (index >= state.episodes.length) {
+                            final loadError = state.loadMoreError;
+                            if (loadError != null) {
+                              return Padding(
+                                padding: const EdgeInsets.all(LekisSpacing.lg),
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Text(
+                                      describeCoreError(loadError),
+                                      textAlign: TextAlign.center,
+                                    ),
+                                    const SizedBox(height: LekisSpacing.sm),
+                                    TextButton.icon(
+                                      key: const ValueKey(
+                                        'podcast.episodes.load-more-retry',
+                                      ),
+                                      onPressed: () => unawaited(
+                                        ref
+                                            .read(
+                                              podcastEpisodesProvider(id)
+                                                  .notifier,
+                                            )
+                                            .loadMore(retry: true),
+                                      ),
+                                      icon: const Icon(Icons.refresh_rounded),
+                                      label: Text(PodcastStrings.retry),
+                                    ),
+                                  ],
+                                ),
+                              );
+                            }
                             return const Padding(
                               padding: EdgeInsets.all(LekisSpacing.lg),
                               child: Center(child: CircularProgressIndicator()),

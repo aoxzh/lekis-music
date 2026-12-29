@@ -186,19 +186,22 @@ Future<void> _useDevice(
   ConnectDeviceInfo device, {
   required bool transfer,
 }) async {
+  final container = ProviderScope.containerOf(context, listen: false);
   if (!await ensureConnectPaired(context, ref, device)) return;
   if (!context.mounted) return;
-  final hasLocal = ref.read(playbackProvider).hasTrack;
+  final hasLocal = container.read(playbackProvider).hasTrack;
   try {
     if (transfer && hasLocal) {
-      final report = await ref
+      final report = await container
           .read(connectProvider.notifier)
           .transfer(device.deviceId);
       if (context.mounted && report.skipped > 0) {
         showConnectSnack(context, ConnectStrings.transferPartial);
       }
     }
-    await ref.read(activeRemoteProvider.notifier).activate(device.deviceId);
+    await container
+        .read(activeRemoteProvider.notifier)
+        .activate(device.deviceId);
   } catch (error) {
     if (context.mounted) {
       showConnectSnack(

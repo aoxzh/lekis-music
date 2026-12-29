@@ -223,8 +223,27 @@ class _PlaybackHistoryPageState extends ConsumerState<PlaybackHistoryPage> {
           ? _buildHistoryBody(context, history.value!)
           : history.whenSkeleton(
               skeleton: const SkeletonTrackListView(top: LekisSpacing.sm),
-              error: (e, _) =>
-                  Center(child: Text(l10n.arb.homeFailedToLoad(e))),
+              error: (e, _) => Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(LekisSpacing.xl),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        l10n.arb.homeFailedToLoad(describeCoreError(e)),
+                        textAlign: TextAlign.center,
+                      ),
+                      const SizedBox(height: LekisSpacing.md),
+                      OutlinedButton.icon(
+                        key: const ValueKey('history.retry'),
+                        onPressed: () => ref.invalidate(_historyProvider),
+                        icon: const Icon(Icons.refresh_rounded),
+                        label: Text(l10n.arb.actionRetry),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
               data: (rawTracks) => _buildHistoryBody(context, rawTracks),
             ),
     );

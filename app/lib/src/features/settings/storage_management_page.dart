@@ -133,6 +133,7 @@ class _StorageManagementPageState extends ConsumerState<StorageManagementPage> {
       if (confirmed != true || !mounted) return;
     }
 
+    final container = ProviderScope.containerOf(context, listen: false);
     setState(() => _busy = true);
     try {
       var freedMem = 0;
@@ -144,7 +145,7 @@ class _StorageManagementPageState extends ConsumerState<StorageManagementPage> {
         cache.clearLiveImages();
       }
       final freedDisk = await storage_api.clearStorage(category: category);
-      ref.invalidate(storageUsageProvider);
+      container.invalidate(storageUsageProvider);
       if (mounted) {
         showFeatureSnack(
           context,
@@ -161,11 +162,12 @@ class _StorageManagementPageState extends ConsumerState<StorageManagementPage> {
   }
 
   Future<void> _setLimitMb(int mb) async {
+    final container = ProviderScope.containerOf(context, listen: false);
     await settingsGuard(context, () async {
-      await ref
+      await container
           .read(settingProvider(SettingKeys.streamCacheLimitMb).notifier)
           .set(mb.toString());
-      ref.invalidate(storageUsageProvider);
+      container.invalidate(storageUsageProvider);
     });
   }
 

@@ -31,10 +31,12 @@ class PlayerShortcuts extends ConsumerWidget {
     super.key,
     required this.child,
     this.autofocus = false,
+    this.enableGlobalOverlays = true,
   });
 
   final Widget child;
   final bool autofocus;
+  final bool enableGlobalOverlays;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -54,7 +56,7 @@ class PlayerShortcuts extends ConsumerWidget {
     final playPauseActivator = playPauseBinding.toActivator();
 
     final globalBindings = <ShortcutActivator, VoidCallback>{
-      if (UiProfile.current.isDesktop) ...{
+      if (enableGlobalOverlays && UiProfile.current.isDesktop) ...{
         config
             .bindingFor(DesktopShortcutAction.commandPalette)
             .toActivator(): () =>
@@ -92,7 +94,7 @@ class PlayerShortcuts extends ConsumerWidget {
           actions.seekRelative(const Duration(seconds: -10)),
       config.bindingFor(DesktopShortcutAction.toggleMute).toActivator():
           actions.toggleMute,
-      if (UiProfile.current.isDesktop)
+      if (enableGlobalOverlays && UiProfile.current.isDesktop)
         config
             .bindingFor(DesktopShortcutAction.showShortcuts)
             .toActivator(): () =>
