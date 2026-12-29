@@ -22,6 +22,16 @@ on:
       - "tools/check-privacy.sh"
       - ".github/workflows/app.yml"
   workflow_dispatch:
+    inputs:
+      macos_runner:
+        description: macOS runner label (default macos-26; macos-26-intel cross-compiles arm64 when Apple Silicon runners queue)
+        required: false
+        type: choice
+        default: macos-26
+        options:
+          - macos-26
+          - macos-26-intel
+          - macos-15
 
 env:
   CARGO_TERM_COLOR: always
@@ -82,14 +92,26 @@ jobs:
 
   macos-build:
     name: macos release build
-    runs-on: macos-latest
+    runs-on: ${{ inputs.macos_runner || 'macos-26' }}
     needs: analyze-test
     steps:
       - uses: actions/checkout@v7
 
+      - name: Select Xcode 26+ SDK (required by connectivity_plus)
+        run: |
+          set -euo pipefail
+          echo "macOS runner architecture: $(uname -m)"
+          ls -d /Applications/Xcode*.app || true
+          xcode26=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -n1 || true)
+          if [ -n "$xcode26" ]; then
+            echo "Selecting Xcode: $xcode26"
+            sudo xcode-select -s "$xcode26/Contents/Developer"
+          fi
+          xcodebuild -version
+
       - uses: dtolnay/rust-toolchain@stable
         with:
-          targets: aarch64-apple-darwin, x86_64-apple-darwin
+          targets: aarch64-apple-darwin
 
       - uses: subosito/flutter-action@v2
         with:
@@ -99,11 +121,18 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: core
-          key: app-macos
+          key: app-macos-arm64
 
       - name: Build macOS release
         working-directory: app
-        run: flutter build macos --release
+        run: |
+          set -euo pipefail
+          export FLUTTER_MACOS_ARM64_ONLY=true
+          if ! flutter config --enable-macos-arm64-only; then
+            echo '::warning::flutter config flag unavailable; falling back to FLUTTER_XCODE_ARCHS=arm64'
+            export FLUTTER_XCODE_ARCHS=arm64
+          fi
+          flutter build macos --release
 
       - name: Verify macOS app bundle and Rust core
         run: |
@@ -114,6 +143,25 @@ jobs:
           test -n "$exe"
           archs=$(lipo -archs "$exe")
           echo "macOS app binary architectures: $archs"
+          test "$archs" = "arm64" || {
+            echo "::error::expected an arm64-only app binary, got: $archs"
+            exit 1
+          }
+          if [ -d "$app_path/Contents/Frameworks" ]; then
+            for fw in "$app_path"/Contents/Frameworks/*.framework; do
+              [ -d "$fw" ] || continue
+              fw_name=$(basename "$fw" .framework)
+              fw_bin="$fw/$fw_name"
+              if [ -f "$fw_bin" ]; then
+                fw_archs=$(lipo -archs "$fw_bin")
+                echo "framework $fw_name architectures: $fw_archs"
+                test "$fw_archs" = "arm64" || {
+                  echo "::error::expected arm64-only framework $fw_name, got: $fw_archs"
+                  exit 1
+                }
+              fi
+            done
+          fi
 
   linux-build:
     name: linux x64 release build

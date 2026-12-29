@@ -30,13 +30,14 @@ on:
   workflow_dispatch:
     inputs:
       macos_runner:
-        description: macOS runner label (default macos-15; macos-26 is often congested)
+        description: macOS runner label (default macos-26; macos-26-intel cross-compiles arm64 when Apple Silicon runners queue)
         required: false
         type: choice
-        default: macos-15
+        default: macos-26
         options:
-          - macos-15
           - macos-26
+          - macos-26-intel
+          - macos-15
       macos_only_tag:
         description: Optional existing release tag (e.g. v1.7.0) to build & attach macOS assets only
         required: false
@@ -270,27 +271,20 @@ jobs:
 
   macos:
     name: macos arm64
-    # macos-latest rolled over to macos-26 in June 2026 and gets heavily congested on
-    # GitHub Actions; macos-15 is Apple Silicon arm64 (supported through Nov 2027) and
-    # cleanly supports our MACOSX_DEPLOYMENT_TARGET (12.0).
-    runs-on: ${{ inputs.macos_runner || 'macos-15' }}
+    # Default to macos-26 (Apple Silicon arm64); macos-26-intel can be selected
+    # via workflow_dispatch to cross-compile arm64 when Apple Silicon runners queue.
+    # All emitted binaries and frameworks are strictly verified as arm64.
+    runs-on: ${{ inputs.macos_runner || 'macos-26' }}
     needs: version
     env:
       VERSION: ${{ needs.version.outputs.version }}
     steps:
       - uses: actions/checkout@v7
 
-      - name: Require an Apple Silicon runner
-        run: |
-          set -euo pipefail
-          test "$(uname -m)" = "arm64" || {
-            echo '::error::macOS releases are Apple Silicon only; this runner is not arm64'
-            exit 1
-          }
-
       - name: Select Xcode 26+ SDK (required by connectivity_plus)
         run: |
           set -euo pipefail
+          echo "macOS runner architecture: $(uname -m)"
           ls -d /Applications/Xcode*.app || true
           xcode26=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -n1 || true)
           if [ -n "$xcode26" ]; then
@@ -313,14 +307,16 @@ jobs:
           workspaces: core
           key: release-macos-arm64
 
-      # Release 构建默认是 Universal；显式开启 arm64-only，省掉 x86_64 的重复编译。
+      # Release 构建默认是 Universal；显式开启 arm64-only，省掉 x86_64 的重复编译，
+      # 并确保 macos-26-intel 交叉编译时也只输出 arm64。
       - name: Build macOS release (arm64)
         working-directory: app
         run: |
           set -euo pipefail
+          export FLUTTER_MACOS_ARM64_ONLY=true
           if ! flutter config --enable-macos-arm64-only; then
             echo '::warning::flutter config flag unavailable; falling back to FLUTTER_XCODE_ARCHS=arm64'
-            echo 'FLUTTER_XCODE_ARCHS=arm64' >> "$GITHUB_ENV"
+            export FLUTTER_XCODE_ARCHS=arm64
           fi
           flutter build macos --release
 
@@ -337,6 +333,21 @@ jobs:
             echo "::error::expected an arm64-only app, got: $archs"
             exit 1
           }
+          if [ -d "$APP_PATH/Contents/Frameworks" ]; then
+            for fw in "$APP_PATH"/Contents/Frameworks/*.framework; do
+              [ -d "$fw" ] || continue
+              fw_name=$(basename "$fw" .framework)
+              fw_bin="$fw/$fw_name"
+              if [ -f "$fw_bin" ]; then
+                fw_archs=$(lipo -archs "$fw_bin")
+                echo "framework $fw_name architectures: $fw_archs"
+                test "$fw_archs" = "arm64" || {
+                  echo "::error::expected arm64-only framework $fw_name, got: $fw_archs"
+                  exit 1
+                }
+              fi
+            done
+          fi
           # zip 给应用内更新（可解压替换 .app），dmg 给首次安装（拖进 Applications）。
           ditto -c -k --sequesterRsrc --keepParent "$APP_PATH" "dist/lekis-$VERSION-macos-arm64.zip"
           cp -R "$APP_PATH" dist/dmg/
@@ -348,16 +359,24 @@ jobs:
       # 在同一个 macOS runner 上顺带编译打包 lekis-node（复用上方 Swatinem/rust-cache），
       # 既省掉第二个 macOS runner 排队，也让 lekis-node-docker 不再被 macOS 阻塞。
       - name: Build lekis-node (macos-arm64)
-        run: cargo build --manifest-path core/Cargo.toml --release --locked -p lekis-node
+        run: MACOSX_DEPLOYMENT_TARGET=12.0 cargo build --manifest-path core/Cargo.toml --release --locked --target aarch64-apple-darwin -p lekis-node
 
       - name: Package lekis-node (macos-arm64)
         run: |
           set -euo pipefail
           mkdir -p dist stage
-          cp "core/target/release/lekis-node" stage/lekis-node
+          cp "core/target/aarch64-apple-darwin/release/lekis-node" stage/lekis-node
           if command -v strip >/dev/null 2>&1; then
-            strip stage/lekis-node || true
+            strip -x stage/lekis-node
           fi
+          codesign --force --sign - stage/lekis-node
+          node_archs=$(lipo -archs stage/lekis-node)
+          echo "lekis-node architectures: $node_archs"
+          test "$node_archs" = "arm64" || {
+            echo "::error::expected an arm64-only lekis-node binary, got: $node_archs"
+            exit 1
+          }
+          codesign --verify --verbose=2 stage/lekis-node
           cp LICENSE stage/LICENSE
           tar -czf "dist/lekis-node-${VERSION}-macos-arm64.tar.gz" -C stage lekis-node LICENSE
           rm -rf stage
