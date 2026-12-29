@@ -10,7 +10,7 @@ use lekis_library::Library;
 use lekis_playback::decode::url_source::{
     validate_audio_payload_prefix, validate_audio_response_headers, validate_audio_transfer_len,
 };
-use lekis_playback::{MediaLocation, MediaSource};
+use lekis_playback::{MediaLocation, MediaSource, NoopVfsProvider, VfsProvider};
 use lekis_types::{ErrorCode, LekisError, Result, SourceId, SourceKind, TrackId};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -52,6 +52,7 @@ pub(crate) struct StreamCacheManager {
     dir: PathBuf,
     limit_mb: AtomicU64,
     in_flight: Mutex<HashSet<TrackId>>,
+    vfs_provider: Arc<dyn VfsProvider>,
 }
 
 impl StreamCacheManager {
@@ -61,7 +62,13 @@ impl StreamCacheManager {
             dir: cache_dir.join("stream_cache"),
             limit_mb: AtomicU64::new(DEFAULT_STREAM_CACHE_LIMIT_MB),
             in_flight: Mutex::new(HashSet::new()),
+            vfs_provider: Arc::new(NoopVfsProvider),
         }
+    }
+
+    pub(crate) fn with_vfs_provider(mut self, vfs_provider: Arc<dyn VfsProvider>) -> Self {
+        self.vfs_provider = vfs_provider;
+        self
     }
 
     pub(crate) fn limit_mb(&self) -> u64 {
@@ -213,7 +220,7 @@ impl StreamCacheManager {
                 source_id: vfs_sid,
                 path,
             } => {
-                let Some(vfs) = lekis_playback::vfs_access::resolve(*vfs_sid) else {
+                let Ok(vfs) = self.vfs_provider.get_vfs(*vfs_sid).await else {
                     return Ok(());
                 };
                 let Some(vpath) = lekis_vfs::VfsPath::parse(path) else {
@@ -836,8 +843,12 @@ mod tests {
         // VFS file exceeding limit_bytes is cleanly skipped in cache_now without failing or leaking .part.
         let big_vfs_file = vfs_dir.join("huge.flac");
         std::fs::write(&big_vfs_file, vec![0u8; 1024 * 1024 + 128]).unwrap();
-        let vfs_sid = SourceId(888_001);
-        lekis_playback::vfs_access::install(vfs_sid, vfs);
+        let vfs_sid = SourceId(1);
+        let provider = Arc::new(lekis_playback::MapVfsProvider::new());
+        provider.insert(vfs_sid, vfs);
+        let mgr =
+            Arc::new(StreamCacheManager::new(library.clone(), &root).with_vfs_provider(provider));
+        mgr.set_limit_mb(1);
         let huge_media = MediaSource {
             track_id: tracks[1],
             location: MediaLocation::Vfs {
@@ -859,7 +870,6 @@ mod tests {
             .collect();
         assert!(leftover_parts.is_empty());
 
-        lekis_playback::vfs_access::uninstall(vfs_sid);
         server.abort();
         let _ = std::fs::remove_dir_all(&root);
     }
@@ -891,31 +901,21 @@ mod tests {
         std::fs::write(remote_dir.join("track_0.flac"), b"lossless-stream-payload").unwrap();
 
         let library = Library::open(&root.join("library.sqlite")).unwrap();
-        // Keep a disabled sentinel row at id=9100 so parallel tests sharing global `vfs_access`
-        // get a unique SourceId(9101) instead of colliding on SourceId(1).
-        library
-            .write(|c| {
-                c.execute(
-                    "INSERT INTO source (id, kind, name, addresses_json, root_path, options_json, enabled, created_at)
-                     VALUES (9100, 'local', 'pad', '[\"/tmp\"]', '', '{}', 0, 0)",
-                    [],
-                )
-                .map_err(|e| LekisError::internal(e.to_string()))?;
-                Ok(())
-            })
-            .await
-            .unwrap();
         let (source_id, tracks) = seed_tracks(&library, SourceKind::WebDav, &remote_dir, 1).await;
         let vfs: Arc<dyn lekis_vfs::Vfs> = Arc::new(LocalVfs::new(&remote_dir).unwrap());
-        lekis_playback::vfs_access::install(source_id, vfs);
+        let provider = Arc::new(lekis_playback::MapVfsProvider::new());
+        provider.insert(source_id, vfs);
 
         let health = Arc::new(SourceHealth::new());
-        let mgr = Arc::new(StreamCacheManager::new(library.clone(), &root));
+        let mgr = Arc::new(
+            StreamCacheManager::new(library.clone(), &root).with_vfs_provider(provider.clone()),
+        );
         let resolver = Resolver::new(
             library.clone(),
             health.clone(),
             Arc::new(MemoryCredentialStore::default()),
         )
+        .with_vfs_provider(provider)
         .with_stream_cache(mgr.clone());
 
         // Metered pause enabled (background_throttled = true): resolve succeeds, but does NOT cache!
@@ -977,7 +977,6 @@ mod tests {
         tokio::time::sleep(std::time::Duration::from_millis(60)).await;
         assert!(mgr.lookup_ready(TrackId(777)).await.is_none());
 
-        lekis_playback::vfs_access::uninstall(source_id);
         let _ = std::fs::remove_dir_all(&root);
     }
 

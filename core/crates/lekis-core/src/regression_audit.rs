@@ -706,8 +706,12 @@ async fn automatic_cache_rejects_json() -> Result<()> {
             .is_some()
         {
             let replay = core.services.resolver.resolve(track).await?;
-            let error =
-                lekis_playback::open_decoder(&replay, &tokio::runtime::Handle::current()).err();
+            let error = lekis_playback::open_decoder(
+                &replay,
+                &tokio::runtime::Handle::current(),
+                core.services.vfs_provider.clone(),
+            )
+            .err();
             panic!("replay = {:?}, cached decode = {error:?}", replay.location);
         }
     }

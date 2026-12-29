@@ -1485,7 +1485,8 @@ async fn native_opus_decode_and_spectral_fake_lossless_verification() {
         range_ms: None,
     };
     let handle = tokio::runtime::Handle::current();
-    let mut decoder = open_decoder(&media, &handle).expect("open native Opus decoder");
+    let mut decoder = open_decoder(&media, &handle, Arc::new(lekis_playback::NoopVfsProvider))
+        .expect("open native Opus decoder");
     assert_eq!(decoder.props().codec, Codec::Opus);
     assert_eq!(
         decoder.format(),

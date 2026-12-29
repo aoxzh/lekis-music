@@ -11,8 +11,9 @@
 //! [`Vfs::read_range`]: lekis_vfs::Vfs::read_range
 //! [`MediaSource`]: symphonia::core::io::MediaSource
 
+use crate::io_bridge;
 use bytes::Bytes;
-use lekis_types::{LekisError, Result};
+use lekis_types::{ErrorCode, LekisError, Result};
 use lekis_vfs::{Vfs, VfsPath};
 use std::collections::VecDeque;
 use std::future::Future;
@@ -36,9 +37,6 @@ const PREFETCH_DIVISOR: u64 = 4;
 /// 单次 VFS 分块读/预取等待上限，避免 SMB/NFS 断链或休眠时永久卡死 `Session::stop()`。
 const DEFAULT_IO_TIMEOUT: Duration = Duration::from_secs(30);
 
-/// 协作式取消轮询间隔。
-const CANCEL_POLL_INTERVAL: Duration = Duration::from_millis(25);
-
 struct CachedChunk {
     /// 文件内起始偏移（按 `chunk_bytes` 对齐）。
     start: u64,
@@ -47,7 +45,7 @@ struct CachedChunk {
 
 struct InFlightPrefetch {
     start: u64,
-    rx: oneshot::Receiver<std::result::Result<Bytes, String>>,
+    rx: oneshot::Receiver<Result<Bytes>>,
     abort: AbortHandle,
 }
 
@@ -147,43 +145,13 @@ impl VfsMediaSource {
     where
         F: Future<Output = T>,
     {
-        if self.is_cancelled() {
-            return Err(IoError::new(ErrorKind::Interrupted, "vfs read cancelled"));
-        }
-        let timeout = self.io_timeout;
-        let cancel = self.cancel.clone();
-        self.handle.block_on(async move {
-            let fut = tokio::time::timeout(timeout, fut);
-            let Some(cancel) = cancel else {
-                return fut.await.map_err(|_| {
-                    IoError::new(
-                        ErrorKind::TimedOut,
-                        format!("vfs read timed out after {timeout:?}"),
-                    )
-                });
-            };
-            tokio::pin!(fut);
-            loop {
-                tokio::select! {
-                    res = &mut fut => {
-                        return res.map_err(|_| {
-                            IoError::new(
-                                ErrorKind::TimedOut,
-                                format!("vfs read timed out after {timeout:?}"),
-                            )
-                        });
-                    }
-                    _ = tokio::time::sleep(CANCEL_POLL_INTERVAL) => {
-                        if cancel.load(Ordering::Acquire) {
-                            return Err(IoError::new(
-                                ErrorKind::Interrupted,
-                                "vfs read cancelled",
-                            ));
-                        }
-                    }
-                }
-            }
-        })
+        io_bridge::block_on_io_with_cancel(
+            &self.handle,
+            self.io_timeout,
+            self.cancel.as_ref(),
+            "vfs read",
+            fut,
+        )
     }
 
     /// 已经从底层 VFS 读取的字节数。
@@ -197,7 +165,15 @@ impl VfsMediaSource {
     }
 
     fn io_err(e: LekisError) -> IoError {
-        IoError::other(e.to_string())
+        let kind = match e.code {
+            ErrorCode::NotFound => ErrorKind::NotFound,
+            ErrorCode::PermissionDenied => ErrorKind::PermissionDenied,
+            ErrorCode::Network | ErrorCode::RateLimited => ErrorKind::ConnectionReset,
+            ErrorCode::Cancelled => ErrorKind::Interrupted,
+            ErrorCode::InvalidArgument => ErrorKind::InvalidInput,
+            _ => ErrorKind::Other,
+        };
+        IoError::new(kind, e)
     }
 
     /// 查找任意覆盖 `pos` 的缓存块，命中后提升至 LRU 队尾。
@@ -296,7 +272,7 @@ impl VfsMediaSource {
                 self.bytes_read += data.len() as u64;
                 Some(Ok(data))
             }
-            Ok(Ok(Err(err))) => Some(Err(IoError::other(err))),
+            Ok(Ok(Err(err))) => Some(Err(Self::io_err(err))),
             Ok(Err(_closed)) => {
                 if self.is_cancelled() {
                     Some(Err(IoError::new(
@@ -342,13 +318,17 @@ impl VfsMediaSource {
         let path = self.path.clone();
         let io_timeout = self.io_timeout;
         let task = self.handle.spawn(async move {
-            let res = match tokio::time::timeout(io_timeout, vfs.read_range(&path, next_start..end))
-                .await
-            {
-                Ok(Ok(bytes)) => Ok(bytes),
-                Ok(Err(e)) => Err(e.to_string()),
-                Err(_) => Err(format!("vfs prefetch timed out after {io_timeout:?}")),
-            };
+            let res =
+                match io_bridge::with_timeout(io_timeout, vfs.read_range(&path, next_start..end))
+                    .await
+                {
+                    Ok(Ok(bytes)) => Ok(bytes),
+                    Ok(Err(e)) => Err(e),
+                    Err(_) => Err(LekisError::new(
+                        ErrorCode::Network,
+                        format!("vfs prefetch timed out after {io_timeout:?}"),
+                    )),
+                };
             let _ = tx.send(res);
         });
         *guard = Some(InFlightPrefetch {

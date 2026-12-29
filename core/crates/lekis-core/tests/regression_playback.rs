@@ -318,10 +318,11 @@ async fn offline_download_rejects_json_and_recovers_on_real_audio() -> Result<()
         range_ms: None,
     };
     let handle = tokio::runtime::Handle::current();
-    let decode_res =
-        tokio::task::spawn_blocking(move || lekis_playback::open_decoder(&media, &handle))
-            .await
-            .unwrap();
+    let decode_res = tokio::task::spawn_blocking(move || {
+        lekis_playback::open_decoder(&media, &handle, Arc::new(lekis_playback::NoopVfsProvider))
+    })
+    .await
+    .unwrap();
     assert!(
         decode_res.is_ok(),
         "recovered offline WAV should decode cleanly: {:?}",
@@ -376,10 +377,11 @@ async fn automatic_cache_rejects_json_and_recovers_on_real_audio() -> Result<()>
         range_ms: None,
     };
     let handle = tokio::runtime::Handle::current();
-    let decode_res =
-        tokio::task::spawn_blocking(move || lekis_playback::open_decoder(&media, &handle))
-            .await
-            .unwrap();
+    let decode_res = tokio::task::spawn_blocking(move || {
+        lekis_playback::open_decoder(&media, &handle, Arc::new(lekis_playback::NoopVfsProvider))
+    })
+    .await
+    .unwrap();
     assert!(
         decode_res.is_ok(),
         "recovered stream cache file should decode cleanly: {:?}",

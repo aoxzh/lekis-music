@@ -7,7 +7,7 @@
 
 use crate::cast::CastKind;
 use crate::Services;
-use lekis_playback::{open_decoder, FormatConverter, MediaSource, PcmFormat};
+use lekis_playback::{open_decoder, FormatConverter, MediaSource, PcmFormat, VfsProvider};
 use lekis_types::{ErrorCode, LekisError, Result, TrackId};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -281,20 +281,14 @@ async fn serve_connection(
         }
     };
 
-    let head_only = req.method == "HEAD";
+    let (head, range) = (req.method == "HEAD", req.range.as_deref());
+    let vfs: Arc<dyn VfsProvider> = services.vfs_provider.clone();
     let res = match entry.format {
         CastTranscodeFormat::Wav => {
-            serve_media_as_wav(
-                &mut stream,
-                media,
-                entry.kind,
-                req.range.as_deref(),
-                head_only,
-            )
-            .await
+            serve_media_as_wav(&mut stream, media, entry.kind, range, head, vfs).await
         }
         CastTranscodeFormat::Flac => {
-            serve_media_as_flac(&mut stream, media, entry.kind, head_only).await
+            serve_media_as_flac(&mut stream, media, entry.kind, head, vfs).await
         }
     };
     if let Err(e) = res {
@@ -436,27 +430,40 @@ struct ProbedWav {
 }
 
 /// 在独立阻塞线程中打开解码器并探测 WAV 输出规格。
-fn probe_for_wav(media: &MediaSource, kind: CastKind, handle: &Handle) -> Result<ProbedWav> {
-    let decoder = open_decoder(media, handle)?;
-    let src_fmt = decoder.format();
-    let props = decoder.props().clone();
-    let is_dsd = props.codec == lekis_types::Codec::Dsd;
-    let (target_fmt, bits_per_sample) = choose_wav_target(src_fmt, props.bit_depth, is_dsd, kind);
-    let duration_ms = decoder
-        .duration_ms()
-        .or(Some(media.duration_hint_ms).filter(|&ms| ms > 0));
-    let bytes_per_frame = u64::from(target_fmt.channels) * u64::from(bits_per_sample / 8);
-    let data_bytes = duration_ms.and_then(|ms| {
-        let frames = ms.saturating_mul(u64::from(target_fmt.sample_rate)) / 1_000;
-        let bytes = frames.checked_mul(bytes_per_frame)?;
-        (bytes > 0 && bytes <= u64::from(u32::MAX - 36)).then_some(bytes)
-    });
-    Ok(ProbedWav {
-        target_fmt,
-        bits_per_sample,
-        data_bytes,
-        decoder,
+async fn spawn_probe_wav(
+    media: MediaSource,
+    kind: CastKind,
+    vfs: Arc<dyn VfsProvider>,
+) -> Result<ProbedWav> {
+    let h = Handle::current();
+    tokio::task::spawn_blocking(move || {
+        let decoder = open_decoder(&media, &h, vfs)?;
+        let props = decoder.props().clone();
+        let (target_fmt, bits_per_sample) = choose_wav_target(
+            decoder.format(),
+            props.bit_depth,
+            props.codec == lekis_types::Codec::Dsd,
+            kind,
+        );
+        let duration_ms = decoder
+            .duration_ms()
+            .or(Some(media.duration_hint_ms).filter(|&ms| ms > 0));
+        let bpf = u64::from(target_fmt.channels) * u64::from(bits_per_sample / 8);
+        let data_bytes = duration_ms.and_then(|ms| {
+            let frames = ms.saturating_mul(u64::from(target_fmt.sample_rate)) / 1_000;
+            frames
+                .checked_mul(bpf)
+                .filter(|&b| b > 0 && b <= u64::from(u32::MAX - 36))
+        });
+        Ok(ProbedWav {
+            target_fmt,
+            bits_per_sample,
+            data_bytes,
+            decoder,
+        })
     })
+    .await
+    .map_err(|e| LekisError::internal(format!("cast transcode probe join: {e}")))?
 }
 
 /// 纯 Rust 实时解码并将任意受支持曲目流式输出为 WAV HTTP 响应（含 `HEAD` 与 `Range`）。
@@ -466,12 +473,9 @@ pub(crate) async fn serve_media_as_wav(
     kind: CastKind,
     range_header: Option<&str>,
     head_only: bool,
+    vfs: Arc<dyn VfsProvider>,
 ) -> Result<()> {
-    let handle = Handle::current();
-    let probe_handle = handle.clone();
-    let probed = tokio::task::spawn_blocking(move || probe_for_wav(&media, kind, &probe_handle))
-        .await
-        .map_err(|e| LekisError::internal(format!("cast transcode probe join: {e}")))??;
+    let probed = spawn_probe_wav(media, kind, vfs).await?;
 
     let hdr = build_wav_header(
         probed.target_fmt.sample_rate,
@@ -730,24 +734,16 @@ async fn serve_media_as_flac(
     media: MediaSource,
     kind: CastKind,
     head_only: bool,
+    vfs: Arc<dyn VfsProvider>,
 ) -> Result<()> {
-    // 必须先探测解码器并确认 `ffmpeg` 可成功拉起，再发送 `HTTP 200 OK`，
-    // 避免探测或进程启动失败时给客户端发出截断的空 200 响应。
-    let handle = Handle::current();
-    let probe_handle = handle.clone();
-    let probed =
-        match tokio::task::spawn_blocking(move || probe_for_wav(&media, kind, &probe_handle)).await
-        {
-            Ok(Ok(p)) => p,
-            Ok(Err(e)) => {
-                respond_empty(stream, "502 Bad Gateway").await;
-                return Err(e);
-            }
-            Err(e) => {
-                respond_empty(stream, "502 Bad Gateway").await;
-                return Err(LekisError::internal(format!("cast flac probe join: {e}")));
-            }
-        };
+    // 必须先探测解码器并确认 `ffmpeg` 可成功拉起，再发送 `HTTP 200 OK`。
+    let probed = match spawn_probe_wav(media, kind, vfs).await {
+        Ok(p) => p,
+        Err(e) => {
+            respond_empty(stream, "502 Bad Gateway").await;
+            return Err(e);
+        }
+    };
 
     if head_only {
         if !ffmpeg_available() {
@@ -991,6 +987,7 @@ mod tests {
                     CastKind::Chromecast,
                     req.range.as_deref(),
                     req.method == "HEAD",
+                    Arc::new(lekis_playback::NoopVfsProvider),
                 )
                 .await
                 .unwrap();

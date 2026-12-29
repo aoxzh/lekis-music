@@ -18,6 +18,7 @@ pub mod dsp;
 pub mod engine;
 pub mod eq;
 pub mod gapless;
+pub mod io_bridge;
 pub mod mech_sfx;
 pub mod meter;
 pub mod output;
@@ -28,7 +29,7 @@ pub mod signal_path;
 pub mod spatial;
 pub mod sync_sink;
 pub mod tempo;
-pub mod vfs_access;
+pub mod vfs_provider;
 
 #[cfg(test)]
 pub(crate) mod test_support;
@@ -50,7 +51,8 @@ pub use dsp::{
     VOCAL_BAND_LOW_HZ,
 };
 pub use engine::{
-    list_output_devices, EngineCommand, PlaybackEngine, PlaybackSnapshot, SkippedTrackNotice,
+    list_output_devices, EngineCommand, LoadErrorNotice, PlaybackEngine, PlaybackSnapshot,
+    SkippedTrackNotice,
 };
 pub use eq::{
     parse_autoeq_parametric_eq, preset as eq_preset, EqControl, EqPreset, EqPresetCategory,
@@ -80,6 +82,7 @@ pub use tempo::{
     TempoControl, TempoProcessor, MAX_PITCH_SEMITONES, MAX_PLAYBACK_SPEED, MIN_PITCH_SEMITONES,
     MIN_PLAYBACK_SPEED,
 };
+pub use vfs_provider::{MapVfsProvider, NoopVfsProvider, VfsProvider};
 
 use lekis_types::TrackId;
 

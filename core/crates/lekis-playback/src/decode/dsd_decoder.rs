@@ -9,7 +9,7 @@
 //!   仅在会话层确认独占比特完美输出已按 DoP 容器速率（DSD64 → 176.4 kHz、DSD128 → 352.8 kHz）
 //!   打开后启用，绝不将 DoP 帧送入系统混音器。
 
-use super::{Decoder, NativeSampleFormat, PcmFormat};
+use super::{classify_io_error, Decoder, NativeSampleFormat, PcmFormat};
 use dsd2pcm::decimator::{self, Cutoff, Decimator, PcmRate, GRID_TO_UNIT, IDLE};
 use lekis_types::{AudioProps, Codec, ErrorCode, LekisError, Result};
 use std::io::{Read, Seek, SeekFrom};
@@ -71,17 +71,17 @@ impl<R: Read + Seek + Send> DirectDsdStream<R> {
     fn open(mut reader: R) -> Result<Self> {
         let file_len = reader
             .seek(SeekFrom::End(0))
-            .map_err(|e| LekisError::new(ErrorCode::Io, format!("seek dsd end: {e}")))?;
+            .map_err(|e| classify_io_error(&e, "seek dsd end", ErrorCode::Io))?;
         reader
             .seek(SeekFrom::Start(0))
-            .map_err(|e| LekisError::new(ErrorCode::Io, format!("seek dsd start: {e}")))?;
+            .map_err(|e| classify_io_error(&e, "seek dsd start", ErrorCode::Io))?;
         let mut magic = [0u8; 4];
         reader
             .read_exact(&mut magic)
-            .map_err(|e| LekisError::new(ErrorCode::Decode, format!("read dsd magic: {e}")))?;
+            .map_err(|e| classify_io_error(&e, "read dsd magic", ErrorCode::Decode))?;
         reader
             .seek(SeekFrom::Start(0))
-            .map_err(|e| LekisError::new(ErrorCode::Io, format!("rewind dsd start: {e}")))?;
+            .map_err(|e| classify_io_error(&e, "rewind dsd start", ErrorCode::Io))?;
 
         let (layout, info, total_bytes_per_ch) = match &magic {
             b"DSD " => parse_dsf_header(&mut reader, file_len)?,

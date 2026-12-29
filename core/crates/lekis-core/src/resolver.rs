@@ -17,7 +17,7 @@ use crate::selection::{self, MobileStreamQuality, NetworkContext, Reachability, 
 use lekis_library::{Library, TrackFile};
 use lekis_playback::decode::url_source::validate_cached_audio_file;
 use lekis_playback::engine::{CacheInvalidationRequest, ResolveRequest};
-use lekis_playback::{MediaLocation, MediaSource};
+use lekis_playback::{MediaLocation, MediaSource, NoopVfsProvider, VfsProvider};
 use lekis_providers::MediaServer;
 use lekis_types::{ErrorCode, LekisError, Result, SourceConfig, SourceId, SourceKind, TrackId};
 use std::collections::HashMap;
@@ -46,6 +46,8 @@ pub(crate) struct Resolver {
     stream_cache: Option<Arc<crate::stream_cache::StreamCacheManager>>,
     /// 事件总线（离线缓存被检测损坏作废时推送状态变更）。
     events: Option<EventBus>,
+    /// 实例注入的 VFS 提供器（替代进程级全局 `vfs_access` 注册表）。
+    vfs_provider: Arc<dyn VfsProvider>,
 }
 
 /// ReplayGain 补偿方式（PLY-03，设置项 `playback.replaygain`）。
@@ -114,7 +116,14 @@ impl Resolver {
             connect: Arc::default(),
             stream_cache: None,
             events: None,
+            vfs_provider: Arc::new(NoopVfsProvider),
         }
+    }
+
+    /// 接入实例级 VFS 提供器（用于懒打开与单飞重连文件系统音源）。
+    pub(crate) fn with_vfs_provider(mut self, vfs_provider: Arc<dyn VfsProvider>) -> Self {
+        self.vfs_provider = vfs_provider;
+        self
     }
 
     /// Attach source plugins before starting the resolver loop.
@@ -566,37 +575,6 @@ impl Resolver {
         }))
     }
 
-    /// 文件系统源在播放前必须有一个可用的 VFS。启动时/扫描时会登记；如果因为重启、
-    /// 凭据还没加载、连接被 NAS 断开或旧版本升级导致登记丢失/失效，这里强制按源配置
-    /// 重新打开并覆盖登记，避免“曲库能看但一点播放就报 no vfs resolver installed”。
-    async fn reopen_vfs(&self, source_id: SourceId) -> Result<()> {
-        let source = self.library.get_source(source_id).await?;
-        if !source.kind.is_filesystem() {
-            return Ok(());
-        }
-        if !source.enabled {
-            return Err(LekisError::unsupported(format!(
-                "音源「{}」已停用",
-                source.name
-            )));
-        }
-        let password = source
-            .credential_ref
-            .as_deref()
-            .filter(|reference| !reference.is_empty())
-            .and_then(|reference| self.credentials.get(reference));
-        match lekis_vfs::open(&source, password) {
-            Ok(vfs) => {
-                lekis_playback::vfs_access::install(source_id, vfs);
-                Ok(())
-            }
-            Err(error) => Err(LekisError::new(
-                error.code,
-                format!("无法连接音源「{}」：{}", source.name, error.message),
-            )),
-        }
-    }
-
     /// 把一个具体的文件变成可播放的媒体描述。
     async fn media_source(
         &self,
@@ -612,42 +590,40 @@ impl Resolver {
         if file.source_kind.is_filesystem() {
             let path = lekis_vfs::VfsPath::parse(&file.path)
                 .ok_or_else(|| LekisError::invalid(format!("非法音源路径：{}", file.path)))?;
-            // 曲库可能是在上一个进程里扫出来的；VFS 连接可能还没登记、或者已经断开。
-            // 播放前 stat 一次：遇到确定性单文件错误（NotFound / PermissionDenied / InvalidArgument）
-            // 立即返回，绝不卸载共享 VFS 干扰同源正在播放/预取的其它曲目；仅在传输/超时错误时
-            // 通过 `reopen_vfs` 原子覆盖安装新连接（不先 uninstall 制造空窗）。
+            // 播放前通过实例注入的 `VfsProvider` 获取或懒打开 VFS 并校验一次 `stat`：
+            // - 确定性单文件错误（NotFound / PermissionDenied / InvalidArgument）或远端限流（RateLimited）
+            //   立即返回，绝不撕毁共享连接或 WebDAV Digest 认证状态；
+            // - 仅在传输/超时错误时通过单飞 `reopen_if_stale` 原子替换陈旧连接并重试一次。
             let stat_timeout = std::time::Duration::from_secs(10);
-            let existing_ok = if let Some(vfs) = lekis_playback::vfs_access::resolve(file.source_id)
-            {
-                match tokio::time::timeout(stat_timeout, vfs.stat(&path)).await {
-                    Ok(Ok(_)) => true,
-                    Ok(Err(error))
-                        if matches!(
-                            error.code,
-                            ErrorCode::NotFound
-                                | ErrorCode::PermissionDenied
-                                | ErrorCode::InvalidArgument
-                        ) =>
-                    {
-                        return Err(error);
-                    }
-                    Ok(Err(_)) | Err(_) => false,
+            let vfs = self.vfs_provider.get_vfs(file.source_id).await?;
+            let need_reopen = match tokio::time::timeout(stat_timeout, vfs.stat(&path)).await {
+                Ok(Ok(_)) => false,
+                Ok(Err(error))
+                    if matches!(
+                        error.code,
+                        ErrorCode::NotFound
+                            | ErrorCode::PermissionDenied
+                            | ErrorCode::InvalidArgument
+                            | ErrorCode::RateLimited
+                    ) =>
+                {
+                    return Err(error);
                 }
-            } else {
-                false
+                Ok(Err(_)) | Err(_) => true,
             };
-            if !existing_ok {
-                self.reopen_vfs(file.source_id).await?;
-                if let Some(vfs) = lekis_playback::vfs_access::resolve(file.source_id) {
-                    match tokio::time::timeout(stat_timeout, vfs.stat(&path)).await {
-                        Ok(Ok(_)) => {}
-                        Ok(Err(error)) => return Err(error),
-                        Err(_) => {
-                            return Err(LekisError::new(
-                                ErrorCode::Network,
-                                "音源响应超时，请检查 NAS 连接",
-                            ));
-                        }
+            if need_reopen {
+                let fresh = self
+                    .vfs_provider
+                    .reopen_if_stale(file.source_id, &vfs)
+                    .await?;
+                match tokio::time::timeout(stat_timeout, fresh.stat(&path)).await {
+                    Ok(Ok(_)) => {}
+                    Ok(Err(error)) => return Err(error),
+                    Err(_) => {
+                        return Err(LekisError::new(
+                            ErrorCode::Network,
+                            "音源响应超时，请检查 NAS 连接",
+                        ));
                     }
                 }
             }
@@ -1114,26 +1090,15 @@ mod tests {
                 enabled: true,
             })
             .await?;
-        // Use an isolated SourceId so concurrent unit tests using default
-        // AUTOINCREMENT id=1 cannot overwrite the process-global vfs_access slot.
-        let source_id = SourceId(424_249);
-        library
-            .write(move |c| {
-                use lekis_library::DbResultExt;
-                c.execute(
-                    "UPDATE source SET id = ?1 WHERE id = ?2",
-                    rusqlite::params![source_id.0, raw_source_id.0],
-                )
-                .db()?;
-                Ok(())
-            })
-            .await?;
-        lekis_playback::vfs_access::uninstall(source_id);
+        let source_id = raw_source_id;
+        let provider = Arc::new(lekis_playback::MapVfsProvider::new());
+        provider.insert(source_id, Arc::new(LocalVfs::new(&root)?));
         let resolver = Resolver::new(
             library,
             Arc::new(SourceHealth::new()),
             Arc::new(MemoryCredentialStore::default()),
-        );
+        )
+        .with_vfs_provider(provider.clone());
         let file = tf(source_id.0, SourceKind::Local, 100);
         let media = resolver
             .media_source(TrackId(1), &file, NetworkContext::Home)
@@ -1142,10 +1107,9 @@ mod tests {
             media.location,
             MediaLocation::Vfs { source_id: id, .. } if id == source_id
         ));
-        assert!(lekis_playback::vfs_access::resolve(source_id).is_some());
+        assert!(provider.get_vfs(source_id).await.is_ok());
 
         drop(resolver);
-        lekis_playback::vfs_access::uninstall(source_id);
         let _ = std::fs::remove_dir_all(&root);
         Ok(())
     }
@@ -1181,13 +1145,15 @@ mod tests {
         std::fs::write(&wav_path, wav)?;
 
         let library = Library::open(&root.join("library.sqlite"))?;
+        let source_id = SourceId(1);
+        let provider = Arc::new(lekis_playback::MapVfsProvider::new());
+        provider.insert(source_id, Arc::new(LocalVfs::new(&root)?));
         let resolver = Resolver::new(
             library,
             Arc::new(SourceHealth::new()),
             Arc::new(MemoryCredentialStore::default()),
-        );
-        let source_id = SourceId(424_248);
-        lekis_playback::vfs_access::install(source_id, Arc::new(LocalVfs::new(&root)?));
+        )
+        .with_vfs_provider(provider.clone());
         let synthetic_id = resolver
             .connect()
             .insert(crate::connect::media::RemoteMedia {
@@ -1210,13 +1176,12 @@ mod tests {
         ));
         let handle = tokio::runtime::Handle::current();
         let opened = std::thread::spawn(move || {
-            lekis_playback::decode::open_decoder(&media, &handle).is_ok()
+            lekis_playback::decode::open_decoder(&media, &handle, provider).is_ok()
         })
         .join()
         .map_err(|_| LekisError::internal("decoder test thread panicked"))?;
         assert!(opened, "synthetic VFS copy must reach the decoder");
 
-        lekis_playback::vfs_access::uninstall(source_id);
         let _ = std::fs::remove_dir_all(&root);
         Ok(())
     }
@@ -1234,14 +1199,16 @@ mod tests {
         std::fs::create_dir_all(root.join("a"))?;
         std::fs::write(root.join("a").join("b.flac"), b"test")?;
         let library = Library::open(&root.join("library.sqlite"))?;
+        let source_id = SourceId(1);
+        let provider = Arc::new(lekis_playback::MapVfsProvider::new());
+        let vfs: Arc<dyn lekis_vfs::Vfs> = Arc::new(LocalVfs::new(&root)?);
+        provider.insert(source_id, vfs);
         let resolver = Resolver::new(
             library,
             Arc::new(SourceHealth::new()),
             Arc::new(MemoryCredentialStore::default()),
-        );
-        let source_id = SourceId(424_247);
-        let vfs: Arc<dyn lekis_vfs::Vfs> = Arc::new(LocalVfs::new(&root)?);
-        lekis_playback::vfs_access::install(source_id, vfs);
+        )
+        .with_vfs_provider(provider);
         let mut file = tf(source_id.0, SourceKind::Local, 100);
         file.replaygain = ReplayGain {
             track_gain_db: Some(-7.5),
@@ -1268,7 +1235,6 @@ mod tests {
         assert_eq!(media.gain_db, None, "关闭时不能偷偷套用曲目增益");
 
         drop(resolver);
-        lekis_playback::vfs_access::uninstall(source_id);
         let _ = std::fs::remove_dir_all(&root);
         Ok(())
     }

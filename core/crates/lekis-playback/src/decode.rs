@@ -32,14 +32,67 @@ pub use url_source::HttpRangeSource;
 /// 本构建是否已启用纯 Rust 原生 Opus 解码（供 `lekis-core` 离线转码与播放能力探测用）。
 pub const NATIVE_OPUS_DECODE_SUPPORTED: bool = true;
 
-use crate::vfs_access;
+use crate::io_bridge;
+use crate::vfs_provider::VfsProvider;
 use crate::{MediaLocation, MediaSource};
 use lekis_types::{ErrorCode, LekisError, Result};
+use std::sync::Arc;
 use std::time::Duration;
 use tokio::runtime::Handle;
 
-/// VFS `stat` 元数据探测超时，防止 SMB/NFS 断网或休眠时永久卡死解码线程。
+/// VFS 打开与 `stat` 元数据探测超时，防止 SMB/WebDAV/NFS 断网或休眠时永久卡死解码线程。
 const VFS_STAT_TIMEOUT: Duration = Duration::from_secs(10);
+
+/// 将 `MediaSource` 读取或探测过程中抛出的 `std::io::Error` 归类为结构化 [`LekisError`]。
+///
+/// 若 `std::io::Error` 内层封装了原始 [`LekisError`]（如 `VfsMediaSource` 透传的
+/// `Network` / `RateLimited` / `Auth` / `Cancelled`），则保留其真实错误码，避免把瞬态网络
+/// 或远端音源故障误判为单曲 `Decode` 损坏从而触发连环自动跳过（Issue #32）。
+pub(crate) fn classify_io_error(
+    err: &std::io::Error,
+    context: &str,
+    default_code: ErrorCode,
+) -> LekisError {
+    if let Some(inner) = err.get_ref().and_then(|e| e.downcast_ref::<LekisError>()) {
+        return LekisError::new(inner.code, format!("{context}: {}", inner.message));
+    }
+    let code = match err.kind() {
+        std::io::ErrorKind::TimedOut
+        | std::io::ErrorKind::ConnectionRefused
+        | std::io::ErrorKind::ConnectionReset
+        | std::io::ErrorKind::ConnectionAborted
+        | std::io::ErrorKind::NotConnected
+        | std::io::ErrorKind::BrokenPipe
+        | std::io::ErrorKind::AddrNotAvailable
+        | std::io::ErrorKind::AddrInUse => ErrorCode::Network,
+        std::io::ErrorKind::Interrupted => ErrorCode::Cancelled,
+        std::io::ErrorKind::NotFound => ErrorCode::NotFound,
+        std::io::ErrorKind::PermissionDenied => ErrorCode::PermissionDenied,
+        std::io::ErrorKind::UnexpectedEof => ErrorCode::Decode,
+        _ => default_code,
+    };
+    LekisError::new(code, format!("{context}: {err}"))
+}
+
+/// 将 symphonia 探测错误映射为保留底层网络/限流/取消错误码的结构化 [`LekisError`]。
+pub(crate) fn map_symphonia_probe_error(
+    err: symphonia::core::errors::Error,
+    mime_type: Option<&str>,
+) -> LekisError {
+    let prefix = match mime_type {
+        Some(ct) => format!("probe failed (content-type={ct})"),
+        None => "probe failed".to_string(),
+    };
+    match err {
+        symphonia::core::errors::Error::IoError(io_err) => {
+            classify_io_error(&io_err, &prefix, ErrorCode::Io)
+        }
+        symphonia::core::errors::Error::Unsupported(reason) => {
+            LekisError::new(ErrorCode::Unsupported, format!("{prefix}: {reason}"))
+        }
+        other => LekisError::new(ErrorCode::Decode, format!("{prefix}: {other}")),
+    }
+}
 
 /// 魔数探测时最多连续跳过的 ID3v2 标签数及总字节上限（64 MiB）。
 const MAX_ID3V2_TAGS_TO_SKIP: usize = 8;
@@ -120,57 +173,81 @@ pub trait Decoder: Send {
 /// 按 [`MediaSource`] 打开解码器。
 ///
 /// - `CachedFile`：直接读本地文件（`std::fs::File` 已经实现 symphonia 的 `MediaSource`）。
-/// - `Vfs`：通过宿主注册的 VFS 解析器（`vfs_access::install_vfs_resolver`）分块读取，
+/// - `Vfs`：通过实例注入的 [`VfsProvider`] 按 `source_id` 获取或懒打开 [`lekis_vfs::Vfs`] 并分块读取，
 ///   见 [`VfsMediaSource`]。
 /// - `Url`：HTTP Range 分块读取（[`HttpRangeSource`]），`MediaLocation` 里的请求头会
 ///   附加到每个请求上（服务器源的 token 在头里）。
 ///
-/// **必须在一个没有 tokio 运行时上下文的线程上调用**：VFS 的 `read_range` 是异步的，
-/// 这里用 `Handle::block_on` 同步等待；HTTP 用的是 reqwest 的 blocking 客户端。
-/// 在 tokio worker 线程上这两者都会出问题，所以引擎总是把解码器开在专用的解码线程里。
-pub fn open_decoder(media: &MediaSource, handle: &Handle) -> Result<Box<dyn Decoder>> {
+/// **必须在一个没有 tokio 运行时上下文的线程上调用**：VFS 的 `get_vfs`/`stat`/`read_range`
+/// 是异步的，这里通过 [`io_bridge::block_on_timeout`] 在运行时上下文内安全执行超时等待。
+pub fn open_decoder(
+    media: &MediaSource,
+    handle: &Handle,
+    vfs_provider: Arc<dyn VfsProvider>,
+) -> Result<Box<dyn Decoder>> {
     let inner: Box<dyn Decoder> = match &media.location {
         MediaLocation::CachedFile { path } => {
-            let file = std::fs::File::open(path)
-                .map_err(|e| LekisError::new(ErrorCode::Io, format!("cannot open {path}: {e}")))?;
+            let file = std::fs::File::open(path).map_err(|e| {
+                classify_io_error(&e, &format!("cannot open {path}"), ErrorCode::Io)
+            })?;
             let ext = extension_of(path);
             open_for_source_with_options(Box::new(file), ext.as_deref(), None, true)?
         }
         MediaLocation::Vfs { source_id, path } => {
-            let Some(vfs) = vfs_access::resolve(*source_id) else {
-                return Err(LekisError::new(
-                    ErrorCode::NotImplemented,
-                    format!(
-                        "音源连接未就绪（source {}），请重新扫描或编辑音源",
-                        source_id.0
-                    ),
-                ));
+            let vfs = match io_bridge::block_on_timeout(
+                handle,
+                VFS_STAT_TIMEOUT,
+                vfs_provider.get_vfs(*source_id),
+            ) {
+                Ok(Ok(vfs)) => vfs,
+                Ok(Err(e)) => return Err(e),
+                Err(_) => {
+                    return Err(LekisError::new(
+                        ErrorCode::Network,
+                        format!(
+                            "vfs open timed out after {VFS_STAT_TIMEOUT:?} for source {}",
+                            source_id.0
+                        ),
+                    ));
+                }
             };
             let Some(vfs_path) = lekis_vfs::VfsPath::parse(path) else {
                 return Err(LekisError::invalid(format!("invalid vfs path: {path}")));
             };
             let ext = vfs_path.extension().map(|e| e.to_ascii_lowercase());
-            let len = match handle.block_on(async {
-                tokio::time::timeout(VFS_STAT_TIMEOUT, vfs.stat(&vfs_path)).await
-            }) {
-                Ok(Ok(meta)) => Some(meta.size),
-                Ok(Err(e)) => {
-                    tracing::debug!(
-                        target: "playback::decode",
-                        source = %source_id,
-                        path = %path,
-                        error = %e,
-                        "stat failed, byte length unknown"
-                    );
-                    None
-                }
-                Err(_) => {
-                    return Err(LekisError::new(
-                        ErrorCode::Network,
-                        format!("vfs stat timed out after {VFS_STAT_TIMEOUT:?} for {path}"),
-                    ));
-                }
-            };
+            let len =
+                match io_bridge::block_on_timeout(handle, VFS_STAT_TIMEOUT, vfs.stat(&vfs_path)) {
+                    Ok(Ok(meta)) => Some(meta.size),
+                    Ok(Err(e))
+                        if matches!(
+                            e.code,
+                            ErrorCode::Network
+                                | ErrorCode::RateLimited
+                                | ErrorCode::Auth
+                                | ErrorCode::Cancelled
+                                | ErrorCode::NotFound
+                                | ErrorCode::PermissionDenied
+                        ) =>
+                    {
+                        return Err(e);
+                    }
+                    Ok(Err(e)) => {
+                        tracing::debug!(
+                            target: "playback::decode",
+                            source = %source_id,
+                            path = %path,
+                            error = %e,
+                            "stat failed, byte length unknown"
+                        );
+                        None
+                    }
+                    Err(_) => {
+                        return Err(LekisError::new(
+                            ErrorCode::Network,
+                            format!("vfs stat timed out after {VFS_STAT_TIMEOUT:?} for {path}"),
+                        ));
+                    }
+                };
             let source = VfsMediaSource::new(vfs, vfs_path, len, handle.clone());
             // NAS / 远端 VFS：不预构建完整 seek 索引，避免开播扫描整轨。
             open_for_source_with_options(Box::new(source), ext.as_deref(), None, false)?
