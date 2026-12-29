@@ -3,7 +3,7 @@
 //! 引擎运行在自己的控制任务里，外部通过 [`EngineCommand`] 控制，通过 `watch` 通道读取 [`PlaybackSnapshot`]。
 //! lekis-core 订阅快照并转成 `CoreEvent::PlaybackChanged` / `PositionTick` 推给 UI。
 //!
-//! 一条输出流由 [`Session`] 负责（解码线程 + 无锁环形缓冲 + cpal 输出），可以连续播多首。
+//! 一条输出流由 [`crate::Session`] 负责（解码线程 + 无锁环形缓冲 + cpal 输出），可以连续播多首。
 //! 引擎自己只做四件事：解析曲目、管会话生命周期、回写进度快照、播完自动切下一首。
 //! 进度来自「设备真正取走的样本数」，所以是准确的播放位置，而不是解码位置。
 //!
@@ -14,7 +14,7 @@
 //! **当前输出流**的设备格式，所以也能接上。
 //!
 //! 队列游标在「可听边界」到达时才推进（解码线程领先输出约 300 ms），UI 不会提前跳歌，
-//! 重复 / 随机 / 列表循环的语义完全复用 [`Queue::advance`]。
+//! 重复 / 随机 / 列表循环的语义完全复用 [`crate::Queue::advance`]。
 
 use crate::crossfade::CrossfadeControl;
 use crate::dsp::DspFxControl;

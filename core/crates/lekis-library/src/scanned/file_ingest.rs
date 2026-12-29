@@ -178,7 +178,7 @@ impl Library {
     ///
     /// 在删除前会基于 `(source_id, size, content_sig)` 匹配本次扫描已见的新路径，
     /// 若发现同一物理文件发生了移动/重命名且产生新 `TrackUid`，会先通过
-    /// [`UserDataMigrator::reconcile_moved_files`] 迁移用户数据，再清扫剩余孤儿记录。
+    /// `UserDataMigrator::reconcile_moved_files` 迁移用户数据，再清扫剩余孤儿记录。
     pub async fn remove_unseen_files(&self, source_id: SourceId, before: i64) -> Result<u64> {
         self.write(move |conn| {
             let tx = conn.transaction().db()?;

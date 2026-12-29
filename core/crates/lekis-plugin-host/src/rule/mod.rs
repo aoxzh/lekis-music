@@ -4,7 +4,7 @@
 //! - **零任意代码执行**：规则仅为纯 JSON 数据（请求模板 + JSONPath-lite / 线性时间正则提取 + 字段变换），
 //!   无 JS / WASM 代码执行、无文件读写、无子进程权限；
 //! - **最小权限沙箱**：所有 HTTP 请求（含重定向每一跳）与最终解析出的音频流 / 封面 / 视频地址，
-//!   均通过与 JS / WASM 相同的 [`HostBridge`] 与 [`Permissions`] 域名白名单校验；
+//!   均通过与 JS / WASM 相同的 [`crate::HostBridge`] 与 [`crate::Permissions`] 域名白名单校验；
 //! - **开箱共享**：支持单文件 `.json`、批量规则数组、社区 `index.json` 仓库与 `lekis://rule/<base64url>` 分享码。
 
 mod eval;

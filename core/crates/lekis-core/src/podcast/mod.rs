@@ -10,7 +10,7 @@
 //! - **OPML**：和其它播客客户端互相迁移订阅。
 //!
 //! 单集用 [`PodcastEpisodeId::track_id`] 映射成合成 `TrackId`，播放走普通的 URL 源：
-//! 支持 HTTP Range 的服务器可以 seek，播放进度在 [`LekisCore::save_playback_state`]
+//! 支持 HTTP Range 的服务器可以 seek，播放进度在 [`crate::LekisCore::save_playback_state`]
 //! 时顺带写回单集。
 
 mod client;

@@ -251,7 +251,7 @@ impl Session {
     /// 失败时保证已经建起来的线程/流都被清掉，不会留下悬挂资源。
     ///
     /// 设备格式由后端协商，可能和内容格式不同（共享模式下 WASAPI 常常固定 48 kHz）：
-    /// 这时解码线程会插一级 [`FormatConverter`] 做声道映射 + 重采样。
+    /// 这时解码线程会插一级 [`crate::FormatConverter`] 做声道映射 + 重采样。
     pub async fn start(
         media: &MediaSource,
         device_id: Option<&str>,

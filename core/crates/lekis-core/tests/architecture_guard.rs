@@ -35,21 +35,6 @@ const EXCLUDED_FILES: &[&str] = &[
 ///   delete its entry from this table to lock in the `<= 1,000`-line limit.
 const LEGACY_RATCHET: &[(&str, usize)] = &[
     // -------------------------------------------------------------------------
-    // Temporary v2.0 mega-files being split in parallel sibling branches.
-    // REMOVE ALL 10 ENTRIES upon merging `swarm/playback-vfs`, `swarm/playable-types`,
-    // and `swarm/scanner-library` so every split submodule is strictly <= 1,000 lines!
-    // -------------------------------------------------------------------------
-    ("core/crates/lekis-playback/src/engine.rs", 4_867),
-    ("core/crates/lekis-playback/src/session.rs", 3_651),
-    ("core/crates/lekis-core/src/services/playback.rs", 2_870),
-    ("core/crates/lekis-playback/src/decode/url_source.rs", 2_696),
-    ("core/crates/lekis-plugin-host/src/rule.rs", 2_585),
-    ("core/crates/lekis-core/src/runtime.rs", 2_513),
-    ("core/crates/lekis-core/src/podcast.rs", 2_454),
-    ("core/crates/lekis-library/src/library_health.rs", 2_351),
-    ("core/crates/lekis-library/src/scanned.rs", 2_298),
-    ("core/crates/lekis-library/src/tag_edit.rs", 2_288),
-    // -------------------------------------------------------------------------
     // Remaining legacy files (1,001–2,192 lines): locked against growth.
     // Split into focused submodules when touching these areas, then delete entry.
     // -------------------------------------------------------------------------
@@ -62,7 +47,6 @@ const LEGACY_RATCHET: &[(&str, usize)] = &[
     ("core/crates/lekis-bridge/src/global_hotkeys.rs", 1_996),
     ("core/crates/lekis-plugin-host/src/runtime.rs", 1_936),
     ("core/crates/lekis-core/src/resolver.rs", 1_896),
-    ("core/crates/lekis-playback/src/session/tests.rs", 1_871),
     ("core/crates/lekis-library/src/smart.rs", 1_821),
     ("core/crates/lekis-core/src/connect/spatial_group.rs", 1_812),
     ("core/crates/lekis-scanner/src/tags.rs", 1_797),
@@ -150,23 +134,16 @@ const LEGACY_RATCHET: &[(&str, usize)] = &[
 /// Allowlist for `OnceLock<Mutex<...>>` / `LazyLock<Mutex<...>>` inside
 /// `core/crates/lekis-playback/src/`.
 const PLAYBACK_GLOBAL_MUTEX_ALLOWLIST: &[&str] = &[
-    // TEMPORARY: remove once `swarm/playback-vfs` deletes `vfs_access.rs` and
-    // completes instance-injected `Arc<dyn VfsProvider>`.
-    "core/crates/lekis-playback/src/vfs_access.rs",
     // Hardware-level Android USB DAC platform hook singleton (not a VFS/service registry).
     "core/crates/lekis-playback/src/output/usb_direct.rs",
 ];
 
-/// Temporary allowlist for non-test `tokio::time::timeout` usage outside
+/// Allowlist for non-test `tokio::time::timeout` usage outside
 /// `lekis_playback::io_bridge`.
 ///
-/// REMOVE these entries upon integrating `swarm/playback-vfs` once all blocking
-/// async I/O timeouts are routed through `lekis_playback::io_bridge::block_on_timeout`.
-const PLAYBACK_TIMEOUT_LEGACY_ALLOWLIST: &[&str] = &[
-    "core/crates/lekis-playback/src/decode.rs",
-    "core/crates/lekis-playback/src/decode/media_source.rs",
-    "core/crates/lekis-playback/src/decode/url_source.rs",
-];
+/// Must remain empty: all timed blocking async I/O in `lekis-playback` routes
+/// through `lekis_playback::io_bridge::block_on_timeout`.
+const PLAYBACK_TIMEOUT_LEGACY_ALLOWLIST: &[&str] = &[];
 
 fn repo_root() -> PathBuf {
     let manifest_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
@@ -253,6 +230,7 @@ fn contains_global_mutex_cell(code: &str) -> bool {
 
 #[test]
 fn legacy_ratchet_table_is_well_formed() {
+    let root = repo_root();
     let mut seen = BTreeSet::new();
     let mut issues = Vec::new();
 
@@ -268,6 +246,21 @@ fn legacy_ratchet_table_is_well_formed() {
         if EXCLUDED_FILES.contains(&path) {
             issues.push(format!(
                 "LEGACY_RATCHET entry {path} is already in EXCLUDED_FILES"
+            ));
+        }
+        let abs = root.join(path);
+        if !abs.is_file() {
+            issues.push(format!(
+                "LEGACY_RATCHET entry {path} does not exist on disk; remove stale entry"
+            ));
+            continue;
+        }
+        let content = fs::read_to_string(&abs)
+            .unwrap_or_else(|e| panic!("failed to read {}: {e}", abs.display()));
+        let line_count = content.lines().count();
+        if line_count <= MAX_LINES {
+            issues.push(format!(
+                "LEGACY_RATCHET entry {path} is now {line_count} lines (<= {MAX_LINES}); remove it from LEGACY_RATCHET"
             ));
         }
     }

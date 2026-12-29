@@ -256,10 +256,8 @@ impl PlaybackService {
                         ),
                         Err(_) => (fallback_title, "Local File".to_string(), None, 0),
                     };
-                let tid = s
-                    .resolver
-                    .connect()
-                    .insert(crate::connect::media::RemoteMedia {
+                let tid = s.resolver.connect().insert_with_kind(
+                    crate::connect::media::RemoteMedia {
                         location: crate::connect::media::RemoteLocation::CachedFile {
                             path: path_str.clone(),
                         },
@@ -274,7 +272,9 @@ impl PlaybackService {
                             files: Vec::new(),
                             stream_url: None,
                         },
-                    });
+                    },
+                    lekis_types::EphemeralMediaKind::DroppedFile,
+                );
                 track_ids.push(tid);
             }
             let count = track_ids.len() as u32;
@@ -356,10 +356,8 @@ impl PlaybackService {
                 } else {
                     fallback.artists.join(" / ")
                 };
-                let tid = s
-                    .resolver
-                    .connect()
-                    .insert(crate::connect::media::RemoteMedia {
+                let tid = s.resolver.connect().insert_with_kind(
+                    crate::connect::media::RemoteMedia {
                         location: crate::connect::media::RemoteLocation::Vfs {
                             source_id,
                             path: path_str.clone(),
@@ -375,7 +373,9 @@ impl PlaybackService {
                             files: Vec::new(),
                             stream_url: None,
                         },
-                    });
+                    },
+                    lekis_types::EphemeralMediaKind::UnindexedVfs,
+                );
                 track_ids.push(tid);
             }
 
@@ -458,31 +458,31 @@ impl PlaybackService {
                             .or(fallback.album);
                         let duration_ms = meta.as_ref().map(|t| t.duration_ms).unwrap_or(0);
 
-                        let copy_tid =
-                            s.resolver
-                                .connect()
-                                .insert(crate::connect::media::RemoteMedia {
-                                    location: crate::connect::media::RemoteLocation::Vfs {
-                                        source_id: sid,
-                                        path: vfs_path.as_str().to_string(),
-                                    },
-                                    via: crate::connect::protocol::MediaVia::SameSource,
-                                    track: crate::connect::protocol::TrackRef {
-                                        uid: format!(
-                                            "copy:{}:{}:{}",
-                                            track_id.0,
-                                            sid.0,
-                                            vfs_path.as_str()
-                                        ),
-                                        mbid: None,
-                                        title,
-                                        artist,
-                                        album,
-                                        duration_ms,
-                                        files: Vec::new(),
-                                        stream_url: None,
-                                    },
-                                });
+                        let copy_tid = s.resolver.connect().insert_with_kind(
+                            crate::connect::media::RemoteMedia {
+                                location: crate::connect::media::RemoteLocation::Vfs {
+                                    source_id: sid,
+                                    path: vfs_path.as_str().to_string(),
+                                },
+                                via: crate::connect::protocol::MediaVia::SameSource,
+                                track: crate::connect::protocol::TrackRef {
+                                    uid: format!(
+                                        "copy:{}:{}:{}",
+                                        track_id.0,
+                                        sid.0,
+                                        vfs_path.as_str()
+                                    ),
+                                    mbid: None,
+                                    title,
+                                    artist,
+                                    album,
+                                    duration_ms,
+                                    files: Vec::new(),
+                                    stream_url: None,
+                                },
+                            },
+                            lekis_types::EphemeralMediaKind::TrackCopy,
+                        );
                         s.engine.send(EngineCommand::SetQueue {
                             tracks: vec![copy_tid],
                             start: 0,
