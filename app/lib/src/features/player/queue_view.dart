@@ -465,11 +465,14 @@ class _QueueListState extends ConsumerState<QueueList> {
         ),
       ),
       data: (data) {
+        final effectiveQueueLength = playback.queueLength > 0 || data.isEmpty
+            ? playback.queueLength
+            : previewStart + data.length;
         _syncQueueSnapshot(
           data: data,
           previewStart: previewStart,
           version: playback.version,
-          queueLength: playback.queueLength,
+          queueLength: effectiveQueueLength,
           isReloading: rows.isLoading,
           currentIndex: playback.queueIndex,
         );
