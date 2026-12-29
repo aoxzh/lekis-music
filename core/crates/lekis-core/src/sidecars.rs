@@ -50,9 +50,6 @@ const MAX_DIR_META_BYTES: u64 = 2 * 1024 * 1024;
 /// 其它设备在有效期内跳过重复联网刮削；用户显式手动重试不受此限制。
 pub(crate) const ENRICH_MISS_TTL_MS: i64 = 30 * 24 * 60 * 60 * 1000;
 
-/// 单次扫描后侧车歌词 / `.lekis-meta.json` 回填的上限。
-const MAX_HYDRATE_TRACKS: usize = 10_000;
-
 static BACKFILL_RUNNING: AtomicBool = AtomicBool::new(false);
 
 fn dir_meta_lock() -> &'static tokio::sync::Mutex<()> {
@@ -514,6 +511,8 @@ pub(crate) async fn hydrate_source_after_scan(
     include_embedded_artwork: bool,
     fast_mode: bool,
     walk_dir_files: std::collections::HashMap<String, Vec<lekis_scanner::SidecarEntry>>,
+    incomplete_dirs: &[String],
+    restrict_to_walked: bool,
     cancel: Option<Arc<AtomicBool>>,
 ) -> Result<()> {
     let cancel_ref = cancel.as_deref();
@@ -522,6 +521,7 @@ pub(crate) async fn hydrate_source_after_scan(
     }
     let mut cache = DirListingCache::new();
     cache.seed(walk_dir_files);
+    cache.mark_incomplete(incomplete_dirs);
     let mode = if include_embedded_artwork {
         IngestMode::SidecarAndEmbedded
     } else {
@@ -534,7 +534,8 @@ pub(crate) async fn hydrate_source_after_scan(
         vfs.clone(),
         mode,
         fast_mode,
-        cancel_ref,
+        restrict_to_walked,
+        cancel.clone(),
         &mut cache,
     )
     .await
@@ -553,7 +554,7 @@ pub(crate) async fn hydrate_source_after_scan(
 
     let targets = services
         .library
-        .sidecar_hydrate_targets(source_id, MAX_HYDRATE_TRACKS)
+        .sidecar_hydrate_targets(source_id, None)
         .await?;
     if targets.is_empty() {
         return Ok(());
@@ -575,6 +576,9 @@ pub(crate) async fn hydrate_source_after_scan(
             .parent()
             .map(|p| p.as_str().to_string())
             .unwrap_or_default();
+        if restrict_to_walked && !cache.contains(&dir) {
+            continue;
+        }
         by_dir.entry(dir).or_default().push(target);
     }
 
@@ -589,6 +593,9 @@ pub(crate) async fn hydrate_source_after_scan(
         let Some(files) = cache.get(vfs.as_ref(), &dir).await.map(<[_]>::to_vec) else {
             continue;
         };
+        if files.is_empty() {
+            continue;
+        }
         let dir_meta = if let Some(meta_file) = find_file_ci(&files, DIR_META_FILE) {
             if (1..=MAX_DIR_META_BYTES).contains(&meta_file.size) {
                 let meta_path = dir.join(&meta_file.name);
@@ -604,6 +611,9 @@ pub(crate) async fn hydrate_source_after_scan(
         };
 
         for target in dir_targets {
+            if cancel_ref.is_some_and(|c| c.load(Ordering::Relaxed)) {
+                break;
+            }
             let Some(path) = VfsPath::parse(&target.path) else {
                 continue;
             };
@@ -1284,6 +1294,8 @@ mod tests {
             false,
             false,
             std::collections::HashMap::new(),
+            &[],
+            false,
             None,
         )
         .await

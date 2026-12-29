@@ -587,48 +587,85 @@ impl Library {
     pub async fn sidecar_hydrate_targets(
         &self,
         source_id: SourceId,
-        limit: usize,
+        limit: Option<usize>,
     ) -> Result<Vec<SidecarHydrateTarget>> {
         self.read(move |conn| {
-            let mut stmt = conn
-                .prepare_cached(
-                    "SELECT t.id,
-                            f.path,
-                            EXISTS(
-                              SELECT 1 FROM lyrics l
-                               WHERE l.track_id = t.id AND l.is_active = 1
-                            ) AS has_lyrics,
-                            COALESCE(
-                              (SELECT l.offset_ms FROM lyrics l
-                                WHERE l.track_id = t.id AND l.is_active = 1
-                                ORDER BY l.created_at DESC, l.id DESC LIMIT 1),
-                              0
-                            ) AS lyrics_offset_ms,
-                            (t.overlay_json IS NOT NULL AND t.overlay_json != '') AS has_overlay,
-                            (t.tag_overrides_json IS NOT NULL AND t.tag_overrides_json != '') AS has_tag_overrides
-                       FROM file f
-                       JOIN track_file tf ON tf.file_id = f.id
-                       JOIN track t ON t.id = tf.track_id
-                      WHERE tf.source_id = ?1
-                        AND (tf.cue_path IS NULL OR tf.cue_path = '')
-                        AND f.path != ''
-                      ORDER BY f.path, t.id
-                      LIMIT ?2",
-                )
-                .db()?;
-            let rows = stmt
-                .query_map(params![source_id.0, limit as i64], |r| {
-                    Ok(SidecarHydrateTarget {
-                        track_id: lekis_types::TrackId(r.get(0)?),
-                        path: r.get(1)?,
-                        has_active_lyrics: r.get(2)?,
-                        lyrics_offset_ms: r.get::<_, i64>(3)? as i32,
-                        has_overlay: r.get(4)?,
-                        has_tag_overrides: r.get(5)?,
-                    })
+            let map_row = |r: &rusqlite::Row<'_>| {
+                Ok(SidecarHydrateTarget {
+                    track_id: lekis_types::TrackId(r.get(0)?),
+                    path: r.get(1)?,
+                    has_active_lyrics: r.get(2)?,
+                    lyrics_offset_ms: r.get::<_, i64>(3)? as i32,
+                    has_overlay: r.get(4)?,
+                    has_tag_overrides: r.get(5)?,
                 })
-                .db()?;
-            rows.collect::<std::result::Result<Vec<_>, _>>().db()
+            };
+            if let Some(limit) = limit {
+                let mut stmt = conn
+                    .prepare_cached(
+                        "SELECT t.id,
+                                f.path,
+                                EXISTS(
+                                  SELECT 1 FROM lyrics l
+                                   WHERE l.track_id = t.id AND l.is_active = 1
+                                ) AS has_lyrics,
+                                COALESCE(
+                                  (SELECT l.offset_ms FROM lyrics l
+                                    WHERE l.track_id = t.id AND l.is_active = 1
+                                    ORDER BY l.created_at DESC, l.id DESC LIMIT 1),
+                                  0
+                                ) AS lyrics_offset_ms,
+                                (t.overlay_json IS NOT NULL AND t.overlay_json != '') AS has_overlay,
+                                (t.tag_overrides_json IS NOT NULL AND t.tag_overrides_json != '') AS has_tag_overrides
+                           FROM file f
+                           JOIN track_file tf ON tf.file_id = f.id
+                           JOIN track t ON t.id = tf.track_id
+                          WHERE tf.source_id = ?1
+                            AND (tf.cue_path IS NULL OR tf.cue_path = '')
+                            AND f.path != ''
+                          ORDER BY f.path, t.id
+                          LIMIT ?2",
+                    )
+                    .db()?;
+                let out = stmt
+                    .query_map(params![source_id.0, limit as i64], map_row)
+                    .db()?
+                    .collect::<std::result::Result<Vec<_>, _>>()
+                    .db()?;
+                Ok(out)
+            } else {
+                let mut stmt = conn
+                    .prepare_cached(
+                        "SELECT t.id,
+                                f.path,
+                                EXISTS(
+                                  SELECT 1 FROM lyrics l
+                                   WHERE l.track_id = t.id AND l.is_active = 1
+                                ) AS has_lyrics,
+                                COALESCE(
+                                  (SELECT l.offset_ms FROM lyrics l
+                                    WHERE l.track_id = t.id AND l.is_active = 1
+                                    ORDER BY l.created_at DESC, l.id DESC LIMIT 1),
+                                  0
+                                ) AS lyrics_offset_ms,
+                                (t.overlay_json IS NOT NULL AND t.overlay_json != '') AS has_overlay,
+                                (t.tag_overrides_json IS NOT NULL AND t.tag_overrides_json != '') AS has_tag_overrides
+                           FROM file f
+                           JOIN track_file tf ON tf.file_id = f.id
+                           JOIN track t ON t.id = tf.track_id
+                          WHERE tf.source_id = ?1
+                            AND (tf.cue_path IS NULL OR tf.cue_path = '')
+                            AND f.path != ''
+                          ORDER BY f.path, t.id",
+                    )
+                    .db()?;
+                let out = stmt
+                    .query_map(params![source_id.0], map_row)
+                    .db()?
+                    .collect::<std::result::Result<Vec<_>, _>>()
+                    .db()?;
+                Ok(out)
+            }
         })
         .await
     }

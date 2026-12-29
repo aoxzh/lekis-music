@@ -504,15 +504,38 @@ impl SourceService {
                     return Err(e);
                 }
             };
+            let cancel = Arc::new(AtomicBool::new(false));
+            if let Ok(mut map) = s.scan_cancels.lock() {
+                if let Some(prev) = map.insert(source_id, cancel.clone()) {
+                    prev.store(true, Ordering::Relaxed);
+                }
+            }
             self.handle.spawn(async move {
-                match remote_scan::sync_source(server, s.library.clone(), source_id, s.events.clone())
-                    .await
-                {
+                let outcome = remote_scan::sync_source_with_cancel(
+                    server,
+                    s.library.clone(),
+                    source_id,
+                    s.events.clone(),
+                    Some(cancel.clone()),
+                )
+                .await;
+                let was_active = release_scan_cancel(&s.scan_cancels, source_id, &cancel);
+                match outcome {
                     Ok(total) => {
                         tracing::info!(target: "core", %source_id, total, "media server sync finished");
                         s.events.emit(CoreEvent::LibraryChanged {
                             scope: LibraryScope::Catalog,
                         });
+                    }
+                    Err(e) if e.code == ErrorCode::Cancelled => {
+                        tracing::info!(target: "core", %source_id, "media server sync cancelled by user");
+                        if was_active {
+                            s.events.emit(CoreEvent::ScanFailed {
+                                source_id,
+                                code: ErrorCode::Cancelled,
+                                detail: e.message,
+                            });
+                        }
                     }
                     Err(e) => {
                         if matches!(e.code, ErrorCode::Network) {
@@ -522,7 +545,9 @@ impl SourceService {
                                 reachable: false,
                             });
                         }
-                        s.scan_failed(source_id, &e).await;
+                        if was_active {
+                            s.scan_failed(source_id, &e).await;
+                        }
                     }
                 }
             });
@@ -594,10 +619,18 @@ impl SourceService {
         }
         let fast_mode = is_fast_scan(&source);
         let source_kind = source.kind;
+        let restrict_to_walked = additive || !matches!(scope, ScanScope::All);
 
         self.handle.spawn(async move {
             let events = s.events.clone();
-            let progress: lekis_scanner::ProgressFn = Arc::new(move |e| events.emit(e));
+            // 扫描器本身会在目录与标签阶段结束后发一次 `ScanFinished`；但后续还有共享索引与
+            // 封面/侧车回填（会发 `ScanProgress(Artwork)`），因此在这里拦截掉中间的 `ScanFinished`，
+            // 等整条扫描流水线真正全部结束（或被取消）时再统一发出终止事件，避免 UI 永久卡在扫描中。
+            let progress: lekis_scanner::ProgressFn = Arc::new(move |e| {
+                if !matches!(e, CoreEvent::ScanFinished { .. }) {
+                    events.emit(e);
+                }
+            });
             // LIB-05：先看共享索引里有没有别的设备写好的扫描摘要（含 tags_blob），
             // 再合并本地库已有文件记录（即使共享只读或关闭共享索引，同设备重复扫描也走增量）。
             let mut previous = match lekis_scanner::shared_index::load_previous_scan(vfs.as_ref()).await {
@@ -640,7 +673,9 @@ impl SourceService {
                         additive,
                         "scan finished"
                     );
-                    unified::run_auto_merge_if_enabled(&s).await;
+                    if !cancel.load(Ordering::Relaxed) {
+                        unified::run_auto_merge_if_enabled(&s).await;
+                    }
                     // LIB-05：写回共享索引，供别的设备下次扫描时复用。
                     // 快速入库模式尚未读完整音频标签，不写回共享索引，避免覆盖别的设备的完整标签。
                     let write_index = !fast_mode
@@ -653,7 +688,15 @@ impl SourceService {
                             .map(|v| v != "false")
                             .unwrap_or(true);
                     if write_index {
-                        match s.scanner.write_shared_index(source_id, vfs.clone()).await {
+                        match s
+                            .scanner
+                            .write_shared_index_with_cancel(
+                                source_id,
+                                vfs.clone(),
+                                Some(cancel.as_ref()),
+                            )
+                            .await
+                        {
                             Ok(n) if n > 0 => {
                                 tracing::debug!(target: "core", %source_id, shards = n, "shared index written");
                             }
@@ -678,6 +721,8 @@ impl SourceService {
                         include_embedded,
                         fast_mode,
                         scan_result.dir_files,
+                        &scan_result.incomplete_dirs,
+                        restrict_to_walked,
                         Some(cancel.clone()),
                     )
                     .await
@@ -689,26 +734,45 @@ impl SourceService {
                             "post-scan sidecar hydration failed"
                         );
                     }
+
+                    let was_active = release_scan_cancel(&s.scan_cancels, source_id, &cancel);
+                    if cancel.load(Ordering::Relaxed) {
+                        tracing::info!(target: "core", %source_id, "scan cancelled during post-scan hydration");
+                        if was_active {
+                            s.events.emit(CoreEvent::ScanFailed {
+                                source_id,
+                                code: ErrorCode::Cancelled,
+                                detail: "scan cancelled".into(),
+                            });
+                        }
+                    } else if was_active {
+                        s.events.emit(CoreEvent::ScanFinished {
+                            source_id,
+                            added: scan_result.report.added,
+                            updated: scan_result.report.updated,
+                            removed: scan_result.report.removed,
+                        });
+                    }
                 }
                 Err(e) if e.code == ErrorCode::Cancelled => {
+                    let was_active = release_scan_cancel(&s.scan_cancels, source_id, &cancel);
                     tracing::info!(target: "core", %source_id, "scan cancelled by user");
-                    s.events.emit(CoreEvent::ScanFailed {
-                        source_id,
-                        code: ErrorCode::Cancelled,
-                        detail: e.message,
-                    });
+                    if was_active {
+                        s.events.emit(CoreEvent::ScanFailed {
+                            source_id,
+                            code: ErrorCode::Cancelled,
+                            detail: e.message,
+                        });
+                    }
                     s.events.emit(CoreEvent::LibraryChanged {
                         scope: LibraryScope::Catalog,
                     });
                 }
-                Err(e) => s.scan_failed(source_id, &e).await,
-            }
-            if let Ok(mut map) = s.scan_cancels.lock() {
-                if map
-                    .get(&source_id)
-                    .is_some_and(|current| Arc::ptr_eq(current, &cancel))
-                {
-                    map.remove(&source_id);
+                Err(e) => {
+                    let was_active = release_scan_cancel(&s.scan_cancels, source_id, &cancel);
+                    if was_active {
+                        s.scan_failed(source_id, &e).await;
+                    }
                 }
             }
         });
@@ -1320,6 +1384,24 @@ fn reject_inline_secrets(config: &SourceConfig) -> Result<()> {
     Ok(())
 }
 
+/// 释放 `scan_cancels` 中属于本次扫描的取消标记（仅在仍是同一把 `Arc` 时移除），并返回是否仍为当前活跃扫描。
+fn release_scan_cancel(
+    scan_cancels: &std::sync::Mutex<std::collections::HashMap<SourceId, Arc<AtomicBool>>>,
+    source_id: SourceId,
+    cancel: &Arc<AtomicBool>,
+) -> bool {
+    if let Ok(mut map) = scan_cancels.lock() {
+        if map
+            .get(&source_id)
+            .is_some_and(|current| Arc::ptr_eq(current, cancel))
+        {
+            map.remove(&source_id);
+            return true;
+        }
+    }
+    false
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
@@ -1476,5 +1558,119 @@ mod tests {
             "second address password must also be stripped: {}",
             cfg.addresses[1]
         );
+    }
+
+    /// Issue #28 regression: post-scan artwork hydration emits `ScanProgress(Artwork)`,
+    /// and `ScanFinished` must be emitted strictly AFTER hydration finishes so the UI
+    /// never gets stuck in `scanning: true` after artwork reaches `N/N`.
+    #[tokio::test]
+    async fn scan_emits_finished_strictly_after_artwork_hydration() -> Result<()> {
+        let dir = test_dir("scan-artwork-finished-order");
+        let music = dir.join("music");
+        let album_dir = music.join("AlbumA");
+        std::fs::create_dir_all(&album_dir).unwrap();
+
+        // Minimal valid WAV file (16-bit PCM mono, 8000 Hz, 800 samples).
+        let wav_path = album_dir.join("01 - Track.wav");
+        let mut wav = Vec::new();
+        let data_len: u32 = 1600;
+        wav.extend_from_slice(b"RIFF");
+        wav.extend_from_slice(&(36 + data_len).to_le_bytes());
+        wav.extend_from_slice(b"WAVEfmt ");
+        wav.extend_from_slice(&16u32.to_le_bytes());
+        wav.extend_from_slice(&1u16.to_le_bytes());
+        wav.extend_from_slice(&1u16.to_le_bytes());
+        wav.extend_from_slice(&8000u32.to_le_bytes());
+        wav.extend_from_slice(&16000u32.to_le_bytes());
+        wav.extend_from_slice(&2u16.to_le_bytes());
+        wav.extend_from_slice(&16u16.to_le_bytes());
+        wav.extend_from_slice(b"data");
+        wav.extend_from_slice(&data_len.to_le_bytes());
+        wav.resize(wav.len() + data_len as usize, 0);
+        std::fs::write(&wav_path, &wav).unwrap();
+
+        // Valid 1x1 PNG sidecar cover.
+        let mut img = image::RgbImage::new(2, 2);
+        for p in img.pixels_mut() {
+            *p = image::Rgb([120, 180, 240]);
+        }
+        img.save(album_dir.join("cover.png")).unwrap();
+
+        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+        struct ChanListener(tokio::sync::mpsc::UnboundedSender<CoreEvent>);
+        impl crate::EventListener for ChanListener {
+            fn on_event(&self, event: CoreEvent) {
+                let _ = self.0.send(event);
+            }
+        }
+        let core = LekisCore::new(CoreConfig::for_tests(&dir), PlatformServices::in_memory())?;
+        core.add_listener(Arc::new(ChanListener(tx)));
+        let sid = core
+            .add_source(SourceConfig {
+                id: None,
+                kind: SourceKind::Local,
+                name: "LocalMusic".into(),
+                addresses: vec![music.to_string_lossy().into_owned()],
+                root_path: music.to_string_lossy().into_owned(),
+                credential_ref: None,
+                options: Default::default(),
+                enabled: true,
+            })
+            .await?;
+
+        core.start_scan(sid).await?;
+
+        let mut saw_artwork_progress = false;
+        let mut saw_finished = false;
+        let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(10);
+        while tokio::time::Instant::now() < deadline {
+            match tokio::time::timeout(std::time::Duration::from_millis(200), rx.recv()).await {
+                Ok(Some(CoreEvent::ScanProgress {
+                    source_id, phase, ..
+                })) if source_id == sid => {
+                    assert!(
+                        !saw_finished,
+                        "ScanProgress({phase:?}) must never arrive after ScanFinished"
+                    );
+                    if phase == lekis_types::ScanPhase::Artwork {
+                        saw_artwork_progress = true;
+                    }
+                }
+                Ok(Some(CoreEvent::ScanFinished { source_id, .. })) if source_id == sid => {
+                    saw_finished = true;
+                    break;
+                }
+                Ok(Some(CoreEvent::ScanFailed {
+                    source_id, detail, ..
+                })) if source_id == sid => {
+                    panic!("unexpected scan failure: {detail}");
+                }
+                Ok(Some(_)) | Ok(None) | Err(_) => {}
+            }
+        }
+        assert!(
+            saw_artwork_progress,
+            "expected ScanPhase::Artwork progress before ScanFinished"
+        );
+        assert!(saw_finished, "expected terminal ScanFinished event");
+        // Briefly drain any trailing events to prove no late ScanProgress arrives after ScanFinished.
+        let drain_until = tokio::time::Instant::now() + std::time::Duration::from_millis(200);
+        while tokio::time::Instant::now() < drain_until {
+            if let Ok(Some(CoreEvent::ScanProgress {
+                source_id, phase, ..
+            })) = tokio::time::timeout(std::time::Duration::from_millis(50), rx.recv()).await
+            {
+                if source_id == sid {
+                    panic!("unexpected trailing ScanProgress({phase:?}) after ScanFinished");
+                }
+            }
+        }
+        assert!(
+            !core.cancel_scan(sid),
+            "scan cancel slot must be released once ScanFinished is emitted"
+        );
+
+        let _ = std::fs::remove_dir_all(&dir);
+        Ok(())
     }
 }

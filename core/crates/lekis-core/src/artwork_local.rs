@@ -110,6 +110,17 @@ impl DirListingCache {
         }
     }
 
+    /// 将遍历阶段失败/不可列举的目录标记为已知空缓存，避免扫后回填再次发起必然失败的 `list_dir`。
+    pub(crate) fn mark_incomplete(&mut self, dirs: &[String]) {
+        for dir in dirs {
+            self.entries.entry(dir.clone()).or_insert(None);
+        }
+    }
+
+    pub(crate) fn contains(&self, dir: &str) -> bool {
+        self.entries.contains_key(dir)
+    }
+
     pub(crate) async fn get(&mut self, vfs: &dyn Vfs, dir: &VfsPath) -> Option<&[DirFile]> {
         let key = dir.as_str().to_string();
         if !self.entries.contains_key(&key) {
@@ -230,6 +241,97 @@ async fn read_cover_bytes(vfs: &dyn Vfs, matched: &MatchedCover) -> Option<Vec<u
     }
 }
 
+enum ArtworkJob {
+    /// 多个候选共享同一张侧车封面：只下载并编码一次，再把 `ArtworkId` 复用到同组其余候选。
+    SidecarGroup {
+        matched: MatchedCover,
+        items: Vec<(VfsPath, ArtworkTarget)>,
+    },
+    /// 无侧车封面时从音频文件提取内嵌封面。
+    Embedded {
+        path: VfsPath,
+        target: ArtworkTarget,
+    },
+}
+
+async fn attach_existing_artwork(
+    services: &Services,
+    target: ArtworkTarget,
+    art_id: ArtworkId,
+) -> bool {
+    let mut attached = false;
+    if let Some(track_id) = target.track_id {
+        if services
+            .library
+            .set_track_artwork(track_id, Some(art_id))
+            .await
+            .is_ok()
+        {
+            attached = true;
+        }
+    }
+    if let Some(album_id) = target.album_id {
+        if services
+            .library
+            .get_album(album_id)
+            .await
+            .ok()
+            .is_some_and(|a| a.artwork_id.is_none())
+            && services
+                .library
+                .set_album_artwork(album_id, Some(art_id))
+                .await
+                .is_ok()
+        {
+            attached = true;
+        }
+    }
+    attached
+}
+
+async fn try_ingest_embedded(
+    services: &Services,
+    vfs: &dyn Vfs,
+    mode: IngestMode,
+    nas_embedded_enabled: bool,
+    path: &VfsPath,
+    target: ArtworkTarget,
+) -> bool {
+    let bytes = if mode == IngestMode::SidecarAndEmbedded {
+        read_embedded(vfs, path).await
+    } else if nas_embedded_enabled && target.album_id.is_some() {
+        // Jellyfin 专辑优先思路：`artwork_candidates` 已按专辑去重为每专辑 1 首代表曲，
+        // 只对这 1 首做轻量头部试读就能为整张 NAS 专辑补上内嵌封面，省掉大量在线刮削。
+        read_embedded_once(vfs, path, HEAD_WINDOW_NAS, TAIL_WINDOW_NAS).await
+    } else {
+        None
+    };
+    let Some(bytes) = bytes else {
+        return false;
+    };
+    match enrich::store_artwork_bytes_with_options(
+        &services.config.cache_dir,
+        &services.library,
+        target,
+        bytes,
+        "embedded",
+        false,
+    )
+    .await
+    {
+        Ok(_) => true,
+        Err(e) => {
+            tracing::warn!(
+                target: "core",
+                path = %path,
+                error = %e,
+                "local embedded artwork ingest failed"
+            );
+            false
+        }
+    }
+}
+
 /// 给一个源补全缺失的封面（复用 `cache` 减少 `list_dir` 次数）。返回成功补上的数量。
 #[allow(clippy::too_many_arguments)]
 pub(crate) async fn ingest_missing_with_cache(
@@ -239,14 +341,23 @@ pub(crate) async fn ingest_missing_with_cache(
     vfs: Arc<dyn Vfs>,
     mode: IngestMode,
     fast_mode: bool,
-    cancel: Option<&AtomicBool>,
+    restrict_to_walked: bool,
+    cancel: Option<Arc<AtomicBool>>,
     cache: &mut DirListingCache,
 ) -> Result<usize> {
-    if cancel.is_some_and(|c| c.load(Ordering::Relaxed)) {
+    if cancel.as_ref().is_some_and(|c| c.load(Ordering::Relaxed)) {
         return Ok(0);
     }
-    // 一次最多处理 2000 张；剩下的下次扫描再补，避免首次扫描卡太久。
-    let candidates = services.library.artwork_candidates(source_id, 2000).await?;
+    // 全量获取缺封面候选，不设 2000 截断上限，避免大型曲库后半部分专辑永远无法扫到封面。
+    let mut candidates = services.library.artwork_candidates(source_id, None).await?;
+    if restrict_to_walked {
+        candidates.retain(|candidate| {
+            VfsPath::parse(&candidate.path).is_some_and(|p| {
+                let dir = p.parent().unwrap_or_else(VfsPath::root);
+                cache.contains(dir.as_str())
+            })
+        });
+    }
     if candidates.is_empty() {
         return Ok(0);
     }
@@ -282,136 +393,194 @@ pub(crate) async fn ingest_missing_with_cache(
         raw_nas_embedded.as_deref() != Some("false")
     };
 
-    let mut ingested = 0usize;
+    // 第一步：利用遍历阶段预填的目录缓存匹配侧车封面，并按侧车路径分组去重（同目录/多碟共享 cover.jpg 只下载编码一次）。
+    let mut sidecar_order: Vec<String> = Vec::new();
+    let mut sidecar_groups: HashMap<String, (MatchedCover, Vec<(VfsPath, ArtworkTarget)>)> =
+        HashMap::new();
+    let mut embedded_jobs: Vec<ArtworkJob> = Vec::new();
     let mut seen = 0u64;
-    // 同一张 `cover.jpg` 被多个候选（如多碟/单曲目录）命中时，只下载并解码一次。
-    let mut path_artwork: HashMap<String, ArtworkId> = HashMap::new();
+    let mut next_progress = 4u64;
 
     for candidate in candidates {
-        if cancel.is_some_and(|c| c.load(Ordering::Relaxed)) {
+        if cancel.as_ref().is_some_and(|c| c.load(Ordering::Relaxed)) {
+            return Ok(0);
+        }
+        let Some(path) = VfsPath::parse(&candidate.path) else {
+            seen += 1;
+            continue;
+        };
+        let target = ArtworkTarget {
+            track_id: candidate.album_id.is_none().then_some(candidate.track_id),
+            album_id: candidate.album_id,
+            replace_album: false,
+        };
+        if let Some(matched) = resolve_sidecar_cover(vfs.as_ref(), &path, cache).await {
+            let key = matched.path.as_str().to_string();
+            if let Some((_, items)) = sidecar_groups.get_mut(&key) {
+                items.push((path, target));
+            } else {
+                sidecar_order.push(key.clone());
+                sidecar_groups.insert(key, (matched, vec![(path, target)]));
+            }
+        } else if mode == IngestMode::SidecarAndEmbedded
+            || (nas_embedded_enabled && target.album_id.is_some())
+        {
+            embedded_jobs.push(ArtworkJob::Embedded { path, target });
+        } else {
+            seen += 1;
+            if seen >= next_progress || seen == total {
+                services.events.emit(CoreEvent::ScanProgress {
+                    source_id,
+                    phase: ScanPhase::Artwork,
+                    done: seen,
+                    total: Some(total),
+                });
+                next_progress = seen.saturating_add(4);
+            }
+        }
+    }
+
+    let mut jobs: Vec<ArtworkJob> = Vec::with_capacity(sidecar_order.len() + embedded_jobs.len());
+    for key in sidecar_order {
+        if let Some((matched, items)) = sidecar_groups.remove(&key) {
+            jobs.push(ArtworkJob::SidecarGroup { matched, items });
+        }
+    }
+    jobs.extend(embedded_jobs);
+
+    // 第二步：按协议建议并发度并发下载、编码与入库，避免串行逐张拉取拖慢大曲库扫描。
+    let suggested = vfs.capabilities().suggested_concurrency;
+    let concurrency = if suggested == 0 {
+        4
+    } else {
+        suggested.clamp(1, 8)
+    };
+
+    use futures_util::stream::{self, StreamExt};
+    let mut ingested = 0usize;
+    let mut next_catalog_notify = 8usize;
+    let mut work = stream::iter(jobs)
+        .map(|job| {
+            let services = Arc::clone(&services);
+            let vfs = Arc::clone(&vfs);
+            let cancel = cancel.clone();
+            async move {
+                if cancel.as_ref().is_some_and(|c| c.load(Ordering::Relaxed)) {
+                    return (0u64, 0usize);
+                }
+                match job {
+                    ArtworkJob::SidecarGroup { matched, items } => {
+                        let count = items.len() as u64;
+                        let mut added = 0usize;
+                        if let Some(bytes) = read_cover_bytes(vfs.as_ref(), &matched).await {
+                            if cancel.as_ref().is_some_and(|c| c.load(Ordering::Relaxed)) {
+                                return (0, 0);
+                            }
+                            if let Some((first_path, first_target)) = items.first() {
+                                match enrich::store_artwork_bytes_with_options(
+                                    &services.config.cache_dir,
+                                    &services.library,
+                                    *first_target,
+                                    bytes,
+                                    "sidecar",
+                                    false,
+                                )
+                                .await
+                                {
+                                    Ok(art_id) => {
+                                        added += 1;
+                                        for (_, target) in items.iter().skip(1) {
+                                            if cancel
+                                                .as_ref()
+                                                .is_some_and(|c| c.load(Ordering::Relaxed))
+                                            {
+                                                break;
+                                            }
+                                            if attach_existing_artwork(&services, *target, art_id)
+                                                .await
+                                            {
+                                                added += 1;
+                                            }
+                                        }
+                                        return (count, added);
+                                    }
+                                    Err(e) => {
+                                        tracing::warn!(
+                                            target: "core",
+                                            path = %first_path,
+                                            error = %e,
+                                            "local artwork ingest failed"
+                                        );
+                                    }
+                                }
+                            }
+                        }
+                        // 侧车读取或解码失败时，若允许内嵌封面则逐项回退。
+                        if mode == IngestMode::SidecarAndEmbedded || nas_embedded_enabled {
+                            for (path, target) in &items {
+                                if cancel.as_ref().is_some_and(|c| c.load(Ordering::Relaxed)) {
+                                    break;
+                                }
+                                if try_ingest_embedded(
+                                    &services,
+                                    vfs.as_ref(),
+                                    mode,
+                                    nas_embedded_enabled,
+                                    path,
+                                    *target,
+                                )
+                                .await
+                                {
+                                    added += 1;
+                                }
+                            }
+                        }
+                        (count, added)
+                    }
+                    ArtworkJob::Embedded { path, target } => {
+                        let ok = try_ingest_embedded(
+                            &services,
+                            vfs.as_ref(),
+                            mode,
+                            nas_embedded_enabled,
+                            &path,
+                            target,
+                        )
+                        .await;
+                        (1u64, usize::from(ok))
+                    }
+                }
+            }
+        })
+        .buffer_unordered(concurrency);
+
+    while let Some((processed, added)) = work.next().await {
+        if cancel.as_ref().is_some_and(|c| c.load(Ordering::Relaxed)) {
+            drop(work);
             break;
         }
-        seen += 1;
-        if seen % 4 == 0 || seen == total {
+        seen = (seen + processed).min(total);
+        ingested += added;
+        if seen >= next_progress || seen == total {
             services.events.emit(CoreEvent::ScanProgress {
                 source_id,
                 phase: ScanPhase::Artwork,
                 done: seen,
                 total: Some(total),
             });
+            next_progress = seen.saturating_add(4);
         }
-        let Some(path) = VfsPath::parse(&candidate.path) else {
-            continue;
-        };
-
-        let mut loaded: Option<(Vec<u8>, &'static str, Option<String>)> = None;
-        let mut reused_id: Option<ArtworkId> = None;
-
-        if let Some(matched) = resolve_sidecar_cover(vfs.as_ref(), &path, cache).await {
-            let key = matched.path.as_str().to_string();
-            if let Some(&art_id) = path_artwork.get(&key) {
-                reused_id = Some(art_id);
-            } else if let Some(bytes) = read_cover_bytes(vfs.as_ref(), &matched).await {
-                loaded = Some((bytes, "sidecar", Some(key)));
-            }
-        }
-        if reused_id.is_none() && loaded.is_none() {
-            if mode == IngestMode::SidecarAndEmbedded {
-                if let Some(bytes) = read_embedded(vfs.as_ref(), &path).await {
-                    loaded = Some((bytes, "embedded", None));
-                }
-            } else if nas_embedded_enabled && candidate.album_id.is_some() {
-                // Jellyfin 专辑优先思路：`artwork_candidates` 已按专辑去重为每专辑 1 首代表曲，
-                // 只对这 1 首做轻量头部试读就能为整张 NAS 专辑补上内嵌封面，省掉大量在线刮削。
-                if let Some(bytes) =
-                    read_embedded_once(vfs.as_ref(), &path, HEAD_WINDOW_NAS, TAIL_WINDOW_NAS).await
-                {
-                    loaded = Some((bytes, "embedded", None));
-                }
-            }
-        }
-
-        let target = ArtworkTarget {
-            track_id: candidate.album_id.is_none().then_some(candidate.track_id),
-            album_id: candidate.album_id,
-            replace_album: false,
-        };
-
-        if let Some(art_id) = reused_id {
-            let mut attached = false;
-            if let Some(track_id) = target.track_id {
-                if services
-                    .library
-                    .set_track_artwork(track_id, Some(art_id))
-                    .await
-                    .is_ok()
-                {
-                    attached = true;
-                }
-            }
-            if let Some(album_id) = target.album_id {
-                if services
-                    .library
-                    .get_album(album_id)
-                    .await
-                    .ok()
-                    .is_some_and(|a| a.artwork_id.is_none())
-                    && services
-                        .library
-                        .set_album_artwork(album_id, Some(art_id))
-                        .await
-                        .is_ok()
-                {
-                    attached = true;
-                }
-            }
-            if attached {
-                let _ = services.library.dismiss_stale_artwork_candidates().await;
-                ingested += 1;
-                if ingested % 8 == 0 {
-                    services.events.emit(CoreEvent::LibraryChanged {
-                        scope: LibraryScope::Catalog,
-                    });
-                }
-            }
-            continue;
-        }
-
-        let Some((bytes, source, sidecar_key)) = loaded else {
-            continue;
-        };
-        match enrich::store_artwork_bytes(
-            &services.config.cache_dir,
-            &services.library,
-            target,
-            bytes,
-            source,
-        )
-        .await
-        {
-            Ok(art_id) => {
-                if let Some(key) = sidecar_key {
-                    path_artwork.insert(key, art_id);
-                }
-                ingested += 1;
-                if ingested % 8 == 0 {
-                    services.events.emit(CoreEvent::LibraryChanged {
-                        scope: LibraryScope::Catalog,
-                    });
-                }
-            }
-            Err(e) => {
-                tracing::warn!(
-                    target: "core",
-                    path = %candidate.path,
-                    error = %e,
-                    "local artwork ingest failed"
-                );
-            }
+        if ingested >= next_catalog_notify {
+            services.events.emit(CoreEvent::LibraryChanged {
+                scope: LibraryScope::Catalog,
+            });
+            next_catalog_notify = ingested.saturating_add(8);
         }
     }
 
     if ingested > 0 {
+        // 整批封面入库结束后统一清理过期封面候选，避免每张图都执行全表更新。
+        let _ = services.library.dismiss_stale_artwork_candidates().await;
         services.events.emit(CoreEvent::LibraryChanged {
             scope: LibraryScope::Catalog,
         });

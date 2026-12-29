@@ -1157,6 +1157,18 @@ pub(crate) async fn store_artwork_bytes(
     raw: Vec<u8>,
     source: &str,
 ) -> Result<ArtworkId> {
+    store_artwork_bytes_with_options(cache_dir, library, target, raw, source, true).await
+}
+
+/// 批量回填封面入口：允许调用方把 `dismiss_stale_artwork_candidates` 合并到批次结束执行一次。
+pub(crate) async fn store_artwork_bytes_with_options(
+    cache_dir: &std::path::Path,
+    library: &Library,
+    target: ArtworkTarget,
+    raw: Vec<u8>,
+    source: &str,
+    dismiss_stale: bool,
+) -> Result<ArtworkId> {
     let tiers =
         tokio::task::spawn_blocking(move || artwork_ingest::process_tiers(&raw, &ARTWORK_TIERS))
             .await
@@ -1204,13 +1216,21 @@ pub(crate) async fn store_artwork_bytes(
         }
     }
     // 封面落盘生效后，自动清理该曲目及所属专辑下所有已过期的待确认封面候选。
-    let _ = library.dismiss_stale_artwork_candidates().await;
+    if dismiss_stale {
+        let _ = library.dismiss_stale_artwork_candidates().await;
+    }
     Ok(artwork_id)
 }
 
-/// 先写临时文件再改名，避免 UI 读到写了一半的图。
+/// 先写唯一临时文件再改名，避免并发写同一哈希或 UI 读取到半成品。
 async fn write_atomic(path: &std::path::Path, bytes: &[u8]) -> Result<()> {
-    let tmp = path.with_extension("webp.tmp");
+    static NEXT_TMP_ID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+    let seq = NEXT_TMP_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let file_name = path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("artwork.webp");
+    let tmp = path.with_file_name(format!("{file_name}.tmp.{}.{seq}", std::process::id()));
     tokio::fs::write(&tmp, bytes).await?;
     if let Err(e) = tokio::fs::rename(&tmp, path).await {
         let _ = tokio::fs::remove_file(&tmp).await;

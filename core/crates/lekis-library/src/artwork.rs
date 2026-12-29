@@ -389,45 +389,80 @@ impl Library {
     pub async fn artwork_candidates(
         &self,
         source_id: SourceId,
-        limit: usize,
+        limit: Option<usize>,
     ) -> Result<Vec<ArtworkCandidate>> {
         self.read(move |c| {
-            let mut stmt = c
-                .prepare_cached(
-                    "WITH ranked AS (
-                       SELECT t.album_id AS album_id,
-                              t.id AS track_id,
-                              f.path AS path,
-                              ROW_NUMBER() OVER (
-                                PARTITION BY COALESCE(t.album_id, -t.id)
-                                ORDER BY tf.quality_score DESC, t.id
-                              ) AS rn
-                         FROM track t
-                         JOIN track_file tf ON tf.track_id = t.id
-                         JOIN file f ON f.id = tf.file_id
-                    LEFT JOIN album a ON a.id = t.album_id
-                        WHERE tf.source_id = ?1
-                          AND t.artwork_id IS NULL
-                          AND (t.album_id IS NULL OR a.artwork_id IS NULL)
-                    )
-                    SELECT album_id, track_id, path
-                      FROM ranked
-                     WHERE rn = 1
-                     ORDER BY album_id IS NULL, album_id, track_id
-                     LIMIT ?2",
-                )
-                .db()?;
-            let rows = stmt
-                .query_map(params![source_id.0, limit as i64], |r| {
-                    Ok(ArtworkCandidate {
-                        album_id: r.get::<_, Option<i64>>(0)?.map(AlbumId),
-                        track_id: TrackId(r.get(1)?),
-                        path: r.get(2)?,
-                    })
+            let map_row = |r: &rusqlite::Row<'_>| {
+                Ok(ArtworkCandidate {
+                    album_id: r.get::<_, Option<i64>>(0)?.map(AlbumId),
+                    track_id: TrackId(r.get(1)?),
+                    path: r.get(2)?,
                 })
-                .db()?
-                .collect::<rusqlite::Result<Vec<_>>>()
-                .db()?;
+            };
+            let rows = if let Some(limit) = limit {
+                let mut stmt = c
+                    .prepare_cached(
+                        "WITH ranked AS (
+                           SELECT t.album_id AS album_id,
+                                  t.id AS track_id,
+                                  f.path AS path,
+                                  ROW_NUMBER() OVER (
+                                    PARTITION BY COALESCE(t.album_id, -t.id)
+                                    ORDER BY tf.quality_score DESC, t.id
+                                  ) AS rn
+                             FROM track t
+                             JOIN track_file tf ON tf.track_id = t.id
+                             JOIN file f ON f.id = tf.file_id
+                        LEFT JOIN album a ON a.id = t.album_id
+                            WHERE tf.source_id = ?1
+                              AND t.artwork_id IS NULL
+                              AND (t.album_id IS NULL OR a.artwork_id IS NULL)
+                        )
+                        SELECT album_id, track_id, path
+                          FROM ranked
+                         WHERE rn = 1
+                         ORDER BY album_id IS NULL, album_id, track_id
+                         LIMIT ?2",
+                    )
+                    .db()?;
+                let out = stmt
+                    .query_map(params![source_id.0, limit as i64], map_row)
+                    .db()?
+                    .collect::<rusqlite::Result<Vec<_>>>()
+                    .db()?;
+                out
+            } else {
+                let mut stmt = c
+                    .prepare_cached(
+                        "WITH ranked AS (
+                           SELECT t.album_id AS album_id,
+                                  t.id AS track_id,
+                                  f.path AS path,
+                                  ROW_NUMBER() OVER (
+                                    PARTITION BY COALESCE(t.album_id, -t.id)
+                                    ORDER BY tf.quality_score DESC, t.id
+                                  ) AS rn
+                             FROM track t
+                             JOIN track_file tf ON tf.track_id = t.id
+                             JOIN file f ON f.id = tf.file_id
+                        LEFT JOIN album a ON a.id = t.album_id
+                            WHERE tf.source_id = ?1
+                              AND t.artwork_id IS NULL
+                              AND (t.album_id IS NULL OR a.artwork_id IS NULL)
+                        )
+                        SELECT album_id, track_id, path
+                          FROM ranked
+                         WHERE rn = 1
+                         ORDER BY album_id IS NULL, album_id, track_id",
+                    )
+                    .db()?;
+                let out = stmt
+                    .query_map(params![source_id.0], map_row)
+                    .db()?
+                    .collect::<rusqlite::Result<Vec<_>>>()
+                    .db()?;
+                out
+            };
             Ok(rows)
         })
         .await
@@ -529,7 +564,9 @@ mod tests {
             .await?;
         lib.set_album_artwork(covered, Some(art)).await?;
 
-        let candidates = lib.artwork_candidates(source, 10).await?;
+        let candidates = lib.artwork_candidates(source, Some(10)).await?;
+        let all_candidates = lib.artwork_candidates(source, None).await?;
+        assert_eq!(candidates, all_candidates);
         assert_eq!(candidates.len(), 2, "范特西 + 单曲；叶惠美已有封面");
         assert_eq!(
             candidates.iter().filter(|c| c.album_id.is_some()).count(),

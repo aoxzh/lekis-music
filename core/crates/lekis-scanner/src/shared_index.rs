@@ -302,6 +302,7 @@ pub(crate) async fn write_source_index(
     vfs: &dyn Vfs,
     device_id: &str,
     files: &[lekis_library::ScannedFile],
+    cancel: Option<&std::sync::atomic::AtomicBool>,
 ) -> Result<u64> {
     if !vfs.capabilities().writable {
         tracing::debug!(
@@ -344,6 +345,9 @@ pub(crate) async fn write_source_index(
     let now = now_ms();
     let mut written = 0u64;
     for (dir, mut entries) in by_dir {
+        if cancel.is_some_and(|c| c.load(std::sync::atomic::Ordering::Relaxed)) {
+            return Ok(written);
+        }
         let dir_path = match VfsPath::parse(&dir) {
             Some(p) => p,
             None => continue,
@@ -362,6 +366,9 @@ pub(crate) async fn write_source_index(
                 0
             }
         };
+        if cancel.is_some_and(|c| c.load(std::sync::atomic::Ordering::Relaxed)) {
+            return Ok(written);
+        }
         let header = ShardHeader {
             format_version: FORMAT_VERSION,
             dir: dir_path.as_str().to_string(),
@@ -739,7 +746,9 @@ mod tests {
                 write_attempts: AtomicUsize::new(0),
                 code,
             };
-            let written = write_source_index(&vfs, "dev-a", &files).await.unwrap();
+            let written = write_source_index(&vfs, "dev-a", &files, None)
+                .await
+                .unwrap();
             assert_eq!(written, 0);
             assert_eq!(
                 vfs.write_attempts.load(Ordering::Relaxed),
@@ -871,7 +880,7 @@ mod tests {
             },
         ];
 
-        let written = write_source_index(&vfs, "device-test", &files)
+        let written = write_source_index(&vfs, "device-test", &files, None)
             .await
             .unwrap();
         assert_eq!(written, 3); // Music/A、Music/B、根目录
@@ -931,7 +940,7 @@ mod tests {
         let ro = NoWriteVfs(Arc::new(
             lekis_vfs::local::LocalVfs::new(tmp.path()).unwrap(),
         ));
-        assert_eq!(write_source_index(&ro, "d", &files).await.unwrap(), 0);
+        assert_eq!(write_source_index(&ro, "d", &files, None).await.unwrap(), 0);
     }
 
     /// `shard_path` 对同一个目录稳定、对不同目录不同，并且哈希是 FNV-1a。

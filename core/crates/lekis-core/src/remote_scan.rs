@@ -180,18 +180,59 @@ pub(crate) fn to_row(track: &RemoteTrack) -> RemoteTrackRow {
 }
 
 /// 全量同步一个服务器源。
+#[cfg(test)]
 pub(crate) async fn sync_source(
     server: Arc<dyn MediaServer>,
     library: Library,
     source_id: SourceId,
     events: EventBus,
 ) -> Result<u64> {
+    sync_source_with_cancel(server, library, source_id, events, None).await
+}
+
+/// 全量同步一个服务器源（支持用户取消扫描）。
+pub(crate) async fn sync_source_with_cancel(
+    server: Arc<dyn MediaServer>,
+    library: Library,
+    source_id: SourceId,
+    events: EventBus,
+    cancel: Option<Arc<std::sync::atomic::AtomicBool>>,
+) -> Result<u64> {
+    let is_cancelled = || {
+        cancel
+            .as_ref()
+            .is_some_and(|c| c.load(std::sync::atomic::Ordering::Relaxed))
+    };
+    if is_cancelled() {
+        return Err(LekisError::new(
+            lekis_types::ErrorCode::Cancelled,
+            "scan cancelled",
+        ));
+    }
     server.ping().await?;
+    if is_cancelled() {
+        return Err(LekisError::new(
+            lekis_types::ErrorCode::Cancelled,
+            "scan cancelled",
+        ));
+    }
 
     let mut all: Vec<RemoteTrackRow> = Vec::new();
     let mut offset: u32 = 0;
     loop {
+        if is_cancelled() {
+            return Err(LekisError::new(
+                lekis_types::ErrorCode::Cancelled,
+                "scan cancelled",
+            ));
+        }
         let page = server.list_tracks(offset, PAGE_SIZE, None).await?;
+        if is_cancelled() {
+            return Err(LekisError::new(
+                lekis_types::ErrorCode::Cancelled,
+                "scan cancelled",
+            ));
+        }
         let got = page.len() as u32;
         all.extend(page.iter().map(to_row));
         events.emit(CoreEvent::ScanProgress {
@@ -215,6 +256,12 @@ pub(crate) async fn sync_source(
     let total = all.len() as u64;
     let stats = library.upsert_remote_tracks(source_id, all).await?;
     library.mark_scanned(source_id).await?;
+    if is_cancelled() {
+        return Err(LekisError::new(
+            lekis_types::ErrorCode::Cancelled,
+            "scan cancelled",
+        ));
+    }
     let auto_merge = library
         .get_setting(crate::settings::UNIFIED_AUTO_MERGE)
         .await
@@ -227,6 +274,12 @@ pub(crate) async fn sync_source(
             tracing::warn!(target: "core::unified", %source_id, error = %e, "unified auto-merge after remote sync failed");
         }
     }
+    if is_cancelled() {
+        return Err(LekisError::new(
+            lekis_types::ErrorCode::Cancelled,
+            "scan cancelled",
+        ));
+    }
     if let Err(e) =
         sync_remote_playlists(server.clone(), library.clone(), source_id, events.clone()).await
     {
@@ -236,6 +289,12 @@ pub(crate) async fn sync_source(
             error = %e,
             "media server playlist sync skipped or failed"
         );
+    }
+    if is_cancelled() {
+        return Err(LekisError::new(
+            lekis_types::ErrorCode::Cancelled,
+            "scan cancelled",
+        ));
     }
     events.emit(CoreEvent::ScanFinished {
         source_id,
@@ -380,5 +439,42 @@ mod tests {
         assert!(row.quality_score > 0);
         // 本地 16bit/44.1k 无损的分数至少是 600+60+40 = 700。
         assert!(row.quality_score < 700);
+    }
+
+    #[tokio::test]
+    async fn sync_source_with_cancel_returns_cancelled_error() -> Result<()> {
+        let dir =
+            std::env::temp_dir().join(format!("lekis-remote-sync-cancel-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir)?;
+        let lib = Library::open(&dir.join("library.sqlite"))?;
+        let source_id = lib
+            .add_source(lekis_types::SourceConfig {
+                id: None,
+                kind: SourceKind::OpenSubsonic,
+                name: "nav-cancel".into(),
+                addresses: vec!["http://nav.local".into()],
+                root_path: String::new(),
+                credential_ref: None,
+                options: Default::default(),
+                enabled: true,
+            })
+            .await?;
+
+        let server = Arc::new(FakeServer::new(1200));
+        let cancel = Arc::new(std::sync::atomic::AtomicBool::new(true));
+        let err = sync_source_with_cancel(
+            server.clone(),
+            lib,
+            source_id,
+            EventBus::default(),
+            Some(cancel),
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(err.code, lekis_types::ErrorCode::Cancelled);
+        assert_eq!(server.calls.load(Ordering::Relaxed), 0);
+        let _ = std::fs::remove_dir_all(&dir);
+        Ok(())
     }
 }

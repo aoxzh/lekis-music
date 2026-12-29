@@ -75,6 +75,8 @@ pub struct ScanResult {
     pub report: ScanReport,
     /// 遍历阶段顺带缓存的各目录非音频侧车文件（供扫后封面/歌词/元数据回填复用，避免二次 `list_dir`）。
     pub dir_files: HashMap<String, Vec<SidecarEntry>>,
+    /// 本次遍历中未能列出的目录相对路径（扫后回填直接跳过，避免重复触发超时/错误）。
+    pub incomplete_dirs: Vec<String>,
 }
 
 /// 上一次扫描的摘要（来自本地库或 NAS 共享索引）。
@@ -495,7 +497,15 @@ impl Scanner {
             updated: report.updated,
             removed: report.removed,
         });
-        Ok(ScanResult { report, dir_files })
+        let incomplete_dirs = incomplete
+            .into_iter()
+            .map(|d| d.as_str().to_string())
+            .collect();
+        Ok(ScanResult {
+            report,
+            dir_files,
+            incomplete_dirs,
+        })
     }
 
     /// 单独读取 VFS 中某一个音频文件的元数据标签（供快速入库曲目播放时按需补读或直播单曲时解析标签）。
@@ -518,6 +528,20 @@ impl Scanner {
     /// 共享只读时返回 0（索引是可选加速手段，不是错误）。`scan()` 不会自动调用它——
     /// 由 `lekis-core` 按设置项决定写不写，避免每次扫描都动共享目录。
     pub async fn write_shared_index(&self, source_id: SourceId, vfs: Arc<dyn Vfs>) -> Result<u64> {
+        self.write_shared_index_with_cancel(source_id, vfs, None)
+            .await
+    }
+
+    /// 支持取消标记的 [`Self::write_shared_index`]，在写入每个分片前检查 `cancel`。
+    pub async fn write_shared_index_with_cancel(
+        &self,
+        source_id: SourceId,
+        vfs: Arc<dyn Vfs>,
+        cancel: Option<&AtomicBool>,
+    ) -> Result<u64> {
+        if cancel.is_some_and(|c| c.load(Ordering::Relaxed)) {
+            return Ok(0);
+        }
         if !vfs.capabilities().writable {
             tracing::debug!(
                 target: "scanner",
@@ -527,7 +551,7 @@ impl Scanner {
             return Ok(0);
         }
         let files = self.library.scannable_files(source_id).await?;
-        shared_index::write_source_index(vfs.as_ref(), &self.device_id, &files).await
+        shared_index::write_source_index(vfs.as_ref(), &self.device_id, &files, cancel).await
     }
 
     async fn read_tags(&self, vfs: &dyn Vfs, found: &FoundFile) -> Result<ScannedTags> {

@@ -303,7 +303,7 @@ impl Services {
                         options,
                     )
                     .await;
-                release_watcher_scan(&scan_cancels, source_id, &cancel);
+                let was_active = release_watcher_scan(&scan_cancels, source_id, &cancel);
 
                 match scan_outcome {
                     Ok(result) => {
@@ -317,12 +317,6 @@ impl Services {
                         let stats = result.report;
                         if stats.added > 0 || stats.updated > 0 || stats.removed > 0 {
                             let _ = library.mark_scanned(source_id).await;
-                            events.emit(CoreEvent::ScanFinished {
-                                source_id,
-                                added: stats.added,
-                                updated: stats.updated,
-                                removed: stats.removed,
-                            });
                             events.emit(CoreEvent::LibraryChanged {
                                 scope: LibraryScope::Catalog,
                             });
@@ -337,6 +331,13 @@ impl Services {
                         }
                     }
                     Err(e) if e.code == ErrorCode::Cancelled => {
+                        if was_active {
+                            events.emit(CoreEvent::ScanFailed {
+                                source_id,
+                                code: ErrorCode::Cancelled,
+                                detail: e.message,
+                            });
+                        }
                         tracing::debug!(
                             target: "core::watch",
                             %source_id,
@@ -344,6 +345,13 @@ impl Services {
                         );
                     }
                     Err(e) => {
+                        if was_active {
+                            events.emit(CoreEvent::ScanFailed {
+                                source_id,
+                                code: e.code,
+                                detail: e.message.clone(),
+                            });
+                        }
                         tracing::debug!(
                             target: "core::watch",
                             %source_id,
@@ -1195,22 +1203,24 @@ fn try_claim_watcher_scan(
     Some(cancel)
 }
 
-/// 释放由本地监听扫描认领的 `scan_cancels` 槽位（仅在仍是同一把 `Arc` 时移除）。
+/// 释放由本地监听扫描认领的 `scan_cancels` 槽位（仅在仍是同一把 `Arc` 时移除），并返回是否仍为当前活跃扫描。
 fn release_watcher_scan(
     scan_cancels: &std::sync::Mutex<
         std::collections::HashMap<SourceId, Arc<std::sync::atomic::AtomicBool>>,
     >,
     source_id: SourceId,
     cancel: &Arc<std::sync::atomic::AtomicBool>,
-) {
+) -> bool {
     if let Ok(mut map) = scan_cancels.lock() {
         if map
             .get(&source_id)
             .is_some_and(|current| Arc::ptr_eq(current, cancel))
         {
             map.remove(&source_id);
+            return true;
         }
     }
+    false
 }
 
 /// 将 `notify` 上报的绝对路径转为相对 `root` 的脏目录链（含所有祖先目录与根目录 `""`），

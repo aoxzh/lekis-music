@@ -161,14 +161,15 @@ pub async fn walk_source_with_options(
     let mut root_succeeded = 0usize;
     let mut first_root_error: Option<LekisError> = None;
 
-    let mut level: Vec<VfsPath> = seed_folders;
+    let mut level: Vec<(VfsPath, Option<i64>)> =
+        seed_folders.into_iter().map(|d| (d, None)).collect();
     let mut is_first_level = true;
     while !level.is_empty() {
         if is_cancelled(cancel) {
             return Err(LekisError::new(ErrorCode::Cancelled, "scan cancelled"));
         }
         let outcomes: Vec<DirOutcome> = stream::iter(std::mem::take(&mut level))
-            .map(|dir| inspect_dir(vfs, dir, record_dirs, cancel))
+            .map(|(dir, known_mtime)| inspect_dir(vfs, dir, known_mtime, record_dirs, cancel))
             .buffer_unordered(concurrency)
             .collect()
             .await;
@@ -212,7 +213,9 @@ pub async fn walk_source_with_options(
                     for entry in entries {
                         let name = entry.path.file_name().unwrap_or_default();
                         match entry.meta.kind {
-                            EntryKind::Dir if !should_skip_dir(name) => next_level.push(entry.path),
+                            EntryKind::Dir if !should_skip_dir(name) => {
+                                next_level.push((entry.path, Some(entry.meta.mtime_ms)));
+                            }
                             EntryKind::File if is_cue_file(&entry.path) => {
                                 outcome.cues.push(FoundFile {
                                     path: entry.path,
@@ -402,10 +405,11 @@ enum DirOutcome {
     Cancelled,
 }
 
-/// 处理单个目录：必要时 `stat` 记录 mtime（仅当 `mtime_ms > 0`），并始终 `list_dir` 以发现子目录变更与 `.cue`。
+/// 处理单个目录：必要时 `stat` 记录 mtime（仅当父目录列举未提供且 `record_dirs` 为真），并始终 `list_dir` 以发现子目录变更与 `.cue`。
 async fn inspect_dir(
     vfs: &dyn Vfs,
     dir: VfsPath,
+    known_mtime: Option<i64>,
     record_dirs: bool,
     cancel: Option<&AtomicBool>,
 ) -> DirOutcome {
@@ -414,18 +418,24 @@ async fn inspect_dir(
     }
     let mut mtime_ms = 0i64;
     if record_dirs {
-        match vfs.stat(&dir).await {
-            Ok(meta) if meta.mtime_ms > 0 => {
-                mtime_ms = meta.mtime_ms;
+        if let Some(known) = known_mtime {
+            if known > 0 {
+                mtime_ms = known;
             }
-            Ok(_) => {}
-            Err(e) => {
-                tracing::debug!(
-                    target: "scanner",
-                    %dir,
-                    error = %e,
-                    "cannot stat directory, listing it instead"
-                );
+        } else {
+            match vfs.stat(&dir).await {
+                Ok(meta) if meta.mtime_ms > 0 => {
+                    mtime_ms = meta.mtime_ms;
+                }
+                Ok(_) => {}
+                Err(e) => {
+                    tracing::debug!(
+                        target: "scanner",
+                        %dir,
+                        error = %e,
+                        "cannot stat directory, listing it instead"
+                    );
+                }
             }
         }
     }
