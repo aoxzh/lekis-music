@@ -114,6 +114,17 @@ pub async fn walk_source_with_options(
     scope: &ScanScope,
     cancel: Option<&AtomicBool>,
 ) -> Result<WalkOutcome> {
+    walk_source_with_options_cancellable(vfs, previous, scope, cancel, None).await
+}
+
+/// 按指定 [`ScanScope`]、取消标记与即时唤醒通知遍历音源（支持立即中断在途 VFS 请求）。
+pub async fn walk_source_with_options_cancellable(
+    vfs: &dyn Vfs,
+    previous: Option<&PreviousScan>,
+    scope: &ScanScope,
+    cancel: Option<&AtomicBool>,
+    cancel_notify: Option<&tokio::sync::Notify>,
+) -> Result<WalkOutcome> {
     let caps = vfs.capabilities();
     let concurrency = clamp_concurrency(caps.suggested_concurrency);
     // 记录目录 mtime 仅作元数据保留（要求 mtime > 0），不做目录子树剪枝：
@@ -161,19 +172,25 @@ pub async fn walk_source_with_options(
     let mut root_succeeded = 0usize;
     let mut first_root_error: Option<LekisError> = None;
 
-    let mut level: Vec<VfsPath> = seed_folders;
+    // 携带父目录 `list_dir` 已经拿到的子目录 `mtime_ms`，消除子目录上多余的 `vfs.stat`（WebDAV PROPFIND Depth:0）。
+    let mut level: Vec<(VfsPath, Option<i64>)> = seed_folders
+        .into_iter()
+        .map(|dir| (dir, None))
+        .collect();
     let mut is_first_level = true;
     while !level.is_empty() {
         if is_cancelled(cancel) {
             return Err(LekisError::new(ErrorCode::Cancelled, "scan cancelled"));
         }
         let outcomes: Vec<DirOutcome> = stream::iter(std::mem::take(&mut level))
-            .map(|dir| inspect_dir(vfs, dir, record_dirs, cancel))
+            .map(|(dir, known_mtime)| {
+                inspect_dir(vfs, dir, known_mtime, record_dirs, cancel, cancel_notify)
+            })
             .buffer_unordered(concurrency)
             .collect()
             .await;
 
-        let mut next_level = Vec::new();
+        let mut next_level: Vec<(VfsPath, Option<i64>)> = Vec::new();
         for item in outcomes {
             match item {
                 DirOutcome::Cancelled => {
@@ -212,7 +229,9 @@ pub async fn walk_source_with_options(
                     for entry in entries {
                         let name = entry.path.file_name().unwrap_or_default();
                         match entry.meta.kind {
-                            EntryKind::Dir if !should_skip_dir(name) => next_level.push(entry.path),
+                            EntryKind::Dir if !should_skip_dir(name) => {
+                                next_level.push((entry.path, Some(entry.meta.mtime_ms)));
+                            }
                             EntryKind::File if is_cue_file(&entry.path) => {
                                 outcome.cues.push(FoundFile {
                                     path: entry.path,
@@ -264,7 +283,14 @@ pub async fn walk_source_with_options(
             }
             let wanted_set: HashSet<String> =
                 wanted.iter().map(|p| p.as_str().to_string()).collect();
-            match vfs.list_dir(&parent).await {
+            match crate::run_cancellable_io(
+                vfs.list_dir(&parent),
+                cancel,
+                cancel_notify,
+                crate::SCAN_IO_TIMEOUT,
+            )
+            .await
+            {
                 Ok(entries) => {
                     explicit_succeeded += 1;
                     let mut sidecars = Vec::new();
@@ -296,6 +322,7 @@ pub async fn walk_source_with_options(
                         .entry(parent.as_str().to_string())
                         .or_insert(sidecars);
                 }
+                Err(e) if e.code == ErrorCode::Cancelled => return Err(e),
                 Err(list_err) => {
                     // 某些 WebDAV 服务器禁止列父目录但允许直接访问子文件：退回逐文件 `stat`。
                     let mut any_stat_ok = false;
@@ -303,7 +330,14 @@ pub async fn walk_source_with_options(
                         if is_cancelled(cancel) {
                             return Err(LekisError::new(ErrorCode::Cancelled, "scan cancelled"));
                         }
-                        match vfs.stat(&file_path).await {
+                        match crate::run_cancellable_io(
+                            vfs.stat(&file_path),
+                            cancel,
+                            cancel_notify,
+                            crate::SCAN_IO_TIMEOUT,
+                        )
+                        .await
+                        {
                             Ok(meta) if matches!(meta.kind, EntryKind::File) => {
                                 any_stat_ok = true;
                                 explicit_succeeded += 1;
@@ -319,6 +353,7 @@ pub async fn walk_source_with_options(
                                 }
                             }
                             Ok(_) => {}
+                            Err(e) if e.code == ErrorCode::Cancelled => return Err(e),
                             Err(e) if e.code == ErrorCode::NotFound => {}
                             Err(e) => {
                                 if first_file_error.is_none() {
@@ -402,23 +437,34 @@ enum DirOutcome {
     Cancelled,
 }
 
-/// 处理单个目录：必要时 `stat` 记录 mtime（仅当 `mtime_ms > 0`），并始终 `list_dir` 以发现子目录变更与 `.cue`。
+/// 处理单个目录：子目录直接复用父目录 `list_dir` 拿到的 `mtime_ms`（零额外 `stat` / `PROPFIND`），
+/// 仅在根级且 `record_dirs` 为真时按需 `stat` 一次，并始终 `list_dir` 以发现子目录变更与 `.cue`。
 async fn inspect_dir(
     vfs: &dyn Vfs,
     dir: VfsPath,
+    known_mtime: Option<i64>,
     record_dirs: bool,
     cancel: Option<&AtomicBool>,
+    cancel_notify: Option<&tokio::sync::Notify>,
 ) -> DirOutcome {
     if is_cancelled(cancel) {
         return DirOutcome::Cancelled;
     }
-    let mut mtime_ms = 0i64;
-    if record_dirs {
-        match vfs.stat(&dir).await {
+    let mut mtime_ms = known_mtime.unwrap_or(0);
+    if record_dirs && known_mtime.is_none() {
+        match crate::run_cancellable_io(
+            vfs.stat(&dir),
+            cancel,
+            cancel_notify,
+            crate::SCAN_IO_TIMEOUT,
+        )
+        .await
+        {
             Ok(meta) if meta.mtime_ms > 0 => {
                 mtime_ms = meta.mtime_ms;
             }
             Ok(_) => {}
+            Err(e) if e.code == ErrorCode::Cancelled => return DirOutcome::Cancelled,
             Err(e) => {
                 tracing::debug!(
                     target: "scanner",
@@ -432,12 +478,20 @@ async fn inspect_dir(
     if is_cancelled(cancel) {
         return DirOutcome::Cancelled;
     }
-    match vfs.list_dir(&dir).await {
+    match crate::run_cancellable_io(
+        vfs.list_dir(&dir),
+        cancel,
+        cancel_notify,
+        crate::SCAN_IO_TIMEOUT,
+    )
+    .await
+    {
         Ok(entries) => DirOutcome::Listed {
             dir,
             mtime_ms,
             entries,
         },
+        Err(e) if e.code == ErrorCode::Cancelled => DirOutcome::Cancelled,
         Err(error) => DirOutcome::Failed { dir, error },
     }
 }
@@ -731,5 +785,32 @@ mod tests {
         vfs.add_file("d/a.flac", 1, 1);
         let files = walk_audio_files(&vfs).await.unwrap();
         assert_eq!(names(&files), vec!["d/a.flac".to_string()]);
+    }
+
+    /// Issue #26 性能回归测试：`reliable_dir_mtime == true` 时，子目录直接复用父目录 `list_dir`
+    /// 返回的 `mtime_ms`，绝不对每个子目录额外发出 `vfs.stat`（WebDAV PROPFIND Depth:0）。
+    #[tokio::test]
+    async fn walk_reuses_child_dir_mtimes_without_extra_stat_calls() {
+        let vfs = FakeVfs::new(caps(true, 4));
+        vfs.add_file("a/b/c/track1.flac", 10, 100);
+        vfs.add_file("d/e/track2.flac", 20, 200);
+        vfs.set_dir_mtime("a", 10_000);
+        vfs.set_dir_mtime("a/b", 20_000);
+        vfs.set_dir_mtime("a/b/c", 30_000);
+        vfs.set_dir_mtime("d", 40_000);
+        vfs.set_dir_mtime("d/e", 50_000);
+
+        let outcome = walk_source(&vfs, None).await.unwrap();
+        assert_eq!(outcome.len(), 2);
+        assert_eq!(outcome.dirs.get("a"), Some(&10_000));
+        assert_eq!(outcome.dirs.get("a/b"), Some(&20_000));
+        assert_eq!(outcome.dirs.get("a/b/c"), Some(&30_000));
+        assert_eq!(outcome.dirs.get("d"), Some(&40_000));
+        assert_eq!(outcome.dirs.get("d/e"), Some(&50_000));
+        assert_eq!(
+            vfs.stat_calls(),
+            vec![String::new()],
+            "only root should ever invoke stat; nested subdirs must reuse parent list_dir mtime"
+        );
     }
 }

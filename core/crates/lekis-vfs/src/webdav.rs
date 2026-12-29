@@ -87,6 +87,8 @@ pub struct WebDavVfs {
     cnonce: String,
     /// 是否真的从服务器拿到过 `getlastmodified`。
     saw_mtime: AtomicBool,
+    /// 服务器明确拒绝写入（403/405）后记住只读状态，避免后续反复试写产生冗余请求。
+    read_only: AtomicBool,
 }
 
 impl WebDavVfs {
@@ -118,7 +120,20 @@ impl WebDavVfs {
             basic_allowed: AtomicBool::new(is_https),
             cnonce: cnonce(),
             saw_mtime: AtomicBool::new(false),
+            read_only: AtomicBool::new(false),
         })
+    }
+
+    /// 收到明确的只读拒绝（403/405/501）时记住只读状态，让 `capabilities().writable` 立即收敛为 `false`。
+    fn mark_read_only_if_denied(&self, status: StatusCode) {
+        if matches!(
+            status,
+            StatusCode::FORBIDDEN
+                | StatusCode::METHOD_NOT_ALLOWED
+                | StatusCode::NOT_IMPLEMENTED
+        ) {
+            self.read_only.store(true, Ordering::Relaxed);
+        }
     }
 
     /// 某个 [`VfsPath`] 对应的绝对 URL（已 percent 编码）。
@@ -361,7 +376,7 @@ impl Vfs for WebDavVfs {
 
     fn capabilities(&self) -> VfsCapabilities {
         VfsCapabilities {
-            writable: true,
+            writable: !self.read_only.load(Ordering::Relaxed),
             watch: false,
             // 只有真的见过 getlastmodified 才敢说目录 mtime 可靠。
             reliable_dir_mtime: self.saw_mtime.load(Ordering::Relaxed),
@@ -454,6 +469,7 @@ impl Vfs for WebDavVfs {
             })
             .await?;
         if !resp.status().is_success() {
+            self.mark_read_only_if_denied(resp.status());
             return Err(status_err(resp.status(), "PUT"));
         }
 
@@ -469,6 +485,7 @@ impl Vfs for WebDavVfs {
         if resp.status().is_success() {
             return Ok(());
         }
+        self.mark_read_only_if_denied(resp.status());
         let err = status_err(resp.status(), "MOVE");
         // 尽力清理临时文件，失败也不覆盖原始错误。
         let cleanup = self
@@ -500,6 +517,7 @@ impl Vfs for WebDavVfs {
         if resp.status().is_success() || resp.status() == reqwest::StatusCode::NOT_FOUND {
             Ok(())
         } else {
+            self.mark_read_only_if_denied(resp.status());
             Err(status_err(resp.status(), "DELETE"))
         }
     }
@@ -523,20 +541,25 @@ impl Vfs for WebDavVfs {
                 continue;
             }
             // RFC 4918 中 MKCOL 返回 405 既可能是「目录已存在」，也可能是「只读服务禁止 MKCOL」；
-            // 仅在 stat(PROPFIND Depth: 0) 确认目录确实存在时放行，否则按 PermissionDenied 报错，
+            // 仅在 stat(PROPFIND Depth: 0) 确认目录确实存在时放行，否则按 PermissionDenied 报错并缓存只读状态，
             // 防止后续嵌套 MKCOL/PUT 撞上 409 Conflict 被误报成 InvalidArgument。
             if status == StatusCode::METHOD_NOT_ALLOWED {
                 match self.stat(&prefix).await {
                     Ok(meta) if meta.kind == EntryKind::Dir => continue,
-                    Ok(_) => return Err(status_err(status, "MKCOL")),
+                    Ok(_) => {
+                        self.mark_read_only_if_denied(status);
+                        return Err(status_err(status, "MKCOL"));
+                    }
                     Err(e)
                         if matches!(e.code, ErrorCode::NotFound | ErrorCode::PermissionDenied) =>
                     {
+                        self.mark_read_only_if_denied(status);
                         return Err(status_err(status, "MKCOL"));
                     }
                     Err(e) => return Err(e),
                 }
             }
+            self.mark_read_only_if_denied(status);
             return Err(status_err(status, "MKCOL"));
         }
         Ok(())
@@ -2015,5 +2038,34 @@ mod tests {
             "retry request must carry Digest header: {}",
             reqs[1]
         );
+    }
+
+    #[tokio::test]
+    async fn webdav_caches_read_only_capability_after_403_mkcol() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        use tokio::net::TcpListener;
+
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            let (mut stream, _) = listener.accept().await.unwrap();
+            let mut buf = [0u8; 4096];
+            let _ = stream.read(&mut buf).await.unwrap();
+            let resp = "HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+            stream.write_all(resp.as_bytes()).await.unwrap();
+        });
+
+        let vfs = WebDavVfs::new(&format!("http://{addr}/dav"), None).unwrap();
+        assert!(vfs.capabilities().writable);
+        let err = vfs
+            .create_dir_all(&VfsPath::parse(".lekis/index").unwrap())
+            .await
+            .unwrap_err();
+        assert_eq!(err.code, ErrorCode::PermissionDenied);
+        assert!(
+            !vfs.capabilities().writable,
+            "read-only WebDAV must cache writable=false after 403 MKCOL"
+        );
+        server.await.unwrap();
     }
 }

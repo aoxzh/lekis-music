@@ -570,87 +570,164 @@ impl Library {
         const PAGE: u32 = TrackQuery::MAX_LIMIT;
         /// 防御：一个队列最多这么多首（超大资料库也不会把内存吃光）。
         const CAP: usize = 100_000;
-        // 智能歌单的条目不在 playlist_item 里，必须走规则求值；普通歌单仍然读条目表。
-        let playlist_is_smart = match &context {
-            TrackContext::Playlist(id) => {
-                self.get_playlist(*id).await?.kind == crate::playlists::PlaylistKind::Smart
+
+        // 常见浏览上下文直接用单次轻量 `SELECT t.id ... LIMIT CAP` 查询，
+        // 避免按 500 条分页 `OFFSET` 产生 O(N²) 扫描以及无意义的列解析 / JSON 反序列化。
+        match &context {
+            TrackContext::SourceLibrary(scope, sort) => {
+                let select = format!(
+                    "SELECT t.id FROM catalog_track t
+                    LEFT JOIN album a ON a.id = t.album_id
+                    LEFT JOIN user_state u ON u.track_uid = t.uid
+                    ORDER BY {} LIMIT {CAP}",
+                    track_order(*sort)
+                );
+                let (sql, args) = crate::catalog::scoped_query(Some(scope.clone()), &select);
+                return self
+                    .read(move |connection| {
+                        let mut statement = connection.prepare_cached(&sql).db()?;
+                        let rows = statement
+                            .query_map(rusqlite::params_from_iter(args), |row| {
+                                Ok(Some(TrackId(row.get(0)?)))
+                            })
+                            .db()?;
+                        rows.collect::<rusqlite::Result<Vec<_>>>().db()
+                    })
+                    .await;
             }
-            _ => false,
-        };
-        let mut out: Vec<Option<TrackId>> = Vec::new();
-        let mut offset = 0u32;
-        loop {
-            let page: Vec<Option<TrackId>> = match &context {
-                TrackContext::SourceLibrary(scope, sort) => {
-                    let select = format!(
-                        "SELECT t.id FROM catalog_track t
-                        LEFT JOIN album a ON a.id = t.album_id
-                        LEFT JOIN user_state u ON u.track_uid = t.uid
-                        ORDER BY {} LIMIT {CAP}",
-                        track_order(*sort)
+            TrackContext::Library(sort) => {
+                let sql = crate::catalog::query(format!(
+                    "SELECT t.id FROM catalog_track t
+                     LEFT JOIN album a ON a.id = t.album_id
+                     LEFT JOIN user_state u ON u.track_uid = t.uid
+                     ORDER BY {} LIMIT {CAP}",
+                    track_order(*sort)
+                ));
+                return self
+                    .read(move |c| {
+                        let mut stmt = c.prepare_cached(&sql).db()?;
+                        let rows = stmt
+                            .query_map([], |r| Ok(Some(TrackId(r.get(0)?))))
+                            .db()?;
+                        rows.collect::<rusqlite::Result<Vec<_>>>().db()
+                    })
+                    .await;
+            }
+            TrackContext::Album(id) => {
+                let id = id.0;
+                let sql = crate::catalog::query(format!(
+                    "SELECT t.id FROM catalog_track t
+                     WHERE t.album_id = ?1
+                     ORDER BY t.disc_no, t.track_no, t.title_sort_key, t.id
+                     LIMIT {CAP}"
+                ));
+                return self
+                    .read(move |c| {
+                        let mut stmt = c.prepare_cached(&sql).db()?;
+                        let rows = stmt
+                            .query_map(params![id], |r| Ok(Some(TrackId(r.get(0)?))))
+                            .db()?;
+                        rows.collect::<rusqlite::Result<Vec<_>>>().db()
+                    })
+                    .await;
+            }
+            TrackContext::Artist(id) => {
+                let id = id.0;
+                let sql = crate::catalog::query(format!(
+                    "SELECT t.id FROM catalog_track t
+                     JOIN track_artist ta ON ta.track_id = t.id
+                     LEFT JOIN album a ON a.id = t.album_id
+                     WHERE ta.artist_id = ?1
+                     GROUP BY t.id
+                     ORDER BY a.sort_title, t.disc_no, t.track_no
+                     LIMIT {CAP}"
+                ));
+                return self
+                    .read(move |c| {
+                        let mut stmt = c.prepare_cached(&sql).db()?;
+                        let rows = stmt
+                            .query_map(params![id], |r| Ok(Some(TrackId(r.get(0)?))))
+                            .db()?;
+                        rows.collect::<rusqlite::Result<Vec<_>>>().db()
+                    })
+                    .await;
+            }
+            TrackContext::Genre(name) => {
+                let name = name.clone();
+                let sql = crate::catalog::query(format!(
+                    "SELECT t.id FROM catalog_track t
+                     JOIN track_genre tg ON tg.track_id = t.id
+                     JOIN genre g ON g.id = tg.genre_id
+                     WHERE g.name = ?1
+                     ORDER BY t.title_sort_key, t.id
+                     LIMIT {CAP}"
+                ));
+                return self
+                    .read(move |c| {
+                        let mut stmt = c.prepare_cached(&sql).db()?;
+                        let rows = stmt
+                            .query_map(params![name], |r| Ok(Some(TrackId(r.get(0)?))))
+                            .db()?;
+                        rows.collect::<rusqlite::Result<Vec<_>>>().db()
+                    })
+                    .await;
+            }
+            TrackContext::Loved => {
+                let sql = crate::catalog::query(format!(
+                    "SELECT t.id FROM catalog_track t
+                     JOIN user_state u ON u.track_uid = t.uid
+                     WHERE u.loved = 1
+                     ORDER BY t.title_sort_key, t.id
+                     LIMIT {CAP}"
+                ));
+                return self
+                    .read(move |c| {
+                        let mut stmt = c.prepare_cached(&sql).db()?;
+                        let rows = stmt
+                            .query_map([], |r| Ok(Some(TrackId(r.get(0)?))))
+                            .db()?;
+                        rows.collect::<rusqlite::Result<Vec<_>>>().db()
+                    })
+                    .await;
+            }
+            TrackContext::Playlist(id) => {
+                if self.get_playlist(*id).await?.kind != crate::playlists::PlaylistKind::Smart {
+                    let id = id.0;
+                    let sql = format!(
+                        "SELECT t.id
+                         FROM playlist_item pi
+                         LEFT JOIN track t ON t.uid = pi.track_uid
+                         WHERE pi.playlist_id = ?1
+                         ORDER BY pi.position_key, pi.item_uid
+                         LIMIT {CAP}"
                     );
-                    let (sql, args) = crate::catalog::scoped_query(Some(scope.clone()), &select);
                     return self
-                        .read(move |connection| {
-                            let mut statement = connection.prepare_cached(&sql).db()?;
-                            let rows = statement
-                                .query_map(rusqlite::params_from_iter(args), |row| {
-                                    Ok(Some(TrackId(row.get(0)?)))
+                        .read(move |c| {
+                            let mut stmt = c.prepare_cached(&sql).db()?;
+                            let rows = stmt
+                                .query_map(params![id], |r| {
+                                    Ok(r.get::<_, Option<i64>>(0)?.map(TrackId))
                                 })
                                 .db()?;
                             rows.collect::<rusqlite::Result<Vec<_>>>().db()
                         })
                         .await;
                 }
-                TrackContext::Library(sort) => self
-                    .list_track_rows(TrackQuery {
-                        sort: *sort,
-                        offset,
-                        limit: PAGE,
-                    })
+            }
+            TrackContext::Folder { .. } | TrackContext::FolderSubtree { .. } => {}
+        }
+
+        // 智能歌单与文件夹视图保留分页拉取路径。
+        let mut out: Vec<Option<TrackId>> = Vec::new();
+        let mut offset = 0u32;
+        loop {
+            let page: Vec<Option<TrackId>> = match &context {
+                TrackContext::Playlist(id) => self
+                    .smart_playlist_tracks(*id, offset, PAGE)
                     .await?
                     .into_iter()
                     .map(|r| Some(r.id))
                     .collect(),
-                TrackContext::Album(id) => self
-                    .album_tracks(*id, offset, PAGE)
-                    .await?
-                    .into_iter()
-                    .map(|r| Some(r.id))
-                    .collect(),
-                TrackContext::Artist(id) => self
-                    .artist_tracks(*id, offset, PAGE)
-                    .await?
-                    .into_iter()
-                    .map(|r| Some(r.id))
-                    .collect(),
-                TrackContext::Genre(name) => self
-                    .genre_tracks(name, offset, PAGE)
-                    .await?
-                    .into_iter()
-                    .map(|r| Some(r.id))
-                    .collect(),
-                TrackContext::Loved => self
-                    .list_loved(offset, PAGE)
-                    .await?
-                    .into_iter()
-                    .map(|r| Some(r.id))
-                    .collect(),
-                TrackContext::Playlist(id) => {
-                    if playlist_is_smart {
-                        self.smart_playlist_tracks(*id, offset, PAGE)
-                            .await?
-                            .into_iter()
-                            .map(|r| Some(r.id))
-                            .collect()
-                    } else {
-                        self.playlist_items(*id, offset, PAGE)
-                            .await?
-                            .into_iter()
-                            .map(|e| e.track.map(|t| t.id))
-                            .collect()
-                    }
-                }
                 TrackContext::Folder { source_id, path } => self
                     .folder_track_ids(*source_id, path, offset, PAGE)
                     .await?
@@ -663,6 +740,7 @@ impl Library {
                     .into_iter()
                     .map(Some)
                     .collect(),
+                _ => break,
             };
             let got = page.len() as u32;
             out.extend(page);

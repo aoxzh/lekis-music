@@ -42,7 +42,7 @@ mod tag_edit;
 mod tracks;
 mod unified;
 
-pub use artwork::{cache_relative_path, ArtworkCandidate, ArtworkRow};
+pub use artwork::{cache_relative_path, ArtworkCandidate, ArtworkCandidateCursor, ArtworkRow};
 pub use autoplay::{AUTOPLAY_MAX_LIMIT, AUTOPLAY_RECENT_PLAYS};
 pub use backup::{
     export_all_playlists_m3u, export_full_backup, import_full_backup, BackupPlayEvent,

@@ -179,20 +179,66 @@ pub(crate) fn to_row(track: &RemoteTrack) -> RemoteTrackRow {
     }
 }
 
-/// 全量同步一个服务器源。
+/// 全量同步一个服务器源（保留旧签名供单测调用）。
+#[cfg_attr(not(test), allow(dead_code))]
 pub(crate) async fn sync_source(
     server: Arc<dyn MediaServer>,
     library: Library,
     source_id: SourceId,
     events: EventBus,
 ) -> Result<u64> {
-    server.ping().await?;
+    let stats =
+        sync_source_cancellable(server, library, source_id, events.clone(), None, true).await?;
+    Ok(stats.total)
+}
+
+/// 远端媒体服务器同步结果统计。
+#[derive(Debug, Clone, Copy, Default)]
+pub(crate) struct RemoteSyncOutcome {
+    pub(crate) total: u64,
+    pub(crate) added: u64,
+    pub(crate) updated: u64,
+    pub(crate) removed: u64,
+}
+
+/// 可取消、带单页超时的媒体服务器同步。
+///
+/// `emit_finished == false` 时由调用方（[`crate::runtime::ScanGuard`]）统一发出终态事件。
+pub(crate) async fn sync_source_cancellable(
+    server: Arc<dyn MediaServer>,
+    library: Library,
+    source_id: SourceId,
+    events: EventBus,
+    cancel: Option<&crate::runtime::ScanCancelHandle>,
+    emit_finished: bool,
+) -> Result<RemoteSyncOutcome> {
+    let cancel_flag = cancel.map(|c| c.flag.as_ref());
+    let cancel_notify = cancel.map(|c| c.notify.as_ref());
+    lekis_scanner::run_cancellable_io(
+        server.ping(),
+        cancel_flag,
+        cancel_notify,
+        lekis_scanner::SCAN_IO_TIMEOUT,
+    )
+    .await?;
 
     let mut all: Vec<RemoteTrackRow> = Vec::new();
     let mut seen_ids: HashSet<String> = HashSet::new();
     let mut offset: u32 = 0;
     loop {
-        let page = server.list_tracks(offset, PAGE_SIZE, None).await?;
+        if cancel.is_some_and(crate::runtime::ScanCancelHandle::is_cancelled) {
+            return Err(LekisError::new(
+                lekis_types::ErrorCode::Cancelled,
+                "scan cancelled",
+            ));
+        }
+        let page = lekis_scanner::run_cancellable_io(
+            server.list_tracks(offset, PAGE_SIZE, None),
+            cancel_flag,
+            cancel_notify,
+            lekis_scanner::SCAN_IO_TIMEOUT,
+        )
+        .await?;
         if page.is_empty() {
             break;
         }
@@ -227,6 +273,13 @@ pub(crate) async fn sync_source(
                 "media server pagination did not terminate",
             ));
         }
+    }
+
+    if cancel.is_some_and(crate::runtime::ScanCancelHandle::is_cancelled) {
+        return Err(LekisError::new(
+            lekis_types::ErrorCode::Cancelled,
+            "scan cancelled",
+        ));
     }
 
     // 安全护栏：若本地已有曲目但服务器本次返回空列表（常见于服务端重建索引或瞬时异常），
@@ -264,6 +317,12 @@ pub(crate) async fn sync_source(
             tracing::warn!(target: "core::unified", %source_id, error = %e, "unified auto-merge after remote sync failed");
         }
     }
+    if cancel.is_some_and(crate::runtime::ScanCancelHandle::is_cancelled) {
+        return Err(LekisError::new(
+            lekis_types::ErrorCode::Cancelled,
+            "scan cancelled",
+        ));
+    }
     if let Err(e) =
         sync_remote_playlists(server.clone(), library.clone(), source_id, events.clone()).await
     {
@@ -274,14 +333,21 @@ pub(crate) async fn sync_source(
             "media server playlist sync skipped or failed"
         );
     }
-    events.emit(CoreEvent::ScanFinished {
-        source_id,
+    if emit_finished {
+        events.emit(CoreEvent::ScanFinished {
+            source_id,
+            added: stats.added,
+            updated: stats.updated,
+            removed: stats.removed,
+        });
+    }
+    tracing::info!(target: "core", %source_id, total, ?stats, "media server sync finished");
+    Ok(RemoteSyncOutcome {
+        total,
         added: stats.added,
         updated: stats.updated,
         removed: stats.removed,
-    });
-    tracing::info!(target: "core", %source_id, total, ?stats, "media server sync finished");
-    Ok(total)
+    })
 }
 
 #[cfg(test)]

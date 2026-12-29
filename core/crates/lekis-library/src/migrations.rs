@@ -41,6 +41,7 @@ const MIGRATIONS: &[(i64, &str)] = &[
     ),
     (19, include_str!("../migrations/0019_natural_sort_keys.sql")),
     (20, include_str!("../migrations/0020_playlist_item_uid.sql")),
+    (21, include_str!("../migrations/0021_hot_query_indexes.sql")),
 ];
 
 pub(crate) fn run(conn: &mut Connection) -> Result<bool> {
@@ -103,7 +104,7 @@ mod tests {
                 row.get(0)
             })
             .db()?;
-        assert_eq!(version, 20);
+        assert_eq!(version, 21);
         let has_translation_cache: i64 = conn
             .query_row(
                 "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='lyrics_translation_cache'",
@@ -250,6 +251,29 @@ mod tests {
             )
             .db()?;
         assert_eq!(count, 3);
+
+        // 迁移 21 的热路径索引全部就位。
+        for index_name in [
+            "idx_album_sort_title",
+            "idx_album_artist_sort",
+            "idx_album_created",
+            "idx_artist_sort",
+            "idx_artist_display_sort",
+            "idx_track_album_artwork",
+            "idx_user_state_loved",
+            "idx_user_state_last_played",
+            "idx_track_file_source_quality",
+            "idx_enrich_candidate_pending_artwork",
+        ] {
+            let exists: i64 = conn
+                .query_row(
+                    "SELECT COUNT(*) FROM sqlite_master WHERE type='index' AND name=?1",
+                    [index_name],
+                    |r| r.get(0),
+                )
+                .db()?;
+            assert_eq!(exists, 1, "missing v21 index {index_name}");
+        }
         Ok(())
     }
 }

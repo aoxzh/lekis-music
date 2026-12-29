@@ -15,6 +15,189 @@ use std::future::Future;
 use std::sync::Arc;
 use tokio::runtime::Handle;
 
+/// 一次活跃扫描的取消句柄：原子标记 + 即时异步唤醒通知。
+#[derive(Debug, Default)]
+pub(crate) struct ScanCancelHandle {
+    pub(crate) flag: Arc<std::sync::atomic::AtomicBool>,
+    pub(crate) notify: Arc<tokio::sync::Notify>,
+}
+
+impl ScanCancelHandle {
+    pub(crate) fn new() -> Arc<Self> {
+        Arc::new(Self {
+            flag: Arc::new(std::sync::atomic::AtomicBool::new(false)),
+            notify: Arc::new(tokio::sync::Notify::new()),
+        })
+    }
+
+    /// 置取消位并立即唤醒所有挂起在 VFS / 网络 IO 上的等待者。
+    pub(crate) fn cancel(&self) {
+        self.flag.store(true, std::sync::atomic::Ordering::Release);
+        self.notify.notify_waiters();
+    }
+
+    pub(crate) fn is_cancelled(&self) -> bool {
+        self.flag.load(std::sync::atomic::Ordering::Acquire)
+    }
+}
+
+pub(crate) type ScanCancelMap =
+    Arc<std::sync::Mutex<std::collections::HashMap<SourceId, Arc<ScanCancelHandle>>>>;
+
+/// 活跃扫描的 RAII 守卫：
+/// - 任何退出路径（正常完成、用户取消、IO 失败、任务 panic/abort）都会在 Drop 时清理 `scan_cancels`；
+/// - 保证终态事件（`ScanFinished` / `ScanFailed`）严格在扫后封面与侧车回填完成后至多发出一次；
+/// - 若已被同 `source_id` 的新扫描接管，旧扫描静默退出，绝不误发终态事件覆盖新扫描进度。
+pub(crate) struct ScanGuard {
+    cancels: ScanCancelMap,
+    events: EventBus,
+    source_id: SourceId,
+    handle: Arc<ScanCancelHandle>,
+    terminal_emitted: bool,
+}
+
+impl ScanGuard {
+    /// 登记一次新的主动扫描；若同 `source_id` 已有活跃扫描则先取消旧句柄再接管槽位。
+    pub(crate) fn register_replacing(
+        cancels: ScanCancelMap,
+        events: EventBus,
+        source_id: SourceId,
+    ) -> Self {
+        let handle = ScanCancelHandle::new();
+        if let Ok(mut map) = cancels.lock() {
+            if let Some(prev) = map.insert(source_id, handle.clone()) {
+                prev.cancel();
+            }
+        }
+        Self {
+            cancels,
+            events,
+            source_id,
+            handle,
+            terminal_emitted: false,
+        }
+    }
+
+    /// 尝试为后台监听扫描认领槽位；若该音源已有活跃扫描进行中返回 `None`。
+    pub(crate) fn try_claim_if_idle(
+        cancels: ScanCancelMap,
+        events: EventBus,
+        source_id: SourceId,
+    ) -> Option<Self> {
+        let handle = try_claim_watcher_scan(&cancels, source_id)?;
+        Some(Self {
+            cancels,
+            events,
+            source_id,
+            handle,
+            terminal_emitted: false,
+        })
+    }
+
+    pub(crate) fn handle(&self) -> &Arc<ScanCancelHandle> {
+        &self.handle
+    }
+
+    pub(crate) fn cancel_flag(&self) -> Arc<std::sync::atomic::AtomicBool> {
+        self.handle.flag.clone()
+    }
+
+    pub(crate) fn cancel_notify(&self) -> Arc<tokio::sync::Notify> {
+        self.handle.notify.clone()
+    }
+
+    pub(crate) fn is_cancelled(&self) -> bool {
+        self.handle.is_cancelled()
+    }
+
+    fn release_if_owner(&self) -> bool {
+        release_watcher_scan(&self.cancels, self.source_id, &self.handle)
+    }
+
+    /// 释放槽位并发送终态 `ScanFinished`（仅当本任务仍是该音源的当前扫描所有者）。
+    pub(crate) fn finish(&mut self, added: u64, updated: u64, removed: u64) {
+        if self.terminal_emitted {
+            return;
+        }
+        self.terminal_emitted = true;
+        if self.release_if_owner() {
+            self.events.emit(CoreEvent::ScanFinished {
+                source_id: self.source_id,
+                added,
+                updated,
+                removed,
+            });
+        }
+    }
+
+    /// 释放槽位并发送终态 `ScanFailed(Cancelled)`（若已被新扫描接管则静默跳过）。
+    pub(crate) fn cancel_finished(&mut self, detail: String, emit_catalog_changed: bool) {
+        if self.terminal_emitted {
+            return;
+        }
+        self.terminal_emitted = true;
+        if self.release_if_owner() {
+            self.events.emit(CoreEvent::ScanFailed {
+                source_id: self.source_id,
+                code: ErrorCode::Cancelled,
+                detail,
+            });
+            if emit_catalog_changed {
+                self.events.emit(CoreEvent::LibraryChanged {
+                    scope: LibraryScope::Catalog,
+                });
+            }
+        }
+    }
+
+    /// 释放槽位、持久化错误并发送终态 `ScanFailed`。
+    pub(crate) async fn fail(&mut self, services: &Services, error: &LekisError) {
+        if self.terminal_emitted {
+            return;
+        }
+        self.terminal_emitted = true;
+        if self.release_if_owner() {
+            services.scan_failed(self.source_id, error).await;
+        }
+    }
+
+    /// 释放槽位并仅推送 `ScanFailed` 事件（用于不覆写持久化错误字段的后台监听扫描）。
+    pub(crate) fn fail_event_only(&mut self, code: ErrorCode, detail: String) {
+        if self.terminal_emitted {
+            return;
+        }
+        self.terminal_emitted = true;
+        if self.release_if_owner() {
+            self.events.emit(CoreEvent::ScanFailed {
+                source_id: self.source_id,
+                code,
+                detail,
+            });
+        }
+    }
+}
+
+impl Drop for ScanGuard {
+    fn drop(&mut self) {
+        let was_owner = self.release_if_owner();
+        if was_owner && !self.terminal_emitted {
+            let (code, detail) = if self.handle.is_cancelled() {
+                (ErrorCode::Cancelled, "scan cancelled".to_string())
+            } else {
+                (
+                    ErrorCode::Internal,
+                    "scan task aborted unexpectedly".to_string(),
+                )
+            };
+            self.events.emit(CoreEvent::ScanFailed {
+                source_id: self.source_id,
+                code,
+                detail,
+            });
+        }
+    }
+}
+
 pub(crate) struct Services {
     pub(crate) config: CoreConfig,
     pub(crate) device_id: DeviceId,
@@ -50,10 +233,8 @@ pub(crate) struct Services {
     /// 正在进行的离线下载（曲目 → 取消标记）。
     pub(crate) downloads:
         std::sync::Mutex<std::collections::HashMap<TrackId, Arc<std::sync::atomic::AtomicBool>>>,
-    /// 正在进行的音源扫描（音源 → 取消标记）。
-    pub(crate) scan_cancels: Arc<
-        std::sync::Mutex<std::collections::HashMap<SourceId, Arc<std::sync::atomic::AtomicBool>>>,
-    >,
+    /// 正在进行的音源扫描（音源 → 取消句柄）。
+    pub(crate) scan_cancels: ScanCancelMap,
     /// NAS / 远端流媒体自动播放缓存（OFF-03）。
     pub(crate) stream_cache: Arc<stream_cache::StreamCacheManager>,
     /// 本地插件管理（PLG-01~07）。
@@ -138,10 +319,22 @@ impl Services {
 
     /// 源配置或凭据变了：丢掉所有按旧配置构造的客户端与文件监听，下次用到时重建。
     pub(crate) fn forget_source(&self, source_id: SourceId) {
-        if let Ok(mut map) = self.scan_cancels.lock() {
-            if let Some(flag) = map.remove(&source_id) {
-                flag.store(true, std::sync::atomic::Ordering::Relaxed);
+        let cancelled_active = if let Ok(mut map) = self.scan_cancels.lock() {
+            if let Some(handle) = map.remove(&source_id) {
+                handle.cancel();
+                true
+            } else {
+                false
             }
+        } else {
+            false
+        };
+        if cancelled_active {
+            self.events.emit(CoreEvent::ScanFailed {
+                source_id,
+                code: ErrorCode::Cancelled,
+                detail: "source updated or removed".to_string(),
+            });
         }
         if let Ok(mut map) = self.watchers.lock() {
             if let Some((_guard, task)) = map.remove(&source_id) {
@@ -273,9 +466,11 @@ impl Services {
 
                 // 与 `scan_cancels` 协调去重：如果同 `source_id` 已有活跃扫描，
                 // 等待其结束（期间持续合并新到来的脏目录），避免双扫描争抢 DB 与磁盘。
-                let cancel = loop {
-                    if let Some(flag) = try_claim_watcher_scan(&scan_cancels, source_id) {
-                        break flag;
+                let mut scan_guard = loop {
+                    if let Some(guard) =
+                        ScanGuard::try_claim_if_idle(scan_cancels.clone(), events.clone(), source_id)
+                    {
+                        break guard;
                     }
                     match tokio::time::timeout(std::time::Duration::from_millis(500), rx.recv())
                         .await
@@ -307,7 +502,9 @@ impl Services {
                 let options = lekis_scanner::ScanOptions {
                     scope,
                     fast_mode,
-                    cancel: Some(cancel.clone()),
+                    cancel: Some(scan_guard.cancel_flag()),
+                    cancel_notify: Some(scan_guard.cancel_notify()),
+                    defer_finished_event: true,
                     ..Default::default()
                 };
                 let scan_outcome = scanner
@@ -330,34 +527,44 @@ impl Services {
                         )
                         .await;
                         let stats = result.report;
+                        let mut cancelled_in_post = false;
                         if stats.added > 0 || stats.updated > 0 || stats.removed > 0 {
                             let _ = library.mark_scanned(source_id).await;
-                            // `scan_with_options` 已发送 `CoreEvent::ScanFinished`，此处不重复发送。
                             events.emit(CoreEvent::LibraryChanged {
                                 scope: LibraryScope::Catalog,
                             });
                             // 复用本次遍历的目录侧车文件列表，自动补齐新增专辑的 cover.jpg / .lrc / .lekis-meta.json。
+                            // 终态 `ScanFinished` 必须推迟到封面与侧车回填彻底结束后再发送（Issue #28）。
                             if let Some(s) =
                                 services_weak.as_ref().and_then(std::sync::Weak::upgrade)
                             {
-                                if let Err(e) = crate::sidecars::hydrate_source_after_scan(
+                                match crate::sidecars::hydrate_source_after_scan(
                                     s,
                                     source_id,
                                     SourceKind::Local,
                                     vfs.clone(),
                                     true,
                                     fast_mode,
+                                    false,
                                     result.dir_files,
-                                    Some(cancel.clone()),
+                                    result.incomplete,
+                                    Some(scan_guard.handle().clone()),
                                 )
                                 .await
                                 {
-                                    tracing::warn!(
-                                        target: "core::watch",
-                                        %source_id,
-                                        error = %e,
-                                        "local watcher post-scan sidecar hydration failed"
-                                    );
+                                    Ok(()) => {}
+                                    Err(e) if e.code == ErrorCode::Cancelled => {
+                                        cancelled_in_post = true;
+                                        scan_guard.cancel_finished(e.message, false);
+                                    }
+                                    Err(e) => {
+                                        tracing::warn!(
+                                            target: "core::watch",
+                                            %source_id,
+                                            error = %e,
+                                            "local watcher post-scan sidecar hydration failed"
+                                        );
+                                    }
                                 }
                             }
                             tracing::info!(
@@ -369,6 +576,13 @@ impl Services {
                                 "local watcher incremental scan completed"
                             );
                         }
+                        if !cancelled_in_post {
+                            if scan_guard.is_cancelled() {
+                                scan_guard.cancel_finished("scan cancelled".to_string(), false);
+                            } else {
+                                scan_guard.finish(stats.added, stats.updated, stats.removed);
+                            }
+                        }
                     }
                     Err(e) if e.code == ErrorCode::Cancelled => {
                         tracing::debug!(
@@ -376,6 +590,7 @@ impl Services {
                             %source_id,
                             "local watcher incremental scan cancelled"
                         );
+                        scan_guard.cancel_finished(e.message, false);
                     }
                     Err(e) => {
                         tracing::debug!(
@@ -384,9 +599,10 @@ impl Services {
                             error = %e,
                             "local watcher incremental scan failed"
                         );
+                        scan_guard.fail_event_only(e.code, e.message);
                     }
                 }
-                release_watcher_scan(&scan_cancels, source_id, &cancel);
+                drop(scan_guard);
             }
         });
         if let Ok(mut map) = self.watchers.lock() {
@@ -1247,37 +1463,39 @@ async fn lazy_tag_hydrator(services: Arc<Services>) {
 /// 尝试为本地监听扫描认领 `source_id` 槽位；若该音源已有活跃扫描进行中返回 `None`。
 fn try_claim_watcher_scan(
     scan_cancels: &std::sync::Mutex<
-        std::collections::HashMap<SourceId, Arc<std::sync::atomic::AtomicBool>>,
+        std::collections::HashMap<SourceId, Arc<ScanCancelHandle>>,
     >,
     source_id: SourceId,
-) -> Option<Arc<std::sync::atomic::AtomicBool>> {
+) -> Option<Arc<ScanCancelHandle>> {
     let mut map = scan_cancels.lock().ok()?;
     if let Some(existing) = map.get(&source_id) {
-        if !existing.load(std::sync::atomic::Ordering::Relaxed) {
+        if !existing.is_cancelled() {
             return None;
         }
     }
-    let cancel = Arc::new(std::sync::atomic::AtomicBool::new(false));
-    map.insert(source_id, cancel.clone());
-    Some(cancel)
+    let handle = ScanCancelHandle::new();
+    map.insert(source_id, handle.clone());
+    Some(handle)
 }
 
-/// 释放由本地监听扫描认领的 `scan_cancels` 槽位（仅在仍是同一把 `Arc` 时移除）。
+/// 释放由扫描认领的 `scan_cancels` 槽位（仅在仍是同一把 `Arc` 时移除，返回是否仍是所有者）。
 fn release_watcher_scan(
     scan_cancels: &std::sync::Mutex<
-        std::collections::HashMap<SourceId, Arc<std::sync::atomic::AtomicBool>>,
+        std::collections::HashMap<SourceId, Arc<ScanCancelHandle>>,
     >,
     source_id: SourceId,
-    cancel: &Arc<std::sync::atomic::AtomicBool>,
-) {
+    handle: &Arc<ScanCancelHandle>,
+) -> bool {
     if let Ok(mut map) = scan_cancels.lock() {
         if map
             .get(&source_id)
-            .is_some_and(|current| Arc::ptr_eq(current, cancel))
+            .is_some_and(|current| Arc::ptr_eq(current, handle))
         {
             map.remove(&source_id);
+            return true;
         }
     }
+    false
 }
 
 /// 将 `notify` 上报的绝对路径转为相对 `root` 的脏目录链（含所有祖先目录与根目录 `""`），
@@ -1417,20 +1635,20 @@ mod watcher_tests {
         assert!(try_claim_watcher_scan(&cancels, src).is_none());
 
         // 若外部已取消旧扫描，允许新的扫描接管。
-        if let Some(flag) = &first {
-            flag.store(true, Ordering::Relaxed);
+        if let Some(handle) = &first {
+            handle.cancel();
         }
         let second = try_claim_watcher_scan(&cancels, src);
         assert!(second.is_some());
 
         // 释放旧 handle 不应误删新 handle。
-        if let Some(flag) = &first {
-            release_watcher_scan(&cancels, src, flag);
+        if let Some(handle) = &first {
+            assert!(!release_watcher_scan(&cancels, src, handle));
         }
         assert!(try_claim_watcher_scan(&cancels, src).is_none());
 
-        if let Some(flag) = &second {
-            release_watcher_scan(&cancels, src, flag);
+        if let Some(handle) = &second {
+            assert!(release_watcher_scan(&cancels, src, handle));
         }
         assert!(try_claim_watcher_scan(&cancels, src).is_some());
     }
@@ -2140,5 +2358,78 @@ mod watcher_tests {
 
         drop(core);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Issue #28 回归测试：`ScanGuard` 在意外提前 drop（如任务 panic/abort）时必须自动释放
+    /// `scan_cancels` 并补发终态 `ScanFailed(Internal)`；若已被新扫描取代则静默退出，绝不误伤新扫描。
+    #[test]
+    fn scan_guard_raii_cleans_up_on_unexpected_drop_and_ignores_superseded_scan() {
+        use crate::events::EventListener;
+        use std::sync::Mutex;
+
+        struct Rec(Mutex<Vec<CoreEvent>>);
+        impl EventListener for Rec {
+            fn on_event(&self, event: CoreEvent) {
+                self.0.lock().unwrap().push(event);
+            }
+        }
+
+        let cancels: ScanCancelMap = Arc::new(Mutex::new(std::collections::HashMap::new()));
+        let bus = EventBus::default();
+        let rec = Arc::new(Rec(Mutex::new(Vec::new())));
+        bus.add(rec.clone());
+        let sid = SourceId(42);
+
+        // 1) 未显式调用 finish() 即 drop -> 必须释放槽位并补发 ScanFailed(Internal)
+        {
+            let _guard = ScanGuard::register_replacing(cancels.clone(), bus.clone(), sid);
+            assert!(cancels.lock().unwrap().contains_key(&sid));
+        }
+        assert!(!cancels.lock().unwrap().contains_key(&sid));
+        {
+            let evs = rec.0.lock().unwrap();
+            assert_eq!(evs.len(), 1);
+            assert!(matches!(
+                evs[0],
+                CoreEvent::ScanFailed {
+                    source_id,
+                    code: ErrorCode::Internal,
+                    ..
+                } if source_id == sid
+            ));
+        }
+        rec.0.lock().unwrap().clear();
+
+        // 2) 新扫描取代旧扫描：旧句柄立刻被置取消；旧 guard drop/cancel_finished 不得清除新槽位或发出终态事件。
+        let mut old_guard = ScanGuard::register_replacing(cancels.clone(), bus.clone(), sid);
+        let mut new_guard = ScanGuard::register_replacing(cancels.clone(), bus.clone(), sid);
+        assert!(old_guard.is_cancelled());
+        assert!(!new_guard.is_cancelled());
+
+        old_guard.cancel_finished("superseded".into(), true);
+        drop(old_guard);
+        assert!(
+            cancels.lock().unwrap().contains_key(&sid),
+            "dropping superseded guard must not remove newer scan registration"
+        );
+        assert!(
+            rec.0.lock().unwrap().is_empty(),
+            "superseded scan must not emit terminal events that clobber the active scan"
+        );
+
+        new_guard.finish(3, 1, 0);
+        drop(new_guard);
+        assert!(!cancels.lock().unwrap().contains_key(&sid));
+        let evs = rec.0.lock().unwrap();
+        assert_eq!(evs.len(), 1);
+        assert!(matches!(
+            evs[0],
+            CoreEvent::ScanFinished {
+                source_id,
+                added: 3,
+                updated: 1,
+                removed: 0,
+            } if source_id == sid
+        ));
     }
 }

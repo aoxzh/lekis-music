@@ -96,6 +96,20 @@ fn end_to_end_scan_of_local_folder() -> Result<()> {
             tokio::time::sleep(std::time::Duration::from_millis(50)).await;
         }
         assert_eq!(core.playback_snapshot().track_id, Some(rows[0].id));
+        for _ in 0..100 {
+            if events
+                .0
+                .lock()
+                .map(|v| {
+                    v.iter()
+                        .any(|e| matches!(e, CoreEvent::ScanFinished { added: 1, .. }))
+                })
+                .unwrap_or(false)
+            {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+        }
         Ok::<_, LekisError>(())
     })?;
 
@@ -1393,4 +1407,113 @@ fn browse_saved_source_import_items_and_direct_play_source_files() -> Result<()>
         assert!(after_second.files[0].imported);
         Ok::<_, LekisError>(())
     })
+}
+
+/// Issue #28 回归测试：带侧车封面的扫描完成后，终态 `ScanFinished` 必须严格晚于最后一条
+/// `ScanProgress { phase: Artwork, .. }` 发出，且结束后 `scan_cancels` 已清理（`cancel_scan == false`）。
+#[test]
+fn scan_emits_terminal_finished_strictly_after_artwork_progress() -> Result<()> {
+    let root = std::env::temp_dir().join(format!(
+        "lekis-core-scan-order-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    let _ = std::fs::remove_dir_all(&root);
+    let album_dir = root.join("music/ArtistA/AlbumA");
+    std::fs::create_dir_all(&album_dir)?;
+    std::fs::write(album_dir.join("01. Song.flac"), b"not really flac")?;
+    let img = image::RgbImage::from_fn(4, 4, |x, y| image::Rgb([x as u8 * 30, y as u8 * 30, 80]));
+    let mut jpg = Vec::new();
+    image::DynamicImage::ImageRgb8(img)
+        .write_to(&mut std::io::Cursor::new(&mut jpg), image::ImageFormat::Jpeg)
+        .unwrap();
+    std::fs::write(album_dir.join("cover.jpg"), &jpg)?;
+
+    let core = LekisCore::new(CoreConfig::for_tests(&root), PlatformServices::in_memory())?;
+    let events = Arc::new(Collect(Mutex::new(Vec::new())));
+    core.add_listener(events.clone());
+
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()?;
+    let source = rt.block_on(async {
+        let source = core
+            .add_source(SourceConfig {
+                id: None,
+                kind: SourceKind::Local,
+                name: "Local Order".into(),
+                addresses: vec![root.join("music").to_string_lossy().into_owned()],
+                root_path: String::new(),
+                credential_ref: None,
+                options: Default::default(),
+                enabled: true,
+            })
+            .await?;
+        core.start_scan(source).await?;
+        for _ in 0..400 {
+            if seen(&events).iter().any(
+                |e| matches!(e, CoreEvent::ScanFinished { source_id, .. } if *source_id == source),
+            ) {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+        }
+        // 给后台事件留一点缓冲，确保 `ScanFinished` 之后不会再冒出任何迟到的 `ScanProgress`。
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        Ok::<_, LekisError>(source)
+    })?;
+
+    let all = seen(&events);
+    let finished_indices: Vec<usize> = all
+        .iter()
+        .enumerate()
+        .filter_map(|(idx, e)| {
+            matches!(e, CoreEvent::ScanFinished { source_id, .. } if *source_id == source)
+                .then_some(idx)
+        })
+        .collect();
+    assert_eq!(
+        finished_indices.len(),
+        1,
+        "must emit exactly one terminal ScanFinished, got events: {all:?}"
+    );
+    let finished_idx = finished_indices[0];
+    let last_artwork_idx = all
+        .iter()
+        .enumerate()
+        .filter_map(|(idx, e)| {
+            matches!(
+                e,
+                CoreEvent::ScanProgress {
+                    source_id,
+                    phase: ScanPhase::Artwork,
+                    ..
+                } if *source_id == source
+            )
+            .then_some(idx)
+        })
+        .max()
+        .expect("expected ScanProgress(Artwork) events");
+    assert!(
+        last_artwork_idx < finished_idx,
+        "ScanFinished (idx {finished_idx}) must come strictly AFTER last Artwork progress (idx {last_artwork_idx})"
+    );
+    assert!(
+        !all[finished_idx + 1..].iter().any(|e| matches!(
+            e,
+            CoreEvent::ScanProgress { source_id, .. } if *source_id == source
+        )),
+        "no ScanProgress may arrive after ScanFinished"
+    );
+    assert!(
+        !core.cancel_scan(source),
+        "active scan registration must be cleaned up by ScanGuard after completion"
+    );
+
+    drop(core);
+    let _ = std::fs::remove_dir_all(&root);
+    Ok(())
 }

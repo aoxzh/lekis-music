@@ -975,6 +975,7 @@ impl Session {
                             cmd_rx,
                             handle,
                             &t_crossfade,
+                            &t_fx,
                         );
                     }
                 }
@@ -2802,6 +2803,7 @@ fn decode_loop_native(
     commands: Receiver<WorkerCmd>,
     handle: Handle,
     crossfade: &CrossfadeControl,
+    fx: &DspFxControl,
 ) {
     let channels = active.format.channels.max(1);
     let mut buffer: Vec<i32> = Vec::with_capacity(usize::from(channels) * 4_096);
@@ -2883,6 +2885,7 @@ fn decode_loop_native(
                     let expected_fmt = active.format;
                     let expected_native = active.native;
                     let expected_dop = active.use_dop;
+                    let dop_enabled = fx.dop_enabled();
                     let h = handle.clone();
                     let tx = prepare_tx.clone();
                     if let Ok(join) = std::thread::Builder::new()
@@ -2894,6 +2897,7 @@ fn decode_loop_native(
                                 expected_fmt,
                                 expected_native,
                                 expected_dop,
+                                dop_enabled,
                                 &h,
                             );
                             let _ = tx.send(PreparedNativeResult { token, result: res });
@@ -3092,6 +3096,7 @@ fn prepare_next_native(
     expected_format: PcmFormat,
     expected_native: NativeSampleFormat,
     expected_dop: bool,
+    dop_enabled: bool,
     handle: &Handle,
 ) -> Result<Option<PreparedNativeTrack>> {
     let mut decoder = open_decoder(media, handle)?;
@@ -3102,6 +3107,9 @@ fn prepare_next_native(
         } else {
             false
         }
+    } else if dop_enabled && decoder.dop_format().is_some() {
+        // 当前流不是 DoP，而用户已开启 DoP 且下一首是 DSD：退出无缝拼接，让独占流重启以协商 DoP。
+        false
     } else {
         decoder.format() == expected_format && native == Some(expected_native)
     };

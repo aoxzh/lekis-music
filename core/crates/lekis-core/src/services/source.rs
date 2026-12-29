@@ -2,7 +2,7 @@
 
 use crate::{
     discovery, remote_scan, resolver,
-    runtime::{run_on, Services},
+    runtime::{run_on, ScanGuard, Services},
     selection::{NetworkContext, Reachability},
     source_browse::{
         is_fast_scan, merge_selected_options, normalize_path_strings, parse_scan_scope,
@@ -15,7 +15,7 @@ use lekis_scanner::{ScanOptions, ScanScope};
 use lekis_types::*;
 use lekis_vfs::{ShareInfo, VfsPath};
 use std::future::Future;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use tokio::runtime::Handle;
 
@@ -264,11 +264,11 @@ impl SourceService {
         .await
     }
 
-    /// 停止一个正在进行中的音源扫描。若当前确实在扫描返回 `true`。
+    /// 停止一个正在进行中的音源扫描（立即唤醒并中止在途 VFS / 网络请求）。若当前确实在扫描返回 `true`。
     pub fn cancel_scan(&self, source_id: SourceId) -> bool {
         if let Ok(map) = self.services.scan_cancels.lock() {
-            if let Some(flag) = map.get(&source_id) {
-                flag.store(true, Ordering::Relaxed);
+            if let Some(handle) = map.get(&source_id) {
+                handle.cancel();
                 return true;
             }
         }
@@ -504,15 +504,29 @@ impl SourceService {
                     return Err(e);
                 }
             };
+            let mut scan_guard =
+                ScanGuard::register_replacing(s.scan_cancels.clone(), s.events.clone(), source_id);
             self.handle.spawn(async move {
-                match remote_scan::sync_source(server, s.library.clone(), source_id, s.events.clone())
-                    .await
+                match remote_scan::sync_source_cancellable(
+                    server,
+                    s.library.clone(),
+                    source_id,
+                    s.events.clone(),
+                    Some(scan_guard.handle().as_ref()),
+                    false,
+                )
+                .await
                 {
-                    Ok(total) => {
-                        tracing::info!(target: "core", %source_id, total, "media server sync finished");
+                    Ok(outcome) => {
+                        tracing::info!(target: "core", %source_id, total = outcome.total, "media server sync finished");
                         s.events.emit(CoreEvent::LibraryChanged {
                             scope: LibraryScope::Catalog,
                         });
+                        scan_guard.finish(outcome.added, outcome.updated, outcome.removed);
+                    }
+                    Err(e) if e.code == ErrorCode::Cancelled => {
+                        tracing::info!(target: "core", %source_id, "media server sync cancelled by user");
+                        scan_guard.cancel_finished(e.message, true);
                     }
                     Err(e) => {
                         if matches!(e.code, ErrorCode::Network) {
@@ -522,7 +536,7 @@ impl SourceService {
                                 reachable: false,
                             });
                         }
-                        s.scan_failed(source_id, &e).await;
+                        scan_guard.fail(&s, &e).await;
                     }
                 }
             });
@@ -586,28 +600,39 @@ impl SourceService {
         // 播放引擎要按 Range 读这个音源里的音频文件，先登记进去。
         s.vfs_put(source_id, vfs.clone());
 
-        let cancel = Arc::new(AtomicBool::new(false));
-        if let Ok(mut map) = s.scan_cancels.lock() {
-            if let Some(prev) = map.insert(source_id, cancel.clone()) {
-                prev.store(true, Ordering::Relaxed);
-            }
-        }
+        let mut scan_guard =
+            ScanGuard::register_replacing(s.scan_cancels.clone(), s.events.clone(), source_id);
         let fast_mode = is_fast_scan(&source);
         let source_kind = source.kind;
 
         self.handle.spawn(async move {
             let events = s.events.clone();
             let progress: lekis_scanner::ProgressFn = Arc::new(move |e| events.emit(e));
+            let cancel_flag = scan_guard.cancel_flag();
+            let cancel_notify = scan_guard.cancel_notify();
+
             // LIB-05：先看共享索引里有没有别的设备写好的扫描摘要（含 tags_blob），
             // 再合并本地库已有文件记录（即使共享只读或关闭共享索引，同设备重复扫描也走增量）。
-            let mut previous = match lekis_scanner::shared_index::load_previous_scan(vfs.as_ref()).await {
+            let mut previous = match lekis_scanner::shared_index::load_previous_scan_cancellable(
+                vfs.as_ref(),
+                Some(cancel_flag.as_ref()),
+                Some(cancel_notify.as_ref()),
+            )
+            .await
+            {
                 Ok(prev) => prev,
+                Err(e) if e.code == ErrorCode::Cancelled => {
+                    tracing::info!(target: "core", %source_id, "scan cancelled during shared index load");
+                    scan_guard.cancel_finished(e.message, false);
+                    return;
+                }
                 Err(e) => {
                     tracing::warn!(target: "core", %source_id, error = %e, "shared index unreadable, falling back to local index");
                     None
                 }
             };
-            if previous.is_some() {
+            let loaded_from_shared_index = previous.is_some();
+            if loaded_from_shared_index {
                 tracing::info!(target: "core", %source_id, "reusing shared scan index");
             }
             if let Ok(local_files) = s.library.source_file_index(source_id).await {
@@ -623,7 +648,9 @@ impl SourceService {
                 scope,
                 additive,
                 fast_mode,
-                cancel: Some(cancel.clone()),
+                cancel: Some(cancel_flag.clone()),
+                cancel_notify: Some(cancel_notify.clone()),
+                defer_finished_event: true,
             };
             let outcome = s
                 .scanner
@@ -631,20 +658,25 @@ impl SourceService {
                 .await;
             match outcome {
                 Ok(scan_result) => {
+                    let report = scan_result.report;
                     tracing::info!(
                         target: "core",
                         %source_id,
-                        report = ?scan_result.report,
+                        report = ?report,
                         incremental,
                         fast_mode,
                         additive,
-                        "scan finished"
+                        "scan phase finished; running post-scan hydration"
                     );
                     unified::run_auto_merge_if_enabled(&s).await;
                     // LIB-05：写回共享索引，供别的设备下次扫描时复用。
-                    // 快速入库模式尚未读完整音频标签，不写回共享索引，避免覆盖别的设备的完整标签。
+                    // 若共享索引已存在且本次无任何增删改，跳过重写；只读共享在 `write_shared_index_with_options`
+                    // 入口直接探测返回 0，零全库查表与 CBOR 序列化开销。
+                    let no_changes =
+                        report.added == 0 && report.updated == 0 && report.removed == 0;
                     let write_index = !fast_mode
-                        && !cancel.load(Ordering::Relaxed)
+                        && !scan_guard.is_cancelled()
+                        && !(loaded_from_shared_index && no_changes)
                         && s.library
                             .get_setting("scan.write_shared_index")
                             .await
@@ -653,11 +685,26 @@ impl SourceService {
                             .map(|v| v != "false")
                             .unwrap_or(true);
                     if write_index {
-                        match s.scanner.write_shared_index(source_id, vfs.clone()).await {
+                        match s
+                            .scanner
+                            .write_shared_index_with_options(
+                                source_id,
+                                vfs.clone(),
+                                Some(&scan_result.dirs),
+                                Some(cancel_flag.as_ref()),
+                                Some(cancel_notify.as_ref()),
+                            )
+                            .await
+                        {
                             Ok(n) if n > 0 => {
                                 tracing::debug!(target: "core", %source_id, shards = n, "shared index written");
                             }
                             Ok(_) => {}
+                            Err(e) if e.code == ErrorCode::Cancelled => {
+                                tracing::info!(target: "core", %source_id, "scan cancelled during shared index write");
+                                scan_guard.cancel_finished(e.message, true);
+                                return;
+                            }
                             Err(e) => {
                                 tracing::warn!(target: "core", %source_id, error = %e, "shared index write failed")
                             }
@@ -669,47 +716,54 @@ impl SourceService {
 
                     // ENR-01 / 侧车复用：直接复用遍历阶段缓存的目录文件列表（消除二次 list_dir / PROPFIND），
                     // 本地磁盘回退读取内嵌封面；WebDAV 默认仅收轻量侧车图，内嵌封面留到播放时按需加载。
+                    // 终态 `ScanFinished` / `ScanFailed(Cancelled)` 必须在此之后发出（Issue #28）。
                     let include_embedded = source_kind == SourceKind::Local;
-                    if let Err(e) = crate::sidecars::hydrate_source_after_scan(
+                    match crate::sidecars::hydrate_source_after_scan(
                         s.clone(),
                         source_id,
                         source_kind,
                         vfs.clone(),
                         include_embedded,
                         fast_mode,
+                        additive,
                         scan_result.dir_files,
-                        Some(cancel.clone()),
+                        scan_result.incomplete,
+                        Some(scan_guard.handle().clone()),
                     )
                     .await
                     {
-                        tracing::warn!(
-                            target: "core",
-                            %source_id,
-                            error = %e,
-                            "post-scan sidecar hydration failed"
-                        );
+                        Ok(()) => {
+                            if scan_guard.is_cancelled() {
+                                tracing::info!(target: "core", %source_id, "scan cancelled after post-scan hydration");
+                                scan_guard.cancel_finished("scan cancelled".to_string(), true);
+                            } else {
+                                scan_guard.finish(report.added, report.updated, report.removed);
+                            }
+                        }
+                        Err(e) if e.code == ErrorCode::Cancelled => {
+                            tracing::info!(target: "core", %source_id, "scan cancelled during post-scan hydration");
+                            scan_guard.cancel_finished(e.message, true);
+                        }
+                        Err(e) => {
+                            tracing::warn!(
+                                target: "core",
+                                %source_id,
+                                error = %e,
+                                "post-scan sidecar hydration failed"
+                            );
+                            if scan_guard.is_cancelled() {
+                                scan_guard.cancel_finished("scan cancelled".to_string(), true);
+                            } else {
+                                scan_guard.finish(report.added, report.updated, report.removed);
+                            }
+                        }
                     }
                 }
                 Err(e) if e.code == ErrorCode::Cancelled => {
                     tracing::info!(target: "core", %source_id, "scan cancelled by user");
-                    s.events.emit(CoreEvent::ScanFailed {
-                        source_id,
-                        code: ErrorCode::Cancelled,
-                        detail: e.message,
-                    });
-                    s.events.emit(CoreEvent::LibraryChanged {
-                        scope: LibraryScope::Catalog,
-                    });
+                    scan_guard.cancel_finished(e.message, true);
                 }
-                Err(e) => s.scan_failed(source_id, &e).await,
-            }
-            if let Ok(mut map) = s.scan_cancels.lock() {
-                if map
-                    .get(&source_id)
-                    .is_some_and(|current| Arc::ptr_eq(current, &cancel))
-                {
-                    map.remove(&source_id);
-                }
+                Err(e) => scan_guard.fail(&s, &e).await,
             }
         });
         Ok(())

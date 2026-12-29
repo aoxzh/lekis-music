@@ -726,7 +726,9 @@ impl Library {
                 )
                 .db()?
             } else {
-                let prefix = format!("{dir}/");
+                // 使用 `'dir/' < f.path < 'dir0'` 走 `UNIQUE(source_id, path)` 范围索引扫描。
+                let lo = format!("{dir}/");
+                let hi = format!("{dir}0");
                 conn.query_row(
                     "SELECT EXISTS(
                        SELECT 1
@@ -734,11 +736,12 @@ impl Library {
                          JOIN track_file tf ON tf.file_id = f.id
                          JOIN track t ON t.id = tf.track_id
                         WHERE f.source_id = ?1
-                          AND substr(f.path, 1, length(?2)) = ?2
+                          AND f.path > ?2
+                          AND f.path < ?3
                           AND instr(substr(f.path, length(?2) + 1), '/') = 0
-                          AND (t.album_id IS NULL OR t.album_id != ?3)
+                          AND (t.album_id IS NULL OR t.album_id != ?4)
                      )",
-                    params![source_id.0, prefix, album_id.0],
+                    params![source_id.0, lo, hi, album_id.0],
                     |r| r.get(0),
                 )
                 .db()?
@@ -846,12 +849,14 @@ impl Library {
             let now = now_ms();
             let mut touched = 0u64;
             {
-                // 用前缀比较而不是 LIKE：文件名里的 `%` / `_` 不会被当成通配符。
+                // 使用 `'dir/' < path < 'dir0'` 走 `UNIQUE(source_id, path)` 范围索引，
+                // 避免 `substr(...)` 退化成全表扫描，且文件名里的 `%`/`_` 不会被当通配符。
                 let mut stmt = tx
                     .prepare_cached(
-                        "UPDATE file SET last_seen_at = ?3
+                        "UPDATE file SET last_seen_at = ?4
                          WHERE source_id = ?1
-                           AND substr(path, 1, length(?2)) = ?2",
+                           AND path > ?2
+                           AND path < ?3",
                     )
                     .db()?;
                 for dir in &dirs {
@@ -866,8 +871,9 @@ impl Library {
                             .db()? as u64;
                         break;
                     }
-                    let prefix = format!("{trimmed}/");
-                    touched += stmt.execute(params![source_id.0, prefix, now]).db()? as u64;
+                    let lo = format!("{trimmed}/");
+                    let hi = format!("{trimmed}0");
+                    touched += stmt.execute(params![source_id.0, lo, hi, now]).db()? as u64;
                 }
             }
             tx.commit().db()?;
