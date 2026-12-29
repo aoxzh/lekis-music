@@ -2,6 +2,19 @@
 
 格式参照 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号用语义化版本（**Patch `x.y.Z` 为日常缺陷修复、小功能与社区 Issue 迭代默认选项，Minor `x.Y.0` 仅用于里程碑特性发布**）；只记用户看得见的变化和影响发布的工程变更，内部重构和测试不列。
 
+## [1.10.3] - 2026-12-29
+
+### 社区反馈修复（#28、#29、#30、#26）
+
+- **修复重扫完成后永不停止与取消失效（#28）**：调整文件系统扫描事件顺序，将 `ScanFinished` 严格延迟至共享索引写入及后置封面/侧车水合（`ScanPhase::Artwork`）全部完成后发出，避免后置封面进度把 UI 重新拉回扫描中并留下无法响应的 `Stop` 按钮；补充后置水合取消校验与并发扫描覆盖保护，确保旧任务不会误清状态；为媒体服务器同步（OpenSubsonic / Jellyfin / Emby / Plex）接入可取消令牌，并修复本地文件监听（Watcher）重复发出 `ScanFinished` 及异常退出漏发 `ScanFailed` 的问题；客户端同步补齐 `ScanFailed` 刷新扫描历史与 `cancelScan` 兜底归位。
+- **移除 2000 张专辑封面扫描上限并加速封面与侧车扫描（#29、#26）**：彻底移除 `artwork_candidates` 的 `2000` 条与 `sidecar_hydrate_targets` 的 `10,000` 条 SQL 截断上限，防止大型曲库无封面专辑反复占满配额导致后续专辑永远无法扫到封面；对共享同张目录封面（如 `cover.jpg`）的候选去重，并以有界并发（最多 8 路）抓取/转码入库，将原先逐图触发的全表 `dismiss_stale_artwork_candidates()` 合并为单次批末清理，同时修复并发写入临时文件名碰撞（唯一 `pid.seq` 后缀）；增量重扫跳过未变化目录并避免冗余 `PROPFIND` / `list_dir` 探测。
+- **重扫目录遍历网络请求优化（#26）**：文件系统 BFS 遍历直接复用父目录 `list_dir` 已返回的 `entry.meta.mtime_ms`，省去每个子目录一次多余的 `vfs.stat` 网络往返，显著降低 WebDAV / SMB / NFS / SFTP 重扫耗时。
+- **重构移动端播放队列为完整可滚动虚拟列表（#30）**：移除移动端 `QueueList` 脆弱的 30 首预览窗口、`Load earlier` / `Load more` 按钮及易漂移的手工滚动补偿，统一复用桌面端同源完整分页 `queueListProvider`（`PagedList`）+ 固定行高 `ReorderableListView.builder(itemExtent: ...)` + 滚动条，彻底根治中途下滑反而跳到更下方曲目的问题；支持任意规模队列平滑上下滑动、O(1) 乐观拖拽重排、删除动效及 200% 大字号自适应行高。
+
+### 客户端核心修复
+
+- **修复深索引队列首次跳转截断与无效分页请求**：为 `PagedList` 补充 `initialTotal`、`initialPage` 及无副作用的 `peekAt`，修复桌面/移动端打开超 200 首播放队列且当前曲目位于靠后位置时首次自动跳转被截断在 ~200 行以及 `ListMotion` 差量回调误触多余翻页请求的问题。
+
 ## [1.10.2] - 2026-12-28
 
 ### 社区反馈修复（#23、#25、#26、#27）

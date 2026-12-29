@@ -1,0 +1,3 @@
+- Rescan & Cancel (#28): emit ScanFinished strictly after artwork hydration so Stop/Rescan never wedge; wire cancel tokens for hydration, shared-index writes & media servers; harden watcher & UI cancel
+- Unlimited Covers & Faster Rescan (#29, #26): remove 2000 artwork & 10k sidecar caps; deduplicate & parallelize cover ingest; skip redundant per-dir stat & stale-dismiss DB sweeps
+- Mobile Queue (#30): replace 30-row preview buttons with full fixed-extent scrollable queue & fix deep-index jumps
