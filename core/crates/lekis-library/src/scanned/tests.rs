@@ -672,3 +672,138 @@ async fn content_sig_preserves_user_data_across_fallback_move_and_rename() -> Re
     assert_eq!(items[0].item.track_uid, new_uid.0);
     Ok(())
 }
+
+/// 回归测试：当源 A 上存在已被 `AlbumSlot` 消歧的曲目（`03.` 与 `04.`），且源 B 上恰好有另一首
+/// 占用未消歧 `base_uid` 的同名曲目时，源 A 上 `03.` 凭 `content_sig` 发生重命名/复制，
+/// 必须精确绑定回 `03.` 自身的 `AlbumSlot` 曲目，不能被源 B 占用的 `base_uid` 劫持。
+#[tokio::test]
+async fn content_sig_match_targets_disambiguated_slot_member_not_base_uid_track() -> Result<()> {
+    let lib = temp_library("content-sig-slot-vs-base")?;
+    let src_a = add_local_source(&lib).await?;
+    let src_b = lib
+        .add_source(SourceConfig {
+            id: None,
+            kind: SourceKind::Local,
+            name: "Music B".into(),
+            addresses: vec!["/music-b".into()],
+            root_path: String::new(),
+            credential_ref: None,
+            options: BTreeMap::new(),
+            enabled: true,
+        })
+        .await?;
+
+    let mp3 = Some(AudioProps {
+        codec: Codec::Mp3,
+        sample_rate: 44_100,
+        bit_depth: None,
+        channels: 2,
+        bitrate_kbps: Some(192),
+    });
+
+    // 1. 源 A 入库同专辑同标题的 03 与 04：两者对称消歧为各自的 AlbumSlot UID。
+    lib.upsert_scanned(vec![
+        ScannedFile {
+            source_id: src_a,
+            path: "OST/03.99% (インスト).mp3".into(),
+            size: 4_810_000,
+            mtime_ms: 10,
+            tags: ScannedTags {
+                title: "(インスト)".into(),
+                artists: vec!["Composer".into()],
+                album: Some("OST".into()),
+                duration_ms: 199_000,
+                audio: mp3.clone(),
+                content_sig: Some("sig-slot-03".into()),
+                ..Default::default()
+            },
+        },
+        ScannedFile {
+            source_id: src_a,
+            path: "OST/04.上弦の月 (インスト).mp3".into(),
+            size: 4_790_000,
+            mtime_ms: 10,
+            tags: ScannedTags {
+                title: "(インスト)".into(),
+                artists: vec!["Composer".into()],
+                album: Some("OST".into()),
+                duration_ms: 199_000,
+                audio: mp3.clone(),
+                content_sig: Some("sig-slot-04".into()),
+                ..Default::default()
+            },
+        },
+    ])
+    .await?;
+
+    // 2. 源 B 入库一首无曲号且占着未消歧 base_uid 的同名曲目。
+    lib.upsert_scanned(vec![ScannedFile {
+        source_id: src_b,
+        path: "Misc/Bonus.mp3".into(),
+        size: 5_000_000,
+        mtime_ms: 10,
+        tags: ScannedTags {
+            title: "(インスト)".into(),
+            artists: vec!["Composer".into()],
+            album: Some("OST".into()),
+            duration_ms: 199_000,
+            audio: mp3.clone(),
+            content_sig: Some("sig-other-source-base".into()),
+            ..Default::default()
+        },
+    }])
+    .await?;
+
+    let before = snapshot_uid_to_paths(&lib).await?;
+    assert_eq!(before.len(), 3);
+    let slot03_uid = before
+        .iter()
+        .find_map(|(uid, paths)| {
+            paths
+                .contains("OST/03.99% (インスト).mp3")
+                .then(|| uid.clone())
+        })
+        .unwrap();
+    let base_uid = TrackUid::from_metadata("Composer", "(インスト)", "OST", 199_000).0;
+    assert_ne!(slot03_uid, base_uid);
+    assert!(
+        before
+            .get(&base_uid)
+            .is_some_and(|p| p.contains("Misc/Bonus.mp3")),
+        "source B track should hold base_uid"
+    );
+
+    // 3. 源 A 上 03 被复制/重命名为无曲号新路径，携带相同的 (source_id, size, content_sig)。
+    lib.upsert_scanned(vec![ScannedFile {
+        source_id: src_a,
+        path: "OST/Renamed Copy.mp3".into(),
+        size: 4_810_000,
+        mtime_ms: 20,
+        tags: ScannedTags {
+            title: "(インスト)".into(),
+            artists: vec!["Composer".into()],
+            album: Some("OST".into()),
+            duration_ms: 199_000,
+            audio: mp3,
+            content_sig: Some("sig-slot-03".into()),
+            ..Default::default()
+        },
+    }])
+    .await?;
+
+    let after = snapshot_uid_to_paths(&lib).await?;
+    assert_eq!(after.len(), 3);
+    assert!(
+        after
+            .get(&slot03_uid)
+            .is_some_and(|p| p.contains("OST/Renamed Copy.mp3")),
+        "content_sig match must bind to the disambiguated slot-03 track"
+    );
+    assert!(
+        !after
+            .get(&base_uid)
+            .is_some_and(|p| p.contains("OST/Renamed Copy.mp3")),
+        "content_sig match must not be hijacked by an unrelated base_uid track"
+    );
+    Ok(())
+}

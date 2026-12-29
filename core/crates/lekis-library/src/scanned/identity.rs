@@ -203,7 +203,7 @@ pub(super) fn resolve_catalog_identity(
     }
 
     // 物理内容签名一致意味着当前文件与家族中某条文件是同一份物理录音（移动/重命名/路径交换或副本），
-    // 绝对不能按文件名曲号把它拆成不同曲目。
+    // 直接复用命中成员自身的 TrackUid 与 track_id，防止被其他源占据 base_uid 的无关曲目劫持。
     if let Some(cur_sig) = f.content_sig() {
         for member in &family {
             if member.files.iter().any(|lf| {
@@ -211,16 +211,10 @@ pub(super) fn resolve_catalog_identity(
                     && lf.size == f.size as i64
                     && lf.content_sig.as_deref() == Some(cur_sig)
             }) {
-                let existing_track_id = find_track_id_by_uid(tx, &base_uid)?.or(Some(member.id));
-                let uid = if existing_track_id == Some(member.id) {
-                    TrackUid(member.uid.clone())
-                } else {
-                    base_uid
-                };
                 return Ok(ResolvedIdentity {
                     identity: base_identity,
-                    uid,
-                    existing_track_id,
+                    uid: TrackUid(member.uid.clone()),
+                    existing_track_id: Some(member.id),
                 });
             }
         }

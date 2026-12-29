@@ -1123,44 +1123,7 @@ fn fallback_from_file_name(tags: &mut ScannedTags, path: &VfsPath) {
     }
 }
 
-/// 物理内容签名采样窗口（64 KiB 头 + 64 KiB 尾，远小于 `DEFAULT_HEAD` / `DEFAULT_TAIL`，
-/// 确保即使因大封面触发补读扩大窗口，算出的签名仍 100% 稳定一致）。
-const CONTENT_SIG_SAMPLE_LEN: usize = 64 * 1024;
-
-/// 基于已经读入内存的 [`PartialFile`] 计算确定性 128 位内容签名（32 位小写十六进制），零额外 VFS IO。
-///
-/// 签名由 `(file_size, first_64KiB, last_64KiB)` 组成，对全文件读取（`tail` 为空）与
-/// 头尾分段读取产生完全相同的字节序列，因此对 `wanted_window` 补读次数不敏感。
-pub fn compute_content_sig(data: &PartialFile) -> String {
-    const FNV1A_128_OFFSET: u128 = 0x6c62_272e_07bb_0142_62b8_2175_6295_c58d;
-    const FNV1A_128_PRIME: u128 = 0x0000_0000_0100_0000_0000_0000_0000_013b;
-
-    fn feed(hash: &mut u128, bytes: &[u8]) {
-        for &b in bytes {
-            *hash ^= u128::from(b);
-            *hash = hash.wrapping_mul(FNV1A_128_PRIME);
-        }
-    }
-
-    let head_slice = &data.head[..data.head.len().min(CONTENT_SIG_SAMPLE_LEN)];
-    let tail_slice = if data.tail.len() >= CONTENT_SIG_SAMPLE_LEN {
-        &data.tail[data.tail.len() - CONTENT_SIG_SAMPLE_LEN..]
-    } else if data.is_complete() {
-        let start = data.head.len().saturating_sub(CONTENT_SIG_SAMPLE_LEN);
-        &data.head[start..]
-    } else {
-        data.tail.as_ref()
-    };
-
-    let mut hash = FNV1A_128_OFFSET;
-    feed(&mut hash, b"lekis-file-sig-v1\0");
-    feed(&mut hash, &data.size.to_le_bytes());
-    feed(&mut hash, &(head_slice.len() as u64).to_le_bytes());
-    feed(&mut hash, head_slice);
-    feed(&mut hash, &(tail_slice.len() as u64).to_le_bytes());
-    feed(&mut hash, tail_slice);
-    format!("{hash:032x}")
-}
+pub use crate::content_sig::compute_content_sig;
 
 /// 没有标签时，用文件名兜底：统一委托给 [`lekis_types::filename_meta::parse_filename_meta`]。
 ///
@@ -1695,43 +1658,6 @@ mod tests {
             );
             assert_eq!(t.album.as_deref(), Some("album"));
         }
-    }
-
-    #[test]
-    fn content_sig_is_deterministic_and_window_size_invariant() {
-        let raw: Vec<u8> = (0..500_000usize)
-            .map(|i| ((i * 31 + 7) % 251) as u8)
-            .collect();
-        let complete = PartialFile {
-            size: raw.len() as u64,
-            head: Bytes::from(raw.clone()),
-            tail: Bytes::new(),
-        };
-        let split_small = PartialFile {
-            size: raw.len() as u64,
-            head: Bytes::copy_from_slice(&raw[..256 * 1024]),
-            tail: Bytes::copy_from_slice(&raw[raw.len() - 128 * 1024..]),
-        };
-        let split_larger = PartialFile {
-            size: raw.len() as u64,
-            head: Bytes::copy_from_slice(&raw[..300 * 1024]),
-            tail: Bytes::copy_from_slice(&raw[raw.len() - 150 * 1024..]),
-        };
-        let sig_complete = compute_content_sig(&complete);
-        let sig_small = compute_content_sig(&split_small);
-        let sig_larger = compute_content_sig(&split_larger);
-        assert_eq!(sig_complete.len(), 32);
-        assert_eq!(sig_complete, sig_small);
-        assert_eq!(sig_complete, sig_larger);
-
-        let mut modified = raw;
-        modified[1024] ^= 0x55;
-        let diff = PartialFile {
-            size: modified.len() as u64,
-            head: Bytes::from(modified),
-            tail: Bytes::new(),
-        };
-        assert_ne!(sig_complete, compute_content_sig(&diff));
     }
 
     #[test]
