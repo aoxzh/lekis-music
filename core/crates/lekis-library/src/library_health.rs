@@ -273,7 +273,7 @@ best AS (
 /// （带有 `cue_path` / `start_ms` / `end_ms`）不能参与单曲重复清理候选，
 /// 防止删除其中一首曲目的低音质副本时连带毁掉同整轨里的其他曲目。
 /// 同时排除缺少标题或时长未知（`duration_ms <= 0`，通常为标签解析兜底行）且无 MBID 的曲目，
-/// 以及同一专辑下曲号（`track_no`）或碟号（`disc_no`）明确不同的曲目，防止误报重复（Issue #31）。
+/// 以及同一专辑下标签或文件名明确显示不同曲号 / 碟号的曲目，防止误报重复（Issue #31）。
 const DUPLICATE_CTE: &str = "
 WITH file_usage AS (
   SELECT file_id,
@@ -290,7 +290,9 @@ ranked_files AS (
   SELECT f.id AS file_id, t.id AS track_id, t.title, t.title_sort_key,
          t.artist_line, t.album_id, a.title AS album_title, t.duration_ms,
          t.mbid_recording, t.track_no, t.disc_no,
-         f.path, f.size, f.audio_json, tf.quality_score, tf.source_id,
+         f.path, lekis_path_track_no(f.path) AS path_track_no,
+         lekis_path_disc_no(f.path) AS path_disc_no,
+         f.size, f.audio_json, tf.quality_score, tf.source_id,
          ROW_NUMBER() OVER (
            PARTITION BY f.id ORDER BY tf.quality_score DESC, t.id
          ) AS rn
@@ -304,6 +306,7 @@ ranked_files AS (
 versions AS (
   SELECT file_id, track_id, title, title_sort_key, artist_line, album_id,
          album_title, duration_ms, mbid_recording, track_no, disc_no,
+         path_track_no, path_disc_no,
          path, size, audio_json, quality_score, source_id,
          'meta:' || lekis_norm(title) || char(31)
                  || lekis_norm(artist_line) || char(31)
@@ -345,7 +348,12 @@ groups AS (
      AND COUNT(DISTINCT NULLIF(TRIM(mbid_recording), '')) <= 1
      AND (
        lekis_norm(COALESCE(MAX(album_title), '')) = ''
-       OR (COUNT(DISTINCT track_no) <= 1 AND COUNT(DISTINCT disc_no) <= 1)
+       OR (
+         COUNT(DISTINCT track_no) <= 1
+         AND COUNT(DISTINCT disc_no) <= 1
+         AND COUNT(DISTINCT path_track_no) <= 1
+         AND COUNT(DISTINCT path_disc_no) <= 1
+       )
      )
 )
 ";
@@ -2289,6 +2297,55 @@ mod tests {
         assert!(reread.contains(&"Disc1/02.mp3".to_string()));
         assert!(reread.contains(&"Disc2/01.ape".to_string()));
         assert!(reread.contains(&"Disc2/02.ape".to_string()));
+        Ok(())
+    }
+
+    /// Issue #31 follow-up: embedded titles can be identical while the numbered file names
+    /// clearly identify different album tracks, as in `03.99%` and `04.上弦の月`.
+    #[tokio::test]
+    async fn numbered_file_names_keep_same_title_album_tracks_separate() -> Result<()> {
+        let lib = temp_library("health-duplicates-numbered-paths")?;
+        let src = source(&lib).await?;
+        seed(
+            &lib,
+            src,
+            vec![
+                track(
+                    "Album/03.99% (インスト).mp3",
+                    "(インスト)",
+                    "游戏王",
+                    199_000,
+                    Codec::Mp3,
+                    44_100,
+                    None,
+                    Some(192),
+                    4_810_000,
+                ),
+                track(
+                    "Album/04.上弦の月 (インスト).mp3",
+                    "(インスト)",
+                    "游戏王",
+                    199_000,
+                    Codec::Mp3,
+                    44_100,
+                    None,
+                    Some(192),
+                    4_790_000,
+                ),
+            ],
+        )
+        .await?;
+
+        let rows = lib
+            .list_track_rows(TrackQuery {
+                sort: TrackSort::Title,
+                offset: 0,
+                limit: 10,
+            })
+            .await?;
+        assert_eq!(rows.len(), 2, "different numbered files must stay separate");
+        assert_eq!(lib.duplicate_group_count().await?, 0);
+        assert!(lib.duplicate_groups(0, 10).await?.is_empty());
         Ok(())
     }
 }

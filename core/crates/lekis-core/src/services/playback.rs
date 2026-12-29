@@ -1280,10 +1280,16 @@ impl PlaybackService {
                 )));
             }
             // 确保播放引擎可以通过 `vfs_access` 立即按 Range 读取该音源。
-            if s.vfs_get(source_id).is_none() {
+            let vfs = if let Some(vfs) = s.vfs_get(source_id) {
+                vfs
+            } else {
                 let vfs = s.open_vfs(&source)?;
-                s.vfs_put(source_id, vfs);
-            }
+                s.vfs_put(source_id, vfs.clone());
+                vfs
+            };
+            // Direct source playback can bypass Resolver::media_source, so install the
+            // concrete VFS in the playback registry before queuing the synthetic track.
+            lekis_playback::vfs_access::install(source_id, vfs);
 
             let mut valid_paths: Vec<lekis_vfs::VfsPath> = Vec::with_capacity(paths.len());
             let mut mapped_start: usize = 0;
@@ -1389,10 +1395,17 @@ impl PlaybackService {
                                 source.name
                             )));
                         }
-                        if s.vfs_get(sid).is_none() {
+                        let vfs = if let Some(vfs) = s.vfs_get(sid) {
+                            vfs
+                        } else {
                             let vfs = s.open_vfs(&source)?;
-                            s.vfs_put(sid, vfs);
-                        }
+                            s.vfs_put(sid, vfs.clone());
+                            vfs
+                        };
+                        // This path creates a synthetic ConnectMediaId and therefore does
+                        // not pass through Resolver::media_source, which normally installs
+                        // a VFS after reopening a stale connection.
+                        lekis_playback::vfs_access::install(sid, vfs);
                         let vfs_path = lekis_vfs::VfsPath::parse(&trimmed).ok_or_else(|| {
                             LekisError::invalid(format!("无效的音频文件路径：{trimmed}"))
                         })?;

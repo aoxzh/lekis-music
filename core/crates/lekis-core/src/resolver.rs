@@ -1150,6 +1150,77 @@ mod tests {
         Ok(())
     }
 
+    /// Issue #31：重复曲目页生成的本机合成曲目必须能按精确路径解析并打开解码器。
+    #[tokio::test]
+    async fn synthetic_vfs_copy_resolves_and_opens_exact_path() -> Result<()> {
+        let root = std::env::temp_dir().join(format!(
+            "lekis-resolver-copy-{}-{}",
+            std::process::id(),
+            lekis_types::now_ms()
+        ));
+        std::fs::create_dir_all(&root)?;
+        let wav_path = root.join("04.wav");
+        let samples = vec![0i16; 4_410];
+        let data_bytes = (samples.len() * 2) as u32;
+        let mut wav = Vec::with_capacity(44 + data_bytes as usize);
+        wav.extend_from_slice(b"RIFF");
+        wav.extend_from_slice(&(36 + data_bytes).to_le_bytes());
+        wav.extend_from_slice(b"WAVEfmt ");
+        wav.extend_from_slice(&16u32.to_le_bytes());
+        wav.extend_from_slice(&1u16.to_le_bytes());
+        wav.extend_from_slice(&1u16.to_le_bytes());
+        wav.extend_from_slice(&44_100u32.to_le_bytes());
+        wav.extend_from_slice(&(44_100u32 * 2).to_le_bytes());
+        wav.extend_from_slice(&2u16.to_le_bytes());
+        wav.extend_from_slice(&16u16.to_le_bytes());
+        wav.extend_from_slice(b"data");
+        wav.extend_from_slice(&data_bytes.to_le_bytes());
+        for sample in samples {
+            wav.extend_from_slice(&sample.to_le_bytes());
+        }
+        std::fs::write(&wav_path, wav)?;
+
+        let library = Library::open(&root.join("library.sqlite"))?;
+        let resolver = Resolver::new(
+            library,
+            Arc::new(SourceHealth::new()),
+            Arc::new(MemoryCredentialStore::default()),
+        );
+        let source_id = SourceId(424_248);
+        lekis_playback::vfs_access::install(source_id, Arc::new(LocalVfs::new(&root)?));
+        let synthetic_id = resolver
+            .connect()
+            .insert(crate::connect::media::RemoteMedia {
+                location: crate::connect::media::RemoteLocation::Vfs {
+                    source_id,
+                    path: "04.wav".into(),
+                },
+                via: crate::connect::protocol::MediaVia::SameSource,
+                track: crate::connect::protocol::TrackRef {
+                    title: "Exact copy".into(),
+                    duration_ms: 100,
+                    ..Default::default()
+                },
+            });
+
+        let media = resolver.resolve(synthetic_id).await?;
+        assert!(matches!(
+            &media.location,
+            MediaLocation::Vfs { source_id: id, path } if *id == source_id && path == "04.wav"
+        ));
+        let handle = tokio::runtime::Handle::current();
+        let opened = std::thread::spawn(move || {
+            lekis_playback::decode::open_decoder(&media, &handle).is_ok()
+        })
+        .join()
+        .map_err(|_| LekisError::internal("decoder test thread panicked"))?;
+        assert!(opened, "synthetic VFS copy must reach the decoder");
+
+        lekis_playback::vfs_access::uninstall(source_id);
+        let _ = std::fs::remove_dir_all(&root);
+        Ok(())
+    }
+
     /// ReplayGain 必须真的进入 `MediaSource.gain_db`，而不是只停留在设置解析层。
     #[tokio::test]
     async fn media_source_carries_the_selected_replaygain() -> Result<()> {

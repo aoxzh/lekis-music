@@ -150,9 +150,9 @@ pub fn open_decoder(media: &MediaSource, handle: &Handle) -> Result<Box<dyn Deco
                 return Err(LekisError::invalid(format!("invalid vfs path: {path}")));
             };
             let ext = vfs_path.extension().map(|e| e.to_ascii_lowercase());
-            let len = match handle
-                .block_on(tokio::time::timeout(VFS_STAT_TIMEOUT, vfs.stat(&vfs_path)))
-            {
+            let len = match handle.block_on(async {
+                tokio::time::timeout(VFS_STAT_TIMEOUT, vfs.stat(&vfs_path)).await
+            }) {
                 Ok(Ok(meta)) => Some(meta.size),
                 Ok(Err(e)) => {
                     tracing::debug!(

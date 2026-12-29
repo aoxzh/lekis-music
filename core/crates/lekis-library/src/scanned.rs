@@ -1568,7 +1568,7 @@ fn upsert_one(
         .db()?;
 
     // Issue #31：没有 MBID 时，若元数据哈希与已关联其它文件的另一首明显不同曲目撞车
-    // （如同一专辑不同曲号/碟号，或同目录不同文件名主干的 0 时长兜底文件），
+    // （如同一专辑不同曲号/碟号，或同目录不同文件名曲号的兜底文件），
     // 按 (source_id, path) 消歧生成独立 UID，避免把不同歌曲折叠成同一条 track_id。
     if t.mbid_recording.is_none() && !t.title.trim().is_empty() {
         if let Some(existing_id) = existing_track_id {
@@ -1772,10 +1772,45 @@ fn path_dir_and_stem(path: &str) -> (&str, String) {
     (dir, stem)
 }
 
+fn path_dir_and_numbers(path: &str) -> (&str, Option<(Option<u32>, u32)>) {
+    let norm = path.trim_matches('/');
+    let (dir, name) = match norm.rsplit_once('/') {
+        Some((d, n)) => (d, n),
+        None => ("", norm),
+    };
+    let stem = name.rsplit_once('.').map(|(s, _)| s).unwrap_or(name).trim();
+    (dir, leading_path_numbers(stem))
+}
+
+fn leading_path_numbers(value: &str) -> Option<(Option<u32>, u32)> {
+    let end = value
+        .char_indices()
+        .take_while(|(_, c)| c.is_ascii_digit())
+        .last()
+        .map(|(idx, c)| idx + c.len_utf8())?;
+    let first = value[..end].parse().ok()?;
+    let rest = value[end..].trim_start();
+    let has_disc_separator = rest.starts_with(['-', '_']);
+    let after_separator = rest.trim_start_matches(['.', ' ', '-', '_']);
+    if has_disc_separator {
+        if let Some((second_end, _)) = after_separator
+            .char_indices()
+            .take_while(|(_, c)| c.is_ascii_digit())
+            .last()
+            .map(|(idx, c)| (idx + c.len_utf8(), c))
+        {
+            if let Ok(track) = after_separator[..second_end].parse() {
+                return Some((Some(first), track));
+            }
+        }
+    }
+    Some((None, first))
+}
+
 /// 当两条没有 MBID 的文件算出了相同的元数据 `TrackUid` 时，判断是否属于明显不同的曲目：
 /// 1. 同一专辑下 `track_no` 或 `disc_no` 均已知且互不相同；
-/// 2. 任一方时长为 0 且双方位于同一音源的同一目录、文件名主干不同
-///    （例如 `album/01.mp3` 与 `album/02.mp3`，而非同名不同扩展的 `album/01.flac` 与 `album/01.mp3`）。
+/// 2. 同一音源、同一目录下的文件名带有互不相同的曲号或碟号；
+/// 3. 任一方时长为 0 且同一目录下的文件名主干不同（旧版兜底行）。
 fn uid_collides_with_distinct_track(
     tx: &Transaction<'_>,
     existing_track_id: i64,
@@ -1826,6 +1861,51 @@ fn uid_collides_with_distinct_track(
         if let (Some(a), Some(b)) = (existing_disc_no, t.disc_no) {
             if a != b {
                 return Ok(true);
+            }
+        }
+
+        // 文件路径交换时，当前文件的标签可能暂时属于另一首歌。例如 000.flac 与
+        // 501.flac 互换后，标签标题会从 TrackA 变成 TrackB，此时文件名曲号只是
+        // 扫描顺序中的临时信息，不能据此生成新的 UID。新文件没有旧标题，或者旧
+        // 标题和当前标题一致时，文件名曲号才可用于识别同专辑同标题的不同曲目。
+        let old_titles: Vec<String> = {
+            let mut stmt = tx
+                .prepare_cached(
+                    "SELECT t.title
+                       FROM track_file tf
+                       JOIN track t ON t.id = tf.track_id
+                      WHERE tf.file_id = ?1",
+                )
+                .db()?;
+            let rows = stmt
+                .query_map(params![current_file_id], |r| r.get::<_, String>(0))
+                .db()?;
+            rows.collect::<rusqlite::Result<Vec<_>>>().db()?
+        };
+        let path_numbers_are_stable = old_titles.is_empty()
+            || old_titles
+                .iter()
+                .any(|old_title| norm_key(old_title) == norm_key(&t.title));
+
+        if path_numbers_are_stable {
+            let (cur_dir, cur_numbers) = path_dir_and_numbers(&f.path);
+            if let Some((cur_disc, cur_track)) = cur_numbers {
+                for (other_src, other_path) in &other_files {
+                    if *other_src != f.source_id.0 || other_path.is_empty() {
+                        continue;
+                    }
+                    let (other_dir, Some((other_disc, other_track))) =
+                        path_dir_and_numbers(other_path)
+                    else {
+                        continue;
+                    };
+                    if cur_dir == other_dir
+                        && (cur_track != other_track
+                            || cur_disc.zip(other_disc).is_some_and(|(a, b)| a != b))
+                    {
+                        return Ok(true);
+                    }
+                }
             }
         }
     }
@@ -1899,6 +1979,26 @@ mod tests {
                 ..Default::default()
             },
         }
+    }
+
+    #[test]
+    fn parses_track_numbers_from_file_names_without_confusing_same_track_copies() {
+        assert_eq!(
+            path_dir_and_numbers("Album/03.99%.mp3"),
+            ("Album", Some((None, 3)))
+        );
+        assert_eq!(
+            path_dir_and_numbers("Album/1-02.flac"),
+            ("Album", Some((Some(1), 2)))
+        );
+        assert_eq!(
+            path_dir_and_numbers("Album/01 - 02.ape"),
+            ("Album", Some((Some(1), 2)))
+        );
+        assert_eq!(
+            path_dir_and_numbers("Album/03.flac"),
+            path_dir_and_numbers("Album/03.mp3")
+        );
     }
 
     #[tokio::test]
