@@ -24,14 +24,20 @@
 //!
 //! [`MediaLocation::Url`]: crate::MediaLocation::Url
 
+use bytes::Bytes;
 use lekis_types::{ErrorCode, LekisError, Result};
-use reqwest::header::{CONTENT_LENGTH, CONTENT_RANGE, CONTENT_TYPE, RANGE};
+use reqwest::header::{ACCEPT_RANGES, CONTENT_LENGTH, CONTENT_RANGE, CONTENT_TYPE, RANGE};
 use reqwest::{Method, StatusCode};
 use std::collections::VecDeque;
+use std::future::Future;
 use std::io::{Error as IoError, ErrorKind, Read, Seek, SeekFrom};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, SyncSender};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
+use tokio::runtime::Handle;
+use tokio::sync::oneshot;
+use tokio::task::AbortHandle;
 
 /// 一块的大小：一次 Range 请求拉 256 KiB。
 const CHUNK_BYTES: u64 = 256 * 1024;
@@ -47,6 +53,9 @@ const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// 单次分段/探测请求的超时，以及流式读取单次读块的空闲超时。
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
+
+/// 协作式取消轮询间隔。
+const CANCEL_POLL_INTERVAL: Duration = Duration::from_millis(25);
 
 /// 剥离 URL 里的查询串与片段，避免将 OpenSubsonic 等鉴权参数写入日志或错误信息。
 fn redact_url(url: &str) -> &str {
@@ -71,14 +80,198 @@ const HEADER_VALIDATE_BYTES: usize = 512;
 struct PrefetchOutput {
     start: u64,
     requests: u64,
-    result: Result<Vec<u8>>,
+    result: std::io::Result<Vec<u8>>,
 }
 
-/// 后台非阻塞预取工作线程状态（包在 `Mutex` 里使 `HttpRangeSource` 保持 `Send + Sync`）。
+/// 后台非阻塞预取工作线程状态（legacy blocking 客户端路径使用）。
 struct PrefetchWorker {
     cmd_tx: SyncSender<u64>,
     res_rx: Receiver<PrefetchOutput>,
     in_flight: Option<u64>,
+}
+
+/// 异步后台预取任务槽（tokio 运行时路径使用，Drop/超时时可立即 abort）。
+struct AsyncInFlightPrefetch {
+    start: u64,
+    rx: oneshot::Receiver<PrefetchOutput>,
+    abort: AbortHandle,
+}
+
+/// 底层 HTTP 传输后端：默认走异步 `reqwest::Client`（具备真实 `read_timeout` 与协作取消），
+/// 兼容保留 `with_client(reqwest::blocking::Client)` 入口。
+enum HttpClientBackend {
+    Async {
+        client: reqwest::Client,
+        handle: Handle,
+        read_timeout: Duration,
+        cancel: Option<Arc<AtomicBool>>,
+    },
+    Blocking {
+        client: reqwest::blocking::Client,
+    },
+}
+
+/// 在给定 tokio 运行时上以有界超时 + 可选协作取消执行异步 HTTP I/O。
+fn block_on_http_io<F, T>(
+    handle: &Handle,
+    timeout: Duration,
+    cancel: Option<&Arc<AtomicBool>>,
+    fut: F,
+) -> std::io::Result<T>
+where
+    F: Future<Output = T>,
+{
+    if cancel.is_some_and(|flag| flag.load(Ordering::Acquire)) {
+        return Err(IoError::new(ErrorKind::Interrupted, "http read cancelled"));
+    }
+    let cancel = cancel.cloned();
+    handle.block_on(async move {
+        let fut = tokio::time::timeout(timeout, fut);
+        let Some(cancel) = cancel else {
+            return fut.await.map_err(|_| {
+                IoError::new(
+                    ErrorKind::TimedOut,
+                    format!("http read timed out after {timeout:?}"),
+                )
+            });
+        };
+        tokio::pin!(fut);
+        loop {
+            tokio::select! {
+                res = &mut fut => {
+                    return res.map_err(|_| {
+                        IoError::new(
+                            ErrorKind::TimedOut,
+                            format!("http read timed out after {timeout:?}"),
+                        )
+                    });
+                }
+                _ = tokio::time::sleep(CANCEL_POLL_INTERVAL) => {
+                    if cancel.load(Ordering::Acquire) {
+                        return Err(IoError::new(
+                            ErrorKind::Interrupted,
+                            "http read cancelled",
+                        ));
+                    }
+                }
+            }
+        }
+    })
+}
+
+/// 将异步 `reqwest::Response` 适配为具备逐块空闲超时与协作取消的同步 `Read + Send + Sync`。
+struct AsyncResponseReader {
+    handle: Handle,
+    /// `Mutex` 保证 `Sync`；`Read::read(&mut self)` 通过 `get_mut()` 零锁开销访问。
+    response: Mutex<reqwest::Response>,
+    buffered: Bytes,
+    read_timeout: Duration,
+    cancel: Option<Arc<AtomicBool>>,
+    safe_url: String,
+}
+
+impl Read for AsyncResponseReader {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        if buf.is_empty() {
+            return Ok(0);
+        }
+        if self
+            .cancel
+            .as_ref()
+            .is_some_and(|flag| flag.load(Ordering::Acquire))
+        {
+            return Err(IoError::new(
+                ErrorKind::Interrupted,
+                format!("stream read cancelled for {}", self.safe_url),
+            ));
+        }
+        if !self.buffered.is_empty() {
+            let n = buf.len().min(self.buffered.len());
+            let head = self.buffered.split_to(n);
+            buf[..n].copy_from_slice(&head);
+            return Ok(n);
+        }
+        let resp = self.response.get_mut().unwrap_or_else(|p| p.into_inner());
+        loop {
+            let chunk_res = block_on_http_io(
+                &self.handle,
+                self.read_timeout,
+                self.cancel.as_ref(),
+                async { resp.chunk().await },
+            )?;
+            match chunk_res {
+                Ok(Some(mut chunk)) => {
+                    if chunk.is_empty() {
+                        continue;
+                    }
+                    let n = buf.len().min(chunk.len());
+                    let head = chunk.split_to(n);
+                    buf[..n].copy_from_slice(&head);
+                    if !chunk.is_empty() {
+                        self.buffered = chunk;
+                    }
+                    return Ok(n);
+                }
+                Ok(None) => return Ok(0),
+                Err(e) => {
+                    let kind = if e.is_timeout() {
+                        ErrorKind::TimedOut
+                    } else {
+                        ErrorKind::Other
+                    };
+                    return Err(IoError::new(
+                        kind,
+                        format!(
+                            "cannot read stream of {}: {}",
+                            self.safe_url,
+                            e.without_url()
+                        ),
+                    ));
+                }
+            }
+        }
+    }
+}
+
+/// 全局复用的异步 HTTP 客户端连接池，带真实 `read_timeout(REQUEST_TIMEOUT)` 逐读空闲超时，
+/// 既保证长电台/实时转码流不会因总时长被掐断，又能避免死链永久阻塞解码线程。
+pub fn shared_async_client() -> Result<reqwest::Client> {
+    static CLIENT: OnceLock<std::result::Result<reqwest::Client, String>> = OnceLock::new();
+    match CLIENT.get_or_init(|| {
+        reqwest::Client::builder()
+            .connect_timeout(CONNECT_TIMEOUT)
+            .read_timeout(REQUEST_TIMEOUT)
+            .tcp_keepalive(REQUEST_TIMEOUT)
+            .pool_max_idle_per_host(4)
+            .user_agent(USER_AGENT)
+            .build()
+            .map_err(|e| e.to_string())
+    }) {
+        Ok(client) => Ok(client.clone()),
+        Err(msg) => Err(LekisError::new(
+            ErrorCode::Network,
+            format!("cannot build async http client: {msg}"),
+        )),
+    }
+}
+
+/// 当调用方使用 `HttpRangeSource::new` 未传入 tokio `Handle` 时复用的轻量级 1 线程运行时。
+fn shared_http_runtime_handle() -> Result<Handle> {
+    static RT: OnceLock<std::result::Result<tokio::runtime::Runtime, String>> = OnceLock::new();
+    match RT.get_or_init(|| {
+        tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(1)
+            .thread_name("lekis-http-io")
+            .enable_all()
+            .build()
+            .map_err(|e| e.to_string())
+    }) {
+        Ok(rt) => Ok(rt.handle().clone()),
+        Err(msg) => Err(LekisError::new(
+            ErrorCode::Network,
+            format!("cannot start http io runtime: {msg}"),
+        )),
+    }
 }
 
 /// 全局复用的 blocking HTTP 客户端连接池，避免每次打开流重建 TLS 会话与 TCP 连接池。
@@ -106,14 +299,109 @@ pub fn shared_blocking_client() -> Result<reqwest::blocking::Client> {
     }
 }
 
-/// 静态 Range 请求发送器（供前台读与后台预取线程复用）。
+/// 异步 Range 分块请求发送器（带逐请求与响应体读超时）。
+async fn fetch_chunk_async(
+    client: &reqwest::Client,
+    url: &str,
+    headers: &[(String, String)],
+    total_len: u64,
+    start: u64,
+    read_timeout: Duration,
+) -> (std::io::Result<Vec<u8>>, u64) {
+    let safe_url = redact_url(url).to_string();
+    let end = (start + CHUNK_BYTES - 1).min(total_len.saturating_sub(1));
+    let range = format!("bytes={start}-{end}");
+    let build = || {
+        let mut req = client.request(Method::GET, url).timeout(read_timeout);
+        req = req.header(RANGE, range.as_str());
+        for (name, value) in headers {
+            req = req.header(name.as_str(), value.as_str());
+        }
+        req
+    };
+
+    let mut attempts = 1u64;
+    let first = build().send().await;
+    let resp = if first.as_ref().err().is_some_and(|error| {
+        error.is_request() && !error.is_connect() && !error.is_timeout() && !error.is_builder()
+    }) {
+        attempts += 1;
+        build().send().await
+    } else {
+        first
+    };
+
+    let resp = match resp {
+        Ok(r) => r,
+        Err(e) => {
+            let kind = if e.is_timeout() {
+                ErrorKind::TimedOut
+            } else {
+                ErrorKind::Other
+            };
+            return (
+                Err(IoError::new(
+                    kind,
+                    format!("GET {safe_url}: {}", e.without_url()),
+                )),
+                attempts,
+            );
+        }
+    };
+    let status = resp.status();
+    if status == StatusCode::PARTIAL_CONTENT {
+        match resp.bytes().await {
+            Ok(data) if data.is_empty() => (
+                Err(to_io(LekisError::new(
+                    ErrorCode::Decode,
+                    format!("range {range} of {safe_url} returned no data"),
+                ))),
+                attempts,
+            ),
+            Ok(data) => {
+                if start == 0 {
+                    if let Err(err) = validate_audio_payload_prefix(&data) {
+                        return (Err(to_io(err)), attempts);
+                    }
+                }
+                (Ok(data.to_vec()), attempts)
+            }
+            Err(e) => {
+                let kind = if e.is_timeout() {
+                    ErrorKind::TimedOut
+                } else {
+                    ErrorKind::Other
+                };
+                (
+                    Err(IoError::new(
+                        kind,
+                        format!("cannot read body of {safe_url}: {}", e.without_url()),
+                    )),
+                    attempts,
+                )
+            }
+        }
+    } else if status == StatusCode::OK {
+        (
+            Err(to_io(LekisError::new(
+                ErrorCode::Decode,
+                format!("{safe_url} ignored Range {range}, cannot stream it as a seekable source"),
+            ))),
+            attempts,
+        )
+    } else {
+        (Err(to_io(map_status(status, &safe_url))), attempts)
+    }
+}
+
+/// 静态 Range 请求发送器（供 legacy blocking 前台读与后台预取线程复用）。
 fn fetch_chunk_with_client(
     client: &reqwest::blocking::Client,
     url: &str,
     headers: &[(String, String)],
     total_len: u64,
     start: u64,
-) -> (Result<Vec<u8>>, u64) {
+) -> (std::io::Result<Vec<u8>>, u64) {
     let safe_url = redact_url(url).to_string();
     let end = (start + CHUNK_BYTES - 1).min(total_len.saturating_sub(1));
     let range = format!("bytes={start}-{end}");
@@ -140,9 +428,14 @@ fn fetch_chunk_with_client(
     let resp = match resp {
         Ok(r) => r,
         Err(e) => {
+            let kind = if e.is_timeout() {
+                ErrorKind::TimedOut
+            } else {
+                ErrorKind::Other
+            };
             return (
-                Err(LekisError::new(
-                    ErrorCode::Network,
+                Err(IoError::new(
+                    kind,
                     format!("GET {safe_url}: {}", e.without_url()),
                 )),
                 attempts,
@@ -153,47 +446,64 @@ fn fetch_chunk_with_client(
     if status == StatusCode::PARTIAL_CONTENT {
         match resp.bytes() {
             Ok(data) if data.is_empty() => (
-                Err(LekisError::new(
+                Err(to_io(LekisError::new(
                     ErrorCode::Decode,
                     format!("range {range} of {safe_url} returned no data"),
-                )),
+                ))),
                 attempts,
             ),
             Ok(data) => {
                 if start == 0 {
                     if let Err(err) = validate_audio_payload_prefix(&data) {
-                        return (Err(err), attempts);
+                        return (Err(to_io(err)), attempts);
                     }
                 }
                 (Ok(data.to_vec()), attempts)
             }
-            Err(e) => (
-                Err(LekisError::new(
-                    ErrorCode::Network,
-                    format!("cannot read body of {safe_url}: {}", e.without_url()),
-                )),
-                attempts,
-            ),
+            Err(e) => {
+                let kind = if e.is_timeout() {
+                    ErrorKind::TimedOut
+                } else {
+                    ErrorKind::Other
+                };
+                (
+                    Err(IoError::new(
+                        kind,
+                        format!("cannot read body of {safe_url}: {}", e.without_url()),
+                    )),
+                    attempts,
+                )
+            }
         }
     } else if status == StatusCode::OK {
         (
-            Err(LekisError::new(
+            Err(to_io(LekisError::new(
                 ErrorCode::Decode,
                 format!("{safe_url} ignored Range {range}, cannot stream it as a seekable source"),
-            )),
+            ))),
             attempts,
         )
     } else {
-        (Err(map_status(status, &safe_url)), attempts)
+        (Err(to_io(map_status(status, &safe_url))), attempts)
     }
+}
+
+/// 判断响应头是否明确宣告 `Accept-Ranges: bytes`（RFC 9110 §14.3）。
+fn accepts_byte_ranges(headers: &reqwest::header::HeaderMap) -> bool {
+    headers
+        .get_all(ACCEPT_RANGES)
+        .iter()
+        .filter_map(|v| v.to_str().ok())
+        .flat_map(|v| v.split(','))
+        .any(|token| token.trim().eq_ignore_ascii_case("bytes"))
 }
 
 /// 通过 HTTP Range 分块读取的 symphonia 媒体源。
 ///
 /// 构造时就会做一次长度探测（可能需要一次网络往返）。之后 `read` 只在必要时发
-/// Range 请求，`seek` 只改游标不发请求；接近块尾时在独立后台线程非阻塞预取下一块。
+/// Range 请求，`seek` 只改游标不发请求；接近块尾时非阻塞预取下一块。
 pub struct HttpRangeSource {
-    client: reqwest::blocking::Client,
+    backend: HttpClientBackend,
     url: String,
     headers: Vec<(String, String)>,
     /// 当前读位置。
@@ -202,8 +512,10 @@ pub struct HttpRangeSource {
     len: Option<u64>,
     /// 块缓存（最多 [`MAX_CACHED_CHUNKS`] 块，先进先出淘汰）。
     chunks: VecDeque<CachedChunk>,
-    /// 非阻塞后台预取工作线程（按需延迟启动）。
+    /// 非阻塞后台预取工作线程（legacy blocking 客户端路径按需启动）。
     prefetch: Arc<Mutex<Option<PrefetchWorker>>>,
+    /// 非阻塞后台预取任务（异步客户端路径，Drop / 超时时可立即 abort）。
+    async_prefetch: Mutex<Option<AsyncInFlightPrefetch>>,
     /// 不可 seek 时的流式响应体。
     stream: Option<Box<dyn Read + Send + Sync>>,
     /// 跨多次短读累积的流开头字节（用于 HTML/XML/JSON 错误页检测）。
@@ -218,19 +530,73 @@ pub struct HttpRangeSource {
     requests: u64,
 }
 
+impl Drop for HttpRangeSource {
+    fn drop(&mut self) {
+        if let Ok(mut guard) = self.async_prefetch.lock() {
+            if let Some(slot) = guard.take() {
+                slot.abort.abort();
+            }
+        }
+    }
+}
+
 impl HttpRangeSource {
-    /// 打开一个 HTTP(S) 地址（复用共享的 blocking 连接池）。
+    /// 打开一个 HTTP(S) 地址（默认复用具备逐读空闲超时的异步连接池）。
     ///
     /// `headers` 会附加到每一个请求上。长度探测失败意味着流不可 seek，但**不算错误**——
     /// 网络电台就是这样，照样能顺序播放。
     ///
-    /// **只能在非 tokio worker 线程上调用**（内部用 blocking 客户端）。
+    /// **只能在非 tokio worker 线程上调用**。
     pub fn new(url: impl Into<String>, headers: Vec<(String, String)>) -> Result<Self> {
-        let client = shared_blocking_client()?;
-        Self::with_client(client, url, headers)
+        let handle = shared_http_runtime_handle()?;
+        Self::new_with_handle(url, headers, handle)
     }
 
-    /// 用一个已经配置好的客户端打开地址（代理、证书、测试里的 `no_proxy` 等）。
+    /// 复用宿主 tokio 运行时句柄打开一个 HTTP(S) 地址（带逐块空闲超时）。
+    pub fn new_with_handle(
+        url: impl Into<String>,
+        headers: Vec<(String, String)>,
+        handle: Handle,
+    ) -> Result<Self> {
+        let client = shared_async_client()?;
+        Self::with_async_options(client, handle, url, headers, REQUEST_TIMEOUT, None)
+    }
+
+    /// 用自定义异步 `reqwest::Client`、超时与可选协作取消标志打开地址（测试与高级控制用）。
+    pub fn with_async_options(
+        client: reqwest::Client,
+        handle: Handle,
+        url: impl Into<String>,
+        headers: Vec<(String, String)>,
+        read_timeout: Duration,
+        cancel: Option<Arc<AtomicBool>>,
+    ) -> Result<Self> {
+        let mut source = Self {
+            backend: HttpClientBackend::Async {
+                client,
+                handle,
+                read_timeout: read_timeout.max(Duration::from_millis(1)),
+                cancel,
+            },
+            url: url.into(),
+            headers,
+            pos: 0,
+            len: None,
+            chunks: VecDeque::new(),
+            prefetch: Arc::new(Mutex::new(None)),
+            async_prefetch: Mutex::new(None),
+            stream: None,
+            header_prefix: Vec::new(),
+            header_validated: false,
+            content_type: None,
+            bytes_read: 0,
+            requests: 0,
+        };
+        source.len = source.probe_len()?;
+        Ok(source)
+    }
+
+    /// 用一个已经配置好的 blocking 客户端打开地址（兼容旧入口与代理/证书测试）。
     pub fn with_client(
         client: reqwest::blocking::Client,
         url: impl Into<String>,
@@ -238,13 +604,14 @@ impl HttpRangeSource {
     ) -> Result<Self> {
         let url = url.into();
         let mut source = Self {
-            client,
+            backend: HttpClientBackend::Blocking { client },
             url,
             headers,
             pos: 0,
             len: None,
             chunks: VecDeque::new(),
             prefetch: Arc::new(Mutex::new(None)),
+            async_prefetch: Mutex::new(None),
             stream: None,
             header_prefix: Vec::new(),
             header_validated: false,
@@ -288,45 +655,156 @@ impl HttpRangeSource {
     /// - 鉴权失败 / 404 / 网络不通 → `Err`，这种源根本没救，早点报错。
     fn probe_len(&mut self) -> Result<Option<u64>> {
         let safe_url = redact_url(&self.url).to_string();
-        match self.send(Method::HEAD, None, Some(REQUEST_TIMEOUT)) {
+        match &self.backend {
+            HttpClientBackend::Async { .. } => self.probe_len_async(&safe_url),
+            HttpClientBackend::Blocking { .. } => self.probe_len_blocking(&safe_url),
+        }
+    }
+
+    fn inspect_head_response(
+        &mut self,
+        status: StatusCode,
+        headers: &reqwest::header::HeaderMap,
+        safe_url: &str,
+    ) -> Result<Option<u64>> {
+        if status.is_success() {
+            if let Some(ct) = normalized_content_type(headers) {
+                if is_non_audio_content_type(&ct) {
+                    return Err(LekisError::new(
+                        ErrorCode::Decode,
+                        format!("server returned non-audio content-type '{ct}'"),
+                    ));
+                }
+                self.content_type = Some(ct);
+            }
+            if header_u64(headers, CONTENT_LENGTH) == Some(0) {
+                return Err(LekisError::new(
+                    ErrorCode::Decode,
+                    "server returned empty audio response (content-length: 0)",
+                ));
+            }
+            // 按 RFC 9110 §14.3，仅当服务端显式声明 `Accept-Ranges: bytes` 时才直接信任
+            // HEAD 的 `Content-Length` 作为可 seek 长度；否则继续走 `GET Range: bytes=0-0`
+            // 探测（若服务端无视 Range 返回 200 OK，可直接复用该流顺序播放而非硬失败）。
+            if accepts_byte_ranges(headers) {
+                if let Some(len) = header_u64(headers, CONTENT_LENGTH).filter(|&n| n > 0) {
+                    return Ok(Some(len));
+                }
+            }
+        } else {
+            // 有些服务器（CDN、签名直链）不允许 HEAD：别当错误，改用 Range 探测。
+            tracing::debug!(
+                target: "playback::decode",
+                url = %safe_url,
+                %status,
+                "http HEAD rejected, probing length with a ranged GET"
+            );
+        }
+        Ok(None)
+    }
+
+    fn probe_len_async(&mut self, safe_url: &str) -> Result<Option<u64>> {
+        match self.send_async(Method::HEAD, None) {
             Ok(resp) => {
-                let status = resp.status();
-                if status.is_success() {
-                    if let Some(ct) = normalized_content_type(resp.headers()) {
-                        if is_non_audio_content_type(&ct) {
-                            return Err(LekisError::new(
-                                ErrorCode::Decode,
-                                format!("server returned non-audio content-type '{ct}'"),
-                            ));
-                        }
-                        self.content_type = Some(ct);
-                    }
-                    if header_u64(resp.headers(), CONTENT_LENGTH) == Some(0) {
-                        return Err(LekisError::new(
-                            ErrorCode::Decode,
-                            "server returned empty audio response (content-length: 0)",
-                        ));
-                    }
-                    let ranges_disabled = resp
-                        .headers()
-                        .get(reqwest::header::ACCEPT_RANGES)
-                        .and_then(|v| v.to_str().ok())
-                        .is_some_and(|v| v.trim().eq_ignore_ascii_case("none"));
-                    if !ranges_disabled {
-                        if let Some(len) =
-                            header_u64(resp.headers(), CONTENT_LENGTH).filter(|&n| n > 0)
-                        {
-                            return Ok(Some(len));
-                        }
-                    }
-                } else {
-                    // 有些服务器（CDN、签名直链）不允许 HEAD：别当错误，改用 Range 探测。
-                    tracing::debug!(
-                        target: "playback::decode",
-                        url = %safe_url,
-                        %status,
-                        "http HEAD rejected, probing length with a ranged GET"
-                    );
+                if let Some(len) =
+                    self.inspect_head_response(resp.status(), resp.headers(), safe_url)?
+                {
+                    return Ok(Some(len));
+                }
+            }
+            Err(SendAsyncError::Cancelled) => {
+                return Err(LekisError::new(
+                    ErrorCode::Network,
+                    format!("HEAD {safe_url} cancelled"),
+                ));
+            }
+            Err(SendAsyncError::TimedOut(timeout)) => {
+                tracing::debug!(
+                    target: "playback::decode",
+                    url = %safe_url,
+                    timeout = ?timeout,
+                    "http HEAD timed out, probing length with a ranged GET"
+                );
+            }
+            Err(SendAsyncError::Reqwest(e)) => {
+                if is_fatal_request_error(&e) {
+                    return Err(LekisError::new(
+                        ErrorCode::Network,
+                        format!("GET {safe_url}: {}", e.without_url()),
+                    ));
+                }
+                tracing::debug!(
+                    target: "playback::decode",
+                    url = %safe_url,
+                    error = %e.without_url(),
+                    "http HEAD failed, probing length with a ranged GET"
+                );
+            }
+        }
+
+        let resp = self
+            .send_async(Method::GET, Some("bytes=0-0"))
+            .map_err(|e| e.into_lekis_error("GET", safe_url))?;
+        let status = resp.status();
+        if status.is_success() {
+            if let Some(ct) = normalized_content_type(resp.headers()) {
+                if is_non_audio_content_type(&ct) {
+                    return Err(LekisError::new(
+                        ErrorCode::Decode,
+                        format!("server returned non-audio content-type '{ct}'"),
+                    ));
+                }
+                self.content_type = Some(ct);
+            }
+        }
+        if status == StatusCode::PARTIAL_CONTENT {
+            return Ok(content_range_total(resp.headers()).filter(|&n| n > 0));
+        }
+        if is_fatal_status(status) {
+            return Err(map_status(status, safe_url));
+        }
+        if status == StatusCode::OK {
+            tracing::debug!(
+                target: "playback::decode",
+                url = %safe_url,
+                content_type = ?self.content_type,
+                "server returned 200 for probe range; reusing async response as non-seekable stream"
+            );
+            let HttpClientBackend::Async {
+                handle,
+                read_timeout,
+                cancel,
+                ..
+            } = &self.backend
+            else {
+                unreachable!("probe_len_async only called on Async backend");
+            };
+            self.stream = Some(Box::new(AsyncResponseReader {
+                handle: handle.clone(),
+                response: Mutex::new(resp),
+                buffered: Bytes::new(),
+                read_timeout: *read_timeout,
+                cancel: cancel.clone(),
+                safe_url: safe_url.to_string(),
+            }));
+            return Ok(None);
+        }
+        tracing::debug!(
+            target: "playback::decode",
+            url = %safe_url,
+            %status,
+            "server did not honour the probe range, treating stream as non-seekable"
+        );
+        Ok(None)
+    }
+
+    fn probe_len_blocking(&mut self, safe_url: &str) -> Result<Option<u64>> {
+        match self.send_blocking(Method::HEAD, None, Some(REQUEST_TIMEOUT)) {
+            Ok(resp) => {
+                if let Some(len) =
+                    self.inspect_head_response(resp.status(), resp.headers(), safe_url)?
+                {
+                    return Ok(Some(len));
                 }
             }
             Err(e) => {
@@ -348,7 +826,7 @@ impl HttpRangeSource {
         // 不给此次 GET 设总时长 timeout：若服务器返回 200 OK（如实时转码流/电台），
         // 响应体会直接复用到 self.stream 持续播放整首歌。
         let resp = self
-            .send(Method::GET, Some("bytes=0-0".to_string()), None)
+            .send_blocking(Method::GET, Some("bytes=0-0".to_string()), None)
             .map_err(|e| {
                 LekisError::new(
                     ErrorCode::Network,
@@ -371,7 +849,7 @@ impl HttpRangeSource {
             return Ok(content_range_total(resp.headers()).filter(|&n| n > 0));
         }
         if is_fatal_status(status) {
-            return Err(map_status(status, &safe_url));
+            return Err(map_status(status, safe_url));
         }
         // 服务器忽略了 Range 直接返回 200 OK（例如 Jellyfin/Plex 实时转码流或网络电台）：
         // 直接复用这条响应体顺序读取，避免再发一次 GET 导致服务端重复拉起 FFmpeg 转码。
@@ -395,8 +873,65 @@ impl HttpRangeSource {
         Ok(None)
     }
 
-    /// 发一个请求，带上固定的 header 组。`range` 是 `Range` 头的值。
-    fn send(
+    fn send_async(
+        &mut self,
+        method: Method,
+        range: Option<&str>,
+    ) -> std::result::Result<reqwest::Response, SendAsyncError> {
+        let HttpClientBackend::Async {
+            client,
+            handle,
+            read_timeout,
+            cancel,
+        } = &self.backend
+        else {
+            unreachable!("send_async only called on Async backend");
+        };
+        let build = |m: Method| {
+            let mut req = client.request(m, &self.url);
+            if let Some(r) = range {
+                req = req.header(RANGE, r);
+            }
+            for (name, value) in &self.headers {
+                req = req.header(name.as_str(), value.as_str());
+            }
+            req
+        };
+
+        self.requests += 1;
+        let req1 = build(method.clone());
+        let first = match block_on_http_io(handle, *read_timeout, cancel.as_ref(), async move {
+            req1.send().await
+        }) {
+            Ok(res) => res,
+            Err(io_err) if io_err.kind() == ErrorKind::Interrupted => {
+                return Err(SendAsyncError::Cancelled);
+            }
+            Err(_) => return Err(SendAsyncError::TimedOut(*read_timeout)),
+        };
+
+        if first.as_ref().err().is_some_and(|error| {
+            error.is_request() && !error.is_connect() && !error.is_timeout() && !error.is_builder()
+        }) {
+            self.requests += 1;
+            let req2 = build(method);
+            let second =
+                match block_on_http_io(handle, *read_timeout, cancel.as_ref(), async move {
+                    req2.send().await
+                }) {
+                    Ok(res) => res,
+                    Err(io_err) if io_err.kind() == ErrorKind::Interrupted => {
+                        return Err(SendAsyncError::Cancelled);
+                    }
+                    Err(_) => return Err(SendAsyncError::TimedOut(*read_timeout)),
+                };
+            return second.map_err(SendAsyncError::Reqwest);
+        }
+        first.map_err(SendAsyncError::Reqwest)
+    }
+
+    /// 发一个请求（blocking 路径），带上固定的 header 组。`range` 是 `Range` 头的值。
+    fn send_blocking(
         &mut self,
         method: Method,
         range: Option<String>,
@@ -404,7 +939,7 @@ impl HttpRangeSource {
     ) -> reqwest::Result<reqwest::blocking::Response> {
         self.requests += 1;
         let result = self
-            .build_request(method.clone(), range.as_deref(), timeout)
+            .build_blocking_request(method.clone(), range.as_deref(), timeout)
             .send();
         // Some signed-media CDNs close a pooled TLS connection after HEAD without
         // close_notify. A fresh connection can serve the same idempotent GET.
@@ -413,18 +948,23 @@ impl HttpRangeSource {
             error.is_request() && !error.is_connect() && !error.is_timeout() && !error.is_builder()
         }) {
             self.requests += 1;
-            return self.build_request(method, range.as_deref(), timeout).send();
+            return self
+                .build_blocking_request(method, range.as_deref(), timeout)
+                .send();
         }
         result
     }
 
-    fn build_request(
+    fn build_blocking_request(
         &self,
         method: Method,
         range: Option<&str>,
         timeout: Option<Duration>,
     ) -> reqwest::blocking::RequestBuilder {
-        let mut req = self.client.request(method, &self.url);
+        let HttpClientBackend::Blocking { client } = &self.backend else {
+            unreachable!("build_blocking_request only called on Blocking backend");
+        };
+        let mut req = client.request(method, &self.url);
         if let Some(timeout) = timeout {
             req = req.timeout(timeout);
         }
@@ -438,17 +978,62 @@ impl HttpRangeSource {
     }
 
     /// 用 Range 拉一整块（`start` 必须是 [`CHUNK_BYTES`] 对齐的）。
-    fn fetch_chunk(&mut self, start: u64) -> Result<Vec<u8>> {
+    fn fetch_chunk(&mut self, start: u64) -> std::io::Result<Vec<u8>> {
         let total_len = self.len.unwrap_or(u64::MAX);
-        let (result, attempts) =
-            fetch_chunk_with_client(&self.client, &self.url, &self.headers, total_len, start);
-        self.requests += attempts;
-        result
+        match &self.backend {
+            HttpClientBackend::Async {
+                client,
+                handle,
+                read_timeout,
+                cancel,
+            } => {
+                let (result, attempts) = block_on_http_io(
+                    handle,
+                    *read_timeout,
+                    cancel.as_ref(),
+                    fetch_chunk_async(
+                        client,
+                        &self.url,
+                        &self.headers,
+                        total_len,
+                        start,
+                        *read_timeout,
+                    ),
+                )?;
+                self.requests += attempts;
+                result
+            }
+            HttpClientBackend::Blocking { client } => {
+                let (result, attempts) =
+                    fetch_chunk_with_client(client, &self.url, &self.headers, total_len, start);
+                self.requests += attempts;
+                result
+            }
+        }
     }
 
     /// 收割已完成的后台预取块（完全非阻塞）。
     fn harvest_prefetch(&mut self) {
         let mut completed = Vec::new();
+        if let Ok(mut guard) = self.async_prefetch.lock() {
+            let ready = match guard.as_mut() {
+                Some(slot) => match slot.rx.try_recv() {
+                    Ok(out) => {
+                        *guard = None;
+                        Some(out)
+                    }
+                    Err(oneshot::error::TryRecvError::Empty) => None,
+                    Err(oneshot::error::TryRecvError::Closed) => {
+                        *guard = None;
+                        None
+                    }
+                },
+                None => None,
+            };
+            if let Some(out) = ready {
+                completed.push(out);
+            }
+        }
         if let Ok(mut guard) = self.prefetch.lock() {
             if let Some(worker) = guard.as_mut() {
                 while let Ok(out) = worker.res_rx.try_recv() {
@@ -479,13 +1064,44 @@ impl HttpRangeSource {
         }
     }
 
-    /// 如果 `start` 正由后台预取线程拉取中，等待该预取结果以避免重复发起 HTTP 请求。
-    fn await_in_flight_prefetch(&mut self, start: u64) -> Option<Result<Vec<u8>>> {
+    /// 如果 `start` 正由后台预取拉取中，等待该预取结果以避免重复发起 HTTP 请求。
+    fn await_in_flight_prefetch(&mut self, start: u64) -> Option<std::io::Result<Vec<u8>>> {
+        if let HttpClientBackend::Async {
+            handle,
+            read_timeout,
+            cancel,
+            ..
+        } = &self.backend
+        {
+            let slot = match self.async_prefetch.lock() {
+                Ok(mut guard) => {
+                    if guard.as_ref().is_some_and(|s| s.start == start) {
+                        guard.take()
+                    } else {
+                        None
+                    }
+                }
+                Err(_) => None,
+            }?;
+            let AsyncInFlightPrefetch { rx, abort, .. } = slot;
+            return match block_on_http_io(handle, *read_timeout, cancel.as_ref(), rx) {
+                Ok(Ok(out)) => {
+                    self.requests += out.requests;
+                    Some(out.result)
+                }
+                Ok(Err(_closed)) => None,
+                Err(io_err) => {
+                    abort.abort();
+                    Some(Err(io_err))
+                }
+            };
+        }
+
         let mut ready: Option<PrefetchOutput> = None;
         if let Ok(mut guard) = self.prefetch.lock() {
             if let Some(worker) = guard.as_mut() {
                 if worker.in_flight == Some(start) {
-                    while let Ok(out) = worker.res_rx.recv() {
+                    while let Ok(out) = worker.res_rx.recv_timeout(REQUEST_TIMEOUT) {
                         if worker.in_flight == Some(out.start) {
                             worker.in_flight = None;
                         }
@@ -559,7 +1175,7 @@ impl HttpRangeSource {
     }
 
     /// 可 seek 时的读：按块取数据，块不满就补一次 Range。
-    fn read_ranged(&mut self, buf: &mut [u8]) -> Result<usize> {
+    fn read_ranged(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
         let len = self.len.unwrap_or(0);
         if self.pos >= len {
             return Ok(0);
@@ -581,6 +1197,11 @@ impl HttpRangeSource {
                 };
                 let data = match self.await_in_flight_prefetch(fetch_start) {
                     Some(Ok(data)) => data,
+                    Some(Err(e))
+                        if matches!(e.kind(), ErrorKind::TimedOut | ErrorKind::Interrupted) =>
+                    {
+                        return Err(e);
+                    }
                     Some(Err(_)) | None => self.fetch_chunk(fetch_start)?,
                 };
                 self.bytes_read += data.len() as u64;
@@ -616,14 +1237,15 @@ impl HttpRangeSource {
         };
         if !self.header_validated && read_start == self.header_prefix.len() as u64 {
             let at_eof = read_start + copied as u64 >= len;
-            self.validate_stream_prefix(&buf[..copied], at_eof)?;
+            self.validate_stream_prefix(&buf[..copied], at_eof)
+                .map_err(to_io)?;
         }
         self.pos += copied as u64;
         self.maybe_prefetch(chunk_end);
         Ok(copied)
     }
 
-    /// 顺序读时在独立后台线程里非阻塞预取下一块（绝不阻塞同步 `Read::read`）。
+    /// 顺序读时在后台非阻塞预取下一块（绝不阻塞同步 `Read::read`）。
     fn maybe_prefetch(&mut self, chunk_end: u64) {
         let Some(len) = self.len else {
             return;
@@ -635,81 +1257,203 @@ impl HttpRangeSource {
         if next_start >= len || self.chunk_covering(next_start).is_some() {
             return;
         }
-        let Ok(mut guard) = self.prefetch.lock() else {
-            return;
-        };
-        if guard.is_none() {
-            let (cmd_tx, cmd_rx) = mpsc::sync_channel::<u64>(1);
-            let (res_tx, res_rx) = mpsc::sync_channel::<PrefetchOutput>(2);
-            let client = self.client.clone();
-            let url = self.url.clone();
-            let headers = self.headers.clone();
-            let spawned = std::thread::Builder::new()
-                .name("lekis-http-prefetch".to_string())
-                .spawn(move || {
-                    while let Ok(start) = cmd_rx.recv() {
-                        let (result, requests) =
-                            fetch_chunk_with_client(&client, &url, &headers, len, start);
-                        if res_tx
-                            .send(PrefetchOutput {
-                                start,
-                                requests,
-                                result,
-                            })
-                            .is_err()
-                        {
-                            break;
-                        }
-                    }
+        match &self.backend {
+            HttpClientBackend::Async {
+                client,
+                handle,
+                read_timeout,
+                cancel,
+            } => {
+                if cancel
+                    .as_ref()
+                    .is_some_and(|flag| flag.load(Ordering::Acquire))
+                {
+                    return;
+                }
+                let Ok(mut guard) = self.async_prefetch.lock() else {
+                    return;
+                };
+                if guard.is_some() {
+                    return;
+                }
+                let (tx, rx) = oneshot::channel();
+                let client = client.clone();
+                let url = self.url.clone();
+                let headers = self.headers.clone();
+                let timeout = *read_timeout;
+                let task = handle.spawn(async move {
+                    let (result, requests) =
+                        fetch_chunk_async(&client, &url, &headers, len, next_start, timeout).await;
+                    let _ = tx.send(PrefetchOutput {
+                        start: next_start,
+                        requests,
+                        result,
+                    });
                 });
-            if spawned.is_err() {
-                return;
+                *guard = Some(AsyncInFlightPrefetch {
+                    start: next_start,
+                    rx,
+                    abort: task.abort_handle(),
+                });
             }
-            *guard = Some(PrefetchWorker {
-                cmd_tx,
-                res_rx,
-                in_flight: None,
-            });
-        }
-        if let Some(worker) = guard.as_mut() {
-            if worker.in_flight.is_some() {
-                return;
-            }
-            if worker.cmd_tx.try_send(next_start).is_ok() {
-                worker.in_flight = Some(next_start);
+            HttpClientBackend::Blocking { client } => {
+                let Ok(mut guard) = self.prefetch.lock() else {
+                    return;
+                };
+                if guard.is_none() {
+                    let (cmd_tx, cmd_rx) = mpsc::sync_channel::<u64>(1);
+                    let (res_tx, res_rx) = mpsc::sync_channel::<PrefetchOutput>(2);
+                    let client = client.clone();
+                    let url = self.url.clone();
+                    let headers = self.headers.clone();
+                    let spawned = std::thread::Builder::new()
+                        .name("lekis-http-prefetch".to_string())
+                        .spawn(move || {
+                            while let Ok(start) = cmd_rx.recv() {
+                                let (result, requests) =
+                                    fetch_chunk_with_client(&client, &url, &headers, len, start);
+                                if res_tx
+                                    .send(PrefetchOutput {
+                                        start,
+                                        requests,
+                                        result,
+                                    })
+                                    .is_err()
+                                {
+                                    break;
+                                }
+                            }
+                        });
+                    if spawned.is_err() {
+                        return;
+                    }
+                    *guard = Some(PrefetchWorker {
+                        cmd_tx,
+                        res_rx,
+                        in_flight: None,
+                    });
+                }
+                if let Some(worker) = guard.as_mut() {
+                    if worker.in_flight.is_some() {
+                        return;
+                    }
+                    if worker.cmd_tx.try_send(next_start).is_ok() {
+                        worker.in_flight = Some(next_start);
+                    }
+                }
             }
         }
     }
 
     /// 不可 seek 时的读：第一次读时发起一个普通 GET，之后接着读这个响应体。
-    fn read_stream(&mut self, buf: &mut [u8]) -> Result<usize> {
+    fn read_stream(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
         let safe_url = redact_url(&self.url).to_string();
         if self.stream.is_none() {
-            let resp = self.send(Method::GET, None, None).map_err(|e| {
-                LekisError::new(
-                    ErrorCode::Network,
-                    format!("GET {safe_url}: {}", e.without_url()),
-                )
-            })?;
-            let status = resp.status();
-            if !status.is_success() {
-                return Err(map_status(status, &safe_url));
+            match &self.backend {
+                HttpClientBackend::Async { .. } => {
+                    let resp = self
+                        .send_async(Method::GET, None)
+                        .map_err(|e| e.into_io_error("GET", &safe_url))?;
+                    let status = resp.status();
+                    if !status.is_success() {
+                        return Err(to_io(map_status(status, &safe_url)));
+                    }
+                    let HttpClientBackend::Async {
+                        handle,
+                        read_timeout,
+                        cancel,
+                        ..
+                    } = &self.backend
+                    else {
+                        unreachable!();
+                    };
+                    self.stream = Some(Box::new(AsyncResponseReader {
+                        handle: handle.clone(),
+                        response: Mutex::new(resp),
+                        buffered: Bytes::new(),
+                        read_timeout: *read_timeout,
+                        cancel: cancel.clone(),
+                        safe_url: safe_url.clone(),
+                    }));
+                }
+                HttpClientBackend::Blocking { .. } => {
+                    let resp = self.send_blocking(Method::GET, None, None).map_err(|e| {
+                        let kind = if e.is_timeout() {
+                            ErrorKind::TimedOut
+                        } else {
+                            ErrorKind::Other
+                        };
+                        IoError::new(kind, format!("GET {safe_url}: {}", e.without_url()))
+                    })?;
+                    let status = resp.status();
+                    if !status.is_success() {
+                        return Err(to_io(map_status(status, &safe_url)));
+                    }
+                    self.stream = Some(Box::new(resp));
+                }
             }
-            self.stream = Some(Box::new(resp));
         }
         let Some(stream) = self.stream.as_mut() else {
             return Ok(0);
         };
         let n = stream.read(buf).map_err(|e| {
-            LekisError::new(
-                ErrorCode::Network,
-                format!("cannot read stream of {safe_url}: {e}"),
-            )
+            if matches!(e.kind(), ErrorKind::TimedOut | ErrorKind::Interrupted) {
+                e
+            } else {
+                IoError::new(e.kind(), format!("cannot read stream of {safe_url}: {e}"))
+            }
         })?;
-        self.validate_stream_prefix(&buf[..n], n == 0)?;
+        self.validate_stream_prefix(&buf[..n], n == 0)
+            .map_err(to_io)?;
         self.pos += n as u64;
         self.bytes_read += n as u64;
         Ok(n)
+    }
+}
+
+enum SendAsyncError {
+    Cancelled,
+    TimedOut(Duration),
+    Reqwest(reqwest::Error),
+}
+
+impl SendAsyncError {
+    fn into_lekis_error(self, method: &str, safe_url: &str) -> LekisError {
+        match self {
+            Self::Cancelled => LekisError::new(
+                ErrorCode::Network,
+                format!("{method} {safe_url}: cancelled"),
+            ),
+            Self::TimedOut(timeout) => LekisError::new(
+                ErrorCode::Network,
+                format!("{method} {safe_url}: timed out after {timeout:?}"),
+            ),
+            Self::Reqwest(e) => LekisError::new(
+                ErrorCode::Network,
+                format!("{method} {safe_url}: {}", e.without_url()),
+            ),
+        }
+    }
+
+    fn into_io_error(self, method: &str, safe_url: &str) -> IoError {
+        match self {
+            Self::Cancelled => IoError::new(
+                ErrorKind::Interrupted,
+                format!("{method} {safe_url}: cancelled"),
+            ),
+            Self::TimedOut(timeout) => IoError::new(
+                ErrorKind::TimedOut,
+                format!("{method} {safe_url}: timed out after {timeout:?}"),
+            ),
+            Self::Reqwest(e) => {
+                let kind = if e.is_timeout() {
+                    ErrorKind::TimedOut
+                } else {
+                    ErrorKind::Other
+                };
+                IoError::new(kind, format!("{method} {safe_url}: {}", e.without_url()))
+            }
+        }
     }
 }
 
@@ -734,9 +1478,9 @@ impl Read for HttpRangeSource {
             return Ok(0);
         }
         if self.len.is_some() {
-            self.read_ranged(buf).map_err(to_io)
+            self.read_ranged(buf)
         } else {
-            self.read_stream(buf).map_err(to_io)
+            self.read_stream(buf)
         }
     }
 }
@@ -1101,6 +1845,8 @@ mod tests {
         send_length: bool,
         /// 是否支持 Range（支持就回 206 + `Content-Range`）。
         support_range: bool,
+        /// 是否在 HEAD 响应里发 `Accept-Ranges: bytes`。
+        send_accept_ranges: bool,
         /// 非 0 时直接把所有请求打成这个状态码。
         forced_status: u16,
         head_status: u16,
@@ -1118,6 +1864,7 @@ mod tests {
                 body,
                 send_length: true,
                 support_range: true,
+                send_accept_ranges: true,
                 forced_status: 0,
                 head_status: 200,
                 required_header: None,
@@ -1305,7 +2052,10 @@ mod tests {
             if behaviour.send_length {
                 write!(stream, "Content-Length: {}\r\n", behaviour.body.len())?;
             }
-            write!(stream, "Accept-Ranges: bytes\r\nConnection: close\r\n\r\n")?;
+            if behaviour.send_accept_ranges {
+                write!(stream, "Accept-Ranges: bytes\r\n")?;
+            }
+            write!(stream, "Connection: close\r\n\r\n")?;
             return Ok(());
         }
 
@@ -1797,5 +2547,150 @@ mod tests {
         let mut slice = [0u8; 4096];
         cold.read_exact(&mut slice).expect("read after seek");
         assert_eq!(&slice[..], &body[100_000..104_096]);
+    }
+
+    /// HEAD 返回 Content-Length 但未声明 `Accept-Ranges: bytes` 时，必须回退到 `GET Range: bytes=0-0`；
+    /// 若服务端无视 Range 返回 200 OK，则直接复用该响应体顺序播放而非硬报 Decode 错误。
+    #[test]
+    fn head_without_accept_ranges_falls_back_to_stream_on_200() {
+        let body = pattern(12_000);
+        let mut behaviour = Behaviour::new(body.clone());
+        behaviour.send_length = true;
+        behaviour.send_accept_ranges = false;
+        behaviour.support_range = false;
+        let server = FakeServer::start(behaviour);
+
+        let mut source = open(&server, Vec::new());
+        assert!(
+            !source.is_seekable(),
+            "server ignores Range so stream must be non-seekable"
+        );
+        assert_eq!(source.byte_len(), None);
+
+        let mut got = Vec::new();
+        let mut buf = [0u8; 2_048];
+        loop {
+            let n = source.read(&mut buf).expect("stream fallback read");
+            if n == 0 {
+                break;
+            }
+            got.extend_from_slice(&buf[..n]);
+        }
+        assert_eq!(got, body);
+        let get_count = server
+            .recorded()
+            .iter()
+            .filter(|r| r.method == "GET")
+            .count();
+        assert_eq!(
+            get_count, 1,
+            "200 OK from probe GET must be reused directly"
+        );
+    }
+
+    /// 流式 HTTP 响应在保持 TCP 连接存活但不吐字节时，必须在 `read_timeout` 内返回 `TimedOut`，
+    /// 并且协作式 `cancel` 标志可以立即打断阻塞读。
+    #[test]
+    fn stalled_http_stream_times_out_and_obeys_cancel() {
+        use std::time::Instant;
+
+        let listener = TcpListener::bind(("127.0.0.1", 0)).expect("bind stall server");
+        let addr = listener.local_addr().expect("stall addr");
+        let done = Arc::new(AtomicBool::new(false));
+        let server_done = done.clone();
+        let server_thread = std::thread::spawn(move || {
+            for incoming in listener.incoming() {
+                if server_done.load(Ordering::Acquire) {
+                    break;
+                }
+                let Ok(mut stream) = incoming else { continue };
+                let done_flag = server_done.clone();
+                std::thread::spawn(move || {
+                    let _ = stream.set_read_timeout(Some(StdDuration::from_secs(2)));
+                    let mut req_buf = [0u8; 2048];
+                    let Ok(n) = stream.read(&mut req_buf) else {
+                        return;
+                    };
+                    let head = String::from_utf8_lossy(&req_buf[..n]);
+                    if head.starts_with("HEAD ") {
+                        let _ = write!(
+                            stream,
+                            "HTTP/1.1 200 OK\r\nContent-Type: audio/mpeg\r\nConnection: close\r\n\r\n"
+                        );
+                        return;
+                    }
+                    // GET: send 200 OK headers + a few audio bytes, then hold socket open silently.
+                    let _ = write!(
+                        stream,
+                        "HTTP/1.1 200 OK\r\nContent-Type: audio/mpeg\r\nConnection: close\r\n\r\n"
+                    );
+                    let _ = stream.write_all(&[0xFF, 0xFB, 0x90, 0x00]);
+                    let _ = stream.flush();
+                    while !done_flag.load(Ordering::Acquire) {
+                        std::thread::sleep(StdDuration::from_millis(20));
+                    }
+                });
+            }
+        });
+
+        let rt = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(1)
+            .enable_all()
+            .build()
+            .expect("rt");
+        let client = reqwest::Client::builder()
+            .no_proxy()
+            .build()
+            .expect("async client");
+        let url = format!("http://{addr}/live");
+
+        // 1) Stalled stream hits per-read timeout cleanly.
+        let mut src = HttpRangeSource::with_async_options(
+            client.clone(),
+            rt.handle().clone(),
+            url.clone(),
+            Vec::new(),
+            StdDuration::from_millis(120),
+            None,
+        )
+        .expect("open live stream");
+        let mut buf = [0u8; 64];
+        let first = src.read(&mut buf).expect("initial bytes");
+        assert_eq!(first, 4);
+        let t0 = Instant::now();
+        let err = src
+            .read(&mut buf)
+            .expect_err("stalled stream must time out");
+        assert_eq!(err.kind(), ErrorKind::TimedOut);
+        assert!(t0.elapsed() < StdDuration::from_secs(2));
+
+        // 2) Cooperative cancel aborts immediately with ErrorKind::Interrupted.
+        let cancel = Arc::new(AtomicBool::new(false));
+        let cancel_trigger = cancel.clone();
+        let mut src2 = HttpRangeSource::with_async_options(
+            client,
+            rt.handle().clone(),
+            url,
+            Vec::new(),
+            StdDuration::from_secs(10),
+            Some(cancel),
+        )
+        .expect("open live stream 2");
+        assert_eq!(src2.read(&mut buf).expect("initial bytes 2"), 4);
+        let trigger = std::thread::spawn(move || {
+            std::thread::sleep(StdDuration::from_millis(40));
+            cancel_trigger.store(true, Ordering::Release);
+        });
+        let t1 = Instant::now();
+        let err2 = src2
+            .read(&mut buf)
+            .expect_err("cancelled stream must interrupt");
+        let _ = trigger.join();
+        assert_eq!(err2.kind(), ErrorKind::Interrupted);
+        assert!(t1.elapsed() < StdDuration::from_secs(2));
+
+        done.store(true, Ordering::Release);
+        let _ = TcpStream::connect(addr);
+        let _ = server_thread.join();
     }
 }

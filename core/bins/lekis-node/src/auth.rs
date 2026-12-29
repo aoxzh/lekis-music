@@ -381,18 +381,25 @@ pub(crate) async fn subsonic_auth(
     let body = if is_form_post {
         match axum::body::to_bytes(body, MAX_FORM_BODY).await {
             Ok(bytes) => {
-                let form_str = String::from_utf8_lossy(&bytes);
-                let form_str = form_str.trim();
-                if !form_str.is_empty() {
-                    let existing = parts.uri.query().unwrap_or_default();
-                    let merged = if existing.is_empty() {
-                        form_str.to_string()
-                    } else {
-                        format!("{existing}&{form_str}")
-                    };
-                    let path = parts.uri.path();
-                    if let Ok(uri) = format!("{path}?{merged}").parse::<axum::http::Uri>() {
-                        parts.uri = uri;
+                let form_bytes = bytes.trim_ascii();
+                if !form_bytes.is_empty() {
+                    // 用 `url::form_urlencoded` 直接解析现有 query + POST 表单字节并重新百分号编码，
+                    // 彻底避免表单含未编码空格或 UTF-8 字符时 `Uri::parse` 失败静默丢弃全部 POST 参数。
+                    let mut serializer = url::form_urlencoded::Serializer::new(String::new());
+                    if let Some(existing) = parts.uri.query() {
+                        for (k, v) in url::form_urlencoded::parse(existing.as_bytes()) {
+                            serializer.append_pair(&k, &v);
+                        }
+                    }
+                    for (k, v) in url::form_urlencoded::parse(form_bytes) {
+                        serializer.append_pair(&k, &v);
+                    }
+                    let encoded = serializer.finish();
+                    if !encoded.is_empty() {
+                        let path = parts.uri.path();
+                        if let Ok(uri) = format!("{path}?{encoded}").parse::<axum::http::Uri>() {
+                            parts.uri = uri;
+                        }
                     }
                 }
                 axum::body::Body::empty()

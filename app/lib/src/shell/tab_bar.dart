@@ -115,19 +115,21 @@ class _LekisTabBarState extends State<LekisTabBar> {
   }
 
   Widget _flatBar(BuildContext context, bool reduced) {
-    return Semantics(
-      container: true,
-      explicitChildNodes: true,
-      label: context.l10n.pick(
-        '主导航',
-        'Main navigation',
-        zhTw: '主導覽',
-        ja: 'メインナビゲーション',
-      ),
-      child: LekisGlassCapsule(
-        key: LekisTabBar.flatSurfaceKey,
-        radius: LekisTabBarTokens.height / 2,
-        child: _slots(context, reduced),
+    return RepaintBoundary(
+      child: Semantics(
+        container: true,
+        explicitChildNodes: true,
+        label: context.l10n.pick(
+          '主导航',
+          'Main navigation',
+          zhTw: '主導覽',
+          ja: 'メインナビゲーション',
+        ),
+        child: LekisGlassCapsule(
+          key: LekisTabBar.flatSurfaceKey,
+          radius: LekisTabBarTokens.height / 2,
+          child: _slots(context, reduced),
+        ),
       ),
     );
   }
@@ -226,10 +228,65 @@ class _TabItem extends StatelessWidget {
     final text = Theme.of(context).textTheme;
     final activeColor = lekisNavForeground(context);
     final labelDuration = reducedMotion
-        ? LekisMotion.fast
+        ? Duration.zero
         : LekisMotion.navFlat;
 
     final itemLabel = destination.labelOf(context);
+    final Widget interactive = InkWell(
+      onTap: onTap,
+      customBorder: const StadiumBorder(),
+      splashFactory: NoSplash.splashFactory,
+      highlightColor: Colors.transparent,
+      hoverColor: colors.accent.withValues(alpha: 0.06),
+      focusColor: colors.accent.withValues(alpha: 0.16),
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              LekisNavIcon(
+                destination: destination,
+                selected: selected,
+                reducedMotion: reducedMotion,
+                bounceTrigger: bounceTrigger,
+                motion: NavIconMotion.fadeScale,
+              ),
+              if (showLabel)
+                const SizedBox(height: LekisTabBarTokens.iconGap),
+              if (showLabel)
+                SizedBox(
+                  height: LekisTabBarTokens.labelHeight,
+                  child: TweenAnimationBuilder<double>(
+                    tween: Tween<double>(end: selected ? 1.0 : 0.0),
+                    duration: labelDuration,
+                    curve: Curves.easeOutCubic,
+                    builder: (context, t, child) =>
+                        Opacity(opacity: 0.8 + 0.2 * t, child: child),
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        itemLabel,
+                        maxLines: 1,
+                        softWrap: false,
+                        style: text.labelSmall?.copyWith(
+                          color: selected
+                              ? activeColor
+                              : colors.onSurfaceVariant,
+                          fontWeight: selected
+                              ? FontWeight.w800
+                              : FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+
     return Semantics(
       container: true,
       button: true,
@@ -237,59 +294,9 @@ class _TabItem extends StatelessWidget {
       label: itemLabel,
       onTap: onTap,
       excludeSemantics: true,
-      child: InkWell(
-        onTap: onTap,
-        customBorder: const StadiumBorder(),
-        splashFactory: NoSplash.splashFactory,
-        highlightColor: Colors.transparent,
-        hoverColor: colors.accent.withValues(alpha: 0.04),
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                LekisNavIcon(
-                  destination: destination,
-                  selected: selected,
-                  reducedMotion: reducedMotion,
-                  bounceTrigger: bounceTrigger,
-                  motion: NavIconMotion.fadeScale,
-                ),
-                if (showLabel)
-                  const SizedBox(height: LekisTabBarTokens.iconGap),
-                if (showLabel)
-                  SizedBox(
-                    height: LekisTabBarTokens.labelHeight,
-                    child: TweenAnimationBuilder<double>(
-                      tween: Tween<double>(end: selected ? 1.0 : 0.0),
-                      duration: labelDuration,
-                      curve: Curves.easeOutCubic,
-                      builder: (context, t, child) =>
-                          Opacity(opacity: 0.8 + 0.2 * t, child: child),
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: Text(
-                          itemLabel,
-                          maxLines: 1,
-                          softWrap: false,
-                          style: text.labelSmall?.copyWith(
-                            color: selected
-                                ? activeColor
-                                : colors.onSurfaceVariant,
-                            fontWeight: selected
-                                ? FontWeight.w800
-                                : FontWeight.w600,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-          ],
-        ),
-      ),
+      child: showLabel
+          ? interactive
+          : Tooltip(message: itemLabel, child: interactive),
     );
   }
 }
@@ -307,7 +314,8 @@ class _SelectionBackdrop extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.lekisColors;
-    final duration = reducedMotion ? LekisMotion.fast : LekisMotion.navFlat;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final duration = reducedMotion ? Duration.zero : LekisMotion.navFlat;
 
     return TweenAnimationBuilder<double>(
       tween: Tween<double>(end: selected ? 1.0 : 0.0),
@@ -327,6 +335,11 @@ class _SelectionBackdrop extends StatelessWidget {
                 decoration: BoxDecoration(
                   color: colors.accentSoft,
                   borderRadius: BorderRadius.circular(shortSide / 2),
+                  border: Border.all(
+                    color: colors.accent.withValues(
+                      alpha: isDark ? 0.30 : 0.18,
+                    ),
+                  ),
                 ),
               );
             },

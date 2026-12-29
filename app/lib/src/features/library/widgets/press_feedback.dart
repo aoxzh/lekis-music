@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter/gestures.dart';
+import 'package:lekis/src/shell/nav_icon.dart' show lekisReduceMotion;
 import 'package:lekis/src/theme/tokens.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -10,7 +13,7 @@ const double _pressedScale = 0.98;
 ///
 /// It listens to raw pointers (never joins the gesture arena), waits the
 /// platform press timeout and cancels as soon as the finger travels, so
-/// scrolling a list never makes rows twitch.
+/// scrolling a list never makes rows twitch. Respects reduced-motion settings.
 class PressFeedback extends StatefulWidget {
   const PressFeedback({super.key, required this.child});
 
@@ -24,15 +27,22 @@ class _PressFeedbackState extends State<PressFeedback> {
   bool _pressed = false;
   int? _pointer;
   Offset _origin = Offset.zero;
-  bool _armed = false;
+  Timer? _armTimer;
+
+  @override
+  void dispose() {
+    _armTimer?.cancel();
+    super.dispose();
+  }
 
   void _down(PointerDownEvent e) {
     if (_pointer != null) return;
     _pointer = e.pointer;
     _origin = e.position;
-    _armed = true;
-    Future<void>.delayed(kPressTimeout, () {
-      if (mounted && _armed && _pointer == e.pointer) {
+    _armTimer?.cancel();
+    _armTimer = Timer(kPressTimeout, () {
+      _armTimer = null;
+      if (mounted && _pointer == e.pointer) {
         setState(() => _pressed = true);
       }
     });
@@ -48,13 +58,16 @@ class _PressFeedbackState extends State<PressFeedback> {
   }
 
   void _release() {
-    _armed = false;
+    _armTimer?.cancel();
+    _armTimer = null;
     _pointer = null;
     if (mounted && _pressed) setState(() => _pressed = false);
   }
 
   @override
   Widget build(BuildContext context) {
+    final reduceMotion = lekisReduceMotion(context);
+    if (reduceMotion) return widget.child;
     return Listener(
       onPointerDown: _down,
       onPointerMove: _move,

@@ -12,6 +12,15 @@ pub struct RemoveTrackOutcome {
     pub was_current: bool,
 }
 
+/// 按播放顺序批量删除指定下标集合后的结果。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RemoveIndicesOutcome {
+    /// 实际删除的条目数（自动忽略越界或重复下标）。
+    pub removed_count: usize,
+    /// 当前正在播放的游标位置是否在删除集合内。
+    pub removed_current: bool,
+}
+
 /// 智能随机（PLY-09）的曲目画像提示：按艺人打散、按听歌偏好轻度加权。
 #[derive(Debug, Clone, PartialEq)]
 pub struct ShuffleHint {
@@ -190,6 +199,151 @@ impl Queue {
     /// 恢复播放顺序游标到指定位置（越界时忽略；自动跳过整批失败时用于回滚到起点）。
     pub(crate) fn set_position(&mut self, pos: Option<usize>) {
         self.cursor = pos.filter(|&p| p < self.order.len());
+    }
+
+    /// 跳转到播放顺序中的第 `pos` 首，保留既有随机顺序与播放历史（不重新洗牌）。
+    pub fn jump_to(&mut self, pos: usize) -> Option<TrackId> {
+        if pos >= self.order.len() {
+            return None;
+        }
+        self.cursor = Some(pos);
+        self.current()
+    }
+
+    /// 原子清空当前曲目之后的全部待播曲目，返回被移除的条数。
+    ///
+    /// 当前曲目及之前的历史顺序保持原样；单次批量收缩避免 O(N) 次逐条删除与版本风暴。
+    pub fn clear_upcoming(&mut self) -> usize {
+        let Some(cur) = self.cursor else {
+            return 0;
+        };
+        let keep_len = cur + 1;
+        if keep_len >= self.order.len() {
+            return 0;
+        }
+        let removed_count = self.order.len() - keep_len;
+        let mut keep_item = vec![false; self.items.len()];
+        for &idx in &self.order[..keep_len] {
+            if let Some(slot) = keep_item.get_mut(idx) {
+                *slot = true;
+            }
+        }
+        let mut new_items = Vec::with_capacity(keep_len);
+        let mut index_map = vec![usize::MAX; self.items.len()];
+        for (old_idx, &id) in self.items.iter().enumerate() {
+            if keep_item[old_idx] {
+                index_map[old_idx] = new_items.len();
+                new_items.push(id);
+            }
+        }
+        self.order.truncate(keep_len);
+        for idx in &mut self.order {
+            *idx = index_map[*idx];
+        }
+        self.items = new_items;
+        removed_count
+    }
+
+    /// 原子随机打乱当前曲目之后的待播曲目，返回参与洗牌的条数。
+    ///
+    /// 当前曲目与之前的历史条目保持不变；顺序模式下直接重排 `items` 以保持 `order == 0..n` 不变式。
+    pub fn shuffle_upcoming(&mut self, seed: u64) -> usize {
+        let Some(cur) = self.cursor else {
+            return 0;
+        };
+        let start = cur + 1;
+        let len = self.order.len();
+        if start + 1 >= len {
+            return 0;
+        }
+        let mut state = seed | 1;
+        if self.shuffle == ShuffleMode::Off {
+            for i in (start + 1..len).rev() {
+                state = xorshift64(state);
+                let span = (i - start) as u64 + 1;
+                let j = start + (state % span) as usize;
+                self.items.swap(i, j);
+            }
+        } else {
+            for i in (start + 1..len).rev() {
+                state = xorshift64(state);
+                let span = (i - start) as u64 + 1;
+                let j = start + (state % span) as usize;
+                self.order.swap(i, j);
+            }
+        }
+        len - start
+    }
+
+    /// 按播放顺序下标集合一次性原子删除多首曲目（自动去重并忽略越界下标）。
+    ///
+    /// 游标语义与连续调用 [`Self::remove_at`] 完全一致：
+    /// - 当前曲目不在删除集中时保持不变（按前方删除数量修正游标）；
+    /// - 当前曲目被删时落到其后第一首存活曲目（无则落到新末曲；清空则为 `None`）。
+    pub fn remove_indices(&mut self, indices: &[usize]) -> RemoveIndicesOutcome {
+        let n = self.order.len();
+        if indices.is_empty() || n == 0 {
+            return RemoveIndicesOutcome {
+                removed_count: 0,
+                removed_current: false,
+            };
+        }
+        let mut remove_pos = vec![false; n];
+        let mut removed_count = 0usize;
+        for &pos in indices {
+            if pos < n && !remove_pos[pos] {
+                remove_pos[pos] = true;
+                removed_count += 1;
+            }
+        }
+        if removed_count == 0 {
+            return RemoveIndicesOutcome {
+                removed_count: 0,
+                removed_current: false,
+            };
+        }
+        let old_cursor = self.cursor;
+        let removed_current = old_cursor.is_some_and(|c| remove_pos[c]);
+        let mut removed_before_cursor = 0usize;
+        let mut keep_item = vec![false; self.items.len()];
+        let mut new_order = Vec::with_capacity(n - removed_count);
+        for (pos, &item_idx) in self.order.iter().enumerate() {
+            if remove_pos[pos] {
+                if old_cursor.is_some_and(|c| pos < c) {
+                    removed_before_cursor += 1;
+                }
+            } else {
+                if let Some(slot) = keep_item.get_mut(item_idx) {
+                    *slot = true;
+                }
+                new_order.push(item_idx);
+            }
+        }
+        let mut new_items = Vec::with_capacity(new_order.len());
+        let mut index_map = vec![usize::MAX; self.items.len()];
+        for (old_idx, &id) in self.items.iter().enumerate() {
+            if keep_item[old_idx] {
+                index_map[old_idx] = new_items.len();
+                new_items.push(id);
+            }
+        }
+        for idx in &mut new_order {
+            *idx = index_map[*idx];
+        }
+        self.items = new_items;
+        self.order = new_order;
+        self.cursor = if self.order.is_empty() {
+            None
+        } else {
+            old_cursor.map(|c| {
+                c.saturating_sub(removed_before_cursor)
+                    .min(self.order.len() - 1)
+            })
+        };
+        RemoveIndicesOutcome {
+            removed_count,
+            removed_current,
+        }
     }
 
     /// 删除播放顺序里第 `pos` 首，返回被删的曲目。
@@ -879,5 +1033,100 @@ mod tests {
         assert_eq!(q.ordered(), saved);
         assert_eq!(q.position(), Some(2));
         assert_eq!(q.current(), Some(TrackId(9)));
+    }
+
+    #[test]
+    fn jump_to_preserves_shuffled_order_and_history() {
+        let mut q = Queue::default();
+        let tracks: Vec<TrackId> = (1..=10).map(TrackId).collect();
+        q.set(tracks, 0);
+        q.set_shuffle(ShuffleMode::Random, 42);
+        let order_before = q.ordered();
+
+        let target = q.jump_to(6);
+        assert_eq!(target, Some(order_before[6]));
+        assert_eq!(q.ordered(), order_before);
+        assert_eq!(q.position(), Some(6));
+        assert_eq!(q.current(), Some(order_before[6]));
+        assert_eq!(q.shuffle(), ShuffleMode::Random);
+
+        // Out-of-bounds jump leaves cursor intact.
+        assert_eq!(q.jump_to(99), None);
+        assert_eq!(q.position(), Some(6));
+    }
+
+    #[test]
+    fn atomic_clear_upcoming_shuffle_upcoming_and_remove_indices() {
+        // 1. clear_upcoming in shuffled mode keeps history + current intact.
+        let mut q = Queue::default();
+        q.set((1..=8).map(TrackId).collect(), 0);
+        q.set_shuffle(ShuffleMode::Random, 99);
+        q.jump_to(3);
+        let before = q.ordered();
+        assert_eq!(q.clear_upcoming(), 4);
+        assert_eq!(q.ordered(), before[..=3]);
+        assert_eq!(q.position(), Some(3));
+        assert_eq!(q.current(), Some(before[3]));
+        assert_eq!(q.clear_upcoming(), 0);
+
+        // 2. shuffle_upcoming keeps 0..=current intact in both Off and Random modes.
+        for mode in [ShuffleMode::Off, ShuffleMode::Random] {
+            let mut sq = Queue::default();
+            sq.set((1..=12).map(TrackId).collect(), 0);
+            if mode == ShuffleMode::Random {
+                sq.set_shuffle(ShuffleMode::Random, 17);
+            }
+            sq.jump_to(2);
+            let snapshot = sq.ordered();
+            assert_eq!(sq.shuffle_upcoming(12345), 9);
+            let after = sq.ordered();
+            assert_eq!(after[..=2], snapshot[..=2]);
+            assert_eq!(sq.position(), Some(2));
+            assert_eq!(sq.current(), Some(snapshot[2]));
+            let mut tail_before = snapshot[3..].to_vec();
+            let mut tail_after = after[3..].to_vec();
+            tail_before.sort_by_key(|t| t.0);
+            tail_after.sort_by_key(|t| t.0);
+            assert_eq!(tail_after, tail_before);
+            assert_ne!(after[3..], snapshot[3..]);
+        }
+
+        // 3. remove_indices removes duplicates & out-of-bounds safely and adjusts cursor.
+        let mut rq = Queue::default();
+        rq.set(
+            vec![
+                TrackId(10),
+                TrackId(20),
+                TrackId(10),
+                TrackId(30),
+                TrackId(20),
+            ],
+            2,
+        );
+        // Current is index 2 (TrackId(10)). Remove indices 0 and 4 (plus duplicate 0 and OOB 99).
+        let out = rq.remove_indices(&[0, 4, 0, 99]);
+        assert_eq!(
+            out,
+            RemoveIndicesOutcome {
+                removed_count: 2,
+                removed_current: false,
+            }
+        );
+        assert_eq!(rq.ordered(), vec![TrackId(20), TrackId(10), TrackId(30)]);
+        assert_eq!(rq.position(), Some(1));
+        assert_eq!(rq.current(), Some(TrackId(10)));
+
+        // Removing the current index shifts cursor to the next surviving item.
+        let out2 = rq.remove_indices(&[1]);
+        assert_eq!(
+            out2,
+            RemoveIndicesOutcome {
+                removed_count: 1,
+                removed_current: true,
+            }
+        );
+        assert_eq!(rq.ordered(), vec![TrackId(20), TrackId(30)]);
+        assert_eq!(rq.position(), Some(1));
+        assert_eq!(rq.current(), Some(TrackId(30)));
     }
 }

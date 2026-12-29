@@ -18,7 +18,7 @@ use lekis_library::Library;
 use lekis_playback::PlaybackSnapshot;
 use lekis_types::{now_ms, PlaybackState, Result, TrackId};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::{Duration, Instant};
 use tokio::sync::{watch, Notify};
@@ -152,6 +152,8 @@ pub struct Scrobbler {
     queue_path: PathBuf,
     queue: Mutex<ScrobbleQueue>,
     flush_lock: tokio::sync::Mutex<()>,
+    /// 每次切换服务递增，防止切换前已在途的 `flush_once` 失败时把旧服务记录重新放回新队列。
+    service_gen: AtomicU64,
     inner: RwLock<Inner>,
     wake: Notify,
     load_lock: tokio::sync::Mutex<()>,
@@ -167,6 +169,7 @@ impl Scrobbler {
             queue_path: data_dir.join(QUEUE_FILE),
             queue: Mutex::new(ScrobbleQueue::new()),
             flush_lock: tokio::sync::Mutex::new(()),
+            service_gen: AtomicU64::new(0),
             inner: RwLock::new(Inner {
                 settings: ScrobbleSettings::empty(),
                 client: None,
@@ -270,8 +273,10 @@ impl Scrobbler {
         }
         if previous_service != service_id {
             // 待补报记录没有记录目标服务；换服务时不能把 Last.fm 的记录发给
-            // ListenBrainz（反之亦然），直接丢弃旧队列。
+            // ListenBrainz（反之亦然），在持队列锁下递增代数并清空旧队列，
+            // 防止正在进行的旧服务 `flush_once` 失败后将旧记录 requeue 到新队列。
             if let Ok(mut queue) = self.queue.lock() {
+                self.service_gen.fetch_add(1, Ordering::AcqRel);
                 if !queue.is_empty() {
                     tracing::info!(
                         target: "lekis_core::scrobble",
@@ -343,19 +348,27 @@ impl Scrobbler {
 
     /// 尽力补报当前队列，返回成功条数。
     pub async fn flush_once(&self) -> Result<usize> {
-        let client = match self.inner.read() {
-            Ok(inner) if inner.settings.enabled => inner.client.clone(),
-            _ => None,
+        // 同一时间只跑一轮补报，避免两个任务重复取走同一批。
+        let _guard = self.flush_lock.lock().await;
+        let (client, gen) = match self.inner.read() {
+            Ok(inner) if inner.settings.enabled => (
+                inner.client.clone(),
+                self.service_gen.load(Ordering::Acquire),
+            ),
+            _ => (None, 0),
         };
         let Some(client) = client else {
             return Ok(0);
         };
-        // 同一时间只跑一轮补报，避免两个任务重复取走同一批。
-        let _guard = self.flush_lock.lock().await;
         let mut sent = 0usize;
         loop {
             let batch = match self.queue.lock() {
-                Ok(mut queue) => queue.drain(MAX_BATCH),
+                Ok(mut queue) => {
+                    if self.service_gen.load(Ordering::Acquire) != gen {
+                        return Ok(sent);
+                    }
+                    queue.drain(MAX_BATCH)
+                }
                 Err(_) => return Ok(sent),
             };
             if batch.is_empty() {
@@ -364,15 +377,26 @@ impl Scrobbler {
             match client.scrobble(&batch).await {
                 Ok(()) => {
                     sent += batch.len();
-                    self.save_queue();
-                    self.note_success();
+                    if self.service_gen.load(Ordering::Acquire) == gen {
+                        self.save_queue();
+                        self.note_success();
+                    }
                 }
                 Err(e) => {
-                    if let Ok(mut queue) = self.queue.lock() {
-                        queue.requeue(batch);
+                    let requeued = if let Ok(mut queue) = self.queue.lock() {
+                        if self.service_gen.load(Ordering::Acquire) == gen {
+                            queue.requeue(batch);
+                            true
+                        } else {
+                            false
+                        }
+                    } else {
+                        false
+                    };
+                    if requeued {
+                        self.save_queue();
+                        self.note_error(&e);
                     }
-                    self.save_queue();
-                    self.note_error(&e);
                     return Err(e);
                 }
             }
@@ -626,29 +650,48 @@ pub(crate) async fn track_playback(
         let track_changed = run
             .as_ref()
             .is_some_and(|current| Some(current.track_id) != snap.track_id);
-        if track_changed {
+        let repeated_after_end = run.is_some()
+            && !track_changed
+            && last.state == PlaybackState::Ended
+            && snap.state == PlaybackState::Playing;
+        let backward_loop_wrap = run.as_ref().is_some_and(|current| {
+            !track_changed
+                && snap.state == PlaybackState::Playing
+                && is_repeat_loop_wrap(current, last.position_ms, snap.position_ms)
+        });
+        let reset_run = track_changed || repeated_after_end || backward_loop_wrap;
+        let mut reused_metadata: Option<(TrackId, Option<lekis_types::Track>)> = None;
+
+        if reset_run {
             if let Some(mut previous) = run.take() {
                 if last.state == PlaybackState::Playing {
                     previous.played_ms = previous.played_ms.saturating_add(elapsed_ms);
                 }
                 previous.finalize(&scrobbler);
+                if !track_changed {
+                    reused_metadata = Some((previous.track_id, previous.track));
+                }
             }
         }
 
         let mut started_new = false;
-        if run.is_none() {
+        if run.is_none() && snap.state != PlaybackState::Ended && snap.state != PlaybackState::Idle
+        {
             if let Some(track_id) = snap.track_id {
-                let metadata = match library.get_track(track_id).await {
-                    Ok(track) => Some(track),
-                    Err(e) => {
-                        tracing::debug!(
-                            target: "lekis_core::scrobble",
-                            %track_id,
-                            code = e.code.as_str(),
-                            "cannot load track metadata; scrobbling is disabled for this track"
-                        );
-                        None
-                    }
+                let metadata = match reused_metadata {
+                    Some((prev_id, prev_track)) if prev_id == track_id => prev_track,
+                    _ => match library.get_track(track_id).await {
+                        Ok(track) => Some(track),
+                        Err(e) => {
+                            tracing::debug!(
+                                target: "lekis_core::scrobble",
+                                %track_id,
+                                code = e.code.as_str(),
+                                "cannot load track metadata; scrobbling is disabled for this track"
+                            );
+                            None
+                        }
+                    },
                 };
                 run = Some(TrackRun::new(track_id, metadata));
                 started_new = true;
@@ -656,7 +699,7 @@ pub(crate) async fn track_playback(
         }
 
         if let Some(current) = run.as_mut() {
-            if !started_new && !track_changed && last.state == PlaybackState::Playing {
+            if !started_new && !reset_run && last.state == PlaybackState::Playing {
                 current.played_ms = current.played_ms.saturating_add(elapsed_ms);
             }
             current.duration_ms = current.duration_ms.max(snap.duration_ms);
@@ -664,9 +707,16 @@ pub(crate) async fn track_playback(
                 current.start_if_needed();
                 current.announce_now_playing(&scrobbler);
                 current.maybe_submit(&scrobbler);
-            } else if last.state == PlaybackState::Playing && !started_new && !track_changed {
+            } else if last.state == PlaybackState::Playing && !started_new && !reset_run {
                 // 暂停 / 结束：把最后一个 tick 到停止之间的时长也算进去。
                 current.finalize(&scrobbler);
+            }
+        }
+        // 曲目播完进入 Ended 后释放当前账本，确保后续重播同一首（无论经由 Loading/Paused 还是直接 Playing）
+        // 都会开启一轮全新的 TrackRun。
+        if snap.state == PlaybackState::Ended {
+            if let Some(mut finished) = run.take() {
+                finished.finalize(&scrobbler);
             }
         }
 
@@ -676,6 +726,16 @@ pub(crate) async fn track_playback(
     if let Some(mut current) = run.take() {
         current.finalize(&scrobbler);
     }
+}
+
+/// 检测同曲目无停顿单曲循环（`RepeatMode::One` / 无缝重播）导致的进度回绕：
+/// 进度从靠后位置大幅跳回开头（`< 5s` 且回退 `>= 10s`），并且当前轮次已经提交过或已播至曲末。
+fn is_repeat_loop_wrap(current: &TrackRun, prev_pos_ms: u64, next_pos_ms: u64) -> bool {
+    if next_pos_ms >= 5_000 || prev_pos_ms < next_pos_ms.saturating_add(10_000) {
+        return false;
+    }
+    current.submitted
+        || (current.duration_ms > 0 && prev_pos_ms.saturating_add(5_000) >= current.duration_ms)
 }
 
 /// 一首曲目的播放账本。
@@ -998,5 +1058,70 @@ mod tests {
         assert_eq!(scrobble.duration_ms, 40_000);
         assert_eq!(scrobble.track_number, Some(3));
         assert_eq!(scrobble.mbid_recording.as_deref(), Some("mbid-1"));
+    }
+
+    #[test]
+    fn repeat_loop_wrap_detection_distinguishes_end_wrap_from_early_seek() {
+        let mut run = TrackRun::new(TrackId(1), None);
+        run.duration_ms = 180_000;
+
+        // 曲初未提交时往回 seek 不应重置账本。
+        assert!(!is_repeat_loop_wrap(&run, 25_000, 1_000));
+        // 播到接近曲末后无缝回绕到 0s 应重置。
+        assert!(is_repeat_loop_wrap(&run, 178_000, 500));
+        // 已经提交过一次后再跳回开头（RepeatMode::One / 重新播放）应重置。
+        run.submitted = true;
+        assert!(is_repeat_loop_wrap(&run, 100_000, 500));
+        // 正常向前推进不触发。
+        assert!(!is_repeat_loop_wrap(&run, 10_000, 11_000));
+    }
+
+    #[tokio::test]
+    async fn switching_service_increments_generation_and_clears_old_queue() {
+        let root = std::env::temp_dir().join(format!(
+            "lekis-scrobble-gen-{}-{}",
+            std::process::id(),
+            now_ms()
+        ));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).expect("create temp dir");
+        let library = Library::open(&root.join("library.sqlite")).expect("open library");
+        let credentials = Arc::new(crate::MemoryCredentialStore::default());
+        let scrobbler = Scrobbler::new(library, credentials, &root);
+
+        scrobbler
+            .update(ScrobbleSettingsInput {
+                enabled: true,
+                service: "lastfm".into(),
+                username: "u".into(),
+                now_playing: false,
+                api_key: Some("k".into()),
+                api_secret: Some("s".into()),
+                session_key: Some("sk".into()),
+                user_token: None,
+            })
+            .await
+            .expect("configure lastfm");
+        let gen_before = scrobbler.service_gen.load(Ordering::Acquire);
+        scrobbler.enqueue(Scrobble::new("A", "B", 1_700_000_000_000));
+        assert_eq!(scrobbler.queue_len(), 1);
+
+        scrobbler
+            .update(ScrobbleSettingsInput {
+                enabled: true,
+                service: "listenbrainz".into(),
+                username: "u".into(),
+                now_playing: false,
+                api_key: None,
+                api_secret: None,
+                session_key: None,
+                user_token: Some("tok".into()),
+            })
+            .await
+            .expect("switch to listenbrainz");
+        assert!(scrobbler.service_gen.load(Ordering::Acquire) > gen_before);
+        assert_eq!(scrobbler.queue_len(), 0);
+
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

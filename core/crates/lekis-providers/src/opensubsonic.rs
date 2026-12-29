@@ -197,6 +197,54 @@ impl MediaServer for OpenSubsonic {
         })
     }
 
+    async fn album_artwork(&self, album_id: &str) -> Result<Option<Vec<u8>>> {
+        let album_id = album_id.trim();
+        if album_id.is_empty() {
+            return Ok(None);
+        }
+        let url = self.rest_url("getCoverArt", &[("id", album_id.to_string())])?;
+        let mut response = self.client.get(url).send().await.map_err(http::network)?;
+        if response.status() == reqwest::StatusCode::NOT_FOUND
+            || response.status() == reqwest::StatusCode::NO_CONTENT
+        {
+            return Ok(None);
+        }
+        http::ensure_status(&response, "opensubsonic getCoverArt")?;
+        let content_type = response
+            .headers()
+            .get(reqwest::header::CONTENT_TYPE)
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("")
+            .to_ascii_lowercase();
+        const LIMIT: usize = 16 * 1024 * 1024;
+        if response.content_length().is_some_and(|n| n > LIMIT as u64) {
+            return Err(LekisError::invalid("album artwork too large"));
+        }
+        let mut bytes = Vec::new();
+        while let Some(chunk) = response.chunk().await.map_err(http::network)? {
+            if bytes.len() + chunk.len() > LIMIT {
+                return Err(LekisError::invalid("album artwork too large"));
+            }
+            bytes.extend_from_slice(&chunk);
+        }
+        if bytes.is_empty() {
+            return Ok(None);
+        }
+        // Subsonic 服务器缺封面时常返回 HTTP 200 + JSON/XML 错误体（code=70 NotFound）。
+        if content_type.contains("json") || bytes.starts_with(b"{") {
+            let text = String::from_utf8_lossy(&bytes);
+            match parse_envelope(&text, "opensubsonic getCoverArt") {
+                Ok(_) => return Ok(None),
+                Err(e) if e.code == ErrorCode::NotFound => return Ok(None),
+                Err(e) => return Err(e),
+            }
+        }
+        if content_type.contains("xml") || content_type.starts_with("text/") {
+            return Ok(None);
+        }
+        Ok(Some(bytes))
+    }
+
     async fn lyrics(&self, external_id: &str) -> Result<Option<Lyrics>> {
         if external_id.trim().is_empty() {
             return Err(LekisError::invalid("empty song ID"));
@@ -440,7 +488,11 @@ impl OpenSubsonic {
                         continue;
                     }
                 }
-                tracks.push(song_to_track(song));
+                let mut track = song_to_track(song);
+                if track.external_album_id.is_none() && !album.id.trim().is_empty() {
+                    track.external_album_id = Some(album.id.clone());
+                }
+                tracks.push(track);
             }
         }
         Ok(tracks)
@@ -630,10 +682,18 @@ pub(crate) struct Song {
     pub(crate) title: String,
     /// 专辑名。
     pub(crate) album: Option<String>,
+    /// 专辑 ID（Subsonic / OpenSubsonic `albumId`）。
+    pub(crate) album_id: Option<String>,
     /// 单个艺人名（经典 Subsonic）。
     pub(crate) artist: Option<String>,
     /// 多艺人（OpenSubsonic 扩展）；有空就用它，没有就用 `artist`。
     pub(crate) artists: Vec<NameRef>,
+    /// 专辑艺人（OpenSubsonic 扩展 `albumArtists`）。
+    pub(crate) album_artists: Vec<NameRef>,
+    /// 碟号（`discNumber`）。
+    pub(crate) disc_number: Option<u32>,
+    /// 曲序（`track`）。
+    pub(crate) track: Option<u32>,
     /// 时长（秒）。
     pub(crate) duration: Option<u64>,
     /// 加入资料库的时间（ISO-8601）。
@@ -736,11 +796,22 @@ fn song_to_track(song: &Song) -> RemoteTrack {
                 .collect();
         }
     }
+    let album_artists: Vec<String> = song
+        .album_artists
+        .iter()
+        .map(|artist| artist.name.trim().to_string())
+        .filter(|name| !name.is_empty())
+        .collect();
     RemoteTrack {
-        external_album_id: None,
-        album_artists: vec![],
-        disc_no: None,
-        track_no: None,
+        external_album_id: song
+            .album_id
+            .as_deref()
+            .map(str::trim)
+            .filter(|id| !id.is_empty())
+            .map(str::to_string),
+        album_artists,
+        disc_no: song.disc_number.filter(|&n| n > 0),
+        track_no: song.track.filter(|&n| n > 0),
         external_id: song.id.clone(),
         title: song.title.clone(),
         artists,
@@ -879,7 +950,7 @@ mod tests {
     #[test]
     fn splits_multiple_artists_on_slash() {
         let body = r#"{"subsonic-response":{"status":"ok","searchResult3":{"song":[
-            {"id":"1","title":"Song","artist":"Artist A / Artist B","duration":200}
+            {"id":"1","title":"Song","artist":"Artist A / Artist B","album":"My Album","albumId":"al-42","discNumber":2,"track":7,"albumArtists":[{"name":"Album Artist"}],"duration":200}
         ]}}}"#;
         let envelope = parse_envelope(body, "search3").unwrap();
         let song = &envelope.search_result3.unwrap().song[0];
@@ -888,6 +959,10 @@ mod tests {
             track.artists,
             vec!["Artist A".to_string(), "Artist B".to_string()]
         );
+        assert_eq!(track.external_album_id.as_deref(), Some("al-42"));
+        assert_eq!(track.disc_no, Some(2));
+        assert_eq!(track.track_no, Some(7));
+        assert_eq!(track.album_artists, vec!["Album Artist".to_string()]);
         assert_eq!(track.duration_ms, 200_000);
     }
 

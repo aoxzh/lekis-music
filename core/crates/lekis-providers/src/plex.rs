@@ -299,20 +299,50 @@ impl MediaServer for Plex {
         }
     }
 
+    async fn album_artwork(&self, album_id: &str) -> Result<Option<Vec<u8>>> {
+        let album_id = album_id.trim();
+        if album_id.is_empty() || album_id == "." || album_id == ".." {
+            return Ok(None);
+        }
+        let url = self.url(
+            &format!("/library/metadata/{}/thumb", encode_path_segment(album_id)),
+            &[],
+        )?;
+        let mut request = self.client.get(url);
+        for (name, value) in self.headers() {
+            request = request.header(name, value);
+        }
+        let mut response = request.send().await.map_err(http::network)?;
+        if response.status() == reqwest::StatusCode::NOT_FOUND
+            || response.status() == reqwest::StatusCode::NO_CONTENT
+        {
+            return Ok(None);
+        }
+        http::ensure_status(&response, "plex album artwork")?;
+        const LIMIT: usize = 16 * 1024 * 1024;
+        if response.content_length().is_some_and(|n| n > LIMIT as u64) {
+            return Err(LekisError::invalid("album artwork too large"));
+        }
+        let mut bytes = Vec::new();
+        while let Some(chunk) = response.chunk().await.map_err(http::network)? {
+            if bytes.len() + chunk.len() > LIMIT {
+                return Err(LekisError::invalid("album artwork too large"));
+            }
+            bytes.extend_from_slice(&chunk);
+        }
+        if bytes.is_empty() {
+            return Ok(None);
+        }
+        Ok(Some(bytes))
+    }
+
     async fn lyrics(&self, external_id: &str) -> Result<Option<Lyrics>> {
-        // Never forward the Plex token through a server-provided redirect.
-        let client = reqwest::Client::builder()
-            .user_agent(http::USER_AGENT)
-            .timeout(http::TIMEOUT)
-            .connect_timeout(http::CONNECT_TIMEOUT)
-            .redirect(reqwest::redirect::Policy::none())
-            .build()
-            .map_err(|e| LekisError::internal(format!("Plex client: {e}")))?;
+        // 复用已安装同源/防降级重定向策略的 `self.client`，不向跨源泄露 Plex token。
         let url = self.url(
             &format!("/library/metadata/{}", encode_path_segment(external_id)),
             &[],
         )?;
-        let Some(metadata) = self.lyrics_get(&client, url, 2 * 1024 * 1024).await? else {
+        let Some(metadata) = self.lyrics_get(&self.client, url, 2 * 1024 * 1024).await? else {
             return Ok(None);
         };
         let root = xml::parse(&String::from_utf8_lossy(&metadata))?;
@@ -350,7 +380,7 @@ impl MediaServer for Plex {
         if url.origin() != base.origin() {
             return Err(LekisError::invalid("Plex lyric stream is not same-origin"));
         }
-        let Some(data) = self.lyrics_get(&client, url, 1024 * 1024).await? else {
+        let Some(data) = self.lyrics_get(&self.client, url, 1024 * 1024).await? else {
             return Ok(None);
         };
         let content = String::from_utf8(data)
@@ -565,6 +595,7 @@ impl MediaServer for Plex {
             .collect();
         let playlist_item_id = index
             .and_then(|i| tracks.get(i).copied())
+            .filter(|el| el.attr("ratingKey") == Some(track_external_id))
             .or_else(|| {
                 tracks
                     .iter()
@@ -705,12 +736,20 @@ fn track_to_remote(track: &XmlElement) -> RemoteTrack {
         .map(str::to_string)
         .or_else(|| track.child("parentTitle").map(|e| e.text.clone()))
         .filter(|album| !album.is_empty());
-    let artist = track
+    let grandparent = track
         .attr("grandparentTitle")
-        .or_else(|| track.attr("originalTitle"))
-        .unwrap_or("")
-        .trim()
-        .to_string();
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string);
+    let original_artist = track
+        .attr("originalTitle")
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string);
+    let artist = original_artist
+        .or_else(|| grandparent.clone())
+        .unwrap_or_default();
+    let album_artists = grandparent.into_iter().collect();
 
     let mbid = track
         .attributes
@@ -726,11 +765,17 @@ fn track_to_remote(track: &XmlElement) -> RemoteTrack {
                 .find_map(|id| id.strip_prefix("mbid://").map(str::to_string))
         });
 
+    let external_album_id = track
+        .attr("parentRatingKey")
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string);
+
     RemoteTrack {
-        external_album_id: None,
-        album_artists: vec![],
-        disc_no: None,
-        track_no: None,
+        external_album_id: external_album_id.clone(),
+        album_artists,
+        disc_no: track.attr_parse::<u32>("parentIndex").filter(|&n| n > 0),
+        track_no: track.attr_parse::<u32>("index").filter(|&n| n > 0),
         external_id: track.attr("ratingKey").unwrap_or_default().to_string(),
         title: track.attr("title").unwrap_or_default().to_string(),
         artists: if artist.is_empty() {
@@ -744,10 +789,7 @@ fn track_to_remote(track: &XmlElement) -> RemoteTrack {
         mbid_recording: mbid,
         // Plex 的封面用 thumb 路径（`/library/metadata/{id}/thumb/...`），
         // 这里把 ratingKey 当封面 ID，取图时再拼 thumb 路径。
-        cover_id: track
-            .attr("parentRatingKey")
-            .or_else(|| track.attr("ratingKey"))
-            .map(str::to_string),
+        cover_id: external_album_id.or_else(|| track.attr("ratingKey").map(str::to_string)),
     }
 }
 
@@ -828,7 +870,11 @@ mod tests {
         assert_eq!(tracks[0].external_id, "1001");
         assert_eq!(tracks[0].title, "Bohemian Rhapsody");
         assert_eq!(tracks[0].artists, vec!["Queen".to_string()]);
+        assert_eq!(tracks[0].album_artists, vec!["Queen".to_string()]);
         assert_eq!(tracks[0].album.as_deref(), Some("A Night at the Opera"));
+        assert_eq!(tracks[0].external_album_id.as_deref(), Some("900"));
+        assert_eq!(tracks[0].disc_no, Some(1));
+        assert_eq!(tracks[0].track_no, Some(11));
         assert_eq!(tracks[0].duration_ms, 354_000);
         // ratingKey 本身就是封面 ID 的来源（父专辑优先）。
         assert_eq!(tracks[0].cover_id.as_deref(), Some("900"));

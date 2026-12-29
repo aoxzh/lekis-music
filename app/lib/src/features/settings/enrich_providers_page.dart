@@ -221,12 +221,13 @@ class _EnrichProvidersPageState extends ConsumerState<EnrichProvidersPage> {
     if (confirm != true || !mounted) return;
     await settingsGuard(context, () async {
       await ref.read(enrichProvidersGatewayProvider).deleteCustomApi(id: rawId);
-      _refresh();
+      if (mounted) _refresh();
     });
   }
 
   Future<void> _testProvider(core.EnrichProviderInfoDto info) async {
     final l10n = context.l10n;
+    final gateway = ref.read(enrichProvidersGatewayProvider);
     final titleCtrl = TextEditingController(text: '晴天');
     final artistCtrl = TextEditingController(text: '周杰伦');
     final albumCtrl = TextEditingController(text: '叶惠美');
@@ -239,34 +240,34 @@ class _EnrichProvidersPageState extends ConsumerState<EnrichProvidersPage> {
         builder: (dialogContext, setLocal) {
           Future<void> runTest() async {
             if (testing) return;
-            setLocal(() => testing = true);
+            if (dialogContext.mounted) setLocal(() => testing = true);
             try {
-              final res = await ref
-                  .read(enrichProvidersGatewayProvider)
-                  .testProvider(
+              final res = await gateway.testProvider(
+                providerId: info.id,
+                kind: info.kind,
+                title: titleCtrl.text.trim(),
+                artist: artistCtrl.text.trim(),
+                album: albumCtrl.text.trim().isEmpty
+                    ? null
+                    : albumCtrl.text.trim(),
+              );
+              if (dialogContext.mounted) setLocal(() => outcome = res);
+              if (mounted) _refresh();
+            } catch (e) {
+              if (dialogContext.mounted) {
+                setLocal(
+                  () => outcome = core.EnrichProviderTestResultDto(
                     providerId: info.id,
                     kind: info.kind,
-                    title: titleCtrl.text.trim(),
-                    artist: artistCtrl.text.trim(),
-                    album: albumCtrl.text.trim().isEmpty
-                        ? null
-                        : albumCtrl.text.trim(),
-                  );
-              setLocal(() => outcome = res);
-              _refresh();
-            } catch (e) {
-              setLocal(
-                () => outcome = core.EnrichProviderTestResultDto(
-                  providerId: info.id,
-                  kind: info.kind,
-                  ok: false,
-                  elapsedMs: BigInt.zero,
-                  matchCount: 0,
-                  error: describeCoreError(e),
-                ),
-              );
+                    ok: false,
+                    elapsedMs: BigInt.zero,
+                    matchCount: 0,
+                    error: describeCoreError(e),
+                  ),
+                );
+              }
             } finally {
-              setLocal(() => testing = false);
+              if (dialogContext.mounted) setLocal(() => testing = false);
             }
           }
 

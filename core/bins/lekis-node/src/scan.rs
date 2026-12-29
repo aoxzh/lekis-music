@@ -8,14 +8,16 @@
 
 use crate::AppState;
 use lekis_core::EventListener;
-use lekis_types::{CoreEvent, LekisError, Result};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use lekis_types::{CoreEvent, LekisError, Result, SourceId};
+use std::collections::HashSet;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Mutex;
 
 /// 扫描状态。
 #[derive(Debug, Default)]
 pub(crate) struct ScanTracker {
-    /// 是否有扫描在跑。
-    scanning: AtomicBool,
+    /// 正在扫描中的音源集合（多源并发扫描时仅在全部完成/失败后才归零）。
+    active: Mutex<HashSet<SourceId>>,
     /// 已完成的数量（最近一次 `ScanProgress` 的 `done`）。
     done: AtomicU64,
     /// 总数（`ScanProgress.total` 已知时才有意义；0 表示未知）。
@@ -25,7 +27,10 @@ pub(crate) struct ScanTracker {
 impl ScanTracker {
     /// 是否有扫描在跑。
     pub(crate) fn scanning(&self) -> bool {
-        self.scanning.load(Ordering::Relaxed)
+        self.active
+            .lock()
+            .map(|guard| !guard.is_empty())
+            .unwrap_or(false)
     }
 
     /// 已完成 / 总数。总数未知时返回 `(done, 0)`。
@@ -40,15 +45,24 @@ impl ScanTracker {
 impl EventListener for ScanTracker {
     fn on_event(&self, event: CoreEvent) {
         match event {
-            CoreEvent::ScanProgress { done, total, .. } => {
-                self.scanning.store(true, Ordering::Relaxed);
+            CoreEvent::ScanProgress {
+                source_id,
+                done,
+                total,
+                ..
+            } => {
+                if let Ok(mut guard) = self.active.lock() {
+                    guard.insert(source_id);
+                }
                 self.done.store(done, Ordering::Relaxed);
                 if let Some(total) = total {
                     self.total.store(total, Ordering::Relaxed);
                 }
             }
-            CoreEvent::ScanFinished { .. } => {
-                self.scanning.store(false, Ordering::Relaxed);
+            CoreEvent::ScanFinished { source_id, .. } | CoreEvent::ScanFailed { source_id, .. } => {
+                if let Ok(mut guard) = self.active.lock() {
+                    guard.remove(&source_id);
+                }
             }
             _ => {}
         }
@@ -107,6 +121,41 @@ mod tests {
             added: 20,
             updated: 0,
             removed: 0,
+        });
+        assert!(!tracker.scanning());
+    }
+
+    #[test]
+    fn tracker_clears_on_scan_failed_and_tracks_multiple_sources() {
+        let tracker = ScanTracker::default();
+        tracker.on_event(CoreEvent::ScanProgress {
+            source_id: SourceId(1),
+            phase: ScanPhase::ReadingTags,
+            done: 1,
+            total: Some(10),
+        });
+        tracker.on_event(CoreEvent::ScanProgress {
+            source_id: SourceId(2),
+            phase: ScanPhase::ReadingTags,
+            done: 2,
+            total: Some(20),
+        });
+        assert!(tracker.scanning());
+
+        // Source 1 finishes while Source 2 is still running -> scanning remains true.
+        tracker.on_event(CoreEvent::ScanFinished {
+            source_id: SourceId(1),
+            added: 10,
+            updated: 0,
+            removed: 0,
+        });
+        assert!(tracker.scanning());
+
+        // Source 2 fails -> scanning must clear instead of sticking true forever.
+        tracker.on_event(CoreEvent::ScanFailed {
+            source_id: SourceId(2),
+            code: lekis_types::ErrorCode::Network,
+            detail: "disk offline".into(),
         });
         assert!(!tracker.scanning());
     }

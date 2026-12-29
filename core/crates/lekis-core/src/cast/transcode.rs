@@ -702,7 +702,17 @@ async fn stream_pcm_chunked(stream: &mut TcpStream, probed: ProbedWav) -> Result
                     }
                 }
                 Ok(true) => {}
-                Ok(false) | Err(_) => break,
+                Ok(false) | Err(_) => {
+                    if let Some(mut conv) = converter.take() {
+                        conv_f32.clear();
+                        conv.finish(&mut conv_f32);
+                        if !conv_f32.is_empty() {
+                            encode_f32_to_pcm_bytes(&conv_f32, bits_per_sample, &mut pcm_bytes);
+                            let _ = tx.blocking_send(pcm_bytes.clone());
+                        }
+                    }
+                    break;
+                }
             }
         }
     });
@@ -721,18 +731,38 @@ async fn serve_media_as_flac(
     kind: CastKind,
     head_only: bool,
 ) -> Result<()> {
-    let head = "HTTP/1.1 200 OK\r\nContent-Type: audio/flac\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n";
-    stream.write_all(head.as_bytes()).await?;
-    if head_only {
-        return Ok(());
-    }
+    // 必须先探测解码器并确认 `ffmpeg` 可成功拉起，再发送 `HTTP 200 OK`，
+    // 避免探测或进程启动失败时给客户端发出截断的空 200 响应。
     let handle = Handle::current();
     let probe_handle = handle.clone();
-    let probed = tokio::task::spawn_blocking(move || probe_for_wav(&media, kind, &probe_handle))
-        .await
-        .map_err(|e| LekisError::internal(format!("cast flac probe join: {e}")))??;
+    let probed =
+        match tokio::task::spawn_blocking(move || probe_for_wav(&media, kind, &probe_handle)).await
+        {
+            Ok(Ok(p)) => p,
+            Ok(Err(e)) => {
+                respond_empty(stream, "502 Bad Gateway").await;
+                return Err(e);
+            }
+            Err(e) => {
+                respond_empty(stream, "502 Bad Gateway").await;
+                return Err(LekisError::internal(format!("cast flac probe join: {e}")));
+            }
+        };
 
-    let mut child = tokio::process::Command::new("ffmpeg")
+    if head_only {
+        if !ffmpeg_available() {
+            respond_empty(stream, "503 Service Unavailable").await;
+            return Err(LekisError::new(
+                ErrorCode::Unsupported,
+                "ffmpeg unavailable for cast flac transcode",
+            ));
+        }
+        let head = "HTTP/1.1 200 OK\r\nContent-Type: audio/flac\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n";
+        stream.write_all(head.as_bytes()).await?;
+        return Ok(());
+    }
+
+    let mut child = match tokio::process::Command::new("ffmpeg")
         .args([
             "-v",
             "error",
@@ -749,17 +779,37 @@ async fn serve_media_as_flac(
         .stdin(std::process::Stdio::piped())
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::null())
+        .kill_on_drop(true)
         .spawn()
-        .map_err(|e| LekisError::new(ErrorCode::Unsupported, format!("spawn ffmpeg flac: {e}")))?;
+    {
+        Ok(c) => c,
+        Err(e) => {
+            respond_empty(stream, "503 Service Unavailable").await;
+            return Err(LekisError::new(
+                ErrorCode::Unsupported,
+                format!("spawn ffmpeg flac: {e}"),
+            ));
+        }
+    };
 
-    let mut child_in = child
-        .stdin
-        .take()
-        .ok_or_else(|| LekisError::internal("ffmpeg flac stdin unavailable"))?;
-    let mut child_out = child
-        .stdout
-        .take()
-        .ok_or_else(|| LekisError::internal("ffmpeg flac stdout unavailable"))?;
+    let (mut child_in, mut child_out) = match (child.stdin.take(), child.stdout.take()) {
+        (Some(stdin), Some(stdout)) => (stdin, stdout),
+        _ => {
+            let _ = child.kill().await;
+            let _ = child.wait().await;
+            respond_empty(stream, "502 Bad Gateway").await;
+            return Err(LekisError::internal("ffmpeg flac pipes unavailable"));
+        }
+    };
+
+    let head = "HTTP/1.1 200 OK\r\nContent-Type: audio/flac\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n";
+    if let Err(e) = stream.write_all(head.as_bytes()).await {
+        drop(child_in);
+        drop(child_out);
+        let _ = child.kill().await;
+        let _ = child.wait().await;
+        return Err(e.into());
+    }
 
     let hdr = build_wav_header(
         probed.target_fmt.sample_rate,
@@ -813,24 +863,46 @@ async fn serve_media_as_flac(
                     }
                 }
                 Ok(true) => {}
-                Ok(false) | Err(_) => break,
+                Ok(false) | Err(_) => {
+                    if let Some(mut conv) = converter.take() {
+                        conv_f32.clear();
+                        conv.finish(&mut conv_f32);
+                        if !conv_f32.is_empty() {
+                            encode_f32_to_pcm_bytes(&conv_f32, bits_per_sample, &mut pcm_bytes);
+                            let _ = tx.blocking_send(pcm_bytes.clone());
+                        }
+                    }
+                    break;
+                }
             }
         }
     });
 
     let mut out_buf = vec![0u8; 16 * 1024];
-    loop {
-        let n = child_out.read(&mut out_buf).await?;
-        if n == 0 {
-            break;
+    let stream_res: Result<()> = async {
+        loop {
+            let n = child_out.read(&mut out_buf).await?;
+            if n == 0 {
+                break;
+            }
+            write_http_chunk(stream, &out_buf[..n]).await?;
         }
-        write_http_chunk(stream, &out_buf[..n]).await?;
+        stream.write_all(b"0\r\n\r\n").await?;
+        Ok(())
     }
-    stream.write_all(b"0\r\n\r\n").await?;
+    .await;
+
+    if stream_res.is_err() {
+        // 接收端中途断开：立刻中止喂流任务、释放管道并杀掉/回收 ffmpeg，
+        // 让 blocking 解码线程因 channel 关闭立刻退出，避免僵尸进程与线程泄漏。
+        feed_task.abort();
+        drop(child_out);
+        let _ = child.kill().await;
+    }
     let _ = child.wait().await;
     let _ = feed_task.await;
     let _ = decode_task.await;
-    Ok(())
+    stream_res
 }
 
 #[cfg(test)]

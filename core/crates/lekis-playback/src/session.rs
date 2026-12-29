@@ -56,6 +56,7 @@ use crate::spatial::AudioTap;
 use crate::tempo::{TempoControl, TempoProcessor};
 use crate::MediaSource;
 use lekis_types::{AudioProps, LekisError, Result, TrackId};
+use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
 use std::sync::{Arc, Mutex};
@@ -119,6 +120,15 @@ impl OutputFactory for CpalOutputFactory {
     }
 }
 
+/// 会话启动选项：支持打开输出流前定位与以暂停态启动，彻底消除恢复播放 / 切设备时的漏声。
+#[derive(Debug, Clone, Copy, Default)]
+pub struct SessionStartOptions {
+    /// `true` 时在解码线程推入任何样本前暂停输出流，确保零漏声。
+    pub start_paused: bool,
+    /// 若为 `Some(ms)` 且大于 0，则在打开音频输出前先对解码器执行一次定位，从该位置起播。
+    pub initial_position_ms: Option<u64>,
+}
+
 /// 环形缓冲目标时长（毫秒）。解码线程领先输出这么多，够抵消调度抖动。
 const BUFFER_MS: u64 = 300;
 /// 开启多设备空间声场时扩大主机环形缓冲（毫秒），给局域网 Wi-Fi 与 Android 音频缓冲留足余量。
@@ -175,14 +185,68 @@ enum WorkerCmd {
 }
 
 /// 共享追踪集合：记录所有已投递给会话（尚未释放）的预装 / 交叉淡变曲目 ID，
-/// 使 `evict_track_sync` 对与当前会话完全无关的曲目零等待返回 `NotHeld`。
+/// 使 `evict_track_sync` 对与当前会话完全无关的曲目零等待返回 `NotHeld`；
+/// 同时保存空间声场预填引导静音的样本区间，供 `position_ms()` 扣除避免进度虚快。
 #[derive(Default)]
 struct TrackedNextTracks {
     pending_cmds: Vec<(u64, TrackId)>,
     worker_held: Vec<TrackId>,
+    spatial_silence_spans: VecDeque<(u64, u64)>,
 }
 
 impl TrackedNextTracks {
+    fn record_spatial_silence(&mut self, start: u64, end: u64) {
+        if end > start {
+            self.spatial_silence_spans.push_back((start, end));
+        }
+    }
+
+    fn clear_spatial_silence(&mut self) {
+        self.spatial_silence_spans.clear();
+    }
+
+    fn consume_spatial_silence_overlap(&mut self, from: u64, to: u64) -> u64 {
+        if to <= from || self.spatial_silence_spans.is_empty() {
+            return 0;
+        }
+        while self
+            .spatial_silence_spans
+            .front()
+            .is_some_and(|&(_, end)| end <= from)
+        {
+            self.spatial_silence_spans.pop_front();
+        }
+        let mut overlap = 0u64;
+        for &(start, end) in &self.spatial_silence_spans {
+            if start >= to {
+                break;
+            }
+            let lo = from.max(start);
+            let hi = to.min(end);
+            if hi > lo {
+                overlap = overlap.saturating_add(hi - lo);
+            }
+        }
+        while self
+            .spatial_silence_spans
+            .front()
+            .is_some_and(|&(_, end)| end <= to)
+        {
+            self.spatial_silence_spans.pop_front();
+        }
+        overlap
+    }
+
+    fn prune_spatial_silence_before(&mut self, sample: u64) {
+        while self
+            .spatial_silence_spans
+            .front()
+            .is_some_and(|&(_, end)| end <= sample)
+        {
+            self.spatial_silence_spans.pop_front();
+        }
+    }
+
     fn register_queued(&mut self, token: u64, track_id: TrackId) {
         self.pending_cmds.push((token, track_id));
     }
@@ -197,6 +261,7 @@ impl TrackedNextTracks {
         prepared_id: Option<TrackId>,
         preparing_ids: &[TrackId],
         xfade_next_id: Option<TrackId>,
+        xfade_outgoing_id: Option<TrackId>,
     ) {
         if let Some(tok) = consumed_token {
             self.pending_cmds.retain(|(t, _)| *t != tok);
@@ -206,6 +271,11 @@ impl TrackedNextTracks {
             self.worker_held.push(id);
         }
         if let Some(id) = xfade_next_id {
+            if !self.worker_held.contains(&id) {
+                self.worker_held.push(id);
+            }
+        }
+        if let Some(id) = xfade_outgoing_id {
             if !self.worker_held.contains(&id) {
                 self.worker_held.push(id);
             }
@@ -339,9 +409,28 @@ impl<T: Copy> WorkerCtx<T> {
         prepared_id: Option<TrackId>,
         preparing_ids: &[TrackId],
         xfade_next_id: Option<TrackId>,
+        xfade_outgoing_id: Option<TrackId>,
     ) {
         if let Ok(mut guard) = self.tracked_next.lock() {
-            guard.sync_worker(consumed_token, prepared_id, preparing_ids, xfade_next_id);
+            guard.sync_worker(
+                consumed_token,
+                prepared_id,
+                preparing_ids,
+                xfade_next_id,
+                xfade_outgoing_id,
+            );
+        }
+    }
+
+    fn clear_spatial_silence_spans(&self) {
+        if let Ok(mut guard) = self.tracked_next.lock() {
+            guard.clear_spatial_silence();
+        }
+    }
+
+    fn record_spatial_silence_span(&self, start: u64, end: u64) {
+        if let Ok(mut guard) = self.tracked_next.lock() {
+            guard.record_spatial_silence(start, end);
         }
     }
 }
@@ -642,6 +731,43 @@ impl Session {
         tap: Option<Arc<dyn AudioTap>>,
         output_factory: Arc<dyn OutputFactory>,
     ) -> Result<Self> {
+        Self::start_with_options(
+            media,
+            device_id,
+            mode,
+            volume,
+            handle,
+            eq,
+            crossfade,
+            tempo,
+            fx,
+            meter,
+            spectrum,
+            tap,
+            output_factory,
+            SessionStartOptions::default(),
+        )
+        .await
+    }
+
+    /// 带启动选项（静音预定位 / 暂停态启动）的完整装配入口。
+    #[allow(clippy::too_many_arguments)]
+    pub async fn start_with_options(
+        media: &MediaSource,
+        device_id: Option<&str>,
+        mode: OutputMode,
+        volume: f32,
+        handle: Handle,
+        eq: Arc<EqControl>,
+        crossfade: Arc<CrossfadeControl>,
+        tempo: Arc<TempoControl>,
+        fx: Arc<DspFxControl>,
+        meter: Option<Arc<AudioLevelMeter>>,
+        spectrum: Option<Arc<SpectrumTap>>,
+        tap: Option<Arc<dyn AudioTap>>,
+        output_factory: Arc<dyn OutputFactory>,
+        options: SessionStartOptions,
+    ) -> Result<Self> {
         let stop = Arc::new(AtomicBool::new(false));
         let volume_atom = Arc::new(AtomicU32::new(volume.clamp(0.0, 1.0).to_bits()));
         let eof = Arc::new(AtomicBool::new(false));
@@ -653,8 +779,8 @@ impl Session {
         let tracked_next = Arc::new(Mutex::new(TrackedNextTracks::default()));
         let gain_linear = media.gain_db.map(db_to_linear).unwrap_or(1.0);
 
-        // 解码线程先把「打开解码器」做完再回报格式，这样引擎能按真实格式建缓冲和输出流。
-        // 同时回报 `native_format()` 与可选 `dop_format()`（DSD DoP 直出用）。
+        // 解码线程先把「打开解码器 + 可选初始 seek」做完再回报格式，这样引擎能按真实格式建缓冲和输出流，
+        // 且从非零位置恢复 / 重建流时绝不会从 0:00 漏出哪怕一毫秒音频。
         let (ready_tx, ready_rx) = oneshot::channel::<
             Result<(
                 PcmFormat,
@@ -662,6 +788,7 @@ impl Session {
                 Option<PcmFormat>,
                 Option<u64>,
                 AudioProps,
+                u64,
             )>,
         >();
         let (wire_tx, wire_rx) = mpsc::channel::<WorkerWire>();
@@ -683,6 +810,7 @@ impl Session {
         let t_tempo = tempo.clone();
         let t_fx = fx.clone();
         let t_tap = tap.clone();
+        let initial_seek_ms = options.initial_position_ms.filter(|&ms| ms > 0);
         let join = std::thread::Builder::new()
             .name("lekis-decode".to_string())
             .spawn(move || {
@@ -698,8 +826,30 @@ impl Session {
                 let dop_format = decoder.dop_format();
                 let duration = decoder.duration_ms();
                 let props = decoder.props().clone();
+                let actual_start_ms = match initial_seek_ms {
+                    Some(req_ms) => match decoder.seek(req_ms) {
+                        Ok(actual) => actual,
+                        Err(e) => {
+                            tracing::warn!(
+                                target: "playback",
+                                position_ms = req_ms,
+                                error = %e,
+                                "initial pre-start seek failed; starting from 0ms"
+                            );
+                            0
+                        }
+                    },
+                    None => 0,
+                };
                 if ready_tx
-                    .send(Ok((format, native, dop_format, duration, props)))
+                    .send(Ok((
+                        format,
+                        native,
+                        dop_format,
+                        duration,
+                        props,
+                        actual_start_ms,
+                    )))
                     .is_err()
                 {
                     return;
@@ -761,6 +911,7 @@ impl Session {
                         );
                         decode_loop(
                             active,
+                            actual_start_ms,
                             &mut ctx,
                             cmd_rx,
                             device_format,
@@ -824,6 +975,7 @@ impl Session {
                             cmd_rx,
                             handle,
                             &t_crossfade,
+                            &t_fx,
                         );
                     }
                 }
@@ -837,7 +989,7 @@ impl Session {
                 return Err(LekisError::internal("decode thread exited during startup"));
             }
         };
-        let (format, native_format, dop_format, duration_ms, props) = match ready {
+        let (format, native_format, dop_format, duration_ms, props, actual_start_ms) = match ready {
             Ok(v) => v,
             Err(e) => {
                 let _ = join.join();
@@ -861,6 +1013,9 @@ impl Session {
                 replaygain_db: media.gain_db,
             },
         );
+        if actual_start_ms > 0 {
+            timeline.rebase(media.track_id, effective_duration, format, actual_start_ms);
+        }
         let mut output = output_factory.create();
 
         // PLY-05：独占请求先协商原生格式。
@@ -923,7 +1078,7 @@ impl Session {
         let (actual, progress, wire, native_bit_perfect, fade) = match native_setup {
             Some((native, plan, req_fmt, use_dop)) => {
                 if use_dop {
-                    timeline.rebase(media.track_id, effective_duration, req_fmt, 0);
+                    timeline.rebase(media.track_id, effective_duration, req_fmt, actual_start_ms);
                 }
                 match setup_native_output(
                     &mut *output,
@@ -970,7 +1125,12 @@ impl Session {
                     Err(e) => {
                         if use_dop {
                             // 恢复时间轴到常规 PCM 格式，防止 DoP 失败退回共享时速率错位。
-                            timeline.rebase(media.track_id, effective_duration, format, 0);
+                            timeline.rebase(
+                                media.track_id,
+                                effective_duration,
+                                format,
+                                actual_start_ms,
+                            );
                         }
                         tracing::warn!(
                             target: "playback::output",
@@ -1047,6 +1207,24 @@ impl Session {
             );
         }
 
+        // 若请求以暂停态启动（如恢复会话 auto_play=false 或暂停态切设备），
+        // 在解码线程推入任何样本前先暂停输出流，确保绝无一毫秒漏声。
+        let mut started_paused = false;
+        if options.start_paused {
+            match output.pause() {
+                Ok(()) => {
+                    started_paused = true;
+                }
+                Err(e) => {
+                    tracing::warn!(
+                        target: "playback",
+                        error = %e,
+                        "cannot pre-pause output before decode starts"
+                    );
+                }
+            }
+        }
+
         if wire_tx.send(wire).is_err() {
             let _ = join.join();
             let _ = output.stop();
@@ -1065,9 +1243,12 @@ impl Session {
             bit_depth = ?props.bit_depth,
             bit_perfect = native_bit_perfect,
             mode = ?actual_mode,
+            start_paused = started_paused,
+            initial_position_ms = actual_start_ms,
             "playback session started"
         );
 
+        let initial_gen = timeline.active().map(|t| t.generation).unwrap_or(0);
         let samples_per_ms = samples_per_ms(actual);
         Ok(Self {
             output,
@@ -1094,16 +1275,21 @@ impl Session {
             source_props: props,
             replaygain_db: media.gain_db,
             fade,
-            paused: false,
+            paused: started_paused,
             output_stopped: false,
             meter,
             spectrum,
             tap,
             tempo,
             pos_last_played: AtomicU64::new(0),
-            pos_accum_us: AtomicU64::new(0),
-            pos_last_gen: AtomicU64::new(0),
+            pos_accum_us: AtomicU64::new(actual_start_ms.saturating_mul(1_000)),
+            pos_last_gen: AtomicU64::new(initial_gen),
         })
+    }
+
+    /// 当前输出流是否处于暂停态。
+    pub fn is_paused(&self) -> bool {
+        self.paused
     }
 
     /// 解码器输出格式（内容格式）。
@@ -1188,6 +1374,11 @@ impl Session {
             self.pos_last_played.store(start, Ordering::Release);
             self.pos_accum_us
                 .store(base.saturating_mul(1_000), Ordering::Release);
+            if self.tap.is_some() {
+                if let Ok(mut guard) = self.tracked_next.lock() {
+                    guard.prune_spatial_silence_before(start);
+                }
+            }
         }
         let last_played = self.pos_last_played.load(Ordering::Acquire);
         if played < last_played {
@@ -1195,8 +1386,22 @@ impl Session {
             self.pos_last_played.store(played, Ordering::Release);
             self.pos_accum_us
                 .store(base.saturating_mul(1_000), Ordering::Release);
+            if self.tap.is_some() {
+                if let Ok(mut guard) = self.tracked_next.lock() {
+                    guard.prune_spatial_silence_before(played);
+                }
+            }
         } else if played > last_played {
-            let delta = (played - last_played) as f64;
+            let silence_overlap = if self.tap.is_some() {
+                self.tracked_next
+                    .lock()
+                    .map(|mut guard| guard.consume_spatial_silence_overlap(last_played, played))
+                    .unwrap_or(0)
+            } else {
+                0
+            };
+            let effective_delta = (played - last_played).saturating_sub(silence_overlap);
+            let delta = effective_delta as f64;
             let rate = if self.native_bit_perfect {
                 1.0
             } else {
@@ -1807,6 +2012,7 @@ impl<R> Drop for PreparingTracker<R> {
 #[allow(clippy::too_many_arguments)]
 fn decode_loop(
     mut active: ActiveTrack,
+    initial_position_ms: u64,
     ctx: &mut WorkerCtx,
     commands: Receiver<WorkerCmd>,
     device_format: PcmFormat,
@@ -1837,8 +2043,9 @@ fn decode_loop(
     let mut preparing_token: Option<u64> = None;
     // 当前正在进行的交叉淡入淡出混音（PLY-02）。
     let mut xfade: Option<ActiveCrossfade> = None;
-    // 当前曲目已输出的设备帧数（用于估算距结尾的剩余时长，seek 时同步重置）。
-    let mut active_device_frames: u64 = 0;
+    // 当前曲目已输出的设备帧数（用于估算距结尾的剩余时长，初始对齐 pre-start seek 位置，seek 时同步重置）。
+    let mut active_device_frames: u64 =
+        initial_position_ms.saturating_mul(u64::from(device_format.sample_rate)) / 1_000;
     // 暂停态 seek 后等待音频回调确认 flush 的握手序号：确认前暂停解码推样，避免新样本被清掉或 pushed 虚高。
     let mut pending_flush_seq: Option<u64> = None;
     // 曲目已解码至 EOF 并完成尾音排空，仅剩 `pending_pcm` 待恢复后推入环形缓冲。
@@ -1891,6 +2098,7 @@ fn decode_loop(
                 prepared.as_ref().map(|p| p.track_id),
                 &prep_ids,
                 xfade.as_ref().map(|cf| cf.next.track_id),
+                xfade.as_ref().map(|_| active.track_id),
             );
         }
 
@@ -1913,6 +2121,7 @@ fn decode_loop(
                         None,
                         prepared.as_ref().map(|p| p.track_id),
                         &prep_ids,
+                        None,
                         None,
                     );
                     if let Some(outcome) = apply_seek(
@@ -1988,6 +2197,7 @@ fn decode_loop(
                         prepared.as_ref().map(|p| p.track_id),
                         &prep_ids,
                         xfade.as_ref().map(|cf| cf.next.track_id),
+                        xfade.as_ref().map(|_| active.track_id),
                     );
                 }
                 Ok(WorkerCmd::ClearNext) => {
@@ -2004,6 +2214,7 @@ fn decode_loop(
                         None,
                         &prep_ids,
                         xfade.as_ref().map(|cf| cf.next.track_id),
+                        xfade.as_ref().map(|_| active.track_id),
                     );
                     tracing::debug!(target: "playback::gapless", "gapless next track cleared");
                 }
@@ -2043,6 +2254,7 @@ fn decode_loop(
                         prepared.as_ref().map(|p| p.track_id),
                         &prep_ids,
                         xfade.as_ref().map(|cf| cf.next.track_id),
+                        xfade.as_ref().map(|_| active.track_id),
                     );
                     let held_active = active.track_id == track_id
                         || xfade
@@ -2064,6 +2276,7 @@ fn decode_loop(
         if let Some(seq) = pending_flush_seq {
             if ctx.progress.is_flush_acked(seq) {
                 ctx.progress.reset_samples();
+                ctx.clear_spatial_silence_spans();
                 pending_flush_seq = None;
             } else {
                 std::thread::sleep(PUMP_INTERVAL);
@@ -2273,7 +2486,13 @@ fn decode_loop(
                 active_device_frames = incoming_frames;
                 loudness.reset();
                 let prep_ids = prepare_tracker.track_ids();
-                ctx.sync_tracked_next(None, prepared.as_ref().map(|p| p.track_id), &prep_ids, None);
+                ctx.sync_tracked_next(
+                    None,
+                    prepared.as_ref().map(|p| p.track_id),
+                    &prep_ids,
+                    None,
+                    None,
+                );
                 tracing::info!(
                     target: "playback::crossfade",
                     track = %active.track_id,
@@ -2349,7 +2568,7 @@ fn decode_loop(
                         active_device_frames = 0;
                         loudness.reset();
                         let prep_ids = prepare_tracker.track_ids();
-                        ctx.sync_tracked_next(None, None, &prep_ids, None);
+                        ctx.sync_tracked_next(None, None, &prep_ids, None, None);
                         continue;
                     }
                     // 停止标志在拼接过程中被置位：直接收尾。
@@ -2494,6 +2713,7 @@ fn decode_loop(
                                     trigger_by_silence,
                                     "starting equal-power crossfade"
                                 );
+                                let next_track_id = next_active.track_id;
                                 xfade = Some(ActiveCrossfade {
                                     next: next_active,
                                     mixer: CrossfadeMixer::new(
@@ -2509,6 +2729,16 @@ fn decode_loop(
                                     boundary_pushed: false,
                                     incoming_frames: 0,
                                 });
+                                // 同步登记淡出曲目与淡入曲目，确保交叉淡变后半段（timeline 已切至下一首）
+                                // 驱逐淡出曲目时不会因快速短路漏关其仍被 active.decoder 占用的文件句柄。
+                                let prep_ids = prepare_tracker.track_ids();
+                                ctx.sync_tracked_next(
+                                    None,
+                                    None,
+                                    &prep_ids,
+                                    Some(next_track_id),
+                                    Some(active.track_id),
+                                );
                             }
                         }
                     }
@@ -2573,6 +2803,7 @@ fn decode_loop_native(
     commands: Receiver<WorkerCmd>,
     handle: Handle,
     crossfade: &CrossfadeControl,
+    fx: &DspFxControl,
 ) {
     let channels = active.format.channels.max(1);
     let mut buffer: Vec<i32> = Vec::with_capacity(usize::from(channels) * 4_096);
@@ -2626,7 +2857,13 @@ fn decode_loop_native(
         }
         if prepare_changed {
             let prep_ids = prepare_tracker.track_ids();
-            ctx.sync_tracked_next(None, prepared.as_ref().map(|p| p.track_id), &prep_ids, None);
+            ctx.sync_tracked_next(
+                None,
+                prepared.as_ref().map(|p| p.track_id),
+                &prep_ids,
+                None,
+                None,
+            );
         }
 
         // 1) 控制命令。
@@ -2648,6 +2885,7 @@ fn decode_loop_native(
                     let expected_fmt = active.format;
                     let expected_native = active.native;
                     let expected_dop = active.use_dop;
+                    let dop_enabled = fx.dop_enabled();
                     let h = handle.clone();
                     let tx = prepare_tx.clone();
                     if let Ok(join) = std::thread::Builder::new()
@@ -2659,6 +2897,7 @@ fn decode_loop_native(
                                 expected_fmt,
                                 expected_native,
                                 expected_dop,
+                                dop_enabled,
                                 &h,
                             );
                             let _ = tx.send(PreparedNativeResult { token, result: res });
@@ -2672,13 +2911,14 @@ fn decode_loop_native(
                         prepared.as_ref().map(|p| p.track_id),
                         &prep_ids,
                         None,
+                        None,
                     );
                 }
                 Ok(WorkerCmd::ClearNext) => {
                     prepared = None;
                     preparing_token = None;
                     let prep_ids = prepare_tracker.track_ids();
-                    ctx.sync_tracked_next(None, None, &prep_ids, None);
+                    ctx.sync_tracked_next(None, None, &prep_ids, None, None);
                 }
                 Ok(WorkerCmd::EvictNext { track_id, ack }) => {
                     ctx.seen_evict_epoch = ctx.evict_epoch.load(Ordering::Acquire);
@@ -2716,6 +2956,7 @@ fn decode_loop_native(
                         None,
                         prepared.as_ref().map(|p| p.track_id),
                         &prep_ids,
+                        None,
                         None,
                     );
                     let outcome = if active.track_id == track_id {
@@ -2826,7 +3067,7 @@ fn decode_loop_native(
                     active.format = next.format;
                     active.duration_ms = next.duration_ms;
                     let prep_ids = prepare_tracker.track_ids();
-                    ctx.sync_tracked_next(None, None, &prep_ids, None);
+                    ctx.sync_tracked_next(None, None, &prep_ids, None, None);
                     continue;
                 }
             }
@@ -2855,6 +3096,7 @@ fn prepare_next_native(
     expected_format: PcmFormat,
     expected_native: NativeSampleFormat,
     expected_dop: bool,
+    dop_enabled: bool,
     handle: &Handle,
 ) -> Result<Option<PreparedNativeTrack>> {
     let mut decoder = open_decoder(media, handle)?;
@@ -2865,6 +3107,9 @@ fn prepare_next_native(
         } else {
             false
         }
+    } else if dop_enabled && decoder.dop_format().is_some() {
+        // 当前流不是 DoP，而用户已开启 DoP 且下一首是 DSD：退出无缝拼接，让独占流重启以协商 DoP。
+        false
     } else {
         decoder.format() == expected_format && native == Some(expected_native)
     };
@@ -3223,17 +3468,27 @@ fn push_pcm_to_ring(
 ) {
     if let Some(tap) = tap {
         if tap.is_active() {
-            let channels = u64::from(device_format.channels.max(1));
+            let ch = usize::from(device_format.channels.max(1));
+            let channels = ch as u64;
             let sr = u64::from(device_format.sample_rate.max(8_000));
             if ctx.writer.occupied_len() == 0 {
                 let lead_samples =
                     ((sr.saturating_mul(SPATIAL_LEAD_SILENCE_MS) / 1_000) * channels) as usize;
                 let max_lead = ctx.writer.vacant_len() * 2 / 3;
-                let pad_samples = lead_samples.min(max_lead);
+                let mut pad_samples = lead_samples.min(max_lead);
+                // 向下对齐到声道数整数倍，防止奇数个样本造成左右声道错位互换。
+                pad_samples -= pad_samples % ch;
                 if pad_samples > 0 {
+                    let pad_start = ctx.progress.pushed_samples();
                     let zeros = vec![0.0f32; pad_samples];
-                    let pushed = ctx.writer.push_blocking(&zeros, &ctx.stop);
-                    ctx.progress.add_pushed(pushed as u64);
+                    let pushed = ctx.writer.push_blocking(&zeros, &ctx.stop) as u64;
+                    if pushed > 0 {
+                        ctx.progress.add_pushed(pushed);
+                        ctx.record_spatial_silence_span(
+                            pad_start,
+                            pad_start.saturating_add(pushed),
+                        );
+                    }
                 }
             }
             let queued_frames = match ctx.progress.playout_origin_us() {
@@ -3326,6 +3581,7 @@ fn apply_seek(
     format: PcmFormat,
 ) -> Option<SeekOutcome> {
     let outcome = seek_decoder(decoder, &ctx.progress, &ctx.stop, position_ms)?;
+    ctx.clear_spatial_silence_spans();
     let splice_count = ctx.splices.load(Ordering::Acquire);
     ctx.timeline.rebase_at(
         track_id,

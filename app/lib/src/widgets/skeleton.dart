@@ -152,14 +152,17 @@ class _ShimmerScope extends InheritedWidget {
 
 /// Base and highlight colours of skeleton boxes for the current theme.
 (Color, Color) skeletonColors(BuildContext context) {
-  final base = context.lekisColors.surfaceVariant;
+  final colors = context.lekisColors;
+  final base = colors.surfaceVariant;
   final dark = Theme.of(context).brightness == Brightness.dark;
-  // Light: a soft paper sheen. Dark: barely lifted, so the sweep reads as a
-  // glint instead of a flashing bar on the near-black background.
-  final highlight = Color.alphaBlend(
-    Colors.white.withValues(alpha: dark ? 0.05 : 0.6),
-    base,
-  );
+  // Light: a soft cool-paper sheen. Dark/OLED: a serene moonlit-indigo glint
+  // rather than a harsh grey bar against the night background.
+  final highlight = dark
+      ? Color.alphaBlend(
+          colors.accent.withValues(alpha: 0.09),
+          Color.alphaBlend(Colors.white.withValues(alpha: 0.045), base),
+        )
+      : Color.alphaBlend(Colors.white.withValues(alpha: 0.65), base);
   return (base, highlight);
 }
 
@@ -537,7 +540,7 @@ class _LekisLoadingSwitcherState extends State<LekisLoadingSwitcher> {
         );
     }
     return AnimatedSwitcher(
-      duration: _fade,
+      duration: lekisReduceMotion(context) ? Duration.zero : _fade,
       switchInCurve: Curves.easeOutCubic,
       switchOutCurve: Curves.easeInCubic,
       layoutBuilder: _layout,

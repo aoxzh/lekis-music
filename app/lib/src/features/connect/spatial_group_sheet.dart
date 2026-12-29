@@ -551,11 +551,10 @@ class _SpatialGroupSheetState extends ConsumerState<_SpatialGroupSheet> {
           ),
         ),
         // 声场预设条
-        SizedBox(
-          height: 40,
-          child: ListView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: LekisSpacing.lg),
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.symmetric(horizontal: LekisSpacing.lg),
+          child: Row(
             children: [
               for (final preset in SpatialPresetDto.values)
                 Padding(

@@ -18,8 +18,9 @@ mod lyrics;
 mod rules;
 
 pub use capabilities::{
-    PluginAlbumDetail, PluginArtistDetail, PluginArtworkCandidate, PluginMetadataResult,
-    PluginPlaylistDetail, PluginPlaylistTrack, PluginScrobbleEvent, PluginScrobbleKind,
+    PluginAlbumDetail, PluginAlbumSummary, PluginArtistDetail, PluginArtworkCandidate,
+    PluginMetadataResult, PluginPlaylistDetail, PluginPlaylistTrack, PluginScrobbleEvent,
+    PluginScrobbleKind,
 };
 pub use rules::{
     PluginSearchTestResult, PluginStreamTestResult, PluginTestTrack, RuleImportPreview,
@@ -142,7 +143,7 @@ pub struct PluginInfo {
     pub permissions: PluginPermissions,
     /// 清单声明的设置项。
     pub settings: Vec<PluginSettingView>,
-    /// Ed25519 清单签名状态：`unsigned` / `signed_valid` / `signed_invalid` / `signed_unverified`。
+    /// Ed25519 清单签名状态：`unsigned` / `self_signed` / `signed_valid` / `signed_invalid` / `signed_unverified`。
     pub signature_status: String,
     /// 是否在清单中声明了发布者公钥。
     pub has_public_key: bool,
@@ -283,6 +284,9 @@ pub struct PluginManager {
     root: PathBuf,
     data_root: PathBuf,
     library: Library,
+    credentials: Arc<dyn crate::CredentialStore>,
+    /// 宿主固定信任的发布者 Ed25519 公钥列表（Base64，32 字节）；仅命中这些公钥才报告 `signed_valid`。
+    trusted_public_keys: Arc<std::sync::Mutex<Vec<String>>>,
     execution: Arc<tokio::sync::Mutex<()>>,
     runtimes: Arc<tokio::sync::Mutex<RuntimeCache>>,
     call_gates: Arc<tokio::sync::Mutex<CallGates>>,
@@ -309,6 +313,8 @@ impl PluginManager {
             root: data_dir.join("plugins"),
             data_root: data_dir.join("plugin-data"),
             library,
+            credentials: Arc::new(crate::MemoryCredentialStore::default()),
+            trusted_public_keys: Arc::new(std::sync::Mutex::new(Vec::new())),
             execution: Arc::new(tokio::sync::Mutex::new(())),
             runtimes: Arc::default(),
             call_gates: Arc::default(),
@@ -322,6 +328,50 @@ impl PluginManager {
             open_url_handler: Arc::new(std::sync::Mutex::new(None)),
             pending_open_urls: Arc::new(std::sync::Mutex::new(Vec::new())),
         }
+    }
+
+    /// 绑定平台加密凭据存储（用于 `SettingType::Password` 插件密钥持久化）。
+    pub fn with_credentials(mut self, credentials: Arc<dyn crate::CredentialStore>) -> Self {
+        self.credentials = credentials;
+        self
+    }
+
+    /// 配置宿主固定信任的发布者 Ed25519 公钥集合（Base64，32 字节）。
+    pub fn with_trusted_public_keys(self, keys: Vec<String>) -> Self {
+        self.set_trusted_public_keys(keys);
+        self
+    }
+
+    /// 运行期更新宿主固定信任的发布者 Ed25519 公钥集合。
+    pub fn set_trusted_public_keys(&self, keys: Vec<String>) {
+        if let Ok(mut slot) = self.trusted_public_keys.lock() {
+            *slot = keys
+                .into_iter()
+                .map(|k| k.trim().to_string())
+                .filter(|k| !k.is_empty())
+                .collect();
+        }
+    }
+
+    fn trusted_public_keys_snapshot(&self) -> Vec<String> {
+        self.trusted_public_keys
+            .lock()
+            .map(|slot| slot.clone())
+            .unwrap_or_default()
+    }
+
+    async fn read_password_setting(&self, plugin_id: &str, key: &str) -> Result<Option<String>> {
+        let storage_key = format!("{SETTING_PREFIX}{plugin_id}.{key}");
+        if let Some(secret) = self.credentials.get(&storage_key) {
+            return Ok(Some(secret));
+        }
+        // Backward-compatibility migration: move legacy plaintext SQLite `kv` secrets into CredentialStore.
+        if let Some(legacy) = self.library.get_setting(&storage_key).await? {
+            self.credentials.set(&storage_key, &legacy)?;
+            let _ = self.library.delete_setting(&storage_key).await;
+            return Ok(Some(legacy));
+        }
+        Ok(None)
     }
 
     /// 绑定 `host.openURL` 回调钩子（构建期）。
@@ -524,11 +574,14 @@ impl PluginManager {
             }
         }
         for spec in &mut manifest.settings {
-            if let Some(value) = self
-                .library
-                .get_setting(&format!("{SETTING_PREFIX}{plugin_id}.{}", spec.key))
-                .await?
-            {
+            let raw_value = if spec.kind == SettingType::Password {
+                self.read_password_setting(plugin_id, &spec.key).await?
+            } else {
+                self.library
+                    .get_setting(&format!("{SETTING_PREFIX}{plugin_id}.{}", spec.key))
+                    .await?
+            };
+            if let Some(value) = raw_value {
                 spec.default = Some(
                     serde_json::from_str(&value)
                         .map_err(|e| LekisError::invalid(format!("插件设置无效：{e}")))?,
@@ -1154,6 +1207,15 @@ impl PluginManager {
         for (key, _) in keys {
             self.library.delete_setting(&key).await?;
         }
+        if let Some(manifest) = &manifest {
+            for spec in &manifest.settings {
+                if spec.kind == SettingType::Password {
+                    let _ = self
+                        .credentials
+                        .delete(&format!("{SETTING_PREFIX}{id}.{}", spec.key));
+                }
+            }
+        }
         self.library
             .delete_setting(&format!("{ENABLED_PREFIX}{id}"))
             .await?;
@@ -1196,14 +1258,30 @@ impl PluginManager {
             .settings_with_prefix(&format!("{SETTING_PREFIX}{}.", manifest.id))
             .await?;
         let values = rows_to_map(values);
-        Ok(manifest
-            .settings
-            .iter()
-            .map(|spec| setting_view(&manifest.id, spec, &values))
-            .collect())
+        let mut out = Vec::with_capacity(manifest.settings.len());
+        for spec in &manifest.settings {
+            let has_secret = if spec.kind == SettingType::Password {
+                self.read_password_setting(&manifest.id, &spec.key)
+                    .await?
+                    .is_some()
+            } else {
+                false
+            };
+            out.push(setting_view(
+                &manifest.id,
+                spec,
+                &values,
+                if spec.kind == SettingType::Password {
+                    Some(has_secret)
+                } else {
+                    None
+                },
+            ));
+        }
+        Ok(out)
     }
 
-    /// 写一个设置项。值的格式按清单里的类型校验（布尔 / 下拉选项）。
+    /// 写一个设置项。值的格式按清单里的类型校验（布尔 / 下拉选项）；密码项写入加密凭据存储。
     pub async fn set_setting(&self, plugin_id: &str, key: &str, value: &str) -> Result<()> {
         let (_, manifest) = self.find_installed(plugin_id)?;
         let Some(manifest) = manifest else {
@@ -1218,9 +1296,15 @@ impl PluginManager {
             )));
         };
         let encoded = encode_setting_value(spec, value)?;
-        self.library
-            .set_setting(&format!("{SETTING_PREFIX}{}.{key}", manifest.id), &encoded)
-            .await
+        let storage_key = format!("{SETTING_PREFIX}{}.{key}", manifest.id);
+        if spec.kind == SettingType::Password {
+            self.credentials.set(&storage_key, &encoded)?;
+            // Ensure no plaintext copy remains in SQLite kv.
+            let _ = self.library.delete_setting(&storage_key).await;
+            Ok(())
+        } else {
+            self.library.set_setting(&storage_key, &encoded).await
+        }
     }
 
     async fn install_staged(&self, source: &Path, staging: &Path) -> Result<PluginInfo> {
@@ -1367,12 +1451,16 @@ impl PluginManager {
             fs::remove_file(&journal)?;
         }
         let raw_json = fs::read_to_string(final_dir.join("plugin.json")).ok();
+        let trusted_keys = self.trusted_public_keys_snapshot();
         Ok(info_from_manifest(
+            &final_dir,
             &manifest,
             raw_json.as_deref(),
             &manifest.id,
             &BTreeMap::new(),
             &BTreeMap::new(),
+            &*self.credentials,
+            &trusted_keys,
         ))
     }
 
@@ -1410,10 +1498,18 @@ impl PluginManager {
         enabled: &BTreeMap<String, String>,
         values: &BTreeMap<String, String>,
     ) -> PluginInfo {
+        let trusted_keys = self.trusted_public_keys_snapshot();
         match read_manifest_with_raw(path) {
-            Ok((manifest, raw)) => {
-                info_from_manifest(&manifest, Some(&raw), directory, enabled, values)
-            }
+            Ok((manifest, raw)) => info_from_manifest(
+                path,
+                &manifest,
+                Some(&raw),
+                directory,
+                enabled,
+                values,
+                &*self.credentials,
+                &trusted_keys,
+            ),
             Err(error) => PluginInfo {
                 id: directory.to_string(),
                 name: directory.to_string(),
@@ -1437,7 +1533,7 @@ impl PluginManager {
         }
     }
 
-    /// 使用调用方指定的受信 Ed25519 公钥（base64，32 字节）校验已安装插件的 `plugin.json` 签名。
+    /// 使用调用方指定的受信 Ed25519 公钥（base64，32 字节）校验已安装插件的 `plugin.json` 签名及入口文件完整性。
     pub fn verify_manifest_signature(
         &self,
         plugin_id: &str,
@@ -1445,16 +1541,22 @@ impl PluginManager {
     ) -> Result<bool> {
         let (dir, manifest) = self.find_installed(plugin_id)?;
         let manifest = manifest.ok_or_else(|| LekisError::invalid("插件清单损坏"))?;
-        let Some(sig) = manifest
+        if manifest
             .signature
             .as_deref()
             .map(str::trim)
             .filter(|s| !s.is_empty())
-        else {
+            .is_none()
+        {
             return Ok(false);
-        };
+        }
         let raw = fs::read_to_string(dir.join("plugin.json"))?;
-        match lekis_plugin_host::verify_manifest_signature(&raw, sig, trusted_public_key_b64) {
+        match lekis_plugin_host::verify_package_signature(
+            &dir,
+            &raw,
+            &manifest,
+            trusted_public_key_b64,
+        ) {
             Ok(()) => Ok(true),
             Err(err) if err.code == ErrorCode::PermissionDenied => Ok(false),
             Err(err) => Err(err),
@@ -1589,6 +1691,9 @@ fn validate_video_target(manifest: &PluginManifest, target: &VideoTarget) -> Res
     if target.url.is_empty() || target.url.len() > 4096 {
         return Err(LekisError::invalid("插件视频地址长度无效"));
     }
+    if lekis_plugin_host::has_backslash_in_authority(&target.url) {
+        return Err(LekisError::unsupported("视频地址超出插件声明的网络权限"));
+    }
     let url = url::Url::parse(&target.url)
         .map_err(|e| LekisError::invalid(format!("插件视频地址无效：{e}")))?;
     if url.scheme() != "https" || !url.username().is_empty() || url.password().is_some() {
@@ -1614,23 +1719,55 @@ fn not_installed(plugin_id: &str) -> LekisError {
     LekisError::not_found(format!("plugin {plugin_id} is not installed"))
 }
 
-fn evaluate_signature_status(manifest: &PluginManifest, raw_json: Option<&str>) -> String {
+fn evaluate_signature_status(
+    plugin_root: &Path,
+    manifest: &PluginManifest,
+    raw_json: Option<&str>,
+    trusted_keys: &[String],
+) -> String {
     let sig = manifest
         .signature
         .as_deref()
         .map(str::trim)
         .filter(|s| !s.is_empty());
+    let Some(sig) = sig else {
+        return "unsigned".to_string();
+    };
+    let Some(raw) = raw_json else {
+        return "signed_unverified".to_string();
+    };
+    let entries_bound =
+        match lekis_plugin_host::verify_entry_integrity(plugin_root, manifest, false) {
+            Ok(lekis_plugin_host::EntryIntegrityStatus::Verified) => true,
+            Ok(lekis_plugin_host::EntryIntegrityStatus::Unbound) => false,
+            Err(_) => return "signed_invalid".to_string(),
+        };
+    // Only report "signed_valid" when verified against a host-pinned trusted publisher key
+    // AND all executable entry files are covered by matching SHA-256 digests.
+    if trusted_keys
+        .iter()
+        .any(|key| lekis_plugin_host::verify_manifest_signature(raw, sig, key).is_ok())
+    {
+        return if entries_bound {
+            "signed_valid".to_string()
+        } else {
+            "signed_unverified".to_string()
+        };
+    }
     let pk = manifest
         .public_key
         .as_deref()
         .map(str::trim)
         .filter(|s| !s.is_empty());
-    match (sig, pk, raw_json) {
-        (None, _, _) => "unsigned".to_string(),
-        (Some(_), None, _) | (Some(_), Some(_), None) => "signed_unverified".to_string(),
-        (Some(sig), Some(pk), Some(raw)) => {
+    match pk {
+        None => "signed_unverified".to_string(),
+        Some(pk) => {
             if lekis_plugin_host::verify_manifest_signature(raw, sig, pk).is_ok() {
-                "signed_valid".to_string()
+                if entries_bound {
+                    "self_signed".to_string()
+                } else {
+                    "signed_unverified".to_string()
+                }
             } else {
                 "signed_invalid".to_string()
             }
@@ -1638,19 +1775,23 @@ fn evaluate_signature_status(manifest: &PluginManifest, raw_json: Option<&str>) 
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn info_from_manifest(
+    plugin_root: &Path,
     manifest: &PluginManifest,
     raw_json: Option<&str>,
     directory: &str,
     enabled: &BTreeMap<String, String>,
     values: &BTreeMap<String, String>,
+    credentials: &dyn crate::CredentialStore,
+    trusted_keys: &[String],
 ) -> PluginInfo {
     let enabled = enabled
         .get(&format!("{ENABLED_PREFIX}{}", manifest.id))
         .map(|value| value != "false")
         .unwrap_or(true);
     let storage_kb = manifest.permissions.storage_kb.unwrap_or(1024);
-    let signature_status = evaluate_signature_status(manifest, raw_json);
+    let signature_status = evaluate_signature_status(plugin_root, manifest, raw_json, trusted_keys);
     let has_public_key = manifest
         .public_key
         .as_deref()
@@ -1696,7 +1837,15 @@ fn info_from_manifest(
         settings: manifest
             .settings
             .iter()
-            .map(|spec| setting_view(&manifest.id, spec, values))
+            .map(|spec| {
+                let cred_override = if spec.kind == SettingType::Password {
+                    let key = format!("{SETTING_PREFIX}{}.{}", manifest.id, spec.key);
+                    Some(credentials.get(&key).is_some() || values.contains_key(&key))
+                } else {
+                    None
+                };
+                setting_view(&manifest.id, spec, values, cred_override)
+            })
             .collect(),
         signature_status,
         has_public_key,
@@ -1707,10 +1856,12 @@ fn setting_view(
     plugin_id: &str,
     spec: &SettingSpec,
     values: &BTreeMap<String, String>,
+    secret_has_value_override: Option<bool>,
 ) -> PluginSettingView {
     let stored = values.get(&format!("{SETTING_PREFIX}{plugin_id}.{}", spec.key));
     let secret = spec.kind == SettingType::Password;
     let stored_value = stored.and_then(|raw| serde_json::from_str::<Value>(raw).ok());
+    let has_stored = secret_has_value_override.unwrap_or_else(|| stored.is_some());
     PluginSettingView {
         key: spec.key.clone(),
         label: spec.label.clone(),
@@ -1727,7 +1878,7 @@ fn setting_view(
         } else {
             stored_value.as_ref().map(display_value)
         },
-        has_value: stored.is_some() || spec.default.is_some(),
+        has_value: has_stored || spec.default.is_some(),
         secret,
     }
 }
@@ -1793,10 +1944,19 @@ pub(super) fn validate_stream_result(
     result: Value,
     manifest: &PluginManifest,
 ) -> Result<PluginStream> {
-    let stream: PluginStream = serde_json::from_value(result)
+    let mut stream: PluginStream = serde_json::from_value(result)
         .map_err(|e| LekisError::invalid(format!("插件播放地址无效：{e}")))?;
+    let trimmed = stream.url.trim();
+    if lekis_plugin_host::has_backslash_in_authority(trimmed) {
+        return Err(LekisError::unsupported("播放地址超出插件声明的网络权限"));
+    }
+    let parsed = url::Url::parse(trimmed).map_err(|e| LekisError::invalid(e.to_string()))?;
+    if !parsed.username().is_empty() || parsed.password().is_some() {
+        return Err(LekisError::unsupported("播放地址不能包含登录凭据"));
+    }
+    let canonical_url = parsed.to_string();
     let permissions = Permissions::new(&manifest.permissions, &[]);
-    if !permissions.allows_url(&stream.url) {
+    if !permissions.allows_url(trimmed) || !permissions.allows_url(&canonical_url) {
         return Err(LekisError::unsupported("播放地址超出插件声明的网络权限"));
     }
     if stream
@@ -1806,17 +1966,17 @@ pub(super) fn validate_stream_result(
         return Err(LekisError::not_found("插件返回的播放地址已过期，请重试"));
     }
     if !stream.headers.is_empty() {
-        let url = url::Url::parse(&stream.url).map_err(|e| LekisError::invalid(e.to_string()))?;
-        let host = url.host_str().unwrap_or_default();
-        if !manifest.permissions.request_headers.keys().any(|pattern| {
-            pattern == host
-                || pattern
-                    .strip_prefix("*.")
-                    .is_some_and(|suffix| host == suffix || host.ends_with(&format!(".{suffix}")))
-        }) {
+        let host = parsed.host_str().unwrap_or_default();
+        if !manifest
+            .permissions
+            .request_headers
+            .keys()
+            .any(|pattern| lekis_plugin_host::host_matches_pattern(host, pattern))
+        {
             return Err(LekisError::unsupported("插件未声明播放请求头权限"));
         }
     }
+    stream.url = canonical_url;
     Ok(stream)
 }
 
@@ -1870,6 +2030,7 @@ fn validate_entry(plugin_root: &Path, manifest: &PluginManifest) -> Result<()> {
     {
         lekis_plugin_host::native::validate_native_entry(plugin_root, spec)?;
     }
+    lekis_plugin_host::verify_entry_integrity(plugin_root, manifest, false)?;
     Ok(())
 }
 

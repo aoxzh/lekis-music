@@ -20,7 +20,8 @@ impl Permissions {
             hosts: declared
                 .network
                 .iter()
-                .map(|h| h.to_ascii_lowercase())
+                .map(|h| h.trim().to_ascii_lowercase())
+                .filter(|h| is_valid_network_host_pattern(h))
                 .collect(),
             processes: declared
                 .process
@@ -34,19 +35,34 @@ impl Permissions {
     }
 
     /// 是否允许访问这个 URL。只允许 https（以及 http://localhost 方便调试）。
+    ///
+    /// 使用 WHATWG `url::Url::parse` 解析，并拒绝 authority 中的反斜杠（防止
+    /// `https://attacker.com\@allowed.com/` 这类解析分歧）以及空/无效通配符。
     pub fn allows_url(&self, url: &str) -> bool {
-        let Some(host) = host_of(url) else {
+        let trimmed = url.trim();
+        if has_backslash_in_authority(trimmed) {
+            return false;
+        }
+        let Ok(parsed) = url::Url::parse(trimmed) else {
             return false;
         };
-        if url.starts_with("http://") && host != "localhost" && host != "127.0.0.1" {
+        let scheme = parsed.scheme();
+        if scheme != "https" && scheme != "http" {
+            return false;
+        }
+        let Some(raw_host) = parsed.host_str() else {
+            return false;
+        };
+        let host = raw_host.trim_end_matches('.').to_ascii_lowercase();
+        if host.is_empty() {
+            return false;
+        }
+        if scheme == "http" && host != "localhost" && host != "127.0.0.1" {
             return false;
         }
         self.hosts
             .iter()
-            .any(|pattern| match pattern.strip_prefix("*.") {
-                Some(suffix) => host == suffix || host.ends_with(&format!(".{suffix}")),
-                None => host == *pattern,
-            })
+            .any(|pattern| host_matches_pattern(&host, pattern))
     }
 
     /// 是否允许启动这个程序（只在桌面端调用）。
@@ -55,22 +71,57 @@ impl Permissions {
     }
 }
 
-/// 从 URL 里取出小写的主机名（不含端口和用户信息）。
-fn host_of(url: &str) -> Option<String> {
-    let rest = url
-        .strip_prefix("https://")
-        .or_else(|| url.strip_prefix("http://"))?;
-    let authority = rest.split(['/', '?', '#']).next()?;
-    let host_port = authority.rsplit('@').next()?;
-    let host = if let Some(stripped) = host_port.strip_prefix('[') {
-        stripped.split(']').next()?
-    } else {
-        host_port.split(':').next()?
+/// 检查原始 URL 的 authority 部分（`scheme://` 后到 `/`, `?`, `#` 之前）是否包含反斜杠 `\`。
+///
+/// WHATWG URL 解析器会把 `\` 规范化为 `/`，若任何调用方用基于 `/` 的解析器与 WHATWG 混用，
+/// 会导致 `https://attacker.com\@allowed.com/` 绕过域名白名单。
+pub fn has_backslash_in_authority(raw_url: &str) -> bool {
+    let trimmed = raw_url.trim();
+    let Some((_, after_scheme)) = trimmed.split_once("://") else {
+        return false;
     };
+    let authority = after_scheme.split(['/', '?', '#']).next().unwrap_or("");
+    authority.contains('\\')
+}
+
+/// 校验清单中的网络域名模式是否合法（拒绝 `*`、`*.`、首尾点、内部通配符或路径/凭据字符）。
+pub fn is_valid_network_host_pattern(pattern: &str) -> bool {
+    let trimmed = pattern.trim();
+    if trimmed.is_empty()
+        || trimmed == "*"
+        || trimmed.chars().any(char::is_whitespace)
+        || trimmed.contains(['/', '\\', '?', '#', '@', ':'])
+    {
+        return false;
+    }
+    let host_part = match trimmed.strip_prefix("*.") {
+        Some(suffix) => suffix,
+        None => trimmed,
+    };
+    if host_part.is_empty()
+        || host_part.starts_with('.')
+        || host_part.ends_with('.')
+        || host_part.contains('*')
+        || host_part.contains("..")
+    {
+        return false;
+    }
+    true
+}
+
+/// 判断规范化后的主机名是否匹配清单里的域名模式（精确匹配或 `*.suffix`）。
+pub fn host_matches_pattern(host: &str, pattern: &str) -> bool {
+    if !is_valid_network_host_pattern(pattern) {
+        return false;
+    }
+    let host = host.trim().trim_end_matches('.').to_ascii_lowercase();
     if host.is_empty() {
-        None
-    } else {
-        Some(host.to_ascii_lowercase())
+        return false;
+    }
+    let pattern = pattern.trim().to_ascii_lowercase();
+    match pattern.strip_prefix("*.") {
+        Some(suffix) => host == suffix || host.ends_with(&format!(".{suffix}")),
+        None => host == pattern,
     }
 }
 
@@ -93,9 +144,41 @@ mod tests {
         assert!(p.allows_url("https://LRCLIB.net:443/"));
         assert!(p.allows_url("https://cdn.example.com/a.jpg"));
         assert!(p.allows_url("https://example.com/"));
+        assert!(!p.allows_url("http://localhost:8080/test"));
         assert!(!p.allows_url("https://evil-lrclib.net/"));
         assert!(!p.allows_url("https://lrclib.net.evil.com/"));
         assert!(!p.allows_url("http://lrclib.net/")); // 不允许明文 http
         assert!(!p.allows_url("https://user@evil.com/"));
+
+        let local = perms(&["localhost", "127.0.0.1"]);
+        assert!(local.allows_url("http://localhost:8080/test"));
+        assert!(local.allows_url("http://127.0.0.1:8080/test"));
+    }
+
+    #[test]
+    fn rejects_backslash_authority_confusion_and_invalid_wildcards() {
+        let p = perms(&["allowed.com", "*.example.com"]);
+        // WHATWG vs RFC 3986 authority confusion via backslash must be rejected.
+        assert!(!p.allows_url("https://attacker.com\\@allowed.com/x"));
+        assert!(!p.allows_url("https://allowed.com\\@attacker.com/x"));
+        assert!(!p.allows_url("https://allowed.com\\evil.com/x"));
+        assert!(!p.allows_url("https://attacker.com\\@cdn.example.com/x"));
+        // Backslash in query or fragment is outside authority and parsed safely by Url.
+        assert!(p.allows_url("https://allowed.com/path?q=a\\b"));
+
+        // Bare "*" and "*." patterns must never allow arbitrary hosts (including trailing-dot FQDNs).
+        let wildcard_all = perms(&["*", "*.", "*..com", "*.example.com.", ""]);
+        assert!(!wildcard_all.allows_url("https://evil.com/"));
+        assert!(!wildcard_all.allows_url("https://evil.com./"));
+        assert!(!wildcard_all.allows_url("https://example.com/"));
+        assert!(!wildcard_all.allows_url("https://sub.example.com./"));
+
+        assert!(!is_valid_network_host_pattern("*"));
+        assert!(!is_valid_network_host_pattern("*."));
+        assert!(!is_valid_network_host_pattern("*..com"));
+        assert!(!is_valid_network_host_pattern("*.example.com."));
+        assert!(!is_valid_network_host_pattern("a.*.com"));
+        assert!(is_valid_network_host_pattern("*.example.com"));
+        assert!(is_valid_network_host_pattern("lrclib.net"));
     }
 }

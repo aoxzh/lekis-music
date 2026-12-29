@@ -118,7 +118,7 @@ pub unsafe extern "system" fn Java_dev_lekis_lekis_UsbAudioBridge_nativeUsbDevic
         .spawn(on_devices_changed);
 }
 
-/// Kotlin: `UsbAudioBridge.nativeRelease()`（Activity 结束时清掉首选混音器属性）。
+/// Kotlin: `UsbAudioBridge.nativeRelease()`（Activity 结束时仅在无活跃后台播放流时释放 USB 资源）。
 ///
 /// # Safety
 /// 只能由 JVM 通过 JNI 调用。
@@ -128,7 +128,15 @@ pub unsafe extern "system" fn Java_dev_lekis_lekis_UsbAudioBridge_nativeRelease(
     _env: *mut jni_sys::JNIEnv,
     _class: jni_sys::jclass,
 ) {
-    usb_direct::usb_direct_release();
+    // MainActivity.onDestroy() 触发时 AudioService 可能仍在后台使用 USB DAC 播放：
+    // 若有活跃 USB 流则绝不清除首选混音器属性或关闭 usbfs fd，交由流停止并 join 后
+    // 通过 OwnedUsbHostSession::drop 统一归还接口并调用 usb_close。
+    if !usb_direct::usb_direct_release_if_idle() {
+        tracing::info!(
+            target: "bridge::usb",
+            "preserving active USB direct session across MainActivity destroy for background playback"
+        );
+    }
 }
 
 #[cfg(target_os = "android")]

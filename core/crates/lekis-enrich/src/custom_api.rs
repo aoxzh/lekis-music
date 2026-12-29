@@ -259,7 +259,8 @@ fn render_url_template(
 
 fn json_escape_inner(value: &str) -> String {
     serde_json::to_string(value)
-        .map(|s| s.trim_matches('"').to_string())
+        .ok()
+        .and_then(|s| s.strip_prefix('"')?.strip_suffix('"').map(str::to_string))
         .unwrap_or_default()
 }
 
@@ -506,6 +507,144 @@ impl CustomArtworkApiProvider {
     }
 }
 
+/// 构造用于安全落盘/展示的脱敏直出封面 URL（绝不内嵌 `{api_key}` 或 `Query` 凭据）。
+pub fn build_redacted_direct_image_url(
+    config: &CustomEnrichApiConfig,
+    hint: &TrackHint,
+) -> Result<String> {
+    let url = render_url_template(&config.url_template, hint, None)?;
+    Ok(url.to_string())
+}
+
+/// 若给定 URL 中意外包含原始或 URL 编码后的密钥，将其脱敏替换，避免明文落盘。
+pub fn redact_secret_from_url(url: &str, secret: Option<&str>) -> String {
+    let Some(sec) = secret.filter(|s| !s.is_empty()) else {
+        return url.to_string();
+    };
+    let encoded = encode_url_part(sec);
+    let mut out = url.replace(sec, "[REDACTED]");
+    if encoded != sec {
+        out = out.replace(&encoded, "[REDACTED]");
+    }
+    out
+}
+
+/// 使用完整自定义 API 鉴权配置（`Bearer` / `Header` / `Query` / `{api_key}` / `extra_headers` / `POST` body）
+/// 拉取 `DirectImage` 封面字节，并流式限制最大图片体积。
+pub async fn fetch_custom_direct_image(
+    config: &CustomEnrichApiConfig,
+    secret: Option<&str>,
+    hint: &TrackHint,
+) -> Result<Vec<u8>> {
+    validate_custom_api_config(config)?;
+    let client = http::client()?;
+    let mut url = render_url_template(&config.url_template, hint, secret)?;
+    if config.auth_mode == CustomApiAuthMode::Query {
+        if let (Some(param), Some(sec)) = (
+            config
+                .auth_param_name
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty()),
+            secret.filter(|s| !s.is_empty()),
+        ) {
+            url.query_pairs_mut().append_pair(param, sec);
+        }
+    }
+
+    let is_post = config.method.trim().eq_ignore_ascii_case("POST");
+    let mut req = if is_post {
+        client.post(url)
+    } else {
+        client.get(url)
+    };
+    for (k, v) in &config.extra_headers {
+        let k = k.trim();
+        if !k.is_empty() {
+            req = req.header(k, v.trim());
+        }
+    }
+    if let Some(sec) = secret.filter(|s| !s.is_empty()) {
+        match config.auth_mode {
+            CustomApiAuthMode::Bearer => {
+                req = req.bearer_auth(sec);
+            }
+            CustomApiAuthMode::Header => {
+                if let Some(name) = config
+                    .auth_param_name
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                {
+                    req = req.header(name, sec);
+                }
+            }
+            CustomApiAuthMode::None | CustomApiAuthMode::Query => {}
+        }
+    }
+    if is_post {
+        if let Some(tpl) = config
+            .body_template
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
+            let body = render_body_template(tpl, hint, secret);
+            req = req
+                .header(reqwest::header::CONTENT_TYPE, "application/json")
+                .body(body);
+        }
+    }
+
+    let mut response = req.send().await.map_err(http::network)?;
+    let status = response.status();
+    if !status.is_success() {
+        return Err(http::status(status.as_u16(), "自定义封面 API"));
+    }
+    if let Some(len) = response.content_length() {
+        if len as usize > crate::artwork_ingest::MAX_IMAGE_BYTES {
+            return Err(LekisError::invalid(format!(
+                "封面太大（{len} 字节），超过上限 {}",
+                crate::artwork_ingest::MAX_IMAGE_BYTES
+            )));
+        }
+    }
+    if let Some(kind) = response
+        .headers()
+        .get(reqwest::header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+    {
+        if !kind.starts_with("image/") && !kind.starts_with("application/octet-stream") {
+            return Err(LekisError::new(
+                ErrorCode::Unsupported,
+                format!("自定义封面 API 返回的不是图片：{kind}"),
+            ));
+        }
+    }
+    let mut bytes = Vec::with_capacity(
+        response
+            .content_length()
+            .map(|n| (n as usize).min(crate::artwork_ingest::MAX_IMAGE_BYTES))
+            .unwrap_or(0),
+    );
+    while let Some(chunk) = response.chunk().await.map_err(http::network)? {
+        if bytes.len().saturating_add(chunk.len()) > crate::artwork_ingest::MAX_IMAGE_BYTES {
+            return Err(LekisError::invalid(format!(
+                "封面太大（超过上限 {} 字节）",
+                crate::artwork_ingest::MAX_IMAGE_BYTES
+            )));
+        }
+        bytes.extend_from_slice(&chunk);
+    }
+    if bytes.is_empty() {
+        return Err(LekisError::new(
+            ErrorCode::Decode,
+            "自定义封面 API 响应为空",
+        ));
+    }
+    Ok(bytes)
+}
+
 #[async_trait]
 impl ArtworkProvider for CustomArtworkApiProvider {
     fn name(&self) -> &str {
@@ -523,19 +662,12 @@ impl ArtworkProvider for CustomArtworkApiProvider {
         let confidence = self.config.confidence.clamp(0.55, 0.95);
         let candidates = match self.config.response_mode {
             CustomApiResponseMode::DirectImage => {
-                let mut url =
-                    render_url_template(&self.config.url_template, hint, self.secret.as_deref())?;
-                if self.config.auth_mode == CustomApiAuthMode::Query {
-                    if let (Some(param), Some(sec)) = (
-                        self.config.auth_param_name.as_deref(),
-                        self.secret.as_deref().filter(|s| !s.is_empty()),
-                    ) {
-                        url.query_pairs_mut().append_pair(param.trim(), sec);
-                    }
-                }
+                // 不把 `{api_key}` 或 `Query` 密钥写入候选 URL（避免明文落盘至 `enrich_candidate.payload_json`）；
+                // 实际拉图由 `fetch_custom_direct_image` 携带完整 `Bearer`/`Header`/`Query` 凭据执行。
+                let redacted_url = build_redacted_direct_image_url(&self.config, hint)?;
                 vec![Candidate {
                     payload: ArtworkPayload {
-                        url: url.to_string(),
+                        url: redacted_url,
                         width: None,
                         height: None,
                     },
@@ -756,5 +888,46 @@ mod tests {
         cfg.url_template = "https://api.example.com/cover".into();
         cfg.id = "bad id/path".into();
         assert!(validate_custom_api_config(&cfg).is_err());
+    }
+
+    #[test]
+    fn json_escape_inner_preserves_embedded_quotes_in_body_template() {
+        let hint = TrackHint {
+            title: "\"Heroes\"".into(),
+            artists: vec!["David Bowie".into()],
+            ..Default::default()
+        };
+        let rendered =
+            render_body_template(r#"{"title":"{title}","artist":"{artist}"}"#, &hint, None);
+        let parsed: serde_json::Value = serde_json::from_str(&rendered).unwrap();
+        assert_eq!(parsed["title"], "\"Heroes\"");
+        assert_eq!(parsed["artist"], "David Bowie");
+    }
+
+    #[tokio::test]
+    async fn direct_image_candidate_redacts_api_key_from_url() {
+        let cfg = CustomEnrichApiConfig {
+            id: "direct_secret".into(),
+            name: "Direct Secret".into(),
+            kind: CustomApiKind::Artwork,
+            enabled: true,
+            method: "GET".into(),
+            url_template: "https://api.example.com/cover?t={title}&k={api_key}".into(),
+            body_template: None,
+            auth_mode: CustomApiAuthMode::Query,
+            auth_param_name: Some("token".into()),
+            extra_headers: BTreeMap::new(),
+            response_mode: CustomApiResponseMode::DirectImage,
+            response_path: None,
+            confidence: 0.75,
+        };
+        let provider = CustomArtworkApiProvider::new(cfg, Some("super-secret-key".into())).unwrap();
+        let hint = TrackHint {
+            title: "Song".into(),
+            ..Default::default()
+        };
+        let candidates = provider.find_artwork(&hint).await.unwrap();
+        assert_eq!(candidates.len(), 1);
+        assert!(!candidates[0].payload.url.contains("super-secret-key"));
     }
 }

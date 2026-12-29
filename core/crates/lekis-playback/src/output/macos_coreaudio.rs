@@ -91,12 +91,23 @@ pub struct SampleRateGuard {
     device_id: AudioObjectId,
     previous_rate: Option<f64>,
     hog_acquired: bool,
+    rate_matched: bool,
 }
 
 impl SampleRateGuard {
     /// 是否成功获取了 CoreAudio Hog Mode 独占锁。
     pub fn hog_mode_active(&self) -> bool {
         self.hog_acquired
+    }
+
+    /// 硬件标称采样率是否已匹配请求的采样率。
+    pub fn rate_matched(&self) -> bool {
+        self.rate_matched
+    }
+
+    /// 本次守卫是否实际取得了独占控制（获取 Hog Mode 或完成了硬件采样率锁定）且采样率匹配。
+    pub fn is_exclusive(&self) -> bool {
+        self.rate_matched && (self.hog_acquired || self.previous_rate.is_some())
     }
 }
 
@@ -422,7 +433,22 @@ fn release_hog_mode(device_id: AudioObjectId) -> Result<()> {
     ))
 }
 
+/// 查询目标 CoreAudio 输出设备是否支持指定采样率（供 `plan_native` 协商使用）。
+pub fn supports_sample_rate(device_id: Option<&str>, requested_hz: u32) -> Result<bool> {
+    let target = f64::from(requested_hz);
+    let dev = resolve_output_device_id(device_id)?;
+    if device_supports_rate(dev, target) {
+        return Ok(true);
+    }
+    Ok(nominal_sample_rate(dev)
+        .map(|cur| (cur - target).abs() < 1.0)
+        .unwrap_or(false))
+}
+
 /// 针对选定的 CoreAudio 输出设备获取 Hog Mode 并将采样率切换到与音源一致。
+///
+/// 在调用 `nominal_sample_rate()?` 之前即用 RAII [`SampleRateGuard`] 接管 `hog_acquired`，
+/// 确保任意后续步骤失败都会自动释放 Hog Mode 与恢复原采样率，绝不泄漏独占锁。
 pub fn acquire_exclusive(
     device_id: Option<&str>,
     requested_hz: u32,
@@ -431,14 +457,22 @@ pub fn acquire_exclusive(
     let dev = resolve_output_device_id(device_id)?;
     let hog_acquired = acquire_hog_mode(dev);
 
+    // 立即装入 RAII 守卫：后续 `nominal_sample_rate()?` / `set_nominal_sample_rate()?`
+    // 任意一步提前返回都会触发 `Drop`，自动归还 Hog Mode。
+    let mut guard = SampleRateGuard {
+        device_id: dev,
+        previous_rate: None,
+        hog_acquired,
+        rate_matched: false,
+    };
+
     let prev = nominal_sample_rate(dev)?;
-    let previous_rate = if (prev - target).abs() >= 1.0 && device_supports_rate(dev, target) {
-        if let Err(err) = set_nominal_sample_rate(dev, target) {
-            if hog_acquired {
-                let _ = release_hog_mode(dev);
-            }
-            return Err(err);
-        }
+    if (prev - target).abs() < 1.0 {
+        guard.rate_matched = true;
+    } else if device_supports_rate(dev, target) {
+        set_nominal_sample_rate(dev, target)?;
+        guard.previous_rate = Some(prev);
+        guard.rate_matched = true;
         // 给 CoreAudio HAL 极短时间让硬件时钟切换稳定。
         std::thread::sleep(std::time::Duration::from_millis(25));
         tracing::info!(
@@ -449,19 +483,14 @@ pub fn acquire_exclusive(
             hog_mode = hog_acquired,
             "switched CoreAudio output nominal sample rate"
         );
-        Some(prev)
-    } else {
-        None
-    };
+    }
 
-    if previous_rate.is_none() && !hog_acquired {
+    if !guard.is_exclusive() {
+        // 未能取得 Hog Mode 也未完成硬件率匹配（或率不匹配）：丢弃 guard（释放已获取的 Hog Mode）并返回 None。
+        drop(guard);
         return Ok(None);
     }
-    Ok(Some(SampleRateGuard {
-        device_id: dev,
-        previous_rate,
-        hog_acquired,
-    }))
+    Ok(Some(guard))
 }
 
 /// 兼容入口：对默认 CoreAudio 输出设备获取 Hog Mode 并切换采样率。

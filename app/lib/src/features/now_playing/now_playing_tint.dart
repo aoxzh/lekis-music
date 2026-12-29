@@ -153,12 +153,14 @@ class NowPlayingTint {
       rawSecondary,
       for (final c in palette.gradient) Color(0xFF000000 | (c & 0xFFFFFF)),
     ];
+    final luminances = [for (final c in samples) c.computeLuminance()];
     final avgLum =
-        samples.fold<double>(0, (acc, c) => acc + c.computeLuminance()) /
-        samples.length;
-    // 暗封面只需轻压暗保留氛围；亮白封面（如白底插画）自动提高压暗强度，
-    // 保证近白歌词与控件始终清晰，不再因为单个亮色点把暗紫背景翻成黑字。
-    final t = ((avgLum - 0.14) / 0.50).clamp(0.0, 1.0);
+        luminances.fold<double>(0, (acc, l) => acc + l) / luminances.length;
+    final maxLum = luminances.reduce(math.max);
+    // 兼顾整体均值与最亮色块：白底或高反差封面即使平均亮度居中，也自动加强压暗，
+    // 保证近白文字、进度条与歌词始终清晰可读；深暗封面保持轻柔通透。
+    final effectiveLum = avgLum * 0.65 + maxLum * 0.35;
+    final t = ((effectiveLum - 0.14) / 0.50).clamp(0.0, 1.0);
     final protection =
         LekisNowPlaying.protectionOpacity +
         (LekisNowPlaying.protectionOpacityMax -

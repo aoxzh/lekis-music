@@ -166,6 +166,9 @@ impl TagReader for LoftyTagReader {
                 format!("macOS AppleDouble resource fork, not audio: {path}"),
             ));
         }
+        if let Some(dsd_tags) = try_read_dsd_tags(path, data)? {
+            return Ok(dsd_tags);
+        }
         let tagged = read_tagged_file(path, data, false)?;
 
         let mut tags = ScannedTags::default();
@@ -203,6 +206,9 @@ impl TagReader for LoftyTagReader {
 /// 扫描阶段为了速度不解析封面；封面补填阶段用更大的头尾窗口调用这里。
 /// 一张图都没有时返回 `Ok(None)`；文件不是音频 / 标签损坏时返回错误，由调用方跳过。
 pub fn read_cover_art(path: &VfsPath, data: &PartialFile) -> Result<Option<Vec<u8>>> {
+    if let Some(dsd_cover) = try_read_dsd_cover_art(data)? {
+        return Ok(dsd_cover);
+    }
     let tagged = read_tagged_file(path, data, true)?;
     for tag in tagged.tags() {
         if let Some(picture) = tag.pictures().first() {
@@ -331,6 +337,7 @@ pub fn wanted_window(data: &PartialFile) -> Option<WantedWindow> {
 
     match view.bytes(pos, 4) {
         Some(b"fLaC") => walk_flac(&view, pos + 4, &mut want),
+        Some(b"DSD ") => walk_dsf(&view, &mut want),
         Some(b"RIFF") if view.bytes(pos + 8, 4) == Some(b"WAVE") => {
             walk_chunks(&view, pos + 12, Endian::Little, b"data", &mut want);
         }
@@ -396,6 +403,286 @@ fn read_u32(b: &[u8], endian: Endian) -> u64 {
         Endian::Little => u32::from_le_bytes(arr),
         Endian::Big => u32::from_be_bytes(arr),
     })
+}
+
+/// DSF：28 字节头里的 `metadata_offset`（偏移 20..28）指向文件尾的 ID3v2 标签，
+/// 尾部标签超出默认窗口时扩尾部读全。
+fn walk_dsf(view: &View<'_>, want: &mut WantedWindow) {
+    let Some(meta_bytes) = view.bytes(20, 8) else {
+        return;
+    };
+    let meta_offset = u64::from_le_bytes([
+        meta_bytes[0],
+        meta_bytes[1],
+        meta_bytes[2],
+        meta_bytes[3],
+        meta_bytes[4],
+        meta_bytes[5],
+        meta_bytes[6],
+        meta_bytes[7],
+    ]);
+    if meta_offset >= 80 && meta_offset < view.data.size {
+        view.need(meta_offset, view.data.size, want);
+    }
+}
+
+/// 若文件是 DSF（`DSD `）或 DSDIFF（`FRM8...DSD `），直接解析原生 DSD 音频属性、时长及 DSF 尾部 ID3v2 标签。
+///
+/// `lofty` 不支持 DSF/DFF 音频属性解析；若退回文件名兜底会导致 `duration_ms = 0` 且丢失 `Codec::Dsd`，
+/// 从而触发增量扫描每次重复下载头尾。返回 `Ok(None)` 表示不是 DSD 文件。
+fn try_read_dsd_tags(path: &VfsPath, data: &PartialFile) -> Result<Option<ScannedTags>> {
+    let view = View { data };
+    if view.bytes(0, 4) == Some(b"DSD ") {
+        return parse_dsf_tags(path, &view).map(Some);
+    }
+    if view.bytes(0, 4) == Some(b"FRM8") && view.bytes(12, 4) == Some(b"DSD ") {
+        return parse_dff_tags(path, &view).map(Some);
+    }
+    Ok(None)
+}
+
+/// 若文件是带尾部 ID3v2 标签的 DSF，尝试提取内嵌封面；返回 `Ok(None)` 表示非 DSF 文件。
+fn try_read_dsd_cover_art(data: &PartialFile) -> Result<Option<Option<Vec<u8>>>> {
+    let view = View { data };
+    if view.bytes(0, 4) != Some(b"DSD ") {
+        return Ok(None);
+    }
+    let Some(meta_bytes) = view.bytes(20, 8) else {
+        return Ok(Some(None));
+    };
+    let meta_offset = u64::from_le_bytes([
+        meta_bytes[0],
+        meta_bytes[1],
+        meta_bytes[2],
+        meta_bytes[3],
+        meta_bytes[4],
+        meta_bytes[5],
+        meta_bytes[6],
+        meta_bytes[7],
+    ]);
+    if meta_offset < 80 || meta_offset >= data.size {
+        return Ok(Some(None));
+    }
+    let Some(raw) = view.bytes(meta_offset, data.size - meta_offset) else {
+        return Err(LekisError::new(
+            ErrorCode::Decode,
+            "DSF ID3v2 metadata outside current head/tail window",
+        ));
+    };
+    let Some(tag) = parse_standalone_id3v2(raw, true) else {
+        return Ok(Some(None));
+    };
+    let picture = tag
+        .pictures()
+        .first()
+        .filter(|p| !p.data().is_empty())
+        .map(|p| p.data().to_vec());
+    Ok(Some(picture))
+}
+
+fn parse_standalone_id3v2(raw: &[u8], read_cover_art: bool) -> Option<Tag> {
+    if !raw.starts_with(b"ID3") {
+        return None;
+    }
+    let options = ParseOptions::new()
+        .read_properties(false)
+        .read_cover_art(read_cover_art);
+    let tagged = Probe::with_file_type(io::Cursor::new(raw), FileType::Mpeg)
+        .options(options)
+        .read()
+        .ok()?;
+    pick_tag(&tagged).cloned()
+}
+
+fn parse_dsf_tags(path: &VfsPath, view: &View<'_>) -> Result<ScannedTags> {
+    let Some(hdr) = view.bytes(0, 80) else {
+        return Err(LekisError::new(ErrorCode::Decode, "truncated DSF header"));
+    };
+    if &hdr[0..4] != b"DSD " || &hdr[28..32] != b"fmt " {
+        return Err(LekisError::new(ErrorCode::Decode, "invalid DSF header"));
+    }
+    let meta_offset = u64::from_le_bytes([
+        hdr[20], hdr[21], hdr[22], hdr[23], hdr[24], hdr[25], hdr[26], hdr[27],
+    ]);
+    let channels = u32::from_le_bytes([hdr[52], hdr[53], hdr[54], hdr[55]]);
+    let sample_rate = u32::from_le_bytes([hdr[56], hdr[57], hdr[58], hdr[59]]);
+    let sample_count = u64::from_le_bytes([
+        hdr[64], hdr[65], hdr[66], hdr[67], hdr[68], hdr[69], hdr[70], hdr[71],
+    ]);
+    if channels == 0 || sample_rate == 0 {
+        return Err(LekisError::new(
+            ErrorCode::Decode,
+            "invalid DSF channels or sample rate",
+        ));
+    }
+
+    let mut tags = ScannedTags::default();
+    if meta_offset >= 80 && meta_offset < view.data.size {
+        if let Some(raw) = view.bytes(meta_offset, view.data.size - meta_offset) {
+            if let Some(tag) = parse_standalone_id3v2(raw, false) {
+                apply_tag(&mut tags, &tag);
+            }
+        } else {
+            return Err(LekisError::new(
+                ErrorCode::Decode,
+                "DSF ID3v2 metadata outside current head/tail window",
+            ));
+        }
+    }
+
+    let duration_ms = if sample_count > 0 {
+        sample_count.saturating_mul(1_000) / u64::from(sample_rate)
+    } else {
+        0
+    };
+    let bitrate_kbps =
+        u32::try_from(u64::from(sample_rate).saturating_mul(u64::from(channels)) / 1_000)
+            .ok()
+            .filter(|&kbps| kbps > 0);
+    tags.audio = Some(AudioProps {
+        codec: Codec::Dsd,
+        sample_rate,
+        bit_depth: Some(1),
+        channels: channels.min(255) as u8,
+        bitrate_kbps,
+    });
+    tags.duration_ms = duration_ms;
+    fallback_from_file_name(&mut tags, path);
+    Ok(tags)
+}
+
+fn parse_dff_tags(path: &VfsPath, view: &View<'_>) -> Result<ScannedTags> {
+    let Some(hdr) = view.bytes(0, 16) else {
+        return Err(LekisError::new(ErrorCode::Decode, "truncated DFF header"));
+    };
+    let form_size = u64::from_be_bytes([
+        hdr[4], hdr[5], hdr[6], hdr[7], hdr[8], hdr[9], hdr[10], hdr[11],
+    ]);
+    let form_end = 12u64.saturating_add(form_size).min(view.data.size);
+    let mut pos = 16u64;
+    let mut sample_rate: Option<u32> = None;
+    let mut channels: Option<u16> = None;
+    let mut dsd_data_bytes: Option<u64> = None;
+    let mut tags = ScannedTags::default();
+
+    for _ in 0..256 {
+        if pos + 12 > form_end {
+            break;
+        }
+        let Some(ck) = view.bytes(pos, 12) else {
+            break;
+        };
+        let size = u64::from_be_bytes([
+            ck[4], ck[5], ck[6], ck[7], ck[8], ck[9], ck[10], ck[11],
+        ]);
+        let body = pos + 12;
+        let Some(end) = body.checked_add(size).filter(|&e| e <= form_end) else {
+            break;
+        };
+        match &ck[0..4] {
+            b"PROP" => {
+                if view.bytes(body, 4) == Some(b"SND ") {
+                    let mut p = body + 4;
+                    for _ in 0..128 {
+                        if p + 12 > end {
+                            break;
+                        }
+                        let Some(sc) = view.bytes(p, 12) else {
+                            break;
+                        };
+                        let ssize = u64::from_be_bytes([
+                            sc[4], sc[5], sc[6], sc[7], sc[8], sc[9], sc[10], sc[11],
+                        ]);
+                        let sbody = p + 12;
+                        let Some(send) = sbody.checked_add(ssize).filter(|&e| e <= end) else {
+                            break;
+                        };
+                        match &sc[0..4] {
+                            b"FS  " if ssize >= 4 => {
+                                if let Some(b) = view.bytes(sbody, 4) {
+                                    sample_rate =
+                                        Some(u32::from_be_bytes([b[0], b[1], b[2], b[3]]));
+                                }
+                            }
+                            b"CHNL" if ssize >= 2 => {
+                                if let Some(b) = view.bytes(sbody, 2) {
+                                    channels = Some(u16::from_be_bytes([b[0], b[1]]));
+                                }
+                            }
+                            _ => {}
+                        }
+                        p = (send + (ssize & 1)).min(end);
+                    }
+                }
+            }
+            b"DSD " => {
+                dsd_data_bytes = Some(size);
+            }
+            b"DIIN" => {
+                let mut p = body;
+                for _ in 0..64 {
+                    if p + 12 > end {
+                        break;
+                    }
+                    let Some(sc) = view.bytes(p, 12) else {
+                        break;
+                    };
+                    let ssize = u64::from_be_bytes([
+                        sc[4], sc[5], sc[6], sc[7], sc[8], sc[9], sc[10], sc[11],
+                    ]);
+                    let sbody = p + 12;
+                    let Some(send) = sbody.checked_add(ssize).filter(|&e| e <= end) else {
+                        break;
+                    };
+                    if matches!(&sc[0..4], b"DIAR" | b"DITI") && ssize >= 4 {
+                        if let Some(len_b) = view.bytes(sbody, 4) {
+                            let slen = u32::from_be_bytes([len_b[0], len_b[1], len_b[2], len_b[3]])
+                                as u64;
+                            if let Some(txt) = view.bytes(sbody + 4, slen.min(ssize - 4)) {
+                                let text = String::from_utf8_lossy(txt).trim().to_string();
+                                if !text.is_empty() {
+                                    if &sc[0..4] == b"DITI" && tags.title.is_empty() {
+                                        tags.title = text;
+                                    } else if &sc[0..4] == b"DIAR" && tags.artists.is_empty() {
+                                        tags.artists = split_artists(&[text]);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    p = (send + (ssize & 1)).min(end);
+                }
+            }
+            _ => {}
+        }
+        pos = end.saturating_add(size & 1);
+    }
+
+    let (Some(sr), Some(ch)) = (sample_rate.filter(|&r| r > 0), channels.filter(|&c| c > 0)) else {
+        return Err(LekisError::new(
+            ErrorCode::Decode,
+            "DFF missing valid sample rate or channels",
+        ));
+    };
+    let duration_ms = dsd_data_bytes
+        .map(|bytes| {
+            let samples_per_ch = (bytes / u64::from(ch)).saturating_mul(8);
+            samples_per_ch.saturating_mul(1_000) / u64::from(sr)
+        })
+        .unwrap_or(0);
+    let bitrate_kbps = u32::try_from(u64::from(sr).saturating_mul(u64::from(ch)) / 1_000)
+        .ok()
+        .filter(|&kbps| kbps > 0);
+    tags.audio = Some(AudioProps {
+        codec: Codec::Dsd,
+        sample_rate: sr,
+        bit_depth: Some(1),
+        channels: ch.min(255) as u8,
+        bitrate_kbps,
+    });
+    tags.duration_ms = duration_ms;
+    fallback_from_file_name(&mut tags, path);
+    Ok(tags)
 }
 
 /// FLAC：`fLaC` 之后一串 metadata block，每块 4 字节头（最后一块的标志位 + 24 位长度）。
@@ -1355,5 +1642,114 @@ mod tests {
         let t = tags_from_file_name(&p);
         assert_eq!(t.title, "晴天");
         assert_eq!(t.artists, vec!["Jay Chou".to_string()]);
+    }
+
+    #[test]
+    fn dsf_and_dff_parse_dsd_audio_props_duration_and_dsf_id3v2_cover() {
+        use lofty::picture::{MimeType, Picture, PictureType};
+
+        // 构造带尾部 ID3v2 标签 + 内嵌封面的合法 DSF 文件（2.8224 MHz DSD64, 2ch, 2 秒）。
+        let mut id3_tag = Tag::new(TagType::Id3v2);
+        id3_tag.insert_text(ItemKey::TrackTitle, "Kind of Blue".to_string());
+        id3_tag.insert_text(ItemKey::TrackArtist, "Miles Davis".to_string());
+        id3_tag.insert_text(ItemKey::AlbumTitle, "So What".to_string());
+        id3_tag.push_picture(Picture::unchecked(b"fake-dsf-cover".to_vec())
+            .pic_type(PictureType::CoverFront)
+            .mime_type(MimeType::Jpeg)
+            .build());
+        let mut id3_bytes = Vec::new();
+        id3_tag
+            .dump_to(&mut id3_bytes, WriteOptions::default())
+            .unwrap();
+
+        let sample_rate: u32 = 2_822_400;
+        let sample_count: u64 = u64::from(sample_rate) * 2; // 2000ms
+        let data_chunk_len: u64 = 12 + 32;
+        let meta_offset: u64 = 28 + 52 + data_chunk_len;
+        let total_size = meta_offset + id3_bytes.len() as u64;
+
+        let mut dsf = Vec::new();
+        dsf.extend_from_slice(b"DSD ");
+        dsf.extend_from_slice(&28u64.to_le_bytes());
+        dsf.extend_from_slice(&total_size.to_le_bytes());
+        dsf.extend_from_slice(&meta_offset.to_le_bytes());
+        // fmt chunk (52 bytes)
+        dsf.extend_from_slice(b"fmt ");
+        dsf.extend_from_slice(&52u64.to_le_bytes());
+        dsf.extend_from_slice(&1u32.to_le_bytes()); // format version
+        dsf.extend_from_slice(&0u32.to_le_bytes()); // format id (DSD raw)
+        dsf.extend_from_slice(&2u32.to_le_bytes()); // stereo channel type
+        dsf.extend_from_slice(&2u32.to_le_bytes()); // 2 channels
+        dsf.extend_from_slice(&sample_rate.to_le_bytes());
+        dsf.extend_from_slice(&1u32.to_le_bytes()); // 1 bit
+        dsf.extend_from_slice(&sample_count.to_le_bytes());
+        dsf.extend_from_slice(&4096u32.to_le_bytes()); // block size
+        dsf.extend_from_slice(&0u32.to_le_bytes()); // reserved
+        // data chunk
+        dsf.extend_from_slice(b"data");
+        dsf.extend_from_slice(&data_chunk_len.to_le_bytes());
+        dsf.extend_from_slice(&[0x69u8; 32]);
+        // trailing ID3v2 tag
+        dsf.extend_from_slice(&id3_bytes);
+
+        let dsf_tags = LoftyTagReader
+            .read(&path("jazz/01.dsf"), &whole_file(dsf.clone()))
+            .unwrap();
+        assert_eq!(dsf_tags.title, "Kind of Blue");
+        assert_eq!(dsf_tags.artists, vec!["Miles Davis".to_string()]);
+        assert_eq!(dsf_tags.album.as_deref(), Some("So What"));
+        assert_eq!(dsf_tags.duration_ms, 2_000);
+        let props = dsf_tags.audio.expect("DSF must produce AudioProps");
+        assert_eq!(props.codec, Codec::Dsd);
+        assert_eq!(props.sample_rate, 2_822_400);
+        assert_eq!(props.bit_depth, Some(1));
+        assert_eq!(props.channels, 2);
+        assert_eq!(props.quality_badge(), "DSD64");
+
+        let cover = read_cover_art(&path("jazz/01.dsf"), &whole_file(dsf))
+            .unwrap()
+            .expect("DSF cover art");
+        assert_eq!(cover, b"fake-dsf-cover");
+
+        // 构造合法最小 DFF (DSDIFF 1.5, DSD128 5.6448 MHz, 2ch, 1 秒)。
+        let mut prop_body = Vec::new();
+        prop_body.extend_from_slice(b"SND ");
+        prop_body.extend_from_slice(b"FS  ");
+        prop_body.extend_from_slice(&4u64.to_be_bytes());
+        prop_body.extend_from_slice(&5_644_800u32.to_be_bytes());
+        prop_body.extend_from_slice(b"CHNL");
+        prop_body.extend_from_slice(&2u64.to_be_bytes());
+        prop_body.extend_from_slice(&2u16.to_be_bytes());
+        prop_body.extend_from_slice(b"CMPR");
+        prop_body.extend_from_slice(&4u64.to_be_bytes());
+        prop_body.extend_from_slice(b"DSD ");
+
+        // 1 秒 DSD128 立体声 = 5_644_800 / 8 * 2 = 1_411_200 字节；只放头部声明（模拟 PartialFile 稀疏读取）。
+        let dsd_bytes: u64 = (5_644_800 / 8) * 2;
+        let form_size: u64 = 4 + 12 + prop_body.len() as u64 + 12 + dsd_bytes;
+        let mut dff_head = Vec::new();
+        dff_head.extend_from_slice(b"FRM8");
+        dff_head.extend_from_slice(&form_size.to_be_bytes());
+        dff_head.extend_from_slice(b"DSD ");
+        dff_head.extend_from_slice(b"PROP");
+        dff_head.extend_from_slice(&(prop_body.len() as u64).to_be_bytes());
+        dff_head.extend_from_slice(&prop_body);
+        dff_head.extend_from_slice(b"DSD ");
+        dff_head.extend_from_slice(&dsd_bytes.to_be_bytes());
+
+        let dff_partial = PartialFile {
+            size: 12 + form_size,
+            head: Bytes::from(dff_head),
+            tail: Bytes::new(),
+        };
+        let dff_tags = LoftyTagReader
+            .read(&path("classical/02. Sonata.dff"), &dff_partial)
+            .unwrap();
+        assert_eq!(dff_tags.duration_ms, 1_000);
+        let dff_props = dff_tags.audio.expect("DFF must produce AudioProps");
+        assert_eq!(dff_props.codec, Codec::Dsd);
+        assert_eq!(dff_props.sample_rate, 5_644_800);
+        assert_eq!(dff_props.bit_depth, Some(1));
+        assert_eq!(dff_props.quality_badge(), "DSD128");
     }
 }

@@ -382,6 +382,27 @@ impl Library {
         }
     }
 
+    /// 统计某个文件系统源里当前缺少封面的专辑与无专辑单曲总数（与 [`Self::artwork_candidates_page`] 口径一致）。
+    pub async fn count_artwork_candidates(&self, source_id: SourceId) -> Result<u64> {
+        self.read(move |c| {
+            c.query_row(
+                "SELECT COUNT(DISTINCT COALESCE(t.album_id, -t.id))
+                   FROM track t
+                   JOIN track_file tf ON tf.track_id = t.id
+                   JOIN file f ON f.id = tf.file_id
+              LEFT JOIN album a ON a.id = t.album_id
+                  WHERE tf.source_id = ?1
+                    AND t.artwork_id IS NULL
+                    AND (t.album_id IS NULL OR a.artwork_id IS NULL)",
+                params![source_id.0],
+                |r| r.get::<_, i64>(0),
+            )
+            .db()
+            .map(|n| n.max(0) as u64)
+        })
+        .await
+    }
+
     /// 找出某个文件系统源里还没有封面的专辑 / 单曲，并给每个目标挑一个代表文件。
     ///
     /// 同一张专辑只返回一行（优先音质最高的文件）；没有专辑的曲目各自一行。
@@ -389,83 +410,161 @@ impl Library {
     pub async fn artwork_candidates(
         &self,
         source_id: SourceId,
-        limit: Option<usize>,
+        limit: usize,
     ) -> Result<Vec<ArtworkCandidate>> {
+        self.artwork_candidates_page(source_id, None, limit).await
+    }
+
+    /// 按确定性键集游标（`ORDER BY album_id IS NULL, album_id, track_id`）分页读取缺失封面的目标。
+    ///
+    /// 使用键集游标而非 `OFFSET`：
+    /// - 即使前一批写入了部分封面，也不会跳过后续未处理的专辑；
+    /// - 即使某些专辑没有封面或解码失败保持 `artwork_id IS NULL`，游标仍严格前进，绝不死循环。
+    pub async fn artwork_candidates_page(
+        &self,
+        source_id: SourceId,
+        after: Option<ArtworkCandidateCursor>,
+        limit: usize,
+    ) -> Result<Vec<ArtworkCandidate>> {
+        if limit == 0 {
+            return Ok(Vec::new());
+        }
         self.read(move |c| {
-            let map_row = |r: &rusqlite::Row<'_>| {
+            let map_row = |r: &rusqlite::Row<'_>| -> rusqlite::Result<ArtworkCandidate> {
                 Ok(ArtworkCandidate {
                     album_id: r.get::<_, Option<i64>>(0)?.map(AlbumId),
                     track_id: TrackId(r.get(1)?),
                     path: r.get(2)?,
                 })
             };
-            let rows = if let Some(limit) = limit {
-                let mut stmt = c
-                    .prepare_cached(
-                        "WITH ranked AS (
-                           SELECT t.album_id AS album_id,
-                                  t.id AS track_id,
-                                  f.path AS path,
-                                  ROW_NUMBER() OVER (
-                                    PARTITION BY COALESCE(t.album_id, -t.id)
-                                    ORDER BY tf.quality_score DESC, t.id
-                                  ) AS rn
-                             FROM track t
-                             JOIN track_file tf ON tf.track_id = t.id
-                             JOIN file f ON f.id = tf.file_id
-                        LEFT JOIN album a ON a.id = t.album_id
-                            WHERE tf.source_id = ?1
-                              AND t.artwork_id IS NULL
-                              AND (t.album_id IS NULL OR a.artwork_id IS NULL)
+            match after {
+                None => {
+                    let mut stmt = c
+                        .prepare_cached(
+                            "WITH ranked AS (
+                               SELECT t.album_id AS album_id,
+                                      t.id AS track_id,
+                                      f.path AS path,
+                                      ROW_NUMBER() OVER (
+                                        PARTITION BY COALESCE(t.album_id, -t.id)
+                                        ORDER BY tf.quality_score DESC, t.id
+                                      ) AS rn
+                                 FROM track t
+                                 JOIN track_file tf ON tf.track_id = t.id
+                                 JOIN file f ON f.id = tf.file_id
+                            LEFT JOIN album a ON a.id = t.album_id
+                                WHERE tf.source_id = ?1
+                                  AND t.artwork_id IS NULL
+                                  AND (t.album_id IS NULL OR a.artwork_id IS NULL)
+                            )
+                            SELECT album_id, track_id, path
+                              FROM ranked
+                             WHERE rn = 1
+                             ORDER BY album_id IS NULL, album_id, track_id
+                             LIMIT ?2",
                         )
-                        SELECT album_id, track_id, path
-                          FROM ranked
-                         WHERE rn = 1
-                         ORDER BY album_id IS NULL, album_id, track_id
-                         LIMIT ?2",
-                    )
-                    .db()?;
-                let out = stmt
-                    .query_map(params![source_id.0, limit as i64], map_row)
-                    .db()?
-                    .collect::<rusqlite::Result<Vec<_>>>()
-                    .db()?;
-                out
-            } else {
-                let mut stmt = c
-                    .prepare_cached(
-                        "WITH ranked AS (
-                           SELECT t.album_id AS album_id,
-                                  t.id AS track_id,
-                                  f.path AS path,
-                                  ROW_NUMBER() OVER (
-                                    PARTITION BY COALESCE(t.album_id, -t.id)
-                                    ORDER BY tf.quality_score DESC, t.id
-                                  ) AS rn
-                             FROM track t
-                             JOIN track_file tf ON tf.track_id = t.id
-                             JOIN file f ON f.id = tf.file_id
-                        LEFT JOIN album a ON a.id = t.album_id
-                            WHERE tf.source_id = ?1
-                              AND t.artwork_id IS NULL
-                              AND (t.album_id IS NULL OR a.artwork_id IS NULL)
+                        .db()?;
+                    let rows = stmt
+                        .query_map(params![source_id.0, limit as i64], map_row)
+                        .db()?
+                        .collect::<rusqlite::Result<Vec<_>>>()
+                        .db()?;
+                    Ok(rows)
+                }
+                Some(ArtworkCandidateCursor::Album(last_album_id)) => {
+                    let mut stmt = c
+                        .prepare_cached(
+                            "WITH ranked AS (
+                               SELECT t.album_id AS album_id,
+                                      t.id AS track_id,
+                                      f.path AS path,
+                                      ROW_NUMBER() OVER (
+                                        PARTITION BY COALESCE(t.album_id, -t.id)
+                                        ORDER BY tf.quality_score DESC, t.id
+                                      ) AS rn
+                                 FROM track t
+                                 JOIN track_file tf ON tf.track_id = t.id
+                                 JOIN file f ON f.id = tf.file_id
+                            LEFT JOIN album a ON a.id = t.album_id
+                                WHERE tf.source_id = ?1
+                                  AND t.artwork_id IS NULL
+                                  AND (t.album_id IS NULL OR (a.artwork_id IS NULL AND t.album_id > ?2))
+                            )
+                            SELECT album_id, track_id, path
+                              FROM ranked
+                             WHERE rn = 1
+                             ORDER BY album_id IS NULL, album_id, track_id
+                             LIMIT ?3",
                         )
-                        SELECT album_id, track_id, path
-                          FROM ranked
-                         WHERE rn = 1
-                         ORDER BY album_id IS NULL, album_id, track_id",
-                    )
-                    .db()?;
-                let out = stmt
-                    .query_map(params![source_id.0], map_row)
-                    .db()?
-                    .collect::<rusqlite::Result<Vec<_>>>()
-                    .db()?;
-                out
-            };
-            Ok(rows)
+                        .db()?;
+                    let rows = stmt
+                        .query_map(
+                            params![source_id.0, last_album_id.0, limit as i64],
+                            map_row,
+                        )
+                        .db()?
+                        .collect::<rusqlite::Result<Vec<_>>>()
+                        .db()?;
+                    Ok(rows)
+                }
+                Some(ArtworkCandidateCursor::Single(last_track_id)) => {
+                    let mut stmt = c
+                        .prepare_cached(
+                            "WITH ranked AS (
+                               SELECT t.album_id AS album_id,
+                                      t.id AS track_id,
+                                      f.path AS path,
+                                      ROW_NUMBER() OVER (
+                                        PARTITION BY -t.id
+                                        ORDER BY tf.quality_score DESC, t.id
+                                      ) AS rn
+                                 FROM track t
+                                 JOIN track_file tf ON tf.track_id = t.id
+                                 JOIN file f ON f.id = tf.file_id
+                                WHERE tf.source_id = ?1
+                                  AND t.artwork_id IS NULL
+                                  AND t.album_id IS NULL
+                                  AND t.id > ?2
+                            )
+                            SELECT album_id, track_id, path
+                              FROM ranked
+                             WHERE rn = 1
+                             ORDER BY track_id
+                             LIMIT ?3",
+                        )
+                        .db()?;
+                    let rows = stmt
+                        .query_map(
+                            params![source_id.0, last_track_id.0, limit as i64],
+                            map_row,
+                        )
+                        .db()?
+                        .collect::<rusqlite::Result<Vec<_>>>()
+                        .db()?;
+                    Ok(rows)
+                }
+            }
         })
         .await
+    }
+}
+
+/// [`Library::artwork_candidates_page`] 的键集分页游标。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ArtworkCandidateCursor {
+    /// 上一页最后一条是带专辑的目标，下一页从严格更大的 `album_id` 及无专辑单曲继续。
+    Album(AlbumId),
+    /// 上一页最后一条是无专辑单曲，下一页从严格更大的 `track_id` 继续。
+    Single(TrackId),
+}
+
+impl ArtworkCandidateCursor {
+    /// 从当前页最后一条候选构造下一页游标。
+    pub fn from_candidate(candidate: &ArtworkCandidate) -> Self {
+        match candidate.album_id {
+            Some(album_id) => Self::Album(album_id),
+            None => Self::Single(candidate.track_id),
+        }
     }
 }
 
@@ -564,9 +663,7 @@ mod tests {
             .await?;
         lib.set_album_artwork(covered, Some(art)).await?;
 
-        let candidates = lib.artwork_candidates(source, Some(10)).await?;
-        let all_candidates = lib.artwork_candidates(source, None).await?;
-        assert_eq!(candidates, all_candidates);
+        let candidates = lib.artwork_candidates(source, 10).await?;
         assert_eq!(candidates.len(), 2, "范特西 + 单曲；叶惠美已有封面");
         assert_eq!(
             candidates.iter().filter(|c| c.album_id.is_some()).count(),
@@ -696,6 +793,93 @@ mod tests {
                 .code,
             lekis_types::ErrorCode::NotFound
         );
+        Ok(())
+    }
+
+    /// Issue #29 回归测试：超过 2000 张专辑（含混合无封面/已写入封面与无专辑单曲）时，
+    /// `count_artwork_candidates` 必须返回真实总数，`artwork_candidates_page` 键集游标分页
+    /// 必须覆盖全部目标且绝不对无封面专辑死循环、绝不因中途写入封面而跳过后续专辑。
+    #[tokio::test]
+    async fn artwork_candidates_keyset_pagination_covers_over_2000_without_loops_or_skips()
+    -> Result<()> {
+        let lib = temp_library("artwork-over-2000")?;
+        let source = lib
+            .add_source(lekis_types::SourceConfig {
+                id: None,
+                kind: lekis_types::SourceKind::WebDav,
+                name: "Large DAV".into(),
+                addresses: vec!["http://dav.local/music".into()],
+                root_path: String::new(),
+                credential_ref: None,
+                options: Default::default(),
+                enabled: true,
+            })
+            .await?;
+
+        const ALBUM_COUNT: usize = 2_050;
+        const SINGLE_COUNT: usize = 15;
+        let mut batch = Vec::with_capacity(ALBUM_COUNT + SINGLE_COUNT);
+        for i in 0..ALBUM_COUNT {
+            let mut f = scanned(source, &format!("alb/{i:04}/01.flac"), &format!("Song {i}"));
+            f.tags.album = Some(format!("Album {i:04}"));
+            batch.push(f);
+        }
+        for i in 0..SINGLE_COUNT {
+            let mut f = scanned(
+                source,
+                &format!("singles/s{i:02}.flac"),
+                &format!("Single {i}"),
+            );
+            f.tags.album = None;
+            batch.push(f);
+        }
+        for chunk in batch.chunks(500) {
+            lib.upsert_scanned_batch(chunk.to_vec(), false).await?;
+        }
+
+        let expected_total = (ALBUM_COUNT + SINGLE_COUNT) as u64;
+        assert_eq!(lib.count_artwork_candidates(source).await?, expected_total);
+
+        let art_id = lib
+            .upsert_artwork("001122334455".into(), "sidecar".into(), Some(500), Some(500), None)
+            .await?;
+
+        let mut cursor: Option<ArtworkCandidateCursor> = None;
+        let mut visited_albums = std::collections::HashSet::new();
+        let mut visited_singles = std::collections::HashSet::new();
+        let mut pages = 0usize;
+        loop {
+            let page = lib.artwork_candidates_page(source, cursor, 256).await?;
+            if page.is_empty() {
+                break;
+            }
+            pages += 1;
+            assert!(pages <= 20, "cursor pagination must terminate cleanly");
+            cursor = page.last().map(ArtworkCandidateCursor::from_candidate);
+            for (idx, c) in page.iter().enumerate() {
+                match c.album_id {
+                    Some(aid) => {
+                        assert!(
+                            visited_albums.insert(aid),
+                            "album {aid} must not be revisited"
+                        );
+                        // 一半专辑写上封面，一半保留无封面：两种情况都不能跳过后续或死循环。
+                        if idx % 2 == 0 {
+                            lib.set_album_artwork(aid, Some(art_id)).await?;
+                        }
+                    }
+                    None => {
+                        assert!(
+                            visited_singles.insert(c.track_id),
+                            "single {} must not be revisited",
+                            c.track_id
+                        );
+                    }
+                }
+            }
+        }
+        assert_eq!(visited_albums.len(), ALBUM_COUNT);
+        assert_eq!(visited_singles.len(), SINGLE_COUNT);
         Ok(())
     }
 }

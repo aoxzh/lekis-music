@@ -518,10 +518,13 @@ fn windows_drive_root(path: &Path) -> Option<PathBuf> {
 
 #[cfg(target_os = "windows")]
 fn windows_volume_identity(path: &Path) -> Option<VolumeIdentity> {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
     let drive = windows_drive_root(path)?;
     let drive_str = drive.to_string_lossy().into_owned();
     let output = std::process::Command::new("mountvol")
         .args([&drive_str, "/L"])
+        .creation_flags(CREATE_NO_WINDOW)
         .output()
         .ok()?;
     if output.status.success() {
@@ -539,8 +542,13 @@ fn windows_volume_identity(path: &Path) -> Option<VolumeIdentity> {
 
 #[cfg(target_os = "windows")]
 fn windows_find_mount_point(volume_id: &str) -> Option<PathBuf> {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
     let want = volume_id.trim().to_ascii_lowercase();
-    let output = std::process::Command::new("mountvol").output().ok()?;
+    let output = std::process::Command::new("mountvol")
+        .creation_flags(CREATE_NO_WINDOW)
+        .output()
+        .ok()?;
     if !output.status.success() {
         return None;
     }

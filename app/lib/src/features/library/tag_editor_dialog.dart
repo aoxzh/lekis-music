@@ -128,8 +128,10 @@ class _TagEditorDialogState extends ConsumerState<TagEditorDialog> {
         overrides: overrides,
         fileTags: fileTags,
       );
+      if (!mounted) return;
       _applyDraft(draft);
     } catch (error) {
+      if (!mounted) return;
       _loadError = describeCoreError(error);
     }
     if (mounted) setState(() => _loading = false);

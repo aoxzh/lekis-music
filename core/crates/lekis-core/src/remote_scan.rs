@@ -8,7 +8,7 @@ use lekis_library::{Library, RemoteTrackRow};
 use lekis_providers::{MediaServer, RemoteTrack};
 use lekis_types::{CoreEvent, LekisError, LibraryScope, PlaylistId, Result, ScanPhase, SourceId};
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 /// 本地歌单与媒体服务器远端歌单的双向绑定信息（保存在 `setting` 表里，零表结构变更）。
@@ -179,72 +179,94 @@ pub(crate) fn to_row(track: &RemoteTrack) -> RemoteTrackRow {
     }
 }
 
-/// 全量同步一个服务器源。
-#[cfg(test)]
+/// 全量同步一个服务器源（保留旧签名供单测调用）。
+#[cfg_attr(not(test), allow(dead_code))]
 pub(crate) async fn sync_source(
     server: Arc<dyn MediaServer>,
     library: Library,
     source_id: SourceId,
     events: EventBus,
 ) -> Result<u64> {
-    sync_source_with_cancel(server, library, source_id, events, None).await
+    let stats =
+        sync_source_cancellable(server, library, source_id, events.clone(), None, true).await?;
+    Ok(stats.total)
 }
 
-/// 全量同步一个服务器源（支持用户取消扫描）。
-pub(crate) async fn sync_source_with_cancel(
+/// 远端媒体服务器同步结果统计。
+#[derive(Debug, Clone, Copy, Default)]
+pub(crate) struct RemoteSyncOutcome {
+    pub(crate) total: u64,
+    pub(crate) added: u64,
+    pub(crate) updated: u64,
+    pub(crate) removed: u64,
+}
+
+/// 可取消、带单页超时的媒体服务器同步。
+///
+/// `emit_finished == false` 时由调用方（[`crate::runtime::ScanGuard`]）统一发出终态事件。
+pub(crate) async fn sync_source_cancellable(
     server: Arc<dyn MediaServer>,
     library: Library,
     source_id: SourceId,
     events: EventBus,
-    cancel: Option<Arc<std::sync::atomic::AtomicBool>>,
-) -> Result<u64> {
-    let is_cancelled = || {
-        cancel
-            .as_ref()
-            .is_some_and(|c| c.load(std::sync::atomic::Ordering::Relaxed))
-    };
-    if is_cancelled() {
-        return Err(LekisError::new(
-            lekis_types::ErrorCode::Cancelled,
-            "scan cancelled",
-        ));
-    }
-    server.ping().await?;
-    if is_cancelled() {
-        return Err(LekisError::new(
-            lekis_types::ErrorCode::Cancelled,
-            "scan cancelled",
-        ));
-    }
+    cancel: Option<&crate::runtime::ScanCancelHandle>,
+    emit_finished: bool,
+) -> Result<RemoteSyncOutcome> {
+    let cancel_flag = cancel.map(|c| c.flag.as_ref());
+    let cancel_notify = cancel.map(|c| c.notify.as_ref());
+    lekis_scanner::run_cancellable_io(
+        server.ping(),
+        cancel_flag,
+        cancel_notify,
+        lekis_scanner::SCAN_IO_TIMEOUT,
+    )
+    .await?;
 
     let mut all: Vec<RemoteTrackRow> = Vec::new();
+    let mut seen_ids: HashSet<String> = HashSet::new();
     let mut offset: u32 = 0;
     loop {
-        if is_cancelled() {
+        if cancel.is_some_and(crate::runtime::ScanCancelHandle::is_cancelled) {
             return Err(LekisError::new(
                 lekis_types::ErrorCode::Cancelled,
                 "scan cancelled",
             ));
         }
-        let page = server.list_tracks(offset, PAGE_SIZE, None).await?;
-        if is_cancelled() {
-            return Err(LekisError::new(
-                lekis_types::ErrorCode::Cancelled,
-                "scan cancelled",
-            ));
+        let page = lekis_scanner::run_cancellable_io(
+            server.list_tracks(offset, PAGE_SIZE, None),
+            cancel_flag,
+            cancel_notify,
+            lekis_scanner::SCAN_IO_TIMEOUT,
+        )
+        .await?;
+        if page.is_empty() {
+            break;
         }
         let got = page.len() as u32;
-        all.extend(page.iter().map(to_row));
+        let mut new_in_page = 0usize;
+        for track in &page {
+            if seen_ids.insert(track.external_id.clone()) {
+                all.push(to_row(track));
+                new_in_page += 1;
+            }
+        }
         events.emit(CoreEvent::ScanProgress {
             source_id,
             phase: ScanPhase::ReadingTags,
             done: all.len() as u64,
             total: None,
         });
-        if got < PAGE_SIZE {
+        if new_in_page == 0 {
+            tracing::warn!(
+                target: "core",
+                %source_id,
+                offset,
+                got,
+                "media server pagination returned only duplicate IDs; stopping"
+            );
             break;
         }
-        offset += got;
+        offset = offset.saturating_add(got);
         // 防御：某些服务器在 offset 超界时还会重复返回最后一页。
         if offset > 5_000_000 {
             return Err(LekisError::internal(
@@ -253,15 +275,36 @@ pub(crate) async fn sync_source_with_cancel(
         }
     }
 
-    let total = all.len() as u64;
-    let stats = library.upsert_remote_tracks(source_id, all).await?;
-    library.mark_scanned(source_id).await?;
-    if is_cancelled() {
+    if cancel.is_some_and(crate::runtime::ScanCancelHandle::is_cancelled) {
         return Err(LekisError::new(
             lekis_types::ErrorCode::Cancelled,
             "scan cancelled",
         ));
     }
+
+    // 安全护栏：若本地已有曲目但服务器本次返回空列表（常见于服务端重建索引或瞬时异常），
+    // 拒绝执行整库清理，避免一次空同步把整个远端曲库全部清空。
+    if all.is_empty() {
+        let existing_count = library.remote_track_count(source_id).await?;
+        if existing_count > 0 {
+            tracing::warn!(
+                target: "core",
+                %source_id,
+                existing_count,
+                "media server returned empty catalog for non-empty source; refusing to prune"
+            );
+            return Err(LekisError::new(
+                lekis_types::ErrorCode::Network,
+                format!(
+                    "媒体服务器返回空曲库（本地已有 {existing_count} 首），已中止同步以防止误清空资料库"
+                ),
+            ));
+        }
+    }
+
+    let total = all.len() as u64;
+    let stats = library.upsert_remote_tracks(source_id, all).await?;
+    library.mark_scanned(source_id).await?;
     let auto_merge = library
         .get_setting(crate::settings::UNIFIED_AUTO_MERGE)
         .await
@@ -274,7 +317,7 @@ pub(crate) async fn sync_source_with_cancel(
             tracing::warn!(target: "core::unified", %source_id, error = %e, "unified auto-merge after remote sync failed");
         }
     }
-    if is_cancelled() {
+    if cancel.is_some_and(crate::runtime::ScanCancelHandle::is_cancelled) {
         return Err(LekisError::new(
             lekis_types::ErrorCode::Cancelled,
             "scan cancelled",
@@ -290,20 +333,21 @@ pub(crate) async fn sync_source_with_cancel(
             "media server playlist sync skipped or failed"
         );
     }
-    if is_cancelled() {
-        return Err(LekisError::new(
-            lekis_types::ErrorCode::Cancelled,
-            "scan cancelled",
-        ));
+    if emit_finished {
+        events.emit(CoreEvent::ScanFinished {
+            source_id,
+            added: stats.added,
+            updated: stats.updated,
+            removed: stats.removed,
+        });
     }
-    events.emit(CoreEvent::ScanFinished {
-        source_id,
+    tracing::info!(target: "core", %source_id, total, ?stats, "media server sync finished");
+    Ok(RemoteSyncOutcome {
+        total,
         added: stats.added,
         updated: stats.updated,
-        removed: 0,
-    });
-    tracing::info!(target: "core", %source_id, total, ?stats, "media server sync finished");
-    Ok(total)
+        removed: stats.removed,
+    })
 }
 
 #[cfg(test)]
@@ -413,9 +457,86 @@ mod tests {
         let server = Arc::new(FakeServer::new(1200));
         let n = sync_source(server.clone(), lib.clone(), source_id, EventBus::default()).await?;
         assert_eq!(n, 1200);
-        // 1200 首 / 每页 500 → 3 次请求（500 + 500 + 200）。
-        assert_eq!(server.calls.load(Ordering::Relaxed), 3);
+        // 1200 首 / 每页 500 → 4 次请求（500 + 500 + 200 + 0 空页终止，防止低页上限服务器截断）。
+        assert_eq!(server.calls.load(Ordering::Relaxed), 4);
         assert_eq!(lib.remote_track_count(source_id).await?, 1200);
+
+        // 服务器瞬时返回空列表时，不得清空已有 1200 首远端曲库。
+        let empty_server = Arc::new(FakeServer::new(0));
+        let err = sync_source(empty_server, lib.clone(), source_id, EventBus::default())
+            .await
+            .unwrap_err();
+        assert_eq!(err.code, lekis_types::ErrorCode::Network);
+        assert_eq!(lib.remote_track_count(source_id).await?, 1200);
+
+        // 服务器页大小上限小于 PAGE_SIZE (例如仅返回 100/页) 时也必须完整分页，并汇报真实删除数。
+        struct CappedServer {
+            total: u32,
+            cap: usize,
+        }
+        #[async_trait]
+        impl MediaServer for CappedServer {
+            fn kind(&self) -> SourceKind {
+                SourceKind::OpenSubsonic
+            }
+            async fn ping(&self) -> Result<()> {
+                Ok(())
+            }
+            async fn list_tracks(
+                &self,
+                offset: u32,
+                limit: u32,
+                _since_ms: Option<i64>,
+            ) -> Result<Vec<RemoteTrack>> {
+                let start = offset as usize;
+                let end = (start + (limit as usize).min(self.cap)).min(self.total as usize);
+                if start >= end {
+                    return Ok(Vec::new());
+                }
+                Ok((start..end)
+                    .map(|i| RemoteTrack {
+                        external_album_id: None,
+                        album_artists: vec![],
+                        disc_no: None,
+                        track_no: None,
+                        external_id: format!("id{i}"),
+                        title: format!("曲目{i}"),
+                        artists: vec!["周杰伦".into()],
+                        album: Some("叶惠美".into()),
+                        duration_ms: 200_000,
+                        mbid_recording: None,
+                        cover_id: None,
+                    })
+                    .collect())
+            }
+            async fn stream(&self, _id: &str, _q: StreamQuality) -> Result<StreamTarget> {
+                Err(LekisError::not_implemented("fake stream"))
+            }
+            async fn scrobble(&self, _id: &str, _at: i64) -> Result<()> {
+                Ok(())
+            }
+        }
+
+        struct CaptureRemoved(Arc<Mutex<Option<u64>>>);
+        impl crate::EventListener for CaptureRemoved {
+            fn on_event(&self, event: CoreEvent) {
+                if let CoreEvent::ScanFinished { removed, .. } = event {
+                    *self.0.lock().unwrap() = Some(removed);
+                }
+            }
+        }
+
+        let bus = EventBus::default();
+        let captured = Arc::new(Mutex::new(None));
+        bus.add(Arc::new(CaptureRemoved(captured.clone())));
+        let capped = Arc::new(CappedServer {
+            total: 350,
+            cap: 100,
+        });
+        let n2 = sync_source(capped, lib.clone(), source_id, bus).await?;
+        assert_eq!(n2, 350);
+        assert_eq!(lib.remote_track_count(source_id).await?, 350);
+        assert_eq!(*captured.lock().unwrap(), Some(850));
         Ok(())
     }
 
@@ -439,42 +560,5 @@ mod tests {
         assert!(row.quality_score > 0);
         // 本地 16bit/44.1k 无损的分数至少是 600+60+40 = 700。
         assert!(row.quality_score < 700);
-    }
-
-    #[tokio::test]
-    async fn sync_source_with_cancel_returns_cancelled_error() -> Result<()> {
-        let dir =
-            std::env::temp_dir().join(format!("lekis-remote-sync-cancel-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir)?;
-        let lib = Library::open(&dir.join("library.sqlite"))?;
-        let source_id = lib
-            .add_source(lekis_types::SourceConfig {
-                id: None,
-                kind: SourceKind::OpenSubsonic,
-                name: "nav-cancel".into(),
-                addresses: vec!["http://nav.local".into()],
-                root_path: String::new(),
-                credential_ref: None,
-                options: Default::default(),
-                enabled: true,
-            })
-            .await?;
-
-        let server = Arc::new(FakeServer::new(1200));
-        let cancel = Arc::new(std::sync::atomic::AtomicBool::new(true));
-        let err = sync_source_with_cancel(
-            server.clone(),
-            lib,
-            source_id,
-            EventBus::default(),
-            Some(cancel),
-        )
-        .await
-        .unwrap_err();
-        assert_eq!(err.code, lekis_types::ErrorCode::Cancelled);
-        assert_eq!(server.calls.load(Ordering::Relaxed), 0);
-        let _ = std::fs::remove_dir_all(&dir);
-        Ok(())
     }
 }

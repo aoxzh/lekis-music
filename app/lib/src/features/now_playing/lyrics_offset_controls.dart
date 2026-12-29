@@ -92,10 +92,11 @@ class _LyricsOffsetBar extends ConsumerWidget {
   final int offsetMs;
 
   Future<void> _set(BuildContext context, WidgetRef ref, int next) async {
+    final container = ProviderScope.containerOf(context, listen: false);
     final value = next.clamp(-60000, 60000);
     try {
-      await ref.read(lyricsOffsetSetterProvider)(trackId, value);
-      ref.invalidate(lyricsProvider(trackId));
+      await container.read(lyricsOffsetSetterProvider)(trackId, value);
+      container.invalidate(lyricsProvider(trackId));
     } catch (e) {
       if (!context.mounted) return;
       ScaffoldMessenger.of(context)
@@ -145,18 +146,25 @@ class _LyricsOffsetBar extends ConsumerWidget {
                   : () => _set(context, ref, offsetMs + 500),
               icon: const Icon(Icons.fast_rewind_rounded),
             ),
-            SizedBox(
-              width: 52,
-              child: Text(
-                label,
-                key: const ValueKey('lyrics.offset-value'),
-                textAlign: TextAlign.center,
-                style: theme.textTheme.labelSmall?.copyWith(
-                  color: offsetMs != 0
-                      ? theme.colorScheme.onSecondaryContainer
-                      : theme.colorScheme.onSurface,
-                  fontWeight: FontWeight.w600,
-                  fontFeatures: LekisText.tabularFigures,
+            ConstrainedBox(
+              constraints: const BoxConstraints(minWidth: 52),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: LekisSpacing.xxs,
+                ),
+                child: Text(
+                  label,
+                  key: const ValueKey('lyrics.offset-value'),
+                  textAlign: TextAlign.center,
+                  maxLines: 1,
+                  softWrap: false,
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: offsetMs != 0
+                        ? theme.colorScheme.onSecondaryContainer
+                        : theme.colorScheme.onSurface,
+                    fontWeight: FontWeight.w600,
+                    fontFeatures: LekisText.tabularFigures,
+                  ),
                 ),
               ),
             ),

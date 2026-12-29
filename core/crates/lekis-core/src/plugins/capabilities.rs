@@ -207,6 +207,38 @@ pub struct PluginAlbumDetail {
     pub tracks: Vec<PluginPlaylistTrack>,
 }
 
+/// 艺人详情中的专辑摘要（与 SDK `PluginAlbum` 对齐）。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PluginAlbumSummary {
+    /// 专辑 ID。
+    pub id: String,
+    /// 专辑标题。
+    pub title: String,
+    /// 艺人列表。
+    #[serde(default)]
+    pub artists: Vec<String>,
+    /// 发行年份。
+    #[serde(default)]
+    pub year: Option<i32>,
+    /// 已校验权限的封面地址。
+    #[serde(default)]
+    pub artwork_url: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RawPluginAlbumSummary {
+    id: String,
+    title: String,
+    #[serde(default)]
+    artists: Vec<String>,
+    #[serde(default)]
+    year: Option<i32>,
+    #[serde(default)]
+    artwork_url: Option<String>,
+}
+
 /// 艺人详情能力（`Capability::Artist`）返回的结构。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -219,6 +251,9 @@ pub struct PluginArtistDetail {
     pub image_url: Option<String>,
     /// 热门 / 代表曲目。
     pub tracks: Vec<PluginPlaylistTrack>,
+    /// 艺人专辑列表。
+    #[serde(default)]
+    pub albums: Vec<PluginAlbumSummary>,
 }
 
 fn track_hint_json(hint: &TrackHint) -> Value {
@@ -236,11 +271,19 @@ fn validate_optional_permitted_url(
     raw: Option<String>,
 ) -> Option<String> {
     let url = raw?.trim().to_string();
-    if url.is_empty() || url.len() > 8192 || !permissions.allows_url(&url) {
+    if url.is_empty()
+        || url.len() > 8192
+        || lekis_plugin_host::has_backslash_in_authority(&url)
+        || !permissions.allows_url(&url)
+    {
         return None;
     }
     let parsed = url::Url::parse(&url).ok()?;
-    if parsed.scheme() != "https" || !parsed.username().is_empty() || parsed.password().is_some() {
+    if parsed.scheme() != "https"
+        || !parsed.username().is_empty()
+        || parsed.password().is_some()
+        || !permissions.allows_url(parsed.as_str())
+    {
         return None;
     }
     Some(parsed.into())
@@ -248,12 +291,19 @@ fn validate_optional_permitted_url(
 
 fn validate_required_permitted_url(permissions: &Permissions, raw: &str) -> Result<String> {
     let trimmed = raw.trim();
-    if trimmed.is_empty() || trimmed.len() > 8192 || !permissions.allows_url(trimmed) {
+    if trimmed.is_empty()
+        || trimmed.len() > 8192
+        || lekis_plugin_host::has_backslash_in_authority(trimmed)
+        || !permissions.allows_url(trimmed)
+    {
         return Err(LekisError::unsupported("插件返回的地址超出声明的网络权限"));
     }
     let parsed = url::Url::parse(trimmed).map_err(|_| LekisError::invalid("插件返回的地址无效"))?;
     if !parsed.username().is_empty() || parsed.password().is_some() {
         return Err(LekisError::unsupported("插件返回的地址不能包含凭据"));
+    }
+    if !permissions.allows_url(parsed.as_str()) {
+        return Err(LekisError::unsupported("插件返回的地址超出声明的网络权限"));
     }
     Ok(parsed.into())
 }
@@ -726,11 +776,46 @@ impl PluginManager {
                     .collect()
             })
             .unwrap_or_default();
+        let albums = value
+            .get("albums")
+            .and_then(Value::as_array)
+            .map(|arr| {
+                arr.iter()
+                    .take(200)
+                    .filter_map(|item| {
+                        serde_json::from_value::<RawPluginAlbumSummary>(item.clone()).ok()
+                    })
+                    .filter_map(|album| {
+                        let id = album.id.trim().to_string();
+                        let title = album.title.trim().to_string();
+                        if id.is_empty() || title.is_empty() {
+                            return None;
+                        }
+                        Some(PluginAlbumSummary {
+                            id,
+                            title,
+                            artists: album
+                                .artists
+                                .into_iter()
+                                .map(|a| a.trim().to_string())
+                                .filter(|a| !a.is_empty())
+                                .collect(),
+                            year: album.year,
+                            artwork_url: validate_optional_permitted_url(
+                                &permissions,
+                                album.artwork_url,
+                            ),
+                        })
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
         Ok(PluginArtistDetail {
             id,
             name,
             image_url,
             tracks,
+            albums,
         })
     }
 }

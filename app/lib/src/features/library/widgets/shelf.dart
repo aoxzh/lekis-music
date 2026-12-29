@@ -5,7 +5,7 @@ import 'package:lekis/src/features/library/widgets/album_card.dart';
 import 'package:lekis/src/features/library/widgets/page_gutter.dart';
 import 'package:lekis/src/l10n/app_l10n.dart';
 import 'package:lekis/src/platform/ui_profile.dart';
-import 'package:lekis/src/theme/tokens.dart';
+import 'package:lekis/src/theme/theme.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// A titled, horizontally scrolling row of artwork cards.
@@ -44,6 +44,16 @@ class _ArtworkShelfState extends State<ArtworkShelf> {
   void initState() {
     super.initState();
     _controller.addListener(_syncEdges);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _syncEdges());
+  }
+
+  @override
+  void didUpdateWidget(ArtworkShelf oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.itemCount != widget.itemCount ||
+        oldWidget.cardWidth != widget.cardWidth) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _syncEdges());
+    }
   }
 
   void _syncEdges() {
@@ -138,11 +148,13 @@ class _ArtworkShelfState extends State<ArtworkShelf> {
                 if (overflows && _usesPointer()) ...[
                   IconButton(
                     tooltip: context.l10n.arb.libraryPreviousPage,
+                    style: LekisButtonStyles.compactIcon(context),
                     onPressed: _canPrev ? () => _page(-1) : null,
                     icon: const Icon(Icons.chevron_left_rounded),
                   ),
                   IconButton(
                     tooltip: context.l10n.arb.libraryNextPage,
+                    style: LekisButtonStyles.compactIcon(context),
                     onPressed: _canNext ? () => _page(1) : null,
                     icon: const Icon(Icons.chevron_right_rounded),
                   ),
@@ -151,26 +163,30 @@ class _ArtworkShelfState extends State<ArtworkShelf> {
             ),
           ),
         ),
-        SizedBox(
-          height: height,
-          child: ScrollConfiguration(
-            behavior: ScrollConfiguration.of(context).copyWith(
-              dragDevices: {
-                PointerDeviceKind.touch,
-                PointerDeviceKind.mouse,
-                PointerDeviceKind.trackpad,
-                PointerDeviceKind.stylus,
-              },
-            ),
-            child: ListView.separated(
-              controller: _controller,
-              scrollDirection: Axis.horizontal,
-              padding: EdgeInsets.only(left: startPad, right: endPad),
-              itemCount: widget.itemCount,
-              separatorBuilder: (_, _) =>
-                  const SizedBox(width: LekisSpacing.lg),
-              itemBuilder: (context, i) =>
-                  SizedBox(width: width, child: widget.itemBuilder(context, i)),
+        RepaintBoundary(
+          child: SizedBox(
+            height: height,
+            child: ScrollConfiguration(
+              behavior: ScrollConfiguration.of(context).copyWith(
+                dragDevices: const {
+                  PointerDeviceKind.touch,
+                  PointerDeviceKind.mouse,
+                  PointerDeviceKind.trackpad,
+                  PointerDeviceKind.stylus,
+                },
+              ),
+              child: ListView.separated(
+                controller: _controller,
+                scrollDirection: Axis.horizontal,
+                padding: EdgeInsets.only(left: startPad, right: endPad),
+                itemCount: widget.itemCount,
+                separatorBuilder: (_, _) =>
+                    const SizedBox(width: LekisSpacing.lg),
+                itemBuilder: (context, i) => SizedBox(
+                  width: width,
+                  child: widget.itemBuilder(context, i),
+                ),
+              ),
             ),
           ),
         ),

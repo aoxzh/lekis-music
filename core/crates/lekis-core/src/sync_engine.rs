@@ -12,7 +12,7 @@ use lekis_library::Library;
 use lekis_sync::channel::NasFolderChannel;
 use lekis_sync::{merge, EntityKind, Hlc, HttpSyncChannel, SyncChannel, SyncOp};
 use lekis_types::{CoreEvent, ErrorCode, Result, SyncState};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 /// 一次同步的结果。
@@ -24,6 +24,12 @@ pub struct SyncReport {
     pub pulled: u64,
     /// 实际改动了本地状态的字段数。
     pub applied: u64,
+    /// 同步共享为只读（`PermissionDenied` / `Unsupported`）导致跳过了本机推送。
+    pub push_skipped_read_only: bool,
+    /// 本轮同步结束后，本机 `sync_outbox` 中仍待推送的操作数。
+    pub pending_outbox: u64,
+    /// 同步通道中发现的远端设备数（不含本机）。
+    pub remote_devices: u32,
 }
 
 /// 持久化字段级 LWW HLC 时间戳所用的 `kv` 前缀（仅本机内部使用，不对外同步）。
@@ -86,9 +92,25 @@ pub(crate) async fn push(channel: &dyn SyncChannel, library: &Library, limit: u3
         return Ok(0);
     }
     let mut ops = Vec::with_capacity(entries.len());
+    let mut push_hlcs = Vec::with_capacity(entries.len());
     for e in &entries {
         match serde_json::from_str::<SyncOp>(&e.op_json) {
-            Ok(op) => ops.push(op),
+            Ok(op) => {
+                // 防止历史版本遗留在 `sync_outbox` 中的敏感或本机专用设置（如 `sync.http_token`、
+                // `sync.source_id`、`sync.last_summary`）被上传到远端日志，直接清理丢弃。
+                if op.entity == EntityKind::Setting && !is_syncable_setting_key(&op.entity_id) {
+                    tracing::warn!(
+                        target: "sync",
+                        hlc = %e.hlc,
+                        setting_key = %op.entity_id,
+                        "dropping non-syncable setting from outbox before push"
+                    );
+                    library.ack_sync_ops(vec![e.hlc.clone()]).await?;
+                    continue;
+                }
+                ops.push(op);
+                push_hlcs.push(e.hlc.clone());
+            }
             Err(err) => {
                 // 坏行直接丢掉，否则会永远卡在队列头部。
                 tracing::warn!(target: "sync", hlc = %e.hlc, error = %err, "dropping corrupt outbox entry");
@@ -104,8 +126,7 @@ pub(crate) async fn push(channel: &dyn SyncChannel, library: &Library, limit: u3
     for op in &ops {
         record_field_hlc(library, op.entity, &op.entity_id, &op.field, &op.hlc).await?;
     }
-    let hlcs = entries.iter().map(|e| e.hlc.clone()).collect();
-    let n = library.ack_sync_ops(hlcs).await?;
+    let n = library.ack_sync_ops(push_hlcs).await?;
     Ok(n)
 }
 
@@ -119,16 +140,22 @@ pub(crate) async fn pull_and_apply(
     // 先从本地 sync_cursor 载入该通道已保存的全部远端游标（HTTP 等不列举设备的通道靠它发送 since），
     // 再补充 channel.devices() 报告的远端设备。
     let mut cursor_map: BTreeMap<String, Hlc> = BTreeMap::new();
+    let mut remote_device_set: BTreeSet<String> = BTreeSet::new();
     for (remote, raw) in library.sync_cursors_for_channel(channel.name()).await? {
         if remote == device_id {
             continue;
         }
+        remote_device_set.insert(remote.clone());
         if let Some(hlc) = parse_hlc(&raw) {
             cursor_map.insert(remote, hlc);
         }
     }
     for remote in channel.devices().await? {
-        if remote == device_id || cursor_map.contains_key(&remote) {
+        if remote == device_id {
+            continue;
+        }
+        remote_device_set.insert(remote.clone());
+        if cursor_map.contains_key(&remote) {
             continue;
         }
         if let Some(raw) = library
@@ -142,8 +169,17 @@ pub(crate) async fn pull_and_apply(
     let cursors: Vec<(String, Hlc)> = cursor_map.into_iter().collect();
 
     let ops = channel.pull(&cursors).await?;
+    for op in &ops {
+        if op.hlc.device != device_id {
+            remote_device_set.insert(op.hlc.device.clone());
+        }
+    }
+    let remote_devices = remote_device_set.len() as u32;
     if ops.is_empty() {
-        return Ok(SyncReport::default());
+        return Ok(SyncReport {
+            remote_devices,
+            ..SyncReport::default()
+        });
     }
     let pulled = ops.len() as u64;
 
@@ -198,6 +234,9 @@ pub(crate) async fn pull_and_apply(
         pushed: 0,
         pulled,
         applied,
+        push_skipped_read_only: false,
+        pending_outbox: 0,
+        remote_devices,
     })
 }
 
@@ -531,16 +570,30 @@ async fn apply_merged(
     Ok(applied)
 }
 
+/// 显式允许跨设备同步的便携 `sync.*` 偏好设置白名单。
+///
+/// 严禁同步访问令牌（`sync.http_token`）、本机音源 ID（`sync.source_id`）、
+/// 本机 HTTP 中枢配置（`sync.http_*`）、本机上次同步摘要（`sync.last_summary`）
+/// 及内部字段级 HLC 水位（`sync.field_hlc.*`）。
+pub(crate) const SYNCABLE_SYNC_SETTING_KEYS: &[&str] =
+    &["sync.auto_on_launch", "sync.auto_interval_secs"];
+
+/// 判断某设置键在本地写入时是否应入队 `sync_outbox` 向其他设备同步。
+pub(crate) fn is_outbound_syncable_setting_key(key: &str) -> bool {
+    SYNCABLE_SYNC_SETTING_KEYS.contains(&key)
+}
+
 /// 判断某设置键是否允许通过多设备同步入站写入 `kv` 表。
 ///
-/// 显式白名单：只允许 `sync.*`（排除内部 `sync.field_hlc.*`）与界面偏好 `ui.*`，
-/// 绝不允许远端同步写入 `plugin.native.*`、`plugin.process.*`、`lyrics.translator.*`、
-/// `podcast.offline.*` 等宿主机本地敏感路径或权限配置。
+/// 显式白名单：只允许便携 `sync.*` 白名单键与界面偏好 `ui.*`，
+/// 绝不允许远端同步写入 `sync.http_token`、`sync.source_id`、`sync.http_*`、`sync.last_summary`、
+/// `sync.field_hlc.*`、`plugin.native.*`、`plugin.process.*`、`lyrics.translator.*`、
+/// `podcast.offline.*` 等本机敏感凭据、路径或状态键。
 pub(crate) fn is_syncable_setting_key(key: &str) -> bool {
     if key.starts_with(FIELD_HLC_PREFIX) {
         return false;
     }
-    key.starts_with("sync.") || key.starts_with("ui.")
+    SYNCABLE_SYNC_SETTING_KEYS.contains(&key) || key.starts_with("ui.")
 }
 
 /// 解析数据库里存的 HLC 字符串（`0000001732000000000-00000001-device`）。
@@ -571,9 +624,29 @@ pub(crate) async fn sync_once(
     events.emit(CoreEvent::SyncStatus {
         state: SyncState::Syncing,
     });
+    let had_pending = !library.pending_sync_ops(1).await?.is_empty();
+    let mut push_skipped_read_only = false;
     let pushed = match push(channel, library, 1000).await {
-        Ok(n) => n,
+        Ok(n) => {
+            // 本机暂无待发操作时，用空批次零 IO 探测共享是否声明为只读（如 `NasFolderChannel`
+            // 在 `writable == false` 时立刻返回 `PermissionDenied`；可写共享和 HTTP 通道直接返回 `Ok(())`）。
+            if n == 0 && !had_pending {
+                if let Err(e) = channel.push(&[]).await {
+                    if matches!(e.code, ErrorCode::PermissionDenied | ErrorCode::Unsupported) {
+                        push_skipped_read_only = true;
+                        tracing::info!(
+                            target: "sync",
+                            channel = channel.name(),
+                            error = %e,
+                            "sync share is read-only (no pending outbox); continuing with pull"
+                        );
+                    }
+                }
+            }
+            n
+        }
         Err(e) if matches!(e.code, ErrorCode::PermissionDenied | ErrorCode::Unsupported) => {
+            push_skipped_read_only = true;
             tracing::warn!(
                 target: "sync",
                 channel = channel.name(),
@@ -589,6 +662,11 @@ pub(crate) async fn sync_once(
             return Err(e);
         }
     };
+    let pending_outbox = library
+        .pending_sync_ops(10_000)
+        .await
+        .map(|entries| entries.len() as u64)
+        .unwrap_or(0);
     let mut report = match pull_and_apply(channel, library, device_id, clock).await {
         Ok(report) => report,
         Err(e) => {
@@ -599,6 +677,8 @@ pub(crate) async fn sync_once(
         }
     };
     report.pushed = pushed;
+    report.push_skipped_read_only = push_skipped_read_only;
+    report.pending_outbox = pending_outbox;
     events.emit(CoreEvent::SyncStatus {
         state: SyncState::Idle,
     });
@@ -623,6 +703,21 @@ pub(crate) fn channel_for_with_passphrase(
     passphrase: Option<&str>,
 ) -> Result<Arc<dyn SyncChannel>> {
     let ch = NasFolderChannel::new(root, device_id);
+    let ch = match passphrase.map(str::trim).filter(|p| !p.is_empty()) {
+        Some(pass) => ch.with_passphrase(pass)?,
+        None => ch,
+    };
+    Ok(Arc::new(ch))
+}
+
+/// 为指定音源创建独立游标命名空间的可选端到端加密同步通道（`nas-folder:<source_id>`）。
+pub(crate) fn channel_for_source_with_passphrase(
+    root: Arc<dyn lekis_vfs::Vfs>,
+    device_id: &str,
+    source_id: lekis_types::SourceId,
+    passphrase: Option<&str>,
+) -> Result<Arc<dyn SyncChannel>> {
+    let ch = NasFolderChannel::for_source(root, device_id, source_id);
     let ch = match passphrase.map(str::trim).filter(|p| !p.is_empty()) {
         Some(pass) => ch.with_passphrase(pass)?,
         None => ch,
@@ -1288,11 +1383,18 @@ mod tests {
             mk(5, "sync.field_hlc.setting/ui.theme/value", "forged"),
             mk(6, "ui.theme", "dark"),
             mk(7, "sync.auto_interval_secs", "120"),
+            mk(8, "sync.http_token", "secret-bearer"),
+            mk(9, "sync.source_id", "42"),
+            mk(10, "sync.http_url", "https://evil.example"),
+            mk(11, "sync.last_summary", "forged-summary"),
+            mk(12, "sync.auto_on_launch", "true"),
         ])
         .await?;
 
         let report = sync_once(ch_b.as_ref(), &lib_b, "dev-b", &mut clock_b, &bus).await?;
-        assert_eq!(report.applied, 2);
+        assert_eq!(report.applied, 3);
+        assert_eq!(report.remote_devices, 1);
+        assert!(!report.push_skipped_read_only);
         assert_eq!(lib_b.get_setting("plugin.process.runner").await?, None);
         assert_eq!(lib_b.get_setting("plugin.native.allow").await?, None);
         assert_eq!(
@@ -1302,11 +1404,26 @@ mod tests {
             None
         );
         assert_eq!(lib_b.get_setting("podcast.offline.99").await?, None);
+        assert_eq!(lib_b.get_setting("sync.http_token").await?, None);
+        assert_eq!(lib_b.get_setting("sync.source_id").await?, None);
+        assert_eq!(lib_b.get_setting("sync.http_url").await?, None);
+        assert_eq!(lib_b.get_setting("sync.last_summary").await?, None);
         assert_eq!(lib_b.get_setting("ui.theme").await?, Some("dark".into()));
         assert_eq!(
             lib_b.get_setting("sync.auto_interval_secs").await?,
             Some("120".into())
         );
+        assert_eq!(
+            lib_b.get_setting("sync.auto_on_launch").await?,
+            Some("true".into())
+        );
+        assert!(!is_outbound_syncable_setting_key("sync.http_token"));
+        assert!(!is_outbound_syncable_setting_key("sync.source_id"));
+        assert!(!is_outbound_syncable_setting_key("sync.http_url"));
+        assert!(!is_outbound_syncable_setting_key("sync.last_summary"));
+        assert!(!is_outbound_syncable_setting_key("sync.field_hlc.x"));
+        assert!(is_outbound_syncable_setting_key("sync.auto_on_launch"));
+        assert!(is_outbound_syncable_setting_key("sync.auto_interval_secs"));
         Ok(())
     }
 
@@ -1404,6 +1521,9 @@ mod tests {
             assert_eq!(report.pushed, 0);
             assert_eq!(report.pulled, 1);
             assert_eq!(report.applied, 1);
+            assert!(report.push_skipped_read_only);
+            assert_eq!(report.pending_outbox, 1);
+            assert_eq!(report.remote_devices, 1);
             assert_eq!(lib_b.get_setting("ui.theme").await?, Some("dark".into()));
             // Pending local op must NOT be discarded when push is skipped.
             assert_eq!(lib_b.pending_sync_ops(10).await?.len(), 1);
@@ -1593,7 +1713,17 @@ mod tests {
         bus.add(Arc::new(SyncStateRecorder(states.clone())));
 
         let report = sync_once(channel.as_ref(), &lib_b, "dev-b", &mut clock_b, &bus).await?;
-        assert_eq!(report, SyncReport::default());
+        assert_eq!(
+            report,
+            SyncReport {
+                pushed: 0,
+                pulled: 0,
+                applied: 0,
+                push_skipped_read_only: true,
+                pending_outbox: 1,
+                remote_devices: 0,
+            }
+        );
         assert_eq!(lib_b.pending_sync_ops(10).await?.len(), 1);
         assert_eq!(
             *states.lock().unwrap(),

@@ -21,12 +21,8 @@ final sourcesProvider =
 class SourcesNotifier extends AsyncNotifier<List<SourceConfigDto>> {
   @override
   Future<List<SourceConfigDto>> build() {
-    ref.listen(coreEventsProvider, (_, next) {
-      final event = next.value;
-      if (event is CoreEventDto_LibraryChanged &&
-          event.scope == LibraryScopeDto.sources) {
-        ref.invalidateSelf();
-      }
+    ref.listen<int>(sourcesRevisionProvider, (_, _) {
+      ref.invalidateSelf();
     });
     return core.listSources();
   }
@@ -41,8 +37,8 @@ class SourcesNotifier extends AsyncNotifier<List<SourceConfigDto>> {
 final sourceScanHistoryProvider = FutureProvider<Map<int, SourceInfoDto>>((
   ref,
 ) async {
-  ref.listen(coreEventsProvider, (_, next) {
-    final event = next.value;
+  ref.listen<SequencedCoreEvent>(scanCoreEventProvider, (_, next) {
+    final event = next.event;
     final refresh = switch (event) {
       CoreEventDto_ScanFinished() => true,
       CoreEventDto_ScanFailed() => true,
@@ -75,6 +71,17 @@ class ScanSummary {
   final int added;
   final int updated;
   final int removed;
+
+  @override
+  bool operator ==(Object other) =>
+      other is ScanSummary &&
+      other.finishedAt == finishedAt &&
+      other.added == added &&
+      other.updated == updated &&
+      other.removed == removed;
+
+  @override
+  int get hashCode => Object.hash(finishedAt, added, updated, removed);
 }
 
 /// 一个音源的运行时状态。
@@ -82,6 +89,7 @@ class ScanSummary {
 class SourceRuntime {
   const SourceRuntime({
     this.scanning = false,
+    this.cancelling = false,
     this.phase,
     this.done = 0,
     this.total,
@@ -93,6 +101,9 @@ class SourceRuntime {
 
   /// 正在扫描（包括已经发起、还没收到第一条进度的阶段）。
   final bool scanning;
+
+  /// 已向核心发送停止扫描请求，正在等待扫描任务退出。
+  final bool cancelling;
   final ScanPhaseDto? phase;
   final int done;
   final int? total;
@@ -128,6 +139,7 @@ class SourceRuntime {
 
   SourceRuntime copyWith({
     bool? scanning,
+    bool? cancelling,
     ScanPhaseDto? phase,
     int? done,
     int? total,
@@ -136,19 +148,47 @@ class SourceRuntime {
     bool? reachable,
     Object? lastError,
     bool clearPhase = false,
+    bool clearTotal = false,
     bool clearScanStartedAt = false,
     bool clearError = false,
   }) => SourceRuntime(
     scanning: scanning ?? this.scanning,
+    cancelling: cancelling ?? this.cancelling,
     phase: clearPhase ? null : (phase ?? this.phase),
     done: done ?? this.done,
-    total: clearPhase ? null : (total ?? this.total),
+    total: clearPhase || clearTotal ? null : (total ?? this.total),
     scanStartedAt: clearScanStartedAt
         ? null
         : (scanStartedAt ?? this.scanStartedAt),
     lastScan: lastScan ?? this.lastScan,
     reachable: reachable ?? this.reachable,
     lastError: clearError ? null : (lastError ?? this.lastError),
+  );
+
+  @override
+  bool operator ==(Object other) =>
+      other is SourceRuntime &&
+      other.scanning == scanning &&
+      other.cancelling == cancelling &&
+      other.phase == phase &&
+      other.done == done &&
+      other.total == total &&
+      other.scanStartedAt == scanStartedAt &&
+      other.lastScan == lastScan &&
+      other.reachable == reachable &&
+      other.lastError == lastError;
+
+  @override
+  int get hashCode => Object.hash(
+    scanning,
+    cancelling,
+    phase,
+    done,
+    total,
+    scanStartedAt,
+    lastScan,
+    reachable,
+    lastError,
   );
 }
 
@@ -161,8 +201,8 @@ final sourceRuntimeProvider =
 class SourceRuntimeNotifier extends Notifier<Map<int, SourceRuntime>> {
   @override
   Map<int, SourceRuntime> build() {
-    ref.listen(coreEventsProvider, (_, next) {
-      final event = next.value;
+    ref.listen<SequencedCoreEvent>(scanCoreEventProvider, (_, next) {
+      final event = next.event;
       if (event != null) _onEvent(event);
     });
     return const {};
@@ -170,7 +210,10 @@ class SourceRuntimeNotifier extends Notifier<Map<int, SourceRuntime>> {
 
   SourceRuntime _get(int id) => state[id] ?? const SourceRuntime();
 
-  void _put(int id, SourceRuntime value) => state = {...state, id: value};
+  void _put(int id, SourceRuntime value) {
+    if (state[id] == value) return;
+    state = {...state, id: value};
+  }
 
   void _onEvent(CoreEventDto event) {
     switch (event) {
@@ -181,9 +224,20 @@ class SourceRuntimeNotifier extends Notifier<Map<int, SourceRuntime>> {
         :final total,
       ):
         final before = _get(sourceId);
+        // Defensive guard (Issue #28): a late post-completion artwork progress
+        // event must never resurrect `scanning = true` after `ScanFinished`.
+        if (!before.scanning &&
+            before.lastScan != null &&
+            phase == ScanPhaseDto.artwork) {
+          return;
+        }
         if (before.reachable != true) {
           // 能收到进度说明连上了，顺手告诉核心，让它调整选源顺序。
-          core.reportSourceReachability(sourceId: sourceId, reachable: true);
+          try {
+            core.reportSourceReachability(sourceId: sourceId, reachable: true);
+          } catch (_) {
+            // Tests without an initialized bridge still exercise event state.
+          }
         }
         final totalInt = total?.toInt();
         final samePhase = before.phase == phase && before.total == totalInt;
@@ -196,9 +250,11 @@ class SourceRuntimeNotifier extends Notifier<Map<int, SourceRuntime>> {
           sourceId,
           before.copyWith(
             scanning: true,
+            cancelling: before.cancelling,
             phase: phase,
             done: done.toInt(),
             total: totalInt,
+            clearTotal: totalInt == null,
             scanStartedAt: startedAt,
             clearScanStartedAt: totalInt == null,
             reachable: true,
@@ -214,6 +270,8 @@ class SourceRuntimeNotifier extends Notifier<Map<int, SourceRuntime>> {
         _put(
           sourceId,
           SourceRuntime(
+            scanning: false,
+            cancelling: false,
             reachable: true,
             lastScan: ScanSummary(
               finishedAt: DateTime.now(),
@@ -230,7 +288,9 @@ class SourceRuntimeNotifier extends Notifier<Map<int, SourceRuntime>> {
             sourceId,
             before.copyWith(
               scanning: false,
+              cancelling: false,
               clearPhase: true,
+              clearTotal: true,
               clearScanStartedAt: true,
               clearError: true,
             ),
@@ -241,7 +301,9 @@ class SourceRuntimeNotifier extends Notifier<Map<int, SourceRuntime>> {
             sourceId,
             before.copyWith(
               scanning: false,
+              cancelling: false,
               clearPhase: true,
+              clearTotal: true,
               clearScanStartedAt: true,
               lastError: CoreError(kind: kind, detail: detail),
               reachable: unreachable ? false : before.reachable,
@@ -258,7 +320,9 @@ class SourceRuntimeNotifier extends Notifier<Map<int, SourceRuntime>> {
               : before.copyWith(
                   reachable: false,
                   scanning: false,
+                  cancelling: false,
                   clearPhase: true,
+                  clearTotal: true,
                   clearScanStartedAt: true,
                 ),
         );
@@ -271,12 +335,37 @@ class SourceRuntimeNotifier extends Notifier<Map<int, SourceRuntime>> {
     id,
     _get(id).copyWith(
       scanning: true,
+      cancelling: false,
       done: 0,
       clearPhase: true,
+      clearTotal: true,
       clearScanStartedAt: true,
       clearError: true,
     ),
   );
+
+  void markCancelling(int id) {
+    final before = _get(id);
+    if (!before.scanning || before.cancelling) return;
+    _put(id, before.copyWith(cancelling: true));
+  }
+
+  /// Clears stuck scanning state when the core confirms no scan is active for
+  /// [id] (e.g. scan already finished or exited before a terminal event landed).
+  void reconcileNotScanning(int id) {
+    final before = _get(id);
+    if (!before.scanning && !before.cancelling) return;
+    _put(
+      id,
+      before.copyWith(
+        scanning: false,
+        cancelling: false,
+        clearPhase: true,
+        clearTotal: true,
+        clearScanStartedAt: true,
+      ),
+    );
+  }
 
   void markFailed(int id, Object error) {
     final unreachable = coreErrorKind(error) == ErrorKind.network;
@@ -284,7 +373,9 @@ class SourceRuntimeNotifier extends Notifier<Map<int, SourceRuntime>> {
       id,
       _get(id).copyWith(
         scanning: false,
+        cancelling: false,
         clearPhase: true,
+        clearTotal: true,
         clearScanStartedAt: true,
         lastError: error,
         reachable: unreachable ? false : null,
@@ -294,18 +385,7 @@ class SourceRuntimeNotifier extends Notifier<Map<int, SourceRuntime>> {
 
   /// Failsafe: clears stale `scanning` state if the backend no longer tracks an
   /// active scan for [id] (e.g. after a missed terminal event).
-  void markScanStopped(int id) {
-    final before = _get(id);
-    if (!before.scanning) return;
-    _put(
-      id,
-      before.copyWith(
-        scanning: false,
-        clearPhase: true,
-        clearScanStartedAt: true,
-      ),
-    );
-  }
+  void markScanStopped(int id) => reconcileNotScanning(id);
 }
 
 /// 添加音源的结果。`scanError` 非空表示音源已保存，但第一次扫描没能开始；
@@ -420,10 +500,22 @@ class SourceActions {
   }
 
   /// 停止一个正在进行的音源扫描。
+  ///
+  /// 若核心确认当前已无活跃扫描（例如扫描其实已结束但状态未重置），立即清理
+  /// UI 的扫描状态并刷新扫描历史，避免「停止扫描」无响应且「重新扫描」永久置灰。
   bool cancelScan(int id) {
-    final stopped = core.cancelScan(sourceId: id);
-    if (!stopped) {
-      _ref.read(sourceRuntimeProvider.notifier).markScanStopped(id);
+    final runtime = _ref.read(sourceRuntimeProvider.notifier);
+    var stopped = false;
+    try {
+      stopped = core.cancelScan(sourceId: id);
+    } catch (_) {
+      stopped = false;
+    }
+    if (stopped) {
+      runtime.markCancelling(id);
+    } else {
+      runtime.reconcileNotScanning(id);
+      _ref.invalidate(sourceScanHistoryProvider);
     }
     return stopped;
   }

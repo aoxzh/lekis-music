@@ -27,14 +27,12 @@ pub(crate) fn format_iso8601_ms(ms: i64) -> String {
     format!("{y:04}-{m:02}-{d:02}T{hh:02}:{mm:02}:{ss:02}Z")
 }
 
-/// 解析 ISO-8601 的 UTC 时间（形如 `2024-05-01T12:34:56.789Z` 或 `2024-05-01T12:34:56Z`）。
+/// 解析 ISO-8601 时间字符串（支持 `Z` / `z` 及 `±HH:MM` / `±HHMM` / `±HH` 时区偏移与可选小数秒）。
 ///
-/// 只接受 Subsonic / Jellyfin 实际会用到的形状：带 `T`、`Z` 结尾、可选小数秒。
 /// 解析失败返回 `None`（调用方据此退化为"不过滤"，而不是让整次同步失败）。
 pub(crate) fn parse_iso8601_ms(text: &str) -> Option<i64> {
     let text = text.trim();
-    let (date, time) = text.split_once('T')?;
-    let time = time.strip_suffix('Z').unwrap_or(time);
+    let (date, time_with_tz) = text.split_once('T')?;
 
     let mut date_parts = date.splitn(3, '-');
     let year: i64 = date_parts.next()?.parse().ok()?;
@@ -44,29 +42,86 @@ pub(crate) fn parse_iso8601_ms(text: &str) -> Option<i64> {
         return None;
     }
 
-    // 时区偏移（`+08:00`）这里不支持：Subsonic 固定返回 UTC。
+    // 先剥离末尾时区（`Z` / `z` 或 `+HH:MM` / `-HH:MM` / `+HHMM` / `+HH`），
+    // 再解析时分秒与小数毫秒，防止 `.789+08:00` 被错当成 UTC。
+    let (time, tz_offset_ms) = split_timezone(time_with_tz)?;
+
     let mut time_parts = time.splitn(3, ':');
     let hour: i64 = time_parts.next()?.parse().ok()?;
     let minute: i64 = time_parts.next()?.parse().ok()?;
     let second_part = time_parts.next()?;
+    if !(0..=23).contains(&hour) || !(0..=59).contains(&minute) {
+        return None;
+    }
     let (second, millis) = match second_part.split_once('.') {
         Some((sec, frac)) => {
             let sec: i64 = sec.parse().ok()?;
-            // 小数部分按毫秒截断（"5" → 500ms，"05" → 50ms，"005" → 5ms，"5678" → 567ms）。
-            let frac: String = frac.chars().take(3).collect();
             if frac.is_empty() || !frac.bytes().all(|b| b.is_ascii_digit()) {
                 return None;
             }
-            let digits = frac.len() as u32;
-            let val: u32 = frac.parse().ok()?;
+            // 小数部分按毫秒截断（"5" → 500ms，"05" → 50ms，"005" → 5ms，"5678" → 567ms）。
+            let prefix: &str = &frac[..frac.len().min(3)];
+            let digits = prefix.len() as u32;
+            let val: u32 = prefix.parse().ok()?;
             let scale = 10u32.pow(3 - digits);
             (sec, val * scale)
         }
         None => (second_part.parse().ok()?, 0),
     };
+    if !(0..=60).contains(&second) {
+        return None;
+    }
 
     let days = days_from_civil(year, month, day);
-    Some(days * 86_400_000 + hour * 3_600_000 + minute * 60_000 + second * 1000 + i64::from(millis))
+    let local_ms =
+        days * 86_400_000 + hour * 3_600_000 + minute * 60_000 + second * 1000 + i64::from(millis);
+    Some(local_ms - tz_offset_ms)
+}
+
+/// 拆分时间串末尾的可选时区，返回 `(纯时间串, 相对 UTC 的毫秒偏移)`。
+fn split_timezone(time_with_tz: &str) -> Option<(&str, i64)> {
+    if let Some(stripped) = time_with_tz
+        .strip_suffix('Z')
+        .or_else(|| time_with_tz.strip_suffix('z'))
+    {
+        return Some((stripped, 0));
+    }
+    if let Some(pos) = time_with_tz.rfind(['+', '-']) {
+        let sign: i64 = if time_with_tz.as_bytes()[pos] == b'-' {
+            -1
+        } else {
+            1
+        };
+        let tz = &time_with_tz[pos + 1..];
+        let (off_h, off_m): (i64, i64) = if let Some((h, m)) = tz.split_once(':') {
+            if h.len() != 2
+                || m.len() != 2
+                || !h.bytes().all(|b| b.is_ascii_digit())
+                || !m.bytes().all(|b| b.is_ascii_digit())
+            {
+                return None;
+            }
+            (h.parse().ok()?, m.parse().ok()?)
+        } else if tz.len() == 4 {
+            if !tz.bytes().all(|b| b.is_ascii_digit()) {
+                return None;
+            }
+            (tz[..2].parse().ok()?, tz[2..].parse().ok()?)
+        } else if tz.len() == 2 {
+            if !tz.bytes().all(|b| b.is_ascii_digit()) {
+                return None;
+            }
+            (tz.parse().ok()?, 0)
+        } else {
+            return None;
+        };
+        if !(0..=23).contains(&off_h) || !(0..=59).contains(&off_m) {
+            return None;
+        }
+        let offset_ms = sign * (off_h * 3_600_000 + off_m * 60_000);
+        return Some((&time_with_tz[..pos], offset_ms));
+    }
+    Some((time_with_tz, 0))
 }
 
 /// 公历日期 → 距 1970-01-01 的天数（可为负）。
@@ -127,6 +182,24 @@ mod tests {
             let text = format_iso8601_ms(ms);
             assert_eq!(parse_iso8601_ms(&text), Some(ms), "ms = {ms}");
         }
+    }
+
+    #[test]
+    fn parses_timezone_offsets() {
+        assert_eq!(parse_iso8601_ms("1970-01-01T08:00:00+08:00"), Some(0));
+        assert_eq!(parse_iso8601_ms("1970-01-01T08:00:00.789+08:00"), Some(789));
+        assert_eq!(parse_iso8601_ms("1970-01-01T08:00:00+0800"), Some(0));
+        assert_eq!(parse_iso8601_ms("1969-12-31T19:00:00-05:00"), Some(0));
+        assert_eq!(
+            parse_iso8601_ms("2024-05-01T20:34:56.789+08:00"),
+            parse_iso8601_ms("2024-05-01T12:34:56.789Z")
+        );
+        assert_eq!(parse_iso8601_ms("2024-05-01T12:34:56+25:00"), None);
+        assert_eq!(parse_iso8601_ms("2024-05-01T12:34:56+08:99"), None);
+        // Non-ASCII multi-byte UTF-8 timezone suffixes must return None cleanly without slicing panics.
+        assert_eq!(parse_iso8601_ms("2024-05-01T12:34:56+1中"), None);
+        assert_eq!(parse_iso8601_ms("2024-05-01T12:34:56+😀"), None);
+        assert_eq!(parse_iso8601_ms("2024-05-01T12:34:56+08:-5"), None);
     }
 
     #[test]

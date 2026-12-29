@@ -111,6 +111,67 @@ impl SyncService {
             }
             None => sync_engine::channel_for(share, &s.device_id.0),
         };
+        self.sync_with_channel(channel).await
+    }
+
+    /// 用某个文件系统音源指向的共享目录跑一轮同步。
+    ///
+    /// 便利版 `sync_now`：音源必须在数据库里，凭据从平台钥匙串取；按音源 ID 隔离
+    /// `sync_cursor` 通道命名空间（`nas-folder:<source_id>`），避免多共享目录互相覆盖游标。
+    /// 若该音源是升级前在 `sync.source_id` 中配置的旧同步源，会自动把遗留 `"nas-folder"`
+    /// 游标迁移至 `nas-folder:<source_id>`，避免升级后重拉历史分片。
+    pub async fn sync_source(&self, source_id: SourceId) -> Result<sync_engine::SyncReport> {
+        let vfs = self.open_sync_vfs(source_id).await?;
+        self.migrate_legacy_nas_cursors_if_needed(source_id).await?;
+        let s = self.services.clone();
+        let passphrase = self.stored_passphrase();
+        let channel = sync_engine::channel_for_source_with_passphrase(
+            vfs,
+            &s.device_id.0,
+            source_id,
+            passphrase.as_deref(),
+        )?;
+        self.sync_with_channel(channel).await
+    }
+
+    /// 首次从 v1.10.2 升级后，将配置在 `sync.source_id` 下的旧 `"nas-folder"` 游标平滑迁移至
+    /// `nas-folder:<source_id>`，防止清空过的历史播放记录被历史重拉复活或重复累计 `play_count`。
+    async fn migrate_legacy_nas_cursors_if_needed(&self, source_id: SourceId) -> Result<()> {
+        let s = self.services.clone();
+        self.run(async move {
+            let scoped_channel = format!("nas-folder:{}", source_id.0);
+            if !s
+                .library
+                .sync_cursors_for_channel(&scoped_channel)
+                .await?
+                .is_empty()
+            {
+                return Ok(());
+            }
+            let configured = s
+                .library
+                .get_setting("sync.source_id")
+                .await?
+                .and_then(|v| v.trim().parse::<i64>().ok());
+            if configured != Some(source_id.0) {
+                return Ok(());
+            }
+            let legacy = s.library.sync_cursors_for_channel("nas-folder").await?;
+            for (device_id, last_hlc) in legacy {
+                s.library
+                    .set_sync_cursor(&scoped_channel, &device_id, &last_hlc)
+                    .await?;
+            }
+            Ok(())
+        })
+        .await
+    }
+
+    async fn sync_with_channel(
+        &self,
+        channel: Arc<dyn lekis_sync::SyncChannel>,
+    ) -> Result<sync_engine::SyncReport> {
+        let s = self.services.clone();
         self.run(async move {
             let mut clock = match s.clock.lock() {
                 Ok(c) => c.clone(),
@@ -130,14 +191,6 @@ impl SyncService {
             Ok(report)
         })
         .await
-    }
-
-    /// 用某个文件系统音源指向的共享目录跑一轮同步。
-    ///
-    /// 便利版 `sync_now`：音源必须在数据库里，凭据从平台钥匙串取。
-    pub async fn sync_source(&self, source_id: SourceId) -> Result<sync_engine::SyncReport> {
-        let vfs = self.open_sync_vfs(source_id).await?;
-        self.sync_now(vfs).await
     }
 
     /// 手动对共享目录执行一次本机同步日志快照压缩与旧分片清理（SYN-05）。
@@ -475,6 +528,263 @@ mod tests {
 
         let _ = std::fs::remove_dir_all(&share);
         let _ = std::fs::remove_dir_all(&dir);
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn sync_source_isolates_sync_cursors_per_source_id() -> Result<()> {
+        let share_1 = test_dir("iso-share-1");
+        let share_2 = test_dir("iso-share-2");
+        let dir_remote = test_dir("iso-remote");
+        let dir_local = test_dir("iso-local");
+        let remote = LekisCore::new(
+            CoreConfig::for_tests(&dir_remote),
+            PlatformServices::in_memory(),
+        )?;
+        let local = LekisCore::new(
+            CoreConfig::for_tests(&dir_local),
+            PlatformServices::in_memory(),
+        )?;
+
+        let make_src = |name: &str, path: &std::path::Path| SourceConfig {
+            id: None,
+            kind: SourceKind::Local,
+            name: name.into(),
+            addresses: vec![path.to_string_lossy().into_owned()],
+            root_path: path.to_string_lossy().into_owned(),
+            credential_ref: None,
+            options: Default::default(),
+            enabled: true,
+        };
+        let pad_source_ids = |core: &LekisCore, base_id: i64| {
+            let lib = core.services.library.clone();
+            async move {
+                lib.write(move |c| {
+                    c.execute(
+                        "INSERT INTO source (id, kind, name, addresses_json, root_path, options_json, enabled, created_at)
+                         VALUES (?1, 'local', 'pad', '[\"/tmp\"]', '', '{}', 0, 0)",
+                        [base_id],
+                    )
+                    .map_err(|e| LekisError::internal(e.to_string()))?;
+                    Ok(())
+                })
+                .await
+            }
+        };
+        pad_source_ids(&remote, 9200).await?;
+        pad_source_ids(&local, 9210).await?;
+
+        let remote_sid_1 = remote.add_source(make_src("S1", &share_1)).await?;
+        let remote_sid_2 = remote.add_source(make_src("S2", &share_2)).await?;
+        let local_sid_1 = local.add_source(make_src("S1", &share_1)).await?;
+        let local_sid_2 = local.add_source(make_src("S2", &share_2)).await?;
+
+        // Remote writes an earlier op to share_2, then a later op to share_1.
+        remote.create_playlist("From Share Two".into()).await?;
+        remote.sync_source(remote_sid_2).await?;
+        remote.create_playlist("From Share One".into()).await?;
+        remote.sync_source(remote_sid_1).await?;
+
+        // Local syncs share_1 first (higher HLC), then share_2 (lower HLC).
+        // Per-source cursors ensure share_1 never advances share_2's cursor past its earlier op.
+        let r1 = local.sync_source(local_sid_1).await?;
+        assert!(r1.pulled >= 1);
+        let r2 = local.sync_source(local_sid_2).await?;
+        assert!(r2.pulled >= 1);
+
+        let playlists = local.list_playlists().await?;
+        assert!(playlists.iter().any(|p| p.name == "From Share One"));
+        assert!(playlists.iter().any(|p| p.name == "From Share Two"));
+
+        let cur_1 = local
+            .services
+            .library
+            .sync_cursors_for_channel(&format!("nas-folder:{}", local_sid_1.0))
+            .await?;
+        let cur_2 = local
+            .services
+            .library
+            .sync_cursors_for_channel(&format!("nas-folder:{}", local_sid_2.0))
+            .await?;
+        assert!(!cur_1.is_empty());
+        assert!(!cur_2.is_empty());
+
+        lekis_playback::vfs_access::uninstall(remote_sid_1);
+        lekis_playback::vfs_access::uninstall(remote_sid_2);
+        lekis_playback::vfs_access::uninstall(local_sid_1);
+        lekis_playback::vfs_access::uninstall(local_sid_2);
+        let _ = std::fs::remove_dir_all(&share_1);
+        let _ = std::fs::remove_dir_all(&share_2);
+        let _ = std::fs::remove_dir_all(&dir_remote);
+        let _ = std::fs::remove_dir_all(&dir_local);
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn sync_source_migrates_legacy_nas_cursor_without_resurrecting_cleared_play_history(
+    ) -> Result<()> {
+        let share = test_dir("upgrade-share");
+        let dir_remote = test_dir("upgrade-remote");
+        let dir_local = test_dir("upgrade-local");
+        let remote = LekisCore::new(
+            CoreConfig::for_tests(&dir_remote),
+            PlatformServices::in_memory(),
+        )?;
+        let local = LekisCore::new(
+            CoreConfig::for_tests(&dir_local),
+            PlatformServices::in_memory(),
+        )?;
+
+        let share_src = SourceConfig {
+            id: None,
+            kind: SourceKind::Local,
+            name: "LegacyShare".into(),
+            addresses: vec![share.to_string_lossy().into_owned()],
+            root_path: share.to_string_lossy().into_owned(),
+            credential_ref: None,
+            options: Default::default(),
+            enabled: true,
+        };
+        for (core, base_id) in [(&remote, 9300i64), (&local, 9310i64)] {
+            core.services
+                .library
+                .write(move |c| {
+                    c.execute(
+                        "INSERT INTO source (id, kind, name, addresses_json, root_path, options_json, enabled, created_at)
+                         VALUES (?1, 'local', 'pad', '[\"/tmp\"]', '', '{}', 0, 0)",
+                        [base_id],
+                    )
+                    .map_err(|e| LekisError::internal(e.to_string()))?;
+                    Ok(())
+                })
+                .await?;
+        }
+
+        let remote_sid = remote.add_source(share_src.clone()).await?;
+        let local_sid = local.add_source(share_src).await?;
+
+        let scanned = |sid: SourceId| lekis_library::ScannedFile {
+            source_id: sid,
+            path: "song.flac".into(),
+            size: 1234,
+            mtime_ms: 1000,
+            tags: lekis_library::ScannedTags {
+                title: "Upgrade Song".into(),
+                artists: vec!["Artist".into()],
+                album: Some("Album".into()),
+                duration_ms: 180_000,
+                mbid_recording: Some("11111111-2222-3333-4444-555555555555".into()),
+                audio: Some(AudioProps {
+                    codec: Codec::Flac,
+                    sample_rate: 44100,
+                    bit_depth: Some(16),
+                    channels: 2,
+                    bitrate_kbps: Some(900),
+                }),
+                ..Default::default()
+            },
+        };
+        remote
+            .services
+            .library
+            .upsert_scanned(vec![scanned(remote_sid)])
+            .await?;
+        local
+            .services
+            .library
+            .upsert_scanned(vec![scanned(local_sid)])
+            .await?;
+
+        let remote_tid = remote
+            .list_tracks(TrackQuery {
+                sort: TrackSort::Title,
+                offset: 0,
+                limit: 10,
+            })
+            .await?[0]
+            .id;
+        let local_tid = local
+            .list_tracks(TrackQuery {
+                sort: TrackSort::Title,
+                offset: 0,
+                limit: 10,
+            })
+            .await?[0]
+            .id;
+        let local_track_uid = local.get_track(local_tid).await?.uid.0;
+
+        // Simulate v1.10.2: remote records a play event and pushes; local syncs via legacy `"nas-folder"`
+        // channel, configures `sync.source_id`, and then clears its play history.
+        let vfs: Arc<dyn lekis_vfs::Vfs> = Arc::new(lekis_vfs::local::LocalVfs::new(&share)?);
+        remote.record_play(remote_tid, 120_000).await?;
+        remote.sync_now(vfs.clone()).await?;
+        local.sync_now(vfs).await?;
+        local
+            .set_setting("sync.source_id".into(), local_sid.0.to_string())
+            .await?;
+
+        let count_before: i64 = local
+            .services
+            .library
+            .read({
+                let uid = local_track_uid.clone();
+                move |c| {
+                    c.query_row(
+                        "SELECT play_count FROM user_state WHERE track_uid = ?1",
+                        [uid],
+                        |r| r.get(0),
+                    )
+                    .map_err(|e| LekisError::internal(e.to_string()))
+                }
+            })
+            .await?;
+        assert_eq!(count_before, 1);
+
+        local.clear_play_history().await?;
+
+        // Upgrade to v1.10.3: `sync_source(local_sid)` must migrate the legacy `"nas-folder"` cursor
+        // into `nas-folder:<local_sid>` so cleared play history is NOT resurrected or double-counted.
+        let report = local.sync_source(local_sid).await?;
+        assert_eq!(report.pulled, 0);
+
+        let (events_after, count_after): (i64, i64) = local
+            .services
+            .library
+            .read({
+                let uid = local_track_uid.clone();
+                move |c| {
+                    let ev: i64 = c
+                        .query_row("SELECT COUNT(*) FROM play_event", [], |r| r.get(0))
+                        .map_err(|e| LekisError::internal(e.to_string()))?;
+                    let cnt: i64 = c
+                        .query_row(
+                            "SELECT play_count FROM user_state WHERE track_uid = ?1",
+                            [uid],
+                            |r| r.get(0),
+                        )
+                        .map_err(|e| LekisError::internal(e.to_string()))?;
+                    Ok((ev, cnt))
+                }
+            })
+            .await?;
+        assert_eq!(events_after, 0, "cleared play history must stay cleared");
+        assert_eq!(
+            count_after, 1,
+            "play_count must not double-count on upgrade"
+        );
+
+        let migrated = local
+            .services
+            .library
+            .sync_cursors_for_channel(&format!("nas-folder:{}", local_sid.0))
+            .await?;
+        assert!(!migrated.is_empty());
+
+        lekis_playback::vfs_access::uninstall(remote_sid);
+        lekis_playback::vfs_access::uninstall(local_sid);
+        let _ = std::fs::remove_dir_all(&share);
+        let _ = std::fs::remove_dir_all(&dir_remote);
+        let _ = std::fs::remove_dir_all(&dir_local);
         Ok(())
     }
 }

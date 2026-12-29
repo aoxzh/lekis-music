@@ -61,6 +61,7 @@ class LekisEmptyState extends StatelessWidget {
                   eyebrow!.toUpperCase(),
                   style: theme.textTheme.labelSmall?.copyWith(
                     color: colors.moon,
+                    fontWeight: FontWeight.w600,
                     letterSpacing: 1.6,
                   ),
                 ),
@@ -70,6 +71,7 @@ class LekisEmptyState extends StatelessWidget {
                 title,
                 style: theme.textTheme.headlineMedium?.copyWith(
                   color: theme.colorScheme.onSurface,
+                  letterSpacing: -0.2,
                 ),
                 textAlign: TextAlign.center,
               ),
@@ -184,20 +186,40 @@ class LoadErrorView extends StatelessWidget {
               l10n.arb.libraryLoadFailed,
               style: Theme.of(context).textTheme.titleMedium,
             ),
-            const SizedBox(height: LekisSpacing.xs),
-            Text(
-              detail,
-              textAlign: TextAlign.center,
-              maxLines: 4,
-              overflow: TextOverflow.ellipsis,
-              style: Theme.of(context).textTheme.bodySmall
-                  ?.copyWith(color: colors.onSurfaceVariant),
+            const SizedBox(height: LekisSpacing.sm),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 420),
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: colors.danger.withValues(alpha: 0.08),
+                  borderRadius: BorderRadius.circular(LekisRadius.md),
+                  border: Border.all(
+                    color: colors.danger.withValues(alpha: 0.22),
+                  ),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: LekisSpacing.md,
+                    vertical: LekisSpacing.sm,
+                  ),
+                  child: Text(
+                    detail,
+                    textAlign: TextAlign.center,
+                    maxLines: 4,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: colors.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+              ),
             ),
             if (onRetry != null) ...[
-              const SizedBox(height: LekisSpacing.md),
-              OutlinedButton(
+              const SizedBox(height: LekisSpacing.lg),
+              OutlinedButton.icon(
                 onPressed: onRetry,
-                child: Text(l10n.arb.actionRetry),
+                icon: const Icon(Icons.refresh_rounded),
+                label: Text(l10n.arb.actionRetry),
               ),
             ],
           ],

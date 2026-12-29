@@ -105,13 +105,41 @@ pub const BOOTSTRAP_JS: &str = r#"
     return [String(input), false];
   }
 
-  const app = JSON.parse(globalThis.__lekis_app());
+  // Capture all internal host bindings into this IIFE closure before they are removed from globalThis.
+  const _nativeAvailable = globalThis.__lekis_native_available;
+  const _nativeCall = globalThis.__lekis_native_call;
+  const _http = globalThis.__lekis_http;
+  const _cryptoMd5 = globalThis.__lekis_crypto_md5;
+  const _cryptoSha256 = globalThis.__lekis_crypto_sha256;
+  const _cryptoHmacSha256 = globalThis.__lekis_crypto_hmac_sha256;
+  const _cryptoRandomHex = globalThis.__lekis_crypto_random_hex;
+  const _openUrl = globalThis.__lekis_open_url;
+  const _webSignIn = globalThis.__lekis_web_sign_in;
+  const _spawn = globalThis.__lekis_spawn;
+  const _settingGet = globalThis.__lekis_setting_get;
+  const _settingSet = globalThis.__lekis_setting_set;
+  const _storageGet = globalThis.__lekis_storage_get;
+  const _storageSet = globalThis.__lekis_storage_set;
+  const _storageDel = globalThis.__lekis_storage_del;
+  const _storageKeys = globalThis.__lekis_storage_keys;
+  const _translate = globalThis.__lekis_translate;
+  const _log = globalThis.__lekis_log;
+  const _app = globalThis.__lekis_app;
+
+  function requireBinding(fn, name) {
+    if (typeof fn !== "function") {
+      throw new PluginError("unsupported", `${name} is not available in this runtime`);
+    }
+    return fn;
+  }
+
+  const app = JSON.parse(_app());
 
   const host = {
     native: {
-      get available() { return globalThis.__lekis_native_available(); },
+      get available() { return typeof _nativeAvailable === "function" ? _nativeAvailable() : false; },
       async call(operation, params) {
-        return JSON.parse(globalThis.__lekis_native_call(String(operation), JSON.stringify(params === undefined ? null : params)));
+        return JSON.parse(requireBinding(_nativeCall, "host.native.call")(String(operation), JSON.stringify(params === undefined ? null : params)));
       },
     },
     http: {
@@ -126,7 +154,7 @@ pub const BOOTSTRAP_JS: &str = r#"
             spec.body = String(spec.body);
           }
         }
-        const res = JSON.parse(globalThis.__lekis_http(JSON.stringify(spec)));
+        const res = JSON.parse(requireBinding(_http, "host.http")(JSON.stringify(spec)));
         const bodyText = res.text;
         const bodyBase64 = typeof res.bodyBase64 === "string" ? res.bodyBase64 : "";
         return {
@@ -144,59 +172,59 @@ pub const BOOTSTRAP_JS: &str = r#"
     crypto: {
       md5(input) {
         const [payload, isB64] = encodeCryptoInput(input);
-        return globalThis.__lekis_crypto_md5(payload, isB64);
+        return requireBinding(_cryptoMd5, "host.crypto.md5")(payload, isB64);
       },
       sha256(input) {
         const [payload, isB64] = encodeCryptoInput(input);
-        return globalThis.__lekis_crypto_sha256(payload, isB64);
+        return requireBinding(_cryptoSha256, "host.crypto.sha256")(payload, isB64);
       },
       hmacSha256(key, data) {
         const [keyPayload, keyB64] = encodeCryptoInput(key);
         const [dataPayload, dataB64] = encodeCryptoInput(data);
-        return globalThis.__lekis_crypto_hmac_sha256(keyPayload, keyB64, dataPayload, dataB64);
+        return requireBinding(_cryptoHmacSha256, "host.crypto.hmacSha256")(keyPayload, keyB64, dataPayload, dataB64);
       },
       randomHex(bytes) {
         const count = Number(bytes);
         if (!Number.isInteger(count) || count < 0 || count > 1024) {
           throw new PluginError("setup", "host.crypto.randomHex expects an integer byte count in 0..=1024");
         }
-        return globalThis.__lekis_crypto_random_hex(count);
+        return requireBinding(_cryptoRandomHex, "host.crypto.randomHex")(count);
       },
     },
     async openURL(url) {
-      globalThis.__lekis_open_url(String(url));
+      requireBinding(_openUrl, "host.openURL")(String(url));
     },
     async webSignIn(options) {
-      return JSON.parse(globalThis.__lekis_web_sign_in(JSON.stringify(options || {})));
+      return JSON.parse(requireBinding(_webSignIn, "host.webSignIn")(JSON.stringify(options || {})));
     },
     async spawn(program, args) {
-      return JSON.parse(globalThis.__lekis_spawn(String(program), JSON.stringify(args)));
+      return JSON.parse(requireBinding(_spawn, "host.spawn")(String(program), JSON.stringify(args)));
     },
     setting(key, value) {
       if (arguments.length >= 2) {
-        globalThis.__lekis_setting_set(String(key), JSON.stringify(value));
+        requireBinding(_settingSet, "host.setting(key, value)")(String(key), JSON.stringify(value));
         return value;
       }
-      const stored = globalThis.__lekis_setting_get(String(key));
+      const stored = _settingGet(String(key));
       return stored === undefined ? undefined : JSON.parse(stored);
     },
     storage: {
       async get(key) {
-        const value = globalThis.__lekis_storage_get(String(key));
+        const value = _storageGet(String(key));
         return value === undefined ? undefined : value;
       },
       async set(key, value) {
-        globalThis.__lekis_storage_set(String(key), String(value));
+        _storageSet(String(key), String(value));
       },
       async delete(key) {
-        globalThis.__lekis_storage_del(String(key));
+        _storageDel(String(key));
       },
       async keys() {
-        return JSON.parse(globalThis.__lekis_storage_keys());
+        return JSON.parse(_storageKeys());
       },
     },
     t(key, vars) {
-      let text = globalThis.__lekis_translate(String(key));
+      let text = _translate(String(key));
       if (vars && typeof vars === "object") {
         text = text.replace(/\{\{\s*([a-zA-Z0-9_.-]+)\s*\}\}|\{([a-zA-Z0-9_.-]+)\}/g, (match, doubleKey, singleKey) => {
           const name = doubleKey !== undefined ? doubleKey : singleKey;
@@ -209,16 +237,16 @@ pub const BOOTSTRAP_JS: &str = r#"
       return text;
     },
     log: {
-      debug: (...args) => globalThis.__lekis_log("debug", args.map(String).join(" ")),
-      info: (...args) => globalThis.__lekis_log("info", args.map(String).join(" ")),
-      warn: (...args) => globalThis.__lekis_log("warn", args.map(String).join(" ")),
-      error: (...args) => globalThis.__lekis_log("error", args.map(String).join(" ")),
+      debug: (...args) => _log("debug", args.map(String).join(" ")),
+      info: (...args) => _log("info", args.map(String).join(" ")),
+      warn: (...args) => _log("warn", args.map(String).join(" ")),
+      error: (...args) => _log("error", args.map(String).join(" ")),
     },
     app: {
       version: app.version,
       platform: app.platform,
       get locale() {
-        return JSON.parse(globalThis.__lekis_app()).locale;
+        return JSON.parse(_app()).locale;
       },
     },
   };
@@ -667,6 +695,12 @@ impl HostBridge {
         let spec: HttpSpec = serde_json::from_str(spec)
             .map_err(|e| HostError::setup(format!("host.http 的参数不是合法 JSON：{e}")))?;
 
+        if crate::permission::has_backslash_in_authority(&spec.url) {
+            return Err(HostError::unsupported(format!(
+                "插件 {} 没有访问 {} 的权限",
+                self.plugin_id, spec.url
+            )));
+        }
         let mut url = reqwest::Url::parse(&spec.url)
             .map_err(|e| HostError::setup(format!("URL 不合法 {}：{e}", spec.url)))?;
         if !spec.query.is_empty() {
@@ -895,6 +929,12 @@ impl HostBridge {
         let trimmed = raw.trim();
         if trimmed.is_empty() || trimmed.len() > 4096 {
             return Err(HostError::setup(format!("{label} 长度无效")));
+        }
+        if crate::permission::has_backslash_in_authority(trimmed) {
+            return Err(HostError::unsupported(format!(
+                "插件 {} 没有打开 {trimmed} 的网络权限",
+                self.plugin_id
+            )));
         }
         let parsed = url::Url::parse(trimmed)
             .map_err(|e| HostError::setup(format!("{label} 格式无效：{e}")))?;
@@ -1299,64 +1339,96 @@ impl HostBridge {
     }
 }
 
+/// 引导完成后从 `globalThis` 删除全部原生宿主绑定（闭包已捕获所需引用）。
+pub const INTERNAL_GLOBAL_NAMES: &[&str] = &[
+    "__lekis_native_available",
+    "__lekis_native_call",
+    "__lekis_translate",
+    "__lekis_spawn",
+    "__lekis_http",
+    "__lekis_setting_get",
+    "__lekis_setting_set",
+    "__lekis_storage_get",
+    "__lekis_storage_set",
+    "__lekis_storage_del",
+    "__lekis_storage_keys",
+    "__lekis_log",
+    "__lekis_app",
+    "__lekis_crypto_md5",
+    "__lekis_crypto_sha256",
+    "__lekis_crypto_hmac_sha256",
+    "__lekis_crypto_random_hex",
+    "__lekis_open_url",
+    "__lekis_web_sign_in",
+];
+
 /// 把 `host` 用到的那组原生函数挂到 `globalThis` 上。
 ///
-/// 只挂函数（`__lekis_*` 前缀），`host` 对象本身由 [`BOOTSTRAP_JS`] 拼出来。
+/// 只挂函数（`__lekis_*` 前缀），`host` 对象本身由 [`BOOTSTRAP_JS`] 拼出来；
+/// MyGO 兼容运行时不注入其禁用的绑定（`native` / `spawn` / `openURL` / `webSignIn` / `setting_set`），
+/// 引导结束后调用方会立刻从 `globalThis` 删除全部 `__lekis_*` 符号。
 pub fn install<'js>(ctx: &Ctx<'js>, host: &Arc<HostBridge>) -> rquickjs::Result<()> {
     let globals = ctx.globals();
-    let bridge = host.clone();
-    globals.set(
-        "__lekis_native_available",
-        Function::new(ctx.clone(), move || {
-            bridge
-                .native
-                .as_ref()
-                .is_some_and(|native| native.available())
-        })?,
-    )?;
-    let bridge = host.clone();
-    globals.set(
-        "__lekis_native_call",
-        Function::new(
-            ctx.clone(),
-            move |ctx: Ctx<'js>, operation: String, params: String| -> rquickjs::Result<String> {
+    if !host.is_mygo {
+        let bridge = host.clone();
+        globals.set(
+            "__lekis_native_available",
+            Function::new(ctx.clone(), move || {
                 bridge
-                    .native_call(operation, params)
-                    .map_err(|error| throw_host_error(&ctx, error))
-            },
-        )?,
-    )?;
+                    .native
+                    .as_ref()
+                    .is_some_and(|native| native.available())
+            })?,
+        )?;
+        let bridge = host.clone();
+        globals.set(
+            "__lekis_native_call",
+            Function::new(
+                ctx.clone(),
+                move |ctx: Ctx<'js>,
+                      operation: String,
+                      params: String|
+                      -> rquickjs::Result<String> {
+                    bridge
+                        .native_call(operation, params)
+                        .map_err(|error| throw_host_error(&ctx, error))
+                },
+            )?,
+        )?;
+    }
 
     let bridge = host.clone();
     globals.set(
         "__lekis_translate",
         Function::new(ctx.clone(), move |text: String| bridge.translate(&text))?,
     )?;
-    let bridge = host.clone();
-    globals.set(
-        "__lekis_spawn",
-        Function::new(
-            ctx.clone(),
-            move |ctx: Ctx<'js>, program: String, args: String| -> rquickjs::Result<String> {
-                bridge
-                    .spawn_json(&program, &args)
-                    .map_err(|e| throw_host_error(&ctx, e))
-            },
-        )?,
-    )?;
+    if !host.is_mygo {
+        let bridge = host.clone();
+        globals.set(
+            "__lekis_spawn",
+            Function::new(
+                ctx.clone(),
+                move |ctx: Ctx<'js>, program: String, args: String| -> rquickjs::Result<String> {
+                    bridge
+                        .spawn_json(&program, &args)
+                        .map_err(|e| throw_host_error(&ctx, e))
+                },
+            )?,
+        )?;
 
-    let bridge = host.clone();
-    globals.set(
-        "__lekis_http",
-        Function::new(
-            ctx.clone(),
-            move |ctx: Ctx<'js>, spec: String| -> rquickjs::Result<String> {
-                bridge
-                    .http_json(&spec)
-                    .map_err(|e| throw_host_error(&ctx, e))
-            },
-        )?,
-    )?;
+        let bridge = host.clone();
+        globals.set(
+            "__lekis_http",
+            Function::new(
+                ctx.clone(),
+                move |ctx: Ctx<'js>, spec: String| -> rquickjs::Result<String> {
+                    bridge
+                        .http_json(&spec)
+                        .map_err(|e| throw_host_error(&ctx, e))
+                },
+            )?,
+        )?;
+    }
 
     let bridge = host.clone();
     globals.set(
@@ -1366,18 +1438,20 @@ pub fn install<'js>(ctx: &Ctx<'js>, host: &Arc<HostBridge>) -> rquickjs::Result<
         })?,
     )?;
 
-    let bridge = host.clone();
-    globals.set(
-        "__lekis_setting_set",
-        Function::new(
-            ctx.clone(),
-            move |ctx: Ctx<'js>, key: String, json: String| -> rquickjs::Result<()> {
-                bridge
-                    .setting_set(&key, &json)
-                    .map_err(|e| throw_host_error(&ctx, e))
-            },
-        )?,
-    )?;
+    if !host.is_mygo {
+        let bridge = host.clone();
+        globals.set(
+            "__lekis_setting_set",
+            Function::new(
+                ctx.clone(),
+                move |ctx: Ctx<'js>, key: String, json: String| -> rquickjs::Result<()> {
+                    bridge
+                        .setting_set(&key, &json)
+                        .map_err(|e| throw_host_error(&ctx, e))
+                },
+            )?,
+        )?;
+    }
 
     let bridge = host.clone();
     globals.set(
@@ -1428,87 +1502,98 @@ pub fn install<'js>(ctx: &Ctx<'js>, host: &Arc<HostBridge>) -> rquickjs::Result<
         Function::new(ctx.clone(), move || -> String { bridge.app_info() })?,
     )?;
 
-    let bridge = host.clone();
-    globals.set(
-        "__lekis_crypto_md5",
-        Function::new(
-            ctx.clone(),
-            move |ctx: Ctx<'js>, input: String, is_b64: bool| -> rquickjs::Result<String> {
-                bridge
-                    .crypto_md5(&input, is_b64)
-                    .map_err(|e| throw_host_error(&ctx, e))
-            },
-        )?,
-    )?;
+    if !host.is_mygo {
+        let bridge = host.clone();
+        globals.set(
+            "__lekis_crypto_md5",
+            Function::new(
+                ctx.clone(),
+                move |ctx: Ctx<'js>, input: String, is_b64: bool| -> rquickjs::Result<String> {
+                    bridge
+                        .crypto_md5(&input, is_b64)
+                        .map_err(|e| throw_host_error(&ctx, e))
+                },
+            )?,
+        )?;
 
-    let bridge = host.clone();
-    globals.set(
-        "__lekis_crypto_sha256",
-        Function::new(
-            ctx.clone(),
-            move |ctx: Ctx<'js>, input: String, is_b64: bool| -> rquickjs::Result<String> {
-                bridge
-                    .crypto_sha256(&input, is_b64)
-                    .map_err(|e| throw_host_error(&ctx, e))
-            },
-        )?,
-    )?;
+        let bridge = host.clone();
+        globals.set(
+            "__lekis_crypto_sha256",
+            Function::new(
+                ctx.clone(),
+                move |ctx: Ctx<'js>, input: String, is_b64: bool| -> rquickjs::Result<String> {
+                    bridge
+                        .crypto_sha256(&input, is_b64)
+                        .map_err(|e| throw_host_error(&ctx, e))
+                },
+            )?,
+        )?;
 
-    let bridge = host.clone();
-    globals.set(
-        "__lekis_crypto_hmac_sha256",
-        Function::new(
-            ctx.clone(),
-            move |ctx: Ctx<'js>,
-                  key: String,
-                  key_b64: bool,
-                  data: String,
-                  data_b64: bool|
-                  -> rquickjs::Result<String> {
-                bridge
-                    .crypto_hmac_sha256(&key, key_b64, &data, data_b64)
-                    .map_err(|e| throw_host_error(&ctx, e))
-            },
-        )?,
-    )?;
+        let bridge = host.clone();
+        globals.set(
+            "__lekis_crypto_hmac_sha256",
+            Function::new(
+                ctx.clone(),
+                move |ctx: Ctx<'js>,
+                      key: String,
+                      key_b64: bool,
+                      data: String,
+                      data_b64: bool|
+                      -> rquickjs::Result<String> {
+                    bridge
+                        .crypto_hmac_sha256(&key, key_b64, &data, data_b64)
+                        .map_err(|e| throw_host_error(&ctx, e))
+                },
+            )?,
+        )?;
 
-    let bridge = host.clone();
-    globals.set(
-        "__lekis_crypto_random_hex",
-        Function::new(
-            ctx.clone(),
-            move |ctx: Ctx<'js>, bytes: i32| -> rquickjs::Result<String> {
-                bridge
-                    .crypto_random_hex(bytes)
-                    .map_err(|e| throw_host_error(&ctx, e))
-            },
-        )?,
-    )?;
+        let bridge = host.clone();
+        globals.set(
+            "__lekis_crypto_random_hex",
+            Function::new(
+                ctx.clone(),
+                move |ctx: Ctx<'js>, bytes: i32| -> rquickjs::Result<String> {
+                    bridge
+                        .crypto_random_hex(bytes)
+                        .map_err(|e| throw_host_error(&ctx, e))
+                },
+            )?,
+        )?;
 
-    let bridge = host.clone();
-    globals.set(
-        "__lekis_open_url",
-        Function::new(
-            ctx.clone(),
-            move |ctx: Ctx<'js>, url: String| -> rquickjs::Result<()> {
-                bridge.open_url(&url).map_err(|e| throw_host_error(&ctx, e))
-            },
-        )?,
-    )?;
+        let bridge = host.clone();
+        globals.set(
+            "__lekis_open_url",
+            Function::new(
+                ctx.clone(),
+                move |ctx: Ctx<'js>, url: String| -> rquickjs::Result<()> {
+                    bridge.open_url(&url).map_err(|e| throw_host_error(&ctx, e))
+                },
+            )?,
+        )?;
 
-    let bridge = host.clone();
-    globals.set(
-        "__lekis_web_sign_in",
-        Function::new(
-            ctx.clone(),
-            move |ctx: Ctx<'js>, spec: String| -> rquickjs::Result<String> {
-                bridge
-                    .web_sign_in(&spec)
-                    .map_err(|e| throw_host_error(&ctx, e))
-            },
-        )?,
-    )?;
+        let bridge = host.clone();
+        globals.set(
+            "__lekis_web_sign_in",
+            Function::new(
+                ctx.clone(),
+                move |ctx: Ctx<'js>, spec: String| -> rquickjs::Result<String> {
+                    bridge
+                        .web_sign_in(&spec)
+                        .map_err(|e| throw_host_error(&ctx, e))
+                },
+            )?,
+        )?;
+    }
 
+    Ok(())
+}
+
+/// 引导结束后清除 `globalThis` 上的所有内部宿主绑定。
+pub fn remove_internal_globals<'js>(ctx: &Ctx<'js>) -> rquickjs::Result<()> {
+    let globals = ctx.globals();
+    for name in INTERNAL_GLOBAL_NAMES {
+        let _ = globals.remove(*name);
+    }
     Ok(())
 }
 

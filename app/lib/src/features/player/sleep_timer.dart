@@ -11,6 +11,7 @@ import 'package:lekis/src/widgets/adaptive_panel.dart';
 import 'package:lekis/src/widgets/lekis_glass_controls.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../bridge/dto.dart';
 import '../../l10n/app_l10n.dart';
 import 'player_providers.dart';
 
@@ -70,7 +71,10 @@ class SleepTimerState {
 
   String get displayLabel {
     if (kind == SleepTimerKind.custom && customDuration != null) {
-      final mins = customDuration!.inMinutes.clamp(1, 480);
+      final mins = (customDuration!.inMilliseconds / 60000).ceil().clamp(
+        1,
+        480,
+      );
       return L10n.arb.playerMin(mins);
     }
     return kind.label;
@@ -92,6 +96,7 @@ class SleepTimerNotifier extends Notifier<SleepTimerState> {
   double? _expectedVolume;
   bool _fading = false;
   bool _fadeDismissed = false;
+  int? _lastEndOfTrackPosMs;
   Duration _fadeLength = fadeDuration;
 
   /// Fade the last few seconds instead of cutting the music off abruptly.
@@ -109,6 +114,21 @@ class SleepTimerNotifier extends Notifier<SleepTimerState> {
       playbackProvider.select((s) => (s.trackId, s.queueIndex)),
       (_, next) => _onTrackPointerChanged(next.$1, next.$2),
     );
+    ref.listen<PlaybackStateDto>(playbackProvider.select((s) => s.state), (
+      prev,
+      next,
+    ) {
+      if (state.kind != SleepTimerKind.endOfTrack ||
+          state.armedTrackId == null) {
+        return;
+      }
+      if (prev != next &&
+          (next == PlaybackStateDto.ended || next == PlaybackStateDto.idle)) {
+        _stopEndOfTrackWatch();
+        _pauseAndRestore();
+        state = const SleepTimerState();
+      }
+    });
     // 用户在淡出期间手动调音量时，以用户为准：停止淡出但保留定时暂停。
     ref.listen<double>(playbackProvider.select((s) => s.volume), (_, next) {
       if (!_fading) return;
@@ -165,6 +185,7 @@ class SleepTimerNotifier extends Notifier<SleepTimerState> {
   void _stopEndOfTrackWatch() {
     _endOfTrackWatch?.cancel();
     _endOfTrackWatch = null;
+    _lastEndOfTrackPosMs = null;
   }
 
   void _checkEndOfTrack() {
@@ -173,9 +194,38 @@ class SleepTimerNotifier extends Notifier<SleepTimerState> {
       return;
     }
     final playback = ref.read(playbackProvider);
+    if (playback.state == PlaybackStateDto.ended ||
+        playback.state == PlaybackStateDto.idle) {
+      if (state.armedTrackId != null) {
+        _stopEndOfTrackWatch();
+        _pauseAndRestore();
+        state = const SleepTimerState();
+      }
+      return;
+    }
     if (!playback.isPlaying || playback.durationMs <= 0) return;
-    final remainingMs = (playback.durationMs - ref.read(positionProvider))
-        .toInt();
+    final posMs = ref.read(positionProvider);
+    final durationMs = playback.durationMs;
+    final prevPosMs = _lastEndOfTrackPosMs;
+    final isLoopingSingle =
+        playback.repeat == RepeatModeDto.one ||
+        (playback.repeat == RepeatModeDto.all && playback.queueLength <= 1);
+    final eofWindowMs = durationMs < 9000 ? durationMs ~/ 3 : 3000;
+    final restartWindowMs = durationMs < 7500 ? durationMs ~/ 3 : 2500;
+    final wrappedToStart =
+        isLoopingSingle &&
+        prevPosMs != null &&
+        posMs < prevPosMs &&
+        posMs <= restartWindowMs &&
+        (durationMs - prevPosMs <= eofWindowMs || _fading);
+    if (wrappedToStart) {
+      _stopEndOfTrackWatch();
+      _pauseAndRestore();
+      state = const SleepTimerState();
+      return;
+    }
+    _lastEndOfTrackPosMs = posMs;
+    final remainingMs = durationMs - posMs;
     if (remainingMs <= 0) return;
     final remaining = Duration(milliseconds: remainingMs);
     if (remaining <= fadeDuration) {
@@ -278,6 +328,9 @@ class SleepTimerNotifier extends Notifier<SleepTimerState> {
     state = SleepTimerState(
       kind: state.kind,
       endsAt: DateTime.now().add(total),
+      customDuration: state.kind == SleepTimerKind.custom
+          ? total
+          : state.customDuration,
       armedTrackId: state.armedTrackId,
       armedQueueIndex: state.armedQueueIndex,
     );

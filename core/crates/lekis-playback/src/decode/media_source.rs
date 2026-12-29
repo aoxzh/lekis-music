@@ -15,10 +15,14 @@ use bytes::Bytes;
 use lekis_types::{LekisError, Result};
 use lekis_vfs::{Vfs, VfsPath};
 use std::collections::VecDeque;
+use std::future::Future;
 use std::io::{Error as IoError, ErrorKind, Read, Seek, SeekFrom};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::time::Duration;
 use tokio::runtime::Handle;
 use tokio::sync::oneshot;
+use tokio::task::AbortHandle;
 
 /// 默认分块大小：256 KiB 对齐读取，兼顾吞吐量与随机 seek 延迟。
 const DEFAULT_CHUNK_BYTES: u64 = 256 * 1024;
@@ -29,6 +33,12 @@ const DEFAULT_MAX_CACHED_CHUNKS: usize = 8;
 /// 当前块剩余不足 1/4 时，在后台异步预取下一块。
 const PREFETCH_DIVISOR: u64 = 4;
 
+/// 单次 VFS 分块读/预取等待上限，避免 SMB/NFS 断链或休眠时永久卡死 `Session::stop()`。
+const DEFAULT_IO_TIMEOUT: Duration = Duration::from_secs(30);
+
+/// 协作式取消轮询间隔。
+const CANCEL_POLL_INTERVAL: Duration = Duration::from_millis(25);
+
 struct CachedChunk {
     /// 文件内起始偏移（按 `chunk_bytes` 对齐）。
     start: u64,
@@ -38,6 +48,7 @@ struct CachedChunk {
 struct InFlightPrefetch {
     start: u64,
     rx: oneshot::Receiver<std::result::Result<Bytes, String>>,
+    abort: AbortHandle,
 }
 
 /// 通过 VFS 分块读取的 symphonia 媒体源。
@@ -53,6 +64,10 @@ pub struct VfsMediaSource {
     /// 文件总长度（未知时为 `None`，此时 `byte_len` 返回 `None`，symphonia 会退化成不可 seek 的估算）。
     len: Option<u64>,
     handle: Handle,
+    /// 单次 VFS I/O 等待超时。
+    io_timeout: Duration,
+    /// 可选协作式取消标志（置 `true` 时尽快以 `ErrorKind::Interrupted` 退出阻塞读）。
+    cancel: Option<Arc<AtomicBool>>,
     /// 对齐读取的块大小（字节）。
     chunk_bytes: u64,
     /// 缓存槽上限（LRU）。
@@ -98,6 +113,8 @@ impl VfsMediaSource {
             pos: 0,
             len,
             handle,
+            io_timeout: DEFAULT_IO_TIMEOUT,
+            cancel: None,
             chunk_bytes: chunk_bytes.max(4 * 1024),
             max_chunks: max_chunks.max(2),
             chunks: VecDeque::new(),
@@ -105,6 +122,68 @@ impl VfsMediaSource {
             bytes_read: 0,
             read_ops: 0,
         }
+    }
+
+    /// 覆盖单次 VFS 分块读取/预取超时（默认 30 秒）。
+    pub fn with_io_timeout(mut self, timeout: Duration) -> Self {
+        self.io_timeout = timeout.max(Duration::from_millis(1));
+        self
+    }
+
+    /// 绑定协作式取消标志：当该标志变为 `true` 时，在途 VFS 读取会尽快以 `Interrupted` 退出。
+    pub fn with_cancel(mut self, cancel: Arc<AtomicBool>) -> Self {
+        self.cancel = Some(cancel);
+        self
+    }
+
+    fn is_cancelled(&self) -> bool {
+        self.cancel
+            .as_ref()
+            .is_some_and(|flag| flag.load(Ordering::Acquire))
+    }
+
+    /// 在宿主 tokio 运行时上以有界超时 + 可选协作取消运行异步 VFS I/O。
+    fn block_on_io<F, T>(&self, fut: F) -> std::io::Result<T>
+    where
+        F: Future<Output = T>,
+    {
+        if self.is_cancelled() {
+            return Err(IoError::new(ErrorKind::Interrupted, "vfs read cancelled"));
+        }
+        let timeout = self.io_timeout;
+        let cancel = self.cancel.clone();
+        self.handle.block_on(async move {
+            let fut = tokio::time::timeout(timeout, fut);
+            let Some(cancel) = cancel else {
+                return fut.await.map_err(|_| {
+                    IoError::new(
+                        ErrorKind::TimedOut,
+                        format!("vfs read timed out after {timeout:?}"),
+                    )
+                });
+            };
+            tokio::pin!(fut);
+            loop {
+                tokio::select! {
+                    res = &mut fut => {
+                        return res.map_err(|_| {
+                            IoError::new(
+                                ErrorKind::TimedOut,
+                                format!("vfs read timed out after {timeout:?}"),
+                            )
+                        });
+                    }
+                    _ = tokio::time::sleep(CANCEL_POLL_INTERVAL) => {
+                        if cancel.load(Ordering::Acquire) {
+                            return Err(IoError::new(
+                                ErrorKind::Interrupted,
+                                "vfs read cancelled",
+                            ));
+                        }
+                    }
+                }
+            }
+        })
     }
 
     /// 已经从底层 VFS 读取的字节数。
@@ -200,10 +279,10 @@ impl VfsMediaSource {
 
     /// 如果 `start` 正由后台预取任务拉取中，直接等待它完成，避免发出重复的 VFS 请求。
     fn await_in_flight_prefetch(&mut self, start: u64) -> Option<std::io::Result<Bytes>> {
-        let rx = match self.prefetch.lock() {
+        let slot = match self.prefetch.lock() {
             Ok(mut guard) => {
                 if guard.as_ref().is_some_and(|slot| slot.start == start) {
-                    guard.take().map(|slot| slot.rx)
+                    guard.take()
                 } else {
                     None
                 }
@@ -211,18 +290,35 @@ impl VfsMediaSource {
             Err(_) => None,
         }?;
         self.read_ops += 1;
-        match self.handle.block_on(rx) {
-            Ok(Ok(data)) => {
+        let InFlightPrefetch { rx, abort, .. } = slot;
+        match self.block_on_io(rx) {
+            Ok(Ok(Ok(data))) => {
                 self.bytes_read += data.len() as u64;
                 Some(Ok(data))
             }
-            Ok(Err(err)) => Some(Err(IoError::other(err))),
-            Err(_) => None,
+            Ok(Ok(Err(err))) => Some(Err(IoError::other(err))),
+            Ok(Err(_closed)) => {
+                if self.is_cancelled() {
+                    Some(Err(IoError::new(
+                        ErrorKind::Interrupted,
+                        "vfs prefetch cancelled",
+                    )))
+                } else {
+                    None
+                }
+            }
+            Err(io_err) => {
+                abort.abort();
+                Some(Err(io_err))
+            }
         }
     }
 
     /// 当前块读到后 1/4 时，在 tokio 运行时上非阻塞预取下一对齐块。
     fn maybe_prefetch(&mut self, chunk_end: u64) {
+        if self.is_cancelled() {
+            return;
+        }
         let Some(len) = self.len else {
             return;
         };
@@ -241,21 +337,24 @@ impl VfsMediaSource {
             return;
         }
         let (tx, rx) = oneshot::channel();
-        *guard = Some(InFlightPrefetch {
-            start: next_start,
-            rx,
-        });
-        drop(guard);
-
         let end = (next_start + self.chunk_bytes).min(len);
         let vfs = self.vfs.clone();
         let path = self.path.clone();
-        self.handle.spawn(async move {
-            let res = vfs
-                .read_range(&path, next_start..end)
+        let io_timeout = self.io_timeout;
+        let task = self.handle.spawn(async move {
+            let res = match tokio::time::timeout(io_timeout, vfs.read_range(&path, next_start..end))
                 .await
-                .map_err(|e| e.to_string());
+            {
+                Ok(Ok(bytes)) => Ok(bytes),
+                Ok(Err(e)) => Err(e.to_string()),
+                Err(_) => Err(format!("vfs prefetch timed out after {io_timeout:?}")),
+            };
             let _ = tx.send(res);
+        });
+        *guard = Some(InFlightPrefetch {
+            start: next_start,
+            rx,
+            abort: task.abort_handle(),
         });
     }
 
@@ -269,11 +368,20 @@ impl VfsMediaSource {
         }
         self.read_ops += 1;
         let chunk = self
-            .handle
-            .block_on(self.vfs.read_range(&self.path, start..end))
+            .block_on_io(self.vfs.read_range(&self.path, start..end))?
             .map_err(Self::io_err)?;
         self.bytes_read += chunk.len() as u64;
         Ok(chunk)
+    }
+}
+
+impl Drop for VfsMediaSource {
+    fn drop(&mut self) {
+        if let Ok(mut guard) = self.prefetch.lock() {
+            if let Some(slot) = guard.take() {
+                slot.abort.abort();
+            }
+        }
     }
 }
 
@@ -659,5 +767,138 @@ mod tests {
         let mut slice = [0u8; 1024];
         cold.read_exact(&mut slice).expect("read after seek");
         assert_eq!(&slice[..], &data[10_000..11_024]);
+    }
+
+    #[test]
+    fn stalled_vfs_read_times_out_and_supports_cooperative_cancel() {
+        use lekis_types::SourceKind;
+        use lekis_vfs::{DirEntry, FileMeta, VfsCapabilities};
+        use std::future::Future;
+        use std::ops::Range;
+        use std::pin::Pin;
+        use std::time::Instant;
+
+        struct HangingVfs;
+
+        impl Vfs for HangingVfs {
+            fn kind(&self) -> SourceKind {
+                SourceKind::Local
+            }
+
+            fn capabilities(&self) -> VfsCapabilities {
+                VfsCapabilities {
+                    writable: false,
+                    watch: false,
+                    reliable_dir_mtime: false,
+                    suggested_concurrency: 1,
+                }
+            }
+
+            fn list_dir<'life0, 'life1, 'async_trait>(
+                &'life0 self,
+                _path: &'life1 VfsPath,
+            ) -> Pin<Box<dyn Future<Output = Result<Vec<DirEntry>>> + Send + 'async_trait>>
+            where
+                'life0: 'async_trait,
+                'life1: 'async_trait,
+                Self: 'async_trait,
+            {
+                Box::pin(async { Ok(Vec::new()) })
+            }
+
+            fn stat<'life0, 'life1, 'async_trait>(
+                &'life0 self,
+                _path: &'life1 VfsPath,
+            ) -> Pin<Box<dyn Future<Output = Result<FileMeta>> + Send + 'async_trait>>
+            where
+                'life0: 'async_trait,
+                'life1: 'async_trait,
+                Self: 'async_trait,
+            {
+                Box::pin(std::future::pending())
+            }
+
+            fn read_range<'life0, 'life1, 'async_trait>(
+                &'life0 self,
+                _path: &'life1 VfsPath,
+                _range: Range<u64>,
+            ) -> Pin<Box<dyn Future<Output = Result<Bytes>> + Send + 'async_trait>>
+            where
+                'life0: 'async_trait,
+                'life1: 'async_trait,
+                Self: 'async_trait,
+            {
+                Box::pin(std::future::pending())
+            }
+
+            fn write_atomic<'life0, 'life1, 'async_trait>(
+                &'life0 self,
+                _path: &'life1 VfsPath,
+                _data: Bytes,
+            ) -> Pin<Box<dyn Future<Output = Result<()>> + Send + 'async_trait>>
+            where
+                'life0: 'async_trait,
+                'life1: 'async_trait,
+                Self: 'async_trait,
+            {
+                Box::pin(async { Err(LekisError::unsupported("read-only")) })
+            }
+
+            fn create_dir_all<'life0, 'life1, 'async_trait>(
+                &'life0 self,
+                _path: &'life1 VfsPath,
+            ) -> Pin<Box<dyn Future<Output = Result<()>> + Send + 'async_trait>>
+            where
+                'life0: 'async_trait,
+                'life1: 'async_trait,
+                Self: 'async_trait,
+            {
+                Box::pin(async { Err(LekisError::unsupported("read-only")) })
+            }
+        }
+
+        let rt = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(1)
+            .enable_all()
+            .build()
+            .expect("build runtime");
+        let vfs: Arc<dyn Vfs> = Arc::new(HangingVfs);
+        let path = VfsPath::parse("stalled.flac").unwrap();
+
+        // 1) Timeout returns ErrorKind::TimedOut instead of hanging forever.
+        let mut src =
+            VfsMediaSource::new(vfs.clone(), path.clone(), Some(1024), rt.handle().clone())
+                .with_io_timeout(Duration::from_millis(80));
+        let start = Instant::now();
+        let mut buf = [0u8; 64];
+        let err = src.read(&mut buf).expect_err("stalled VFS must time out");
+        assert_eq!(err.kind(), ErrorKind::TimedOut);
+        assert!(
+            start.elapsed() < Duration::from_secs(2),
+            "timeout took too long: {:?}",
+            start.elapsed()
+        );
+
+        // 2) Cooperative cancel aborts immediately with ErrorKind::Interrupted.
+        let cancel = Arc::new(AtomicBool::new(false));
+        let cancel_trigger = cancel.clone();
+        let trigger_thread = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(40));
+            cancel_trigger.store(true, Ordering::Release);
+        });
+        let mut src2 = VfsMediaSource::new(vfs, path, Some(1024), rt.handle().clone())
+            .with_io_timeout(Duration::from_secs(10))
+            .with_cancel(cancel);
+        let start2 = Instant::now();
+        let err2 = src2
+            .read(&mut buf)
+            .expect_err("cancelled VFS must abort promptly");
+        let _ = trigger_thread.join();
+        assert_eq!(err2.kind(), ErrorKind::Interrupted);
+        assert!(
+            start2.elapsed() < Duration::from_secs(2),
+            "cancel took too long: {:?}",
+            start2.elapsed()
+        );
     }
 }

@@ -1622,8 +1622,9 @@ async fn evict_next_releases_unread_prepared_result_after_second_queue_next_whil
 #[tokio::test]
 async fn evict_next_during_paused_eof_tail_flush_does_not_deadlock_and_supports_resume_or_seek() {
     let dir = temp_dir("pause-eof-evict");
-    // 2_600 帧 @ 8 kHz 单声道 -> 重采样至 16 kHz 设备后约 5_200 样本，略大于 300 ms 环形缓冲（4_800 样本）。
-    let path_a = write_wav(&dir, "a.wav", 8_000, 1, 2_600, 10_000);
+    // 3_200 帧 @ 8 kHz 单声道 -> 重采样至 16 kHz 设备后约 6_400 样本，相对 300 ms 环形缓冲（4_800 样本）
+    // + 暂停前已播样本（>= 320）+ 20 ms 淡出（320）留足余量，避免在暂停瞬间被提前排空导致解码线程退出。
+    let path_a = write_wav(&dir, "a.wav", 8_000, 1, 3_200, 10_000);
     let path_b = write_wav(&dir, "b.wav", 8_000, 1, 2_000, 8_000);
     let device_fmt = PcmFormat {
         sample_rate: 16_000,
@@ -1631,8 +1632,9 @@ async fn evict_next_during_paused_eof_tail_flush_does_not_deadlock_and_supports_
     };
     let factory = Arc::new(NullOutputFactory::new(device_fmt));
     let crossfade = Arc::new(CrossfadeControl::new(CrossfadeSettings::new(0, false)));
+    crossfade.set_gapless(false);
     let mut session = Session::start_with_all_controls(
-        &cached_media(1, &path_a, 325),
+        &cached_media(1, &path_a, 400),
         None,
         OutputMode::Shared,
         1.0,
@@ -1685,8 +1687,8 @@ async fn evict_next_during_paused_eof_tail_flush_does_not_deadlock_and_supports_
 
     assert_eq!(pushed, played, "pushed and played must match at EOF");
     assert!(
-        (4_600..=5_800).contains(&played),
-        "expected ~5200 resampled 8k->16k samples after seek(0), got {played}"
+        (5_800..=7_000).contains(&played),
+        "expected ~6400 resampled 8k->16k samples after seek(0), got {played}"
     );
 }
 
@@ -1696,7 +1698,7 @@ async fn evict_next_during_paused_eof_tail_flush_does_not_deadlock_and_supports_
 #[tokio::test]
 async fn evict_next_during_paused_eof_tail_flush_resumes_cleanly_to_eof() {
     let dir = temp_dir("pause-eof-evict-resume");
-    let path_a = write_wav(&dir, "a.wav", 8_000, 1, 2_600, 10_000);
+    let path_a = write_wav(&dir, "a.wav", 8_000, 1, 3_200, 10_000);
     let path_b = write_wav(&dir, "b.wav", 8_000, 1, 2_000, 8_000);
     let device_fmt = PcmFormat {
         sample_rate: 16_000,
@@ -1704,8 +1706,9 @@ async fn evict_next_during_paused_eof_tail_flush_resumes_cleanly_to_eof() {
     };
     let factory = Arc::new(NullOutputFactory::new(device_fmt));
     let crossfade = Arc::new(CrossfadeControl::new(CrossfadeSettings::new(0, false)));
+    crossfade.set_gapless(false);
     let mut session = Session::start_with_all_controls(
-        &cached_media(1, &path_a, 325),
+        &cached_media(1, &path_a, 400),
         None,
         OutputMode::Shared,
         1.0,
@@ -1754,8 +1757,8 @@ async fn evict_next_during_paused_eof_tail_flush_resumes_cleanly_to_eof() {
 
     assert_eq!(pushed, played, "pushed and played must match at EOF");
     assert!(
-        (4_600..=5_800).contains(&played),
-        "expected ~5200 resampled 8k->16k samples played losslessly, got {played}"
+        (5_800..=7_000).contains(&played),
+        "expected ~6400 resampled 8k->16k samples played losslessly, got {played}"
     );
 }
 

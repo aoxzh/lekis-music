@@ -43,6 +43,8 @@ const HEADER_LEN: usize = 4 + 1 + 1 + 4 + SALT_LEN + NONCE_LEN;
 pub const DEFAULT_PBKDF2_ITERATIONS: u32 = 100_000;
 /// 解密时允许的最低 PBKDF2 迭代次数（防止恶意降级）。
 const MIN_PBKDF2_ITERATIONS: u32 = 10_000;
+/// 允许的最高 PBKDF2 迭代次数（防止损坏或恶意封装头耗尽 CPU / 挂起工作线程）。
+pub const MAX_PBKDF2_ITERATIONS: u32 = 2_000_000;
 /// HKDF 域分离信息。
 const HKDF_FILE_KEY_INFO: &[u8] = b"lekis-sync-aes256gcm-file-key-v1";
 
@@ -85,6 +87,11 @@ impl SyncEncryptionConfig {
         if iterations < MIN_PBKDF2_ITERATIONS {
             return Err(LekisError::invalid(format!(
                 "PBKDF2 迭代次数不能低于 {MIN_PBKDF2_ITERATIONS}"
+            )));
+        }
+        if iterations > MAX_PBKDF2_ITERATIONS {
+            return Err(LekisError::invalid(format!(
+                "PBKDF2 迭代次数不能高于 {MAX_PBKDF2_ITERATIONS}"
             )));
         }
         let rng = SystemRandom::new();
@@ -165,6 +172,14 @@ impl SyncEncryptionConfig {
             return Err(LekisError::new(
                 ErrorCode::Decode,
                 format!("同步文件 PBKDF2 迭代次数过低：{iterations}"),
+            ));
+        }
+        if iterations > MAX_PBKDF2_ITERATIONS {
+            return Err(LekisError::new(
+                ErrorCode::Decode,
+                format!(
+                    "同步文件 PBKDF2 迭代次数过高：{iterations}（上限 {MAX_PBKDF2_ITERATIONS}）"
+                ),
             ));
         }
         let mut salt = [0u8; SALT_LEN];
@@ -300,6 +315,23 @@ mod tests {
             peer.decrypt(&tampered, "dev-a", "log").unwrap_err().code,
             ErrorCode::Auth
         );
+        Ok(())
+    }
+
+    #[test]
+    fn rejects_excessive_pbkdf2_iterations() -> Result<()> {
+        assert_eq!(
+            SyncEncryptionConfig::with_iterations("secret", MAX_PBKDF2_ITERATIONS + 1)
+                .unwrap_err()
+                .code,
+            ErrorCode::InvalidArgument
+        );
+
+        let cfg = SyncEncryptionConfig::with_iterations("secret", 10_000)?;
+        let mut envelope = cfg.encrypt(b"payload", "dev-a", "log")?;
+        envelope[6..10].copy_from_slice(&u32::MAX.to_be_bytes());
+        let err = cfg.decrypt(&envelope, "dev-a", "log").unwrap_err();
+        assert_eq!(err.code, ErrorCode::Decode);
         Ok(())
     }
 }

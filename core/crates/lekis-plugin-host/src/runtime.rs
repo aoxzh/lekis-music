@@ -223,10 +223,16 @@ fn looks_like_module(source: &str) -> bool {
 
 /// 已加载插件的能力函数表。
 ///
+struct MygoEventLoop<'js> {
+    pending: Function<'js>,
+    tick: Function<'js>,
+}
+
 /// 只保存函数值（不保存模块对象）：模块求值完成后把 `Function` 取出来即可，
 /// 后面的调用不再需要模块本身。
 struct LoadedPlugin<'js> {
     functions: Vec<(Capability, Function<'js>)>,
+    mygo_loop: Option<MygoEventLoop<'js>>,
 }
 
 impl<'js> LoadedPlugin<'js> {
@@ -721,8 +727,9 @@ fn probe_capabilities(
     let context = Context::full(&runtime)
         .map_err(|e| LekisError::new(ErrorCode::Plugin, format!("创建 JS 上下文失败：{e}")))?;
 
+    let deadline = Instant::now() + timeout;
     let result = context.with(|ctx| {
-        let plugin = match prepare(&ctx, host, source, timeout, &timed_out) {
+        let plugin = match prepare(&ctx, host, source, deadline, &timed_out) {
             Ok(plugin) => plugin,
             Err(caught) => {
                 return Err(caught_to_leki_error(
@@ -760,14 +767,16 @@ fn execute_on_runtime(
     let context = Context::full(runtime)
         .map_err(|e| LekisError::new(ErrorCode::Plugin, format!("创建 JS 上下文失败：{e}")))?;
 
+    let deadline = Instant::now() + timeout;
     let result = context.with(
-        |ctx| match prepare(&ctx, host, source, timeout, timed_out) {
+        |ctx| match prepare(&ctx, host, source, deadline, timed_out) {
             Ok(plugin) => call_capability(
                 &ctx,
                 &plugin,
                 capability,
                 params_json,
                 manifest_id,
+                deadline,
                 timed_out,
             ),
             Err(caught) => Err(caught_to_leki_error(
@@ -791,22 +800,9 @@ fn prepare<'js>(
     ctx: &Ctx<'js>,
     host: &Arc<HostBridge>,
     source: &str,
-    timeout: Duration,
+    deadline: Instant,
     timed_out: &Arc<AtomicBool>,
 ) -> std::result::Result<LoadedPlugin<'js>, CaughtError<'js>> {
-    let deadline = Instant::now() + timeout;
-    let flag = timed_out.clone();
-    let check = Function::new(ctx.clone(), move || {
-        let expired = Instant::now() >= deadline;
-        if expired {
-            flag.store(true, Ordering::SeqCst);
-        }
-        expired
-    })
-    .map_err(|e| CaughtError::from_error(ctx, e))?;
-    ctx.globals()
-        .set("__lekis_check_deadline", check)
-        .map_err(|e| CaughtError::from_error(ctx, e))?;
     install(ctx, host).map_err(|e| CaughtError::from_error(ctx, e))?;
     let _: Value = ctx
         .eval(crate::js_host::BOOTSTRAP_JS)
@@ -824,31 +820,48 @@ fn prepare<'js>(
                 },
             )
             .map_err(|e| CaughtError::from_error(ctx, e))?;
-        let _: Value = ctx
+        let loop_obj: Object = ctx
             .eval(crate::mygo::BOOTSTRAP)
             .map_err(|e| CaughtError::from_error(ctx, e))?;
-        let namespace = eval_module(ctx, source)?;
+        let pending: Function = loop_obj
+            .get("pending")
+            .map_err(|e| CaughtError::from_error(ctx, e))?;
+        let tick: Function = loop_obj
+            .get("tick")
+            .map_err(|e| CaughtError::from_error(ctx, e))?;
+        let mygo_loop = MygoEventLoop { pending, tick };
+        // Remove all raw `__lekis_*` and `__mygo_*` bindings before evaluating plugin code.
+        crate::js_host::remove_internal_globals(ctx)
+            .map_err(|e| CaughtError::from_error(ctx, e))?;
+        crate::mygo::remove_internal_globals(ctx).map_err(|e| CaughtError::from_error(ctx, e))?;
+
+        let namespace = eval_module(ctx, source, deadline, timed_out, Some(&mygo_loop))?;
         ctx.globals()
             .set("__mygo_exports", namespace)
             .map_err(|e| CaughtError::from_error(ctx, e))?;
-        let adapted: Object = ctx
-            .eval(crate::mygo::ADAPTER)
-            .map_err(|e| CaughtError::from_error(ctx, e))?;
-        return Ok(collect_functions(ctx, Some(adapted)));
+        let adapted_res = ctx
+            .eval::<Object, _>(crate::mygo::ADAPTER)
+            .map_err(|e| CaughtError::from_error(ctx, e));
+        let _ = ctx.globals().remove("__mygo_exports");
+        let adapted = adapted_res?;
+        return Ok(collect_functions(ctx, Some(adapted), Some(mygo_loop)));
     }
+
+    // Remove all raw `__lekis_*` bindings after `BOOTSTRAP_JS` has captured them in closures.
+    crate::js_host::remove_internal_globals(ctx).map_err(|e| CaughtError::from_error(ctx, e))?;
 
     // 先按普通脚本求值：插件 SDK 的模块写法在这个阶段会报 SyntaxError，
     // 那时再按 ES 模块重试。这样“全局函数”式插件和“export 函数”式插件都能跑。
-    match eval_script(ctx, source) {
-        Ok(()) => Ok(collect_functions(ctx, None)),
+    match eval_script(ctx, source, deadline, timed_out) {
+        Ok(()) => Ok(collect_functions(ctx, None, None)),
         Err(caught) => {
             let caught_msg = caught.to_string();
             if looks_like_module(source)
                 || caught_msg.contains("unsupported keyword: export")
                 || caught_msg.contains("unsupported keyword: import")
             {
-                match eval_module(ctx, source) {
-                    Ok(namespace) => Ok(collect_functions(ctx, Some(namespace))),
+                match eval_module(ctx, source, deadline, timed_out, None) {
+                    Ok(namespace) => Ok(collect_functions(ctx, Some(namespace), None)),
                     Err(module_error) => Err(module_error),
                 }
             } else {
@@ -859,7 +872,12 @@ fn prepare<'js>(
 }
 
 /// 按全局脚本求值（`function search() {}` 这种写法，函数会挂到 `globalThis`）。
-fn eval_script<'js>(ctx: &Ctx<'js>, source: &str) -> std::result::Result<(), CaughtError<'js>> {
+fn eval_script<'js>(
+    ctx: &Ctx<'js>,
+    source: &str,
+    deadline: Instant,
+    timed_out: &Arc<AtomicBool>,
+) -> std::result::Result<(), CaughtError<'js>> {
     // `strict: false`：插件源码多数不是严格模式写的，宽松模式能接受更多写法。
     // `promise: true`：允许顶层 await。
     let mut options = EvalOptions::default();
@@ -869,20 +887,23 @@ fn eval_script<'js>(ctx: &Ctx<'js>, source: &str) -> std::result::Result<(), Cau
     let value: Value = ctx
         .eval_with_options(source, options)
         .map_err(|e| CaughtError::from_error(ctx, e))?;
-    settle_promise(ctx, value)
+    settle_promise(ctx, value, deadline, timed_out, None)
 }
 
 /// 按 ES 模块求值，返回模块的命名空间对象。
 fn eval_module<'js>(
     ctx: &Ctx<'js>,
     source: &str,
+    deadline: Instant,
+    timed_out: &Arc<AtomicBool>,
+    mygo_loop: Option<&MygoEventLoop<'js>>,
 ) -> std::result::Result<Object<'js>, CaughtError<'js>> {
     let module = Module::declare(ctx.clone(), MODULE_NAME, source)
         .map_err(|e| CaughtError::from_error(ctx, e))?;
     let (module, promise) = module.eval().map_err(|e| CaughtError::from_error(ctx, e))?;
     // 没有 top-level await 的模块在 eval 之后就已经求值完成；有的话这里会返回 WouldBlock，
     // 我们当作“求值到能求值的程度”继续（导出表可能还没填满，见类型文档的已知限制）。
-    match finish_promise(ctx, &promise) {
+    match finish_promise(ctx, &promise, deadline, timed_out, mygo_loop) {
         Ok(_) => {}
         Err(rquickjs::Error::WouldBlock) => {}
         Err(e) => return Err(CaughtError::from_error(ctx, e)),
@@ -894,30 +915,30 @@ fn eval_module<'js>(
 
 /// Drive the compatibility event loop while a Promise waits for fetch/timers.
 /// Native Lekis scripts keep their existing no-event-loop behavior.
-fn finish_promise<'js>(ctx: &Ctx<'js>, promise: &Promise<'js>) -> rquickjs::Result<Value<'js>> {
+fn finish_promise<'js>(
+    ctx: &Ctx<'js>,
+    promise: &Promise<'js>,
+    deadline: Instant,
+    timed_out: &Arc<AtomicBool>,
+    mygo_loop: Option<&MygoEventLoop<'js>>,
+) -> rquickjs::Result<Value<'js>> {
     loop {
-        if let Some(check) = ctx
-            .globals()
-            .get::<_, Option<Function>>("__lekis_check_deadline")?
-        {
-            if check.call::<_, bool>(())? {
-                return Err(rquickjs::Exception::throw_message(
-                    ctx,
-                    "Plugin call deadline exceeded",
-                ));
-            }
+        if Instant::now() >= deadline {
+            timed_out.store(true, Ordering::SeqCst);
+            return Err(rquickjs::Exception::throw_message(
+                ctx,
+                "Plugin call deadline exceeded",
+            ));
         }
         match promise.finish::<Value>() {
             Err(rquickjs::Error::WouldBlock) => {
-                let pending = ctx.globals().get::<_, Option<Function>>("__mygo_pending")?;
-                let Some(pending) = pending else {
+                let Some(event_loop) = mygo_loop else {
                     return Err(rquickjs::Error::WouldBlock);
                 };
-                if !pending.call::<_, bool>(())? {
+                if !event_loop.pending.call::<_, bool>(())? {
                     return Err(rquickjs::Error::WouldBlock);
                 }
-                let tick: Function = ctx.globals().get("__mygo_tick")?;
-                tick.call::<_, ()>(())?;
+                event_loop.tick.call::<_, ()>(())?;
                 std::thread::sleep(Duration::from_millis(2));
             }
             result => return result,
@@ -929,9 +950,12 @@ fn finish_promise<'js>(ctx: &Ctx<'js>, promise: &Promise<'js>) -> rquickjs::Resu
 fn settle_promise<'js>(
     ctx: &Ctx<'js>,
     value: Value<'js>,
+    deadline: Instant,
+    timed_out: &Arc<AtomicBool>,
+    mygo_loop: Option<&MygoEventLoop<'js>>,
 ) -> std::result::Result<(), CaughtError<'js>> {
     match value.try_into_promise() {
-        Ok(promise) => match finish_promise(ctx, &promise) {
+        Ok(promise) => match finish_promise(ctx, &promise, deadline, timed_out, mygo_loop) {
             Ok(_) => Ok(()),
             // 队列跑空但 Promise 还没落定：插件在等外部事件，QuickJS 里不会有下文了。
             Err(rquickjs::Error::WouldBlock) => Ok(()),
@@ -942,7 +966,11 @@ fn settle_promise<'js>(
 }
 
 /// 从全局对象或者模块命名空间里收集能力函数。
-fn collect_functions<'js>(ctx: &Ctx<'js>, namespace: Option<Object<'js>>) -> LoadedPlugin<'js> {
+fn collect_functions<'js>(
+    ctx: &Ctx<'js>,
+    namespace: Option<Object<'js>>,
+    mygo_loop: Option<MygoEventLoop<'js>>,
+) -> LoadedPlugin<'js> {
     let mut functions = Vec::new();
     for capability in ALL_CAPABILITIES {
         let name = capability_name(capability);
@@ -961,17 +989,22 @@ fn collect_functions<'js>(ctx: &Ctx<'js>, namespace: Option<Object<'js>>) -> Loa
             functions.push((capability, function));
         }
     }
-    LoadedPlugin { functions }
+    LoadedPlugin {
+        functions,
+        mygo_loop,
+    }
 }
 
 /// 调用一个能力函数，并把返回值收敛成 `serde_json::Value`。
+#[allow(clippy::too_many_arguments)]
 fn call_capability<'js>(
     ctx: &Ctx<'js>,
     plugin: &LoadedPlugin<'js>,
     capability: Capability,
     params_json: &str,
     manifest_id: &str,
-    timed_out: &AtomicBool,
+    deadline: Instant,
+    timed_out: &Arc<AtomicBool>,
 ) -> Result<serde_json::Value> {
     let name = capability_name(capability);
     let Some(function) = plugin.function(capability) else {
@@ -1002,7 +1035,14 @@ fn call_capability<'js>(
 
     // async 函数返回 Promise，同步函数直接返回值；两种都接受。
     let resolved = match raw.try_into_promise() {
-        Ok(promise) => finish_promise(ctx, &promise).map_err(|e| {
+        Ok(promise) => finish_promise(
+            ctx,
+            &promise,
+            deadline,
+            timed_out,
+            plugin.mygo_loop.as_ref(),
+        )
+        .map_err(|e| {
             caught_to_leki_error(
                 ctx,
                 manifest_id,

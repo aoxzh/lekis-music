@@ -76,6 +76,23 @@ class _PagedTrackListState extends ConsumerState<PagedTrackList> {
   bool _batchBusy = false;
   int _batchOpId = 0;
   Completer<void>? _pendingPageWait;
+  PagedList<TrackRowDto>? _sharedMetaList;
+  int _sharedMetaRevision = -1;
+  SharedTrackMetadata _sharedMeta = SharedTrackMetadata.empty;
+
+  SharedTrackMetadata _sharedMetadataFor(
+    PagedList<TrackRowDto> list,
+    bool deduplicate,
+  ) {
+    if (!deduplicate) return SharedTrackMetadata.empty;
+    if (identical(_sharedMetaList, list) &&
+        _sharedMetaRevision == list.revision) {
+      return _sharedMeta;
+    }
+    _sharedMetaList = list;
+    _sharedMetaRevision = list.revision;
+    return _sharedMeta = SharedTrackMetadata.detectFromPagedList(list);
+  }
 
   void _cancelPendingPageWait() {
     final wait = _pendingPageWait;
@@ -491,9 +508,7 @@ class _PagedTrackListState extends ConsumerState<PagedTrackList> {
     final deduplicate =
         widget.deduplicateSharedMetadata ??
         widget.playContext is PlayContextDto_Folder;
-    final shared = deduplicate
-        ? SharedTrackMetadata.detectFromPagedList(list)
-        : SharedTrackMetadata.empty;
+    final shared = _sharedMetadataFor(list, deduplicate);
     final offsets = widget.indexOffsets;
     final showIndex =
         offsets != null && offsets.length >= 2 && list.itemCount >= 15;
@@ -538,6 +553,7 @@ class _PagedTrackListState extends ConsumerState<PagedTrackList> {
       child: LekisShimmer(
         child: CustomScrollView(
           controller: _controller,
+          scrollCacheExtent: const ScrollCacheExtent.pixels(300),
           slivers: [
             if (widget.header != null) SliverToBoxAdapter(child: widget.header),
             rows,

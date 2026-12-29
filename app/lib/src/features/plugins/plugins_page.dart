@@ -543,7 +543,7 @@ class _PluginsPageState extends ConsumerState<PluginsPage> {
         SettingsTile(
           icon: Icons.error_outline_rounded,
           title: errorLabel ?? PluginStrings.catalogFailed,
-          subtitle: Text(error.toString()),
+          subtitle: Text(describeCoreError(error)),
           trailing: IconButton(
             tooltip: PluginStrings.retry,
             icon: const Icon(Icons.refresh_rounded),

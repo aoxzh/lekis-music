@@ -170,7 +170,9 @@ class _LekisMarqueeTextState extends State<LekisMarqueeText>
     final baseStyle = DefaultTextStyle.of(context).style.merge(widget.style);
     final textDirection = Directionality.of(context);
     final textScaler = MediaQuery.textScalerOf(context);
-    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    final reduceMotion =
+        MediaQuery.disableAnimationsOf(context) ||
+        MediaQuery.reduceMotionOf(context);
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -220,70 +222,75 @@ class _LekisMarqueeTextState extends State<LekisMarqueeText>
         return Semantics(
           label: widget.text,
           excludeSemantics: true,
-          child: SizedBox(
-            width: maxWidth,
-            height: textHeight,
-            child: AnimatedBuilder(
-              animation: _controller,
-              builder: (context, child) {
-                final offset = _controller.value * cycleDistance;
-                final hasLeadingFade = offset > 0.5;
-                final leftStop = hasLeadingFade ? fadeFraction : 0.0;
-                final rightStop = (1.0 - fadeFraction).clamp(leftStop, 1.0);
-                final dx = isRtl ? offset : -offset;
-                final wrapDx = isRtl
-                    ? offset - cycleDistance
-                    : cycleDistance - offset;
+          child: RepaintBoundary(
+            child: SizedBox(
+              width: maxWidth,
+              height: textHeight,
+              child: AnimatedBuilder(
+                animation: _controller,
+                builder: (context, child) {
+                  final offset = _controller.value * cycleDistance;
+                  final hasLeadingFade = offset > 0.5;
+                  final leftStop = hasLeadingFade ? fadeFraction : 0.0;
+                  final rightStop = (1.0 - fadeFraction).clamp(leftStop, 1.0);
+                  final dx = isRtl ? offset : -offset;
+                  final wrapDx = isRtl
+                      ? offset - cycleDistance
+                      : cycleDistance - offset;
 
-                return ShaderMask(
-                  blendMode: BlendMode.dstIn,
-                  shaderCallback: (bounds) => LinearGradient(
-                    colors: [
-                      if (hasLeadingFade) Colors.transparent else Colors.white,
-                      Colors.white,
-                      Colors.white,
-                      Colors.transparent,
-                    ],
-                    stops: [0.0, leftStop, rightStop, 1.0],
-                  ).createShader(bounds),
-                  child: ClipRect(
-                    child: Stack(
-                      clipBehavior: Clip.hardEdge,
-                      children: [
-                        Positioned(
-                          left: isRtl ? null : dx,
-                          right: isRtl ? -dx : null,
-                          top: 0,
-                          bottom: 0,
-                          child: Align(
-                            alignment: isRtl
-                                ? Alignment.centerRight
-                                : Alignment.centerLeft,
-                            child: child,
-                          ),
-                        ),
-                        if (offset > 0.5)
-                          Positioned.fill(
-                            child: CustomPaint(
-                              painter: _MarqueeWrapPainter(
-                                painter: painter,
-                                dx: isRtl
-                                    ? maxWidth - textWidth + wrapDx
-                                    : wrapDx,
-                              ),
+                  return ShaderMask(
+                    blendMode: BlendMode.dstIn,
+                    shaderCallback: (bounds) => LinearGradient(
+                      colors: [
+                        if (hasLeadingFade)
+                          Colors.transparent
+                        else
+                          Colors.white,
+                        Colors.white,
+                        Colors.white,
+                        Colors.transparent,
+                      ],
+                      stops: [0.0, leftStop, rightStop, 1.0],
+                    ).createShader(bounds),
+                    child: ClipRect(
+                      child: Stack(
+                        clipBehavior: Clip.hardEdge,
+                        children: [
+                          Positioned(
+                            left: isRtl ? null : dx,
+                            right: isRtl ? -dx : null,
+                            top: 0,
+                            bottom: 0,
+                            child: Align(
+                              alignment: isRtl
+                                  ? Alignment.centerRight
+                                  : Alignment.centerLeft,
+                              child: child,
                             ),
                           ),
-                      ],
+                          if (offset > 0.5)
+                            Positioned.fill(
+                              child: CustomPaint(
+                                painter: _MarqueeWrapPainter(
+                                  painter: painter,
+                                  dx: isRtl
+                                      ? maxWidth - textWidth + wrapDx
+                                      : wrapDx,
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
                     ),
-                  ),
-                );
-              },
-              child: Text(
-                widget.text,
-                maxLines: 1,
-                softWrap: false,
-                overflow: TextOverflow.visible,
-                style: baseStyle,
+                  );
+                },
+                child: Text(
+                  widget.text,
+                  maxLines: 1,
+                  softWrap: false,
+                  overflow: TextOverflow.visible,
+                  style: baseStyle,
+                ),
               ),
             ),
           ),

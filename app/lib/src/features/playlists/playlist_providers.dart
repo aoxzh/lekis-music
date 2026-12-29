@@ -16,14 +16,14 @@ const int _pageSize = 500;
 
 /// 歌单列表 / 详情 / 条目缓存。
 void _watchPlaylistChange(Ref ref, {bool userState = false}) {
-  ref.listen<AsyncValue<CoreEventDto>>(coreEventsProvider, (_, next) {
-    final event = next.value;
-    if (event is! CoreEventDto_LibraryChanged) return;
-    if (event.scope == LibraryScopeDto.playlists ||
-        (userState && event.scope == LibraryScopeDto.userState)) {
-      ref.invalidateSelf();
-    }
+  ref.listen<int>(playlistsRevisionProvider, (_, _) {
+    ref.invalidateSelf();
   });
+  if (userState) {
+    ref.listen<int>(userStateRevisionProvider, (_, _) {
+      ref.invalidateSelf();
+    });
+  }
 }
 
 /// 所有歌单（普通 + 智能），按名称排序。

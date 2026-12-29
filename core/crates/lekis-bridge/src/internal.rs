@@ -19,6 +19,10 @@ impl lekis_core::EventListener for SinkListener {
     fn on_event(&self, event: lekis_types::CoreEvent) {
         let _ = self.0.add(event.into());
     }
+
+    fn try_on_event(&self, event: lekis_types::CoreEvent) -> bool {
+        self.0.add(event.into()).is_ok()
+    }
 }
 
 pub(crate) struct SinkConnectListener(pub(crate) StreamSink<ConnectEventDto>);
@@ -26,5 +30,9 @@ pub(crate) struct SinkConnectListener(pub(crate) StreamSink<ConnectEventDto>);
 impl lekis_core::connect::ConnectListener for SinkConnectListener {
     fn on_connect_event(&self, event: lekis_core::connect::ConnectEvent) {
         let _ = self.0.add(event.into());
+    }
+
+    fn try_on_connect_event(&self, event: lekis_core::connect::ConnectEvent) -> bool {
+        self.0.add(event.into()).is_ok()
     }
 }

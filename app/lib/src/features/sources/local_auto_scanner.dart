@@ -547,12 +547,13 @@ Future<LocalAutoScanResult> runInteractiveLocalAutoScan(
   BuildContext context,
   WidgetRef ref,
 ) async {
+  final container = ProviderScope.containerOf(context, listen: false);
   try {
     final result = await _runLocalAutoScan(
       interactive: true,
-      onSourcesChanged: () => ref.invalidate(sourcesProvider),
+      onSourcesChanged: () => container.invalidate(sourcesProvider),
       onMarkScanStarting: (id) =>
-          ref.read(sourceRuntimeProvider.notifier).markScanStarting(id),
+          container.read(sourceRuntimeProvider.notifier).markScanStarting(id),
     );
     if (!context.mounted) return result;
     final l10n = context.l10n;

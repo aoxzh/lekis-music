@@ -35,7 +35,15 @@ pub const NATIVE_OPUS_DECODE_SUPPORTED: bool = true;
 use crate::vfs_access;
 use crate::{MediaLocation, MediaSource};
 use lekis_types::{ErrorCode, LekisError, Result};
+use std::time::Duration;
 use tokio::runtime::Handle;
+
+/// VFS `stat` 元数据探测超时，防止 SMB/NFS 断网或休眠时永久卡死解码线程。
+const VFS_STAT_TIMEOUT: Duration = Duration::from_secs(10);
+
+/// 魔数探测时最多连续跳过的 ID3v2 标签数及总字节上限（64 MiB）。
+const MAX_ID3V2_TAGS_TO_SKIP: usize = 8;
+const MAX_ID3V2_TOTAL_SKIP_BYTES: u64 = 64 * 1024 * 1024;
 
 /// 解码输出的音频格式。引擎内部统一用 f32 交错样本。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -142,9 +150,11 @@ pub fn open_decoder(media: &MediaSource, handle: &Handle) -> Result<Box<dyn Deco
                 return Err(LekisError::invalid(format!("invalid vfs path: {path}")));
             };
             let ext = vfs_path.extension().map(|e| e.to_ascii_lowercase());
-            let len = match handle.block_on(vfs.stat(&vfs_path)) {
-                Ok(meta) => Some(meta.size),
-                Err(e) => {
+            let len = match handle
+                .block_on(tokio::time::timeout(VFS_STAT_TIMEOUT, vfs.stat(&vfs_path)))
+            {
+                Ok(Ok(meta)) => Some(meta.size),
+                Ok(Err(e)) => {
                     tracing::debug!(
                         target: "playback::decode",
                         source = %source_id,
@@ -154,6 +164,12 @@ pub fn open_decoder(media: &MediaSource, handle: &Handle) -> Result<Box<dyn Deco
                     );
                     None
                 }
+                Err(_) => {
+                    return Err(LekisError::new(
+                        ErrorCode::Network,
+                        format!("vfs stat timed out after {VFS_STAT_TIMEOUT:?} for {path}"),
+                    ));
+                }
             };
             let source = VfsMediaSource::new(vfs, vfs_path, len, handle.clone());
             // NAS / 远端 VFS：不预构建完整 seek 索引，避免开播扫描整轨。
@@ -161,7 +177,8 @@ pub fn open_decoder(media: &MediaSource, handle: &Handle) -> Result<Box<dyn Deco
         }
         MediaLocation::Url { url, headers } => {
             let ext = extension_of_url(url);
-            let source = HttpRangeSource::new(url.clone(), headers.clone())?;
+            let source =
+                HttpRangeSource::new_with_handle(url.clone(), headers.clone(), handle.clone())?;
             let mime = source.content_type().map(str::to_owned);
             let safe_url = url.split(['?', '#']).next().unwrap_or(url);
             tracing::debug!(
@@ -200,14 +217,27 @@ fn open_for_source_with_options(
         Some("dsf" | "dff") => return Ok(Box::new(DsdAudioDecoder::open(source)?)),
         _ => {}
     }
-    // 无扩展名（如服务器流地址）时，如果可 seek，按前 4 字节魔数探测 APE / TTA / DSD。
+    if let Some(m) = mime.map(|m| m.split(';').next().unwrap_or(m).trim().to_ascii_lowercase()) {
+        match m.as_str() {
+            "audio/x-ape" | "audio/ape" | "audio/x-monkeys-audio" => {
+                return Ok(Box::new(ApeAudioDecoder::open(source)?));
+            }
+            "audio/x-tta" | "audio/tta" => {
+                return Ok(Box::new(TtaAudioDecoder::open(source)?));
+            }
+            "audio/x-dsf" | "audio/dsf" | "audio/x-dff" | "audio/dff" | "audio/x-dsd"
+            | "audio/dsd" => {
+                return Ok(Box::new(DsdAudioDecoder::open(source)?));
+            }
+            _ => {}
+        }
+    }
+    // 无扩展名（如服务器流地址或 .bin 流缓存）时，如果可 seek，跳过前导 ID3v2 标签后
+    // 按 4 字节魔数探测 APE（`MAC ` / `MACF`）/ TTA / DSD，再倒回偏移 0。
     if source.is_seekable() {
-        let mut magic = [0u8; 4];
-        let peeked = source.read_exact(&mut magic).is_ok();
-        let _ = source.seek(std::io::SeekFrom::Start(0));
-        if peeked {
+        if let Some(magic) = peek_magic_skipping_id3v2(&mut *source) {
             match &magic {
-                b"MAC " => return Ok(Box::new(ApeAudioDecoder::open(source)?)),
+                b"MAC " | b"MACF" => return Ok(Box::new(ApeAudioDecoder::open(source)?)),
                 b"TTA1" => return Ok(Box::new(TtaAudioDecoder::open(source)?)),
                 b"DSD " | b"FRM8" => return Ok(Box::new(DsdAudioDecoder::open(source)?)),
                 _ => {}
@@ -224,6 +254,61 @@ fn open_for_source_with_options(
         effective_mime,
         prebuild_seek_index,
     )?))
+}
+
+/// 跳过前导 ID3v2 synchsafe 标签并读取 4 字节容器魔数，最后总是将流倒回字节 0。
+fn peek_magic_skipping_id3v2<R: std::io::Read + std::io::Seek + ?Sized>(
+    source: &mut R,
+) -> Option<[u8; 4]> {
+    let mut offset = 0u64;
+    let mut result = None;
+
+    for _ in 0..=MAX_ID3V2_TAGS_TO_SKIP {
+        if source.seek(std::io::SeekFrom::Start(offset)).is_err() {
+            break;
+        }
+        let mut hdr = [0u8; 10];
+        let mut filled = 0usize;
+        while filled < hdr.len() {
+            match source.read(&mut hdr[filled..]) {
+                Ok(0) => break,
+                Ok(n) => filled += n,
+                Err(_) => {
+                    filled = 0;
+                    break;
+                }
+            }
+        }
+        if filled < 4 {
+            break;
+        }
+        if filled == 10
+            && &hdr[0..3] == b"ID3"
+            && hdr[3] != 0xFF
+            && hdr[4] != 0xFF
+            && hdr[6..10].iter().all(|&b| b & 0x80 == 0)
+        {
+            let body_size = (u64::from(hdr[6]) << 21)
+                | (u64::from(hdr[7]) << 14)
+                | (u64::from(hdr[8]) << 7)
+                | u64::from(hdr[9]);
+            let footer = if (hdr[5] & 0x10) != 0 { 10u64 } else { 0u64 };
+            let next_offset = offset
+                .saturating_add(10)
+                .saturating_add(body_size)
+                .saturating_add(footer);
+            if next_offset > MAX_ID3V2_TOTAL_SKIP_BYTES {
+                break;
+            }
+            offset = next_offset;
+            continue;
+        }
+        result = Some([hdr[0], hdr[1], hdr[2], hdr[3]]);
+        break;
+    }
+
+    let _ = source.seek(std::io::SeekFrom::Start(0));
+    result
 }
 
 /// 从路径里取小写扩展名（symphonia 用它猜容器格式）。
@@ -265,5 +350,48 @@ mod tests {
         );
         assert_eq!(extension_of_url("https://host/radio/stream"), None);
         assert_eq!(extension_of_url("https://host/a.b/c"), None);
+    }
+
+    fn id3v2_tag(body_len: usize, with_footer: bool) -> Vec<u8> {
+        let mut tag = Vec::with_capacity(10 + body_len + if with_footer { 10 } else { 0 });
+        tag.extend_from_slice(b"ID3");
+        tag.push(4); // ID3v2.4
+        tag.push(0);
+        tag.push(if with_footer { 0x10 } else { 0x00 });
+        let n = body_len as u32;
+        tag.push(((n >> 21) & 0x7f) as u8);
+        tag.push(((n >> 14) & 0x7f) as u8);
+        tag.push(((n >> 7) & 0x7f) as u8);
+        tag.push((n & 0x7f) as u8);
+        tag.resize(10 + body_len, 0xAA);
+        if with_footer {
+            tag.extend_from_slice(b"3DI\x04\x00\x10\x00\x00\x00\x00");
+        }
+        tag
+    }
+
+    #[test]
+    fn magic_sniff_skips_id3v2_and_detects_macf_and_tta1() {
+        use std::io::{Cursor, Seek};
+
+        // Raw MACF (APE)
+        let mut c = Cursor::new(b"MACFrest".to_vec());
+        assert_eq!(peek_magic_skipping_id3v2(&mut c), Some(*b"MACF"));
+        assert_eq!(c.stream_position().unwrap(), 0);
+
+        // ID3v2-prefixed TTA1
+        let mut data = id3v2_tag(32, false);
+        data.extend_from_slice(b"TTA1payload");
+        let mut c = Cursor::new(data);
+        assert_eq!(peek_magic_skipping_id3v2(&mut c), Some(*b"TTA1"));
+        assert_eq!(c.stream_position().unwrap(), 0);
+
+        // Stacked ID3v2 (with footer) + MACF
+        let mut stacked = id3v2_tag(16, true);
+        stacked.extend_from_slice(&id3v2_tag(8, false));
+        stacked.extend_from_slice(b"MACFdata");
+        let mut c = Cursor::new(stacked);
+        assert_eq!(peek_magic_skipping_id3v2(&mut c), Some(*b"MACF"));
+        assert_eq!(c.stream_position().unwrap(), 0);
     }
 }

@@ -2948,7 +2948,7 @@ class AppLocalizationsJa extends AppLocalizations {
   }
 
   @override
-  String get sourcesSyncNow => '今すぐ同期';
+  String get sourcesSyncNow => '状態を同期';
 
   @override
   String sourcesSyncDone(int pushed, int pulled, int applied) {
@@ -8352,4 +8352,45 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get settingsFontScalePreviewSubtitle => 'Lekis · 夜航セレクション';
+
+  @override
+  String get sourcesSyncTooltip =>
+      'お気に入り・プレイリスト・再生履歴をデバイス間で同期（音楽ファイルの更新は「再スキャン」を使用）';
+
+  @override
+  String get sourcesNotFound => 'このソースは利用できません';
+
+  @override
+  String syncReportReadOnlyPulled(int pulled, int applied) {
+    return '読み取り専用共有（送信スキップ）：受信 $pulled 件 · 適用 $applied 件';
+  }
+
+  @override
+  String syncReportReadOnlyPulledPending(int pulled, int applied, int pending) {
+    return '読み取り専用共有（送信スキップ・未送信 $pending 件）：受信 $pulled 件 · 適用 $applied 件';
+  }
+
+  @override
+  String syncReportReadOnlyNoRemoteLogs(int pending) {
+    return '読み取り専用共有：送信スキップ（未送信 $pending 件）・他デバイスの同期ログが見つかりません';
+  }
+
+  @override
+  String get syncReportReadOnlyNoRemoteLogsClean =>
+      '読み取り専用共有：送信スキップ・他デバイスの同期ログが見つかりません';
+
+  @override
+  String syncReportReadOnlyUpToDate(int pending) {
+    return '読み取り専用共有：送信スキップ（未送信 $pending 件）・最新です';
+  }
+
+  @override
+  String get syncReportReadOnlyUpToDateClean => '読み取り専用共有：送信スキップ・最新です';
+
+  @override
+  String get syncReportNoRemoteLogs =>
+      'この共有に他デバイスの同期ログがありません（音楽ファイルの更新は「再スキャン」を使用してください）';
+
+  @override
+  String get syncReportUpToDate => '最新です（新しい変更はありません）';
 }

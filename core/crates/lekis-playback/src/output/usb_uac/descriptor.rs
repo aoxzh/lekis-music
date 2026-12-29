@@ -14,6 +14,7 @@
 use crate::decode::{NativeSampleFormat, PcmFormat};
 use crate::output::bitperfect::NativePacking;
 
+const DT_CONFIGURATION: u8 = 0x02;
 const DT_INTERFACE: u8 = 0x04;
 const DT_ENDPOINT: u8 = 0x05;
 const DT_CS_INTERFACE: u8 = 0x24;
@@ -420,11 +421,12 @@ pub fn parse_uac2_rate_range(buf: &[u8]) -> Option<UacRates> {
     None
 }
 
-/// 从原始 USB 描述符字节流（`UsbDeviceConnection.rawDescriptors`）解析全部 PCM 输出流。
+/// 从原始 USB 描述符字节流（`UsbDeviceConnection.rawDescriptors`）解析活动配置的全部 PCM 输出流。
 pub fn parse_output_streams(blob: &[u8]) -> Vec<UacOutputStream> {
     let mut streams = Vec::new();
     let mut current: Option<AcFunction> = None;
     let mut pending: Option<PendingAlt> = None;
+    let mut seen_config = false;
 
     let mut pos = 0usize;
     while pos + 2 <= blob.len() {
@@ -436,6 +438,14 @@ pub fn parse_output_streams(blob: &[u8]) -> Vec<UacOutputStream> {
         pos += len;
         let dtype = d[1];
         match dtype {
+            DT_CONFIGURATION => {
+                if seen_config {
+                    // 多配置 USB DAC（如同时暴露 UAC1 与 UAC2 配置）：仅解析第一个活动配置，
+                    // 避免将非活动配置的接口混入并覆盖活动配置的 `AcFunction`。
+                    break;
+                }
+                seen_config = true;
+            }
             DT_INTERFACE => {
                 if let Some(alt) = pending.take() {
                     if let Some(ac) = current.as_ref() {
@@ -1339,5 +1349,75 @@ mod tests {
         assert_eq!(packet_interval_us(BusSpeed::High, 4), Some(1_000));
         assert_eq!(packet_interval_us(BusSpeed::Low, 1), None);
         assert_eq!(packet_interval_us(BusSpeed::High, 0), None);
+    }
+
+    #[test]
+    fn stops_parsing_at_second_configuration_descriptor() {
+        let mut blob = Vec::new();
+        // Config 1 header (9 bytes): active UAC2 config
+        push_desc(
+            &mut blob,
+            &[DT_CONFIGURATION, 0x00, 0x00, 2, 1, 0, 0x80, 50],
+        );
+        blob.extend_from_slice(&build_uac2_dongle_blob());
+        // Config 2 header (9 bytes): inactive fallback UAC1 config that must NOT be mixed in
+        push_desc(
+            &mut blob,
+            &[DT_CONFIGURATION, 0x00, 0x00, 2, 2, 0, 0x80, 50],
+        );
+        push_desc(
+            &mut blob,
+            &[
+                DT_INTERFACE,
+                0,
+                0,
+                0,
+                CLASS_AUDIO,
+                SUBCLASS_AUDIOCONTROL,
+                0x00,
+                0,
+            ],
+        );
+        push_desc(
+            &mut blob,
+            &[
+                DT_INTERFACE,
+                1,
+                1,
+                1,
+                CLASS_AUDIO,
+                SUBCLASS_AUDIOSTREAMING,
+                0x00,
+                0,
+            ],
+        );
+        push_desc(
+            &mut blob,
+            &[DT_CS_INTERFACE, AS_GENERAL, 0x01, 0x01, 0x01, 0x00],
+        );
+        push_desc(
+            &mut blob,
+            &[
+                DT_CS_INTERFACE,
+                AS_FORMAT_TYPE,
+                FORMAT_TYPE_I,
+                2,
+                2,
+                16,
+                1,
+                0x80,
+                0xBB,
+                0x00,
+            ],
+        );
+        push_desc(&mut blob, &[DT_ENDPOINT, 0x01, 0x09, 0xC0, 0x00, 1]);
+
+        let streams = parse_output_streams(&blob);
+        assert_eq!(
+            streams.len(),
+            2,
+            "must ignore inactive 2nd USB configuration"
+        );
+        assert!(streams.iter().all(|s| s.version == UacVersion::Uac2));
     }
 }

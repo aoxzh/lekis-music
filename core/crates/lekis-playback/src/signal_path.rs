@@ -191,10 +191,19 @@ pub(crate) fn build_signal_path(
         _ => false,
     };
 
-    let is_bit_perfect = session.active
+    let is_dsd = session
+        .source_props
+        .as_ref()
+        .is_some_and(|p| p.codec == Codec::Dsd);
+
+    let dsp_bypassed = session.active
         && session.is_bit_perfect
         && session.output_mode == OutputMode::Exclusive
         && !resampler_active;
+
+    // DSD 只有在 DoP（DSD over PCM）独占直出时才算严格比特完美；
+    // 若走 32× FIR 抽取为 PCM，即使独占输出绕过了 EQ/限幅器，也不标成比特完美。
+    let is_bit_perfect = dsp_bypassed && (!is_dsd || session.is_dop);
 
     let output_sample_rate = if session.active {
         session.device_format.map(|f| f.sample_rate)
@@ -202,7 +211,7 @@ pub(crate) fn build_signal_path(
         None
     };
 
-    if is_bit_perfect {
+    if dsp_bypassed {
         SignalPathInfo {
             source_codec,
             source_sample_rate,
@@ -210,7 +219,7 @@ pub(crate) fn build_signal_path(
             source_channels,
             source_bitrate_kbps,
             is_dop: session.is_dop,
-            is_bit_perfect: true,
+            is_bit_perfect,
             resampler_active: false,
             output_sample_rate,
             output_backend: session.output_backend.clone(),
@@ -420,5 +429,47 @@ mod tests {
         assert_eq!(info.pitch_semitones, 0.0);
         assert!(!info.skip_silence);
         assert!(!info.limiter_active);
+    }
+
+    #[test]
+    fn build_signal_path_exclusive_dsd_to_pcm_bypasses_dsp_but_is_not_bit_perfect() {
+        let session = SessionSignalInfo {
+            active: true,
+            source_props: Some(sample_props(Codec::Dsd, 2_822_400, Some(1), 2, Some(5_645))),
+            content_format: Some(PcmFormat {
+                sample_rate: 88_200,
+                channels: 2,
+            }),
+            device_format: Some(PcmFormat {
+                sample_rate: 88_200,
+                channels: 2,
+            }),
+            is_dop: false,
+            is_bit_perfect: true,
+            output_backend: "WASAPI Exclusive".to_string(),
+            output_mode: OutputMode::Exclusive,
+            replaygain_db: Some(-3.0),
+        };
+        let eq = EqControl::new(EqSettings {
+            enabled: true,
+            preamp_db: 0.0,
+            bands_db: [2.0; 10],
+        });
+        let fx = DspFxControl::default();
+        let tempo = TempoControl::default();
+
+        let info = build_signal_path(&session, None, &eq, &fx, &tempo);
+        assert_eq!(info.source_codec.as_deref(), Some("DSD"));
+        assert_eq!(info.source_sample_rate, Some(2_822_400));
+        assert_eq!(info.source_bits_per_sample, Some(1));
+        assert_eq!(info.output_sample_rate, Some(88_200));
+        assert!(!info.is_dop);
+        assert!(
+            !info.is_bit_perfect,
+            "32x decimated DSD->PCM must not claim bit-perfect DSD"
+        );
+        assert!(!info.geq_active, "exclusive native pipeline still bypasses EQ");
+        assert!(!info.limiter_active);
+        assert_eq!(info.replaygain_db, None);
     }
 }

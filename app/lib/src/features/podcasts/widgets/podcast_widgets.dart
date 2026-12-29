@@ -1,5 +1,7 @@
 // 播客列表行和小部件：封面、节目行、单集行、格式化工具。
 
+import 'package:lekis/src/features/library/library_actions.dart'
+    show describeCoreError;
 import 'package:lekis/src/features/podcasts/podcast_providers.dart';
 import 'package:lekis/src/features/podcasts/podcast_strings.dart';
 import 'package:lekis/src/l10n/app_l10n.dart';
@@ -13,6 +15,8 @@ import 'package:lekis/src/theme/tokens.dart';
 import 'package:lekis/src/widgets/action_menu.dart';
 import 'package:lekis/src/widgets/lekis_badge.dart';
 import 'package:material_ui/material_ui.dart';
+
+final Set<int> _inFlightEpisodeDownloads = <int>{};
 
 /// 网络封面；没有地址或加载失败时显示占位。
 class PodcastArtwork extends StatelessWidget {
@@ -321,6 +325,7 @@ class PodcastEpisodeTile extends StatelessWidget {
             if (value == 'played') {
               onTogglePlayed();
             } else if (value == 'download') {
+              if (!_inFlightEpisodeDownloads.add(episode.id)) return;
               final messenger = ScaffoldMessenger.maybeOf(context);
               try {
                 final existing = await podcast_api.podcastEpisodeLocalPath(
@@ -330,32 +335,48 @@ class PodcastEpisodeTile extends StatelessWidget {
                   await podcast_api.podcastDeleteEpisodeDownload(
                     episodeId: episode.id,
                   );
-                  messenger?.showSnackBar(
-                    SnackBar(
-                      content: Text(L10n.arb.podcastOfflineEpisodeRemoved),
-                    ),
-                  );
+                  if (messenger != null && messenger.mounted) {
+                    messenger.showSnackBar(
+                      SnackBar(
+                        content: Text(L10n.arb.podcastOfflineEpisodeRemoved),
+                      ),
+                    );
+                  }
                 } else {
-                  messenger?.showSnackBar(
-                    SnackBar(content: Text(L10n.arb.podcastDownloadingEpisode)),
-                  );
+                  if (messenger != null && messenger.mounted) {
+                    messenger.showSnackBar(
+                      SnackBar(
+                        content: Text(L10n.arb.podcastDownloadingEpisode),
+                      ),
+                    );
+                  }
                   await podcast_api.podcastDownloadEpisode(
                     episodeId: episode.id,
                   );
-                  messenger?.showSnackBar(
+                  if (messenger != null && messenger.mounted) {
+                    messenger.showSnackBar(
+                      SnackBar(
+                        content: Text(
+                          L10n.arb.podcastEpisodeDownloadedForOfflinePlay,
+                        ),
+                      ),
+                    );
+                  }
+                }
+              } catch (e) {
+                if (messenger != null && messenger.mounted) {
+                  messenger.showSnackBar(
                     SnackBar(
                       content: Text(
-                        L10n.arb.podcastEpisodeDownloadedForOfflinePlay,
+                        L10n.arb.podcastEpisodeDownloadFailed(
+                          describeCoreError(e),
+                        ),
                       ),
                     ),
                   );
                 }
-              } catch (e) {
-                messenger?.showSnackBar(
-                  SnackBar(
-                    content: Text(L10n.arb.podcastEpisodeDownloadFailed(e)),
-                  ),
-                );
+              } finally {
+                _inFlightEpisodeDownloads.remove(episode.id);
               }
             }
           },

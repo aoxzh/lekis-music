@@ -77,7 +77,10 @@ enum TemplateLine {
     Translatable {
         index: usize,
         prefix: String,
-        text: String,
+        /// 原文展示文本（对 ELRC 保留原行内时间标签以便双语模式保留逐字效果，对 TTML 为提取出的纯句文本）。
+        display_text: String,
+        /// 送给 LLM 翻译的纯净歌词文本（已剥离 TTML XML 标签与 ELRC `<mm:ss.xx>` 行内时间标签）。
+        clean_text: String,
     },
 }
 
@@ -89,9 +92,33 @@ pub struct LrcTemplate {
 }
 
 impl LrcTemplate {
-    /// 从原始 LRC 或纯文本解析模板，提取所有可翻译行并保留前导时间戳与元数据标签。
+    /// 从原始 LRC、逐字 ELRC、TTML XML 或纯文本解析模板，提取纯净可翻译歌词并保留时间戳。
     pub fn parse(raw: &str) -> Self {
-        let normalized = raw.replace("\r\n", "\n").replace('\r', "\n");
+        let stripped_bom = raw.trim_start_matches('\u{feff}');
+        let normalized = stripped_bom.replace("\r\n", "\n").replace('\r', "\n");
+        let head = normalized.trim_start();
+        if head.starts_with("<?xml") || head.starts_with("<tt") {
+            let cues = parse_ttml_cues(&normalized);
+            if !cues.is_empty() {
+                let mut lines = Vec::with_capacity(cues.len());
+                let mut translatable = Vec::with_capacity(cues.len());
+                for (prefix, text) in cues {
+                    let index = translatable.len() + 1;
+                    translatable.push(text.clone());
+                    lines.push(TemplateLine::Translatable {
+                        index,
+                        prefix,
+                        display_text: text.clone(),
+                        clean_text: text,
+                    });
+                }
+                return Self {
+                    lines,
+                    translatable,
+                };
+            }
+        }
+
         let mut lines = Vec::new();
         let mut translatable = Vec::new();
 
@@ -107,12 +134,19 @@ impl LrcTemplate {
                 lines.push(TemplateLine::Passthrough(line.to_string()));
                 continue;
             }
+            // 对增强型 LRC（ELRC），剥离行内 `<mm:ss.xx>` / `<mm:ss.xxx>` 逐字时间标签后再送给 LLM。
+            let clean = strip_inline_elrc_tags(body_trimmed);
+            if clean.is_empty() {
+                lines.push(TemplateLine::Passthrough(line.to_string()));
+                continue;
+            }
             let index = translatable.len() + 1;
-            translatable.push(body_trimmed.to_string());
+            translatable.push(clean.clone());
             lines.push(TemplateLine::Translatable {
                 index,
                 prefix: prefix.to_string(),
-                text: body_trimmed.to_string(),
+                display_text: body_trimmed.to_string(),
+                clean_text: clean,
             });
         }
         Self {
@@ -171,7 +205,8 @@ impl LrcTemplate {
                 TemplateLine::Translatable {
                     index,
                     prefix,
-                    text,
+                    display_text,
+                    clean_text,
                 } => {
                     let translated = parsed
                         .get(index)
@@ -180,16 +215,16 @@ impl LrcTemplate {
                     if let Some(tr) = translated {
                         aligned += 1;
                         if bilingual {
-                            out.push(format!("{prefix}{text}"));
+                            out.push(format!("{prefix}{display_text}"));
                             // 若译文与原文完全一致，避免在界面上重复显示两行相同文字。
-                            if !tr.eq_ignore_ascii_case(text) {
+                            if !tr.eq_ignore_ascii_case(clean_text) {
                                 out.push(format!("{prefix}{tr}"));
                             }
                         } else {
                             out.push(format!("{prefix}{tr}"));
                         }
                     } else {
-                        out.push(format!("{prefix}{text}"));
+                        out.push(format!("{prefix}{display_text}"));
                     }
                 }
             }
@@ -225,6 +260,217 @@ fn split_leading_timestamps(line: &str) -> (&str, &str) {
         pos += rel_end + 2;
     }
     (&line[..pos], &line[pos..])
+}
+
+/// 剥离增强型 LRC 中的行内 `<mm:ss.xx>` / `<mm:ss.xxx>` 逐字时间标签，保留真实歌词文本。
+fn strip_inline_elrc_tags(body: &str) -> String {
+    let mut out = String::with_capacity(body.len());
+    let mut rest = body;
+    while let Some(open) = rest.find('<') {
+        out.push_str(&rest[..open]);
+        let after = &rest[open + 1..];
+        if let Some(close) = after.find('>') {
+            let candidate = &after[..close];
+            if is_lrc_timestamp(candidate) {
+                rest = &after[close + 1..];
+                continue;
+            }
+        }
+        out.push('<');
+        rest = after;
+    }
+    out.push_str(rest);
+    out.trim().to_string()
+}
+
+/// 从 TTML XML 提取 `<p begin="...">...</p>` 歌词句，忽略内嵌翻译/罗马音 `<span>` 与所有 XML 标签。
+fn parse_ttml_cues(xml: &str) -> Vec<(String, String)> {
+    let mut cues = Vec::new();
+    let mut cursor = 0usize;
+    while let Some(rel_open) = xml[cursor..].find("<p") {
+        let p_start = cursor + rel_open;
+        let next_byte = xml.as_bytes().get(p_start + 2).copied();
+        if !matches!(next_byte, Some(b' ' | b'\t' | b'\n' | b'\r' | b'>' | b'/')) {
+            cursor = p_start + 2;
+            continue;
+        }
+        let Some(rel_tag_end) = xml[p_start..].find('>') else {
+            break;
+        };
+        let open_tag_end = p_start + rel_tag_end;
+        let open_tag = &xml[p_start..=open_tag_end];
+        if open_tag.ends_with("/>") {
+            cursor = open_tag_end + 1;
+            continue;
+        }
+        let Some(rel_close) = xml[open_tag_end + 1..].find("</p>") else {
+            break;
+        };
+        let inner = &xml[open_tag_end + 1..open_tag_end + 1 + rel_close];
+        cursor = open_tag_end + 1 + rel_close + 4;
+
+        let prefix = extract_xml_attr(open_tag, "begin")
+            .and_then(|v| parse_ttml_time_ms(&v))
+            .map(format_lrc_timestamp)
+            .unwrap_or_default();
+        let text = extract_ttml_p_text(inner);
+        if !text.is_empty() {
+            cues.push((prefix, text));
+        }
+    }
+    cues
+}
+
+fn extract_xml_attr(tag: &str, attr_name: &str) -> Option<String> {
+    let bytes = tag.as_bytes();
+    let mut idx = 0usize;
+    while let Some(rel) = tag[idx..].find(attr_name) {
+        let pos = idx + rel;
+        let before_ok = pos == 0 || bytes[pos - 1].is_ascii_whitespace() || bytes[pos - 1] == b':';
+        let after_pos = pos + attr_name.len();
+        idx = after_pos;
+        if !before_ok {
+            continue;
+        }
+        let after = tag[after_pos..].trim_start();
+        let Some(after) = after.strip_prefix('=') else {
+            continue;
+        };
+        let after = after.trim_start();
+        let quote = after.chars().next()?;
+        if quote != '"' && quote != '\'' {
+            continue;
+        }
+        let rest = &after[1..];
+        let end = rest.find(quote)?;
+        return Some(unescape_xml_entities(&rest[..end]));
+    }
+    None
+}
+
+fn extract_ttml_p_text(inner: &str) -> String {
+    let mut out = String::with_capacity(inner.len());
+    let mut skip_depth = 0usize;
+    let mut cursor = 0usize;
+    while cursor < inner.len() {
+        let Some(rel_lt) = inner[cursor..].find('<') else {
+            if skip_depth == 0 {
+                out.push_str(&unescape_xml_entities(&inner[cursor..]));
+            }
+            break;
+        };
+        let lt = cursor + rel_lt;
+        if skip_depth == 0 && lt > cursor {
+            out.push_str(&unescape_xml_entities(&inner[cursor..lt]));
+        }
+        let Some(rel_gt) = inner[lt..].find('>') else {
+            break;
+        };
+        let gt = lt + rel_gt;
+        let tag = &inner[lt..=gt];
+        cursor = gt + 1;
+
+        let trimmed = tag[1..tag.len() - 1].trim();
+        if let Some(rest) = trimmed.strip_prefix('/') {
+            let name = rest.split_whitespace().next().unwrap_or("");
+            if skip_depth > 0 && name.eq_ignore_ascii_case("span") {
+                skip_depth -= 1;
+            }
+            continue;
+        }
+        let self_closing = trimmed.ends_with('/');
+        let name = trimmed
+            .trim_end_matches('/')
+            .split_whitespace()
+            .next()
+            .unwrap_or("");
+        if name.eq_ignore_ascii_case("br") {
+            if skip_depth == 0 {
+                out.push(' ');
+            }
+            continue;
+        }
+        if name.eq_ignore_ascii_case("span") && !self_closing {
+            let role = extract_xml_attr(tag, "role").unwrap_or_default();
+            let is_auxiliary =
+                role.eq_ignore_ascii_case("x-translation") || role.eq_ignore_ascii_case("x-roman");
+            if skip_depth > 0 || is_auxiliary {
+                skip_depth += 1;
+            }
+        }
+    }
+    out.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+fn parse_ttml_time_ms(raw: &str) -> Option<u64> {
+    let s = raw.trim();
+    if let Some(ms) = s.strip_suffix("ms") {
+        let v: f64 = ms.trim().parse().ok()?;
+        return (v.is_finite() && v >= 0.0).then_some(v.round() as u64);
+    }
+    if let Some(secs) = s.strip_suffix('s') {
+        let v: f64 = secs.trim().parse().ok()?;
+        return (v.is_finite() && v >= 0.0).then_some((v * 1000.0).round() as u64);
+    }
+    let parts: Vec<&str> = s.split(':').collect();
+    if parts.is_empty() || parts.len() > 3 {
+        return None;
+    }
+    let mut total_secs = 0f64;
+    for part in parts {
+        let v: f64 = part.trim().parse().ok()?;
+        if !v.is_finite() || v < 0.0 {
+            return None;
+        }
+        total_secs = total_secs * 60.0 + v;
+    }
+    (total_secs.is_finite() && total_secs >= 0.0).then_some((total_secs * 1000.0).round() as u64)
+}
+
+fn format_lrc_timestamp(ms: u64) -> String {
+    let mins = ms / 60_000;
+    let secs = (ms / 1_000) % 60;
+    let centis = (ms % 1_000) / 10;
+    format!("[{mins:02}:{secs:02}.{centis:02}]")
+}
+
+fn unescape_xml_entities(input: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    let mut rest = input;
+    while let Some(amp) = rest.find('&') {
+        out.push_str(&rest[..amp]);
+        let after = &rest[amp + 1..];
+        if let Some(semi) = after.find(';') {
+            let entity = &after[..semi];
+            let decoded = match entity {
+                "amp" => Some('&'),
+                "lt" => Some('<'),
+                "gt" => Some('>'),
+                "quot" => Some('"'),
+                "apos" => Some('\''),
+                "nbsp" => Some(' '),
+                s if s.starts_with('#') => {
+                    let num = &s[1..];
+                    let code = if let Some(hex) = num.strip_prefix(['x', 'X']) {
+                        u32::from_str_radix(hex, 16).ok()
+                    } else {
+                        num.parse::<u32>().ok()
+                    };
+                    code.and_then(char::from_u32)
+                }
+                _ => None,
+            };
+            if let Some(ch) = decoded {
+                out.push(ch);
+                rest = &after[semi + 1..];
+                continue;
+            }
+        }
+        out.push('&');
+        rest = after;
+    }
+    out.push_str(rest);
+    out
 }
 
 fn is_lrc_timestamp(tag: &str) -> bool {
@@ -846,5 +1092,44 @@ mod tests {
         assert_eq!(m.id, DEFAULT_HYMT_MODEL_ID);
         assert_eq!(m.license, "Apache-2.0");
         assert!(m.sha256.as_deref().is_some_and(|s| s.len() == 64));
+    }
+
+    #[test]
+    fn lrc_template_extracts_clean_ttml_cues_and_strips_elrc_inline_tags() {
+        let ttml = "\u{feff}<?xml version=\"1.0\" encoding=\"UTF-8\"?>\
+            <tt xmlns=\"http://www.w3.org/ns/ttml\" xmlns:ttm=\"http://www.w3.org/ns/ttml#metadata\">\
+            <body><div>\
+            <p begin=\"00:01.250\" end=\"00:04.000\"><span>Hello</span> <span>world &amp; sky</span><span ttm:role=\"x-translation\">Old Trans</span></p>\
+            <p begin=\"5.5s\" end=\"8.0s\">Second line</p>\
+            </div></body></tt>";
+        let tpl = LrcTemplate::parse(ttml);
+        assert_eq!(tpl.translatable_count(), 2);
+        let (_, prompt) = tpl.build_prompt("zh-CN", None, None);
+        assert!(prompt.contains("1| Hello world & sky"), "prompt={prompt}");
+        assert!(prompt.contains("2| Second line"), "prompt={prompt}");
+        assert!(!prompt.contains("<p"), "prompt must not leak TTML XML");
+        assert!(
+            !prompt.contains("Old Trans"),
+            "must skip existing x-translation span"
+        );
+        let (rendered, aligned) = tpl.render("1| 你好世界与天空\n2| 第二行", true);
+        assert_eq!(aligned, 2);
+        assert_eq!(
+            rendered,
+            "[00:01.25]Hello world & sky\n[00:01.25]你好世界与天空\n[00:05.50]Second line\n[00:05.50]第二行"
+        );
+
+        let elrc = "[00:01.45]<00:01.45>青<00:01.60>空\n[00:03.00]<00:03.00>风<00:03.20>吹";
+        let elrc_tpl = LrcTemplate::parse(elrc);
+        let (_, elrc_prompt) = elrc_tpl.build_prompt("en", None, None);
+        assert!(elrc_prompt.contains("1| 青空"), "prompt={elrc_prompt}");
+        assert!(elrc_prompt.contains("2| 风吹"), "prompt={elrc_prompt}");
+        assert!(!elrc_prompt.contains("<00:01.45>"));
+        let (elrc_out, elrc_aligned) = elrc_tpl.render("1| Blue sky\n2| Wind blows", true);
+        assert_eq!(elrc_aligned, 2);
+        assert_eq!(
+            elrc_out,
+            "[00:01.45]<00:01.45>青<00:01.60>空\n[00:01.45]Blue sky\n[00:03.00]<00:03.00>风<00:03.20>吹\n[00:03.00]Wind blows"
+        );
     }
 }

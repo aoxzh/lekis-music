@@ -319,12 +319,132 @@ class SeekBar extends ConsumerStatefulWidget {
   /// `false`: times below the slider (Now Playing).
   final bool inlineTimes;
 
+  /// Hover timestamp preview bubble shown above the desktop seekbar on pointer
+  /// hover. Exposed for widget tests.
+  static const Key hoverPreviewKey = ValueKey('player.seek.hover-preview');
+
   @override
   ConsumerState<SeekBar> createState() => _SeekBarState();
 }
 
 class _SeekBarState extends ConsumerState<SeekBar> {
   double? _dragMs;
+  double? _hoverFraction;
+  bool _hovered = false;
+
+  void _updateHover(double localDx, double width) {
+    if (width <= 0) return;
+    final fraction = (localDx / width).clamp(0.0, 1.0);
+    if (_hoverFraction == null || (fraction - _hoverFraction!).abs() > 0.002) {
+      setState(() {
+        _hovered = true;
+        _hoverFraction = fraction;
+      });
+    }
+  }
+
+  void _clearHover() {
+    if (!_hovered && _hoverFraction == null) return;
+    setState(() {
+      _hovered = false;
+      _hoverFraction = null;
+    });
+  }
+
+  Widget _buildDesktopInteractiveSlider({
+    required BuildContext context,
+    required Widget slider,
+    required int duration,
+  }) {
+    final theme = Theme.of(context);
+    final colors = context.lekisColors;
+    final isDark = theme.brightness == Brightness.dark;
+    final previewFraction = _dragMs != null && duration > 0
+        ? (_dragMs! / duration).clamp(0.0, 1.0)
+        : _hoverFraction;
+    final showPreview =
+        duration > 0 && (_hovered || _dragMs != null) && previewFraction != null;
+
+    return LayoutBuilder(
+      builder: (context, sliderConstraints) {
+        final width = sliderConstraints.maxWidth;
+        final previewMs = previewFraction != null
+            ? (previewFraction * duration).round()
+            : 0;
+        const estimatedPillHalf = 28.0;
+        final centerX = previewFraction != null ? previewFraction * width : 0.0;
+        final clampedLeft = width > estimatedPillHalf * 2
+            ? (centerX - estimatedPillHalf).clamp(
+                0.0,
+                width - estimatedPillHalf * 2,
+              )
+            : 0.0;
+
+        return MouseRegion(
+          cursor: duration > 0 ? SystemMouseCursors.click : MouseCursor.defer,
+          onHover: duration > 0
+              ? (event) => _updateHover(event.localPosition.dx, width)
+              : null,
+          onExit: (_) => _clearHover(),
+          child: SizedBox(
+            height: 24,
+            child: Stack(
+              clipBehavior: Clip.none,
+              alignment: Alignment.center,
+              children: [
+                slider,
+                if (showPreview)
+                  Positioned(
+                    left: clampedLeft,
+                    top: -26,
+                    child: IgnorePointer(
+                      child: ExcludeSemantics(
+                        child: Container(
+                          key: SeekBar.hoverPreviewKey,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: LekisSpacing.sm,
+                            vertical: LekisSpacing.xxs,
+                          ),
+                          decoration: BoxDecoration(
+                            color: colors.surfaceElevated,
+                            borderRadius: BorderRadius.circular(
+                              LekisRadius.pill,
+                            ),
+                            border: Border.all(
+                              color: colors.accent.withValues(
+                                alpha: isDark ? 0.36 : 0.28,
+                              ),
+                            ),
+                            boxShadow: [
+                              BoxShadow(
+                                color: colors.scrim.withValues(
+                                  alpha: isDark ? 0.36 : 0.14,
+                                ),
+                                blurRadius: 10,
+                                offset: const Offset(0, 3),
+                              ),
+                            ],
+                          ),
+                          child: Text(
+                            formatDuration(previewMs),
+                            maxLines: 1,
+                            softWrap: false,
+                            style: LekisText.microBadge.copyWith(
+                              fontSize: 11,
+                              color: theme.colorScheme.onSurface,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -347,7 +467,8 @@ class _SeekBarState extends ConsumerState<SeekBar> {
       fontFeatures: LekisText.tabularFigures,
     );
 
-    final slider = LekisSlider(
+    final active = _hovered || _dragMs != null;
+    final rawSlider = LekisSlider(
       value: shown,
       max: duration > 0 ? duration.toDouble() : 1,
       semanticFormatterCallback: (v) =>
@@ -360,16 +481,26 @@ class _SeekBarState extends ConsumerState<SeekBar> {
               setState(() => _dragMs = null);
             }
           : null,
-      trackHeight: LekisSliderGeometry.track,
+      trackHeight: widget.inlineTimes && active
+          ? LekisSliderGeometry.track + 1.0
+          : LekisSliderGeometry.track,
       thumbRadius: _dragMs != null
           ? LekisSliderGeometry.thumbDragging
+          : widget.inlineTimes && _hovered
+          ? LekisSliderGeometry.thumb + 1.0
           : LekisSliderGeometry.thumb,
-      overlayRadius: widget.inlineTimes
-          ? LekisSliderGeometry.overlayDense
-          : LekisSliderGeometry.overlayDense,
+      overlayRadius: LekisSliderGeometry.overlayDense,
       dense: widget.inlineTimes,
       flush: !widget.inlineTimes,
     );
+
+    final slider = widget.inlineTimes
+        ? _buildDesktopInteractiveSlider(
+            context: context,
+            slider: rawSlider,
+            duration: duration,
+          )
+        : rawSlider;
 
     final elapsed = Text(
       formatDuration(shown.round()),
@@ -399,81 +530,85 @@ class _SeekBarState extends ConsumerState<SeekBar> {
         LekisSpacing.xxxl,
         (scaledSize * (hasHours ? 5.2 : 4.2)).ceilToDouble(),
       );
-      return LayoutBuilder(
-        builder: (context, constraints) {
-          const minSliderWidth = 48.0;
-          final maxWidth = constraints.maxWidth;
-          final spacious =
-              !constraints.hasBoundedWidth ||
-              maxWidth >=
-                  minTimeWidth * 2 + LekisSpacing.md * 2 + minSliderWidth;
-          if (spacious) {
+      return RepaintBoundary(
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            const minSliderWidth = 48.0;
+            final maxWidth = constraints.maxWidth;
+            final spacious =
+                !constraints.hasBoundedWidth ||
+                maxWidth >=
+                    minTimeWidth * 2 + LekisSpacing.md * 2 + minSliderWidth;
+            if (spacious) {
+              return Row(
+                children: [
+                  ConstrainedBox(
+                    constraints: BoxConstraints(minWidth: minTimeWidth),
+                    child: Align(
+                      alignment: AlignmentDirectional.centerEnd,
+                      child: elapsed,
+                    ),
+                  ),
+                  const SizedBox(width: LekisSpacing.md),
+                  Expanded(child: slider),
+                  const SizedBox(width: LekisSpacing.md),
+                  ConstrainedBox(
+                    constraints: BoxConstraints(minWidth: minTimeWidth),
+                    child: Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: remaining,
+                    ),
+                  ),
+                ],
+              );
+            }
+            if (maxWidth < minSliderWidth + LekisSpacing.sm * 4) {
+              return slider;
+            }
+            final gap = maxWidth < 200 ? LekisSpacing.xs : LekisSpacing.sm;
+            final slotWidth = math.max(
+              0.0,
+              (maxWidth - gap * 2 - minSliderWidth) / 2,
+            );
             return Row(
               children: [
-                ConstrainedBox(
-                  constraints: BoxConstraints(minWidth: minTimeWidth),
-                  child: Align(
+                SizedBox(
+                  width: slotWidth,
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
                     alignment: AlignmentDirectional.centerEnd,
                     child: elapsed,
                   ),
                 ),
-                const SizedBox(width: LekisSpacing.md),
+                SizedBox(width: gap),
                 Expanded(child: slider),
-                const SizedBox(width: LekisSpacing.md),
-                ConstrainedBox(
-                  constraints: BoxConstraints(minWidth: minTimeWidth),
-                  child: Align(
+                SizedBox(width: gap),
+                SizedBox(
+                  width: slotWidth,
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
                     alignment: AlignmentDirectional.centerStart,
                     child: remaining,
                   ),
                 ),
               ],
             );
-          }
-          if (maxWidth < minSliderWidth + LekisSpacing.sm * 4) {
-            return slider;
-          }
-          final gap = maxWidth < 200 ? LekisSpacing.xs : LekisSpacing.sm;
-          final slotWidth = math.max(
-            0.0,
-            (maxWidth - gap * 2 - minSliderWidth) / 2,
-          );
-          return Row(
-            children: [
-              SizedBox(
-                width: slotWidth,
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: AlignmentDirectional.centerEnd,
-                  child: elapsed,
-                ),
-              ),
-              SizedBox(width: gap),
-              Expanded(child: slider),
-              SizedBox(width: gap),
-              SizedBox(
-                width: slotWidth,
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: AlignmentDirectional.centerStart,
-                  child: remaining,
-                ),
-              ),
-            ],
-          );
-        },
+          },
+        ),
       );
     }
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        slider,
-        const SizedBox(height: LekisSpacing.xs),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [elapsed, remaining],
-        ),
-      ],
+    return RepaintBoundary(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          slider,
+          const SizedBox(height: LekisSpacing.xs),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [elapsed, remaining],
+          ),
+        ],
+      ),
     );
   }
 }
@@ -562,55 +697,60 @@ class _ThinProgressBarState extends ConsumerState<ThinProgressBar> {
           final thumbSize = _dragProgress != null
               ? 11.0
               : (_hovered ? 9.0 : 0.0);
-          visual = Center(
-            child: Stack(
-              clipBehavior: Clip.none,
-              alignment: Alignment.centerLeft,
-              children: [
-                AnimatedContainer(
-                  duration: const Duration(milliseconds: 120),
-                  width: width,
-                  height: barH,
-                  decoration: BoxDecoration(
-                    color: track,
-                    borderRadius: BorderRadius.circular(LekisRadius.pill),
-                  ),
-                ),
-                AnimatedContainer(
-                  duration: const Duration(milliseconds: 120),
-                  width: width * shown,
-                  height: barH,
-                  decoration: BoxDecoration(
-                    color: accent,
-                    borderRadius: BorderRadius.circular(LekisRadius.pill),
-                  ),
-                ),
-                if (thumbSize > 0 && width > thumbSize)
-                  Positioned(
-                    left: (width * shown - thumbSize / 2).clamp(
-                      0.0,
-                      width - thumbSize,
+          final animDuration = lekisReduceMotion(context)
+              ? Duration.zero
+              : const Duration(milliseconds: 120);
+          visual = RepaintBoundary(
+            child: Center(
+              child: Stack(
+                clipBehavior: Clip.none,
+                alignment: Alignment.centerLeft,
+                children: [
+                  AnimatedContainer(
+                    duration: animDuration,
+                    width: width,
+                    height: barH,
+                    decoration: BoxDecoration(
+                      color: track,
+                      borderRadius: BorderRadius.circular(LekisRadius.pill),
                     ),
-                    child: Container(
-                      width: thumbSize,
-                      height: thumbSize,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: accent,
-                        border: Border.all(
-                          color: Colors.white.withValues(alpha: 0.85),
-                          width: 1.2,
-                        ),
-                        boxShadow: [
-                          BoxShadow(
-                            color: accent.withValues(alpha: 0.45),
-                            blurRadius: 6,
+                  ),
+                  AnimatedContainer(
+                    duration: animDuration,
+                    width: width * shown,
+                    height: barH,
+                    decoration: BoxDecoration(
+                      color: accent,
+                      borderRadius: BorderRadius.circular(LekisRadius.pill),
+                    ),
+                  ),
+                  if (thumbSize > 0 && width > thumbSize)
+                    Positioned(
+                      left: (width * shown - thumbSize / 2).clamp(
+                        0.0,
+                        width - thumbSize,
+                      ),
+                      child: Container(
+                        width: thumbSize,
+                        height: thumbSize,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: accent,
+                          border: Border.all(
+                            color: Colors.white.withValues(alpha: 0.85),
+                            width: 1.2,
                           ),
-                        ],
+                          boxShadow: [
+                            BoxShadow(
+                              color: accent.withValues(alpha: 0.45),
+                              blurRadius: 6,
+                            ),
+                          ],
+                        ),
                       ),
                     ),
-                  ),
-              ],
+                ],
+              ),
             ),
           );
         } else {

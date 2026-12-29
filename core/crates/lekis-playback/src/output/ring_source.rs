@@ -210,6 +210,7 @@ pub struct RingSource<T = f32> {
 struct SourceFade {
     ramp: FadeRamp,
     control: FadeControl,
+    fade_ms: u32,
 }
 
 /// 让 f32 链路应用淡入淡出；i32 比特完美链路保持空实现（逐位不变）。
@@ -411,6 +412,18 @@ impl SampleSource for RingSource<f32> {
     fn fill(&mut self, out: &mut [f32]) -> usize {
         self.fill_samples(out)
     }
+
+    fn update_format(&mut self, actual: crate::decode::PcmFormat) {
+        if actual.sample_rate > 0 && self.sample_rate != actual.sample_rate {
+            self.sample_rate = actual.sample_rate;
+            if let Some(fade) = self.fade.as_mut() {
+                fade.ramp = FadeRamp::new(actual.sample_rate, fade.fade_ms);
+            }
+        }
+        if actual.channels > 0 {
+            self.channels = actual.channels;
+        }
+    }
 }
 
 impl NativeSampleSource for RingSource<i32> {
@@ -452,6 +465,7 @@ pub fn ring_buffer_faded_with(
     source.fade = Some(SourceFade {
         ramp: FadeRamp::new(sample_rate, fade_ms),
         control: control.clone(),
+        fade_ms,
     });
     (writer, source, progress, control)
 }

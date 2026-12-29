@@ -91,6 +91,7 @@ class _MiniModeHostState extends ConsumerState<MiniModeHost> {
               onGenerateRoute: (_) => PageRouteBuilder<void>(
                 pageBuilder: (_, _, _) => const PlayerShortcuts(
                   autofocus: true,
+                  enableGlobalOverlays: false,
                   child: MiniPlayerView(),
                 ),
               ),

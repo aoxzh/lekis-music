@@ -63,6 +63,14 @@ void captureLaunchArguments(List<String> args) {
   _coldStartArgs = List<String>.unmodifiable(args);
 }
 
+/// Resets cold-start external-open state for unit tests.
+@visibleForTesting
+void resetExternalAudioOpenHandlingForTest() {
+  _externalOpenInitialized = false;
+  _playingExternal = false;
+  _coldStartArgs = const [];
+}
+
 /// Extracts normalized local audio file paths from OS command-line arguments
 /// or `file://` URIs, filtering out flags and non-audio paths.
 @visibleForTesting
@@ -101,8 +109,12 @@ List<String> parseExternalAudioArgs(
 
 /// Initializes native open-audio callbacks and plays any cold-start audio
 /// files passed by the OS when Lekis was launched via Open-With / double-click.
-Future<void> initExternalAudioOpenHandling() async {
-  if (kIsWeb || _externalOpenInitialized) return;
+///
+/// Returns `true` when cold-start external audio playback or voice search took
+/// over playback so startup session restore can avoid briefly playing the old
+/// saved queue first.
+Future<bool> initExternalAudioOpenHandling() async {
+  if (kIsWeb || _externalOpenInitialized) return false;
   _externalOpenInitialized = true;
 
   _openAudioChannel.setMethodCallHandler((call) async {
@@ -148,7 +160,7 @@ Future<void> initExternalAudioOpenHandling() async {
   } catch (_) {}
 
   if (initial.isNotEmpty) {
-    await _playExternalAudioPaths(initial);
+    return _playExternalAudioPaths(initial);
   } else if (Platform.isAndroid) {
     try {
       final initialSearch = await _openAudioChannel.invokeMethod<dynamic>(
@@ -156,11 +168,13 @@ Future<void> initExternalAudioOpenHandling() async {
       );
       if (initialSearch != null) {
         _dispatchVoiceSearchPayload(initialSearch);
+        return true;
       }
     } on MissingPluginException {
       // Unit-test binding.
     } catch (_) {}
   }
+  return false;
 }
 
 void _dispatchVoiceSearchPayload(dynamic payload) {
@@ -188,8 +202,8 @@ bool _existsFileSafe(String path) {
   }
 }
 
-Future<void> _playExternalAudioPaths(List<String> paths) async {
-  if (paths.isEmpty || _playingExternal) return;
+Future<bool> _playExternalAudioPaths(List<String> paths) async {
+  if (paths.isEmpty || _playingExternal) return false;
   _playingExternal = true;
   try {
     final count = await core.playLocalFiles(paths: paths);
@@ -210,6 +224,7 @@ Future<void> _playExternalAudioPaths(List<String> paths) async {
           ),
         );
     }
+    return count > 0;
   } catch (e) {
     final messenger = LekisApp.messengerKey.currentState;
     if (messenger != null) {
@@ -217,6 +232,7 @@ Future<void> _playExternalAudioPaths(List<String> paths) async {
         ..hideCurrentSnackBar()
         ..showSnackBar(SnackBar(content: Text(describeCoreError(e))));
     }
+    return false;
   } finally {
     _playingExternal = false;
   }

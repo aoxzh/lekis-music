@@ -56,8 +56,9 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::OnceLock;
-use tokio::io::AsyncWriteExt;
-use tokio_util::io::ReaderStream;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::sync::{OwnedSemaphorePermit, Semaphore};
+use tokio::task::JoinHandle;
 
 /// 专辑收藏在 `kv` 表中的键（JSON 对象：`{ "<album_id>": <starred_unix_ms> }`）。
 const STARRED_ALBUMS_KEY: &str = "node.subsonic.starred.albums";
@@ -833,13 +834,13 @@ async fn get_user(State(state): State<AppState>) -> Json<Value> {
         "user": {
             "username": state.auth.subsonic_user(),
             "email": "",
-            "scrobblingEnabled": false,
+            "scrobblingEnabled": true,
             "adminRole": true,
             "settingsRole": true,
-            "downloadRole": false,
+            "downloadRole": true,
             "uploadRole": false,
-            "playlistRole": false,
-            "coverArtRole": false,
+            "playlistRole": true,
+            "coverArtRole": true,
             "commentRole": false,
             "podcastRole": false,
             "streamRole": true,
@@ -1413,6 +1414,194 @@ async fn get_songs_by_genre(
 // 搜索
 // ---------------------------------------------------------------------------
 
+/// 批量从只读 SQLite 补全 `search3` 曲目的核心元数据（`albumId`、`track`、`discNumber`、
+/// `year`、`musicBrainzId`、`artists`、`albumArtists`），避免 N+1 `get_track` 查询，
+/// 同时确保 Lekis ↔ `lekis-node` 多艺人/专辑同步不丢失关键字段。
+async fn batch_enriched_songs(state: &AppState, rows: &[TrackRow]) -> Vec<Value> {
+    if rows.is_empty() {
+        return Vec::new();
+    }
+    #[derive(Default)]
+    struct BatchTrackMeta {
+        album_id: Option<i64>,
+        sort_title: Option<String>,
+        track_no: Option<u32>,
+        disc_no: Option<u32>,
+        year: Option<i32>,
+        mbid_recording: Option<String>,
+        artists: Vec<(i64, String)>,
+        album_artists: Vec<(i64, String)>,
+    }
+
+    let db_path = state.library_db_path.clone();
+    let track_ids: Vec<i64> = rows.iter().map(|r| r.id.0).collect();
+    let meta_map = tokio::task::spawn_blocking(move || -> HashMap<i64, BatchTrackMeta> {
+        let mut out: HashMap<i64, BatchTrackMeta> = HashMap::new();
+        let Ok(conn) = open_readonly_db(&db_path) else {
+            return out;
+        };
+        let placeholders = vec!["?"; track_ids.len()].join(",");
+        let track_sql = format!(
+            "SELECT id, album_id, sort_title, track_no, disc_no, year, mbid_recording
+               FROM track
+              WHERE id IN ({placeholders})"
+        );
+        let mut album_ids: HashSet<i64> = HashSet::new();
+        if let Ok(mut stmt) = conn.prepare(&track_sql) {
+            let params = track_ids
+                .iter()
+                .map(|&id| rusqlite::types::Value::Integer(id));
+            if let Ok(mapped) = stmt.query_map(rusqlite::params_from_iter(params), |r| {
+                Ok((
+                    r.get::<_, i64>(0)?,
+                    r.get::<_, Option<i64>>(1)?,
+                    r.get::<_, Option<String>>(2)?,
+                    r.get::<_, Option<i64>>(3)?
+                        .and_then(|v| u32::try_from(v).ok()),
+                    r.get::<_, Option<i64>>(4)?
+                        .and_then(|v| u32::try_from(v).ok()),
+                    r.get::<_, Option<i32>>(5)?,
+                    r.get::<_, Option<String>>(6)?,
+                ))
+            }) {
+                for row in mapped.flatten() {
+                    let (id, album_id, sort_title, track_no, disc_no, year, mbid_recording) = row;
+                    if let Some(aid) = album_id {
+                        album_ids.insert(aid);
+                    }
+                    out.insert(
+                        id,
+                        BatchTrackMeta {
+                            album_id,
+                            sort_title,
+                            track_no,
+                            disc_no,
+                            year,
+                            mbid_recording,
+                            artists: Vec::new(),
+                            album_artists: Vec::new(),
+                        },
+                    );
+                }
+            }
+        }
+
+        let artist_sql = format!(
+            "SELECT ta.track_id, a.id, a.name
+               FROM track_artist ta
+               JOIN artist a ON a.id = ta.artist_id
+              WHERE ta.track_id IN ({placeholders})
+              ORDER BY ta.track_id, ta.position"
+        );
+        if let Ok(mut stmt) = conn.prepare(&artist_sql) {
+            let params = track_ids
+                .iter()
+                .map(|&id| rusqlite::types::Value::Integer(id));
+            if let Ok(mapped) = stmt.query_map(rusqlite::params_from_iter(params), |r| {
+                Ok((
+                    r.get::<_, i64>(0)?,
+                    r.get::<_, i64>(1)?,
+                    r.get::<_, String>(2)?,
+                ))
+            }) {
+                for (tid, aid, name) in mapped.flatten() {
+                    if let Some(meta) = out.get_mut(&tid) {
+                        if !meta.artists.iter().any(|(existing, _)| *existing == aid) {
+                            meta.artists.push((aid, name));
+                        }
+                    }
+                }
+            }
+        }
+
+        if !album_ids.is_empty() {
+            let album_vec: Vec<i64> = album_ids.into_iter().collect();
+            let album_ph = vec!["?"; album_vec.len()].join(",");
+            let aa_sql = format!(
+                "SELECT aa.album_id, a.id, a.name
+                   FROM album_artist aa
+                   JOIN artist a ON a.id = aa.artist_id
+                  WHERE aa.album_id IN ({album_ph})
+                  ORDER BY aa.album_id, aa.position"
+            );
+            let mut aa_by_album: HashMap<i64, Vec<(i64, String)>> = HashMap::new();
+            if let Ok(mut stmt) = conn.prepare(&aa_sql) {
+                let params = album_vec
+                    .iter()
+                    .map(|&id| rusqlite::types::Value::Integer(id));
+                if let Ok(mapped) = stmt.query_map(rusqlite::params_from_iter(params), |r| {
+                    Ok((
+                        r.get::<_, i64>(0)?,
+                        r.get::<_, i64>(1)?,
+                        r.get::<_, String>(2)?,
+                    ))
+                }) {
+                    for (album_id, aid, name) in mapped.flatten() {
+                        aa_by_album.entry(album_id).or_default().push((aid, name));
+                    }
+                }
+            }
+            for meta in out.values_mut() {
+                if let Some(aid) = meta.album_id {
+                    if let Some(list) = aa_by_album.get(&aid) {
+                        meta.album_artists = list.clone();
+                    }
+                }
+            }
+        }
+
+        out
+    })
+    .await
+    .unwrap_or_default();
+
+    rows.iter()
+        .map(|row| {
+            let mut obj = song(row, None);
+            if let Some(meta) = meta_map.get(&row.id.0) {
+                set_opt(
+                    &mut obj,
+                    "parent",
+                    meta.album_id.map(|id| json!(id.to_string())),
+                );
+                set_opt(
+                    &mut obj,
+                    "albumId",
+                    meta.album_id.map(|id| json!(id.to_string())),
+                );
+                set_opt(
+                    &mut obj,
+                    "sortName",
+                    meta.sort_title.as_ref().map(|v| json!(v)),
+                );
+                set_opt(&mut obj, "track", meta.track_no.map(|v| json!(v)));
+                set_opt(&mut obj, "discNumber", meta.disc_no.map(|v| json!(v)));
+                set_opt(&mut obj, "year", meta.year.map(|v| json!(v)));
+                set_opt(
+                    &mut obj,
+                    "musicBrainzId",
+                    meta.mbid_recording.as_ref().map(|v| json!(v)),
+                );
+                if !meta.artists.is_empty() {
+                    obj["artists"] = json!(meta
+                        .artists
+                        .iter()
+                        .map(|(id, name)| json!({ "id": id.to_string(), "name": name }))
+                        .collect::<Vec<_>>());
+                }
+                if !meta.album_artists.is_empty() {
+                    obj["albumArtists"] = json!(meta
+                        .album_artists
+                        .iter()
+                        .map(|(id, name)| json!({ "id": id.to_string(), "name": name }))
+                        .collect::<Vec<_>>());
+                }
+            }
+            obj
+        })
+        .collect()
+}
+
 /// `search3?query=&...`：同时搜艺人 / 专辑 / 曲目（ID3 版本）。
 async fn search3(
     State(state): State<AppState>,
@@ -1420,76 +1609,50 @@ async fn search3(
 ) -> std::result::Result<Json<Value>, SubsonicError> {
     let params = Params::from_raw(&raw);
     let query = params.get("query").unwrap_or_default().to_string();
-    let song_count = params.u32_or("songCount", 20);
+    // 统一将分页上限夹在 MAX_PAGE（500），防止大 `songCount` 触发全库单次 OOM。
+    let song_count = params.u32_or("songCount", 20).min(MAX_PAGE);
     let song_offset = params.u32_or("songOffset", 0);
-    let album_count = params.u32_or("albumCount", 20);
+    let album_count = params.u32_or("albumCount", 20).min(MAX_PAGE);
     let album_offset = params.u32_or("albumOffset", 0);
-    let artist_count = params.u32_or("artistCount", 20);
+    let artist_count = params.u32_or("artistCount", 20).min(MAX_PAGE);
     let artist_offset = params.u32_or("artistOffset", 0);
 
     if query.trim().is_empty() {
         // OpenSubsonic 规范：`query=""`（或空字符串）用于全库分页同步，按 offset/count
         // 返回曲目/专辑/艺人，同时严格尊重显式传入的 `0`（例如 `artistCount=0&albumCount=0`）。
-        let mut artist_rows = Vec::new();
-        let mut remaining = artist_count;
-        let mut offset = artist_offset;
-        while remaining > 0 {
-            let take = remaining.min(MAX_PAGE);
-            let batch = state.core.list_artists(offset, take).await?;
-            let n = batch.len() as u32;
-            artist_rows.extend(batch);
-            if n < take {
-                break;
-            }
-            offset = offset.saturating_add(n);
-            remaining = remaining.saturating_sub(n);
-        }
+        let artist_rows = if artist_count > 0 {
+            state.core.list_artists(artist_offset, artist_count).await?
+        } else {
+            Vec::new()
+        };
 
-        let mut album_rows = Vec::new();
-        let mut remaining = album_count;
-        let mut offset = album_offset;
-        while remaining > 0 {
-            let take = remaining.min(MAX_PAGE);
-            let batch = state
+        let album_rows = if album_count > 0 {
+            state
                 .core
-                .list_albums(TrackSort::Title, offset, take)
-                .await?;
-            let n = batch.len() as u32;
-            album_rows.extend(batch);
-            if n < take {
-                break;
-            }
-            offset = offset.saturating_add(n);
-            remaining = remaining.saturating_sub(n);
-        }
+                .list_albums(TrackSort::Title, album_offset, album_count)
+                .await?
+        } else {
+            Vec::new()
+        };
 
-        let mut song_rows = Vec::new();
-        let mut remaining = song_count;
-        let mut offset = song_offset;
-        while remaining > 0 {
-            let take = remaining.min(MAX_PAGE);
-            let batch = state
+        let song_rows = if song_count > 0 {
+            state
                 .core
                 .list_tracks(lekis_types::TrackQuery {
                     sort: TrackSort::Title,
-                    offset,
-                    limit: take,
+                    offset: song_offset,
+                    limit: song_count,
                 })
-                .await?;
-            let n = batch.len() as u32;
-            song_rows.extend(batch);
-            if n < take {
-                break;
-            }
-            offset = offset.saturating_add(n);
-            remaining = remaining.saturating_sub(n);
-        }
+                .await?
+        } else {
+            Vec::new()
+        };
 
         return Ok(ok(json!({
             "searchResult3": {
                 "artist": artist_rows.iter().map(artist).collect::<Vec<_>>(),
                 "album": album_rows.iter().map(album).collect::<Vec<_>>(),
-                "song": songs(&state, &song_rows, false).await,
+                "song": batch_enriched_songs(&state, &song_rows).await,
             }
         })));
     }
@@ -1513,7 +1676,7 @@ async fn search3(
         "searchResult3": {
             "artist": artists.iter().map(artist).collect::<Vec<_>>(),
             "album": albums.iter().map(album).collect::<Vec<_>>(),
-            "song": songs(&state, song_rows, false).await,
+            "song": batch_enriched_songs(&state, song_rows).await,
         }
     })))
 }
@@ -2268,14 +2431,53 @@ pub(crate) fn ffmpeg_available() -> bool {
     })
 }
 
-/// 尝试通过 `ffmpeg` 对曲目进行实时流式转码；`ffmpeg` 不存在或启动失败时返回 `None`，
-/// 调用方平滑回退到原文件直出。
-fn try_transcode_stream(
+/// 服务端实时转码并发上限，防止客户端并发拖动/连点把 CPU 拖死。
+const MAX_CONCURRENT_TRANSCODES: usize = 4;
+
+fn transcode_semaphore() -> &'static std::sync::Arc<Semaphore> {
+    static SEM: OnceLock<std::sync::Arc<Semaphore>> = OnceLock::new();
+    SEM.get_or_init(|| std::sync::Arc::new(Semaphore::new(MAX_CONCURRENT_TRANSCODES)))
+}
+
+/// 将 `ffmpeg` 子进程、stdin 喂数任务与并发槽位绑定到 HTTP 响应流生命周期：
+/// 客户端断开或拖动时响应流被 drop，立即中止 VFS 读任务、杀死 `ffmpeg` 并释放信号量。
+struct TranscodeGuard {
+    _child: tokio::process::Child,
+    feed_task: JoinHandle<()>,
+    _permit: OwnedSemaphorePermit,
+}
+
+impl Drop for TranscodeGuard {
+    fn drop(&mut self) {
+        self.feed_task.abort();
+    }
+}
+
+/// 尝试通过 `ffmpeg` 对曲目进行实时流式转码；`ffmpeg` 不存在、并发已满或首个输出分片
+/// 失败/空 EOF 时返回 `None`，调用方平滑回退到原文件直出。
+async fn try_transcode_stream(
     state: &AppState,
     meta: &lekis_core::TrackStreamMeta,
     plan: &TranscodePlan,
 ) -> Option<Response> {
     const CHUNK_SIZE: u64 = 256 * 1024;
+    const STDOUT_CHUNK_SIZE: usize = 32 * 1024;
+    let permit = match tokio::time::timeout(
+        std::time::Duration::from_secs(2),
+        std::sync::Arc::clone(transcode_semaphore()).acquire_owned(),
+    )
+    .await
+    {
+        Ok(Ok(permit)) => permit,
+        _ => {
+            tracing::debug!(
+                target: "node",
+                "transcode concurrency limit reached; falling back to direct stream"
+            );
+            return None;
+        }
+    };
+
     let bin = ffmpeg_binary();
     let mut cmd = tokio::process::Command::new(&bin);
     cmd.args([
@@ -2298,6 +2500,11 @@ fn try_transcode_stream(
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .kill_on_drop(true);
+    #[cfg(windows)]
+    {
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
 
     let mut child = match cmd.spawn() {
         Ok(child) => child,
@@ -2312,13 +2519,13 @@ fn try_transcode_stream(
         }
     };
     let mut stdin = child.stdin.take()?;
-    let stdout = child.stdout.take()?;
+    let mut stdout = child.stdout.take()?;
 
     let core = state.core.clone();
     let source_id = meta.source_id;
     let path = meta.path.clone();
     let total = meta.size;
-    tokio::spawn(async move {
+    let feed_task = tokio::spawn(async move {
         let mut pos = 0u64;
         while pos < total {
             let next = (pos + CHUNK_SIZE).min(total);
@@ -2337,17 +2544,110 @@ fn try_transcode_stream(
             }
         }
         let _ = stdin.shutdown().await;
-        drop(stdin);
-        let _ = child.wait().await;
     });
 
-    let stream = ReaderStream::new(stdout);
+    let guard = TranscodeGuard {
+        _child: child,
+        feed_task,
+        _permit: permit,
+    };
+
+    // 发送 HTTP 200 前先读到第一个非空音频分片：若 `ffmpeg` 无法解码 `pipe:0`（如非 faststart MP4）
+    // 立即返回 None 回落原流，而不是发 200 OK + 0 字节。
+    let mut first_buf = vec![0u8; STDOUT_CHUNK_SIZE];
+    let first_n = match tokio::time::timeout(
+        std::time::Duration::from_secs(10),
+        stdout.read(&mut first_buf),
+    )
+    .await
+    {
+        Ok(Ok(n)) if n > 0 => n,
+        _ => {
+            drop(guard);
+            return None;
+        }
+    };
+    first_buf.truncate(first_n);
+    let first_chunk = bytes::Bytes::from(first_buf);
+
+    let stream = futures_util::stream::unfold(
+        (Some(first_chunk), stdout, guard),
+        |(pending, mut stdout, guard)| async move {
+            if let Some(chunk) = pending {
+                return Some((
+                    Ok::<bytes::Bytes, std::io::Error>(chunk),
+                    (None, stdout, guard),
+                ));
+            }
+            let mut buf = vec![0u8; STDOUT_CHUNK_SIZE];
+            match stdout.read(&mut buf).await {
+                Ok(0) => None,
+                Ok(n) => {
+                    buf.truncate(n);
+                    Some((Ok(bytes::Bytes::from(buf)), (None, stdout, guard)))
+                }
+                Err(err) => Some((Err(err), (None, stdout, guard))),
+            }
+        },
+    );
+
     Response::builder()
         .status(StatusCode::OK)
         .header(header::CONTENT_TYPE, plan.content_type)
         .header(header::ACCEPT_RANGES, "none")
         .body(Body::from_stream(stream))
         .ok()
+}
+
+/// 构造 RFC 6266 + RFC 5987 兼容的 `Content-Disposition` 头值（全 ASCII，永不触发 `InvalidHeaderValue`）。
+fn content_disposition_attachment(file_name: &str) -> String {
+    let cleaned = file_name.replace(['\r', '\n', '/', '\\'], "_");
+    let cleaned = if cleaned.is_empty() {
+        "audio".to_string()
+    } else {
+        cleaned
+    };
+    let ascii_fallback: String = cleaned
+        .chars()
+        .map(|c| {
+            if c.is_ascii() && !c.is_ascii_control() && !matches!(c, '"' | '\\' | ';') {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect();
+    let ascii_fallback = if ascii_fallback.trim_matches('_').is_empty() {
+        if let Some((_, ext)) = cleaned.rsplit_once('.') {
+            let safe_ext: String = ext.chars().filter(|c| c.is_ascii_alphanumeric()).collect();
+            if safe_ext.is_empty() {
+                "audio".to_string()
+            } else {
+                format!("audio.{safe_ext}")
+            }
+        } else {
+            "audio".to_string()
+        }
+    } else {
+        ascii_fallback
+    };
+
+    // RFC 5987 attr-char: ALPHA / DIGIT / "!" / "#" / "$" / "&" / "+" / "-" / "." / "^" / "_" / "`" / "|" / "~"
+    let mut encoded = String::with_capacity(cleaned.len() * 3);
+    for &b in cleaned.as_bytes() {
+        let is_attr_char = b.is_ascii_alphanumeric()
+            || matches!(
+                b,
+                b'!' | b'#' | b'$' | b'&' | b'+' | b'-' | b'.' | b'^' | b'_' | b'`' | b'|' | b'~'
+            );
+        if is_attr_char {
+            encoded.push(b as char);
+        } else {
+            use std::fmt::Write;
+            let _ = write!(&mut encoded, "%{b:02X}");
+        }
+    }
+    format!("attachment; filename=\"{ascii_fallback}\"; filename*=UTF-8''{encoded}")
 }
 
 async fn serve_audio(
@@ -2381,7 +2681,7 @@ async fn serve_audio(
     // 否则平滑回退到原文件直出（保留 HTTP Range 支持）。
     let source_codec = track.audio.as_ref().map(|a| &a.codec);
     if let Some(plan) = select_transcode_plan(&params, source_codec, as_attachment) {
-        if let Some(resp) = try_transcode_stream(&state, &meta, &plan) {
+        if let Some(resp) = try_transcode_stream(&state, &meta, &plan).await {
             return resp;
         }
     }
@@ -2440,10 +2740,9 @@ async fn serve_audio(
         );
     }
     if as_attachment {
-        let safe_name = meta.file_name.replace(['"', '\r', '\n', '\\'], "_");
         resp = resp.header(
             header::CONTENT_DISPOSITION,
-            format!("attachment; filename=\"{safe_name}\""),
+            content_disposition_attachment(&meta.file_name),
         );
     }
     resp.body(Body::from_stream(body_stream))
@@ -2645,8 +2944,16 @@ mod tests {
     async fn get_user_reports_the_configured_username() {
         let app = crate::test_support::test_app("os-user");
         let (_, body) = rest(&app, "getUser").await;
-        assert_eq!(payload(&body)["user"]["username"], "admin");
-        assert_eq!(payload(&body)["user"]["streamRole"], true);
+        let user = &payload(&body)["user"];
+        assert_eq!(user["username"], "admin");
+        assert_eq!(user["streamRole"], true);
+        assert_eq!(user["downloadRole"], true);
+        assert_eq!(user["coverArtRole"], true);
+        assert_eq!(user["scrobblingEnabled"], true);
+        assert_eq!(user["playlistRole"], true);
+        assert_eq!(user["uploadRole"], false);
+        assert_eq!(user["jukeboxRole"], false);
+        assert_eq!(user["shareRole"], false);
     }
 
     #[tokio::test]
@@ -3067,10 +3374,40 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(resp.status(), StatusCode::OK);
-        assert!(resp.headers()[header::CONTENT_DISPOSITION]
+        let cd = resp.headers()[header::CONTENT_DISPOSITION]
             .to_str()
-            .unwrap()
-            .contains("demo.mp3"));
+            .unwrap();
+        assert!(cd.contains("demo.mp3"));
+        assert!(cd.contains("filename*=UTF-8''demo.mp3"));
+
+        // Non-ASCII filename must return 200 OK with RFC 5987 Content-Disposition (not HTTP 500).
+        let cjk_cd = content_disposition_attachment("周杰伦 - 晴天.flac");
+        assert!(HeaderValue::from_str(&cjk_cd).is_ok());
+        assert!(cjk_cd.contains("filename*=UTF-8''"));
+        assert!(cjk_cd.contains(".flac"));
+
+        // POST form body with raw spaces and UTF-8 must authenticate and reach search3 cleanly.
+        let form = format!(
+            "u=admin&p={}&v=1.16.1&c=test&f=json&query=周杰伦 晴天",
+            app.auth.subsonic_password()
+        );
+        let post_resp = app
+            .router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/rest/search3.view")
+                    .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+                    .body(Body::from(form))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(post_resp.status(), StatusCode::OK);
+        let post_bytes = to_bytes(post_resp.into_body(), 1 << 20).await.unwrap();
+        let post_json: JsonValue = serde_json::from_slice(&post_bytes).unwrap();
+        assert_eq!(payload(&post_json)["status"], "ok");
     }
 
     #[test]

@@ -289,12 +289,11 @@ impl SpatialChannelExtractor {
         out.clear();
         out.reserve(frames * usize::from(out_ch));
 
-        if self.config.muted || self.config.gain <= 0.0001 {
+        let gain = sanitize_gain(self.config.gain);
+        if self.config.muted || gain <= 0.0001 {
             out.resize(frames * usize::from(out_ch), 0.0);
             return out_ch;
         }
-
-        let gain = self.config.gain.clamp(0.0, 2.0);
         for f in 0..frames {
             let base = f * in_ch;
             let (l, r, c_native, lfe_native, sl_native, sr_native) =
@@ -360,11 +359,11 @@ impl SpatialChannelExtractor {
     pub fn apply_in_place(&mut self, samples: &mut [f32], channels: u16) {
         let ch = usize::from(channels.max(1));
         let frames = samples.len() / ch;
-        if self.config.muted || self.config.gain <= 0.0001 {
+        let gain = sanitize_gain(self.config.gain);
+        if self.config.muted || gain <= 0.0001 {
             samples.fill(0.0);
             return;
         }
-        let gain = self.config.gain.clamp(0.0, 2.0);
         for f in 0..frames {
             let base = f * ch;
             let frame = &mut samples[base..base + ch];
@@ -439,8 +438,16 @@ impl SpatialChannelExtractor {
         sl_native: Option<f32>,
         sr_native: Option<f32>,
     ) -> f32 {
-        let x = self.config.x.clamp(-1.0, 1.0);
-        let y = self.config.y.clamp(-1.0, 1.0);
+        let x = if self.config.x.is_finite() {
+            self.config.x.clamp(-1.0, 1.0)
+        } else {
+            0.0
+        };
+        let y = if self.config.y.is_finite() {
+            self.config.y.clamp(-1.0, 1.0)
+        } else {
+            0.0
+        };
         let dist = (x * x + y * y).sqrt();
         if dist < 0.08 {
             // 贴近听音中心时给均衡混合声。
@@ -483,37 +490,72 @@ impl SpatialChannelExtractor {
     }
 }
 
+#[inline]
+fn finite_or_zero(x: f32) -> f32 {
+    if x.is_finite() {
+        x
+    } else {
+        0.0
+    }
+}
+
+#[inline]
+fn sanitize_gain(gain: f32) -> f32 {
+    if gain.is_finite() {
+        gain.clamp(0.0, 2.0)
+    } else {
+        0.0
+    }
+}
+
 /// 从交错帧解包最多 6 声道（按 WAV/FLAC/SMPTE 标准序：`FL, FR, C, LFE, SL, SR`）。
 #[inline]
 fn unpack_frame(frame: &[f32]) -> (f32, f32, Option<f32>, Option<f32>, Option<f32>, Option<f32>) {
     match frame.len() {
         0 => (0.0, 0.0, None, None, None, None),
-        1 => (frame[0], frame[0], None, None, None, None),
-        2 => (frame[0], frame[1], None, None, None, None),
-        3 => (frame[0], frame[1], Some(frame[2]), None, None, None),
+        1 => {
+            let s = finite_or_zero(frame[0]);
+            (s, s, None, None, None, None)
+        }
+        2 => (
+            finite_or_zero(frame[0]),
+            finite_or_zero(frame[1]),
+            None,
+            None,
+            None,
+            None,
+        ),
+        3 => (
+            finite_or_zero(frame[0]),
+            finite_or_zero(frame[1]),
+            Some(finite_or_zero(frame[2])),
+            None,
+            None,
+            None,
+        ),
         4 => (
-            frame[0],
-            frame[1],
+            finite_or_zero(frame[0]),
+            finite_or_zero(frame[1]),
             None,
             None,
-            Some(frame[2]),
-            Some(frame[3]),
+            Some(finite_or_zero(frame[2])),
+            Some(finite_or_zero(frame[3])),
         ),
         5 => (
-            frame[0],
-            frame[1],
-            Some(frame[2]),
+            finite_or_zero(frame[0]),
+            finite_or_zero(frame[1]),
+            Some(finite_or_zero(frame[2])),
             None,
-            Some(frame[3]),
-            Some(frame[4]),
+            Some(finite_or_zero(frame[3])),
+            Some(finite_or_zero(frame[4])),
         ),
         _ => (
-            frame[0],
-            frame[1],
-            Some(frame[2]),
-            Some(frame[3]),
-            Some(frame[4]),
-            Some(frame[5]),
+            finite_or_zero(frame[0]),
+            finite_or_zero(frame[1]),
+            Some(finite_or_zero(frame[2])),
+            Some(finite_or_zero(frame[3])),
+            Some(finite_or_zero(frame[4])),
+            Some(finite_or_zero(frame[5])),
         ),
     }
 }
@@ -531,9 +573,12 @@ fn extract_center_mid(l: f32, r: f32) -> f32 {
     mid * same_sign
 }
 
-/// 软限幅，防止增益叠加强削波。
+/// 软限幅，防止增益叠加强削波；同时拦截 `NaN`/`Inf` 防止毒化下游音频总线。
 #[inline]
 fn soft_limit(x: f32) -> f32 {
+    if !x.is_finite() {
+        return 0.0;
+    }
     if x.abs() <= 0.92 {
         x
     } else {
@@ -546,7 +591,11 @@ pub fn encode_s16le(samples: &[f32], out: &mut Vec<u8>) {
     out.clear();
     out.reserve(samples.len() * 2);
     for &s in samples {
-        let clamped = s.clamp(-1.0, 1.0);
+        let clamped = if s.is_finite() {
+            s.clamp(-1.0, 1.0)
+        } else {
+            0.0
+        };
         let q = (clamped * 32767.0).round() as i16;
         out.extend_from_slice(&q.to_le_bytes());
     }
@@ -799,5 +848,38 @@ mod tests {
             rms(&out_pure),
             rms(&out_sl)
         );
+    }
+
+    #[test]
+    fn non_finite_gain_coords_and_samples_never_propagate_nan() {
+        let mut ext = SpatialChannelExtractor::new(
+            48_000,
+            SpatialChannelConfig {
+                role: SpatialRole::CustomPosition,
+                gain: f32::NAN,
+                x: f32::NAN,
+                y: f32::INFINITY,
+                ..Default::default()
+            },
+        );
+        let mut out = Vec::new();
+        ext.extract_into(&[0.5, -0.5, f32::NAN, f32::INFINITY], 2, &mut out);
+        assert!(out.iter().all(|s| s.is_finite() && *s == 0.0));
+
+        // Finite gain with NaN coords & NaN input samples must stay finite.
+        ext.set_config(SpatialChannelConfig {
+            role: SpatialRole::CustomPosition,
+            gain: 1.0,
+            x: f32::NAN,
+            y: f32::NEG_INFINITY,
+            ..Default::default()
+        });
+        let mut buf = vec![f32::NAN, 0.5, f32::INFINITY, -0.5];
+        ext.apply_in_place(&mut buf, 2);
+        assert!(buf.iter().all(|s| s.is_finite()));
+
+        let mut encoded = Vec::new();
+        encode_s16le(&[f32::NAN, f32::INFINITY, f32::NEG_INFINITY], &mut encoded);
+        assert_eq!(encoded, vec![0u8; 6]);
     }
 }

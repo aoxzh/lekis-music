@@ -107,12 +107,19 @@ pub struct RadioFilterOptions {
     pub tags: Vec<RadioFilterOption>,
 }
 
+#[derive(Default)]
+struct FilterCache {
+    countries: Option<Vec<RadioFilterOption>>,
+    languages: Option<Vec<RadioFilterOption>>,
+    tags: Option<Vec<RadioFilterOption>>,
+}
+
 /// Radio Browser 客户端。
 pub(crate) struct RadioBrowser {
     client: reqwest::Client,
     mirrors: Vec<String>,
     next_mirror: AtomicUsize,
-    filters: Mutex<Option<RadioFilterOptions>>,
+    filters: Mutex<FilterCache>,
 }
 
 impl RadioBrowser {
@@ -144,7 +151,7 @@ impl RadioBrowser {
             client,
             mirrors,
             next_mirror: AtomicUsize::new(0),
-            filters: Mutex::new(None),
+            filters: Mutex::new(FilterCache::default()),
         })
     }
 
@@ -158,37 +165,98 @@ impl RadioBrowser {
         Ok(RadioPage { stations, has_more })
     }
 
-    /// 国家 / 语言 / 标签筛选选项（进程内缓存）。
+    /// 国家 / 语言 / 标签筛选选项（按分类分别缓存，部分失败不会污染缓存，下次只补拉失败项）。
     pub(crate) async fn filter_options(&self) -> Result<RadioFilterOptions> {
-        if let Ok(cache) = self.filters.lock() {
-            if let Some(cached) = cache.as_ref() {
-                return Ok(cached.clone());
-            }
-        }
-        let (countries, languages, tags) = tokio::join!(
-            self.get_json::<Vec<ApiCountry>>("/json/countries"),
-            self.get_json::<Vec<ApiLanguage>>("/json/languages"),
-            self.get_json::<Vec<ApiTag>>(
-                "/json/tags?limit=200&order=stationcount&reverse=true&hidebroken=true"
+        let (cached_countries, cached_languages, cached_tags) = match self.filters.lock() {
+            Ok(cache) => (
+                cache.countries.clone(),
+                cache.languages.clone(),
+                cache.tags.clone(),
             ),
+            Err(_) => (None, None, None),
+        };
+        if let (Some(countries), Some(languages), Some(tags)) = (
+            cached_countries.clone(),
+            cached_languages.clone(),
+            cached_tags.clone(),
+        ) {
+            return Ok(RadioFilterOptions {
+                countries,
+                languages,
+                tags,
+            });
+        }
+
+        let (countries_res, languages_res, tags_res) = tokio::join!(
+            async {
+                match cached_countries {
+                    Some(v) => Ok(v),
+                    None => self
+                        .get_json::<Vec<ApiCountry>>("/json/countries")
+                        .await
+                        .map(country_options),
+                }
+            },
+            async {
+                match cached_languages {
+                    Some(v) => Ok(v),
+                    None => self
+                        .get_json::<Vec<ApiLanguage>>("/json/languages")
+                        .await
+                        .map(language_options),
+                }
+            },
+            async {
+                match cached_tags {
+                    Some(v) => Ok(v),
+                    None => self
+                        .get_json::<Vec<ApiTag>>(
+                            "/json/tags?limit=200&order=stationcount&reverse=true&hidebroken=true",
+                        )
+                        .await
+                        .map(tag_options),
+                }
+            },
         );
+
         let mut last_error = None;
-        let countries = match countries {
-            Ok(v) => country_options(v),
+        let countries = match countries_res {
+            Ok(v) => {
+                if !v.is_empty() {
+                    if let Ok(mut cache) = self.filters.lock() {
+                        cache.countries = Some(v.clone());
+                    }
+                }
+                v
+            }
             Err(e) => {
                 last_error = Some(e);
                 Vec::new()
             }
         };
-        let languages = match languages {
-            Ok(v) => language_options(v),
+        let languages = match languages_res {
+            Ok(v) => {
+                if !v.is_empty() {
+                    if let Ok(mut cache) = self.filters.lock() {
+                        cache.languages = Some(v.clone());
+                    }
+                }
+                v
+            }
             Err(e) => {
                 last_error = Some(e);
                 Vec::new()
             }
         };
-        let tags = match tags {
-            Ok(v) => tag_options(v),
+        let tags = match tags_res {
+            Ok(v) => {
+                if !v.is_empty() {
+                    if let Ok(mut cache) = self.filters.lock() {
+                        cache.tags = Some(v.clone());
+                    }
+                }
+                v
+            }
             Err(e) => {
                 last_error = Some(e);
                 Vec::new()
@@ -202,15 +270,11 @@ impl RadioBrowser {
                 )
             }));
         }
-        let options = RadioFilterOptions {
+        Ok(RadioFilterOptions {
             countries,
             languages,
             tags,
-        };
-        if let Ok(mut cache) = self.filters.lock() {
-            *cache = Some(options.clone());
-        }
-        Ok(options)
+        })
     }
 
     /// 按镜像顺序请求 JSON；每个镜像失败后换下一个，整轮失败再重试一次。
@@ -904,5 +968,80 @@ mod tests {
         assert!(station.codec.is_none());
         assert!(station.bitrate.is_none());
         assert!(station.homepage.is_none());
+    }
+
+    #[tokio::test]
+    async fn filter_options_partial_failure_does_not_poison_cache() {
+        use std::sync::atomic::AtomicUsize;
+        use std::sync::Arc;
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        use tokio::net::TcpListener;
+
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let lang_calls = Arc::new(AtomicUsize::new(0));
+        let country_calls = Arc::new(AtomicUsize::new(0));
+        let lang_calls_srv = lang_calls.clone();
+        let country_calls_srv = country_calls.clone();
+
+        tokio::spawn(async move {
+            loop {
+                let Ok((mut stream, _)) = listener.accept().await else {
+                    break;
+                };
+                let lc = lang_calls_srv.clone();
+                let cc = country_calls_srv.clone();
+                tokio::spawn(async move {
+                    let mut buf = [0u8; 2048];
+                    let Ok(n) = stream.read(&mut buf).await else {
+                        return;
+                    };
+                    let req = String::from_utf8_lossy(&buf[..n]);
+                    let path = req
+                        .lines()
+                        .next()
+                        .and_then(|l| l.split_whitespace().nth(1))
+                        .unwrap_or("");
+                    let (status, body) = if path.starts_with("/json/countries") {
+                        cc.fetch_add(1, Ordering::Relaxed);
+                        (
+                            "200 OK",
+                            r#"[{"name":"China","iso_3166_1":"CN","stationcount":10}]"#,
+                        )
+                    } else if path.starts_with("/json/tags") {
+                        ("200 OK", r#"[{"name":"jazz","stationcount":5}]"#)
+                    } else if path.starts_with("/json/languages") {
+                        // 第一轮（2 次重试）全部 503，第二轮成功。
+                        let attempt = lc.fetch_add(1, Ordering::Relaxed);
+                        if attempt < 2 {
+                            ("503 Service Unavailable", "")
+                        } else {
+                            ("200 OK", r#"[{"name":"chinese","stationcount":8}]"#)
+                        }
+                    } else {
+                        ("404 Not Found", "")
+                    };
+                    let resp = format!(
+                        "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                        body.len()
+                    );
+                    let _ = stream.write_all(resp.as_bytes()).await;
+                    let _ = stream.shutdown().await;
+                });
+            }
+        });
+
+        let browser = RadioBrowser::with_mirrors(vec![format!("http://{addr}")]).unwrap();
+        let first = browser.filter_options().await.unwrap();
+        assert_eq!(first.countries.len(), 1);
+        assert_eq!(first.tags.len(), 1);
+        assert!(first.languages.is_empty());
+
+        // 第二次调用应复用已缓存的 countries/tags，并只补拉之前失败的 languages。
+        let second = browser.filter_options().await.unwrap();
+        assert_eq!(second.countries.len(), 1);
+        assert_eq!(second.tags.len(), 1);
+        assert_eq!(second.languages.len(), 1);
+        assert_eq!(country_calls.load(Ordering::Relaxed), 1);
     }
 }

@@ -160,30 +160,15 @@ impl DlnaMediaServer {
             }
             let mut start = 0u32;
             loop {
-                let (didl_xml, returned, total) = match self
+                // 任何子容器的 SOAP/网络或 DIDL XML 解析错误都必须向上传播：
+                // 吞掉错误返回部分曲目会导致上层全量同步把未遍历到的曲目全部误删。
+                let (didl_xml, returned, total) = self
                     .browse_children(&control_url, &container_id, start, BROWSE_PAGE_SIZE)
-                    .await
-                {
-                    Ok(res) => res,
-                    Err(e) => {
-                        if container_id == "0" && start == 0 {
-                            return Err(e);
-                        }
-                        tracing::debug!(
-                            target: "providers::dlna",
-                            container = %container_id,
-                            error = %e,
-                            "skipping unreadable DLNA container"
-                        );
-                        break;
-                    }
-                };
+                    .await?;
                 if didl_xml.trim().is_empty() {
                     break;
                 }
-                let Ok(didl) = xml::parse(&didl_xml) else {
-                    break;
-                };
+                let didl = xml::parse(&didl_xml)?;
                 let mut page_count = 0u32;
                 for child in &didl.children {
                     page_count += 1;

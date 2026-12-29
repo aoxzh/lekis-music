@@ -18,6 +18,9 @@ class _FakeSyncGateway implements SyncGateway {
     pushed: BigInt.from(3),
     pulled: BigInt.from(5),
     applied: BigInt.from(2),
+    pushSkippedReadOnly: false,
+    pendingOutbox: BigInt.zero,
+    remoteDevices: 1,
   );
 
   @override

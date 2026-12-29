@@ -5,6 +5,7 @@ import 'package:lekis/src/features/plugins/plugins_providers.dart';
 // player's `playerActionsProvider`) instead.
 
 import 'dart:async';
+import 'dart:collection';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -33,24 +34,20 @@ extension LekisRefX on Ref {
 
   /// Rebuilds the provider whenever the core reports a catalog change
   /// (scan finished, metadata edited, ...).
+  ///
+  /// Uses [debouncedCatalogRevisionProvider] (leading-edge immediate + 250ms
+  /// trailing coalesce) so single edits reflect immediately while scan bursts
+  /// do not trigger a provider thundering herd.
   void invalidateOnCatalogChange() {
-    listen<AsyncValue<CoreEventDto>>(coreEventsProvider, (_, next) {
-      final event = next.value;
-      if (event is CoreEventDto_LibraryChanged &&
-          event.scope == LibraryScopeDto.catalog) {
-        invalidateSelf();
-      }
+    listen<int>(debouncedCatalogRevisionProvider, (_, _) {
+      invalidateSelf();
     });
   }
 
   /// 用户状态（喜欢 / 评分）变化时重建：比如"喜欢的歌曲"列表。
   void invalidateOnUserStateChange() {
-    listen<AsyncValue<CoreEventDto>>(coreEventsProvider, (_, next) {
-      final event = next.value;
-      if (event is CoreEventDto_LibraryChanged &&
-          event.scope == LibraryScopeDto.userState) {
-        invalidateSelf();
-      }
+    listen<int>(userStateRevisionProvider, (_, _) {
+      invalidateSelf();
     });
   }
 }
@@ -72,6 +69,34 @@ int artworkBucketFor(double physicalPx) {
   }
   return artworkFallbackWidth;
 }
+
+// Bounded LRU cache size for resolved artwork thumbnail paths.
+const int _maxArtworkPathCacheEntries = 2048;
+
+/// Container-scoped LRU resolver for pre-sized artwork thumbnail paths.
+///
+/// Memoizes `(hash, width) -> path` per [ProviderContainer] so scrolling lists
+/// never issue repeated synchronous Rust FFI round-trips while isolated widget
+/// tests using fresh containers never share stale mock paths.
+final artworkPathResolverProvider =
+    Provider<String Function(String hash, int width)>((ref) {
+      // ignore: prefer_collection_literals — LinkedHashMap keeps LRU order.
+      final cache = LinkedHashMap<String, String>();
+      return (hash, width) {
+        final key = '$hash@$width';
+        final cached = cache.remove(key);
+        if (cached != null) {
+          cache[key] = cached;
+          return cached;
+        }
+        final resolved = core.artworkPath(hash: hash, width: width);
+        cache[key] = resolved;
+        if (cache.length > _maxArtworkPathCacheEntries) {
+          cache.remove(cache.keys.first);
+        }
+        return resolved;
+      };
+    });
 
 /// Local file path of a pre-sized artwork thumbnail.
 String artworkFilePath(String hash, int width) =>
@@ -124,14 +149,14 @@ PagedList<T> _pagedList<T>(
   ref.cacheFor(const Duration(minutes: 5));
   final list = PagedList<T>(fetch: fetch, count: count);
   // 资料库变更（如后台逐首补全封面）时就地刷新页缓存，保持 PagedList 实例与滚动位置不变。
-  ref.listen<AsyncValue<CoreEventDto>>(coreEventsProvider, (_, next) {
-    final event = next.value;
-    if (event is CoreEventDto_LibraryChanged &&
-        (event.scope == LibraryScopeDto.catalog ||
-            (refreshOnUserState && event.scope == LibraryScopeDto.userState))) {
-      list.refresh();
-    }
+  ref.listen<int>(catalogRevisionProvider, (_, _) {
+    list.refresh();
   });
+  if (refreshOnUserState) {
+    ref.listen<int>(userStateRevisionProvider, (_, _) {
+      list.refresh();
+    });
+  }
   ref.onDispose(list.dispose);
   return list;
 }

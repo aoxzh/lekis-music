@@ -391,7 +391,8 @@ class MainActivity : AudioServiceActivity() {
     override fun onDestroy() {
         releaseMulticastLock()
         openAudioExecutor.shutdownNow()
-        // 真正退出时把 USB 设备的首选混音器属性还给系统。
+        // UI 退出时仅当后台没有活跃 USB 播放流才归还混音器属性/usbfs 会话；
+        // 若 AudioService 仍在后台通过 USB DAC 播放，则保持会话存活并由 Rust 流停止后自动释放。
         if (isFinishing) UsbAudioBridge.release()
         super.onDestroy()
     }

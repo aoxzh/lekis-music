@@ -49,6 +49,12 @@ pub struct FormatConverter {
     chunk_in: usize,
     /// 一个重采样块吐多少设备帧。
     chunk_out: usize,
+    /// `FftFixedInOut::output_delay()` 带来的固定前导零延迟帧数。
+    output_delay: usize,
+    /// 当前轨道还需从重采样输出头部裁掉的前导延迟帧数（`reset()` 后恢复为 `output_delay`）。
+    skip_output_frames: usize,
+    /// 是否已经向当前轨道喂入过样本（用于判断 `pending == 0` 时 `finish()` 是否仍需排空 `output_delay`）。
+    has_fed_samples: bool,
 }
 
 impl FormatConverter {
@@ -79,6 +85,9 @@ impl FormatConverter {
             planar_out: Vec::new(),
             chunk_in: 0,
             chunk_out: 0,
+            output_delay: 0,
+            skip_output_frames: 0,
+            has_fed_samples: false,
         };
 
         if content.sample_rate != device.sample_rate {
@@ -99,6 +108,8 @@ impl FormatConverter {
             })?;
             converter.chunk_in = resampler.input_frames_next();
             converter.chunk_out = resampler.output_frames_next();
+            converter.output_delay = resampler.output_delay();
+            converter.skip_output_frames = converter.output_delay;
             converter.planar_in = vec![vec![0.0; converter.chunk_in]; device_ch];
             converter.planar_out = vec![vec![0.0; converter.chunk_out]; device_ch];
             converter.resampler = Some(resampler);
@@ -108,6 +119,7 @@ impl FormatConverter {
                 device_rate = device.sample_rate,
                 chunk_in = converter.chunk_in,
                 chunk_out = converter.chunk_out,
+                output_delay = converter.output_delay,
                 "resampling content to the device sample rate"
             );
         }
@@ -141,6 +153,7 @@ impl FormatConverter {
         if in_ch == 0 || input.is_empty() {
             return;
         }
+        self.has_fed_samples = true;
         self.pending.extend_from_slice(input);
 
         if self.resampler.is_some() {
@@ -150,11 +163,12 @@ impl FormatConverter {
         }
     }
 
-    /// 曲目结束时把不足一块的尾巴补零、翻出去，供无缝拼接（PLY-01）使用。
+    /// 曲目结束时排空残留样本与重采样器内部的 `output_delay()` 重叠尾，供无缝拼接（PLY-01）使用。
     ///
-    /// 重采样器是按固定块工作的：`process` 会把不足一块的输入留在 `pending` 里。
-    /// 换曲时如果不处理，最多会丢掉一个块（48 kHz ↔ 44.1 kHz 时约 13 ms）的音频。
-    /// 这里补零凑满一块，再按「有效输入帧数 × 输出/输入采样率」截掉补出来的静音。
+    /// `FftFixedInOut` 内部带有 `output_delay() = chunk_out / 2` 帧的滤波器群延迟：
+    /// `resample_pending()` 会在开头裁掉这批前导零帧；曲目结束时即便 `pending_frames == 0`，
+    /// 也必须再补零冲刷出完整的 `valid_frames + drained_delay` 帧，避免跨采样率无缝切歌时
+    /// 截断尾部 6.7–13.3 ms 造成咔嗒声。
     ///
     /// 只在解码线程、曲目边界调用，可以分配；实时回调不经过这里。
     pub fn finish(&mut self, out: &mut Vec<f32>) {
@@ -163,35 +177,64 @@ impl FormatConverter {
             return;
         }
         let pending_frames = self.pending.len() / in_ch;
-        if pending_frames == 0 {
-            return;
-        }
         if self.resampler.is_none() {
-            // 只做声道映射：pending 全是真实样本，直接翻出去。
-            self.map_pending(out);
+            if pending_frames > 0 {
+                // 只做声道映射：pending 全是真实样本，直接翻出去。
+                self.map_pending(out);
+            }
+            self.pending.clear();
+            self.has_fed_samples = false;
             return;
         }
-        let valid_frames = (pending_frames as u64 * u64::from(self.device.sample_rate)
+        if !self.has_fed_samples && pending_frames == 0 {
+            return;
+        }
+
+        let valid_pending_frames = (pending_frames as u64 * u64::from(self.device.sample_rate)
             + u64::from(self.content.sample_rate) / 2)
             / u64::from(self.content.sample_rate);
-        let chunk_samples = self.chunk_in * in_ch;
-        let missing = chunk_samples.saturating_sub(self.pending.len());
-        self.pending.extend(std::iter::repeat_n(0.0, missing));
-
-        let mut block = Vec::new();
-        self.resample_pending(&mut block);
+        // 已经从前面输出里裁掉的延迟帧数（常规轨道等于 output_delay；极短轨道可能小于 output_delay）。
+        let trimmed_delay = self.output_delay.saturating_sub(self.skip_output_frames) as u64;
+        let want_frames = valid_pending_frames.saturating_add(trimmed_delay);
         let device_ch = usize::from(self.device.channels);
-        let keep = usize::try_from(valid_frames)
+        let want_samples = usize::try_from(want_frames)
             .unwrap_or(usize::MAX)
-            .saturating_mul(device_ch)
-            .min(block.len());
+            .saturating_mul(device_ch);
+
+        let chunk_samples = self.chunk_in * in_ch;
+        let mut block = Vec::with_capacity(want_samples.saturating_add(self.chunk_out * device_ch));
+        let max_flushes = (want_frames / (self.chunk_out.max(1) as u64) + 4).min(32);
+
+        for _ in 0..max_flushes {
+            if block.len() >= want_samples {
+                break;
+            }
+            let missing = if self.pending.len() < chunk_samples {
+                chunk_samples - self.pending.len()
+            } else {
+                0
+            };
+            if missing > 0 {
+                self.pending.extend(std::iter::repeat_n(0.0, missing));
+            }
+            let before = block.len();
+            self.resample_pending(&mut block);
+            // 若内部重采样失败且 `skip_output_frames` 已归零，防止空转。
+            if block.len() == before && self.skip_output_frames == 0 {
+                break;
+            }
+        }
+
+        let keep = want_samples.min(block.len());
         out.extend_from_slice(&block[..keep]);
-        self.pending.clear();
+        self.reset();
     }
 
     /// 丢弃残留样本并清空重采样器的 overlap（seek 后必须调用，否则会听到上一段的余音）。
     pub fn reset(&mut self) {
         self.pending.clear();
+        self.skip_output_frames = self.output_delay;
+        self.has_fed_samples = false;
         if let Some(resampler) = self.resampler.as_mut() {
             resampler.reset();
         }
@@ -250,11 +293,16 @@ impl FormatConverter {
             };
             match resampler.process_into_buffer(&self.planar_in, &mut self.planar_out, None) {
                 Ok((_, produced)) => {
-                    out.reserve(produced * device_ch);
-                    #[allow(clippy::needless_range_loop)]
-                    for frame in 0..produced {
-                        for channel in 0..device_ch {
-                            out.push(self.planar_out[channel][frame]);
+                    let skip = self.skip_output_frames.min(produced);
+                    self.skip_output_frames -= skip;
+                    let emit = produced - skip;
+                    if emit > 0 {
+                        out.reserve(emit * device_ch);
+                        #[allow(clippy::needless_range_loop)]
+                        for frame in skip..produced {
+                            for channel in 0..device_ch {
+                                out.push(self.planar_out[channel][frame]);
+                            }
                         }
                     }
                 }
@@ -284,7 +332,63 @@ fn channel_map(content_ch: usize, device_ch: usize) -> Vec<Vec<(usize, f32)>> {
         let gain = 1.0 / content_ch as f32;
         return vec![(0..content_ch).map(|channel| (channel, gain)).collect()];
     }
-    // 其它情况（如 5.1 → 立体声）：前几个声道直通，多出来的声部丢弃；
+    if device_ch == 2 && content_ch > 2 {
+        // ITU-R BS.775 归一化立体声下混（按 WAV/FLAC/SMPTE 标准声道序）：
+        // 保留中置人声与环绕声部，并按权重和归一化避免满幅削波。
+        let c = std::f32::consts::FRAC_1_SQRT_2; // -3 dB ≈ 0.7071
+        return match content_ch {
+            // 3.0: FL, FR, C
+            3 => {
+                let norm = 1.0 / (1.0 + c);
+                vec![
+                    vec![(0, norm), (2, c * norm)],
+                    vec![(1, norm), (2, c * norm)],
+                ]
+            }
+            // 4.0 (Quad): FL, FR, SL, SR
+            4 => {
+                let norm = 1.0 / (1.0 + c);
+                vec![
+                    vec![(0, norm), (2, c * norm)],
+                    vec![(1, norm), (3, c * norm)],
+                ]
+            }
+            // 5.0: FL, FR, C, SL, SR
+            5 => {
+                let norm = 1.0 / (1.0 + 2.0 * c);
+                vec![
+                    vec![(0, norm), (2, c * norm), (3, c * norm)],
+                    vec![(1, norm), (2, c * norm), (4, c * norm)],
+                ]
+            }
+            // 5.1: FL, FR, C, LFE, SL, SR (ITU-R BS.775 omits LFE from stereo downmix)
+            6 => {
+                let norm = 1.0 / (1.0 + 2.0 * c);
+                vec![
+                    vec![(0, norm), (2, c * norm), (4, c * norm)],
+                    vec![(1, norm), (2, c * norm), (5, c * norm)],
+                ]
+            }
+            // 6.1: FL, FR, C, LFE, BC, SL, SR
+            7 => {
+                let bc = 0.5;
+                let norm = 1.0 / (1.0 + 2.0 * c + bc);
+                vec![
+                    vec![(0, norm), (2, c * norm), (4, bc * norm), (5, c * norm)],
+                    vec![(1, norm), (2, c * norm), (4, bc * norm), (6, c * norm)],
+                ]
+            }
+            // 7.1+: FL, FR, C, LFE, BL, BR, SL, SR
+            _ => {
+                let norm = 1.0 / (1.0 + 3.0 * c);
+                vec![
+                    vec![(0, norm), (2, c * norm), (4, c * norm), (6, c * norm)],
+                    vec![(1, norm), (2, c * norm), (5, c * norm), (7, c * norm)],
+                ]
+            }
+        };
+    }
+    // 其它情况（如立体声 → 5.1）：前几个声道直通，多出来的声部丢弃；
     // 设备声部比内容多时，多出来的补静音。
     (0..device_ch)
         .map(|channel| {
@@ -452,11 +556,20 @@ mod tests {
             "finish 后总帧数 {total}，期望 ≈ {expected}"
         );
         assert!(total > before, "finish 必须把尾巴补出来");
-        // 补的是零，但截断后的尾部仍然应该是原来的常数信号。
-        let tail = &out[out.len() - 128..];
+        // 对齐 output_delay 后，finish() 末尾正好落在 0.5 -> 0.0 的真实轨道阶跃边界处；
+        // 阶跃前 32 帧仍稳态保持在 0.5，边界最后 32 帧因线性相位 sinc 核自然过渡到 ~0.25 而不会被补零抹成 0。
+        let steady_tail = &out[out.len() - 256..out.len() - 64];
         assert!(
-            tail.iter().step_by(2).all(|s| (*s - 0.5).abs() < 0.05),
+            steady_tail
+                .iter()
+                .step_by(2)
+                .all(|s| (*s - 0.5).abs() < 0.05),
             "补零不能把有效尾巴盖掉"
+        );
+        let edge_tail = &out[out.len() - 64..];
+        assert!(
+            edge_tail.iter().step_by(2).all(|s| *s > 0.15),
+            "轨道真实尾沿不能被截断成静音"
         );
     }
 
@@ -502,5 +615,74 @@ mod tests {
             (out_frames as f64 - expected).abs() <= 4.0,
             "22050->48000 帧数 {out_frames}，期望 ≈ {expected}"
         );
+    }
+
+    /// 输入帧数恰好是 `chunk_in` 整数倍（`pending_frames == 0`）时，`finish()` 仍必须排空
+    /// `output_delay()` 延迟尾，且开头不得残留前导静音。
+    #[test]
+    fn trims_leading_output_delay_and_drains_tail_when_pending_is_zero() {
+        let mut converter = FormatConverter::new(format(44_100, 2), format(48_000, 2))
+            .expect("build converter")
+            .expect("rates differ");
+        let exact_chunks = converter.chunk_in * 4; // pending_frames == 0 after process()
+        let mut input = Vec::with_capacity(exact_chunks * 2);
+        for _ in 0..exact_chunks {
+            input.push(0.5);
+            input.push(-0.5);
+        }
+        let mut out = Vec::new();
+        converter.process(&input, &mut out);
+        // Leading output_delay zeros must be trimmed: first emitted sample is non-zero.
+        assert!(
+            out[0].abs() > 0.2,
+            "leading output_delay zeros were not trimmed: first={}",
+            out[0]
+        );
+        let before_finish = out.len() / 2;
+        converter.finish(&mut out);
+        let total = out.len() / 2;
+        let expected = exact_chunks as f64 * 48_000.0 / 44_100.0;
+        assert!(
+            total > before_finish,
+            "finish() must drain output_delay even when pending_frames == 0"
+        );
+        assert!(
+            (total as f64 - expected).abs() <= 2.0,
+            "expected ~{expected} total frames, got {total}"
+        );
+        // Tail frames must still hold the steady-state signal, not truncated silence.
+        let check_slice = &out[out.len() - 64..out.len() - 16];
+        assert!(
+            check_slice
+                .iter()
+                .step_by(2)
+                .all(|s| (*s - 0.5).abs() < 0.1),
+            "drained tail should preserve signal near 0.5"
+        );
+    }
+
+    /// 5.1 多声道下混到立体声必须按 ITU-R BS.775 保留中置（人声）与环绕声部且满幅不削波。
+    #[test]
+    fn five_one_stereo_downmix_preserves_center_and_surrounds() {
+        let mut converter = FormatConverter::new(format(48_000, 6), format(48_000, 2))
+            .expect("build converter")
+            .expect("channels differ");
+        let mut out = Vec::new();
+        // Frame 0: Center only; Frame 1: SL only; Frame 2: SR only; Frame 3: all +1.0 (full scale).
+        let input = [
+            0.0, 0.0, 1.0, 0.0, 0.0, 0.0, // C
+            0.0, 0.0, 0.0, 0.0, 1.0, 0.0, // SL
+            0.0, 0.0, 0.0, 0.0, 0.0, 1.0, // SR
+            1.0, 1.0, 1.0, 1.0, 1.0, 1.0, // All full-scale
+        ];
+        converter.process(&input, &mut out);
+        assert_eq!(out.len(), 8);
+        // Center feeds both L and R equally.
+        assert!(out[0] > 0.25 && (out[0] - out[1]).abs() < 1e-6);
+        // SL feeds L only; SR feeds R only.
+        assert!(out[2] > 0.25 && out[3].abs() < 1e-6);
+        assert!(out[4].abs() < 1e-6 && out[5] > 0.25);
+        // Normalized so full-scale sum never exceeds 1.0.
+        assert!(out[6] <= 1.0 + 1e-5 && out[7] <= 1.0 + 1e-5);
     }
 }

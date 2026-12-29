@@ -23,8 +23,8 @@ use lekis_library::ScannedTags;
 use lekis_types::{now_ms, ErrorCode, LekisError, Result};
 use lekis_vfs::{EntryKind, Vfs, VfsPath};
 use serde::{Deserialize, Serialize};
-#[cfg(test)]
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 /// 共享目录名。
 pub const SHARED_DIR: &str = ".lekis";
@@ -119,6 +119,17 @@ pub async fn write_shard(
     header: &ShardHeader,
     entries: &[ShardEntry],
 ) -> Result<()> {
+    write_shard_inner(vfs, header, entries, true, None, None).await
+}
+
+async fn write_shard_inner(
+    vfs: &dyn Vfs,
+    header: &ShardHeader,
+    entries: &[ShardEntry],
+    ensure_dir: bool,
+    cancel: Option<&AtomicBool>,
+    cancel_notify: Option<&tokio::sync::Notify>,
+) -> Result<()> {
     if !vfs.capabilities().writable {
         return Err(LekisError::new(
             ErrorCode::PermissionDenied,
@@ -131,11 +142,25 @@ pub async fn write_shard(
     let dir = VfsPath::parse(&header.dir)
         .ok_or_else(|| LekisError::invalid(format!("invalid shard dir: {:?}", header.dir)))?;
     let path = shard_path(&dir);
-    if let Some(parent) = path.parent() {
-        vfs.create_dir_all(&parent).await?;
+    if ensure_dir {
+        if let Some(parent) = path.parent() {
+            crate::run_cancellable_io(
+                vfs.create_dir_all(&parent),
+                cancel,
+                cancel_notify,
+                crate::SCAN_IO_TIMEOUT,
+            )
+            .await?;
+        }
     }
     let encoded = encode_shard(header, entries)?;
-    vfs.write_atomic(&path, Bytes::from(encoded)).await?;
+    crate::run_cancellable_io(
+        vfs.write_atomic(&path, Bytes::from(encoded)),
+        cancel,
+        cancel_notify,
+        crate::SCAN_IO_TIMEOUT,
+    )
+    .await?;
     tracing::debug!(
         target: "scanner::shared_index",
         path = %path,
@@ -150,15 +175,24 @@ pub async fn read_shard(
     vfs: &dyn Vfs,
     dir: &VfsPath,
 ) -> Result<Option<(ShardHeader, Vec<ShardEntry>)>> {
-    read_shard_file(vfs, &shard_path(dir)).await
+    read_shard_file(vfs, &shard_path(dir), None, None).await
 }
 
 /// 读一个分片文件（[`load_previous_scan`] 要遍历目录，所以按路径读）。
 async fn read_shard_file(
     vfs: &dyn Vfs,
     path: &VfsPath,
+    cancel: Option<&AtomicBool>,
+    cancel_notify: Option<&tokio::sync::Notify>,
 ) -> Result<Option<(ShardHeader, Vec<ShardEntry>)>> {
-    let size = match vfs.stat(path).await {
+    let size = match crate::run_cancellable_io(
+        vfs.stat(path),
+        cancel,
+        cancel_notify,
+        crate::SCAN_IO_TIMEOUT,
+    )
+    .await
+    {
         Ok(meta) => meta.size,
         Err(e) if e.code == ErrorCode::NotFound => return Ok(None),
         Err(e) => return Err(e),
@@ -167,7 +201,13 @@ async fn read_shard_file(
         tracing::warn!(target: "scanner::shared_index", path = %path, "empty shard");
         return Ok(None);
     }
-    let raw = vfs.read_range(path, 0..size).await?;
+    let raw = crate::run_cancellable_io(
+        vfs.read_range(path, 0..size),
+        cancel,
+        cancel_notify,
+        crate::SCAN_IO_TIMEOUT,
+    )
+    .await?;
     match decode_shard(&raw) {
         Ok(Some((header, entries))) => {
             if header.format_version > FORMAT_VERSION {
@@ -206,10 +246,45 @@ async fn read_shard_file(
 ///
 /// 一个分片都读不出来时返回 `Ok(None)`（共享索引不存在或全部损坏都算"没有上一次扫描"）。
 pub async fn load_previous_scan(vfs: &dyn Vfs) -> Result<Option<PreviousScan>> {
+    load_previous_scan_cancellable(vfs, None, None).await
+}
+
+/// 可取消、带超时的共享索引读取入口（避免只读或卡顿的 WebDAV 阻塞扫描取消）。
+pub async fn load_previous_scan_cancellable(
+    vfs: &dyn Vfs,
+    cancel: Option<&AtomicBool>,
+    cancel_notify: Option<&tokio::sync::Notify>,
+) -> Result<Option<PreviousScan>> {
     let index = index_dir();
-    let entries = match vfs.list_dir(&index).await {
+    let entries = match crate::run_cancellable_io(
+        vfs.list_dir(&index),
+        cancel,
+        cancel_notify,
+        crate::SCAN_IO_TIMEOUT,
+    )
+    .await
+    {
         Ok(entries) => entries,
         Err(e) if e.code == ErrorCode::NotFound => return Ok(None),
+        Err(e) if e.code == ErrorCode::PermissionDenied => {
+            if crate::run_cancellable_io(
+                vfs.stat(&VfsPath::root()),
+                cancel,
+                cancel_notify,
+                crate::SCAN_IO_TIMEOUT,
+            )
+            .await
+            .is_ok()
+            {
+                tracing::debug!(
+                    target: "scanner::shared_index",
+                    error = %e,
+                    "shared index directory returned PermissionDenied while share root is readable; treating as no previous scan"
+                );
+                return Ok(None);
+            }
+            return Err(e);
+        }
         Err(e) => return Err(e),
     };
 
@@ -228,7 +303,9 @@ pub async fn load_previous_scan(vfs: &dyn Vfs) -> Result<Option<PreviousScan>> {
     let mut previous = PreviousScan::default();
     let mut loaded = 0usize;
     for shard in shards {
-        let Some((header, entries)) = read_shard_file(vfs, &shard).await? else {
+        let Some((header, entries)) =
+            read_shard_file(vfs, &shard, cancel, cancel_notify).await?
+        else {
             continue;
         };
         loaded += 1;
@@ -295,14 +372,64 @@ pub async fn load_previous_scan(vfs: &dyn Vfs) -> Result<Option<PreviousScan>> {
     Ok(Some(previous))
 }
 
+/// 在查库和序列化前先探测 `.lekis/index` 是否可创建/可写。
+///
+/// 返回 `Ok(false)` 表示目标共享为只读或不支持写入，调用方应直接跳过共享索引写入。
+pub(crate) async fn probe_index_writable(
+    vfs: &dyn Vfs,
+    cancel: Option<&AtomicBool>,
+    cancel_notify: Option<&tokio::sync::Notify>,
+) -> Result<bool> {
+    if !vfs.capabilities().writable {
+        return Ok(false);
+    }
+    match crate::run_cancellable_io(
+        vfs.create_dir_all(&index_dir()),
+        cancel,
+        cancel_notify,
+        crate::SCAN_IO_TIMEOUT,
+    )
+    .await
+    {
+        Ok(()) => Ok(true),
+        Err(e) if matches!(e.code, ErrorCode::PermissionDenied | ErrorCode::Unsupported) => {
+            tracing::debug!(
+                target: "scanner::shared_index",
+                error = %e,
+                "shared index directory is not writable, skipping index generation"
+            );
+            Ok(false)
+        }
+        Err(e) => Err(e),
+    }
+}
+
 /// 把库里的文件按目录分组、写成共享索引分片。
 ///
 /// 返回写成功的分片数。只读共享返回 0（这不是错误：索引是可选的加速手段）。
+#[cfg_attr(not(test), allow(dead_code))]
 pub(crate) async fn write_source_index(
     vfs: &dyn Vfs,
     device_id: &str,
     files: &[lekis_library::ScannedFile],
-    cancel: Option<&std::sync::atomic::AtomicBool>,
+) -> Result<u64> {
+    if !probe_index_writable(vfs, None, None).await? {
+        return Ok(0);
+    }
+    write_source_index_prepared(vfs, device_id, files, None, None, None).await
+}
+
+/// 在调用方已经确认 `.lekis/index` 可写后，按目录写入共享索引分片。
+///
+/// 优先复用 `known_dir_mtimes`（来自遍历阶段），避免对每个目录再发一次 `vfs.stat` / `PROPFIND`，
+/// 且复用已建好的 `.lekis/index` 目录，不再对每个分片重复执行 `create_dir_all`。
+pub(crate) async fn write_source_index_prepared(
+    vfs: &dyn Vfs,
+    device_id: &str,
+    files: &[lekis_library::ScannedFile],
+    known_dir_mtimes: Option<&HashMap<String, i64>>,
+    cancel: Option<&AtomicBool>,
+    cancel_notify: Option<&tokio::sync::Notify>,
 ) -> Result<u64> {
     if !vfs.capabilities().writable {
         tracing::debug!(
@@ -314,6 +441,9 @@ pub(crate) async fn write_source_index(
     // 按目录分组（BTreeMap 保证写入顺序稳定）。
     let mut by_dir: std::collections::BTreeMap<String, Vec<ShardEntry>> = Default::default();
     for file in files {
+        if cancel.is_some_and(|c| c.load(Ordering::Acquire)) {
+            return Err(LekisError::new(ErrorCode::Cancelled, "scan cancelled"));
+        }
         let path = match VfsPath::parse(&file.path) {
             Some(path) => path,
             None => {
@@ -345,30 +475,41 @@ pub(crate) async fn write_source_index(
     let now = now_ms();
     let mut written = 0u64;
     for (dir, mut entries) in by_dir {
-        if cancel.is_some_and(|c| c.load(std::sync::atomic::Ordering::Relaxed)) {
-            return Ok(written);
+        if cancel.is_some_and(|c| c.load(Ordering::Acquire)) {
+            return Err(LekisError::new(ErrorCode::Cancelled, "scan cancelled"));
         }
         let dir_path = match VfsPath::parse(&dir) {
             Some(p) => p,
             None => continue,
         };
         entries.sort_by(|a, b| a.name.cmp(&b.name));
-        // 目录 mtime 只对可靠的协议保留；拿不到就写 0，读取方不会用它剪枝。
-        let dir_mtime_ms = match vfs.stat(&dir_path).await {
-            Ok(meta) => meta.mtime_ms,
-            Err(e) => {
-                tracing::debug!(
-                    target: "scanner::shared_index",
-                    dir = %dir_path,
-                    error = %e,
-                    "cannot stat directory, writing shard without its mtime"
-                );
-                0
+        // 目录 mtime 优先复用遍历阶段缓存；无缓存时仅在必要时回退一次 `stat`。
+        let dir_mtime_ms = if let Some(cached) = known_dir_mtimes.and_then(|m| m.get(&dir)) {
+            *cached
+        } else if known_dir_mtimes.is_some() {
+            0
+        } else {
+            match crate::run_cancellable_io(
+                vfs.stat(&dir_path),
+                cancel,
+                cancel_notify,
+                crate::SCAN_IO_TIMEOUT,
+            )
+            .await
+            {
+                Ok(meta) => meta.mtime_ms,
+                Err(e) if e.code == ErrorCode::Cancelled => return Err(e),
+                Err(e) => {
+                    tracing::debug!(
+                        target: "scanner::shared_index",
+                        dir = %dir_path,
+                        error = %e,
+                        "cannot stat directory, writing shard without its mtime"
+                    );
+                    0
+                }
             }
         };
-        if cancel.is_some_and(|c| c.load(std::sync::atomic::Ordering::Relaxed)) {
-            return Ok(written);
-        }
         let header = ShardHeader {
             format_version: FORMAT_VERSION,
             dir: dir_path.as_str().to_string(),
@@ -376,7 +517,7 @@ pub(crate) async fn write_source_index(
             written_by: device_id.to_string(),
             written_at_ms: now,
         };
-        match write_shard(vfs, &header, &entries).await {
+        match write_shard_inner(vfs, &header, &entries, false, cancel, cancel_notify).await {
             Ok(()) => written += 1,
             Err(e) if matches!(e.code, ErrorCode::PermissionDenied | ErrorCode::Unsupported) => {
                 tracing::debug!(
@@ -746,9 +887,7 @@ mod tests {
                 write_attempts: AtomicUsize::new(0),
                 code,
             };
-            let written = write_source_index(&vfs, "dev-a", &files, None)
-                .await
-                .unwrap();
+            let written = write_source_index(&vfs, "dev-a", &files).await.unwrap();
             assert_eq!(written, 0);
             assert_eq!(
                 vfs.write_attempts.load(Ordering::Relaxed),
@@ -880,7 +1019,7 @@ mod tests {
             },
         ];
 
-        let written = write_source_index(&vfs, "device-test", &files, None)
+        let written = write_source_index(&vfs, "device-test", &files)
             .await
             .unwrap();
         assert_eq!(written, 3); // Music/A、Music/B、根目录
@@ -940,7 +1079,7 @@ mod tests {
         let ro = NoWriteVfs(Arc::new(
             lekis_vfs::local::LocalVfs::new(tmp.path()).unwrap(),
         ));
-        assert_eq!(write_source_index(&ro, "d", &files, None).await.unwrap(), 0);
+        assert_eq!(write_source_index(&ro, "d", &files).await.unwrap(), 0);
     }
 
     /// `shard_path` 对同一个目录稳定、对不同目录不同，并且哈希是 FNV-1a。
@@ -953,5 +1092,67 @@ mod tests {
         assert_ne!(a, c);
         assert_eq!(fnv1a(""), 0xcbf2_9ce4_8422_2325);
         assert_eq!(shard_count(&HashMap::new()), 0);
+    }
+
+    #[tokio::test]
+    async fn load_previous_scan_tolerates_dotfile_403_only_when_root_is_readable() {
+        use async_trait::async_trait;
+        use lekis_types::SourceKind;
+        use lekis_vfs::{DirEntry, FileMeta, VfsCapabilities};
+
+        struct DotfileForbiddenVfs {
+            root_readable: bool,
+        }
+
+        #[async_trait]
+        impl Vfs for DotfileForbiddenVfs {
+            fn kind(&self) -> SourceKind {
+                SourceKind::WebDav
+            }
+            fn capabilities(&self) -> VfsCapabilities {
+                VfsCapabilities {
+                    writable: false,
+                    watch: false,
+                    reliable_dir_mtime: false,
+                    suggested_concurrency: 1,
+                }
+            }
+            async fn list_dir(&self, _dir: &VfsPath) -> Result<Vec<DirEntry>> {
+                Err(LekisError::new(ErrorCode::PermissionDenied, "dotfile 403"))
+            }
+            async fn stat(&self, path: &VfsPath) -> Result<FileMeta> {
+                if path.is_root() && self.root_readable {
+                    Ok(FileMeta {
+                        kind: EntryKind::Dir,
+                        size: 0,
+                        mtime_ms: 0,
+                    })
+                } else {
+                    Err(LekisError::new(ErrorCode::PermissionDenied, "root 403"))
+                }
+            }
+            async fn read_range(&self, _p: &VfsPath, _r: std::ops::Range<u64>) -> Result<Bytes> {
+                Ok(Bytes::new())
+            }
+            async fn write_atomic(&self, _p: &VfsPath, _d: Bytes) -> Result<()> {
+                Err(LekisError::new(ErrorCode::PermissionDenied, "ro"))
+            }
+            async fn create_dir_all(&self, _d: &VfsPath) -> Result<()> {
+                Err(LekisError::new(ErrorCode::PermissionDenied, "ro"))
+            }
+        }
+
+        assert!(load_previous_scan(&DotfileForbiddenVfs {
+            root_readable: true
+        })
+        .await
+        .unwrap()
+        .is_none());
+        let err = load_previous_scan(&DotfileForbiddenVfs {
+            root_readable: false,
+        })
+        .await
+        .unwrap_err();
+        assert_eq!(err.code, ErrorCode::PermissionDenied);
     }
 }

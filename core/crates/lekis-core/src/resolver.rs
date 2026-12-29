@@ -459,9 +459,10 @@ impl Resolver {
 
         match self.resolve_candidates(track_id, files.clone(), net).await {
             Ok((best, media)) => {
-                // 仅在家庭非计费网络且未处于低电量节流时后台缓存原画文件，避免热点/移动数据
-                // 双倍流量消耗，或把有损转码流写入缓存污染后续家庭 Wi-Fi 下的无损播放（OFF-03）。
+                // 仅在家庭非计费网络、非 CUE 整轨切片且未处于低电量节流时后台缓存原画文件，
+                // 避免热点/移动数据双倍流量消耗、CUE 单轨重复缓存整张镜像，或把有损转码流写入缓存（OFF-03）。
                 if net == NetworkContext::Home
+                    && media.range_ms.is_none()
                     && !self
                         .background_throttled
                         .load(std::sync::atomic::Ordering::Acquire)
@@ -612,17 +613,25 @@ impl Resolver {
             let path = lekis_vfs::VfsPath::parse(&file.path)
                 .ok_or_else(|| LekisError::invalid(format!("非法音源路径：{}", file.path)))?;
             // 曲库可能是在上一个进程里扫出来的；VFS 连接可能还没登记、或者已经断开。
-            // 播放前 stat 一次，失败就丢掉旧连接按源配置重开，避免“能看不能播”。
-            // 给 stat 加超时：NAS 掉线时 SMB/NFS 的调用可能永远不返回，界面会一直转圈。
+            // 播放前 stat 一次：遇到确定性单文件错误（NotFound / PermissionDenied / InvalidArgument）
+            // 立即返回，绝不卸载共享 VFS 干扰同源正在播放/预取的其它曲目；仅在传输/超时错误时
+            // 通过 `reopen_vfs` 原子覆盖安装新连接（不先 uninstall 制造空窗）。
             let stat_timeout = std::time::Duration::from_secs(10);
             let existing_ok = if let Some(vfs) = lekis_playback::vfs_access::resolve(file.source_id)
             {
                 match tokio::time::timeout(stat_timeout, vfs.stat(&path)).await {
                     Ok(Ok(_)) => true,
-                    Ok(Err(_)) | Err(_) => {
-                        lekis_playback::vfs_access::uninstall(file.source_id);
-                        false
+                    Ok(Err(error))
+                        if matches!(
+                            error.code,
+                            ErrorCode::NotFound
+                                | ErrorCode::PermissionDenied
+                                | ErrorCode::InvalidArgument
+                        ) =>
+                    {
+                        return Err(error);
                     }
+                    Ok(Err(_)) | Err(_) => false,
                 }
             } else {
                 false
@@ -634,7 +643,6 @@ impl Resolver {
                         Ok(Ok(_)) => {}
                         Ok(Err(error)) => return Err(error),
                         Err(_) => {
-                            lekis_playback::vfs_access::uninstall(file.source_id);
                             return Err(LekisError::new(
                                 ErrorCode::Network,
                                 "音源响应超时，请检查 NAS 连接",
@@ -682,6 +690,13 @@ impl Resolver {
                 range_ms,
             });
         }
+        let config = self.library.get_source(file.source_id).await?;
+        if !config.enabled {
+            return Err(LekisError::unsupported(format!(
+                "音源「{}」已停用",
+                config.name
+            )));
+        }
         let server = self.server_for(file.source_id).await?;
         let quality =
             selection::stream_quality_for_with_mobile(file, net, self.mobile_stream_quality());
@@ -700,8 +715,11 @@ impl Resolver {
                 })
             }
             Err(e) => {
-                self.health
-                    .record(file.source_id, Reachability::Unreachable);
+                // 仅在网络 / I/O 传输故障时标记整台服务器不可达；单曲 404/401/403 不应拖垮全源。
+                if matches!(e.code, ErrorCode::Network | ErrorCode::Io) {
+                    self.health
+                        .record(file.source_id, Reachability::Unreachable);
+                }
                 Err(e)
             }
         }
@@ -845,6 +863,22 @@ impl FailoverServer {
         }
         Err(last_error.unwrap_or_else(|| LekisError::internal("no server address")))
     }
+
+    /// 非幂等写操作（建歌单、加删歌、删除歌单、scrobble）只发给当前选定地址，绝不跨备用地址重试，
+    /// 避免超时重放制造重复歌单或重复播放记录。
+    async fn attempt_once<'a, T, F, Fut>(&'a self, f: F) -> Result<T>
+    where
+        F: Fn(&'a dyn MediaServer) -> Fut,
+        Fut: std::future::Future<Output = Result<T>> + 'a,
+    {
+        let n = self.servers.len();
+        let index = self.current.load(Ordering::Relaxed) % n;
+        let res = f(self.servers[index].as_ref()).await;
+        if res.is_ok() {
+            self.verified.store(true, Ordering::Relaxed);
+        }
+        res
+    }
 }
 
 #[async_trait::async_trait]
@@ -884,7 +918,7 @@ impl MediaServer for FailoverServer {
     }
 
     async fn scrobble(&self, external_id: &str, played_at_ms: i64) -> Result<()> {
-        self.attempt(|s| s.scrobble(external_id, played_at_ms))
+        self.attempt_once(|s| s.scrobble(external_id, played_at_ms))
             .await
     }
 
@@ -908,7 +942,7 @@ impl MediaServer for FailoverServer {
         name: &str,
         external_track_ids: &[String],
     ) -> Result<lekis_providers::RemotePlaylist> {
-        self.attempt(|s| s.create_playlist(name, external_track_ids))
+        self.attempt_once(|s| s.create_playlist(name, external_track_ids))
             .await
     }
 
@@ -917,7 +951,7 @@ impl MediaServer for FailoverServer {
         external_playlist_id: &str,
         external_track_ids: &[String],
     ) -> Result<()> {
-        self.attempt(|s| s.add_to_playlist(external_playlist_id, external_track_ids))
+        self.attempt_once(|s| s.add_to_playlist(external_playlist_id, external_track_ids))
             .await
     }
 
@@ -927,12 +961,14 @@ impl MediaServer for FailoverServer {
         external_track_id: &str,
         index: Option<usize>,
     ) -> Result<()> {
-        self.attempt(|s| s.remove_from_playlist(external_playlist_id, external_track_id, index))
-            .await
+        self.attempt_once(|s| {
+            s.remove_from_playlist(external_playlist_id, external_track_id, index)
+        })
+        .await
     }
 
     async fn delete_playlist(&self, external_playlist_id: &str) -> Result<()> {
-        self.attempt(|s| s.delete_playlist(external_playlist_id))
+        self.attempt_once(|s| s.delete_playlist(external_playlist_id))
             .await
     }
 }

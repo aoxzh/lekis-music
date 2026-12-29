@@ -643,16 +643,60 @@ impl LibraryService {
     }
 
     /// 读一个设置项（SET-01~04）。
+    ///
+    /// `sync.http_token` 为敏感凭据，保存在平台加密凭据库而非明文 SQLite `kv` 表；
+    /// 若旧版本曾将明文令牌写入 `kv`，首次读取时透明迁移到加密凭据库并清除明文行。
     pub async fn get_setting(&self, key: String) -> Result<Option<String>> {
         let s = self.services.clone();
-        self.run(async move { s.library.get_setting(&key).await })
-            .await
+        self.run(async move {
+            if key == "sync.http_token" {
+                if let Some(secret) = s
+                    .platform
+                    .credentials
+                    .get("sync.http_token")
+                    .map(|v| v.trim().to_string())
+                    .filter(|v| !v.is_empty())
+                {
+                    return Ok(Some(secret));
+                }
+                if let Some(legacy) = s
+                    .library
+                    .get_setting("sync.http_token")
+                    .await?
+                    .map(|v| v.trim().to_string())
+                    .filter(|v| !v.is_empty())
+                {
+                    if s.platform
+                        .credentials
+                        .set("sync.http_token", &legacy)
+                        .is_ok()
+                    {
+                        let _ = s.library.delete_setting("sync.http_token").await;
+                    }
+                    return Ok(Some(legacy));
+                }
+                return Ok(None);
+            }
+            s.library.get_setting(&key).await
+        })
+        .await
     }
 
     /// 写一个设置项。
     pub async fn set_setting(&self, key: String, value: String) -> Result<()> {
         let s = self.services.clone();
         self.run(async move {
+            // `sync.http_token` 仅存平台加密凭据库，绝不写入明文 SQLite `kv` 或 `sync_outbox`。
+            if key == "sync.http_token" {
+                let trimmed = value.trim();
+                if trimmed.is_empty() {
+                    s.platform.credentials.delete("sync.http_token")?;
+                } else {
+                    s.platform.credentials.set("sync.http_token", trimmed)?;
+                }
+                let _ = s.library.delete_setting("sync.http_token").await;
+                return Ok(());
+            }
             s.library.set_setting(&key, &value).await?;
             s.apply_setting(&key, Some(&value));
             if key == crate::sidecars::SIDECAR_BACKFILL_SETTING && value == "pending" {
@@ -667,8 +711,8 @@ impl LibraryService {
                     }
                 });
             }
-            // 只有 `sync.` 前缀的设置项才跨设备同步（本机设置不同步）。
-            if key.starts_with("sync.") {
+            // 仅显式白名单内的便携 `sync.*` 偏好设置才跨设备同步（绝不同步凭据、本机音源 ID、摘要或内部 HLC）。
+            if sync_engine::is_outbound_syncable_setting_key(&key) {
                 let op = sync_engine::setting_op(&s.clock, &key, &value);
                 s.library
                     .enqueue_sync_op(op.hlc.to_string(), op_json(&op)?)

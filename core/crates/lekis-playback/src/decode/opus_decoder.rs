@@ -67,6 +67,13 @@ pub struct RustyOpusAudioDecoder {
     config: OpusBackendConfig,
     backend: OpusBackend,
     channels: usize,
+    /// 来自 `OpusHead` 字节 10..12 的初始编码器延迟（48 kHz 样本数）。
+    /// 当容器 demuxer（如 symphonia Ogg / MP4）未写入 `Packet::trim_start` 时由解码器裁切。
+    pre_skip: usize,
+    /// 当前流起点尚未裁切完的 `pre_skip` 样本数。
+    remaining_pre_skip: usize,
+    /// `reset()` 之后等待首个数据包（用于判断 seek 回流起点 `pts == 0` 时重新裁切 `pre_skip`）。
+    awaiting_first_packet_after_reset: bool,
     /// 来自 `OpusHead` 字节 16..18（Q7.8 dB）的线性输出增益。
     output_gain: f32,
     /// 解码交错样本复用缓冲。
@@ -85,7 +92,7 @@ impl RustyOpusAudioDecoder {
         let extra = params.extra_data.as_deref();
         let parsed = extra.and_then(parse_opus_head);
 
-        let (channels, output_gain, config) = if let Some(head) = parsed {
+        let (channels, pre_skip, output_gain, config) = if let Some(head) = parsed {
             let cfg = if head.mapping_family == 0 && (1..=2).contains(&head.channels) {
                 OpusBackendConfig::Single {
                     channels: head.channels,
@@ -100,7 +107,12 @@ impl RustyOpusAudioDecoder {
             } else {
                 return unsupported_error("opus: missing OpusHead for multistream layout");
             };
-            (head.channels, head.output_gain_linear, cfg)
+            (
+                head.channels,
+                usize::from(head.pre_skip),
+                head.output_gain_linear,
+                cfg,
+            )
         } else {
             // 非 Ogg 容器（如部分 Matroska / MP4 变体）可能未附带完整 OpusHead：
             // 退回 codec_params 声道数构造单声道 / 立体声解码器。
@@ -115,7 +127,7 @@ impl RustyOpusAudioDecoder {
                     "opus: multichannel stream without OpusHead is unsupported",
                 );
             }
-            (ch, 1.0, OpusBackendConfig::Single { channels: ch })
+            (ch, 0, 1.0, OpusBackendConfig::Single { channels: ch })
         };
 
         let backend = config.instantiate()?;
@@ -141,6 +153,9 @@ impl RustyOpusAudioDecoder {
             config,
             backend,
             channels,
+            pre_skip,
+            remaining_pre_skip: pre_skip,
+            awaiting_first_packet_after_reset: false,
             output_gain,
             interleaved,
             buf,
@@ -207,11 +222,27 @@ impl RustyOpusAudioDecoder {
             }
         }
 
+        if self.awaiting_first_packet_after_reset {
+            self.awaiting_first_packet_after_reset = false;
+            if packet.pts.get() == 0 && packet.trim_start.get() == 0 {
+                self.remaining_pre_skip = self.pre_skip;
+            }
+        }
+
         if self.opts.gapless {
-            self.buf.trim(
-                packet.trim_start.get() as usize,
-                packet.trim_end.get() as usize,
-            );
+            let pkt_trim_start = packet.trim_start.get() as usize;
+            let trim_start = if pkt_trim_start > 0 {
+                // demuxer 已显式提供 trim_start，避免与 OpusHead::pre_skip 重复裁切。
+                self.remaining_pre_skip = 0;
+                pkt_trim_start
+            } else if self.remaining_pre_skip > 0 {
+                let skip = self.remaining_pre_skip.min(decoded_frames);
+                self.remaining_pre_skip -= skip;
+                skip
+            } else {
+                0
+            };
+            self.buf.trim(trim_start, packet.trim_end.get() as usize);
         }
 
         Ok(())
@@ -221,6 +252,8 @@ impl RustyOpusAudioDecoder {
 impl AudioDecoder for RustyOpusAudioDecoder {
     fn reset(&mut self) {
         self.buf.clear();
+        self.remaining_pre_skip = 0;
+        self.awaiting_first_packet_after_reset = true;
         if let Ok(fresh) = self.config.instantiate() {
             self.backend = fresh;
         }
@@ -254,11 +287,16 @@ impl AudioDecoder for RustyOpusAudioDecoder {
 
 struct ParsedOpusHead {
     channels: usize,
+    pre_skip: u16,
     output_gain_linear: f32,
     mapping_family: u8,
 }
 
-/// 解析 RFC 7845 §5.1 `OpusHead` 识别头。
+/// 解析 RFC 7845 §5.1 `OpusHead` 或 ISO BMFF `dOps` 识别头。
+///
+/// `symphonia-format-isomp4` 会把 `b"OpusHead"` 拼在原始 MP4 `dOps` atom（`version == 0`）
+/// 前面且不做字节序转换；按 ISO BMFF Opus §4.3.2，`dOps` 中的 `PreSkip`（10..12）与
+/// `OutputGain`（16..18）为大端序，而 Ogg/MKV `OpusHead`（`version >= 1`）为小端序。
 fn parse_opus_head(buf: &[u8]) -> Option<ParsedOpusHead> {
     if buf.len() < 19 || &buf[0..8] != b"OpusHead" {
         return None;
@@ -271,12 +309,23 @@ fn parse_opus_head(buf: &[u8]) -> Option<ParsedOpusHead> {
     if channels == 0 {
         return None;
     }
-    let output_gain_q78 = i16::from_le_bytes([buf[16], buf[17]]);
+    let (pre_skip, output_gain_q78) = if version == 0 {
+        (
+            u16::from_be_bytes([buf[10], buf[11]]),
+            i16::from_be_bytes([buf[16], buf[17]]),
+        )
+    } else {
+        (
+            u16::from_le_bytes([buf[10], buf[11]]),
+            i16::from_le_bytes([buf[16], buf[17]]),
+        )
+    };
     let gain_db = f32::from(output_gain_q78) / 256.0;
     let output_gain_linear = 10f32.powf(gain_db / 20.0);
     let mapping_family = buf[18];
     Some(ParsedOpusHead {
         channels,
+        pre_skip,
         output_gain_linear,
         mapping_family,
     })
@@ -285,6 +334,7 @@ fn parse_opus_head(buf: &[u8]) -> Option<ParsedOpusHead> {
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
+    use super::parse_opus_head;
     use crate::decode::{Decoder, NativeSampleFormat, PcmFormat, SymphoniaDecoder};
     use lekis_types::Codec;
     use rusty_opus::{Application, OpusEncoder};
@@ -461,6 +511,84 @@ mod tests {
         assert!(
             (db - (-6.0)).abs() < 1.0,
             "expected ~-6 dB output gain, got {db:.2} dB"
+        );
+    }
+
+    #[test]
+    fn parse_opus_head_decodes_mp4_dops_be_and_ogg_le_fields() {
+        let make_head = |version: u8, pre_skip: u16, gain_q78: i16| -> Vec<u8> {
+            let mut h = Vec::with_capacity(19);
+            h.extend_from_slice(b"OpusHead");
+            h.push(version);
+            h.push(2); // stereo
+            if version == 0 {
+                h.extend_from_slice(&pre_skip.to_be_bytes());
+                h.extend_from_slice(&48_000u32.to_be_bytes());
+                h.extend_from_slice(&gain_q78.to_be_bytes());
+            } else {
+                h.extend_from_slice(&pre_skip.to_le_bytes());
+                h.extend_from_slice(&48_000u32.to_le_bytes());
+                h.extend_from_slice(&gain_q78.to_le_bytes());
+            }
+            h.push(0);
+            h
+        };
+
+        // MP4 dOps (version 0): -0.5 dB = -128 (0xFF80 BE) must NOT parse as -127 dB silence,
+        // and +0.49 dB = +125 (0x007D BE) must NOT parse as +125 dB clipping blast.
+        let mp4_neg = parse_opus_head(&make_head(0, 312, -128)).unwrap();
+        assert_eq!(mp4_neg.pre_skip, 312);
+        let expected_neg = 10f32.powf((-128.0 / 256.0) / 20.0);
+        assert!(
+            (mp4_neg.output_gain_linear - expected_neg).abs() < 1e-5,
+            "mp4 -0.5dB gain mismatch: {} vs {expected_neg}",
+            mp4_neg.output_gain_linear
+        );
+
+        let mp4_pos = parse_opus_head(&make_head(0, 384, 125)).unwrap();
+        assert_eq!(mp4_pos.pre_skip, 384);
+        let expected_pos = 10f32.powf((125.0 / 256.0) / 20.0);
+        assert!(
+            (mp4_pos.output_gain_linear - expected_pos).abs() < 1e-5,
+            "mp4 +0.49dB gain mismatch: {} vs {expected_pos}",
+            mp4_pos.output_gain_linear
+        );
+
+        // Ogg/MKV OpusHead (version 1): little-endian pre_skip and output_gain.
+        let ogg_neg = parse_opus_head(&make_head(1, 312, -128)).unwrap();
+        assert_eq!(ogg_neg.pre_skip, 312);
+        assert!((ogg_neg.output_gain_linear - expected_neg).abs() < 1e-5);
+
+        let ogg_pos = parse_opus_head(&make_head(1, 384, 125)).unwrap();
+        assert_eq!(ogg_pos.pre_skip, 384);
+        assert!((ogg_pos.output_gain_linear - expected_pos).abs() < 1e-5);
+    }
+
+    #[test]
+    fn ogg_opus_trims_initial_pre_skip_and_handles_seek_to_zero() {
+        // 30 × 20 ms = 28,800 raw frames; PRE_SKIP = 312 -> 28,488 valid stereo frames.
+        let opus_bytes = build_ogg_opus(440.0, 30, 0);
+        let mut dec =
+            SymphoniaDecoder::open_source(Box::new(std::io::Cursor::new(opus_bytes)), Some("opus"))
+                .expect("open ogg-opus");
+
+        let mut full = Vec::new();
+        while dec.decode_next(&mut full).expect("decode full") {}
+        assert_eq!(
+            full.len() / 2,
+            30 * 960 - 312,
+            "Ogg-Opus initial pre_skip (312 samples) must be trimmed"
+        );
+
+        // Seeking back to 0 ms must also trim pre_skip cleanly.
+        let pos = dec.seek(0).expect("seek to 0");
+        assert_eq!(pos, 0);
+        let mut replay = Vec::new();
+        while dec.decode_next(&mut replay).expect("decode replay") {}
+        assert_eq!(
+            replay.len() / 2,
+            30 * 960 - 312,
+            "Ogg-Opus seek to 0 ms must still trim pre_skip"
         );
     }
 }

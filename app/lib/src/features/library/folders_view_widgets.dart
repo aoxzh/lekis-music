@@ -461,8 +461,9 @@ Future<void> _playFolder(
       }
     } catch (error) {
       if (context.mounted) {
-        ScaffoldMessenger.maybeOf(context)
-            ?.showSnackBar(SnackBar(content: Text(error.toString())));
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+          SnackBar(content: Text(SharedTrackMetadata.describeError(error))),
+        );
       }
       return;
     }

@@ -108,6 +108,7 @@ pub(super) fn make(content: String, source: &str) -> Lyrics {
 
 /// 按内容判断格式：有 `[mm:ss` 时间戳是 LRC，行内还有 `<mm:ss` 是逐字 LRC，`<tt` 开头是 TTML。
 pub(crate) fn detect_format(content: &str) -> LyricsFormat {
+    let content = content.trim_start_matches('\u{feff}');
     let head = content.trim_start();
     if head.starts_with("<?xml") || head.starts_with("<tt") {
         return LyricsFormat::Ttml;
@@ -144,12 +145,39 @@ pub(super) async fn read_sidecar_from_listing(
     audio: &VfsPath,
     files: &[DirFile],
 ) -> Option<String> {
+    read_sidecar_from_listing_cancellable(vfs, audio, files, None)
+        .await
+        .ok()
+        .flatten()
+}
+
+/// 可取消、带超时的目录侧车歌词读取（供扫后回填响应用户取消）。
+pub(super) async fn read_sidecar_from_listing_cancellable(
+    vfs: &dyn Vfs,
+    audio: &VfsPath,
+    files: &[DirFile],
+    cancel: Option<&crate::runtime::ScanCancelHandle>,
+) -> Result<Option<String>> {
     let dir = audio.parent().unwrap_or_else(VfsPath::root);
-    let stem_path = audio.as_str().rsplit_once('.').map(|(s, _)| s)?;
-    let file_name = audio.file_name()?;
-    let (stem, _) = file_name.rsplit_once('.')?;
+    let Some(stem_path) = audio.as_str().rsplit_once('.').map(|(s, _)| s) else {
+        return Ok(None);
+    };
+    let Some(file_name) = audio.file_name() else {
+        return Ok(None);
+    };
+    let Some((stem, _)) = file_name.rsplit_once('.') else {
+        return Ok(None);
+    };
     let stem_lower = stem.to_ascii_lowercase();
+    let cancel_flag = cancel.map(|c| c.flag.as_ref());
+    let cancel_notify = cancel.map(|c| c.notify.as_ref());
     for &ext in LYRICS_EXTS_LOWER {
+        if cancel.is_some_and(crate::runtime::ScanCancelHandle::is_cancelled) {
+            return Err(lekis_types::LekisError::new(
+                lekis_types::ErrorCode::Cancelled,
+                "scan cancelled",
+            ));
+        }
         let candidate_lower = format!("{stem_lower}.{ext}");
         let Some(found) = find_file_ci(files, &candidate_lower) else {
             continue;
@@ -158,18 +186,27 @@ pub(super) async fn read_sidecar_from_listing(
             continue;
         }
         let path = dir.join(&found.name);
-        let Ok(bytes) = vfs.read_range(&path, 0..found.size).await else {
-            continue;
+        let bytes = match lekis_scanner::run_cancellable_io(
+            vfs.read_range(&path, 0..found.size),
+            cancel_flag,
+            cancel_notify,
+            lekis_scanner::SCAN_IO_TIMEOUT,
+        )
+        .await
+        {
+            Ok(b) => b,
+            Err(e) if e.code == lekis_types::ErrorCode::Cancelled => return Err(e),
+            Err(_) => continue,
         };
         if bytes.len() as u64 != found.size {
             continue;
         }
         let actual_ext = found.name.rsplit_once('.').map(|(_, e)| e).unwrap_or(ext);
         if let Some(parsed) = parse_sidecar_bytes(vfs, stem_path, actual_ext, &bytes).await {
-            return Some(parsed);
+            return Ok(Some(parsed));
         }
     }
-    None
+    Ok(None)
 }
 
 pub(super) async fn read_sidecar(vfs: &dyn Vfs, audio: &VfsPath) -> Option<String> {
@@ -405,5 +442,17 @@ mod tests {
     fn decodes_bom() {
         assert_eq!(decode_text(b"\xEF\xBB\xBFabc"), "abc");
         assert_eq!(decode_text(&[0xFF, 0xFE, b'a', 0, b'b', 0]), "ab");
+        assert_eq!(
+            detect_format("\u{feff}<?xml version=\"1.0\"?><tt></tt>"),
+            LyricsFormat::Ttml
+        );
+        assert_eq!(
+            detect_format("\u{feff}[00:01.00]<00:01.00>hi"),
+            LyricsFormat::EnhancedLrc
+        );
+        assert_eq!(detect_format("\u{feff}[00:01.00]hi"), LyricsFormat::Lrc);
+        assert!(karaoke::Format::from_ext("Qrc").is_some());
+        assert!(karaoke::Format::from_ext("Krc").is_some());
+        assert!(karaoke::Format::from_ext("Yrc").is_some());
     }
 }

@@ -54,6 +54,7 @@ class PagedList<T> extends ChangeNotifier {
   int? _total;
   int _knownEnd = 0;
   int _generation = 0;
+  int _revision = 0;
   Timer? _refreshDebounce;
   bool _firstPageLoaded = false;
   bool _probing = false;
@@ -63,6 +64,14 @@ class PagedList<T> extends ChangeNotifier {
   Object? get error => _error;
   bool get isInitialLoading => !_firstPageLoaded && _error == null;
   bool get isEmpty => _total == 0;
+
+  /// Monotonically incremented whenever loaded pages or total count change.
+  int get revision => _revision;
+
+  void _emitChange() {
+    _revision++;
+    notifyListeners();
+  }
 
   /// Exact once known; until then a speculative count that grows by one page
   /// beyond what we know exists, so scrolling keeps pulling pages in.
@@ -133,7 +142,7 @@ class PagedList<T> extends ChangeNotifier {
 
   void retry() {
     _error = null;
-    notifyListeners();
+    _emitChange();
     _load(_initialPage);
   }
 
@@ -182,7 +191,7 @@ class PagedList<T> extends ChangeNotifier {
       if (_disposed || gen != _generation) return;
       _total = total;
       _pages.removeWhere((page, _) => page * pageSize >= total && page > 0);
-      notifyListeners();
+      _emitChange();
     } catch (_) {}
   }
 
@@ -195,7 +204,7 @@ class PagedList<T> extends ChangeNotifier {
         if (gen == _generation) _inFlight.remove(page);
         if (_disposed || gen != _generation) return;
         _pages[page] = rows;
-        if (page == _initialPage) _firstPageLoaded = true;
+        if (page == _initialPage || page == 0) _firstPageLoaded = true;
         if (rows.length < pageSize) {
           final exactEnd = page * pageSize + rows.length;
           _total = exactEnd;
@@ -209,13 +218,13 @@ class PagedList<T> extends ChangeNotifier {
         while (_pages.length > maxCachedPages) {
           _pages.remove(_pages.keys.first);
         }
-        notifyListeners();
+        _emitChange();
       },
       onError: (Object e) {
         if (gen == _generation) _inFlight.remove(page);
         if (_disposed || gen != _generation) return;
-        if (page == _initialPage && !replace) _error = e;
-        notifyListeners();
+        if ((page == _initialPage || page == 0) && !replace) _error = e;
+        _emitChange();
       },
     );
   }
@@ -231,7 +240,7 @@ class PagedList<T> extends ChangeNotifier {
         final total = await count!();
         if (_disposed || _total != null) return;
         _total = total;
-        notifyListeners();
+        _emitChange();
         return;
       }
       Future<bool> exists(int i) async => (await _fetch(i, 1)).isNotEmpty;
@@ -253,7 +262,7 @@ class PagedList<T> extends ChangeNotifier {
       }
       if (_disposed || _total != null) return;
       _total = lo;
-      notifyListeners();
+      _emitChange();
     } catch (_) {
       // Keep the speculative count; paging still works.
     } finally {

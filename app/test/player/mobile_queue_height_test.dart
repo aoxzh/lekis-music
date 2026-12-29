@@ -1,6 +1,8 @@
 // Widget tests for GitHub Issue #24: Mobile queue sheet spans the entire
 // usable screen height, preserves scroll position, and supports dismissal.
 
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lekis/src/bridge/dto.dart';
@@ -18,16 +20,25 @@ import 'package:lekis/src/widgets/adaptive_panel.dart' show SheetGrabber;
 import 'package:material_ui/material_ui.dart';
 
 class _QueueItemsApi implements RustLibApi {
-  _QueueItemsApi(this.total);
+  _QueueItemsApi(this.total, {this.gate});
   final int total;
+  Completer<void>? gate;
+  int calls = 0;
 
   @override
   Future<List<TrackRowDto>> crateApiCorePlaybackQueueItems({
     required int offset,
     required int limit,
-  }) async => [
-    for (var i = offset; i < (offset + limit).clamp(0, total); i++) _track(i),
-  ];
+  }) async {
+    calls++;
+    final pending = gate;
+    if (pending != null && !pending.isCompleted) {
+      await pending.future;
+    }
+    return [
+      for (var i = offset; i < (offset + limit).clamp(0, total); i++) _track(i),
+    ];
+  }
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -558,6 +569,7 @@ void main() {
       final list = tester.widget<ReorderableListView>(
         find.byType(ReorderableListView),
       );
+      expect(list.itemCount, 80);
       list.onReorderItem!(2, 0);
       await tester.pump();
 
@@ -630,6 +642,72 @@ void main() {
       await tester.tap(find.text('Queue Track 151'));
       await tester.pump();
       expect(spyActions.played, [151]);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'large 10,000-track paged queue preserves ScrollableState identity and avoids O(N) fetches on jumps',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(390, 844);
+      addTearDown(tester.view.reset);
+
+      final api = _QueueItemsApi(10000);
+      RustLib.initMock(api: api);
+      addTearDown(RustLib.dispose);
+
+      late _TestPlayback playback;
+      final container = ProviderContainer(
+        overrides: [
+          playbackProvider.overrideWith(
+            () => playback = _TestPlayback(
+              const PlaybackUiState(
+                state: PlaybackStateDto.playing,
+                trackId: 1,
+                queueLength: 10000,
+                queueIndex: 0,
+              ),
+            ),
+          ),
+          queueHistoryProvider.overrideWith((ref) async => const []),
+          autoplayEnabledProvider.overrideWith(_TestAutoplay.new),
+          playerActionsProvider.overrideWith((ref) => _NoopActions(ref)),
+          trackArtworkProvider.overrideWith((ref, id) async => null),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      await tester.pumpWidget(host(container));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Open Queue'));
+      await tester.pumpAndSettle();
+
+      final scrollableFinder = find
+          .descendant(
+            of: find.byKey(const PageStorageKey<String>('mobile-queue.list')),
+            matching: find.byType(Scrollable),
+          )
+          .first;
+      final stateBefore = tester.state<ScrollableState>(scrollableFinder);
+
+      // Advancing tracks without changing queue version must not issue O(N) fetches.
+      final callsAfterOpen = api.calls;
+      playback.jumpTo(1, bumpVersion: false);
+      await tester.pumpAndSettle();
+      playback.jumpTo(2, bumpVersion: false);
+      await tester.pumpAndSettle();
+      expect(api.calls, callsAfterOpen);
+
+      // Jumping to the far end of a 10,000-track queue loads only the target page(s),
+      // keeping ScrollableState mounted and fetch count O(1).
+      playback.jumpTo(9990, bumpVersion: true);
+      await tester.pumpAndSettle();
+      expect(api.calls - callsAfterOpen, lessThanOrEqualTo(3));
+
+      final stateAfter = tester.state<ScrollableState>(scrollableFinder);
+      expect(identical(stateBefore, stateAfter), isTrue);
       expect(tester.takeException(), isNull);
     },
   );

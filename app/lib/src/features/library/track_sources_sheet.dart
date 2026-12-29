@@ -140,17 +140,19 @@ class _TrackSourcesViewState extends ConsumerState<TrackSourcesView> {
 
   Future<void> _split(TrackSourceInfoDto entry) async {
     if (_busy) return;
+    final container = ProviderScope.containerOf(context, listen: false);
+    final trackId = widget.trackId;
     setState(() => _busy = true);
     try {
-      await ref
+      await container
           .read(unifiedLibraryGatewayProvider)
           .splitTrackSource(
-            trackId: widget.trackId,
+            trackId: trackId,
             sourceId: entry.sourceId,
             fileId: entry.fileId,
             externalId: entry.externalId,
           );
-      ref.invalidate(trackSourcesProvider(widget.trackId));
+      container.invalidate(trackSourcesProvider(trackId));
       if (mounted) showFeatureSnack(context, UnifiedStrings.splitDone);
     } catch (e) {
       if (mounted) {
@@ -203,11 +205,25 @@ class _TrackSourcesViewState extends ConsumerState<TrackSourcesView> {
             error: (e, _) => Center(
               child: Padding(
                 padding: const EdgeInsets.all(LekisSpacing.xl),
-                child: Text(
-                  describeCoreError(e),
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: colors.danger,
-                  ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      describeCoreError(e),
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: colors.danger,
+                      ),
+                    ),
+                    const SizedBox(height: LekisSpacing.md),
+                    OutlinedButton.icon(
+                      key: const ValueKey('track-sources.retry'),
+                      onPressed: () =>
+                          ref.invalidate(trackSourcesProvider(widget.trackId)),
+                      icon: const Icon(Icons.refresh_rounded),
+                      label: Text(context.l10n.arb.actionRetry),
+                    ),
+                  ],
                 ),
               ),
             ),

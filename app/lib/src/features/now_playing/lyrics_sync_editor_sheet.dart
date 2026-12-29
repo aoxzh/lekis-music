@@ -165,6 +165,8 @@ class _LyricsSyncEditorSheetState
 
   Future<void> _saveToTrack() async {
     if (_saving) return;
+    final container = ProviderScope.containerOf(context, listen: false);
+    final trackId = widget.trackId;
     final lrc = exportSyncedLrc(_lines);
     setState(() {
       _saving = true;
@@ -172,7 +174,7 @@ class _LyricsSyncEditorSheetState
     });
     try {
       await core.setLyrics(
-        trackId: widget.trackId,
+        trackId: trackId,
         lyrics: LyricsDto(
           format: LyricsFormatDto.lrc,
           content: lrc,
@@ -181,7 +183,7 @@ class _LyricsSyncEditorSheetState
           confidence: 1,
         ),
       );
-      ref.invalidate(lyricsProvider(widget.trackId));
+      container.invalidate(lyricsProvider(trackId));
       if (mounted) Navigator.of(context).pop(lrc);
     } catch (e) {
       if (mounted) {

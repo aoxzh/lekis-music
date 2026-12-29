@@ -10,6 +10,7 @@ import 'package:lekis/src/bridge/core_init.dart';
 import 'package:lekis/src/features/library/library_providers.dart';
 import 'package:lekis/src/features/now_playing/now_playing_style.dart';
 import 'package:lekis/src/features/player/playback_session.dart';
+import 'package:lekis/src/features/player/player_providers.dart';
 import 'package:lekis/src/features/plugins/official_plugins.dart';
 import 'package:lekis/src/features/settings/app_updater_provider.dart';
 import 'package:lekis/src/features/settings/desktop_tray_settings.dart';
@@ -112,13 +113,24 @@ Future<void> _startBackgroundServices(
     );
   }
 
-  // 首帧之后再恢复上次的播放会话（输出设备/模式已就绪）。恢复是暂停状态，
-  // 不会自动出声；没有保存过会话时什么也不做。
-  await container.read(playbackSessionProvider).restore();
-
-  // 若通过双击 MP3/FLAC 或系统「打开方式」启动，则立即接管并播放外部音频；
+  // 若通过双击 MP3/FLAC 或系统「打开方式」启动，优先检查并接管外部音频，
+  // 避免开启 autoPlayOnStartup 时先短暂播起旧会话再被外部文件覆盖（Issue #18）。
   // 同时注册运行期外部打开监听。
-  await initExternalAudioOpenHandling();
+  final handledExternalOpen = await initExternalAudioOpenHandling();
+
+  // 首帧之后再恢复上次的播放会话（输出设备/模式已就绪）。
+  // 若外部 Open-With / 系统语音搜索已接管冷启动，先同步 playbackProvider 使界面立即反映曲目，
+  // 并以 `skipRestore: true` 跳过旧会话恢复、同时标记 `_restored = true` 保证后续播放会话持久化保持生效。
+  if (handledExternalOpen) {
+    for (var i = 0; i < 10; i++) {
+      container.invalidate(playbackProvider);
+      if (container.read(playbackProvider).hasTrack) break;
+      await Future<void>.delayed(const Duration(milliseconds: 25));
+    }
+  }
+  await container
+      .read(playbackSessionProvider)
+      .restore(skipRestore: handledExternalOpen);
 
   // 从桌面小组件打开时（「播放」或点按主体），会话恢复后再处理。
   await startHomeWidgetLaunchHandling();

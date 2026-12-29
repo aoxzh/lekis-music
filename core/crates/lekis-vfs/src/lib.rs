@@ -121,7 +121,11 @@ pub fn open(config: &SourceConfig, password: Option<String>) -> Result<Arc<dyn V
     let mut backends: Vec<Arc<dyn Vfs>> = Vec::new();
     let mut last_error = None;
     for raw in &config.addresses {
-        let address = with_username(raw, config.options.get("username").map(String::as_str));
+        let address = if config.kind == SourceKind::Nfs {
+            raw.clone()
+        } else {
+            with_username(raw, config.options.get("username").map(String::as_str))
+        };
         match build_backend(config, &address, password.clone()) {
             Ok(vfs) => backends.push(vfs),
             Err(e) => last_error = Some(e),
@@ -200,7 +204,11 @@ pub async fn list_shares(
         .addresses
         .first()
         .ok_or_else(|| LekisError::invalid("source has no address"))?;
-    let address = with_username(raw, config.options.get("username").map(String::as_str));
+    let address = if config.kind == SourceKind::Nfs {
+        raw.clone()
+    } else {
+        with_username(raw, config.options.get("username").map(String::as_str))
+    };
     let mut shares = match config.kind {
         SourceKind::Smb => smb::list_shares(&address, password).await?,
         SourceKind::Nfs => nfs::list_exports(&address).await?,

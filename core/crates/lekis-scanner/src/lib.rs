@@ -32,9 +32,57 @@ use std::sync::Arc;
 use tags::TagReader;
 
 pub use walk::{
-    walk_audio_files, walk_source, walk_source_with_options, FoundFile, ScanScope, SidecarEntry,
-    WalkOutcome,
+    walk_audio_files, walk_source, walk_source_with_options, walk_source_with_options_cancellable,
+    FoundFile, ScanScope, SidecarEntry, WalkOutcome,
 };
+
+/// 单次扫描期 VFS IO 请求（列目录、stat、头尾读取、共享索引写入）的保护性超时，
+/// 防止 WebDAV / NAS 单次挂起把整个扫描任务永久卡死。
+pub const SCAN_IO_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
+
+/// 执行一个可立即取消且带超时上限的异步 IO 操作。
+///
+/// 先同步注册 `Notify` 等待者再二次检查 `AtomicBool`，避免 `cancel()` 在检查与等待之间丢失唤醒。
+pub async fn run_cancellable_io<F, T>(
+    fut: F,
+    cancel: Option<&AtomicBool>,
+    cancel_notify: Option<&tokio::sync::Notify>,
+    timeout: std::time::Duration,
+) -> Result<T>
+where
+    F: std::future::Future<Output = Result<T>>,
+{
+    if cancel.is_some_and(|c| c.load(Ordering::Acquire)) {
+        return Err(LekisError::new(ErrorCode::Cancelled, "scan cancelled"));
+    }
+    let Some(notify) = cancel_notify else {
+        let val = tokio::time::timeout(timeout, fut)
+            .await
+            .map_err(|_| LekisError::new(ErrorCode::Network, "scan I/O timed out"))??;
+        if cancel.is_some_and(|c| c.load(Ordering::Acquire)) {
+            return Err(LekisError::new(ErrorCode::Cancelled, "scan cancelled"));
+        }
+        return Ok(val);
+    };
+    let notified = notify.notified();
+    tokio::pin!(notified);
+    notified.as_mut().enable();
+    if cancel.is_some_and(|c| c.load(Ordering::Acquire)) {
+        return Err(LekisError::new(ErrorCode::Cancelled, "scan cancelled"));
+    }
+    tokio::select! {
+        biased;
+        _ = notified => Err(LekisError::new(ErrorCode::Cancelled, "scan cancelled")),
+        res = tokio::time::timeout(timeout, fut) => {
+            let val = res
+                .map_err(|_| LekisError::new(ErrorCode::Network, "scan I/O timed out"))??;
+            if cancel.is_some_and(|c| c.load(Ordering::Acquire)) {
+                return Err(LekisError::new(ErrorCode::Cancelled, "scan cancelled"));
+            }
+            Ok(val)
+        }
+    }
+}
 
 /// 每个事务写入的文件数。
 pub const BATCH_SIZE: usize = 500;
@@ -66,6 +114,11 @@ pub struct ScanOptions {
     pub fast_mode: bool,
     /// 取消标记：置 `true` 后在安全点中止扫描，已解析批次保留且不触发误删。
     pub cancel: Option<Arc<AtomicBool>>,
+    /// 取消唤醒通知：配合 `cancel` 立即打断在途 VFS 网络请求。
+    pub cancel_notify: Option<Arc<tokio::sync::Notify>>,
+    /// 延迟发送 `CoreEvent::ScanFinished`：为 `true` 时由上层（如 `lekis-core`）在扫后封面与侧车回填
+    /// 全部完成后再发送终态事件，避免终态事件早于 `ScanPhase::Artwork` 进度事件发出。
+    pub defer_finished_event: bool,
 }
 
 /// 带目录侧车缓存的完整扫描返回。
@@ -75,8 +128,10 @@ pub struct ScanResult {
     pub report: ScanReport,
     /// 遍历阶段顺带缓存的各目录非音频侧车文件（供扫后封面/歌词/元数据回填复用，避免二次 `list_dir`）。
     pub dir_files: HashMap<String, Vec<SidecarEntry>>,
-    /// 本次遍历中未能列出的目录相对路径（扫后回填直接跳过，避免重复触发超时/错误）。
-    pub incomplete_dirs: Vec<String>,
+    /// 遍历阶段记录的目录 mtime（供共享索引复用，避免重复 `stat`）。
+    pub dirs: HashMap<String, i64>,
+    /// 本次未能完整列出的子目录（供扫后侧车回填跳过重复请求）。
+    pub incomplete: Vec<VfsPath>,
 }
 
 /// 上一次扫描的摘要（来自本地库或 NAS 共享索引）。
@@ -201,7 +256,8 @@ impl Scanner {
         options: ScanOptions,
     ) -> Result<ScanResult> {
         let cancel_ref = options.cancel.as_deref();
-        let is_cancelled = || cancel_ref.is_some_and(|c| c.load(Ordering::Relaxed));
+        let cancel_notify_ref = options.cancel_notify.as_deref();
+        let is_cancelled = || cancel_ref.is_some_and(|c| c.load(Ordering::Acquire));
 
         let started_at = now_ms();
         progress(CoreEvent::ScanProgress {
@@ -211,11 +267,17 @@ impl Scanner {
             total: None,
         });
 
-        let outcome =
-            walk::walk_source_with_options(vfs.as_ref(), previous, &options.scope, cancel_ref)
-                .await?;
+        let outcome = walk::walk_source_with_options_cancellable(
+            vfs.as_ref(),
+            previous,
+            &options.scope,
+            cancel_ref,
+            cancel_notify_ref,
+        )
+        .await?;
         let total = outcome.len() as u64;
         let dir_files = outcome.dir_files;
+        let outcome_dirs = outcome.dirs;
         tracing::info!(
             target: "scanner",
             %source_id,
@@ -247,8 +309,10 @@ impl Scanner {
                     &files,
                     &outcome_unchanged,
                     &mut report,
+                    cancel_ref,
+                    cancel_notify_ref,
                 )
-                .await;
+                .await?;
             if !covered.is_empty() {
                 files.retain(|f| !covered.contains(f.path.as_str()));
                 outcome_unchanged.retain(|f| !covered.contains(f.path.as_str()));
@@ -406,15 +470,23 @@ impl Scanner {
                 .map(|(i, found)| {
                     let vfs = Arc::clone(&vfs);
                     let cancel = options.cancel.clone();
+                    let cancel_notify = options.cancel_notify.clone();
                     async move {
-                        if cancel.as_ref().is_some_and(|c| c.load(Ordering::Relaxed)) {
+                        if cancel.as_ref().is_some_and(|c| c.load(Ordering::Acquire)) {
                             return (
                                 i,
                                 found,
                                 Err(LekisError::new(ErrorCode::Cancelled, "scan cancelled")),
                             );
                         }
-                        let result = self.read_tags(vfs.as_ref(), &found).await;
+                        let result = self
+                            .read_tags_cancellable(
+                                vfs.as_ref(),
+                                &found,
+                                cancel.as_deref(),
+                                cancel_notify.as_deref(),
+                            )
+                            .await;
                         (i, found, result)
                     }
                 })
@@ -491,20 +563,19 @@ impl Scanner {
         // 所有 500 条批次与未见文件都处理完毕后再统一清扫孤儿曲目，避免跨批次路径交换在批间误删曲目。
         self.library.sweep_orphan_records().await?;
         self.library.mark_scanned(source_id).await?;
-        progress(CoreEvent::ScanFinished {
-            source_id,
-            added: report.added,
-            updated: report.updated,
-            removed: report.removed,
-        });
-        let incomplete_dirs = incomplete
-            .into_iter()
-            .map(|d| d.as_str().to_string())
-            .collect();
+        if !options.defer_finished_event {
+            progress(CoreEvent::ScanFinished {
+                source_id,
+                added: report.added,
+                updated: report.updated,
+                removed: report.removed,
+            });
+        }
         Ok(ScanResult {
             report,
             dir_files,
-            incomplete_dirs,
+            dirs: outcome_dirs,
+            incomplete,
         })
     }
 
@@ -528,21 +599,21 @@ impl Scanner {
     /// 共享只读时返回 0（索引是可选加速手段，不是错误）。`scan()` 不会自动调用它——
     /// 由 `lekis-core` 按设置项决定写不写，避免每次扫描都动共享目录。
     pub async fn write_shared_index(&self, source_id: SourceId, vfs: Arc<dyn Vfs>) -> Result<u64> {
-        self.write_shared_index_with_cancel(source_id, vfs, None)
+        self.write_shared_index_with_options(source_id, vfs, None, None, None)
             .await
     }
 
-    /// 支持取消标记的 [`Self::write_shared_index`]，在写入每个分片前检查 `cancel`。
-    pub async fn write_shared_index_with_cancel(
+    /// 带取消支持与目录 mtime 缓存的共享索引写入：先探测 `.lekis/index` 是否可写，
+    /// 只读 WebDAV / NAS 直接返回 `Ok(0)`，完全跳过全库 SQLite 查询与 CBOR 序列化。
+    pub async fn write_shared_index_with_options(
         &self,
         source_id: SourceId,
         vfs: Arc<dyn Vfs>,
+        known_dir_mtimes: Option<&HashMap<String, i64>>,
         cancel: Option<&AtomicBool>,
+        cancel_notify: Option<&tokio::sync::Notify>,
     ) -> Result<u64> {
-        if cancel.is_some_and(|c| c.load(Ordering::Relaxed)) {
-            return Ok(0);
-        }
-        if !vfs.capabilities().writable {
+        if !shared_index::probe_index_writable(vfs.as_ref(), cancel, cancel_notify).await? {
             tracing::debug!(
                 target: "scanner",
                 %source_id,
@@ -551,16 +622,40 @@ impl Scanner {
             return Ok(0);
         }
         let files = self.library.scannable_files(source_id).await?;
-        shared_index::write_source_index(vfs.as_ref(), &self.device_id, &files, cancel).await
+        shared_index::write_source_index_prepared(
+            vfs.as_ref(),
+            &self.device_id,
+            &files,
+            known_dir_mtimes,
+            cancel,
+            cancel_notify,
+        )
+        .await
     }
 
     async fn read_tags(&self, vfs: &dyn Vfs, found: &FoundFile) -> Result<ScannedTags> {
+        self.read_tags_cancellable(vfs, found, None, None).await
+    }
+
+    async fn read_tags_cancellable(
+        &self,
+        vfs: &dyn Vfs,
+        found: &FoundFile,
+        cancel: Option<&AtomicBool>,
+        cancel_notify: Option<&tokio::sync::Notify>,
+    ) -> Result<ScannedTags> {
         let mut head = partial::DEFAULT_HEAD;
         let mut tail = partial::DEFAULT_TAIL;
         // 第一次只读头尾；元数据比窗口大（内嵌大封面）时按容器结构补读，
         // 最多再来两轮（块头可能要读到才知道下一块多长）。
         for attempt in 0..3 {
-            let data = partial::read_head_tail(vfs, &found.path, found.size, head, tail).await?;
+            let data = run_cancellable_io(
+                partial::read_head_tail(vfs, &found.path, found.size, head, tail),
+                cancel,
+                cancel_notify,
+                SCAN_IO_TIMEOUT,
+            )
+            .await?;
             let reader = self.tag_reader.clone();
             let path = found.path.clone();
             // 标签解析是 CPU 密集的同步代码，不能在 async 任务里直接跑。
@@ -606,6 +701,7 @@ impl Scanner {
     }
 
     /// 扫描并展开所有 `.cue` 分轨表，返回已被 CUE 拆分覆盖的音频文件相对路径集合。
+    #[allow(clippy::too_many_arguments)]
     async fn process_cue_sheets(
         &self,
         source_id: SourceId,
@@ -614,7 +710,9 @@ impl Scanner {
         changed_audio: &[FoundFile],
         unchanged_audio: &[FoundFile],
         report: &mut ScanReport,
-    ) -> std::collections::HashSet<String> {
+        cancel: Option<&AtomicBool>,
+        cancel_notify: Option<&tokio::sync::Notify>,
+    ) -> Result<std::collections::HashSet<String>> {
         let mut covered = std::collections::HashSet::new();
         // 按父目录索引所有音频文件，便于 O(1) 查找同目录候选文件。
         let mut by_dir: HashMap<String, Vec<&FoundFile>> = HashMap::new();
@@ -624,11 +722,48 @@ impl Scanner {
         }
 
         for cue_file in cues {
+            if cancel.is_some_and(|c| c.load(Ordering::Acquire)) {
+                return Err(LekisError::new(ErrorCode::Cancelled, "scan cancelled"));
+            }
             if cue_file.size == 0 || cue_file.size > cue::MAX_CUE_BYTES {
                 continue;
             }
-            let raw = match vfs.read_range(&cue_file.path, 0..cue_file.size).await {
+            let dir = parent_dir(cue_file.path.as_str());
+            let Some(candidates) = by_dir.get(dir) else {
+                continue;
+            };
+            // 增量复用：若 .cue 与关联音频文件的 (size, mtime_ms) 均未变化，跳过 VFS 读取与重入库。
+            let dir_audio: Vec<(String, u64, i64)> = candidates
+                .iter()
+                .map(|f| (f.path.as_str().to_string(), f.size, f.mtime_ms))
+                .collect();
+            if let Ok(Some(reused_audio_paths)) = self
+                .library
+                .touch_cue_sheet_if_unchanged(
+                    source_id,
+                    cue_file.path.as_str().to_string(),
+                    cue_file.size,
+                    cue_file.mtime_ms,
+                    dir_audio,
+                )
+                .await
+            {
+                for audio_path in reused_audio_paths {
+                    covered.insert(audio_path);
+                }
+                continue;
+            }
+
+            let raw = match run_cancellable_io(
+                vfs.read_range(&cue_file.path, 0..cue_file.size),
+                cancel,
+                cancel_notify,
+                SCAN_IO_TIMEOUT,
+            )
+            .await
+            {
                 Ok(bytes) => bytes,
+                Err(e) if e.code == ErrorCode::Cancelled => return Err(e),
                 Err(e) => {
                     tracing::warn!(target: "scanner::cue", path = %cue_file.path, error = %e, "cannot read cue file");
                     continue;
@@ -643,10 +778,6 @@ impl Scanner {
                 }
             };
 
-            let dir = parent_dir(cue_file.path.as_str());
-            let Some(candidates) = by_dir.get(dir) else {
-                continue;
-            };
             let candidate_paths: Vec<lekis_vfs::VfsPath> =
                 candidates.iter().map(|f| f.path.clone()).collect();
             let unique_refs: std::collections::HashSet<&str> = parsed
@@ -677,9 +808,18 @@ impl Scanner {
                 }
             }
 
+            let mut cue_upserted_any = false;
+            let mut cue_had_error = false;
             for (audio_path_str, (audio_file, entries)) in grouped {
                 // 只有该音频文件被拆成多首（或明确由 CUE 声明），才覆盖原整轨。
-                let base_tags = self.read_tags(vfs, audio_file).await.ok();
+                let base_tags = match self
+                    .read_tags_cancellable(vfs, audio_file, cancel, cancel_notify)
+                    .await
+                {
+                    Ok(t) => Some(t),
+                    Err(e) if e.code == ErrorCode::Cancelled => return Err(e),
+                    Err(_) => None,
+                };
                 let total_duration_ms = base_tags.as_ref().map(|t| t.duration_ms).unwrap_or(0);
                 let audio_props = base_tags.as_ref().and_then(|t| t.audio.clone());
                 let replaygain = base_tags.as_ref().map(|t| t.replaygain).unwrap_or_default();
@@ -759,8 +899,10 @@ impl Scanner {
                         report.added += stats.added;
                         report.updated += stats.updated;
                         covered.insert(audio_path_str);
+                        cue_upserted_any = true;
                     }
                     Err(e) => {
+                        cue_had_error = true;
                         tracing::warn!(
                             target: "scanner::cue",
                             cue = %cue_file.path,
@@ -771,8 +913,19 @@ impl Scanner {
                     }
                 }
             }
+            if cue_upserted_any && !cue_had_error {
+                let _ = self
+                    .library
+                    .record_cue_fingerprint(
+                        source_id,
+                        cue_file.path.as_str().to_string(),
+                        cue_file.size,
+                        cue_file.mtime_ms,
+                    )
+                    .await;
+            }
         }
-        covered
+        Ok(covered)
     }
 }
 
@@ -1450,5 +1603,125 @@ mod tests {
             .unwrap_err();
         assert_eq!(err.code, ErrorCode::Cancelled);
         assert_eq!(tmp.library.track_count().await.unwrap(), 1);
+    }
+
+    /// Issue #28 回归测试：`run_cancellable_io` 在收到 `Notify` 取消通知时必须立即中断挂起 IO，
+    /// 且在无取消但 IO 挂死时按超时上限返回 `ErrorCode::Network`。
+    #[tokio::test]
+    async fn run_cancellable_io_aborts_immediately_on_cancel_and_enforces_timeout() {
+        let cancel = Arc::new(AtomicBool::new(false));
+        let notify = Arc::new(tokio::sync::Notify::new());
+        let cancel_clone = cancel.clone();
+        let notify_clone = notify.clone();
+
+        let started = std::time::Instant::now();
+        let task = tokio::spawn(async move {
+            tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+            cancel_clone.store(true, Ordering::Release);
+            notify_clone.notify_waiters();
+        });
+        let err = run_cancellable_io(
+            async {
+                tokio::time::sleep(std::time::Duration::from_secs(30)).await;
+                Ok::<(), LekisError>(())
+            },
+            Some(cancel.as_ref()),
+            Some(notify.as_ref()),
+            std::time::Duration::from_secs(10),
+        )
+        .await
+        .unwrap_err();
+        task.await.unwrap();
+        assert_eq!(err.code, ErrorCode::Cancelled);
+        assert!(
+            started.elapsed() < std::time::Duration::from_secs(2),
+            "in-flight I/O must abort promptly on cancel"
+        );
+
+        let timeout_err = run_cancellable_io(
+            async {
+                tokio::time::sleep(std::time::Duration::from_secs(10)).await;
+                Ok::<(), LekisError>(())
+            },
+            None,
+            None,
+            std::time::Duration::from_millis(30),
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(timeout_err.code, ErrorCode::Network);
+    }
+
+    /// Issue #26 回归测试：只读 WebDAV（初始 `writable == true`，`create_dir_all` 返回 403/PermissionDenied）
+    /// 必须在查库与序列化前即短路返回 `Ok(0)`，不得发出任何分片 `stat`/`write_atomic`。
+    #[tokio::test]
+    async fn write_shared_index_preprobes_readonly_before_writing_shards() {
+        use async_trait::async_trait;
+        use bytes::Bytes;
+        use lekis_vfs::{DirEntry, FileMeta, VfsCapabilities};
+        use std::sync::atomic::AtomicUsize;
+
+        struct ReadOnlyWebDavMock {
+            stat_calls: AtomicUsize,
+            write_calls: AtomicUsize,
+            mkdir_calls: AtomicUsize,
+        }
+
+        #[async_trait]
+        impl Vfs for ReadOnlyWebDavMock {
+            fn kind(&self) -> SourceKind {
+                SourceKind::WebDav
+            }
+            fn capabilities(&self) -> VfsCapabilities {
+                VfsCapabilities {
+                    writable: true,
+                    watch: false,
+                    reliable_dir_mtime: false,
+                    suggested_concurrency: 4,
+                }
+            }
+            async fn list_dir(&self, _dir: &VfsPath) -> Result<Vec<DirEntry>> {
+                Ok(Vec::new())
+            }
+            async fn stat(&self, _path: &VfsPath) -> Result<FileMeta> {
+                self.stat_calls.fetch_add(1, Ordering::Relaxed);
+                Err(LekisError::not_found("unexpected stat"))
+            }
+            async fn read_range(&self, _path: &VfsPath, _range: std::ops::Range<u64>) -> Result<Bytes> {
+                Ok(Bytes::new())
+            }
+            async fn write_atomic(&self, _path: &VfsPath, _data: Bytes) -> Result<()> {
+                self.write_calls.fetch_add(1, Ordering::Relaxed);
+                Err(LekisError::new(ErrorCode::PermissionDenied, "read-only"))
+            }
+            async fn create_dir_all(&self, _path: &VfsPath) -> Result<()> {
+                self.mkdir_calls.fetch_add(1, Ordering::Relaxed);
+                Err(LekisError::new(ErrorCode::PermissionDenied, "403 Forbidden"))
+            }
+        }
+
+        let tmp = TempLibrary::new("ro-webdav-index");
+        let source_id = tmp.add_source().await;
+        let vfs = FakeVfs::local_like();
+        vfs.add_file("album1/a.flac", 10, 100);
+        let scanner = Scanner::new(tmp.library.clone(), Arc::new(CountingTagReader::new()));
+        scanner
+            .scan(source_id, Arc::new(vfs), noop_progress())
+            .await
+            .unwrap();
+
+        let ro_dav = Arc::new(ReadOnlyWebDavMock {
+            stat_calls: AtomicUsize::new(0),
+            write_calls: AtomicUsize::new(0),
+            mkdir_calls: AtomicUsize::new(0),
+        });
+        let written = scanner
+            .write_shared_index_with_options(source_id, ro_dav.clone(), None, None, None)
+            .await
+            .unwrap();
+        assert_eq!(written, 0);
+        assert_eq!(ro_dav.mkdir_calls.load(Ordering::Relaxed), 1);
+        assert_eq!(ro_dav.stat_calls.load(Ordering::Relaxed), 0);
+        assert_eq!(ro_dav.write_calls.load(Ordering::Relaxed), 0);
     }
 }

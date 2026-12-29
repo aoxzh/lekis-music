@@ -27,6 +27,24 @@ enum AndroidUsbStream {
     Usbfs(super::usb_uac::stream::UsbUacStream),
 }
 
+/// 绑定活跃 USB 流计数守卫的 Android USB 流包装：
+/// 字段按声明顺序析构，`stream` 线程 `join()` 完成后才释放 `_active_guard`。
+#[cfg(target_os = "android")]
+struct ActiveAndroidUsbStream {
+    stream: AndroidUsbStream,
+    _active_guard: super::usb_direct::ActiveUsbStreamGuard,
+}
+
+#[cfg(target_os = "android")]
+impl ActiveAndroidUsbStream {
+    fn new(stream: AndroidUsbStream) -> Self {
+        Self {
+            stream,
+            _active_guard: super::usb_direct::ActiveUsbStreamGuard::acquire(),
+        }
+    }
+}
+
 #[cfg(target_os = "android")]
 impl AndroidUsbStream {
     fn packing(&self) -> super::NativePacking {
@@ -67,10 +85,13 @@ pub struct CpalOutput {
     wasapi: Option<super::wasapi_exclusive::WasapiExclusiveStream>,
     /// Android USB DAC 直出流（PLY-05：AAudio 混音器直出或纯 Rust `usbfs` UAC1/UAC2 直出）。
     #[cfg(target_os = "android")]
-    usb: Option<AndroidUsbStream>,
+    usb: Option<ActiveAndroidUsbStream>,
     /// macOS CoreAudio 自动采样率切换与 Hog Mode 守卫（退出流时恢复原采样率并释放独占锁）。
     #[cfg(target_os = "macos")]
     coreaudio_rate: Option<super::macos_coreaudio::SampleRateGuard>,
+    /// macOS CoreAudio 独占流使用的原生样本打包格式。
+    #[cfg(target_os = "macos")]
+    coreaudio_packing: Option<super::NativePacking>,
     /// Linux ALSA `hw:` 原生整数直出流（PLY-05）。
     #[cfg(target_os = "linux")]
     alsa: Option<super::linux_alsa::AlsaDirectStream>,
@@ -99,6 +120,8 @@ impl CpalOutput {
             usb: None,
             #[cfg(target_os = "macos")]
             coreaudio_rate: None,
+            #[cfg(target_os = "macos")]
+            coreaudio_packing: None,
             #[cfg(target_os = "linux")]
             alsa: None,
             playing: false,
@@ -156,13 +179,22 @@ impl CpalOutput {
         }
         #[cfg(target_os = "android")]
         {
-            self.usb.as_ref().map(|stream| stream.packing())
+            self.usb.as_ref().map(|active| active.stream.packing())
         }
         #[cfg(target_os = "linux")]
         {
             self.alsa.as_ref().map(|stream| stream.packing())
         }
-        #[cfg(not(any(windows, target_os = "android", target_os = "linux")))]
+        #[cfg(target_os = "macos")]
+        {
+            self.coreaudio_packing
+        }
+        #[cfg(not(any(
+            windows,
+            target_os = "android",
+            target_os = "linux",
+            target_os = "macos"
+        )))]
         {
             None
         }
@@ -224,8 +256,60 @@ impl CpalOutput {
         super::linux_alsa::plan(device_id, requested, native)
     }
 
+    /// macOS：CoreAudio Hog Mode + 硬件标称采样率切换独占协商（PLY-05）。
+    #[cfg(target_os = "macos")]
+    pub fn plan_native(
+        &self,
+        device_id: Option<&str>,
+        requested: PcmFormat,
+        native: NativeSampleFormat,
+    ) -> Result<Option<NativePlan>> {
+        let Some(&packing) = super::packing_candidates(native).first() else {
+            return Err(LekisError::new(
+                ErrorCode::Unsupported,
+                format!("CoreAudio exclusive does not support native format {native:?}"),
+            ));
+        };
+        if !super::macos_coreaudio::supports_sample_rate(device_id, requested.sample_rate)? {
+            return Err(LekisError::new(
+                ErrorCode::Unsupported,
+                format!(
+                    "CoreAudio output device does not support {} Hz",
+                    requested.sample_rate
+                ),
+            ));
+        }
+        let device = self.find_device(device_id)?;
+        let supports_ch = device
+            .supported_output_configs()
+            .map(|mut ranges| ranges.any(|r| r.channels() == requested.channels))
+            .unwrap_or(false)
+            || device
+                .default_output_config()
+                .map(|cfg| cfg.channels() == requested.channels)
+                .unwrap_or(false);
+        if !supports_ch {
+            return Err(LekisError::new(
+                ErrorCode::Unsupported,
+                format!(
+                    "CoreAudio output device does not support {} channels",
+                    requested.channels
+                ),
+            ));
+        }
+        Ok(Some(NativePlan {
+            format: requested,
+            packing,
+        }))
+    }
+
     /// 其他平台：没有原生 i32 比特完美后端。
-    #[cfg(not(any(windows, target_os = "android", target_os = "linux")))]
+    #[cfg(not(any(
+        windows,
+        target_os = "android",
+        target_os = "linux",
+        target_os = "macos"
+    )))]
     pub fn plan_native(
         &self,
         _device_id: Option<&str>,
@@ -287,7 +371,8 @@ impl CpalOutput {
                 match started {
                     Ok(stream) => {
                         let format = stream.format();
-                        self.usb = Some(AndroidUsbStream::Usbfs(stream));
+                        self.usb =
+                            Some(ActiveAndroidUsbStream::new(AndroidUsbStream::Usbfs(stream)));
                         self.playing = true;
                         self.format = Some(format);
                         self.mode = OutputMode::Exclusive;
@@ -309,7 +394,9 @@ impl CpalOutput {
                 ) {
                     Ok(stream) => {
                         let format = stream.format();
-                        self.usb = Some(AndroidUsbStream::Aaudio(stream));
+                        self.usb = Some(ActiveAndroidUsbStream::new(AndroidUsbStream::Aaudio(
+                            stream,
+                        )));
                         self.playing = true;
                         self.format = Some(format);
                         self.mode = OutputMode::Exclusive;
@@ -345,8 +432,80 @@ impl CpalOutput {
         Ok(format)
     }
 
+    /// macOS：获取 CoreAudio Hog Mode、切换硬件标称采样率并打开原生独占流（PLY-05）。
+    ///
+    /// `SampleRateGuard` 仅在 `stream.play()` 成功后才提交到 `self.coreaudio_rate`，
+    /// 任意一步失败都会自动 drop 守卫并立即释放 Hog Mode 与恢复原采样率。
+    #[cfg(target_os = "macos")]
+    pub fn start_native(
+        &mut self,
+        device_id: Option<&str>,
+        requested: PcmFormat,
+        native: NativeSampleFormat,
+        source: Box<dyn NativeSampleSource>,
+    ) -> Result<PcmFormat> {
+        let Some(&packing) = super::packing_candidates(native).first() else {
+            return Err(LekisError::new(
+                ErrorCode::Unsupported,
+                format!("CoreAudio exclusive does not support native format {native:?}"),
+            ));
+        };
+        self.stop()?;
+
+        let Some(guard) =
+            super::macos_coreaudio::acquire_exclusive(device_id, requested.sample_rate)?
+        else {
+            return Err(LekisError::new(
+                ErrorCode::Unsupported,
+                "CoreAudio exclusive mode could not acquire Hog Mode or lock hardware sample rate",
+            ));
+        };
+
+        let device = self.find_device(device_id)?;
+        let cfg = Self::negotiate(&device, requested)?;
+        let actual = PcmFormat {
+            sample_rate: cfg.sample_rate(),
+            channels: cfg.channels(),
+        };
+        if actual != requested {
+            return Err(LekisError::new(
+                ErrorCode::Unsupported,
+                format!(
+                    "CoreAudio stream opened at {} Hz / {} ch instead of requested {} Hz / {} ch",
+                    actual.sample_rate, actual.channels, requested.sample_rate, requested.channels
+                ),
+            ));
+        }
+
+        let stream = Self::build_native_stream(&device, &cfg, native, source)?;
+        stream
+            .play()
+            .map_err(|e| LekisError::new(ErrorCode::Io, format!("cannot start stream: {e}")))?;
+
+        tracing::info!(
+            target: "playback::coreaudio",
+            rate = actual.sample_rate,
+            channels = actual.channels,
+            sample_format = ?cfg.sample_format(),
+            hog_mode = guard.hog_mode_active(),
+            "CoreAudio exclusive stream started"
+        );
+        self.stream = Some(stream);
+        self.coreaudio_rate = Some(guard);
+        self.coreaudio_packing = Some(packing);
+        self.playing = true;
+        self.format = Some(actual);
+        self.mode = OutputMode::Exclusive;
+        Ok(actual)
+    }
+
     /// 其他平台：没有原生 i32 比特完美后端。
-    #[cfg(not(any(windows, target_os = "android", target_os = "linux")))]
+    #[cfg(not(any(
+        windows,
+        target_os = "android",
+        target_os = "linux",
+        target_os = "macos"
+    )))]
     pub fn start_native(
         &mut self,
         _device_id: Option<&str>,
@@ -507,6 +666,191 @@ impl CpalOutput {
         };
         result
     }
+
+    /// macOS CoreAudio 独占链路：直接从左对齐 `i32` / `f32` 位模式源拉取样本写入 CoreAudio 流。
+    #[cfg(target_os = "macos")]
+    fn build_native_stream(
+        device: &cpal::Device,
+        cfg: &SupportedStreamConfig,
+        native: NativeSampleFormat,
+        mut source: Box<dyn NativeSampleSource>,
+    ) -> Result<cpal::Stream> {
+        let channels = usize::from(cfg.channels());
+        let stream_cfg = cfg.config();
+        let mut scratch = vec![0i32; SCRATCH_FRAMES * channels];
+        let chunk = scratch.len().max(channels);
+
+        match cfg.sample_format() {
+            SampleFormat::F32 => device
+                .build_output_stream(
+                    stream_cfg,
+                    move |data: &mut [f32], _info: &cpal::OutputCallbackInfo| {
+                        let mut offset = 0usize;
+                        while offset < data.len() {
+                            let end = (offset + chunk).min(data.len());
+                            let target = &mut scratch[..end - offset];
+                            let filled = source.fill(target);
+                            if filled < target.len() {
+                                target[filled..].fill(0);
+                            }
+                            for (dst, &raw) in data[offset..end].iter_mut().zip(target.iter()) {
+                                *dst = native_i32_to_f32(raw, native);
+                            }
+                            offset = end;
+                        }
+                    },
+                    move |err| {
+                        tracing::warn!(target: "playback::coreaudio", error = %err, "exclusive output stream error");
+                    },
+                    None,
+                )
+                .map_err(|e| {
+                    LekisError::new(ErrorCode::Unsupported, format!("cannot open stream: {e}"))
+                }),
+            SampleFormat::I32 => device
+                .build_output_stream(
+                    stream_cfg,
+                    move |data: &mut [i32], _info: &cpal::OutputCallbackInfo| {
+                        let mut offset = 0usize;
+                        while offset < data.len() {
+                            let end = (offset + chunk).min(data.len());
+                            let target = &mut scratch[..end - offset];
+                            let filled = source.fill(target);
+                            if filled < target.len() {
+                                target[filled..].fill(0);
+                            }
+                            match native {
+                                NativeSampleFormat::Int { .. } => {
+                                    data[offset..end].copy_from_slice(target);
+                                }
+                                NativeSampleFormat::Float32 => {
+                                    for (dst, &raw) in
+                                        data[offset..end].iter_mut().zip(target.iter())
+                                    {
+                                        *dst = i32::from_sample(sanitize_output_sample(
+                                            f32::from_bits(raw as u32),
+                                        ));
+                                    }
+                                }
+                            }
+                            offset = end;
+                        }
+                    },
+                    move |err| {
+                        tracing::warn!(target: "playback::coreaudio", error = %err, "exclusive output stream error");
+                    },
+                    None,
+                )
+                .map_err(|e| {
+                    LekisError::new(ErrorCode::Unsupported, format!("cannot open stream: {e}"))
+                }),
+            SampleFormat::I16 => device
+                .build_output_stream(
+                    stream_cfg,
+                    move |data: &mut [i16], _info: &cpal::OutputCallbackInfo| {
+                        let mut offset = 0usize;
+                        while offset < data.len() {
+                            let end = (offset + chunk).min(data.len());
+                            let target = &mut scratch[..end - offset];
+                            let filled = source.fill(target);
+                            if filled < target.len() {
+                                target[filled..].fill(0);
+                            }
+                            match native {
+                                NativeSampleFormat::Int { .. } => {
+                                    for (dst, &raw) in
+                                        data[offset..end].iter_mut().zip(target.iter())
+                                    {
+                                        *dst = (raw >> 16) as i16;
+                                    }
+                                }
+                                NativeSampleFormat::Float32 => {
+                                    for (dst, &raw) in
+                                        data[offset..end].iter_mut().zip(target.iter())
+                                    {
+                                        *dst = i16::from_sample(sanitize_output_sample(
+                                            f32::from_bits(raw as u32),
+                                        ));
+                                    }
+                                }
+                            }
+                            offset = end;
+                        }
+                    },
+                    move |err| {
+                        tracing::warn!(target: "playback::coreaudio", error = %err, "exclusive output stream error");
+                    },
+                    None,
+                )
+                .map_err(|e| {
+                    LekisError::new(ErrorCode::Unsupported, format!("cannot open stream: {e}"))
+                }),
+            SampleFormat::F64 => device
+                .build_output_stream(
+                    stream_cfg,
+                    move |data: &mut [f64], _info: &cpal::OutputCallbackInfo| {
+                        let mut offset = 0usize;
+                        while offset < data.len() {
+                            let end = (offset + chunk).min(data.len());
+                            let target = &mut scratch[..end - offset];
+                            let filled = source.fill(target);
+                            if filled < target.len() {
+                                target[filled..].fill(0);
+                            }
+                            for (dst, &raw) in data[offset..end].iter_mut().zip(target.iter()) {
+                                *dst = match native {
+                                    NativeSampleFormat::Int { .. } => {
+                                        f64::from(raw) / 2_147_483_648.0
+                                    }
+                                    NativeSampleFormat::Float32 => {
+                                        f64::from(native_i32_to_f32(raw, native))
+                                    }
+                                };
+                            }
+                            offset = end;
+                        }
+                    },
+                    move |err| {
+                        tracing::warn!(target: "playback::coreaudio", error = %err, "exclusive output stream error");
+                    },
+                    None,
+                )
+                .map_err(|e| {
+                    LekisError::new(ErrorCode::Unsupported, format!("cannot open stream: {e}"))
+                }),
+            other => Err(LekisError::new(
+                ErrorCode::Unsupported,
+                format!("unsupported CoreAudio native sample format: {other:?}"),
+            )),
+        }
+    }
+}
+
+/// 拦截 `NaN` / `±Inf` 并限幅到整数转换安全范围，防止非有限样本毒化 CoreAudio / WASAPI APO 混音器。
+#[inline]
+fn sanitize_output_sample(src: f32) -> f32 {
+    if src.is_finite() {
+        src.clamp(-1.0, 0.999_969)
+    } else {
+        0.0
+    }
+}
+
+/// 将比特完美左对齐 `i32` / `f32` 位模式无损映射到 `f32`（16/24-bit 整数在 IEEE-754 f32 24 位尾数中精确表示）。
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+#[inline]
+fn native_i32_to_f32(raw: i32, native: NativeSampleFormat) -> f32 {
+    match native {
+        NativeSampleFormat::Float32 => {
+            let s = f32::from_bits(raw as u32);
+            if s.is_finite() {
+                s.clamp(-1.0, 1.0)
+            } else {
+                0.0
+            }
+        }
+        NativeSampleFormat::Int { .. } => (f64::from(raw) / 2_147_483_648.0) as f32,
+    }
 }
 
 /// 用具体的采样类型建流。回调里只做 fill + 逐样本转换。
@@ -539,8 +883,8 @@ where
                         }
                     }
                     for (dst, src) in data[offset..end].iter_mut().zip(target.iter()) {
-                        // 浮点 → 整型转换要求 |x| < 1.0，削到安全范围避免溢出。
-                        let v = src.clamp(-1.0, 0.999_969);
+                        // 浮点 → 整型转换要求 |x| < 1.0，同时拦截 NaN / Inf 避免污染 OS 混音器。
+                        let v = sanitize_output_sample(*src);
                         *dst = T::from_sample(v);
                     }
                     offset = end;
@@ -630,33 +974,25 @@ impl AudioOutput for CpalOutput {
         }
         // 换设备/换歌时先干净地关掉旧流。
         self.stop()?;
-        // 只在 Android 的速率锁定失败时把样本源换回来，其它平台这份绑定不会再赋值。
-        #[cfg(target_os = "android")]
         let mut source = source;
-        #[cfg(not(target_os = "android"))]
-        let source = source;
 
         // 这个入口只接收 f32 样本源，没有原生格式可直送；独占请求在这里没有意义。
         // 会话层会在有原生格式时先走 `start_native`。走到这里说明必须降级。
         #[cfg(target_os = "macos")]
-        let actual_mode = if mode == OutputMode::Exclusive {
+        let mut coreaudio_guard = if mode == OutputMode::Exclusive {
             match super::macos_coreaudio::acquire_exclusive(device_id, requested.sample_rate) {
-                Ok(guard) => {
-                    self.coreaudio_rate = guard;
-                    OutputMode::Exclusive
-                }
+                Ok(guard) => guard,
                 Err(err) => {
                     tracing::warn!(
                         target: "playback::coreaudio",
                         error = %err,
                         "CoreAudio exclusive/sample-rate switch failed; using shared mode"
                     );
-                    OutputMode::Shared
+                    None
                 }
             }
         } else {
-            self.coreaudio_rate = None;
-            mode
+            None
         };
         #[cfg(target_os = "linux")]
         let actual_mode = if mode == OutputMode::Exclusive {
@@ -742,7 +1078,7 @@ impl AudioOutput for CpalOutput {
                     };
                     match opened {
                         Ok((format, stream)) => {
-                            self.usb = Some(stream);
+                            self.usb = Some(ActiveAndroidUsbStream::new(stream));
                             self.playing = true;
                             self.format = Some(format);
                             self.mode = OutputMode::Shared;
@@ -797,6 +1133,18 @@ impl AudioOutput for CpalOutput {
             sample_rate: cfg.sample_rate(),
             channels: cfg.channels(),
         };
+        #[cfg(target_os = "macos")]
+        let actual_mode = if coreaudio_guard.as_ref().is_some_and(|g| g.is_exclusive())
+            && actual.sample_rate == requested.sample_rate
+        {
+            OutputMode::Exclusive
+        } else {
+            coreaudio_guard = None;
+            OutputMode::Shared
+        };
+        // 若实际协商出的格式与规划格式不同（例如 Android USB 锁频回退或 macOS 率切换后），
+        // 同步更新 RingSource 的采样率与声道数（FadeRamp / SpectrumTap / playout_origin_us）。
+        source.update_format(actual);
         let stream = Self::build_stream(&device, &cfg, source)?;
         stream
             .play()
@@ -811,6 +1159,11 @@ impl AudioOutput for CpalOutput {
             "output stream started"
         );
         self.stream = Some(stream);
+        #[cfg(target_os = "macos")]
+        {
+            self.coreaudio_rate = coreaudio_guard;
+            self.coreaudio_packing = None;
+        }
         self.playing = true;
         self.format = Some(actual);
         self.mode = actual_mode;
@@ -847,9 +1200,9 @@ impl AudioOutput for CpalOutput {
             return Ok(());
         }
         #[cfg(target_os = "android")]
-        if let Some(stream) = self.usb.as_ref() {
+        if let Some(active) = self.usb.as_ref() {
             if self.playing {
-                stream.pause();
+                active.stream.pause();
                 self.playing = false;
             }
             return Ok(());
@@ -883,9 +1236,9 @@ impl AudioOutput for CpalOutput {
             return Ok(());
         }
         #[cfg(target_os = "android")]
-        if let Some(stream) = self.usb.as_ref() {
+        if let Some(active) = self.usb.as_ref() {
             if !self.playing {
-                stream.resume();
+                active.stream.resume();
                 self.playing = true;
             }
             return Ok(());
@@ -921,12 +1274,13 @@ impl AudioOutput for CpalOutput {
         }
         // 只关流；首选混音器属性与 usbfs 会话留着，下一首可直接切换采样率（关闭开关 / 改走普通输出时才归还）。
         #[cfg(target_os = "android")]
-        if let Some(mut stream) = self.usb.take() {
-            stream.stop();
+        if let Some(mut active) = self.usb.take() {
+            active.stream.stop();
         }
         #[cfg(target_os = "macos")]
         {
             self.coreaudio_rate = None;
+            self.coreaudio_packing = None;
         }
         #[cfg(target_os = "linux")]
         if let Some(mut stream) = self.alsa.take() {
@@ -1009,12 +1363,25 @@ mod tests {
 
     #[test]
     fn clamps_and_converts_f32_to_i16() {
-        // 与 build_typed 里同样的转换路径：1.0 不能溢出成负数。
-        let v = 1.0f32.clamp(-1.0, 0.999_969);
+        // 与 build_typed 里同样的转换路径：1.0 不能溢出成负数，NaN / Inf 必须被归零。
+        let v = sanitize_output_sample(1.0f32);
         let s: i16 = i16::from_sample(v);
         assert!(s > 32_000, "i16 = {s}");
-        let v = -1.0f32.clamp(-1.0, 0.999_969);
+        let v = sanitize_output_sample(-1.0f32);
         let s: i16 = i16::from_sample(v);
         assert!(s <= -32_000, "i16 = {s}");
+
+        assert_eq!(sanitize_output_sample(f32::NAN), 0.0);
+        assert_eq!(sanitize_output_sample(f32::INFINITY), 0.0);
+        assert_eq!(sanitize_output_sample(f32::NEG_INFINITY), 0.0);
+        assert_eq!(
+            native_i32_to_f32(f32::NAN.to_bits() as i32, NativeSampleFormat::Float32),
+            0.0
+        );
+        // 24-bit integer left-aligned in i32 converts losslessly to f32.
+        let sample_24 = 0x0040_0000i32 << 8; // +0.5 full scale
+        assert!(
+            (native_i32_to_f32(sample_24, NativeSampleFormat::Int { bits: 24 }) - 0.5).abs() < 1e-7
+        );
     }
 }

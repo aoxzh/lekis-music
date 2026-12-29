@@ -903,7 +903,7 @@
   "sourcesScanAll": "扫描全部音源",
   "sourcesNoEnabledSources": "没有已启用的音源",
   "sourcesScanAllStarted": "开始扫描 {count} 个音源",
-  "sourcesSyncNow": "立即同步",
+  "sourcesSyncNow": "同步状态",
   "sourcesSyncDone": "同步完成：推送 {pushed}，拉取 {pulled}，应用 {applied}",
   "sourcesScanStarted": "已开始扫描",
   "sourcesDetailKind": "类型",
@@ -2458,5 +2458,15 @@
   "settingsFontScaleHint": "在系统字号基础上按 70% 至 200% 缩放界面文字",
   "settingsFontScaleReset": "重置 100%",
   "settingsFontScalePreviewTitle": "海面上的月光",
-  "settingsFontScalePreviewSubtitle": "月兔 · 夜航精选"
+  "settingsFontScalePreviewSubtitle": "月兔 · 夜航精选",
+  "sourcesSyncTooltip": "跨设备同步喜欢、歌单与播放记录（刷新音乐文件请使用「重新扫描」）",
+  "sourcesNotFound": "该音源已不存在",
+  "syncReportReadOnlyPulled": "只读共享（已跳过上传）：拉取 {pulled} 条 · 应用 {applied} 项变更",
+  "syncReportReadOnlyPulledPending": "只读共享（已跳过上传，本机 {pending} 条待同步）：拉取 {pulled} 条 · 应用 {applied} 项变更",
+  "syncReportReadOnlyNoRemoteLogs": "只读共享：无法上传（本机 {pending} 条待同步）· 共享目录中暂无其他设备的同步日志",
+  "syncReportReadOnlyNoRemoteLogsClean": "只读共享：已跳过上传 · 共享目录中暂无其他设备的同步日志",
+  "syncReportReadOnlyUpToDate": "只读共享：已跳过上传（本机 {pending} 条待同步）· 已是最新",
+  "syncReportReadOnlyUpToDateClean": "只读共享：已跳过上传 · 已是最新",
+  "syncReportNoRemoteLogs": "此共享中暂无其他设备的同步日志（刷新音乐文件请点击「重新扫描」）",
+  "syncReportUpToDate": "已是最新（无新变更）"
 }

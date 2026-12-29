@@ -10,7 +10,7 @@ use futures_util::StreamExt;
 use lekis_types::{ErrorCode, LekisError, Result};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex as StdMutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tokio::sync::Mutex;
@@ -80,12 +80,43 @@ struct RunningServer {
     reaper: tokio::task::JoinHandle<()>,
 }
 
+struct ActivePidGuard {
+    pid: StdMutex<Option<u32>>,
+}
+
+impl Drop for ActivePidGuard {
+    fn drop(&mut self) {
+        if let Ok(mut slot) = self.pid.lock() {
+            if let Some(pid) = slot.take() {
+                kill_pid_best_effort(pid);
+            }
+        }
+    }
+}
+
 /// 管理单个按需拉起、空闲自动卸载的本地 `llama-server` 进程。
-#[derive(Clone, Default)]
+#[derive(Clone)]
 pub struct HyMtServerManager {
+    /// 启动/下载序列化锁：与 `state` 锁分离，避免漫长下载或启动冻结 `status()` / `stop()`。
+    startup_lock: Arc<Mutex<()>>,
     state: Arc<Mutex<Option<RunningServer>>>,
-    /// 同步侧 PID 记录，供非 async `Drop` 尽最大努力中止子进程。
-    active_pid: Arc<StdMutex<Option<u32>>>,
+    /// 同步侧 PID 记录，最后一个克隆 Drop 或 `stop_best_effort` 时无条件清理残留子进程。
+    active_pid: Arc<ActivePidGuard>,
+    /// 外部请求停止标志：若在下载/启动期间收到 `stop()`，启动完成后立即回收而非泄漏子进程。
+    stop_requested: Arc<AtomicBool>,
+}
+
+impl Default for HyMtServerManager {
+    fn default() -> Self {
+        Self {
+            startup_lock: Arc::new(Mutex::new(())),
+            state: Arc::new(Mutex::new(None)),
+            active_pid: Arc::new(ActivePidGuard {
+                pid: StdMutex::new(None),
+            }),
+            stop_requested: Arc::new(AtomicBool::new(false)),
+        }
+    }
 }
 
 impl std::fmt::Debug for HyMtServerManager {
@@ -109,18 +140,27 @@ impl HyMtServerManager {
             )));
         }
 
-        let mut guard = self.state.lock().await;
-        if let Some(existing) = guard.as_mut() {
-            let alive = existing.child.try_wait().ok().flatten().is_none();
-            if alive && existing.model_path == config.model_path {
-                existing
-                    .last_used_epoch
-                    .store(epoch_secs(), Ordering::Release);
-                return Ok(format!("http://127.0.0.1:{}/v1", existing.port));
+        // 用独立的 startup_lock 串行化启动与下载流程，绝不在慢 I/O 期间持有 `state` 锁。
+        let _startup_guard = self.startup_lock.lock().await;
+        self.stop_requested.store(false, Ordering::Release);
+
+        let stale_server = {
+            let mut guard = self.state.lock().await;
+            if let Some(existing) = guard.as_mut() {
+                let alive = existing.child.try_wait().ok().flatten().is_none();
+                if alive && existing.model_path == config.model_path {
+                    existing
+                        .last_used_epoch
+                        .store(epoch_secs(), Ordering::Release);
+                    return Ok(format!("http://127.0.0.1:{}/v1", existing.port));
+                }
+                guard.take()
+            } else {
+                None
             }
-            if let Some(old) = guard.take() {
-                shutdown_running(old, &self.active_pid).await;
-            }
+        };
+        if let Some(old) = stale_server {
+            shutdown_running(old, &self.active_pid.pid).await;
         }
 
         let models_dir = config.model_path.parent();
@@ -128,6 +168,13 @@ impl HyMtServerManager {
             Some(dir) => ensure_llama_server_binary(config.binary_path.as_deref(), dir).await?,
             None => resolve_llama_server_binary(config.binary_path.as_deref(), None)?,
         };
+        if self.stop_requested.load(Ordering::Acquire) {
+            return Err(LekisError::new(
+                ErrorCode::Cancelled,
+                "llama-server 启动已被取消",
+            ));
+        }
+
         let port = pick_loopback_port()?;
         let ctx_size = config.ctx_size.clamp(512, 16_384);
         let log_path = models_dir.map(|d| d.join("llama-server.log"));
@@ -172,7 +219,7 @@ impl HyMtServerManager {
             )
         })?;
         let pid = child.id();
-        if let Ok(mut slot) = self.active_pid.lock() {
+        if let Ok(mut slot) = self.active_pid.pid.lock() {
             *slot = pid;
         }
 
@@ -186,10 +233,26 @@ impl HyMtServerManager {
         {
             let _ = child.kill().await;
             let _ = child.wait().await;
-            if let Ok(mut slot) = self.active_pid.lock() {
-                *slot = None;
+            if let Ok(mut slot) = self.active_pid.pid.lock() {
+                if *slot == pid {
+                    *slot = None;
+                }
             }
             return Err(err);
+        }
+
+        if self.stop_requested.load(Ordering::Acquire) {
+            let _ = child.kill().await;
+            let _ = child.wait().await;
+            if let Ok(mut slot) = self.active_pid.pid.lock() {
+                if *slot == pid {
+                    *slot = None;
+                }
+            }
+            return Err(LekisError::new(
+                ErrorCode::Cancelled,
+                "llama-server 启动已被取消",
+            ));
         }
 
         let last_used_epoch = Arc::new(AtomicU64::new(epoch_secs()));
@@ -223,6 +286,7 @@ impl HyMtServerManager {
                 });
                 if still_idle {
                     if let Some(mut srv) = g.take() {
+                        drop(g);
                         tracing::info!(
                             target: "enrich::hymt",
                             port = srv.port,
@@ -231,7 +295,7 @@ impl HyMtServerManager {
                         );
                         let _ = srv.child.kill().await;
                         let _ = srv.child.wait().await;
-                        if let Ok(mut slot) = pid_ref.lock() {
+                        if let Ok(mut slot) = pid_ref.pid.lock() {
                             *slot = None;
                         }
                     }
@@ -248,6 +312,7 @@ impl HyMtServerManager {
             "local HY-MT llama-server ready"
         );
 
+        let mut guard = self.state.lock().await;
         *guard = Some(RunningServer {
             child,
             model_path: config.model_path.clone(),
@@ -268,24 +333,42 @@ impl HyMtServerManager {
 
     /// 主动卸载并终止当前运行的 `llama-server`，返回之前是否在运行。
     pub async fn stop(&self) -> Result<bool> {
-        let mut guard = self.state.lock().await;
-        let Some(old) = guard.take() else {
-            return Ok(false);
+        self.stop_requested.store(true, Ordering::Release);
+        let old = {
+            let mut guard = self.state.lock().await;
+            guard.take()
         };
-        shutdown_running(old, &self.active_pid).await;
-        Ok(true)
+        if let Some(old) = old {
+            shutdown_running(old, &self.active_pid.pid).await;
+            return Ok(true);
+        }
+        // 若正在启动阶段（尚未写入 state），通过 active_pid 终止正在初始化的子进程。
+        if let Ok(mut slot) = self.active_pid.pid.lock() {
+            if let Some(pid) = slot.take() {
+                kill_pid_best_effort(pid);
+                return Ok(true);
+            }
+        }
+        Ok(false)
     }
 
     /// 同步尽最大努力关闭（用于 `LekisCore::drop`）。
     pub fn stop_best_effort(&self) {
+        self.stop_requested.store(true, Ordering::Release);
+        let mut killed_handle = false;
         if let Ok(mut guard) = self.state.try_lock() {
             if let Some(mut old) = guard.take() {
                 old.reaper.abort();
                 let _ = old.child.start_kill();
+                killed_handle = true;
             }
         }
-        if let Ok(mut slot) = self.active_pid.lock() {
-            *slot = None;
+        if let Ok(mut slot) = self.active_pid.pid.lock() {
+            if let Some(pid) = slot.take() {
+                if !killed_handle {
+                    kill_pid_best_effort(pid);
+                }
+            }
         }
     }
 
@@ -309,7 +392,7 @@ impl HyMtServerManager {
             }
             if let Some(old) = guard.take() {
                 old.reaper.abort();
-                if let Ok(mut slot) = self.active_pid.lock() {
+                if let Ok(mut slot) = self.active_pid.pid.lock() {
                     *slot = None;
                 }
             }
@@ -323,6 +406,32 @@ impl HyMtServerManager {
             low_memory_warning,
         }
     }
+}
+
+fn kill_pid_best_effort(pid: u32) {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        let _ = std::process::Command::new("taskkill")
+            .args(["/PID", &pid.to_string(), "/T", "/F"])
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .creation_flags(CREATE_NO_WINDOW)
+            .status();
+    }
+    #[cfg(unix)]
+    {
+        let _ = std::process::Command::new("kill")
+            .args(["-TERM", &pid.to_string()])
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .status();
+    }
+    #[cfg(not(any(windows, unix)))]
+    let _ = pid;
 }
 
 async fn shutdown_running(mut srv: RunningServer, active_pid: &StdMutex<Option<u32>>) {

@@ -896,17 +896,35 @@ class SyncReportDto {
   /// 实际改变本地状态的操作数。
   final BigInt applied;
 
+  /// 同步共享为只读导致跳过了本机推送。
+  final bool pushSkippedReadOnly;
+
+  /// 本轮同步后本机仍待推送的 outbox 操作数。
+  final BigInt pendingOutbox;
+
+  /// 同步通道中发现的远端设备数（不含本机）。
+  final int remoteDevices;
+
   const SyncReportDto({
     required this.pushed,
     required this.pulled,
     required this.applied,
+    required this.pushSkippedReadOnly,
+    required this.pendingOutbox,
+    required this.remoteDevices,
   });
 
   static Future<SyncReportDto> default_() =>
       RustLib.instance.api.crateApiDtoPlaybackSyncReportDtoDefault();
 
   @override
-  int get hashCode => pushed.hashCode ^ pulled.hashCode ^ applied.hashCode;
+  int get hashCode =>
+      pushed.hashCode ^
+      pulled.hashCode ^
+      applied.hashCode ^
+      pushSkippedReadOnly.hashCode ^
+      pendingOutbox.hashCode ^
+      remoteDevices.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -915,5 +933,8 @@ class SyncReportDto {
           runtimeType == other.runtimeType &&
           pushed == other.pushed &&
           pulled == other.pulled &&
-          applied == other.applied;
+          applied == other.applied &&
+          pushSkippedReadOnly == other.pushSkippedReadOnly &&
+          pendingOutbox == other.pendingOutbox &&
+          remoteDevices == other.remoteDevices;
 }

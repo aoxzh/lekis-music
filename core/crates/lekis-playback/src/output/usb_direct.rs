@@ -649,6 +649,12 @@ impl UsbDirectController {
             if existing.usb_device_id == usb_device_id {
                 return Ok(Arc::clone(existing));
             }
+            if Arc::strong_count(existing) > 1 {
+                return Err(LekisError::new(
+                    ErrorCode::Io,
+                    "another usbfs stream is still active on a different USB device",
+                ));
+            }
         }
         if self.uac_failed_ids.contains(&usb_device_id) {
             return Err(LekisError::new(
@@ -1027,6 +1033,34 @@ impl UsbDirectController {
         }
     }
 
+    /// 仅当当前没有任何活跃 USB 播放流时才释放首选混音器属性与 `usbfs` 会话租约。
+    ///
+    /// 用于 `MainActivity.onDestroy()`：Android 后台播放由 `AudioService` 维持，
+    /// 用户按返回键关闭 UI 时绝不能从 Activity 生命周期强行撕毁仍在播放的 USB DAC 会话。
+    /// 返回 `true` 表示已执行释放，`false` 表示存在活跃流而跳过释放。
+    pub fn release_if_idle(&mut self) -> bool {
+        if self.has_active_stream() {
+            return false;
+        }
+        self.release();
+        true
+    }
+
+    fn has_active_stream(&self) -> bool {
+        if ACTIVE_USB_STREAMS.load(std::sync::atomic::Ordering::Acquire) > 0 {
+            return true;
+        }
+        #[cfg(target_os = "android")]
+        if self
+            .uac_session
+            .as_ref()
+            .is_some_and(|lease| Arc::strong_count(lease) > 1)
+        {
+            return true;
+        }
+        false
+    }
+
     /// 当前已经设置为首选的 (设备, 格式)。
     pub fn applied(&self) -> Option<(i32, MixerFormat)> {
         self.applied
@@ -1377,6 +1411,27 @@ impl UsbDirectController {
 // 进程级单例（输出后端和桥接层共用）
 // ---------------------------------------------------------------------------
 
+/// 当前存活的 Android USB 直出流计数（`usbfs` 与 `AAudio` 共用）。
+static ACTIVE_USB_STREAMS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+/// 活跃 USB 流的 RAII 计数守卫：在流启动后创建，流线程 `stop()` / `join()` 完成后才递减。
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+pub(crate) struct ActiveUsbStreamGuard;
+
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+impl ActiveUsbStreamGuard {
+    pub(crate) fn acquire() -> Self {
+        ACTIVE_USB_STREAMS.fetch_add(1, std::sync::atomic::Ordering::AcqRel);
+        Self
+    }
+}
+
+impl Drop for ActiveUsbStreamGuard {
+    fn drop(&mut self) {
+        ACTIVE_USB_STREAMS.fetch_sub(1, std::sync::atomic::Ordering::AcqRel);
+    }
+}
+
 fn global() -> &'static Mutex<UsbDirectController> {
     static CONTROLLER: OnceLock<Mutex<UsbDirectController>> = OnceLock::new();
     CONTROLLER.get_or_init(|| Mutex::new(UsbDirectController::default()))
@@ -1438,9 +1493,22 @@ pub(crate) fn mark_uac_failed_global(usb_device_id: i32, reason: &str) {
     });
 }
 
-/// 清掉首选混音器属性（退出时）。
+/// 清掉首选混音器属性（强制释放，如关闭开关或断开设备时）。
 pub fn usb_direct_release() {
     with_global(UsbDirectController::release);
+}
+
+/// 仅当没有活跃 USB 播放流时才释放首选混音器属性与 `usbfs` 会话租约（供 `MainActivity.onDestroy` 调用）。
+///
+/// 返回 `true` 表示当前空闲并已释放；返回 `false` 表示后台仍有活跃 USB 播放流（例如 `AudioService`
+/// 仍在后台通过 USB DAC 播放），保留会话不打断音频且不触发 fd use-after-close。
+pub fn usb_direct_release_if_idle() -> bool {
+    with_global(UsbDirectController::release_if_idle)
+}
+
+/// 当前是否存在正在运行的 USB DAC 直出流。
+pub fn usb_direct_has_active_stream() -> bool {
+    with_global(|c| c.has_active_stream())
 }
 
 /// 当前设备探测结果（诊断用；会刷新缓存）。
@@ -2066,5 +2134,41 @@ mod tests {
         assert_eq!(c.status().state, UsbDirectState::Ready);
         assert!(c.status().device_supports_bit_perfect);
         assert!(c.status().message.is_none());
+    }
+
+    #[test]
+    fn release_if_idle_keeps_active_stream_alive_and_releases_once_stopped() {
+        let platform =
+            FakePlatform::with(34, vec![dac(vec![bp(encoding::PCM_24BIT_PACKED, 96_000)])]);
+        let mut c = controller(platform.clone());
+        let plan = c
+            .plan(fmt(96_000, 2), NativeSampleFormat::Int { bits: 24 })
+            .unwrap()
+            .unwrap();
+        c.activate(&plan).unwrap();
+        c.mark_active();
+        assert!(c.applied().is_some());
+
+        // While a USB stream is active (e.g. background AudioService playback),
+        // Activity.onDestroy -> release_if_idle() must NOT clear mixer attributes or drop the session.
+        let guard = ActiveUsbStreamGuard::acquire();
+        assert!(!c.release_if_idle());
+        assert!(c.applied().is_some());
+        assert!(
+            !platform
+                .calls()
+                .iter()
+                .any(|call| call.starts_with("clear ")),
+            "must not clear preferred mixer while stream is active"
+        );
+
+        // Once the stream stops and joins, release_if_idle() releases cleanly.
+        drop(guard);
+        assert!(c.release_if_idle());
+        assert!(c.applied().is_none());
+        assert!(
+            platform.calls().iter().any(|call| call == "clear 42"),
+            "idle release should clear preferred mixer"
+        );
     }
 }

@@ -795,67 +795,113 @@ impl EnrichPipeline {
         &self,
         library: &Library,
         track: &Track,
-        _hint: &TrackHint,
+        hint: &TrackHint,
         candidates: Vec<Candidate<ArtworkPayload>>,
     ) -> Result<EnrichReport> {
         let mut report = EnrichReport::default();
         let mut queued: Vec<NewEnrichCandidate> = Vec::new();
+        let custom_apis = crate::enrich_providers::load_custom_apis(library).await;
 
         for candidate in candidates.into_iter().take(MAX_PROVIDERS_PER_KIND) {
             // Built-in providers already score metadata once (see providers.rs).
             let score = candidate.provider_confidence.clamp(0.0, 1.0);
+            let custom_cfg = candidate.source.strip_prefix("custom:").and_then(|id| {
+                custom_apis.iter().find(|c| {
+                    c.id == id && c.kind == lekis_enrich::custom_api::CustomApiKind::Artwork
+                })
+            });
+            let custom_secret =
+                custom_cfg.and_then(|cfg| self.credentials.get(&cfg.credential_ref()));
+            let safe_url = lekis_enrich::custom_api::redact_secret_from_url(
+                &candidate.payload.url,
+                custom_secret.as_deref(),
+            );
             let payload_json = serde_json::json!({
-                "url": candidate.payload.url,
+                "url": safe_url,
                 "width": candidate.payload.width,
                 "height": candidate.payload.height,
             })
             .to_string();
 
             match decide(score) {
-                Decision::AutoApply => match store_artwork(
-                    &self.cache_dir,
-                    library,
-                    ArtworkTarget {
-                        track_id: None,
-                        album_id: None,
-                        replace_album: false,
-                    },
-                    &candidate.payload.url,
-                    &candidate.source,
-                )
-                .await
-                {
-                    Ok(artwork_id) => {
-                        // The user may have selected a cover while the download was running.
-                        // Attach only if both track and album are still uncovered.
-                        if library
-                            .set_track_artwork_if_missing(track.id, artwork_id)
-                            .await?
+                Decision::AutoApply => {
+                    let store_res = match custom_cfg {
+                        Some(cfg)
+                            if cfg.response_mode
+                                == lekis_enrich::custom_api::CustomApiResponseMode::DirectImage =>
                         {
-                            report.auto_applied += 1;
+                            match lekis_enrich::custom_api::fetch_custom_direct_image(
+                                cfg,
+                                custom_secret.as_deref(),
+                                hint,
+                            )
+                            .await
+                            {
+                                Ok(raw) => {
+                                    store_artwork_bytes(
+                                        &self.cache_dir,
+                                        library,
+                                        ArtworkTarget {
+                                            track_id: None,
+                                            album_id: None,
+                                            replace_album: false,
+                                        },
+                                        raw,
+                                        &candidate.source,
+                                    )
+                                    .await
+                                }
+                                Err(err) => Err(err),
+                            }
                         }
-                        // Jellyfin ProviderIds 思路：命中时把识别出的 Release MBID 持久化回专辑，
-                        // 下次刷新或查高清封面（Cover Art Archive / fanart.tv）可直接直达。
-                        if let (Some(album_id), Some(mbid)) =
-                            (track.album_id, candidate.matched.mbid_release.as_ref())
-                        {
-                            let _ = library
-                                .set_album_mbid_release_if_missing(album_id, mbid.clone())
-                                .await;
+                        _ => {
+                            store_artwork(
+                                &self.cache_dir,
+                                library,
+                                ArtworkTarget {
+                                    track_id: None,
+                                    album_id: None,
+                                    replace_album: false,
+                                },
+                                &candidate.payload.url,
+                                &candidate.source,
+                            )
+                            .await
                         }
-                        break;
+                    };
+                    match store_res {
+                        Ok(artwork_id) => {
+                            // The user may have selected a cover while the download was running.
+                            // Attach only if both track and album are still uncovered.
+                            if library
+                                .set_track_artwork_if_missing(track.id, artwork_id)
+                                .await?
+                            {
+                                report.auto_applied += 1;
+                            }
+                            // Jellyfin ProviderIds 思路：命中时把识别出的 Release MBID 持久化回专辑，
+                            // 下次刷新或查高清封面（Cover Art Archive / fanart.tv）可直接直达。
+                            if let (Some(album_id), Some(mbid)) =
+                                (track.album_id, candidate.matched.mbid_release.as_ref())
+                            {
+                                let _ = library
+                                    .set_album_mbid_release_if_missing(album_id, mbid.clone())
+                                    .await;
+                            }
+                            break;
+                        }
+                        Err(e) => {
+                            // 下载/解码失败的失效图直接跳过，避免把破图放进待确认误导用户。
+                            tracing::warn!(
+                                target: "lekis_core::enrich",
+                                provider = %candidate.source,
+                                code = %e.code.as_str(),
+                                "高置信度封面下载/处理失败，跳过并尝试下一条候选"
+                            );
+                            report.discarded += 1;
+                        }
                     }
-                    Err(e) => {
-                        // 下载/解码失败的失效图直接跳过，避免把破图放进待确认误导用户。
-                        tracing::warn!(
-                            target: "lekis_core::enrich",
-                            provider = %candidate.source,
-                            code = %e.code.as_str(),
-                            "高置信度封面下载/处理失败，跳过并尝试下一条候选"
-                        );
-                        report.discarded += 1;
-                    }
-                },
+                }
                 Decision::Review => queued.push(NewEnrichCandidate {
                     track_id: Some(track.id),
                     album_id: track.album_id,
@@ -1093,7 +1139,13 @@ impl EnrichPipeline {
         library: &Library,
         row: &lekis_library::EnrichCandidateRow,
     ) -> Result<()> {
-        apply_candidate(&self.cache_dir, library, row).await
+        apply_candidate_with_credentials(
+            &self.cache_dir,
+            library,
+            Some(self.credentials.as_ref()),
+            row,
+        )
+        .await
     }
 }
 
@@ -1157,11 +1209,22 @@ pub(crate) async fn store_artwork_bytes(
     raw: Vec<u8>,
     source: &str,
 ) -> Result<ArtworkId> {
-    store_artwork_bytes_with_options(cache_dir, library, target, raw, source, true).await
+    store_artwork_bytes_inner(cache_dir, library, target, raw, source, true).await
 }
 
-/// 批量回填封面入口：允许调用方把 `dismiss_stale_artwork_candidates` 合并到批次结束执行一次。
-pub(crate) async fn store_artwork_bytes_with_options(
+/// 批量回填封面时复用：写入缓存与数据库，但把 `dismiss_stale_artwork_candidates()` 推迟到整批结束，
+/// 避免每张专辑各触发一次全表 SQLite 写事务（O(N²)）。
+pub(crate) async fn store_artwork_bytes_batch_item(
+    cache_dir: &std::path::Path,
+    library: &Library,
+    target: ArtworkTarget,
+    raw: Vec<u8>,
+    source: &str,
+) -> Result<ArtworkId> {
+    store_artwork_bytes_inner(cache_dir, library, target, raw, source, false).await
+}
+
+async fn store_artwork_bytes_inner(
     cache_dir: &std::path::Path,
     library: &Library,
     target: ArtworkTarget,
@@ -1215,23 +1278,26 @@ pub(crate) async fn store_artwork_bytes_with_options(
             }
         }
     }
-    // 封面落盘生效后，自动清理该曲目及所属专辑下所有已过期的待确认封面候选。
     if dismiss_stale {
+        // 封面落盘生效后，自动清理该曲目及所属专辑下所有已过期的待确认封面候选。
         let _ = library.dismiss_stale_artwork_candidates().await;
     }
     Ok(artwork_id)
 }
 
-/// 先写唯一临时文件再改名，避免并发写同一哈希或 UI 读取到半成品。
+fn unique_webp_tmp_path(path: &std::path::Path) -> std::path::PathBuf {
+    static SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let seq = SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    path.with_extension(format!("webp.{}.{seq}.tmp", std::process::id()))
+}
+
+/// 先写临时文件再改名，避免 UI 读到写了一半的图或并发写同档位时相互踩踏。
 async fn write_atomic(path: &std::path::Path, bytes: &[u8]) -> Result<()> {
-    static NEXT_TMP_ID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
-    let seq = NEXT_TMP_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    let file_name = path
-        .file_name()
-        .and_then(|n| n.to_str())
-        .unwrap_or("artwork.webp");
-    let tmp = path.with_file_name(format!("{file_name}.tmp.{}.{seq}", std::process::id()));
-    tokio::fs::write(&tmp, bytes).await?;
+    let tmp = unique_webp_tmp_path(path);
+    if let Err(e) = tokio::fs::write(&tmp, bytes).await {
+        let _ = tokio::fs::remove_file(&tmp).await;
+        return Err(e.into());
+    }
     if let Err(e) = tokio::fs::rename(&tmp, path).await {
         let _ = tokio::fs::remove_file(&tmp).await;
         // 并发写同一张图时对方可能已经改名成功了。
@@ -1286,9 +1352,19 @@ fn format_from_str(raw: &str) -> LyricsFormat {
 ///
 /// 支持 `lyrics`（直接入库）、`tags`（写覆盖层）和 `artwork`（下载 → 缩略图 → 设成曲目 /
 /// 专辑封面）；其余类型只改状态。
+#[allow(dead_code)]
 pub(crate) async fn apply_candidate(
     cache_dir: &std::path::Path,
     library: &Library,
+    row: &lekis_library::EnrichCandidateRow,
+) -> Result<()> {
+    apply_candidate_with_credentials(cache_dir, library, None, row).await
+}
+
+async fn apply_candidate_with_credentials(
+    cache_dir: &std::path::Path,
+    library: &Library,
+    credentials: Option<&dyn CredentialStore>,
     row: &lekis_library::EnrichCandidateRow,
 ) -> Result<()> {
     match row.kind.as_str() {
@@ -1354,6 +1430,49 @@ pub(crate) async fn apply_candidate(
                 album_id: row.album_id,
                 replace_album: row.track_id.is_none(),
             };
+            // 若该候选来自自定义 DirectImage 源，使用完整鉴权客户端（Bearer/Header/Query/{api_key}）拉图。
+            if let Some(custom_id) = row.source.strip_prefix("custom:") {
+                let custom_apis = crate::enrich_providers::load_custom_apis(library).await;
+                if let Some(cfg) = custom_apis.iter().find(|c| {
+                    c.id == custom_id
+                        && c.kind == lekis_enrich::custom_api::CustomApiKind::Artwork
+                        && c.response_mode
+                            == lekis_enrich::custom_api::CustomApiResponseMode::DirectImage
+                }) {
+                    let hint = if let Some(tid) = row.track_id {
+                        let track = library.get_track(tid).await?;
+                        hint_for(&track, library).await?
+                    } else if let Some(aid) = row.album_id {
+                        let album = library.get_album(aid).await?;
+                        let artists = album
+                            .artist_line
+                            .split(" / ")
+                            .map(str::trim)
+                            .filter(|s| !s.is_empty())
+                            .map(str::to_string)
+                            .collect();
+                        TrackHint {
+                            title: String::new(),
+                            artists,
+                            album: Some(album.title),
+                            duration_ms: 0,
+                            mbid_recording: None,
+                            mbid_release: album.mbid_release,
+                        }
+                    } else {
+                        TrackHint::default()
+                    };
+                    let secret = credentials.and_then(|c| c.get(&cfg.credential_ref()));
+                    let raw = lekis_enrich::custom_api::fetch_custom_direct_image(
+                        cfg,
+                        secret.as_deref(),
+                        &hint,
+                    )
+                    .await?;
+                    store_artwork_bytes(cache_dir, library, target, raw, "user").await?;
+                    return Ok(());
+                }
+            }
             // Accepted artwork is an explicit user choice, protected from automatic replacement.
             store_artwork(cache_dir, library, target, url, "user").await?;
             Ok(())
@@ -1420,9 +1539,17 @@ fn generate_tier(hash: &str, tier: u32, out: &std::path::Path) -> Result<()> {
         .into_iter()
         .next()
         .ok_or_else(|| LekisError::internal("no tier produced"))?;
-    let tmp = out.with_extension("webp.tmp");
-    std::fs::write(&tmp, webp)?;
-    std::fs::rename(&tmp, out)?;
+    let tmp = unique_webp_tmp_path(out);
+    if let Err(e) = std::fs::write(&tmp, webp) {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(e.into());
+    }
+    if let Err(e) = std::fs::rename(&tmp, out) {
+        let _ = std::fs::remove_file(&tmp);
+        if !out.exists() {
+            return Err(e.into());
+        }
+    }
     Ok(())
 }
 

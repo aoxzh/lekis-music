@@ -71,6 +71,7 @@ class PlaylistsView extends ConsumerWidget {
   }
 
   Future<void> _createFolder(BuildContext context, WidgetRef ref) async {
+    final container = ProviderScope.containerOf(context, listen: false);
     final name = await askPlaylistName(
       context,
       title: context.l10n.arb.playlistNewPlaylistFolder,
@@ -79,7 +80,7 @@ class PlaylistsView extends ConsumerWidget {
     if (name == null || !context.mounted) return;
     try {
       await core.createPlaylistFolder(name: name);
-      ref.invalidate(playlistFoldersProvider);
+      container.invalidate(playlistFoldersProvider);
     } catch (e) {
       if (context.mounted) showPlaylistError(context, e);
     }
@@ -90,6 +91,7 @@ class PlaylistsView extends ConsumerWidget {
     WidgetRef ref,
     PlaylistFolderDto folder,
   ) async {
+    final container = ProviderScope.containerOf(context, listen: false);
     final name = await askPlaylistName(
       context,
       title: context.l10n.arb.playlistRenameFolder,
@@ -99,7 +101,7 @@ class PlaylistsView extends ConsumerWidget {
     if (name == null || !context.mounted) return;
     try {
       await core.renamePlaylistFolder(uid: folder.uid, name: name);
-      ref.invalidate(playlistFoldersProvider);
+      container.invalidate(playlistFoldersProvider);
     } catch (e) {
       if (context.mounted) showPlaylistError(context, e);
     }
@@ -110,10 +112,11 @@ class PlaylistsView extends ConsumerWidget {
     WidgetRef ref,
     PlaylistFolderDto folder,
   ) async {
+    final container = ProviderScope.containerOf(context, listen: false);
     try {
       await core.deletePlaylistFolder(uid: folder.uid);
-      ref.invalidate(playlistFoldersProvider);
-      ref.invalidate(playlistsProvider);
+      container.invalidate(playlistFoldersProvider);
+      container.invalidate(playlistsProvider);
     } catch (e) {
       if (context.mounted) showPlaylistError(context, e);
     }
@@ -125,6 +128,7 @@ class PlaylistsView extends ConsumerWidget {
     PlaylistDto playlist,
     List<PlaylistFolderDto> folders,
   ) async {
+    final container = ProviderScope.containerOf(context, listen: false);
     const rootSentinel = '__root__';
     final picked = await showLekisActionList<String>(
       context,
@@ -151,8 +155,8 @@ class PlaylistsView extends ConsumerWidget {
         playlistId: playlist.id,
         folderUid: picked == rootSentinel ? null : picked,
       );
-      ref.invalidate(playlistsProvider);
-      ref.invalidate(playlistFoldersProvider);
+      container.invalidate(playlistsProvider);
+      container.invalidate(playlistFoldersProvider);
     } catch (e) {
       if (context.mounted) showPlaylistError(context, e);
     }
@@ -282,7 +286,11 @@ class PlaylistsView extends ConsumerWidget {
             ),
             data: (items) {
               if (items.isEmpty && folders.isEmpty) {
-                return const _EmptyPlaylists();
+                return _EmptyPlaylists(
+                  onCreatePlaylist: () => _create(context, ref, smart: false),
+                  onCreateSmartPlaylist: () =>
+                      _create(context, ref, smart: true),
+                );
               }
               final folderUids = {for (final f in folders) f.uid};
               final byFolder = <String, List<PlaylistDto>>{
@@ -307,14 +315,18 @@ class PlaylistsView extends ConsumerWidget {
                     ? () => _moveToFolder(context, ref, playlist, folders)
                     : null,
                 onDelete: () async {
+                  final container = ProviderScope.containerOf(
+                    context,
+                    listen: false,
+                  );
                   final deleted = await deletePlaylistFlow(
                     context,
                     ref,
                     playlist,
                   );
                   if (deleted) {
-                    ref.invalidate(playlistsProvider);
-                    ref.invalidate(playlistFoldersProvider);
+                    container.invalidate(playlistsProvider);
+                    container.invalidate(playlistFoldersProvider);
                   }
                 },
                 onEditRules: playlist.kind == PlaylistKindDto.smart
@@ -382,6 +394,12 @@ class _PlaylistFolderGroup extends StatelessWidget {
     final colors = context.lekisColors;
     return Card(
       margin: const EdgeInsets.only(bottom: LekisSpacing.sm),
+      elevation: 0,
+      color: colors.surfaceElevated,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(LekisRadius.md),
+        side: BorderSide(color: colors.outline.withValues(alpha: 0.65)),
+      ),
       clipBehavior: Clip.antiAlias,
       child: ExpansionTile(
         initiallyExpanded: true,
@@ -563,7 +581,13 @@ class _PlaylistTile extends StatelessWidget {
 }
 
 class _EmptyPlaylists extends StatelessWidget {
-  const _EmptyPlaylists();
+  const _EmptyPlaylists({
+    required this.onCreatePlaylist,
+    required this.onCreateSmartPlaylist,
+  });
+
+  final VoidCallback onCreatePlaylist;
+  final VoidCallback onCreateSmartPlaylist;
 
   @override
   Widget build(BuildContext context) {
@@ -572,26 +596,61 @@ class _EmptyPlaylists extends StatelessWidget {
     return Center(
       child: SingleChildScrollView(
         padding: const EdgeInsets.all(LekisSpacing.lg),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const LekisMascot(pose: LekisMascotPose.sitting, size: 112),
-            const SizedBox(height: LekisSpacing.md),
-            Text(
-              PlaylistStrings.emptyTitle,
-              style: theme.textTheme.bodyLarge?.copyWith(
-                color: colors.onSurfaceVariant,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 420),
+          child: Container(
+            padding: const EdgeInsets.symmetric(
+              horizontal: LekisSpacing.xl,
+              vertical: LekisSpacing.xl,
+            ),
+            decoration: BoxDecoration(
+              color: colors.surfaceElevated.withValues(alpha: 0.72),
+              borderRadius: BorderRadius.circular(LekisRadius.lg),
+              border: Border.all(
+                color: colors.outline.withValues(alpha: 0.55),
               ),
             ),
-            const SizedBox(height: LekisSpacing.xxs),
-            Text(
-              PlaylistStrings.emptyMessage,
-              textAlign: TextAlign.center,
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: colors.onSurfaceVariant,
-              ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const LekisMascot(pose: LekisMascotPose.sitting, size: 108),
+                const SizedBox(height: LekisSpacing.md),
+                Text(
+                  PlaylistStrings.emptyTitle,
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: LekisSpacing.xs),
+                Text(
+                  PlaylistStrings.emptyMessage,
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: colors.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(height: LekisSpacing.lg),
+                Wrap(
+                  alignment: WrapAlignment.center,
+                  spacing: LekisSpacing.sm,
+                  runSpacing: LekisSpacing.xs,
+                  children: [
+                    FilledButton.icon(
+                      onPressed: onCreatePlaylist,
+                      icon: const Icon(Icons.playlist_add_rounded, size: 18),
+                      label: Text(PlaylistStrings.newPlaylist),
+                    ),
+                    FilledButton.tonalIcon(
+                      onPressed: onCreateSmartPlaylist,
+                      icon: const Icon(Icons.auto_awesome_rounded, size: 18),
+                      label: Text(PlaylistStrings.newSmartPlaylist),
+                    ),
+                  ],
+                ),
+              ],
             ),
-          ],
+          ),
         ),
       ),
     );

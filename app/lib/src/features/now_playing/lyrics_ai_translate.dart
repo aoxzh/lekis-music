@@ -90,17 +90,19 @@ class _LyricsAiTranslateButtonState
     bool forceRefresh = false,
   }) async {
     if (_busy) return;
+    final container = ProviderScope.containerOf(context, listen: false);
+    final trackId = widget.trackId;
     setState(() => _busy = true);
     try {
       final result = await core.translateTrackLyrics(
-        trackId: widget.trackId,
+        trackId: trackId,
         targetLang: targetLang,
         forceRefresh: forceRefresh,
       );
-      ref
+      container
           .read(lyricsAiHiddenTracksProvider.notifier)
-          .setHidden(widget.trackId, false);
-      ref.invalidate(lyricsAiTranslationProvider(widget.trackId));
+          .setHidden(trackId, false);
+      container.invalidate(lyricsAiTranslationProvider(trackId));
       if (mounted && !result.fromCache) {
         showFeatureSnack(
           context,
@@ -162,8 +164,10 @@ class _LyricsAiTranslateButtonState
     } else if (chosen.startsWith('lang:')) {
       await _translate(targetLang: chosen.substring(5), forceRefresh: false);
     } else if (chosen == '__settings__') {
+      final container = ProviderScope.containerOf(context, listen: false);
+      final trackId = widget.trackId;
       await Navigator.of(context).push(LyricsTranslationPage.route());
-      ref.invalidate(lyricsAiTranslationProvider(widget.trackId));
+      container.invalidate(lyricsAiTranslationProvider(trackId));
     }
   }
 

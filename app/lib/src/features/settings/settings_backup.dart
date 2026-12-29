@@ -10,7 +10,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lekis/src/features/library/library_actions.dart'
-    show lovedOverridesProvider, ratingOverridesProvider;
+    show describeCoreError, lovedOverridesProvider, ratingOverridesProvider;
 import 'package:lekis/src/features/library/library_providers.dart'
     show likedTracksListProvider, lovedCountProvider;
 import 'package:lekis/src/features/now_playing/now_playing_style.dart';
@@ -57,6 +57,7 @@ const _backupKeys = [
   SettingKeys.paneWidths,
   SettingKeys.listDensity,
   SettingKeys.fontScale,
+  SettingKeys.desktopShortcuts,
   'ui.lyrics_stage',
   'ui.lyrics_sparks',
 ];
@@ -151,7 +152,11 @@ class SettingsBackupSection extends ConsumerWidget {
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
         ..showSnackBar(
-          SnackBar(content: Text(l10n.arb.settingsFullBackupExportFailed(e))),
+          SnackBar(
+            content: Text(
+              l10n.arb.settingsFullBackupExportFailed(describeCoreError(e)),
+            ),
+          ),
         );
     }
   }
@@ -206,7 +211,10 @@ class SettingsBackupSection extends ConsumerWidget {
         ),
       );
     } catch (e) {
-      _showBackupSnack(messenger, l10n.arb.settingsBackupRestoreFailed(e));
+      _showBackupSnack(
+        messenger,
+        l10n.arb.settingsBackupRestoreFailed(describeCoreError(e)),
+      );
     }
   }
 
@@ -252,34 +260,45 @@ class SettingsBackupSection extends ConsumerWidget {
         ..hideCurrentSnackBar()
         ..showSnackBar(
           SnackBar(
-            content: Text(l10n.arb.settingsBatchPlaylistExportFailed(e)),
+            content: Text(
+              l10n.arb.settingsBatchPlaylistExportFailed(describeCoreError(e)),
+            ),
           ),
         );
     }
   }
 
   Future<void> _export(BuildContext context) async {
-    final map = <String, String>{};
-    for (final key in _backupKeys) {
-      final value = await core.getSetting(key: key);
-      if (value != null) map[key] = value;
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    final l10n = context.l10n;
+    try {
+      final map = <String, String>{};
+      for (final key in _backupKeys) {
+        final value = await core.getSetting(key: key);
+        if (value != null) map[key] = value;
+      }
+      final text = const JsonEncoder.withIndent('  ').convert(map);
+      await Clipboard.setData(ClipboardData(text: text));
+      if (!context.mounted) return;
+      await showLekisPanel<void>(
+        context,
+        builder: (context) => LekisPanel(
+          title: context.l10n.arb.settingsCopied2,
+          body: SelectableText(text, style: _monospace(context)),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: Text(context.l10n.arb.connectClose),
+            ),
+          ],
+        ),
+      );
+    } catch (e) {
+      _showBackupSnack(
+        messenger,
+        l10n.arb.settingsFullBackupExportFailed(describeCoreError(e)),
+      );
     }
-    final text = const JsonEncoder.withIndent('  ').convert(map);
-    await Clipboard.setData(ClipboardData(text: text));
-    if (!context.mounted) return;
-    await showLekisPanel<void>(
-      context,
-      builder: (context) => LekisPanel(
-        title: context.l10n.arb.settingsCopied2,
-        body: SelectableText(text, style: _monospace(context)),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(),
-            child: Text(context.l10n.arb.connectClose),
-          ),
-        ],
-      ),
-    );
   }
 
   Future<void> _import(BuildContext context) async {
@@ -359,7 +378,10 @@ class SettingsBackupSection extends ConsumerWidget {
       );
       _showBackupSnack(messenger, arb.settingsImportedSettings(applied));
     } catch (e) {
-      _showBackupSnack(messenger, arb.settingsImportFailed(e));
+      _showBackupSnack(
+        messenger,
+        arb.settingsImportFailed(describeCoreError(e)),
+      );
     }
   }
 }

@@ -10,6 +10,10 @@ import '../../bridge/core_events.dart';
 import '../../l10n/app_l10n.dart';
 import '../../bridge/core_api.dart' as core;
 import '../../bridge/dto.dart';
+import '../library/library_actions.dart';
+import '../library/library_providers.dart';
+import '../player/player_providers.dart';
+import 'sync_strings.dart';
 
 /// 同步设置键名（保存在核心设置表里）。
 abstract final class SyncSettingKeys {
@@ -18,6 +22,70 @@ abstract final class SyncSettingKeys {
   static const lastSummary = 'sync.last_summary';
   static const httpUrl = 'sync.http_url';
   static const httpToken = 'sync.http_token';
+}
+
+/// 将 [SyncReportDto] 格式化为清晰易懂的用户反馈文案（避免只读共享或单设备无远端日志时显示 “0, 0, 0”）。
+String formatSyncReport(SyncReportDto report, {bool isHttp = false}) {
+  final arb = L10n.arb;
+  final pushed = report.pushed.toInt();
+  final pulled = report.pulled.toInt();
+  final applied = report.applied.toInt();
+  final pending = report.pendingOutbox.toInt();
+  final remoteDevices = report.remoteDevices;
+
+  if (report.pushSkippedReadOnly) {
+    if (pulled > 0 || applied > 0) {
+      return pending > 0
+          ? arb.syncReportReadOnlyPulledPending(pulled, applied, pending)
+          : arb.syncReportReadOnlyPulled(pulled, applied);
+    }
+    if (remoteDevices == 0) {
+      return pending > 0
+          ? arb.syncReportReadOnlyNoRemoteLogs(pending)
+          : arb.syncReportReadOnlyNoRemoteLogsClean;
+    }
+    return pending > 0
+        ? arb.syncReportReadOnlyUpToDate(pending)
+        : arb.syncReportReadOnlyUpToDateClean;
+  }
+
+  if (pushed == 0 && pulled == 0 && applied == 0) {
+    if (!isHttp && remoteDevices == 0) {
+      return arb.syncReportNoRemoteLogs;
+    }
+    return arb.syncReportUpToDate;
+  }
+
+  return SyncStrings.report(pushed, pulled, applied);
+}
+
+/// 生成带时间戳的同步历史摘要（写入 `sync.last_summary`）。
+String formatSyncSummary(
+  String stamp,
+  SyncReportDto report, {
+  bool isHttp = false,
+}) {
+  final pushed = report.pushed.toInt();
+  final pulled = report.pulled.toInt();
+  final applied = report.applied.toInt();
+  if (!report.pushSkippedReadOnly &&
+      (pushed > 0 || pulled > 0 || applied > 0)) {
+    return isHttp
+        ? L10n.arb.syncHttpPushedPulledApplied(
+            stamp,
+            report.pushed,
+            report.pulled,
+            report.applied,
+          )
+        : L10n.arb.syncPushedPulledApplied(
+            stamp,
+            report.pushed,
+            report.pulled,
+            report.applied,
+          );
+  }
+  final detail = formatSyncReport(report, isHttp: isHttp);
+  return isHttp ? '$stamp · HTTP · $detail' : '$stamp · $detail';
 }
 
 /// 哪些音源类型能作为同步通道（和核心 `SourceKind::is_filesystem()` 保持一致）。
@@ -168,6 +236,15 @@ class SyncController extends AsyncNotifier<SyncUiState> {
     await gw.setSetting(SyncSettingKeys.httpToken, trimmedToken);
   }
 
+  void _refreshSyncedUserState(SyncReportDto report) {
+    if (report.applied <= BigInt.zero) return;
+    ref.read(lovedOverridesProvider.notifier).pruneSettled();
+    ref.read(ratingOverridesProvider.notifier).pruneSettled();
+    ref.invalidate(currentTrackProvider);
+    ref.invalidate(songsListProvider);
+    ref.invalidate(queuePreviewProvider);
+  }
+
   Future<SyncReportDto?> syncHttpNow() async {
     final cur = state.value;
     final url = cur?.httpUrl.trim() ?? '';
@@ -185,13 +262,9 @@ class SyncController extends AsyncNotifier<SyncUiState> {
           '${now.day.toString().padLeft(2, '0')} '
           '${now.hour.toString().padLeft(2, '0')}:'
           '${now.minute.toString().padLeft(2, '0')}';
-      final summary = L10n.arb.syncHttpPushedPulledApplied(
-        stamp,
-        report.pushed,
-        report.pulled,
-        report.applied,
-      );
+      final summary = formatSyncSummary(stamp, report, isHttp: true);
       await gw.setSetting(SyncSettingKeys.lastSummary, summary);
+      _refreshSyncedUserState(report);
       state = AsyncData(
         (state.value ?? cur).copyWith(
           busy: false,
@@ -240,25 +313,31 @@ class SyncController extends AsyncNotifier<SyncUiState> {
     final cur = state.value;
     final id = cur?.sourceId;
     if (cur == null || id == null || cur.busy) return null;
+    return syncSource(id);
+  }
+
+  /// 对指定文件系统音源执行一轮多设备状态同步，并同步更新设置页状态与最近摘要。
+  Future<SyncReportDto?> syncSource(
+    int sourceId, {
+    bool rethrowError = false,
+  }) async {
+    final cur = state.value ?? const SyncUiState();
+    if (cur.busy) return null;
     final gw = ref.read(syncGatewayProvider);
     state = AsyncData(
       cur.copyWith(busy: true, status: SyncStateDto.syncing, error: () => null),
     );
     try {
-      final report = await gw.syncNow(id);
+      final report = await gw.syncNow(sourceId);
       final now = DateTime.now();
       final stamp =
           '${now.month.toString().padLeft(2, '0')}-'
           '${now.day.toString().padLeft(2, '0')} '
           '${now.hour.toString().padLeft(2, '0')}:'
           '${now.minute.toString().padLeft(2, '0')}';
-      final summary = L10n.arb.syncPushedPulledApplied(
-        stamp,
-        report.pushed,
-        report.pulled,
-        report.applied,
-      );
+      final summary = formatSyncSummary(stamp, report);
       await gw.setSetting(SyncSettingKeys.lastSummary, summary);
+      _refreshSyncedUserState(report);
       state = AsyncData(
         (state.value ?? cur).copyWith(
           busy: false,
@@ -277,6 +356,7 @@ class SyncController extends AsyncNotifier<SyncUiState> {
           error: () => e,
         ),
       );
+      if (rethrowError) rethrow;
       return null;
     }
   }

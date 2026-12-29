@@ -61,10 +61,17 @@ class _NowPlayingBackgroundState extends ConsumerState<NowPlayingBackground>
   /// False while the Now Playing route is still opening / closing.
   bool _settled = true;
 
+  /// False when another route (sheet, dialog, equalizer) covers this page.
+  bool _isCurrentRoute = true;
+
+  /// False while playback is paused/idle so the GPU sleeps cleanly.
+  bool _isPlaying = false;
+
   /// The gradient drifts, and the grain is drawn, only when they can be seen
-  /// at rest: not in low-power mode and not while the page flies in or out.
+  /// at rest: not in low-power mode, not while covered/paused, and not while
+  /// the page flies in or out.
   void _syncCycle() {
-    if (widget.lowPower || !_settled) {
+    if (widget.lowPower || !_settled || !_isCurrentRoute || !_isPlaying) {
       _cycle.stop();
     } else if (!_cycle.isAnimating) {
       _cycle.repeat();
@@ -72,9 +79,24 @@ class _NowPlayingBackgroundState extends ConsumerState<NowPlayingBackground>
   }
 
   @override
+  void initState() {
+    super.initState();
+    _isPlaying = ref.read(playbackProvider.select((s) => s.isPlaying));
+    ref.listenManual<bool>(playbackProvider.select((s) => s.isPlaying), (
+      _,
+      playing,
+    ) {
+      if (_isPlaying == playing) return;
+      _isPlaying = playing;
+      _syncCycle();
+    });
+  }
+
+  @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     _settled = NowPlayingMotion.settledOf(context);
+    _isCurrentRoute = ModalRoute.isCurrentOf(context) ?? true;
     _syncCycle();
   }
 

@@ -94,10 +94,23 @@ pub struct CastPlaybackState {
     pub album: String,
 }
 
-#[allow(clippy::large_enum_variant)]
+#[derive(Clone)]
 enum ActiveBackend {
-    Chromecast(chromecast::CastSession),
+    Chromecast(Arc<chromecast::CastSession>),
     Dlna(Arc<dlna::DlnaSession>),
+}
+
+impl ActiveBackend {
+    async fn stop(&self) {
+        match self {
+            ActiveBackend::Chromecast(sess) => {
+                let _ = sess.stop().await;
+            }
+            ActiveBackend::Dlna(sess) => {
+                let _ = sess.stop().await;
+            }
+        }
+    }
 }
 
 /// 已通过 `SetNextAVTransportURI` 预装到 DLNA 渲染器的下一曲目信息，
@@ -138,6 +151,55 @@ impl ActiveCast {
         if let Some(task) = self.monitor_task.take() {
             task.abort();
         }
+    }
+
+    /// 应用 DLNA 轮询到的传输状态；若检测到设备已通过 `SetNextAVTransportURI` 无缝切到下一首，
+    /// 推进本地队列状态并返回 `true`（monitor 与 `cast_status` 共享，消除两者之间的状态竞态）。
+    fn apply_dlna_transport_status(&mut self, st: &dlna::DlnaTransportStatus) -> bool {
+        let gapless_hit = self.dlna_next_armed.as_ref().is_some_and(|armed| {
+            is_dlna_gapless_hit(
+                &armed.stream_url,
+                self.current_stream_url.as_deref(),
+                st.track_uri.as_deref(),
+                st.position_ms,
+                self.state.position_ms,
+            )
+        });
+        if gapless_hit {
+            if let Some(armed) = self.dlna_next_armed.take() {
+                self.queue_index = armed.queue_index;
+                self.current_stream_url = Some(armed.stream_url);
+                self.state.track_id = Some(armed.track_id);
+                self.state.title = armed.title;
+                self.state.artist = armed.artist;
+                self.state.album = armed.album;
+                self.state.duration_ms = if st.duration_ms > 0 {
+                    st.duration_ms
+                } else {
+                    armed.duration_ms
+                };
+                self.state.position_ms = st.position_ms;
+                self.state.is_playing = st.is_playing;
+                self.observed_playing = st.is_playing;
+                tracing::info!(
+                    target: "core::cast",
+                    track_id = %armed.track_id,
+                    queue_index = armed.queue_index,
+                    device = %self.state.device_name,
+                    "DLNA renderer advanced gaplessly via SetNextAVTransportURI"
+                );
+                return true;
+            }
+        }
+        self.state.is_playing = st.is_playing;
+        self.state.position_ms = st.position_ms;
+        if st.duration_ms > 0 {
+            self.state.duration_ms = st.duration_ms;
+        }
+        if st.is_playing {
+            self.observed_playing = true;
+        }
+        false
     }
 }
 
@@ -200,34 +262,53 @@ fn mime_for_ext(ext: &str) -> &'static str {
     }
 }
 
-/// 根据队列长度、当前下标和循环模式计算自动续播的下一首下标。
+/// 根据队列长度、当前下标、循环模式和是否为用户手动切歌计算下一首下标。
+///
+/// - 自动续播（`user_initiated == false`）：`RepeatMode::One` 留在当前曲目；
+/// - 用户手动下一首（`user_initiated == true`）：`RepeatMode::One` 也切到下一首（与本地队列一致）。
 pub(crate) fn next_cast_queue_index(
     queue_len: usize,
     current_index: usize,
     repeat: RepeatMode,
+    user_initiated: bool,
 ) -> Option<usize> {
     if queue_len == 0 {
         return None;
     }
-    match repeat {
-        RepeatMode::One => Some(current_index.min(queue_len - 1)),
-        RepeatMode::All => Some((current_index + 1) % queue_len),
-        RepeatMode::Off => {
-            let next = current_index + 1;
-            (next < queue_len).then_some(next)
-        }
+    if repeat == RepeatMode::One && !user_initiated {
+        return Some(current_index.min(queue_len - 1));
+    }
+    if current_index + 1 < queue_len {
+        Some(current_index + 1)
+    } else if repeat != RepeatMode::Off {
+        Some(0)
+    } else {
+        None
     }
 }
 
 /// 估算队列快照与当前位置：若本地引擎队列里包含 `track_id` 则沿用整条队列以支持自动续播，
-/// 否则退回单曲队列。
-fn snapshot_cast_queue(s: &Services, track_id: TrackId) -> (Vec<TrackId>, usize) {
-    let snap = s.engine.snapshot();
-    if let Some(pos) = snap.queue.iter().position(|&id| id == track_id) {
-        (snap.queue.to_vec(), pos)
+/// 优先使用 `snap.queue_index`（处理队列中含重复曲目的情况），否则退回首次出现下标或单曲队列。
+fn snapshot_cast_queue_from(
+    queue: &[TrackId],
+    queue_index: Option<u32>,
+    track_id: TrackId,
+) -> (Vec<TrackId>, usize) {
+    if let Some(idx) = queue_index.map(|i| i as usize) {
+        if queue.get(idx) == Some(&track_id) {
+            return (queue.to_vec(), idx);
+        }
+    }
+    if let Some(pos) = queue.iter().position(|&id| id == track_id) {
+        (queue.to_vec(), pos)
     } else {
         (vec![track_id], 0)
     }
+}
+
+fn snapshot_cast_queue(s: &Services, track_id: TrackId) -> (Vec<TrackId>, usize) {
+    let snap = s.engine.snapshot();
+    snapshot_cast_queue_from(&snap.queue, snap.queue_index, track_id)
 }
 
 /// 为指定曲目准备局域网可访问的 HTTP 流地址和封面地址：
@@ -253,8 +334,9 @@ async fn prepare_media_item_with_services(
         .unwrap_or("flac")
         .to_ascii_lowercase();
 
+    let connect_running = connect_port > 0 && s.connect.is_started();
     let connect_token = s.connect.tokens.issue(track_id)?;
-    let artwork_url = if connect_port > 0 {
+    let artwork_url = if connect_running {
         Some(format!(
             "http://{host_part}:{connect_port}/artwork/{connect_token}"
         ))
@@ -282,6 +364,12 @@ async fn prepare_media_item_with_services(
             fmt.mime_type().to_string(),
         )
     } else {
+        if !connect_running {
+            return Err(LekisError::new(
+                ErrorCode::Network,
+                "connect HTTP stream server is not running (port 0)",
+            ));
+        }
         (
             format!("http://{host_part}:{connect_port}/stream/{connect_token}.{ext}"),
             mime_for_ext(&ext).to_string(),
@@ -315,7 +403,11 @@ async fn prepare_media_item(
     position_ms: u64,
 ) -> Result<CastMediaItem> {
     // 确保 Connect HTTP 流服务已经启动（承载直出音频与封面，不强制开 mDNS）。
-    let mut port = s.connect.port();
+    let mut port = if s.connect.is_started() {
+        s.connect.port()
+    } else {
+        0
+    };
     if port == 0 {
         port = core
             .connect_start(crate::connect::ConnectStartOptions {
@@ -323,6 +415,12 @@ async fn prepare_media_item(
                 mdns: false,
             })
             .await?;
+    }
+    if port == 0 || !s.connect.is_started() {
+        return Err(LekisError::new(
+            ErrorCode::Network,
+            "connect HTTP stream server failed to bind a valid port",
+        ));
     }
     prepare_media_item_with_services(s, port, device, track_id, position_ms).await
 }
@@ -394,7 +492,7 @@ fn is_dlna_gapless_hit(
 
 async fn poll_and_check_advance(s: &Arc<Services>, session_gen: u64) -> MonitorAction {
     // 1) 若 DLNA 正在播放且尚未给当前曲目预装下一首，尝试 SetNextAVTransportURI（不持锁准备媒体与发起 LAN SOAP）。
-    let dlna_preload_candidate = {
+    let (dlna_preload_candidate, backend_for_poll) = {
         let guard = s.cast.active.lock().await;
         let Some(active) = guard.as_ref() else {
             return MonitorAction::Stop;
@@ -402,11 +500,11 @@ async fn poll_and_check_advance(s: &Arc<Services>, session_gen: u64) -> MonitorA
         if active.session_gen != session_gen {
             return MonitorAction::Stop;
         }
-        if let ActiveBackend::Dlna(sess) = &active.backend {
+        let preload = if let ActiveBackend::Dlna(sess) = &active.backend {
             if active.observed_playing {
                 let repeat = s.engine.snapshot().repeat;
-                next_cast_queue_index(active.queue.len(), active.queue_index, repeat).and_then(
-                    |next_idx| {
+                next_cast_queue_index(active.queue.len(), active.queue_index, repeat, false)
+                    .and_then(|next_idx| {
                         let next_id = active.queue[next_idx];
                         let already_armed = active
                             .dlna_next_armed
@@ -421,14 +519,14 @@ async fn poll_and_check_advance(s: &Arc<Services>, session_gen: u64) -> MonitorA
                                 next_id,
                             )
                         })
-                    },
-                )
+                    })
             } else {
                 None
             }
         } else {
             None
-        }
+        };
+        (preload, active.backend.clone())
     };
     if let Some((device, dlna_sess, cur_idx, next_idx, next_id)) = dlna_preload_candidate {
         let port = s.connect.port();
@@ -454,7 +552,19 @@ async fn poll_and_check_advance(s: &Arc<Services>, session_gen: u64) -> MonitorA
         }
     }
 
-    // 2) 轮询接收端实时播放状态，判断是否自然播完需要自动切到下一首。
+    // 2) 不持 `s.cast.active` 锁发起网络轮询，避免慢设备阻塞其他投放控制命令。
+    enum PollOutcome {
+        Chromecast(Result<Option<chromecast::CastMediaStatus>>, bool),
+        Dlna(Result<dlna::DlnaTransportStatus>),
+    }
+    let outcome = match &backend_for_poll {
+        ActiveBackend::Chromecast(sess) => {
+            let res = sess.poll_media_status().await;
+            PollOutcome::Chromecast(res, sess.is_alive())
+        }
+        ActiveBackend::Dlna(sess) => PollOutcome::Dlna(sess.poll_transport_status().await),
+    };
+
     let mut guard = s.cast.active.lock().await;
     let Some(active) = guard.as_mut() else {
         return MonitorAction::Stop;
@@ -463,69 +573,37 @@ async fn poll_and_check_advance(s: &Arc<Services>, session_gen: u64) -> MonitorA
         return MonitorAction::Stop;
     }
 
-    let finished = match &mut active.backend {
-        ActiveBackend::Chromecast(sess) => match sess.poll_media_status().await {
-            Ok(Some(st)) => {
-                active.state.is_playing = st.is_playing;
-                active.state.position_ms = st.position_ms;
-                if st.is_playing {
-                    active.observed_playing = true;
-                }
-                !active.user_paused && st.is_finished()
+    let finished = match outcome {
+        PollOutcome::Chromecast(Ok(Some(st)), _) => {
+            active.state.is_playing = st.is_playing;
+            active.state.position_ms = st.position_ms;
+            if st.is_playing {
+                active.observed_playing = true;
             }
-            _ => false,
-        },
-        ActiveBackend::Dlna(sess) => match sess.poll_transport_status().await {
-            Ok(st) => {
-                // 若设备已按 `SetNextAVTransportURI` 无缝切到预装的下一首（`TrackURI` 命中且排除同 URI 误判），
-                // 仅推进本地队列指针与元数据，绝不再调用 `load_item` 重复播放 `N+1`。
-                let gapless_hit = active.dlna_next_armed.as_ref().is_some_and(|armed| {
-                    is_dlna_gapless_hit(
-                        &armed.stream_url,
-                        active.current_stream_url.as_deref(),
-                        st.track_uri.as_deref(),
-                        st.position_ms,
-                        active.state.position_ms,
-                    )
-                });
-                if gapless_hit {
-                    if let Some(armed) = active.dlna_next_armed.take() {
-                        active.queue_index = armed.queue_index;
-                        active.current_stream_url = Some(armed.stream_url);
-                        active.state.track_id = Some(armed.track_id);
-                        active.state.title = armed.title;
-                        active.state.artist = armed.artist;
-                        active.state.album = armed.album;
-                        active.state.duration_ms = if st.duration_ms > 0 {
-                            st.duration_ms
-                        } else {
-                            armed.duration_ms
-                        };
-                        active.state.position_ms = st.position_ms;
-                        active.state.is_playing = st.is_playing;
-                        active.observed_playing = st.is_playing;
-                        tracing::info!(
-                            target: "core::cast",
-                            track_id = %armed.track_id,
-                            queue_index = armed.queue_index,
-                            device = %active.state.device_name,
-                            "DLNA renderer advanced gaplessly via SetNextAVTransportURI"
-                        );
-                        return MonitorAction::Continue;
-                    }
-                }
-                active.state.is_playing = st.is_playing;
-                active.state.position_ms = st.position_ms;
-                if st.duration_ms > 0 {
-                    active.state.duration_ms = st.duration_ms;
-                }
-                if st.is_playing {
-                    active.observed_playing = true;
-                }
-                !active.user_paused && active.observed_playing && st.is_stopped()
+            !active.user_paused && st.is_finished()
+        }
+        PollOutcome::Chromecast(Err(e), false) => {
+            tracing::warn!(
+                target: "core::cast",
+                device = %active.state.device_name,
+                error = %e,
+                "chromecast session died; tearing down active cast"
+            );
+            guard.take();
+            return MonitorAction::Stop;
+        }
+        PollOutcome::Chromecast(_, false) => {
+            guard.take();
+            return MonitorAction::Stop;
+        }
+        PollOutcome::Chromecast(_, true) => false,
+        PollOutcome::Dlna(Ok(st)) => {
+            if active.apply_dlna_transport_status(&st) {
+                return MonitorAction::Continue;
             }
-            _ => false,
-        },
+            !active.user_paused && active.observed_playing && st.is_stopped()
+        }
+        PollOutcome::Dlna(Err(_)) => false,
     };
 
     if !finished {
@@ -533,7 +611,7 @@ async fn poll_and_check_advance(s: &Arc<Services>, session_gen: u64) -> MonitorA
     }
 
     let repeat = s.engine.snapshot().repeat;
-    match next_cast_queue_index(active.queue.len(), active.queue_index, repeat) {
+    match next_cast_queue_index(active.queue.len(), active.queue_index, repeat, false) {
         Some(next_index) => {
             let next_track_id = active.queue[next_index];
             // 立即标记 `observed_playing = false`，避免下一拍重复触发续播。
@@ -563,16 +641,28 @@ async fn advance_cast_to(
     let connect_port = s.connect.port();
     let item = prepare_media_item_with_services(s, connect_port, device, next_track_id, 0).await?;
 
+    let backend = {
+        let guard = s.cast.active.lock().await;
+        let Some(active) = guard.as_ref() else {
+            return Ok(());
+        };
+        if active.session_gen != session_gen {
+            return Ok(());
+        }
+        active.backend.clone()
+    };
+
+    match &backend {
+        ActiveBackend::Chromecast(sess) => sess.load_item(&item).await?,
+        ActiveBackend::Dlna(sess) => sess.load_item(&item).await?,
+    }
+
     let mut guard = s.cast.active.lock().await;
     let Some(active) = guard.as_mut() else {
         return Ok(());
     };
     if active.session_gen != session_gen {
         return Ok(());
-    }
-    match &mut active.backend {
-        ActiveBackend::Chromecast(sess) => sess.load_item(&item).await?,
-        ActiveBackend::Dlna(sess) => sess.load_item(&item).await?,
     }
     active.queue_index = next_index;
     active.observed_playing = false;
@@ -638,20 +728,14 @@ impl LekisCore {
 
         let active_cast = self
             .run(async move {
-                // 先停掉之前的投放会话与后台监控（若有）。
-                {
+                // 先停掉之前的投放会话与后台监控（不持锁做网络 STOP）。
+                let old_prior = {
                     let mut guard = s.cast.active.lock().await;
-                    if let Some(mut old) = guard.take() {
-                        old.abort_monitor();
-                        match &mut old.backend {
-                            ActiveBackend::Chromecast(sess) => {
-                                let _ = sess.stop().await;
-                            }
-                            ActiveBackend::Dlna(sess) => {
-                                let _ = sess.stop().await;
-                            }
-                        }
-                    }
+                    guard.take()
+                };
+                if let Some(mut old) = old_prior {
+                    old.abort_monitor();
+                    old.backend.stop().await;
                 }
 
                 let backend = match device.kind {
@@ -662,7 +746,7 @@ impl LekisCore {
                             &item,
                         )
                         .await?;
-                        ActiveBackend::Chromecast(sess)
+                        ActiveBackend::Chromecast(Arc::new(sess))
                     }
                     CastKind::Dlna => {
                         let loc = device.location_url.as_deref().ok_or_else(|| {
@@ -690,20 +774,27 @@ impl LekisCore {
                 };
                 let current_stream_url = Some(item.stream_url);
                 let monitor = spawn_cast_monitor(s.clone(), session_gen);
-                let mut guard = s.cast.active.lock().await;
-                *guard = Some(ActiveCast {
-                    session_gen,
-                    device,
-                    backend,
-                    state: state.clone(),
-                    queue,
-                    queue_index,
-                    observed_playing: false,
-                    user_paused: false,
-                    current_stream_url,
-                    dlna_next_armed: None,
-                    monitor_task: Some(monitor),
-                });
+                let displaced = {
+                    let mut guard = s.cast.active.lock().await;
+                    guard.replace(ActiveCast {
+                        session_gen,
+                        device,
+                        backend,
+                        state: state.clone(),
+                        queue,
+                        queue_index,
+                        observed_playing: false,
+                        user_paused: false,
+                        current_stream_url,
+                        dlna_next_armed: None,
+                        monitor_task: Some(monitor),
+                    })
+                };
+                // 并发 `cast_play_track` 时，被挤掉的旧会话必须中止监控并通知远端停止，防止泄漏。
+                if let Some(mut old) = displaced {
+                    old.abort_monitor();
+                    old.backend.stop().await;
+                }
                 Ok::<_, LekisError>(state)
             })
             .await?;
@@ -716,16 +807,22 @@ impl LekisCore {
     pub async fn cast_pause(&self) -> Result<()> {
         let s = self.services.clone();
         self.run(async move {
-            let mut guard = s.cast.active.lock().await;
-            let Some(active) = guard.as_mut() else {
-                return Err(LekisError::not_found("no active cast session"));
+            let (session_gen, backend) = {
+                let guard = s.cast.active.lock().await;
+                let Some(active) = guard.as_ref() else {
+                    return Err(LekisError::not_found("no active cast session"));
+                };
+                (active.session_gen, active.backend.clone())
             };
-            match &mut active.backend {
+            match &backend {
                 ActiveBackend::Chromecast(sess) => sess.pause().await?,
                 ActiveBackend::Dlna(sess) => sess.pause().await?,
             }
-            active.user_paused = true;
-            active.state.is_playing = false;
+            let mut guard = s.cast.active.lock().await;
+            if let Some(active) = guard.as_mut().filter(|a| a.session_gen == session_gen) {
+                active.user_paused = true;
+                active.state.is_playing = false;
+            }
             Ok(())
         })
         .await
@@ -735,16 +832,22 @@ impl LekisCore {
     pub async fn cast_resume(&self) -> Result<()> {
         let s = self.services.clone();
         self.run(async move {
-            let mut guard = s.cast.active.lock().await;
-            let Some(active) = guard.as_mut() else {
-                return Err(LekisError::not_found("no active cast session"));
+            let (session_gen, backend) = {
+                let guard = s.cast.active.lock().await;
+                let Some(active) = guard.as_ref() else {
+                    return Err(LekisError::not_found("no active cast session"));
+                };
+                (active.session_gen, active.backend.clone())
             };
-            match &mut active.backend {
+            match &backend {
                 ActiveBackend::Chromecast(sess) => sess.play().await?,
                 ActiveBackend::Dlna(sess) => sess.play().await?,
             }
-            active.user_paused = false;
-            active.state.is_playing = true;
+            let mut guard = s.cast.active.lock().await;
+            if let Some(active) = guard.as_mut().filter(|a| a.session_gen == session_gen) {
+                active.user_paused = false;
+                active.state.is_playing = true;
+            }
             Ok(())
         })
         .await
@@ -754,15 +857,21 @@ impl LekisCore {
     pub async fn cast_seek(&self, position_ms: u64) -> Result<()> {
         let s = self.services.clone();
         self.run(async move {
-            let mut guard = s.cast.active.lock().await;
-            let Some(active) = guard.as_mut() else {
-                return Err(LekisError::not_found("no active cast session"));
+            let (session_gen, backend) = {
+                let guard = s.cast.active.lock().await;
+                let Some(active) = guard.as_ref() else {
+                    return Err(LekisError::not_found("no active cast session"));
+                };
+                (active.session_gen, active.backend.clone())
             };
-            match &mut active.backend {
+            match &backend {
                 ActiveBackend::Chromecast(sess) => sess.seek(position_ms).await?,
                 ActiveBackend::Dlna(sess) => sess.seek(position_ms).await?,
             }
-            active.state.position_ms = position_ms;
+            let mut guard = s.cast.active.lock().await;
+            if let Some(active) = guard.as_mut().filter(|a| a.session_gen == session_gen) {
+                active.state.position_ms = position_ms;
+            }
             Ok(())
         })
         .await
@@ -779,7 +888,7 @@ impl LekisCore {
                 };
                 let repeat = s.engine.snapshot().repeat;
                 let next_idx =
-                    next_cast_queue_index(active.queue.len(), active.queue_index, repeat)
+                    next_cast_queue_index(active.queue.len(), active.queue_index, repeat, true)
                         .ok_or_else(|| LekisError::not_found("end of cast queue"))?;
                 (
                     active.session_gen,
@@ -837,15 +946,21 @@ impl LekisCore {
         let v = volume.clamp(0.0, 1.0);
         let s = self.services.clone();
         self.run(async move {
-            let mut guard = s.cast.active.lock().await;
-            let Some(active) = guard.as_mut() else {
-                return Err(LekisError::not_found("no active cast session"));
+            let (session_gen, backend) = {
+                let guard = s.cast.active.lock().await;
+                let Some(active) = guard.as_ref() else {
+                    return Err(LekisError::not_found("no active cast session"));
+                };
+                (active.session_gen, active.backend.clone())
             };
-            match &mut active.backend {
+            match &backend {
                 ActiveBackend::Chromecast(sess) => sess.set_volume(v).await?,
                 ActiveBackend::Dlna(sess) => sess.set_volume(v).await?,
             }
-            active.state.volume = v;
+            let mut guard = s.cast.active.lock().await;
+            if let Some(active) = guard.as_mut().filter(|a| a.session_gen == session_gen) {
+                active.state.volume = v;
+            }
             Ok(())
         })
         .await
@@ -855,17 +970,13 @@ impl LekisCore {
     pub async fn cast_stop(&self) -> Result<()> {
         let s = self.services.clone();
         self.run(async move {
-            let mut guard = s.cast.active.lock().await;
-            if let Some(mut active) = guard.take() {
+            let taken = {
+                let mut guard = s.cast.active.lock().await;
+                guard.take()
+            };
+            if let Some(mut active) = taken {
                 active.abort_monitor();
-                match &mut active.backend {
-                    ActiveBackend::Chromecast(sess) => {
-                        let _ = sess.stop().await;
-                    }
-                    ActiveBackend::Dlna(sess) => {
-                        let _ = sess.stop().await;
-                    }
-                }
+                active.backend.stop().await;
             }
             Ok(())
         })
@@ -876,32 +987,56 @@ impl LekisCore {
     pub async fn cast_status(&self) -> Result<Option<CastPlaybackState>> {
         let s = self.services.clone();
         self.run(async move {
+            let (session_gen, backend) = {
+                let guard = s.cast.active.lock().await;
+                let Some(active) = guard.as_ref() else {
+                    return Ok(None);
+                };
+                (active.session_gen, active.backend.clone())
+            };
+
+            enum StatusPoll {
+                Chromecast(Result<Option<chromecast::CastMediaStatus>>, bool),
+                Dlna(Result<dlna::DlnaTransportStatus>, Result<f32>),
+            }
+            let polled = match &backend {
+                ActiveBackend::Chromecast(sess) => {
+                    let res = sess.poll_media_status().await;
+                    StatusPoll::Chromecast(res, sess.is_alive())
+                }
+                ActiveBackend::Dlna(sess) => {
+                    let (st, vol) = tokio::join!(sess.poll_transport_status(), sess.get_volume());
+                    StatusPoll::Dlna(st, vol)
+                }
+            };
+
             let mut guard = s.cast.active.lock().await;
             let Some(active) = guard.as_mut() else {
                 return Ok(None);
             };
-            match &mut active.backend {
-                ActiveBackend::Chromecast(sess) => {
-                    if let Ok(Some(st)) = sess.poll_media_status().await {
-                        active.state.is_playing = st.is_playing;
-                        active.state.position_ms = st.position_ms;
-                        if st.is_playing {
-                            active.observed_playing = true;
-                        }
+            if active.session_gen != session_gen {
+                return Ok(Some(active.state.clone()));
+            }
+            match polled {
+                StatusPoll::Chromecast(Ok(Some(st)), _) => {
+                    active.state.is_playing = st.is_playing;
+                    active.state.position_ms = st.position_ms;
+                    if st.is_playing {
+                        active.observed_playing = true;
                     }
                 }
-                ActiveBackend::Dlna(sess) => {
-                    if let Ok(st) = sess.poll_transport_status().await {
-                        active.state.is_playing = st.is_playing;
-                        active.state.position_ms = st.position_ms;
-                        if st.duration_ms > 0 {
-                            active.state.duration_ms = st.duration_ms;
-                        }
-                        if st.is_playing {
-                            active.observed_playing = true;
-                        }
+                StatusPoll::Chromecast(_, false) => {
+                    if let Some(mut dead) = guard.take() {
+                        dead.abort_monitor();
                     }
-                    if let Ok(vol) = sess.get_volume().await {
+                    return Ok(None);
+                }
+                StatusPoll::Chromecast(_, true) => {}
+                StatusPoll::Dlna(st_res, vol_res) => {
+                    if let Ok(st) = st_res {
+                        active.apply_dlna_transport_status(&st);
+                    }
+                    if let Ok(vol) = vol_res {
                         active.state.volume = vol;
                     }
                 }
@@ -917,7 +1052,7 @@ impl LekisCore {
         self.run(async move {
             let mut guard = s.cast.dlna_receiver.lock().await;
             if let Some(old) = guard.take() {
-                old.stop();
+                old.stop().await;
             }
             let running = dlna_receiver::start(s.clone(), friendly_name).await?;
             let status = running.status();
@@ -933,7 +1068,7 @@ impl LekisCore {
         self.run(async move {
             let mut guard = s.cast.dlna_receiver.lock().await;
             if let Some(old) = guard.take() {
-                old.stop();
+                old.stop().await;
             }
             Ok(())
         })
@@ -967,11 +1102,26 @@ mod tests {
 
     #[test]
     fn cast_queue_auto_continuation_respects_repeat_modes() {
-        assert_eq!(next_cast_queue_index(3, 0, RepeatMode::Off), Some(1));
-        assert_eq!(next_cast_queue_index(3, 2, RepeatMode::Off), None);
-        assert_eq!(next_cast_queue_index(3, 2, RepeatMode::All), Some(0));
-        assert_eq!(next_cast_queue_index(3, 1, RepeatMode::One), Some(1));
-        assert_eq!(next_cast_queue_index(0, 0, RepeatMode::All), None);
+        assert_eq!(next_cast_queue_index(3, 0, RepeatMode::Off, false), Some(1));
+        assert_eq!(next_cast_queue_index(3, 2, RepeatMode::Off, false), None);
+        assert_eq!(next_cast_queue_index(3, 2, RepeatMode::All, false), Some(0));
+        assert_eq!(next_cast_queue_index(3, 1, RepeatMode::One, false), Some(1));
+        // 手动下一首在单曲循环下应正常推进到下一首（末尾绕回队首）。
+        assert_eq!(next_cast_queue_index(3, 1, RepeatMode::One, true), Some(2));
+        assert_eq!(next_cast_queue_index(3, 2, RepeatMode::One, true), Some(0));
+        assert_eq!(next_cast_queue_index(0, 0, RepeatMode::All, false), None);
+    }
+
+    #[test]
+    fn snapshot_cast_queue_prefers_exact_queue_index_for_duplicates() {
+        let q = vec![TrackId(1), TrackId(2), TrackId(1), TrackId(3)];
+        let (out, idx) = snapshot_cast_queue_from(&q, Some(2), TrackId(1));
+        assert_eq!(out, q);
+        assert_eq!(idx, 2);
+
+        // 若 queue_index 不匹配目标曲目，退回首次出现下标。
+        let (_, idx_fallback) = snapshot_cast_queue_from(&q, Some(1), TrackId(1));
+        assert_eq!(idx_fallback, 0);
     }
 
     #[test]

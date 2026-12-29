@@ -65,9 +65,10 @@ class EqModeSwitchTile extends ConsumerWidget {
         ],
         selected: mode,
         onSelected: (next) => unawaited(() async {
-          await ref.read(peqConfigProvider.notifier).setMode(next);
+          final container = ProviderScope.containerOf(context, listen: false);
+          await container.read(peqConfigProvider.notifier).setMode(next);
           // GEQ 与 PEQ 互斥：切到 PEQ 时关闭核心 GEQ，切回图形时关闭 PEQ。
-          await ref.read(equalizerProvider.notifier).syncModeToCore();
+          await container.read(equalizerProvider.notifier).syncModeToCore();
         }()),
       ),
     );
@@ -132,6 +133,10 @@ class DeviceEqProfileSection extends ConsumerWidget {
               FilledButton.tonalIcon(
                 icon: const Icon(Icons.save_outlined, size: 18),
                 onPressed: () {
+                  final container = ProviderScope.containerOf(
+                    context,
+                    listen: false,
+                  );
                   final profile = DeviceEqProfile(
                     deviceId: currentId,
                     deviceName: currentName,
@@ -142,7 +147,7 @@ class DeviceEqProfileSection extends ConsumerWidget {
                     presetId: eqState.presetId,
                   );
                   unawaited(() async {
-                    await ref
+                    await container
                         .read(deviceEqProfilesProvider.notifier)
                         .saveProfile(profile);
                     await saveDeviceEqProfileToCore(
@@ -164,16 +169,22 @@ class DeviceEqProfileSection extends ConsumerWidget {
                 OutlinedButton.icon(
                   icon: const Icon(Icons.download_done_rounded, size: 18),
                   onPressed: () async {
-                    final eqNotifier = ref.read(equalizerProvider.notifier);
+                    final container = ProviderScope.containerOf(
+                      context,
+                      listen: false,
+                    );
+                    final eqNotifier = container.read(
+                      equalizerProvider.notifier,
+                    );
                     eqNotifier.setPreamp(saved.preampDb);
                     for (var i = 0; i < equalizerBandCount; i++) {
                       eqNotifier.setBand(i, saved.graphicBandsDb[i]);
                     }
-                    await ref
+                    await container
                         .read(peqConfigProvider.notifier)
                         .setMode(saved.mode);
                     if (saved.peqBands.isNotEmpty) {
-                      await ref
+                      await container
                           .read(peqConfigProvider.notifier)
                           .setBands(saved.peqBands, preampDb: saved.preampDb);
                     }
@@ -190,12 +201,18 @@ class DeviceEqProfileSection extends ConsumerWidget {
                   ),
                 ),
                 TextButton(
-                  onPressed: () => unawaited(() async {
-                    await ref
-                        .read(deviceEqProfilesProvider.notifier)
-                        .removeProfile(currentId);
-                    await removeDeviceEqProfileFromCore(currentId);
-                  }()),
+                  onPressed: () {
+                    final container = ProviderScope.containerOf(
+                      context,
+                      listen: false,
+                    );
+                    unawaited(() async {
+                      await container
+                          .read(deviceEqProfilesProvider.notifier)
+                          .removeProfile(currentId);
+                      await removeDeviceEqProfileFromCore(currentId);
+                    }());
+                  },
                   child: Text(l10n.pick('删除', 'Delete', zhTw: '刪除', ja: '削除')),
                 ),
               ],
@@ -212,6 +229,7 @@ class PeqEditorSection extends ConsumerWidget {
   const PeqEditorSection({super.key});
 
   Future<void> _openAutoEqImport(BuildContext context, WidgetRef ref) async {
+    final container = ProviderScope.containerOf(context, listen: false);
     final imported =
         await showLekisPanel<({String rawText, AutoEqParseResult parsed})>(
           context,
@@ -220,7 +238,7 @@ class PeqEditorSection extends ConsumerWidget {
     if (imported == null || !imported.parsed.isValid) return;
 
     final profileName = 'AutoEQ (${imported.parsed.bands.length} bands)';
-    await ref
+    await container
         .read(equalizerProvider.notifier)
         .applyAutoEqImport(
           rawText: imported.rawText,
@@ -235,13 +253,16 @@ class PeqEditorSection extends ConsumerWidget {
     int index,
     PeqBand band,
   ) async {
+    final container = ProviderScope.containerOf(context, listen: false);
     final updated = await showLekisPanel<PeqBand>(
       context,
       builder: (_) => _PeqBandEditPanel(band: band),
     );
     if (updated != null) {
-      await ref.read(peqConfigProvider.notifier).updateBand(index, updated);
-      await ref.read(equalizerProvider.notifier).syncModeToCore();
+      await container
+          .read(peqConfigProvider.notifier)
+          .updateBand(index, updated);
+      await container.read(equalizerProvider.notifier).syncModeToCore();
     }
   }
 
@@ -251,7 +272,6 @@ class PeqEditorSection extends ConsumerWidget {
     final theme = Theme.of(context);
     final colors = context.lekisColors;
     final peq = ref.watch(peqConfigProvider);
-    final notifier = ref.read(peqConfigProvider.notifier);
 
     return SettingsSection(
       title: l10n.pick(
@@ -327,23 +347,39 @@ class PeqEditorSection extends ConsumerWidget {
                     icon: const Icon(Icons.add_rounded, size: 18),
                     onPressed: peq.bands.length >= 16
                         ? null
-                        : () => unawaited(() async {
-                            await notifier.addBand();
-                            await ref
-                                .read(equalizerProvider.notifier)
-                                .syncModeToCore();
-                          }()),
+                        : () {
+                            final container = ProviderScope.containerOf(
+                              context,
+                              listen: false,
+                            );
+                            unawaited(() async {
+                              await container
+                                  .read(peqConfigProvider.notifier)
+                                  .addBand();
+                              await container
+                                  .read(equalizerProvider.notifier)
+                                  .syncModeToCore();
+                            }());
+                          },
                     label: Text(
                       l10n.pick('添加频段', 'Add Band', zhTw: '新增頻段', ja: 'バンド追加'),
                     ),
                   ),
                   TextButton(
-                    onPressed: () => unawaited(() async {
-                      await notifier.resetFlat();
-                      await ref
-                          .read(equalizerProvider.notifier)
-                          .syncModeToCore();
-                    }()),
+                    onPressed: () {
+                      final container = ProviderScope.containerOf(
+                        context,
+                        listen: false,
+                      );
+                      unawaited(() async {
+                        await container
+                            .read(peqConfigProvider.notifier)
+                            .resetFlat();
+                        await container
+                            .read(equalizerProvider.notifier)
+                            .syncModeToCore();
+                      }());
+                    },
                     child: Text(
                       l10n.pick(
                         '重置平直',
@@ -363,13 +399,21 @@ class PeqEditorSection extends ConsumerWidget {
             dense: true,
             leading: Checkbox(
               value: peq.bands[i].enabled,
-              onChanged: (v) => unawaited(() async {
-                await notifier.updateBand(
-                  i,
-                  peq.bands[i].copyWith(enabled: v ?? true),
+              onChanged: (v) {
+                final container = ProviderScope.containerOf(
+                  context,
+                  listen: false,
                 );
-                await ref.read(equalizerProvider.notifier).syncModeToCore();
-              }()),
+                final updated = peq.bands[i].copyWith(enabled: v ?? true);
+                unawaited(() async {
+                  await container
+                      .read(peqConfigProvider.notifier)
+                      .updateBand(i, updated);
+                  await container
+                      .read(equalizerProvider.notifier)
+                      .syncModeToCore();
+                }());
+              },
             ),
             title: Text(
               '${peq.bands[i].type.code} · ${peq.bands[i].freqHz.round()} Hz',
@@ -407,12 +451,20 @@ class PeqEditorSection extends ConsumerWidget {
                   ),
                   onPressed: peq.bands.length <= 1
                       ? null
-                      : () => unawaited(() async {
-                          await notifier.removeBand(i);
-                          await ref
-                              .read(equalizerProvider.notifier)
-                              .syncModeToCore();
-                        }()),
+                      : () {
+                          final container = ProviderScope.containerOf(
+                            context,
+                            listen: false,
+                          );
+                          unawaited(() async {
+                            await container
+                                .read(peqConfigProvider.notifier)
+                                .removeBand(i);
+                            await container
+                                .read(equalizerProvider.notifier)
+                                .syncModeToCore();
+                          }());
+                        },
                   icon: const Icon(Icons.delete_outline_rounded, size: 18),
                 ),
               ],
@@ -696,11 +748,17 @@ class _PeqResponseCurvePainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
+    if (size.width <= 0 || size.height <= 0) return;
     final midY = size.height / 2;
     final gridPaint = Paint()
       ..color = gridColor
       ..strokeWidth = 0.8;
-    canvas.drawLine(Offset(0, midY), Offset(size.width, midY), gridPaint);
+    final zeroPaint = Paint()
+      ..color = gridColor.withValues(alpha: (gridColor.a * 1.4).clamp(0.0, 1.0))
+      ..strokeWidth = 1.0;
+
+    // Horizontal gain reference gridlines (+7 dB, 0 dB, -7 dB).
+    canvas.drawLine(Offset(0, midY), Offset(size.width, midY), zeroPaint);
     canvas.drawLine(
       Offset(0, midY * 0.5),
       Offset(size.width, midY * 0.5),
@@ -715,29 +773,75 @@ class _PeqResponseCurvePainter extends CustomPainter {
     const steps = 64;
     final minLog = math.log(20.0);
     final maxLog = math.log(20000.0);
-    final path = Path();
+    final logSpan = maxLog - minLog;
+
+    // Subtle logarithmic frequency reference dividers (100 Hz, 1 kHz, 10 kHz).
+    for (final refHz in const [100.0, 1000.0, 10000.0]) {
+      final rx = ((math.log(refHz) - minLog) / logSpan) * size.width;
+      canvas.drawLine(Offset(rx, 0), Offset(rx, size.height), gridPaint);
+    }
+
+    final strokePath = Path();
+    final fillPath = Path()..moveTo(0, midY);
     for (var i = 0; i <= steps; i++) {
       final frac = i / steps;
-      final hz = math.exp(minLog + (maxLog - minLog) * frac);
+      final hz = math.exp(minLog + logSpan * frac);
       final totalDb = bands
           .fold<double>(0.0, (sum, b) => sum + evaluatePeqBandDb(b, hz))
           .clamp(-14.0, 14.0);
       final x = frac * size.width;
       final y = midY - (totalDb / 14.0) * (midY - 6.0);
       if (i == 0) {
-        path.moveTo(x, y);
+        strokePath.moveTo(x, y);
+        fillPath.lineTo(x, y);
       } else {
-        path.lineTo(x, y);
+        strokePath.lineTo(x, y);
+        fillPath.lineTo(x, y);
       }
     }
+    fillPath
+      ..lineTo(size.width, midY)
+      ..close();
+
     canvas.drawPath(
-      path,
+      fillPath,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            accent.withValues(alpha: 0.24),
+            accent.withValues(alpha: 0.04),
+            accent.withValues(alpha: 0.20),
+          ],
+          stops: const [0.0, 0.5, 1.0],
+        ).createShader(Offset.zero & size),
+    );
+    canvas.drawPath(
+      strokePath,
       Paint()
         ..color = accent
         ..style = PaintingStyle.stroke
         ..strokeWidth = 2.0
-        ..strokeCap = StrokeCap.round,
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round,
     );
+
+    // Highlight enabled PEQ band nodes along the response curve.
+    final haloPaint = Paint()..color = accent.withValues(alpha: 0.28);
+    final dotPaint = Paint()..color = accent;
+    for (final band in bands) {
+      if (!band.enabled) continue;
+      final clampedHz = band.freqHz.clamp(20.0, 20000.0);
+      final frac = (math.log(clampedHz) - minLog) / logSpan;
+      final totalDb = bands
+          .fold<double>(0.0, (sum, b) => sum + evaluatePeqBandDb(b, clampedHz))
+          .clamp(-14.0, 14.0);
+      final cx = frac * size.width;
+      final cy = midY - (totalDb / 14.0) * (midY - 6.0);
+      canvas.drawCircle(Offset(cx, cy), 5.0, haloPaint);
+      canvas.drawCircle(Offset(cx, cy), 2.5, dotPaint);
+    }
   }
 
   @override

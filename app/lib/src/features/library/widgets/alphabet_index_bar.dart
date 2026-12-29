@@ -118,49 +118,55 @@ class _AlphabetIndexBarState extends State<AlphabetIndexBar> {
               ],
               Semantics(
                 label: context.l10n.arb.libraryAlphabetQuickIndex,
-                child: GestureDetector(
-                  key: AlphabetIndexBar.railKey,
-                  behavior: HitTestBehavior.opaque,
-                  onVerticalDragDown: (d) =>
-                      _selectAtGlobalDy(d.globalPosition.dy),
-                  onVerticalDragStart: (d) =>
-                      _selectAtGlobalDy(d.globalPosition.dy),
-                  onVerticalDragUpdate: (d) =>
-                      _selectAtGlobalDy(d.globalPosition.dy),
-                  onVerticalDragEnd: (_) => _clearActive(),
-                  onVerticalDragCancel: _clearActive,
-                  child: LekisGlassCapsule(
-                    key: _railBoxKey,
-                    radius: LekisRadius.pill,
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: LekisSpacing.xs,
-                        vertical: LekisSpacing.xs,
-                      ),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          for (var i = 0; i < offsets.length; i++)
-                            SizedBox(
-                              width: 20,
-                              height: rowHeight,
-                              child: Center(
-                                child: Text(
-                                  offsets[i].letter,
-                                  style: theme.textTheme.labelSmall?.copyWith(
-                                    fontSize: fontSize,
-                                    height: 1,
-                                    fontWeight: i == _activeIndex
-                                        ? FontWeight.w700
-                                        : FontWeight.w500,
-                                    color: i == _activeIndex
-                                        ? colors.accent
-                                        : colors.onSurfaceVariant,
+                child: RepaintBoundary(
+                  child: MouseRegion(
+                    cursor: SystemMouseCursors.click,
+                    child: GestureDetector(
+                      key: AlphabetIndexBar.railKey,
+                      behavior: HitTestBehavior.opaque,
+                      onVerticalDragDown: (d) =>
+                          _selectAtGlobalDy(d.globalPosition.dy),
+                      onVerticalDragStart: (d) =>
+                          _selectAtGlobalDy(d.globalPosition.dy),
+                      onVerticalDragUpdate: (d) =>
+                          _selectAtGlobalDy(d.globalPosition.dy),
+                      onVerticalDragEnd: (_) => _clearActive(),
+                      onVerticalDragCancel: _clearActive,
+                      child: LekisGlassCapsule(
+                        key: _railBoxKey,
+                        radius: LekisRadius.pill,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: LekisSpacing.xs,
+                            vertical: LekisSpacing.xs,
+                          ),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              for (var i = 0; i < offsets.length; i++)
+                                SizedBox(
+                                  width: 20,
+                                  height: rowHeight,
+                                  child: Center(
+                                    child: Text(
+                                      offsets[i].letter,
+                                      style: theme.textTheme.labelSmall
+                                          ?.copyWith(
+                                            fontSize: fontSize,
+                                            height: 1,
+                                            fontWeight: i == _activeIndex
+                                                ? FontWeight.w700
+                                                : FontWeight.w500,
+                                            color: i == _activeIndex
+                                                ? colors.accent
+                                                : colors.onSurfaceVariant,
+                                          ),
+                                    ),
                                   ),
                                 ),
-                              ),
-                            ),
-                        ],
+                            ],
+                          ),
+                        ),
                       ),
                     ),
                   ),

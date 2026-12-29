@@ -181,8 +181,8 @@ PlaybackSnapshotDto? _safeSnapshot() {
 class PlaybackController extends Notifier<PlaybackUiState> {
   @override
   PlaybackUiState build() {
-    ref.listen<AsyncValue<CoreEventDto>>(coreEventsProvider, (_, next) {
-      final event = next.value;
+    ref.listen<SequencedCoreEvent>(playbackCoreEventProvider, (_, next) {
+      final event = next.event;
       if (event is CoreEventDto_PlaybackChanged) {
         // A-B 循环点只属于当前曲目；换曲后必须清掉，否则新曲目会沿用旧区间。
         final trackChanged = event.trackId != state.trackId;
@@ -274,14 +274,17 @@ final artworkPrefetchProvider = Provider<void>((ref) {
     });
   }
 
-  ref.listen<PlaybackUiState>(playbackProvider, (_, next) {
-    final key = '${next.trackId}:${next.queueIndex}';
-    if (key == last) return;
-    last = key;
-    final index = next.queueIndex;
-    if (index == null) return;
-    scheduleNext(next, index);
-  });
+  ref.listen<(int?, int?)>(
+    playbackProvider.select((s) => (s.trackId, s.queueIndex)),
+    (_, next) {
+      final (trackId, index) = next;
+      final key = '$trackId:$index';
+      if (key == last) return;
+      last = key;
+      if (index == null) return;
+      scheduleNext(ref.read(playbackProvider), index);
+    },
+  );
 });
 
 Future<void> _prefetchNextArtwork(
@@ -553,10 +556,19 @@ class PlayerActions {
     }
   }
 
-  /// Restores a previously captured queue snapshot via `playTracks`.
+  /// Restores a previously captured queue snapshot via `core.restoreQueue`,
+  /// preserving shuffle order and keeping current playback uninterrupted when
+  /// the active track is unchanged.
   void restoreQueue(List<int> trackIds, {required int startIndex}) {
     if (trackIds.isEmpty) return;
-    playTracks(trackIds, start: startIndex.clamp(0, trackIds.length - 1));
+    final clamped = startIndex.clamp(0, trackIds.length - 1);
+    _guard(
+      'restoreQueue',
+      () => core.restoreQueue(
+        trackIds: Int64List.fromList(trackIds),
+        start: clamped,
+      ),
+    );
   }
 
   void next() => _guard('next', core.next);
@@ -762,35 +774,15 @@ class PlayerActions {
     }
   }
 
-  int _queuePlayRequest = 0;
-
-  /// Jump to [index] with every occurrence in the queue preserved.
+  /// Jump directly to [index] in the current playback order without
+  /// re-shuffling or transferring the full queue over FFI.
   Future<void> playQueueAt(
     int index, {
     Iterable<int> loadedIds = const [],
   }) async {
-    final request = ++_queuePlayRequest;
     final playback = _ref.read(playbackProvider);
     if (index < 0 || index >= playback.queueLength) return;
-    final ids = loadedIds.toList();
-    bool stillCurrent() =>
-        request == _queuePlayRequest &&
-        _ref.read(playbackProvider).queueVersion == playback.queueVersion;
-    try {
-      await for (final rows in queuePages(
-        playback.queueLength,
-        offset: ids.length,
-      )) {
-        if (!stillCurrent()) return;
-        ids.addAll(rows.map((row) => row.id));
-      }
-      if (ids.length == playback.queueLength && stillCurrent()) {
-        playTracks(ids, start: index);
-      }
-    } catch (e) {
-      final message = e is CoreError ? '${e.kind.name}: ${e.detail}' : '$e';
-      debugPrint('player playQueueAt failed: $message');
-    }
+    _guard('playQueueAt', () => core.playQueueIndex(index: index));
   }
 
   void removeQueueAt(int index) =>

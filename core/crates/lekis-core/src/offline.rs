@@ -9,17 +9,53 @@
 
 use crate::events::EventBus;
 use crate::Services;
-use lekis_library::{Library, OfflineDownload, TrackFile};
+use lekis_library::{DbResultExt, Library, OfflineDownload, TrackFile};
 use lekis_playback::decode::url_source::{
     validate_audio_payload_prefix, validate_audio_response_headers, validate_audio_transfer_len,
 };
 use lekis_playback::{MediaLocation, MediaSource};
-use lekis_types::{ErrorCode, LekisError, OfflineState, Result, SourceId, TrackId};
+use lekis_types::{now_ms, ErrorCode, LekisError, OfflineState, Result, SourceId, TrackId};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 use tokio::io::AsyncWriteExt;
+
+/// 并发离线下载数上限，避免批量下载时瞬间发起大量并发任务/连接。
+const MAX_CONCURRENT_DOWNLOADS: usize = 4;
+/// 并发本机 ffmpeg 离线转码数上限，避免把 CPU/磁盘打满。
+const MAX_CONCURRENT_TRANSCODES: usize = 2;
+
+fn download_semaphore() -> &'static tokio::sync::Semaphore {
+    static SEM: OnceLock<tokio::sync::Semaphore> = OnceLock::new();
+    SEM.get_or_init(|| tokio::sync::Semaphore::new(MAX_CONCURRENT_DOWNLOADS))
+}
+
+fn transcode_semaphore() -> &'static tokio::sync::Semaphore {
+    static SEM: OnceLock<tokio::sync::Semaphore> = OnceLock::new();
+    SEM.get_or_init(|| tokio::sync::Semaphore::new(MAX_CONCURRENT_TRANSCODES))
+}
+
+async fn acquire_with_cancel<'a>(
+    sem: &'a tokio::sync::Semaphore,
+    cancel: &AtomicBool,
+) -> Result<tokio::sync::SemaphorePermit<'a>> {
+    loop {
+        if cancel.load(Ordering::Relaxed) {
+            return Err(LekisError::new(ErrorCode::Io, "cancelled"));
+        }
+        match tokio::time::timeout(Duration::from_millis(200), sem.acquire()).await {
+            Ok(Ok(permit)) => {
+                if cancel.load(Ordering::Relaxed) {
+                    return Err(LekisError::new(ErrorCode::Io, "cancelled"));
+                }
+                return Ok(permit);
+            }
+            Ok(Err(_)) => return Err(LekisError::internal("offline semaphore closed")),
+            Err(_) => continue,
+        }
+    }
+}
 
 /// 离线下载复用的全局 HTTP 客户端连接池。
 fn shared_http_client() -> Result<&'static reqwest::Client> {
@@ -316,6 +352,10 @@ async fn run_download_inner(
     track_id: TrackId,
     cancel: Arc<AtomicBool>,
 ) -> Result<()> {
+    let download_permit = acquire_with_cancel(download_semaphore(), &cancel).await?;
+    if current_row(&s.library, track_id).await?.is_none() {
+        return Ok(());
+    }
     let quality_setting = s
         .library
         .get_setting(crate::settings::OFFLINE_QUALITY)
@@ -372,14 +412,38 @@ async fn run_download_inner(
         .join("offline")
         .join(format!("{}.{ext}", track_id.0));
     let total_hint = media_total_hint(&s, &media).await?;
-    s.library
-        .upsert_offline_queued(
-            track_id,
-            file.source_id,
-            final_path.to_string_lossy().into_owned(),
-            total_hint.unwrap_or(0),
-        )
+    let updated_path = final_path.to_string_lossy().into_owned();
+    let total_for_db = total_hint.unwrap_or(0) as i64;
+    let source_id_for_db = file.source_id.0;
+    let updated = s
+        .library
+        .write(move |c| {
+            let n = c
+                .execute(
+                    "UPDATE offline_download
+                        SET source_id = ?2,
+                            cache_path = ?3,
+                            total_bytes = ?4,
+                            state = 'queued',
+                            error = NULL,
+                            updated_at = ?5
+                      WHERE track_id = ?1",
+                    (
+                        track_id.0,
+                        source_id_for_db,
+                        updated_path,
+                        total_for_db,
+                        now_ms(),
+                    ),
+                )
+                .db()?;
+            Ok(n > 0)
+        })
         .await?;
+    if !updated {
+        // 用户在排队解析期间已删除该离线记录，不得复活它。
+        return Ok(());
+    }
     s.events.emit(lekis_types::CoreEvent::OfflineChanged {
         track_id,
         state: OfflineState::Queued,
@@ -430,30 +494,56 @@ async fn run_download_inner(
                 return Err(LekisError::new(ErrorCode::Io, "cancelled"));
             }
             writer.finish().await?;
+            // 释放网络下载槽位，再进入可能较慢的本机转码（转码单独受 TRANSCODE_SEMAPHORE 限制）。
+            drop(download_permit);
             // 服务端已经按目标码率转码过的 MP3 直接落盘，不再做二次本机有损转码。
             let (stored_path, final_bytes) = if server_transcoded_mp3 {
                 (final_path.clone(), bytes)
             } else {
-                maybe_transcode_local(&final_path, profile, bytes).await
+                match maybe_transcode_local(&final_path, profile, bytes, &cancel).await {
+                    Ok(res) => res,
+                    Err(e) => {
+                        remove_file_if_exists(&final_path).await;
+                        return Err(e);
+                    }
+                }
             };
+            if cancel.load(Ordering::Relaxed) {
+                remove_file_if_exists(&stored_path).await;
+                if stored_path != final_path {
+                    remove_file_if_exists(&final_path).await;
+                }
+                return Err(LekisError::new(ErrorCode::Io, "cancelled"));
+            }
             progress.finish(final_bytes).await?;
-            if current_row(&s.library, track_id).await?.is_none() {
+            // 原子更新现存记录为 ready（纯 UPDATE），避免在检查与写入间隙复活已被用户删除的记录。
+            let stored_path_str = stored_path.to_string_lossy().into_owned();
+            let marked = s
+                .library
+                .write(move |c| {
+                    let n = c
+                        .execute(
+                            "UPDATE offline_download
+                                SET cache_path = ?2,
+                                    bytes = ?3,
+                                    state = 'ready',
+                                    error = NULL,
+                                    updated_at = ?4
+                              WHERE track_id = ?1",
+                            (track_id.0, stored_path_str, final_bytes as i64, now_ms()),
+                        )
+                        .db()?;
+                    Ok(n > 0)
+                })
+                .await?;
+            if !marked {
                 // 下载完成前用户删除了记录：缓存文件也一起清掉。
                 remove_file_if_exists(&stored_path).await;
+                if stored_path != final_path {
+                    remove_file_if_exists(&final_path).await;
+                }
                 return Ok(());
             }
-            if stored_path != final_path {
-                let _ = s
-                    .library
-                    .upsert_offline_queued(
-                        track_id,
-                        file.source_id,
-                        stored_path.to_string_lossy().into_owned(),
-                        final_bytes,
-                    )
-                    .await;
-            }
-            s.library.mark_offline_ready(track_id, final_bytes).await?;
             s.events.emit(lekis_types::CoreEvent::OfflineProgress {
                 track_id,
                 downloaded: final_bytes,
@@ -476,42 +566,82 @@ async fn run_download_inner(
 /// 本机离线转码（OFF-01）：
 /// - `opus_128` / `opus_192` 在原生 Opus 解码启用时优先调用 `ffmpeg -c:a libopus` 输出真正的 `.opus`；
 /// - 若 `ffmpeg` 缺少 `libopus` 编码器，则按候选顺序回落至 `-c:a aac` 输出 `.m4a`；
-/// - 若系统未安装 `ffmpeg` 或转码失败，平滑回落保留原文件，不影响离线播放。
+/// - 若系统未安装 `ffmpeg` 或转码失败，平滑回落保留原文件，不影响离线播放；
+/// - 受 `MAX_CONCURRENT_TRANSCODES` 限制并响应 `cancel`，取消时立即终止 `ffmpeg` 并清理临时文件。
 async fn maybe_transcode_local(
     source_path: &Path,
     profile: OfflineTranscodeProfile,
     original_bytes: u64,
-) -> (PathBuf, u64) {
+    cancel: &AtomicBool,
+) -> Result<(PathBuf, u64)> {
     let Some(preferred_ext) = profile.target_ext() else {
-        return (source_path.to_path_buf(), original_bytes);
+        return Ok((source_path.to_path_buf(), original_bytes));
     };
     if source_path
         .extension()
         .and_then(|e| e.to_str())
         .is_some_and(|e| e.eq_ignore_ascii_case(preferred_ext))
     {
-        return (source_path.to_path_buf(), original_bytes);
+        return Ok((source_path.to_path_buf(), original_bytes));
     }
 
+    let _permit = acquire_with_cancel(transcode_semaphore(), cancel).await?;
+
     for &(ext, codec, bitrate) in profile.ffmpeg_codec_candidates() {
+        if cancel.load(Ordering::Relaxed) {
+            return Err(LekisError::new(ErrorCode::Io, "cancelled"));
+        }
         let out_path = source_path.with_extension(ext);
         let tmp_out = source_path.with_extension(format!("transcode.{ext}"));
         let mut cmd = tokio::process::Command::new("ffmpeg");
         cmd.args(["-y", "-v", "error", "-i"])
             .arg(source_path)
             .args(["-vn", "-c:a", codec, "-b:a", bitrate])
-            .arg(&tmp_out);
-        match cmd.status().await {
+            .arg(&tmp_out)
+            .kill_on_drop(true);
+        #[cfg(windows)]
+        {
+            const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+            cmd.creation_flags(CREATE_NO_WINDOW);
+        }
+        let mut child = match cmd.spawn() {
+            Ok(child) => child,
+            Err(_) => {
+                // 未找到 `ffmpeg` 可执行文件：无需重试其它编码器，直接保留原文件。
+                remove_file_if_exists(&tmp_out).await;
+                break;
+            }
+        };
+        let status = loop {
+            if cancel.load(Ordering::Relaxed) {
+                let _ = child.kill().await;
+                let _ = child.wait().await;
+                remove_file_if_exists(&tmp_out).await;
+                return Err(LekisError::new(ErrorCode::Io, "cancelled"));
+            }
+            match tokio::time::timeout(Duration::from_millis(200), child.wait()).await {
+                Ok(res) => break res,
+                Err(_) => continue,
+            }
+        };
+        match status {
             Ok(st) if st.success() => {
+                if cancel.load(Ordering::Relaxed) {
+                    remove_file_if_exists(&tmp_out).await;
+                    return Err(LekisError::new(ErrorCode::Io, "cancelled"));
+                }
                 if let Ok(meta) = tokio::fs::metadata(&tmp_out).await {
-                    if meta.len() > 0 && tokio::fs::rename(&tmp_out, &out_path).await.is_ok() {
-                        remove_file_if_exists(source_path).await;
-                        return (out_path, meta.len());
+                    if meta.len() > 0 {
+                        remove_file_if_exists(&out_path).await;
+                        if tokio::fs::rename(&tmp_out, &out_path).await.is_ok() {
+                            remove_file_if_exists(source_path).await;
+                            return Ok((out_path, meta.len()));
+                        }
                     }
                 }
                 remove_file_if_exists(&tmp_out).await;
             }
-            Ok(_) => {
+            Ok(_) | Err(_) => {
                 remove_file_if_exists(&tmp_out).await;
                 tracing::debug!(
                     target: "core::offline",
@@ -520,14 +650,9 @@ async fn maybe_transcode_local(
                     "ffmpeg offline transcode candidate failed, trying fallback"
                 );
             }
-            Err(_) => {
-                // 未找到 `ffmpeg` 可执行文件：无需重试其它编码器，直接保留原文件。
-                remove_file_if_exists(&tmp_out).await;
-                break;
-            }
         }
     }
-    (source_path.to_path_buf(), original_bytes)
+    Ok((source_path.to_path_buf(), original_bytes))
 }
 
 async fn vfs_for(s: &Arc<Services>, source_id: SourceId) -> Result<Arc<dyn lekis_vfs::Vfs>> {
@@ -567,7 +692,14 @@ async fn copy_vfs(
         if cancel.load(Ordering::Relaxed) {
             return Err(LekisError::new(ErrorCode::Io, "cancelled"));
         }
-        let chunk = vfs.read_range(path, offset..offset + CHUNK).await?;
+        if expected_len.is_some_and(|expected| offset >= expected) {
+            break;
+        }
+        let req_end = match expected_len {
+            Some(expected) => offset.saturating_add(CHUNK).min(expected),
+            None => offset.saturating_add(CHUNK),
+        };
+        let chunk = vfs.read_range(path, offset..req_end).await?;
         if chunk.is_empty() {
             break;
         }
@@ -585,10 +717,6 @@ async fn copy_vfs(
         writer.write(&chunk).await?;
         offset += chunk.len() as u64;
         progress.report(offset).await?;
-        if (chunk.len() as u64) < CHUNK {
-            // 已经到文件末尾（read_range 会截断）。
-            break;
-        }
     }
     if !sniffed {
         validate_audio_payload_prefix(&sniff_buf)?;
@@ -804,6 +932,10 @@ async fn remove_file_if_exists(path: &Path) {
     }
 }
 
+fn is_temp_download_artifact(name: &str) -> bool {
+    name.ends_with(".part") || name.contains(".transcode.")
+}
+
 async fn remove_parts_for(dir: &Path, track_id: TrackId) -> u64 {
     let prefix = format!("{}.", track_id.0);
     let Ok(mut entries) = tokio::fs::read_dir(dir).await else {
@@ -814,7 +946,7 @@ async fn remove_parts_for(dir: &Path, track_id: TrackId) -> u64 {
         let name = entry.file_name();
         let Some(name) = name.to_str() else { continue };
         if name.starts_with(&prefix)
-            && name.ends_with(".part")
+            && is_temp_download_artifact(name)
             && tokio::fs::remove_file(entry.path()).await.is_ok()
         {
             removed += 1;
@@ -828,14 +960,14 @@ async fn remove_stale_parts(dir: &Path) {
         return;
     };
     // 启动恢复和下载可能并发：只清掉明显陈旧的临时文件，避免删掉
-    // 刚创建、正在写入的 `.part`（旧实现会在测试/快速启动时偶发复现）。
+    // 刚创建、正在写入的 `.part` / `.transcode.*`（旧实现会在测试/快速启动时偶发复现）。
     let cutoff = std::time::SystemTime::now()
         .checked_sub(std::time::Duration::from_secs(600))
         .unwrap_or(std::time::UNIX_EPOCH);
     while let Ok(Some(entry)) = entries.next_entry().await {
         let name = entry.file_name();
         let Some(name) = name.to_str() else { continue };
-        if !name.ends_with(".part") {
+        if !is_temp_download_artifact(name) {
             continue;
         }
         let fresh = entry
@@ -1003,5 +1135,88 @@ mod tests {
             OfflineTranscodeProfile::Aac256.ffmpeg_codec_candidates(),
             &[("m4a", "aac", "256k")]
         );
+    }
+
+    #[tokio::test]
+    async fn copy_vfs_handles_short_range_reads_and_cleans_transcode_artifacts() {
+        use async_trait::async_trait;
+        use bytes::Bytes;
+        use lekis_types::SourceKind;
+        use lekis_vfs::{DirEntry, EntryKind, FileMeta, Vfs, VfsCapabilities, VfsPath};
+        use std::ops::Range;
+
+        struct ShortReadVfs(Vec<u8>);
+
+        #[async_trait]
+        impl Vfs for ShortReadVfs {
+            fn kind(&self) -> SourceKind {
+                SourceKind::WebDav
+            }
+            fn capabilities(&self) -> VfsCapabilities {
+                VfsCapabilities {
+                    writable: false,
+                    watch: false,
+                    reliable_dir_mtime: false,
+                    suggested_concurrency: 1,
+                }
+            }
+            async fn list_dir(&self, _dir: &VfsPath) -> Result<Vec<DirEntry>> {
+                Ok(Vec::new())
+            }
+            async fn stat(&self, _path: &VfsPath) -> Result<FileMeta> {
+                Ok(FileMeta {
+                    kind: EntryKind::File,
+                    size: self.0.len() as u64,
+                    mtime_ms: 0,
+                })
+            }
+            async fn read_range(&self, _path: &VfsPath, range: Range<u64>) -> Result<Bytes> {
+                let start = (range.start as usize).min(self.0.len());
+                // Simulate a WebDAV server capping 206 responses to 64 KiB (< 512 KiB CHUNK).
+                let end = (range.end as usize)
+                    .min(start + 64 * 1024)
+                    .min(self.0.len());
+                Ok(Bytes::copy_from_slice(&self.0[start..end]))
+            }
+            async fn write_atomic(&self, _path: &VfsPath, _data: Bytes) -> Result<()> {
+                Err(LekisError::unsupported("read-only"))
+            }
+            async fn create_dir_all(&self, _dir: &VfsPath) -> Result<()> {
+                Err(LekisError::unsupported("read-only"))
+            }
+        }
+
+        let mut payload = vec![0x55u8; 200 * 1024];
+        payload[..4].copy_from_slice(b"fLaC");
+        let dir = temp_dir("short-vfs");
+        let cfg = crate::CoreConfig::for_tests(&dir);
+        let core = crate::LekisCore::new(cfg, crate::PlatformServices::in_memory()).unwrap();
+        let final_path = dir.join("1.flac");
+        let mut writer = CacheWriter::create(&final_path).await.unwrap();
+        let mut progress = Progress::new(&core.services, TrackId(1), Some(payload.len() as u64));
+        let cancel = AtomicBool::new(false);
+        let vfs: Arc<dyn Vfs> = Arc::new(ShortReadVfs(payload.clone()));
+        let vpath = VfsPath::parse("track.flac").unwrap();
+
+        let copied = copy_vfs(
+            &vfs,
+            &vpath,
+            Some(payload.len() as u64),
+            &mut writer,
+            &mut progress,
+            &cancel,
+        )
+        .await
+        .unwrap();
+        assert_eq!(copied, payload.len() as u64);
+        writer.finish().await.unwrap();
+        assert_eq!(std::fs::read(&final_path).unwrap(), payload);
+
+        // Also verify *.transcode.* artifacts are removed by remove_parts_for.
+        let transcode_tmp = dir.join("42.transcode.opus");
+        std::fs::write(&transcode_tmp, b"partial").unwrap();
+        assert_eq!(remove_parts_for(&dir, TrackId(42)).await, 1);
+        assert!(!transcode_tmp.exists());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

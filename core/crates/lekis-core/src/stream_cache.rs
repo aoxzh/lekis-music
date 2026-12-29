@@ -148,6 +148,10 @@ impl StreamCacheManager {
         if matches!(media.location, MediaLocation::CachedFile { .. }) {
             return;
         }
+        // CUE 整轨镜像的虚拟曲目不要按单曲整份重复缓存。
+        if media.range_ms.is_some() {
+            return;
+        }
         {
             let Ok(mut set) = self.in_flight.lock() else {
                 return;
@@ -245,18 +249,27 @@ impl StreamCacheManager {
         };
 
         let _ = tokio::fs::remove_file(&final_path).await;
-        tokio::fs::rename(&part_path, &final_path)
-            .await
-            .map_err(|e| LekisError::new(ErrorCode::Io, format!("rename stream cache: {e}")))?;
+        if let Err(e) = tokio::fs::rename(&part_path, &final_path).await {
+            let _ = tokio::fs::remove_file(&part_path).await;
+            return Err(LekisError::new(
+                ErrorCode::Io,
+                format!("rename stream cache: {e}"),
+            ));
+        }
 
-        self.library
+        if let Err(e) = self
+            .library
             .stream_cache_upsert(
                 track_id,
                 source_id,
                 final_path.to_string_lossy().into_owned(),
                 bytes,
             )
-            .await?;
+            .await
+        {
+            let _ = tokio::fs::remove_file(&final_path).await;
+            return Err(e);
+        }
         self.evict_if_needed(Some(track_id)).await?;
         tracing::debug!(
             target: "core::stream_cache",
@@ -315,7 +328,14 @@ async fn copy_vfs_to_part(
     let mut sniff_buf: Vec<u8> = Vec::with_capacity(512);
     let mut sniffed = false;
     loop {
-        let chunk = vfs.read_range(path, offset..offset + CHUNK).await?;
+        if expected_len.is_some_and(|expected| offset >= expected) {
+            break;
+        }
+        let req_end = match expected_len {
+            Some(expected) => offset.saturating_add(CHUNK).min(expected),
+            None => offset.saturating_add(CHUNK),
+        };
+        let chunk = vfs.read_range(path, offset..req_end).await?;
         if chunk.is_empty() {
             break;
         }
@@ -340,9 +360,6 @@ async fn copy_vfs_to_part(
         file.write_all(&chunk)
             .await
             .map_err(|e| LekisError::new(ErrorCode::Io, format!("write stream cache: {e}")))?;
-        if (chunk.len() as u64) < CHUNK {
-            break;
-        }
     }
     if !sniffed {
         validate_audio_payload_prefix(&sniff_buf)?;
@@ -874,23 +891,20 @@ mod tests {
         std::fs::write(remote_dir.join("track_0.flac"), b"lossless-stream-payload").unwrap();
 
         let library = Library::open(&root.join("library.sqlite")).unwrap();
-        // Avoid colliding with SourceId(1) in the process-global `vfs_access` registry
-        // while other `lekis-core` tests run in parallel.
-        for i in 0..50 {
-            let _ = library
-                .add_source(SourceConfig {
-                    id: None,
-                    kind: SourceKind::Local,
-                    name: format!("pad-{i}"),
-                    addresses: vec![remote_dir.to_string_lossy().into_owned()],
-                    root_path: String::new(),
-                    credential_ref: None,
-                    options: BTreeMap::new(),
-                    enabled: false,
-                })
-                .await
-                .unwrap();
-        }
+        // Keep a disabled sentinel row at id=9100 so parallel tests sharing global `vfs_access`
+        // get a unique SourceId(9101) instead of colliding on SourceId(1).
+        library
+            .write(|c| {
+                c.execute(
+                    "INSERT INTO source (id, kind, name, addresses_json, root_path, options_json, enabled, created_at)
+                     VALUES (9100, 'local', 'pad', '[\"/tmp\"]', '', '{}', 0, 0)",
+                    [],
+                )
+                .map_err(|e| LekisError::internal(e.to_string()))?;
+                Ok(())
+            })
+            .await
+            .unwrap();
         let (source_id, tracks) = seed_tracks(&library, SourceKind::WebDav, &remote_dir, 1).await;
         let vfs: Arc<dyn lekis_vfs::Vfs> = Arc::new(LocalVfs::new(&remote_dir).unwrap());
         lekis_playback::vfs_access::install(source_id, vfs);
@@ -980,5 +994,94 @@ mod tests {
                 range_ms: None,
             }
         }
+    }
+
+    #[tokio::test]
+    async fn copy_vfs_to_part_handles_short_range_reads_and_skips_cue_slices() {
+        use async_trait::async_trait;
+        use bytes::Bytes;
+        use lekis_vfs::{DirEntry, EntryKind, FileMeta, Vfs, VfsCapabilities, VfsPath};
+        use std::ops::Range;
+
+        struct CappedVfs(Vec<u8>);
+
+        #[async_trait]
+        impl Vfs for CappedVfs {
+            fn kind(&self) -> SourceKind {
+                SourceKind::WebDav
+            }
+            fn capabilities(&self) -> VfsCapabilities {
+                VfsCapabilities {
+                    writable: false,
+                    watch: false,
+                    reliable_dir_mtime: false,
+                    suggested_concurrency: 1,
+                }
+            }
+            async fn list_dir(&self, _dir: &VfsPath) -> Result<Vec<DirEntry>> {
+                Ok(Vec::new())
+            }
+            async fn stat(&self, _path: &VfsPath) -> Result<FileMeta> {
+                Ok(FileMeta {
+                    kind: EntryKind::File,
+                    size: self.0.len() as u64,
+                    mtime_ms: 0,
+                })
+            }
+            async fn read_range(&self, _path: &VfsPath, range: Range<u64>) -> Result<Bytes> {
+                let start = (range.start as usize).min(self.0.len());
+                let end = (range.end as usize)
+                    .min(start + 64 * 1024)
+                    .min(self.0.len());
+                Ok(Bytes::copy_from_slice(&self.0[start..end]))
+            }
+            async fn write_atomic(&self, _path: &VfsPath, _data: Bytes) -> Result<()> {
+                Err(LekisError::unsupported("read-only"))
+            }
+            async fn create_dir_all(&self, _dir: &VfsPath) -> Result<()> {
+                Err(LekisError::unsupported("read-only"))
+            }
+        }
+
+        let root = temp_root("short-read-cue");
+        let mut payload = vec![0x33u8; 200 * 1024];
+        payload[..4].copy_from_slice(b"fLaC");
+        let part = root.join("part.flac");
+        let vfs: Arc<dyn Vfs> = Arc::new(CappedVfs(payload.clone()));
+        let vpath = VfsPath::parse("song.flac").unwrap();
+        let written = copy_vfs_to_part(
+            &vfs,
+            &vpath,
+            Some(payload.len() as u64),
+            &part,
+            10 * 1024 * 1024,
+        )
+        .await
+        .unwrap();
+        assert_eq!(written, payload.len() as u64);
+        assert_eq!(std::fs::read(&part).unwrap(), payload);
+
+        // CUE range_ms slices must not be auto stream-cached.
+        let library = Library::open(&root.join("library.sqlite")).unwrap();
+        let mgr = Arc::new(StreamCacheManager::new(library, &root));
+        mgr.schedule_cache(
+            TrackId(888),
+            SourceId(1),
+            SourceKind::WebDav,
+            MediaSource {
+                track_id: TrackId(888),
+                location: MediaLocation::Vfs {
+                    source_id: SourceId(1),
+                    path: "disc.flac".into(),
+                },
+                duration_hint_ms: 1000,
+                gain_db: None,
+                range_ms: Some((0, Some(1000))),
+            },
+        );
+        tokio::time::sleep(std::time::Duration::from_millis(60)).await;
+        assert!(mgr.lookup_ready(TrackId(888)).await.is_none());
+
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

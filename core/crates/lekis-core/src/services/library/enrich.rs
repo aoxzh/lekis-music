@@ -628,19 +628,61 @@ impl LibraryService {
         let s = self.services.clone();
         let (applied, remaining) = self
             .run(async move {
-                // 逐条应用内容再改状态，循环翻页处理超过单页上限的候选；
-                // 封面候选在 apply_candidate 落盘后会被 dismiss_stale_artwork_candidates 自动归档，
-                // 因此忽略 accept_candidate 返回的 NotFound，避免中断批量接受。
+                // 按分数降序逐条应用，每个目标（同类型 + 同曲目/专辑）仅应用最高分候选一次，
+                // 且在应用前重新核验数据库状态仍为 pending，避免把已被 dismiss 的旧候选覆盖更高分结果。
                 let mut applied = 0u64;
                 let mut skipped_ids = std::collections::HashSet::new();
+                let mut applied_targets: std::collections::HashSet<(
+                    String,
+                    Option<i64>,
+                    Option<i64>,
+                )> = std::collections::HashSet::new();
                 loop {
-                    let pending = s
+                    let mut pending = s
                         .library
                         .list_pending_candidates(TrackQuery::MAX_LIMIT)
                         .await?;
+                    pending
+                        .sort_by(|a, b| b.score.total_cmp(&a.score).then_with(|| a.id.cmp(&b.id)));
                     let mut progressed = false;
                     for row in &pending {
                         if skipped_ids.contains(&row.id) {
+                            continue;
+                        }
+                        let target_key = (
+                            row.kind.clone(),
+                            row.track_id.map(|id| id.0),
+                            if row.kind == "artwork" && row.track_id.is_none() {
+                                row.album_id.map(|id| id.0)
+                            } else {
+                                None
+                            },
+                        );
+                        if applied_targets.contains(&target_key) {
+                            // 同目标已应用更高分候选，将较低分候选标记跳过并拒绝，避免后续覆盖或死循环。
+                            let _ = s.library.reject_candidate(row.id).await;
+                            skipped_ids.insert(row.id);
+                            progressed = true;
+                            continue;
+                        }
+                        // 重新核验候选当前在库中仍处于 pending 状态（防止已被 dismiss_stale_artwork_candidates 清理）。
+                        let row_id = row.id;
+                        let still_pending = s
+                            .library
+                            .read(move |conn| {
+                                let status: Option<String> = conn
+                                    .query_row(
+                                        "SELECT status FROM enrich_candidate WHERE id = ?1",
+                                        [row_id],
+                                        |r| r.get(0),
+                                    )
+                                    .ok();
+                                Ok(status.as_deref() == Some("pending"))
+                            })
+                            .await
+                            .unwrap_or(false);
+                        if !still_pending {
+                            skipped_ids.insert(row.id);
                             continue;
                         }
                         if s.enrich.apply_candidate(&s.library, row).await.is_ok() {
@@ -656,6 +698,7 @@ impl LibraryService {
                                     "persisting accepted candidate sidecars failed"
                                 );
                             }
+                            applied_targets.insert(target_key);
                             applied += 1;
                             progressed = true;
                         } else {

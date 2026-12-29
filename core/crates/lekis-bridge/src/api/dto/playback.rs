@@ -628,6 +628,12 @@ pub struct SyncReportDto {
     pub pulled: u64,
     /// 实际改变本地状态的操作数。
     pub applied: u64,
+    /// 同步共享为只读导致跳过了本机推送。
+    pub push_skipped_read_only: bool,
+    /// 本轮同步后本机仍待推送的 outbox 操作数。
+    pub pending_outbox: u64,
+    /// 同步通道中发现的远端设备数（不含本机）。
+    pub remote_devices: u32,
 }
 
 impl From<lekis_core::SyncReport> for SyncReportDto {
@@ -636,6 +642,9 @@ impl From<lekis_core::SyncReport> for SyncReportDto {
             pushed: r.pushed,
             pulled: r.pulled,
             applied: r.applied,
+            push_skipped_read_only: r.push_skipped_read_only,
+            pending_outbox: r.pending_outbox,
+            remote_devices: r.remote_devices,
         }
     }
 }

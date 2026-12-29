@@ -193,6 +193,25 @@ fn is_secret_setting_key(key: &str) -> bool {
         || lower.starts_with("connect.peer.")
 }
 
+/// 本机状态 / 内部缓存相关的 `kv` 键：绑定到特定设备的本地 ID、路径或同步水位，
+/// 不应随全量备份导出，也绝不在恢复备份时覆盖目标机的内部状态。
+fn is_machine_local_setting_key(key: &str) -> bool {
+    let lower = key.to_ascii_lowercase();
+    lower == "sync.source_id"
+        || lower == "sync.last_summary"
+        || lower.starts_with("sync.field_hlc.")
+        || lower.starts_with("sync.http_")
+        || lower.starts_with("podcast.offline.")
+        || lower.starts_with("artwork.user.")
+        || lower.starts_with("artwork.plugin.")
+        || lower.starts_with("remote_playlist_link.")
+        || lower.starts_with("remote_playlist.link.")
+}
+
+fn is_excluded_backup_setting_key(key: &str) -> bool {
+    is_secret_setting_key(key) || is_machine_local_setting_key(key)
+}
+
 /// 导出完整资料库用户数据备份 JSON（不含任何密码/凭据）。
 pub async fn export_full_backup(library: &Library) -> Result<String> {
     let doc = library
@@ -205,7 +224,7 @@ pub async fn export_full_backup(library: &Library) -> Result<String> {
                     .db()?;
                 for row in rows {
                     let (k, v) = row.db()?;
-                    if !is_secret_setting_key(&k) {
+                    if !is_excluded_backup_setting_key(&k) {
                         settings.insert(k, v);
                     }
                 }
@@ -435,7 +454,7 @@ pub async fn import_full_backup(library: &Library, raw_json: &str) -> Result<Bac
             }
 
             for (key, val) in &doc.settings {
-                if is_secret_setting_key(key) {
+                if is_excluded_backup_setting_key(key) {
                     continue;
                 }
                 tx.execute(
@@ -856,6 +875,82 @@ mod tests {
         let m3us = export_all_playlists_m3u(&dst).await?;
         assert!(m3us.contains_key("DupList.m3u8"));
         assert!(m3us.contains_key("DupList (2).m3u8"));
+
+        let _ = std::fs::remove_dir_all(&root);
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn full_backup_excludes_machine_local_kv_keys_on_export_and_import() -> Result<()> {
+        let root =
+            std::env::temp_dir().join(format!("lekis-backup-local-kv-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root)?;
+
+        let src = Library::open(&root.join("src.sqlite"))?;
+        src.set_setting("ui.theme", "dark").await?;
+        for (k, v) in [
+            ("sync.field_hlc.track.1.loved", "1000-0-dev"),
+            ("sync.source_id", "42"),
+            ("sync.http_url", "https://node.local"),
+            ("sync.http_token", "secret-token"),
+            ("sync.last_summary", "ok"),
+            ("podcast.offline.ep1", "/tmp/ep1.mp3"),
+            ("artwork.user.track.1", "99"),
+            ("artwork.plugin.track.2", "88"),
+            ("remote_playlist_link.7", "subsonic:pl-1"),
+        ] {
+            src.set_setting(k, v).await?;
+        }
+
+        let exported = export_full_backup(&src).await?;
+        let doc: FullBackupDocument = serde_json::from_str(&exported)
+            .map_err(|e| LekisError::internal(format!("parse backup: {e}")))?;
+        assert_eq!(
+            doc.settings.get("ui.theme").map(String::as_str),
+            Some("dark")
+        );
+        for excluded in [
+            "sync.field_hlc.track.1.loved",
+            "sync.source_id",
+            "sync.http_url",
+            "sync.http_token",
+            "sync.last_summary",
+            "podcast.offline.ep1",
+            "artwork.user.track.1",
+            "artwork.plugin.track.2",
+            "remote_playlist_link.7",
+        ] {
+            assert!(
+                !doc.settings.contains_key(excluded),
+                "export must exclude machine-local key {excluded}"
+            );
+        }
+
+        // Also ensure hand-crafted/legacy backups containing those keys cannot overwrite target DB.
+        let mut injected = doc;
+        injected
+            .settings
+            .insert("sync.source_id".into(), "999".into());
+        injected
+            .settings
+            .insert("podcast.offline.ep1".into(), "/bad/path".into());
+        injected
+            .settings
+            .insert("artwork.user.track.1".into(), "77".into());
+        injected
+            .settings
+            .insert("remote_playlist_link.7".into(), "stale".into());
+        let injected_json = serde_json::to_string(&injected)
+            .map_err(|e| LekisError::internal(format!("serialize backup: {e}")))?;
+
+        let dst = Library::open(&root.join("dst.sqlite"))?;
+        import_full_backup(&dst, &injected_json).await?;
+        assert_eq!(dst.get_setting("ui.theme").await?.as_deref(), Some("dark"));
+        assert_eq!(dst.get_setting("sync.source_id").await?, None);
+        assert_eq!(dst.get_setting("podcast.offline.ep1").await?, None);
+        assert_eq!(dst.get_setting("artwork.user.track.1").await?, None);
+        assert_eq!(dst.get_setting("remote_playlist_link.7").await?, None);
 
         let _ = std::fs::remove_dir_all(&root);
         Ok(())

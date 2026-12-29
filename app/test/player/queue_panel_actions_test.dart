@@ -34,7 +34,9 @@ class _FakeQueueApi implements RustLibApi {
   _FakeQueueApi(this.ids);
 
   final List<int> ids;
-  final List<int> removedIndices = [];
+  int clearUpcomingCalls = 0;
+  int shuffleUpcomingCalls = 0;
+  final List<List<int>> removedBatchCalls = [];
   final List<(List<int>, int)> restoredCalls = [];
 
   @override
@@ -54,13 +56,27 @@ class _FakeQueueApi implements RustLibApi {
   ];
 
   @override
-  void crateApiCorePlaybackQueueRemove({required int index}) {
-    removedIndices.add(index);
-    if (index >= 0 && index < ids.length) ids.removeAt(index);
+  void crateApiCorePlaybackQueueClearUpcoming() {
+    clearUpcomingCalls++;
   }
 
   @override
-  void crateApiCorePlaybackPlayTracks({
+  void crateApiCorePlaybackQueueShuffleUpcoming() {
+    shuffleUpcomingCalls++;
+  }
+
+  @override
+  void crateApiCorePlaybackQueueRemoveIndices({required List<int> indices}) {
+    final batch = indices.toList();
+    removedBatchCalls.add(batch);
+    final desc = [...batch]..sort((a, b) => b.compareTo(a));
+    for (final index in desc) {
+      if (index >= 0 && index < ids.length) ids.removeAt(index);
+    }
+  }
+
+  @override
+  void crateApiCorePlaybackRestoreQueue({
     required Int64List trackIds,
     required int start,
   }) {
@@ -125,22 +141,19 @@ void main() {
       playback.update(queueIndex: 2, queueVersion: 2);
       await tester.pump();
 
-      // Confirm dialog -> should only remove index 3 (NOT 1 or 2!).
+      // Confirm dialog -> invokes single atomic queueClearUpcoming command.
       await tester.tap(find.text('Clear'));
       await tester.pumpAndSettle();
 
-      expect(api.removedIndices, [3]);
-      expect(api.ids, [10, 20, 30]);
+      expect(api.clearUpcomingCalls, 1);
 
-      // Tap Undo -> restores full queue snapshot.
+      // Tap Undo -> restores full queue snapshot via core.restoreQueue.
       expect(find.text('Undo'), findsOneWidget);
       await tester.tap(find.text('Undo'));
       await tester.pumpAndSettle();
       expect(api.restoredCalls, hasLength(1));
       expect(api.restoredCalls.single.$1, orderedEquals([10, 20, 30, 40]));
       expect(api.restoredCalls.single.$2, 2);
-      // Drain kDebugMode diagnostic timers scheduled by PlayerActions.playTracks.
-      await tester.pump(const Duration(seconds: 2));
     },
   );
 
@@ -195,8 +208,10 @@ void main() {
       await tester.tap(find.text('Remove'));
       await tester.pumpAndSettle();
 
-      // Only the earlier duplicate at index 0 is removed; playing row (42) stays.
-      expect(api.removedIndices, [0]);
+      // Single atomic remove-indices batch removes earlier duplicate at index 0; playing row (42) stays.
+      expect(api.removedBatchCalls, [
+        [0],
+      ]);
       expect(api.ids, [10, 42, 20]);
       expect(find.text('Undo'), findsOneWidget);
     },

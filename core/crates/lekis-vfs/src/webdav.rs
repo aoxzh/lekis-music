@@ -77,14 +77,18 @@ pub struct WebDavVfs {
     password: String,
     /// 是否有可用凭据。
     has_credentials: bool,
-    /// HTTP 客户端（连接池 + 跳转策略）。
+    /// HTTP 客户端（连接池 + 手动同源跳转校验）。
     client: reqwest::Client,
     /// 服务器给的 Digest 挑战与 `nc` 计数；有值后所有请求都走 Digest。
     digest: tokio::sync::Mutex<Option<DigestState>>,
+    /// 是否允许发送 Basic 认证头（HTTPS 默认允许；明文 HTTP 须收到 401 Basic 挑战才开启，避免把明文密码发给 Digest 服务器）。
+    basic_allowed: AtomicBool,
     /// Digest 的 cnonce（每个实例固定，够用）。
     cnonce: String,
     /// 是否真的从服务器拿到过 `getlastmodified`。
     saw_mtime: AtomicBool,
+    /// 服务器明确拒绝写入（403/405）后记住只读状态，避免后续反复试写产生冗余请求。
+    read_only: AtomicBool,
 }
 
 impl WebDavVfs {
@@ -95,11 +99,16 @@ impl WebDavVfs {
         let parsed = parse_base_url(base_url)?;
         let client = reqwest::Client::builder()
             .user_agent(concat!("lekis/", env!("CARGO_PKG_VERSION")))
+            .connect_timeout(std::time::Duration::from_secs(15))
+            .read_timeout(std::time::Duration::from_secs(45))
+            // 禁止 reqwest 自动重定向：由 `send` 手动校验同源/禁降级并重算 Digest `uri`。
+            .redirect(reqwest::redirect::Policy::none())
             .build()
             .map_err(|e| LekisError::internal(format!("webdav: 创建 HTTP 客户端失败: {e}")))?;
-        // 钥匙串里取来的密码也算"有凭据"：地址里不带 userinfo 时同样要发 Basic 认证。
+        // 钥匙串里取来的密码也算"有凭据"：地址里不带 userinfo 时同样要发认证。
         let keychain = password.filter(|p| !p.is_empty());
         let has_credentials = parsed.has_credentials || keychain.is_some();
+        let is_https = parsed.base_url.starts_with("https://");
         Ok(Self {
             base_url: parsed.base_url,
             base_path: parsed.base_path,
@@ -108,9 +117,23 @@ impl WebDavVfs {
             has_credentials,
             client,
             digest: tokio::sync::Mutex::new(None),
+            basic_allowed: AtomicBool::new(is_https),
             cnonce: cnonce(),
             saw_mtime: AtomicBool::new(false),
+            read_only: AtomicBool::new(false),
         })
+    }
+
+    /// 收到明确的只读拒绝（403/405/501）时记住只读状态，让 `capabilities().writable` 立即收敛为 `false`。
+    fn mark_read_only_if_denied(&self, status: StatusCode) {
+        if matches!(
+            status,
+            StatusCode::FORBIDDEN
+                | StatusCode::METHOD_NOT_ALLOWED
+                | StatusCode::NOT_IMPLEMENTED
+        ) {
+            self.read_only.store(true, Ordering::Relaxed);
+        }
     }
 
     /// 某个 [`VfsPath`] 对应的绝对 URL（已 percent 编码）。
@@ -118,12 +141,81 @@ impl WebDavVfs {
         url_for_base(&self.base_url, path)
     }
 
-    /// 发一个请求，必要时自动补认证头；收到 `401 + Digest` 挑战时切换成 Digest 再试一次。
+    /// 目录请求 URL（确保以 `/` 结尾，避免服务器 301 重定向引发 Digest `uri` 失配）。
+    fn url_for_dir(&self, path: &VfsPath) -> String {
+        let url = self.url_for(path);
+        if url.ends_with('/') {
+            url
+        } else {
+            format!("{url}/")
+        }
+    }
+
+    /// 发一个请求，必要时自动补认证头、在同源安全范围内跟进重定向并重算 Digest `uri`；
+    /// 收到 `401 + Digest/Basic` 挑战时自动协商认证方式重试一次。
     ///
-    /// `build` 可能被调用两次，所以必须是 `Fn`（每次返回新的 builder）。
+    /// `build` 可能被多次调用（重定向/认证重试），接收当前目标 URL 并返回新的 builder。
     async fn send<F>(&self, method: &str, url: &str, build: F) -> Result<Response>
     where
-        F: Fn() -> RequestBuilder,
+        F: Fn(&str) -> RequestBuilder,
+    {
+        const MAX_REDIRECTS: usize = 5;
+        let mut current_url = url.to_string();
+        for hop in 0..=MAX_REDIRECTS {
+            let resp = self
+                .send_once_with_auth(method, &current_url, &build)
+                .await?;
+            let status = resp.status();
+            let can_follow = match status {
+                StatusCode::TEMPORARY_REDIRECT | StatusCode::PERMANENT_REDIRECT => true,
+                StatusCode::MOVED_PERMANENTLY | StatusCode::FOUND => {
+                    matches!(method, "GET" | "HEAD" | "PROPFIND" | "OPTIONS")
+                }
+                StatusCode::SEE_OTHER => matches!(method, "GET" | "HEAD"),
+                _ => false,
+            };
+            if !can_follow {
+                return Ok(resp);
+            }
+            let Some(location) = resp
+                .headers()
+                .get(reqwest::header::LOCATION)
+                .and_then(|v| v.to_str().ok())
+            else {
+                return Ok(resp);
+            };
+            if hop == MAX_REDIRECTS {
+                return Err(LekisError::new(
+                    ErrorCode::Network,
+                    "webdav: 重定向次数过多",
+                ));
+            }
+            let cur_parsed = url::Url::parse(&current_url).map_err(|e| {
+                LekisError::new(ErrorCode::Network, format!("webdav: 非法当前 URL: {e}"))
+            })?;
+            let next_parsed = cur_parsed.join(location).map_err(|e| {
+                LekisError::new(
+                    ErrorCode::Network,
+                    format!("webdav: 非法重定向 Location: {e}"),
+                )
+            })?;
+            if !is_safe_same_origin_redirect(&cur_parsed, &next_parsed) {
+                return Err(LekisError::new(
+                    ErrorCode::Network,
+                    "webdav: 拒绝跨源或 HTTPS 降级重定向",
+                ));
+            }
+            current_url = next_parsed.to_string();
+        }
+        Err(LekisError::new(
+            ErrorCode::Network,
+            "webdav: 重定向次数过多",
+        ))
+    }
+
+    async fn send_once_with_auth<F>(&self, method: &str, url: &str, build: &F) -> Result<Response>
+    where
+        F: Fn(&str) -> RequestBuilder,
     {
         let sent_digest: Option<(DigestChallenge, u32)> = {
             let mut guard = self.digest.lock().await;
@@ -133,82 +225,88 @@ impl WebDavVfs {
                 (state.challenge.clone(), nc)
             })
         };
-        let rb = self.apply_auth(build(), sent_digest.as_ref(), method, url);
+        let sent_basic = sent_digest.is_none()
+            && self.has_credentials
+            && self.basic_allowed.load(Ordering::Relaxed);
+        let rb = self.apply_auth(build(url), sent_digest.as_ref(), method, url);
         let resp = rb.send().await.map_err(net_err)?;
 
         if resp.status() != StatusCode::UNAUTHORIZED || !self.has_credentials {
             return Ok(resp);
         }
-        // 首次 401 切 Digest，或 Digest nonce 轮换（stale=true / 新 nonce）时重置 nc=1 重试一次。
-        let Some(fresh) = resp
-            .headers()
-            .get("www-authenticate")
-            .and_then(|v| v.to_str().ok())
-            .and_then(parse_digest_challenge)
-        else {
-            return Ok(resp);
-        };
-        let sent_nonce = sent_digest.as_ref().map(|(ch, _)| ch.nonce.as_str());
-        let should_retry = match sent_nonce {
-            None => true,
-            Some(old_nonce) => fresh.stale || old_nonce != fresh.nonce,
-        };
-        if !should_retry {
-            return Ok(resp);
-        }
-        // 同锁原子轮换挑战并分配严格唯一的 `nc`：并发任务命中同一次 `stale=true` 时，
-        // 首位写入新 nonce 并使用 `nc=1`，其余任务顺延 `nc=2, 3, ...`，避免 RFC 7616 重放拒登。
-        let (retry_challenge, retry_nc, prev_state_for_rollback) = {
-            let mut guard = self.digest.lock().await;
-            match guard.as_mut() {
-                Some(state)
-                    if state.challenge.nonce == fresh.nonce
-                        && sent_nonce != Some(fresh.nonce.as_str()) =>
-                {
-                    let nc = state.next_nc;
-                    state.next_nc = state.next_nc.wrapping_add(1).max(1);
-                    (state.challenge.clone(), nc, None)
-                }
-                Some(state) if sent_nonce.is_some_and(|old| state.challenge.nonce != old) => {
-                    let nc = state.next_nc;
-                    state.next_nc = state.next_nc.wrapping_add(1).max(1);
-                    (state.challenge.clone(), nc, None)
-                }
-                _ => {
-                    let prev = guard.replace(DigestState {
-                        challenge: fresh.clone(),
-                        next_nc: 2,
-                    });
-                    (fresh.clone(), 1u32, Some(prev))
-                }
+        // 解析全部 `WWW-Authenticate` 头（含多行与逗号拼接的多挑战），优先 Digest（支持 SHA-256 / MD5）。
+        let challenges = parse_www_authenticate(resp.headers());
+        if let Some(fresh) = challenges.digest {
+            let sent_nonce = sent_digest.as_ref().map(|(ch, _)| ch.nonce.as_str());
+            let should_retry = match sent_nonce {
+                None => true,
+                Some(old_nonce) => fresh.stale || old_nonce != fresh.nonce,
+            };
+            if !should_retry {
+                return Ok(resp);
             }
-        };
-        tracing::debug!(
-            target: "vfs::webdav",
-            realm = %retry_challenge.realm,
-            stale = fresh.stale,
-            nc = retry_nc,
-            "服务器要求 Digest 认证或刷新 nonce，重试请求"
-        );
-        let retry_pair = (retry_challenge.clone(), retry_nc);
-        let rb = self.apply_auth(build(), Some(&retry_pair), method, url);
-        let resp = rb.send().await.map_err(net_err)?;
-        if resp.status() == StatusCode::UNAUTHORIZED {
-            // 若是本任务率先安装了新 nonce 但重试仍 401（如密码错误），且期间无其他任务推进，则回滚旧状态。
-            if let Some(prev) = prev_state_for_rollback {
+            // 同锁原子轮换挑战并分配严格唯一的 `nc`：并发任务命中同一次 `stale=true` 时，
+            // 首位写入新 nonce 并使用 `nc=1`，其余任务顺延 `nc=2, 3, ...`，避免 RFC 7616 重放拒登。
+            let (retry_challenge, retry_nc, prev_state_for_rollback) = {
                 let mut guard = self.digest.lock().await;
-                if guard
-                    .as_ref()
-                    .is_some_and(|s| s.challenge.nonce == retry_challenge.nonce && s.next_nc == 2)
-                {
-                    *guard = prev;
+                match guard.as_mut() {
+                    Some(state)
+                        if state.challenge.nonce == fresh.nonce
+                            && sent_nonce != Some(fresh.nonce.as_str()) =>
+                    {
+                        let nc = state.next_nc;
+                        state.next_nc = state.next_nc.wrapping_add(1).max(1);
+                        (state.challenge.clone(), nc, None)
+                    }
+                    Some(state) if sent_nonce.is_some_and(|old| state.challenge.nonce != old) => {
+                        let nc = state.next_nc;
+                        state.next_nc = state.next_nc.wrapping_add(1).max(1);
+                        (state.challenge.clone(), nc, None)
+                    }
+                    _ => {
+                        let prev = guard.replace(DigestState {
+                            challenge: fresh.clone(),
+                            next_nc: 2,
+                        });
+                        (fresh.clone(), 1u32, Some(prev))
+                    }
+                }
+            };
+            tracing::debug!(
+                target: "vfs::webdav",
+                realm = %retry_challenge.realm,
+                stale = fresh.stale,
+                nc = retry_nc,
+                "服务器要求 Digest 认证或刷新 nonce，重试请求"
+            );
+            let retry_pair = (retry_challenge.clone(), retry_nc);
+            let rb = self.apply_auth(build(url), Some(&retry_pair), method, url);
+            let resp = rb.send().await.map_err(net_err)?;
+            if resp.status() == StatusCode::UNAUTHORIZED {
+                // 若是本任务率先安装了新 nonce 但重试仍 401（如密码错误），且期间无其他任务推进，则回滚旧状态。
+                if let Some(prev) = prev_state_for_rollback {
+                    let mut guard = self.digest.lock().await;
+                    if guard.as_ref().is_some_and(|s| {
+                        s.challenge.nonce == retry_challenge.nonce && s.next_nc == 2
+                    }) {
+                        *guard = prev;
+                    }
                 }
             }
+            return Ok(resp);
         }
+
+        // 明文 HTTP 首次探测未抢发 Basic；仅在服务器明确要求 Basic（且未提供 Digest）时开启并重试。
+        if challenges.basic && !sent_basic && sent_digest.is_none() {
+            self.basic_allowed.store(true, Ordering::Relaxed);
+            let rb = self.apply_auth(build(url), None, method, url);
+            return rb.send().await.map_err(net_err);
+        }
+
         Ok(resp)
     }
 
-    /// 给请求补上认证头（Digest 优先，其次 Basic）。
+    /// 给请求补上认证头（Digest 优先，其次在允许时使用 Basic）。
     fn apply_auth(
         &self,
         rb: RequestBuilder,
@@ -229,7 +327,7 @@ impl WebDavVfs {
             );
             return rb.header(AUTHORIZATION, header);
         }
-        if self.has_credentials {
+        if self.has_credentials && self.basic_allowed.load(Ordering::Relaxed) {
             return rb.basic_auth(&self.user, Some(&self.password));
         }
         rb
@@ -244,13 +342,17 @@ impl WebDavVfs {
 
     /// 发一次 PROPFIND，返回解析后的条目（含自身条目，调用方自己筛）。
     async fn propfind(&self, path: &VfsPath, depth: u8) -> Result<Vec<DavEntry>> {
-        let url = self.url_for(path);
+        let url = if depth > 0 {
+            self.url_for_dir(path)
+        } else {
+            self.url_for(path)
+        };
         let method = extension_method("PROPFIND")?;
         let depth = depth.to_string();
         let resp = self
-            .send("PROPFIND", &url, || {
+            .send("PROPFIND", &url, |target_url| {
                 self.client
-                    .request(method.clone(), &url)
+                    .request(method.clone(), target_url)
                     .header("Depth", depth.clone())
                     .header("Content-Type", "application/xml; charset=utf-8")
                     .body(PROPFIND_BODY)
@@ -274,7 +376,7 @@ impl Vfs for WebDavVfs {
 
     fn capabilities(&self) -> VfsCapabilities {
         VfsCapabilities {
-            writable: true,
+            writable: !self.read_only.load(Ordering::Relaxed),
             watch: false,
             // 只有真的见过 getlastmodified 才敢说目录 mtime 可靠。
             reliable_dir_mtime: self.saw_mtime.load(Ordering::Relaxed),
@@ -333,9 +435,9 @@ impl Vfs for WebDavVfs {
         let method = Method::GET;
         let range_header = format!("bytes={}-{}", range.start, range.end - 1);
         let resp = self
-            .send("GET", &url, || {
+            .send("GET", &url, |target_url| {
                 self.client
-                    .request(method.clone(), &url)
+                    .request(method.clone(), target_url)
                     .header("Range", range_header.clone())
                     .header("Accept-Encoding", "identity")
             })
@@ -359,22 +461,23 @@ impl Vfs for WebDavVfs {
 
         let put = Method::PUT;
         let resp = self
-            .send("PUT", &tmp_url, || {
+            .send("PUT", &tmp_url, |target_url| {
                 self.client
-                    .request(put.clone(), &tmp_url)
+                    .request(put.clone(), target_url)
                     .header("Content-Type", "application/octet-stream")
                     .body(data.clone())
             })
             .await?;
         if !resp.status().is_success() {
+            self.mark_read_only_if_denied(resp.status());
             return Err(status_err(resp.status(), "PUT"));
         }
 
         let mv = extension_method("MOVE")?;
         let resp = self
-            .send("MOVE", &tmp_url, || {
+            .send("MOVE", &tmp_url, |target_url| {
                 self.client
-                    .request(mv.clone(), &tmp_url)
+                    .request(mv.clone(), target_url)
                     .header("Destination", target.clone())
                     .header("Overwrite", "T")
             })
@@ -382,11 +485,12 @@ impl Vfs for WebDavVfs {
         if resp.status().is_success() {
             return Ok(());
         }
+        self.mark_read_only_if_denied(resp.status());
         let err = status_err(resp.status(), "MOVE");
         // 尽力清理临时文件，失败也不覆盖原始错误。
         let cleanup = self
-            .send("DELETE", &tmp_url, || {
-                self.client.request(Method::DELETE, &tmp_url)
+            .send("DELETE", &tmp_url, |target_url| {
+                self.client.request(Method::DELETE, target_url)
             })
             .await;
         match cleanup {
@@ -406,13 +510,14 @@ impl Vfs for WebDavVfs {
         }
         let target = self.url_for(path);
         let resp = self
-            .send("DELETE", &target, || {
-                self.client.request(Method::DELETE, &target)
+            .send("DELETE", &target, |target_url| {
+                self.client.request(Method::DELETE, target_url)
             })
             .await?;
         if resp.status().is_success() || resp.status() == reqwest::StatusCode::NOT_FOUND {
             Ok(())
         } else {
+            self.mark_read_only_if_denied(resp.status());
             Err(status_err(resp.status(), "DELETE"))
         }
     }
@@ -427,27 +532,34 @@ impl Vfs for WebDavVfs {
             prefix = prefix.join(part);
             let url = self.url_for(&prefix);
             let resp = self
-                .send("MKCOL", &url, || self.client.request(mkcol.clone(), &url))
+                .send("MKCOL", &url, |target_url| {
+                    self.client.request(mkcol.clone(), target_url)
+                })
                 .await?;
             let status = resp.status();
             if status.is_success() {
                 continue;
             }
             // RFC 4918 中 MKCOL 返回 405 既可能是「目录已存在」，也可能是「只读服务禁止 MKCOL」；
-            // 仅在 stat(PROPFIND Depth: 0) 确认目录确实存在时放行，否则按 PermissionDenied 报错，
+            // 仅在 stat(PROPFIND Depth: 0) 确认目录确实存在时放行，否则按 PermissionDenied 报错并缓存只读状态，
             // 防止后续嵌套 MKCOL/PUT 撞上 409 Conflict 被误报成 InvalidArgument。
             if status == StatusCode::METHOD_NOT_ALLOWED {
                 match self.stat(&prefix).await {
                     Ok(meta) if meta.kind == EntryKind::Dir => continue,
-                    Ok(_) => return Err(status_err(status, "MKCOL")),
+                    Ok(_) => {
+                        self.mark_read_only_if_denied(status);
+                        return Err(status_err(status, "MKCOL"));
+                    }
                     Err(e)
                         if matches!(e.code, ErrorCode::NotFound | ErrorCode::PermissionDenied) =>
                     {
+                        self.mark_read_only_if_denied(status);
                         return Err(status_err(status, "MKCOL"));
                     }
                     Err(e) => return Err(e),
                 }
             }
+            self.mark_read_only_if_denied(status);
             return Err(status_err(status, "MKCOL"));
         }
         Ok(())
@@ -486,27 +598,58 @@ impl DavEntry {
     }
 }
 
+/// 一个 `<propstat>` 块内暂存的属性，待读取 `<status>` 确认 2xx 后才合入当前 `<response>`。
+#[derive(Default)]
+struct PendingPropstat {
+    is_dir: bool,
+    size: Option<u64>,
+    mtime_ms: Option<i64>,
+    status_ok: Option<bool>,
+}
+
 /// 解析 `multistatus` 状态机。
 #[derive(Default)]
 struct DavParser {
     entries: Vec<DavEntry>,
     current: Option<DavEntry>,
-    /// 正在收集文本的元素：`(本地名, 缓冲区)`。
-    capture: Option<(String, String)>,
+    propstat: Option<PendingPropstat>,
+    /// 当前 XML 标签路径（本地名小写），用于区分 `<response>/<href>` 与嵌套 `<owner>/<href>`。
+    stack: Vec<String>,
+    /// 正在收集文本的元素：`(本地名, 深度, 缓冲区)`。
+    capture: Option<(String, usize, String)>,
 }
 
 impl DavParser {
     /// 遇到开始标签。
     fn on_start(&mut self, name: &str, empty: bool) {
+        let parent_is_response = self.stack.last().is_some_and(|p| p == "response");
+        let parent_is_propstat = self.stack.last().is_some_and(|p| p == "propstat");
+        self.stack.push(name.to_string());
+        let depth = self.stack.len();
         match name {
-            "response" => self.current = Some(DavEntry::default()),
+            "response" => {
+                self.current = Some(DavEntry::default());
+                self.propstat = None;
+            }
+            "propstat" if self.current.is_some() => {
+                self.propstat = Some(PendingPropstat::default());
+            }
             "collection" => {
-                if let Some(cur) = self.current.as_mut() {
+                if let Some(ps) = self.propstat.as_mut() {
+                    ps.is_dir = true;
+                } else if let Some(cur) = self.current.as_mut() {
                     cur.is_dir = true;
                 }
             }
-            "href" | "getcontentlength" | "getlastmodified" => {
-                self.capture = Some((name.to_string(), String::new()));
+            // 仅捕获 `<response>` 直接子节点 `<href>`，忽略 `<owner><href>` 等嵌套引用。
+            "href" if parent_is_response => {
+                self.capture = Some((name.to_string(), depth, String::new()));
+            }
+            "status" if parent_is_propstat => {
+                self.capture = Some((name.to_string(), depth, String::new()));
+            }
+            "getcontentlength" | "getlastmodified" if self.propstat.is_some() => {
+                self.capture = Some((name.to_string(), depth, String::new()));
             }
             _ => {}
         }
@@ -518,26 +661,59 @@ impl DavParser {
 
     /// 遇到结束标签。
     fn on_end(&mut self, name: &str) {
-        if let Some((captured, text)) = self.capture.take() {
-            if captured == name {
-                if let Some(cur) = self.current.as_mut() {
-                    match name {
-                        "href" => cur.href = text.trim().to_string(),
-                        "getcontentlength" => {
-                            cur.size = text.trim().parse::<u64>().unwrap_or(0);
+        let depth = self.stack.len();
+        if let Some((captured, cap_depth, text)) = self.capture.take() {
+            if captured == name && cap_depth == depth {
+                let trimmed = text.trim();
+                match name {
+                    "href" => {
+                        if let Some(cur) = self.current.as_mut() {
+                            cur.href = trimmed.to_string();
                         }
-                        "getlastmodified" => {
-                            cur.mtime_ms = parse_http_date_ms(text.trim());
+                    }
+                    "status" => {
+                        if let Some(ps) = self.propstat.as_mut() {
+                            ps.status_ok = Some(parse_dav_status_ok(trimmed));
                         }
-                        _ => {}
+                    }
+                    "getcontentlength" => {
+                        if let Some(ps) = self.propstat.as_mut() {
+                            if let Ok(len) = trimmed.parse::<u64>() {
+                                ps.size = Some(len);
+                            }
+                        }
+                    }
+                    "getlastmodified" => {
+                        if let Some(ps) = self.propstat.as_mut() {
+                            let ms = parse_http_date_ms(trimmed);
+                            if ms != 0 {
+                                ps.mtime_ms = Some(ms);
+                            }
+                        }
+                    }
+                    _ => {}
+                }
+            } else {
+                // 不是我们关心的元素，放回去继续收集。
+                self.capture = Some((captured, cap_depth, text));
+            }
+        }
+        if name == "propstat" {
+            if let Some(ps) = self.propstat.take() {
+                if ps.status_ok.unwrap_or(true) {
+                    if let Some(cur) = self.current.as_mut() {
+                        cur.is_dir |= ps.is_dir;
+                        if let Some(size) = ps.size {
+                            cur.size = size;
+                        }
+                        if let Some(mtime_ms) = ps.mtime_ms {
+                            cur.mtime_ms = mtime_ms;
+                        }
                     }
                 }
-                return;
             }
-            // 不是我们关心的元素，放回去继续收集。
-            self.capture = Some((captured, text));
-        }
-        if name == "response" {
+        } else if name == "response" {
+            self.propstat = None;
             if let Some(cur) = self.current.take() {
                 // 多留两条（目录自己 + 1），让 list_dir 能发现超限而不是悄悄截断。
                 if !cur.href.is_empty() && self.entries.len() < MAX_ENTRIES + 2 {
@@ -545,14 +721,26 @@ impl DavParser {
                 }
             }
         }
+        if let Some(pos) = self.stack.iter().rposition(|tag| tag == name) {
+            self.stack.truncate(pos);
+        }
     }
 
     /// 遇到文本 / CDATA / 实体引用。
     fn on_text(&mut self, text: &str) {
-        if let Some((_, buf)) = self.capture.as_mut() {
+        if let Some((_, _, buf)) = self.capture.as_mut() {
             buf.push_str(text);
         }
     }
+}
+
+/// 判断 `<d:status>HTTP/1.1 200 OK</d:status>` 是否属于 2xx 成功状态。
+fn parse_dav_status_ok(status_line: &str) -> bool {
+    let code = status_line
+        .split_whitespace()
+        .nth(1)
+        .and_then(|s| s.parse::<u16>().ok());
+    code.is_some_and(|c| (200..300).contains(&c))
 }
 
 /// 解析 PROPFIND / multistatus 响应。**只看本地名**，前缀（`d:` / `D:` / `lp1:` / 无）一律忽略。
@@ -765,7 +953,159 @@ fn cnonce() -> String {
     format!("{:x}", md5::compute(nanos.to_le_bytes()))
 }
 
-/// 构造 `Authorization: Digest ...`。
+/// 判断重定向目标是否严格同源且不发生 `https -> http` 降级。
+fn is_safe_same_origin_redirect(from: &url::Url, to: &url::Url) -> bool {
+    if from.scheme().eq_ignore_ascii_case("https") && !to.scheme().eq_ignore_ascii_case("https") {
+        return false;
+    }
+    from.scheme().eq_ignore_ascii_case(to.scheme())
+        && from
+            .host_str()
+            .zip(to.host_str())
+            .is_some_and(|(a, b)| a.eq_ignore_ascii_case(b))
+        && from.port_or_known_default() == to.port_or_known_default()
+}
+
+/// 纯 Rust FIPS 180-4 SHA-256（十六进制小写），用于 RFC 7616 Digest `SHA-256` / `SHA-256-sess`。
+fn sha256_hex(input: &str) -> String {
+    const K: [u32; 64] = [
+        0x428a_2f98,
+        0x7137_4491,
+        0xb5c0_fbcf,
+        0xe9b5_dba5,
+        0x3956_c25b,
+        0x59f1_11f1,
+        0x923f_82a4,
+        0xab1c_5ed5,
+        0xd807_aa98,
+        0x1283_5b01,
+        0x2431_85be,
+        0x550c_7dc3,
+        0x72be_5d74,
+        0x80de_b1fe,
+        0x9bdc_06a7,
+        0xc19b_f174,
+        0xe49b_69c1,
+        0xefbe_4786,
+        0x0fc1_9dc6,
+        0x240c_a1cc,
+        0x2de9_2c6f,
+        0x4a74_84aa,
+        0x5cb0_a9dc,
+        0x76f9_88da,
+        0x983e_5152,
+        0xa831_c66d,
+        0xb003_27c8,
+        0xbf59_7fc7,
+        0xc6e0_0bf3,
+        0xd5a7_9147,
+        0x06ca_6351,
+        0x1429_2967,
+        0x27b7_0a85,
+        0x2e1b_2138,
+        0x4d2c_6dfc,
+        0x5338_0d13,
+        0x650a_7354,
+        0x766a_0abb,
+        0x81c2_c92e,
+        0x9272_2c85,
+        0xa2bf_e8a1,
+        0xa81a_664b,
+        0xc24b_8b70,
+        0xc76c_51a3,
+        0xd192_e819,
+        0xd699_0624,
+        0xf40e_3585,
+        0x106a_a070,
+        0x19a4_c116,
+        0x1e37_6c08,
+        0x2748_774c,
+        0x34b0_bcb5,
+        0x391c_0cb3,
+        0x4ed8_aa4a,
+        0x5b9c_ca4f,
+        0x682e_6ff3,
+        0x748f_82ee,
+        0x78a5_636f,
+        0x84c8_7814,
+        0x8cc7_0208,
+        0x90be_fffa,
+        0xa450_6ceb,
+        0xbef9_a3f7,
+        0xc671_78f2,
+    ];
+    let mut h: [u32; 8] = [
+        0x6a09_e667,
+        0xbb67_ae85,
+        0x3c6e_f372,
+        0xa54f_f53a,
+        0x510e_527f,
+        0x9b05_688c,
+        0x1f83_d9ab,
+        0x5be0_cd19,
+    ];
+    let data = input.as_bytes();
+    let bit_len = (data.len() as u64).wrapping_mul(8);
+    let mut padded = Vec::with_capacity((data.len() + 9 + 63) & !63);
+    padded.extend_from_slice(data);
+    padded.push(0x80);
+    while (padded.len() % 64) != 56 {
+        padded.push(0);
+    }
+    padded.extend_from_slice(&bit_len.to_be_bytes());
+
+    for block in padded.chunks_exact(64) {
+        let mut w = [0u32; 64];
+        for (i, word) in block.chunks_exact(4).enumerate() {
+            w[i] = u32::from_be_bytes([word[0], word[1], word[2], word[3]]);
+        }
+        for i in 16..64 {
+            let s0 = w[i - 15].rotate_right(7) ^ w[i - 15].rotate_right(18) ^ (w[i - 15] >> 3);
+            let s1 = w[i - 2].rotate_right(17) ^ w[i - 2].rotate_right(19) ^ (w[i - 2] >> 10);
+            w[i] = w[i - 16]
+                .wrapping_add(s0)
+                .wrapping_add(w[i - 7])
+                .wrapping_add(s1);
+        }
+        let [mut a, mut b, mut c, mut d, mut e, mut f, mut g, mut hh] = h;
+        for i in 0..64 {
+            let s1 = e.rotate_right(6) ^ e.rotate_right(11) ^ e.rotate_right(25);
+            let ch = (e & f) ^ ((!e) & g);
+            let temp1 = hh
+                .wrapping_add(s1)
+                .wrapping_add(ch)
+                .wrapping_add(K[i])
+                .wrapping_add(w[i]);
+            let s0 = a.rotate_right(2) ^ a.rotate_right(13) ^ a.rotate_right(22);
+            let maj = (a & b) ^ (a & c) ^ (b & c);
+            let temp2 = s0.wrapping_add(maj);
+            hh = g;
+            g = f;
+            f = e;
+            e = d.wrapping_add(temp1);
+            d = c;
+            c = b;
+            b = a;
+            a = temp1.wrapping_add(temp2);
+        }
+        h[0] = h[0].wrapping_add(a);
+        h[1] = h[1].wrapping_add(b);
+        h[2] = h[2].wrapping_add(c);
+        h[3] = h[3].wrapping_add(d);
+        h[4] = h[4].wrapping_add(e);
+        h[5] = h[5].wrapping_add(f);
+        h[6] = h[6].wrapping_add(g);
+        h[7] = h[7].wrapping_add(hh);
+    }
+    let mut out = String::with_capacity(64);
+    for word in h {
+        use std::fmt::Write;
+        let _ = write!(&mut out, "{word:08x}");
+    }
+    out
+}
+
+/// 构造 `Authorization: Digest ...`（支持 `MD5` / `MD5-sess` / `SHA-256` / `SHA-256-sess`）。
 fn digest_authorization(
     user: &str,
     password: &str,
@@ -775,27 +1115,37 @@ fn digest_authorization(
     nc: u32,
     cnonce: &str,
 ) -> String {
-    let hex_md5 = |input: &str| format!("{:x}", md5::compute(input.as_bytes()));
     let algorithm = challenge
         .algorithm
         .clone()
         .unwrap_or_else(|| "MD5".to_string());
-    let mut ha1 = hex_md5(&format!("{user}:{}:{password}", challenge.realm));
-    if algorithm.eq_ignore_ascii_case("MD5-sess") {
-        ha1 = hex_md5(&format!("{ha1}:{}:{cnonce}", challenge.nonce));
+    let use_sha256 =
+        algorithm.eq_ignore_ascii_case("SHA-256") || algorithm.eq_ignore_ascii_case("SHA-256-sess");
+    let is_sess = algorithm.eq_ignore_ascii_case("MD5-sess")
+        || algorithm.eq_ignore_ascii_case("SHA-256-sess");
+    let hash_hex = |input: &str| {
+        if use_sha256 {
+            sha256_hex(input)
+        } else {
+            format!("{:x}", md5::compute(input.as_bytes()))
+        }
+    };
+    let mut ha1 = hash_hex(&format!("{user}:{}:{password}", challenge.realm));
+    if is_sess {
+        ha1 = hash_hex(&format!("{ha1}:{}:{cnonce}", challenge.nonce));
     }
-    let ha2 = hex_md5(&format!("{method}:{uri}"));
+    let ha2 = hash_hex(&format!("{method}:{uri}"));
     let qop = challenge
         .qop
         .as_deref()
         .and_then(|set| set.split(',').map(str::trim).find(|q| *q == "auth"));
     let nc_hex = format!("{nc:08x}");
     let response = match qop {
-        Some(_) => hex_md5(&format!(
+        Some(_) => hash_hex(&format!(
             "{ha1}:{}:{nc_hex}:{cnonce}:auth:{ha2}",
             challenge.nonce
         )),
-        None => hex_md5(&format!("{ha1}:{}:{ha2}", challenge.nonce)),
+        None => hash_hex(&format!("{ha1}:{}:{ha2}", challenge.nonce)),
     };
     let mut header = format!(
         "Digest username=\"{user}\", realm=\"{}\", nonce=\"{}\", uri=\"{uri}\", \
@@ -809,6 +1159,123 @@ fn digest_authorization(
         header.push_str(&format!(", opaque=\"{opaque}\""));
     }
     header
+}
+
+/// 从一个或多个 `WWW-Authenticate` 头里解析出的可用认证方式。
+#[derive(Debug, Default)]
+struct WwwAuthenticate {
+    digest: Option<DigestChallenge>,
+    basic: bool,
+}
+
+/// Digest 算法优先级：数值越大越优先，`None` 表示不支持（跳过）。
+fn digest_algorithm_priority(algorithm: Option<&str>) -> Option<u8> {
+    match algorithm.map(str::trim) {
+        None | Some("") => Some(1),
+        Some(a) if a.eq_ignore_ascii_case("MD5") => Some(1),
+        Some(a) if a.eq_ignore_ascii_case("MD5-sess") => Some(2),
+        Some(a) if a.eq_ignore_ascii_case("SHA-256") => Some(3),
+        Some(a) if a.eq_ignore_ascii_case("SHA-256-sess") => Some(4),
+        Some(_) => None,
+    }
+}
+
+/// 把单个 `WWW-Authenticate` 头按 RFC 7235 拆成多段独立挑战（兼容逗号拼接的 `Basic ..., Digest ...`）。
+fn split_www_authenticate_challenges(raw: &str) -> Vec<&str> {
+    let bytes = raw.as_bytes();
+    let mut starts = vec![0usize];
+    let mut in_quotes = false;
+    let mut escaped = false;
+    let mut i = 0usize;
+    while i < bytes.len() {
+        let b = bytes[i];
+        if in_quotes {
+            if escaped {
+                escaped = false;
+            } else if b == b'\\' {
+                escaped = true;
+            } else if b == b'"' {
+                in_quotes = false;
+            }
+            i += 1;
+            continue;
+        }
+        if b == b'"' {
+            in_quotes = true;
+            i += 1;
+            continue;
+        }
+        if b == b',' {
+            // 逗号后若是 `<scheme> <whitespace>`（后面没有 `=`），说明开启了新挑战而非新参数。
+            let mut j = i + 1;
+            while j < bytes.len() && bytes[j].is_ascii_whitespace() {
+                j += 1;
+            }
+            let tok_start = j;
+            while j < bytes.len()
+                && !bytes[j].is_ascii_whitespace()
+                && bytes[j] != b'='
+                && bytes[j] != b','
+            {
+                j += 1;
+            }
+            if j > tok_start && j < bytes.len() && bytes[j].is_ascii_whitespace() {
+                starts.push(tok_start);
+                i = j;
+                continue;
+            }
+        }
+        i += 1;
+    }
+    let mut out = Vec::with_capacity(starts.len());
+    for idx in 0..starts.len() {
+        let s = starts[idx];
+        let e = if idx + 1 < starts.len() {
+            let mut end = starts[idx + 1];
+            while end > s && (bytes[end - 1].is_ascii_whitespace() || bytes[end - 1] == b',') {
+                end -= 1;
+            }
+            end
+        } else {
+            raw.len()
+        };
+        let slice = raw[s..e].trim();
+        if !slice.is_empty() {
+            out.push(slice);
+        }
+    }
+    out
+}
+
+fn parse_www_authenticate(headers: &reqwest::header::HeaderMap) -> WwwAuthenticate {
+    let mut result = WwwAuthenticate::default();
+    let mut best_priority = 0u8;
+    for header in headers.get_all("www-authenticate") {
+        let Ok(raw) = header.to_str() else {
+            continue;
+        };
+        for chunk in split_www_authenticate_challenges(raw) {
+            if chunk
+                .as_bytes()
+                .get(..5)
+                .is_some_and(|p| p.eq_ignore_ascii_case(b"basic"))
+                && chunk
+                    .as_bytes()
+                    .get(5)
+                    .is_none_or(|b| b.is_ascii_whitespace())
+            {
+                result.basic = true;
+            } else if let Some(ch) = parse_digest_challenge(chunk) {
+                if let Some(prio) = digest_algorithm_priority(ch.algorithm.as_deref()) {
+                    if prio > best_priority {
+                        best_priority = prio;
+                        result.digest = Some(ch);
+                    }
+                }
+            }
+        }
+    }
+    result
 }
 
 /// 解析 `WWW-Authenticate: Digest realm="..", nonce="..", qop="auth", ...`。
@@ -1265,8 +1732,8 @@ mod tests {
             next_nc: 9,
         });
         let resp = vfs
-            .send("GET", &format!("http://{addr}/dav/a.flac"), || {
-                vfs.client.get(format!("http://{addr}/dav/a.flac"))
+            .send("GET", &format!("http://{addr}/dav/a.flac"), |u| {
+                vfs.client.get(u)
             })
             .await
             .unwrap();
@@ -1428,10 +1895,7 @@ mod tests {
             let vfs = vfs.clone();
             let url = format!("http://{addr}/dav/t{i}.flac");
             handles.push(tokio::spawn(async move {
-                let resp = vfs
-                    .send("GET", &url, || vfs.client.get(&url))
-                    .await
-                    .unwrap();
+                let resp = vfs.send("GET", &url, |u| vfs.client.get(u)).await.unwrap();
                 assert_eq!(resp.status(), StatusCode::OK);
             }));
         }
@@ -1455,5 +1919,153 @@ mod tests {
                 .map(str::to_string)
                 .collect()
         );
+    }
+
+    #[test]
+    fn sha256_matches_nist_vectors_and_multi_challenge_www_authenticate() {
+        assert_eq!(
+            sha256_hex(""),
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        );
+        assert_eq!(
+            sha256_hex("abc"),
+            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        );
+
+        let mut headers = reqwest::header::HeaderMap::new();
+        headers.append(
+            "www-authenticate",
+            reqwest::header::HeaderValue::from_static(
+                r#"Basic realm="NAS", Digest realm="NAS", nonce="n1", algorithm=MD5, qop="auth""#,
+            ),
+        );
+        headers.append(
+            "www-authenticate",
+            reqwest::header::HeaderValue::from_static(
+                r#"Digest realm="NAS", nonce="n2", algorithm=SHA-256, qop="auth""#,
+            ),
+        );
+        let parsed = parse_www_authenticate(&headers);
+        assert!(parsed.basic);
+        let digest = parsed.digest.expect("digest challenge");
+        assert_eq!(digest.nonce, "n2");
+        assert_eq!(digest.algorithm.as_deref(), Some("SHA-256"));
+        let auth = digest_authorization("alice", "pw", &digest, "PROPFIND", "/dav/", 1, "cn1");
+        assert!(auth.contains("algorithm=SHA-256"));
+        // SHA-256 digest response is 64 hex chars (not 32-char MD5).
+        let resp_hex = auth
+            .split("response=\"")
+            .nth(1)
+            .and_then(|s| s.split('"').next())
+            .unwrap();
+        assert_eq!(resp_hex.len(), 64);
+    }
+
+    #[test]
+    fn dav_parser_ignores_trailing_404_propstat_and_nested_href() {
+        let xml = r#"<?xml version="1.0" encoding="utf-8"?>
+<d:multistatus xmlns:d="DAV:">
+  <d:response>
+    <d:href>/dav/song.flac</d:href>
+    <d:propstat>
+      <d:prop>
+        <d:getcontentlength>987654</d:getcontentlength>
+        <d:getlastmodified>Mon, 01 Jan 2024 00:00:00 GMT</d:getlastmodified>
+        <d:resourcetype/>
+      </d:prop>
+      <d:status>HTTP/1.1 200 OK</d:status>
+    </d:propstat>
+    <d:propstat>
+      <d:prop>
+        <d:getcontentlength/>
+        <d:getlastmodified/>
+        <d:owner><d:href>/users/admin</d:href></d:owner>
+      </d:prop>
+      <d:status>HTTP/1.1 404 Not Found</d:status>
+    </d:propstat>
+  </d:response>
+</d:multistatus>"#;
+        let entries = parse_propfind(xml).unwrap();
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0].href, "/dav/song.flac");
+        assert_eq!(entries[0].size, 987654);
+        assert!(entries[0].mtime_ms > 0);
+    }
+
+    #[tokio::test]
+    async fn webdav_blocks_cross_origin_redirect_and_avoids_preemptive_basic_over_http() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        use tokio::net::TcpListener;
+
+        // 1) Over http:// against Digest server, initial request must NOT send Basic auth.
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            let mut saw_requests = Vec::new();
+            for i in 0..2 {
+                let (mut stream, _) = listener.accept().await.unwrap();
+                let mut buf = [0u8; 4096];
+                let n = stream.read(&mut buf).await.unwrap();
+                let req = String::from_utf8_lossy(&buf[..n]).to_string();
+                saw_requests.push(req);
+                let resp = if i == 0 {
+                    "HTTP/1.1 401 Unauthorized\r\nWWW-Authenticate: Digest realm=\"NAS\", nonce=\"abc\", algorithm=SHA-256, qop=\"auth\"\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                } else {
+                    "HTTP/1.1 302 Found\r\nLocation: http://evil.example.com/steal\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                };
+                stream.write_all(resp.as_bytes()).await.unwrap();
+            }
+            saw_requests
+        });
+
+        let vfs = WebDavVfs::new(&format!("http://alice:secret@{addr}/dav"), None).unwrap();
+        let err = vfs
+            .read_range(&VfsPath::parse("track.flac").unwrap(), 0..16)
+            .await
+            .unwrap_err();
+        assert_eq!(err.code, ErrorCode::Network);
+        let reqs = server.await.unwrap();
+        assert!(
+            !reqs[0]
+                .to_ascii_lowercase()
+                .contains("authorization: basic"),
+            "must not send preemptive Basic credentials over http://"
+        );
+        assert!(
+            reqs[1]
+                .to_ascii_lowercase()
+                .contains("authorization: digest"),
+            "retry request must carry Digest header: {}",
+            reqs[1]
+        );
+    }
+
+    #[tokio::test]
+    async fn webdav_caches_read_only_capability_after_403_mkcol() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        use tokio::net::TcpListener;
+
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            let (mut stream, _) = listener.accept().await.unwrap();
+            let mut buf = [0u8; 4096];
+            let _ = stream.read(&mut buf).await.unwrap();
+            let resp = "HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+            stream.write_all(resp.as_bytes()).await.unwrap();
+        });
+
+        let vfs = WebDavVfs::new(&format!("http://{addr}/dav"), None).unwrap();
+        assert!(vfs.capabilities().writable);
+        let err = vfs
+            .create_dir_all(&VfsPath::parse(".lekis/index").unwrap())
+            .await
+            .unwrap_err();
+        assert_eq!(err.code, ErrorCode::PermissionDenied);
+        assert!(
+            !vfs.capabilities().writable,
+            "read-only WebDAV must cache writable=false after 403 MKCOL"
+        );
+        server.await.unwrap();
     }
 }

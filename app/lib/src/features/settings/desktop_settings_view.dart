@@ -34,6 +34,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../l10n/app_l10n.dart';
 import '../../shell/app_shell.dart';
 import '../../shell/nav_icon.dart' show lekisNavForeground;
+import '../../shell/navigation_state.dart';
 import '../../theme/theme.dart';
 import '../downloads/downloads_providers.dart';
 import '../enrich/enrich_providers.dart';
@@ -84,15 +85,43 @@ class DesktopSettingsView extends ConsumerStatefulWidget {
 class _DesktopSettingsViewState extends ConsumerState<DesktopSettingsView> {
   final _search = TextEditingController();
   final _searchFocus = FocusNode(debugLabel: 'settings.search');
+  late final TabSubBackRegistry _subBackRegistry;
+  late final TabSubBackHandler _subBackHandler;
   bool _showingDetail = false;
+  bool _isSinglePane = false;
 
   String get _query => _search.text.trim().toLowerCase();
+
+  void _setShowingDetail(bool showing) {
+    if (_showingDetail == showing) return;
+    setState(() => _showingDetail = showing);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _subBackRegistry.notifyChanged();
+    });
+  }
 
   @override
   void initState() {
     super.initState();
     _search.addListener(_onQueryChanged);
     HardwareKeyboard.instance.addHandler(_onKey);
+    _subBackRegistry = ref.read(tabSubBackProvider);
+    _subBackHandler = TabSubBackHandler(
+      canPop: () => _isSinglePane && _showingDetail,
+      pop: () {
+        if (!_isSinglePane || !_showingDetail) return false;
+        _setShowingDetail(false);
+        return true;
+      },
+      popToRoot: () {
+        if (_showingDetail) _setShowingDetail(false);
+      },
+    );
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        _subBackRegistry.register(LekisDestination.settings, _subBackHandler);
+      }
+    });
   }
 
   @override
@@ -100,11 +129,15 @@ class _DesktopSettingsViewState extends ConsumerState<DesktopSettingsView> {
     super.didUpdateWidget(oldWidget);
     if (widget.target != null && widget.target != oldWidget.target) {
       _showingDetail = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _subBackRegistry.notifyChanged();
+      });
     }
   }
 
   @override
   void dispose() {
+    _subBackRegistry.unregister(LekisDestination.settings, _subBackHandler);
     HardwareKeyboard.instance.removeHandler(_onKey);
     _search.dispose();
     _searchFocus.dispose();
@@ -140,7 +173,7 @@ class _DesktopSettingsViewState extends ConsumerState<DesktopSettingsView> {
     }
 
     if (_showingDetail) {
-      setState(() => _showingDetail = false);
+      _setShowingDetail(false);
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) focusSearch();
       });
@@ -158,7 +191,14 @@ class _DesktopSettingsViewState extends ConsumerState<DesktopSettingsView> {
       child: LayoutBuilder(
         builder: (context, constraints) {
           final width = constraints.maxWidth;
-          if (width < _kSinglePaneBreakpoint) {
+          final singlePane = width < _kSinglePaneBreakpoint;
+          if (_isSinglePane != singlePane) {
+            _isSinglePane = singlePane;
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (mounted) _subBackRegistry.notifyChanged();
+            });
+          }
+          if (singlePane) {
             return _showingDetail
                 ? _detail(context, showBackButton: true)
                 : _nav(context, singlePane: true);
@@ -205,7 +245,7 @@ class _DesktopSettingsViewState extends ConsumerState<DesktopSettingsView> {
           item: item,
           onTap: () {
             if (singlePane && !item.inPlugins) {
-              setState(() => _showingDetail = true);
+              _setShowingDetail(true);
             }
             widget.onSearchSelected(item);
           },
@@ -215,7 +255,7 @@ class _DesktopSettingsViewState extends ConsumerState<DesktopSettingsView> {
         ? null
         : () {
             if (singlePane && !results.first.inPlugins) {
-              setState(() => _showingDetail = true);
+              _setShowingDetail(true);
             }
             widget.onSearchSelected(results.first);
           };
@@ -255,7 +295,7 @@ class _DesktopSettingsViewState extends ConsumerState<DesktopSettingsView> {
                   ? Badge.count(count: pending)
                   : null,
               onTap: () {
-                if (singlePane) setState(() => _showingDetail = true);
+                if (singlePane) _setShowingDetail(true);
                 widget.onSelected(c);
               },
             ),
@@ -313,8 +353,14 @@ class _DesktopSettingsViewState extends ConsumerState<DesktopSettingsView> {
               style: theme.textTheme.bodyMedium,
               decoration: InputDecoration(
                 isDense: true,
+                filled: true,
+                fillColor: colors.surfaceElevated,
                 hintText: context.l10n.searchSettingsHint,
-                prefixIcon: const Icon(Icons.search_rounded, size: 18),
+                prefixIcon: Icon(
+                  Icons.search_rounded,
+                  size: 18,
+                  color: colors.onSurfaceVariant,
+                ),
                 suffixIcon: _search.text.isEmpty
                     ? null
                     : IconButton(
@@ -324,15 +370,17 @@ class _DesktopSettingsViewState extends ConsumerState<DesktopSettingsView> {
                         icon: const Icon(Icons.close_rounded),
                       ),
                 border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(LekisRadius.xs),
+                  borderRadius: BorderRadius.circular(LekisRadius.sm),
                   borderSide: BorderSide.none,
                 ),
                 enabledBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(LekisRadius.xs),
-                  borderSide: BorderSide(color: colors.outline),
+                  borderRadius: BorderRadius.circular(LekisRadius.sm),
+                  borderSide: BorderSide(
+                    color: colors.outline.withValues(alpha: 0.8),
+                  ),
                 ),
                 focusedBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(LekisRadius.xs),
+                  borderRadius: BorderRadius.circular(LekisRadius.sm),
                   borderSide: BorderSide(color: colors.accent, width: 1.5),
                 ),
               ),
@@ -341,10 +389,22 @@ class _DesktopSettingsViewState extends ConsumerState<DesktopSettingsView> {
           Expanded(
             child: groups.isEmpty
                 ? Padding(
-                    padding: const EdgeInsets.all(LekisSpacing.md),
-                    child: Text(
-                      SettingsStrings.searchEmpty,
-                      style: type.secondary,
+                    padding: const EdgeInsets.all(LekisSpacing.lg),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Icon(
+                          Icons.search_off_rounded,
+                          size: 22,
+                          color: colors.onSurfaceVariant.withValues(alpha: 0.7),
+                        ),
+                        const SizedBox(height: LekisSpacing.xs),
+                        Text(
+                          SettingsStrings.searchEmpty,
+                          style: type.secondary,
+                        ),
+                      ],
                     ),
                   )
                 : FocusTraversalGroup(
@@ -381,9 +441,7 @@ class _DesktopSettingsViewState extends ConsumerState<DesktopSettingsView> {
             child: Row(
               children: [
                 if (showBackButton) ...[
-                  BackButton(
-                    onPressed: () => setState(() => _showingDetail = false),
-                  ),
+                  BackButton(onPressed: () => _setShowingDetail(false)),
                   const SizedBox(width: LekisSpacing.xs),
                 ],
                 Expanded(
@@ -464,53 +522,65 @@ class _NavItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final colors = context.lekisColors;
     final type = LekisDesktopText.of(context);
-    final radius = BorderRadius.circular(LekisRadius.xs);
-    Widget item = Material(
-      color: selected
-          ? theme.colorScheme.onSurface.withValues(alpha: 0.07)
-          : Colors.transparent,
-      borderRadius: radius,
-      child: InkWell(
+    final radius = BorderRadius.circular(LekisRadius.sm);
+    final selectedBg = Color.alphaBlend(
+      colors.accentSoft.withValues(alpha: 0.42),
+      colors.surfaceElevated,
+    );
+    Widget item = Padding(
+      padding: const EdgeInsets.symmetric(vertical: 1.5),
+      child: Material(
+        color: selected ? selectedBg : Colors.transparent,
         borderRadius: radius,
-        onTap: onTap,
-        child: SizedBox(
-          height: LekisSpacing.xxl + LekisSpacing.sm,
-          child: Row(
-            children: [
-              AnimatedContainer(
-                duration: LekisMotion.fast,
-                width: 3,
-                height: selected ? LekisSpacing.lg : 0,
-                decoration: BoxDecoration(
-                  color: colors.accent,
-                  borderRadius: BorderRadius.circular(LekisRadius.pill),
-                ),
+        child: InkWell(
+          borderRadius: radius,
+          hoverColor: colors.accentSoft.withValues(alpha: 0.30),
+          focusColor: colors.accentSoft.withValues(alpha: 0.40),
+          onTap: onTap,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(
+              minHeight: LekisSpacing.xxl + LekisSpacing.sm,
+            ),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: LekisSpacing.xs),
+              child: Row(
+                children: [
+                  AnimatedContainer(
+                    duration: LekisMotion.fast,
+                    curve: Curves.easeOutCubic,
+                    width: 3,
+                    height: selected ? LekisSpacing.lg : 0,
+                    decoration: BoxDecoration(
+                      color: colors.accent,
+                      borderRadius: BorderRadius.circular(LekisRadius.pill),
+                    ),
+                  ),
+                  const SizedBox(width: LekisSpacing.sm + 1),
+                  Icon(
+                    icon,
+                    size: LekisSpacing.lg + LekisSpacing.xxs,
+                    color: selected
+                        ? lekisNavForeground(context)
+                        : colors.onSurfaceVariant,
+                  ),
+                  const SizedBox(width: LekisSpacing.md),
+                  Expanded(
+                    child: Text(
+                      title,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: selected ? type.itemSelected : type.item,
+                    ),
+                  ),
+                  if (trailing != null) ...[
+                    trailing!,
+                    const SizedBox(width: LekisSpacing.sm),
+                  ],
+                ],
               ),
-              const SizedBox(width: LekisSpacing.sm + 1),
-              Icon(
-                icon,
-                size: LekisSpacing.lg + LekisSpacing.xxs,
-                color: selected
-                    ? lekisNavForeground(context)
-                    : colors.onSurfaceVariant,
-              ),
-              const SizedBox(width: LekisSpacing.md),
-              Expanded(
-                child: Text(
-                  title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: selected ? type.itemSelected : type.item,
-                ),
-              ),
-              if (trailing != null) ...[
-                trailing!,
-                const SizedBox(width: LekisSpacing.sm),
-              ],
-            ],
+            ),
           ),
         ),
       ),

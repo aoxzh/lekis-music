@@ -620,6 +620,8 @@ class _SourceFormState extends ConsumerState<SourceForm> {
           _path.text = picked;
         }
       });
+    } catch (e) {
+      if (mounted) setState(() => _error = describeCoreError(e));
     } finally {
       base.forgetSecret();
     }
@@ -656,6 +658,8 @@ class _SourceFormState extends ConsumerState<SourceForm> {
         _includeFiles = picked.files;
         _scanMode = SourceScanMode.selected;
       });
+    } catch (e) {
+      if (mounted) setState(() => _error = describeCoreError(e));
     } finally {
       base.forgetSecret();
     }

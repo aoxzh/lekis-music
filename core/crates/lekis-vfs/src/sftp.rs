@@ -234,8 +234,16 @@ impl SftpVfs {
     where
         F: for<'a> FnMut(&'a SftpSession) -> futures_util::future::BoxFuture<'a, Result<T>>,
     {
+        const SFTP_OP_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(45);
         let conn = self.get_or_open().await?;
-        match f(&conn.sftp).await {
+        let first_res = match tokio::time::timeout(SFTP_OP_TIMEOUT, f(&conn.sftp)).await {
+            Ok(res) => res,
+            Err(_) => Err(LekisError::new(
+                ErrorCode::Network,
+                format!("SFTP 操作超时（{}:{}）", self.target.host, self.target.port),
+            )),
+        };
+        match first_res {
             Ok(val) => Ok(val),
             Err(err) if is_sftp_transport_error(&err) => {
                 tracing::debug!(
@@ -251,7 +259,17 @@ impl SftpVfs {
                     return Err(err);
                 }
                 let fresh = self.get_or_open().await?;
-                match f(&fresh.sftp).await {
+                let retry_res = match tokio::time::timeout(SFTP_OP_TIMEOUT, f(&fresh.sftp)).await {
+                    Ok(res) => res,
+                    Err(_) => Err(LekisError::new(
+                        ErrorCode::Network,
+                        format!(
+                            "SFTP 重试操作超时（{}:{}）",
+                            self.target.host, self.target.port
+                        ),
+                    )),
+                };
+                match retry_res {
                     Ok(val) => Ok(val),
                     Err(retry_err) => {
                         if is_sftp_transport_error(&retry_err) {
@@ -267,13 +285,33 @@ impl SftpVfs {
 
     /// 建立 SSH 会话 + SFTP 子系统。
     async fn open_session(&self) -> Result<SftpConn> {
+        const SFTP_CONNECT_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(20);
+        tokio::time::timeout(SFTP_CONNECT_TIMEOUT, self.open_session_inner())
+            .await
+            .map_err(|_| {
+                LekisError::new(
+                    ErrorCode::Network,
+                    format!(
+                        "连接 SFTP 服务器超时（{}:{}）",
+                        self.target.host, self.target.port
+                    ),
+                )
+            })?
+    }
+
+    async fn open_session_inner(&self) -> Result<SftpConn> {
         tracing::debug!(
             target: "vfs::sftp",
             host = %self.target.host,
             port = self.target.port,
             "建立 SFTP 会话"
         );
-        let config = Arc::new(russh::client::Config::default());
+        let config = Arc::new(russh::client::Config {
+            inactivity_timeout: Some(std::time::Duration::from_secs(90)),
+            keepalive_interval: Some(std::time::Duration::from_secs(15)),
+            keepalive_max: 3,
+            ..Default::default()
+        });
         let verifier = HostKeyVerifier {
             host: self.target.host.clone(),
             port: self.target.port,
@@ -596,26 +634,30 @@ impl Vfs for SftpVfs {
             let range = range.clone();
             Box::pin(async move {
                 let mut file = sftp.open(remote).await.map_err(sftp_err)?;
-                file.seek(std::io::SeekFrom::Start(range.start))
-                    .await
-                    .map_err(sftp_io_err)?;
-                let mut out: Vec<u8> = Vec::new();
-                let mut scratch = vec![0u8; READ_CHUNK];
-                let mut remaining = want;
-                while remaining > 0 {
-                    let take =
-                        usize::try_from(remaining.min(READ_CHUNK as u64)).unwrap_or(READ_CHUNK);
-                    let read = file.read(&mut scratch[..take]).await.map_err(sftp_io_err)?;
-                    if read == 0 {
-                        // EOF：文件比 range 短，按实际长度返回（和本地实现一致）。
-                        break;
+                let read_result: Result<Bytes> = async {
+                    file.seek(std::io::SeekFrom::Start(range.start))
+                        .await
+                        .map_err(sftp_io_err)?;
+                    let mut out: Vec<u8> = Vec::new();
+                    let mut scratch = vec![0u8; READ_CHUNK];
+                    let mut remaining = want;
+                    while remaining > 0 {
+                        let take =
+                            usize::try_from(remaining.min(READ_CHUNK as u64)).unwrap_or(READ_CHUNK);
+                        let read = file.read(&mut scratch[..take]).await.map_err(sftp_io_err)?;
+                        if read == 0 {
+                            // EOF：文件比 range 短，按实际长度返回（和本地实现一致）。
+                            break;
+                        }
+                        out.extend_from_slice(&scratch[..read]);
+                        remaining -= read as u64;
                     }
-                    out.extend_from_slice(&scratch[..read]);
-                    remaining -= read as u64;
+                    Ok(Bytes::from(out))
                 }
-                // 关掉句柄，避免服务器端句柄泄漏；已经读到数据了，关闭失败不算错误。
+                .await;
+                // 无论成功或中途报错都主动关掉句柄，避免服务器端句柄泄漏。
                 let _ = file.close().await;
-                Ok(Bytes::from(out))
+                read_result
             })
         })
         .await
@@ -630,7 +672,7 @@ impl Vfs for SftpVfs {
             let tmp = tmp.clone();
             let data = data.clone();
             Box::pin(async move {
-                {
+                let write_res: Result<()> = async {
                     let mut file = sftp
                         .open_with_flags(
                             tmp.clone(),
@@ -638,20 +680,41 @@ impl Vfs for SftpVfs {
                         )
                         .await
                         .map_err(sftp_err)?;
-                    file.write_all(&data).await.map_err(sftp_io_err)?;
+                    if let Err(e) = file.write_all(&data).await {
+                        let _ = file.close().await;
+                        return Err(sftp_io_err(e));
+                    }
                     // 支持 fsync 扩展的服务器会真的刷盘，不支持的直接返回 Ok。
-                    file.sync_all().await.map_err(sftp_err)?;
+                    if let Err(e) = file.sync_all().await {
+                        let _ = file.close().await;
+                        return Err(sftp_err(e));
+                    }
                     file.close().await.map_err(sftp_io_err)?;
+                    Ok(())
                 }
-                // SFTP v3 的 RENAME 不保证覆盖已存在目标：失败时先删目标再试一次。
+                .await;
+                if let Err(e) = write_res {
+                    let _ = sftp.remove_file(tmp.clone()).await;
+                    return Err(e);
+                }
+                // SFTP v3 的 RENAME 不保证覆盖已存在目标：仅在非权限错误时先删目标再试一次。
                 match sftp.rename(tmp.clone(), remote.clone()).await {
                     Ok(()) => Ok(()),
                     Err(first) => {
+                        let first_mapped = sftp_err(first);
+                        if first_mapped.code == ErrorCode::PermissionDenied {
+                            let _ = sftp.remove_file(tmp.clone()).await;
+                            return Err(first_mapped);
+                        }
                         // 目标可能不存在，删除失败无所谓。
                         let _ = sftp.remove_file(remote.clone()).await;
-                        sftp.rename(tmp.clone(), remote.clone())
-                            .await
-                            .map_err(|_| sftp_err(first))
+                        match sftp.rename(tmp.clone(), remote.clone()).await {
+                            Ok(()) => Ok(()),
+                            Err(_) => {
+                                let _ = sftp.remove_file(tmp.clone()).await;
+                                Err(first_mapped)
+                            }
+                        }
                     }
                 }
             })
@@ -666,7 +729,19 @@ impl Vfs for SftpVfs {
         let remote = self.remote_path(path);
         self.with_session(false, move |sftp| {
             let remote = remote.clone();
-            Box::pin(async move { sftp.remove_file(remote).await.map_err(sftp_err) })
+            Box::pin(async move {
+                match sftp.remove_file(remote).await {
+                    Ok(()) => Ok(()),
+                    Err(err) => {
+                        let mapped = sftp_err(err);
+                        if mapped.code == ErrorCode::NotFound {
+                            Ok(())
+                        } else {
+                            Err(mapped)
+                        }
+                    }
+                }
+            })
         })
         .await
     }

@@ -270,13 +270,19 @@ class _BackdropPainter extends CustomPainter {
   final ui.Image? grain;
   final Animation<double> cycle;
 
+  static final Paint _lowPaint = Paint()..filterQuality = FilterQuality.low;
+  static final Paint _grainPaint = Paint()
+    ..filterQuality = FilterQuality.none
+    ..color = const Color(
+      0xFFFFFFFF,
+    ).withValues(alpha: LekisNowPlaying.noiseOpacity);
+  final Paint _veilPaint = Paint();
+
   static Rect _src(ui.Image image) =>
       Rect.fromLTWH(0, 0, image.width.toDouble(), image.height.toDouble());
 
   @override
   void paint(Canvas canvas, Size size) {
-    final low = Paint()..filterQuality = FilterQuality.low;
-
     final c = cover;
     if (c != null) {
       // BoxFit.cover: the blurred cover fills the window.
@@ -289,7 +295,7 @@ class _BackdropPainter extends CustomPainter {
           width: side,
           height: side,
         ),
-        low,
+        _lowPaint,
       );
     }
 
@@ -313,14 +319,15 @@ class _BackdropPainter extends CustomPainter {
           size.width + over.width,
           size.height + over.height,
         ),
-        low,
+        _lowPaint,
       );
       canvas.restore();
     }
 
     final v = veil;
     if (v != null) {
-      canvas.drawRect(Offset.zero & size, Paint()..color = v);
+      _veilPaint.color = v;
+      canvas.drawRect(Offset.zero & size, _veilPaint);
     }
 
     final s = scrim;
@@ -334,21 +341,13 @@ class _BackdropPainter extends CustomPainter {
           size.width,
           size.height * LekisNowPlaying.topBarProtectionHeight,
         ),
-        low,
+        _lowPaint,
       );
     }
 
     final n = grain;
     if (n != null) {
-      canvas.drawImageRect(
-        n,
-        _src(n),
-        Offset.zero & size,
-        Paint()
-          ..filterQuality = FilterQuality.none
-          ..color = const Color(0xFFFFFFFF)
-              .withValues(alpha: LekisNowPlaying.noiseOpacity),
-      );
+      canvas.drawImageRect(n, _src(n), Offset.zero & size, _grainPaint);
     }
   }
 
