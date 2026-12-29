@@ -128,9 +128,7 @@ impl WebDavVfs {
     fn mark_read_only_if_denied(&self, status: StatusCode) {
         if matches!(
             status,
-            StatusCode::FORBIDDEN
-                | StatusCode::METHOD_NOT_ALLOWED
-                | StatusCode::NOT_IMPLEMENTED
+            StatusCode::FORBIDDEN | StatusCode::METHOD_NOT_ALLOWED | StatusCode::NOT_IMPLEMENTED
         ) {
             self.read_only.store(true, Ordering::Relaxed);
         }

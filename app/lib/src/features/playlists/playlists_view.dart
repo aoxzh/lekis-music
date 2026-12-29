@@ -606,9 +606,7 @@ class _EmptyPlaylists extends StatelessWidget {
             decoration: BoxDecoration(
               color: colors.surfaceElevated.withValues(alpha: 0.72),
               borderRadius: BorderRadius.circular(LekisRadius.lg),
-              border: Border.all(
-                color: colors.outline.withValues(alpha: 0.55),
-              ),
+              border: Border.all(color: colors.outline.withValues(alpha: 0.55)),
             ),
             child: Column(
               mainAxisSize: MainAxisSize.min,

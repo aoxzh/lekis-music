@@ -407,52 +407,56 @@ void main() {
       },
     );
 
-    testWidgets('desktop SeekBar shows hover timestamp preview on pointer hover', (
-      tester,
-    ) async {
-      UiProfile.debugOverride = UiProfile.desktop;
-      addTearDown(() => UiProfile.debugOverride = null);
-      tester.view.physicalSize = const Size(1280, 720);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
+    testWidgets(
+      'desktop SeekBar shows hover timestamp preview on pointer hover',
+      (tester) async {
+        UiProfile.debugOverride = UiProfile.desktop;
+        addTearDown(() => UiProfile.debugOverride = null);
+        tester.view.physicalSize = const Size(1280, 720);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
 
-      await tester.pumpWidget(
-        ProviderScope(
-          overrides: [
-            coreEventSourceProvider.overrideWithValue(const Stream.empty()),
-            playbackProvider.overrideWith(_FakePlayback.new),
-            positionProvider.overrideWith(_FakePosition.new),
-          ],
-          child: MaterialApp(
-            theme: lekisDarkTheme(),
-            home: const Scaffold(
-              body: Center(
-                child: SizedBox(width: 480, child: SeekBar(inlineTimes: true)),
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              coreEventSourceProvider.overrideWithValue(const Stream.empty()),
+              playbackProvider.overrideWith(_FakePlayback.new),
+              positionProvider.overrideWith(_FakePosition.new),
+            ],
+            child: MaterialApp(
+              theme: lekisDarkTheme(),
+              home: const Scaffold(
+                body: Center(
+                  child: SizedBox(
+                    width: 480,
+                    child: SeekBar(inlineTimes: true),
+                  ),
+                ),
               ),
             ),
           ),
-        ),
-      );
-      await tester.pump();
+        );
+        await tester.pump();
 
-      expect(find.byKey(SeekBar.hoverPreviewKey), findsNothing);
-      final sliderRect = tester.getRect(find.byType(Slider));
-      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
-      await mouse.addPointer(location: Offset.zero);
-      addTearDown(mouse.removePointer);
+        expect(find.byKey(SeekBar.hoverPreviewKey), findsNothing);
+        final sliderRect = tester.getRect(find.byType(Slider));
+        final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+        await mouse.addPointer(location: Offset.zero);
+        addTearDown(mouse.removePointer);
 
-      await mouse.moveTo(sliderRect.center);
-      await tester.pump();
+        await mouse.moveTo(sliderRect.center);
+        await tester.pump();
 
-      expect(find.byKey(SeekBar.hoverPreviewKey), findsOneWidget);
-      // Center of a 4:00 (240s) track hovers near 2:00.
-      expect(find.text('2:00'), findsOneWidget);
+        expect(find.byKey(SeekBar.hoverPreviewKey), findsOneWidget);
+        // Center of a 4:00 (240s) track hovers near 2:00.
+        expect(find.text('2:00'), findsOneWidget);
 
-      await mouse.moveTo(const Offset(5, 5));
-      await tester.pump();
-      expect(find.byKey(SeekBar.hoverPreviewKey), findsNothing);
-      expect(tester.takeException(), isNull);
-    });
+        await mouse.moveTo(const Offset(5, 5));
+        await tester.pump();
+        expect(find.byKey(SeekBar.hoverPreviewKey), findsNothing);
+        expect(tester.takeException(), isNull);
+      },
+    );
   });
 
   group('Light, Dark & OLED shell chrome & RepaintBoundary isolation', () {
@@ -461,77 +465,80 @@ void main() {
       ('Dark', lekisDarkTheme()),
       ('OLED Black', lekisDarkTheme(oled: true)),
     ]) {
-      testWidgets('Sidebar, TabBar and MiniPlayer render cleanly in $name theme', (
-        tester,
-      ) async {
-        tester.view.physicalSize = const Size(1280, 800);
-        tester.view.devicePixelRatio = 1;
-        addTearDown(tester.view.reset);
+      testWidgets(
+        'Sidebar, TabBar and MiniPlayer render cleanly in $name theme',
+        (tester) async {
+          tester.view.physicalSize = const Size(1280, 800);
+          tester.view.devicePixelRatio = 1;
+          addTearDown(tester.view.reset);
 
-        var selected = LekisDestination.home;
-        await tester.pumpWidget(
-          ProviderScope(
-            overrides: [
-              coreEventSourceProvider.overrideWithValue(const Stream.empty()),
-              playbackProvider.overrideWith(_FakePlayback.new),
-              positionProvider.overrideWith(_FakePosition.new),
-              currentTrackProvider.overrideWith((ref) async => _sampleTrack),
-              currentArtworkProvider.overrideWith((ref) async => null),
-            ],
-            child: StatefulBuilder(
-              builder: (context, setState) => MaterialApp(
-                theme: theme,
-                home: Scaffold(
-                  body: Row(
-                    children: [
-                      LekisSidebar(
-                        selected: selected,
-                        onSelected: (d) => setState(() => selected = d),
-                      ),
-                      Expanded(
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.end,
-                          children: [
-                            const MiniPlayer(),
-                            LekisTabBar(
-                              selected: selected,
-                              onSelected: (d) => setState(() => selected = d),
-                            ),
-                          ],
+          var selected = LekisDestination.home;
+          await tester.pumpWidget(
+            ProviderScope(
+              overrides: [
+                coreEventSourceProvider.overrideWithValue(const Stream.empty()),
+                playbackProvider.overrideWith(_FakePlayback.new),
+                positionProvider.overrideWith(_FakePosition.new),
+                currentTrackProvider.overrideWith((ref) async => _sampleTrack),
+                currentArtworkProvider.overrideWith((ref) async => null),
+              ],
+              child: StatefulBuilder(
+                builder: (context, setState) => MaterialApp(
+                  theme: theme,
+                  home: Scaffold(
+                    body: Row(
+                      children: [
+                        LekisSidebar(
+                          selected: selected,
+                          onSelected: (d) => setState(() => selected = d),
                         ),
-                      ),
-                    ],
+                        Expanded(
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.end,
+                            children: [
+                              const MiniPlayer(),
+                              LekisTabBar(
+                                selected: selected,
+                                onSelected: (d) => setState(() => selected = d),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
             ),
-          ),
-        );
-        await tester.pumpAndSettle();
+          );
+          await tester.pumpAndSettle();
 
-        // TabBar and MiniPlayer stay blur-free and isolated in RepaintBoundary.
-        expect(find.byType(BackdropFilter), findsNothing);
-        expect(
-          find.ancestor(
-            of: find.byKey(LekisTabBar.flatSurfaceKey),
-            matching: find.byType(RepaintBoundary),
-          ),
-          findsWidgets,
-        );
-        expect(
-          find.ancestor(
-            of: find.byKey(MiniPlayerFace.cardKey),
-            matching: find.byType(RepaintBoundary),
-          ),
-          findsWidgets,
-        );
+          // TabBar and MiniPlayer stay blur-free and isolated in RepaintBoundary.
+          expect(find.byType(BackdropFilter), findsNothing);
+          expect(
+            find.ancestor(
+              of: find.byKey(LekisTabBar.flatSurfaceKey),
+              matching: find.byType(RepaintBoundary),
+            ),
+            findsWidgets,
+          );
+          expect(
+            find.ancestor(
+              of: find.byKey(MiniPlayerFace.cardKey),
+              matching: find.byType(RepaintBoundary),
+            ),
+            findsWidgets,
+          );
 
-        // Tap Library tab and verify selection state updates cleanly.
-        await tester.tap(find.byKey(LekisTabBar.tabKey(LekisDestination.library)));
-        await tester.pumpAndSettle();
-        expect(selected, LekisDestination.library);
-        expect(tester.takeException(), isNull);
-      });
+          // Tap Library tab and verify selection state updates cleanly.
+          await tester.tap(
+            find.byKey(LekisTabBar.tabKey(LekisDestination.library)),
+          );
+          await tester.pumpAndSettle();
+          expect(selected, LekisDestination.library);
+          expect(tester.takeException(), isNull);
+        },
+      );
     }
 
     testWidgets('vertical side tab bar exposes tooltips on icon-only tabs', (
@@ -563,49 +570,50 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('on-media LekisPanel skips BackdropFilter under reduced motion', (
-      tester,
-    ) async {
-      UiProfile.debugOverride = UiProfile.mobile;
-      addTearDown(() => UiProfile.debugOverride = null);
+    testWidgets(
+      'on-media LekisPanel skips BackdropFilter under reduced motion',
+      (tester) async {
+        UiProfile.debugOverride = UiProfile.mobile;
+        addTearDown(() => UiProfile.debugOverride = null);
 
-      final onMedia = lekisOnMediaTheme(
-        scene: const Color(0xFF141222),
-        foreground: Colors.white,
-        accent: LekisPalette.darkAccent,
-        onAccent: Colors.white,
-      );
+        final onMedia = lekisOnMediaTheme(
+          scene: const Color(0xFF141222),
+          foreground: Colors.white,
+          accent: LekisPalette.darkAccent,
+          onAccent: Colors.white,
+        );
 
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: onMedia,
-          builder: (context, child) => MediaQuery(
-            data: MediaQuery.of(context).copyWith(disableAnimations: true),
-            child: child!,
-          ),
-          home: Scaffold(
-            body: Builder(
-              builder: (context) => TextButton(
-                onPressed: () => showLekisPanel<void>(
-                  context,
-                  builder: (_) => const LekisPanel(
-                    title: 'Glass Test',
-                    body: Text('Body'),
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: onMedia,
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context).copyWith(disableAnimations: true),
+              child: child!,
+            ),
+            home: Scaffold(
+              body: Builder(
+                builder: (context) => TextButton(
+                  onPressed: () => showLekisPanel<void>(
+                    context,
+                    builder: (_) => const LekisPanel(
+                      title: 'Glass Test',
+                      body: Text('Body'),
+                    ),
                   ),
+                  child: const Text('Open'),
                 ),
-                child: const Text('Open'),
               ),
             ),
           ),
-        ),
-      );
-      await tester.tap(find.text('Open'));
-      await tester.pumpAndSettle();
+        );
+        await tester.tap(find.text('Open'));
+        await tester.pumpAndSettle();
 
-      expect(find.text('Glass Test'), findsOneWidget);
-      expect(find.byType(BackdropFilter), findsNothing);
-      expect(tester.takeException(), isNull);
-    });
+        expect(find.text('Glass Test'), findsOneWidget);
+        expect(find.byType(BackdropFilter), findsNothing);
+        expect(tester.takeException(), isNull);
+      },
+    );
 
     testWidgets('PressFeedback skips scale animation under reduced motion', (
       tester,
@@ -618,9 +626,7 @@ void main() {
             child: child!,
           ),
           home: const Scaffold(
-            body: Center(
-              child: PressFeedback(child: Text('Row')),
-            ),
+            body: Center(child: PressFeedback(child: Text('Row'))),
           ),
         ),
       );
@@ -628,25 +634,26 @@ void main() {
       expect(find.text('Row'), findsOneWidget);
     });
 
-    testWidgets('LekisSidebar keyboard focus activates cleanly without errors', (
-      tester,
-    ) async {
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: lekisDarkTheme(oled: true),
-          home: Scaffold(
-            body: LekisSidebar(
-              selected: LekisDestination.home,
-              onSelected: (_) {},
+    testWidgets(
+      'LekisSidebar keyboard focus activates cleanly without errors',
+      (tester) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: lekisDarkTheme(oled: true),
+            home: Scaffold(
+              body: LekisSidebar(
+                selected: LekisDestination.home,
+                onSelected: (_) {},
+              ),
             ),
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
-      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
-      await tester.pump();
-      expect(tester.takeException(), isNull);
-    });
+        );
+        await tester.pumpAndSettle();
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pump();
+        expect(tester.takeException(), isNull);
+      },
+    );
   });
 
   group('Home, Album Detail & Artist Detail at 200% font scale', () {
@@ -722,13 +729,11 @@ void main() {
                 playbackProvider.overrideWith(_FakePlayback.new),
                 albumProvider(7).overrideWith((_) async => _sampleAlbum),
                 albumTracksProvider(7).overrideWith((_) async => rows),
-                albumArtistsProvider(7).overrideWith(
-                  (_) async => const [_sampleArtist],
-                ),
+                albumArtistsProvider(7)
+                    .overrideWith((_) async => const [_sampleArtist]),
                 albumArtworkProvider(7).overrideWith((_) async => null),
-                artistAlbumsProvider(9).overrideWith(
-                  (_) async => const [_sampleAlbum],
-                ),
+                artistAlbumsProvider(9)
+                    .overrideWith((_) async => const [_sampleAlbum]),
                 downloadStateProvider.overrideWith((ref, id) => null),
                 downloadProgressProvider.overrideWith((ref, id) => null),
               ],
@@ -740,7 +745,10 @@ void main() {
                 child: MaterialApp(
                   theme: lekisLightTheme(),
                   home: const Scaffold(
-                    body: AlbumDetailView(albumId: 7, initialAlbum: _sampleAlbum),
+                    body: AlbumDetailView(
+                      albumId: 7,
+                      initialAlbum: _sampleAlbum,
+                    ),
                   ),
                 ),
               ),
@@ -757,9 +765,8 @@ void main() {
                 coreEventSourceProvider.overrideWithValue(const Stream.empty()),
                 playbackProvider.overrideWith(_FakePlayback.new),
                 artistProvider(9).overrideWith((_) async => _sampleArtist),
-                artistAlbumsProvider(9).overrideWith(
-                  (_) async => const [_sampleAlbum],
-                ),
+                artistAlbumsProvider(9)
+                    .overrideWith((_) async => const [_sampleAlbum]),
                 artistTracksProvider(9).overrideWith((_) async => rows),
                 artistArtworkProvider(9).overrideWith((_) async => null),
                 downloadStateProvider.overrideWith((ref, id) => null),

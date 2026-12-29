@@ -334,9 +334,7 @@ class _PlaylistHeader extends ConsumerWidget {
               ],
             ),
             borderRadius: BorderRadius.circular(LekisRadius.lg),
-            border: Border.all(
-              color: colors.outline.withValues(alpha: 0.65),
-            ),
+            border: Border.all(color: colors.outline.withValues(alpha: 0.65)),
           ),
           child: headerBody,
         );

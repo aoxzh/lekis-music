@@ -106,9 +106,7 @@ class _ArtistDetailViewState extends ConsumerState<ArtistDetailView> {
                 name: artist.name,
                 meta: meta,
                 trackIds: [for (final track in tracks) track.id],
-                onPlay: tracks.isEmpty
-                    ? null
-                    : () => actions.playRows(tracks),
+                onPlay: tracks.isEmpty ? null : () => actions.playRows(tracks),
                 onShuffle: tracks.isEmpty
                     ? null
                     : () => actions.playRows(tracks, shuffle: true),

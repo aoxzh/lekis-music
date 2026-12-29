@@ -468,7 +468,10 @@ mod tests {
             !info.is_bit_perfect,
             "32x decimated DSD->PCM must not claim bit-perfect DSD"
         );
-        assert!(!info.geq_active, "exclusive native pipeline still bypasses EQ");
+        assert!(
+            !info.geq_active,
+            "exclusive native pipeline still bypasses EQ"
+        );
         assert!(!info.limiter_active);
         assert_eq!(info.replaygain_db, None);
     }

@@ -276,7 +276,8 @@ class _AlbumHeader extends ConsumerWidget {
         ),
         child: LayoutBuilder(
           builder: (context, constraints) {
-            final wide = constraints.maxWidth >= LekisSizes.gridArtworkMin * 3.5;
+            final wide =
+                constraints.maxWidth >= LekisSizes.gridArtworkMin * 3.5;
             final artSize = wide
                 ? LekisSizes.gridArtworkMin * 1.5
                 : (constraints.maxWidth * 0.66).clamp(
@@ -300,9 +301,9 @@ class _AlbumHeader extends ConsumerWidget {
               hoverColor: colors.accentSoft.withValues(alpha: 0.45),
               onTap: !canOpenArtist
                   ? null
-                  : () => Navigator.of(
-                      context,
-                    ).push(ArtistDetailPage.route(artists.first.id)),
+                  : () =>
+                        Navigator.of(context)
+                            .push(ArtistDetailPage.route(artists.first.id)),
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
                 child: Row(
@@ -372,7 +373,9 @@ class _AlbumHeader extends ConsumerWidget {
                   child: PlayShuffleButtons(
                     onPlay: onPlay,
                     onShuffle: onShuffle,
-                    alignment: wide ? WrapAlignment.start : WrapAlignment.center,
+                    alignment: wide
+                        ? WrapAlignment.start
+                        : WrapAlignment.center,
                     queueTrackIds: trackIds,
                     onEnrich: trackIds.isEmpty
                         ? null

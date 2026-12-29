@@ -290,9 +290,19 @@ void main() {
               ),
             ),
           ),
-          queuePreviewProvider.overrideWith((ref) async {
-            if (shouldFail) throw StateError('boom');
-            return [_track(0), _track(1), _track(2)];
+          queueListProvider.overrideWith((ref) {
+            final list = PagedList<TrackRowDto>(
+              fetch: (offset, limit) async {
+                if (shouldFail) throw StateError('boom');
+                return [_track(0), _track(1), _track(2)];
+              },
+              pageSize: 100,
+              count: () async => 3,
+              initialTotal: 3,
+              initialPage: 0,
+            );
+            ref.onDispose(list.dispose);
+            return list;
           }),
           trackArtworkProvider.overrideWith((ref, id) async => null),
         ],

@@ -644,6 +644,7 @@ impl SourceService {
                 }
             }
             let incremental = previous.is_some();
+            let only_cached_dirs = additive || !matches!(scope, ScanScope::All);
             let options = ScanOptions {
                 scope,
                 additive,
@@ -725,7 +726,7 @@ impl SourceService {
                         vfs.clone(),
                         include_embedded,
                         fast_mode,
-                        additive,
+                        only_cached_dirs,
                         scan_result.dir_files,
                         scan_result.incomplete,
                         Some(scan_guard.handle().clone()),

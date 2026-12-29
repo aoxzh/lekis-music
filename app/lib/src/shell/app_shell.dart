@@ -745,10 +745,7 @@ class _SidebarLayout extends ConsumerWidget {
       // its lyrics / queue buttons toggle the context panel when there is
       // room for it.
       bottomNavigationBar: RepaintBoundary(
-        child: SafeArea(
-          top: false,
-          child: PlayerBar(sidePanel: sidePanel),
-        ),
+        child: SafeArea(top: false, child: PlayerBar(sidePanel: sidePanel)),
       ),
     );
   }

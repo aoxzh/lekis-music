@@ -606,9 +606,7 @@ impl Library {
                 return self
                     .read(move |c| {
                         let mut stmt = c.prepare_cached(&sql).db()?;
-                        let rows = stmt
-                            .query_map([], |r| Ok(Some(TrackId(r.get(0)?))))
-                            .db()?;
+                        let rows = stmt.query_map([], |r| Ok(Some(TrackId(r.get(0)?)))).db()?;
                         rows.collect::<rusqlite::Result<Vec<_>>>().db()
                     })
                     .await;
@@ -683,9 +681,7 @@ impl Library {
                 return self
                     .read(move |c| {
                         let mut stmt = c.prepare_cached(&sql).db()?;
-                        let rows = stmt
-                            .query_map([], |r| Ok(Some(TrackId(r.get(0)?))))
-                            .db()?;
+                        let rows = stmt.query_map([], |r| Ok(Some(TrackId(r.get(0)?)))).db()?;
                         rows.collect::<rusqlite::Result<Vec<_>>>().db()
                     })
                     .await;

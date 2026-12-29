@@ -45,9 +45,7 @@ fn bucket_letter(sort_key: &str) -> char {
     }
 }
 
-fn collect_letter_offsets_from_rows(
-    mut rows: rusqlite::Rows<'_>,
-) -> Result<Vec<LetterOffset>> {
+fn collect_letter_offsets_from_rows(mut rows: rusqlite::Rows<'_>) -> Result<Vec<LetterOffset>> {
     let mut out: Vec<LetterOffset> = Vec::with_capacity(27);
     let mut seen: [bool; 27] = [false; 27];
     let mut idx = 0u32;

@@ -41,9 +41,9 @@ class _TopBar extends ConsumerWidget {
                       child: TextButton.icon(
                         key: const ValueKey('now-playing.top-bar.dial'),
                         style: TextButton.styleFrom(
-                          foregroundColor: Theme.of(
-                            context,
-                          ).colorScheme.onSurface,
+                          foregroundColor: Theme.of(context)
+                              .colorScheme
+                              .onSurface,
                         ),
                         icon: Icon(
                           dial ? Icons.image_outlined : Icons.speed_rounded,
@@ -442,7 +442,8 @@ class _NowPlayingQualityRow extends ConsumerWidget {
       skipSilence,
     ) = ref.watch(
       playbackProvider.select(
-        (s) => (s.trackId, s.state, s.isPodcast, s.playbackSpeed, s.skipSilence),
+        (s) =>
+            (s.trackId, s.state, s.isPodcast, s.playbackSpeed, s.skipSilence),
       ),
     );
     final rawSignalPath =

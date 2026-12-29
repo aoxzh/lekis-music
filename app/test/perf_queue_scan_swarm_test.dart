@@ -105,7 +105,9 @@ class _SwarmMockCoreApi implements RustLibApi {
     required int limit,
   }) async {
     queueItemRequests.add((offset, limit));
-    if (pageGateOffset != null && offset == pageGateOffset && pageGate != null) {
+    if (pageGateOffset != null &&
+        offset == pageGateOffset &&
+        pageGate != null) {
       await pageGate!.future;
     }
     return [
@@ -329,8 +331,7 @@ void main() {
         expect(
           afterDragPixels,
           lessThan(initialPixels - 200),
-          reason:
-              'Swiping down must decrease scroll offset toward queue start, never jump downward',
+          reason: 'Swiping down must decrease scroll offset toward queue start, never jump downward',
         );
 
         // Continue swiping up to the very beginning of the queue.
@@ -425,8 +426,7 @@ void main() {
         expect(
           position.pixels,
           closeTo(pixelsBeforeLoad, 0.5),
-          reason:
-              'Completing an earlier page fetch must preserve exact scroll offset',
+          reason: 'Completing an earlier page fetch must preserve exact scroll offset',
         );
         expect(tester.takeException(), isNull);
       },
@@ -520,94 +520,91 @@ void main() {
       enabled: true,
     );
 
-    test(
-      'phase transition clears stale total and late Artwork progress after ScanFinished cannot resurrect scanning',
-      () async {
-        final api = _SwarmMockCoreApi();
-        RustLib.initMock(api: api);
-        addTearDown(RustLib.dispose);
+    test('phase transition clears stale total and late Artwork progress after ScanFinished cannot resurrect scanning', () async {
+      final api = _SwarmMockCoreApi();
+      RustLib.initMock(api: api);
+      addTearDown(RustLib.dispose);
 
-        final events = StreamController<CoreEventDto>.broadcast();
-        addTearDown(events.close);
+      final events = StreamController<CoreEventDto>.broadcast();
+      addTearDown(events.close);
 
-        final container = ProviderContainer(
-          overrides: [coreEventSourceProvider.overrideWithValue(events.stream)],
-        );
-        addTearDown(container.dispose);
+      final container = ProviderContainer(
+        overrides: [coreEventSourceProvider.overrideWithValue(events.stream)],
+      );
+      addTearDown(container.dispose);
 
-        final sub = container.listen(sourceRuntimeProvider, (_, _) {});
-        addTearDown(sub.close);
+      final sub = container.listen(sourceRuntimeProvider, (_, _) {});
+      addTearDown(sub.close);
 
-        // Walking (uncounted) -> ReadingTags (50/100) -> WritingSharedIndex (0/null).
-        events.add(
-          CoreEventDto.scanProgress(
-            sourceId: 42,
-            phase: ScanPhaseDto.readingTags,
-            done: BigInt.from(50),
-            total: BigInt.from(100),
-          ),
-        );
-        await Future<void>.delayed(Duration.zero);
-        var rt = container.read(sourceRuntimeProvider)[42]!;
-        expect(rt.scanning, isTrue);
-        expect(rt.total, 100);
+      // Walking (uncounted) -> ReadingTags (50/100) -> WritingSharedIndex (0/null).
+      events.add(
+        CoreEventDto.scanProgress(
+          sourceId: 42,
+          phase: ScanPhaseDto.readingTags,
+          done: BigInt.from(50),
+          total: BigInt.from(100),
+        ),
+      );
+      await Future<void>.delayed(Duration.zero);
+      var rt = container.read(sourceRuntimeProvider)[42]!;
+      expect(rt.scanning, isTrue);
+      expect(rt.total, 100);
 
-        events.add(
-          CoreEventDto.scanProgress(
-            sourceId: 42,
-            phase: ScanPhaseDto.writingSharedIndex,
-            done: BigInt.zero,
-            total: null,
-          ),
-        );
-        await Future<void>.delayed(Duration.zero);
-        rt = container.read(sourceRuntimeProvider)[42]!;
-        expect(rt.phase, ScanPhaseDto.writingSharedIndex);
-        expect(
-          rt.total,
-          isNull,
-          reason: 'Uncounted phase must clear previous phase total',
-        );
+      events.add(
+        CoreEventDto.scanProgress(
+          sourceId: 42,
+          phase: ScanPhaseDto.writingSharedIndex,
+          done: BigInt.zero,
+          total: null,
+        ),
+      );
+      await Future<void>.delayed(Duration.zero);
+      rt = container.read(sourceRuntimeProvider)[42]!;
+      expect(rt.phase, ScanPhaseDto.writingSharedIndex);
+      expect(
+        rt.total,
+        isNull,
+        reason: 'Uncounted phase must clear previous phase total',
+      );
 
-        // Artwork progress reaches N/N -> ScanFinished clears scanning.
-        events.add(
-          CoreEventDto.scanProgress(
-            sourceId: 42,
-            phase: ScanPhaseDto.artwork,
-            done: BigInt.from(1234),
-            total: BigInt.from(1234),
-          ),
-        );
-        await Future<void>.delayed(Duration.zero);
-        expect(container.read(sourceRuntimeProvider)[42]!.scanning, isTrue);
+      // Artwork progress reaches N/N -> ScanFinished clears scanning.
+      events.add(
+        CoreEventDto.scanProgress(
+          sourceId: 42,
+          phase: ScanPhaseDto.artwork,
+          done: BigInt.from(1234),
+          total: BigInt.from(1234),
+        ),
+      );
+      await Future<void>.delayed(Duration.zero);
+      expect(container.read(sourceRuntimeProvider)[42]!.scanning, isTrue);
 
-        events.add(
-          CoreEventDto.scanFinished(
-            sourceId: 42,
-            added: BigInt.from(10),
-            updated: BigInt.from(2),
-            removed: BigInt.zero,
-          ),
-        );
-        await Future<void>.delayed(Duration.zero);
-        rt = container.read(sourceRuntimeProvider)[42]!;
-        expect(rt.scanning, isFalse);
-        expect(rt.cancelling, isFalse);
-        expect(rt.lastScan?.added, 10);
+      events.add(
+        CoreEventDto.scanFinished(
+          sourceId: 42,
+          added: BigInt.from(10),
+          updated: BigInt.from(2),
+          removed: BigInt.zero,
+        ),
+      );
+      await Future<void>.delayed(Duration.zero);
+      rt = container.read(sourceRuntimeProvider)[42]!;
+      expect(rt.scanning, isFalse);
+      expect(rt.cancelling, isFalse);
+      expect(rt.lastScan?.added, 10);
 
-        // Late/out-of-order Artwork progress after ScanFinished must NOT resurrect scanning.
-        events.add(
-          CoreEventDto.scanProgress(
-            sourceId: 42,
-            phase: ScanPhaseDto.artwork,
-            done: BigInt.from(1234),
-            total: BigInt.from(1234),
-          ),
-        );
-        await Future<void>.delayed(Duration.zero);
-        expect(container.read(sourceRuntimeProvider)[42]!.scanning, isFalse);
-      },
-    );
+      // Late/out-of-order Artwork progress after ScanFinished must NOT resurrect scanning.
+      events.add(
+        CoreEventDto.scanProgress(
+          sourceId: 42,
+          phase: ScanPhaseDto.artwork,
+          done: BigInt.from(1234),
+          total: BigInt.from(1234),
+        ),
+      );
+      await Future<void>.delayed(Duration.zero);
+      expect(container.read(sourceRuntimeProvider)[42]!.scanning, isFalse);
+    });
 
     testWidgets(
       'SourceDetail Stop button shows stopping state on active cancel and reconciles immediately when core returns false',
@@ -703,171 +700,165 @@ void main() {
   });
 
   group('Performance: rebuild isolation, throttling, artwork caching & autosave', () {
-    test(
-      'high-frequency PositionTick events never wake catalog, scan, playback-control, artwork, or playlist providers',
-      () async {
-        final api = _SwarmMockCoreApi();
-        RustLib.initMock(api: api);
-        addTearDown(RustLib.dispose);
+    test('high-frequency PositionTick events never wake catalog, scan, playback-control, artwork, or playlist providers', () async {
+      final api = _SwarmMockCoreApi();
+      RustLib.initMock(api: api);
+      addTearDown(RustLib.dispose);
 
-        final events = StreamController<CoreEventDto>.broadcast();
-        addTearDown(events.close);
+      final events = StreamController<CoreEventDto>.broadcast();
+      addTearDown(events.close);
 
-        final container = ProviderContainer(
-          overrides: [coreEventSourceProvider.overrideWithValue(events.stream)],
-        );
-        addTearDown(container.dispose);
+      final container = ProviderContainer(
+        overrides: [coreEventSourceProvider.overrideWithValue(events.stream)],
+      );
+      addTearDown(container.dispose);
 
-        var catalogHits = 0;
-        var scanHits = 0;
-        var playbackControlHits = 0;
-        var runtimeHits = 0;
-        var playbackHits = 0;
-        var playlistHits = 0;
-        var positionHits = 0;
+      var catalogHits = 0;
+      var scanHits = 0;
+      var playbackControlHits = 0;
+      var runtimeHits = 0;
+      var playbackHits = 0;
+      var playlistHits = 0;
+      var positionHits = 0;
 
-        container.listen<int>(catalogRevisionProvider, (_, _) => catalogHits++);
-        container.listen<SequencedCoreEvent>(
-          scanCoreEventProvider,
-          (_, _) => scanHits++,
-        );
-        container.listen<SequencedCoreEvent>(
-          playbackCoreEventProvider,
-          (_, _) => playbackControlHits++,
-        );
-        container.listen(sourceRuntimeProvider, (_, _) => runtimeHits++);
-        container.listen(playbackProvider, (_, _) => playbackHits++);
-        container.listen(playlistsProvider, (_, _) => playlistHits++);
-        container.listen<int>(positionProvider, (_, _) => positionHits++);
-        await container.read(playlistsProvider.future);
-        playlistHits = 0;
+      container.listen<int>(catalogRevisionProvider, (_, _) => catalogHits++);
+      container.listen<SequencedCoreEvent>(
+        scanCoreEventProvider,
+        (_, _) => scanHits++,
+      );
+      container.listen<SequencedCoreEvent>(
+        playbackCoreEventProvider,
+        (_, _) => playbackControlHits++,
+      );
+      container.listen(sourceRuntimeProvider, (_, _) => runtimeHits++);
+      container.listen(playbackProvider, (_, _) => playbackHits++);
+      container.listen(playlistsProvider, (_, _) => playlistHits++);
+      container.listen<int>(positionProvider, (_, _) => positionHits++);
+      await container.read(playlistsProvider.future);
+      playlistHits = 0;
 
-        for (var i = 1; i <= 50; i++) {
-          events.add(
-            CoreEventDto.positionTick(
-              positionMs: BigInt.from(i * 200),
-              bufferedMs: BigInt.from(i * 400),
-            ),
-          );
-        }
-        await Future<void>.delayed(Duration.zero);
-
-        expect(positionHits, 50);
-        expect(container.read(positionProvider), 10000);
-        expect(catalogHits, 0);
-        expect(scanHits, 0);
-        expect(playbackControlHits, 0);
-        expect(runtimeHits, 0);
-        expect(playbackHits, 0);
-        expect(playlistHits, 0);
-      },
-    );
-
-    test(
-      'debouncedCatalogRevisionProvider fires immediately on leading edge and coalesces rapid bursts',
-      () async {
-        final events = StreamController<CoreEventDto>.broadcast();
-        addTearDown(events.close);
-
-        final container = ProviderContainer(
-          overrides: [coreEventSourceProvider.overrideWithValue(events.stream)],
-        );
-        addTearDown(container.dispose);
-
-        final observed = <int>[];
-        container.listen<int>(
-          debouncedCatalogRevisionProvider,
-          (_, next) => observed.add(next),
-        );
-
-        // Emit 20 rapid catalog changes back to back.
-        for (var i = 0; i < 20; i++) {
-          events.add(
-            const CoreEventDto.libraryChanged(scope: LibraryScopeDto.catalog),
-          );
-        }
-        await Future<void>.delayed(Duration.zero);
-
-        // Leading edge fires immediately (1); remaining 19 coalesce inside window.
-        expect(observed, [1]);
-
-        await Future<void>.delayed(const Duration(milliseconds: 300));
-        // Exactly one trailing edge fires after cooldown.
-        expect(observed, [1, 2]);
-      },
-    );
-
-    test(
-      'downloadStateProvider and downloadsSummaryProvider do not rebuild on 5 Hz OfflineProgress byte ticks',
-      () async {
-        final api = _SwarmMockCoreApi();
-        api.offlineList = [
-          OfflineDownloadDto(
-            trackId: 77,
-            sourceId: 1,
-            cachePath: '/cache/offline/77.flac',
-            state: OfflineStateDto.downloading,
-            bytes: BigInt.from(100),
-            totalBytes: BigInt.from(1000),
-            createdAt: 1,
-            updatedAt: 1,
-          ),
-        ];
-        RustLib.initMock(api: api);
-        addTearDown(RustLib.dispose);
-
-        final events = StreamController<CoreEventDto>.broadcast();
-        addTearDown(events.close);
-
-        final container = ProviderContainer(
-          overrides: [coreEventSourceProvider.overrideWithValue(events.stream)],
-        );
-        addTearDown(container.dispose);
-
-        await container.read(downloadsProvider.future);
-
-        var stateRebuilds = 0;
-        var summaryRebuilds = 0;
-        final progressValues = <double?>[];
-
-        container.listen<OfflineStateDto?>(
-          downloadStateProvider(77),
-          (_, _) => stateRebuilds++,
-        );
-        container.listen<DownloadsSummary>(
-          downloadsSummaryProvider,
-          (_, _) => summaryRebuilds++,
-        );
-        container.listen<double?>(
-          downloadProgressProvider(77),
-          (_, next) => progressValues.add(next),
-        );
-
-        expect(container.read(downloadStateProvider(77)), OfflineStateDto.downloading);
-
+      for (var i = 1; i <= 50; i++) {
         events.add(
-          CoreEventDto.offlineProgress(
-            trackId: 77,
-            downloaded: BigInt.from(500),
-            total: BigInt.from(1000),
+          CoreEventDto.positionTick(
+            positionMs: BigInt.from(i * 200),
+            bufferedMs: BigInt.from(i * 400),
           ),
         );
-        await Future<void>.delayed(const Duration(milliseconds: 250));
+      }
+      await Future<void>.delayed(Duration.zero);
 
+      expect(positionHits, 50);
+      expect(container.read(positionProvider), 10000);
+      expect(catalogHits, 0);
+      expect(scanHits, 0);
+      expect(playbackControlHits, 0);
+      expect(runtimeHits, 0);
+      expect(playbackHits, 0);
+      expect(playlistHits, 0);
+    });
+
+    test('debouncedCatalogRevisionProvider fires immediately on leading edge and coalesces rapid bursts', () async {
+      final events = StreamController<CoreEventDto>.broadcast();
+      addTearDown(events.close);
+
+      final container = ProviderContainer(
+        overrides: [coreEventSourceProvider.overrideWithValue(events.stream)],
+      );
+      addTearDown(container.dispose);
+
+      final observed = <int>[];
+      container.listen<int>(
+        debouncedCatalogRevisionProvider,
+        (_, next) => observed.add(next),
+      );
+
+      // Emit 20 rapid catalog changes back to back.
+      for (var i = 0; i < 20; i++) {
         events.add(
-          CoreEventDto.offlineProgress(
-            trackId: 77,
-            downloaded: BigInt.from(800),
-            total: BigInt.from(1000),
-          ),
+          const CoreEventDto.libraryChanged(scope: LibraryScopeDto.catalog),
         );
-        await Future<void>.delayed(const Duration(milliseconds: 250));
+      }
+      await Future<void>.delayed(Duration.zero);
 
-        expect(progressValues, [0.5, 0.8]);
-        expect(stateRebuilds, 0);
-        expect(summaryRebuilds, 0);
-      },
-    );
+      // Leading edge fires immediately (1); remaining 19 coalesce inside window.
+      expect(observed, [1]);
+
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      // Exactly one trailing edge fires after cooldown.
+      expect(observed, [1, 2]);
+    });
+
+    test('downloadStateProvider and downloadsSummaryProvider do not rebuild on 5 Hz OfflineProgress byte ticks', () async {
+      final api = _SwarmMockCoreApi();
+      api.offlineList = [
+        OfflineDownloadDto(
+          trackId: 77,
+          sourceId: 1,
+          cachePath: '/cache/offline/77.flac',
+          state: OfflineStateDto.downloading,
+          bytes: BigInt.from(100),
+          totalBytes: BigInt.from(1000),
+          createdAt: 1,
+          updatedAt: 1,
+        ),
+      ];
+      RustLib.initMock(api: api);
+      addTearDown(RustLib.dispose);
+
+      final events = StreamController<CoreEventDto>.broadcast();
+      addTearDown(events.close);
+
+      final container = ProviderContainer(
+        overrides: [coreEventSourceProvider.overrideWithValue(events.stream)],
+      );
+      addTearDown(container.dispose);
+
+      await container.read(downloadsProvider.future);
+
+      var stateRebuilds = 0;
+      var summaryRebuilds = 0;
+      final progressValues = <double?>[];
+
+      container.listen<OfflineStateDto?>(
+        downloadStateProvider(77),
+        (_, _) => stateRebuilds++,
+      );
+      container.listen<DownloadsSummary>(
+        downloadsSummaryProvider,
+        (_, _) => summaryRebuilds++,
+      );
+      container.listen<double?>(
+        downloadProgressProvider(77),
+        (_, next) => progressValues.add(next),
+      );
+
+      expect(
+        container.read(downloadStateProvider(77)),
+        OfflineStateDto.downloading,
+      );
+
+      events.add(
+        CoreEventDto.offlineProgress(
+          trackId: 77,
+          downloaded: BigInt.from(500),
+          total: BigInt.from(1000),
+        ),
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 250));
+
+      events.add(
+        CoreEventDto.offlineProgress(
+          trackId: 77,
+          downloaded: BigInt.from(800),
+          total: BigInt.from(1000),
+        ),
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 250));
+
+      expect(progressValues, [0.5, 0.8]);
+      expect(stateRebuilds, 0);
+      expect(summaryRebuilds, 0);
+    });
 
     testWidgets(
       'TrackArtwork deduplicates shared artworkId, AlbumArtwork uses listed artworkHash, and artworkPathResolverProvider caches FFI paths',
@@ -937,37 +928,37 @@ void main() {
         api.artworkPathCalls.clear();
         final resolve = container.read(artworkPathResolverProvider);
         for (var i = 0; i < 10; i++) {
-          expect(resolve('preloaded-hash', 256), '/cache/artwork/preloaded-hash_256.webp');
+          expect(
+            resolve('preloaded-hash', 256),
+            '/cache/artwork/preloaded-hash_256.webp',
+          );
         }
         expect(api.artworkPathCalls, hasLength(1));
       },
     );
 
-    test(
-      'PlaybackSessionController.restore(skipRestore: true) skips loading old session while keeping autosave active',
-      () async {
-        TestWidgetsFlutterBinding.ensureInitialized();
-        final api = _SwarmMockCoreApi();
-        RustLib.initMock(api: api);
-        addTearDown(RustLib.dispose);
+    test('PlaybackSessionController.restore(skipRestore: true) skips loading old session while keeping autosave active', () async {
+      TestWidgetsFlutterBinding.ensureInitialized();
+      final api = _SwarmMockCoreApi();
+      RustLib.initMock(api: api);
+      addTearDown(RustLib.dispose);
 
-        final container = ProviderContainer(
-          overrides: [
-            coreEventSourceProvider.overrideWithValue(const Stream.empty()),
-            playbackProvider.overrideWith(
-              () => _StaticPlayback(const PlaybackUiState()),
-            ),
-          ],
-        );
-        addTearDown(container.dispose);
+      final container = ProviderContainer(
+        overrides: [
+          coreEventSourceProvider.overrideWithValue(const Stream.empty()),
+          playbackProvider.overrideWith(
+            () => _StaticPlayback(const PlaybackUiState()),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
 
-        final session = container.read(playbackSessionProvider);
-        await session.restore(skipRestore: true);
-        await session.saveNow();
+      final session = container.read(playbackSessionProvider);
+      await session.restore(skipRestore: true);
+      await session.saveNow();
 
-        expect(api.restorePlaybackStateCalls, 0);
-        expect(api.savePlaybackStateCalls, 1);
-      },
-    );
+      expect(api.restorePlaybackStateCalls, 0);
+      expect(api.savePlaybackStateCalls, 1);
+    });
   });
 }

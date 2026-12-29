@@ -142,12 +142,8 @@ class _SignalPathTab extends StatelessWidget {
         key: const ValueKey('signal-path.node.decoder'),
         title: arb.signalPathDecoder,
         subtitle: decoderDetail,
-        badge: sp.isDop
-            ? dopBadge
-            : (dsd ? '$codecLabel · PCM' : null),
-        badgeColor: sp.isDop
-            ? bitPerfectColor
-            : (dsd ? colors.accent : null),
+        badge: sp.isDop ? dopBadge : (dsd ? '$codecLabel · PCM' : null),
+        badgeColor: sp.isDop ? bitPerfectColor : (dsd ? colors.accent : null),
         dotColor: sp.isDop ? bitPerfectColor : status.color,
       ),
       if (resampled)
@@ -213,9 +209,7 @@ class _SignalPathTab extends StatelessWidget {
           label: status.label,
           icon: status.icon,
           color: status.color,
-          secondaryBadge: sp.isDop
-              ? dopBadge
-              : (dsd ? codecLabel : null),
+          secondaryBadge: sp.isDop ? dopBadge : (dsd ? codecLabel : null),
           secondaryBadgeColor: sp.isDop ? colors.moon : colors.accent,
           summary: bannerHeadline,
         ),
@@ -473,9 +467,7 @@ class _AudioPropertiesCard extends StatelessWidget {
       (
         key: const ValueKey('signal-path.prop.codec'),
         label: l10n.pick('音源编码', 'Source Codec', zhTw: '音源編碼', ja: 'ソースコーデック'),
-        value: sp.isDop
-            ? dopBadge
-            : (codecLabel.isNotEmpty ? codecLabel : '—'),
+        value: sp.isDop ? dopBadge : (codecLabel.isNotEmpty ? codecLabel : '—'),
         tone: isDsdSignalPath(sp) ? colors.moon : null,
       ),
       (
@@ -521,7 +513,12 @@ class _AudioPropertiesCard extends StatelessWidget {
       ),
       (
         key: const ValueKey('signal-path.prop.dsp'),
-        label: l10n.pick('DSP / 重采样', 'DSP / Resample', zhTw: 'DSP / 重取樣', ja: 'DSP / リサンプル'),
+        label: l10n.pick(
+          'DSP / 重采样',
+          'DSP / Resample',
+          zhTw: 'DSP / 重取樣',
+          ja: 'DSP / リサンプル',
+        ),
         value: dspText,
         tone: dspTone,
       ),

@@ -1421,7 +1421,10 @@ fn scan_emits_terminal_finished_strictly_after_artwork_progress() -> Result<()> 
     let img = image::RgbImage::from_fn(4, 4, |x, y| image::Rgb([x as u8 * 30, y as u8 * 30, 80]));
     let mut jpg = Vec::new();
     image::DynamicImage::ImageRgb8(img)
-        .write_to(&mut std::io::Cursor::new(&mut jpg), image::ImageFormat::Jpeg)
+        .write_to(
+            &mut std::io::Cursor::new(&mut jpg),
+            image::ImageFormat::Jpeg,
+        )
         .unwrap();
     std::fs::write(album_dir.join("cover.jpg"), &jpg)?;
 

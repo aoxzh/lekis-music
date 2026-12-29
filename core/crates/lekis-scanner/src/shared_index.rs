@@ -303,8 +303,7 @@ pub async fn load_previous_scan_cancellable(
     let mut previous = PreviousScan::default();
     let mut loaded = 0usize;
     for shard in shards {
-        let Some((header, entries)) =
-            read_shard_file(vfs, &shard, cancel, cancel_notify).await?
+        let Some((header, entries)) = read_shard_file(vfs, &shard, cancel, cancel_notify).await?
         else {
             continue;
         };

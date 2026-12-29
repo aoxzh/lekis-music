@@ -243,6 +243,7 @@ class SyncController extends AsyncNotifier<SyncUiState> {
     ref.invalidate(currentTrackProvider);
     ref.invalidate(songsListProvider);
     ref.invalidate(queuePreviewProvider);
+    ref.invalidate(queueListProvider);
   }
 
   Future<SyncReportDto?> syncHttpNow() async {

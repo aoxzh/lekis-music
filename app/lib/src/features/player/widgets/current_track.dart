@@ -61,10 +61,7 @@ class CurrentTrackText extends ConsumerWidget {
     final title = meta?.$1 ?? context.l10n.notPlaying;
     final subtitle = meta == null
         ? ''
-        : [
-            meta.$2,
-            ?meta.$3,
-          ].where((s) => s.isNotEmpty).join(' — ');
+        : [meta.$2, ?meta.$3].where((s) => s.isNotEmpty).join(' — ');
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: alignment,

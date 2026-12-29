@@ -2,7 +2,6 @@ part of 'queue_view.dart';
 
 class _QueueRowTile extends StatelessWidget {
   const _QueueRowTile({
-    super.key,
     required this.row,
     required this.displayIndex,
     required this.actualIndex,
@@ -134,8 +133,7 @@ class _QueueRowTile extends StatelessWidget {
       child: AnimatedOpacity(
         opacity: removing ? 0 : 1,
         duration: animDuration,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: LekisSpacing.xxs / 2),
+        child: Center(
           child: GestureDetector(
             onSecondaryTapUp: (details) => _onSecondaryTap(context, details),
             child: ListTile(

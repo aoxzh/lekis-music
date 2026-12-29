@@ -304,11 +304,7 @@ class _CreditsAudioPropertiesCard extends StatelessWidget {
             runSpacing: LekisSpacing.xs,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              Icon(
-                Icons.graphic_eq_rounded,
-                size: 15,
-                color: statusColor,
-              ),
+              Icon(Icons.graphic_eq_rounded, size: 15, color: statusColor),
               Text(
                 l10n.pick(
                   '音频流规格',

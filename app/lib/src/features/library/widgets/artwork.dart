@@ -121,10 +121,7 @@ class ArtworkImage extends StatelessWidget {
             ? Border.all(color: Theme.of(context).colorScheme.outline)
             : null,
       ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(r),
-        child: content,
-      ),
+      child: ClipRRect(borderRadius: BorderRadius.circular(r), child: content),
     );
     if (fixedSize != null) {
       return SizedBox.square(dimension: fixedSize, child: framed);
@@ -322,12 +319,7 @@ class TrackArtwork extends ConsumerWidget {
 }
 
 class AlbumArtwork extends ConsumerWidget {
-  const AlbumArtwork({
-    super.key,
-    required this.album,
-    this.radius,
-    this.size,
-  });
+  const AlbumArtwork({super.key, required this.album, this.radius, this.size});
 
   final AlbumDto album;
   final double? radius;

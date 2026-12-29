@@ -572,9 +572,7 @@ fn parse_dff_tags(path: &VfsPath, view: &View<'_>) -> Result<ScannedTags> {
         let Some(ck) = view.bytes(pos, 12) else {
             break;
         };
-        let size = u64::from_be_bytes([
-            ck[4], ck[5], ck[6], ck[7], ck[8], ck[9], ck[10], ck[11],
-        ]);
+        let size = u64::from_be_bytes([ck[4], ck[5], ck[6], ck[7], ck[8], ck[9], ck[10], ck[11]]);
         let body = pos + 12;
         let Some(end) = body.checked_add(size).filter(|&e| e <= form_end) else {
             break;
@@ -636,8 +634,8 @@ fn parse_dff_tags(path: &VfsPath, view: &View<'_>) -> Result<ScannedTags> {
                     };
                     if matches!(&sc[0..4], b"DIAR" | b"DITI") && ssize >= 4 {
                         if let Some(len_b) = view.bytes(sbody, 4) {
-                            let slen = u32::from_be_bytes([len_b[0], len_b[1], len_b[2], len_b[3]])
-                                as u64;
+                            let slen =
+                                u32::from_be_bytes([len_b[0], len_b[1], len_b[2], len_b[3]]) as u64;
                             if let Some(txt) = view.bytes(sbody + 4, slen.min(ssize - 4)) {
                                 let text = String::from_utf8_lossy(txt).trim().to_string();
                                 if !text.is_empty() {
@@ -1653,10 +1651,12 @@ mod tests {
         id3_tag.insert_text(ItemKey::TrackTitle, "Kind of Blue".to_string());
         id3_tag.insert_text(ItemKey::TrackArtist, "Miles Davis".to_string());
         id3_tag.insert_text(ItemKey::AlbumTitle, "So What".to_string());
-        id3_tag.push_picture(Picture::unchecked(b"fake-dsf-cover".to_vec())
-            .pic_type(PictureType::CoverFront)
-            .mime_type(MimeType::Jpeg)
-            .build());
+        id3_tag.push_picture(
+            Picture::unchecked(b"fake-dsf-cover".to_vec())
+                .pic_type(PictureType::CoverFront)
+                .mime_type(MimeType::Jpeg)
+                .build(),
+        );
         let mut id3_bytes = Vec::new();
         id3_tag
             .dump_to(&mut id3_bytes, WriteOptions::default())
@@ -1685,7 +1685,7 @@ mod tests {
         dsf.extend_from_slice(&sample_count.to_le_bytes());
         dsf.extend_from_slice(&4096u32.to_le_bytes()); // block size
         dsf.extend_from_slice(&0u32.to_le_bytes()); // reserved
-        // data chunk
+                                                    // data chunk
         dsf.extend_from_slice(b"data");
         dsf.extend_from_slice(&data_chunk_len.to_le_bytes());
         dsf.extend_from_slice(&[0x69u8; 32]);

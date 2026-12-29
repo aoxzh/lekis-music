@@ -173,10 +173,8 @@ pub async fn walk_source_with_options_cancellable(
     let mut first_root_error: Option<LekisError> = None;
 
     // 携带父目录 `list_dir` 已经拿到的子目录 `mtime_ms`，消除子目录上多余的 `vfs.stat`（WebDAV PROPFIND Depth:0）。
-    let mut level: Vec<(VfsPath, Option<i64>)> = seed_folders
-        .into_iter()
-        .map(|dir| (dir, None))
-        .collect();
+    let mut level: Vec<(VfsPath, Option<i64>)> =
+        seed_folders.into_iter().map(|dir| (dir, None)).collect();
     let mut is_first_level = true;
     while !level.is_empty() {
         if is_cancelled(cancel) {

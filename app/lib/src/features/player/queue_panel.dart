@@ -317,7 +317,8 @@ class _QueuePanelState extends ConsumerState<QueuePanel>
                               theme: theme,
                             );
                           }
-                          if (list.error != null && list.itemCount == 0) {
+                          if (list.error != null &&
+                              (list.itemCount == 0 || !list.hasAnyPage)) {
                             return Center(
                               child: Column(
                                 mainAxisSize: MainAxisSize.min,

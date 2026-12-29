@@ -363,7 +363,9 @@ class _SeekBarState extends ConsumerState<SeekBar> {
         ? (_dragMs! / duration).clamp(0.0, 1.0)
         : _hoverFraction;
     final showPreview =
-        duration > 0 && (_hovered || _dragMs != null) && previewFraction != null;
+        duration > 0 &&
+        (_hovered || _dragMs != null) &&
+        previewFraction != null;
 
     return LayoutBuilder(
       builder: (context, sliderConstraints) {

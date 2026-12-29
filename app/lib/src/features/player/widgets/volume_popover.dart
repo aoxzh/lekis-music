@@ -15,10 +15,7 @@ import 'package:material_ui/material_ui.dart';
 /// 桌面播放条音量按钮：点击向上弹出浮动竖向音量条，窄窗口不再被裁切；
 /// 滚轮悬停在按钮或浮层上同样可直接微调音量。
 class PlayerBarVolumePopoverButton extends ConsumerStatefulWidget {
-  const PlayerBarVolumePopoverButton({
-    super.key,
-    required this.popoverKey,
-  });
+  const PlayerBarVolumePopoverButton({super.key, required this.popoverKey});
 
   final Key popoverKey;
 

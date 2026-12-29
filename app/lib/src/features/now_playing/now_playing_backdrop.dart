@@ -273,9 +273,8 @@ class _BackdropPainter extends CustomPainter {
   static final Paint _lowPaint = Paint()..filterQuality = FilterQuality.low;
   static final Paint _grainPaint = Paint()
     ..filterQuality = FilterQuality.none
-    ..color = const Color(
-      0xFFFFFFFF,
-    ).withValues(alpha: LekisNowPlaying.noiseOpacity);
+    ..color = const Color(0xFFFFFFFF)
+        .withValues(alpha: LekisNowPlaying.noiseOpacity);
   final Paint _veilPaint = Paint();
 
   static Rect _src(ui.Image image) =>

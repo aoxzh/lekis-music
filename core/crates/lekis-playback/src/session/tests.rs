@@ -1388,9 +1388,19 @@ async fn pause_seek_resume_keeps_pushed_and_played_synced_without_truncation() {
     session.pause().expect("pause");
     tokio::time::sleep(Duration::from_millis(40)).await;
 
-    // 暂停态 seek 到 1000 ms（剩 1000 ms = 8000 样本）；等超过 250 ms flush 超时窗口。
+    // 暂停态 seek 到 1000 ms（剩 1000 ms = 8000 样本）；等待 250 ms flush 超时并重置样本计数，
+    // 再多观察 120 ms 确认恢复前解码线程不会往未清空的环形缓冲里预推 post-seek 样本。
     session.seek(1_000).expect("seek while paused");
-    tokio::time::sleep(Duration::from_millis(350)).await;
+    let reset_deadline = Instant::now() + Duration::from_secs(2);
+    while session.progress.pushed_samples() != 0 && Instant::now() < reset_deadline {
+        tokio::time::sleep(Duration::from_millis(15)).await;
+    }
+    assert_eq!(
+        session.progress.pushed_samples(),
+        0,
+        "paused seek must finish resetting pushed samples after flush wait"
+    );
+    tokio::time::sleep(Duration::from_millis(120)).await;
 
     // 恢复前解码线程不得往未清空的环形缓冲里预推 post-seek 样本。
     assert_eq!(

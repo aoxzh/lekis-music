@@ -114,7 +114,7 @@ class QueueList extends ConsumerStatefulWidget {
 class _QueueListState extends ConsumerState<QueueList>
     with SingleTickerProviderStateMixin {
   late final ListMotion _motion = ListMotion(vsync: this);
-  final _scroll = ScrollController();
+  ScrollController? _scroll;
   final _filter = TextEditingController();
 
   /// The list currently on screen. Each queue edit rebuilds [queueListProvider];
@@ -127,8 +127,23 @@ class _QueueListState extends ConsumerState<QueueList>
   ({int from, int to, int version})? _optimisticMove;
   Timer? _settleFallback;
 
-  bool _initialScrollDone = false;
   double _rowExtent = QueueList.defaultRowExtent;
+
+  ScrollController _ensureScrollController({
+    required int? currentIndex,
+    required int rowCount,
+    required double rowExtent,
+  }) {
+    final existing = _scroll;
+    if (existing != null) return existing;
+    final initialOffset = currentIndex != null && rowCount > 0
+        ? math.max(
+            0.0,
+            currentIndex.clamp(0, rowCount - 1) * rowExtent - rowExtent * 1.5,
+          )
+        : 0.0;
+    return _scroll = ScrollController(initialScrollOffset: initialOffset);
+  }
 
   @override
   void initState() {
@@ -149,20 +164,24 @@ class _QueueListState extends ConsumerState<QueueList>
   void dispose() {
     widget.jumpSignal?.removeListener(_onJumpSignal);
     _settleFallback?.cancel();
-    _scroll.dispose();
+    _scroll?.dispose();
     _motion.dispose();
     _filter.dispose();
     super.dispose();
   }
 
-  double _targetOffsetFor(int currentIndex, double rowExtent) {
-    final viewport = _scroll.position.viewportDimension;
+  double _targetOffsetFor(
+    ScrollController scroll,
+    int currentIndex,
+    double rowExtent,
+  ) {
+    final viewport = scroll.position.viewportDimension;
     final contextLead = math.min(
       rowExtent * 1.5,
       math.max(0.0, (viewport - rowExtent) / 2),
     );
     final raw = math.max(0.0, currentIndex * rowExtent - contextLead);
-    return raw.clamp(0.0, _scroll.position.maxScrollExtent).toDouble();
+    return raw.clamp(0.0, scroll.position.maxScrollExtent).toDouble();
   }
 
   void _onJumpSignal() {
@@ -174,28 +193,17 @@ class _QueueListState extends ConsumerState<QueueList>
     final current = playback.queueIndex;
     if (current == null) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || !_scroll.hasClients) return;
-      final target = _targetOffsetFor(current, _rowExtent);
+      final scroll = _scroll;
+      if (!mounted || scroll == null || !scroll.hasClients) return;
+      final target = _targetOffsetFor(scroll, current, _rowExtent);
       if (MediaQuery.disableAnimationsOf(context)) {
-        _scroll.jumpTo(target);
+        scroll.jumpTo(target);
       } else {
-        _scroll.animateTo(
+        scroll.animateTo(
           target,
           duration: LekisMotion.normal,
           curve: Curves.easeOutCubic,
         );
-      }
-    });
-  }
-
-  void _scheduleInitialScrollToCurrent(int? currentIndex, int rowCount) {
-    if (_initialScrollDone || currentIndex == null || rowCount == 0) return;
-    _initialScrollDone = true;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || !_scroll.hasClients) return;
-      final target = _targetOffsetFor(currentIndex, _rowExtent);
-      if (target > 0) {
-        _scroll.jumpTo(target);
       }
     });
   }
@@ -306,7 +314,7 @@ class _QueueListState extends ConsumerState<QueueList>
             ),
           );
         }
-        if (list.error != null && list.itemCount == 0) {
+        if (list.error != null && (list.itemCount == 0 || !list.hasAnyPage)) {
           return Center(
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -319,6 +327,7 @@ class _QueueListState extends ConsumerState<QueueList>
                 ),
                 const SizedBox(height: LekisSpacing.sm),
                 TextButton(
+                  key: const ValueKey('mobile-queue.retry'),
                   onPressed: list.retry,
                   child: Text(l10n.arb.actionRetry),
                 ),
@@ -339,14 +348,18 @@ class _QueueListState extends ConsumerState<QueueList>
         final isReloading = !identical(list, latest);
         final hasOptimisticMove =
             _optimisticMove != null && _optimisticMove!.version == shownVersion;
-        _scheduleInitialScrollToCurrent(playback.queueIndex, rowCount);
+        final scroll = _ensureScrollController(
+          currentIndex: playback.queueIndex,
+          rowCount: rowCount,
+          rowExtent: rowExtent,
+        );
 
         return Scrollbar(
-          controller: _scroll,
+          controller: scroll,
           interactive: true,
           child: ReorderableListView.builder(
             key: const PageStorageKey<String>('mobile-queue.list'),
-            scrollController: _scroll,
+            scrollController: scroll,
             itemExtent: rowExtent,
             padding: const EdgeInsets.symmetric(vertical: LekisSpacing.sm),
             buildDefaultDragHandles: false,

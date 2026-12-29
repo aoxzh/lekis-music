@@ -215,7 +215,8 @@ class _ScrollSeekGuideState extends State<_ScrollSeekGuide>
                               widthFactor: 1,
                               child: Padding(
                                 padding: const EdgeInsets.symmetric(
-                                  horizontal: LekisSpacing.sm + LekisSpacing.xxs,
+                                  horizontal:
+                                      LekisSpacing.sm + LekisSpacing.xxs,
                                   vertical: LekisSpacing.xs + LekisSpacing.xxs,
                                 ),
                                 child: Icon(

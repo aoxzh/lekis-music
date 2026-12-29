@@ -1,8 +1,6 @@
 // Widget tests for GitHub Issue #24: Mobile queue sheet spans the entire
 // usable screen height, preserves scroll position, and supports dismissal.
 
-import 'dart:async';
-
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lekis/src/bridge/dto.dart';
@@ -20,9 +18,8 @@ import 'package:lekis/src/widgets/adaptive_panel.dart' show SheetGrabber;
 import 'package:material_ui/material_ui.dart';
 
 class _QueueItemsApi implements RustLibApi {
-  _QueueItemsApi(this.total, {this.gate});
+  _QueueItemsApi(this.total);
   final int total;
-  Completer<void>? gate;
   int calls = 0;
 
   @override
@@ -31,10 +28,6 @@ class _QueueItemsApi implements RustLibApi {
     required int limit,
   }) async {
     calls++;
-    final pending = gate;
-    if (pending != null && !pending.isCompleted) {
-      await pending.future;
-    }
     return [
       for (var i = offset; i < (offset + limit).clamp(0, total); i++) _track(i),
     ];

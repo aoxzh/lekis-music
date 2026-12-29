@@ -465,9 +465,7 @@ class _ResumeHero extends ConsumerWidget {
     if (trackMeta == null) return const SizedBox.shrink();
 
     final artworkMeta = ref.watch(
-      currentArtworkProvider.select(
-        (a) => (a.value?.hash, a.value?.palette),
-      ),
+      currentArtworkProvider.select((a) => (a.value?.hash, a.value?.palette)),
     );
     final hash = artworkMeta.$1;
     final palette = artworkMeta.$2;

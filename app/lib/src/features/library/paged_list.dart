@@ -63,6 +63,7 @@ class PagedList<T> extends ChangeNotifier {
 
   Object? get error => _error;
   bool get isInitialLoading => !_firstPageLoaded && _error == null;
+  bool get hasAnyPage => _pages.isNotEmpty;
   bool get isEmpty => _total == 0;
 
   /// Monotonically incremented whenever loaded pages or total count change.

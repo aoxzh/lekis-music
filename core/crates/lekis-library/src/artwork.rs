@@ -800,8 +800,8 @@ mod tests {
     /// `count_artwork_candidates` 必须返回真实总数，`artwork_candidates_page` 键集游标分页
     /// 必须覆盖全部目标且绝不对无封面专辑死循环、绝不因中途写入封面而跳过后续专辑。
     #[tokio::test]
-    async fn artwork_candidates_keyset_pagination_covers_over_2000_without_loops_or_skips()
-    -> Result<()> {
+    async fn artwork_candidates_keyset_pagination_covers_over_2000_without_loops_or_skips(
+    ) -> Result<()> {
         let lib = temp_library("artwork-over-2000")?;
         let source = lib
             .add_source(lekis_types::SourceConfig {
@@ -841,7 +841,13 @@ mod tests {
         assert_eq!(lib.count_artwork_candidates(source).await?, expected_total);
 
         let art_id = lib
-            .upsert_artwork("001122334455".into(), "sidecar".into(), Some(500), Some(500), None)
+            .upsert_artwork(
+                "001122334455".into(),
+                "sidecar".into(),
+                Some(500),
+                Some(500),
+                None,
+            )
             .await?;
 
         let mut cursor: Option<ArtworkCandidateCursor> = None;

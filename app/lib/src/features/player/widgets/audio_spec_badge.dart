@@ -393,11 +393,19 @@ class PlayerBarAudioSpecBadge extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     // Re-evaluate only when stream-relevant playback or output metadata changes
     // (never on position ticks).
-    final hasTrack = ref.watch(
-      playbackProvider.select(
-        (s) => (s.hasTrack, s.trackId, s.state, s.playbackSpeed, s.skipSilence),
-      ),
-    ).$1;
+    final hasTrack = ref
+        .watch(
+          playbackProvider.select(
+            (s) => (
+              s.hasTrack,
+              s.trackId,
+              s.state,
+              s.playbackSpeed,
+              s.skipSilence,
+            ),
+          ),
+        )
+        .$1;
     if (!hasTrack) return const SizedBox.shrink();
 
     ref.watch(
@@ -427,7 +435,9 @@ class PlayerBarAudioSpecBadge extends ConsumerWidget {
 
     final Color fgColor = switch (spec.tier) {
       AudioSpecTier.bitPerfect =>
-        isDark ? colors.aurora : Color.lerp(colors.aurora, theme.colorScheme.onSurface, 0.25)!,
+        isDark
+            ? colors.aurora
+            : Color.lerp(colors.aurora, theme.colorScheme.onSurface, 0.25)!,
       AudioSpecTier.dsd || AudioSpecTier.hiRes => colors.moon,
       AudioSpecTier.resampled =>
         isDark ? const Color(0xFFFBBF24) : const Color(0xFF92400E),
@@ -436,26 +446,33 @@ class PlayerBarAudioSpecBadge extends ConsumerWidget {
     };
 
     final Color bgColor = switch (spec.tier) {
-      AudioSpecTier.bitPerfect =>
-        dotColor.withValues(alpha: isDark ? 0.14 : 0.10),
-      AudioSpecTier.dsd || AudioSpecTier.hiRes =>
-        colors.moon.withValues(alpha: isDark ? 0.13 : 0.10),
-      AudioSpecTier.resampled =>
-        dotColor.withValues(alpha: isDark ? 0.14 : 0.10),
-      AudioSpecTier.lossless =>
-        colors.accentSoft.withValues(alpha: isDark ? 0.72 : 0.65),
-      AudioSpecTier.standard =>
-        colors.surfaceVariant.withValues(alpha: isDark ? 0.8 : 0.9),
+      AudioSpecTier.bitPerfect => dotColor.withValues(
+        alpha: isDark ? 0.14 : 0.10,
+      ),
+      AudioSpecTier.dsd || AudioSpecTier.hiRes => colors.moon.withValues(
+        alpha: isDark ? 0.13 : 0.10,
+      ),
+      AudioSpecTier.resampled => dotColor.withValues(
+        alpha: isDark ? 0.14 : 0.10,
+      ),
+      AudioSpecTier.lossless => colors.accentSoft.withValues(
+        alpha: isDark ? 0.72 : 0.65,
+      ),
+      AudioSpecTier.standard => colors.surfaceVariant.withValues(
+        alpha: isDark ? 0.8 : 0.9,
+      ),
     };
 
     final Color borderColor = switch (spec.tier) {
       AudioSpecTier.bitPerfect ||
       AudioSpecTier.dsd ||
       AudioSpecTier.hiRes ||
-      AudioSpecTier.resampled =>
-        dotColor.withValues(alpha: isDark ? 0.36 : 0.30),
-      AudioSpecTier.lossless =>
-        colors.accent.withValues(alpha: isDark ? 0.30 : 0.22),
+      AudioSpecTier.resampled => dotColor.withValues(
+        alpha: isDark ? 0.36 : 0.30,
+      ),
+      AudioSpecTier.lossless => colors.accent.withValues(
+        alpha: isDark ? 0.30 : 0.22,
+      ),
       AudioSpecTier.standard => colors.outline,
     };
 
@@ -512,7 +529,8 @@ class PlayerBarAudioSpecBadge extends ConsumerWidget {
                       decoration: BoxDecoration(
                         color: dotColor,
                         shape: BoxShape.circle,
-                        boxShadow: isDark &&
+                        boxShadow:
+                            isDark &&
                                 (spec.tier == AudioSpecTier.bitPerfect ||
                                     spec.tier == AudioSpecTier.dsd ||
                                     spec.tier == AudioSpecTier.hiRes)

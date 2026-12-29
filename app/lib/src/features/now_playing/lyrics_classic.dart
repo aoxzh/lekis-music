@@ -502,12 +502,7 @@ class _LyricLineTile extends StatelessWidget {
     // 之间时每行都要 saveLayer，几十行歌词滚动时就是几十个离屏层。颜色
     // 变化只触发重绘、不触发重新排版。
     final activeGlow = active && !lowPower && fg.computeLuminance() > 0.5
-        ? [
-            Shadow(
-              color: fg.withValues(alpha: 0.16),
-              blurRadius: 12,
-            ),
-          ]
+        ? [Shadow(color: fg.withValues(alpha: 0.16), blurRadius: 12)]
         : null;
     final focusedLineStyle = activeGlow == null
         ? lineStyle

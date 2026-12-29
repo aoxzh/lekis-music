@@ -50,8 +50,6 @@ const MAX_DIR_META_BYTES: u64 = 2 * 1024 * 1024;
 /// 其它设备在有效期内跳过重复联网刮削；用户显式手动重试不受此限制。
 pub(crate) const ENRICH_MISS_TTL_MS: i64 = 30 * 24 * 60 * 60 * 1000;
 
-/// 单次扫描后侧车歌词 / `.lekis-meta.json` 回填的上限。
-
 static BACKFILL_RUNNING: AtomicBool = AtomicBool::new(false);
 
 fn dir_meta_lock() -> &'static tokio::sync::Mutex<()> {
@@ -555,6 +553,7 @@ pub(crate) async fn hydrate_source_after_scan(
         vfs.clone(),
         mode,
         fast_mode,
+        only_cached_dirs,
         cancel_ref,
         &mut cache,
     )

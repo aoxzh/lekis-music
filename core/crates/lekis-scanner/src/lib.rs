@@ -1687,7 +1687,11 @@ mod tests {
                 self.stat_calls.fetch_add(1, Ordering::Relaxed);
                 Err(LekisError::not_found("unexpected stat"))
             }
-            async fn read_range(&self, _path: &VfsPath, _range: std::ops::Range<u64>) -> Result<Bytes> {
+            async fn read_range(
+                &self,
+                _path: &VfsPath,
+                _range: std::ops::Range<u64>,
+            ) -> Result<Bytes> {
                 Ok(Bytes::new())
             }
             async fn write_atomic(&self, _path: &VfsPath, _data: Bytes) -> Result<()> {
@@ -1696,7 +1700,10 @@ mod tests {
             }
             async fn create_dir_all(&self, _path: &VfsPath) -> Result<()> {
                 self.mkdir_calls.fetch_add(1, Ordering::Relaxed);
-                Err(LekisError::new(ErrorCode::PermissionDenied, "403 Forbidden"))
+                Err(LekisError::new(
+                    ErrorCode::PermissionDenied,
+                    "403 Forbidden",
+                ))
             }
         }
 

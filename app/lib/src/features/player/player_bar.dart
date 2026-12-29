@@ -717,9 +717,8 @@ class _CurrentLovedButton extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final trackInfo = ref.watch(
       currentTrackProvider.select(
-        (async) => async.value == null
-            ? null
-            : (async.value!.id, async.value!.loved),
+        (async) =>
+            async.value == null ? null : (async.value!.id, async.value!.loved),
       ),
     );
     if (trackInfo == null) return const SizedBox.shrink();

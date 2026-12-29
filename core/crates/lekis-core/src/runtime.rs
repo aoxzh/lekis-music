@@ -467,9 +467,11 @@ impl Services {
                 // 与 `scan_cancels` 协调去重：如果同 `source_id` 已有活跃扫描，
                 // 等待其结束（期间持续合并新到来的脏目录），避免双扫描争抢 DB 与磁盘。
                 let mut scan_guard = loop {
-                    if let Some(guard) =
-                        ScanGuard::try_claim_if_idle(scan_cancels.clone(), events.clone(), source_id)
-                    {
+                    if let Some(guard) = ScanGuard::try_claim_if_idle(
+                        scan_cancels.clone(),
+                        events.clone(),
+                        source_id,
+                    ) {
                         break guard;
                     }
                     match tokio::time::timeout(std::time::Duration::from_millis(500), rx.recv())
@@ -1463,9 +1465,7 @@ async fn lazy_tag_hydrator(services: Arc<Services>) {
 
 /// 尝试为本地监听扫描认领 `source_id` 槽位；若该音源已有活跃扫描进行中返回 `None`。
 fn try_claim_watcher_scan(
-    scan_cancels: &std::sync::Mutex<
-        std::collections::HashMap<SourceId, Arc<ScanCancelHandle>>,
-    >,
+    scan_cancels: &std::sync::Mutex<std::collections::HashMap<SourceId, Arc<ScanCancelHandle>>>,
     source_id: SourceId,
 ) -> Option<Arc<ScanCancelHandle>> {
     let mut map = scan_cancels.lock().ok()?;
@@ -1481,9 +1481,7 @@ fn try_claim_watcher_scan(
 
 /// 释放由扫描认领的 `scan_cancels` 槽位（仅在仍是同一把 `Arc` 时移除，返回是否仍是所有者）。
 fn release_watcher_scan(
-    scan_cancels: &std::sync::Mutex<
-        std::collections::HashMap<SourceId, Arc<ScanCancelHandle>>,
-    >,
+    scan_cancels: &std::sync::Mutex<std::collections::HashMap<SourceId, Arc<ScanCancelHandle>>>,
     source_id: SourceId,
     handle: &Arc<ScanCancelHandle>,
 ) -> bool {

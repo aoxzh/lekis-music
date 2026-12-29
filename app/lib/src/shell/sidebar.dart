@@ -67,7 +67,9 @@ class LekisSidebar extends StatelessWidget {
                 topWash,
                 scheme.surface,
                 Color.alphaBlend(
-                  colors.surfaceElevated.withValues(alpha: isDark ? 0.25 : 0.15),
+                  colors.surfaceElevated.withValues(
+                    alpha: isDark ? 0.25 : 0.15,
+                  ),
                   scheme.surface,
                 ),
               ],
@@ -209,7 +211,9 @@ class LekisNavRail extends StatelessWidget {
                     for (final d in LekisDestination.values)
                       if (d != LekisDestination.settings)
                         Padding(
-                          padding: const EdgeInsets.only(bottom: LekisSpacing.xs),
+                          padding: const EdgeInsets.only(
+                            bottom: LekisSpacing.xs,
+                          ),
                           child: _RailItem(
                             destination: d,
                             selected: d == selected,

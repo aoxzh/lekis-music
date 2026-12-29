@@ -227,9 +227,7 @@ class _TabItem extends StatelessWidget {
     final colors = context.lekisColors;
     final text = Theme.of(context).textTheme;
     final activeColor = lekisNavForeground(context);
-    final labelDuration = reducedMotion
-        ? Duration.zero
-        : LekisMotion.navFlat;
+    final labelDuration = reducedMotion ? Duration.zero : LekisMotion.navFlat;
 
     final itemLabel = destination.labelOf(context);
     final Widget interactive = InkWell(
@@ -252,8 +250,7 @@ class _TabItem extends StatelessWidget {
                 bounceTrigger: bounceTrigger,
                 motion: NavIconMotion.fadeScale,
               ),
-              if (showLabel)
-                const SizedBox(height: LekisTabBarTokens.iconGap),
+              if (showLabel) const SizedBox(height: LekisTabBarTokens.iconGap),
               if (showLabel)
                 SizedBox(
                   height: LekisTabBarTokens.labelHeight,

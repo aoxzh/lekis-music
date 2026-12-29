@@ -155,7 +155,8 @@ String? formatNowPlayingQualityBadge({
   String dopLabel = 'DoP',
 }) {
   final sp = signalPath;
-  if (sp != null && (sp.isDop || (sp.sourceCodec?.trim().isNotEmpty ?? false))) {
+  if (sp != null &&
+      (sp.isDop || (sp.sourceCodec?.trim().isNotEmpty ?? false))) {
     if (isDsdSignalPath(sp)) {
       final tier = formatSignalCodecLabel(sp);
       if (sp.isDop) return '$tier · $dopLabel';
