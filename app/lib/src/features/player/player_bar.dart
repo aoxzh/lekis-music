@@ -1,5 +1,3 @@
-import 'package:flutter/gestures.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lekis/src/features/connect/connect_strings.dart';
 import 'package:lekis/src/features/connect/device_picker.dart';
@@ -14,19 +12,22 @@ import 'package:lekis/src/features/library/widgets/track_actions.dart'
 import 'package:lekis/src/features/now_playing/fullscreen_stage_page.dart';
 import 'package:lekis/src/features/now_playing/now_playing_providers.dart';
 import 'package:lekis/src/features/now_playing/now_playing_tint.dart';
+import 'package:lekis/src/features/now_playing/signal_path_credits_sheet.dart';
 import 'package:lekis/src/features/player/player_providers.dart';
 import 'package:lekis/src/features/player/queue_view.dart';
 import 'package:lekis/src/features/player/sleep_timer.dart';
+import 'package:lekis/src/features/player/widgets/audio_spec_badge.dart';
 import 'package:lekis/src/features/player/widgets/current_track.dart';
 import 'package:lekis/src/features/player/widgets/player_controls.dart';
+import 'package:lekis/src/features/player/widgets/volume_popover.dart';
 import 'package:lekis/src/features/settings/settings_providers.dart'
     show playbackOutputProvider;
 import 'package:lekis/src/bridge/dto.dart' show OutputModeDto;
 import 'package:lekis/src/l10n/app_l10n.dart';
 import 'package:lekis/src/platform/ui_profile.dart';
+import 'package:lekis/src/shell/nav_icon.dart' show lekisReduceMotion;
 import 'package:lekis/src/shell/routes.dart';
 import 'package:lekis/src/theme/theme.dart';
-import 'package:lekis/src/widgets/lekis_slider.dart';
 import 'package:lekis/src/widgets/action_menu.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -62,6 +63,7 @@ class PlayerBar extends ConsumerWidget {
   static const Key volumePopoverKey = ValueKey('player-bar.volume-popover');
   static const Key miniModeKey = ValueKey('player-bar.mini-mode');
   static const Key moreKey = ValueKey('player-bar.more');
+  static const Key audioSpecKey = PlayerBarAudioSpecBadge.badgeKey;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -75,8 +77,11 @@ class PlayerBar extends ConsumerWidget {
     final sleepTimerActive = ref.watch(
       sleepTimerProvider.select((s) => s.active),
     );
-    final colors = context.lekisColors;
+    final exclusiveSupported = ref.watch(
+      playbackOutputProvider.select((s) => s.exclusiveSupported),
+    );
     final width = MediaQuery.sizeOf(context).width;
+    final textScale = MediaQuery.textScalerOf(context).scale(14) / 14;
     // Secondary toggles (shuffle / repeat) fold away first when the bar gets
     // narrow, so the transport never clips. The bar proper only appears on
     // wide windows, but split-screen and freeform resizes can still squeeze
@@ -104,10 +109,7 @@ class PlayerBar extends ConsumerWidget {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                SizedBox.square(
-                  dimension: artSize,
-                  child: const CurrentArtwork(radius: LekisRadius.artworkList),
-                ),
+                _PlayerBarArtworkFrame(hasTrack: hasTrack, size: artSize),
                 SizedBox(width: compactBar ? LekisSpacing.sm : LekisSpacing.md),
                 const Flexible(child: CurrentTrackText()),
               ],
@@ -127,7 +129,7 @@ class PlayerBar extends ConsumerWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           TransportControls(showModes: !compactBar),
-          const SeekBar(inlineTimes: true),
+          const RepaintBoundary(child: SeekBar(inlineTimes: true)),
         ],
       ),
     );
@@ -140,6 +142,26 @@ class PlayerBar extends ConsumerWidget {
         final primaryCount = hasSystemVolume ? 4 : 5;
         final ultraCompact = constraints.maxWidth < slot * primaryCount;
         final showSecondaryInline = !overflowSecondary && !ultraCompact;
+        // Estimate exact right-cluster icon footprint so the audiophile spec
+        // pill only renders inline when there is guaranteed breathing room
+        // without crowding icons or risking overflow at large text scales.
+        final inlineIconCount = showSecondaryInline
+            ? 4 + // lyrics, queue, connect, devices
+                  (desktopLyricsSupported ? 1 : 0) +
+                  (exclusiveSupported ? 1 : 0) +
+                  (sleepTimerActive ? 1 : 0) +
+                  (hasSystemVolume ? 0 : 1) +
+                  (miniModeSupported ? 1 : 0) +
+                  1 // fullscreen stage
+            : primaryCount;
+        final badgeSpace =
+            constraints.maxWidth - inlineIconCount * slot - LekisSpacing.xs;
+        final showAudioSpecInline =
+            hasTrack &&
+            showSecondaryInline &&
+            !UiProfile.current.isMobile &&
+            textScale <= 1.35 &&
+            badgeSpace >= 96;
         return IconButtonTheme(
           data: IconButtonThemeData(
             style: LekisButtonStyles.compactIcon(context)
@@ -151,6 +173,13 @@ class PlayerBar extends ConsumerWidget {
               mainAxisSize: MainAxisSize.min,
               mainAxisAlignment: MainAxisAlignment.end,
               children: [
+                if (showAudioSpecInline)
+                  Padding(
+                    padding: const EdgeInsets.only(right: LekisSpacing.xs),
+                    child: PlayerBarAudioSpecBadge(
+                      maxWidth: badgeSpace.clamp(96.0, 176.0),
+                    ),
+                  ),
                 if (!ultraCompact)
                   _BarToggle(
                     key: lyricsKey,
@@ -208,8 +237,11 @@ class PlayerBar extends ConsumerWidget {
                 ],
                 if (!ultraCompact) const _OutputDeviceButton(key: devicesKey),
                 if (!hasSystemVolume)
-                  const _WheelVolume(
-                    child: _VolumePopoverButton(key: volumeKey),
+                  const PlayerBarWheelVolume(
+                    child: PlayerBarVolumePopoverButton(
+                      key: volumeKey,
+                      popoverKey: volumePopoverKey,
+                    ),
                   ),
                 if (showSecondaryInline && miniModeSupported)
                   IconButton(
@@ -250,27 +282,6 @@ class PlayerBar extends ConsumerWidget {
       },
     );
 
-    final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
-    final palette = hasTrack
-        ? ref.watch(nowPlayingPaletteProvider(theme.brightness))
-        : null;
-    final ambientPrimary = palette != null
-        ? Color(0xFF000000 | (palette.primary & 0xFFFFFF))
-        : null;
-    final barSurface = ambientPrimary != null
-        ? Color.alphaBlend(
-            ambientPrimary.withValues(alpha: isDark ? 0.08 : 0.045),
-            colors.surfaceElevated,
-          )
-        : colors.surfaceElevated;
-    final barTopBorder = ambientPrimary != null
-        ? Color.alphaBlend(
-            ambientPrimary.withValues(alpha: isDark ? 0.24 : 0.16),
-            colors.outline,
-          )
-        : colors.outline;
-
     return PlayerShortcuts(
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -278,16 +289,8 @@ class PlayerBar extends ConsumerWidget {
         children: [
           // "正在 xx 上播放" while controlling another device (Connect).
           const ConnectRemoteStrip(),
-          AnimatedContainer(
-            duration: LekisMotion.normal,
-            curve: Curves.easeOutCubic,
-            // One hairline on top separates the bar from the content, tinted
-            // gently by the active album artwork when playing. Placed outside
-            // [Material] so ink highlights and ripples paint above the fill.
-            decoration: BoxDecoration(
-              color: barSurface,
-              border: Border(top: BorderSide(color: barTopBorder)),
-            ),
+          _PlayerBarAmbientFrame(
+            hasTrack: hasTrack,
             child: Material(
               type: MaterialType.transparency,
               // The bar is at least the design height, but grows with the
@@ -317,6 +320,119 @@ class PlayerBar extends ConsumerWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Isolates [nowPlayingPaletteProvider] ambient surface tint & hairline top
+/// border so async palette extraction never rebuilds the player bar's controls.
+class _PlayerBarAmbientFrame extends ConsumerWidget {
+  const _PlayerBarAmbientFrame({required this.hasTrack, required this.child});
+
+  final bool hasTrack;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final colors = context.lekisColors;
+    final reduceMotion = lekisReduceMotion(context);
+    final palette = hasTrack
+        ? ref.watch(nowPlayingPaletteProvider(theme.brightness))
+        : null;
+    final ambientPrimary = palette != null
+        ? Color(0xFF000000 | (palette.primary & 0xFFFFFF))
+        : null;
+    final leftTint = ambientPrimary != null
+        ? Color.alphaBlend(
+            ambientPrimary.withValues(alpha: isDark ? 0.12 : 0.06),
+            colors.surfaceElevated,
+          )
+        : colors.surfaceElevated;
+    final rightTint = ambientPrimary != null
+        ? Color.alphaBlend(
+            ambientPrimary.withValues(alpha: isDark ? 0.03 : 0.015),
+            colors.surfaceElevated,
+          )
+        : colors.surfaceElevated;
+    final barTopBorder = ambientPrimary != null
+        ? Color.alphaBlend(
+            ambientPrimary.withValues(alpha: isDark ? 0.28 : 0.18),
+            colors.outline,
+          )
+        : colors.outline;
+
+    return AnimatedContainer(
+      duration: reduceMotion ? Duration.zero : LekisMotion.normal,
+      curve: Curves.easeOutCubic,
+      // One hairline on top separates the bar from the content, tinted gently
+      // by the active album artwork when playing. Placed outside [Material] so
+      // ink highlights and ripples paint above the fill.
+      decoration: BoxDecoration(
+        color: colors.surfaceElevated,
+        gradient: ambientPrimary != null
+            ? LinearGradient(
+                begin: AlignmentDirectional.centerStart,
+                end: AlignmentDirectional.centerEnd,
+                stops: const [0.0, 0.42, 1.0],
+                colors: [leftTint, rightTint, colors.surfaceElevated],
+              )
+            : null,
+        border: Border(top: BorderSide(color: barTopBorder)),
+      ),
+      child: child,
+    );
+  }
+}
+
+/// Isolates the subtle palette-tinted rim & ambient shadow around the player
+/// bar cover thumbnail.
+class _PlayerBarArtworkFrame extends ConsumerWidget {
+  const _PlayerBarArtworkFrame({required this.hasTrack, required this.size});
+
+  final bool hasTrack;
+  final double size;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final colors = context.lekisColors;
+    final palette = hasTrack
+        ? ref.watch(nowPlayingPaletteProvider(theme.brightness))
+        : null;
+    final ambientPrimary = palette != null
+        ? Color(0xFF000000 | (palette.primary & 0xFFFFFF))
+        : null;
+
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(LekisRadius.artworkList),
+        border: Border.all(
+          color: ambientPrimary != null
+              ? Color.alphaBlend(
+                  ambientPrimary.withValues(alpha: isDark ? 0.34 : 0.22),
+                  colors.outline,
+                )
+              : colors.outline.withValues(alpha: 0.65),
+        ),
+        boxShadow: hasTrack
+            ? [
+                BoxShadow(
+                  color: (ambientPrimary ?? colors.scrim).withValues(
+                    alpha: isDark ? 0.24 : 0.12,
+                  ),
+                  blurRadius: 12,
+                  offset: const Offset(0, 3),
+                ),
+              ]
+            : null,
+      ),
+      child: SizedBox.square(
+        dimension: size,
+        child: const CurrentArtwork(radius: LekisRadius.artworkList),
       ),
     );
   }
@@ -354,6 +470,7 @@ class _BarToggle extends StatelessWidget {
 enum _SecondaryBarAction {
   lyrics,
   queue,
+  signalPath,
   desktopLyrics,
   connectDevice,
   exclusiveMode,
@@ -417,6 +534,13 @@ class _SecondaryOverflowButton extends ConsumerWidget {
             selected: sidePane == DesktopSidePane.queue,
           ),
         ],
+        if (hasTrack)
+          LekisMenuAction(
+            _SecondaryBarAction.signalPath,
+            Icons.route_rounded,
+            context.l10n.arb.signalPathAndCreditsTitle,
+            startsGroup: includePrimary,
+          ),
         if (desktopLyricsSupported)
           LekisMenuAction(
             _SecondaryBarAction.desktopLyrics,
@@ -425,13 +549,13 @@ class _SecondaryOverflowButton extends ConsumerWidget {
                 : Icons.subtitles_outlined,
             DesktopLyricsStrings.toggleTooltip,
             selected: desktopLyricsVisible,
-            startsGroup: includePrimary && hasTrack,
+            startsGroup: includePrimary && !hasTrack,
           ),
         LekisMenuAction(
           _SecondaryBarAction.connectDevice,
           Icons.devices_outlined,
           ConnectStrings.pickerTooltip,
-          startsGroup: includePrimary && hasTrack && !desktopLyricsSupported,
+          startsGroup: includePrimary && !hasTrack && !desktopLyricsSupported,
         ),
         if (output.exclusiveSupported)
           LekisMenuAction(
@@ -485,6 +609,14 @@ class _SecondaryOverflowButton extends ConsumerWidget {
             } else {
               await showQueueSheet(context);
             }
+          case _SecondaryBarAction.signalPath:
+            if (!hasTrack) return;
+            final current = ref.read(currentTrackProvider).value;
+            await showSignalPathCreditsSheet(
+              context,
+              ref,
+              track: current == null ? null : trackRowFromTrackDto(current),
+            );
           case _SecondaryBarAction.desktopLyrics:
             ref.read(desktopLyricsProvider.notifier).toggleVisible();
           case _SecondaryBarAction.connectDevice:
@@ -583,12 +715,18 @@ class _CurrentLovedButton extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final track = ref.watch(currentTrackProvider).value;
-    if (track == null) return const SizedBox.shrink();
+    final trackInfo = ref.watch(
+      currentTrackProvider.select(
+        (async) => async.value == null
+            ? null
+            : (async.value!.id, async.value!.loved),
+      ),
+    );
+    if (trackInfo == null) return const SizedBox.shrink();
     return LovedButton(
       key: const ValueKey('player-bar.loved'),
-      trackId: track.id,
-      initialLoved: track.loved,
+      trackId: trackInfo.$1,
+      initialLoved: trackInfo.$2,
       compact: false,
     );
   }
@@ -700,10 +838,12 @@ class _NowPlayingLink extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final radius = BorderRadius.circular(LekisRadius.sm);
+    final colors = context.lekisColors;
     final link = InkWell(
       borderRadius: radius,
       onTap: enabled ? () => openNowPlaying(context) : null,
-      hoverColor: context.lekisColors.accentSoft.withValues(alpha: 0.45),
+      hoverColor: colors.accentSoft.withValues(alpha: 0.45),
+      focusColor: colors.accentSoft.withValues(alpha: 0.55),
       child: Padding(
         padding: const EdgeInsets.all(LekisSpacing.xs),
         child: child,
@@ -714,224 +854,6 @@ class _NowPlayingLink extends StatelessWidget {
       message: context.l10n.arb.playerOpenNowPlaying,
       waitDuration: LekisMotion.slow,
       child: link,
-    );
-  }
-}
-
-/// 桌面播放条音量按钮：点击向上弹出浮动竖向音量条，窄窗口不再被裁切；
-/// 滚轮悬停在按钮或浮层上同样可直接微调音量。
-class _VolumePopoverButton extends ConsumerStatefulWidget {
-  const _VolumePopoverButton({super.key});
-
-  @override
-  ConsumerState<_VolumePopoverButton> createState() =>
-      _VolumePopoverButtonState();
-}
-
-class _VolumePopoverButtonState extends ConsumerState<_VolumePopoverButton> {
-  final OverlayPortalController _portal = OverlayPortalController();
-  final LayerLink _link = LayerLink();
-  final FocusNode _popoverFocus = FocusNode(debugLabel: 'volume-popover');
-  double _beforeMute = 1;
-
-  @override
-  void dispose() {
-    _popoverFocus.dispose();
-    super.dispose();
-  }
-
-  IconData _iconFor(double volume) => volume == 0
-      ? Icons.volume_off_rounded
-      : volume < 0.5
-      ? Icons.volume_down_rounded
-      : Icons.volume_up_rounded;
-
-  void _toggleMute(double volume) {
-    final actions = ref.read(playerActionsProvider);
-    if (volume == 0) {
-      actions.setVolume(_beforeMute > 0 ? _beforeMute : 1);
-    } else {
-      _beforeMute = volume;
-      actions.setVolume(0);
-    }
-  }
-
-  void _togglePopover() {
-    setState(() {
-      if (_portal.isShowing) {
-        _portal.hide();
-      } else {
-        _portal.show();
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted && _portal.isShowing) {
-            _popoverFocus.requestFocus();
-          }
-        });
-      }
-    });
-  }
-
-  void _hidePopover() {
-    if (!_portal.isShowing) return;
-    setState(() => _portal.hide());
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final volume = ref.watch(playbackProvider.select((s) => s.volume));
-    final colors = context.lekisColors;
-    final percent = (volume.clamp(0.0, 1.0) * 100).round();
-
-    return CompositedTransformTarget(
-      link: _link,
-      child: OverlayPortal(
-        controller: _portal,
-        overlayChildBuilder: (context) {
-          final currentVol = ref
-              .watch(playbackProvider.select((s) => s.volume))
-              .clamp(0.0, 1.0);
-          final currentPct = (currentVol * 100).round();
-          return CallbackShortcuts(
-            bindings: {
-              const SingleActivator(LogicalKeyboardKey.escape): _hidePopover,
-            },
-            child: Focus(
-              focusNode: _popoverFocus,
-              autofocus: true,
-              child: Stack(
-                children: [
-                  Positioned.fill(
-                    child: GestureDetector(
-                      behavior: HitTestBehavior.translucent,
-                      onTap: _hidePopover,
-                    ),
-                  ),
-                  CompositedTransformFollower(
-                    link: _link,
-                    showWhenUnlinked: false,
-                    targetAnchor: Alignment.topCenter,
-                    followerAnchor: Alignment.bottomCenter,
-                    offset: const Offset(0, -LekisSpacing.sm),
-                    child: _WheelVolume(
-                      child: Material(
-                        key: PlayerBar.volumePopoverKey,
-                        elevation: 10,
-                        color: colors.surfaceElevated,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(LekisRadius.lg),
-                          side: BorderSide(color: colors.outline),
-                        ),
-                        child: IntrinsicWidth(
-                          child: ConstrainedBox(
-                            constraints: const BoxConstraints(
-                              minWidth: 52,
-                              maxWidth: 96,
-                            ),
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: LekisSpacing.xs,
-                                vertical: LekisSpacing.sm,
-                              ),
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Text(
-                                    '$currentPct%',
-                                    maxLines: 1,
-                                    softWrap: false,
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .labelSmall
-                                        ?.copyWith(
-                                          color: colors.onSurfaceVariant,
-                                          fontFeatures:
-                                              LekisText.tabularFigures,
-                                        ),
-                                  ),
-                                  const SizedBox(height: LekisSpacing.xs),
-                                  SizedBox(
-                                    width: 40,
-                                    height: 136,
-                                    child: RotatedBox(
-                                      quarterTurns: 3,
-                                      child: LekisSlider(
-                                        value: currentVol,
-                                        semanticFormatterCallback: (v) =>
-                                            context.l10n.arb.playerVolume(
-                                              (v * 100).round(),
-                                            ),
-                                        onChanged: (v) => ref
-                                            .read(playerActionsProvider)
-                                            .setVolume(v),
-                                        trackHeight: LekisSliderGeometry.track,
-                                        dense: true,
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(height: LekisSpacing.xs),
-                                  IconButton(
-                                    tooltip: currentVol == 0
-                                        ? context.l10n.unmute
-                                        : context.l10n.mute,
-                                    style: LekisButtonStyles.compactIcon(
-                                      context,
-                                    ),
-                                    onPressed: () => _toggleMute(currentVol),
-                                    icon: Icon(
-                                      _iconFor(currentVol),
-                                      color: currentVol == 0
-                                          ? colors.onSurfaceVariant
-                                          : colors.accent,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          );
-        },
-        child: _BarToggle(
-          tooltip: context.l10n.volumeTooltip(percent),
-          icon: _iconFor(volume),
-          selectedIcon: _iconFor(volume),
-          selected: _portal.isShowing,
-          onPressed: _togglePopover,
-        ),
-      ),
-    );
-  }
-}
-
-/// Mouse wheel over the volume control nudges the volume (desktop habit).
-class _WheelVolume extends ConsumerWidget {
-  const _WheelVolume({required this.child});
-
-  final Widget child;
-
-  static const double _step = 0.05;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    return Listener(
-      onPointerSignal: (event) {
-        if (event is! PointerScrollEvent) return;
-        GestureBinding.instance.pointerSignalResolver.register(event, (e) {
-          final dy = (e as PointerScrollEvent).scrollDelta.dy;
-          if (dy == 0) return;
-          final volume = ref.read(playbackProvider).volume;
-          ref
-              .read(playerActionsProvider)
-              .setVolume((volume + (dy < 0 ? _step : -_step)).clamp(0.0, 1.0));
-        });
-      },
-      child: child,
     );
   }
 }

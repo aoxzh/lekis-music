@@ -54,107 +54,114 @@ class LekisSidebar extends StatelessWidget {
       letterSpacing: -0.2,
     );
 
-    return Material(
-      color: scheme.surface,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            stops: const [0.0, 0.34, 1.0],
-            colors: [
-              topWash,
-              scheme.surface,
-              Color.alphaBlend(
-                colors.surfaceElevated.withValues(alpha: isDark ? 0.25 : 0.15),
+    return RepaintBoundary(
+      child: Material(
+        color: scheme.surface,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              stops: const [0.0, 0.34, 1.0],
+              colors: [
+                topWash,
                 scheme.surface,
-              ),
-            ],
+                Color.alphaBlend(
+                  colors.surfaceElevated.withValues(alpha: isDark ? 0.25 : 0.15),
+                  scheme.surface,
+                ),
+              ],
+            ),
+            border: Border(right: BorderSide(color: colors.outline)),
           ),
-          border: Border(right: BorderSide(color: colors.outline)),
-        ),
-        child: SafeArea(
-          right: false,
-          bottom: false,
-          child: SizedBox(
-            width: width ?? LekisSizes.desktopSidebarWidth,
-            child: _FillOrScroll(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(
-                      LekisSpacing.lg + LekisSpacing.xs,
-                      LekisSpacing.lg,
-                      LekisSpacing.lg,
-                      LekisSpacing.xl,
-                    ),
-                    child: Row(
-                      children: [
-                        const _MoonMark(size: 36),
-                        const SizedBox(
-                          width: LekisSpacing.sm + LekisSpacing.xxs,
-                        ),
-                        Expanded(
-                          child: FittedBox(
-                            fit: BoxFit.scaleDown,
-                            alignment: AlignmentDirectional.centerStart,
-                            child: Text(
-                              context.l10n.brandShort,
-                              key: const ValueKey('sidebar.brand-title'),
-                              maxLines: 1,
-                              softWrap: false,
-                              style: brandStyle,
+          child: SafeArea(
+            right: false,
+            bottom: false,
+            child: SizedBox(
+              width: width ?? LekisSizes.desktopSidebarWidth,
+              child: _FillOrScroll(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(
+                        LekisSpacing.lg + LekisSpacing.xs,
+                        LekisSpacing.lg,
+                        LekisSpacing.lg,
+                        LekisSpacing.xl,
+                      ),
+                      child: Row(
+                        children: [
+                          const _MoonMark(size: 36),
+                          const SizedBox(
+                            width: LekisSpacing.sm + LekisSpacing.xxs,
+                          ),
+                          Expanded(
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: AlignmentDirectional.centerStart,
+                              child: Text(
+                                context.l10n.brandShort,
+                                key: const ValueKey('sidebar.brand-title'),
+                                maxLines: 1,
+                                softWrap: false,
+                                style: brandStyle,
+                              ),
                             ),
                           ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: LekisSpacing.xl,
-                    ),
-                    child: Text(
-                      context.l10n.arb.shellBrowse,
-                      style:
-                          desktop?.sectionHeader ??
-                          text.labelSmall?.copyWith(
-                            color: colors.onSurfaceVariant,
-                            letterSpacing: 1.2,
-                          ),
-                    ),
-                  ),
-                  const SizedBox(height: LekisSpacing.sm),
-                  for (final d in LekisDestination.values)
-                    if (d != LekisDestination.settings)
-                      Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: LekisSpacing.md,
-                          vertical: 1,
-                        ),
-                        child: _SidebarItem(
-                          destination: d,
-                          selected: d == selected,
-                          onTap: () => onSelected(d),
-                        ),
+                        ],
                       ),
-                  const Spacer(),
-                  Divider(color: colors.outline, height: 1),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(
-                      LekisSpacing.md,
-                      LekisSpacing.xs,
-                      LekisSpacing.md,
-                      LekisSpacing.md,
                     ),
-                    child: _SidebarItem(
-                      destination: LekisDestination.settings,
-                      selected: selected == LekisDestination.settings,
-                      onTap: () => onSelected(LekisDestination.settings),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: LekisSpacing.xl,
+                      ),
+                      child: Text(
+                        context.l10n.arb.shellBrowse,
+                        style:
+                            desktop?.sectionHeader ??
+                            text.labelSmall?.copyWith(
+                              color: colors.onSurfaceVariant,
+                              letterSpacing: 1.2,
+                            ),
+                      ),
                     ),
-                  ),
-                ],
+                    const SizedBox(height: LekisSpacing.sm),
+                    for (final d in LekisDestination.values)
+                      if (d != LekisDestination.settings)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: LekisSpacing.md,
+                            vertical: 1.5,
+                          ),
+                          child: _SidebarItem(
+                            destination: d,
+                            selected: d == selected,
+                            onTap: () => onSelected(d),
+                          ),
+                        ),
+                    const Spacer(),
+                    Divider(
+                      color: colors.outline.withValues(alpha: 0.72),
+                      height: 1,
+                      indent: LekisSpacing.md,
+                      endIndent: LekisSpacing.md,
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(
+                        LekisSpacing.md,
+                        LekisSpacing.sm,
+                        LekisSpacing.md,
+                        LekisSpacing.md,
+                      ),
+                      child: _SidebarItem(
+                        destination: LekisDestination.settings,
+                        selected: selected == LekisDestination.settings,
+                        onTap: () => onSelected(LekisDestination.settings),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
@@ -179,43 +186,52 @@ class LekisNavRail extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final colors = context.lekisColors;
-    return Material(
-      color: scheme.surface,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          border: Border(right: BorderSide(color: colors.outline)),
-        ),
-        child: SafeArea(
-          right: false,
-          bottom: false,
-          child: SizedBox(
-            width: 84,
-            // Short windows (phone landscape, split screen) scroll the rail
-            // instead of pushing Settings off the bottom edge.
-            child: _FillOrScroll(
-              child: Column(
-                children: [
-                  const SizedBox(height: LekisSpacing.md),
-                  const _MoonMark(size: 40),
-                  const SizedBox(height: LekisSpacing.xl),
-                  for (final d in LekisDestination.values)
-                    if (d != LekisDestination.settings)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: LekisSpacing.xs),
-                        child: _RailItem(
-                          destination: d,
-                          selected: d == selected,
-                          onTap: () => onSelected(d),
+    return RepaintBoundary(
+      child: Material(
+        color: scheme.surface,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            border: Border(right: BorderSide(color: colors.outline)),
+          ),
+          child: SafeArea(
+            right: false,
+            bottom: false,
+            child: SizedBox(
+              width: 84,
+              // Short windows (phone landscape, split screen) scroll the rail
+              // instead of pushing Settings off the bottom edge.
+              child: _FillOrScroll(
+                child: Column(
+                  children: [
+                    const SizedBox(height: LekisSpacing.md),
+                    const _MoonMark(size: 40),
+                    const SizedBox(height: LekisSpacing.xl),
+                    for (final d in LekisDestination.values)
+                      if (d != LekisDestination.settings)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: LekisSpacing.xs),
+                          child: _RailItem(
+                            destination: d,
+                            selected: d == selected,
+                            onTap: () => onSelected(d),
+                          ),
                         ),
+                    const Spacer(),
+                    SizedBox(
+                      width: 36,
+                      child: Divider(
+                        color: colors.outline.withValues(alpha: 0.72),
+                        height: LekisSpacing.md,
                       ),
-                  const Spacer(),
-                  _RailItem(
-                    destination: LekisDestination.settings,
-                    selected: selected == LekisDestination.settings,
-                    onTap: () => onSelected(LekisDestination.settings),
-                  ),
-                  const SizedBox(height: LekisSpacing.md),
-                ],
+                    ),
+                    _RailItem(
+                      destination: LekisDestination.settings,
+                      selected: selected == LekisDestination.settings,
+                      onTap: () => onSelected(LekisDestination.settings),
+                    ),
+                    const SizedBox(height: LekisSpacing.md),
+                  ],
+                ),
               ),
             ),
           ),
@@ -253,7 +269,7 @@ class _MoonMark extends StatelessWidget {
   Widget build(BuildContext context) => LekisBrandMark(size: size);
 }
 
-class _SidebarItem extends StatelessWidget {
+class _SidebarItem extends StatefulWidget {
   const _SidebarItem({
     required this.destination,
     required this.selected,
@@ -265,24 +281,42 @@ class _SidebarItem extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
+  State<_SidebarItem> createState() => _SidebarItemState();
+}
+
+class _SidebarItemState extends State<_SidebarItem> {
+  bool _hovered = false;
+  bool _focused = false;
+
+  @override
   Widget build(BuildContext context) {
     final colors = context.lekisColors;
-    final text = Theme.of(context).textTheme;
-    final scheme = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final text = theme.textTheme;
+    final scheme = theme.colorScheme;
     final reduce = lekisReduceMotion(context);
-    final fg = selected ? lekisNavForeground(context) : colors.onSurfaceVariant;
+    final selected = widget.selected;
+    final fg = selected
+        ? lekisNavForeground(context)
+        : _hovered
+        ? scheme.onSurface
+        : colors.onSurfaceVariant;
     final radius = BorderRadius.circular(LekisRadius.md);
     final desktop = UiProfile.current.isDesktop
         ? LekisDesktopText.of(context)
         : null;
-    final label =
+    final baseLabel =
         (selected ? desktop?.itemSelected : desktop?.item) ??
         (text.bodyLarge ?? const TextStyle()).copyWith(
           color: selected ? scheme.onSurface : fg,
           fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
         );
+    final label = !selected && _hovered
+        ? baseLabel.copyWith(color: scheme.onSurface)
+        : baseLabel;
 
-    final itemLabel = destination.labelOf(context);
+    final itemLabel = widget.destination.labelOf(context);
     final textScale = MediaQuery.textScalerOf(context).scale(14) / 14;
     final extraScale = (textScale - 1.0).clamp(0.0, 1.5);
     final iconSize = (20.0 * (1.0 + extraScale * 0.35)).clamp(20.0, 28.0);
@@ -293,27 +327,47 @@ class _SidebarItem extends StatelessWidget {
     final minHeight = math.max(baseHeight, 16.0 + 20.0 * textScale);
     final verticalPad = textScale > 1.15 ? LekisSpacing.xs : 0.0;
 
+    final Color bg = selected
+        ? colors.accentSoft
+        : _hovered
+        ? scheme.onSurface.withValues(alpha: isDark ? 0.055 : 0.04)
+        : Colors.transparent;
+    final Border? border = _focused
+        ? Border.all(color: colors.accent, width: 1.5)
+        : selected
+        ? Border.all(
+            color: colors.accent.withValues(alpha: isDark ? 0.28 : 0.18),
+          )
+        : null;
+
     return Semantics(
       container: true,
       selected: selected,
       button: true,
       label: itemLabel,
-      onTap: onTap,
+      onTap: widget.onTap,
       excludeSemantics: true,
       child: Material(
         type: MaterialType.transparency,
         child: InkWell(
           borderRadius: radius,
+          onHover: (v) {
+            if (_hovered != v) setState(() => _hovered = v);
+          },
+          onFocusChange: (v) {
+            if (_focused != v) setState(() => _focused = v);
+          },
           onTap: () {
             lekisSelectionHaptic();
-            onTap();
+            widget.onTap();
           },
-          // A neutral hover, so a hovered entry never reads as a second
-          // selected one next to the accent block.
-          hoverColor: scheme.onSurface.withValues(alpha: 0.05),
+          // Neutral hover handled smoothly by AnimatedContainer above; keep
+          // subtle splash/focus tint for keyboard & pointer clarity.
+          hoverColor: Colors.transparent,
+          focusColor: colors.accent.withValues(alpha: 0.12),
           child: AnimatedContainer(
-            duration: reduce ? LekisMotion.fast : LekisMotion.normal,
-            curve: Curves.easeOut,
+            duration: reduce ? Duration.zero : LekisMotion.fast,
+            curve: Curves.easeOutCubic,
             constraints: BoxConstraints(minHeight: minHeight),
             padding: EdgeInsets.fromLTRB(
               LekisSpacing.sm,
@@ -322,17 +376,9 @@ class _SidebarItem extends StatelessWidget {
               verticalPad,
             ),
             decoration: BoxDecoration(
-              color: selected ? colors.accentSoft : Colors.transparent,
+              color: bg,
               borderRadius: radius,
-              border: selected
-                  ? Border.all(
-                      color: colors.accent.withValues(
-                        alpha: Theme.of(context).brightness == Brightness.dark
-                            ? 0.24
-                            : 0.16,
-                      ),
-                    )
-                  : null,
+              border: border,
             ),
             child: Row(
               children: [
@@ -343,7 +389,7 @@ class _SidebarItem extends StatelessWidget {
                 ),
                 const SizedBox(width: LekisSpacing.md),
                 LekisNavIcon(
-                  destination: destination,
+                  destination: widget.destination,
                   selected: selected,
                   size: iconSize,
                   reducedMotion: reduce,
@@ -351,7 +397,7 @@ class _SidebarItem extends StatelessWidget {
                 const SizedBox(width: LekisSpacing.md),
                 Expanded(
                   child: AnimatedDefaultTextStyle(
-                    duration: LekisMotion.fast,
+                    duration: reduce ? Duration.zero : LekisMotion.fast,
                     curve: Curves.easeOut,
                     style: label,
                     child: Text(
@@ -386,16 +432,17 @@ class _SidebarMarker extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.lekisColors;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return SizedBox(
       width: 3,
       height: height,
       child: TweenAnimationBuilder<double>(
         tween: Tween(end: selected ? 1.0 : 0.0),
         duration: reduce
-            ? LekisMotion.fast
+            ? Duration.zero
             : LekisMotion.settleDuration(LekisMotion.springStandard),
         curve: reduce
-            ? Curves.easeOut
+            ? Curves.linear
             : LekisSpringCurve(LekisMotion.springStandard),
         builder: (context, t, _) => Opacity(
           opacity: t.clamp(0.0, 1.0),
@@ -405,6 +452,15 @@ class _SidebarMarker extends StatelessWidget {
               decoration: BoxDecoration(
                 color: colors.accent,
                 borderRadius: BorderRadius.circular(LekisRadius.pill),
+                boxShadow: isDark && selected
+                    ? [
+                        BoxShadow(
+                          color: colors.accent.withValues(alpha: 0.55),
+                          blurRadius: 8,
+                          spreadRadius: 0.5,
+                        ),
+                      ]
+                    : null,
               ),
             ),
           ),
@@ -414,7 +470,7 @@ class _SidebarMarker extends StatelessWidget {
   }
 }
 
-class _RailItem extends StatelessWidget {
+class _RailItem extends StatefulWidget {
   const _RailItem({
     required this.destination,
     required this.selected,
@@ -426,52 +482,87 @@ class _RailItem extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
+  State<_RailItem> createState() => _RailItemState();
+}
+
+class _RailItemState extends State<_RailItem> {
+  bool _hovered = false;
+  bool _focused = false;
+
+  @override
   Widget build(BuildContext context) {
     final colors = context.lekisColors;
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
     final reduce = lekisReduceMotion(context);
-    final fg = selected ? lekisNavForeground(context) : colors.onSurfaceVariant;
+    final selected = widget.selected;
+    final fg = selected
+        ? lekisNavForeground(context)
+        : _hovered
+        ? theme.colorScheme.onSurface
+        : colors.onSurfaceVariant;
+    final itemLabel = widget.destination.labelOf(context);
+    final radius = BorderRadius.circular(LekisRadius.md);
+    final Color bg = selected
+        ? colors.accentSoft
+        : _hovered
+        ? theme.colorScheme.onSurface.withValues(alpha: isDark ? 0.055 : 0.04)
+        : Colors.transparent;
+    final Border? border = _focused
+        ? Border.all(color: colors.accent, width: 1.5)
+        : selected
+        ? Border.all(
+            color: colors.accent.withValues(alpha: isDark ? 0.28 : 0.18),
+          )
+        : null;
 
-    final itemLabel = destination.labelOf(context);
     return Semantics(
       container: true,
       selected: selected,
       button: true,
       label: itemLabel,
-      onTap: onTap,
+      onTap: widget.onTap,
       excludeSemantics: true,
       child: Tooltip(
         message: itemLabel,
         child: Material(
           type: MaterialType.transparency,
           child: InkWell(
-            borderRadius: BorderRadius.circular(LekisRadius.md),
+            borderRadius: radius,
+            onHover: (v) {
+              if (_hovered != v) setState(() => _hovered = v);
+            },
+            onFocusChange: (v) {
+              if (_focused != v) setState(() => _focused = v);
+            },
             onTap: () {
               lekisSelectionHaptic();
-              onTap();
+              widget.onTap();
             },
-            hoverColor: Theme.of(context).colorScheme.onSurface
-                .withValues(alpha: 0.05),
+            hoverColor: Colors.transparent,
+            focusColor: colors.accent.withValues(alpha: 0.12),
             child: AnimatedContainer(
-              duration: reduce ? LekisMotion.fast : LekisMotion.normal,
-              curve: Curves.easeOut,
+              duration: reduce ? Duration.zero : LekisMotion.fast,
+              curve: Curves.easeOutCubic,
               width: 64,
               padding: const EdgeInsets.symmetric(vertical: LekisSpacing.sm),
               decoration: BoxDecoration(
-                color: selected ? colors.accentSoft : Colors.transparent,
-                borderRadius: BorderRadius.circular(LekisRadius.md),
+                color: bg,
+                borderRadius: radius,
+                border: border,
               ),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   LekisNavIcon(
-                    destination: destination,
+                    destination: widget.destination,
                     selected: selected,
                     size: 22,
                     reducedMotion: reduce,
                   ),
                   const SizedBox(height: LekisSpacing.xs),
                   AnimatedDefaultTextStyle(
-                    duration: LekisMotion.fast,
+                    duration: reduce ? Duration.zero : LekisMotion.fast,
                     curve: Curves.easeOut,
                     style: LekisText.microBadge.copyWith(color: fg),
                     child: Text(

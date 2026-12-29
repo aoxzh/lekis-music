@@ -18,6 +18,7 @@ import 'package:material_ui/material_ui.dart';
 import '../l10n/app_l10n.dart';
 import '../layout/window_size.dart';
 import '../platform/ui_profile.dart';
+import '../shell/nav_icon.dart' show lekisReduceMotion;
 import '../theme/tokens.dart';
 import 'glass.dart';
 
@@ -267,11 +268,15 @@ class _PanelGlass extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final surface = context.lekisSurface;
+    final skipBlur =
+        !UiProfile.current.supportsGlass ||
+        surface.blurSigma <= 0 ||
+        lekisReduceMotion(context);
     // A Material, not a coloured DecoratedBox: ListTile paints its ink on
     // the nearest Material, and a plain box in between hides it (the
     // framework asserts on that in debug builds).
     final panel = Material(
-      color: surface.panel,
+      color: skipBlur ? surface.panel.withValues(alpha: 0.96) : surface.panel,
       shape: RoundedRectangleBorder(
         borderRadius: radius,
         side: BorderSide(color: surface.panelBorder),
@@ -279,15 +284,18 @@ class _PanelGlass extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       child: child,
     );
-    // Desktop: an opaque panel (the on-media theme is opaque there too).
-    if (!UiProfile.current.supportsGlass || surface.blurSigma <= 0) {
-      return panel;
+    // Desktop and reduced-motion: an opaque/high-opacity panel with zero live
+    // backdrop blur readback.
+    if (skipBlur) {
+      return RepaintBoundary(child: panel);
     }
-    return ClipRRect(
-      borderRadius: radius,
-      child: BackdropFilter(
-        filter: lekisGlassFilter(surface.blurSigma),
-        child: panel,
+    return RepaintBoundary(
+      child: ClipRRect(
+        borderRadius: radius,
+        child: BackdropFilter(
+          filter: lekisGlassFilter(surface.blurSigma),
+          child: panel,
+        ),
       ),
     );
   }

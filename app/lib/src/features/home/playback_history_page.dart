@@ -259,6 +259,8 @@ class _PlaybackHistoryPageState extends ConsumerState<PlaybackHistoryPage> {
     final actions = ref.read(playerActionsProvider);
     final visible = _visibleTracks(tracks);
     final activeQuery = _query.trim().isNotEmpty;
+    final density = ref.watch(listDensityProvider);
+    final tileExtent = TrackTile.extentFor(context, density: density);
     return Column(
       children: [
         Padding(
@@ -323,15 +325,14 @@ class _PlaybackHistoryPageState extends ConsumerState<PlaybackHistoryPage> {
                 gutter - LekisSpacing.sm,
                 scrollEndPadding(context),
               ),
-              itemExtent: TrackTile.extentFor(
-                context,
-                density: ref.watch(listDensityProvider),
-              ),
+              itemExtent: tileExtent,
               itemCount: visible.length,
               itemBuilder: (context, i) {
                 final track = visible[i];
                 return _HistoryTrackRow(
                   track: track,
+                  density: density,
+                  extentOverride: tileExtent,
                   onTap: () => actions.playRows(visible, start: i),
                   onRemove: () => unawaited(_removeTrack(track)),
                 );
@@ -346,11 +347,15 @@ class _PlaybackHistoryPageState extends ConsumerState<PlaybackHistoryPage> {
 class _HistoryTrackRow extends StatelessWidget {
   const _HistoryTrackRow({
     required this.track,
+    required this.density,
+    required this.extentOverride,
     required this.onTap,
     required this.onRemove,
   });
 
   final TrackRowDto track;
+  final ListDensity density;
+  final double extentOverride;
   final VoidCallback onTap;
   final VoidCallback onRemove;
 
@@ -382,6 +387,8 @@ class _HistoryTrackRow extends StatelessWidget {
               Expanded(
                 child: TrackTile(
                   track: track,
+                  density: density,
+                  extentOverride: extentOverride,
                   onTap: onTap,
                   onRemove: onRemove,
                   removeLabel: removeLabel,

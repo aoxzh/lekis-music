@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lekis/src/features/downloads/downloads_providers.dart';
 import 'package:lekis/src/features/home/compact_track_shelf.dart';
@@ -290,35 +291,47 @@ class _HomeHeader extends StatelessWidget {
           ],
           Expanded(child: titleText),
           const SizedBox(width: LekisSpacing.sm),
-          LekisGlassPill(
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(
-                builder: (_) => const ListeningStatsPage(),
-              ),
-            ),
+          Flexible(
+            flex: 0,
             child: ConstrainedBox(
-              constraints: BoxConstraints(minHeight: minPillHeight),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: LekisSpacing.md,
-                  vertical: LekisSpacing.xs,
+              constraints: BoxConstraints(
+                maxWidth: MediaQuery.sizeOf(context).width * 0.48,
+              ),
+              child: LekisGlassPill(
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const ListeningStatsPage(),
+                  ),
                 ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      Icons.insights_outlined,
-                      size: 18,
-                      color: colors.onSurfaceVariant,
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(minHeight: minPillHeight),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: LekisSpacing.md,
+                      vertical: LekisSpacing.xs,
                     ),
-                    const SizedBox(width: LekisSpacing.xs),
-                    Text(
-                      l10n.listeningStats,
-                      style: theme.textTheme.labelLarge?.copyWith(
-                        color: theme.colorScheme.onSurface,
-                      ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.insights_outlined,
+                          size: 18,
+                          color: colors.moon,
+                        ),
+                        const SizedBox(width: LekisSpacing.xs),
+                        Flexible(
+                          child: Text(
+                            l10n.listeningStats,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.labelLarge?.copyWith(
+                              color: theme.colorScheme.onSurface,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
-                  ],
+                  ),
                 ),
               ),
             ),
@@ -442,22 +455,39 @@ class _ResumeHero extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final track = ref.watch(currentTrackProvider).value;
-    if (track == null) return const SizedBox.shrink();
+    final trackMeta = ref.watch(
+      currentTrackProvider.select((a) {
+        final t = a.value;
+        if (t == null) return null;
+        return (t.title, t.artists.join(' / '), t.albumTitle);
+      }),
+    );
+    if (trackMeta == null) return const SizedBox.shrink();
 
-    final palette = ref.watch(currentArtworkProvider).value?.palette;
+    final artworkMeta = ref.watch(
+      currentArtworkProvider.select(
+        (a) => (a.value?.hash, a.value?.palette),
+      ),
+    );
+    final hash = artworkMeta.$1;
+    final palette = artworkMeta.$2;
     final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
     final scheme = theme.colorScheme;
     final colors = context.lekisColors;
     final tint = palette == null
         ? scheme.primary
         : Color(0xFF000000 | palette.primary);
-    final artist = track.artists.join(' / ');
+    final artist = trackMeta.$2;
+    final albumTitle = trackMeta.$3;
     final subtitle = [
       if (artist.isNotEmpty) artist,
-      if (track.albumTitle != null && track.albumTitle!.isNotEmpty)
-        track.albumTitle!,
+      if (albumTitle != null && albumTitle.isNotEmpty) albumTitle,
     ].join(' · ');
+    final rimColor = Color.alphaBlend(
+      tint.withValues(alpha: isDark ? 0.34 : 0.22),
+      colors.outline,
+    );
 
     return Align(
       alignment: AlignmentDirectional.centerStart,
@@ -474,16 +504,43 @@ class _ResumeHero extends ConsumerWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text(
-                  context.l10n.continueListening,
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    color: colors.moon,
-                    letterSpacing: 1.4,
-                  ),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 6,
+                      height: 6,
+                      decoration: BoxDecoration(
+                        color: colors.moon,
+                        shape: BoxShape.circle,
+                        boxShadow: isDark
+                            ? [
+                                BoxShadow(
+                                  color: colors.moon.withValues(alpha: 0.55),
+                                  blurRadius: 6,
+                                ),
+                              ]
+                            : null,
+                      ),
+                    ),
+                    const SizedBox(width: LekisSpacing.xs + LekisSpacing.xxs),
+                    Flexible(
+                      child: Text(
+                        context.l10n.continueListening,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: colors.moon,
+                          fontWeight: FontWeight.w600,
+                          letterSpacing: 1.3,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: LekisSpacing.xxs),
+                const SizedBox(height: LekisSpacing.xs),
                 Text(
-                  track.title,
+                  trackMeta.$1,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: compact
@@ -500,66 +557,103 @@ class _ResumeHero extends ConsumerWidget {
                     ),
                   ),
                 const SizedBox(height: LekisSpacing.sm),
-                const _ResumeProgress(),
+                const RepaintBoundary(child: _ResumeProgress()),
               ],
             );
 
-            final hash = ref.watch(currentArtworkProvider).value?.hash;
             return DecoratedBox(
-              position: DecorationPosition.foreground,
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(LekisRadius.lg),
-                border: Border.all(color: colors.outline),
+                boxShadow: [
+                  BoxShadow(
+                    color: (isDark ? tint : colors.scrim).withValues(
+                      alpha: isDark ? 0.16 : 0.08,
+                    ),
+                    blurRadius: isDark ? 24 : 16,
+                    offset: const Offset(0, 8),
+                  ),
+                ],
               ),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(LekisRadius.lg),
-                child: Stack(
-                  children: [
-                    Positioned.fill(
-                      child: _ResumeHeroBackdrop(hash: hash, tint: tint),
-                    ),
-                    Positioned.fill(
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            begin: Alignment.centerLeft,
-                            end: Alignment.centerRight,
-                            colors: [
-                              tint.withValues(alpha: 0.30),
-                              scheme.surface.withValues(alpha: 0.78),
-                              scheme.surface.withValues(alpha: 0.92),
-                            ],
-                            stops: const [0, 0.52, 1],
+              child: DecoratedBox(
+                position: DecorationPosition.foreground,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(LekisRadius.lg),
+                  border: Border.all(color: rimColor),
+                ),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(LekisRadius.lg),
+                  child: Stack(
+                    children: [
+                      Positioned.fill(
+                        child: _ResumeHeroBackdrop(hash: hash, tint: tint),
+                      ),
+                      Positioned.fill(
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              begin: Alignment.centerLeft,
+                              end: Alignment.centerRight,
+                              colors: [
+                                tint.withValues(alpha: isDark ? 0.32 : 0.22),
+                                scheme.surface.withValues(alpha: 0.80),
+                                scheme.surface.withValues(alpha: 0.94),
+                              ],
+                              stops: const [0, 0.52, 1],
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                    Material(
-                      type: MaterialType.transparency,
-                      child: InkWell(
-                        onTap: () => openNowPlaying(context),
-                        child: Padding(
-                          padding: EdgeInsets.all(pad),
-                          child: Row(
-                            children: [
-                              SizedBox.square(
-                                dimension: artSize,
-                                child: const CurrentArtwork(
-                                  radius: LekisRadius.artworkGrid,
+                      Material(
+                        type: MaterialType.transparency,
+                        child: InkWell(
+                          hoverColor: scheme.onSurface.withValues(
+                            alpha: isDark ? 0.05 : 0.035,
+                          ),
+                          onTap: () => openNowPlaying(context),
+                          child: Padding(
+                            padding: EdgeInsets.all(pad),
+                            child: Row(
+                              children: [
+                                DecoratedBox(
+                                  decoration: BoxDecoration(
+                                    borderRadius: BorderRadius.circular(
+                                      LekisRadius.artworkGrid,
+                                    ),
+                                    border: Border.all(
+                                      color: Colors.white.withValues(
+                                        alpha: isDark ? 0.14 : 0.60,
+                                      ),
+                                    ),
+                                    boxShadow: [
+                                      BoxShadow(
+                                        color: Colors.black.withValues(
+                                          alpha: isDark ? 0.36 : 0.14,
+                                        ),
+                                        blurRadius: 14,
+                                        offset: const Offset(0, 4),
+                                      ),
+                                    ],
+                                  ),
+                                  child: SizedBox.square(
+                                    dimension: artSize,
+                                    child: const CurrentArtwork(
+                                      radius: LekisRadius.artworkGrid,
+                                    ),
+                                  ),
                                 ),
-                              ),
-                              SizedBox(width: pad),
-                              Expanded(child: info),
-                              SizedBox(width: gap),
-                              // The transport fills the far end of the card on wide
-                              // windows instead of leaving the right half empty.
-                              const PlayPauseButton(filled: true),
-                            ],
+                                SizedBox(width: pad),
+                                Expanded(child: info),
+                                SizedBox(width: gap),
+                                // The transport fills the far end of the card on wide
+                                // windows instead of leaving the right half empty.
+                                const PlayPauseButton(filled: true),
+                              ],
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             );
@@ -729,19 +823,31 @@ class HomeQuickMixStrip extends StatelessWidget {
     if (items.isEmpty) return const SizedBox.shrink();
 
     final safe = MediaQuery.paddingOf(context);
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      padding: EdgeInsets.only(
-        left: gutter + safe.left,
-        right: gutter + safe.right,
-      ),
-      child: Row(
-        children: [
-          for (var i = 0; i < items.length; i++) ...[
-            if (i > 0) const SizedBox(width: LekisSpacing.sm),
-            items[i],
-          ],
-        ],
+    return RepaintBoundary(
+      child: ScrollConfiguration(
+        behavior: ScrollConfiguration.of(context).copyWith(
+          dragDevices: const {
+            PointerDeviceKind.touch,
+            PointerDeviceKind.mouse,
+            PointerDeviceKind.trackpad,
+            PointerDeviceKind.stylus,
+          },
+        ),
+        child: SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          padding: EdgeInsets.only(
+            left: gutter + safe.left,
+            right: gutter + safe.right,
+          ),
+          child: Row(
+            children: [
+              for (var i = 0; i < items.length; i++) ...[
+                if (i > 0) const SizedBox(width: LekisSpacing.sm),
+                items[i],
+              ],
+            ],
+          ),
+        ),
       ),
     );
   }
