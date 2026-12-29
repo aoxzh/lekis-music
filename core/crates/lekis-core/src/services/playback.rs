@@ -1364,6 +1364,119 @@ impl PlaybackService {
         })
         .await
     }
+
+    /// 直接试听曲目在指定音源与路径下的具体文件副本（用于「重复歌曲」页核对不同副本的真实音频）。
+    ///
+    /// 绕过统一资料库的自动选源与离线/流媒体缓存，直接按 VFS 读取 `(source_id, path)`；
+    /// 非文件系统音源或缺少路径时回退为按 `track_id` 常规播放。
+    pub async fn play_track_copy(
+        &self,
+        track_id: TrackId,
+        source_id: Option<SourceId>,
+        path: String,
+    ) -> Result<()> {
+        let s = self.services.clone();
+        self.run(async move {
+            let trimmed = path.trim().replace('\\', "/");
+            let trimmed = trimmed.trim_matches('/').to_string();
+
+            if let (Some(sid), false) = (source_id, trimmed.is_empty()) {
+                if let Ok(source) = s.library.get_source(sid).await {
+                    if source.kind.is_filesystem() {
+                        if !source.enabled {
+                            return Err(LekisError::unsupported(format!(
+                                "音源「{}」已停用",
+                                source.name
+                            )));
+                        }
+                        if s.vfs_get(sid).is_none() {
+                            let vfs = s.open_vfs(&source)?;
+                            s.vfs_put(sid, vfs);
+                        }
+                        let vfs_path = lekis_vfs::VfsPath::parse(&trimmed).ok_or_else(|| {
+                            LekisError::invalid(format!("无效的音频文件路径：{trimmed}"))
+                        })?;
+                        if vfs_path.is_root() {
+                            return Err(LekisError::invalid("音频文件路径不能为空"));
+                        }
+
+                        let meta = s.library.get_track(track_id).await.ok();
+                        let fallback = lekis_scanner::tags::tags_from_file_name(&vfs_path);
+                        let file_name = vfs_path.file_name().unwrap_or("Audio").to_string();
+                        let title = meta
+                            .as_ref()
+                            .map(|t| t.title.trim())
+                            .filter(|t| !t.is_empty())
+                            .map(str::to_string)
+                            .or_else(|| {
+                                let t = fallback.title.trim();
+                                (!t.is_empty()).then(|| t.to_string())
+                            })
+                            .unwrap_or_else(|| file_name.clone());
+                        let artist = meta
+                            .as_ref()
+                            .map(|t| {
+                                t.artists
+                                    .iter()
+                                    .map(|a| a.name.trim())
+                                    .filter(|a| !a.is_empty())
+                                    .collect::<Vec<_>>()
+                                    .join(" / ")
+                            })
+                            .filter(|a| !a.is_empty())
+                            .or_else(|| {
+                                (!fallback.artists.is_empty()).then(|| fallback.artists.join(" / "))
+                            })
+                            .unwrap_or_else(|| source.name.clone());
+                        let album = meta
+                            .as_ref()
+                            .and_then(|t| t.album_title.clone())
+                            .filter(|a| !a.trim().is_empty())
+                            .or(fallback.album);
+                        let duration_ms = meta.as_ref().map(|t| t.duration_ms).unwrap_or(0);
+
+                        let copy_tid =
+                            s.resolver
+                                .connect()
+                                .insert(crate::connect::media::RemoteMedia {
+                                    location: crate::connect::media::RemoteLocation::Vfs {
+                                        source_id: sid,
+                                        path: vfs_path.as_str().to_string(),
+                                    },
+                                    via: crate::connect::protocol::MediaVia::SameSource,
+                                    track: crate::connect::protocol::TrackRef {
+                                        uid: format!(
+                                            "copy:{}:{}:{}",
+                                            track_id.0,
+                                            sid.0,
+                                            vfs_path.as_str()
+                                        ),
+                                        mbid: None,
+                                        title,
+                                        artist,
+                                        album,
+                                        duration_ms,
+                                        files: Vec::new(),
+                                        stream_url: None,
+                                    },
+                                });
+                        s.engine.send(EngineCommand::SetQueue {
+                            tracks: vec![copy_tid],
+                            start: 0,
+                        })?;
+                        return Ok(());
+                    }
+                }
+            }
+
+            s.engine.send(EngineCommand::SetQueue {
+                tracks: vec![track_id],
+                start: 0,
+            })?;
+            Ok(())
+        })
+        .await
+    }
 }
 
 /// 查找并把设备专属 EQ（或全局 EQ）同步到共享 `EqControl`，返回是否命中设备专属配置。
@@ -1890,6 +2003,18 @@ impl LekisCore {
     ) -> Result<u32> {
         self.playback()
             .play_source_files(source_id, paths, start_index)
+            .await
+    }
+
+    /// 直接试听曲目在指定音源与路径下的具体文件副本，绕过自动选源与缓存。
+    pub async fn play_track_copy(
+        &self,
+        track_id: TrackId,
+        source_id: Option<SourceId>,
+        path: String,
+    ) -> Result<()> {
+        self.playback()
+            .play_track_copy(track_id, source_id, path)
             .await
     }
 }

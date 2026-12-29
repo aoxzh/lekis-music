@@ -666,10 +666,17 @@ class _DuplicateVersionRow extends ConsumerWidget {
                 icon: Icon(Icons.delete_outline_rounded, color: colors.danger),
               ),
             IconButton(
+              key: ValueKey(
+                'duplicate.play-row.${track.trackId}.${track.path}',
+              ),
               tooltip: context.l10n.arb.libraryPlayThisCopy,
-              onPressed: () => ref.read(playerActionsProvider).playTracks([
-                track.trackId.toInt(),
-              ]),
+              onPressed: () => ref
+                  .read(playerActionsProvider)
+                  .playTrackCopy(
+                    trackId: track.trackId.toInt(),
+                    sourceId: track.sourceId?.toInt(),
+                    path: track.path,
+                  ),
               icon: const Icon(Icons.play_arrow_rounded),
             ),
           ],

@@ -272,6 +272,8 @@ best AS (
 /// 共享底层文件（多首曲目共用同一个 `file_id`）以及 CUE 分轨整轨文件
 /// （带有 `cue_path` / `start_ms` / `end_ms`）不能参与单曲重复清理候选，
 /// 防止删除其中一首曲目的低音质副本时连带毁掉同整轨里的其他曲目。
+/// 同时排除缺少标题或时长未知（`duration_ms <= 0`，通常为标签解析兜底行）且无 MBID 的曲目，
+/// 以及同一专辑下曲号（`track_no`）或碟号（`disc_no`）明确不同的曲目，防止误报重复（Issue #31）。
 const DUPLICATE_CTE: &str = "
 WITH file_usage AS (
   SELECT file_id,
@@ -287,8 +289,8 @@ WITH file_usage AS (
 ranked_files AS (
   SELECT f.id AS file_id, t.id AS track_id, t.title, t.title_sort_key,
          t.artist_line, t.album_id, a.title AS album_title, t.duration_ms,
-         t.mbid_recording, f.path, f.size, f.audio_json, tf.quality_score,
-         tf.source_id,
+         t.mbid_recording, t.track_no, t.disc_no,
+         f.path, f.size, f.audio_json, tf.quality_score, tf.source_id,
          ROW_NUMBER() OVER (
            PARTITION BY f.id ORDER BY tf.quality_score DESC, t.id
          ) AS rn
@@ -301,13 +303,17 @@ ranked_files AS (
 ),
 versions AS (
   SELECT file_id, track_id, title, title_sort_key, artist_line, album_id,
-         album_title, duration_ms, mbid_recording, path, size, audio_json,
-         quality_score, source_id,
+         album_title, duration_ms, mbid_recording, track_no, disc_no,
+         path, size, audio_json, quality_score, source_id,
          'meta:' || lekis_norm(title) || char(31)
                  || lekis_norm(artist_line) || char(31)
                  || lekis_norm(COALESCE(album_title, '')) AS meta_key
   FROM ranked_files
   WHERE rn = 1
+    AND (
+      (lekis_norm(title) <> '' AND duration_ms > 0)
+      OR NULLIF(TRIM(mbid_recording), '') IS NOT NULL
+    )
 ),
 marked AS (
   SELECT *,
@@ -337,6 +343,10 @@ groups AS (
   GROUP BY grp
   HAVING COUNT(*) > 1
      AND COUNT(DISTINCT NULLIF(TRIM(mbid_recording), '')) <= 1
+     AND (
+       lekis_norm(COALESCE(MAX(album_title), '')) = ''
+       OR (COUNT(DISTINCT track_no) <= 1 AND COUNT(DISTINCT disc_no) <= 1)
+     )
 )
 ";
 
@@ -2138,6 +2148,147 @@ mod tests {
         assert_eq!(spectral.len(), 1);
         assert_eq!(spectral[0].0, tid);
         assert!(spectral[0].1.likely_fake_lossless);
+        Ok(())
+    }
+
+    /// Issue #31: 空标题、0 时长兜底曲目以及同一专辑下不同曲号/碟号的曲目不应误合并或误判为重复歌曲。
+    #[tokio::test]
+    async fn empty_title_zero_duration_and_distinct_album_track_numbers_are_not_duplicates(
+    ) -> Result<()> {
+        let lib = temp_library("health-duplicates-issue-31")?;
+        let src = source(&lib).await?;
+
+        // 1) 同目录空标题曲目（即使时长相同或为 0）必须各自保留独立 track_id，且不出现在重复组中。
+        seed(
+            &lib,
+            src,
+            vec![
+                Seed {
+                    artist: "",
+                    album: Some("Disc1"),
+                    ..track(
+                        "Disc1/01.mp3",
+                        "",
+                        "",
+                        0,
+                        Codec::Mp3,
+                        44_100,
+                        None,
+                        Some(320),
+                        4_000_000,
+                    )
+                },
+                Seed {
+                    artist: "",
+                    album: Some("Disc1"),
+                    ..track(
+                        "Disc1/02.mp3",
+                        "",
+                        "",
+                        0,
+                        Codec::Mp3,
+                        44_100,
+                        None,
+                        Some(320),
+                        4_200_000,
+                    )
+                },
+                // 2) 非空标题但时长为 0 的兜底文件也不应按 0-0<=2000 误判重复。
+                Seed {
+                    artist: "",
+                    album: Some("Disc2"),
+                    ..track(
+                        "Disc2/01.ape",
+                        "Track",
+                        "",
+                        0,
+                        Codec::Ape,
+                        44_100,
+                        Some(16),
+                        Some(900),
+                        20_000_000,
+                    )
+                },
+                Seed {
+                    artist: "",
+                    album: Some("Disc2"),
+                    ..track(
+                        "Disc2/02.ape",
+                        "Track",
+                        "",
+                        0,
+                        Codec::Ape,
+                        44_100,
+                        Some(16),
+                        Some(900),
+                        21_000_000,
+                    )
+                },
+            ],
+        )
+        .await?;
+
+        // 3) 同一专辑下占位标题相同但曲号不同（Track 1 vs Track 2）且时长接近：不应合并或判重。
+        lib.upsert_scanned(vec![
+            ScannedFile {
+                source_id: src,
+                path: "Disc3/01.flac".into(),
+                size: 25_000_000,
+                mtime_ms: 1,
+                tags: ScannedTags {
+                    title: "Untitled".into(),
+                    artists: vec!["Artist".into()],
+                    album: Some("Disc3".into()),
+                    track_no: Some(1),
+                    duration_ms: 180_000,
+                    audio: Some(AudioProps {
+                        codec: Codec::Flac,
+                        sample_rate: 44_100,
+                        bit_depth: Some(16),
+                        channels: 2,
+                        bitrate_kbps: Some(900),
+                    }),
+                    ..Default::default()
+                },
+            },
+            ScannedFile {
+                source_id: src,
+                path: "Disc3/02.flac".into(),
+                size: 26_000_000,
+                mtime_ms: 1,
+                tags: ScannedTags {
+                    title: "Untitled".into(),
+                    artists: vec!["Artist".into()],
+                    album: Some("Disc3".into()),
+                    track_no: Some(2),
+                    duration_ms: 180_800,
+                    audio: Some(AudioProps {
+                        codec: Codec::Flac,
+                        sample_rate: 44_100,
+                        bit_depth: Some(16),
+                        channels: 2,
+                        bitrate_kbps: Some(900),
+                    }),
+                    ..Default::default()
+                },
+            },
+        ])
+        .await?;
+
+        assert_eq!(
+            lib.track_count().await?,
+            6,
+            "all 6 distinct files must remain 6 distinct tracks"
+        );
+        assert_eq!(lib.duplicate_group_count().await?, 0);
+        assert!(lib.duplicate_groups(0, 10).await?.is_empty());
+
+        // 空标题/0 时长路径都应被 zero_duration_paths 召回以便重扫自愈。
+        let reread = lib.zero_duration_paths(src).await?;
+        assert!(reread.contains(&"Disc1/01.mp3".to_string()));
+        assert!(reread.contains(&"Disc1/02.mp3".to_string()));
+        assert!(reread.contains(&"Disc2/01.ape".to_string()));
+        assert!(reread.contains(&"Disc2/02.ape".to_string()));
         Ok(())
     }
 }

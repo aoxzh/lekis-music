@@ -919,10 +919,11 @@ impl Library {
         .await
     }
 
-    /// 这个音源里曲目时长为 0 的文件路径。
+    /// 这个音源里曲目时长为 0 或标题为空的文件路径。
     ///
     /// 时长 0 基本就是标签没读出来、只用文件名兜底的文件（旧版扫描器读不了
-    /// 内嵌大封面的文件）。扫描器对这些文件不走"没变就复用"，而是重读一次。
+    /// 内嵌大封面的文件）；标题为空常见于旧版对纯数字文件名剥离过度导致空标题误合并的曲目。
+    /// 扫描器对这些文件不走"没变就复用"，而是重读一次以便自动修复。
     pub async fn zero_duration_paths(&self, source_id: SourceId) -> Result<Vec<String>> {
         self.read(move |conn| {
             let mut stmt = conn
@@ -930,7 +931,8 @@ impl Library {
                     "SELECT DISTINCT f.path FROM file f
                      JOIN track_file tf ON tf.file_id = f.id
                      JOIN track t ON t.id = tf.track_id
-                     WHERE f.source_id = ?1 AND t.duration_ms <= 0",
+                     WHERE f.source_id = ?1
+                       AND (t.duration_ms <= 0 OR TRIM(t.title) = '')",
                 )
                 .db()?;
             let rows = stmt
@@ -1540,8 +1542,14 @@ fn upsert_one(
         _ => None,
     };
 
-    let uid = match &t.mbid_recording {
+    let mut uid = match &t.mbid_recording {
         Some(mbid) => TrackUid::from_mbid(mbid),
+        None if t.title.trim().is_empty() => TrackUid::from_metadata(
+            &artist_line,
+            &format!("\x1fsrc:{}:path:{}", f.source_id.0, f.path),
+            t.album.as_deref().unwrap_or(""),
+            t.duration_ms,
+        ),
         None => TrackUid::from_metadata(
             &artist_line,
             &t.title,
@@ -1552,12 +1560,34 @@ fn upsert_one(
     let replaygain_json = serde_json::to_string(&t.replaygain).map_err(json_err)?;
     let quality_badge = t.audio.as_ref().map(AudioProps::quality_badge);
 
-    let existing_track_id: Option<i64> = tx
+    let mut existing_track_id: Option<i64> = tx
         .query_row("SELECT id FROM track WHERE uid = ?1", params![uid.0], |r| {
             r.get(0)
         })
         .optional()
         .db()?;
+
+    // Issue #31：没有 MBID 时，若元数据哈希与已关联其它文件的另一首明显不同曲目撞车
+    // （如同一专辑不同曲号/碟号，或同目录不同文件名主干的 0 时长兜底文件），
+    // 按 (source_id, path) 消歧生成独立 UID，避免把不同歌曲折叠成同一条 track_id。
+    if t.mbid_recording.is_none() && !t.title.trim().is_empty() {
+        if let Some(existing_id) = existing_track_id {
+            if uid_collides_with_distinct_track(tx, existing_id, file_id, f)? {
+                uid = TrackUid::from_metadata(
+                    &artist_line,
+                    &format!("{}\x1fsrc:{}:path:{}", t.title, f.source_id.0, f.path),
+                    t.album.as_deref().unwrap_or(""),
+                    t.duration_ms,
+                );
+                existing_track_id = tx
+                    .query_row("SELECT id FROM track WHERE uid = ?1", params![uid.0], |r| {
+                        r.get(0)
+                    })
+                    .optional()
+                    .db()?;
+            }
+        }
+    }
 
     let track_id: i64 = tx
         .query_row(
@@ -1725,6 +1755,94 @@ fn upsert_one(
         relinked,
         relink_candidates,
     })
+}
+
+fn path_dir_and_stem(path: &str) -> (&str, String) {
+    let norm = path.trim_matches('/');
+    let (dir, name) = match norm.rsplit_once('/') {
+        Some((d, n)) => (d, n),
+        None => ("", norm),
+    };
+    let stem = name
+        .rsplit_once('.')
+        .map(|(s, _)| s)
+        .unwrap_or(name)
+        .trim()
+        .to_ascii_lowercase();
+    (dir, stem)
+}
+
+/// 当两条没有 MBID 的文件算出了相同的元数据 `TrackUid` 时，判断是否属于明显不同的曲目：
+/// 1. 同一专辑下 `track_no` 或 `disc_no` 均已知且互不相同；
+/// 2. 任一方时长为 0 且双方位于同一音源的同一目录、文件名主干不同
+///    （例如 `album/01.mp3` 与 `album/02.mp3`，而非同名不同扩展的 `album/01.flac` 与 `album/01.mp3`）。
+fn uid_collides_with_distinct_track(
+    tx: &Transaction<'_>,
+    existing_track_id: i64,
+    current_file_id: i64,
+    f: &ScannedFile,
+) -> Result<bool> {
+    let t = &f.tags;
+    let other_files: Vec<(i64, String)> = {
+        let mut stmt = tx
+            .prepare_cached(
+                "SELECT tf.source_id, COALESCE(f.path, '')
+                 FROM track_file tf
+                 LEFT JOIN file f ON f.id = tf.file_id
+                 WHERE tf.track_id = ?1
+                   AND (tf.file_id IS NULL OR tf.file_id != ?2)",
+            )
+            .db()?;
+        let rows = stmt
+            .query_map(params![existing_track_id, current_file_id], |r| {
+                Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?))
+            })
+            .db()?;
+        rows.collect::<std::result::Result<Vec<_>, _>>().db()?
+    };
+    if other_files.is_empty() {
+        return Ok(false);
+    }
+
+    let (existing_track_no, existing_disc_no, existing_duration_ms): (
+        Option<u32>,
+        Option<u32>,
+        i64,
+    ) = tx
+        .query_row(
+            "SELECT track_no, disc_no, duration_ms FROM track WHERE id = ?1",
+            params![existing_track_id],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        )
+        .db()?;
+
+    let has_album = t.album.as_deref().is_some_and(|a| !a.trim().is_empty());
+    if has_album {
+        if let (Some(a), Some(b)) = (existing_track_no, t.track_no) {
+            if a != b {
+                return Ok(true);
+            }
+        }
+        if let (Some(a), Some(b)) = (existing_disc_no, t.disc_no) {
+            if a != b {
+                return Ok(true);
+            }
+        }
+    }
+
+    if t.duration_ms == 0 || existing_duration_ms <= 0 {
+        let (cur_dir, cur_stem) = path_dir_and_stem(&f.path);
+        for (other_src, other_path) in &other_files {
+            if *other_src == f.source_id.0 && !other_path.is_empty() {
+                let (other_dir, other_stem) = path_dir_and_stem(other_path);
+                if cur_dir == other_dir && cur_stem != other_stem {
+                    return Ok(true);
+                }
+            }
+        }
+    }
+
+    Ok(false)
 }
 
 pub(crate) fn upsert_artist(tx: &Transaction<'_>, name: &str) -> Result<i64> {

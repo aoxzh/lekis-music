@@ -1199,3 +1199,136 @@ async fn cross_500_batch_deferred_sweep_preserves_track_id_and_bound_data() -> R
     );
     Ok(())
 }
+
+/// Issue #31:
+/// 1) 扫描同目录下纯数字命名的无标签音频（`01.wav`、`02.wav`、`03.wav`）及不可读标签兜底文件
+///    （`01.tta`、`02.tta`）必须保留各自独立标题与独立 `track_id`，绝不误判为重复歌曲；
+/// 2) 针对旧版已误合并到同一 `track_id` 的空标题/同源多文件，`play_track_copy` 必须直接解析并播放
+///    所请求的具体副本路径（而非永远播放主副本），且重扫时能通过 `zero_duration_paths` 自动拆回独立曲目。
+#[tokio::test]
+async fn issue_31_numeric_album_tracks_never_false_duplicate_and_play_exact_copy() -> Result<()> {
+    let sandbox = Sandbox::new("issue-31-numeric");
+    let (core, lib) = sandbox.core_and_lib("device")?;
+    let (src, music) = sandbox.local(&core, "music").await?;
+
+    let album_dir = music.join("NumberedAlbum");
+    std::fs::create_dir_all(&album_dir)?;
+    // 3 首无内嵌标签、时长相同的 WAV，文件名仅数字编号（模拟无标签同目录专辑）。
+    write_tagged_wav(&album_dir.join("01.wav"), 4, 44_100, 16, None)?;
+    write_tagged_wav(&album_dir.join("02.wav"), 4, 44_100, 16, None)?;
+    write_tagged_wav(&album_dir.join("03.wav"), 4, 44_100, 16, None)?;
+    // 2 首 lofty 不支持的纯数字文件名兜底文件（模拟 core-log 中 fallback: 12853 场景）。
+    let fallback_dir = music.join("FallbackAlbum");
+    std::fs::create_dir_all(&fallback_dir)?;
+    std::fs::write(fallback_dir.join("01.tta"), b"not-a-valid-tta-header-1")?;
+    std::fs::write(fallback_dir.join("02.tta"), b"not-a-valid-tta-header-2")?;
+
+    let vfs = Arc::new(LocalVfs::new(&music)?);
+    let scanner = Scanner::new(lib.clone(), Arc::new(LoftyTagReader));
+    scanner.scan(src, vfs.clone(), Arc::new(|_| {})).await?;
+
+    let rows = all_rows(&core).await?;
+    assert_eq!(
+        rows.len(),
+        5,
+        "all 5 numeric-named files must become 5 distinct tracks: {rows:?}"
+    );
+    let mut titles: Vec<String> = rows.iter().map(|r| r.title.clone()).collect();
+    titles.sort();
+    assert_eq!(titles, vec!["01", "01", "02", "02", "03"]);
+    assert!(
+        core.duplicate_groups(0, 50).await?.is_empty(),
+        "distinct numeric tracks must never be flagged as duplicates"
+    );
+
+    // 模拟旧版已将两首不同文件误合入同一个 track_id 的场景（例如已合并的重复副本）：
+    // play_track_copy 必须按显式 (source_id, path) 打开指定副本，而非回退到同一主副本。
+    let first_wav_id = rows
+        .iter()
+        .find(|r| r.title == "01" && r.album_title.as_deref() == Some("NumberedAlbum"))
+        .expect("01.wav track")
+        .id;
+    let second_wav_id = rows
+        .iter()
+        .find(|r| r.title == "02" && r.album_title.as_deref() == Some("NumberedAlbum"))
+        .expect("02.wav track")
+        .id;
+    lib.merge_tracks(first_wav_id, vec![second_wav_id]).await?;
+
+    core.play_track_copy(first_wav_id, Some(src), "NumberedAlbum/01.wav".to_string())
+        .await?;
+    let mut queued_first = Vec::new();
+    for _ in 0..100 {
+        queued_first = core.queue_items(0, 10).await?;
+        if queued_first.len() == 1 {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    assert_eq!(queued_first.len(), 1);
+    let first_copy_tid = queued_first[0].id;
+    assert_ne!(first_copy_tid, first_wav_id);
+    assert!(lekis_types::ConnectMediaId::from_track_id(first_copy_tid).is_some());
+    assert!(core
+        .get_track(first_copy_tid)
+        .await?
+        .uid
+        .0
+        .ends_with("NumberedAlbum/01.wav"));
+
+    core.play_track_copy(first_wav_id, Some(src), "NumberedAlbum/02.wav".to_string())
+        .await?;
+    let mut queued_second = Vec::new();
+    for _ in 0..100 {
+        queued_second = core.queue_items(0, 10).await?;
+        if queued_second.len() == 1 && queued_second[0].id != first_copy_tid {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    assert_eq!(queued_second.len(), 1);
+    let second_copy_tid = queued_second[0].id;
+    assert_ne!(
+        second_copy_tid, first_wav_id,
+        "play_track_copy must bypass unified track_id resolution"
+    );
+    assert_ne!(
+        second_copy_tid, first_copy_tid,
+        "distinct copy paths must resolve to distinct synthetic media entries"
+    );
+    assert!(
+        lekis_types::ConnectMediaId::from_track_id(second_copy_tid).is_some(),
+        "second_copy_tid must be a synthetic ConnectMediaId: {second_copy_tid:?}"
+    );
+    let copy_track = core.get_track(second_copy_tid).await?;
+    assert!(
+        copy_track.uid.0.ends_with("NumberedAlbum/02.wav"),
+        "expected exact requested copy path in uid, got: {}",
+        copy_track.uid.0
+    );
+
+    // 模拟旧版空标题遗留库：即使 duration_ms > 0，只要 title 为空，
+    // duplicate_groups 也不应误报，且再次扫描后会自动拆回独立曲目。
+    lib.write(move |c| {
+        c.execute(
+            "UPDATE track SET title = '' WHERE id = ?1",
+            rusqlite::params![first_wav_id.0],
+        )
+        .map_err(|e| lekis_types::LekisError::internal(format!("sql: {e}")))?;
+        Ok(())
+    })
+    .await?;
+    assert!(
+        core.duplicate_groups(0, 50).await?.is_empty(),
+        "legacy collapsed empty-title track must not appear in duplicate_groups"
+    );
+    scanner.scan(src, vfs, Arc::new(|_| {})).await?;
+    let healed = all_rows(&core).await?;
+    assert_eq!(
+        healed.len(),
+        5,
+        "rescanning must self-heal collapsed empty-title files back into 5 distinct tracks: {healed:?}"
+    );
+    assert!(healed.iter().all(|r| !r.title.trim().is_empty()));
+    Ok(())
+}

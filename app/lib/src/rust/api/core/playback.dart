@@ -382,3 +382,14 @@ Future<int> playSourceFiles({
   paths: paths,
   startIndex: startIndex,
 );
+
+/// 直接试听曲目在指定音源与路径下的具体文件副本（用于「重复歌曲」核对实际音频，绕过自动选源与缓存）。
+Future<void> playTrackCopy({
+  required PlatformInt64 trackId,
+  PlatformInt64? sourceId,
+  required String path,
+}) => RustLib.instance.api.crateApiCorePlaybackPlayTrackCopy(
+  trackId: trackId,
+  sourceId: sourceId,
+  path: path,
+);

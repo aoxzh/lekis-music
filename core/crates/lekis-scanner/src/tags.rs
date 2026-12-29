@@ -1124,16 +1124,34 @@ fn fallback_from_file_name(tags: &mut ScannedTags, path: &VfsPath) {
 }
 
 /// 没有标签时，用文件名兜底：支持 `艺人 - 标题.flac` 和 `01. 标题.flac` 两种常见格式。
+///
+/// 对纯数字或碟号+曲号命名的文件（如 `01.mp3`、`02.flac`、`1-01.wav`、`01 - 02.ape`），
+/// 剥离前缀后会变空或只剩数字，此时保留原始文件名（不含扩展名）作为标题，
+/// 避免同目录下不同数字命名的曲目全部退化为空标题并在入库 / 重复检测时误合并。
 pub fn tags_from_file_name(path: &VfsPath) -> ScannedTags {
     let name = path.file_name().unwrap_or_default();
-    let stem = name.rsplit_once('.').map(|(s, _)| s).unwrap_or(name);
-    let stem = stem
+    let raw_stem = name.rsplit_once('.').map(|(s, _)| s).unwrap_or(name).trim();
+    let stripped = raw_stem
         .trim_start_matches(|c: char| c.is_ascii_digit())
         .trim_start_matches(['.', ' ', '-', '_'])
         .trim();
-    let (artists, title) = match stem.split_once(" - ") {
-        Some((artist, title)) => (vec![artist.trim().to_string()], title.trim().to_string()),
-        None => (Vec::new(), stem.to_string()),
+    let has_non_numeric_content = stripped
+        .chars()
+        .any(|c| !c.is_ascii_digit() && !matches!(c, '.' | ' ' | '-' | '_'));
+    let (artists, title) = if has_non_numeric_content {
+        match stripped.split_once(" - ") {
+            Some((artist, title)) if !artist.trim().is_empty() && !title.trim().is_empty() => {
+                (vec![artist.trim().to_string()], title.trim().to_string())
+            }
+            _ => (Vec::new(), stripped.to_string()),
+        }
+    } else {
+        let fallback_title = if raw_stem.is_empty() {
+            name.trim()
+        } else {
+            raw_stem
+        };
+        (Vec::new(), fallback_title.to_string())
     };
     // 上级目录名当作专辑名（"艺人/专辑/01 歌名.flac" 是最常见的整理方式）。
     let album = path.parent().and_then(|p| p.file_name().map(str::to_owned));
@@ -1640,6 +1658,30 @@ mod tests {
         let t = tags_from_file_name(&p);
         assert_eq!(t.title, "晴天");
         assert_eq!(t.artists, vec!["Jay Chou".to_string()]);
+    }
+
+    #[test]
+    fn numeric_file_names_keep_distinct_non_empty_titles() {
+        // Issue #31: 纯数字与碟号-曲号文件名不能被剥成空标题或撞成同一标题。
+        for (input, expected_title) in [
+            ("album/01.mp3", "01"),
+            ("album/02.mp3", "02"),
+            ("album/003.flac", "003"),
+            ("album/1-01.wav", "1-01"),
+            ("album/2-01.wav", "2-01"),
+            ("album/01 - 02.ape", "01 - 02"),
+            ("album/1984.mp3", "1984"),
+            ("album/01..mp3", "01."),
+        ] {
+            let p = VfsPath::parse(input).unwrap();
+            let t = tags_from_file_name(&p);
+            assert_eq!(t.title, expected_title, "input={input}");
+            assert!(
+                t.artists.is_empty(),
+                "numeric stem must not split artist: {input}"
+            );
+            assert_eq!(t.album.as_deref(), Some("album"));
+        }
     }
 
     #[test]

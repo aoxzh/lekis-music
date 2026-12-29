@@ -543,6 +543,21 @@ pub async fn play_source_files(
         .await?)
 }
 
+/// 直接试听曲目在指定音源与路径下的具体文件副本（用于「重复歌曲」核对实际音频，绕过自动选源与缓存）。
+pub async fn play_track_copy(
+    track_id: i64,
+    source_id: Option<i64>,
+    path: String,
+) -> Result<(), CoreError> {
+    Ok(core()
+        .play_track_copy(
+            lekis_types::TrackId(track_id),
+            source_id.map(lekis_types::SourceId),
+            path,
+        )
+        .await?)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

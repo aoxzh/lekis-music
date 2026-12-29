@@ -10,6 +10,7 @@ import 'package:lekis/src/features/library/library_health_page.dart';
 import 'package:lekis/src/features/library/library_health_providers.dart';
 import 'package:lekis/src/features/library/library_providers.dart';
 import 'package:lekis/src/features/library/track_sources_sheet.dart';
+import 'package:lekis/src/features/player/player_providers.dart';
 import 'package:lekis/src/theme/theme.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -42,6 +43,27 @@ class _RecordingGateway implements UnifiedLibraryGateway {
   Future<List<TrackSourceInfoDto>> trackSources(int trackId) async => const [];
 }
 
+class _SpyPlayerActions extends PlayerActions {
+  _SpyPlayerActions(super.ref);
+
+  final playedCopies = <(int, int?, String)>[];
+  final playedTracks = <List<int>>[];
+
+  @override
+  Future<void> playTrackCopy({
+    required int trackId,
+    int? sourceId,
+    required String path,
+  }) async {
+    playedCopies.add((trackId, sourceId, path));
+  }
+
+  @override
+  void playTracks(List<int> trackIds, {int start = 0, bool shuffle = false}) {
+    playedTracks.add(trackIds);
+  }
+}
+
 DuplicateTrackDto _track({
   required int trackId,
   required String path,
@@ -70,8 +92,9 @@ DuplicateTrackDto _track({
 
 Widget _pumpHealthPage(
   _RecordingGateway gateway,
-  List<DuplicateGroupDto> groups,
-) {
+  List<DuplicateGroupDto> groups, {
+  void Function(_SpyPlayerActions actions)? onActionsCreated,
+}) {
   final paged = PagedList<DuplicateGroupDto>(
     pageSize: 20,
     maxCachedPages: 2,
@@ -81,6 +104,12 @@ Widget _pumpHealthPage(
   return ProviderScope(
     overrides: [
       unifiedLibraryGatewayProvider.overrideWithValue(gateway),
+      if (onActionsCreated != null)
+        playerActionsProvider.overrideWith((ref) {
+          final actions = _SpyPlayerActions(ref);
+          onActionsCreated(actions);
+          return actions;
+        }),
       libraryHealthSummaryProvider.overrideWith(
         (_) async => LibraryHealthSummaryDto(
           totalTracks: BigInt.from(groups.length * 2),
@@ -282,6 +311,49 @@ void main() {
 
       // Only the standalone MP3 was removed, and with deleteSourceFile: false by default.
       expect(gateway.deleted, [(1, '/lib/extra.mp3', false)]);
+    },
+  );
+
+  testWidgets(
+    'Issue #31: play button on each duplicate copy plays that exact (sourceId, path) copy instead of shared trackId',
+    (tester) async {
+      final gateway = _RecordingGateway();
+      late _SpyPlayerActions actions;
+      // Both copies share trackId=42 (already unified), with distinct paths.
+      final group = DuplicateGroupDto(
+        key: 'meta:unified-song',
+        title: 'Unified Song',
+        artistLine: 'Artist',
+        albumTitle: 'Album',
+        albumId: 1,
+        keepTrackId: 42,
+        tracks: [
+          _track(trackId: 42, sourceId: 1, path: 'Album/01.flac', keep: true),
+          _track(trackId: 42, sourceId: 2, path: 'Album/02.mp3', keep: false),
+        ],
+      );
+
+      await tester.pumpWidget(
+        _pumpHealthPage(gateway, [group], onActionsCreated: (a) => actions = a),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Unified Song'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(
+        find.byKey(const ValueKey('duplicate.play-row.42.Album/01.flac')),
+      );
+      await tester.tap(
+        find.byKey(const ValueKey('duplicate.play-row.42.Album/02.mp3')),
+      );
+      await tester.pumpAndSettle();
+
+      expect(actions.playedTracks, isEmpty);
+      expect(actions.playedCopies, [
+        (42, 1, 'Album/01.flac'),
+        (42, 2, 'Album/02.mp3'),
+      ]);
     },
   );
 }

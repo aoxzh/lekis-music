@@ -722,6 +722,41 @@ class PlayerActions {
   }) =>
       playTracks([for (final r in rows) r.id], start: start, shuffle: shuffle);
 
+  /// 直接试听曲目在指定音源与路径下的具体文件副本（用于「重复歌曲」核对各副本真实音频，
+  /// 绕过统一资料库的自动选源与缓存，避免同 `trackId` 的不同副本总是播放同一主文件）。
+  Future<void> playTrackCopy({
+    required int trackId,
+    int? sourceId,
+    required String path,
+  }) async {
+    try {
+      await core.playTrackCopy(
+        trackId: trackId,
+        sourceId: sourceId,
+        path: path,
+      );
+    } catch (e) {
+      final message = e is CoreError ? '${e.kind.name}: ${e.detail}' : '$e';
+      debugPrint('player playTrackCopy failed: $message');
+      try {
+        _ref
+            .read(playbackErrorProvider.notifier)
+            .report(
+              PlaybackFailure(
+                e is CoreError ? e.detail : message,
+                retry: () => playTrackCopy(
+                  trackId: trackId,
+                  sourceId: sourceId,
+                  path: path,
+                ),
+              ),
+            );
+      } catch (_) {
+        // The provider can be gone while the app is shutting down.
+      }
+    }
+  }
+
   /// Play an album from the cover wall. The core expands the album into a
   /// queue itself, so the UI only sends one id even for huge libraries.
   Future<void> playAlbum(int albumId) async {
