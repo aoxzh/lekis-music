@@ -2334,10 +2334,16 @@ mod watcher_tests {
         );
 
         // 也直接用 root_path == "" 的 SourceConfig 调 register_vfs（覆盖旧库启动恢复路径）。
-        core.services.forget_source(sid);
-        assert!(!core.services.watchers.lock().unwrap().contains_key(&sid));
+        // 使用未落库的独立 SourceId，避免与 build_services 后台 list_sources 启动恢复任务竞态。
+        let legacy_sid = SourceId(sid.0 + 10_000);
+        assert!(!core
+            .services
+            .watchers
+            .lock()
+            .unwrap()
+            .contains_key(&legacy_sid));
         let legacy_cfg = SourceConfig {
-            id: Some(sid),
+            id: Some(legacy_sid),
             kind: SourceKind::Local,
             name: "UI Local".into(),
             addresses: vec![music.to_string_lossy().into_owned()],
@@ -2354,9 +2360,20 @@ mod watcher_tests {
         .await
         .expect("register_vfs");
         assert!(
-            core.services.watchers.lock().unwrap().contains_key(&sid),
+            core.services
+                .watchers
+                .lock()
+                .unwrap()
+                .contains_key(&legacy_sid),
             "watcher must also start for legacy SourceConfig with empty root_path"
         );
+        core.services.forget_source(legacy_sid);
+        assert!(!core
+            .services
+            .watchers
+            .lock()
+            .unwrap()
+            .contains_key(&legacy_sid));
 
         drop(core);
         let _ = std::fs::remove_dir_all(&dir);

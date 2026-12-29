@@ -98,15 +98,11 @@ pub fn is_valid_network_host_pattern(pattern: &str) -> bool {
         Some(suffix) => suffix,
         None => trimmed,
     };
-    if host_part.is_empty()
+    !(host_part.is_empty()
         || host_part.starts_with('.')
         || host_part.ends_with('.')
         || host_part.contains('*')
-        || host_part.contains("..")
-    {
-        return false;
-    }
-    true
+        || host_part.contains(".."))
 }
 
 /// 判断规范化后的主机名是否匹配清单里的域名模式（精确匹配或 `*.suffix`）。
