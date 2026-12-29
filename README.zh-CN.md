@@ -6,7 +6,7 @@
 
 **开源跨平台本地 / NAS 无损音乐播放器 · 无需部署服务端，开箱即听**
 
-[![最新版本](https://img.shields.io/badge/Release-v1.11.0-6E5BF0.svg)](https://github.com/aoxzh/lekis-music/releases/latest)
+[![最新版本](https://img.shields.io/badge/Release-v1.11.1-6E5BF0.svg)](https://github.com/aoxzh/lekis-music/releases/latest)
 [![开源协议: MPL-2.0](https://img.shields.io/badge/License-MPL--2.0-3B82F6.svg)](LICENSE)
 [![核心: Rust](https://img.shields.io/badge/Core-Rust-F97316.svg)](core/)
 [![界面: Flutter](https://img.shields.io/badge/UI-Flutter-02569B.svg)](app/)
@@ -104,17 +104,17 @@
 
 <a id="安装与下载"></a>
 
-## 安装与下载（v1.11.0 正式版）
+## 安装与下载（v1.11.1 正式版）
 
 所有正式产物均由 GitHub Actions 自动构建并附带 `SHA256SUMS.txt` 校验和。
 
 | 平台 | 当前阶段 | 下载与包管理器 |
 |---|---|---|
-| **Windows**（10/11 x64） | **v1.11.0 正式版** | [安装器 EXE / 便携 ZIP](https://github.com/aoxzh/lekis-music/releases/latest) · **WinGet**（`aoxzh.LekisMusic`） |
-| **Android**（8.0+ arm64 · 手机 / 平板 / 车机） | **v1.11.0 正式版** | [正式签名 APK](https://github.com/aoxzh/lekis-music/releases/latest)（含车载大屏、Android Auto 与系统默认音频打开；无需 Google 服务） |
-| **Linux**（x86_64） | **v1.11.0 正式版** | [`x86_64.AppImage`](https://github.com/aoxzh/lekis-music/releases/latest) · **`.deb`** · **`.rpm`** · `.tar.gz` |
-| **macOS**（Apple Silicon） | **v1.11.0 Beta** | [DMG / ZIP](https://github.com/aoxzh/lekis-music/releases/latest) *(CoreAudio 自动切频与 Carbon 全局热键为 Beta)* |
-| **`lekis-node`**（无头 NAS 节点） | **v1.11.0 正式版** | [Linux / macOS / Windows 二进制](https://github.com/aoxzh/lekis-music/releases/latest) · `ghcr.io/aoxzh/lekis-node:latest`（`amd64` / `arm64`） |
+| **Windows**（10/11 x64） | **v1.11.1 正式版** | [安装器 EXE / 便携 ZIP](https://github.com/aoxzh/lekis-music/releases/latest) · **WinGet**（`aoxzh.LekisMusic`） |
+| **Android**（8.0+ arm64 · 手机 / 平板 / 车机） | **v1.11.1 正式版** | [正式签名 APK](https://github.com/aoxzh/lekis-music/releases/latest)（含车载大屏、Android Auto 与系统默认音频打开；无需 Google 服务） |
+| **Linux**（x86_64） | **v1.11.1 正式版** | [`x86_64.AppImage`](https://github.com/aoxzh/lekis-music/releases/latest) · **`.deb`** · **`.rpm`** · `.tar.gz` |
+| **macOS**（Apple Silicon） | **v1.11.1 Beta** | [DMG / ZIP](https://github.com/aoxzh/lekis-music/releases/latest) *(CoreAudio 自动切频与 Carbon 全局热键为 Beta)* |
+| **`lekis-node`**（无头 NAS 节点） | **v1.11.1 正式版** | [Linux / macOS / Windows 二进制](https://github.com/aoxzh/lekis-music/releases/latest) · `ghcr.io/aoxzh/lekis-node:latest`（`amd64` / `arm64`） |
 
 ```powershell
 winget install aoxzh.LekisMusic
@@ -239,7 +239,7 @@ cd app && flutter build macos --release
 
 月兔音乐是由每一位反馈问题、提出建议或贡献代码的社区伙伴共同打磨出来的。感谢以下贡献者：
 
-[Andrew Gaydenko](https://github.com/gaydenko) · [hal-pixel](https://github.com/hal-pixel) · [daguodong2024](https://github.com/daguodong2024) · [rbphadke](https://github.com/rbphadke) · [mrlvj](https://github.com/mrlvj) · [kelebaba1024-lang](https://github.com/kelebaba1024-lang) · [diaomin07](https://github.com/diaomin07) · [Sunray](https://github.com/sunraysun)
+[Andrew Gaydenko](https://github.com/gaydenko) · [hal-pixel](https://github.com/hal-pixel) · [daguodong2024](https://github.com/daguodong2024) · [rbphadke](https://github.com/rbphadke) · [mrlvj](https://github.com/mrlvj) · [kelebaba1024-lang](https://github.com/kelebaba1024-lang) · [choosejin](https://github.com/wjingshan) · [diaomin07](https://github.com/diaomin07) · [Sunray](https://github.com/sunraysun)
 
 **如何成为贡献者：**
 - **提交 [Issue](https://github.com/aoxzh/lekis-music/issues/new/choose)** — 反馈 Bug 或提出功能建议，只要被采纳并落地为代码改动，就会加入上面的贡献者名单。

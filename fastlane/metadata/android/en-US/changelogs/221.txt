@@ -1,0 +1,4 @@
+v1.11.1:
+- Fixed false duplicate detection & merging for numeric-named tracks (01.mp3, 02.flac, 1-01.wav) in the same album folder (#31)
+- Excluded empty-title, zero-duration fallback & distinct album track-number entries from duplicate groups; rescanning self-heals legacy merged rows (#31)
+- Fixed Duplicates "Play this copy" button to audition the exact (source, path) file copy instead of always playing the primary merged copy (#31)
