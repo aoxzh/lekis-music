@@ -162,6 +162,13 @@ mod tests {
             CoreConfig::for_tests(&root.join("core")),
             PlatformServices::in_memory(),
         )?;
+        // 等待启动期后台 `list_sources` 预热完成，确保随后直接写入 DB 的音源不会被启动任务抢先预热。
+        let _ = core
+            .services
+            .startup_vfs_ready
+            .clone()
+            .wait_for(|&ok| ok)
+            .await;
 
         // 直接写入 DB，绕过 `register_vfs` 缓存，验证未预热时按需懒打开 + 单飞归并。
         let source_id = core

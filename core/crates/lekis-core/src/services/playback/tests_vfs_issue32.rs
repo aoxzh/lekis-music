@@ -65,6 +65,14 @@ async fn play_source_files_and_decoder_lazily_open_vfs_without_global_registry()
         CoreConfig::for_tests(&root.join("core")),
         PlatformServices::in_memory(),
     )?;
+    // Wait for background startup `list_sources` prewarm to finish so the subsequently seeded
+    // DB source cannot be pre-registered before we assert `vfs_get(source_id).is_none()`.
+    let _ = core
+        .services
+        .startup_vfs_ready
+        .clone()
+        .wait_for(|&ok| ok)
+        .await;
 
     // Seed source directly in SQLite (simulating restart before background `register_vfs` ran).
     let source_id = core
@@ -89,16 +97,24 @@ async fn play_source_files_and_decoder_lazily_open_vfs_without_global_registry()
         .await?;
     assert_eq!(count, 1);
 
-    let deadline = Instant::now() + Duration::from_secs(3);
+    let deadline = Instant::now() + Duration::from_secs(5);
     let mut tid = None;
     while Instant::now() < deadline {
-        if let Some(id) = core.playback_snapshot().track_id {
+        let snap = core.playback_snapshot();
+        if let Some(id) = snap.track_id {
             tid = Some(id);
-            break;
+            if snap.state != PlaybackState::Loading && core.services.vfs_get(source_id).is_some() {
+                break;
+            }
         }
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
     let tid = tid.expect("queued synthetic track");
+    assert_ne!(
+        core.playback_snapshot().state,
+        PlaybackState::Loading,
+        "engine initial load should settle before evicting VFS"
+    );
 
     // Explicitly evict the cached VFS before opening the decoder to prove `open_decoder`
     // lazily re-opens the enabled filesystem source via `CoreVfsProvider`.

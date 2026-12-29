@@ -124,6 +124,9 @@ pub(crate) struct Services {
     pub(crate) smart_shuffle_gen: std::sync::atomic::AtomicU64,
     /// 启动期核心播放设置（ReplayGain / DoP / Gapless / Crossfade / 倍速 / EQ）就绪信号。
     pub(crate) playback_settings_ready: tokio::sync::watch::Receiver<bool>,
+    /// 启动期后台 `list_sources` VFS 预热完成信号。
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub(crate) startup_vfs_ready: tokio::sync::watch::Receiver<bool>,
 }
 
 impl Services {
@@ -309,6 +312,7 @@ pub(crate) fn build_services(
     // 记录调用方是否已处于 tokio 运行时内（必须在 `handle.enter()` 之前检测）。
     let caller_in_tokio = tokio::runtime::Handle::try_current().is_ok();
     let (settings_ready_tx, settings_ready_rx) = tokio::sync::watch::channel(false);
+    let (startup_vfs_tx, startup_vfs_rx) = tokio::sync::watch::channel(false);
 
     // 播放引擎和后台任务都要在运行时上下文里创建。
     let _guard = handle.enter();
@@ -418,6 +422,7 @@ pub(crate) fn build_services(
         self_weak: std::sync::OnceLock::new(),
         smart_shuffle_gen: std::sync::atomic::AtomicU64::new(0),
         playback_settings_ready: settings_ready_rx,
+        startup_vfs_ready: startup_vfs_rx,
     });
     let _ = services.self_weak.set(Arc::downgrade(&services));
     vfs_provider.bind(Arc::downgrade(&services));
@@ -486,11 +491,28 @@ pub(crate) fn build_services(
             // 上报设置 / 凭据 / 待补报队列在后台读入，不阻塞启动。
             s.scrobble.load().await;
             match s.library.list_sources().await {
-                Ok(sources) => sources.iter().for_each(|src| s.register_vfs(src)),
+                Ok(sources) => {
+                    for src in &sources {
+                        if !src.kind.is_filesystem() || !src.enabled {
+                            continue;
+                        }
+                        let Some(id) = src.id else { continue };
+                        // 经由 `CoreVfsProvider` 按音源单飞预热，避免绕过单飞门控与并发播放/重连竞态。
+                        if let Ok(vfs) = s.vfs_provider.get_vfs(id).await {
+                            if src.kind == SourceKind::Local
+                                && crate::source_browse::scan_mode(src)
+                                    != crate::source_browse::SourceScanMode::Manual
+                            {
+                                s.start_local_watcher(id, src, vfs);
+                            }
+                        }
+                    }
+                }
                 Err(e) => {
                     tracing::warn!(target: "core", error = %e, "cannot list sources at startup")
                 }
             }
+            let _ = startup_vfs_tx.send(true);
             // OFF-04：上次进程中断留下的 downloading 行改回 queued；不自动继续。
             offline::recover(s.clone()).await;
             // 旧版本只把封面 / 歌词放在缓存里；新版本第一次启动时后台写回源目录。
