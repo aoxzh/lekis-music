@@ -218,16 +218,20 @@ AudioSpecBadgeData? formatAudioSpecBadge({
         if (signalPath.outputBackend.trim().isNotEmpty)
           signalPath.outputBackend.trim(),
       ];
+      final dsdResampled =
+          !isDop && !signalPath.isBitPerfect && signalPath.resamplerActive;
       return AudioSpecBadgeData(
         label: label,
         detailSummary: detailParts.join(' · '),
         tier: signalPath.isBitPerfect
             ? AudioSpecTier.bitPerfect
+            : dsdResampled
+            ? AudioSpecTier.resampled
             : AudioSpecTier.dsd,
         isDsd: true,
         isDop: isDop,
         isBitPerfect: signalPath.isBitPerfect,
-        isResampled: false,
+        isResampled: dsdResampled,
       );
     }
 

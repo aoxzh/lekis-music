@@ -207,6 +207,23 @@ void main() {
         ),
       );
       expect(dsd512Native?.label, 'DSD512');
+
+      final dsdSharedResampled = formatAudioSpecBadge(
+        signalPath: _makeSignalPath(
+          sourceCodec: 'DSD',
+          sourceSampleRate: 2822400,
+          sourceBitsPerSample: 1,
+          outputSampleRate: 48000,
+          isDop: false,
+          isBitPerfect: false,
+          resamplerActive: true,
+          outputMode: 'shared',
+        ),
+      );
+      expect(dsdSharedResampled?.label, 'DSD64');
+      expect(dsdSharedResampled?.isDsd, isTrue);
+      expect(dsdSharedResampled?.isResampled, isTrue);
+      expect(dsdSharedResampled?.tier, AudioSpecTier.resampled);
     });
 
     test('raw DoP fallback badge is upgraded to DSD · DoP', () {

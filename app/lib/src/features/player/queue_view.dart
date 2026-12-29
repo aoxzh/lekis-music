@@ -532,7 +532,7 @@ class _QueueListState extends ConsumerState<QueueList> {
                   ? null
                   : queueMoveToNext(ref, displayIndex);
               final isCurrent = playback.queueIndex != null
-                  ? displayIndex == playback.queueIndex
+                  ? sourceIndex == playback.queueIndex
                   : row.id == playback.trackId;
               return _QueueRowTile(
                 key: ValueKey('mobile-queue.row-$sourceIndex-${row.id}'),
