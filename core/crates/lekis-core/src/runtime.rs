@@ -694,6 +694,7 @@ pub(crate) fn build_services(
     plugins::PluginManager::recover_interrupted_installs(&config.data_dir)?;
     let plugins = Arc::new(
         plugins::PluginManager::new(&config.data_dir, library.clone())
+            .with_credentials(platform.credentials.clone())
             .with_artwork_cache(&config.cache_dir)
             .with_artwork_events(events.clone()),
     );
@@ -2137,6 +2138,65 @@ mod watcher_tests {
             core.services.watchers.lock().unwrap().contains_key(&sid),
             "watcher must also start for legacy SourceConfig with empty root_path"
         );
+
+        drop(core);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn build_services_wires_platform_credentials_into_plugin_manager() {
+        let dir =
+            std::env::temp_dir().join(format!("lekis-runtime-plugin-creds-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let pkg = dir.join("pkg");
+        std::fs::create_dir_all(&pkg).unwrap();
+        std::fs::write(
+            pkg.join("index.js"),
+            "export function lyrics() { return null; }\n",
+        )
+        .unwrap();
+        std::fs::write(
+            pkg.join("plugin.json"),
+            serde_json::json!({
+                "id": "dev.lekis.runtime.credtest",
+                "name": "Runtime Cred Test",
+                "version": "1.0.0",
+                "apiVersion": "1.0",
+                "minAppVersion": "0.1.0",
+                "runtime": "js",
+                "entry": "index.js",
+                "kinds": ["lyrics"],
+                "permissions": {},
+                "settings": [
+                    { "key": "apiKey", "label": "API Key", "type": "password" }
+                ]
+            })
+            .to_string(),
+        )
+        .unwrap();
+
+        let platform = crate::PlatformServices::in_memory();
+        let creds = platform.credentials.clone();
+        let core = crate::LekisCore::new(crate::CoreConfig::for_tests(&dir), platform)
+            .expect("create core");
+        let plugins = core.services.plugins.clone();
+        let library = core.services.library.clone();
+        core.run(async move {
+            plugins.install(&pkg).await?;
+            plugins
+                .set_setting("dev.lekis.runtime.credtest", "apiKey", "top-secret")
+                .await?;
+            Ok(())
+        })
+        .await
+        .expect("install and set plugin password");
+
+        let kv_key = "plugin.setting.dev.lekis.runtime.credtest.apiKey";
+        assert_eq!(
+            crate::CredentialStore::get(creds.as_ref(), kv_key).as_deref(),
+            Some("\"top-secret\"")
+        );
+        assert_eq!(library.get_setting(kv_key).await.unwrap(), None);
 
         drop(core);
         let _ = std::fs::remove_dir_all(&dir);

@@ -710,6 +710,21 @@ pub(crate) fn channel_for_with_passphrase(
     Ok(Arc::new(ch))
 }
 
+/// 为指定音源创建独立游标命名空间的可选端到端加密同步通道（`nas-folder:<source_id>`）。
+pub(crate) fn channel_for_source_with_passphrase(
+    root: Arc<dyn lekis_vfs::Vfs>,
+    device_id: &str,
+    source_id: lekis_types::SourceId,
+    passphrase: Option<&str>,
+) -> Result<Arc<dyn SyncChannel>> {
+    let ch = NasFolderChannel::for_source(root, device_id, source_id);
+    let ch = match passphrase.map(str::trim).filter(|p| !p.is_empty()) {
+        Some(pass) => ch.with_passphrase(pass)?,
+        None => ch,
+    };
+    Ok(Arc::new(ch))
+}
+
 /// 造一个对接 `lekis-node` 的 HTTP 同步通道（SYN-04）。
 pub(crate) fn http_channel_for(
     base_url: &str,
